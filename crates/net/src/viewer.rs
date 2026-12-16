@@ -54,7 +54,8 @@ struct KnownBlock {
 struct Packet {
     number: u32,
     tick: u32,
-    entities: Vec<(Entity, Contents)>,
+    /// Each with where it was in the list of what is known, which it mostly still is when we hear that it arrived.
+    entities: Vec<(Entity, u32, Contents)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -281,7 +282,7 @@ impl Viewer {
             }
             ids = more;
             chosen.push((slot, life, start..bodies.len()));
-            packet.entities.push((entity, contents));
+            packet.entities.push((entity, index, contents));
             let known = &mut self.known[index as usize].1;
             known.waiting = 0.0;
             if let Contents::Finer(tick) = contents {
@@ -373,8 +374,11 @@ impl Viewer {
             }
             let took = self.now.saturating_sub(packet.tick);
             slowest = Some(slowest.map_or(took, |slowest| slowest.max(took)));
-            for (entity, contents) in &packet.entities {
-                let Ok(index) = known.binary_search_by_key(entity, |(entity, _)| *entity) else { continue };
+            for (entity, index, contents) in &packet.entities {
+                let index = Some(*index as usize)
+                    .filter(|index| known.get(*index).is_some_and(|(other, _)| other == entity))
+                    .or_else(|| known.binary_search_by_key(entity, |(entity, _)| *entity).ok());
+                let Some(index) = index else { continue };
                 let entry = &mut known[index].1;
                 if packet.number < entry.since {
                     continue;
@@ -488,7 +492,7 @@ impl Viewer {
                     continue;
                 }
                 block.sent = world.tick;
-                packet.entities.push((entity, Contents::Block(number, index as u32, world.tick)));
+                packet.entities.push((entity, u32::MAX, Contents::Block(number, index as u32, world.tick)));
             }
         }
         late

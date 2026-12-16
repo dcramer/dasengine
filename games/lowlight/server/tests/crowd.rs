@@ -61,6 +61,21 @@ fn at(list: &mut [f64], part: f64) -> f64 {
     list[((list.len() - 1) as f64 * part) as usize]
 }
 
+/// Seconds that programs other than this one have used on all cores since the computer started. 0 where that is not known.
+/// It only sees what runs in the same Linux: under WSL, Windows programs do not show.
+fn used_by_others() -> f64 {
+    let numbers = |path: &str| -> Vec<f64> {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        // The name of a program is in brackets and may have spaces.
+        let text = text.lines().next().map(|line| line.rsplit(") ").next().unwrap_or(line).to_owned());
+        text.unwrap_or_default().split_whitespace().filter_map(|word| word.parse().ok()).collect()
+    };
+    let (all, own) = (numbers("/proc/stat"), numbers("/proc/self/stat"));
+    // user, nice, system, then idle and waiting, then interrupts. Of our own: user and system, after its state.
+    let sum = |list: &[f64], which: &[usize]| which.iter().filter_map(|i| list.get(*i)).sum::<f64>();
+    (sum(&all, &[0, 1, 2, 5, 6, 7]) - sum(&own, &[10, 11])).max(0.0) / 100.0
+}
+
 /// What a match with so many costs the server, in milliseconds: a typical step, and the slowest 1 in 100.
 fn fight(people: u32, bots: u32) -> (f64, f64) {
     let mut host = Host::<LowlightRules>::new().with_clock(clock);
@@ -78,11 +93,13 @@ fn fight(people: u32, bots: u32) -> (f64, f64) {
         })
         .collect();
     let (mut steps, mut parts) = (Vec::new(), [Vec::new(), Vec::new(), Vec::new()]);
+    let mut others = (0.0, 0.0);
     let mut alive = Vec::new();
     // Half a minute until the two sides meet, and then half a minute of fighting.
     let (meet, end) = (60 * 30, 60 * 60);
     for tick in 0..end {
         if tick == meet {
+            others = (used_by_others(), clock());
             guests.iter_mut().for_each(|guest| (guest.bytes, guest.packets) = (0, 0));
         }
         let start = clock();
@@ -107,6 +124,7 @@ fn fight(people: u32, bots: u32) -> (f64, f64) {
         guests.iter_mut().for_each(Guest::hear);
         play_for(&mut host.world, &mut guests);
     }
+    let others = (used_by_others() - others.0) / (clock() - others.1);
     let sides = [WARDENS, BROOD].map(|side| {
         host.world.view::<(&Player, &Side)>().filter(|(_, (_, s))| s.number == side).count() as u32
     });
@@ -114,6 +132,7 @@ fn fight(people: u32, bots: u32) -> (f64, f64) {
     let [listening, rules, sending] = &mut parts;
     println!("{people} people and {bots} bots, {:.0} alive at a time", at(&mut alive, 0.5));
     println!("  a typical step takes {typical:.2} ms, the slowest 1 in 100 {slow:.2} ms");
+    println!("  meanwhile other programs used {others:.1} cores");
     println!(
         "  typical: {:.2} listening, {:.2} rules, {:.2} sending",
         at(listening, 0.5),

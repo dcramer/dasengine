@@ -149,10 +149,18 @@ pub fn look(world: &mut World, things: &[Thing], sight: &Sight) {
         }
     }
     let sides = 1..=SIDES as u32;
+    // A side without anyone who sees has seen nothing new. Most games have two sides.
+    let looks: [bool; SIDES + 1] =
+        std::array::from_fn(|side| things.iter().any(|thing| thing.sees && thing.side as usize == side));
     let mut questions = Vec::new();
+    let mut strangers = Vec::new();
     for thing in things.iter().filter(|thing| sides.contains(&thing.side)) {
-        let seen = world.get_or_default::<Seen>(thing.who);
-        for side in sides.clone().filter(|side| *side != thing.side) {
+        let known = world.get::<Seen>(thing.who).copied();
+        if known.is_none() {
+            strangers.push(thing.who);
+        }
+        let seen = known.unwrap_or_default();
+        for side in sides.clone().filter(|side| *side != thing.side && looks[*side as usize]) {
             let (eye, tick) = seen.by(side);
             // Known well enough for now.
             if tick == 0 || tick + sight.every <= world.tick {
@@ -180,8 +188,11 @@ pub fn look(world: &mut World, things: &[Thing], sight: &Sight) {
     let (tick, kept) = (world.tick.max(1), sight.kept);
     #[cfg(fault = "nobody_is_forgotten")]
     let kept = kept * 1000;
+    // Everything that can hide gets one, also if nobody has seen it yet. Without one it would be no secret.
+    for who in strangers {
+        world.insert(who, Seen { kept, ..Seen::default() });
+    }
     for ((thing, side, _), eye) in questions.iter().zip(answers) {
-        // Everything that can hide gets one, also if nobody has seen it yet. Without one it would be no secret.
         let had = world.get::<Seen>(thing.who).copied();
         let mut seen = had.unwrap_or_default();
         seen.kept = kept;

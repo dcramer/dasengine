@@ -16,11 +16,11 @@ Updated 2026-12-15. This page says what exists, how it was checked, and what is 
 ## By milestone
 | # | Works | Missing |
 |---|---|---|
-| **0** Foundation | Entities, sync, prediction, places, pause and step back, agent commands, planted bugs | First commit, Firefox, the 20 agent tasks |
+| **0** Foundation | Entities, sync, prediction, places, pause and step back, agent commands, planted bugs | Firefox, the 20 agent tasks |
 | **1a** Movement | Walk, jump, stairs, walls and ceilings, floating, swimming, inside moving ships | Riding |
 | **1b** Fighting | Fair hits, projectiles, explosions, bots, paths, menus | A page in the browser for `look why`, review page, outside players |
 | **1c** Motion and sound | Planted feet, clips, limp bodies, sounds as text, echo, walls that muffle | Motion matching, layered music. Nobody has judged the sound by ear |
-| **1d** Crowd | 500 real fighters, each with a connection of their own | A step takes 5.3 to 5.7 ms, and the slowest 1 in 100 take 7.9 to 10.5 ms of the 8 allowed, with 20 updates a second for each at 507 kbit/s (three runs on an i7-10700K, 2026-12-16, while other Windows programs used up to 5 cores). So it is not safely within the budget on a busy computer. The night before, a slower version took 5.8 and 7.0 ms on a quiet one. With 500 bots it is 3.2 and 5.9 ms. Earlier numbers were higher because the test let the server find paths for its stand-ins for people. In Chrome on an RTX 3080 Ti a crowd of about 200 in one room takes about 6 ms on the card at 60 pictures a second. Not tried on a weaker card |
+| **1d** Crowd | 500 real fighters, each with a connection of their own | A step takes 4.7 ms, and the slowest 1 in 100 take 6.8 ms of the 8 allowed, with 20 updates a second for each at 507 kbit/s (i7-10700K, 2026-12-16, two runs while other programs used up to 1.4 cores). It needs those cores: with 3 of them taken the slowest take 9 to 13 ms, and the test says how many were. With 500 bots it is 3.2 and 5.9 ms. Earlier numbers were higher because the test let the server find paths for its stand-ins for people. In Chrome on an RTX 3080 Ti a crowd of about 200 in one room takes about 6 ms on the card at 60 pictures a second. Not tried on a weaker card |
 | **2a, 2b** Light | Materials, lamps, sun and lamp shadows, bounced light, mirroring, smoothing over time, smaller pictures on a slow card | Nothing known |
 | **2c** Fine detail | Levels of detail, thousands of copies chosen on the graphics card, glTF models with their textures, holes, glow, bones and movements, which arrive while you play | Leaves that let light through |
 | **3a** Game rules | A full Lowlight match | |
