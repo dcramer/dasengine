@@ -298,6 +298,8 @@ fn under_air(radius: f32, high: f32) -> Scene {
     scene.eye.turn = Quat::around(Vec3::X, 0.35);
     // The same light for every hour, or the eye would get used to the dark.
     (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+    // These compare one picture with another, and each would be evened out by itself.
+    scene.look.even = 0.0;
     scene
 }
 
@@ -438,6 +440,8 @@ fn half_a_roof(rain: Rain) -> Scene {
     scene.sky.strength = 8.0;
     scene.sky.sun_strength = 0.0;
     (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+    // These compare one picture with another, and each would be evened out by itself.
+    scene.look.even = 0.0;
     Scene { rain, ..scene }
 }
 

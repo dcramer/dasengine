@@ -263,7 +263,6 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
             let samples = Float32Array::from(&samples[..]);
             tell_page(&Array::of4(&SOUND.into(), &(i as u32).into(), &samples, &loops.into()));
         }
-        player.screen = Some(Screen { renderer, surface, settings, canvas });
         let asked = |name: &str| {
             query
                 .trim_start_matches('?')
@@ -272,8 +271,13 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
                 .map(str::to_owned)
         };
         player.report = asked("report=");
+        // To try a look on any game: ?look=night
+        if let Some(name) = asked("look=") {
+            renderer.wear(Some(das_render::Look::named(&name).map_err(failed)?));
+        }
         // Less time for each picture than there is, to see on a fast card what a slow one gets.
         let room = asked("room=").and_then(|room| room.parse::<f64>().ok());
+        player.screen = Some(Screen { renderer, surface, settings, canvas });
         player.room = room.map_or(player.room, |room| room.clamp(0.5, 100.0));
         let letters = asked("with=").unwrap_or_default();
         player.session.invitation = letters.chars().filter(char::is_ascii_alphanumeric).take(12).collect();

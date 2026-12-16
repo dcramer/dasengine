@@ -86,7 +86,26 @@ fn through_near(color: vec3f, uv: vec2f, far: f32) -> vec3f {
     return min(color * there.a + there.rgb, vec3f(1000.0));
 }
 
-struct Lit { soft: vec3f, shiny: vec3f }
+// Shadows of what is too small for the maps, or too close to what it falls on: a stone on the ground, a pipe on a wall, a
+// foot. Follows the light a short way through the picture itself.
+fn touching(at: vec3f, n: vec3f, l: vec3f, noise: f32, long: f32, steps: i32) -> f32 {
+    let far = length(at);
+    if (far > 60.0) { return 1.0; }
+    let size = vec2f(textureDimensions(depths));
+    let start = at + n * (0.003 + far * 0.0015);
+    for (var i = 0; i < steps; i++) {
+        let part = (f32(i) + 0.2 + noise * 0.8) / f32(steps);
+        let there = view.to_screen_steady * vec4f(start + l * long * part * part, 1.0);
+        let uv = there.xy / there.w * vec2f(0.5, -0.5) + 0.5;
+        if (there.w < view.forward.w || any(uv < vec2f(0.0)) || any(uv >= vec2f(1.0))) { break; }
+        let behind = there.w - view.forward.w / max(textureLoad(depths, vec2i(uv * size), 0), 1e-7);
+        // What is much nearer to the eye is something else, with room behind it.
+        if (behind > 0.002 + there.w * 0.0012 && behind < 0.06 + long * 0.5) {
+            return smoothstep(0.7, 1.0, part) + smoothstep(40.0, 60.0, far);
+        }
+    }
+    return 1.0;
+}
 
 // Everything that lights a point. `soft` still has to be multiplied by the open part around it.
 fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
@@ -105,11 +124,20 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             if (l.w <= 0.0 || dot(l.xyz, n) <= 0.0) { continue; }
             let strength = l.w * lamp.color.rgb;
             if (bright(strength) < 0.0008) { continue; }
-            light += reflected(n, v, l.xyz, color, mirror, metal, roughness) * strength * lamp_reaching(lamp, at, plain_n, noise, 6);
+            var reaches = lamp_reaching(lamp, at, plain_n, noise, 6);
+            if (reaches > 0.0 && lamp.color.w >= 0.0) {
+                reaches *= touching(at, plain_n, l.xyz, noise, min(0.2, length(lamp.at.xyz - at) * 0.5), 6);
+            }
+            light += reflected(n, v, l.xyz, color, mirror, metal, roughness) * strength * reaches;
         }
     }
     if (view.sun.w > 0.0) {
-        light += reflected(n, v, view.sun.xyz, color, mirror, metal, roughness) * sun_light(at) * sun_reaching(at, plain_n, noise, 8);
+        let shines = reflected(n, v, view.sun.xyz, color, mirror, metal, roughness);
+        if (any(shines > vec3f(0.0))) {
+            var reaches = sun_reaching(at, plain_n, noise, 8);
+            if (reaches > 0.0) { reaches *= touching(at, plain_n, view.sun.xyz, noise, 0.2 + far * 0.012, 10); }
+            light += shines * sun_light(at) * reaches;
+        }
     }
     // Light from all around.
     light += color * (1.0 - metal) * bounced(at, n, 0.35) * open;

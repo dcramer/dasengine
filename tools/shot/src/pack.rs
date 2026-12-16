@@ -3,7 +3,7 @@
 use crate::{Wish, save};
 use das_math::{Quat, Vec3, cos, sin};
 use das_motion::{Pose, Rig};
-use das_render::{Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Pack, Picture, Renderer, Scene, wait};
+use das_render::{Body, Copied, Copies, CopyKind, Eye, Item, Pack, Picture, Renderer, Scene};
 use std::{io::Read as _, sync::Arc};
 
 /// All of a file at once.
@@ -26,8 +26,7 @@ pub fn load(path: &str, renderer: &mut Renderer) -> Result<Pack, String> {
 /// A shape from the front, from behind, from as close as a nose, and all of its levels in a row.
 pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
-    let mut renderer =
-        Renderer::new(wait(Gpu::without_screen())?, wgpu::TextureFormat::Rgba8UnormSrgb, width, height);
+    let mut renderer = wish.renderer(width, height)?;
     let pack = load(path, &mut renderer)?;
     let names = pack.names();
     let name = wish.shape.clone().or(names.first().cloned()).ok_or("there is no shape in it")?;

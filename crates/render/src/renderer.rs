@@ -35,6 +35,7 @@ const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
 const ITEM_FLOATS: usize = 28;
 const VIEW_FLOATS: usize = 248;
+const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
 const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
 const AIR: [u32; 3] = [128, 72, 64];
@@ -50,6 +51,10 @@ const CLOUD_DOME: [u32; 2] = [96, 64];
 /// Metres around the eye that have shadows of clouds, on a world too large for one map.
 const CLOUD_REACH: f32 = 6000.0;
 const GLOW_STEPS: usize = 6;
+/// The block that says how bright each part of the picture is, and the side of a tile for traces of movement. The same as in
+/// lens.wgsl.
+const LEVELS: [u32; 3] = [32, 18, 16];
+const TRACE_TILE: u32 = 16;
 /// A step of the eye longer than this many metres is a cut and not a movement.
 const CUT: f64 = 12.0;
 /// Pictures without movement before something counts as still.
@@ -129,6 +134,11 @@ struct Pipelines {
     glow_down: RenderPipeline,
     glow_up: RenderPipeline,
     get_used: ComputePipeline,
+    find_levels: ComputePipeline,
+    smooth_levels: ComputePipeline,
+    focus: RenderPipeline,
+    find_fastest: RenderPipeline,
+    trace: RenderPipeline,
     develop: RenderPipeline,
 }
 
@@ -153,6 +163,11 @@ struct Layouts {
     steady: BindGroupLayout,
     glow: BindGroupLayout,
     get_used: BindGroupLayout,
+    find_levels: BindGroupLayout,
+    smooth_levels: BindGroupLayout,
+    focus: BindGroupLayout,
+    find_fastest: BindGroupLayout,
+    trace: BindGroupLayout,
     develop: BindGroupLayout,
 }
 
@@ -172,7 +187,16 @@ struct Targets {
     light_groups: [BindGroup; 2],
     steady_groups: [BindGroup; 2],
     glow_groups: [BindGroup; 2],
-    develop_groups: [BindGroup; 2],
+    /// From each of the two, from what a lens made of it, and from what a shutter did.
+    develop_groups: [BindGroup; 4],
+    lens: [TextureView; 2],
+    fastest: TextureView,
+    focus_groups: [BindGroup; 2],
+    find_fastest: BindGroup,
+    /// From each of the two, and from what the lens made.
+    trace_groups: [BindGroup; 3],
+    find_levels: BindGroup,
+    smooth_levels: BindGroup,
     find_shade: BindGroup,
     smooth_shade: BindGroup,
     glow_steps: Vec<BindGroup>,
@@ -268,6 +292,8 @@ pub struct Renderer {
     air_before: Option<[f32; 11]>,
     /// Making the noise of clouds takes a moment, so it waits for the first cloud.
     has_noise: bool,
+    /// Worn over the look of every scene.
+    look: Option<crate::Look>,
     /// Pictures so far, and pictures since the last cut.
     picture: u32,
     since_cut: u32,
@@ -414,10 +440,19 @@ impl Layouts {
             ),
             glow: make("glow", paint, &[(3, Picture), (6, Smooth)]),
             get_used: make("get used", compute, &[(3, Picture), (7, Write), (8, Uniform)]),
+            find_levels: make("find levels", compute, &[(1, Picture), (6, StoreVolume(LIGHT)), (8, Read)]),
+            smooth_levels: make("smooth levels", compute, &[(6, StoreVolume(LIGHT)), (7, Slot::Volume)]),
+            focus: make("focus", paint, &[(0, Depth), (1, Picture), (5, Uniform)]),
+            find_fastest: make("find fastest", paint, &[(0, Depth), (2, Picture), (5, Uniform)]),
+            trace: make(
+                "trace",
+                paint,
+                &[(0, Depth), (1, Picture), (2, Picture), (3, Picture), (5, Uniform)],
+            ),
             develop: make(
                 "develop",
                 paint,
-                &[(3, Picture), (6, Smooth), (8, Uniform), (9, Read), (10, Picture)],
+                &[(3, Picture), (6, Smooth), (8, Uniform), (9, Read), (10, Picture), (11, Slot::Volume)],
             ),
         }
     }
@@ -461,8 +496,10 @@ impl Pipelines {
             &planted!(rain_read, "shaders/rain_read.wgsl", "return open / f32(taps);", "return 1.0;");
         #[cfg(fault = "drops_fall_through_roofs")]
         let rain = &planted!(rain, "shaders/rain.wgsl", "&& roof_at(map) > dot(middle, up)", "&& false");
-        let paints =
-            [common, sky_math, sky_read, shape, include_str!("shaders/light.wgsl"), light_read, bounce_read];
+        let lights = include_str!("shaders/light.wgsl");
+        #[cfg(fault = "small_things_float")]
+        let lights = &planted!(lights, "shaders/light.wgsl", "far > 60.0", "far > 0.0");
+        let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
         let paint = &planted!(paint, "shaders/paint.wgsl", "0.25 * onward", "0.0 * onward");
@@ -495,7 +532,17 @@ impl Pipelines {
         let cloud_maps = kit::shader(device, "cloud_maps.wgsl", &cloud_maps);
         let clouds = [common, sky_math, sky_read, clouds_math, include_str!("shaders/clouds.wgsl")];
         let clouds = kit::shader(device, "clouds.wgsl", &clouds);
-        let finish = kit::shader(device, "finish.wgsl", &[common, include_str!("shaders/finish.wgsl")]);
+        let look = include_str!("shaders/look.wgsl");
+        let finish = include_str!("shaders/finish.wgsl");
+        #[cfg(fault = "bright_parts_burn_out")]
+        let finish = &planted!(finish, "shaders/finish.wgsl", "clamp(steps, -2.5, 2.0)", "0.0");
+        let lens = include_str!("shaders/lens.wgsl");
+        #[cfg(fault = "everything_is_in_focus")]
+        let lens = &planted!(lens, "shaders/lens.wgsl", "look.lens.y * (1.0", "0.0 * (1.0");
+        #[cfg(fault = "what_moves_stays_sharp")]
+        let lens = &planted!(lens, "shaders/lens.wgsl", "* look.lens.z;", "* 0.0;");
+        let finish = kit::shader(device, "finish.wgsl", &[common, look, finish]);
+        let lens = kit::shader(device, "lens.wgsl", &[common, look, lens]);
 
         use wgpu::VertexFormat::{
             Float32x3, Float32x4, Snorm16x2, Snorm16x4, Uint8x4, Uint32, Uint32x2, Unorm8x4,
@@ -582,6 +629,12 @@ impl Pipelines {
             let targets = [(target, blend)];
             let fragment = Some(fragment);
             Paint { code: &finish, vertex: "full", fragment, groups: &groups, targets: &targets, ..nothing }
+                .make(device)
+        };
+        let through_lens = |fragment, own: &BindGroupLayout, target| {
+            let (groups, targets) = ([&on.scene, own], [(target, NO_BLEND)]);
+            let fragment = Some(fragment);
+            Paint { code: &lens, vertex: "full", fragment, groups: &groups, targets: &targets, ..nothing }
                 .make(device)
         };
         let part = |src_factor, dst_factor| wgpu::BlendComponent {
@@ -734,6 +787,11 @@ impl Pipelines {
             glow_down: full("glow_down", &on.glow, LIGHT, NO_BLEND),
             glow_up: full("glow_up", &on.glow, LIGHT, mixed),
             get_used: compute(&finish, "get_used", &[&on.scene, &on.get_used]),
+            find_levels: compute(&lens, "find_levels", &[&on.scene, &on.find_levels]),
+            smooth_levels: compute(&lens, "smooth_levels", &[&on.scene, &on.smooth_levels]),
+            focus: through_lens("focus", &on.focus, LIGHT),
+            find_fastest: through_lens("find_fastest", &on.find_fastest, PAIR),
+            trace: through_lens("trace", &on.trace, LIGHT),
             develop: full("develop", &on.develop, format, NO_BLEND),
         }
     }
@@ -982,7 +1040,7 @@ impl Fixed {
             make_noise,
             cloud_groups,
             eye: make("eye", 16, storage),
-            look: make("look", 64, uniform),
+            look: make("look", LOOK_FLOATS as u64 * 4, uniform),
             sea: make("sea", sea::FLOATS as u64 * 4, uniform),
             materials: skins.group(gpu, &on.materials, &surfaces),
             surfaces,
@@ -1079,18 +1137,52 @@ impl Targets {
             group(device, &on.steady, &things)
         };
         let from = |view| group(device, &on.glow, &[(3, seen(view)), (6, smooth.clone())]);
-        let develop_group = |now: usize| {
+        let lens = [flat("through the lens", LIGHT), flat("traces", LIGHT)];
+        let fastest = Shape::flat(width.div_ceil(TRACE_TILE), height.div_ceil(TRACE_TILE), PAIR)
+            .view(device, "fastest");
+        let block = Shape { size: LEVELS, format: LIGHT, mips: 1, volume: true, stored: true, filled: false };
+        let levels = ["rough levels", "levels"].map(|label| block.view(device, label));
+        let develop_group = |from: &TextureView| {
             let (look, eye) = (fixed.look.as_entire_binding(), fixed.eye.as_entire_binding());
-            let things =
-                [(3, seen(&steady[now])), (6, smooth.clone()), (8, look), (9, eye), (10, seen(&glow[0]))];
+            let things = [
+                (3, seen(from)),
+                (6, smooth.clone()),
+                (8, look),
+                (9, eye),
+                (10, seen(&glow[0])),
+                (11, seen(&levels[1])),
+            ];
             group(device, &on.develop, &things)
+        };
+        let settings = || fixed.look.as_entire_binding();
+        let focus_group =
+            |from| group(device, &on.focus, &[(0, seen(&depth)), (1, seen(from)), (5, settings())]);
+        let trace_group = |from| {
+            let (moved, fastest) = (seen(&moved), seen(&fastest));
+            let things = [(0, seen(&depth)), (1, seen(from)), (2, moved), (3, fastest), (5, settings())];
+            group(device, &on.trace, &things)
         };
         let (eye, look) = (fixed.eye.as_entire_binding(), fixed.look.as_entire_binding());
         Self {
             light_groups: [light_group(0), light_group(1)],
             steady_groups: [steady_group(0), steady_group(1)],
             glow_groups: [from(&steady[0]), from(&steady[1])],
-            develop_groups: [develop_group(0), develop_group(1)],
+            develop_groups: [&steady[0], &steady[1], &lens[0], &lens[1]].map(develop_group),
+            focus_groups: [focus_group(&steady[0]), focus_group(&steady[1])],
+            find_fastest: group(
+                device,
+                &on.find_fastest,
+                &[(0, seen(&depth)), (2, seen(&moved)), (5, settings())],
+            ),
+            trace_groups: [trace_group(&steady[0]), trace_group(&steady[1]), trace_group(&lens[0])],
+            find_levels: group(
+                device,
+                &on.find_levels,
+                &[(1, seen(&glow[1])), (6, seen(&levels[0])), (8, fixed.eye.as_entire_binding())],
+            ),
+            smooth_levels: group(device, &on.smooth_levels, &[(6, seen(&levels[1])), (7, seen(&levels[0]))]),
+            lens,
+            fastest,
             find_shade: group(device, &on.find_shade, &[(0, seen(&depth)), (1, seen(&facing))]),
             smooth_shade: group(device, &on.smooth_shade, &[(2, seen(&shade[0]))]),
             glow_steps: glow.iter().map(from).collect(),
@@ -1148,6 +1240,10 @@ struct Plan {
     puffs: u32,
     streams: u32,
     rain: f32,
+    /// What the look asks for: a lens, a shutter, and bright and dark parts brought together.
+    focus: bool,
+    trace: bool,
+    even: bool,
     sea: bool,
     clouds: bool,
     /// The eye is under water, so that clouds are behind the sea.
@@ -1206,6 +1302,7 @@ impl Renderer {
             rain_moved: DVec3::ZERO,
             air_before: None,
             has_noise: false,
+            look: None,
             picture: 0,
             since_cut: 0,
             scale: 1.0,
@@ -1294,6 +1391,19 @@ impl Renderer {
             self.scale = scale;
             self.new_targets();
         }
+    }
+
+    /// Puts a look over that of every scene, to try it on a game without changing the game.
+    pub fn wear(&mut self, look: Option<crate::Look>) {
+        self.look = look;
+    }
+
+    fn look_of(&self, scene: &Scene) -> crate::Look {
+        let mut look = scene.look;
+        if let Some(worn) = &self.look {
+            look.put_on(worn);
+        }
+        look
     }
 
     pub fn scale(&self) -> f32 {
@@ -1455,6 +1565,7 @@ impl Renderer {
         let puffs = puffs.len() as u32 / 16;
         let air = scene.atmosphere.map(|air| Some(air.stamp(scene.sky.ground)));
         let air = air.map(|stamp| std::mem::replace(&mut self.air_before, stamp) != stamp);
+        let look = self.look_of(scene);
         Plan {
             runs,
             clear_runs,
@@ -1467,6 +1578,10 @@ impl Renderer {
             streams,
             // Less than this is not a single drop.
             rain: if scene.rain.hard > 2e-3 { scene.rain.hard.min(1.0) } else { 0.0 },
+            focus: look.soft > 0.0,
+            // Right after a cut nobody knows where things were.
+            trace: look.trace > 0.0 && self.since_cut > 1,
+            even: look.even > 0.0,
             sea: scene.sea.is_some(),
             clouds: scene.atmosphere.is_some_and(|air| air.clouds.is_some()),
             under: scene.sea.is_some_and(|sea| sea.height < 0.0),
@@ -1705,11 +1820,14 @@ impl Renderer {
         out
     }
 
-    fn pack_look(&self, scene: &Scene) -> [f32; 16] {
-        let look = &scene.look;
+    fn pack_look(&self, scene: &Scene) -> [f32; LOOK_FLOATS] {
+        let look = self.look_of(scene);
         let passed = (scene.seconds - self.seconds_before).clamp(0.0, 1.0) as f32;
         let passed = if self.since_cut <= 1 { 100.0 } else { passed };
-        let (tint, edge) = (look.tint, look.edge);
+        // What a camera does for the colour of the light.
+        let warm = Vec3::new(1.0 + 0.28 * look.warm, 1.0, 1.0 - 0.36 * look.warm);
+        let (tint, edge) = (look.tint * warm, look.edge);
+        let (dark, light) = (look.dark, look.bright);
         [
             look.darkest,
             look.brightest,
@@ -1727,6 +1845,18 @@ impl Renderer {
             look.corners,
             look.grain,
             look.sharpness,
+            dark.x,
+            dark.y,
+            dark.z,
+            look.contrast,
+            light.x,
+            light.y,
+            light.z,
+            look.even,
+            look.focus.max(NEAR),
+            look.soft / 1000.0,
+            look.trace,
+            0.0,
         ]
     }
 
@@ -1974,6 +2104,15 @@ impl Renderer {
             pass.set_pipeline(&on.get_used);
             pass.set_bind_group(1, &targets.get_used, &[]);
             pass.dispatch_workgroups(1, 1, 1);
+            if plan.even {
+                let across = [LEVELS[0] / 4, LEVELS[1] / 3];
+                pass.set_pipeline(&on.find_levels);
+                pass.set_bind_group(1, &targets.find_levels, &[]);
+                pass.dispatch_workgroups(across[0], across[1], 1);
+                pass.set_pipeline(&on.smooth_levels);
+                pass.set_bind_group(1, &targets.smooth_levels, &[]);
+                pass.dispatch_workgroups(across[0], across[1], LEVELS[2] / 4);
+            }
         });
         for i in (0..GLOW_STEPS - 1).rev() {
             paint!("wide glow", &[attachment(&targets.glow[i], wgpu::LoadOp::Load)], None, pass => {
@@ -1984,9 +2123,32 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
             });
         }
+        // Which of the pictures that can be developed is the newest.
+        let mut newest = now;
+        if plan.focus {
+            paint!("focus", &[attachment(&targets.lens[0], ANY)], None, pass => {
+                pass.set_pipeline(&on.focus);
+                pass.set_bind_group(1, &targets.focus_groups[newest], &[]);
+                pass.draw(0..3, 0..1);
+            });
+            newest = 2;
+        }
+        if plan.trace {
+            paint!("traces", &[attachment(&targets.fastest, ANY)], None, pass => {
+                pass.set_pipeline(&on.find_fastest);
+                pass.set_bind_group(1, &targets.find_fastest, &[]);
+                pass.draw(0..3, 0..1);
+            });
+            paint!("traces", &[attachment(&targets.lens[1], ANY)], None, pass => {
+                pass.set_pipeline(&on.trace);
+                pass.set_bind_group(1, &targets.trace_groups[newest], &[]);
+                pass.draw(0..3, 0..1);
+            });
+            newest = 3;
+        }
         paint!("develop", &[attachment(target, ANY)], None, pass => {
             pass.set_pipeline(&on.develop);
-            pass.set_bind_group(1, &targets.develop_groups[now], &[]);
+            pass.set_bind_group(1, &targets.develop_groups[newest], &[]);
             pass.draw(0..3, 0..1);
         });
         if let Some(watch) = &watch {

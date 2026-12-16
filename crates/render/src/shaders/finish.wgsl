@@ -201,13 +201,6 @@ fn glow_up(p: Full) -> @location(0) vec4f {
 @group(1) @binding(7) var<storage, read_write> eye: array<f32, 4>;
 @group(1) @binding(8) var<uniform> look: Look;
 
-struct Look {
-    eye: vec4f,       // the darkest and brightest it gets used to, seconds since the last picture, how much of it
-    color: vec4f,     // a tint over everything. w: strength of colour
-    edge: vec4f,      // colour of the edges of the picture, such as red when hurt. w: how much
-    extra: vec4f,     // glow, darkness at the corners, grain, sharpness
-}
-
 @compute @workgroup_size(1)
 fn get_used(@builtin(global_invocation_id) id: vec3u) {
     let size = vec2i(textureDimensions(picture));
@@ -231,6 +224,7 @@ fn get_used(@builtin(global_invocation_id) id: vec3u) {
 
 @group(1) @binding(9) var<storage, read> eye_now: array<f32, 4>;
 @group(1) @binding(10) var glow: texture_2d<f32>;
+@group(1) @binding(11) var levels: texture_3d<f32>;
 
 fn as_seen(color: vec3f) -> vec3f {
     // Bright colours fade towards white, as they do in a camera.
@@ -264,9 +258,21 @@ fn develop(p: Full) -> @location(0) vec4f {
     let off = p.uv - 0.5;
     let corner = dot(off, off) * 2.0;
     color *= eye_now[0] * (1.0 - look.extra.y * corner * corner * 1.6 - look.extra.y * corner * 0.3);
-    let grey = bright(color);
-    color = max(mix(vec3f(grey), color, look.color.w), vec3f(0.0)) * look.color.rgb;
+    if (look.light.w > 0.0) {
+        // How bright it is around here, among what is about as bright. That moves part of the way to the middle, and what
+        // is lighter or darker than its surroundings stays so.
+        let level = level_of(bright(color));
+        let around = textureSampleLevel(levels, smooth_, vec3f(p.uv, level), 0.0).xy;
+        let mean = select(level, around.x / around.y, around.y > 1e-4);
+        let steps = (level_of(0.18) - mean) * (LEVEL_HIGH - LEVEL_LOW) * look.light.w;
+        color *= exp2(clamp(steps, -2.5, 2.0));
+    }
+    color = max(mix(vec3f(bright(color)), color, look.color.w), vec3f(0.0)) * look.color.rgb;
+    // Around a middle grey, which stays as it is.
+    color *= pow(max(bright(color), 1e-5) / 0.18, look.dark.w - 1.0);
     var out = as_seen(color);
+    let light = sqrt(bright(out));
+    out *= mix(look.dark.rgb, vec3f(1.0), smoothstep(0.0, 0.55, light)) * mix(vec3f(1.0), look.light.rgb, smoothstep(0.45, 1.0, light));
     out = mix(out, look.edge.rgb, clamp(look.edge.w * smoothstep(0.1, 0.9, corner), 0.0, 1.0));
     // A little grain also hides steps between close colours.
     // It has no pattern, and is as strong to the eye in the dark as in the light.

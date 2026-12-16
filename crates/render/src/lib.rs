@@ -12,6 +12,7 @@ mod gpu;
 mod keep_up;
 mod kit;
 mod lamps;
+mod look;
 mod mesh;
 mod pack;
 mod picture;
@@ -25,6 +26,7 @@ pub use das_asset::Packed;
 pub use das_model::{Mesh, MeshPoint, material};
 pub use gpu::Gpu;
 pub use keep_up::KeepUp;
+pub use look::{Look, standard as standard_looks};
 pub use mesh::{GROUND, MeshId};
 pub use pack::{Card, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
@@ -419,44 +421,6 @@ impl Default for Puff {
             glow: 0.0,
             seed: 0.0,
             soft: 0.25,
-        }
-    }
-}
-
-/// How the picture is developed, like a photograph.
-#[derive(Clone, Copy, Debug)]
-pub struct Look {
-    /// The darkest and the brightest scene that the eye gets used to.
-    pub darkest: f32,
-    pub brightest: f32,
-    /// How much it gets used to them, from 0 to 1. Less keeps a dark room dark.
-    pub adapts: f32,
-    pub tint: Vec3,
-    pub saturation: f32,
-    /// A colour that comes in from the edges, and how much.
-    pub edge: Vec3,
-    pub edge_amount: f32,
-    /// How far bright things shine over what is around them.
-    pub glow: f32,
-    pub corners: f32,
-    pub grain: f32,
-    pub sharpness: f32,
-}
-
-impl Default for Look {
-    fn default() -> Self {
-        Self {
-            darkest: 0.05,
-            brightest: 4.0,
-            adapts: 0.6,
-            tint: Vec3::new(1.0, 1.0, 1.0),
-            saturation: 1.05,
-            edge: Vec3::ZERO,
-            edge_amount: 0.0,
-            glow: 0.05,
-            corners: 0.35,
-            grain: 0.012,
-            sharpness: 0.12,
         }
     }
 }

@@ -6,7 +6,7 @@ use das_ground::{Lands, Recipe, Shell};
 use das_ground_view::{GroundView, help};
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_place::{Place, Spot};
-use das_render::{Eye, Gpu, Packed, Picture, Renderer, Scene, wait};
+use das_render::{Eye, Packed, Picture, Scene};
 use std::{sync::Arc, time::Instant};
 
 /// Something to look at, and from where.
@@ -95,8 +95,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
 
     let sights = sights(&shell, wish);
     let (width, height) = if sights.len() == 4 { (wish.size.0 / 2, wish.size.1 / 2) } else { wish.size };
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let mut renderer = wish.renderer(width, height)?;
     let mut view = GroundView::new(0);
     view.read_looks(&text).map_err(|problem| format!("{path}, {problem}"))?;
     if let Some(path) = &wish.pack {

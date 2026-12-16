@@ -4,7 +4,7 @@ use crate::{Wish, save};
 use das_ground::Recipe;
 use das_math::{Quat, Vec3, cos, sin};
 use das_plants::{LEVELS, Plant, Size};
-use das_render::{Copied, Copies, CopyKind, Eye, Gpu, Item, Picture, Renderer, Scene, wait};
+use das_render::{Copied, Copies, CopyKind, Eye, Item, Picture, Scene};
 use std::sync::Arc;
 
 /// One plant close up, four different ones, its levels next to each other, and a row from near to far.
@@ -22,8 +22,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     let size = Size { tall: growth.tall, trunk: growth.trunk };
 
     let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let mut renderer = wish.renderer(width, height)?;
     let mut kinds = Vec::new();
     let (mut wide, mut high) = (0.0_f32, 0.0_f32);
     for form in 0..4 {

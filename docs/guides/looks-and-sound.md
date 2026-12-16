@@ -16,6 +16,32 @@ Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough
 - What people bump into is the `Collider`, not the picture. For something larger, such as a rock or a ruin, add `solid=games/NAME/shared/things.solids` to the import. It fills each model with up to 24 boxes (`boxes=40` for more) and says how far off they are. `das_physics::Shapes` reads that file on both sides, and `placed` gives the boxes for a place's list of `Solid`s. `prepare` in `games/rooms/shared/src/lib.rs` shows how. For stones that grow on a planet, give the same file to `das_ground::Scans`, as `games/farreach/shared/src/lib.rs` does where it registers its components.
 - Check the licence of what you bring in, and write it beside the pack.
 
+## The mood of the picture
+
+The engine finishes every picture like a camera would: it evens out bright and dark parts, adds small shadows where things
+touch, and lets what moves leave a trace. Nothing has to be switched on.
+
+A **look** changes the mood. In `View::show`, `scene.look.wear("film")` is all it takes. There is plain, film, golden, cold,
+night, faded, harsh, dream and grey.
+
+- **Try one without changing the game:** add `?look=night` to the address of the page, or `look=night` to `cargo das shot`.
+- **Make your own:** write lines like those in `crates/render/looks/standard.looks`, read them with `Look::read`, and use
+  `scene.look.put_on(&look)`. `Look::between` goes slowly from one to another.
+- **Focus:** `scene.look.soft = 12.0` and `scene.look.focus = 3.0` keep what is 3 metres away sharp and blur the rest. That
+  is for menus, portraits and films. In a fight it is in the way.
+- **Some people get sick from traces.** Give them a setting that makes `scene.look.trace` 0.
+
+| Line | What it does | Plain |
+|---|---|---|
+| `even 0.3` | Brings bright and dark parts together, from 0 to 1 | 0.3 |
+| `contrast 1.2` | More than 1 makes dark parts darker and bright ones brighter | 1 |
+| `warm 0.5` | From -1, ice, to 1, candle light | 0 |
+| `tint`, `dark`, `bright` | Red, green and blue of everything, of the dark parts, and of the bright ones | 1 1 1 |
+| `colour 0.6` | How strong colours are. 0 is grey | 1.05 |
+| `glow`, `corners`, `grain`, `sharp` | Light around bright things, darker corners, film grain, sharpness | 0.05, 0.35, 0.012, 0.12 |
+| `trace 0.3` | How long the shutter is open. What moves gets soft | 0.3 |
+| `focus 3`, `soft 12` | Metres to what is sharp, and how soft the rest is | everything is sharp |
+
 ## Sounds
 
 Sounds are text as well, so they need no download:

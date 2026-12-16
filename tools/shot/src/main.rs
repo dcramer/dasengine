@@ -13,7 +13,7 @@
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot ground=a.ground pack=a.pack  a ground with the scans that its recipe names
 //! ```
-//! Also `name=...` for the file and `size=1280x720`.
+//! Also `name=...` for the file, `size=1280x720`, and `look=film` for one of the engine's looks.
 
 mod ground;
 mod pack;
@@ -25,7 +25,7 @@ use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
 use das_model::Model;
 use das_place::{Place, Spot, up_at};
-use das_render::{Body, Eye, Gpu, Item, Light, Picture, Renderer, Scene, wait};
+use das_render::{Body, Eye, Gpu, Item, Light, Look, Picture, Renderer, Scene, wait};
 
 fn main() {
     match draw() {
@@ -58,6 +58,17 @@ struct Wish {
     which: u16,
     /// The time of day: how far the sun is over the horizon, in degrees.
     sun: f32,
+    /// One of the engine's looks.
+    look: Option<Look>,
+}
+
+impl Wish {
+    fn renderer(&self, width: u32, height: u32) -> Result<Renderer, String> {
+        let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+        let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+        renderer.wear(self.look);
+        Ok(renderer)
+    }
 }
 
 fn point(text: &str) -> Result<DVec3, String> {
@@ -86,6 +97,7 @@ fn read_wish() -> Result<Wish, String> {
         take: None,
         which: 1,
         sun: 35.0,
+        look: None,
     };
     for word in std::env::args().skip(1) {
         match word.split_once('=') {
@@ -109,6 +121,7 @@ fn read_wish() -> Result<Wish, String> {
             Some(("sun", value)) => {
                 wish.sun = value.parse().map_err(|_| format!("\"{value}\" is not an angle in degrees"))?
             }
+            Some(("look", value)) => wish.look = Some(Look::named(value)?),
             Some(("name", value)) => wish.name = value.replace(['/', '\\'], "-"),
             Some(("size", value)) => {
                 let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
@@ -118,7 +131,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, shape, take, sun, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, shape, take, sun, look, name and size"
                 ));
             }
         }
@@ -185,8 +198,7 @@ fn draw() -> Result<String, String> {
     }
 
     let (width, height) = if cameras.len() == 4 { (wish.size.0 / 2, wish.size.1 / 2) } else { wish.size };
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let mut renderer = wish.renderer(width, height)?;
     let pictures = cameras.iter().map(|camera| renderer.draw_picture(&still(&world, camera), 40));
     let mut pictures = pictures.collect::<Result<Vec<Picture>, _>>()?;
     let picture = match <[Picture; 4]>::try_from(std::mem::take(&mut pictures)) {
@@ -223,8 +235,7 @@ fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
     let (middle, size) = ((bounds.0 + bounds.1) * 0.5, bounds.1 - bounds.0);
     println!("from {:.2?} to {:.2?}", bounds.0.to_array(), bounds.1.to_array());
     let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
-    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
-    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let mut renderer = wish.renderer(width, height)?;
     let mesh = renderer.add_mesh(&mesh);
     let far = wish.far.unwrap_or(size.length() * 0.92).max(0.1);
     let mut pictures = Vec::new();

@@ -1,0 +1,57 @@
+# Looks that every game can use: scene.look.wear("film")
+# Each starts from the plain look, or from another one above it. Numbers are described in docs/guides/looks-and-sound.md.
+
+look plain
+
+look film
+  contrast 1.18
+  dark 0.86 0.99 1.14
+  bright 1.07 1.00 0.88
+  corners 0.45
+  grain 0.02
+  glow 0.07
+
+look golden like film
+  warm 0.6
+  colour 1.18
+  bright 1.10 1.00 0.80
+
+look cold
+  warm -0.6
+  colour 0.88
+  contrast 1.08
+  dark 0.92 1.00 1.10
+
+look night
+  warm -0.6
+  colour 0.62
+  contrast 1.10
+  dark 0.86 0.96 1.16
+  corners 0.55
+  glow 0.09
+
+look faded
+  contrast 0.90
+  colour 0.78
+  dark 1.06 1.02 0.96
+  grain 0.022
+
+look harsh
+  contrast 1.28
+  colour 0.55
+  even 0.15
+  sharp 0.2
+  grain 0.026
+
+look dream
+  contrast 0.94
+  colour 1.08
+  glow 0.16
+  even 0.45
+  sharp 0.05
+
+look grey
+  colour 0
+  contrast 1.2
+  corners 0.55
+  grain 0.03
