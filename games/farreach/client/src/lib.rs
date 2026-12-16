@@ -4,21 +4,25 @@ mod animals;
 mod effects;
 mod looks;
 
-use das_client::{Camera, Controls, Heard, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_forces::{Driven, Mass};
 use das_ground::{Fallen, Lands};
 use das_ground_view::GroundView;
+use das_items::{Bag, Making, Slot, weight};
 use das_machines::{Machine, Machines, can_build, look_at};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_net::name_from;
 use das_place::{Spot, seen_from};
 use das_render::{Body, Item, Light, MeshId, Packed, Scene};
+use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
-    SuitLamp, WOOD, Wreck, button, fly, is_here, kinds, noise, why,
+    SuitLamp, WOOD, Wreck, button, fly, is_here, kinds, noise,
+    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near},
+    why,
 };
 use std::fmt::Write as _;
 
@@ -33,6 +37,34 @@ const DRILL: u16 = CHARGES + 1;
 /// Numbers for meshes of ground. Those of ships start from 0.
 const GROUND_MESHES: u32 = 1 << 24;
 
+/// What the player can do. They can choose other keys.
+const ACTIONS: &[Action] = &[
+    Action { name: "ahead", says: "Ahead", keys: &["KeyW", "StickUp"] },
+    Action { name: "back", says: "Back", keys: &["KeyS", "StickDown"] },
+    Action { name: "left", says: "Left", keys: &["KeyA", "StickLeft"] },
+    Action { name: "right", says: "Right", keys: &["KeyD", "StickRight"] },
+    Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+    Action { name: "rise", says: "Fly up", keys: &["Space", "PadA"] },
+    Action { name: "sink", says: "Fly down", keys: &["KeyC", "PadB"] },
+    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+    Action { name: "crouch", says: "Crouch", keys: &["ControlLeft", "KeyC", "PadB"] },
+    Action { name: "roll-left", says: "Roll left", keys: &["KeyQ", "LeftBumper"] },
+    Action { name: "roll-right", says: "Roll right", keys: &["KeyE", "RightBumper"] },
+    Action { name: "use", says: "Build or dig", keys: &["Mouse0", "RightTrigger"] },
+    Action { name: "other", says: "Take away or fill", keys: &["Mouse2", "LeftTrigger"] },
+    Action { name: "sit", says: "Talk, fly a ship, or stand up", keys: &["KeyF", "PadX"] },
+    Action { name: "next", says: "Next part", keys: &["PadRight"] },
+    Action { name: "last", says: "Last part", keys: &["PadLeft"] },
+    Action { name: "drill", says: "Drill", keys: &["KeyG"] },
+    Action { name: "turn", says: "Turn the part", keys: &["KeyR", "PadUp"] },
+    Action { name: "tip", says: "Tip the part over", keys: &["KeyT", "PadDown"] },
+    Action { name: "colour", says: "Colour", keys: &["KeyV", "PadView"] },
+    Action { name: "lamp", says: "Lamp", keys: &["KeyL", "PadY"] },
+    Action { name: "bag", says: "Bag and tasks", keys: &["KeyI"] },
+    Action { name: "home", says: "Back to the station", keys: &["KeyH"] },
+    Action { name: "star", says: "Jump to a star", keys: &["KeyJ", "RightStick"] },
+];
+
 pub struct FarreachView {
     looks: Option<looks::Looks>,
     animals: Option<animals::Animals>,
@@ -44,6 +76,12 @@ pub struct FarreachView {
     /// What is in the hand.
     choice: Choice,
     locked: bool,
+    bag_open: bool,
+    talks: bool,
+    /// The slot that goes where the next click is.
+    picked: Option<usize>,
+    /// What was chosen in a menu, one for each tick.
+    orders: std::collections::VecDeque<Order>,
     /// What the page says for a while, and until when.
     note: (&'static str, f64),
     /// The helm at the last picture, to hear when somebody sits down.
@@ -61,6 +99,10 @@ impl Default for FarreachView {
             up: 0.0,
             choice: Choice { kind: kinds::BLOCK, turn: 0, color: 1 },
             locked: false,
+            bag_open: false,
+            talks: false,
+            picked: None,
+            orders: std::collections::VecDeque::new(),
             note: ("", 0.0),
             sat: false,
         }
@@ -69,6 +111,10 @@ impl Default for FarreachView {
 
 impl View for FarreachView {
     type Game = Farreach;
+
+    fn actions() -> &'static [Action] {
+        ACTIONS
+    }
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.looks = Some(looks::Looks::load(models)?);
@@ -79,8 +125,10 @@ impl View for FarreachView {
         page.load_sounds(include_str!("../sounds/farreach.sounds"))
     }
 
-    fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
+    fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
         self.locked = controls.locked;
+        self.talks = world.has::<Talking>(me);
+        self.menus(controls);
         self.left -= controls.mouse.0 * MOUSE_SPEED;
         self.up -= controls.mouse.1 * MOUSE_SPEED;
         for number in 1..=CHARGES {
@@ -88,63 +136,61 @@ impl View for FarreachView {
                 self.choice.kind = number;
             }
         }
-        if controls.struck.contains("KeyG") {
+        if controls.struck.contains("drill") {
             self.choice.kind = DRILL;
         }
-        if controls.wheel != 0.0 {
-            let step = if controls.wheel > 0.0 { DRILL - 1 } else { 1 };
+        let (next, last) = (controls.struck.contains("next"), controls.struck.contains("last"));
+        if controls.wheel != 0.0 || next || last {
+            let step = if controls.wheel > 0.0 || last { DRILL - 1 } else { 1 };
             self.choice.kind = (self.choice.kind - 1 + step) % DRILL + 1;
         }
         // Around, and then which side is up.
-        if controls.struck.contains("KeyR") {
+        if controls.struck.contains("turn") {
             self.choice.turn = self.choice.turn / 4 * 4 + (self.choice.turn + 1) % 4;
         }
-        if controls.struck.contains("KeyT") {
+        if controls.struck.contains("tip") {
             self.choice.turn = (self.choice.turn + 4) % das_machines::TURNS;
         }
-        if controls.struck.contains("KeyV") {
+        if controls.struck.contains("colour") {
             self.choice.color = (self.choice.color + 1) % kinds::COLORS.len() as u8;
         }
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
-        let mut buttons = controls.buttons(&[
-            ("Space", button::JUMP),
-            ("ShiftLeft", button::RUN),
-            ("ControlLeft", button::CROUCH),
-            ("KeyC", button::CROUCH),
-        ]);
+        let mut buttons =
+            controls.buttons(&[("jump", button::JUMP), ("run", button::RUN), ("crouch", button::CROUCH)]);
         let (used, other) = match self.choice.kind {
             CHARGES => (button::BLAST, button::TAKE),
             DRILL => (0, 0),
             _ => (button::BUILD, button::TAKE),
         };
-        if self.choice.kind == DRILL {
-            buttons |= controls.buttons(&[("Mouse0", button::DIG), ("Mouse2", button::POUR)]);
+        if self.choice.kind == DRILL && !self.in_menu() {
+            buttons |= controls.buttons(&[("use", button::DIG), ("other", button::POUR)]);
         }
         // Once for each press, and not for as long as they are down.
         let once = [
-            ("KeyF", button::USE),
-            ("KeyH", button::HOME),
-            ("KeyL", button::LAMP),
-            ("KeyJ", button::STAR),
-            ("Mouse0", used),
-            ("Mouse2", other),
+            ("sit", button::USE),
+            ("home", button::HOME),
+            ("lamp", button::LAMP),
+            ("star", button::STAR),
+            ("use", used),
+            ("other", other),
         ];
         for (key, button) in once {
-            if controls.pressed.contains(key) {
+            if controls.pressed.contains(key) && (key == "sit" || !self.in_menu()) {
                 buttons |= button;
             }
         }
         Input {
-            right: controls.axis("KeyD", "KeyA"),
-            ahead: controls.axis("KeyW", "KeyS"),
-            rise: controls.axis("Space", "KeyC"),
-            roll: controls.axis("KeyQ", "KeyE"),
+            right: controls.axis("right", "left"),
+            ahead: controls.axis("ahead", "back"),
+            rise: controls.axis("rise", "sink"),
+            roll: controls.axis("roll-left", "roll-right"),
             look_left: std::mem::take(&mut self.left),
             look_up: std::mem::take(&mut self.up),
             buttons,
             choice: self.choice.packed(),
+            order: self.orders.pop_front().unwrap_or(Order::None).packed(),
         }
     }
 
@@ -266,7 +312,10 @@ fn suit_lamps(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Sce
 /// A visor and a backpack, so that you can see which way others face.
 fn people(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
     // Animals walk too, but they wear no suits.
-    for (who, _, at, turn) in session.seen::<Pilot>(eye, now).filter(|(who, ..)| *who != session.me) {
+    let others = session.seen::<Pilot>(eye, now).filter(|(who, ..)| *who != session.me);
+    let others = others.map(|(who, _, at, turn)| (who, at, turn));
+    let keepers = session.seen::<Keeper>(eye, now).map(|(who, _, at, turn)| (who, at, turn));
+    for (who, at, turn) in others.chain(keepers) {
         let walker = session.world.get_or_default::<Walker>(who);
         let head = turn * Quat::around(Vec3::X, walker.pitch * 0.5);
         let up = turn.turn(Vec3::new(0.0, Legs::default().eyes - 0.05, 0.0));
@@ -294,6 +343,93 @@ fn people(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) 
 }
 
 impl FarreachView {
+    /// The mouse belongs to the page.
+    fn in_menu(&self) -> bool {
+        self.bag_open || self.talks
+    }
+
+    fn menus(&mut self, controls: &Controls) {
+        if controls.struck.contains("bag") {
+            (self.bag_open, self.picked) = (!self.bag_open, None);
+        }
+        if controls.struck.contains("Escape") {
+            self.bag_open = false;
+            if self.talks {
+                self.orders.push_back(Order::Leave);
+            }
+        }
+        for asked in &controls.asked {
+            let (what, number) = asked.split_once(' ').unwrap_or((asked, ""));
+            let Ok(number) = number.parse::<usize>() else { continue };
+            match what {
+                "say" => self.orders.push_back(Order::Say(number)),
+                "make" => self.orders.push_back(Order::Make(number)),
+                "slot" => match self.picked.take() {
+                    Some(from) if from != number => self.orders.push_back(Order::Move(from, number)),
+                    Some(_) => {}
+                    None => self.picked = Some(number),
+                },
+                _ => {}
+            }
+        }
+    }
+
+    /// The talk, the bag and the tasks.
+    fn tell_tale(&self, world: &World, me: Entity, page: &mut Page) {
+        page.show("can-talk", !self.in_menu() && near::<Keeper>(world, me).is_some());
+        let part = said(world, &STORY, me);
+        page.show("talks", part.is_some());
+        page.set("said", part.map_or("", |part| &part.says));
+        let answers = answers(world, &STORY, me, |world, words| asks(world, me, words));
+        page.list("answers", answers.iter().map(|(number, a)| [a.says.clone(), format!("say {number}")]));
+        let tasks = open(world, &STORY, me).map(|(task, step)| {
+            let step = &task.steps[step.min(task.steps.len() - 1)];
+            let counts = step.counts.iter().enumerate().filter(|(_, count)| count.most > 1);
+            let counts =
+                counts.map(|(i, count)| format!("{} of {}", counted(world, me, task.number, i), count.most));
+            [task.says.clone(), step.says.clone(), counts.collect::<Vec<_>>().join(", ")]
+        });
+        page.list("tasks", tasks);
+        page.show("bag-open", self.bag_open && !self.talks);
+        if !self.bag_open {
+            return;
+        }
+        let bag = world.get_or_default::<Bag>(me);
+        page.set("carries", format!("{:.0} of {:.0} kg", weight(world, &ITEMS, me), bag.most));
+        let slots = world.list::<Slot>(me);
+        page.list(
+            "slots",
+            (0..bag.slots as usize).map(|i| {
+                let slot = slots.get(i).copied().unwrap_or_default();
+                let says = ITEMS.item(slot.kind).map_or("", |item| &item.says).to_owned();
+                let count = if slot.count > 1 { slot.count.to_string() } else { String::new() };
+                let mark = if self.picked == Some(i) { "picked" } else { "" };
+                [says, count, format!("slot {i}"), mark.to_owned()]
+            }),
+        );
+        let at_bench = near::<Bench>(world, me).is_some();
+        let making = world.get::<Making>(me).map(|making| making.recipe as usize);
+        let names = |list: &[(u16, u32)]| {
+            let name = |(kind, count): &(u16, u32)| {
+                format!("{count} {}", ITEMS.item(*kind).map_or("", |item| &item.says).to_lowercase())
+            };
+            list.iter().map(name).collect::<Vec<_>>().join(" and ")
+        };
+        page.list(
+            "recipes",
+            ITEMS.recipes.iter().enumerate().map(|(i, recipe)| {
+                let enough =
+                    recipe.from.iter().all(|(kind, count)| das_items::count(world, me, *kind) >= *count);
+                let mark = match making {
+                    Some(own) if own == i => "now",
+                    None if enough && at_bench => "ready",
+                    _ => "",
+                };
+                [names(&recipe.makes), names(&recipe.from), format!("make {i}"), mark.to_owned()]
+            }),
+        );
+    }
+
     /// Whether all ground in view is as fine as it should be.
     pub fn sees_all_ground(&self) -> bool {
         self.ground.is_complete()
@@ -366,6 +502,8 @@ impl FarreachView {
                 why::NO_STAR => "No other star answers",
                 why::NOT_FREE => "Fly out into open space first",
                 why::CAME_BACK => "The other star did not let you in",
+                why::TOO_FULL => "Your bag is full",
+                why::CANNOT_MAKE => "Something is missing for that, or the bench is too far away",
                 _ => "Look at a part from close by",
             };
             self.note = (says, now + 2.0);
@@ -382,7 +520,9 @@ impl FarreachView {
         let flies = fly::flies(world, me);
         page.set("mode", if flies.is_some() { "flies" } else { "walks" });
         page.show("waits", !is_here(world, eye.place));
-        page.show("asks", !self.locked);
+        page.show("asks", !self.locked && !self.in_menu());
+        page.free_mouse(self.in_menu());
+        self.tell_tale(world, me, page);
         let star = world.view::<&Star>().next().map(|(_, star)| *star).unwrap_or_default();
         page.set("star", star_name(star.here));
         page.set("to-star", star_name(star.to));
@@ -412,7 +552,7 @@ impl FarreachView {
         page.set("about", about);
         let c = kinds::COLORS[usize::from(self.choice.color) % kinds::COLORS.len()] * 255.0;
         page.set("color", format!("rgb({:.0} {:.0} {:.0})", c.x, c.y, c.z));
-        page.show("can-sit", flies.is_none() && fly::helm_near(world, me).is_some());
+        page.show("can-sit", !self.in_menu() && flies.is_none() && fly::helm_near(world, me).is_some());
         let Some((ship, _)) = flies else {
             page.set("speed", "");
             page.set("jump", "");

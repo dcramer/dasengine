@@ -1,7 +1,7 @@
 //! What Blank looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
 
 use blank_shared::{Blank, Gathered, Input, Points, button};
-use das_client::{Camera, Controls, Heard, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::seen_from;
@@ -9,6 +9,16 @@ use das_render::Scene;
 
 /// Radians for each point of mouse movement.
 const MOUSE_SPEED: f32 = 0.0022;
+
+/// What the player can do. They can choose other keys.
+const ACTIONS: &[Action] = &[
+    Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
+    Action { name: "back", says: "Walk back", keys: &["KeyS", "StickDown"] },
+    Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+    Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+    Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+];
 
 #[derive(Default)]
 pub struct BlankView {
@@ -19,6 +29,10 @@ pub struct BlankView {
 
 impl View for BlankView {
     type Game = Blank;
+
+    fn actions() -> &'static [Action] {
+        ACTIONS
+    }
 
     fn start(&mut self, _: &mut Models, page: &mut Page) -> Result<(), String> {
         page.load_sounds(include_str!("../sounds/blank.sounds"))
@@ -31,11 +45,11 @@ impl View for BlankView {
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
         Input {
-            right: controls.axis("KeyD", "KeyA"),
-            ahead: controls.axis("KeyW", "KeyS"),
+            right: controls.axis("right", "left"),
+            ahead: controls.axis("ahead", "back"),
             look_left: std::mem::take(&mut self.left),
             look_up: std::mem::take(&mut self.up),
-            buttons: controls.buttons(&[("Space", button::JUMP), ("ShiftLeft", button::RUN)]),
+            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
         }
     }
 

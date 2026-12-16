@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Ink and Yarn Spinner for talking, and the quests of The Witcher 3"
+measure = "mistakes in a story that are found when it is read, and not by a player"
+target = "every name that does not exist, and everything that nobody can reach"
+latest = "nine kinds of mistake (test)"
+
+[promises]
+repeatable = []
+correct = ["a_task_goes_step_by_step", "a_talk_offers_what_fits_now"]
+survives_bad_input = ["a_browser_cannot_say_what_is_not_offered"]
+explains_itself = ["mistakes_in_the_text_are_explained"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"
+repeatable = "Uses no chance and no time but the world's"

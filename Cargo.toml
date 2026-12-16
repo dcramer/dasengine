@@ -35,6 +35,10 @@ das_place = { path = "crates/place" }
 das_render = { path = "crates/render" }
 das_server = { path = "crates/server" }
 das_sight = { path = "parts/sight" }
+das_cameras = { path = "parts/cameras" }
+das_items = { path = "parts/items" }
+das_bonuses = { path = "parts/bonuses" }
+das_stories = { path = "parts/stories" }
 das_sound = { path = "crates/sound" }
 das_try = { path = "crates/try" }
 libm = "0.2.16"

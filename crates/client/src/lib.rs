@@ -9,12 +9,16 @@
 mod age;
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
+mod keys;
 mod models;
+#[cfg(any(target_arch = "wasm32", test))]
+mod pad;
 mod page;
 mod session;
 mod smooth;
 mod view;
 
+pub use keys::{Action, Keys};
 pub use models::{Loaded, Models};
 pub use page::{Heard, Page};
 pub use session::{Corrections, Session};

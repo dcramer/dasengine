@@ -11,7 +11,7 @@
 //! Every picture is checked for what a graphics card would choke on. Whatever happens in a match must be possible to
 //! show.
 
-use das_client::{Controls, Models, Page, Session, View, scene};
+use das_client::{Controls, Keys, Models, Page, Session, View, scene};
 use das_entity::World;
 use das_place::Spot;
 use das_render::{MeshId, Packed, Scene};
@@ -114,7 +114,8 @@ impl<V: View> Seat<V> {
                 "the view asks for {name}, but there is no {path}"
             );
         }
-        let controls = Controls { locked: true, aspect: 1.6, ..Controls::default() };
+        let keys = Keys::new(V::actions()).unwrap_or_else(|problem| panic!("{problem}"));
+        let controls = Controls { locked: true, aspect: 1.6, keys, ..Controls::default() };
         let (down, made) = (VecDeque::new(), BTreeMap::new());
         let orders = VecDeque::new();
         Self {
@@ -143,15 +144,16 @@ impl<V: View> Seat<V> {
         self.world().get_or_default::<Spot>(self.session.me)
     }
 
-    /// A short press of a key or a mouse button, such as `KeyF` or `Mouse0`.
+    /// A short press of a key or a mouse button, such as `KeyF` or `Mouse0`, or of whatever does an action.
     pub fn press(&mut self, key: &str) {
-        self.controls.pressed.insert(key.to_owned());
-        self.controls.struck.insert(key.to_owned());
+        self.controls.push(key, 1.0);
+        self.controls.push(key, 0.0);
     }
 
     /// Keeps these down, and nothing else.
     pub fn hold(&mut self, keys: &[&str]) {
-        self.controls.held = keys.iter().map(|key| (*key).to_owned()).collect();
+        self.controls.let_go();
+        keys.iter().for_each(|key| self.controls.push(key, 1.0));
     }
 
     /// Moves the mouse, in screen points. To the right and down is more than 0.
@@ -169,6 +171,7 @@ impl<V: View> Seat<V> {
             self.up.extend(answer.map(|answer| (self.tick + delay, answer)));
         }
         let (view, controls) = (&mut self.view, &mut self.controls);
+        self.page.show_keys(&controls.keys, controls.pad);
         view.look(controls, &self.session.world, self.session.me);
         (controls.mouse, controls.wheel) = ((0.0, 0.0), 0.0);
         controls.asked.clear();

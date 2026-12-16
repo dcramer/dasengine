@@ -1,15 +1,17 @@
-use crate::{Models, Page, Session};
+use crate::{Action, Keys, Models, Page, Session};
 use das_entity::{Entity, World};
 use das_game::{Game, Lamp, Shape, Surroundings};
 use das_math::{Quat, Vec3};
 use das_place::{Inside, Spot, seen_from, up_at};
 use das_render::{Air, Dry, Eye, Item, Light, Look, MeshId, Packed, Scene, Sky};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// A key, named by where it is on a US keyboard, so that WASD works on every layout.
+/// A key, named by where it is on a US keyboard, so that WASD works on every layout. Or an [`Action`].
 pub type Key = String;
 
-/// What the player is doing with the keyboard and mouse.
+/// What the player is doing with the keyboard and mouse, a gamepad or a touch screen.
+///
+/// `held`, `pressed` and `struck` have both the keys and the names of the actions that they do.
 #[derive(Clone, Debug, Default)]
 pub struct Controls {
     pub held: BTreeSet<Key>,
@@ -29,9 +31,66 @@ pub struct Controls {
     pub locked: bool,
     /// Width divided by height.
     pub aspect: f32,
+    /// Which key does what.
+    pub keys: Keys,
+    /// How far each key that is held is pressed, from 0 to 1. Only sticks and triggers stop half way. Change it with
+    /// [`push`](Self::push).
+    pub down: BTreeMap<Key, f32>,
+    /// The last thing pressed was on a gamepad or a touch screen.
+    pub pad: bool,
 }
 
+/// From here on, a stick or a trigger counts as pressed.
+const PRESSED: f32 = 0.5;
+
 impl Controls {
+    /// A key is pressed this far now. 0 lets it go.
+    pub fn push(&mut self, key: &str, far: f32) {
+        let before = self.down.get(key).copied().unwrap_or(0.0) >= PRESSED;
+        if far > 0.0 {
+            self.down.insert(key.to_owned(), far.min(1.0));
+        } else {
+            self.down.remove(key);
+        }
+        if far >= PRESSED && !before {
+            // A button on the page is called like its action, and does not say what the player holds.
+            if self.keys.actions().iter().all(|action| action.name != key) {
+                self.pad = crate::keys::of_a_pad(key);
+            }
+            if let Some(action) = self.keys.waits.take() {
+                // This press chose a key, and does nothing else.
+                if key != "Escape" && key != "PadMenu" {
+                    self.keys.give(action, key);
+                }
+                self.down.remove(key);
+                return;
+            }
+            for name in self.keys.does(key).chain([key]) {
+                self.pressed.insert(name.to_owned());
+                self.struck.insert(name.to_owned());
+            }
+        }
+        // An action is held for as long as any of its keys is.
+        let held = self.down.iter().filter(|(_, far)| **far >= PRESSED);
+        self.held =
+            held.flat_map(|(key, _)| self.keys.does(key).chain([key.as_str()])).map(str::to_owned).collect();
+    }
+
+    /// Lets go of everything.
+    pub fn let_go(&mut self) {
+        self.down.clear();
+        self.held.clear();
+    }
+
+    /// How far a key or an action is pressed, from 0 to 1.
+    pub fn how_far(&self, name: &str) -> f32 {
+        let far = |(key, far): (&Key, &f32)| {
+            (key == name || self.keys.does(key).any(|own| own == name)).then_some(*far)
+        };
+        let most = self.down.iter().filter_map(far).fold(0.0, f32::max);
+        if most == 0.0 && self.is_down(name) { 1.0 } else { most }
+    }
+
     pub fn is_down(&self, key: &str) -> bool {
         self.held.contains(key) || self.pressed.contains(key)
     }
@@ -41,9 +100,9 @@ impl Controls {
         keys.iter().filter(|(key, _)| self.is_down(key)).fold(0, |all, (_, button)| all | button)
     }
 
-    /// 1, 0 or -1.
+    /// From -1 to 1. A stick can be anywhere between them.
     pub fn axis(&self, more: &str, less: &str) -> f32 {
-        f32::from(i8::from(self.is_down(more)) - i8::from(self.is_down(less)))
+        self.how_far(more) - self.how_far(less)
     }
 }
 
@@ -59,6 +118,12 @@ pub struct Camera {
 pub trait View: Default + 'static {
     type Game: Game;
 
+    /// What the player can do, with the keys for it. They can choose others in a menu with `data-list="keys"`: see
+    /// [`Page`].
+    fn actions() -> &'static [Action] {
+        &[]
+    }
+
     /// Once, before anything is shown: models for the graphics card, and sounds for the page.
     fn start(&mut self, _models: &mut Models, _page: &mut Page) -> Result<(), String> {
         Ok(())
@@ -73,6 +138,11 @@ pub trait View: Default + 'static {
     /// Where to look from. `None` while there is nothing to see. [`Session::shown`] says where the player's own
     /// body is drawn.
     fn camera(&self, session: &Session<Self::Game>, now: f64) -> Option<Camera>;
+
+    /// Whether the camera is outside the player's own body, so that it is drawn.
+    fn sees_itself(&self) -> bool {
+        false
+    }
 
     /// Changes or adds to what is drawn, and tells the page what to say.
     fn show(&mut self, _session: &Session<Self::Game>, _now: f64, _scene: &mut Scene, _page: &mut Page) {}
@@ -172,7 +242,9 @@ pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: 
     let camera = view.camera(session, now)?;
     let eye = camera.spot;
     // Our own body would only be in the way.
-    let shapes = session.seen::<Shape>(&eye, now).filter(|(entity, ..)| *entity != session.me);
+    let shapes = session.seen::<Shape>(&eye, now);
+    let itself = view.sees_itself();
+    let shapes = shapes.filter(|(entity, ..)| itself || *entity != session.me);
     let view_from = Eye { turn: eye.turn, field_of_view: camera.field_of_view, at: eye.at };
     let mut scene = Scene {
         items: shapes.map(|(entity, shape, at, turn)| item(entity, shape, at, turn)).collect(),

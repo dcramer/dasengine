@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The bags of Valheim, Factorio and Minecraft"
+measure = "items that appear or are lost in 20,000 random moves, gifts and thefts between four bags"
+target = "none"
+latest = "none (test)"
+
+[promises]
+repeatable = []
+correct = ["a_bag_holds_what_fits", "stacks_join_and_change_places", "nothing_appears_and_nothing_is_lost", "a_recipe_takes_its_price_and_its_time", "things_wear_out"]
+survives_bad_input = ["a_saved_world_from_an_older_game_goes_on", "nothing_appears_and_nothing_is_lost"]
+explains_itself = ["mistakes_in_the_text_are_explained"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"
+repeatable = "Uses no chance, no time but the world's, and goes through everything in order"

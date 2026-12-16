@@ -59,6 +59,12 @@ impl Heard {
 ///   `data-do="my-age"`: asks when they were born before anything is sent, and lets nobody in who may be younger. The part
 ///   gets `data-is="too-young"` for them. Only yes or no is kept, and only in the browser. Do not say what the limit is,
 ///   or people type what they need to
+/// - `data-list="keys"` lists what the game's [`Action`](crate::Action)s are called (0), their keys (1), and what a button
+///   must say to change them (2, for `data-field-do`). Field 3 is `waits` while the next key will be taken.
+///   `data-do="keys-reset"` brings the game's own keys back. The browser keeps what was chosen
+/// - `data-text="key jump"` is the key that does `jump` for the hands that play now
+/// - `data-hold="jump"` on a part of the page does `jump` for as long as a finger or the mouse is on it. The page has
+///   `data-hands="keys"`, `"pad"` or `"touch"`, so that CSS can show such buttons only on a touch screen
 /// - `data-keep="volume"` on an input tells the game `volume=0.5`, now and at the next visit
 #[derive(Default)]
 pub struct Page {
@@ -74,6 +80,16 @@ pub struct Page {
 }
 
 impl Page {
+    /// Tells the page about the keys, if anything about them changed.
+    pub fn show_keys(&mut self, keys: &crate::Keys, pad: bool) {
+        self.list("keys", keys.rows());
+        for action in keys.actions() {
+            self.set(&format!("key {}", action.name), keys.hint(action, pad));
+        }
+        self.set("keys-wait", keys.waits.unwrap_or_default());
+        self.set("keys-kept", keys.kept());
+    }
+
     /// Gives a value to a name in the page. Costs nothing if it already has it.
     pub fn set(&mut self, name: &str, value: impl Into<String>) {
         let value = value.into();

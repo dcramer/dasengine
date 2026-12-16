@@ -1,6 +1,6 @@
 //! What players ask for.
 
-use crate::{Charges, Station, animals::GRAZER, ships, stars, start};
+use crate::{Charges, Station, animals::GRAZER, keeper, ships, stars, start};
 use das_entity::{Entity, World};
 use das_forces::burst;
 use das_ground::{Land, dig, fill, topple, topple_around};
@@ -25,6 +25,9 @@ pub fn carry_out(world: &mut World) {
         if on(button::HOME) {
             go_home(world, asked.player);
             continue;
+        }
+        if on(button::USE) {
+            keeper::greet(world, asked.player);
         }
         if on(button::STAR) {
             stars::ask(world, asked.player);
@@ -111,6 +114,7 @@ fn bite(world: &mut World, player: Entity, eyes: &Spot, pours: bool) -> Result<(
         let (at, turn) = seen_from(world, &spot, planet);
         let push = turn.forward() * 3.0;
         if topple(world, planet, at, 0.35, push, f32::MAX).is_ok_and(|trunk| trunk.is_some()) {
+            keeper::found(world, player, "log", 1);
             return Ok((spot, Dug { matter: WOOD, radius: 0.5, out: hit.normal }));
         }
     }
@@ -118,6 +122,7 @@ fn bite(world: &mut World, player: Entity, eyes: &Spot, pours: bool) -> Result<(
         if pours { hit.normal * (POURED * 0.3) } else { way.direction_or(-hit.normal) * (BITE * 0.35) };
     let middle = seen_from(world, &Spot { at: spot.at + ahead.wide(), ..spot }, planet).0;
     let mut haul = world.get_or_default::<Haul>(player);
+    let before = haul;
     let changed = if pours {
         let near = |(_, (walker, _)): &(Entity, (&Spot, &Walker))| {
             seen_from(world, walker, planet).0.distance(middle) < f64::from(POURED) + 1.6
@@ -140,6 +145,10 @@ fn bite(world: &mut World, player: Entity, eyes: &Spot, pours: bool) -> Result<(
         *hold = (*hold + if pours { -much } else { *much }).max(0.0);
     }
     world.insert(player, haul);
+    // Whole cubic metres leave a good piece.
+    for (name, now, before) in [("stone", haul.rock, before.rock), ("ore", haul.ore, before.ore)] {
+        keeper::found(world, player, name, (now.floor() - before.floor()).max(0.0) as u32);
+    }
     let most = changed.matters.iter().max_by(|a, b| a.1.total_cmp(b.1)).map_or(1, |(matter, _)| *matter);
     let radius = if pours { POURED } else { BITE };
     Ok((spot, Dug { matter: u32::from(most), radius, out: hit.normal }))

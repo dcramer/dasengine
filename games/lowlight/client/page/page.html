@@ -99,6 +99,9 @@
   .ended { position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); text-align: center; }
   .ended h1 { font-size: 64px; font-weight: 300; }
   .waits { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); text-align: center; font-size: 19px; }
+  .thumbs { display: none; position: absolute; right: 24px; bottom: 130px; grid-template-columns: repeat(3, 84px); gap: 10px; }
+  .thumbs button { height: 60px; padding: 0; text-align: center; background: #1a252d99; touch-action: none; }
+  [data-hands="touch"] .thumbs { display: grid; }
   .loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #070a0d; }
   .loading h1 { font-size: 52px; font-weight: 300; }
 </style>
@@ -128,8 +131,8 @@
     </div>
     <div class="place" data-show="room-new"><h2 data-text="room"></h2><div class="dark" data-text="power"></div></div>
     <div class="hints">
-      <div data-show="seat=free"><kbd>E</kbd>Take the overseer's seat</div>
-      <div data-show="shop-near"><kbd>B</kbd>Buy weapons</div>
+      <div data-show="seat=free"><kbd data-text="key seat"></kbd>Take the overseer's seat</div>
+      <div data-show="shop-near"><kbd data-text="key shop"></kbd>Buy weapons</div>
     </div>
   </div>
 
@@ -155,7 +158,7 @@
     <div class="plans">
       <div class="list" data-list="plans"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b> <span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
     </div>
-    <div class="note" style="bottom: 128px" data-show="mode=oversees">Click to place. Right-click to call everyone there. WASD moves, the wheel zooms, <kbd>E</kbd> leaves the seat.</div>
+    <div class="note" style="bottom: 128px" data-show="mode=oversees">Click to place. Right-click to call everyone there. <kbd data-text="key ahead"></kbd><kbd data-text="key left"></kbd><kbd data-text="key back"></kbd><kbd data-text="key right"></kbd> move, the wheel zooms, <kbd data-text="key seat"></kbd> leaves the seat.</div>
   </div>
 
   <div class="waits" data-show="mode=waits"><div data-show="back">You return in <span data-text="back"></span></div></div>
@@ -178,19 +181,18 @@
   <div class="sheet" data-show="paused">
     <h1>Lowlight</h1>
     <p class="sub">Two sides fight over a mining station under the ice.</p>
-    <div class="keys">
-      <div><kbd>WASD</kbd>Move</div><div><kbd>Mouse</kbd>Look and shoot</div>
-      <div><kbd>Space</kbd>Jump, or let go of a wall</div><div><kbd>Shift</kbd>Run</div>
-      <div><kbd>C</kbd>Crouch</div><div><kbd>R</kbd>Reload</div>
-      <div><kbd>1 to 4</kbd>Choose a weapon</div><div><kbd>F</kbd>Lamp</div>
-      <div><kbd>B</kbd>Buy weapons or bodies</div><div><kbd>E</kbd>Overseer's seat</div>
-      <div><kbd>Right</kbd>Leap or charge, for the brood</div><div><kbd>Tab</kbd>Scores</div>
-    </div>
+    <div class="keys" data-list="keys"><template><button data-field-do="2" data-field-mark="3"><kbd data-field="1"></kbd><span data-field="0"></span></button></template></div>
+    <p class="sub">Choose one to change its key. <button data-do="keys-reset">Bring back all keys</button></p>
     <div class="settings">
       <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
       <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
     </div>
     <div class="acts"><button class="first" data-do="play">Play</button><button data-do="switch">Change sides</button><button data-do="invite" data-show="invitation">Invite friends</button><button data-do="forget-me">Delete what is kept about me</button></div>
   </div>
+  <div class="only-play"><div class="thumbs">
+    <button data-hold="fire">Shoot</button><button data-hold="second" data-show="side=brood">Leap</button><button data-hold="jump">Jump</button>
+    <button data-hold="crouch">Crouch</button><button data-hold="reload">Reload</button><button data-hold="next">Weapon</button>
+    <button data-hold="shop" data-show="shop-near">Buy</button><button data-hold="seat" data-show="seat=free">Seat</button><button data-do="pause">Pause</button>
+  </div></div>
   <div class="loading" data-show="mode="><h1>Lowlight</h1></div>
 </div>

@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The cameras of Red Dead Redemption 2 and Forza Horizon"
+measure = "pictures with the camera in a wall or behind one, while somebody turns around in a narrow corridor"
+target = "none"
+latest = "none in 720 directions (test)"
+
+[promises]
+repeatable = []
+correct = ["it_is_never_in_a_wall_or_behind_one", "it_comes_in_at_once_and_goes_back_slowly", "it_follows_a_turning_ship_a_little_late", "a_shake_ends"]
+survives_bad_input = ["strange_numbers_are_no_problem"]
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only for the picture"
+repeatable = "Only for the picture, and nothing in the world depends on it"

@@ -1,3 +1,5 @@
+mod hands;
+
 use super::{
     ASKED, CANVAS, ECHO, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
     MOUSE, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, failed, hooks::Hooks, listen,
@@ -18,6 +20,7 @@ const STOPPED: &str =
 const OLD_ENOUGH: &str = "old-enough";
 /// Under these names the browser keeps who we are, and when the page last loaded itself again.
 const KEY: &str = "das-key";
+const KEYS: &str = "das-keys";
 const RELOADED: &str = "das-reloaded";
 const TOO_OLD: &str = "This browser cannot draw from a second thread. Try a current Chrome, Edge or Firefox.";
 
@@ -38,6 +41,9 @@ struct Front {
     /// A menu or a map is there, and the mouse belongs to it.
     free: Cell<bool>,
     started: Cell<bool>,
+    /// The next key goes to an action, whoever has the mouse.
+    waits: Cell<bool>,
+    hands: hands::Hands,
     invitation: RefCell<String>,
     /// Names this version of the page.
     build: String,
@@ -64,12 +70,17 @@ impl Front {
             speaker: RefCell::new(Speaker::new()),
             free: Cell::new(false),
             started: Cell::new(false),
+            waits: Cell::new(false),
+            hands: hands::Hands::default(),
             invitation: RefCell::default(),
             build,
         });
         front.clone().hear_worker();
         front.clone().hear_keys();
         front.clone().hear_mouse();
+        front.clone().hear_fingers();
+        front.clone().hear_pads();
+        front.use_hands("keys");
         front.hear_window();
         Ok(())
     }
@@ -111,6 +122,14 @@ impl Front {
                     if text(i) == "invitation" {
                         self.invitation.replace(text(i + 1));
                     }
+                    if text(i) == "keys-wait" {
+                        self.waits.set(!text(i + 1).is_empty());
+                    }
+                    if text(i) == "keys-kept"
+                        && let Ok(store) = self.store()
+                    {
+                        let _ = store.set_item(KEYS, &text(i + 1));
+                    }
                     // So that a tool can find this player in the running game.
                     if text(i) == "me"
                         && let Some(page) = self.document.document_element()
@@ -130,14 +149,14 @@ impl Front {
             PLAYS => speaker.play(&numbers())?,
             LOOPS => speaker.keep(&numbers())?,
             RELOAD => self.reload()?,
-            // Our key and what the player chose. Nothing else is ever put there.
+            // Our key and what the player chose, with their keys. Nothing else is ever put there.
             FORGOTTEN => self.store()?.clear()?,
             ECHO => speaker.echo(list.get(1).as_f64().unwrap_or(0.0) as f32),
             FREE_MOUSE => {
                 let was = self.free.replace(list.get(1).is_truthy());
                 if self.free.get() {
                     self.document.exit_pointer_lock();
-                } else if was {
+                } else if was && !self.hands.play.get() {
                     // The menu is gone, so the mouse turns the head again.
                     self.canvas.request_pointer_lock();
                 }
@@ -214,6 +233,8 @@ impl Front {
             Array::of5(&CANVAS.into(), &offscreen, &self.pixels(), &query.clone().into(), &key.into());
         // When the player opened the page.
         message.push(&self.window.performance().map_or(0.0, |clock| clock.time_origin()).into());
+        let keys = self.store().and_then(|store| store.get_item(KEYS)).ok().flatten();
+        message.push(&keys.unwrap_or_default().into());
         self.worker.post_message_with_transfer(&message, &Array::of1(&offscreen))?;
         self.hooks.set("numbers-wanted", if query.contains("report=") { "1" } else { "" });
         // For tests: ?hold=KeyW,KeyD and ?ask=menu
@@ -317,6 +338,13 @@ impl Front {
         }
     }
 
+    /// Where a free mouse is.
+    fn point(&self, x: i32, y: i32) {
+        let part = |at: i32, all: i32| f64::from(at) / f64::from(all.max(1)) * 2.0 - 1.0;
+        let across = part(x, self.canvas.client_width());
+        self.tell(POINTER, across, -part(y, self.canvas.client_height()));
+    }
+
     fn locked(&self) -> bool {
         self.document.pointer_lock_element().is_some_and(|element| element == *self.canvas.unchecked_ref())
     }
@@ -332,7 +360,10 @@ impl Front {
                     return;
                 }
                 let code = event.code();
-                if front.locked() || front.free.get() || code == "Tab" {
+                if kind == KEY_DOWN {
+                    front.use_hands("keys");
+                }
+                if front.locked() || front.free.get() || front.waits.get() || code == "Tab" {
                     // Tab, space and the like belong to the game while playing. F5 and F12 stay the browser's.
                     if !code.starts_with('F') || code.len() == 1 {
                         event.prevent_default();
@@ -360,7 +391,11 @@ impl Front {
                 if kind == KEY_DOWN {
                     front.wake();
                 }
-                if front.locked() || (front.free.get() && (on_canvas || kind == KEY_UP)) {
+                if kind == KEY_DOWN {
+                    front.use_hands("keys");
+                }
+                if front.locked() || front.waits.get() || (front.free.get() && (on_canvas || kind == KEY_UP))
+                {
                     front.tell(kind, format!("Mouse{}", event.button()), JsValue::NULL);
                 } else if kind == KEY_DOWN && on_canvas {
                     front.canvas.request_pointer_lock();
@@ -372,9 +407,7 @@ impl Front {
             if front.locked() {
                 front.tell(MOUSE, event.movement_x(), event.movement_y());
             } else if front.free.get() {
-                let part = |at: i32, all: i32| f64::from(at) / f64::from(all.max(1)) * 2.0 - 1.0;
-                let across = part(event.client_x(), front.canvas.client_width());
-                front.tell(POINTER, across, -part(event.client_y(), front.canvas.client_height()));
+                front.point(event.client_x(), event.client_y());
             }
         });
         let front = self.clone();
@@ -388,7 +421,16 @@ impl Front {
             let Some(Ok(Some(button))) = on.map(|on| on.closest("[data-do]")) else { return };
             let asked = button.get_attribute("data-do").unwrap_or_default();
             if asked == "play" {
-                front.canvas.request_pointer_lock();
+                let page = front.document.document_element();
+                if page.and_then(|page| page.get_attribute("data-hands")).as_deref() == Some("keys") {
+                    front.canvas.request_pointer_lock();
+                } else {
+                    front.play_by_hand(true);
+                }
+            }
+            if asked == "pause" {
+                front.play_by_hand(false);
+                return;
             }
             if asked == "my-age" {
                 front.hear_age();
@@ -415,7 +457,11 @@ impl Front {
     fn hear_window(self: Rc<Self>) {
         let front = self.clone();
         listen(&self.document, "pointerlockchange", move |_: Event| {
-            front.tell(LOCKED, front.locked(), JsValue::NULL);
+            if !front.locked() && !front.free.get() {
+                // Escape, which means the same whatever else is in their hands.
+                front.hands.play.set(false);
+            }
+            front.tell(LOCKED, front.playing(), JsValue::NULL);
         });
         let front = self.clone();
         listen(&self.window, "resize", move |_: Event| front.tell(SIZE, front.pixels(), JsValue::NULL));

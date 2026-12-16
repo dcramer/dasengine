@@ -1,0 +1,16 @@
+[package]
+name = "das_cameras"
+description = "Cameras behind people and vehicles: out of walls, smooth, and shaken"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_math.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

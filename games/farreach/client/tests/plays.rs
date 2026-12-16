@@ -539,6 +539,12 @@ fn after_a_restart_holes_ships_and_people_are_where_they_were() {
     game.steps(60);
     let much = hauled(&game, 0);
     assert!(much > 10.0, "{much} m³");
+    let bag = |game: &Farreach| {
+        let me = game.seats[0].session.me;
+        game.host.world.list::<das_items::Slot>(me).to_vec()
+    };
+    let before = bag(&game);
+    assert!(before.iter().any(|slot| slot.count > 0), "drilling fills the bag as well");
     let people = [0, 1].map(|seat| game.seats[seat].spot());
     let deep = |game: &Farreach| {
         let lands = game.host.world.derived_before::<das_ground::Lands>().unwrap();
@@ -561,6 +567,7 @@ fn after_a_restart_holes_ships_and_people_are_where_they_were() {
     println!("{} pieces kept. The ship moved {moved:.3} m. {much:.1} m³ in the bag", whole.pieces.len());
     assert!(deep(&game) == hole && parts == parts_now && there.place == there_now.place && moved < 0.5);
     assert_eq!(hauled(&game, 0).to_bits(), much.to_bits());
+    assert_eq!(bag(&game), before);
     for (seat, before) in people.iter().enumerate() {
         let now = game.seats[seat].spot();
         assert_eq!(now.place, before.place);
@@ -769,4 +776,100 @@ fn a_ship_jumps_to_another_star_with_its_crew() {
 
 fn pass(host: &mut Host<FarreachRules>, count: u32) {
     (0..count).for_each(|_| host.step());
+}
+
+#[test]
+fn the_keeper_has_work_and_pays_for_it() {
+    use farreach_shared::tale::ITEMS;
+    let mut game = Farreach::new(1);
+    game.steps(60);
+    walk_to(&mut game, 0, DVec3::new(-2.6, 0.5, -1.0), 0.3);
+    let me = game.seats[0].session.me;
+    assert_eq!(game.seats[0].page.value("can-talk"), "1");
+    // Finds the answer that starts like this on the page, and clicks it.
+    let say = |game: &mut Farreach, words: &str| {
+        let rows = game.seats[0].page.value("answers").to_owned();
+        let row = rows.lines().find(|row| row.starts_with(words));
+        let row = row.unwrap_or_else(|| panic!("nobody can say \"{words}\" now. There is:\n{rows}"));
+        let asked = row.split('\t').nth(1).unwrap().to_owned();
+        game.seats[0].controls.asked.push(asked);
+        game.steps(30);
+    };
+    let give = |game: &mut Farreach, name: &str, count: u32| {
+        let left = das_items::give(&mut game.host.world, &ITEMS, me, ITEMS.number(name).unwrap(), count);
+        assert_eq!(left, 0, "no room for {count} {name}");
+        game.steps(30);
+    };
+    let thrust = |game: &Farreach| game.host.world.get::<das_movement::Legs>(me).unwrap().thrust;
+    game.seats[0].press("KeyF");
+    let mut ticks = 0;
+    while game.seats[0].page.value("talks").is_empty() {
+        game.step();
+        ticks += 1;
+        assert!(ticks < 20, "the keeper takes too long to answer");
+    }
+    println!("the keeper answers after {ticks} ticks");
+    game.steps(10);
+    say(&mut game, "Is there anything to do?");
+    say(&mut game, "I will.");
+    assert_eq!(game.seats[0].page.value("talks"), "", "that was the end of it");
+    assert!(game.seats[0].page.value("tasks").contains("bring the keeper 10 stones\t0 of 10"));
+    give(&mut game, "stone", 12);
+    let before = thrust(&game);
+    game.seats[0].press("KeyF");
+    game.steps(30);
+    say(&mut game, "I have your stones.");
+    assert_eq!((thrust(&game), game.seats[0].page.value("tasks")), (before * 2.0, ""));
+    say(&mut game, "Thank you.");
+    // The second one needs something that is made at the bench.
+    game.seats[0].press("KeyF");
+    game.steps(30);
+    say(&mut game, "Anything else?");
+    say(&mut game, "I will.");
+    give(&mut game, "plate", 2);
+    give(&mut game, "log", 1);
+    game.seats[0].press("KeyI");
+    game.steps(5);
+    assert!(game.seats[0].page.value("recipes").contains("make 1\t"));
+    game.seats[0].controls.asked.push("make 1".to_owned());
+    game.steps(30);
+    assert!(!game.seats[0].page.value("slots").contains("Storm lantern"), "it takes four seconds");
+    game.seats[0].press("KeyI");
+    // Away from the bench it stops, and everything is back in the bag.
+    let at = game.seats[0].spot().at;
+    walk_to(&mut game, 0, DVec3::new(3.0, 0.5, -1.0), 0.4);
+    let count =
+        |game: &Farreach, name| das_items::count(game.seats[0].world(), me, ITEMS.number(name).unwrap());
+    assert_eq!((count(&game, "plate"), count(&game, "lantern")), (2, 0));
+    walk_to(&mut game, 0, at, 0.3);
+    walk_to(&mut game, 0, DVec3::new(-3.6, 0.5, -1.9), 0.4);
+    game.seats[0].press("KeyI");
+    game.seats[0].controls.asked.push("make 1".to_owned());
+    game.steps(270);
+    assert_eq!((count(&game, "plate"), count(&game, "lantern")), (0, 1));
+    // A slot goes where the next click is.
+    game.seats[0].controls.asked.extend(["slot 0".to_owned(), "slot 7".to_owned()]);
+    game.steps(30);
+    assert!(game.seats[0].page.value("slots").lines().nth(7).unwrap().starts_with("Stone\t2"));
+    game.seats[0].press("KeyI");
+    game.seats[0].press("KeyF");
+    game.steps(30);
+    say(&mut game, "Here is the lantern.");
+    assert_eq!(game.host.world.get::<das_items::Bag>(me).unwrap().most, 120.0);
+    // Orders that make no sense, as a changed browser could send.
+    for asked in ["say 900", "make 77", "slot 4000", "slot 1", "say -1", "make"] {
+        game.seats[0].controls.asked.push(asked.to_owned());
+    }
+    game.steps(30);
+    assert_eq!(count(&game, "stone"), 2);
+    // Whoever goes away in the middle of making something loses nothing.
+    give(&mut game, "ore", 2);
+    game.seats[0].controls.asked.push("make 0".to_owned());
+    game.steps(30);
+    assert_eq!(count(&game, "ore"), 0);
+    let world = &mut game.host.world;
+    world.insert(me, das_server::Visitor { account: 7 });
+    FarreachRules::leave(world, me);
+    let (record, _) = world.view::<&Away>().next().unwrap();
+    assert_eq!(das_items::count(world, record, ITEMS.number("ore").unwrap()), 2);
 }

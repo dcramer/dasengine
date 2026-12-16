@@ -1,6 +1,7 @@
 //! What is true in Farreach.
 
 pub mod animals;
+mod keeper;
 mod orders;
 mod ships;
 mod stars;
@@ -17,7 +18,7 @@ use das_physics::{Collider, Form, Space as Solids, What, form, layer};
 use das_place::{Extent, Inside, Place, Spot, move_places, seen_from};
 use das_server::{Account, Arrived, Rules, Visitor};
 use das_weather::Climate;
-use farreach_shared::{CINDER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Walked, Wreck, kinds, noise};
+use farreach_shared::{CINDER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Walked, Wreck, kinds, noise, tale};
 use std::collections::BTreeMap;
 
 component! {
@@ -105,7 +106,7 @@ pub fn someone(world: &mut World, place: Entity, at: DVec3, color: Vec3) -> Enti
     };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
     let spot = Spot { at, place, ..Spot::default() };
-    world.spawn((
+    let player = world.spawn((
         spot,
         Walker::default(),
         legs,
@@ -114,7 +115,9 @@ pub fn someone(world: &mut World, place: Entity, at: DVec3, color: Vec3) -> Enti
         Pilot::default(),
         Charges::default(),
         Haul::default(),
-    ))
+    ));
+    world.insert(player, das_items::Bag { slots: 12, most: keeper::CARRIES });
+    player
 }
 
 /// A crate that can be pushed about.
@@ -310,6 +313,7 @@ impl Rules for FarreachRules {
         for (x, z) in [(-7.0, 7.0), (-6.0, 7.2), (-6.6, 6.0), (4.0, 5.0)] {
             crate_at(world, station, DVec3::new(x, 1.0, z), 1.0);
         }
+        keeper::settle(world, station);
         rocks(world, space, if ember { 31 } else { 12 });
         for what in if ember { &EMBER } else { &PLANETS } {
             planet(world, space, what, light);
@@ -326,11 +330,14 @@ impl Rules for FarreachRules {
     }
 
     fn leave(world: &mut World, player: Entity) {
+        // What lies on the bench goes back into the bag first.
+        das_items::cancel(world, &tale::ITEMS, player);
         let account = world.get::<Visitor>(player).map_or(0, |visitor| visitor.account);
         let spot = world.get::<Spot>(player).copied();
         if let Some(Spot { place, at, turn }) = spot.filter(|_| account != 0) {
             let haul = world.get::<Haul>(player).copied().unwrap_or_default();
-            world.spawn((Away { account, place, at, turn }, haul));
+            let record = world.spawn((Away { account, place, at, turn }, haul));
+            tale::copy(world, player, record);
         }
         world.despawn(player);
     }
@@ -353,6 +360,7 @@ impl Rules for FarreachRules {
 
     fn tick(world: &mut World, seconds: f32) {
         orders::carry_out(world);
+        keeper::live(world);
         stars::jump(world, seconds);
         ships::rest(world, seconds);
         das_weather::pass(world, seconds);
@@ -392,6 +400,8 @@ fn come_back(world: &mut World, player: Entity, who: Account) {
     let mine = world.view::<&Away>().find(|(_, away)| !who.is_guest() && away.account == who.0);
     let Some((record, away)) = mine.map(|(record, away)| (record, *away)) else { return };
     let haul = world.get::<Haul>(record).copied().unwrap_or_default();
+    tale::copy(world, record, player);
+    keeper::fit(world, player);
     world.despawn(record);
     world.insert(player, haul);
     let spot = Spot { place: away.place, at: away.at, turn: away.turn };

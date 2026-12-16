@@ -48,6 +48,9 @@ component! {
     pub struct Wire {
         to: u32 = 0,
     }
+    pub struct Coin: owner {
+        worth: u32 = 1,
+    }
 }
 
 fn world() -> World {
@@ -62,6 +65,7 @@ fn world() -> World {
     world.register::<Extent>();
     world.register_list::<Plate>();
     world.register_list::<Wire>();
+    world.register_list::<Coin>();
     world.tick = 1;
     world
 }
@@ -546,4 +550,44 @@ fn budget_200_players_in_one_room() {
         "200 players: {best:.1} ms a round on one core, {size:.1} bytes a body, {each:.0} bodies a packet"
     );
     assert!(best < 40.0, "over budget: {best:.1} ms");
+}
+
+#[test]
+fn only_the_owner_knows_what_is_in_a_bag() {
+    let (mut server, mut random) = (world(), Random::new(3));
+    let place = server.spawn((Spot::default(), Place::default()));
+    let people: Vec<Entity> = (0..2).map(|_| someone(&mut server, &mut random, place, 5.0)).collect();
+    let chest = server.spawn((Spot { place, ..Spot::default() }, OwnedBy::default()));
+    server.list_set(chest, &[Coin { worth: 1 }; 40]);
+    server.list_set(people[0], &[Coin { worth: 7 }; 3]);
+    let mut players: Vec<Player> = people.iter().map(|who| Player::new(*who, 0.2)).collect();
+    let mut nearby = Nearby::default();
+    let mut run = |server: &mut World, players: &mut [Player]| {
+        for _ in 0..240 {
+            server.tick += 1;
+            nearby.refresh(server);
+            for player in players.iter_mut() {
+                player.exchange(server, &nearby, server.tick, 1200, &mut random);
+            }
+        }
+    };
+    let coins = |player: &Player, of: Entity| player.copy.list::<Coin>(of).to_vec();
+    run(&mut server, &mut players);
+    assert_eq!((coins(&players[0], people[0]).len(), coins(&players[1], people[0]).len()), (3, 0));
+    assert!(players.iter().all(|player| coins(player, chest).is_empty()), "nobody has opened it");
+    // One after the other opens the chest. Whoever closed it hears nothing new.
+    server.insert(chest, OwnedBy { player: people[1] });
+    run(&mut server, &mut players);
+    assert_eq!((coins(&players[0], chest).len(), coins(&players[1], chest).len()), (0, 40));
+    server.insert(chest, OwnedBy { player: people[0] });
+    server.list_set(chest, &[Coin { worth: 5 }; 35]);
+    run(&mut server, &mut players);
+    assert!(coins(&players[0], chest) == [Coin { worth: 5 }; 35] && coins(&players[1], chest)[0].worth == 1);
+    server.insert(chest, OwnedBy { player: people[1] });
+    run(&mut server, &mut players);
+    assert_eq!(
+        coins(&players[1], chest),
+        [Coin { worth: 5 }; 35],
+        "it is up to date when it is opened again"
+    );
 }

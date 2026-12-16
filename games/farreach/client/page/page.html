@@ -1,6 +1,7 @@
 <style>
   .fr { position: fixed; inset: 0; pointer-events: none; color: #e6edf2; font: 500 15px/1.35 "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
   .fr p, .fr h1 { margin: 0; font-weight: 600; }
+  .fr kbd:empty { display: none; }
   .fr kbd { font: inherit; font-weight: 700; padding: 0 6px; border: 1px solid #ffffff66; border-radius: 3px; margin-right: 6px; }
   .fr .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #f3f8fb; box-shadow: 0 0 3px #000; }
   .fr .bow { display: none; position: absolute; left: calc(50% + var(--x) * 50vh); top: calc(50% + var(--y) * 50vh); width: 30px; height: 30px; margin: -15px; border: 2px solid #8fd0ff; border-radius: 50%; opacity: .8; }
@@ -23,38 +24,62 @@
   .fr .asks h1 { font-size: 52px; font-weight: 300; }
   .fr [data-mark="mode"][data-is="flies"] ~ .only-walk { display: none; }
   .fr [data-mark="mode"][data-is="walks"] ~ .only-fly { display: none; }
+  .fr .tasks { position: absolute; right: 32px; top: 64px; width: 300px; display: grid; gap: 10px; font-size: 13px; text-align: right; }
+  .fr .tasks b { display: block; font-size: 15px; } .fr .tasks i { opacity: .7; font-style: normal; }
+  .fr .talk, .fr .bag { position: absolute; left: 50%; transform: translateX(-50%); width: min(560px, 90vw); padding: 20px 22px; background: #0b1116e6; border-radius: 6px; pointer-events: auto; }
+  .fr .talk { bottom: 16vh; } .fr .bag { top: 16vh; }
+  .fr .talk p { font-size: 18px; margin-bottom: 14px; font-weight: 500; }
+  .fr .talk button, .fr .bag button { display: block; width: 100%; margin-top: 6px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; background: #1b2831; border: 1px solid #ffffff1f; border-radius: 4px; cursor: pointer; }
+  .fr .talk button:hover, .fr .bag button:hover, .fr button:focus-visible { border-color: #8fd0ff; outline: none; }
+  .fr .bag h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; } .fr .bag h2 small { opacity: .7; font-weight: 400; margin-left: 8px; } .fr .bag * + h2 { margin-top: 18px; }
+  .fr .bag .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+  .fr .bag .slots button { position: relative; height: 66px; margin: 0; padding: 6px; font-size: 12px; }
+  .fr .bag .slots b { position: absolute; right: 7px; bottom: 5px; font-size: 16px; }
+  .fr .bag [data-is="picked"] { border-color: #ffd34d; } .fr .bag [data-is="now"] { border-color: #8fd0ff; }
+  .fr .bag .slots ~ div button[data-is=""] { opacity: .5; }
 </style>
 <div class="fr" data-style="--own:color">
   <div data-mark="mode" hidden></div>
   <div class="dot"></div>
   <div class="bow" data-style="--x:bow-x;--y:bow-y"></div>
   <div class="keys only-walk">
-    <div><kbd>Left mouse</kbd>build</div>
-    <div><kbd>Right mouse</kbd>take away</div>
-    <div><kbd>R</kbd><kbd>T</kbd>turn it</div>
-    <div><kbd>V</kbd>colour</div>
-    <div><kbd>Space</kbd><kbd>C</kbd>up and down where nothing pulls</div>
-    <div><kbd>G</kbd>drill, for the ground of the planet below</div>
-    <div><kbd>L</kbd>lamp</div>
-    <div><kbd>H</kbd>back to the station</div>
+    <div><kbd data-text="key use"></kbd>build</div>
+    <div><kbd data-text="key other"></kbd>take away</div>
+    <div><kbd data-text="key turn"></kbd><kbd data-text="key tip"></kbd>turn it</div>
+    <div><kbd data-text="key colour"></kbd>colour</div>
+    <div><kbd data-text="key rise"></kbd><kbd data-text="key sink"></kbd>up and down where nothing pulls</div>
+    <div><kbd data-text="key drill"></kbd>drill, for the ground of the planet below</div>
+    <div><kbd data-text="key lamp"></kbd>lamp</div>
+    <div><kbd data-text="key bag"></kbd>bag</div>
+    <div><kbd data-text="key home"></kbd>back to the station</div>
   </div>
   <div class="keys only-fly">
-    <div><kbd>W</kbd><kbd>S</kbd>ahead and back</div>
-    <div><kbd>A</kbd><kbd>D</kbd><kbd>Space</kbd><kbd>C</kbd>aside, up and down</div>
+    <div><kbd data-text="key ahead"></kbd><kbd data-text="key back"></kbd>ahead and back</div>
+    <div><kbd data-text="key left"></kbd><kbd data-text="key right"></kbd><kbd data-text="key rise"></kbd><kbd data-text="key sink"></kbd>aside, up and down</div>
     <div><kbd>Mouse</kbd>turn the ship</div>
-    <div><kbd>Q</kbd><kbd>E</kbd>roll</div>
-    <div><kbd>F</kbd>stand up</div>
-    <div data-show="can-jump"><kbd>J</kbd>jump to <span data-text="to-star"></span></div>
+    <div><kbd data-text="key roll-left"></kbd><kbd data-text="key roll-right"></kbd>roll</div>
+    <div><kbd data-text="key sit"></kbd>stand up</div>
+    <div data-show="can-jump"><kbd data-text="key star"></kbd>jump to <span data-text="to-star"></span></div>
   </div>
   <div class="star" data-text="star"></div>
   <div class="speed only-fly"><b data-text="speed"></b> m/s<div data-text="mass"></div></div>
   <div class="middle">
-    <div data-show="can-sit"><kbd>F</kbd>fly this ship</div>
+    <div data-show="can-talk"><kbd data-text="key sit"></kbd>talk to the keeper</div>
+    <div data-show="can-sit"><kbd data-text="key sit"></kbd>fly this ship</div>
     <div data-show="jump" data-text="jump"></div>
     <div data-show="note" data-text="note"></div>
   </div>
   <div class="about only-walk"><i></i><span data-text="about"></span></div>
   <div class="hand only-walk" data-list="hand"><template><div data-field-mark="2"><small data-field="0"></small><span data-field="1"></span></div></template></div>
+  <div class="tasks" data-list="tasks"><template><div><b data-field="0"></b><span data-field="1"></span> <i data-field="2"></i></div></template></div>
+  <div class="talk" data-show="talks"><p data-text="said"></p>
+    <div data-list="answers"><template><button data-field="0" data-field-do="1"></button></template></div></div>
+  <div class="bag" data-show="bag-open">
+    <h2>Bag <small data-text="carries"></small></h2>
+    <div class="slots" data-list="slots"><template><button data-field-do="2" data-field-mark="3"><b data-field="1"></b><span data-field="0"></span></button></template></div>
+    <h2>At the keeper's bench</h2>
+    <div data-list="recipes"><template><button data-field-do="2" data-field-mark="3"><b data-field="0"></b> from <span data-field="1"></span></button></template></div>
+  </div>
   <div class="waits" data-show="waits">This place is still arriving</div>
   <div class="asks" data-show="asks"><h1>Farreach</h1><p>Click to look around</p><button data-do="forget-me">Delete my account and everything kept about me</button></div>
 </div>

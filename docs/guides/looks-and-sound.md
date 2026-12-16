@@ -99,6 +99,39 @@ page.play("gather", Heard { pitch, ..Heard::from(eye.turn.inverse().turn(at)) })
 
 For what goes on, such as an engine, write `loop` after the name in the text: `sound hum loop`. Then call `page.keep_playing(id, "hum", heard)` in every picture for as long as it should be heard. The `id` is any number that tells two engines apart.
 
+## A camera behind the player
+
+`das_cameras` has `Follow`, for people and vehicles, and `Shake`. The camera moves in when a wall would come between, and goes back
+slowly:
+
+```rust games/rooms/client/src/lib.rs
+if self.from_behind {
+    spot = self.follow.spot(&session.world, &spot, session.me);
+}
+```
+
+Call `follow.step` in `show`, and let `View::sees_itself` say that the player's own body is drawn. Press V in Rooms to see it.
+
+## Keys, gamepads and touch
+
+A game names what the player can do, and the keys that do it at first. After that it only asks for the names:
+
+```rust games/blank/client/src/lib.rs
+Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+…
+right: controls.axis("right", "left"),
+ahead: controls.axis("ahead", "back"),
+```
+
+- Gamepads work at once, and sticks can be half way. The right stick turns the head like the mouse.
+- On a touch screen the left half is the stick and the right half turns the head. Buttons are `data-hold="jump"` in the page. Show them
+  with `[data-hands="touch"]`.
+- Players choose their own keys in a list with `data-list="keys"`, and the browser keeps them. Lowlight's menu has one.
+- `data-text="key jump"` shows the key that jumps now, for the hands that play now.
+
+To try it without holding anything: `cargo das browser rooms try '' '' 'pad PadA; pad; pad StickUp; wait 1; pad; touch 300 600; drag 300 540; wait 1; lift; shot a'`
+
 ## The page
 
 Words, bars and menus are HTML and CSS in `client/page/page.html`. You write no JavaScript. The game gives values names with `page.set`, and the page uses them:

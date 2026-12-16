@@ -7,11 +7,13 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_bonuses.workspace = true
 das_entity.workspace = true
 das_forces.workspace = true
 das_game.workspace = true
 das_ground.workspace = true
 das_herds.workspace = true
+das_items.workspace = true
 das_machines.workspace = true
 das_math.workspace = true
 das_movement.workspace = true
@@ -19,6 +21,7 @@ das_net.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
 das_server.workspace = true
+das_stories.workspace = true
 farreach_shared = { path = "../shared" }
 das_weather.workspace = true
 

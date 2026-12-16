@@ -166,13 +166,13 @@ Senses, decisions, daily routines and path finding.
 ### Input and cameras (M0 to M1)
 
 - **Character:** named actions, not keys. A test or an agent can press them exactly as a player does.
-- **First:** keyboard, mouse and rebinding, with a first-person camera. **In M3:** the view from above, which can select things and give orders. **Later:** gamepad, follow cameras, touch.
+- **First:** keyboard, mouse and rebinding, with a first-person camera. **In M3:** the view from above, which can select things and give orders. **Done:** gamepad, touch, and cameras that follow people.
 
 ### Abilities, items and interaction (M1 onward)
 
 - **Character:** explains itself. Any number can show its sum: "42 = 30 base + 10 sword + 5% wet".
 - **Approach:** stats, effects, costs and timings as data. The browser predicts only the timing of your own actions, such as reloading or a dodge using stamina. That is corrected together with movement, because adding it in parts later is a known trap. Damage, resources and upgrades are never guessed.
-- **First:** numbers that change over time (such as health), actions with timing and cost, and hits from afar or up close. Then shared counters, placing things in the world, and unlocks that depend on each other. Guns, teams and tech trees are built from these by the game. **Later:** inventory, crafting, quests, conversation.
+- **First:** numbers that change over time (such as health), actions with timing and cost, and hits from afar or up close. Then shared counters, placing things in the world, and unlocks that depend on each other. Guns, teams and tech trees are built from these by the game. **Done:** [bags, making things, bonuses that add up, tasks and conversations](guides/items-and-tasks.md).
 
 ### Screens and text (basic in M1, full in M3)
 

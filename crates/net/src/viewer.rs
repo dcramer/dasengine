@@ -445,7 +445,10 @@ impl Viewer {
             if known.confirmed == 0 || known.leaving || !nearby.head(*entity).has_lists {
                 continue;
             }
-            for (number, list) in nearby.lists(*entity) {
+            let head = nearby.head(*entity);
+            let owns = *entity == self.player || head.owner == self.player;
+            // Whoever owned it before keeps what they were told. They hear no more of it.
+            for (number, list) in nearby.lists(*entity).filter(|(_, list)| owns || !list.private) {
                 let blocks = self.blocks.entry((*entity, number)).or_default();
                 blocks.resize(list.blocks.len(), KnownBlock::default());
                 let mut news = blocks

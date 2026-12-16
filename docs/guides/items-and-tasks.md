@@ -1,0 +1,49 @@
+# Items and tasks
+
+Three ready-made parts: `das_items`, `das_bonuses` and `das_stories`. Each works alone. Farreach uses all of them: its keeper on the station has two tasks.
+
+## Items and recipes
+
+They are lines of text:
+
+```text games/farreach/shared/story/farreach.items
+item 2 ore "Ore" stack 50 heavy 2.5
+make plate 1 from ore 2 seconds 2 at bench
+```
+
+Saved worlds hold the numbers of items, so a number never gets another meaning.
+
+- Whoever has a `Bag` can carry things. Only they are told what is in it.
+- `give` returns how many did not fit. `take` takes all or nothing. `shift` moves things between slots, also of two bags, such as a chest.
+- `make` takes what is needed at once, and `work` says what is ready. Call `work` once each tick. `cancel` gives everything back.
+- **Call `cancel` before you keep the bag of a player who leaves.** Else what they were making is lost.
+
+## Values that add up
+
+`das_bonuses::value` works out a number from what it is at first and every bonus on it:
+
+```rust games/farreach/server/src/keeper.rs
+["stronger-jets"] => {
+    das_bonuses::give(world, player, Bonus { amount: 2.0, ..Bonus::times(value::JETS) })
+}
+```
+
+`explain` gives the parts of the sum, for a page or for an agent. A bonus with `until` ends by itself.
+
+## Tasks and conversations
+
+```text games/farreach/shared/story/farreach.story
+task 1 first-load "Ground under the feet"
+  step "Fly down to Cinder, drill, and bring the keeper 10 stones"
+    count stone-given 10
+  then stronger-jets
+```
+
+- The game tells what happened with `tell(world, &STORY, player, "stone-given", 10)`. Every step that counts it goes on.
+- Words after `then` and `do` are for your game. Farreach obeys them in `obey`, and a test makes sure that it knows them all.
+- An answer can ask first: `if can first-load`, `if on storm-light`, or your own words such as `if has stone 10`.
+- The browser shows `answers`. The server asks everything again, so a changed browser cannot say what it may not.
+
+## Menus
+
+The browser sends what was chosen as one number of the input. See `Order` in `games/farreach/shared/src/tale.rs`. The server checks where the player stands and what they have.

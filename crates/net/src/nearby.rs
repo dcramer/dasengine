@@ -92,6 +92,8 @@ pub(crate) struct PackedList {
     pub count: usize,
     /// The tick when anything in it last changed.
     pub changed: u32,
+    /// Only for whoever owns the entity.
+    pub private: bool,
     /// For each block when it changed, and its items.
     pub blocks: Vec<(u32, Vec<u8>)>,
 }
@@ -205,7 +207,7 @@ impl Nearby {
 
     fn pack_lists(&mut self, world: &World) {
         let mut old = std::mem::take(&mut self.lists);
-        for (number, info) in world.list_kinds().filter(|(_, info)| info.audience == Audience::Nearby) {
+        for (number, info) in world.list_kinds().filter(|(_, info)| info.audience != Audience::Nobody) {
             for (entity, list) in world.lists_of_kind(number) {
                 let mut packed = old.remove(&(entity, number)).unwrap_or_default();
                 packed.blocks.resize(list.changed.len(), (0, Vec::new()));
@@ -220,6 +222,7 @@ impl Nearby {
                         put_items(bytes, info, &list.items[start..end]);
                     }
                 }
+                packed.private = info.audience == Audience::Owner && !cfg!(fault = "bags_are_open");
                 packed.count = list.count;
                 packed.changed = list.changed.iter().copied().max().unwrap_or(0);
                 self.lists.insert((entity, number), packed);

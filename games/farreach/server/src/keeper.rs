@@ -1,0 +1,181 @@
+//! The keeper of the station, with things to do and a bench to make things.
+
+use das_bonuses::{Bonus, value as worth};
+use das_entity::{Entity, World};
+use das_game::{Shape, material};
+use das_items::{Bag, cancel, give, make, shift, take, work};
+use das_math::{DVec3, Quat, Vec3};
+use das_movement::Legs;
+use das_net::{announce, announce_to};
+use das_physics::{Collider, form, layer};
+use das_place::Spot;
+use das_stories::{News, Talking, answer, begin, stop, tell};
+use farreach_shared::{
+    Noise, Note, Ordered, noise,
+    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, value},
+    why,
+};
+
+/// Kilograms that somebody can carry, and how hard their jets push, before anybody helps them.
+pub const CARRIES: f32 = 60.0;
+const JETS: f32 = 6.0;
+
+pub fn settle(world: &mut World, station: Entity) {
+    let size = Vec3::new(0.7, 1.7, 0.7);
+    let middle = Vec3::new(0.0, 0.85, 0.0);
+    let spot = |x: f64, y: f64, z: f64| Spot {
+        at: DVec3::new(x, y, z),
+        place: station,
+        // Towards where people arrive.
+        turn: Quat::around(Vec3::Y, -std::f32::consts::FRAC_PI_2),
+    };
+    let look = Shape {
+        size,
+        middle,
+        rounding: 0.35,
+        color: Vec3::new(0.80, 0.42, 0.12),
+        roughness: 0.6,
+        material: material::CLOTH,
+        ..Shape::default()
+    };
+    let body = Collider { size, middle, form: form::CAPSULE, layers: layer::SOLID };
+    world.spawn((spot(-4.6, 0.5, -1.0), look, body, Keeper {}));
+    let size = Vec3::new(2.0, 0.9, 0.8);
+    let look = Shape {
+        size,
+        rounding: 0.03,
+        color: Vec3::new(0.34, 0.36, 0.38),
+        roughness: 0.45,
+        metal: 1.0,
+        material: material::WORN,
+        ..Shape::default()
+    };
+    world.spawn((spot(-6.2, 0.95, -1.0), look, Collider { size, ..Collider::default() }, Bench {}));
+}
+
+/// Somebody next to the keeper wants to talk, or has enough of it.
+pub fn greet(world: &mut World, player: Entity) {
+    if world.has::<Talking>(player) {
+        stop(world, player);
+    } else if let Some(keeper) = near::<Keeper>(world, player) {
+        let _ = begin(world, &STORY, player, keeper, "keeper");
+    }
+}
+
+/// Something for the bag. What does not fit is left behind.
+pub fn found(world: &mut World, player: Entity, name: &str, count: u32) {
+    let Ok(kind) = ITEMS.number(name) else { return };
+    if count > 0 && give(world, &ITEMS, player, kind, count) > 0 {
+        announce_to(world, player, Note { why: why::TOO_FULL });
+    }
+}
+
+/// Brings what somebody can do in line with the bonuses they have.
+pub fn fit(world: &mut World, player: Entity) {
+    let (jets, arms) = (worth(world, player, value::JETS, JETS), worth(world, player, value::ARMS, CARRIES));
+    if let Some(mut legs) = world.get_mut::<Legs>(player) {
+        legs.thrust = jets;
+    }
+    if let Some(mut bag) = world.get_mut::<Bag>(player) {
+        bag.most = arms;
+    }
+}
+
+pub fn live(world: &mut World) {
+    for Ordered { player, order } in world.hear::<Ordered>() {
+        carry_out(world, player, order);
+    }
+    for made in work(world, &ITEMS) {
+        let recipe = &ITEMS.recipes[made.recipe];
+        for (kind, count) in &recipe.makes {
+            let name = ITEMS.item(*kind).map_or("", |item| item.name.as_str());
+            happened(world, made.who, &format!("{name}-made"), *count);
+        }
+        if let Some(spot) = world.get::<Spot>(made.who).copied() {
+            announce(world, spot, 40.0, Entity::NONE, Noise { what: noise::BUILT, loud: 0.7 });
+        }
+        if !made.left.is_empty() {
+            announce_to(world, made.who, Note { why: why::TOO_FULL });
+        }
+    }
+    // Whoever walks away has stopped talking, and lets go of what was on the bench.
+    let talking: Vec<Entity> = world.view::<&Talking>().map(|(who, _)| who).collect();
+    for who in talking.into_iter().filter(|who| near::<Keeper>(world, *who).is_none()).collect::<Vec<_>>() {
+        stop(world, who);
+    }
+    let making: Vec<Entity> = world.view::<&das_items::Making>().map(|(who, _)| who).collect();
+    for who in making.into_iter().filter(|who| near::<Bench>(world, *who).is_none()).collect::<Vec<_>>() {
+        cancel(world, &ITEMS, who);
+    }
+}
+
+fn carry_out(world: &mut World, player: Entity, order: Order) {
+    match order {
+        Order::None => {}
+        Order::Leave => stop(world, player),
+        Order::Say(number) => {
+            let does = answer(world, &STORY, player, number, |world, words| asks(world, player, words));
+            for words in does.unwrap_or_default() {
+                obey(world, player, &words);
+            }
+        }
+        Order::Make(recipe) => {
+            let at: &[&str] = if near::<Bench>(world, player).is_some() { &["bench"] } else { &[] };
+            if make(world, &ITEMS, player, recipe, at, 60.0).is_err() {
+                announce_to(world, player, Note { why: why::CANNOT_MAKE });
+            }
+        }
+        Order::Move(from, to) => {
+            let _ = shift(world, &ITEMS, (player, from), (player, to), u16::MAX);
+        }
+    }
+}
+
+/// Words of the story for the game.
+fn obey(world: &mut World, player: Entity, words: &str) {
+    match words.split(' ').collect::<Vec<_>>()[..] {
+        ["hand-over", name, count] => {
+            let (Ok(kind), Ok(count)) = (ITEMS.number(name), count.parse()) else { return };
+            if take(world, player, kind, count) {
+                happened(world, player, &format!("{name}-given"), count);
+            }
+        }
+        ["stronger-jets"] => {
+            das_bonuses::give(world, player, Bonus { amount: 2.0, ..Bonus::times(value::JETS) })
+        }
+        ["stronger-arms"] => {
+            das_bonuses::give(world, player, Bonus { amount: 2.0, ..Bonus::times(value::ARMS) })
+        }
+        _ => {}
+    }
+    fit(world, player);
+}
+
+fn happened(world: &mut World, player: Entity, what: &str, times: u32) {
+    for news in tell(world, &STORY, player, what, times) {
+        if let News::Done(_, then) = news {
+            then.iter().for_each(|words| obey(world, player, words));
+        }
+    }
+}
+
+/// Every word that the story has for the game, for a test that it is understood.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_game_understands_its_story() {
+        let does = STORY.talks.iter().flat_map(|talk| &talk.parts).flat_map(|part| &part.answers);
+        let does: Vec<&String> = does.flat_map(|answer| &answer.does).collect();
+        for words in does.into_iter().chain(STORY.tasks.iter().flat_map(|task| &task.then)) {
+            let words: Vec<&str> = words.split(' ').collect();
+            let known = match words[..] {
+                ["hand-over", name, count] => ITEMS.number(name).is_ok() && count.parse::<u32>().is_ok(),
+                ["stronger-jets" | "stronger-arms"] => true,
+                _ => false,
+            };
+            assert!(known, "nothing happens at: {words:?}");
+        }
+    }
+}

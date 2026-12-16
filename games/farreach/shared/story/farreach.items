@@ -1,0 +1,9 @@
+// What fits into a bag. The numbers are in saved worlds, so they stay.
+item 1 stone "Stone" stack 50 heavy 1.5
+item 2 ore "Ore" stack 50 heavy 2.5
+item 3 log "Log" stack 10 heavy 6
+item 4 plate "Plate" stack 20 heavy 4
+item 5 lantern "Storm lantern" stack 5 heavy 3
+
+make plate 1 from ore 2 seconds 2 at bench
+make lantern 1 from plate 2 log 1 seconds 4 at bench

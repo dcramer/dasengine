@@ -203,6 +203,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_bonuses"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+]
+
+[[package]]
+name = "das_cameras"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_physics",
+ "das_place",
+]
+
+[[package]]
 name = "das_client"
 version = "0.0.0"
 dependencies = [
@@ -310,6 +327,14 @@ dependencies = [
  "png",
  "serde_json",
  "zune-jpeg",
+]
+
+[[package]]
+name = "das_items"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
 ]
 
 [[package]]
@@ -487,6 +512,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_stories"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+]
+
+[[package]]
 name = "das_try"
 version = "0.0.0"
 dependencies = [
@@ -554,6 +586,7 @@ dependencies = [
  "das_ground",
  "das_ground_view",
  "das_herds",
+ "das_items",
  "das_machine_view",
  "das_machines",
  "das_math",
@@ -564,6 +597,7 @@ dependencies = [
  "das_place",
  "das_render",
  "das_server",
+ "das_stories",
  "das_try",
  "das_weather",
  "farreach_server",
@@ -576,11 +610,13 @@ dependencies = [
 name = "farreach_server"
 version = "0.0.0"
 dependencies = [
+ "das_bonuses",
  "das_entity",
  "das_forces",
  "das_game",
  "das_ground",
  "das_herds",
+ "das_items",
  "das_machines",
  "das_math",
  "das_movement",
@@ -588,6 +624,7 @@ dependencies = [
  "das_physics",
  "das_place",
  "das_server",
+ "das_stories",
  "das_weather",
  "farreach_shared",
 ]
@@ -596,17 +633,20 @@ dependencies = [
 name = "farreach_shared"
 version = "0.0.0"
 dependencies = [
+ "das_bonuses",
  "das_entity",
  "das_forces",
  "das_game",
  "das_ground",
  "das_herds",
+ "das_items",
  "das_machines",
  "das_math",
  "das_movement",
  "das_net",
  "das_physics",
  "das_place",
+ "das_stories",
  "das_weather",
 ]
 
@@ -1147,6 +1187,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 name = "rooms_client"
 version = "0.0.0"
 dependencies = [
+ "das_cameras",
  "das_client",
  "das_entity",
  "das_game",

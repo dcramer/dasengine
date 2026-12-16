@@ -7,7 +7,7 @@ mod kit;
 mod screen;
 mod show;
 
-use das_client::{Camera, Controls, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3, exp, tan};
@@ -39,6 +39,25 @@ pub enum Menu {
     /// Settings and help.
     Pause,
 }
+
+/// What the player can do. They can choose other keys.
+const ACTIONS: &[Action] = &[
+    Action { name: "ahead", says: "Ahead", keys: &["KeyW", "StickUp"] },
+    Action { name: "back", says: "Back", keys: &["KeyS", "StickDown"] },
+    Action { name: "left", says: "Left", keys: &["KeyA", "StickLeft"] },
+    Action { name: "right", says: "Right", keys: &["KeyD", "StickRight"] },
+    Action { name: "jump", says: "Jump, or let go of a wall", keys: &["Space", "PadA"] },
+    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+    Action { name: "crouch", says: "Crouch", keys: &["KeyC", "ControlLeft", "PadB"] },
+    Action { name: "fire", says: "Shoot or bite", keys: &["Mouse0", "RightTrigger"] },
+    Action { name: "second", says: "Leap or charge, for the brood", keys: &["Mouse2", "LeftTrigger"] },
+    Action { name: "reload", says: "Reload", keys: &["KeyR", "PadX"] },
+    Action { name: "next", says: "Next weapon", keys: &["KeyQ", "PadY", "RightBumper"] },
+    Action { name: "lamp", says: "Lamp", keys: &["KeyF", "PadUp"] },
+    Action { name: "shop", says: "Buy weapons or bodies", keys: &["KeyB", "PadDown"] },
+    Action { name: "seat", says: "Overseer's seat", keys: &["KeyE", "PadRight"] },
+    Action { name: "scores", says: "Scores", keys: &["Tab", "PadView"] },
+];
 
 pub struct LowlightView {
     kit: Option<kit::Kit>,
@@ -183,6 +202,10 @@ impl LowlightView {
 impl View for LowlightView {
     type Game = Lowlight;
 
+    fn actions() -> &'static [Action] {
+        ACTIONS
+    }
+
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.kit = Some(kit::Kit::load(models)?);
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
@@ -204,17 +227,17 @@ impl View for LowlightView {
         for asked in &controls.asked {
             self.ask(asked, world, me);
         }
-        self.board = controls.is_down("Tab");
+        self.board = controls.is_down("scores");
         let kind = world.get_or_default::<Player>(me).kind;
         let shop = |number: usize| screen::shop(kind).get(number).map(|offer| offer.order());
         for key in &controls.struck {
             let digit = key.strip_prefix("Digit").and_then(|digit| digit.parse::<usize>().ok());
             match (key.as_str(), digit) {
-                ("KeyE", _) => self.wishes.push_back(Wish { order: order::OVERSEE, point: DVec3::ZERO }),
-                ("KeyB", _) if !oversees(world, me) => {
+                ("seat", _) => self.wishes.push_back(Wish { order: order::OVERSEE, point: DVec3::ZERO }),
+                ("shop", _) if !oversees(world, me) => {
                     self.menu = if self.menu == Menu::Shop { Menu::None } else { Menu::Shop };
                 }
-                ("KeyF", _) => self.lamp = !self.lamp,
+                ("lamp", _) => self.lamp = !self.lamp,
                 ("Escape", _) => (self.placing, self.menu) = (0, Menu::None),
                 (_, Some(digit @ 1..)) if self.menu == Menu::Shop => {
                     if let Some(order) = shop(digit - 1) {
@@ -246,7 +269,7 @@ impl View for LowlightView {
             }
             return;
         }
-        if controls.wheel != 0.0 {
+        if controls.wheel != 0.0 || controls.struck.contains("next") {
             // To the next weapon that is there.
             let arms = world.get_or_default::<Arms>(me);
             let step = if controls.wheel > 0.0 { 3 } else { 1 };
@@ -263,8 +286,8 @@ impl View for LowlightView {
     fn control(&mut self, controls: &Controls, world: &World, me: Entity) -> Input {
         let wish = self.wishes.pop_front().unwrap_or_default();
         let mut input = Input {
-            right: controls.axis("KeyD", "KeyA"),
-            ahead: controls.axis("KeyW", "KeyS"),
+            right: controls.axis("right", "left"),
+            ahead: controls.axis("ahead", "back"),
             order: wish.order,
             point: wish.point,
             seen: self.seen,
@@ -285,14 +308,13 @@ impl View for LowlightView {
         input.choose = std::mem::take(&mut self.choose);
         let hands_free = self.menu == Menu::None;
         input.buttons = controls.buttons(&[
-            ("Space", button::JUMP),
-            ("ShiftLeft", button::RUN),
-            ("ControlLeft", button::CROUCH),
-            ("KeyC", button::CROUCH),
-            ("KeyR", button::RELOAD),
+            ("jump", button::JUMP),
+            ("run", button::RUN),
+            ("crouch", button::CROUCH),
+            ("reload", button::RELOAD),
         ]);
         if hands_free {
-            input.buttons |= controls.buttons(&[("Mouse0", button::FIRE), ("Mouse2", button::SECOND)]);
+            input.buttons |= controls.buttons(&[("fire", button::FIRE), ("second", button::SECOND)]);
         }
         // Only the brood has a second ability on the other button.
         if world.get_or_default::<Player>(me).kind <= kinds::WARDEN {

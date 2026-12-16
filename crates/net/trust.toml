@@ -9,7 +9,7 @@ latest = "2026-12-14: 200 in one place and 500 in one world. Nearest 20 at 19.9 
 
 [promises]
 repeatable = ["the_same_calls_make_the_same_packets"]
-correct = ["what_stands_still_arrives_exactly_and_only_once_more", "everyone_ends_up_with_the_truth_on_a_terrible_network", "small_numbers_survive_the_trip", "secrets_never_leave_the_server", "what_is_kept_secret_is_told_to_nobody_until_it_is_no_secret", "a_ship_of_5_000_plates_arrives_quickly"]
+correct = ["only_the_owner_knows_what_is_in_a_bag", "what_stands_still_arrives_exactly_and_only_once_more", "everyone_ends_up_with_the_truth_on_a_terrible_network", "small_numbers_survive_the_trip", "secrets_never_leave_the_server", "what_is_kept_secret_is_told_to_nobody_until_it_is_no_secret", "a_ship_of_5_000_plates_arrives_quickly"]
 survives_bad_input = ["hostile_bytes_are_refused", "damaged_packets_change_nothing", "hostile_frames_are_refused"]
 explains_itself = ["hostile_bytes_are_refused"]
 budget = ["budget_200_players_in_one_room"]

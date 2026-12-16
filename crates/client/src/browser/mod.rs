@@ -13,7 +13,7 @@ mod sound;
 pub use helpers::help;
 pub use page_thread::page;
 
-use crate::{Controls, Models, Page, Session, View, scene};
+use crate::{Controls, Keys, Models, Page, Session, View, scene};
 use das_net::Key;
 use das_render::{Gpu, KeepUp, Pack, Renderer};
 use helpers::Helpers;
@@ -252,6 +252,8 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         let mut load = |mesh: &das_render::Packed| renderer.add_packed(mesh);
         let mut models = Models::coarse_only(&mut load);
         view.start(&mut models, page).map_err(failed)?;
+        controls.keys = Keys::new(V::actions()).map_err(failed)?;
+        controls.keys.read(&message.get(6).as_string().unwrap_or_default());
         let work = std::mem::take(&mut models.unfinished);
         *packs = std::mem::take(&mut models.packs)
             .into_iter()
@@ -308,13 +310,14 @@ impl<V: View> Player<V> {
         match kind {
             KEY_DOWN => {
                 if let Some(key) = message.get(1).as_string() {
-                    self.controls.pressed.insert(key.clone());
-                    self.controls.struck.insert(key.clone());
-                    self.controls.held.insert(key);
+                    // A key is down or not. Only sticks and triggers say how far.
+                    self.controls.push(&key, message.get(2).as_f64().unwrap_or(1.0) as f32);
                 }
             }
             KEY_UP => {
-                message.get(1).as_string().map(|key| self.controls.held.remove(&key));
+                if let Some(key) = message.get(1).as_string() {
+                    self.controls.push(&key, 0.0);
+                }
             }
             MOUSE => {
                 self.controls.mouse.0 += message.get(1).as_f64().unwrap_or(0.0) as f32;
@@ -331,18 +334,21 @@ impl<V: View> Player<V> {
                     screen.renderer.resize(width, height);
                 }
             }
-            LET_GO => self.controls.held.clear(),
+            LET_GO => self.controls.let_go(),
             POINTER => {
                 let part = |i| message.get(i).as_f64().unwrap_or(0.0) as f32;
                 self.controls.pointer = (part(1), part(2));
             }
             WHEEL => self.controls.wheel += message.get(1).as_f64().unwrap_or(0.0) as f32,
             FORGET => self.send(&das_net::FromPlayer::Forget.to_bytes()),
-            ASKED => self.controls.asked.extend(message.get(1).as_string()),
+            ASKED => {
+                let asked = message.get(1).as_string();
+                self.controls.asked.extend(asked.filter(|asked| !self.controls.keys.hear(asked)));
+            }
             LOCKED => {
                 self.controls.locked = message.get(1).is_truthy();
                 if !self.controls.locked {
-                    self.controls.held.clear();
+                    self.controls.let_go();
                 }
             }
             _ => {}
@@ -457,6 +463,7 @@ impl<V: View> Player<V> {
             return;
         }
         let (view, controls) = (&mut self.view, &mut self.controls);
+        self.page.show_keys(&controls.keys, controls.pad);
         view.look(controls, &self.session.world, self.session.me);
         controls.mouse = (0.0, 0.0);
         controls.wheel = 0.0;

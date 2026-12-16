@@ -80,6 +80,31 @@ foreach ($step in $steps.Split(';')) {
             $code = "(() => { const it = document.querySelector('input[name=`"$name`"], input[data-keep=`"$name`"]'); it.value = '$value'; it.dispatchEvent(new Event('input', { bubbles: true })) })()"
             Ask 'Runtime.evaluate' @{ expression = $code } | Out-Null
         }
+        'pad' {
+            # A pretend gamepad: everything that is pressed now, such as: pad StickUp LookRight=0.5 PadA. Alone, it lets go of all.
+            $what = ($words[1..20] | Where-Object { $_ }) -join ' '
+            $code = "(() => {
+                const names = 'PadA PadB PadX PadY LeftBumper RightBumper LeftTrigger RightTrigger PadView PadMenu LeftStick RightStick PadUp PadDown PadLeft PadRight'.split(' ');
+                const sides = { StickLeft: [0, -1], StickRight: [0, 1], StickUp: [1, -1], StickDown: [1, 1], LookLeft: [2, -1], LookRight: [2, 1], LookUp: [3, -1], LookDown: [3, 1] };
+                const pad = { connected: true, axes: [0, 0, 0, 0], buttons: names.map(() => ({ pressed: false, value: 0 })) };
+                for (const word of '$what'.split(' ').filter(Boolean)) {
+                    const [name, far] = [word.split('=')[0], +(word.split('=')[1] ?? 1)];
+                    if (sides[name]) pad.axes[sides[name][0]] = sides[name][1] * far;
+                    else if (names.includes(name)) pad.buttons[names.indexOf(name)] = { pressed: far > 0.5, value: far };
+                    else throw new Error(name + ' is not on a gamepad');
+                }
+                const first = !window.dasPad;
+                window.dasPad = pad;
+                navigator.getGamepads = () => [window.dasPad, null, null, null];
+                if (first) window.dispatchEvent(new Event('gamepadconnected'));
+            })()"
+            $answer = Ask 'Runtime.evaluate' @{ expression = $code }
+            if ($answer.Contains('exceptionDetails')) { throw "pad $what : $answer" }
+        }
+        # One finger. Two numbers: where it is.
+        'touch' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchStart'; touchPoints = @(@{ x = [int]$words[1]; y = [int]$words[2] }) } | Out-Null }
+        'drag' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchMove'; touchPoints = @(@{ x = [int]$words[1]; y = [int]$words[2] }) } | Out-Null }
+        'lift' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchEnd'; touchPoints = @() } | Out-Null }
         'reload' { Ask 'Page.reload' @{} | Out-Null; Start-Sleep -Seconds 1 }
         'tell' {
             # A command for the running game, as in: cargo das edit ... The word me stands for this player.
@@ -96,6 +121,6 @@ foreach ($step in $steps.Split(';')) {
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
             Write-Output "shot $($words[1])"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, reload, tell, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, reload, tell, shot" }
     }
 }

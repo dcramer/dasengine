@@ -18,6 +18,7 @@ mod save;
 mod schedule;
 mod share;
 mod table;
+pub mod text;
 mod value;
 mod world;
 

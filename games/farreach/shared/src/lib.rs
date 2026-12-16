@@ -2,6 +2,7 @@
 
 pub mod fly;
 pub mod kinds;
+pub mod tale;
 
 use das_entity::{Entity, World, component};
 use das_forces::glide;
@@ -28,6 +29,8 @@ component! {
         buttons: u32 = 0,
         /// What is in the builder's hand. See [`Choice`].
         choice: u32 = 0,
+        /// What was chosen in a menu. See [`tale::Order`].
+        order: u32 = 0,
     }
 
     /// Who sits at a helm. On the player.
@@ -144,6 +147,8 @@ pub mod why {
     pub const NO_STAR: u32 = 8;
     pub const NOT_FREE: u32 = 9;
     pub const CAME_BACK: u32 = 10;
+    pub const TOO_FULL: u32 = 11;
+    pub const CANNOT_MAKE: u32 = 12;
 }
 
 /// How far a builder reaches, in metres.
@@ -235,6 +240,13 @@ pub struct Walked {
     pub wish: Wish,
 }
 
+/// Told when someone chose something in a menu.
+#[derive(Clone, Copy, Debug)]
+pub struct Ordered {
+    pub player: Entity,
+    pub order: tale::Order,
+}
+
 pub struct Farreach;
 
 impl Game for Farreach {
@@ -250,6 +262,7 @@ impl Game for Farreach {
         world.set_derived(Scans::read(&[CINDER, MOSS], NATURE).unwrap_or_default());
         das_weather::register(world);
         das_herds::register(world);
+        tale::register(world);
         world.register::<Pilot>();
         world.register::<Helm>();
         world.register::<SuitLamp>();
@@ -277,8 +290,13 @@ impl Game for Farreach {
             return;
         }
         let pressed = |button| input.buttons & button != 0;
-        if pressed(button::USE) {
+        // Whoever stands next to the keeper wants to talk, and the server sees to that.
+        if pressed(button::USE) && tale::near::<tale::Keeper>(world, player).is_none() {
             fly::sit_or_stand(world, player);
+        }
+        let order = tale::Order::from_packed(input.order);
+        if order != tale::Order::None {
+            world.tell(Ordered { player, order });
         }
         if pressed(button::STAR) {
             world.tell(Asked { player, buttons: button::STAR, choice: Choice::from_packed(input.choice) });
@@ -305,7 +323,8 @@ impl Game for Farreach {
             | button::HOME
             | button::DIG
             | button::POUR
-            | button::LAMP;
+            | button::LAMP
+            | button::USE;
         if input.buttons & asks != 0 {
             world.tell(Asked { player, buttons: input.buttons, choice: Choice::from_packed(input.choice) });
         }
