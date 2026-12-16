@@ -1,0 +1,29 @@
+# A launcher with a fat drum. The right hand holds it at 0 0 0. It points to -Z.
+fine 0.0055
+paint body  0.33 0.36 0.30 rough 0.5 material worn
+paint grip  0.11 0.10 0.10 rough 0.75 material rubber
+paint steel 0.42 0.43 0.45 rough 0.32 metal 1 material brushed
+paint band  0.85 0.25 0.12 rough 0.5 material worn
+paint light 1.00 0.30 0.15 glow 3
+bone gun at 0 0 0
+bone clip in gun at 0 0.055 -0.18
+bone bolt in gun at 0 0.09 0.08
+box gun body at 0 0.075 -0.02 size 0.066 0.080 0.24 round 0.016
+tube clip body from 0 0.045 -0.10 to 0 0.045 -0.27 thick 0.078 round 0.014
+both cut tube clip steel from 0.036 0.072 -0.25 to 0.036 0.072 -0.30 thick 0.021
+both cut tube clip steel from 0.036 0.015 -0.25 to 0.036 0.015 -0.30 thick 0.021
+ring clip band at 0 0.045 -0.185 radius 0.076 thick 0.006 turn 90 0 0
+tube gun steel from 0 0.092 -0.24 to 0 0.092 -0.52 thick 0.036 round 0.005
+tube gun body from 0 0.092 -0.29 to 0 0.092 -0.42 thick 0.043 round 0.008
+cut tube gun grip from 0 0.092 -0.47 to 0 0.092 -0.56 thick 0.028
+box gun body at 0 0.060 0.18 size 0.044 0.055 0.18 round 0.014
+box gun grip at 0 0.030 0.275 size 0.050 0.145 0.034 round 0.014
+box gun grip at 0 -0.030 0.022 size 0.039 0.144 0.055 round 0.014 turn 14 0 0
+box gun grip at 0 0.018 -0.37 size 0.038 0.10 0.045 round 0.014
+box bolt body at 0 0.148 -0.02 size 0.030 0.045 0.07 round 0.006
+cut box bolt light at 0 0.150 0.016 size 0.018 0.022 0.006 round 0.002
+spot muzzle in gun at 0 0.092 -0.55
+spot shell in gun at 0.05 0.09 -0.05
+spot left in gun at -0.006 -0.01 -0.37
+spot clip in clip at 0 -0.02 -0.18
+spot sight in gun at 0 0.150 0.02

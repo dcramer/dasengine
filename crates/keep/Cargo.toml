@@ -1,0 +1,17 @@
+[package]
+name = "das_keep"
+description = "Keeps a world on disk for months, in one database, with copies of older days"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+rusqlite.workspace = true
+
+[dev-dependencies]
+das_math.workspace = true
+
+[lints]
+workspace = true

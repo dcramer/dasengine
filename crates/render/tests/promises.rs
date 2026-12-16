@@ -1,0 +1,912 @@
+//! Real pictures, drawn without a screen. In WSL that is a software renderer, which is slow but exact.
+
+use das_asset as skins;
+use das_math::{DVec3, Quat, Vec3, cos, sin};
+use das_render::{
+    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, Gpu, Item, Light, Mesh, MeshId, MeshPoint,
+    Pack, Packed, Picture, Puff, Rain, Renderer, Rough, Scene, Sea, wait,
+};
+use std::sync::Arc;
+
+fn draw(scenes: &[Scene]) -> Vec<Picture> {
+    let gpu = wait(Gpu::without_screen())
+        .expect("a software renderer is enough. On Ubuntu: apt install mesa-vulkan-drivers");
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    scenes.iter().map(|scene| renderer.draw_picture(scene, 12).unwrap()).collect()
+}
+
+fn ball(at: Vec3, color: Vec3) -> Item {
+    let size = Vec3::new(1.0, 1.0, 1.0);
+    Item { at, size, rounding: 0.5, color, ..Item::default() }
+}
+
+fn scene(items: Vec<Item>) -> Scene {
+    let eye = Eye { turn: Quat::NONE, field_of_view: 1.0, at: DVec3::ZERO };
+    Scene { air: Air { haze: 0.0, ..Air::default() }, items, ..Scene::empty(eye) }
+}
+
+const RED: Vec3 = Vec3::new(0.9, 0.05, 0.05);
+const GREEN: Vec3 = Vec3::new(0.05, 0.8, 0.05);
+const DARK: Vec3 = Vec3::new(0.1, 0.1, 0.1);
+
+fn is_red([r, g, b]: [u8; 3]) -> bool {
+    r > 60 && u16::from(r) > u16::from(g) * 2 && u16::from(r) > u16::from(b) * 2
+}
+
+#[test]
+fn things_are_where_they_should_be() {
+    let turned = |turn| Scene {
+        eye: Eye { turn, ..scene(Vec::new()).eye },
+        ..scene(vec![ball(Vec3::new(-5.0, 0.0, 0.0), RED)])
+    };
+    let pictures = draw(&[
+        scene(vec![ball(Vec3::new(1.5, 0.7, -5.0), RED)]),
+        scene(vec![ball(Vec3::new(0.0, 0.0, 5.0), RED)]),
+        // Listed first or last, the nearer one hides the other.
+        scene(vec![ball(Vec3::new(0.0, 0.0, -4.0), RED), ball(Vec3::new(0.0, 0.0, -6.0), GREEN)]),
+        scene(vec![ball(Vec3::new(0.0, 0.0, -6.0), GREEN), ball(Vec3::new(0.0, 0.0, -4.0), RED)]),
+        turned(Quat::around(Vec3::Y, std::f32::consts::FRAC_PI_2)),
+    ]);
+    // 45 pixels up is half of 1 radian at one metre: tan(0.5) = 0.546.
+    let at = |x: f32, y: f32| (80 + (x / 0.546 * 45.0) as i32, 45 - (y / 0.546 * 45.0) as i32);
+    let (x, y) = at(1.5 / 5.0, 0.7 / 5.0);
+    assert!(is_red(pictures[0].pixel(x as u32, y as u32)), "right and up is where it should be");
+    assert!(
+        !is_red(pictures[0].pixel(160 - x as u32, y as u32))
+            && !is_red(pictures[0].pixel(x as u32, 90 - y as u32))
+    );
+    assert!(
+        !pictures[1].pixels.chunks(4).any(|p| is_red([p[0], p[1], p[2]])),
+        "behind the eye cannot be seen"
+    );
+    assert!(is_red(pictures[2].pixel(80, 45)) && is_red(pictures[3].pixel(80, 45)));
+    assert!(is_red(pictures[4].pixel(80, 45)), "turned left, we see what is on the left");
+}
+
+#[test]
+fn shadows_fall_away_from_the_sun() {
+    let floor = Item {
+        at: Vec3::new(0.0, -2.0, -6.0),
+        size: Vec3::new(30.0, 0.2, 30.0),
+        rounding: 0.01,
+        ..ball(Vec3::ZERO, Vec3::new(0.7, 0.7, 0.7))
+    };
+    let mut lit = scene(vec![floor, ball(Vec3::new(0.0, 0.0, -6.0), GREEN)]);
+    lit.sky.sun = Vec3::new(1.0, 1.0, 0.0).direction_or(Vec3::Y);
+    lit.eye.turn = Quat::around(Vec3::X, -0.3);
+    let empty = Scene { items: vec![floor], ..lit.clone() };
+    let pictures = draw(&[lit, empty]);
+    let brightness = |picture: &Picture, at: Vec3| {
+        let v = Quat::around(Vec3::X, 0.3).turn(at);
+        let (x, y) = (80.0 + v.x / -v.z / 0.546 * 45.0, 45.0 - v.y / -v.z / 0.546 * 45.0);
+        i32::from(picture.pixel(x as u32, y as u32)[1])
+    };
+    let (shaded, lit) = (Vec3::new(-1.9, -1.9, -6.0), Vec3::new(1.9, -1.9, -6.0));
+    assert!(
+        brightness(&pictures[0], shaded) + 40 < brightness(&pictures[1], shaded),
+        "no shadow away from the sun"
+    );
+    assert!(
+        (brightness(&pictures[0], lit) - brightness(&pictures[1], lit)).abs() < 12,
+        "a shadow towards the sun"
+    );
+}
+
+#[test]
+fn smoke_is_bright_in_the_sun_and_dark_in_a_shadow() {
+    let smoke = |sun: Vec3, roof: bool| {
+        // High above the smoke and out of sight, a little towards the sun.
+        let roof = roof.then(|| Item {
+            at: Vec3::new(0.0, 6.0, -6.0),
+            size: Vec3::new(14.0, 0.4, 14.0),
+            rounding: 0.01,
+            ..ball(Vec3::ZERO, DARK)
+        });
+        let mut scene = scene(roof.into_iter().collect());
+        scene.sky.sun = sun.direction_or(Vec3::Y);
+        let puff = Puff {
+            at: Vec3::new(0.0, 0.0, -6.0),
+            size: 2.0,
+            alpha: 1.0,
+            color: DARK * 5.0,
+            ..Puff::default()
+        };
+        scene.puffs = vec![puff; 4];
+        scene
+    };
+    let above = Vec3::new(0.1, 1.0, 0.0);
+    let pictures = draw(&[
+        smoke(above, false),
+        smoke(above, true),
+        smoke(Vec3::new(0.0, 0.5, -1.0), false),
+        smoke(Vec3::new(0.0, 0.5, 1.0), false),
+    ]);
+    let [open, shaded, before, behind] = [0, 1, 2, 3].map(|i| i32::from(pictures[i].pixel(80, 45)[1]));
+    println!(
+        "in the sun {open}, in a shadow {shaded}, before the sun {before}, with the sun behind us {behind}"
+    );
+    assert!(open > shaded + 15, "in the sun it is {open}, and in a shadow {shaded}");
+    assert!(before > behind + 15, "before the sun it is {before}, and on the other side {behind}");
+}
+
+#[test]
+fn the_same_scene_makes_the_same_picture() {
+    let busy = scene(
+        (0..200).map(|i| ball(Vec3::new(i as f32 * 0.1 - 10.0, (i % 7) as f32 - 3.0, -9.0), RED)).collect(),
+    );
+    let pictures = draw(&[busy.clone(), scene(Vec::new()), busy]);
+    assert_eq!(pictures[0], pictures[2]);
+    assert_ne!(pictures[0], pictures[1]);
+}
+
+#[test]
+fn odd_scenes_still_draw() {
+    let light =
+        |reach| Light { at: Vec3::new(0.0, 1.0, -4.0), color: RED, strength: 5.0, reach, ..Light::default() };
+    let flat = Item { size: Vec3::ZERO, ..ball(Vec3::new(0.0, 0.0, -3.0), RED) };
+    let mut many = scene((0..3000).map(|i| ball(Vec3::new(0.0, 0.0, -5.0 - i as f32), GREEN)).collect());
+    many.lights = (0..100).map(|i| light(i as f32)).collect();
+    let pictures = draw(&[scene(vec![flat]), many, scene(Vec::new())]);
+    assert_eq!(pictures.len(), 3);
+    assert!(pictures[1].pixel(80, 45)[1] > 60);
+}
+
+/// A flat square of one metre that looks at the eye.
+fn square(color: Vec3) -> Packed {
+    let point = |x: f32, y: f32| MeshPoint {
+        at: Vec3::new(x, y, 0.0),
+        facing: Vec3::Z,
+        color,
+        roughness: 0.8,
+        ..MeshPoint::default()
+    };
+    let points = vec![point(-0.5, -0.5), point(0.5, -0.5), point(0.5, 0.5), point(-0.5, 0.5)];
+    Packed::from(&Mesh { points, order: vec![0, 1, 2, 0, 2, 3] })
+}
+
+#[test]
+fn meshes_come_change_and_go_while_playing() {
+    let id = MeshId::made(3);
+    let with = |meshes: Vec<(MeshId, Option<Arc<Packed>>)>| Scene {
+        bodies: vec![Body { id: 1, mesh: id, at: Vec3::new(0.0, 0.0, -2.0), ..Body::default() }],
+        meshes,
+        ..scene(Vec::new())
+    };
+    let pictures = draw(&[
+        with(Vec::new()),
+        with(vec![(id, Some(Arc::new(square(RED))))]),
+        // It stays until it is told to go.
+        with(Vec::new()),
+        with(vec![(id, Some(Arc::new(square(GREEN))))]),
+        with(vec![(id, None)]),
+    ]);
+    let middle = |i: usize| pictures[i].pixel(80, 45);
+    assert!(is_red(middle(1)) && is_red(middle(2)));
+    assert!(!is_red(middle(3)) && middle(3)[1] > middle(3)[0] * 2, "{:?}", middle(3));
+    assert_eq!(pictures[4], pictures[0], "nothing is left of it");
+}
+
+#[test]
+fn glass_shows_what_is_behind_it_and_what_is_in_front_hides_it() {
+    let pane =
+        Item { size: Vec3::new(3.0, 3.0, 0.05), clear: 0.9, roughness: 0.05, ..ball(Vec3::ZERO, DARK) };
+    let at = |z: f32| Item { at: Vec3::new(0.0, 0.0, z), rounding: 0.0, ..pane };
+    let red = ball(Vec3::new(0.0, 0.0, -5.0), RED);
+    let wall =
+        Item { size: Vec3::new(3.0, 3.0, 0.05), rounding: 0.0, ..ball(Vec3::new(0.0, 0.0, -2.0), GREEN) };
+    let pictures = draw(&[
+        scene(vec![red]),
+        scene(vec![at(-3.0), red]),
+        scene(vec![at(-2.0), at(-3.0), at(-4.0), red]),
+        scene(vec![at(-3.0), wall, red]),
+        scene(vec![wall, red]),
+        scene(vec![Item { clear: 0.0, ..at(-3.0) }, red]),
+    ]);
+    let middle = |i: usize| pictures[i].pixel(80, 45);
+    assert!(is_red(middle(0)) && is_red(middle(1)) && is_red(middle(2)), "seen through one and three panes");
+    assert_ne!(pictures[0], pictures[1], "but the glass is there");
+    assert_eq!(pictures[3].pixel(80, 45), pictures[4].pixel(80, 45), "what is behind a wall is hidden");
+    assert!(!is_red(middle(5)));
+    // The sun shines through it.
+    let floor = Item { at: Vec3::new(0.0, -1.0, -3.0), size: Vec3::new(9.0, 0.1, 9.0), ..wall };
+    let roof = Item { at: Vec3::new(0.0, 3.0, -3.0), size: Vec3::new(9.0, 0.1, 9.0), ..wall };
+    let below = |roof: Item| {
+        let mut scene = scene(vec![floor, roof]);
+        scene.sky.sun = Vec3::Y;
+        scene.eye.turn = Quat::around(Vec3::X, -0.35);
+        scene
+    };
+    let lit = draw(&[below(roof), below(Item { clear: 0.9, ..roof })]);
+    let green = |i: usize| u32::from(lit[i].pixel(80, 60)[1]);
+    assert!(green(1) > green(0) * 2, "{} {}", green(1), green(0));
+}
+
+/// A room without a front and without its left side, and a lamp that shines only towards there.
+fn room(aside: f32) -> Scene {
+    let wall = |at: Vec3, size: Vec3| {
+        let at = at + Vec3::X * aside;
+        Item { at, size, rounding: 0.0, ..ball(at, Vec3::new(0.7, 0.7, 0.7)) }
+    };
+    let mut room = scene(vec![
+        wall(Vec3::new(0.0, -2.0, -4.0), Vec3::new(4.4, 0.3, 8.0)),
+        wall(Vec3::new(0.0, 2.0, -4.0), Vec3::new(4.4, 0.3, 8.0)),
+        wall(Vec3::new(2.0, 0.0, -4.0), Vec3::new(0.3, 4.0, 8.0)),
+        wall(Vec3::new(0.0, 0.0, -8.0), Vec3::new(4.4, 4.0, 0.3)),
+    ]);
+    (room.sky.strength, room.sky.sun_strength, room.sky.stars) = (0.0, 0.0, 0.0);
+    (room.look.darkest, room.look.brightest) = (0.2, 0.2);
+    let (at, way, color) = (Vec3::new(1.0 + aside, 0.0, -4.0), -Vec3::X, Vec3::new(1.0, 1.0, 1.0));
+    room.lights =
+        vec![Light { id: 9, at, way, color, cone: 0.9, strength: 60.0, reach: 12.0, shadows: true }];
+    room
+}
+
+/// What the right wall looks like, with something on the left that nobody sees but that light bounces off.
+fn right_walls(rooms: &[(f32, Option<Vec3>)]) -> Vec<[u8; 3]> {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut look = |&(aside, color): &(f32, Option<Vec3>)| {
+        let (at, size) = (Vec3::new(aside - 2.0, 0.0, -4.0), Vec3::new(0.3, 4.0, 8.0));
+        let rough = color.map(|color| Rough { id: 5, at, turn: Quat::NONE, size, color });
+        let scene = Scene { rough: rough.into_iter().collect(), ..room(aside) };
+        renderer.draw_picture(&scene, 90).unwrap().pixel(150, 45)
+    };
+    rooms.iter().map(&mut look).collect()
+}
+
+/// Light bounces off things that are drawn as many small models, too.
+#[test]
+fn light_bounces_off_what_a_body_is_roughly_made_of() {
+    let looks = right_walls(&[(0.0, Some(RED)), (0.0, None), (0.0, Some(GREEN))]);
+    assert!(is_red(looks[0]) && !is_red(looks[1]) && !is_red(looks[2]), "{looks:?}");
+}
+
+/// The points that know the light stand in a grid. Nobody may see where.
+#[test]
+fn a_wall_is_as_bright_wherever_it_stands() {
+    let looks =
+        right_walls(&[-0.45, -0.3, -0.15, 0.0, 0.1, 0.2, 0.3, 0.45].map(|aside| (aside, Some(GREEN))));
+    let greens = looks.iter().map(|look| look[1]);
+    let (least, most) = (greens.clone().min().unwrap(), greens.max().unwrap());
+    assert!(least > 50 && u32::from(most) < u32::from(least) * 2, "{looks:?}");
+}
+
+/// A lamp that touches a wall is brighter than a picture can hold. That may not turn black.
+#[test]
+fn very_bright_light_is_white_and_not_black() {
+    let mut close =
+        scene(vec![Item { roughness: 0.05, ..ball(Vec3::new(0.0, 0.0, -2.0), Vec3::new(0.9, 0.9, 0.9)) }]);
+    let at = Vec3::new(0.0, 0.0, -1.45);
+    close.lights = vec![Light { id: 4, at, strength: 9000.0, shadows: false, ..Light::default() }];
+    let picture = &draw(&[close])[0];
+    for x in 70..90 {
+        assert!(picture.pixel(x, 45).into_iter().all(|part| part > 150), "{x}: {:?}", picture.pixel(x, 45));
+    }
+}
+
+/// A wedge that looks different from every side.
+/// A world of this radius with air, seen from 2 m over its floor, with the sun `high` radians over the horizon behind
+/// the eye. The world itself is not there, only what is above it.
+fn under_air(radius: f32, high: f32) -> Scene {
+    let mut scene = scene(Vec::new());
+    let air = radius * 0.6;
+    scene.atmosphere = Some(Atmosphere { height: 2.0, ..Atmosphere::earth(radius, air) });
+    scene.atmosphere.as_mut().unwrap().middle = Vec3::new(0.0, -radius - 2.0, 0.0);
+    scene.sky.sun = Vec3::new(0.0, sin(high), cos(high));
+    scene.sky.strength = 0.0;
+    scene.sky.stars = 0.0;
+    scene.eye.turn = Quat::around(Vec3::X, 0.35);
+    // The same light for every hour, or the eye would get used to the dark.
+    (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+    scene
+}
+
+#[test]
+fn the_sky_is_blue_by_day_red_at_dusk_and_dark_at_night() {
+    let mut dusk = under_air(700.0, 0.02);
+    // Towards the sun.
+    dusk.sky.sun.z = -dusk.sky.sun.z;
+    dusk.eye.turn = Quat::around(Vec3::X, 0.15);
+    let pictures = draw(&[under_air(700.0, 0.9), dusk, under_air(700.0, -0.7), under_air(60_000.0, 0.9)]);
+    let at = |i: usize| pictures[i].pixel(80, 45).map(i32::from);
+    let [day, dusk, night, large] = [0, 1, 2, 3].map(at);
+    println!("day {day:?}, dusk {dusk:?}, night {night:?}, on a large world {large:?}");
+    assert!(day[2] > day[0] + 40 && day[2] > day[1] + 15, "by day it is {day:?}");
+    let low = pictures[1].pixel(80, 65).map(i32::from);
+    assert!(low[0] > low[2] + 20, "at dusk it is {low:?} near the horizon");
+    assert!(night.iter().sum::<i32>() < day.iter().sum::<i32>() / 6, "at night it is {night:?}");
+    // The air says how it looks from the ground, whatever the size of the world.
+    for (small, large) in day.iter().zip(large) {
+        assert!((small - large).abs() < 30, "{day:?} on a small world, {large:?} on a large one");
+    }
+}
+
+/// Looking down at a pale bed `deep` metres under water, from 3 m over the bed or the water.
+/// A small world with clouds that cover so much of the sky, seen from its floor. `aside` is another part of the sky.
+fn under_clouds(cover: f32, aside: f64) -> Scene {
+    let mut scene = under_air(700.0, 0.9);
+    let at = DVec3::new(aside, 700.0, aside * 0.7);
+    let clouds = Clouds { low: 130.0, high: 270.0, cover, thick: 0.1, wide: 430.0, at, ..Clouds::default() };
+    scene.atmosphere.as_mut().unwrap().clouds = Some(clouds);
+    scene.eye.turn = Quat::around(Vec3::X, 1.0);
+    scene
+}
+
+/// How much of a picture is white or grey and not blue.
+fn cloudy(picture: &Picture) -> f32 {
+    let white = |p: &&[u8]| u32::from(p[0]) * 100 > u32::from(p[2]) * 78;
+    picture.pixels.chunks(4).filter(white).count() as f32 / (picture.pixels.len() / 4) as f32
+}
+
+#[test]
+fn clouds_cover_as_much_of_the_sky_as_they_should() {
+    let sky = |cover: f32| {
+        let parts: Vec<Scene> = (0..6).map(|i| under_clouds(cover, f64::from(i) * 390.0)).collect();
+        draw(&parts).iter().map(cloudy).sum::<f32>() / 6.0
+    };
+    let found = [0.0, 0.3, 0.6, 1.0].map(sky);
+    println!("covers 0, 0.3, 0.6 and 1: {found:?}");
+    assert!(found[0] < 0.01 && found[3] > 0.97, "{found:?}");
+    assert!((0.1..0.5).contains(&found[1]) && (0.4..0.85).contains(&found[2]), "{found:?}");
+    assert!(found[1] + 0.12 < found[2], "{found:?}");
+}
+
+/// A floor 60 m below the eye, which looks down.
+fn floor_under_clouds(cover: Option<f32>) -> Scene {
+    let mut scene = under_clouds(cover.unwrap_or(0.0), 0.0);
+    let air = scene.atmosphere.as_mut().unwrap();
+    air.clouds = air.clouds.filter(|_| cover.is_some());
+    (air.height, air.middle.y) = (62.0, -762.0);
+    let size = Vec3::new(400.0, 1.0, 400.0);
+    scene.items = vec![Item { at: Vec3::new(0.0, -62.5, 0.0), size, color: DARK * 4.0, ..Item::default() }];
+    scene.eye.turn = Quat::around(Vec3::X, -1.5);
+    scene
+}
+
+#[test]
+fn clouds_throw_shadows() {
+    let pictures = draw(&[None, Some(0.0), Some(1.0), Some(0.5)].map(floor_under_clouds));
+    let green = |i: usize| pictures[i].pixels.chunks(4).map(|p| i32::from(p[1])).collect::<Vec<_>>();
+    let mean = |i: usize| green(i).iter().sum::<i32>() / (160 * 90);
+    let [none, empty, full] = [0, 1, 2].map(mean);
+    let (darkest, brightest) = (*green(3).iter().min().unwrap(), *green(3).iter().max().unwrap());
+    println!("none {none}, empty {empty}, full {full}, some {darkest} to {brightest}");
+    assert!((none - empty).abs() <= 2, "a sky without a cloud changed the light from {none} to {empty}");
+    assert!(full * 10 < none * 8, "under thick clouds it should be darker: {none}, then {full}");
+    assert!(
+        brightest - darkest > (none - full) / 2,
+        "shadows and sun side by side: {darkest} to {brightest}"
+    );
+}
+
+/// Another planet can be behind the clouds of this one, seen from the sun.
+#[test]
+fn clouds_do_nothing_to_what_is_above_them() {
+    let far_away = |cover: f32, wet: f32| {
+        let mut scene = under_clouds(cover, 0.0);
+        let sun = scene.sky.sun;
+        let beside = sun.cross(Vec3::X).direction_or(Vec3::Y);
+        let air = scene.atmosphere.as_mut().unwrap();
+        // Beside the shadow of the ground, but in that of the clouds.
+        (air.middle, air.height) = (sun * 3000.0 - beside * 900.0, 2400.0);
+        let turn = Quat::between(Vec3::Y, sun);
+        let size = Vec3::new(90.0, 1.0, 90.0);
+        scene.items = vec![Item { at: sun * -6.0, turn, size, color: DARK * 4.0, ..Item::default() }];
+        scene.eye.turn = Quat::facing(-sun, beside);
+        scene.sky.up = sun;
+        Scene { rain: Rain { hard: 0.0, wet }, ..scene }
+    };
+    let pictures = draw(&[far_away(0.0, 0.0), far_away(1.0, 0.0), far_away(0.0, 1.0)]);
+    let light = pictures.iter().map(mean_green).collect::<Vec<_>>();
+    println!("clear {}, cloudy {}, wet {}", light[0], light[1], light[2]);
+    assert!(light[0] > 40.0, "the floor should be in the sun: {light:?}");
+    assert!((light[0] - light[1]).abs() < 1.5 && (light[0] - light[2]).abs() < 1.5, "{light:?}");
+}
+
+fn mean_green(picture: &Picture) -> f32 {
+    let green = picture.pixels.chunks(4).map(|p| u32::from(p[1])).sum::<u32>();
+    green as f32 / (picture.pixels.len() / 4) as f32
+}
+
+/// Each picture of clouds uses the last one. An eye that hardly moves is the hard case for that: what has no distance
+/// then has a direction that means nothing.
+#[test]
+fn clouds_have_clean_edges_when_the_eye_hardly_moves() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let scene = under_clouds(0.42, 300.0);
+    let still = renderer.draw_picture(&scene, 60).unwrap();
+    let moves = |i: u32, scene: &mut Scene| scene.eye.at = DVec3::new(0.1, 0.9, -0.4) * (f64::from(i) * 1e-5);
+    let moved = renderer.draw_film(&scene, 60, moves).unwrap();
+    assert!((0.1..0.95).contains(&cloudy(&still)), "there should be edges to look at: {}", cloudy(&still));
+    let worst = still.pixels.iter().zip(&moved.pixels).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+    println!("the most that a pixel changed: {worst}");
+    assert!(worst < 24, "a pixel at the edge of a cloud changed by {worst}");
+}
+
+/// A floor, and over its left half a roof. The eye stands at the edge of it.
+fn half_a_roof(rain: Rain) -> Scene {
+    let floor = Item {
+        at: Vec3::new(0.0, -2.0, 0.0),
+        size: Vec3::new(60.0, 1.0, 60.0),
+        color: DARK * 5.0,
+        ..Item::default()
+    };
+    let roof = Item { at: Vec3::new(-20.0, 3.0, 0.0), size: Vec3::new(40.0, 0.4, 60.0), ..floor };
+    let mut scene = scene(vec![floor, roof]);
+    scene.eye.turn = Quat::around(Vec3::X, -0.4);
+    scene.sky.strength = 8.0;
+    scene.sky.sun_strength = 0.0;
+    (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+    Scene { rain, ..scene }
+}
+
+#[test]
+fn a_roof_keeps_things_dry() {
+    let wet = |wet| half_a_roof(Rain { hard: 0.0, wet });
+    let pictures = draw(&[wet(0.0), wet(1.0)]);
+    let part = |picture: usize, xs: std::ops::Range<u32>| {
+        let all = xs.flat_map(|x| (60..88).map(move |y| (x, y)));
+        let all: Vec<i32> = all.map(|(x, y)| i32::from(pictures[picture].pixel(x, y)[1])).collect();
+        all.iter().sum::<i32>() / all.len() as i32
+    };
+    let (roofed, open) = ((part(0, 5..50), part(1, 5..50)), (part(0, 110..155), part(1, 110..155)));
+    println!("under the roof {roofed:?}, in the open {open:?}");
+    assert!((roofed.0 - roofed.1).abs() <= 2, "under a roof it got wet: {roofed:?}");
+    assert!(open.0 - open.1 > 8, "in the open it stayed dry: {open:?}");
+}
+
+#[test]
+fn drops_do_not_fall_through_a_roof() {
+    let rain = |hard| half_a_roof(Rain { hard, wet: 0.0 });
+    let pictures = draw(&[rain(0.0), rain(1.0)]);
+    let changed = |xs: std::ops::Range<u32>| {
+        let all = xs.flat_map(|x| (0..90).map(move |y| (x, y)));
+        let differs =
+            |(x, y): &(u32, u32)| pictures[0].pixel(*x, *y)[1].abs_diff(pictures[1].pixel(*x, *y)[1]) > 1;
+        all.filter(differs).count()
+    };
+    let (roofed, open) = (changed(0..60), changed(100..160));
+    println!("pixels with drops: {roofed} under the roof, {open} in the open");
+    assert!(open > 100, "nothing falls: {open}");
+    assert!(roofed * 20 < open, "{roofed} pixels with drops under the roof, and {open} in the open");
+}
+
+fn over_water(deep: f32) -> Scene {
+    let mut scene = under_air(6000.0, 0.9);
+    let height = 3.0;
+    let bed = -height - deep.max(0.0);
+    scene.items = vec![Item {
+        at: Vec3::new(0.0, bed - 0.5, 0.0),
+        size: Vec3::new(400.0, 1.0, 400.0),
+        color: Vec3::new(0.9, 0.85, 0.7),
+        ..Item::default()
+    }];
+    let sea =
+        Sea { up: Vec3::Y, height: if deep > 0.0 { height } else { 9.0 }, radius: 6000.0, ..Sea::default() };
+    scene.sea = Some(Sea { waves: 0.0, foam: 0.0, ..sea });
+    if deep <= 0.0 {
+        // The sea is 9 m below: under the bed.
+        scene.items[0].at.y = -height - 0.5;
+    }
+    scene.eye.turn = Quat::around(Vec3::X, -1.2);
+    scene
+}
+
+#[test]
+fn deep_water_hides_the_bottom_and_shallow_water_shows_it() {
+    let mut dry = over_water(12.0);
+    dry.sea.as_mut().unwrap().dry =
+        Some(das_render::Dry { middle: Vec3::ZERO, turn: Quat::NONE, half: Vec3::new(50.0, 40.0, 50.0) });
+    let pictures = draw(&[over_water(0.0), over_water(0.4), over_water(12.0), dry]);
+    let at = |i: usize| pictures[i].pixel(80, 60).map(i32::from);
+    let [none, shallow, deep, dry] = [0, 1, 2, 3].map(at);
+    println!("no water {none:?}, 0.4 m {shallow:?}, 12 m {deep:?}, dry {dry:?}");
+    let light = |c: [i32; 3]| c.iter().sum::<i32>();
+    assert!(light(shallow) > light(none) / 2, "{shallow:?} against {none:?}");
+    assert!(light(deep) * 2 < light(shallow), "{deep:?} against {shallow:?}");
+    // Water takes red first.
+    assert!(deep[0] < deep[2] && deep[0] * 2 < shallow[0], "{deep:?}");
+    // In a dry room there is no water in front of the bottom. The sun still comes through 12 m of it.
+    assert!(dry[0] > deep[0] + 40 && light(dry) * 2 < light(none) * 3, "{dry:?} against {deep:?}");
+}
+
+/// A river lies between its banks, behind what is in front of it, and nothing joins the end of one with the start of the
+/// next.
+#[test]
+fn a_river_is_seen_between_its_banks_and_ends_where_it_should() {
+    let mut bare = over_water(0.0);
+    bare.sea.as_mut().unwrap().foam = 1.0;
+    // Ahead and down is the bottom, 3 m below. The water is 2 m above that, and goes from left to right.
+    let point = |x: f32, starts: bool| das_render::Stream {
+        at: Vec3::new(x, -2.0, -0.8),
+        side: Vec3::Z * -0.12,
+        // White water, which shows over any bottom.
+        flow: Vec3::X,
+        fall: 1.0,
+        hides: 1.0,
+        starts,
+    };
+    let whole =
+        Scene { streams: [(-9.0, true), (9.0, false)].map(|(x, s)| point(x, s)).to_vec(), ..bare.clone() };
+    let ends = [(-9.0, true), (-1.0, false), (1.0, true), (9.0, false)];
+    let two = Scene { streams: ends.map(|(x, s)| point(x, s)).to_vec(), ..bare.clone() };
+    let mut covered = whole.clone();
+    covered.items.push(Item {
+        at: Vec3::new(0.0, -0.9, -0.35),
+        size: Vec3::new(9.0, 0.1, 9.0),
+        ..Item::default()
+    });
+    let mut roof = bare.clone();
+    roof.items = covered.items.clone();
+    let pictures = draw(&[bare, whole, two, roof, covered]);
+    let differs = |a: usize, b: usize, x: u32| {
+        let far = |y| {
+            let (a, b) = (pictures[a].pixel(x, y), pictures[b].pixel(x, y));
+            a.iter().zip(b).map(|(a, b)| a.abs_diff(b)).max().unwrap() > 12
+        };
+        (0..90).filter(|y| far(*y)).count()
+    };
+    let (middle, side) = (differs(0, 1, 80), differs(0, 1, 12));
+    let (gap, beside) = (differs(0, 2, 80), differs(0, 2, 4));
+    let hidden = differs(3, 4, 80);
+    println!(
+        "rows with water: {middle} and {side} of a whole one, {gap} between two and {beside} in one, {hidden} behind a roof"
+    );
+    assert!((20..80).contains(&middle) && side > 20, "{middle}, {side}");
+    assert!(gap * 10 < middle && beside > 15, "{gap}, {beside}");
+    assert_eq!(hidden, 0);
+}
+
+fn wedge(color: Vec3) -> Mesh {
+    let corners = [
+        Vec3::new(-0.5, 0.0, 0.5),
+        Vec3::new(0.7, 0.0, 0.5),
+        Vec3::new(0.0, 0.0, -0.6),
+        Vec3::new(-0.3, 1.2, 0.1),
+    ];
+    let mut mesh = Mesh::default();
+    for [a, b, c] in [[0, 2, 1], [0, 1, 3], [1, 2, 3], [2, 0, 3]] {
+        let (a, b, c): (Vec3, Vec3, Vec3) = (corners[a], corners[b], corners[c]);
+        let facing = (b - a).cross(c - a).direction_or(Vec3::Y);
+        for at in [a, b, c] {
+            mesh.order.push(mesh.points.len() as u32);
+            mesh.points.push(MeshPoint { at, facing, color, roughness: 0.8, ..MeshPoint::default() });
+        }
+    }
+    mesh
+}
+
+#[test]
+fn a_copy_looks_like_a_body_in_the_same_spot() {
+    let (gpu, format) = (wait(Gpu::without_screen()).unwrap(), wgpu::TextureFormat::Rgba8UnormSrgb);
+    let mut renderer = Renderer::new(gpu, format, 160, 90);
+    let grey = Vec3::new(0.7, 0.7, 0.7);
+    let (fine, coarse) = (renderer.add_mesh(&wedge(grey)), renderer.add_mesh(&wedge(GREEN)));
+    let floor = Item {
+        at: Vec3::new(0.0, -1.0, -8.0),
+        size: Vec3::new(40.0, 0.2, 40.0),
+        color: grey,
+        ..Item::default()
+    };
+    let base = scene(vec![floor]);
+    // A list that is turned and moved, with copies that are turned in it.
+    let (list_at, list_turn) =
+        (Vec3::new(1.0, -0.5, -7.0), Quat::around(Vec3::new(0.3, 1.0, 0.1).direction_or(Vec3::Y), 0.7));
+    let spots: Vec<(Vec3, Quat, f32, Vec3)> = (0..7)
+        .map(|i| {
+            let i = i as f32;
+            let at = Vec3::new(i * 0.9 - 3.0, (i * 1.7) % 1.0, (i * 2.3) % 3.0 - 1.5);
+            (at, Quat::around(Vec3::Y, i * 1.3), 1.0 + i * 0.12, Vec3::new(1.0 - i * 0.1, 0.5, 0.2 + i * 0.1))
+        })
+        .collect();
+    let bodies = spots.iter().map(|(at, turn, size, tint)| Body {
+        mesh: fine,
+        at: list_at + list_turn.turn(*at),
+        turn: list_turn * *turn,
+        scale: Vec3::new(*size, *size, *size),
+        tint: *tint,
+        ..Body::default()
+    });
+    let bodies = Scene { bodies: bodies.collect(), ..base.clone() };
+    let with = |levels: Vec<(MeshId, f32)>, far: f32| {
+        let list =
+            spots.iter().map(|(at, turn, size, tint)| Copied::new(0, *at, *turn, *size, *tint)).collect();
+        let copies = Copies {
+            id: 9,
+            at: list_at + Vec3::new(0.0, 0.0, -far),
+            turn: list_turn,
+            reach: 6.0,
+            kinds: Arc::new(vec![CopyKind { levels, reach: 1.4, casts: true, sways: 0.0 }]),
+            list: Arc::new(list),
+        };
+        Scene { copies: vec![copies], ..base.clone() }
+    };
+    let mut draw = |scene: &Scene| renderer.draw_picture(scene, 12).unwrap();
+    let (as_bodies, as_copies) = (draw(&bodies), draw(&with(vec![(fine, 100.0)], 0.0)));
+    let off = |a: &Picture, b: &Picture| {
+        a.pixels.iter().zip(&b.pixels).filter(|(a, b)| a.abs_diff(**b) > 6).count()
+    };
+    let empty = draw(&base);
+    assert!(off(&as_bodies, &empty) > 3000, "nothing to see");
+    let wrong = off(&as_bodies, &as_copies);
+    assert!(wrong < 60, "{wrong} of 57,600 numbers differ");
+
+    let green = |picture: &Picture| {
+        picture.pixels.chunks(4).filter(|p| u16::from(p[1]) > u16::from(p[0]) * 2 && p[1] > 40).count()
+    };
+    // Close copies are fine, far ones coarse, and beyond the end there are none.
+    let levels = vec![(fine, 15.0), (coarse, 90.0)];
+    assert_eq!(green(&draw(&with(levels.clone(), 0.0))), 0);
+    assert!(green(&draw(&with(levels.clone(), 25.0))) > 10);
+    let gone = draw(&with(levels, 200.0));
+    assert!(off(&gone, &empty) < 60, "copies beyond their last level are still there");
+    // What is not there yet is drawn as well as it can be.
+    let missing = MeshId::made(77);
+    assert!(green(&draw(&with(vec![(missing, 30.0), (coarse, 90.0)], 0.0))) > 100);
+    assert!(green(&draw(&with(vec![(coarse, 1.0), (missing, 90.0)], 0.0))) > 100);
+    assert!(off(&draw(&with(vec![(missing, 90.0)], 0.0)), &empty) < 60);
+}
+
+type Uv = [f32; 2];
+
+/// A file with one flat square that looks at the eye. `uv` is where its corners are in its picture: bottom left, bottom
+/// right, top right and top left.
+fn wall_file(color: &skins::Picture, slope: Option<&skins::Picture>, uv: [Uv; 4]) -> Vec<u8> {
+    let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+    worn_wall(&skins::Pictures { color: Some(color), slope, rough: Some(&rough), ..Default::default() }, uv)
+}
+
+fn worn_wall(pictures: &skins::Pictures, uv: [Uv; 4]) -> Vec<u8> {
+    let mut all = vec![skins::skin(pictures)];
+    let more = match (pictures.holes, pictures.glow) {
+        (Some(_), _) => skins::extra::HOLES,
+        (None, Some(_)) => skins::extra::GLOWS,
+        (None, None) => skins::extra::NONE,
+    };
+    if more != skins::extra::NONE {
+        all.push(skins::holes_and_glow(pictures));
+    }
+    let paint = skins::Paint {
+        color: [255, 255, 255, more],
+        stuff: [255, 255, if pictures.glow.is_some() { 60 } else { 0 }, skins::FIRST_SKIN],
+        weights: [255, 0, 0, 0],
+        ..skins::Paint::default()
+    };
+    let mut mesh = Packed { order: vec![0, 1, 2, 0, 2, 3], reach: 1.5, ..Packed::default() };
+    let (low, high) = (Vec3::new(-1.0, -1.0, 0.0), Vec3::new(1.0, 1.0, 0.0));
+    let corners = [low, Vec3::new(1.0, -1.0, 0.0), high, Vec3::new(-1.0, 1.0, 0.0)];
+    for (at, uv) in corners.into_iter().zip(uv) {
+        skins::put_point(&mut mesh.points, at, Vec3::Z, uv, &paint);
+    }
+    let shapes = vec![skins::Outline { name: "wall".to_owned(), low, high, errors: vec![0.0] }];
+    let names = (0..all.len()).map(|i| format!("wall {i}")).collect();
+    let mut parts = vec![
+        skins::Part::Contents(skins::Contents { skins: names, shapes }),
+        skins::Part::Level { shape: 0, level: 0, mesh },
+    ];
+    for sizes in [3..skins::SIZES, 0..3] {
+        for (skin, all) in all.iter().enumerate() {
+            let sizes = sizes.clone().map(|number| (number, all[number].clone())).collect();
+            parts.push(skins::Part::Skin { skin, sizes });
+        }
+    }
+    skins::write(&parts)
+}
+
+const UPRIGHT: [Uv; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
+
+fn load(renderer: &mut Renderer, file: &[u8]) -> Pack {
+    let pack = Pack::default();
+    pack.more(file).unwrap();
+    while pack.take_one(renderer).unwrap() {}
+    pack
+}
+
+fn wall_at(pack: &Pack, x: f32) -> Body {
+    let mesh = pack.mesh("wall", 1.0).unwrap();
+    let white = Vec3::new(1.0, 1.0, 1.0);
+    Body { id: 1 + x.to_bits() as u64, mesh, at: Vec3::new(x, 0.0, -4.5), tint: white, ..Body::default() }
+}
+
+/// Red, green, blue and white, from the top left.
+fn four_colours() -> skins::Picture {
+    let pixels = (0..64 * 64).map(|i| match (i % 64 < 32, i < 32 * 64) {
+        (true, true) => [230, 20, 20, 255],
+        (false, true) => [20, 210, 20, 255],
+        (true, false) => [20, 20, 230, 255],
+        (false, false) => [220, 220, 220, 255],
+    });
+    skins::Picture { width: 64, height: 64, pixels: pixels.collect() }
+}
+
+fn front_light(bodies: Vec<Body>, sun: Vec3) -> Scene {
+    let mut scene = Scene { bodies, ..scene(Vec::new()) };
+    scene.sky.sun = sun.direction_or(Vec3::Z);
+    scene
+}
+
+#[test]
+fn an_imported_model_wears_its_own_picture_the_right_way_up() {
+    let file = wall_file(&four_colours(), None, UPRIGHT);
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[128, 128, 128, 255]] };
+    let other = wall_file(&grey, None, UPRIGHT);
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut pictures = Vec::new();
+    for packed in [true, false] {
+        let mut gpu = wait(Gpu::without_screen()).unwrap();
+        if !packed {
+            // A card that cannot read packed pictures, as in many phones. It keeps its clock, because this software
+            // renderer (Mesa 23.2) otherwise reads how bright a picture is before that picture is finished.
+            let wish = wgpu::DeviceDescriptor {
+                required_features: wgpu::Features::TIMESTAMP_QUERY,
+                ..Default::default()
+            };
+            let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+            let adapter = wait(instance.request_adapter(&Default::default())).unwrap();
+            (gpu.device, gpu.queue) = wait(adapter.request_device(&wish)).unwrap();
+        }
+        let mut renderer = Renderer::new(gpu, format, 160, 90);
+        // Skins of a second file must not get mixed up with those of the first.
+        let (second, first) = (load(&mut renderer, &other), load(&mut renderer, &file));
+        let scene = front_light(vec![wall_at(&first, -1.1), wall_at(&second, 1.1)], Vec3::new(0.0, 0.3, 1.0));
+        pictures.push(renderer.draw_picture(&scene, 12).unwrap());
+    }
+    for picture in &pictures {
+        // One metre at 4.5 metres is 18 pixels.
+        let at = |x: f32, y: f32| picture.pixel((80.0 + (x - 1.1) * 18.0) as u32, (45.0 - y * 18.0) as u32);
+        let [r, g, b] = at(-0.5, 0.5);
+        let is =
+            |most: u8, a: u8, b: u8| most > 90 && most > a.saturating_add(60) && most > b.saturating_add(60);
+        assert!(is(r, g, b), "the top left is red, not {:?}", [r, g, b]);
+        let [r, g, b] = at(0.5, 0.5);
+        assert!(is(g, r, b), "the top right is green, not {:?}", [r, g, b]);
+        let [r, g, b] = at(-0.5, -0.5);
+        assert!(is(b, r, g), "the bottom left is blue, not {:?}", [r, g, b]);
+        let [r, g, b] = at(0.5, -0.5);
+        assert!(
+            r > 90 && r.abs_diff(g) < 30 && r.abs_diff(b) < 40,
+            "the bottom right is white, not {:?}",
+            [r, g, b]
+        );
+        let [r, g, b] = at(2.6, 0.5);
+        assert!(
+            r > 50 && r.abs_diff(g) < 25 && r.abs_diff(b) < 40,
+            "the other wall is grey, not {:?}",
+            [r, g, b]
+        );
+    }
+    let differ =
+        pictures[0].pixels.iter().zip(&pictures[1].pixels).filter(|(a, b)| a.abs_diff(**b) > 12).count();
+    assert!(differ < 300, "without packed pictures {differ} of 57,600 numbers differ");
+}
+
+#[test]
+fn bumps_in_a_picture_catch_the_light_from_their_side() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[150, 150, 150, 255]] };
+    // Everything on it leans to the right, or up. Green points up, as in glTF.
+    let lean = |x: f32, y: f32| {
+        let part = |v: f32| (v * 127.5 + 127.5) as u8;
+        skins::Picture { width: 1, height: 1, pixels: vec![[part(x), part(y), part(0.8), 255]] }
+    };
+    let (right, up) = (lean(0.6, 0.0), lean(0.0, 0.6));
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(wait(Gpu::without_screen()).unwrap(), format, 160, 90);
+    let mirrored = [[1.0, 1.0], [0.0, 1.0], [0.0, 0.0], [1.0, 0.0]];
+    // The picture lies on its side: what was its right points up.
+    let turned = [[0.0, 0.0], [0.0, 1.0], [1.0, 1.0], [1.0, 0.0]];
+    let (x, y) = (Vec3::X, Vec3::Y);
+    let cases = [
+        ("leaning right", &right, UPRIGHT, x),
+        ("leaning up", &up, UPRIGHT, y),
+        ("leaning right in a mirror", &right, mirrored, -x),
+        ("leaning up in a mirror", &up, mirrored, y),
+        ("leaning right on its side", &right, turned, y),
+        ("leaning up on its side", &up, turned, -x),
+    ];
+    for (name, slope, uv, towards) in cases {
+        let wall = load(&mut renderer, &wall_file(&grey, Some(slope), uv));
+        let mut bright = |sun: Vec3| {
+            let scene = front_light(vec![wall_at(&wall, 0.0)], sun + Vec3::Z);
+            i32::from(renderer.draw_picture(&scene, 12).unwrap().pixel(80, 45)[1])
+        };
+        let (lit, unlit) = (bright(towards), bright(-towards));
+        // The sky is brighter than the ground, so up and down are not quite the same.
+        assert!(
+            lit > unlit + 40,
+            "{name}: {lit} when the light comes from there, and {unlit} when it does not"
+        );
+        let aside = Vec3::new(towards.y, towards.x, 0.0);
+        let (one, other) = (bright(aside), bright(-aside));
+        assert!(one.abs_diff(other) < 28, "{name}: {one} and {other} with light from the two other sides");
+    }
+}
+
+#[test]
+fn one_sees_and_the_sun_shines_through_holes_and_what_glows_shines_in_the_dark() {
+    // The left half is not there.
+    let half = |on: [u8; 4], off: [u8; 4]| {
+        let pixels = (0..64 * 64).map(|i| if i % 64 < 32 { off } else { on }).collect();
+        skins::Picture { width: 64, height: 64, pixels }
+    };
+    let color = half([20, 200, 20, 255], [0, 0, 0, 0]);
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(wait(Gpu::without_screen()).unwrap(), format, 160, 90);
+    let leaf = skins::Pictures { color: Some(&color), holes: Some(0.5), ..Default::default() };
+    let leaf = load(&mut renderer, &worn_wall(&leaf, UPRIGHT));
+    let white = skins::Picture { width: 1, height: 1, pixels: vec![[230, 230, 230, 255]] };
+    let back = load(&mut renderer, &wall_file(&white, None, UPRIGHT));
+    // A white wall stands one metre behind it, and the sun is straight behind the eye.
+    let behind =
+        Body { id: 7, at: Vec3::new(0.0, 0.0, -5.5), scale: Vec3::new(3.0, 3.0, 1.0), ..wall_at(&back, 0.0) };
+    for kind in ["a body", "copies"] {
+        let mut scene = front_light(vec![behind.clone()], Vec3::new(0.35, 0.0, 1.0));
+        if kind == "a body" {
+            scene.bodies.push(wall_at(&leaf, 0.0));
+        } else {
+            let levels = vec![(leaf.mesh("wall", 1.0).unwrap(), 100.0)];
+            let white = Vec3::new(1.0, 1.0, 1.0);
+            scene.copies.push(Copies {
+                id: 9,
+                at: Vec3::new(0.0, 0.0, -4.5),
+                turn: Quat::NONE,
+                reach: 2.0,
+                kinds: Arc::new(vec![CopyKind { levels, reach: 1.5, casts: true, sways: 0.0 }]),
+                list: Arc::new(vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 1.0, white)]),
+            });
+        }
+        let picture = renderer.draw_picture(&scene, 12).unwrap();
+        let at = |x: f32, y: f32| picture.pixel((80.0 + x * 18.0) as u32, (45.0 - y * 18.0) as u32);
+        let [r, g, _] = at(0.5, 0.0);
+        assert!(g > 50 && g > r.saturating_mul(3), "{kind}: the leaf is green, not {:?}", at(0.5, 0.0));
+        let [r, g, _] = at(-0.7, 0.0);
+        assert!(
+            r > 120 && r.abs_diff(g) < 40,
+            "{kind}: the wall is seen through it, not {:?}",
+            at(-0.7, 0.0)
+        );
+        // The leaf's shadow is a third of a metre to its left, so just beside the leaf it is dark.
+        let (dark, light) = (at(-0.12, 0.0)[0], at(-0.8, 0.0)[0]);
+        assert!(
+            light > dark.saturating_add(30),
+            "{kind}: through the hole it is {light}, in the shadow {dark}"
+        );
+    }
+    let glow = half([255, 40, 20, 255], [0, 0, 0, 255]);
+    let sign = skins::Pictures { color: Some(&white), glow: Some(&glow), ..Default::default() };
+    let sign = load(&mut renderer, &worn_wall(&sign, UPRIGHT));
+    let mut night = scene(vec![]);
+    night.bodies = vec![wall_at(&sign, 0.0)];
+    (night.sky.strength, night.sky.sun_strength) = (0.02, 0.0);
+    let picture = renderer.draw_picture(&night, 12).unwrap();
+    let (on, off) = (picture.pixel(89, 45), picture.pixel(71, 45));
+    assert!(on[0] > 120 && on[0] > on[2].saturating_add(40), "the sign is red, not {on:?}");
+    assert!(off[0] < on[0] / 2, "only half of it shines, but the other half is {off:?}");
+}
+
+#[test]
+fn an_imported_model_is_there_before_its_pictures_are() {
+    let file = wall_file(&four_colours(), None, UPRIGHT);
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(wait(Gpu::without_screen()).unwrap(), format, 160, 90);
+    let pack = Pack::default();
+    assert!(pack.kind("wall").is_none() && !pack.is_whole());
+    pack.more(&file).unwrap();
+    let mut seen = Vec::new();
+    while pack.take_one(&mut renderer).unwrap() {
+        let Some(mesh) = pack.mesh("wall", 1.0) else { continue };
+        let scene = front_light(vec![Body { mesh, ..wall_at(&pack, 0.0) }], Vec3::new(0.0, 0.3, 1.0));
+        let picture = renderer.draw_picture(&scene, 12).unwrap();
+        seen.push(picture.pixel(71, 36));
+    }
+    // First the shape, then the coarse picture, then the fine one.
+    assert_eq!(seen.len(), 3);
+    let [r, g, b] = seen[0];
+    assert!(
+        r > 20 && r.abs_diff(g) < 25 && r.abs_diff(b) < 40,
+        "without a picture it is grey, not {:?}",
+        seen[0]
+    );
+    assert!(is_red(seen[1]) && is_red(seen[2]), "{seen:?}");
+    assert!(seen[1].iter().zip(seen[2]).all(|(a, b)| a.abs_diff(b) < 12), "{seen:?}");
+}

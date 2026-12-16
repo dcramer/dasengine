@@ -1,0 +1,71 @@
+//! Files of imported models, which arrive while the game is already running.
+
+use super::{Fallible, complain, failed, scope};
+use das_render::{Pack, Renderer};
+use js_sys::{Reflect, Uint8Array};
+use wasm_bindgen::{JsCast, JsValue};
+use wasm_bindgen_futures::{JsFuture, spawn_local};
+use web_sys::{ReadableStreamDefaultReader, Response, console};
+
+/// How often a broken download starts again.
+const TRIES: u32 = 4;
+
+/// Starts to load a file from the server.
+pub fn fetch(name: String, pack: Pack) -> Pack {
+    let to = pack.clone();
+    spawn_local(async move {
+        let mut done = 0;
+        for again in 0..TRIES {
+            match load(&name, &to, &mut done).await {
+                Ok(()) => return,
+                Err(problem) if again + 1 < TRIES => console::warn_2(&failed("loading again"), &problem),
+                Err(problem) => {
+                    console::error_1(&problem);
+                    complain(&format!(
+                        "The models in {name} could not be loaded, so simpler ones are shown."
+                    ));
+                }
+            }
+        }
+    });
+    pack
+}
+
+/// `done` is how much of the file has arrived already. After a break that part is read past.
+async fn load(name: &str, pack: &Pack, done: &mut usize) -> Fallible {
+    let answer = JsFuture::from(scope().fetch_with_str(&format!("/{name}.pack"))).await?;
+    let answer: Response = answer.dyn_into()?;
+    if !answer.ok() {
+        return Err(failed(format!(
+            "the server has no {name}.pack ({}). Put it in client/assets of the game, or make it with: cargo das import",
+            answer.status()
+        )));
+    }
+    let body = answer.body().ok_or_else(|| failed(format!("{name}.pack is empty")))?;
+    let reader: ReadableStreamDefaultReader = body.get_reader().dyn_into()?;
+    let mut at = 0;
+    loop {
+        let next = JsFuture::from(reader.read()).await?;
+        if Reflect::get(&next, &JsValue::from_str("done"))?.is_truthy() {
+            break;
+        }
+        let bytes: Uint8Array = Reflect::get(&next, &JsValue::from_str("value"))?.dyn_into()?;
+        let bytes = bytes.to_vec();
+        let known = done.saturating_sub(at).min(bytes.len());
+        at += bytes.len();
+        *done = (*done).max(at);
+        pack.more(&bytes[known..]).map_err(|problem| failed(format!("{name}.pack: {problem}")))?;
+    }
+    if pack.is_whole() { Ok(()) } else { Err(failed(format!("{name}.pack ended too early"))) }
+}
+
+/// Hands one part to the graphics card after a picture, so that a large file never holds one up for long.
+pub fn take_one(packs: &[Pack], renderer: &mut Renderer) {
+    for pack in packs {
+        match pack.take_one(renderer) {
+            Ok(false) => {}
+            Ok(true) => return,
+            Err(problem) => return complain(&problem),
+        }
+    }
+}

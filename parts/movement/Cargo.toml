@@ -1,0 +1,17 @@
+[package]
+name = "das_movement"
+description = "Moves people and creatures: walking, jumping, stairs, walls, ceilings and floating"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_forces.workspace = true
+das_math.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

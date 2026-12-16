@@ -1,0 +1,170 @@
+//! Every kind of part. Sizes are in cells of half a metre.
+
+use das_game::material;
+use das_machines::{HOLLOW, PartKind, side};
+use das_math::Vec3;
+use das_physics::form;
+
+pub struct Kind {
+    pub name: &'static str,
+    /// What the builder reads about it.
+    pub about: &'static str,
+    pub size: [u16; 3],
+    pub kilograms: f32,
+    pub strength: f32,
+    pub form: u32,
+    pub joins: u16,
+    pub color: Vec3,
+    pub roughness: f32,
+    pub metal: f32,
+    pub material: u32,
+    /// Takes the colour that the builder chose.
+    pub painted: bool,
+}
+
+pub const BLOCK: u16 = 1;
+pub const FLOOR: u16 = 2;
+pub const WALL: u16 = 3;
+pub const SLOPE: u16 = 4;
+pub const FRAME: u16 = 5;
+pub const ENGINE: u16 = 6;
+pub const HELM: u16 = 7;
+pub const LAMP: u16 = 8;
+pub const WINDOW: u16 = 9;
+
+const PLAIN: Kind = Kind {
+    name: "",
+    about: "",
+    size: [1; 3],
+    kilograms: 60.0,
+    strength: 120.0,
+    form: form::BOX,
+    joins: side::ALL,
+    color: Vec3::new(0.62, 0.64, 0.66),
+    roughness: 0.5,
+    metal: 0.0,
+    material: material::PANELS,
+    painted: true,
+};
+
+/// By number, from 1.
+pub const KINDS: [Kind; 9] = [
+    Kind { name: "block", about: "Half a metre of hull. Fits anywhere", ..PLAIN },
+    Kind {
+        name: "floor",
+        about: "Two by two metres to walk on",
+        size: [4, 1, 4],
+        kilograms: 420.0,
+        strength: 300.0,
+        color: Vec3::new(0.34, 0.36, 0.38),
+        roughness: 0.6,
+        material: material::GRATE,
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "wall",
+        about: "Two by two metres of hull",
+        size: [4, 4, 1],
+        kilograms: 480.0,
+        strength: 400.0,
+        ..PLAIN
+    },
+    Kind {
+        name: "slope",
+        about: "For bows, roofs and ramps",
+        size: [2, 2, 2],
+        kilograms: 220.0,
+        strength: 260.0,
+        form: form::WEDGE,
+        material: material::WORN,
+        ..PLAIN
+    },
+    Kind {
+        name: "frame",
+        about: "Open and light. You can climb through it",
+        size: [2, 2, 2],
+        kilograms: 30.0,
+        strength: 60.0,
+        form: HOLLOW,
+        color: Vec3::new(0.75, 0.52, 0.16),
+        material: material::WORN,
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "engine",
+        about: "Pushes away from its nozzle with 240 kN",
+        size: [4, 4, 6],
+        kilograms: 2400.0,
+        strength: 500.0,
+        color: Vec3::new(0.40, 0.42, 0.45),
+        roughness: 0.4,
+        metal: 0.6,
+        material: material::BRUSHED,
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "helm",
+        about: "Press F in front of it to fly the ship",
+        size: [2, 2, 1],
+        kilograms: 90.0,
+        strength: 150.0,
+        color: Vec3::new(0.22, 0.24, 0.27),
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "lamp",
+        about: "Lights up a room",
+        kilograms: 8.0,
+        strength: 20.0,
+        color: Vec3::new(0.95, 0.90, 0.80),
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "window",
+        about: "One by one metre of view. Breaks easily",
+        size: [2, 2, 1],
+        kilograms: 70.0,
+        strength: 45.0,
+        color: Vec3::new(0.26, 0.28, 0.31),
+        painted: false,
+        ..PLAIN
+    },
+];
+
+pub fn kind(number: u16) -> Option<&'static Kind> {
+    KINDS.get(usize::from(number).checked_sub(1)?)
+}
+
+impl Kind {
+    /// What the engine has to know about it.
+    pub fn part_kind(&self, number: u16) -> PartKind {
+        let [wide, high, deep] = self.size;
+        PartKind {
+            number: number.into(),
+            kilograms: self.kilograms,
+            strength: self.strength,
+            form: self.form,
+            wide,
+            high,
+            deep,
+            joins: self.joins,
+        }
+    }
+}
+
+/// The colours that a builder can choose from.
+pub const COLORS: [Vec3; 8] = [
+    Vec3::new(1.0, 1.0, 1.0),
+    Vec3::new(0.95, 0.42, 0.18),
+    Vec3::new(0.96, 0.76, 0.22),
+    Vec3::new(0.38, 0.62, 0.42),
+    Vec3::new(0.30, 0.52, 0.78),
+    Vec3::new(0.62, 0.25, 0.25),
+    Vec3::new(0.34, 0.36, 0.40),
+    Vec3::new(0.12, 0.13, 0.15),
+];

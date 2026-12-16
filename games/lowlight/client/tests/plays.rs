@@ -1,0 +1,241 @@
+//! Plays Lowlight as a browser would, only without a graphics card: walks, shoots, builds, buys, falls and comes
+//! back, on both sides. Whatever happens in a match must be possible to show.
+
+use das_client::{Controls, Models, Page, Session, View, scene};
+use das_entity::World;
+use das_math::{DVec3, atan2};
+use das_place::Spot;
+use das_render::{Mesh, MeshId, Scene};
+use das_server::{Host, OtherEnd, link};
+use lowlight_client::LowlightView;
+use lowlight_server::LowlightRules;
+use lowlight_shared::{Lowlight, Player};
+use std::collections::{BTreeSet, VecDeque};
+
+struct Seat {
+    host: Host<LowlightRules>,
+    end: OtherEnd,
+    session: Session<Lowlight>,
+    view: LowlightView,
+    page: Page,
+    controls: Controls,
+    up: VecDeque<(u32, Vec<u8>)>,
+    down: VecDeque<(u32, Vec<u8>)>,
+    tick: u32,
+    meshes: u32,
+}
+
+impl Seat {
+    fn new() -> Self {
+        let mut host = Host::<LowlightRules>::new();
+        let (server, end) = link();
+        host.connect(server);
+        let session = Session::<Lowlight>::new();
+        let up = VecDeque::from([(0, session.hello())]);
+        let (mut view, mut page, mut meshes) = (LowlightView::default(), Page::default(), 0);
+        let mut load = |mesh: &Mesh| {
+            assert!(!mesh.order.is_empty(), "a model is empty");
+            meshes += 1;
+            MeshId(meshes - 1)
+        };
+        view.start(&mut Models::coarse_only(&mut load), &mut page).unwrap();
+        let controls = Controls { locked: true, aspect: 1.6, ..Controls::default() };
+        let down = VecDeque::new();
+        Self { host, end, session, view, page, controls, up, down, tick: 0, meshes }
+    }
+
+    fn me(&self) -> Player {
+        self.session.world.get_or_default::<Player>(self.session.me)
+    }
+
+    fn press(&mut self, key: &str) {
+        self.controls.pressed.insert(key.to_owned());
+        self.controls.struck.insert(key.to_owned());
+    }
+
+    fn hold(&mut self, keys: &[&str]) {
+        self.controls.held = keys.iter().map(|key| (*key).to_owned()).collect();
+    }
+
+    /// One picture and one tick, with 50 ms each way to the server.
+    fn step(&mut self) -> Option<Scene> {
+        self.host.step();
+        let now = f64::from(self.tick) / 60.0;
+        self.down.extend(self.end.from.try_iter().map(|message| (self.tick + 3, message)));
+        while self.down.front().is_some_and(|(when, _)| *when <= self.tick) {
+            let message = self.down.pop_front().unwrap().1;
+            let answer = self.session.receive(&message, now).unwrap();
+            self.up.extend(answer.map(|answer| (self.tick + 3, answer)));
+        }
+        let (view, controls) = (&mut self.view, &mut self.controls);
+        view.look(controls, &self.session.world, self.session.me);
+        (controls.mouse, controls.wheel) = ((0.0, 0.0), 0.0);
+        controls.asked.clear();
+        controls.struck.clear();
+        let inputs = self.session.act(now, |world, me| {
+            let input = view.control(controls, world, me);
+            controls.pressed.clear();
+            input
+        });
+        self.up.extend(inputs.map(|inputs| (self.tick + 3, inputs)));
+        while self.up.front().is_some_and(|(when, _)| *when <= self.tick) {
+            let _ = self.end.to.try_send(self.up.pop_front().unwrap().1);
+        }
+        self.tick += 1;
+        let scene = scene(&mut self.view, &self.session, now, &mut self.page)?;
+        self.check(&scene);
+        Some(scene)
+    }
+
+    /// Nothing that a graphics card would choke on.
+    fn check(&self, scene: &Scene) {
+        assert!(scene.eye.at.is_finite());
+        for body in &scene.bodies {
+            assert!(body.at.is_finite() && body.scale.is_finite(), "{body:?}");
+            assert!(body.mesh.0 < self.meshes && body.bones.end as usize <= scene.bones.len(), "{body:?}");
+        }
+        let bones = scene.bones.iter().flatten().flatten();
+        assert!(bones.into_iter().all(|part| part.is_finite() && part.abs() < 100.0), "a bone flew away");
+        assert!(scene.puffs.iter().all(|puff| puff.at.is_finite() && puff.size.is_finite()));
+        assert!(scene.lights.iter().all(|light| light.at.is_finite() && light.strength.is_finite()));
+        assert!(scene.puffs.len() < 2000 && scene.bodies.len() < 400);
+        // Two things with one name would trade places from one picture to the next.
+        let ids: Vec<u64> = scene.bodies.iter().map(|body| body.id).filter(|id| *id != 0).collect();
+        assert_eq!(ids.iter().collect::<BTreeSet<_>>().len(), ids.len(), "two bodies have the same id");
+    }
+
+    fn steps(&mut self, count: u32) {
+        for _ in 0..count {
+            self.step();
+        }
+    }
+
+    /// Turns and walks towards a point for a while. Turns aside when stuck.
+    fn walk_to(&mut self, at: DVec3, ticks: u32) {
+        self.hold(&["KeyW", "ShiftLeft"]);
+        for _ in 0..ticks {
+            let world: &World = &self.session.world;
+            if let Some(spot) = world.get::<Spot>(self.session.me) {
+                let way = (at - spot.at).narrow();
+                let ahead = spot.turn.forward();
+                let turn = atan2(-way.x, -way.z) - atan2(-ahead.x, -ahead.z);
+                let turn = atan2(das_math::sin(turn), das_math::cos(turn));
+                self.controls.mouse.0 = -turn.clamp(-0.1, 0.1) / 0.0022;
+            }
+            self.step();
+        }
+        self.hold(&[]);
+    }
+}
+
+#[test]
+fn a_warden_can_do_everything() {
+    let mut seat = Seat::new();
+    seat.steps(60);
+    assert_eq!(seat.page.value("mode"), "plays");
+    assert_eq!(seat.page.value("side"), "wardens");
+    assert_eq!(seat.page.value("rounds"), "50");
+    assert_eq!(seat.page.value("weapon"), "Rifle");
+
+    seat.hold(&["Mouse0"]);
+    seat.steps(30);
+    seat.hold(&[]);
+    let rounds: u32 = seat.page.value("rounds").parse().unwrap();
+    assert!((42..49).contains(&rounds), "{rounds} rounds left after half a second");
+    seat.press("KeyR");
+    seat.steps(40);
+    assert_eq!(seat.page.value("reloads"), "1");
+    seat.steps(120);
+    assert_eq!(seat.page.value("rounds"), "50");
+    seat.press("Digit2");
+    seat.steps(30);
+    assert_eq!(seat.page.value("weapon"), "Pistol");
+    seat.controls.wheel = -1.0;
+    seat.steps(30);
+    assert_eq!(seat.page.value("weapon"), "Torch");
+
+    // The overseer's seat is next to the core, where everybody starts.
+    assert_eq!(seat.page.value("seat"), "free");
+    seat.press("KeyE");
+    seat.steps(30);
+    assert_eq!(seat.page.value("mode"), "oversees");
+    let map = seat.step().unwrap();
+    assert!(map.eye.at.y > 15.0, "an overseer looks from high up, not from {}", map.eye.at.y);
+    let highest = map.items.iter().map(|item| map.eye.at.y as f32 + item.at.y - item.size.y / 2.0);
+    assert!(highest.fold(0.0, f32::max) < 3.5, "the roof is still there");
+    assert!(seat.page.value("plans").contains("place 3"));
+    seat.press("Digit2");
+    seat.steps(3);
+    assert!(seat.page.value("plans").contains("\tnow\t"));
+    seat.press("KeyE");
+    seat.steps(30);
+    assert_eq!(seat.page.value("mode"), "plays");
+
+    // Something to buy, once there are points for it.
+    seat.press("KeyB");
+    seat.steps(3);
+    assert_eq!(seat.page.value("shop-open"), "1");
+    assert!(seat.page.value("shop").contains("Shotgun"));
+    let me = seat.session.me;
+    seat.host.world.get_mut::<Player>(me).unwrap().points = 50.0;
+    seat.steps(10);
+    seat.press("Digit1");
+    seat.steps(30);
+    assert!(seat.page.value("slots").contains("Shotgun"), "{}", seat.page.value("slots"));
+    assert_eq!(seat.page.value("shop-open"), "");
+}
+
+#[test]
+fn the_brood_can_do_everything() {
+    let mut seat = Seat::new();
+    seat.steps(60);
+    seat.controls.asked.push("switch".to_owned());
+    seat.steps(60);
+    assert_eq!(seat.page.value("side"), "brood");
+    assert_eq!(seat.page.value("weapon"), "Bite");
+    let me = seat.session.me;
+    seat.host.world.get_mut::<Player>(me).unwrap().points = 80.0;
+    // Every body, with its blows.
+    for (kind, weapon) in [(3, "Spit"), (4, "Smash")] {
+        seat.controls.asked.push(format!("become {kind}"));
+        seat.steps(40);
+        assert_eq!(seat.me().kind, kind);
+        assert_eq!(seat.page.value("weapon"), weapon);
+        for button in ["Mouse0", "Mouse2"] {
+            // The spitter stays, so that there is still room for the brute.
+            seat.hold(&[button, if kind == 3 { "" } else { "KeyW" }]);
+            seat.steps(50);
+        }
+        seat.hold(&[]);
+    }
+}
+
+#[test]
+#[ignore = "slow without --release"]
+fn a_long_fight_can_be_shown_from_both_sides() {
+    for side in [1, 2] {
+        let mut seat = Seat::new();
+        seat.steps(60);
+        if side == 2 {
+            seat.controls.asked.push("switch".to_owned());
+            seat.steps(60);
+        }
+        let mut seen = (0, 0, 0);
+        // To the middle, where everybody meets.
+        let start = std::time::Instant::now();
+        let ticks = seat.tick;
+        for round in 0..30 {
+            let ends = [DVec3::ZERO, DVec3::new(12.0, 0.0, -9.0), DVec3::new(-12.0, 0.0, 9.0)];
+            seat.walk_to(ends[round % 3], 150);
+            seat.hold(&["Mouse0"]);
+            seat.steps(40);
+            let scene = seat.step().unwrap();
+            let most = (scene.bodies.len(), scene.puffs.len(), scene.lights.len());
+            seen = (seen.0.max(most.0), seen.1.max(most.1), seen.2.max(most.2));
+        }
+        let each = start.elapsed().as_secs_f64() * 1000.0 / f64::from(seat.tick - ticks);
+        println!("side {side}: most at once {seen:?}, {each:.2} ms for a tick of the server and a picture");
+        assert!(seen.0 > 20 && seen.1 > 20, "nothing happened: {seen:?}");
+        assert!(each < 6.0, "too slow: {each:.2} ms");
+    }
+}

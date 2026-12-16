@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Unreal's Ultra Dynamic Weather, and the weather of Red Dead Redemption 2"
+measure = "whether everyone sees the same sky, and what that costs to send"
+target = "the same for everyone, for under 0.5 kbit/s"
+latest = "24 bytes each second for each place, 2026-12-15"
+
+[promises]
+repeatable = ["the_same_seed_gives_the_same_weather"]
+correct = ["rain_comes_from_clouds", "it_changes_slowly_and_keeps_changing", "clouds_glide_although_news_is_rare", "things_get_wet_and_dry_again"]
+survives_bad_input = ["strange_climates_are_harmless"]
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything it knows is in components, and the world saves them"

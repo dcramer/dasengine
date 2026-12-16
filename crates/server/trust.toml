@@ -1,0 +1,18 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Counter-Strike 2 and Planetside 2"
+measure = "players in one world at 60 steps a second, with the slowest 1 in 100 steps under 8 ms on an i7-10700K"
+target = "500, with 200 in one place"
+latest = "2026-12-16, i7-10700K in WSL2: 500 real fighters of Lowlight with 20 updates a second each, typical step 5.8 ms, slowest 1 in 100 7.0 ms. Earlier numbers were higher because the test let the server find paths for its stand-ins for people"
+
+[promises]
+repeatable = ["a_recording_plays_the_same_again", "a_rule_that_is_not_the_same_every_time_is_found"]
+correct = ["a_bill_adds_up", "only_what_went_out_is_on_the_bill", "people_go_along_and_their_pages_follow", "what_cannot_go_there_comes_back_and_plays_on", "matches_show_who_is_good", "a_match_moves_everyone_the_right_way", "sides_are_even", "people_meet_others_who_are_about_as_good", "how_good_somebody_is_outlives_the_server_but_not_their_account", "a_side_shares_what_it_knows_and_its_secrets_stay_with_it", "a_file_is_sent_once_and_again_when_it_changed", "being_silent_or_hasty_wins_nothing"]
+survives_bad_input = ["nothing_outside_the_folder_can_be_read", "a_hostile_browser_cannot_stop_the_server", "damaged_recordings_are_refused"]
+explains_itself = ["a_world_says_why_also_after_going_back", "a_component_that_the_game_forgot_is_named_with_its_fix", "an_old_page_is_told_to_reload", "a_page_with_older_code_is_told_to_load_again", "every_suggested_fix_works", "edits_are_read_back_and_undone"]
+budget = ["budget_500_players_with_200_in_one_room"]
+bends = ["a_ship_only_comes_back_if_it_cannot_have_arrived", "nothing_is_lost_or_there_twice_when_servers_die_on_the_way", "real_servers_that_are_killed_lose_no_ship", "an_update_turns_nobody_away_and_lets_matches_end", "a_new_version_that_does_not_start_changes_nothing", "people_play_together_and_a_full_world_starts_another", "an_evening_loses_nobody_and_overfills_nothing", "a_lost_connection_finds_its_world_again", "an_invitation_brings_friends_together_or_says_why_not", "a_server_runs_several_worlds", "a_busy_server_sends_less_often_and_changes_nothing_else", "a_busy_server_sends_less_and_goes_back_when_it_can", "a_full_world_turns_players_away_and_says_why", "connections_that_say_nothing_are_let_go"]
+restorable = ["a_world_goes_on_after_its_server_was_stopped_or_killed", "somebody_who_comes_back_goes_on_and_nobody_is_there_twice", "what_must_not_be_lost_is_kept_at_once", "whoever_asks_is_forgotten_in_the_world_and_on_disk", "what_the_rules_overlook_names_nobody_and_is_reported", "going_back_gives_the_world_as_it_was", "every_change_can_be_undone"]
+private_inside = ["compiler"]

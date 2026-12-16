@@ -1,0 +1,58 @@
+# A spitter: four thick legs, a swollen sack on its back and a mouth like a funnel. 1 metre tall. Faces -Z.
+fine 0.018
+paint shell 0.27 0.29 0.23 rough 0.35 material shell
+paint skin  0.52 0.46 0.36 rough 0.38 material flesh
+paint sack  0.62 0.80 0.25 rough 0.18 material flesh glow 0.55
+paint bone  0.84 0.80 0.66 rough 0.35
+paint gum   0.70 0.75 0.20 rough 0.15 glow 1.5
+paint eyes  0.75 1.00 0.25 glow 4
+
+bone body at 0 0.62 0
+bone sack in body at 0 0.75 0.18
+bone head in body at 0 0.62 -0.42
+bone jaw in head at 0 0.54 -0.52
+both bone front1 in body at 0.20 0.58 -0.25
+both bone front2 in front1 at 0.48 0.66 -0.36
+both bone front3 in front2 at 0.52 0.26 -0.46
+both bone back1 in body at 0.20 0.58 0.30
+both bone back2 in back1 at 0.52 0.70 0.46
+both bone back3 in back2 at 0.58 0.26 0.62
+
+ball body skin at 0 0.58 0.05 size 0.54 0.44 0.92
+limb body skin from 0 0.60 -0.25 to 0 0.62 -0.48 thick 0.19 0.14 blend 0.12
+limb body skin from 0 0.56 0.40 to 0 0.42 0.80 thick 0.15 0.03 blend 0.12
+ball sack sack at 0 0.84 0.18 size 0.44 0.40 0.62 blend 0.05
+both ball sack sack at 0.15 0.79 0.02 size 0.24 0.24 0.28 blend 0.05
+ball sack sack at 0.02 0.90 0.38 size 0.26 0.24 0.28 blend 0.05
+both limb body shell from 0.20 0.64 -0.22 to 0.26 0.60 0.36 thick 0.09 0.10 blend 0.03
+both limb body shell from 0.12 0.78 -0.28 to 0.30 0.70 -0.12 thick 0.06 0.05 blend 0.02
+both limb body bone from 0.27 0.68 -0.10 to 0.36 0.80 -0.02 thick 0.028 0.004 blend 0.02
+both limb body bone from 0.30 0.67 0.12 to 0.40 0.79 0.22 thick 0.030 0.004 blend 0.02
+both limb body bone from 0.29 0.64 0.34 to 0.38 0.74 0.46 thick 0.026 0.004 blend 0.02
+
+ball head shell at 0 0.66 -0.56 size 0.30 0.22 0.38 blend 0.06
+cut limb head gum from 0 0.60 -0.62 to 0 0.58 -0.80 thick 0.05 0.085
+both limb head bone from 0.075 0.64 -0.72 to 0.05 0.58 -0.80 thick 0.018 0.003 blend 0.012
+both limb head bone from 0.03 0.665 -0.74 to 0.02 0.62 -0.81 thick 0.016 0.003 blend 0.012
+limb jaw shell from 0 0.52 -0.50 to 0 0.49 -0.72 thick 0.07 0.04 blend 0.02
+both limb jaw bone from 0.035 0.50 -0.71 to 0.03 0.57 -0.76 thick 0.016 0.003 blend 0.01
+both ball head eyes at 0.105 0.715 -0.63 size 0.045 0.038 0.045
+both ball head eyes at 0.128 0.700 -0.57 size 0.034 0.030 0.036
+
+both limb front1 skin from 0.18 0.58 -0.25 to 0.48 0.66 -0.36 thick 0.10 0.062 blend 0.06
+both limb front2 shell from 0.48 0.66 -0.36 to 0.52 0.26 -0.46 thick 0.066 0.050 blend 0.03
+both limb front3 skin from 0.52 0.26 -0.46 to 0.51 0.06 -0.50 thick 0.050 0.045 blend 0.03
+both limb front3 bone from 0.51 0.05 -0.52 to 0.51 0.01 -0.62 thick 0.032 0.006 blend 0.02
+both limb front3 bone from 0.54 0.05 -0.50 to 0.61 0.01 -0.55 thick 0.028 0.006 blend 0.02
+both limb front3 bone from 0.48 0.05 -0.50 to 0.42 0.01 -0.55 thick 0.028 0.006 blend 0.02
+both limb front2 bone from 0.49 0.68 -0.35 to 0.55 0.80 -0.30 thick 0.032 0.004 blend 0.02
+both limb back1 skin from 0.18 0.58 0.30 to 0.52 0.70 0.46 thick 0.11 0.066 blend 0.06
+both limb back2 shell from 0.52 0.70 0.46 to 0.58 0.26 0.62 thick 0.070 0.052 blend 0.03
+both limb back3 skin from 0.58 0.26 0.62 to 0.57 0.06 0.60 thick 0.052 0.046 blend 0.03
+both limb back3 bone from 0.57 0.05 0.57 to 0.57 0.01 0.47 thick 0.032 0.006 blend 0.02
+both limb back3 bone from 0.60 0.05 0.60 to 0.67 0.01 0.56 thick 0.028 0.006 blend 0.02
+both limb back2 bone from 0.53 0.72 0.47 to 0.59 0.85 0.52 thick 0.034 0.004 blend 0.02
+
+both spot front in front3 at 0.51 0 -0.50
+both spot back in back3 at 0.57 0 0.60
+spot eyes in head at 0 0.70 -0.70

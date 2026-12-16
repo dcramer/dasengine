@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="das-build" content="BUILD">
+<title>GAME</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #10131a; overflow: hidden; }
+  body { font: 15px/1.45 system-ui, sans-serif; color: #fff; user-select: none; }
+  canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; }
+  [hidden] { display: none !important; }
+  .das-numbers {
+    position: fixed; z-index: 90; top: 38vh; left: 24px; margin: 0; pointer-events: none;
+    font: 13px/1.45 system-ui, sans-serif; text-shadow: 0 1px 2px #000a; white-space: pre;
+  }
+  .das-problem {
+    position: fixed; z-index: 99; inset: auto 0 12vh; margin: auto; width: fit-content; max-width: 60ch;
+    padding: 12px 18px; background: #7a1d16; border-radius: 6px;
+  }
+</style>
+<canvas></canvas>
+<div class="das-numbers" data-show="numbers-wanted" data-text="numbers"></div>
+<div class="das-problem" data-show="problem" data-text="problem"></div>
+<!--PAGE-->
+<script type="module">
+  import start, { page } from "./client.js";
+  await start();
+  page();
+</script>

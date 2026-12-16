@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Bevy's entity crate for size, flecs for speed"
+measure = "time to visit 100,000 entities and change one component from another"
+target = "under 0.25 ms on one core"
+latest = "2026-12-14, i7-10700K: 0.13 ms, level with bevy_ecs 0.20.1. Making, finding, adding and spotting changes are level or faster (experiments/entity-speed). flecs not run"
+
+[promises]
+repeatable = ["same_history_same_fingerprint"]
+correct = ["a_group_goes_to_another_world_and_its_links_stay_right", "another_version_takes_what_it_knows", "only_what_changed_is_written", "agrees_with_a_simple_model", "changes_are_noticed", "one_changed_part_marks_one_block"]
+survives_bad_input = ["a_damaged_group_is_refused_and_changes_nothing", "damaged_pieces_are_refused_or_make_a_sound_world", "damaged_saves_are_refused", "bad_network_bytes_are_refused"]
+explains_itself = ["rules_say_why_and_it_changes_nothing", "errors_say_how_to_fix_them", "every_field_reads_and_writes_by_name", "mail_reaches_whoever_runs_later_and_is_never_lost_in_silence"]
+restorable = ["what_was_kept_piece_by_piece_is_the_whole_world", "a_world_goes_on_after_its_components_changed_and_changed_back", "a_loaded_world_continues_identically", "old_saves_load_after_a_change"]
+budget = ["budget_visit_100_000", "budget_keeping_100_000_things"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+bends = "It holds what it is given. Limits belong to whoever creates entities"

@@ -1,0 +1,17 @@
+//! Models and pictures from other programs, in the form that a graphics card takes them.
+//!
+//! `cargo das import` makes one file from any number of models. It has every model in several levels of detail and its
+//! pictures in all sizes, from coarse to fine, so that a game can show something before all of it has arrived.
+
+pub mod blocks;
+mod file;
+mod mesh;
+mod simplify;
+mod skin;
+mod take;
+
+pub use file::{Arriving, Contents, FIRST_SKIN, MOST_BONES, Outline, Part, write};
+pub use mesh::{Corner, POINT_BYTES, Packed, Paint, UV_REACH, extra, put_point};
+pub use simplify::{Simplifier, tidy};
+pub use skin::{Picture, Pictures, SIZES, SKIN, Size, holes_and_glow, skin};
+pub use take::{Bone, PER_SECOND, Take, small_turn};

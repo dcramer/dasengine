@@ -1,0 +1,267 @@
+//! Draws the world saved in `target/reports/world.save`. `cargo das shot` saves it there first.
+//!
+//! ```text
+//! cargo das shot e12                       from four sides of e12
+//! cargo das shot e12 far=20                from further away
+//! cargo das shot from=e12                  what e12 sees
+//! cargo das shot at=0,3,8 in=e1 to=0,1,0   from one point towards another, in place e1
+//! cargo das shot model=path/to/a.model      a model from four sides. No game needs to run
+//! cargo das shot ground=path/to/a.ground    ground from where one stands, from a hill, from high up and from space
+//! cargo das shot ground=a.ground at=0,900,0 only from 2 metres over this point, towards to=0,900,-50
+//! cargo das shot plants=a.ground which=1    what grows there: close, others of its kind, its levels, near to far
+//! cargo das shot pack=a.pack shape=boulder  an imported model: from two sides, very close, and its levels
+//! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
+//! cargo das shot ground=a.ground pack=a.pack  a ground with the scans that its recipe names
+//! ```
+//! Also `name=...` for the file and `size=1280x720`.
+
+mod ground;
+mod pack;
+mod plants;
+
+use das_client::{Camera, still};
+use das_entity::{Component, Entity, World};
+use das_game::{Lamp, Shape, Surroundings};
+use das_math::{DVec3, Quat, Vec3};
+use das_model::Model;
+use das_place::{Place, Spot, up_at};
+use das_render::{Body, Eye, Gpu, Item, Light, Picture, Renderer, Scene, wait};
+
+fn main() {
+    match draw() {
+        Ok(path) => println!("{path}"),
+        Err(problem) => {
+            eprintln!("FAILED {problem}");
+            std::process::exit(1);
+        }
+    }
+}
+
+struct Wish {
+    around: Option<Entity>,
+    from: Option<Entity>,
+    at: Option<DVec3>,
+    to: DVec3,
+    place: Entity,
+    far: Option<f32>,
+    name: String,
+    size: (u32, u32),
+    model: Option<String>,
+    ground: Option<String>,
+    plants: Option<String>,
+    pack: Option<String>,
+    /// The name of one in a pack.
+    shape: Option<String>,
+    /// The name of a movement of that one.
+    take: Option<String>,
+    /// The number of a plant.
+    which: u16,
+    /// The time of day: how far the sun is over the horizon, in degrees.
+    sun: f32,
+}
+
+fn point(text: &str) -> Result<DVec3, String> {
+    let parts: Option<Vec<f64>> = text.split(',').map(|part| part.trim().parse().ok()).collect();
+    match parts.as_deref() {
+        Some([x, y, z]) => Ok(DVec3::new(*x, *y, *z)),
+        _ => Err(format!("\"{text}\" is not a point like 0,1.5,8")),
+    }
+}
+
+fn read_wish() -> Result<Wish, String> {
+    let mut wish = Wish {
+        around: None,
+        from: None,
+        at: None,
+        to: DVec3::ZERO,
+        place: Entity::NONE,
+        far: None,
+        name: "shot".to_owned(),
+        size: (1280, 720),
+        model: None,
+        ground: None,
+        plants: None,
+        pack: None,
+        shape: None,
+        take: None,
+        which: 1,
+        sun: 35.0,
+    };
+    for word in std::env::args().skip(1) {
+        match word.split_once('=') {
+            None => wish.around = Some(word.parse()?),
+            Some(("from", value)) => wish.from = Some(value.parse()?),
+            Some(("at", value)) => wish.at = Some(point(value)?),
+            Some(("to", value)) => wish.to = point(value)?,
+            Some(("in", value)) => wish.place = value.parse()?,
+            Some(("far", value)) => {
+                wish.far = Some(value.parse().map_err(|_| format!("\"{value}\" is not a distance"))?)
+            }
+            Some(("model", value)) => wish.model = Some(value.to_owned()),
+            Some(("ground", value)) => wish.ground = Some(value.to_owned()),
+            Some(("plants", value)) => wish.plants = Some(value.to_owned()),
+            Some(("pack", value)) => wish.pack = Some(value.to_owned()),
+            Some(("shape", value)) => wish.shape = Some(value.to_owned()),
+            Some(("take", value)) => wish.take = Some(value.to_owned()),
+            Some(("which", value)) => {
+                wish.which = value.parse().map_err(|_| format!("\"{value}\" is not the number of a plant"))?
+            }
+            Some(("sun", value)) => {
+                wish.sun = value.parse().map_err(|_| format!("\"{value}\" is not an angle in degrees"))?
+            }
+            Some(("name", value)) => wish.name = value.replace(['/', '\\'], "-"),
+            Some(("size", value)) => {
+                let size = value.split_once('x').and_then(|(w, h)| Some((w.parse().ok()?, h.parse().ok()?)));
+                let fits = |(w, h): &(u32, u32)| (16..=4096).contains(w) && (16..=4096).contains(h);
+                wish.size =
+                    size.filter(fits).ok_or_else(|| format!("\"{value}\" is not a size like 1280x720"))?;
+            }
+            Some((other, _)) => {
+                return Err(format!(
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, shape, take, sun, name and size"
+                ));
+            }
+        }
+    }
+    Ok(wish)
+}
+
+/// From `at`, looking towards `to`, level with the ground of the place.
+fn camera(world: &World, place: Entity, at: DVec3, to: DVec3) -> Camera {
+    let up = up_at(world, place, at).unwrap_or(Vec3::Y);
+    let turn = Quat::facing((to - at).narrow().direction_or(-Vec3::Z), up);
+    Camera { spot: Spot { at, turn, place }, field_of_view: 0.9 }
+}
+
+fn register<T: Component>(world: &mut World) {
+    world.register::<T>();
+}
+
+fn draw() -> Result<String, String> {
+    let wish = read_wish()?;
+    if let Some(path) = &wish.model {
+        return draw_model(path, &wish);
+    }
+    if let Some(path) = &wish.ground {
+        return ground::draw(path, &wish);
+    }
+    if let Some(path) = &wish.plants {
+        return plants::draw(path, &wish);
+    }
+    if let Some(path) = &wish.pack {
+        return pack::draw(path, &wish);
+    }
+    let path = "target/reports/world.save";
+    let bytes = std::fs::read(path).map_err(|error| format!("{path}: {error}"))?;
+    let mut world = World::new();
+    for add in
+        [register::<Spot>, register::<Place>, register::<Shape>, register::<Lamp>, register::<Surroundings>]
+    {
+        add(&mut world);
+    }
+    world.load(&bytes)?;
+
+    let spot_of =
+        |who: Entity| world.get::<Spot>(who).copied().ok_or_else(|| format!("{who} is not anywhere"));
+    let mut cameras = Vec::new();
+    if let Some(who) = wish.from {
+        let spot = spot_of(who)?;
+        let shape = world.get_or_default::<Shape>(who);
+        // From just in front of its upper part, so that we do not see its inside.
+        let eye = shape.middle + Vec3::new(0.0, shape.size.y * 0.42, -shape.size.z * 0.55);
+        let at = spot.at + spot.turn.turn(eye).wide();
+        cameras.push(Camera { spot: Spot { at, ..spot }, field_of_view: 1.2 });
+    } else if let Some(at) = wish.at {
+        cameras.push(camera(&world, wish.place, at, wish.to));
+    } else {
+        let who = wish.around.ok_or("say what to draw, such as: cargo das shot e12")?;
+        let (spot, shape) = (spot_of(who)?, world.get_or_default::<Shape>(who));
+        let middle = spot.at + spot.turn.turn(shape.middle).wide();
+        let far = wish.far.unwrap_or_else(|| (shape.size.length() * 1.6).clamp(2.0, 60.0));
+        for (side, height) in [(0.6_f32, 0.35), (2.2, 0.35), (3.8, 0.35), (5.3, 1.6)] {
+            let way = Quat::around(Vec3::Y, side).turn(Vec3::new(0.0, height, 1.0)).direction_or(Vec3::Z);
+            cameras.push(camera(&world, spot.place, middle + (way * far).wide(), middle));
+        }
+    }
+
+    let (width, height) = if cameras.len() == 4 { (wish.size.0 / 2, wish.size.1 / 2) } else { wish.size };
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let pictures = cameras.iter().map(|camera| renderer.draw_picture(&still(&world, camera), 40));
+    let mut pictures = pictures.collect::<Result<Vec<Picture>, _>>()?;
+    let picture = match <[Picture; 4]>::try_from(std::mem::take(&mut pictures)) {
+        Ok(four) => Picture::sheet(&four),
+        Err(mut rest) => rest.remove(0),
+    };
+    save(&picture, &wish.name)
+}
+
+fn save(picture: &Picture, name: &str) -> Result<String, String> {
+    let path = format!("target/reports/{name}.png");
+    std::fs::create_dir_all("target/reports").map_err(|error| error.to_string())?;
+    std::fs::write(&path, picture.to_png()).map_err(|error| format!("{path}: {error}"))?;
+    Ok(path)
+}
+
+/// On a grey floor with a line every half metre, between three lamps.
+fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
+    let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
+    let model = Model::read(&text).map_err(|problem| format!("{path}, {problem}"))?;
+    let start = std::time::Instant::now();
+    let mesh = model.mesh(1.0);
+    let far_mesh = model.mesh(3.0);
+    println!(
+        "{} triangles in {:.0} ms, {} from far away, {} bones, {} spots",
+        mesh.order.len() / 3,
+        start.elapsed().as_secs_f32() * 1000.0,
+        far_mesh.order.len() / 3,
+        model.bones.len(),
+        model.spots.len()
+    );
+    let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
+    let bounds = mesh.points.iter().fold((far, -far), |(low, high), p| (low.min(p.at), high.max(p.at)));
+    let (middle, size) = ((bounds.0 + bounds.1) * 0.5, bounds.1 - bounds.0);
+    println!("from {:.2?} to {:.2?}", bounds.0.to_array(), bounds.1.to_array());
+    let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
+    let format = wgpu::TextureFormat::Rgba8UnormSrgb;
+    let mut renderer = Renderer::new(wait(Gpu::without_screen())?, format, width, height);
+    let mesh = renderer.add_mesh(&mesh);
+    let far = wish.far.unwrap_or(size.length() * 0.92).max(0.1);
+    let mut pictures = Vec::new();
+    for (side, up) in [(0.5_f32, 0.15_f32), (2.6, 0.15), (3.9, 0.35), (std::f32::consts::FRAC_PI_2, 0.02)] {
+        // A model faces -Z, so side 0 would see its back.
+        let way = Quat::around(Vec3::Y, side + std::f32::consts::PI).turn(Vec3::new(0.0, up, 1.0));
+        let eye = middle + way.direction_or(Vec3::Z) * far;
+        let turn = Quat::facing(middle - eye, Vec3::Y);
+        let mut scene = Scene::empty(Eye { turn, field_of_view: 0.9, at: eye.wide() });
+        let floor = Vec3::new(middle.x, bounds.0.y - 0.02, middle.z) - eye;
+        scene.items.push(Item {
+            id: 1,
+            at: floor,
+            size: Vec3::new(20.0 * far, 0.04, 20.0 * far),
+            rounding: 0.0,
+            color: Vec3::new(0.5, 0.5, 0.52),
+            lines: if far > 1.0 { 0.5 } else { 0.1 },
+            ..Item::default()
+        });
+        scene.bodies.push(Body { id: 2, mesh, at: -eye, ..Body::default() });
+        let lamps = [(0.9, 1.0, 1.0), (-1.2, 0.5, 0.45), (3.3, 0.9, 0.8)];
+        for (i, (around, high, strength)) in lamps.into_iter().enumerate() {
+            let way = Quat::around(Vec3::Y, side + std::f32::consts::PI + around).turn(Vec3::Z);
+            let lamp = middle + (way + Vec3::Y * high) * (far * 1.1);
+            let light = far * far * 5.0;
+            scene.lights.push(Light {
+                id: 10 + i as u64,
+                at: lamp - eye,
+                color: [Vec3::new(1.0, 0.95, 0.88), Vec3::new(0.7, 0.82, 1.0), Vec3::new(1.0, 1.0, 1.0)][i],
+                strength: light * strength,
+                reach: far * 6.0,
+                ..Light::default()
+            });
+        }
+        (scene.sky.sun_strength, scene.sky.strength) = (0.0, 0.25);
+        pictures.push(renderer.draw_picture(&scene, 24)?);
+    }
+    let four = <[Picture; 4]>::try_from(pictures).map_err(|_| "there should be four pictures")?;
+    save(&Picture::sheet(&four), &wish.name)
+}

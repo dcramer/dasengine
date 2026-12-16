@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Media Molecule's Dreams, for shapes that flow together. Unity and Unreal, for time from an idea to a character"
+measure = "milliseconds to make a person of 60 parts, and whether an agent gets a usable character from text"
+target = "under 100 ms on one core in the browser"
+latest = "not measured in a browser. See budget_a_person"
+
+[promises]
+repeatable = ["the_same_text_makes_the_same_mesh"]
+correct = ["what_lies_in_a_hole_keeps_its_own_paint", "a_surface_is_closed_and_the_right_size", "parts_flow_together_and_cut", "both_sides_match_and_bones_pull_what_is_theirs"]
+survives_bad_input = ["odd_sizes_still_end"]
+explains_itself = ["mistakes_are_explained"]
+budget = ["budget_a_person"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Holds no state"
+bends = "Runs once, when a game starts. A coarser mesh is the caller's choice"

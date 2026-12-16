@@ -1,0 +1,339 @@
+//! Small promises that are easy to break. Most were found by an agent that planted bugs without seeing our tests.
+
+use das_client::Session;
+use das_entity::*;
+use das_game::read_input;
+use das_math::{DVec3, Quat, Vec3};
+use das_net::*;
+use das_place::{Place, Spot, seen_from};
+use das_server::*;
+use mini::*;
+
+#[path = "../../server/tests/mini/mod.rs"]
+mod mini;
+
+const T: f64 = 1.0 / 60.0;
+struct Play {
+    h: Host<MiniRules>,
+    end: OtherEnd,
+    s: Session<Mini>,
+    now: f64,
+    wish: Push2,
+}
+fn play() -> Play {
+    let mut h = Host::<MiniRules>::new().recorded();
+    let (l, end) = link();
+    h.connect(l);
+    let s = Session::<Mini>::new();
+    end.to.send(s.hello()).unwrap();
+    let mut p = Play { h, end, s, now: 1.0, wish: Push2::default() };
+    for _ in 0..60 {
+        p.tick();
+    }
+    p
+}
+impl Play {
+    fn hear(&mut self) {
+        while let Ok(m) = self.end.from.try_recv() {
+            if let Some(a) = self.s.receive(&m, self.now).unwrap() {
+                let _ = self.end.to.send(a);
+            }
+        }
+    }
+    fn act(&mut self) {
+        let w = self.wish;
+        if let Some(m) = self.s.act(self.now, |_, _| w) {
+            let _ = self.end.to.send(m);
+        }
+    }
+    fn tick(&mut self) {
+        self.h.step();
+        self.hear();
+        self.now += T;
+        self.act();
+    }
+    fn set(&mut self, e: Entity, path: &str, v: Value) {
+        self.h.change(Change::Set { entity: e, path: path.into(), value: v }).unwrap();
+    }
+    fn other(&self) -> Entity {
+        let me = self.s.me;
+        self.h.world.view::<(&Spot, &Mark)>().find(|(e, _)| *e != me).unwrap().0
+    }
+    fn place(&self) -> Entity {
+        self.h.world.view::<&Place>().next().unwrap().0
+    }
+}
+
+#[test]
+fn inputs_work_after_going_back() {
+    let mut p = play();
+    for _ in 0..200 {
+        p.tick();
+    }
+    let t = p.h.world.tick;
+    for _ in 0..200 {
+        p.tick();
+    }
+    p.h.go_back(t).unwrap();
+    p.wish.x = 0.1;
+    for _ in 0..60 {
+        p.tick();
+    }
+    assert!(p.h.world.get::<Spot>(p.s.me).unwrap().at.x > 3.0);
+}
+/// How far the picture of us jumps when packets are heard, in metres and radians, in the 60 ticks after edits.
+fn jump(p: &mut Play, edits: &[(u32, &str, Value)]) -> (f64, f32) {
+    let me = p.s.me;
+    let mut worst = (0.0_f64, 0.0_f32);
+    for i in 0..60 {
+        for (at, path, v) in edits {
+            if *at == i {
+                p.set(me, path, *v);
+            }
+        }
+        p.h.step();
+        let a = p.s.shown(me, p.now).unwrap();
+        p.hear();
+        let b = p.s.shown(me, p.now).unwrap();
+        worst = (worst.0.max(a.at.distance(b.at)), worst.1.max(a.turn.angle_to(b.turn)));
+        p.now += T;
+        p.act();
+    }
+    worst
+}
+
+#[test]
+fn corrections_about_two_axes_are_smooth() {
+    let mut p = play();
+    let q = |a: Vec3, r| Value::Quat(Quat::around(a, r));
+    jump(&mut p, &[(0, "Spot.turn", q(Vec3::Y, 1.2))]);
+    let w = jump(&mut p, &[(0, "Spot.turn", q(Vec3::X, 1.0))]);
+    assert!(w.1 < 0.02, "{w:?}");
+}
+
+#[test]
+fn a_correction_during_another_is_smooth() {
+    let mut p = play();
+    let at = |x| Value::DVec3(DVec3::new(x, 0.0, 0.0));
+    let w = jump(&mut p, &[(0, "Spot.at", at(1.0)), (3, "Spot.at", at(1.5))]);
+    assert!(w.0 < 0.05, "{w:?}");
+}
+
+/// Where we are drawn, seen from outside of everything.
+fn seen_outside(p: &Play) -> Spot {
+    let shown = p.s.shown(p.s.me, p.now).unwrap();
+    let (at, turn) = seen_from(&p.s.world, &shown, Entity::NONE);
+    Spot { at, turn, place: Entity::NONE }
+}
+
+#[test]
+fn a_wrong_guess_about_a_door_is_smooth() {
+    let mut p = play();
+    let (me, place) = (p.s.me, p.place());
+    // The server says that we stand inside, 30 cm from where we thought we were outside.
+    let truth = Spot { at: DVec3::new(0.3, 0.0, 0.0), ..Spot::default() };
+    let (at, turn) = seen_from(&p.h.world, &truth, place);
+    p.set(me, "Spot.place", Value::Entity(place));
+    p.set(me, "Spot.at", Value::DVec3(at));
+    p.set(me, "Spot.turn", Value::Quat(turn));
+    let mut worst = 0.0_f64;
+    for _ in 0..60 {
+        p.h.step();
+        let before = seen_outside(&p);
+        p.hear();
+        worst = worst.max(before.at.distance(seen_outside(&p).at));
+        p.now += T;
+        p.act();
+    }
+    assert_eq!(p.s.world.get::<Spot>(me).unwrap().place, place);
+    assert!(worst < 0.02, "the picture jumped {worst} m");
+    assert!(seen_outside(&p).at.distance(truth.at) < 0.01, "it never got to where we are");
+}
+
+#[test]
+fn a_correction_goes_along_through_a_door() {
+    let mut p = play();
+    let me = p.s.me;
+    p.set(me, "Spot.at", Value::DVec3(DVec3::new(1.0, 0.0, 0.0)));
+    let (mut last, mut worst, mut crossed) = (seen_outside(&p).at, 0.0_f64, false);
+    for _ in 0..60 {
+        p.h.step();
+        p.hear();
+        p.now += T;
+        // As soon as the news is there, most of the metre is still to be smoothed away.
+        p.wish.enter = u32::from(p.s.corrections.wrong > 0);
+        p.act();
+        let at = seen_outside(&p).at;
+        worst = worst.max(at.distance(last));
+        last = at;
+        crossed |= p.s.world.get::<Spot>(me).unwrap().place != Entity::NONE;
+    }
+    assert!(crossed && last.distance(DVec3::new(1.0, 0.0, 0.0)) < 0.01, "{last:?}");
+    // It fades by two fifths in each tick.
+    assert!(worst < 0.45, "the picture jumped {worst} m");
+}
+
+#[test]
+fn others_keep_their_facing_when_they_cross() {
+    let mut p = play();
+    let (o, place) = (p.other(), p.place());
+    let mut x = 5.0;
+    let mut inside = false;
+    let mut last: Option<Quat> = None;
+    let mut worst = 0.0_f32;
+    for i in 0..120 {
+        x += 0.02;
+        let outer = Spot { at: DVec3::new(x, 0.0, 0.0), ..Spot::default() };
+        if i == 60 {
+            inside = true;
+            p.set(o, "Spot.place", Value::Entity(place));
+        }
+        if inside {
+            let (at, turn) = seen_from(&p.h.world, &outer, place);
+            p.set(o, "Spot.at", Value::DVec3(at));
+            p.set(o, "Spot.turn", Value::Quat(turn));
+        } else {
+            p.set(o, "Spot.at", Value::DVec3(outer.at));
+        }
+        p.tick();
+        let s = p.s.shown(o, p.now).unwrap();
+        let (_, turn) = seen_from(&p.s.world, &s, Entity::NONE);
+        if let Some(l) = last {
+            worst = worst.max(l.angle_to(turn));
+        }
+        last = Some(turn);
+    }
+    assert!(worst < 0.05, "{worst}");
+}
+
+#[test]
+fn a_page_that_slept_does_not_catch_up() {
+    let mut p = play();
+    p.wish.x = 0.1;
+    for _ in 0..600 {
+        p.h.step();
+    }
+    p.now += 10.0;
+    p.act();
+    assert!(p.s.ahead() < 20, "{}", p.s.ahead());
+}
+
+#[test]
+fn stepping_across_is_not_blended() {
+    let mut p = play();
+    p.wish.enter = 1;
+    p.act();
+    p.wish.enter = 1;
+    p.now += T;
+    p.act();
+    // Until the tick in which it steps across, and then a third of the way to the next.
+    let place = p.place();
+    let me = p.s.me;
+    assert_eq!(p.s.world.get::<Spot>(me).unwrap().place, place);
+    let s = p.s.shown(me, p.now + T / 3.0).unwrap();
+    let truth = *p.s.world.get::<Spot>(me).unwrap();
+    assert!(s.at.distance(truth.at) < 1.0, "{s:?} {truth:?}");
+}
+
+#[test]
+fn the_newest_inputs_are_sent() {
+    let mut p = play();
+    let mut m = None;
+    for i in 0..30 {
+        p.wish.x = i as f32;
+        p.now += T;
+        let w = p.wish;
+        if let Some(b) = p.s.act(p.now, |_, _| w) {
+            m = Some((b, i));
+        }
+    }
+    let (b, i) = m.unwrap();
+    let FromPlayer::Inputs { inputs, .. } = FromPlayer::from_bytes(&b).unwrap() else { panic!() };
+    assert_eq!(read_input::<Push2>(inputs.last().unwrap()).unwrap().x, i as f32);
+}
+
+#[test]
+fn who_comes_back_does_not_fly_in() {
+    let mut p = play();
+    let o = p.other();
+    let at = |x| Value::DVec3(DVec3::new(x, 0.0, 0.0));
+    for i in 0..30 {
+        p.set(o, "Spot.at", at(5.0 + f64::from(i) * 0.01));
+        p.tick();
+    }
+    p.set(o, "Spot.at", at(5000.0));
+    for _ in 0..60 {
+        p.tick();
+    }
+    assert!(!p.s.world.is_alive(o));
+    p.set(o, "Spot.at", at(-50.0));
+    for _ in 0..30 {
+        p.tick();
+        if let Some(s) = p.s.shown(o, p.now) {
+            assert!(s.at.distance(DVec3::new(-50.0, 0.0, 0.0)) < 0.01, "{s:?}");
+        }
+    }
+}
+
+#[test]
+fn still_things_start_moving_smoothly() {
+    let mut most = 0.0_f64;
+    for phase in 0..3 {
+        let mut p = play();
+        let o = p.other();
+        for _ in 0..300 + phase {
+            p.tick();
+        }
+        let (mut last, mut worst) = (5.0_f64, 0.0_f64);
+        for i in 0..60 {
+            p.set(o, "Spot.at", Value::DVec3(DVec3::new(5.0 + f64::from(i + 1) * 0.1, 0.0, 0.0)));
+            p.tick();
+            let x = p.s.shown(o, p.now).unwrap().at.x;
+            worst = worst.max((x - last).abs());
+            last = x;
+        }
+        println!("{worst}");
+        most = most.max(worst);
+    }
+    assert!(most < 0.16, "{most}");
+}
+
+#[test]
+fn every_edit_in_a_paused_world_is_shown() {
+    use das_entity::World;
+    // What `serve` does for edits while paused: Host::change, then Host::send, with the tick standing still.
+    let mut w: World = das_game::new_world::<Mini>();
+    w.tick = 40;
+    let me = w.spawn((Spot::default(), Mark::default()));
+    let o = w.spawn((Spot { at: DVec3::new(5.0, 0.0, 0.0), ..Spot::default() }, Mark::default()));
+    let (mut near, mut v, mut s) = (Nearby::default(), Viewer::new(me), Session::<Mini>::new());
+    s.receive(&ToPlayer::Welcome { player: me, tick: 40, ticks_per_second: 60 }.to_bytes(), 1.0).unwrap();
+    let mut now = 1.0;
+    let mut send = |w: &World, s: &mut Session<Mini>, now: f64| {
+        near.refresh(w);
+        let rel = [(me, 10.0), (o, 1.0)];
+        let b = v.update(w, &near, &rel, Used::default(), 1600);
+        let m = s.receive(&ToPlayer::Update(b).to_bytes(), now).unwrap().unwrap();
+        if let FromPlayer::Got { newest, before } = FromPlayer::from_bytes(&m).unwrap() {
+            v.confirm(newest, before);
+        }
+    };
+    for _ in 0..30 {
+        w.tick += 1;
+        send(&w, &mut s, now);
+        now += T;
+        let _ = s.act(now, |_, _| Push2::default());
+    }
+    for x in [6.0, 7.0] {
+        w.tick += 1;
+        w.write(o, "Spot.at", Value::DVec3(DVec3::new(x, 0.0, 0.0))).unwrap();
+        w.tick -= 1;
+        for _ in 0..60 {
+            send(&w, &mut s, now);
+            now += T;
+            let _ = s.act(now, |_, _| Push2::default());
+        }
+        assert_eq!(s.world.get::<Spot>(o).unwrap().at.x, x);
+        assert_eq!(s.shown(o, now).unwrap().at.x, x, "drawn somewhere else than the browser knows it is");
+    }
+}

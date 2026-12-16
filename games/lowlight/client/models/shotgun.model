@@ -1,0 +1,32 @@
+# A heavy shotgun with two pipes. The right hand holds it at 0 0 0. It points to -Z.
+fine 0.005
+paint body  0.26 0.25 0.24 rough 0.48 material worn
+paint pale  0.55 0.42 0.20 rough 0.5 material worn
+paint grip  0.11 0.10 0.10 rough 0.75 material rubber
+paint steel 0.40 0.41 0.43 rough 0.30 metal 1 material brushed
+paint light 1.00 0.55 0.20 glow 3
+bone gun at 0 0 0
+bone clip in gun at 0 -0.02 -0.17
+bone bolt in gun at 0 0.03 -0.40
+box gun body at 0 0.062 -0.09 size 0.066 0.095 0.33 round 0.014
+box gun body at 0 0.045 0.16 size 0.048 0.070 0.20 round 0.016
+box gun grip at 0 0.015 0.265 size 0.050 0.150 0.034 round 0.014
+box gun grip at 0 -0.036 0.022 size 0.039 0.138 0.055 round 0.014 turn 14 0 0
+ring gun grip at 0 0.0 -0.045 radius 0.028 thick 0.005 turn 0 0 90
+tube gun steel from 0 0.090 -0.24 to 0 0.090 -0.66 thick 0.0185 round 0.002
+tube gun steel from 0 0.048 -0.24 to 0 0.048 -0.60 thick 0.0165 round 0.003
+cut tube gun grip from 0 0.090 -0.63 to 0 0.090 -0.70 thick 0.0145
+box gun body at 0 0.069 -0.585 size 0.030 0.075 0.022 round 0.005
+box bolt pale at 0 0.045 -0.40 size 0.062 0.056 0.15 round 0.016
+both cut box bolt body at 0.032 0.045 -0.36 size 0.008 0.05 0.008
+both cut box bolt body at 0.032 0.045 -0.40 size 0.008 0.05 0.008
+both cut box bolt body at 0.032 0.045 -0.44 size 0.008 0.05 0.008
+box gun body at 0 0.120 -0.06 size 0.024 0.018 0.26 round 0.004
+box gun pale at 0.034 0.075 -0.09 size 0.008 0.034 0.16 round 0.003
+cut box gun light at 0.0385 0.075 -0.05 size 0.006 0.010 0.05 round 0.001
+box clip body at 0 0.006 -0.17 size 0.050 0.040 0.10 round 0.010
+spot muzzle in gun at 0 0.090 -0.68
+spot shell in gun at 0.04 0.075 -0.10
+spot left in bolt at -0.008 0.020 -0.40
+spot clip in clip at 0 -0.02 -0.17
+spot sight in gun at 0 0.135 0.0

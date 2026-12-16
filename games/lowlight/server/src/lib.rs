@@ -1,0 +1,331 @@
+//! What is true in Lowlight, and only the server knows.
+
+pub mod bots;
+pub mod builds;
+mod orders;
+mod people;
+mod sight;
+
+use das_combat::{Died, Hurt, Side};
+use das_entity::{Entity, World, component};
+use das_game::{Lamp, Shape, Surroundings};
+use das_math::{DVec3, Quat, Vec3};
+use das_net::{Everywhere, announce};
+use das_paths::Walkable;
+use das_physics::{Collider, layer};
+use das_place::{Place, Spot};
+use das_server::{Account, Rules};
+use lowlight_shared::{
+    BROOD, Building, Fell, InRoom, Lowlight, Match, Player, Team, View, WARDENS, Well, enemy, kinds, map,
+    overseer_eye, side_of, stage,
+};
+
+component! {
+    /// What a host may change about a match, also while it runs.
+    pub struct Settings {
+        /// Bots fill each side up to this many.
+        each_side: u32 = 8,
+        /// How well bots aim, from 0 to 1.
+        skill: f32 = 0.55,
+        /// Ore a side starts with.
+        ore: f32 = 40.0,
+        /// Seconds before someone who fell comes back.
+        back_after: f32 = 7.0,
+        /// Seconds between two matches.
+        pause: f32 = 14.0,
+        /// Makes everything about money this much quicker.
+        pace: f32 = 1.0,
+        /// Minutes until everything that was built gets weaker and weaker.
+        wears_after: f32 = 10.0,
+    }
+
+    /// The station itself.
+    pub struct Station {}
+}
+
+pub struct LowlightRules;
+
+pub fn station(world: &World) -> Entity {
+    world.only::<Station>().unwrap_or(Entity::NONE)
+}
+
+pub fn settings(world: &World) -> Settings {
+    world.only::<Settings>().map_or(Settings::default(), |entity| world.get_or_default(entity))
+}
+
+pub fn team(world: &World, side: u32) -> Option<(Entity, Team)> {
+    world.view::<&Team>().find(|(_, team)| team.side == side).map(|(entity, team)| (entity, *team))
+}
+
+/// Pays if the side can. Says whether it could.
+fn pay(world: &mut World, side: u32, ore: f32) -> bool {
+    let Some((entity, team)) = team(world, side) else { return false };
+    if team.ore < ore {
+        return false;
+    }
+    if ore > 0.0
+        && let Some(mut team) = world.get_mut::<Team>(entity)
+    {
+        team.ore -= ore;
+    }
+    true
+}
+
+impl Rules for LowlightRules {
+    type Game = Lowlight;
+    const REACH: f32 = 120.0;
+
+    fn start(world: &mut World) {
+        das_paths::register(world);
+        world.register::<Settings>();
+        world.register::<Station>();
+        das_sight::register(world);
+        world.register::<bots::Bot>();
+        world.register::<people::Came>();
+        for arm in &kinds::ARMS {
+            world.spawn((arm.weapon, Everywhere {}));
+        }
+        world.spawn((Match::default(), Settings::default(), Everywhere {}));
+        for side in [WARDENS, BROOD] {
+            world.spawn((Team { side, ..Team::default() }, Everywhere {}));
+        }
+        let edge = kinds::EDGE;
+        let area = Walkable {
+            low: Vec3::new(-edge, -0.5, -edge),
+            high: Vec3::new(edge, 9.9, edge),
+            radius: 0.4,
+            ..Walkable::default()
+        };
+        let gravity = Vec3::new(0.0, -9.81, 0.0);
+        // Deep under the ice: all light comes from lamps, and the air is damp.
+        let air = Surroundings {
+            stars: 0.0,
+            sun_strength: 0.0,
+            sky_strength: 0.012,
+            above: Vec3::new(0.3, 0.45, 0.6),
+            horizon: Vec3::new(0.3, 0.4, 0.5),
+            ground: Vec3::new(0.2, 0.25, 0.3),
+            haze: 0.012,
+            haze_low: 0.02,
+            haze_color: Vec3::new(0.75, 0.88, 1.0),
+            darkest: 0.012,
+            brightest: 1.5,
+            adapts: 0.75,
+            ..Surroundings::default()
+        };
+        let place =
+            world.spawn((Spot::default(), Place { gravity, ..Place::default() }, area, Station {}, air));
+        let at = |at: Vec3| Spot { at: at.wide(), place, ..Spot::default() };
+        for piece in map::pieces() {
+            let collider = Collider { size: piece.size, form: piece.form, ..Collider::default() };
+            world.spawn((at(piece.at), collider, Shape { size: piece.size, ..piece.look }));
+        }
+        // Lamps in the ceiling shine down.
+        let down = Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2);
+        for light in map::lights() {
+            let map::Light { color, bright, reach, room, .. } = light;
+            let lamp = Lamp { color, strength: bright, reach, cone: 84.0 };
+            let glass = Shape { size: Vec3::new(1.2, 0.3, 0.08), color, glow: 9.0, ..Shape::default() };
+            world.spawn((Spot { turn: down, ..at(light.at) }, lamp, glass, InRoom { room, bright }));
+        }
+        for (index, room) in map::ROOMS.iter().enumerate() {
+            let [x, z] = room.well;
+            world.spawn((at(Vec3::new(x, 0.0, z)), Well { room: index as u32 + 1 }));
+        }
+        begin(world);
+    }
+
+    fn join(world: &mut World, _: Account) -> Entity {
+        people::join(world, None)
+    }
+
+    fn leave(world: &mut World, player: Entity) {
+        people::forget(world, player);
+    }
+
+    fn tick(world: &mut World, seconds: f32) {
+        bots::act(world, seconds);
+        orders::obey(world);
+        sight::look(world);
+        builds::work(world, seconds);
+        das_combat::resolve(world, seconds);
+        judge(world);
+        das_combat::apply(world);
+        for died in world.hear::<Died>() {
+            fall(world, &died);
+        }
+        people::come_back(world);
+        builds::earn(world, seconds);
+        bots::oversee(world);
+        referee(world);
+        people::fill_up(world);
+        das_place::move_places(world, seconds);
+        das_combat::remember(world);
+    }
+
+    /// Between two matches.
+    fn may_end_now(world: &World) -> bool {
+        world.only::<Match>().is_none_or(|entity| world.get_or_default::<Match>(entity).stage == stage::OVER)
+    }
+
+    fn eye(world: &World, player: Entity) -> Option<Spot> {
+        let oversees = world.get::<Player>(player)?.oversees;
+        let view = world.get::<View>(player).filter(|_| oversees);
+        view.map(|view| overseer_eye(view, station(world))).or_else(|| world.get::<Spot>(player).copied())
+    }
+
+    fn may_know(world: &World, player: Entity, thing: Entity) -> bool {
+        sight::may_know(world, player, thing)
+    }
+
+    /// A side shares what it sees.
+    fn knows_like(world: &World, player: Entity) -> Option<u32> {
+        Some(side_of(world, player))
+    }
+}
+
+/// A new match with the same players.
+pub fn begin(world: &mut World) {
+    let sided = world.view::<(&Side, Option<&Player>)>();
+    let all: Vec<_> = sided.filter(|(_, (_, player))| player.is_none()).map(|(entity, _)| entity).collect();
+    for entity in all {
+        world.despawn(entity);
+    }
+    let ore = settings(world).ore;
+    world.each::<&mut Team>(|_, mut team| {
+        *team = Team { side: team.side, ore, ..Team::default() };
+    });
+    let [x, z] = map::CORE_AT;
+    let first = [
+        (kinds::CORE, WARDENS, [x, z], 0.0),
+        (kinds::PUMP, WARDENS, map::ROOMS[0].well, 0.0),
+        (kinds::HEART, BROOD, [-x, -z], 0.0),
+        (kinds::ROOT, BROOD, map::ROOMS[1].well, 0.0),
+        (kinds::WOMB, BROOD, [-x - 6.0, -z + 5.0], 0.0),
+        (kinds::SUPPLY, WARDENS, [x + 6.0, z - 5.0], 0.0),
+    ];
+    for (kind, side, [x, z], turn) in first {
+        builds::place(world, kind, side, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, 1.0);
+    }
+    for (index, room) in map::ROOMS.iter().enumerate() {
+        // The wardens' own room and the two next to it have power from the start.
+        let room_number = index as u32 + 1;
+        let done = if matches!(room_number, 1 | 4 | 6) { 1.0 } else { 0.0 };
+        let [x, z] = room.power;
+        let turn = if z > 0.0 { 0.0 } else { std::f32::consts::PI };
+        builds::place(world, kinds::POWER, WARDENS, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, done);
+    }
+    builds::light_up(world);
+    let players: Vec<_> = world.view::<&Player>().map(|(player, _)| player).collect();
+    for player in players {
+        people::reset(world, player);
+    }
+    let tick = world.tick;
+    let wears_from = tick + (settings(world).wears_after * 3600.0) as u32;
+    world.each::<&mut Match>(|_, mut game| {
+        *game = Match {
+            stage: stage::PLAYING,
+            since: tick,
+            number: game.number + 1,
+            wears_from,
+            ..Match::default()
+        };
+    });
+}
+
+/// The game's own say about each hurt: a torch builds what is not done yet.
+fn judge(world: &mut World) {
+    let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+    // Twice as weak after three minutes, three times after six.
+    // Slowly at first. After 15 minutes more, nothing stands for long.
+    let late = world.tick.saturating_sub(game.wears_from) as f32 / (3.0 * 3600.0);
+    let worn = 1.0 + late + late * late;
+    for mut hurt in world.hear::<Hurt>() {
+        let building = world.get::<Building>(hurt.who).copied();
+        if let Some(building) = building {
+            if hurt.amount < 0.0 && building.done < 1.0 {
+                builds::help(world, hurt.who, -hurt.amount);
+                continue;
+            }
+            // A plan that nobody has worked on is only an idea.
+            if building.done == 0.0 {
+                continue;
+            }
+            hurt.amount = if hurt.amount > 0.0 { hurt.amount * worn } else { hurt.amount / worn };
+        }
+        world.tell(hurt);
+        bots::notice(world, hurt.who, hurt.by);
+    }
+}
+
+/// Somebody or something has no health left.
+fn fall(world: &mut World, died: &Died) {
+    let Some(spot) = world.get::<Spot>(died.who).copied() else { return };
+    let side = side_of(world, died.who);
+    let building = world.get::<Building>(died.who).copied();
+    let velocity = world.get_or_default::<das_movement::Walker>(died.who).velocity;
+    let kind = building
+        .map_or_else(|| world.get_or_default::<Player>(died.who).kind, |building| building.kind + 100);
+    let (who, by, weapon) = (died.who, died.by, died.weapon);
+    let fell = Fell { who, by, velocity, kind, weapon, turn: spot.turn, spare: 0 };
+    announce(world, spot, 150.0, Entity::NONE, fell);
+    let worth = match building {
+        Some(building) => kinds::plan(building.kind).map_or(0.0, |plan| plan.cost * 0.3),
+        None => 1.5 + kinds::body(kind).cost * 0.25,
+    };
+    if side_of(world, by) == enemy(side) {
+        people::reward(world, by, worth, building.is_none());
+    }
+    if building.is_some() {
+        builds::ruin(world, died.who);
+    } else {
+        people::fall(world, died.who);
+    }
+}
+
+/// Decides who has won, and starts the next match.
+fn referee(world: &mut World) {
+    let Some(entity) = world.only::<Match>() else { return };
+    let game = world.get_or_default::<Match>(entity);
+    if game.stage == stage::OVER {
+        let pause = (settings(world).pause * 60.0) as u32;
+        if world.tick >= game.since + pause {
+            people::even_out(world);
+            begin(world);
+        }
+        return;
+    }
+    let mut lives = [0, 0];
+    for (_, (building, side)) in world.view::<(&Building, &Side)>() {
+        if building.done >= 1.0 && matches!(building.kind, kinds::CORE | kinds::HEART) {
+            lives[(side.number as usize - 1).min(1)] += 1;
+        }
+    }
+    world.each::<&mut Team>(|_, mut team| {
+        let count = lives[(team.side as usize - 1).min(1)];
+        if team.lives != count {
+            team.lives = count;
+        }
+    });
+    let winner = match lives {
+        [0, _] => BROOD,
+        [_, 0] => WARDENS,
+        _ => return,
+    };
+    let judged = people::judged(world, winner, game.since);
+    world.tell(judged);
+    let since = world.tick;
+    if let Some(mut game) = world.get_mut::<Match>(entity) {
+        (game.stage, game.winner, game.since) = (stage::OVER, winner, since);
+    }
+}
+
+/// Whether a body of this size fits somewhere, feet first.
+fn fits(world: &mut World, at: DVec3, turn: Quat, size: Vec3) -> bool {
+    let space = world.derived::<das_physics::Space>();
+    let small = size - Vec3::new(0.02, 0.06, 0.02);
+    let middle = at + DVec3::new(0.0, f64::from(size.y / 2.0) + 0.02, 0.0);
+    let spot = Spot { at: middle, turn, place: station(world) };
+    let what = das_physics::What::layers(layer::SOLID | layer::BODY);
+    space.touching(world, das_physics::Form::block(small), &spot, 0.0, what).is_empty()
+}

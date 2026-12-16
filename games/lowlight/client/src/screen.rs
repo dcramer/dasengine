@@ -1,0 +1,474 @@
+//! What is written on the screen. How it looks is in `page/page.html`.
+
+use crate::{LowlightView, Menu};
+use das_client::{Page, Session};
+use das_combat::{Arms, Health};
+use das_entity::{Entity, World};
+use das_math::{DVec3, Vec3, tan};
+use das_physics::{Space, What, layer};
+use das_place::Spot;
+use lowlight_shared::{
+    BROOD, Building, Fell, Lowlight, Match, Note, Player, Score, Team, WARDENS, Well, kinds, map, note,
+    order, side_of, stage,
+};
+
+const TICKS: u32 = 60;
+
+/// Something that can be bought.
+pub struct Offer {
+    pub name: &'static str,
+    pub about: String,
+    pub cost: f32,
+    what: &'static str,
+    number: u32,
+}
+
+impl Offer {
+    pub fn order(&self) -> u32 {
+        self.number + if self.what == "buy" { order::BUY } else { order::BECOME }
+    }
+}
+
+/// What someone in this body can buy.
+pub fn shop(kind: u32) -> Vec<Offer> {
+    if kinds::body(kind).side == BROOD {
+        let bodies = kinds::BODIES.iter().enumerate().filter(|(_, body)| body.side == BROOD);
+        let offer = |(index, body): (usize, &kinds::Body)| Offer {
+            name: body.name,
+            about: body.about.to_owned(),
+            cost: body.cost,
+            what: "become",
+            number: index as u32 + 1,
+        };
+        return bodies.map(offer).collect();
+    }
+    let arms = kinds::ARMS.iter().filter(|arm| arm.cost > 0.0);
+    let offer = |arm: &kinds::Arm| Offer {
+        name: arm.name,
+        about: match arm.weapon.number {
+            kinds::SHOTGUN => "Ten pellets. Takes the rifle's place".to_owned(),
+            _ => "Grenades that burst. Carried besides the rest".to_owned(),
+        },
+        cost: arm.cost,
+        what: "buy",
+        number: arm.weapon.number,
+    };
+    arms.map(offer).collect()
+}
+
+/// The numbers of what an overseer of this side can place.
+pub fn plans(side: u32) -> impl Iterator<Item = u32> {
+    let all = kinds::BUILDINGS.iter().zip(1..);
+    all.filter(move |(plan, _)| plan.side == side && plan.cost > 0.0).map(|(_, number)| number)
+}
+
+struct Line {
+    words: [String; 3],
+    marks: [&'static str; 2],
+    left: f32,
+}
+
+#[derive(Default)]
+pub struct Screen {
+    pub room: u32,
+    /// Seconds in this room.
+    here: f32,
+    lit: bool,
+    kills: Vec<Line>,
+    note: (String, f32),
+    /// Where the last blows came from, in the station.
+    blows: Vec<(DVec3, f32)>,
+    match_number: u32,
+    stage: u32,
+    ended: bool,
+    begun: f32,
+}
+
+fn name_of(world: &World, me: Entity, who: Entity) -> String {
+    if who == me {
+        return "You".to_owned();
+    }
+    let score = world.view::<&Score>().find(|(_, score)| score.player == who);
+    score.map_or_else(String::new, |(_, score)| kinds::name(score.name).to_owned())
+}
+
+fn side_mark(side: u32) -> &'static str {
+    if side == BROOD { "brood" } else { "wardens" }
+}
+
+/// Percent of the map, from the left and from the top.
+fn on_map(at: DVec3) -> [String; 2] {
+    let part = |at: f64| format!("{:.1}%", (at / f64::from(kinds::EDGE) * 0.5 + 0.5) * 100.0);
+    [part(at.x), part(at.z)]
+}
+
+impl Screen {
+    pub fn start(page: &mut Page) {
+        let part = |at: f32| format!("{:.2}%", (at / kinds::EDGE * 0.5 + 0.5) * 100.0);
+        let size = |from: f32, to: f32| format!("{:.2}%", (to - from) / kinds::EDGE * 50.0);
+        let strips = map::strips().into_iter();
+        page.list(
+            "rooms",
+            strips.map(|([x0, z0, x1, z1], room)| {
+                [part(x0), part(z0), size(x0, x1), size(z0, z1), room.to_string()]
+            }),
+        );
+    }
+
+    pub fn fell(&mut self, world: &World, me: Entity, fell: &Fell) {
+        let building = fell.kind >= 100;
+        let plan = kinds::plan(fell.kind.wrapping_sub(100)).filter(|_| building);
+        let who = plan.map_or_else(|| name_of(world, me, fell.who), |plan| plan.name.to_owned());
+        let side = plan.map_or(kinds::body(fell.kind).side, |plan| plan.side);
+        let by = if side == WARDENS { "brood" } else { "wardens" };
+        let tool = kinds::arm(fell.weapon).map_or("", |arm| arm.name).to_owned();
+        let words = [name_of(world, me, fell.by), tool, who];
+        self.kills.push(Line { words, marks: [by, side_mark(side)], left: 6.0 });
+        if self.kills.len() > 6 {
+            self.kills.remove(0);
+        }
+    }
+
+    pub fn note(&mut self, note: &Note) {
+        let words = match (note.what, note.about) {
+            (note::DONE, order::OVERSEE) => "",
+            (note::DONE, order::RALLY) => "Everyone is called there",
+            (note::DONE, about) if about > order::PLACE => "Placed",
+            (note::DONE, _) => "Done",
+            (note::TOO_POOR, about) if about > order::PLACE => "Not enough ore",
+            (note::TOO_POOR, _) => "Not enough points",
+            (note::TAKEN, order::OVERSEE) => "Someone else has the seat",
+            (note::TAKEN, _) => "You already have that",
+            (note::NOT_HERE, order::OVERSEE) => "Stand next to your core or heart to take the seat",
+            (note::NOT_HERE, about) if about > order::PLACE => {
+                "Not here. Stay close to your own, and put pumps and roots on wells"
+            }
+            (note::NOT_HERE, about) if about > order::BUY => "Stand next to a supply or a core to buy",
+            (note::NOT_HERE, _) => "There is no room for that here",
+            _ => "",
+        };
+        self.note = (words.to_owned(), 3.0);
+    }
+
+    pub fn struck(&mut self, _eye: &Spot, from: DVec3) {
+        self.blows.push((from, 1.0));
+        if self.blows.len() > 5 {
+            self.blows.remove(0);
+        }
+    }
+
+    pub fn enter(&mut self, room: u32, lit: bool, seconds: f32) {
+        self.here = if room == self.room { self.here + seconds } else { 0.0 };
+        (self.room, self.lit) = (room, lit);
+    }
+}
+
+impl LowlightView {
+    pub(crate) fn show_screen(
+        &mut self,
+        session: &Session<Lowlight>,
+        seconds: f32,
+        eye: &Spot,
+        page: &mut Page,
+    ) {
+        let (world, me) = (&session.world, session.me);
+        let player = world.get_or_default::<Player>(me);
+        let side = side_of(world, me);
+        let alive = world.has::<Health>(me);
+        page.set("side", side_mark(side));
+        let mode = match (player.oversees, alive) {
+            (true, _) => "oversees",
+            (_, true) => "plays",
+            _ => "waits",
+        };
+        page.set("mode", mode);
+        page.free_mouse(player.oversees || self.menu != Menu::None);
+        page.show("shop-open", self.menu == Menu::Shop && !player.oversees);
+        page.show("paused", !player.oversees && self.menu != Menu::Shop && !self.locked);
+        page.show("board-open", self.board || self.screen.ended);
+        self.show_body(world, me, page);
+        self.show_team(world, me, &player, side, page);
+        self.show_match(world, side, seconds, page);
+        self.show_map(session, side, page);
+        self.show_target(world, me, eye, page);
+        self.show_marks(world, side, eye, seconds, page);
+        if self.board || self.screen.ended {
+            show_board(world, me, page);
+        }
+        let back = player.back_at.saturating_sub(world.tick).div_ceil(TICKS);
+        page.set("back", if back > 0 { back.to_string() } else { String::new() });
+
+        let screen = &mut self.screen;
+        page.set("room", map::room_name(screen.room));
+        page.show("room-new", screen.here < 3.5 && screen.room > 0);
+        page.set("power", if screen.lit { "" } else { "No power" });
+        screen.note.1 -= seconds;
+        page.set("note", if screen.note.1 > 0.0 { screen.note.0.clone() } else { String::new() });
+        for line in &mut screen.kills {
+            line.left -= seconds;
+        }
+        screen.kills.retain(|line| line.left > 0.0);
+        page.list(
+            "kills",
+            screen.kills.iter().map(|line| {
+                let [by, tool, who] = line.words.clone();
+                [by, tool, who, line.marks[0].to_owned(), line.marks[1].to_owned()]
+            }),
+        );
+    }
+
+    fn show_body(&self, world: &World, me: Entity, page: &mut Page) {
+        let health = world.get_or_default::<Health>(me);
+        let whole = |value: f32| format!("{:.0}", value.max(0.0).ceil());
+        let part = |now: f32, most: f32| format!("{:.2}", (now / most.max(1.0)).clamp(0.0, 1.0));
+        page.set("health", whole(health.now));
+        page.set("health-part", part(health.now, health.most));
+        page.set("armour", whole(health.armour));
+        page.set("armour-part", part(health.armour, health.most_armour));
+        page.set("health-is", if health.now < health.most * 0.35 { "low" } else { "" });
+        let arms = world.get_or_default::<Arms>(me);
+        let arm = kinds::arm(arms.in_hand());
+        page.set("weapon", arm.map_or("", |arm| arm.name));
+        let rounds = arm.map_or(0, |arm| arm.weapon.rounds);
+        let (now, spare) = arms.rounds();
+        page.set("rounds", if rounds > 0 { now.to_string() } else { String::new() });
+        page.set("spare", spare.to_string());
+        page.set("rounds-is", if u32::from(now) * 4 <= rounds { "low" } else { "" });
+        let reloads =
+            arm.filter(|_| arms.reloading > 0.0).map(|arm| 1.0 - arms.reloading / arm.weapon.reload);
+        page.set("reload-part", format!("{:.2}", reloads.unwrap_or(0.0)));
+        page.show("reloads", reloads.is_some());
+        let brood = side_of(world, me) == BROOD;
+        page.set("energy-part", if brood { part(arms.energy, 100.0) } else { String::new() });
+        let slots = arms.weapons().into_iter().enumerate().filter_map(|(slot, number)| {
+            let arm = kinds::arm(number)?;
+            let mark = if slot as u32 == arms.slot { "now" } else { "" };
+            Some([(slot + 1).to_string(), arm.name.to_owned(), mark.to_owned()])
+        });
+        page.list("slots", slots.collect::<Vec<_>>());
+        // The gap in the middle grows with what the gun scatters.
+        let spread = arm.map_or(0.0, |arm| arm.weapon.spread);
+        page.set("spread", format!("{:.0}px", 5.0 + spread * 6.0));
+        page.set("sight", if arm.is_some_and(|arm| arm.weapon.range < 5.0) { "claw" } else { "gun" });
+        page.show("hit", self.before.hit < 0.16);
+        page.show("killed", self.before.killed < 0.35);
+    }
+
+    fn show_team(&self, world: &World, me: Entity, player: &Player, side: u32, page: &mut Page) {
+        page.set("points", format!("{:.0}", player.points.floor()));
+        let team = world.view::<&Team>().find(|(_, team)| team.side == side).map(|(_, team)| *team);
+        let team = team.unwrap_or_default();
+        page.set("ore", format!("{:.0}", team.ore.floor()));
+        page.set("wells", team.wells.to_string());
+        page.set("lives", team.lives.to_string());
+        if self.menu == Menu::Shop {
+            let offers = shop(player.kind).into_iter().enumerate();
+            page.list(
+                "shop",
+                offers.map(|(index, offer)| {
+                    let can = if offer.cost <= player.points { "can" } else { "" };
+                    let do_ = format!("{} {}", offer.what, offer.number);
+                    let cost = format!("{:.0}", offer.cost);
+                    [do_, offer.name.to_owned(), offer.about, cost, can.to_owned(), (index + 1).to_string()]
+                }),
+            );
+        }
+        if player.oversees {
+            page.list(
+                "plans",
+                plans(side).enumerate().filter_map(|(index, number)| {
+                    let plan = kinds::plan(number)?;
+                    let mark = match (number == self.placing, plan.cost <= team.ore) {
+                        (true, _) => "now",
+                        (_, true) => "can",
+                        _ => "",
+                    };
+                    let cost = format!("{:.0}", plan.cost);
+                    let (name, about) = (plan.name.to_owned(), plan.about.to_owned());
+                    Some([
+                        format!("place {number}"),
+                        name,
+                        about,
+                        cost,
+                        mark.to_owned(),
+                        (index + 1).to_string(),
+                    ])
+                }),
+            );
+        }
+        // What can be done right here.
+        let at = world.get::<Spot>(me).map_or(DVec3::ZERO, |spot| spot.at);
+        let near = |wanted: &[u32]| {
+            world.view::<(&Building, &Spot)>().any(|(who, (building, spot))| {
+                building.done >= 1.0
+                    && wanted.contains(&building.kind)
+                    && side_of(world, who) == side
+                    && spot.at.distance(at) < 6.5
+            })
+        };
+        let seat = !player.oversees && near(&[kinds::CORE, kinds::HEART]);
+        let taken = world.view::<&Player>().any(|(who, other)| other.oversees && side_of(world, who) == side);
+        page.set(
+            "seat",
+            if !seat {
+                ""
+            } else if taken {
+                "taken"
+            } else {
+                "free"
+            },
+        );
+        page.show("shop-near", side == WARDENS && near(&[kinds::CORE, kinds::SUPPLY]));
+    }
+
+    fn show_match(&mut self, world: &World, side: u32, seconds: f32, page: &mut Page) {
+        let now = world.view::<&Match>().next().map(|(_, now)| *now).unwrap_or_default();
+        let screen = &mut self.screen;
+        if now.number != screen.match_number {
+            (screen.match_number, screen.begun) = (now.number, 0.0);
+        }
+        screen.begun += seconds;
+        let over = now.stage == stage::OVER;
+        if over && screen.stage != stage::OVER {
+            page.play(if now.winner == side { "won" } else { "lost" }, das_client::Heard::default());
+        }
+        (screen.stage, screen.ended) = (now.stage, over);
+        page.show("ended", over);
+        page.set(
+            "winner",
+            if now.winner == WARDENS { "The wardens hold the station" } else { "The brood has the station" },
+        );
+        page.set("ending", if now.winner == side { "Victory" } else { "Defeat" });
+        let time = world.tick.saturating_sub(now.since) / TICKS;
+        page.set("time", format!("{}:{:02}", time / 60, time % 60));
+        page.show("goal", screen.begun < 14.0 && !over);
+        let worn = world.tick.saturating_sub(now.wears_from) / TICKS;
+        page.show("wears", !over && now.wears_from > 0 && (1..12).contains(&worn));
+    }
+
+    fn show_map(&self, session: &Session<Lowlight>, side: u32, page: &mut Page) {
+        let (world, me) = (&session.world, session.me);
+        let mut marks: Vec<[String; 4]> = Vec::new();
+        for (_, (_, spot)) in world.view::<(&Well, &Spot)>() {
+            let [x, y] = on_map(spot.at);
+            marks.push([x, y, "well".to_owned(), String::new()]);
+        }
+        for (who, (building, spot)) in world.view::<(&Building, &Spot)>() {
+            if building.kind == kinds::POWER {
+                continue;
+            }
+            let [x, y] = on_map(spot.at);
+            let own = if side_of(world, who) == side { "own" } else { "foe" };
+            let size = if matches!(building.kind, kinds::CORE | kinds::HEART) { "home" } else { "building" };
+            marks.push([x, y, format!("{own} {size}"), String::new()]);
+        }
+        for (who, (player, spot, _)) in world.view::<(&Player, &Spot, &Health)>() {
+            if who == me || player.oversees {
+                continue;
+            }
+            let [x, y] = on_map(spot.at);
+            marks.push([
+                x,
+                y,
+                if side_of(world, who) == side { "own" } else { "foe" }.to_owned(),
+                String::new(),
+            ]);
+        }
+        if let Some(spot) = world.get::<Spot>(me).filter(|_| world.has::<Health>(me)) {
+            let [x, y] = on_map(spot.at);
+            let way = spot.turn.forward();
+            let turn = das_math::atan2(way.x, -way.z).to_degrees();
+            marks.push([x, y, "me".to_owned(), format!("{turn:.0}deg")]);
+        }
+        page.list("marks", marks);
+    }
+
+    /// Who or what is under the crosshair.
+    fn show_target(&self, world: &World, me: Entity, eye: &Spot, page: &mut Page) {
+        let space = world.derived_before::<Space>();
+        let way = eye.turn.forward() * 26.0;
+        let what = What::layers(layer::SOLID | layer::BODY).but(me);
+        let hit = space.and_then(|space| space.ray(world, eye, way, what)).map(|hit| hit.entity);
+        let side = side_of(world, me);
+        let found = hit.filter(|who| side_of(world, *who) == side).and_then(|who| {
+            let health = world.get::<Health>(who)?;
+            let part = format!("{:.2}", (health.now / health.most.max(1.0)).clamp(0.0, 1.0));
+            if let Some(building) = world.get::<Building>(who) {
+                let about = match (building.done < 1.0, building.works) {
+                    (true, _) if side == WARDENS => {
+                        format!("Build it with the torch. {:.0}%", building.done * 100.0)
+                    }
+                    (true, _) => format!("Growing. {:.0}%", building.done * 100.0),
+                    (_, false) => "No power".to_owned(),
+                    _ => String::new(),
+                };
+                return Some((kinds::plan(building.kind)?.name.to_owned(), about, part));
+            }
+            Some((name_of(world, me, who), String::new(), part))
+        });
+        let (name, about, part) = found.unwrap_or_default();
+        page.set("target", name);
+        page.set("target-about", about);
+        page.set("target-part", part);
+    }
+
+    /// Things in the world that are pointed out on the picture.
+    fn show_marks(&mut self, world: &World, side: u32, eye: &Spot, seconds: f32, page: &mut Page) {
+        let above = self.board || world.view::<&Player>().any(|_| false);
+        let half = tan(crate::FIELD_OF_VIEW / 2.0);
+        let place = |at: DVec3| {
+            let way = eye.turn.inverse().turn((at - eye.at).narrow());
+            // Behind the eye, it goes to the edge that is nearer.
+            let deep = (-way.z).max(0.05);
+            let (x, y) = (way.x / (deep * half * self.aspect), way.y / (deep * half));
+            let (x, y) = if way.z > 0.0 { (x.signum() * 0.92, -0.2) } else { (x, y) };
+            let part = |at: f32| format!("{:.1}%", (at.clamp(-0.92, 0.92) * 0.5 + 0.5) * 100.0);
+            [part(x), part(-y)]
+        };
+        let mut points: Vec<[String; 4]> = Vec::new();
+        let team = world.view::<&Team>().find(|(_, team)| team.side == side);
+        if let Some((_, team)) = team
+            && team.calls_until > world.tick
+            && !above
+        {
+            let [x, y] = place(team.rally + DVec3::new(0.0, 1.2, 0.0));
+            let far = team.rally.distance(eye.at);
+            points.push([x, y, "rally".to_owned(), format!("{far:.0} m")]);
+        }
+        page.list("pins", points);
+        for blow in &mut self.screen.blows {
+            blow.1 -= seconds * 1.1;
+        }
+        self.screen.blows.retain(|blow| blow.1 > 0.0);
+        let turned = |from: DVec3| {
+            let way: Vec3 = eye.turn.inverse().turn((from - eye.at).narrow());
+            das_math::atan2(way.x, -way.z).to_degrees()
+        };
+        page.list(
+            "blows",
+            self.screen
+                .blows
+                .iter()
+                .map(|(from, left)| [format!("{:.0}deg", turned(*from)), format!("{left:.2}")]),
+        );
+    }
+}
+
+fn show_board(world: &World, me: Entity, page: &mut Page) {
+    for (side, name) in [(WARDENS, "board-wardens"), (BROOD, "board-brood")] {
+        let mut scores: Vec<Score> =
+            world.view::<&Score>().map(|(_, score)| *score).filter(|score| score.side == side).collect();
+        scores.sort_by_key(|score| (std::cmp::Reverse(score.kills), score.deaths, score.name));
+        page.list(
+            name,
+            scores.iter().map(|score| {
+                let own = score.player == me;
+                let name = if own { "You" } else { kinds::name(score.name) };
+                let mark = if own { "me" } else { "" };
+                let kind = if score.bot { "bot" } else { "" };
+                let count = |value: u32| value.to_string();
+                [name.to_owned(), kind.to_owned(), count(score.kills), count(score.deaths), mark.to_owned()]
+            }),
+        );
+    }
+}

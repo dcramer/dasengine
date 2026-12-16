@@ -1,0 +1,34 @@
+[package]
+name = "lowlight_client"
+description = "Lowlight, the demo: what it looks, sounds and feels like"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_client.workspace = true
+das_combat.workspace = true
+das_entity.workspace = true
+das_game.workspace = true
+das_math.workspace = true
+das_motion.workspace = true
+das_movement.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+das_render.workspace = true
+lowlight_shared = { path = "../shared" }
+
+[target."cfg(target_arch = \"wasm32\")".dependencies]
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+das_try.workspace = true
+das_server.workspace = true
+lowlight_server = { path = "../server" }
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]

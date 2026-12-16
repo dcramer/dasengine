@@ -1,0 +1,43 @@
+<!doctype html><meta charset="utf-8"><title>Rule edits</title>
+<style>body{margin:0;background:#101418;color:#cde;font:14px system-ui}canvas{display:block}p{position:fixed;margin:12px}</style>
+<p id="t">Waiting for the first edit</p><canvas id="c" width="900" height="700"></canvas>
+<script type="module">
+// Runs the same rules as the server, on a copy of its world.
+const get = (u) => fetch(u, { cache: "no-store" });
+let version = 0, world = null;
+async function load(v) {
+  const [code, state] = await Promise.all([get("/wasm").then((r) => r.arrayBuffer()), get("/state").then((r) => r.arrayBuffer())]);
+  const rules = (await WebAssembly.instantiate(code)).instance.exports;
+  const size = new DataView(state).getUint32(0, true);
+  const [first, ...fields] = new TextDecoder().decode(new Uint8Array(state, 4, size)).trim().split("\n");
+  let [tick, count] = first.split(" ").map(Number), at = 4 + size;
+  const columns = {}, order = [];
+  for (const f of fields) {
+    const [name, width] = f.split(" "), bytes = count * width, pointer = rules.reserve(bytes);
+    new Uint8Array(rules.memory.buffer, pointer, bytes).set(new Uint8Array(state, at, bytes));
+    columns[name] = [pointer, +width]; order.push(pointer); at += bytes;
+  }
+  const lists = rules.reserve(order.length * 4);
+  new Uint32Array(rules.memory.buffer, lists, order.length).set(order);
+  const next = { rules, columns, lists, count, tick };
+  step(next); world = next; version = v;
+  get(`/live?v=${v}&marker=${rules.marker()}`);
+  while (next.tick < tick + 120) step(next);
+  get(`/print?v=${v}&print=${BigInt.asUintN(64, rules.print(lists, count))}`);
+  document.getElementById("t").textContent = `Edit ${rules.marker()} is live`;
+}
+const step = (w) => { w.rules.tick(w.lists, w.count, w.tick); w.tick++; };
+const list = (w, n) => new (w.columns[n][1] === 8 ? Float64Array : Float32Array)(w.rules.memory.buffer, w.columns[n][0], w.count);
+setInterval(() => {
+  if (!world) return;
+  step(world);
+  const g = document.getElementById("c").getContext("2d"), x = list(world, "Body.x"), z = list(world, "Body.z");
+  g.clearRect(0, 0, 900, 700); g.fillStyle = "#7fd";
+  for (let i = 0; i < world.count; i++) g.fillRect(450 + x[i] * 4, 350 + z[i] * 4, 4, 4);
+}, 16);
+// A dropped request must not end the page: say so, wait a moment, try again.
+for (;;) {
+  try { const v = +(await (await get("/wait?v=" + version)).text()); if (v > version) await load(v); }
+  catch (e) { console.log("retry", e); get("/problem?" + encodeURIComponent(e)).catch(() => {}); await new Promise((r) => setTimeout(r, 200)); }
+}
+</script>

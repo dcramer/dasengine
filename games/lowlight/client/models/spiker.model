@@ -1,0 +1,20 @@
+# A spiker: a flower of thorns that throws them. 1 x 1.4 x 1 metres. The head points to -Z.
+fine 0.02
+paint flesh 0.58 0.26 0.24 rough 0.25 material flesh
+paint glow  1.00 0.45 0.15 rough 0.2 material flesh glow 2.5
+paint shell 0.26 0.19 0.19 rough 0.35 material shell
+paint bone  0.84 0.78 0.64 rough 0.35
+bone root at 0 0 0
+bone head in root at 0 0.98 0
+limb root shell from 0 0.0 0 to 0 0.85 0.05 thick 0.30 0.13 blend 0.05
+both limb root shell from 0.12 0.18 -0.12 to 0.42 0.03 -0.42 thick 0.10 0.03 blend 0.08
+both limb root shell from 0.12 0.18 0.12 to 0.42 0.03 0.42 thick 0.10 0.03 blend 0.08
+ball head flesh at 0 1.02 0.04 size 0.44 0.42 0.46 blend 0.06
+ball head glow at 0 1.02 -0.17 size 0.22 0.22 0.16 blend 0.03
+limb head bone from 0 1.20 -0.05 to 0 1.38 -0.38 thick 0.045 0.005 blend 0.03
+both limb head bone from 0.16 1.14 -0.05 to 0.33 1.26 -0.36 thick 0.045 0.005 blend 0.03
+both limb head bone from 0.18 0.98 -0.05 to 0.40 0.98 -0.38 thick 0.045 0.005 blend 0.03
+both limb head bone from 0.11 0.86 -0.05 to 0.24 0.74 -0.36 thick 0.045 0.005 blend 0.03
+both limb head shell from 0.10 1.18 0.15 to 0.26 1.38 0.42 thick 0.055 0.008 blend 0.04
+limb head shell from 0 1.20 0.18 to 0 1.40 0.46 thick 0.055 0.008 blend 0.04
+spot muzzle in head at 0 1.02 -0.40

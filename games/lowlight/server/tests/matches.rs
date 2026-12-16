@@ -1,0 +1,245 @@
+//! Bots play whole matches against each other, without a network or a picture.
+
+use das_combat::{Health, Side};
+use das_entity::World;
+use das_game::new_world;
+use das_math::DVec3;
+use das_place::Spot;
+use das_server::{MatchOver, Rules};
+use lowlight_server::{LowlightRules, Settings, team};
+use lowlight_shared::{BROOD, Building, Lowlight, Match, Player, Score, WARDENS, kinds, map, stage};
+use std::time::Instant;
+
+const TICK: f32 = 1.0 / 60.0;
+
+fn station(each_side: u32) -> World {
+    let mut world = new_world::<Lowlight>();
+    LowlightRules::start(&mut world);
+    let settings = world.only::<Settings>().unwrap();
+    world.get_mut::<Settings>(settings).unwrap().each_side = each_side;
+    world
+}
+
+fn step(world: &mut World) {
+    step_and(world, |_| {});
+}
+
+fn step_and(world: &mut World, then: impl FnOnce(&mut World)) {
+    world.tick += 1;
+    world.refresh_all();
+    LowlightRules::tick(world, TICK);
+    then(world);
+    world.hear::<MatchOver>();
+    assert_eq!(world.forget_mail(), Vec::<String>::new());
+    let tick = world.tick;
+    world.forget_ended_before(tick.saturating_sub(60));
+}
+
+fn game(world: &World) -> Match {
+    world.get_or_default(world.only::<Match>().unwrap())
+}
+
+/// What a match is like, in one line.
+fn story(world: &World) -> String {
+    let count = |side: u32, kinds: &[u32]| {
+        world
+            .view::<(&Building, &Side)>()
+            .filter(|(_, (building, s))| {
+                s.number == side && building.done >= 1.0 && kinds.contains(&building.kind)
+            })
+            .count()
+    };
+    let kills =
+        |side: u32| world.view::<&Score>().filter(|(_, s)| s.side == side).map(|(_, s)| s.kills).sum::<u32>();
+    let ore = |side: u32| team(world, side).map_or(0.0, |(_, team)| team.ore);
+    let lit = lowlight_server::builds::powered(world).iter().filter(|on| **on).count();
+    format!(
+        "{:>4} s | wardens: {} pumps, {} turrets, {} supplies, {:.0} ore, {} kills | brood: {} roots, {} spikers, {} wombs, {:.0} ore, {} kills | {lit} rooms lit",
+        world.tick / 60,
+        count(WARDENS, &[kinds::PUMP]),
+        count(WARDENS, &[kinds::TURRET]),
+        count(WARDENS, &[kinds::SUPPLY]),
+        ore(WARDENS),
+        kills(WARDENS),
+        count(BROOD, &[kinds::ROOT]),
+        count(BROOD, &[kinds::SPIKER]),
+        count(BROOD, &[kinds::WOMB]),
+        ore(BROOD),
+        kills(BROOD),
+    )
+}
+
+fn check(world: &World) {
+    let edge = f64::from(kinds::EDGE);
+    for (who, (spot, player)) in world.view::<(&Spot, &Player)>() {
+        if !world.has::<Health>(who) {
+            continue;
+        }
+        let DVec3 { x, y, z } = spot.at;
+        assert!(
+            x.abs() < edge && z.abs() < edge && (-0.5..10.5).contains(&y),
+            "{player:?} is outside: {spot:?}"
+        );
+        assert!(map::room_at(x as f32, z as f32) > 0, "{player:?} is in the rock: {spot:?}");
+    }
+}
+
+#[test]
+fn nobody_comes_back_inside_of_the_rock() {
+    let mut world = station(4);
+    (0..120).for_each(|_| step(&mut world));
+    let is_home = |kind| matches!(kind, kinds::HEART | kinds::WOMB);
+    let homes = world.view::<(&Building, &Spot)>().filter(|(_, (building, _))| is_home(building.kind));
+    let homes: Vec<_> = homes.map(|(home, (_, spot))| (home, spot.at)).collect();
+    let who = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == BROOD).unwrap().0;
+    // As if everything around them were taken. It is far outside.
+    for (home, _) in &homes {
+        world.get_mut::<Spot>(*home).unwrap().at = DVec3::new(500.0, 0.0, 500.0);
+    }
+    world.remove::<Health>(who);
+    let now = world.tick;
+    world.get_mut::<Player>(who).unwrap().back_at = now + 1;
+    (0..30).for_each(|_| step(&mut world));
+    assert!(!world.has::<Health>(who), "there is no room for them");
+    assert!(world.get::<Player>(who).unwrap().back_at > now, "they still wait");
+    for (home, at) in &homes {
+        world.get_mut::<Spot>(*home).unwrap().at = *at;
+    }
+    (0..30).for_each(|_| step(&mut world));
+    assert!(world.has::<Health>(who), "now there is");
+    check(&world);
+}
+
+/// Plays until someone wins. Returns the winner and how many seconds it took.
+fn play(world: &mut World, most_minutes: u32, tell: bool) -> (u32, u32) {
+    let start = world.tick;
+    while game(world).stage == stage::PLAYING {
+        step(world);
+        if world.tick.is_multiple_of(60) {
+            check(world);
+        }
+        if tell && world.tick.is_multiple_of(60 * 60) {
+            println!("{}", story(world));
+        }
+        if world.tick > start + most_minutes * 3600 {
+            return (0, most_minutes * 60);
+        }
+    }
+    (game(world).winner, (world.tick - start) / 60)
+}
+
+#[test]
+fn a_match_comes_to_an_end_and_another_begins() {
+    let mut world = station(8);
+    let (winner, seconds) = play(&mut world, 40, true);
+    println!("{} win after {seconds} s", ["nobody", "wardens", "brood"][winner as usize]);
+    assert!(winner != 0, "nobody won: {}", story(&world));
+    let first = game(&world);
+    for _ in 0..60 * 20 {
+        step(&mut world);
+    }
+    let second = game(&world);
+    assert_eq!((second.stage, second.number), (stage::PLAYING, first.number + 1));
+    let lives = [WARDENS, BROOD].map(|side| team(&world, side).unwrap().1.lives);
+    assert_eq!(lives, [1, 1]);
+}
+
+#[test]
+fn a_match_is_the_same_every_time() {
+    let run = || {
+        let mut world = station(6);
+        (0..60 * 60).for_each(|_| step(&mut world));
+        world.fingerprint()
+    };
+    assert_eq!(run(), run());
+}
+
+#[test]
+#[ignore = "budget: run in release by cargo xtask check"]
+fn budget_a_big_match() {
+    let mut world = station(50);
+    (0..60 * 40).for_each(|_| step(&mut world));
+    let mut times: Vec<f64> = (0..600)
+        .map(|_| {
+            let start = Instant::now();
+            step(&mut world);
+            start.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    let (typical, slow) = (times[300], times[594]);
+    println!("100 bots in a match: {typical:.2} ms typical, {slow:.2} ms for the slowest 1 in 100");
+    assert!(typical < 6.0, "a tick with 100 bots is over its budget of 6 ms: {typical:.2}");
+}
+
+/// Many different matches at once. Prints who wins, how long it takes and how well each weapon does, to tune the
+/// numbers in `kinds.rs` with: `cargo test --release -p lowlight_server fair -- --ignored --nocapture`.
+#[test]
+#[ignore = "budget: run in release by cargo xtask check"]
+fn matches_are_fair() {
+    // For a closer look: EACH_SIDE=24 FIRST=12 plays 12 other matches with 24 on each side.
+    let set =
+        |name: &str, usual| std::env::var(name).ok().and_then(|text| text.parse().ok()).unwrap_or(usual);
+    let (each_side, first) = (set("EACH_SIDE", 8), set("FIRST", 0));
+    let games: Vec<_> = (first..first + 12)
+        .map(|seed| {
+            std::thread::spawn(move || {
+                let mut world = station(each_side);
+                // Everything random depends on the tick.
+                world.tick = 1 + seed * 7919;
+                lowlight_server::begin(&mut world);
+                let mut shots = std::collections::BTreeMap::<u32, [f32; 3]>::new();
+                let start = world.tick;
+                while game(&world).stage == stage::PLAYING && world.tick < start + 25 * 3600 {
+                    step_and(&mut world, |world| {
+                        for said in world.hear::<das_net::Announcement>() {
+                            if let Some(fired) = said.is::<das_combat::Fired>(world) {
+                                shots.entry(fired.weapon).or_default()[0] += 1.0;
+                            }
+                            let hit = said.is::<das_combat::Impact>(world);
+                            if let Some(hit) = hit.filter(|hit| hit.damage > 0.0) {
+                                let shot = shots.entry(hit.weapon).or_default();
+                                shot[1] += 1.0;
+                                shot[2] += hit.damage;
+                            }
+                        }
+                    });
+                    if world.tick.is_multiple_of(60) {
+                        check(&world);
+                    }
+                }
+                let kills = [WARDENS, BROOD].map(|side| {
+                    world.view::<&Score>().filter(|(_, s)| s.side == side).map(|(_, s)| s.kills).sum::<u32>()
+                });
+                (game(&world).winner, (world.tick - start) / 60, kills, shots)
+            })
+        })
+        .collect();
+    let games: Vec<_> = games.into_iter().map(|game| game.join().unwrap()).collect();
+    let mut shots = std::collections::BTreeMap::<u32, [f32; 3]>::new();
+    for (winner, seconds, kills, of) in &games {
+        println!(
+            "{:>8} after {seconds:>4} s, kills {kills:?}",
+            ["nobody", "wardens", "brood"][*winner as usize]
+        );
+        for (weapon, counts) in of {
+            let all = shots.entry(*weapon).or_default();
+            (0..3).for_each(|i| all[i] += counts[i]);
+        }
+    }
+    for (weapon, [fired, hit, amount]) in shots {
+        println!(
+            "{:>14}: {fired:>6} fired, {:>4.0} hits in 100, {amount:>7.0} damage",
+            kinds::arm(weapon).map_or("?", |arm| arm.name),
+            hit / fired * 100.0
+        );
+    }
+    let wins = [WARDENS, BROOD].map(|side| games.iter().filter(|(winner, ..)| *winner == side).count());
+    println!("wardens win {}, the brood {}", wins[0], wins[1]);
+    let kills = games.iter().fold([0, 0], |sum, (_, _, kills, _)| [sum[0] + kills[0], sum[1] + kills[1]]);
+    let part = f64::from(kills[0]) / f64::from(kills[0] + kills[1]);
+    assert!((0.4..0.6).contains(&part), "wardens have {part:.2} of all kills");
+    // Of 36 matches each, wardens won 17 with 4 on each side, and 16 with 8.
+    assert!(wins.iter().all(|wins| *wins >= 2), "one side hardly ever wins: {wins:?}");
+    assert!(wins[0] + wins[1] >= 11, "too many matches never end: only {wins:?} of 12 did");
+}

@@ -1,0 +1,61 @@
+# Agent instructions
+
+A general 3D game engine for the web, in Rust. Games are built on top of it.
+
+## Commands
+| Task | Command |
+|---|---|
+| Everything a change needs | `cargo das check` |
+| Play a sample at localhost:7000. What you save comes into it | `cargo das play rooms` |
+| Ask or change the running game | `cargo das look`, `edit`, `time`. `cargo das help` lists them |
+| See it without a browser | `cargo das shot e12` |
+| Test it in Windows Chrome | `cargo das browser rooms <name>` |
+| Play it with keys, take pictures | `cargo das browser rooms <name> '' '' 'click; down KeyW; wait 2; shot a'` |
+| Look at a model, a ground, a plant | `cargo das shot model=…`, `ground=…`, `plants=…`, `pack=…` |
+| Bring in glTF models | `cargo das import a.pack name=model.gltf` |
+| Start a new game | `cargo das new <name>` |
+| Make a folder for a server | `cargo das release <name>` |
+| Test one crate | `cargo test -p das_math` |
+| Test the tests | `cargo das faults` |
+| Format | `cargo fmt --all` |
+
+- If downloads fail, add `--offline`. The connection on this machine comes and goes.
+
+## Where things go
+| Folder | Layer | May use |
+|---|---|---|
+| `crates/` | Core: what every game needs | `crates/` |
+| `parts/` | Ready-made parts: what two very different games would use as is | `crates/`, `parts/` |
+| `games/` | Samples, with all game rules, names and art | Everything |
+| `experiments/` | Throwaway tests with a written result | Nothing depends on them |
+
+## Hard rules
+- No game's rules, names or assumptions in `crates/` or `parts/`.
+- All game state lives on the server. The browser guesses only what `docs/plan.md` allows.
+- Data is private to the server unless marked to be sent.
+- Same input, same result, on server and browser: use `das_math`, seeded random numbers, and no order from hash maps, threads or clocks.
+- Every error says what is wrong and how to fix it.
+- Do not weaken a test, a budget or a pass mark without saying so at the top of your report.
+- A rule asks only for the components it uses, and one rules crate stays under 6,000 lines. That keeps edits live within 3 seconds.
+- A new outside library needs a reason and a licence check. No engines or frameworks.
+- Report what you measured, and on what machine. Do not claim Safari, phones or Macs work.
+
+## Every engine crate
+- Has a `trust.toml` (copy `crates/math/trust.toml`). New crates start as `draft`.
+- Has planted faults: deliberate bugs behind `#[cfg(fault = "name")]` that some test must catch.
+
+## Units and directions
+- Metres, seconds, kilograms. Degrees in data and tools, radians in code.
+- Right-handed, `+Y` up in a place at rest. "Down" comes from the place, never from an assumption.
+
+## Look things up
+| Need | File |
+|---|---|
+| How to build a game, step by step | `docs/guides/README.md` |
+| Goals, layers, order of work | `docs/plan.md` |
+| What exists and what is missing | `docs/status.md` |
+| How the first milestone went | `docs/milestone-0.md` |
+| What each system must be like | `docs/components.md` |
+| What makes a system trustworthy | `docs/fundamentals.md` |
+| Which word to use | `docs/words.md` |
+| How agents work here | `docs/agent-workflow.md` |

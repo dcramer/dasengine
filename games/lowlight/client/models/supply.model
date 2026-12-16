@@ -1,0 +1,19 @@
+# A supply locker: rounds, plates and bandages. 1.4 x 1.7 x 0.9 metres. Its front faces -Z.
+fine 0.025
+paint base  0.50 0.55 0.57 rough 0.5 material panels
+paint dark  0.20 0.21 0.23 rough 0.5 material worn
+paint band  0.85 0.50 0.12 rough 0.5 material worn
+paint steel 0.50 0.52 0.54 rough 0.32 metal 1 material brushed
+paint light 0.45 1.00 0.65 glow 5
+box root dark at 0 0.07 0 size 1.36 0.14 0.86 round 0.03
+box root base at 0 0.90 0 size 1.40 1.58 0.88 round 0.07
+cut box root dark at 0 0.98 -0.42 size 1.10 0.96 0.40 round 0.04
+box root steel at 0 0.98 -0.28 size 1.08 0.03 0.24 round 0.008
+both box root band at 0.34 0.68 -0.30 size 0.30 0.26 0.20 round 0.03
+box root dark at 0 0.66 -0.30 size 0.26 0.22 0.20 round 0.03
+both tube root steel from 0.44 1.02 -0.31 to 0.44 1.26 -0.31 thick 0.07 round 0.02
+tube root steel from 0.16 1.02 -0.31 to 0.16 1.26 -0.31 thick 0.07 round 0.02
+box root dark at -0.12 1.12 -0.31 size 0.24 0.20 0.18 round 0.03
+cut box root light at 0 1.58 -0.44 size 0.90 0.05 0.05 round 0.02
+cut box root light at 0 0.36 -0.44 size 0.12 0.12 0.04 round 0.01
+both box root dark at 0.70 1.0 0 size 0.05 1.1 0.5 round 0.02

@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Source 2's player movement, and wall-walking in Natural Selection 2"
+measure = "corrections per minute in a turning ship, and time to move 500 people"
+target = "no more corrections than on still ground, and under 2 ms on one core"
+latest = "0 of 796 guesses wrong walking through a turning room with 50 ms each way, simulated. 500 walkers in a crowd: 0.8 ms, on a desktop PC in WSL2, 2026-12-15"
+
+[promises]
+repeatable = ["the_same_wishes_give_the_same_walk"]
+correct = ["you_can_step_from_a_station_into_a_ship_beside_it_and_back", "walking_reaches_the_set_speed_and_stops", "stairs_are_walked_up_and_down_without_flying", "steep_slopes_stop_you_and_gentle_ones_do_not", "a_jump_is_as_high_as_the_numbers_say", "a_climber_goes_up_the_wall_across_the_ceiling_and_back", "a_climber_goes_around_outer_edges", "you_can_walk_around_a_small_planet", "a_turning_ship_feels_like_still_ground", "floating_drifts_on_and_pushes_every_way", "low_ceilings_keep_you_low", "a_crowd_in_one_place_makes_room", "people_push_what_is_light_and_not_what_is_heavy", "whoever_falls_into_water_comes_up_and_swims_where_they_look", "you_climb_out_of_the_water_and_wade_slowly", "a_current_takes_swimmers_along_and_they_can_swim_across"]
+survives_bad_input = ["random_wishes_never_leave_the_room"]
+explains_itself = []
+budget = ["budget_500_walkers"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Holds nothing of its own. Everything is in components"

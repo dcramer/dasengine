@@ -1,0 +1,126 @@
+// The light on a surface, for everything that is painted.
+
+@group(0) @binding(4) var<storage, read> lamps: array<Lamp>;
+@group(2) @binding(0) var<storage, read> near_lamps: array<u32>;
+@group(2) @binding(1) var<storage, read> probes: array<vec4f>;
+@group(2) @binding(2) var lamp_maps: texture_depth_2d;
+@group(2) @binding(3) var sun_shadows: texture_depth_2d_array;
+@group(2) @binding(4) var compare: sampler_comparison;
+@group(2) @binding(5) var smooth_: sampler;
+@group(2) @binding(6) var shade: texture_2d<f32>;        // how open each point is, from 0 to 1, and how far away
+@group(2) @binding(7) var air: texture_3d<f32>;          // light in the air up to each point, and what gets through
+@group(2) @binding(8) var last: texture_2d<f32>;         // the last picture
+@group(2) @binding(9) var depths: texture_depth_2d;
+
+// How much of a mirror this surface is. Leaves are less of one than anything flat.
+var<private> shine: f32 = 1.0;
+
+// How a surface sends light from one direction towards the eye.
+fn reflected(n: vec3f, v: vec3f, l: vec3f, color: vec3f, mirror: vec3f, metal: f32, roughness: f32) -> vec3f {
+    let nl = max(dot(n, l), 0.0);
+    if (nl <= 0.0) { return vec3f(0.0); }
+    let h = normalize(v + l);
+    let nv = max(dot(n, v), 1e-3);
+    let nh = max(dot(n, h), 0.0);
+    let a = max(roughness * roughness, 0.004);
+    let a2 = a * a;
+    let d = nh * nh * (a2 - 1.0) + 1.0;
+    let spread = a2 / (PI * d * d);
+    let hidden = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
+    let edge = mirror + (1.0 - mirror) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    let soft = color * (1.0 - metal) * (1.0 - edge);
+    return (soft + min(edge * spread * hidden * PI, vec3f(60.0)) * shine) * nl;
+}
+
+// What a mirror of this roughness sends to the eye from all around, as one number for each kind of light.
+fn mirror_strength(mirror: vec3f, roughness: f32, nv: f32) -> vec3f {
+    let r = roughness * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04);
+    let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y;
+    let ab = vec2f(-1.04, 1.04) * a + r.zw;
+    return mirror * ab.x + ab.y;
+}
+
+// Follows a mirrored ray through the picture itself. The last picture has the light that is there.
+fn mirrored(at: vec3f, way: vec3f, noise: f32, long: f32) -> vec4f {
+    let start = view.to_screen_steady * vec4f(at, 1.0);
+    let end = view.to_screen_steady * vec4f(at + way * long, 1.0);
+    if (view.numbers.z < 2.0 || end.w < 0.05 || dot(way, normalize(at)) < 0.02) { return vec4f(0.0); }
+    let a = start.xy / start.w;
+    var b = end.xy / end.w;
+    let size = vec2f(textureDimensions(depths));
+    let near = view.forward.w;
+    var before = 0.0;
+    for (var i = 0; i < 24; i++) {
+        let step = (f32(i) + 0.3 + noise) / 24.0;
+        let t = step * step;
+        // Straight on the screen, so depth must be mixed as its inverse.
+        let xy = mix(a, b, t);
+        if (any(abs(xy) > vec2f(1.0))) { break; }
+        let depth = 1.0 / mix(1.0 / start.w, 1.0 / end.w, t);
+        let uv = xy * vec2f(0.5, -0.5) + 0.5;
+        let there = near / max(textureLoad(depths, vec2i(uv * size), 0), 1e-7);
+        let behind = depth - there;
+        if (behind > 0.02 && behind < max(0.35, (depth - before) * 1.6)) {
+            let point = (view.forward.xyz + view.right.xyz * xy.x + view.up.xyz * xy.y) * there;
+            let old = view.to_screen_before * (view.to_before * vec4f(point, 1.0));
+            let old_uv = old.xy / old.w * vec2f(0.5, -0.5) + 0.5;
+            if (any(old_uv < vec2f(0.0)) || any(old_uv > vec2f(1.0))) { break; }
+            let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+            let sure = smoothstep(0.0, 0.12, edge) * (1.0 - smoothstep(0.6, 1.0, t));
+            return vec4f(min(textureSampleLevel(last, smooth_, old_uv, 0.0).rgb, vec3f(30.0)), sure);
+        }
+        before = depth;
+    }
+    return vec4f(0.0);
+}
+
+// The air close to the eye has the light of lamps in it, the air behind that only the sun's.
+fn through_air(color: vec3f, uv: vec2f, far: f32) -> vec3f {
+    return through_near(through_far(color, uv, far), uv, far);
+}
+
+fn through_near(color: vec3f, uv: vec2f, far: f32) -> vec3f {
+    let slice = sqrt(clamp(far / AIR_REACH, 0.0, 1.0));
+    let there = textureSampleLevel(air, smooth_, vec3f(uv, slice), 0.0);
+    // More than this is white to any eye, and much more is too large a number for the picture.
+    return min(color * there.a + there.rgb, vec3f(1000.0));
+}
+
+struct Lit { soft: vec3f, shiny: vec3f }
+
+// Everything that lights a point. `soft` still has to be multiplied by the open part around it.
+fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
+    let far = length(at);
+    let v = -at / max(far, 1e-4);
+    let mirror = mix(vec3f(0.04), color, metal);
+    var light = vec3f(0.0);
+    let first = cell_of(uv, dot(at, view.forward.xyz)) * LAMP_WORDS;
+    for (var word = 0u; word < LAMP_WORDS; word++) {
+        var bits = near_lamps[first + word];
+        while (bits != 0u) {
+            let i = word * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            let lamp = lamps[i];
+            let l = lamp_at(lamp, at);
+            if (l.w <= 0.0 || dot(l.xyz, n) <= 0.0) { continue; }
+            let strength = l.w * lamp.color.rgb;
+            if (bright(strength) < 0.0008) { continue; }
+            light += reflected(n, v, l.xyz, color, mirror, metal, roughness) * strength * lamp_reaching(lamp, at, plain_n, noise, 6);
+        }
+    }
+    if (view.sun.w > 0.0) {
+        light += reflected(n, v, view.sun.xyz, color, mirror, metal, roughness) * sun_light(at) * sun_reaching(at, plain_n, noise, 8);
+    }
+    // Light from all around.
+    light += color * (1.0 - metal) * bounced(at, n, 0.35) * open;
+    let nv = max(dot(n, v), 1e-3);
+    let way = reflect(-v, n);
+    var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);
+    let shiny = 1.0 - smoothstep(0.35, 0.6, roughness);
+    if (shiny > 0.0) {
+        let found = mirrored(at + plain_n * 0.02, way, noise, 12.0);
+        around = mix(around, found.rgb, found.a * shiny);
+    }
+    let open_mirror = clamp(pow(nv + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
+    return light + around * mirror_strength(mirror, roughness, nv) * open_mirror * shine;
+}

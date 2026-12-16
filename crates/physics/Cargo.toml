@@ -1,0 +1,15 @@
+[package]
+name = "das_physics"
+description = "What is here, and can this move there?"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_math.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

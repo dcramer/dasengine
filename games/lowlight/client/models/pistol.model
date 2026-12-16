@@ -1,0 +1,31 @@
+# A square pistol. The right hand holds it at 0 0 0. It points to -Z.
+fine 0.0035
+paint body  0.22 0.23 0.25 rough 0.42 material worn
+paint pale  0.60 0.61 0.58 rough 0.45 material worn
+paint grip  0.10 0.10 0.11 rough 0.75 material rubber
+paint steel 0.45 0.46 0.48 rough 0.28 metal 1 material brushed
+paint light 0.45 0.85 1.00 glow 3
+bone gun at 0 0 0
+bone clip in gun at 0 -0.02 0.02
+bone bolt in gun at 0 0.075 -0.06
+box gun body at 0 0.044 -0.075 size 0.030 0.034 0.17 round 0.006
+box gun grip at 0 -0.022 0.012 size 0.032 0.126 0.050 round 0.012 turn 12 0 0
+ring gun body at 0 0.014 -0.048 radius 0.022 thick 0.004 turn 0 0 90
+box bolt pale at 0 0.074 -0.070 size 0.032 0.034 0.205 round 0.007
+cut box bolt body at 0.018 0.080 -0.075 size 0.012 0.018 0.045 round 0.003
+both cut box bolt body at 0.017 0.074 0.008 size 0.004 0.024 0.004
+both cut box bolt body at 0.017 0.074 -0.002 size 0.004 0.024 0.004
+both cut box bolt body at 0.017 0.074 0.018 size 0.004 0.024 0.004
+tube gun steel from 0 0.074 -0.12 to 0 0.074 -0.186 thick 0.009 round 0.002
+cut tube gun grip from 0 0.074 -0.17 to 0 0.074 -0.20 thick 0.0055
+cut box bolt light at 0 0.074 0.033 size 0.012 0.008 0.006 round 0.001
+box bolt body at 0 0.094 -0.155 size 0.005 0.010 0.012 round 0.001
+both box bolt body at 0.007 0.094 0.020 size 0.006 0.010 0.010 round 0.001
+box gun body at 0 0.024 -0.125 size 0.022 0.018 0.055 round 0.005
+cut tube gun light from 0 0.024 -0.150 to 0 0.024 -0.16 thick 0.006
+box clip body at 0 -0.086 0.022 size 0.034 0.014 0.054 round 0.004 turn 12 0 0
+spot muzzle in gun at 0 0.074 -0.20
+spot shell in gun at 0.02 0.085 -0.075
+spot left in gun at -0.018 -0.025 0.00
+spot clip in clip at 0 -0.09 0.02
+spot sight in bolt at 0 0.10 0.02

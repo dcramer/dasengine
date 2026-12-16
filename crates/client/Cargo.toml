@@ -1,0 +1,39 @@
+[package]
+name = "das_client"
+description = "Plays a game in the browser: prediction, smoothing, input and the threads behind them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_game.workspace = true
+das_math.workspace = true
+das_net.workspace = true
+das_place.workspace = true
+das_model.workspace = true
+das_render.workspace = true
+das_sound.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+wgpu.workspace = true
+web-sys = { workspace = true, features = [
+    "AddEventListenerOptions", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState",
+    "AudioDestinationNode", "AudioNode", "AudioParam", "AudioScheduledSourceNode", "BaseAudioContext", "BinaryType",
+    "BiquadFilterNode", "BiquadFilterType", "Blob", "Clipboard", "ConvolverNode", "Crypto", "CssStyleDeclaration",
+    "DedicatedWorkerGlobalScope", "Document", "DocumentFragment", "DynamicsCompressorNode", "Element", "Event",
+    "EventTarget", "GainNode", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "HtmlTemplateElement",
+    "KeyboardEvent", "Location", "MessageEvent", "MouseEvent", "Navigator", "Node", "NodeList", "OffscreenCanvas", "PannerNode",
+    "PanningModelType", "Performance", "ReadableStream", "ReadableStreamDefaultReader", "Request", "RequestInit", "Response", "Storage", "WebSocket", "WheelEvent",
+    "Window", "Worker", "WorkerGlobalScope", "WorkerLocation", "WorkerNavigator", "WorkerOptions", "WorkerType", "console",
+] }
+
+[dev-dependencies]
+das_server.workspace = true
+
+[lints]
+workspace = true

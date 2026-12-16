@@ -1,0 +1,432 @@
+//! The station, as data. Only one half is written down. The other half is the same, turned around, so that
+//! neither side has an advantage.
+
+use das_game::{Shape, material, material::*};
+use das_math::Vec3;
+
+/// Metres in one cell of the plan.
+const CELL: i32 = 2;
+/// Cells from the middle to the edge.
+const HALF: i32 = 27;
+const WIDE: usize = (HALF * 2) as usize;
+const WALL: f32 = 0.4;
+
+pub struct Room {
+    pub name: &'static str,
+    /// Where ore comes out of the ground.
+    pub well: [f32; 2],
+    /// The box that lights the room, and which way it faces in quarter turns.
+    pub power: [f32; 2],
+}
+
+/// By number, from 1.
+pub const ROOMS: [Room; 9] = [
+    Room { name: "Landing", well: [-35.0, 47.0], power: [-41.0, 51.6] },
+    Room { name: "The Deep", well: [35.0, -47.0], power: [41.0, -51.6] },
+    Room { name: "Drill Hall", well: [0.0, 0.0], power: [-6.0, 13.6] },
+    Room { name: "Reactor", well: [-48.0, 0.0], power: [-36.0, 9.6] },
+    Room { name: "Cold Store", well: [48.0, 0.0], power: [36.0, -9.6] },
+    Room { name: "Workshop", well: [-7.0, 46.0], power: [5.0, 49.6] },
+    Room { name: "Pumps", well: [7.0, -46.0], power: [-5.0, -49.6] },
+    Room { name: "Crew Deck", well: [-46.0, -46.0], power: [-36.0, -49.6] },
+    Room { name: "Ice Cave", well: [46.0, 46.0], power: [36.0, 49.6] },
+];
+
+/// Where the first core stands. The first heart is on the other side.
+pub const CORE_AT: [f32; 2] = [-44.0, 44.0];
+
+/// From one corner to the other in metres, how high, and the room it belongs to.
+struct Open(i32, i32, i32, i32, f32, u32);
+
+const OPEN: [Open; 24] = [
+    Open(-52, 30, -30, 52, 6.0, 1),
+    Open(-14, -14, 14, 14, 10.0, 3),
+    Open(-52, -10, -32, 10, 6.0, 4),
+    Open(-12, 32, 10, 50, 5.0, 6),
+    Open(-50, -50, -30, -32, 4.4, 8),
+    // Ways between the rooms.
+    Open(-44, 10, -40, 30, 3.4, 4),
+    Open(-30, 40, -12, 44, 3.4, 6),
+    Open(-36, 22, -32, 30, 3.4, 3),
+    Open(-36, 18, -10, 22, 3.4, 3),
+    Open(-14, 14, -10, 18, 3.4, 3),
+    Open(-32, -2, -14, 2, 3.4, 4),
+    Open(-44, -32, -40, -10, 3.4, 8),
+    Open(-30, -42, -10, -38, 3.4, 7),
+    Open(-36, -32, -32, -22, 3.4, 8),
+    Open(-36, -22, -10, -18, 3.4, 8),
+    Open(-14, -18, -10, -14, 3.4, 8),
+    Open(-2, 14, 2, 32, 3.4, 6),
+    // Low ones, where only the small fit.
+    Open(-38, -20, -36, -10, 1.2, 4),
+    Open(-30, 34, -22, 36, 1.2, 1),
+    Open(-24, 22, -22, 34, 1.2, 1),
+    Open(-20, 22, -18, 40, 1.2, 6),
+    Open(-24, 2, -22, 18, 1.2, 3),
+    Open(-24, -18, -22, -2, 1.2, 8),
+    Open(-20, -38, -18, -22, 1.2, 7),
+];
+
+fn turned_room(room: u32) -> u32 {
+    [0, 2, 1, 3, 5, 4, 7, 6, 9, 8][room as usize]
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Cell {
+    high: f32,
+    room: u32,
+}
+
+const ROCK: Cell = Cell { high: 0.0, room: 0 };
+
+fn cells() -> Vec<Cell> {
+    let mut cells = vec![ROCK; WIDE * WIDE];
+    let index = |at: i32| (at / CELL + HALF) as usize;
+    for Open(x0, z0, x1, z1, high, room) in OPEN {
+        for z in index(z0)..index(z1) {
+            for x in index(x0)..index(x1) {
+                for (at, room) in
+                    [(z * WIDE + x, room), (WIDE * WIDE - 1 - (z * WIDE + x), turned_room(room))]
+                {
+                    if high > cells[at].high {
+                        cells[at] = Cell { high, room };
+                    }
+                }
+            }
+        }
+    }
+    cells
+}
+
+/// Which parts are open, for a map on the screen: corners in metres and the room of each strip.
+pub fn strips() -> Vec<([f32; 4], u32)> {
+    let cells = cells();
+    merged(|x, z| Some(cells[z * WIDE + x]).filter(|cell| cell.high > 1.5).map(|cell| cell.room))
+}
+
+/// The number of the room at a point, or 0 in solid rock.
+pub fn room_at(x: f32, z: f32) -> u32 {
+    let index = |at: f32| (at / CELL as f32).floor() as i32 + HALF;
+    let (x, z) = (index(x), index(z));
+    let inside = 0..HALF * 2;
+    if !inside.contains(&x) || !inside.contains(&z) {
+        return 0;
+    }
+    thread_local!(static CELLS: Vec<Cell> = cells());
+    CELLS.with(|cells| cells[z as usize * WIDE + x as usize].room)
+}
+
+pub fn room_name(room: u32) -> &'static str {
+    ROOMS.get((room as usize).wrapping_sub(1)).map_or("", |room| room.name)
+}
+
+/// Covers equal cells with as few rectangles as is easy.
+fn merged<T: PartialEq + Copy>(of: impl Fn(usize, usize) -> Option<T>) -> Vec<([f32; 4], T)> {
+    let mut done = vec![false; WIDE * WIDE];
+    let mut out = Vec::new();
+    for z in 0..WIDE {
+        for x in 0..WIDE {
+            let Some(kind) = of(x, z).filter(|_| !done[z * WIDE + x]) else { continue };
+            let same = |x: usize, z: usize, done: &[bool]| of(x, z) == Some(kind) && !done[z * WIDE + x];
+            let wide = (x..WIDE).take_while(|x| same(*x, z, &done)).count();
+            let deep = (z..WIDE).take_while(|z| (x..x + wide).all(|x| same(x, *z, &done))).count();
+            for z in z..z + deep {
+                done[z * WIDE + x..z * WIDE + x + wide].fill(true);
+            }
+            let at = |cell: usize| ((cell as i32 - HALF) * CELL) as f32;
+            out.push(([at(x), at(z), at(x + wide), at(z + deep)], kind));
+        }
+    }
+    out
+}
+
+/// Something solid that never moves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Piece {
+    pub at: Vec3,
+    pub size: Vec3,
+    pub look: Shape,
+    /// One of `das_physics::form`.
+    pub form: u32,
+    pub room: u32,
+}
+
+/// A light in a ceiling.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Light {
+    pub at: Vec3,
+    pub color: Vec3,
+    pub bright: f32,
+    pub reach: f32,
+    pub room: u32,
+}
+
+fn look(color: [f32; 3], roughness: f32, metal: f32, material: u32) -> Shape {
+    Shape { color: Vec3::from_array(color), roughness, metal, material, rounding: 0.0, ..Shape::default() }
+}
+
+/// What the walls, the floor and the ceiling of a room are made of.
+fn looks(room: u32) -> [Shape; 3] {
+    let panels = |color| look(color, 0.45, 0.0, PANELS);
+    let floor = look([0.47, 0.48, 0.50], 0.45, 0.25, PLATES);
+    let ceiling = look([0.37, 0.38, 0.40], 0.8, 0.0, CONCRETE);
+    match room {
+        2 | 9 => [
+            look([0.58, 0.65, 0.69], 0.35, 0.0, ICE),
+            look([0.53, 0.58, 0.62], 0.4, 0.0, ICE),
+            look([0.57, 0.63, 0.68], 0.35, 0.0, material::ROCK),
+        ],
+        1 => [panels([0.65, 0.65, 0.63]), floor, ceiling],
+        3 => [panels([0.60, 0.57, 0.50]), floor, ceiling],
+        4 => [panels([0.53, 0.59, 0.58]), floor, ceiling],
+        5 => [panels([0.62, 0.67, 0.70]), floor, ceiling],
+        6 => [panels([0.67, 0.58, 0.45]), floor, ceiling],
+        7 => [panels([0.47, 0.55, 0.61]), floor, ceiling],
+        _ => [look([0.63, 0.60, 0.57], 0.7, 0.0, WORN), floor, ceiling],
+    }
+}
+
+fn block(low: Vec3, high: Vec3, look: Shape, room: u32) -> Piece {
+    Piece { at: (low + high) * 0.5, size: high - low, look, form: 0, room }
+}
+
+/// Everything solid in the station.
+pub fn pieces() -> Vec<Piece> {
+    let cells = cells();
+    let mut out = Vec::new();
+    for ([x0, z0, x1, z1], cell) in merged(|x, z| Some(cells[z * WIDE + x]).filter(|cell| cell.high > 0.0)) {
+        let [_, floor, ceiling] = looks(cell.room);
+        out.push(block(Vec3::new(x0, -0.5, z0), Vec3::new(x1, 0.0, z1), floor, cell.room));
+        let (low, high) = (Vec3::new(x0, cell.high, z0), Vec3::new(x1, cell.high + WALL, z1));
+        out.push(block(low, high, ceiling, cell.room));
+    }
+    walls(&cells, &mut out);
+    let mut half = Vec::new();
+    furniture(&mut half);
+    for piece in half {
+        out.push(piece);
+        let at = Vec3::new(-piece.at.x, piece.at.y, -piece.at.z);
+        out.push(Piece { at, room: turned_room(piece.room), ..piece });
+    }
+    // The drill over the well in the middle.
+    let steel = look([0.69, 0.59, 0.37], 0.35, 0.0, WORN);
+    out.push(Piece {
+        at: Vec3::new(0.0, 7.2, 0.0),
+        size: Vec3::new(2.6, 5.6, 2.6),
+        look: Shape { rounding: 0.3, ..steel },
+        form: das_physics::form::BOX,
+        room: 3,
+    });
+    out
+}
+
+/// A wall wherever the height changes from one cell to the next.
+fn walls(cells: &[Cell], out: &mut Vec<Piece>) {
+    let at = |x: i32, z: i32| {
+        let inside = (0..WIDE as i32).contains(&x) && (0..WIDE as i32).contains(&z);
+        if inside { cells[z as usize * WIDE + x as usize] } else { ROCK }
+    };
+    for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+        for line in 0..WIDE as i32 {
+            let mut along = 0;
+            while along < WIDE as i32 {
+                let cell = |along: i32| if dx != 0 { (line, along) } else { (along, line) };
+                let pair = |along: i32| {
+                    let (x, z) = cell(along);
+                    (at(x, z), at(x + dx, z + dz).high)
+                };
+                let (here, there) = pair(along);
+                if here.high <= there {
+                    along += 1;
+                    continue;
+                }
+                let start = along;
+                while along < WIDE as i32 && pair(along) == (here, there) {
+                    along += 1;
+                }
+                let metres = |cell: i32| ((cell - HALF) * CELL) as f32;
+                // Where another wall goes around the same corner, the higher one keeps it. Two in one place would
+                // flicker.
+                let gives_way = |last: i32, beyond: i32| {
+                    let (x, z) = cell(last);
+                    let across = at(x + dx, z + dz).high;
+                    let (x, z) = cell(beyond);
+                    let corner = at(x + dx, z + dz).high;
+                    corner > across && (corner > here.high || (corner == here.high && dx != 0))
+                };
+                let trim = |yes: bool| if yes { WALL } else { 0.0 };
+                let from = metres(start) + trim(gives_way(start, start - 1));
+                let to = metres(along) - trim(gives_way(along - 1, along));
+                // Above a lower way in, its ceiling is already there.
+                let there = if there > 0.0 { there + WALL } else { 0.0 };
+                if to - from < 0.01 || here.high - there < 0.01 {
+                    continue;
+                }
+                let face = metres(line + i32::from(dx + dz > 0));
+                let (near, far) = if dx + dz > 0 { (face, face + WALL) } else { (face - WALL, face) };
+                let (low, high) = if dx != 0 {
+                    (Vec3::new(near, there, from), Vec3::new(far, here.high, to))
+                } else {
+                    (Vec3::new(from, there, near), Vec3::new(to, here.high, far))
+                };
+                out.push(block(low, high, looks(here.room)[0], here.room));
+            }
+        }
+    }
+}
+
+/// What stands about, in one half.
+fn furniture(out: &mut Vec<Piece>) {
+    let crate_ = Shape { rounding: 0.04, ..look([0.55, 0.50, 0.39], 0.6, 0.0, WORN) };
+    let blue = Shape { rounding: 0.04, ..look([0.37, 0.47, 0.55], 0.5, 0.0, PANELS) };
+    let dark = Shape { rounding: 0.02, ..look([0.44, 0.45, 0.47], 0.4, 0.9, BRUSHED) };
+    let warn = Shape { rounding: 0.02, ..look([0.74, 0.61, 0.24], 0.5, 0.0, WORN) };
+    let mut put = |room: u32, x: f32, y: f32, z: f32, size: [f32; 3], look: Shape| {
+        let size = Vec3::from_array(size);
+        out.push(Piece { at: Vec3::new(x, y + size.y / 2.0, z), size, look, form: 0, room });
+    };
+    // Landing.
+    for (x, z) in [(-46.0, 35.0), (-36.0, 35.0), (-49.0, 40.0)] {
+        put(1, x, 0.0, z, [1.8, 1.8, 1.8], crate_);
+    }
+    put(1, -45.6, 1.8, 35.2, [1.2, 1.2, 1.2], blue);
+    put(1, -31.0, 0.0, 46.0, [1.2, 6.0, 1.2], dark);
+    // The upper way through the hall, with stairs, a bridge and rails.
+    put(3, -12.0, 3.6, 2.0, [4.0, 0.2, 20.0], dark);
+    for step in 0..19 {
+        let high = 0.2 * (step + 1) as f32;
+        put(3, -9.0, high - 0.2, -13.0 + 0.35 * step as f32, [2.0, 0.2, 0.36], dark);
+    }
+    put(3, -9.0, 3.6, -5.5, [2.0, 0.2, 2.2], dark);
+    put(3, -4.7, 3.6, 8.0, [10.6, 0.2, 2.4], dark);
+    put(3, -10.0, 4.75, 1.0, [0.06, 0.06, 11.0], warn);
+    for z in [-4.0, 1.0, 6.0] {
+        put(3, -10.0, 3.8, z, [0.06, 0.95, 0.06], warn);
+    }
+    for (x, z, high) in [(-6.0, 3.4, 1.2), (-4.0, -9.5, 2.4), (-6.2, -4.0, 1.2), (4.8, -5.2, 1.2)] {
+        put(3, x, 0.0, z, [1.8, high, 1.8], if high > 2.0 { blue } else { crate_ });
+    }
+    // Reactor: two tall tanks and a low wall.
+    for z in [-5.5, 5.5] {
+        put(
+            4,
+            -42.0,
+            0.0,
+            z,
+            [3.0, 4.6, 3.0],
+            Shape { rounding: 0.5, ..look([0.58, 0.65, 0.62], 0.3, 0.9, BRUSHED) },
+        );
+    }
+    put(4, -37.5, 0.0, 0.0, [0.6, 1.1, 5.0], warn);
+    // Workshop: benches and shelves.
+    put(6, 0.0, 0.0, 41.0, [5.0, 1.0, 1.4], crate_);
+    put(6, 6.5, 0.0, 38.5, [1.0, 2.6, 5.0], blue);
+    put(6, -8.5, 0.0, 36.0, [1.4, 2.2, 3.2], dark);
+    put(6, 3.6, 1.0, 45.6, [1.2, 1.2, 1.2], crate_);
+    put(6, 3.6, 0.0, 45.6, [1.6, 1.0, 1.6], blue);
+    // Crew deck: thin walls make small rooms.
+    let thin = look([0.67, 0.63, 0.58], 0.7, 0.0, PANELS);
+    put(8, -40.0, 0.0, -45.5, [0.2, 4.4, 9.0], thin);
+    put(8, -46.5, 0.0, -39.0, [7.0, 4.4, 0.2], thin);
+    put(8, -33.0, 0.0, -44.0, [6.0, 4.4, 0.2], thin);
+    put(8, -36.4, 0.0, -36.0, [1.0, 1.1, 3.0], blue);
+    // Ribs in the long ways, which give some cover.
+    for (room, x, z) in [(4, -43.7, 20.0), (4, -40.3, 20.0), (8, -43.7, -21.0), (8, -40.3, -21.0)] {
+        put(room, x, 0.0, z, [0.6, 3.4, 0.9], dark);
+    }
+    for (room, x, z) in
+        [(6, -21.0, 40.3), (6, -21.0, 43.7), (7, -20.0, -41.7), (4, -23.0, -1.7), (3, -28.0, 21.7)]
+    {
+        put(room, x, 0.0, z, [0.9, 3.4, 0.6], dark);
+    }
+}
+
+/// Every lamp in a ceiling.
+pub fn lights() -> Vec<Light> {
+    let mut out = Vec::new();
+    for Open(x0, z0, x1, z1, high, room) in OPEN {
+        if high < 2.0 {
+            continue;
+        }
+        let (wide, deep) = ((x1 - x0) as f32, (z1 - z0) as f32);
+        let hall = high > 4.0;
+        let apart = if hall { 9.0 } else { 8.0 };
+        let count = |long: f32| ((long / apart).round() as i32).max(1);
+        for i in 0..count(wide) {
+            for j in 0..count(deep) {
+                let part = |i: i32, count: i32| (i as f32 + 0.5) / count as f32;
+                let (x, z) =
+                    (x0 as f32 + wide * part(i, count(wide)), z0 as f32 + deep * part(j, count(deep)));
+                let light = |at: Vec3, room: u32| Light {
+                    at,
+                    color: match room {
+                        2 | 9 => Vec3::new(0.55, 0.80, 1.0),
+                        4 => Vec3::new(0.75, 1.0, 0.85),
+                        6 | 8 => Vec3::new(1.0, 0.78, 0.52),
+                        3 => Vec3::new(1.0, 0.86, 0.66),
+                        _ => Vec3::new(0.92, 0.96, 1.0),
+                    },
+                    bright: if hall { 34.0 + high * 3.0 } else { 20.0 },
+                    reach: if hall { 10.0 + high } else { 11.0 },
+                    room,
+                };
+                let at = Vec3::new(x, high - 0.25, z);
+                out.push(light(at, room));
+                if room != 3 || high < 5.0 {
+                    out.push(light(Vec3::new(-x, at.y, -z), turned_room(room)));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn count_of_floors(cells: &[Cell]) -> usize {
+        merged(|x, z| Some(cells[z * WIDE + x]).filter(|cell| cell.high > 0.0)).len() * 2
+    }
+
+    #[test]
+    fn the_station_is_closed_and_fair() {
+        let cells = cells();
+        for (index, cell) in cells.iter().enumerate() {
+            assert_eq!(cell.high, cells[cells.len() - 1 - index].high);
+        }
+        // From the first room you can walk to every other, upright.
+        let mut seen = vec![false; cells.len()];
+        let mut open = vec![
+            (CORE_AT[1] as i32 / CELL + HALF) as usize * WIDE + (CORE_AT[0] as i32 / CELL + HALF) as usize,
+        ];
+        while let Some(at) = open.pop() {
+            if !std::mem::replace(&mut seen[at], true) {
+                let near = [at - 1, at + 1, at - WIDE, at + WIDE];
+                open.extend(near.into_iter().filter(|at| cells[*at].high > 1.9));
+            }
+        }
+        for (index, room) in ROOMS.iter().enumerate() {
+            for [x, z] in [room.well, room.power] {
+                assert_eq!(room_at(x, z), index as u32 + 1, "{} has something in {x}, {z}", room.name);
+            }
+            let cell = |at: f32| (at as i32 / CELL + HALF) as usize;
+            assert!(seen[cell(room.well[1]) * WIDE + cell(room.well[0])], "no way to {}", room.name);
+        }
+        let mut shell = Vec::new();
+        walls(&cells, &mut shell);
+        let inner = shell.len();
+        shell.extend(pieces().into_iter().take(count_of_floors(&cells)));
+        for (index, a) in shell.iter().enumerate().take(inner) {
+            for b in &shell[index + 1..] {
+                let apart = (a.at - b.at).abs() - (a.size + b.size) * 0.5;
+                let shared = apart.to_array().into_iter().fold(f32::MIN, f32::max);
+                assert!(shared > -0.01, "two pieces are in one place and would flicker: {a:?} and {b:?}");
+            }
+        }
+        let all = pieces();
+        println!("{} pieces, {} lights", all.len(), lights().len());
+        assert!(all.iter().all(|piece| piece.size.to_array().into_iter().all(|size| size > 0.01)));
+        assert!(all.len() < 600, "{}", all.len());
+    }
+}

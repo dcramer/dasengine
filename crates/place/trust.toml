@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Star Citizen's moving ships (from public descriptions only)"
+measure = "error after walking inside a turning room 100,000 km out, compared with a still room"
+target = "none: identical to the last bit"
+latest = "2026-12-14: identical over 10,000 ticks"
+
+[promises]
+repeatable = ["walking_in_a_moving_room_is_walking_in_a_still_one"]
+correct = ["there_and_back_changes_nothing", "nested_places_agree_with_the_long_way", "crossing_over_keeps_position_and_speed", "gravity_points_the_right_way"]
+survives_bad_input = ["loops_and_lost_places_are_harmless"]
+budget = ["budget_1_000_places"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+explains_itself = "Its state is ordinary components, which das_entity can already read by name"
+restorable = "Its state is ordinary components, which das_entity already saves"
+bends = "Its cost follows the number of places, which their creator limits"

@@ -1,0 +1,186 @@
+//! What imported models wear. All of it lies in two large stacks of textures, because a browser cannot switch textures
+//! in the middle of drawing.
+
+use crate::{
+    Gpu,
+    kit::{self, Slot, group, seen},
+};
+use das_asset::{FIRST_SKIN, SIZES, SKIN, Size, blocks};
+use wgpu::{BindGroup, BindGroupLayout, BufferUsages, TextureFormat, TextureUsages};
+
+/// One stack has room for this many at the most.
+const MOST: u32 = 160;
+
+pub(crate) struct Skins {
+    /// Colour with roughness, and slopes.
+    stacks: [wgpu::Texture; 2],
+    room: u32,
+    /// How many layers are in use.
+    pub count: u32,
+    /// The finest size that has arrived for each layer. 0 is all of it.
+    ready: Vec<f32>,
+    ready_there: wgpu::Buffer,
+    /// Whether the card reads packed textures itself.
+    packed: bool,
+}
+
+/// What the binding of surfaces needs besides the skins.
+pub(crate) struct Surfaces {
+    pub stacks: [wgpu::TextureView; 2],
+    pub again: wgpu::Sampler,
+}
+
+pub(crate) const SLOTS: [(u32, Slot); 6] = [
+    (0, Slot::PictureStack),
+    (1, Slot::PictureStack),
+    (2, Slot::Smooth),
+    (3, Slot::PictureStack),
+    (4, Slot::PictureStack),
+    (5, Slot::Uniform),
+];
+
+impl Skins {
+    pub fn new(gpu: &Gpu) -> Self {
+        let packed = gpu.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
+        let ready_there = kit::buffer(&gpu.device, "ready skins", u64::from(MOST) * 4, BufferUsages::UNIFORM);
+        // Something has to be there, even in a game without any. It is as small as can be.
+        let stacks = stacks(gpu, packed, 1, 1);
+        Self { stacks, room: 0, count: 0, ready: Vec::new(), ready_there, packed }
+    }
+
+    pub fn group(&self, gpu: &Gpu, on: &BindGroupLayout, surfaces: &Surfaces) -> BindGroup {
+        let view = |stack: &wgpu::Texture| {
+            stack.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2Array),
+                ..Default::default()
+            })
+        };
+        let views = [view(&self.stacks[0]), view(&self.stacks[1])];
+        let things = [
+            (0, seen(&surfaces.stacks[0])),
+            (1, seen(&surfaces.stacks[1])),
+            (2, wgpu::BindingResource::Sampler(&surfaces.again)),
+            (3, seen(&views[0])),
+            (4, seen(&views[1])),
+            (5, self.ready_there.as_entire_binding()),
+        ];
+        group(&gpu.device, on, &things)
+    }
+
+    /// Makes room for more, and says which material the first of them is. The binding has to be made again.
+    pub fn add(&mut self, gpu: &Gpu, more: u32) -> Result<u8, String> {
+        let (first, count) = (self.count, self.count + more);
+        if count > MOST {
+            return Err(format!(
+                "{count} skins are too many. {MOST} fit, so leave some out or let models share"
+            ));
+        }
+        if count > self.room {
+            let room = count.next_multiple_of(8).min(MOST);
+            let new = stacks(gpu, self.packed, room, SIZES as u32);
+            if first > 0 {
+                let mut work = gpu.device.create_command_encoder(&Default::default());
+                for (old, new) in self.stacks.iter().zip(&new) {
+                    for mip in 0..SIZES as u32 {
+                        let at = |texture| wgpu::TexelCopyTextureInfo {
+                            texture,
+                            mip_level: mip,
+                            origin: wgpu::Origin3d::ZERO,
+                            aspect: wgpu::TextureAspect::All,
+                        };
+                        let wide = SKIN as u32 >> mip;
+                        let size = wgpu::Extent3d { width: wide, height: wide, depth_or_array_layers: first };
+                        work.copy_texture_to_texture(at(old), at(new), size);
+                    }
+                }
+                gpu.queue.submit([work.finish()]);
+            }
+            self.stacks.iter().for_each(wgpu::Texture::destroy);
+            (self.stacks, self.room) = (new, room);
+        }
+        self.count = count;
+        // Nothing of the new ones has arrived.
+        self.ready.resize(count as usize, SIZES as f32);
+        self.tell(gpu);
+        Ok(FIRST_SKIN + first as u8)
+    }
+
+    fn tell(&self, gpu: &Gpu) {
+        let mut all = self.ready.clone();
+        all.resize(MOST as usize, SIZES as f32);
+        gpu.queue.write_buffer(&self.ready_there, 0, kit::bytes(&all));
+    }
+
+    /// One size of a skin has arrived. They come from small to large.
+    pub fn fill(&mut self, gpu: &Gpu, material: u8, number: usize, size: &Size) {
+        let layer = u32::from(material.saturating_sub(FIRST_SKIN));
+        let wide = SKIN as u32 >> number;
+        let blocks = (wide as usize / 4).pow(2);
+        if layer >= self.count || number >= SIZES || size.color.len() != blocks * 16 {
+            return;
+        }
+        let unpack = |data: &[u8], slopes: bool| {
+            let per_row = wide as usize * 4;
+            let mut out = vec![0_u8; per_row * wide as usize];
+            for (i, block) in data.as_chunks::<16>().0.iter().enumerate() {
+                let pixels = if slopes {
+                    blocks::unpack_pair(block).map(|[x, y]| [x, y, 0, 255])
+                } else {
+                    blocks::unpack_color(block)
+                };
+                let (bx, by) = (i % (wide as usize / 4), i / (wide as usize / 4));
+                for (k, pixel) in pixels.iter().enumerate() {
+                    let at = (by * 4 + k / 4) * per_row + (bx * 4 + k % 4) * 4;
+                    out[at..at + 4].copy_from_slice(pixel);
+                }
+            }
+            out
+        };
+        for (which, data) in [&size.color, &size.slope].into_iter().enumerate() {
+            let whole = if self.packed { None } else { Some(unpack(data, which == 1)) };
+            // A row of packed blocks is as many bytes as a row of points: 16 for 4 of them.
+            let bytes_per_row = wide * 4;
+            let rows = if self.packed { wide / 4 } else { wide };
+            gpu.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &self.stacks[which],
+                    mip_level: number as u32,
+                    origin: wgpu::Origin3d { x: 0, y: 0, z: layer },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                whole.as_deref().unwrap_or(data),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(bytes_per_row),
+                    rows_per_image: Some(rows),
+                },
+                wgpu::Extent3d { width: wide, height: wide, depth_or_array_layers: 1 },
+            );
+        }
+        let ready = &mut self.ready[layer as usize];
+        *ready = ready.min(number as f32);
+        self.tell(gpu);
+    }
+}
+
+fn stacks(gpu: &Gpu, packed: bool, layers: u32, mips: u32) -> [wgpu::Texture; 2] {
+    let wide = if mips == 1 { 4 } else { SKIN as u32 };
+    let make = |label, format| {
+        gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width: wide, height: wide, depth_or_array_layers: layers },
+            mip_level_count: mips,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage: TextureUsages::TEXTURE_BINDING | TextureUsages::COPY_DST | TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        })
+    };
+    if packed {
+        [make("skins", TextureFormat::Bc7RgbaUnormSrgb), make("slopes", TextureFormat::Bc5RgUnorm)]
+    } else {
+        [make("skins", TextureFormat::Rgba8UnormSrgb), make("slopes", TextureFormat::Rgba8Unorm)]
+    }
+}

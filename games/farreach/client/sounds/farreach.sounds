@@ -1,0 +1,54 @@
+# Building.
+sound built vary 0.06
+noise for 0.05 loud 0.6 fade 50 low 3000 high 300
+tone for 0.10 loud 0.7 fade 30 from 150 to 70 drive 2
+ring at 0.02 for 0.25 loud 0.12 fade 16 from 720
+
+sound taken vary 0.06
+noise for 0.12 loud 0.4 fade 26 low 4200 high 700
+ring for 0.2 loud 0.14 fade 20 from 1150
+tone at 0.05 for 0.10 loud 0.4 fade 30 from 90 to 60
+
+sound refused
+tone for 0.09 loud 0.35 fade 22 from 190 to 150 shape saw low 1200
+tone at 0.10 for 0.12 loud 0.35 fade 20 from 150 to 120 shape saw low 1200
+
+# Ground that gives way.
+sound dig vary 0.14
+noise for 0.22 loud 0.7 fade 14 low 1500 160 high 60
+noise at 0.05 for 0.35 loud 0.35 fade 10 low 5200 1200 high 900
+tone for 0.14 loud 0.5 fade 22 from 84 to 44 drive 2
+
+# Things that hit each other, and things that break.
+sound bump vary 0.12
+noise for 0.10 loud 0.7 fade 34 low 1600 120
+tone for 0.22 loud 0.9 fade 16 from 110 to 42 drive 2
+ring at 0.01 for 0.35 loud 0.08 fade 10 from 460
+
+sound broke vary 0.08
+noise for 1.2 loud 0.7 fade 4.5 low 3200 160
+tone for 0.7 loud 0.8 fade 6 from 120 to 34 drive 3
+ring at 0.06 for 0.8 loud 0.10 fade 6 from 310
+
+sound boom vary 0.05
+noise for 0.12 loud 1 fade 26 high 220
+noise for 1.8 loud 0.95 fade 3.6 low 2400 90
+tone for 0.8 loud 1 fade 5 from 92 to 24 drive 3
+
+sound sit
+noise for 0.12 loud 0.3 fade 20 low 1800 high 200
+tone at 0.08 for 0.25 loud 0.22 fade 10 from 420 to 640
+
+# Runs for as long as the engines do.
+sound engine loop
+noise for 2 loud 0.55 low 420 high 40
+noise for 2 loud 0.10 low 2600 high 900
+tone for 2 loud 0.28 from 46 shape saw low 260 drive 2 wobble 5 0.02
+
+sound suit loop
+noise for 1.5 loud 0.25 low 3800 high 1200
+
+# A waterfall, from nearby.
+sound falls loop
+noise for 3 loud 0.50 low 900 high 60
+noise for 3 loud 0.22 low 4200 high 700

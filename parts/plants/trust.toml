@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "SpeedTree in Unreal, and the woods of Red Dead Redemption 2"
+measure = "triangles of a tree from close by to far away, time to make all its levels, and side by side pictures"
+target = "8,000 to under 60 triangles and 5 ms on one core. The pictures are for the owner to judge"
+latest = "7,944 to 28 triangles, and 0.4 ms (1.7 for a stone), on a desktop PC in WSL2, 2026-12-15"
+
+[promises]
+repeatable = ["the_same_number_grows_the_same_plant_and_another_number_another"]
+correct = ["every_level_is_sound_and_about_as_large_as_the_finest", "a_blade_of_grass_stands_on_its_foot_and_sinks_in_at_the_end"]
+survives_bad_input = ["odd_sizes_are_harmless", "a_plant_survives_being_sent_and_damaged_bytes_are_no_plant_or_a_sound_one"]
+explains_itself = ["mistakes_are_explained"]
+budget = ["budget_plants"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Holds nothing. A plant is made again from its line of text"

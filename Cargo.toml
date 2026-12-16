@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+# crates/ = core, parts/ = ready-made parts, games/ = samples, tools/ = programs for making games. See docs/plan.md.
+members = ["crates/*", "parts/*", "games/*/*", "tools/*", "xtask"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+[workspace.dependencies]
+das_asset = { path = "crates/asset" }
+das_combat = { path = "parts/combat" }
+das_client = { path = "crates/client" }
+das_entity = { path = "crates/entity" }
+das_forces = { path = "crates/forces" }
+das_game = { path = "crates/game" }
+das_keep = { path = "crates/keep" }
+das_movement = { path = "parts/movement" }
+das_herds = { path = "parts/herds" }
+das_math = { path = "crates/math" }
+das_machine_view = { path = "parts/machine_view" }
+das_machines = { path = "parts/machines" }
+das_ground = { path = "parts/ground" }
+das_ground_view = { path = "parts/ground_view" }
+das_plants = { path = "parts/plants" }
+das_model = { path = "crates/model" }
+das_motion = { path = "crates/motion" }
+das_net = { path = "crates/net" }
+das_paths = { path = "parts/paths" }
+das_weather = { path = "parts/weather" }
+das_physics = { path = "crates/physics" }
+das_place = { path = "crates/place" }
+das_render = { path = "crates/render" }
+das_server = { path = "crates/server" }
+das_sight = { path = "parts/sight" }
+das_sound = { path = "crates/sound" }
+das_try = { path = "crates/try" }
+libm = "0.2.16"
+# Public domain. A world on disk is no place for our own first try.
+rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+flate2 = "1.1.11"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "1"
+js-sys = "0.3.107"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "0.4.80"
+web-sys = "0.3.107"
+wgpu = { version = "31.0.1", default-features = false, features = ["wgsl"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+# Planted faults are switched on with --cfg by `cargo xtask faults`, never by a feature a game could turn on.
+unexpected_cfgs = { level = "deny", check-cfg = ['cfg(fault, values(any()))'] }
+
+[workspace.lints.clippy]
+disallowed_methods = "deny"
+
+# Keep build output small. This machine has run out of disk before.
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.release]
+debug = false

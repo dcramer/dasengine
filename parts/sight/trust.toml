@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The fog of war in Valorant and League of Legends"
+measure = "time for 250 against 250 in a building with many walls to find out who sees whom, in every tick"
+target = "under 2 ms on up to 8 threads"
+latest = "2026-12-15, i7-10700K in WSL2: 1.0 ms where 456 of 500 are known, 1.6 ms where 381 are"
+
+[promises]
+repeatable = ["everyone_sees_the_same_every_time"]
+correct = ["walls_hide_and_doors_show", "nobody_flickers_and_nobody_stays_known", "what_is_seen_is_what_a_slow_search_finds"]
+survives_bad_input = ["strange_things_are_no_problem"]
+explains_itself = []
+budget = ["budget_250_against_250"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"

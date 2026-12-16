@@ -1,0 +1,3 @@
+import http from'node:http';import fs from'node:fs';const T={js:'text/javascript',html:'text/html',wasm:'application/wasm'};setTimeout(()=>{console.log('TIMEOUT');process.exit(1)},280000).unref();
+http.createServer((q,r)=>{r.setHeader('Cross-Origin-Opener-Policy','same-origin');r.setHeader('Cross-Origin-Embedder-Policy','require-corp');if(q.method==='POST'){let b='';q.on('data',d=>b+=d).on('end',()=>{r.end();fs.writeFileSync('result.json',b);console.log('got result');setTimeout(()=>process.exit(0),200)});return}
+const f=q.url==='/'?'index.html':q.url.slice(1);if(!/^[a-z]+\.(js|html|wasm)$/.test(f)||!fs.existsSync(f)){r.statusCode=404;return r.end()}r.setHeader('content-type',T[f.split('.').pop()]);r.end(fs.readFileSync(f))}).listen(8793,'0.0.0.0');

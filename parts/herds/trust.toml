@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The animals of Red Dead Redemption 2"
+measure = "time for 400 animals that all run, and whether a person believes them"
+target = "under 2 ms on up to 8 threads. Whether it looks right has no test: a person judges it"
+latest = "2026-12-15, i7-10700K in WSL2: 1.7 ms for 405 running animals, with other programs busy"
+
+[promises]
+repeatable = ["the_same_herd_does_the_same"]
+correct = ["a_herd_stays_together_and_wanders", "danger_makes_all_of_them_run_and_then_calm_down", "they_do_not_walk_where_they_cannot_live", "herds_are_only_where_people_are"]
+survives_bad_input = ["strange_herds_do_no_harm"]
+explains_itself = ["an_animal_says_why_it_runs"]
+budget = ["budget_400_running_animals"]
+bends = ["herds_are_only_where_people_are"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"

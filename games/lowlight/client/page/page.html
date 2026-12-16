@@ -1,0 +1,196 @@
+<style>
+  :root { --line: #dfe8ee; --own: #7fd4ff; --foe: #ff8a4c; --warn: #ff5a3c; --back: #0b1116c9; }
+  :root:has([data-mark="side"][data-is="brood"]) { --own: #ffb45e; --foe: #8fd8ff; }
+  .ll { position: fixed; inset: 0; pointer-events: none; color: var(--line); font: 500 15px/1.35 "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
+  .ll button { font: inherit; color: inherit; text-align: left; background: #1a252dd9; border: 1px solid #ffffff1f; border-radius: 4px; padding: 10px 12px; cursor: pointer; pointer-events: auto; }
+  .ll button:hover, .ll button:focus-visible { background: #2a3b47; border-color: var(--own); outline: none; }
+  .ll .bar { height: 5px; background: #ffffff24; border-radius: 3px; overflow: hidden; }
+  .ll .bar i { display: block; height: 100%; width: calc(var(--part) * 100%); background: var(--own); }
+  .ll h1, .ll h2, .ll p { margin: 0; font-weight: 600; }
+  .big { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+
+  .only-play, .only-map { display: none; }
+  [data-mark="mode"][data-is="plays"] .only-play { display: block; }
+  [data-mark="mode"][data-is="oversees"] .only-map { display: block; }
+
+  .life { position: absolute; left: 32px; bottom: 28px; width: 220px; }
+  .life .row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+  .life [data-is="low"] { color: var(--warn); }
+  .life .armour { font-size: 20px; opacity: .8; }
+  .life .bar + .bar { margin-top: 4px; }
+  .life .armour-bar i { background: #b9c6cf; }
+  .life .energy i { background: #ffd34d; }
+
+  .gun { position: absolute; right: 32px; bottom: 28px; text-align: right; min-width: 180px; }
+  .gun .spare { font-size: 20px; opacity: .7; }
+  .gun [data-is="low"] { color: var(--warn); }
+  .gun .bar { margin: 6px 0 8px; }
+  .slots { display: flex; gap: 6px; justify-content: flex-end; font-size: 13px; }
+  .slots > div { padding: 3px 8px; background: var(--back); border-radius: 3px; opacity: .65; }
+  .slots > [data-is="now"] { opacity: 1; box-shadow: inset 0 -2px var(--own); }
+
+  .sight { position: absolute; left: 50%; top: 50%; }
+  .sight i { position: absolute; background: #f3f8fb; box-shadow: 0 0 2px #000; opacity: .9; }
+  .sight i:nth-child(1), .sight i:nth-child(2) { width: 2px; height: 7px; left: -1px; }
+  .sight i:nth-child(3), .sight i:nth-child(4) { width: 7px; height: 2px; top: -1px; }
+  .sight i:nth-child(1) { bottom: var(--gap); } .sight i:nth-child(2) { top: var(--gap); }
+  .sight i:nth-child(3) { right: var(--gap); } .sight i:nth-child(4) { left: var(--gap); }
+  .sight[data-is="claw"] i { display: none; }
+  .sight[data-is="claw"]::after { content: ""; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f3f8fb; box-shadow: 0 0 3px #000; }
+  .hit { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; transform: rotate(45deg);
+    background: linear-gradient(#fff, #fff) 50% 0/2px 8px, linear-gradient(#fff, #fff) 50% 100%/2px 8px, linear-gradient(#fff, #fff) 0 50%/8px 2px, linear-gradient(#fff, #fff) 100% 50%/8px 2px; background-repeat: no-repeat; }
+  .hit.killed { filter: sepia(1) saturate(12) hue-rotate(-28deg); scale: 1.25; }
+
+  .target { position: absolute; left: 50%; top: calc(50% + 46px); transform: translateX(-50%); width: 170px; text-align: center; font-size: 14px; }
+  .blows div { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform: rotate(var(--turn)); opacity: var(--left); }
+  .blows div::after { content: ""; position: absolute; left: -70px; top: -190px; width: 140px; height: 26px; border-radius: 50% 50% 0 0/100% 100% 0 0; border-top: 5px solid var(--warn); }
+
+  .corner { position: absolute; left: 24px; top: 20px; }
+  .map { position: relative; width: 208px; height: 208px; background: #070b0eb8; border-radius: 6px; overflow: hidden; }
+  .map .strip { position: absolute; background: #62798a66; }
+  .map .mark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
+  .map .mark[data-is~="own"] { background: var(--own); } .map .mark[data-is~="foe"] { background: var(--foe); }
+  .map .mark[data-is~="building"] { border-radius: 1px; width: 6px; height: 6px; margin: -3px; opacity: .8; }
+  .map .mark[data-is~="home"] { border-radius: 2px; width: 12px; height: 12px; margin: -6px; }
+  .map .mark[data-is="well"] { width: 11px; height: 11px; margin: -6.5px; border: 1px solid #ffffff80; }
+  .map .mark[data-is="me"] { width: 0; height: 0; margin: -7px -5px; border: 5px solid transparent; border-bottom: 13px solid #fff; border-top: 0; border-radius: 0; transform: rotate(var(--turn)); }
+  .money { display: flex; gap: 16px; margin-top: 8px; font-size: 14px; }
+  .money b { font-size: 18px; font-weight: 600; }
+
+  .top { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); text-align: center; }
+  .top .time { font-variant-numeric: tabular-nums; opacity: .85; }
+  .goal { margin-top: 8px; max-width: 46ch; font-size: 17px; }
+  .place { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); text-align: center; }
+  .place h2 { font-size: 20px; }
+  .place .dark { color: var(--warn); font-size: 14px; }
+  .note { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); padding: 7px 14px; background: var(--back); border-radius: 4px; }
+  .hints { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 10px; font-size: 14px; }
+  .hints > div { background: var(--back); padding: 5px 10px; border-radius: 4px; }
+  kbd { font: inherit; font-weight: 700; padding: 0 6px; border: 1px solid #ffffff66; border-radius: 3px; margin-right: 6px; }
+
+  .kills { position: absolute; right: 24px; top: 20px; display: grid; gap: 4px; justify-items: end; font-size: 14px; }
+  .kills > div { background: var(--back); padding: 3px 10px; border-radius: 3px; display: flex; gap: 9px; }
+  .kills [data-is="wardens"] { color: #8fd8ff; } .kills [data-is="brood"] { color: #ffb45e; }
+  .kills .with { opacity: .6; }
+
+  .points div { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 13px; }
+  .points div::before { content: ""; display: block; width: 14px; height: 14px; margin: 0 auto 6px; border: 2px solid var(--own); transform: rotate(45deg); }
+
+  .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, 92vw); padding: 24px 26px; background: #0c1318f2; border: 1px solid #ffffff1c; border-radius: 8px; pointer-events: auto; text-shadow: none; }
+  .sheet h1 { font-size: 26px; margin-bottom: 4px; } .sheet .sub { opacity: .75; margin-bottom: 16px; font-weight: 400; }
+  .offers { display: grid; gap: 8px; }
+  .offers button { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 12px; width: 100%; }
+  .offers button small { grid-column: 2; opacity: .75; font-size: 14px; }
+  .offers button:not([data-is]), .offers [data-is=""] { opacity: .5; }
+  .keys { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 26px; margin: 14px 0 18px; font-size: 14px; }
+  .settings { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin-bottom: 18px; font-size: 14px; }
+  .settings input { width: 100%; accent-color: var(--own); }
+  .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
+
+  .plans { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
+  .plans > .list { display: flex; gap: 8px; }
+  .plans button { width: 148px; } .plans button small { display: block; font-size: 12px; opacity: .75; }
+  .plans [data-is="now"] { border-color: var(--own); box-shadow: inset 0 0 0 1px var(--own); } .plans [data-is=""] { opacity: .5; }
+  .plans .cost, .offers .cost { font-weight: 700; color: #ffd98a; }
+
+  .board { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .board .line { display: grid; grid-template-columns: 1fr 40px 40px; padding: 3px 8px; border-radius: 3px; font-variant-numeric: tabular-nums; }
+  .board .line span:nth-child(n+2) { text-align: right; } .board .line[data-is="me"] { background: #ffffff1f; }
+  .ended { position: absolute; top: 14vh; left: 50%; transform: translateX(-50%); text-align: center; }
+  .ended h1 { font-size: 64px; font-weight: 300; }
+  .waits { position: absolute; left: 50%; top: 32%; transform: translateX(-50%); text-align: center; font-size: 19px; }
+  .loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #070a0d; }
+  .loading h1 { font-size: 52px; font-weight: 300; }
+</style>
+<div class="ll" data-mark="mode"><div data-mark="side" hidden></div>
+  <div class="only-play">
+    <div class="sight" data-mark="sight" data-style="--gap:spread"><i></i><i></i><i></i><i></i></div>
+    <div class="hit" data-show="hit"></div>
+    <div class="hit killed" data-show="killed"></div>
+    <div class="blows" data-list="blows"><template><div data-field-style="--turn:0;--left:1"></div></template></div>
+    <div class="points" data-list="pins"><template><div data-field-style="left:0;top:1"><span data-field="3"></span></div></template></div>
+    <div class="target" data-show="target">
+      <div data-text="target"></div>
+      <div class="bar" data-style="--part:target-part"><i></i></div>
+      <div data-text="target-about"></div>
+    </div>
+    <div class="life">
+      <div class="row"><span class="big" data-mark="health-is" data-text="health"></span><span class="armour" data-text="armour"></span></div>
+      <div class="bar" data-style="--part:health-part"><i></i></div>
+      <div class="bar armour-bar" data-style="--part:armour-part"><i></i></div>
+      <div class="bar energy" data-show="energy-part" data-style="--part:energy-part"><i></i></div>
+    </div>
+    <div class="gun">
+      <div data-show="rounds" data-mark="rounds-is"><span class="big" data-text="rounds"></span> <span class="spare" data-text="spare"></span></div>
+      <div data-text="weapon"></div>
+      <div class="bar" data-show="reloads" data-style="--part:reload-part"><i></i></div>
+      <div class="slots" data-list="slots"><template><div data-field-mark="2"><b data-field="0"></b> <span data-field="1"></span></div></template></div>
+    </div>
+    <div class="place" data-show="room-new"><h2 data-text="room"></h2><div class="dark" data-text="power"></div></div>
+    <div class="hints">
+      <div data-show="seat=free"><kbd>E</kbd>Take the overseer's seat</div>
+      <div data-show="shop-near"><kbd>B</kbd>Buy weapons</div>
+    </div>
+  </div>
+
+  <div class="corner">
+    <div class="map">
+      <div data-list="rooms"><template><div class="strip" data-field-style="left:0;top:1;width:2;height:3"></div></template></div>
+      <div data-list="marks"><template><div class="mark" data-field-mark="2" data-field-style="left:0;top:1;--turn:3"></div></template></div>
+    </div>
+    <div class="money"><span><b data-text="points"></b> points</span><span><b data-text="ore"></b> ore</span><span><b data-text="wells"></b> wells</span></div>
+  </div>
+
+  <div class="top"><div class="time" data-text="time"></div>
+    <div class="goal" data-show="goal">
+      <div data-show="side=wardens">Destroy the brood's hearts. Hold wells for ore, and keep the lights on.</div>
+      <div data-show="side=brood">Destroy the wardens' cores. Hold wells for ore, and break their power.</div>
+    </div>
+    <div class="goal" data-show="wears">The ice is moving. From now on, everything that was built breaks more easily.</div>
+  </div>
+  <div class="kills" data-list="kills"><template><div><span data-field="0" data-field-mark="3"></span><span class="with" data-field="1"></span><span data-field="2" data-field-mark="4"></span></div></template></div>
+  <div class="note" data-show="note" data-text="note"></div>
+
+  <div class="only-map">
+    <div class="plans">
+      <div class="list" data-list="plans"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b> <span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
+    </div>
+    <div class="note" style="bottom: 128px" data-show="mode=oversees">Click to place. Right-click to call everyone there. WASD moves, the wheel zooms, <kbd>E</kbd> leaves the seat.</div>
+  </div>
+
+  <div class="waits" data-show="mode=waits"><div data-show="back">You return in <span data-text="back"></span></div></div>
+
+  <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p></div>
+
+  <div class="sheet" data-show="board-open" style="top: 56%">
+    <div class="board">
+      <div><h2>Wardens</h2><div data-list="board-wardens"><template><div class="line" data-field-mark="4"><span data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
+      <div><h2>Brood</h2><div data-list="board-brood"><template><div class="line" data-field-mark="4"><span data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
+    </div>
+  </div>
+
+  <div class="sheet" data-show="shop-open">
+    <h1 data-show="side=wardens">Weapons</h1><h1 data-show="side=brood">Become</h1>
+    <p class="sub">You have <b data-text="points"></b> points. Fighting and building earn more.</p>
+    <div class="offers" data-list="shop"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b><span data-field="1"></span><span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
+  </div>
+
+  <div class="sheet" data-show="paused">
+    <h1>Lowlight</h1>
+    <p class="sub">Two sides fight over a mining station under the ice.</p>
+    <div class="keys">
+      <div><kbd>WASD</kbd>Move</div><div><kbd>Mouse</kbd>Look and shoot</div>
+      <div><kbd>Space</kbd>Jump, or let go of a wall</div><div><kbd>Shift</kbd>Run</div>
+      <div><kbd>C</kbd>Crouch</div><div><kbd>R</kbd>Reload</div>
+      <div><kbd>1 to 4</kbd>Choose a weapon</div><div><kbd>F</kbd>Lamp</div>
+      <div><kbd>B</kbd>Buy weapons or bodies</div><div><kbd>E</kbd>Overseer's seat</div>
+      <div><kbd>Right</kbd>Leap or charge, for the brood</div><div><kbd>Tab</kbd>Scores</div>
+    </div>
+    <div class="settings">
+      <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
+      <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
+    </div>
+    <div class="acts"><button class="first" data-do="play">Play</button><button data-do="switch">Change sides</button><button data-do="invite" data-show="invitation">Invite friends</button><button data-do="forget-me">Delete what is kept about me</button></div>
+  </div>
+  <div class="loading" data-show="mode="><h1>Lowlight</h1></div>
+</div>

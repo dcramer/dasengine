@@ -1,0 +1,12 @@
+<div class="age" data-least-age="13" hidden>
+  <p class="ask">When were you born?</p>
+  <input name="month" type="number" placeholder="Month"> <input name="year" type="number" placeholder="Year">
+  <button data-do="my-age">Go on</button>
+  <p class="what">That date cannot be right.</p>
+  <p class="no">Sorry, you cannot play this.</p>
+</div>
+<style>
+  .age { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; background: #14181d; z-index: 9; }
+  .age[hidden], .age .no, .age .what, .age[data-is="too-young"] > * { display: none; }
+  .age[data-is="too-young"] .no, .age[data-is="unclear"] .what { display: block; }
+</style>

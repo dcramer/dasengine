@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Space Engineers 2"
+measure = "time per picture for a ship of 5,000 parts, from inside and from far away"
+target = "under 0.5 ms on the browser's drawing thread, with no part missing"
+latest = "see budget_a_large_ship_nearby. Not measured in a browser yet"
+
+[promises]
+repeatable = []
+correct = ["shards_fly_away_from_the_blow_and_are_gone_in_the_end", "near_it_is_drawn_part_by_part_and_far_away_as_blocks", "a_change_remakes_one_block_and_the_end_gives_all_back", "every_side_of_a_plain_part_faces_out"]
+survives_bad_input = ["unknown_kinds_and_damaged_parts_are_harmless"]
+explains_itself = []
+budget = ["budget_a_large_ship_nearby"]
+bends = ["near_it_is_drawn_part_by_part_and_far_away_as_blocks"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Holds nothing that is not made again from the world"

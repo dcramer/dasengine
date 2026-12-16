@@ -1,0 +1,327 @@
+//! What Lowlight looks, sounds and feels like. Nothing here decides anything: the server does.
+
+mod effects;
+mod figures;
+mod hands;
+mod kit;
+mod screen;
+mod show;
+
+use das_client::{Camera, Controls, Models, Page, Session, View};
+use das_combat::{Arms, Health};
+use das_entity::{Entity, World};
+use das_math::{DVec3, Quat, Vec3, exp, tan};
+use das_movement::{Legs, Walker, eyes_after};
+use das_place::Spot;
+use das_render::Scene;
+use lowlight_shared::{Input, Lowlight, Player, View as MapView, button, kinds, order, overseer_eye};
+use std::collections::VecDeque;
+
+/// Radians for each point of mouse movement, before the player's own setting.
+const MOUSE_SPEED: f32 = 0.0022;
+const FIELD_OF_VIEW: f32 = 1.2;
+const MAP_FIELD_OF_VIEW: f32 = 0.85;
+
+/// Something to ask the server for, once.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Wish {
+    pub order: u32,
+    pub point: DVec3,
+}
+
+/// What the player is doing with the screen rather than with their body.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Menu {
+    #[default]
+    None,
+    /// Better guns or bodies.
+    Shop,
+    /// Settings and help.
+    Pause,
+}
+
+pub struct LowlightView {
+    kit: Option<kit::Kit>,
+    figures: figures::Figures,
+    hands: hands::Hands,
+    effects: effects::Effects,
+    screen: screen::Screen,
+    /// Looked since the last tick. Shown at once, and part of the next input.
+    left: f32,
+    up: f32,
+    /// The same since the last picture, for hands that lag behind.
+    looked: (f32, f32),
+    mouse: f32,
+    locked: bool,
+    pointer: (f32, f32),
+    aspect: f32,
+    wishes: VecDeque<Wish>,
+    choose: u32,
+    zoom: f32,
+    pub menu: Menu,
+    /// The kind of building in the overseer's hand, or 0.
+    placing: u32,
+    lamp: bool,
+    /// Metres that its light goes before it meets something, a little late.
+    beam: f32,
+    board: bool,
+    /// The last look at the world, for when there are no eyes any more.
+    last_eye: Option<Spot>,
+    /// Seconds without a body.
+    gone: f32,
+    /// The tick of what is being aimed at.
+    seen: f64,
+    /// When the last picture was made.
+    last: f64,
+    before: show::Before,
+}
+
+impl Default for LowlightView {
+    fn default() -> Self {
+        Self {
+            kit: None,
+            figures: figures::Figures::default(),
+            hands: hands::Hands::default(),
+            effects: effects::Effects::default(),
+            screen: screen::Screen::default(),
+            left: 0.0,
+            up: 0.0,
+            looked: (0.0, 0.0),
+            mouse: 1.0,
+            locked: false,
+            pointer: (0.0, 0.0),
+            aspect: 1.6,
+            wishes: VecDeque::new(),
+            choose: 0,
+            zoom: 0.0,
+            menu: Menu::None,
+            placing: 0,
+            lamp: true,
+            beam: 9.0,
+            board: false,
+            last_eye: None,
+            gone: 0.0,
+            seen: 0.0,
+            last: 0.0,
+            before: show::Before::default(),
+        }
+    }
+}
+
+fn oversees(world: &World, me: Entity) -> bool {
+    world.get::<Player>(me).is_some_and(|player| player.oversees)
+}
+
+impl LowlightView {
+    /// Something from the page: a button, or a setting.
+    fn ask(&mut self, asked: &str, world: &World, me: Entity) {
+        let mut wish = |order| self.wishes.push_back(Wish { order, point: DVec3::ZERO });
+        if let Some((name, value)) = asked.split_once('=') {
+            if let ("mouse", Ok(value)) = (name, value.parse::<f32>()) {
+                self.mouse = value.clamp(0.1, 5.0);
+            }
+            return;
+        }
+        let (what, number) = asked.split_once(' ').unwrap_or((asked, ""));
+        let number: u32 = number.parse().unwrap_or(0);
+        match what {
+            "buy" => wish(order::BUY + number),
+            "become" => wish(order::BECOME + number),
+            "oversee" => wish(order::OVERSEE),
+            "switch" => wish(order::SWITCH),
+            "place" => self.placing = if self.placing == number { 0 } else { number },
+            "shop" => self.menu = Menu::Shop,
+            _ => {}
+        }
+        if matches!(what, "buy" | "become" | "oversee" | "switch" | "play" | "close") {
+            self.menu = Menu::None;
+        }
+        if what == "shop" && oversees(world, me) {
+            self.menu = Menu::None;
+        }
+    }
+
+    /// The point of the floor under the mouse.
+    fn pointed(&self, eye: &Spot) -> Option<DVec3> {
+        let half = tan(MAP_FIELD_OF_VIEW / 2.0);
+        let way = Vec3::new(self.pointer.0 * half * self.aspect, self.pointer.1 * half, -1.0);
+        let way = eye.turn.turn(way);
+        (way.y < -0.01).then(|| {
+            let at = eye.at + (way * (-eye.at.y as f32 / way.y)).wide();
+            DVec3::new(at.x, 0.0, at.z)
+        })
+    }
+
+    fn eye(&self, session: &Session<Lowlight>, now: f64) -> Option<Spot> {
+        let (world, me) = (&session.world, session.me);
+        let place = world.get::<Spot>(me)?.place;
+        if oversees(world, me) {
+            return Some(overseer_eye(&world.get_or_default::<MapView>(me), place));
+        }
+        if !world.has::<Health>(me) || !world.has::<Legs>(me) {
+            // Up and back from where it happened, still looking there.
+            let mut eye = self.last_eye?;
+            let out = 1.0 - exp(-self.gone * 1.6);
+            eye.at += (eye.turn.forward().along_plane(Vec3::Y) * (-1.1 * out) + Vec3::Y * (0.5 * out)).wide();
+            eye.turn = eye.turn.blend(
+                Quat::facing(eye.turn.forward().along_plane(Vec3::Y).direction_or(Vec3::X), Vec3::Y)
+                    * Quat::around(Vec3::X, -0.75),
+                out,
+            );
+            return Some(eye);
+        }
+        let body = session.shown(me, now)?;
+        let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
+        let mut eye = eyes_after(&body, &walker, &legs, self.left, self.up);
+        let (shift, turn) = self.hands.eye();
+        eye.at += eye.turn.turn(shift).wide();
+        eye.turn = (eye.turn * turn).normalized();
+        Some(eye)
+    }
+}
+
+impl View for LowlightView {
+    type Game = Lowlight;
+
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        self.kit = Some(kit::Kit::load(models)?);
+        page.load_sounds(include_str!("../sounds/lowlight.sounds"))
+            .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
+        screen::Screen::start(page);
+        Ok(())
+    }
+
+    fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
+        (self.pointer, self.aspect) = (controls.pointer, controls.aspect);
+        if self.locked && !controls.locked && self.menu == Menu::None && !oversees(world, me) {
+            // The browser gave the mouse back, usually because of Escape.
+            self.menu = Menu::Pause;
+        }
+        if controls.locked && !self.locked && self.menu == Menu::Pause {
+            self.menu = Menu::None;
+        }
+        self.locked = controls.locked;
+        for asked in &controls.asked {
+            self.ask(asked, world, me);
+        }
+        self.board = controls.is_down("Tab");
+        let kind = world.get_or_default::<Player>(me).kind;
+        let shop = |number: usize| screen::shop(kind).get(number).map(|offer| offer.order());
+        for key in &controls.struck {
+            let digit = key.strip_prefix("Digit").and_then(|digit| digit.parse::<usize>().ok());
+            match (key.as_str(), digit) {
+                ("KeyE", _) => self.wishes.push_back(Wish { order: order::OVERSEE, point: DVec3::ZERO }),
+                ("KeyB", _) if !oversees(world, me) => {
+                    self.menu = if self.menu == Menu::Shop { Menu::None } else { Menu::Shop };
+                }
+                ("KeyF", _) => self.lamp = !self.lamp,
+                ("Escape", _) => (self.placing, self.menu) = (0, Menu::None),
+                (_, Some(digit @ 1..)) if self.menu == Menu::Shop => {
+                    if let Some(order) = shop(digit - 1) {
+                        self.wishes.push_back(Wish { order, point: DVec3::ZERO });
+                        self.menu = Menu::None;
+                    }
+                }
+                (_, Some(digit @ 1..)) if oversees(world, me) => {
+                    let side = lowlight_shared::side_of(world, me);
+                    self.placing = screen::plans(side).nth(digit - 1).unwrap_or(0);
+                }
+                (_, Some(digit @ 1..=4)) => self.choose = digit as u32,
+                _ => {}
+            }
+        }
+        if oversees(world, me) {
+            self.zoom += controls.wheel;
+            if let Some(point) = self.last_eye.and_then(|eye| self.pointed(&eye)) {
+                if controls.struck.contains("Mouse0") && self.placing > 0 {
+                    self.wishes.push_back(Wish { order: order::PLACE + self.placing, point });
+                    self.placing = if controls.is_down("ShiftLeft") { self.placing } else { 0 };
+                } else if controls.struck.contains("Mouse2") {
+                    if self.placing > 0 {
+                        self.placing = 0;
+                    } else {
+                        self.wishes.push_back(Wish { order: order::RALLY, point });
+                    }
+                }
+            }
+            return;
+        }
+        if controls.wheel != 0.0 {
+            // To the next weapon that is there.
+            let arms = world.get_or_default::<Arms>(me);
+            let step = if controls.wheel > 0.0 { 3 } else { 1 };
+            let next = (1..4).map(|n| (arms.slot + n * step) % 4).find(|n| arms.weapons()[*n as usize] > 0);
+            self.choose = next.map_or(0, |next| next + 1);
+        }
+        let speed = MOUSE_SPEED * self.mouse;
+        let (left, up) = (-controls.mouse.0 * speed, -controls.mouse.1 * speed);
+        self.left += left;
+        self.up += up;
+        self.looked = (self.looked.0 + left, self.looked.1 + up);
+    }
+
+    fn control(&mut self, controls: &Controls, world: &World, me: Entity) -> Input {
+        let wish = self.wishes.pop_front().unwrap_or_default();
+        let mut input = Input {
+            right: controls.axis("KeyD", "KeyA"),
+            ahead: controls.axis("KeyW", "KeyS"),
+            order: wish.order,
+            point: wish.point,
+            seen: self.seen,
+            ..Input::default()
+        };
+        if oversees(world, me) {
+            // The map also moves when the mouse is at an edge.
+            let edge = |at: f32| if at.abs() > 0.975 { at.signum() } else { 0.0 };
+            input.right = (input.right + edge(self.pointer.0)).clamp(-1.0, 1.0);
+            input.ahead = (input.ahead + edge(self.pointer.1)).clamp(-1.0, 1.0);
+            input.look_up = self.zoom.clamp(-1.0, 1.0);
+            self.zoom -= input.look_up;
+            (self.left, self.up) = (0.0, 0.0);
+            return input;
+        }
+        input.look_left = std::mem::take(&mut self.left);
+        input.look_up = std::mem::take(&mut self.up);
+        input.choose = std::mem::take(&mut self.choose);
+        let hands_free = self.menu == Menu::None;
+        input.buttons = controls.buttons(&[
+            ("Space", button::JUMP),
+            ("ShiftLeft", button::RUN),
+            ("ControlLeft", button::CROUCH),
+            ("KeyC", button::CROUCH),
+            ("KeyR", button::RELOAD),
+        ]);
+        if hands_free {
+            input.buttons |= controls.buttons(&[("Mouse0", button::FIRE), ("Mouse2", button::SECOND)]);
+        }
+        // Only the brood has a second ability on the other button.
+        if world.get_or_default::<Player>(me).kind <= kinds::WARDEN {
+            input.buttons &= !button::SECOND;
+        }
+        input
+    }
+
+    fn camera(&self, session: &Session<Lowlight>, now: f64) -> Option<Camera> {
+        let above = oversees(&session.world, session.me);
+        let field_of_view = if above { MAP_FIELD_OF_VIEW } else { FIELD_OF_VIEW };
+        Some(Camera { spot: self.eye(session, now)?, field_of_view })
+    }
+
+    fn show(&mut self, session: &Session<Lowlight>, now: f64, scene: &mut Scene, page: &mut Page) {
+        let Some(eye) = self.eye(session, now) else { return };
+        let seconds = ((now - self.last) as f32).clamp(0.0, 0.1);
+        self.last = now;
+        self.show_world(session, now, seconds, &eye, scene, page);
+        self.show_screen(session, seconds, &eye, page);
+        let alive = session.world.has::<Health>(session.me);
+        if alive || self.last_eye.is_none() || oversees(&session.world, session.me) {
+            (self.last_eye, self.gone) = (Some(eye), 0.0);
+        } else {
+            self.gone += seconds;
+        }
+        self.looked = (0.0, 0.0);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+das_client::play!(LowlightView);

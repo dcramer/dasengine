@@ -1,0 +1,234 @@
+//! Many copies of a few models: the trees of a wood, the stones of a field.
+//!
+//! They stand still in their place, so a list of them is made once and only looked through for each picture. Every copy
+//! is drawn as finely as its distance needs, and all copies of one mesh are drawn together.
+
+use crate::MeshId;
+use das_math::{Quat, Vec3};
+use std::sync::Arc;
+
+/// One copy. It takes 28 bytes, so there can be a hundred thousand of them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Copied {
+    /// From the middle of its list.
+    pub at: Vec3,
+    pub size: f32,
+    turn: [i16; 4],
+    tint: [u8; 3],
+    kind: u8,
+}
+
+impl Copied {
+    /// `kind` is a place in [`Copies::kinds`]. A tint of white leaves the model's own colours.
+    pub fn new(kind: u8, at: Vec3, turn: Quat, size: f32, tint: Vec3) -> Self {
+        let turn = turn.to_array().map(|part| (part.clamp(-1.0, 1.0) * 32_767.0) as i16);
+        let tint = tint.to_array().map(|part| (part.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+        Self { at, size, turn, tint, kind }
+    }
+}
+
+impl Copied {
+    /// See [`Copied::new`].
+    pub fn kind(&self) -> u8 {
+        self.kind
+    }
+
+    pub fn turn(&self) -> Quat {
+        let [x, y, z, w] = self.turn.map(|part| f32::from(part) / 32_767.0);
+        Quat { x, y, z, w }.normalized()
+    }
+}
+
+/// What copies of one kind look like.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CopyKind {
+    /// Meshes from fine to coarse, and up to how many metres away each is used. A copy of twice the size counts as half
+    /// as far away. Beyond the last one nothing is drawn. If a mesh is not there yet, the next one that is takes its
+    /// place.
+    pub levels: Vec<(MeshId, f32)>,
+    /// Nothing of it is further from its foot, at size 1.
+    pub reach: f32,
+    pub casts: bool,
+    /// How far the wind moves it, from 0 to 1. The weights of its points say which parts bend: the first how much, and
+    /// the second when.
+    pub sways: f32,
+}
+
+/// Copies that stand together in one place.
+#[derive(Clone, Debug)]
+pub struct Copies {
+    /// As in [`Item::id`](crate::Item::id).
+    pub id: u64,
+    /// The middle of them, from the eye.
+    pub at: Vec3,
+    pub turn: Quat,
+    /// No copy stands further from the middle.
+    pub reach: f32,
+    pub kinds: Arc<Vec<CopyKind>>,
+    pub list: Arc<Vec<Copied>>,
+}
+
+/// A copy as the graphics card gets it: see `CopyPoint` in shape.wgsl.
+pub(crate) type Packed = [u32; 8];
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CopyRun {
+    pub mesh: MeshId,
+    pub first: u32,
+    pub count: u32,
+}
+
+/// Everything a step of the picture can see: all points for which `way.dot(at) + shift > -reach * wide` holds for each of
+/// these planes, and which are close enough to a line.
+pub(crate) struct Region {
+    planes: Vec<(Vec3, f32, f32)>,
+    /// A line through the eye, and how far from it things matter.
+    line: Option<(Vec3, f32)>,
+}
+
+impl Region {
+    /// What an eye sees, with the sizes of half its picture one metre ahead.
+    pub fn view(turn: Quat, wide: f32, tall: f32) -> Self {
+        let (right, up, ahead) = (turn.right(), turn.up(), turn.forward());
+        let (side, top) = ((1.0 + wide * wide).sqrt(), (1.0 + tall * tall).sqrt());
+        let planes = vec![
+            (ahead, 0.0, 1.0),
+            (ahead * wide + right, 0.0, side),
+            (ahead * wide - right, 0.0, side),
+            (ahead * tall + up, 0.0, top),
+            (ahead * tall - up, 0.0, top),
+        ];
+        Self { planes, line: None }
+    }
+
+    /// Everything within `reach` of a line through the eye.
+    pub fn around(line: Vec3, reach: f32) -> Self {
+        Self { planes: Vec::new(), line: Some((line, reach)) }
+    }
+
+    /// The same for points from the middle of a list that is at `at` and turned by `turn`.
+    fn inside(&self, at: Vec3, turn: Quat) -> Self {
+        let back = turn.inverse();
+        let planes =
+            self.planes.iter().map(|(way, shift, wide)| (back.turn(*way), shift + way.dot(at), *wide));
+        Self { planes: planes.collect(), line: self.line.map(|(line, reach)| (back.turn(line), reach)) }
+    }
+
+    /// `eye` is where the eye is in the same axes.
+    fn sees(&self, eye: Vec3, at: Vec3, reach: f32) -> bool {
+        let near = |(line, far): (Vec3, f32)| {
+            let limit = far + reach;
+            (at - eye).cross(line).length_squared() < limit * limit
+        };
+        self.planes.iter().all(|(way, shift, wide)| way.dot(at) + shift > -reach * wide)
+            && self.line.is_none_or(near)
+    }
+}
+
+/// Which copies a step of the picture draws, and how fine.
+pub(crate) struct Sight<'a> {
+    pub region: Region,
+    /// The map of the sun, for shadows.
+    pub map: Option<u32>,
+    /// Whether a mesh is there.
+    pub knows: &'a dyn Fn(MeshId) -> bool,
+}
+
+/// The meshes of one kind that are there. Lists share their kinds, so this is found once for many lists.
+struct Level {
+    /// Where the mesh is among all that this step draws.
+    mesh: usize,
+    /// The square of how far it is used, at size 1.
+    until: f32,
+}
+
+fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<(MeshId, Vec<Packed>)>) -> Vec<Level> {
+    let mut there: Vec<(MeshId, f32)> = Vec::new();
+    if sight.map.is_some() && !kind.casts {
+        return Vec::new();
+    }
+    for (mesh, until) in &kind.levels {
+        if (sight.knows)(*mesh) {
+            there.push((*mesh, *until));
+        } else if let Some(last) = there.last_mut() {
+            last.1 = *until;
+        }
+    }
+    let mut levels = Vec::with_capacity(there.len());
+    for (index, (_, until)) in there.iter().enumerate() {
+        // Nobody counts the leaves of a shadow.
+        let shown = if sight.map.is_some() { (index + 1).min(there.len() - 1) } else { index };
+        let id = there[shown].0;
+        let mesh = meshes.iter().position(|(known, _)| *known == id).unwrap_or_else(|| {
+            meshes.push((id, Vec::new()));
+            meshes.len() - 1
+        });
+        levels.push(Level { mesh, until: until * until });
+    }
+    levels
+}
+
+/// Adds everything that is seen to the long list, all copies of one mesh together. `first_item` is where the first of
+/// the lists is among the items.
+///
+/// Most copies are too far away to be seen, so that is asked first, and nothing is turned: the eye is moved into each
+/// list instead.
+pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut Vec<Packed>) -> Vec<CopyRun> {
+    let mut meshes: Vec<(MeshId, Vec<Packed>)> = Vec::new();
+    let mut known: Vec<(*const Vec<CopyKind>, Vec<Vec<Level>>)> = Vec::new();
+    for (index, copies) in all.iter().enumerate() {
+        let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
+        // Copies are seldom more than a few times as large as their model.
+        let whole = copies.reach + widest * 4.0;
+        if !sight.region.sees(Vec3::ZERO, copies.at, whole) || copies.list.is_empty() {
+            continue;
+        }
+        let kinds_at = Arc::as_ptr(&copies.kinds);
+        let slot = known.iter().position(|(kinds, _)| *kinds == kinds_at).unwrap_or_else(|| {
+            let levels = copies.kinds.iter().map(|kind| levels_of(kind, sight, &mut meshes)).collect();
+            known.push((kinds_at, levels));
+            known.len() - 1
+        });
+        let kinds = &known[slot].1;
+        let last = |levels: &Vec<Level>| levels.last().map_or(0.0, |level| level.until);
+        let until = kinds.iter().map(last).fold(0.0, f32::max);
+        let gap = (copies.at.length() - whole).max(0.0);
+        if gap * gap > until * 16.0 {
+            continue;
+        }
+        let eye = copies.turn.inverse().turn(-copies.at);
+        let region = sight.region.inside(copies.at, copies.turn);
+        let item = (first_item + index as u32) | sight.map.unwrap_or(0) << 28;
+        for copy in copies.list.iter() {
+            let kind = usize::from(copy.kind);
+            let Some(levels) = kinds.get(kind) else { continue };
+            let far = (copy.at - eye).length_squared();
+            let size = copy.size * copy.size;
+            let Some(level) = levels.iter().find(|level| far < level.until * size) else { continue };
+            let reach = copies.kinds[kind].reach * copy.size;
+            if !region.sees(eye, copy.at, reach) {
+                continue;
+            }
+            let [a, b, c, d] = copy.turn.map(|part| u32::from(part as u16));
+            let [red, green, blue] = copy.tint.map(u32::from);
+            let sways = (copies.kinds[kind].sways.clamp(0.0, 1.0) * 255.0) as u32;
+            meshes[level.mesh].1.push([
+                copy.at.x.to_bits(),
+                copy.at.y.to_bits(),
+                copy.at.z.to_bits(),
+                copy.size.to_bits(),
+                a | b << 16,
+                c | d << 16,
+                red | green << 8 | blue << 16 | sways << 24,
+                item,
+            ]);
+        }
+    }
+    meshes.sort_by_key(|(mesh, _)| *mesh);
+    let mut runs = Vec::with_capacity(meshes.len());
+    for (mesh, copies) in meshes.into_iter().filter(|(_, copies)| !copies.is_empty()) {
+        runs.push(CopyRun { mesh, first: long.len() as u32, count: copies.len() as u32 });
+        long.extend(copies);
+    }
+    runs
+}

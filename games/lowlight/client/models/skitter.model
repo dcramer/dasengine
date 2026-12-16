@@ -1,0 +1,74 @@
+# A skitter: low, quick, six legs and a mouth full of blades. It walks on walls. Faces -Z.
+fine 0.014
+paint shell 0.34 0.22 0.20 rough 0.35 material shell
+paint back  0.22 0.13 0.14 rough 0.30 material shell
+paint skin  0.62 0.38 0.34 rough 0.40 material flesh
+paint bone  0.86 0.80 0.66 rough 0.35
+paint gum   0.62 0.16 0.18 rough 0.20 material flesh
+paint eyes  1.00 0.55 0.12 glow 4
+
+bone body at 0 0.42 0
+bone rear in body at 0 0.44 0.22
+bone head in body at 0 0.42 -0.26
+bone jaw in head at 0 0.385 -0.33
+both bone front1 in body at 0.13 0.40 -0.17
+both bone front2 in front1 at 0.36 0.58 -0.33
+both bone front3 in front2 at 0.44 0.28 -0.50
+both bone mid1 in body at 0.15 0.40 0.02
+both bone mid2 in mid1 at 0.46 0.60 0.02
+both bone mid3 in mid2 at 0.62 0.28 0.03
+both bone back1 in rear at 0.13 0.41 0.19
+both bone back2 in back1 at 0.38 0.60 0.40
+both bone back3 in back2 at 0.50 0.28 0.60
+
+# Trunk under the plates.
+limb body skin from 0 0.42 -0.20 to 0 0.42 0.14 thick 0.115 0.13
+limb rear skin from 0 0.43 0.16 to 0 0.50 0.50 thick 0.125 0.06 blend 0.10
+limb rear skin from 0 0.50 0.50 to 0 0.62 0.68 thick 0.055 0.012 blend 0.05
+
+# Plates, one behind the other.
+ball body back at 0 0.50 -0.10 size 0.27 0.16 0.27 blend 0.012
+ball body back at 0 0.515 0.06 size 0.29 0.17 0.26 blend 0.012
+ball rear back at 0 0.525 0.22 size 0.28 0.17 0.25 blend 0.012
+ball rear back at 0 0.535 0.37 size 0.21 0.14 0.22 blend 0.012
+limb body bone from 0 0.57 -0.08 to 0 0.68 0.00 thick 0.022 0.004 blend 0.02
+limb body bone from 0 0.59 0.08 to 0 0.71 0.17 thick 0.024 0.004 blend 0.02
+limb rear bone from 0 0.60 0.24 to 0 0.71 0.35 thick 0.022 0.004 blend 0.02
+limb rear bone from 0 0.59 0.38 to 0 0.67 0.48 thick 0.018 0.004 blend 0.02
+
+# Head.
+ball head shell at 0 0.44 -0.36 size 0.21 0.15 0.30 blend 0.05
+both limb head shell from 0.06 0.49 -0.30 to 0.11 0.57 -0.12 thick 0.035 0.008 blend 0.03
+cut ball head gum at 0 0.392 -0.46 size 0.13 0.07 0.22
+limb jaw shell from 0 0.375 -0.30 to 0 0.345 -0.47 thick 0.045 0.022 blend 0.02
+both limb jaw bone from 0.022 0.355 -0.475 to 0.012 0.405 -0.50 thick 0.011 0.002 blend 0.008
+both limb jaw bone from 0.036 0.36 -0.42 to 0.028 0.405 -0.43 thick 0.010 0.002 blend 0.008
+both limb head bone from 0.030 0.415 -0.485 to 0.022 0.345 -0.515 thick 0.013 0.002 blend 0.008
+both limb head bone from 0.055 0.41 -0.44 to 0.048 0.355 -0.455 thick 0.011 0.002 blend 0.008
+both limb head bone from 0.075 0.42 -0.40 to 0.20 0.36 -0.52 thick 0.022 0.012 blend 0.02
+both limb head bone from 0.20 0.36 -0.52 to 0.09 0.33 -0.66 thick 0.013 0.002 blend 0.012
+both ball head eyes at 0.062 0.485 -0.435 size 0.036 0.028 0.036
+both ball head eyes at 0.085 0.468 -0.395 size 0.026 0.022 0.028
+both ball head eyes at 0.040 0.497 -0.462 size 0.022 0.018 0.022
+
+# Legs: thigh up, shin down, a blade for a foot.
+both limb front1 skin from 0.10 0.40 -0.17 to 0.36 0.58 -0.33 thick 0.052 0.026 blend 0.04
+both limb front1 shell from 0.16 0.46 -0.21 to 0.35 0.59 -0.325 thick 0.045 0.030 blend 0.01
+both limb front2 shell from 0.36 0.58 -0.33 to 0.44 0.28 -0.50 thick 0.032 0.022 blend 0.012
+both limb front3 bone from 0.44 0.29 -0.495 to 0.42 0.00 -0.56 thick 0.021 0.003 blend 0.012
+both limb front2 bone from 0.37 0.585 -0.33 to 0.41 0.67 -0.29 thick 0.018 0.003 blend 0.012
+both limb mid1 skin from 0.11 0.40 0.02 to 0.46 0.60 0.02 thick 0.052 0.026 blend 0.04
+both limb mid1 shell from 0.19 0.46 0.02 to 0.45 0.61 0.02 thick 0.045 0.030 blend 0.01
+both limb mid2 shell from 0.46 0.60 0.02 to 0.62 0.28 0.03 thick 0.032 0.022 blend 0.012
+both limb mid3 bone from 0.62 0.29 0.03 to 0.66 0.00 0.03 thick 0.021 0.003 blend 0.012
+both limb mid2 bone from 0.47 0.605 0.02 to 0.52 0.69 0.04 thick 0.018 0.003 blend 0.012
+both limb back1 skin from 0.10 0.41 0.19 to 0.38 0.60 0.40 thick 0.056 0.028 blend 0.04
+both limb back1 shell from 0.17 0.47 0.24 to 0.37 0.61 0.395 thick 0.048 0.032 blend 0.01
+both limb back2 shell from 0.38 0.60 0.40 to 0.50 0.28 0.60 thick 0.034 0.023 blend 0.012
+both limb back3 bone from 0.50 0.29 0.595 to 0.54 0.00 0.68 thick 0.022 0.003 blend 0.012
+both limb back2 bone from 0.385 0.605 0.40 to 0.42 0.69 0.44 thick 0.018 0.003 blend 0.012
+
+both spot front in front3 at 0.42 0.00 -0.56
+both spot mid in mid3 at 0.66 0.00 0.03
+both spot back in back3 at 0.54 0.00 0.68
+spot eyes in head at 0 0.47 -0.50

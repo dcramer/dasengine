@@ -1,0 +1,64 @@
+//! What Blank looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
+
+use blank_shared::{Blank, Gathered, Input, Points, button};
+use das_client::{Camera, Controls, Heard, Models, Page, Session, View};
+use das_entity::{Entity, World};
+use das_movement::{Legs, Walker, eyes_after};
+use das_place::seen_from;
+use das_render::Scene;
+
+/// Radians for each point of mouse movement.
+const MOUSE_SPEED: f32 = 0.0022;
+
+#[derive(Default)]
+pub struct BlankView {
+    /// Looked since the last tick. Shown at once, and part of the next input.
+    left: f32,
+    up: f32,
+}
+
+impl View for BlankView {
+    type Game = Blank;
+
+    fn start(&mut self, _: &mut Models, page: &mut Page) -> Result<(), String> {
+        page.load_sounds(include_str!("../sounds/blank.sounds"))
+    }
+
+    fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
+        self.left -= controls.mouse.0 * MOUSE_SPEED;
+        self.up -= controls.mouse.1 * MOUSE_SPEED;
+    }
+
+    fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
+        Input {
+            right: controls.axis("KeyD", "KeyA"),
+            ahead: controls.axis("KeyW", "KeyS"),
+            look_left: std::mem::take(&mut self.left),
+            look_up: std::mem::take(&mut self.up),
+            buttons: controls.buttons(&[("Space", button::JUMP), ("ShiftLeft", button::RUN)]),
+        }
+    }
+
+    fn camera(&self, session: &Session<Blank>, now: f64) -> Option<Camera> {
+        let (world, me) = (&session.world, session.me);
+        let body = session.shown(me, now)?;
+        let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
+        Some(Camera { spot: eyes_after(&body, &walker, &legs, self.left, self.up), field_of_view: 1.2 })
+    }
+
+    /// Everything with a `Shape` and every `Lamp` is in the picture already. Here goes what is more than that, and
+    /// what the page says.
+    fn show(&mut self, session: &Session<Blank>, now: f64, _: &mut Scene, page: &mut Page) {
+        let world = &session.world;
+        page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
+        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        for (spot, gathered) in session.happening::<Gathered>() {
+            let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
+            let pitch = 1.0 + gathered.worth as f32 * 0.1;
+            page.play("gather", Heard { pitch, ..Heard::from(eye.turn.inverse().turn(at)) });
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+das_client::play!(BlankView);

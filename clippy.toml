@@ -1,0 +1,20 @@
+# These give different results on the server and in the browser. Use das_math instead.
+disallowed-methods = [
+  { path = "f32::sin", reason = "differs between server and browser; use das_math::sin" },
+  { path = "f32::cos", reason = "differs between server and browser; use das_math::cos" },
+  { path = "f32::sin_cos", reason = "differs between server and browser; use das_math::sin_cos" },
+  { path = "f32::tan", reason = "differs between server and browser; use das_math::tan" },
+  { path = "f32::asin", reason = "differs between server and browser; use das_math::asin" },
+  { path = "f32::acos", reason = "differs between server and browser; use das_math::acos" },
+  { path = "f32::atan2", reason = "differs between server and browser; use das_math::atan2" },
+  { path = "f32::exp", reason = "differs between server and browser; use das_math::exp" },
+  { path = "f32::ln", reason = "differs between server and browser; use das_math::ln" },
+  { path = "f32::powf", reason = "differs between server and browser; use das_math::powf" },
+  { path = "f32::powi", reason = "may differ between builds; multiply it out" },
+  { path = "f32::mul_add", reason = "rounds once instead of twice; results differ" },
+  { path = "f64::sin", reason = "differs between server and browser; add it to das_math first" },
+  { path = "f64::cos", reason = "differs between server and browser; add it to das_math first" },
+  { path = "f64::powf", reason = "differs between server and browser; add it to das_math first" },
+  { path = "f64::exp", reason = "differs between server and browser; add it to das_math first" },
+  { path = "f64::mul_add", reason = "rounds once instead of twice; results differ" },
+]

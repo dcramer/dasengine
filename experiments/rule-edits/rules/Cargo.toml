@@ -1,0 +1,16 @@
+[package]
+name = "rules"
+version = "0.0.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+das_math = { path = "DAS_MATH" }
+
+[profile.dev]
+opt-level = 1
+debug = false
+
+[workspace]

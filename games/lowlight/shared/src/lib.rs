@@ -1,0 +1,288 @@
+//! What the server and the browser both know about Lowlight.
+
+pub mod kinds;
+pub mod map;
+
+use das_combat::{Trigger, operate};
+use das_entity::{Entity, World, component};
+use das_game::Game;
+use das_math::{DVec3, Quat, Vec3};
+use das_movement::{Legs, Wish, walk_all};
+use das_place::Spot;
+
+pub const WARDENS: u32 = 1;
+pub const BROOD: u32 = 2;
+
+component! {
+    /// One tick's wish.
+    pub struct Input {
+        /// Where an order is about, in the station.
+        point: DVec3 = DVec3::ZERO,
+        /// What an order is about.
+        target: Entity = Entity::NONE,
+        /// The tick of the picture that was aimed at.
+        seen: f64 = 0.0,
+        right: f32 = 0.0,
+        ahead: f32 = 0.0,
+        look_left: f32 = 0.0,
+        look_up: f32 = 0.0,
+        /// See [`button`].
+        buttons: u32 = 0,
+        /// 1 to 4 for a weapon.
+        choose: u32 = 0,
+        /// See [`order`]. Asked for once.
+        order: u32 = 0,
+        spare: u32 = 0,
+    }
+
+    /// A player or a bot. Stays the same through death.
+    pub struct Player: nearby {
+        /// One of [`kinds::BODIES`].
+        kind: u32 = 0,
+        /// Pays for better bodies and guns.
+        points: f32 = 0.0,
+        /// The tick when it comes back, or 0 while alive.
+        back_at: u32 = 0,
+        /// Looks down on the map and gives orders.
+        oversees: bool = false,
+        spare_a: bool = false,
+        spare_b: u16 = 0,
+        /// Its line on the score board.
+        score: Entity = Entity::NONE,
+    }
+
+    /// One line on the score board. Everybody knows it, unlike where the player is.
+    pub struct Score: nearby {
+        player: Entity = Entity::NONE,
+        side: u32 = 0,
+        /// Picks a name from a list.
+        name: u32 = 0,
+        kills: u32 = 0,
+        deaths: u32 = 0,
+        bot: bool = false,
+        spare_a: bool = false,
+        spare_b: u16 = 0,
+        spare_c: u32 = 0,
+    }
+
+    /// Where an overseer looks at the map from.
+    pub struct View: nearby predicted {
+        at: DVec3 = DVec3::ZERO,
+        high: f32 = 24.0,
+        spare: u32 = 0,
+    }
+
+    pub struct Building: nearby {
+        /// One of [`kinds::BUILDINGS`].
+        kind: u32 = 0,
+        /// From 0 to 1. It does nothing before it is done.
+        done: f32 = 0.0,
+        /// The room it is in.
+        room: u32 = 0,
+        /// Has power, or needs none.
+        works: bool = false,
+        spare_a: bool = false,
+        spare_b: u16 = 0,
+    }
+
+    /// Ore comes out of the ground here.
+    pub struct Well: nearby {
+        room: u32 = 0,
+    }
+
+    /// What belongs to a room, such as its lamps. Rooms are numbered from 1.
+    pub struct InRoom: nearby {
+        room: u32 = 0,
+        /// A lamp's strength with power.
+        bright: f32 = 0.0,
+    }
+
+    /// One for each side. Only that side knows it.
+    pub struct Team: nearby {
+        side: u32 = 0,
+        ore: f32 = 0.0,
+        wells: u32 = 0,
+        /// How many of its cores or hearts still stand.
+        lives: u32 = 0,
+        /// Where its overseer wants everyone, if `calls_until` has not passed.
+        rally: DVec3 = DVec3::ZERO,
+        calls_until: u32 = 0,
+        spare: u32 = 0,
+    }
+
+    pub struct Match: nearby {
+        /// One of [`stage`].
+        stage: u32 = 0,
+        winner: u32 = 0,
+        /// The tick when this stage began.
+        since: u32 = 0,
+        /// Counts up with every new match.
+        number: u32 = 0,
+        /// The tick from which on everything that was built gets weaker and weaker, so that a match ends.
+        wears_from: u32 = 0,
+        spare: u32 = 0,
+    }
+
+    /// Announced: somebody or something is gone.
+    pub struct Fell: nearby {
+        who: Entity = Entity::NONE,
+        by: Entity = Entity::NONE,
+        velocity: Vec3 = Vec3::ZERO,
+        /// A body's kind, or a building's plus 100.
+        kind: u32 = 0,
+        weapon: u32 = 0,
+        turn: Quat = Quat::NONE,
+        spare: u32 = 0,
+    }
+
+    /// Announced to one player: why something did not work, or that it did.
+    pub struct Note: nearby {
+        /// See [`note`].
+        what: u32 = 0,
+        about: u32 = 0,
+    }
+}
+
+pub mod button {
+    pub const JUMP: u32 = 1;
+    pub const RUN: u32 = 2;
+    pub const CROUCH: u32 = 4;
+    pub const FIRE: u32 = 8;
+    pub const RELOAD: u32 = 16;
+    /// The body's own second ability, such as a leap.
+    pub const SECOND: u32 = 32;
+}
+
+pub mod stage {
+    pub const PLAYING: u32 = 0;
+    pub const OVER: u32 = 1;
+}
+
+pub mod order {
+    /// Start or stop looking down on the map.
+    pub const OVERSEE: u32 = 1;
+    /// Everyone to a point.
+    pub const RALLY: u32 = 2;
+    /// Change to the other side.
+    pub const SWITCH: u32 = 3;
+    /// Plus the number of a body.
+    pub const BECOME: u32 = 100;
+    /// Plus the number of a weapon.
+    pub const BUY: u32 = 200;
+    /// Plus the number of a building.
+    pub const PLACE: u32 = 300;
+}
+
+pub mod note {
+    pub const TOO_POOR: u32 = 1;
+    pub const NOT_HERE: u32 = 2;
+    pub const TAKEN: u32 = 3;
+    pub const DONE: u32 = 4;
+    pub const HIT: u32 = 5;
+}
+
+/// A player asked for something. Told within a tick.
+#[derive(Clone, Copy, Debug)]
+pub struct Order {
+    pub player: Entity,
+    pub order: u32,
+    pub target: Entity,
+    pub point: DVec3,
+}
+
+pub struct Lowlight;
+
+impl Game for Lowlight {
+    const NAME: &'static str = "Lowlight";
+    type Input = Input;
+
+    fn register(world: &mut World) {
+        das_physics::register(world);
+        das_movement::register(world);
+        das_combat::register(world);
+        world.register::<Player>();
+        world.register::<Score>();
+        world.register::<View>();
+        world.register::<Building>();
+        world.register::<Well>();
+        world.register::<InRoom>();
+        world.register::<Team>();
+        world.register::<Match>();
+        world.register::<Fell>();
+        world.register::<Note>();
+    }
+
+    fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {
+        Self::act_all(world, &[(player, *input)], seconds);
+    }
+
+    fn act_all(world: &mut World, acts: &[(Entity, Input)], seconds: f32) {
+        let oversees = |world: &World, who| world.get::<Player>(who).is_some_and(|player| player.oversees);
+        let on_foot = |world: &World, who| world.has::<Legs>(who) && !oversees(world, who);
+        let walking = acts.iter().filter(|(who, _)| on_foot(world, *who));
+        let wishes: Vec<_> = walking.map(|(who, input)| (*who, wish_of(input))).collect();
+        walk_all(world, &wishes, seconds);
+        for (player, input) in acts {
+            let player = *player;
+            if input.order != 0 {
+                world.tell(Order { player, order: input.order, target: input.target, point: input.point });
+            }
+            if on_foot(world, player) {
+                operate(world, player, &trigger_of(input), seconds);
+            } else if oversees(world, player) {
+                look_down(world, player, input, seconds);
+            }
+        }
+    }
+}
+
+fn wish_of(input: &Input) -> Wish {
+    let pressed = |button| input.buttons & button != 0;
+    Wish {
+        right: input.right,
+        ahead: input.ahead,
+        look_left: input.look_left,
+        look_up: input.look_up,
+        jump: pressed(button::JUMP),
+        run: pressed(button::RUN),
+        crouch: pressed(button::CROUCH),
+        ..Wish::default()
+    }
+}
+
+fn trigger_of(input: &Input) -> Trigger {
+    let pressed = |button| input.buttons & button != 0;
+    let second = pressed(button::SECOND);
+    Trigger {
+        fire: pressed(button::FIRE) || second,
+        reload: pressed(button::RELOAD),
+        choose: if second { 2 } else { input.choose },
+        seen: input.seen,
+    }
+}
+
+/// Moves the view over the map. Faster from higher up.
+fn look_down(world: &mut World, player: Entity, input: &Input, seconds: f32) {
+    let Some(mut view) = world.get_mut::<View>(player) else { return };
+    let way = Vec3::new(input.right, 0.0, -input.ahead).shortened_to(1.0);
+    let at = view.at + (way * (view.high * 1.2 * seconds)).wide();
+    let edge = f64::from(kinds::EDGE);
+    view.at = DVec3::new(at.x.clamp(-edge, edge), 0.0, at.z.clamp(-edge, edge));
+    view.high = (view.high * (1.0 - input.look_up.clamp(-1.0, 1.0) * 0.1)).clamp(12.0, 45.0);
+}
+
+/// Where an overseer sees the map from: high up, looking down and a little north.
+pub fn overseer_eye(view: &View, place: Entity) -> Spot {
+    let tilt = 1.12_f32;
+    let back = view.high * das_math::cos(tilt) / das_math::sin(tilt);
+    let at = view.at + DVec3::new(0.0, f64::from(view.high), f64::from(back));
+    Spot { at, place, turn: Quat::around(Vec3::X, -tilt) }
+}
+
+pub fn side_of(world: &World, who: Entity) -> u32 {
+    world.get::<das_combat::Side>(who).map_or(0, |side| side.number)
+}
+
+pub fn enemy(side: u32) -> u32 {
+    if side == WARDENS { BROOD } else { WARDENS }
+}

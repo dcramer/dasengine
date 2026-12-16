@@ -1,0 +1,101 @@
+# Plays in a browser that is already open: presses keys, moves the mouse and takes pictures of the whole page.
+param([string]$folder, [string]$steps)
+$ErrorActionPreference = 'Stop'
+$file = Join-Path $folder 'DevToolsActivePort'
+for ($i = 0; $i -lt 100 -and -not (Test-Path $file); $i++) { Start-Sleep -Milliseconds 100 }
+$port = (Get-Content $file)[0]
+$page = (Invoke-RestMethod "http://127.0.0.1:$port/json/list") | Where-Object { $_.type -eq 'page' } | Select-Object -First 1
+$socket = New-Object Net.WebSockets.ClientWebSocket
+$none = [Threading.CancellationToken]::None
+$socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $none).Wait()
+$script:number = 0
+$buffer = New-Object byte[] 1048576
+
+function Ask([string]$method, $what) {
+    $script:number++
+    $text = @{ id = $script:number; method = $method; params = $what } | ConvertTo-Json -Compress -Depth 6
+    $bytes = [Text.Encoding]::UTF8.GetBytes($text)
+    $socket.SendAsync((New-Object ArraySegment[byte] (, $bytes)), 'Text', $true, $none).Wait()
+    while ($true) {
+        $all = New-Object IO.MemoryStream
+        do {
+            $part = $socket.ReceiveAsync((New-Object ArraySegment[byte] (, $buffer)), $none).Result
+            $all.Write($buffer, 0, $part.Count)
+        } while (-not $part.EndOfMessage)
+        $answer = [Text.Encoding]::UTF8.GetString($all.ToArray())
+        if ($answer.StartsWith("{`"id`":$($script:number),")) {
+            if ($answer.Contains('"error":')) { throw "$method : $answer" }
+            return $answer
+        }
+    }
+}
+
+$script:x = 800; $script:y = 450
+function Mouse([string]$type, [string]$button, [int]$held) {
+    Ask 'Input.dispatchMouseEvent' @{ type = $type; x = $script:x; y = $script:y; button = $button; buttons = $held; clickCount = 1 } | Out-Null
+}
+$script:held = 0
+$codes = '^(Key[A-Z]|Digit[0-9]|F[0-9]+|Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Tab|Backspace|(Shift|Control|Alt)(Left|Right)|Mouse[0-2])$'
+# A key or a mouse button that goes down or up.
+function Key([bool]$down, [string]$code) {
+    if ($code -cnotmatch $codes) { throw "'$code' is no key. Keys are called KeyW, Digit1, Space, ShiftLeft, Mouse0 and so on" }
+    if ($code -match '^Mouse') {
+        $button = @('left', 'middle', 'right')[[int]$code.Substring(5)]
+        $bit = @(1, 4, 2)[[int]$code.Substring(5)]
+        $script:held = if ($down) { $script:held -bor $bit } else { $script:held -band -bnot $bit }
+        Mouse $(if ($down) { 'mousePressed' } else { 'mouseReleased' }) $button $script:held
+        return
+    }
+    $key = $code -replace '^Key|^Digit', ''
+    Ask 'Input.dispatchKeyEvent' @{ type = $(if ($down) { 'keyDown' } else { 'keyUp' }); code = $code; key = $key.ToLower() } | Out-Null
+}
+
+foreach ($step in $steps.Split(';')) {
+    $words = $step.Trim() -split '\s+'
+    switch ($words[0]) {
+        '' { }
+        # Begins before the first picture, for what a page asks before it lets anybody in.
+        'early' { }
+        'wait' { Start-Sleep -Milliseconds ([int]([double]::Parse($words[1], [Globalization.CultureInfo]::InvariantCulture) * 1000)) }
+        'click' { Mouse 'mousePressed' 'left' 1; Mouse 'mouseReleased' 'left' 0 }
+        'press' { foreach ($code in $words[1..9]) { if ($code) { Key $true $code; Start-Sleep -Milliseconds 40; Key $false $code } } }
+        'down' { foreach ($code in $words[1..9]) { if ($code) { Key $true $code } } }
+        'up' { foreach ($code in $words[1..9]) { if ($code) { Key $false $code } } }
+        'look' {
+            # In small steps, as a hand would.
+            for ($i = 0; $i -lt 12; $i++) {
+                $script:x += [int]$words[1] / 12; $script:y += [int]$words[2] / 12
+                Mouse 'mouseMoved' 'none' $script:held
+                Start-Sleep -Milliseconds 8
+            }
+        }
+        'point' { $script:x = [int]$words[1]; $script:y = [int]$words[2]; Mouse 'mouseMoved' 'none' $script:held }
+        'do' {
+            $what = ($words[1..9] | Where-Object { $_ }) -join ' '
+            $code = "document.querySelector('[data-do=`"$what`"]').click()"
+            Ask 'Runtime.evaluate' @{ expression = $code; userGesture = $true } | Out-Null
+        }
+        'fill' {
+            $name, $value = $words[1] -split '=', 2
+            $code = "(() => { const it = document.querySelector('input[name=`"$name`"], input[data-keep=`"$name`"]'); it.value = '$value'; it.dispatchEvent(new Event('input', { bubbles: true })) })()"
+            Ask 'Runtime.evaluate' @{ expression = $code } | Out-Null
+        }
+        'reload' { Ask 'Page.reload' @{} | Out-Null; Start-Sleep -Seconds 1 }
+        'tell' {
+            # A command for the running game, as in: cargo das edit ... The word me stands for this player.
+            $address = ([Uri]$page.url).GetLeftPart('Authority') + '/command'
+            $me = (Ask 'Runtime.evaluate' @{ expression = 'document.documentElement.dataset.me' }) -replace '.*"value":"(e[^"]*)".*', '$1'
+            $what = ($words[1..40] | Where-Object { $_ } | ForEach-Object { if ($_ -eq 'me') { $me } else { $_ } }) -join ' '
+            $told = Invoke-RestMethod -Uri $address -Method Post -Headers @{ 'X-Das-Tool' = '1' } -Body $what
+            Write-Output "told $told"
+        }
+        'shot' {
+            $answer = Ask 'Page.captureScreenshot' @{ format = 'png' }
+            $start = $answer.IndexOf('"data":"') + 8
+            $data = $answer.Substring($start, $answer.IndexOf('"', $start) - $start)
+            [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
+            Write-Output "shot $($words[1])"
+        }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, reload, tell, shot" }
+    }
+}

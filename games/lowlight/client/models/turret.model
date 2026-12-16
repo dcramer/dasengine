@@ -1,0 +1,25 @@
+# A turret on three feet. 0.9 x 1.5 x 0.9 metres. The head turns and points to -Z.
+fine 0.017
+paint base  0.55 0.57 0.56 rough 0.5 material worn
+paint dark  0.20 0.21 0.23 rough 0.5 material worn
+paint band  0.85 0.50 0.12 rough 0.5 material worn
+paint steel 0.42 0.44 0.46 rough 0.30 metal 1 material brushed
+paint light 0.45 0.85 1.00 glow 6
+bone root at 0 0 0
+bone head in root at 0 1.16 0
+tube root dark from 0 0.30 0 to 0 1.02 0 thick 0.095 round 0.02
+limb root dark from 0 0.52 0 to 0 0.05 -0.38 thick 0.060 0.040 blend 0.05
+both limb root dark from 0 0.52 0 to 0.33 0.05 0.20 thick 0.060 0.040 blend 0.05
+box root band at 0 0.03 -0.38 size 0.17 0.06 0.17 round 0.02
+both box root band at 0.33 0.03 0.20 size 0.17 0.06 0.17 round 0.02
+tube root base from 0 0.88 0 to 0 1.00 0 thick 0.17 round 0.03
+box head base at 0 1.19 0.02 size 0.34 0.32 0.46 round 0.07
+both box head base at 0.23 1.18 -0.02 size 0.13 0.22 0.34 round 0.04
+both tube head steel from 0.23 1.18 -0.15 to 0.23 1.18 -0.55 thick 0.030 round 0.006
+both tube head steel from 0.23 1.18 -0.42 to 0.23 1.18 -0.58 thick 0.042 round 0.01
+both cut tube head dark from 0.23 1.18 -0.54 to 0.23 1.18 -0.64 thick 0.022
+cut ball head dark at 0 1.24 -0.22 size 0.20 0.13 0.12
+ball head light at 0 1.24 -0.19 size 0.11 0.085 0.08
+box head dark at 0 1.38 0.10 size 0.18 0.10 0.22 round 0.03
+tube head steel from 0.05 1.40 0.14 to 0.05 1.52 0.14 thick 0.008
+spot muzzle in head at 0 1.18 -0.62

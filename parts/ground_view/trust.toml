@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Unreal's landscape and Nanite, Space Engineers 2, No Man's Sky"
+measure = "time to make one piece, time to choose the pieces of a picture, pieces and memory for a whole small planet"
+target = "under 8 ms, 1 ms, 700 pieces"
+latest = "7.3 ms, 0.31 ms, 659 pieces and 120 MB before indices were halved on the graphics card, on one core of a desktop PC in WSL2, 2026-12-15"
+
+[promises]
+repeatable = ["a_hole_is_seen_two_pictures_later"]
+correct = ["a_fall_has_mist_only_near_the_eye_and_never_stands_still", "no_two_pieces_of_a_planet_have_the_same_number", "there_are_no_holes_between_pieces", "there_are_no_holes_from_space", "what_is_seen_is_what_is_stood_on", "what_grows_is_seen_where_people_bump_into_it", "scans_take_the_place_of_stand_ins_and_stand_on_the_ground", "grass_stays_short_beside_a_log_and_does_not_grow_through_it", "sky_and_sea_belong_to_the_land_around_the_eye"]
+survives_bad_input = ["damaged_orders_are_explained", "damaged_orders_for_plants_and_grass_end_in_an_error_or_a_mesh"]
+explains_itself = ["damaged_orders_are_explained", "mistakes_in_looks_are_explained"]
+budget = ["budget_ground_view"]
+bends = ["walking_and_flying_away_leaves_nothing_behind", "woods_go_away_when_nobody_is_there"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only shows what das_ground knows"

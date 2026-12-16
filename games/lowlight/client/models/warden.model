@@ -1,0 +1,82 @@
+# A warden: a person in a heavy cold-weather suit with a lamp on the shoulder. 1.86 metres tall. Faces -Z.
+fine 0.016
+paint cloth  0.30 0.33 0.36 rough 0.85 material cloth
+paint dark   0.16 0.17 0.19 rough 0.7  material rubber
+paint plate  0.66 0.68 0.66 rough 0.45 material worn
+paint band   0.85 0.45 0.12 rough 0.5  material worn
+paint steel  0.55 0.56 0.58 rough 0.35 metal 1 material brushed
+paint glass  0.05 0.07 0.09 rough 0.08
+paint lamp   0.75 0.90 1.00 glow 5
+
+bone hips at 0 1.00 0
+bone spine in hips at 0 1.12 0.01
+bone chest in spine at 0 1.30 0.02
+bone neck in chest at 0 1.55 0.01
+bone head in neck at 0 1.62 0
+both bone arm in chest at 0.215 1.475 0.02
+both bone fore in arm at 0.4212 1.276 0.03
+both bone hand in fore at 0.596 1.083 0.0
+both bone leg in hips at 0.105 0.97 0
+both bone shin in leg at 0.115 0.53 -0.01
+both bone foot in shin at 0.12 0.10 0.03
+
+# Trunk.
+ball hips cloth at 0 1.00 0.01 size 0.36 0.26 0.27
+limb spine cloth from 0 1.05 0.01 to 0 1.25 0.02 thick 0.145 0.155 blend 0.08
+limb chest cloth from -0.09 1.40 0.02 to 0.09 1.40 0.02 thick 0.155 0.155 blend 0.10
+both limb chest cloth from 0.07 1.47 0.02 to 0.19 1.475 0.02 thick 0.09 0.085 blend 0.06
+limb neck cloth from 0 1.50 0.02 to 0 1.62 0.01 thick 0.075 0.07 blend 0.05
+ring neck dark at 0 1.545 0.005 radius 0.095 thick 0.028 turn 8 0 0 blend 0.01
+
+# Armour: chest, back, belly, hips.
+box chest plate at 0 1.39 -0.115 size 0.33 0.24 0.13 round 0.05
+cut box chest dark at 0 1.39 -0.185 size 0.018 0.26 0.02 round 0.004
+cut box chest dark at 0 1.335 -0.185 size 0.36 0.012 0.02 round 0.003
+both box chest dark at 0.10 1.265 -0.13 size 0.12 0.085 0.06 round 0.015
+box chest band at 0.10 1.455 -0.165 size 0.09 0.035 0.03 round 0.008
+box chest plate at 0 1.36 0.185 size 0.30 0.36 0.12 round 0.035
+both tube chest steel from 0.075 1.19 0.225 to 0.075 1.50 0.225 thick 0.055 round 0.03
+box chest dark at 0 1.40 0.27 size 0.16 0.10 0.04 round 0.012
+limb hips dark from -0.07 1.03 0.012 to 0.07 1.03 0.012 thick 0.128 0.128 blend 0.01
+box hips plate at 0 0.985 -0.14 size 0.12 0.08 0.04 round 0.012
+both box hips dark at 0.175 0.955 0.01 size 0.07 0.13 0.13 round 0.02
+both box hips cloth at 0.09 0.985 0.135 size 0.11 0.10 0.08 round 0.02
+
+# Helmet.
+ball head plate at 0 1.725 0.01 size 0.245 0.27 0.285
+box head plate at 0 1.665 -0.045 size 0.18 0.13 0.18 round 0.05 blend 0.03
+cut ball head glass at 0 1.735 -0.165 size 0.235 0.125 0.16
+ball head glass at 0 1.733 -0.055 size 0.205 0.12 0.17
+both tube head dark from 0.105 1.725 0.02 to 0.142 1.725 0.02 thick 0.045 round 0.012
+both tube head steel from 0.045 1.635 -0.12 to 0.055 1.625 -0.165 thick 0.028 round 0.008
+box head band at 0 1.853 0.01 size 0.035 0.03 0.2 round 0.012
+
+# Lamp on the left shoulder.
+box chest dark at -0.19 1.585 -0.02 size 0.075 0.06 0.10 round 0.014
+tube chest lamp from -0.19 1.585 -0.066 to -0.19 1.585 -0.079 thick 0.024 round 0.004
+
+# Arms.
+both limb arm cloth from 0.215 1.475 0.02 to 0.4212 1.276 0.03 thick 0.073 0.058 blend 0.03
+both limb fore cloth from 0.4212 1.276 0.03 to 0.5767 1.106 0.005 thick 0.057 0.045 blend 0.03
+both ball arm plate at 0.238 1.494 0.02 size 0.16 0.17 0.19 turn 0 0 40
+both box arm band at 0.3109 1.516 0.02 size 0.03 0.05 0.09 round 0.012 turn 0 0 40
+both ball fore plate at 0.431 1.291 0.055 size 0.11 0.12 0.10 turn 0 0 40
+both limb fore plate from 0.4792 1.233 0.018 to 0.5609 1.145 0.004 thick 0.057 0.052
+both ball hand dark at 0.6175 1.062 -0.01 size 0.075 0.10 0.095 turn 0 0 40
+both limb hand dark from 0.6367 1.046 -0.025 to 0.6661 0.9919 -0.045 thick 0.026 0.018 blend 0.03
+both limb hand dark from 0.6367 1.046 0.015 to 0.6676 0.9932 -0.005 thick 0.026 0.018 blend 0.03
+both limb hand dark from 0.5941 1.062 -0.045 to 0.6125 1.012 -0.065 thick 0.02 0.015 blend 0.02
+
+# Legs.
+both limb leg cloth from 0.105 0.95 0 to 0.115 0.53 -0.01 thick 0.098 0.072 blend 0.05
+both limb shin cloth from 0.115 0.53 -0.01 to 0.12 0.12 0.03 thick 0.070 0.055 blend 0.03
+both box leg plate at 0.125 0.76 -0.075 size 0.13 0.24 0.06 round 0.025 turn 3 0 0
+both ball shin plate at 0.117 0.53 -0.055 size 0.125 0.14 0.09
+both box shin plate at 0.119 0.335 -0.05 size 0.11 0.24 0.07 round 0.03 turn -4 0 0
+both limb foot dark from 0.12 0.075 0.055 to 0.128 0.055 -0.115 thick 0.062 0.05 blend 0.03
+both box foot dark at 0.124 0.018 -0.025 size 0.115 0.036 0.30 round 0.014
+both limb shin dark from 0.12 0.20 0.025 to 0.12 0.11 0.035 thick 0.072 0.068 blend 0.02
+
+both spot palm in hand at 0.6226 1.047 -0.03
+spot eyes in head at 0 1.74 -0.10
+spot lamp in chest at -0.19 1.585 -0.09

@@ -1,0 +1,128 @@
+# Worlds
+
+## Places
+
+A **place** is anything you can be inside or on that moves as a whole: a planet, a ship, a lift. Everything has a `Spot`: which place it is in, and where in that place. So walking in a turning ship is the same as walking in a house, and nothing shakes far from the centre.
+
+- "Down" comes from the place. Never assume `-Y`.
+- To compare two things, use `das_place::offset(world, &from, &to)`. It is the way from one to the other, also when they are in different places. Comparing `at` alone is wrong as soon as somebody stands in a lift.
+- `world.only::<Place>()` finds the first of several. Give the one you mean a component of its own, and look for that.
+- Positions are `DVec3`, 64-bit. Everything that is close together can be `Vec3`.
+
+### A lift
+
+It is a place, with a floor, and with the space in which people come along:
+
+```rust games/rooms/server/src/lib.rs
+let lift = world.spawn((
+    Spot { at: DVec3::new(9.0, 0.0, 6.0), place: yard, ..Spot::default() },
+    earth,
+    Inside { low: Vec3::new(-1.5, 0.0, -1.5), high: Vec3::new(1.5, 3.0, 1.5), ..Inside::default() },
+    Lift::default(),
+));
+let steel = Shape { lines: 0.5, roughness: 0.4, ..paint(0.3, 0.42, 0.5) };
+solid(world, lift, [0.0, 0.1, 0.0], [3.0, 0.2, 3.0], steel);
+```
+
+A rule sets `Place.velocity`, or `spin` for what turns. At the end of `tick`, one call moves all places:
+
+```rust games/rooms/server/src/lib.rs
+// Last, so that everyone who acted in this tick did so where they saw the lift.
+move_places(world, seconds);
+```
+
+Whoever steps in comes along. A place that comes down does not stop for people under it, and they would end up on top. So `steer_lifts` in Rooms turns back in time.
+
+## Ready-made parts
+
+| You want | Part | See it in |
+|---|---|---|
+| Walking, stairs, walls and ceilings, floating, swimming | `parts/movement` | Every sample. Lifts and turning rooms: Rooms |
+| Weapons, hits, explosions, health | `parts/combat` | Lowlight |
+| Sides that only know what they have seen | `parts/sight` | Lowlight |
+| Bots that find their way | `parts/paths` | Lowlight |
+| Ships and buildings made of parts, that break | `parts/machines`, `parts/machine_view` | Farreach |
+| Land and planets: hills, caves, seas, rivers, digging | `parts/ground`, `parts/ground_view` | Farreach |
+| Trees, bushes, ferns, stones, grass | `parts/plants` | Farreach |
+| Clouds, rain, wind | `parts/weather` | Farreach |
+| Animals in herds | `parts/herds` | Farreach |
+
+Each begins with a page about what it needs and what you call in each tick. Read it with `cargo doc --open -p das_movement`, or at the top of its `src/lib.rs`. Most need three things:
+
+1. `das_x::register(world)` in `Game::register`.
+2. `das_x::prepare(world)` in `Game::prepare`, if it has one.
+3. A call in `Rules::tick`.
+
+## A planet
+
+Land is a text of a few hundred bytes. Both sides work out the same ground from it.
+
+```text
+radius 700
+seed 11
+sea 0
+hills scale 420 height 34 rough 0.42
+caves scale 58 height 3.1 depth 28 share 0.15 parts 220
+flat at 0 700 0 reach 120 height 7
+river at 260 640 -60 wide 9 deep 1.8
+
+matter 1                                 // rock
+matter 6 slope 0 33 below -6 0.35        // grass, where it is not too steep
+look 1 color 0.44 0.42 0.39 rough 0.88 surface rock
+look 6 color 0.27 0.36 0.14 rough 0.95 surface grass
+```
+
+Look at it before you build anything on it:
+
+```sh
+cargo das shot ground=games/farreach/shared/ground/moss.ground
+```
+
+An unknown word, or a river that cannot reach the sea, gives an error that says what to do.
+
+`lake at -150 660 -150 wide 75 deep 6` makes a lake. It stands a little below the lowest point around it. A river that starts
+in it flows out of it, and one that comes near ends in it. `falls 7` at the end of a line with `river` makes waterfalls of
+about 7 metres.
+
+`das_ground_view::spray` draws the mist at their feet, and says where they roar. `games/farreach/client/src/lib.rs` shows
+how to give that a sound.
+
+On the server, read the recipe and put it on a place:
+
+```rust games/farreach/server/src/lib.rs
+let planet = world.spawn((spot, place, inside, extent, day, Planet {}, Everywhere {}));
+recipe.put(world, planet);
+```
+
+To put something on the ground, ask where that is:
+
+```rust games/farreach/server/src/lib.rs
+das_ground::prepare(world);
+let lands = world.derived::<das_ground::Lands>();
+if let Some(land) = lands.of(planet) {
+    let ground = land.first_surface(what.ship * f64::from(radius));
+```
+
+In the browser, the ground is made on other threads. That needs these two in the view:
+
+```rust games/farreach/client/src/lib.rs
+fn help(order: &[u8]) -> Result<Packed, String> {
+    das_ground_view::help(order)
+}
+
+fn made(&mut self, mesh: MeshId) {
+    self.ground.made(mesh);
+}
+```
+
+and this in `show`:
+
+```rust games/farreach/client/src/lib.rs
+self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
+```
+
+## Limits today
+
+- Digging does not lead a river elsewhere. A lake is round with an uneven shore.
+- Land that can be dug cannot move through space quickly, as an asteroid would.
+- One world runs in one server program.

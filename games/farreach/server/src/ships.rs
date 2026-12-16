@@ -1,0 +1,76 @@
+//! Ships: their working parts, and what they do when nobody flies them.
+
+use das_entity::{Entity, World};
+use das_forces::Driven;
+use das_game::Lamp;
+use das_machines::{Machine, Machines, Part, PartOf};
+use das_math::{Quat, Vec3};
+use das_place::Spot;
+use farreach_shared::{Helm, Pilot, fly, kinds};
+use std::collections::BTreeSet;
+
+/// Adds the working parts of a new machine: helms and lamps.
+pub fn fit_out(world: &mut World, machine: Entity) {
+    let ids: Vec<u32> = world.list::<Part>(machine).iter().map(|part| part.id).collect();
+    ids.into_iter().for_each(|id| fit(world, machine, id));
+    find_ships(world);
+}
+
+/// Adds what works in one part.
+pub fn fit(world: &mut World, machine: Entity, id: u32) {
+    let machines = world.refresh::<Machines>();
+    let Some(built) = machines.of(machine) else { return };
+    let Some((part, (at, turn))) =
+        built.part(id).and_then(|part| Some((part, built.spot_of(&machines, part)?)))
+    else {
+        return;
+    };
+    let spot = Spot { at: at.wide(), turn, place: machine };
+    match part.kind {
+        kinds::HELM => {
+            world.spawn((spot, PartOf { part: id }, Helm {}));
+        }
+        kinds::LAMP => {
+            let lamp =
+                Lamp { color: Vec3::new(1.0, 0.86, 0.66), strength: 14.0, reach: 11.0, ..Lamp::default() };
+            world.spawn((spot, PartOf { part: id }, lamp));
+        }
+        _ => {}
+    }
+}
+
+/// Whatever floats and has a helm can be flown.
+pub fn find_ships(world: &mut World) {
+    let with_helm: BTreeSet<Entity> =
+        world.view::<(&Helm, &Spot)>().map(|(_, (_, spot))| spot.place).collect();
+    for ship in with_helm {
+        let floats = world.get::<Machine>(ship).is_some_and(|machine| !machine.anchored);
+        if floats && !world.has::<Driven>(ship) {
+            world.insert(ship, Driven::default());
+        }
+    }
+}
+
+/// Ships that nobody flies come to a stop.
+pub fn rest(world: &mut World, seconds: f32) {
+    let flown: BTreeSet<Entity> = world
+        .view::<&Pilot>()
+        .filter_map(|(player, _)| fly::flies(world, player))
+        .map(|(ship, _)| ship)
+        .collect();
+    let idle: Vec<Entity> =
+        world.view::<&Driven>().map(|(ship, _)| ship).filter(|s| !flown.contains(s)).collect();
+    for ship in idle {
+        let slow = |v: Vec3| v.length() < 0.02;
+        let still = world.get::<Driven>(ship).is_some_and(|driven| slow(driven.velocity));
+        let still = still && world.get::<das_place::Place>(ship).is_some_and(|place| slow(place.spin));
+        if still {
+            let old = world.get_or_default::<Driven>(ship);
+            if old.drives() {
+                world.insert(ship, Driven { force: Vec3::ZERO, twist: Vec3::ZERO, ..old });
+            }
+        } else {
+            fly::drive(world, ship, Quat::NONE, Vec3::ZERO, Vec3::ZERO, seconds);
+        }
+    }
+}

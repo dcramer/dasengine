@@ -1,0 +1,21 @@
+# A power box with a coil behind a grille. 1.2 x 1.8 x 0.5 metres. Its front faces -Z.
+fine 0.02
+paint base  0.40 0.43 0.42 rough 0.5 material panels
+paint dark  0.18 0.19 0.21 rough 0.5 material worn
+paint band  0.85 0.62 0.10 rough 0.5 material worn
+paint steel 0.50 0.52 0.54 rough 0.32 metal 1 material brushed
+paint light 1.00 0.85 0.45 glow 5
+box root dark at 0 0.06 0 size 1.16 0.12 0.48 round 0.02
+box root base at 0 0.92 0.02 size 1.20 1.66 0.44 round 0.05
+cut box root dark at -0.22 1.10 -0.20 size 0.56 0.92 0.26 round 0.03
+tube root light from -0.22 0.72 -0.12 to -0.22 1.48 -0.12 thick 0.07 round 0.02
+ring root steel at -0.22 0.80 -0.12 radius 0.10 thick 0.022
+ring root steel at -0.22 0.93 -0.12 radius 0.10 thick 0.022
+ring root steel at -0.22 1.06 -0.12 radius 0.10 thick 0.022
+ring root steel at -0.22 1.19 -0.12 radius 0.10 thick 0.022
+ring root steel at -0.22 1.32 -0.12 radius 0.10 thick 0.022
+box root band at 0.34 1.36 -0.21 size 0.34 0.26 0.03 round 0.01
+box root dark at 0.34 0.98 -0.21 size 0.34 0.34 0.04 round 0.012
+limb root band from 0.34 0.94 -0.23 to 0.34 1.06 -0.29 thick 0.020 0.026
+cut box root light at 0.34 0.70 -0.205 size 0.28 0.035 0.04 round 0.01
+both tube root steel from 0.42 1.70 0.05 to 0.42 1.84 0.05 thick 0.05 round 0.01

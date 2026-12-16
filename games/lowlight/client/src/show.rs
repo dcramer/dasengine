@@ -1,0 +1,734 @@
+//! Turns what the world says into a picture and into sound.
+
+use crate::{
+    LowlightView,
+    effects::{AMBER, Effects, RED},
+    figures::{Ground, Now, blow},
+    hands::Moves,
+    kit::draw,
+};
+use das_client::{Heard, Page, Session};
+use das_combat::{Aim, Arms, Fired, Health, Impact, Projectile, path_of, weapon};
+use das_entity::{Entity, World};
+use das_game::{Lamp, material};
+use das_math::{DVec3, Quat, Vec3, sin};
+use das_motion::Pose;
+use das_movement::{Legs, Walker};
+use das_physics::{Space, What, layer};
+use das_place::Spot;
+use das_render::{Body, Item, Light, PuffKind, Scene};
+use lowlight_shared::{
+    BROOD, Building, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
+};
+
+const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
+/// Lamps on people besides our own that light the world around them.
+const MOST_LAMPS: usize = 5;
+
+/// How things were in the last picture, to notice changes.
+#[derive(Default)]
+pub struct Before {
+    health: f32,
+    weapon: u32,
+    reload_part: f32,
+    air: f32,
+    fall: f32,
+    lit: Option<bool>,
+    /// Steps of our own body, which nobody draws.
+    walked: f32,
+    /// How badly we were hurt just now, from 0 to 1.
+    pub hurt: f32,
+    /// Seconds since we hit something, and since we killed something.
+    pub hit: f32,
+    pub killed: f32,
+}
+
+/// Plays sounds as they are heard from the eye.
+struct Ears<'a> {
+    page: &'a mut Page,
+    eye: Spot,
+    space: Option<&'a Space>,
+    world: &'a World,
+}
+
+impl Ears<'_> {
+    fn heard(&self, at: DVec3, loud: f32) -> Heard {
+        let way = (self.eye.at - at).narrow();
+        let from = Spot { at, place: self.eye.place, turn: Quat::NONE };
+        // A little short of the ear and of the source, which may touch a wall.
+        let start = Spot { at: at + (way.direction_or(Vec3::Y) * 0.3).wide(), ..from };
+        let solid = What::layers(layer::SOLID);
+        let behind = way.length() > 0.8
+            && self.space.is_some_and(|space| space.ray(self.world, &start, way * 0.9, solid).is_some());
+        let (dull, loud) = if behind { (0.62, loud * 0.6) } else { (0.0, loud) };
+        Heard { loud, dull, ..Heard::from(self.eye.turn.inverse().turn(-way)) }
+    }
+
+    fn play(&mut self, name: &str, at: DVec3, loud: f32) {
+        let heard = self.heard(at, loud);
+        self.page.play(name, heard);
+    }
+
+    fn own(&mut self, name: &str, loud: f32) {
+        self.page.play(name, Heard { loud, ..Heard::default() });
+    }
+
+    fn keep(&mut self, who: Entity, name: &str, at: DVec3, loud: f32) {
+        if at.distance(self.eye.at) < 34.0 {
+            let heard = self.heard(at, loud);
+            self.page.keep_playing(who.to_bits() as u32, name, heard);
+        }
+    }
+}
+
+fn sound_of(weapon: u32) -> &'static str {
+    match weapon {
+        kinds::RIFLE => "rifle",
+        kinds::PISTOL => "pistol",
+        kinds::SHOTGUN => "shotgun",
+        kinds::LAUNCHER => "launcher",
+        kinds::TURRET_GUN => "turret",
+        kinds::BITE => "bite",
+        kinds::LEAP => "leap",
+        kinds::SPIT => "spit",
+        kinds::MEND => "mist",
+        kinds::SMASH => "smash",
+        kinds::CHARGE => "roar",
+        kinds::SPIKES => "spike",
+        _ => "",
+    }
+}
+
+fn is_gun(weapon: u32) -> bool {
+    matches!(weapon, kinds::RIFLE | kinds::PISTOL | kinds::SHOTGUN | kinds::TURRET_GUN)
+}
+
+impl LowlightView {
+    pub(crate) fn show_world(
+        &mut self,
+        session: &Session<Lowlight>,
+        now: f64,
+        seconds: f32,
+        eye: &Spot,
+        scene: &mut Scene,
+        page: &mut Page,
+    ) {
+        if self.kit.is_none() {
+            return;
+        }
+        let (world, me) = (&session.world, session.me);
+        let space = world.derived_before::<Space>();
+        let place = eye.place;
+        let ground = |from: DVec3, to: DVec3| {
+            let start = Spot { at: from, place, turn: Quat::NONE };
+            let way = (to - from).narrow();
+            let hit = space.as_ref()?.ray(world, &start, way, What::layers(layer::SOLID))?;
+            Some((from + (way * hit.part).wide(), hit.normal))
+        };
+        let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world };
+        let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
+        if above {
+            open_roof(scene, eye);
+        }
+        self.show_people(session, now, seconds, eye, scene, &mut ears, &ground);
+        self.show_buildings(session, now, seconds, eye, scene, &mut ears);
+        self.hear_news(session, eye, &mut ears, space.as_deref());
+        self.show_projectiles(session, now, eye, scene);
+        self.show_self(session, seconds, eye, scene, &mut ears);
+        if above {
+            self.show_plan(world, eye, scene);
+        }
+        if let Some(kit) = &self.kit {
+            self.figures.fall_on(kit, seconds, &ground, eye.at, scene);
+        }
+        self.effects.show(seconds, eye.at, scene);
+        self.adapt(world, me, seconds, above, scene);
+        self.show_air(world, eye, seconds, &mut ears);
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "each is another part of the picture")]
+    fn show_people(
+        &mut self,
+        session: &Session<Lowlight>,
+        now: f64,
+        seconds: f32,
+        eye: &Spot,
+        scene: &mut Scene,
+        ears: &mut Ears,
+        ground: Ground,
+    ) {
+        let Some(kit) = &self.kit else { return };
+        let (world, me) = (&session.world, session.me);
+        let mine = side_of(world, me);
+        let mut lamps: Vec<(f32, Light)> = Vec::new();
+        let mut aimed = (0.985_f32, 0.0);
+        for (who, (player, walker, legs, arms)) in world.view::<(&Player, &Walker, &Legs, &Arms)>() {
+            if who == me || player.oversees || !world.has::<Health>(who) {
+                continue;
+            }
+            let Some(spot) = session.shown(who, now) else { continue };
+            let away = (spot.at - eye.at).narrow();
+            // Shots are judged as they were seen, so the server must know which moment that was.
+            let along = away.direction_or(Vec3::X).dot(eye.turn.forward());
+            if along > aimed.0
+                && let Some(tick) = session.shown_tick(who)
+            {
+                aimed = (along, tick);
+            }
+            let now = Now { spot, walker: *walker, legs, arms: *arms };
+            let kind = player.kind;
+            let landed = self.figures.advance(kit, who, kind, &now, seconds, ground);
+            for at in landed {
+                let speed = (walker.velocity.length() / 5.0).clamp(0.25, 1.3);
+                match kind {
+                    kinds::BRUTE => {
+                        ears.play("stomp", at, 0.9 * speed);
+                        self.effects.dust(at, 0.7 * speed);
+                    }
+                    kinds::WARDEN => ears.play("step", at, 0.55 * speed),
+                    _ => ears.play("claw", at, 0.45 * speed),
+                }
+            }
+            // The brood senses warm bodies.
+            let warm = mine == BROOD && side_of(world, who) == WARDENS;
+            let tint = if warm { Vec3::new(1.5, 1.05, 0.8) } else { WHITE };
+            self.figures.draw(kit, scene, who, eye.at, tint);
+            if kind == kinds::WARDEN && away.length() < 45.0 {
+                let turn = spot.turn * Quat::around(Vec3::X, walker.pitch);
+                let at = away + spot.turn.turn(Vec3::new(-0.19, 1.55 - walker.crouch * 0.4, -0.2));
+                lamps.push((away.length(), torch(who.to_bits() ^ 1 << 59, at, turn.forward(), 14.0)));
+            }
+            if arms.in_hand() == kinds::TORCH
+                && self.figures.get(who).is_some_and(crate::figures::Figure::works)
+            {
+                ears.keep(who, "torch", spot.at + DVec3::Y, 0.8);
+            }
+        }
+        self.seen = if aimed.1 > 0.0 { aimed.1 } else { f64::from(world.tick) };
+        lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (index, (_, lamp)) in lamps.into_iter().take(MOST_LAMPS).enumerate() {
+            scene.lights.push(Light { shadows: index < 2, ..lamp });
+        }
+    }
+
+    fn show_buildings(
+        &mut self,
+        session: &Session<Lowlight>,
+        now: f64,
+        seconds: f32,
+        eye: &Spot,
+        scene: &mut Scene,
+        ears: &mut Ears,
+    ) {
+        let Some(kit) = &self.kit else { return };
+        let world = &session.world;
+        for (who, (building, spot, health)) in world.view::<(&Building, &Spot, &Health)>() {
+            let Some(part) = kit.building(building.kind) else { continue };
+            let at = (spot.at - eye.at).narrow();
+            let (rig, brood) = (&part.rig, building.kind >= kinds::HEART);
+            let mut pose = Pose::rest(rig);
+            let beat_time = (now * 0.6667).fract() as f32 * 1.5;
+            let beat = blow(beat_time, 0.08, 0.3) + 0.6 * blow((beat_time - 0.32).max(0.0), 0.08, 0.3);
+            let mut scale = WHITE;
+            match building.kind {
+                kinds::TURRET | kinds::SPIKER => {
+                    let aim = world.get_or_default::<Aim>(who);
+                    pose.turn(rig, part.bone("head"), aim.turn);
+                }
+                kinds::PUMP if building.works => {
+                    let lift = sin((now * 1.3).fract() as f32 * std::f32::consts::TAU) * 0.10;
+                    pose.shift(rig, part.bone("head"), Vec3::Y * lift);
+                    ears.keep(who, "pump_loop", spot.at + DVec3::Y, 0.8);
+                }
+                kinds::CORE => ears.keep(who, "core_loop", spot.at + DVec3::Y, 0.9),
+                kinds::HEART | kinds::ROOT | kinds::WOMB => {
+                    pose.shift(rig, part.bone("beat"), Vec3::Y * (beat * 0.035));
+                    scale = WHITE + Vec3::new(1.0, 0.4, 1.0) * (beat * 0.018);
+                    if building.kind == kinds::HEART {
+                        ears.keep(who, "heart_loop", spot.at + DVec3::Y, 1.0);
+                    }
+                }
+                _ => {}
+            }
+            // It comes out of the ground while it is built. A plan is only light.
+            let plan = building.done < 0.02 && building.kind != kinds::POWER;
+            let up = if plan || building.kind == kinds::POWER { 1.0 } else { 0.25 + 0.75 * building.done };
+            let wide = if brood { 0.45 + 0.55 * building.done } else { 1.0 };
+            scale = Vec3::new(scale.x * wide, scale.y * up, scale.z * wide);
+            let hurt = 1.0 - (health.now / health.most.max(1.0)).clamp(0.0, 1.0);
+            let lives = building.done >= 1.0 && building.works;
+            let glow = match (plan, lives, brood) {
+                (true, ..) => 2.0,
+                (_, true, true) => 0.55 + beat * 0.9,
+                (_, true, false) => 1.0,
+                (_, false, true) => 0.35 * building.done,
+                (_, false, false) => 0.02,
+            };
+            let tint = if plan { Vec3::new(0.35, 0.65, 1.0) } else { WHITE * (1.0 - hurt * 0.35) };
+            let mesh = part.mesh_at(at.length() * 0.6);
+            let body =
+                Body { id: who.to_bits(), mesh, at, turn: spot.turn, scale, tint, glow, ..Body::default() };
+            draw(scene, body, pose.bones(rig));
+            let high = kinds::plan(building.kind).map_or(1.0, |plan| plan.size.y) * up;
+            let top = spot.at + DVec3::new(0.0, f64::from(high * 0.8), 0.0);
+            if building.kind == kinds::POWER && building.done < 1.0 {
+                if Effects::flicker(now + spot.at.x) > 0.97 {
+                    self.effects.chip(top, spot.turn.forward() * -1.0, 0.8);
+                }
+            } else if hurt > 0.55 && building.done >= 1.0 {
+                self.effects.steam(top, seconds, (hurt - 0.4) * 3.0);
+            }
+            if building.kind == kinds::CORE || building.kind == kinds::HEART {
+                let (color, strength) = if brood {
+                    (Vec3::new(1.0, 0.42, 0.16), 5.0 + beat * 9.0)
+                } else {
+                    (Vec3::new(0.45, 0.85, 1.0), 9.0)
+                };
+                scene.lights.push(Light {
+                    id: who.to_bits() ^ 1 << 58,
+                    at: at + Vec3::Y * (high * 0.9 + 0.6),
+                    color,
+                    strength,
+                    reach: 12.0,
+                    way: Vec3::Y,
+                    cone: 10.0,
+                    shadows: false,
+                });
+            }
+        }
+        for (_, (_, spot)) in world.view::<(&Well, &Spot)>() {
+            if spot.at.distance(eye.at) < 40.0 {
+                self.effects.steam(spot.at + DVec3::new(0.0, 0.2, 0.0), seconds, 1.4);
+            }
+        }
+    }
+
+    /// Everything that was announced and is seen in this picture.
+    fn hear_news(&mut self, session: &Session<Lowlight>, eye: &Spot, ears: &mut Ears, space: Option<&Space>) {
+        let (world, me) = (&session.world, session.me);
+        for (spot, fired) in session.happening::<Fired>() {
+            self.show_shot(world, me, eye, &spot, &fired, ears, space);
+        }
+        for (spot, impact) in session.happening::<Impact>() {
+            self.show_impact(world, me, eye, &spot, &impact, ears);
+        }
+        for (spot, fell) in session.happening::<Fell>() {
+            let at = spot.at + DVec3::Y * 0.6;
+            if fell.kind >= 100 {
+                let size = kinds::plan(fell.kind - 100).map_or(1.0, |plan| plan.size.y);
+                self.effects.explode(at, size * 1.3);
+                ears.play("wreck", at, 1.4);
+                self.hands.jolt((3.0 / (1.0 + at.distance(eye.at) as f32)).min(0.8));
+            } else if let Some(kit) = &self.kit {
+                let push = world.get::<Spot>(fell.by).map_or(Vec3::ZERO, |by| (spot.at - by.at).narrow());
+                let push = push.direction_or(Vec3::ZERO) * 3.2 + Vec3::Y * 0.9;
+                let full = Spot { turn: fell.turn, ..spot };
+                self.figures.fall(kit, fell.who, fell.kind, full, fell.velocity, push);
+                let color = if fell.kind == kinds::WARDEN { RED } else { AMBER };
+                self.effects.bleed(at, Vec3::Y, 2.0, color);
+                let below = DVec3::new(spot.at.x, spot.at.y + 0.015, spot.at.z);
+                self.effects.mark(PuffKind::Splat, below, spot.turn.up(), 0.55, color, 0.8);
+                let name = match fell.kind {
+                    kinds::WARDEN => "man_down",
+                    kinds::BRUTE => "roar",
+                    _ => "shriek",
+                };
+                ears.play(name, at, 1.0);
+            }
+            self.screen.fell(world, me, &fell);
+            if fell.by == me && fell.who != me {
+                self.before.killed = 0.0;
+                ears.own("killed", 0.8);
+            }
+        }
+        for (_, note) in session.happening::<Note>() {
+            self.screen.note(&note);
+            ears.own(if note.what == note::DONE { "done" } else { "denied" }, 0.7);
+        }
+    }
+
+    #[expect(clippy::too_many_arguments, reason = "each is another part of the picture")]
+    fn show_shot(
+        &mut self,
+        world: &World,
+        me: Entity,
+        eye: &Spot,
+        spot: &Spot,
+        fired: &Fired,
+        ears: &mut Ears,
+        space: Option<&Space>,
+    ) {
+        let own = fired.who == me;
+        let number = fired.weapon;
+        let way = fired.turn.forward();
+        let brute = world.get::<Player>(fired.who).is_some_and(|player| player.kind == kinds::BRUTE);
+        let muzzle = if own {
+            self.hands.used(number);
+            eye.at + eye.turn.turn(self.hands.muzzle).wide()
+        } else if let Some(figure) = self.figures.get_mut(fired.who) {
+            figure.strike(number);
+            figure.muzzle
+        } else {
+            // A building.
+            spot.at + (way * 0.6).wide()
+        };
+        let name = sound_of(number);
+        if !name.is_empty() {
+            let loud = if is_gun(number) { 0.95 } else { 0.75 };
+            if own { ears.own(name, loud * 0.8) } else { ears.play(name, muzzle, loud * 1.6) }
+        }
+        let Some(weapon) = weapon(world, number) else { return };
+        let everything = What::layers(layer::SOLID | layer::BODY).but(fired.who);
+        let end_of = |way: Vec3, range: f32| {
+            let hit = space.and_then(|space| space.ray(world, spot, way * range, everything));
+            (spot.at + (way * (range * hit.map_or(1.0, |hit| hit.part))).wide(), hit)
+        };
+        match number {
+            _ if is_gun(number) => {
+                let big = if number == kinds::SHOTGUN { 1.9 } else { 1.0 };
+                self.effects.shot(muzzle, way, big);
+                for pellet in (0..weapon.pellets).step_by(2) {
+                    let (end, _) = end_of(path_of(&weapon, fired, pellet), weapon.range);
+                    self.effects.tracer(muzzle, end, Vec3::new(1.0, 0.72, 0.40));
+                }
+                if number != kinds::TURRET_GUN {
+                    let (at, turn) = if own {
+                        (eye.at + eye.turn.turn(self.hands.shell).wide(), eye.turn)
+                    } else {
+                        (muzzle - (way * 0.5).wide(), fired.turn)
+                    };
+                    let velocity = turn.right() * 2.6 + turn.up() * 1.7;
+                    // Bodies stand on the floor, so it is not far.
+                    let floor = world.get::<Spot>(fired.who).map_or(0.0, |body| body.at.y);
+                    self.effects.shell(at, velocity, turn, floor, number == kinds::SHOTGUN);
+                }
+                if own && number == kinds::SHOTGUN {
+                    ears.own("pump", 0.5);
+                }
+            }
+            kinds::LAUNCHER => self.effects.shot(muzzle, way, 1.8),
+            kinds::TORCH => {
+                if let (end, Some(hit)) = end_of(way, weapon.range) {
+                    self.effects.weld(end, hit.normal);
+                }
+            }
+            kinds::MEND => self.effects.mist(muzzle, way),
+            kinds::SMASH if brute => {
+                let (end, _) = end_of(way, 2.0);
+                self.effects.dust(DVec3::new(end.x, spot.at.y - 1.85, end.z), 1.4);
+                self.hands.jolt(0.6 / (1.0 + end.distance(eye.at) as f32));
+            }
+            _ => {}
+        }
+    }
+
+    fn show_impact(
+        &mut self,
+        world: &World,
+        me: Entity,
+        eye: &Spot,
+        spot: &Spot,
+        impact: &Impact,
+        ears: &mut Ears,
+    ) {
+        let (at, way, number) = (spot.at, impact.normal, impact.weapon);
+        let far = at.distance(eye.at) as f32;
+        if impact.burst > 0.0 {
+            self.effects.explode(at, impact.burst);
+            ears.play("explode", at, 2.6);
+            self.hands.jolt((9.0 / (2.0 + far)).min(1.6));
+            return;
+        }
+        if number == kinds::SPIT {
+            self.effects.splash(at, way);
+            ears.play("splash", at, 0.9);
+        }
+        if impact.damage < 0.0 {
+            return;
+        }
+        let lives = world.has::<Legs>(impact.who);
+        let brood = side_of(world, impact.who) == BROOD;
+        if impact.who != Entity::NONE && impact.damage > 0.0 {
+            if lives || brood {
+                let color = if brood { AMBER } else { RED };
+                self.effects.bleed(at, way, (impact.damage / 40.0).min(2.0), color);
+                ears.play("flesh", at, 0.8);
+                // Some of it lands behind.
+                if lives && let Some(body) = world.get::<Spot>(impact.who) {
+                    let floor = DVec3::new(at.x, body.at.y + 0.012, at.z) - (way * 0.4).wide();
+                    self.effects.mark(PuffKind::Splat, floor, Vec3::Y, 0.14, color, 0.7);
+                }
+            } else {
+                self.effects.chip(at, way, 1.1);
+                ears.play("chip", at, 0.7);
+            }
+            if let Some(figure) = self.figures.get_mut(impact.who) {
+                figure.flinch(-way, impact.damage);
+            }
+            if impact.by == me {
+                self.before.hit = 0.0;
+                ears.own("struck", 0.55);
+            }
+            if impact.who == me {
+                self.screen.struck(eye, at);
+                self.hands.jolt((impact.damage / 60.0).clamp(0.15, 1.2));
+            }
+        } else if number < kinds::BITE || number == kinds::TURRET_GUN || number == kinds::SPIKES {
+            self.effects.chip(at, way, 1.0);
+            ears.play("chip", at, 0.6);
+        } else if number != kinds::SPIT {
+            self.effects.dust(at, 0.5);
+        }
+    }
+
+    fn show_projectiles(&mut self, session: &Session<Lowlight>, now: f64, eye: &Spot, scene: &mut Scene) {
+        for (who, (projectile, _)) in session.world.view::<(&Projectile, &Spot)>() {
+            let Some(spot) = session.shown(who, now) else { continue };
+            let at = (spot.at - eye.at).narrow();
+            let way = projectile.velocity.direction_or(-Vec3::Z);
+            let turn = Quat::between(-Vec3::Z, way);
+            let green = Vec3::new(0.50, 0.90, 0.22);
+            let (size, color, glow, rounding) = match projectile.weapon {
+                kinds::SPIT => (Vec3::new(0.16, 0.16, 0.24), green, 2.5, 0.08),
+                kinds::SPIKES => (Vec3::new(0.022, 0.022, 0.38), Vec3::new(0.86, 0.78, 0.60), 0.0, 0.01),
+                _ => (Vec3::new(0.055, 0.055, 0.13), Vec3::new(0.17, 0.18, 0.19), 0.0, 0.025),
+            };
+            scene.items.push(Item {
+                id: who.to_bits(),
+                at,
+                turn,
+                size,
+                rounding,
+                color,
+                glow,
+                ..Item::default()
+            });
+            match projectile.weapon {
+                kinds::SPIT => {
+                    self.effects.trail(spot.at, green * 0.8, 0.6);
+                    scene.lights.push(Light {
+                        id: 0,
+                        at,
+                        color: green,
+                        strength: 1.6,
+                        reach: 3.5,
+                        way,
+                        cone: 10.0,
+                        shadows: false,
+                    });
+                }
+                // Not in the shooter's own face.
+                kinds::LAUNCHER if projectile.flown > 2.5 => {
+                    self.effects.trail(spot.at, Vec3::new(0.62, 0.62, 0.62), 0.0);
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn show_self(
+        &mut self,
+        session: &Session<Lowlight>,
+        seconds: f32,
+        eye: &Spot,
+        scene: &mut Scene,
+        ears: &mut Ears,
+    ) {
+        let (world, me) = (&session.world, session.me);
+        let before = &mut self.before;
+        before.hurt = (before.hurt - seconds * 1.4).max(0.0);
+        before.hit += seconds;
+        before.killed += seconds;
+        let (Some(walker), Some(legs), Some(arms), Some(health)) =
+            (world.get::<Walker>(me), world.get::<Legs>(me), world.get::<Arms>(me), world.get::<Health>(me))
+        else {
+            before.health = 0.0;
+            return;
+        };
+        let kind = world.get_or_default::<Player>(me).kind;
+        if health.now + health.armour < before.health - 0.5 {
+            let lost = before.health - health.now - health.armour;
+            before.hurt = (before.hurt + 0.25 + lost / health.most.max(1.0) * 1.6).min(1.0);
+            ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
+        }
+        before.health = health.now + health.armour;
+
+        // Our own steps, and how we land.
+        let speed = walker.velocity.length();
+        let stands = walker.surface != Vec3::ZERO;
+        if stands {
+            let (stride, name, loud) = match kind {
+                kinds::BRUTE => (1.7, "stomp", 0.55),
+                kinds::WARDEN => (1.45, "step", 0.42),
+                _ => (0.55, "claw", 0.30),
+            };
+            before.walked += speed * seconds / stride;
+            if before.walked > 1.0 {
+                before.walked = 0.0;
+                ears.own(name, loud * (0.5 + 0.5 * (speed / legs.run).min(1.0)));
+            }
+            if before.air > 0.25 && before.fall < -2.5 {
+                ears.own("land", (-before.fall * 0.09).min(1.0));
+                self.hands.jolt((-before.fall * 0.03).min(0.5));
+            }
+            (before.air, before.fall) = (0.0, 0.0);
+        } else {
+            before.air += seconds;
+            before.fall = before.fall.min(walker.velocity.y);
+        }
+
+        let weapon = arms.in_hand();
+        if weapon != before.weapon {
+            if kind == kinds::WARDEN && before.weapon != 0 {
+                ears.own("switch", 0.6);
+            }
+            (before.weapon, before.reload_part) = (weapon, 0.0);
+        }
+        if arms.reloading > 0.0
+            && let Some(arm) = kinds::arm(weapon)
+        {
+            let part = 1.0 - arms.reloading / arm.weapon.reload;
+            for (at, name) in [(0.12, "clip_out"), (0.56, "clip_in"), (0.84, "bolt")] {
+                if before.reload_part < at && part >= at {
+                    ears.own(name, 0.6);
+                }
+            }
+            before.reload_part = part;
+        } else {
+            before.reload_part = 0.0;
+        }
+
+        let moves = Moves {
+            looked: self.looked,
+            velocity: eye.turn.inverse().turn(walker.velocity),
+            on_ground: stands,
+            runs: speed > legs.walk * 1.12 && legs.run > legs.walk,
+        };
+        self.hands.advance(weapon, &moves, seconds);
+        if let Some(kit) = &self.kit {
+            self.hands.draw(kit, kind, arms, eye.turn, scene);
+        }
+        if weapon == kinds::TORCH && self.hands.works() {
+            ears.page.keep_playing(1, "torch", Heard { loud: 0.45, ..Heard::default() });
+        }
+        if kind == kinds::WARDEN && self.lamp {
+            let at = eye.turn.turn(Vec3::new(-0.16, -0.10, -0.12));
+            let way = eye.turn * Quat::around(Vec3::Y, self.hands.shake.value.y * 0.5);
+            // It dims itself when something is right in front of it, or that would be all you see.
+            let ahead = ears
+                .space
+                .and_then(|space| space.ray(world, eye, way.forward() * 9.0, What::layers(layer::SOLID)));
+            let far = 9.0 * ahead.map_or(1.0, |hit| hit.part);
+            self.beam += (far - self.beam) * (1.0 - das_math::exp(-seconds * 9.0));
+            let part = (self.beam / 9.0).clamp(0.12, 1.0);
+            scene.lights.push(torch(1 << 57, at, way.forward(), 26.0 * part * part.sqrt()));
+        }
+    }
+
+    /// The building in the overseer's hand.
+    fn show_plan(&mut self, world: &World, eye: &Spot, scene: &mut Scene) {
+        let (Some(kit), Some(plan)) = (&self.kit, kinds::plan(self.placing)) else { return };
+        let Some(mut at) = self.pointed(eye) else { return };
+        let mut fits = map::room_at(at.x as f32, at.z as f32) > 0;
+        if plan.on_well {
+            let wells = world.view::<(&Well, &Spot)>().map(|(_, (_, spot))| spot.at);
+            let near = wells.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
+            fits = near.is_some_and(|well| well.distance(at) < 3.0);
+            at = near.filter(|_| fits).unwrap_or(at);
+        }
+        let Some(part) = kit.building(self.placing) else { return };
+        let tint = if fits { Vec3::new(0.35, 1.0, 0.55) } else { Vec3::new(1.0, 0.25, 0.2) };
+        let from_eye = (at - eye.at).narrow();
+        scene.bodies.push(Body {
+            id: 1 << 56,
+            mesh: part.loaded.mesh,
+            at: from_eye,
+            tint,
+            glow: 2.0,
+            ..Body::default()
+        });
+        scene.lights.push(Light {
+            id: 0,
+            at: from_eye + Vec3::Y * 3.0,
+            color: tint,
+            strength: 8.0,
+            reach: 7.0,
+            way: -Vec3::Y,
+            cone: 1.0,
+            shadows: false,
+        });
+    }
+
+    /// Eyes of each side, and what pain does to them.
+    fn adapt(&self, world: &World, me: Entity, seconds: f32, above: bool, scene: &mut Scene) {
+        let look = &mut scene.look;
+        let health = world.get::<Health>(me);
+        if side_of(world, me) == BROOD && !above {
+            // It sees in the dark, but colours less.
+            look.darkest *= 0.35;
+            look.saturation = 0.8;
+            look.tint = Vec3::new(1.04, 0.98, 0.90);
+        }
+        if above {
+            look.darkest *= 0.5;
+            look.corners = 0.15;
+        }
+        let weak = health.map_or(0.0, |health| (0.35 - health.now / health.most.max(1.0)).max(0.0) * 1.6);
+        look.edge = Vec3::new(0.45, 0.02, 0.01);
+        look.edge_amount = (self.before.hurt * 0.75 + weak).min(0.9);
+        if health.is_none() && !above {
+            look.saturation = 1.0 - (self.gone * 0.8).min(0.75);
+            look.edge_amount = 0.25;
+        }
+        let _ = seconds;
+    }
+
+    /// The room itself: its hum, its echo, and its light.
+    fn show_air(&mut self, world: &World, eye: &Spot, seconds: f32, ears: &mut Ears) {
+        let room = map::room_at(eye.at.x as f32, eye.at.z as f32);
+        let mut lamps = world.view::<(&InRoom, &Lamp)>().filter(|(_, (of, _))| of.room == room);
+        let lit = lamps.next().map(|(_, (of, lamp))| lamp.strength > of.bright * 0.3);
+        if let (Some(was), Some(is)) = (self.before.lit, lit)
+            && was != is
+            && self.screen.room == room
+        {
+            ears.own(if is { "power_up" } else { "power_down" }, 0.9);
+        }
+        self.before.lit = lit;
+        self.screen.enter(room, lit.unwrap_or(false), seconds);
+        let hum = if lit == Some(true) { 0.5 } else { 0.0 };
+        ears.page.keep_playing(2, "hum", Heard { loud: hum + 0.01, ..Heard::default() });
+        ears.page.keep_playing(3, "wind", Heard { loud: 0.8 - hum * 0.6, ..Heard::default() });
+        ears.page.echo(0.24);
+    }
+}
+
+fn torch(id: u64, at: Vec3, way: Vec3, strength: f32) -> Light {
+    let color = Vec3::new(0.93, 0.96, 1.0);
+    Light { id, at, color, strength, reach: 34.0, way, cone: 0.40, shadows: true }
+}
+
+/// Takes away what is above people's heads, so that an overseer can look in.
+fn open_roof(scene: &mut Scene, eye: &Spot) {
+    const CUT: f32 = 3.0;
+    let high = eye.at.y as f32;
+    scene.items.retain_mut(|item| {
+        let tall = item.size.y;
+        if item.turn.up().y.abs() < 0.99 {
+            return item.at.y + high < CUT;
+        }
+        let bottom = item.at.y + high - tall / 2.0;
+        if bottom > CUT - 0.5 {
+            return false;
+        }
+        let top = bottom + tall;
+        if top > CUT {
+            item.size.y = CUT - bottom;
+            item.at.y -= (tall - item.size.y) / 2.0;
+            if item.material == material::PLAIN {
+                item.material = material::ROCK;
+            }
+        }
+        true
+    });
+}

@@ -1,0 +1,17 @@
+[package]
+name = "das_ground"
+description = "Ground to walk on, dig into and fly over: flat lands and whole planets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_forces.workspace = true
+das_math.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

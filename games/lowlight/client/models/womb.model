@@ -1,0 +1,20 @@
+# A womb: a nest of eggs that mends the brood. 1.7 x 1.5 x 1.7 metres.
+fine 0.032
+paint flesh 0.60 0.28 0.26 rough 0.25 material flesh
+paint egg   0.95 0.62 0.30 rough 0.15 material flesh glow 1.1
+paint shell 0.26 0.19 0.19 rough 0.35 material shell
+paint bone  0.82 0.76 0.62 rough 0.4
+bone root at 0 0 0
+bone beat in root at 0 0.6 0
+limb root shell from 0 -0.05 0 to 0 0.22 0 thick 0.72 0.52
+cut ball root flesh at 0 0.75 0 size 1.15 0.80 1.15 blend 0.05
+ball beat egg at 0 0.72 0.02 size 0.50 0.75 0.50 blend 0.04
+both ball beat egg at 0.32 0.60 -0.16 size 0.38 0.56 0.38 blend 0.04
+both ball beat egg at 0.22 0.62 0.32 size 0.40 0.58 0.40 blend 0.04
+ball beat egg at 0.02 0.52 -0.38 size 0.34 0.48 0.34 blend 0.04
+both limb root bone from 0.52 0.25 -0.40 to 0.80 0.90 -0.58 thick 0.09 0.06 blend 0.06
+both limb root bone from 0.80 0.90 -0.58 to 0.42 1.48 -0.28 thick 0.06 0.01 blend 0.05
+both limb root bone from 0.52 0.25 0.40 to 0.80 0.90 0.58 thick 0.09 0.06 blend 0.06
+both limb root bone from 0.80 0.90 0.58 to 0.42 1.48 0.28 thick 0.06 0.01 blend 0.05
+both limb root bone from 0.66 0.25 0 to 0.84 0.80 0 thick 0.09 0.05 blend 0.06
+both limb root bone from 0.84 0.80 0 to 0.60 1.25 0 thick 0.05 0.01 blend 0.05

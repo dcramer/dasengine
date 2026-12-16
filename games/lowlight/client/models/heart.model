@@ -1,0 +1,26 @@
+# The heart of the brood: a great knot of flesh in a cage of ribs. 3.4 metres each way. Stands on the ground.
+fine 0.05
+paint flesh 0.62 0.22 0.22 rough 0.22 material flesh glow 0.12
+paint glow  1.00 0.35 0.12 rough 0.2 material flesh glow 2.2
+paint shell 0.26 0.18 0.19 rough 0.35 material shell
+paint bone  0.82 0.76 0.62 rough 0.4
+bone root at 0 0 0
+bone beat in root at 0 1.6 0
+ball beat flesh at 0 1.65 0 size 1.9 2.1 1.8
+both ball beat flesh at 0.50 2.05 -0.10 size 1.1 1.1 1.2 blend 0.25
+ball beat flesh at -0.1 1.15 0.25 size 1.4 1.2 1.3 blend 0.25
+both ball beat glow at 0.42 1.55 -0.66 size 0.50 0.60 0.44 blend 0.12
+ball beat glow at 0.02 2.15 -0.66 size 0.44 0.48 0.40 blend 0.12
+ball beat glow at 0.15 1.80 0.78 size 0.60 0.66 0.40 blend 0.12
+limb root shell from 0 0.10 0 to 0 0.75 0 thick 1.05 0.55 blend 0.3
+both limb root shell from 0.7 0.15 -0.7 to 1.50 0.05 -1.50 thick 0.36 0.10 blend 0.3
+both limb root shell from 0.7 0.15 0.7 to 1.50 0.05 1.50 thick 0.36 0.10 blend 0.3
+both limb root shell from 0.9 0.15 0 to 1.62 0.05 0.1 thick 0.32 0.08 blend 0.3
+both limb root bone from 0.95 0.35 -0.75 to 1.38 1.60 -0.90 thick 0.17 0.13 blend 0.08
+both limb root bone from 1.38 1.60 -0.90 to 0.72 2.95 -0.50 thick 0.13 0.05 blend 0.08
+both limb root bone from 0.72 2.95 -0.50 to 0.15 3.35 -0.20 thick 0.05 0.01 blend 0.05
+both limb root bone from 0.95 0.35 0.75 to 1.38 1.60 0.90 thick 0.17 0.13 blend 0.08
+both limb root bone from 1.38 1.60 0.90 to 0.72 2.95 0.50 thick 0.13 0.05 blend 0.08
+both limb root bone from 0.72 2.95 0.50 to 0.15 3.35 0.20 thick 0.05 0.01 blend 0.05
+both limb root bone from 1.15 0.30 0 to 1.62 1.65 0 thick 0.17 0.13 blend 0.08
+both limb root bone from 1.62 1.65 0 to 0.90 2.90 0 thick 0.13 0.03 blend 0.08

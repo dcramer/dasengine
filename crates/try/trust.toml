@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Unreal's Gauntlet, for tests that play a whole game"
+measure = "ticks a second with one player, and lines to write a test"
+target = "ten times as fast as real time"
+latest = "Farreach plays 103 times as fast as real time on an i7-10700K in WSL"
+
+[promises]
+repeatable = ["the_same_keys_give_the_same_game"]
+correct = ["keys_move_the_player_and_others_see_it"]
+survives_bad_input = []
+explains_itself = ["what_never_happens_is_reported"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "For tests only"

@@ -1,0 +1,163 @@
+// Bounced light, worked out live, so that it follows when a lamp breaks or a wall opens.
+//
+// The world around the eye is kept as a rough grid of half-metre cells. Each solid cell remembers the light that
+// leaves each of its six faces. Points in the air look around through the grid, and gather that light.
+
+@group(0) @binding(0) var<uniform> view: View;
+@group(0) @binding(4) var<storage, read> lamps: array<Lamp>;
+@group(1) @binding(0) var cells: texture_3d<f32>;
+@group(1) @binding(1) var<storage, read_write> leaving: array<vec2u>;
+@group(1) @binding(2) var<storage, read_write> probes: array<vec4f>;
+
+const GRID = vec3i(96, 32, 96);
+const CELL = 0.5;
+// What part of everything is worked out again in each picture.
+const PARTS = 8;
+
+fn slot(cell: vec3i) -> vec3i {
+    return (((view.volume_start.xyz + cell) % GRID) + GRID) % GRID;
+}
+
+fn cell_at(cell: vec3i) -> vec4f {
+    return textureLoad(cells, slot(cell), 0);
+}
+
+fn face_index(cell: vec3i, face: u32) -> u32 {
+    let s = slot(cell);
+    return u32((s.y * GRID.z + s.z) * GRID.x + s.x) * 6u + face;
+}
+
+const FACES = array<vec3f, 6>(
+    vec3f(1.0, 0.0, 0.0), vec3f(-1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0),
+    vec3f(0.0, -1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0, 0.0, -1.0),
+);
+
+struct Hit { far: f32, cell: vec3i, face: u32, solid: bool }
+
+// Walks through the grid until something solid. `from` is in cells, and so is `most`.
+fn look(origin: vec3f, way: vec3f, most: f32) -> Hit {
+    var cell = vec3i(floor(origin));
+    let step = vec3i(sign(way));
+    let gap = abs(1.0 / max(abs(way), vec3f(1e-6)));
+    var next = (select(origin - floor(origin), 1.0 - (origin - floor(origin)), way > vec3f(0.0))) * gap;
+    var far = 0.0;
+    var face = 0u;
+    for (var i = 0; i < 140; i++) {
+        if (next.x < next.y && next.x < next.z) {
+            far = next.x; next.x += gap.x; cell.x += step.x; face = select(0u, 1u, step.x > 0);
+        } else if (next.y < next.z) {
+            far = next.y; next.y += gap.y; cell.y += step.y; face = select(2u, 3u, step.y > 0);
+        } else {
+            far = next.z; next.z += gap.z; cell.z += step.z; face = select(4u, 5u, step.z > 0);
+        }
+        if (far >= most) { return Hit(most, cell, face, false); }
+        if (any(cell < vec3i(0)) || any(cell >= GRID)) { return Hit(1000.0, cell, face, false); }
+        if (cell_at(cell).a > 0.0) { return Hit(far, cell, face, true); }
+    }
+    return Hit(far, cell, face, false);
+}
+
+@compute @workgroup_size(4, 4, 4)
+fn light_faces(@builtin(global_invocation_id) id: vec3u) {
+    let layer = (i32(view.numbers.z) * 3) % PARTS;
+    let cell = vec3i(id) + vec3i(0, layer * 4, 0);
+    let own = cell_at(cell);
+    if (own.a == 0.0) { return; }
+    let color = own.rgb * own.rgb;
+    let glow = max(own.a * 255.0 - 1.0, 0.0) / 254.0 * 12.0;
+    var faces = FACES;
+    for (var face = 0u; face < 6u; face++) {
+        let n = faces[face];
+        let next = cell + vec3i(n);
+        if (all(next >= vec3i(0)) && all(next < GRID) && cell_at(next).a > 0.0) { continue; }
+        let origin = vec3f(cell) + 0.5 + n * 0.52;
+        let at = origin * CELL + view.volume.xyz;
+        var light = vec3f(0.0);
+        for (var i = 0u; i < u32(view.numbers.x); i++) {
+            let lamp = lamps[i];
+            let to = lamp.at.xyz - at;
+            let far = length(to);
+            let way = to / max(far, 1e-3);
+            let facing = dot(way, n);
+            if (far >= lamp.at.w || facing <= 0.0) { continue; }
+            let cone = smoothstep(lamp.way.w, lamp.way.w + 0.12, dot(-way, lamp.way.xyz));
+            if (cone <= 0.0) { continue; }
+            // Its own housing is solid too, so stop just before it.
+            if (look(origin, way, max(far / CELL - 1.6, 0.0)).solid) { continue; }
+            let fade = max(1.0 - pow(far / lamp.at.w, 4.0), 0.0);
+            light += lamp.color.rgb * cone * facing * fade * fade / max(far * far, 0.25);
+        }
+        if (view.sun.w > 0.0 && dot(n, view.sun.xyz) > 0.0 && !look(origin, view.sun.xyz, 400.0).solid) {
+            light += sun_light(vec3f(0.0)) * dot(n, view.sun.xyz);
+        }
+        let out = color * (light + bounced(at, n, 0.5)) + own.rgb * glow;
+        let index = face_index(cell, face);
+        let old = leaving[index];
+        let before = vec3f(unpack2x16float(old.x), unpack2x16float(old.y).x);
+        let new_light = mix(before, min(out, vec3f(200.0)), 0.5);
+        leaving[index] = vec2u(pack2x16float(new_light.rg), pack2x16float(vec2f(new_light.b, 0.0)));
+    }
+}
+
+const RAYS = 28u;
+
+@compute @workgroup_size(8, 1, 8)
+fn gather(@builtin(global_invocation_id) id: vec3u) {
+    let layer = (i32(view.numbers.z) * 3) % PARTS;
+    let probe = vec3i(id) + vec3i(0, layer * 2, 0);
+    let slot = probe_slot(probe);
+    let origin = (vec3f(probe) + 0.5) * 2.0;
+    if (cell_at(vec3i(origin)).a > 0.0) {
+        for (var i = 0u; i < 6u; i++) { probes[slot + i] = vec4f(0.0); }
+        return;
+    }
+    var seed = mixed(slot) ^ mixed(u32(view.numbers.z) + 1u);
+    let spin = chance(&seed) * 2.0 * PI;
+    let shift = chance(&seed);
+    var faces = FACES;
+    var light = array<vec3f, 6>();
+    var free = array<vec2f, 6>();
+    for (var i = 0u; i < RAYS; i++) {
+        let y = 1.0 - (2.0 * f32(i) + 2.0 * shift) / f32(RAYS);
+        let around = f32(i) * 2.39996323 + spin;
+        let flat_part = sqrt(max(1.0 - y * y, 0.0));
+        let way = vec3f(cos(around) * flat_part, y, sin(around) * flat_part);
+        let hit = look(origin, way, 200.0);
+        var found = sky_at(way, 0.3);
+        if (hit.solid) {
+            let packed = leaving[face_index(hit.cell, hit.face)];
+            found = vec3f(unpack2x16float(packed.x), unpack2x16float(packed.y).x);
+        }
+        let far = min(hit.far * CELL, 4.0);
+        for (var side = 0u; side < 6u; side++) {
+            let facing = max(dot(way, faces[side]), 0.0);
+            light[side] += found * facing * 4.0 / f32(RAYS);
+            let share = facing * facing;
+            free[side] += vec2f(far * share, share);
+        }
+    }
+    for (var side = 0u; side < 6u; side++) {
+        let old = probes[slot + side];
+        let far = max(free[side].x / max(free[side].y, 1e-3), 0.05);
+        // Big changes, such as a lamp that goes out, arrive faster than small noise.
+        let change = abs(bright(light[side]) - bright(old.rgb)) / (max(bright(old.rgb), bright(light[side])) + 0.02);
+        let pace = select(mix(0.06, 0.35, smoothstep(0.35, 0.9, change)), 1.0, old.w == 0.0);
+        probes[slot + side] = vec4f(mix(old.rgb, light[side], pace), mix(old.w, far, pace));
+    }
+}
+
+// The volume moved with the eye. What came in on the far side is still about somewhere else.
+@group(1) @binding(3) var<uniform> moved: array<vec4i, 2>;   // where it started before, and now
+
+@compute @workgroup_size(8, 4, 8)
+fn forget(@builtin(global_invocation_id) id: vec3u) {
+    let cell = vec3i(id);
+    if (any(cell >= GRID)) { return; }
+    let old = moved[1].xyz + cell - moved[0].xyz;
+    if (all(old >= vec3i(0)) && all(old < GRID)) { return; }
+    for (var face = 0u; face < 6u; face++) { leaving[face_index(cell, face)] = vec2u(0u); }
+    if (all((cell & vec3i(1)) == vec3i(0))) {
+        let slot = probe_slot(cell / 2);
+        for (var side = 0u; side < 6u; side++) { probes[slot + side] = vec4f(0.0); }
+    }
+}

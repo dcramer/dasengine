@@ -1,0 +1,496 @@
+//! Builds a game for the browser, runs its server, and tests it in a real browser without a window.
+
+use std::{
+    ffi::{OsStr, OsString},
+    fs,
+    hash::{DefaultHasher, Hash, Hasher},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::{Duration, Instant, SystemTime},
+};
+
+const PAGE: [&str; 3] = ["index.html", "worker.js", "helper.js"];
+const CHROME: &str = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
+const POWERSHELL: &str = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+
+fn run(command: &mut Command) -> Result<(), String> {
+    let status =
+        command.status().map_err(|error| format!("cannot run {:?}: {error}", command.get_program()))?;
+    if status.success() { Ok(()) } else { Err(format!("{:?} failed", command.get_program())) }
+}
+
+/// The version of the tool must be exactly that of the library.
+fn bindgen(root: &Path) -> Result<PathBuf, String> {
+    let tool = root.join(".tools/bin/wasm-bindgen");
+    let lock = fs::read_to_string(root.join("Cargo.lock")).map_err(|error| error.to_string())?;
+    let version = lock
+        .split("name = \"wasm-bindgen\"\nversion = \"")
+        .nth(1)
+        .and_then(|rest| rest.split('"').next())
+        .ok_or("Cargo.lock does not mention wasm-bindgen")?;
+    let found = Command::new(&tool)
+        .arg("--version")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    if found.is_ok_and(|text| text.contains(version)) {
+        return Ok(tool);
+    }
+    Err(format!(
+        "wasm-bindgen {version} is missing. Get it with: cargo install wasm-bindgen-cli --version {version} --root .tools"
+    ))
+}
+
+/// Builds both sides. Returns the server program and the folder with the page.
+fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
+    if !root.join("games").join(game).is_dir() {
+        let games: Vec<String> = fs::read_dir(root.join("games"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        return Err(format!("there is no game called {game}. There is: {}", games.join(", ")));
+    }
+    let tool = bindgen(root)?;
+    let cargo = |arguments: &[&str]| run(Command::new("cargo").args(arguments).current_dir(root));
+    cargo(&["build", "-q", "--release", "-p", &format!("{game}_server")])?;
+    let client = format!("{game}_client");
+    cargo(&["build", "-q", "--release", "-p", &client, "--target", "wasm32-unknown-unknown"])?;
+    let web = root.join("target/web").join(game);
+    fs::create_dir_all(&web).map_err(|error| error.to_string())?;
+    let code = root.join(format!("target/wasm32-unknown-unknown/release/{client}.wasm"));
+    run(Command::new(tool)
+        .args(["--target", "web", "--no-typescript", "--out-name", "client", "--out-dir"])
+        .arg(&web)
+        .arg(code))?;
+    let mut version = DefaultHasher::new();
+    for file in ["client_bg.wasm", "client.js"] {
+        fs::read(web.join(file)).map_err(|error| format!("{file}: {error}"))?.hash(&mut version);
+    }
+    let own = fs::read_to_string(root.join("games").join(game).join("client/page/page.html"));
+    let own = own.unwrap_or_default();
+    own.hash(&mut version);
+    let version = format!("{:016x}", version.finish());
+    for name in PAGE {
+        let from = root.join("crates/client/page").join(name);
+        let text = fs::read_to_string(&from).map_err(|error| format!("{}: {error}", from.display()))?;
+        // What the game adds to the page: its words, menus and looks.
+        let text = text.replace("GAME", game).replace("BUILD", &version).replace("<!--PAGE-->", &own);
+        fs::write(web.join(name), text).map_err(|error| error.to_string())?;
+    }
+    // Imported models. Old ones go, so that a file that was renamed is missed at once.
+    let packs = |folder: PathBuf| {
+        let all = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
+        all.filter(|path| path.extension().is_some_and(|end| end == "pack")).collect::<Vec<_>>()
+    };
+    for old in packs(web.clone()) {
+        fs::remove_file(old).map_err(|error| error.to_string())?;
+    }
+    for pack in packs(root.join("games").join(game).join("client/assets")) {
+        let to = web.join(pack.file_name().unwrap_or_default());
+        fs::copy(&pack, to).map_err(|error| format!("{}: {error}", pack.display()))?;
+    }
+    Ok((root.join(format!("target/release/{game}_server")), web))
+}
+
+fn serve(server: &Path, web: &Path, port: u16, reports: &Path, more: &[&OsStr]) -> Result<Child, String> {
+    Command::new(server)
+        .args(["--address", &format!("127.0.0.1:{port}"), "--tools", "--files"])
+        .arg(web)
+        .arg("--reports")
+        .arg(reports)
+        .args(more)
+        .spawn()
+        .map_err(|error| format!("cannot start the server: {error}"))
+}
+
+/// Draws the running world without a browser.
+pub fn shot(root: &Path, port: u16, words: &[String]) -> Result<(), String> {
+    let from_file =
+        |word: &String| ["model=", "ground=", "plants=", "pack="].iter().any(|kind| word.starts_with(kind));
+    if !words.iter().any(from_file) {
+        command(port, "world")?;
+    }
+    let mut run = Command::new("cargo");
+    run.args(["run", "-q", "--release", "-p", "das_shot", "--"]).args(words).current_dir(root);
+    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+}
+
+/// Turns models from other programs into one file for a game.
+pub fn import(root: &Path, words: &[String]) -> Result<(), String> {
+    let mut run = Command::new("cargo");
+    run.args(["run", "-q", "--release", "-p", "das_import", "--"]).args(words).current_dir(root);
+    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+}
+
+/// Sends a command to the running game and prints the answer.
+pub fn command(port: u16, words: &str) -> Result<(), String> {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|_| {
+        format!("no game is running on port {port}. Start one with: cargo das play rooms {port}")
+    })?;
+    let head = format!(
+        "POST /command HTTP/1.1\r\nHost: localhost\r\nX-Das-Tool: 1\r\nContent-Length: {}\r\n\r\n",
+        words.len()
+    );
+    let mut answer = Vec::new();
+    let mut byte = [0];
+    let mut talk = || -> std::io::Result<Vec<u8>> {
+        stream.write_all(head.as_bytes())?;
+        stream.write_all(words.as_bytes())?;
+        while !answer.ends_with(b"\r\n\r\n") {
+            stream.read_exact(&mut byte)?;
+            answer.push(byte[0]);
+        }
+        let head = String::from_utf8_lossy(&answer).into_owned();
+        let length = head.lines().find_map(|line| line.strip_prefix("Content-Length: ")?.trim().parse().ok());
+        let mut body = vec![0; length.unwrap_or(0)];
+        stream.read_exact(&mut body)?;
+        Ok(body)
+    };
+    let body = talk().map_err(|error| format!("the game did not answer: {error}"))?;
+    let text = String::from_utf8_lossy(&body).into_owned();
+    // The reader may have seen enough, as `head` does. That is no reason to stop with an error.
+    let _ = writeln!(std::io::stdout(), "{text}");
+    if text.starts_with("FAILED") { Err("see above".to_owned()) } else { Ok(()) }
+}
+
+/// Builds and runs a game until stopped. A world that is kept goes on at the next time.
+/// `how` is `keep`, or how many worlds as in `worlds=4`, or the names of several servers for one world as in
+/// `near=sol,ember`. The first of those gets this port, and the others get the next ones.
+pub fn play(root: &Path, game: &str, port: u16, how: &str) -> Result<(), String> {
+    let worlds = how.strip_prefix("worlds=");
+    let near: Vec<&str> = how.strip_prefix("near=").map_or(Vec::new(), |names| names.split(',').collect());
+    if !(how.is_empty() || how == "keep" || worlds.is_some() || near.len() > 1) {
+        return Err(format!("'{how}' is not known here. Use keep, or worlds=4, or near=sol,ember"));
+    }
+    let (server, web) = build(root, game)?;
+    // Not in `target`: that may be deleted at any time.
+    let file = root.join(format!("worlds/{game}.world"));
+    let more = match worlds {
+        Some(worlds) => vec![OsStr::new("--worlds"), OsStr::new(worlds)],
+        None if how == "keep" => vec![OsStr::new("--keep"), file.as_os_str()],
+        None => Vec::new(),
+    };
+    let reports = root.join("target/reports");
+    let secret = root.join("target/secret-for-play");
+    if !near.is_empty() {
+        // Only this computer can reach them.
+        fs::write(&secret, "only-for-trying-things-out").map_err(|error| error.to_string())?;
+    }
+    let ports: Vec<u16> = (port..).take(near.len().max(1)).collect();
+    let start = || -> Result<Vec<Child>, String> {
+        let one = |index: usize| {
+            let mut own: Vec<OsString> = more.iter().map(|word| word.into()).collect();
+            if !near.is_empty() {
+                own.extend(["--here".into(), near[index].into(), "--secret".into(), secret.clone().into()]);
+            }
+            for (name, port) in near.iter().zip(&ports).filter(|(_, other)| **other != ports[index]) {
+                own.extend([
+                    "--neighbour".into(),
+                    format!("{name}=127.0.0.1:{port},localhost:{port}").into(),
+                ]);
+            }
+            let own: Vec<&OsStr> = own.iter().map(OsString::as_os_str).collect();
+            serve(&server, &web, ports[index], &reports, &own)
+        };
+        (0..ports.len()).map(one).collect()
+    };
+    let mut children = start()?;
+    for (name, port) in near.iter().zip(&ports) {
+        println!("The server {name} is at http://localhost:{port}/");
+    }
+    println!(
+        "Open http://localhost:{port}/\nWhat you save is built, and comes into the running game. To end it: cargo das stop"
+    );
+    let mut before = saved(root, game);
+    loop {
+        if children[0].try_wait().map_err(|error| error.to_string())?.is_some() {
+            // The first one is what was asked to stop.
+            end(&ports, &mut children)?;
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(300));
+        let now = saved(root, game);
+        if now == before {
+            continue;
+        }
+        // Somebody may be saving several files.
+        thread::sleep(Duration::from_millis(150));
+        before = saved(root, game);
+        let began = Instant::now();
+        // The old one goes on until the new one is there, also when it has a mistake.
+        if let Err(problem) = build(root, game) {
+            println!("The game goes on as it was, because the new version does not build: {problem}");
+            continue;
+        }
+        end(&ports, &mut children)?;
+        children = start()?;
+        println!("The new version runs, after {:.1} s", began.elapsed().as_secs_f64());
+    }
+}
+
+/// Ends all servers in good order.
+fn end(ports: &[u16], children: &mut [Child]) -> Result<(), String> {
+    for (port, child) in ports.iter().zip(children) {
+        if child.try_wait().is_ok_and(|ended| ended.is_some()) {
+            continue;
+        }
+        if command(*port, "stop").is_err() {
+            let _ = child.kill();
+        }
+        child.wait().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+/// When anything was last saved that a game is made of, and how many files there are.
+fn saved(root: &Path, game: &str) -> (usize, Option<SystemTime>) {
+    let mut waiting = vec![root.join("crates"), root.join("parts"), root.join("games").join(game)];
+    let (mut files, mut last) = (0, None);
+    while let Some(folder) = waiting.pop() {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let Ok(about) = entry.metadata() else { continue };
+            let name = entry.file_name();
+            if about.is_dir() {
+                if !["target", "tests"].iter().any(|skip| name == *skip) {
+                    waiting.push(entry.path());
+                }
+            } else if !name.to_string_lossy().starts_with('.') {
+                (files, last) = (files + 1, last.max(about.modified().ok()));
+            }
+        }
+    }
+    (files, last)
+}
+
+/// Puts the server program and the page into one folder, which runs on any machine like this one.
+pub fn release(root: &Path, game: &str) -> Result<(), String> {
+    if game.is_empty() {
+        return Err("name the game, such as: cargo das release rooms".to_owned());
+    }
+    let (server, web) = build(root, game)?;
+    let to = root.join("releases").join(game);
+    let explain = |path: &Path, error: std::io::Error| format!("{}: {error}", path.display());
+    // Both are made beside the old ones and then change places, because a server may be running from here.
+    let (pages, before) = (to.join("web.new"), to.join("web.old"));
+    for left in [&pages, &before] {
+        if left.exists() {
+            fs::remove_dir_all(left).map_err(|error| explain(left, error))?;
+        }
+    }
+    fs::create_dir_all(&pages).map_err(|error| explain(&pages, error))?;
+    let mut bytes = 0;
+    for entry in fs::read_dir(&web).map_err(|error| explain(&web, error))?.flatten() {
+        let from = entry.path();
+        if from.is_file() {
+            bytes += fs::copy(&from, pages.join(entry.file_name())).map_err(|error| explain(&from, error))?;
+        }
+    }
+    let (new, program) = (to.join("server.new"), to.join("server"));
+    fs::copy(&server, &new).map_err(|error| explain(&server, error))?;
+    fs::rename(&new, &program).map_err(|error| explain(&program, error))?;
+    let web = to.join("web");
+    if web.exists() {
+        fs::rename(&web, &before).map_err(|error| explain(&web, error))?;
+    }
+    fs::rename(&pages, &web).map_err(|error| explain(&web, error))?;
+    if before.exists() {
+        fs::remove_dir_all(&before).map_err(|error| explain(&before, error))?;
+    }
+    let folder = to.strip_prefix(root).unwrap_or(&to).display();
+    println!(
+        "ok {folder}: the server, and a page of {:.1} MB\n\nRun it there:  ./server --address 127.0.0.1:7000 --files web\nThe guide:     docs/guides/run-a-server.md",
+        bytes as f64 / 1e6
+    );
+    Ok(())
+}
+
+/// What the page wrote to the browser's console.
+fn console(log: &Path) -> String {
+    let text = String::from_utf8_lossy(&fs::read(log).unwrap_or_default()).into_owned();
+    let lines = text.lines().filter(|line| line.contains("CONSOLE") && !line.contains("powerPreference"));
+    lines.filter_map(|line| line.split_once("] ")).map(|(_, words)| format!("  {words}\n")).collect()
+}
+
+/// A server that starts again when it ended in good order, as after an update.
+struct Server {
+    child: Arc<Mutex<Child>>,
+    over: Arc<AtomicBool>,
+}
+
+impl Server {
+    fn start(start: impl Fn() -> Result<Child, String> + Send + 'static) -> Result<Self, String> {
+        let server = Self { child: Arc::new(Mutex::new(start()?)), over: Arc::default() };
+        let (child, over) = (server.child.clone(), server.over.clone());
+        thread::spawn(move || {
+            while !over.load(Ordering::Relaxed) {
+                thread::sleep(Duration::from_millis(100));
+                let Ok(mut child) = child.lock() else { return };
+                if !over.load(Ordering::Relaxed)
+                    && child.try_wait().ok().flatten().is_some_and(|status| status.success())
+                    && let Ok(new) = start()
+                {
+                    *child = new;
+                }
+            }
+        });
+        Ok(server)
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.over.store(true, Ordering::Relaxed);
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+/// Stops what it started, however the test ends.
+struct Running {
+    /// None when somebody else started the game.
+    _server: Option<Server>,
+    browser: Option<(Child, String)>,
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        if let Some((mut browser, profile)) = self.browser.take() {
+            // Only the browser started here: its profile name is unique.
+            let script = format!(
+                "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object {{ $_.CommandLine -like '*{profile}*' }} | \
+                 ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Start-Sleep 1; \
+                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([IO.Path]::GetTempPath()) '{profile}')"
+            );
+            let _ = Command::new(POWERSHELL)
+                .args(["-NoProfile", "-Command", &script])
+                .current_dir("/mnt/c")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+            let _ = browser.kill();
+            let _ = browser.wait();
+        }
+    }
+}
+
+/// Plays with keys and the mouse, and brings back pictures of the whole page.
+fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), String> {
+    let here = Command::new("wslpath").args(["-u", folder]).output().map_err(|error| error.to_string())?;
+    let here = PathBuf::from(String::from_utf8_lossy(&here.stdout).trim());
+    let start = Instant::now();
+    // The browser makes this folder when it starts.
+    while !here.exists() && start.elapsed() < Duration::from_secs(20) {
+        thread::sleep(Duration::from_millis(100));
+    }
+    fs::write(here.join("drive.ps1"), include_str!("drive.ps1")).map_err(|error| error.to_string())?;
+    let steps = if steps.is_empty() { "shot page" } else { steps };
+    let output = Command::new(POWERSHELL)
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(format!("{folder}\\drive.ps1"))
+        .args([folder, steps])
+        .current_dir("/mnt/c")
+        .output()
+        .map_err(|error| format!("cannot run PowerShell, which plays: {error}"))?;
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    said.lines().filter_map(|line| line.strip_prefix("told ")).for_each(|told| println!("{told}"));
+    for shot in said.lines().filter_map(|line| line.strip_prefix("shot ")) {
+        let to = reports.join(format!("{name}-{}.png", shot.trim()));
+        fs::copy(here.join(format!("{}.png", shot.trim())), &to).map_err(|error| error.to_string())?;
+        println!("{}", to.display());
+    }
+    if output.status.success() {
+        return Ok(());
+    }
+    Err(format!("the player got stuck: {}", String::from_utf8_lossy(&output.stderr).trim()))
+}
+
+/// Plays a game for a few seconds in Windows Chrome with no window. Leaves a picture and the numbers.
+/// With `DAS_PORT` it visits a running game instead of starting one, so that two players can meet.
+/// `query` goes after the address, such as `hold=KeyW`.
+/// `first` is a command for the running game, such as one that makes a crowd.
+/// `steps` are what a player does then, such as `click; down KeyW; wait 2; look 300 0; shot hall`. See drive.ps1.
+pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str; 3]) -> Result<(), String> {
+    let (server, web) = build(root, game)?;
+    let reports = root.join("target/reports");
+    let (text, picture) = (reports.join(format!("{name}.txt")), reports.join(format!("{name}.png")));
+    let log = reports.join(format!("{name}.log"));
+    fs::create_dir_all(&reports).map_err(|error| error.to_string())?;
+    let _ = (fs::remove_file(&text), fs::remove_file(&picture));
+    // With DAS_PORT it visits a game that runs already, so that several players can meet.
+    let running_at = std::env::var("DAS_PORT").ok().and_then(|port| port.parse().ok());
+    let port = running_at.unwrap_or(20_000 + (std::process::id() % 20_000) as u16);
+    // A new world for each test. It is kept for as long as the test runs, so that `tell stop` shows what a restart is like.
+    let world = reports.join(format!("{name}.world"));
+    for end in ["", "-wal", "-shm"] {
+        let _ = fs::remove_file(reports.join(format!("{name}.world{end}")));
+    }
+    let folder = reports.clone();
+    let start = move || serve(&server, &web, port, &folder, &[OsStr::new("--keep"), world.as_os_str()]);
+    let server = if running_at.is_none() { Some(Server::start(start)?) } else { None };
+    let mut running = Running { _server: server, browser: None };
+    if !first.is_empty() {
+        let start = Instant::now();
+        while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() && start.elapsed().as_secs() < 10 {
+            thread::sleep(Duration::from_millis(50));
+        }
+        command(port, first)?;
+    }
+    let temp = Command::new(POWERSHELL)
+        .args(["-NoProfile", "-Command", "[IO.Path]::GetTempPath()"])
+        .current_dir("/mnt/c")
+        .output()
+        .map_err(|error| format!("cannot run PowerShell, which finds a folder for the browser: {error}"))?;
+    let profile = format!("das-look-{}", std::process::id());
+    let folder = format!("{}{profile}", String::from_utf8_lossy(&temp.stdout).trim());
+    let browser = Command::new(CHROME)
+        .args([
+            "--headless=new",
+            "--no-first-run",
+            "--enable-logging=stderr",
+            "--window-size=1600,900",
+            // Someone may be sitting at this computer.
+            "--mute-audio",
+            // For drive.ps1.
+            "--remote-debugging-port=0",
+            // Otherwise the card's times are rounded to a tenth of a millisecond.
+            "--disable-dawn-features=timestamp_quantization",
+            &format!("--user-data-dir={folder}"),
+        ])
+        .arg(format!("http://localhost:{port}/?report={name}&{query}"))
+        .current_dir("/mnt/c")
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(&log).map_err(|error| error.to_string())?)
+        .spawn()
+        .map_err(|error| format!("cannot start Windows Chrome: {error}"))?;
+    running.browser = Some((browser, profile));
+    let early = steps.trim_start().starts_with("early");
+    if early {
+        drive(&folder, &reports, name, steps)?;
+    }
+    let start = Instant::now();
+    while !(text.exists() && picture.exists()) {
+        if start.elapsed() > Duration::from_secs(40) {
+            return Err(format!("the page sent no report. Its console says:\n{}", console(&log)));
+        }
+        thread::sleep(Duration::from_millis(200));
+    }
+    thread::sleep(Duration::from_millis(300)); // Let the picture finish arriving.
+    println!("{}\n{}", fs::read_to_string(&text).map_err(|error| error.to_string())?, picture.display());
+    if !early {
+        drive(&folder, &reports, name, steps)?;
+    }
+    let console = console(&log);
+    if !console.is_empty() {
+        println!("The browser's console says:\n{console}");
+    }
+    Ok(())
+}

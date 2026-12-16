@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "EVE Online's database, Space Engineers' save files, Valheim's world files"
+measure = "what is lost when the server is killed at any moment, and the pause that saving causes"
+target = "the last few seconds at most and never half of a trade, and under 3 ms for 100,000 things"
+latest = "Killed 8 times while trading: nothing that was safe was lost, and no gold. 0.6 ms for 1,000 changes among 100,000 things, 0.1 s to load, on a desktop PC in WSL2, 2026-12-15"
+
+[promises]
+restorable = ["a_world_is_found_as_it_was_left"]
+correct = ["people_are_known_at_their_next_visit_until_they_want_to_be_forgotten", "what_is_deleted_cannot_be_read_in_the_file", "a_killed_server_loses_nothing_that_was_safe_and_no_gold", "copies_get_fewer_the_older_they_are"]
+survives_bad_input = ["what_cannot_be_opened_is_explained_and_left_alone"]
+explains_itself = ["what_cannot_be_opened_is_explained_and_left_alone"]
+budget = ["budget_keeping_a_large_world"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+repeatable = "What it writes is worked out by das_entity, which promises that"

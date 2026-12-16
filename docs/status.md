@@ -1,0 +1,53 @@
+# Where we are
+
+Updated 2026-12-15. This page says what exists, how it was checked, and what is missing. The [plan](plan.md) says where it goes.
+
+**Nothing is Trusted yet.** Every crate is still `draft`, because outside players and a second game studio have not used any of it. "Works" below means: tests pass, planted bugs are caught, and it was looked at in Chrome on Windows with an RTX 3080 Ti.
+
+## The samples
+| Game | What it shows | Play it |
+|---|---|---|
+| **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, bots | `cargo das play lowlight` |
+| **Farreach** | Build a ship, fly it from a station to two planets, dig, fell trees, swim, weather, saving | `cargo das play farreach` |
+| **Rooms** | Walk inside moving rooms, 500 bots | `cargo das play rooms` |
+| **Rounds** | What the first guide builds: Blank with a clock and a winner | `cargo das play rounds` |
+| **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it | `cargo das play blank` |
+
+## By milestone
+| # | Works | Missing |
+|---|---|---|
+| **0** Foundation | Entities, sync, prediction, places, pause and step back, agent commands, planted bugs | First commit, Firefox, the 20 agent tasks |
+| **1a** Movement | Walk, jump, stairs, walls and ceilings, floating, swimming, inside moving ships | Riding |
+| **1b** Fighting | Fair hits, projectiles, explosions, bots, paths, menus | A page in the browser for `look why`, review page, outside players |
+| **1c** Motion and sound | Planted feet, clips, limp bodies, sounds as text, echo, walls that muffle | Motion matching, layered music. Nobody has judged the sound by ear |
+| **1d** Crowd | 500 real fighters, each with a connection of their own | A step takes 5.3 to 5.7 ms, and the slowest 1 in 100 take 7.9 to 10.5 ms of the 8 allowed, with 20 updates a second for each at 507 kbit/s (three runs on an i7-10700K, 2026-12-16, while other Windows programs used up to 5 cores). So it is not safely within the budget on a busy computer. The night before, a slower version took 5.8 and 7.0 ms on a quiet one. With 500 bots it is 3.2 and 5.9 ms. Earlier numbers were higher because the test let the server find paths for its stand-ins for people. In Chrome on an RTX 3080 Ti a crowd of about 200 in one room takes about 6 ms on the card at 60 pictures a second. Not tried on a weaker card |
+| **2a, 2b** Light | Materials, lamps, sun and lamp shadows, bounced light, mirroring, smoothing over time, smaller pictures on a slow card | Nothing known |
+| **2c** Fine detail | Levels of detail, thousands of copies chosen on the graphics card, glTF models with their textures, holes, glow, bones and movements, which arrive while you play | Leaves that let light through |
+| **3a** Game rules | A full Lowlight match | |
+| **3b** Machines | Build, fly, crash and split ships, ships with their own gravity | 5,000 parts with a crew, measured in one test |
+| **4a** Planets | Ground from a seed, digging, caves, forests, grass, sea, rivers that find their own way to it, lakes and waterfalls | Water seen from below, and digging does not redirect it |
+| **4b** Sky | Air from ground to space, day and night, clouds, rain, saving, herds that graze and flee, and a world that ran for a week of game time without piling anything up | Only one kind of animal |
+| **5** Operation | Simple accounts, restart without losing anyone, deleting an account, several worlds on one server with invitations, people meet others who are about as good, updates without a break, one world over several servers with ships that go between them, what a player costs in an hour, a question about age before anything is sent | Moving a busy part of a world to another machine by itself, a week with real players |
+| **6** For others | A template for a new game, [guides](guides/README.md) whose code is checked against the samples, `cargo das release` for a folder that runs on a server | Stable interfaces. An agent that had never seen the engine followed the guides and built a lava pit, a lift and a hidden trap with them. No person has |
+
+## Decisions that changed
+| Planned | Now | Why |
+|---|---|---|
+| Transvoxel joins near and far ground | Surface nets, with skirts at the edges | One point in each cell gives smoother ground with fewer triangles, and edges stay sharp. Skirts hide the gaps, which are smaller than a pixel |
+| Whole ground stored as voxels | Heights and caves from a seed, voxels only while a piece is made, and a list of what players dug | A planet is a few hundred bytes to download |
+| Art from free libraries | Both: models, plants, surfaces and sounds written as text, and scans for what is seen from close by | Text loads at once and agents can edit it. Six scans are a 17.5 MB download, so they arrive after the game has started |
+
+## Known flaws
+- Lowlight is only balanced for bots: in 144 matches with 4 to 24 on each side, the wardens won 68, the brood 75, and one did not end within 25 minutes. Nobody knows yet how it is for people.
+- If one of several servers goes back to an older copy of its world, ships that left it since then exist twice.
+- A kept world ends after 828 days, when its count of ticks is full. The server warns two months before.
+- A place that comes down does not stop for people under it. A game's rule has to, as in Rooms.
+- Clouds are a little soft inside, and bark is soft from close by.
+- The first picture takes about 3 seconds in a browser that never ran the game. Two of them go into preparing shaders.
+- What people bump into of an imported stone is made of boxes, up to about 13 cm off from what they see on the largest scans. Grass still keeps away from such stones as from a round post.
+- Whoever is pushed by others in a door that swings past can be up to a metre from where their browser thought, about once in 30 such walks of 40 s. It is smoothed, so nobody is seen to jump.
+- Copies such as trees cast no shadows from lamps, and send no bounced light.
+- Mountains cast no shadows further than 160 m.
+- One 40 ms hitch at the first explosion.
+- Puddles jump at the few places on a planet where the axes under them change.
+- An asteroid with diggable ground that moves is not handled yet.

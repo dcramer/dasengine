@@ -1,0 +1,617 @@
+//! The threads in the browser.
+//!
+//! The page thread only takes input, shows words and plays sound, so that typing and menus stay quick. The render thread
+//! does the rest: the connection, the guess at our own movement, and drawing. Both run this same code.
+
+mod ahead;
+mod helpers;
+mod hooks;
+mod packs;
+mod page_thread;
+mod sound;
+
+pub use helpers::help;
+pub use page_thread::page;
+
+use crate::{Controls, Models, Page, Session, View, scene};
+use das_net::Key;
+use das_render::{Gpu, KeepUp, Pack, Renderer};
+use helpers::Helpers;
+use js_sys::{Array, Float32Array, Uint8Array};
+use std::{
+    cell::{Cell, RefCell},
+    collections::VecDeque,
+    fmt::Display,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering::Relaxed},
+    },
+};
+use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use web_sys::{
+    BinaryType, DedicatedWorkerGlobalScope, MessageEvent, OffscreenCanvas, RequestInit, WebSocket, console,
+};
+
+/// Makes the two functions that start a game in the browser.
+#[macro_export]
+macro_rules! play {
+    ($view:ty) => {
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        pub fn page() {
+            $crate::browser::page();
+        }
+
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        pub fn render_thread() {
+            $crate::browser::render_thread::<$view>();
+        }
+
+        #[wasm_bindgen::prelude::wasm_bindgen]
+        pub fn helper() {
+            $crate::browser::help::<$view>();
+        }
+    };
+}
+
+type Fallible<T = ()> = Result<T, JsValue>;
+
+fn failed(problem: impl Display) -> JsValue {
+    JsValue::from_str(&problem.to_string())
+}
+
+/// Keeps a listener for as long as the page lives.
+fn listen<E: JsCast + 'static>(
+    target: &web_sys::EventTarget,
+    name: &str,
+    mut action: impl FnMut(E) + 'static,
+) {
+    let closure = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
+        action(event.unchecked_into());
+    });
+    if let Err(problem) = target.add_event_listener_with_callback(name, closure.as_ref().unchecked_ref()) {
+        console::error_2(&failed(format!("cannot listen for {name}")), &problem);
+    }
+    closure.forget();
+}
+
+// What the page tells the render thread. The first number says which.
+const CANVAS: u8 = 0;
+const KEY_DOWN: u8 = 1;
+const KEY_UP: u8 = 2;
+const MOUSE: u8 = 3;
+const SIZE: u8 = 4;
+const LET_GO: u8 = 5;
+const POINTER: u8 = 6;
+const WHEEL: u8 = 7;
+const ASKED: u8 = 8;
+const LOCKED: u8 = 9;
+const FORGET: u8 = 10;
+
+// And what the render thread tells the page.
+const VALUES: u8 = 20;
+const SOUND: u8 = 21;
+const PLAYS: u8 = 22;
+const LOOPS: u8 = 23;
+const FREE_MOUSE: u8 = 24;
+const ECHO: u8 = 25;
+const NUMBERS: u8 = 26;
+const RELOAD: u8 = 27;
+const FORGOTTEN: u8 = 28;
+
+fn scope() -> DedicatedWorkerGlobalScope {
+    js_sys::global().unchecked_into()
+}
+
+fn now() -> f64 {
+    scope().performance().map_or(0.0, |clock| clock.now() / 1000.0)
+}
+
+/// Something went wrong. For the player, and for whoever reads the browser's console.
+fn complain(words: &str) {
+    console::error_1(&words.into());
+    say(words);
+}
+
+fn say(words: &str) {
+    let _ = scope().post_message(&words.into());
+}
+
+fn tell_page(message: &Array) {
+    let _ = scope().post_message(message);
+}
+
+struct Screen {
+    renderer: Renderer,
+    surface: wgpu::Surface<'static>,
+    settings: wgpu::SurfaceConfiguration,
+    canvas: OffscreenCanvas,
+}
+
+struct Player<V: View> {
+    view: V,
+    page: Page,
+    helpers: Helpers,
+    packs: Vec<Pack>,
+    /// What the page knows of these already.
+    told: (bool, f32, bool),
+    session: Session<V::Game>,
+    controls: Controls,
+    screen: Option<Screen>,
+    socket: Option<WebSocket>,
+    arrived: Rc<RefCell<VecDeque<Vec<u8>>>>,
+    /// Set when the connection breaks.
+    lost: Rc<Cell<bool>>,
+    /// When it broke, until we are back, and when to try again.
+    away: Option<f64>,
+    again_at: f64,
+    /// Set for tests: send a picture and the numbers to the server under this name.
+    report: Option<String>,
+    keep_up: KeepUp,
+    /// Milliseconds that there are for one picture.
+    room: f64,
+    frames: Vec<f64>,
+    busy: Vec<f64>,
+    shown_at: f64,
+    /// Seconds from opening the page to its first picture, as the bits of an `f64`. 0 until then.
+    first: Arc<AtomicU64>,
+    /// When the page was opened, on the clock of this thread.
+    opened: f64,
+    started: f64,
+    received: usize,
+}
+
+pub fn render_thread<V: View>() {
+    std::panic::set_hook(Box::new(|panic| {
+        console::error_1(&failed(panic));
+        say("The game stopped because of an error. Reload the page. The browser's console says more.");
+    }));
+    let player = Rc::new(RefCell::new(Player::<V> {
+        view: V::default(),
+        page: Page::default(),
+        helpers: Helpers::default(),
+        packs: Vec::new(),
+        told: (false, -1.0, false),
+        session: Session::new(),
+        controls: Controls::default(),
+        screen: None,
+        socket: None,
+        arrived: Rc::default(),
+        lost: Rc::default(),
+        away: None,
+        again_at: 0.0,
+        report: None,
+        keep_up: KeepUp::default(),
+        room: 1000.0 / 60.0,
+        frames: Vec::new(),
+        busy: Vec::new(),
+        shown_at: 0.0,
+        first: Arc::default(),
+        opened: 0.0,
+        started: now(),
+        received: 0,
+    }));
+    let listening = player.clone();
+    listen(&scope(), "message", move |event: MessageEvent| {
+        let message: Array = event.data().unchecked_into();
+        let kind = message.get(0).as_f64().unwrap_or_default() as u8;
+        if kind == CANVAS {
+            let player = listening.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(problem) = start_drawing(player, &message).await {
+                    console::error_1(&problem);
+                    say(&problem.as_string().unwrap_or("The game could not start".to_owned()));
+                }
+            });
+            return;
+        }
+        listening.borrow_mut().hear_page(kind, &message);
+    });
+    let _ = scope().post_message(&JsValue::TRUE); // Ready for the canvas.
+}
+
+/// 32 letters and digits, as the page keeps them.
+fn read_key(text: &str) -> Key {
+    let mut key = Key::default();
+    for (byte, digits) in key.iter_mut().zip(text.as_bytes().chunks(2)) {
+        let digits = std::str::from_utf8(digits).unwrap_or_default();
+        *byte = u8::from_str_radix(digits, 16).unwrap_or(0);
+    }
+    key
+}
+
+fn size_of(value: &JsValue) -> (u32, u32) {
+    let size: &Array = value.unchecked_ref();
+    let part = |i| size.get(i).as_f64().unwrap_or(1.0) as u32;
+    (part(0).max(1), part(1).max(1))
+}
+
+async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array) -> Fallible {
+    let canvas: OffscreenCanvas = message.get(1).unchecked_into();
+    let (width, height) = size_of(&message.get(2));
+    let query = message.get(3).as_string().unwrap_or_default();
+    canvas.set_width(width);
+    canvas.set_height(height);
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let surface =
+        instance.create_surface(wgpu::SurfaceTarget::OffscreenCanvas(canvas.clone())).map_err(failed)?;
+    let (gpu, adapter) = Gpu::open(&instance, Some(&surface)).await.map_err(failed)?;
+    let mut settings =
+        surface.get_default_config(&adapter, width, height).ok_or("the canvas cannot be drawn to")?;
+    // The colours we make are light, and the screen wants them the way eyes see. The card converts.
+    let format = settings.format.add_srgb_suffix();
+    settings.view_formats = vec![format];
+    surface.configure(&gpu.device, &settings);
+    let made = ahead::all_at_once(|| Renderer::ask_for_pipelines(&gpu, format)).await?;
+    let mut renderer = Renderer::new(gpu, format, width, height);
+    drop(made);
+    {
+        let mut player = player.borrow_mut();
+        let Player { view, page, controls, helpers, packs, .. } = &mut *player;
+        controls.aspect = width as f32 / height as f32;
+        let mut load = |mesh: &das_render::Mesh| renderer.add_mesh(mesh);
+        let mut models = Models::coarse_only(&mut load);
+        view.start(&mut models, page).map_err(failed)?;
+        let work = std::mem::take(&mut models.unfinished);
+        *packs = std::mem::take(&mut models.packs)
+            .into_iter()
+            .map(|(name, pack)| packs::fetch(name, pack))
+            .collect();
+        let cores = scope().navigator().hardware_concurrency() as usize;
+        *helpers = Helpers::start(work, cores)?;
+        for (i, (samples, loops)) in page.sounds.drain(..).enumerate() {
+            let samples = Float32Array::from(&samples[..]);
+            tell_page(&Array::of4(&SOUND.into(), &(i as u32).into(), &samples, &loops.into()));
+        }
+        player.screen = Some(Screen { renderer, surface, settings, canvas });
+        let asked = |name: &str| {
+            query
+                .trim_start_matches('?')
+                .split('&')
+                .find_map(|part| part.strip_prefix(name))
+                .map(str::to_owned)
+        };
+        player.report = asked("report=");
+        // Less time for each picture than there is, to see on a fast card what a slow one gets.
+        let room = asked("room=").and_then(|room| room.parse::<f64>().ok());
+        player.room = room.map_or(player.room, |room| room.clamp(0.5, 100.0));
+        let letters = asked("with=").unwrap_or_default();
+        player.session.invitation = letters.chars().filter(char::is_ascii_alphanumeric).take(12).collect();
+        player.session.key = read_key(&message.get(4).as_string().unwrap_or_default());
+        player.started = now();
+        let clock = scope().performance().map_or(0.0, |clock| clock.time_origin());
+        player.opened = (message.get(5).as_f64().unwrap_or(clock) - clock) / 1000.0;
+        player.connect()?;
+    }
+    // Draw whenever the screen is ready for another picture.
+    type Again = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
+    let again: Again = Rc::default();
+    let next = again.clone();
+    *again.borrow_mut() = Some(Closure::new(move || {
+        player.borrow_mut().frame();
+        if let Some(closure) = next.borrow().as_ref() {
+            let _ = scope().request_animation_frame(closure.as_ref().unchecked_ref());
+        }
+    }));
+    if let Some(closure) = again.borrow().as_ref() {
+        scope().request_animation_frame(closure.as_ref().unchecked_ref())?;
+    }
+    Ok(())
+}
+
+impl<V: View> Player<V> {
+    fn hear_page(&mut self, kind: u8, message: &Array) {
+        match kind {
+            KEY_DOWN => {
+                if let Some(key) = message.get(1).as_string() {
+                    self.controls.pressed.insert(key.clone());
+                    self.controls.struck.insert(key.clone());
+                    self.controls.held.insert(key);
+                }
+            }
+            KEY_UP => {
+                message.get(1).as_string().map(|key| self.controls.held.remove(&key));
+            }
+            MOUSE => {
+                self.controls.mouse.0 += message.get(1).as_f64().unwrap_or(0.0) as f32;
+                self.controls.mouse.1 += message.get(2).as_f64().unwrap_or(0.0) as f32;
+            }
+            SIZE => {
+                let (width, height) = size_of(&message.get(1));
+                self.controls.aspect = width as f32 / height as f32;
+                if let Some(screen) = &mut self.screen {
+                    screen.canvas.set_width(width);
+                    screen.canvas.set_height(height);
+                    (screen.settings.width, screen.settings.height) = (width, height);
+                    screen.surface.configure(&screen.renderer.gpu().device, &screen.settings);
+                    screen.renderer.resize(width, height);
+                }
+            }
+            LET_GO => self.controls.held.clear(),
+            POINTER => {
+                let part = |i| message.get(i).as_f64().unwrap_or(0.0) as f32;
+                self.controls.pointer = (part(1), part(2));
+            }
+            WHEEL => self.controls.wheel += message.get(1).as_f64().unwrap_or(0.0) as f32,
+            FORGET => self.send(&das_net::FromPlayer::Forget.to_bytes()),
+            ASKED => self.controls.asked.extend(message.get(1).as_string()),
+            LOCKED => {
+                self.controls.locked = message.get(1).is_truthy();
+                if !self.controls.locked {
+                    self.controls.held.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn connect(&mut self) -> Fallible {
+        let location = scope().location();
+        let scheme = if location.protocol() == "https:" { "wss" } else { "ws" };
+        // The page gave this worker its version, as `?page=`.
+        let version = location.search();
+        let version = version.strip_prefix('?').unwrap_or_default();
+        let host = self.session.server.clone().unwrap_or_else(|| location.host());
+        let address = format!("{scheme}://{host}/play?with={}&{version}", self.session.invitation);
+        // What the last connection still says is not for this one.
+        (self.arrived, self.lost) = Default::default();
+        let socket = WebSocket::new(&address)?;
+        socket.set_binary_type(BinaryType::Arraybuffer);
+        let (opened, hello) = (socket.clone(), self.session.hello());
+        listen(&socket, "open", move |_: web_sys::Event| {
+            let _ = opened.send_with_u8_array(&hello);
+        });
+        let arrived = self.arrived.clone();
+        listen(&socket, "message", move |event: MessageEvent| {
+            arrived.borrow_mut().push_back(Uint8Array::new(&event.data()).to_vec());
+        });
+        let lost = self.lost.clone();
+        listen(&socket, "close", move |_: web_sys::Event| lost.set(true));
+        self.socket = Some(socket);
+        Ok(())
+    }
+
+    fn send(&self, message: &[u8]) {
+        if let Some(socket) = self.socket.as_ref().filter(|socket| socket.ready_state() == WebSocket::OPEN) {
+            let _ = socket.send_with_u8_array(message);
+        }
+    }
+
+    /// Our ship has gone to the world of another server, and so do we.
+    fn follow(&mut self, start: f64) {
+        if let Some(old) = self.socket.take() {
+            let _ = old.close();
+        }
+        self.session = self.session.again();
+        (self.shown_at, self.started) = (0.0, start);
+        if let Err(problem) = self.connect() {
+            console::error_1(&problem);
+        }
+    }
+
+    /// The connection is gone, but the world is not. Whoever comes back finds what the game kept for them.
+    fn try_again(&mut self, start: f64) {
+        if self.away.is_some() && !self.session.me.is_none() && !self.lost.get() {
+            self.away = None;
+            say("");
+        }
+        if !self.lost.get() || self.session.refused.is_some() || start < self.again_at {
+            return;
+        }
+        let since = *self.away.get_or_insert(start);
+        let words = if self.session.back_soon || self.session.me.is_none() {
+            "The server is starting again. You will be back in a moment."
+        } else {
+            "The connection was lost. Trying again."
+        };
+        say(words);
+        // Not all at once, when hundreds were in one world.
+        self.again_at = start + (start - since).clamp(1.0, 5.0) * (0.75 + 0.5 * js_sys::Math::random());
+        self.lost.set(false);
+        self.arrived.borrow_mut().clear();
+        self.session = self.session.again();
+        // If it says no this time, that should be seen, and it has as long to answer as the first time.
+        (self.shown_at, self.started) = (0.0, start);
+        if let Err(problem) = self.connect() {
+            console::error_1(&problem);
+        }
+    }
+
+    fn frame(&mut self) {
+        let start = now();
+        let messages: Vec<_> = self.arrived.borrow_mut().drain(..).collect();
+        for message in messages {
+            self.received += message.len();
+            match self.session.receive(&message, start) {
+                Ok(Some(answer)) => self.send(&answer),
+                Ok(None) => {}
+                Err(problem) => {
+                    console::error_1(&failed(format!("a message from the server made no sense: {problem}")))
+                }
+            }
+        }
+        if self.session.moving {
+            self.follow(start);
+        }
+        // Now, because the last message may have said why the connection ends.
+        self.try_again(start);
+        if self.session.outdated {
+            // Once. The page itself knows whether that has helped before.
+            self.session.outdated = false;
+            tell_page(&Array::of1(&RELOAD.into()));
+        }
+        if std::mem::take(&mut self.session.forgotten) {
+            tell_page(&Array::of1(&FORGOTTEN.into()));
+            // They were playing, and still have to read this.
+            self.shown_at = 0.0;
+        }
+        if let Some(why) = &self.session.refused {
+            if self.shown_at == 0.0 {
+                self.shown_at = start;
+                complain(why);
+            }
+            return;
+        }
+        let (view, controls) = (&mut self.view, &mut self.controls);
+        view.look(controls, &self.session.world, self.session.me);
+        controls.mouse = (0.0, 0.0);
+        controls.wheel = 0.0;
+        controls.asked.clear();
+        controls.struck.clear();
+        let inputs = self.session.act(start, |world, me| {
+            let input = view.control(controls, world, me);
+            // A press counts for one tick, and holding for all of them.
+            controls.pressed.clear();
+            input
+        });
+        if let Some(inputs) = inputs {
+            self.send(&inputs);
+        }
+        let scene = scene(&mut self.view, &self.session, start, &mut self.page);
+        self.tell_changes();
+        let Some(mut scene) = scene else {
+            if start - self.started > 5.0 && self.shown_at == 0.0 {
+                self.shown_at = start;
+                complain("The server has not let us in yet. Is it running?");
+            }
+            return;
+        };
+        let Some(screen) = &mut self.screen else { return };
+        match screen.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(picture)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(picture) => {
+                let format = screen.settings.view_formats.first().copied();
+                let target = picture
+                    .texture
+                    .create_view(&wgpu::TextureViewDescriptor { format, ..Default::default() });
+                screen.renderer.draw(&scene, &target);
+                // After this picture, so that the next one can use them.
+                self.helpers.take_orders(&mut scene.orders);
+                self.helpers.deliver(&mut screen.renderer, &mut self.view);
+                packs::take_one(&self.packs, &mut screen.renderer);
+                let queue = &screen.renderer.gpu().queue;
+                queue.present(picture);
+                if self.first.load(Relaxed) == 0 {
+                    let (first, opened) = (self.first.clone(), self.opened);
+                    queue.on_submitted_work_done(move || {
+                        let _ = first.compare_exchange(0, (now() - opened).to_bits(), Relaxed, Relaxed);
+                    });
+                }
+            }
+            _ => screen.surface.configure(&screen.renderer.gpu().device, &screen.settings),
+        }
+        self.frames.push(start);
+        self.busy.push(now() - start);
+        self.tell_how_it_goes(start, scene.items.len());
+    }
+
+    /// Everything that the page does not know yet.
+    fn tell_changes(&mut self) {
+        let page = &mut self.page;
+        page.set("me", self.session.me.to_string());
+        page.set("invitation", self.session.invitation.as_str());
+        if !page.changed.is_empty() {
+            let list = Array::of1(&VALUES.into());
+            for (name, value) in page.changed.drain(..) {
+                list.push(&name.into());
+                list.push(&value.into());
+            }
+            tell_page(&list);
+        }
+        if !page.plays.is_empty() {
+            tell_page(&Array::of2(&PLAYS.into(), &Float32Array::from(&page.plays[..])));
+            page.plays.clear();
+        }
+        let loops = !page.loops.is_empty();
+        if loops || self.told.2 {
+            tell_page(&Array::of2(&LOOPS.into(), &Float32Array::from(&page.loops[..])));
+            page.loops.clear();
+        }
+        if page.mouse_free != self.told.0 {
+            tell_page(&Array::of2(&FREE_MOUSE.into(), &page.mouse_free.into()));
+        }
+        if (page.echo - self.told.1).abs() > 0.01 {
+            tell_page(&Array::of2(&ECHO.into(), &page.echo.into()));
+            self.told.1 = page.echo;
+        }
+        (self.told.0, self.told.2) = (page.mouse_free, loops);
+    }
+
+    fn tell_how_it_goes(&mut self, start: f64, items: usize) {
+        if start - self.shown_at < 1.0 || self.frames.len() < 2 {
+            return;
+        }
+        let passed = start - self.shown_at;
+        self.shown_at = start;
+        let mut gaps: Vec<f64> = self.frames.windows(2).map(|pair| (pair[1] - pair[0]) * 1000.0).collect();
+        gaps.sort_by(f64::total_cmp);
+        self.busy.sort_by(f64::total_cmp);
+        let at = |list: &[f64], part: f64| list[((list.len() - 1) as f64 * part) as usize];
+        let wrong = self.session.corrections;
+        let mut card = self.screen.as_ref().map(|screen| screen.renderer.times()).unwrap_or_default();
+        card.values_mut().for_each(|times| times.sort_by(f64::total_cmp));
+        let whole = card.get("everything").map(|times| at(times, 0.5));
+        let scale = match whole {
+            Some(whole) => self.keep_up.second(whole, self.room),
+            None => {
+                self.keep_up.second_without_clock(at(&gaps, 0.5), at(&self.busy, 0.5) * 1000.0, self.room)
+            }
+        };
+        if let Some(screen) = &mut self.screen {
+            screen.renderer.set_scale(scale);
+        }
+        let card = match card.remove("everything") {
+            None => "graphics card not measured".to_owned(),
+            Some(all) => {
+                let steps: Vec<_> =
+                    card.iter().map(|(name, times)| format!("{name} {:.2}", at(times, 0.5))).collect();
+                let whole =
+                    format!("{:.2} ms on the graphics card, slowest {:.2} ms", at(&all, 0.5), at(&all, 1.0));
+                format!("{whole}\n  {}", steps.join(", "))
+            }
+        };
+        let words = format!(
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page",
+            1000.0 / at(&gaps, 0.5),
+            at(&gaps, 1.0),
+            at(&self.busy, 0.5) * 1000.0,
+            at(&self.busy, 1.0) * 1000.0,
+            scale * 100.0,
+            self.received as f64 * 8.0 / 1000.0 / passed,
+            wrong.wrong,
+            wrong.checked,
+            wrong.worst,
+            f64::from_bits(self.first.load(Relaxed)),
+        );
+        (self.frames, self.busy, self.received) = (vec![start], Vec::new(), 0);
+        tell_page(&Array::of2(&NUMBERS.into(), &words.as_str().into()));
+        if start - self.started > 5.0
+            && let Some(screen) = &self.screen
+            && let Some(name) = self.report.take()
+        {
+            report(name, words, &screen.canvas);
+        }
+    }
+}
+
+/// Sends a picture and the numbers to the server, for tests that run without anyone watching.
+fn report(name: String, words: String, canvas: &OffscreenCanvas) {
+    let picture = canvas.convert_to_blob();
+    wasm_bindgen_futures::spawn_local(async move {
+        let send = async || -> Fallible {
+            let picture = wasm_bindgen_futures::JsFuture::from(picture?).await?;
+            for (kind, body) in [("txt", JsValue::from_str(&words)), ("png", picture)] {
+                let options = RequestInit::new();
+                options.set_method("POST");
+                options.set_body(&body);
+                let path = format!("/report/{name}.{kind}");
+                wasm_bindgen_futures::JsFuture::from(scope().fetch_with_str_and_init(&path, &options))
+                    .await?;
+            }
+            Ok(())
+        };
+        if let Err(problem) = send().await {
+            console::error_2(&failed("the report was not sent"), &problem);
+        }
+    });
+}

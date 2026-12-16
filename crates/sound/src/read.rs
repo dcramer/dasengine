@@ -1,0 +1,130 @@
+use crate::{Kind, Layer, Shape, Sound};
+
+const KEYS: &str = "at, for, loud, rise, fade, from, to, low, high, wobble, drive and shape";
+const LONGEST: f32 = 30.0;
+
+fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
+    let mut layer = Layer {
+        kind: match kind {
+            "tone" => Kind::Tone(Shape::Sine),
+            "noise" => Kind::Noise,
+            _ => Kind::Ring,
+        },
+        at: 0.0,
+        lasts: 0.3,
+        loud: 0.5,
+        rise: 0.0,
+        fade: 0.0,
+        pitch: [440.0, 440.0],
+        low: None,
+        high: None,
+        wobble: [0.0, 0.0],
+        drive: 0.0,
+    };
+    let mut to = None;
+    let mut i = 0;
+    while i < words.len() {
+        let key = words[i];
+        i += 1;
+        if key == "shape" {
+            let shape = match words.get(i).copied() {
+                Some("sine") => Shape::Sine,
+                Some("triangle") => Shape::Triangle,
+                Some("saw") => Shape::Saw,
+                Some("square") => Shape::Square,
+                _ => return Err("after \"shape\" comes sine, triangle, saw or square".to_owned()),
+            };
+            if !matches!(layer.kind, Kind::Tone(_)) {
+                return Err("only a tone has a shape".to_owned());
+            }
+            layer.kind = Kind::Tone(shape);
+            i += 1;
+            continue;
+        }
+        let mut numbers = Vec::new();
+        while let Some(number) = words.get(i).and_then(|word| word.parse::<f32>().ok()) {
+            if !number.is_finite() || number < 0.0 {
+                return Err(format!("after \"{key}\" comes a number of 0 or more"));
+            }
+            numbers.push(number);
+            i += 1;
+        }
+        let one = || match numbers[..] {
+            [one] => Ok(one),
+            _ => Err(format!("after \"{key}\" comes one number")),
+        };
+        let two = || match numbers[..] {
+            [one] => Ok([one, one]),
+            [a, b] => Ok([a, b]),
+            _ => Err(format!("after \"{key}\" come one or two numbers")),
+        };
+        match key {
+            "at" => layer.at = one()?,
+            "for" => layer.lasts = one()?,
+            "loud" => layer.loud = one()?,
+            "rise" => layer.rise = one()?,
+            "fade" => layer.fade = one()?,
+            "from" => layer.pitch = [one()?; 2],
+            "to" => to = Some(one()?),
+            "low" => layer.low = Some(two()?),
+            "high" => layer.high = Some(two()?),
+            "wobble" => layer.wobble = two()?,
+            "drive" => layer.drive = one()?,
+            _ => return Err(format!("\"{key}\" is nothing known. There is {KEYS}")),
+        }
+    }
+    layer.pitch[1] = to.unwrap_or(layer.pitch[0]);
+    if layer.at + layer.lasts > LONGEST {
+        return Err(format!("a sound may last {LONGEST} seconds"));
+    }
+    Ok(layer)
+}
+
+pub fn read(text: &str) -> Result<Vec<Sound>, String> {
+    let mut sounds: Vec<Sound> = Vec::new();
+    for (number, line) in text.lines().enumerate() {
+        let line = line.split('#').next().unwrap_or_default().trim();
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let wrong = |what: String| format!("line {}: {what}\n  {line}", number + 1);
+        match &words[..] {
+            [] => {}
+            ["sound", name, rest @ ..] => {
+                if sounds.iter().any(|sound| sound.name == *name) {
+                    return Err(wrong(format!("there are two sounds called \"{name}\"")));
+                }
+                let mut sound =
+                    Sound { name: (*name).to_owned(), vary: 0.0, loops: false, layers: Vec::new() };
+                match rest {
+                    [] => {}
+                    ["loop"] => sound.loops = true,
+                    ["vary", part] if part.parse::<f32>().is_ok_and(|part| (0.0..1.0).contains(&part)) => {
+                        sound.vary = part.parse().unwrap_or(0.0);
+                    }
+                    _ => {
+                        return Err(wrong(
+                            "after the name comes nothing, loop, or vary and a part of 1".to_owned(),
+                        ));
+                    }
+                }
+                sounds.push(sound);
+            }
+            [kind @ ("tone" | "noise" | "ring"), rest @ ..] => {
+                let Some(sound) = sounds.last_mut() else {
+                    return Err(wrong("a layer comes after a line with sound and a name".to_owned()));
+                };
+                sound.layers.push(layer(kind, rest).map_err(wrong)?);
+            }
+            [other, ..] => {
+                return Err(wrong(format!(
+                    "\"{other}\" is nothing known. A line starts with sound, tone, noise or ring"
+                )));
+            }
+        }
+    }
+    match sounds.iter().find(|sound| sound.layers.is_empty()) {
+        Some(sound) => {
+            Err(format!("the sound \"{}\" has no layers. Add a tone, a noise or a ring", sound.name))
+        }
+        None => Ok(sounds),
+    }
+}

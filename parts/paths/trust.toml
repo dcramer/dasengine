@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Recast and Detour"
+measure = "time for one way through a 100 m building, and time to update the map after a wall appears"
+target = "under 0.5 ms, and under 2 ms"
+latest = "2026-12-16, i7-10700K: one way 1.0 ms, a new wall 2.1 ms, both over the target. 500 hunters cost at most 0.8 ms in a tick, on 8 cores. Recast not run"
+
+[promises]
+repeatable = ["the_map_does_not_depend_on_history"]
+correct = ["ways_go_through_doors_and_up_stairs", "climbers_take_the_wall", "closing_a_door_changes_the_way", "bots_arrive_where_they_are_sent", "a_crowd_that_hunts_someone_does_not_stand_still", "near_enough_counts_and_no_way_goes_as_close_as_it_can"]
+survives_bad_input = ["nonsense_places_have_no_way"]
+explains_itself = []
+budget = ["budget_ways_and_updates"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "The map is worked out again from the world. Where someone is going is in components and lists"

@@ -1,0 +1,17 @@
+[package]
+name = "das_game"
+description = "What a game tells the engine about itself, for the server and the browser alike"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_net.workspace = true
+das_place.workspace = true
+das_math.workspace = true
+das_model.workspace = true
+
+[lints]
+workspace = true

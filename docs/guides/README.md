@@ -1,0 +1,15 @@
+# Guides
+
+For people and agents who build a game on the engine. Read the first one in order. Look into the others when you need them.
+
+| Guide | After it you can |
+|---|---|
+| [Your first game](first-game.md) | Start a game, change it while it runs, add a rule, and test it |
+| [Who knows what](who-knows-what.md) | Decide what the server sends, what the browser may guess, and what stays secret |
+| [Worlds](worlds.md) | Make places that move, planets, ships and bots from the ready-made parts |
+| [Looks and sound](looks-and-sound.md) | Bring in models, sounds and a page with menus |
+| [Run a server](run-a-server.md) | Put a game online, update it while people play, and keep its world |
+
+**Nothing is stable yet.** Names and formats still change. When they do, `cargo das check` fails in the games that use them, and says where. The code in these guides is quoted from the samples, and the check compares it with them.
+
+All words with a special meaning are in [Words](../words.md).

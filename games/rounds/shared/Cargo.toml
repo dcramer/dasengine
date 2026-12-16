@@ -1,0 +1,16 @@
+[package]
+name = "rounds_shared"
+description = "Rounds: What the server and the browser both know"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_game.workspace = true
+das_movement.workspace = true
+das_physics.workspace = true
+
+[lints]
+workspace = true

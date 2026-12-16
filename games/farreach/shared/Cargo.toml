@@ -1,0 +1,24 @@
+[package]
+name = "farreach_shared"
+description = "Farreach, the second sample: what the server and the browser both know"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_forces.workspace = true
+das_game.workspace = true
+das_ground.workspace = true
+das_herds.workspace = true
+das_machines.workspace = true
+das_math.workspace = true
+das_movement.workspace = true
+das_net.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+das_weather.workspace = true
+
+[lints]
+workspace = true

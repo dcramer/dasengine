@@ -1,0 +1,41 @@
+[package]
+name = "farreach_client"
+description = "Farreach, the second sample: what it looks and sounds like"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_client.workspace = true
+das_entity.workspace = true
+das_forces.workspace = true
+das_ground.workspace = true
+das_herds.workspace = true
+das_ground_view.workspace = true
+das_machine_view.workspace = true
+das_machines.workspace = true
+das_math.workspace = true
+das_motion.workspace = true
+das_movement.workspace = true
+das_net.workspace = true
+das_place.workspace = true
+das_render.workspace = true
+farreach_shared = { path = "../shared" }
+das_weather.workspace = true
+
+[target."cfg(target_arch = \"wasm32\")".dependencies]
+wasm-bindgen.workspace = true
+
+[dev-dependencies]
+flate2.workspace = true
+das_physics.workspace = true
+das_server.workspace = true
+das_try.workspace = true
+farreach_server = { path = "../server" }
+
+[lints]
+workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]

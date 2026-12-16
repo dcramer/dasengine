@@ -1,0 +1,113 @@
+# Run a server
+
+## Put it online
+
+```sh
+cargo das release sky_race
+```
+
+makes `releases/sky_race` with one program and one folder. Copy it to a Linux machine with a processor of the same kind, and glibc 2.34 or newer, such as Ubuntu 22.04 or Debian 12. It needs nothing else.
+
+```sh
+./server --address 127.0.0.1:7000 --files web --name play.example.com
+```
+
+Browsers only allow the graphics and threads that the engine needs on pages with `https`. The server does not do that itself. Put a web server such as Caddy or nginx before it, which passes on everything to port 7000, also WebSockets, and keeps the `Host` header. `--name` is the name that people type. Other names are refused.
+
+| Setting | Does |
+|---|---|
+| `--address 127.0.0.1:7000` | Where it listens. Keep it on this address when a web server is before it |
+| `--name play.example.com` | A name it may be opened under. May be given more than once |
+| `--worlds 4` | Up to four worlds. A new one starts when the others are full |
+| `--people my.people` | Remembers how good each player is, for the next match and the next start. Works together with `--worlds` |
+| `--keep my.world` | Keeps the world in this file, every 5 seconds and at the end. For one world that lives on, so not together with `--worlds` |
+| `--finish 1800` | After an update, seconds that a match of the old version may still take |
+| `--tools` | Lets programs on this machine look at the world and change it. **Never on a public server** |
+
+## Update while people play
+
+1. Put the new program and page in place. `cargo das release` does that without disturbing a server that runs from the same folder. When you copy it yourself, copy to a new name and rename.
+2. Send the running one the signal `HUP` right after that: `kill -HUP <its number>`. Until then, whoever opens the page gets the new page from the old server.
+
+New players go to the new version. Matches of the old one end first. When `Rules::may_end_now` says yes, or after `--finish`, their players move over. A kept world closes for a moment, and its players reconnect by themselves. If the new version does not start, the old one goes on and says why.
+
+## Kept worlds
+
+- A field that a kept world does not have gets its starting value. New and removed fields need no work. A renamed one counts as new, so its old value is lost unless you do something about it.
+- To move old values, raise `Rules::VERSION` and write `Rules::upgrade`. A copy of the old world is made first.
+- Beside the file is a folder with copies: one an hour for a day, one a day for two weeks. Copy them to another machine too. To go back, stop the server and put a copy in place of the file.
+- Try an update with a copy of the real world before you do it for everyone.
+
+## People's data
+
+- A player is a random number in their browser. The server keeps no name, address or password.
+- With `--people` it also keeps one guess of how good they are, for up to two years after their last visit.
+- `data-do="forget-me"` deletes the account from the world, its file and the file of people at once. Copies may still hold it for up to 14 days. Say so in your privacy policy.
+- What your own rules keep about somebody goes in `Rules::forget`. The server names what you forgot.
+
+### Only for people of a certain age
+
+Put this into `page.html`. Nothing is sent before they answer, and only yes or no is kept, in their browser.
+
+```html crates/client/examples/age.html
+<div class="age" data-least-age="13" hidden>
+  <p class="ask">When were you born?</p>
+  <input name="month" type="number" placeholder="Month"> <input name="year" type="number" placeholder="Year">
+  <button data-do="my-age">Go on</button>
+  <p class="what">That date cannot be right.</p>
+  <p class="no">Sorry, you cannot play this.</p>
+</div>
+<style>
+  .age { position: fixed; inset: 0; display: grid; place-content: center; gap: 12px; background: #14181d; z-index: 9; }
+  .age[hidden], .age .no, .age .what, .age[data-is="too-young"] > * { display: none; }
+  .age[data-is="too-young"] .no, .age[data-is="unclear"] .what { display: block; }
+</style>
+```
+
+Do not say what the limit is, or people type what they need to. Anybody can lie or clear their browser, and which age is right depends on the country, so **ask a lawyer before children can find your game**.
+
+## When something goes wrong
+
+- Lines that begin with `PROBLEM` need somebody. The server goes on.
+- `cargo das time save name`, on a server with `--tools`, writes the last minutes to a file. `./server --replay file` plays them again and says where they differ.
+
+## One world over several servers
+
+Each server runs a part of the world that cannot affect the others, such as a star. Ships go from one to another with everyone inside, and the page follows without loading again. Try it on your own computer:
+
+```sh
+cargo das play farreach 7000 near=sol,ember
+```
+
+On real machines, each server gets a name, its neighbours, and a secret that all of them know:
+
+```sh
+./server --address 10.0.0.1:7000 --files web --name sol.example.com --keep sol.world \
+  --here sol --neighbour ember=10.0.0.2:7000,ember.example.com --secret secret.txt
+```
+
+After the name comes the address where this server reaches the neighbour, and then the one where browsers do.
+
+- **What a game does:** it tells `Depart { what, to, with }` when something leaves, and gives it a new `Spot` in `Rules::arrive`. `games/farreach/server/src/stars.rs` does both. Components that hold a tick need `party.tick(..)`, because every world has its own clock.
+- **Nothing is lost or doubled,** also when a server is killed on the way. That needs `--keep` on all of them.
+- **If the neighbour is down,** the way is closed, and `Route.open` says so. A ship that was already leaving comes back after about 6 seconds, unless it may have arrived. Then it waits until the neighbour is back.
+- **Use a private network between servers.** What they send each other is not encrypted.
+- **Take care with old copies.** If you go back to an older copy of one world, ships that left it since then are in both.
+- **Deleting an account** reaches every server where that player has been, as soon as it runs.
+- Whoever opens the page of one server is sent on to the one where they are. But somebody who opens the page of a server where they have never been starts there as somebody new.
+
+## Measured so far
+
+On an i7-10700K, one Lowlight world with 500 fighters takes 5.8 ms of the 16.7 ms that a tick has, and 7.0 ms in the slowest 1 in 100, and sends each player about 507 kbit/s. That is about 250 Mbit/s for all of them, so ask what your host charges for it.
+
+### What a player costs
+
+Ask the running server, with the prices of your own host in dollars, for a GB that goes out and for an hour of the machine:
+
+```sh
+cargo das cost data=0.09 machine=0.20
+```
+
+It counts what players really got since the server started. Data is the larger part: at the full 507 kbit/s it is about 0.23 GB for each player and hour.
+
+Not done yet: moving a part of a world to another machine by itself when one is too busy, and running under heavy load for days.

@@ -1,0 +1,443 @@
+//! What Farreach looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
+
+mod animals;
+mod effects;
+mod looks;
+
+use das_client::{Camera, Controls, Heard, Models, Page, Session, View};
+use das_entity::{Entity, World};
+use das_forces::{Driven, Mass};
+use das_ground::{Fallen, Lands};
+use das_ground_view::GroundView;
+use das_machines::{Machine, Machines, can_build, look_at};
+use das_math::{DVec3, Quat, Vec3};
+use das_movement::{Legs, Walker, eyes_after};
+use das_net::name_from;
+use das_place::{Spot, seen_from};
+use das_render::{Body, Item, Light, MeshId, Packed, Scene};
+use das_weather::Weather;
+use farreach_shared::{
+    Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
+    SuitLamp, WOOD, Wreck, button, fly, is_here, kinds, noise, why,
+};
+use std::fmt::Write as _;
+
+/// Lamps on people that light the world around them.
+const SUIT_LAMPS: usize = 8;
+/// Radians for each point of mouse movement.
+const MOUSE_SPEED: f32 = 0.0022;
+const FIELD_OF_VIEW: f32 = 1.25;
+/// The places in the hand for charges and for the drill, after all kinds of parts.
+const CHARGES: u16 = kinds::KINDS.len() as u16 + 1;
+const DRILL: u16 = CHARGES + 1;
+/// Numbers for meshes of ground. Those of ships start from 0.
+const GROUND_MESHES: u32 = 1 << 24;
+
+pub struct FarreachView {
+    looks: Option<looks::Looks>,
+    animals: Option<animals::Animals>,
+    ground: GroundView,
+    effects: effects::Effects,
+    /// Looked since the last tick. Shown at once, and part of the next input.
+    left: f32,
+    up: f32,
+    /// What is in the hand.
+    choice: Choice,
+    locked: bool,
+    /// What the page says for a while, and until when.
+    note: (&'static str, f64),
+    /// The helm at the last picture, to hear when somebody sits down.
+    sat: bool,
+}
+
+impl Default for FarreachView {
+    fn default() -> Self {
+        Self {
+            looks: None,
+            animals: None,
+            ground: GroundView::new(GROUND_MESHES),
+            effects: effects::Effects::default(),
+            left: 0.0,
+            up: 0.0,
+            choice: Choice { kind: kinds::BLOCK, turn: 0, color: 1 },
+            locked: false,
+            note: ("", 0.0),
+            sat: false,
+        }
+    }
+}
+
+impl View for FarreachView {
+    type Game = Farreach;
+
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        self.looks = Some(looks::Looks::load(models)?);
+        self.animals = Some(animals::Animals::load(models)?);
+        self.ground.use_pack(models.pack("nature"));
+        self.ground.read_looks(CINDER)?;
+        self.ground.read_looks(MOSS)?;
+        page.load_sounds(include_str!("../sounds/farreach.sounds"))
+    }
+
+    fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
+        self.locked = controls.locked;
+        self.left -= controls.mouse.0 * MOUSE_SPEED;
+        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        for number in 1..=CHARGES {
+            if controls.struck.contains(&format!("Digit{}", number % 10)) {
+                self.choice.kind = number;
+            }
+        }
+        if controls.struck.contains("KeyG") {
+            self.choice.kind = DRILL;
+        }
+        if controls.wheel != 0.0 {
+            let step = if controls.wheel > 0.0 { DRILL - 1 } else { 1 };
+            self.choice.kind = (self.choice.kind - 1 + step) % DRILL + 1;
+        }
+        // Around, and then which side is up.
+        if controls.struck.contains("KeyR") {
+            self.choice.turn = self.choice.turn / 4 * 4 + (self.choice.turn + 1) % 4;
+        }
+        if controls.struck.contains("KeyT") {
+            self.choice.turn = (self.choice.turn + 4) % das_machines::TURNS;
+        }
+        if controls.struck.contains("KeyV") {
+            self.choice.color = (self.choice.color + 1) % kinds::COLORS.len() as u8;
+        }
+    }
+
+    fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
+        let mut buttons = controls.buttons(&[
+            ("Space", button::JUMP),
+            ("ShiftLeft", button::RUN),
+            ("ControlLeft", button::CROUCH),
+            ("KeyC", button::CROUCH),
+        ]);
+        let (used, other) = match self.choice.kind {
+            CHARGES => (button::BLAST, button::TAKE),
+            DRILL => (0, 0),
+            _ => (button::BUILD, button::TAKE),
+        };
+        if self.choice.kind == DRILL {
+            buttons |= controls.buttons(&[("Mouse0", button::DIG), ("Mouse2", button::POUR)]);
+        }
+        // Once for each press, and not for as long as they are down.
+        let once = [
+            ("KeyF", button::USE),
+            ("KeyH", button::HOME),
+            ("KeyL", button::LAMP),
+            ("KeyJ", button::STAR),
+            ("Mouse0", used),
+            ("Mouse2", other),
+        ];
+        for (key, button) in once {
+            if controls.pressed.contains(key) {
+                buttons |= button;
+            }
+        }
+        Input {
+            right: controls.axis("KeyD", "KeyA"),
+            ahead: controls.axis("KeyW", "KeyS"),
+            rise: controls.axis("Space", "KeyC"),
+            roll: controls.axis("KeyQ", "KeyE"),
+            look_left: std::mem::take(&mut self.left),
+            look_up: std::mem::take(&mut self.up),
+            buttons,
+            choice: self.choice.packed(),
+        }
+    }
+
+    fn camera(&self, session: &Session<Farreach>, now: f64) -> Option<Camera> {
+        let (world, me) = (&session.world, session.me);
+        let body = session.shown(me, now)?;
+        let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
+        let mut spot = eyes_after(&body, &walker, &legs, self.left, self.up);
+        if fly::flies(world, me).is_some() {
+            // Sitting.
+            spot.at -= (body.turn.up() * 0.35).wide();
+        }
+        Some(Camera { spot, field_of_view: FIELD_OF_VIEW })
+    }
+
+    fn help(order: &[u8]) -> Result<Packed, String> {
+        das_ground_view::help(order)
+    }
+
+    fn made(&mut self, mesh: MeshId) {
+        self.ground.made(mesh);
+    }
+
+    fn show(&mut self, session: &Session<Farreach>, now: f64, scene: &mut Scene, page: &mut Page) {
+        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(looks) = &mut self.looks else { return };
+        let world = &session.world;
+        if let Some(machines) = world.derived_before::<Machines>() {
+            let ships = session.seen::<Machine>(&eye, now).map(|(ship, _, at, turn)| (ship, at, turn));
+            let ships: Vec<_> = ships.collect();
+            looks.machines(world, &machines, &ships, scene);
+            self.effects.engines(world, &machines, &ships, eye.turn, scene, page, now);
+        }
+        if let Some(lands) = world.derived_before::<Lands>() {
+            for (land, weather) in world.view::<&Weather>() {
+                self.ground.set_weather(land, weather, now);
+            }
+            self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
+            for (land, shell) in lands.all() {
+                let (from, turn) = session.eye_in(&eye, land, now);
+                for roar in das_ground_view::spray(shell.field(), from, turn, now, scene) {
+                    let heard = Heard { loud: roar.loud, ..Heard::from(eye.turn.inverse().turn(roar.at)) };
+                    page.keep_playing(1 << 30 | roar.id, "falls", heard);
+                }
+            }
+            let ground = |place: Entity, from: DVec3, to: DVec3| {
+                let land = lands.of(place)?;
+                let at = land.first_surface(from);
+                (at.distance(from) <= to.distance(from)).then(|| (at, at.narrow().direction_or(Vec3::Y)))
+            };
+            if let Some(animals) = &mut self.animals {
+                animals.show(session, &eye, now, &ground, scene);
+            }
+        }
+        for (who, fallen, at, turn) in session.seen::<Fallen>(&eye, now) {
+            let land = world.get::<Spot>(who).map_or(Entity::NONE, |spot| spot.place);
+            self.ground.show_fallen(who, fallen, land, (at, turn), scene);
+        }
+        for (who, rock, at, turn) in session.seen::<Rock>(&eye, now) {
+            looks.rock(who, rock, at, turn, scene);
+        }
+        people(session, &eye, now, scene);
+        suit_lamps(session, &eye, now, scene);
+        self.hear(session, &eye, now, page);
+        self.effects.show(world, &eye, now, scene);
+        let sits = fly::flies(world, session.me).is_some();
+        if !sits && self.choice.kind < CHARGES {
+            self.preview(world, &eye, scene);
+        }
+        self.write(world, session.me, &eye, now, page);
+    }
+}
+
+fn star_name(number: u64) -> String {
+    let name = name_from(number);
+    name[..name.len().min(1)].to_uppercase() + name.get(1..).unwrap_or_default()
+}
+
+/// How much of everything is in the hold, in words.
+fn hold(haul: &Haul) -> String {
+    let all = haul.all().into_iter().filter(|(_, much)| *much >= 0.5);
+    all.map(|(name, much)| format!("{much:.0} m³ {name}")).collect::<Vec<_>>().join(", ")
+}
+
+/// The nearest of those that are on. Our own is one of them.
+fn suit_lamps(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
+    let mut lamps = Vec::new();
+    for (who, _, at, turn) in session.seen::<SuitLamp>(eye, now) {
+        let mine = who == session.me;
+        let (at, way) = if mine {
+            // Beside the eyes, or it would hide its own shadows.
+            (eye.turn.turn(Vec3::new(0.16, 0.12, -0.10)), eye.turn.forward())
+        } else {
+            let pitch = session.world.get_or_default::<Walker>(who).pitch;
+            let head = turn * Quat::around(Vec3::X, pitch);
+            (
+                at + turn.turn(Vec3::Y * Legs::default().eyes) + head.turn(Vec3::new(0.16, 0.12, -0.42)),
+                head.forward(),
+            )
+        };
+        let light = Light {
+            id: who.to_bits() ^ 1 << 61,
+            at,
+            color: Vec3::new(0.90, 0.95, 1.0),
+            strength: 70.0,
+            reach: 45.0,
+            way,
+            cone: 0.62,
+            shadows: false,
+        };
+        lamps.push((if mine { 0.0 } else { at.length() }, light));
+    }
+    lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (index, (_, lamp)) in lamps.into_iter().take(SUIT_LAMPS).enumerate() {
+        scene.lights.push(Light { shadows: index < 2, ..lamp });
+    }
+}
+
+/// A visor and a backpack, so that you can see which way others face.
+fn people(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
+    // Animals walk too, but they wear no suits.
+    for (who, _, at, turn) in session.seen::<Pilot>(eye, now).filter(|(who, ..)| *who != session.me) {
+        let walker = session.world.get_or_default::<Walker>(who);
+        let head = turn * Quat::around(Vec3::X, walker.pitch * 0.5);
+        let up = turn.turn(Vec3::new(0.0, Legs::default().eyes - 0.05, 0.0));
+        scene.items.push(Item {
+            id: who.to_bits() ^ 1 << 63,
+            at: at + up + head.turn(Vec3::new(0.0, 0.0, -0.2)),
+            turn: head,
+            size: Vec3::new(0.44, 0.26, 0.34),
+            rounding: 0.12,
+            color: Vec3::new(0.05, 0.06, 0.08),
+            roughness: 0.08,
+            ..Item::default()
+        });
+        scene.items.push(Item {
+            id: who.to_bits() ^ 1 << 62,
+            at: at + turn.turn(Vec3::new(0.0, 1.15, 0.33)),
+            turn,
+            size: Vec3::new(0.5, 0.62, 0.26),
+            rounding: 0.07,
+            color: Vec3::new(0.55, 0.57, 0.60),
+            roughness: 0.5,
+            ..Item::default()
+        });
+    }
+}
+
+impl FarreachView {
+    /// Whether all ground in view is as fine as it should be.
+    pub fn sees_all_ground(&self) -> bool {
+        self.ground.is_complete()
+    }
+
+    /// Where the part would go that is in the hand.
+    fn preview(&self, world: &World, eye: &Spot, scene: &mut Scene) {
+        let Some(looks) = &self.looks else { return };
+        let Some(target) = look_at(world, eye, eye.turn.forward() * REACH) else { return };
+        let Some(part) = self.choice.part(&target) else { return };
+        let fits = can_build(world, target.machine, &part).is_ok();
+        let Some(machines) = world.derived_before::<Machines>() else { return };
+        let Some(built) = machines.of(target.machine) else { return };
+        let Some((middle, turn)) = built.spot_of(&machines, &part) else { return };
+        let inside = Spot { at: middle.wide(), turn, place: target.machine };
+        let (at, turn) = seen_from(world, &inside, eye.place);
+        let tint = if fits { Vec3::new(0.45, 1.0, 0.6) } else { Vec3::new(1.0, 0.25, 0.2) };
+        scene.bodies.push(Body {
+            id: 1,
+            mesh: looks.mesh(part.kind),
+            at: (at - eye.at).narrow(),
+            turn,
+            // A little larger, so that it does not flicker where it touches.
+            scale: Vec3::new(1.004, 1.004, 1.004),
+            tint,
+            glow: 0.0,
+            casts: false,
+            ..Body::default()
+        });
+    }
+
+    fn hear(&mut self, session: &Session<Farreach>, eye: &Spot, now: f64, page: &mut Page) {
+        let world = &session.world;
+        let from = |spot: &Spot| {
+            let at = (seen_from(world, spot, eye.place).0 - eye.at).narrow();
+            Heard::from(eye.turn.inverse().turn(at))
+        };
+        for (spot, noise) in session.happening::<Noise>() {
+            let name = match noise.what {
+                noise::BUILT => "built",
+                noise::TAKEN => "taken",
+                noise::BROKE => "broke",
+                noise::JUMPED => "boom",
+                _ => "bump",
+            };
+            page.play(name, Heard { loud: noise.loud, ..from(&spot) });
+        }
+        for (spot, boom) in session.happening::<Boom>() {
+            page.play("boom", Heard { loud: 3.0, ..from(&spot) });
+            self.effects.boom(spot, boom.size, now);
+        }
+        for (spot, wreck) in session.happening::<Wreck>() {
+            self.effects.wreck(world, spot, &wreck, now);
+        }
+        for (spot, dug) in session.happening::<Dug>() {
+            page.play("dig", Heard { loud: 0.8 + dug.radius * 0.3, ..from(&spot) });
+            let bark = Vec3::new(0.42, 0.30, 0.18);
+            let look = self.ground.look_of(spot.place, dug.matter as u16);
+            self.effects.dust(spot, &dug, if dug.matter == WOOD { bark } else { look.color }, now);
+        }
+        for (_, note) in session.happening::<Note>() {
+            page.play("refused", Heard::default());
+            let says = match note.why {
+                why::NO_ROOM => "There is no room for it",
+                why::SOMEONE_THERE => "Something is in the way",
+                why::NOTHING_TO_HOLD => "It would not hold on to anything",
+                why::NO_GROUND => "Aim at the ground from close by",
+                why::TOO_DEEP => "The rock is too hard here",
+                why::NOTHING_TO_POUR => "Dig up some more first",
+                why::NO_STAR => "No other star answers",
+                why::NOT_FREE => "Fly out into open space first",
+                why::CAME_BACK => "The other star did not let you in",
+                _ => "Look at a part from close by",
+            };
+            self.note = (says, now + 2.0);
+        }
+        let sits = fly::flies(world, session.me).is_some();
+        if sits != self.sat {
+            self.sat = sits;
+            page.play("sit", Heard { pitch: if sits { 1.0 } else { 0.7 }, ..Heard::default() });
+        }
+    }
+
+    /// Everything that the page says.
+    fn write(&self, world: &World, me: Entity, eye: &Spot, now: f64, page: &mut Page) {
+        let flies = fly::flies(world, me);
+        page.set("mode", if flies.is_some() { "flies" } else { "walks" });
+        page.show("waits", !is_here(world, eye.place));
+        page.show("asks", !self.locked);
+        let star = world.view::<&Star>().next().map(|(_, star)| *star).unwrap_or_default();
+        page.set("star", star_name(star.here));
+        page.set("to-star", star_name(star.to));
+        page.show("can-jump", star.to != 0);
+        page.set("note", if self.note.1 > now { self.note.0 } else { "" });
+        let names = kinds::KINDS.iter().map(|kind| kind.name).chain(["charge", "drill"]);
+        let own = usize::from(self.choice.kind);
+        page.list(
+            "hand",
+            names.zip(1..).map(|(name, number)| {
+                [
+                    if number == DRILL { "G".to_owned() } else { (number % 10).to_string() },
+                    name.to_owned(),
+                    if usize::from(number) == own { "now" } else { "" }.to_owned(),
+                ]
+            }),
+        );
+        let about = kinds::kind(self.choice.kind).map(|kind| kind.about.to_owned());
+        let about = about.unwrap_or_else(|| match self.choice.kind {
+            DRILL => {
+                let held = hold(&world.get_or_default::<Haul>(me));
+                let held = if held.is_empty() { "nothing yet".to_owned() } else { held };
+                format!("Digs with the left button and pours with the right. In the hold: {held}")
+            }
+            _ => "Breaks what it hits".to_owned(),
+        });
+        page.set("about", about);
+        let c = kinds::COLORS[usize::from(self.choice.color) % kinds::COLORS.len()] * 255.0;
+        page.set("color", format!("rgb({:.0} {:.0} {:.0})", c.x, c.y, c.z));
+        page.show("can-sit", flies.is_none() && fly::helm_near(world, me).is_some());
+        let Some((ship, _)) = flies else {
+            page.set("speed", "");
+            page.set("jump", "");
+            return;
+        };
+        let driven = world.get_or_default::<Driven>(ship);
+        page.set("speed", format!("{:.0}", driven.velocity.length()));
+        let jump = world.get::<Jump>(ship);
+        page.set(
+            "jump",
+            jump.map_or(String::new(), |jump| format!("Jump to {} in {:.1}", star_name(jump.to), jump.left)),
+        );
+        let mut mass = String::new();
+        let tonnes = world.get::<Mass>(ship).map_or(0.0, |mass| mass.kilograms / 1000.0);
+        let _ = write!(mass, "{tonnes:.0} t, {} parts", world.list::<das_machines::Part>(ship).len());
+        page.set("mass", mass);
+        let pilot = world.get_or_default::<Pilot>(me);
+        // Where the ship itself points, on the picture.
+        let ahead =
+            Quat::around(Vec3::X, -pilot.up).turn(Quat::around(Vec3::Y, -pilot.left).turn(Vec3::Z * -1.0));
+        let deep = (-ahead.z).max(0.05) * das_math::tan(FIELD_OF_VIEW * 0.5);
+        page.set("bow-x", format!("{:.3}", ahead.x / deep));
+        page.set("bow-y", format!("{:.3}", -ahead.y / deep));
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+das_client::play!(FarreachView);

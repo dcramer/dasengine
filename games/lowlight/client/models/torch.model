@@ -1,0 +1,27 @@
+# A torch that mends and builds. The right hand holds it at 0 0 0. It points to -Z.
+fine 0.0045
+paint body  0.85 0.50 0.14 rough 0.5 material worn
+paint dark  0.20 0.21 0.23 rough 0.5 material worn
+paint grip  0.10 0.10 0.11 rough 0.75 material rubber
+paint steel 0.50 0.51 0.53 rough 0.28 metal 1 material brushed
+paint tank  0.55 0.62 0.64 rough 0.30 metal 1 material brushed
+paint light 0.40 0.80 1.00 glow 6
+bone gun at 0 0 0
+bone clip in gun at 0 -0.02 0.06
+bone bolt in gun at 0 0.07 -0.2
+box gun dark at 0 0.062 -0.03 size 0.052 0.070 0.20 round 0.012
+box gun body at 0 0.066 -0.045 size 0.058 0.044 0.12 round 0.010
+box gun grip at 0 -0.034 0.022 size 0.038 0.136 0.053 round 0.014 turn 12 0 0
+tube clip tank from 0 0.062 0.07 to 0 0.062 0.23 thick 0.036 round 0.018
+tube clip dark from 0 0.062 0.215 to 0 0.062 0.245 thick 0.018 round 0.004
+tube gun steel from 0 0.074 -0.12 to 0 0.074 -0.26 thick 0.015 round 0.003
+limb gun steel from 0 0.074 -0.25 to 0 0.052 -0.325 thick 0.015 0.010 blend 0.01
+tube bolt steel from 0 0.054 -0.315 to 0 0.044 -0.352 thick 0.014 round 0.003
+cut tube bolt light from 0 0.046 -0.342 to 0 0.040 -0.37 thick 0.009
+limb gun grip from 0.018 0.03 0.10 to 0.022 0.095 -0.10 thick 0.006 0.006 blend 0.004
+cut box gun light at 0 0.098 0.015 size 0.020 0.008 0.05 round 0.002
+spot muzzle in bolt at 0 0.040 -0.37
+spot shell in gun at 0.03 0.07 0
+spot left in gun at -0.02 0.02 -0.08
+spot clip in clip at 0 0.0 0.10
+spot sight in gun at 0 0.11 0.0

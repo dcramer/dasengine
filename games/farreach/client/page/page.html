@@ -1,0 +1,60 @@
+<style>
+  .fr { position: fixed; inset: 0; pointer-events: none; color: #e6edf2; font: 500 15px/1.35 "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
+  .fr p, .fr h1 { margin: 0; font-weight: 600; }
+  .fr kbd { font: inherit; font-weight: 700; padding: 0 6px; border: 1px solid #ffffff66; border-radius: 3px; margin-right: 6px; }
+  .fr .dot { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #f3f8fb; box-shadow: 0 0 3px #000; }
+  .fr .bow { display: none; position: absolute; left: calc(50% + var(--x) * 50vh); top: calc(50% + var(--y) * 50vh); width: 30px; height: 30px; margin: -15px; border: 2px solid #8fd0ff; border-radius: 50%; opacity: .8; }
+  .fr [data-is="flies"] ~ .bow { display: block; }
+  .fr .hand { position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); display: flex; gap: 6px; }
+  .fr .hand div { min-width: 62px; padding: 6px 8px; text-align: center; background: #0b1116c4; border-radius: 4px; opacity: .62; font-size: 13px; }
+  .fr .hand div small { display: block; opacity: .6; }
+  .fr .hand [data-is="now"] { opacity: 1; box-shadow: inset 0 -3px var(--own); }
+  .fr .about { position: absolute; left: 50%; bottom: 92px; transform: translateX(-50%); display: flex; gap: 14px; align-items: center; font-size: 14px; white-space: nowrap; }
+  .fr .about i { width: 14px; height: 14px; border-radius: 3px; background: var(--own); box-shadow: 0 0 0 1px #0008; }
+  .fr .speed { position: absolute; left: 32px; bottom: 26px; }
+  .fr .speed b { font-size: 44px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+  .fr .star { position: absolute; right: 32px; top: 20px; font-size: 22px; font-weight: 300; }
+  .fr .keys { position: absolute; left: 24px; top: 20px; display: grid; gap: 6px; font-size: 13px; opacity: .85; }
+  .fr .middle { position: absolute; left: 50%; top: calc(50% + 54px); transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
+  .fr .middle > * { background: #0b1116c4; padding: 6px 12px; border-radius: 4px; }
+  .fr .waits, .fr .asks { position: absolute; left: 50%; top: 30%; transform: translateX(-50%); text-align: center; font-size: 19px; }
+  .fr .asks button { margin-top: 28px; padding: 7px 14px; pointer-events: auto; cursor: pointer; font: inherit; font-size: 13px; color: inherit; background: #0b1116c4; border: 1px solid #ffffff44; border-radius: 4px; }
+  .fr .asks button[data-is="sure"] { border-color: #ff8a70; color: #ffb3a2; }
+  .fr .asks h1 { font-size: 52px; font-weight: 300; }
+  .fr [data-mark="mode"][data-is="flies"] ~ .only-walk { display: none; }
+  .fr [data-mark="mode"][data-is="walks"] ~ .only-fly { display: none; }
+</style>
+<div class="fr" data-style="--own:color">
+  <div data-mark="mode" hidden></div>
+  <div class="dot"></div>
+  <div class="bow" data-style="--x:bow-x;--y:bow-y"></div>
+  <div class="keys only-walk">
+    <div><kbd>Left mouse</kbd>build</div>
+    <div><kbd>Right mouse</kbd>take away</div>
+    <div><kbd>R</kbd><kbd>T</kbd>turn it</div>
+    <div><kbd>V</kbd>colour</div>
+    <div><kbd>Space</kbd><kbd>C</kbd>up and down where nothing pulls</div>
+    <div><kbd>G</kbd>drill, for the ground of the planet below</div>
+    <div><kbd>L</kbd>lamp</div>
+    <div><kbd>H</kbd>back to the station</div>
+  </div>
+  <div class="keys only-fly">
+    <div><kbd>W</kbd><kbd>S</kbd>ahead and back</div>
+    <div><kbd>A</kbd><kbd>D</kbd><kbd>Space</kbd><kbd>C</kbd>aside, up and down</div>
+    <div><kbd>Mouse</kbd>turn the ship</div>
+    <div><kbd>Q</kbd><kbd>E</kbd>roll</div>
+    <div><kbd>F</kbd>stand up</div>
+    <div data-show="can-jump"><kbd>J</kbd>jump to <span data-text="to-star"></span></div>
+  </div>
+  <div class="star" data-text="star"></div>
+  <div class="speed only-fly"><b data-text="speed"></b> m/s<div data-text="mass"></div></div>
+  <div class="middle">
+    <div data-show="can-sit"><kbd>F</kbd>fly this ship</div>
+    <div data-show="jump" data-text="jump"></div>
+    <div data-show="note" data-text="note"></div>
+  </div>
+  <div class="about only-walk"><i></i><span data-text="about"></span></div>
+  <div class="hand only-walk" data-list="hand"><template><div data-field-mark="2"><small data-field="0"></small><span data-field="1"></span></div></template></div>
+  <div class="waits" data-show="waits">This place is still arriving</div>
+  <div class="asks" data-show="asks"><h1>Farreach</h1><p>Click to look around</p><button data-do="forget-me">Delete my account and everything kept about me</button></div>
+</div>

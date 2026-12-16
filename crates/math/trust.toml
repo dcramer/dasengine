@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Rust's standard maths"
+measure = "nanoseconds per call of sin and powf, in release"
+target = "no more than 3 times the standard version"
+latest = "2026-12-14, i7-10700K: sin about 1 times, powf about 1.5 to 1.9 times the standard version"
+
+[promises]
+repeatable = ["server_and_browser_agree"]
+correct = ["close_to_double_precision"]
+survives_bad_input = ["strange_values_do_not_panic"]
+budget = ["budget_sin_and_powf"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+explains_itself = "Plain functions with no state and no errors"
+restorable = "No state to save"
+bends = "No load to shed; each call costs the same"

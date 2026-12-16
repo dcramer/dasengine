@@ -1,0 +1,68 @@
+// Shadows and lamps. Needs `view`, `lamps`, `near_lamps`, `lamp_maps`, `sun_maps` and `compare`.
+
+const TILE = 256.0;
+const TILES = 16.0;
+const LAMP_NEAR = 0.05;
+
+// Which of the six maps of a lamp a direction falls in, and where.
+fn cube_face(d: vec3f) -> vec4f {
+    let a = abs(d);
+    if (a.x >= a.y && a.x >= a.z) {
+        return select(vec4f(1.0, -d.z, d.y, a.x), vec4f(0.0, d.z, d.y, a.x), d.x > 0.0);
+    } else if (a.y >= a.z) {
+        return select(vec4f(3.0, -d.x, d.z, a.y), vec4f(2.0, d.x, d.z, a.y), d.y > 0.0);
+    }
+    return select(vec4f(5.0, d.x, d.y, a.z), vec4f(4.0, -d.x, d.y, a.z), d.z > 0.0);
+}
+
+fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 {
+    if (lamp.color.w < 0.0) { return 1.0; }
+    let d = at + n * 0.035 - lamp.at.xyz;
+    let face = cube_face(d);
+    let depth = face.w;
+    if (depth < LAMP_NEAR * 2.0) { return 1.0; }
+    let far = lamp.at.w;
+    let z = (far - far * LAMP_NEAR / depth) / (far - LAMP_NEAR) - 0.0006 / depth;
+    let tile = lamp.color.w * 6.0 + face.x;
+    let corner = vec2f(tile % TILES, floor(tile / TILES)) * TILE;
+    let middle = (vec2f(face.y, -face.z) / depth * 0.5 + 0.5) * TILE;
+    // Lamps are not points, so shadows are softer further away from what casts them. A fixed softness is close.
+    var lit = 0.0;
+    for (var i = 0; i < taps; i++) {
+        let around = (f32(i) + noise) * 2.39996323;
+        let out = sqrt((f32(i) + 0.5) / f32(taps)) * 2.2;
+        let p = clamp(middle + vec2f(cos(around), sin(around)) * out, vec2f(0.75), vec2f(TILE - 0.75));
+        lit += textureSampleCompareLevel(lamp_maps, compare, (corner + p) / (TILE * TILES), z);
+    }
+    return lit / f32(taps);
+}
+
+fn sun_reaching(at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 {
+    if (view.sun.w <= 0.0) { return 0.0; }
+    for (var map = 0u; map < 3u; map++) {
+        let p = view.sun_maps[map] * vec4f(at + n * 0.03 * f32(1u + map * 2u), 1.0);
+        let uv = p.xy * vec2f(0.5, -0.5) + 0.5;
+        if (any(uv < vec2f(0.01)) || any(uv > vec2f(0.99)) || p.z > 1.0) { continue; }
+        var lit = 0.0;
+        for (var i = 0; i < taps; i++) {
+            let around = (f32(i) + noise) * 2.39996323;
+            let out = sqrt((f32(i) + 0.5) / f32(taps)) * (2.4 / f32(1u + map)) / 2048.0;
+            lit += textureSampleCompareLevel(sun_shadows, compare, uv + vec2f(cos(around), sin(around)) * out, map, p.z);
+        }
+        return lit / f32(taps);
+    }
+    return 1.0;
+}
+
+// How much of a lamp's light arrives in the open, and from where.
+fn lamp_at(lamp: Lamp, at: vec3f) -> vec4f {
+    let to = lamp.at.xyz - at;
+    let far2 = dot(to, to);
+    let reach = lamp.at.w;
+    if (far2 >= reach * reach) { return vec4f(0.0); }
+    let way = to / sqrt(max(far2, 1e-5));
+    let part = far2 / (reach * reach);
+    let fade = max(1.0 - part * part, 0.0);
+    let cone = smoothstep(lamp.way.w, lamp.way.w + 0.12, dot(-way, lamp.way.xyz));
+    return vec4f(way, cone * fade * fade / max(far2, 0.04));
+}

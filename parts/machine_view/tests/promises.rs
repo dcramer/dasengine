@@ -1,0 +1,212 @@
+//! Tests behind the promises in trust.toml.
+
+use das_entity::{Entity, World};
+use das_machine_view::{MachineView, PartLook, Shards, plain_part};
+use das_machines::{Machine, Machines, Part, PartKind, found, prepare, register, remove};
+use das_math::{DVec3, Quat, Random, Vec3};
+use das_model::MeshPoint;
+use das_place::{Place, Spot};
+use das_render::{Eye, MeshId, Scene};
+use std::collections::BTreeSet;
+
+fn world() -> World {
+    let mut world = World::new();
+    world.register::<Spot>();
+    world.register::<Place>();
+    das_physics::register(&mut world);
+    das_forces::register(&mut world);
+    register(&mut world);
+    world.tick = 1;
+    world.spawn(PartKind { number: 1, ..PartKind::default() });
+    world.spawn(PartKind { number: 2, wide: 4, deep: 4, ..PartKind::default() });
+    world
+}
+
+fn hall(world: &mut World, size: i16) -> Entity {
+    let machine = found(world, Spot::default(), Place::default(), 0.5, false);
+    let mut id = 0;
+    for x in 0..size {
+        for z in 0..size {
+            id += 1;
+            world.list_push(
+                machine,
+                Part { id, kind: 2, x: x * 4, z: z * 4, color: (x % 3) as u8, ..Part::default() },
+            );
+        }
+    }
+    for x in 0..size * 4 {
+        for y in 1..8 {
+            id += 1;
+            world.list_push(machine, Part { id, kind: 1, x, y, ..Part::default() });
+        }
+    }
+    world.get_mut::<Machine>(machine).unwrap().next = id + 1;
+    prepare(world);
+    machine
+}
+
+fn view() -> MachineView {
+    let mut view = MachineView::new(100);
+    for kind in 1..=2 {
+        let color = Vec3::new(0.5, 0.5, 0.5);
+        let look = PartLook {
+            near: MeshId(kind),
+            far: MeshId(kind + 10),
+            color,
+            roughness: 0.5,
+            metal: 0.0,
+            painted: true,
+            glass: None,
+        };
+        view.add(kind as u16, look);
+    }
+    view.colors = vec![Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, 0.2, 0.2), Vec3::new(0.2, 0.2, 1.0)];
+    view
+}
+
+fn show(view: &mut MachineView, machines: &Machines, machine: Entity, at: Vec3) -> Scene {
+    let mut scene = Scene::empty(Eye { turn: Quat::NONE, field_of_view: 1.0, at: DVec3::ZERO });
+    view.show(machines, [(machine, at, Quat::NONE)].into_iter(), &|_, _| 1.0, &mut scene);
+    scene
+}
+
+#[test]
+fn near_it_is_drawn_part_by_part_and_far_away_as_blocks() {
+    let mut world = world();
+    let machine = hall(&mut world, 12);
+    let count = world.list::<Part>(machine).len();
+    let (machines, mut view) = (world.derived::<Machines>(), view());
+    let near = show(&mut view, &machines, machine, Vec3::new(-12.0, -1.0, -12.0));
+    assert_eq!(near.bodies.len(), count, "each part once");
+    assert!(
+        near.bodies.iter().any(|body| body.mesh.0 > 10) && near.bodies.iter().any(|body| body.mesh.0 < 10)
+    );
+    assert!(!near.rough.is_empty() && near.rough.len() < count / 4, "{} boxes", near.rough.len());
+    // Far away it turns into a few meshes over some pictures.
+    let blocks = machines.of(machine).unwrap().blocks().count();
+    let far = Vec3::new(0.0, 0.0, -200.0);
+    let mut made = 0;
+    for _ in 0..blocks {
+        let scene = show(&mut view, &machines, machine, far);
+        assert!(scene.meshes.len() <= 2, "no picture waits for many");
+        made += scene.meshes.len();
+    }
+    assert_eq!(made, blocks);
+    let scene = show(&mut view, &machines, machine, far);
+    assert_eq!((scene.bodies.len(), scene.meshes.len()), (blocks, 0));
+}
+
+#[test]
+fn a_change_remakes_one_block_and_the_end_gives_all_back() {
+    let mut world = world();
+    let machine = hall(&mut world, 12);
+    let mut view = view();
+    let far = Vec3::new(0.0, 0.0, -200.0);
+    let machines = world.derived::<Machines>();
+    let blocks = machines.of(machine).unwrap().blocks().count();
+    (0..blocks).for_each(|_| drop(show(&mut view, &machines, machine, far)));
+    assert!(remove(&mut world, machine, &[1]).is_empty());
+    let machines = world.derived::<Machines>();
+    let scene = show(&mut view, &machines, machine, far);
+    let remade: Vec<bool> = scene.meshes.iter().map(|(_, mesh)| mesh.is_some()).collect();
+    assert_eq!(remade, [false, true], "the old one ends and one new one is made");
+    assert_eq!(scene.bodies.len(), blocks);
+    world.despawn(machine);
+    let machines = world.refresh::<Machines>();
+    let scene = show(&mut view, &machines, machine, far);
+    assert_eq!(scene.meshes.iter().filter(|(_, mesh)| mesh.is_none()).count(), blocks);
+}
+
+#[test]
+fn unknown_kinds_and_damaged_parts_are_harmless() {
+    let mut random = Random::new(3);
+    let mut world = world();
+    let machine = found(&mut world, Spot::default(), Place::default(), 0.5, false);
+    for _ in 0..300 {
+        let mut any = || random.next_u64() as i16;
+        let part = Part { x: any() % 40, y: any(), z: any() % 40, kind: any() as u16 % 5, ..Part::default() };
+        world.list_push(
+            machine,
+            Part {
+                id: random.below(200),
+                color: random.next_u64() as u8,
+                turn: random.next_u64() as u8,
+                ..part
+            },
+        );
+    }
+    prepare(&mut world);
+    let machines = world.derived::<Machines>();
+    let mut view = view();
+    for at in [Vec3::ZERO, Vec3::new(500.0, 0.0, 0.0), Vec3::new(f32::NAN, 0.0, 0.0)] {
+        show(&mut view, &machines, machine, at);
+    }
+}
+
+#[test]
+fn every_side_of_a_plain_part_faces_out() {
+    for kind in [das_physics::form::BOX, das_physics::form::WEDGE] {
+        let mesh = plain_part(Vec3::new(1.0, 0.5, 2.0), kind, MeshPoint::default());
+        let middle =
+            mesh.points.iter().fold(Vec3::ZERO, |sum, point| sum + point.at) / mesh.points.len() as f32;
+        for t in mesh.order.chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| mesh.points[i as usize]);
+            let out = (b.at - a.at).cross(c.at - a.at);
+            // The ends of a ramp's sides come together in one line, and that is fine.
+            if out.length() > 1e-6 {
+                assert!(out.dot(a.at + b.at + c.at - middle * 3.0) > 0.0, "a triangle faces in");
+                assert!(out.dot(a.facing) > -1e-4, "it is lit from the wrong side");
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "budget: run in release by cargo xtask check"]
+fn budget_a_large_ship_nearby() {
+    let mut world = world();
+    let machine = hall(&mut world, 26);
+    let count = world.list::<Part>(machine).len();
+    let (machines, mut view) = (world.derived::<Machines>(), view());
+    let mut best = f64::MAX;
+    let mut bodies = 0;
+    for _ in 0..50 {
+        let start = std::time::Instant::now();
+        bodies = show(&mut view, &machines, machine, Vec3::new(-20.0, -1.0, -20.0)).bodies.len();
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+    }
+    println!("{count} parts take {best:.3} ms of each picture, as {bodies} bodies");
+    assert!(best < 0.5, "{best} ms, and 0.5 is the most");
+}
+
+#[test]
+fn shards_fly_away_from_the_blow_and_are_gone_in_the_end() {
+    let world = world();
+    let eye = Spot::default();
+    let mut shards = Shards::default();
+    let spot = Spot { at: DVec3::new(0.0, 0.0, -10.0), ..Spot::default() };
+    let size = Vec3::new(2.0, 2.0, 0.5);
+    let show = |shards: &mut Shards, now: f64| {
+        let mut scene = Scene::empty(Eye { turn: Quat::NONE, field_of_view: 1.0, at: DVec3::ZERO });
+        shards.show(&world, &eye, now, &mut scene);
+        scene.items
+    };
+    // The blow came from the left, and the ship moved on at 30 m/s.
+    let from = Some(DVec3::new(-3.0, 0.0, -10.0));
+    shards.add((spot, Vec3::Z * -30.0), size, Vec3::new(1.0, 0.0, 0.0), from, 8.0, 5.0);
+    let items = show(&mut shards, 5.0);
+    assert!(!items.is_empty() && items.iter().all(|item| (item.at - spot.at.narrow()).length() < 1.2));
+    let later = show(&mut shards, 6.0);
+    let middle = later.iter().fold(Vec3::ZERO, |sum, item| sum + item.at) * (1.0 / later.len() as f32);
+    assert!(middle.x > 2.0 && (middle.z + 40.0).abs() < 4.0, "{middle:?}");
+    // Broken plates stay thin.
+    assert!(later.iter().all(|item| item.size.z <= 0.25 && item.size.x <= 0.5));
+    let names: BTreeSet<u64> = later.iter().map(|item| item.id).collect();
+    assert_eq!(names.len(), later.len());
+    assert!(show(&mut shards, 20.0).is_empty() && shards.is_empty());
+    for i in 0..5000 {
+        shards.add((spot, Vec3::ZERO), Vec3::ZERO, Vec3::ZERO, None, 1.0, 30.0 + f64::from(i) * 1e-4);
+    }
+    assert!(shards.len() <= 600, "{}", shards.len());
+    assert!(show(&mut shards, 31.0).iter().all(|item| item.at.is_finite() && item.size.is_finite()));
+}

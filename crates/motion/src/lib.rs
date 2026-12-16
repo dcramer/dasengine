@@ -1,0 +1,23 @@
+//! Makes models move, on the player's own machine. Nothing here decides anything: the server never asks how a
+//! body looks.
+//!
+//! Nothing here needs recorded walks. Feet are put where the ground is and stay there, the body leans the way it
+//! speeds up, and what hangs on it follows. So one rig works at every speed, on stairs, on walls and on ceilings.
+//!
+//! [`Pose`] is where the bones of a [`Model`](das_model::Model) are. [`Feet`] walks. [`Spring`] gives weight to
+//! anything. [`Clip`] is for what has to be told step by step, such as a reload. [`Limp`] is a body that falls.
+//! [`Player`] plays what was recorded or made in another program, and [`Flow`] makes any movement flow into another.
+
+mod clip;
+mod feet;
+mod limp;
+mod play;
+mod pose;
+mod spring;
+
+pub use clip::Clip;
+pub use feet::{Feet, Foot, Gait};
+pub use limp::Limp;
+pub use play::{Flow, Player};
+pub use pose::{Pose, Rig};
+pub use spring::{Spring, Spring3};

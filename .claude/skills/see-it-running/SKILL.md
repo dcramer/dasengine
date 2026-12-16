@@ -1,0 +1,46 @@
+---
+name: see-it-running
+description: Runs a game in a real browser on this machine with no window and no sound, plays it with keys and mouse, and takes pictures and speed numbers. Use to check a change in the real game, to reproduce what a player reports, or to measure frames per second.
+---
+
+# See it running
+
+```
+cargo das browser <game> <name> '<query>' '<first command>' '<steps>'
+```
+
+It builds, starts a server, plays the steps, and writes `target/reports/<name>*.png` and the page's console.
+
+| Step | It does |
+|---|---|
+| `click` | Takes the mouse. Needed before `look` |
+| `wait 2` | Seconds |
+| `press KeyE`, `down KeyW`, `up KeyW` | Keys by their place on the keyboard. `Mouse0` is the left button |
+| `look 300 0` | Turns the head: points to the right, points down |
+| `point 0.5 0.4` | Moves a free mouse, as a part of the page |
+| `do buy 4` | What a button with `data-do` would say |
+| `fill year=1990` | Writes into an input with that `name` or `data-keep` |
+| `reload` | Loads the page again, as the next visit |
+| `early` | Only as the first step: begins before the game's first picture |
+| `tell look with Spot` | Asks the running game, and prints the answer |
+| `shot hall` | A picture |
+
+Put quotes around `''` for what you leave out.
+
+## While it runs
+
+- `cargo das help` lists what a running game answers. `DAS_PORT` picks which one.
+- Set things up with `tell edit`, instead of walking there: `tell edit me Spot.at=0,2,0`.
+- Always read the picture. A quiet console does not mean that anything can be seen.
+- Always read the console. A shader can compile in our own tests and be refused by Chrome.
+
+## Numbers
+
+- They count only for the machine they came from. Name it.
+- Wait 3 seconds after a jump to a new spot. Ground and models are still loading before that.
+- Nothing else may be building at the same time.
+
+## Never
+
+- Never play sound out loud, and never open a window. The command takes care of both. Do not start Chrome yourself.
+- Stop only what you started.

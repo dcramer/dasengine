@@ -1,0 +1,25 @@
+[package]
+name = "lowlight_server"
+description = "Lowlight, the demo: everything only the server knows"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_combat.workspace = true
+das_entity.workspace = true
+das_game.workspace = true
+das_math.workspace = true
+das_movement.workspace = true
+das_net.workspace = true
+das_paths.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+das_server.workspace = true
+das_sight.workspace = true
+lowlight_shared = { path = "../shared" }
+
+
+[lints]
+workspace = true

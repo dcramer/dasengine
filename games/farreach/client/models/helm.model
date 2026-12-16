@@ -1,0 +1,17 @@
+# A console, one metre wide and high and half a metre deep. The pilot sits at +Z and looks to -Z.
+fine 0.014
+paint shell 0.30 0.33 0.37 rough 0.5 material plates
+paint dark  0.08 0.09 0.11 rough 0.4
+paint steel 0.45 0.46 0.48 rough 0.35 metal 1 material brushed
+paint glass 0.20 0.70 0.95 glow 1.6
+paint amber 1.00 0.55 0.15 glow 2.5
+bone root at 0 0 0
+box root shell at 0 -0.26 -0.02 size 0.86 0.46 0.36 round 0.04
+box root dark at 0 -0.47 0 size 0.98 0.06 0.48 round 0.02
+box root shell at 0 0.06 0.02 size 0.96 0.16 0.44 round 0.05
+box root dark at 0 0.145 0.05 size 0.86 0.03 0.32 round 0.01
+box root glass at 0 0.158 0.00 size 0.40 0.02 0.18 round 0.006
+both box root amber at 0.33 0.160 -0.02 size 0.12 0.02 0.05 round 0.006
+both box root glass at 0.33 0.160 0.06 size 0.12 0.02 0.05 round 0.006
+both tube root steel from 0.26 0.14 0.16 to 0.24 0.30 0.10 thick 0.020 round 0.006
+both ball root dark at 0.24 0.31 0.10 size 0.065 0.065 0.065

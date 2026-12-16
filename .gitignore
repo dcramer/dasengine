@@ -1,0 +1,7 @@
+/releases
+/target
+**/target
+*.wasm
+node_modules
+/.tools
+/worlds

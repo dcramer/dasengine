@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Wwise and MetaSounds in Unreal 5, for sound that follows the game"
+measure = "milliseconds to make a second of sound, and whether an agent gets a usable sound from text"
+target = "under 30 ms on one core"
+latest = "see budget_a_second_of_sound. How it sounds has no test: a person judges it"
+
+[promises]
+repeatable = ["samples_are_the_same_every_time_and_never_too_loud"]
+correct = ["a_tone_has_its_pitch_and_a_fade_fades", "filters_keep_their_side", "a_loop_has_no_seam"]
+survives_bad_input = ["samples_are_the_same_every_time_and_never_too_loud"]
+explains_itself = ["mistakes_are_explained"]
+budget = ["budget_a_second_of_sound"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Holds no state"
+bends = "Runs once, when a game starts"
