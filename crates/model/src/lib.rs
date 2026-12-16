@@ -19,6 +19,7 @@
 //! Things face `-Z`, with `+X` to their right and `+Y` up. After `both`, bones and spots get `.r` and `.l` at
 //! the end of their names, and a part on bone `arm` belongs to `arm.r` on the right and `arm.l` on the left.
 
+pub mod layers;
 mod mesh;
 mod read;
 mod solid;
@@ -57,11 +58,16 @@ pub mod material {
     pub const BARK: u32 = 17;
     /// Thin and green: light comes through from behind.
     pub const LEAF: u32 = 18;
-    /// Those that have a pattern. A leaf is too small for one.
-    pub const COUNT: u32 = 17;
-    pub const NAMES: [&str; 19] = [
+    pub const BRICK: u32 = 19;
+    /// Round stones side by side.
+    pub const PAVING: u32 = 20;
+    /// Boards.
+    pub const WOOD: u32 = 21;
+    /// Those that have a pattern. A leaf is too small for one, and plain has none.
+    pub const COUNT: u32 = 20;
+    pub const NAMES: [&str; 22] = [
         "plain", "panels", "plates", "concrete", "worn", "ice", "rock", "shell", "flesh", "cloth", "brushed",
-        "grate", "rubber", "soil", "sand", "snow", "grass", "bark", "leaf",
+        "grate", "rubber", "soil", "sand", "snow", "grass", "bark", "leaf", "brick", "paving", "wood",
     ];
 }
 

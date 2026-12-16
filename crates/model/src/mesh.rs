@@ -17,6 +17,8 @@ pub struct MeshPoint {
     pub glow: f32,
     /// See [`material`](crate::material).
     pub material: u32,
+    /// 1 on a sharp edge, 0 where it is flat and -1 in a sharp hollow. Edges wear off, and hollows gather dirt.
+    pub edge: f32,
     /// Up to four bones that move it, and how much each does. No weight at all means the first bone.
     pub bones: [u8; 4],
     pub weights: [f32; 4],
@@ -42,7 +44,7 @@ impl From<&Mesh> for Packed {
                 bones: p.bones,
                 weights: if sum > 0.0 { p.weights.map(|w| small(w / sum)) } else { [255, 0, 0, 0] },
             };
-            put_point(&mut points, p.at, p.facing, [0.0; 2], &paint);
+            put_point(&mut points, p.at, p.facing, [p.edge, 0.0], &paint);
         }
         let reach = mesh.points.iter().map(|p| p.at.length()).fold(0.0, f32::max);
         Self { points, order: mesh.order.clone(), reach, levels: Vec::new() }
@@ -188,6 +190,14 @@ fn finished(model: &Model, close: &[&Solid], guess: Vec3, steep: Vec3, step: f32
     }
     let facing = facing.direction_or(steep.direction_or(Vec3::Y));
 
+    // Beside an edge there is only air, and beside a hollow more of the shape.
+    let wide = step * 2.5;
+    let across = facing.cross(if facing.x.abs() < 0.6 { Vec3::X } else { Vec3::Y }).direction_or(Vec3::Z);
+    let here = solid::distance(close, at);
+    let ways = [across, -across, facing.cross(across), across.cross(facing)];
+    let beside: f32 = ways.into_iter().map(|way| solid::distance(close, at + way * wide) - here).sum();
+    let edge = (beside / (wide * 1.2)).clamp(-1.0, 1.0);
+
     // How much of the surface here belongs to each part. Shares fall evenly with distance over a little more than
     // one step, so that a border between two paints is a straight line between points and not a saw.
     let border = step * 1.2;
@@ -266,6 +276,7 @@ fn finished(model: &Model, close: &[&Solid], guess: Vec3, steep: Vec3, step: f32
         metal: metal * whole,
         glow: glow * whole,
         material: model.paints[best.1].material,
+        edge,
         bones,
         weights,
     }

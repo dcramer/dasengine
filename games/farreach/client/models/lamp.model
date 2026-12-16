@@ -1,6 +1,6 @@
 # A lamp of half a metre: a ball of light in a frame.
 fine 0.016
-paint shell 0.30 0.32 0.35 rough 0.5 metal 0.4 material worn
+paint shell 0.30 0.32 0.35 rough 0.5 metal 0.4 material hull
 paint light 1.00 0.86 0.66 glow 7
 bone root at 0 0 0
 box root shell at 0 0 0 size 0.49 0.49 0.49 round 0.04

@@ -28,15 +28,18 @@ pub(crate) struct Skins {
 pub(crate) struct Surfaces {
     pub stacks: [wgpu::TextureView; 2],
     pub again: wgpu::Sampler,
+    /// Materials in layers. See [`das_model::layers`].
+    pub layers: wgpu::Buffer,
 }
 
-pub(crate) const SLOTS: [(u32, Slot); 6] = [
+pub(crate) const SLOTS: [(u32, Slot); 7] = [
     (0, Slot::PictureStack),
     (1, Slot::PictureStack),
     (2, Slot::Smooth),
     (3, Slot::PictureStack),
     (4, Slot::PictureStack),
     (5, Slot::Uniform),
+    (6, Slot::Uniform),
 ];
 
 impl Skins {
@@ -63,6 +66,7 @@ impl Skins {
             (3, seen(&views[0])),
             (4, seen(&views[1])),
             (5, self.ready_there.as_entire_binding()),
+            (6, surfaces.layers.as_entire_binding()),
         ];
         group(&gpu.device, on, &things)
     }

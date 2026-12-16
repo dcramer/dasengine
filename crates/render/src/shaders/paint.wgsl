@@ -46,11 +46,22 @@ fn paint(p: Point) -> @location(0) vec4f {
     // A little roughness for what is too small to see, or it would sparkle.
     let bend = max(dot(dpdx_n(s.n), dpdx_n(s.n)), dot(dpdy_n(s.n), dpdy_n(s.n)));
     let roughness = clamp(sqrt(s.roughness * s.roughness + min(bend * 0.5, 0.2)), 0.05, 1.0);
+    let kind = i32(p.stuff.w + 0.5);
+    var more = vec4f(0.0);
+    if (kind >= LAYERED && kind < SKIN) { more = layered[kind - LAYERED].more * (1.0 - s.covered); }
+    coat = more.x;
     var light = lit(p.at, s.n, plain_n, color, s.metal, roughness, uv, noise, open);
-    if (i32(p.stuff.w + 0.5) == LEAF && view.sun.w > 0.0) {
+    let rim = 1.0 - max(dot(s.n, -p.at / max(far, 1e-4)), 0.0);
+    light *= 1.0 + more.y * 2.5 * rim * rim * rim;
+    if ((kind == LEAF || more.z > 0.0) && view.sun.w > 0.0) {
+        let straight = dot(s.n, view.sun.xyz);
         // A leaf with the sun behind it glows in a warmer green.
-        let through = max(-dot(s.n, view.sun.xyz), 0.0) * 0.55 + 0.1 * pow(max(dot(p.at / max(far, 1e-4), view.sun.xyz), 0.0), 8.0);
-        light += color * vec3f(1.25, 1.15, 0.45) * through * sun_light(p.at) * sun_reaching(p.at, -plain_n, noise, 4) * open;
+        var through = vec3f(1.25, 1.15, 0.45) * (max(-straight, 0.0) * 0.55 + 0.1 * pow(max(dot(p.at / max(far, 1e-4), view.sun.xyz), 0.0), 8.0));
+        if (kind != LEAF) {
+            // Light goes in where the sun shines and comes out a little further on, and mostly red does.
+            through = vec3f(1.0, 0.32, 0.18) * (max((straight + 0.45) / 1.45, 0.0) - max(straight, 0.0)) * more.z * 0.6;
+        }
+        light += color * through * sun_light(p.at) * sun_reaching(p.at, plain_n * select(1.0, -1.0, kind == LEAF), noise, 4) * open;
     }
     light += select(color, glow.rgb, p.stuff.w >= f32(SKIN) && glow_known) * p.stuff.z;
     return vec4f(through_air(light, uv, far), 1.0);
@@ -126,12 +137,12 @@ fn paint_sky(p: Behind) -> @location(0) vec4f {
     return vec4f(through_near(color, p.screen.xy / vec2f(view.right.w, view.up.w), 1000.0), 1.0);
 }
 
-// ---- smoke, sparks, flashes and marks ----
+// ---- smoke, sparks and flashes ----
 
 struct Puff {
     at: vec4f,        // w: size
     color: vec4f,     // w: how much it hides
-    way: vec4f,       // sparks: how far they stretch. Marks: which way the wall faces. w: turn
+    way: vec4f,       // sparks: how far they stretch. w: turn
     more: vec4f,      // glow, kind, seed, softness against walls in metres
 }
 @group(3) @binding(0) var<storage, read> puffs: array<Puff>;
@@ -139,8 +150,6 @@ struct Puff {
 const SMOKE = 0u;
 const SPARK = 1u;
 const FLASH = 2u;
-const MARK = 3u;
-const SPLAT = 4u;
 
 struct PuffPoint {
     @builtin(position) screen: vec4f,
@@ -165,11 +174,6 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
         let long = max(length(along), 1e-4);
         up = along * 0.5 / puff.at.w + along / long;
         right = normalize(cross(along, middle) + vec3f(1e-6));
-    } else if (kind >= MARK) {
-        let n = puff.way.xyz;
-        right = normalize(cross(select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(n.y) > 0.8), n));
-        up = cross(n, right);
-        middle += n * 0.006;
     }
     let c = cos(puff.way.w);
     let s = sin(puff.way.w);
@@ -210,7 +214,7 @@ fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
     let uv = p.screen.xy / size;
     let far = dot(p.at, view.forward.xyz);
     let behind = view.forward.w / max(textureLoad(depths, vec2i(p.screen.xy), 0), 1e-7);
-    if (kind < MARK && behind < far) { discard; }
+    if (behind < far) { discard; }
     let soft = clamp((behind - far) / max(puff.more.w, 1e-3), 0.0, 1.0);
     let r = length(p.uv);
     let seed = puff.more.z;
@@ -226,19 +230,11 @@ fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
         let ends = 1.0 - pow(abs(p.uv.y), 4.0);
         light = color * puff.more.x * thin * thin * ends * soft;
         alpha = 0.0;
-    } else if (kind == FLASH) {
+    } else {
         let around = atan2(p.uv.y, p.uv.x);
         let star = 0.45 + 0.55 * pow(abs(cos(around * 2.5 + seed)), 6.0) * wobble(vec2f(around * 2.0, seed), seed);
         let core = pow(max(1.0 - r / star, 0.0), 1.6) + 0.6 * pow(max(1.0 - r, 0.0), 4.0);
         light = color * puff.more.x * core * soft;
-    } else {
-        let edge = wobble(vec2f(atan2(p.uv.y, p.uv.x) * 3.0, seed), seed) * 0.4 + wobble(p.uv * 5.0, seed) * 0.35;
-        let limit = select(0.75, 0.6, kind == SPLAT);
-        alpha = smoothstep(limit, limit - 0.25, r + edge * 0.6 - 0.15) * puff.color.a;
-        if (alpha <= 0.01) { discard; }
-        let n = puff.way.xyz;
-        let noise = grain(p.screen.xy, view.numbers.z);
-        light = lit(p.at, n, n, color, 0.0, select(0.9, 0.25, kind == SPLAT), uv, noise, 1.0) * alpha + color * puff.more.x * alpha;
     }
     let there = textureSampleLevel(air, smooth_, vec3f(uv, sqrt(clamp(length(p.at) / AIR_REACH, 0.0, 1.0))), 0.0);
     return vec4f(light * there.a + there.rgb * alpha, alpha);

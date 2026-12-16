@@ -1,7 +1,7 @@
 # A square pistol. The right hand holds it at 0 0 0. It points to -Z.
 fine 0.0035
-paint body  0.22 0.23 0.25 rough 0.42 material worn
-paint pale  0.60 0.61 0.58 rough 0.45 material worn
+paint body  0.22 0.23 0.25 rough 0.42 material hull
+paint pale  0.60 0.61 0.58 rough 0.45 material hull
 paint grip  0.10 0.10 0.11 rough 0.75 material rubber
 paint steel 0.45 0.46 0.48 rough 0.28 metal 1 material brushed
 paint light 0.45 0.85 1.00 glow 3

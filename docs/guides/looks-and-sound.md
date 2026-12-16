@@ -20,6 +20,41 @@ Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough
 that is off by less than a pixel. So there is no distance to choose, and a level that changes cannot be seen. `cargo das shot
 model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has.
 
+## Materials in layers
+
+A `paint` line of a model can name a pattern, such as `concrete`, or a material in layers, such as `hull` or `mossy`. In those,
+paint rubs off at sharp edges, dirt gathers in hollows, and snow, moss or dust lies on whatever is up at the moment. Bricks and
+cobbles really go in. The engine finds edges and hollows by itself when it makes the model.
+
+```text
+paint plate 0.66 0.68 0.66 rough 0.45 material hull
+```
+
+`crates/model/materials/standard.materials` has all of them, and explains at the top what each line does. A new one is two or
+three lines. `cargo das shot materials=all` draws every one on the same shape, and `materials=hull,mossy` only some.
+
+## Marks on surfaces
+
+Holes, soot, blood, cracks, leaks, tracks and painted signs go into `scene.marks`. A mark is a box, and every surface in that box
+wears it, around corners and over steps. It has its own relief and shine, and the surface still shows through.
+
+```rust games/lowlight/client/src/effects.rs
+scene.marks.extend(self.marks.iter().map(|mark| das_render::Mark {
+    kind: mark.kind,
+    at: (mark.at - eye).narrow(),
+    size: [mark.size; 2],
+    deep: mark.size.max(0.08),
+    color: mark.color,
+    alpha: mark.alpha * ((50.0 - mark.age) * 0.2).min(1.0),
+    way: mark.way,
+    turn: mark.turn,
+    seed: mark.seed,
+    ..das_render::Mark::default()
+}));
+```
+
+`at` is on the surface and seen from the eye, and `way` is where the surface faces. `cargo das shot marks=all` draws every kind.
+
 ## The mood of the picture
 
 The engine finishes every picture like a camera would: it evens out bright and dark parts, adds small shadows where things

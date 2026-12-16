@@ -1,7 +1,7 @@
 # A heavy shotgun with two pipes. The right hand holds it at 0 0 0. It points to -Z.
 fine 0.005
-paint body  0.26 0.25 0.24 rough 0.48 material worn
-paint pale  0.55 0.42 0.20 rough 0.5 material worn
+paint body  0.26 0.25 0.24 rough 0.48 material hull
+paint pale  0.55 0.42 0.20 rough 0.5 material hull
 paint grip  0.11 0.10 0.10 rough 0.75 material rubber
 paint steel 0.40 0.41 0.43 rough 0.30 metal 1 material brushed
 paint light 1.00 0.55 0.20 glow 3

@@ -108,6 +108,15 @@ fn touching(at: vec3f, n: vec3f, l: vec3f, noise: f32, long: f32, steps: i32) ->
 }
 
 // Everything that lights a point. `soft` still has to be multiplied by the open part around it.
+// How much clear lacquer lies over the surface that is being lit.
+var<private> coat: f32 = 0.0;
+
+// What clear lacquer mirrors of one light.
+fn coated(n: vec3f, v: vec3f, l: vec3f) -> vec3f {
+    if (coat <= 0.0) { return vec3f(0.0); }
+    return reflected(n, v, l, vec3f(0.0), vec3f(0.04), 0.0, 0.08) * coat;
+}
+
 fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
     let far = length(at);
     let v = -at / max(far, 1e-4);
@@ -128,11 +137,11 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             if (reaches > 0.0 && lamp.color.w >= 0.0) {
                 reaches *= touching(at, plain_n, l.xyz, noise, min(0.2, length(lamp.at.xyz - at) * 0.5), 6);
             }
-            light += reflected(n, v, l.xyz, color, mirror, metal, roughness) * strength * reaches;
+            light += (reflected(n, v, l.xyz, color, mirror, metal, roughness) + coated(plain_n, v, l.xyz)) * strength * reaches;
         }
     }
     if (view.sun.w > 0.0) {
-        let shines = reflected(n, v, view.sun.xyz, color, mirror, metal, roughness);
+        let shines = reflected(n, v, view.sun.xyz, color, mirror, metal, roughness) + coated(plain_n, v, view.sun.xyz);
         if (any(shines > vec3f(0.0))) {
             var reaches = sun_reaching(at, plain_n, noise, 8);
             if (reaches > 0.0) { reaches *= touching(at, plain_n, view.sun.xyz, noise, 0.2 + far * 0.012, 10); }
@@ -142,13 +151,17 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
     // Light from all around.
     light += color * (1.0 - metal) * bounced(at, n, 0.35) * open;
     let nv = max(dot(n, v), 1e-3);
-    let way = reflect(-v, n);
+    let way = reflect(-v, select(n, plain_n, coat > 0.0));
     var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);
-    let shiny = 1.0 - smoothstep(0.35, 0.6, roughness);
+    let shiny = max(1.0 - smoothstep(0.35, 0.6, roughness), coat);
+    var clear = around;
     if (shiny > 0.0) {
         let found = mirrored(at + plain_n * 0.02, way, noise, 12.0);
-        around = mix(around, found.rgb, found.a * shiny);
+        around = mix(around, found.rgb, found.a * (1.0 - smoothstep(0.35, 0.6, roughness)));
+        clear = mix(clear, found.rgb, found.a);
     }
     let open_mirror = clamp(pow(nv + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
-    return light + around * mirror_strength(mirror, roughness, nv) * open_mirror * shine;
+    let over = mirror_strength(vec3f(0.04), 0.06, max(dot(plain_n, v), 1e-3)).x * coat;
+    light += around * mirror_strength(mirror, roughness, nv) * open_mirror * shine;
+    return light * (1.0 - over) + clear * over * open;
 }

@@ -1,7 +1,7 @@
 //! Fire, smoke, blood, sparks and marks. Only for the eye.
 
 use das_math::{DVec3, Quat, Random, Vec3, exp, sin};
-use das_render::{Item, Light, Puff, PuffKind, Scene};
+use das_render::{Item, Light, MarkKind, Puff, PuffKind, Scene};
 use std::collections::VecDeque;
 
 const MOST_BITS: usize = 1600;
@@ -50,7 +50,7 @@ const BIT: Bit = Bit {
 };
 
 struct Mark {
-    kind: PuffKind,
+    kind: MarkKind,
     at: DVec3,
     way: Vec3,
     size: f32,
@@ -125,7 +125,7 @@ impl Effects {
         }
     }
 
-    pub fn mark(&mut self, kind: PuffKind, at: DVec3, way: Vec3, size: f32, color: Vec3, alpha: f32) {
+    pub fn mark(&mut self, kind: MarkKind, at: DVec3, way: Vec3, size: f32, color: Vec3, alpha: f32) {
         if self.marks.len() >= MOST_MARKS {
             self.marks.pop_front();
         }
@@ -230,7 +230,7 @@ impl Effects {
                 ..BIT
             });
         }
-        self.mark(PuffKind::Mark, at, way, 0.045 * amount, Vec3::new(0.05, 0.05, 0.05), 0.85);
+        self.mark(MarkKind::Hole, at, way, 0.05 * amount, Vec3::new(0.40, 0.39, 0.36), 0.95);
         if self.random.chance(0.4) {
             self.flash(at + (way * 0.1).wide(), FIRE, 1.2, 2.5, 0.05);
         }
@@ -324,7 +324,7 @@ impl Effects {
             });
         }
         self.mark(
-            PuffKind::Mark,
+            MarkKind::Soot,
             DVec3::new(at.x, 0.012, at.z),
             Vec3::Y,
             reach * 0.32,
@@ -415,7 +415,7 @@ impl Effects {
             });
         }
         self.flash(at + (way * 0.1).wide(), green, 2.5, 4.0, 0.18);
-        self.mark(PuffKind::Splat, at, way, 0.24, green * 0.55, 0.75);
+        self.mark(MarkKind::Wet, at, way, 0.24, green * 0.55, 0.75);
     }
 
     pub fn dust(&mut self, at: DVec3, amount: f32) {
@@ -490,16 +490,17 @@ impl Effects {
             mark.age += seconds;
         }
         self.marks.retain(|mark| mark.age < 50.0);
-        scene.puffs.extend(self.marks.iter().map(|mark| Puff {
+        scene.marks.extend(self.marks.iter().map(|mark| das_render::Mark {
             kind: mark.kind,
             at: (mark.at - eye).narrow(),
-            size: mark.size,
+            size: [mark.size; 2],
+            deep: mark.size.max(0.08),
             color: mark.color,
             alpha: mark.alpha * ((50.0 - mark.age) * 0.2).min(1.0),
             way: mark.way,
             turn: mark.turn,
             seed: mark.seed,
-            ..Puff::default()
+            ..das_render::Mark::default()
         }));
         for flash in &mut self.flashes {
             flash.age += seconds;

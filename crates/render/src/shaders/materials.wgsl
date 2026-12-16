@@ -255,6 +255,44 @@ fn made(p: vec2f, which: u32) -> Made {
             m.rough = 0.1;
             m.dirt = 0.35 + gap * 0.45 + ridges * 0.25;
         }
+        case 17u: {                                         // 19: bricks
+            // Eight rows in a metre, and every second one is moved by half a brick.
+            let row = floor(p.y * 16.0);
+            let along = p.x * 8.0 + select(0.0, 0.5, i32(row) % 2 == 1) + (noise(p, 9, 141u) - 0.5) * 0.05;
+            let own = dice(vec2i(wrapped(vec2i(i32(floor(along)), 0), 8).x, i32(row)), 142u);
+            let f = vec2f(fract(along), fract(p.y * 16.0));
+            let gap = min(min(f.x, 1.0 - f.x) * 0.25, min(f.y, 1.0 - f.y) * 0.125) + (fine - 0.5) * 0.006;
+            let brick = smoothstep(0.004, 0.011, gap);
+            let pits = smoothstep(0.2, 0.05, stones(p, 60, 143u).x) * smoothstep(0.45, 0.6, cloud);
+            m.height = 0.2 + brick * (0.55 + own.y * 0.12) - pits * 0.1 * brick + fine * 0.08;
+            m.tint = mix(vec3f(1.05, 1.15, 1.2) * (0.8 + fine * 0.3), vec3f(0.7 + own.x * 0.45) * mix(vec3f(1.0), vec3f(0.85, 0.75, 0.8), own.z), brick);
+            m.tint *= (0.85 + cloud * 0.3) * (1.0 - pits * 0.3);
+            m.rough = 0.12 + (fine - 0.5) * 0.2;
+            m.dirt = 0.32 + brick * 0.68 - pits * 0.25;
+        }
+        case 18u: {                                         // 20: paving stones
+            let stone = stones(p + (cloud - 0.5) * 0.02, 13, 151u);
+            let gap = stone.y - stone.x;
+            let top = smoothstep(0.02, 0.32, gap);
+            m.height = 0.15 + sqrt(top) * 0.6 + stone.z * 0.1 + fine * 0.1;
+            m.tint = vec3f(0.65 + stone.z * 0.5) * (0.85 + cloud * 0.3) * mix(0.5, 1.0, top) * (0.92 + fine * 0.16);
+            m.rough = 0.05 - top * 0.15 + (fine - 0.5) * 0.2;
+            m.dirt = 0.25 + sqrt(top) * 0.75;
+        }
+        case 19u: {                                         // 21: boards
+            let board = floor(p.x * 14.0);
+            let own = dice(vec2i(i32(board), 3), 161u);
+            let f = fract(p.x * 14.0);
+            let end = seam(p.y + own.x, 1.0, 0.004);
+            let gap = smoothstep(0.02, 0.06, min(f, 1.0 - f)) * end;
+            let bent = vec2f(p.x + (noise(p, 5, 162u) - 0.5) * 0.03, fract(p.y * 0.125 + own.y));
+            let grain_ = layers(bent, 64, 3, 163u);
+            let rings = 0.5 + 0.5 * sin((f * 3.0 + noise(vec2f(bent.x, p.y), 6, 164u) * 5.0 + own.z * 9.0) * PI);
+            m.height = 0.25 + gap * 0.55 + (grain_ - 0.5) * 0.18 + own.y * 0.05;
+            m.tint = vec3f(0.72 + own.x * 0.35) * (0.72 + rings * 0.22 + grain_ * 0.35) * mix(0.35, 1.0, gap);
+            m.rough = 0.05 + (grain_ - 0.5) * 0.35;
+            m.dirt = 0.3 + gap * 0.7;
+        }
         default: {                                          // 12: rubber and plastic
             let grains = stones(p, 90, 81u);
             m.height = 0.5 + grains.x * 0.04 + (cloud - 0.5) * 0.04;

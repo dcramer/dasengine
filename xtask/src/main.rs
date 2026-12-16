@@ -32,6 +32,8 @@ cargo das shot model=path/to/a.model    draw a model from four sides. No game ne
 cargo das shot ground=path/to/a.ground  draw ground from a recipe: standing, from a hill, from high up and from space
 cargo das shot plants=a.ground which=1   draw what grows there: close, others of its kind, its levels, near to far
 cargo das import a.pack b/model.gltf     bring in models and pictures from other programs, as one file for a game
+cargo das shot materials=all    draw every material in layers, or only some: materials=hull,mossy
+cargo das shot marks=all        draw every kind of mark on a wall
 cargo das shot pack=a.pack shape=model  draw one of them: from two sides, very close, and its levels of detail
 cargo das browser rooms name hold=KeyW  play it in Chrome without a window, for a picture and numbers
 cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot hall'
@@ -39,13 +41,14 @@ cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot h
                                         add a command in quotes to run it first: 'edit new 50 like e27 spread=9'
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets
+cargo das check quick                   the same, but only tests of crates that changed, and no budgets
 cargo das faults                        plant each deliberate bug and make sure a test notices";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let word = |index: usize, otherwise: &'static str| args.get(index).map_or(otherwise, String::as_str);
     let passed = match args.first().map(String::as_str) {
-        Some("check") => check(),
+        Some("check") => check(word(1, "") == "quick"),
         Some("faults") => report("planted faults", faults::check(&root())),
         Some("play") => {
             let port =
@@ -100,7 +103,7 @@ fn done(result: Result<(), String>) -> bool {
     result.is_ok()
 }
 
-fn check() -> bool {
+fn check(quick: bool) -> bool {
     let root = root();
     // Quick rules first. All of them run, so one pass shows every problem.
     let mut passed = report("layers", layers::check(&root));
@@ -113,22 +116,51 @@ fn check() -> bool {
         &["clippy", "--quiet", "--workspace", "--all-targets", "--", "-D", "warnings"],
         "fix the lints above",
     );
+    if quick {
+        // Pictures in tests are drawn by the processor. This leaves the rest of it to others.
+        let few = [("LP_NUM_THREADS", "2"), ("RUST_TEST_THREADS", "2"), ("CARGO_BUILD_JOBS", "4")];
+        let changed = changed(&root);
+        let mut args = vec!["test", "--quiet", "--release", "--no-fail-fast"];
+        args.extend(changed.iter().flat_map(|name| ["-p", name.as_str()]));
+        println!("        changed: {}", changed.join(", "));
+        passed &=
+            changed.is_empty() || cargo_with(&few, "tests of these", &args, "see the failing test above");
+        println!(
+            "{}",
+            if passed {
+                "ok: quick check. Other crates were not tested, and no budget was measured"
+            } else {
+                "FAILED: see above"
+            }
+        );
+        return passed;
+    }
     passed &=
         cargo("tests", &["test", "--quiet", "--workspace", "--no-fail-fast"], "see the failing test above");
-    passed &= budgets();
+    let measured = budgets();
+    passed &= measured != Some(false);
     passed &= report("disk use", disk::check(&root));
-    println!("{}", if passed { "ok: all checks passed" } else { "FAILED: see above" });
+    println!(
+        "{}",
+        match (passed, measured) {
+            (false, _) => "FAILED: see above",
+            (true, None) =>
+                "NOT DONE: all that ran passed, but no budget was measured. Run it again when the machine is quiet",
+            (true, _) => "ok: all checks passed",
+        }
+    );
     passed
 }
 
 /// Timing means nothing while something else is using the machine. So wait for a quiet moment, and if
 /// there is none, say that nothing was measured. That is not the same as passing.
-fn budgets() -> bool {
+/// `None` if there was no quiet moment.
+fn budgets() -> Option<bool> {
     let args = ["test", "--quiet", "--release", "--workspace", "--", "--ignored", "budget"];
     // Build first, so that our own compiling does not disturb the measurement.
     let build = ["test", "--quiet", "--release", "--workspace", "--no-run"];
     if !cargo("budgets build", &build, "fix the errors above") {
-        return false;
+        return Some(false);
     }
     let mut last = 0.0;
     for _ in 0..12 {
@@ -137,11 +169,11 @@ fn budgets() -> bool {
             let output = Command::new("cargo").args(args).current_dir(root()).output().expect("cargo runs");
             if output.status.success() {
                 println!("ok      budgets");
-                return true;
+                return Some(true);
             }
             // Only believe a failure if the machine was still quiet afterwards.
             if busy() < 0.2 {
-                return cargo("budgets", &args, "make it faster, or ask before changing a budget");
+                return Some(cargo("budgets", &args, "make it faster, or ask before changing a budget"));
             }
         }
         last = before;
@@ -151,7 +183,7 @@ fn budgets() -> bool {
         "SKIPPED budgets: other programs kept {:.0}% of this machine busy. Nothing was measured",
         last * 100.0
     );
-    true
+    None
 }
 
 /// How much of the processor is in use, from 0 to 1, over a third of a second.
@@ -179,9 +211,34 @@ fn report(name: &str, problems: Problems) -> bool {
     problems.is_empty()
 }
 
+/// The crates with files that are not committed yet.
+fn changed(root: &Path) -> Vec<String> {
+    let args = ["status", "--porcelain", "--untracked-files=all", "--no-renames"];
+    let output = Command::new("git").args(args).current_dir(root).output().expect("git runs");
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let crate_of = |line: &str| {
+        let path = root.join(line.get(3..)?.trim_matches('"'));
+        let folder = path.ancestors().skip(1).take_while(|folder| *folder != root);
+        let manifest = folder.map(|folder| folder.join("Cargo.toml")).find(|file| file.exists())?;
+        let text = std::fs::read_to_string(manifest).ok()?;
+        let name = text.lines().find_map(|line| line.strip_prefix("name = "))?;
+        Some(name.trim_matches('"').to_owned())
+    };
+    text.lines().filter_map(crate_of).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
 fn cargo(name: &str, args: &[&str], fix: &str) -> bool {
+    cargo_with(&[], name, args, fix)
+}
+
+fn cargo_with(settings: &[(&str, &str)], name: &str, args: &[&str], fix: &str) -> bool {
     let start = Instant::now();
-    let output = Command::new("cargo").args(args).current_dir(root()).output().expect("cargo runs");
+    let output = Command::new("cargo")
+        .envs(settings.iter().copied())
+        .args(args)
+        .current_dir(root())
+        .output()
+        .expect("cargo runs");
     if output.status.success() {
         println!("ok      {name} ({:.1} s)", start.elapsed().as_secs_f32());
         return true;

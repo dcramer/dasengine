@@ -366,10 +366,6 @@ pub enum PuffKind {
     Spark,
     /// A star of light, for the end of a barrel.
     Flash,
-    /// A dark mark on a surface that faces `way`.
-    Mark,
-    /// Something wet on a surface that faces `way`.
-    Splat,
 }
 
 /// A point on the surface of a river.
@@ -389,7 +385,70 @@ pub struct Stream {
     pub starts: bool,
 }
 
-/// Something small and soft: smoke, a spark, a flash or a mark on a wall.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MarkKind {
+    /// A pit with a broken rim, from a bullet.
+    #[default]
+    Hole,
+    /// Burnt, with rays outwards.
+    Soot,
+    /// Blood, oil or slime, with drops around it. It shines.
+    Wet,
+    Crack,
+    /// Runs down from the top.
+    Leak,
+    /// The print of a tread.
+    Track,
+    /// These are paint: warning stripes, an arrow up, a ring and a cross.
+    Stripes,
+    Arrow,
+    Ring,
+    Cross,
+}
+
+/// Something on a surface. It wraps around whatever lies within its box, and has its own relief and shine.
+#[derive(Clone, Copy, Debug)]
+pub struct Mark {
+    pub kind: MarkKind,
+    /// On the surface, from the eye.
+    pub at: Vec3,
+    /// Where the surface faces.
+    pub way: Vec3,
+    /// Half its width and half its height, in metres.
+    pub size: [f32; 2],
+    /// How far it reaches in front of `at` and behind it, along `way`. More wraps around larger bumps.
+    pub deep: f32,
+    /// Around `way`. At 0 its top is up, or on a floor its top is ahead.
+    pub turn: f32,
+    pub color: Vec3,
+    /// How much it hides, from 0 to 1.
+    pub alpha: f32,
+    pub glow: f32,
+    /// That of its kind if there is none.
+    pub roughness: Option<f32>,
+    /// Any number. The same one always has the same form.
+    pub seed: f32,
+}
+
+impl Default for Mark {
+    fn default() -> Self {
+        Self {
+            kind: MarkKind::Hole,
+            at: Vec3::ZERO,
+            way: Vec3::Y,
+            size: [0.1, 0.1],
+            deep: 0.1,
+            turn: 0.0,
+            color: Vec3::new(0.05, 0.05, 0.05),
+            alpha: 0.9,
+            glow: 0.0,
+            roughness: None,
+            seed: 0.0,
+        }
+    }
+}
+
+/// Something small and soft: smoke, a spark or a flash.
 #[derive(Clone, Copy, Debug)]
 pub struct Puff {
     pub kind: PuffKind,
@@ -454,6 +513,8 @@ pub struct Scene {
     pub bones: Vec<Bone>,
     pub lights: Vec<Light>,
     pub puffs: Vec<Puff>,
+    /// What is on surfaces. Later ones lie over earlier ones.
+    pub marks: Vec<Mark>,
     /// Rivers, point by point from the spring to the end. Only seen with a [`Scene::sea`], whose colours they have.
     pub streams: Vec<Stream>,
     /// Meshes that changed since the last picture. `None` for one that is no longer needed.
@@ -485,6 +546,7 @@ impl Scene {
             bones: Vec::new(),
             lights: Vec::new(),
             puffs: Vec::new(),
+            marks: Vec::new(),
             streams: Vec::new(),
             meshes: Vec::new(),
             orders: Vec::new(),

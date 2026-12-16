@@ -1,8 +1,8 @@
 # The core: a caged reactor on a plinth. 3.2 x 2.6 x 3.2 metres. Stands on the ground.
 fine 0.045
 paint base  0.42 0.44 0.45 rough 0.5 material panels
-paint dark  0.20 0.21 0.23 rough 0.5 material worn
-paint band  0.85 0.50 0.12 rough 0.5 material worn
+paint dark  0.20 0.21 0.23 rough 0.5 material hull
+paint band  0.85 0.50 0.12 rough 0.5 material hull
 paint steel 0.50 0.52 0.54 rough 0.32 metal 1 material brushed
 paint light 0.45 0.85 1.00 glow 6
 box root base at 0 0.22 0 size 3.2 0.44 3.2 round 0.12

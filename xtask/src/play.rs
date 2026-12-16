@@ -111,8 +111,11 @@ fn serve(server: &Path, web: &Path, port: u16, reports: &Path, more: &[&OsStr]) 
 
 /// Draws the running world without a browser.
 pub fn shot(root: &Path, port: u16, words: &[String]) -> Result<(), String> {
-    let from_file =
-        |word: &String| ["model=", "ground=", "plants=", "pack="].iter().any(|kind| word.starts_with(kind));
+    let from_file = |word: &String| {
+        ["model=", "ground=", "plants=", "pack=", "materials=", "marks="]
+            .iter()
+            .any(|kind| word.starts_with(kind))
+    };
     if !words.iter().any(from_file) {
         command(port, "world")?;
     }

@@ -16,7 +16,7 @@ use das_motion::Pose;
 use das_movement::{Legs, Walker};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Item, Light, PuffKind, Scene};
+use das_render::{Body, Item, Light, MarkKind, Scene};
 use lowlight_shared::{
     BROOD, Building, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
 };
@@ -327,7 +327,7 @@ impl LowlightView {
                 let color = if fell.kind == kinds::WARDEN { RED } else { AMBER };
                 self.effects.bleed(at, Vec3::Y, 2.0, color);
                 let below = DVec3::new(spot.at.x, spot.at.y + 0.015, spot.at.z);
-                self.effects.mark(PuffKind::Splat, below, spot.turn.up(), 0.55, color, 0.8);
+                self.effects.mark(MarkKind::Wet, below, spot.turn.up(), 0.55, color, 0.8);
                 let name = match fell.kind {
                     kinds::WARDEN => "man_down",
                     kinds::BRUTE => "roar",
@@ -456,7 +456,7 @@ impl LowlightView {
                 // Some of it lands behind.
                 if lives && let Some(body) = world.get::<Spot>(impact.who) {
                     let floor = DVec3::new(at.x, body.at.y + 0.012, at.z) - (way * 0.4).wide();
-                    self.effects.mark(PuffKind::Splat, floor, Vec3::Y, 0.14, color, 0.7);
+                    self.effects.mark(MarkKind::Wet, floor, Vec3::Y, 0.14, color, 0.7);
                 }
             } else {
                 self.effects.chip(at, way, 1.1);

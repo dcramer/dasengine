@@ -106,7 +106,7 @@ fn mistakes_are_explained() {
         ("ball body a at 0 0 0 size 1 round 2", "\"round\" does nothing here"),
         ("ball body a at 0 0 0 size 1 size 2", "is there twice"),
         ("paint c 1 1", "needs three numbers"),
-        ("paint c 1 1 1 material wood", "there is no material \"wood\""),
+        ("paint c 1 1 1 material wol", "there is no material \"wol\""),
         ("bone body at 0 0 0", "two bones"),
         ("fine 0", "at least 0.001"),
         ("limb body a from 0 0 0 to 0 x 0 thick 1", "\"x\" is neither a number"),

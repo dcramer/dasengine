@@ -1,8 +1,8 @@
 # A power box with a coil behind a grille. 1.2 x 1.8 x 0.5 metres. Its front faces -Z.
 fine 0.02
 paint base  0.40 0.43 0.42 rough 0.5 material panels
-paint dark  0.18 0.19 0.21 rough 0.5 material worn
-paint band  0.85 0.62 0.10 rough 0.5 material worn
+paint dark  0.18 0.19 0.21 rough 0.5 material hull
+paint band  0.85 0.62 0.10 rough 0.5 material hull
 paint steel 0.50 0.52 0.54 rough 0.32 metal 1 material brushed
 paint light 1.00 0.85 0.45 glow 5
 box root dark at 0 0.06 0 size 1.16 0.12 0.48 round 0.02

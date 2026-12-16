@@ -1,7 +1,11 @@
 //! Levels of detail inside of one mesh. All of them use the same points, so a level is only another list of triangles,
 //! and each knows how far off it is. Whoever draws it takes the coarsest that is off by less than a pixel.
 
-use crate::{Corner, Packed, Paint, Simplifier, mesh::POINT_BYTES, tidy};
+use crate::{
+    Corner, FIRST_SKIN, Packed, Paint, Simplifier,
+    mesh::{POINT_BYTES, UV_REACH},
+    tidy,
+};
 use das_math::Vec3;
 
 /// One level: which part of the order it is, and how many metres its surface is off at most.
@@ -20,7 +24,12 @@ const COARSEST: f32 = 0.08;
 fn corner(point: &[u8; POINT_BYTES]) -> Corner {
     let part = |i: usize| f32::from_le_bytes([point[i], point[i + 1], point[i + 2], point[i + 3]]);
     let four = |i: usize| [point[i], point[i + 1], point[i + 2], point[i + 3]];
-    let paint = Paint { color: four(24), stuff: four(28), bones: four(32), weights: four(36) };
+    let mut paint = Paint { color: four(24), stuff: four(28), bones: four(32), weights: four(36) };
+    if paint.stuff[3] < FIRST_SKIN && !cfg!(fault = "levels_smear_edges") {
+        // Without a skin, that place says how sharp the edge is there, and it must stay there as colours do.
+        let edge = i16::from_le_bytes([point[20], point[21]]);
+        paint.color[3] = 128_u8.saturating_add_signed((f32::from(edge) * UV_REACH / 32767.0 * 127.0) as i8);
+    }
     // Which way it faces and its place in the texture stay as they are, so nobody asks for them here.
     Corner { at: Vec3::new(part(0), part(4), part(8)), paint, ..Corner::default() }
 }

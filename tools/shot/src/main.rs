@@ -11,11 +11,15 @@
 //! cargo das shot plants=a.ground which=1    what grows there: close, others of its kind, its levels, near to far
 //! cargo das shot pack=a.pack shape=boulder  an imported model: from two sides, very close, and its levels
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
+//! cargo das shot materials=all                every material in layers, or materials=hull,mossy
+//! cargo das shot marks=all                    every kind of mark on a wall
 //! cargo das shot ground=a.ground pack=a.pack  a ground with the scans that its recipe names
 //! ```
 //! Also `name=...` for the file, `size=1280x720`, and `look=film` for one of the engine's looks.
 
 mod ground;
+mod marks;
+mod materials;
 mod pack;
 mod plants;
 
@@ -50,6 +54,8 @@ struct Wish {
     ground: Option<String>,
     plants: Option<String>,
     pack: Option<String>,
+    materials: Option<String>,
+    marks: bool,
     /// The name of one in a pack.
     shape: Option<String>,
     /// The name of a movement of that one.
@@ -93,6 +99,8 @@ fn read_wish() -> Result<Wish, String> {
         ground: None,
         plants: None,
         pack: None,
+        materials: None,
+        marks: false,
         shape: None,
         take: None,
         which: 1,
@@ -112,6 +120,8 @@ fn read_wish() -> Result<Wish, String> {
             Some(("model", value)) => wish.model = Some(value.to_owned()),
             Some(("ground", value)) => wish.ground = Some(value.to_owned()),
             Some(("plants", value)) => wish.plants = Some(value.to_owned()),
+            Some(("marks", _)) => wish.marks = true,
+            Some(("materials", value)) => wish.materials = Some(value.to_owned()),
             Some(("pack", value)) => wish.pack = Some(value.to_owned()),
             Some(("shape", value)) => wish.shape = Some(value.to_owned()),
             Some(("take", value)) => wish.take = Some(value.to_owned()),
@@ -131,7 +141,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, materials, marks, shape, take, sun, look, name and size"
                 ));
             }
         }
@@ -160,6 +170,12 @@ fn draw() -> Result<String, String> {
     }
     if let Some(path) = &wish.plants {
         return plants::draw(path, &wish);
+    }
+    if wish.marks {
+        return marks::draw(&wish);
+    }
+    if let Some(which) = &wish.materials {
+        return materials::draw(which, &wish);
     }
     if let Some(path) = &wish.pack {
         return pack::draw(path, &wish);

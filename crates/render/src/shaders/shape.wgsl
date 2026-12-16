@@ -39,6 +39,8 @@ struct ModelPoint {
 
 // Skins of imported models are the materials from here to GROUND. A point can be this many skins from the corner.
 const SKIN = 64;
+// Materials in layers are those from here to SKIN.
+const LAYERED = 22;
 const UV_REACH = 4.0;
 
 fn linear(color: vec3f) -> vec3f {
@@ -111,7 +113,7 @@ fn model_point(p: ModelPoint) -> Point {
     // A tint of white leaves the model's own colours. Its glow is scaled, so that lights can go out.
     let stuff = vec4f(p.stuff.x, p.stuff.y, p.stuff.z * 8.0 * item.extra.x, round(p.stuff.w * 255.0));
     var out = finished(item, p.at * item.size.xyz, p.facing, moved, facing, vec4f(p.at, 1.0) * before * item.size.xyz, linear(p.color.rgb * item.color.rgb), stuff);
-    if (stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, stuff.w); }
+    if (stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, stuff.w); } else if (stuff.w >= f32(LAYERED)) { out.mix.x = p.uv.x * UV_REACH; }
     return out;
 }
 
@@ -193,7 +195,7 @@ fn copy_point(p: CopyPoint) -> Point {
     out.before = (view.to_screen_before * vec4f(stands.before, 1.0)).xyw;
     out.kinds = vec4u(0u);
     out.mix = vec4f(vec2f(p.bones.yz) / 255.0, p.weights.y, f32(p.bones.w));
-    if (out.stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, out.stuff.w); }
+    if (out.stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, out.stuff.w); } else if (out.stuff.w >= f32(LAYERED)) { out.mix = vec4f(p.uv.x * UV_REACH, 0.0, 0.0, 0.0); }
     return out;
 }
 
@@ -261,10 +263,24 @@ fn wipe(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 @group(1) @binding(4) var slopes: texture_2d_array<f32>;
 @group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 40>;   // the finest size of each that has arrived
 
+// What age and weather do to a pattern. Written by layers_there in renderer.rs.
+struct Layered {
+    much: vec4f,        // pattern, worn, dirt, top
+    under: vec4f,       // colour and roughness of what shows where it is worn
+    dirt: vec4f,
+    top: vec4f,         // w: its pattern
+    more: vec4f,        // coat, sheen, soft, how many metres deep
+    rest: vec4f,        // metal under it, roughness of the top
+}
+@group(1) @binding(6) var<uniform> layered: array<Layered, 42>;
+
+// Where a pattern lies in the stack. A leaf has none.
+fn layer_of(pattern: i32) -> i32 { return select(pattern - 1, pattern - 2, pattern > LEAF); }
+
 // Metres before a surface repeats.
 const REPEATS = 2.0;
 
-struct Surface { tint: vec3f, n: vec3f, roughness: f32, metal: f32, dirt: f32 }
+struct Surface { tint: vec3f, n: vec3f, roughness: f32, metal: f32, dirt: f32, covered: f32 }
 
 // Seen from three sides and blended, so that every shape gets a surface without anyone unrolling it.
 // Which layer has clouds of light and dark in it, and which wear off to bare metal.
@@ -307,7 +323,7 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
     let axis = normalize(p.inside_facing);
     var share = max(pow(abs(axis), vec3f(5.0)) - 0.02, vec3f(0.0));
     share /= share.x + share.y + share.z;
-    var out = Surface(vec3f(1.0), n, p.stuff.x, p.stuff.y, 1.0);
+    var out = Surface(vec3f(1.0), n, p.stuff.x, p.stuff.y, 1.0, 0.0);
     // Two metres in a single pixel are only their mean.
     let small = max(length(dx), length(dy));
     let near = 1.0 - smoothstep(0.12, 0.35, small);
@@ -318,7 +334,7 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
     var high = vec4f(0.0);
     for (var i = 0; i < 4; i++) {
         if (p.mix[i] < 0.01) { continue; }
-        let layer = i32(p.kinds[i]) - 1;
+        let layer = layer_of(i32(p.kinds[i]));
         // A whole number over 32 has no seam between pieces.
         further[i] = from_sides(q * FURTHER, dx * FURTHER, dy * FURTHER, share, layer);
         high[i] = p.mix[i] + further[i].tint.a * 0.35;
@@ -375,7 +391,7 @@ fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) 
         color = textureSampleGrad(skins, again, uv, layer, ux, uy);
         lean = textureSampleGrad(slopes, again, uv, layer, ux, uy).xy;
     } else if (finest > 8.5) {
-        return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0);
+        return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0);
     } else {
         let wide = f32(textureDimensions(skins).x);
         let level = max(0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) * wide * wide, 1e-8)), finest);
@@ -384,7 +400,7 @@ fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) 
     }
     let is_metal = color.a > 0.5;
     let rough = select(color.a, color.a - 128.0 / 255.0, is_metal) * 255.0 / 127.0;
-    var out = Surface(color.rgb, n, clamp(p.stuff.x * rough, 0.05, 1.0), select(0.0, p.stuff.y, is_metal), 1.0);
+    var out = Surface(color.rgb, n, clamp(p.stuff.x * rough, 0.05, 1.0), select(0.0, p.stuff.y, is_metal), 1.0, 0.0);
     // Along the picture's width, and down its height.
     let side = select(-1.0, 1.0, dot(cross(ax, ay), n) > 0.0);
     let across_y = cross(ay, n) * side;
@@ -412,11 +428,130 @@ fn surface(p: Point, n: vec3f) -> Surface {
     if (p.stuff.w > 254.0) { return ground_surface(p, n, q, dx, dy); }
     let layer = i32(p.stuff.w + 0.5);
     if (layer >= SKIN) { return skin_surface(p, n, ux, uy, ax, ay); }
-    var out = Surface(vec3f(1.0), n, p.stuff.x, p.stuff.y, 1.0);
-    if (layer == 0 || layer == LEAF) { return out; }
     let axis = normalize(p.inside_facing);
     var share = pow(abs(axis), vec3f(6.0));
     share /= share.x + share.y + share.z;
+    // The pattern is asked for in one place only: a browser compiles every call by itself, and takes seconds for it.
+    var number = layer;
+    var place = q;
+    var what: Layered;
+    if (layer >= LAYERED) {
+        what = layered[layer - LAYERED];
+        number = i32(what.much.x);
+        // Moved, or two sides that meet would show the same part of the pattern, as in a mirror.
+        place = sunk(p, n, q + vec3f(0.0, 0.0, 0.37), dx, dy, share, layer_of(number), what.more.w);
+    }
+    let base = patterned(p, n, place, dx, dy, share, number);
+    if (layer < LAYERED) { return base; }
+    return with_layers(p, n, base, place, dx, dy, share, what);
+}
+
+fn turned_from(from_: vec3f, to: vec3f, v: vec3f) -> vec3f {
+    let axis = cross(from_, to);
+    let c = dot(from_, to);
+    return v * c + cross(axis, v) + axis * dot(axis, v) / max(1.0 + c, 1e-3);
+}
+
+// Follows the eye into the pattern, so that near bricks hide their joints. What is dark in a pattern is deep.
+fn sunk(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, layer: i32, deep: f32) -> vec3f {
+    let small = max(length(dx), length(dy));
+    // Further away it is less than a pixel.
+    let left = 1.0 - smoothstep(0.002, 0.006, small);
+    if (deep <= 0.0 || layer < 0 || left <= 0.0) { return q; }
+    let axis = normalize(p.inside_facing);
+    let way = turned_from(n, axis, normalize(p.at));
+    let down = max(-dot(way, axis), 0.12);
+    // Along the surface, in units of the pattern, for the whole depth.
+    let slide = (way + axis * dot(way, axis)) / down * (deep * left / REPEATS);
+    let steps = 14.0;
+    var last = 0.0;
+    var gone = 0.0;
+    for (var i = 1.0; i <= steps; i += 1.0) {
+        let here = 1.0 - height_from_sides(q + slide * (i / steps), dx, dy, share, layer);
+        if (here < i / steps) {
+            // Between the last step and this one, where the two lines cross.
+            let before = last - (i - 1.0) / steps;
+            let after = i / steps - here;
+            gone = (i - 1.0 + before / max(before + after, 1e-4)) / steps;
+            break;
+        }
+        last = here;
+        gone = i / steps;
+    }
+    return q + slide * gone;
+}
+
+fn height_from_sides(q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, layer: i32) -> f32 {
+    var side = q.xy;
+    var x = dx.xy;
+    var y = dy.xy;
+    if (share.x > 0.5) { side = q.zy; x = dx.zy; y = dy.zy; } else if (share.y > 0.5) { side = q.xz; x = dx.xz; y = dy.xz; }
+    return min(textureSampleGrad(tints, again, side, layer, x, y).a * 2.0, 1.0);
+}
+
+// Clouds of light and dark at two sizes, from 0 to 1, for patches that do not repeat with the pattern.
+fn patches(q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, size: f32) -> f32 {
+    let side = select(select(q.xy, q.xz, share.y > 0.5), q.zy, share.x > 0.5);
+    let x = select(select(dx.xy, dx.xz, share.y > 0.5), dx.zy, share.x > 0.5);
+    let y = select(select(dy.xy, dy.xz, share.y > 0.5), dy.zy, share.x > 0.5);
+    let a = mat2x2f(0.8, 0.6, -0.6, 0.8) * size;
+    let b = mat2x2f(-0.28, 0.96, -0.96, -0.28) * (size * 3.7);
+    let wide = textureSampleGrad(tints, again, a * side, CLOUDS, a * x, a * y).r;
+    let fine = textureSampleGrad(tints, again, b * side, CLOUDS, b * x, b * y).r;
+    return clamp((wide * 0.6 + fine * 0.4) * 5.0 - 2.0, 0.0, 1.0);
+}
+
+fn with_layers(p: Point, n: vec3f, base: Surface, q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, what: Layered) -> Surface {
+    var out = base;
+    let edge = clamp(p.mix.x, -1.0, 1.0);
+    let patch_ = patches(q, dx, dy, share, 0.9);
+    // What a point is multiplied with later. The layers have their own colour.
+    let own = max(p.color, vec3f(0.004));
+    if (what.much.y > 0.0) {
+        let limit = 1.2 - what.much.y;
+        let bare = smoothstep(limit, limit + 0.12, max(edge, 0.0) * 1.1 + (patch_ - 0.5) * 0.9);
+        out.tint = mix(out.tint, what.under.rgb * (0.75 + patch_ * 0.5) / own, bare);
+        out.roughness = mix(out.roughness, what.under.w, bare);
+        out.metal = mix(out.metal, what.rest.x, bare);
+        out.covered = bare;
+    }
+    if (what.much.z > 0.0) {
+        let low = max(-edge, 0.0) * 1.3 + (1.0 - base.dirt) * 0.9 + smoothstep(0.55, 1.0, patch_) * 0.35;
+        let dirty = clamp(low * what.much.z * 1.3, 0.0, 0.95);
+        out.tint = mix(out.tint, what.dirt.rgb * (0.8 + patch_ * 0.4) / own, dirty);
+        out.roughness = mix(out.roughness, what.dirt.w, dirty);
+        out.metal *= 1.0 - dirty;
+        out.covered = max(out.covered, dirty);
+    }
+    if (what.much.w > 0.0) {
+        let up = dot(n, view.sky_up.xyz) + (patch_ - 0.5) * 0.5 - max(edge, 0.0) * 0.15 + max(-edge, 0.0) * 0.3 + (base.dirt - 0.7) * 0.25;
+        let limit = 1.1 - what.much.w;
+        let lies = smoothstep(limit, limit + 0.12, up);
+        if (lies > 0.0) {
+            // It lies on what faces up, so it is seen from above.
+            let side = select(select(q.xy, q.xz, share.y > 0.5), q.zy, share.x > 0.5);
+            let x = select(select(dx.xy, dx.xz, share.y > 0.5), dx.zy, share.x > 0.5);
+            let y = select(select(dy.xy, dy.xz, share.y > 0.5), dy.zy, share.x > 0.5);
+            let over = textureSampleGrad(tints, again, side, layer_of(i32(what.top.w)), x, y);
+            let form = textureSampleGrad(forms, again, side, layer_of(i32(what.top.w)), x, y);
+            let across = normalize(cross(n, view.sky_up.xyz + vec3f(0.013, 0.0, 0.017)));
+            let bent = normalize(n - (across * (form.x - 0.5) + cross(n, across) * (form.y - 0.5)) * 1.4);
+            out.tint = mix(out.tint, what.top.rgb * over.rgb * 2.0 / own, lies);
+            out.roughness = mix(out.roughness, clamp(what.rest.y + (form.z - 0.5) * 1.2, 0.05, 1.0), lies);
+            out.metal *= 1.0 - lies;
+            // It fills what is under it.
+            out.n = normalize(mix(out.n, bent, lies));
+            out.dirt = mix(out.dirt, min(over.a * 2.0, 1.0), lies);
+            out.covered = max(out.covered, lies);
+        }
+    }
+    return out;
+}
+
+fn patterned(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, number: i32) -> Surface {
+    var out = Surface(vec3f(1.0), n, p.stuff.x, p.stuff.y, 1.0, 0.0);
+    if (number == 0 || number == LEAF) { return out; }
+    let layer = layer_of(number) + 1;
     var tint = vec4f(0.0);
     var form = vec4f(0.0);
     var tilt = vec3f(0.0);
@@ -461,8 +596,8 @@ fn surface(p: Point, n: vec3f) -> Surface {
     let close_up = textureSampleGrad(tints, again, close_turn * far_side, CLOUDS, close_turn * step_x, close_turn * step_y).r * 5.0 - 2.0;
     let age = wide * 0.62 + close_up * 0.38;
     out.tint *= 0.80 + age * 0.40;
-    if (layer == PAINTED || layer == CHIPPED) {
-        let limit = select(0.60, 0.555, layer == CHIPPED);
+    if (number == PAINTED || number == CHIPPED) {
+        let limit = select(0.60, 0.555, number == CHIPPED);
         let bare = smoothstep(limit, limit + 0.03, age + (tint.a - 0.45) * -0.12);
         let rim = smoothstep(limit - 0.05, limit, age) * (1.0 - bare);
         out.tint = mix(out.tint * (1.0 - rim * 0.35), vec3f(0.60, 0.50, 0.42) * (0.7 + close_up * 0.5), bare * 0.85);

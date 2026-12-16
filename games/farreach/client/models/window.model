@@ -1,6 +1,6 @@
 # The frame of a window, one by one metre. The pane is not in it.
 fine 0.02
-paint shell 0.24 0.26 0.29 rough 0.5 metal 0.35 material worn
+paint shell 0.24 0.26 0.29 rough 0.5 metal 0.35 material hull
 paint seal 0.03 0.03 0.035 rough 0.8
 bone root at 0 0 0
 box root shell at 0 0 0 size 0.99 0.99 0.16 round 0.025

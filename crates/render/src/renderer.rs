@@ -16,6 +16,7 @@ use crate::{
 };
 use das_asset::{POINT_BYTES, Packed};
 use das_math::{DVec3, Quat, Vec3, cos, sin};
+use das_model::layers;
 use std::collections::{BTreeMap, HashMap};
 use wgpu::{
     BindGroup, BindGroupLayout, BufferUsages, ComputePipeline, RenderPipeline, ShaderStages, TextureView,
@@ -114,6 +115,7 @@ struct Pipelines {
     clear: [RenderPipeline; 2],
     sky: RenderPipeline,
     puffs: RenderPipeline,
+    marks: RenderPipeline,
     /// Drops, and where they burst.
     rain: [RenderPipeline; 2],
     sea_moved: RenderPipeline,
@@ -150,6 +152,7 @@ struct Layouts {
     materials: BindGroupLayout,
     light: BindGroupLayout,
     puffs: BindGroupLayout,
+    marks: BindGroupLayout,
     sea: BindGroupLayout,
     cells: BindGroupLayout,
     bounce: BindGroupLayout,
@@ -178,6 +181,7 @@ struct Layouts {
 struct Targets {
     depth: TextureView,
     facing: TextureView,
+    marks_on: BindGroup,
     moved: TextureView,
     light: TextureView,
     /// Everything but the sea, for looking through it, and what the sea needs. Only once there is one.
@@ -271,6 +275,8 @@ pub struct Renderer {
     maps: Growing,
     lights: Growing,
     puffs: Growing,
+    marks: Growing,
+    marks_group: BindGroup,
     which: Growing,
     copied: Growing,
     scene_group: BindGroup,
@@ -389,6 +395,7 @@ impl Layouts {
                 ],
             ),
             puffs: make("puffs", ShaderStages::VERTEX_FRAGMENT, &[(0, Read)]),
+            marks: make("marks", paint, &[(0, Picture)]),
             sea: make("sea", paint, &[(0, Uniform), (1, Picture)]),
             cells: make("cells", compute, &[(0, Write)]),
             bounce: make("bounce", compute, &[(0, Slot::Volume), (1, Write), (2, Write), (3, Uniform)]),
@@ -468,6 +475,17 @@ impl Pipelines {
         let shape = include_str!("shaders/shape.wgsl");
         #[cfg(fault = "bumps_are_upside_down")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "t * s.x - b * s.y", "t * s.x + b * s.y");
+        #[cfg(fault = "paint_never_wears_off")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "max(edge, 0.0) * 1.1", "0.0");
+        #[cfg(fault = "snow_sticks_to_what_was_up")]
+        let shape = &planted!(
+            shape,
+            "shaders/shape.wgsl",
+            "dot(n, view.sky_up.xyz)",
+            "dot(p.inside_facing, view.sky_up.xyz)"
+        );
+        #[cfg(fault = "bricks_are_painted_on")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "return q + slide * gone;", "return q;");
         #[cfg(fault = "pictures_wait_for_their_finest_size")]
         let shape = &planted!(
             shape,
@@ -508,6 +526,17 @@ impl Pipelines {
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
         let paint = &planted!(paint, "shaders/paint.wgsl", "0.25 * onward", "0.0 * onward");
         let paints = [&paints[..], &[rain_read, paint]].concat();
+        let mark = include_str!("shaders/mark.wgsl");
+        #[cfg(fault = "marks_hang_in_the_air")]
+        let mark = &planted!(
+            mark,
+            "shaders/mark.wgsl",
+            "view.forward.w / found",
+            "dot(mark.at.xyz, mark.way.xyz) / dot(p.ray, mark.way.xyz)"
+        );
+        #[cfg(fault = "marks_are_flat")]
+        let mark = &planted!(mark, "shaders/mark.wgsl", "if (small < 0.12)", "if (false)");
+        let marks = kit::shader(device, "mark.wgsl", &[&paints[..], &[mark]].concat());
         let rains = [&paints[..], &[rain]].concat();
         let rains = kit::shader(device, "rain.wgsl", &rains);
         let paints_and_sea = [&paints[..], &[include_str!("shaders/sea.wgsl")]].concat();
@@ -710,6 +739,17 @@ impl Pipelines {
                 ..nothing
             }
             .make(device),
+            marks: Paint {
+                code: &marks,
+                vertex: "mark_point",
+                fragment: Some("paint_mark"),
+                // Without the surfaces, because a browser allows 16 textures and no more.
+                groups: &[&on.scene, &on.marks, &on.light, &on.puffs],
+                targets: &[(LIGHT, on_top)],
+                depth: Some((wgpu::CompareFunction::Always, false)),
+                ..nothing
+            }
+            .make(device),
             rain: ["drop_point", "splash_point"].map(|vertex| {
                 Paint {
                     code: &rains,
@@ -829,6 +869,29 @@ impl Maker {
     }
 }
 
+/// Hands the materials in layers to the graphics card, as `Layered` in shape.wgsl has them.
+fn layers_there(gpu: &Gpu) -> wgpu::Buffer {
+    let size = (layers::MOST * 6 * 16) as u64;
+    let there = kit::buffer(&gpu.device, "materials in layers", size, BufferUsages::UNIFORM);
+    let mut all: Vec<f32> = Vec::new();
+    for (_, one) in layers::standard() {
+        // Colours are written as the eye sees them.
+        let look = |layer: &layers::Layer, last: f32| {
+            let [r, g, b] = layer.color.to_array().map(|part| das_math::powf(part, 2.2));
+            [r, g, b, last]
+        };
+        all.extend([one.pattern as f32, one.worn.amount, one.dirt.amount, one.top.amount]);
+        all.extend(look(&one.worn, one.worn.roughness));
+        all.extend(look(&one.dirt, one.dirt.roughness));
+        all.extend(look(&one.top, one.top_pattern as f32));
+        all.extend([one.coat, one.sheen, one.soft, one.deep]);
+        all.extend([one.worn.metal, one.top.roughness, 0.0, 0.0]);
+    }
+    all.resize(size as usize / 4, 0.0);
+    gpu.queue.write_buffer(&there, 0, kit::bytes(&all));
+    there
+}
+
 /// Works out all surfaces. Takes a moment, once.
 fn make_materials(gpu: &Gpu) -> Surfaces {
     let device = &gpu.device;
@@ -888,7 +951,11 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
         anisotropy_clamp: if gpu.slow { 1 } else { 8 },
         ..Default::default()
     });
-    Surfaces { stacks: stacks.map(|stack| stack.create_view(&Default::default())), again }
+    Surfaces {
+        stacks: stacks.map(|stack| stack.create_view(&Default::default())),
+        again,
+        layers: layers_there(gpu),
+    }
 }
 
 impl Fixed {
@@ -1191,6 +1258,7 @@ impl Targets {
             smooth_shade: group(device, &on.smooth_shade, &[(2, seen(&shade[0]))]),
             glow_steps: glow.iter().map(from).collect(),
             get_used: group(device, &on.get_used, &[(3, seen(&glow[GLOW_STEPS - 1])), (7, eye), (8, look)]),
+            marks_on: group(device, &on.marks, &[(0, seen(&facing))]),
             depth,
             facing,
             moved,
@@ -1242,6 +1310,7 @@ struct Plan {
     sun_copies: Vec<Vec<CopyRun>>,
     refill: Option<Refill>,
     puffs: u32,
+    marks: u32,
     streams: u32,
     rain: f32,
     /// What the look asks for: a lens, a shutter, and bright and dark parts brought together.
@@ -1281,12 +1350,14 @@ impl Renderer {
         let maps = Growing::new(device, "maps", 64 * 64, storage);
         let lights = Growing::new(device, "lights", MOST_LIGHTS as u64 * 48, storage);
         let puffs = Growing::new(device, "puffs", 256 * 64, storage);
+        let marks = Growing::new(device, "marks", 256 * 80, storage);
         let streams = Growing::new(device, "streams", 128 * 48, storage);
         let (sharp, round) = (sharp_box(), rounded_box());
         Self {
             pipelines: Pipelines::new(device, &layouts, format),
             targets: Targets::new(device, &layouts, &fixed, (wide, tall), (false, false)),
             scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
+            marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),
             puff_group: group(device, &layouts.puffs, &[(0, puffs.buffer.as_entire_binding())]),
             stream_group: group(device, &layouts.puffs, &[(0, streams.buffer.as_entire_binding())]),
             which: Growing::new(device, "which", 4096 * 8, BufferUsages::VERTEX),
@@ -1320,6 +1391,7 @@ impl Renderer {
             maps,
             lights,
             puffs,
+            marks,
             streams,
             gpu,
         }
@@ -1571,6 +1643,12 @@ impl Renderer {
             packed.extend([way.x, way.y, way.z, edge]);
         }
         let puffs = pack_puffs(scene);
+        let marks = pack_marks(scene);
+        if self.marks.write(&self.gpu, &marks) {
+            let buffer = self.marks.buffer.as_entire_binding();
+            self.marks_group = group(&self.gpu.device, &self.layouts.puffs, &[(0, buffer)]);
+        }
+        let marks = (marks.len() / MARK_FLOATS) as u32;
         let passed = (scene.seconds - self.seconds_before).clamp(0.0, 0.25);
         let moved = self.rain_moved + falling(scene).wide() * passed;
         let [x, y, z] = moved.to_array().map(|part| part.rem_euclid(1024.0));
@@ -1613,6 +1691,7 @@ impl Renderer {
             sun_copies,
             refill,
             puffs,
+            marks,
             streams,
             // Less than this is not a single drop.
             rain: if scene.rain.hard > 2e-3 { scene.rain.hard.min(1.0) } else { 0.0 },
@@ -2114,6 +2193,13 @@ impl Renderer {
         paint!("clear things", &[attachment(&targets.light, load)], Some(depth_ops(&targets.depth, None)), pass => {
             pass.set_bind_group(1, &fixed.materials, &[]);
             pass.set_bind_group(2, &targets.light_groups[now], &[]);
+            if plan.marks > 0 {
+                pass.set_bind_group(1, &targets.marks_on, &[]);
+                pass.set_bind_group(3, &self.marks_group, &[]);
+                pass.set_pipeline(&on.marks);
+                pass.draw(0..6, 0..plan.marks);
+                pass.set_bind_group(1, &fixed.materials, &[]);
+            }
             self.draw_runs(&mut pass, &plan.clear_runs, &on.clear);
             if plan.puffs > 0 {
                 pass.set_bind_group(3, &self.puff_group, &[]);
@@ -2387,13 +2473,36 @@ fn pack_streams(scene: &Scene) -> Vec<f32> {
     scene.streams.iter().flat_map(point).collect()
 }
 
+/// As many as `Mark` in mark.wgsl has.
+const MARK_FLOATS: usize = 20;
+
+fn pack_marks(scene: &Scene) -> Vec<f32> {
+    let ahead = scene.eye.turn.forward();
+    let mut out = Vec::with_capacity(scene.marks.len() * MARK_FLOATS);
+    for mark in &scene.marks {
+        let [wide, high] = mark.size.map(|half| half.max(1e-3));
+        let deep = mark.deep.max(1e-3);
+        let reach = wide.max(high) + deep;
+        // Behind the eye, or smaller than about a pixel.
+        if mark.at.dot(ahead) < -reach || mark.at.length() > reach * 900.0 {
+            continue;
+        }
+        let way = mark.way.direction_or(Vec3::Y);
+        let up = scene.sky.up.direction_or(Vec3::Y);
+        let top = if way.dot(up).abs() > 0.95 { ahead } else { up };
+        let side = Quat::around(way, mark.turn).turn(top.cross(way).direction_or(Vec3::X));
+        out.extend([mark.at.x, mark.at.y, mark.at.z, wide, way.x, way.y, way.z, high]);
+        out.extend([side.x, side.y, side.z, deep, mark.color.x, mark.color.y, mark.color.z, mark.alpha]);
+        out.extend([f32::from(mark.kind as u8), mark.seed, mark.glow, mark.roughness.unwrap_or(-1.0)]);
+    }
+    out
+}
+
 fn pack_puffs(scene: &Scene) -> Vec<f32> {
     let ahead = scene.eye.turn.forward();
     let mut puffs: Vec<_> = scene.puffs.iter().map(|puff| (puff.at.dot(ahead), puff)).collect();
     puffs.retain(|(far, puff)| *far > -puff.size && *far < 150.0);
-    // From far to near, but marks on walls before everything in front of them.
-    let flat = |puff: &crate::Puff| matches!(puff.kind, crate::PuffKind::Mark | crate::PuffKind::Splat);
-    puffs.sort_by(|a, b| flat(b.1).cmp(&flat(a.1)).then(b.0.total_cmp(&a.0)));
+    puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut out = Vec::with_capacity(puffs.len() * 16);
     for (_, puff) in puffs {
         let (at, color, way) = (puff.at, puff.color, puff.way);

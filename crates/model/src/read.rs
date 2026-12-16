@@ -1,4 +1,4 @@
-use crate::{Bone, Form, Model, Named, Paint, Part, material};
+use crate::{Bone, Form, Model, Named, Paint, Part, layers, material};
 use das_math::{Quat, Vec3};
 use std::collections::HashMap;
 
@@ -120,9 +120,7 @@ impl Reading {
         };
         let material = match line.made_of {
             None => material::PLAIN,
-            Some(name) => material::NAMES.iter().position(|known| known == &name).ok_or_else(|| {
-                format!("there is no material \"{name}\". There is: {}", material::NAMES.join(", "))
-            })? as u32,
+            Some(name) => layers::number(name)?,
         };
         let paint = Paint {
             color: Vec3::new(r, g, b),

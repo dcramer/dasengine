@@ -1,10 +1,10 @@
 # A short rifle with a round counter on its back. The right hand holds it at 0 0 0. It points to -Z.
 fine 0.0045
 paint body  0.27 0.28 0.29 rough 0.42 material plain
-paint pale  0.62 0.63 0.60 rough 0.45 material worn
+paint pale  0.62 0.63 0.60 rough 0.45 material hull
 paint grip  0.10 0.10 0.11 rough 0.75 material rubber
 paint steel 0.42 0.43 0.45 rough 0.30 metal 1 material brushed
-paint band  0.85 0.45 0.12 rough 0.5 material worn
+paint band  0.85 0.45 0.12 rough 0.5 material hull
 paint light 0.45 0.85 1.00 glow 1.6
 
 bone gun at 0 0 0
