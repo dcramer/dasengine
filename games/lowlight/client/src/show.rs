@@ -265,7 +265,7 @@ impl LowlightView {
                 (_, false, false) => 0.02,
             };
             let tint = if plan { Vec3::new(0.35, 0.65, 1.0) } else { WHITE * (1.0 - hurt * 0.35) };
-            let mesh = part.mesh_at(at.length() * 0.6);
+            let mesh = part.mesh();
             let body =
                 Body { id: who.to_bits(), mesh, at, turn: spot.turn, scale, tint, glow, ..Body::default() };
             draw(scene, body, pose.bones(rig));

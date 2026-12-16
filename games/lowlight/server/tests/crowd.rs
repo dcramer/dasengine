@@ -61,6 +61,9 @@ fn at(list: &mut [f64], part: f64) -> f64 {
     list[((list.len() - 1) as f64 * part) as usize]
 }
 
+/// Other programs may use this many cores before a slow run is blamed on them.
+const QUIET: f64 = 0.5;
+
 /// Seconds that programs other than this one have used on all cores since the computer started. 0 where that is not known.
 /// It only sees what runs in the same Linux: under WSL, Windows programs do not show.
 fn used_by_others() -> f64 {
@@ -76,8 +79,9 @@ fn used_by_others() -> f64 {
     (sum(&all, &[0, 1, 2, 5, 6, 7]) - sum(&own, &[10, 11])).max(0.0) / 100.0
 }
 
-/// What a match with so many costs the server, in milliseconds: a typical step, and the slowest 1 in 100.
-fn fight(people: u32, bots: u32) -> (f64, f64) {
+/// What a match with so many costs the server, in milliseconds: a typical step, and the slowest 1 in 100. Then how many
+/// cores other programs used meanwhile.
+fn fight(people: u32, bots: u32) -> (f64, f64, f64) {
     let mut host = Host::<LowlightRules>::new().with_clock(clock);
     let count = people + bots;
     let settings = host.world.only::<Settings>().unwrap();
@@ -155,7 +159,7 @@ fn fight(people: u32, bots: u32) -> (f64, f64) {
     assert_eq!(sides, [count / 2; 2]);
     let game = host.world.view::<&Match>().next().map(|(_, game)| *game).unwrap();
     assert_eq!(game.stage, stage::PLAYING, "the match is still going on");
-    (typical, slow)
+    (typical, slow, others)
 }
 
 /// Lets the heads look at the world, and sends what they want.
@@ -188,12 +192,19 @@ fn play_for(world: &mut World, guests: &mut [Guest]) {
 #[ignore = "budget: run in release by cargo xtask check"]
 fn budget_500_fighters() {
     let count = std::env::var("FIGHTERS").ok().and_then(|text| text.parse().ok()).unwrap_or(500);
-    let people = fight(count, 0);
-    let bots = fight(0, count);
-    for (typical, slow) in [people, bots] {
-        assert!(
-            slow < 8.0,
-            "1 in 100 steps takes {slow:.1} ms, and a typical one {typical:.1}. The budget is 8 ms"
-        );
+    for (people, bots) in [(count, 0), (0, count)] {
+        // Other programs take cores away for a moment, and then the step that waits is slow. Such a run says nothing about
+        // the engine, so it is done again. One that is slow by itself fails at once.
+        for left in (0..5).rev() {
+            let (typical, slow, others) = fight(people, bots);
+            if slow < 8.0 {
+                break;
+            }
+            assert!(
+                others > QUIET && left > 0,
+                "1 in 100 steps takes {slow:.1} ms, and a typical one {typical:.1}. The budget is 8 ms. Other programs used {others:.1} cores"
+            );
+            println!("  too slow, but not alone on this machine: measuring again");
+        }
     }
 }

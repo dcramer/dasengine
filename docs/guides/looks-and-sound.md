@@ -16,6 +16,10 @@ Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough
 - What people bump into is the `Collider`, not the picture. For something larger, such as a rock or a ruin, add `solid=games/NAME/shared/things.solids` to the import. It fills each model with up to 24 boxes (`boxes=40` for more) and says how far off they are. `das_physics::Shapes` reads that file on both sides, and `placed` gives the boxes for a place's list of `Solid`s. `prepare` in `games/rooms/shared/src/lib.rs` shows how. For stones that grow on a planet, give the same file to `das_ground::Scans`, as `games/farreach/shared/src/lib.rs` does where it registers its components.
 - Check the licence of what you bring in, and write it beside the pack.
 
+**Make models as fine as they need to be up close.** Every model gets coarser levels by itself, and the engine draws the one
+that is off by less than a pixel. So there is no distance to choose, and a level that changes cannot be seen. `cargo das shot
+model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has.
+
 ## The mood of the picture
 
 The engine finishes every picture like a camera would: it evens out bright and dark parts, adds small shadows where things

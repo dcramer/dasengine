@@ -1,6 +1,6 @@
 //! Points of a mesh as a graphics card reads them.
 
-use crate::FIRST_SKIN;
+use crate::{FIRST_SKIN, Level};
 use das_math::Vec3;
 
 /// Bytes of one point: where it is, which way it faces, its place in the texture, colour, surface, and bones.
@@ -54,6 +54,9 @@ pub struct Packed {
     pub order: Vec<u32>,
     /// From the middle to the furthest point.
     pub reach: f32,
+    /// Which parts of the order are which level of detail, the finest first. Empty if all of it is one. See
+    /// [`Packed::with_levels`].
+    pub levels: Vec<Level>,
 }
 
 impl Packed {

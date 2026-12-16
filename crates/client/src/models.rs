@@ -1,22 +1,26 @@
 use das_model::Model;
-use das_render::{Mesh, MeshId, Pack};
+use das_render::{Mesh, MeshId, Pack, Packed};
 
-/// How much coarser a model is from far away, and while a better one is made.
+/// How much coarser a model is while a better one is made.
 const COARSE: f32 = 3.5;
+
+/// A model with all of its levels of detail.
+pub(crate) fn whole(model: &Model, coarse: f32) -> Packed {
+    Packed::from(&model.mesh(coarse)).with_levels()
+}
 
 /// A model that was handed to the graphics card.
 #[derive(Clone, Debug)]
 pub struct Loaded {
     pub model: Model,
+    /// It has all of its levels of detail, and the renderer takes the one that is fine enough.
     pub mesh: MeshId,
-    /// The same with far fewer triangles, for when it is small on the screen.
-    pub far: MeshId,
 }
 
 /// Takes a game's models when it starts. In the browser a coarse version is there at once, and other threads
 /// make the fine one, so nobody waits for it.
 pub struct Models<'a> {
-    load: &'a mut dyn FnMut(&Mesh) -> MeshId,
+    load: &'a mut dyn FnMut(&Packed) -> MeshId,
     now: bool,
     /// Models that still need their fine version.
     pub(crate) unfinished: Vec<(MeshId, String)>,
@@ -26,29 +30,24 @@ pub struct Models<'a> {
 
 impl<'a> Models<'a> {
     /// Makes each model in full right away. For tools and tests.
-    pub fn finished(load: &'a mut dyn FnMut(&Mesh) -> MeshId) -> Self {
+    pub fn finished(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
         Self { load, now: true, unfinished: Vec::new(), packs: Vec::new() }
     }
 
     /// Makes only the coarse version of each. For the browser, where helpers make the fine ones, and for tests
     /// that must be quick.
-    pub fn coarse_only(load: &'a mut dyn FnMut(&Mesh) -> MeshId) -> Self {
+    pub fn coarse_only(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
         Self { load, now: false, unfinished: Vec::new(), packs: Vec::new() }
     }
 
     /// A model from its text. The ones added first get their fine version first.
     pub fn add(&mut self, text: &str) -> Result<Loaded, String> {
         let model = Model::read(text)?;
-        let coarse = model.mesh(COARSE);
-        let far = (self.load)(&coarse);
-        let mesh = if self.now {
-            (self.load)(&model.mesh(1.0))
-        } else {
-            let mesh = (self.load)(&coarse);
+        let mesh = (self.load)(&whole(&model, if self.now { 1.0 } else { COARSE }));
+        if !self.now {
             self.unfinished.push((mesh, text.to_owned()));
-            mesh
-        };
-        Ok(Loaded { model, mesh, far })
+        }
+        Ok(Loaded { model, mesh })
     }
 
     /// A file of imported models, which `cargo das import` made: `client/assets/NAME.pack` of the game. It arrives bit
@@ -61,6 +60,6 @@ impl<'a> Models<'a> {
 
     /// Any other shape.
     pub fn add_mesh(&mut self, mesh: &Mesh) -> MeshId {
-        (self.load)(mesh)
+        (self.load)(&Packed::from(mesh).with_levels())
     }
 }

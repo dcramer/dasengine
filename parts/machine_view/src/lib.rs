@@ -18,8 +18,6 @@ use std::sync::Arc;
 
 /// Blocks nearer than this many metres are drawn part by part.
 const NEAR: f32 = 45.0;
-/// Parts nearer than this are drawn in full.
-const FULL: f32 = 14.0;
 /// Light bounces off what is nearer than this.
 const BOUNCES: f32 = 30.0;
 /// Windows further away than this are not drawn.
@@ -32,15 +30,14 @@ const NEW_MESHES: usize = 2;
 /// What one kind of part looks like. The middle of its model is the middle of the part.
 #[derive(Clone, Copy, Debug)]
 pub struct PartLook {
-    pub near: MeshId,
-    pub far: MeshId,
+    pub mesh: MeshId,
     /// Roughly, for what is far away and for bounced light.
     pub color: Vec3,
     pub roughness: f32,
     pub metal: f32,
     /// Whether the colour that a player chose shows.
     pub painted: bool,
-    /// Its pane, if it is a window. `near` and `far` are the frame around it then.
+    /// Its pane, if it is a window. `mesh` is the frame around it then.
     pub glass: Option<MeshId>,
 }
 
@@ -184,15 +181,7 @@ impl MachineView {
             let id = mixed(id, 3);
             scene.bodies.push(Body { id, mesh, at, turn: turn * own, clear, ..Body::default() });
         }
-        scene.bodies.push(Body {
-            id,
-            mesh: if at.length() < FULL { look.near } else { look.far },
-            at,
-            turn: turn * own,
-            tint,
-            glow,
-            ..Body::default()
-        });
+        scene.bodies.push(Body { id, mesh: look.mesh, at, turn: turn * own, tint, glow, ..Body::default() });
     }
 
     fn bounce(&self, key: (Entity, [i32; 3]), built: &Built, (at, turn): (Vec3, Quat), scene: &mut Scene) {

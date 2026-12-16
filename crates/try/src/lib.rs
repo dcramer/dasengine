@@ -14,7 +14,7 @@
 use das_client::{Controls, Models, Page, Session, View, scene};
 use das_entity::World;
 use das_place::Spot;
-use das_render::{Mesh, MeshId, Packed, Scene};
+use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, Rules, link};
 use std::{
     collections::{BTreeMap, VecDeque},
@@ -97,7 +97,7 @@ impl<V: View> Seat<V> {
         session.key = [number; 16];
         let up = VecDeque::from([(0, session.hello())]);
         let (mut view, mut page, mut meshes) = (V::default(), Page::default(), 0);
-        let mut load = |mesh: &Mesh| {
+        let mut load = |mesh: &Packed| {
             assert!(!mesh.order.is_empty(), "a model is empty");
             meshes += 1;
             MeshId(meshes - 1)

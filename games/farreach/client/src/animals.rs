@@ -105,7 +105,7 @@ impl Animals {
             scene.bones.extend(pose.bones(&self.rig).map(|(turn, shift)| bone(turn, shift)));
             scene.bodies.push(Body {
                 id: who.to_bits(),
-                mesh: if at.length() > 26.0 { self.loaded.far } else { self.loaded.mesh },
+                mesh: self.loaded.mesh,
                 at,
                 turn,
                 bones: first..scene.bones.len() as u32,

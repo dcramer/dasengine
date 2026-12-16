@@ -4,7 +4,7 @@
 use super::{Fallible, failed, listen, scope};
 use crate::View;
 use das_model::Model;
-use das_render::{MeshId, Packed, Renderer};
+use das_render::{Level, MeshId, Packed, Renderer};
 use js_sys::{Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
@@ -22,14 +22,18 @@ pub fn help<V: View>() {
         let work: Array = event.data().unchecked_into();
         let what = work.get(1);
         let made = match what.as_string() {
-            Some(text) => Model::read(&text).map(|model| Packed::from(&model.mesh(1.0))),
+            Some(text) => Model::read(&text).map(|model| crate::models::whole(&model, 1.0)),
             None => V::help(&what.unchecked_into::<Uint8Array>().to_vec()),
         };
         let answer = match made {
             Ok(packed) => {
                 let (points, order) =
                     (Uint8Array::from(&packed.points[..]), Uint32Array::from(&packed.order[..]));
-                Array::of4(&work.get(0), &points, &order, &packed.reach.into())
+                // Each level as three numbers.
+                let levels =
+                    packed.levels.iter().flat_map(|level| [level.first, level.count, level.off.to_bits()]);
+                let levels = Uint32Array::from(&levels.collect::<Vec<_>>()[..]);
+                Array::of5(&work.get(0), &points, &order, &packed.reach.into(), &levels)
             }
             Err(problem) => {
                 console::error_1(&failed(problem));
@@ -87,11 +91,18 @@ impl Helpers {
             listen(&worker, "message", move |event: MessageEvent| {
                 let answer: Array = event.data().unchecked_into();
                 let mut desk = desk.borrow_mut();
-                if answer.length() == 4 {
+                if answer.length() == 5 {
+                    let levels = answer.get(4).unchecked_into::<Uint32Array>().to_vec();
+                    let level = |[first, count, off]: &[u32; 3]| Level {
+                        first: *first,
+                        count: *count,
+                        off: f32::from_bits(*off),
+                    };
                     let packed = Packed {
                         points: answer.get(1).unchecked_into::<Uint8Array>().to_vec(),
                         order: answer.get(2).unchecked_into::<Uint32Array>().to_vec(),
                         reach: answer.get(3).as_f64().unwrap_or(1.0) as f32,
+                        levels: levels.as_chunks::<3>().0.iter().map(level).collect(),
                     };
                     let id = MeshId(answer.get(0).as_f64().unwrap_or_default() as u32);
                     desk.finished.push_back((id, packed));

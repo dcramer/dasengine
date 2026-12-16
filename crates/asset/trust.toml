@@ -9,7 +9,7 @@ latest = "1.8 times, 46 dB and 45 dB, over 1,000 MB a second, on one core of a d
 
 [promises]
 repeatable = ["the_same_model_is_simplified_the_same_way", "a_file_is_the_same_however_it_arrives"]
-correct = ["leaves_are_as_thick_from_afar_and_have_no_dark_edges", "packed_pictures_look_the_same", "a_simpler_shape_stays_whole_and_says_how_far_off_it_is", "a_flat_shape_keeps_its_outline_and_no_triangle_turns_over", "tidying_only_changes_the_order", "skins_keep_their_colours_from_afar_and_bumps_become_roughness"]
+correct = ["colours_stay_where_they_are_in_every_level", "a_mesh_that_is_simple_already_stays_as_it_is", "leaves_are_as_thick_from_afar_and_have_no_dark_edges", "packed_pictures_look_the_same", "a_simpler_shape_stays_whole_and_says_how_far_off_it_is", "a_flat_shape_keeps_its_outline_and_no_triangle_turns_over", "tidying_only_changes_the_order", "skins_keep_their_colours_from_afar_and_bumps_become_roughness"]
 survives_bad_input = ["damaged_files_are_explained", "a_download_that_broke_off_is_noticed", "a_shape_cannot_hang_on_what_is_not_there"]
 explains_itself = ["damaged_files_are_explained"]
 budget = ["budget_reading_a_file"]

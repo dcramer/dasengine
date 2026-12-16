@@ -1,7 +1,7 @@
 //! Shapes: one for every rounded box, and any number of models.
 
 use crate::{Gpu, kit};
-use das_asset::Packed;
+use das_asset::{Level, Packed};
 use das_math::Vec3;
 
 /// Steps from the middle of a face to its edge.
@@ -79,6 +79,8 @@ pub(crate) struct Loaded {
     pub points: wgpu::Buffer,
     pub order: wgpu::Buffer,
     pub count: u32,
+    /// Its levels of detail from fine to coarse. At least one.
+    pub levels: Vec<Level>,
     pub form: wgpu::IndexFormat,
     /// Nothing is further from its middle than this.
     pub reach: f32,
@@ -92,8 +94,29 @@ pub(crate) struct Loaded {
 /// each.
 pub const GROUND: u8 = 255;
 
+impl Loaded {
+    /// The coarsest level that is off by no more than so many metres.
+    pub fn level(&self, may_be_off: f32) -> u8 {
+        if cfg!(fault = "everything_is_drawn_in_full") {
+            return 0;
+        }
+        let may_be_off =
+            if cfg!(fault = "coarse_levels_come_too_close") { may_be_off * 40.0 } else { may_be_off };
+        self.levels.iter().rposition(|level| level.off <= may_be_off).unwrap_or(0) as u8
+    }
+}
+
 pub(crate) fn load_model(gpu: &Gpu, mesh: &Packed, version: u32) -> Loaded {
-    Loaded { version, holes: mesh.has_holes(), ..load(gpu, &mesh.points, &mesh.order, mesh.reach) }
+    let whole = Level { first: 0, count: mesh.order.len() as u32, off: 0.0 };
+    let levels = if mesh.levels.is_empty() { vec![whole] } else { mesh.levels.clone() };
+    let count = levels[0].count;
+    Loaded {
+        version,
+        count,
+        levels,
+        holes: mesh.has_holes(),
+        ..load(gpu, &mesh.points, &mesh.order, mesh.reach)
+    }
 }
 
 pub(crate) fn load(gpu: &Gpu, points: &[u8], order: &[u32], reach: f32) -> Loaded {
@@ -116,6 +139,7 @@ pub(crate) fn load(gpu: &Gpu, points: &[u8], order: &[u32], reach: f32) -> Loade
         points: make("points", points, wgpu::BufferUsages::VERTEX),
         order: order_buffer,
         count: order.len() as u32,
+        levels: vec![Level { first: 0, count: order.len() as u32, off: 0.0 }],
         form: if short { wgpu::IndexFormat::Uint16 } else { wgpu::IndexFormat::Uint32 },
         reach,
         holes: false,

@@ -31,22 +31,38 @@ impl Bounds {
     fn middle(&self) -> DVec3 {
         (self.low + self.high) * 0.5
     }
+}
 
-    /// The part of the way at which a line enters, if it does so before `limit`.
-    fn entered(&self, from: DVec3, way: DVec3, wider: f64, limit: f64) -> Option<f64> {
-        let (from, way) = (from.to_array(), way.to_array());
-        let (low, high) = (self.low.to_array(), self.high.to_array());
+/// A line that many boxes are asked about. What a box needs of it is worked out once.
+struct Line {
+    from: [f64; 3],
+    /// One divided by the way along each axis, or 0 where it does not go along it.
+    per: [f64; 3],
+    wider: f64,
+}
+
+impl Line {
+    fn new(from: DVec3, way: DVec3, wider: f64) -> Self {
+        let per = way.to_array().map(|part| if part.abs() < 1e-12 { 0.0 } else { 1.0 / part });
+        Self { from: from.to_array(), per, wider }
+    }
+
+    /// The part of the way at which it enters a box, if it does so before `limit`.
+    fn enters(&self, bounds: &Bounds, limit: f64) -> Option<f64> {
+        let (low, high) = (bounds.low.to_array(), bounds.high.to_array());
         let (mut enter, mut leave) = (0.0_f64, limit);
         for i in 0..3 {
-            let (low, high) = (low[i] - wider, high[i] + wider);
-            if way[i].abs() < 1e-12 {
-                if from[i] < low || from[i] > high {
+            let (low, high) = (low[i] - self.wider - self.from[i], high[i] + self.wider - self.from[i]);
+            if self.per[i] == 0.0 {
+                if low > 0.0 || high < 0.0 {
                     return None;
                 }
                 continue;
             }
-            let (one, two) = ((low - from[i]) / way[i], (high - from[i]) / way[i]);
-            (enter, leave) = (enter.max(one.min(two)), leave.min(one.max(two)));
+            let (one, two) = (low * self.per[i], high * self.per[i]);
+            let (near, far) = if one < two { (one, two) } else { (two, one) };
+            enter = if near > enter { near } else { enter };
+            leave = if far < leave { far } else { leave };
         }
         (enter <= leave).then_some(enter)
     }
@@ -129,24 +145,41 @@ impl Tree {
         limit: f64,
         mut visit: impl FnMut(u32) -> f64,
     ) {
+        let line = Line::new(from, way, wider);
         let mut limit = limit;
-        let mut waiting = Waiting::start(self);
-        while let Some(at) = waiting.next() {
-            let node = &self.nodes[at];
-            if node.bounds.entered(from, way, wider, limit).is_none() {
+        // Nodes that the line enters, and where.
+        let mut waiting = [(0_u32, 0.0_f64); DEEPEST];
+        let mut count = 0;
+        if let Some(enter) = self.nodes.first().and_then(|node| line.enters(&node.bounds, limit)) {
+            (waiting[0], count) = ((0, enter), 1);
+        }
+        while count > 0 {
+            count -= 1;
+            let (at, enter) = waiting[count];
+            // Something nearer may have been hit since.
+            if enter > limit {
                 continue;
             }
+            let node = &self.nodes[at as usize];
             if node.count == 0 {
-                let enters = |at: usize| self.nodes[at].bounds.entered(from, way, wider, limit);
-                let (first, second) = (at + 1, node.index as usize);
+                let halves = [at + 1, node.index].map(|half| {
+                    line.enters(&self.nodes[half as usize].bounds, limit).map(|enter| (half, enter))
+                });
                 // The nearer half first, because a hit there may rule out the other.
-                let swap = enters(second).unwrap_or(f64::MAX) < enters(first).unwrap_or(f64::MAX);
-                waiting.add(if swap { first } else { second });
-                waiting.add(if swap { second } else { first });
+                let halves = match halves {
+                    [Some(first), Some(second)] if second.1 < first.1 => [Some(first), Some(second)],
+                    [first, second] => [second, first],
+                };
+                #[cfg(fault = "rays_forget_the_farther_half")]
+                let halves = [halves[1].or(halves[0])];
+                for half in halves.into_iter().flatten() {
+                    waiting[count] = half;
+                    count += 1;
+                }
                 continue;
             }
             for (thing, bounds) in &self.things[node.index as usize..][..node.count as usize] {
-                if bounds.entered(from, way, wider, limit).is_some() {
+                if line.enters(bounds, limit).is_some() {
                     limit = limit.min(visit(*thing));
                 }
             }
@@ -154,15 +187,18 @@ impl Tree {
     }
 }
 
+/// Halving a tree of four billion things takes 32 steps, so no more nodes than this are ever waiting.
+const DEEPEST: usize = 64;
+
 /// Nodes still to look at. Halving a tree of four billion things takes 32 steps, so this never fills up.
 struct Waiting {
-    nodes: [u32; 64],
+    nodes: [u32; DEEPEST],
     count: usize,
 }
 
 impl Waiting {
     fn start(tree: &Tree) -> Self {
-        Self { nodes: [0; 64], count: usize::from(!tree.nodes.is_empty()) }
+        Self { nodes: [0; DEEPEST], count: usize::from(!tree.nodes.is_empty()) }
     }
 
     fn next(&mut self) -> Option<usize> {

@@ -367,16 +367,15 @@ impl Figure {
     fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3) {
         let part = kit.body(self.kind);
         let at = (self.spot.at - eye).narrow();
-        let far = at.length();
         let body =
-            Body { id: who.to_bits(), mesh: part.mesh_at(far), at, turn: self.turn, tint, ..Body::default() };
+            Body { id: who.to_bits(), mesh: part.mesh(), at, turn: self.turn, tint, ..Body::default() };
         draw(scene, body, self.pose.bones(&part.rig));
         if let Some((weapon, gun_at, gun_turn)) = self.gun
             && let Some(tool) = kit.tool(weapon)
         {
             scene.bodies.push(Body {
                 id: who.to_bits() ^ 1 << 62,
-                mesh: tool.part.mesh_at(far * 2.0),
+                mesh: tool.part.mesh(),
                 at: at + self.turn.turn(gun_at),
                 turn: self.turn * gun_turn,
                 ..Body::default()
@@ -482,7 +481,7 @@ impl Figures {
             let from_eye = (at - eye).narrow() - Vec3::Y * sinks;
             let body = Body {
                 id: fallen.id,
-                mesh: part.mesh_at(from_eye.length()),
+                mesh: part.mesh(),
                 at: from_eye,
                 turn,
                 glow: (1.0 - fallen.age * 0.7).max(0.0),

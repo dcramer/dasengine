@@ -25,7 +25,7 @@ use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
 use das_model::Model;
 use das_place::{Place, Spot, up_at};
-use das_render::{Body, Eye, Gpu, Item, Light, Look, Picture, Renderer, Scene, wait};
+use das_render::{Body, Eye, Gpu, Item, Light, Look, Packed, Picture, Renderer, Scene, wait};
 
 fn main() {
     match draw() {
@@ -221,15 +221,17 @@ fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
     let model = Model::read(&text).map_err(|problem| format!("{path}, {problem}"))?;
     let start = std::time::Instant::now();
     let mesh = model.mesh(1.0);
-    let far_mesh = model.mesh(3.0);
+    let packed = Packed::from(&mesh).with_levels();
     println!(
-        "{} triangles in {:.0} ms, {} from far away, {} bones, {} spots",
+        "{} triangles in {:.0} ms, {} bones, {} spots",
         mesh.order.len() / 3,
         start.elapsed().as_secs_f32() * 1000.0,
-        far_mesh.order.len() / 3,
         model.bones.len(),
         model.spots.len()
     );
+    for level in &packed.levels {
+        println!("  {:6} triangles, off by {:.1} mm", level.count / 3, level.off * 1000.0);
+    }
     let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
     let bounds = mesh.points.iter().fold((far, -far), |(low, high), p| (low.min(p.at), high.max(p.at)));
     let (middle, size) = ((bounds.0 + bounds.1) * 0.5, bounds.1 - bounds.0);

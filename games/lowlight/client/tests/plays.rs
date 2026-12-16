@@ -5,7 +5,7 @@ use das_client::{Controls, Models, Page, Session, View, scene};
 use das_entity::World;
 use das_math::{DVec3, atan2};
 use das_place::Spot;
-use das_render::{Mesh, MeshId, Scene};
+use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
@@ -33,7 +33,7 @@ impl Seat {
         let session = Session::<Lowlight>::new();
         let up = VecDeque::from([(0, session.hello())]);
         let (mut view, mut page, mut meshes) = (LowlightView::default(), Page::default(), 0);
-        let mut load = |mesh: &Mesh| {
+        let mut load = |mesh: &Packed| {
             assert!(!mesh.order.is_empty(), "a model is empty");
             meshes += 1;
             MeshId(meshes - 1)

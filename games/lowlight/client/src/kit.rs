@@ -26,8 +26,8 @@ impl Part {
         self.loaded.model.spot(name).unwrap_or_else(|| panic!("there is no spot called \"{name}\"")).at
     }
 
-    pub fn mesh_at(&self, far: f32) -> MeshId {
-        if far > 22.0 { self.loaded.far } else { self.loaded.mesh }
+    pub fn mesh(&self) -> MeshId {
+        self.loaded.mesh
     }
 }
 

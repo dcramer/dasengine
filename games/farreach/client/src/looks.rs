@@ -41,9 +41,8 @@ impl Looks {
                 kinds::WINDOW => Some(("window", include_str!("../models/window.model"))),
                 _ => None,
             };
-            let (mesh, far) = if let Some((name, text)) = model {
-                let loaded = load(models, name, text)?;
-                (loaded.mesh, loaded.far)
+            let mesh = if let Some((name, text)) = model {
+                load(models, name, text)?.mesh
             } else {
                 let paint = das_render::MeshPoint {
                     color: kind.color,
@@ -53,8 +52,7 @@ impl Looks {
                     ..Default::default()
                 };
                 let size = Vec3::from_array(kind.size.map(f32::from)) * CELL;
-                let mesh = models.add_mesh(&plain_part(size, kind.form, paint));
-                (mesh, mesh)
+                models.add_mesh(&plain_part(size, kind.form, paint))
             };
             let (color, roughness, metal, painted) = (kind.color, kind.roughness, kind.metal, kind.painted);
             let glass = (number == kinds::WINDOW).then(|| {
@@ -65,7 +63,7 @@ impl Looks {
                 };
                 models.add_mesh(&plain_part(Vec3::new(0.9, 0.9, 0.05), kinds::KINDS[0].form, pane))
             });
-            view.add(number, PartLook { near: mesh, far, color, roughness, metal, painted, glass });
+            view.add(number, PartLook { mesh, color, roughness, metal, painted, glass });
             near.push(mesh);
         }
         let rocks = vec![
@@ -97,10 +95,9 @@ impl Looks {
     pub fn rock(&self, who: Entity, rock: &Rock, at: Vec3, turn: Quat, scene: &mut Scene) {
         let loaded = &self.rocks[rock.form as usize % self.rocks.len()];
         let radius = rock.radius;
-        let mesh = if at.length() > radius * 14.0 { loaded.far } else { loaded.mesh };
         scene.bodies.push(Body {
             id: who.to_bits(),
-            mesh,
+            mesh: loaded.mesh,
             at,
             turn,
             scale: Vec3::new(radius, radius, radius),

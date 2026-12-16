@@ -55,7 +55,7 @@ impl Shape {
             points.extend([small(p.bends), small(p.when), small(p.over / 2.0), grass]);
             reach = reach.max(p.at.length());
         }
-        Packed { points, order: self.order.clone(), reach }
+        Packed { points, order: self.order.clone(), reach, levels: Vec::new() }
     }
 
     /// A round tube along points with a radius each. Its texture runs along `inside`, as for every model.

@@ -51,6 +51,8 @@ const CLOUD_DOME: [u32; 2] = [96, 64];
 /// Metres around the eye that have shadows of clouds, on a world too large for one map.
 const CLOUD_REACH: f32 = 6000.0;
 const GLOW_STEPS: usize = 6;
+/// How many pixels a level of detail may be off. Less than one, so that nobody sees it change.
+const OFF: f32 = 0.7;
 /// The block that says how bright each part of the picture is, and the side of a tile for traces of movement. The same as in
 /// lens.wgsl.
 const LEVELS: [u32; 3] = [32, 18, 16];
@@ -100,7 +102,8 @@ struct Run {
 enum Kind {
     Sharp,
     Round,
-    Model(MeshId),
+    /// With its level of detail.
+    Model(MeshId, u8),
 }
 
 struct Pipelines {
@@ -294,6 +297,7 @@ pub struct Renderer {
     has_noise: bool,
     /// Worn over the look of every scene.
     look: Option<crate::Look>,
+    triangles: u64,
     /// Pictures so far, and pictures since the last cut.
     picture: u32,
     since_cut: u32,
@@ -1303,6 +1307,7 @@ impl Renderer {
             air_before: None,
             has_noise: false,
             look: None,
+            triangles: 0,
             picture: 0,
             since_cut: 0,
             scale: 1.0,
@@ -1327,7 +1332,7 @@ impl Renderer {
     /// Hands a model to the graphics card. It stays there.
     pub fn add_mesh(&mut self, mesh: &Mesh) -> MeshId {
         self.versions += 1;
-        self.models.push(load_model(&self.gpu, &mesh.into(), self.versions));
+        self.models.push(load_model(&self.gpu, &Packed::from(mesh).with_levels(), self.versions));
         MeshId(self.models.len() as u32 - 1)
     }
 
@@ -1406,6 +1411,28 @@ impl Renderer {
         look
     }
 
+    /// How many triangles the last picture was made of, without shadows.
+    pub fn triangles(&self) -> u64 {
+        self.triangles
+    }
+
+    fn count_triangles(&self, runs: &[Run]) -> u64 {
+        let each = |run: &Run| match run.kind {
+            Kind::Sharp => self.sharp.count,
+            Kind::Round => self.round.count,
+            Kind::Model(id, level) => {
+                let mesh = find(&self.models, &self.made, id);
+                mesh.and_then(|mesh| mesh.levels.get(usize::from(level))).map_or(0, |level| level.count)
+            }
+        };
+        runs.iter().map(|run| u64::from(each(run) / 3) * u64::from(run.count)).sum()
+    }
+
+    fn count_copied(&self, runs: &[CopyRun]) -> u64 {
+        let each = |run: &CopyRun| find(&self.models, &self.made, run.mesh).map_or(0, |mesh| mesh.count / 3);
+        runs.iter().map(|run| u64::from(each(run)) * u64::from(run.count)).sum()
+    }
+
     pub fn scale(&self) -> f32 {
         self.scale
     }
@@ -1469,11 +1496,21 @@ impl Renderer {
 
         // Which things each step draws, in one long list.
         let mut which: Vec<[u32; 2]> = Vec::new();
+        let (models, made) = (&self.models, &self.made);
         let kinds = |shadow: bool| {
             let pixel = tall * 2.0 / height as f32;
             move |i: u32| {
                 let Some(item) = scene.items.get(i as usize) else {
-                    return Kind::Model(scene.bodies[i as usize - scene.items.len()].mesh);
+                    let body = &scene.bodies[i as usize - scene.items.len()];
+                    let Some(mesh) = find(models, made, body.mesh) else {
+                        return Kind::Model(body.mesh, 0);
+                    };
+                    let large = body.scale.x.max(body.scale.y).max(body.scale.z).max(1e-6);
+                    let far = (body.at.length() - mesh.reach * large).max(NEAR);
+                    // A shadow has softer edges than the thing itself.
+                    let pixels =
+                        if shadow { (far * pixel * 2.0).clamp(0.004, 0.03) } else { far * pixel * OFF };
+                    return Kind::Model(body.mesh, mesh.level(pixels / large));
                 };
                 let small = if shadow { 0.12 } else { item.at.length() * pixel * 0.8 };
                 if item.rounding <= small { Kind::Sharp } else { Kind::Round }
@@ -1565,6 +1602,7 @@ impl Renderer {
         let puffs = puffs.len() as u32 / 16;
         let air = scene.atmosphere.map(|air| Some(air.stamp(scene.sky.ground)));
         let air = air.map(|stamp| std::mem::replace(&mut self.air_before, stamp) != stamp);
+        self.triangles = self.count_triangles(&runs) + self.count_copied(&copies);
         let look = self.look_of(scene);
         Plan {
             runs,
@@ -1875,13 +1913,13 @@ impl Renderer {
 
     fn draw_runs(&self, pass: &mut wgpu::RenderPass, runs: &[Run], pipelines: &[RenderPipeline]) {
         for run in runs {
-            let (mesh, pipeline) = match run.kind {
-                Kind::Sharp => (&self.sharp, 0),
-                Kind::Round => (&self.round, 0),
-                Kind::Model(id) => match find(&self.models, &self.made, id) {
+            let (mesh, level, pipeline) = match run.kind {
+                Kind::Sharp => (&self.sharp, 0, 0),
+                Kind::Round => (&self.round, 0, 0),
+                Kind::Model(id, level) => match find(&self.models, &self.made, id) {
                     // Later passes only have one way, because what is in a hole is gone by then.
                     Some(mesh) => {
-                        (mesh, if mesh.holes && pipelines.len() > WITH_HOLES { WITH_HOLES } else { 1 })
+                        (mesh, level, if mesh.holes && pipelines.len() > WITH_HOLES { WITH_HOLES } else { 1 })
                     }
                     None => continue,
                 },
@@ -1890,7 +1928,9 @@ impl Renderer {
             pass.set_vertex_buffer(0, mesh.points.slice(..));
             pass.set_vertex_buffer(1, self.which.buffer.slice(..));
             pass.set_index_buffer(mesh.order.slice(..), mesh.form);
-            pass.draw_indexed(0..mesh.count, 0, run.first..run.first + run.count);
+            // A mesh can have changed since it was chosen.
+            let level = mesh.levels[usize::from(level).min(mesh.levels.len() - 1)];
+            pass.draw_indexed(level.first..level.first + level.count, 0, run.first..run.first + run.count);
         }
     }
 

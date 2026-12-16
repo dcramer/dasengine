@@ -49,15 +49,8 @@ fn view() -> MachineView {
     let mut view = MachineView::new(100);
     for kind in 1..=2 {
         let color = Vec3::new(0.5, 0.5, 0.5);
-        let look = PartLook {
-            near: MeshId(kind),
-            far: MeshId(kind + 10),
-            color,
-            roughness: 0.5,
-            metal: 0.0,
-            painted: true,
-            glass: None,
-        };
+        let look =
+            PartLook { mesh: MeshId(kind), color, roughness: 0.5, metal: 0.0, painted: true, glass: None };
         view.add(kind as u16, look);
     }
     view.colors = vec![Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, 0.2, 0.2), Vec3::new(0.2, 0.2, 1.0)];
@@ -74,13 +67,16 @@ fn show(view: &mut MachineView, machines: &Machines, machine: Entity, at: Vec3) 
 fn near_it_is_drawn_part_by_part_and_far_away_as_blocks() {
     let mut world = world();
     let machine = hall(&mut world, 12);
-    let count = world.list::<Part>(machine).len();
+    let parts = world.list::<Part>(machine).to_vec();
+    let count = parts.len();
     let (machines, mut view) = (world.derived::<Machines>(), view());
     let near = show(&mut view, &machines, machine, Vec3::new(-12.0, -1.0, -12.0));
     assert_eq!(near.bodies.len(), count, "each part once");
-    assert!(
-        near.bodies.iter().any(|body| body.mesh.0 > 10) && near.bodies.iter().any(|body| body.mesh.0 < 10)
-    );
+    for kind in 1..=2 {
+        let drawn = near.bodies.iter().filter(|body| body.mesh == MeshId(kind)).count();
+        let there = parts.iter().filter(|part| u32::from(part.kind) == kind).count();
+        assert_eq!(drawn, there, "parts of kind {kind} wear the model of their kind");
+    }
     assert!(!near.rough.is_empty() && near.rough.len() < count / 4, "{} boxes", near.rough.len());
     // Far away it turns into a few meshes over some pictures.
     let blocks = machines.of(machine).unwrap().blocks().count();

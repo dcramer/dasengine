@@ -5,7 +5,7 @@ level = "draft"
 rival = "Box3D and Jolt"
 measure = "time for one ray among 5,000 colliders, and for one body to slide through a cluttered room"
 target = "under 1 microsecond and under 10 microseconds, on one core"
-latest = "1.9 and 1.9 microseconds in the 5,000-collider test, on a desktop PC in WSL2, 2026-12-15. A ray is still twice its target"
+latest = "1.1 and 1.9 microseconds in the 5,000-collider test, on a desktop PC in WSL2, 2026-12-16. A ray is still a little over its target"
 
 [promises]
 repeatable = ["answers_do_not_depend_on_history"]

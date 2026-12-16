@@ -2,7 +2,7 @@
 //! the original with everything that belongs to them. How wrong that makes the surface is measured as in Garland and
 //! Heckbert, "Surface simplification using quadric error metrics", 1997.
 
-use crate::mesh::Corner;
+use crate::mesh::{Corner, Paint};
 use das_math::Vec3;
 use std::collections::HashMap;
 
@@ -83,11 +83,50 @@ enum Kind {
     Fixed,
 }
 
+fn squared(far: f32) -> f64 {
+    f64::from(far) * f64::from(far)
+}
+
+/// How different two paints look, from 0 to 1.
+fn repainted(a: &Paint, b: &Paint) -> f32 {
+    if a.stuff[3] != b.stuff[3] {
+        return 1.0;
+    }
+    let most = |a: &[u8], b: &[u8]| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+    let glow = u16::from(a.stuff[2].abs_diff(b.stuff[2])) * 4;
+    let shine = most(&a.stuff[..2], &b.stuff[..2]) / 2;
+    f32::from(u16::from(most(&a.color, &b.color).max(shine)).max(glow).min(255)) / 255.0
+}
+
+/// How differently bones move two points, from 0 to 1.
+fn bent(a: &Paint, b: &Paint) -> f32 {
+    let held = |paint: &Paint, bone: u8| -> i32 {
+        paint
+            .bones
+            .iter()
+            .zip(paint.weights)
+            .filter(|(own, _)| **own == bone)
+            .map(|(_, held)| i32::from(held))
+            .sum()
+    };
+    let mut change = 0;
+    for (i, bone) in a.bones.iter().enumerate().filter(|(i, _)| a.weights[*i] > 0) {
+        if !a.bones[..i].contains(bone) {
+            change += (held(a, *bone) - held(b, *bone)).max(0);
+        }
+    }
+    change.min(255) as f32 / 255.0
+}
+
 pub struct Simplifier<'a> {
     corners: &'a [Corner],
     /// For each corner the first one at the same position.
     spot: Vec<u32>,
     wrong: Vec<Wrong>,
+    /// How much the paint changes from each spot to those around it, from 0 to 1.
+    border: Vec<f32>,
+    /// How far colours have moved there already, in metres. Many small steps make a large one.
+    slid: Vec<f32>,
     order: Vec<u32>,
     /// The largest mistake so far, in metres.
     pub error: f32,
@@ -107,6 +146,8 @@ impl<'a> Simplifier<'a> {
             corners,
             spot,
             wrong: vec![Wrong::default(); corners.len()],
+            border: vec![0.0; corners.len()],
+            slid: vec![0.0; corners.len()],
             order: Vec::new(),
             error: 0.0,
         };
@@ -134,6 +175,10 @@ impl<'a> Simplifier<'a> {
         #[cfg(not(fault = "the_order_of_a_table_matters"))]
         edges.sort_unstable_by_key(|(edge, _)| *edge);
         for ((a, b), (count, across)) in edges {
+            let change = repainted(&corners[a as usize].paint, &corners[b as usize].paint);
+            for spot in [a, b].map(|spot| spot as usize) {
+                new.border[spot] = new.border[spot].max(change);
+            }
             let (from, to) = (corners[a as usize].at, corners[b as usize].at);
             if count == 1 || seam[a as usize] && seam[b as usize] {
                 let along = to - from;
@@ -148,6 +193,26 @@ impl<'a> Simplifier<'a> {
             }
         }
         new
+    }
+
+    /// How far colours and joints have moved in all when one spot goes to another, in metres.
+    fn smears(&self, from: u32, to: u32, around: &[u32]) -> f32 {
+        if cfg!(fault = "levels_smear_colours") {
+            return 0.0;
+        }
+        let (a, b) = (&self.corners[from as usize], &self.corners[to as usize]);
+        // Where two colours meet, a spot may go along that line, but not away from it.
+        let change = repainted(&a.paint, &b.paint);
+        let along = change < 0.02 && self.border[to as usize] >= self.border[from as usize];
+        let paint = if along { 0.0 } else { self.border[from as usize] };
+        let mut step = (a.at - b.at).length() * (paint + bent(&a.paint, &b.paint) * 0.3);
+        if change >= 0.02 {
+            // The new colour reaches as far as the triangles around this spot do.
+            let ends = around.iter().flat_map(|t| &self.order[*t as usize * 3..][..3]);
+            let far = ends.map(|i| (self.corners[*i as usize].at - a.at).length()).fold(0.0, f32::max);
+            step = step.max(far * change);
+        }
+        if step > 0.0 { self.slid[from as usize] + step } else { 0.0 }
     }
 
     fn is_real(&self, t: [u32; 3]) -> bool {
@@ -229,7 +294,8 @@ impl<'a> Simplifier<'a> {
                 }
                 let mut sum = self.wrong[from as usize];
                 sum.add(&self.wrong[to as usize]);
-                let off = sum.at(self.corners[to as usize].at);
+                let off = sum.at(self.corners[to as usize].at)
+                    + squared(self.smears(from, to, &around[from as usize]));
                 if best.is_none_or(|(least, ..)| off < least) {
                     best = Some((off, from, to));
                 }
@@ -269,6 +335,10 @@ impl<'a> Simplifier<'a> {
             }
             let own = self.wrong[from as usize];
             self.wrong[to as usize].add(&own);
+            // Whoever takes over is at the edge of the colour now, and as far from where that was.
+            let slid = self.smears(from, to, &around[from as usize]).max(self.slid[from as usize]);
+            self.slid[to as usize] = self.slid[to as usize].max(slid);
+            self.border[to as usize] = self.border[to as usize].max(self.border[from as usize]);
             #[cfg(not(fault = "mistakes_are_kept_quiet"))]
             {
                 self.error = self.error.max(off.sqrt() as f32);

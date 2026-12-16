@@ -249,7 +249,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         let mut player = player.borrow_mut();
         let Player { view, page, controls, helpers, packs, .. } = &mut *player;
         controls.aspect = width as f32 / height as f32;
-        let mut load = |mesh: &das_render::Mesh| renderer.add_mesh(mesh);
+        let mut load = |mesh: &das_render::Packed| renderer.add_packed(mesh);
         let mut models = Models::coarse_only(&mut load);
         view.start(&mut models, page).map_err(failed)?;
         let work = std::mem::take(&mut models.unfinished);
@@ -575,11 +575,12 @@ impl<V: View> Player<V> {
             }
         };
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,
             at(&self.busy, 1.0) * 1000.0,
+            self.screen.as_ref().map_or(0, |screen| screen.renderer.triangles()) as f64 / 1e6,
             scale * 100.0,
             self.received as f64 * 8.0 / 1000.0 / passed,
             wrong.wrong,

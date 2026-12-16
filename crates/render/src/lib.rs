@@ -22,7 +22,7 @@ mod skins;
 mod volume;
 
 pub use copies::{Copied, Copies, CopyKind};
-pub use das_asset::Packed;
+pub use das_asset::{Level, Packed};
 pub use das_model::{Mesh, MeshPoint, material};
 pub use gpu::Gpu;
 pub use keep_up::KeepUp;
