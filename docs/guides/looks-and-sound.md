@@ -99,6 +99,24 @@ page.play("gather", Heard { pitch, ..Heard::from(eye.turn.inverse().turn(at)) })
 
 For what goes on, such as an engine, write `loop` after the name in the text: `sound hum loop`. Then call `page.keep_playing(id, "hum", heard)` in every picture for as long as it should be heard. The `id` is any number that tells two engines apart.
 
+## Music that follows the game
+
+Music is a score in text, played with the sounds of the game. Copy `games/lowlight/client/sounds/lowlight.music`:
+
+```text
+part heart plays m_thud loud 0.55 from 0.45
+  steps x . . . . . x .
+```
+
+- Load it with `page.load_music` after the sounds, and call `page.play_music(Some("station"), tense, now)` in every picture.
+- `tense` is from 0 to 1. A part with `from 0.45` joins there, slowly. Another piece starts with the next bar.
+- `Piece::read` in `crates/sound/src/music.rs` explains all words. Make instruments with notes at 220 hertz.
+
+## Captions, text size and colours
+
+- A line `says A door opens` under a sound makes it a caption. `data-list="captions"` in the page shows them, with the side they come from.
+- `data-keep="NAME"` on a slider or checkbox is kept, and CSS sees it as `--kept-NAME` and `[data-kept-NAME="1"]`. Lowlight's page does text size, captions and other colours with that alone.
+
 ## A camera behind the player
 
 `das_cameras` has `Follow`, for people and vehicles, and `Shake`. The camera moves in when a wall would come between, and goes back

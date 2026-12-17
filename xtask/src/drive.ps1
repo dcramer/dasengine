@@ -77,7 +77,7 @@ foreach ($step in $steps.Split(';')) {
         }
         'fill' {
             $name, $value = $words[1] -split '=', 2
-            $code = "(() => { const it = document.querySelector('input[name=`"$name`"], input[data-keep=`"$name`"]'); it.value = '$value'; it.dispatchEvent(new Event('input', { bubbles: true })) })()"
+            $code = "(() => { const it = document.querySelector('input[name=`"$name`"], input[data-keep=`"$name`"]'); it.type === 'checkbox' ? it.checked = '$value' === '1' : it.value = '$value'; it.dispatchEvent(new Event('input', { bubbles: true })) })()"
             Ask 'Runtime.evaluate' @{ expression = $code } | Out-Null
         }
         'pad' {

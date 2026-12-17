@@ -122,7 +122,8 @@ impl View for FarreachView {
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(CINDER)?;
         self.ground.read_looks(MOSS)?;
-        page.load_sounds(include_str!("../sounds/farreach.sounds"))
+        page.load_sounds(include_str!("../sounds/farreach.sounds"))?;
+        page.load_music(include_str!("../sounds/farreach.music"))
     }
 
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
@@ -260,6 +261,10 @@ impl View for FarreachView {
         if !sits && self.choice.kind < CHARGES {
             self.preview(world, &eye, scene);
         }
+        // The faster we fly, the more there is to hear.
+        let ship = fly::flies(world, session.me).map(|(ship, _)| world.get_or_default::<Driven>(ship));
+        let speed = ship.map_or(0.0, |driven| driven.velocity.length());
+        page.play_music(Some("drift"), 0.15 + speed / 90.0, now);
         self.write(world, session.me, &eye, now, page);
     }
 }

@@ -92,8 +92,13 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
                 if sounds.iter().any(|sound| sound.name == *name) {
                     return Err(wrong(format!("there are two sounds called \"{name}\"")));
                 }
-                let mut sound =
-                    Sound { name: (*name).to_owned(), vary: 0.0, loops: false, layers: Vec::new() };
+                let mut sound = Sound {
+                    name: (*name).to_owned(),
+                    vary: 0.0,
+                    loops: false,
+                    says: String::new(),
+                    layers: Vec::new(),
+                };
                 match rest {
                     [] => {}
                     ["loop"] => sound.loops = true,
@@ -108,6 +113,14 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
                 }
                 sounds.push(sound);
             }
+            ["says", said @ ..] => {
+                let Some(sound) = sounds.last_mut().filter(|_| !said.is_empty()) else {
+                    return Err(wrong(
+                        "after a sound comes says and what people read who do not hear it".to_owned(),
+                    ));
+                };
+                sound.says = said.join(" ");
+            }
             [kind @ ("tone" | "noise" | "ring"), rest @ ..] => {
                 let Some(sound) = sounds.last_mut() else {
                     return Err(wrong("a layer comes after a line with sound and a name".to_owned()));
@@ -116,7 +129,7 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
             }
             [other, ..] => {
                 return Err(wrong(format!(
-                    "\"{other}\" is nothing known. A line starts with sound, tone, noise or ring"
+                    "\"{other}\" is nothing known. A line starts with sound, says, tone, noise or ring"
                 )));
             }
         }

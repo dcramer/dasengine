@@ -1,0 +1,18 @@
+// Low and metallic. Quiet while nothing happens, with drums once people fight.
+music station
+  tempo 76
+  chords Dm Dm Bb Bb Gm Gm A7 A7
+  part air plays m_drone loud 0.30 octave -1
+    steps 1
+  part glass plays m_glass loud 0.14 to 0.7
+    steps . . 5? . . . . 8?
+    steps . 3? . . . . . .
+  part pulse plays m_pluck loud 0.22 octave -1 from 0.25
+    steps 1 1 1 1 1 1 1 1
+    steps 1 1 1 1 5 5 3 3
+  part heart plays m_thud loud 0.55 from 0.45
+    steps x . . . . . x .
+  part metal plays m_tick loud 0.16 from 0.6
+    steps . . x . . . x . . . x . . x? x .
+  part brass plays m_brass loud 0.22 octave -1 from 0.75
+    steps c . . . . . . .

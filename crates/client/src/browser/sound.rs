@@ -24,6 +24,8 @@ struct Out {
     /// Everything goes through this one, which is also the volume.
     all: GainNode,
     echo: GainNode,
+    /// All notes go through this one, past the room and past directions.
+    music: GainNode,
     buffers: Vec<AudioBuffer>,
     looping: HashMap<u32, Voice>,
 }
@@ -34,11 +36,12 @@ pub struct Speaker {
     waiting: Vec<(Vec<f32>, bool)>,
     out: Option<Out>,
     volume: f32,
+    music: f32,
 }
 
 impl Speaker {
     pub fn new() -> Self {
-        Self { volume: 0.7, ..Self::default() }
+        Self { volume: 0.7, music: 0.7, ..Self::default() }
     }
 
     pub fn add(&mut self, samples: Vec<f32>, loops: bool) -> Fallible {
@@ -54,6 +57,13 @@ impl Speaker {
         self.volume = volume.clamp(0.0, 1.0);
         if let Some(out) = &self.out {
             out.all.gain().set_value(self.volume * self.volume);
+        }
+    }
+
+    pub fn music(&mut self, volume: f32) {
+        self.music = volume.clamp(0.0, 1.0);
+        if let Some(out) = &self.out {
+            out.music.gain().set_value(self.music * self.music);
         }
     }
 
@@ -80,7 +90,10 @@ impl Speaker {
         room.set_buffer(Some(&room_of(&context)?));
         echo.connect_with_audio_node(&room)?;
         room.connect_with_audio_node(&all)?;
-        let mut out = Out { context, all, echo, buffers: Vec::new(), looping: HashMap::new() };
+        let music = context.create_gain()?;
+        music.gain().set_value(self.music * self.music);
+        music.connect_with_audio_node(&all)?;
+        let mut out = Out { context, all, echo, music, buffers: Vec::new(), looping: HashMap::new() };
         for (samples, _) in &self.waiting {
             let buffer = out.buffer(samples)?;
             out.buffers.push(buffer);
@@ -96,6 +109,27 @@ impl Speaker {
         plays.sort_by(|a, b| b[4].total_cmp(&a[4]));
         for play in plays.into_iter().take(MOST_AT_ONCE) {
             out.voice(play, false)?;
+        }
+        Ok(())
+    }
+
+    /// Four numbers for each note: sound, loudness, pitch, and seconds from now. The browser starts them on the sample.
+    pub fn play_notes(&mut self, notes: &[f32]) -> Fallible {
+        let Some(out) = &self.out else { return Ok(()) };
+        // While the browser holds all sound back, its clock stands, and everything would come at once later.
+        if out.context.state() != web_sys::AudioContextState::Running {
+            return Ok(());
+        }
+        for [sound, loud, pitch, after] in notes.as_chunks().0 {
+            let buffer = out.buffers.get(*sound as usize).ok_or("there is no such sound")?;
+            let source = out.context.create_buffer_source()?;
+            source.set_buffer(Some(buffer));
+            source.playback_rate().set_value(*pitch);
+            let gain = out.context.create_gain()?;
+            gain.gain().set_value(*loud);
+            source.connect_with_audio_node(&gain)?;
+            gain.connect_with_audio_node(&out.music)?;
+            source.start_with_when(out.context.current_time() + f64::from(*after))?;
         }
         Ok(())
     }

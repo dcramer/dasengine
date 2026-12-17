@@ -19,7 +19,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `look 300 0` | Turns the head: points to the right, points down |
 | `point 0.5 0.4` | Moves a free mouse, as a part of the page |
 | `do buy 4` | What a button with `data-do` would say |
-| `fill year=1990` | Writes into an input with that `name` or `data-keep` |
+| `fill year=1990` | Writes into an input with that `name` or `data-keep`. For a checkbox 1 or 0 |
 | `reload` | Loads the page again, as the next visit |
 | `early` | Only as the first step: begins before the game's first picture |
 | `tell look with Spot` | Asks the running game, and prints the answer |

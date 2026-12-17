@@ -16,9 +16,14 @@
 //! about a second, 70 a tenth. `from` and `to` are its pitch in hertz. `low` and `high` keep what is below or
 //! above a pitch, and two numbers go from the first to the second. `wobble` is how many times a second and how
 //! much the pitch goes up and down. `drive` makes it rough.
+//!
+//! A line `says A door opens` is shown to players who want captions. For music see [`Piece::read`].
 
 mod make;
+mod music;
 mod read;
+
+pub use music::{Music, Note, Piece};
 
 /// Samples in each second.
 pub const RATE: u32 = 32_000;
@@ -59,6 +64,8 @@ pub struct Sound {
     pub name: String,
     pub vary: f32,
     pub loops: bool,
+    /// What it is, for those who do not hear it.
+    pub says: String,
     pub layers: Vec<Layer>,
 }
 

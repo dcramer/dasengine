@@ -9,9 +9,9 @@ latest = "see budget_a_second_of_sound. How it sounds has no test: a person judg
 
 [promises]
 repeatable = ["samples_are_the_same_every_time_and_never_too_loud"]
-correct = ["a_tone_has_its_pitch_and_a_fade_fades", "filters_keep_their_side", "a_loop_has_no_seam"]
+correct = ["notes_come_in_time_and_once_however_slow_the_pictures_are", "another_piece_starts_with_the_next_bar", "a_tone_has_its_pitch_and_a_fade_fades", "filters_keep_their_side", "a_loop_has_no_seam"]
 survives_bad_input = ["samples_are_the_same_every_time_and_never_too_loud"]
-explains_itself = ["mistakes_are_explained"]
+explains_itself = ["text_with_mistakes_says_what_to_write", "mistakes_are_explained"]
 budget = ["budget_a_second_of_sound"]
 private_inside = ["compiler"]
 

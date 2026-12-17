@@ -98,6 +98,7 @@ const ECHO: u8 = 25;
 const NUMBERS: u8 = 26;
 const RELOAD: u8 = 27;
 const FORGOTTEN: u8 = 28;
+const NOTES: u8 = 29;
 
 fn scope() -> DedicatedWorkerGlobalScope {
     js_sys::global().unchecked_into()
@@ -532,6 +533,10 @@ impl<V: View> Player<V> {
         if !page.plays.is_empty() {
             tell_page(&Array::of2(&PLAYS.into(), &Float32Array::from(&page.plays[..])));
             page.plays.clear();
+        }
+        if !page.notes.is_empty() {
+            tell_page(&Array::of2(&NOTES.into(), &Float32Array::from(&page.notes[..])));
+            page.notes.clear();
         }
         let loops = !page.loops.is_empty();
         if loops || self.told.2 {

@@ -1,17 +1,20 @@
 # Guns.
 sound rifle vary 0.04
+says Rifle
 noise for 0.05 loud 0.9 fade 70 high 700
 noise for 0.35 loud 0.55 fade 17 low 5200 500
 tone for 0.16 loud 0.9 fade 24 from 170 to 52 drive 2
 ring at 0.03 for 0.12 loud 0.07 fade 34 from 2300
 
 sound pistol vary 0.04
+says Pistol
 noise for 0.05 loud 0.9 fade 80 high 1000
 noise for 0.3 loud 0.5 fade 20 low 6200 700
 tone for 0.14 loud 0.75 fade 28 from 230 to 70 drive 2
 ring at 0.03 for 0.14 loud 0.09 fade 30 from 2900
 
 sound shotgun vary 0.03
+says Shotgun
 noise for 0.08 loud 1 fade 40 high 350
 noise for 0.7 loud 0.8 fade 9 low 4200 260
 tone for 0.32 loud 1 fade 12 from 130 to 36 drive 3
@@ -23,19 +26,23 @@ noise at 0.15 for 0.07 loud 0.4 fade 32 low 4200 high 600
 ring at 0.16 for 0.14 loud 0.14 fade 28 from 1850
 
 sound launcher vary 0.03
+says Launcher
 noise for 0.3 loud 0.6 fade 16 low 2400 220
 tone for 0.28 loud 1 fade 13 from 150 to 48 drive 2
 
 sound turret vary 0.05
+says Turret fires
 noise for 0.05 loud 0.8 fade 70 high 900
 noise for 0.22 loud 0.45 fade 24 low 4600 600
 tone for 0.1 loud 0.6 fade 34 from 260 to 90 drive 2
 
 sound torch loop
+says A torch hisses
 noise for 1.5 loud 0.32 low 5200 high 900
 tone for 1.5 loud 0.10 from 118 shape saw low 1900 drive 2 wobble 14 0.02
 
 sound explode vary 0.05
+says Explosion
 noise for 0.12 loud 1 fade 26 high 220
 noise for 2.2 loud 0.95 fade 3.2 low 2600 90
 tone for 0.9 loud 1 fade 5 from 92 to 24 drive 3
@@ -83,15 +90,18 @@ tone for 0.14 loud 0.5 fade 22 from 120 to 60 drive 2
 
 # Feet.
 sound step vary 0.14
+says Steps
 noise for 0.07 loud 0.32 fade 44 low 1700 280
 tone for 0.05 loud 0.32 fade 52 from 120 to 66
 ring at 0.004 for 0.12 loud 0.022 fade 32 from 620
 
 sound claw vary 0.2
+says Claws
 noise for 0.025 loud 0.24 fade 110 high 1500
 ring for 0.05 loud 0.05 fade 70 from 2700
 
 sound stomp vary 0.08
+says Heavy steps
 tone for 0.32 loud 0.95 fade 13 from 76 to 28 drive 2
 noise for 0.2 loud 0.32 fade 20 low 700 120
 
@@ -106,10 +116,12 @@ tone for 0.16 loud 0.42 fade 18 from 430 to 160 shape saw low 1500 drive 3 wobbl
 noise at 0.06 for 0.05 loud 0.55 fade 60 low 2600 high 300
 
 sound leap vary 0.08
+says Something leaps
 noise for 0.32 loud 0.3 rise 0.06 fade 9 low 1200 2800 high 260
 tone for 0.28 loud 0.32 fade 10 from 250 to 520 shape saw low 1500 drive 2 wobble 31 0.10
 
 sound spit vary 0.1
+says Something spits
 noise for 0.16 loud 0.5 rise 0.02 fade 18 low 2600 600
 tone for 0.18 loud 0.4 fade 16 from 330 to 95 drive 2 wobble 26 0.1
 
@@ -126,14 +138,17 @@ noise for 0.24 loud 0.65 fade 15 low 1300 160
 noise at 0.02 for 0.3 loud 0.2 fade 12 low 420 drive 3
 
 sound roar vary 0.05
+says A roar
 tone for 1.1 loud 0.62 rise 0.08 fade 3 from 118 to 60 shape saw low 850 drive 4 wobble 23 0.12
 noise for 1.0 loud 0.3 rise 0.08 fade 3.4 low 900 high 120
 
 sound shriek vary 0.1
+says A shriek
 tone for 0.5 loud 0.42 rise 0.01 fade 6 from 860 to 300 shape saw low 2700 drive 3 wobble 42 0.14
 noise for 0.4 loud 0.22 fade 8 low 3600 high 900
 
 sound man_down vary 0.08
+says Someone falls
 tone for 0.34 loud 0.32 rise 0.02 fade 8 from 210 to 118 shape saw low 850 wobble 9 0.05
 noise for 0.3 loud 0.18 rise 0.02 fade 9 low 1100 high 250
 
@@ -153,6 +168,7 @@ tone for 2 loud 0.12 from 123 wobble 1 0.004
 noise for 2 loud 0.045 low 900 high 200
 
 sound heart_loop loop
+says A heart beats
 tone at 0 for 0.4 loud 0.9 fade 11 from 62 to 34
 tone at 0.32 for 0.4 loud 0.6 fade 12 from 56 to 31
 noise for 1.5 loud 0.035 low 300
@@ -171,14 +187,17 @@ tone for 0.12 loud 0.28 fade 16 from 520 shape triangle
 tone at 0.1 for 0.3 loud 0.28 fade 9 from 780 shape triangle
 
 sound power_down
+says The power goes off
 tone for 1.5 loud 0.5 fade 2.2 from 150 to 30 shape saw low 620
 ring for 0.2 loud 0.14 fade 22 from 760
 
 sound power_up
+says The power comes back
 tone for 0.9 loud 0.34 rise 0.35 fade 4 from 45 to 130 shape saw low 720
 ring at 0.3 for 0.25 loud 0.10 fade 18 from 1150
 
 sound wreck vary 0.06
+says Something collapses
 noise for 1.2 loud 0.75 fade 5 low 2600 150
 ring for 0.7 loud 0.22 fade 7 from 430
 tone for 0.5 loud 0.7 fade 8 from 88 to 30 drive 2
@@ -196,6 +215,7 @@ tone for 0.1 loud 0.22 fade 26 from 200 shape square low 900
 tone at 0.11 for 0.14 loud 0.22 fade 22 from 160 shape square low 900
 
 sound alarm
+says Alarm
 tone for 0.3 loud 0.28 rise 0.01 fade 4 from 620 shape square low 1500
 tone at 0.32 for 0.36 loud 0.28 rise 0.01 fade 4 from 470 shape square low 1500
 
@@ -208,3 +228,29 @@ sound lost
 tone for 0.6 loud 0.26 rise 0.02 fade 4 from 330 shape triangle
 tone at 0.24 for 0.7 loud 0.26 rise 0.02 fade 4 from 262 shape triangle
 tone at 0.5 for 1.6 loud 0.30 rise 0.02 fade 2.2 from 196 shape triangle
+
+# Instruments of the music. Those with notes are made at 220 hertz.
+sound m_drone
+tone for 4.4 loud 0.45 rise 1.2 fade 0.5 from 220 shape saw low 500 260
+tone for 4.4 loud 0.40 rise 1.0 fade 0.5 from 221.2 shape saw low 420 200
+tone for 4.4 loud 0.5 rise 0.8 fade 0.5 from 110
+
+sound m_glass
+tone for 3 loud 0.5 rise 0.01 fade 1.6 from 880 wobble 5 0.002
+tone for 2 loud 0.22 rise 0.01 fade 2.6 from 2213
+
+sound m_pluck
+tone for 0.5 loud 0.7 rise 0.004 fade 9 from 220 shape saw low 1700 240
+tone for 0.4 loud 0.5 rise 0.004 fade 9 from 110
+
+sound m_thud
+tone for 0.45 loud 1 fade 10 from 95 to 38 drive 1
+noise for 0.05 loud 0.3 fade 60 low 1500
+
+sound m_tick
+ring for 0.12 loud 0.35 fade 40 from 3100
+noise for 0.05 loud 0.5 fade 70 high 4000
+
+sound m_brass
+tone for 2.4 loud 0.6 rise 0.12 fade 1.3 from 220 shape saw low 900 300 drive 1
+tone for 2.4 loud 0.4 rise 0.16 fade 1.3 from 218.8 shape saw low 800 260

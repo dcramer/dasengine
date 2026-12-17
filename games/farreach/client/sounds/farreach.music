@@ -1,0 +1,16 @@
+// Wide and slow. More of it moves the faster you fly.
+music drift
+  tempo 58
+  chords Am7 Am7 F F C C G G
+  part pad plays m_pad loud 0.20
+    steps c
+  part low plays m_low loud 0.26 octave -2
+    steps 1
+  part bells plays m_bell loud 0.12
+    steps . . . 5? . . 8? .
+    steps . 3? . . . . . 7?
+    steps . . . . 5? . . .
+  part run plays m_pluck loud 0.13 from 0.3
+    steps 1 5 8 5 3 5 8 5
+  part beat plays m_thud loud 0.35 from 0.6
+    steps x . . . x . . .

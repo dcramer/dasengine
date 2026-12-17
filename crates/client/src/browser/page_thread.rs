@@ -2,7 +2,7 @@ mod hands;
 
 use super::{
     ASKED, CANVAS, ECHO, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
-    MOUSE, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, failed, hooks::Hooks, listen,
+    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, failed, hooks::Hooks, listen,
     sound::Speaker,
 };
 use crate::age::{Month, is_old_enough};
@@ -10,8 +10,8 @@ use js_sys::{Array, Float32Array};
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{
-    Document, Element, Event, HtmlCanvasElement, HtmlInputElement, KeyboardEvent, MessageEvent, MouseEvent,
-    WheelEvent, Window, Worker, WorkerOptions, WorkerType, console,
+    Document, Element, Event, HtmlCanvasElement, HtmlElement, HtmlInputElement, KeyboardEvent, MessageEvent,
+    MouseEvent, WheelEvent, Window, Worker, WorkerOptions, WorkerType, console,
 };
 
 const STOPPED: &str =
@@ -148,6 +148,7 @@ impl Front {
             }
             PLAYS => speaker.play(&numbers())?,
             LOOPS => speaker.keep(&numbers())?,
+            NOTES => speaker.play_notes(&numbers())?,
             RELOAD => self.reload()?,
             // Our key and what the player chose, with their keys. Nothing else is ever put there.
             FORGOTTEN => self.store()?.clear()?,
@@ -251,7 +252,11 @@ impl Front {
             let input: HtmlInputElement = input.unchecked_into();
             let name = input.get_attribute("data-keep").unwrap_or_default();
             if let Ok(Some(kept)) = self.store().and_then(|store| store.get_item(&name)) {
-                input.set_value(&kept);
+                if input.type_() == "checkbox" {
+                    input.set_checked(kept == "1");
+                } else {
+                    input.set_value(&kept);
+                }
             }
             self.chosen(&input);
         }
@@ -322,12 +327,24 @@ impl Front {
     }
 
     fn chosen(&self, input: &HtmlInputElement) {
-        let (name, value) = (input.get_attribute("data-keep").unwrap_or_default(), input.value());
+        let name = input.get_attribute("data-keep").unwrap_or_default();
+        let value = match input.type_().as_str() {
+            "checkbox" => u8::from(input.checked()).to_string(),
+            _ => input.value(),
+        };
         if let Ok(store) = self.store() {
             let _ = store.set_item(&name, &value);
         }
-        if name == "volume" {
-            self.speaker.borrow_mut().volume(value.parse().unwrap_or(0.7));
+        match name.as_str() {
+            "volume" => self.speaker.borrow_mut().volume(value.parse().unwrap_or(0.7)),
+            "music" => self.speaker.borrow_mut().music(value.parse().unwrap_or(0.7)),
+            _ => {}
+        }
+        // For CSS.
+        if let Some(root) = self.document.document_element() {
+            let _ = root.set_attribute(&format!("data-kept-{name}"), &value);
+            let _ =
+                root.unchecked_ref::<HtmlElement>().style().set_property(&format!("--kept-{name}"), &value);
         }
         self.tell(ASKED, format!("{name}={value}"), JsValue::NULL);
     }

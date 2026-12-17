@@ -259,6 +259,7 @@ pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: 
     if let Some(sea) = &mut scene.sea {
         sea.dry = sea.dry.or_else(|| dry(&session.world, &eye));
     }
+    page.finish(now);
     Some(scene)
 }
 

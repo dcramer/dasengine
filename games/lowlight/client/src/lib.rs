@@ -210,6 +210,8 @@ impl View for LowlightView {
         self.kit = Some(kit::Kit::load(models)?);
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
+        page.load_music(include_str!("../sounds/lowlight.music"))
+            .map_err(|problem| format!("sounds/lowlight.music: {problem}"))?;
         screen::Screen::start(page);
         Ok(())
     }

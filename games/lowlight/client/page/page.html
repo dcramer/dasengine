@@ -1,7 +1,8 @@
 <style>
   :root { --line: #dfe8ee; --own: #7fd4ff; --foe: #ff8a4c; --warn: #ff5a3c; --back: #0b1116c9; }
   :root:has([data-mark="side"][data-is="brood"]) { --own: #ffb45e; --foe: #8fd8ff; }
-  .ll { position: fixed; inset: 0; pointer-events: none; color: var(--line); font: 500 15px/1.35 "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
+  :root[data-kept-plain="1"] { --own: #6fb7ff !important; --foe: #ffd23f !important; --warn: #ffd23f !important; }
+  .ll { zoom: var(--kept-text, 1); position: fixed; inset: 0; pointer-events: none; color: var(--line); font: 500 15px/1.35 "Segoe UI", system-ui, sans-serif; text-shadow: 0 1px 3px #000c; }
   .ll button { font: inherit; color: inherit; text-align: left; background: #1a252dd9; border: 1px solid #ffffff1f; border-radius: 4px; padding: 10px 12px; cursor: pointer; pointer-events: auto; }
   .ll button:hover, .ll button:focus-visible { background: #2a3b47; border-color: var(--own); outline: none; }
   .ll .bar { height: 5px; background: #ffffff24; border-radius: 3px; overflow: hidden; }
@@ -71,12 +72,15 @@
   .kills { position: absolute; right: 24px; top: 20px; display: grid; gap: 4px; justify-items: end; font-size: 14px; }
   .kills > div { background: var(--back); padding: 3px 10px; border-radius: 3px; display: flex; gap: 9px; }
   .kills [data-is="wardens"] { color: #8fd8ff; } .kills [data-is="brood"] { color: #ffb45e; }
+  [data-kept-plain="1"] .kills [data-is="wardens"] { color: var(--own); } [data-kept-plain="1"] .kills [data-is="brood"] { color: var(--foe); }
+  [data-kept-plain="1"]:has([data-mark="side"][data-is="brood"]) .kills [data-is="wardens"] { color: var(--foe); }
+  [data-kept-plain="1"]:has([data-mark="side"][data-is="brood"]) .kills [data-is="brood"] { color: var(--own); }
   .kills .with { opacity: .6; }
 
   .points div { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 13px; }
   .points div::before { content: ""; display: block; width: 14px; height: 14px; margin: 0 auto 6px; border: 2px solid var(--own); transform: rotate(45deg); }
 
-  .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, 92vw); padding: 24px 26px; background: #0c1318f2; border: 1px solid #ffffff1c; border-radius: 8px; pointer-events: auto; text-shadow: none; }
+  .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, 92vw); padding: 24px 26px; background: #0c1318f2; border: 1px solid #ffffff1c; border-radius: 8px; pointer-events: auto; text-shadow: none; z-index: 1; color-scheme: dark; box-sizing: border-box; max-height: calc(96vh / var(--kept-text, 1)); overflow-y: auto; }
   .sheet h1 { font-size: 26px; margin-bottom: 4px; } .sheet .sub { opacity: .75; margin-bottom: 16px; font-weight: 400; }
   .offers { display: grid; gap: 8px; }
   .offers button { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 12px; width: 100%; }
@@ -85,6 +89,7 @@
   .keys { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 26px; margin: 14px 0 18px; font-size: 14px; }
   .settings { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin-bottom: 18px; font-size: 14px; }
   .settings input { width: 100%; accent-color: var(--own); }
+  .settings input[type="checkbox"] { width: 18px; height: 18px; }
   .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
 
   .plans { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
@@ -104,6 +109,10 @@
   [data-hands="touch"] .thumbs { display: grid; }
   .loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #070a0d; }
   .loading h1 { font-size: 52px; font-weight: 300; }
+  .captions { display: none; position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); justify-items: center; gap: 4px; font-size: 16px; }
+  [data-kept-captions="1"] .captions { display: grid; }
+  .captions div { padding: 3px 12px; background: #05080bd9; border-radius: 4px; }
+  .captions [data-is="left"]::before { content: "\2190\a0"; } .captions [data-is="right"]::after { content: "\a0\2192"; }
 </style>
 <div class="ll" data-mark="mode"><div data-mark="side" hidden></div>
   <div class="only-play">
@@ -186,10 +195,16 @@
     <div class="settings">
       <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
       <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
+      <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.02" value="0.6" data-keep="music">
+      <label for="text">Text size</label><input id="text" type="range" min="0.8" max="1.6" step="0.05" value="1" data-keep="text">
+      <label for="captions">Show sounds as text</label><input id="captions" type="checkbox" data-keep="captions">
+      <label for="plain">Always blue for us and yellow for them</label><input id="plain" type="checkbox" data-keep="plain">
     </div>
     <div class="acts"><button class="first" data-do="play">Play</button><button data-do="switch">Change sides</button><button data-do="invite" data-show="invitation">Invite friends</button><button data-do="forget-me">Delete what is kept about me</button></div>
   </div>
-  <div class="only-play"><div class="thumbs">
+  <div class="only-play">
+    <div class="captions" data-list="captions" aria-live="off"><template><div data-field-mark="1"><span data-field="0"></span></div></template></div>
+  <div class="thumbs">
     <button data-hold="fire">Shoot</button><button data-hold="second" data-show="side=brood">Leap</button><button data-hold="jump">Jump</button>
     <button data-hold="crouch">Crouch</button><button data-hold="reload">Reload</button><button data-hold="next">Weapon</button>
     <button data-hold="shop" data-show="shop-near">Buy</button><button data-hold="seat" data-show="seat=free">Seat</button><button data-do="pause">Pause</button>

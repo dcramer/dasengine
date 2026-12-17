@@ -1,11 +1,16 @@
 use das_math::Vec3;
-use das_sound::Sound;
+use das_sound::{Music, Piece, Sound};
 use std::collections::BTreeMap;
 
 /// Metres at which a sound is half as loud as right at the ear.
 const NEAR: f32 = 5.0;
 /// Quieter than this is not worth playing.
 const FAINT: f32 = 0.004;
+/// Captions only tell of what one would really notice.
+const READABLE: f32 = 0.06;
+const MOST_CAPTIONS: usize = 5;
+/// Seconds.
+const CAPTIONS_LAST: f64 = 1.8;
 
 /// How a sound reaches the ear.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,7 +70,12 @@ impl Heard {
 /// - `data-text="key jump"` is the key that does `jump` for the hands that play now
 /// - `data-hold="jump"` on a part of the page does `jump` for as long as a finger or the mouse is on it. The page has
 ///   `data-hands="keys"`, `"pad"` or `"touch"`, so that CSS can show such buttons only on a touch screen
-/// - `data-keep="volume"` on an input tells the game `volume=0.5`, now and at the next visit
+/// - `data-keep="volume"` on an input tells the game `volume=0.5`, now and at the next visit. A checkbox says 1 or 0.
+///   `volume` and `music` are how loud everything and the music are, without the game doing anything. CSS knows all of
+///   them, as `--kept-NAME` and as `[data-kept-NAME="1"]` on the page's root: that is all that a choice of text size or
+///   colours needs
+/// - `data-list="captions"` lists what sounds can be heard now (0), and whether they come from the `left` or the `right`
+///   (1), for those sounds whose text has a line with `says`
 #[derive(Default)]
 pub struct Page {
     values: BTreeMap<String, String>,
@@ -73,6 +83,14 @@ pub struct Page {
     names: BTreeMap<String, (usize, f32)>,
     pub(crate) sounds: Vec<(Vec<f32>, bool)>,
     pub(crate) plays: Vec<f32>,
+    /// Four numbers for each note: sound, loudness, pitch, and seconds from now.
+    pub(crate) notes: Vec<f32>,
+    music: Option<Music>,
+    /// What sounds say, by their number.
+    says: Vec<String>,
+    /// What was heard lately: the sound, where from, and when.
+    captions: Vec<(usize, &'static str, f64)>,
+    now: f64,
     pub(crate) loops: Vec<f32>,
     pub(crate) mouse_free: bool,
     pub(crate) echo: f32,
@@ -126,8 +144,73 @@ impl Page {
         for sound in Sound::read(text)? {
             self.names.insert(sound.name.clone(), (self.names.len(), sound.vary));
             self.sounds.push((sound.samples(), sound.loops));
+            self.says.push(sound.says);
         }
         Ok(())
+    }
+
+    /// Reads the music of a game. Load its sounds first.
+    ///
+    /// # Errors
+    /// If a line means nothing, or if a part plays a sound that is not there.
+    pub fn load_music(&mut self, text: &str) -> Result<(), String> {
+        let pieces = Piece::read(text)?;
+        for piece in &pieces {
+            if let Some(missing) = piece.sounds().find(|sound| !self.names.contains_key(*sound)) {
+                return Err(format!(
+                    "the music \"{}\" plays {missing}, and there is no such sound",
+                    piece.name
+                ));
+            }
+        }
+        self.music = Some(Music::new(pieces));
+        Ok(())
+    }
+
+    /// Goes on with this music from its next bar, or ends it with `None`. Call it in every picture. `tense` is from 0
+    /// to 1, and brings in the parts that play from there. The player's `data-keep="music"` says how loud it is.
+    pub fn play_music(&mut self, name: Option<&str>, tense: f32, now: f64) {
+        let Some(music) = &mut self.music else { return };
+        music.play(name);
+        for note in music.notes(now, tense) {
+            if let Some((sound, _)) = self.names.get(&note.sound) {
+                self.notes.extend([*sound as f32, note.loud, note.pitch, note.after as f32]);
+            }
+        }
+    }
+
+    /// Remembers a sound for those who read it.
+    fn hear(&mut self, sound: usize, heard: &Heard, loud: f32) {
+        if loud < READABLE || self.says[sound].is_empty() {
+            return;
+        }
+        let at = heard.at.unwrap_or(Vec3::ZERO);
+        let side = at.x / at.length().max(1e-3);
+        // Something right here has no side.
+        let side = if at.length() < 1.0 || side.abs() < 0.4 {
+            ""
+        } else if side < 0.0 {
+            "left"
+        } else {
+            "right"
+        };
+        self.captions.retain(|(known, ..)| *known != sound);
+        self.captions.push((sound, side, self.now));
+        if self.captions.len() > MOST_CAPTIONS {
+            self.captions.remove(0);
+        }
+    }
+
+    /// After every picture.
+    pub(crate) fn finish(&mut self, now: f64) {
+        self.now = now;
+        self.captions.retain(|(.., when)| (0.0..CAPTIONS_LAST).contains(&(now - when)));
+        let rows: Vec<_> = self
+            .captions
+            .iter()
+            .map(|(sound, side, _)| [self.says[*sound].clone(), (*side).to_owned()])
+            .collect();
+        self.list("captions", rows);
     }
 
     /// Plays a sound once. A name that does not exist is a mistake in the game, and is said in the console.
@@ -139,6 +222,7 @@ impl Page {
         self.turn = self.turn.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         heard.pitch *= 1.0 + vary * ((self.turn >> 8) as f32 / 8_388_608.0 - 1.0);
         let numbers = heard.numbers(sound);
+        self.hear(sound, &heard, numbers[4]);
         if numbers[4] > FAINT {
             self.plays.extend(numbers);
         }
@@ -152,6 +236,7 @@ impl Page {
             return;
         };
         let numbers = heard.numbers(sound);
+        self.hear(sound, &heard, numbers[4]);
         if numbers[4] > FAINT {
             self.loops.push(id as f32);
             self.loops.extend(numbers);
@@ -161,5 +246,45 @@ impl Page {
     /// The value that a name has now. For tests.
     pub fn value(&self, name: &str) -> &str {
         self.values.get(name).map_or("", String::as_str)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOUNDS: &str =
+        "sound door\nsays A door opens\ntone for 0.1\nsound wind loop\ntone for 1\nsound pluck\ntone for 0.2";
+
+    #[test]
+    fn captions_say_what_is_heard_and_from_which_side() {
+        let mut page = Page::default();
+        page.load_sounds(SOUNDS).unwrap();
+        page.finish(10.0);
+        page.play("door", Heard::from(Vec3::new(-6.0, 0.0, -1.0)));
+        page.keep_playing(1, "wind", Heard::default());
+        page.finish(10.1);
+        assert_eq!(page.value("captions"), "A door opens\tleft");
+        // The same again is one line, now with the newer side.
+        page.play("door", Heard::from(Vec3::new(4.0, 0.0, -1.0)));
+        page.finish(10.2);
+        assert_eq!(page.value("captions"), "A door opens\tright");
+        page.finish(13.0);
+        assert_eq!(page.value("captions"), "");
+        // Too far away to notice.
+        page.play("door", Heard::from(Vec3::new(900.0, 0.0, 0.0)));
+        page.finish(13.1);
+        assert_eq!(page.value("captions"), "");
+    }
+
+    #[test]
+    fn music_needs_its_sounds_and_hands_out_notes() {
+        let mut page = Page::default();
+        page.load_sounds(SOUNDS).unwrap();
+        let problem = page.load_music("music a\nchords C\npart b plays harp\nsteps 1").unwrap_err();
+        assert!(problem.contains("plays harp, and there is no such sound"), "{problem}");
+        page.load_music("music a\nchords C\npart b plays pluck\nsteps 1").unwrap();
+        page.play_music(Some("a"), 0.0, 5.0);
+        assert_eq!((page.notes.len(), page.notes[0]), (4, 2.0));
     }
 }

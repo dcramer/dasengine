@@ -38,6 +38,8 @@ pub struct Before {
     walked: f32,
     /// How badly we were hurt just now, from 0 to 1.
     pub hurt: f32,
+    /// How much shooting there was near us lately, from 0 to 1.
+    pub heat: f32,
     /// Seconds since we hit something, and since we killed something.
     pub hit: f32,
     pub killed: f32,
@@ -141,6 +143,7 @@ impl LowlightView {
         if let Some(kit) = &self.kit {
             self.figures.fall_on(kit, seconds, &ground, eye.at, scene);
         }
+        ears.page.play_music(Some("station"), self.before.heat, now);
         self.effects.show(world, seconds, eye, scene);
         self.adapt(world, me, seconds, above, scene);
         self.show_air(world, eye, seconds, &mut ears);
@@ -307,6 +310,8 @@ impl LowlightView {
     fn hear_news(&mut self, session: &Session<Lowlight>, eye: &Spot, ears: &mut Ears, space: Option<&Space>) {
         let (world, me) = (&session.world, session.me);
         for (spot, fired) in session.happening::<Fired>() {
+            let near = 1.0 / (1.0 + spot.at.distance(eye.at) as f32 / 12.0);
+            self.before.heat = (self.before.heat + 0.07 * near).min(1.0);
             self.show_shot(world, me, eye, &spot, &fired, ears, space);
         }
         for (spot, impact) in session.happening::<Impact>() {
@@ -537,6 +542,7 @@ impl LowlightView {
         let (world, me) = (&session.world, session.me);
         let before = &mut self.before;
         before.hurt = (before.hurt - seconds * 1.4).max(0.0);
+        before.heat = (before.heat - seconds * 0.07).max(0.0);
         before.hit += seconds;
         before.killed += seconds;
         let (Some(walker), Some(legs), Some(arms), Some(health)) =
@@ -549,6 +555,7 @@ impl LowlightView {
         if health.now + health.armour < before.health - 0.5 {
             let lost = before.health - health.now - health.armour;
             before.hurt = (before.hurt + 0.25 + lost / health.most.max(1.0) * 1.6).min(1.0);
+            before.heat = (before.heat + 0.25).min(1.0);
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }
         before.health = health.now + health.armour;
