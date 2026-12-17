@@ -1,0 +1,129 @@
+//! Makes models with Blender, from short scripts or from its own files.
+//!
+//! ```text
+//! cargo das art look games/mine/client/art/crate.py                   two pictures, in seconds
+//! cargo das art games/mine/client/assets/props.pack games/mine/client/art/*.py
+//! ```
+//!
+//! What a script can say is in `tools/art/blender/das_art.py`. Everything else, such as `most=` and `solid=`, goes on to
+//! `cargo das import`. A script that did not change is not made again.
+
+use std::{
+    collections::hash_map::DefaultHasher,
+    env, fs,
+    hash::{Hash as _, Hasher as _},
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+/// The library that scripts use, and what starts them.
+const LIBRARY: [(&str, &str); 2] =
+    [("das_art.py", include_str!("../blender/das_art.py")), ("run.py", include_str!("../blender/run.py"))];
+
+/// Does what the words after `cargo das art` say.
+pub fn make(words: &[String]) -> Result<(), String> {
+    let use_it = "say what to make: cargo das art games/NAME/client/assets/props.pack games/NAME/client/art/crate.py, or cargo das art look games/NAME/client/art/crate.py";
+    let (first, rest) = words.split_first().filter(|(_, rest)| !rest.is_empty()).ok_or(use_it)?;
+    let is_art = |word: &str| [".py", ".blend"].iter().any(|end| word.ends_with(end));
+    if !rest.iter().any(|word| is_art(word)) {
+        return Err(use_it.to_owned());
+    }
+    let look = first == "look";
+    if !look && !first.ends_with(".pack") {
+        return Err(format!("{first} should be a file that ends in .pack, or the word look"));
+    }
+    let blender = find()?;
+    let mut import = vec![first.clone()];
+    for word in rest {
+        if !is_art(word) {
+            import.push(word.clone());
+            continue;
+        }
+        for made in run(&blender, Path::new(word), look)? {
+            let name = made.file_stem().and_then(|name| name.to_str()).unwrap_or("model").to_owned();
+            if look {
+                println!("{}", made.display());
+            } else {
+                import.push(format!("{name}={}", made.display()));
+            }
+        }
+    }
+    if look { Ok(()) } else { das_import::import(&import) }
+}
+
+/// Where Blender is.
+fn find() -> Result<PathBuf, String> {
+    let named = env::var_os("DAS_BLENDER").map(PathBuf::from);
+    let known = env::var_os("PATH").map(|all| env::split_paths(&all).collect::<Vec<_>>()).unwrap_or_default();
+    let home = env::var_os("HOME").map(|home| Path::new(&home).join(".local/bin"));
+    let all = named.into_iter().chain(known.into_iter().chain(home).map(|folder| folder.join("blender")));
+    all.into_iter().find(|path| path.is_file()).ok_or_else(|| {
+        "Blender is not here. Take version 5.2 from https://download.blender.org/release/Blender5.2/, check its .sha256, and put it in the PATH. Or say where it is with DAS_BLENDER=/path/to/blender".to_owned()
+    })
+}
+
+/// Makes what one script or file describes, and gives the files that came out.
+fn run(blender: &Path, script: &Path, look: bool) -> Result<Vec<PathBuf>, String> {
+    let source = fs::read(script).map_err(|error| format!("{}: {error}", script.display()))?;
+    let mut hash = DefaultHasher::new();
+    (LIBRARY, &source, look).hash(&mut hash);
+    // Scripts may use others beside them.
+    let mut beside: Vec<PathBuf> = script
+        .parent()
+        .and_then(|folder| fs::read_dir(folder).ok())
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .collect();
+    beside.sort();
+    for other in beside
+        .iter()
+        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('_')))
+    {
+        fs::read(other).unwrap_or_default().hash(&mut hash);
+    }
+    let folder = PathBuf::from("target/art").join(format!("{:016x}", hash.finish()));
+    let end = if look { "png" } else { "glb" };
+    let found = || -> Vec<PathBuf> {
+        let mut all: Vec<PathBuf> =
+            fs::read_dir(&folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+        all.retain(|path| path.extension().is_some_and(|own| own == end));
+        all.sort();
+        all
+    };
+    if folder.join("done").is_file() && !found().is_empty() {
+        println!("{}: as before", script.display());
+        return Ok(found());
+    }
+    let wrong = |error: std::io::Error| format!("{}: {error}", folder.display());
+    let _ = fs::remove_dir_all(&folder);
+    let library = folder.join("library");
+    fs::create_dir_all(&library).map_err(wrong)?;
+    for (name, text) in LIBRARY {
+        fs::write(library.join(name), text).map_err(wrong)?;
+    }
+    let mut program = Command::new(blender);
+    program.args(["--background", "--factory-startup", "--python-exit-code", "3", "--python"]);
+    program.arg(library.join("run.py")).arg("--").arg(script);
+    program
+        .env("DAS_ART_OUT", fs::canonicalize(&folder).map_err(wrong)?)
+        .env("DAS_ART_QUICK", if look { "1" } else { "0" });
+    let output = program.output().map_err(|error| format!("{}: {error}", blender.display()))?;
+    let text =
+        String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);
+    let _ = fs::write(folder.join("log.txt"), &text);
+    text.lines().filter_map(|line| line.strip_prefix("ART ")).for_each(|line| println!("{line}"));
+    if let Some(problem) = text.lines().find_map(|line| line.strip_prefix("FAILED ")) {
+        return Err(problem.to_owned());
+    }
+    if !output.status.success() || found().is_empty() {
+        return Err(format!(
+            "Blender stopped before {} was done. What it said is in {}",
+            script.display(),
+            folder.join("log.txt").display()
+        ));
+    }
+    fs::write(folder.join("done"), "").map_err(wrong)?;
+    Ok(found())
+}

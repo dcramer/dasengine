@@ -1,0 +1,56 @@
+---
+name: make-models
+description: Makes detailed models with Blender from short Python scripts - props, machines, weapons, suits, creatures - with bevels, bolts, cut-outs, cloth folds, worn paint and dirt, and puts them into a game. Use when asked for better models, a new prop, weapon, vehicle, building or character, or when something looks too simple, too smooth or like a toy. Not for land and plants, and not for scans that already exist.
+---
+
+# Make models with Blender
+
+A model is a script in `games/<name>/client/art/`. Blender runs without a window. What you write is the fine version, with as much as you like in it. The tool makes a light version, paints everything fine onto it, and packs it with its levels of detail.
+
+All functions are in `tools/art/blender/das_art.py`. Read its first page and the `def` lines before you write.
+
+## Steps
+
+1. **Collect what it is made of.** Write down the real thing first: size in metres, 3 to 5 large forms, how it is held together, what a hand touches, where it wears. Things look like toys when this is missing.
+2. **Start from the nearest one.**
+
+   | You want | Copy |
+   |---|---|
+   | A box, machine or furniture | `games/farreach/client/art/crate.py` |
+   | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
+   | A person or anything with cloth | `games/farreach/client/art/suit.py` |
+
+3. **Look early:** `cargo das art look path/to/a.py` makes two pictures. Read both.
+4. **Large forms first.** Get the outline right against a real photo in your mind before any bolt. Then parts, then small things.
+5. **Bake:** `cargo das art games/<name>/client/assets/<pack>.pack games/<name>/client/art/*.py`. It takes minutes for each new script, and nothing for those that did not change. Name every script of the pack, or the others are gone from it.
+6. **Look in the engine:** `cargo das shot pack=a.pack shape=name`. Read the close one: seams, holes, lumps, missing sides.
+7. **Put it into the game:** `models.pack("pack")` and `loaded.wear(&pack, "name")` for something with a `.model` text, or `pack.mesh(name, far)`.
+8. **Look at it there** with the `see-it-running` skill.
+
+## What makes it look real
+
+- **No sharp edges.** `round=` on everything. 2 mm on a tool, 5 to 20 mm on a crate.
+- **Three sizes of detail:** large forms, parts of a hand's size, and small ones such as bolts and seams. Leave some sides quiet.
+- **Things are assembled.** Panels have gaps, plates have bolts, hoses end in fittings.
+- **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.
+- **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.
+- **Cloth needs `fold`.** Without folds it looks like plastic.
+
+## Budgets
+
+| Thing | Triangles | Skins |
+|---|---|---|
+| Held in front of the eyes | 15,000 | 3 or 4 |
+| Person | 35,000 | 4 or 5 |
+| Prop as large as a table | 6,000 | 1 or 2 |
+| Small prop | 1,500 | 1 |
+
+What has `on=` costs no triangles. Use it for bolts, seams, letters and welds. What stands against the sky must be real.
+
+## Rules
+
+- Only your own work or CC0. No copies of things from other games, and no brand names.
+- Directions are those of the engine: X right, Y up, front to -Z.
+- For something that moves, take the bones from the `.model` text with `skeleton`, and never change a bone's name.
+- `.blend` files that a person made work too. Each collection becomes a model.
+- Whether it is beautiful is for a person to say. Show them the picture.

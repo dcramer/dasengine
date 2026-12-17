@@ -1,13 +1,32 @@
-use crate::{Kind, Layer, Shape, Sound};
+use crate::{Kind, Layer, Shape, Sound, Stuff};
 
-const KEYS: &str = "at, for, loud, rise, fade, from, to, low, high, wobble, drive and shape";
+const KEYS: &str = "at, for, loud, rise, fade, from, to, low, high, wobble, drive, shape, stuff, size, hard, many, rough and mouth";
 const LONGEST: f32 = 30.0;
+const KINDS: [&str; 9] = ["tone", "noise", "ring", "struck", "grains", "scrape", "blast", "voice", "air"];
+const STUFFS: [(&str, Stuff); 10] = [
+    ("steel", Stuff::Steel),
+    ("sheet", Stuff::Sheet),
+    ("glass", Stuff::Glass),
+    ("wood", Stuff::Wood),
+    ("plastic", Stuff::Plastic),
+    ("stone", Stuff::Stone),
+    ("concrete", Stuff::Concrete),
+    ("earth", Stuff::Earth),
+    ("flesh", Stuff::Flesh),
+    ("bone", Stuff::Bone),
+];
 
 fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
     let mut layer = Layer {
         kind: match kind {
             "tone" => Kind::Tone(Shape::Sine),
             "noise" => Kind::Noise,
+            "struck" => Kind::Struck,
+            "grains" => Kind::Grains,
+            "scrape" => Kind::Scrape,
+            "blast" => Kind::Blast,
+            "voice" => Kind::Voice,
+            "air" => Kind::Air,
             _ => Kind::Ring,
         },
         at: 0.0,
@@ -20,6 +39,12 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
         high: None,
         wobble: [0.0, 0.0],
         drive: 0.0,
+        stuff: Stuff::Steel,
+        size: if kind == "voice" { 1.0 } else { 0.2 },
+        hard: 0.7,
+        many: if kind == "grains" { 30.0 } else { 0.0 },
+        rough: 0.3,
+        mouth: [0.5, 0.5],
     };
     let mut to = None;
     let mut i = 0;
@@ -38,6 +63,14 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
                 return Err("only a tone has a shape".to_owned());
             }
             layer.kind = Kind::Tone(shape);
+            i += 1;
+            continue;
+        }
+        if key == "stuff" {
+            let known = |word: &&str| STUFFS.iter().find(|(name, _)| name == word).map(|(_, stuff)| *stuff);
+            layer.stuff = words.get(i).and_then(known).ok_or_else(|| {
+                format!("after \"stuff\" comes one of {}", STUFFS.map(|(name, _)| name).join(", "))
+            })?;
             i += 1;
             continue;
         }
@@ -70,6 +103,11 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
             "high" => layer.high = Some(two()?),
             "wobble" => layer.wobble = two()?,
             "drive" => layer.drive = one()?,
+            "size" => layer.size = one()?,
+            "hard" => layer.hard = one()?.min(1.0),
+            "many" => layer.many = one()?,
+            "rough" => layer.rough = one()?.min(1.0),
+            "mouth" => layer.mouth = two()?.map(|open| open.min(1.0)),
             _ => return Err(format!("\"{key}\" is nothing known. There is {KEYS}")),
         }
     }
@@ -121,7 +159,7 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
                 };
                 sound.says = said.join(" ");
             }
-            [kind @ ("tone" | "noise" | "ring"), rest @ ..] => {
+            [kind, rest @ ..] if KINDS.contains(kind) => {
                 let Some(sound) = sounds.last_mut() else {
                     return Err(wrong("a layer comes after a line with sound and a name".to_owned()));
                 };
@@ -129,7 +167,8 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
             }
             [other, ..] => {
                 return Err(wrong(format!(
-                    "\"{other}\" is nothing known. A line starts with sound, says, tone, noise or ring"
+                    "\"{other}\" is nothing known. A line starts with sound, says, {}",
+                    KINDS.join(", ")
                 )));
             }
         }

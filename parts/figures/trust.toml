@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The people of Red Dead Redemption 2"
+measure = "how far a foot slides or hangs over the ground while somebody walks, on a floor and on a slope"
+target = "nothing that anybody sees. Whether they look alive has no test: a person judges it"
+latest = "2026-12-16: less than 0.1 mm on both, at three speeds (test)"
+
+[promises]
+repeatable = []
+correct = ["feet_stand_on_the_ground_and_do_not_slide", "arms_swing_against_the_legs_and_hands_work", "heads_look_where_eyes_look"]
+survives_bad_input = ["strange_numbers_do_not_break_a_body"]
+explains_itself = ["a_model_without_the_right_bones_says_so"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only for the picture"
+repeatable = "Only for the picture, and nothing in the world depends on it"

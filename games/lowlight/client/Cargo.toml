@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 das_client.workspace = true
 das_combat.workspace = true
+das_ears.workspace = true
 das_entity.workspace = true
 das_game.workspace = true
 das_math.workspace = true

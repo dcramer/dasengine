@@ -1,63 +1,66 @@
 # Building.
 sound built vary 0.06
 says Metal clicks into place
-noise for 0.05 loud 0.6 fade 50 low 3000 high 300
-tone for 0.10 loud 0.7 fade 30 from 150 to 70 drive 2
-ring at 0.02 for 0.25 loud 0.12 fade 16 from 720
+struck for 0.5 loud 0.6 stuff steel size 0.42 hard 0.6
+struck at 0.03 for 0.2 loud 0.4 stuff steel size 0.09 hard 0.95 many 1
+struck for 0.15 loud 0.35 stuff earth size 0.5 hard 0.3
 
 sound taken vary 0.06
-noise for 0.12 loud 0.4 fade 26 low 4200 high 700
-ring for 0.2 loud 0.14 fade 20 from 1150
-tone at 0.05 for 0.10 loud 0.4 fade 30 from 90 to 60
+scrape for 0.12 loud 0.3 stuff steel size 0.3 hard 0.7 rough 0.6
+struck at 0.10 for 0.5 loud 0.45 stuff steel size 0.36 hard 0.75
+air at 0.02 for 0.25 loud 0.22 rise 0.01 fade 14 from 2600 to 1400
 
 sound refused
 tone for 0.09 loud 0.35 fade 22 from 190 to 150 shape saw low 1200
 tone at 0.10 for 0.12 loud 0.35 fade 20 from 150 to 120 shape saw low 1200
 
 # Ground that gives way.
-sound dig vary 0.14
-noise for 0.22 loud 0.7 fade 14 low 1500 160 high 60
-noise at 0.05 for 0.35 loud 0.35 fade 10 low 5200 1200 high 900
-tone for 0.14 loud 0.5 fade 22 from 84 to 44 drive 2
+sound dig vary 0.10
+scrape for 0.3 loud 0.5 fade 5 stuff stone size 0.25 hard 0.7 rough 1
+grains for 0.7 loud 0.45 stuff stone size 0.03 many 130 hard 0.8 rough 0.4
+struck for 0.2 loud 0.55 stuff earth size 0.6 hard 0.35
 
 # Things that hit each other, and things that break.
-sound bump vary 0.12
+sound bump vary 0.08
 says Something bumps
-noise for 0.10 loud 0.7 fade 34 low 1600 120
-tone for 0.22 loud 0.9 fade 16 from 110 to 42 drive 2
-ring at 0.01 for 0.35 loud 0.08 fade 10 from 460
+struck for 0.9 loud 0.75 stuff sheet size 0.9 hard 0.35
+struck for 0.3 loud 0.5 stuff earth size 0.7 hard 0.3
+scrape at 0.05 for 0.3 loud 0.14 fade 6 stuff steel size 0.5 hard 0.5 rough 0.8
 
-sound broke vary 0.08
+sound broke vary 0.06
 says Metal breaks
-noise for 1.2 loud 0.7 fade 4.5 low 3200 160
-tone for 0.7 loud 0.8 fade 6 from 120 to 34 drive 3
-ring at 0.06 for 0.8 loud 0.10 fade 6 from 310
+struck for 1.6 loud 0.75 stuff sheet size 1.3 hard 0.75 many 4
+scrape for 1.4 loud 0.4 fade 2 stuff steel size 0.7 hard 0.7 rough 1
+grains at 0.05 for 1.8 loud 0.3 stuff steel size 0.05 many 60 hard 0.9 rough 0.4
+struck for 0.5 loud 0.6 stuff earth size 1 hard 0.3
 
 sound boom vary 0.05
 says Explosion
-noise for 0.12 loud 1 fade 26 high 220
-noise for 1.8 loud 0.95 fade 3.6 low 2400 90
-tone for 0.8 loud 1 fade 5 from 92 to 24 drive 3
+blast for 4 loud 1 size 3.5 rough 1
+grains at 0.2 for 2.6 loud 0.24 stuff steel size 0.07 many 90 hard 0.9 rough 0.4
 
 sound sit
-noise for 0.12 loud 0.3 fade 20 low 1800 high 200
-tone at 0.08 for 0.25 loud 0.22 fade 10 from 420 to 640
+scrape for 0.25 loud 0.16 stuff plastic size 0.4 hard 0.2 rough 0.3
+struck at 0.2 for 0.3 loud 0.3 stuff steel size 0.07 hard 0.8 many 1
+tone at 0.32 for 0.25 loud 0.10 fade 10 from 420 to 640
 
 # Runs for as long as the engines do.
 sound engine loop
 says Engines
-noise for 2 loud 0.55 low 420 high 40
-noise for 2 loud 0.10 low 2600 high 900
-tone for 2 loud 0.28 from 46 shape saw low 260 drive 2 wobble 5 0.02
+air for 5 loud 0.42 from 130 rough 0.35
+air for 5 loud 0.16 from 1900 rough 0.5 high 700
+tone for 5 loud 0.24 from 46 shape saw low 260 drive 2 wobble 5 0.02
 
 sound suit loop
-noise for 1.5 loud 0.25 low 3800 high 1200
+air for 6 loud 0.10 from 2400 rough 0.3 high 900
+tone for 6 loud 0.02 from 120 shape triangle
 
 # A waterfall, from nearby.
 sound falls loop
 says A waterfall roars
-noise for 3 loud 0.50 low 900 high 60
-noise for 3 loud 0.22 low 4200 high 700
+air for 7 loud 0.34 from 260 rough 0.3
+air for 7 loud 0.24 from 1300 rough 0.4 high 300
+grains for 7 loud 0.20 stuff flesh size 0.02 many 2500 hard 0.8 rough 0
 
 # Instruments of the music. Those with notes are made at 220 hertz.
 sound m_pad

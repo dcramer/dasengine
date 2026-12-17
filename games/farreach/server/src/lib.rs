@@ -21,7 +21,9 @@ use das_physics::{Collider, Form, Space as Solids, What, form, layer};
 use das_place::{Extent, Inside, Place, Spot, move_places, seen_from};
 use das_server::{Account, Arrived, Rules, Visitor};
 use das_weather::Climate;
-use farreach_shared::{CINDER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Walked, Wreck, kinds, noise, tale};
+use farreach_shared::{
+    CINDER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Suit, Walked, Wreck, kinds, noise, tale,
+};
 use std::collections::BTreeMap;
 
 component! {
@@ -98,15 +100,7 @@ pub fn someone(world: &mut World, place: Entity, at: DVec3, color: Vec3) -> Enti
     let legs = Legs { thrust: 6.0, ..Legs::default() };
     let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
     let middle = Vec3::new(0.0, legs.height / 2.0, 0.0);
-    let shape = Shape {
-        size,
-        middle,
-        rounding: legs.radius,
-        color,
-        roughness: 0.6,
-        material: material::CLOTH,
-        ..Shape::default()
-    };
+    let shape = Suit { color };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
     let spot = Spot { at, place, ..Spot::default() };
     let player = world.spawn((

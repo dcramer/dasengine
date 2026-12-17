@@ -1,0 +1,13 @@
+[package]
+name = "das_art"
+description = "Makes models with Blender from short scripts, and puts them into a file that a game can load"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_import = { path = "../import" }
+
+[lints]
+workspace = true

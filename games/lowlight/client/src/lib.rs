@@ -64,6 +64,7 @@ pub struct LowlightView {
     figures: figures::Figures,
     hands: hands::Hands,
     effects: effects::Effects,
+    around: das_ears::Ears,
     screen: screen::Screen,
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
@@ -102,6 +103,7 @@ impl Default for LowlightView {
             figures: figures::Figures::default(),
             hands: hands::Hands::default(),
             effects: effects::Effects::default(),
+            around: das_ears::Ears::default(),
             screen: screen::Screen::default(),
             left: 0.0,
             up: 0.0,

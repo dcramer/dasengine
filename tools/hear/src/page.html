@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Sounds of NAME</title>
+<style>
+body { background: #101218; color: #d8dce6; font: 15px/1.4 system-ui; margin: 24px; }
+main { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+section { background: #181b24; border-radius: 8px; padding: 12px 14px; }
+h2 { font-size: 16px; margin: 0; }
+p { margin: 0 0 8px; color: #97a0b4; min-height: 1.4em; }
+button { background: #2b6fd6; color: white; border: 0; border-radius: 6px; padding: 8px 16px; margin: 0 6px 8px 0; font: inherit; cursor: pointer; }
+button:hover { background: #4785e6; }
+button.on { background: #c9622b; }
+img { width: 100%; border-radius: 4px; image-rendering: auto; }
+</style>
+<h1>Sounds of NAME</h1>
+<p>Each button is one take. A loop plays until you press it again. The space key repeats the last one.</p>
+<main>ROWS</main>
+<script>
+let last, playing;
+function play(button) {
+  last = button;
+  const again = playing && playing.button === button && playing.audio.loop;
+  if (playing) { playing.audio.pause(); playing.button.classList.remove("on"); playing = null; }
+  if (again) return;
+  const audio = new Audio(button.dataset.wav);
+  audio.loop = button.parentElement.dataset.loop === "true";
+  audio.onended = () => button.classList.remove("on");
+  button.classList.add("on");
+  playing = { audio, button };
+  audio.play();
+}
+document.querySelectorAll("button").forEach((b) => (b.onclick = () => { play(b); b.blur(); }));
+document.onkeydown = (e) => { if (e.code === "Space" && last) { e.preventDefault(); play(last); } };
+</script>
+</html>

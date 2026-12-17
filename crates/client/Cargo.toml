@@ -22,7 +22,7 @@ wasm-bindgen.workspace = true
 wasm-bindgen-futures.workspace = true
 wgpu.workspace = true
 web-sys = { workspace = true, features = [
-    "AddEventListenerOptions", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState",
+    "AddEventListenerOptions", "AnalyserNode", "AudioBuffer", "AudioBufferSourceNode", "AudioContext", "AudioContextState",
     "AudioDestinationNode", "AudioNode", "AudioParam", "AudioScheduledSourceNode", "BaseAudioContext", "BinaryType",
     "BiquadFilterNode", "BiquadFilterType", "Blob", "Clipboard", "ConvolverNode", "Crypto", "CssStyleDeclaration",
     "DedicatedWorkerGlobalScope", "Document", "DocumentFragment", "DynamicsCompressorNode", "Element", "Event",
@@ -33,6 +33,7 @@ web-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
+das_asset.workspace = true
 das_server.workspace = true
 
 [lints]

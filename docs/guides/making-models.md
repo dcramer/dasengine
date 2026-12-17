@@ -1,0 +1,57 @@
+# Making models
+
+You write what a thing is made of, and Blender builds, wears and paints it. The game gets a light model that looks like the heavy one.
+
+You need [Blender 5.2](https://download.blender.org/release/Blender5.2/). `cargo das art` looks for it in the `PATH`, in `~/.local/bin`, and where `DAS_BLENDER` says.
+
+## A first one
+
+Write `games/mine/client/art/box.py`:
+
+```python
+from das_art import *
+
+with asset("box", triangles=2000):
+    body = box((0.6, 0.4, 0.4), at=(0, 0.2, 0), round=0.012, stuff=paint((0.1, 0.25, 0.4), wear=0.6))
+    cut(body, box((0.44, 0.24, 0.04), at=(0, 0.2, -0.2), round=0.01))
+    bolts([(x, y, -0.2) for x in (-0.26, 0.26) for y in (0.04, 0.36)], facing=(0, 0, -1), on=body, size=0.008)
+```
+
+Metres, and X is right, Y is up, and the front looks along -Z, as everywhere in the engine.
+
+```
+cargo das art look games/mine/client/art/box.py
+cargo das art games/mine/client/assets/props.pack games/mine/client/art/box.py
+cargo das shot pack=games/mine/client/assets/props.pack shape=box
+```
+
+The first makes two pictures in a few seconds. The second bakes, which takes minutes, and remembers it. The third shows it as players will see it.
+
+## What there is
+
+| For | Functions |
+|---|---|
+| Forms | `box`, `plate`, `tube`, `lathe`, `ball`, `limb`, `ring`, `band`, `hose` |
+| Changing them | `cut`, `join`, `copy`, `mirror`, `rough_up` |
+| Soft things | `merge` melts forms together, `fold` lets cloth fall into folds |
+| Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
+| Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone` |
+| Sharper pictures | `with skin("name"):` gives the parts in it 1024 by 1024 pixels of their own |
+| Things that move | `skeleton("../models/a.model")`, then `with bone("clip"):` |
+
+Materials wear at edges and gather dirt in corners by themselves. `wear_size(0.3)` makes all of that finer, for something small.
+
+## In the game
+
+A model text keeps its bones and spots, and wears the better shape once that has arrived. Until then players see the simple one.
+
+```rust games/farreach/client/src/people.rs
+let mut loaded = models.add(include_str!("../models/suit.model")).map_err(wrong)?;
+loaded.wear(&models.pack("people"), "suit");
+```
+
+`Loaded::show` draws it with the bones of the text, so everything that moved the old one moves the new one.
+
+## Made by hand
+
+A `.blend` file works in place of a script. Each collection in it becomes a model with that name, and those that begin with `_` stay out. It keeps pictures and plain colours, but not materials that Blender works out while drawing: bake those first.

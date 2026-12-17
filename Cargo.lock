@@ -196,6 +196,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
+name = "das_art"
+version = "0.0.0"
+dependencies = [
+ "das_import",
+]
+
+[[package]]
 name = "das_asset"
 version = "0.0.0"
 dependencies = [
@@ -223,6 +230,7 @@ dependencies = [
 name = "das_client"
 version = "0.0.0"
 dependencies = [
+ "das_asset",
  "das_entity",
  "das_game",
  "das_math",
@@ -252,10 +260,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_ears"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_math",
+ "das_physics",
+ "das_place",
+]
+
+[[package]]
 name = "das_entity"
 version = "0.0.0"
 dependencies = [
  "das_math",
+]
+
+[[package]]
+name = "das_figures"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_model",
+ "das_motion",
+ "das_movement",
+ "das_place",
 ]
 
 [[package]]
@@ -303,6 +334,15 @@ dependencies = [
  "das_plants",
  "das_render",
  "das_weather",
+]
+
+[[package]]
+name = "das_hear"
+version = "0.0.0"
+dependencies = [
+ "das_math",
+ "das_sound",
+ "png",
 ]
 
 [[package]]
@@ -594,7 +634,9 @@ name = "farreach_client"
 version = "0.0.0"
 dependencies = [
  "das_client",
+ "das_ears",
  "das_entity",
+ "das_figures",
  "das_forces",
  "das_ground",
  "das_ground_view",
@@ -609,6 +651,7 @@ dependencies = [
  "das_physics",
  "das_place",
  "das_render",
+ "das_residents",
  "das_server",
  "das_stories",
  "das_try",
@@ -854,6 +897,7 @@ version = "0.0.0"
 dependencies = [
  "das_client",
  "das_combat",
+ "das_ears",
  "das_entity",
  "das_game",
  "das_math",

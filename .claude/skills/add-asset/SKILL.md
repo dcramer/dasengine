@@ -9,12 +9,13 @@ description: Adds or changes a model, a scan or glTF file, a sound, a creature's
 
 | You want | Make | Look at it with |
 |---|---|---|
-| A thing with clear forms: a tool, a door, a creature | A `.model` text in `client/models` | `cargo das shot model=path/to/a.model` |
+| A detailed prop, machine, weapon or person | A Blender script: the `make-models` skill | `cargo das art look a.py` |
+| A simple stand-in, or the bones and spots of something | A `.model` text in `client/models` | `cargo das shot model=path/to/a.model` |
 | A scan or a model from another program | `cargo das import games/<name>/client/assets/<pack>.pack name=path/model.gltf` | `cargo das shot pack=a.pack shape=name` |
 | A creature or person with recorded motion | The same import. Then `pack.moving(name)` and `das_motion::Player` | `cargo das shot pack=a.pack shape=name take=Run` |
 | Land, seas, plants, weather | A `.ground` text in `shared/ground` | `cargo das shot ground=a.ground`, add `pack=a.pack` for its scans |
 | One kind of plant | A `plant` line in the `.ground` | `cargo das shot plants=a.ground which=1` |
-| A sound | A `.sounds` text in `client/sounds` | Only a person can judge it. Say so |
+| A sound | A `.sounds` text in `client/sounds`. Kinds that follow how things sound: `docs/guides/looks-and-sound.md` | `cargo das hear` draws it and makes a page. Only a person can judge it: give them the page |
 
 Copy the nearest existing file and change it. An unknown word gives an error that lists the known ones.
 

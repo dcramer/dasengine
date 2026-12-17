@@ -3,6 +3,7 @@
 mod animals;
 mod effects;
 mod looks;
+mod people;
 
 use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
 use das_entity::{Entity, World};
@@ -14,14 +15,15 @@ use das_machines::{Machine, Machines, can_build, look_at};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_net::name_from;
+use das_physics::{Space, What, layer};
 use das_place::{Spot, seen_from};
-use das_render::{Body, Item, Light, MeshId, Packed, Scene};
+use das_render::{Body, Light, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
     SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
-    tale::{Bench, Crew, ITEMS, Keeper, Order, STORY, asks, near, partner},
+    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner},
     why,
 };
 use std::fmt::Write as _;
@@ -84,8 +86,10 @@ const ACTIONS: &[Action] = &[
 pub struct FarreachView {
     looks: Option<looks::Looks>,
     animals: Option<animals::Animals>,
+    people: Option<people::People>,
     ground: GroundView,
     effects: effects::Effects,
+    ears: das_ears::Ears,
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
@@ -109,8 +113,10 @@ impl Default for FarreachView {
         Self {
             looks: None,
             animals: None,
+            people: None,
             ground: GroundView::new(GROUND_MESHES),
             effects: effects::Effects::default(),
+            ears: das_ears::Ears::default(),
             left: 0.0,
             up: 0.0,
             choice: Choice { kind: kinds::BLOCK, turn: 0, color: 1 },
@@ -135,6 +141,7 @@ impl View for FarreachView {
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.looks = Some(looks::Looks::load(models)?);
         self.animals = Some(animals::Animals::load(models)?);
+        self.people = Some(people::People::load(models)?);
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(CINDER)?;
         self.ground.read_looks(MOSS)?;
@@ -270,7 +277,9 @@ impl View for FarreachView {
         for (who, rock, at, turn) in session.seen::<Rock>(&eye, now) {
             looks.rock(who, rock, at, turn, scene);
         }
-        people(session, &eye, now, scene);
+        if let Some(people) = &mut self.people {
+            people.show(session, &eye, now, scene);
+        }
         suit_lamps(session, &eye, now, scene);
         self.hear(session, &eye, now, page);
         self.effects.show(world, &eye, now, scene);
@@ -328,40 +337,6 @@ fn suit_lamps(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Sce
     lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (index, (_, lamp)) in lamps.into_iter().take(SUIT_LAMPS).enumerate() {
         scene.lights.push(Light { shadows: index < 2, ..lamp });
-    }
-}
-
-/// A visor and a backpack, so that you can see which way others face.
-fn people(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
-    // Animals walk too, but they wear no suits.
-    let others = session.seen::<Pilot>(eye, now).filter(|(who, ..)| *who != session.me);
-    let others = others.map(|(who, _, at, turn)| (who, at, turn));
-    let keepers = session.seen::<Keeper>(eye, now).map(|(who, _, at, turn)| (who, at, turn));
-    let crew = session.seen::<Crew>(eye, now).map(|(who, _, at, turn)| (who, at, turn));
-    for (who, at, turn) in others.chain(keepers).chain(crew) {
-        let walker = session.world.get_or_default::<Walker>(who);
-        let head = turn * Quat::around(Vec3::X, walker.pitch * 0.5);
-        let up = turn.turn(Vec3::new(0.0, Legs::default().eyes - 0.05, 0.0));
-        scene.items.push(Item {
-            id: who.to_bits() ^ 1 << 63,
-            at: at + up + head.turn(Vec3::new(0.0, 0.0, -0.2)),
-            turn: head,
-            size: Vec3::new(0.44, 0.26, 0.34),
-            rounding: 0.12,
-            color: Vec3::new(0.05, 0.06, 0.08),
-            roughness: 0.08,
-            ..Item::default()
-        });
-        scene.items.push(Item {
-            id: who.to_bits() ^ 1 << 62,
-            at: at + turn.turn(Vec3::new(0.0, 1.15, 0.33)),
-            turn,
-            size: Vec3::new(0.5, 0.62, 0.26),
-            rounding: 0.07,
-            color: Vec3::new(0.55, 0.57, 0.60),
-            roughness: 0.5,
-            ..Item::default()
-        });
     }
 }
 
@@ -515,9 +490,15 @@ impl FarreachView {
 
     fn hear(&mut self, session: &Session<Farreach>, eye: &Spot, now: f64, page: &mut Page) {
         let world = &session.world;
-        let from = |spot: &Spot| {
-            let at = (seen_from(world, spot, eye.place).0 - eye.at).narrow();
-            Heard::from(eye.turn.inverse().turn(at))
+        let space = world.derived_before::<Space>();
+        let solid = What::layers(layer::SOLID);
+        if let Some(space) = &space {
+            page.room(self.ears.listen(world, space, eye, now, solid));
+        }
+        let ears = self.ears.clone();
+        let from = |spot: &Spot, loud: f32| {
+            let at = seen_from(world, spot, eye.place).0;
+            ears.heard(world, space.as_deref(), eye, at, loud, solid)
         };
         for (spot, noise) in session.happening::<Noise>() {
             let name = match noise.what {
@@ -527,17 +508,17 @@ impl FarreachView {
                 noise::JUMPED => "boom",
                 _ => "bump",
             };
-            page.play(name, Heard { loud: noise.loud, ..from(&spot) });
+            page.play(name, from(&spot, noise.loud));
         }
         for (spot, boom) in session.happening::<Boom>() {
-            page.play("boom", Heard { loud: 3.0, ..from(&spot) });
+            page.play("boom", from(&spot, 3.0));
             self.effects.boom(spot, boom.size, now);
         }
         for (spot, wreck) in session.happening::<Wreck>() {
             self.effects.wreck(world, spot, &wreck, now);
         }
         for (spot, dug) in session.happening::<Dug>() {
-            page.play("dig", Heard { loud: 0.8 + dug.radius * 0.3, ..from(&spot) });
+            page.play("dig", from(&spot, 0.8 + dug.radius * 0.3));
             let bark = Vec3::new(0.42, 0.30, 0.18);
             let look = self.ground.look_of(spot.place, dug.matter as u16);
             self.effects.dust(spot, &dug, if dug.matter == WOOD { bark } else { look.color }, now);

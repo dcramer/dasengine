@@ -1,0 +1,1243 @@
+"""Makes models for games in Blender, from a short script. `cargo das art` runs it.
+
+    from das_art import *
+
+    with asset("crate", triangles=4000):
+        body = box((1.2, 0.8, 0.8), at=(0, 0.4, 0), round=0.02, stuff=paint((0.7, 0.35, 0.1)))
+        cut(body, box((0.9, 0.5, 0.2), at=(0, 0.4, -0.45), round=0.03))
+        bolts([(x, 0.75, -0.4) for x in (-0.5, 0.5)], facing=(0, 0, -1), on=body)
+
+Metres and degrees, with the directions of the engine: X is right, Y is up, and the front looks along -Z.
+Everything made inside `with asset(...)` belongs to it. What has `on=` is only painted onto that part: it costs no triangles.
+
+`with skin("frame"):` gives the parts in it pictures of their own, with 1024 more pixels each way. Use one for each square
+metre or so of what is seen from close, and one for each hand's length of what is held in front of the eyes.
+
+For something that moves, `skeleton("../models/rifle.model")` takes the bones of a model text, and `with bone("clip"):` hangs
+the parts in it on one of them. `with bone("soft"):` is for one skin over all bones, such as cloth over a body.
+"""
+
+import math
+import os
+import sys
+import time
+from contextlib import contextmanager
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+OUT = os.environ.get("DAS_ART_OUT", "/tmp/das-art")
+SKIN = 1024
+# A quick look is made without pictures of the surface.
+QUICK = os.environ.get("DAS_ART_QUICK") == "1"
+MADE = []
+NOW = {"skin": "a", "bone": "", "fine": 1.0}
+BONES = []
+# From the directions of the engine to those of Blender, and turned so that glTF and our importer bring them back.
+ACROSS = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+
+class ArtError(Exception):
+    pass
+
+
+@contextmanager
+def skin(name):
+    """Parts made in here share pictures of their own."""
+    before, NOW["skin"] = NOW["skin"], name
+    yield
+    NOW["skin"] = before
+
+
+@contextmanager
+def bone(name):
+    """Parts made in here hang on this bone."""
+    if name != "soft" and name not in [own[0] for own in BONES]:
+        known = ", ".join(own[0] for own in BONES) or "none. Call skeleton(\"../models/NAME.model\") first"
+        raise ArtError(f"there is no bone {name}, only {known}")
+    before, NOW["bone"] = NOW["bone"], name
+    yield
+    NOW["bone"] = before
+
+
+def wear_size(times):
+    """Makes scratches, chips, dirt and grain so much larger in the materials after it. 1 is right for a crate, and 0.3 for
+    something held in the hand."""
+    NOW["fine"] = times
+
+
+def skeleton(path):
+    """Takes the bones out of a model text, beside the script."""
+    script = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+    BONES.clear()
+    with open(os.path.join(os.path.dirname(script), path), encoding="utf-8") as text:
+        for line in text:
+            words = line.split("#")[0].split()
+            both = words[:1] == ["both"]
+            words = words[1:] if both else words
+            if words[:1] != ["bone"]:
+                continue
+            name, place = words[1], words.index("at")
+            above = words[words.index("in") + 1] if "in" in words else ""
+            at = tuple(float(word) for word in words[place + 1:place + 4])
+            known = [own[0] for own in BONES]
+            for side, times in ((".r", 1), (".l", -1)) if both else (("", 1),):
+                up = above + side if above + side in known else above
+                BONES.append((name + side, up, (at[0] * times, at[1], at[2])))
+    if not BONES:
+        raise ArtError(f"{path} has no lines that begin with bone")
+
+
+# ---------------------------------------------------------------- forms
+
+
+def _new(mesh, stuff, on, name="part"):
+    thing = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(thing)
+    thing["das"] = 1
+    thing["skin"] = on["skin"] if on else NOW["skin"]
+    thing["bone"] = on["bone"] if on else NOW["bone"]
+    if on is not None:
+        thing["on"] = on.name
+    _dress(thing, stuff or (on.data.materials[0] if on and on.data.materials else None) or bare((0.5, 0.5, 0.5)))
+    return thing
+
+
+def _dress(thing, stuff):
+    thing.data.materials.clear()
+    thing.data.materials.append(stuff)
+
+
+def _mesh(build):
+    mesh = bpy.data.meshes.new("part")
+    form = bmesh.new()
+    build(form)
+    bmesh.ops.recalc_face_normals(form, faces=form.faces)
+    form.to_mesh(mesh)
+    form.free()
+    return mesh
+
+
+def _place(thing, at, turn):
+    thing.matrix_world = Matrix.Translation(Vector(at)) @ _turned(turn)
+    bpy.context.view_layer.update()
+    return thing
+
+
+def _turned(turn):
+    x, y, z = (math.radians(v) for v in turn)
+    return (Matrix.Rotation(z, 4, "Z") @ Matrix.Rotation(y, 4, "Y") @ Matrix.Rotation(x, 4, "X"))
+
+
+def _round(thing, width, steps, angle=30):
+    if width <= 0:
+        return
+    more = thing.modifiers.new("round", "BEVEL")
+    more.width, more.segments, more.limit_method = width, steps, "ANGLE"
+    more.angle_limit = math.radians(angle)
+    more.miter_outer = "MITER_ARC"
+    more.use_clamp_overlap = True
+
+
+def box(size, at=(0, 0, 0), turn=(0, 0, 0), round=0.004, steps=2, stuff=None, on=None, taper=None):
+    """A box. `taper=(x, z)` is how large its top is, compared with its bottom."""
+
+    def build(form):
+        bmesh.ops.create_cube(form, size=1)
+        for v in form.verts:
+            if taper and v.co.y > 0:
+                v.co.x *= taper[0]
+                v.co.z *= taper[1]
+            v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+
+    thing = _new(_mesh(build), stuff, on, "box")
+    _round(thing, min(round, min(size) * 0.49), steps)
+    return _place(thing, at, turn)
+
+
+def plate(outline, thick, at=(0, 0, 0), turn=(0, 0, 0), along="Z", round=0.003, steps=2, stuff=None, on=None):
+    """A flat piece with any outline. `along` is the way it is thick. With Z the outline is points (x, y), with X points
+    (z, y), as for the side of a gun, and with Y points (x, z), as for a floor."""
+    order = {"Z": lambda a, b, c: (a, b, c), "X": lambda a, b, c: (c, b, a), "Y": lambda a, b, c: (a, c, b)}[along]
+
+    def build(form):
+        front = [form.verts.new(order(a, b, -thick / 2)) for a, b in outline]
+        back = [form.verts.new(order(a, b, thick / 2)) for a, b in outline]
+        form.faces.new(front)
+        form.faces.new(reversed(back))
+        for i in range(len(outline)):
+            j = (i + 1) % len(outline)
+            form.faces.new((front[j], front[i], back[i], back[j]))
+
+    thing = _new(_mesh(build), stuff, on, "plate")
+    _round(thing, min(round, thick * 0.49), steps)
+    return _place(thing, at, turn)
+
+
+def lathe(outline, at=(0, 0, 0), turn=(0, 0, 0), sides=32, round=0.002, steps=2, stuff=None, on=None):
+    """Turned around Y: points (radius, y) from the bottom to the top. Closed where the radius is 0."""
+
+    def build(form):
+        rings = []
+        for radius, z in outline:
+            if radius <= 1e-6:
+                rings.append([form.verts.new((0, z, 0))])
+            else:
+                ways = [math.tau * i / sides for i in range(sides)]
+                rings.append([form.verts.new((radius * math.cos(a), z, -radius * math.sin(a))) for a in ways])
+        for low, high in zip(rings, rings[1:]):
+            for i in range(sides):
+                j = (i + 1) % sides
+                corners = [low[i % len(low)], low[j % len(low)], high[j % len(high)], high[i % len(high)]]
+                form.faces.new(list(dict.fromkeys(corners)))
+        for ring, up in ((rings[0], False), (rings[-1], True)):
+            if len(ring) > 1:
+                form.faces.new(ring if up else reversed(ring))
+
+    thing = _new(_mesh(build), stuff, on, "lathe")
+    _round(thing, round, steps, angle=35)
+    return _place(thing, at, turn)
+
+
+def tube(radius, length, at=(0, 0, 0), along="Y", hole=0, sides=32, round=0.003, steps=2, stuff=None, on=None,
+         turn=None):
+    """A round bar, or a pipe if `hole` is a radius. `at` is its middle."""
+    half = length / 2
+    outline = [(radius, -half), (radius, half)]
+    if hole:
+        outline = [(hole, -half), (radius, -half), (radius, half), (hole, half), (hole, -half)]
+    turn = turn or {"Y": (0, 0, 0), "X": (0, 0, -90), "Z": (90, 0, 0)}[along]
+    thing = lathe(outline, at, turn, sides, min(round, radius * 0.45), steps, stuff, on)
+    if hole:
+        form = bmesh.new()
+        form.from_mesh(thing.data)
+        flat = [f for f in form.faces if len(f.verts) == sides]
+        bmesh.ops.delete(form, geom=flat, context="FACES_ONLY")
+        bmesh.ops.remove_doubles(form, verts=form.verts, dist=1e-6)
+        bmesh.ops.recalc_face_normals(form, faces=form.faces)
+        form.to_mesh(thing.data)
+        form.free()
+    return thing
+
+
+def ball(size, at=(0, 0, 0), turn=(0, 0, 0), sides=32, stuff=None, on=None):
+    size = (size, size, size) if isinstance(size, (int, float)) else size
+
+    def build(form):
+        bmesh.ops.create_uvsphere(form, u_segments=sides, v_segments=sides // 2, radius=0.5)
+        for v in form.verts:
+            v.co = Vector((v.co.x * size[0], v.co.y * size[1], v.co.z * size[2]))
+
+    return _place(_new(_mesh(build), stuff, on, "ball"), at, turn)
+
+
+def limb(a, b, thick, thick_b=None, sides=24, stuff=None, on=None):
+    """A round piece between two points that ends in half balls. It may be thicker at one end."""
+    a, b, end = Vector(a), Vector(b), thick if thick_b is None else thick_b
+    long = (b - a).length
+    steps = 7
+    low = [(thick * math.sin(math.pi / 2 * i / steps), -thick * math.cos(math.pi / 2 * i / steps)) for i in range(steps + 1)]
+    high = [(end * math.cos(math.pi / 2 * i / steps), long + end * math.sin(math.pi / 2 * i / steps)) for i in range(steps + 1)]
+    thing = lathe([(max(0, x), y) for x, y in low + high[:-1]] + [(0, long + end)], sides=sides, round=0, stuff=stuff, on=on)
+    return _stand(thing, a, b - a)
+
+
+def ring(radius, thick, at=(0, 0, 0), turn=(0, 0, 0), flat=1.0, sides=40, stuff=None, on=None):
+    """A ring around Y. `flat` below 1 makes it a band that is less high than it is thick."""
+
+    def build(form):
+        rows = []
+        for i in range(sides):
+            a = math.tau * i / sides
+            round_it = [math.tau * j / 12 for j in range(12)]
+            rows.append([form.verts.new(((radius + thick * math.cos(b)) * math.cos(a), thick * flat * math.sin(b),
+                                         (radius + thick * math.cos(b)) * math.sin(a))) for b in round_it])
+        for i in range(sides):
+            for j in range(12):
+                k, l = (i + 1) % sides, (j + 1) % 12
+                form.faces.new((rows[i][j], rows[i][l], rows[k][l], rows[k][j]))
+
+    return _place(_new(_mesh(build), stuff, on, "ring"), at, turn)
+
+
+def band(radius, wide, thick=0.006, at=(0, 0, 0), turn=(0, 0, 0), sides=40, stuff=None, on=None):
+    """A flat strap around Y, such as a belt or a cuff. `radius` is what it goes around."""
+    half, out = wide / 2, radius + thick
+    outline = [(radius - thick, -half), (out, -half), (out, half), (radius - thick, half), (radius - thick, -half)]
+    return lathe(outline, at, turn, sides, thick * 0.4, stuff=stuff, on=on)
+
+
+def hose(points, radius, sides=12, stuff=None, on=None, smooth=6):
+    """A cable or bent pipe through points."""
+    curve = bpy.data.curves.new("hose", "CURVE")
+    curve.dimensions, curve.bevel_depth, curve.bevel_resolution = "3D", radius, max(1, sides // 4 - 1)
+    curve.use_fill_caps, curve.resolution_u = True, smooth
+    line = curve.splines.new("BEZIER")
+    line.bezier_points.add(len(points) - 1)
+    for own, at in zip(line.bezier_points, points):
+        own.co, own.handle_left_type, own.handle_right_type = at, "AUTO", "AUTO"
+    holder = bpy.data.objects.new("hose", curve)
+    bpy.context.scene.collection.objects.link(holder)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(holder.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(holder)
+    return _new(mesh, stuff, on, "hose")
+
+
+def cut(thing, tool, round=0.003, steps=2):
+    """Takes the form of `tool` out of `thing`. The new edges are rounded too."""
+    _settle(tool)
+    # The cut comes before the rounding, so that all edges are rounded together.
+    for own in [m for m in thing.modifiers if m.type == "BEVEL"]:
+        round, steps = max(round, own.width), own.segments
+        thing.modifiers.remove(own)
+    more = thing.modifiers.new("cut", "BOOLEAN")
+    more.operation, more.object, more.solver = "DIFFERENCE", tool, "EXACT"
+    _settle(thing)
+    bpy.data.objects.remove(tool)
+    if not thing.data.polygons:
+        raise ArtError(f"nothing is left of {thing.name} after a cut. Is the tool larger than the thing?")
+    _round(thing, round, steps)
+    return thing
+
+
+def merge(things, soft=0.0, voxel=0.01, stuff=None):
+    """Melts forms into one skin, for anything organic: suits, stone, castings. `soft` is how wide the seams flow."""
+    first = join(things)
+    more = first.modifiers.new("skin", "REMESH")
+    more.mode, more.voxel_size, more.use_smooth_shade = "VOXEL", voxel, True
+    _settle(first)
+    if soft > 0:
+        more = first.modifiers.new("soft", "SMOOTH")
+        more.factor, more.iterations = 0.5, max(1, int((soft / voxel) ** 2))
+        _settle(first)
+    if stuff:
+        _dress(first, stuff)
+    first["smooth"] = 1
+    return first
+
+
+def fold(thing, grow=0.08, hold=(), steps=28, stiff=1.0, inside=0.012, smooth=4):
+    """Lets cloth hang on what it covers: it is made larger by `grow`, held in some places, and falls into folds. `hold`
+    has (point, reach) for each seam, belt and cuff. `inside` is how far under it the body begins. After `merge`."""
+    scene = bpy.context.scene
+    body = thing.copy()
+    body.data = thing.data.copy()
+    scene.collection.objects.link(body)
+    for v in body.data.vertices:
+        v.co -= v.normal * inside
+    body.modifiers.new("stops", "COLLISION")
+    body.collision.thickness_outer, body.collision.cloth_friction = 0.002, 12
+    held = thing.vertex_groups.new(name="held")
+    for v in thing.data.vertices:
+        near = max((1 - ((v.co - Vector(at)).length / reach) ** 4 for at, reach in hold), default=0)
+        if near > 0:
+            held.add([v.index], min(1, near * 1.5), "REPLACE")
+    more = thing.modifiers.new("cloth", "CLOTH")
+    own = more.settings
+    own.quality, own.mass, own.air_damping = 6, 0.25, 4
+    own.tension_stiffness = own.compression_stiffness = 12 * stiff
+    own.shear_stiffness, own.bending_stiffness = 6 * stiff, 2.5 * stiff
+    own.shrink_min = own.shrink_max = -grow
+    own.effector_weights.gravity = 0.25
+    if hold:
+        own.vertex_group_mass, own.pin_stiffness = "held", 2
+    more.collision_settings.distance_min, more.collision_settings.use_self_collision = 0.002, False
+    more.point_cache.frame_start, more.point_cache.frame_end = 1, steps
+    scene.gravity = (0, -9.8, 0)
+    for frame in range(1, steps + 1):
+        scene.frame_set(frame)
+    _settle(thing)
+    scene.frame_set(1)
+    bpy.data.objects.remove(body)
+    thing.vertex_groups.clear()
+    soft = thing.modifiers.new("soft", "SMOOTH")
+    soft.factor, soft.iterations = 0.5, smooth
+    _settle(thing)
+    thing["smooth"] = 1
+    return thing
+
+
+def rough_up(thing, high, size, seed=0, levels=0, detail=6, kind="noise"):
+    """Moves the surface by up to `high`, in lumps of about `size`."""
+    if levels:
+        more = thing.modifiers.new("fine", "SUBSURF")
+        more.subdivision_type, more.levels, more.render_levels = "SIMPLE", levels, levels
+    pattern = bpy.data.textures.new("lumps", {"noise": "CLOUDS", "cracks": "VORONOI", "ridges": "MUSGRAVE"}[kind])
+    pattern.noise_scale = size
+    if kind == "noise":
+        pattern.noise_depth = detail
+    where = bpy.data.objects.new("where", None)
+    where.location = (seed * 7.31, seed * 3.17, seed * 5.53)
+    bpy.context.scene.collection.objects.link(where)
+    more = thing.modifiers.new("lumps", "DISPLACE")
+    more.texture, more.strength, more.mid_level = pattern, high * 2, 0.5
+    more.texture_coords, more.texture_coords_object = "OBJECT", where
+    bpy.context.view_layer.update()
+    _settle(thing)
+    bpy.data.objects.remove(where)
+    thing["smooth"] = 1
+    return thing
+
+
+def join(things):
+    """Several parts as one, each with its own material."""
+    for thing in things:
+        _settle(thing)
+    first = things[0]
+    if len(things) > 1:
+        with bpy.context.temp_override(active_object=first, object=first, selected_editable_objects=things,
+                                       selected_objects=things):
+            bpy.ops.object.join()
+    return first
+
+
+def copy(thing, by=(0, 0, 0), turn=(0, 0, 0)):
+    """Another one, moved by so much and turned around the middle of everything."""
+    other = thing.copy()
+    other.data = thing.data.copy()
+    bpy.context.scene.collection.objects.link(other)
+    other.matrix_world = Matrix.Translation(Vector(by)) @ _turned(turn) @ thing.matrix_world
+    bpy.context.view_layer.update()
+    for detail in [o for o in _all() if o.get("on") == thing.name]:
+        again = copy(detail, by, turn)
+        again["on"] = other.name
+    return other
+
+
+def mirror(thing, across="X"):
+    """The same on the other side."""
+    _settle(thing)
+    other = thing.copy()
+    other.data = thing.data.copy()
+    bpy.context.scene.collection.objects.link(other)
+    flip = Matrix.Diagonal([-1 if axis == across else 1 for axis in "XYZ"] + [1])
+    other.data.transform(flip @ other.matrix_world)
+    other.matrix_world = Matrix.Identity(4)
+    other.data.flip_normals()
+    for side, way in ((".r", ".l"), (".l", ".r")):
+        if thing["bone"].endswith(side):
+            other["bone"] = thing["bone"][:-2] + way
+            break
+    bpy.context.view_layer.update()
+    for detail in [o for o in _all() if o.get("on") == thing.name]:
+        again = mirror(detail, across)
+        again["on"] = other.name
+    return other
+
+
+def _settle(thing):
+    """Makes everything that modifiers do real, and its place its own."""
+    bpy.context.view_layer.update()
+    made = bpy.data.meshes.new_from_object(thing.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    made.transform(thing.matrix_world)
+    thing.modifiers.clear()
+    thing.data = made
+    thing.matrix_world = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+
+
+def _all():
+    return [o for o in bpy.context.scene.collection.objects if o.get("das")]
+
+
+# ---------------------------------------------------------------- small things that are only painted on
+
+
+def _facing(facing):
+    return Vector((0, 1, 0)).rotation_difference(Vector(facing).normalized()).to_matrix().to_4x4()
+
+
+def _stand(thing, at, facing):
+    thing.matrix_world = Matrix.Translation(Vector(at)) @ _facing(facing)
+    bpy.context.view_layer.update()
+    return thing
+
+
+def bolts(places, facing, on, size=0.012, stuff=None, kind="hex"):
+    """Bolt heads. `kind` is hex, round or socket. Without `stuff` they are of steel."""
+    stuff = stuff or bare((0.42, 0.42, 0.44), rough=0.35)
+    for at in places:
+        high = size * 0.45
+        if kind == "hex":
+            lathe([(size * 1.35, 0), (size * 1.35, high * 0.25), (size * 0.2, high * 0.25)], stuff=stuff, on=on)
+            washer = _all()[-1]
+            head = lathe([(size, 0), (size, high), (0, high)], sides=6, round=size * 0.12, stuff=stuff, on=on)
+            _stand(washer, at, facing)
+        elif kind == "round":
+            head = ball((size * 2, size * 1.1, size * 2), sides=24, stuff=stuff, on=on)
+        else:
+            ring = [(size, 0), (size, high), (size * 0.55, high), (size * 0.5, high * 0.1), (0, high * 0.1)]
+            head = lathe(ring, sides=24, round=size * 0.1, stuff=stuff, on=on)
+        _stand(head, at, facing)
+
+
+def groove(points, facing, on, wide=0.006, deep=0.004):
+    """A line where two sheets meet. It goes through the points, on a flat side."""
+    facing = Vector(facing).normalized()
+    for a, b in zip(points, points[1:]):
+        a, b = Vector(a), Vector(b)
+        along = b - a
+        side = facing.cross(along).normalized()
+
+        def build(form, along=along, side=side):
+            rows = [(-wide, 0.0004), (-wide * 0.45, -deep), (wide * 0.45, -deep), (wide, 0.0004)]
+            ends = [[form.verts.new(end + side * out + facing * up) for out, up in rows] for end in (a, b)]
+            for i in range(3):
+                form.faces.new((ends[0][i], ends[0][i + 1], ends[1][i + 1], ends[1][i]))
+
+        thing = _new(_mesh(build), None, on, "groove")
+        thing["sunk"] = 1
+        if thing.data.polygons[1].normal.dot(facing) < 0:
+            thing.data.flip_normals()
+
+
+def weld(points, on, thick=0.006, stuff=None, seed=0):
+    """A bead of weld through the points."""
+    stuff = stuff or bare((0.36, 0.34, 0.33), rough=0.45)
+    bead = hose(points, thick, sides=12, stuff=stuff, on=on, smooth=1)
+    for a, b in zip(points, points[1:]):
+        a, b = Vector(a), Vector(b)
+        count = max(2, int((b - a).length / (thick * 0.8)))
+        for i in range(count):
+            at = a.lerp(b, i / count)
+            ball((thick * 2.6, thick * 1.2, thick * 2.2), at=at, sides=12, stuff=stuff, on=on)
+            _all()[-1].rotation_mode = "QUATERNION"
+            _all()[-1].rotation_quaternion = (b - a).to_track_quat("Y", "Z")
+    bpy.context.view_layer.update()
+    return bead
+
+
+def words(text, at, facing, on, high=0.08, color=(0.9, 0.9, 0.88), worn=0.35, turn=0):
+    """Letters sprayed onto a side."""
+    letters = bpy.data.curves.new("words", "FONT")
+    letters.body, letters.size, letters.align_x, letters.align_y = text, high * 1.4, "CENTER", "CENTER"
+    letters.extrude, letters.resolution_u = 0.0, 6
+    holder = bpy.data.objects.new("words", letters)
+    bpy.context.scene.collection.objects.link(holder)
+    bpy.context.view_layer.update()
+    mesh = bpy.data.meshes.new_from_object(holder.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    bpy.data.objects.remove(holder)
+    thing = _new(mesh, paint(color, wear=worn, under=on.data.materials[0]), on, "words")
+    thing["flat"] = 1
+    facing = Vector(facing).normalized()
+    up = Vector((0, 1, 0)) if abs(facing.y) < 0.9 else Vector((0, 0, -1))
+    right = up.cross(facing).normalized()
+    frame = Matrix((right, facing.cross(right), facing)).transposed().to_4x4()
+    thing.matrix_world = Matrix.Translation(Vector(at) + facing * 0.0006) @ frame @ Matrix.Rotation(math.radians(turn), 4, "Z")
+    bpy.context.view_layer.update()
+    return thing
+
+
+# ---------------------------------------------------------------- materials
+
+
+class _Nodes:
+    """Builds the nodes of a material with less writing."""
+
+    def __init__(self, name):
+        self.material = bpy.data.materials.new(name)
+        self.material.use_nodes = True
+        self.tree = self.material.node_tree
+        self.tree.nodes.clear()
+
+    def add(self, kind, inputs=None, **settings):
+        node = self.tree.nodes.new(kind)
+        for key, value in settings.items():
+            setattr(node, key, value)
+        for key, value in (inputs or {}).items():
+            self.set(node.inputs[key], value)
+        return node
+
+    def set(self, socket, value):
+        if isinstance(value, bpy.types.NodeSocket):
+            self.tree.links.new(value, socket)
+        elif isinstance(value, (tuple, list)) and len(value) == 3 and len(socket.default_value) == 4:
+            socket.default_value = (*value, 1)
+        else:
+            socket.default_value = value
+
+    def math(self, kind, a, b=0.0, c=0.0, clamp=False):
+        node = self.add("ShaderNodeMath", operation=kind, use_clamp=clamp)
+        for socket, value in zip(node.inputs, (a, b, c)):
+            self.set(socket, value)
+        return node.outputs[0]
+
+    def mix(self, part, a, b):
+        """Two colours."""
+        node = self.add("ShaderNodeMix", data_type="RGBA")
+        self.set(node.inputs[0], part)
+        self.set(node.inputs[6], a)
+        self.set(node.inputs[7], b)
+        return node.outputs[2]
+
+    def blend(self, part, a, b):
+        """Two numbers."""
+        node = self.add("ShaderNodeMix", data_type="FLOAT")
+        self.set(node.inputs[0], part)
+        self.set(node.inputs[2], a)
+        self.set(node.inputs[3], b)
+        return node.outputs[0]
+
+    def step(self, value, low, high):
+        node = self.add("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        for i, v in enumerate((value, low, high, 0.0, 1.0)):
+            self.set(node.inputs[i], v)
+        return node.outputs[0]
+
+    def noise(self, size, detail=4, rough=0.55, stretch=(1, 1, 1), warp=0.0, seed=0.0):
+        where = self.add("ShaderNodeNewGeometry").outputs["Position"]
+        node = self.add("ShaderNodeMapping", {"Vector": where, "Scale": stretch, "Location": (seed, seed * 2.3, seed * 0.7)})
+        inputs = {"Vector": node.outputs[0], "Scale": 1 / (size * NOW["fine"]), "Detail": detail, "Roughness": rough, "Distortion": warp}
+        return self.add("ShaderNodeTexNoise", inputs).outputs[0]
+
+    def edges(self, wide):
+        """1 on edges that stick out, and 0 on flat sides."""
+        wide *= NOW["fine"]
+        flat = self.add("ShaderNodeNewGeometry").outputs["Normal"]
+        soft = self.add("ShaderNodeBevel", {"Radius": wide}, samples=8).outputs[0]
+        near = self.add("ShaderNodeVectorMath", {0: flat, 1: soft}, operation="DOT_PRODUCT").outputs["Value"]
+        corner = self.math("SUBTRACT", 1.0, near)
+        # The same is true of corners that go in. There something is near.
+        return self.math("MULTIPLY", self.step(corner, 0.004, 0.10), self.step(self.open(wide * 1.5 / NOW["fine"]), 0.45, 0.62))
+
+    def open(self, far):
+        """1 where there is room in front, and 0 deep in a corner."""
+        return self.add("ShaderNodeAmbientOcclusion", {"Distance": far * NOW["fine"]}, samples=8).outputs["AO"]
+
+    def done(self, color, rough, metal, high=None, bump=0.0, glow=None, round=0.0015):
+        """`high` moves the surface by up to `bump` metres."""
+        round, bump = round * NOW["fine"], bump * NOW["fine"]
+        facing = self.add("ShaderNodeBevel", {"Radius": round}, samples=8).outputs[0]
+        if high is not None and bump > 0:
+            facing = self.add("ShaderNodeBump", {"Height": high, "Distance": bump, "Strength": 1.0, "Normal": facing}).outputs[0]
+        surface = self.add("ShaderNodeBsdfPrincipled", {"Base Color": color, "Roughness": rough, "Metallic": metal,
+                                                        "Normal": facing})
+        if glow is not None:
+            self.set(surface.inputs["Emission Color"], glow)
+            surface.inputs["Emission Strength"].default_value = 1.0
+        surface.name = "surface"
+        out = self.add("ShaderNodeOutputMaterial", {"Surface": surface.outputs[0]})
+        out.name = "out"
+        self.material["glows"] = int(glow is not None)
+        return self.material
+
+
+def _dirt(n, color, rough, metal, dirt, tone=(0.055, 0.045, 0.036)):
+    """Dust and grease in corners, and thin runs down the sides."""
+    if dirt <= 0:
+        return color, rough, metal
+    deep = n.math("SUBTRACT", 1.0, n.open(0.12))
+    spots = n.noise(0.16, 6, 0.65)
+    runs = n.noise(0.05, 4, 0.6, stretch=(1, 0.06, 1))
+    where = n.math("MULTIPLY", n.step(n.math("ADD", n.math("MULTIPLY", deep, 1.3), n.math("MULTIPLY", spots, 0.45)), 0.35, 0.95), 1.0)
+    where = n.math("ADD", where, n.math("MULTIPLY", n.step(runs, 0.58, 0.80), 0.35), clamp=True)
+    where = n.math("MULTIPLY", where, dirt, clamp=True)
+    return n.mix(where, color, tone), n.blend(where, rough, 0.88), n.blend(where, metal, 0.0)
+
+
+def paint(color, rough=0.45, wear=0.5, dirt=0.5, under=None, metal=(0.56, 0.55, 0.53), primer=(0.22, 0.10, 0.06), seed=0):
+    """Painted metal. `wear` from 0 to 1 is how much of it is chipped off, first at the edges."""
+    n = _Nodes("paint")
+    tone = n.noise(0.35, 5, 0.6, seed=seed)
+    fine = n.noise(0.004, 2, 0.5, seed=seed)
+    dark = tuple(v * 0.80 for v in color)
+    pale = tuple(min(1, v * 1.08 + 0.015) for v in color)
+    own = n.mix(n.step(tone, 0.35, 0.65), dark, pale)
+    gloss = n.math("ADD", rough - 0.05, n.math("MULTIPLY", tone, 0.12))
+    high = n.math("MULTIPLY", fine, 0.12)
+    chips = n.math("ADD", n.math("MULTIPLY", n.noise(0.022, 8, 0.72, seed=seed + 3), 0.62),
+                   n.math("MULTIPLY", n.noise(0.17, 4, 0.6, seed=seed + 5), 0.38))
+    reach = n.math("ADD", n.math("MULTIPLY", n.edges(0.012), 0.10 + 0.32 * wear), wear * 0.17)
+    left = n.math("ADD", chips, reach)
+    gone = n.step(left, 0.735, 0.755) if wear > 0 else 0.0
+    ring = n.step(left, 0.705, 0.725) if wear > 0 else 0.0
+    if under is None:
+        scratched = n.noise(0.006, 4, 0.7, stretch=(1, 0.1, 1), seed=seed)
+        steel = n.mix(scratched, tuple(v * 0.6 for v in metal), metal)
+        own = n.mix(ring, own, primer)
+        own = n.mix(gone, own, steel)
+        gloss = n.blend(gone, n.blend(ring, gloss, 0.75), n.math("ADD", 0.28, n.math("MULTIPLY", scratched, 0.25)))
+        shine = gone
+    else:
+        # Letters let the paint under them show.
+        base = under.node_tree.nodes["surface"].inputs["Base Color"]
+        source = under.get("flat") or list(base.default_value)[:3]
+        own = n.mix(gone, own, tuple(source))
+        shine = 0.0
+    high = n.math("SUBTRACT", high, n.math("MULTIPLY", ring, 0.5))
+    own, gloss, shine = _dirt(n, own, gloss, shine, dirt)
+    material = n.done(own, gloss, shine, high, 0.0006)
+    material["flat"] = list(color)
+    return material
+
+
+def bare(color=(0.45, 0.45, 0.47), rough=0.32, dirt=0.35, brushed=None, seed=0):
+    """Metal without paint. `brushed` is the way its fine lines go: X, Y or Z."""
+    n = _Nodes("bare")
+    stretch = {None: (1, 1, 1), "X": (0.03, 1, 1), "Y": (1, 0.03, 1), "Z": (1, 1, 0.03)}[brushed]
+    lines = n.noise(0.0025 if brushed else 0.012, 5, 0.65, stretch=stretch, seed=seed)
+    tone = n.noise(0.14, 6, 0.62, seed=seed + 1)
+    rubbed = n.edges(0.007)
+    own = n.mix(tone, tuple(v * 0.62 for v in color), tuple(min(1, v * 1.08) for v in color))
+    own = n.mix(n.math("MULTIPLY", rubbed, 0.6), own, tuple(min(1, v * 1.5 + 0.05) for v in color))
+    gloss = n.math("ADD", rough - 0.12, n.math("ADD", n.math("MULTIPLY", tone, 0.20), n.math("MULTIPLY", lines, 0.08)))
+    gloss = n.blend(rubbed, gloss, max(0.12, rough - 0.12))
+    own, gloss, shine = _dirt(n, own, gloss, 1.0, dirt)
+    return n.done(own, gloss, shine, lines, 0.00022)
+
+
+def plastic(color, rough=0.5, dirt=0.35, grain=0.0004, seed=0):
+    """Hard plastic, rubber if it is dark and rough, or a cast grip."""
+    n = _Nodes("plastic")
+    tone = n.noise(0.2, 5, 0.6, seed=seed)
+    fine = n.noise(0.0016, 2, 0.5, seed=seed)
+    rubbed = n.edges(0.008)
+    own = n.mix(tone, tuple(v * 0.86 for v in color), tuple(min(1, v * 1.08) for v in color))
+    own = n.mix(n.math("MULTIPLY", rubbed, 0.5), own, tuple(min(1, v * 1.7 + 0.03) for v in color))
+    gloss = n.math("SUBTRACT", n.math("ADD", rough - 0.05, n.math("MULTIPLY", tone, 0.12)), n.math("MULTIPLY", rubbed, 0.12))
+    own, gloss, shine = _dirt(n, own, gloss, 0.0, dirt)
+    return n.done(own, gloss, shine, fine, grain)
+
+
+def cloth(color, rough=0.85, dirt=0.4, thread=0.0022, folds=0.0, seed=0):
+    """Woven cloth. `folds` is how high its creases are, in metres."""
+    n = _Nodes("cloth")
+    where = n.add("ShaderNodeNewGeometry").outputs["Position"]
+    waves = []
+    for turn in ((0.6, 0.8, 0.0), (0.6, -0.8, 0.0)):
+        turned = n.add("ShaderNodeVectorRotate", {"Vector": where, "Rotation": turn}, rotation_type="EULER_XYZ").outputs[0]
+        waves.append(n.add("ShaderNodeTexWave", {"Vector": turned, "Scale": 0.32 / thread, "Distortion": 0.3}).outputs[1])
+    weave = n.math("MAXIMUM", *waves)
+    tone = n.noise(0.25, 5, 0.6, seed=seed)
+    own = n.mix(tone, tuple(v * 0.75 for v in color), tuple(min(1, v * 1.1) for v in color))
+    own = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, weave), 0.35), own, tuple(v * 0.45 for v in color))
+    high = n.math("MULTIPLY", weave, 0.0005)
+    if folds > 0:
+        creases = n.noise(0.11, 3, 0.5, stretch=(0.7, 1.6, 0.7), warp=1.6, seed=seed + 2)
+        high = n.math("ADD", high, n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", creases, 0.5)), folds * 4))
+    own, gloss, shine = _dirt(n, own, rough, 0.0, dirt)
+    return n.done(own, gloss, shine, high, 1.0)
+
+
+def glass(color=(0.02, 0.025, 0.03), rough=0.06, metal=0.0):
+    """Dark glass that nobody can see through: screens, visors, lenses."""
+    n = _Nodes("glass")
+    smears = n.noise(0.06, 6, 0.65, warp=0.8)
+    return n.done(color, n.math("ADD", rough, n.math("MULTIPLY", n.step(smears, 0.5, 0.8), 0.12)), metal, round=0.0008)
+
+
+def light(color, strong=1.0):
+    """Shines by itself."""
+    n = _Nodes("light")
+    return n.done(tuple(v * 0.5 for v in color), 0.4, 0.0, glow=tuple(min(1, v * strong) for v in color))
+
+
+def stone(color=(0.32, 0.30, 0.27), rough=0.85, seed=0):
+    n = _Nodes("stone")
+    big, small, grit = n.noise(0.5, 8, 0.62, seed=seed), n.noise(0.05, 8, 0.7, seed=seed), n.noise(0.004, 3, 0.6)
+    own = n.mix(big, tuple(v * 0.55 for v in color), tuple(min(1, v * 1.35) for v in color))
+    own = n.mix(n.step(small, 0.55, 0.75), own, tuple(v * 0.5 for v in color))
+    own = n.mix(n.math("MULTIPLY", n.edges(0.02), 0.5), own, tuple(min(1, v * 1.7) for v in color))
+    high = n.math("ADD", n.math("MULTIPLY", small, 1.0), n.math("MULTIPLY", grit, 0.15))
+    own, gloss, shine = _dirt(n, own, rough, 0.0, 0.5)
+    return n.done(own, gloss, shine, high, 0.006, round=0.004)
+
+
+# ---------------------------------------------------------------- from parts to a model
+
+
+@contextmanager
+def asset(name, triangles=8000, bend=30, margin=8):
+    """One model. `triangles` is how many it may have at most. Each `skin=` name of its parts gets pictures of its own."""
+    for old in list(bpy.data.objects):
+        bpy.data.objects.remove(old)
+    NOW.update(skin="a", bone="")
+    start = time.time()
+    yield
+    parts = _all()
+    if BONES and any(not part["bone"] for part in parts):
+        raise ArtError(f"every part of {name} needs a bone, because it has a skeleton. Make them inside of: with bone(\"{BONES[0][0]}\"):")
+    if not parts:
+        raise ArtError(f"{name} has no parts. Make them inside of: with asset(\"{name}\"):")
+    for part in parts:
+        smooth = part.get("smooth")
+        _settle(part)
+        if not smooth or part.get("on"):
+            _smooth(part, bend)
+        else:
+            part.data.shade_smooth()
+    solid = [part for part in parts if not part.get("on")]
+    details = [part for part in parts if part.get("on")]
+    if QUICK:
+        _picture(name, parts)
+        MADE.append((name, 0))
+        return
+    _export(name, solid, details, triangles, margin)
+    count = MADE[-1][1]
+    print(f"ART {name}: {len(solid)} parts, {len(details)} painted on, {count} triangles, {time.time() - start:.0f} s")
+
+
+def _smooth(thing, angle):
+    with bpy.context.temp_override(object=thing, active_object=thing, selected_editable_objects=[thing], selected_objects=[thing]):
+        bpy.ops.object.shade_smooth_by_angle(angle=math.radians(angle), keep_sharp_edges=True)
+    # Large flat sides stay flat, and the narrow round edges between them take all of the bend.
+    more = thing.modifiers.new("flat", "WEIGHTED_NORMAL")
+    more.keep_sharp, more.weight, more.mode = True, 100, "FACE_AREA"
+    _settle(thing)
+
+
+def _spots(face):
+    """Points all over a face, every 2 cm or so. A large side may show only at its rim."""
+    spots, middle = [], face.calc_center_median()
+    corners = [v.co for v in face.verts]
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        along = min(16, max(1, math.ceil((b - a).length / 0.02)))
+        inwards = min(20, max(1, math.ceil((middle - (a + b) / 2).length / 0.02)))
+        for i in range(along):
+            edge = a.lerp(b, (i + 0.5) / along)
+            spots += [edge.lerp(middle, 0.03 + 0.97 * j / inwards) for j in range(inwards)]
+    return spots + [middle]
+
+
+def _hide_inside(things):
+    """Takes away what nobody can see, because it is inside of other parts."""
+    points, faces = [], []
+    for thing in things:
+        first = len(points)
+        points += [v.co.copy() for v in thing.data.vertices]
+        faces += [[first + i for i in face.vertices] for face in thing.data.polygons]
+    tree = BVHTree.FromPolygons(points, faces)
+    ways = []
+    for i in range(48):
+        z = 1 - (i + 0.5) / 24
+        r, a = math.sqrt(max(0, 1 - z * z)), i * 2.399963
+        ways.append(Vector((r * math.cos(a), r * math.sin(a), z)))
+    lost = 0
+    for thing in things:
+        form = bmesh.new()
+        form.from_mesh(thing.data)
+        gone = []
+        for face in form.faces:
+            spots = _spots(face)
+            seen = any(way.dot(face.normal) > 0.05 and tree.ray_cast(spot + face.normal * 2e-4, way, 60)[0] is None
+                       for spot in spots for way in [face.normal, *ways])
+            if not seen:
+                gone.append(face)
+        lost += len(gone)
+        if len(gone) < len(form.faces):
+            bmesh.ops.delete(form, geom=gone, context="FACES")
+            form.to_mesh(thing.data)
+        else:
+            thing.data.clear_geometry()
+        form.free()
+    return lost
+
+
+def _count(things):
+    return sum(sum(len(face.vertices) - 2 for face in thing.data.polygons) for thing in things)
+
+
+def _select(things, active):
+    bpy.context.view_layer.update()
+    for own in bpy.context.view_layer.objects:
+        if own:
+            own.select_set(own in things)
+    bpy.context.view_layer.objects.active = active
+
+
+def _export(name, solid, details, triangles, margin):
+    scene = bpy.context.scene
+    # What is painted: all parts as fine as they are. Each more object costs a second for each picture, so what lies on one
+    # part becomes one.
+    fine = {part.name: part for part in solid}
+    owners = {}
+    for detail in details:
+        owners.setdefault(detail["on"], []).append((detail, _sticks_out(detail)))
+    details = []
+    for owner, own in owners.items():
+        whole = join([detail for detail, _ in own])
+        whole["on"], whole["out"] = owner, max(out for _, out in own)
+        details.append(whole)
+    low = []
+    for part in solid:
+        if part["bone"] and part["bone"] != "soft":
+            part.vertex_groups.new(name=part["bone"]).add(range(len(part.data.vertices)), 1.0, "REPLACE")
+        light_one = part.copy()
+        light_one.data = part.data.copy()
+        light_one["high"] = part.name
+        scene.collection.objects.link(light_one)
+        low.append(light_one)
+    _hide_inside(low)
+    for empty in [part for part in low if not part.data.polygons]:
+        low.remove(empty)
+        bpy.data.objects.remove(empty)
+    now = _count(low)
+    if now > triangles:
+        # Soft forms lose the most without anybody seeing it. Only if that is not enough, the hard ones do too.
+        soft = [part for part in low if part.get("smooth")]
+        hard = now - _count(soft)
+        ways = [(soft, (triangles - hard) / max(1, now - hard))]
+        if triangles - hard < triangles * 0.25 and hard > 0:
+            ways = [(soft, triangles * 0.25 / max(1, now - hard)),
+                    ([part for part in low if part not in soft], triangles * (0.75 if soft else 1) / hard)]
+        for part, ratio in [(part, ratio) for parts, ratio in ways for part in parts]:
+            if _count([part]) > 60 and ratio < 1:
+                more = part.modifiers.new("fewer", "DECIMATE")
+                more.ratio = max(0.02, ratio)
+                more.use_collapse_triangulate = True
+                _settle(part)
+    bpy.context.view_layer.update()
+
+    skins = sorted({part["skin"] for part in low})
+    pictures, groups = {}, {}
+    details_of = {skin: [d for d in details if d["skin"] == skin] for skin in skins}
+    all_of = {skin: [part for part in low if part["skin"] == skin] for skin in skins}
+    for skin in skins:
+        own = all_of[skin]
+        _lay_out(own)
+        pictures[skin] = _bake(name, skin, own, fine, details_of[skin], margin)
+        groups[skin] = own
+    final = []
+    for skin in skins:
+        for part in groups[skin]:
+            _dress(part, pictures[skin])
+        final.append(join(groups[skin]))
+    model = join(final)
+    model.name = name
+    for other in [o for o in bpy.data.objects if o is not model]:
+        if other.type == "MESH":
+            bpy.data.objects.remove(other)
+    model.data.transform(ACROSS)
+    chosen = [model] + ([_rig(name, model)] if BONES else [])
+    _select(chosen, model)
+    path = os.path.join(OUT, f"{name}.glb")
+    bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=not BONES,
+                              export_yup=True, export_image_format="AUTO", export_tangents=False)
+    MADE.append((name, _count([model])))
+
+
+def _rig(name, model):
+    """Bones for a finished model."""
+    armature = bpy.data.objects.new(f"{name} bones", bpy.data.armatures.new("bones"))
+    bpy.context.scene.collection.objects.link(armature)
+    _select([armature], armature)
+    bpy.ops.object.mode_set(mode="EDIT")
+    for own, above, at in BONES:
+        made = armature.data.edit_bones.new(own)
+        at = (ACROSS @ Vector((*at, 1))).to_3d()
+        below = [ACROSS @ Vector((*other[2], 1)) for other in BONES if other[1] == own]
+        end = sum((v.to_3d() for v in below), Vector()) / len(below) if below else at + Vector((0, 0, 0.08))
+        made.head, made.tail = at, end if (end - at).length > 0.01 else at + Vector((0, 0, 0.05))
+        if above:
+            made.parent = armature.data.edit_bones[above]
+    bpy.ops.object.mode_set(mode="OBJECT")
+    loose = [v.index for v in model.data.vertices if not v.groups]
+    if loose:
+        _soften(model, loose, armature)
+    model.parent = armature
+    model.modifiers.new("bones", "ARMATURE").object = armature
+    return armature
+
+
+def _soften(model, loose, armature):
+    """Skin over all bones: each point goes with the ones that are near, and most with the nearest."""
+    lines = [(own.name, own.head_local.copy(), own.tail_local.copy()) for own in armature.data.bones]
+    groups = {own: model.vertex_groups.get(own) or model.vertex_groups.new(name=own) for own, _, _ in lines}
+    for index in loose:
+        at = model.data.vertices[index].co
+        away = []
+        for own, a, b in lines:
+            along = b - a
+            part = max(0.0, min(1.0, (at - a).dot(along) / max(along.length_squared, 1e-9)))
+            away.append(((at - (a + along * part)).length, own))
+        away.sort()
+        near = max(away[0][0], 0.02)
+        shares = [(own, math.exp(-((far - away[0][0]) / (near * 0.35)) ** 1.5)) for far, own in away[:4]]
+        whole = sum(share for _, share in shares)
+        for own, share in shares:
+            if share / whole > 0.02:
+                groups[own].add([index], share / whole, "REPLACE")
+
+
+def _lay_out(things):
+    """Gives every face a place on the pictures, all with the same number of pixels for each metre."""
+    _select(things, things[0])
+    for thing in things:
+        while thing.data.uv_layers:
+            thing.data.uv_layers.remove(thing.data.uv_layers[0])
+        thing.data.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(50), island_margin=0.0, area_weight=0.6, correct_aspect=True,
+                             scale_to_bounds=False)
+    bpy.ops.uv.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(rotate=True, margin_method="ADD", margin=0.0025, shape_method="CONVEX")
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+
+def _bake(name, skin, low, fine, details, margin):
+    """Paints everything that the fine parts show onto pictures."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    _use_card(scene)
+    scene.cycles.samples = 16
+    scene.render.use_persistent_data = True
+    scene.cycles.use_denoising = False
+    everything = {m for o in list(fine.values()) + details for m in o.data.materials}
+    glows = any(m.get("glows") for part in low for m in fine[part["high"]].data.materials) or \
+        any(m.get("glows") for d in details for m in d.data.materials)
+    kinds = ["color", "stuff", "slope"] + (["glow"] if glows else [])
+    images = {}
+    for kind in kinds:
+        image = bpy.data.images.new(f"{name}-{skin}-{kind}", SKIN * 2, SKIN * 2, alpha=False)
+        image.colorspace_settings.name = "sRGB" if kind in ("color", "glow") else "Non-Color"
+        images[kind] = image
+    target = bpy.data.materials.new(f"{name} {skin}")
+    target.use_nodes = True
+    canvas = target.node_tree.nodes.new("ShaderNodeTexImage")
+    groups = _apart(low, fine, details)
+    for kind in kinds:
+        for material in everything:
+            _show_only(material, kind)
+        for material in everything:
+            _paint_on(material, images[kind])
+        canvas.image = images[kind]
+        for group, own in groups:
+            for other in low:
+                other.hide_render = other is not group
+            for other in list(fine.values()) + details:
+                other.hide_render = False
+            what = "NORMAL" if kind == "slope" else "EMIT"
+            if not own:
+                # These wear what they show, so nothing has to be looked for. The fine ones would lie in the same place.
+                for other in fine.values():
+                    other.hide_render = other.name in group["highs"]
+                _select([group], group)
+                bpy.ops.object.bake(type=what, use_selected_to_active=False, margin=margin * 2,
+                                    normal_space="TANGENT", use_clear=False)
+                continue
+            _dress(group, target)
+            target.node_tree.nodes.active = canvas
+            _select([*own, group], group)
+            far = 0.0015 + own[0]["far"]
+            bpy.ops.object.bake(type=what, use_selected_to_active=True, cage_extrusion=far,
+                                max_ray_distance=far * 2 + 0.004, margin=margin * 2, normal_space="TANGENT",
+                                use_clear=False)
+    for material in everything:
+        _show_only(material, None)
+    for part in low:
+        part.hide_render = False
+    return _final(target, canvas, images)
+
+
+def _apart(low, fine, details):
+    """Parts that can be painted in one go: those that wear nothing, and those that do and do not touch each other. `low`
+    holds the joined ones afterwards."""
+    by_owner = {}
+    for detail in details:
+        by_owner.setdefault(detail["on"], []).append(detail)
+    plain, sets = [], []
+    for part in low:
+        own = by_owner.get(part["high"], [])
+        fewer = len(part.data.polygons) < len(fine[part["high"]].data.polygons) * 0.45
+        if not own and not fewer:
+            plain.append(part)
+            continue
+        corners = [Vector(v) for other in [part, *own] for v in other.bound_box]
+        room = Vector((0.003 + max((other.get("out", 0.0) for other in own), default=0.0),) * 3)
+        near = (Vector(map(min, *corners)) - room, Vector(map(max, *corners)) + room)
+        for parts, sources, rooms in sets:
+            if all(any(near[1][i] < room[0][i] or near[0][i] > room[1][i] for i in range(3)) for room in rooms):
+                break
+        else:
+            parts, sources, rooms = [], [], []
+            sets.append((parts, sources, rooms))
+        parts.append(part)
+        sources.extend([fine[part["high"]], *own])
+        rooms.append(near)
+    groups = []
+    for parts, sources in [(plain, None)] * bool(plain) + [(parts, sources) for parts, sources, _ in sets]:
+        highs = [part["high"] for part in parts]
+        far = max((own.get("out", 0.0) for own in sources or []), default=0.0)
+        whole = join(parts)
+        whole["highs"] = highs
+        if sources:
+            # Blender starts anew for every object that it paints from, so they become one.
+            details[:] = [detail for detail in details if detail["on"] not in highs]
+            source = join(sources)
+            for own in highs:
+                fine.pop(own)
+            fine[source.name] = source
+            sources = [source]
+            source["far"] = far
+        groups.append((whole, sources))
+    low[:] = [group for group, _ in groups]
+    return groups
+
+
+def _paint_on(material, image):
+    """Bakes go to the picture in the active node of each material."""
+    nodes = material.node_tree.nodes
+    canvas = nodes.get("canvas") or nodes.new("ShaderNodeTexImage")
+    canvas.name, canvas.image = "canvas", image
+    nodes.active = canvas
+
+
+def _sticks_out(detail):
+    if detail.get("flat") or detail.get("sunk"):
+        return 0.0015
+    side = sorted(detail.dimensions)
+    return min(side[0] * 1.1, 0.03)
+
+
+def _show_only(material, kind):
+    """Makes one property of a material shine, so that it can be painted."""
+    tree = material.node_tree
+    surface, out = tree.nodes["surface"], tree.nodes["out"]
+    for node in [node for node in tree.nodes if node.name.startswith("only")]:
+        tree.nodes.remove(node)
+    if kind in (None, "slope"):
+        tree.links.new(surface.outputs[0], out.inputs["Surface"])
+        return
+
+    def put(socket, name):
+        source = surface.inputs[name]
+        if source.is_linked:
+            tree.links.new(source.links[0].from_socket, socket)
+        elif hasattr(source.default_value, "__len__"):
+            socket.default_value = source.default_value if name != "Emission Color" or material.get("glows") else (0, 0, 0, 1)
+        else:
+            socket.default_value = source.default_value
+
+    shine = tree.nodes.new("ShaderNodeEmission")
+    shine.name = "only"
+    if kind == "stuff":
+        mixed = tree.nodes.new("ShaderNodeCombineColor")
+        mixed.name = "only mixed"
+        room = tree.nodes.new("ShaderNodeAmbientOcclusion")
+        room.name, room.samples = "only room", 16
+        room.inputs["Distance"].default_value = 0.4
+        tree.links.new(room.outputs["AO"], mixed.inputs[0])
+        put(mixed.inputs[1], "Roughness")
+        put(mixed.inputs[2], "Metallic")
+        tree.links.new(mixed.outputs[0], shine.inputs["Color"])
+    else:
+        put(shine.inputs["Color"], "Base Color" if kind == "color" else "Emission Color")
+    tree.links.new(shine.outputs[0], out.inputs["Surface"])
+
+
+def _final(target, canvas, images):
+    """A plain material that glTF can hold."""
+    tree = target.node_tree
+    tree.nodes.remove(canvas)
+    surface = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+
+    def picture(kind):
+        node = tree.nodes.new("ShaderNodeTexImage")
+        node.image = images[kind]
+        images[kind].pack()
+        return node
+
+    tree.links.new(picture("color").outputs[0], surface.inputs["Base Color"])
+    split = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(picture("stuff").outputs[0], split.inputs[0])
+    tree.links.new(split.outputs[1], surface.inputs["Roughness"])
+    tree.links.new(split.outputs[2], surface.inputs["Metallic"])
+    room = bpy.data.node_groups.get("glTF Material Output")
+    if room is None:
+        room = bpy.data.node_groups.new("glTF Material Output", "ShaderNodeTree")
+        room.interface.new_socket("Occlusion", in_out="INPUT", socket_type="NodeSocketFloat")
+    more = tree.nodes.new("ShaderNodeGroup")
+    more.node_tree = room
+    tree.links.new(split.outputs[0], more.inputs["Occlusion"])
+    slope = tree.nodes.new("ShaderNodeNormalMap")
+    tree.links.new(picture("slope").outputs[0], slope.inputs["Color"])
+    tree.links.new(slope.outputs[0], surface.inputs["Normal"])
+    if "glow" in images:
+        tree.links.new(picture("glow").outputs[0], surface.inputs["Emission Color"])
+        surface.inputs["Emission Strength"].default_value = 6.0
+    return target
+
+
+def from_file(path):
+    """A file that a person made. Each collection becomes a model with its name, and so does a file without any. It keeps the
+    materials that glTF knows: pictures, or one colour. Collections whose name begins with _ stay out."""
+    bpy.ops.wm.open_mainfile(filepath=path)
+    scene = bpy.context.scene
+    groups = [(own.name, list(own.all_objects)) for own in scene.collection.children if not own.name.startswith("_")]
+    if not groups:
+        groups = [(os.path.splitext(os.path.basename(path))[0], list(scene.objects))]
+    for name, things in groups:
+        things = [thing for thing in things if thing.type in ("MESH", "CURVE", "ARMATURE", "EMPTY", "FONT")]
+        if not any(thing.type != "EMPTY" for thing in things):
+            continue
+        for thing in things:
+            thing.hide_set(False)
+        _select(things, things[0])
+        if QUICK:
+            _picture(name, [thing for thing in things if thing.type == "MESH"])
+            MADE.append((name, 0))
+            continue
+        bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, f"{name}.glb"), export_format="GLB", use_selection=True,
+                                  export_apply=True, export_yup=True)
+        MADE.append((name, 0))
+        print(f"ART {name}: {len(things)} objects from {os.path.basename(path)}")
+
+
+def _use_card(scene):
+    own = bpy.context.preferences.addons["cycles"].preferences
+    for kind in ("OPTIX", "CUDA", "HIP", "ONEAPI", "METAL"):
+        try:
+            own.compute_device_type = kind
+            own.get_devices()
+        except (TypeError, RuntimeError):
+            continue
+        cards = [device for device in own.devices if device.type == kind]
+        if cards:
+            for device in own.devices:
+                device.use = device.type == kind
+            scene.cycles.device = "GPU"
+            return
+    scene.cycles.device = "CPU"
+
+
+def _picture(name, parts):
+    """A look at the fine parts, from the front and from behind, as Blender shows them."""
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    _use_card(scene)
+    scene.cycles.samples, scene.cycles.use_denoising = 64, True
+    scene.render.resolution_x, scene.render.resolution_y = 1100, 800
+    corners = [part.matrix_world @ Vector(corner) for part in parts for corner in part.bound_box]
+    low = Vector(map(min, *corners))
+    high = Vector(map(max, *corners))
+    middle, reach = (low + high) / 2, (high - low).length / 2
+    world = scene.world or bpy.data.worlds.new("world")
+    scene.world = world
+    world.use_nodes = True
+    ground = world.node_tree.nodes.get("Background") or world.node_tree.nodes.new("ShaderNodeBackground")
+    ground.inputs[0].default_value, ground.inputs[1].default_value = (0.55, 0.6, 0.7, 1), 0.5
+    for way, strong, size in (((-0.6, 1.6, -1.2), 260, 1.2), ((1.6, 0.5, -0.3), 90, 1.6), ((0.4, 1.0, 1.5), 200, 0.8)):
+        lamp = bpy.data.lights.new("lamp", "AREA")
+        lamp.energy, lamp.size = strong * reach * reach, size * reach
+        holder = bpy.data.objects.new("lamp", lamp)
+        holder.location = middle + Vector(way).normalized() * reach * 3
+        holder.rotation_euler = (-Vector(way)).to_track_quat("-Z", "Y").to_euler()
+        scene.collection.objects.link(holder)
+    eye = bpy.data.cameras.new("eye")
+    eye.lens = 60
+    holder = bpy.data.objects.new("eye", eye)
+    scene.collection.objects.link(holder)
+    scene.camera = holder
+    for side, way in (("front", (0.7, 0.45, -1)), ("back", (-0.8, 0.5, 1))):
+        holder.location = middle + Vector(way).normalized() * reach * 3.9
+        back = Vector(way).normalized()
+        right = Vector((0, 1, 0)).cross(back).normalized()
+        holder.matrix_world = Matrix.Translation(holder.location) @ Matrix((right, back.cross(right), back)).transposed().to_4x4()
+        scene.render.filepath = os.path.join(OUT, f"{name}-{side}.png")
+        bpy.ops.render.render(write_still=True)
+    print(f"ART {name}: {len(parts)} parts, {_count(parts)} triangles before baking")

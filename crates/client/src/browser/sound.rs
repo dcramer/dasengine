@@ -1,11 +1,12 @@
 //! Plays what the game asks for. Runs on the page thread, because browsers allow sound nowhere else.
 
 use super::Fallible;
+use crate::page::NEAR;
 use das_math::Random;
+use das_sound::{Echo, arrives, highest};
 use std::collections::HashMap;
-use wasm_bindgen::JsCast;
 use web_sys::{
-    AudioBuffer, AudioBufferSourceNode, AudioContext, BiquadFilterNode, BiquadFilterType, ConvolverNode,
+    AnalyserNode, AudioBuffer, AudioBufferSourceNode, AudioContext, BiquadFilterNode, BiquadFilterType,
     GainNode, PannerNode, PanningModelType,
 };
 
@@ -17,23 +18,34 @@ struct Voice {
     filter: BiquadFilterNode,
     gain: GainNode,
     panner: PannerNode,
+    /// How much of it goes to the walls.
+    walls: GainNode,
 }
 
 struct Out {
     context: AudioContext,
     /// Everything goes through this one, which is also the volume.
     all: GainNode,
+    /// Hears what the player hears, for those who cannot: tools and tests.
+    meter: AnalyserNode,
+    /// The loudest since the last report, and how many sounds began.
+    heard: (f32, u32),
+    /// What goes to the walls, and how loud each kind of room answers.
     echo: GainNode,
+    rooms: Vec<GainNode>,
     /// All notes go through this one, past the room and past directions.
     music: GainNode,
-    buffers: Vec<AudioBuffer>,
+    /// All takes of each sound, and which one was played last.
+    buffers: Vec<(Vec<AudioBuffer>, usize)>,
+    random: Random,
     looping: HashMap<u32, Voice>,
 }
 
 #[derive(Default)]
 pub struct Speaker {
     /// Kept until the player clicks. Before that, browsers stay silent.
-    waiting: Vec<(Vec<f32>, bool)>,
+    waiting: Vec<(usize, Vec<f32>)>,
+    room: [f32; 4],
     out: Option<Out>,
     volume: f32,
     music: f32,
@@ -44,13 +56,15 @@ impl Speaker {
         Self { volume: 0.7, music: 0.7, ..Self::default() }
     }
 
-    pub fn add(&mut self, samples: Vec<f32>, loops: bool) -> Fallible {
-        if let Some(out) = &mut self.out {
-            let buffer = out.buffer(&samples)?;
-            out.buffers.push(buffer);
+    /// One more take of a sound. They come in any order.
+    pub fn add(&mut self, sound: usize, samples: Vec<f32>) -> Fallible {
+        match &mut self.out {
+            Some(out) => out.add(sound, &samples),
+            None => {
+                self.waiting.push((sound, samples));
+                Ok(())
+            }
         }
-        self.waiting.push((samples, loops));
-        Ok(())
     }
 
     pub fn volume(&mut self, volume: f32) {
@@ -85,26 +99,74 @@ impl Speaker {
         limit.release().set_value(0.18);
         all.connect_with_audio_node(&limit)?;
         limit.connect_with_audio_node(&context.destination())?;
+        let meter = context.create_analyser()?;
+        meter.set_fft_size(2048);
+        limit.connect_with_audio_node(&meter)?;
         let echo = context.create_gain()?;
-        let room: ConvolverNode = context.create_convolver()?;
-        room.set_buffer(Some(&room_of(&context)?));
-        echo.connect_with_audio_node(&room)?;
-        room.connect_with_audio_node(&all)?;
+        let mut rooms = Vec::new();
+        for (kind, share) in Echo::ALL.into_iter().zip(self.room) {
+            let walls = context.create_convolver()?;
+            // They are all as strong already.
+            walls.set_normalize(false);
+            let rate = context.sample_rate();
+            let ears = kind.samples(rate);
+            let buffer = context.create_buffer(2, ears[0].len().max(1) as u32, rate)?;
+            for (ear, samples) in ears.iter().enumerate() {
+                buffer.copy_to_channel(samples, ear as i32)?;
+            }
+            walls.set_buffer(Some(&buffer));
+            let loud = context.create_gain()?;
+            loud.gain().set_value(share);
+            echo.connect_with_audio_node(&walls)?;
+            walls.connect_with_audio_node(&loud)?;
+            loud.connect_with_audio_node(&all)?;
+            rooms.push(loud);
+        }
         let music = context.create_gain()?;
         music.gain().set_value(self.music * self.music);
         music.connect_with_audio_node(&all)?;
-        let mut out = Out { context, all, echo, music, buffers: Vec::new(), looping: HashMap::new() };
-        for (samples, _) in &self.waiting {
-            let buffer = out.buffer(samples)?;
-            out.buffers.push(buffer);
+        let mut out = Out {
+            context,
+            all,
+            meter,
+            heard: (0.0, 0),
+            echo,
+            rooms,
+            music,
+            buffers: Vec::new(),
+            random: Random::new(5),
+            looping: HashMap::new(),
+        };
+        for (sound, samples) in self.waiting.drain(..) {
+            out.add(sound, &samples)?;
         }
         self.out = Some(out);
         Ok(())
     }
 
+    /// Listens for a moment. Called often.
+    pub fn listen(&mut self) {
+        if let Some(out) = &mut self.out {
+            let mut now = [0.0_f32; 2048];
+            out.meter.get_float_time_domain_data(&mut now);
+            out.heard.0 = now.iter().fold(out.heard.0, |most, s| most.max(s.abs()));
+        }
+    }
+
+    /// What was heard since the last time, in words.
+    pub fn report(&mut self) -> String {
+        let Some(out) = &mut self.out else { return "no sound before the first click".to_owned() };
+        let (most, count) = std::mem::take(&mut out.heard);
+        let made: usize = out.buffers.iter().map(|(takes, _)| takes.len()).sum();
+        let loud =
+            if most > 1e-5 { format!("{:.0} dB at most", 20.0 * most.log10()) } else { "silence".to_owned() };
+        let room = self.room.map(|share| format!("{share:.2}")).join(" ");
+        format!("sound: {count} began, {loud}, {made} takes made, echo {room}")
+    }
+
     /// Seven numbers for each sound. See `Heard::numbers`.
     pub fn play(&mut self, plays: &[f32]) -> Fallible {
-        let Some(out) = &self.out else { return Ok(()) };
+        let Some(out) = &mut self.out else { return Ok(()) };
         let mut plays: Vec<&[f32; 7]> = plays.as_chunks().0.iter().collect();
         plays.sort_by(|a, b| b[4].total_cmp(&a[4]));
         for play in plays.into_iter().take(MOST_AT_ONCE) {
@@ -115,15 +177,15 @@ impl Speaker {
 
     /// Four numbers for each note: sound, loudness, pitch, and seconds from now. The browser starts them on the sample.
     pub fn play_notes(&mut self, notes: &[f32]) -> Fallible {
-        let Some(out) = &self.out else { return Ok(()) };
+        let Some(out) = &mut self.out else { return Ok(()) };
         // While the browser holds all sound back, its clock stands, and everything would come at once later.
         if out.context.state() != web_sys::AudioContextState::Running {
             return Ok(());
         }
         for [sound, loud, pitch, after] in notes.as_chunks().0 {
-            let buffer = out.buffers.get(*sound as usize).ok_or("there is no such sound")?;
+            let Some(buffer) = out.next_take(*sound as usize) else { continue };
             let source = out.context.create_buffer_source()?;
-            source.set_buffer(Some(buffer));
+            source.set_buffer(Some(&buffer));
             source.playback_rate().set_value(*pitch);
             let gain = out.context.create_gain()?;
             gain.gain().set_value(*loud);
@@ -153,26 +215,36 @@ impl Speaker {
                 let soon = out.context.current_time();
                 voice.gain.gain().set_target_at_time(play[4], soon, 0.08)?;
                 voice.source.playback_rate().set_target_at_time(play[5], soon, 0.05)?;
-                voice.filter.frequency().set_target_at_time(cut(play[6]), soon, 0.08)?;
+                voice.filter.frequency().set_target_at_time(highest(play[6], metres(play)), soon, 0.08)?;
+                voice.walls.gain().set_target_at_time(to_walls(metres(play)), soon, 0.08)?;
                 place(&voice.panner, play);
-            } else {
-                let voice = out.voice(play, true)?;
+            } else if let Some(voice) = out.voice(play, true)? {
                 out.looping.insert(id, voice);
             }
         }
         Ok(())
     }
 
-    pub fn echo(&self, amount: f32) {
+    /// How much of each [`Echo`] is heard here.
+    pub fn room(&mut self, mix: &[f32]) {
+        for (own, new) in self.room.iter_mut().zip(mix) {
+            *own = *new;
+        }
         if let Some(out) = &self.out {
-            let _ = out.echo.gain().set_target_at_time(amount, out.context.current_time(), 0.3);
+            for (room, share) in out.rooms.iter().zip(self.room) {
+                let _ = room.gain().set_target_at_time(share, out.context.current_time(), 0.15);
+            }
         }
     }
 }
 
-/// Walls take the high parts first.
-fn cut(dull: f32) -> f32 {
-    18_000.0 * das_math::exp(-dull.clamp(0.0, 1.0) * 3.6)
+fn metres(play: &[f32]) -> f32 {
+    (play[1] * play[1] + play[2] * play[2] + play[3] * play[3]).sqrt()
+}
+
+/// The way to the ear takes more from a sound than the way to all walls, so what is far away is mostly echo.
+fn to_walls(metres: f32) -> f32 {
+    (NEAR + metres) / (NEAR + metres * 0.45)
 }
 
 fn place(panner: &PannerNode, play: &[f32]) {
@@ -189,22 +261,36 @@ fn place(panner: &PannerNode, play: &[f32]) {
 }
 
 impl Out {
-    fn buffer(&self, samples: &[f32]) -> Fallible<AudioBuffer> {
+    fn add(&mut self, sound: usize, samples: &[f32]) -> Fallible {
         let buffer = self.context.create_buffer(1, samples.len().max(1) as u32, das_sound::RATE as f32)?;
         buffer.copy_to_channel(samples, 0)?;
-        Ok(buffer)
+        if self.buffers.len() <= sound {
+            self.buffers.resize_with(sound + 1, Default::default);
+        }
+        self.buffers[sound].0.push(buffer);
+        Ok(())
     }
 
-    fn voice(&self, play: &[f32], loops: bool) -> Fallible<Voice> {
+    /// Never the same take twice in a row, if there are more. `None` while none is made yet.
+    fn next_take(&mut self, sound: usize) -> Option<AudioBuffer> {
+        let (takes, last) = self.buffers.get_mut(sound)?;
+        if takes.len() > 1 {
+            *last = (*last + 1 + self.random.below(takes.len() as u32 - 1) as usize) % takes.len();
+        }
+        takes.get(*last).cloned()
+    }
+
+    fn voice(&mut self, play: &[f32], loops: bool) -> Fallible<Option<Voice>> {
+        let Some(buffer) = self.next_take(play[0] as usize) else { return Ok(None) };
         let context = &self.context;
-        let buffer = self.buffers.get(play[0] as usize).ok_or("there is no such sound")?;
+        let metres = metres(play);
         let source = context.create_buffer_source()?;
-        source.set_buffer(Some(buffer));
+        source.set_buffer(Some(&buffer));
         source.set_loop(loops);
         source.playback_rate().set_value(play[5]);
         let filter = context.create_biquad_filter()?;
         filter.set_type(BiquadFilterType::Lowpass);
-        filter.frequency().set_value(cut(play[6]));
+        filter.frequency().set_value(highest(play[6], metres));
         let gain = context.create_gain()?;
         gain.gain().set_value(play[4]);
         let panner = context.create_panner()?;
@@ -219,31 +305,14 @@ impl Out {
         filter.connect_with_audio_node(&gain)?;
         gain.connect_with_audio_node(&panner)?;
         panner.connect_with_audio_node(&self.all)?;
-        gain.connect_with_audio_node(&self.echo)?;
-        source.start()?;
-        Ok(Voice { source, filter, gain, panner })
+        self.heard.1 += 1;
+        let walls = context.create_gain()?;
+        walls.gain().set_value(to_walls(metres));
+        gain.connect_with_audio_node(&walls)?;
+        walls.connect_with_audio_node(&self.echo)?;
+        // One sees a far explosion before one hears it.
+        let late = if loops { 0.0 } else { arrives(metres) };
+        source.start_with_when(context.current_time() + f64::from(late))?;
+        Ok(Some(Voice { source, filter, gain, panner, walls }))
     }
-}
-
-/// What a hard room of middle size gives back: noise that dies away, and duller all the time.
-fn room_of(context: &AudioContext) -> Fallible<AudioBuffer> {
-    let rate = context.sample_rate();
-    let count = (rate * 1.3) as usize;
-    let buffer = context.create_buffer(2, count as u32, rate)?;
-    let mut random = Random::new(11);
-    for ear in 0..2 {
-        let mut last = 0.0;
-        let samples: Vec<f32> = (0..count)
-            .map(|i| {
-                let time = i as f32 / rate;
-                let keep = 0.35 + 0.6 * (time / 1.3).min(1.0);
-                last = last * keep + random.between(-1.0, 1.0) * (1.0 - keep);
-                let begins = (time * 60.0).min(1.0);
-                last * das_math::exp(-time * 4.8) * begins * 0.5
-            })
-            .collect();
-        buffer.copy_to_channel(&samples, ear)?;
-    }
-    let _: &wasm_bindgen::JsValue = buffer.unchecked_ref();
-    Ok(buffer)
 }

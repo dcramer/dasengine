@@ -2,7 +2,7 @@
 
 use crate::{
     figures::{blow, turn_of},
-    kit::{Kit, Part, draw},
+    kit::{Kit, Part},
 };
 use das_combat::Arms;
 use das_math::{Quat, Vec3, sin};
@@ -184,15 +184,8 @@ impl Hands {
         pose.shift(rig, tool.part.bone("clip"), clip);
         pose.shift(rig, tool.part.bone("bolt"), bolt);
         (self.muzzle, self.shell) = (at + turn.turn(spot("muzzle")), at + turn.turn(spot("shell")));
-        let body = Body {
-            id: GUN,
-            casts: false,
-            mesh: tool.part.loaded.mesh,
-            at: eye.turn(at),
-            turn: eye * turn,
-            ..Body::default()
-        };
-        draw(scene, body, pose.bones(rig));
+        let body = Body { id: GUN, casts: false, at: eye.turn(at), turn: eye * turn, ..Body::default() };
+        tool.part.loaded.show(scene, body, pose.bones(rig));
 
         // The arms' model stands so that its shoulders are below and beside the eye.
         let own = Vec3::new(0.0, -1.74, -0.04);
@@ -207,15 +200,8 @@ impl Hands {
         let palms = [part.spot("palm.r"), part.spot("palm.l")];
         pose.reach(rig, [bone("arm.r"), bone("fore.r")], palms[0], right, Vec3::new(0.9, -1.0, 0.3));
         pose.reach(rig, [bone("arm.l"), bone("fore.l")], palms[1], other, Vec3::new(-0.9, -1.0, 0.1));
-        let body = Body {
-            id: HANDS,
-            casts: false,
-            mesh: part.loaded.mesh,
-            at: eye.turn(own),
-            turn: eye,
-            ..Body::default()
-        };
-        draw(scene, body, pose.bones(rig));
+        let body = Body { id: HANDS, casts: false, at: eye.turn(own), turn: eye, ..Body::default() };
+        part.loaded.show(scene, body, pose.bones(rig));
     }
 
     fn draw_claws(&mut self, part: &Part, kind: u32, eye: Quat, scene: &mut Scene) {
@@ -239,15 +225,8 @@ impl Hands {
             pose.reach(rig, [upper, lower], tip, goal, Vec3::new(sign * 0.6, 1.0, 0.2));
         }
         self.muzzle = Vec3::new(0.0, -0.12, -0.45);
-        let body = Body {
-            id: HANDS,
-            casts: false,
-            mesh: part.loaded.mesh,
-            at: eye.turn(own),
-            turn: eye,
-            ..Body::default()
-        };
-        draw(scene, body, pose.bones(rig));
+        let body = Body { id: HANDS, casts: false, at: eye.turn(own), turn: eye, ..Body::default() };
+        part.loaded.show(scene, body, pose.bones(rig));
     }
 
     fn draw_fists(&mut self, part: &Part, eye: Quat, scene: &mut Scene) {
@@ -271,14 +250,7 @@ impl Hands {
             pose.reach(rig, [arm, fore], fist, goal, Vec3::new(sign, 0.1, 0.4));
         }
         self.muzzle = Vec3::new(0.0, -0.2, -0.8);
-        let body = Body {
-            id: HANDS,
-            casts: false,
-            mesh: part.loaded.mesh,
-            at: eye.turn(own),
-            turn: eye,
-            ..Body::default()
-        };
-        draw(scene, body, pose.bones(rig));
+        let body = Body { id: HANDS, casts: false, at: eye.turn(own), turn: eye, ..Body::default() };
+        part.loaded.show(scene, body, pose.bones(rig));
     }
 }

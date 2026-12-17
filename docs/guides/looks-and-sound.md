@@ -20,6 +20,21 @@ Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough
 that is off by less than a pixel. So there is no distance to choose, and a level that changes cannot be seen. `cargo das shot
 model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has.
 
+## People
+
+`parts/figures` makes a body of anybody who walks. Feet stay where they stand, also on slopes and stairs, hips dip, arms swing,
+and the head looks where the eyes look. People can also work with their hands, ride and float. It needs no recorded movements,
+and fits every model with the right bones: its first page lists them, and an error names the one that is missing. Copy
+`games/farreach/client/models/suit.model` to begin.
+
+```rust games/farreach/client/src/people.rs
+let bones = self.figures.show(&self.build, who, &Now { spot, walker, act }, seconds, ground);
+let faces = self.figures.turn(who).unwrap_or(spot.turn);
+let turn = turn * spot.turn.inverse() * faces;
+let body = Body { id: who.to_bits(), at, turn, tint: suit.color, ..Body::default() };
+self.loaded.show(scene, body, bones);
+```
+
 ## Materials in layers
 
 A `paint` line of a model can name a pattern, such as `concrete`, or a material in layers, such as `hull` or `mossy`. In those,
@@ -111,13 +126,38 @@ ring for 0.4 loud 0.25 fade 10 from 880
 ring at 0.07 for 0.5 loud 0.2 fade 8 from 1320
 ```
 
-Each line is a layer. `crates/sound/src/lib.rs` lists all words. The view loads them once and plays them by name:
+Each line is a layer. `tone`, `noise` and `ring` are for machines, menus and music. For everything that one could touch, use the kinds that follow how things really sound:
+
+| Kind | For | Choices |
+|---|---|---|
+| `struck` | One thing hits another | `stuff`, `size` in metres, `hard` from 0 to 1, `many` bounces |
+| `grains` | Debris, gravel, shards | the same, `many` pieces, `rough` for all at the beginning |
+| `scrape` | Sliding, bolts, zips | `stuff`, `size`, `hard`, `rough` for how much it catches |
+| `blast` | Shots and explosions | `size`: 0.1 pistol, 0.2 rifle, 1 grenade, 3 and more a ship |
+| `voice` | Creatures and people | `from` and `to` a pitch, `size` (1 is a person), `mouth 0.2 0.8`, `rough` for a growl |
+| `air` | Wind, steam, engines, water | `from` a pitch, `rough` for gusts |
+
+`stuff` is steel, sheet, glass, wood, plastic, stone, concrete, earth, flesh or bone. A sound with `vary` has four different takes, and never plays the same one twice in a row.
+
+**Listen to them:** `cargo das hear games/NAME/client/sounds/NAME.sounds` makes a page with a button for each sound, and pictures and numbers for agents, who cannot hear. While a game runs, the last of its numbers says how loud it was and how it echoed.
+
+`crates/sound/src/lib.rs` lists all words. The view loads them once and plays them by name:
 
 ```rust games/blank/client/src/lib.rs
 page.play("gather", Heard { pitch, ..Heard::from(eye.turn.inverse().turn(at)) });
 ```
 
 For what goes on, such as an engine, write `loop` after the name in the text: `sound hum loop`. Then call `page.keep_playing(id, "hum", heard)` in every picture for as long as it should be heard. The `id` is any number that tells two engines apart.
+
+## Rooms, walls and distance
+
+The part `das_ears` looks around with a few rays, so a cabin, a hall and a plain sound as large as they are:
+
+```rust games/farreach/client/src/lib.rs
+page.room(self.ears.listen(world, space, eye, now, solid));
+```
+
+Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. The engine lets far sounds arrive later, and takes away their high parts.
 
 ## Music that follows the game
 

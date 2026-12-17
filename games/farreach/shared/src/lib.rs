@@ -41,6 +41,11 @@ component! {
         up: f32 = 0.0,
     }
 
+    /// Somebody in a suit, for the picture. The colour goes over its light parts.
+    pub struct Suit: nearby {
+        color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
+    }
+
     /// The lamp on someone's helmet is on.
     pub struct SuitLamp: nearby {}
 
@@ -275,6 +280,7 @@ impl Game for Farreach {
         tale::register(world);
         world.register::<Pilot>();
         world.register::<Helm>();
+        world.register::<Suit>();
         world.register::<SuitLamp>();
         world.register::<Star>();
         world.register::<Jump>();

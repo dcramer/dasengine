@@ -32,6 +32,9 @@ cargo das shot model=path/to/a.model    draw a model from four sides. No game ne
 cargo das shot ground=path/to/a.ground  draw ground from a recipe: standing, from a hill, from high up and from space
 cargo das shot plants=a.ground which=1   draw what grows there: close, others of its kind, its levels, near to far
 cargo das import a.pack b/model.gltf     bring in models and pictures from other programs, as one file for a game
+cargo das art a.pack art/crate.py         make models with Blender from short scripts, and put them into a file
+cargo das art look art/crate.py          only two pictures of it, in a fraction of the time
+cargo das hear a.sounds [name]          a page to listen to sounds, and a picture of each for agents
 cargo das shot materials=all    draw every material in layers, or only some: materials=hull,mossy
 cargo das shot marks=all        draw every kind of mark on a wall
 cargo das shot specks=all       draw sparks, dust, embers and more. time=0.4 is how long after the start
@@ -80,6 +83,8 @@ fn main() -> ExitCode {
         Some(world) if world.starts_with('@') => done(play::command(port(), &args.join(" "))),
         Some("shot") => done(play::shot(&root(), port(), &args[1..])),
         Some("import") => done(play::import(&root(), &args[1..])),
+        Some("hear") => done(play::hear(&root(), &args[1..])),
+        Some("art") => done(play::art(&root(), &args[1..])),
         _ => {
             println!("{USE}");
             return ExitCode::SUCCESS;

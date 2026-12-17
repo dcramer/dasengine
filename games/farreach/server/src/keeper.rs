@@ -11,7 +11,7 @@ use das_physics::{Collider, form, layer};
 use das_place::Spot;
 use das_stories::{News, Talking, answer, begin, stop, tell};
 use farreach_shared::{
-    Noise, Note, Ordered, noise,
+    Noise, Note, Ordered, Suit, noise,
     tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner, value, within_reach},
     why,
 };
@@ -29,15 +29,7 @@ pub fn settle(world: &mut World, station: Entity) {
         // Towards where people arrive.
         turn: Quat::around(Vec3::Y, -std::f32::consts::FRAC_PI_2),
     };
-    let look = Shape {
-        size,
-        middle,
-        rounding: 0.35,
-        color: Vec3::new(0.80, 0.42, 0.12),
-        roughness: 0.6,
-        material: material::CLOTH,
-        ..Shape::default()
-    };
+    let look = Suit { color: Vec3::new(1.0, 0.60, 0.30) };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::SOLID };
     world.spawn((spot(-4.6, 0.5, -1.0), look, body, Keeper {}));
     let size = Vec3::new(2.0, 0.9, 0.8);

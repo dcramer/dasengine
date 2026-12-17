@@ -1,5 +1,6 @@
+use das_math::{Quat, Vec3};
 use das_model::{Model, layers::Materials};
-use das_render::{Mesh, MeshId, Pack, Packed};
+use das_render::{Body, Mesh, MeshId, Pack, Packed, Scene, bone};
 
 /// How much coarser a model is while a better one is made.
 const COARSE: f32 = 3.5;
@@ -10,11 +11,50 @@ pub(crate) fn whole(model: &Model, coarse: f32) -> Packed {
 }
 
 /// A model that was handed to the graphics card.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Loaded {
     pub model: Model,
     /// It has all of its levels of detail, and the renderer takes the one that is fine enough.
     pub mesh: MeshId,
+    worn: Option<(Pack, String)>,
+}
+
+impl Loaded {
+    /// It looks like this shape of a file from now on, as soon as that has arrived. Its bones and spots stay those of the
+    /// model text, so everything that moves it goes on as before. `cargo das art` makes such shapes, with bones of the
+    /// same names.
+    pub fn wear(&mut self, pack: &Pack, shape: &str) {
+        self.worn = Some((pack.clone(), shape.to_owned()));
+    }
+
+    /// Adds it to the picture. `bones` are those of the model text, from `Pose::bones`. Without any it is stiff.
+    pub fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>) {
+        let first = scene.bones.len() as u32;
+        scene.bones.extend(bones.into_iter().map(|(turn, shift)| bone(turn, shift)));
+        let worn = self
+            .worn
+            .as_ref()
+            .and_then(|(pack, shape)| Some((pack.mesh(shape, body.at.length())?, pack.moving(shape)?)));
+        let mesh = match worn {
+            Some((mesh, moving)) => {
+                // The file has its own order of bones.
+                let own = scene.bones.split_off(first as usize);
+                let of = |name: &str| self.model.bone(name).and_then(|number| own.get(number)).copied();
+                #[cfg(fault = "worn_bones_keep_their_old_order")]
+                let of = |name: &str| {
+                    own.get(moving.bones.iter().position(|bone| bone.name == name).unwrap_or(0)).copied()
+                };
+                if !own.is_empty() {
+                    scene.bones.extend(
+                        moving.bones.iter().map(|one| of(&one.name).unwrap_or(bone(Quat::NONE, Vec3::ZERO))),
+                    );
+                }
+                mesh
+            }
+            None => self.mesh,
+        };
+        scene.bodies.push(Body { mesh, bones: first..scene.bones.len() as u32, ..body });
+    }
 }
 
 /// Takes a game's models when it starts. In the browser a coarse version is there at once, and other threads
@@ -54,7 +94,7 @@ impl<'a> Models<'a> {
         if !self.now {
             self.unfinished.push((mesh, text.to_owned()));
         }
-        Ok(Loaded { model, mesh })
+        Ok(Loaded { model, mesh, worn: None })
     }
 
     /// A file of imported models, which `cargo das import` made: `client/assets/NAME.pack` of the game. It arrives bit

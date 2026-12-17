@@ -1,9 +1,10 @@
 use das_math::Vec3;
+pub use das_sound::Room;
 use das_sound::{Music, Piece, Sound};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Metres at which a sound is half as loud as right at the ear.
-const NEAR: f32 = 5.0;
+pub(crate) const NEAR: f32 = 5.0;
 /// Quieter than this is not worth playing.
 const FAINT: f32 = 0.004;
 /// Captions only tell of what one would really notice.
@@ -41,6 +42,16 @@ impl Heard {
         let loud = self.loud * NEAR / (NEAR + at.length());
         [sound as f32, at.x, at.y, at.z, loud, self.pitch, self.dull]
     }
+}
+
+/// One take of a sound, which a helper has to make. Only browsers have helpers.
+#[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+pub(crate) struct Take {
+    pub number: usize,
+    pub take: usize,
+    pub name: String,
+    /// All sounds of that text.
+    pub text: Arc<str>,
 }
 
 /// The page around the picture: words and bars, menus, and sound.
@@ -84,7 +95,7 @@ pub struct Page {
     values: BTreeMap<String, String>,
     pub(crate) changed: Vec<(String, String)>,
     names: BTreeMap<String, (usize, f32)>,
-    pub(crate) sounds: Vec<(Vec<f32>, bool)>,
+    pub(crate) sounds: Vec<Take>,
     pub(crate) plays: Vec<f32>,
     /// Four numbers for each note: sound, loudness, pitch, and seconds from now.
     pub(crate) notes: Vec<f32>,
@@ -98,7 +109,7 @@ pub struct Page {
     pub(crate) mouse_free: bool,
     /// Other languages, as their text. The page thread reads it again.
     pub(crate) words: String,
-    pub(crate) echo: f32,
+    pub(crate) room: Room,
     turn: u32,
 }
 
@@ -139,18 +150,27 @@ impl Page {
         self.mouse_free = free;
     }
 
-    /// How much the walls throw back, from 0 to 1.
-    pub fn echo(&mut self, amount: f32) {
-        self.echo = amount.clamp(0.0, 1.0);
+    /// What is around the ear, which decides how it echoes. `das_ears` measures it.
+    pub fn room(&mut self, room: Room) {
+        self.room = room;
     }
 
     /// Makes the sounds that a text describes. Call it once, when the game starts.
     pub fn load_sounds(&mut self, text: &str) -> Result<(), String> {
+        let all: Arc<str> = text.into();
         for sound in Sound::read(text)? {
-            self.names.insert(sound.name.clone(), (self.names.len(), sound.vary));
-            self.sounds.push((sound.samples(), sound.loops));
-            self.says.push(sound.says);
+            let number = self.names.len();
+            self.names.insert(sound.name.clone(), (number, sound.vary));
+            self.says.push(sound.says.clone());
+            self.sounds.extend((0..sound.takes()).map(|take| Take {
+                number,
+                take,
+                name: sound.name.clone(),
+                text: all.clone(),
+            }));
         }
+        // One take of everything first, so that there is something to hear soon.
+        self.sounds.sort_by_key(|take| (take.take, take.number));
         Ok(())
     }
 

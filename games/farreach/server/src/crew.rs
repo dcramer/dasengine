@@ -1,7 +1,6 @@
 //! The crew of the station. Each has a routine, see `story/farreach.routines`.
 
 use das_entity::{Entity, World};
-use das_game::{Shape, material};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, walk_all};
 use das_paths::Walkable;
@@ -9,7 +8,7 @@ use das_physics::{Collider, form, layer};
 use das_place::Spot;
 use das_residents::{Now, Post, Resident, live};
 use farreach_shared::{
-    Pilot,
+    Pilot, Suit,
     tale::{Crew, ROUTINES},
 };
 
@@ -46,20 +45,12 @@ pub fn settle(world: &mut World, station: Entity) {
             Post { kind, ..Post::default() },
         ));
     }
-    let colors = [Vec3::new(0.20, 0.36, 0.44), Vec3::new(0.62, 0.55, 0.20), Vec3::new(0.24, 0.42, 0.26)];
+    let colors = [Vec3::new(0.55, 0.78, 0.92), Vec3::new(1.0, 0.86, 0.45), Vec3::new(0.62, 0.86, 0.62)];
     for (i, color) in colors.into_iter().enumerate() {
         let legs = Legs { walk: 1.5, ..Legs::default() };
         let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
         let middle = Vec3::Y * (legs.height / 2.0);
-        let shape = Shape {
-            size,
-            middle,
-            rounding: legs.radius,
-            color,
-            roughness: 0.6,
-            material: material::CLOTH,
-            ..Shape::default()
-        };
+        let shape = Suit { color };
         world.spawn((
             Spot { at: DVec3::new(5.0 + i as f64, 0.5, 5.5), place: station, ..Spot::default() },
             Walker::default(),

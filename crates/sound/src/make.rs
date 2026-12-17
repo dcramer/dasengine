@@ -1,4 +1,4 @@
-use crate::{Kind, Layer, RATE, Shape, Sound};
+use crate::{Kind, Layer, RATE, Shape, Sound, natural};
 use das_math::{Random, exp, powf, sin, tan};
 use std::f32::consts::{PI, TAU};
 
@@ -37,13 +37,24 @@ fn between([from, to]: [f32; 2], part: f32) -> f32 {
     }
 }
 
-fn add(layer: &Layer, seed: u64, out: &mut [f32]) {
+/// `thing` is the same for all takes: it is one bell, struck in different ways.
+fn add(layer: &Layer, thing: u64, seed: u64, out: &mut [f32]) {
     let rate = RATE as f32;
     let start = (layer.at * rate) as usize;
     let count = (layer.lasts * rate) as usize;
     let mut random = Random::new(seed);
     let (mut low, mut low2, mut high) = (Filter::default(), Filter::default(), Filter::default());
     let mut phase = 0.0_f32;
+    let mut own = Random::new(thing);
+    let natural = match layer.kind {
+        Kind::Struck => natural::struck(layer, count, &mut own, &mut random),
+        Kind::Grains => natural::grains(layer, count, &mut own, &mut random),
+        Kind::Scrape => natural::scrape(layer, count, &mut own, &mut random),
+        Kind::Blast => natural::blast(layer, count, &mut random),
+        Kind::Voice => natural::voice(layer, count, &mut random),
+        Kind::Air => natural::air(layer, count, &mut random),
+        Kind::Tone(_) | Kind::Noise | Kind::Ring => Vec::new(),
+    };
     let mut phases = METAL.map(|_| random.unit());
     for i in 0..count.min(out.len().saturating_sub(start)) {
         let time = i as f32 / rate;
@@ -53,6 +64,7 @@ fn add(layer: &Layer, seed: u64, out: &mut [f32]) {
         phase = (phase + pitch / rate).fract();
         let mut value = match layer.kind {
             Kind::Noise => random.between(-1.0, 1.0),
+            Kind::Struck | Kind::Grains | Kind::Scrape | Kind::Blast | Kind::Voice | Kind::Air => natural[i],
             Kind::Tone(Shape::Sine) => sin(phase * TAU),
             Kind::Tone(Shape::Triangle) => (phase * 4.0 - 2.0).abs() - 1.0,
             Kind::Tone(Shape::Saw) => phase * 2.0 - 1.0,
@@ -96,14 +108,25 @@ fn add(layer: &Layer, seed: u64, out: &mut [f32]) {
     }
 }
 
-pub fn make(sound: &Sound) -> Vec<f32> {
+pub fn make(sound: &Sound, take: usize) -> Vec<f32> {
     let long = sound.layers.iter().map(|layer| layer.at + layer.lasts).fold(0.0, f32::max);
     let mut out = vec![0.0; (long * RATE as f32) as usize + 1];
     // The name decides the noise, so that a sound stays the same when others are added before it.
     let name =
         sound.name.bytes().fold(7_u64, |sum, byte| sum.wrapping_mul(1_099_511_628_211) ^ u64::from(byte));
     for (i, layer) in sound.layers.iter().enumerate() {
-        add(layer, name.wrapping_add(i as u64 * 977), &mut out);
+        let thing = name.wrapping_add(i as u64 * 977);
+        let seed = thing.wrapping_add(take as u64 * 0x9E37_79B9_7F4A_7C15);
+        // People and machines never do the same twice, not even as loud and as soon.
+        let mut human = Random::new(seed ^ 0x55);
+        let mut own = *layer;
+        if take > 0 {
+            own.loud *= human.between(0.86, 1.08);
+            own.at *= human.between(0.92, 1.10);
+            own.size *= human.between(0.985, 1.015);
+            own.hard = (own.hard * human.between(0.92, 1.06)).min(1.0);
+        }
+        add(&own, thing, seed, &mut out);
     }
     #[cfg(not(fault = "loops_click"))]
     if sound.loops {

@@ -7,7 +7,10 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_figures.workspace = true
+das_residents.workspace = true
 das_client.workspace = true
+das_ears.workspace = true
 das_entity.workspace = true
 das_items.workspace = true
 das_stories.workspace = true
@@ -21,6 +24,7 @@ das_math.workspace = true
 das_motion.workspace = true
 das_movement.workspace = true
 das_net.workspace = true
+das_physics.workspace = true
 das_place.workspace = true
 das_render.workspace = true
 farreach_shared = { path = "../shared" }
@@ -31,7 +35,6 @@ wasm-bindgen.workspace = true
 
 [dev-dependencies]
 flate2.workspace = true
-das_physics.workspace = true
 das_server.workspace = true
 das_try.workspace = true
 farreach_server = { path = "../server" }

@@ -47,6 +47,8 @@ pub struct Feet {
     /// 0 when it stands, 1 when it walks.
     pub going: f32,
     walks: bool,
+    /// Nobody has asked yet where the ground is.
+    new: bool,
 }
 
 impl Feet {
@@ -56,7 +58,7 @@ impl Feet {
             let at = at + turn.turn(foot.home).wide();
             State { at, from: at, swing: 1.0, takes: 0.2, up: turn.up() }
         };
-        Self { states: feet.iter().map(state).collect(), phase: 0.0, going: 0.0, walks: false }
+        Self { states: feet.iter().map(state).collect(), phase: 0.0, going: 0.0, walks: false, new: true }
     }
 
     /// One picture further. `at` and `turn` are the body's, in its place, and `velocity` is along the ground
@@ -109,7 +111,12 @@ impl Feet {
         }
         let steps = self.states.iter().filter(|state| state.swing < 1.0).count();
         let mut free = (feet.len() / 2).max(1).saturating_sub(steps);
+        let new = std::mem::take(&mut self.new) && on_ground;
         for (state, foot) in self.states.iter_mut().zip(feet) {
+            let reach = up * gait.reach;
+            if new && let Some((land, facing)) = ground(state.at + reach.wide(), state.at - reach.wide()) {
+                (state.at, state.from, state.up) = (land, land, facing);
+            }
             let home = turn.turn(foot.home);
             if !on_ground {
                 // Hanging, a little drawn in.
@@ -138,7 +145,6 @@ impl Feet {
                 // It lands ahead of home by half of what the body goes while it stands.
                 let ahead = if walks { along * (left + whole * (1.0 - air) * 0.5) } else { along * left };
                 let wanted = at + (home + ahead).wide();
-                let reach = up * gait.reach;
                 let (land, facing) =
                     ground(wanted + reach.wide(), wanted - reach.wide()).unwrap_or((wanted, up));
                 let s = state.swing;

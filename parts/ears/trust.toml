@@ -1,0 +1,22 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Project Acoustics and Steam Audio, which know how a sound comes around a corner"
+measure = "whether a room, a hall and a plain sound as large as they are, and rays for each picture"
+target = "right for all three within a second, with 4 rays a picture and at most 5 for each sound"
+latest = "2026-12-16: all three are told apart within a second (test). A sound does not yet come from the doorway it comes through"
+
+[promises]
+repeatable = []
+correct = ["rooms_are_as_large_as_they_are", "walls_take_away_and_edges_take_half"]
+survives_bad_input = ["strange_places_are_quiet_places"]
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only for the ear"
+repeatable = "Only for the ear, and nothing in the world depends on it"
+explains_itself = "Takes no text and no choices"

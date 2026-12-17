@@ -2,7 +2,6 @@
 
 use das_client::{Loaded, Models};
 use das_motion::{Clip, Rig};
-use das_render::{Body, Bone, MeshId, Scene, bone};
 use lowlight_shared::kinds;
 
 pub struct Part {
@@ -25,17 +24,6 @@ impl Part {
     pub fn spot(&self, name: &str) -> das_math::Vec3 {
         self.loaded.model.spot(name).unwrap_or_else(|| panic!("there is no spot called \"{name}\"")).at
     }
-
-    pub fn mesh(&self) -> MeshId {
-        self.loaded.mesh
-    }
-}
-
-/// Adds a body with its bones to the picture.
-pub fn draw(scene: &mut Scene, body: Body, bones: impl Iterator<Item = (das_math::Quat, das_math::Vec3)>) {
-    let start = scene.bones.len() as u32;
-    scene.bones.extend(bones.map(|(turn, shift)| -> Bone { bone(turn, shift) }));
-    scene.bodies.push(Body { bones: start..scene.bones.len() as u32, ..body });
 }
 
 pub struct Tool {
@@ -98,13 +86,15 @@ impl Kit {
             Part::new(models, "spitter", &only(spitter, claws, 0.007))?,
             Part::new(models, "brute", &only(brute, arms, 0.012))?,
         ];
-        let tools = vec![
+        let mut tools = vec![
             tool!(models, "rifle"),
             tool!(models, "pistol"),
             tool!(models, "torch"),
             tool!(models, "shotgun"),
             tool!(models, "launcher"),
         ];
+        let better = models.pack("lowlight");
+        tools[0].part.loaded.wear(&better, "rifle");
         let bodies = vec![
             model!(models, "warden"),
             model!(models, "skitter"),

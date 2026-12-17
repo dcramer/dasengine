@@ -1,0 +1,80 @@
+# Somebody in a suit for space, 1.88 metres tall. Faces -Z. The colour of a suit goes over the light parts.
+fine 0.017
+paint cloth  0.74 0.75 0.76 rough 0.85 material fabric
+paint shell  0.88 0.89 0.90 rough 0.40 material hull
+paint dark   0.13 0.14 0.16 rough 0.70 material rubber
+paint steel  0.55 0.56 0.58 rough 0.35 metal 1 material brushed
+paint visor  0.34 0.22 0.07 rough 0.06 metal 1
+paint light  0.60 0.88 1.00 glow 4
+
+bone hips at 0 1.00 0
+bone spine in hips at 0 1.12 0.01
+bone chest in spine at 0 1.30 0.02
+bone neck in chest at 0 1.55 0.01
+bone head in neck at 0 1.62 0
+both bone arm in chest at 0.225 1.465 0.02
+both bone fore in arm at 0.4312 1.266 0.03
+both bone hand in fore at 0.606 1.073 0.0
+both bone leg in hips at 0.11 0.97 0
+both bone shin in leg at 0.12 0.53 -0.01
+both bone foot in shin at 0.125 0.10 0.03
+
+# Trunk, thick with air.
+ball hips cloth at 0 1.00 0.01 size 0.40 0.29 0.31
+limb spine cloth from 0 1.05 0.01 to 0 1.27 0.02 thick 0.165 0.175 blend 0.08
+limb chest cloth from -0.09 1.39 0.02 to 0.09 1.39 0.02 thick 0.175 0.175 blend 0.10
+both limb chest cloth from 0.08 1.455 0.02 to 0.20 1.465 0.02 thick 0.105 0.10 blend 0.06
+ring spine dark at 0 1.155 0.012 radius 0.163 thick 0.020 blend 0.006
+ring hips dark at 0 1.065 0.012 radius 0.170 thick 0.022 blend 0.006
+
+# Box on the chest with switches, and the hoses to the back.
+box chest shell at 0 1.335 -0.175 size 0.25 0.17 0.09 round 0.025
+cut box chest dark at 0 1.300 -0.224 size 0.19 0.05 0.02 round 0.004
+box chest light at -0.065 1.375 -0.221 size 0.05 0.022 0.008 round 0.003
+both tube chest steel from 0.085 1.300 -0.218 to 0.085 1.300 -0.236 thick 0.014 round 0.004
+both limb chest dark from 0.115 1.30 -0.17 to 0.19 1.26 -0.02 thick 0.018 0.018 blend 0.004
+both limb chest dark from 0.19 1.26 -0.02 to 0.155 1.28 0.17 thick 0.018 0.018 blend 0.004
+
+# What keeps one alive, on the back.
+box chest shell at 0 1.335 0.255 size 0.43 0.56 0.20 round 0.055
+cut box chest dark at 0 1.505 0.36 size 0.30 0.016 0.03 round 0.004
+cut box chest dark at 0 1.190 0.36 size 0.30 0.016 0.03 round 0.004
+box chest dark at 0 1.35 0.358 size 0.20 0.20 0.03 round 0.012
+both box chest steel at 0.175 1.055 0.255 size 0.05 0.06 0.10 round 0.012
+both tube chest dark from 0.232 1.52 0.255 to 0.262 1.52 0.255 thick 0.034 round 0.008
+box chest light at 0.16 1.575 0.355 size 0.03 0.018 0.012 round 0.004
+
+# Helmet: a globe with a wide visor.
+ring neck steel at 0 1.565 0.005 radius 0.135 thick 0.022 turn 6 0 0
+ball head shell at 0 1.735 0.005 size 0.33 0.33 0.35
+cut ball head dark at 0 1.735 -0.175 size 0.30 0.20 0.16
+ball head visor at 0 1.735 -0.030 size 0.292 0.205 0.29
+both tube head shell from 0.145 1.735 0.02 to 0.182 1.735 0.02 thick 0.05 round 0.014
+both box head dark at 0.105 1.862 -0.06 size 0.05 0.035 0.07 round 0.01
+both box head light at 0.105 1.862 -0.098 size 0.034 0.022 0.008 round 0.003
+
+# Arms.
+both limb arm cloth from 0.225 1.465 0.02 to 0.4312 1.266 0.03 thick 0.088 0.072 blend 0.03
+both limb fore cloth from 0.4312 1.266 0.03 to 0.5767 1.106 0.005 thick 0.070 0.058 blend 0.03
+both ball arm shell at 0.246 1.480 0.02 size 0.18 0.19 0.20 turn 0 0 40
+both ring arm dark at 0.335 1.359 0.025 radius 0.074 thick 0.013 turn 0 0 46 blend 0.004
+both ball fore cloth at 0.436 1.266 0.035 size 0.15 0.16 0.15 turn 0 0 40
+both ring fore steel at 0.563 1.121 0.006 radius 0.054 thick 0.013 turn 0 0 42
+both ball hand dark at 0.6175 1.062 -0.01 size 0.090 0.11 0.105 turn 0 0 40
+both limb hand dark from 0.6367 1.046 -0.025 to 0.6661 0.9919 -0.045 thick 0.030 0.022 blend 0.03
+both limb hand dark from 0.6367 1.046 0.015 to 0.6676 0.9932 -0.005 thick 0.030 0.022 blend 0.03
+both limb hand dark from 0.5941 1.062 -0.045 to 0.6125 1.012 -0.065 thick 0.024 0.018 blend 0.02
+
+# Legs and boots.
+both limb leg cloth from 0.11 0.95 0 to 0.12 0.53 -0.01 thick 0.112 0.088 blend 0.05
+both limb shin cloth from 0.12 0.53 -0.01 to 0.125 0.16 0.03 thick 0.086 0.074 blend 0.03
+both ring leg dark at 0.115 0.72 -0.005 radius 0.098 thick 0.013 blend 0.004
+both box leg shell at 0.20 0.80 0 size 0.05 0.16 0.12 round 0.018
+both ball shin shell at 0.122 0.53 -0.062 size 0.14 0.16 0.10
+both limb shin shell from 0.125 0.24 0.03 to 0.125 0.13 0.035 thick 0.084 0.088 blend 0.01
+both ring shin dark at 0.125 0.25 0.03 radius 0.080 thick 0.014
+both limb foot shell from 0.125 0.085 0.055 to 0.133 0.070 -0.115 thick 0.076 0.064 blend 0.03
+both box foot dark at 0.129 0.022 -0.025 size 0.14 0.044 0.33 round 0.016
+
+both spot palm in hand at 0.6226 1.047 -0.03
+spot eyes in head at 0 1.74 -0.10

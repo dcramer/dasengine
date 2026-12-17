@@ -131,6 +131,20 @@ pub fn import(root: &Path, words: &[String]) -> Result<(), String> {
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
+/// Makes a page to listen to sounds, and pictures of them.
+pub fn hear(root: &Path, words: &[String]) -> Result<(), String> {
+    let mut run = Command::new("cargo");
+    run.args(["run", "-q", "--release", "-p", "das_hear", "--"]).args(words).current_dir(root);
+    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+}
+
+/// Makes models with Blender.
+pub fn art(root: &Path, words: &[String]) -> Result<(), String> {
+    let mut run = Command::new("cargo");
+    run.args(["run", "-q", "--release", "-p", "das_art", "--"]).args(words).current_dir(root);
+    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+}
+
 /// Sends a command to the running game and prints the answer.
 pub fn command(port: u16, words: &str) -> Result<(), String> {
     use std::io::{Read, Write};

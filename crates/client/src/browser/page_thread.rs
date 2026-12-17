@@ -1,8 +1,8 @@
 mod hands;
 
 use super::{
-    ASKED, CANVAS, ECHO, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
-    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, WORDS, failed, hooks::Hooks,
+    ASKED, CANVAS, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS, MOUSE,
+    NOTES, NUMBERS, PLAYS, POINTER, RELOAD, ROOM, SIZE, SOUND, VALUES, WHEEL, WORDS, failed, hooks::Hooks,
     listen, sound::Speaker,
 };
 use crate::age::{Month, is_old_enough};
@@ -119,6 +119,7 @@ impl Front {
     fn hear(&self, list: &Array) -> Fallible {
         let numbers = || list.get(1).unchecked_into::<Float32Array>().to_vec();
         let mut speaker = self.speaker.borrow_mut();
+        speaker.listen();
         match list.get(0).as_f64().unwrap_or_default() as u8 {
             VALUES => {
                 for i in (1..list.length()).step_by(2) {
@@ -146,10 +147,12 @@ impl Front {
             NUMBERS => {
                 self.hooks.set("problem", "");
                 self.hooks.set("loading", "");
-                self.hooks.set("numbers", &list.get(1).as_string().unwrap_or_default());
+                let numbers = list.get(1).as_string().unwrap_or_default();
+                self.hooks.set("numbers", &format!("{numbers}\n{}", speaker.report()));
             }
             SOUND => {
-                speaker.add(list.get(2).unchecked_into::<Float32Array>().to_vec(), list.get(3).is_truthy())?
+                let sound = list.get(1).as_f64().unwrap_or_default() as usize;
+                speaker.add(sound, list.get(2).unchecked_into::<Float32Array>().to_vec())?;
             }
             PLAYS => speaker.play(&numbers())?,
             LOOPS => speaker.keep(&numbers())?,
@@ -162,7 +165,7 @@ impl Front {
             RELOAD => self.reload()?,
             // Our key and what the player chose, with their keys. Nothing else is ever put there.
             FORGOTTEN => self.store()?.clear()?,
-            ECHO => speaker.echo(list.get(1).as_f64().unwrap_or(0.0) as f32),
+            ROOM => speaker.room(&numbers()),
             FREE_MOUSE => {
                 let was = self.free.replace(list.get(1).is_truthy());
                 if self.free.get() {

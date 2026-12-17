@@ -1,6 +1,6 @@
 //! Everyone else's bodies: feet that stay where they stand, aim, blows, and how they fall.
 
-use crate::kit::{Kit, Part, draw};
+use crate::kit::{Kit, Part};
 use das_combat::Arms;
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, exp, sin};
@@ -367,19 +367,14 @@ impl Figure {
     fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3) {
         let part = kit.body(self.kind);
         let at = (self.spot.at - eye).narrow();
-        let body =
-            Body { id: who.to_bits(), mesh: part.mesh(), at, turn: self.turn, tint, ..Body::default() };
-        draw(scene, body, self.pose.bones(&part.rig));
+        let body = Body { id: who.to_bits(), at, turn: self.turn, tint, ..Body::default() };
+        part.loaded.show(scene, body, self.pose.bones(&part.rig));
         if let Some((weapon, gun_at, gun_turn)) = self.gun
             && let Some(tool) = kit.tool(weapon)
         {
-            scene.bodies.push(Body {
-                id: who.to_bits() ^ 1 << 62,
-                mesh: tool.part.mesh(),
-                at: at + self.turn.turn(gun_at),
-                turn: self.turn * gun_turn,
-                ..Body::default()
-            });
+            let id = who.to_bits() ^ 1 << 62;
+            let (at, turn) = (at + self.turn.turn(gun_at), self.turn * gun_turn);
+            tool.part.loaded.show(scene, Body { id, at, turn, ..Body::default() }, []);
         }
     }
 }
@@ -481,13 +476,12 @@ impl Figures {
             let from_eye = (at - eye).narrow() - Vec3::Y * sinks;
             let body = Body {
                 id: fallen.id,
-                mesh: part.mesh(),
                 at: from_eye,
                 turn,
                 glow: (1.0 - fallen.age * 0.7).max(0.0),
                 ..Body::default()
             };
-            draw(scene, body, fallen.limp.pose(&part.rig).bones(&part.rig));
+            part.loaded.show(scene, body, fallen.limp.pose(&part.rig).bones(&part.rig));
         }
     }
 

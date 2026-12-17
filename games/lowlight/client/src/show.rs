@@ -5,7 +5,6 @@ use crate::{
     effects::{AMBER, Effects, RED},
     figures::{Ground, Now, blow},
     hands::Moves,
-    kit::draw,
 };
 use das_client::{Heard, Page, Session};
 use das_combat::{Aim, Arms, Fired, Health, Impact, Projectile, path_of, weapon};
@@ -51,19 +50,12 @@ struct Ears<'a> {
     eye: Spot,
     space: Option<&'a Space>,
     world: &'a World,
+    around: &'a das_ears::Ears,
 }
 
 impl Ears<'_> {
     fn heard(&self, at: DVec3, loud: f32) -> Heard {
-        let way = (self.eye.at - at).narrow();
-        let from = Spot { at, place: self.eye.place, turn: Quat::NONE };
-        // A little short of the ear and of the source, which may touch a wall.
-        let start = Spot { at: at + (way.direction_or(Vec3::Y) * 0.3).wide(), ..from };
-        let solid = What::layers(layer::SOLID);
-        let behind = way.length() > 0.8
-            && self.space.is_some_and(|space| space.ray(self.world, &start, way * 0.9, solid).is_some());
-        let (dull, loud) = if behind { (0.62, loud * 0.6) } else { (0.0, loud) };
-        Heard { loud, dull, ..Heard::from(self.eye.turn.inverse().turn(-way)) }
+        self.around.heard(self.world, self.space, &self.eye, at, loud, What::layers(layer::SOLID))
     }
 
     fn play(&mut self, name: &str, at: DVec3, loud: f32) {
@@ -127,7 +119,11 @@ impl LowlightView {
             let hit = space.as_ref()?.ray(world, &start, way, What::layers(layer::SOLID))?;
             Some((from + (way * hit.part).wide(), hit.normal))
         };
-        let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world };
+        let mut around = std::mem::take(&mut self.around);
+        if let Some(space) = &space {
+            page.room(around.listen(world, space, eye, now, What::layers(layer::SOLID)));
+        }
+        let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &around };
         let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
         if above {
             open_roof(scene, eye);
@@ -147,6 +143,7 @@ impl LowlightView {
         self.effects.show(world, seconds, eye, scene);
         self.adapt(world, me, seconds, above, scene);
         self.show_air(world, eye, seconds, &mut ears);
+        self.around = around;
     }
 
     #[expect(clippy::too_many_arguments, reason = "each is another part of the picture")]
@@ -268,10 +265,8 @@ impl LowlightView {
                 (_, false, false) => 0.02,
             };
             let tint = if plan { Vec3::new(0.35, 0.65, 1.0) } else { WHITE * (1.0 - hurt * 0.35) };
-            let mesh = part.mesh();
-            let body =
-                Body { id: who.to_bits(), mesh, at, turn: spot.turn, scale, tint, glow, ..Body::default() };
-            draw(scene, body, pose.bones(rig));
+            let body = Body { id: who.to_bits(), at, turn: spot.turn, scale, tint, glow, ..Body::default() };
+            part.loaded.show(scene, body, pose.bones(rig));
             let high = kinds::plan(building.kind).map_or(1.0, |plan| plan.size.y) * up;
             let top = spot.at + DVec3::new(0.0, f64::from(high * 0.8), 0.0);
             if building.kind == kinds::POWER && building.done < 1.0 {
@@ -706,7 +701,6 @@ impl LowlightView {
         let hum = if lit == Some(true) { 0.5 } else { 0.0 };
         ears.page.keep_playing(2, "hum", Heard { loud: hum + 0.01, ..Heard::default() });
         ears.page.keep_playing(3, "wind", Heard { loud: 0.8 - hum * 0.6, ..Heard::default() });
-        ears.page.echo(0.24);
     }
 }
 

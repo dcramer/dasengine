@@ -1,81 +1,83 @@
 # Guns.
-sound rifle vary 0.04
+sound rifle vary 0.03
 says Rifle
-noise for 0.05 loud 0.9 fade 70 high 700
-noise for 0.35 loud 0.55 fade 17 low 5200 500
-tone for 0.16 loud 0.9 fade 24 from 170 to 52 drive 2
-ring at 0.03 for 0.12 loud 0.07 fade 34 from 2300
+blast for 1.3 loud 0.95 size 0.17 rough 0.5
+struck at 0.012 for 0.25 loud 0.16 stuff steel size 0.09 hard 0.9
+struck at 0.055 for 0.2 loud 0.10 stuff steel size 0.06 hard 1
+air at 0.02 for 1.2 loud 0.07 rise 0.03 fade 4 from 700 to 260 rough 0.2
 
-sound pistol vary 0.04
+sound pistol vary 0.03
 says Pistol
-noise for 0.05 loud 0.9 fade 80 high 1000
-noise for 0.3 loud 0.5 fade 20 low 6200 700
-tone for 0.14 loud 0.75 fade 28 from 230 to 70 drive 2
-ring at 0.03 for 0.14 loud 0.09 fade 30 from 2900
+blast for 1.0 loud 0.85 size 0.09 rough 0.45
+struck at 0.014 for 0.2 loud 0.18 stuff steel size 0.06 hard 1
+struck at 0.045 for 0.2 loud 0.12 stuff steel size 0.045 hard 1
 
 sound shotgun vary 0.03
 says Shotgun
-noise for 0.08 loud 1 fade 40 high 350
-noise for 0.7 loud 0.8 fade 9 low 4200 260
-tone for 0.32 loud 1 fade 12 from 130 to 36 drive 3
+blast for 1.8 loud 1 size 0.42 rough 0.8
+grains at 0.01 for 0.25 loud 0.12 stuff steel size 0.012 many 40 rough 0.8
+air at 0.03 for 1.5 loud 0.10 rise 0.04 fade 3 from 500 to 180 rough 0.3
 
-sound pump
-noise at 0 for 0.07 loud 0.35 fade 34 low 3400 high 500
-ring at 0.01 for 0.12 loud 0.12 fade 30 from 1500
-noise at 0.15 for 0.07 loud 0.4 fade 32 low 4200 high 600
-ring at 0.16 for 0.14 loud 0.14 fade 28 from 1850
+sound pump vary 0.05
+scrape for 0.09 loud 0.22 stuff steel size 0.16 hard 0.7 rough 0.6
+struck at 0.085 for 0.3 loud 0.42 stuff steel size 0.11 hard 0.85
+scrape at 0.17 for 0.09 loud 0.24 stuff steel size 0.14 hard 0.8 rough 0.6
+struck at 0.25 for 0.35 loud 0.55 stuff steel size 0.10 hard 0.95 many 1
 
 sound launcher vary 0.03
 says Launcher
-noise for 0.3 loud 0.6 fade 16 low 2400 220
-tone for 0.28 loud 1 fade 13 from 150 to 48 drive 2
+blast for 1.4 loud 0.75 size 0.5 rough 0.1 low 2600 700
+struck for 0.5 loud 0.35 stuff sheet size 0.22 hard 0.35
+air for 0.9 loud 0.30 rise 0.01 fade 6 from 900 to 240 rough 0.2
 
 sound turret vary 0.05
 says Turret fires
-noise for 0.05 loud 0.8 fade 70 high 900
-noise for 0.22 loud 0.45 fade 24 low 4600 600
-tone for 0.1 loud 0.6 fade 34 from 260 to 90 drive 2
+blast for 0.9 loud 0.8 size 0.12 rough 0.6
+struck at 0.008 for 0.4 loud 0.22 stuff sheet size 0.25 hard 0.8
 
 sound torch loop
 says A torch hisses
-noise for 1.5 loud 0.32 low 5200 high 900
-tone for 1.5 loud 0.10 from 118 shape saw low 1900 drive 2 wobble 14 0.02
+air for 3 loud 0.30 from 2300 rough 0.25 high 700
+grains for 3 loud 0.16 stuff sheet size 0.018 many 240 hard 1 rough 0
+tone for 3 loud 0.05 from 118 shape saw low 1900 drive 2 wobble 14 0.02
 
 sound explode vary 0.05
 says Explosion
-noise for 0.12 loud 1 fade 26 high 220
-noise for 2.2 loud 0.95 fade 3.2 low 2600 90
-tone for 0.9 loud 1 fade 5 from 92 to 24 drive 3
+blast for 3.4 loud 1 size 1.5 rough 1
+grains at 0.18 for 2.4 loud 0.26 stuff concrete size 0.06 many 160 hard 0.8 rough 0.5
+grains at 0.25 for 1.6 loud 0.14 stuff steel size 0.05 many 26 hard 0.9 rough 0.3
 
-sound clip_out
-noise for 0.05 loud 0.35 fade 50 low 3600 high 700
-ring at 0.01 for 0.12 loud 0.10 fade 36 from 1250
+sound clip_out vary 0.04
+struck for 0.12 loud 0.28 stuff plastic size 0.05 hard 0.9
+scrape at 0.02 for 0.10 loud 0.20 stuff plastic size 0.10 hard 0.6 rough 0.5
+struck at 0.03 for 0.2 loud 0.16 stuff steel size 0.05 hard 0.9
 
-sound clip_in
-noise for 0.05 loud 0.5 fade 46 low 3000 high 400
-ring at 0.01 for 0.16 loud 0.14 fade 30 from 900
-tone for 0.05 loud 0.3 fade 60 from 160 to 80
+sound clip_in vary 0.04
+scrape for 0.08 loud 0.18 stuff plastic size 0.09 hard 0.6 rough 0.5
+struck at 0.075 for 0.3 loud 0.55 stuff plastic size 0.12 hard 0.75
+struck at 0.08 for 0.3 loud 0.30 stuff steel size 0.06 hard 0.95
 
-sound bolt
-noise for 0.04 loud 0.4 fade 50 low 5200 high 900
-ring at 0.02 for 0.14 loud 0.13 fade 32 from 1900
+sound bolt vary 0.04
+scrape for 0.07 loud 0.25 stuff steel size 0.09 hard 0.8 rough 0.5
+struck at 0.06 for 0.3 loud 0.45 stuff steel size 0.075 hard 1 many 1
 
-sound empty
-ring for 0.07 loud 0.14 fade 60 from 2400
-noise for 0.02 loud 0.2 fade 90 high 1800
+sound empty vary 0.04
+struck for 0.12 loud 0.30 stuff steel size 0.09 hard 1
+struck at 0.004 for 0.06 loud 0.25 stuff plastic size 0.06 hard 0.9
 
-sound switch
-noise for 0.09 loud 0.22 fade 26 low 2600 high 400
-ring at 0.05 for 0.1 loud 0.06 fade 34 from 1650
+sound switch vary 0.05
+scrape for 0.13 loud 0.14 stuff plastic size 0.2 hard 0.25 rough 0.4
+struck at 0.10 for 0.2 loud 0.22 stuff plastic size 0.09 hard 0.6
+struck at 0.12 for 0.2 loud 0.10 stuff steel size 0.05 hard 0.8
 
 # What bullets meet.
-sound chip vary 0.18
-noise for 0.05 loud 0.45 fade 60 high 1400
-ring at 0.005 for 0.22 loud 0.12 fade 22 from 2100
+sound chip vary 0.10
+struck for 0.1 loud 0.5 stuff concrete size 0.09 hard 1
+grains at 0.004 for 0.45 loud 0.34 stuff concrete size 0.025 many 40 hard 0.9 rough 0.6
 
-sound flesh vary 0.15
-noise for 0.12 loud 0.55 fade 30 low 1500 260
-tone for 0.08 loud 0.4 fade 36 from 150 to 70
+sound flesh vary 0.10
+struck for 0.12 loud 0.62 stuff flesh size 0.16 hard 0.55
+grains at 0.004 for 0.16 loud 0.22 stuff flesh size 0.03 many 30 hard 0.5 rough 0.8
 
 sound struck
 tone for 0.05 loud 0.30 fade 60 from 1300 to 1050 shape triangle
@@ -85,82 +87,99 @@ tone for 0.07 loud 0.30 fade 44 from 1050 to 760 shape triangle
 tone at 0.07 for 0.12 loud 0.30 fade 34 from 700 to 500 shape triangle
 
 sound hurt vary 0.08
-noise for 0.12 loud 0.6 fade 26 low 900 200
-tone for 0.14 loud 0.5 fade 22 from 120 to 60 drive 2
+struck for 0.2 loud 0.6 stuff flesh size 0.35 hard 0.45
+struck for 0.15 loud 0.25 stuff plastic size 0.2 hard 0.5
+voice at 0.03 for 0.22 loud 0.35 fade 9 from 165 to 110 size 1 mouth 0.5 0.2 rough 0.5
 
 # Feet.
-sound step vary 0.14
+sound step vary 0.08
 says Steps
-noise for 0.07 loud 0.32 fade 44 low 1700 280
-tone for 0.05 loud 0.32 fade 52 from 120 to 66
-ring at 0.004 for 0.12 loud 0.022 fade 32 from 620
+struck for 0.10 loud 0.34 stuff concrete size 0.22 hard 0.30
+struck at 0.055 for 0.08 loud 0.20 stuff concrete size 0.16 hard 0.42
+grains for 0.14 loud 0.10 stuff stone size 0.012 many 16 hard 0.8 rough 0.2
+scrape at 0.05 for 0.10 loud 0.05 stuff plastic size 0.25 hard 0.2
 
-sound claw vary 0.2
+sound claw vary 0.12
 says Claws
-noise for 0.025 loud 0.24 fade 110 high 1500
-ring for 0.05 loud 0.05 fade 70 from 2700
+struck for 0.05 loud 0.24 stuff bone size 0.055 hard 0.95
+struck at 0.018 for 0.05 loud 0.18 stuff bone size 0.045 hard 1
+struck at 0.031 for 0.05 loud 0.13 stuff bone size 0.05 hard 1
 
 sound stomp vary 0.08
 says Heavy steps
-tone for 0.32 loud 0.95 fade 13 from 76 to 28 drive 2
-noise for 0.2 loud 0.32 fade 20 low 700 120
+struck for 0.4 loud 0.95 stuff earth size 0.8 hard 0.35
+struck for 0.3 loud 0.45 stuff concrete size 0.7 hard 0.45
+grains at 0.02 for 0.5 loud 0.18 stuff concrete size 0.03 many 50 hard 0.7 rough 0.6
 
-sound land vary 0.1
-tone for 0.12 loud 0.6 fade 26 from 110 to 46
-noise for 0.12 loud 0.35 fade 26 low 1100 200
+sound land vary 0.08
+struck for 0.2 loud 0.6 stuff concrete size 0.45 hard 0.25
+struck at 0.02 for 0.2 loud 0.22 stuff plastic size 0.2 hard 0.5 many 2
+grains for 0.2 loud 0.12 stuff stone size 0.014 many 24 hard 0.8 rough 0.5
 
 # The brood.
-sound bite vary 0.1
-noise for 0.05 loud 0.5 fade 50 low 4200 high 600
-tone for 0.16 loud 0.42 fade 18 from 430 to 160 shape saw low 1500 drive 3 wobble 38 0.12
-noise at 0.06 for 0.05 loud 0.55 fade 60 low 2600 high 300
+sound bite vary 0.08
+struck for 0.08 loud 0.45 stuff bone size 0.10 hard 0.9
+voice for 0.28 loud 0.5 rise 0.01 fade 7 from 210 to 120 size 1.1 mouth 0.8 0.1 rough 0.9
+grains at 0.05 for 0.15 loud 0.42 stuff flesh size 0.035 many 40 hard 0.6 rough 0.7
+struck at 0.06 for 0.07 loud 0.35 stuff bone size 0.07 hard 0.9
 
 sound leap vary 0.08
 says Something leaps
-noise for 0.32 loud 0.3 rise 0.06 fade 9 low 1200 2800 high 260
-tone for 0.28 loud 0.32 fade 10 from 250 to 520 shape saw low 1500 drive 2 wobble 31 0.10
+voice for 0.4 loud 0.42 rise 0.03 fade 6 from 190 to 330 size 1 mouth 0.2 0.8 rough 0.75
+air for 0.4 loud 0.26 rise 0.08 fade 7 from 500 to 1200 rough 0.1
+struck for 0.08 loud 0.2 stuff bone size 0.07 hard 0.9 many 2
 
-sound spit vary 0.1
+sound spit vary 0.08
 says Something spits
-noise for 0.16 loud 0.5 rise 0.02 fade 18 low 2600 600
-tone for 0.18 loud 0.4 fade 16 from 330 to 95 drive 2 wobble 26 0.1
+voice for 0.22 loud 0.4 rise 0.01 fade 10 from 130 to 80 size 1.4 mouth 0.1 0.6 rough 1
+air for 0.3 loud 0.42 rise 0.015 fade 11 from 1900 to 600
+grains at 0.02 for 0.2 loud 0.3 stuff flesh size 0.03 many 60 hard 0.6 rough 0.5
 
-sound splash vary 0.12
-noise for 0.4 loud 0.5 fade 11 low 3400 500 high 180
-tone for 0.12 loud 0.3 fade 24 from 210 to 90
+sound splash vary 0.10
+struck for 0.12 loud 0.4 stuff flesh size 0.3 hard 0.4
+grains for 0.6 loud 0.42 stuff flesh size 0.022 many 160 hard 0.8 rough 0.6
+air for 0.7 loud 0.18 rise 0.02 fade 6 from 3200 to 1500 high 900
 
 sound mist vary 0.08
-noise for 0.55 loud 0.34 rise 0.08 fade 6 low 1700 700 high 240
+air for 1.1 loud 0.34 rise 0.08 fade 4 from 1500 to 700 rough 0.4
+grains for 0.7 loud 0.10 stuff flesh size 0.02 many 80 hard 0.7 rough 0.5
 
 sound smash vary 0.06
-tone for 0.4 loud 0.9 fade 10 from 105 to 34 drive 3
-noise for 0.24 loud 0.65 fade 15 low 1300 160
-noise at 0.02 for 0.3 loud 0.2 fade 12 low 420 drive 3
+struck for 0.5 loud 0.85 stuff earth size 0.7 hard 0.4
+struck for 0.8 loud 0.55 stuff sheet size 0.9 hard 0.7
+grains at 0.02 for 0.9 loud 0.3 stuff concrete size 0.05 many 70 hard 0.8 rough 0.7
 
-sound roar vary 0.05
+sound roar vary 0.06
 says A roar
-tone for 1.1 loud 0.62 rise 0.08 fade 3 from 118 to 60 shape saw low 850 drive 4 wobble 23 0.12
-noise for 1.0 loud 0.3 rise 0.08 fade 3.4 low 900 high 120
+voice for 1.7 loud 0.85 rise 0.10 fade 1.6 from 92 to 48 size 2.6 mouth 0.15 0.8 rough 0.95 wobble 19 0.05
+voice for 1.6 loud 0.40 rise 0.14 fade 1.8 from 61 to 36 size 3.6 mouth 0.3 0.6 rough 1
+air for 1.6 loud 0.16 rise 0.12 fade 2 from 420 to 240 rough 0.4
 
-sound shriek vary 0.1
+sound shriek vary 0.08
 says A shriek
-tone for 0.5 loud 0.42 rise 0.01 fade 6 from 860 to 300 shape saw low 2700 drive 3 wobble 42 0.14
-noise for 0.4 loud 0.22 fade 8 low 3600 high 900
+voice for 0.8 loud 0.6 rise 0.02 fade 4 from 620 to 260 size 0.7 mouth 0.9 0.4 rough 0.85 wobble 34 0.09
+voice for 0.7 loud 0.3 rise 0.02 fade 5 from 934 to 380 size 0.55 mouth 1 0.5 rough 0.9 wobble 41 0.10
+air for 0.6 loud 0.12 rise 0.03 fade 5 from 2600 to 1100
 
 sound man_down vary 0.08
 says Someone falls
-tone for 0.34 loud 0.32 rise 0.02 fade 8 from 210 to 118 shape saw low 850 wobble 9 0.05
-noise for 0.3 loud 0.18 rise 0.02 fade 9 low 1100 high 250
+voice for 0.42 loud 0.45 rise 0.02 fade 6 from 190 to 95 size 1 mouth 0.7 0.2 rough 0.45
+struck at 0.38 for 0.3 loud 0.5 stuff earth size 0.5 hard 0.3
+struck at 0.41 for 0.4 loud 0.26 stuff plastic size 0.25 hard 0.6 many 3
 
-sound spike vary 0.1
-noise for 0.09 loud 0.5 fade 32 low 3800 high 700
-tone for 0.1 loud 0.35 fade 30 from 520 to 180 shape triangle
+sound spike vary 0.08
+air for 0.18 loud 0.42 rise 0.004 fade 18 from 2600 to 900
+struck for 0.10 loud 0.4 stuff bone size 0.09 hard 0.95
+voice for 0.12 loud 0.2 fade 14 from 240 to 120 size 1.6 mouth 0.4 0.1 rough 1
 
 # Buildings.
 sound pump_loop loop
-tone for 2 loud 0.22 from 54 shape saw low 260
-tone for 2 loud 0.15 from 27 shape triangle
-noise for 2 loud 0.10 low 420
+tone for 4 loud 0.14 from 54 shape saw low 260
+air for 4 loud 0.10 from 300 rough 0.5 low 900
+struck at 0.4 for 0.6 loud 0.16 stuff sheet size 0.6 hard 0.2
+struck at 1.4 for 0.6 loud 0.14 stuff sheet size 0.55 hard 0.2
+struck at 2.4 for 0.6 loud 0.16 stuff sheet size 0.6 hard 0.2
+struck at 3.3 for 0.4 loud 0.14 stuff sheet size 0.55 hard 0.2
 
 sound core_loop loop
 tone for 2 loud 0.2 from 82 wobble 0.5 0.006
@@ -169,9 +188,10 @@ noise for 2 loud 0.045 low 900 high 200
 
 sound heart_loop loop
 says A heart beats
-tone at 0 for 0.4 loud 0.9 fade 11 from 62 to 34
-tone at 0.32 for 0.4 loud 0.6 fade 12 from 56 to 31
-noise for 1.5 loud 0.035 low 300
+struck at 0.05 for 0.5 loud 0.85 stuff flesh size 0.9 hard 0.12
+struck at 0.37 for 0.5 loud 0.60 stuff flesh size 0.8 hard 0.14
+grains at 0.1 for 1.2 loud 0.06 stuff flesh size 0.05 many 40 hard 0.3 rough 0.2
+air for 1.6 loud 0.05 from 160 rough 0.6
 
 sound hum loop
 tone for 2 loud 0.11 from 60
@@ -179,8 +199,8 @@ tone for 2 loud 0.055 from 120 shape triangle
 tone for 2 loud 0.02 from 240 shape triangle
 
 sound wind loop
-noise for 4 loud 0.26 low 210 high 40
-noise for 4 loud 0.05 low 820 high 420
+air for 9 loud 0.24 from 190 rough 0.8
+air for 9 loud 0.07 from 620 rough 1
 
 sound ready
 tone for 0.12 loud 0.28 fade 16 from 520 shape triangle
@@ -188,19 +208,22 @@ tone at 0.1 for 0.3 loud 0.28 fade 9 from 780 shape triangle
 
 sound power_down
 says The power goes off
-tone for 1.5 loud 0.5 fade 2.2 from 150 to 30 shape saw low 620
-ring for 0.2 loud 0.14 fade 22 from 760
+tone for 1.8 loud 0.42 fade 2 from 150 to 24 shape saw low 620
+struck for 0.8 loud 0.5 stuff sheet size 0.7 hard 0.5
+struck at 1.5 for 0.8 loud 0.2 stuff steel size 0.5 hard 0.3
 
 sound power_up
 says The power comes back
-tone for 0.9 loud 0.34 rise 0.35 fade 4 from 45 to 130 shape saw low 720
-ring at 0.3 for 0.25 loud 0.10 fade 18 from 1150
+struck for 0.6 loud 0.42 stuff sheet size 0.5 hard 0.6
+tone for 1.1 loud 0.30 rise 0.35 fade 4 from 45 to 130 shape saw low 720
+struck at 0.4 for 0.5 loud 0.16 stuff glass size 0.3 hard 0.5 many 2
 
 sound wreck vary 0.06
 says Something collapses
-noise for 1.2 loud 0.75 fade 5 low 2600 150
-ring for 0.7 loud 0.22 fade 7 from 430
-tone for 0.5 loud 0.7 fade 8 from 88 to 30 drive 2
+struck for 1.4 loud 0.7 stuff sheet size 1.1 hard 0.7 many 5
+scrape for 1.3 loud 0.35 fade 2 stuff sheet size 0.8 hard 0.6 rough 0.9
+grains at 0.05 for 2 loud 0.35 stuff concrete size 0.07 many 120 hard 0.8 rough 0.4
+struck at 0.1 for 0.5 loud 0.7 stuff earth size 1 hard 0.3
 
 # The page.
 sound tick

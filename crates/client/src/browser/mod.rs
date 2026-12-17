@@ -94,7 +94,7 @@ const SOUND: u8 = 21;
 const PLAYS: u8 = 22;
 const LOOPS: u8 = 23;
 const FREE_MOUSE: u8 = 24;
-const ECHO: u8 = 25;
+const ROOM: u8 = 25;
 const NUMBERS: u8 = 26;
 const RELOAD: u8 = 27;
 const FORGOTTEN: u8 = 28;
@@ -136,7 +136,7 @@ struct Player<V: View> {
     helpers: Helpers,
     packs: Vec<Pack>,
     /// What the page knows of these already.
-    told: (bool, f32, bool),
+    told: (bool, [f32; 4], bool),
     session: Session<V::Game>,
     controls: Controls,
     screen: Option<Screen>,
@@ -173,7 +173,7 @@ pub fn render_thread<V: View>() {
         page: Page::default(),
         helpers: Helpers::default(),
         packs: Vec::new(),
-        told: (false, -1.0, false),
+        told: (false, [-1.0; 4], false),
         session: Session::new(),
         controls: Controls::default(),
         screen: None,
@@ -263,14 +263,10 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
             .map(|(name, pack)| packs::fetch(name, pack))
             .collect();
         let cores = scope().navigator().hardware_concurrency() as usize;
-        *helpers = Helpers::start(work, materials.added(), cores)?;
+        *helpers = Helpers::start(work, std::mem::take(&mut page.sounds), materials.added(), cores)?;
         renderer.set_materials(&materials);
         if !page.words.is_empty() {
             tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));
-        }
-        for (i, (samples, loops)) in page.sounds.drain(..).enumerate() {
-            let samples = Float32Array::from(&samples[..]);
-            tell_page(&Array::of4(&SOUND.into(), &(i as u32).into(), &samples, &loops.into()));
         }
         let asked = |name: &str| {
             query
@@ -552,9 +548,10 @@ impl<V: View> Player<V> {
         if page.mouse_free != self.told.0 {
             tell_page(&Array::of2(&FREE_MOUSE.into(), &page.mouse_free.into()));
         }
-        if (page.echo - self.told.1).abs() > 0.01 {
-            tell_page(&Array::of2(&ECHO.into(), &page.echo.into()));
-            self.told.1 = page.echo;
+        let mix = page.room.mix();
+        if mix.iter().zip(self.told.1).any(|(now, told)| (now - told).abs() > 0.01) {
+            tell_page(&Array::of2(&ROOM.into(), &Float32Array::from(&mix[..])));
+            self.told.1 = mix;
         }
         (self.told.0, self.told.2) = (page.mouse_free, loops);
     }

@@ -1,11 +1,12 @@
 //! Threads that make meshes while the game is running: the fine version of every model when it starts, and whatever
 //! the game orders later, such as new ground.
 
-use super::{Fallible, failed, listen, scope};
-use crate::View;
+use super::{Fallible, SOUND, failed, listen, scope, tell_page};
+use crate::{View, page::Take};
 use das_model::{Model, layers::Materials};
 use das_render::{Level, MeshId, Packed, Renderer};
-use js_sys::{Array, Uint8Array, Uint32Array};
+use das_sound::Sound;
+use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, Worker, WorkerOptions, WorkerType, console};
@@ -21,6 +22,16 @@ pub fn help<V: View>() {
     listen(&scope.clone(), "message", move |event: MessageEvent| {
         let work: Array = event.data().unchecked_into();
         let what = work.get(1);
+        // A take of a sound: which one it is, all sounds as text, and the take.
+        if let Some(take) = work.get(3).as_f64() {
+            let name = work.get(2).as_string().unwrap_or_default();
+            let read = Sound::read(&what.as_string().unwrap_or_default());
+            let sound = read.ok().and_then(|all| all.into_iter().find(|sound| sound.name == name));
+            let samples = sound.map(|sound| sound.take(take as usize)).unwrap_or_default();
+            let samples = Float32Array::from(&samples[..]);
+            let _ = scope.post_message(&Array::of2(&work.get(0), &samples));
+            return;
+        }
         let made = match what.as_string() {
             Some(text) => {
                 let mut materials = Materials::default();
@@ -53,13 +64,14 @@ pub fn help<V: View>() {
 }
 
 enum Work {
+    Sound(Take),
     Model(String),
     Order(Vec<u8>),
 }
 
 #[derive(Default)]
 struct Desk {
-    waiting: VecDeque<(MeshId, Work)>,
+    waiting: VecDeque<(u32, Work)>,
     /// The game's own materials, as text.
     materials: String,
     idle: Vec<Worker>,
@@ -73,10 +85,15 @@ impl Desk {
             let Some(worker) = self.idle.pop() else { return };
             let Some((id, work)) = self.waiting.pop_front() else { return };
             let what = match work {
+                Work::Sound(Take { text, name, take, .. }) => {
+                    let order = Array::of4(&id.into(), &(&*text).into(), &name.into(), &(take as u32).into());
+                    let _ = worker.post_message(&order);
+                    continue;
+                }
                 Work::Model(text) => JsValue::from(text),
                 Work::Order(bytes) => Uint8Array::from(&bytes[..]).into(),
             };
-            let _ = worker.post_message(&Array::of3(&id.0.into(), &what, &self.materials.as_str().into()));
+            let _ = worker.post_message(&Array::of3(&id.into(), &what, &self.materials.as_str().into()));
         }
     }
 }
@@ -88,9 +105,23 @@ pub struct Helpers {
 }
 
 impl Helpers {
-    pub fn start(models: Vec<(MeshId, String)>, materials: &str, cores: usize) -> Fallible<Self> {
+    pub fn start(
+        models: Vec<(MeshId, String)>,
+        sounds: Vec<Take>,
+        materials: &str,
+        cores: usize,
+    ) -> Fallible<Self> {
         let desk = Rc::new(RefCell::new(Desk::default()));
-        desk.borrow_mut().waiting = models.into_iter().map(|(id, text)| (id, Work::Model(text))).collect();
+        desk.borrow_mut().waiting = models.into_iter().map(|(id, text)| (id.0, Work::Model(text))).collect();
+        for take in sounds.into_iter().rev() {
+            let (first, work) = (take.take == 0, (take.number as u32, Work::Sound(take)));
+            // The first takes are made before all else: a menu clicks at once.
+            if first {
+                desk.borrow_mut().waiting.push_front(work);
+            } else {
+                desk.borrow_mut().waiting.push_back(work);
+            }
+        }
         desk.borrow_mut().materials = materials.to_owned();
         for _ in 0..cores.saturating_sub(2).clamp(1, MOST) {
             let options = WorkerOptions::new();
@@ -100,7 +131,10 @@ impl Helpers {
             listen(&worker, "message", move |event: MessageEvent| {
                 let answer: Array = event.data().unchecked_into();
                 let mut desk = desk.borrow_mut();
-                if answer.length() == 5 {
+                if answer.length() == 2 {
+                    // The page plays it. It is of no use here.
+                    tell_page(&Array::of3(&SOUND.into(), &answer.get(0), &answer.get(1)));
+                } else if answer.length() == 5 {
                     let levels = answer.get(4).unchecked_into::<Uint32Array>().to_vec();
                     let level = |[first, count, off]: &[u32; 3]| Level {
                         first: *first,
@@ -126,7 +160,7 @@ impl Helpers {
     pub fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>) {
         if !orders.is_empty() {
             let mut desk = self.desk.borrow_mut();
-            desk.waiting.extend(orders.drain(..).map(|(id, bytes)| (id, Work::Order(bytes))));
+            desk.waiting.extend(orders.drain(..).map(|(id, bytes)| (id.0, Work::Order(bytes))));
             desk.hand_out();
         }
     }

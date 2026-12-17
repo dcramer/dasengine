@@ -8,6 +8,7 @@ For people and agents who build a game on the engine. Read the first one in orde
 | [Who knows what](who-knows-what.md) | Decide what the server sends, what the browser may guess, and what stays secret |
 | [Worlds](worlds.md) | Make places that move, planets, ships and bots from the ready-made parts |
 | [Items and tasks](items-and-tasks.md) | Give players a bag, things to make, tasks, and someone to talk with |
+| [Making models](making-models.md) | Make detailed models with Blender from short scripts |
 | [Looks and sound](looks-and-sound.md) | Bring in models, sounds and a page with menus |
 | [Run a server](run-a-server.md) | Put a game online, update it while people play, and keep its world |
 
