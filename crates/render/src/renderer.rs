@@ -583,6 +583,8 @@ impl Pipelines {
         #[cfg(fault = "tints_colour_bare_metal")]
         let shape =
             &planted!(shape, "shaders/shape.wgsl", "if (is_metal) { out.tint /=", "if (false) { out.tint /=");
+        #[cfg(fault = "skin_is_as_hard_as_paint")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "number / 100.0, number < 100.5", "0.0, true");
         #[cfg(fault = "bumps_are_upside_down")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "t * s.x - b * s.y", "t * s.x + b * s.y");
         #[cfg(fault = "paint_never_wears_off")]

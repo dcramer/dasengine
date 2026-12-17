@@ -33,6 +33,8 @@ OUT = os.environ.get("DAS_ART_OUT", "/tmp/das-art")
 SKIN = 1024
 # A quick look is made without pictures of the surface.
 QUICK = os.environ.get("DAS_ART_QUICK") == "1"
+# From where a quick look is taken.
+WAYS = [("front", (0.7, 0.45, -1)), ("back", (-0.8, 0.5, 1))]
 MADE = []
 NOW = {"skin": "a", "bone": "", "fine": 1.0}
 BONES = []
@@ -411,6 +413,48 @@ def sculpt(path, takes, stuff, voxel=0.006, soft=0.006, grow=0.0):
     if not forms:
         raise ArtError(f"{path} has no ball, limb, tube or box in {', '.join(takes)}")
     return merge(forms, soft=soft, voxel=voxel, stuff=stuff)
+
+
+def press(thing, strokes):
+    """Pushes and pulls the surface with a soft brush, stroke after stroke, as if it were clay. Each stroke is
+    (point, by, reach): what lies at `point` moves `by` so many metres, and it fades out to nothing at `reach`, one number
+    or three for an oval. A fourth word "both" does the same on the other side. After `merge`."""
+    mesh = thing.data
+    at = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", at)
+    at = at.reshape(-1, 3)
+    for point, by, reach, *sides in strokes:
+        reach = reach if isinstance(reach, (tuple, list)) else (reach,) * 3
+        for side in (1, -1) if sides else (1,):
+            flip = np.array((side, 1, 1))
+            away = (((at - np.array(point) * flip) / np.array(reach)) ** 2).sum(axis=1)
+            at += (np.clip(1 - away, 0, 1) ** 2)[:, None] * (np.array(by) * flip)
+    mesh.vertices.foreach_set("co", at.ravel())
+    mesh.update()
+    return thing
+
+
+def hang(thing, share):
+    """Says for each point of a soft skin which bones move it. `share` gets its place as three lists of numbers and answers
+    with the weight for each bone, such as {"head": 1 - w, "jaw": w}. For faces, where the nearest bone is not the right one."""
+    mesh = thing.data
+    at = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", at)
+    known = [own[0] for own in BONES]
+    for name, weights in share(*at.reshape(-1, 3).T).items():
+        if name not in known:
+            raise ArtError(f"there is no bone {name}, only {', '.join(known)}")
+        weights = np.broadcast_to(weights, (len(mesh.vertices),))
+        group = thing.vertex_groups.new(name=name)
+        for index in np.nonzero(weights > 0.004)[0]:
+            group.add([int(index)], float(min(weights[index], 1.0)), "REPLACE")
+    return thing
+
+
+def fade(value, low, high):
+    """0 under `low`, 1 over `high`, and smooth between. For lists of numbers, in `hang`."""
+    part = np.clip((value - low) / (high - low), 0, 1)
+    return part * part * (3 - 2 * part)
 
 
 def horn(points, thick, tip=0.001, sides=18, flat=1.0, rings=0.0, stuff=None, on=None):
@@ -955,6 +999,35 @@ def chitin(color, edge=(0.42, 0.24, 0.12), rough=0.28, dirt=0.35, seed=0):
     return n.done(tone, gloss, shine, high, 0.0010)
 
 
+def flesh(color=(0.52, 0.30, 0.21), red=(0.50, 0.13, 0.09), shade=None, marks=(), pores=1.0, wet=0.35, seed=0):
+    """Human skin: pores, fine lines, blotches, and redder where it is thin. `marks` has (point, reach, colour, how much) for
+    lips, a red nose, stubble and rings under the eyes. `shade` is the colour deep in wrinkles. Light goes into it."""
+    n = _Nodes("flesh")
+    where = n.add("ShaderNodeNewGeometry").outputs["Position"]
+    big, small = n.noise(0.045, 5, 0.6, seed=seed), n.noise(0.007, 4, 0.6, seed=seed + 1)
+    pore, own = _cells(n, 0.0023, warp=0.5, seed=seed)
+    lines = n.noise(0.0045, 4, 0.6, stretch=(0.5, 1.6, 1.0), warp=1.4, seed=seed + 2)
+    crease = n.step(n.math("ABSOLUTE", n.math("SUBTRACT", lines, 0.5)), 0.0, 0.06)
+    tone = n.mix(n.step(big, 0.35, 0.70), tuple(v * 0.90 for v in color), tuple(min(1, v * 1.08) for v in color))
+    tone = n.mix(n.math("MULTIPLY", n.step(n.noise(0.028, 5, 0.62, seed=seed + 4), 0.45, 0.72), 0.30), tone, red)
+    tone = n.mix(n.math("MULTIPLY", n.step(small, 0.62, 0.80), 0.22), tone, tuple(v * 0.62 for v in color))
+    for i, (point, reach, stain, much) in enumerate(marks):
+        reach = reach if isinstance(reach, (tuple, list)) else (reach,) * 3
+        for side in (1, -1) if point[0] else (1,):
+            away = n.add("ShaderNodeVectorMath", {0: where, 1: (point[0] * side, *point[1:])}, operation="SUBTRACT").outputs[0]
+            away = n.add("ShaderNodeVectorMath", {0: away, 1: reach}, operation="DIVIDE").outputs[0]
+            away = n.add("ShaderNodeVectorMath", {0: away}, operation="LENGTH").outputs["Value"]
+            rough_edge = n.math("ADD", away, n.math("MULTIPLY", n.math("SUBTRACT", small, 0.5), 0.35))
+            tone = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.step(rough_edge, 0.45, 1.0)), much), tone, stain)
+    deep = n.math("SUBTRACT", 1.0, n.open(0.012))
+    tone = n.mix(n.math("MULTIPLY", n.step(deep, 0.25, 0.9), 0.55), tone, shade or tuple(v * 0.45 for v in red))
+    gloss = n.math("SUBTRACT", n.math("ADD", 0.62, n.math("MULTIPLY", small, 0.12)), n.math("MULTIPLY", n.step(big, 0.40, 0.65), wet * 0.45))
+    high = n.math("ADD", n.math("MULTIPLY", n.step(pore, 0.0, 0.30), 0.55 * pores), n.math("MULTIPLY", crease, 0.45 * pores))
+    made = n.done(tone, gloss, 0.0, high, 0.00016)
+    made["soft"] = 0.8
+    return made
+
+
 def tusk(color=(0.72, 0.62, 0.44), stain=(0.10, 0.045, 0.02), rough=0.32, seed=0):
     """Teeth, claws and bone: stained where they come out, with cracks along them."""
     n = _Nodes("tusk")
@@ -1193,7 +1266,7 @@ def _export(name, solid, details, triangles, margin):
     _select(chosen, model)
     path = os.path.join(OUT, f"{name}.glb")
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_apply=not BONES,
-                              export_yup=True, export_image_format="AUTO", export_tangents=False)
+                              export_yup=True, export_image_format="AUTO", export_tangents=False, export_extras=True)
     MADE.append((name, _count([model])))
 
 
@@ -1283,6 +1356,9 @@ def _bake(name, skin, low, fine, details, margin):
         images[kind] = image
     target = bpy.data.materials.new(f"{name} {skin}")
     target.use_nodes = True
+    soft = max((m.get("soft", 0) for part in low for m in fine[part["high"]].data.materials), default=0)
+    if soft:
+        target["soft"] = soft
     canvas = target.node_tree.nodes.new("ShaderNodeTexImage")
     groups = _apart(low, fine, details)
     for kind in kinds:
@@ -1568,7 +1644,7 @@ def _picture(name, parts):
     holder = bpy.data.objects.new("eye", eye)
     scene.collection.objects.link(holder)
     scene.camera = holder
-    for side, way in (("front", (0.7, 0.45, -1)), ("back", (-0.8, 0.5, 1))):
+    for side, way in WAYS:
         holder.location = middle + Vector(way).normalized() * reach * 3.9
         back = Vector(way).normalized()
         right = Vector((0, 1, 0)).cross(back).normalized()

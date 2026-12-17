@@ -125,6 +125,15 @@ fn touching(at: vec3f, n: vec3f, l: vec3f, noise: f32, long: f32, steps: i32) ->
 // How much clear lacquer lies over the surface that is being lit.
 var<private> coat: f32 = 0.0;
 
+// How much light goes into this surface and comes out a little further on, as with skin. Mostly red does.
+var<private> softness: f32 = 0.0;
+const DEEP = vec3f(1.0, 0.32, 0.18);
+
+// What comes out there, besides what the surface itself sends back. `straight` is how directly it is lit.
+fn come_through(straight: f32) -> vec3f {
+    return DEEP * (max((straight + 0.45) / 1.45, 0.0) - max(straight, 0.0)) * softness * 0.6;
+}
+
 // What clear lacquer mirrors of one light.
 fn coated(n: vec3f, v: vec3f, l: vec3f) -> vec3f {
     if (coat <= 0.0) { return vec3f(0.0); }
@@ -154,10 +163,13 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             let lamp = lamps[i];
             let l = lamp_at(lamp, at);
             let straight = dot(l.xyz, n);
-            if (l.w <= 0.0 || (straight <= 0.0 && thin.g <= 0.0)) { continue; }
+            if (l.w <= 0.0 || (straight <= -0.45 * f32(softness > 0.0) && thin.g <= 0.0)) { continue; }
             let strength = l.w * lamp.color.rgb;
             if (bright(strength) < 0.0008) { continue; }
-            if (straight <= 0.0) {
+            if (softness > 0.0) {
+                light += color * come_through(straight) * strength * lamp_reaching(lamp, at, plain_n, noise, 4);
+                if (straight <= 0.0) { continue; }
+            } else if (straight <= 0.0) {
                 light -= color * thin * straight * strength * lamp_reaching(lamp, at, -plain_n, noise, 4);
                 continue;
             }

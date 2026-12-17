@@ -34,6 +34,7 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | Forms | `box`, `plate`, `tube`, `lathe`, `ball`, `limb`, `ring`, `band`, `hose` |
 | Changing them | `cut`, `join`, `copy`, `mirror`, `rough_up` |
 | Soft things | `merge` melts forms together, `fold` lets cloth fall into folds |
+| People | `press` pushes and pulls a skin as if it were clay, stroke after stroke. `hang` says which bone moves which part of it, as in a face. The material is `flesh` |
 | Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
 | Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |
@@ -54,7 +55,8 @@ A model text keeps its bones and spots, and wears the better shape once that has
 
 ```rust games/farreach/client/src/people.rs
 let mut loaded = models.add(include_str!("../models/suit.model")).map_err(wrong)?;
-loaded.wear(&models.pack("people"), "suit");
+let better = models.pack("people");
+loaded.wear(&better, "suit");
 ```
 
 `Loaded::show` draws it with the bones of the text, so everything that moved the old one moves the new one.

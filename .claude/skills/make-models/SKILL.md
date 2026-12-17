@@ -19,6 +19,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
    | A box, machine or furniture | `games/farreach/client/art/crate.py` |
    | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
    | A person or anything with cloth | `games/farreach/client/art/suit.py` |
+   | A head with a face that moves | `games/farreach/client/art/keeper.py` |
    | A soldier with armour, and arms alone for the player's own view | `games/lowlight/client/art/warden.py` |
    | An animal with fur, or a monster | `games/farreach/client/art/grazer.py`, `games/lowlight/client/art/brute.py` |
 

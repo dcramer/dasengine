@@ -15,6 +15,14 @@ pub mod extra {
     pub const GLOWS: u8 = 254;
     /// It may glow too.
     pub const HOLES: u8 = 253;
+    /// From 1 to this: there is nothing more to it, but light goes into it and comes out red, as with the skin of people. This
+    /// much is all of it.
+    pub const SOFTEST: u8 = 100;
+
+    /// Whether another skin follows for holes and glow.
+    pub fn follows(more: u8) -> bool {
+        matches!(more, HOLES | GLOWS)
+    }
 }
 
 /// Everything about how a point looks that comes after its position.

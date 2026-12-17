@@ -58,7 +58,9 @@ fn paint(p: Point) -> Painted {
     let kind = i32(p.stuff.w + 0.5);
     var more = vec4f(0.0);
     if (kind >= LAYERED && kind < SKIN) { more = layered[kind - LAYERED].more * (1.0 - s.covered); }
+    if (kind >= SKIN && f32(kind) < GROUND) { more.z = p.mix.w; }
     coat = more.x;
+    softness = more.z;
     if (kind == LEAF) { thin = vec3f(1.25, 1.15, 0.45) * 0.55; }
     var light = lit(p.at, s.n, plain_n, color, s.metal, roughness, uv, noise, open);
     let rim = 1.0 - max(dot(s.n, -p.at / max(far, 1e-4)), 0.0);
@@ -70,7 +72,7 @@ fn paint(p: Point) -> Painted {
         var through = thin * max(-straight, 0.0) + vec3f(1.25, 1.15, 0.45) * (0.1 * pow(max(dot(p.at / max(far, 1e-4), view.sun.xyz), 0.0), 8.0));
         if (kind != LEAF) {
             // Light goes in where the sun shines and comes out a little further on, and mostly red does.
-            through = vec3f(1.0, 0.32, 0.18) * (max((straight + 0.45) / 1.45, 0.0) - max(straight, 0.0)) * more.z * 0.6;
+            through = come_through(straight);
         }
         light += color * through * sun_light(p.at) * sun_reaching(p.at, plain_n * select(1.0, -1.0, kind == LEAF), noise, 4) * open;
     }

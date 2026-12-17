@@ -20,13 +20,14 @@
 //!     answer "Goodbye."
 //!   part need "Three ore, and I make you a plate."
 //!     answer "I will bring them." do start first-ore
-//!   part thanks "That will do."
+//!   part thanks "That will do." feels joy 0.5
 //!     answer "Goodbye."
 //! ```
 //!
 //! - After `if`, `can`, `on` and `done` ask about a task. `not` turns the next one around. Anything else is a question for
 //!   the game, such as `has ore 3`.
 //! - After `do` and `then` come words for the game, except `start` and a task.
+//! - After `feels` come words for the face of whoever says it, such as those of `das_motion::Mood`.
 //! - An answer without `to` ends the conversation.
 //!
 //! The server and the browser read the same text, and the server decides. Only the player knows about their own tasks.

@@ -198,7 +198,7 @@ impl Inside {
         for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
             if point[MATERIAL] >= FIRST_SKIN {
                 let skin = usize::from(point[MATERIAL] - FIRST_SKIN);
-                worn.insert((skin, if point[MORE] == extra::NONE { 1 } else { 2 }));
+                worn.insert((skin, if extra::follows(point[MORE]) { 2 } else { 1 }));
             }
         }
         for (skin, count) in worn {

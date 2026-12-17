@@ -396,6 +396,8 @@ fn leaves_get_holes_and_a_back_and_signs_glow() {
     assert!((back[1] - back[0]).cross(back[2] - back[0]).z < 0.0, "the back looks the other way");
     let sign = make("sign", r#""emissiveTexture":{"index":0},"emissiveFactor":[1,1,1],"#);
     assert_eq!((skins(&sign), look(&sign)), (2, (2, 254, 32, false)));
+    let hand = make("hand", r#""extras":{"soft":0.8},"#);
+    assert_eq!((skins(&hand), look(&hand)), (1, (2, 80, 0, false)), "soft skin says how soft it is");
 }
 
 #[test]

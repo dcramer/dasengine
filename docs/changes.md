@@ -17,6 +17,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_ground::Pool`: has a `floor`, 0 on the open ground. Code that makes one writes `..Pool::default()`.
 - `das_ground::Shell::pools` and `das_ground::Shell::pool_level`: a column has a fourth number, the floor that the water stands on, because it can stand in caves too. It is 0 on the open ground. Pass it on from one to the other.
 - `das_ground_view::spray`: takes the `Shell` and not its `Field`, because nothing falls below a dam. Write `spray(shell, ..)` for `spray(shell.field(), ..)`.
+- `das_stories::Part`: has `feels`, the words after `feels` in the text. Games that read stories do nothing.
 - `das_birds::Birds`: has a `body`, how near a shot has to come to one. A kind of your own writes `body: 0.16`, or `..Birds::START`.
 - `das_birds::Sky`: `sleep` takes the place of `night`. Instead of `night: sun < 0.02` write `sleep: das_birds::asleep(sun)`.
 - The list begins. Before that, changes were not written down.

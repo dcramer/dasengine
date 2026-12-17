@@ -59,6 +59,8 @@ pub struct Answer {
 pub struct Part {
     pub name: String,
     pub says: String,
+    /// The words after `feels`, for the face of whoever says it. The game knows what they mean.
+    pub feels: String,
     pub answers: Vec<Answer>,
 }
 
@@ -206,11 +208,20 @@ impl Story {
             "part" => {
                 let name = rest.next().ok_or("a part needs a name, such as part start \"Good day.\"")?;
                 let says = rest.next().ok_or("a part needs what is said, in quotes")?.to_owned();
+                let feels = match rest.next() {
+                    None => String::new(),
+                    Some("feels") if rest.len() > 0 => rest.by_ref().collect::<Vec<_>>().join(" "),
+                    Some(other) => {
+                        return Err(format!(
+                            "{other} is not known after what is said. Write feels and a mood, such as feels joy 0.6"
+                        ));
+                    }
+                };
                 let parts = &mut self.talks[index].parts;
                 if parts.iter().any(|part| part.name == name) {
                     return Err(format!("there is a part {name} in this talk already"));
                 }
-                parts.push(Part { name: name.to_owned(), says, answers: Vec::new() });
+                parts.push(Part { name: name.to_owned(), says, feels, answers: Vec::new() });
             }
             "answer" => {
                 let part =

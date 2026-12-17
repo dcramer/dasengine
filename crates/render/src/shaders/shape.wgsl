@@ -80,9 +80,11 @@ fn box_point(p: BoxPoint) -> Point {
     return finished(item, inside + item.size.xyz * 0.5, p.facing, inside, p.facing, inside, linear(item.color.rgb), stuff);
 }
 
-// Where a point is in its skin, and 1 if there is another skin for holes and glow.
+// Where a point is in its skin, 1 if there is another skin for holes and glow, and how soft it is.
 fn skin_place(uv: vec2f, more: f32, material: f32) -> vec4f {
-    return vec4f(uv * UV_REACH, select(0.0, 1.0, more < 0.998 && material >= f32(SKIN)), 0.0);
+    let number = more * 255.0;
+    let follows = number > 252.5 && number < 254.5 && material >= f32(SKIN);
+    return vec4f(uv * UV_REACH, select(0.0, 1.0, follows), select(0.0, number / 100.0, number < 100.5));
 }
 
 fn bent(first: f32, p: ModelPoint) -> mat3x4f {

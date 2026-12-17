@@ -48,6 +48,23 @@ let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body:
 self.loaded.show(scene, body, bones);
 ```
 
+### Faces
+
+`das_motion::Face` makes a face live: both eyes look at the same point, jump and rest as eyes do, lids blink and go along, the
+mouth forms what is said, and moods mix. A model needs bones `eye.r` and `eye.l` on its `head`, and may have `lid`, `low` (the
+lower lid), `brow` and `corner` (of the mouth), each with `.r` and `.l`, and `jaw` and `lip`. `games/farreach` has the keeper
+to copy from: `client/models/keeper.model` and `client/art/keeper.py`.
+
+```rust games/farreach/client/src/people.rs
+keeper.face.step(&keeper.rig, looks_at, &keeper.mood, seconds, &mut bones);
+```
+
+- `face.say(text)` moves the mouth for as long as a person needs to say that.
+- `Mood::read("joy 0.5")` takes the words that a story has after `feels`: `part thanks "That will do." feels joy 0.5`.
+- Eyes turn 34 degrees to a side at most. Turn the head or the body for more, as the keeper does.
+- Give the skin the material `flesh` in Blender: light goes into it and comes out red. Any material does that with
+  `made["soft"] = 0.8`.
+
 `tint` colours paint and cloth. Where a skin says it is metal, the metal keeps its own colour.
 
 ## Materials in layers

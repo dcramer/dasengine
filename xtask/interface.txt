@@ -41,6 +41,8 @@ das_asset::extra | mod extra
 das_asset::extra::GLOWS | const GLOWS: u8
 das_asset::extra::HOLES | const HOLES: u8
 das_asset::extra::NONE | const NONE: u8
+das_asset::extra::SOFTEST | const SOFTEST: u8
+das_asset::extra::follows | fn follows(more: u8) -> bool
 das_asset::holes_and_glow | fn holes_and_glow(pictures: &Pictures) -> Vec<Size>
 das_asset::put_point | fn put_point(out: &mut Vec<u8>, at: Vec3, facing: Vec3, uv: [f32; 2], paint: &Paint)
 das_asset::skin | fn skin(pictures: &Pictures) -> Vec<Size>
@@ -878,6 +880,14 @@ das_motion::Cloth::mesh | fn mesh(&self, fine: usize, look: impl Fn(f32, f32) ->
 das_motion::Cloth::new | fn new(sheet: &Sheet) -> Result<Self, String>
 das_motion::Cloth::point | fn point(&self, across: usize, down: usize) -> Vec3
 das_motion::Cloth::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
+das_motion::Face | struct Face { }
+das_motion::Face::hush | fn hush(&mut self)
+das_motion::Face::new | fn new(seed: u64) -> Self
+das_motion::Face::say | fn say(&mut self, text: &str)
+das_motion::Face::speaks | fn speaks(&self) -> bool
+das_motion::Face::step | fn step(&mut self, rig: &FaceRig, looks_at: Option<Vec3>, mood: &Mood, seconds: f32, bones: &mut [(Quat, Vec3)])
+das_motion::FaceRig | struct FaceRig { }
+das_motion::FaceRig::new | fn new(model: &Model) -> Result<Self, String>
 das_motion::Feet | struct Feet { pub phase: f32, pub going: f32 }
 das_motion::Feet::at | fn at(&self, foot: usize) -> DVec3
 das_motion::Feet::hush | fn hush(&mut self)
@@ -904,6 +914,8 @@ das_motion::Limp::fall | fn fall(&mut self, gravity: Vec3, seconds: f32, solid: 
 das_motion::Limp::middle | fn middle(&self) -> Vec3
 das_motion::Limp::new | fn new(rig: &Rig, pose: &Pose, velocity: Vec3, push: Vec3, hit: Vec3) -> Self
 das_motion::Limp::pose | fn pose(&self, rig: &Rig) -> Pose
+das_motion::Mood | struct Mood { pub joy: f32, pub anger: f32, pub sorrow: f32, pub fear: f32 }
+das_motion::Mood::read | fn read(text: &str) -> Result<Self, String>
 das_motion::Player | struct Player { pub at: f32, pub speed: f32 }
 das_motion::Player::ended | fn ended(&self) -> bool
 das_motion::Player::play | fn play(&mut self, take: usize, loops: bool)
@@ -1450,7 +1462,7 @@ das_stories::Ask | struct Ask { pub not: bool, pub what: What }
 das_stories::Conversation | struct Conversation { pub number: u16, pub name: String, pub parts: Vec<Part> }
 das_stories::Count | struct Count { pub of: String, pub most: u32 }
 das_stories::News | enum News { Step(u16), Done(u16, Vec<String>) }
-das_stories::Part | struct Part { pub name: String, pub says: String, pub answers: Vec<Answer> }
+das_stories::Part | struct Part { pub name: String, pub says: String, pub feels: String, pub answers: Vec<Answer> }
 das_stories::Step | struct Step { pub says: String, pub counts: Vec<Count> }
 das_stories::Story | struct Story { pub tasks: Vec<TaskText>, pub talks: Vec<Conversation> }
 das_stories::Story::number | fn number(&self, name: &str) -> Result<u16, String>

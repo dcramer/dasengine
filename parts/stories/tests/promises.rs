@@ -120,6 +120,7 @@ fn mistakes_in_the_text_are_explained() {
         (format!("{task}talk 1 t\n part x \"X\"\n answer \"No\" if on a"), "every answer to x depends"),
         ("talk 1 t\n part x \"X\"\n answer \"No\" if".to_owned(), "if is not complete"),
         ("talk 1 t\n part x \"X".to_owned(), "line 2: the quote"),
+        ("talk 1 t\n part x \"X\" gladly".to_owned(), "gladly is not known after what is said"),
     ] {
         let problem = Story::read(&text).unwrap_err();
         assert!(problem.contains(says), "{problem}\n should say: {says}");

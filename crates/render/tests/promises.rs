@@ -899,13 +899,17 @@ fn wall_file(color: &skins::Picture, slope: Option<&skins::Picture>, uv: [Uv; 4]
 }
 
 fn worn_wall(pictures: &skins::Pictures, uv: [Uv; 4]) -> Vec<u8> {
-    let mut all = vec![skins::skin(pictures)];
     let more = match (pictures.holes, pictures.glow) {
         (Some(_), _) => skins::extra::HOLES,
         (None, Some(_)) => skins::extra::GLOWS,
         (None, None) => skins::extra::NONE,
     };
-    if more != skins::extra::NONE {
+    wall_with(pictures, uv, more)
+}
+
+fn wall_with(pictures: &skins::Pictures, uv: [Uv; 4], more: u8) -> Vec<u8> {
+    let mut all = vec![skins::skin(pictures)];
+    if skins::extra::follows(more) {
         all.push(skins::holes_and_glow(pictures));
     }
     let paint = skins::Paint {
@@ -966,6 +970,31 @@ fn front_light(bodies: Vec<Body>, sun: Vec3) -> Scene {
     let mut scene = Scene { bodies, ..scene(Vec::new()) };
     scene.sky.sun = sun.direction_or(Vec3::Z);
     scene
+}
+
+/// A lamp shines along the skin of a hand. Where less of its light arrives, that is redder.
+#[test]
+fn light_goes_into_skin_and_comes_out_red() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[150, 150, 150, 255]] };
+    let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+    let pictures = skins::Pictures { color: Some(&grey), rough: Some(&rough), ..Default::default() };
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut seen = [skins::extra::NONE, 1, skins::extra::SOFTEST].map(|soft| {
+        let pack = load(&mut renderer, &wall_with(&pictures, UPRIGHT, soft));
+        let mut scene = front_light(vec![wall_at(&pack, 0.0)], Vec3::new(0.0, -1.0, 0.0));
+        scene.lights.push(Light {
+            at: Vec3::new(-3.0, 0.0, -4.0),
+            color: Vec3::new(30.0, 30.0, 30.0),
+            reach: 12.0,
+            ..Light::default()
+        });
+        renderer.draw_picture(&scene, 12).unwrap().pixel(80, 45)
+    });
+    println!("hard, hardly soft and soft: {seen:?}");
+    let redder = seen.each_mut().map(|[r, g, _]| i32::from(*r) - i32::from(*g));
+    assert!(redder[0].abs() < 12 && redder[1].abs() < 12, "grey stays grey: {seen:?}");
+    assert!(redder[2] > redder[0] + 15, "soft skin is redder: {seen:?}");
 }
 
 #[test]

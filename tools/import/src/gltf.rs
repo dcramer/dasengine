@@ -276,7 +276,12 @@ impl File<'_> {
             more = match (holes, pictures[4].is_some()) {
                 (Some(_), _) => extra::HOLES,
                 (None, true) => extra::GLOWS,
-                (None, false) => extra::NONE,
+                (None, false) => {
+                    // `cargo das art` writes how soft something is. glTF itself has no word for it that Blender knows.
+                    let soft = material.get("extras").and_then(|all| all.get("soft")).and_then(Value::as_f64);
+                    let soft = (soft.unwrap_or(0.0).clamp(0.0, 1.0) * f64::from(extra::SOFTEST)) as u8;
+                    if soft > 0 { soft } else { extra::NONE }
+                }
             };
             if holes.is_some() && material.get("doubleSided").and_then(Value::as_bool) == Some(true) {
                 thin.push(material_number);
