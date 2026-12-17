@@ -60,6 +60,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | What exists and what is missing | `docs/status.md` |
 | How the first milestone went | `docs/milestone-0.md` |
 | What each system must be like | `docs/components.md` |
+| What games must follow after a change | `docs/changes.md` |
 | What makes a system trustworthy | `docs/fundamentals.md` |
 | Which word to use | `docs/words.md` |
 | How agents work here | `docs/agent-workflow.md` |

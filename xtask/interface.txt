@@ -1,0 +1,1444 @@
+das_asset::Arriving | struct Arriving { }
+das_asset::Arriving::is_whole | fn is_whole(&self) -> bool
+das_asset::Arriving::more | fn more(&mut self, bytes: &[u8]) -> Result<Vec<Part>, String>
+das_asset::Bone | struct Bone { pub name: String, pub parent: Option<usize>, pub at: Vec3 }
+das_asset::Contents | struct Contents { pub skins: Vec<String>, pub shapes: Vec<Outline> }
+das_asset::Corner | struct Corner { pub at: Vec3, pub facing: Vec3, pub uv: [f32; 2], pub paint: Paint }
+das_asset::FIRST_SKIN | const FIRST_SKIN: u8
+das_asset::Level | struct Level { pub first: u32, pub count: u32, pub off: f32 }
+das_asset::MOST_BONES | const MOST_BONES: usize
+das_asset::Outline | struct Outline { pub name: String, pub low: Vec3, pub high: Vec3, pub errors: Vec<f32> }
+das_asset::PER_SECOND | const PER_SECOND: f32
+das_asset::POINT_BYTES | const POINT_BYTES: usize
+das_asset::Packed | struct Packed { pub points: Vec<u8>, pub order: Vec<u32>, pub reach: f32, pub levels: Vec<Level>, pub facts: Vec<u8> }
+das_asset::Packed::has_holes | fn has_holes(&self) -> bool
+das_asset::Packed::with_levels | fn with_levels(mut self) -> Self
+das_asset::Paint | struct Paint { pub color: [u8; 4], pub stuff: [u8; 4], pub bones: [u8; 4], pub weights: [u8; 4] }
+das_asset::Part | enum Part { Contents(Contents), Skin {, skin: usize, sizes: Vec<(usize, Size)>, Level {, shape: usize, level: usize, mesh: Packed, Bones {, shape: usize, bones: Vec<Bone>, Take {, shape: usize, take: Take }
+das_asset::Picture | struct Picture { pub width: usize, pub height: usize, pub pixels: Vec<[u8; 4]> }
+das_asset::Pictures | struct Pictures<'a> { pub color: Option<&'a Picture>, pub slope: Option<&'a Picture>, pub rough: Option<&'a Picture>, pub open: Option<&'a Picture>, pub glow: Option<&'a Picture>, pub holes: Option<f32> }
+das_asset::SIZES | const SIZES: usize
+das_asset::SKIN | const SKIN: usize
+das_asset::Simplifier | struct Simplifier<'a> { pub error: f32 }
+das_asset::Simplifier::new | fn new(corners: &'a [Corner], order: &[u32]) -> Self
+das_asset::Simplifier::reduce | fn reduce(&mut self, count: usize, most: f32) -> Vec<u32>
+das_asset::Size | struct Size { pub color: Vec<u8>, pub slope: Vec<u8> }
+das_asset::Take | struct Take { pub name: String, pub moments: usize, pub pace: f32, pub turns: Vec<Vec<[i16; 4]>>, pub shifts: Vec<(usize, Vec<Vec3>)> }
+das_asset::Take::seconds | fn seconds(&self) -> f32
+das_asset::Take::shift | fn shift(&self, bone: usize, seconds: f32) -> Vec3
+das_asset::Take::turn | fn turn(&self, bone: usize, seconds: f32) -> Quat
+das_asset::UV_REACH | const UV_REACH: f32
+das_asset::blocks | mod blocks
+das_asset::blocks::Alike | struct Alike { }
+das_asset::blocks::Alike::color | fn color(&mut self, block: &Block) -> [u8; 16]
+das_asset::blocks::Alike::pair | fn pair(&mut self, block: &[[u8; 2]; 16]) -> [u8; 16]
+das_asset::blocks::Block | type Block = [[u8; 4]; 16]
+das_asset::blocks::pack_color | fn pack_color(block: &Block) -> [u8; 16]
+das_asset::blocks::pack_pair | fn pack_pair(block: &[[u8; 2]; 16]) -> [u8; 16]
+das_asset::blocks::unpack_color | fn unpack_color(bytes: &[u8; 16]) -> Block
+das_asset::blocks::unpack_pair | fn unpack_pair(bytes: &[u8; 16]) -> [[u8; 2]; 16]
+das_asset::extra | mod extra
+das_asset::extra::GLOWS | const GLOWS: u8
+das_asset::extra::HOLES | const HOLES: u8
+das_asset::extra::NONE | const NONE: u8
+das_asset::holes_and_glow | fn holes_and_glow(pictures: &Pictures) -> Vec<Size>
+das_asset::put_point | fn put_point(out: &mut Vec<u8>, at: Vec3, facing: Vec3, uv: [f32; 2], paint: &Paint)
+das_asset::skin | fn skin(pictures: &Pictures) -> Vec<Size>
+das_asset::small_turn | fn small_turn(turn: Quat) -> [i16; 4]
+das_asset::tidy | fn tidy(order: &[u32], corners: usize) -> (Vec<u32>, Vec<u32>)
+das_asset::write | fn write(parts: &[Part]) -> Vec<u8>
+das_birds::Bird | struct Bird { pub id: u64, pub at: DVec3, pub turn: Quat, pub stroke: f32, pub effort: f32, pub folded: f32, pub pecks: f32 }
+das_birds::Birds | struct Birds { pub seed: u64, pub square: f32, pub often: f32, pub flock: [u32; 2], pub apart: f32, pub wide: [f32; 2], pub high: [f32; 2], pub fast: f32, pub strokes: f32, pub flies: f32, pub sits: f32, pub far: f32 }
+das_birds::Birds::START | const START: Self
+das_birds::Flocks | struct Flocks { }
+das_birds::Flocks::left | fn left(&self) -> &[DVec3]
+das_birds::Flocks::scare | fn scare(&mut self, at: DVec3, metres: f32)
+das_birds::Flocks::show | fn show(&mut self, kind: &Birds, sky: &Sky, ground: impl Fn(DVec3) -> Option<(DVec3, Vec3)>) -> Vec<Bird>
+das_birds::Sky | struct Sky { pub place: u64, pub eye: DVec3, pub now: f64, pub seconds: f32, pub night: bool }
+das_birds::Wings | struct Wings { }
+das_birds::Wings::new | fn new(model: &Model) -> Result<Self, String>
+das_birds::Wings::pose | fn pose(&self, bird: &Bird) -> Vec<(Quat, Vec3)>
+das_bonuses::Bonus | struct Bonus: owner { from: Entity, amount: f32, until: u32, of: u16, how: u16, which: u32 }
+das_bonuses::Bonus::add | fn add(of: u16) -> Self
+das_bonuses::Bonus::share | fn share(of: u16) -> Self
+das_bonuses::Bonus::times | fn times(of: u16) -> Self
+das_bonuses::explain | fn explain(world: &World, who: Entity, of: u16, base: f32, ticks_a_second: f32, name: impl Fn(Entity) -> String) -> String
+das_bonuses::give | fn give(world: &mut World, who: Entity, bonus: Bonus)
+das_bonuses::how | mod how
+das_bonuses::how::ADD | const ADD: u16
+das_bonuses::how::LEAST | const LEAST: u16
+das_bonuses::how::MOST | const MOST: u16
+das_bonuses::how::SHARE | const SHARE: u16
+das_bonuses::how::TIMES | const TIMES: u16
+das_bonuses::register | fn register(world: &mut World)
+das_bonuses::take | fn take(world: &mut World, who: Entity, from: Entity)
+das_bonuses::tidy | fn tidy(world: &mut World)
+das_bonuses::value | fn value(world: &World, who: Entity, of: u16, base: f32) -> f32
+das_cameras::Follow | struct Follow { pub offset: Vec3, pub room: f32, pub returns: f32, pub late: f32, pub layers: u32, pub now: Now }
+das_cameras::Follow::cut | fn cut(&mut self)
+das_cameras::Follow::spot | fn spot(&self, world: &World, eyes: &Spot, who: Entity) -> Spot
+das_cameras::Follow::step | fn step(&mut self, world: &World, eyes: &Spot, who: Entity, seconds: f32)
+das_cameras::Now | struct Now { }
+das_cameras::Shake | struct Shake { }
+das_cameras::Shake::add | fn add(&mut self, amount: f32)
+das_cameras::Shake::step | fn step(&mut self, seconds: f32)
+das_cameras::Shake::turn | fn turn(&self, strength: f32) -> Quat
+das_client::Action | struct Action { pub name: &'static str, pub says: &'static str, pub keys: &'static [&'static str] }
+das_client::Burst | struct Burst { pub power: f32, pub moves: Vec3, pub color: Option<Vec3> }
+das_client::Bursts | struct Bursts { }
+das_client::Bursts::kind | fn kind(&self, name: &str) -> &Arc<SpeckKind>
+das_client::Bursts::read | fn read(text: &str) -> Result<Self, String>
+das_client::Bursts::show | fn show(&mut self, world: &World, eye: &Spot, scene: &mut Scene)
+das_client::Bursts::start | fn start(&mut self, name: &str, spot: Spot, way: Vec3, burst: Burst)
+das_client::Camera | struct Camera { pub spot: Spot, pub field_of_view: f32 }
+das_client::Controls | struct Controls { pub held: BTreeSet<Key>, pub pressed: BTreeSet<Key>, pub struck: BTreeSet<Key>, pub mouse: (f32, f32), pub pointer: (f32, f32), pub wheel: f32, pub asked: Vec<String>, pub locked: bool, pub aspect: f32, pub keys: Keys, pub down: BTreeMap<Key, f32>, pub pad: bool }
+das_client::Controls::axis | fn axis(&self, more: &str, less: &str) -> f32
+das_client::Controls::buttons | fn buttons(&self, keys: &[(&str, u32)]) -> u32
+das_client::Controls::how_far | fn how_far(&self, name: &str) -> f32
+das_client::Controls::is_down | fn is_down(&self, key: &str) -> bool
+das_client::Controls::let_go | fn let_go(&mut self)
+das_client::Controls::push | fn push(&mut self, key: &str, far: f32)
+das_client::Corrections | struct Corrections { pub checked: u32, pub wrong: u32, pub worst: f32 }
+das_client::Heard | struct Heard { pub at: Option<Vec3>, pub loud: f32, pub pitch: f32, pub dull: f32 }
+das_client::Heard::from | fn from(at: Vec3) -> Self
+das_client::Key | type Key = String
+das_client::Keys | struct Keys { }
+das_client::Keys::actions | fn actions(&self) -> &'static [Action]
+das_client::Keys::does | fn does<'a>(&'a self, key: &'a str) -> impl Iterator<Item = &'a str>
+das_client::Keys::give | fn give(&mut self, name: &str, key: &str)
+das_client::Keys::hear | fn hear(&mut self, asked: &str) -> bool
+das_client::Keys::hint | fn hint(&self, action: &Action, pad: bool) -> String
+das_client::Keys::kept | fn kept(&self) -> String
+das_client::Keys::new | fn new(actions: &'static [Action]) -> Result<Self, String>
+das_client::Keys::of | fn of<'a>(&'a self, action: &'a Action) -> impl Iterator<Item = &'a str>
+das_client::Keys::read | fn read(&mut self, kept: &str)
+das_client::Keys::reset | fn reset(&mut self)
+das_client::Keys::rows | fn rows(&self) -> impl Iterator<Item = [String; 4]>
+das_client::Loaded | struct Loaded { pub model: Model, pub mesh: MeshId }
+das_client::Loaded::show | fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>)
+das_client::Loaded::wear | fn wear(&mut self, pack: &Pack, shape: &str)
+das_client::Models | struct Models<'a> { pub materials: Materials, pub packs: Vec<(String, Pack)> }
+das_client::Models::add | fn add(&mut self, text: &str) -> Result<Loaded, String>
+das_client::Models::add_materials | fn add_materials(&mut self, text: &str) -> Result<(), String>
+das_client::Models::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
+das_client::Models::coarse_only | fn coarse_only(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self
+das_client::Models::finished | fn finished(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self
+das_client::Models::pack | fn pack(&mut self, name: &str) -> Pack
+das_client::Page | struct Page { }
+das_client::Page::free_mouse | fn free_mouse(&mut self, free: bool)
+das_client::Page::heard | fn heard(&mut self) -> BTreeMap<String, f32>
+das_client::Page::keep_playing | fn keep_playing(&mut self, id: u32, name: &str, heard: Heard)
+das_client::Page::list | fn list<const N: usize>(&mut self, name: &str, rows: impl IntoIterator<Item = [String; N]>)
+das_client::Page::load_clips | fn load_clips(&mut self, name: &str)
+das_client::Page::load_music | fn load_music(&mut self, text: &str) -> Result<(), String>
+das_client::Page::load_sounds | fn load_sounds(&mut self, text: &str) -> Result<(), String>
+das_client::Page::load_words | fn load_words(&mut self, text: &str) -> Result<(), String>
+das_client::Page::play | fn play(&mut self, name: &str, mut heard: Heard)
+das_client::Page::play_music | fn play_music(&mut self, name: Option<&str>, tense: f32, now: f64)
+das_client::Page::room | fn room(&mut self, room: Room)
+das_client::Page::sayings | fn sayings(&self) -> impl Iterator<Item = &str>
+das_client::Page::set | fn set(&mut self, name: &str, value: impl Into<String>)
+das_client::Page::show | fn show(&mut self, name: &str, there: bool)
+das_client::Page::show_keys | fn show_keys(&mut self, keys: &crate::Keys, pad: bool)
+das_client::Page::value | fn value(&self, name: &str) -> &str
+das_client::Page::wanted_clips | fn wanted_clips(&self) -> (Option<&str>, Vec<&str>)
+das_client::Session | struct Session<G: Game> { pub world: World, pub me: Entity, pub refused: Option<String>, pub back_soon: bool, pub outdated: bool, pub forgotten: bool, pub invitation: String, pub server: Option<String>, pub moving: bool, pub corrections: Corrections, pub key: Key }
+das_client::Session::act | fn act(&mut self, now: f64, mut control: impl FnMut(&World, Entity) -> G::Input) -> Option<Vec<u8>>
+das_client::Session::again | fn again(&self) -> Self
+das_client::Session::ahead | fn ahead(&self) -> usize
+das_client::Session::eye_in | fn eye_in(&self, eye: &Spot, place: Entity, now: f64) -> (DVec3, Quat)
+das_client::Session::happening | fn happening<T: Component>(&self) -> impl Iterator<Item = (Spot, T)> + '_
+das_client::Session::hello | fn hello(&self) -> Vec<u8>
+das_client::Session::new | fn new() -> Self
+das_client::Session::receive | fn receive(&mut self, message: &[u8], now: f64) -> Result<Option<Vec<u8>>, String>
+das_client::Session::seen | fn seen<'a, T: Component>(&'a self, eye: &'a Spot, now: f64) -> impl Iterator<Item = (Entity, &'a T, Vec3, Quat)> + 'a
+das_client::Session::shown | fn shown(&self, entity: Entity, now: f64) -> Option<Spot>
+das_client::Session::shown_tick | fn shown_tick(&self, entity: Entity) -> Option<f64>
+das_client::Session::time | fn time(&self, now: f64) -> f64
+das_client::View | trait View: Default + 'static
+das_client::View::Game | type Game: Game
+das_client::View::actions | fn actions() -> &'static [Action]
+das_client::View::camera | fn camera(&self, session: &Session<Self::Game>, now: f64) -> Option<Camera>
+das_client::View::control | fn control(&mut self, controls: &Controls, world: &World, me: Entity) -> <Self::Game as Game>::Input
+das_client::View::help | fn help(_order: &[u8]) -> Result<Packed, String>
+das_client::View::look | fn look(&mut self, controls: &Controls, world: &World, me: Entity)
+das_client::View::made | fn made(&mut self, _mesh: MeshId, _made: &Packed)
+das_client::View::sees_itself | fn sees_itself(&self) -> bool
+das_client::View::show | fn show(&mut self, _session: &Session<Self::Game>, _now: f64, _scene: &mut Scene, _page: &mut Page)
+das_client::View::start | fn start(&mut self, _models: &mut Models, _page: &mut Page) -> Result<(), String>
+das_client::Words | struct Words { pub code: String, pub name: String }
+das_client::Words::missing | fn missing<'a>(&self, texts: impl IntoIterator<Item = &'a str>) -> Vec<&'a str>
+das_client::Words::read | fn read(text: &str) -> Result<Vec<Self>, String>
+das_client::Words::say | fn say(&self, text: &str) -> Option<String>
+das_client::best | fn best<'a>(all: &'a [Words], asked: &str) -> Option<&'a Words>
+das_client::browser | mod browser
+das_client::browser::Hands | struct Hands { pub play: Cell<bool> }
+das_client::browser::Helpers | struct Helpers { }
+das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V)
+das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
+das_client::browser::Helpers::take_orders | fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>)
+das_client::browser::Hooks | struct Hooks { }
+das_client::browser::Hooks::find | fn find(document: &Document) -> Fallible<Self>
+das_client::browser::Hooks::said | fn said(&self, text: &str) -> String
+das_client::browser::Hooks::set | fn set(&self, name: &str, value: &str)
+das_client::browser::Hooks::speak | fn speak(&self, words: Option<Words>)
+das_client::browser::Speaker | struct Speaker { }
+das_client::browser::Speaker::add | fn add(&mut self, sound: usize, samples: Vec<f32>) -> Fallible
+das_client::browser::Speaker::keep | fn keep(&mut self, loops: &[f32]) -> Fallible
+das_client::browser::Speaker::listen | fn listen(&mut self)
+das_client::browser::Speaker::music | fn music(&mut self, volume: f32)
+das_client::browser::Speaker::new | fn new() -> Self
+das_client::browser::Speaker::play | fn play(&mut self, plays: &[f32]) -> Fallible
+das_client::browser::Speaker::play_notes | fn play_notes(&mut self, notes: &[f32]) -> Fallible
+das_client::browser::Speaker::report | fn report(&mut self) -> String
+das_client::browser::Speaker::room | fn room(&mut self, mix: &[f32])
+das_client::browser::Speaker::volume | fn volume(&mut self, volume: f32)
+das_client::browser::Speaker::wake | fn wake(&mut self) -> Fallible
+das_client::browser::all_at_once | async fn all_at_once(make: impl FnOnce()) -> Fallible<JsValue>
+das_client::browser::fetch | fn fetch(name: String, pack: Pack) -> Pack
+das_client::browser::fetch_clips | fn fetch_clips(name: String, then: impl FnOnce(Clips) + 'static)
+das_client::browser::help | fn help<V: View>()
+das_client::browser::helper | fn helper()
+das_client::browser::page | fn page()
+das_client::browser::render_thread | fn render_thread<V: View>()
+das_client::browser::take_one | fn take_one(packs: &[Pack], renderer: &mut Renderer)
+das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene>
+das_client::still | fn still(world: &World, camera: &Camera) -> Scene
+das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
+das_combat::Aim | struct Aim: nearby { at: Vec3, turn: das_math::Quat }
+das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool }
+das_combat::Arms::in_hand | fn in_hand(&self) -> u32
+das_combat::Arms::rounds | fn rounds(&self) -> (u16, u16)
+das_combat::Arms::weapons | fn weapons(&self) -> [u32; 4]
+das_combat::Arms::with | fn with(world: &World, weapons: [u32; 4], reloads: u16) -> Self
+das_combat::Died | struct Died { pub who: Entity, pub by: Entity, pub weapon: u32 }
+das_combat::Fired | struct Fired: nearby { who: Entity, turn: das_math::Quat, weapon: u32, uses: u32 }
+das_combat::Health | struct Health: nearby { now: f32, most: f32, armour: f32, most_armour: f32 }
+das_combat::Hurt | struct Hurt { pub who: Entity, pub by: Entity, pub weapon: u32, pub amount: f32 }
+das_combat::Impact | struct Impact: nearby { who: Entity, by: Entity, normal: Vec3, weapon: u32, damage: f32, burst: f32 }
+das_combat::Past | struct Past { at: DVec3, place: Entity, turn: das_math::Quat, tick: u32 }
+das_combat::Projectile | struct Projectile: nearby { velocity: Vec3, weapon: u32, by: Entity, left: f32, flown: f32 }
+das_combat::Side | struct Side: nearby { number: u32 }
+das_combat::Trigger | struct Trigger { pub fire: bool, pub reload: bool, pub choose: u32, pub seen: f64 }
+das_combat::Weapon | struct Weapon: nearby { number: u32, damage: f32, every: f32, ready: f32, range: f32, full_until: f32, far_part: f32, width: f32, spread: f32, pellets: u32, rounds: u32, reload: f32, energy: f32, speed: f32, falls: f32, burst: f32, lunge: f32, automatic: bool }
+das_combat::apply | fn apply(world: &mut World)
+das_combat::burst | fn burst(world: &mut World, weapon: &Weapon, by: Entity, spot: Spot)
+das_combat::operate | fn operate(world: &mut World, who: Entity, trigger: &Trigger, seconds: f32)
+das_combat::path_of | fn path_of(weapon: &Weapon, fired: &Fired, pellet: u32) -> Vec3
+das_combat::register | fn register(world: &mut World)
+das_combat::remember | fn remember(world: &mut World)
+das_combat::resolve | fn resolve(world: &mut World, seconds: f32)
+das_combat::weapon | fn weapon(world: &World, number: u32) -> Option<Weapon>
+das_ears::Ears | struct Ears { }
+das_ears::Ears::heard | fn heard(&self, world: &World, space: Option<&Space>, eye: &Spot, at: DVec3, loud: f32, what: What) -> Heard
+das_ears::Ears::listen | fn listen(&mut self, world: &World, space: &Space, eye: &Spot, now: f64, what: What) -> Room
+das_entity::Audience | enum Audience { Nobody, Owner, Nearby }
+das_entity::BLOCK | const BLOCK: usize
+das_entity::Blocks | struct Blocks<'a> { pub count: usize, pub items: &'a [u8], pub changed: &'a [u32] }
+das_entity::Bundle | trait Bundle: 'static
+das_entity::Bundle::push | fn push(self, columns: &mut [Column], places: &[u8], tick: u32)
+das_entity::Bundle::register | fn register(world: &mut World, ids: &mut Vec<ComponentId>)
+das_entity::Changed | struct Changed<T>(PhantomData<T>)
+das_entity::Changes | struct Changes { pub tick: u32, pub versions: Vec<(u32, Vec<u8>)>, pub put: Vec<(Piece, Vec<u8>)>, pub gone: Vec<Piece>, pub lives: Vec<(u32, Vec<u8>)> }
+das_entity::Component | unsafe trait Component: Copy + Default + Send + Sync + 'static
+das_entity::Component::INFO | const INFO: &'static Info
+das_entity::ComponentId | struct ComponentId(pub(crate) u16)
+das_entity::ComponentId::number | fn number(self) -> u16
+das_entity::Derived | trait Derived: Default + Send + Sync + 'static
+das_entity::Derived::refresh | fn refresh(&mut self, world: &World)
+das_entity::Entity | struct Entity(u64)
+das_entity::Entity::NONE | const NONE: Self
+das_entity::Entity::from_bits | fn from_bits(bits: u64) -> Self
+das_entity::Entity::is_none | fn is_none(self) -> bool
+das_entity::Entity::slot | fn slot(self) -> usize
+das_entity::Entity::to_bits | fn to_bits(self) -> u64
+das_entity::Fetch | unsafe trait Fetch
+das_entity::Fetch::Item | type Item<'a>
+das_entity::Fetch::Ready | type Ready: Copy
+das_entity::Fetch::get | unsafe fn get<'a>(ready: Self::Ready, row: usize) -> Option<Self::Item<'a>>
+das_entity::Fetch::prepare | fn prepare(registry: &Registry, find: Find) -> Option<Self::Ready>
+das_entity::Fetch::uses | fn uses(registry: &Registry, list: &mut Vec<(ComponentId, bool)>)
+das_entity::Field | struct Field { pub name: &'static str, pub kind: Kind, pub offset: usize }
+das_entity::FieldKind | trait FieldKind
+das_entity::FieldKind::KIND | const KIND: Kind
+das_entity::Has | struct Has<T>(PhantomData<T>)
+das_entity::Info | struct Info { pub name: &'static str, pub size: usize, pub fields: &'static [Field], pub audience: Audience, pub predicted: bool, pub default: fn(&mut [u8]) }
+das_entity::Info::check | fn check(&self, bytes: &[u8]) -> Result<(), String>
+das_entity::Info::field | fn field(&self, name: &str) -> Option<&'static Field>
+das_entity::Kept | struct Kept { }
+das_entity::Kept::changes | fn changes(&mut self, world: &World) -> Changes
+das_entity::Kept::load | fn load(whole: &Whole, world: &mut World) -> Result<Self, String>
+das_entity::Kept::look_at_everything | fn look_at_everything(&mut self)
+das_entity::Kind | enum Kind { F32, F64, U8, U16, U32, U64, I32, Bool, Vec3, DVec3, Quat, Entity, I16 }
+das_entity::Kind::ALL | const ALL: [Self; 13]
+das_entity::Kind::name | const fn name(self) -> &'static str
+das_entity::Kind::size | const fn size(self) -> usize
+das_entity::Mut | struct Mut<'a, T> { }
+das_entity::Note | struct Note { pub topic: &'static str, pub text: String, pub from: u32, pub to: u32, pub times: u32 }
+das_entity::Notes | struct Notes(Option<Mutex<About>>)
+das_entity::Notes::cut | fn cut(&mut self, tick: u32)
+das_entity::Party | struct Party { pub all: Vec<(Entity, Entity)>, pub later: i64 }
+das_entity::Party::now | fn now(&self, old: Entity) -> Entity
+das_entity::Party::tick | fn tick(&self, old: u32) -> u32
+das_entity::Piece | struct Piece { pub entity: u64, pub kind: u32, pub block: u32 }
+das_entity::Reader | struct Reader<'a> { }
+das_entity::Reader::count | fn count(&mut self, size: usize) -> Result<usize, String>
+das_entity::Reader::left | fn left(&self) -> usize
+das_entity::Reader::new | fn new(bytes: &'a [u8]) -> Self
+das_entity::Reader::take | fn take(&mut self, count: usize) -> Result<&'a [u8], String>
+das_entity::Reader::text | fn text(&mut self) -> Result<&'a str, String>
+das_entity::Reader::u16 | fn u16(&mut self) -> Result<u16, String>
+das_entity::Reader::u32 | fn u32(&mut self) -> Result<u32, String>
+das_entity::Reader::u64 | fn u64(&mut self) -> Result<u64, String>
+das_entity::Reader::u8 | fn u8(&mut self) -> Result<u8, String>
+das_entity::Registry | struct Registry { }
+das_entity::Registry::all | fn all(&self) -> impl Iterator<Item = (ComponentId, &'static Info)> + '_
+das_entity::Registry::by_number | fn by_number(&self, number: u16) -> Option<ComponentId>
+das_entity::Registry::find | fn find(&self, name: &str) -> Option<ComponentId>
+das_entity::Registry::id_of | fn id_of<T: Component>(&self) -> Option<ComponentId>
+das_entity::Registry::info | fn info(&self, id: ComponentId) -> &'static Info
+das_entity::Schedule | struct Schedule<C = ()> { }
+das_entity::Schedule::add | fn add(&mut self, name: &'static str, rule: fn(&mut World, &C)) -> &mut Self
+das_entity::Schedule::new | fn new() -> Self
+das_entity::Schedule::run | fn run(&mut self, world: &mut World, context: &C, clock: Option<&dyn Fn() -> f64>)
+das_entity::Schedule::timings | fn timings(&self) -> impl Iterator<Item = (&'static str, f32)> + '_
+das_entity::Value | enum Value { Number(f64), Whole(u64), Bool(bool), Vec3(Vec3), DVec3(DVec3), Quat(Quat), Entity(Entity) }
+das_entity::Value::is_finite | fn is_finite(self) -> bool
+das_entity::Value::parse | fn parse(kind: Kind, text: &str) -> Result<Self, String>
+das_entity::Value::read | fn read(kind: Kind, bytes: &[u8]) -> Self
+das_entity::Value::write | fn write(self, kind: Kind, bytes: &mut [u8]) -> Result<(), String>
+das_entity::Whole | struct Whole { pub tick: u32, pub versions: BTreeMap<u32, Vec<u8>>, pub pieces: BTreeMap<Piece, Vec<u8>>, pub lives: BTreeMap<u32, Vec<u8>> }
+das_entity::Whole::take | fn take(&mut self, changes: Changes)
+das_entity::With | struct With<T>(PhantomData<T>)
+das_entity::Without | struct Without<T>(PhantomData<T>)
+das_entity::World | struct World { pub tick: u32, pub ahead: u32 }
+das_entity::World::add_by_name | fn add_by_name(&mut self, entity: Entity, name: &str) -> Result<(), String>
+das_entity::World::bytes | fn bytes(&self, entity: Entity, component: ComponentId) -> Option<(&[u8], u32)>
+das_entity::World::changed | fn changed<T: Component>(&self, entity: Entity) -> Option<u32>
+das_entity::World::components_of | fn components_of(&self, entity: Entity) -> Vec<(ComponentId, &'static Info)>
+das_entity::World::copy_notes | fn copy_notes(&self) -> Notes
+das_entity::World::count | fn count(&self) -> usize
+das_entity::World::derived | fn derived<D: Derived>(&mut self) -> Arc<D>
+das_entity::World::derived_before | fn derived_before<D: Derived>(&self) -> Option<Arc<D>>
+das_entity::World::despawn | fn despawn(&mut self, entity: Entity) -> bool
+das_entity::World::each | fn each<F: Fetch>(&mut self, mut rule: impl FnMut(Entity, F::Item<'_>))
+das_entity::World::ended_since | fn ended_since(&self, tick: u32) -> impl Iterator<Item = Entity> + '_
+das_entity::World::entities | fn entities(&self) -> impl Iterator<Item = Entity> + '_
+das_entity::World::fingerprint | fn fingerprint(&self) -> u64
+das_entity::World::fingerprints | fn fingerprints(&self) -> Vec<(String, u64)>
+das_entity::World::forget_ended_before | fn forget_ended_before(&mut self, tick: u32)
+das_entity::World::forget_mail | fn forget_mail(&mut self) -> Vec<String>
+das_entity::World::get | fn get<T: Component>(&self, entity: Entity) -> Option<&T>
+das_entity::World::get_mut | fn get_mut<T: Component>(&mut self, entity: Entity) -> Option<Mut<'_, T>>
+das_entity::World::get_or_default | fn get_or_default<T: Component>(&self, entity: Entity) -> T
+das_entity::World::has | fn has<T: Component>(&self, entity: Entity) -> bool
+das_entity::World::hear | fn hear<M: Send + Sync + 'static>(&mut self) -> Vec<M>
+das_entity::World::insert | fn insert<T: Component>(&mut self, entity: Entity, value: T) -> bool
+das_entity::World::is_alive | fn is_alive(&self, entity: Entity) -> bool
+das_entity::World::keep_notes | fn keep_notes(&mut self, notes: Notes)
+das_entity::World::list | fn list<T: Component>(&self, entity: Entity) -> &[T]
+das_entity::World::list_changed | fn list_changed<T: Component>(&self, entity: Entity) -> u32
+das_entity::World::list_changes | fn list_changes<T: Component>(&self, entity: Entity, tick: u32) -> impl Iterator<Item = (usize, &[T])>
+das_entity::World::list_edit | fn list_edit<T: Component>(&mut self, entity: Entity, index: usize, edit: impl FnOnce(&mut T)) -> bool
+das_entity::World::list_kinds | fn list_kinds(&self) -> impl Iterator<Item = (u16, &'static Info)> + '_
+das_entity::World::list_push | fn list_push<T: Component>(&mut self, entity: Entity, item: T) -> Option<usize>
+das_entity::World::list_remove | fn list_remove<T: Component>(&mut self, entity: Entity, index: usize) -> Option<T>
+das_entity::World::list_set | fn list_set<T: Component>(&mut self, entity: Entity, items: &[T])
+das_entity::World::lists | fn lists<T: Component>(&self) -> impl Iterator<Item = (Entity, &[T])>
+das_entity::World::lists_as_bytes | fn lists_as_bytes(&self, entity: Entity) -> impl Iterator<Item = (&'static str, &[u8])>
+das_entity::World::lists_of_kind | fn lists_of_kind(&self, number: u16) -> impl Iterator<Item = (Entity, Blocks<'_>)>
+das_entity::World::load | fn load(&mut self, bytes: &[u8]) -> Result<(), String>
+das_entity::World::new | fn new() -> Self
+das_entity::World::note | fn note(&self, who: Entity, topic: &'static str, text: impl FnOnce() -> String)
+das_entity::World::noted | fn noted(&self) -> Vec<(Entity, u32)>
+das_entity::World::notes_about | fn notes_about(&self, who: Entity) -> Vec<Note>
+das_entity::World::only | fn only<T: Component>(&self) -> Option<Entity>
+das_entity::World::pack | fn pack(&self, all: &[Entity]) -> Vec<u8>
+das_entity::World::parts | fn parts(&self, entity: Entity) -> impl Iterator<Item = (ComponentId, &'static Info, &[u8], u32)>
+das_entity::World::read | fn read(&self, entity: Entity, path: &str) -> Result<Value, String>
+das_entity::World::refresh | fn refresh<D: Derived>(&mut self) -> Arc<D>
+das_entity::World::refresh_all | fn refresh_all(&mut self)
+das_entity::World::register | fn register<T: Component>(&mut self) -> ComponentId
+das_entity::World::register_derived | fn register_derived<D: Derived>(&mut self)
+das_entity::World::register_list | fn register_list<T: Component>(&mut self)
+das_entity::World::registry | fn registry(&self) -> &Registry
+das_entity::World::remove | fn remove<T: Component>(&mut self, entity: Entity) -> Option<T>
+das_entity::World::remove_by_name | fn remove_by_name(&mut self, entity: Entity, name: &str) -> Result<(), String>
+das_entity::World::replace_number | fn replace_number(&mut self, old: u64, new: u64) -> Vec<String>
+das_entity::World::save | fn save(&self) -> Vec<u8>
+das_entity::World::set_derived | fn set_derived<D: Derived>(&mut self, value: D)
+das_entity::World::spawn | fn spawn<B: Bundle>(&mut self, bundle: B) -> Entity
+das_entity::World::spawn_as | fn spawn_as<B: Bundle>(&mut self, entity: Entity, bundle: B) -> bool
+das_entity::World::tell | fn tell<M: Send + Sync + 'static>(&mut self, message: M)
+das_entity::World::unpack | fn unpack(&mut self, bytes: &[u8]) -> Result<Party, String>
+das_entity::World::view | fn view<F: Fetch>(&self) -> impl Iterator<Item = (Entity, F::Item<'_>)>
+das_entity::World::write | fn write(&mut self, entity: Entity, path: &str, value: Value) -> Result<Value, String>
+das_entity::World::write_block | fn write_block(&mut self, entity: Entity, number: u16, count: usize, block: usize, bytes: &[u8]) -> Result<(), String>
+das_entity::World::write_bytes | fn write_bytes(&mut self, entity: Entity, component: ComponentId, bytes: &[u8]) -> Result<(), String>
+das_entity::World::write_list | fn write_list(&mut self, entity: Entity, name: &str, bytes: &[u8]) -> Result<(), String>
+das_entity::ask_all | fn ask_all<T: Sync, A: Send>(all: &[T], work: impl Fn(&T) -> A + Sync) -> Vec<A>
+das_entity::ask_few | fn ask_few<T: Sync, A: Send>(all: &[T], work: impl Fn(&T) -> A + Sync) -> Vec<A>
+das_entity::audience_of | const fn audience_of(marks: &str) -> Audience
+das_entity::change_all | fn change_all<T: Send>(all: &mut [T], work: impl Fn(&mut T) + Sync)
+das_entity::is_predicted | const fn is_predicted(marks: &str) -> bool
+das_entity::missing_bytes | const fn missing_bytes(fields: &[(usize, usize)], total: usize) -> usize
+das_entity::read_component | fn read_component<T: Component>(bytes: &[u8]) -> Option<T>
+das_entity::text | mod text
+das_entity::text::number | fn number<'a, T>(words: &mut impl Iterator<Item = &'a str>, of: &str, range: std::ops::RangeInclusive<T>) -> Result<T, String> where T: std::str::FromStr + PartialOrd + std::fmt::Display,
+das_entity::text::words | fn words(line: &str) -> Result<Vec<&str>, String>
+das_entity::write_component | fn write_component<T: Component>(bytes: &mut [u8], value: T)
+das_figures::Act | enum Act { Free, Works { high: f32 }, Rides { high: f32, wide: f32 } }
+das_figures::Beasts | struct Beasts { }
+das_figures::Beasts::forget | fn forget(&mut self, seconds: f32)
+das_figures::Beasts::show | fn show(&mut self, frame: &Frame, who: Entity, (spot, does): (&Spot, Does), seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>) -> Vec<(Quat, Vec3)>
+das_figures::Beasts::steps | fn steps(&mut self, who: Entity) -> Vec<DVec3>
+das_figures::Build | struct Build { }
+das_figures::Build::new | fn new(model: &Model) -> Result<Self, String>
+das_figures::Does | struct Does { pub velocity: Vec3, pub grazes: bool, pub stalks: bool }
+das_figures::Figures | struct Figures { }
+das_figures::Figures::forget | fn forget(&mut self, seconds: f32)
+das_figures::Figures::show | fn show(&mut self, build: &Build, who: Entity, now: &Now, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>) -> Vec<(Quat, Vec3)>
+das_figures::Figures::steps | fn steps(&mut self, who: Entity) -> Vec<DVec3>
+das_figures::Figures::turn | fn turn(&self, who: Entity) -> Option<Quat>
+das_figures::Frame | struct Frame { pub gait: Gait }
+das_figures::Frame::lies | fn lies(&self) -> Vec<(Quat, Vec3)>
+das_figures::Frame::new | fn new(model: &Model) -> Result<Self, String>
+das_figures::Now | struct Now { pub spot: Spot, pub walker: Walker, pub act: Act }
+das_forces::Blown | struct Blown { force: Vec3, twist: Vec3 }
+das_forces::Broke | struct Broke { pub joint: Entity, pub a: Entity, pub b: Entity }
+das_forces::Bump | struct Bump { pub who: Entity, pub other: Entity, pub at: das_math::DVec3, pub normal: Vec3, pub speed: f32, pub impulse: f32 }
+das_forces::Driven | struct Driven: nearby predicted { force: Vec3, twist: Vec3, velocity: Vec3, held: bool }
+das_forces::Driven::drives | fn drives(&self) -> bool
+das_forces::Grip | struct Grip { other: Entity, at: Vec3, push: f32, slide: Vec3 }
+das_forces::Joint | struct Joint: nearby { a: Entity, b: Entity, at_a: Vec3, at_b: Vec3, turn_a: Quat, turn_b: Quat, kind: u32, low: f32, high: f32, speed: f32, power: f32, breaks: f32, soft: f32, clear: f32 }
+das_forces::Mass | struct Mass: nearby { kilograms: f32, middle: Vec3, inertia: Vec3, friction: f32, bounce: f32, drag: f32, weight: f32, upright: bool, floats: f32 }
+das_forces::Moving | struct Moving { velocity: Vec3, spin: Vec3, still_for: f32, asleep_since: u32, given: Vec3, balanced: Vec3 }
+das_forces::Moving::is_asleep | fn is_asleep(&self) -> bool
+das_forces::SLEEPS_AFTER | const SLEEPS_AFTER: f32
+das_forces::Strain | struct Strain { pull: Vec3, twist: Vec3, motor: f32, limit: f32 }
+das_forces::Swung | struct Swung: nearby predicted { velocity: Vec3, held: u32 }
+das_forces::burst | fn burst(world: &mut World, spot: &Spot, radius: f32, strength: f32)
+das_forces::glide | fn glide(world: &mut World, seconds: f32)
+das_forces::joint | mod joint
+das_forces::joint::BALL | const BALL: u32
+das_forces::joint::HINGE | const HINGE: u32
+das_forces::joint::ROPE | const ROPE: u32
+das_forces::joint::SLIDER | const SLIDER: u32
+das_forces::joint::WELD | const WELD: u32
+das_forces::push | fn push(world: &mut World, who: Entity, at: DVec3, impulse: Vec3)
+das_forces::register | fn register(world: &mut World)
+das_forces::speed_at | fn speed_at(world: &World, who: Entity, at: DVec3) -> Vec3
+das_forces::step | fn step(world: &mut World, seconds: f32)
+das_forces::wake | fn wake(world: &mut World, who: Entity)
+das_game::Game | trait Game: 'static
+das_game::Game::Input | type Input: Component + Copy + Default
+das_game::Game::NAME | const NAME: &'static str
+das_game::Game::TICKS_PER_SECOND | const TICKS_PER_SECOND: u16
+das_game::Game::act | fn act(world: &mut World, player: Entity, input: &Self::Input, seconds: f32)
+das_game::Game::act_all | fn act_all(world: &mut World, acts: &[(Entity, Self::Input)], seconds: f32)
+das_game::Game::guess | fn guess(_world: &mut World, _seconds: f32)
+das_game::Game::prepare | fn prepare(_world: &mut World)
+das_game::Game::register | fn register(world: &mut World)
+das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32 }
+das_game::Shape | struct Shape: nearby { size: Vec3, middle: Vec3, rounding: f32, color: Vec3, roughness: f32, metal: f32, glow: f32, lines: f32, material: u32, clear: f32 }
+das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_color: Vec3, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
+das_game::new_world | fn new_world<G: Game>() -> World
+das_game::read_input | fn read_input<I: Component + Copy>(bytes: &[u8]) -> Result<I, String>
+das_game::seconds_per_tick | fn seconds_per_tick<G: Game>() -> f32
+das_game::write_input | fn write_input<I: Component + Copy>(input: &I) -> Vec<u8>
+das_ground::Bend | struct Bend: nearby { at: DVec3, level: f32, wide: f32, deep: f32, river: u32 }
+das_ground::Changed | struct Changed { pub matters: BTreeMap<u16, f32> }
+das_ground::Changed::total | fn total(&self) -> f32
+das_ground::Columns | struct Columns { pub wide: usize, pub deep: usize, pub origin: DVec3, pub base: f64, pub foot: Vec<Vec3>, pub up: Vec<Vec3>, pub rise: Vec<f32>, pub tilt: Vec<f32>, pub normal: Vec<Vec3> }
+das_ground::DEEPEST_STROKE | const DEEPEST_STROKE: f32
+das_ground::Exposed | struct Exposed { pub at: DVec3, pub level: f32, pub height: f32, pub depth: f32 }
+das_ground::FORMS | const FORMS: u32
+das_ground::Fall | struct Fall { pub at: DVec3, pub up: Vec3, pub along: Vec3, pub tall: f32, pub wide: f32 }
+das_ground::Fallen | struct Fallen: nearby { size: f32, form: u32, which: u16 }
+das_ground::Field | struct Field { pub tallest: f32, pub grid: Grid, pub high: f32, pub low: f32, pub caves: f32 }
+das_ground::Field::along | fn along(&self, columns: &Columns, column: usize, first: i32, step: i32, strokes: &[Stroke3], out: &mut [f32])
+das_ground::Field::columns | fn columns(&self, face: u8, at: [i32; 2], step: i32, wide: usize, deep: usize) -> Columns
+das_ground::Field::falls | fn falls(&self) -> &[Fall]
+das_ground::Field::grown | fn grown(&self, which: usize, face: u8, first: [i32; 2], end: [i32; 2]) -> Vec<Grown>
+das_ground::Field::has_caves_at | fn has_caves_at(&self, step: i32) -> bool
+das_ground::Field::height_at | fn height_at(&self, at: DVec3) -> f32
+das_ground::Field::hollow_below | fn hollow_below(&self, spots: &[Exposed]) -> Vec<bool>
+das_ground::Field::matter_at | fn matter_at(&self, spot: Exposed, strokes: &[Stroke3]) -> u16
+das_ground::Field::new | fn new(recipe: Recipe) -> Self
+das_ground::Field::recipe | fn recipe(&self) -> &Recipe
+das_ground::Field::shares | fn shares(&self, spots: &[Exposed], strokes: &[Stroke3]) -> Vec<[f32; MOST_MATTERS]>
+das_ground::Field::with | fn with(recipe: Recipe, scans: Option<&Scans>) -> Self
+das_ground::Fit | struct Fit { pub size: f32, pub foot: Vec3, pub turn: Quat }
+das_ground::Fit::new | fn new(growth: &Growth, low: Vec3, high: Vec3) -> Self
+das_ground::Grid | struct Grid { pub radius: f64, pub cells: i32, pub cell: f64, pub levels: u32 }
+das_ground::Grid::column | fn column(&self, face: u8, x: f64, y: f64) -> (DVec3, DVec3)
+das_ground::Grid::faces | fn faces(&self) -> u8
+das_ground::Grid::locate | fn locate(&self, at: DVec3) -> Located
+das_ground::Grid::new | fn new(radius: f64, wide: f64, cell: f64) -> Self
+das_ground::Grid::point | fn point(&self, at: Located) -> DVec3
+das_ground::Grid::up | fn up(&self, at: DVec3) -> Vec3
+das_ground::Grown | struct Grown { pub which: u16, pub number: u16, pub foot: DVec3, pub up: Vec3, pub size: f32, pub turn: f32, pub form: u32 }
+das_ground::Grown::stands | fn stands(&self) -> Quat
+das_ground::Grown::strength | fn strength(&self, recipe: &Recipe) -> Option<f32>
+das_ground::Growth | struct Growth: nearby { number: u16, matter: u16, every: f32, share: f32, parts: f32, low: f32, high: f32, steepest: f32, smallest: f32, largest: f32, trunk: f32, tall: f32, long: f32 }
+das_ground::Land | struct Land: nearby { seed: u32, radius: f32, wide: f32, cell: f32, diggable: f32, layers: u16, matters: u16, growths: u16, kind: u16, sea: f32, bends: u32 }
+das_ground::Lands | struct Lands { }
+das_ground::Lands::all | fn all(&self) -> impl Iterator<Item = (Entity, &Arc<Shell>)>
+das_ground::Lands::of | fn of(&self, place: Entity) -> Option<&Arc<Shell>>
+das_ground::Layer | struct Layer: nearby { kind: u16, scale: f32, height: f32, rough: f32, share: f32, parts: f32, depth: f32, reach: f32, at: Vec3 }
+das_ground::Located | struct Located { pub face: u8, pub x: f64, pub y: f64, pub height: f64 }
+das_ground::Matter | struct Matter: nearby { number: u16, low: f32, high: f32, flattest: f32, steepest: f32, shallowest: f32, deepest: f32, share: f32, parts: f32, shore: f32 }
+das_ground::NextStroke | struct NextStroke { order: u32 }
+das_ground::Pool | struct Pool: nearby { x: i32, y: i32, level: f32, deep: f32, face: u16 }
+das_ground::Recipe | struct Recipe { pub land: Land, pub layers: Vec<Layer>, pub matters: Vec<Matter>, pub growths: Vec<Growth>, pub bends: Vec<Bend> }
+das_ground::Recipe::check | fn check(&self) -> Result<(), String>
+das_ground::Recipe::of | fn of(world: &World, place: Entity) -> Option<Self>
+das_ground::Recipe::put | fn put(&self, world: &mut World, place: Entity)
+das_ground::Recipe::read | fn read(text: &str) -> Result<Self, String>
+das_ground::Region | struct Region: nearby { x: i32, y: i32, z: i32 }
+das_ground::Rots | struct Rots { seconds: f32 }
+das_ground::Scans | struct Scans { }
+das_ground::Scans::read | fn read(recipes: &[&str], solids: &str) -> Result<Self, String>
+das_ground::Shell | struct Shell { }
+das_ground::Shell::above_first | fn above_first(&self, at: DVec3) -> f32
+das_ground::Shell::changes_near | fn changes_near(&self, at: DVec3, reach: f64) -> u64
+das_ground::Shell::field | fn field(&self) -> &Arc<Field>
+das_ground::Shell::first_surface | fn first_surface(&self, at: DVec3) -> DVec3
+das_ground::Shell::grown | fn grown(&self, which: usize, face: u8, first: [i32; 2], end: [i32; 2]) -> Vec<Grown>
+das_ground::Shell::matter_at | fn matter_at(&self, at: DVec3) -> u16
+das_ground::Shell::nearest_grown | fn nearest_grown(&self, at: DVec3, reach: f32) -> Option<Grown>
+das_ground::Shell::nearest_that | fn nearest_that(&self, at: DVec3, reach: f32, suits: impl Fn(&Grown) -> bool) -> Option<Grown>
+das_ground::Shell::new | fn new(recipe: Recipe) -> Self
+das_ground::Shell::of | fn of(field: Field) -> Self
+das_ground::Shell::pool_corner | fn pool_corner(&self, (face, x, y): (u8, i32, i32), level: f32) -> DVec3
+das_ground::Shell::pool_level | fn pool_level(&self, column: (u8, i32, i32)) -> Option<f32>
+das_ground::Shell::pools | fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32), DVec3, f32)>
+das_ground::Shell::stands | fn stands(&self, grown: &Grown) -> bool
+das_ground::Shell::strokes | fn strokes(&self, low: DVec3, high: DVec3, margin: f64) -> Vec<Stroke3>
+das_ground::Shell::version | fn version(&self) -> u32
+das_ground::Stroke | struct Stroke: nearby { at: Vec3, radius: f32, order: u32, matter: u16 }
+das_ground::Stroke3 | struct Stroke3 { pub at: DVec3, pub radius: f32, pub order: u32, pub matter: u16 }
+das_ground::TILE | const TILE: i32
+das_ground::dig | fn dig(world: &mut World, place: Entity, at: DVec3, radius: f32) -> Result<Changed, String>
+das_ground::fell | fn fell(world: &mut World, place: Entity, at: DVec3, reach: f32) -> Result<Option<Grown>, String>
+das_ground::fill | fn fill(world: &mut World, place: Entity, at: DVec3, radius: f32, matter: u16) -> Result<Changed, String>
+das_ground::layer | mod layer
+das_ground::layer::BEND | const BEND: u16
+das_ground::layer::CAVES | const CAVES: u16
+das_ground::layer::CRATERS | const CRATERS: u16
+das_ground::layer::FLAT | const FLAT: u16
+das_ground::layer::HILLS | const HILLS: u16
+das_ground::layer::MOUNTAINS | const MOUNTAINS: u16
+das_ground::layer::TERRACES | const TERRACES: u16
+das_ground::prepare | fn prepare(world: &mut World)
+das_ground::register | fn register(world: &mut World)
+das_ground::river_speed | fn river_speed(fall: f32) -> f32
+das_ground::rot | fn rot(world: &mut World, seconds: f32)
+das_ground::run_water | fn run_water(world: &mut World)
+das_ground::topple | fn topple(world: &mut World, place: Entity, at: DVec3, reach: f32, push: Vec3, joules: f32) -> Result<Option<Entity>, String>
+das_ground::topple_around | fn topple_around(world: &mut World, place: Entity, at: DVec3, reach: f32, joules: f32, most: usize) -> usize
+das_ground_view::AirLook | struct AirLook { pub high: f32, pub thick: Vec3, pub dust: f32, pub dust_color: Vec3 }
+das_ground_view::AirLook::around | fn around(&self, field: &Field, eye: DVec3, turn: Quat) -> Atmosphere
+das_ground_view::CloudLook | struct CloudLook { pub low: f32, pub high: f32, pub cover: f32, pub thick: f32, pub wide: f32 }
+das_ground_view::CloudLook::around | fn around(&self, field: &Field, eye: DVec3, turn: Quat, weather: Option<&Weather>) -> Clouds
+das_ground_view::GroundView | struct GroundView { pub detail: f32, pub drawn: usize, pub missing: usize }
+das_ground_view::GroundView::grown | fn grown(&self) -> usize
+das_ground_view::GroundView::is_complete | fn is_complete(&self) -> bool
+das_ground_view::GroundView::look_of | fn look_of(&self, land: Entity, matter: u16) -> MatterLook
+das_ground_view::GroundView::looks | fn looks(&mut self, kind: u16) -> &mut Looks
+das_ground_view::GroundView::made | fn made(&mut self, mesh: MeshId, made: &Packed)
+das_ground_view::GroundView::new | fn new(first: u32) -> Self
+das_ground_view::GroundView::pieces | fn pieces(&self) -> BTreeSet<(Entity, Tile)>
+das_ground_view::GroundView::read_looks | fn read_looks(&mut self, text: &str) -> Result<(), String>
+das_ground_view::GroundView::set_weather | fn set_weather(&mut self, land: Entity, heard: &Weather, now: f64)
+das_ground_view::GroundView::show | fn show(&mut self, lands: &Lands, eye_in: impl Fn(Entity) -> (DVec3, Quat), scene: &mut Scene)
+das_ground_view::GroundView::show_fallen | fn show_fallen(&self, who: Entity, fallen: &Fallen, land: Entity, (at, turn): (Vec3, Quat), scene: &mut Scene)
+das_ground_view::GroundView::underfoot | fn underfoot(&self, land: Entity, shell: &Shell, at: DVec3) -> &'static str
+das_ground_view::GroundView::use_pack | fn use_pack(&mut self, pack: Pack)
+das_ground_view::Looks | struct Looks { pub matters: BTreeMap<u16, MatterLook>, pub plants: BTreeMap<u16, Plant>, pub imports: BTreeMap<u16, ImportLook>, pub air: Option<AirLook>, pub clouds: Option<CloudLook>, pub water: WaterLook }
+das_ground_view::Looks::read | fn read(text: &str) -> Result<(u16, Self), String>
+das_ground_view::MatterLook | struct MatterLook { pub color: Vec3, pub roughness: f32, pub glow: f32, pub surface: u8, pub blades: Option<Blades> }
+das_ground_view::MatterLook::read | fn read(text: &str) -> Result<BTreeMap<u16, Self>, String>
+das_ground_view::Nature | struct Nature { pub sea: Side, pub river: Side, pub trees: f32, pub height: f32 }
+das_ground_view::Order | struct Order { pub recipe: Recipe, pub looks: Vec<MatterLook>, pub tile: Tile, pub middle: DVec3, pub strokes: Vec<Stroke3> }
+das_ground_view::Order::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_ground_view::Order::make | fn make(&self) -> Result<Packed, String>
+das_ground_view::Order::to_bytes | fn to_bytes(&self) -> Vec<u8>
+das_ground_view::Roar | struct Roar { pub id: u32, pub at: Vec3, pub loud: f32 }
+das_ground_view::Side | struct Side { pub loud: f32, pub at: Vec3 }
+das_ground_view::Surroundings | struct Surroundings { }
+das_ground_view::Surroundings::listen | fn listen(&mut self, shell: &Shell, eye: DVec3, turn: Quat, now: f64) -> Nature
+das_ground_view::Tile | struct Tile { pub level: u8, pub face: u8, pub x: i32, pub y: i32 }
+das_ground_view::WaterLook | struct WaterLook { pub color: Vec3, pub clear: f32, pub waves: f32, pub foam: f32 }
+das_ground_view::WaterLook::around | fn around(&self, field: &Field, eye: DVec3, turn: Quat) -> Option<Sea>
+das_ground_view::help | fn help(order: &[u8]) -> Result<Packed, String>
+das_ground_view::spray | fn spray(field: &Field, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene) -> Vec<Roar>
+das_ground_view::surface | mod surface
+das_ground_view::surface::GRASS | const GRASS: u8
+das_ground_view::surface::NAMES | const NAMES: [(&str, u8); 5]
+das_ground_view::surface::ROCK | const ROCK: u8
+das_ground_view::surface::SAND | const SAND: u8
+das_ground_view::surface::SNOW | const SNOW: u8
+das_ground_view::surface::SOIL | const SOIL: u8
+das_herds::Animal | struct Animal: nearby { kind: u32, mood: u32 }
+das_herds::Caught | struct Caught { pub prey: Entity, pub by: Entity }
+das_herds::Herd | struct Herd { place: Entity, home: DVec3, kind: u32, wanders: u32, runs: u32, danger: Vec3, prey: Entity, hungry: u32, breath: u32, eats: u32 }
+das_herds::Hunt | struct Hunt { pub kind: u32, pub smells: f32, pub creeps: f32, pub dashes: f32, pub reach: f32, pub breath: f32, pub eats: f32, pub rests: f32 }
+das_herds::Hunt::START | const START: Self
+das_herds::Killed | struct Killed: nearby { until: u32 }
+das_herds::Mind | struct Mind { herd: Entity, way: Vec3, until: u32 }
+das_herds::Species | struct Species { pub legs: Legs, pub herd: [u32; 2], pub apart: f32, pub spread: f32, pub wanders: f32, pub sees: f32, pub runs: f32, pub hunts: Option<Hunt> }
+das_herds::Species::PACK | const PACK: Self
+das_herds::Species::START | const START: Self
+das_herds::Suits | type Suits<'a> = &'a (dyn Fn(&World, Entity, DVec3) -> Option<DVec3> + Sync)
+das_herds::Tame | struct Tame: nearby { by: Entity }
+das_herds::found | fn found(world: &mut World, place: Entity, home: DVec3, (kind, species): (u32, &Species), random: &mut Random, suits: Suits) -> Entity
+das_herds::live | fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Suits, seconds: f32)
+das_herds::mood | mod mood
+das_herds::mood::GRAZE | const GRAZE: u32
+das_herds::mood::LOOK | const LOOK: u32
+das_herds::mood::RUN | const RUN: u32
+das_herds::mood::STALK | const STALK: u32
+das_herds::mood::WALK | const WALK: u32
+das_herds::register | fn register(world: &mut World)
+das_herds::settle | fn settle(world: &mut World, place: Entity, (kind, species): (u32, &Species), most: usize, people: &[Entity], suits: Suits)
+das_herds::startle | fn startle(world: &mut World, place: Entity, at: DVec3, reach: f32, species: &[Species])
+das_herds::tame | fn tame(world: &mut World, animal: Entity, by: Entity)
+das_items::Bag | struct Bag: owner { slots: u32, most: f32 }
+das_items::Catalog | struct Catalog { pub recipes: Vec<Recipe> }
+das_items::Catalog::item | fn item(&self, number: u16) -> Option<&Item>
+das_items::Catalog::items | fn items(&self) -> &[Item]
+das_items::Catalog::number | fn number(&self, name: &str) -> Result<u16, String>
+das_items::Catalog::read | fn read(text: &str) -> Result<Self, String>
+das_items::Item | struct Item { pub number: u16, pub name: String, pub says: String, pub stack: u16, pub heavy: f32 }
+das_items::MOST_SLOTS | const MOST_SLOTS: u32
+das_items::Made | struct Made { pub who: Entity, pub recipe: usize, pub left: Vec<(u16, u32)> }
+das_items::Making | struct Making: owner { recipe: u32, ready: u32 }
+das_items::Offer | struct Offer: owner { slot: u16, count: u16, kind: u16, wear: f32 }
+das_items::Offered | struct Offered: owner { kind: u16, count: u16, wear: f32 }
+das_items::Recipe | struct Recipe { pub makes: Vec<(u16, u32)>, pub from: Vec<(u16, u32)>, pub seconds: f32, pub at: String }
+das_items::Slot | struct Slot: owner { kind: u16, count: u16, wear: f32 }
+das_items::Trade | struct Trade: owner { with: Entity, state: u16, agreed: bool, they_agreed: bool, version: u32 }
+das_items::Why | enum Why { NoBag, Empty, TooHeavy, NoRoom, Missing(u16), WrongPlace, Busy, Unknown, NoTrade, Changed }
+das_items::agree | fn agree(world: &mut World, catalog: &Catalog, who: Entity, version: u32) -> Result<bool, Why>
+das_items::ask | fn ask(world: &mut World, who: Entity, other: Entity) -> Result<(), Why>
+das_items::cancel | fn cancel(world: &mut World, catalog: &Catalog, who: Entity) -> Vec<(u16, u32)>
+das_items::count | fn count(world: &World, who: Entity, kind: u16) -> u32
+das_items::give | fn give(world: &mut World, catalog: &Catalog, who: Entity, kind: u16, count: u32) -> u32
+das_items::leave | fn leave(world: &mut World, who: Entity)
+das_items::make | fn make(world: &mut World, catalog: &Catalog, who: Entity, recipe: usize, at: &[&str], ticks_a_second: f32) -> Result<(), Why>
+das_items::offer | fn offer(world: &mut World, who: Entity, slot: usize, count: u16) -> Result<(), Why>
+das_items::register | fn register(world: &mut World)
+das_items::shift | fn shift(world: &mut World, catalog: &Catalog, from: (Entity, usize), to: (Entity, usize), most: u16) -> Result<u16, Why>
+das_items::take | fn take(world: &mut World, who: Entity, kind: u16, wanted: u32) -> bool
+das_items::trade | mod trade
+das_items::trade::ASKED | const ASKED: u16
+das_items::trade::ASKS | const ASKS: u16
+das_items::trade::OPEN | const OPEN: u16
+das_items::watch | fn watch(world: &mut World, may: impl Fn(&World, Entity, Entity) -> bool)
+das_items::wear | fn wear(world: &mut World, who: Entity, slot: usize, amount: f32) -> bool
+das_items::weight | fn weight(world: &World, catalog: &Catalog, who: Entity) -> f32
+das_items::work | fn work(world: &mut World, catalog: &Catalog) -> Vec<Made>
+das_keep::Found | struct Found { pub world: Whole, pub version: u32 }
+das_keep::Keeper | struct Keeper { }
+das_keep::Keeper::finish | fn finish(&self) -> Result<(), String>
+das_keep::Keeper::open | fn open(path: &Path, game: &str, version: u32) -> Result<(Self, Option<Found>), String>
+das_keep::Keeper::problem | fn problem(&self) -> Option<String>
+das_keep::Keeper::progress | fn progress(&self) -> Progress
+das_keep::Keeper::write | fn write(&self, changes: Changes)
+das_keep::Known | type Known = [f32; 2]
+das_keep::People | struct People(Mutex<Connection>)
+das_keep::People::forget | fn forget(&self, account: u64) -> Result<(), String>
+das_keep::People::learn | fn learn(&self, all: &[(u64, Known)]) -> Result<(), String>
+das_keep::People::of | fn of(&self, account: u64) -> Option<Known>
+das_keep::People::open | fn open(path: Option<&Path>) -> Result<Self, String>
+das_keep::Progress | struct Progress { pub waiting: u64, pub written: u64, pub seconds: f64 }
+das_keep::copies_of | fn copies_of(path: &Path) -> Vec<PathBuf>
+das_keep::read | fn read(path: &Path) -> Result<Found, String>
+das_machine_view::MachineView | struct MachineView { pub colors: Vec<Vec3>, pub drawn: usize }
+das_machine_view::MachineView::add | fn add(&mut self, kind: u16, look: PartLook)
+das_machine_view::MachineView::new | fn new(first: u32) -> Self
+das_machine_view::MachineView::show | fn show(&mut self, machines: &Machines, seen: impl Iterator<Item = (Entity, Vec3, Quat)>, glow: &dyn Fn(Entity, &Part) -> f32, scene: &mut Scene)
+das_machine_view::PartLook | struct PartLook { pub mesh: MeshId, pub color: Vec3, pub roughness: f32, pub metal: f32, pub painted: bool, pub glass: Option<MeshId>, pub worn: Option<(Pack, String)> }
+das_machine_view::Shards | struct Shards { }
+das_machine_view::Shards::add | fn add(&mut self, (spot, speed): (Spot, Vec3), size: Vec3, color: Vec3, from: Option<DVec3>, force: f32, now: f64)
+das_machine_view::Shards::is_empty | fn is_empty(&self) -> bool
+das_machine_view::Shards::len | fn len(&self) -> usize
+das_machine_view::Shards::show | fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene)
+das_machine_view::plain_part | fn plain_part(size: Vec3, kind: u32, paint: MeshPoint) -> Mesh
+das_machines::Air | struct Air: nearby { density: f32, ground: f32, thins: f32, wind: Vec3 }
+das_machines::Arm | struct Arm: nearby { head: Entity, joint: Entity, goal: f32, moves: u32, low: f32, high: f32, speed: f32 }
+das_machines::ArmEnd | struct ArmEnd { arm: Entity, joint: Entity }
+das_machines::ArmKind | struct ArmKind: nearby { moves: u32, head: u32, low: f32, high: f32, speed: f32, power: f32, breaks: f32 }
+das_machines::Block | struct Block { }
+das_machines::Block::mark | fn mark(&self) -> u64
+das_machines::Block::parts | fn parts(&self) -> &[u32]
+das_machines::Block::solids | fn solids(&self) -> &[Solid]
+das_machines::Broken | struct Broken { pub machine: Entity, pub part: Part, pub spot: Spot, pub speed: Vec3 }
+das_machines::Built | struct Built { pub kilograms: f32, pub middle: Vec3, pub inertia: Vec3, pub radius: f32, pub low: Vec3, pub high: Vec3 }
+das_machines::Built::blocks | fn blocks(&self) -> impl Iterator<Item = (&[i32; 3], &Block)>
+das_machines::Built::cell_at | fn cell_at(&self, at: Vec3) -> [i32; 3]
+das_machines::Built::cell_size | fn cell_size(&self) -> f32
+das_machines::Built::index_of | fn index_of(&self, id: u32) -> Option<usize>
+das_machines::Built::is_whole | fn is_whole(&self, machine: &Machine) -> bool
+das_machines::Built::part | fn part(&self, id: u32) -> Option<&Part>
+das_machines::Built::part_at | fn part_at(&self, cell: [i32; 3]) -> Option<u32>
+das_machines::Built::parts | fn parts(&self) -> &[Part]
+das_machines::Built::sides | fn sides(&self) -> [(f32, Vec3); 3]
+das_machines::Built::solids | fn solids(&self) -> impl Iterator<Item = &Solid>
+das_machines::Built::spot_of | fn spot_of(&self, kinds: &Machines, part: &Part) -> Option<(Vec3, Quat)>
+das_machines::CameLoose | struct CameLoose { pub from: Entity, pub piece: Entity, pub parts: u32 }
+das_machines::HOLLOW | const HOLLOW: u32
+das_machines::Machine | struct Machine: nearby { cell: f32, next: u32, anchored: bool }
+das_machines::Machines | struct Machines { }
+das_machines::Machines::kind | fn kind(&self, number: u16) -> Option<&PartKind>
+das_machines::Machines::of | fn of(&self, machine: Entity) -> Option<&Built>
+das_machines::Part | struct Part: nearby { id: u32, kind: u16, x: i16, y: i16, z: i16, harm: u16, turn: u8, color: u8, anchor: bool }
+das_machines::Part::at | fn at(&self) -> [i32; 3]
+das_machines::Part::worn | fn worn(&self) -> f32
+das_machines::PartKind | struct PartKind: nearby { number: u32, kilograms: f32, strength: f32, form: u32, wide: u16, high: u16, deep: u16, joins: u16 }
+das_machines::PartOf | struct PartOf: nearby { part: u32 }
+das_machines::Plan | struct Plan { pub cell: f32, pub parts: Vec<Part> }
+das_machines::Plan::bounds | fn bounds(&self) -> ([i16; 3], [i16; 3])
+das_machines::Plan::found | fn found(&self, world: &mut World, spot: Spot, place: Place, shift: [i16; 3], anchored: bool) -> Entity
+das_machines::Plan::kinds | fn kinds(&self) -> BTreeMap<u16, u32>
+das_machines::Plan::read | fn read(text: &str, kinds: &BTreeMap<String, PartKind>) -> Result<Self, String>
+das_machines::SIDE | const SIDE: i32
+das_machines::TURNS | const TURNS: u8
+das_machines::Target | struct Target { pub machine: Entity, pub part: u32, pub free: [i32; 3], pub out: [i32; 3] }
+das_machines::Why | enum Why { NoMachine, UnknownKind(u16), Taken(u32), NothingToHold, InTheWay(Entity) }
+das_machines::WingKind | struct WingKind: nearby { area: f32, tipped: f32 }
+das_machines::air_on | fn air_on(world: &World, machine: Entity, seconds: f32) -> Option<Blown>
+das_machines::arm_of | fn arm_of(world: &World, machine: Entity, part: u32) -> Option<Entity>
+das_machines::blast | fn blast(world: &mut World, spot: &Spot, radius: f32, harm_there: f32, strength: f32) -> Vec<Entity>
+das_machines::blow | fn blow(world: &mut World, seconds: f32)
+das_machines::build | fn build(world: &mut World, machine: Entity, part: Part) -> Result<u32, Why>
+das_machines::can_build | fn can_build(world: &World, machine: Entity, part: &Part) -> Result<(), Why>
+das_machines::crash | fn crash(world: &mut World, joules: f32) -> Vec<Entity>
+das_machines::density | fn density(air: &Air, at: Vec3) -> f32
+das_machines::ends_of | fn ends_of(world: &World, arm: Entity) -> Option<[Spot; 2]>
+das_machines::extend | fn extend(world: &mut World, machine: Entity, id: u32) -> Result<Option<Entity>, Why>
+das_machines::found | fn found(world: &mut World, spot: Spot, place: Place, cell: f32, anchored: bool) -> Entity
+das_machines::harm | fn harm(world: &mut World, machine: Entity, harms: &[(u32, f32)]) -> Vec<Entity>
+das_machines::in_air | fn in_air(built: &Built, machines: &Machines, wings: &BTreeMap<u16, WingKind>, density: f32, velocity: Vec3, spin: Vec3, seconds: f32) -> Blown
+das_machines::look_at | fn look_at(world: &World, from: &Spot, way: Vec3) -> Option<Target>
+das_machines::prepare | fn prepare(world: &mut World)
+das_machines::reach_of | fn reach_of(world: &World, arm: Entity) -> Option<f32>
+das_machines::register | fn register(world: &mut World)
+das_machines::remove | fn remove(world: &mut World, machine: Entity, ids: &[u32]) -> Vec<Entity>
+das_machines::send | fn send(world: &mut World, arm: Entity, goal: f32)
+das_machines::side | mod side
+das_machines::side::ALL | const ALL: u16
+das_machines::side::BACK | const BACK: u16
+das_machines::side::BOTTOM | const BOTTOM: u16
+das_machines::side::FRONT | const FRONT: u16
+das_machines::side::LEFT | const LEFT: u16
+das_machines::side::RIGHT | const RIGHT: u16
+das_machines::side::TOP | const TOP: u16
+das_machines::turn | fn turn(number: u8) -> Quat
+das_machines::turned_size | fn turned_size(size: [i32; 3], number: u8) -> [i32; 3]
+das_machines::whole | fn whole(world: &World, machine: Entity) -> Vec<Entity>
+das_machines::work_arms | fn work_arms(world: &mut World, seconds: f32)
+das_math::DVec3::narrow | fn narrow(self) -> Vec3
+das_math::Fingerprint | struct Fingerprint(u64)
+das_math::Fingerprint::add_bytes | fn add_bytes(&mut self, bytes: &[u8])
+das_math::Fingerprint::add_dvec3 | fn add_dvec3(&mut self, v: DVec3)
+das_math::Fingerprint::add_f32 | fn add_f32(&mut self, value: f32)
+das_math::Fingerprint::add_f64 | fn add_f64(&mut self, value: f64)
+das_math::Fingerprint::add_u32 | fn add_u32(&mut self, value: u32)
+das_math::Fingerprint::add_u64 | fn add_u64(&mut self, value: u64)
+das_math::Fingerprint::add_vec3 | fn add_vec3(&mut self, v: Vec3)
+das_math::Fingerprint::finish | fn finish(&self) -> u64
+das_math::Fingerprint::new | fn new() -> Self
+das_math::Quat | struct Quat { pub x: f32, pub y: f32, pub z: f32, pub w: f32 }
+das_math::Quat::NONE | const NONE: Self
+das_math::Quat::angle_to | fn angle_to(self, other: Self) -> f32
+das_math::Quat::around | fn around(axis: Vec3, angle: f32) -> Self
+das_math::Quat::between | fn between(from: Vec3, to: Vec3) -> Self
+das_math::Quat::blend | fn blend(self, other: Self, amount: f32) -> Self
+das_math::Quat::dot | fn dot(self, o: Self) -> f32
+das_math::Quat::facing | fn facing(forward: Vec3, up: Vec3) -> Self
+das_math::Quat::forward | fn forward(self) -> Vec3
+das_math::Quat::from_axes | fn from_axes(x: Vec3, y: Vec3, z: Vec3) -> Self
+das_math::Quat::inverse | fn inverse(self) -> Self
+das_math::Quat::normalized | fn normalized(self) -> Self
+das_math::Quat::right | fn right(self) -> Vec3
+das_math::Quat::spun | fn spun(self, spin: Vec3, seconds: f32) -> Self
+das_math::Quat::to_array | fn to_array(self) -> [f32; 4]
+das_math::Quat::turn | fn turn(self, v: Vec3) -> Vec3
+das_math::Quat::turn_wide | fn turn_wide(self, v: DVec3) -> DVec3
+das_math::Quat::up | fn up(self) -> Vec3
+das_math::Random | struct Random(u64)
+das_math::Random::below | fn below(&mut self, count: u32) -> u32
+das_math::Random::between | fn between(&mut self, low: f32, high: f32) -> f32
+das_math::Random::chance | fn chance(&mut self, probability: f32) -> bool
+das_math::Random::for_each_of | fn for_each_of(seed: u64, a: u64, b: u64) -> Self
+das_math::Random::new | fn new(seed: u64) -> Self
+das_math::Random::next_u64 | fn next_u64(&mut self) -> u64
+das_math::Random::unit | fn unit(&mut self) -> f32
+das_math::Vec3::wide | fn wide(self) -> DVec3
+das_math::acos | fn acos(x: f32) -> f32
+das_math::asin | fn asin(x: f32) -> f32
+das_math::atan2 | fn atan2(y: f32, x: f32) -> f32
+das_math::cos | fn cos(x: f32) -> f32
+das_math::exp | fn exp(x: f32) -> f32
+das_math::ln | fn ln(x: f32) -> f32
+das_math::mixed | fn mixed(a: u64, b: u64) -> u64
+das_math::powf | fn powf(x: f32, y: f32) -> f32
+das_math::self_test | fn self_test(count: u32) -> u64
+das_math::sin | fn sin(x: f32) -> f32
+das_math::sin_cos | fn sin_cos(x: f32) -> (f32, f32)
+das_math::tan | fn tan(x: f32) -> f32
+das_model::Form | enum Form { Ball {, half: Vec3, Limb {, to: Vec3, thick: [f32; 2], Box {, half: Vec3, round: f32, Tube {, to: Vec3, thick: f32, round: f32, Ring {, radius: f32, thick: f32 }
+das_model::Mesh | struct Mesh { pub points: Vec<MeshPoint>, pub order: Vec<u32> }
+das_model::MeshPoint | struct MeshPoint { pub at: Vec3, pub facing: Vec3, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub material: u32, pub edge: f32, pub bones: [u8; 4], pub weights: [f32; 4] }
+das_model::Model | struct Model { pub fine: f32, pub paints: Vec<Paint>, pub bones: Vec<Bone>, pub parts: Vec<Part>, pub spots: Vec<Named> }
+das_model::Model::bone | fn bone(&self, name: &str) -> Option<usize>
+das_model::Model::mesh | fn mesh(&self, coarse: f32) -> Mesh
+das_model::Model::read | fn read(text: &str) -> Result<Self, String>
+das_model::Model::read_with | fn read_with(text: &str, materials: &layers::Materials) -> Result<Self, String>
+das_model::Model::spot | fn spot(&self, name: &str) -> Option<&Named>
+das_model::Named | struct Named { pub name: String, pub bone: usize, pub at: Vec3 }
+das_model::Paint | struct Paint { pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub material: u32 }
+das_model::Part | struct Part { pub form: Form, pub at: Vec3, pub turn: Quat, pub bone: usize, pub paint: usize, pub blend: f32, pub cut: bool }
+das_model::layers | mod layers
+das_model::layers::FIRST | const FIRST: u32
+das_model::layers::Layer | struct Layer { pub amount: f32, pub color: Vec3, pub roughness: f32, pub metal: f32 }
+das_model::layers::Layered | struct Layered { pub pattern: u32, pub worn: Layer, pub dirt: Layer, pub top: Layer, pub top_pattern: u32, pub deep: f32, pub coat: f32, pub sheen: f32, pub soft: f32 }
+das_model::layers::MOST | const MOST: usize
+das_model::layers::Materials | struct Materials { }
+das_model::layers::Materials::add | fn add(&mut self, text: &str) -> Result<(), String>
+das_model::layers::Materials::added | fn added(&self) -> &str
+das_model::layers::Materials::iter | fn iter(&self) -> impl Iterator<Item = (&str, &Layered)>
+das_model::layers::Materials::number | fn number(&self, name: &str) -> Result<u32, String>
+das_model::layers::read | fn read(text: &str) -> Result<Vec<(String, Layered)>, String>
+das_model::layers::standard | fn standard() -> &'static [(String, Layered)]
+das_model::material | mod material
+das_model::material::BARK | const BARK: u32
+das_model::material::BRICK | const BRICK: u32
+das_model::material::BRUSHED | const BRUSHED: u32
+das_model::material::CLOTH | const CLOTH: u32
+das_model::material::CONCRETE | const CONCRETE: u32
+das_model::material::COUNT | const COUNT: u32
+das_model::material::FLESH | const FLESH: u32
+das_model::material::GRASS | const GRASS: u32
+das_model::material::GRATE | const GRATE: u32
+das_model::material::ICE | const ICE: u32
+das_model::material::LEAF | const LEAF: u32
+das_model::material::NAMES | const NAMES: [&str; 22]
+das_model::material::PANELS | const PANELS: u32
+das_model::material::PAVING | const PAVING: u32
+das_model::material::PLAIN | const PLAIN: u32
+das_model::material::PLATES | const PLATES: u32
+das_model::material::ROCK | const ROCK: u32
+das_model::material::RUBBER | const RUBBER: u32
+das_model::material::SAND | const SAND: u32
+das_model::material::SHELL | const SHELL: u32
+das_model::material::SNOW | const SNOW: u32
+das_model::material::SOIL | const SOIL: u32
+das_model::material::WOOD | const WOOD: u32
+das_model::material::WORN | const WORN: u32
+das_motion::Clip | struct Clip { pub seconds: f32 }
+das_motion::Clip::at | fn at(&self, track: &str, seconds: f32) -> Vec3
+das_motion::Clip::read | fn read(text: &str) -> Result<Self, String>
+das_motion::Feet | struct Feet { pub phase: f32, pub going: f32 }
+das_motion::Feet::at | fn at(&self, foot: usize) -> DVec3
+das_motion::Feet::hush | fn hush(&mut self)
+das_motion::Feet::landed | fn landed(&self) -> impl Iterator<Item = usize> + '_
+das_motion::Feet::lifted | fn lifted(&self, foot: usize) -> f32
+das_motion::Feet::new | fn new(feet: &[Foot], at: DVec3, turn: Quat) -> Self
+das_motion::Feet::sway | fn sway(&self) -> (f32, f32)
+das_motion::Feet::up | fn up(&self, foot: usize) -> Vec3
+das_motion::Feet::walk | fn walk(&mut self, feet: &[Foot], gait: &Gait, at: DVec3, turn: Quat, velocity: Vec3, on_ground: bool, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>)
+das_motion::Flow | struct Flow { }
+das_motion::Flow::change | fn change(&mut self)
+das_motion::Flow::smooth | fn smooth(&mut self, rig: &Rig, pose: &mut Pose, seconds: f32)
+das_motion::Foot | struct Foot { pub home: Vec3, pub offset: f32 }
+das_motion::Gait | struct Gait { pub stride: [f32; 2], pub quick: f32, pub air: [f32; 2], pub lift: f32, pub reach: f32, pub loose: f32 }
+das_motion::Limp | struct Limp { pub still: f32 }
+das_motion::Limp::fall | fn fall(&mut self, gravity: Vec3, seconds: f32, solid: impl Fn(Vec3, Vec3) -> Option<(Vec3, Vec3)>)
+das_motion::Limp::middle | fn middle(&self) -> Vec3
+das_motion::Limp::new | fn new(rig: &Rig, pose: &Pose, velocity: Vec3, push: Vec3, hit: Vec3) -> Self
+das_motion::Limp::pose | fn pose(&self, rig: &Rig) -> Pose
+das_motion::Player | struct Player { pub at: f32, pub speed: f32 }
+das_motion::Player::ended | fn ended(&self) -> bool
+das_motion::Player::play | fn play(&mut self, take: usize, loops: bool)
+das_motion::Player::start | fn start(&mut self, take: usize, loops: bool)
+das_motion::Player::step | fn step(&mut self, rig: &Rig, takes: &[Take], seconds: f32) -> Pose
+das_motion::Player::take | fn take(&self) -> Option<usize>
+das_motion::Player::walk | fn walk(&mut self, takes: &[Take], walks: &[usize], pace: f32)
+das_motion::Pose | struct Pose { pub at: Vec<Vec3>, pub turn: Vec<Quat> }
+das_motion::Pose::blend | fn blend(&mut self, other: &Self, amount: f32)
+das_motion::Pose::bones | fn bones<'a>(&'a self, rig: &'a Rig) -> impl Iterator<Item = (Quat, Vec3)> + 'a
+das_motion::Pose::face | fn face(&mut self, rig: &Rig, bone: usize, goal: Quat, most: f32)
+das_motion::Pose::of_take | fn of_take(rig: &Rig, take: &Take, seconds: f32) -> Self
+das_motion::Pose::point | fn point(&self, rig: &Rig, bone: usize, rest: Vec3) -> Vec3
+das_motion::Pose::reach | fn reach(&mut self, rig: &Rig, [upper, lower]: [usize; 2], tip: Vec3, goal: Vec3, bend: Vec3)
+das_motion::Pose::rest | fn rest(rig: &Rig) -> Self
+das_motion::Pose::shift | fn shift(&mut self, rig: &Rig, bone: usize, by: Vec3)
+das_motion::Pose::turn | fn turn(&mut self, rig: &Rig, bone: usize, by: Quat)
+das_motion::Rig | struct Rig { pub parents: Vec<Option<usize>>, pub rest: Vec<Vec3> }
+das_motion::Rig::is_empty | fn is_empty(&self) -> bool
+das_motion::Rig::len | fn len(&self) -> usize
+das_motion::Rig::new | fn new(model: &Model) -> Self
+das_motion::Rig::of | fn of(bones: &[Bone]) -> Self
+das_motion::Spring | struct Spring { pub value: f32, pub speed: f32 }
+das_motion::Spring3 | struct Spring3 { pub value: Vec3, pub speed: Vec3 }
+das_motion::Spring3::at | fn at(value: Vec3) -> Self
+das_motion::Spring3::follow | fn follow(&mut self, goal: Vec3, swings: f32, damping: f32, seconds: f32) -> Vec3
+das_motion::Spring::at | fn at(value: f32) -> Self
+das_motion::Spring::follow | fn follow(&mut self, goal: f32, swings: f32, damping: f32, seconds: f32) -> f32
+das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
+das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
+das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32
+das_movement::Rider | struct Rider: nearby predicted { mount: Entity, left: f32 }
+das_movement::Saddle | struct Saddle: nearby predicted { rider: Entity, seat: Vec3, turns: f32 }
+das_movement::Walker | struct Walker: nearby predicted { velocity: Vec3, surface: Vec3, pitch: f32, air_time: f32, crouch: f32, letting_go: f32 }
+das_movement::Wish | struct Wish { pub right: f32, pub ahead: f32, pub rise: f32, pub look_left: f32, pub look_up: f32, pub roll: f32, pub jump: bool, pub run: bool, pub crouch: bool }
+das_movement::eyes | fn eyes(spot: &Spot, walker: &Walker, legs: &Legs) -> Spot
+das_movement::eyes_after | fn eyes_after(spot: &Spot, walker: &Walker, legs: &Legs, left: f32, up: f32) -> Spot
+das_movement::get_off | fn get_off(world: &mut World, who: Entity) -> bool
+das_movement::get_on | fn get_on(world: &mut World, who: Entity, mount: Entity) -> bool
+das_movement::let_go | fn let_go(world: &mut World, who: Entity)
+das_movement::mount_of | fn mount_of(world: &World, who: Entity) -> Option<Entity>
+das_movement::own_what_is_ridden | fn own_what_is_ridden(world: &mut World)
+das_movement::register | fn register(world: &mut World)
+das_movement::ride | fn ride(world: &mut World, who: Entity, wish: &Wish, seconds: f32) -> bool
+das_movement::rider_of | fn rider_of(world: &World, mount: Entity) -> Option<Entity>
+das_movement::saddle_near | fn saddle_near(world: &World, who: Entity, reach: f32) -> Option<Entity>
+das_movement::shove | fn shove(world: &mut World, who: Entity, wish: &Wish, strength: f32, seconds: f32)
+das_movement::step_across | fn step_across(world: &World, who: Entity, spot: &mut Spot, walker: &mut Walker)
+das_movement::walk | fn walk(world: &mut World, who: Entity, wish: &Wish, seconds: f32)
+das_movement::walk_all | fn walk_all(world: &mut World, wishes: &[(Entity, Wish)], seconds: f32)
+das_movement::wet | fn wet(world: &World, who: Entity) -> f32
+das_nature::Nature | struct Nature { }
+das_nature::Nature::listen | fn listen(&mut self, shell: &Shell, (eye, turn): (DVec3, Quat), outdoors: &Outdoors, now: f64, page: &mut Page)
+das_nature::Outdoors | struct Outdoors { pub looks: Quat, pub sun: Vec3, pub rain: f32, pub open: f32 }
+das_nature::SOUNDS | const SOUNDS: &str
+das_nature::step | fn step(page: &mut Page, ground: &str, in_water: bool, heard: Heard)
+das_net::Account | struct Account(pub u64)
+das_net::Account::GUEST | const GUEST: Self
+das_net::Account::is_guest | fn is_guest(self) -> bool
+das_net::Account::of | fn of(key: &Key) -> Self
+das_net::Announcement | struct Announcement { pub spot: Spot, pub reach: f32, pub only: Entity, pub except: Entity, pub component: ComponentId, pub bytes: Vec<u8> }
+das_net::Announcement::is | fn is<T: Component>(&self, world: &World) -> Option<T>
+das_net::Announcement::put | fn put(&self, out: &mut Vec<u8>, world: &World, tick: u32)
+das_net::Announcement::read | fn read(reader: &mut Reader, world: &World) -> Result<(u32, Self), String>
+das_net::Detail | enum Detail { Exact, Compact }
+das_net::Everywhere | struct Everywhere: nearby
+das_net::FromPlayer | enum FromPlayer { Hello { protocol: u64, key: Key }, Got { newest: u32, before: u32 }, Inputs { last: u32, inputs: Vec<Vec<u8>> }, Forget }
+das_net::FromPlayer::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_net::FromPlayer::to_bytes | fn to_bytes(&self) -> Vec<u8>
+das_net::KeptSecret | struct KeptSecret
+das_net::Key | type Key = [u8; 16]
+das_net::MOST_INPUTS | const MOST_INPUTS: usize
+das_net::Nearby | struct Nearby { }
+das_net::Nearby::by_slot | fn by_slot(&self) -> impl Iterator<Item = Entity>
+das_net::Nearby::of | fn of(world: &World) -> Self
+das_net::Nearby::refresh | fn refresh(&mut self, world: &World)
+das_net::Nearby::to | fn to(&self, world: &World, player: Entity, eye: &Spot, reach: f32) -> Vec<(Entity, f32)>
+das_net::OwnedBy | struct OwnedBy: nearby { player: Entity }
+das_net::Receiver | struct Receiver { }
+das_net::Receiver::apply | fn apply(&mut self, world: &mut World, bytes: &[u8]) -> Result<Option<Update>, String>
+das_net::Receiver::got | fn got(&self) -> FromPlayer
+das_net::Receiver::new | fn new() -> Self
+das_net::Receiver::restart | fn restart(&mut self)
+das_net::Sent | struct Sent { pub bytes: usize, pub entities: usize, pub left_out: usize }
+das_net::ToPlayer | enum ToPlayer { Welcome {, player: Entity, tick: u32, ticks_per_second: u16, Update(Vec<u8>), Event(Vec<u8>), Refused(String), BackSoon, Outdated, Forgotten, Invitation(String), Elsewhere {, address: String, ticket: String }
+das_net::ToPlayer::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_net::ToPlayer::to_bytes | fn to_bytes(&self) -> Vec<u8>
+das_net::Update | struct Update { pub tick: u32, pub last_input: u32, pub waiting: u8, pub changed: Vec<Entity>, pub gone: Vec<Entity>, pub lists: Vec<Entity> }
+das_net::Used | struct Used { pub last_input: u32, pub waiting: u8 }
+das_net::Viewer | struct Viewer { pub player: Entity, pub last: Sent }
+das_net::Viewer::confirm | fn confirm(&mut self, newest: u32, before: u32)
+das_net::Viewer::knows | fn knows(&self) -> usize
+das_net::Viewer::new | fn new(player: Entity) -> Self
+das_net::Viewer::next_number | fn next_number(&self) -> u32
+das_net::Viewer::restart | fn restart(&mut self, player: Entity)
+das_net::Viewer::update | fn update(&mut self, world: &World, nearby: &Nearby, relevant: &[(Entity, f32)], used: Used, limit: usize) -> Vec<u8>
+das_net::announce | fn announce<T: Component>(world: &mut World, spot: Spot, reach: f32, except: Entity, what: T)
+das_net::announce_to | fn announce_to<T: Component>(world: &mut World, only: Entity, what: T)
+das_net::get_component | fn get_component(reader: &mut Reader, info: &Info, detail: Detail, out: &mut [u8]) -> Result<(), String>
+das_net::get_entity | fn get_entity(reader: &mut Reader) -> Result<Entity, String>
+das_net::get_items | fn get_items(reader: &mut Reader, info: &Info, count: usize) -> Result<Vec<u8>, String>
+das_net::get_varint | fn get_varint(reader: &mut Reader) -> Result<u64, String>
+das_net::name_from | fn name_from(number: u64) -> String
+das_net::name_of | fn name_of(name: &str) -> Result<u64, String>
+das_net::protocol | fn protocol(world: &World) -> u64
+das_net::put_component | fn put_component(out: &mut Vec<u8>, info: &Info, bytes: &[u8], detail: Detail)
+das_net::put_entity | fn put_entity(out: &mut Vec<u8>, entity: Entity)
+das_net::put_items | fn put_items(out: &mut Vec<u8>, info: &Info, items: &[u8])
+das_net::put_varint | fn put_varint(out: &mut Vec<u8>, mut value: u64)
+das_net::websocket | mod websocket
+das_net::websocket::MOST_BYTES | const MOST_BYTES: usize
+das_net::websocket::accept_key | fn accept_key(key: &str) -> String
+das_net::websocket::read | fn read(stream: &mut (impl Read + Write)) -> io::Result<Option<Vec<u8>>>
+das_net::websocket::write | fn write(stream: &mut impl Write, bytes: &[u8]) -> io::Result<()>
+das_paths::Floors | struct Floors { }
+das_paths::Floors::count | fn count(&self, place: Entity) -> usize
+das_paths::Floors::drawn | fn drawn(&self, survey: &Survey, place: Entity, wide: usize) -> String
+das_paths::Floors::find | fn find(&self, place: Entity, from: DVec3, to: DVec3, near: f32, traveller: Traveller) -> Option<Way>
+das_paths::Floors::nearest | fn nearest(&self, place: Entity, at: DVec3) -> Option<DVec3>
+das_paths::Floors::sights | fn sights(&self, survey: &Survey, world: &World, place: Entity, apart: f32) -> Vec<Sight>
+das_paths::Floors::survey | fn survey(&self, place: Entity, starts: &[DVec3], traveller: Traveller) -> Option<Survey>
+das_paths::Floors::walk | fn walk(&self, survey: &Survey, place: Entity, start: usize, to: DVec3) -> Option<f32>
+das_paths::Goal | struct Goal { at: DVec3, planned_for: DVec3, near: f32, next: u32, planned: u32, wants: u32, best: f32, stuck: f32, done: bool, reached: bool, cut_off: bool }
+das_paths::Patch | struct Patch { pub at: DVec3, pub square_metres: f32, pub open: bool }
+das_paths::Sight | struct Sight { pub at: DVec3, pub longest: f32, pub way: Vec3, pub usual: f32 }
+das_paths::Survey | struct Survey { pub square_metres: f32, pub cut_off: Vec<Patch>, pub traps: Vec<Patch> }
+das_paths::Survey::told | fn told(&self, least: f32) -> String
+das_paths::Traveller | struct Traveller { pub climbs: bool }
+das_paths::Walkable | struct Walkable { low: Vec3, high: Vec3, cell: f32, height: f32, radius: f32, step: f32 }
+das_paths::Way | struct Way { pub corners: Vec<DVec3>, pub arrives: bool }
+das_paths::Waypoint | struct Waypoint { at: DVec3 }
+das_paths::follow | fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish>
+das_paths::go | fn go(world: &mut World, who: Entity, at: DVec3, near: f32)
+das_paths::look_at | fn look_at(wish: &mut Wish, eyes: &Spot, spot: &Spot, walker: &Walker, at: DVec3, most: f32)
+das_paths::make_way | fn make_way(world: &World, wishes: &mut [(Entity, Wish)])
+das_paths::plan | fn plan(world: &mut World)
+das_paths::register | fn register(world: &mut World)
+das_paths::stop | fn stop(world: &mut World, who: Entity)
+das_physics::Collider | struct Collider: nearby { size: Vec3, middle: Vec3, form: u32, layers: u32 }
+das_physics::Contact | struct Contact { pub entity: Entity, pub gap: f32, pub normal: Vec3, pub point: DVec3 }
+das_physics::Form | struct Form { }
+das_physics::Form::POINT | const POINT: Self
+das_physics::Form::ball | fn ball(radius: f32) -> Self
+das_physics::Form::block | fn block(size: Vec3) -> Self
+das_physics::Form::capsule | fn capsule(radius: f32, height: f32) -> Self
+das_physics::Form::of | fn of(collider: &Collider) -> Self
+das_physics::Form::reach | fn reach(&self) -> f32
+das_physics::Form::roundness | fn roundness(&self) -> f32
+das_physics::Gap | struct Gap { pub distance: f32, pub normal: Vec3, pub point: Vec3 }
+das_physics::Ground | trait Ground: fmt::Debug + Send + Sync
+das_physics::Ground::distance | fn distance(&self, at: DVec3) -> (f32, Vec3)
+das_physics::Ground::reach | fn reach(&self) -> f64
+das_physics::Ground::water_flow | fn water_flow(&self, _: DVec3) -> Vec3
+das_physics::Ground::water_over | fn water_over(&self, _: DVec3) -> Option<f32>
+das_physics::Grounds | struct Grounds(pub BTreeMap<Entity, Arc<dyn Ground>>)
+das_physics::Hit | struct Hit { pub entity: Entity, pub part: f32, pub normal: Vec3 }
+das_physics::Near | struct Near { }
+das_physics::Near::gap | fn gap(&self, of: Entity, form: Form, turn: Quat, at: DVec3) -> Option<Gap>
+das_physics::Near::gaps | fn gaps(&self, form: Form, turn: Quat, at: DVec3, margin: f32) -> Vec<(Entity, Gap)>
+das_physics::Near::is_empty | fn is_empty(&self) -> bool
+das_physics::Near::is_free | fn is_free(&self, form: Form, turn: Quat, at: DVec3) -> bool
+das_physics::Near::nearest | fn nearest(&self, form: Form, turn: Quat, at: DVec3, margin: f32) -> Option<(Entity, Gap)>
+das_physics::Near::on_ground | fn on_ground(&self, body: &Placed, margin: f32, mut visit: impl FnMut(Entity, Patch))
+das_physics::Near::origin | fn origin(&self) -> DVec3
+das_physics::Near::slide | fn slide(&self, form: Form, turn: Quat, at: DVec3, velocity: Vec3, seconds: f32) -> Slid
+das_physics::Near::slide_ball | fn slide_ball(&self, radius: f32, at: DVec3, velocity: Vec3, seconds: f32) -> Slid
+das_physics::Near::sweep | fn sweep(&self, form: Form, turn: Quat, at: DVec3, way: Vec3) -> Option<(Entity, Touch)>
+das_physics::Near::sweep_ground | fn sweep_ground(&self, body: &Placed, way: Vec3, margin: f32) -> Option<Touch>
+das_physics::Near::things | fn things(&self) -> &[(Entity, Placed)]
+das_physics::Patch | struct Patch { pub normal: Vec3 }
+das_physics::Patch::points | fn points(&self) -> &[(Vec3, f32)]
+das_physics::Placed | struct Placed { pub form: Form, pub at: Vec3, pub turn: Quat }
+das_physics::Placed::furthest_point | fn furthest_point(&self, way: Vec3) -> Vec3
+das_physics::SKIN | const SKIN: f32
+das_physics::Shapes | struct Shapes { }
+das_physics::Shapes::bounds | fn bounds(&self, name: &str) -> Option<(Vec3, Vec3)>
+das_physics::Shapes::placed | fn placed(&self, name: &str, at: Vec3, turn: Quat, size: f32) -> Result<Vec<Solid>, String>
+das_physics::Shapes::read | fn read(text: &str) -> Result<Self, String>
+das_physics::Slid | struct Slid { pub at: DVec3, pub velocity: Vec3, pub bumps: Vec<(Entity, Vec3)> }
+das_physics::Solid | struct Solid { size: Vec3, middle: Vec3, turn: Quat, form: u32, layers: u32 }
+das_physics::Space | struct Space { }
+das_physics::Space::blocker | fn blocker(&self, world: &World, from: &Spot, way: Vec3, what: What, but: &[Entity], try_first: Entity) -> Option<Entity>
+das_physics::Space::count | fn count(&self) -> usize
+das_physics::Space::is_clear | fn is_clear(&self, world: &World, from: &Spot, way: Vec3, what: What, but: &[Entity]) -> bool
+das_physics::Space::near | fn near(&self, world: &World, around: &Spot, reach: f32, what: What) -> Near
+das_physics::Space::ray | fn ray(&self, world: &World, from: &Spot, way: Vec3, what: What) -> Option<Hit>
+das_physics::Space::reach_of | fn reach_of(&self, place: Entity) -> f64
+das_physics::Space::sweep | fn sweep(&self, world: &World, form: Form, from: &Spot, way: Vec3, what: What) -> Option<Hit>
+das_physics::Space::touching | fn touching(&self, world: &World, form: Form, from: &Spot, margin: f32, what: What) -> Vec<Contact>
+das_physics::Touch | struct Touch { pub part: f32, pub normal: Vec3, pub point: Vec3 }
+das_physics::What | struct What { pub layers: u32, pub except: Entity, pub ground_within: f32 }
+das_physics::What::but | fn but(self, except: Entity) -> Self
+das_physics::What::layers | fn layers(layers: u32) -> Self
+das_physics::What::near_ground | fn near_ground(self, metres: f32) -> Self
+das_physics::form | mod form
+das_physics::form::BALL | const BALL: u32
+das_physics::form::BOX | const BOX: u32
+das_physics::form::CAPSULE | const CAPSULE: u32
+das_physics::form::CYLINDER | const CYLINDER: u32
+das_physics::form::WEDGE | const WEDGE: u32
+das_physics::gap | fn gap(a: &Placed, b: &Placed) -> Gap
+das_physics::layer | mod layer
+das_physics::layer::AREA | const AREA: u32
+das_physics::layer::BODY | const BODY: u32
+das_physics::layer::EVERYTHING | const EVERYTHING: u32
+das_physics::layer::SOLID | const SOLID: u32
+das_physics::patch | fn patch(a: &Placed, b: &Placed, margin: f32) -> Option<Patch>
+das_physics::register | fn register(world: &mut das_entity::World)
+das_physics::sweep | fn sweep(a: &Placed, b: &Placed, way: Vec3, margin: f32) -> Option<Touch>
+das_physics::water_flow | fn water_flow(world: &World, place: Entity, at: DVec3) -> Vec3
+das_physics::water_over | fn water_over(world: &World, place: Entity, at: DVec3) -> Option<f32>
+das_place::Extent | struct Extent: nearby { radius: f32 }
+das_place::Frame | struct Frame { pub at: DVec3, pub turn: Quat, pub velocity: Vec3, pub spin: Vec3 }
+das_place::Frame::SAME | const SAME: Self
+das_place::Frame::direction | fn direction(&self, inside: Vec3) -> Vec3
+das_place::Frame::inverse | fn inverse(&self) -> Self
+das_place::Frame::point | fn point(&self, inside: DVec3) -> DVec3
+das_place::Frame::velocity_at | fn velocity_at(&self, inside: DVec3) -> Vec3
+das_place::Frame::with | fn with(&self, inner: &Self) -> Self
+das_place::Inside | struct Inside: nearby { low: Vec3, high: Vec3, loose: bool }
+das_place::Inside::holds | fn holds(&self, at: DVec3, more: f64) -> bool
+das_place::Place | struct Place: nearby { velocity: Vec3, spin: Vec3, gravity: Vec3, pull: f32, radius: f32, inherits_gravity: bool }
+das_place::Spot | struct Spot: nearby predicted { at: DVec3, place: Entity, turn: Quat }
+das_place::between | fn between(world: &World, from: Entity, to: Entity) -> Frame
+das_place::cross_over | fn cross_over(world: &World, spot: &Spot, velocity: Vec3, to: Entity) -> (Spot, Vec3)
+das_place::frame_of | fn frame_of(world: &World, place: Entity) -> Option<Frame>
+das_place::gravity_at | fn gravity_at(world: &World, place: Entity, at: DVec3) -> Vec3
+das_place::move_places | fn move_places(world: &mut World, seconds: f32)
+das_place::offset | fn offset(world: &World, from: &Spot, to: &Spot) -> Vec3
+das_place::seen_from | fn seen_from(world: &World, spot: &Spot, place: Entity) -> (DVec3, Quat)
+das_place::up_at | fn up_at(world: &World, place: Entity, at: DVec3) -> Option<Vec3>
+das_plants::Blades | struct Blades { pub color: Vec3, pub tall: f32, pub thick: f32 }
+das_plants::Blades::add | fn add(&self, shape: &mut Shape, foot: Vec3, up: Vec3, finer: u8, ends: f32, random: &mut Random)
+das_plants::Kind | enum Kind { Tree, Pine, Bush, Fern, Stone }
+das_plants::LEVELS | const LEVELS: u8
+das_plants::Leafy | struct Leafy { pub at: Vec3, pub facing: Vec3, pub color: Vec3, pub roughness: f32, pub material: u32, pub bends: f32, pub when: f32, pub over: f32, pub ends: f32, pub on: (f32, f32), pub leaves: u8 }
+das_plants::NEEDLES | const NEEDLES: u8
+das_plants::Plant | struct Plant { pub kind: Kind, pub leaves: Vec3, pub bark: Vec3, pub leaf: f32, pub crown: f32, pub start: f32, pub full: f32, pub surface: u32 }
+das_plants::Plant::BYTES | const BYTES: usize
+das_plants::Plant::distances | fn distances(tall: f32) -> [f32; LEVELS as usize]
+das_plants::Plant::from_bytes | fn from_bytes(bytes: &[u8]) -> Option<Self>
+das_plants::Plant::grow | fn grow(&self, size: Size, form: u32, level: u8) -> Shape
+das_plants::Plant::read | fn read(text: &str) -> Result<BTreeMap<u16, Self>, String>
+das_plants::Plant::to_bytes | fn to_bytes(&self) -> [u8; Self::BYTES]
+das_plants::Shape | struct Shape { pub points: Vec<Leafy>, pub order: Vec<u32> }
+das_plants::Shape::pack | fn pack(&self) -> Packed
+das_plants::Size | struct Size { pub tall: f32, pub trunk: f32 }
+das_render::Air | struct Air { pub color: Vec3, pub haze: f32, pub low: f32 }
+das_render::Atmosphere | struct Atmosphere { pub middle: Vec3, pub radius: f32, pub height: f32, pub high: f32, pub thick: Vec3, pub dust: f32, pub dust_color: Vec3, pub clouds: Option<Clouds> }
+das_render::Atmosphere::earth | fn earth(radius: f32, high: f32) -> Self
+das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub casts: bool, pub clear: f32, pub hidden: bool, pub bones: Range<u32> }
+das_render::Bone | type Bone = [[f32; 4]; 3]
+das_render::Card | trait Card
+das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
+das_render::Card::add_skins | fn add_skins(&mut self, count: usize) -> Result<u8, String>
+das_render::Card::fill_skin | fn fill_skin(&mut self, material: u8, number: usize, size: &Size)
+das_render::Card::mirror_as | fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId)
+das_render::Clouds | struct Clouds { pub low: f32, pub high: f32, pub cover: f32, pub thick: f32, pub wide: f32, pub rain: f32, pub at: DVec3, pub turn: Quat }
+das_render::Copied | struct Copied { pub at: Vec3, pub size: f32 }
+das_render::Copied::kind | fn kind(&self) -> u8
+das_render::Copied::new | fn new(kind: u8, at: Vec3, turn: Quat, size: f32, tint: Vec3) -> Self
+das_render::Copied::turn | fn turn(&self) -> Quat
+das_render::Copies | struct Copies { pub id: u64, pub at: Vec3, pub turn: Quat, pub reach: f32, pub kinds: Arc<Vec<CopyKind>>, pub list: Arc<Vec<Copied>> }
+das_render::CopyKind | struct CopyKind { pub levels: Vec<(MeshId, f32)>, pub reach: f32, pub casts: bool, pub sways: f32, pub rough: Vec<RoughPart> }
+das_render::Dry | struct Dry { pub middle: Vec3, pub turn: Quat, pub half: Vec3 }
+das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: DVec3 }
+das_render::GROUND | const GROUND: u8
+das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
+das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
+das_render::Gpu::without_screen | async fn without_screen() -> Result<Self, String>
+das_render::Item | struct Item { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub rounding: f32, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub lines: f32, pub material: u32, pub clear: f32 }
+das_render::Jet | struct Jet { pub id: u64, pub kind: Arc<SpeckKind>, pub at: Vec3, pub way: Vec3, pub moves: Vec3, pub pull: Vec3, pub power: f32 }
+das_render::KeepUp | struct KeepUp { }
+das_render::KeepUp::scale | fn scale(&self) -> f32
+das_render::KeepUp::second | fn second(&mut self, card: f64, room: f64) -> f32
+das_render::KeepUp::second_without_clock | fn second_without_clock(&mut self, gap: f64, work: f64, room: f64) -> f32
+das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool }
+das_render::Look | struct Look { pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32 }
+das_render::Look::between | fn between(&self, other: &Self, part: f32) -> Self
+das_render::Look::named | fn named(name: &str) -> Result<Self, String>
+das_render::Look::put_on | fn put_on(&mut self, look: &Self)
+das_render::Look::read | fn read(text: &str) -> Result<Vec<(String, Self)>, String>
+das_render::Look::wear | fn wear(&mut self, name: &str)
+das_render::MOST_SPECKS | const MOST_SPECKS: u32
+das_render::Mark | struct Mark { pub kind: MarkKind, pub at: Vec3, pub way: Vec3, pub size: [f32; 2], pub deep: f32, pub turn: f32, pub color: Vec3, pub alpha: f32, pub glow: f32, pub roughness: Option<f32>, pub seed: f32 }
+das_render::MarkKind | enum MarkKind { Hole, Soot, Wet, Crack, Leak, Track, Stripes, Arrow, Ring, Cross }
+das_render::MeshId | struct MeshId(pub u32)
+das_render::MeshId::made | fn made(number: u32) -> Self
+das_render::Moving | struct Moving { pub bones: Vec<Bone>, pub takes: Vec<Take> }
+das_render::Moving::bone | fn bone(&self, name: &str) -> Option<usize>
+das_render::Moving::take | fn take(&self, name: &str) -> Option<usize>
+das_render::NoCard | struct NoCard { pub skins: usize, pub meshes: u32, pub mirrored: Vec<(MeshId, MeshId)> }
+das_render::Pack | struct Pack(Rc<RefCell<Inside>>)
+das_render::Pack::ask | fn ask(&self, name: &str)
+das_render::Pack::ask_all | fn ask_all(&self)
+das_render::Pack::is_whole | fn is_whole(&self) -> bool
+das_render::Pack::kind | fn kind(&self, name: &str) -> Option<CopyKind>
+das_render::Pack::mesh | fn mesh(&self, name: &str, far: f32) -> Option<MeshId>
+das_render::Pack::more | fn more(&self, bytes: &[u8]) -> Result<(), String>
+das_render::Pack::moving | fn moving(&self, name: &str) -> Option<Rc<Moving>>
+das_render::Pack::names | fn names(&self) -> Vec<String>
+das_render::Pack::outline | fn outline(&self, name: &str) -> Option<Outline>
+das_render::Pack::take_one | fn take_one(&self, card: &mut impl Card) -> Result<bool, String>
+das_render::Pack::version | fn version(&self) -> usize
+das_render::Picture | struct Picture { pub width: u32, pub height: u32, pub pixels: Vec<u8> }
+das_render::Picture::pixel | fn pixel(&self, x: u32, y: u32) -> [u8; 3]
+das_render::Picture::sheet | fn sheet(four: &[Self; 4]) -> Self
+das_render::Picture::to_png | fn to_png(&self) -> Vec<u8>
+das_render::Puff | struct Puff { pub kind: PuffKind, pub at: Vec3, pub size: f32, pub color: Vec3, pub alpha: f32, pub way: Vec3, pub turn: f32, pub glow: f32, pub seed: f32, pub soft: f32 }
+das_render::PuffKind | enum PuffKind { Smoke, Spark, Flash }
+das_render::Rain | struct Rain { pub hard: f32, pub wet: f32 }
+das_render::Renderer | struct Renderer { }
+das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
+das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
+das_render::Renderer::add_skins | fn add_skins(&mut self, count: usize) -> Result<u8, String>
+das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat)
+das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
+das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
+das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
+das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: u8, number: usize, size: &das_asset::Size)
+das_render::Renderer::forget | fn forget(&mut self)
+das_render::Renderer::gpu | fn gpu(&self) -> &Gpu
+das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)
+das_render::Renderer::new | fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self
+das_render::Renderer::replace_mesh | fn replace_mesh(&mut self, id: MeshId, mesh: &Packed)
+das_render::Renderer::replace_shaped | fn replace_shaped(&mut self, id: MeshId, mesh: &Packed, shape: crate::RayShape)
+das_render::Renderer::resize | fn resize(&mut self, width: u32, height: u32)
+das_render::Renderer::scale | fn scale(&self) -> f32
+das_render::Renderer::set_materials | fn set_materials(&mut self, materials: &layers::Materials)
+das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
+das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
+das_render::Renderer::triangles | fn triangles(&self) -> u64
+das_render::Renderer::wear | fn wear(&mut self, look: Option<crate::Look>)
+das_render::Rough | struct Rough { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub color: Vec3 }
+das_render::RoughPart | struct RoughPart { pub middle: Vec3, pub size: Vec3, pub color: Vec3, pub stops: f32, pub leaves: bool }
+das_render::STANDARD_SPECKS | const STANDARD_SPECKS: &str
+das_render::Scene | struct Scene { pub eye: Eye, pub sky: Sky, pub atmosphere: Option<Atmosphere>, pub sea: Option<Sea>, pub air: Air, pub look: Look, pub items: Vec<Item>, pub bodies: Vec<Body>, pub copies: Vec<Copies>, pub bones: Vec<Bone>, pub lights: Vec<Light>, pub puffs: Vec<Puff>, pub jets: Vec<Jet>, pub marks: Vec<Mark>, pub streams: Vec<Stream>, pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>, pub orders: Vec<(MeshId, Vec<u8>)>, pub rough: Vec<Rough>, pub wind: Vec3, pub rain: Rain, pub seconds: f64 }
+das_render::Scene::empty | fn empty(eye: Eye) -> Self
+das_render::Sea | struct Sea { pub at: DVec3, pub turn: Quat, pub up: Vec3, pub height: f32, pub radius: f32, pub color: Vec3, pub clear: f32, pub waves: f32, pub foam: f32, pub dry: Option<Dry> }
+das_render::Shape | struct Shape { }
+das_render::Shape::flat | fn flat(width: u32, height: u32, format: TextureFormat) -> Self
+das_render::Shape::from_words | fn from_words(words: &[u32]) -> Option<Self>
+das_render::Shape::make | fn make(&self, device: &Device, label: &str) -> Texture
+das_render::Shape::of | fn of(mesh: &Packed) -> Self
+das_render::Shape::to_words | fn to_words(&self) -> Vec<u32>
+das_render::Shape::view | fn view(&self, device: &Device, label: &str) -> TextureView
+das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32 }
+das_render::SpeckKind | struct SpeckKind { pub name: String, pub burst: f32, pub stream: f32, pub lives: [f32; 2], pub speed: [f32; 2], pub spread: f32, pub from: f32, pub falls: f32, pub slows: f32, pub wind: f32, pub swirls: f32, pub bounces: Option<f32>, pub shape: SpeckShape, pub size: [f32; 2], pub grows: f32, pub trail: f32, pub color: [Vec3; 2], pub glow: [f32; 2], pub hides: f32 }
+das_render::SpeckKind::read | fn read(text: &str) -> Result<Vec<Arc<Self>>, String>
+das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft }
+das_render::Stream | struct Stream { pub at: Vec3, pub side: Vec3, pub flow: Vec3, pub fall: f32, pub hides: f32, pub starts: bool }
+das_render::bone | fn bone(turn: Quat, shift: Vec3) -> Bone
+das_render::standard | fn standard() -> &'static [(String, Look)]
+das_render::wait | fn wait<F: Future>(work: F) -> F::Output
+das_residents::Barred | struct Barred { post: Entity, until: u32 }
+das_residents::Book | struct Book { pub posts: Vec<(u32, String)>, pub routines: Vec<Routine> }
+das_residents::Book::called | fn called(&self, post: u32) -> &str
+das_residents::Book::post | fn post(&self, name: &str) -> Result<u32, String>
+das_residents::Book::read | fn read(text: &str) -> Result<Self, String>
+das_residents::Book::routine | fn routine(&self, number: u32) -> Option<&Routine>
+das_residents::Doing | struct Doing: nearby { post: Entity, kind: u32 }
+das_residents::Entry | struct Entry { pub from: f64, pub at: Vec<u32>, pub every: f64 }
+das_residents::Now | struct Now<'a> { pub hours: f64, pub people: &'a [Entity], pub near: f32 }
+das_residents::Post | struct Post { owner: Entity, kind: u32 }
+das_residents::Resident | struct Resident { routine: u32, line: u32, turn: u32, away_until: u32, post: Entity }
+das_residents::Routine | struct Routine { pub number: u32, pub name: String, pub spread: f64, pub entries: Vec<Entry> }
+das_residents::call_away | fn call_away(world: &mut World, who: Entity, ticks: u32)
+das_residents::live | fn live(world: &mut World, book: &Book, now: Now, seconds: f32) -> Vec<(Entity, Wish)>
+das_residents::register | fn register(world: &mut World)
+das_server::Answer | enum Answer { Kept, Refused {, came: u32, why: String }
+das_server::Arrived | struct Arrived { pub from: u64, pub is_back: bool, pub party: Party }
+das_server::Change | enum Change { Set {, entity: Entity, path: String, value: Value, Add {, entity: Entity, component: String, Remove {, entity: Entity, component: String, New {, parts: Vec<(String, Vec<u8>)>, lists: Vec<(String, Vec<u8>)>, End {, entity: Entity }
+das_server::Change::make | fn make(&self, world: &mut World) -> Result<(Entity, Vec<Self>), String>
+das_server::Cost | struct Cost { pub data: f64, pub machine: f64 }
+das_server::Depart | struct Depart { pub what: Entity, pub to: u64, pub with: Vec<Entity> }
+das_server::Difference | struct Difference { pub after: u32, pub by: u32, pub components: Vec<String> }
+das_server::Elsewhere | struct Elsewhere { name: u64, to: u64 }
+das_server::Event | enum Event<I> { Change(Change), Join(Account, Skill), Leave(Entity), Forget(Account, u64), Neighbour(u64, bool), Busy(u64, u8), Arrive(u64, u32, u32, Vec<u8>), Settle(u64, u32, bool, u32), Act(Entity, I) }
+das_server::Gone | struct Gone { account: u64, to: u64, number: u32 }
+das_server::Goodbyes | struct Goodbyes(Vec<Link>)
+das_server::Goodbyes::is_empty | fn is_empty(&self) -> bool
+das_server::Goodbyes::say | fn say(self)
+das_server::HELP | const HELP: &str
+das_server::Hall | struct Hall<D> { }
+das_server::Hall::describe | fn describe(&self) -> String
+das_server::Hall::door | fn door(&self, world: u32) -> Option<D>
+das_server::Hall::end | fn end(&mut self, world: u32)
+das_server::Hall::enter | fn enter(&mut self, (who, skill): (Account, Skill), invitation: &str, now: f64, begin: impl FnOnce(u32) -> D) -> Result<Way<D>, String>
+das_server::Hall::leave | fn leave(&mut self, world: u32, who: Account, now: f64)
+das_server::Hall::may_end | fn may_end(&mut self, world: u32, now: f64) -> bool
+das_server::Hall::new | fn new(most: usize, players: usize, seed: u64) -> Self
+das_server::Hall::start | fn start(&mut self, now: f64, begin: impl FnOnce(u32) -> D) -> u32
+das_server::Hall::tell | fn tell(&mut self, world: u32, takes_newcomers: bool)
+das_server::Here | struct Here { name: u64, busy: u32, hot: u32, rests: u32 }
+das_server::Host | struct Host<R: Rules> { pub world: World, pub problems: BTreeSet<String>, pub times: StepTimes, pub usage: Usage, pub keep_now: bool }
+das_server::Host::answers | fn answers(&mut self, by: u32) -> Vec<(u64, u32, Answer)>
+das_server::Host::busy | fn busy(&self) -> u8
+das_server::Host::change | fn change(&mut self, change: Change) -> Result<(Entity, Vec<Change>), String>
+das_server::Host::changes | fn changes(&mut self) -> Changes
+das_server::Host::check_replay | fn check_replay(&self) -> Result<u32, String>
+das_server::Host::connect | fn connect(&mut self, link: Link)
+das_server::Host::connect_as | fn connect_as(&mut self, link: Link, skill: Skill)
+das_server::Host::connect_with | fn connect_with(&mut self, link: Link, skill: Skill, ticket: String)
+das_server::Host::from_kept | fn from_kept(whole: &Whole, version: u32) -> Result<Self, String>
+das_server::Host::go_back | fn go_back(&mut self, tick: u32) -> Result<(), String>
+das_server::Host::goodbyes | fn goodbyes(&mut self) -> Goodbyes
+das_server::Host::hear_busy | fn hear_busy(&mut self, name: u64, percent: u8)
+das_server::Host::learned | fn learned(&mut self) -> Vec<(Account, Option<Skill>)>
+das_server::Host::named | fn named(here: u64) -> Self
+das_server::Host::neighbour | fn neighbour(&mut self, name: u64, address: &str, open: bool)
+das_server::Host::new | fn new() -> Self
+das_server::Host::packets_per_second | fn packets_per_second(&self) -> f32
+das_server::Host::parcel | fn parcel(&self, to: u64, by: u32) -> Option<Parcel>
+das_server::Host::players | fn players(&self) -> impl Iterator<Item = Entity> + '_
+das_server::Host::recorded | fn recorded(mut self) -> Self
+das_server::Host::recording | fn recording(&self) -> Option<&Recording<InputOf<R>>>
+das_server::Host::say_goodbye | fn say_goodbye(&mut self)
+das_server::Host::sent | fn sent(&self) -> impl Iterator<Item = (Entity, das_net::Sent)> + '_
+das_server::Host::settle | fn settle(&mut self, to: u64, number: u32, answer: Answer)
+das_server::Host::step | fn step(&mut self)
+das_server::Host::take_in | fn take_in(&mut self, from: u64, parcel: Parcel)
+das_server::Host::usual_step | fn usual_step(&self) -> f64
+das_server::Host::with_clock | fn with_clock(mut self, clock: fn() -> f64) -> Self
+das_server::KeepNow | struct KeepNow
+das_server::Leaving | struct Leaving { to: u64, number: u32, kind: u32, size: u32, since: u32 }
+das_server::Link | struct Link { }
+das_server::Link::next | fn next(&self) -> Result<Option<Vec<u8>>, ()>
+das_server::Link::send | fn send(&self, message: Vec<u8>) -> bool
+das_server::MatchOver | struct MatchOver { pub sides: Vec<Vec<Entity>>, pub draw: bool }
+das_server::Movable | struct Movable { name: u64 }
+das_server::Neighbour | struct Neighbour { pub name: u64, pub address: String, pub public: String }
+das_server::Neighbour::parse | fn parse(words: &str) -> Result<Self, String>
+das_server::OtherEnd | struct OtherEnd { pub from: Receiver<Vec<u8>>, pub to: SyncSender<Vec<u8>> }
+das_server::Pace | struct Pace { pub paused: bool, pub speed: f64, pub steps: u32 }
+das_server::Parcel | struct Parcel { pub number: u32, pub kind: u32, pub since: u32, pub tickets: Vec<(Entity, String)>, pub bytes: Vec<u8> }
+das_server::Prices | struct Prices { pub data: f64, pub machine: f64 }
+das_server::Recording | struct Recording<I> { pub last: u32 }
+das_server::Recording::check | fn check<R: Rules>(&self) -> Result<u32, String> where R::Game: das_game::Game<Input = I>,
+das_server::Recording::first | fn first(&self) -> u32
+das_server::Recording::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_server::Recording::new | fn new(world: &World) -> Self
+das_server::Recording::to_bytes | fn to_bytes(&self) -> Vec<u8>
+das_server::Recording::world_at | fn world_at<R: Rules>(&self, tick: u32, mut notes: Notes) -> Result<World, String> where R::Game: das_game::Game<Input = I>,
+das_server::Route | struct Route { to: u64, last: u64, sent: u32, came: u32, settled: u32, open: bool, busy: u8 }
+das_server::Rules | trait Rules: 'static
+das_server::Rules::Game | type Game: Game
+das_server::Rules::MOST_PLAYERS | const MOST_PLAYERS: usize
+das_server::Rules::REACH | const REACH: f32
+das_server::Rules::VERSION | const VERSION: u32
+das_server::Rules::answer | fn answer(_world: &World, _words: &[String]) -> Result<String, String>
+das_server::Rules::arrive | fn arrive(_world: &mut World, _what: &Arrived)
+das_server::Rules::eye | fn eye(world: &World, player: Entity) -> Option<Spot>
+das_server::Rules::forget | fn forget(_world: &mut World, _who: Account)
+das_server::Rules::join | fn join(world: &mut World, who: Account) -> Entity
+das_server::Rules::knows_like | fn knows_like(_world: &World, _player: Entity) -> Option<u32>
+das_server::Rules::leave | fn leave(world: &mut World, player: Entity)
+das_server::Rules::may_end_now | fn may_end_now(_world: &World) -> bool
+das_server::Rules::may_know | fn may_know(_world: &World, _player: Entity, _thing: Entity) -> bool
+das_server::Rules::may_move | fn may_move(_world: &World, _what: Entity) -> bool
+das_server::Rules::start | fn start(world: &mut World)
+das_server::Rules::takes_newcomers | fn takes_newcomers(_world: &World) -> bool
+das_server::Rules::tick | fn tick(world: &mut World, seconds: f32)
+das_server::Rules::upgrade | fn upgrade(_world: &mut World, _from: u32)
+das_server::Settings | struct Settings { pub address: String, pub files: PathBuf, pub reports: Option<PathBuf>, pub tools: bool, pub names: Vec<String>, pub keep: Option<PathBuf>, pub worlds: usize, pub people: Option<PathBuf>, pub here: u64, pub neighbours: Vec<Neighbour>, pub secret: String, pub finish: f64 }
+das_server::Skill | struct Skill { guess: f32, unsure: f32 }
+das_server::StepTimes | struct StepTimes { pub listening: f64, pub rules: f64, pub sending: f64 }
+das_server::Tools | struct Tools { pub pace: Pace, pub to_save: Option<(String, Vec<u8>)> }
+das_server::Tools::command | fn command<R: Rules>(&mut self, host: &mut Host<R>, text: &str) -> String
+das_server::Tools::is_watching | fn is_watching(&self) -> bool
+das_server::Tools::second_look | fn second_look<R: Rules>(&mut self, host: &Host<R>) -> String
+das_server::Usage | struct Usage { pub seconds: f64, pub player_seconds: f64, pub bytes: u64, pub busy: f64 }
+das_server::Usage::cost | fn cost(&self, prices: Prices) -> Option<Cost>
+das_server::Visitor | struct Visitor { account: u64 }
+das_server::Way | struct Way<D> { pub world: u32, pub door: D, pub invitation: String }
+das_server::Whereabouts | enum Whereabouts { Here(Entity), There(u64), Unknown }
+das_server::all_inside | fn all_inside(world: &World, what: Entity) -> Vec<Entity>
+das_server::chance | fn chance(first: &[Skill], second: &[Skill]) -> f32
+das_server::fair_sides | fn fair_sides(people: &[Skill], sides: usize) -> Vec<usize>
+das_server::learn | fn learn(sides: &mut [Vec<Skill>], draw: bool)
+das_server::link | fn link() -> (Link, OtherEnd)
+das_server::main | fn main<R: Rules>()
+das_server::serve | fn serve<R: Rules>(settings: Settings) -> io::Result<()>
+das_server::whereabouts | fn whereabouts(world: &World, name: u64) -> Whereabouts
+das_sight::SIDES | const SIDES: usize
+das_sight::Seen | struct Seen { eye_1: Entity, eye_2: Entity, eye_3: Entity, eye_4: Entity, tick_1: u32, tick_2: u32, tick_3: u32, tick_4: u32, kept: u32 }
+das_sight::Seen::is_known | fn is_known(&self, side: u32, tick: u32) -> bool
+das_sight::Sight | struct Sight { pub far: f32, pub heard: f32, pub every: u32, pub kept: u32, pub beside: f32, pub blocks: u32 }
+das_sight::Thing | struct Thing { pub who: Entity, pub side: u32, pub eye: Spot, pub wide: f32, pub sees: bool }
+das_sight::eye_of | fn eye_of(spot: &Spot, high: f32) -> Spot
+das_sight::forget | fn forget(world: &mut World, thing: Entity)
+das_sight::has_seen | fn has_seen(world: &World, side: u32, thing: Entity) -> bool
+das_sight::is_clear | fn is_clear(world: &World, space: &Space, from: &Spot, to: &Spot, but: [Entity; 2], blocks: u32) -> bool
+das_sight::knows | fn knows(world: &World, side: u32, thing: Entity) -> bool
+das_sight::look | fn look(world: &mut World, things: &[Thing], sight: &Sight)
+das_sight::register | fn register(world: &mut World)
+das_sound::Clip | struct Clip { pub name: String, pub source: String, pub rate: u32 }
+das_sound::Clip::new | fn new(name: &str, source: &str, rate: u32, samples: &[f32]) -> Self
+das_sound::Clip::samples | fn samples(&self) -> Vec<f32>
+das_sound::Clip::seconds | fn seconds(&self) -> f32
+das_sound::Clips | struct Clips { pub all: Vec<Clip> }
+das_sound::Clips::called | fn called<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a Clip>
+das_sound::Clips::only | fn only(&self, names: &[String]) -> Self
+das_sound::Clips::read | fn read(bytes: &[u8]) -> Result<Self, String>
+das_sound::Clips::to_bytes | fn to_bytes(&self) -> Vec<u8>
+das_sound::Echo | enum Echo { Close, Room, Hall, Outside }
+das_sound::Echo::ALL | const ALL: [Self; 4]
+das_sound::Echo::samples | fn samples(self, rate: f32) -> [Vec<f32>; 2]
+das_sound::Kind | enum Kind { Tone(Shape), Noise, Ring, Struck, Grains, Scrape, Blast, Voice, Air, Recorded(u16) }
+das_sound::LONGEST | const LONGEST: f32
+das_sound::Layer | struct Layer { pub kind: Kind, pub at: f32, pub lasts: f32, pub loud: f32, pub rise: f32, pub fade: f32, pub pitch: [f32; 2], pub low: Option<[f32; 2]>, pub high: Option<[f32; 2]>, pub wobble: [f32; 2], pub drive: f32, pub stuff: Stuff, pub size: f32, pub hard: f32, pub many: f32, pub rough: f32, pub mouth: [f32; 2], pub speed: [f32; 2] }
+das_sound::Music | struct Music { }
+das_sound::Music::new | fn new(pieces: Vec<Piece>) -> Self
+das_sound::Music::notes | fn notes(&mut self, now: f64, tense: f32) -> Vec<Note>
+das_sound::Music::play | fn play(&mut self, name: Option<&str>)
+das_sound::Note | struct Note { pub sound: String, pub pitch: f32, pub loud: f32, pub after: f64 }
+das_sound::Piece | struct Piece { pub name: String }
+das_sound::Piece::read | fn read(text: &str) -> Result<Vec<Self>, String>
+das_sound::Piece::sounds | fn sounds(&self) -> impl Iterator<Item = &str>
+das_sound::RATE | const RATE: u32
+das_sound::Room | struct Room { pub size: f32, pub open: f32, pub soft: f32 }
+das_sound::Room::mix | fn mix(&self) -> [f32; 4]
+das_sound::Shape | enum Shape { Sine, Triangle, Saw, Square }
+das_sound::Sound | struct Sound { pub name: String, pub vary: f32, pub loops: bool, pub says: String, pub clips: Vec<String>, pub layers: Vec<Layer> }
+das_sound::Sound::read | fn read(text: &str) -> Result<Vec<Self>, String>
+das_sound::Sound::samples | fn samples(&self) -> Vec<f32>
+das_sound::Sound::take | fn take(&self, take: usize) -> Vec<f32>
+das_sound::Sound::take_with | fn take_with(&self, take: usize, clips: &Clips) -> Vec<f32>
+das_sound::Sound::takes | fn takes(&self) -> usize
+das_sound::Stuff | enum Stuff { Steel, Sheet, Glass, Wood, Plastic, Stone, Concrete, Earth, Flesh, Bone }
+das_sound::arrives | fn arrives(metres: f32) -> f32
+das_sound::highest | fn highest(dull: f32, metres: f32) -> f32
+das_stories::Answer | struct Answer { pub says: String, pub asks: Vec<Ask>, pub to: Option<usize>, pub starts: Vec<u16>, pub does: Vec<String> }
+das_stories::Ask | struct Ask { pub not: bool, pub what: What }
+das_stories::Conversation | struct Conversation { pub number: u16, pub name: String, pub parts: Vec<Part> }
+das_stories::Count | struct Count { pub of: String, pub most: u32 }
+das_stories::News | enum News { Step(u16), Done(u16, Vec<String>) }
+das_stories::Part | struct Part { pub name: String, pub says: String, pub answers: Vec<Answer> }
+das_stories::Step | struct Step { pub says: String, pub counts: Vec<Count> }
+das_stories::Story | struct Story { pub tasks: Vec<TaskText>, pub talks: Vec<Conversation> }
+das_stories::Story::number | fn number(&self, name: &str) -> Result<u16, String>
+das_stories::Story::read | fn read(text: &str) -> Result<Self, String>
+das_stories::Story::talk | fn talk(&self, number: u32) -> Option<&Conversation>
+das_stories::Story::task | fn task(&self, number: u16) -> Option<&TaskText>
+das_stories::Talking | struct Talking: owner { with: Entity, talk: u32, part: u32 }
+das_stories::Tally | struct Tally: owner { count: u32, task: u16, place: u16 }
+das_stories::Task | struct Task: owner { since: u32, number: u16, step: u16 }
+das_stories::TaskText | struct TaskText { pub number: u16, pub name: String, pub says: String, pub after: Vec<u16>, pub steps: Vec<Step>, pub then: Vec<String> }
+das_stories::What | enum What { Can(u16), On(u16), Done(u16), Game(String) }
+das_stories::Why | enum Why { NotNow, Unknown }
+das_stories::answer | fn answer(world: &mut World, story: &Story, who: Entity, number: usize, game: impl Fn(&World, &str) -> bool) -> Result<Vec<String>, Why>
+das_stories::answers | fn answers<'a>(world: &World, story: &'a Story, who: Entity, game: impl Fn(&World, &str) -> bool) -> Vec<(usize, &'a Answer)>
+das_stories::begin | fn begin(world: &mut World, story: &Story, who: Entity, with: Entity, talk: &str) -> Result<(), Why>
+das_stories::can | fn can(world: &World, story: &Story, who: Entity, number: u16) -> bool
+das_stories::counted | fn counted(world: &World, who: Entity, task: u16, place: usize) -> u32
+das_stories::is_done | fn is_done(world: &World, story: &Story, who: Entity, number: u16) -> bool
+das_stories::is_on | fn is_on(world: &World, story: &Story, who: Entity, number: u16) -> bool
+das_stories::open | fn open<'a>(world: &'a World, story: &'a Story, who: Entity) -> impl Iterator<Item = (&'a TaskText, usize)> + 'a
+das_stories::register | fn register(world: &mut World)
+das_stories::said | fn said<'a>(world: &World, story: &'a Story, who: Entity) -> Option<&'a Part>
+das_stories::start | fn start(world: &mut World, story: &Story, who: Entity, number: u16) -> Result<(), Why>
+das_stories::stop | fn stop(world: &mut World, who: Entity)
+das_stories::tell | fn tell(world: &mut World, story: &Story, who: Entity, what: &str, times: u32) -> Vec<News>
+das_try::Play | struct Play<V: View, R: Rules<Game = V::Game>> { pub host: Host<R>, pub seats: Vec<Seat<V>>, pub delay: u32 }
+das_try::Play::join | fn join(&mut self)
+das_try::Play::new | fn new(players: usize) -> Self
+das_try::Play::on | fn on(host: Host<R>, players: usize) -> Self
+das_try::Play::step | fn step(&mut self)
+das_try::Play::steps | fn steps(&mut self, count: u32)
+das_try::Play::until | fn until(&mut self, what: &str, most: u32, mut done: impl FnMut(&mut Self) -> bool)
+das_try::Seat | struct Seat<V: View> { pub session: Session<V::Game>, pub view: V, pub page: Page, pub controls: Controls, pub scene: Option<Scene>, pub made: BTreeMap<MeshId, Arc<Packed>>, pub heard: usize }
+das_try::Seat::hold | fn hold(&mut self, keys: &[&str])
+das_try::Seat::mouse | fn mouse(&mut self, right: f32, down: f32)
+das_try::Seat::press | fn press(&mut self, key: &str)
+das_try::Seat::spot | fn spot(&self) -> Spot
+das_try::Seat::world | fn world(&self) -> &World
+das_weather::Climate | struct Climate { clearest: f32, cloudiest: f32, rainy: f32, lasts: f32, changes: f32, wind: f32, seed: u32, number: u32, since: f32, until: f32, from_cover: f32, from_rain: f32, to_cover: f32, to_rain: f32, waited: f32 }
+das_weather::Climate::START | const START: Self
+das_weather::Glide | struct Glide { }
+das_weather::Glide::show | fn show(&mut self, heard: &Weather, now: f64) -> Weather
+das_weather::Weather | struct Weather: nearby { gone: f64, speed: f32, cover: f32, rain: f32, wet: f32 }
+das_weather::pass | fn pass(world: &mut World, seconds: f32)
+das_weather::register | fn register(world: &mut World)
