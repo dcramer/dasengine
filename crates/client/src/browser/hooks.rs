@@ -1,9 +1,10 @@
 //! Gives values from the game to the page. See [`Page`](crate::Page).
 
 use super::{Fallible, failed};
-use std::collections::HashMap;
+use crate::words::Words;
+use std::{cell::RefCell, collections::HashMap};
 use wasm_bindgen::{JsCast, JsValue};
-use web_sys::{Document, Element, HtmlElement, HtmlTemplateElement, console};
+use web_sys::{Document, Element, HtmlElement, HtmlTemplateElement, Node, console};
 
 enum How {
     Text,
@@ -15,7 +16,48 @@ enum How {
 
 /// Which parts of the page show which value.
 #[derive(Default)]
-pub struct Hooks(HashMap<String, Vec<(HtmlElement, How)>>);
+pub struct Hooks {
+    all: HashMap<String, Vec<(HtmlElement, How)>>,
+    /// The texts that stand in the page itself, in English.
+    texts: Vec<(Node, String)>,
+    /// The language that is spoken. `None` is English.
+    words: RefCell<Option<Words>>,
+    /// What everything was set to last, to say it again in another language.
+    last: RefCell<HashMap<String, String>>,
+}
+
+/// Every text below a node, but not what games fill in and not what has `translate="no"`.
+fn texts_below(node: &Node, texts: &mut Vec<(Node, String)>) {
+    if node.node_type() == Node::TEXT_NODE {
+        let text = node.text_content().unwrap_or_default();
+        if text.chars().any(char::is_alphabetic) {
+            texts.push((node.clone(), text));
+        }
+        return;
+    }
+    if let Some(element) = node.dyn_ref::<Element>() {
+        let own = element.get_attribute("translate").as_deref() == Some("no");
+        if own || matches!(element.tag_name().as_str(), "SCRIPT" | "STYLE" | "TEMPLATE") {
+            return;
+        }
+    }
+    let list = node.child_nodes();
+    for child in (0..list.length()).filter_map(|i| list.get(i)) {
+        texts_below(&child, texts);
+    }
+}
+
+fn say(words: Option<&Words>, text: &str) -> String {
+    let said = words.and_then(|words| words.say(text));
+    said.unwrap_or_else(|| text.to_owned())
+}
+
+/// Says a text of the page, and leaves the spaces around it.
+fn say_node(words: Option<&Words>, node: &Node, text: &str) {
+    let inner = text.trim();
+    let said = say(words, inner);
+    node.set_text_content(Some(&text.replacen(inner, &said, 1)));
+}
 
 fn every(within: &Element, attribute: &str) -> Vec<(HtmlElement, String)> {
     let mut found = Vec::new();
@@ -34,7 +76,10 @@ fn every(within: &Element, attribute: &str) -> Vec<(HtmlElement, String)> {
 }
 
 /// Only touches the page if something is different, because every touch costs the browser work.
-fn set_text(element: &HtmlElement, value: &str) {
+fn set_text(words: Option<&Words>, element: &HtmlElement, value: &str) {
+    let named = || element.closest("[translate=no]").is_ok_and(|found| found.is_some());
+    let said = words.filter(|_| !named()).and_then(|words| words.say(value));
+    let value = said.as_deref().unwrap_or(value);
     if element.text_content().as_deref() != Some(value) {
         element.set_text_content(Some(value));
     }
@@ -51,7 +96,7 @@ impl Hooks {
         let mut hooks = Self::default();
         let root: Element = document.document_element().ok_or("the page is empty")?;
         let mut add = |element, name: &str, how| {
-            hooks.0.entry(name.to_owned()).or_default().push((element, how));
+            hooks.all.entry(name.to_owned()).or_default().push((element, how));
         };
         for (element, name) in every(&root, "data-text") {
             add(element, &name, How::Text);
@@ -84,19 +129,51 @@ impl Hooks {
             element.set_text_content(None);
             add(element, &name, How::List(row));
         }
+        if let Some(body) = document.body() {
+            texts_below(&body, &mut hooks.texts);
+        }
         Ok(hooks)
     }
 
+    /// Says everything in another language, or in English with `None`.
+    pub fn speak(&self, words: Option<Words>) {
+        for (node, text) in &self.texts {
+            say_node(words.as_ref(), node, text);
+        }
+        self.words.replace(words);
+        // Rows have texts of their own, so they are made again.
+        for (element, how) in self.all.values().flatten() {
+            if matches!(how, How::List(_)) {
+                element.set_text_content(None);
+            }
+        }
+        for (name, value) in &*self.last.borrow() {
+            self.give(name, value);
+        }
+    }
+
+    /// A text in the language that is spoken.
+    pub fn said(&self, text: &str) -> String {
+        say(self.words.borrow().as_ref(), text)
+    }
+
     pub fn set(&self, name: &str, value: &str) {
-        for (element, how) in self.0.get(name).into_iter().flatten() {
+        self.last.borrow_mut().insert(name.to_owned(), value.to_owned());
+        self.give(name, value);
+    }
+
+    fn give(&self, name: &str, value: &str) {
+        let words = self.words.borrow();
+        let words = words.as_ref();
+        for (element, how) in self.all.get(name).into_iter().flatten() {
             match how {
-                How::Text => set_text(element, value),
+                How::Text => set_text(words, element, value),
                 How::Mark => set_mark(element, value),
                 How::Show(None) => element.set_hidden(value.is_empty() || value == "0"),
                 How::Show(Some(wanted)) => element.set_hidden(value != wanted),
                 How::Style(property) => _ = element.style().set_property(property, value),
                 How::List(row) => {
-                    if let Err(problem) = fill(element, row, value) {
+                    if let Err(problem) = fill(words, element, row, value) {
                         console::error_2(&failed(format!("the list \"{name}\"")), &problem);
                     }
                 }
@@ -105,13 +182,19 @@ impl Hooks {
     }
 }
 
-fn fill(list: &HtmlElement, template: &Element, value: &str) -> Result<(), JsValue> {
+fn fill(words: Option<&Words>, list: &HtmlElement, template: &Element, value: &str) -> Result<(), JsValue> {
     let rows: Vec<&str> = if value.is_empty() { Vec::new() } else { value.split('\n').collect() };
     while list.child_element_count() as usize > rows.len() {
         list.last_element_child().ok_or("a row is gone")?.remove();
     }
     while (list.child_element_count() as usize) < rows.len() {
-        list.append_child(&template.clone_node_with_deep(true)?)?;
+        let row = template.clone_node_with_deep(true)?;
+        let mut texts = Vec::new();
+        texts_below(&row, &mut texts);
+        for (node, text) in &texts {
+            say_node(words, node, text);
+        }
+        list.append_child(&row)?;
     }
     let mut child = list.first_element_child();
     for row in rows {
@@ -120,7 +203,7 @@ fn fill(list: &HtmlElement, template: &Element, value: &str) -> Result<(), JsVal
         let field =
             |index: &str| index.trim().parse().ok().and_then(|i: usize| fields.get(i)).copied().unwrap_or("");
         for (part, index) in every(&element, "data-field") {
-            set_text(&part, field(&index));
+            set_text(words, &part, field(&index));
         }
         for (part, index) in every(&element, "data-field-mark") {
             set_mark(&part, field(&index));

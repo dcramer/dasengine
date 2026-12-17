@@ -1,7 +1,7 @@
 //! Plays Lowlight as a browser would, only without a graphics card: walks, shoots, builds, buys, falls and comes
 //! back, on both sides. Whatever happens in a match must be possible to show.
 
-use das_client::{Controls, Keys, Models, Page, Session, View, scene};
+use das_client::{Controls, Keys, Models, Page, Session, View, Words, scene, texts_of};
 use das_entity::World;
 use das_math::{DVec3, atan2};
 use das_place::Spot;
@@ -9,8 +9,35 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{Lowlight, Player};
+use lowlight_shared::{Lowlight, Player, map};
 use std::collections::{BTreeSet, VecDeque};
+
+/// Everything that a player can read, in English.
+fn all_texts(page: &Page) -> Vec<String> {
+    let html = include_str!("../page/page.html");
+    let mut texts: Vec<String> = texts_of(html).into_iter().map(str::to_owned).collect();
+    texts.extend(page.sayings().map(str::to_owned));
+    texts.extend(LowlightView::actions().iter().map(|action| action.says.to_owned()));
+    texts.extend(map::ROOMS.iter().map(|room| room.name.to_owned()));
+    // What the rules and the screen say. Each such text starts with a capital letter, and keys and bots' names are not here.
+    let kinds = include_str!("../../shared/src/kinds.rs").split("const NAMES").next().unwrap_or_default();
+    for source in [include_str!("../src/screen.rs"), kinds] {
+        let said = source.split('"').skip(1).step_by(2).filter(|text| text.starts_with(char::is_uppercase));
+        texts.extend(said.map(|text| text.replace("{:.0}", "50")));
+    }
+    texts
+}
+
+#[test]
+fn everything_is_translated() {
+    let page = Seat::new().page;
+    let texts = all_texts(&page);
+    assert!(texts.len() > 150, "only {} texts were found", texts.len());
+    for words in Words::read(include_str!("../words/lowlight.words")).unwrap() {
+        let missing = words.missing(texts.iter().map(String::as_str));
+        assert!(missing.is_empty(), "words/lowlight.words has no {} for {missing:#?}", words.name);
+    }
+}
 
 struct Seat {
     host: Host<LowlightRules>,

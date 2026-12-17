@@ -212,6 +212,8 @@ impl View for LowlightView {
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
         page.load_music(include_str!("../sounds/lowlight.music"))
             .map_err(|problem| format!("sounds/lowlight.music: {problem}"))?;
+        page.load_words(include_str!("../words/lowlight.words"))
+            .map_err(|problem| format!("words/lowlight.words: {problem}"))?;
         screen::Screen::start(page);
         Ok(())
     }

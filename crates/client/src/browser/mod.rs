@@ -99,6 +99,7 @@ const NUMBERS: u8 = 26;
 const RELOAD: u8 = 27;
 const FORGOTTEN: u8 = 28;
 const NOTES: u8 = 29;
+const WORDS: u8 = 30;
 
 fn scope() -> DedicatedWorkerGlobalScope {
     js_sys::global().unchecked_into()
@@ -262,6 +263,9 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
             .collect();
         let cores = scope().navigator().hardware_concurrency() as usize;
         *helpers = Helpers::start(work, cores)?;
+        if !page.words.is_empty() {
+            tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));
+        }
         for (i, (samples, loops)) in page.sounds.drain(..).enumerate() {
             let samples = Float32Array::from(&samples[..]);
             tell_page(&Array::of4(&SOUND.into(), &(i as u32).into(), &samples, &loops.into()));

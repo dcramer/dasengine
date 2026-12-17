@@ -2,10 +2,11 @@ mod hands;
 
 use super::{
     ASKED, CANVAS, ECHO, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
-    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, failed, hooks::Hooks, listen,
-    sound::Speaker,
+    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, SIZE, SOUND, VALUES, WHEEL, WORDS, failed, hooks::Hooks,
+    listen, sound::Speaker,
 };
 use crate::age::{Month, is_old_enough};
+use crate::words::{Words, best};
 use js_sys::{Array, Float32Array};
 use std::{cell::Cell, cell::RefCell, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
@@ -21,6 +22,7 @@ const OLD_ENOUGH: &str = "old-enough";
 /// Under these names the browser keeps who we are, and when the page last loaded itself again.
 const KEY: &str = "das-key";
 const KEYS: &str = "das-keys";
+const LANGUAGE: &str = "das-language";
 const RELOADED: &str = "das-reloaded";
 const TOO_OLD: &str = "This browser cannot draw from a second thread. Try a current Chrome, Edge or Firefox.";
 
@@ -45,6 +47,8 @@ struct Front {
     waits: Cell<bool>,
     hands: hands::Hands,
     invitation: RefCell<String>,
+    /// The languages of the game besides English.
+    languages: RefCell<Vec<Words>>,
     /// Names this version of the page.
     build: String,
 }
@@ -73,6 +77,7 @@ impl Front {
             waits: Cell::new(false),
             hands: hands::Hands::default(),
             invitation: RefCell::default(),
+            languages: RefCell::default(),
             build,
         });
         front.clone().hear_worker();
@@ -149,6 +154,11 @@ impl Front {
             PLAYS => speaker.play(&numbers())?,
             LOOPS => speaker.keep(&numbers())?,
             NOTES => speaker.play_notes(&numbers())?,
+            WORDS => {
+                self.languages.replace(Words::read(&list.get(1).as_string().unwrap_or_default())?);
+                let kept = self.store().and_then(|store| store.get_item(LANGUAGE)).ok().flatten();
+                self.speak(&kept.or(self.window.navigator().language()).unwrap_or_default());
+            }
             RELOAD => self.reload()?,
             // Our key and what the player chose, with their keys. Nothing else is ever put there.
             FORGOTTEN => self.store()?.clear()?,
@@ -297,6 +307,26 @@ impl Front {
         Ok(())
     }
 
+    /// Says everything in another language from now on.
+    fn speak(&self, asked: &str) {
+        let languages = self.languages.borrow();
+        let words = best(&languages, asked);
+        let code = words.map_or("en", |words| words.code.as_str());
+        let mut rows = vec![("en", "English")];
+        rows.extend(languages.iter().map(|words| (words.code.as_str(), words.name.as_str())));
+        let row = |(other, name): &(&str, &str)| {
+            format!("{other}\t{name}\tlanguage {other}\t{}", if *other == code { "now" } else { "" })
+        };
+        if let Some(root) = self.document.document_element() {
+            let _ = root.set_attribute("lang", code);
+            // Written from right to left.
+            let back = ["ar", "fa", "he", "ur"].contains(&code.split('-').next().unwrap_or_default());
+            let _ = root.set_attribute("dir", if back { "rtl" } else { "ltr" });
+        }
+        self.hooks.speak(words.cloned());
+        self.hooks.set("languages", &rows.iter().map(row).collect::<Vec<_>>().join("\n"));
+    }
+
     /// Copies a link to this world, and shows it if that is not allowed.
     fn invite(&self, button: &Element) {
         let location = self.window.location();
@@ -308,7 +338,7 @@ impl Front {
             button.set_text_content(Some(&link));
         } else {
             let _ = clipboard.write_text(&link);
-            button.set_text_content(Some("The link is copied"));
+            button.set_text_content(Some(&self.hooks.said("The link is copied")));
         }
     }
 
@@ -320,9 +350,8 @@ impl Front {
             return;
         }
         let sure = button.get_attribute("data-sure");
-        button.set_text_content(Some(
-            sure.as_deref().unwrap_or("Click again to delete. This cannot be undone"),
-        ));
+        let sure = sure.as_deref().unwrap_or("Click again to delete. This cannot be undone");
+        button.set_text_content(Some(&self.hooks.said(sure)));
         let _ = button.set_attribute("data-is", "sure");
     }
 
@@ -437,6 +466,13 @@ impl Front {
             let on: Option<Element> = event.target().and_then(|on| on.dyn_into().ok());
             let Some(Ok(Some(button))) = on.map(|on| on.closest("[data-do]")) else { return };
             let asked = button.get_attribute("data-do").unwrap_or_default();
+            if let Some(code) = asked.strip_prefix("language ") {
+                if let Ok(store) = front.store() {
+                    let _ = store.set_item(LANGUAGE, code);
+                }
+                front.speak(code);
+                return;
+            }
             if asked == "play" {
                 let page = front.document.document_element();
                 if page.and_then(|page| page.get_attribute("data-hands")).as_deref() == Some("keys") {

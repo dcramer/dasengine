@@ -74,6 +74,9 @@ impl Heard {
 ///   `volume` and `music` are how loud everything and the music are, without the game doing anything. CSS knows all of
 ///   them, as `--kept-NAME` and as `[data-kept-NAME="1"]` on the page's root: that is all that a choice of text size or
 ///   colours needs
+/// - `data-list="languages"` lists the languages of the game, if it has more than English: the code (0), the name (1), and
+///   what a button must say to choose it (2, for `data-field-do`). Field 3 is `now` for the one that is spoken. All texts
+///   of the page and all values it shows are said in that language. Put `translate="no"` on what holds names
 /// - `data-list="captions"` lists what sounds can be heard now (0), and whether they come from the `left` or the `right`
 ///   (1), for those sounds whose text has a line with `says`
 #[derive(Default)]
@@ -93,6 +96,8 @@ pub struct Page {
     now: f64,
     pub(crate) loops: Vec<f32>,
     pub(crate) mouse_free: bool,
+    /// Other languages, as their text. The page thread reads it again.
+    pub(crate) words: String,
     pub(crate) echo: f32,
     turn: u32,
 }
@@ -165,6 +170,27 @@ impl Page {
         }
         self.music = Some(Music::new(pieces));
         Ok(())
+    }
+
+    /// Reads other languages. The page then speaks the browser's, or the one that the player chose.
+    ///
+    /// # Errors
+    /// If a line means nothing. It says which.
+    pub fn load_words(&mut self, text: &str) -> Result<(), String> {
+        let before = crate::Words::read(&self.words)?;
+        if let Some(twice) =
+            crate::Words::read(text)?.iter().find(|new| before.iter().any(|old| old.code == new.code))
+        {
+            return Err(format!("the language {} is there twice", twice.code));
+        }
+        self.words += text;
+        self.words += "\n";
+        Ok(())
+    }
+
+    /// What sounds say, and what is in captions. For a test that nothing lacks a translation.
+    pub fn sayings(&self) -> impl Iterator<Item = &str> {
+        self.says.iter().map(String::as_str)
     }
 
     /// Goes on with this music from its next bar, or ends it with `None`. Call it in every picture. `tense` is from 0

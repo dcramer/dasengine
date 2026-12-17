@@ -1,0 +1,300 @@
+// The first line of each two is what the game says, the second what it is in the other language.
+language de Deutsch
+
+// The menu
+Two sides fight over a mining station under the ice.
+  Zwei Seiten kämpfen um eine Bergbaustation unter dem Eis.
+Choose one to change its key.
+  Wähle eine Zeile, um die Taste zu ändern.
+Bring back all keys
+  Alle Tasten zurücksetzen
+Mouse speed
+  Mausempfindlichkeit
+Volume
+  Lautstärke
+Music
+  Musik
+Language
+  Sprache
+Text size
+  Schriftgröße
+Show sounds as text
+  Geräusche als Text zeigen
+Always blue for us and yellow for them
+  Immer Blau für uns und Gelb für die anderen
+Play
+  Spielen
+Pause
+  Pause
+Change sides
+  Seite wechseln
+Invite friends
+  Freunde einladen
+The link is copied
+  Der Link ist kopiert
+Delete what is kept about me
+  Alles über mich Gespeicherte löschen
+Click again to delete. This cannot be undone
+  Zum Löschen noch einmal klicken. Das lässt sich nicht rückgängig machen
+Lowlight
+  Lowlight
+
+// Keys
+Ahead
+  Vorwärts
+Back
+  Rückwärts
+Left
+  Links
+Right
+  Rechts
+Jump, or let go of a wall
+  Springen oder eine Wand loslassen
+Run
+  Rennen
+Crouch
+  Ducken
+Shoot or bite
+  Schießen oder beißen
+Leap or charge, for the brood
+  Anspringen oder stürmen (Brut)
+Reload
+  Nachladen
+Next weapon
+  Nächste Waffe
+Lamp
+  Lampe
+Buy weapons or bodies
+  Waffen oder Körper kaufen
+Overseer's seat
+  Platz des Aufsehers
+Scores
+  Punktestand
+Shoot
+  Schießen
+Leap
+  Sprung
+Jump
+  Springen
+Weapon
+  Waffe
+Buy
+  Kaufen
+Seat
+  Platz
+
+// The match
+Destroy the brood's hearts. Hold wells for ore, and keep the lights on.
+  Zerstört die Herzen der Brut. Haltet Quellen für Erz und lasst das Licht an.
+Destroy the wardens' cores. Hold wells for ore, and break their power.
+  Zerstört die Kerne der Wächter. Haltet Quellen für Erz und kappt ihren Strom.
+The ice is moving. From now on, everything that was built breaks more easily.
+  Das Eis bewegt sich. Von jetzt an geht alles Gebaute leichter kaputt.
+You return in
+  Du kehrst zurück in
+points
+  Punkte
+ore
+  Erz
+wells
+  Quellen
+Take the overseer's seat
+  Platz des Aufsehers einnehmen
+Buy weapons
+  Waffen kaufen
+Click to place. Right-click to call everyone there.
+  Klicken zum Bauen. Rechtsklick ruft alle dorthin.
+move, the wheel zooms,
+  bewegt, das Rad zoomt,
+leaves the seat.
+  verlässt den Platz.
+Wardens
+  Wächter
+Brood
+  Brut
+You
+  Du
+Victory
+  Sieg
+Defeat
+  Niederlage
+The wardens hold the station
+  Die Wächter halten die Station
+The brood has the station
+  Die Brut hat die Station
+No power
+  Kein Strom
+Build it with the torch. {1}%
+  Bau es mit dem Brenner. {1} %
+Growing. {1}%
+  Wächst. {1} %
+
+// The shop and the seat
+Weapons
+  Waffen
+Become
+  Werde
+You have
+  Du hast
+points. Fighting and building earn more.
+  Punkte. Kämpfen und Bauen bringt mehr.
+Ten pellets. Takes the rifle's place
+  Zehn Schrotkugeln. Ersetzt das Gewehr
+Grenades that burst. Carried besides the rest
+  Granaten, die zerplatzen. Zusätzlich zum Rest
+Everyone is called there
+  Alle sind dorthin gerufen
+Placed
+  Gesetzt
+Done
+  Fertig
+Not enough ore
+  Nicht genug Erz
+Not enough points
+  Nicht genug Punkte
+Someone else has the seat
+  Jemand anderes hat den Platz
+You already have that
+  Das hast du schon
+Stand next to your core or heart to take the seat
+  Stell dich neben euren Kern oder euer Herz, um den Platz einzunehmen
+Not here. Stay close to your own, and put pumps and roots on wells
+  Nicht hier. Bleib nahe bei den Euren, und setz Pumpen und Wurzeln auf Quellen
+Stand next to a supply or a core to buy
+  Stell dich zum Kaufen neben ein Lager oder einen Kern
+There is no room for that here
+  Dafür ist hier kein Platz
+
+// Bodies
+Warden
+  Wächter
+Rifle, pistol and torch
+  Gewehr, Pistole und Brenner
+Skitter
+  Huscher
+Small and quick. Runs on walls and leaps
+  Klein und schnell. Läuft an Wänden und springt
+Spitter
+  Speier
+Spits from afar and mends the brood
+  Spuckt aus der Ferne und heilt die Brut
+Brute
+  Koloss
+Huge. Breaks bodies and buildings
+  Riesig. Bricht Körper und Gebäude
+
+// Weapons
+Rifle
+  Gewehr
+Pistol
+  Pistole
+Torch
+  Brenner
+Shotgun
+  Schrotflinte
+Launcher
+  Granatwerfer
+Bite
+  Biss
+Spit
+  Speichel
+Mending mist
+  Heilnebel
+Smash
+  Schlag
+Charge
+  Ansturm
+Spikes
+  Stacheln
+
+// Buildings
+Core
+  Kern
+The heart of the station. Lose the last one and you lose
+  Das Herz der Station. Ist der letzte weg, habt ihr verloren
+Pump
+  Pumpe
+Brings up ore from a well
+  Fördert Erz aus einer Quelle
+Turret
+  Geschütz
+Shoots what it sees. Needs power
+  Schießt auf alles, was es sieht. Braucht Strom
+Supply
+  Lager
+Rounds and mending for everyone near. Needs power
+  Munition und Heilung für alle in der Nähe. Braucht Strom
+Power box
+  Stromkasten
+Keeps a room lit and its buildings running
+  Hält das Licht im Raum an und seine Gebäude am Laufen
+Heart
+  Herz
+The brood lives through it. Lose the last one and you lose
+  Die Brut lebt durch es. Ist das letzte weg, habt ihr verloren
+Root
+  Wurzel
+Drinks ore from a well
+  Trinkt Erz aus einer Quelle
+Spiker
+  Stachler
+Throws spikes at what it sees
+  Wirft Stacheln auf alles, was er sieht
+Womb
+  Schoß
+Mends the brood near it, and they can return here
+  Heilt die Brut in seiner Nähe, und sie kann hierher zurückkehren
+
+// Rooms
+Landing
+  Landeplatz
+The Deep
+  Die Tiefe
+Drill Hall
+  Bohrhalle
+Reactor
+  Reaktor
+Cold Store
+  Kühllager
+Workshop
+  Werkstatt
+Pumps
+  Pumpen
+Crew Deck
+  Mannschaftsdeck
+Ice Cave
+  Eishöhle
+
+// Sounds
+Turret fires
+  Geschützfeuer
+A torch hisses
+  Ein Brenner zischt
+Explosion
+  Explosion
+Claws
+  Krallen
+Steps
+  Schritte
+Heavy steps
+  Schwere Schritte
+Something leaps
+  Etwas springt
+Something spits
+  Etwas spuckt
+A roar
+  Ein Brüllen
+A shriek
+  Ein Kreischen
+Someone falls
+  Jemand fällt
+A heart beats
+  Ein Herz schlägt
+The power goes off
+  Der Strom fällt aus
+The power comes back
+  Der Strom ist wieder da
+Something collapses
+  Etwas stürzt ein
+Alarm
+  Alarm

@@ -89,6 +89,8 @@
   .keys { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px 26px; margin: 14px 0 18px; font-size: 14px; }
   .settings { display: grid; grid-template-columns: 130px 1fr; gap: 10px; align-items: center; margin-bottom: 18px; font-size: 14px; }
   .settings input { width: 100%; accent-color: var(--own); }
+  .tongues { display: flex; flex-wrap: wrap; gap: 6px; } .tongues button { padding: 4px 10px; } .tongues [data-is="now"] { border-color: var(--own); }
+  .tongues[hidden] { display: none; }
   .settings input[type="checkbox"] { width: 18px; height: 18px; }
   .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
 
@@ -176,8 +178,8 @@
 
   <div class="sheet" data-show="board-open" style="top: 56%">
     <div class="board">
-      <div><h2>Wardens</h2><div data-list="board-wardens"><template><div class="line" data-field-mark="4"><span data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
-      <div><h2>Brood</h2><div data-list="board-brood"><template><div class="line" data-field-mark="4"><span data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
+      <div><h2>Wardens</h2><div data-list="board-wardens"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
+      <div><h2>Brood</h2><div data-list="board-brood"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
     </div>
   </div>
 
@@ -196,6 +198,7 @@
       <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
       <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
       <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.02" value="0.6" data-keep="music">
+      <label data-show="languages">Language</label><div class="tongues" data-show="languages" data-list="languages"><template><button data-field-do="2" data-field-mark="3" translate="no" data-field="1"></button></template></div>
       <label for="text">Text size</label><input id="text" type="range" min="0.8" max="1.6" step="0.05" value="1" data-keep="text">
       <label for="captions">Show sounds as text</label><input id="captions" type="checkbox" data-keep="captions">
       <label for="plain">Always blue for us and yellow for them</label><input id="plain" type="checkbox" data-keep="plain">

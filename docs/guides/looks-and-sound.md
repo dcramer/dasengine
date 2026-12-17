@@ -117,6 +117,23 @@ part heart plays m_thud loud 0.55 from 0.45
 - A line `says A door opens` under a sound makes it a caption. `data-list="captions"` in the page shows them, with the side they come from.
 - `data-keep="NAME"` on a slider or checkbox is kept, and CSS sees it as `--kept-NAME` and `[data-kept-NAME="1"]`. Lowlight's page does text size, captions and other colours with that alone.
 
+## Other languages
+
+Write the game in English. Another language is a text file with two lines for each text, such as `games/lowlight/client/words/lowlight.words`:
+
+```text
+language de Deutsch
+Buy weapons
+  Waffen kaufen
+Growing. {1}%
+  Wächst. {1} %
+```
+
+- Load it with `page.load_words`. The page then speaks the browser's language, or the one the player chooses from `data-list="languages"`.
+- `{1}` to `{9}` stand for numbers and names, and may change places. Give each sentence of the page an element of its own, or it is translated in pieces.
+- Put `translate="no"` on what shows players' names.
+- Copy the test `everything_is_translated` from `games/lowlight/client/tests/plays.rs`. It names every text that a language lacks.
+
 ## A camera behind the player
 
 `das_cameras` has `Follow`, for people and vehicles, and `Shake`. The camera moves in when a wall would come between, and goes back

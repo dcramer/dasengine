@@ -18,6 +18,7 @@ mod page;
 mod session;
 mod smooth;
 mod view;
+mod words;
 
 pub use bursts::{Burst, Bursts};
 pub use keys::{Action, Keys};
@@ -25,3 +26,4 @@ pub use models::{Loaded, Models};
 pub use page::{Heard, Page};
 pub use session::{Corrections, Session};
 pub use view::{Camera, Controls, Key, View, scene, still};
+pub use words::{Words, best, texts_of};

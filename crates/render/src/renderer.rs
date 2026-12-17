@@ -548,6 +548,8 @@ impl Pipelines {
         let lights = include_str!("shaders/light.wgsl");
         #[cfg(fault = "small_things_float")]
         let lights = &planted!(lights, "shaders/light.wgsl", "far > 60.0", "far > 0.0");
+        #[cfg(fault = "leaves_are_boards")]
+        let lights = &planted!(lights, "shaders/light.wgsl", "thin.g <= 0.0", "true");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]

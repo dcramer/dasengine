@@ -15,6 +15,9 @@
 // How much of a mirror this surface is. Leaves are less of one than anything flat.
 var<private> shine: f32 = 1.0;
 
+// How much light from behind comes through this surface, for each colour. Only leaves are that thin.
+var<private> thin: vec3f = vec3f(0.0);
+
 // How a surface sends light from one direction towards the eye.
 fn reflected(n: vec3f, v: vec3f, l: vec3f, color: vec3f, mirror: vec3f, metal: f32, roughness: f32) -> vec3f {
     let nl = max(dot(n, l), 0.0);
@@ -130,9 +133,14 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             bits &= bits - 1u;
             let lamp = lamps[i];
             let l = lamp_at(lamp, at);
-            if (l.w <= 0.0 || dot(l.xyz, n) <= 0.0) { continue; }
+            let straight = dot(l.xyz, n);
+            if (l.w <= 0.0 || (straight <= 0.0 && thin.g <= 0.0)) { continue; }
             let strength = l.w * lamp.color.rgb;
             if (bright(strength) < 0.0008) { continue; }
+            if (straight <= 0.0) {
+                light -= color * thin * straight * strength * lamp_reaching(lamp, at, -plain_n, noise, 4);
+                continue;
+            }
             var reaches = lamp_reaching(lamp, at, plain_n, noise, 6);
             if (reaches > 0.0 && lamp.color.w >= 0.0) {
                 reaches *= touching(at, plain_n, l.xyz, noise, min(0.2, length(lamp.at.xyz - at) * 0.5), 6);
