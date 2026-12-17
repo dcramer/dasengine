@@ -135,6 +135,24 @@ fn water_glow(at: vec3f, up: vec3f, sun: vec3f, deep: f32) -> vec3f {
     return sea.color.rgb * falls * exp(-view.sea_absorbs.rgb * max(deep, 0.0) * 0.6);
 }
 
+// The sun's light in the water along a ray. The waves gather it in lines, and those hang in the water as shafts.
+fn shafts(ahead: vec3f, dry: f32, long: f32, noise: f32) -> vec3f {
+    let steps = 10;
+    var sum = vec3f(0.0);
+    var all = 0.0;
+    // Most of what one sees is within the first metres.
+    let takes = max(view.sea_absorbs.g, 0.02);
+    let most = 1.0 - exp(-takes * min(long, 40.0));
+    for (var i = 0; i < steps; i++) {
+        let part = (f32(i) + noise) / f32(steps);
+        let far = dry - log(1.0 - part * most) / takes;
+        let at = ahead * far;
+        sum += sun_light(at) * sun_reaching(at, vec3f(0.0), noise, 1);
+        all += 1.0;
+    }
+    return sum / all;
+}
+
 @fragment
 fn paint_sea(p: Behind) -> @location(0) vec4f {
     let size = vec2f(view.right.w, view.up.w);
@@ -179,7 +197,9 @@ fn paint_sea(p: Behind) -> @location(0) vec4f {
         long = max(long - dry, 0.0);
         let left = exp(-absorbs * long);
         let towards = pow(max(dot(ahead, view.sun.xyz), 0.0), 6.0);
-        let glow = water_glow(vec3f(0.0), up, sun * (1.0 + 2.0 * towards), -view.sea.x - rise * min(long, 12.0) * 0.5);
+        let deep = -view.sea.x - rise * min(long, 12.0) * 0.5;
+        let glow = water_glow(vec3f(0.0), up, vec3f(0.0), deep)
+            + sea.color.rgb * shafts(ahead, dry, long, noise) * max(dot(up, view.sun.xyz), 0.0) * (1.0 + 2.0 * towards);
         return vec4f(color * left + glow * (1.0 - left), 1.0);
     }
     let far = meets(ahead, rise, solid);

@@ -551,6 +551,37 @@ fn sky_and_sea_belong_to_the_land_around_the_eye() {
 }
 
 #[test]
+fn in_a_lake_its_own_water_is_all_around() {
+    // Well above the sea, where there is room for one.
+    let bare = Show::new(GREEN).shell();
+    let mut random = Random::new(3);
+    let lake = |at: DVec3| format!("{GREEN}\nlake at {} {} {} wide 40 deep 6", at.x, at.y, at.z);
+    let tries = (0..60).map(|_| bare.first_surface(direction(&mut random).wide() * 500.0));
+    let at =
+        tries.filter(|at| Recipe::read(&lake(*at)).is_ok()).max_by(|a, b| a.length().total_cmp(&b.length()));
+    let (at, text) = at.map(|at| (at, lake(at))).expect("there is room for a lake");
+    let mut show = Show::new(&text);
+    *show.view.looks(0) = das_ground_view::Looks::read(&text).unwrap().1;
+    let shell = show.shell();
+    let bed = shell.first_surface(at);
+    let up = bed.narrow().direction_or(Vec3::Y).wide();
+    let deep = shell.water_over(bed).expect("there is a lake");
+    assert!(deep > 4.0, "{deep} m deep");
+    let mut sea_from = |high: f32| {
+        show.eye = bed + up * f64::from(high);
+        show.picture();
+        (show.scene.sea.unwrap(), show.scene.streams.len())
+    };
+    // Over it one sees its surface, and the sea is far below.
+    let (sea, strips) = sea_from(deep + 1.0);
+    assert!(sea.height > 5.0 && sea.radius == 500.0 && strips > 0, "{sea:?}, {strips} strips");
+    let (sea, strips) = sea_from(deep - 2.0);
+    assert!((sea.height + 2.0).abs() < 0.05 && strips == 0, "{sea:?}, {strips} strips");
+    let level = (bed.length() as f32) + deep;
+    assert!((sea.radius - level).abs() < 0.05, "{sea:?}, and the lake stands at {level}");
+}
+
+#[test]
 fn grass_stays_short_beside_a_log_and_does_not_grow_through_it() {
     // Everything is a meadow here, and the logs are the only solid things on it.
     let logs = "\ngrow 7 every 11 share 0.9 parts 60 slope 40 size 1.5 1.6 trunk 0.2 tall 0.4 long 4\nplant 7 stone\n";

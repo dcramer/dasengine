@@ -24,7 +24,7 @@ struct View {
     air_blue: vec4f,             // how much a metre of air scatters at the ground. w: how fast it gets thinner
     air_dust: vec4f,             // the colour of the dust in it. w: how much a metre of that hides
     air_eye: vec4f,              // how high the eye is, how high the air goes, how far its map goes, and w as above for dust
-    sea: vec4f,                  // how high the eye is above it, the world's radius there. z: 1 if there is any
+    sea: vec4f,                  // how high the eye is above it, the world's radius there. z: 1 if there is any. w: 1 if the eye is in it
     sea_up: vec4f,               // up at the eye. w: the highest crest
     sea_absorbs: vec4f,          // how much of each colour a metre of water takes
     anchor: vec4f,               // where the eye is in its place, less many times 1024 metres

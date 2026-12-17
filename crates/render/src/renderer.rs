@@ -580,6 +580,8 @@ impl Pipelines {
         let lights = &planted!(lights, "shaders/light.wgsl", "far > 60.0", "far > 0.0");
         #[cfg(fault = "leaves_are_boards")]
         let lights = &planted!(lights, "shaders/light.wgsl", "thin.g <= 0.0", "true");
+        #[cfg(fault = "air_hangs_in_the_water")]
+        let lights = &planted!(lights, "shaders/light.wgsl", "view.sea.w > 0.0 &&", "false &&");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
@@ -2085,7 +2087,8 @@ impl Renderer {
         }
         if let Some(sea) = &scene.sea {
             let (up, takes) = (sea.up, sea::absorbs(sea));
-            out.extend([sea.height, sea.radius, 1.0, 0.0, up.x, up.y, up.z, sea.waves * 0.62]);
+            let swims = if sea.height < 0.0 && sea.dry.is_none() { 1.0 } else { 0.0 };
+            out.extend([sea.height, sea.radius, 1.0, swims, up.x, up.y, up.z, sea.waves * 0.62]);
             out.extend([takes.x, takes.y, takes.z, 0.0]);
         } else {
             out.extend([0.0; 12]);

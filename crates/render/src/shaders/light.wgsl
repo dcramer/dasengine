@@ -79,6 +79,8 @@ fn mirrored(at: vec3f, way: vec3f, noise: f32, long: f32) -> vec4f {
 
 // The air close to the eye has the light of lamps in it, the air behind that only the sun's.
 fn through_air(color: vec3f, uv: vec2f, far: f32) -> vec3f {
+    // Under water there is no air in front of anything. What stands over it is seen through very little.
+    if (view.sea.w > 0.0 && far < 400.0) { return color; }
     return through_near(through_far(color, uv, far), uv, far);
 }
 

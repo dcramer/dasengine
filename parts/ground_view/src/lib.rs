@@ -16,8 +16,9 @@ pub use spray::{Roar, spray};
 use das_entity::Entity;
 use das_ground::{Exposed, Fallen, Field, Lands, Located, Shell, TILE};
 use das_math::{DVec3, Quat, Vec3, cos, mixed};
+use das_physics::Ground;
 use das_plants::Blades;
-use das_render::{Body, MeshId, Pack, Packed, Rain, Rough, Scene, Stream};
+use das_render::{Body, MeshId, Pack, Packed, Rain, Rough, Scene, Sea, Stream};
 use das_weather::{Glide, Weather};
 pub use looks::{AirLook, CloudLook, Looks, WaterLook};
 use std::{
@@ -339,6 +340,13 @@ impl GroundView {
                     nearest_sea = sea.height;
                     scene.sea = Some(sea);
                     scene.streams = streams(&field, eye, turn);
+                    let over = shell.water_over(eye).unwrap_or(-1.0);
+                    #[cfg(fault = "rivers_are_dry_inside")]
+                    let over = over.min(-sea.height);
+                    if over > 0.0 && sea.height > 0.0 {
+                        scene.sea = Some(river_from_inside(sea, over, eye.length() as f32));
+                        scene.streams.clear();
+                    }
                 }
             }
             let looks = field.recipe().matters.iter();
@@ -701,6 +709,16 @@ impl Search<'_> {
         self.show.push(tile);
     }
 }
+
+/// For an eye in a river or a lake, its water is all there is. It is drawn as a sea that stands as high, and the banks
+/// hide what is too much of it.
+fn river_from_inside(sea: Sea, over: f32, middle: f32) -> Sea {
+    let radius = if sea.radius < FLAT { middle + over } else { sea.radius };
+    Sea { height: -over, radius, waves: sea.waves.min(0.12), foam: 0.0, ..sea }
+}
+
+/// Seas with a larger radius than this are flat.
+const FLAT: f32 = 1e7;
 
 /// Rivers are drawn up to so many metres away. From further away they are thinner than a pixel or two.
 const RIVERS: f64 = 1500.0;

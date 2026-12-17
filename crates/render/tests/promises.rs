@@ -515,6 +515,27 @@ fn deep_water_hides_the_bottom_and_shallow_water_shows_it() {
     assert!(dry[0] > deep[0] + 40 && light(dry) * 2 < light(none) * 3, "{dry:?} against {deep:?}");
 }
 
+/// Haze over the sea does not reach into it.
+#[test]
+fn under_water_nothing_is_seen_through_air() {
+    let look = |height: f32, haze: f32| {
+        let mut scene = over_water(3.0);
+        scene.sea.as_mut().unwrap().height = height;
+        scene.items[0].at.y = -2.0;
+        scene.eye.turn = Quat::around(Vec3::X, -0.1);
+        scene.air.haze = haze;
+        scene
+    };
+    let pictures = draw(&[look(-4.0, 0.0), look(-4.0, 0.08), look(1.2, 0.0), look(1.2, 0.08)]);
+    let off = |a: &Picture, b: &Picture| {
+        let all = a.pixels.iter().zip(&b.pixels).map(|(a, b)| u32::from(a.abs_diff(*b)));
+        all.sum::<u32>() as f32 / a.pixels.len() as f32
+    };
+    let (under, over) = (off(&pictures[0], &pictures[1]), off(&pictures[2], &pictures[3]));
+    println!("haze changes a number by {under:.2} under water, and by {over:.2} over it");
+    assert!(under < 0.5 && over > 5.0);
+}
+
 /// A river lies between its banks, behind what is in front of it, and nothing joins the end of one with the start of the
 /// next.
 #[test]

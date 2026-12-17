@@ -11,12 +11,12 @@ das_asset.workspace = true
 das_entity.workspace = true
 das_ground.workspace = true
 das_math.workspace = true
+das_physics.workspace = true
 das_plants.workspace = true
 das_render.workspace = true
 das_weather.workspace = true
 
 [dev-dependencies]
-das_physics.workspace = true
 das_place.workspace = true
 
 [lints]
