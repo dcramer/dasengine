@@ -534,6 +534,10 @@ impl FarreachView {
             let at = seen_from(world, spot, eye.place).0;
             ears.heard(world, space.as_deref(), eye, at, loud, solid)
         };
+        for (arm, speed, spot, turns) in looks::arms_at_work(world, eye) {
+            let heard = Heard { pitch: 0.75 + 0.35 * speed.min(1.2), ..from(&spot, speed.min(1.0).sqrt()) };
+            page.keep_playing(1 << 29 | arm.to_bits() as u32, if turns { "rotor" } else { "piston" }, heard);
+        }
         for (spot, noise) in session.happening::<Noise>() {
             let name = match noise.what {
                 noise::BUILT => "built",

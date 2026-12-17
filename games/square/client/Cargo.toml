@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 square_shared = { path = "../shared" }
 das_client.workspace = true
+das_ears.workspace = true
 das_entity.workspace = true
 das_figures.workspace = true
 das_math.workspace = true

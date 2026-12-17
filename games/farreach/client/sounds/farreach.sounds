@@ -51,6 +51,19 @@ air for 5 loud 0.42 from 130 rough 0.35
 air for 5 loud 0.16 from 1900 rough 0.5 high 700
 tone for 5 loud 0.24 from 46 shape saw low 260 drive 2 wobble 5 0.02
 
+# Pistons and rotors, as fast as they go.
+sound piston loop
+says A piston moves
+air for 5 loud 0.16 from 1150 rough 0.2 high 500
+tone for 5 loud 0.16 from 92 shape saw low 520 drive 1.5 wobble 7 0.01
+scrape for 5 loud 0.07 stuff steel size 0.6 hard 0.3 rough 0.25
+
+sound rotor loop
+says A rotor turns
+tone for 6 loud 0.17 from 58 shape saw low 420 drive 2 wobble 3 0.015
+tone for 6 loud 0.05 from 437 shape triangle wobble 11 0.006
+grains for 6 loud 0.07 stuff steel size 0.05 many 70 hard 0.4 rough 0
+
 sound suit loop
 air for 6 loud 0.10 from 2400 rough 0.3 high 900
 tone for 6 loud 0.02 from 120 shape triangle

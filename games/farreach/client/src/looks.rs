@@ -2,11 +2,11 @@
 
 use das_client::{Loaded, Models};
 use das_entity::{Entity, World};
-use das_forces::Driven;
+use das_forces::{Driven, joint};
 use das_machine_view::{MachineView, PartLook, plain_part};
 use das_machines::{Arm, Machines, Part};
 use das_math::{Quat, Vec3};
-use das_place::Spot;
+use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Item, MeshId, Pack, Scene};
 use farreach_shared::{Rock, kinds};
 use std::collections::BTreeSet;
@@ -55,6 +55,32 @@ pub fn arms(world: &World, ships: &[(Entity, Vec3, Quat)], scene: &mut Scene) {
             });
         }
     }
+}
+
+/// Metres from which an arm is heard, and how many at once.
+const HEARD: f64 = 40.0;
+const AT_ONCE: usize = 5;
+
+/// The nearest arms that move: each with its speed as a part of its fastest, where it is, and whether it turns.
+pub fn arms_at_work(world: &World, eye: &Spot) -> Vec<(Entity, f32, Spot, bool)> {
+    let mut all = Vec::new();
+    for (arm, (own, spot)) in world.view::<(&Arm, &Spot)>() {
+        let (Some(base), Some(head)) = (world.get::<Place>(spot.place), world.get::<Place>(own.head)) else {
+            continue;
+        };
+        let Some(outside) = world.get::<Spot>(spot.place) else { continue };
+        let along = (outside.turn * spot.turn).up();
+        let turns = own.moves == joint::HINGE;
+        // Both have the same middle and turn together, so what is left is what the arm does.
+        let moves = if turns { head.spin - base.spin } else { head.velocity - base.velocity };
+        let speed = moves.dot(along).abs() / own.speed.max(0.01);
+        let far = seen_from(world, spot, eye.place).0.distance(eye.at);
+        if speed > 0.03 && far < HEARD {
+            all.push((far, (arm, speed, *spot, turns)));
+        }
+    }
+    all.sort_by(|(a, one), (b, other)| a.total_cmp(b).then(one.0.cmp(&other.0)));
+    all.into_iter().take(AT_ONCE).map(|(_, arm)| arm).collect()
 }
 
 impl Looks {

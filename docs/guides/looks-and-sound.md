@@ -149,7 +149,7 @@ Each line is a layer. `tone`, `noise` and `ring` are for machines, menus and mus
 | `grains` | Debris, gravel, shards | the same, `many` pieces, `rough` for all at the beginning |
 | `scrape` | Sliding, bolts, zips | `stuff`, `size`, `hard`, `rough` for how much it catches |
 | `blast` | Shots and explosions | `size`: 0.1 pistol, 0.2 rifle, 1 grenade, 3 and more a ship |
-| `voice` | Creatures and people | `from` and `to` a pitch, `size` (1 is a person), `mouth 0.2 0.8`, `rough` for a growl |
+| `voice` | Creatures and people | `from` and `to` a pitch, `size` (1 is a person), `mouth 0.2 0.8`, `rough` for a growl. With `many 11` it talks: eleven syllables in phrases, in no language. Nine of them at once are a crowd, see `games/square/client/sounds/square.sounds` |
 | `air` | Wind, steam, engines, water | `from` a pitch, `rough` for gusts |
 
 `stuff` is steel, sheet, glass, wood, plastic, stone, concrete, earth, flesh or bone. A sound with `vary` has four different takes, and never plays the same one twice in a row.

@@ -1,0 +1,39 @@
+# An evening among people. The steps come from the recordings of Lowlight.
+
+# Many who talk at once, further off. No word can be made out.
+sound crowd loop
+says People talk
+voice for 9 loud 0.16 from 105 to 105 size 1.05 mouth 0.1 0.70 rough 0.06 many 28 low 1900
+voice for 9 loud 0.18 from 118 to 118 size 1.05 mouth 0.1 0.75 rough 0.06 many 30 low 1900
+voice for 9 loud 0.20 from 132 to 132 size 1.05 mouth 0.1 0.80 rough 0.06 many 32 low 1900
+voice for 9 loud 0.16 from 97 to 97 size 1.05 mouth 0.1 0.85 rough 0.06 many 34 low 1900
+voice for 9 loud 0.18 from 190 to 190 size 0.86 mouth 0.1 0.70 rough 0.06 many 36 low 1900
+voice for 9 loud 0.20 from 215 to 215 size 0.86 mouth 0.1 0.75 rough 0.06 many 38 low 1900
+voice for 9 loud 0.16 from 178 to 178 size 0.86 mouth 0.1 0.80 rough 0.06 many 40 low 1900
+voice for 9 loud 0.18 from 236 to 236 size 0.86 mouth 0.1 0.85 rough 0.06 many 42 low 1900
+voice for 9 loud 0.20 from 124 to 124 size 1.05 mouth 0.1 0.70 rough 0.06 many 44 low 1900
+air for 9 loud 0.035 from 420 rough 0.3
+
+# One of them, close by.
+sound chat_low vary 0.10
+voice for 2.6 loud 0.5 from 112 to 104 size 1.05 mouth 0.1 0.8 rough 0.05 many 11
+
+sound chat_high vary 0.10
+voice for 2.4 loud 0.45 from 205 to 190 size 0.86 mouth 0.1 0.85 rough 0.04 many 11
+
+sound laugh vary 0.12
+voice for 0.16 loud 0.40 from 250 to 210 size 0.92 mouth 0.5 0.7 rough 0.15 fade 9
+voice at 0.19 for 0.16 loud 0.42 from 265 to 205 size 0.92 mouth 0.5 0.7 rough 0.15 fade 9
+voice at 0.38 for 0.16 loud 0.34 from 240 to 190 size 0.92 mouth 0.5 0.6 rough 0.18 fade 9
+voice at 0.57 for 0.18 loud 0.24 from 215 to 170 size 0.92 mouth 0.4 0.5 rough 0.2 fade 9
+
+# Water that falls into the basin.
+sound fountain loop
+says Water splashes
+air for 8 loud 0.13 from 1500 rough 0.35 high 400
+air for 8 loud 0.06 from 480 rough 0.3
+grains for 8 loud 0.22 stuff flesh size 0.012 many 2600 hard 0.8 rough 0
+
+sound step vary 0.08
+recorded step loud 0.5
+struck for 0.08 loud 0.06 stuff stone size 0.2 hard 0.35

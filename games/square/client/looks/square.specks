@@ -1,0 +1,12 @@
+specks fountain          // each of the eight jets
+  stream 900
+  lives 0.9 to 1.15
+  speed 4.6 to 5.0
+  spread 3
+  from 0.03
+  slows 0.1
+  bounces 0
+  size 0.006 to 0.016
+  trail 0.02
+  color 0.80 0.92 1.0
+  hides 0.6

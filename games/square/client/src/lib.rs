@@ -1,13 +1,14 @@
 //! What the people on the square look like, and how a visitor moves.
 
-use das_client::{Action, Camera, Controls, Loaded, Models, Page, Session, View};
+use das_client::{Action, Bursts, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
+use das_ears::Ears;
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
-use das_math::{DVec3, Quat};
+use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
 use das_movement::{Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Scene};
+use das_render::{Body, Jet, Scene};
 use square_shared::{Input, Person, Square, button};
 
 const MOUSE_SPEED: f32 = 0.0022;
@@ -24,13 +25,40 @@ const ACTIONS: &[Action] = &[
 /// The two kinds of bodies, once the page has started. See [`Person::kind`](square_shared::Person).
 type Bodies = [(Loaded, Build); 2];
 
-#[derive(Default)]
 pub struct SquareView {
     left: f32,
     up: f32,
     bodies: Option<Bodies>,
     figures: Figures,
     before: f64,
+    specks: Bursts,
+    ears: Ears,
+    random: Random,
+    /// When somebody says something next.
+    chat: f64,
+}
+
+/// The voices of people and water of the fountain, which stands in the middle of the square.
+const CROWD: u32 = 1;
+const FOUNTAIN: u32 = 2;
+const JETS: u8 = 8;
+/// Metres to whom one can hear by themselves.
+const NEAR: f32 = 13.0;
+
+impl Default for SquareView {
+    fn default() -> Self {
+        Self {
+            left: 0.0,
+            up: 0.0,
+            bodies: None,
+            figures: Figures::default(),
+            before: 0.0,
+            specks: Bursts::default(),
+            ears: Ears::default(),
+            random: Random::new(5),
+            chat: 0.0,
+        }
+    }
 }
 
 impl View for SquareView {
@@ -40,7 +68,10 @@ impl View for SquareView {
         ACTIONS
     }
 
-    fn start(&mut self, models: &mut Models, _: &mut Page) -> Result<(), String> {
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        page.load_clips("square");
+        page.load_sounds(include_str!("../sounds/square.sounds"))?;
+        self.specks = Bursts::read(include_str!("../looks/square.specks"))?;
         let texts = [
             (include_str!("../../../farreach/client/models/suit.model"), "people", "suit"),
             (include_str!("../../../lowlight/client/models/warden.model"), "wardens", "warden"),
@@ -85,11 +116,87 @@ impl View for SquareView {
         let Some(bodies) = &self.bodies else { return };
         let people = session.world.view::<&Person>().count();
         page.set("people", people.to_string());
-        everybody(bodies, &mut self.figures, session, &eye, now, seconds, scene);
+        let steps = everybody(bodies, &mut self.figures, session, &eye, now, seconds, scene);
+        self.water(&eye, scene);
+        self.hear(session, &eye, &steps, now, page);
     }
 }
 
-/// Everybody on the square. Your own body is only in mirrors and shadows.
+impl SquareView {
+    /// Eight jets that rise from the basin and fall towards its middle.
+    fn water(&self, eye: &Spot, scene: &mut Scene) {
+        for i in 0..JETS {
+            let turn = f32::from(i) * std::f32::consts::TAU / f32::from(JETS);
+            let out = Vec3::new(sin(turn), 0.0, cos(turn));
+            scene.jets.push(Jet {
+                id: u64::from(FOUNTAIN) << 8 | u64::from(i),
+                kind: self.specks.kind("fountain").clone(),
+                at: ((out * 2.6 + Vec3::Y * 0.5).wide() - eye.at).narrow(),
+                way: (Vec3::Y * 2.4 - out).direction_or(Vec3::Y),
+                moves: Vec3::ZERO,
+                pull: Vec3::Y * -9.81,
+                power: 1.0,
+            });
+        }
+    }
+
+    /// The square itself, steps, and what those close by say. `steps` are those of this picture.
+    fn hear(
+        &mut self,
+        session: &Session<Square>,
+        eye: &Spot,
+        steps: &[(DVec3, f32)],
+        now: f64,
+        page: &mut Page,
+    ) {
+        let world = &session.world;
+        let space = world.derived_before::<Space>();
+        let solid = What::layers(layer::SOLID);
+        if let Some(space) = &space {
+            page.room(self.ears.listen(world, space, eye, now, solid));
+        }
+        let ears = self.ears.clone();
+        let from = |at: DVec3, loud: f32| ears.heard(world, space.as_deref(), eye, at, loud, solid);
+        page.keep_playing(FOUNTAIN, "fountain", from(DVec3::new(0.0, 1.4, 0.0), 1.0));
+        for (at, loud) in steps {
+            page.play("step", from(*at, *loud));
+        }
+        // Whoever is near, and how full it is around us.
+        let (mut near, mut full, mut middle) = (Vec::new(), 0.0_f32, Vec3::ZERO);
+        for (who, _, at, _) in session.seen::<Person>(eye, now) {
+            let far = at.length();
+            if who == session.me || far > 40.0 {
+                continue;
+            }
+            let part = 1.0 / (1.0 + far * far / 60.0);
+            (full, middle) = (full + part, middle + at * part);
+            if far < NEAR {
+                near.push((who, at));
+            }
+        }
+        // All around when we are in it, and from one side when we are not.
+        let loud = (full / 14.0).min(1.0).sqrt();
+        let at = eye.turn.inverse().turn(middle * (1.0 / full.max(0.01)));
+        page.keep_playing(CROWD, "crowd", Heard { loud, ..Heard::from(at) });
+        if now < self.chat || near.is_empty() {
+            return;
+        }
+        // The more there are, the sooner the next one says something.
+        self.chat = now + f64::from(self.random.between(0.4, 6.0) / (near.len() as f32).sqrt());
+        let (who, at) = near[self.random.below(near.len() as u32) as usize];
+        // Everybody keeps their voice.
+        let own = (who.to_bits() % 7) as f32 / 7.0;
+        let name = match (self.random.below(9), who.to_bits() % 2) {
+            (0, _) => "laugh",
+            (_, 0) => "chat_low",
+            _ => "chat_high",
+        };
+        let mouth = eye.at + (at + Vec3::Y * 1.5).wide();
+        page.play(name, Heard { pitch: 0.88 + 0.26 * own, ..from(mouth, 0.8) });
+    }
+}
+
+/// Everybody on the square. Your own body is only in mirrors and shadows. Says where feet came down and how loud.
 fn everybody(
     bodies: &Bodies,
     figures: &mut Figures,
@@ -98,7 +205,8 @@ fn everybody(
     now: f64,
     seconds: f32,
     scene: &mut Scene,
-) {
+) -> Vec<(DVec3, f32)> {
+    let mut steps = Vec::new();
     let world = &session.world;
     let space = world.derived_before::<Space>();
     for (who, person, at, turn) in session.seen::<Person>(eye, now) {
@@ -114,10 +222,15 @@ fn everybody(
         let bones = figures.show(build, who, &Now { spot, walker, act: Act::Free }, seconds, ground);
         let turn = turn * spot.turn.inverse() * figures.turn(who).unwrap_or(spot.turn);
         let hidden = who == session.me;
+        if at.length() < NEAR {
+            let loud = (0.2 + 0.09 * walker.velocity.length()) * if hidden { 0.8 } else { 1.0 };
+            steps.extend(figures.steps(who).iter().map(|foot| (*foot, loud)));
+        }
         let looks = Body { id: who.to_bits(), at, turn, tint: person.color, hidden, ..Body::default() };
         body.show(scene, looks, bones);
     }
     figures.forget(seconds);
+    steps
 }
 
 #[cfg(target_arch = "wasm32")]

@@ -26,7 +26,8 @@
 //! `struck`, `grains` and `scrape` know their `stuff` (steel, sheet, glass, wood, plastic, stone, concrete, earth, flesh,
 //! bone), their `size` in metres, and how `hard` the blow is, from 0 to 1. A `blast` has a `size`: 0.1 for a pistol, 0.2
 //! for a rifle, 1 for a grenade. A `voice` has a pitch, a `mouth` that opens and closes, and is `rough` when it growls.
-//! `air` streams, whistles at a pitch and is `rough` when it comes in gusts.
+//! With `many` it talks, in no language: that many syllables in phrases, each with a vowel of its own. Several of them
+//! in one sound are a crowd. `air` streams, whistles at a pitch and is `rough` when it comes in gusts.
 //!
 //! Recordings are layers too. They come from a file that `cargo das import a.clips` makes:
 //!

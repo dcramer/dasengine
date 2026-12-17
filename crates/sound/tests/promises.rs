@@ -293,3 +293,33 @@ fn a_recording_that_goes_on_has_no_seam() {
     let (heard, was) = (quietest(&samples), quietest(&recording(1.0, 110.0)) * 0.8 * 0.8);
     assert!(heard > was * 0.6, "there is a hole: {heard}, and the recording has {was}");
 }
+
+#[test]
+fn who_talks_says_syllables_and_takes_breaths() {
+    let talk = one("sound a\nvoice for 8 loud 0.7 from 120 to 120 mouth 0.1 0.8 many 32");
+    // How loud each fiftieth of a second is.
+    let steps: Vec<f32> = talk.chunks(RATE as usize / 50).map(loudness).collect();
+    let most = steps.iter().fold(0.0_f32, |most, now| most.max(*now));
+    let (mut said, mut speaks, mut quiet, mut longest) = (0, false, 0, 0);
+    for now in &steps {
+        if *now > most * 0.35 && !speaks {
+            (speaks, said) = (true, said + 1);
+        } else if *now < most * 0.2 {
+            speaks = false;
+        }
+        quiet = if *now < most * 0.1 { quiet + 1 } else { 0 };
+        longest = longest.max(quiet);
+    }
+    println!("{said} syllables, and the longest pause is {:.2} s", longest as f32 / 50.0);
+    assert!((14..=40).contains(&said), "{said} syllables of 32");
+    assert!((8..80).contains(&longest), "the longest pause is {longest} fiftieths of a second");
+    // Its vowels differ, so some parts are much brighter than others.
+    let bright: Vec<f32> = talk
+        .chunks(RATE as usize / 10)
+        .filter(|part| loudness(part) > most * 0.4)
+        .map(|part| above(part, 1500.0))
+        .collect();
+    let (low, high) =
+        bright.iter().fold((1.0_f32, 0.0_f32), |(low, high), now| (low.min(*now), high.max(*now)));
+    assert!(high > low * 1.6, "all sounds the same: {low} to {high}");
+}

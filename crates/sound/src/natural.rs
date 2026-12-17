@@ -277,14 +277,19 @@ pub fn voice(layer: &Layer, count: usize, random: &mut Random) -> Vec<f32> {
     let mut all = [[0.0_f32; 2]; 5];
     let (mut phase, mut drift, mut half, mut last) = (0.0_f32, 0.0, 1.0, 0.0);
     let (mut shake, mut breath) = (0.0, 0.0);
+    let mut talk = (layer.many >= 1.0).then(|| Talk::new(layer, count, random));
+    let mut rings = [[0.0_f32; 3]; 5];
+    let mut hiss = 0.0_f32;
     let out = (0..count).map(|i| {
         let part = i as f32 / count as f32;
         let time = i as f32 / rate;
+        let says = talk.as_mut().map(|talk| talk.at(i));
         drift += (random.between(-1.0, 1.0) - drift) * 0.0009;
         let wobble = 1.0 + layer.wobble[1] * sin(TAU * (layer.wobble[0] * time).fract());
         let [from, to] = layer.pitch;
         let pitch = from
             * powf(to.max(1.0) / from.max(1.0), part)
+            * says.map_or(1.0, |says| says.pitch)
             * wobble
             * (1.0 + drift * (0.5 + layer.rough * 2.2));
         phase += pitch / rate;
@@ -306,29 +311,138 @@ pub fn voice(layer: &Layer, count: usize, random: &mut Random) -> Vec<f32> {
         last = flow;
         breath += (random.between(-1.0, 1.0) - breath) * 0.55;
         let air = breath * (0.10 + 0.55 * layer.rough) * (0.35 + flow * 2.0);
-        let source = pulse * 0.4 + air;
-        let mouth = layer.mouth[0] + (layer.mouth[1] - layer.mouth[0]) * part;
+        let source = (pulse * 0.4 + air) * says.map_or(1.0, |says| says.loud);
+        let along = says.map_or(part, |says| says.mouth);
+        let mouth = layer.mouth[0] + (layer.mouth[1] - layer.mouth[0]) * along;
         // Where a tube with that mouth rings.
         let places = [
             (280.0 + 520.0 * mouth, 80.0, 1.0),
-            (900.0 + 650.0 * mouth * (1.0 - 0.3 * mouth), 110.0, 0.8),
+            (
+                says.map_or(900.0 + 650.0 * mouth * (1.0 - 0.3 * mouth), |says| 850.0 + 1300.0 * says.front),
+                110.0,
+                0.8,
+            ),
             (2350.0 + 250.0 * mouth, 170.0, 0.45),
             (3400.0, 260.0, 0.25),
             (4600.0, 400.0, 0.12),
         ];
-        let mut sum = source * 0.05;
-        for ((place, wide, share), last) in places.into_iter().zip(&mut all) {
-            let (place, wide) =
-                ((place * tube).min(rate * 0.4), wide * powf(tube, 0.6) * (1.0 + layer.rough));
-            let r = exp(-PI * wide / rate);
-            let turn = TAU * place / rate;
-            let now = 2.0 * r * cos(turn) * last[0] - r * r * last[1] + source * (1.0 - r) * 2.0;
+        // A mouth moves slowly, so three thousand times a second is enough for where it rings.
+        if i % 16 == 0 {
+            for ((place, wide, _), ring) in places.into_iter().zip(&mut rings) {
+                let place = (place * tube).min(rate * 0.4);
+                let r = exp(-PI * wide * powf(tube, 0.6) * (1.0 + layer.rough) / rate);
+                *ring = [2.0 * r * cos(TAU * place / rate), r * r, (1.0 - r) * 2.0];
+            }
+        }
+        let mut sum = source * 0.05 + says.map_or(0.0, |says| says.hiss * random_hiss(&mut hiss, random));
+        for (((_, _, share), ring), last) in places.into_iter().zip(&rings).zip(&mut all) {
+            let now = ring[0] * last[0] - ring[1] * last[1] + source * ring[2];
             *last = [now, last[0]];
             sum += now * share;
         }
         sum
     });
     even(out.collect())
+}
+
+/// Only the high part of noise, as between teeth.
+fn random_hiss(last: &mut f32, random: &mut Random) -> f32 {
+    let now = random.between(-1.0, 1.0);
+    let high = now - *last;
+    *last = now;
+    high * 0.5
+}
+
+/// What a mouth does at one moment.
+#[derive(Clone, Copy, Default)]
+struct Says {
+    loud: f32,
+    /// A factor.
+    pitch: f32,
+    /// How far open it is, from 0 to 1.
+    mouth: f32,
+    /// How far in front the tongue is, from 0 for "oo" to 1 for "ee".
+    front: f32,
+    hiss: f32,
+}
+
+struct Syllable {
+    from: usize,
+    to: usize,
+    /// Its middle.
+    says: Says,
+    /// Samples of hiss before it.
+    hisses: usize,
+}
+
+/// Somebody who talks, in no language: phrases of a few syllables, with pauses, that go down towards their end.
+struct Talk {
+    syllables: Vec<Syllable>,
+    next: usize,
+    now: Says,
+}
+
+impl Talk {
+    fn new(layer: &Layer, count: usize, random: &mut Random) -> Self {
+        let many = layer.many.min(2000.0);
+        // Pauses take about a quarter of the time.
+        let long = count as f32 / (many * 1.33).max(1.0);
+        let (mut syllables, mut at, mut left, mut whole) = (Vec::new(), 0.0_f32, 0_u32, 1_u32);
+        while (at as usize) < count && syllables.len() < many as usize {
+            if left == 0 {
+                whole = 3 + random.below(7);
+                left = whole;
+                at += long * random.between(0.6, 3.0) * f32::from(!syllables.is_empty());
+            }
+            let last = left == 1;
+            let takes = long * random.between(0.65, 1.3) * if last { 1.5 } else { 1.0 };
+            let done = 1.0 - left as f32 / whole as f32;
+            let stressed = random.unit() < 0.35;
+            let says = Says {
+                loud: if stressed { 1.0 } else { random.between(0.45, 0.8) },
+                pitch: (1.14 - 0.26 * done) * if stressed { 1.14 } else { random.between(0.94, 1.05) },
+                mouth: random.unit(),
+                front: random.unit(),
+                hiss: 0.0,
+            };
+            let hisses = if random.unit() < 0.3 { (takes * 0.35) as usize } else { 0 };
+            syllables.push(Syllable { from: at as usize, to: (at + takes) as usize, says, hisses });
+            (at, left) = (at + takes, left - 1);
+        }
+        let now = Says { pitch: 1.0, mouth: 0.3, front: 0.4, ..Says::default() };
+        Self { syllables, next: 0, now }
+    }
+
+    fn at(&mut self, sample: usize) -> Says {
+        while self.syllables.get(self.next).is_some_and(|one| one.to <= sample) {
+            self.next += 1;
+        }
+        let one = self.syllables.get(self.next).filter(|one| one.from <= sample);
+        let (mut goal, mut hiss) = (Says { loud: 0.0, ..self.now }, 0.0);
+        if cfg!(fault = "nobody_takes_a_breath") {
+            goal.loud = 0.8;
+        }
+        if let Some(one) = one {
+            let into = sample - one.from;
+            let part = into as f32 / (one.to - one.from).max(1) as f32;
+            goal = one.says;
+            // Each one glides down a little, and strong ones more.
+            goal.pitch *= 1.0 + (0.06 + 0.10 * one.says.loud) * (0.4 - part);
+            if into < one.hisses {
+                (goal.loud, hiss) = (0.0, 0.35);
+            } else if part > 0.8 {
+                // Lips and tongue close a little before the next.
+                goal.loud *= 0.15;
+            }
+        }
+        let near = |now: &mut f32, goal: f32, quick: f32| *now += (goal - *now) * quick;
+        near(&mut self.now.loud, goal.loud, 0.0016);
+        near(&mut self.now.pitch, goal.pitch, 0.0004);
+        near(&mut self.now.mouth, goal.mouth, 0.0009);
+        near(&mut self.now.front, goal.front, 0.0009);
+        near(&mut self.now.hiss, hiss, 0.003);
+        self.now
+    }
 }
 
 /// Air that streams. `from` and `to` are where it whistles, and `rough` how much it comes in gusts.

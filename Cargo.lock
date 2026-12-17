@@ -1542,6 +1542,7 @@ name = "square_client"
 version = "0.0.0"
 dependencies = [
  "das_client",
+ "das_ears",
  "das_entity",
  "das_figures",
  "das_math",
