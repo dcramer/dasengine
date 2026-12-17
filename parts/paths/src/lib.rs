@@ -4,11 +4,16 @@
 //! several storeys, and updates only what changes when something is built or breaks. [`go`] sends someone
 //! somewhere, [`plan`] finds the ways for all of them once in every tick, and [`follow`] turns that into a
 //! [`Wish`](das_movement::Wish). So a bot moves exactly as a player does.
+//!
+//! For tests and tools, [`Floors::survey`] says what nobody can reach, where people get stuck and how long each walk is,
+//! and [`Floors::sights`] from where somebody sees very far.
 
 mod floors;
 mod follow;
+mod survey;
 
 pub use floors::{Floors, Traveller, Way};
+pub use survey::{Patch, Sight, Survey};
 
 /// Metres. Two points on one floor are never further apart in height than this.
 pub(crate) const LEVEL: f32 = 1.3;

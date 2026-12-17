@@ -2,6 +2,7 @@
 
 pub mod bots;
 pub mod builds;
+pub mod fair;
 mod orders;
 mod people;
 mod sight;
@@ -141,6 +142,13 @@ impl Rules for LowlightRules {
 
     fn leave(world: &mut World, player: Entity) {
         people::forget(world, player);
+    }
+
+    fn answer(world: &World, words: &[String]) -> Result<String, String> {
+        match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+            ["map"] => Ok(fair::check(world)?.told()),
+            _ => Err("you can ask for: map".to_owned()),
+        }
     }
 
     fn tick(world: &mut World, seconds: f32) {

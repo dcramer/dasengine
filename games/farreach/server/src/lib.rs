@@ -12,9 +12,9 @@ use das_entity::{Entity, World, component};
 use das_forces::{Bump, Driven, Mass, step};
 use das_game::{Shape, Surroundings, material};
 use das_ground::{Land, Recipe, topple};
-use das_machines::{Broken, CameLoose, Machine, Part, PartKind, Plan, crash, work_arms};
+use das_machines::{Air, Broken, CameLoose, Machine, Part, PartKind, Plan, crash, work_arms};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
-use das_movement::{Legs, Walker, shove};
+use das_movement::{Legs, Rider, Walker, shove};
 use das_net::{Everywhere, announce};
 use das_physics::{Collider, Form, Space as Solids, What, form, layer};
 use das_place::{Extent, Inside, Place, Spot, move_places, seen_from};
@@ -118,6 +118,7 @@ pub fn someone(world: &mut World, place: Entity, at: DVec3, color: Vec3) -> Enti
         Charges::default(),
         Haul::default(),
     ));
+    world.insert(player, Rider::default());
     world.insert(player, das_items::Bag { slots: 12, most: keeper::CARRIES });
     player
 }
@@ -154,6 +155,8 @@ struct Globe<'a> {
     /// Seconds from one noon to the next. 0 for a world that always shows the sun the same side.
     day: f32,
     weather: Option<Climate>,
+    /// Kilograms of air in a cubic metre on the ground.
+    air: f32,
 }
 
 /// Below the station, and behind it.
@@ -167,6 +170,7 @@ const PLANETS: [Globe; 2] = [
         ship: DVec3::Y,
         day: 0.0,
         weather: None,
+        air: 0.35,
     },
     Globe {
         name: "moss",
@@ -177,6 +181,7 @@ const PLANETS: [Globe; 2] = [
         ship: DVec3::Y,
         day: 900.0,
         weather: Some(SHOWERS),
+        air: 1.3,
     },
 ];
 
@@ -220,6 +225,8 @@ fn planet(world: &mut World, space: Entity, what: &Globe, light: Surroundings) -
     let extent = Extent { radius: radius + 150.0 };
     let planet = world.spawn((spot, place, inside, extent, day, Planet {}, Everywhere {}));
     recipe.put(world, planet);
+    // Its sky ends where next to nothing is left.
+    world.insert(planet, Air { density: what.air, ground: radius, thins: SKY / 4.0, ..Air::default() });
     if let Some(climate) = what.weather {
         world.insert(planet, climate);
         world.insert(planet, Pasture {});
@@ -301,6 +308,9 @@ impl Rules for FarreachRules {
             if let Some(arm) = kinds::arm_kind(number) {
                 world.insert(kind, arm);
             }
+            if let Some(wing) = kinds::wing_kind(number) {
+                world.insert(kind, wing);
+            }
         }
         let ember = stars::is_ember(world);
         let light = if ember { ember_light() } else { outside() };
@@ -375,6 +385,7 @@ impl Rules for FarreachRules {
             shove(world, player, &wish, PERSON, seconds);
         }
         work_arms(world, seconds);
+        das_machines::blow(world, seconds);
         step(world, seconds);
         clatter(world);
         break_trees(world);

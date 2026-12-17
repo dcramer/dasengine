@@ -402,6 +402,7 @@ dependencies = [
  "das_entity",
  "das_forces",
  "das_math",
+ "das_net",
  "das_physics",
  "das_place",
 ]

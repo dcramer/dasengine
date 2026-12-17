@@ -3,7 +3,7 @@
 use crate::{Helm, Input, Pilot, bow, kinds, seat};
 use das_entity::{Entity, World};
 use das_forces::{Driven, Mass};
-use das_machines::{Built, Machines};
+use das_machines::{Built, Machines, air_on};
 use das_math::{Quat, Vec3};
 use das_movement::Walker;
 use das_place::{Place, Spot, gravity_at};
@@ -119,6 +119,8 @@ pub fn drive(world: &mut World, ship: Entity, bow: Quat, wish: Vec3, turning: Ve
     let middle = spot.at + spot.turn.turn(mass.middle).wide();
     let pull = back.turn(gravity_at(world, spot.place, middle)).to_array();
     let (more, less) = (power.more.to_array(), power.less.to_array());
+    let air = air_on(world, ship, seconds).unwrap_or_default();
+    let blown = air.force.to_array();
     let force: [f32; 3] = std::array::from_fn(|i| {
         let fast = velocity[i] * wish[i].signum() > FASTEST;
         let wanted = if wish[i].abs() > 0.02 {
@@ -127,11 +129,14 @@ pub fn drive(world: &mut World, ship: Entity, bow: Quat, wish: Vec3, turning: Ve
             // Not harder than stops it in this tick, or it would shake.
             -velocity[i] * mass.kilograms * (1.6_f32).min(1.0 / seconds)
         };
-        (wanted - pull[i] * mass.kilograms).clamp(-less[i], more[i])
+        // Wings carry a part of it. What holds the ship back, engines have to beat only where it should not slow down.
+        let helps = if wish[i].abs() > 0.02 { 0.0 } else { blown[i] };
+        (wanted - pull[i] * mass.kilograms - helps).clamp(-less[i], more[i])
     });
     let missing = (bow.turn(turning) - back.turn(place.spin)).to_array();
-    let inertia = mass.inertia.to_array();
-    let twist: [f32; 3] = std::array::from_fn(|i| (missing[i] * inertia[i] * 6.0).clamp(-TWIST, TWIST));
+    let (inertia, turned) = (mass.inertia.to_array(), air.twist.to_array());
+    let twist: [f32; 3] =
+        std::array::from_fn(|i| (missing[i] * inertia[i] * 6.0 - turned[i]).clamp(-TWIST, TWIST));
     let new = Driven { force: Vec3::from_array(force), twist: Vec3::from_array(twist), ..driven };
     if new != driven {
         world.insert(ship, new);

@@ -635,6 +635,44 @@ fn herds_live_on_the_green_planet_and_run_from_a_charge() {
     assert_eq!(mood(game.seats[0].world()), Some(mood::RUN), "the browser should know that it runs");
 }
 
+#[test]
+fn a_player_tames_an_animal_and_rides_it() {
+    use das_herds::{Animal, Tame};
+    use das_movement::{Saddle, mount_of};
+    let (mut game, _) = on_the_planet(1, MOSS);
+    game.until("a herd is there", 1800, |game| game.host.world.view::<&Animal>().count() >= 5);
+    game.steps(2);
+    let world = &mut game.host.world;
+    let (one, there) = world.view::<(&Spot, &Animal)>().map(|(e, (s, _))| (e, *s)).next().unwrap();
+    let up = there.at.narrow().direction_or(Vec3::Y);
+    let who = game.seats[0].session.me;
+    let beside = there.at + (there.turn.right() * 1.3 + up * 0.3).wide();
+    world.insert(who, Spot { at: beside, turn: there.turn, place: there.place });
+    game.until("the browser sees the saddle", 300, |game| game.seats[0].world().has::<Saddle>(one));
+    game.seats[0].press("KeyF");
+    game.until("they sit on it", 60, |game| mount_of(&game.host.world, who).is_some());
+    let mount = mount_of(&game.host.world, who).unwrap();
+    game.steps(20);
+    assert_eq!(game.host.world.get::<Tame>(mount).map(|tame| tame.by), Some(who));
+    assert_eq!(mount_of(game.seats[0].world(), who), Some(mount), "the browser knows it too");
+    let from = game.host.world.get::<Spot>(mount).unwrap().at;
+    let before = game.seats[0].session.corrections;
+    game.seats[0].hold(&["KeyW"]);
+    game.steps(240);
+    game.seats[0].hold(&[]);
+    let now = game.seats[0].session.corrections;
+    let (wrong, checked) = (now.wrong - before.wrong, now.checked - before.checked);
+    println!("{wrong} of {checked} guesses wrong while riding");
+    assert!(checked > 50 && wrong * 20 <= checked, "{wrong} of {checked} guesses were wrong");
+    let at = |world: &World, who| world.get::<Spot>(who).unwrap().at;
+    let gone = at(&game.host.world, mount).distance(from);
+    assert!(gone > 3.0, "it went only {gone} m");
+    assert!(at(&game.host.world, who).distance(at(&game.host.world, mount)) < 0.6);
+    game.steps(60);
+    game.seats[0].press("KeyF");
+    game.until("they get off", 60, |game| mount_of(&game.host.world, who).is_none());
+}
+
 /// What this program holds in memory, in MB.
 fn memory() -> f64 {
     let about = std::fs::read_to_string("/proc/self/statm").unwrap_or_default();
@@ -872,4 +910,51 @@ fn the_keeper_has_work_and_pays_for_it() {
     FarreachRules::leave(world, me);
     let (record, _) = world.view::<&Away>().next().unwrap();
     assert_eq!(das_items::count(world, record, ITEMS.number("ore").unwrap()), 2);
+}
+
+#[test]
+fn two_players_trade() {
+    use farreach_shared::tale::ITEMS;
+    let mut game = Farreach::new(2);
+    game.steps(60);
+    walk_to(&mut game, 0, DVec3::new(2.0, 0.5, -4.0), 0.3);
+    walk_to(&mut game, 1, DVec3::new(3.0, 0.5, -4.0), 0.6);
+    let who = [0, 1].map(|seat| game.seats[seat].session.me);
+    for (seat, name, count) in [(0, "stone", 12), (1, "plate", 3)] {
+        das_items::give(&mut game.host.world, &ITEMS, who[seat], ITEMS.number(name).unwrap(), count);
+        game.seats[seat].press("KeyI");
+    }
+    game.steps(30);
+    let ask = |game: &mut Farreach, seat: usize, what: &str| {
+        game.seats[seat].controls.asked.push(what.to_owned());
+        game.steps(30);
+    };
+    let page = |game: &Farreach, seat: usize, name: &str| game.seats[seat].page.value(name).to_owned();
+    assert_eq!(page(&game, 0, "can-trade"), "1");
+    ask(&mut game, 0, "trade");
+    assert_eq!((page(&game, 0, "trade-asks"), page(&game, 1, "trade-asked")), ("1".into(), "1".into()));
+    ask(&mut game, 1, "trade");
+    ask(&mut game, 0, "slot 0");
+    ask(&mut game, 1, "slot 0");
+    assert_eq!(page(&game, 1, "gets").trim(), "12 stone");
+    assert_eq!(page(&game, 0, "gets").trim(), page(&game, 1, "gives").trim());
+    ask(&mut game, 0, "agree");
+    assert_eq!(
+        (page(&game, 1, "trade-they"), page(&game, 1, "trade-you")),
+        ("They agree".into(), String::new())
+    );
+    ask(&mut game, 1, "agree");
+    let has = |game: &Farreach, seat: usize, name| {
+        das_items::count(&game.host.world, who[seat], ITEMS.number(name).unwrap())
+    };
+    assert_eq!((has(&game, 0, "stone"), has(&game, 0, "plate")), (0, 3));
+    assert_eq!((has(&game, 1, "stone"), has(&game, 1, "plate")), (12, 0));
+    // One of them walks away in the middle of the next one.
+    ask(&mut game, 0, "trade");
+    ask(&mut game, 1, "trade");
+    assert_eq!(page(&game, 0, "trades"), "1");
+    game.seats[1].press("KeyI");
+    walk_to(&mut game, 1, DVec3::new(8.0, 0.5, -4.0), 0.4);
+    game.steps(30);
+    assert_eq!(page(&game, 0, "trades"), "");
 }

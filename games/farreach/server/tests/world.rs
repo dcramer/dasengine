@@ -54,13 +54,16 @@ fn the_plans_hold_together() {
 fn nothing_moves_until_somebody_does() {
     let mut host = Host::<FarreachRules>::new();
     (0..60).for_each(|_| host.step());
-    let spots =
-        |world: &World| -> Vec<(Entity, Spot)> { world.view::<&Spot>().map(|(e, s)| (e, *s)).collect() };
+    // By entity: the order of a view changes when something gets a component.
+    let spots = |world: &World| -> std::collections::BTreeMap<Entity, Spot> {
+        world.view::<&Spot>().map(|(who, spot)| (who, *spot)).collect()
+    };
     let before = spots(&host.world);
     (0..600).for_each(|_| host.step());
     let after = spots(&host.world);
     assert_eq!(before.len(), after.len(), "something broke by itself");
-    for ((who, a), (_, b)) in before.iter().zip(&after) {
+    for ((who, a), (same, b)) in before.iter().zip(&after) {
+        assert_eq!(who, same, "something else is there now");
         assert!(a.at.distance(b.at) < 0.02 && a.place == b.place, "{who} moved: {a:?} {b:?}");
     }
 }
@@ -118,6 +121,45 @@ fn a_pilot_flies_away_turns_and_stops() {
         (world.get::<Driven>(flight.ship).unwrap(), world.get::<Place>(flight.ship).unwrap());
     assert!(driven.velocity.length() < 0.2 && place.spin.length() < 0.02, "{driven:?} {place:?}");
     assert_eq!(world.get::<Spot>(flight.player).unwrap().place, flight.ship);
+}
+
+#[test]
+fn wings_carry_a_ship_where_there_is_air() {
+    // What the engines push up at 60 metres a second and level, with and without wings.
+    let lifts = |wings: bool| {
+        let mut flight = Flight::new();
+        let world = &mut flight.host.world;
+        let moss = world.view::<&das_machines::Air>().max_by(|a, b| a.1.density.total_cmp(&b.1.density));
+        let (moss, air) = moss.map(|(who, air)| (who, *air)).unwrap();
+        if wings {
+            let free: Vec<Part> = (-30_i16..30)
+                .flat_map(|x| {
+                    (-20_i16..20).map(move |z| Part { kind: kinds::WING, x, y: 1, z, ..Part::default() })
+                })
+                .collect();
+            let count =
+                free.iter().filter(|part| das_machines::build(world, flight.ship, **part).is_ok()).count();
+            println!("{count} wings");
+            assert!(count > 6);
+        }
+        let at = DVec3::new(0.0, f64::from(air.ground) + 120.0, 0.0);
+        let velocity = Vec3::new(0.0, 0.0, -60.0);
+        world.insert(flight.ship, Spot { at, place: moss, ..Spot::default() });
+        world.get_mut::<Place>(flight.ship).unwrap().velocity = velocity;
+        world.insert(flight.ship, Driven { velocity, ..Driven::default() });
+        flight.act(Input { buttons: button::USE, ..Input::default() }, 1);
+        assert!(!flight.host.world.get::<Pilot>(flight.player).unwrap().helm.is_none(), "no helm in reach");
+        flight.act(Input { ahead: 0.6, ..Input::default() }, 90);
+        let world = &flight.host.world;
+        let (driven, spot) =
+            (world.get::<Driven>(flight.ship).unwrap(), world.get::<Spot>(flight.ship).unwrap());
+        println!("wings {wings}: {driven:?} at {:.1} m", spot.at.length() - f64::from(air.ground));
+        let up = spot.turn.inverse().turn(driven.velocity).y;
+        assert!(up.abs() < 0.5, "it climbs with {up} m/s");
+        driven.force.y
+    };
+    let (without, with) = (lifts(false), lifts(true));
+    assert!(without > 0.0 && with < without * 0.75, "{with} N with wings, and {without} N without");
 }
 
 #[test]

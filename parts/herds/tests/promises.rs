@@ -1,7 +1,7 @@
 //! Tests behind the promises in trust.toml.
 
 use das_entity::{Entity, World};
-use das_herds::{Animal, Herd, Mind, Species, found, live, mood, settle, startle};
+use das_herds::{Animal, Herd, Mind, Species, found, live, mood, settle, startle, tame};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker};
 use das_physics::Collider;
@@ -214,4 +214,25 @@ fn budget_400_running_animals() {
     times.sort_by(f64::total_cmp);
     println!("{} running animals: {:.2} ms, slowest {:.2}", animals(&world).len(), times[150], times[299]);
     assert!(times[150] < 2.0, "{:.2} ms", times[150]);
+}
+
+#[test]
+fn a_tame_one_follows_its_person_and_goes_when_they_are_gone() {
+    let (mut world, place) = meadow();
+    herd_at(&mut world, place, DVec3::ZERO);
+    let who = someone(&mut world, place, DVec3::new(-60.0, 0.0, 0.0));
+    let one = world.view::<&Animal>().map(|(one, _)| one).next().unwrap();
+    tame(&mut world, one, who);
+    // Its person comes no nearer than the herd likes, and it runs over to them.
+    run(&mut world, &[who], 900);
+    let far = |world: &World| world.get::<Spot>(one).unwrap().at.distance(world.get::<Spot>(who).unwrap().at);
+    assert!(far(&world) < 5.0, "it is {} m away", far(&world));
+    assert_eq!(world.get::<Animal>(one).unwrap().mood, mood::GRAZE);
+    run(&mut world, &[who], 300);
+    assert!(far(&world) > 0.7 && far(&world) < 5.0);
+    let others = world.view::<&Mind>().count();
+    world.despawn(who);
+    run(&mut world, &[], 30);
+    assert!(!world.is_alive(one), "nobody's animal stays for ever");
+    assert_eq!(world.view::<&Mind>().count(), others);
 }

@@ -18,6 +18,17 @@ Saved worlds hold the numbers of items, so a number never gets another meaning.
 - `make` takes what is needed at once, and `work` says what is ready. Call `work` once each tick. `cancel` gives everything back.
 - **Call `cancel` before you keep the bag of a player who leaves.** Else what they were making is lost.
 
+## Trading
+
+Two people swap things, and either everything changes hands or nothing does.
+
+1. `ask(world, who, other)` asks, and the same call from the other side says yes. Your game decides who is near enough.
+2. `offer(world, who, slot, count)` puts something on the table. It stays in the bag, and both see it: `Offer` is what somebody gives, `Offered` what they get.
+3. `agree(world, catalog, who, version)` says yes to what is on the table. Any change takes back both answers, and an old `version` is refused, so nobody can swap the goods in the last moment.
+4. Call `watch` in each tick. It ends trades with people who walked away, and takes back what was used up meanwhile.
+
+`carry_out` in `games/farreach/server/src/keeper.rs` has all of them.
+
 ## Values that add up
 
 `das_bonuses::value` works out a number from what it is at first and every bonus on it:

@@ -83,6 +83,13 @@ component! {
         spare_b: u16 = 0,
     }
 
+    /// What air or water does to something in this tick, in newtons and newton metres along its own axes. A rule writes it
+    /// before [`step`] or [`glide`], on each side for itself.
+    pub struct Blown {
+        force: Vec3 = Vec3::ZERO,
+        twist: Vec3 = Vec3::ZERO,
+    }
+
     /// A force where something touches, kept for the next tick. A list that belongs to what is held.
     pub struct Grip {
         other: Entity = Entity::NONE,
@@ -175,6 +182,7 @@ pub fn register(world: &mut World) {
     world.register::<Mass>();
     world.register::<Moving>();
     world.register::<Driven>();
+    world.register::<Blown>();
     world.register::<Joint>();
     world.register::<Strain>();
     world.register_list::<Grip>();

@@ -11,8 +11,8 @@ use das_net::{announce, announce_to};
 use das_physics::{Space, What, layer};
 use das_place::{Spot, seen_from};
 use farreach_shared::{
-    Asked, Boom, Dug, FAR, Haul, Noise, Note, Pilot, REACH, SuitLamp, WOOD, arm_ahead, button, noise, sight,
-    why,
+    Asked, Boom, Dug, FAR, Haul, Mounts, Noise, Note, Pilot, REACH, SuitLamp, WOOD, arm_ahead, button, noise,
+    sight, why,
 };
 
 /// Ticks between two charges.
@@ -21,6 +21,9 @@ const RELOAD: u32 = 45;
 const BLAST: f32 = 3.2;
 
 pub fn carry_out(world: &mut World) {
+    for Mounts { player, mount } in world.hear::<Mounts>() {
+        das_movement::get_on(world, player, mount);
+    }
     for asked in world.hear::<Asked>() {
         let on = |button: u32| asked.buttons & button != 0;
         if on(button::HOME) {
@@ -191,6 +194,7 @@ fn go_home(world: &mut World, player: Entity) {
     let station = world.only::<Station>().unwrap_or(Entity::NONE);
     let mut random = Random::for_each_of(5, u64::from(world.tick), player.to_bits());
     let at = start(&mut random);
+    das_movement::let_go(world, player);
     world.insert(player, Pilot::default());
     world.insert(player, Walker::default());
     world.insert(player, Spot { at, place: station, ..Spot::default() });

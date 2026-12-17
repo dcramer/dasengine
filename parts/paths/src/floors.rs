@@ -26,10 +26,10 @@ pub struct Traveller {
 
 /// A floor someone fits on.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Level {
+pub(crate) struct Level {
     high: f32,
     /// Free height above it.
-    room: f32,
+    pub(crate) room: f32,
     /// How high the wall next to it goes without a hole, towards +X, +Z, -X and -Z.
     walls: [f32; 4],
 }
@@ -43,15 +43,15 @@ struct Solid {
 
 /// The floors of one place.
 #[derive(Debug)]
-struct Map {
-    area: Walkable,
-    wide: usize,
-    deep: usize,
+pub(crate) struct Map {
+    pub(crate) area: Walkable,
+    pub(crate) wide: usize,
+    pub(crate) deep: usize,
     columns: Vec<Vec<Level>>,
     /// All of `columns` one after another, which is much faster to search.
-    levels: Vec<Level>,
+    pub(crate) levels: Vec<Level>,
     /// The column of each level.
-    column_of: Vec<u32>,
+    pub(crate) column_of: Vec<u32>,
     /// Where each column starts in `levels`, and where the last one ends.
     starts: Vec<u32>,
     /// By slot, with the refresh that last saw each.
@@ -62,11 +62,11 @@ struct Map {
 /// A map of every floor in every [`Walkable`] place. Get it with `world.derived::<Floors>()`.
 #[derive(Debug, Default)]
 pub struct Floors {
-    maps: BTreeMap<Entity, Map>,
+    pub(crate) maps: BTreeMap<Entity, Map>,
 }
 
 /// One level of one column, as its place in the flat list.
-type Node = u32;
+pub(crate) type Node = u32;
 /// No node before this one.
 const NOWHERE: Node = Node::MAX;
 
@@ -160,7 +160,7 @@ impl Map {
         self.starts[self.columns.len()] = self.levels.len() as u32;
     }
 
-    fn nodes(&self, column: usize) -> std::ops::Range<Node> {
+    pub(crate) fn nodes(&self, column: usize) -> std::ops::Range<Node> {
         self.starts[column]..self.starts[column + 1]
     }
 
@@ -172,7 +172,7 @@ impl Map {
         (along(x, self.area.low.x, self.wide), along(z, self.area.low.z, self.deep))
     }
 
-    fn point(&self, node: Node) -> Vec3 {
+    pub(crate) fn point(&self, node: Node) -> Vec3 {
         let at = self.point_of_column(self.column_of[node as usize] as usize);
         Vec3::new(at.x, self.levels[node as usize].high, at.z)
     }
@@ -236,7 +236,7 @@ impl Map {
     }
 
     /// The floor nearest to a point, looking a few columns around.
-    fn nearest(&self, at: Vec3) -> Option<Node> {
+    pub(crate) fn nearest(&self, at: Vec3) -> Option<Node> {
         let (x, z) = self.column(at.x, at.z);
         let mut best: Option<(f32, Node)> = None;
         for reach in 0..6_usize {
@@ -277,7 +277,7 @@ impl Map {
         }
     }
 
-    fn neighbours(&self, node: Node, traveller: Traveller, mut visit: impl FnMut(Node, f32)) {
+    pub(crate) fn neighbours(&self, node: Node, traveller: Traveller, mut visit: impl FnMut(Node, f32)) {
         let column = self.column_of[node as usize] as usize;
         let (x, z) = ((column % self.wide) as isize, (column / self.wide) as isize);
         let here = self.levels[node as usize];
@@ -296,11 +296,12 @@ impl Map {
                     visit(next, self.area.cell + cost);
                 }
             }
-            // Nobody fits right next to a wall, so what is on top of it is one column further.
-            if traveller.climbs && !open[index] {
+            // Nobody fits right next to a wall, so what is on top of it, or at its foot, is one column further.
+            if !open[index] && (traveller.climbs || here.walls[index] == 0.0) {
                 for next in at(x + dx * 2, z + dz * 2).unwrap_or_default() {
                     let there = self.levels[next as usize];
                     if !is_level(&there)
+                        && (traveller.climbs || there.high < here.high)
                         && let Some(cost) = self.step(here, there, index, traveller)
                     {
                         visit(next, self.area.cell * 2.0 + cost);

@@ -32,6 +32,7 @@
   .fr .talk button, .fr .bag button { display: block; width: 100%; margin-top: 6px; padding: 9px 12px; text-align: left; font: inherit; color: inherit; background: #1b2831; border: 1px solid #ffffff1f; border-radius: 4px; cursor: pointer; }
   .fr .talk button:hover, .fr .bag button:hover, .fr button:focus-visible { border-color: #8fd0ff; outline: none; }
   .fr .bag h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; } .fr .bag h2 small { opacity: .7; font-weight: 400; margin-left: 8px; } .fr .bag * + h2 { margin-top: 18px; }
+  .fr .trade .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .fr .trade .sides span { display: block; } .fr .trade i { color: #ffd34d; font-style: normal; }
   .fr .bag .slots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .fr .bag .slots button { position: relative; height: 66px; margin: 0; padding: 6px; font-size: 12px; }
   .fr .bag .slots b { position: absolute; right: 7px; bottom: 5px; font-size: 16px; }
@@ -66,6 +67,8 @@
   <div class="middle">
     <div data-show="can-talk"><kbd data-text="key sit"></kbd>talk to the keeper</div>
     <div data-show="can-move"><kbd data-text="key sit"></kbd>move it</div>
+    <div data-show="can-ride"><kbd data-text="key sit"></kbd>ride it</div>
+    <div data-show="rides"><kbd data-text="key sit"></kbd>get off</div>
     <div data-show="can-sit"><kbd data-text="key sit"></kbd>fly this ship</div>
     <div data-show="jump" data-text="jump"></div>
     <div data-show="note" data-text="note"></div>
@@ -78,6 +81,13 @@
   <div class="bag" data-show="bag-open">
     <h2>Bag <small data-text="carries"></small></h2>
     <div class="slots" data-list="slots"><template><button data-field-do="2" data-field-mark="3"><b data-field="1"></b><span data-field="0"></span></button></template></div>
+    <button data-show="can-trade" data-do="trade">Ask the person next to you to trade</button>
+    <div data-show="trade-asks"><h2>Trade <small>You have asked. They have to say yes</small></h2><button data-do="no-trade">Never mind</button></div>
+    <div data-show="trade-asked"><h2>Trade <small>The person next to you wants to trade</small></h2><button data-do="trade">Yes</button><button data-do="no-trade">No</button></div>
+    <div class="trade" data-show="trades"><h2>Trade <small>Click what is in your bag to offer it</small></h2>
+      <div class="sides"><div><b>You give</b><div data-list="gives"><template><span data-field="0"></span></template></div><i data-text="trade-you"></i></div>
+        <div><b>You get</b><div data-list="gets"><template><span data-field="0"></span></template></div><i data-text="trade-they"></i></div></div>
+      <button data-do="agree">Agree</button><button data-do="no-trade">Stop</button></div>
     <h2>At the keeper's bench</h2>
     <div data-list="recipes"><template><button data-field-do="2" data-field-mark="3"><b data-field="0"></b> from <span data-field="1"></span></button></template></div>
   </div>

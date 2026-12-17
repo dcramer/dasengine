@@ -12,12 +12,16 @@
 //! Anything can have a [`Bag`]: a player, a chest, a ship. Only its owner is told what is in it. For a chest that somebody has
 //! open, that is whoever `OwnedBy` names. Their browser keeps what it was told after they closed it, but hears nothing new. All of this belongs on the server, because a browser that guessed it could show
 //! things that nobody has.
+//!
+//! Two people can [`ask`] each other to swap things. See [`Trade`].
 
 mod catalog;
 mod make;
+mod swap;
 
 pub use catalog::{Catalog, Item, Recipe};
 pub use make::{Made, cancel, make, work};
+pub use swap::{Offer, Offered, Trade, agree, ask, leave, offer, trade, watch};
 
 use das_entity::{Entity, World, component};
 
@@ -54,6 +58,7 @@ pub fn register(world: &mut World) {
     world.register::<Bag>();
     world.register::<Making>();
     world.register_list::<Slot>();
+    swap::register(world);
 }
 
 /// Why something with items did not happen. Its text is for the player.
@@ -67,6 +72,8 @@ pub enum Why {
     WrongPlace,
     Busy,
     Unknown,
+    NoTrade,
+    Changed,
 }
 
 impl std::fmt::Display for Why {
@@ -80,6 +87,8 @@ impl std::fmt::Display for Why {
             Self::WrongPlace => "That cannot be made here",
             Self::Busy => "Something else is being made",
             Self::Unknown => "There is no such thing",
+            Self::NoTrade => "Nobody is trading",
+            Self::Changed => "The offer has changed",
         })
     }
 }

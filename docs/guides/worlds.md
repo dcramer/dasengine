@@ -53,6 +53,10 @@ Each begins with a page about what it needs and what you call in each tick. Read
 2. `das_x::prepare(world)` in `Game::prepare`, if it has one.
 3. A call in `Rules::tick`.
 
+### Is the map any good?
+
+`Floors::survey` in `parts/paths` looks over a whole map and says what nobody can reach, where people fall in and cannot get out, and how far each walk is. `Floors::sights` finds the spots from which somebody sees very far. Put it in a test, as `the_map_is_fair_and_every_room_can_be_reached` in `games/lowlight/server/tests/matches.rs` does, and into `Rules::answer`, so that `cargo das ask map` prints it for the running game.
+
 ### Pistons and rotors
 
 Any kind of part can push or turn whatever is built on its end. Give its `PartKind` entity an `ArmKind` as well:
@@ -67,6 +71,20 @@ ROTOR => Some(ArmKind { moves: joint::HINGE, high: 0.0, speed: 0.9, power: 60_00
 3. `send(world, arm, goal)` says where to go: metres for a piston, and how fast for a rotor without limits. `reach_of` says where it is.
 
 An arm that has to push too much stops, and one that is pulled too hard breaks. If the machine breaks apart, an arm stays with its own piece. `fit` and `use_arm` in `games/farreach/server/src/ships.rs` show all of it.
+
+### Air and wings
+
+A place with `Air` slows down whatever flies in it, and wings carry there:
+
+```rust games/farreach/server/src/lib.rs
+world.insert(planet, Air { density: what.air, ground: radius, thins: SKY / 4.0, ..Air::default() });
+```
+
+1. Give the `PartKind` entity of a wing a `WingKind` as well. Its `area` can be larger than the part is, so that small wings carry heavy ships.
+2. Call `das_machines::blow` before `das_forces::step` on the server, and before `glide` in `Game::guess`.
+3. An autopilot asks `air_on` what the air does to its ship, or it climbs when the wings carry. `fly::drive` in Farreach does so.
+
+How much a machine is held back depends on how broad it is from each side. A wing stalls when it is tipped too far. A glider needs a small tail that is tipped down a little, or it dives. `parts/machines/tests/air.rs` has one that flies.
 
 ## A planet
 
@@ -135,6 +153,26 @@ and this in `show`:
 ```rust games/farreach/client/src/lib.rs
 self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
 ```
+
+## Animals to ride
+
+`das_herds` brings herds to where people are. Anything with a `Walker` and `Legs` can also be ridden:
+
+1. Give people a `Rider`, and the animal a `Saddle` that says where the rider sits.
+2. In `Game::act`, call `get_off` when the player asks, or tell the server what they want to get on. `saddle_near` finds it. Only the server calls `get_on`.
+3. Call `ride` first, and `walk` only if it returns false:
+
+```rust games/farreach/shared/src/lib.rs
+if !das_movement::ride(world, player, &wish, seconds) {
+    walk(world, player, &wish, seconds);
+    world.tell(Walked { player, wish });
+}
+```
+
+4. On the server, call `own_what_is_ridden` in every tick. Then the rider's browser guesses the ride, and it answers at once.
+5. Also there, call `das_herds::tame` for whoever got on. The animal leaves its herd and comes along when they walk away. It is gone soon after they are.
+
+A rule that puts a rider somewhere else calls `let_go` first. In Farreach, people who keep low are not noticed, so that they can get close.
 
 ## Limits today
 

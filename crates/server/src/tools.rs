@@ -18,6 +18,7 @@ look e12                          every field of one thing
 look near e12 [metres]            what is around it, nearest first
 look with Walker [Lamp ...]       everything that has these components
 look why e12 [topic]              why it does what it does, now and before
+ask map                             something only this game can answer. 'ask' lists what there is
 edit e12 Spot.at=1,2,3 ...      change fields. All of them, or none
 edit e12 +Lamp  |  edit e12 -Lamp add or remove a component
 edit new Spot.at=0,1,0 ...      make something. 'edit new like e12 ...' copies first
@@ -511,6 +512,7 @@ impl Tools {
                 };
                 answer.map(|text| format!("tick {}: {text}", host.world.tick))
             }
+            Some("ask") => R::answer(&host.world, &words[1..]),
             Some("edit") => self.edit(host, &words[1..]),
             Some("time") => self.time(host, &words[1..]),
             Some("cost") => host.usage.told(&words[1..]),

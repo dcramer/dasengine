@@ -1,0 +1,9 @@
+# A piece of a wing, two metres wide and one deep. Its front is at -z. Several beside each other make one wing.
+fine 0.02
+paint skin 0.62 0.64 0.66 rough 0.38 metal 0.2 material panels
+paint edge 0.20 0.21 0.23 rough 0.45 metal 0.5 material hull
+bone root at 0 0 0
+box root skin at 0 0.01 0.02 size 2.0 0.15 0.80 round 0.05
+box root skin at 0 0.03 -0.14 size 2.0 0.21 0.46 round 0.09
+box root edge at 0 0.02 -0.40 size 2.0 0.13 0.18 round 0.06
+box root edge at 0 0.0 0.44 size 1.9 0.05 0.12 round 0.02

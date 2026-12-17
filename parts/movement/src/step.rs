@@ -1,4 +1,8 @@
-use crate::{Legs, STEEPEST_LOOK, Walker, Wish, step_across};
+use crate::{
+    Legs, STEEPEST_LOOK, Walker, Wish,
+    ride::{height_with_rider, rider_of},
+    step_across,
+};
 use das_entity::{Entity, World, ask_all};
 use das_math::{DVec3, Quat, Vec3, cos};
 use das_physics::{Form, Near, SKIN, Space, What, layer, water_flow, water_over};
@@ -113,7 +117,9 @@ fn step(world: &World, space: &Space, who: Entity, wish: &Wish, seconds: f32) ->
 }
 
 fn parts(world: &World, who: Entity) -> Option<(Spot, Walker, Legs)> {
-    Some((*world.get::<Spot>(who)?, *world.get::<Walker>(who)?, *world.get::<Legs>(who)?))
+    let mut legs = *world.get::<Legs>(who)?;
+    legs.height = height_with_rider(world, who, legs.height);
+    Some((*world.get::<Spot>(who)?, *world.get::<Walker>(who)?, legs))
 }
 
 impl Body<'_> {
@@ -123,11 +129,13 @@ impl Body<'_> {
         let around = Spot { at: self.middle, turn: self.turn, place };
         let reach = self.half.max(self.legs.radius) + 12.0 * world.ahead as f32 * self.seconds;
         let others = space.near(world, &around, reach, What::layers(layer::BODY).but(who));
+        // Whoever sits on us is not in our way.
+        let rider = rider_of(world, who);
         let mut shove = Vec3::ZERO;
         // A browser knows where others were a moment ago, and works out where they are by now.
         let ahead = world.ahead as f32 * self.seconds;
         for (other, _) in others.gaps(self.form, self.turn, self.middle, 12.0 * ahead) {
-            let Some(theirs) = world.get::<Spot>(other) else { continue };
+            let Some(theirs) = world.get::<Spot>(other).filter(|_| rider != Some(other)) else { continue };
             let moved = world.get::<Walker>(other).map_or(Vec3::ZERO, |walker| walker.velocity * ahead);
             let gap = others.gap(other, self.form, self.turn, self.middle - moved.wide());
             let Some(gap) = gap.filter(|gap| gap.distance < 0.0) else { continue };

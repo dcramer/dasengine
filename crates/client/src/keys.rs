@@ -30,7 +30,7 @@ pub struct Keys {
 }
 
 /// Keys that have a name of their own for the player.
-const SAID: [(&str, &str); 35] = [
+const SAID: [(&str, &str); 37] = [
     ("Mouse0", "Left click"),
     ("Mouse1", "Middle click"),
     ("Mouse2", "Right click"),
@@ -65,6 +65,8 @@ const SAID: [(&str, &str); 35] = [
     ("StickRight", "Left stick right"),
     ("Minus", "-"),
     ("Equal", "="),
+    ("BracketLeft", "["),
+    ("BracketRight", "]"),
     ("Backquote", "`"),
 ];
 

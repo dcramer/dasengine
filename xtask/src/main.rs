@@ -26,7 +26,7 @@ cargo das play lowlight 7000 worlds=4    the same with several worlds, each with
 cargo das play farreach 7000 near=sol,ember   one world over several servers, at ports 7000, 7001 and so on
 cargo das release rooms                  put all that a server needs to run a game into releases/rooms
 cargo das worlds                         list them. To reach the second: cargo das @2 look
-cargo das look | edit | time | help     look at the running game and change it. DAS_PORT picks another port
+cargo das look | ask | edit | time | help   look at the running game and change it. DAS_PORT picks another port
 cargo das shot e12                      draw the running world from four sides of e12, without a browser
 cargo das shot model=path/to/a.model    draw a model from four sides. No game needs to run
 cargo das shot ground=path/to/a.ground  draw ground from a recipe: standing, from a hill, from high up and from space
@@ -74,7 +74,7 @@ fn main() -> ExitCode {
             }
             true
         }
-        Some("look" | "edit" | "time" | "cost" | "stop" | "worlds") => {
+        Some("look" | "ask" | "edit" | "time" | "cost" | "stop" | "worlds") => {
             done(play::command(port(), &args.join(" ")))
         }
         Some(world) if world.starts_with('@') => done(play::command(port(), &args.join(" "))),

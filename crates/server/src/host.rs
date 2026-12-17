@@ -62,6 +62,15 @@ pub trait Rules: 'static {
     /// Brings a world up to date that was kept by an older version of the rules. A copy of it is safe on disk.
     fn upgrade(_world: &mut World, _from: u32) {}
 
+    /// Answers `cargo das ask ...`: questions about this game that the engine cannot answer, such as whether its map is
+    /// fair. The world stays as it is. If something has to be worked out, do it in a copy.
+    ///
+    /// # Errors
+    /// For words that mean nothing. Say which do.
+    fn answer(_world: &World, _words: &[String]) -> Result<String, String> {
+        Err("this game has no answers of its own. They would be in Rules::answer".to_owned())
+    }
+
     /// Everything that happens in one tick, after the players have acted.
     fn tick(world: &mut World, seconds: f32);
 

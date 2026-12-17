@@ -1,7 +1,7 @@
 //! One tick for everything that has a mass.
 
 use crate::{
-    Broke, Bump, Driven, Grip, Joint, Mass, Moving, SLEEPS_AFTER, Strain,
+    Blown, Broke, Bump, Driven, Grip, Joint, Mass, Moving, SLEEPS_AFTER, Strain,
     hold::{Bars, End, bars, strain},
     meet::{Meeting, Owner, carried, contact, meetings, owner},
     solve::{Bar, Contact, Rows, STEPS, Solid, solve},
@@ -253,6 +253,10 @@ impl Run<'_> {
             moving.spin += weight.loose.of(spot.turn.turn(driven.twist)) * self.seconds;
             moving.still_for = 0.0;
         }
+        if let Some(blown) = world.get::<Blown>(who) {
+            moving.velocity += spot.turn.turn(blown.force) * (weight.lightness * self.seconds);
+            moving.spin += weight.loose.of(spot.turn.turn(blown.twist)) * self.seconds;
+        }
         if moving.is_asleep() || self.guesses {
             moving.still_for = 0.0;
         }
@@ -435,12 +439,30 @@ impl Run<'_> {
 
     fn finish(&mut self, contacts: &[Contact], touching: &[Touching], parts: &Bars, held: &[Held]) {
         let tick = self.world.tick;
+        let mut touched = vec![false; self.solids.len()];
+        for contact in contacts {
+            if contact.points[..contact.count].iter().any(|point| point.given > 0.0) {
+                (touched[contact.a], touched[contact.b]) = (true, true);
+            }
+        }
+        // What a joint holds goes where the other end lets it, and a browser does not know that either.
+        for joint in held {
+            for who in [joint.settings.a, joint.settings.b] {
+                if let Some(index) = self.known.get(&who) {
+                    touched[self.movers[*index].solid] = true;
+                }
+            }
+        }
         // A group sleeps when all of it has been still for long enough.
         let mut least = vec![f32::MAX; self.movers.len()];
         for index in 0..self.movers.len() {
             let (solid, mass) = (&self.solids[self.movers[index].solid], &self.movers[index].mass);
             let reach = if mass.upright { 0.0 } else { 0.5 };
             let still = solid.velocity.length() < STILL && solid.spin.length() * reach < STILL;
+            // Wind takes a while to move what floats freely, and it must not fall asleep before that.
+            let drifts = !touched[self.movers[index].solid]
+                && self.world.get::<Blown>(self.movers[index].who).is_some_and(|b| b.force != Vec3::ZERO);
+            let still = still && !drifts;
             let mover = &mut self.movers[index];
             mover.moving.still_for = if still { mover.moving.still_for + self.seconds } else { 0.0 };
             let still_for = mover.moving.still_for;
@@ -473,20 +495,6 @@ impl Run<'_> {
         self.hold_each_other(&sleeps, contacts, touching, &mut grips);
         for (index, sleeps) in sleeps.into_iter().enumerate() {
             self.settle(index, sleeps, tick);
-        }
-        let mut touched = vec![false; self.solids.len()];
-        for contact in contacts {
-            if contact.points[..contact.count].iter().any(|point| point.given > 0.0) {
-                (touched[contact.a], touched[contact.b]) = (true, true);
-            }
-        }
-        // What a joint holds goes where the other end lets it, and a browser does not know that either.
-        for joint in held {
-            for who in [joint.settings.a, joint.settings.b] {
-                if let Some(index) = self.known.get(&who) {
-                    touched[self.movers[*index].solid] = true;
-                }
-            }
         }
         for mover in &self.movers {
             let now = grips.remove(&mover.who).unwrap_or_default();

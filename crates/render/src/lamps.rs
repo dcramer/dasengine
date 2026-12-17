@@ -63,7 +63,15 @@ pub fn place_stamp(at: DVec3) -> u64 {
 impl Lamps {
     /// Gives the most important lamps a place, and finds which maps are out of date. Returns the place of each
     /// light, or `None` for no shadows.
-    pub fn plan(&mut self, lights: &[Light], things: &[Thing], eye: DVec3) -> (Vec<Option<u32>>, Vec<Job>) {
+    ///
+    /// `woods` are lists of copies: where they are, how far they reach, and their stamp.
+    pub fn plan(
+        &mut self,
+        lights: &[Light],
+        things: &[Thing],
+        woods: &[(Vec3, f32, u64)],
+        eye: DVec3,
+    ) -> (Vec<Option<u32>>, Vec<Job>) {
         self.slots.resize(MOST, Slot::default());
         let mut wanted: Vec<usize> = (0..lights.len())
             .filter(|i| lights[*i].shadows && lights[*i].id != 0 && lights[*i].strength > 0.0)
@@ -97,6 +105,11 @@ impl Lamps {
                 .collect();
             let own = stirred(place_stamp(eye + light.at.wide()), u64::from(light.reach.to_bits()));
             let own = if light.cone < 3.2 { stirred(own, place_stamp(light.way.wide())) } else { own };
+            let woods = woods.iter().filter(|(at, reach, _)| {
+                let reach = light.reach + reach;
+                (*at - light.at).length_squared() < reach * reach
+            });
+            let own = woods.fold(own, |sum, (_, _, stamp)| stirred(sum, *stamp));
             let stamp = near.iter().fold(own, |sum, t| sum.wrapping_add(things[*t as usize].stamp)).max(1);
             let state = &mut self.slots[slot as usize];
             state.lamp = light.id;
@@ -188,7 +201,7 @@ mod tests {
         for picture in 1..400_u64 {
             let crowd: Vec<Thing> =
                 (0..600).map(|i| someone(Vec3::new((i / 4) as f32, 0.0, (i % 4) as f32), picture)).collect();
-            let (places, jobs) = lamps.plan(&lights, &crowd, DVec3::ZERO);
+            let (places, jobs) = lamps.plan(&lights, &crowd, &[], DVec3::ZERO);
             let mut now: Vec<usize> = jobs.iter().map(|job| job.light).collect();
             now.dedup();
             let near =
@@ -217,7 +230,10 @@ mod tests {
         let crowd: Vec<Thing> = (0..900).map(|i| someone(Vec3::new((i % 9) as f32, -2.0, 0.0), 1)).collect();
         let mut lamps = Lamps::default();
         // More than may be drawn, but nobody else needs it.
-        assert_eq!(lamps.plan(&light, &crowd, DVec3::ZERO).1.len(), 6);
-        assert!(lamps.plan(&light, &crowd, DVec3::ZERO).1.is_empty());
+        let far = (Vec3::new(90.0, 0.0, 0.0), 20.0, 5);
+        let wood = |stamp| [(Vec3::new(12.0, 0.0, 0.0), 5.0, stamp), far];
+        assert_eq!(lamps.plan(&light, &crowd, &wood(1), DVec3::ZERO).1.len(), 6);
+        assert!(lamps.plan(&light, &crowd, &wood(1), DVec3::ZERO).1.is_empty());
+        assert_eq!(lamps.plan(&light, &crowd, &wood(2), DVec3::ZERO).1.len(), 6, "a tree fell");
     }
 }

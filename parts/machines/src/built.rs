@@ -7,7 +7,10 @@ use das_forces::Mass;
 use das_math::{Quat, Vec3};
 use das_physics::{Solid, form};
 use das_place::Extent;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::OnceLock,
+};
 
 /// Cells along the side of one block of cells.
 pub const SIDE: i32 = 16;
@@ -62,6 +65,8 @@ pub struct Built {
     /// The corners of the box around it, along its own axes.
     pub low: Vec3,
     pub high: Vec3,
+    /// See [`sides`](Self::sides). Worked out when somebody asks.
+    sides: OnceLock<[(f32, Vec3); 3]>,
 }
 
 /// Every machine. Get it with `world.derived::<Machines>()`.
@@ -147,6 +152,31 @@ impl Built {
     /// The cell that a point is in, along the axes of the machine.
     pub fn cell_at(&self, at: Vec3) -> [i32; 3] {
         at.to_array().map(|part| (part / self.cell).floor() as i32)
+    }
+
+    /// How large it looks along each of its axes, in square metres, and the middle of what is seen from there.
+    pub fn sides(&self) -> [(f32, Vec3); 3] {
+        *self.sides.get_or_init(|| {
+            let mut seen = [(); 3].map(|()| BTreeSet::new());
+            for (place, block) in &self.blocks {
+                for (slot, _) in block.cells.iter().enumerate().filter(|(_, id)| **id != 0) {
+                    let slot = slot as i32;
+                    let inside = [slot / (SIDE * SIDE), slot / SIDE % SIDE, slot % SIDE];
+                    let cell: [i32; 3] = std::array::from_fn(|i| place[i] * SIDE + inside[i]);
+                    for (axis, seen) in seen.iter_mut().enumerate() {
+                        seen.insert((cell[(axis + 1) % 3], cell[(axis + 2) % 3]));
+                    }
+                }
+            }
+            std::array::from_fn(|axis| {
+                let count = seen[axis].len().max(1) as f32;
+                let sum = seen[axis].iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + *x as f32, b + *y as f32));
+                let mut middle = self.middle.to_array();
+                middle[(axis + 1) % 3] = (sum.0 / count + 0.5) * self.cell;
+                middle[(axis + 2) % 3] = (sum.1 / count + 0.5) * self.cell;
+                (seen[axis].len() as f32 * self.cell * self.cell, Vec3::from_array(middle))
+            })
+        })
     }
 
     /// Its blocks of [`SIDE`] cells along each side that are not empty, and where each is. For drawing.
@@ -254,6 +284,7 @@ impl Built {
         self.parts = parts.to_vec();
         self.missing = parts.iter().filter(|part| part.id == 0).count() as u32;
         self.weigh(kinds);
+        self.sides = OnceLock::new();
         for place in dirty {
             if self.blocks.get(&place).is_some_and(|block| block.used == 0) {
                 self.blocks.remove(&place);

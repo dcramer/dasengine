@@ -2,7 +2,7 @@
 
 use das_forces::joint;
 use das_game::material;
-use das_machines::{ArmKind, HOLLOW, PartKind, side};
+use das_machines::{ArmKind, HOLLOW, PartKind, WingKind, side};
 use das_math::Vec3;
 use das_physics::form;
 
@@ -34,6 +34,7 @@ pub const LAMP: u16 = 8;
 pub const WINDOW: u16 = 9;
 pub const PISTON: u16 = 10;
 pub const ROTOR: u16 = 11;
+pub const WING: u16 = 12;
 
 const PLAIN: Kind = Kind {
     name: "",
@@ -51,7 +52,7 @@ const PLAIN: Kind = Kind {
 };
 
 /// By number, from 1.
-pub const KINDS: [Kind; 11] = [
+pub const KINDS: [Kind; 12] = [
     Kind { name: "block", about: "Half a metre of hull. Fits anywhere", ..PLAIN },
     Kind {
         name: "floor",
@@ -163,6 +164,16 @@ pub const KINDS: [Kind; 11] = [
         painted: false,
         ..PLAIN
     },
+    Kind {
+        name: "wing",
+        about: "Carries a fast ship where there is air. Its long sides go left and right",
+        size: [4, 1, 2],
+        kilograms: 150.0,
+        strength: 220.0,
+        roughness: 0.4,
+        metal: 0.2,
+        ..PLAIN
+    },
 ];
 
 pub fn kind(number: u16) -> Option<&'static Kind> {
@@ -194,6 +205,11 @@ pub fn arm_kind(number: u16) -> Option<ArmKind> {
         ROTOR => Some(ArmKind { moves: joint::HINGE, high: 0.0, speed: 0.9, power: 60_000.0, ..arm }),
         _ => None,
     }
+}
+
+/// What carries. Larger than it looks, so that a ship does not need wings as long as those of an airliner.
+pub fn wing_kind(number: u16) -> Option<WingKind> {
+    (number == WING).then_some(WingKind { area: 9.0, tipped: 0.04 })
 }
 
 /// The colours that a builder can choose from.

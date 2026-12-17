@@ -1409,7 +1409,7 @@ struct Plan {
     runs: Vec<Run>,
     /// What can be seen through, the furthest first.
     clear_runs: Vec<Run>,
-    lamp_runs: Vec<(u32, Vec<Run>)>,
+    lamp_runs: Vec<(u32, Vec<CopyRun>, Vec<Run>)>,
     /// For each layer of the maps from the sun. The last one is from above, for rain.
     sun_runs: Vec<(usize, Vec<Run>)>,
     copies: Vec<CopyRun>,
@@ -1670,7 +1670,16 @@ impl Renderer {
     fn prepare(&mut self, scene: &Scene) -> Plan {
         let things = self.pack_things(scene);
         let lights: Vec<Light> = important(&scene.lights);
-        let (places, jobs) = self.lamps.plan(&lights, &things, scene.eye.at);
+        let is_there = |mesh: MeshId| find(&self.models, &self.made, mesh).is_some();
+        let woods = scene.copies.iter().filter(|copies| copies.kinds.iter().any(|kind| kind.casts));
+        let woods: Vec<_> = woods
+            .map(|copies| {
+                let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
+                let stamp = copies::stamp(copies, scene.eye.at, &is_there);
+                (copies.at, copies.reach + widest * 4.0, stamp)
+            })
+            .collect();
+        let (places, jobs) = self.lamps.plan(&lights, &things, &woods, scene.eye.at);
         let rough = self.rough_things(scene);
         let solid = things.iter().filter(|thing| !thing.clear).chain(&rough);
         let refill = self.volume.follow(scene.eye.at, solid, self.picture);
@@ -1710,7 +1719,12 @@ impl Renderer {
         let knows = |mesh: MeshId| find(&self.models, &self.made, mesh).is_some();
         let mut copied = Vec::new();
         let first_copies = things.len() as u32;
-        let sight = Sight { region: Region::view(scene.eye.turn, wide, tall), map: None, knows: &knows };
+        let sight = Sight {
+            region: Region::view(scene.eye.turn, wide, tall),
+            from: Vec3::ZERO,
+            map: None,
+            knows: &knows,
+        };
         let copies = copies::choose(&scene.copies, first_copies, &sight, &mut copied);
         let mut sun_copies = Vec::new();
         let visible = (0..things.len() as u32).filter(|i| {
@@ -1754,7 +1768,7 @@ impl Renderer {
                 });
                 let most = if layer == FAR_SUN { 0.6 } else { 0.03 };
                 let region = Region::around(sun, reach * 1.45);
-                let sight = Sight { region, map: Some(maps.len() as u32), knows: &knows };
+                let sight = Sight { region, from: Vec3::ZERO, map: Some(maps.len() as u32), knows: &knows };
                 sun_copies.push(copies::choose(&scene.copies, first_copies, &sight, &mut copied));
                 sun_runs.push((layer, gathered(&mut which, casters, maps.len() as u32, kinds(Some(most)))));
                 maps.push(*matrix);
@@ -1763,8 +1777,15 @@ impl Renderer {
         let mut lamp_runs = Vec::new();
         for Job { tile, light, face, casters } in jobs {
             let light = &lights[light];
+            let region = Region::lamp(light.at, light.reach, FACES[face]);
+            let sight = Sight { region, from: light.at, map: Some(maps.len() as u32), knows: &knows };
+            #[cfg(not(fault = "woods_let_lamp_light_through"))]
+            let copies = copies::choose(&scene.copies, first_copies, &sight, &mut copied);
+            #[cfg(fault = "woods_let_lamp_light_through")]
+            let copies = copies::choose(&[], first_copies, &sight, &mut copied);
             lamp_runs.push((
                 tile,
+                copies,
                 gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(Some(0.03))),
             ));
             maps.push(lamp_matrix(light.at, light.reach, FACES[face]));
@@ -2229,13 +2250,14 @@ impl Renderer {
             let first = if self.picture == 1 { wgpu::LoadOp::Clear(1.0) } else { wgpu::LoadOp::Load };
             paint!("lamp shadows", &[], Some(depth_ops(&fixed.lamp_maps, Some(first))), pass => {
                 pass.set_bind_group(1, &fixed.materials, &[]);
-                for (tile, runs) in &plan.lamp_runs {
+                for (tile, copies, runs) in &plan.lamp_runs {
                     let corner = |n: u32| (n * lamps::TILE) as f32;
                     let (x, y) = (corner(tile % lamps::TILES), corner(tile / lamps::TILES));
                     pass.set_viewport(x, y, lamps::TILE as f32, lamps::TILE as f32, 0.0, 1.0);
                     pass.set_pipeline(&on.wipe);
                     pass.draw(0..3, 0..1);
                     self.draw_runs(&mut pass, runs, &on.shadow);
+                    self.draw_copies(&mut pass, copies, [&on.shadow[2], &on.shadow[WITH_HOLES + 1]]);
                 }
             });
         }

@@ -7,6 +7,7 @@
 //! An entity needs a [`Spot`], a [`Walker`] and [`Legs`]. Its spot is where its feet are, and its rotation
 //! says which way its body faces and which way is up for it. Where it looks also needs `Walker::pitch`.
 
+mod ride;
 mod shove;
 mod step;
 
@@ -14,6 +15,9 @@ use das_entity::{Entity, World, component};
 use das_math::{Quat, Vec3};
 use das_place::{Inside, Place, Spot, cross_over, seen_from};
 
+pub use ride::{
+    Rider, Saddle, get_off, get_on, let_go, mount_of, own_what_is_ridden, ride, rider_of, saddle_near,
+};
 pub use shove::shove;
 pub use step::{walk, walk_all, wet};
 
@@ -93,6 +97,8 @@ pub fn register(world: &mut World) {
     world.register::<Walker>();
     world.register::<Legs>();
     world.register::<Inside>();
+    world.register::<Saddle>();
+    world.register::<Rider>();
 }
 
 impl Legs {

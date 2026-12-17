@@ -9,7 +9,7 @@ use das_entity::{Entity, World};
 use das_forces::{Driven, Mass};
 use das_ground::{Fallen, Lands};
 use das_ground_view::GroundView;
-use das_items::{Bag, Making, Slot, weight};
+use das_items::{Bag, Making, Offer, Offered, Slot, Trade, trade, weight};
 use das_machines::{Machine, Machines, can_build, look_at};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
@@ -21,7 +21,7 @@ use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
     SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
-    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near},
+    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner},
     why,
 };
 use std::fmt::Write as _;
@@ -47,6 +47,7 @@ const HAND: [(&str, &str); CHARGES as usize] = [
     ("Digit9", "9"),
     ("Digit0", "0"),
     ("Minus", "-"),
+    ("BracketRight", "]"),
     ("Equal", "="),
 ];
 /// Numbers for meshes of ground. Those of ships start from 0.
@@ -144,7 +145,7 @@ impl View for FarreachView {
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
         self.locked = controls.locked;
         self.talks = world.has::<Talking>(me);
-        self.menus(controls);
+        self.menus(controls, world, me);
         self.left -= controls.mouse.0 * MOUSE_SPEED;
         self.up -= controls.mouse.1 * MOUSE_SPEED;
         for number in 1..=CHARGES {
@@ -369,7 +370,7 @@ impl FarreachView {
         self.bag_open || self.talks
     }
 
-    fn menus(&mut self, controls: &Controls) {
+    fn menus(&mut self, controls: &Controls, world: &World, me: Entity) {
         if controls.struck.contains("bag") {
             (self.bag_open, self.picked) = (!self.bag_open, None);
         }
@@ -380,11 +381,25 @@ impl FarreachView {
             }
         }
         for asked in &controls.asked {
+            match asked.as_str() {
+                "trade" => self.orders.push_back(Order::Trade),
+                "no-trade" => self.orders.push_back(Order::NoTrade),
+                "agree" => {
+                    let version = world.get_or_default::<Trade>(me).version;
+                    self.orders.push_back(Order::Agree(version as usize & 0xfff));
+                }
+                _ => {}
+            }
+            let trades = world.get::<Trade>(me).is_some_and(|own| own.state == trade::OPEN);
             let (what, number) = asked.split_once(' ').unwrap_or((asked, ""));
             let Ok(number) = number.parse::<usize>() else { continue };
             match what {
                 "say" => self.orders.push_back(Order::Say(number)),
                 "make" => self.orders.push_back(Order::Make(number)),
+                "slot" if trades => {
+                    let laid = world.list::<Offer>(me).iter().any(|offer| usize::from(offer.slot) == number);
+                    self.orders.push_back(Order::Offer(number, if laid { 0 } else { 0xfff }));
+                }
                 "slot" => match self.picked.take() {
                     Some(from) if from != number => self.orders.push_back(Order::Move(from, number)),
                     Some(_) => {}
@@ -424,10 +439,25 @@ impl FarreachView {
                 let slot = slots.get(i).copied().unwrap_or_default();
                 let says = ITEMS.item(slot.kind).map_or("", |item| &item.says).to_owned();
                 let count = if slot.count > 1 { slot.count.to_string() } else { String::new() };
-                let mark = if self.picked == Some(i) { "picked" } else { "" };
+                let laid = world.list::<Offer>(me).iter().any(|offer| usize::from(offer.slot) == i);
+                let mark = if self.picked == Some(i) || laid { "picked" } else { "" };
                 [says, count, format!("slot {i}"), mark.to_owned()]
             }),
         );
+        let own = world.get::<Trade>(me).copied();
+        let state = own.map_or(0, |own| own.state);
+        page.show("can-trade", own.is_none() && partner(world, me).is_some());
+        page.show("trade-asks", state == trade::ASKS);
+        page.show("trade-asked", state == trade::ASKED);
+        page.show("trades", state == trade::OPEN);
+        let own = own.unwrap_or_default();
+        page.set("trade-you", if own.agreed { "You agree" } else { "" });
+        page.set("trade-they", if own.they_agreed { "They agree" } else { "" });
+        let says = |kind| ITEMS.item(kind).map_or("", |item| &item.says).to_lowercase();
+        let gives = world.list::<Offer>(me).iter().map(|one| [format!("{} {}", one.count, says(one.kind))]);
+        page.list("gives", gives);
+        let gets = world.list::<Offered>(me).iter().map(|one| [format!("{} {}", one.count, says(one.kind))]);
+        page.list("gets", gets);
         let at_bench = near::<Bench>(world, me).is_some();
         let making = world.get::<Making>(me).map(|making| making.recipe as usize);
         let names = |list: &[(u16, u32)]| {
@@ -525,6 +555,9 @@ impl FarreachView {
                 why::CAME_BACK => "The other star did not let you in",
                 why::TOO_FULL => "Your bag is full",
                 why::CANNOT_MAKE => "Something is missing for that, or the bench is too far away",
+                why::WANTS_TO_TRADE => "Somebody next to you wants to trade. Open your bag",
+                why::TRADED => "It is a deal",
+                why::CANNOT_CARRY => "One of you cannot carry that much",
                 _ => "Look at a part from close by",
             };
             self.note = (says, now + 2.0);
@@ -577,6 +610,9 @@ impl FarreachView {
         page.show("can-move", arm);
         let helm = !self.in_menu() && flies.is_none() && fly::helm_near(world, me).is_some();
         page.show("can-sit", helm && !arm);
+        page.show("rides", !self.in_menu() && das_movement::mount_of(world, me).is_some());
+        let mount = !self.in_menu() && farreach_shared::mount_near(world, me).is_some();
+        page.show("can-ride", mount && !arm && das_movement::mount_of(world, me).is_none());
         let Some((ship, _)) = flies else {
             page.set("speed", "");
             page.set("jump", "");

@@ -9,8 +9,8 @@ latest = "none (test)"
 
 [promises]
 repeatable = []
-correct = ["a_bag_holds_what_fits", "stacks_join_and_change_places", "nothing_appears_and_nothing_is_lost", "a_recipe_takes_its_price_and_its_time", "things_wear_out"]
-survives_bad_input = ["a_saved_world_from_an_older_game_goes_on", "nothing_appears_and_nothing_is_lost"]
+correct = ["a_trade_is_all_or_nothing", "nobody_agrees_to_what_they_have_not_seen", "whoever_walks_away_ends_the_trade", "a_bag_holds_what_fits", "stacks_join_and_change_places", "nothing_appears_and_nothing_is_lost", "a_recipe_takes_its_price_and_its_time", "things_wear_out"]
+survives_bad_input = ["random_trades_lose_nothing", "a_saved_world_from_an_older_game_goes_on", "nothing_appears_and_nothing_is_lost"]
 explains_itself = ["mistakes_in_the_text_are_explained"]
 budget = []
 bends = []

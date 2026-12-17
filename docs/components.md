@@ -134,13 +134,13 @@ Things players build, and things that break.
 
 - **Character:** the server owns every piece that matters. Dust and small debris are only for show.
 - **Approach:** one entity per machine, parts in blocks, working parts as linked entities. See [target games](target-games.md).
-- **First:** build onto a small ship. **Then:** break a 5,000-part machine in two with a crew inside. **Then:** pistons and rotors (there). **Later:** aerodynamics.
+- **First:** build onto a small ship. **Then:** break a 5,000-part machine in two with a crew inside. **Then:** pistons and rotors, and air that slows ships and carries wings (all there).
 
 ### Character movement (M0 to M1)
 
 - **Character:** responsive. The body reacts within 3 frames of a key press.
 - **Approach:** a capsule moved by our code, so it can be replayed exactly for prediction. Stopping distance, turning and slopes are measured by bots.
-- **First:** walk, run, jump, slopes, steps, and running on walls and ceilings. "Up" can change, so this is designed in from the start. Bodies push past each other softly, because other players are seen slightly in the past. **Then:** flying, leaping, and driving a ship (M3). **Later:** swimming, riding.
+- **First:** walk, run, jump, slopes, steps, and running on walls and ceilings. "Up" can change, so this is designed in from the start. Bodies push past each other softly, because other players are seen slightly in the past. **Then:** flying, leaping, driving a ship, swimming and riding (all there).
 
 ### Animation (M1 to M2)
 

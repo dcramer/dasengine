@@ -3,7 +3,7 @@
 use das_bonuses::{Bonus, value as worth};
 use das_entity::{Entity, World};
 use das_game::{Shape, material};
-use das_items::{Bag, cancel, give, make, shift, take, work};
+use das_items::{Bag, Trade, cancel, give, make, shift, take, work};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::Legs;
 use das_net::{announce, announce_to};
@@ -12,7 +12,7 @@ use das_place::Spot;
 use das_stories::{News, Talking, answer, begin, stop, tell};
 use farreach_shared::{
     Noise, Note, Ordered, noise,
-    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, value},
+    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner, value, within_reach},
     why,
 };
 
@@ -98,6 +98,7 @@ pub fn live(world: &mut World) {
             announce_to(world, made.who, Note { why: why::TOO_FULL });
         }
     }
+    das_items::watch(world, within_reach);
     // Whoever walks away has stopped talking, and lets go of what was on the bench.
     let talking: Vec<Entity> = world.view::<&Talking>().map(|(who, _)| who).collect();
     for who in talking.into_iter().filter(|who| near::<Keeper>(world, *who).is_none()).collect::<Vec<_>>() {
@@ -128,6 +129,37 @@ fn carry_out(world: &mut World, player: Entity, order: Order) {
         Order::Move(from, to) => {
             let _ = shift(world, &ITEMS, (player, from), (player, to), u16::MAX);
         }
+        Order::Trade => {
+            let Some(other) = partner(world, player) else { return };
+            let new = !world.has::<Trade>(player);
+            if das_items::ask(world, player, other).is_ok() && new {
+                announce_to(world, other, Note { why: why::WANTS_TO_TRADE });
+            }
+        }
+        Order::Offer(slot, count) => {
+            let _ = das_items::offer(world, player, slot, u16::try_from(count).unwrap_or(u16::MAX));
+        }
+        Order::Agree(seen) => {
+            let Some(own) = world.get::<Trade>(player).copied() else { return };
+            // The input has room for the last digits only.
+            if own.version as usize & 0xfff != seen {
+                return;
+            }
+            match das_items::agree(world, &ITEMS, player, own.version) {
+                Ok(true) => {
+                    for who in [player, own.with] {
+                        announce_to(world, who, Note { why: why::TRADED });
+                    }
+                }
+                Ok(false) | Err(das_items::Why::Changed) => {}
+                Err(_) => {
+                    for who in [player, own.with] {
+                        announce_to(world, who, Note { why: why::CANNOT_CARRY });
+                    }
+                }
+            }
+        }
+        Order::NoTrade => das_items::leave(world, player),
     }
 }
 

@@ -9,7 +9,7 @@ latest = "2026-12-15, i7-10700K in WSL2: 1.7 ms for 405 running animals, with ot
 
 [promises]
 repeatable = ["the_same_herd_does_the_same"]
-correct = ["a_herd_stays_together_and_wanders", "danger_makes_all_of_them_run_and_then_calm_down", "they_do_not_walk_where_they_cannot_live", "herds_are_only_where_people_are"]
+correct = ["a_tame_one_follows_its_person_and_goes_when_they_are_gone", "a_herd_stays_together_and_wanders", "danger_makes_all_of_them_run_and_then_calm_down", "they_do_not_walk_where_they_cannot_live", "herds_are_only_where_people_are"]
 survives_bad_input = ["strange_herds_do_no_harm"]
 explains_itself = ["an_animal_says_why_it_runs"]
 budget = ["budget_400_running_animals"]

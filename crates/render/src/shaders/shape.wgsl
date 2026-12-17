@@ -180,7 +180,7 @@ fn standing(p: CopyPoint, item: Item) -> Stands {
 
 @vertex
 fn copy_point(p: CopyPoint) -> Point {
-    let item = items[p.which & 0xFFFFFFFu];
+    let item = items[p.which & 0xFFFFFFu];
     let stands = standing(p, item);
     var out: Point;
     out.screen = view.to_screen * vec4f(stands.at, 1.0);
@@ -202,7 +202,7 @@ fn copy_point(p: CopyPoint) -> Point {
 struct CopyShadow { @builtin(position) screen: vec4f, @location(0) twig: vec4f }
 
 fn copy_on_map(p: CopyPoint) -> vec4f {
-    return maps[p.which >> 28u] * vec4f(standing(p, items[p.which & 0xFFFFFFFu]).at, 1.0);
+    return maps[p.which >> 24u] * vec4f(standing(p, items[p.which & 0xFFFFFFu]).at, 1.0);
 }
 
 @vertex

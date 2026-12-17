@@ -3,7 +3,10 @@
 //! They stand still in their place, so a list of them is made once and only looked through for each picture. Every copy
 //! is drawn as finely as its distance needs, and all copies of one mesh are drawn together.
 
-use crate::MeshId;
+use crate::{
+    MeshId,
+    lamps::{place_stamp, stirred},
+};
 use das_math::{Quat, Vec3};
 use std::sync::Arc;
 
@@ -84,6 +87,8 @@ pub(crate) struct Region {
     planes: Vec<(Vec3, f32, f32)>,
     /// A line through the eye, and how far from it things matter.
     line: Option<(Vec3, f32)>,
+    /// A point, and how far from it things matter.
+    ball: Option<(Vec3, f32)>,
 }
 
 impl Region {
@@ -98,12 +103,20 @@ impl Region {
             (ahead * tall + up, 0.0, top),
             (ahead * tall - up, 0.0, top),
         ];
-        Self { planes, line: None }
+        Self { planes, line: None, ball: None }
     }
 
     /// Everything within `reach` of a line through the eye.
     pub fn around(line: Vec3, reach: f32) -> Self {
-        Self { planes: Vec::new(), line: Some((line, reach)) }
+        Self { planes: Vec::new(), line: Some((line, reach)), ball: None }
+    }
+
+    /// What one of the six maps of a lamp sees. Forward, right and up are as in [`FACES`](crate::lamps::FACES).
+    pub fn lamp(at: Vec3, reach: f32, [ahead, right, up]: [Vec3; 3]) -> Self {
+        let side = std::f32::consts::SQRT_2;
+        let planes = [ahead + right, ahead - right, ahead + up, ahead - up];
+        let planes = planes.map(|way| (way, -way.dot(at), side));
+        Self { planes: planes.to_vec(), line: None, ball: Some((at, reach)) }
     }
 
     /// The same for points from the middle of a list that is at `at` and turned by `turn`.
@@ -111,7 +124,9 @@ impl Region {
         let back = turn.inverse();
         let planes =
             self.planes.iter().map(|(way, shift, wide)| (back.turn(*way), shift + way.dot(at), *wide));
-        Self { planes: planes.collect(), line: self.line.map(|(line, reach)| (back.turn(line), reach)) }
+        let line = self.line.map(|(line, reach)| (back.turn(line), reach));
+        let ball = self.ball.map(|(middle, reach)| (back.turn(middle - at), reach));
+        Self { planes: planes.collect(), line, ball }
     }
 
     /// `eye` is where the eye is in the same axes.
@@ -122,13 +137,18 @@ impl Region {
         };
         self.planes.iter().all(|(way, shift, wide)| way.dot(at) + shift > -reach * wide)
             && self.line.is_none_or(near)
+            && self
+                .ball
+                .is_none_or(|(middle, far)| (at - middle).length_squared() < (far + reach) * (far + reach))
     }
 }
 
 /// Which copies a step of the picture draws, and how fine.
 pub(crate) struct Sight<'a> {
     pub region: Region,
-    /// The map of the sun, for shadows.
+    /// Whoever is far from here is drawn coarser: the eye, or a lamp.
+    pub from: Vec3,
+    /// The map of the sun or of a lamp, for shadows.
     pub map: Option<u32>,
     /// Whether a mesh is there.
     pub knows: &'a dyn Fn(MeshId) -> bool,
@@ -168,6 +188,20 @@ fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<(MeshId, Vec<Packe
     levels
 }
 
+/// Changes when a list does, or when a mesh for it has arrived. For lamps, which draw their shadows only then.
+pub(crate) fn stamp(copies: &Copies, eye: das_math::DVec3, knows: &dyn Fn(MeshId) -> bool) -> u64 {
+    let [x, y, z, w] = copies.turn.to_array().map(|part| u64::from(part.to_bits()));
+    let there = copies.kinds.iter().flat_map(|kind| &kind.levels).filter(|(mesh, _)| knows(*mesh)).count();
+    let parts = [
+        place_stamp(eye + copies.at.wide()),
+        Arc::as_ptr(&copies.list).addr() as u64,
+        there as u64,
+        x << 32 | y,
+        z << 32 | w,
+    ];
+    parts.into_iter().fold(copies.id, stirred)
+}
+
 /// Adds everything that is seen to the long list, all copies of one mesh together. `first_item` is where the first of
 /// the lists is among the items.
 ///
@@ -192,13 +226,13 @@ pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut 
         let kinds = &known[slot].1;
         let last = |levels: &Vec<Level>| levels.last().map_or(0.0, |level| level.until);
         let until = kinds.iter().map(last).fold(0.0, f32::max);
-        let gap = (copies.at.length() - whole).max(0.0);
+        let gap = ((copies.at - sight.from).length() - whole).max(0.0);
         if gap * gap > until * 16.0 {
             continue;
         }
-        let eye = copies.turn.inverse().turn(-copies.at);
+        let eye = copies.turn.inverse().turn(sight.from - copies.at);
         let region = sight.region.inside(copies.at, copies.turn);
-        let item = (first_item + index as u32) | sight.map.unwrap_or(0) << 28;
+        let item = (first_item + index as u32) | sight.map.unwrap_or(0) << 24;
         for copy in copies.list.iter() {
             let kind = usize::from(copy.kind);
             let Some(levels) = kinds.get(kind) else { continue };

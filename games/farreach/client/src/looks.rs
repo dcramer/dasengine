@@ -65,6 +65,7 @@ impl Looks {
                 kinds::ENGINE => Some(("engine", include_str!("../models/engine.model"))),
                 kinds::HELM => Some(("helm", include_str!("../models/helm.model"))),
                 kinds::LAMP => Some(("lamp", include_str!("../models/lamp.model"))),
+                kinds::WING => Some(("wing", include_str!("../models/wing.model"))),
                 kinds::WINDOW => Some(("window", include_str!("../models/window.model"))),
                 _ => None,
             };

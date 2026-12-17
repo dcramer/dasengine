@@ -243,3 +243,21 @@ fn matches_are_fair() {
     assert!(wins.iter().all(|wins| *wins >= 2), "one side hardly ever wins: {wins:?}");
     assert!(wins[0] + wins[1] >= 11, "too many matches never end: only {wins:?} of 12 did");
 }
+
+#[test]
+fn the_map_is_fair_and_every_room_can_be_reached() {
+    let world = station(0);
+    let fair = lowlight_server::fair::check(&world).unwrap();
+    println!("{}", fair.told());
+    let large = |patches: &[das_paths::Patch]| {
+        patches.iter().any(|patch| !patch.open && patch.square_metres >= lowlight_server::fair::SMALL)
+    };
+    assert!(!large(&fair.survey.cut_off) && !large(&fair.survey.traps), "{}", fair.survey.told(4.0));
+    let far: Vec<[f32; 2]> = fair.wells.iter().map(|walks| walks.map(|far| far.expect("no way"))).collect();
+    // Each side has the same walks as the other, in some order.
+    let mut sides = [0, 1].map(|side| far.iter().map(|walks| walks[side]).collect::<Vec<_>>());
+    sides.iter_mut().for_each(|walks| walks.sort_by(f32::total_cmp));
+    for (a, b) in sides[0].iter().zip(&sides[1]) {
+        assert!((a - b).abs() < a.max(*b) * 0.08 + 2.0, "one side walks {a} m and the other {b} m");
+    }
+}

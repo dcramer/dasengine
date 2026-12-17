@@ -13,7 +13,7 @@
 
 use das_entity::{Entity, World, component};
 use das_math::{DVec3, Quat, Random, Vec3, atan2, cos, sin};
-use das_movement::{Legs, Walker, Wish, walk_all};
+use das_movement::{Legs, Walker, Wish, rider_of, walk_all};
 use das_physics::{Collider, form, layer};
 use das_place::{Spot, seen_from, up_at};
 use std::collections::BTreeMap;
@@ -25,6 +25,11 @@ component! {
         kind: u32 = 0,
         /// See [`mood`].
         mood: u32 = 0,
+    }
+
+    /// It has left its herd and stays with somebody. If they are gone, so is it, soon.
+    pub struct Tame: nearby {
+        by: Entity = Entity::NONE,
     }
 
     /// What it has in mind.
@@ -122,6 +127,7 @@ const MOST_HERDS: usize = 60;
 /// Call once where the game registers its components. The browser needs the same.
 pub fn register(world: &mut World) {
     world.register::<Animal>();
+    world.register::<Tame>();
     world.register::<Mind>();
     world.register::<Herd>();
 }
@@ -239,6 +245,65 @@ pub fn startle(world: &mut World, place: Entity, at: DVec3, reach: f32, species:
     });
 }
 
+/// Lets an animal leave its herd and stay with somebody. It comes along when they walk away.
+pub fn tame(world: &mut World, animal: Entity, by: Entity) {
+    if world.has::<Animal>(animal) {
+        world.remove::<Mind>(animal);
+        world.insert(animal, Tame { by });
+    }
+}
+
+/// A tame one stands until its person is this far away, then comes this near. Metres.
+const FOLLOWS: [f32; 2] = [9.0, 3.5];
+/// Further away than this it runs.
+const HURRIES: f32 = 16.0;
+
+/// What tame animals do. Those with a rider go where the rider wants, and only look alive here.
+fn tamed(world: &mut World, seconds: f32) -> Vec<(Entity, Wish)> {
+    let all: Vec<(Entity, Entity)> =
+        world.view::<(&Tame, &Animal)>().map(|(who, (tame, _))| (who, tame.by)).collect();
+    let mut wishes = Vec::new();
+    for (who, by) in all {
+        if !world.is_alive(by) {
+            // Nobody's. `think` takes away those without a herd.
+            world.remove::<Tame>(who);
+            world.insert(who, Mind::default());
+            continue;
+        }
+        let (Some(spot), Some(mut animal)) =
+            (world.get::<Spot>(who).copied(), world.get::<Animal>(who).copied())
+        else {
+            continue;
+        };
+        let before = animal.mood;
+        if rider_of(world, who).is_some() {
+            let fast = world.get::<Walker>(who).map_or(0.0, |walker| walker.velocity.length());
+            animal.mood =
+                [mood::LOOK, mood::WALK, mood::RUN][usize::from(fast > 0.3) + usize::from(fast > 3.0)];
+        } else {
+            let theirs = world.get::<Spot>(by).filter(|theirs| theirs.place == spot.place);
+            let way = theirs.map_or(Vec3::ZERO, |theirs| (theirs.at - spot.at).narrow());
+            let own = spot.turn.inverse().turn(way);
+            let far = Vec3::new(own.x, 0.0, own.z).length();
+            let comes = before == mood::WALK || before == mood::RUN;
+            animal.mood = if far < if comes { FOLLOWS[1] } else { FOLLOWS[0] } {
+                mood::GRAZE
+            } else if far > HURRIES {
+                mood::RUN
+            } else {
+                mood::WALK
+            };
+            let goes = animal.mood != mood::GRAZE;
+            let wish = if goes { towards(own, 1.0, animal.mood, seconds) } else { Wish::default() };
+            wishes.push((who, wish));
+        }
+        if animal.mood != before {
+            world.insert(who, animal);
+        }
+    }
+    wishes
+}
+
 struct One {
     who: Entity,
     herd: Entity,
@@ -252,7 +317,8 @@ pub fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Su
         .view::<(&Spot, &Mind, &Animal)>()
         .map(|(who, (spot, mind, _))| One { who, herd: mind.herd, at: spot.at })
         .collect();
-    if all.is_empty() {
+    let tame = tamed(world, seconds);
+    if all.is_empty() && tame.is_empty() {
         return;
     }
     let mut herds: BTreeMap<Entity, Vec<usize>> = BTreeMap::new();
@@ -266,8 +332,8 @@ pub fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Su
             think(world, *herd, &members, species, people, suits);
         }
     }
-    let wishes: Vec<(Entity, Wish)> =
-        all.iter().filter_map(|one| Some((one.who, wish(world, one.who, seconds)?))).collect();
+    let wishes = all.iter().filter_map(|one| Some((one.who, wish(world, one.who, seconds)?)));
+    let wishes: Vec<(Entity, Wish)> = wishes.chain(tame).collect();
     walk_all(world, &wishes, seconds);
 }
 
@@ -275,15 +341,19 @@ pub fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Su
 fn wish(world: &World, who: Entity, seconds: f32) -> Option<Wish> {
     let (spot, mind) = (world.get::<Spot>(who)?, world.get::<Mind>(who)?);
     let mood = world.get::<Animal>(who)?.mood;
-    let way = spot.turn.inverse().turn(mind.way);
+    Some(towards(spot.turn.inverse().turn(mind.way), mind.way.length(), mood, seconds))
+}
+
+/// `way` is along its own axes.
+fn towards(way: Vec3, hurry: f32, mood: u32, seconds: f32) -> Wish {
     if way.x * way.x + way.z * way.z < 1e-6 {
-        return Some(Wish::default());
+        return Wish::default();
     }
     let left = atan2(-way.x, -way.z);
     let quick = if mood == mood::RUN { 5.5 } else { 1.6 };
     let turns = left.clamp(-quick * seconds, quick * seconds);
-    let ahead = if mood == mood::LOOK { 0.0 } else { cos(left).max(0.0) * mind.way.length().min(1.0) };
-    Some(Wish { look_left: turns, ahead, run: mood == mood::RUN, ..Wish::default() })
+    let ahead = if mood == mood::LOOK { 0.0 } else { cos(left).max(0.0) * hurry.min(1.0) };
+    Wish { look_left: turns, ahead, run: mood == mood::RUN, ..Wish::default() }
 }
 
 fn think(

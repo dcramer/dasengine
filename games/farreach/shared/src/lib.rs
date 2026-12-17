@@ -149,6 +149,9 @@ pub mod why {
     pub const CAME_BACK: u32 = 10;
     pub const TOO_FULL: u32 = 11;
     pub const CANNOT_MAKE: u32 = 12;
+    pub const WANTS_TO_TRADE: u32 = 13;
+    pub const TRADED: u32 = 14;
+    pub const CANNOT_CARRY: u32 = 15;
 }
 
 /// How far a builder reaches, in metres.
@@ -233,6 +236,13 @@ pub struct Asked {
     pub choice: Choice,
 }
 
+/// Told when someone wants to ride.
+#[derive(Clone, Copy, Debug)]
+pub struct Mounts {
+    pub player: Entity,
+    pub mount: Entity,
+}
+
 /// Told when someone walked, for what they push on the way.
 #[derive(Clone, Copy, Debug)]
 pub struct Walked {
@@ -293,7 +303,14 @@ impl Game for Farreach {
         // Whoever stands next to the keeper wants to talk, and the server sees to that.
         let other = tale::near::<tale::Keeper>(world, player).is_some() || arm_ahead(world, player).is_some();
         if pressed(button::USE) && !other {
-            fly::sit_or_stand(world, player);
+            if das_movement::mount_of(world, player).is_some() {
+                das_movement::get_off(world, player);
+            } else if let Some(mount) = mount_near(world, player) {
+                // Only the server lets people get on something.
+                world.tell(Mounts { player, mount });
+            } else {
+                fly::sit_or_stand(world, player);
+            }
         }
         let order = tale::Order::from_packed(input.order);
         if order != tale::Order::None {
@@ -316,8 +333,10 @@ impl Game for Farreach {
             run: pressed(button::RUN),
             crouch: pressed(button::CROUCH),
         };
-        walk(world, player, &wish, seconds);
-        world.tell(Walked { player, wish });
+        if !das_movement::ride(world, player, &wish, seconds) {
+            walk(world, player, &wish, seconds);
+            world.tell(Walked { player, wish });
+        }
         let asks = button::BUILD
             | button::TAKE
             | button::BLAST
@@ -332,6 +351,7 @@ impl Game for Farreach {
     }
 
     fn guess(world: &mut World, seconds: f32) {
+        das_machines::blow(world, seconds);
         glide(world, seconds);
     }
 }
@@ -381,6 +401,14 @@ pub fn arm_ahead(world: &World, player: Entity) -> Option<Entity> {
     let eyes = sight(world, player)?;
     let target = look_at(world, &eyes, eyes.turn.forward() * REACH)?;
     arm_of(world, target.machine, target.part)
+}
+
+/// The animal that someone could get on.
+pub fn mount_near(world: &World, player: Entity) -> Option<Entity> {
+    if fly::flies(world, player).is_some() || fly::helm_near(world, player).is_some() {
+        return None;
+    }
+    das_movement::saddle_near(world, player, 2.4)
 }
 
 /// Where someone sits at a helm: behind it, facing it.

@@ -2,7 +2,8 @@
 
 use das_bonuses::Bonus;
 use das_entity::{Entity, World, component};
-use das_items::{Catalog, Slot};
+use das_items::{Catalog, Slot, Trade};
+use das_movement::Walker;
 use das_place::Spot;
 use das_stories::{Story, Tally, Task};
 use std::sync::LazyLock;
@@ -46,6 +47,14 @@ pub enum Order {
     Make(usize),
     /// From one slot of the bag to another.
     Move(usize, usize),
+    /// Asks whoever is next to them to trade, or says yes.
+    Trade,
+    /// Puts so many of what is in a slot on the table.
+    Offer(usize, usize),
+    /// Agrees to what is on the table, by the last digits of its version.
+    Agree(usize),
+    /// Ends the trade.
+    NoTrade,
 }
 
 impl Order {
@@ -57,6 +66,10 @@ impl Order {
             Self::Leave => put(2, 0, 0),
             Self::Make(recipe) => put(3, recipe, 0),
             Self::Move(from, to) => put(4, from, to),
+            Self::Trade => put(5, 0, 0),
+            Self::Offer(slot, count) => put(6, slot, count),
+            Self::Agree(version) => put(7, version, 0),
+            Self::NoTrade => put(8, 0, 0),
         }
     }
 
@@ -67,6 +80,10 @@ impl Order {
             2 => Self::Leave,
             3 => Self::Make(a),
             4 => Self::Move(a, b),
+            5 => Self::Trade,
+            6 => Self::Offer(a, b),
+            7 => Self::Agree(a),
+            8 => Self::NoTrade,
             _ => Self::None,
         }
     }
@@ -91,6 +108,24 @@ pub fn near<T: das_entity::Component>(world: &World, who: Entity) -> Option<Enti
     all.filter(|(_, far)| *far < ARM)
         .min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0)))
         .map(|(thing, _)| thing)
+}
+
+/// Whoever is near enough to trade with. If somebody has asked already, them.
+pub fn partner(world: &World, who: Entity) -> Option<Entity> {
+    if let Some(own) = world.get::<Trade>(who) {
+        return Some(own.with);
+    }
+    let here = world.get::<Spot>(who)?;
+    let all = world.view::<(&Walker, &Spot)>();
+    let all = all.filter(|(other, (_, spot))| *other != who && spot.place == here.place);
+    let all = all.map(|(other, (_, spot))| (other, spot.at.distance(here.at))).filter(|(_, far)| *far < ARM);
+    all.min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map(|(other, _)| other)
+}
+
+/// Whether two people are near enough to go on with a trade.
+pub fn within_reach(world: &World, a: Entity, b: Entity) -> bool {
+    let (Some(a), Some(b)) = (world.get::<Spot>(a), world.get::<Spot>(b)) else { return false };
+    a.place == b.place && a.at.distance(b.at) < ARM + 1.0
 }
 
 /// Answers what the story asks: `has stone 10`, and `told storm-light 1` for a task that is at that step.

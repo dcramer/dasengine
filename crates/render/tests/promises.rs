@@ -636,6 +636,20 @@ fn a_copy_looks_like_a_body_in_the_same_spot() {
     let wrong = off(&as_bodies, &as_copies);
     assert!(wrong < 60, "{wrong} of 57,600 numbers differ");
 
+    // At night, with a lamp beside them. They stop its light as bodies do.
+    let night = |mut scene: Scene| {
+        (scene.sky.sun_strength, scene.sky.strength) = (0.0, 0.05);
+        let at = Vec3::new(-3.5, 1.4, -5.5);
+        scene.lights = vec![Light { id: 4, at, strength: 30.0, reach: 25.0, ..Light::default() }];
+        scene
+    };
+    let (as_bodies, as_copies) = (draw(&night(bodies)), draw(&night(with(vec![(fine, 100.0)], 0.0))));
+    let mut no_shadows = night(with(vec![(fine, 100.0)], 0.0));
+    no_shadows.lights[0].shadows = false;
+    let (wrong, shadows) = (off(&as_bodies, &as_copies), off(&draw(&no_shadows), &as_copies));
+    println!("{wrong} numbers differ at night, and {shadows} without shadows");
+    assert!(wrong < 200 && shadows > 2000, "{wrong} and {shadows} of 57,600 numbers differ");
+
     let green = |picture: &Picture| {
         picture.pixels.chunks(4).filter(|p| u16::from(p[1]) > u16::from(p[0]) * 2 && p[1] > 40).count()
     };

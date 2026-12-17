@@ -2,7 +2,10 @@
 
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3};
-use das_movement::{Legs, Walker, Wish, eyes, register, shove, walk};
+use das_movement::{
+    Legs, Rider, Saddle, Walker, Wish, eyes, get_off, get_on, mount_of, own_what_is_ridden, register, ride,
+    rider_of, saddle_near, shove, walk,
+};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::{Inside, Place, Spot, move_places};
 use std::time::Instant;
@@ -22,6 +25,7 @@ impl Scene {
         world.register::<Place>();
         das_physics::register(&mut world);
         register(&mut world);
+        world.register::<das_net::OwnedBy>();
         world.tick = 1;
         let room = world.spawn((Spot::default(), place));
         Self { world, room }
@@ -733,4 +737,99 @@ fn you_climb_out_of_the_water_and_wade_slowly() {
     scene.go(wader, AHEAD, 1.0);
     let speed = scene.walker(wader).velocity.length();
     assert!((2.5..3.6).contains(&speed), "{speed} m a second with water up to the hips");
+}
+
+/// A person beside something to ride.
+fn stable(scene: &mut Scene) -> (Entity, Entity) {
+    let legs = Legs { height: 1.5, radius: 0.4, walk: 1.5, run: 11.0, grip: 18.0, ..Legs::default() };
+    let horse = scene.someone(Vec3::new(0.0, 0.0, 0.0), legs);
+    let middle = Vec3::new(0.0, 0.75, 0.0);
+    let size = Vec3::new(0.8, 1.5, 0.8);
+    scene.world.insert(horse, Collider { size, middle, form: form::CAPSULE, layers: layer::BODY });
+    scene.world.insert(horse, Saddle::default());
+    let who = scene.person(Vec3::new(1.2, 0.0, 0.0));
+    let (middle, size) = (Vec3::new(0.0, 0.9, 0.0), Vec3::new(0.7, 1.8, 0.7));
+    scene.world.insert(who, Collider { size, middle, form: form::CAPSULE, layers: layer::BODY });
+    scene.world.insert(who, Rider::default());
+    (who, horse)
+}
+
+fn rides(scene: &mut Scene, who: Entity, wish: Wish, ticks: u32) {
+    for _ in 0..ticks {
+        scene.world.tick += 1;
+        scene.world.refresh_all();
+        assert!(ride(&mut scene.world, who, &wish, TICK), "they fell off");
+    }
+}
+
+#[test]
+fn a_rider_goes_where_they_look_and_gets_off_beside() {
+    let mut scene = Scene::flat();
+    let (who, horse) = stable(&mut scene);
+    assert_eq!(saddle_near(&scene.world, who, 2.0), Some(horse));
+    assert_eq!(saddle_near(&scene.world, who, 1.0), None);
+    assert!(get_on(&mut scene.world, who, horse));
+    assert_eq!((mount_of(&scene.world, who), rider_of(&scene.world, horse)), (Some(horse), Some(who)));
+    let other = scene.person(Vec3::new(-1.2, 0.0, 0.0));
+    scene.world.insert(other, Rider::default());
+    assert!(!get_on(&mut scene.world, other, horse) && saddle_near(&scene.world, other, 2.0).is_none());
+    // Looking about while it stands does not turn it.
+    rides(&mut scene, who, Wish { look_left: 1.5 / 30.0, ..Wish::default() }, 30);
+    let at = |scene: &Scene, who| *scene.world.get::<Spot>(who).unwrap();
+    assert!(at(&scene, horse).turn.forward().dot(-Vec3::Z) > 0.999);
+    assert!((at(&scene, who).turn.forward().dot(-Vec3::X)) > 0.99);
+    // When it goes, it goes there, and fast.
+    rides(&mut scene, who, Wish { ahead: 1.0, run: true, ..Wish::default() }, 240);
+    let (mount, rider) = (at(&scene, horse), at(&scene, who));
+    assert!(mount.at.x < -25.0 && mount.turn.forward().dot(-Vec3::X) > 0.99, "{mount:?}");
+    assert!((rider.at - mount.at).narrow().distance(Vec3::new(0.0, 0.5, 0.0)) < 1e-3, "{rider:?}");
+    let speed = scene.world.get::<Walker>(horse).unwrap().velocity.length();
+    assert!((speed - 11.0).abs() < 0.3, "{speed} m/s");
+    rides(&mut scene, who, Wish::default(), 120);
+    assert!(get_off(&mut scene.world, who) && mount_of(&scene.world, who).is_none());
+    let far = at(&scene, who).at.distance(at(&scene, horse).at);
+    assert!((0.7..1.2).contains(&far), "{far} m beside it");
+    assert!(!ride(&mut scene.world, who, &Wish::default(), TICK));
+    // If it is gone, its rider is simply on foot.
+    assert!(get_on(&mut scene.world, who, horse));
+    scene.world.despawn(horse);
+    assert!(!ride(&mut scene.world, who, &Wish::default(), TICK));
+    assert_eq!(scene.world.get::<Rider>(who), Some(&Rider::default()));
+}
+
+#[test]
+fn a_low_roof_stops_a_rider_but_not_a_horse() {
+    let mut scene = Scene::flat();
+    let (who, horse) = stable(&mut scene);
+    // Two metres high: enough for each of them alone.
+    scene.block(Vec3::new(0.0, 2.5, -20.0), Vec3::new(20.0, 1.0, 10.0));
+    assert!(get_on(&mut scene.world, who, horse));
+    let ahead = Wish { ahead: 1.0, run: true, ..Wish::default() };
+    rides(&mut scene, who, ahead, 300);
+    let z = scene.world.get::<Spot>(horse).unwrap().at.z;
+    assert!((-15.0..-14.0).contains(&z), "it stands at {z}");
+    assert!(get_off(&mut scene.world, who));
+    let z = |scene: &Scene| scene.world.get::<Spot>(horse).unwrap().at.z;
+    for _ in 0..200 {
+        if z(&scene) > -20.0 {
+            scene.step(horse, ahead);
+        }
+    }
+    assert!((-21.0..-20.0).contains(&z(&scene)), "without a rider it stopped at {}", z(&scene));
+    assert!(!get_on(&mut scene.world, who, horse), "there is no room up there");
+}
+
+#[test]
+fn what_is_ridden_belongs_to_its_rider() {
+    let mut scene = Scene::flat();
+    let (who, horse) = stable(&mut scene);
+    let owner = |scene: &mut Scene| {
+        own_what_is_ridden(&mut scene.world);
+        scene.world.get::<das_net::OwnedBy>(horse).map(|owned| owned.player)
+    };
+    assert_eq!(owner(&mut scene), None);
+    assert!(get_on(&mut scene.world, who, horse));
+    assert_eq!(owner(&mut scene), Some(who));
+    assert!(get_off(&mut scene.world, who));
+    assert_eq!(owner(&mut scene), None);
 }
