@@ -11,7 +11,7 @@ use std::{
 };
 
 /// Changes when parcels do.
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
 /// A ship of ten thousand parts takes about a megabyte.
 pub(crate) const MOST_BYTES: usize = 64 << 20;
 
@@ -153,11 +153,10 @@ pub(crate) fn bring(to: &Neighbour, from: u64, secret: &str, parcel: &Parcel) ->
     read_answer(&text).ok_or(Silence::Unclear(text))
 }
 
-/// Whether a neighbour answers. The error says why not, if there is more to say than that nobody is there.
-pub(crate) fn is_there(to: &Neighbour, from: u64, secret: &str) -> Result<(), Option<String>> {
+/// Whether a neighbour answers, and how busy it is. The error says why not, if there is more to say than that nobody is there.
+pub(crate) fn is_there(to: &Neighbour, from: u64, secret: &str) -> Result<u8, Option<String>> {
     match ask(&to.address, secret, &to_bytes(from, None)) {
-        Ok(text) if text == "here" => Ok(()),
-        Ok(text) => Err(Some(text)),
+        Ok(text) => text.strip_prefix("here ").and_then(|busy| busy.parse().ok()).ok_or(Some(text)),
         Err(Silence::NobodyThere) => Err(None),
         Err(Silence::Unclear(why)) => Err(Some(why)),
     }

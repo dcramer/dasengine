@@ -25,6 +25,7 @@ use std::{
     process::Child,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
+        atomic::{AtomicU8, Ordering},
         mpsc::{Receiver, RecvTimeoutError, Sender, channel},
     },
     thread::{self, JoinHandle},
@@ -201,6 +202,8 @@ struct Worlds {
     several: bool,
     tools: bool,
     reports: Option<PathBuf>,
+    /// How busy the world is, for neighbours who ask.
+    busy: AtomicU8,
 }
 
 impl Worlds {
@@ -208,6 +211,7 @@ impl Worlds {
         // Invitations should not be easy to guess. This is the only randomness that the standard library offers.
         let seed = RandomState::new().build_hasher().finish();
         Arc::new(Self {
+            busy: AtomicU8::new(0),
             people,
             hall: Mutex::new(Hall::new(settings.worlds.max(1), R::MOST_PLAYERS, seed)),
             threads: Mutex::default(),
@@ -393,6 +397,8 @@ enum Arrival {
     Parcel(u64, Parcel, Sender<Answer>),
     /// A neighbour answers now, or no longer.
     Neighbour(u64, bool),
+    /// How busy a neighbour is.
+    Busy(u64, u8),
     /// What became of a parcel of ours.
     Settled(u64, u32, Answer),
     /// A command from a tool, and where the answer goes.
@@ -456,6 +462,7 @@ fn run<R: Rules>(
                         host.neighbour(who, &other.public, open);
                     }
                 }
+                Arrival::Busy(who, percent) => host.hear_busy(who, percent),
                 Arrival::Settled(to, number, answer) => host.settle(to, number, answer),
                 Arrival::Command(text, answer) => {
                     let mut words = tools.command(&mut host, &text);
@@ -477,6 +484,11 @@ fn run<R: Rules>(
         if !tools.pace.paused || tools.pace.steps > 0 {
             tools.pace.steps = tools.pace.steps.saturating_sub(1);
             host.step();
+            let busy = host.busy();
+            if !worlds.neighbours.is_empty() && busy.abs_diff(worlds.busy.load(Ordering::Relaxed)) >= 5 {
+                worlds.busy.store(busy, Ordering::Relaxed);
+                host.hear_busy(worlds.here, busy);
+            }
             if host.problems.len() > told {
                 told = host.problems.len();
                 host.problems.iter().for_each(|problem| eprintln!("PROBLEM: {problem}"));
@@ -570,7 +582,7 @@ fn courier(worlds: &Arc<Worlds>, to: Neighbour, since: u32) -> Courier {
     let door = worlds.hall().door(1);
     let work = move || {
         let Some(door) = door else { return };
-        let mut open = false;
+        let (mut open, mut busy) = (false, 0);
         let mut trouble = None;
         loop {
             let parcel = match parcels.recv_timeout(ASK_EVERY) {
@@ -596,6 +608,15 @@ fn courier(worlds: &Arc<Worlds>, to: Neighbour, since: u32) -> Courier {
                     if open { "is there" } else { "does not answer" }
                 );
                 if door.send(Arrival::Neighbour(to.name, open)).is_err() {
+                    return;
+                }
+            }
+            // In steps, so that a world is not told something new every other second.
+            if let Ok(now) = there
+                && now.abs_diff(busy) >= 5
+            {
+                busy = now;
+                if door.send(Arrival::Busy(to.name, now)).is_err() {
                     return;
                 }
             }
@@ -836,7 +857,7 @@ fn from_neighbour(worlds: &Worlds, body: &[u8]) -> Result<String, String> {
     if !worlds.neighbours.iter().any(|other| other.name == from) {
         return Err(format!("it has no --neighbour called \"{}\"", name_from(from)));
     }
-    let Some(parcel) = parcel else { return Ok("here".to_owned()) };
+    let Some(parcel) = parcel else { return Ok(format!("here {}", worlds.busy.load(Ordering::Relaxed))) };
     let door = worlds.hall().door(1).ok_or("its world has ended")?;
     let (give, take) = channel();
     door.send(Arrival::Parcel(from, parcel, give)).map_err(|_| "its world has ended")?;

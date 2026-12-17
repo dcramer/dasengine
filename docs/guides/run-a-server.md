@@ -92,6 +92,11 @@ After the name comes the address where this server reaches the neighbour, and th
 - **Nothing is lost or doubled,** also when a server is killed on the way. That needs `--keep` on all of them.
 - **If the neighbour is down,** the way is closed, and `Route.open` says so. A ship that was already leaving comes back after about 6 seconds, unless it may have arrived. Then it waits until the neighbour is back.
 - **Use a private network between servers.** What they send each other is not encrypted.
+- **Busy servers share their work.** Give a part of the world that nothing outside affects a `Movable { name }`, such as a star with its planets or an arena. When a server needs over 70% of its time for 10 seconds, and a neighbour has room, the part that helps most goes there with everyone inside. Then nothing else moves for a minute.
+  - `Rules::may_move` can say no, such as in the middle of a match. `Rules::arrive` puts the part into its new world.
+  - `whereabouts(world, name)` says where a part is. A server that never had it answers `Unknown`. The one where it started always knows the next step.
+  - One part cannot be split. If a single fight is too much for one machine, this does not help.
+  - It was tested with small worlds and made-up load. No sample uses it yet.
 - **Take care with old copies.** If you go back to an older copy of one world, ships that left it since then are in both.
 - **Deleting an account** reaches every server where that player has been, as soon as it runs.
 - Whoever opens the page of one server is sent on to the one where they are. But somebody who opens the page of a server where they have never been starts there as somebody new.
@@ -110,4 +115,4 @@ cargo das cost data=0.09 machine=0.20
 
 It counts what players really got since the server started. Data is the larger part: at the full 507 kbit/s it is about 0.23 GB for each player and hour.
 
-Not done yet: moving a part of a world to another machine by itself when one is too busy, and running under heavy load for days.
+Not done yet: running under heavy load for days.

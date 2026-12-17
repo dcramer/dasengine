@@ -5,7 +5,7 @@
 //! world until the new one has it on its disk. Every parcel to a neighbour has a number, one more than the last, and only
 //! one is under way at a time. So whoever gets one a second time knows it.
 
-use crate::{Skill, host::Rules, sim::Visitor};
+use crate::{Movable, Skill, balance, host::Rules, sim::Visitor};
 use das_entity::{Entity, Party, World};
 use das_math::Fingerprint;
 use das_net::{Account, name_from};
@@ -17,6 +17,12 @@ das_entity::component! {
     /// [`name_of`](crate::name_of).
     pub struct Here {
         name: u64 = 0,
+        /// Percent of the time for a tick that it needs. It is only told in steps of 5, and only if there are neighbours.
+        busy: u32 = 0,
+        /// Seconds for which it has been too busy, and seconds until it may send away something again.
+        hot: u32 = 0,
+        rests: u32 = 0,
+        spare: u32 = 0,
     }
 
     /// The way to a neighbour.
@@ -31,7 +37,9 @@ das_entity::component! {
         settled: u32 = 0,
         /// Whether it answers. Only then can anything depart.
         open: bool = false,
-        spare: u8 = 0, spare2: u16 = 0,
+        /// As in [`Here`], for the neighbour.
+        busy: u8 = 0,
+        spare: u16 = 0,
     }
 
     /// A parcel that has not arrived yet, as far as we know. What is in it is a list of [`Eight`] bytes.
@@ -111,6 +119,7 @@ pub(crate) fn register(world: &mut World) {
     world.register::<Leaving>();
     world.register::<Gone>();
     world.register_list::<Eight>();
+    balance::register(world);
 }
 
 pub(crate) fn route(world: &World, to: u64) -> Option<(Entity, Route)> {
@@ -214,6 +223,9 @@ pub(crate) fn depart(world: &mut World, problems: &mut Vec<String>) -> Vec<Depar
             }
             world.spawn(Gone { account, to, number, spare: 0 });
         }
+        if let Some(name) = world.get::<Movable>(what).map(|movable| movable.name) {
+            balance::note(world, name, Some(to));
+        }
         all.iter().for_each(|who| _ = world.despawn(*who));
         departed.push(Departed { to, number, who: all });
     }
@@ -235,6 +247,12 @@ fn unpack<R: Rules>(world: &mut World, from: u64, bytes: &[u8], is_back: bool) -
         if let Some((record, _)) = gone(world, Account(account)) {
             world.despawn(record);
         }
+    }
+    let parts = party.all.iter().filter_map(|(_, new)| world.get::<Movable>(*new));
+    let parts: Vec<u64> = parts.map(|movable| movable.name).collect();
+    if !parts.is_empty() {
+        parts.into_iter().for_each(|name| balance::note(world, name, None));
+        balance::rest(world);
     }
     let arrived = Arrived { from, is_back, party };
     R::arrive(world, &arrived);

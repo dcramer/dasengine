@@ -257,6 +257,11 @@ fn put_event<I: Component>(out: &mut Vec<u8>, event: &Event<I>) {
             out.extend(who.to_le_bytes());
             out.push(u8::from(*open));
         }
+        Event::Busy(who, percent) => {
+            out.push(8);
+            out.extend(who.to_le_bytes());
+            out.push(*percent);
+        }
         Event::Arrive(from, number, kind, bytes) => {
             out.push(6);
             out.extend(from.to_le_bytes());
@@ -305,6 +310,7 @@ fn read_event<I: Component>(reader: &mut Reader) -> Result<Event<I>, String> {
             Event::Arrive(from, number, kind, reader.take(size)?.to_vec())
         }
         7 => Event::Settle(reader.u64()?, reader.u32()?, reader.u32()? != 0, reader.u32()?),
+        8 => Event::Busy(reader.u64()?, reader.u8()?),
         other => return Err(format!("there is no event of kind {other}")),
     })
 }

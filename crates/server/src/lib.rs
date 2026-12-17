@@ -3,6 +3,7 @@
 //! [`Host`] is the world and its players, with no network, so tests can run it at any speed.
 //! [`serve`] puts it on the web.
 
+mod balance;
 mod change;
 mod files;
 mod hall;
@@ -20,6 +21,7 @@ mod update;
 mod usage;
 mod why;
 
+pub use balance::{Elsewhere, Movable, Whereabouts, whereabouts};
 pub use change::Change;
 pub use das_net::{name_from, name_of};
 pub use hall::{Hall, Way};

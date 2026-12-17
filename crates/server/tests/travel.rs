@@ -8,8 +8,8 @@ use das_math::{DVec3, Random};
 use das_net::FromPlayer;
 use das_place::{Place, Spot};
 use das_server::{
-    Account, Answer, Arrived, Depart, Gone, Here, Host, Leaving, Neighbour, OtherEnd, Parcel, Route, Rules,
-    Settings, link, name_of, serve,
+    Account, Answer, Arrived, Depart, Gone, Here, Host, Leaving, Movable, Neighbour, OtherEnd, Parcel, Route,
+    Rules, Settings, Whereabouts, link, name_of, serve, whereabouts,
 };
 use std::{
     fs,
@@ -25,6 +25,8 @@ component! {
     pub struct Person: nearby { trips: u32 = 0, }
     /// They only leave when they want to, or not at all.
     pub struct Waits {}
+    /// It may not be moved now.
+    pub struct Stays {}
     pub struct Nothing { spare: u32 = 0 }
 }
 
@@ -52,6 +54,7 @@ impl Rules for FerryRules {
     /// All ships begin in the first world.
     fn start(world: &mut World) {
         world.register::<Waits>();
+        world.register::<Stays>();
         let here = world.only::<Here>().map_or(0, |who| world.get_or_default::<Here>(who).name);
         if here != name_of("sol").unwrap() {
             return;
@@ -81,6 +84,10 @@ impl Rules for FerryRules {
                 person.trips += u32::from(!what.is_back);
             }
         }
+    }
+
+    fn may_move(world: &World, what: Entity) -> bool {
+        !world.has::<Stays>(what)
     }
 
     fn tick(world: &mut World, _: f32) {
@@ -343,6 +350,86 @@ fn people_go_along_and_their_pages_follow() {
     // The past of a world cannot come back once something has left it.
     let why = both.hosts[0].go_back(20).unwrap_err();
     assert!(why.contains("travelled"), "{why}");
+}
+
+/// Runs for so many seconds, with servers that are as busy as there are people in them. `more` is what else they do.
+fn work(both: &mut Both, seconds: u32, more: [u8; 2]) {
+    for _ in 0..seconds {
+        for (at, name) in names().into_iter().enumerate() {
+            let busy: Vec<u8> = both.hosts.iter().map(|host| host.players().count() as u8 * 40).collect();
+            for (other, host) in both.hosts.iter_mut().enumerate() {
+                host.hear_busy(name, busy[at] + more[if other == 0 { at } else { 1 - at }]);
+            }
+        }
+        both.steps(60);
+    }
+}
+
+#[test]
+fn a_server_with_too_much_to_do_gives_a_part_away_and_only_then() {
+    let mut both = Both::new();
+    both.steps(2);
+    // Every ship is a part of the world that nothing else affects. Two of them have somebody in it.
+    let ships: Vec<(Entity, u32)> =
+        both.hosts[0].world.view::<&Ship>().map(|(who, ship)| (who, ship.serial)).collect();
+    for (ship, serial) in &ships {
+        both.hosts[0].world.insert(*ship, Movable { name: (*serial).into() });
+    }
+    for (key, (ship, _)) in (1..=2).zip(&ships) {
+        let page = Page::new(&mut both.hosts[0], key);
+        both.pages.push((0, page));
+        both.steps(30);
+        let me = both.pages.last().unwrap().1.session.me;
+        both.hosts[0].world.get_mut::<Spot>(me).unwrap().place = *ship;
+    }
+    let people = |both: &Both| both.hosts.each_ref().map(|host| host.players().count());
+    // A peak of a few seconds is nothing.
+    for _ in 0..4 {
+        work(&mut both, 6, [0, 0]);
+        both.hosts[0].hear_busy(names()[0], 20);
+        both.steps(60);
+    }
+    assert_eq!(people(&both), [2, 0]);
+    // A neighbour that is as busy cannot help, and the rules can say no.
+    let help = |both: &mut Both, busy: u8| {
+        for _ in 0..30 {
+            both.hosts[0].hear_busy(names()[0], 80);
+            both.hosts[0].hear_busy(names()[1], busy);
+            both.steps(60);
+        }
+    };
+    help(&mut both, 75);
+    assert_eq!(people(&both), [2, 0]);
+    ships.iter().for_each(|(ship, _)| _ = both.hosts[0].world.insert(*ship, Stays {}));
+    help(&mut both, 0);
+    assert_eq!(people(&both), [2, 0]);
+    ships.iter().for_each(|(ship, _)| _ = both.hosts[0].world.remove::<Stays>(*ship));
+    // Now one of the two goes, with the person in it, whose page follows.
+    work(&mut both, 14, [0, 0]);
+    assert_eq!(people(&both), [1, 1]);
+    let (_, page) = both.pages.iter().find(|(at, _)| *at == 1).expect("one page has followed");
+    let serial = page.person().1.unwrap().serial;
+    let name = u64::from(serial);
+    assert_eq!(whereabouts(&both.hosts[0].world, name), Whereabouts::There(names()[1]));
+    assert!(matches!(whereabouts(&both.hosts[1].world, name), Whereabouts::Here(_)));
+    assert_eq!(whereabouts(&both.hosts[1].world, 99), Whereabouts::Unknown);
+    // That was the end of it. Nothing goes back and forth, also when both have a lot to do.
+    let trips = |both: &Both| -> u32 {
+        both.hosts.iter().flat_map(|host| host.world.view::<&Ship>()).map(|(_, ship)| ship.trips).sum()
+    };
+    let before = trips(&both);
+    work(&mut both, 300, [0, 0]);
+    work(&mut both, 300, [40, 40]);
+    assert_eq!((trips(&both), before), (1, 1));
+    // With a single busy part nothing is won by giving that away, so it stays.
+    both.pages.retain(|(at, _)| *at == 0);
+    work(&mut both, 100, [35, 0]);
+    let all: usize = both.hosts.iter().map(|host| self::ships(&host.world).len()).sum();
+    assert_eq!(all, SHIPS as usize);
+    for host in &both.hosts {
+        assert!(host.problems.is_empty(), "{:?}", host.problems);
+        host.check_replay().unwrap();
+    }
 }
 
 #[test]

@@ -38,6 +38,12 @@ pub trait Rules: 'static {
     /// see [`Party::tick`](das_entity::Party::tick). See also [`Depart`](crate::Depart).
     fn arrive(_world: &mut World, _what: &Arrived) {}
 
+    /// Whether a [`Movable`](crate::Movable) may go to a less busy server right now. Say no while people would mind the
+    /// short break, such as in the middle of a match.
+    fn may_move(_world: &World, _what: Entity) -> bool {
+        true
+    }
+
     /// Deletes what is kept about somebody, who has just left. A player may ask for this at any time, and the law of many
     /// countries wants it. What still holds their account after this is made nobody's, and named as a mistake.
     fn forget(_world: &mut World, _who: Account) {}
@@ -428,6 +434,17 @@ impl<R: Rules> Host<R> {
     pub fn neighbour(&mut self, name: u64, address: &str, open: bool) {
         self.addresses.insert(name, address.to_owned());
         self.outside.push(Event::Neighbour(name, open));
+    }
+
+    /// How busy this server or a neighbour is, in percent of the time that a tick has.
+    pub fn hear_busy(&mut self, name: u64, percent: u8) {
+        self.outside.push(Event::Busy(name, percent));
+    }
+
+    /// How busy this server has been lately, in percent of the time that a tick has.
+    pub fn busy(&self) -> u8 {
+        let tick = f64::from(das_game::seconds_per_tick::<R::Game>());
+        (self.usual / tick * 100.0).clamp(0.0, 200.0) as u8
     }
 
     /// The oldest parcel for a neighbour that was ready by this tick.

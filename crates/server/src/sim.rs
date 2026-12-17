@@ -2,7 +2,7 @@
 //! the same events always give the same world. Recording and going back rest on that.
 
 use crate::{
-    MatchOver, Skill,
+    MatchOver, Skill, balance,
     change::Change,
     host::Rules,
     travel::{self, Came, Departed, Here},
@@ -34,7 +34,7 @@ pub(crate) fn begin<R: Rules>(here: u64) -> (u64, World) {
     world.register::<Skill>();
     travel::register(&mut world);
     if here != 0 {
-        world.spawn(Here { name: here });
+        world.spawn(Here { name: here, ..Here::default() });
     }
     R::start(&mut world);
     (protocol, world)
@@ -111,6 +111,8 @@ pub enum Event<I> {
     Forget(Account, u64),
     /// Whether a neighbour answers.
     Neighbour(u64, bool),
+    /// How busy this server or a neighbour is, in percent of the time for a tick.
+    Busy(u64, u8),
     /// A parcel from a neighbour: who that is, its number, its kind, and what is in it.
     Arrive(u64, u32, u32, Vec<u8>),
     /// What a neighbour said about ours: who, which number, whether it has it now, and the last number that it knows.
@@ -174,6 +176,7 @@ pub(crate) fn advance<R: Rules>(world: &mut World, events: &[Event<InputOf<R>>],
                 left_over.extend(forget::<R>(world, *who, *from));
             }
             Event::Neighbour(who, open) => travel::neighbour(world, *who, *open),
+            Event::Busy(who, percent) => balance::hear(world, *who, *percent),
             Event::Arrive(from, number, kind, bytes) => {
                 if *kind == travel::FORGET {
                     let who =
@@ -208,6 +211,9 @@ pub(crate) fn advance<R: Rules>(world: &mut World, events: &[Event<InputOf<R>>],
         world.refresh_all();
     }
     R::tick(world, seconds);
+    if world.tick.is_multiple_of(R::Game::TICKS_PER_SECOND.into()) {
+        balance::balance::<R>(world);
+    }
     // Nobody asks about things that ended this long ago.
     world.forget_ended_before(world.tick.saturating_sub(600));
     let said = world.hear::<Announcement>();
