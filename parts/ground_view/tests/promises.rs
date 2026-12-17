@@ -635,6 +635,31 @@ fn in_a_lake_its_own_water_is_all_around() {
 }
 
 #[test]
+fn a_dry_cave_below_the_sea_has_no_sea_in_it() {
+    let mut show = Show::new(GREEN);
+    let shell = show.shell();
+    let mut random = Random::new(5);
+    let mut tries = (0..400).map(|_| shell.first_surface(direction(&mut random).wide() * 500.0));
+    let shore = tries.find(|at| (502.0..504.0).contains(&at.length())).expect("low land");
+    let up = shore.narrow().direction_or(Vec3::Y).wide();
+    let middle = up * 494.0;
+    dig(&mut show.world, show.land, middle, 3.0).unwrap();
+    show.tick();
+    show.eye = middle;
+    show.picture();
+    let sea = show.scene.sea.unwrap();
+    assert!(sea.height > 200.0, "the eye is in the dry, {} m over the sea", sea.height);
+    // Dug through the level of the sea, and seen from above.
+    dig(&mut show.world, show.land, up * 500.0, 3.0).unwrap();
+    show.tick();
+    show.eye = up * 506.0;
+    show.picture();
+    let holes = &show.scene.dry_holes;
+    assert_eq!(holes.len(), 1, "{holes:?}");
+    assert!((holes[0].0.length() - 6.0).abs() < 0.05 && show.scene.sea.unwrap().height > 5.0, "{holes:?}");
+}
+
+#[test]
 fn grass_stays_short_beside_a_log_and_does_not_grow_through_it() {
     // Everything is a meadow here, and the logs are the only solid things on it.
     let logs = "\ngrow 7 every 11 share 0.9 parts 60 slope 40 size 1.5 1.6 trunk 0.2 tall 0.4 long 4\nplant 7 stone\n";

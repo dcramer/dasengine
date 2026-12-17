@@ -134,6 +134,8 @@ Look at it before you build anything on it:
 cargo das shot ground=games/farreach/shared/ground/moss.ground
 ```
 
+`at=` and `to=` look from one point to another, and each `dig=x,y,z,metres` makes a hole, with the water that runs into it.
+
 An unknown word, or a river that cannot reach the sea, gives an error that says what to do.
 
 `lake at -150 660 -150 wide 75 deep 6` makes a lake. It stands a little below the lowest point around it. A river that starts
@@ -276,7 +278,7 @@ A rule that puts a rider somewhere else calls `let_go` first. In Farreach, peopl
 
 - Lakes and seas always stand as high as the recipe says, also below a dam that keeps a river from them. A river that runs into another one does not change that one. A lake is round with an uneven shore.
 - Behind a dam the water is about three metres wider on each side for each metre that it rose. The land hides what is too much, so in a very wide valley the edge can be seen. Where it runs over or around a dam, no water is drawn on the dam itself.
-- Everything below the level of the sea counts as sea, also a dry cave under a hill. Lay caves that should stay dry higher than that.
+- What people dig below the level of the sea stays dry until water finds a way in. Caves that the recipe makes are full of sea below its level: lay those that should be dry higher. The sea is only left out of the 64 nearest holes that go through its level, up to 600 m away.
 - Water runs into caves and tunnels down to 120 m below the open ground, through every gap of at least 25 cm. It does not push air away: a hall whose only way in is from below fills up all the same.
 - Land that can be dug cannot move through space quickly, as an asteroid would.
 - One world runs in one server program.

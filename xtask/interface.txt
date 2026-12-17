@@ -531,7 +531,9 @@ das_ground::Shell::dams | fn dams(&self) -> &[Dam]
 das_ground::Shell::field | fn field(&self) -> &Arc<Field>
 das_ground::Shell::first_surface | fn first_surface(&self, at: DVec3) -> DVec3
 das_ground::Shell::grown | fn grown(&self, which: usize, face: u8, first: [i32; 2], end: [i32; 2]) -> Vec<Grown>
+das_ground::Shell::holes_in_the_sea | fn holes_in_the_sea(&self, near: DVec3, reach: f64) -> Vec<(DVec3, f32)>
 das_ground::Shell::is_dry | fn is_dry(&self, at: DVec3) -> bool
+das_ground::Shell::is_dug | fn is_dug(&self, at: DVec3) -> bool
 das_ground::Shell::matter_at | fn matter_at(&self, at: DVec3) -> u16
 das_ground::Shell::nearest_grown | fn nearest_grown(&self, at: DVec3, reach: f32) -> Option<Grown>
 das_ground::Shell::nearest_that | fn nearest_that(&self, at: DVec3, reach: f32, suits: impl Fn(&Grown) -> bool) -> Option<Grown>
@@ -1261,7 +1263,7 @@ das_render::Renderer::with_detail | fn with_detail(gpu: Gpu, format: wgpu::Textu
 das_render::Rough | struct Rough { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub color: Vec3 }
 das_render::RoughPart | struct RoughPart { pub middle: Vec3, pub size: Vec3, pub color: Vec3, pub stops: f32, pub leaves: bool }
 das_render::STANDARD_SPECKS | const STANDARD_SPECKS: &str
-das_render::Scene | struct Scene { pub eye: Eye, pub sky: Sky, pub atmosphere: Option<Atmosphere>, pub sea: Option<Sea>, pub air: Air, pub look: Look, pub items: Vec<Item>, pub bodies: Vec<Body>, pub copies: Vec<Copies>, pub bones: Vec<Bone>, pub lights: Vec<Light>, pub puffs: Vec<Puff>, pub jets: Vec<Jet>, pub marks: Vec<Mark>, pub streams: Vec<Stream>, pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>, pub orders: Vec<(MeshId, Vec<u8>)>, pub rough: Vec<Rough>, pub wind: Vec3, pub rain: Rain, pub seconds: f64 }
+das_render::Scene | struct Scene { pub eye: Eye, pub sky: Sky, pub atmosphere: Option<Atmosphere>, pub sea: Option<Sea>, pub air: Air, pub look: Look, pub items: Vec<Item>, pub bodies: Vec<Body>, pub copies: Vec<Copies>, pub bones: Vec<Bone>, pub lights: Vec<Light>, pub puffs: Vec<Puff>, pub jets: Vec<Jet>, pub marks: Vec<Mark>, pub streams: Vec<Stream>, pub dry_holes: Vec<(Vec3, f32)>, pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>, pub orders: Vec<(MeshId, Vec<u8>)>, pub rough: Vec<Rough>, pub wind: Vec3, pub rain: Rain, pub seconds: f64 }
 das_render::Scene::empty | fn empty(eye: Eye) -> Self
 das_render::Sea | struct Sea { pub at: DVec3, pub turn: Quat, pub up: Vec3, pub height: f32, pub radius: f32, pub color: Vec3, pub clear: f32, pub waves: f32, pub foam: f32, pub dry: Option<Dry> }
 das_render::Shape | struct Shape { }

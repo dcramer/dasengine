@@ -2054,7 +2054,11 @@ impl Renderer {
         let view = self.pack_view(scene, (wide, tall), (width, height), lights.len(), &suns);
         self.gpu.queue.write_buffer(&self.fixed.view, 0, kit::bytes(&view));
         if let Some(sea) = &scene.sea {
-            self.gpu.queue.write_buffer(&self.fixed.sea, 0, kit::bytes(&sea::pack(sea, scene.seconds)));
+            self.gpu.queue.write_buffer(
+                &self.fixed.sea,
+                0,
+                kit::bytes(&sea::pack(sea, &scene.dry_holes, scene.seconds)),
+            );
         }
         self.gpu.queue.write_buffer(&self.fixed.look, 0, kit::bytes(&self.pack_look(scene)));
         self.which.write(&self.gpu, &which);

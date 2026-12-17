@@ -5,7 +5,7 @@ use crate::{
     Columns, Dam, Exposed, Field, Grown, Land, Recipe, Region, Stroke, Stroke3,
     columns::{COUNTS, UNEVEN},
     dam,
-    flood::{Basin, Column, Pool, column_at, middle},
+    flood::{Basin, Column, Pool, column_at, middle, open_ground},
     growth::{ROOTS, Stem},
     river::{self, Water},
     scans::Scans,
@@ -446,6 +446,52 @@ impl Shell {
         brick
     }
 
+    /// Whether a point is in a hole that somebody dug, below where the ground first was.
+    pub fn is_dug(&self, at: DVec3) -> bool {
+        let holes = self.strokes(at, at, f64::from(UNEVEN));
+        let inside = |stroke: &Stroke3| stroke.at.distance(at) < f64::from(stroke.radius + UNEVEN);
+        holes.iter().any(|stroke| stroke.matter == 0 && inside(stroke)) && self.above_first(at) < 0.0
+    }
+
+    /// Whether the sea is at a point below its level. It is not in a hole, unless that is in the bottom of the sea. What
+    /// runs into other holes is in [`Shell::pools`].
+    fn sea_is_at(&self, at: DVec3, height: f64) -> bool {
+        if cfg!(fault = "the_sea_is_in_every_cave") || !self.is_dug(at) {
+            return true;
+        }
+        let first = height as f32 - self.above_first(at);
+        let up = self.field.grid.up(at);
+        first < self.field.recipe().land.sea
+            && open_ground(self, at - up.wide() * height, up) < height as f32 + 0.1
+    }
+
+    /// Holes that go through the level of the sea without the sea in them: their middles and how wide they are. Those
+    /// nearest to a point come first, and none is further away than `reach` metres.
+    pub fn holes_in_the_sea(&self, near: DVec3, reach: f64) -> Vec<(DVec3, f32)> {
+        let sea = self.field.recipe().land.sea;
+        if sea <= NO_SEA {
+            return Vec::new();
+        }
+        let around = DVec3::new(reach, reach, reach);
+        let mut found = self.strokes(near - around, near + around, 0.0);
+        found.retain(|stroke| {
+            let height = self.field.grid.locate(stroke.at).height as f32;
+            if stroke.matter != 0 || (height - sea).abs() >= stroke.radius || stroke.at.distance(near) > reach
+            {
+                return false;
+            }
+            // On a shore a part of it is in the sea.
+            let up = self.field.grid.up(stroke.at);
+            let on = stroke.at + (up * (sea - height)).wide();
+            let across = if up.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+            let side = up.cross(across).direction_or(Vec3::X) * stroke.radius;
+            let other = up.cross(side);
+            [Vec3::ZERO, side, -side, other, -other].iter().all(|off| self.above_first(on + off.wide()) < 0.0)
+        });
+        found.sort_by(|a, b| a.at.distance(near).total_cmp(&b.at.distance(near)));
+        found.into_iter().map(|stroke| (stroke.at, stroke.radius + UNEVEN)).collect()
+    }
+
     /// Metres from the first surface, straight up, before anyone dug. Less than 0 below it.
     pub fn above_first(&self, at: DVec3) -> f32 {
         let found = self.field.grid.locate(at);
@@ -571,7 +617,8 @@ impl Ground for Shell {
     fn water_over(&self, at: DVec3) -> Option<f32> {
         let (grid, sea) = (&self.field.grid, self.field.recipe().land.sea);
         let height = if grid.radius > 0.0 { at.length() - grid.radius } else { at.y };
-        let sea = (sea > NO_SEA).then(|| (f64::from(sea) - height) as f32);
+        let over = (f64::from(sea) - height) as f32;
+        let sea = (sea > NO_SEA && (over <= 0.0 || self.sea_is_at(at, height))).then_some(over);
         // Only what is in its bed is in the river. A cave below it is dry.
         let river = self.river_at(at).filter(|water| water.far < water.half);
         let river = river.map(|water| (f64::from(water.level) - height, water.deep));

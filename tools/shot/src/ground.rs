@@ -9,6 +9,9 @@ use das_place::{Place, Spot};
 use das_render::{Eye, Packed, Picture, Scene};
 use std::{sync::Arc, time::Instant};
 
+/// How long water has to run into holes, in seconds.
+const WATER_RUNS: u32 = 120;
+
 /// Something to look at, and from where.
 struct Sight {
     eye: DVec3,
@@ -90,6 +93,17 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     let land = world.spawn((Spot::default(), Place::default()));
     recipe.put(&mut world, land);
     das_ground::prepare(&mut world);
+    for (at, reach) in &wish.dig {
+        das_ground::dig(&mut world, land, *at, *reach)?;
+    }
+    if !wish.dig.is_empty() {
+        for _ in 0..WATER_RUNS * 60 {
+            world.tick += 1;
+            das_ground::prepare(&mut world);
+            das_ground::run_water(&mut world);
+        }
+        das_ground::prepare(&mut world);
+    }
     let lands = world.derived::<Lands>();
     let shell: Arc<Shell> = lands.of(land).ok_or("the recipe makes no ground")?.clone();
 

@@ -261,3 +261,75 @@ fn a_cave_that_is_opened_from_above_keeps_its_water() {
     keys.dedup();
     assert_eq!(keys.len(), count, "a column is told twice");
 }
+
+/// Low land beside the sea, which is to the left of x = 0 or so.
+const COAST: &str = "
+wide 300
+seed 4
+sea 0
+hills scale 130 height 12
+matter 1
+";
+
+/// A point on dry land 1 to 4 m over the sea, and the way from there to where the sea is at least 1 m deep.
+fn coast(shell: &Shell) -> (DVec3, DVec3) {
+    let height = |at: DVec3| -shell.above_first(at);
+    let all = (-20..20)
+        .flat_map(|x| (-20..20).map(move |z| DVec3::new(f64::from(x) * 6.0, 0.0, f64::from(z) * 6.0)));
+    let ways = [DVec3::new(1.0, 0.0, 0.0), DVec3::new(0.0, 0.0, 1.0)];
+    let ways = ways.into_iter().flat_map(|way| [way, -way]);
+    all.flat_map(|at| ways.clone().map(move |way| (at, way)))
+        .find(|(at, way)| {
+            let along = |far: f64| height(*at + *way * far);
+            (2.5..4.0).contains(&along(0.0))
+                && (0..10).all(|i| along(f64::from(i)) > 1.5)
+                && along(30.0) < -1.0
+        })
+        .unwrap()
+}
+
+#[test]
+fn a_cave_below_the_sea_is_dry_until_the_sea_runs_in() {
+    let (mut world, place) = world(COAST);
+    let (at, way) = coast(&shell(&world, place));
+    // A closed chamber, as if somebody had dug it from the inside.
+    let middle = at - DVec3::Y * 6.0;
+    dig(&mut world, place, middle, 3.0).unwrap();
+    run(&mut world, 20);
+    let over = |world: &World, at: DVec3| shell(world, place).water_over(at).unwrap_or(-9.0);
+    assert!(shell(&world, place).distance(middle).0 > 1.0, "it is open");
+    assert!(over(&world, middle) <= 0.0, "it is dry, not {} m deep", over(&world, middle));
+    let out = at + way * 30.0 - DVec3::Y * 0.5;
+    assert!(over(&world, out) > 0.4, "the sea is still there");
+    // A tunnel to the sea.
+    let mut far = 1.0;
+    while far < 34.0 {
+        dig(&mut world, place, middle + way * far + DVec3::Y * (far * 0.13), 1.5).unwrap();
+        far += 0.8;
+    }
+    run(&mut world, 200);
+    let now = over(&world, middle);
+    assert!((now - 6.0).abs() < 0.4, "the sea stands {now} m over its middle, not 6");
+    // A hole in the bottom of the sea is full at once.
+    let bottom = shell(&world, place).first_surface(at + way * 30.0);
+    dig(&mut world, place, bottom, 1.5).unwrap();
+    prepare(&mut world);
+    assert!(over(&world, bottom - DVec3::Y) > 1.5, "{}", over(&world, bottom - DVec3::Y));
+}
+
+#[test]
+fn a_dry_pit_is_a_hole_in_the_sea_and_one_on_the_shore_is_not() {
+    let (mut world, place) = world(COAST);
+    let (at, way) = coast(&shell(&world, place));
+    let low = |at: DVec3| at - DVec3::Y * at.y;
+    dig(&mut world, place, low(at), 2.0).unwrap();
+    // In the sea.
+    dig(&mut world, place, low(at + way * 30.0), 2.0).unwrap();
+    // Not as low as the sea.
+    dig(&mut world, place, low(at) + DVec3::Y * 3.0, 2.0).unwrap();
+    prepare(&mut world);
+    let holes = shell(&world, place).holes_in_the_sea(at, 100.0);
+    assert_eq!(holes.len(), 1, "{holes:?}");
+    assert!(holes[0].0.distance(low(at)) < 0.01);
+    assert!(shell(&world, place).holes_in_the_sea(at + DVec3::Y * 500.0, 100.0).is_empty());
+}

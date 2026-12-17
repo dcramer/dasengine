@@ -661,15 +661,23 @@ fn deep_water_hides_the_bottom_and_shallow_water_shows_it() {
     let mut dry = over_water(12.0);
     dry.sea.as_mut().unwrap().dry =
         Some(das_render::Dry { middle: Vec3::ZERO, turn: Quat::NONE, half: Vec3::new(50.0, 40.0, 50.0) });
-    let pictures = draw(&[over_water(0.0), over_water(0.4), over_water(12.0), dry]);
+    // A dug hole that only its own water could get into.
+    let mut hole = over_water(12.0);
+    hole.dry_holes = vec![(Vec3::new(500.0, 0.0, 0.0), 4.0), (Vec3::new(0.0, -3.0, 0.0), 8.0)];
+    let mut elsewhere = over_water(12.0);
+    elsewhere.dry_holes = vec![(Vec3::new(500.0, 0.0, 0.0), 4.0)];
+    let pictures = draw(&[over_water(0.0), over_water(0.4), over_water(12.0), dry, hole, elsewhere]);
     let at = |i: usize| pictures[i].pixel(80, 60).map(i32::from);
-    let [none, shallow, deep, dry] = [0, 1, 2, 3].map(at);
+    let [none, shallow, deep, dry, hole, elsewhere] = [0, 1, 2, 3, 4, 5].map(at);
     println!("no water {none:?}, 0.4 m {shallow:?}, 12 m {deep:?}, dry {dry:?}");
     let light = |c: [i32; 3]| c.iter().sum::<i32>();
     assert!(light(shallow) > light(none) / 2, "{shallow:?} against {none:?}");
     assert!(light(deep) * 2 < light(shallow), "{deep:?} against {shallow:?}");
     // Water takes red first.
     assert!(deep[0] < deep[2] && deep[0] * 2 < shallow[0], "{deep:?}");
+    // The sea has no surface in a dry hole, and has one beside it.
+    assert!(light(hole) * 2 > light(none), "{hole:?} against {none:?}");
+    assert!(light(elsewhere).abs_diff(light(deep)) < 12, "{elsewhere:?} against {deep:?}");
     // In a dry room there is no water in front of the bottom. The sun still comes through 12 m of it.
     assert!(dry[0] > deep[0] + 40 && light(dry) * 2 < light(none) * 3, "{dry:?} against {deep:?}");
 }

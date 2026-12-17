@@ -357,7 +357,16 @@ impl GroundView {
                     let over = shell.water_over(eye).unwrap_or(-1.0);
                     #[cfg(fault = "rivers_are_dry_inside")]
                     let over = over.min(-sea.height);
-                    if over > 0.0 && sea.height > 0.0 {
+                    // Water in a hole below the level of the sea stands as high as it came.
+                    let own = sea.height > 0.0 || (over + sea.height).abs() > 0.05;
+                    if over <= 0.0 && sea.height < 0.0 && !cfg!(fault = "the_sea_shows_in_dry_caves") {
+                        scene.sea = Some(sea_out_of_sight(sea));
+                    } else {
+                        let holes = shell.holes_in_the_sea(eye, HOLES).into_iter().take(64);
+                        let holes = holes.map(|(at, reach)| (turn.turn((at - eye).narrow()), reach));
+                        scene.dry_holes = holes.collect();
+                    }
+                    if over > 0.0 && own {
                         scene.sea = Some(river_from_inside(sea, over, eye.length() as f32));
                         scene.streams.clear();
                     }
@@ -730,6 +739,15 @@ fn river_from_inside(sea: Sea, over: f32, middle: f32) -> Sea {
     let radius = if sea.radius < FLAT { middle + over } else { sea.radius };
     Sea { height: -over, radius, waves: sea.waves.min(0.12), foam: 0.0, ..sea }
 }
+
+/// An eye in a dry cave below the level of the sea sees no sea, only water that ran in, which has the same colours.
+fn sea_out_of_sight(sea: Sea) -> Sea {
+    let height = (sea.radius * 0.5).min(1000.0);
+    Sea { height, radius: sea.radius + sea.height - height, ..sea }
+}
+
+/// Holes further away than this look as if the sea were in them. Metres.
+const HOLES: f64 = 600.0;
 
 /// Seas with a larger radius than this are flat.
 const FLAT: f32 = 1e7;

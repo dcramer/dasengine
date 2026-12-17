@@ -15,6 +15,7 @@
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
 //! cargo das shot specks=sparks time=0.4       sparks, dust, embers and more. `all` draws every ready-made kind
+//! cargo das shot ground=a.ground at=0,900,0 dig=0,900,0,3   with a hole of 3 metres, and what water runs into it
 //! cargo das shot ground=a.ground pack=a.pack  a ground with the scans that its recipe names
 //! ```
 //! Also `name=...` for the file, `size=1280x720`, and `look=film` for one of the engine's looks.
@@ -55,6 +56,8 @@ struct Wish {
     size: (u32, u32),
     model: Option<String>,
     ground: Option<String>,
+    /// Holes in it, and how far each reaches.
+    dig: Vec<(DVec3, f32)>,
     plants: Option<String>,
     pack: Option<String>,
     materials: Option<String>,
@@ -103,6 +106,7 @@ fn read_wish() -> Result<Wish, String> {
         size: (1280, 720),
         model: None,
         ground: None,
+        dig: Vec::new(),
         plants: None,
         pack: None,
         materials: None,
@@ -127,6 +131,15 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some(("model", value)) => wish.model = Some(value.to_owned()),
             Some(("ground", value)) => wish.ground = Some(value.to_owned()),
+            Some(("dig", value)) => {
+                let hole = value.rsplit_once(',').and_then(|(at, reach)| {
+                    let reach = reach.trim().parse().ok().filter(|reach| *reach > 0.0)?;
+                    Some((point(at).ok()?, reach))
+                });
+                wish.dig.push(hole.ok_or_else(|| {
+                    format!("\"{value}\" is not a hole like 0,900,0,3: its middle, and how far it reaches")
+                })?);
+            }
             Some(("plants", value)) => wish.plants = Some(value.to_owned()),
             Some(("marks", _)) => wish.marks = true,
             Some(("specks", value)) => wish.specks = Some(value.to_owned()),
@@ -155,7 +168,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, dig, plants, which, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
                 ));
             }
         }

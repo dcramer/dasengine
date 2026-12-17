@@ -8,6 +8,7 @@ struct Sea {
     waves: array<vec4f, WAVES>,      // which way they go, times how close they are. w: where in it the eye is
     sizes: array<vec4f, WAVES>,      // half their height, how close they are
     dry: array<vec4f, 3>,            // the box that the eye is in, if it keeps the water out. w: where the eye is in it
+    holes: array<vec4f, 64>,         // balls that its surface is not in. w: how far they reach, 0 after the last
 }
 
 @group(1) @binding(0) var<uniform> sea: Sea;
@@ -66,6 +67,15 @@ fn ahead_of(uv: vec2f) -> vec3f {
     return normalize(view.forward.xyz + view.right.xyz * (uv.x * 2.0 - 1.0) + view.up.xyz * (1.0 - uv.y * 2.0));
 }
 
+fn in_hole(at: vec3f) -> bool {
+    for (var i = 0; i < 64; i++) {
+        let hole = sea.holes[i];
+        if (hole.w <= 0.0) { return false; }
+        if (distance(hole.xyz, at) < hole.w) { return true; }
+    }
+    return false;
+}
+
 // Metres that a ray stays in the dry, from the eye on.
 fn dry_until(ahead: vec3f) -> f32 {
     var far = 1e9;
@@ -108,7 +118,7 @@ fn sea_moved(p: Behind) -> @location(0) vec4f {
     let uv = p.screen.xy / vec2f(view.right.w, view.up.w);
     let ahead = ahead_of(uv);
     let far = sea_far(dot(ahead, view.sea_up.xyz), 0.0);
-    if (view.sea.x < 0.0 || far < 0.0 || far > solid_far(uv, ahead) || far < dry_until(ahead)) { discard; }
+    if (view.sea.x < 0.0 || far < 0.0 || far > solid_far(uv, ahead) || far < dry_until(ahead) || in_hole(ahead * far)) { discard; }
     let at = vec4f(ahead * far, 1.0);
     let now = view.to_screen_steady * at;
     let before = view.to_screen_before * (view.to_before * at);
@@ -204,7 +214,7 @@ fn paint_sea(p: Behind) -> @location(0) vec4f {
         return vec4f(color * left + glow * (1.0 - left), 1.0);
     }
     let far = meets(ahead, rise, solid);
-    if (far < dry || far < 0.0 || far >= solid) { return seen; }
+    if (far < dry || far < 0.0 || far >= solid || in_hole(ahead * far)) { return seen; }
     let at = ahead * far;
     let r = view.sea.y + view.sea.x;
     let up = normalize(view.sea_up.xyz * r + at);

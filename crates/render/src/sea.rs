@@ -5,12 +5,13 @@ use das_math::{Random, Vec3};
 
 /// The same as in sea.wgsl.
 pub(crate) const WAVES: usize = 24;
-pub(crate) const FLOATS: usize = 4 + WAVES * 8 + 12;
+pub(crate) const FLOATS: usize = 4 + WAVES * 8 + 12 + HOLES * 4;
+const HOLES: usize = 64;
 const TURN: f64 = std::f64::consts::TAU;
 
 /// The largest waves first, as sea.wgsl wants them. The eye may be a million metres from the middle of the world, where a
 /// graphics card would no longer know in which part of a small wave it is.
-pub(crate) fn pack(sea: &Sea, seconds: f64) -> Vec<f32> {
+pub(crate) fn pack(sea: &Sea, holes: &[(Vec3, f32)], seconds: f64) -> Vec<f32> {
     let mut out = vec![sea.color.x, sea.color.y, sea.color.z, sea.foam];
     let mut sizes = Vec::with_capacity(WAVES * 4);
     let mut random = Random::new(77);
@@ -44,6 +45,12 @@ pub(crate) fn pack(sea: &Sea, seconds: f64) -> Vec<f32> {
         });
         out.extend(row);
     }
+    #[cfg(fault = "the_sea_stands_in_dry_holes")]
+    let holes = &holes[..0];
+    for (at, reach) in holes.iter().take(HOLES) {
+        out.extend([at.x, at.y, at.z, *reach]);
+    }
+    out.resize(FLOATS, 0.0);
     out
 }
 
@@ -68,7 +75,7 @@ mod tests {
     /// In which part of each wave a point of the land is, as sea.wgsl works it out.
     fn parts(sea: &Sea, at: DVec3) -> Vec<f32> {
         let from_eye = sea.turn.turn((at - sea.at).narrow());
-        let waves = pack(sea, 12.5);
+        let waves = pack(sea, &[], 12.5);
         let waves = waves[4..4 + WAVES * 4].as_chunks::<4>().0;
         waves.iter().map(|k| Vec3::new(k[0], k[1], k[2]).dot(from_eye) + k[3]).collect()
     }
@@ -86,6 +93,6 @@ mod tests {
             assert!(off < 2e-3, "wave {i} is at {a} for one eye and at {b} for the other");
         }
         // And they move on.
-        assert_ne!(pack(&one, 1.0)[7], pack(&one, 1.1)[7]);
+        assert_ne!(pack(&one, &[], 1.0)[7], pack(&one, &[], 1.1)[7]);
     }
 }

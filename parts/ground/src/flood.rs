@@ -156,16 +156,16 @@ impl Cell {
         let (zero, up) = middle(shell, face, f64::from(x), f64::from(y));
         let at = zero + up * f64::from(ground);
         let land = &shell.field().recipe().land;
-        let sea = (land.sea > NO_SEA).then_some(land.sea);
+        // The sea is where the land was open for it before anyone dug. Into holes it has to run.
+        let by_nature =
+            if number == 0 { -shell.above_first(zero) < land.sea } else { !shell.is_dug(at + up * 0.15) };
+        let sea = (land.sea > NO_SEA && by_nature).then_some(land.sea);
         let river = shell.river_at(at).filter(|water| water.far < water.half);
         // Only what is in its bed is in the river.
         let river = river.filter(|water| water.level - ground < water.deep + 8.0).map(|water| water.level);
-        // What is in a hollow came from outside.
-        let source = if number != 0 {
-            None
-        } else {
-            sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02)
-        };
+        // What of a river is in a hollow came from outside.
+        let river = river.filter(|_| number == 0);
+        let source = sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02);
         Self { ground, roof, deep: 0.0, source, told: 0.0, region: region_of(at), still: 0, speed: [0.0; 4] }
     }
 

@@ -529,6 +529,9 @@ pub struct Scene {
     pub marks: Vec<Mark>,
     /// Rivers, point by point from the spring to the end. Only seen with a [`Scene::sea`], whose colours they have.
     pub streams: Vec<Stream>,
+    /// Balls that the surface of the sea is not in, such as holes in the ground: from the eye to their middle, and how
+    /// far they reach. The first 64 count.
+    pub dry_holes: Vec<(Vec3, f32)>,
     /// Meshes that changed since the last picture. `None` for one that is no longer needed.
     pub meshes: Vec<(MeshId, Option<Arc<Packed>>)>,
     /// Meshes that take too long to make between two pictures, and what they are made from. The client has them made on
@@ -561,6 +564,7 @@ impl Scene {
             jets: Vec::new(),
             marks: Vec::new(),
             streams: Vec::new(),
+            dry_holes: Vec::new(),
             meshes: Vec::new(),
             orders: Vec::new(),
             rough: Vec::new(),
