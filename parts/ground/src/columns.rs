@@ -450,10 +450,20 @@ impl Field {
         if self.rivers.is_empty() {
             return None;
         }
+        self.waters_at(at).into_iter().flatten().min_by(|a, b| a.side().total_cmp(&b.side()))
+    }
+
+    /// The river and the lake at a point.
+    pub(crate) fn waters_at(&self, at: DVec3) -> [Option<Water>; 2] {
         let zero = self.on_zero(at);
         let near = self.rivers.around(zero, 0.0);
-        let both = [self.rivers.at(zero, Vec3::ZERO, &near), self.rivers.lake(zero, Vec3::ZERO, &near)];
-        both.into_iter().flatten().min_by(|a, b| a.side().total_cmp(&b.side()))
+        [self.rivers.at(zero, Vec3::ZERO, &near), self.rivers.lake(zero, Vec3::ZERO, &near)]
+    }
+
+    /// The bend before the nearest point of a river, and the point at the zero level where this was asked.
+    pub(crate) fn nearest_bend(&self, at: DVec3) -> Option<(usize, DVec3)> {
+        let zero = self.on_zero(at);
+        Some((self.rivers.nearest(zero, &self.rivers.around(zero, 0.0))?, zero))
     }
 
     fn seed(&self, index: usize) -> u32 {

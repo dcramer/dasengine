@@ -173,7 +173,7 @@ impl View for ValleyView {
         self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
         for (land, shell) in lands.all() {
             let (from, turn) = session.eye_in(&eye, land, now);
-            for roar in das_ground_view::spray(shell.field(), from, turn, now, scene) {
+            for roar in das_ground_view::spray(shell, from, turn, now, scene) {
                 let heard = Heard { loud: roar.loud * 1.8, ..Heard::from(eye.turn.inverse().turn(roar.at)) };
                 page.keep_playing(1 << 30 | roar.id, "falls", heard);
             }

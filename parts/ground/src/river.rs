@@ -170,6 +170,18 @@ impl Rivers {
         found
     }
 
+    /// The first bend of the stretch that is nearest to a point at the zero level.
+    pub fn nearest(&self, at: DVec3, stretches: &[u32]) -> Option<usize> {
+        let far = |index: &u32| {
+            let (a, b) = self.stretch(*index);
+            let (from, way) = ((at - a.at).narrow(), (b.at - a.at).narrow());
+            let part = (from.dot(way) / way.length_squared().max(1e-6)).clamp(0.0, 1.0);
+            (from - way * part).length()
+        };
+        let rivers = stretches.iter().filter(|index| !self.lakes[**index as usize]);
+        rivers.min_by(|a, b| far(a).total_cmp(&far(b))).map(|index| *index as usize)
+    }
+
     fn stretch(&self, index: u32) -> (&Bend, &Bend) {
         (&self.bends[index as usize], &self.bends[index as usize + 1])
     }

@@ -1,6 +1,6 @@
 //! The mist at the foot of a waterfall, and how loud it is.
 
-use das_ground::Field;
+use das_ground::Shell;
 use das_math::{DVec3, Quat, Random, Vec3, mixed, sin};
 use das_render::{Puff, PuffKind, Scene};
 
@@ -22,9 +22,13 @@ pub struct Roar {
 
 /// Adds the mist of all falls near an eye, and says where they roar. `eye` and `turn` are as in
 /// [`GroundView::show`](crate::GroundView::show).
-pub fn spray(field: &Field, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene) -> Vec<Roar> {
+pub fn spray(shell: &Shell, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene) -> Vec<Roar> {
     let mut roars = Vec::new();
-    for (index, fall) in field.falls().iter().enumerate() {
+    for (index, fall) in shell.field().falls().iter().enumerate() {
+        // Below a dam nothing falls.
+        if shell.is_dry(fall.at) {
+            continue;
+        }
         let foot = (fall.at - eye).narrow();
         let far = foot.length();
         let loud = (fall.tall / 7.0).sqrt() * (fall.wide / 8.0).sqrt();
@@ -64,6 +68,7 @@ pub fn spray(field: &Field, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use das_ground::Field;
     use das_ground::Recipe;
     use das_render::Eye;
 
@@ -75,7 +80,7 @@ mod tests {
     fn a_fall_has_mist_only_near_the_eye_and_never_stands_still() {
         let text = "wide 900\nseed 4\nsea -4\nhills scale 500 height 60 rough 0.4\nmatter 1\n";
         let bare = Field::new(Recipe::read(text).unwrap());
-        assert!(spray(&bare, DVec3::ZERO, Quat::NONE, 1.0, &mut empty()).is_empty());
+        assert!(spray(&Shell::of(bare), DVec3::ZERO, Quat::NONE, 1.0, &mut empty()).is_empty());
         // The first spring that is high enough.
         let spots = (-5..=5).flat_map(|x| (-5..=5).map(move |z| (x * 60, z * 60)));
         let field = spots
@@ -83,11 +88,13 @@ mod tests {
             .map(Field::new)
             .find(|field| !field.falls().is_empty())
             .expect("a river that falls");
+        let shell = Shell::of(field);
+        let field = shell.field();
         let fall = field.falls()[0];
         assert!(fall.tall > 1.5 && (fall.along.dot(fall.up)).abs() < 0.01);
         let mist = |off: Vec3, now: f64| {
             let mut scene = empty();
-            let roars = spray(&field, fall.at + off.wide(), Quat::NONE, now, &mut scene);
+            let roars = spray(&shell, fall.at + off.wide(), Quat::NONE, now, &mut scene);
             assert_eq!(roars.len(), field.falls().len());
             scene.puffs
         };

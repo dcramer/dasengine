@@ -2,11 +2,12 @@
 //! them for a while.
 
 use crate::{
-    Columns, Exposed, Field, Grown, Land, Recipe, Region, Stroke, Stroke3,
+    Columns, Dam, Exposed, Field, Grown, Land, Recipe, Region, Stroke, Stroke3,
     columns::{COUNTS, UNEVEN},
+    dam,
     flood::{Column, Pool, column_at, middle},
     growth::{ROOTS, Stem},
-    river,
+    river::{self, Water},
     scans::Scans,
 };
 use das_entity::{Derived, Entity, World};
@@ -140,6 +141,7 @@ pub struct Shell {
     strokes: Arc<Strokes>,
     /// Water that people let loose: how high it stands and how deep it is.
     pools: BTreeMap<Column, (f32, f32)>,
+    pub(crate) dams: Vec<Dam>,
     pieces: Mutex<Pieces>,
     /// Goes up with every change.
     version: u32,
@@ -167,13 +169,29 @@ impl Shell {
 
     /// Without anything that people did.
     pub fn of(field: Field) -> Self {
-        Self::with(Arc::new(field), Arc::default(), Pieces::default(), 1)
+        Self::with(Arc::new(field), Arc::default(), Vec::new(), Pieces::default(), 1)
     }
 
-    fn with(field: Arc<Field>, strokes: Arc<Strokes>, pieces: Pieces, version: u32) -> Self {
+    fn with(field: Arc<Field>, strokes: Arc<Strokes>, dams: Vec<Dam>, pieces: Pieces, version: u32) -> Self {
         let pools = strokes.regions.values().flat_map(|held| &held.pools);
         let pools = pools.map(|pool| ((pool.face as u8, pool.x, pool.y), (pool.level, pool.deep))).collect();
-        Self { field, strokes, pools, pieces: Mutex::new(pieces), version, now: AtomicU32::new(0) }
+        Self { field, strokes, pools, dams, pieces: Mutex::new(pieces), version, now: AtomicU32::new(0) }
+    }
+
+    /// The river or lake at a point as it is just now, behind and below dams.
+    pub(crate) fn river_at(&self, at: DVec3) -> Option<Water> {
+        if self.dams.is_empty() {
+            return self.field.river_at(at);
+        }
+        let (bend, zero) = self.field.nearest_bend(at).unzip();
+        let [river, lake] = self.field.waters_at(at);
+        let river = match (river, bend, zero) {
+            (Some(water), Some(bend), Some(zero)) => {
+                dam::changed(&self.field.recipe().bends, &self.dams, bend, zero, water)
+            }
+            _ => river,
+        };
+        [river, lake].into_iter().flatten().min_by(|a, b| a.side().total_cmp(&b.side()))
     }
 
     pub fn field(&self) -> &Arc<Field> {
@@ -543,7 +561,7 @@ impl Ground for Shell {
         let height = if grid.radius > 0.0 { at.length() - grid.radius } else { at.y };
         let sea = (sea > NO_SEA).then(|| (f64::from(sea) - height) as f32);
         // Only what is in its bed is in the river. A cave below it is dry.
-        let river = self.field.river_at(at).filter(|water| water.far < water.half);
+        let river = self.river_at(at).filter(|water| water.far < water.half);
         let river = river.map(|water| (f64::from(water.level) - height, water.deep));
         let river = river.filter(|(over, deep)| *over < f64::from(*deep) + 1.0).map(|(over, _)| over as f32);
         // Below its bed it is dry, as in a cave.
@@ -554,8 +572,8 @@ impl Ground for Shell {
 
     fn water_flow(&self, at: DVec3) -> Vec3 {
         // Slower along its banks.
-        let across = |water: &crate::river::Water| (water.far / water.half.max(0.1)).min(1.0);
-        let river = self.field.river_at(at).filter(|water| water.far < water.half);
+        let across = |water: &Water| (water.far / water.half.max(0.1)).min(1.0);
+        let river = self.river_at(at).filter(|water| water.far < water.half);
         if let Some(water) = river {
             return water.flow * (1.0 - across(&water) * across(&water) * 0.8);
         }
@@ -700,6 +718,7 @@ impl Derived for Lands {
                     Arc::new(Shell::with(
                         Arc::new(Field::with(recipe, world.derived_before::<Scans>().as_deref())),
                         Arc::default(),
+                        dam::of(world, place),
                         Pieces::default(),
                         version,
                     )),
@@ -766,9 +785,24 @@ impl Derived for Lands {
             strokes.top = filled.map(top).fold(f32::MIN, f32::max);
             // Water is no change of the ground.
             let version = old.version + u32::from(!moved.is_empty());
-            let mut shell = Shell::with(old.field.clone(), Arc::new(strokes), Pieces::default(), version);
+            let mut shell = Shell::with(
+                old.field.clone(),
+                Arc::new(strokes),
+                old.dams.clone(),
+                Pieces::default(),
+                version,
+            );
             shell.take_from(old, &moved);
             self.all.insert(place, Arc::new(shell));
+        }
+        for (place, old) in &mut self.all {
+            let dams = dam::of(world, *place);
+            if old.dams != dams {
+                let (field, strokes) = (old.field.clone(), old.strokes.clone());
+                let mut shell = Shell::with(field, strokes, dams, Pieces::default(), old.version);
+                shell.take_from(old, &[]);
+                *old = Arc::new(shell);
+            }
         }
         self.all.values().for_each(|shell| shell.tidy());
     }

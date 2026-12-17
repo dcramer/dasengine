@@ -2,11 +2,13 @@
 //! downhill, until it finds other water or the ground has taken it all.
 //!
 //! The land is divided into columns about a metre wide, and only those that are wet or next to something wet are looked
-//! at. Rivers, lakes and seas themselves never change: whatever they give or take, they stand as high as before.
+//! at. Rivers, lakes and seas give and take as much as is needed and stand as high as before. Only a dam changes a river: see
+//! `dam.rs`.
 
 use crate::{
-    Lands, Shell,
+    Dam, Lands, Shell,
     change::holder,
+    dam,
     shell::{FELLED, HIGHEST_FILL, NO_SEA, middle_of, region_of},
 };
 use das_entity::{Derived, Entity, World};
@@ -137,7 +139,7 @@ impl Cell {
         let at = zero + up * f64::from(ground);
         let land = &shell.field().recipe().land;
         let sea = (land.sea > NO_SEA).then_some(land.sea);
-        let river = shell.field().river_at(at).filter(|water| water.far < water.half);
+        let river = shell.river_at(at).filter(|water| water.far < water.half);
         // Only what is in its bed is in the river.
         let river = river.filter(|water| water.level - ground < water.deep + 8.0).map(|water| water.level);
         let source = sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02);
@@ -153,12 +155,11 @@ impl Cell {
 fn water_near(shell: &Shell, at: DVec3, radius: f32) -> bool {
     let sea = shell.field().recipe().land.sea;
     let bottom = shell.field().grid.locate(at).height as f32 - radius;
-    (sea > NO_SEA && sea > bottom)
-        || shell.field().river_at(at).is_some_and(|water| water.far - water.half < radius)
+    (sea > NO_SEA && sea > bottom) || shell.river_at(at).is_some_and(|water| water.far - water.half < radius)
 }
 
 /// How high the ground is that rain would reach, with holes and what was filled up.
-fn open_ground(shell: &Shell, zero: DVec3, up: Vec3) -> f32 {
+pub(crate) fn open_ground(shell: &Shell, zero: DVec3, up: Vec3) -> f32 {
     let first = -shell.above_first(zero);
     let at = |height: f32| zero + up.wide() * f64::from(height);
     let around = DVec3::new(1.0, 1.0, 1.0) * f64::from(HIGHEST_FILL);
@@ -293,6 +294,16 @@ impl Flood {
         }
     }
 
+    /// The rivers stand higher or lower than before, so whatever touches one may move again.
+    fn rouse(&mut self) {
+        self.cells.retain(|_, cell| cell.source.is_none());
+        let wet = self.cells.iter_mut().filter(|(_, cell)| cell.deep > 0.0);
+        for (key, cell) in wet {
+            cell.still = 0;
+            self.moves.insert(*key);
+        }
+    }
+
     /// One step. Gives every column that everybody has to hear about.
     fn step(&mut self, shell: &Shell) -> Vec<Column> {
         // What goes from where to where.
@@ -381,6 +392,27 @@ impl Flood {
     }
 }
 
+/// Lets rivers rise behind dams, and looks for new ones.
+fn hold_back(world: &mut World, place: Entity, shell: &Shell, flood: &mut Flood) {
+    let new = shell.all_strokes().filter(|stroke| stroke.order >= flood.next && stroke.matter != FELLED);
+    let mut new: Vec<_> = new.collect();
+    new.sort_unstable_by_key(|stroke| stroke.order);
+    let new: Vec<_> = new.into_iter().map(|stroke| (stroke.at, stroke.radius, stroke.matter > 0)).collect();
+    let mut dams = world.list::<Dam>(place).to_vec();
+    let mut changed = !new.is_empty() && dam::look(shell, &mut dams, &new);
+    if !dams.is_empty() && world.tick.is_multiple_of(EVERY * 5) {
+        dam::pass(shell, &mut dams, STEP * 5.0);
+        changed = world.list::<Dam>(place) != dams;
+    }
+    // Not each time, because then nothing next to a river would ever be at rest.
+    if world.tick.is_multiple_of(EVERY * 50) && world.tick < world.list_changed::<Dam>(place) + EVERY * 60 {
+        flood.rouse();
+    }
+    if changed {
+        world.list_set(place, &dams);
+    }
+}
+
 /// Lets water run where people dug. Call it on the server in every tick.
 pub fn run_water(world: &mut World) {
     if !world.tick.is_multiple_of(EVERY) {
@@ -396,6 +428,7 @@ pub fn run_water(world: &mut World) {
         // Unless this is another world, or somebody went back in time.
         let known = floods.remove(&place).filter(|(written, _)| *written == when(world));
         let mut flood = known.map_or_else(|| Flood::remember(world, shell, place), |(_, flood)| flood);
+        hold_back(world, place, shell, &mut flood);
         let before = flood.next;
         flood.wake(shell);
         if flood.next != before {

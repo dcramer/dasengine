@@ -463,6 +463,7 @@ das_ground::Changed | struct Changed { pub matters: BTreeMap<u16, f32> }
 das_ground::Changed::total | fn total(&self) -> f32
 das_ground::Columns | struct Columns { pub wide: usize, pub deep: usize, pub origin: DVec3, pub base: f64, pub foot: Vec<Vec3>, pub up: Vec<Vec3>, pub rise: Vec<f32>, pub tilt: Vec<f32>, pub normal: Vec<Vec3> }
 das_ground::DEEPEST_STROKE | const DEEPEST_STROKE: f32
+das_ground::Dam | struct Dam: nearby { bend: u32, part: f32, level: f32, crest: f32, dry: f32 }
 das_ground::Exposed | struct Exposed { pub at: DVec3, pub level: f32, pub height: f32, pub depth: f32 }
 das_ground::FORMS | const FORMS: u32
 das_ground::Fall | struct Fall { pub at: DVec3, pub up: Vec3, pub along: Vec3, pub tall: f32, pub wide: f32 }
@@ -514,9 +515,11 @@ das_ground::Scans::read | fn read(recipes: &[&str], solids: &str) -> Result<Self
 das_ground::Shell | struct Shell { }
 das_ground::Shell::above_first | fn above_first(&self, at: DVec3) -> f32
 das_ground::Shell::changes_near | fn changes_near(&self, at: DVec3, reach: f64) -> u64
+das_ground::Shell::dams | fn dams(&self) -> &[Dam]
 das_ground::Shell::field | fn field(&self) -> &Arc<Field>
 das_ground::Shell::first_surface | fn first_surface(&self, at: DVec3) -> DVec3
 das_ground::Shell::grown | fn grown(&self, which: usize, face: u8, first: [i32; 2], end: [i32; 2]) -> Vec<Grown>
+das_ground::Shell::is_dry | fn is_dry(&self, at: DVec3) -> bool
 das_ground::Shell::matter_at | fn matter_at(&self, at: DVec3) -> u16
 das_ground::Shell::nearest_grown | fn nearest_grown(&self, at: DVec3, reach: f32) -> Option<Grown>
 das_ground::Shell::nearest_that | fn nearest_that(&self, at: DVec3, reach: f32, suits: impl Fn(&Grown) -> bool) -> Option<Grown>
@@ -527,6 +530,7 @@ das_ground::Shell::pool_level | fn pool_level(&self, column: (u8, i32, i32)) -> 
 das_ground::Shell::pools | fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32), DVec3, f32)>
 das_ground::Shell::stands | fn stands(&self, grown: &Grown) -> bool
 das_ground::Shell::strokes | fn strokes(&self, low: DVec3, high: DVec3, margin: f64) -> Vec<Stroke3>
+das_ground::Shell::surfaces | fn surfaces(&self) -> Vec<(Bend, bool)>
 das_ground::Shell::version | fn version(&self) -> u32
 das_ground::Stroke | struct Stroke: nearby { at: Vec3, radius: f32, order: u32, matter: u16 }
 das_ground::Stroke3 | struct Stroke3 { pub at: DVec3, pub radius: f32, pub order: u32, pub matter: u16 }
@@ -584,7 +588,7 @@ das_ground_view::Tile | struct Tile { pub level: u8, pub face: u8, pub x: i32, p
 das_ground_view::WaterLook | struct WaterLook { pub color: Vec3, pub clear: f32, pub waves: f32, pub foam: f32 }
 das_ground_view::WaterLook::around | fn around(&self, field: &Field, eye: DVec3, turn: Quat) -> Option<Sea>
 das_ground_view::help | fn help(order: &[u8]) -> Result<Packed, String>
-das_ground_view::spray | fn spray(field: &Field, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene) -> Vec<Roar>
+das_ground_view::spray | fn spray(shell: &Shell, eye: DVec3, turn: Quat, now: f64, scene: &mut Scene) -> Vec<Roar>
 das_ground_view::surface | mod surface
 das_ground_view::surface::GRASS | const GRASS: u8
 das_ground_view::surface::NAMES | const NAMES: [(&str, u8); 5]

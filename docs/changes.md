@@ -9,5 +9,6 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_ground_view::spray`: takes the `Shell` and not its `Field`, because nothing falls below a dam. Write `spray(shell, ..)` for `spray(shell.field(), ..)`.
 - `das_birds::Sky`: `sleep` takes the place of `night`. Instead of `night: sun < 0.02` write `sleep: das_birds::asleep(sun)`.
 - The list begins. Before that, changes were not written down.

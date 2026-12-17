@@ -184,6 +184,8 @@ self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
 
 Call `das_ground::run_water` on the server in every tick, and water runs where people dig. A trench from a river fills a pit to the river's own level, and through a broken bank a lake runs down the hill. `fill` builds a dam.
 
+Whoever fills the bed of a river from bank to bank dams it up. Its water rises behind the dam and the bed below runs dry, until it gets over the lowest point of the dam or around it. Then the river goes on as before. A broken dam lets it all go again. `Shell::dams` lists them.
+
 - People swim in it, things float in it and are carried along, and `GroundView` draws it. There is nothing else to call.
 - It costs nothing where no water moves. A land has at most 5,000 wet columns, each about a metre wide.
 - It is saved with the holes, and is as it was after a new start.
@@ -269,7 +271,8 @@ A rule that puts a rider somewhere else calls `let_go` first. In Farreach, peopl
 
 ## Limits today
 
-- A dam across a river does not make it rise or run dry: rivers, lakes and seas always stand as high as the recipe says. A lake is round with an uneven shore.
+- Lakes and seas always stand as high as the recipe says, also below a dam that keeps a river from them. A river that runs into another one does not change that one. A lake is round with an uneven shore.
+- Behind a dam the water is about three metres wider on each side for each metre that it rose. The land hides what is too much, so in a very wide valley the edge can be seen. Where it runs over or around a dam, no water is drawn on the dam itself.
 - Water that people let loose runs over the open ground, and not into caves or tunnels.
 - Land that can be dug cannot move through space quickly, as an asteroid would.
 - One world runs in one server program.

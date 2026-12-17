@@ -17,6 +17,7 @@
 
 mod change;
 mod columns;
+mod dam;
 mod flood;
 mod grid;
 mod growth;
@@ -29,6 +30,7 @@ mod timber;
 
 pub use change::{Changed, DEEPEST_STROKE, dig, fell, fill};
 pub use columns::{Columns, Exposed, Field, Stroke3};
+pub use dam::Dam;
 pub use flood::{Pool, run_water};
 pub use grid::{Grid, Located, TILE};
 pub use growth::Grown;
@@ -214,6 +216,7 @@ pub fn register(world: &mut World) {
     world.register::<Region>();
     world.register_list::<Stroke>();
     world.register_list::<Pool>();
+    world.register_list::<Dam>();
     world.register_list::<flood::Run>();
     world.register::<flood::Looked>();
     world.register_derived::<flood::Floods>();

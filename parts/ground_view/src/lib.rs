@@ -350,7 +350,7 @@ impl GroundView {
                 {
                     nearest_sea = sea.height;
                     scene.sea = Some(sea);
-                    scene.streams = streams(&field, eye, turn);
+                    scene.streams = streams(shell, eye, turn);
                     self.pools.show(land, shell, (eye, turn), RIVERS, &mut scene.streams);
                     let over = shell.water_over(eye).unwrap_or(-1.0);
                     #[cfg(fault = "rivers_are_dry_inside")]
@@ -736,14 +736,19 @@ const FLAT: f32 = 1e7;
 const RIVERS: f64 = 1500.0;
 
 /// The surfaces of all rivers near an eye.
-fn streams(field: &Field, eye: DVec3, turn: Quat) -> Vec<Stream> {
+fn streams(shell: &Shell, eye: DVec3, turn: Quat) -> Vec<Stream> {
+    let field = shell.field();
     let sea = field.recipe().land.sea;
     let mut out = Vec::new();
     for river in field.recipe().bends.chunk_by(|a, b| a.river == b.river) {
         if let [lake] = river {
             lake_surface(field, lake, eye, turn, &mut out);
-            continue;
         }
+    }
+    // Dams divide a river, and what is dry is not there.
+    let bends = shell.surfaces();
+    for piece in bends.chunk_by(|_, (_, starts)| !starts) {
+        let river: Vec<das_ground::Bend> = piece.iter().map(|(bend, _)| *bend).collect();
         let mut starts = true;
         for (i, bend) in river.iter().enumerate() {
             let up = field.grid.up(bend.at);
