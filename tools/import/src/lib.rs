@@ -8,6 +8,9 @@
 //! triangles the finest level of those after it may have. Small things need fewer. `size=0.01` makes those after it so
 //! much larger, for models that were made in centimetres.
 //!
+//! `pixels=700` says how many pixels for each metre the skins of those after it need. Sizes that are far above that are
+//! left out, which makes a file several times smaller. `pixels.arms=1500` is for one model, such as what is close to the eye.
+//!
 //! Bones and movements come along. A model that looks along +Z, as glTF wants it, looks along -Z afterwards, as
 //! everything does here.
 
@@ -16,11 +19,16 @@ mod gltf;
 mod solid;
 
 use das_asset::{
-    Contents, Corner, Outline, POINT_BYTES, Packed, Part, SIZES, Simplifier, holes_and_glow, put_point, skin,
-    tidy, write,
+    Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, SKIN, Simplifier,
+    holes_and_glow, put_point, skin, tidy, write,
 };
 use das_math::Vec3;
-use std::{collections::HashMap, io::Write as _, path::Path, time::Instant};
+use std::{
+    collections::{BTreeMap, HashMap},
+    io::Write as _,
+    path::Path,
+    time::Instant,
+};
 
 /// The most triangles that the finest level keeps, if nobody says `most=`.
 const MOST: usize = 60_000;
@@ -39,6 +47,8 @@ pub fn import(words: &[String]) -> Result<(), String> {
     let (mut contents, mut skins, mut levels) = (Contents::default(), Vec::new(), Vec::new());
     let (mut skeletons, mut takes) = (Vec::new(), Vec::new());
     let (mut most, mut times) = (MOST, 1.0);
+    // Pixels for each metre, the models that need others, and how many of the finest sizes each skin goes without.
+    let (mut pixels, mut special, mut without) = (f32::INFINITY, BTreeMap::new(), Vec::new());
     // Where the solid shapes go, and what is in there.
     let (mut solids, mut boxes) = (None::<(String, String)>, 24);
     for word in models {
@@ -53,6 +63,20 @@ pub fn import(words: &[String]) -> Result<(), String> {
             let number = number.parse().ok().filter(|number| (FEWEST..=1_000_000).contains(number));
             most = number
                 .ok_or_else(|| format!("{word} should be a number of triangles, such as most=20000"))?;
+            continue;
+        }
+        if let Some((name, number)) = word.strip_prefix("pixels").and_then(|rest| rest.split_once('=')) {
+            let number = number
+                .parse()
+                .ok()
+                .filter(|number| (10.0..=100_000.0).contains(number))
+                .ok_or_else(|| {
+                    format!("{word} should say how many pixels a metre of surface needs, such as pixels=700")
+                })?;
+            match name.strip_prefix('.') {
+                Some(name) => drop(special.insert(name.to_owned(), number)),
+                None => pixels = number,
+            }
             continue;
         }
         if let Some(path) = word.strip_prefix("solid=") {
@@ -84,7 +108,22 @@ pub fn import(words: &[String]) -> Result<(), String> {
         for note in &model.notes {
             println!("note    {name}: {note}");
         }
+        let enough = special.get(&name).copied().unwrap_or(pixels);
         for worn in &model.skins {
+            let has = density(&model, usize::from(FIRST_SKIN) + contents.skins.len());
+            // Each size has half as many.
+            let fewer = (1..=3).take_while(|fewer| has / (1 << fewer) as f32 > enough * 0.8).count();
+            println!(
+                "  skin {}: {:.0} pixels a metre{}",
+                worn.name,
+                has,
+                if fewer > 0 {
+                    format!(", {:.0} are kept", has / (1 << fewer) as f32)
+                } else {
+                    String::new()
+                }
+            );
+            without.extend(std::iter::repeat_n(fewer, 1 + usize::from(worn.has_more())));
             contents.skins.push(format!("{name} {}", worn.name));
             skins.push(skin(&worn.pictures()));
             if worn.has_more() {
@@ -134,7 +173,7 @@ pub fn import(words: &[String]) -> Result<(), String> {
         });
         levels.push(made.into_iter().map(|(_, mesh)| mesh).collect::<Vec<_>>());
     }
-    let mut parts = in_order(contents, &skins, levels);
+    let mut parts = in_order(contents, &skins, &without, levels);
     // Bones before anything that hangs on them. Movements after the first look at everything.
     parts.splice(1..1, skeletons);
     let first = parts.iter().position(|part| matches!(part, Part::Skin { sizes, .. } if sizes.len() == 1));
@@ -209,14 +248,40 @@ fn pack(corners: &[Corner], order: &[u32], thin: &[u8]) -> Packed {
     mesh
 }
 
+/// How many pixels of a skin lie on a metre of the surface that wears it.
+fn density(model: &gltf::Model, material: usize) -> f32 {
+    let (mut surface, mut picture) = (0.0, 0.0);
+    for triangle in model.order.as_chunks::<3>().0 {
+        let [a, b, c] = triangle.map(|i| &model.corners[i as usize]);
+        if usize::from(a.paint.stuff[3]) == material {
+            surface += (b.at - a.at).cross(c.at - a.at).length();
+            let side = |p: &Corner| [p.uv[0] - a.uv[0], p.uv[1] - a.uv[1]];
+            let (b, c) = (side(b), side(c));
+            picture += (b[0] * c[1] - b[1] * c[0]).abs();
+        }
+    }
+    if surface > 0.0 { SKIN as f32 * (picture / surface).sqrt() } else { 0.0 }
+}
+
 /// First what makes everything visible at all, and then finer and finer.
-fn in_order(contents: Contents, skins: &[Vec<das_asset::Size>], mut levels: Vec<Vec<Packed>>) -> Vec<Part> {
+fn in_order(
+    contents: Contents,
+    skins: &[Vec<das_asset::Size>],
+    without: &[usize],
+    mut levels: Vec<Vec<Packed>>,
+) -> Vec<Part> {
     let sizes = |numbers: std::ops::Range<usize>| {
         let one = move |(skin, all): (usize, &Vec<das_asset::Size>)| Part::Skin {
             skin,
-            sizes: numbers.clone().rev().map(|number| (number, all[number].clone())).collect(),
+            sizes: numbers
+                .clone()
+                .rev()
+                .filter(|number| *number >= without[skin])
+                .map(|number| (number, all[number].clone()))
+                .collect(),
         };
-        skins.iter().enumerate().map(one).collect::<Vec<_>>()
+        let some = |part: &Part| !matches!(part, Part::Skin { sizes, .. } if sizes.is_empty());
+        skins.iter().enumerate().map(one).filter(some).collect::<Vec<_>>()
     };
     let coarser = |levels: &mut Vec<Vec<Packed>>| {
         let take = |(shape, left): (usize, &mut Vec<Packed>)| {

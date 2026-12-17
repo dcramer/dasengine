@@ -364,17 +364,19 @@ impl Figure {
         }
     }
 
-    fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3) {
+    fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3, own: bool) {
         let part = kit.body(self.kind);
         let at = (self.spot.at - eye).narrow();
-        let body = Body { id: who.to_bits(), at, turn: self.turn, tint, ..Body::default() };
+        // Our own body would stand in the light of our own torch.
+        let looks = || Body { hidden: own, casts: !own, ..Body::default() };
+        let body = Body { id: who.to_bits(), at, turn: self.turn, tint, ..looks() };
         part.loaded.show(scene, body, self.pose.bones(&part.rig));
         if let Some((weapon, gun_at, gun_turn)) = self.gun
             && let Some(tool) = kit.tool(weapon)
         {
             let id = who.to_bits() ^ 1 << 62;
             let (at, turn) = (at + self.turn.turn(gun_at), self.turn * gun_turn);
-            tool.part.loaded.show(scene, Body { id, at, turn, ..Body::default() }, []);
+            tool.part.loaded.show(scene, Body { id, at, turn, ..looks() }, []);
         }
     }
 }
@@ -485,9 +487,10 @@ impl Figures {
         }
     }
 
-    pub fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3) {
+    /// `own` is what only mirrors show, because we look out of it.
+    pub fn draw(&self, kit: &Kit, scene: &mut Scene, who: Entity, eye: DVec3, tint: Vec3, own: bool) {
         if let Some(figure) = self.all.get(&who) {
-            figure.draw(kit, scene, who, eye, tint);
+            figure.draw(kit, scene, who, eye, tint, own);
         }
     }
 }

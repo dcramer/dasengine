@@ -14,6 +14,7 @@ pub fn load(path: &str, renderer: &mut Renderer) -> Result<Pack, String> {
         .read_to_end(&mut file)
         .map_err(|error| format!("{path}: {error}. Make it again with: cargo das import"))?;
     let pack = Pack::default();
+    pack.ask_all();
     pack.more(&file)?;
     while pack.take_one(renderer)? {}
     if pack.is_whole() {

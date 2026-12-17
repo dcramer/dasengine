@@ -7,7 +7,7 @@ use das_math::{DVec3, Quat, Vec3, sin};
 use das_motion::{Feet, Foot, Gait, Pose, Rig, Spring};
 use das_movement::Walker;
 use das_place::Spot;
-use das_render::{Body, Scene, bone};
+use das_render::{Body, Scene};
 use farreach_shared::Farreach;
 use std::collections::HashMap;
 
@@ -46,9 +46,10 @@ pub struct Animals {
 
 impl Animals {
     pub fn load(models: &mut Models) -> Result<Self, String> {
-        let loaded = models
+        let mut loaded = models
             .add(include_str!("../models/grazer.model"))
             .map_err(|problem| format!("models/grazer.model: {problem}"))?;
+        loaded.wear(&models.pack("animals"), "grazer");
         let rig = Rig::new(&loaded.model);
         let home = |(_, tip, offset): &([&str; 2], &str, f32)| {
             let at =
@@ -101,16 +102,8 @@ impl Animals {
             one.runs.follow((velocity.length() / 8.0).min(1.0), 1.5, 1.0, seconds);
             let (grazes, runs) = (one.grazes.value.clamp(0.0, 1.0), one.runs.value);
             let pose = self.pose(&spot, &self.all[&who], grazes, runs, now as f32);
-            let first = scene.bones.len() as u32;
-            scene.bones.extend(pose.bones(&self.rig).map(|(turn, shift)| bone(turn, shift)));
-            scene.bodies.push(Body {
-                id: who.to_bits(),
-                mesh: self.loaded.mesh,
-                at,
-                turn,
-                bones: first..scene.bones.len() as u32,
-                ..Body::default()
-            });
+            let body = Body { id: who.to_bits(), at, turn, ..Body::default() };
+            self.loaded.show(scene, body, pose.bones(&self.rig));
         }
         self.all.retain(|_, one| now - one.seen < 5.0);
     }

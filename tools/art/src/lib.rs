@@ -3,6 +3,7 @@
 //! ```text
 //! cargo das art look games/mine/client/art/crate.py                   two pictures, in seconds
 //! cargo das art games/mine/client/assets/props.pack games/mine/client/art/*.py
+//! cargo das art games/mine/client/assets/arms.pack pixels.arms=1500 games/mine/client/art/arms.py    for a close look
 //! ```
 //!
 //! What a script can say is in `tools/art/blender/das_art.py`. Everything else, such as `most=` and `solid=`, goes on to
@@ -33,7 +34,8 @@ pub fn make(words: &[String]) -> Result<(), String> {
         return Err(format!("{first} should be a file that ends in .pack, or the word look"));
     }
     let blender = find()?;
-    let mut import = vec![first.clone()];
+    // Enough for whatever nobody holds right before their eyes.
+    let mut import = vec![first.clone(), "pixels=700".to_owned()];
     for word in rest {
         if !is_art(word) {
             import.push(word.clone());

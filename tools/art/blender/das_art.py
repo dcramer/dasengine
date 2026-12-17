@@ -25,6 +25,7 @@ from contextlib import contextmanager
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
@@ -126,6 +127,11 @@ def _place(thing, at, turn):
     return thing
 
 
+def turned(way, turn):
+    """A way or a place around the middle, after a turn in degrees. For parts that stand on a turned part."""
+    return _turned(turn).to_3x3() @ Vector(way)
+
+
 def _turned(turn):
     x, y, z = (math.radians(v) for v in turn)
     return (Matrix.Rotation(z, 4, "Z") @ Matrix.Rotation(y, 4, "Y") @ Matrix.Rotation(x, 4, "X"))
@@ -181,18 +187,20 @@ def lathe(outline, at=(0, 0, 0), turn=(0, 0, 0), sides=32, round=0.002, steps=2,
 
     def build(form):
         rings = []
-        for radius, z in outline:
+        # An outline that ends where it began is a pipe or a collar.
+        closed = tuple(outline[0]) == tuple(outline[-1])
+        for radius, z in outline[:-1] if closed else outline:
             if radius <= 1e-6:
                 rings.append([form.verts.new((0, z, 0))])
             else:
                 ways = [math.tau * i / sides for i in range(sides)]
                 rings.append([form.verts.new((radius * math.cos(a), z, -radius * math.sin(a))) for a in ways])
-        for low, high in zip(rings, rings[1:]):
+        for low, high in zip(rings, rings[1:] + rings[:1] if closed else rings[1:]):
             for i in range(sides):
                 j = (i + 1) % sides
                 corners = [low[i % len(low)], low[j % len(low)], high[j % len(high)], high[i % len(high)]]
                 form.faces.new(list(dict.fromkeys(corners)))
-        for ring, up in ((rings[0], False), (rings[-1], True)):
+        for ring, up in () if closed else ((rings[0], False), (rings[-1], True)):
             if len(ring) > 1:
                 form.faces.new(ring if up else reversed(ring))
 
@@ -358,6 +366,124 @@ def fold(thing, grow=0.08, hold=(), steps=28, stiff=1.0, inside=0.012, smooth=4)
     _settle(thing)
     thing["smooth"] = 1
     return thing
+
+
+def sculpt(path, takes, stuff, voxel=0.006, soft=0.006, grow=0.0):
+    """The forms of a model text melted into one skin, to work on. `takes` names the paints that belong to it. Cuts and
+    everything in other paints are left out. Put it into `with bone("soft"):` if it has a skeleton."""
+    script = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+    forms = []
+    with open(os.path.join(os.path.dirname(script), path), encoding="utf-8") as text:
+        for line in text:
+            words = line.split("#")[0].split()
+            sides = (1, -1) if words[:1] == ["both"] else (1,)
+            words = words[len(sides) - 1:]
+            if len(words) < 3 or words[0] not in ("ball", "limb", "tube", "box") or words[2] not in takes:
+                continue
+
+            def after(key, count, usual=(0, 0, 0)):
+                if key not in words:
+                    return usual
+                place = words.index(key) + 1
+                return tuple(float(word) for word in words[place:place + count])
+
+            for side in sides:
+                flip = lambda at: (at[0] * side, at[1], at[2])
+                turn = after("turn", 3)
+                turn = (turn[0], turn[1] * side, turn[2] * side)
+                if words[0] in ("ball", "box"):
+                    size = tuple(v + 2 * grow for v in after("size", 3))
+                    make = ball if words[0] == "ball" else box
+                    forms.append(make(size, at=flip(after("at", 3)), turn=turn))
+                else:
+                    count = 2 if words.index("thick") + 2 < len(words) and words[words.index("thick") + 2][0].isdigit() else 1
+                    thick = after("thick", count)
+                    forms.append(limb(flip(after("from", 3)), flip(after("to", 3)), thick[0] + grow, thick[-1] + grow))
+    if not forms:
+        raise ArtError(f"{path} has no ball, limb, tube or box in {', '.join(takes)}")
+    return merge(forms, soft=soft, voxel=voxel, stuff=stuff)
+
+
+def horn(points, thick, tip=0.001, sides=18, flat=1.0, rings=0.0, stuff=None, on=None):
+    """A claw, tooth, spine or tentacle along points, thick at the first and pointed at the last. `flat` below 1 makes a
+    blade, and `rings` is how much it is ringed, as old horns are."""
+    points = [Vector(p) for p in points]
+    steps = 6 * (len(points) - 1)
+
+    def along(part):
+        place = min(part * (len(points) - 1), len(points) - 1.0001)
+        i = int(place)
+        t = place - i
+        a, b, c, d = (points[max(0, min(len(points) - 1, i + k))] for k in (-1, 0, 1, 2))
+        return 0.5 * ((2 * b) + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t)
+
+    def build(form):
+        more = steps * (3 if rings else 1)
+        side = None
+        last = None
+        for i in range(more + 1):
+            part = i / more
+            at = along(part)
+            ahead = (along(min(1, part + 0.02)) - along(max(0, part - 0.02))).normalized()
+            side = ahead.orthogonal() if side is None else side - ahead * side.dot(ahead)
+            side.normalize()
+            other = ahead.cross(side)
+            wide = tip + (thick - tip) * (1 - part) ** 0.8
+            wide *= 1 + rings * 0.18 * math.sin(part * steps * 5.0) * (1 - part)
+            now = [form.verts.new(at + side * (math.cos(a) * wide) + other * (math.sin(a) * wide * flat))
+                   for a in (math.tau * k / sides for k in range(sides))]
+            if last:
+                for k in range(sides):
+                    form.faces.new((last[k], last[(k + 1) % sides], now[(k + 1) % sides], now[k]))
+            else:
+                form.faces.new(list(reversed(now)))
+            last = now
+        form.faces.new(last)
+
+    thing = _new(_mesh(build), stuff, on, "horn")
+    thing["smooth"] = 1
+    return thing
+
+
+def carapace(size, at=(0, 0, 0), turn=(0, 0, 0), thick=0.008, lip=0.12, keel=0.06, ribs=7, teeth=0.05, stuff=None):
+    """A plate of an insect or a crab: the upper half of an egg whose back edge (+Z) lifts off and ends in teeth. `keel` is
+    the ridge in the middle and `ribs` how many run back from the front. All as parts of its size."""
+    across, down = 72, 40
+
+    def build(form):
+        rows = []
+        for i in range(across + 1):
+            u = i / across * 2 - 1
+            row = []
+            for j in range(down + 1):
+                v = j / down * 2 - 1
+                # On an egg, seen from above.
+                edge = math.sqrt(max(0.0, 1 - v * v * 0.94))
+                x, z = u * edge, v
+                high = math.sqrt(max(0.0, 1 - (x * x) * 0.96 - (v * v) * 0.80))
+                back = max(0.0, (v - 0.35) / 0.65)
+                rib = 0.5 + 0.5 * math.cos(u * math.pi * ribs)
+                high += keel * math.exp(-(u * 7) ** 2) * (0.4 + back) + 0.022 * rib * min(1, (v + 1) * 1.2) + lip * back * back
+                # Growth lines follow the edge.
+                high += 0.007 * math.sin((v + u * u * 0.35) * 34) * min(1, (v + 1))
+                z += teeth * rib * back ** 4 * 2 - 0.10 * u * u * back
+                row.append(form.verts.new((x * size[0] / 2, high * size[1], z * size[2] / 2)))
+            rows.append(row)
+        for i in range(across):
+            for j in range(down):
+                form.faces.new((rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]))
+
+    mesh = bpy.data.meshes.new("part")
+    form = bmesh.new()
+    build(form)
+    form.to_mesh(mesh)
+    form.free()
+    thing = _new(mesh, stuff, None, "carapace")
+    more = thing.modifiers.new("thick", "SOLIDIFY")
+    more.thickness, more.offset = thick, -1
+    _round(thing, thick * 0.35, 2, angle=50)
+    thing["smooth"] = 1
+    return _place(thing, at, turn)
 
 
 def rough_up(thing, high, size, seed=0, levels=0, detail=6, kind="noise"):
@@ -735,6 +861,104 @@ def light(color, strong=1.0):
     return n.done(tuple(v * 0.5 for v in color), 0.4, 0.0, glow=tuple(min(1, v * strong) for v in color))
 
 
+def _cells(n, size, stretch=(1, 1, 1), warp=0.35, seed=0):
+    """How far it is to the edge of a scale, and a number for each scale."""
+    where = n.add("ShaderNodeNewGeometry").outputs["Position"]
+    lean = n.add("ShaderNodeTexNoise", {"Vector": where, "Scale": 0.35 / (size * NOW["fine"]), "Detail": 2.0}).outputs[1]
+    lean = n.add("ShaderNodeVectorMath", {0: lean, 1: (0.5, 0.5, 0.5)}, operation="SUBTRACT").outputs[0]
+    lean = n.add("ShaderNodeVectorMath", {0: lean, "Scale": size * NOW["fine"] * warp * 4}, operation="SCALE").outputs[0]
+    where = n.add("ShaderNodeVectorMath", {0: where, 1: lean}, operation="ADD").outputs[0]
+    where = n.add("ShaderNodeMapping", {"Vector": where, "Scale": stretch, "Location": (seed, seed * 1.7, seed * 0.3)}).outputs[0]
+    inputs = {"Vector": where, "Scale": 1 / (size * NOW["fine"])}
+    edge = n.add("ShaderNodeTexVoronoi", inputs, feature="DISTANCE_TO_EDGE").outputs["Distance"]
+    own = n.add("ShaderNodeTexVoronoi", inputs, feature="F1").outputs["Color"]
+    return edge, n.add("ShaderNodeSeparateColor", {"Color": own}).outputs[0]
+
+
+def hide(color, under=(0.35, 0.10, 0.08), scale=0.011, wet=0.45, spots=None, veins=0.5, glow=None, seed=0):
+    """Living skin: small scales, wrinkles, veins, and `under` shining through where it is thin. `wet` is how much of it
+    shines, `spots` a second colour, and `glow` a light inside that shines through between the veins."""
+    n = _Nodes("hide")
+    edge, own = _cells(n, scale, seed=seed)
+    plate = n.step(edge, 0.02, 0.22)
+    fine, _ = _cells(n, scale * 0.28, seed=seed + 3)
+    big, wrinkle = n.noise(0.22, 6, 0.6, seed=seed), n.noise(0.055, 5, 0.6, stretch=(0.5, 1.6, 1.0), warp=1.8, seed=seed + 1)
+    crease = n.step(n.math("ABSOLUTE", n.math("SUBTRACT", wrinkle, 0.5)), 0.0, 0.07)
+    vein = n.noise(0.13, 3, 0.5, warp=2.4, seed=seed + 5)
+    vein = n.math("SUBTRACT", 1.0, n.step(n.math("ABSOLUTE", n.math("SUBTRACT", vein, 0.5)), 0.004, 0.030))
+    vein = n.math("MULTIPLY", n.math("MULTIPLY", vein, veins), n.step(big, 0.42, 0.62))
+    tone = n.mix(big, tuple(v * 0.45 for v in color), tuple(min(1, v * 1.25) for v in color))
+    if spots:
+        tone = n.mix(n.step(n.noise(0.075, 4, 0.55, warp=0.7, seed=seed + 7), 0.54, 0.62), tone, spots)
+    tone = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", own, 0.5), 0.5, clamp=True), tone, tuple(min(1, v * 1.7) for v in color))
+    deep = n.math("SUBTRACT", 1.0, n.open(0.05))
+    low = n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.math("MULTIPLY", plate, crease)), 0.75)
+    tone = n.mix(n.math("MAXIMUM", n.math("MULTIPLY", deep, 0.9), n.math("MULTIPLY", low, 0.6)), tone, tuple(v * 0.55 for v in under))
+    tone = n.mix(n.math("MULTIPLY", vein, 0.6), tone, under)
+    gloss = n.math("SUBTRACT", 0.72, n.math("MULTIPLY", n.step(n.math("ADD", n.noise(0.10, 5, 0.6, seed=seed + 9), n.math("MULTIPLY", deep, 0.35)), 0.38, 0.72), wet * 0.95))
+    high = n.math("ADD", n.math("MULTIPLY", plate, 0.42), n.math("MULTIPLY", n.step(fine, 0.0, 0.2), 0.10))
+    high = n.math("ADD", high, n.math("ADD", n.math("MULTIPLY", crease, 0.55), n.math("MULTIPLY", vein, 0.7)))
+    if glow:
+        thin = n.math("MULTIPLY", n.step(big, 0.30, 0.68), n.math("SUBTRACT", 1.0, n.math("MULTIPLY", vein, 1.4, clamp=True)))
+        glow = n.mix(n.math("MULTIPLY", thin, n.blend(crease, 0.55, 1.0)), tuple(v * 0.10 for v in glow), glow)
+    return n.done(tone, gloss, 0.0, high, scale * 0.16, glow=glow)
+
+
+def fur(color, back=None, belly=None, long=0.030, way="Z", patches=None, rough=0.86, dirt=0.35, seed=0):
+    """A short coat of hair that lies along `way`. `back` and `belly` are the colours of what looks up and down, and
+    `patches` a colour for large spots. For a mane or a tail, add thin `horn`s in the same material."""
+    n = _Nodes("fur")
+    along = {"X": (0.10, 1, 1), "Y": (1, 0.10, 1), "Z": (1, 1, 0.10)}[way]
+    hair = n.noise(long * 0.12, 5, 0.7, stretch=along, warp=0.6, seed=seed)
+    locks = n.noise(long * 0.55, 4, 0.6, stretch=tuple(v * 2 if v < 1 else v for v in along), warp=1.2, seed=seed + 1)
+    big = n.noise(0.25, 5, 0.6, seed=seed + 2)
+    tone = n.mix(big, tuple(v * 0.72 for v in color), tuple(min(1, v * 1.2) for v in color))
+    if patches:
+        tone = n.mix(n.step(n.noise(0.19, 4, 0.6, warp=0.8, seed=seed + 6), 0.55, 0.60), tone, patches)
+    up = n.add("ShaderNodeSeparateXYZ", {0: n.add("ShaderNodeNewGeometry").outputs["Normal"]}).outputs[1]
+    up = n.math("ADD", up, n.math("MULTIPLY", n.math("SUBTRACT", locks, 0.5), 0.8))
+    if back:
+        tone = n.mix(n.step(up, 0.55, 0.95), tone, back)
+    if belly:
+        tone = n.mix(n.step(n.math("MULTIPLY", up, -1.0), 0.15, 0.65), tone, belly)
+    tone = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.step(locks, 0.34, 0.60)), 0.55), tone, tuple(v * 0.35 for v in color))
+    tone = n.mix(n.math("MULTIPLY", n.step(hair, 0.50, 0.72), 0.40), tone, tuple(min(1, v * 1.9) for v in color))
+    tone, gloss, shine = _dirt(n, tone, rough, 0.0, dirt)
+    high = n.math("ADD", n.math("MULTIPLY", hair, 0.5), locks)
+    return n.done(tone, gloss, shine, high, long * 0.16)
+
+
+def chitin(color, edge=(0.42, 0.24, 0.12), rough=0.28, dirt=0.35, seed=0):
+    """The hard plates of insects and crabs: polished where it sticks out, pitted, lighter at its thin edges."""
+    n = _Nodes("chitin")
+    big, streak = n.noise(0.20, 6, 0.6, seed=seed), n.noise(0.045, 6, 0.65, stretch=(1.6, 1.0, 0.22), warp=0.5, seed=seed + 1)
+    rubbed = n.edges(0.012)
+    pit, _ = _cells(n, 0.010, warp=0.6, seed=seed)
+    pits = n.math("SUBTRACT", 1.0, n.step(pit, 0.36, 0.52))
+    scratch = n.step(n.noise(0.03, 3, 0.5, stretch=(0.06, 1.2, 1.2), warp=0.3, seed=seed + 4), 0.70, 0.74)
+    tone = n.mix(big, tuple(v * 0.35 for v in color), tuple(min(1, v * 1.35) for v in color))
+    tone = n.mix(n.math("MULTIPLY", n.step(streak, 0.45, 0.75), 0.55), tone, tuple(min(1, a * 0.6 + b * 0.5) for a, b in zip(color, edge)))
+    tone = n.mix(n.math("MULTIPLY", rubbed, 0.75), tone, edge)
+    tone = n.mix(n.math("MULTIPLY", scratch, 0.5), tone, tuple(min(1, v * 1.4) for v in edge))
+    gloss = n.math("ADD", rough, n.math("ADD", n.math("MULTIPLY", streak, 0.18), n.math("MULTIPLY", scratch, 0.3)))
+    high = n.math("SUBTRACT", n.math("ADD", n.math("MULTIPLY", streak, 0.8), pits), n.math("MULTIPLY", scratch, 0.4))
+    tone, gloss, shine = _dirt(n, tone, gloss, 0.0, dirt)
+    return n.done(tone, gloss, shine, high, 0.0010)
+
+
+def tusk(color=(0.72, 0.62, 0.44), stain=(0.10, 0.045, 0.02), rough=0.32, seed=0):
+    """Teeth, claws and bone: stained where they come out, with cracks along them."""
+    n = _Nodes("tusk")
+    lines = n.noise(0.010, 6, 0.65, stretch=(1.0, 0.16, 1.0), seed=seed)
+    big = n.noise(0.09, 5, 0.6, seed=seed + 1)
+    deep = n.step(n.math("ADD", n.math("SUBTRACT", 1.0, n.open(0.05)), n.math("MULTIPLY", big, 0.35)), 0.25, 0.85)
+    crack = n.step(lines, 0.66, 0.72)
+    tone = n.mix(lines, tuple(v * 0.70 for v in color), tuple(min(1, v * 1.15) for v in color))
+    tone = n.mix(n.math("MAXIMUM", n.math("MULTIPLY", deep, 0.92), n.math("MULTIPLY", crack, 0.6)), tone, stain)
+    gloss = n.math("ADD", rough, n.math("ADD", n.math("MULTIPLY", deep, 0.25), n.math("MULTIPLY", lines, 0.15)))
+    return n.done(tone, gloss, 0.0, n.math("SUBTRACT", lines, crack), 0.0008)
+
+
 def stone(color=(0.32, 0.30, 0.27), rough=0.85, seed=0):
     n = _Nodes("stone")
     big, small, grit = n.noise(0.5, 8, 0.62, seed=seed), n.noise(0.05, 8, 0.7, seed=seed), n.noise(0.004, 3, 0.6)
@@ -848,6 +1072,65 @@ def _select(things, active):
     bpy.context.view_layer.objects.active = active
 
 
+def _off(rough, tree, points):
+    """How far a rough version of a part is from the fine one, both ways: usually, and at most."""
+    own = [v.co.copy() for v in rough.data.vertices]
+    own += [face.center.copy() for face in rough.data.polygons]
+    away = sorted((tree.find_nearest(p)[3] or 0.0) for p in own[::max(1, len(own) // 400)])
+    if rough.data.polygons:
+        other = BVHTree.FromPolygons([v.co for v in rough.data.vertices], [face.vertices for face in rough.data.polygons])
+        away = sorted(away + [other.find_nearest(p)[3] or 0.0 for p in points])
+    return away[int(len(away) * 0.9)], away[-1]
+
+
+def _spend(low, triangles):
+    """Takes triangles away where that is seen least, until the model has no more than it may."""
+    ladders = []
+    for part in low:
+        fine = part.data
+        tree = BVHTree.FromPolygons([v.co for v in fine.vertices], [face.vertices for face in fine.polygons])
+        points = [v.co.copy() for v in list(fine.vertices)[::max(1, len(fine.vertices) // 400)]]
+        steps = [(_count([part]), 0.0, 0.0, fine)]
+        # From very rough to nearly fine. Whatever has few triangles stays as it is.
+        while steps[-1][0] > 24 and len(steps) < 12:
+            rough = part.copy()
+            rough.data = steps[-1][3].copy()
+            bpy.context.scene.collection.objects.link(rough)
+            more = rough.modifiers.new("fewer", "DECIMATE")
+            more.ratio, more.use_collapse_triangulate = 0.55, True
+            _settle(rough)
+            count = _count([rough])
+            usual, most = _off(rough, tree, points)
+            mesh = rough.data
+            bpy.data.objects.remove(rough)
+            if count >= steps[-1][0] * 0.95 or count < 8:
+                break
+            steps.append((count, max(usual, steps[-1][1]), max(most, steps[-1][2]), mesh))
+        ladders.append(steps)
+    # The next step is always the one that costs the least for each triangle that it saves.
+    now = [0] * len(low)
+    count = sum(steps[0][0] for steps in ladders)
+    while count > triangles:
+        best, which = None, None
+        for i, steps in enumerate(ladders):
+            if now[i] + 1 < len(steps):
+                before, after = steps[now[i]], steps[now[i] + 1]
+                cost = (after[1] ** 2 - before[1] ** 2) * max(low[i].dimensions) / (before[0] - after[0]) + after[1] * 1e-9
+                if best is None or cost < best:
+                    best, which = cost, i
+        if which is None:
+            break
+        count -= ladders[which][now[which]][0] - ladders[which][now[which] + 1][0]
+        now[which] += 1
+    for part, steps, chosen in zip(low, ladders, now):
+        part.data = steps[chosen][3]
+        # How far the painter has to look for the fine part.
+        part["off"] = steps[chosen][2]
+        part["fewer"] = int(chosen > 0)
+    off = sorted(steps[chosen][1] for steps, chosen in zip(ladders, now))
+    print(f"ART {count} triangles are left of {sum(steps[0][0] for steps in ladders)}, {off[len(off) // 2] * 1000:.1f} mm off, {off[-1] * 1000:.1f} at most")
+
+
 def _export(name, solid, details, triangles, margin):
     scene = bpy.context.scene
     # What is painted: all parts as fine as they are. Each more object costs a second for each picture, so what lies on one
@@ -874,21 +1157,7 @@ def _export(name, solid, details, triangles, margin):
     for empty in [part for part in low if not part.data.polygons]:
         low.remove(empty)
         bpy.data.objects.remove(empty)
-    now = _count(low)
-    if now > triangles:
-        # Soft forms lose the most without anybody seeing it. Only if that is not enough, the hard ones do too.
-        soft = [part for part in low if part.get("smooth")]
-        hard = now - _count(soft)
-        ways = [(soft, (triangles - hard) / max(1, now - hard))]
-        if triangles - hard < triangles * 0.25 and hard > 0:
-            ways = [(soft, triangles * 0.25 / max(1, now - hard)),
-                    ([part for part in low if part not in soft], triangles * (0.75 if soft else 1) / hard)]
-        for part, ratio in [(part, ratio) for parts, ratio in ways for part in parts]:
-            if _count([part]) > 60 and ratio < 1:
-                more = part.modifiers.new("fewer", "DECIMATE")
-                more.ratio = max(0.02, ratio)
-                more.use_collapse_triangulate = True
-                _settle(part)
+    _spend(low, triangles)
     bpy.context.view_layer.update()
 
     skins = sorted({part["skin"] for part in low})
@@ -995,6 +1264,9 @@ def _bake(name, skin, low, fine, details, margin):
     for kind in kinds:
         image = bpy.data.images.new(f"{name}-{skin}-{kind}", SKIN * 2, SKIN * 2, alpha=False)
         image.colorspace_settings.name = "sRGB" if kind in ("color", "glow") else "Non-Color"
+        if kind == "color":
+            # A colour that nothing has, to see what was missed.
+            image.generated_color = (1.0, 0.0, 1.0, 1.0)
         images[kind] = image
     target = bpy.data.materials.new(f"{name} {skin}")
     target.use_nodes = True
@@ -1023,15 +1295,63 @@ def _bake(name, skin, low, fine, details, margin):
             _dress(group, target)
             target.node_tree.nodes.active = canvas
             _select([*own, group], group)
-            far = 0.0015 + own[0]["far"]
+            far = 0.0010 + own[0]["far"] * 1.1
             bpy.ops.object.bake(type=what, use_selected_to_active=True, cage_extrusion=far,
-                                max_ray_distance=far * 2 + 0.004, margin=margin * 2, normal_space="TANGENT",
+                                max_ray_distance=far * 2 + 0.002, margin=margin * 2, normal_space="TANGENT",
                                 use_clear=False)
     for material in everything:
         _show_only(material, None)
     for part in low:
         part.hide_render = False
+    _missed(name, skin, low, images["color"])
+    _fill(images)
     return _final(target, canvas, images)
+
+
+def _fill(images):
+    """Gives the gaps between the painted parts the colours around them. From far away a pixel shows them too."""
+    wide = images["color"].size[0]
+
+    def read(image):
+        pixels = np.empty(wide * wide * 4, dtype=np.float32)
+        image.pixels.foreach_get(pixels)
+        return pixels.reshape(wide, wide, 4)[:, :, :3]
+
+    color = read(images["color"])
+    # Each step halves the picture and counts only what is painted. Then the gaps are filled from the coarse to the fine.
+    known = ~((color[:, :, 0] > 0.95) & (color[:, :, 1] < 0.05) & (color[:, :, 2] > 0.95))
+    for image in images.values():
+        steps = [(read(image) * known[:, :, None], known.astype(np.float32))]
+        while steps[-1][1].shape[0] > 1:
+            half = lambda v: v[0::2, 0::2] + v[1::2, 0::2] + v[0::2, 1::2] + v[1::2, 1::2]
+            total, count = half(steps[-1][0] * np.maximum(steps[-1][1], 0)[:, :, None]), half(steps[-1][1])
+            steps.append((total / np.maximum(count, 1e-6)[:, :, None], np.minimum(count, 1.0)))
+        filled = steps[-1][0]
+        for value, count in reversed(steps[:-1]):
+            filled = np.where(count[:, :, None] > 0, value, filled.repeat(2, axis=0).repeat(2, axis=1))
+        out = np.ones((wide, wide, 4), dtype=np.float32)
+        out[:, :, :3] = filled
+        image.pixels.foreach_set(out.ravel())
+        image.update()
+
+
+def _missed(name, skin, low, image):
+    """Says how much of the surface the painter did not find."""
+    wide = image.size[0]
+    pixels = np.empty(wide * image.size[1] * 4, dtype=np.float32)
+    image.pixels.foreach_get(pixels)
+    pixels = pixels.reshape(image.size[1], wide, 4)
+    bad = whole = 0.0
+    for part in low:
+        places = part.data.uv_layers[0].data
+        for face in part.data.polygons:
+            corners = [places[i].uv for i in face.loop_indices]
+            u, v = sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners)
+            r, g, b = pixels[min(image.size[1] - 1, max(0, int(v * image.size[1]))), min(wide - 1, max(0, int(u * wide)))][:3]
+            whole += face.area
+            bad += face.area if r > 0.95 and g < 0.05 and b > 0.95 else 0.0
+    share = 100 * bad / max(whole, 1e-9)
+    print(f"ART {name}, skin {skin}: {share:.1f}% was not painted" + ("" if share < 1 else ". Allow more triangles, or make thin parts thicker"))
 
 
 def _apart(low, fine, details):
@@ -1043,12 +1363,13 @@ def _apart(low, fine, details):
     plain, sets = [], []
     for part in low:
         own = by_owner.get(part["high"], [])
-        fewer = len(part.data.polygons) < len(fine[part["high"]].data.polygons) * 0.45
+        fewer = part.get("fewer", 0)
         if not own and not fewer:
             plain.append(part)
             continue
         corners = [Vector(v) for other in [part, *own] for v in other.bound_box]
-        room = Vector((0.003 + max((other.get("out", 0.0) for other in own), default=0.0),) * 3)
+        reach = max([part.get("off", 0.0), *(other.get("out", 0.0) for other in own)])
+        room = Vector((0.003 + reach,) * 3)
         near = (Vector(map(min, *corners)) - room, Vector(map(max, *corners)) + room)
         for parts, sources, rooms in sets:
             if all(any(near[1][i] < room[0][i] or near[0][i] > room[1][i] for i in range(3)) for room in rooms):
@@ -1059,10 +1380,11 @@ def _apart(low, fine, details):
         parts.append(part)
         sources.extend([fine[part["high"]], *own])
         rooms.append(near)
+        part["reach"] = reach
     groups = []
     for parts, sources in [(plain, None)] * bool(plain) + [(parts, sources) for parts, sources, _ in sets]:
         highs = [part["high"] for part in parts]
-        far = max((own.get("out", 0.0) for own in sources or []), default=0.0)
+        far = max((part.get("reach", 0.0) for part in parts), default=0.0)
         whole = join(parts)
         whole["highs"] = highs
         if sources:

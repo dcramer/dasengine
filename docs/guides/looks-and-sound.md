@@ -20,6 +20,18 @@ Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough
 that is off by less than a pixel. So there is no distance to choose, and a level that changes cannot be seen. `cargo das shot
 model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has.
 
+## Mirrors and metal
+
+There is nothing to switch on. A smooth surface follows rays through the scene and shows what is there, also what is behind
+the player or around a corner. The rougher it is, the softer that gets. `cargo das play gallery` shows it.
+
+- For a mirror, use a smooth metal: roughness under 0.05. Polished stone or wet floors are around 0.1 to 0.3.
+- **The player's own body** is not drawn before their eyes, but it should be in mirrors and in shadows. Give it to the scene with
+  `hidden: true` on the `Body`, as `games/gallery/client/src/lib.rs` does. With a lamp in their hand, add `casts: false`, or the
+  body stands in its light.
+- Rays use a coarser level of a model, with about 3,000 triangles. `Renderer::mirror_as` picks another for your own meshes.
+- Trees and other copies are not in there, and nothing that is further than 90 m from the mirror.
+
 ## People
 
 `parts/figures` makes a body of anybody who walks. Feet stay where they stand, also on slopes and stairs, hips dip, arms swing,
@@ -31,9 +43,12 @@ and fits every model with the right bones: its first page lists them, and an err
 let bones = self.figures.show(&self.build, who, &Now { spot, walker, act }, seconds, ground);
 let faces = self.figures.turn(who).unwrap_or(spot.turn);
 let turn = turn * spot.turn.inverse() * faces;
-let body = Body { id: who.to_bits(), at, turn, tint: suit.color, ..Body::default() };
+let hidden = who == session.me;
+let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body::default() };
 self.loaded.show(scene, body, bones);
 ```
+
+`tint` colours paint and cloth. Where a skin says it is metal, the metal keeps its own colour.
 
 ## Materials in layers
 
@@ -222,7 +237,8 @@ specks grit like splinters
 - `Bursts::start(name, spot, way, burst)` starts one where something happens, and `Bursts::show` adds it to the picture.
 - For something that goes on, put a `Jet` into `scene.jets` in every picture, always with the same `id`.
 - They only bounce off what the eye can see. All of them are gone when the eye jumps, or steps into another place.
-- They are not sorted, so large thick smoke looks better as a few `scene.puffs`.
+- They are not sorted, so large thick smoke looks better as a few `scene.puffs`. Those also throw a shadow in the sun, on the
+  ground and on each other. Lamps shine through them without one.
 
 ## Keys, gamepads and touch
 

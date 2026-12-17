@@ -80,7 +80,7 @@ impl Kit {
         let brute = include_str!("../models/brute.model");
         let claws: &[&str] = &["front1", "front2", "front3"];
         // The ones that a player sees first come first.
-        let own = vec![
+        let mut own = vec![
             Part::new(models, "warden", &only(warden, arms, 0.0055))?,
             Part::new(models, "skitter", &only(skitter, claws, 0.005))?,
             Part::new(models, "spitter", &only(spitter, claws, 0.007))?,
@@ -94,14 +94,24 @@ impl Kit {
             tool!(models, "launcher"),
         ];
         let better = models.pack("lowlight");
-        tools[0].part.loaded.wear(&better, "rifle");
-        let bodies = vec![
+        for (tool, name) in tools.iter_mut().zip(["rifle", "pistol", "torch", "shotgun", "launcher"]) {
+            tool.part.loaded.wear(&better, name);
+        }
+        let mut bodies = vec![
             model!(models, "warden"),
             model!(models, "skitter"),
             model!(models, "spitter"),
             model!(models, "brute"),
         ];
-        let buildings = vec![
+        // Better ones follow, once the game has started.
+        let (wardens, brood) = (models.pack("wardens"), models.pack("brood"));
+        for (i, name) in ["warden", "skitter", "spitter", "brute"].into_iter().enumerate() {
+            let pack = if i == 0 { &wardens } else { &brood };
+            bodies[i].loaded.wear(pack, name);
+            let arms = if i == 0 { "arms".to_owned() } else { format!("{name}-own") };
+            own[i].loaded.wear(pack, &arms);
+        }
+        let mut buildings = vec![
             model!(models, "core"),
             model!(models, "pump"),
             model!(models, "turret"),
@@ -112,6 +122,13 @@ impl Kit {
             model!(models, "spiker"),
             model!(models, "womb"),
         ];
+        let (station, nest) = (models.pack("station"), models.pack("nest"));
+        for (i, name) in ["core", "pump", "turret", "supply", "power", "heart", "root", "spiker", "womb"]
+            .into_iter()
+            .enumerate()
+        {
+            buildings[i].loaded.wear(if i < 5 { &station } else { &nest }, name);
+        }
         Ok(Self { bodies, own, tools, buildings })
     }
 

@@ -590,6 +590,7 @@ fn every_scan_that_a_planet_names_is_in_the_pack() {
     let (packed, mut file) = (std::fs::read("assets/nature.pack").unwrap(), Vec::new());
     flate2::read::GzDecoder::new(&packed[..]).read_to_end(&mut file).unwrap();
     let (pack, mut card) = (das_render::Pack::default(), das_render::NoCard::default());
+    pack.ask_all();
     pack.more(&file).unwrap();
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.is_whole());

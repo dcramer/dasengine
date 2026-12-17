@@ -1,11 +1,19 @@
 //! Imported models on their way in: from the first bytes of a file until all of it is there.
 
-use crate::{CopyKind, MeshId, Renderer, RoughPart};
-use das_asset::{Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, Size, Take};
-use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+use crate::{CopyKind, MeshId, Renderer, RoughPart, rays::ENOUGH};
+use das_asset::{
+    Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, Size, Take, extra,
+};
+use std::{
+    cell::RefCell,
+    collections::{BTreeSet, VecDeque},
+    rc::Rc,
+};
 
 /// A file of imported models. It can be asked for its shapes at any time, and knows more of them the more of it has
 /// arrived. Copies of this are all the same file.
+///
+/// A shape takes no room on the graphics card before somebody asks for it. So a game can bring many more than fit.
 #[derive(Clone, Default)]
 pub struct Pack(Rc<RefCell<Inside>>);
 
@@ -14,9 +22,19 @@ struct Inside {
     arriving: Arriving,
     waiting: VecDeque<Part>,
     contents: Contents,
-    first_skin: u8,
+    /// Which material each of its skins is on the graphics card, once a shape that wears it was asked for.
+    materials: Vec<Option<u8>>,
+    asked: BTreeSet<String>,
+    all_asked: bool,
+    /// What nobody has asked for yet, for every shape and every skin.
+    shapes_held: Vec<Vec<Part>>,
+    skins_held: Vec<Vec<Part>>,
+    /// Shapes that found no room.
+    left_out: BTreeSet<usize>,
     /// For every shape, its levels from fine to coarse that are there.
     levels: Vec<Vec<Option<MeshId>>>,
+    /// Which of them have so few triangles that rays can follow them.
+    few: Vec<Vec<bool>>,
     moving: Vec<Rc<Moving>>,
     parts: usize,
 }
@@ -44,6 +62,8 @@ pub trait Card {
     fn add_skins(&mut self, count: usize) -> Result<u8, String>;
     fn fill_skin(&mut self, material: u8, number: usize, size: &Size);
     fn add_packed(&mut self, mesh: &Packed) -> MeshId;
+    /// Mirrors show the second in place of the first, which has more triangles than a ray should look at.
+    fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId) {}
 }
 
 impl Card for Renderer {
@@ -58,6 +78,10 @@ impl Card for Renderer {
     fn add_packed(&mut self, mesh: &Packed) -> MeshId {
         Self::add_packed(self, mesh)
     }
+
+    fn mirror_as(&mut self, fine: MeshId, coarse: MeshId) {
+        Self::mirror_as(self, fine, coarse);
+    }
 }
 
 /// Only counts what it is given. For tests that need no picture.
@@ -65,6 +89,8 @@ impl Card for Renderer {
 pub struct NoCard {
     pub skins: usize,
     pub meshes: u32,
+    /// Which mesh mirrors show in place of which.
+    pub mirrored: Vec<(MeshId, MeshId)>,
 }
 
 impl Card for NoCard {
@@ -79,6 +105,10 @@ impl Card for NoCard {
         self.meshes += 1;
         MeshId(self.meshes - 1)
     }
+
+    fn mirror_as(&mut self, fine: MeshId, coarse: MeshId) {
+        self.mirrored.push((fine, coarse));
+    }
 }
 
 /// A level is used from where it is off by this part of the distance. At 1440 lines that is less than a pixel.
@@ -86,7 +116,98 @@ const OFF: f32 = 1.0 / 1500.0;
 /// Nothing is drawn where all of it would be this part of the distance.
 const GONE: f32 = 1.0 / 700.0;
 
+impl Inside {
+    fn is_asked(&self, shape: usize) -> bool {
+        self.all_asked
+            || cfg!(fault = "every_shape_takes_room")
+            || self.asked.contains(&self.contents.shapes[shape].name)
+    }
+
+    fn ask(&mut self, name: &str) {
+        if self.asked.contains(name) {
+            return;
+        }
+        self.asked.insert(name.to_owned());
+        if let Some(shape) = self.contents.shapes.iter().position(|shape| shape.name == name) {
+            let held = std::mem::take(&mut self.shapes_held[shape]);
+            held.into_iter().rev().for_each(|part| self.waiting.push_front(part));
+        }
+    }
+
+    /// Puts `part` aside if nobody needs it yet.
+    fn hold(&mut self, part: Part) -> Option<Part> {
+        match part {
+            Part::Level { shape, .. } if self.left_out.contains(&shape) => None,
+            Part::Level { shape, .. } if !self.is_asked(shape) => {
+                self.shapes_held[shape].push(part);
+                None
+            }
+            Part::Skin { skin, .. } if self.materials[skin].is_none() => {
+                self.skins_held[skin].push(part);
+                None
+            }
+            _ => Some(part),
+        }
+    }
+
+    /// Makes room for the skins of a mesh, and makes it wear them.
+    fn dress(&mut self, card: &mut impl Card, shape: usize, mesh: &mut Packed) -> Result<(), String> {
+        // In the file, skins are counted from the first one in it. One with holes or glow is followed by those.
+        let mut worn = BTreeSet::new();
+        for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
+            if point[MATERIAL] >= FIRST_SKIN {
+                let skin = usize::from(point[MATERIAL] - FIRST_SKIN);
+                worn.insert((skin, if point[MORE] == extra::NONE { 1 } else { 2 }));
+            }
+        }
+        for (skin, count) in worn {
+            if self.materials.get(skin..skin + count).is_none() {
+                return Err(format!(
+                    "{} wears a skin that is not in its file",
+                    self.contents.shapes[shape].name
+                ));
+            }
+            if self.materials[skin].is_some() {
+                continue;
+            }
+            let first = card.add_skins(count).map_err(|problem| {
+                self.left_out.insert(shape);
+                format!("There is no room for {}: {problem}", self.contents.shapes[shape].name)
+            })?;
+            for number in skin..skin + count {
+                self.materials[number] = Some(first + (number - skin) as u8);
+                self.waiting.extend(std::mem::take(&mut self.skins_held[number]));
+            }
+        }
+        for point in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
+            if point[MATERIAL] >= FIRST_SKIN && !cfg!(fault = "every_file_wears_the_first_skins") {
+                let skin = usize::from(point[MATERIAL] - FIRST_SKIN);
+                point[MATERIAL] = self.materials[skin].unwrap_or(FIRST_SKIN);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Where in a point of a packed mesh its material is, and whether its skin has more to it.
+const MATERIAL: usize = 31;
+const MORE: usize = 27;
+
 impl Pack {
+    /// Asks for a shape before it is needed, so that it is there when it is. [`mesh`](Self::mesh) and
+    /// [`kind`](Self::kind) do that too.
+    pub fn ask(&self, name: &str) {
+        self.0.borrow_mut().ask(name);
+    }
+
+    /// Asks for everything in the file. For tools and tests.
+    pub fn ask_all(&self) {
+        let inside = &mut *self.0.borrow_mut();
+        inside.all_asked = true;
+        let held = inside.shapes_held.iter_mut().flat_map(std::mem::take);
+        inside.waiting.extend(held);
+    }
+
     /// More of its file has arrived.
     pub fn more(&self, bytes: &[u8]) -> Result<(), String> {
         let mut inside = self.0.borrow_mut();
@@ -95,37 +216,53 @@ impl Pack {
         Ok(())
     }
 
-    /// Hands one part of what has arrived to the graphics card, so that a large one never holds up a picture for
+    /// Hands one part of what has arrived and was asked for to the graphics card, so that a large one never holds up a picture for
     /// long. Returns whether there was any.
     pub fn take_one(&self, card: &mut impl Card) -> Result<bool, String> {
         let mut guard = self.0.borrow_mut();
         let inside = &mut *guard;
-        let Some(part) = inside.waiting.pop_front() else { return Ok(false) };
+        let part = loop {
+            let Some(part) = inside.waiting.pop_front() else { return Ok(false) };
+            if let Some(part) = inside.hold(part) {
+                break part;
+            }
+        };
         inside.parts += 1;
         match part {
             Part::Contents(contents) => {
-                if !contents.skins.is_empty() {
-                    inside.first_skin = card.add_skins(contents.skins.len())?;
-                }
+                inside.materials = vec![None; contents.skins.len()];
+                inside.skins_held = contents.skins.iter().map(|_| Vec::new()).collect();
+                inside.shapes_held = contents.shapes.iter().map(|_| Vec::new()).collect();
                 inside.levels = contents.shapes.iter().map(|shape| vec![None; shape.errors.len()]).collect();
+                inside.few = contents.shapes.iter().map(|shape| vec![false; shape.errors.len()]).collect();
                 inside.moving = vec![Rc::default(); contents.shapes.len()];
                 inside.contents = contents;
             }
             Part::Bones { shape, bones } => Rc::make_mut(&mut inside.moving[shape]).bones = bones,
             Part::Take { shape, take } => Rc::make_mut(&mut inside.moving[shape]).takes.push(take),
             Part::Skin { skin, sizes } => {
+                let Some(material) = inside.materials[skin] else { return Ok(true) };
                 for (number, size) in sizes {
-                    card.fill_skin(inside.first_skin + skin as u8, number, &size);
+                    card.fill_skin(material, number, &size);
                 }
             }
             Part::Level { shape, level, mut mesh } => {
-                // In the file, skins are counted from the first one in it.
-                for material in mesh.points.iter_mut().skip(31).step_by(POINT_BYTES) {
-                    if *material >= FIRST_SKIN && !cfg!(fault = "every_file_wears_the_first_skins") {
-                        *material = *material - FIRST_SKIN + inside.first_skin;
-                    }
+                inside.dress(card, shape, &mut mesh)?;
+                let levels = &mut inside.levels[shape];
+                levels[level] = Some(card.add_packed(&mesh));
+                inside.few[shape][level] = mesh.order.len() / 3 <= ENOUGH as usize;
+                // They come from coarse to fine, but a finer one of these may have come since.
+                let few =
+                    levels.iter().zip(&inside.few[shape]).position(|(mesh, few)| *few && mesh.is_some());
+                // The coarsest, if all of them have many.
+                let few = few.or(levels.iter().rposition(Option::is_some));
+                #[cfg(fault = "mirrors_miss_fine_models")]
+                let few = few.filter(|_| false);
+                if let Some(few) = few
+                    && let Some(coarse) = levels[few]
+                {
+                    levels[..few].iter().flatten().for_each(|fine| card.mirror_as(*fine, coarse));
                 }
-                inside.levels[shape][level] = Some(card.add_packed(&mesh));
             }
         }
         Ok(true)
@@ -157,9 +294,10 @@ impl Pack {
         self.0.borrow().parts
     }
 
-    /// Copies of a shape, for [`Copies`](crate::Copies). `None` until its coarsest level is there. Ask again when
+    /// Copies of a shape, for [`Copies`](crate::Copies). Asking for it makes it come. `None` until its coarsest level is there. Ask again when
     /// [`version`](Self::version) changes.
     pub fn kind(&self, name: &str) -> Option<CopyKind> {
+        self.ask(name);
         let inside = self.0.borrow();
         let number = inside.contents.shapes.iter().position(|shape| shape.name == name)?;
         let (shape, levels) = (&inside.contents.shapes[number], &inside.levels[number]);

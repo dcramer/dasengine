@@ -86,6 +86,10 @@ pub(crate) struct Loaded {
     pub reach: f32,
     /// Its skin has holes, so it needs a slower way of drawing.
     pub holes: bool,
+    /// Rays hit this one instead.
+    pub mirrored: Option<MeshId>,
+    /// What rays hit.
+    pub shape: crate::rays::Shape,
     /// Never the same for two meshes.
     pub version: u32,
 }
@@ -112,6 +116,7 @@ pub(crate) fn load_model(gpu: &Gpu, mesh: &Packed, version: u32) -> Loaded {
     let count = levels[0].count;
     Loaded {
         version,
+        shape: crate::rays::Shape::new(mesh, &levels),
         count,
         levels,
         holes: mesh.has_holes(),
@@ -143,6 +148,8 @@ pub(crate) fn load(gpu: &Gpu, points: &[u8], order: &[u32], reach: f32) -> Loade
         form: if short { wgpu::IndexFormat::Uint16 } else { wgpu::IndexFormat::Uint32 },
         reach,
         holes: false,
+        mirrored: None,
+        shape: Default::default(),
         version: 0,
     }
 }

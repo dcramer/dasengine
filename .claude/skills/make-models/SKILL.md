@@ -19,6 +19,8 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
    | A box, machine or furniture | `games/farreach/client/art/crate.py` |
    | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
    | A person or anything with cloth | `games/farreach/client/art/suit.py` |
+   | A soldier with armour, and arms alone for the player's own view | `games/lowlight/client/art/warden.py` |
+   | An animal with fur, or a monster | `games/farreach/client/art/grazer.py`, `games/lowlight/client/art/brute.py` |
 
 3. **Look early:** `cargo das art look path/to/a.py` makes two pictures. Read both.
 4. **Large forms first.** Get the outline right against a real photo in your mind before any bolt. Then parts, then small things.
@@ -34,6 +36,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Things are assembled.** Panels have gaps, plates have bolts, hoses end in fittings.
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.
 - **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.
+- **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.
 - **Cloth needs `fold`.** Without folds it looks like plastic.
 
 ## Budgets
@@ -44,6 +47,9 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 | Person | 35,000 | 4 or 5 |
 | Prop as large as a table | 6,000 | 1 or 2 |
 | Small prop | 1,500 | 1 |
+| Large monster | 30,000 | 4 |
+
+Read what the bake prints. More than 5 mm off, or any part of the surface not painted: allow more triangles. For the size of the file, add `pixels=400` for what is never right before the eyes, and `pixels.name=1500` for what is.
 
 What has `on=` costs no triangles. Use it for bolts, seams, letters and welds. What stands against the sky must be real.
 

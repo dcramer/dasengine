@@ -1,0 +1,177 @@
+//! What the gallery looks like, and how visitors move.
+
+use das_client::{Action, Bursts, Camera, Controls, Loaded, Models, Page, Session, View};
+use das_entity::{Entity, World};
+use das_figures::{Act, Build, Figures, Now};
+use das_math::{DVec3, Quat, Vec3};
+use das_movement::{Legs, Walker, eyes_after};
+use das_physics::{Space, What, layer};
+use das_place::Spot;
+use das_render::{Body, Jet, Pack, Scene};
+use gallery_shared::{Exhibit, Gallery, Guest, Input, Vent, button, exhibit};
+
+const MOUSE_SPEED: f32 = 0.0022;
+/// Radians that the exhibits turn in a second.
+const TURNS: f64 = 0.12;
+/// The file and the shape of each exhibit.
+const SHAPES: [(&str, &str); exhibit::NAMES.len()] = [
+    ("people", "suit"),
+    ("brood", "skitter"),
+    ("brood", "spitter"),
+    ("brood", "brute"),
+    ("wardens", "warden"),
+    ("lowlight", "rifle"),
+    ("props", "crate"),
+    ("animals", "grazer"),
+    ("station", "core"),
+    ("station", "turret"),
+    ("station", "pump"),
+    ("nest", "heart"),
+    ("nest", "spiker"),
+    ("lowlight", "shotgun"),
+    ("lowlight", "launcher"),
+    ("ship", "engine"),
+    ("ship", "helm"),
+];
+
+const ACTIONS: &[Action] = &[
+    Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
+    Action { name: "back", says: "Walk back", keys: &["KeyS", "StickDown"] },
+    Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+    Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+    Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+];
+
+/// What is there once the page has started.
+struct Kit {
+    shapes: Vec<(Pack, &'static str)>,
+    suit: Loaded,
+    build: Build,
+}
+
+#[derive(Default)]
+pub struct GalleryView {
+    left: f32,
+    up: f32,
+    kit: Option<Kit>,
+    figures: Figures,
+    specks: Bursts,
+    before: f64,
+}
+
+impl View for GalleryView {
+    type Game = Gallery;
+
+    fn actions() -> &'static [Action] {
+        ACTIONS
+    }
+
+    fn start(&mut self, models: &mut Models, _: &mut Page) -> Result<(), String> {
+        let shapes = SHAPES.map(|(file, shape)| (models.pack(file), shape)).to_vec();
+        let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
+        suit.wear(&shapes[0].0, "suit");
+        let build = Build::new(&suit.model)?;
+        self.kit = Some(Kit { shapes, suit, build });
+        Ok(())
+    }
+
+    fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
+        self.left -= controls.mouse.0 * MOUSE_SPEED;
+        self.up -= controls.mouse.1 * MOUSE_SPEED;
+    }
+
+    fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
+        Input {
+            right: controls.axis("right", "left"),
+            ahead: controls.axis("ahead", "back"),
+            look_left: std::mem::take(&mut self.left),
+            look_up: std::mem::take(&mut self.up),
+            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
+        }
+    }
+
+    fn camera(&self, session: &Session<Gallery>, now: f64) -> Option<Camera> {
+        let (world, me) = (&session.world, session.me);
+        let body = session.shown(me, now)?;
+        let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
+        Some(Camera { spot: eyes_after(&body, &walker, &legs, self.left, self.up), field_of_view: 1.15 })
+    }
+
+    fn show(&mut self, session: &Session<Gallery>, now: f64, scene: &mut Scene, page: &mut Page) {
+        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
+        self.before = now;
+        let Some(kit) = &self.kit else { return };
+
+        let mut nearest = (5.5, "");
+        let ahead = eye.turn.forward();
+        let turned = (now * TURNS).rem_euclid(std::f64::consts::TAU) as f32;
+        for (who, shown, at, turn) in session.seen::<Exhibit>(&eye, now) {
+            let Some((pack, shape)) = kit.shapes.get(shown.kind as usize) else { continue };
+            let far = (at + Vec3::Y).length();
+            if far < nearest.0 && (at + Vec3::Y).direction_or(ahead).dot(ahead) > 0.75 {
+                nearest = (far, exhibit::NAMES[shown.kind as usize].0);
+            }
+            let Some(mesh) = pack.mesh(shape, far) else { continue };
+            let turn = turn * Quat::around(Vec3::Y, turned + shown.kind as f32 * 1.3);
+            let scale = Vec3::new(shown.size, shown.size, shown.size);
+            scene.bodies.push(Body {
+                id: who.to_bits(),
+                mesh,
+                at,
+                turn,
+                scale,
+                glow: 0.5,
+                ..Body::default()
+            });
+        }
+        page.set("sign", nearest.1.to_owned());
+
+        for (who, _, at, _) in session.seen::<Vent>(&eye, now) {
+            scene.jets.push(Jet {
+                id: who.to_bits(),
+                kind: self.specks.kind("embers").clone(),
+                at,
+                way: Vec3::Y,
+                moves: Vec3::ZERO,
+                pull: Vec3::new(0.0, -9.81, 0.0),
+                power: 1.0,
+            });
+        }
+        visitors(kit, &mut self.figures, session, &eye, now, seconds, scene);
+    }
+}
+
+/// Everybody in the hall. Your own body is only in mirrors and shadows.
+fn visitors(
+    kit: &Kit,
+    figures: &mut Figures,
+    session: &Session<Gallery>,
+    eye: &Spot,
+    now: f64,
+    seconds: f32,
+    scene: &mut Scene,
+) {
+    let world = &session.world;
+    let space = world.derived_before::<Space>();
+    for (who, visitor, at, turn) in session.seen::<Guest>(eye, now) {
+        let Some(spot) = session.shown(who, now) else { continue };
+        let ground = |from: DVec3, to: DVec3| {
+            let start = Spot { at: from, place: spot.place, turn: Quat::NONE };
+            let way = (to - from).narrow();
+            let hit = space.as_ref()?.ray(world, &start, way, What::layers(layer::SOLID).but(who))?;
+            Some((from + (way * hit.part).wide(), hit.normal))
+        };
+        let walker = world.get_or_default::<Walker>(who);
+        let bones = figures.show(&kit.build, who, &Now { spot, walker, act: Act::Free }, seconds, ground);
+        let turn = turn * spot.turn.inverse() * figures.turn(who).unwrap_or(spot.turn);
+        let hidden = who == session.me;
+        let body = Body { id: who.to_bits(), at, turn, tint: visitor.color, hidden, ..Body::default() };
+        kit.suit.show(scene, body, bones);
+    }
+    figures.forget(seconds);
+}
+
+#[cfg(target_arch = "wasm32")]
+das_client::play!(GalleryView);

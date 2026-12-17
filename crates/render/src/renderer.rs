@@ -10,6 +10,7 @@ use crate::{
     lamps::{self, FACES, Job, Lamps, place_stamp, stirred},
     material,
     mesh::{Loaded, load, load_model, rounded_box, sharp_box},
+    rays::Rays,
     sea,
     skins::{SLOTS, Skins, Surfaces},
     specks::{MOST_SPECKS, SPECK_BYTES, SpeckPlan, Specks, TABLE_FLOATS},
@@ -85,6 +86,8 @@ pub(crate) struct Thing {
     pub casts: bool,
     /// Others can be seen through it.
     pub clear: bool,
+    /// Only mirrors and shadows show it.
+    pub hidden: bool,
     /// Changes whenever anything about it does.
     pub stamp: u64,
 }
@@ -123,6 +126,7 @@ struct Pipelines {
     clear: [RenderPipeline; 2],
     sky: RenderPipeline,
     puffs: RenderPipeline,
+    smoke_shadow: RenderPipeline,
     specks: RenderPipeline,
     make_specks: ComputePipeline,
     move_specks: ComputePipeline,
@@ -239,6 +243,7 @@ struct Fixed {
     near_lamps: wgpu::Buffer,
     probes: wgpu::Buffer,
     moved_volume: wgpu::Buffer,
+    rays: Rays,
     eye: wgpu::Buffer,
     look: wgpu::Buffer,
     sea: wgpu::Buffer,
@@ -433,6 +438,7 @@ impl Layouts {
                     (7, Slot::Volume),
                     (8, Picture),
                     (9, Depth),
+                    (10, Read),
                 ],
             ),
             puffs: make("puffs", ShaderStages::VERTEX_FRAGMENT, &[(0, Read)]),
@@ -530,6 +536,9 @@ impl Pipelines {
     fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat) -> Self {
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
+        #[cfg(fault = "tints_colour_bare_metal")]
+        let shape =
+            &planted!(shape, "shaders/shape.wgsl", "if (is_metal) { out.tint /=", "if (false) { out.tint /=");
         #[cfg(fault = "bumps_are_upside_down")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "t * s.x - b * s.y", "t * s.x + b * s.y");
         #[cfg(fault = "paint_never_wears_off")]
@@ -582,11 +591,17 @@ impl Pipelines {
         let lights = &planted!(lights, "shaders/light.wgsl", "thin.g <= 0.0", "true");
         #[cfg(fault = "air_hangs_in_the_water")]
         let lights = &planted!(lights, "shaders/light.wgsl", "view.sea.w > 0.0 &&", "false &&");
+        let rays = include_str!("shaders/rays.wgsl");
+        #[cfg(fault = "mirrors_show_only_the_picture")]
+        let rays = &planted!(rays, "shaders/rays.wgsl", "if (rays[0].x == 0u)", "if (true)");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
         let paint = &planted!(paint, "shaders/paint.wgsl", "0.25 * onward", "0.0 * onward");
-        let paints = [&paints[..], &[rain_read, paint]].concat();
+        // Marks have no room for surfaces, so their mirrors only show the picture.
+        let no_rays = "fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f { return vec4f(0.0); }";
+        let marked = [&paints[..], &[no_rays, rain_read, paint]].concat();
+        let paints = [&paints[..], &[rays, rain_read, paint]].concat();
         let mark = include_str!("shaders/mark.wgsl");
         #[cfg(fault = "marks_hang_in_the_air")]
         let mark = &planted!(
@@ -597,7 +612,7 @@ impl Pipelines {
         );
         #[cfg(fault = "marks_are_flat")]
         let mark = &planted!(mark, "shaders/mark.wgsl", "if (small < 0.12)", "if (false)");
-        let marks = kit::shader(device, "mark.wgsl", &[&paints[..], &[mark]].concat());
+        let marks = kit::shader(device, "mark.wgsl", &[&marked[..], &[mark]].concat());
         let specks_read = include_str!("shaders/specks_read.wgsl");
         let specks = [&paints[..], &[specks_read, include_str!("shaders/specks_paint.wgsl")]].concat();
         let specks = kit::shader(device, "specks_paint.wgsl", &specks);
@@ -802,6 +817,20 @@ impl Pipelines {
                 groups: &[&on.scene, &on.materials, &on.light],
                 targets: &[(LIGHT, NO_BLEND)],
                 depth: same,
+                ..nothing
+            }
+            .make(device),
+            smoke_shadow: Paint {
+                code: &kit::shader(
+                    device,
+                    "smoke_shadow.wgsl",
+                    &[common, include_str!("shaders/smoke_shadow.wgsl")],
+                ),
+                vertex: "smoke_point",
+                fragment: Some("smoke_in_shadow"),
+                groups: &[&on.scene, &on.puffs],
+                depth: Some((wgpu::CompareFunction::LessEqual, true)),
+                both_sides: true,
                 ..nothing
             }
             .make(device),
@@ -1225,6 +1254,7 @@ impl Fixed {
             near_lamps,
             probes,
             moved_volume,
+            rays: Rays::new(gpu),
             cells,
             lamp_maps,
             sun_maps,
@@ -1292,6 +1322,7 @@ impl Targets {
                     (7, seen(&fixed.air_sum)),
                     (8, seen(&steady[1 - now])),
                     (9, seen(&depth)),
+                    (10, fixed.rays.buffer.as_entire_binding()),
                 ],
             )
         };
@@ -1539,6 +1570,14 @@ impl Renderer {
         MeshId(self.models.len() as u32 - 1)
     }
 
+    /// Mirrors show the second model in place of the first. For levels of detail that are models of their own: rays leave
+    /// out whatever has too many triangles.
+    pub fn mirror_as(&mut self, fine: MeshId, coarse: MeshId) {
+        if let Some(model) = self.models.get_mut(fine.0 as usize) {
+            model.mirrored = Some(coarse);
+        }
+    }
+
     /// Takes the materials in layers that a game has. Without this it has the engine's own.
     pub fn set_materials(&mut self, materials: &layers::Materials) {
         write_layers(&self.gpu, &self.fixed.surfaces.layers, materials);
@@ -1682,6 +1721,14 @@ impl Renderer {
             })
             .collect();
         let (places, jobs) = self.lamps.plan(&lights, &things, &woods, scene.eye.at);
+        let shape_of = |i: usize| {
+            let body = scene.bodies.get(i.checked_sub(scene.items.len())?)?;
+            let bones = scene.bones.get(body.bones.start as usize..body.bones.end as usize);
+            let mesh = find(&self.models, &self.made, body.mesh)?;
+            let coarse = mesh.mirrored.and_then(|id| find(&self.models, &self.made, id));
+            Some((coarse.unwrap_or(mesh), bones.unwrap_or_default()))
+        };
+        self.fixed.rays.write(&self.gpu, &things, shape_of);
         let rough = self.rough_things(scene);
         let solid = things.iter().filter(|thing| !thing.clear).chain(&rough);
         let refill = self.volume.follow(scene.eye.at, solid, &scene.copies, self.picture);
@@ -1731,7 +1778,7 @@ impl Renderer {
         let mut sun_copies = Vec::new();
         let visible = (0..things.len() as u32).filter(|i| {
             let thing = &things[*i as usize];
-            in_view(thing.at, thing.reach)
+            !thing.hidden && in_view(thing.at, thing.reach)
         });
         let (mut clear, solid): (Vec<u32>, Vec<u32>) = visible.partition(|i| things[*i as usize].clear);
         let runs = gathered(&mut which, solid.into_iter(), 0, kinds(None));
@@ -1929,6 +1976,7 @@ impl Renderer {
                 is_box: true,
                 casts: item.glow <= 0.0 && item.clear <= 0.0,
                 clear: item.clear > 0.0,
+                hidden: false,
                 stamp: stamp.into_iter().fold(3, stirred),
             });
         }
@@ -2004,6 +2052,7 @@ impl Renderer {
                 is_box: true,
                 casts: false,
                 clear: false,
+                hidden: false,
                 stamp: stamp.into_iter().fold(5, stirred),
             });
         }
@@ -2264,12 +2313,19 @@ impl Renderer {
                 }
             });
         }
-        for ((layer, runs), copies) in plan.sun_runs.iter().zip(&plan.sun_copies) {
-            let layer = &fixed.sun_layers[*layer];
+        for ((number, runs), copies) in plan.sun_runs.iter().zip(&plan.sun_copies) {
+            let layer = &fixed.sun_layers[*number];
             paint!("sun shadows", &[], Some(depth_ops(layer, Some(wgpu::LoadOp::Clear(1.0)))), pass => {
                 pass.set_bind_group(1, &fixed.materials, &[]);
                 self.draw_runs(&mut pass, runs, &on.shadow);
                 self.draw_copies(&mut pass, copies, [&on.shadow[2], &on.shadow[WITH_HOLES + 1]]);
+                // The far map is kept from picture to picture, and the last one is for rain.
+                if plan.puffs > 0 && *number < FAR_SUN && !cfg!(fault = "smoke_throws_no_shadow") {
+                    let map = *number as u32 * 6;
+                    pass.set_bind_group(1, &self.puff_group, &[]);
+                    pass.set_pipeline(&on.smoke_shadow);
+                    pass.draw(map..map + 6, 0..plan.puffs);
+                }
             });
         }
         let depth = Some(depth_ops(&targets.depth, Some(wgpu::LoadOp::Clear(0.0))));
@@ -2553,6 +2609,7 @@ fn thing_of(body: &Body, mesh: Option<&Loaded>, still: bool, stamp: [u64; 5]) ->
         is_box: false,
         casts: body.casts && body.clear <= 0.0,
         clear: body.clear > 0.0,
+        hidden: body.hidden,
         stamp: stamp.into_iter().fold(3, stirred),
     }
 }
@@ -2685,7 +2742,8 @@ fn pack_marks(scene: &Scene) -> Vec<f32> {
 fn pack_puffs(scene: &Scene) -> Vec<f32> {
     let ahead = scene.eye.turn.forward();
     let mut puffs: Vec<_> = scene.puffs.iter().map(|puff| (puff.at.dot(ahead), puff)).collect();
-    puffs.retain(|(far, puff)| *far > -puff.size && *far < 150.0);
+    // Smoke behind the eye still throws a shadow ahead of it.
+    puffs.retain(|(far, puff)| *far > -puff.size - 30.0 && *far < 150.0);
     puffs.sort_by(|a, b| b.0.total_cmp(&a.0));
     let mut out = Vec::with_capacity(puffs.len() * 16);
     for (_, puff) in puffs {

@@ -1,6 +1,6 @@
 # Where we are
 
-Updated 2026-12-15. This page says what exists, how it was checked, and what is missing. The [plan](plan.md) says where it goes.
+Updated 2026-12-17. This page says what exists, how it was checked, and what is missing. The [plan](plan.md) says where it goes.
 
 **Nothing is Trusted yet.** Every crate is still `draft`, because outside players and a second game studio have not used any of it. "Works" below means: tests pass, planted bugs are caught, and it was looked at in Chrome on Windows with an RTX 3080 Ti.
 
@@ -9,6 +9,7 @@ Updated 2026-12-15. This page says what exists, how it was checked, and what is 
 |---|---|---|
 | **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, bots | `cargo das play lowlight` |
 | **Farreach** | Build a ship, fly it from a station to two planets, dig, fell trees, swim, weather, saving | `cargo das play farreach` |
+| **Gallery** | A hall to look at things in: mirrors, metal from smooth to rough, lamps, and every model made with Blender | `cargo das play gallery` |
 | **Rooms** | Walk inside moving rooms, 500 bots | `cargo das play rooms` |
 | **Rounds** | What the first guide builds: Blank with a clock and a winner | `cargo das play rounds` |
 | **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it | `cargo das play blank` |
@@ -21,7 +22,7 @@ Updated 2026-12-15. This page says what exists, how it was checked, and what is 
 | **1b** Fighting | Fair hits, projectiles, explosions, bots, paths, menus, and a check of the whole map: what nobody can reach, how far each walk is, who sees too far (`cargo das ask map`), and why somebody did something, also as a page (`/why`) | Review page, outside players |
 | **1c** Motion and sound | Planted feet, clips, limp bodies, sounds as text that follow how things really sound (struck, falling, blasts, throats) with several takes, echoes that fit the room, walls that muffle, late and dull far sounds, a page to listen to them, music as a score that follows how tense the game is, captions, other languages (names of keys stay English) | Motion matching. Nobody has judged the sound or the music by ear |
 | **1d** Crowd | 500 real fighters, each with a connection of their own | A step takes 4.4 ms, with 20 updates a second for each at 507 kbit/s. The slowest 1 in 100 take 6.6 ms of the 8 allowed when other programs use under 1 core, and 8 to 27 ms when they use 2 to 15 (i7-10700K, 2026-12-16, seven runs). The slow steps are others in each run: with the best of four runs for each step, the slowest 1 in 100 take 5.1 ms. So it needs a machine of its own. The test measures again if a run was slow while other programs used over half a core. With 500 bots it is 3.2 and 5.9 ms. Earlier numbers were higher because the test let the server find paths for its stand-ins for people. In Chrome on an RTX 3080 Ti a crowd of about 200 in one room takes about 6 ms on the card at 60 pictures a second. Not tried on a weaker card |
-| **2a, 2b** Light | Materials, lamps, sun and lamp shadows, bounced light, mirroring, smoothing over time, smaller pictures on a slow card, [looks](guides/looks-and-sound.md) with a name, focus, traces of what moves, bright and dark parts brought together, small shadows where things touch | Nothing known |
+| **2a, 2b** Light | Materials, lamps, sun and lamp shadows, bounced light, reflections that follow real rays, also to what is behind the player and to the player's own body, smoothing over time, smaller pictures on a slow card, [looks](guides/looks-and-sound.md) with a name, focus, traces of what moves, bright and dark parts brought together, small shadows where things touch | Nothing known |
 | **2c** Fine detail | Sparks, dust and embers by the hundred thousand, written as text and moved by the graphics card. Marks that wrap around surfaces: holes, soot, blood, cracks, leaks, tracks and signs. Materials in layers, and a game's own beside them: worn edges, dirt in hollows, snow or moss on what is up, bricks and cobbles that go in, lacquer, cloth and skin, two or three lines of text each. Levels of detail that every model gets by itself and that are chosen by how many pixels they are off, thousands of copies chosen on the graphics card, glTF models with their textures, holes, glow, bones and movements, which arrive while you play. Leaves glow when the sun or a lamp is behind them |
 | **3a** Game rules | A full Lowlight match. [Bags, making things, trading, bonuses, tasks and conversations](guides/items-and-tasks.md), with two tasks in Farreach. Only the owner is told what is in a bag. Keys that players choose, gamepads, touch, and a camera from behind | Gamepads and touch were only tried with stand-ins, not with real ones |
 | **3b** Machines | Build, fly, crash and split ships, ships with their own gravity, pistons and rotors that move whatever is built on them, air that slows ships and gets thinner with height, wings that carry and stall | 5,000 parts with a crew were measured in one test only. A browser does not guess the way of a ship with pistons or rotors, so its pilot feels the connection |
@@ -46,8 +47,12 @@ Updated 2026-12-15. This page says what exists, how it was checked, and what is 
 - The first picture takes about 3 seconds in a browser that never ran the game. Two of them go into preparing shaders.
 - What people bump into of an imported stone is made of boxes, up to about 13 cm off from what they see on the largest scans. Grass still keeps away from such stones as from a round post.
 - Whoever is pushed by others in a door that swings past can be up to a metre from where their browser thought, about once in 30 such walks of 40 s. It is smoothed, so nobody is seen to jump.
+- Trees, plants and other copies do not show in mirrors unless the picture shows them anyway. Things further than 90 m from a mirror do not either. Marks on surfaces are not in them, and marks themselves mirror only what the picture shows.
+- Reflections that follow rays were only measured on an RTX 3080 Ti: 5 to 6 ms for all surfaces in Lowlight's hall. Not tried on a weaker card.
 - Light bounces off copies such as trees as if they were rough boxes, and off imported ones as if they were grey.
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - One 40 ms hitch at the first explosion.
+- Imported models have room for 160 skins of 1024 by 1024 at a time. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
+- Smoke throws shadows in the sun, but not in the light of lamps.
 - Puddles jump at the few places on a planet where the axes under them change.
 - An asteroid with diggable ground that moves is not handled yet.

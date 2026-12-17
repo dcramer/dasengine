@@ -179,6 +179,7 @@ mod tests {
             is_box: false,
             casts: true,
             clear: false,
+            hidden: false,
             // They move in every picture.
             stamp: stirred(place_stamp(at.wide()), picture),
         }

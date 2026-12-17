@@ -35,11 +35,8 @@ impl People {
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
         let space = world.derived_before::<Space>();
-        let all: Vec<(Entity, Suit, Vec3, Quat)> = session
-            .seen::<Suit>(eye, now)
-            .filter(|(who, ..)| *who != session.me)
-            .map(|(who, suit, at, turn)| (who, *suit, at, turn))
-            .collect();
+        let all: Vec<(Entity, Suit, Vec3, Quat)> =
+            session.seen::<Suit>(eye, now).map(|(who, suit, at, turn)| (who, *suit, at, turn)).collect();
         for (who, suit, at, turn) in all {
             let Some(spot) = session.shown(who, now) else { continue };
             let ground = |from: DVec3, to: DVec3| {
@@ -63,7 +60,8 @@ impl People {
             let bones = self.figures.show(&self.build, who, &Now { spot, walker, act }, seconds, ground);
             let faces = self.figures.turn(who).unwrap_or(spot.turn);
             let turn = turn * spot.turn.inverse() * faces;
-            let body = Body { id: who.to_bits(), at, turn, tint: suit.color, ..Body::default() };
+            let hidden = who == session.me;
+            let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body::default() };
             self.loaded.show(scene, body, bones);
         }
         self.figures.forget(seconds);

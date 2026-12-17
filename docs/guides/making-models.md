@@ -34,12 +34,19 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | Forms | `box`, `plate`, `tube`, `lathe`, `ball`, `limb`, `ring`, `band`, `hose` |
 | Changing them | `cut`, `join`, `copy`, `mirror`, `rough_up` |
 | Soft things | `merge` melts forms together, `fold` lets cloth fall into folds |
+| Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
-| Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone` |
+| Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |
 | Sharper pictures | `with skin("name"):` gives the parts in it 1024 by 1024 pixels of their own |
 | Things that move | `skeleton("../models/a.model")`, then `with bone("clip"):` |
 
 Materials wear at edges and gather dirt in corners by themselves. `wear_size(0.3)` makes all of that finer, for something small.
+
+`pixels=400` in the `art` command leaves out what is finer than 400 pixels on a metre, which makes a file much smaller. Without it 700 are kept. Use `pixels.arms=1500` for one model that is seen from very close. The command says how many each skin has.
+
+`triangles=` is how many a model may have. The tool takes them away where it is seen least, and says how many millimetres the result is off. Everything finer is painted on, so the parts themselves may be as fine as you like. If it is more than 5 mm off, allow more triangles.
+
+`games/lowlight/client/art` has a rifle, a soldier and three monsters to copy from.
 
 ## In the game
 

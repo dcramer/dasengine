@@ -766,6 +766,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery_client"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_figures",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+ "das_render",
+ "das_try",
+ "gallery_server",
+ "gallery_shared",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "gallery_server"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+ "das_server",
+ "gallery_shared",
+]
+
+[[package]]
+name = "gallery_shared"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_physics",
+]
+
+[[package]]
 name = "gpu-allocator"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

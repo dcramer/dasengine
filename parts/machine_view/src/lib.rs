@@ -12,7 +12,7 @@ use das_machines::{Block, Built, HOLLOW, Machines, Part, SIDE};
 use das_math::{Quat, Vec3, mixed};
 use das_model::{Mesh, MeshPoint};
 use das_physics::form;
-use das_render::{Body, MeshId, Packed, Rough, Scene};
+use das_render::{Body, MeshId, Pack, Packed, Rough, Scene};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -28,7 +28,7 @@ const CLEAR: f32 = 0.985;
 const NEW_MESHES: usize = 2;
 
 /// What one kind of part looks like. The middle of its model is the middle of the part.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone)]
 pub struct PartLook {
     pub mesh: MeshId,
     /// Roughly, for what is far away and for bounced light.
@@ -39,6 +39,8 @@ pub struct PartLook {
     pub painted: bool,
     /// Its pane, if it is a window. `mesh` is the frame around it then.
     pub glass: Option<MeshId>,
+    /// A finer model from a file, and what it is called there. `mesh` is shown until it has arrived.
+    pub worn: Option<(Pack, String)>,
 }
 
 /// One box of a block, in cells from the corner of the block.
@@ -181,7 +183,9 @@ impl MachineView {
             let id = mixed(id, 3);
             scene.bodies.push(Body { id, mesh, at, turn: turn * own, clear, ..Body::default() });
         }
-        scene.bodies.push(Body { id, mesh: look.mesh, at, turn: turn * own, tint, glow, ..Body::default() });
+        let worn = look.worn.as_ref().and_then(|(pack, name)| pack.mesh(name, at.length()));
+        let mesh = worn.unwrap_or(look.mesh);
+        scene.bodies.push(Body { id, mesh, at, turn: turn * own, tint, glow, ..Body::default() });
     }
 
     fn bounce(&self, key: (Entity, [i32; 3]), built: &Built, (at, turn): (Vec3, Quat), scene: &mut Scene) {

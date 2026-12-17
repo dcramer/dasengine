@@ -130,6 +130,37 @@ fn smoke_is_bright_in_the_sun_and_dark_in_a_shadow() {
 }
 
 #[test]
+fn smoke_throws_a_shadow_as_deep_as_it_is_thick() {
+    let under = |alpha: f32| {
+        let floor = Item {
+            at: Vec3::new(0.0, -2.0, -6.0),
+            size: Vec3::new(30.0, 0.2, 30.0),
+            rounding: 0.01,
+            ..ball(Vec3::ZERO, DARK * 8.0)
+        };
+        let mut scene = scene(vec![floor]);
+        scene.eye.turn = Quat::around(Vec3::X, -0.4);
+        scene.sky.sun = Vec3::new(0.0, 1.0, 0.05).direction_or(Vec3::Y);
+        // High above, where the eye does not see it. All of them together let very little through.
+        let puff = Puff { at: Vec3::new(0.0, 8.0, -6.0), size: 3.0, alpha, ..Puff::default() };
+        scene.puffs = (0..4).map(|i| Puff { seed: i as f32 * 0.37, ..puff }).collect();
+        scene.look.even = 0.0;
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        scene
+    };
+    let pictures = draw(&[under(0.0), under(0.15), under(1.0)]);
+    let bright = |picture: &Picture, x: std::ops::Range<u32>| {
+        let all: Vec<_> = x.flat_map(|x| (40..50).map(move |y| i32::from(picture.pixel(x, y)[1]))).collect();
+        all.iter().sum::<i32>() / all.len() as i32
+    };
+    let [open, thin, thick] = [0, 1, 2].map(|i| bright(&pictures[i], 75..85));
+    let beside = [0, 2].map(|i| bright(&pictures[i], 2..8));
+    println!("no smoke {open}, thin smoke {thin}, thick smoke {thick}, beside it {beside:?}");
+    assert!(open > thin + 6 && thin > thick + 6, "{open}, {thin} and {thick}");
+    assert!((beside[0] - beside[1]).abs() < 6, "beside the smoke nothing should change: {beside:?}");
+}
+
+#[test]
 fn the_same_scene_makes_the_same_picture() {
     let busy = scene(
         (0..200).map(|i| ball(Vec3::new(i as f32 * 0.1 - 10.0, (i % 7) as f32 - 3.0, -9.0), RED)).collect(),
@@ -474,7 +505,13 @@ fn half_a_roof(rain: Rain) -> Scene {
 
 #[test]
 fn a_roof_keeps_things_dry() {
-    let wet = |wet| half_a_roof(Rain { hard: 0.0, wet });
+    // Pale, so that wet ground gets darker by more than the sky in it adds.
+    let wet = |wet| {
+        let mut scene = half_a_roof(Rain { hard: 0.0, wet });
+        scene.items.iter_mut().for_each(|item| item.color = DARK * 10.0);
+        scene.sky.strength = 4.0;
+        scene
+    };
     let pictures = draw(&[wet(0.0), wet(1.0)]);
     let part = |picture: usize, xs: std::ops::Range<u32>| {
         let all = xs.flat_map(|x| (60..88).map(move |y| (x, y)));
@@ -764,6 +801,7 @@ const UPRIGHT: [Uv; 4] = [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [0.0, 0.0]];
 
 fn load(renderer: &mut Renderer, file: &[u8]) -> Pack {
     let pack = Pack::default();
+    pack.ask_all();
     pack.more(file).unwrap();
     while pack.take_one(renderer).unwrap() {}
     pack
@@ -845,6 +883,25 @@ fn an_imported_model_wears_its_own_picture_the_right_way_up() {
     let differ =
         pictures[0].pixels.iter().zip(&pictures[1].pixels).filter(|(a, b)| a.abs_diff(**b) > 12).count();
     assert!(differ < 300, "without packed pictures {differ} of 57,600 numbers differ");
+}
+
+#[test]
+fn a_tint_colours_paint_and_leaves_metal_alone() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[170, 170, 170, 255]] };
+    let made_of = |metal: u8| {
+        let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 200, metal, 255]] };
+        worn_wall(&skins::Pictures { color: Some(&grey), rough: Some(&rough), ..Default::default() }, UPRIGHT)
+    };
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let (paint, metal) = (load(&mut renderer, &made_of(0)), load(&mut renderer, &made_of(255)));
+    let red = |pack: &Pack, x: f32| Body { tint: Vec3::new(1.0, 0.25, 0.25), ..wall_at(pack, x) };
+    let scene = front_light(vec![red(&paint, -1.1), red(&metal, 1.1)], Vec3::new(0.0, 0.3, 1.0));
+    let picture = renderer.draw_picture(&scene, 12).unwrap();
+    let (paint, metal) = (picture.pixel(60, 45), picture.pixel(100, 45));
+    println!("paint {paint:?}, metal {metal:?}");
+    assert!(paint[0] > paint[1].saturating_mul(2), "paint takes the tint, not {paint:?}");
+    assert!(metal[0] > 15 && metal[0].abs_diff(metal[1]) < 20, "metal keeps its colour, not {metal:?}");
 }
 
 #[test]

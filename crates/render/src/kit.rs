@@ -152,10 +152,19 @@ pub fn shader(device: &Device, label: &str, parts: &[&str]) -> wgpu::ShaderModul
     if let Err(problem) = wgpu::naga::front::wgsl::parse_str(&code) {
         panic!("{label} is not valid: {}", problem.emit_to_string_with_path(&code, label));
     }
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+    #[cfg(not(target_arch = "wasm32"))]
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(code.into()),
-    })
+    });
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::wait(scope.pop()).is_some() {
+        let messages = crate::wait(module.get_compilation_info()).messages;
+        let text: Vec<_> = messages.into_iter().map(|message| message.message).collect();
+        panic!("{label} is not valid: {}", text.join("\n"));
+    }
+    module
 }
 
 fn pipeline_layout(device: &Device, groups: &[&BindGroupLayout]) -> wgpu::PipelineLayout {

@@ -1,6 +1,8 @@
 //! Textures in the forms that graphics cards read without unpacking them: BC7 for colours and BC5 for slopes. Both turn
 //! 4 by 4 pixels into 16 bytes. This follows the format's public description, and uses two of BC7's eight modes.
 
+use std::collections::VecDeque;
+
 /// Red, green, blue and alpha of 4 by 4 pixels, row by row.
 pub type Block = [[u8; 4]; 16];
 
@@ -284,11 +286,120 @@ pub fn pack_pair(block: &[[u8; 2]; 16]) -> [u8; 16] {
 }
 
 pub fn unpack_pair(bytes: &[u8; 16]) -> [[u8; 2]; 16] {
-    let half = |from: usize| -> [u8; 16] {
-        let list = steps(bytes[from], bytes[from + 1]);
-        let bits = (0..6).fold(0_u64, |bits, i| bits | u64::from(bytes[from + 2 + i]) << (i * 8));
-        std::array::from_fn(|i| list[(bits >> (i * 3) & 7) as usize])
-    };
+    let half = |from: usize| unpack_one(&std::array::from_fn(|i| bytes[from + i]));
     let (x, y) = (half(0), half(8));
     std::array::from_fn(|i| [x[i], y[i]])
+}
+
+fn unpack_one(bytes: &[u8; 8]) -> [u8; 16] {
+    let list = steps(bytes[0], bytes[1]);
+    let bits = u64::from_le_bytes(*bytes) >> 16;
+    std::array::from_fn(|i| list[(bits >> (i * 3) & 7) as usize])
+}
+
+/// How many blocks before this one are looked through.
+const BACK: usize = 96;
+
+/// Packs one block after another, and takes again what an earlier block has wherever nobody would see it. The general
+/// packing of a file finds such repeats, which makes a skin much smaller. The idea is known as rate-distortion
+/// optimization.
+#[derive(Default)]
+pub struct Alike {
+    colors: VecDeque<([u8; 16], Block)>,
+    halves: [VecDeque<([u8; 8], [u8; 16])>; 2],
+}
+
+/// How far off a block may be, as a sum of squares. Busy blocks hide more than smooth ones.
+fn may_be_off(values: impl Iterator<Item = u8> + Clone, each: f32, busy: f32) -> f32 {
+    let count = values.clone().count() as f32;
+    let mean = values.clone().map(f32::from).sum::<f32>() / count;
+    let spread = values.map(|v| (f32::from(v) - mean) * (f32::from(v) - mean)).sum::<f32>();
+    count * each + spread * busy
+}
+
+fn remember<T>(list: &mut VecDeque<T>, new: T) {
+    if list.len() == BACK {
+        list.pop_front();
+    }
+    list.push_back(new);
+}
+
+impl Alike {
+    pub fn color(&mut self, block: &Block) -> [u8; 16] {
+        let own = pack_color(block);
+        let looks = unpack_color(&own);
+        // From a half on, alpha means something else: metal, or no hole. No pixel may change its side.
+        let turns = |other: &Block| {
+            block.iter().zip(&looks).zip(other).any(|((wanted, own), other)| {
+                let side = wanted[3] >= 128;
+                (own[3] >= 128) == side && (other[3] >= 128) != side
+            })
+        };
+        let off = |other: &Block| {
+            let pairs = block.iter().flatten().zip(other.iter().flatten());
+            let off = pairs.map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum::<u32>() as f32;
+            if turns(other) && !cfg!(fault = "borrowed_blocks_open_holes") { f32::INFINITY } else { off }
+        };
+        let room = (0..4).map(|c| may_be_off(block.iter().map(move |p| p[c]), 5.0, 0.2)).sum::<f32>();
+        let most = off(&looks) + room;
+        // A whole block costs almost nothing. The newest comes first, because near repeats are the shortest to write.
+        if let Some((bytes, looks)) = self.colors.iter().rev().find(|(_, looks)| off(looks) <= most * 0.8) {
+            let found = (*bytes, *looks);
+            remember(&mut self.colors, found);
+            return found.0;
+        }
+        // Otherwise only where each pixel lies between the two ends, with ends of its own.
+        let mut best = (own, looks, most);
+        let pixels = block.map(|p| p.map(f32::from));
+        for (bytes, _) in self.colors.iter().rev().filter(|(bytes, _)| bytes[0].trailing_zeros() == 6) {
+            let list = u64::from_le_bytes(std::array::from_fn(|i| bytes[8 + i])) >> 1;
+            // The first pixel has three bits, and the others have four.
+            let step = |i: usize| if i == 0 { list & 7 } else { list >> (i * 4 - 1) & 15 } as usize;
+            let shares = std::array::from_fn(|i| SIXTEEN[step(i)] as f32 / 64.0);
+            let Some((a, b)) = refit(&pixels, &shares) else { continue };
+            let small = |end: [f32; 4]| end.map(|v| ((v / 2.0) as u32).min(127));
+            let (a, b) = (small(a), small(b));
+            let mut bits = Bits { bytes: [0; 16], at: 0 };
+            bits.put(1 << 6, 7);
+            (0..4).for_each(|c| [a[c], b[c]].into_iter().for_each(|v| bits.put(v, 7)));
+            // The last bit of the second end shares a byte with the first pixel, so it stays as it was.
+            bits.put(0, 1);
+            bits.bytes[8..].copy_from_slice(&bytes[8..]);
+            let looks = unpack_color(&bits.bytes);
+            if off(&looks) < best.2 {
+                best = (bits.bytes, looks, off(&looks));
+            }
+        }
+        remember(&mut self.colors, (best.0, best.1));
+        best.0
+    }
+
+    pub fn pair(&mut self, block: &[[u8; 2]; 16]) -> [u8; 16] {
+        let mut out = [0; 16];
+        for (half, list) in self.halves.iter_mut().enumerate() {
+            let values = block.map(|p| p[half]);
+            let off = |other: &[u8; 16]| {
+                values.iter().zip(other).map(|(a, b)| u32::from(a.abs_diff(*b)).pow(2)).sum::<u32>() as f32
+            };
+            let own = pack_one(values);
+            let looks = unpack_one(&own);
+            let most = off(&looks) + may_be_off(values.into_iter(), 5.0, 0.2);
+            let same = list.iter().rev().find(|(_, looks)| off(looks) <= most * 0.8).copied();
+            let mut best = same.unwrap_or((own, looks));
+            if same.is_none() {
+                let mut least = most;
+                for (bytes, _) in list.iter() {
+                    let mut bytes = *bytes;
+                    bytes[..2].copy_from_slice(&own[..2]);
+                    let looks = unpack_one(&bytes);
+                    if off(&looks) < least {
+                        (best, least) = ((bytes, looks), off(&looks));
+                    }
+                }
+            }
+            remember(list, best);
+            out[half * 8..half * 8 + 8].copy_from_slice(&best.0);
+        }
+        out
+    }
 }

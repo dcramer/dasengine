@@ -61,6 +61,29 @@ fn packed_pictures_look_the_same() {
     assert!(like >= 41.0 && like_pairs >= 45.0, "colours {like} dB, slopes {like_pairs} dB");
 }
 
+/// Blocks that borrow from earlier ones are a little further off, but not by much, and they repeat often.
+#[test]
+fn borrowed_blocks_still_look_like_the_picture() {
+    let mut random = Random::new(9);
+    let mut alike = blocks::Alike::default();
+    let (mut off, mut off_pairs, mut seen) = (Vec::new(), Vec::new(), std::collections::BTreeSet::new());
+    for i in 0..2000 {
+        let block = random_block(&mut random, (i % 40) as f32);
+        let bytes = alike.color(&block);
+        seen.insert(bytes[8..].to_vec());
+        let pairs = block.iter().flatten().zip(blocks::unpack_color(&bytes).into_iter().flatten());
+        off.extend(pairs.map(|(a, b)| f32::from(*a) - f32::from(b)));
+        let block = block.map(|[x, y, ..]| [x, y]);
+        let pairs =
+            block.into_iter().flatten().zip(blocks::unpack_pair(&alike.pair(&block)).into_iter().flatten());
+        off_pairs.extend(pairs.map(|(a, b)| f32::from(a) - f32::from(b)));
+    }
+    let (like, like_pairs) = (likeness(off.into_iter()), likeness(off_pairs.into_iter()));
+    println!("colours {like} dB, slopes {like_pairs} dB, {} of 2000 lists", seen.len());
+    assert!(like >= 38.0 && like_pairs >= 38.0, "colours {like} dB, slopes {like_pairs} dB");
+    assert!(seen.len() < 1900, "{} of 2000 are new", seen.len());
+}
+
 /// A bumpy ball of `wide` by `high` squares, with a seam where its picture begins and ends.
 fn ball(wide: usize, high: usize) -> (Vec<Corner>, Vec<u32>) {
     let mut corners = Vec::new();

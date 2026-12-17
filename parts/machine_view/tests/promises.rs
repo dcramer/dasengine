@@ -49,8 +49,15 @@ fn view() -> MachineView {
     let mut view = MachineView::new(100);
     for kind in 1..=2 {
         let color = Vec3::new(0.5, 0.5, 0.5);
-        let look =
-            PartLook { mesh: MeshId(kind), color, roughness: 0.5, metal: 0.0, painted: true, glass: None };
+        let look = PartLook {
+            mesh: MeshId(kind),
+            color,
+            roughness: 0.5,
+            metal: 0.0,
+            painted: true,
+            glass: None,
+            worn: None,
+        };
         view.add(kind as u16, look);
     }
     view.colors = vec![Vec3::new(1.0, 1.0, 1.0), Vec3::new(1.0, 0.2, 0.2), Vec3::new(0.2, 0.2, 1.0)];

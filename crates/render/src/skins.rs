@@ -80,7 +80,7 @@ impl Skins {
             ));
         }
         if count > self.room {
-            let room = count.next_multiple_of(8).min(MOST);
+            let room = count.next_multiple_of(16).min(MOST);
             let new = stacks(gpu, self.packed, room, SIZES as u32);
             if first > 0 {
                 let mut work = gpu.device.create_command_encoder(&Default::default());

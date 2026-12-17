@@ -60,6 +60,7 @@ impl Looks {
         let mut view = MachineView::new(0);
         view.colors = kinds::COLORS.to_vec();
         let mut near = Vec::new();
+        let ship = models.pack("ship");
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
             let model = match number {
                 kinds::ENGINE => Some(("engine", include_str!("../models/engine.model"))),
@@ -91,7 +92,8 @@ impl Looks {
                 };
                 models.add_mesh(&plain_part(Vec3::new(0.9, 0.9, 0.05), kinds::KINDS[0].form, pane))
             });
-            view.add(number, PartLook { mesh, color, roughness, metal, painted, glass });
+            let worn = model.map(|(name, _)| (ship.clone(), name.to_owned()));
+            view.add(number, PartLook { mesh, color, roughness, metal, painted, glass, worn });
             near.push(mesh);
         }
         let rocks = vec![

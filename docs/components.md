@@ -108,7 +108,7 @@ Fire, smoke, sparks, dust, trails and marks on surfaces.
 
 - **Character:** lively and cheap. Each one has a cost limit.
 - **Approach:** particles on the graphics card, described in data.
-- **Done:** marks on surfaces, and [specks](guides/looks-and-sound.md): up to 262,144, made, moved and lit by the graphics card, which bounce off what is seen. **Later:** smoke that throws shadows. Water is a moving surface with currents, not a simulated fluid.
+- **Done:** marks on surfaces, [specks](guides/looks-and-sound.md): up to 262,144, made, moved and lit by the graphics card, which bounce off what is seen, and smoke that throws shadows in the sun, also on itself. **Later:** smoke in the shadows of lamps. Water is a moving surface with currents, not a simulated fluid.
 
 ### Terrain and plants (M4)
 

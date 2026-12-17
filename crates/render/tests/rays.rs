@@ -1,0 +1,142 @@
+//! A mirror shows what is behind the eye, where the picture itself has nothing.
+
+use das_math::{DVec3, Quat, Vec3};
+use das_render::{Air, Body, Eye, Gpu, Item, Look, Mesh, MeshPoint, Picture, Renderer, Scene, bone, wait};
+
+const SIZE: u32 = 120;
+
+fn renderer() -> Renderer {
+    let gpu = wait(Gpu::without_screen())
+        .expect("a software renderer is enough. On Ubuntu: apt install mesa-vulkan-drivers");
+    Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, SIZE, SIZE)
+}
+
+/// A smooth metal wall 2 metres ahead, and nothing else that the eye can see.
+fn mirror() -> Scene {
+    let eye = Eye { turn: Quat::NONE, field_of_view: 0.8, at: DVec3::ZERO };
+    let mut scene = Scene { air: Air { haze: 0.0, ..Air::default() }, ..Scene::empty(eye) };
+    scene.look = Look { grain: 0.0, even: 0.0, darkest: 0.5, brightest: 0.5, ..Look::default() };
+    // Over the top of the mirror.
+    scene.sky.sun = Vec3::new(0.2, 0.9, -0.5).direction_or(Vec3::Y);
+    scene.sky.sun_strength = 3.0;
+    scene.items = vec![Item {
+        id: 1,
+        at: Vec3::new(0.0, 0.0, -2.1),
+        size: Vec3::new(8.0, 8.0, 0.2),
+        color: Vec3::new(0.9, 0.9, 0.9),
+        roughness: 0.05,
+        metal: 1.0,
+        ..Item::default()
+    }];
+    scene
+}
+
+/// The columns and rows that are clearly red.
+fn red(picture: &Picture) -> Option<[u32; 4]> {
+    let all = (0..SIZE * SIZE).map(|i| (i % SIZE, i / SIZE)).filter(|(x, y)| {
+        let [r, g, b] = picture.pixel(*x, *y).map(u32::from);
+        r > 60 && r > g * 2 && r > b * 2
+    });
+    all.fold(None, |found: Option<[u32; 4]>, (x, y)| {
+        let [a, b, c, d] = found.unwrap_or([x, x, y, y]);
+        Some([a.min(x), b.max(x), c.min(y), d.max(y)])
+    })
+}
+
+/// Where something so far to the side and up ends up, if its image stands 6 metres away.
+fn pixel(metres: f32) -> f32 {
+    60.0 + metres / 6.0 / 0.4228 * 60.0
+}
+
+fn close(found: Option<[u32; 4]>, wanted: [f32; 4]) {
+    let found = found.expect("nothing red is in the mirror");
+    println!("found {found:?}, wanted {wanted:?}");
+    assert!(
+        found.iter().zip(wanted).all(|(a, b)| (*a as f32 - b).abs() < 3.0),
+        "{found:?} and not {wanted:?}"
+    );
+}
+
+#[test]
+fn a_mirror_shows_a_box_behind_the_eye() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    assert_eq!(red(&renderer.draw_picture(&scene, 16).unwrap()), None);
+    // Its front is 2 metres behind the eye, so its image is 6 metres away.
+    scene.items.push(Item {
+        id: 2,
+        at: Vec3::new(0.8, 0.5, 2.5),
+        size: Vec3::new(1.0, 0.6, 1.0),
+        color: Vec3::new(0.9, 0.05, 0.05),
+        rounding: 0.0,
+        ..Item::default()
+    });
+    let found = red(&renderer.draw_picture(&scene, 16).unwrap());
+    close(found, [pixel(0.3), pixel(1.3), pixel(-0.8), pixel(-0.2)]);
+}
+
+#[test]
+fn a_mirror_shows_a_body_as_its_bones_hold_it() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    // A square in the hand of its second bone.
+    let point = |(x, y)| MeshPoint {
+        at: Vec3::new(x, y, 0.0),
+        facing: -Vec3::Z,
+        color: Vec3::new(0.9, 0.05, 0.05),
+        roughness: 0.8,
+        bones: [1, 0, 0, 0],
+        weights: [1.0, 0.0, 0.0, 0.0],
+        ..MeshPoint::default()
+    };
+    let points = [(-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5)].map(point).to_vec();
+    let mesh = Mesh { points, order: vec![0, 1, 2, 0, 2, 3] };
+    let id = renderer.add_mesh(&mesh);
+    scene.bones = vec![bone(Quat::NONE, Vec3::ZERO), bone(Quat::NONE, Vec3::new(-0.9, 0.4, 0.0))];
+    scene.bodies =
+        vec![Body { id: 3, mesh: id, at: Vec3::new(0.0, 0.0, 2.0), bones: 0..2, ..Body::default() }];
+    let found = red(&renderer.draw_picture(&scene, 16).unwrap());
+    close(found, [pixel(-1.4), pixel(-0.4), pixel(-0.9), pixel(0.1)]);
+}
+
+#[test]
+fn a_mirror_shows_a_ball_as_round_and_a_hidden_body() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    scene.items.push(Item {
+        id: 2,
+        at: Vec3::new(-0.6, 0.2, 2.5),
+        size: Vec3::new(1.6, 1.6, 1.6),
+        color: Vec3::new(0.9, 0.05, 0.05),
+        rounding: 0.8,
+        glow: 1.0,
+        ..Item::default()
+    });
+    let picture = renderer.draw_picture(&scene, 16).unwrap();
+    let [left, right, top, bottom] = red(&picture).expect("nothing red is in the mirror");
+    let is_red = |x: u32, y: u32| picture.pixel(x, y)[0] > 60 && picture.pixel(x, y)[1] < 60;
+    let count = (left..=right)
+        .flat_map(|x| (top..=bottom).map(move |y| (x, y)))
+        .filter(|(x, y)| is_red(*x, *y))
+        .count();
+    let part = count as f32 / ((right - left + 1) * (bottom - top + 1)) as f32;
+    println!("{part:.2} of its square is red, and of a circle's it is 0.79");
+    assert!((part - 0.785).abs() < 0.05, "it is not round");
+
+    // In front of the eye, but only for mirrors.
+    let mut scene = mirror();
+    let point = |(x, y)| MeshPoint {
+        at: Vec3::new(x, y, 0.0),
+        facing: -Vec3::Z,
+        color: Vec3::new(0.9, 0.05, 0.05),
+        roughness: 0.8,
+        glow: 1.0,
+        ..MeshPoint::default()
+    };
+    let points = [(-0.3, -0.3), (-0.3, 0.3), (0.3, 0.3), (0.3, -0.3)].map(point).to_vec();
+    let mesh = renderer.add_mesh(&Mesh { points, order: vec![0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0] });
+    scene.bodies = vec![Body { id: 3, mesh, at: Vec3::new(0.0, 0.0, -1.0), hidden: true, ..Body::default() }];
+    // Its image is 3 metres away, half as far as those of the other tests.
+    let found = red(&renderer.draw_picture(&scene, 16).unwrap());
+    close(found, [pixel(-0.6), pixel(0.6), pixel(-0.6), pixel(0.6)]);
+}

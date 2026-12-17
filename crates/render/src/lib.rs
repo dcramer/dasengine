@@ -16,6 +16,7 @@ mod look;
 mod mesh;
 mod pack;
 mod picture;
+mod rays;
 mod renderer;
 mod sea;
 mod skins;
@@ -112,6 +113,8 @@ pub struct Body {
     pub casts: bool,
     /// As in [`Item::clear`], for all of the model.
     pub clear: f32,
+    /// The eye does not see it, only mirrors and shadows do. For the player's own body.
+    pub hidden: bool,
     /// Which of [`Scene::bones`] move it. Empty for a stiff one.
     pub bones: Range<u32>,
 }
@@ -129,6 +132,7 @@ impl Default for Body {
             glow: 1.0,
             casts: true,
             clear: 0.0,
+            hidden: false,
             bones: 0..0,
         }
     }

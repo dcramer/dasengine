@@ -16,7 +16,7 @@ struct Point {
     @location(6) @interpolate(flat) lines: f32,
     @location(7) steady: vec3f,
     @location(8) before: vec3f,
-    @location(9) @interpolate(flat) kinds: vec4u,   // only for ground: its surfaces, and how much there is of each
+    @location(9) @interpolate(flat) kinds: vec4u,   // ground: its surfaces, and how much there is of each. A skin: the tint of its body
     @location(10) mix: vec4f,
 }
 
@@ -113,7 +113,10 @@ fn model_point(p: ModelPoint) -> Point {
     // A tint of white leaves the model's own colours. Its glow is scaled, so that lights can go out.
     let stuff = vec4f(p.stuff.x, p.stuff.y, p.stuff.z * 8.0 * item.extra.x, round(p.stuff.w * 255.0));
     var out = finished(item, p.at * item.size.xyz, p.facing, moved, facing, vec4f(p.at, 1.0) * before * item.size.xyz, linear(p.color.rgb * item.color.rgb), stuff);
-    if (stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, stuff.w); } else if (stuff.w >= f32(LAYERED)) { out.mix.x = p.uv.x * UV_REACH; }
+    if (stuff.w >= f32(SKIN)) {
+        out.mix = skin_place(p.uv, p.color.a, stuff.w);
+        out.kinds = bitcast<vec4u>(vec4f(linear(item.color.rgb), 0.0));
+    } else if (stuff.w >= f32(LAYERED)) { out.mix.x = p.uv.x * UV_REACH; }
     return out;
 }
 
@@ -195,7 +198,10 @@ fn copy_point(p: CopyPoint) -> Point {
     out.before = (view.to_screen_before * vec4f(stands.before, 1.0)).xyw;
     out.kinds = vec4u(0u);
     out.mix = vec4f(vec2f(p.bones.yz) / 255.0, p.weights.y, f32(p.bones.w));
-    if (out.stuff.w >= f32(SKIN)) { out.mix = skin_place(p.uv, p.color.a, out.stuff.w); } else if (out.stuff.w >= f32(LAYERED)) { out.mix = vec4f(p.uv.x * UV_REACH, 0.0, 0.0, 0.0); }
+    if (out.stuff.w >= f32(SKIN)) {
+        out.mix = skin_place(p.uv, p.color.a, out.stuff.w);
+        out.kinds = bitcast<vec4u>(vec4f(linear(p.tint.rgb), 0.0));
+    } else if (out.stuff.w >= f32(LAYERED)) { out.mix = vec4f(p.uv.x * UV_REACH, 0.0, 0.0, 0.0); }
     return out;
 }
 
@@ -385,22 +391,18 @@ fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) 
     let layer = i32(p.stuff.w + 0.5) - SKIN;
     let finest = skins_ready[layer / 4][layer % 4];
     let uv = p.mix.xy;
-    var color: vec4f;
-    var lean: vec2f;
-    if (finest <= 0.0) {
-        color = textureSampleGrad(skins, again, uv, layer, ux, uy);
-        lean = textureSampleGrad(slopes, again, uv, layer, ux, uy).xy;
-    } else if (finest > 8.5) {
-        return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0);
-    } else {
-        let wide = f32(textureDimensions(skins).x);
-        let level = max(0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) * wide * wide, 1e-8)), finest);
-        color = textureSampleLevel(skins, again, uv, layer, level);
-        lean = textureSampleLevel(slopes, again, uv, layer, level).xy;
-    }
+    if (finest > 8.5) { return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0); }
+    // Finer than what is there would show nothing.
+    let least = exp2(finest) / f32(textureDimensions(skins).x) * f32(finest > 0.0);
+    let gx = ux * max(least / max(length(ux), 1e-9), 1.0);
+    let gy = uy * max(least / max(length(uy), 1e-9), 1.0);
+    let color = textureSampleGrad(skins, again, uv, layer, gx, gy);
+    let lean = textureSampleGrad(slopes, again, uv, layer, gx, gy).xy;
     let is_metal = color.a > 0.5;
     let rough = select(color.a, color.a - 128.0 / 255.0, is_metal) * 255.0 / 127.0;
     var out = Surface(color.rgb, n, clamp(p.stuff.x * rough, 0.05, 1.0), select(0.0, p.stuff.y, is_metal), 1.0, 0.0);
+    // The colour of a team is on paint and cloth. Bare metal stays metal.
+    if (is_metal) { out.tint /= max(bitcast<vec4f>(p.kinds).rgb, vec3f(0.004)); }
     // Along the picture's width, and down its height.
     let side = select(-1.0, 1.0, dot(cross(ax, ay), n) > 0.0);
     let across_y = cross(ay, n) * side;

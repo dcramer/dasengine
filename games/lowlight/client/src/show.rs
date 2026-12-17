@@ -163,10 +163,16 @@ impl LowlightView {
         let mut lamps: Vec<(f32, Light)> = Vec::new();
         let mut aimed = (0.985_f32, 0.0);
         for (who, (player, walker, legs, arms)) in world.view::<(&Player, &Walker, &Legs, &Arms)>() {
-            if who == me || player.oversees || !world.has::<Health>(who) {
+            if player.oversees || !world.has::<Health>(who) {
                 continue;
             }
             let Some(spot) = session.shown(who, now) else { continue };
+            if who == me {
+                let now = Now { spot, walker: *walker, legs, arms: *arms };
+                self.figures.advance(kit, who, player.kind, &now, seconds, ground);
+                self.figures.draw(kit, scene, who, eye.at, WHITE, true);
+                continue;
+            }
             let away = (spot.at - eye.at).narrow();
             // Shots are judged as they were seen, so the server must know which moment that was.
             let along = away.direction_or(Vec3::X).dot(eye.turn.forward());
@@ -192,7 +198,7 @@ impl LowlightView {
             // The brood senses warm bodies.
             let warm = mine == BROOD && side_of(world, who) == WARDENS;
             let tint = if warm { Vec3::new(1.5, 1.05, 0.8) } else { WHITE };
-            self.figures.draw(kit, scene, who, eye.at, tint);
+            self.figures.draw(kit, scene, who, eye.at, tint, false);
             if kind == kinds::WARDEN && away.length() < 45.0 {
                 let turn = spot.turn * Quat::around(Vec3::X, walker.pitch);
                 let at = away + spot.turn.turn(Vec3::new(-0.19, 1.55 - walker.crouch * 0.4, -0.2));

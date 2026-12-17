@@ -1,7 +1,7 @@
 //! What an imported model wears: a picture of its colours and one of its slopes, each with all of its smaller sizes. If it
 //! has holes or parts that glow, a second one says where.
 
-use crate::blocks::{Block, pack_color, pack_pair};
+use crate::blocks::{Alike, Block};
 use das_math::{Vec3, powf};
 
 /// How many pixels every skin is wide and high. They share one large texture, so they have to be the same.
@@ -253,17 +253,17 @@ fn pack(texels: &[Texel], wide: usize, pixel: Pixel) -> Size {
 }
 
 fn pack_rows(texels: &[Texel], wide: usize, pixel: Pixel, rows: std::ops::Range<usize>) -> Size {
-    let mut out = Size::default();
+    let (mut out, mut alike) = (Size::default(), Alike::default());
     for by in rows {
         for bx in 0..wide / 4 {
             let texel = |i: usize| &texels[(by * 4 + i / 4) * wide + bx * 4 + i % 4];
             let block: Block = std::array::from_fn(|i| pixel(texel(i)));
-            out.color.extend(pack_color(&block));
+            out.color.extend(alike.color(&block));
             let lean = std::array::from_fn(|i| {
                 let slope = texel(i).slope;
                 [small(slope.x * 0.5 + 0.5), small(slope.y * 0.5 + 0.5)]
             });
-            out.slope.extend(pack_pair(&lean));
+            out.slope.extend(alike.pair(&lean));
         }
     }
     out

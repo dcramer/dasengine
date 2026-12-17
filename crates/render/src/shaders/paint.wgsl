@@ -190,7 +190,17 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
         // The sun shines through it, and most of that goes on ahead. So smoke before the sun is bright.
         let ahead = dot(normalize(middle), view.sun.xyz);
         let onward = 0.84 / pow(1.16 - 0.8 * ahead, 1.5);
-        around += sun_light(middle) * sun_reaching(middle, vec3f(0.0), 0.5, 4) * 0.25 * onward;
+        // Smoke nearer to the sun takes some of it away. A puff must not do that to itself, so this asks before it.
+        let sun = view.sun.xyz;
+        let before = middle + (at - middle) * 0.5 + sun * puff.at.w * 0.5;
+        let across = normalize(cross(sun, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(sun.y) > 0.9))) * puff.at.w * 0.4;
+        let along = cross(across, sun);
+        var lit = 0.0;
+        for (var k = 0; k < 8; k++) {
+            let way = f32(k) * 2.39996323;
+            lit += sun_reaching(before + (across * cos(way) + along * sin(way)) * sqrt((f32(k) + 0.5) / 8.0), vec3f(0.0), 0.5, 2);
+        }
+        around += sun_light(middle) * lit / 8.0 * 0.25 * onward;
     }
     return PuffPoint(view.to_screen * vec4f(at, 1.0), at, corner, which, around);
 }
