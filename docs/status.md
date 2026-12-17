@@ -47,7 +47,7 @@ Updated 2026-12-15. This page says what exists, how it was checked, and what is 
 - What people bump into of an imported stone is made of boxes, up to about 13 cm off from what they see on the largest scans. Grass still keeps away from such stones as from a round post.
 - Whoever is pushed by others in a door that swings past can be up to a metre from where their browser thought, about once in 30 such walks of 40 s. It is smoothed, so nobody is seen to jump.
 - Copies such as trees cast no shadows from lamps, and send no bounced light.
-- Mountains cast no shadows further than 160 m.
+- Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - One 40 ms hitch at the first explosion.
 - Puddles jump at the few places on a planet where the axes under them change.
 - An asteroid with diggable ground that moves is not handled yet.

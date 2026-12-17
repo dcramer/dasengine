@@ -30,13 +30,20 @@ const SUN_SIZE: u32 = 2048;
 /// Metres from the eye that each of the sun's shadow maps reaches.
 const SUN_REACHES: [f32; 3] = [12.0, 42.0, 160.0];
 const SUN_DEPTH: f32 = 400.0;
+/// The map for hills and woods far away. One of its pixels is over a metre wide, and it is drawn again only now and then.
+const FAR_SUN_REACH: f32 = 1200.0;
+const FAR_SUN_DEPTH: f32 = 5000.0;
+const FAR_SUN_EVERY: u32 = 8;
+const FAR_SUN: usize = 3;
+/// The maps of the sun, and the one of the rain.
+const SKY_MAPS: usize = 5;
 /// As far as roofs keep the rain off, and how many drops there are in the hardest.
 const RAIN_REACHES: f32 = 30.0;
 const DROPS: f32 = 30_000.0;
 const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
 const ITEM_FLOATS: usize = 28;
-const VIEW_FLOATS: usize = 248;
+const VIEW_FLOATS: usize = 264;
 const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
 const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
@@ -267,6 +274,28 @@ struct Fixed {
     cloud_groups: [BindGroup; 2],
 }
 
+/// The wide map of the sun, and from where it was drawn.
+#[derive(Clone, Copy, Debug)]
+struct FarSun {
+    matrix: Matrix,
+    eye: DVec3,
+    sun: Vec3,
+    picture: u32,
+}
+
+impl FarSun {
+    /// The same map for an eye that has moved on.
+    fn seen_from(&self, eye: DVec3) -> Matrix {
+        let by = (eye - self.eye).narrow().to_array();
+        let mut out = self.matrix;
+        #[cfg(not(fault = "far_shadows_go_along"))]
+        for row in 0..3 {
+            out[12 + row] += (0..3).map(|column| self.matrix[column * 4 + row] * by[column]).sum::<f32>();
+        }
+        out
+    }
+}
+
 /// Turns a [`Scene`] into a picture.
 pub struct Renderer {
     gpu: Gpu,
@@ -301,6 +330,7 @@ pub struct Renderer {
     made: HashMap<u32, Loaded>,
     versions: u32,
     lamps: Lamps,
+    far_sun: Option<FarSun>,
     volume: Volume,
     was: HashMap<u64, Was>,
     bones_before: Vec<crate::Bone>,
@@ -1036,8 +1066,8 @@ impl Fixed {
         };
         let cells = cells.make(device, "cells");
         let wide = lamps::TILE * lamps::TILES;
-        let sun_maps =
-            Shape { size: [SUN_SIZE, SUN_SIZE, 4], ..Shape::flat(1, 1, DEPTH) }.make(device, "sun maps");
+        let sun_maps = Shape { size: [SUN_SIZE, SUN_SIZE, SKY_MAPS as u32], ..Shape::flat(1, 1, DEPTH) }
+            .make(device, "sun maps");
         let air = Shape { size: AIR, volume: true, stored: true, ..Shape::flat(1, 1, LIGHT) };
         let air_lit = [air.view(device, "air"), air.view(device, "air before")];
         let air_sum = air.view(device, "air so far");
@@ -1054,7 +1084,7 @@ impl Fixed {
             min_filter: wgpu::FilterMode::Linear,
             ..Default::default()
         });
-        let sun_layers = (0..4)
+        let sun_layers = (0..SKY_MAPS as u32)
             .map(|base_array_layer| {
                 sun_maps.create_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
@@ -1464,6 +1494,7 @@ impl Renderer {
             triangles: 0,
             picture: 0,
             since_cut: 0,
+            far_sun: None,
             scale: 1.0,
             size,
             format,
@@ -1652,7 +1683,8 @@ impl Renderer {
         // Which things each step draws, in one long list.
         let mut which: Vec<[u32; 2]> = Vec::new();
         let (models, made) = (&self.models, &self.made);
-        let kinds = |shadow: bool| {
+        // For a shadow, how many metres its form may be off at most.
+        let kinds = |shadow: Option<f32>| {
             let pixel = tall * 2.0 / height as f32;
             move |i: u32| {
                 let Some(item) = scene.items.get(i as usize) else {
@@ -1663,11 +1695,13 @@ impl Renderer {
                     let large = body.scale.x.max(body.scale.y).max(body.scale.z).max(1e-6);
                     let far = (body.at.length() - mesh.reach * large).max(NEAR);
                     // A shadow has softer edges than the thing itself.
-                    let pixels =
-                        if shadow { (far * pixel * 2.0).clamp(0.004, 0.03) } else { far * pixel * OFF };
+                    let pixels = match shadow {
+                        Some(most) => (far * pixel * 2.0).clamp(0.004, most),
+                        None => far * pixel * OFF,
+                    };
                     return Kind::Model(body.mesh, mesh.level(pixels / large));
                 };
-                let small = if shadow { 0.12 } else { item.at.length() * pixel * 0.8 };
+                let small = if shadow.is_some() { 0.12 } else { item.at.length() * pixel * 0.8 };
                 if item.rounding <= small { Kind::Sharp } else { Kind::Round }
             }
         };
@@ -1683,37 +1717,55 @@ impl Renderer {
             in_view(thing.at, thing.reach)
         });
         let (mut clear, solid): (Vec<u32>, Vec<u32>) = visible.partition(|i| things[*i as usize].clear);
-        let runs = gathered(&mut which, solid.into_iter(), 0, kinds(false));
+        let runs = gathered(&mut which, solid.into_iter(), 0, kinds(None));
         let far = |i: &u32| things[*i as usize].at.length_squared();
         clear.sort_by(|a, b| far(b).total_cmp(&far(a)));
-        let kind = kinds(false);
+        let kind = kinds(None);
         let clear_runs = in_order(&mut which, clear.into_iter().map(|i| (kind(i), i)), 0);
         let mut maps: Vec<Matrix> = Vec::new();
         let mut sun_runs = Vec::new();
         let (sun, above) = (scene.sky.sun.direction_or(Vec3::Y), scene.sky.up.direction_or(Vec3::Y));
         let [close, middle, wide_one] = SUN_REACHES;
-        let ways = [(sun, close), (sun, middle), (sun, wide_one), (above, RAIN_REACHES)];
-        let suns = ways.map(|(sun, reach)| map_matrix(scene.eye.at, sun, reach));
+        let ways =
+            [(sun, close), (sun, middle), (sun, wide_one), (sun, FAR_SUN_REACH), (above, RAIN_REACHES)];
+        let mut suns = ways.map(|(sun, reach)| map_matrix(scene.eye.at, sun, reach));
         let rains = scene.rain.hard + scene.rain.wet > 0.0;
-        let needed = [scene.sky.sun_strength > 0.0, rains];
+        let shines = scene.sky.sun_strength > 0.0;
+        let kept = self.far_sun.filter(|far| {
+            let old = self.picture.wrapping_sub(far.picture) >= FAR_SUN_EVERY || self.since_cut <= 1;
+            let moved = far.eye.distance(scene.eye.at) > 100.0 || far.sun.dot(sun) < 0.9995;
+            shines && !old && !moved
+        });
+        match kept {
+            Some(far) => suns[FAR_SUN] = far.seen_from(scene.eye.at),
+            None => {
+                let (matrix, eye, picture) = (suns[FAR_SUN], scene.eye.at, self.picture);
+                self.far_sun = shines.then_some(FarSun { matrix, eye, sun, picture });
+            }
+        }
+        let needed = [shines, shines, shines, shines && kept.is_none(), rains];
         for (layer, (matrix, (sun, reach))) in suns.iter().zip(ways).enumerate() {
-            if needed[layer / 3] {
+            if needed[layer] {
                 let near = |at: Vec3, size: f32| at.along_plane(sun).length() < reach * 1.45 + size;
                 let casters = (0..things.len() as u32).filter(|i| {
                     let thing = &things[*i as usize];
                     thing.casts && near(thing.at, thing.reach)
                 });
+                let most = if layer == FAR_SUN { 0.6 } else { 0.03 };
                 let region = Region::around(sun, reach * 1.45);
                 let sight = Sight { region, map: Some(maps.len() as u32), knows: &knows };
                 sun_copies.push(copies::choose(&scene.copies, first_copies, &sight, &mut copied));
-                sun_runs.push((layer, gathered(&mut which, casters, maps.len() as u32, kinds(true))));
+                sun_runs.push((layer, gathered(&mut which, casters, maps.len() as u32, kinds(Some(most)))));
                 maps.push(*matrix);
             }
         }
         let mut lamp_runs = Vec::new();
         for Job { tile, light, face, casters } in jobs {
             let light = &lights[light];
-            lamp_runs.push((tile, gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(true))));
+            lamp_runs.push((
+                tile,
+                gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(Some(0.03))),
+            ));
             maps.push(lamp_matrix(light.at, light.reach, FACES[face]));
         }
 
@@ -1959,7 +2011,7 @@ impl Renderer {
         (wide, tall): (f32, f32),
         (width, height): (u32, u32),
         lights: usize,
-        suns: &[Matrix; 4],
+        suns: &[Matrix; SKY_MAPS],
     ) -> Vec<f32> {
         let (eye, sky) = (&scene.eye, &scene.sky);
         let i = self.picture % 16 + 1;
@@ -2526,12 +2578,13 @@ fn in_order(which: &mut Vec<[u32; 2]>, all: impl Iterator<Item = (Kind, u32)>, m
     runs
 }
 
-/// The sun looks at the eye. Its grid stands still in the place, so edges do not crawl.
-/// What a map sees that looks at the eye from far away along `sun`.
+/// What a map sees that looks at the eye from far away along `sun`. Its grid stands still in the place, so edges do not
+/// crawl.
 fn map_matrix(eye: DVec3, sun: Vec3, reach: f32) -> Matrix {
     let across = sun.cross(if sun.y.abs() > 0.9 { Vec3::X } else { Vec3::Y }).direction_or(Vec3::X);
     let up = across.cross(sun);
     let step = f64::from(2.0 * reach / SUN_SIZE as f32);
+    let deep = if reach > SUN_DEPTH { FAR_SUN_DEPTH } else { SUN_DEPTH };
     let slip = |axis: Vec3| {
         let along = eye.dot(axis.wide());
         (along - (along / step).floor() * step) as f32
@@ -2539,7 +2592,7 @@ fn map_matrix(eye: DVec3, sun: Vec3, reach: f32) -> Matrix {
     let mut out = [0.0; 16];
     for i in 0..3 {
         let part = |v: Vec3| v.to_array()[i];
-        let column = [part(across) / reach, part(up) / reach, -part(sun) / SUN_DEPTH, 0.0];
+        let column = [part(across) / reach, part(up) / reach, -part(sun) / deep, 0.0];
         out[i * 4..i * 4 + 4].copy_from_slice(&column);
     }
     out[12..].copy_from_slice(&[slip(across) / reach, slip(up) / reach, 0.5, 1.0]);

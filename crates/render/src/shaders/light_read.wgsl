@@ -39,10 +39,14 @@ fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 
 
 fn sun_reaching(at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 {
     if (view.sun.w <= 0.0) { return 0.0; }
-    for (var map = 0u; map < 3u; map++) {
-        let p = view.sun_maps[map] * vec4f(at + n * 0.03 * f32(1u + map * 2u), 1.0);
+    // How far off the surface each map is asked, about one of its pixels.
+    var off = array<f32, 4>(0.03, 0.09, 0.15, 1.6);
+    for (var map = 0u; map < 4u; map++) {
+        let p = view.sun_maps[map] * vec4f(at + n * off[map], 1.0);
         let uv = p.xy * vec2f(0.5, -0.5) + 0.5;
-        if (any(uv < vec2f(0.01)) || any(uv > vec2f(0.99)) || p.z > 1.0) { continue; }
+        // Each map goes over into the next, or there would be a line on the ground.
+        let edge = 0.01 + 0.05 * noise;
+        if (any(uv < vec2f(edge)) || any(uv > vec2f(1.0 - edge)) || p.z > 1.0) { continue; }
         var lit = 0.0;
         for (var i = 0; i < taps; i++) {
             let around = (f32(i) + noise) * 2.39996323;

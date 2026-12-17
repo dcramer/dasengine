@@ -18,7 +18,7 @@ struct View {
     numbers: vec4f,              // lamps, seconds, picture number, how far the sun's shadows reach
     volume: vec4f,               // the low corner of the bounced light. w: 1 if there is any
     volume_start: vec4i,         // the same corner in cells, for finding a cell's place in memory
-    sun_maps: array<mat4x4f, 4>, // the last one looks down from above, for rain
+    sun_maps: array<mat4x4f, 5>, // the last one looks down from above, for rain
     wind: vec4f,                 // metres a second. w: seconds at the last picture
     world: vec4f,                // the middle of the world with air around it. w: its radius, or 0 if there is none
     air_blue: vec4f,             // how much a metre of air scatters at the ground. w: how fast it gets thinner

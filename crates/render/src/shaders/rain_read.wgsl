@@ -1,7 +1,7 @@
 // Where rain arrives, and what it does to a surface. Needs `view`, `sun_shadows` and `compare`. The last of the maps
 // looks straight down from above, so what it sees gets wet.
 
-const RAIN_MAP = 3u;
+const RAIN_MAP = 4u;
 const RAIN_DEEP = 400.0;     // as SUN_DEPTH in renderer.rs
 
 fn has_rain() -> bool { return view.rain.x + view.rain.y > 0.0; }
