@@ -178,9 +178,12 @@ routine 2 fitter spread 15
 
 ```rust games/farreach/server/src/crew.rs
 das_paths::plan(world);
-let wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
+let mut wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
+das_paths::make_way(world, &mut wishes);
 walk_all(world, &wishes, seconds);
 ```
+
+`make_way` lets people walk around each other. It works for any list of wishes, as for the crowd in `games/square`.
 
 The browser reads `Doing` to show what somebody is busy with. Where no player is near, people still get everywhere in time, but do not walk step by step. If somebody has to do something else, such as talk or flee, call `call_away`. `cargo das look why e45` says where they are going, and what is in their way.
 

@@ -3,15 +3,17 @@
 //! Give a place a [`Walkable`] box. The engine then keeps a map of every floor in it, with stairs, ramps and
 //! several storeys, and updates only what changes when something is built or breaks. [`go`] sends someone
 //! somewhere, [`plan`] finds the ways for all of them once in every tick, and [`follow`] turns that into a
-//! [`Wish`](das_movement::Wish). So a bot moves exactly as a player does.
+//! [`Wish`](das_movement::Wish). So a bot moves exactly as a player does. [`make_way`] lets a crowd walk around each other.
 //!
 //! For tests and tools, [`Floors::survey`] says what nobody can reach, where people get stuck and how long each walk is,
 //! and [`Floors::sights`] from where somebody sees very far.
 
+mod crowd;
 mod floors;
 mod follow;
 mod survey;
 
+pub use crowd::make_way;
 pub use floors::{Floors, Traveller, Way};
 pub use survey::{Patch, Sight, Survey};
 

@@ -9,7 +9,7 @@ latest = "2026-12-16, i7-10700K: one way 1.0 ms, a new wall 2.1 ms, both over th
 
 [promises]
 repeatable = ["the_map_does_not_depend_on_history"]
-correct = ["ways_go_through_a_ship_that_is_built_and_broken", "a_survey_finds_shut_rooms_and_pits", "the_longest_view_goes_along_the_hall", "ways_go_through_doors_and_up_stairs", "climbers_take_the_wall", "closing_a_door_changes_the_way", "bots_arrive_where_they_are_sent", "a_crowd_that_hunts_someone_does_not_stand_still", "near_enough_counts_and_no_way_goes_as_close_as_it_can"]
+correct = ["two_crowds_pass_through_each_other_without_a_bump", "ways_go_through_a_ship_that_is_built_and_broken", "a_survey_finds_shut_rooms_and_pits", "the_longest_view_goes_along_the_hall", "ways_go_through_doors_and_up_stairs", "climbers_take_the_wall", "closing_a_door_changes_the_way", "bots_arrive_where_they_are_sent", "a_crowd_that_hunts_someone_does_not_stand_still", "near_enough_counts_and_no_way_goes_as_close_as_it_can"]
 survives_bad_input = ["nonsense_places_have_no_way"]
 explains_itself = []
 budget = ["budget_ways_and_updates"]

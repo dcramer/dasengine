@@ -2,8 +2,8 @@
 
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3};
-use das_movement::{Legs, Walker, walk};
-use das_paths::{Floors, Goal, Traveller, Walkable, follow, go, plan};
+use das_movement::{Legs, Walker, Wish, walk, walk_all};
+use das_paths::{Floors, Goal, Traveller, Walkable, follow, go, make_way, plan};
 use das_physics::{Collider, Solid};
 use das_place::{Place, Spot};
 use std::time::Instant;
@@ -391,4 +391,48 @@ fn ways_go_through_a_ship_that_is_built_and_broken() {
     assert!(!find(&mut house, &[deck, wall(-2.0), wall(0.0), wall(2.0)]).unwrap().0);
     let broken = find(&mut house, &[wall(0.0), deck, wall(2.0)]).unwrap();
     assert!(broken.0 && broken.1 < 9.0, "{broken:?}");
+}
+
+/// 40 people go each way across a room. Nobody walks through anybody, and everyone gets there.
+#[test]
+fn two_crowds_pass_through_each_other_without_a_bump() {
+    let mut house = House::new();
+    let mut random = Random::new(8);
+    let mut people = Vec::new();
+    for i in 0..80 {
+        let side = if i % 2 == 0 { -1.0 } else { 1.0 };
+        let (row, column) = (i / 2 / 8, i / 2 % 8);
+        let x = side * (7.0 + f64::from(row) * 1.6) + f64::from(random.between(-0.2, 0.2));
+        let z = f64::from(column) * 2.0 - 7.0 + f64::from(random.between(-0.2, 0.2));
+        let spot = Spot { at: DVec3::new(x, 0.0, z), place: house.room, ..Spot::default() };
+        let legs = Legs { walk: random.between(1.2, 1.7), ..Legs::default() };
+        let who = house.world.spawn((spot, Walker::default(), legs));
+        // Those in front go the furthest, or they would stand in the way of the others.
+        let to = DVec3::new(-side * (7.0 + f64::from(4 - row) * 1.6), 0.0, z);
+        go(&mut house.world, who, to, 0.5);
+        people.push(who);
+    }
+    let (mut bumps, mut there) = (0, 0);
+    for tick in 0..60 * 40 {
+        house.world.tick += 1;
+        house.world.refresh_all();
+        plan(&mut house.world);
+        let mut wishes = Vec::new();
+        for who in &people {
+            let wish = follow(&mut house.world, *who, TICK).unwrap_or_default();
+            wishes.push((*who, Wish { run: false, jump: false, ..wish }));
+        }
+        make_way(&house.world, &mut wishes);
+        walk_all(&mut house.world, &wishes, TICK);
+        let at: Vec<DVec3> = people.iter().map(|who| house.world.get::<Spot>(*who).unwrap().at).collect();
+        let pairs = (0..at.len()).flat_map(|a| (a + 1..at.len()).map(move |b| (a, b)));
+        bumps += pairs.filter(|(a, b)| at[*a].distance(at[*b]) < 0.5).count();
+        there = people.iter().filter(|who| house.world.get::<Goal>(**who).unwrap().reached).count();
+        if there == people.len() {
+            println!("all there after {:.1} s", tick as f32 * TICK);
+            break;
+        }
+    }
+    println!("{there} of 80 are there. For {:.2} s two were in one place, all together", bumps as f32 * TICK);
+    assert!(there == 80 && (bumps as f32) * TICK < 2.0);
 }

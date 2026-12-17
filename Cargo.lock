@@ -1538,6 +1538,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "square_client"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_figures",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+ "das_render",
+ "das_try",
+ "square_server",
+ "square_shared",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "square_server"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_paths",
+ "das_physics",
+ "das_place",
+ "das_server",
+ "square_shared",
+]
+
+[[package]]
+name = "square_shared"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_physics",
+]
+
+[[package]]
 name = "static_assertions"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

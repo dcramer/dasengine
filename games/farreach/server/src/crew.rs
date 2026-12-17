@@ -67,6 +67,7 @@ pub fn work(world: &mut World, seconds: f32) {
     let people: Vec<Entity> = world.view::<&Pilot>().map(|(who, _)| who).collect();
     let hours = MORNING + f64::from(world.tick) / 60.0 / (DAY * 60.0) * 24.0;
     das_paths::plan(world);
-    let wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
+    let mut wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
+    das_paths::make_way(world, &mut wishes);
     walk_all(world, &wishes, seconds);
 }
