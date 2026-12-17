@@ -1,6 +1,9 @@
 //! Fire, smoke, blood, sparks and marks. Only for the eye.
 
+use das_client::{Burst, Bursts};
+use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, exp, sin};
+use das_place::Spot;
 use das_render::{Item, Light, MarkKind, Puff, PuffKind, Scene};
 use std::collections::VecDeque;
 
@@ -91,6 +94,9 @@ pub struct Effects {
     marks: VecDeque<Mark>,
     flashes: Vec<Flash>,
     shells: VecDeque<Shell>,
+    bursts: Bursts,
+    /// Everything happens in the place that the eye is in.
+    place: Entity,
     random: Random,
 }
 
@@ -101,6 +107,9 @@ impl Default for Effects {
             marks: VecDeque::new(),
             flashes: Vec::new(),
             shells: VecDeque::new(),
+            bursts: Bursts::read(include_str!("../looks/lowlight.specks"))
+                .unwrap_or_else(|problem| panic!("looks/lowlight.specks: {problem}")),
+            place: Entity::NONE,
             random: Random::new(77),
         }
     }
@@ -110,6 +119,11 @@ impl Effects {
     fn scatter(&mut self, amount: f32) -> Vec3 {
         let r = &mut self.random;
         Vec3::new(r.between(-amount, amount), r.between(-amount, amount), r.between(-amount, amount))
+    }
+
+    fn start(&mut self, name: &str, at: DVec3, way: Vec3, power: f32, color: Option<Vec3>) {
+        let burst = Burst { power, color, ..Burst::default() };
+        self.bursts.start(name, Spot { at, place: self.place, ..Spot::default() }, way, burst);
     }
 
     fn add(&mut self, bit: Bit) {
@@ -196,23 +210,8 @@ impl Effects {
 
     /// A bullet on something hard.
     pub fn chip(&mut self, at: DVec3, way: Vec3, amount: f32) {
-        for _ in 0..(5.0 * amount) as u32 {
-            let velocity = (way + self.scatter(0.8)) * self.random.between(1.5, 6.0);
-            let life = self.random.between(0.08, 0.4);
-            self.add(Bit {
-                kind: PuffKind::Spark,
-                at: at + (way * 0.01).wide(),
-                velocity,
-                size: 0.006,
-                color: FIRE,
-                alpha: 1.0,
-                glow: 8.0,
-                life,
-                falls: 1.0,
-                streak: 0.022,
-                ..BIT
-            });
-        }
+        self.start("chips", at + (way * 0.01).wide(), way, amount, None);
+        self.start("grit", at + (way * 0.01).wide(), way, amount, None);
         for _ in 0..2 {
             let velocity = way * self.random.between(0.4, 1.6) + self.scatter(0.35);
             let color = Vec3::new(0.56, 0.54, 0.51);
@@ -237,23 +236,7 @@ impl Effects {
     }
 
     pub fn bleed(&mut self, at: DVec3, way: Vec3, amount: f32, color: Vec3) {
-        for _ in 0..(3.0 + amount * 7.0) as u32 {
-            let velocity = (way + self.scatter(0.9)) * self.random.between(0.6, 3.4);
-            let life = self.random.between(0.25, 0.7);
-            let size = self.random.between(0.008, 0.025);
-            self.add(Bit {
-                kind: PuffKind::Spark,
-                at,
-                velocity,
-                size,
-                color,
-                alpha: 0.9,
-                life,
-                falls: 1.0,
-                streak: 0.03,
-                ..BIT
-            });
-        }
+        self.start("drops", at, way, amount, Some(color));
         let (velocity, size) = (way * 0.7, 0.05 + 0.05 * amount);
         self.add(Bit { at, velocity, size, grows: 0.5, color, alpha: 0.42, life: 0.35, drag: 4.0, ..BIT });
     }
@@ -305,24 +288,8 @@ impl Effects {
                 ..BIT
             });
         }
-        for _ in 0..42 {
-            let velocity = self.scatter(13.0) + Vec3::Y * 3.5;
-            let life = self.random.between(0.3, 1.1);
-            self.add(Bit {
-                kind: PuffKind::Spark,
-                at,
-                velocity,
-                size: 0.011,
-                color: FIRE,
-                alpha: 1.0,
-                glow: 11.0,
-                life,
-                falls: 1.0,
-                drag: 0.9,
-                streak: 0.03,
-                ..BIT
-            });
-        }
+        self.start("fire", at, Vec3::Y, reach / 6.0, None);
+        self.start("splinters", at, Vec3::Y, reach / 3.0, None);
         self.mark(
             MarkKind::Soot,
             DVec3::new(at.x, 0.012, at.z),
@@ -340,23 +307,7 @@ impl Effects {
         self.flash(at + (way * 0.12).wide(), blue, strength, 6.0, 0.13);
         let (alpha, glow) = (1.0, 18.0);
         self.add(Bit { kind: PuffKind::Flash, at, size: 0.05, color: blue, alpha, glow, life: 0.06, ..BIT });
-        for _ in 0..4 {
-            let velocity = (way + self.scatter(1.0)) * self.random.between(1.0, 3.4);
-            let life = self.random.between(0.15, 0.6);
-            self.add(Bit {
-                kind: PuffKind::Spark,
-                at,
-                velocity,
-                size: 0.006,
-                color: Vec3::new(0.8, 0.92, 1.0),
-                alpha: 1.0,
-                glow: 12.0,
-                life,
-                falls: 1.0,
-                streak: 0.025,
-                ..BIT
-            });
-        }
+        self.start("welding", at, way, 1.0, None);
     }
 
     /// Green mist that mends the brood.
@@ -458,7 +409,10 @@ impl Effects {
         }
     }
 
-    pub fn show(&mut self, seconds: f32, eye: DVec3, scene: &mut Scene) {
+    pub fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene) {
+        let eye = from.at;
+        self.place = from.place;
+        self.bursts.show(world, from, scene);
         for bit in &mut self.bits {
             bit.age += seconds;
             bit.velocity += Vec3::Y * (-DOWN * bit.falls * seconds);

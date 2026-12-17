@@ -13,6 +13,7 @@
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
+//! cargo das shot specks=sparks time=0.4       sparks, dust, embers and more. `all` draws every ready-made kind
 //! cargo das shot ground=a.ground pack=a.pack  a ground with the scans that its recipe names
 //! ```
 //! Also `name=...` for the file, `size=1280x720`, and `look=film` for one of the engine's looks.
@@ -22,6 +23,7 @@ mod marks;
 mod materials;
 mod pack;
 mod plants;
+mod specks;
 
 use das_client::{Camera, still};
 use das_entity::{Component, Entity, World};
@@ -56,6 +58,9 @@ struct Wish {
     pack: Option<String>,
     materials: Option<String>,
     marks: bool,
+    specks: Option<String>,
+    /// Seconds after specks started.
+    time: Option<f32>,
     /// The name of one in a pack.
     shape: Option<String>,
     /// The name of a movement of that one.
@@ -101,6 +106,8 @@ fn read_wish() -> Result<Wish, String> {
         pack: None,
         materials: None,
         marks: false,
+        specks: None,
+        time: None,
         shape: None,
         take: None,
         which: 1,
@@ -121,6 +128,12 @@ fn read_wish() -> Result<Wish, String> {
             Some(("ground", value)) => wish.ground = Some(value.to_owned()),
             Some(("plants", value)) => wish.plants = Some(value.to_owned()),
             Some(("marks", _)) => wish.marks = true,
+            Some(("specks", value)) => wish.specks = Some(value.to_owned()),
+            Some(("time", value)) => {
+                let time = value.parse().ok().filter(|time| (0.0..=60.0).contains(time));
+                wish.time =
+                    Some(time.ok_or_else(|| format!("\"{value}\" is not a time from 0 to 60 seconds"))?);
+            }
             Some(("materials", value)) => wish.materials = Some(value.to_owned()),
             Some(("pack", value)) => wish.pack = Some(value.to_owned()),
             Some(("shape", value)) => wish.shape = Some(value.to_owned()),
@@ -141,7 +154,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, materials, marks, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, plants, which, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
                 ));
             }
         }
@@ -173,6 +186,9 @@ fn draw() -> Result<String, String> {
     }
     if wish.marks {
         return marks::draw(&wish);
+    }
+    if let Some(name) = &wish.specks {
+        return specks::draw(&wish, name);
     }
     if let Some(which) = &wish.materials {
         return materials::draw(which, &wish);

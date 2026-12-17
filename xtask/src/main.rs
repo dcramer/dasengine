@@ -34,6 +34,7 @@ cargo das shot plants=a.ground which=1   draw what grows there: close, others of
 cargo das import a.pack b/model.gltf     bring in models and pictures from other programs, as one file for a game
 cargo das shot materials=all    draw every material in layers, or only some: materials=hull,mossy
 cargo das shot marks=all        draw every kind of mark on a wall
+cargo das shot specks=all       draw sparks, dust, embers and more. time=0.4 is how long after the start
 cargo das shot pack=a.pack shape=model  draw one of them: from two sides, very close, and its levels of detail
 cargo das browser rooms name hold=KeyW  play it in Chrome without a window, for a picture and numbers
 cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot hall'

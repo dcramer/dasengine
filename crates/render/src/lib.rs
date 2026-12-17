@@ -19,6 +19,7 @@ mod picture;
 mod renderer;
 mod sea;
 mod skins;
+mod specks;
 mod volume;
 
 pub use copies::{Copied, Copies, CopyKind};
@@ -31,6 +32,10 @@ pub use mesh::{GROUND, MeshId};
 pub use pack::{Card, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use renderer::Renderer;
+pub use specks::{Jet, MOST_SPECKS, SpeckKind, SpeckShape};
+
+/// Sparks, dust, embers, steam and more, for [`SpeckKind::read`].
+pub const STANDARD_SPECKS: &str = include_str!("../looks/standard.specks");
 
 use das_math::{DVec3, Quat, Vec3};
 use std::ops::Range;
@@ -513,6 +518,8 @@ pub struct Scene {
     pub bones: Vec<Bone>,
     pub lights: Vec<Light>,
     pub puffs: Vec<Puff>,
+    /// What throws out specks now. The graphics card does the rest.
+    pub jets: Vec<Jet>,
     /// What is on surfaces. Later ones lie over earlier ones.
     pub marks: Vec<Mark>,
     /// Rivers, point by point from the spring to the end. Only seen with a [`Scene::sea`], whose colours they have.
@@ -546,6 +553,7 @@ impl Scene {
             bones: Vec::new(),
             lights: Vec::new(),
             puffs: Vec::new(),
+            jets: Vec::new(),
             marks: Vec::new(),
             streams: Vec::new(),
             meshes: Vec::new(),

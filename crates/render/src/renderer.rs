@@ -12,6 +12,7 @@ use crate::{
     mesh::{Loaded, load, load_model, rounded_box, sharp_box},
     sea,
     skins::{SLOTS, Skins, Surfaces},
+    specks::{MOST_SPECKS, SPECK_BYTES, SpeckPlan, Specks, TABLE_FLOATS},
     volume::{GRID, Refill, Volume},
 };
 use das_asset::{POINT_BYTES, Packed};
@@ -115,6 +116,9 @@ struct Pipelines {
     clear: [RenderPipeline; 2],
     sky: RenderPipeline,
     puffs: RenderPipeline,
+    specks: RenderPipeline,
+    make_specks: ComputePipeline,
+    move_specks: ComputePipeline,
     marks: RenderPipeline,
     /// Drops, and where they burst.
     rain: [RenderPipeline; 2],
@@ -152,6 +156,8 @@ struct Layouts {
     materials: BindGroupLayout,
     light: BindGroupLayout,
     puffs: BindGroupLayout,
+    specks: BindGroupLayout,
+    move_specks: BindGroupLayout,
     marks: BindGroupLayout,
     sea: BindGroupLayout,
     cells: BindGroupLayout,
@@ -192,6 +198,7 @@ struct Targets {
     glow: Vec<TextureView>,
     // For each of the two pictures that take turns.
     light_groups: [BindGroup; 2],
+    move_specks: BindGroup,
     steady_groups: [BindGroup; 2],
     glow_groups: [BindGroup; 2],
     /// From each of the two, from what a lens made of it, and from what a shutter did.
@@ -237,6 +244,9 @@ struct Fixed {
     smooth: wgpu::Sampler,
     materials: BindGroup,
     surfaces: Surfaces,
+    specks: wgpu::Buffer,
+    speck_table: wgpu::Buffer,
+    speck_group: BindGroup,
     skins: Skins,
     cells_group: BindGroup,
     bounce_group: BindGroup,
@@ -281,6 +291,7 @@ pub struct Renderer {
     copied: Growing,
     scene_group: BindGroup,
     puff_group: BindGroup,
+    specks: Specks,
     streams: Growing,
     stream_group: BindGroup,
     sharp: Loaded,
@@ -395,6 +406,22 @@ impl Layouts {
                 ],
             ),
             puffs: make("puffs", ShaderStages::VERTEX_FRAGMENT, &[(0, Read)]),
+            specks: make("specks", ShaderStages::VERTEX_FRAGMENT, &[(0, Read), (1, Uniform)]),
+            move_specks: make(
+                "move specks",
+                compute,
+                &[
+                    (0, Read),
+                    (1, Read),
+                    (2, Depth),
+                    (3, DepthStack),
+                    (4, Compare),
+                    (5, Smooth),
+                    (6, Depth),
+                    (7, Write),
+                    (8, Uniform),
+                ],
+            ),
             marks: make("marks", paint, &[(0, Picture)]),
             sea: make("sea", paint, &[(0, Uniform), (1, Picture)]),
             cells: make("cells", compute, &[(0, Write)]),
@@ -537,6 +564,21 @@ impl Pipelines {
         #[cfg(fault = "marks_are_flat")]
         let mark = &planted!(mark, "shaders/mark.wgsl", "if (small < 0.12)", "if (false)");
         let marks = kit::shader(device, "mark.wgsl", &[&paints[..], &[mark]].concat());
+        let specks_read = include_str!("shaders/specks_read.wgsl");
+        let specks = [&paints[..], &[specks_read, include_str!("shaders/specks_paint.wgsl")]].concat();
+        let specks = kit::shader(device, "specks_paint.wgsl", &specks);
+        let move_specks = include_str!("shaders/specks.wgsl");
+        #[cfg(fault = "sparks_fall_through_floors")]
+        let move_specks = &planted!(move_specks, "shaders/specks.wgsl", "if (into < 0.0 &&", "if (false &&");
+        #[cfg(fault = "specks_fly_along_with_the_eye")]
+        let move_specks = &planted!(
+            move_specks,
+            "shaders/specks.wgsl",
+            "select(specks.shift.xyz, vec3f(0.0), new_one)",
+            "vec3f(0.0)"
+        );
+        let move_specks = [common, sky_math, sky_read, light_read, bounce_read, specks_read, move_specks];
+        let move_specks = kit::shader(device, "specks.wgsl", &move_specks);
         let rains = [&paints[..], &[rain]].concat();
         let rains = kit::shader(device, "rain.wgsl", &rains);
         let paints_and_sea = [&paints[..], &[include_str!("shaders/sea.wgsl")]].concat();
@@ -739,6 +781,19 @@ impl Pipelines {
                 ..nothing
             }
             .make(device),
+            specks: Paint {
+                code: &specks,
+                vertex: "speck_point",
+                fragment: Some("paint_speck"),
+                groups: &[&on.scene, &on.materials, &on.light, &on.specks],
+                targets: &[(LIGHT, on_top)],
+                depth: Some((wgpu::CompareFunction::GreaterEqual, false)),
+                both_sides: true,
+                ..nothing
+            }
+            .make(device),
+            make_specks: compute(&move_specks, "make_specks", &[&on.scene, &on.move_specks]),
+            move_specks: compute(&move_specks, "move_specks", &[&on.scene, &on.move_specks]),
             marks: Paint {
                 code: &marks,
                 vertex: "mark_point",
@@ -1015,6 +1070,11 @@ impl Fixed {
         let cells_view = cells.create_view(&Default::default());
         let (compare_slot, smooth_slot) =
             (wgpu::BindingResource::Sampler(&compare), wgpu::BindingResource::Sampler(&smooth));
+        let specks =
+            kit::buffer(device, "specks", u64::from(MOST_SPECKS) * SPECK_BYTES, BufferUsages::STORAGE);
+        let speck_table = kit::buffer(device, "speck table", TABLE_FLOATS as u64 * 4, BufferUsages::UNIFORM);
+        let things = [(0, specks.as_entire_binding()), (1, speck_table.as_entire_binding())];
+        let speck_group = group(device, &on.specks, &things);
         let air_group = |now: usize| {
             group(
                 device,
@@ -1115,6 +1175,9 @@ impl Fixed {
             sea: make("sea", sea::FLOATS as u64 * 4, uniform),
             materials: skins.group(gpu, &on.materials, &surfaces),
             surfaces,
+            specks,
+            speck_table,
+            speck_group,
             skins,
             cells_group: group(device, &on.cells, &[(0, near_lamps.as_entire_binding())]),
             bounce_group: group(
@@ -1202,6 +1265,21 @@ impl Targets {
                 ],
             )
         };
+        let move_specks = group(
+            device,
+            &on.move_specks,
+            &[
+                (0, fixed.near_lamps.as_entire_binding()),
+                (1, fixed.probes.as_entire_binding()),
+                (2, seen(&fixed.lamp_maps)),
+                (3, seen(&fixed.sun_maps)),
+                (4, wgpu::BindingResource::Sampler(&fixed.compare)),
+                (5, smooth.clone()),
+                (6, seen(&depth)),
+                (7, fixed.specks.as_entire_binding()),
+                (8, fixed.speck_table.as_entire_binding()),
+            ],
+        );
         let steady_group = |now: usize| {
             let (before, moved) = (seen(&steady[1 - now]), seen(&moved));
             let things = [(0, seen(&depth)), (3, seen(&light)), (4, before), (5, moved), (6, smooth.clone())];
@@ -1236,6 +1314,7 @@ impl Targets {
         let (eye, look) = (fixed.eye.as_entire_binding(), fixed.look.as_entire_binding());
         Self {
             light_groups: [light_group(0), light_group(1)],
+            move_specks,
             steady_groups: [steady_group(0), steady_group(1)],
             glow_groups: [from(&steady[0]), from(&steady[1])],
             develop_groups: [&steady[0], &steady[1], &lens[0], &lens[1]].map(develop_group),
@@ -1310,6 +1389,7 @@ struct Plan {
     sun_copies: Vec<Vec<CopyRun>>,
     refill: Option<Refill>,
     puffs: u32,
+    specks: SpeckPlan,
     marks: u32,
     streams: u32,
     rain: f32,
@@ -1358,6 +1438,7 @@ impl Renderer {
             targets: Targets::new(device, &layouts, &fixed, (wide, tall), (false, false)),
             scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
             marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),
+            specks: Specks::default(),
             puff_group: group(device, &layouts.puffs, &[(0, puffs.buffer.as_entire_binding())]),
             stream_group: group(device, &layouts.puffs, &[(0, streams.buffer.as_entire_binding())]),
             which: Growing::new(device, "which", 4096 * 8, BufferUsages::VERTEX),
@@ -1642,6 +1723,11 @@ impl Renderer {
             packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |place| place as f32)]);
             packed.extend([way.x, way.y, way.z, edge]);
         }
+        let shift = self.eye_before.map_or(Vec3::ZERO, |(before, _)| (scene.eye.at - before.at).narrow());
+        let (table, specks) = self.specks.plan(&scene.jets, scene.seconds, shift, self.since_cut <= 1);
+        if specks.alive > 0 {
+            self.gpu.queue.write_buffer(&self.fixed.speck_table, 0, kit::bytes(&table));
+        }
         let puffs = pack_puffs(scene);
         let marks = pack_marks(scene);
         if self.marks.write(&self.gpu, &marks) {
@@ -1691,6 +1777,7 @@ impl Renderer {
             sun_copies,
             refill,
             puffs,
+            specks,
             marks,
             streams,
             // Less than this is not a single drop.
@@ -2189,6 +2276,17 @@ impl Renderer {
         if !plan.under {
             add_clouds!(&targets.light);
         }
+        if plan.specks.alive > 0 {
+            compute!("move specks", pass => {
+                pass.set_bind_group(1, &targets.move_specks, &[]);
+                if plan.specks.new > 0 {
+                    pass.set_pipeline(&on.make_specks);
+                    pass.dispatch_workgroups(plan.specks.new.div_ceil(64), 1, 1);
+                }
+                pass.set_pipeline(&on.move_specks);
+                pass.dispatch_workgroups(plan.specks.alive.div_ceil(64), 1, 1);
+            });
+        }
         let load = wgpu::LoadOp::Load;
         paint!("clear things", &[attachment(&targets.light, load)], Some(depth_ops(&targets.depth, None)), pass => {
             pass.set_bind_group(1, &fixed.materials, &[]);
@@ -2205,6 +2303,11 @@ impl Renderer {
                 pass.set_bind_group(3, &self.puff_group, &[]);
                 pass.set_pipeline(&on.puffs);
                 pass.draw(0..6, 0..plan.puffs);
+            }
+            if plan.specks.alive > 0 {
+                pass.set_bind_group(3, &fixed.speck_group, &[]);
+                pass.set_pipeline(&on.specks);
+                pass.draw(0..6, 0..plan.specks.alive);
             }
             if plan.rain > 0.0 && !plan.under {
                 for (pipeline, most) in on.rain.iter().zip([DROPS, SPLASHES]) {

@@ -141,7 +141,7 @@ impl LowlightView {
         if let Some(kit) = &self.kit {
             self.figures.fall_on(kit, seconds, &ground, eye.at, scene);
         }
-        self.effects.show(seconds, eye.at, scene);
+        self.effects.show(world, seconds, eye, scene);
         self.adapt(world, me, seconds, above, scene);
         self.show_air(world, eye, seconds, &mut ears);
     }

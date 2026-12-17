@@ -1,7 +1,7 @@
 //! What is there for a moment: explosions, and the fire of engines.
 
 use crate::looks::{CELL, throttle};
-use das_client::{Heard, Page};
+use das_client::{Burst, Bursts, Heard, Page};
 use das_entity::{Entity, World};
 use das_machine_view::Shards;
 use das_machines::Machines;
@@ -39,18 +39,23 @@ pub struct Effects {
     booms: Vec<Explosion>,
     dust: Vec<Dust>,
     shards: Shards,
+    bursts: Bursts,
     count: u64,
 }
 
 impl Effects {
     pub fn boom(&mut self, spot: Spot, size: f32, now: f64) {
         self.count += 1;
+        self.bursts.start("fire", spot, Vec3::Y, Burst { power: size / 3.0, ..Burst::default() });
         self.booms.push(Explosion { spot, size, start: now, seed: self.count });
     }
 
     /// Ground that was dug up or poured out.
     pub fn dust(&mut self, spot: Spot, dug: &Dug, color: Vec3, now: f64) {
         self.count += 1;
+        let burst = Burst { color: Some(color), power: dug.radius * 0.7, ..Burst::default() };
+        self.bursts.start("splinters", spot, dug.out, burst);
+        self.bursts.start("dust", spot, dug.out, burst);
         if self.dust.len() >= MOST_DUST {
             self.dust.remove(0);
         }
@@ -80,23 +85,6 @@ impl Effects {
                     ..Puff::default()
                 });
             }
-            for i in 0..12 {
-                let mut part = || random.between(-1.0, 1.0);
-                let way = turn.turn(Vec3::new(part(), part(), part())) * 1.4 + out * 2.6;
-                let fallen = out * (2.75 * age * age);
-                if age < 0.8 {
-                    scene.puffs.push(Puff {
-                        kind: PuffKind::Spark,
-                        at: at + way * (age + 0.05) - fallen,
-                        way: way * 0.02,
-                        size: 0.03 + 0.03 * (i % 3) as f32,
-                        color: dust.color * 0.7,
-                        alpha: 1.0,
-                        seed: i as f32,
-                        ..Puff::default()
-                    });
-                }
-            }
         }
     }
 
@@ -109,11 +97,14 @@ impl Effects {
         let last = self.booms.last().filter(|boom| now - boom.start < 0.1);
         let from = last.map(|boom| seen_from(world, &boom.spot, spot.place).0);
         let force = if last.is_some() { 9.0 } else { 2.5 };
+        let sparks = Burst { moves: wreck.speed, ..Burst::default() };
+        self.bursts.start("sparks", spot, Vec3::Y, sparks);
         self.shards.add((spot, wreck.speed), size, color, from, force, now);
     }
 
     pub fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene) {
         self.shards.show(world, eye, now, scene);
+        self.bursts.show(world, eye, scene);
         self.show_dust(world, eye, now, scene);
         self.booms.retain(|boom| now - boom.start < f64::from(BOOM));
         for boom in &self.booms {
@@ -143,23 +134,6 @@ impl Effects {
                     seed: i as f32 + boom.seed as f32,
                     ..Puff::default()
                 });
-            }
-            for i in 0..26 {
-                let (way, fast) = way();
-                if age < 0.9 * fast {
-                    let speed = 22.0 * fast;
-                    scene.puffs.push(Puff {
-                        kind: PuffKind::Spark,
-                        at: at + way * (speed * age + 0.3),
-                        way: way * 0.7,
-                        size: 0.025,
-                        color: Vec3::new(1.0, 0.72, 0.35),
-                        alpha: 1.0 - age / (0.9 * fast),
-                        glow: 14.0,
-                        seed: i as f32,
-                        ..Puff::default()
-                    });
-                }
             }
             if age < 0.35 {
                 let strength = 160.0 * (1.0 - age / 0.35);

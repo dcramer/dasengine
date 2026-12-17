@@ -1,0 +1,112 @@
+// Ready-made specks. A game can use them, or start its own from one with "like".
+
+specks sparks            // hot metal
+  burst 60
+  lives 0.4 to 1.4
+  speed 3 to 14
+  spread 60
+  slows 0.6
+  bounces 0.45
+  shape line
+  size 0.003 to 0.007
+  trail 0.025
+  color 1 0.78 0.45 to 1 0.32 0.08
+  glow 60 to 6
+
+specks fire              // of an explosion
+  burst 900
+  lives 0.6 to 2.6
+  speed 4 to 26
+  from 0.4
+  slows 1.4
+  swirls 0.8
+  bounces 0.4
+  shape line
+  size 0.004 to 0.014
+  trail 0.022
+  color 1 0.8 0.5 to 1 0.25 0.05
+  glow 90 to 5
+
+specks splinters         // stone, wood or paint. Give them your own colour
+  burst 70
+  lives 1.5 to 4
+  speed 1.5 to 7
+  spread 65
+  slows 0.2
+  bounces 0.3
+  size 0.004 to 0.02
+  color 0.5 0.48 0.45
+
+specks dust
+  burst 160
+  lives 1.5 to 5
+  speed 0.3 to 3
+  spread 80
+  from 0.15
+  falls 0.02
+  slows 2.5
+  wind 1
+  swirls 0.25
+  shape soft
+  size 0.03 to 0.12
+  grows 4
+  hides 0.10
+  color 0.55 0.50 0.43
+
+specks embers            // over a fire, for as long as it burns
+  stream 40
+  lives 2 to 6
+  speed 0.4 to 1.6
+  spread 35
+  from 0.3
+  falls -0.12
+  slows 1.2
+  wind 1
+  swirls 0.7
+  shape line
+  size 0.003 to 0.007
+  trail 0.02
+  color 1 0.62 0.25 to 1 0.2 0.04
+  glow 50 to 4
+
+specks steam             // from a pipe
+  stream 260
+  lives 0.6 to 1.8
+  speed 3 to 6
+  spread 9
+  from 0.03
+  falls -0.1
+  slows 2.2
+  wind 1
+  swirls 0.5
+  shape soft
+  size 0.03 to 0.06
+  grows 7
+  hides 0.12
+  color 0.95 0.95 0.95
+
+specks splash            // drops of water
+  burst 220
+  lives 0.6 to 1.6
+  speed 1.5 to 6
+  spread 40
+  from 0.1
+  slows 0.25
+  bounces 0
+  size 0.004 to 0.014
+  trail 0.012
+  color 0.85 0.92 1.0
+  hides 0.6
+
+specks snow              // out of a box above the eye
+  stream 2500
+  lives 5 to 9
+  speed 0 to 0.2
+  from 12
+  falls 0.12
+  slows 1.2
+  wind 1
+  swirls 0.3
+  bounces 0
+  size 0.006 to 0.013
+  color 0.95 0.96 1.0

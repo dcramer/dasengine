@@ -1,0 +1,32 @@
+// What flies about in Lowlight, besides the ready-made kinds.
+
+specks chips like sparks     // a bullet on something hard
+  burst 14
+  lives 0.1 to 0.6
+  speed 1.5 to 9
+  spread 65
+  glow 45 to 5
+
+specks grit like splinters
+  burst 16
+  lives 0.6 to 1.8
+  speed 1 to 4.5
+  size 0.002 to 0.007
+  color 0.56 0.54 0.51
+
+specks welding like sparks
+  burst 9
+  lives 0.2 to 0.9
+  speed 1 to 4
+  spread 70
+  color 0.8 0.92 1 to 1 0.55 0.2
+  glow 60 to 5
+
+specks drops                 // blood, red or amber
+  burst 26
+  lives 0.4 to 1.0
+  speed 0.6 to 4
+  spread 60
+  bounces 0
+  size 0.003 to 0.011
+  trail 0.02

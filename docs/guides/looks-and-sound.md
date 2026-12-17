@@ -112,6 +112,23 @@ if self.from_behind {
 
 Call `follow.step` in `show`, and let `View::sees_itself` say that the player's own body is drawn. Press V in Rooms to see it.
 
+## Sparks, dust and embers
+
+Small things that fly about are specks. The graphics card makes and moves them, so there can be 262,144 at once. They bounce off whatever is in the picture, and light and wind reach them. What they are like is text:
+
+```text games/lowlight/client/looks/lowlight.specks
+specks grit like splinters
+  burst 16
+  lives 0.6 to 1.8
+  speed 1 to 4.5
+```
+
+- Ready-made: sparks, fire, splinters, dust, embers, steam, splash, snow. `cargo das shot specks=all` draws them, and `specks=embers time=2` draws one after 2 seconds.
+- `Bursts::start(name, spot, way, burst)` starts one where something happens, and `Bursts::show` adds it to the picture.
+- For something that goes on, put a `Jet` into `scene.jets` in every picture, always with the same `id`.
+- They only bounce off what the eye can see. All of them are gone when the eye jumps, or steps into another place.
+- They are not sorted, so large thick smoke looks better as a few `scene.puffs`.
+
 ## Keys, gamepads and touch
 
 A game names what the player can do, and the keys that do it at first. After that it only asks for the names:
