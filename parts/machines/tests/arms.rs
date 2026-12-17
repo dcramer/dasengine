@@ -1,7 +1,7 @@
 //! Pistons and rotors.
 
 use das_entity::{Entity, World};
-use das_forces::{Joint, joint, step};
+use das_forces::{Driven, Joint, Swung, joint, step};
 use das_machines::{
     Arm, ArmKind, Machine, Part, PartKind, build, extend, found, prepare, reach_of, register, remove, send,
     turn, whole, work_arms,
@@ -114,6 +114,19 @@ fn a_rotor_turns_and_both_sides_feel_it() {
     };
     assert!(top(head).distance(top(base)) < 0.02, "the head left the base");
     assert_eq!(whole(&world, base), [base, head]);
+}
+
+#[test]
+fn a_head_that_turns_on_its_base_does_not_hold_it() {
+    let mut world = world();
+    let (base, arm, Arm { head, joint, .. }) = with_arm(&mut world, ROTOR, false);
+    world.insert(base, Driven::default());
+    send(&mut world, arm, 1.0);
+    for _ in 0..60 {
+        run(&mut world, TICK);
+        assert!(!world.get::<Driven>(base).unwrap().held && world.get::<Swung>(head).unwrap().held == 0);
+    }
+    assert_eq!(world.get::<Spot>(joint).unwrap().place, base, "browsers hear of the joint with the base");
 }
 
 #[test]

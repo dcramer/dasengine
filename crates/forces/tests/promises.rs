@@ -2,7 +2,7 @@
 
 use das_entity::{Entity, World};
 use das_forces::{
-    Broke, Bump, Driven, Joint, Mass, Moving, burst, glide, joint, push, register, speed_at, step,
+    Broke, Bump, Driven, Joint, Mass, Moving, Swung, burst, glide, joint, push, register, speed_at, step,
 };
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
 use das_physics::{Collider, Form, Solid, Space, What, form, layer};
@@ -761,6 +761,99 @@ fn a_browser_does_not_guess_what_hangs_on_a_joint() {
     scene.world.despawn(joint);
     scene.ticks(5);
     assert!(!held(&scene, ship), "the crane is gone, so its way can be guessed again");
+}
+
+/// A ship with a heavy wheel on a motor on top, and a mast on the wheel.
+fn ship_with_a_wheel(scene: &mut Scene) -> (Entity, [Entity; 2]) {
+    let ship = ship(scene);
+    let spot = *scene.world.get::<Spot>(ship).unwrap();
+    let on = |scene: &mut Scene, up: f32, size: Vec3| {
+        let inertia = Vec3::new(1.0, 1.0, 1.0) * (400.0 * size.length_squared() / 12.0);
+        let mass = Mass { kilograms: 400.0, middle: Vec3::Y * 0.2, inertia, drag: 0.0, ..Mass::default() };
+        let at = spot.at + spot.turn.turn(Vec3::Y * up).wide();
+        let who = scene.world.spawn((Spot { at, ..spot }, Place::default(), mass));
+        scene.world.list_set(who, &[Solid { size, ..Solid::default() }]);
+        who
+    };
+    let wheel = on(scene, 3.0, Vec3::new(4.0, 0.5, 1.0));
+    let mast = on(scene, 5.0, Vec3::new(0.3, 2.0, 0.3));
+    let up = Quat::around(Vec3::Z, std::f32::consts::FRAC_PI_2);
+    let joint = |a, b, high: f32| Joint {
+        a,
+        b,
+        at_b: Vec3::Y * high,
+        turn_a: up,
+        turn_b: up,
+        kind: joint::HINGE,
+        ..Joint::default()
+    };
+    scene.world.spawn(Joint { speed: 1.5, power: 40_000.0, ..joint(wheel, ship, 3.0) });
+    scene.world.spawn(Joint { kind: joint::WELD, ..joint(mast, wheel, 2.0) });
+    (ship, [wheel, mast])
+}
+
+#[test]
+fn a_browser_guesses_a_ship_with_what_turns_on_it() {
+    let mut server = Scene::new(2.0);
+    let (ship, [wheel, mast]) = ship_with_a_wheel(&mut server);
+    server.ticks(60);
+    assert!(!server.world.get::<Driven>(ship).unwrap().held, "nothing holds it");
+    let mut worst = 0.0_f64;
+    for burn in 0..6 {
+        let mut browser = Scene::new(2.0);
+        let (told, [their_wheel, their_mast]) = ship_with_a_wheel(&mut browser);
+        let pairs = [(ship, told), (wheel, their_wheel), (mast, their_mast)];
+        for (ours, theirs) in pairs {
+            browser.world.insert(theirs, *server.world.get::<Spot>(ours).unwrap());
+            browser.world.insert(theirs, *server.world.get::<Place>(ours).unwrap());
+            if let Some(swung) = server.world.get::<Swung>(ours).copied() {
+                browser.world.insert(theirs, swung);
+            }
+        }
+        browser.world.insert(told, *server.world.get::<Driven>(ship).unwrap());
+        for tick in 0..30 {
+            let force = Vec3::new(0.0, 9000.0, -20000.0 * f32::from(burn % 2 == 0));
+            let twist = Vec3::new(3000.0, -8000.0, 4000.0) * if tick < 15 { 1.0 } else { -0.5 };
+            for (world, ship) in [(&mut server.world, ship), (&mut browser.world, told)] {
+                let mut driven = world.get_mut::<Driven>(ship).unwrap();
+                (driven.force, driven.twist) = (force, twist);
+            }
+            server.tick();
+            browser.world.tick += 1;
+            glide(&mut browser.world, TICK);
+            move_places(&mut browser.world, TICK);
+            for (ours, theirs) in pairs {
+                let (a, b) =
+                    (server.world.get::<Spot>(ours).unwrap(), browser.world.get::<Spot>(theirs).unwrap());
+                for far in [Vec3::ZERO, Vec3::new(2.0, 0.0, 2.0)] {
+                    let [a, b] = [a, b].map(|spot| spot.at + spot.turn.turn(far).wide());
+                    worst = worst.max(a.distance(b));
+                }
+            }
+        }
+    }
+    let turns =
+        server.world.get::<Place>(wheel).unwrap().spin - server.world.get::<Place>(ship).unwrap().spin;
+    println!("half a second ahead, the ship and its wheel are off by {:.3} mm", worst * 1e3);
+    assert!((turns.length() - 1.5).abs() < 0.05, "the wheel turns at {}", turns.length());
+    assert!(worst < 0.02, "{worst} m");
+    // As soon as the mast touches something, nobody can know.
+    let spot = *server.world.get::<Spot>(mast).unwrap();
+    let way = server.world.get::<Swung>(mast).unwrap().velocity.direction_or(Vec3::X);
+    let wall = spot.at + (way * 3.0).wide();
+    server.wall(wall.to_array().map(|x| x as f32), [2.0; 3], Quat::NONE);
+    let held = |world: &World| {
+        [
+            world.get::<Driven>(ship).unwrap().held,
+            world.get::<Swung>(wheel).unwrap().held == 1,
+            world.get::<Swung>(mast).unwrap().held == 1,
+        ]
+    };
+    let hit = (0..60).any(|_| {
+        server.tick();
+        held(&server.world) == [true; 3]
+    });
+    assert!(hit, "{:?}", held(&server.world));
 }
 
 #[test]

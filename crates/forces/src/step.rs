@@ -1,7 +1,7 @@
 //! One tick for everything that has a mass.
 
 use crate::{
-    Blown, Broke, Bump, Driven, Grip, Joint, Mass, Moving, SLEEPS_AFTER, Strain,
+    Blown, Broke, Bump, Driven, Grip, Joint, Mass, Moving, SLEEPS_AFTER, Strain, Swung,
     hold::{Bars, End, bars, strain},
     meet::{Meeting, Owner, carried, contact, meetings, owner},
     solve::{Bar, Contact, Rows, STEPS, Solid, solve},
@@ -12,7 +12,7 @@ use das_physics::{
     Collider, Form, Grounds, Placed, SKIN, Solid as PartSolid, Space, What, form, layer, sweep,
 };
 use das_place::{Place, Spot, gravity_at};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Slower than this, in metres a second, counts as still.
 const STILL: f32 = 0.05;
@@ -122,22 +122,69 @@ pub fn step(world: &mut World, seconds: f32) {
     crate::cross::cross_places(world);
 }
 
-/// What a browser can guess of [`step`]: how everything [`Driven`] goes on that touches nothing. Call it in
-/// `Game::guess`. It may use only what a browser knows.
+/// How the point where it balances moves, and whether it is held, of something that a browser may guess.
+fn told(world: &World, who: Entity) -> Option<(Vec3, bool)> {
+    let driven = world.get::<Driven>(who).map(|driven| (driven.velocity, driven.held));
+    driven.or_else(|| world.get::<Swung>(who).map(|swung| (swung.velocity, swung.held != 0)))
+}
+
+/// What a browser can guess of [`step`]: how everything [`Driven`] goes on that touches nothing, with all that hangs
+/// on it. Call it in `Game::guess`. It may use only what a browser knows.
 pub fn glide(world: &mut World, seconds: f32) {
     let free = world.view::<(&Driven, &Place, &Mass)>().filter(|(_, (driven, ..))| !driven.held);
     let mut free: Vec<Entity> = free.map(|(who, _)| who).collect();
     if free.is_empty() {
         return;
     }
+    let mut joints: Vec<_> = world.view::<&Joint>().map(|(entity, joint)| (entity, *joint)).collect();
+    joints.sort_unstable_by_key(|(entity, _)| *entity);
+    // Whatever hangs on them comes along. If we have not heard of all of it, they wait for the server.
+    #[cfg(fault = "arms_are_not_guessed")]
+    joints.clear();
+    let known = |who: Entity| {
+        let whole = world.has::<Place>(who) && world.has::<Mass>(who) && world.has::<Spot>(who);
+        whole && told(world, who).is_some_and(|(_, held)| !held)
+    };
+    let mut unknown: BTreeSet<Entity> = BTreeSet::new();
+    let mut next = 0;
+    while let Some(who) = free.get(next).copied() {
+        next += 1;
+        for (_, joint) in joints.iter().filter(|(_, joint)| joint.a == who || joint.b == who) {
+            let other = if joint.a == who { joint.b } else { joint.a };
+            if !known(other) {
+                unknown.insert(who);
+            } else if !free.contains(&other) {
+                free.push(other);
+            }
+        }
+    }
+    spread(&mut unknown, joints.iter().map(|(_, joint)| joint));
+    free.retain(|who| !unknown.contains(who));
     free.sort_unstable();
     let space = world.derived::<Space>();
     let mut run = Run { guesses: true, ..Run::new(world, &space, seconds) };
     for who in free {
         run.wake(who);
     }
-    solve(&mut run.solids, &mut [], &mut [], &mut [], seconds);
-    run.finish(&[], &[], &Bars::default(), &[]);
+    let (mut parts, held) = run.join(joints);
+    let mut bars: Vec<Bar> = parts.all.iter().map(|(bar, _)| *bar).collect();
+    solve(&mut run.solids, &mut [], &mut parts.pins, &mut bars, seconds);
+    parts.all.iter_mut().zip(bars).for_each(|(part, bar)| part.0 = bar);
+    run.finish(&[], &[], &parts, &held);
+}
+
+/// Adds everything that hangs together with one of `some`.
+fn spread<'a>(some: &mut BTreeSet<Entity>, joints: impl Iterator<Item = &'a Joint> + Clone) {
+    let mut more = !some.is_empty();
+    while more {
+        more = false;
+        for joint in joints.clone() {
+            if some.contains(&joint.a) != some.contains(&joint.b) {
+                some.extend([joint.a, joint.b]);
+                more = true;
+            }
+        }
+    }
 }
 
 struct Run<'a> {
@@ -150,6 +197,13 @@ struct Run<'a> {
     solids: Vec<Solid>,
     /// We are a browser, and know only what is sent.
     guesses: bool,
+}
+
+/// Whether all of where two things touch is so close to their joint that it does not count.
+fn on_joint(joint: &Joint, who: Entity, spot: &Spot, meeting: &Meeting) -> bool {
+    let own = if joint.a == who { joint.at_a } else { joint.at_b };
+    let middle = (spot.at + spot.turn.turn(own).wide() - meeting.origin).narrow();
+    meeting.patch.points().iter().all(|(at, _)| at.distance(middle) < joint.clear)
 }
 
 /// Whether a motor moves what this joint holds.
@@ -242,9 +296,9 @@ impl Run<'_> {
         if let Some(place) = place {
             let from = spot.turn.turn(mass.middle);
             // What a rule added to the place counts for the whole.
-            let driven = world.get::<Driven>(who).filter(|_| self.guesses);
-            moving.velocity = if let Some(driven) = driven {
-                driven.velocity
+            let told = told(world, who).filter(|_| self.guesses);
+            moving.velocity = if let Some((velocity, _)) = told {
+                velocity
             } else if world.has::<Moving>(who) {
                 let shift = spot.turn.turn(mass.middle - moving.balanced);
                 moving.velocity + (place.velocity - moving.given) + place.spin.cross(shift)
@@ -298,6 +352,10 @@ impl Run<'_> {
         let mut touching = Vec::new();
         let mut carriers = BTreeMap::<(Entity, Owner), (usize, DVec3)>::new();
         let mut found: Vec<Meeting> = Vec::new();
+        let mut clear: BTreeMap<[Entity; 2], Vec<Joint>> = BTreeMap::new();
+        for (_, joint) in self.world.view::<&Joint>().filter(|(_, joint)| joint.clear > 0.0) {
+            clear.entry([joint.a.min(joint.b), joint.a.max(joint.b)]).or_default().push(*joint);
+        }
         let mut index = 0;
         while index < self.movers.len() {
             let mover = &self.movers[index];
@@ -311,6 +369,13 @@ impl Run<'_> {
             meetings(self.world, self.space, (who, &spot), speed * self.seconds, &seen, &mut found);
             for meeting in &found {
                 let other = match meeting.owner {
+                    Owner::Loose(other)
+                        if clear.get(&[who.min(other), who.max(other)]).is_some_and(|joints| {
+                            joints.iter().any(|joint| on_joint(joint, who, &spot, meeting))
+                        }) =>
+                    {
+                        continue;
+                    }
                     Owner::Loose(other) => {
                         let closing = -velocity.dot(meeting.patch.normal) * self.seconds;
                         let reach = closing.max(0.0) + 0.02;
@@ -450,12 +515,22 @@ impl Run<'_> {
                 (touched[contact.a], touched[contact.b]) = (true, true);
             }
         }
-        // What a joint holds goes where the other end lets it, and a browser does not know that either.
+        // What a joint holds goes where the other end lets it. A browser knows that only of places that touch nothing.
+        let mut stuck: BTreeSet<Entity> = BTreeSet::new();
         for joint in held {
-            for who in [joint.settings.a, joint.settings.b] {
-                if let Some(index) = self.known.get(&who) {
-                    touched[self.movers[*index].solid] = true;
-                }
+            let ends = [joint.settings.a, joint.settings.b];
+            let free = |who: &Entity| {
+                let mover = self.known.get(who).map(|index| &self.movers[*index]);
+                mover.is_some_and(|mover| mover.is_place && !touched[mover.solid])
+            };
+            if !ends.iter().all(free) {
+                stuck.extend(ends);
+            }
+        }
+        spread(&mut stuck, held.iter().map(|joint| &joint.settings));
+        for who in &stuck {
+            if let Some(index) = self.known.get(who) {
+                touched[self.movers[*index].solid] = true;
             }
         }
         // A motor may need a while to get something heavy going, and that must not fall asleep before.
@@ -511,6 +586,8 @@ impl Run<'_> {
         for (index, sleeps) in sleeps.into_iter().enumerate() {
             self.settle(index, sleeps, tick);
         }
+        let on_joints: BTreeSet<Entity> =
+            held.iter().flat_map(|joint| [joint.settings.a, joint.settings.b]).collect();
         for mover in &self.movers {
             let now = grips.remove(&mover.who).unwrap_or_default();
             if let Some(driven) = self.world.get::<Driven>(mover.who).copied() {
@@ -522,22 +599,40 @@ impl Run<'_> {
                 }
             }
             if self.guesses {
+                if let Some(mut swung) = self.world.get_mut::<Swung>(mover.who) {
+                    swung.velocity = self.solids[mover.solid].velocity;
+                }
                 continue;
             }
             self.world.list_set(mover.who, &now);
+            let hangs =
+                mover.is_place && !self.world.has::<Driven>(mover.who) && on_joints.contains(&mover.who);
+            let moving = self.world.get_or_default::<Moving>(mover.who);
+            let held = u32::from(touched[mover.solid] || moving.is_asleep());
+            let swung = hangs.then_some(Swung { velocity: moving.velocity, held });
+            match swung {
+                Some(new) if self.world.get::<Swung>(mover.who) != Some(&new) => {
+                    self.world.insert(mover.who, new);
+                }
+                None if self.world.has::<Swung>(mover.who) => _ = self.world.remove::<Swung>(mover.who),
+                _ => {}
+            }
         }
         for held in held {
             let all = &parts.all[held.first..held.first + held.count];
             let strain = strain(held.pin.map(|pin| &parts.pins[pin]), all);
             let force = strain.pull.length().max(strain.twist.length()).max(strain.limit.abs());
             let force = force * STEPS as f32 / self.seconds;
-            if held.settings.breaks > 0.0 && force > held.settings.breaks {
+            if !self.guesses && held.settings.breaks > 0.0 && force > held.settings.breaks {
                 let (a, b) = (held.settings.a, held.settings.b);
                 self.world.despawn(held.joint);
                 self.world.tell(Broke { joint: held.joint, a, b });
             } else if self.world.get::<Strain>(held.joint) != Some(&strain) {
                 self.world.insert(held.joint, strain);
             }
+        }
+        if self.guesses {
+            return;
         }
         let gone: Vec<_> = self
             .world

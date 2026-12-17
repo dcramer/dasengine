@@ -77,10 +77,19 @@ component! {
         twist: Vec3 = Vec3::ZERO,
         /// How the point where it balances moves. [`step`] writes this.
         velocity: Vec3 = Vec3::ZERO,
-        /// It touches something or hangs on a joint, so a browser cannot know how it goes on. [`step`] writes this.
+        /// It touches something, or hangs on something that does or that is no place, so a browser cannot know how it
+        /// goes on. [`step`] writes this.
         held: bool = false,
         spare_a: bool = false,
         spare_b: u16 = 0,
+    }
+
+    /// A place that hangs on a [`Joint`] without driving itself, such as the head of a crane on a ship. [`step`] adds
+    /// and removes it, so that a browser can guess with [`glide`] how all of them move together.
+    pub struct Swung: nearby predicted {
+        /// As in [`Driven`].
+        velocity: Vec3 = Vec3::ZERO,
+        held: u32 = 0,
     }
 
     /// What air or water does to something in this tick, in newtons and newton metres along its own axes. A rule writes it
@@ -100,7 +109,7 @@ component! {
         spare: f32 = 0.0,
     }
 
-    /// Holds two things together. An entity of its own, with nothing else.
+    /// Holds two things together. An entity of its own. A browser hears of it only if it has a `Spot` as well.
     pub struct Joint: nearby {
         a: Entity = Entity::NONE,
         /// None if `a` is held by the place it is in.
@@ -124,7 +133,8 @@ component! {
         breaks: f32 = 0.0,
         /// Swings a second of a spring, for a soft joint. 0 if it is stiff.
         soft: f32 = 0.0,
-        spare: f32 = 0.0,
+        /// So many metres around the joint the two do not touch each other. For a head that sits right on its base.
+        clear: f32 = 0.0,
     }
 
     /// The forces in a joint, kept for the next tick.
@@ -182,6 +192,7 @@ pub fn register(world: &mut World) {
     world.register::<Mass>();
     world.register::<Moving>();
     world.register::<Driven>();
+    world.register::<Swung>();
     world.register::<Blown>();
     world.register::<Joint>();
     world.register::<Strain>();

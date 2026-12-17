@@ -2,14 +2,14 @@
 
 use das_entity::{Entity, Whole, World};
 use das_forces::Driven;
-use das_machines::{Machine, Part};
+use das_machines::{Arm, Machine, Part};
 use das_math::{DVec3, Quat, Vec3, atan2};
 use das_place::{Spot, seen_from};
 use das_server::{Host, Rules};
 use das_try::Play;
 use farreach_client::FarreachView;
 use farreach_server::{Away, FarreachRules};
-use farreach_shared::{Pilot, fly};
+use farreach_shared::{Pilot, fly, kinds};
 use std::{collections::BTreeMap, io::Read as _};
 
 type Farreach = Play<FarreachView, FarreachRules>;
@@ -136,6 +136,68 @@ fn a_pilot_sees_the_ship_where_the_server_will_have_it() {
         worst * 1e3
     );
     assert!(compared > 150 && speed > 20.0 && worst < 0.05, "{worst} m in {compared} ticks");
+}
+
+#[test]
+fn a_pilot_sees_a_ship_with_a_piston_and_a_rotor_where_the_server_will_have_it() {
+    let (mut game, ship) = aboard(1);
+    let mut heads = Vec::new();
+    for kind in [kinds::PISTON, kinds::ROTOR] {
+        let arm = with_arm(&mut game.host.world, ship, kind);
+        let Arm { head, high, speed, low, .. } = *game.host.world.get::<Arm>(arm).unwrap();
+        das_machines::send(&mut game.host.world, arm, if low < high { high } else { speed });
+        heads.push(head);
+    }
+    game.steps(30);
+    game.seats[0].press("KeyF");
+    game.steps(20);
+    game.seats[0].hold(&["KeyW", "Space"]);
+    let mut guesses = Vec::new();
+    let (mut worst, mut compared) = ([0.0_f64; 3], 0);
+    for tick in 0..240 {
+        if tick < 60 {
+            game.seats[0].mouse(-4.0, 2.0);
+        }
+        game.step();
+        let all = |world: &World| [ship, heads[0], heads[1]].map(|who| outside(world, who));
+        let world = game.seats[0].world();
+        guesses.push((world.tick + world.ahead, all(world)));
+        let now = game.host.world.tick;
+        let truth = all(&game.host.world);
+        for (_, guess) in guesses.iter().filter(|(tick, _)| *tick == now) {
+            for i in 0..3 {
+                worst[i] = worst[i].max(guess[i].distance(truth[i]));
+            }
+            compared += 1;
+        }
+        guesses.retain(|(tick, _)| *tick > now);
+    }
+    let driven = *game.host.world.get::<Driven>(ship).unwrap();
+    let speed = driven.velocity.length();
+    println!("at {speed:.0} m/s the ship and its two arms were off by {worst:.3?} m in {compared} ticks");
+    assert!(!driven.held && compared > 150 && speed > 15.0);
+    assert!(worst.iter().all(|worst| *worst < 0.05), "{worst:?}");
+}
+
+/// Builds an arm wherever there is room for it on top of a ship.
+fn with_arm(world: &mut World, ship: Entity, kind: u16) -> Entity {
+    let all: Vec<Part> = world.list::<Part>(ship).to_vec();
+    let is_top =
+        |part: &&Part| !all.iter().any(|other| (other.x, other.z) == (part.x, part.z) && other.y > part.y);
+    let mut tops: Vec<Part> = all.iter().filter(is_top).copied().collect();
+    // One at the bow and one at the stern, so that they do not reach each other.
+    tops.sort_by_key(|part| if kind == kinds::PISTON { part.z } else { -part.z });
+    for part in tops {
+        for up in 1..5 {
+            let new = Part { kind, y: part.y + up, id: 0, turn: 0, ..part };
+            let Ok(id) = das_machines::build(world, ship, new) else { continue };
+            if let Ok(Some(arm)) = das_machines::extend(world, ship, id) {
+                return arm;
+            }
+            das_machines::remove(world, ship, &[id]);
+        }
+    }
+    panic!("no room for an arm of kind {kind}");
 }
 
 #[test]

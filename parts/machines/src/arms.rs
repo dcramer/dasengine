@@ -108,10 +108,15 @@ pub fn extend(world: &mut World, machine: Entity, id: u32) -> Result<Option<Enti
         high: settings.high,
         power: settings.power,
         breaks: settings.breaks,
+        // Half of a cell's diagonal is 0.71 of its side.
+        clear: if cfg!(fault = "heads_grind_on_their_base") { 0.0 } else { cell * 0.8 },
         ..Joint::default()
     });
     let ArmKind { moves, low, high, speed, .. } = settings;
     let at = |place: Entity| Spot { at: top.wide(), turn, place };
+    // Browsers hear of what is somewhere.
+    world.insert(joint, at(machine));
+    world.insert(joint, PartOf { part: id });
     let arm = world.spawn((
         at(machine),
         PartOf { part: id },
