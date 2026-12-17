@@ -15,6 +15,14 @@
 // How much of a mirror this surface is. Leaves are less of one than anything flat.
 var<private> shine: f32 = 1.0;
 
+// What is mirrored can be painted on its own, to be made smooth later. See mirrors.wgsl. `followed` is how many
+// metres a ray went, and 0 where none did: on rough surfaces that is every second point, because their neighbours know as much.
+struct Apart { seen: vec3f, followed: f32, part: vec3f }
+var<private> apart: Apart;
+var<private> mirrored_far: f32 = 1000.0;
+var<private> is_apart: bool = false;
+var<private> is_turn: bool = true;
+
 // How much light from behind comes through this surface, for each colour. Only leaves are that thin.
 var<private> thin: vec3f = vec3f(0.0);
 
@@ -69,6 +77,7 @@ fn mirrored(at: vec3f, way: vec3f, noise: f32, long: f32) -> vec4f {
             let old_uv = old.xy / old.w * vec2f(0.5, -0.5) + 0.5;
             if (any(old_uv < vec2f(0.0)) || any(old_uv > vec2f(1.0))) { break; }
             let edge = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
+            mirrored_far = distance(point, at);
             let sure = smoothstep(0.0, 0.12, edge) * (1.0 - smoothstep(0.6, 1.0, t));
             return vec4f(min(textureSampleLevel(last, smooth_, old_uv, 0.0).rgb, vec3f(30.0)), sure);
         }
@@ -179,7 +188,9 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
     var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);
     let shiny = max(1.0 - smoothstep(0.35, 0.6, roughness), coat);
     var clear = around;
-    if (shiny > 0.0) {
+    let follows = shiny > 0.0 && (is_turn || roughness < 0.2 || coat > 0.0);
+    let rest = around;
+    if (follows) {
         let found = mirrored(at + plain_n * 0.02, way, noise, 12.0);
         var seen = found.rgb;
         var sure = found.a;
@@ -189,11 +200,17 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             seen = mix(beyond.rgb, seen, sure);
             sure = max(sure, beyond.a);
         }
-        around = mix(around, seen, sure * (1.0 - smoothstep(0.35, 0.6, roughness)));
         clear = mix(clear, seen, sure);
+        if (!is_apart) { around = mix(around, seen, sure * (1.0 - smoothstep(0.35, 0.6, roughness))); }
     }
     let open_mirror = clamp(pow(nv + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
     let over = mirror_strength(vec3f(0.04), 0.06, max(dot(plain_n, v), 1e-3)).x * coat;
-    light += around * mirror_strength(mirror, roughness, nv) * open_mirror * shine;
+    let strength = mirror_strength(mirror, roughness, nv) * open_mirror * shine;
+    if (is_apart && shiny > 0.0) {
+        let share = 1.0 - smoothstep(0.35, 0.6, roughness);
+        apart = Apart(clear, select(0.0, max(mirrored_far, 0.01), follows), strength * share * (1.0 - over) + over * open);
+        return (light + rest * strength * (1.0 - share)) * (1.0 - over);
+    }
+    light += around * strength;
     return light * (1.0 - over) + clear * over * open;
 }

@@ -44,7 +44,7 @@ impl Gpu {
     }
 }
 
-const MOST_STEPS: usize = 24;
+const MOST_STEPS: usize = 32;
 
 type Times = Arc<Mutex<BTreeMap<&'static str, Vec<f64>>>>;
 

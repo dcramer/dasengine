@@ -42,8 +42,8 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 | Art from free libraries | Three ways: models that agents write as [scripts for Blender](guides/making-models.md), models, plants, surfaces and sounds written as text, and scans for what is seen from close by. Recordings of guns, steps and nature play as [layers of the same texts](guides/looks-and-sound.md#recordings) | Text loads at once and agents can edit it. Six scans are a 17.5 MB download, so they arrive after the game has started |
 
 ## Known flaws
-- With 200 fighters in one hall in view, Lowlight holds 60 pictures a second in Chrome on an RTX 3080 Ti, but works them out at 75% to 87% of their full width at 1584 by 805. In a frozen battle a picture takes 13 ms on the card, 10 of them for surfaces. Bodies in rough mirrors are made of round parts there, which took 5 ms off. Another program used the card at times.
-- Metal that is half rough shows grain in its reflections, because only one ray is followed for each point and nothing smooths them.
+- With 200 fighters in one hall in view, Lowlight holds 60 pictures a second in Chrome on an RTX 3080 Ti, but works them out at 75% to 87% of their full width at 1584 by 805. In a frozen battle a picture takes 12 to 14 ms on the card, 9 to 11 of them for surfaces and 0.2 for smoothing reflections. Bodies in rough mirrors are made of round parts there, which took 5 ms off. Another program used the card at times.
+- Metal that is half rough still sparkles a little in reflections of very bright things. What it mirrors is smoothed over its neighbours and up to 20 pictures, but the bumps of the metal itself are not.
 - Lowlight is only balanced for bots: in 144 matches with 4 to 24 on each side, the wardens won 68, the brood 75, and one did not end within 25 minutes. Nobody knows yet how it is for people.
 - If one of several servers goes back to an older copy of its world, ships that left it since then exist twice.
 - A kept world ends after 828 days, when its count of ticks is full. The server warns two months before.

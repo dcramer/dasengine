@@ -9,8 +9,17 @@ fn lines_at(q: vec3f, pixel: vec3f, facing: vec3f) -> f32 {
     return max(strength.x, max(strength.y, strength.z));
 }
 
+struct Painted {
+    @location(0) light: vec4f,
+    @location(1) mirrors: vec4f,   // a: how many metres a ray went, or 0
+    @location(2) part: vec4f,      // how much of that reaches the eye, and how rough the mirror is
+}
+
 @fragment
-fn paint(p: Point) -> @location(0) vec4f {
+fn paint(p: Point) -> Painted {
+    is_apart = true;
+    let turn = vec3u(vec2u(p.screen.xy), u32(view.numbers.z));
+    is_turn = ((turn.x + turn.y + turn.z) & 1u) == 0u;
     let glow = more_of(p.mix.xyz, p.stuff.w, dpdx(p.mix.xy), dpdy(p.mix.xy));
     let glow_known = p.mix.z > 0.5 && p.stuff.w < 254.0;
     let pixel = fwidth(p.inside);
@@ -53,7 +62,8 @@ fn paint(p: Point) -> @location(0) vec4f {
     if (kind == LEAF) { thin = vec3f(1.25, 1.15, 0.45) * 0.55; }
     var light = lit(p.at, s.n, plain_n, color, s.metal, roughness, uv, noise, open);
     let rim = 1.0 - max(dot(s.n, -p.at / max(far, 1e-4)), 0.0);
-    light *= 1.0 + more.y * 2.5 * rim * rim * rim;
+    let fuzz = 1.0 + more.y * 2.5 * rim * rim * rim;
+    light *= fuzz;
     if ((kind == LEAF || more.z > 0.0) && view.sun.w > 0.0) {
         let straight = dot(s.n, view.sun.xyz);
         // A leaf with the sun behind it glows in a warmer green.
@@ -65,7 +75,11 @@ fn paint(p: Point) -> @location(0) vec4f {
         light += color * through * sun_light(p.at) * sun_reaching(p.at, plain_n * select(1.0, -1.0, kind == LEAF), noise, 4) * open;
     }
     light += select(color, glow.rgb, p.stuff.w >= f32(SKIN) && glow_known) * p.stuff.z;
-    return vec4f(through_air(light, uv, far), 1.0);
+    // What is mirrored gets through the same air, but the light of the air itself counts once.
+    let own_air = through_air(vec3f(0.0), uv, far);
+    let through = through_air(vec3f(1.0), uv, far) - own_air;
+    let part = max(apart.part * fuzz * through, vec3f(0.0));
+    return Painted(vec4f(min(light * through + own_air, vec3f(1000.0)), 1.0), vec4f(min(apart.seen, vec3f(100.0)), apart.followed), vec4f(part, roughness));
 }
 
 // Glass: what is behind it, and over that what it mirrors, its own dust and the light of lamps on it.
@@ -115,7 +129,7 @@ fn cover(@builtin(vertex_index) i: u32) -> Behind {
 }
 
 @fragment
-fn paint_sky(p: Behind) -> @location(0) vec4f {
+fn paint_sky(p: Behind) -> Painted {
     let direction = normalize(p.direction);
     let towards = max(dot(direction, view.sun.xyz), 0.0);
     // The wide glow is light in the air. Without a bright sky there is none, and only the eye adds a little.
@@ -135,7 +149,7 @@ fn paint_sky(p: Behind) -> @location(0) vec4f {
         let off = length(q - cell - there);
         color += dark * vec3f(0.9, 0.95, 1.0) * smoothstep(0.24, 0.0, off) * pow(size, 40.0) * 8.0 * view.above.w;
     }
-    return vec4f(through_near(color, p.screen.xy / vec2f(view.right.w, view.up.w), 1000.0), 1.0);
+    return Painted(vec4f(through_near(color, p.screen.xy / vec2f(view.right.w, view.up.w), 1000.0), 1.0), vec4f(0.0), vec4f(0.0));
 }
 
 // ---- smoke, sparks and flashes ----

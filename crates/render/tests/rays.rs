@@ -3,7 +3,7 @@
 use das_math::{DVec3, Quat, Vec3};
 use das_render::{
     Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Look, Mesh, MeshPoint, Packed, Picture, RayShape,
-    Renderer, Scene, bone, wait,
+    Renderer, Scene, bone, material, wait,
 };
 use std::sync::Arc;
 
@@ -145,6 +145,38 @@ fn a_clear_mirror_shows_the_form_of_a_body_and_a_rough_one_its_colour() {
         let (there, beside) = (redness(&rough, x, 0.0), redness(&rough, x, 2.2));
         println!("{x}: {there:.2} red in the rough mirror, and {beside:.2} beside it");
         assert!(there > beside + 0.2, "{there} and beside it {beside}");
+    }
+}
+
+/// One ray for each point is too few for a rough mirror. Neighbours and earlier pictures have to help, also where the
+/// surface has bumps. What changes from one picture of a still scene to the next is grain.
+#[test]
+fn a_rough_mirror_shows_no_grain() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    for material in [material::PLAIN, material::PLATES, material::GRATE] {
+        let name = material::NAMES[material as usize];
+        scene.items.truncate(1);
+        scene.items[0].material = material;
+        scene.items[0].roughness = 0.4;
+        // Bright and dark behind the eye, so that every ray finds something else.
+        scene.items.extend((0..40).map(|i| Item {
+            id: 10 + i,
+            at: Vec3::new((i % 8) as f32 - 3.5, (i / 8) as f32 - 2.0, 2.0),
+            size: Vec3::new(0.4, 0.4, 0.1),
+            color: Vec3::new(1.0, 1.0, 1.0),
+            glow: if i % 3 == 0 { 6.0 } else { 0.0 },
+            ..Item::default()
+        }));
+        let pictures = [40, 41].map(|settle| renderer.draw_picture(&scene, settle).unwrap());
+        let mut changed = 0.0;
+        for (x, y) in (10..SIZE - 10).flat_map(|y| (10..SIZE - 10).map(move |x| (x, y))) {
+            let [a, b] = [0, 1].map(|i: usize| pictures[i].pixel(x, y).map(f32::from));
+            changed += (0..3).map(|i| (a[i] - b[i]).abs()).sum::<f32>() / 3.0;
+        }
+        changed /= ((SIZE - 20) * (SIZE - 20)) as f32;
+        println!("{name}: a point changes by {changed:.2} of 255 from picture to picture");
+        assert!(changed < 1.0, "{name}: {changed}");
     }
 }
 
