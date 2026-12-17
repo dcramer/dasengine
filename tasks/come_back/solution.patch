@@ -1,0 +1,86 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..754c075 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -20,6 +20,18 @@ pub const GRASP: f32 = 1.1;
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+     pub struct Field {}
++
++    /// What somebody had when they left.
++    pub struct PutAside {
++        account: u64 = 0,
++        points: u32 = 0,
++        spare: u32 = 0,
++    }
++
++    /// Whose player it is.
++    pub struct Belongs {
++        account: u64 = 0,
++    }
+ }
+ 
+ pub struct BlankRules;
+@@ -30,6 +42,8 @@ impl Rules for BlankRules {
+     /// Fills the empty world.
+     fn start(world: &mut World) {
+         world.register::<Field>();
++        world.register::<PutAside>();
++        world.register::<Belongs>();
+         // Everything is in some place, and the place says where down is.
+         let gravity = Vec3::new(0.0, -9.81, 0.0);
+         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+@@ -48,8 +62,14 @@ impl Rules for BlankRules {
+     }
+ 
+     /// Makes something for a new player to control.
+-    fn join(world: &mut World, _: Account) -> Entity {
++    fn join(world: &mut World, who: Account) -> Entity {
+         let Some(field) = world.only::<Field>() else { return Entity::NONE };
++        let kept = world.view::<&PutAside>().find(|(_, kept)| !who.is_guest() && kept.account == who.0);
++        let kept = kept.map(|(kept, had)| (kept, had.points));
++        let points = kept.map_or(0, |(_, points)| points);
++        if let Some((kept, _)) = kept {
++            world.despawn(kept);
++        }
+         let mut random = Random::for_each_of(1, u64::from(world.tick), world.count() as u64);
+         let at = DVec3::new(f64::from(random.between(-3.0, 3.0)), 0.0, f64::from(random.between(-3.0, 3.0)));
+         let legs = Legs::default();
+@@ -59,7 +79,36 @@ impl Rules for BlankRules {
+         let shape = Shape { size, middle, rounding: legs.radius, color, ..Shape::default() };
+         let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
+         let spot = Spot { at, place: field, ..Spot::default() };
+-        world.spawn((spot, Walker::default(), legs, body, shape, Points::default()))
++        world.spawn((
++            spot,
++            Walker::default(),
++            legs,
++            body,
++            shape,
++            Points { points },
++            Belongs { account: who.0 },
++        ))
++    }
++
++    /// Puts aside what they have, for when they come back.
++    fn leave(world: &mut World, player: Entity) {
++        let account = world.get_or_default::<Belongs>(player).account;
++        let points = world.get_or_default::<Points>(player).points;
++        if !Account(account).is_guest() && points > 0 {
++            world.spawn((PutAside { account, points, ..PutAside::default() },));
++        }
++        world.despawn(player);
++    }
++
++    fn forget(world: &mut World, who: Account) {
++        let theirs: Vec<Entity> = world
++            .view::<&PutAside>()
++            .filter(|(_, kept)| kept.account == who.0)
++            .map(|(kept, _)| kept)
++            .collect();
++        for kept in theirs {
++            world.despawn(kept);
++        }
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.

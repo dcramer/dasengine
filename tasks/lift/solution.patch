@@ -1,0 +1,83 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..518f649 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -7,7 +7,7 @@ use das_math::{DVec3, Random, Vec3};
+ use das_movement::{Legs, Walker};
+ use das_net::announce;
+ use das_physics::{Collider, form, layer};
+-use das_place::{Place, Spot, offset};
++use das_place::{Inside, Place, Spot, move_places, offset};
+ use das_server::{Account, Rules};
+ 
+ /// How far the field reaches from its middle, in metres.
+@@ -20,6 +20,13 @@ pub const GRASP: f32 = 1.1;
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+     pub struct Field {}
++
++    /// A place that goes up and down between these heights.
++    pub struct Lift {
++        low: f32 = 0.0,
++        high: f32 = 4.0,
++        speed: f32 = 1.0,
++    }
+ }
+ 
+ pub struct BlankRules;
+@@ -30,6 +37,7 @@ impl Rules for BlankRules {
+     /// Fills the empty world.
+     fn start(world: &mut World) {
+         world.register::<Field>();
++        world.register::<Lift>();
+         // Everything is in some place, and the place says where down is.
+         let gravity = Vec3::new(0.0, -9.81, 0.0);
+         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+@@ -42,6 +50,14 @@ impl Rules for BlankRules {
+             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
+             solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
+         }
++        let lift = world.spawn((
++            Spot { at: DVec3::new(0.0, 0.0, -12.0), place: field, ..Spot::default() },
++            Place { gravity, ..Place::default() },
++            Inside { low: Vec3::new(-1.5, 0.0, -1.5), high: Vec3::new(1.5, 3.0, 1.5), ..Inside::default() },
++            Lift::default(),
++        ));
++        let steel = Shape { color: Vec3::new(0.3, 0.42, 0.5), roughness: 0.4, ..Shape::default() };
++        solid(world, lift, Vec3::new(0.0, 0.1, 0.0), Vec3::new(3.0, 0.2, 3.0), steel);
+         for number in 0..ORBS {
+             place_orb(world, field, number as u64);
+         }
+@@ -63,8 +79,31 @@ impl Rules for BlankRules {
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+-    fn tick(world: &mut World, _seconds: f32) {
++    fn tick(world: &mut World, seconds: f32) {
+         gather(world);
++        steer(world);
++        // Last, so that everyone who acted in this tick did so where they saw the lift.
++        move_places(world, seconds);
++    }
++}
++
++/// Turns lifts around at both ends, and when somebody is under them.
++fn steer(world: &mut World) {
++    let people: Vec<Spot> = world.view::<(&Spot, &Walker)>().map(|(_, (spot, _))| *spot).collect();
++    let lifts: Vec<(Entity, Spot, Lift)> =
++        world.view::<(&Spot, &Lift)>().map(|(lift, (spot, rules))| (lift, *spot, *rules)).collect();
++    for (lift, spot, rules) in lifts {
++        let inside = Spot { place: lift, ..Spot::default() };
++        let under = people.iter().any(|body| {
++            let way = offset(world, &inside, body);
++            body.place != lift && way.x.abs() < 1.9 && way.z.abs() < 1.9 && (-2.2..-0.3).contains(&way.y)
++        });
++        let Some(mut place) = world.get_mut::<Place>(lift) else { continue };
++        if spot.at.y as f32 >= rules.high && place.velocity.y >= 0.0 {
++            place.velocity = Vec3::Y * -rules.speed;
++        } else if spot.at.y as f32 <= rules.low || under {
++            place.velocity = Vec3::Y * rules.speed;
++        }
+     }
+ }
+ 

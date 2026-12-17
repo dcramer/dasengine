@@ -1,0 +1,14 @@
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index 0b567e8..35284ce 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -28,7 +28,8 @@ component! {
+     }
+ 
+     /// Lift whoever holds the jump button, this much faster each second.
+-    pub struct Boots {
++    /// Their own browser has to know, because it guesses how they rise.
++    pub struct Boots: owner {
+         power: f32 = 16.0,
+     }
+ 

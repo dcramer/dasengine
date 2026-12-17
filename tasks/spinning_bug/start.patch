@@ -1,0 +1,13 @@
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..f1428ad 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -47,7 +47,7 @@ impl View for BlankView {
+         Input {
+             right: controls.axis("right", "left"),
+             ahead: controls.axis("ahead", "back"),
+-            look_left: std::mem::take(&mut self.left),
++            look_left: self.left,
+             look_up: std::mem::take(&mut self.up),
+             buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
+         }

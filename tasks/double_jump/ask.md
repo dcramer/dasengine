@@ -1,0 +1,1 @@
+In Blank, players can jump a second time while they are in the air, by letting go of Space and pressing it again. Only once until they are back on the ground. Holding Space does not do it. It has to feel instant in the browser and must not pull the player back.

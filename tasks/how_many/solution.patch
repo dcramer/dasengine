@@ -1,0 +1,98 @@
+diff --git a/games/blank/client/page/page.html b/games/blank/client/page/page.html
+index dd5e0af..fc82c01 100644
+--- a/games/blank/client/page/page.html
++++ b/games/blank/client/page/page.html
+@@ -1,6 +1,8 @@
+ <style>
+   .points { position: fixed; top: 16px; right: 20px; font-size: 28px; text-shadow: 0 1px 3px #000b; }
+   .help { position: fixed; bottom: 14px; left: 16px; text-shadow: 0 1px 3px #000b; pointer-events: none; }
++  .players { position: fixed; top: 16px; left: 20px; text-shadow: 0 1px 3px #000b; }
+ </style>
+ <div class="points" data-text="points"></div>
++<div class="players"><b data-text="players"></b> here</div>
+ <div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..e3bdede 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -1,6 +1,6 @@
+ //! What Blank looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
+ 
+-use blank_shared::{Blank, Gathered, Input, Points, button};
++use blank_shared::{Blank, Crowd, Gathered, Input, Points, button};
+ use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
+ use das_entity::{Entity, World};
+ use das_movement::{Legs, Walker, eyes_after};
+@@ -65,6 +65,9 @@ impl View for BlankView {
+     fn show(&mut self, session: &Session<Blank>, now: f64, _: &mut Scene, page: &mut Page) {
+         let world = &session.world;
+         page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
++        // The server counts, because a browser knows only who is near.
++        let players = world.only::<Crowd>().map_or(0, |crowd| world.get_or_default::<Crowd>(crowd).players);
++        page.set("players", players.to_string());
+         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+         for (spot, gathered) in session.happening::<Gathered>() {
+             let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..db9d759 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -1,11 +1,11 @@
+ //! What is true in Blank. Browsers never see this code, and cannot change anything but through their input.
+ 
+-use blank_shared::{Blank, Gathered, Orb, Points};
++use blank_shared::{Blank, Crowd, Gathered, Orb, Points};
+ use das_entity::{Entity, World};
+ use das_game::{Lamp, Shape};
+ use das_math::{DVec3, Random, Vec3};
+ use das_movement::{Legs, Walker};
+-use das_net::announce;
++use das_net::{Everywhere, announce};
+ use das_physics::{Collider, form, layer};
+ use das_place::{Place, Spot, offset};
+ use das_server::{Account, Rules};
+@@ -42,6 +42,7 @@ impl Rules for BlankRules {
+             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
+             solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
+         }
++        world.spawn((Crowd::default(), Everywhere {}));
+         for number in 0..ORBS {
+             place_orb(world, field, number as u64);
+         }
+@@ -65,6 +66,12 @@ impl Rules for BlankRules {
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+     fn tick(world: &mut World, _seconds: f32) {
+         gather(world);
++        let players = world.view::<&Walker>().count() as u32;
++        if let Some(crowd) = world.only::<Crowd>()
++            && world.get_or_default::<Crowd>(crowd).players != players
++        {
++            world.insert(crowd, Crowd { players });
++        }
+     }
+ }
+ 
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..c8f4fb8 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -26,6 +26,11 @@ component! {
+         points: u32 = 0,
+     }
+ 
++    /// How many are here. There is one, and everybody knows it.
++    pub struct Crowd: nearby {
++        players: u32 = 0,
++    }
++
+     /// Something that happens in a moment and is over: an orb was gathered here.
+     pub struct Gathered: nearby {
+         worth: u32 = 0,
+@@ -50,6 +55,7 @@ impl Game for Blank {
+         world.register::<Orb>();
+         world.register::<Points>();
+         world.register::<Gathered>();
++        world.register::<Crowd>();
+     }
+ 
+     /// What a player's own input does. It runs on the server, and in the player's browser as a guess, so that moving

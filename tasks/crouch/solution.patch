@@ -1,0 +1,55 @@
+diff --git a/games/blank/client/page/page.html b/games/blank/client/page/page.html
+index dd5e0af..4333141 100644
+--- a/games/blank/client/page/page.html
++++ b/games/blank/client/page/page.html
+@@ -3,4 +3,4 @@
+   .help { position: fixed; bottom: 14px; left: 16px; text-shadow: 0 1px 3px #000b; pointer-events: none; }
+ </style>
+ <div class="points" data-text="points"></div>
+-<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
++<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key crouch"></b> to crouch, <b data-text="key run"></b> to run. Gather the orbs.</div>
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..32976a1 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -17,6 +17,7 @@ const ACTIONS: &[Action] = &[
+     Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+     Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+     Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
++    Action { name: "crouch", says: "Crouch", keys: &["KeyC", "PadB"] },
+     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+ ];
+ 
+@@ -49,7 +50,11 @@ impl View for BlankView {
+             ahead: controls.axis("ahead", "back"),
+             look_left: std::mem::take(&mut self.left),
+             look_up: std::mem::take(&mut self.up),
+-            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
++            buttons: controls.buttons(&[
++                ("jump", button::JUMP),
++                ("run", button::RUN),
++                ("crouch", button::CROUCH),
++            ]),
+         }
+     }
+ 
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..9cea01a 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -35,6 +35,7 @@ component! {
+ pub mod button {
+     pub const JUMP: u32 = 1;
+     pub const RUN: u32 = 2;
++    pub const CROUCH: u32 = 4;
+ }
+ 
+ pub struct Blank;
+@@ -62,6 +63,7 @@ impl Game for Blank {
+             look_up: input.look_up,
+             jump: input.buttons & button::JUMP != 0,
+             run: input.buttons & button::RUN != 0,
++            crouch: input.buttons & button::CROUCH != 0,
+             ..Wish::default()
+         };
+         walk(world, player, &wish, seconds);

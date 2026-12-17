@@ -1,0 +1,200 @@
+diff --git a/games/blank/client/page/page.html b/games/blank/client/page/page.html
+index dd5e0af..529dfaf 100644
+--- a/games/blank/client/page/page.html
++++ b/games/blank/client/page/page.html
+@@ -3,4 +3,4 @@
+   .help { position: fixed; bottom: 14px; left: 16px; text-shadow: 0 1px 3px #000b; pointer-events: none; }
+ </style>
+ <div class="points" data-text="points"></div>
+-<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
++<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key push"></b> to push the ball, <b data-text="key run"></b> to run. Gather the orbs.</div>
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..0fd636c 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -17,6 +17,7 @@ const ACTIONS: &[Action] = &[
+     Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+     Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+     Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
++    Action { name: "push", says: "Push the ball", keys: &["KeyF", "PadX"] },
+     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+ ];
+ 
+@@ -49,7 +50,11 @@ impl View for BlankView {
+             ahead: controls.axis("ahead", "back"),
+             look_left: std::mem::take(&mut self.left),
+             look_up: std::mem::take(&mut self.up),
+-            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
++            buttons: controls.buttons(&[
++                ("jump", button::JUMP),
++                ("run", button::RUN),
++                ("push", button::PUSH),
++            ]),
+         }
+     }
+ 
+diff --git a/games/blank/server/Cargo.toml b/games/blank/server/Cargo.toml
+index d6f97de..767c740 100644
+--- a/games/blank/server/Cargo.toml
++++ b/games/blank/server/Cargo.toml
+@@ -9,6 +9,7 @@ publish.workspace = true
+ [dependencies]
+ blank_shared = { path = "../shared" }
+ das_entity.workspace = true
++das_forces.workspace = true
+ das_game.workspace = true
+ das_math.workspace = true
+ das_movement.workspace = true
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..88079e5 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -1,7 +1,8 @@
+ //! What is true in Blank. Browsers never see this code, and cannot change anything but through their input.
+ 
+-use blank_shared::{Blank, Gathered, Orb, Points};
++use blank_shared::{Ball, Blank, Gathered, Orb, Points, Pushes};
+ use das_entity::{Entity, World};
++use das_forces::{Mass, Moving, push};
+ use das_game::{Lamp, Shape};
+ use das_math::{DVec3, Random, Vec3};
+ use das_movement::{Legs, Walker};
+@@ -20,6 +21,11 @@ pub const GRASP: f32 = 1.1;
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+     pub struct Field {}
++
++    /// Seconds until this player can push again.
++    pub struct Tired {
++        left: f32 = 0.5,
++    }
+ }
+ 
+ pub struct BlankRules;
+@@ -30,6 +36,7 @@ impl Rules for BlankRules {
+     /// Fills the empty world.
+     fn start(world: &mut World) {
+         world.register::<Field>();
++        world.register::<Tired>();
+         // Everything is in some place, and the place says where down is.
+         let gravity = Vec3::new(0.0, -9.81, 0.0);
+         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+@@ -42,6 +49,18 @@ impl Rules for BlankRules {
+             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
+             solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
+         }
++        let size = Vec3::new(0.8, 0.8, 0.8);
++        let look = Shape { size, rounding: 0.4, color: Vec3::new(0.85, 0.2, 0.15), ..Shape::default() };
++        let round = Collider { size, form: form::BALL, ..Collider::default() };
++        let spot = Spot { at: DVec3::new(0.0, 0.4, -6.0), place: field, ..Spot::default() };
++        world.spawn((
++            spot,
++            round,
++            look,
++            Mass { kilograms: 5.0, ..Mass::default() },
++            Moving::default(),
++            Ball {},
++        ));
+         for number in 0..ORBS {
+             place_orb(world, field, number as u64);
+         }
+@@ -63,8 +82,38 @@ impl Rules for BlankRules {
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+-    fn tick(world: &mut World, _seconds: f32) {
++    fn tick(world: &mut World, seconds: f32) {
+         gather(world);
++        push_balls(world, seconds);
++        das_forces::step(world, seconds);
++    }
++}
++
++/// Whoever pushes moves every ball close in front of them, twice a second at most.
++fn push_balls(world: &mut World, seconds: f32) {
++    let tired: Vec<(Entity, f32)> =
++        world.view::<&Tired>().map(|(who, tired)| (who, tired.left - seconds)).collect();
++    for (who, left) in tired {
++        if left > 0.0 {
++            world.insert(who, Tired { left });
++        } else {
++            world.remove::<Tired>(who);
++        }
++    }
++    for Pushes(who) in world.hear::<Pushes>() {
++        let Some(body) = world.get::<Spot>(who).copied().filter(|_| !world.has::<Tired>(who)) else {
++            continue;
++        };
++        let balls: Vec<(Entity, Spot)> =
++            world.view::<(&Spot, &Ball)>().map(|(ball, (spot, _))| (ball, *spot)).collect();
++        for (ball, spot) in balls {
++            let way = offset(world, &body, &spot);
++            let ahead = body.turn.forward();
++            if way.length() < 2.5 && way.direction_or(ahead).dot(ahead) > 0.5 {
++                push(world, ball, spot.at, ahead * 30.0);
++                world.insert(who, Tired::default());
++            }
++        }
+     }
+ }
+ 
+diff --git a/games/blank/shared/Cargo.toml b/games/blank/shared/Cargo.toml
+index 4f3e31f..ce0c63b 100644
+--- a/games/blank/shared/Cargo.toml
++++ b/games/blank/shared/Cargo.toml
+@@ -8,6 +8,7 @@ publish.workspace = true
+ 
+ [dependencies]
+ das_entity.workspace = true
++das_forces.workspace = true
+ das_game.workspace = true
+ das_movement.workspace = true
+ das_physics.workspace = true
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..269549e 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -26,6 +26,9 @@ component! {
+         points: u32 = 0,
+     }
+ 
++    /// The ball that players push about.
++    pub struct Ball: nearby {}
++
+     /// Something that happens in a moment and is over: an orb was gathered here.
+     pub struct Gathered: nearby {
+         worth: u32 = 0,
+@@ -35,8 +38,12 @@ component! {
+ pub mod button {
+     pub const JUMP: u32 = 1;
+     pub const RUN: u32 = 2;
++    pub const PUSH: u32 = 4;
+ }
+ 
++/// A player pushes. Only the server hears it.
++pub struct Pushes(pub Entity);
++
+ pub struct Blank;
+ 
+ impl Game for Blank {
+@@ -47,9 +54,11 @@ impl Game for Blank {
+     fn register(world: &mut World) {
+         das_physics::register(world);
+         das_movement::register(world);
++        das_forces::register(world);
+         world.register::<Orb>();
+         world.register::<Points>();
+         world.register::<Gathered>();
++        world.register::<Ball>();
+     }
+ 
+     /// What a player's own input does. It runs on the server, and in the player's browser as a guess, so that moving
+@@ -65,5 +74,8 @@ impl Game for Blank {
+             ..Wish::default()
+         };
+         walk(world, player, &wish, seconds);
++        if input.buttons & button::PUSH != 0 {
++            world.tell(Pushes(player));
++        }
+     }
+ }

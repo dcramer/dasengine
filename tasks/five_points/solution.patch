@@ -1,0 +1,13 @@
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..5190a47 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -18,7 +18,7 @@ component! {
+ 
+     /// Something to gather. `nearby` sends it to every player close enough to see it.
+     pub struct Orb: nearby {
+-        worth: u32 = 1,
++        worth: u32 = 5,
+     }
+ 
+     /// What a player has. Everyone nearby may know. `owner` instead of `nearby` would tell only the player.

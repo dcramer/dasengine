@@ -9,6 +9,7 @@ mod play;
 mod quotes;
 mod review;
 mod start;
+mod tasks;
 mod trust;
 
 use std::{
@@ -51,6 +52,8 @@ cargo das check                         everything a change needs: rules, lints,
 cargo das check quick                   the same, but only tests of crates that changed, and no budgets
 cargo das review faster_ships            a page where a person judges a change: pictures, proof, and room for an answer.
                                         before: take the pictures before you change anything. said: what they answered
+cargo das tasks                         small fixed tasks for agents, with hidden tests. prove: is each one fair?
+                                        try all 'claude -p': let an agent do them, which costs what an agent costs
 cargo das faults                        plant each deliberate bug and make sure a test notices";
 
 fn main() -> ExitCode {
@@ -90,6 +93,7 @@ fn main() -> ExitCode {
         Some("import") => done(play::import(&root(), &args[1..])),
         Some("hear") => done(play::hear(&root(), &args[1..])),
         Some("review") => done(review::review(&root(), word(1, ""), word(2, ""))),
+        Some("tasks") => done(tasks::tasks(&root(), word(1, ""), word(2, ""), word(3, ""))),
         Some("art") => done(play::art(&root(), &args[1..])),
         _ => {
             println!("{USE}");

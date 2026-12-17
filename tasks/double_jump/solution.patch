@@ -1,0 +1,88 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..c920e8e 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -1,6 +1,6 @@
+ //! What is true in Blank. Browsers never see this code, and cannot change anything but through their input.
+ 
+-use blank_shared::{Blank, Gathered, Orb, Points};
++use blank_shared::{AirJump, Blank, Gathered, Orb, Points};
+ use das_entity::{Entity, World};
+ use das_game::{Lamp, Shape};
+ use das_math::{DVec3, Random, Vec3};
+@@ -59,7 +59,7 @@ impl Rules for BlankRules {
+         let shape = Shape { size, middle, rounding: legs.radius, color, ..Shape::default() };
+         let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
+         let spot = Spot { at, place: field, ..Spot::default() };
+-        world.spawn((spot, Walker::default(), legs, body, shape, Points::default()))
++        world.spawn((spot, Walker::default(), legs, body, shape, Points::default(), AirJump::default()))
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+diff --git a/games/blank/shared/Cargo.toml b/games/blank/shared/Cargo.toml
+index 4f3e31f..d095640 100644
+--- a/games/blank/shared/Cargo.toml
++++ b/games/blank/shared/Cargo.toml
+@@ -11,6 +11,7 @@ das_entity.workspace = true
+ das_game.workspace = true
+ das_movement.workspace = true
+ das_physics.workspace = true
++das_place.workspace = true
+ 
+ [lints]
+ workspace = true
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..ee5831e 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -2,7 +2,7 @@
+ 
+ use das_entity::{Entity, World, component};
+ use das_game::Game;
+-use das_movement::{Wish, walk};
++use das_movement::{Legs, Walker, Wish, walk};
+ 
+ component! {
+     /// What a player wants in one tick. This is all that a browser ever tells the server.
+@@ -26,6 +26,13 @@ component! {
+         points: u32 = 0,
+     }
+ 
++    /// The second jump, in the air. `predicted` because the browser guesses it, like all of a player's movement.
++    pub struct AirJump: nearby predicted {
++        used: bool = false,
++        /// Was the button down in the last tick? A jump needs a new press.
++        held: bool = false,
++    }
++
+     /// Something that happens in a moment and is over: an orb was gathered here.
+     pub struct Gathered: nearby {
+         worth: u32 = 0,
+@@ -50,6 +57,7 @@ impl Game for Blank {
+         world.register::<Orb>();
+         world.register::<Points>();
+         world.register::<Gathered>();
++        world.register::<AirJump>();
+     }
+ 
+     /// What a player's own input does. It runs on the server, and in the player's browser as a guess, so that moving
+@@ -64,6 +72,19 @@ impl Game for Blank {
+             run: input.buttons & button::RUN != 0,
+             ..Wish::default()
+         };
++        let before = world.get_or_default::<AirJump>(player);
++        let walker = world.get_or_default::<Walker>(player);
++        let in_air = walker.air_time > 0.0;
++        let mut now = AirJump { used: before.used && in_air, held: wish.jump };
++        if wish.jump && !before.held && in_air && !before.used {
++            now.used = true;
++            let up = world.get_or_default::<das_place::Spot>(player).turn.up();
++            let jump = world.get_or_default::<Legs>(player).jump;
++            if let Some(mut walker) = world.get_mut::<Walker>(player) {
++                walker.velocity = walker.velocity.along_plane(up) + up * jump;
++            }
++        }
++        world.insert(player, now);
+         walk(world, player, &wish, seconds);
+     }
+ }

@@ -1,0 +1,1 @@
+In Blank, players have boots that lift them for as long as they hold Space. But with a slow connection it feels terrible: the picture jumps up and down all the time while I rise. Without Space everything is smooth. Find out why, and fix the cause. The boots stay as strong as they are.

@@ -1,0 +1,120 @@
+diff --git a/games/blank/client/page/page.html b/games/blank/client/page/page.html
+index dd5e0af..891182d 100644
+--- a/games/blank/client/page/page.html
++++ b/games/blank/client/page/page.html
+@@ -1,6 +1,8 @@
+ <style>
+   .points { position: fixed; top: 16px; right: 20px; font-size: 28px; text-shadow: 0 1px 3px #000b; }
+   .help { position: fixed; bottom: 14px; left: 16px; text-shadow: 0 1px 3px #000b; pointer-events: none; }
++  .winner { position: fixed; top: 30%; width: 100%; text-align: center; font-size: 40px; text-shadow: 0 1px 3px #000b; }
+ </style>
+ <div class="points" data-text="points"></div>
++<div class="winner" data-text="winner"></div>
+ <div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..3db333e 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -1,6 +1,6 @@
+ //! What Blank looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
+ 
+-use blank_shared::{Blank, Gathered, Input, Points, button};
++use blank_shared::{Blank, Gathered, Input, Match, Points, button};
+ use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
+ use das_entity::{Entity, World};
+ use das_movement::{Legs, Walker, eyes_after};
+@@ -65,6 +65,14 @@ impl View for BlankView {
+     fn show(&mut self, session: &Session<Blank>, now: f64, _: &mut Scene, page: &mut Page) {
+         let world = &session.world;
+         page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
++        let winner =
++            world.only::<Match>().map_or(Entity::NONE, |found| world.get_or_default::<Match>(found).winner);
++        let says = match winner {
++            Entity::NONE => "",
++            winner if winner == session.me => "You won",
++            _ => "Somebody else won",
++        };
++        page.set("winner", says);
+         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+         for (spot, gathered) in session.happening::<Gathered>() {
+             let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..7f8033d 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -1,11 +1,11 @@
+ //! What is true in Blank. Browsers never see this code, and cannot change anything but through their input.
+ 
+-use blank_shared::{Blank, Gathered, Orb, Points};
++use blank_shared::{Blank, GOAL, Gathered, Match, Orb, Points};
+ use das_entity::{Entity, World};
+ use das_game::{Lamp, Shape};
+ use das_math::{DVec3, Random, Vec3};
+ use das_movement::{Legs, Walker};
+-use das_net::announce;
++use das_net::{Everywhere, announce};
+ use das_physics::{Collider, form, layer};
+ use das_place::{Place, Spot, offset};
+ use das_server::{Account, Rules};
+@@ -42,6 +42,7 @@ impl Rules for BlankRules {
+             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
+             solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
+         }
++        world.spawn((Match::default(), Everywhere {}));
+         for number in 0..ORBS {
+             place_orb(world, field, number as u64);
+         }
+@@ -65,6 +66,19 @@ impl Rules for BlankRules {
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+     fn tick(world: &mut World, _seconds: f32) {
+         gather(world);
++        find_winner(world);
++    }
++}
++
++/// Whoever has enough wins, and everyone begins again.
++fn find_winner(world: &mut World) {
++    let Some((winner, _)) = world.view::<&Points>().find(|(_, points)| points.points >= GOAL) else { return };
++    let players: Vec<Entity> = world.view::<&Points>().map(|(player, _)| player).collect();
++    for player in players {
++        world.insert(player, Points::default());
++    }
++    if let Some(found) = world.only::<Match>() {
++        world.insert(found, Match { winner });
+     }
+ }
+ 
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..472fde2 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -26,12 +26,21 @@ component! {
+         points: u32 = 0,
+     }
+ 
++    /// How the match stands. There is one, and everybody knows it.
++    pub struct Match: nearby {
++        /// Who won the last round. NONE before anybody did.
++        winner: Entity = Entity::NONE,
++    }
++
+     /// Something that happens in a moment and is over: an orb was gathered here.
+     pub struct Gathered: nearby {
+         worth: u32 = 0,
+     }
+ }
+ 
++/// Whoever has this many first wins.
++pub const GOAL: u32 = 3;
++
+ pub mod button {
+     pub const JUMP: u32 = 1;
+     pub const RUN: u32 = 2;
+@@ -50,6 +59,7 @@ impl Game for Blank {
+         world.register::<Orb>();
+         world.register::<Points>();
+         world.register::<Gathered>();
++        world.register::<Match>();
+     }
+ 
+     /// What a player's own input does. It runs on the server, and in the player's browser as a guess, so that moving

@@ -1,0 +1,61 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..838acb4 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -20,6 +20,11 @@ pub const GRASP: f32 = 1.1;
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+     pub struct Field {}
++
++    /// Someone who gathered an orb is quick for so many more seconds.
++    pub struct Quick {
++        left: f32 = 3.0,
++    }
+ }
+ 
+ pub struct BlankRules;
+@@ -30,6 +35,7 @@ impl Rules for BlankRules {
+     /// Fills the empty world.
+     fn start(world: &mut World) {
+         world.register::<Field>();
++        world.register::<Quick>();
+         // Everything is in some place, and the place says where down is.
+         let gravity = Vec3::new(0.0, -9.81, 0.0);
+         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+@@ -63,8 +69,27 @@ impl Rules for BlankRules {
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+-    fn tick(world: &mut World, _seconds: f32) {
++    fn tick(world: &mut World, seconds: f32) {
+         gather(world);
++        slow_down(world, seconds);
++    }
++}
++
++/// Ends being quick when its time is up.
++fn slow_down(world: &mut World, seconds: f32) {
++    let quick: Vec<(Entity, f32)> =
++        world.view::<&Quick>().map(|(who, quick)| (who, quick.left - seconds)).collect();
++    for (who, left) in quick {
++        let usual = Legs::default();
++        let much = if left > 0.0 { 2.0 } else { 1.0 };
++        if left > 0.0 {
++            world.insert(who, Quick { left });
++        } else {
++            world.remove::<Quick>(who);
++        }
++        let legs =
++            Legs { walk: usual.walk * much, run: usual.run * much, ..world.get_or_default::<Legs>(who) };
++        world.insert(who, legs);
+     }
+ }
+ 
+@@ -99,6 +124,7 @@ fn gather(world: &mut World) {
+         if let Some(mut points) = world.get_mut::<Points>(*player) {
+             points.points += worth;
+         }
++        world.insert(*player, Quick::default());
+         world.despawn(orb);
+         announce(world, spot, 40.0, Entity::NONE, Gathered { worth });
+         place_orb(world, spot.place, orb.to_bits());

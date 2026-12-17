@@ -1,0 +1,1 @@
+In Blank, whoever gathers an orb walks and runs twice as fast for 3 seconds. Another orb in that time starts the 3 seconds again. It has to feel right in the browser: the player must not be pulled back while quick.

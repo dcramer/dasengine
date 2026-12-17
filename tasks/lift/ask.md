@@ -1,0 +1,1 @@
+In Blank, there is a lift: a platform, 3 by 3 m, with its middle at x = 0, z = -12 in the field. It goes up and down by itself between the ground and 4 m, at 1 m a second. Players can step on it, ride and walk about on it, and it must look smooth in the browser.

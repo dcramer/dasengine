@@ -1,0 +1,1 @@
+In Blank, pressing V shows you from behind, from about 3 m away, with your own body in the picture. V again goes back to your eyes. The camera never goes through a wall. It must be possible to choose another key.

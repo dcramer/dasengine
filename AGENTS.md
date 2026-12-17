@@ -21,6 +21,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | The same for what you changed only, without speed | `cargo das check quick` |
 | Let a person judge a change | `cargo das review <name>`, see `docs/guides/reviews.md` |
 | Test the tests | `cargo das faults` |
+| Small tasks with hidden tests, to try agents | `cargo das tasks`, see `tasks/README.md` |
 | Format | `cargo fmt --all` |
 
 - If downloads fail, add `--offline`. The connection on this machine comes and goes.

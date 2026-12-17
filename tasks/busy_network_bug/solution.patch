@@ -1,0 +1,18 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 71e7f5f..34c7a1e 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -90,7 +90,12 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+ 
+ /// Keeps orbs at their height over the ground, wherever they were put.
+ fn float(world: &mut World) {
+-    world.each::<(&mut Spot, &Orb)>(|_, (mut spot, _)| spot.at.y = 0.9);
++    world.each::<(&mut Spot, &Orb)>(|_, (mut spot, _)| {
++        // Whatever is written counts as changed, and is sent to everyone.
++        if spot.at.y != 0.9 {
++            spot.at.y = 0.9;
++        }
++    });
+ }
+ 
+ /// Whoever touches an orb gets its points, and a new one appears somewhere else.

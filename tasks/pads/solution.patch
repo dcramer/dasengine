@@ -1,0 +1,82 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..b19d8c6 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -20,6 +20,16 @@ pub const GRASP: f32 = 1.1;
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+     pub struct Field {}
++
++    /// Brings whoever steps on it to the other one.
++    pub struct Pad {
++        other: Entity = Entity::NONE,
++    }
++
++    /// They came by this pad, and have to step off before it works again for them.
++    pub struct Came {
++        by: Entity = Entity::NONE,
++    }
+ }
+ 
+ pub struct BlankRules;
+@@ -30,6 +40,8 @@ impl Rules for BlankRules {
+     /// Fills the empty world.
+     fn start(world: &mut World) {
+         world.register::<Field>();
++        world.register::<Pad>();
++        world.register::<Came>();
+         // Everything is in some place, and the place says where down is.
+         let gravity = Vec3::new(0.0, -9.81, 0.0);
+         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+@@ -42,6 +54,17 @@ impl Rules for BlankRules {
+             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
+             solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
+         }
++        let pads = [-15.0, 15.0].map(|x| {
++            let look = Shape {
++                size: Vec3::new(2.0, 0.02, 2.0),
++                color: Vec3::new(0.2, 0.6, 1.0),
++                glow: 2.0,
++                ..Shape::default()
++            };
++            world.spawn((Spot { at: DVec3::new(x, 0.01, 0.0), place: field, ..Spot::default() }, look))
++        });
++        world.insert(pads[0], Pad { other: pads[1] });
++        world.insert(pads[1], Pad { other: pads[0] });
+         for number in 0..ORBS {
+             place_orb(world, field, number as u64);
+         }
+@@ -65,6 +88,33 @@ impl Rules for BlankRules {
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+     fn tick(world: &mut World, _seconds: f32) {
+         gather(world);
++        use_pads(world);
++    }
++}
++
++/// Moves whoever steps on a pad, once for each step.
++fn use_pads(world: &mut World) {
++    let pads: Vec<(Entity, Spot, Entity)> =
++        world.view::<(&Spot, &Pad)>().map(|(pad, (spot, to))| (pad, *spot, to.other)).collect();
++    let players: Vec<(Entity, Spot)> =
++        world.view::<(&Spot, &Points)>().map(|(who, (spot, _))| (who, *spot)).collect();
++    for (who, body) in players {
++        let on = pads.iter().find(|(_, pad, _)| {
++            let way = offset(world, pad, &body);
++            way.x.abs() < 1.0 && way.z.abs() < 1.0 && (-0.2..0.3).contains(&way.y)
++        });
++        let came = world.get::<Came>(who).map(|came| came.by);
++        match on {
++            None if came.is_some() => drop(world.remove::<Came>(who)),
++            Some((pad, _, other)) if came != Some(*pad) => {
++                let Some(to) = world.get::<Spot>(*other).map(|spot| spot.at) else { continue };
++                world.insert(who, Came { by: *other });
++                if let Some(mut spot) = world.get_mut::<Spot>(who) {
++                    spot.at = DVec3::new(to.x, 0.0, to.z);
++                }
++            }
++            _ => {}
++        }
+     }
+ }
+ 

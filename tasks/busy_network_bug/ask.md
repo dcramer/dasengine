@@ -1,0 +1,1 @@
+A server for Blank sends every player 6.6 kB a second, although nobody moves and nothing happens. It should be under 3 kB. Find out why, and fix the cause. Orbs still have to stay 0.9 m above the ground, also when somebody moves one with `cargo das edit`.

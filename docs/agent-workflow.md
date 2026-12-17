@@ -101,4 +101,6 @@ About 30 fixed tasks with automatic grading and hidden tests, starting with 20 a
 | Time and cost per solved task | The real price |
 | Your minutes per accepted change | The true limit |
 
+The first 20 are in [tasks](../tasks/README.md). `cargo das tasks try` runs them with any agent.
+
 Every idea on this page can be switched off and compared. What does not help is removed.

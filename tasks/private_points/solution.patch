@@ -1,0 +1,15 @@
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..bb9cb16 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -21,8 +21,8 @@ component! {
+         worth: u32 = 1,
+     }
+ 
+-    /// What a player has. Everyone nearby may know. `owner` instead of `nearby` would tell only the player.
+-    pub struct Points: nearby {
++    /// What a player has. Only they are told.
++    pub struct Points: owner {
+         points: u32 = 0,
+     }
+ 

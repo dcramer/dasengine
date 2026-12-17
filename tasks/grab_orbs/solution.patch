@@ -1,0 +1,115 @@
+diff --git a/games/blank/client/page/page.html b/games/blank/client/page/page.html
+index dd5e0af..05bbaa5 100644
+--- a/games/blank/client/page/page.html
++++ b/games/blank/client/page/page.html
+@@ -3,4 +3,4 @@
+   .help { position: fixed; bottom: 14px; left: 16px; text-shadow: 0 1px 3px #000b; pointer-events: none; }
+ </style>
+ <div class="points" data-text="points"></div>
+-<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
++<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key grab"></b> to take an orb from afar, <b data-text="key run"></b> to run. Gather the orbs.</div>
+diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
+index 07178ae..24b2abd 100644
+--- a/games/blank/client/src/lib.rs
++++ b/games/blank/client/src/lib.rs
+@@ -17,6 +17,7 @@ const ACTIONS: &[Action] = &[
+     Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+     Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+     Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
++    Action { name: "grab", says: "Take an orb", keys: &["KeyE", "PadX"] },
+     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+ ];
+ 
+@@ -49,7 +50,11 @@ impl View for BlankView {
+             ahead: controls.axis("ahead", "back"),
+             look_left: std::mem::take(&mut self.left),
+             look_up: std::mem::take(&mut self.up),
+-            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]),
++            buttons: controls.buttons(&[
++                ("jump", button::JUMP),
++                ("run", button::RUN),
++                ("grab", button::GRAB),
++            ]),
+         }
+     }
+ 
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..8bee64e 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -1,10 +1,10 @@
+ //! What is true in Blank. Browsers never see this code, and cannot change anything but through their input.
+ 
+-use blank_shared::{Blank, Gathered, Orb, Points};
++use blank_shared::{Blank, Gathered, Grabs, Orb, Points};
+ use das_entity::{Entity, World};
+ use das_game::{Lamp, Shape};
+ use das_math::{DVec3, Random, Vec3};
+-use das_movement::{Legs, Walker};
++use das_movement::{Legs, Walker, eyes};
+ use das_net::announce;
+ use das_physics::{Collider, form, layer};
+ use das_place::{Place, Spot, offset};
+@@ -16,6 +16,8 @@ pub const FIELD: f32 = 20.0;
+ pub const ORBS: usize = 12;
+ /// Closer than this and an orb is gathered.
+ pub const GRASP: f32 = 1.1;
++/// Metres from the eyes at which an orb can be taken by looking at it.
++pub const ARM: f32 = 5.0;
+ 
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+@@ -87,15 +89,26 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+     world.spawn((Spot { at, place: field, ..Spot::default() }, look, light, Orb::default()));
+ }
+ 
++/// Is it close, and within about 11 degrees of where they look?
++fn looks_at(world: &World, who: Entity, what: &Spot) -> bool {
++    let Some(body) = world.get::<Spot>(who) else { return false };
++    let eyes = eyes(body, &world.get_or_default::<Walker>(who), &world.get_or_default::<Legs>(who));
++    let way = offset(world, &eyes, what);
++    way.length() < ARM && eyes.turn.forward().dot(way.direction_or(Vec3::Y)) > 0.98
++}
++
+ /// Whoever touches an orb gets its points, and a new one appears somewhere else.
+ fn gather(world: &mut World) {
+     let mut orbs = Vec::new();
+     world.each::<(&Spot, &Orb)>(|orb, (spot, value)| orbs.push((orb, *spot, value.worth)));
++    let grabs: Vec<Entity> = world.hear::<Grabs>().into_iter().map(|grabs| grabs.0).collect();
+     let mut players = Vec::new();
+     world.each::<(&Spot, &Points)>(|player, (spot, _)| players.push((player, *spot)));
+     for (orb, spot, worth) in orbs {
+         let near = |body: &Spot| offset(world, body, &spot).length() < GRASP;
+-        let Some((player, _)) = players.iter().find(|(_, body)| near(body)) else { continue };
++        let takes =
++            |who: Entity, body: &Spot| near(body) || (grabs.contains(&who) && looks_at(world, who, &spot));
++        let Some((player, _)) = players.iter().find(|(who, body)| takes(*who, body)) else { continue };
+         if let Some(mut points) = world.get_mut::<Points>(*player) {
+             points.points += worth;
+         }
+diff --git a/games/blank/shared/src/lib.rs b/games/blank/shared/src/lib.rs
+index f59b3f6..7de2bc5 100644
+--- a/games/blank/shared/src/lib.rs
++++ b/games/blank/shared/src/lib.rs
+@@ -35,8 +35,12 @@ component! {
+ pub mod button {
+     pub const JUMP: u32 = 1;
+     pub const RUN: u32 = 2;
++    pub const GRAB: u32 = 4;
+ }
+ 
++/// A player wants to take what is in front of them. Only the server hears it.
++pub struct Grabs(pub Entity);
++
+ pub struct Blank;
+ 
+ impl Game for Blank {
+@@ -65,5 +69,8 @@ impl Game for Blank {
+             ..Wish::default()
+         };
+         walk(world, player, &wish, seconds);
++        if input.buttons & button::GRAB != 0 {
++            world.tell(Grabs(player));
++        }
+     }
+ }

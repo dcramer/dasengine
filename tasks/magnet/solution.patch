@@ -1,0 +1,48 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index 5a152b8..5048b95 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -16,6 +16,9 @@ pub const FIELD: f32 = 20.0;
+ pub const ORBS: usize = 12;
+ /// Closer than this and an orb is gathered.
+ pub const GRASP: f32 = 1.1;
++/// Orbs closer than this come to the nearest player, this many metres a second.
++pub const DRAWS: f32 = 3.0;
++pub const DRAWN: f32 = 2.0;
+ 
+ das_entity::component! {
+     /// Where players start. Without a word after its name, a component never leaves the server.
+@@ -63,7 +66,8 @@ impl Rules for BlankRules {
+     }
+ 
+     /// Everything that happens in one tick, after the players have moved. 60 times a second.
+-    fn tick(world: &mut World, _seconds: f32) {
++    fn tick(world: &mut World, seconds: f32) {
++        draw(world, seconds);
+         gather(world);
+     }
+ }
+@@ -87,6 +91,23 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+     world.spawn((Spot { at, place: field, ..Spot::default() }, look, light, Orb::default()));
+ }
+ 
++/// Orbs float to whoever is nearest.
++fn draw(world: &mut World, seconds: f32) {
++    let players: Vec<Spot> = world.view::<(&Spot, &Points)>().map(|(_, (spot, _))| *spot).collect();
++    let orbs: Vec<(Entity, Spot)> =
++        world.view::<(&Spot, &Orb)>().map(|(orb, (spot, _))| (orb, *spot)).collect();
++    for (orb, spot) in orbs {
++        // To the middle of the body, not to the feet.
++        let ways = players.iter().map(|body| offset(world, &spot, body) + body.turn.up() * 0.9);
++        let Some(way) = ways.min_by(|a, b| a.length().total_cmp(&b.length())) else { return };
++        if way.length() < DRAWS
++            && let Some(mut spot) = world.get_mut::<Spot>(orb)
++        {
++            spot.at += (way.direction_or(Vec3::Y) * (DRAWN * seconds).min(way.length())).wide();
++        }
++    }
++}
++
+ /// Whoever touches an orb gets its points, and a new one appears somewhere else.
+ fn gather(world: &mut World) {
+     let mut orbs = Vec::new();

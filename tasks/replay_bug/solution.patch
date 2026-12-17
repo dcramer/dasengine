@@ -1,0 +1,21 @@
+diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
+index b720159..5a152b8 100644
+--- a/games/blank/server/src/lib.rs
++++ b/games/blank/server/src/lib.rs
+@@ -74,13 +74,10 @@ fn solid(world: &mut World, place: Entity, at: Vec3, size: Vec3, look: Shape) {
+     world.spawn((spot, Collider { size, ..Collider::default() }, Shape { size, ..look }));
+ }
+ 
+-/// `number` makes two orbs of the same tick land in different places. Each match is
+-/// different.
++/// `number` makes two orbs of the same tick land in different places. The same tick and number always give the same
++/// place, so a replay shows the same match.
+ fn place_orb(world: &mut World, field: Entity, number: u64) {
+-    let clock = std::time::SystemTime::now()
+-        .duration_since(std::time::UNIX_EPOCH)
+-        .map_or(0, |time| time.subsec_nanos());
+-    let mut random = Random::for_each_of(2, u64::from(clock), number);
++    let mut random = Random::for_each_of(2, u64::from(world.tick), number);
+     let mut within = || f64::from(random.between(1.0 - FIELD, FIELD - 1.0));
+     let at = DVec3::new(within(), 0.9, within());
+     let color = Vec3::new(1.0, 0.72, 0.3);

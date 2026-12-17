@@ -1,0 +1,1 @@
+`cargo das time back 5` and then `cargo das time run` in Blank does not show the same match again: the orbs come back in other places than the first time. Everything has to come out the same when it is played again. Find out why, and fix the cause.
