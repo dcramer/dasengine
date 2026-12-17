@@ -29,6 +29,7 @@ web-sys = { workspace = true, features = [
     "EventTarget", "GainNode", "Gamepad", "GamepadButton", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "HtmlTemplateElement",
     "KeyboardEvent", "Location", "MessageEvent", "MouseEvent", "Navigator", "Node", "NodeList", "OffscreenCanvas", "PannerNode",
     "PanningModelType", "Performance", "PointerEvent", "ReadableStream", "ReadableStreamDefaultReader", "Request", "RequestInit", "Response", "Storage", "WebSocket", "WheelEvent",
+    "WritableStream", "WritableStreamDefaultWriter",
     "Window", "Worker", "WorkerGlobalScope", "WorkerLocation", "WorkerNavigator", "WorkerOptions", "WorkerType", "console",
 ] }
 

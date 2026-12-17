@@ -5,6 +5,7 @@ use std::{
     ffi::{OsStr, OsString},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
+    net::{IpAddr, Ipv4Addr, UdpSocket},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     sync::{
@@ -108,9 +109,24 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
     Ok((root.join(format!("target/release/{game}_server")), web))
 }
 
+/// Where a browser on this computer reaches us by UDP. Windows passes `localhost` on to Linux for TCP only, but it can reach
+/// the address that Linux has inside of this computer.
+fn quick_at() -> IpAddr {
+    let home = IpAddr::from(Ipv4Addr::LOCALHOST);
+    let windows = fs::read_to_string("/proc/version").is_ok_and(|text| text.contains("microsoft"));
+    // This sends nothing. It only asks which of our addresses would be used to go out.
+    let ours = || {
+        let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
+        socket.connect("192.0.2.1:9").ok()?;
+        Some(socket.local_addr().ok()?.ip())
+    };
+    if windows { ours().unwrap_or(home) } else { home }
+}
+
 fn serve(server: &Path, web: &Path, port: u16, reports: &Path, more: &[&OsStr]) -> Result<Child, String> {
     Command::new(server)
-        .args(["--address", &format!("127.0.0.1:{port}"), "--tools", "--files"])
+        .args(["--address", &format!("127.0.0.1:{port}"), "--tools"])
+        .args(["--quick", &format!("{}:{port}", quick_at()), "--files"])
         .arg(web)
         .arg("--reports")
         .arg(reports)

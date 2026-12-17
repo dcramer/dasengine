@@ -1,5 +1,5 @@
 //! The server's side of a WebSocket (RFC 6455): just enough for a browser, with limits.
-//! It is the fallback for browsers and networks without WebTransport.
+//! It is the fallback for browsers and networks without WebTransport, which `das_server` offers beside it.
 
 use std::io::{self, Read, Write};
 

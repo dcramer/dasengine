@@ -19,7 +19,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 ## By milestone
 | # | Works | Missing |
 |---|---|---|
-| **0** Foundation | Entities, sync, prediction, places, pause and step back, agent commands, planted bugs | Firefox. The [20 agent tasks](../tasks/README.md) are there, but no agent has done them yet |
+| **0** Foundation | Entities, sync, prediction, connections where a [lost packet holds nothing up](guides/run-a-server.md#no-waiting-for-lost-packets), places, pause and step back, agent commands, planted bugs | Firefox. The [20 agent tasks](../tasks/README.md) are there, but no agent has done them yet |
 | **1a** Movement | Walk, jump, stairs, walls and ceilings, floating, swimming, inside moving ships, riding | Nothing known |
 | **1b** Fighting | Fair hits, projectiles, explosions, bots, paths, menus, and a check of the whole map: what nobody can reach, how far each walk is, who sees too far (`cargo das ask map`), and why somebody did something, also as a page (`/why`). A [page to judge a change](guides/reviews.md) with pictures, proof and room for an answer | Outside players |
 | **1c** Motion and sound | Planted feet, clips, limp bodies, [cloth](guides/looks-and-sound.md) that hangs, blows and folds, faces that look at you, blink, speak and show moods (one so far, the keeper in Farreach), sounds as text that follow how things really sound (struck, falling, blasts, throats) with several takes, echoes that fit the room, walls that muffle, sound that comes through doorways, late and dull far sounds, a page to listen to them, music as a score that follows how tense the game is, captions, other languages (names of keys stay English) | Motion matching. Nobody has judged the sound or the music by ear |

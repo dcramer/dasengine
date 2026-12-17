@@ -50,6 +50,13 @@ libm = "0.2.16"
 # Public domain. A world on disk is no place for our own first try.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
 flate2 = "1.1.11"
+quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+ring = "0.17.14"
+time = { version = "0.3.55", default-features = false, features = ["std"] }
+tokio = { version = "1.54", default-features = false, features = ["macros", "rt", "net", "sync", "time"] }
+url = "2.5"
+web-transport-proto = "0.7.0"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "1"

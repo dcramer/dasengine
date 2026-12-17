@@ -24,6 +24,7 @@ fn server_program() {
         address: fs::read_to_string(folder.join("address")).unwrap(),
         files: folder.clone(),
         reports: None,
+        quick: None,
         tools: true,
         names: Vec::new(),
         keep: keeps.then(|| folder.join("test.world")),

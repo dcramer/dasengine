@@ -7,6 +7,7 @@ use crate::{
     host::{Goodbyes, Host, Rules},
     link::{Link, OtherEnd, link},
     neighbours::{self, MOST_BYTES, Neighbour, Parcel, Silence, bring, is_there, same},
+    quick::{Asked, Door, Listener, Quick},
     stop,
     tools::Tools,
     travel::{Answer, Here},
@@ -26,7 +27,7 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicU8, Ordering},
-        mpsc::{Receiver, RecvTimeoutError, Sender, channel},
+        mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel},
     },
     thread::{self, JoinHandle},
     time::{Duration, Instant},
@@ -39,6 +40,8 @@ pub struct Settings {
     pub address: String,
     /// The folder with the page.
     pub files: PathBuf,
+    /// Where players also come in by WebTransport, which does not wait for lost packets.
+    pub quick: Option<Quick>,
     /// Test pages may leave their pictures and numbers here.
     pub reports: Option<PathBuf>,
     /// Lets programs on this computer look at the world and change it, and remembers the last minutes. For
@@ -133,6 +136,10 @@ pub fn serve<R: Rules>(settings: Settings) -> io::Result<()> {
     let (arrive, arrivals) = channel();
     worlds.hall().start(seconds(), |_| arrive);
     let files = Arc::new(Files::new(&settings.files));
+    let side_door = SideDoor { worlds: worlds.clone(), files: files.clone(), tools: settings.tools };
+    if let Some(quick) = settings.quick.clone() {
+        worlds.quick.clone().listen(quick, Arc::new(side_door)).map_err(io::Error::other)?;
+    }
     let (entry, keep) = (worlds.clone(), settings.keep.clone());
     thread::Builder::new().name("web".to_owned()).spawn(move || {
         loop {
@@ -186,6 +193,7 @@ fn lock<T>(what: &Mutex<T>) -> MutexGuard<'_, T> {
 /// Every world of this server, and how to begin another.
 struct Worlds {
     people: People,
+    quick: Arc<Listener>,
     hall: Mutex<Hall<Sender<Arrival>>>,
     threads: Mutex<Vec<JoinHandle<()>>>,
     begin: fn(&Arc<Self>, u32) -> Sender<Arrival>,
@@ -212,6 +220,7 @@ impl Worlds {
         let seed = RandomState::new().build_hasher().finish();
         Arc::new(Self {
             busy: AtomicU8::new(0),
+            quick: Arc::new(Listener::new(RandomState::new().build_hasher().finish())),
             people,
             hall: Mutex::new(Hall::new(settings.worlds.max(1), R::MOST_PLAYERS, seed)),
             threads: Mutex::default(),
@@ -792,7 +801,7 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
         // Whoever came from a neighbour still has the page of that one.
         let origin = request.origin.as_deref();
         let same_site = is_same_site(origin, &request.host)
-            || request.path == "/play"
+            || ["/play", "/quick"].contains(&request.path.as_str())
                 && worlds.neighbours.iter().any(|other| is_same_site(origin, &other.public));
         // No web page can send this header here without asking first, and we never answer yes.
         if settings.tools && request.posts && request.from_tool && request.path == "/command" {
@@ -831,6 +840,16 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             // Names of people are in it. It has no scripts, so nothing in it may run either.
             let more = "Cache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n";
             send(reader.get_mut(), "200 OK", "text/html; charset=utf-8", more, page.as_bytes())?;
+            continue;
+        }
+        if request.path == "/quick" {
+            // Whoever can read this is our own page. A page asks for its own site without saying where it is from.
+            let origin = request.origin.filter(|_| same_site);
+            let more = origin
+                .map_or_else(String::new, |origin| format!("Access-Control-Allow-Origin: {origin}\r\n"));
+            let more = format!("Cache-Control: no-store\r\n{more}");
+            let way = worlds.quick.describe().unwrap_or_default();
+            send(reader.get_mut(), "200 OK", "text/plain", &more, way.as_bytes())?;
             continue;
         }
         if request.path == "/play" {
@@ -915,39 +934,20 @@ fn play(
     if worlds.leaving() {
         return Ok(());
     }
-    // Who it is decides the world.
     let Some(hello) = websocket::read(&mut both)? else { return Ok(()) };
-    let Ok(FromPlayer::Hello { key, .. }) = FromPlayer::from_bytes(&hello) else { return Ok(()) };
+    let say = |message: Vec<u8>| lock(&writer).write_message(&message);
     // Only now: closing a connection with something unread would lose the answer.
-    if old {
-        return websocket::write(&mut both, &ToPlayer::Outdated.to_bytes());
-    }
-    let who = Account::of(&key);
-    let known = worlds.people.of(who.0).filter(|_| !who.is_guest());
-    let skill = known.map_or_else(Skill::default, |[guess, unsure]| Skill { guess, unsure });
-    let way =
-        worlds.hall().enter((who, skill), invitation, seconds(), |number| (worlds.begin)(worlds, number));
-    let ticket = invitation;
-    let Way { world: number, door, invitation } = match way {
-        Ok(way) => way,
-        Err(why) => return websocket::write(&mut both, &ToPlayer::Refused(why).to_bytes()),
+    let Some((_stay, OtherEnd { from, to })) = admit(worlds, hello, invitation, old, &say) else {
+        return Ok(());
     };
-    let _stay = Stay { worlds, number, who };
-    let ticket = ticket.to_owned();
-    if worlds.several {
-        websocket::write(&mut both, &ToPlayer::Invitation(invitation).to_bytes())?;
-    }
-    let (server, OtherEnd { from, to }) = link();
-    to.send(hello).map_err(|_| io::ErrorKind::BrokenPipe)?;
-    door.send(Arrival::Player(server, skill, ticket)).map_err(|_| io::ErrorKind::BrokenPipe)?;
+    let writer = writer.clone();
     thread::Builder::new().name("writer".to_owned()).stack_size(64 * 1024).spawn(move || {
         for message in from {
-            let mut stream = writer.lock().expect("the other thread does not panic");
-            if websocket::write(&mut *stream, &message).is_err() {
+            if !lock(&writer).write_message(&message) {
                 break;
             }
         }
-        let _ = writer.lock().map(|stream| stream.shutdown(std::net::Shutdown::Both));
+        let _ = lock(&writer).shutdown(std::net::Shutdown::Both);
     })?;
     while let Some(message) = websocket::read(&mut both)? {
         if to.send(message).is_err() {
@@ -955,6 +955,86 @@ fn play(
         }
     }
     Ok(())
+}
+
+trait WriteMessage {
+    /// False when it is gone.
+    fn write_message(&mut self, message: &[u8]) -> bool;
+}
+
+impl WriteMessage for TcpStream {
+    fn write_message(&mut self, message: &[u8]) -> bool {
+        websocket::write(self, message).is_ok()
+    }
+}
+
+/// Lets somebody into a world, however they are connected. `None` if they cannot come in, and then they were told why.
+fn admit<'a>(
+    worlds: &'a Arc<Worlds>,
+    hello: Vec<u8>,
+    invitation: &str,
+    old: bool,
+    say: &dyn Fn(Vec<u8>) -> bool,
+) -> Option<(Stay<'a>, OtherEnd)> {
+    // Who it is decides the world.
+    let Ok(FromPlayer::Hello { key, .. }) = FromPlayer::from_bytes(&hello) else { return None };
+    if old {
+        say(ToPlayer::Outdated.to_bytes());
+        return None;
+    }
+    let who = Account::of(&key);
+    let known = worlds.people.of(who.0).filter(|_| !who.is_guest());
+    let skill = known.map_or_else(Skill::default, |[guess, unsure]| Skill { guess, unsure });
+    let way =
+        worlds.hall().enter((who, skill), invitation, seconds(), |number| (worlds.begin)(worlds, number));
+    let ticket = invitation.to_owned();
+    let Way { world: number, door, invitation } = match way {
+        Ok(way) => way,
+        Err(why) => {
+            say(ToPlayer::Refused(why).to_bytes());
+            return None;
+        }
+    };
+    let stay = Stay { worlds, number, who };
+    if worlds.several && !say(ToPlayer::Invitation(invitation).to_bytes()) {
+        return None;
+    }
+    let (server, other) = link();
+    other.to.send(hello).ok()?;
+    door.send(Arrival::Player(server, skill, ticket)).ok()?;
+    Some((stay, other))
+}
+
+/// Where people come in who are not connected by a WebSocket.
+struct SideDoor {
+    worlds: Arc<Worlds>,
+    files: Arc<Files>,
+    tools: bool,
+}
+
+impl Door for SideDoor {
+    fn come(
+        &self,
+        asked: Asked,
+        hello: Vec<u8>,
+        say: &dyn Fn(Vec<u8>) -> bool,
+        meet: &dyn Fn(SyncSender<Vec<u8>>),
+    ) {
+        if self.worlds.leaving() {
+            return;
+        }
+        let old = self.tools && !asked.page.is_empty() && !self.files.is_of(&asked.page);
+        let Some((_stay, OtherEnd { from, to })) = admit(&self.worlds, hello, &asked.invitation, old, say)
+        else {
+            return;
+        };
+        meet(to);
+        for message in from {
+            if !say(message) {
+                break;
+            }
+        }
+    }
 }
 
 /// Reads through the buffer and writes past it.
@@ -984,6 +1064,7 @@ pub fn main<R: Rules>() {
     let mut settings = Settings {
         address: "127.0.0.1:7000".to_owned(),
         files: PathBuf::from("web"),
+        quick: None,
         reports: None,
         tools: false,
         names: Vec::new(),
@@ -995,6 +1076,7 @@ pub fn main<R: Rules>() {
         secret: String::new(),
         finish: 1800.0,
     };
+    let (mut certificate, mut key) = (None, None);
     let mut words = std::env::args().skip(1);
     while let Some(word) = words.next() {
         if word == "--tools" {
@@ -1007,6 +1089,9 @@ pub fn main<R: Rules>() {
         let Some(value) = words.next() else { return complain(&format!("{word} needs a value")) };
         match word.as_str() {
             "--address" => settings.address = value,
+            "--quick" => settings.quick = Some(Quick { address: value, certificate: None }),
+            "--certificate" => certificate = Some(PathBuf::from(value)),
+            "--key" => key = Some(PathBuf::from(value)),
             "--files" => settings.files = value.into(),
             "--reports" => settings.reports = Some(value.into()),
             "--name" => settings.names.push(value),
@@ -1035,6 +1120,11 @@ pub fn main<R: Rules>() {
             _ => return complain(&format!("there is no setting {word}")),
         }
     }
+    match (&mut settings.quick, certificate, key) {
+        (_, None, None) => {}
+        (Some(quick), Some(certificate), Some(key)) => quick.certificate = Some((certificate, key)),
+        _ => return complain("--certificate, --key and --quick 0.0.0.0:443 belong together"),
+    }
     if let Err(error) = serve::<R>(settings) {
         complain(&error.to_string());
     }
@@ -1042,7 +1132,7 @@ pub fn main<R: Rules>() {
 
 fn complain(problem: &str) {
     eprintln!(
-        "{problem}\nSettings: --address 127.0.0.1:7000 --files web --reports folder --name example.com --keep file.world --people file.people --worlds 4 --finish 1800 --tools\nFor one world over several servers: --here sol --neighbour vega=10.0.0.2:7000,vega.example.com --secret file\nTo update: put the new program in place of this one, and send this one the signal HUP. The players stay.\n--replay file plays a recording again, and says where it first differs"
+        "{problem}\nSettings: --address 127.0.0.1:7000 --files web --quick 0.0.0.0:443 --certificate chain.pem --key key.pem --reports folder --name example.com --keep file.world --people file.people --worlds 4 --finish 1800 --tools\nFor one world over several servers: --here sol --neighbour vega=10.0.0.2:7000,vega.example.com --secret file\nTo update: put the new program in place of this one, and send this one the signal HUP. The players stay.\n--replay file plays a recording again, and says where it first differs"
     );
     std::process::exit(1);
 }

@@ -15,9 +15,18 @@ das_net.workspace = true
 das_place.workspace = true
 # Browsers unpack this themselves. MIT or Apache-2.0.
 flate2.workspace = true
+# WebTransport for players: the network, encryption, and certificates for this computer. MIT, Apache-2.0 or ISC.
+quinn.workspace = true
+rcgen.workspace = true
+ring.workspace = true
+time.workspace = true
+tokio.workspace = true
+web-transport-proto.workspace = true
 
 [dev-dependencies]
 das_client.workspace = true
+rcgen = { workspace = true, features = ["pem"] }
+url.workspace = true
 
 [lints]
 workspace = true

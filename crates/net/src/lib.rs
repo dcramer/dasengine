@@ -13,6 +13,7 @@ mod codec;
 mod message;
 mod name;
 mod nearby;
+mod parts;
 mod receiver;
 mod viewer;
 #[cfg(not(target_arch = "wasm32"))]
@@ -28,6 +29,7 @@ pub use codec::{
 pub use message::{FromPlayer, Key, MOST_INPUTS, ToPlayer, protocol};
 pub use name::{name_from, name_of};
 pub use nearby::Nearby;
+pub use parts::{Parts, split};
 pub use receiver::{Receiver, Update};
 pub use viewer::{Sent, Used, Viewer};
 

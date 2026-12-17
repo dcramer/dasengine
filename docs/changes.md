@@ -17,6 +17,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_ground::Pool`: has a `floor`, 0 on the open ground. Code that makes one writes `..Pool::default()`.
 - `das_ground::Shell::pools` and `das_ground::Shell::pool_level`: a column has a fourth number, the floor that the water stands on, because it can stand in caves too. It is 0 on the open ground. Pass it on from one to the other.
 - `das_ground_view::spray`: takes the `Shell` and not its `Field`, because nothing falls below a dam. Write `spray(shell, ..)` for `spray(shell.field(), ..)`.
+- `das_server::Settings`: has `quick`, where players come in by WebTransport. Write `quick: None` for only WebSockets. `das_server::main` reads it from `--quick`.
 - `das_render::Scene`: has `dry_holes`, where the surface of the sea is not. `das_ground_view` fills it in. `Scene::empty` has none.
 - `das_ground`: a hole that somebody digs below the level of the sea stays dry until water runs in, also in worlds that were saved before. Bases that were meant to be flooded need a way to the sea.
 - `das_stories::Part`: has `feels`, the words after `feels` in the text. Games that read stories do nothing.

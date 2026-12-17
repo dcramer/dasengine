@@ -108,6 +108,11 @@ impl FromPlayer {
         out
     }
 
+    /// Whether this message is of a kind that comes again and again, so that a lost one does no harm.
+    pub fn may_be_lost(bytes: &[u8]) -> bool {
+        matches!(bytes.first(), Some(1 | 2))
+    }
+
     /// Reads a message from a browser that may be broken or hostile.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let mut reader = Reader::new(bytes);
@@ -133,6 +138,11 @@ impl FromPlayer {
 }
 
 impl ToPlayer {
+    /// Whether this message is an [`Update`](Self::Update). A lost one does no harm: what was in it is sent again.
+    pub fn is_update(bytes: &[u8]) -> bool {
+        bytes.first() == Some(&1)
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {

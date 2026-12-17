@@ -329,3 +329,52 @@ fn a_new_owner_gets_exact_numbers() {
     assert_eq!(p.c.get::<OwnedBy>(e).unwrap().player, p.me);
     assert_eq!(p.c.get::<Spot>(e), p.s.get::<Spot>(e), "the owner's numbers must be exact");
 }
+
+#[test]
+fn long_messages_survive_a_network_that_mixes_and_loses() {
+    let mut random = das_math::Random::new(9);
+    let mut parts = Parts::default();
+    let (mut whole, mut torn) = (0, 0);
+    // Numbers start over on the way.
+    for start in 0..400_u16 {
+        let mut pieces = Vec::new();
+        let messages: Vec<Vec<u8>> =
+            (0..3).map(|i| (0..start * 9 + i).map(|n| (n * 7 + i) as u8).collect()).collect();
+        for (i, message) in messages.iter().enumerate() {
+            let number = (start * 3 + i as u16).wrapping_sub(500);
+            let some = split(number, message, 1000).unwrap();
+            assert!(some.iter().all(|piece| piece.len() <= 1000));
+            let lost = random.below(4) == 0;
+            torn += usize::from(lost);
+            pieces.extend(some.iter().skip(usize::from(lost)).cloned());
+            // Some come twice.
+            pieces.push(some[some.len() - 1].clone());
+            if lost && some.len() == 1 {
+                pieces.pop();
+            }
+        }
+        for i in (1..pieces.len()).rev() {
+            pieces.swap(i, random.below(i as u32 + 1) as usize);
+        }
+        for piece in pieces {
+            if let Some(message) = parts.take(&piece).unwrap() {
+                assert!(messages.contains(&message), "{} bytes that nobody sent", message.len());
+                whole += 1;
+            }
+        }
+    }
+    assert_eq!(whole, 1200 - torn, "each arrives once, unless a piece of it was lost");
+    assert!(torn > 200);
+}
+
+#[test]
+fn pieces_that_make_no_sense_are_refused() {
+    let mut parts = Parts::default();
+    for bad in [&[][..], &[1, 0, 0], &[1, 0, 3, 3], &[1, 0, 0, 0]] {
+        assert!(parts.take(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(parts.take(&[1, 0, 0, 2, 5]), Ok(None));
+    assert!(parts.take(&[1, 0, 1, 3, 5]).unwrap_err().contains("2 pieces and also 3"));
+    assert!(split(0, &[0; 100_000], 100).is_none(), "more than 255 pieces");
+    assert!(split(0, &[1], 4).is_none());
+}

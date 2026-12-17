@@ -188,6 +188,8 @@ das_client::Words::read | fn read(text: &str) -> Result<Vec<Self>, String>
 das_client::Words::say | fn say(&self, text: &str) -> Option<String>
 das_client::best | fn best<'a>(all: &'a [Words], asked: &str) -> Option<&'a Words>
 das_client::browser | mod browser
+das_client::browser::Arrived | struct Arrived { pub messages: Rc<RefCell<VecDeque<Vec<u8>>>>, pub lost: Rc<Cell<bool>> }
+das_client::browser::Goal | struct Goal { pub host: String, pub invitation: String, pub version: String, pub hello: Vec<u8> }
 das_client::browser::Hands | struct Hands { pub play: Cell<bool> }
 das_client::browser::Helpers | struct Helpers { }
 das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V)
@@ -199,6 +201,11 @@ das_client::browser::Hooks::find | fn find(document: &Document) -> Fallible<Self
 das_client::browser::Hooks::said | fn said(&self, text: &str) -> String
 das_client::browser::Hooks::set | fn set(&self, name: &str, value: &str)
 das_client::browser::Hooks::speak | fn speak(&self, words: Option<Words>)
+das_client::browser::Pipe | struct Pipe { pub arrived: Arrived }
+das_client::browser::Pipe::close | fn close(&self)
+das_client::browser::Pipe::name | fn name(&self) -> &'static str
+das_client::browser::Pipe::open | fn open(goal: Goal, quick: Rc<Cell<bool>>) -> Self
+das_client::browser::Pipe::send | fn send(&self, message: &[u8])
 das_client::browser::Speaker | struct Speaker { }
 das_client::browser::Speaker::add | fn add(&mut self, sound: usize, samples: Vec<f32>) -> Fallible
 das_client::browser::Speaker::keep | fn keep(&mut self, loops: &[f32]) -> Fallible
@@ -989,6 +996,7 @@ das_net::Detail | enum Detail { Exact, Compact }
 das_net::Everywhere | struct Everywhere: nearby
 das_net::FromPlayer | enum FromPlayer { Hello { protocol: u64, key: Key }, Got { newest: u32, before: u32 }, Inputs { last: u32, inputs: Vec<Vec<u8>> }, Forget }
 das_net::FromPlayer::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_net::FromPlayer::may_be_lost | fn may_be_lost(bytes: &[u8]) -> bool
 das_net::FromPlayer::to_bytes | fn to_bytes(&self) -> Vec<u8>
 das_net::KeptSecret | struct KeptSecret
 das_net::Key | type Key = [u8; 16]
@@ -999,6 +1007,8 @@ das_net::Nearby::of | fn of(world: &World) -> Self
 das_net::Nearby::refresh | fn refresh(&mut self, world: &World)
 das_net::Nearby::to | fn to(&self, world: &World, player: Entity, eye: &Spot, reach: f32) -> Vec<(Entity, f32)>
 das_net::OwnedBy | struct OwnedBy: nearby { player: Entity }
+das_net::Parts | struct Parts { }
+das_net::Parts::take | fn take(&mut self, piece: &[u8]) -> Result<Option<Vec<u8>>, String>
 das_net::Receiver | struct Receiver { }
 das_net::Receiver::apply | fn apply(&mut self, world: &mut World, bytes: &[u8]) -> Result<Option<Update>, String>
 das_net::Receiver::got | fn got(&self) -> FromPlayer
@@ -1007,6 +1017,7 @@ das_net::Receiver::restart | fn restart(&mut self)
 das_net::Sent | struct Sent { pub bytes: usize, pub entities: usize, pub left_out: usize }
 das_net::ToPlayer | enum ToPlayer { Welcome {, player: Entity, tick: u32, ticks_per_second: u16, Update(Vec<u8>), Event(Vec<u8>), Refused(String), BackSoon, Outdated, Forgotten, Invitation(String), Elsewhere {, address: String, ticket: String }
 das_net::ToPlayer::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
+das_net::ToPlayer::is_update | fn is_update(bytes: &[u8]) -> bool
 das_net::ToPlayer::to_bytes | fn to_bytes(&self) -> Vec<u8>
 das_net::Update | struct Update { pub tick: u32, pub last_input: u32, pub waiting: u8, pub changed: Vec<Entity>, pub gone: Vec<Entity>, pub lists: Vec<Entity> }
 das_net::Used | struct Used { pub last_input: u32, pub waiting: u8 }
@@ -1030,6 +1041,7 @@ das_net::put_component | fn put_component(out: &mut Vec<u8>, info: &Info, bytes:
 das_net::put_entity | fn put_entity(out: &mut Vec<u8>, entity: Entity)
 das_net::put_items | fn put_items(out: &mut Vec<u8>, info: &Info, items: &[u8])
 das_net::put_varint | fn put_varint(out: &mut Vec<u8>, mut value: u64)
+das_net::split | fn split(number: u16, message: &[u8], most: usize) -> Option<Vec<Vec<u8>>>
 das_net::websocket | mod websocket
 das_net::websocket::MOST_BYTES | const MOST_BYTES: usize
 das_net::websocket::accept_key | fn accept_key(key: &str) -> String
@@ -1364,6 +1376,7 @@ das_server::OtherEnd | struct OtherEnd { pub from: Receiver<Vec<u8>>, pub to: Sy
 das_server::Pace | struct Pace { pub paused: bool, pub speed: f64, pub steps: u32 }
 das_server::Parcel | struct Parcel { pub number: u32, pub kind: u32, pub since: u32, pub tickets: Vec<(Entity, String)>, pub bytes: Vec<u8> }
 das_server::Prices | struct Prices { pub data: f64, pub machine: f64 }
+das_server::Quick | struct Quick { pub address: String, pub certificate: Option<(PathBuf, PathBuf)> }
 das_server::Recording | struct Recording<I> { pub last: u32 }
 das_server::Recording::check | fn check<R: Rules>(&self) -> Result<u32, String> where R::Game: das_game::Game<Input = I>,
 das_server::Recording::first | fn first(&self) -> u32
@@ -1391,7 +1404,7 @@ das_server::Rules::start | fn start(world: &mut World)
 das_server::Rules::takes_newcomers | fn takes_newcomers(_world: &World) -> bool
 das_server::Rules::tick | fn tick(world: &mut World, seconds: f32)
 das_server::Rules::upgrade | fn upgrade(_world: &mut World, _from: u32)
-das_server::Settings | struct Settings { pub address: String, pub files: PathBuf, pub reports: Option<PathBuf>, pub tools: bool, pub names: Vec<String>, pub keep: Option<PathBuf>, pub worlds: usize, pub people: Option<PathBuf>, pub here: u64, pub neighbours: Vec<Neighbour>, pub secret: String, pub finish: f64 }
+das_server::Settings | struct Settings { pub address: String, pub files: PathBuf, pub quick: Option<Quick>, pub reports: Option<PathBuf>, pub tools: bool, pub names: Vec<String>, pub keep: Option<PathBuf>, pub worlds: usize, pub people: Option<PathBuf>, pub here: u64, pub neighbours: Vec<Neighbour>, pub secret: String, pub finish: f64 }
 das_server::Skill | struct Skill { guess: f32, unsure: f32 }
 das_server::StepTimes | struct StepTimes { pub listening: f64, pub rules: f64, pub sending: f64 }
 das_server::Tools | struct Tools { pub pace: Pace, pub to_save: Option<(String, Vec<u8>)> }

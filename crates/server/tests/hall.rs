@@ -141,6 +141,7 @@ fn a_server_runs_several_worlds() {
             address: ADDRESS.to_owned(),
             files: "nowhere".into(),
             reports: None,
+            quick: None,
             tools: true,
             names: Vec::new(),
             people: None,

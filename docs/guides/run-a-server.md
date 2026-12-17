@@ -17,12 +17,26 @@ Browsers only allow the graphics and threads that the engine needs on pages with
 | Setting | Does |
 |---|---|
 | `--address 127.0.0.1:7000` | Where it listens. Keep it on this address when a web server is before it |
+| `--quick 0.0.0.0:443` | Where players also come in by WebTransport, over UDP. See below |
+| `--certificate chain.pem --key key.pem` | The certificate for that, the same as your web server has |
 | `--name play.example.com` | A name it may be opened under. May be given more than once |
 | `--worlds 4` | Up to four worlds. A new one starts when the others are full |
 | `--people my.people` | Remembers how good each player is, for the next match and the next start. Works together with `--worlds` |
 | `--keep my.world` | Keeps the world in this file, every 5 seconds and at the end. For one world that lives on, so not together with `--worlds` |
 | `--finish 1800` | After an update, seconds that a match of the old version may still take |
 | `--tools` | Lets programs on this machine look at the world and change it. **Never on a public server** |
+
+## No waiting for lost packets
+
+By WebSocket, one packet that gets lost holds up everything after it. That is seen as a stutter on a poor connection. With `--quick`, pages use WebTransport instead, where news that is late is left out. Nothing in a game changes.
+
+- A web server cannot pass this on, so players reach the server itself: open the port for **UDP** in the firewall. The web server keeps the same port for TCP, but switch off its own HTTP/3, which wants that UDP port too. For Caddy that is `servers { protocols h1 h2 }`. Or choose another port, such as `--quick 0.0.0.0:7443`.
+- It needs a certificate that browsers trust. When the files change, the server takes the new ones within an hour, and nobody is disconnected.
+- About 1 in 10 networks may not let UDP through. Pages there take a WebSocket after two seconds at the most, by themselves. The numbers on the page (`F3`) say which one it is.
+- During an update the old version keeps the UDP port until its last match ends. New players use WebSockets until then.
+- The encryption is good, but not yet one that a future quantum computer could not break.
+
+`cargo das play` switches it on with a certificate of its own, for this computer only.
 
 ## Update while people play
 

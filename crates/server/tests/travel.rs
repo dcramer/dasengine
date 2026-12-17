@@ -489,6 +489,7 @@ fn server_program() {
         address: read("address"),
         files: folder.clone(),
         reports: None,
+        quick: None,
         tools: true,
         names: Vec::new(),
         keep: Some(folder.join("test.world")),

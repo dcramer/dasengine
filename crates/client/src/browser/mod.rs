@@ -8,6 +8,7 @@ mod helpers;
 mod hooks;
 mod packs;
 mod page_thread;
+mod pipe;
 mod sound;
 
 pub use helpers::help;
@@ -17,10 +18,10 @@ use crate::{Controls, Keys, Models, Page, Session, View, scene};
 use das_net::Key;
 use das_render::{Detail, Gpu, KeepUp, Pack, Renderer};
 use helpers::Helpers;
-use js_sys::{Array, Float32Array, Uint8Array};
+use js_sys::{Array, Float32Array};
+use pipe::{Goal, Pipe};
 use std::{
     cell::{Cell, RefCell},
-    collections::VecDeque,
     fmt::Display,
     rc::Rc,
     sync::{
@@ -29,9 +30,7 @@ use std::{
     },
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
-use web_sys::{
-    BinaryType, DedicatedWorkerGlobalScope, MessageEvent, OffscreenCanvas, RequestInit, WebSocket, console,
-};
+use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, OffscreenCanvas, RequestInit, console};
 
 /// Makes the two functions that start a game in the browser.
 #[macro_export]
@@ -152,10 +151,9 @@ struct Player<V: View> {
     session: Session<V::Game>,
     controls: Controls,
     screen: Option<Screen>,
-    socket: Option<WebSocket>,
-    arrived: Rc<RefCell<VecDeque<Vec<u8>>>>,
-    /// Set when the connection breaks.
-    lost: Rc<Cell<bool>>,
+    pipe: Pipe,
+    /// Whether UDP is worth a try.
+    quick: Rc<Cell<bool>>,
     /// When it broke, until we are back, and when to try again.
     away: Option<f64>,
     again_at: f64,
@@ -191,9 +189,8 @@ pub fn render_thread<V: View>() {
         session: Session::new(),
         controls: Controls::default(),
         screen: None,
-        socket: None,
-        arrived: Rc::default(),
-        lost: Rc::default(),
+        pipe: Pipe::default(),
+        quick: Rc::new(Cell::new(true)),
         away: None,
         again_at: 0.0,
         report: None,
@@ -318,7 +315,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         player.started = now();
         let clock = scope().performance().map_or(0.0, |clock| clock.time_origin());
         player.opened = (message.get(5).as_f64().unwrap_or(clock) - clock) / 1000.0;
-        player.connect()?;
+        player.connect();
     }
     // Draw whenever the screen is ready for another picture.
     type Again = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
@@ -408,57 +405,41 @@ impl<V: View> Player<V> {
         }
     }
 
-    fn connect(&mut self) -> Fallible {
+    fn connect(&mut self) {
         let location = scope().location();
-        let scheme = if location.protocol() == "https:" { "wss" } else { "ws" };
         // The page gave this worker its version, as `?page=`.
         let version = location.search();
-        let version = version.strip_prefix('?').unwrap_or_default();
-        let host = self.session.server.clone().unwrap_or_else(|| location.host());
-        let address = format!("{scheme}://{host}/play?with={}&{version}", self.session.invitation);
+        self.pipe.close();
         // What the last connection still says is not for this one.
-        (self.arrived, self.lost) = Default::default();
-        let socket = WebSocket::new(&address)?;
-        socket.set_binary_type(BinaryType::Arraybuffer);
-        let (opened, hello) = (socket.clone(), self.session.hello());
-        listen(&socket, "open", move |_: web_sys::Event| {
-            let _ = opened.send_with_u8_array(&hello);
-        });
-        let arrived = self.arrived.clone();
-        listen(&socket, "message", move |event: MessageEvent| {
-            arrived.borrow_mut().push_back(Uint8Array::new(&event.data()).to_vec());
-        });
-        let lost = self.lost.clone();
-        listen(&socket, "close", move |_: web_sys::Event| lost.set(true));
-        self.socket = Some(socket);
-        Ok(())
+        self.pipe = Pipe::open(
+            Goal {
+                host: self.session.server.clone().unwrap_or_else(|| location.host()),
+                invitation: self.session.invitation.clone(),
+                version: version.strip_prefix('?').unwrap_or_default().to_owned(),
+                hello: self.session.hello(),
+            },
+            self.quick.clone(),
+        );
     }
 
     fn send(&self, message: &[u8]) {
-        if let Some(socket) = self.socket.as_ref().filter(|socket| socket.ready_state() == WebSocket::OPEN) {
-            let _ = socket.send_with_u8_array(message);
-        }
+        self.pipe.send(message);
     }
 
     /// Our ship has gone to the world of another server, and so do we.
     fn follow(&mut self, start: f64) {
-        if let Some(old) = self.socket.take() {
-            let _ = old.close();
-        }
         self.session = self.session.again();
         (self.shown_at, self.started) = (0.0, start);
-        if let Err(problem) = self.connect() {
-            console::error_1(&problem);
-        }
+        self.connect();
     }
 
     /// The connection is gone, but the world is not. Whoever comes back finds what the game kept for them.
     fn try_again(&mut self, start: f64) {
-        if self.away.is_some() && !self.session.me.is_none() && !self.lost.get() {
+        if self.away.is_some() && !self.session.me.is_none() && !self.pipe.arrived.lost.get() {
             self.away = None;
             say("");
         }
-        if !self.lost.get() || self.session.refused.is_some() || start < self.again_at {
+        if !self.pipe.arrived.lost.get() || self.session.refused.is_some() || start < self.again_at {
             return;
         }
         let since = *self.away.get_or_insert(start);
@@ -470,19 +451,15 @@ impl<V: View> Player<V> {
         say(words);
         // Not all at once, when hundreds were in one world.
         self.again_at = start + (start - since).clamp(1.0, 5.0) * (0.75 + 0.5 * js_sys::Math::random());
-        self.lost.set(false);
-        self.arrived.borrow_mut().clear();
         self.session = self.session.again();
         // If it says no this time, that should be seen, and it has as long to answer as the first time.
         (self.shown_at, self.started) = (0.0, start);
-        if let Err(problem) = self.connect() {
-            console::error_1(&problem);
-        }
+        self.connect();
     }
 
     fn frame(&mut self) {
         let start = now();
-        let messages: Vec<_> = self.arrived.borrow_mut().drain(..).collect();
+        let messages: Vec<_> = self.pipe.arrived.messages.borrow_mut().drain(..).collect();
         for message in messages {
             self.received += message.len();
             match self.session.receive(&message, start) {
@@ -642,7 +619,7 @@ impl<V: View> Player<V> {
             }
         };
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,
@@ -650,6 +627,7 @@ impl<V: View> Player<V> {
             self.screen.as_ref().map_or(0, |screen| screen.renderer.triangles()) as f64 / 1e6,
             scale * 100.0,
             self.received as f64 * 8.0 / 1000.0 / passed,
+            self.pipe.name(),
             wrong.wrong,
             wrong.checked,
             wrong.worst,
