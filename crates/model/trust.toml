@@ -9,7 +9,7 @@ latest = "not measured in a browser. See budget_a_person"
 
 [promises]
 repeatable = ["the_same_text_makes_the_same_mesh"]
-correct = ["what_lies_in_a_hole_keeps_its_own_paint", "a_surface_is_closed_and_the_right_size", "parts_flow_together_and_cut", "both_sides_match_and_bones_pull_what_is_theirs"]
+correct = ["a_game_adds_its_own_materials", "what_lies_in_a_hole_keeps_its_own_paint", "a_surface_is_closed_and_the_right_size", "parts_flow_together_and_cut", "both_sides_match_and_bones_pull_what_is_theirs"]
 survives_bad_input = ["odd_sizes_still_end"]
 explains_itself = ["mistakes_are_explained"]
 budget = ["budget_a_person"]

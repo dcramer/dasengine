@@ -1,9 +1,9 @@
 # A root: it drinks from a well. 1.8 x 2.2 x 1.8 metres.
 fine 0.034
-paint flesh 0.58 0.26 0.24 rough 0.25 material flesh
-paint glow  1.00 0.45 0.15 rough 0.2 material flesh glow 2
-paint shell 0.26 0.19 0.19 rough 0.35 material shell
-paint bone  0.82 0.76 0.62 rough 0.4
+paint flesh 0.58 0.26 0.24 rough 0.25 material meat
+paint glow  1.00 0.45 0.15 rough 0.2 material meat glow 2
+paint shell 0.26 0.19 0.19 rough 0.35 material chitin
+paint bone  0.82 0.76 0.62 rough 0.4 material tusk
 bone root at 0 0 0
 bone beat in root at 0 1.3 0
 limb root shell from 0 0.0 0 to 0 0.95 0 thick 0.55 0.30 blend 0.1

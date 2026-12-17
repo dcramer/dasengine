@@ -176,7 +176,7 @@ fn you_build_onto_the_ship_and_take_it_off_again() {
 fn charges_break_a_ship_and_all_of_it_can_be_shown() {
     let (mut game, ship) = aboard(2);
     let before = game.host.world.list::<Part>(ship).len();
-    game.seats[1].press("Digit0");
+    game.seats[1].press("Equal");
     for shot in 0..14 {
         let at = DVec3::new(if shot % 2 == 0 { 2.8 } else { -2.8 }, 1.5, -5.0 + f64::from(shot) * 0.7);
         look_at(&mut game, 1, at);
@@ -496,7 +496,7 @@ fn a_flying_ship_breaks_like_any_other() {
     game.seats[0].press("KeyF");
     game.steps(30);
     let before = game.host.world.list::<Part>(ship).len();
-    game.seats[0].press("Digit0");
+    game.seats[0].press("Equal");
     look_at(&mut game, 0, DVec3::new(2.8, 1.5, -2.0));
     game.steps(3);
     game.seats[0].press("Mouse0");
@@ -674,7 +674,7 @@ fn a_long_time_passes_and_nothing_piles_up() {
             game.seats[0].mouse(random.between(-900.0, 900.0), random.between(-40.0, 90.0));
             match turn % 6 {
                 0 => game.seats[0].press("KeyG"),
-                3 => game.seats[0].press("Digit0"),
+                3 => game.seats[0].press("Equal"),
                 4 => game.seats[0].press("Digit1"),
                 _ => {}
             }

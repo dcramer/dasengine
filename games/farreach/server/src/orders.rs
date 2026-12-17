@@ -11,7 +11,8 @@ use das_net::{announce, announce_to};
 use das_physics::{Space, What, layer};
 use das_place::{Spot, seen_from};
 use farreach_shared::{
-    Asked, Boom, Dug, FAR, Haul, Noise, Note, Pilot, REACH, SuitLamp, WOOD, button, noise, sight, why,
+    Asked, Boom, Dug, FAR, Haul, Noise, Note, Pilot, REACH, SuitLamp, WOOD, arm_ahead, button, noise, sight,
+    why,
 };
 
 /// Ticks between two charges.
@@ -28,6 +29,9 @@ pub fn carry_out(world: &mut World) {
         }
         if on(button::USE) {
             keeper::greet(world, asked.player);
+            if let Some(arm) = arm_ahead(world, asked.player) {
+                ships::use_arm(world, arm);
+            }
         }
         if on(button::STAR) {
             stars::ask(world, asked.player);

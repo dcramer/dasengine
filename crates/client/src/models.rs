@@ -1,4 +1,4 @@
-use das_model::Model;
+use das_model::{Model, layers::Materials};
 use das_render::{Mesh, MeshId, Pack, Packed};
 
 /// How much coarser a model is while a better one is made.
@@ -24,6 +24,8 @@ pub struct Models<'a> {
     now: bool,
     /// Models that still need their fine version.
     pub(crate) unfinished: Vec<(MeshId, String)>,
+    /// The engine's materials in layers and the game's own.
+    pub materials: Materials,
     /// Files of imported models that were asked for.
     pub packs: Vec<(String, Pack)>,
 }
@@ -31,18 +33,23 @@ pub struct Models<'a> {
 impl<'a> Models<'a> {
     /// Makes each model in full right away. For tools and tests.
     pub fn finished(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
-        Self { load, now: true, unfinished: Vec::new(), packs: Vec::new() }
+        Self { load, now: true, unfinished: Vec::new(), materials: Materials::default(), packs: Vec::new() }
     }
 
     /// Makes only the coarse version of each. For the browser, where helpers make the fine ones, and for tests
     /// that must be quick.
     pub fn coarse_only(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
-        Self { load, now: false, unfinished: Vec::new(), packs: Vec::new() }
+        Self { load, now: false, unfinished: Vec::new(), materials: Materials::default(), packs: Vec::new() }
+    }
+
+    /// Adds the game's own materials in layers. Before the models that use them.
+    pub fn add_materials(&mut self, text: &str) -> Result<(), String> {
+        self.materials.add(text)
     }
 
     /// A model from its text. The ones added first get their fine version first.
     pub fn add(&mut self, text: &str) -> Result<Loaded, String> {
-        let model = Model::read(text)?;
+        let model = Model::read_with(text, &self.materials)?;
         let mesh = (self.load)(&whole(&model, if self.now { 1.0 } else { COARSE }));
         if !self.now {
             self.unfinished.push((mesh, text.to_owned()));

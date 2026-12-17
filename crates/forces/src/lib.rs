@@ -77,7 +77,7 @@ component! {
         twist: Vec3 = Vec3::ZERO,
         /// How the point where it balances moves. [`step`] writes this.
         velocity: Vec3 = Vec3::ZERO,
-        /// It touches something, so a browser cannot know how it goes on. [`step`] writes this.
+        /// It touches something or hangs on a joint, so a browser cannot know how it goes on. [`step`] writes this.
         held: bool = false,
         spare_a: bool = false,
         spare_b: u16 = 0,

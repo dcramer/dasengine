@@ -142,7 +142,15 @@ pub struct Model {
 impl Model {
     /// Reads a text. Says which line is wrong, and how to put it right.
     pub fn read(text: &str) -> Result<Self, String> {
-        read::read(text)
+        read::read(text, &layers::Materials::default())
+    }
+
+    /// The same, for a game that has materials of its own.
+    ///
+    /// # Errors
+    /// As in [`read`](Self::read).
+    pub fn read_with(text: &str, materials: &layers::Materials) -> Result<Self, String> {
+        read::read(text, materials)
     }
 
     pub fn bone(&self, name: &str) -> Option<usize> {

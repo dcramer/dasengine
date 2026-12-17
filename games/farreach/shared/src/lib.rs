@@ -8,7 +8,7 @@ use das_entity::{Entity, World, component};
 use das_forces::glide;
 use das_game::Game;
 use das_ground::{Land, Lands, Scans};
-use das_machines::{Machine, Machines, Part, Target, turned_size};
+use das_machines::{Machine, Machines, Part, Target, arm_of, look_at, turned_size};
 use das_math::{Quat, Vec3};
 use das_movement::{Walker, Wish, walk};
 use das_place::{Inside, Spot};
@@ -291,7 +291,8 @@ impl Game for Farreach {
         }
         let pressed = |button| input.buttons & button != 0;
         // Whoever stands next to the keeper wants to talk, and the server sees to that.
-        if pressed(button::USE) && tale::near::<tale::Keeper>(world, player).is_none() {
+        let other = tale::near::<tale::Keeper>(world, player).is_some() || arm_ahead(world, player).is_some();
+        if pressed(button::USE) && !other {
             fly::sit_or_stand(world, player);
         }
         let order = tale::Order::from_packed(input.order);
@@ -370,6 +371,16 @@ pub fn sight(world: &World, player: Entity) -> Option<Spot> {
     let (spot, walker) = (world.get::<Spot>(player)?, world.get::<Walker>(player)?);
     let legs = world.get::<das_movement::Legs>(player)?;
     Some(das_movement::eyes(spot, walker, legs))
+}
+
+/// The piston or rotor that a player looks at and could move.
+pub fn arm_ahead(world: &World, player: Entity) -> Option<Entity> {
+    if fly::flies(world, player).is_some() {
+        return None;
+    }
+    let eyes = sight(world, player)?;
+    let target = look_at(world, &eyes, eyes.turn.forward() * REACH)?;
+    arm_of(world, target.machine, target.part)
 }
 
 /// Where someone sits at a helm: behind it, facing it.

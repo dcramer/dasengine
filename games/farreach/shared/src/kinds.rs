@@ -1,7 +1,8 @@
 //! Every kind of part. Sizes are in cells of half a metre.
 
+use das_forces::joint;
 use das_game::material;
-use das_machines::{HOLLOW, PartKind, side};
+use das_machines::{ArmKind, HOLLOW, PartKind, side};
 use das_math::Vec3;
 use das_physics::form;
 
@@ -31,6 +32,8 @@ pub const ENGINE: u16 = 6;
 pub const HELM: u16 = 7;
 pub const LAMP: u16 = 8;
 pub const WINDOW: u16 = 9;
+pub const PISTON: u16 = 10;
+pub const ROTOR: u16 = 11;
 
 const PLAIN: Kind = Kind {
     name: "",
@@ -48,7 +51,7 @@ const PLAIN: Kind = Kind {
 };
 
 /// By number, from 1.
-pub const KINDS: [Kind; 9] = [
+pub const KINDS: [Kind; 11] = [
     Kind { name: "block", about: "Half a metre of hull. Fits anywhere", ..PLAIN },
     Kind {
         name: "floor",
@@ -134,6 +137,32 @@ pub const KINDS: [Kind; 9] = [
         painted: false,
         ..PLAIN
     },
+    Kind {
+        name: "piston",
+        about: "Pushes what you build on its end up to 3 metres away. Look at it and press F",
+        size: [1, 2, 1],
+        kilograms: 180.0,
+        strength: 260.0,
+        joins: side::ALL - side::TOP,
+        color: Vec3::new(0.80, 0.56, 0.14),
+        roughness: 0.4,
+        metal: 0.3,
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "rotor",
+        about: "Turns what you build on its end. Look at it and press F",
+        kilograms: 140.0,
+        strength: 220.0,
+        joins: side::ALL - side::TOP,
+        color: Vec3::new(0.30, 0.33, 0.37),
+        roughness: 0.35,
+        metal: 0.6,
+        material: material::BRUSHED,
+        painted: false,
+        ..PLAIN
+    },
 ];
 
 pub fn kind(number: u16) -> Option<&'static Kind> {
@@ -154,6 +183,16 @@ impl Kind {
             deep,
             joins: self.joins,
         }
+    }
+}
+
+/// What moves by itself.
+pub fn arm_kind(number: u16) -> Option<ArmKind> {
+    let arm = ArmKind { head: BLOCK.into(), breaks: 900_000.0, ..ArmKind::default() };
+    match number {
+        PISTON => Some(ArmKind { high: 3.0, speed: 0.8, power: 160_000.0, ..arm }),
+        ROTOR => Some(ArmKind { moves: joint::HINGE, high: 0.0, speed: 0.9, power: 60_000.0, ..arm }),
+        _ => None,
     }
 }
 

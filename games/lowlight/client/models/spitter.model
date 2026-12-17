@@ -1,9 +1,9 @@
 # A spitter: four thick legs, a swollen sack on its back and a mouth like a funnel. 1 metre tall. Faces -Z.
 fine 0.018
-paint shell 0.27 0.29 0.23 rough 0.35 material shell
-paint skin  0.52 0.46 0.36 rough 0.38 material flesh
-paint sack  0.62 0.80 0.25 rough 0.18 material flesh glow 0.55
-paint bone  0.84 0.80 0.66 rough 0.35
+paint shell 0.27 0.29 0.23 rough 0.35 material chitin
+paint skin  0.52 0.46 0.36 rough 0.38 material meat
+paint sack  0.62 0.80 0.25 rough 0.18 material meat glow 0.55
+paint bone  0.84 0.80 0.66 rough 0.35 material tusk
 paint gum   0.70 0.75 0.20 rough 0.15 glow 1.5
 paint eyes  0.75 1.00 0.25 glow 4
 

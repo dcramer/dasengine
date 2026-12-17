@@ -8,7 +8,7 @@ use das_math::{DVec3, Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
 use das_server::{Host, link};
 use farreach_server::{FarreachRules, skiff, station};
-use farreach_shared::{Farreach, Input, Pilot, button, fly};
+use farreach_shared::{Farreach, Input, Pilot, button, fly, kinds};
 
 fn ship_of(world: &World) -> Entity {
     world.view::<(&Machine, &Driven)>().map(|(ship, _)| ship).next().expect("there is a ship")
@@ -118,4 +118,45 @@ fn a_pilot_flies_away_turns_and_stops() {
         (world.get::<Driven>(flight.ship).unwrap(), world.get::<Place>(flight.ship).unwrap());
     assert!(driven.velocity.length() < 0.2 && place.spin.length() < 0.02, "{driven:?} {place:?}");
     assert_eq!(world.get::<Spot>(flight.player).unwrap().place, flight.ship);
+}
+
+#[test]
+fn a_player_builds_a_lift_and_rides_it() {
+    let mut flight = Flight::new();
+    let world = &mut flight.host.world;
+    let station = world.view::<&das_machines::Machine>().map(|(who, _)| who).find(|who| *who != flight.ship);
+    let station = station.unwrap();
+    // On a free spot of the deck. What is built there is one above it.
+    let floor = world.list::<Part>(station).iter().filter(|part| part.kind == kinds::FLOOR).copied();
+    let mut lift = None;
+    for part in floor.collect::<Vec<_>>() {
+        let on = Part { kind: kinds::PISTON, x: part.x + 1, y: part.y + 1, z: part.z + 1, ..Part::default() };
+        if let Ok(id) = das_machines::build(world, station, on) {
+            farreach_server::fit(world, station, id);
+            let Some(arm) = das_machines::arm_of(world, station, id) else { continue };
+            let head = world.get::<das_machines::Arm>(arm).unwrap().head;
+            let floor = Part { kind: kinds::FLOOR, x: on.x - 1, y: on.y + 3, z: on.z - 1, ..Part::default() };
+            // Not under a roof.
+            let over = Part { y: on.y + 12, ..floor };
+            if das_machines::can_build(world, station, &over) == Err(das_machines::Why::NothingToHold)
+                && das_machines::build(world, head, floor).is_ok()
+            {
+                lift = Some((arm, head, on));
+                break;
+            }
+        }
+    }
+    let (arm, head, on) = lift.expect("there is no free spot on the deck");
+    // Somebody stands on it.
+    let over = |x: f64, y: f64, z: f64| {
+        DVec3::new(f64::from(on.x) + x, f64::from(on.y) + y, f64::from(on.z) + z) * 0.5
+    };
+    let rider = farreach_server::someone(world, head, over(0.5, 4.0, 0.5), Vec3::ZERO);
+    flight.host.step();
+    farreach_server::use_arm(&mut flight.host.world, arm);
+    (0..360).for_each(|_| flight.host.step());
+    let world = &flight.host.world;
+    let far = das_machines::reach_of(world, arm).unwrap();
+    assert!((far - 3.0).abs() < 0.03, "it is {far} m out");
+    assert_eq!(world.get::<Spot>(rider).unwrap().place, head, "the rider fell off");
 }

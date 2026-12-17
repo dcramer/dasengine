@@ -30,8 +30,28 @@ cobbles really go in. The engine finds edges and hollows by itself when it makes
 paint plate 0.66 0.68 0.66 rough 0.45 material hull
 ```
 
-`crates/model/materials/standard.materials` has all of them, and explains at the top what each line does. A new one is two or
-three lines. `cargo das shot materials=all` draws every one on the same shape, and `materials=hull,mossy` only some.
+`crates/model/materials/standard.materials` has all of them, and explains at the top what each line does.
+`cargo das shot materials=all` draws every one on the same shape, and `materials=hull,mossy` only some.
+
+**Your game's own** are two or three lines each, in a file beside its models. Lowlight's creatures wear these:
+
+```text games/lowlight/client/looks/lowlight.materials
+# Light goes into it and comes out red.
+material meat on flesh
+  dirt 0.55 color 0.16 0.02 0.03 rough 0.25
+  coat 0.35
+  soft 0.7
+```
+
+Hand the file over in `View::start`, before the models that use it:
+
+```rust games/lowlight/client/src/lib.rs
+models
+    .add_materials(include_str!("../looks/lowlight.materials"))
+```
+
+- One with the name of an engine's material takes its place in your game.
+- `cargo das shot materials=my.materials` draws yours, and `model=my.model materials=my.materials` a model that wears them.
 
 ## Marks on surfaces
 

@@ -2,7 +2,10 @@
 
 use crate::{Wish, save};
 use das_math::{Quat, Vec3};
-use das_model::{Model, layers};
+use das_model::{
+    Model,
+    layers::{Materials, read},
+};
 use das_render::{Air, Body, Eye, Item, Picture, Scene};
 
 /// The colour that shows a material best. The others are grey.
@@ -21,29 +24,42 @@ const COLORS: [(&str, [f32; 3]); 12] = [
     ("varnished", [0.50, 0.28, 0.13]),
 ];
 
-fn shape(name: &str) -> Result<Model, String> {
+/// The materials there are, and the names of those that are wished for: `all`, some names, or a game's own file.
+pub fn named(which: &str) -> Result<(Materials, Vec<String>), String> {
+    let mut materials = Materials::default();
+    let names = if which.ends_with(".materials") {
+        let text = std::fs::read_to_string(which).map_err(|error| format!("{which}: {error}"))?;
+        materials.add(&text).map_err(|problem| format!("{which}, {problem}"))?;
+        read(&text)?.into_iter().map(|(name, _)| name).collect()
+    } else if which == "all" {
+        materials.iter().map(|(name, _)| name.to_owned()).collect()
+    } else {
+        which.split(',').map(str::to_owned).collect()
+    };
+    Ok((materials, names))
+}
+
+fn shape(name: &str, materials: &Materials) -> Result<Model, String> {
     let [r, g, b] = COLORS.iter().find(|(own, _)| *own == name).map_or([0.5; 3], |(_, color)| *color);
     let rough = if matches!(name, "carpaint" | "skin") { 0.45 } else { 0.65 };
-    Model::read(&format!(
+    let text = format!(
         "fine 0.014\npaint it {r} {g} {b} rough {rough} material {name}\nbone all at 0 0 0\n\
          box all it at 0 0.35 0 size 1.1 0.7 0.8 round 0.02\n\
          cut box all it at 0 0.42 -0.41 size 1.3 0.07 0.1 round 0.01\n\
          ball all it at 0 0.98 0 size 0.72 0.72 0.72 blend 0.06\n"
-    ))
+    );
+    Model::read_with(&text, materials)
 }
 
 pub fn draw(which: &str, wish: &Wish) -> Result<String, String> {
-    let names: Vec<&str> = if which == "all" {
-        layers::standard().iter().map(|(name, _)| name.as_str()).collect()
-    } else {
-        which.split(',').collect()
-    };
+    let (materials, names) = named(which)?;
     let wide = (names.len() as f32).sqrt().ceil().max(1.0) as usize;
     let high = names.len().div_ceil(wide);
     let mut renderer = wish.renderer(wish.size.0 / wide as u32, wish.size.1 / high as u32)?;
+    renderer.set_materials(&materials);
     let mut pictures = Vec::new();
     for name in &names {
-        let mesh = renderer.add_mesh(&shape(name)?.mesh(1.0));
+        let mesh = renderer.add_mesh(&shape(name, &materials)?.mesh(1.0));
         let eye = Vec3::new(-1.05, 1.35, -1.75) * wish.far.unwrap_or(1.0);
         let turn = Quat::facing(Vec3::new(0.0, 0.62, 0.0) - eye, Vec3::Y);
         let mut scene = Scene::empty(Eye { turn, field_of_view: 0.9, at: eye.wide() });

@@ -1,4 +1,4 @@
-use crate::{Bone, Form, Model, Named, Paint, Part, layers, material};
+use crate::{Bone, Form, Model, Named, Paint, Part, layers::Materials, material};
 use das_math::{Quat, Vec3};
 use std::collections::HashMap;
 
@@ -92,12 +92,13 @@ fn mirrored(v: Vec3) -> Vec3 {
     Vec3::new(-v.x, v.y, v.z)
 }
 
-struct Reading {
+struct Reading<'a> {
+    materials: &'a Materials,
     model: Model,
     names: HashMap<String, usize>,
 }
 
-impl Reading {
+impl Reading<'_> {
     /// The bone called `name`, or the one on this side.
     fn bone(&self, name: &str, side: &str) -> Result<usize, String> {
         let own = (!side.is_empty()).then(|| self.model.bone(&format!("{name}{side}"))).flatten();
@@ -120,7 +121,7 @@ impl Reading {
         };
         let material = match line.made_of {
             None => material::PLAIN,
-            Some(name) => layers::number(name)?,
+            Some(name) => self.materials.number(name)?,
         };
         let paint = Paint {
             color: Vec3::new(r, g, b),
@@ -282,10 +283,10 @@ impl Reading {
     }
 }
 
-pub fn read(text: &str) -> Result<Model, String> {
+pub fn read(text: &str, materials: &Materials) -> Result<Model, String> {
     let model =
         Model { fine: 0.02, paints: Vec::new(), bones: Vec::new(), parts: Vec::new(), spots: Vec::new() };
-    let mut reading = Reading { model, names: HashMap::new() };
+    let mut reading = Reading { materials, model, names: HashMap::new() };
     for (number, line) in text.lines().enumerate() {
         let line = line.split('#').next().unwrap_or_default().trim();
         if !line.is_empty() {

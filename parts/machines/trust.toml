@@ -9,7 +9,7 @@ latest = "breaks in 3.5 ms once warm and 6 ms the first time, on an i7-10700K in
 
 [promises]
 repeatable = ["what_is_worked_out_does_not_depend_on_history"]
-correct = ["there_are_24_ways_to_turn_and_all_keep_to_the_grid", "parts_go_only_where_they_fit_and_hold", "a_ship_of_5_000_parts_breaks_in_two_with_its_crew", "a_tower_on_the_ground_falls_when_its_foot_goes", "a_hard_landing_breaks_the_nose_and_a_soft_one_does_not", "an_explosion_makes_a_hole_and_pushes", "looking_at_a_part_finds_it_and_the_free_cell_in_front", "every_piece_hangs_together_and_nothing_is_lost", "a_plan_builds_what_it_shows"]
+correct = ["a_piston_lifts_what_is_built_on_it", "a_rotor_turns_and_both_sides_feel_it", "an_arm_goes_with_its_piece_and_its_head_is_free_without_it", "an_arm_follows_its_machine_into_another_place", "there_are_24_ways_to_turn_and_all_keep_to_the_grid", "parts_go_only_where_they_fit_and_hold", "a_ship_of_5_000_parts_breaks_in_two_with_its_crew", "a_tower_on_the_ground_falls_when_its_foot_goes", "a_hard_landing_breaks_the_nose_and_a_soft_one_does_not", "an_explosion_makes_a_hole_and_pushes", "looking_at_a_part_finds_it_and_the_free_cell_in_front", "every_piece_hangs_together_and_nothing_is_lost", "a_plan_builds_what_it_shows"]
 survives_bad_input = ["damaged_machines_are_harmless"]
 explains_itself = ["parts_go_only_where_they_fit_and_hold", "a_wrong_plan_says_where_and_why"]
 budget = ["budget_5_000_parts"]

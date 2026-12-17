@@ -86,3 +86,22 @@ fn bricks_go_in_when_seen_from_the_side() {
     println!("straight on {straight:.2} of the pattern moves, aslant {aslant:.2}");
     assert!(aslant > straight * 1.5 && aslant > 0.16, "bricks are painted on: {straight} and {aslant}");
 }
+
+#[test]
+fn a_games_own_material_is_drawn() {
+    let mut own = das_model::layers::Materials::default();
+    own.add("material grass-top on plain\n top plain 1 color 0.02 0.6 0.02").unwrap();
+    let mut renderer = renderer();
+    renderer.set_materials(&own);
+    let text = "fine 0.02\npaint it 0.4 0.4 0.4 rough 0.8 material grass-top\nbone all at 0 0 0\n\
+                box all it at 0 0 0 size 1 1 1 round 0.03\n";
+    let mesh = renderer.add_mesh(&Model::read_with(text, &own).unwrap().mesh(1.0));
+    let from = Vec3::new(0.0, 1.9, 0.6);
+    let eye = Eye { turn: Quat::facing(-from, Vec3::Y), field_of_view: 0.8, at: DVec3::ZERO };
+    let mut scene = Scene { air: Air { haze: 0.0, ..Air::default() }, ..Scene::empty(eye) };
+    scene.sky.sun = Vec3::Y;
+    scene.bodies = vec![Body { id: 1, mesh, at: -from, ..Body::default() }];
+    let picture = renderer.draw_picture(&scene, 8).unwrap();
+    let [r, g, b] = mean(&picture, WIDE / 2, TALL / 2, 10);
+    assert!(g > r * 1.5 && g > b * 1.5, "the top should be green, and it is {r} {g} {b}");
+}

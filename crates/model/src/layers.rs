@@ -38,19 +38,68 @@ pub struct Layered {
     pub soft: f32,
 }
 
-/// The number of a material: a pattern, or one in layers.
-///
-/// # Errors
-/// If there is none with this name. It says which there are.
-pub fn number(name: &str) -> Result<u32, String> {
-    let patterns = material::NAMES.iter().copied();
-    let layered = standard().iter().map(|(name, _)| name.as_str());
-    let mut all = (0..).zip(patterns).chain((FIRST..).zip(layered));
-    if let Some((number, _)) = all.clone().find(|(_, other)| *other == name) {
-        return Ok(number);
+/// The engine's materials in layers, and those that a game adds to them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Materials {
+    all: Vec<(String, Layered)>,
+    /// What was added, as text, so that another thread can have the same.
+    added: String,
+}
+
+impl Default for Materials {
+    fn default() -> Self {
+        Self { all: standard().to_vec(), added: String::new() }
     }
-    let names: Vec<_> = all.by_ref().map(|(_, name)| name).collect();
-    Err(format!("there is no material \"{name}\". There is: {}", names.join(", ")))
+}
+
+impl Materials {
+    /// Adds a game's own, written like `materials/standard.materials`. One with the name of an engine's material
+    /// takes its place.
+    ///
+    /// # Errors
+    /// If a line means nothing, or if there are too many. It says which line, and what it could be.
+    pub fn add(&mut self, text: &str) -> Result<(), String> {
+        let mut all = self.all.clone();
+        for (name, one) in read(text)? {
+            match all.iter_mut().find(|(other, _)| *other == name) {
+                Some((_, old)) => *old = one,
+                None => all.push((name, one)),
+            }
+        }
+        if all.len() > MOST {
+            let own = MOST - standard().len();
+            return Err(format!("only {MOST} materials fit, and {own} of them can be a game's own"));
+        }
+        self.all = all;
+        self.added.push_str(text);
+        self.added.push('\n');
+        Ok(())
+    }
+
+    /// Everything that was added, for [`add`](Self::add) somewhere else.
+    pub fn added(&self) -> &str {
+        &self.added
+    }
+
+    /// In the order of their numbers. The first has the number [`FIRST`].
+    pub fn iter(&self) -> impl Iterator<Item = (&str, &Layered)> {
+        self.all.iter().map(|(name, one)| (name.as_str(), one))
+    }
+
+    /// The number of a material: a pattern, or one in layers.
+    ///
+    /// # Errors
+    /// If there is none with this name. It says which there are.
+    pub fn number(&self, name: &str) -> Result<u32, String> {
+        let patterns = (0..).zip(material::NAMES.iter().copied());
+        let all = patterns.chain((FIRST..).zip(self.iter().map(|(name, _)| name)));
+        let all: Vec<(u32, &str)> = all.collect();
+        if let Some((number, _)) = all.iter().find(|(_, other)| *other == name) {
+            return Ok(*number);
+        }
+        let names: Vec<_> = all.into_iter().map(|(_, name)| name).collect();
+        Err(format!("there is no material \"{name}\". There is: {}", names.join(", ")))
+    }
 }
 
 fn pattern(name: &str) -> Result<u32, String> {
@@ -169,9 +218,10 @@ mod tests {
     #[test]
     fn materials_are_read_and_mistakes_are_explained() {
         assert!(standard().len() >= 12);
-        assert_eq!(number("plain"), Ok(0));
-        assert_eq!(number(&standard()[1].0), Ok(FIRST + 1));
-        assert!(number("hul").unwrap_err().contains("hull"));
+        let own = Materials::default();
+        assert_eq!(own.number("plain"), Ok(0));
+        assert_eq!(own.number(&standard()[1].0), Ok(FIRST + 1));
+        assert!(own.number("hul").unwrap_err().contains("hull"));
         let all = read("material a on rock # one\n top snow 0.5 color 1 1 1\n deep 0.02").unwrap();
         assert_eq!((all[0].1.pattern, all[0].1.top_pattern), (material::ROCK, material::SNOW));
         assert_eq!((all[0].1.top.amount, all[0].1.deep), (0.5, 0.02));
@@ -188,5 +238,26 @@ mod tests {
             let problem = read(text).unwrap_err();
             assert!(problem.contains(says), "{text}: {problem}");
         }
+    }
+
+    #[test]
+    fn a_game_adds_its_own_materials() {
+        let mut own = Materials::default();
+        let before = own.iter().count() as u32;
+        own.add("material bone on rock\n soft 0.4\nmaterial hull on brick\n coat 1").unwrap();
+        assert_eq!(own.number("bone"), Ok(FIRST + before));
+        let hull = own.number("hull").unwrap();
+        assert_eq!(Ok(hull), Materials::default().number("hull"), "what was there keeps its number");
+        assert_eq!(own.iter().nth((hull - FIRST) as usize).unwrap().1.pattern, material::BRICK);
+        // Another thread that is told the same has the same.
+        let mut other = Materials::default();
+        other.add(own.added()).unwrap();
+        assert_eq!(own.iter().collect::<Vec<_>>(), other.iter().collect::<Vec<_>>());
+        // A mistake changes nothing.
+        let kept = own.clone();
+        assert!(own.add("material a on rock\nmaterial b on rok").unwrap_err().contains("line 2"));
+        let many: String = (0..MOST).map(|i| format!("material m{i} on rock\n")).collect();
+        assert!(own.add(&many).unwrap_err().contains("can be a game's own"));
+        assert_eq!(own, kept);
     }
 }

@@ -1,9 +1,9 @@
 # A brute: all shoulders and fists behind a wedge of a head. 2.3 metres tall. Faces -Z.
 fine 0.026
-paint shell 0.25 0.22 0.25 rough 0.38 material shell
-paint skin  0.44 0.30 0.30 rough 0.42 material flesh
-paint bone  0.80 0.75 0.62 rough 0.40
-paint gum   0.62 0.14 0.14 rough 0.18 material flesh
+paint shell 0.25 0.22 0.25 rough 0.38 material chitin
+paint skin  0.44 0.30 0.30 rough 0.42 material meat
+paint bone  0.80 0.75 0.62 rough 0.40 material tusk
+paint gum   0.62 0.14 0.14 rough 0.18 material meat
 paint eyes  1.00 0.25 0.08 glow 5
 paint crack 1.00 0.35 0.08 glow 1.6
 

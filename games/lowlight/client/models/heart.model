@@ -1,9 +1,9 @@
 # The heart of the brood: a great knot of flesh in a cage of ribs. 3.4 metres each way. Stands on the ground.
 fine 0.05
-paint flesh 0.62 0.22 0.22 rough 0.22 material flesh glow 0.12
-paint glow  1.00 0.35 0.12 rough 0.2 material flesh glow 2.2
-paint shell 0.26 0.18 0.19 rough 0.35 material shell
-paint bone  0.82 0.76 0.62 rough 0.4
+paint flesh 0.62 0.22 0.22 rough 0.22 material meat glow 0.12
+paint glow  1.00 0.35 0.12 rough 0.2 material meat glow 2.2
+paint shell 0.26 0.18 0.19 rough 0.35 material chitin
+paint bone  0.82 0.76 0.62 rough 0.4 material tusk
 bone root at 0 0 0
 bone beat in root at 0 1.6 0
 ball beat flesh at 0 1.65 0 size 1.9 2.1 1.8

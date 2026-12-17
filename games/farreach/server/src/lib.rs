@@ -6,11 +6,13 @@ mod orders;
 mod ships;
 mod stars;
 
+pub use ships::{fit, use_arm};
+
 use das_entity::{Entity, World, component};
 use das_forces::{Bump, Driven, Mass, step};
 use das_game::{Shape, Surroundings, material};
 use das_ground::{Land, Recipe, topple};
-use das_machines::{Broken, CameLoose, Machine, Part, PartKind, Plan, crash};
+use das_machines::{Broken, CameLoose, Machine, Part, PartKind, Plan, crash, work_arms};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
 use das_movement::{Legs, Walker, shove};
 use das_net::{Everywhere, announce};
@@ -295,7 +297,10 @@ impl Rules for FarreachRules {
 
     fn start(world: &mut World) {
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
-            world.spawn((kind.part_kind(number), Everywhere {}));
+            let kind = world.spawn((kind.part_kind(number), Everywhere {}));
+            if let Some(arm) = kinds::arm_kind(number) {
+                world.insert(kind, arm);
+            }
         }
         let ember = stars::is_ember(world);
         let light = if ember { ember_light() } else { outside() };
@@ -369,6 +374,7 @@ impl Rules for FarreachRules {
         for Walked { player, wish } in world.hear::<Walked>() {
             shove(world, player, &wish, PERSON, seconds);
         }
+        work_arms(world, seconds);
         step(world, seconds);
         clatter(world);
         break_trees(world);

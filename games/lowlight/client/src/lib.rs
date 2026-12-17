@@ -207,6 +207,9 @@ impl View for LowlightView {
     }
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        models
+            .add_materials(include_str!("../looks/lowlight.materials"))
+            .map_err(|problem| format!("looks/lowlight.materials: {problem}"))?;
         self.kit = Some(kit::Kit::load(models)?);
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;

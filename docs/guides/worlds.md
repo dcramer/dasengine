@@ -53,6 +53,21 @@ Each begins with a page about what it needs and what you call in each tick. Read
 2. `das_x::prepare(world)` in `Game::prepare`, if it has one.
 3. A call in `Rules::tick`.
 
+### Pistons and rotors
+
+Any kind of part can push or turn whatever is built on its end. Give its `PartKind` entity an `ArmKind` as well:
+
+```rust games/farreach/shared/src/kinds.rs
+PISTON => Some(ArmKind { high: 3.0, speed: 0.8, power: 160_000.0, ..arm }),
+ROTOR => Some(ArmKind { moves: joint::HINGE, high: 0.0, speed: 0.9, power: 60_000.0, ..arm }),
+```
+
+1. After `das_machines::build` of such a part, call `extend`. It puts a second machine on the end, and people build on that as on any other.
+2. Call `work_arms` in each tick, before `das_forces::step`.
+3. `send(world, arm, goal)` says where to go: metres for a piston, and how fast for a rotor without limits. `reach_of` says where it is.
+
+An arm that has to push too much stops, and one that is pulled too hard breaks. If the machine breaks apart, an arm stays with its own piece. `fit` and `use_arm` in `games/farreach/server/src/ships.rs` show all of it.
+
 ## A planet
 
 Land is a text of a few hundred bytes. Both sides work out the same ground from it.

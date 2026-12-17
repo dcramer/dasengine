@@ -20,7 +20,7 @@ use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
-    SuitLamp, WOOD, Wreck, button, fly, is_here, kinds, noise,
+    SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near},
     why,
 };
@@ -34,6 +34,21 @@ const FIELD_OF_VIEW: f32 = 1.25;
 /// The places in the hand for charges and for the drill, after all kinds of parts.
 const CHARGES: u16 = kinds::KINDS.len() as u16 + 1;
 const DRILL: u16 = CHARGES + 1;
+/// The keys that take something into the hand, and what they are called.
+const HAND: [(&str, &str); CHARGES as usize] = [
+    ("Digit1", "1"),
+    ("Digit2", "2"),
+    ("Digit3", "3"),
+    ("Digit4", "4"),
+    ("Digit5", "5"),
+    ("Digit6", "6"),
+    ("Digit7", "7"),
+    ("Digit8", "8"),
+    ("Digit9", "9"),
+    ("Digit0", "0"),
+    ("Minus", "-"),
+    ("Equal", "="),
+];
 /// Numbers for meshes of ground. Those of ships start from 0.
 const GROUND_MESHES: u32 = 1 << 24;
 
@@ -133,7 +148,7 @@ impl View for FarreachView {
         self.left -= controls.mouse.0 * MOUSE_SPEED;
         self.up -= controls.mouse.1 * MOUSE_SPEED;
         for number in 1..=CHARGES {
-            if controls.struck.contains(&format!("Digit{}", number % 10)) {
+            if controls.struck.contains(HAND[usize::from(number) - 1].0) {
                 self.choice.kind = number;
             }
         }
@@ -223,6 +238,7 @@ impl View for FarreachView {
             let ships = session.seen::<Machine>(&eye, now).map(|(ship, _, at, turn)| (ship, at, turn));
             let ships: Vec<_> = ships.collect();
             looks.machines(world, &machines, &ships, scene);
+            looks::arms(world, &ships, scene);
             self.effects.engines(world, &machines, &ships, eye.turn, scene, page, now);
         }
         if let Some(lands) = world.derived_before::<Lands>() {
@@ -537,9 +553,9 @@ impl FarreachView {
         let own = usize::from(self.choice.kind);
         page.list(
             "hand",
-            names.zip(1..).map(|(name, number)| {
+            names.zip(1_u16..).map(|(name, number)| {
                 [
-                    if number == DRILL { "G".to_owned() } else { (number % 10).to_string() },
+                    HAND.get(usize::from(number) - 1).map_or("G", |(_, says)| says).to_owned(),
                     name.to_owned(),
                     if usize::from(number) == own { "now" } else { "" }.to_owned(),
                 ]
@@ -557,7 +573,10 @@ impl FarreachView {
         page.set("about", about);
         let c = kinds::COLORS[usize::from(self.choice.color) % kinds::COLORS.len()] * 255.0;
         page.set("color", format!("rgb({:.0} {:.0} {:.0})", c.x, c.y, c.z));
-        page.show("can-sit", !self.in_menu() && flies.is_none() && fly::helm_near(world, me).is_some());
+        let arm = !self.in_menu() && arm_ahead(world, me).is_some();
+        page.show("can-move", arm);
+        let helm = !self.in_menu() && flies.is_none() && fly::helm_near(world, me).is_some();
+        page.show("can-sit", helm && !arm);
         let Some((ship, _)) = flies else {
             page.set("speed", "");
             page.set("jump", "");

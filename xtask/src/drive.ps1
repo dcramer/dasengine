@@ -35,7 +35,7 @@ function Mouse([string]$type, [string]$button, [int]$held) {
     Ask 'Input.dispatchMouseEvent' @{ type = $type; x = $script:x; y = $script:y; button = $button; buttons = $held; clickCount = 1 } | Out-Null
 }
 $script:held = 0
-$codes = '^(Key[A-Z]|Digit[0-9]|F[0-9]+|Arrow(Up|Down|Left|Right)|Space|Enter|Escape|Tab|Backspace|(Shift|Control|Alt)(Left|Right)|Mouse[0-2])$'
+$codes = '^(Key[A-Z]|Digit[0-9]|F[0-9]+|Arrow(Up|Down|Left|Right)|Minus|Equal|Space|Enter|Escape|Tab|Backspace|(Shift|Control|Alt)(Left|Right)|Mouse[0-2])$'
 # A key or a mouse button that goes down or up.
 function Key([bool]$down, [string]$code) {
     if ($code -cnotmatch $codes) { throw "'$code' is no key. Keys are called KeyW, Digit1, Space, ShiftLeft, Mouse0 and so on" }

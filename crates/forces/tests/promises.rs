@@ -743,3 +743,22 @@ fn budget_500_awake() {
     println!("{awake} things in a heap, all touching: {typical:.2} ms, slowest {:.2} ms", times[199].0);
     assert!(typical < 6.0, "over the budget of 6 ms: {typical:.2} ms");
 }
+
+#[test]
+fn a_browser_does_not_guess_what_hangs_on_a_joint() {
+    let mut scene = Scene::new(0.0);
+    let ship = scene.thing([0.0; 3], Quat::NONE, [1.0; 3], form::BOX, smooth());
+    let alone = scene.thing([9.0, 0.0, 0.0], Quat::NONE, [1.0; 3], form::BOX, smooth());
+    let crane = scene.thing([0.0, 3.0, 0.0], Quat::NONE, [1.0; 3], form::BOX, smooth());
+    for who in [ship, alone] {
+        scene.world.insert(who, Driven { force: Vec3::new(500.0, 0.0, 0.0), ..Driven::default() });
+    }
+    let at_b = Vec3::new(0.0, 3.0, 0.0);
+    let joint = scene.world.spawn(Joint { a: crane, b: ship, at_b, ..Joint::default() });
+    scene.ticks(5);
+    let held = |scene: &Scene, who| scene.world.get::<Driven>(who).unwrap().held;
+    assert!(held(&scene, ship) && !held(&scene, alone));
+    scene.world.despawn(joint);
+    scene.ticks(5);
+    assert!(!held(&scene, ship), "the crane is gone, so its way can be guessed again");
+}

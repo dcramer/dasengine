@@ -9,14 +9,17 @@
 //! 1. Both sides call [`prepare`] first. It works out what the machine is made of: its hull, mass and balance.
 //! 2. The server may [`build`], [`remove`] and [`harm`]. What no longer hangs together becomes machines of its own,
 //!    with whoever stood on it.
-//! 3. The server calls `das_forces::step`, which moves each machine as one thing.
+//! 3. The server calls [`work_arms`] if there are pistons or rotors. See [`ArmKind`].
+//! 4. The server calls `das_forces::step`, which moves each machine as one thing.
 
+mod arms;
 mod build;
 mod built;
 mod plan;
 mod split;
 mod turns;
 
+pub use arms::{Arm, ArmEnd, ArmKind, arm_of, ends_of, extend, reach_of, send, whole, work_arms};
 pub use build::{Target, Why, blast, build, can_build, crash, found, harm, look_at, remove};
 pub use built::{Block, Built, Machines, SIDE, prepare};
 pub use plan::Plan;
@@ -120,6 +123,9 @@ pub fn register(world: &mut World) {
     world.register::<PartKind>();
     world.register::<Machine>();
     world.register::<PartOf>();
+    world.register::<ArmKind>();
+    world.register::<Arm>();
+    world.register::<ArmEnd>();
     world.register_list::<Part>();
     world.register::<das_place::Extent>();
     world.register_derived::<Machines>();

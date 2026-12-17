@@ -4,9 +4,10 @@ use das_client::{Loaded, Models};
 use das_entity::{Entity, World};
 use das_forces::Driven;
 use das_machine_view::{MachineView, PartLook, plain_part};
-use das_machines::{Machines, Part};
+use das_machines::{Arm, Machines, Part};
 use das_math::{Quat, Vec3};
-use das_render::{Body, MeshId, Scene};
+use das_place::Spot;
+use das_render::{Body, Item, MeshId, Scene};
 use farreach_shared::{Rock, kinds};
 
 pub const CELL: f32 = 0.5;
@@ -26,6 +27,32 @@ pub fn throttle(world: &World, ship: Entity, part: &Part) -> f32 {
     let Some(driven) = world.get::<Driven>(ship) else { return 0.0 };
     let along = das_machines::turn(part.turn).forward().dot(driven.force);
     (along / 240_000.0).clamp(0.0, 1.0)
+}
+
+/// The rods of pistons, between their two ends.
+pub fn arms(world: &World, ships: &[(Entity, Vec3, Quat)], scene: &mut Scene) {
+    let of = |machine: Entity| ships.iter().find(|(ship, ..)| *ship == machine);
+    for (arm, (own, spot)) in world.view::<(&Arm, &Spot)>() {
+        let (Some((_, at, turn)), Some((_, head_at, head_turn))) = (of(spot.place), of(own.head)) else {
+            continue;
+        };
+        let top = spot.at.narrow();
+        let (from, to) = (*at + turn.turn(top), *head_at + head_turn.turn(top));
+        let long = from.distance(to);
+        if long > 0.02 {
+            scene.items.push(Item {
+                id: arm.to_bits(),
+                at: (from + to) * 0.5,
+                turn: *turn * spot.turn,
+                size: Vec3::new(0.2, long, 0.2),
+                rounding: 0.04,
+                color: Vec3::new(0.75, 0.76, 0.78),
+                roughness: 0.22,
+                metal: 1.0,
+                ..Item::default()
+            });
+        }
+    }
 }
 
 impl Looks {

@@ -957,11 +957,9 @@ impl Maker {
 }
 
 /// Hands the materials in layers to the graphics card, as `Layered` in shape.wgsl has them.
-fn layers_there(gpu: &Gpu) -> wgpu::Buffer {
-    let size = (layers::MOST * 6 * 16) as u64;
-    let there = kit::buffer(&gpu.device, "materials in layers", size, BufferUsages::UNIFORM);
+fn write_layers(gpu: &Gpu, there: &wgpu::Buffer, materials: &layers::Materials) {
     let mut all: Vec<f32> = Vec::new();
-    for (_, one) in layers::standard() {
+    for (_, one) in materials.iter() {
         // Colours are written as the eye sees them.
         let look = |layer: &layers::Layer, last: f32| {
             let [r, g, b] = layer.color.to_array().map(|part| das_math::powf(part, 2.2));
@@ -974,9 +972,8 @@ fn layers_there(gpu: &Gpu) -> wgpu::Buffer {
         all.extend([one.coat, one.sheen, one.soft, one.deep]);
         all.extend([one.worn.metal, one.top.roughness, 0.0, 0.0]);
     }
-    all.resize(size as usize / 4, 0.0);
-    gpu.queue.write_buffer(&there, 0, kit::bytes(&all));
-    there
+    all.resize(layers::MOST * 6 * 4, 0.0);
+    gpu.queue.write_buffer(there, 0, kit::bytes(&all));
 }
 
 /// Works out all surfaces. Takes a moment, once.
@@ -1038,11 +1035,10 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
         anisotropy_clamp: if gpu.slow { 1 } else { 8 },
         ..Default::default()
     });
-    Surfaces {
-        stacks: stacks.map(|stack| stack.create_view(&Default::default())),
-        again,
-        layers: layers_there(gpu),
-    }
+    let size = (layers::MOST * 6 * 16) as u64;
+    let layers = kit::buffer(device, "materials in layers", size, BufferUsages::UNIFORM);
+    write_layers(gpu, &layers, &layers::Materials::default());
+    Surfaces { stacks: stacks.map(|stack| stack.create_view(&Default::default())), again, layers }
 }
 
 impl Fixed {
@@ -1539,6 +1535,11 @@ impl Renderer {
         self.versions += 1;
         self.models.push(load_model(&self.gpu, mesh, self.versions));
         MeshId(self.models.len() as u32 - 1)
+    }
+
+    /// Takes the materials in layers that a game has. Without this it has the engine's own.
+    pub fn set_materials(&mut self, materials: &layers::Materials) {
+        write_layers(&self.gpu, &self.fixed.surfaces.layers, materials);
     }
 
     /// Makes room for the skins of imported models. Returns the material of the first, and the others follow.

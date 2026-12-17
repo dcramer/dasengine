@@ -3,7 +3,7 @@
 
 use super::{Fallible, failed, listen, scope};
 use crate::View;
-use das_model::Model;
+use das_model::{Model, layers::Materials};
 use das_render::{Level, MeshId, Packed, Renderer};
 use js_sys::{Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
@@ -22,7 +22,13 @@ pub fn help<V: View>() {
         let work: Array = event.data().unchecked_into();
         let what = work.get(1);
         let made = match what.as_string() {
-            Some(text) => Model::read(&text).map(|model| crate::models::whole(&model, 1.0)),
+            Some(text) => {
+                let mut materials = Materials::default();
+                let added = materials.add(&work.get(2).as_string().unwrap_or_default());
+                added
+                    .and_then(|()| Model::read_with(&text, &materials))
+                    .map(|model| crate::models::whole(&model, 1.0))
+            }
             None => V::help(&what.unchecked_into::<Uint8Array>().to_vec()),
         };
         let answer = match made {
@@ -54,6 +60,8 @@ enum Work {
 #[derive(Default)]
 struct Desk {
     waiting: VecDeque<(MeshId, Work)>,
+    /// The game's own materials, as text.
+    materials: String,
     idle: Vec<Worker>,
     finished: VecDeque<(MeshId, Packed)>,
 }
@@ -68,7 +76,7 @@ impl Desk {
                 Work::Model(text) => JsValue::from(text),
                 Work::Order(bytes) => Uint8Array::from(&bytes[..]).into(),
             };
-            let _ = worker.post_message(&Array::of2(&id.0.into(), &what));
+            let _ = worker.post_message(&Array::of3(&id.0.into(), &what, &self.materials.as_str().into()));
         }
     }
 }
@@ -80,9 +88,10 @@ pub struct Helpers {
 }
 
 impl Helpers {
-    pub fn start(models: Vec<(MeshId, String)>, cores: usize) -> Fallible<Self> {
+    pub fn start(models: Vec<(MeshId, String)>, materials: &str, cores: usize) -> Fallible<Self> {
         let desk = Rc::new(RefCell::new(Desk::default()));
         desk.borrow_mut().waiting = models.into_iter().map(|(id, text)| (id, Work::Model(text))).collect();
+        desk.borrow_mut().materials = materials.to_owned();
         for _ in 0..cores.saturating_sub(2).clamp(1, MOST) {
             let options = WorkerOptions::new();
             options.set_type(WorkerType::Module);

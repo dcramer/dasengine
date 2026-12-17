@@ -480,6 +480,14 @@ impl Run<'_> {
                 (touched[contact.a], touched[contact.b]) = (true, true);
             }
         }
+        // What a joint holds goes where the other end lets it, and a browser does not know that either.
+        for joint in held {
+            for who in [joint.settings.a, joint.settings.b] {
+                if let Some(index) = self.known.get(&who) {
+                    touched[self.movers[*index].solid] = true;
+                }
+            }
+        }
         for mover in &self.movers {
             let now = grips.remove(&mover.who).unwrap_or_default();
             if let Some(driven) = self.world.get::<Driven>(mover.who).copied() {

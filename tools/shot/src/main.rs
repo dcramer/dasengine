@@ -6,6 +6,7 @@
 //! cargo das shot from=e12                  what e12 sees
 //! cargo das shot at=0,3,8 in=e1 to=0,1,0   from one point towards another, in place e1
 //! cargo das shot model=path/to/a.model      a model from four sides. No game needs to run
+//! cargo das shot model=a.model materials=a.materials   the same, with a game's own materials
 //! cargo das shot ground=path/to/a.ground    ground from where one stands, from a hill, from high up and from space
 //! cargo das shot ground=a.ground at=0,900,0 only from 2 metres over this point, towards to=0,900,-50
 //! cargo das shot plants=a.ground which=1    what grows there: close, others of its kind, its levels, near to far
@@ -250,7 +251,8 @@ fn save(picture: &Picture, name: &str) -> Result<String, String> {
 /// On a grey floor with a line every half metre, between three lamps.
 fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let model = Model::read(&text).map_err(|problem| format!("{path}, {problem}"))?;
+    let materials = materials::named(wish.materials.as_deref().unwrap_or_default())?.0;
+    let model = Model::read_with(&text, &materials).map_err(|problem| format!("{path}, {problem}"))?;
     let start = std::time::Instant::now();
     let mesh = model.mesh(1.0);
     let packed = Packed::from(&mesh).with_levels();
@@ -270,6 +272,7 @@ fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
     println!("from {:.2?} to {:.2?}", bounds.0.to_array(), bounds.1.to_array());
     let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
     let mut renderer = wish.renderer(width, height)?;
+    renderer.set_materials(&materials);
     let mesh = renderer.add_mesh(&mesh);
     let far = wish.far.unwrap_or(size.length() * 0.92).max(0.1);
     let mut pictures = Vec::new();

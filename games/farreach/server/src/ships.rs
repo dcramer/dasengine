@@ -3,7 +3,7 @@
 use das_entity::{Entity, World};
 use das_forces::Driven;
 use das_game::Lamp;
-use das_machines::{Machine, Machines, Part, PartOf};
+use das_machines::{Arm, Machine, Machines, Part, PartOf, extend, send};
 use das_math::{Quat, Vec3};
 use das_place::Spot;
 use farreach_shared::{Helm, Pilot, fly, kinds};
@@ -35,8 +35,20 @@ pub fn fit(world: &mut World, machine: Entity, id: u32) {
                 Lamp { color: Vec3::new(1.0, 0.86, 0.66), strength: 14.0, reach: 11.0, ..Lamp::default() };
             world.spawn((spot, PartOf { part: id }, lamp));
         }
+        kinds::PISTON | kinds::ROTOR => {
+            // Without room for its head it stays a block.
+            let _ = extend(world, machine, id);
+        }
         _ => {}
     }
+}
+
+/// Sends a piston out or back, and lets a rotor turn or stop.
+pub fn use_arm(world: &mut World, arm: Entity) {
+    let Some(Arm { goal, low, high, speed, .. }) = world.get::<Arm>(arm).copied() else { return };
+    let far = if low < high { [low, high] } else { [0.0, speed] };
+    let goal = if goal > (far[0] + far[1]) / 2.0 { far[0] } else { far[1] };
+    send(world, arm, goal);
 }
 
 /// Whatever floats and has a helm can be flown.

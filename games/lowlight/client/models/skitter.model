@@ -1,10 +1,10 @@
 # A skitter: low, quick, six legs and a mouth full of blades. It walks on walls. Faces -Z.
 fine 0.014
-paint shell 0.34 0.22 0.20 rough 0.35 material shell
-paint back  0.22 0.13 0.14 rough 0.30 material shell
-paint skin  0.62 0.38 0.34 rough 0.40 material flesh
-paint bone  0.86 0.80 0.66 rough 0.35
-paint gum   0.62 0.16 0.18 rough 0.20 material flesh
+paint shell 0.34 0.22 0.20 rough 0.35 material chitin
+paint back  0.22 0.13 0.14 rough 0.30 material chitin
+paint skin  0.62 0.38 0.34 rough 0.40 material meat
+paint bone  0.86 0.80 0.66 rough 0.35 material tusk
+paint gum   0.62 0.16 0.18 rough 0.20 material meat
 paint eyes  1.00 0.55 0.12 glow 4
 
 bone body at 0 0.42 0
