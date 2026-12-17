@@ -16,6 +16,7 @@ use das_entity::World;
 use das_place::Spot;
 use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, Rules, link};
+use das_sound::Clips;
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::Arc,
@@ -112,6 +113,20 @@ impl<V: View> Seat<V> {
             assert!(
                 std::path::Path::new(&path).is_file(),
                 "the view asks for {name}, but there is no {path}"
+            );
+        }
+        let (file, names) = page.wanted_clips();
+        let clips = file.map(|name| {
+            let path = format!("assets/{name}.clips");
+            let bytes = std::fs::read(&path)
+                .unwrap_or_else(|_| panic!("the view asks for {name}, but there is no {path}"));
+            Clips::read(&bytes).unwrap_or_else(|problem| panic!("{path}: {problem}"))
+        });
+        let clips = clips.unwrap_or_default();
+        for name in names {
+            assert!(
+                clips.called(name).next().is_some(),
+                "a sound wants the recording {name}, and no file has it"
             );
         }
         let keys = Keys::new(V::actions()).unwrap_or_else(|problem| panic!("{problem}"));

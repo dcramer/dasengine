@@ -15,6 +15,7 @@ description: Adds or changes a model, a scan or glTF file, a sound, a creature's
 | A creature or person with recorded motion | The same import. Then `pack.moving(name)` and `das_motion::Player` | `cargo das shot pack=a.pack shape=name take=Run` |
 | Land, seas, plants, weather | A `.ground` text in `shared/ground` | `cargo das shot ground=a.ground`, add `pack=a.pack` for its scans |
 | One kind of plant | A `plant` line in the `.ground` | `cargo das shot plants=a.ground which=1` |
+| A recording | `cargo das import a.clips source="who, where, licence" step_1=a.wav`, then a `recorded step` layer: `docs/guides/looks-and-sound.md` | The same as for a sound |
 | A sound | A `.sounds` text in `client/sounds`. Kinds that follow how things sound: `docs/guides/looks-and-sound.md` | `cargo das hear` draws it and makes a page. Only a person can judge it: give them the page |
 
 Copy the nearest existing file and change it. An unknown word gives an error that lists the known ones.

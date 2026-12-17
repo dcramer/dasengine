@@ -1,6 +1,7 @@
 //! What das_sound promises. See trust.toml.
 
-use das_sound::{Echo, RATE, Room, Sound, arrives, highest};
+use das_math::{Random, sin};
+use das_sound::{Clip, Clips, Echo, RATE, Room, Sound, arrives, highest};
 
 const TENTH: usize = RATE as usize / 10;
 const LATE: usize = RATE as usize * 7 / 8;
@@ -217,4 +218,78 @@ fn far_things_are_late_and_dull() {
     assert!((arrives(343.0) - 1.0).abs() < 0.01 && arrives(f32::NAN) == 0.0);
     assert!(highest(0.0, 2.0) > 15_000.0 && highest(0.0, 1000.0) < 2000.0);
     assert!(highest(0.7, 2.0) < 2000.0);
+}
+
+/// Something like a voice: a few tones that come and go, and a little noise.
+fn recording(seconds: f32, pitch: f32) -> Vec<f32> {
+    let mut random = Random::new(3);
+    let wave = |i: usize| {
+        let time = i as f32 / 48_000.0;
+        let tones =
+            [1.0, 2.0, 3.1].map(|high| sin(std::f32::consts::TAU * (pitch * high * time).fract()) / high);
+        tones.iter().sum::<f32>() * 0.4 * (0.6 + 0.4 * sin(time * 20.0))
+    };
+    (0..(seconds * 48_000.0) as usize).map(|i| wave(i) + random.between(-0.01, 0.01)).collect()
+}
+
+fn power(samples: &[f32]) -> f32 {
+    samples.iter().map(|s| s * s).sum::<f32>() / samples.len().max(1) as f32
+}
+
+#[test]
+fn a_recording_comes_out_of_its_file_as_it_went_in() {
+    let wave = recording(1.0, 220.0);
+    let clips = Clips { all: vec![Clip::new("voice", "made up, CC0", 48_000, &wave)] };
+    let bytes = clips.to_bytes();
+    let back = Clips::read(&bytes).unwrap();
+    assert_eq!(back, clips);
+    let heard = back.all[0].samples();
+    assert_eq!(heard.len(), wave.len());
+    let off: Vec<f32> = heard.iter().zip(&wave).map(|(a, b)| a - b).collect();
+    let quiet = 10.0 * (power(&off) / power(&wave)).log10();
+    let part = bytes.len() as f32 / (wave.len() * 2) as f32;
+    println!("what packing adds is at {quiet:.0} dB, and the file is {:.0}% of a WAV", part * 100.0);
+    assert!(quiet < -38.0 && part < 0.28, "{quiet} dB, {part}");
+    // Half a file, or another one, ends in an error and not in noise.
+    for cut in (0..bytes.len()).step_by(97) {
+        assert!(Clips::read(&bytes[..cut]).is_err());
+    }
+    assert!(Clips::read(b"RIFF....WAVE").unwrap_err().contains("cargo das import"));
+}
+
+#[test]
+fn a_recorded_layer_plays_its_versions_in_turn_and_at_its_speed() {
+    let clip = |name: &str, pitch| Clip::new(name, "made up", 48_000, &recording(0.4, pitch));
+    let clips = Clips { all: vec![clip("step_2", 400.0), clip("step_1", 200.0), clip("steps", 900.0)] };
+    let sound = &Sound::read("sound step vary 0.05\nrecorded step loud 0.5").unwrap()[0];
+    assert!(sound.takes() >= 8 && sound.clips == ["step"]);
+    let takes: Vec<Vec<f32>> = (0..3).map(|take| sound.take_with(take, &clips)).collect();
+    assert!((takes[0].len() as f32 / 48_000.0 - 0.4).abs() < 0.01, "as long as it was recorded");
+    // How often a wave goes up through zero says how high it is.
+    let ups = |s: &[f32]| s.windows(2).filter(|pair| pair[0] < 0.0 && pair[1] >= 0.0).count() as f32;
+    assert!(ups(&takes[1]) > ups(&takes[0]) * 1.4, "the second take is the second recording");
+    assert!((ups(&takes[2]) / ups(&takes[0]) - 1.0).abs() < 0.1, "and the third the first again");
+    let slow = &Sound::read("sound slow\nrecorded step_1 speed 0.5").unwrap()[0];
+    let slow = slow.take_with(0, &clips);
+    assert!(
+        (slow.len() as f32 / takes[0].len() as f32 - 2.0).abs() < 0.02,
+        "half as fast takes twice as long"
+    );
+    // Until the file is there, all else can be heard already.
+    let both = &Sound::read("sound both\nrecorded nothing\ntone for 0.2 loud 0.5").unwrap()[0];
+    assert!(power(&both.take(0)) > 0.01 && power(&sound.take(0)) == 0.0);
+}
+
+#[test]
+fn a_recording_that_goes_on_has_no_seam() {
+    let clips = Clips { all: vec![Clip::new("wind", "made up", 24_000, &recording(1.0, 110.0))] };
+    let sound = &Sound::read("sound wind loop\nrecorded wind for 5 loud 0.8").unwrap()[0];
+    let samples = sound.take_with(0, &clips);
+    assert!(samples.len() > 4 * 48_000);
+    let all = samples.iter().chain(&samples[..2]).copied().collect::<Vec<f32>>();
+    let jump = all.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max);
+    assert!(jump < 0.12, "it jumps by {jump}");
+    let quietest = |s: &[f32]| s.chunks(4800).map(power).fold(f32::MAX, f32::min);
+    let (heard, was) = (quietest(&samples), quietest(&recording(1.0, 110.0)) * 0.8 * 0.8);
+    assert!(heard > was * 0.6, "there is a hole: {heard}, and the recording has {was}");
 }

@@ -21,7 +21,6 @@ das_ground_view.workspace = true
 das_machine_view.workspace = true
 das_machines.workspace = true
 das_math.workspace = true
-das_motion.workspace = true
 das_movement.workspace = true
 das_net.workspace = true
 das_physics.workspace = true

@@ -1,8 +1,9 @@
 use crate::{Kind, Layer, Shape, Sound, Stuff};
 
-const KEYS: &str = "at, for, loud, rise, fade, from, to, low, high, wobble, drive, shape, stuff, size, hard, many, rough and mouth";
+const KEYS: &str = "at, for, loud, rise, fade, from, to, low, high, wobble, drive, shape, stuff, size, hard, many, rough, mouth and speed";
 const LONGEST: f32 = 30.0;
-const KINDS: [&str; 9] = ["tone", "noise", "ring", "struck", "grains", "scrape", "blast", "voice", "air"];
+const KINDS: [&str; 10] =
+    ["tone", "noise", "ring", "struck", "grains", "scrape", "blast", "voice", "air", "recorded"];
 const STUFFS: [(&str, Stuff); 10] = [
     ("steel", Stuff::Steel),
     ("sheet", Stuff::Sheet),
@@ -27,10 +28,12 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
             "blast" => Kind::Blast,
             "voice" => Kind::Voice,
             "air" => Kind::Air,
+            "recorded" => Kind::Recorded(0),
             _ => Kind::Ring,
         },
         at: 0.0,
-        lasts: 0.3,
+        // A recording lasts as long as it does.
+        lasts: if kind == "recorded" { 0.0 } else { 0.3 },
         loud: 0.5,
         rise: 0.0,
         fade: 0.0,
@@ -45,6 +48,7 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
         many: if kind == "grains" { 30.0 } else { 0.0 },
         rough: 0.3,
         mouth: [0.5, 0.5],
+        speed: [1.0, 1.0],
     };
     let mut to = None;
     let mut i = 0;
@@ -107,6 +111,7 @@ fn layer(kind: &str, words: &[&str]) -> Result<Layer, String> {
             "hard" => layer.hard = one()?.min(1.0),
             "many" => layer.many = one()?,
             "rough" => layer.rough = one()?.min(1.0),
+            "speed" => layer.speed = two()?.map(|speed| speed.clamp(0.1, 10.0)),
             "mouth" => layer.mouth = two()?.map(|open| open.min(1.0)),
             _ => return Err(format!("\"{key}\" is nothing known. There is {KEYS}")),
         }
@@ -135,6 +140,7 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
                     vary: 0.0,
                     loops: false,
                     says: String::new(),
+                    clips: Vec::new(),
                     layers: Vec::new(),
                 };
                 match rest {
@@ -158,6 +164,18 @@ pub fn read(text: &str) -> Result<Vec<Sound>, String> {
                     ));
                 };
                 sound.says = said.join(" ");
+            }
+            ["recorded", name, rest @ ..] if name.parse::<f32>().is_err() => {
+                let Some(sound) = sounds.last_mut() else {
+                    return Err(wrong("a layer comes after a line with sound and a name".to_owned()));
+                };
+                let mut layer = layer("recorded", rest).map_err(wrong)?;
+                layer.kind = Kind::Recorded(sound.clips.len() as u16);
+                sound.clips.push((*name).to_owned());
+                sound.layers.push(layer);
+            }
+            ["recorded", ..] => {
+                return Err(wrong("after \"recorded\" comes the name of a recording".to_owned()));
             }
             [kind, rest @ ..] if KINDS.contains(kind) => {
                 let Some(sound) = sounds.last_mut() else {

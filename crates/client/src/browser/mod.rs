@@ -263,7 +263,13 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
             .map(|(name, pack)| packs::fetch(name, pack))
             .collect();
         let cores = scope().navigator().hardware_concurrency() as usize;
-        *helpers = Helpers::start(work, std::mem::take(&mut page.sounds), materials.added(), cores)?;
+        *helpers = Helpers::start(
+            work,
+            std::mem::take(&mut page.sounds),
+            page.clips.take(),
+            materials.added(),
+            cores,
+        )?;
         renderer.set_materials(&materials);
         if !page.words.is_empty() {
             tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));

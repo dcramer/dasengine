@@ -108,7 +108,7 @@ Fire, smoke, sparks, dust, trails and marks on surfaces.
 
 - **Character:** lively and cheap. Each one has a cost limit.
 - **Approach:** particles on the graphics card, described in data.
-- **Done:** marks on surfaces, [specks](guides/looks-and-sound.md): up to 262,144, made, moved and lit by the graphics card, which bounce off what is seen, and smoke that throws shadows in the sun, also on itself. **Later:** smoke in the shadows of lamps. Water is a moving surface with currents, not a simulated fluid.
+- **Done:** marks on surfaces, [specks](guides/looks-and-sound.md): up to 262,144, made, moved and lit by the graphics card, which bounce off what is seen, and smoke that throws shadows in the sun and before lamps, also on itself. Water is a moving surface with currents, not a simulated fluid.
 
 ### Terrain and plants (M4)
 
@@ -184,7 +184,7 @@ Senses, decisions, daily routines and path finding.
 
 - **Character:** the game says what happened ("footstep, wet stone, here"), and data decides what it sounds like.
 - **Approach:** our own mixer on the browser's audio thread, so sound can be tested without speakers.
-- **First:** 3D sound, groups, limits. **Later:** walls that muffle, doorways that sound comes through, rooms that echo, layered music (all there).
+- **First:** 3D sound, groups, limits. **Later:** walls that muffle, doorways that sound comes through, rooms that echo, layered music, recordings (all there).
 
 ## Making games
 

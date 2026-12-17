@@ -54,6 +54,5 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - One 40 ms hitch at the first explosion.
 - Imported models have room for 160 skins of 1024 by 1024 at a time. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
-- Smoke throws shadows in the sun, but not in the light of lamps.
 - Puddles jump at the few places on a planet where the axes under them change.
 - An asteroid with diggable ground that moves is not handled yet.

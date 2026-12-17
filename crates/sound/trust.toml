@@ -9,7 +9,7 @@ latest = "see budget_a_second_of_sound. How it sounds has no test: a person judg
 
 [promises]
 repeatable = ["samples_are_the_same_every_time_and_never_too_loud"]
-correct = ["echoes_are_as_long_as_their_room_and_a_plain_has_none", "far_things_are_late_and_dull", "what_is_struck_sounds_like_its_stuff", "a_larger_blast_is_longer_and_deeper", "a_larger_throat_is_darker_and_pieces_end_sooner_the_fewer_there_are", "no_two_takes_are_the_same_but_all_are_the_same_thing", "notes_come_in_time_and_once_however_slow_the_pictures_are", "another_piece_starts_with_the_next_bar", "a_tone_has_its_pitch_and_a_fade_fades", "filters_keep_their_side", "a_loop_has_no_seam"]
+correct = ["a_recording_comes_out_of_its_file_as_it_went_in", "a_recorded_layer_plays_its_versions_in_turn_and_at_its_speed", "a_recording_that_goes_on_has_no_seam", "echoes_are_as_long_as_their_room_and_a_plain_has_none", "far_things_are_late_and_dull", "what_is_struck_sounds_like_its_stuff", "a_larger_blast_is_longer_and_deeper", "a_larger_throat_is_darker_and_pieces_end_sooner_the_fewer_there_are", "no_two_takes_are_the_same_but_all_are_the_same_thing", "notes_come_in_time_and_once_however_slow_the_pictures_are", "another_piece_starts_with_the_next_bar", "a_tone_has_its_pitch_and_a_fade_fades", "filters_keep_their_side", "a_loop_has_no_seam"]
 survives_bad_input = ["strange_numbers_make_no_strange_sounds", "samples_are_the_same_every_time_and_never_too_loud"]
 explains_itself = ["text_with_mistakes_says_what_to_write", "mistakes_are_explained"]
 budget = ["budget_a_second_of_sound"]

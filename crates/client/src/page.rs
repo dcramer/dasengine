@@ -52,6 +52,8 @@ pub(crate) struct Take {
     pub name: String,
     /// All sounds of that text.
     pub text: Arc<str>,
+    /// Recordings that it needs, by name.
+    pub clips: Vec<String>,
 }
 
 /// The page around the picture: words and bars, menus, and sound.
@@ -96,6 +98,7 @@ pub struct Page {
     pub(crate) changed: Vec<(String, String)>,
     names: BTreeMap<String, (usize, f32)>,
     pub(crate) sounds: Vec<Take>,
+    pub(crate) clips: Option<String>,
     pub(crate) plays: Vec<f32>,
     /// Four numbers for each note: sound, loudness, pitch, and seconds from now.
     pub(crate) notes: Vec<f32>,
@@ -167,11 +170,24 @@ impl Page {
                 take,
                 name: sound.name.clone(),
                 text: all.clone(),
+                clips: sound.clips.clone(),
             }));
         }
         // One take of everything first, so that there is something to hear soon.
         self.sounds.sort_by_key(|take| (take.take, take.number));
         Ok(())
+    }
+
+    /// A file of recordings, which `cargo das import` made: `client/assets/NAME.clips` of the game. Sounds with a `recorded`
+    /// layer can be heard once it has arrived.
+    pub fn load_clips(&mut self, name: &str) {
+        self.clips = Some(name.to_owned());
+    }
+
+    /// The file of recordings that the game asked for, and the names that its sounds want from there.
+    pub fn wanted_clips(&self) -> (Option<&str>, Vec<&str>) {
+        let names = self.sounds.iter().flat_map(|take| &take.clips).map(String::as_str);
+        (self.clips.as_deref(), names.collect())
     }
 
     /// Reads the music of a game. Load its sounds first.

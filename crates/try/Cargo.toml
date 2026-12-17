@@ -11,6 +11,7 @@ das_client.workspace = true
 das_entity.workspace = true
 das_place.workspace = true
 das_render.workspace = true
+das_sound.workspace = true
 das_server.workspace = true
 
 [dev-dependencies]

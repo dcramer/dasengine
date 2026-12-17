@@ -83,10 +83,11 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
         let text = text.replace("GAME", game).replace("BUILD", &version).replace("<!--PAGE-->", &own);
         fs::write(web.join(name), text).map_err(|error| error.to_string())?;
     }
-    // Imported models. Old ones go, so that a file that was renamed is missed at once.
+    // Imported models and recordings. Old ones go, so that a file that was renamed is missed at once.
     let packs = |folder: PathBuf| {
         let all = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
-        all.filter(|path| path.extension().is_some_and(|end| end == "pack")).collect::<Vec<_>>()
+        all.filter(|path| path.extension().is_some_and(|end| end == "pack" || end == "clips"))
+            .collect::<Vec<_>>()
     };
     for old in packs(web.clone()) {
         fs::remove_file(old).map_err(|error| error.to_string())?;

@@ -9,8 +9,11 @@ publish.workspace = true
 [dependencies]
 das_asset.workspace = true
 das_math.workspace = true
+das_sound.workspace = true
 # These read formats that others made. They run on the maker's computer and never in the game.
 flate2.workspace = true
+# Vorbis, for recordings. MIT or Apache 2.0.
+lewton = "0.10.2"
 png = "0.18.1"
 serde_json.workspace = true
 zune-jpeg = "0.5.15"

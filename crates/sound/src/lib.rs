@@ -28,6 +28,16 @@
 //! for a rifle, 1 for a grenade. A `voice` has a pitch, a `mouth` that opens and closes, and is `rough` when it growls.
 //! `air` streams, whistles at a pitch and is `rough` when it comes in gusts.
 //!
+//! Recordings are layers too. They come from a file that `cargo das import a.clips` makes:
+//!
+//! ```text
+//! sound step vary 0.06
+//! recorded step_concrete loud 0.7                     any of step_concrete_1, step_concrete_2 and so on
+//! grains for 0.1 loud 0.05 stuff concrete size 0.01 many 9
+//! ```
+//!
+//! Without `for` one lasts as long as it was recorded. `speed 0.8` plays it slower and lower.
+//!
 //! Each line after `sound NAME` is a layer. `at` is when it starts and `for` how long it lasts, in seconds.
 //! `rise` is how long it takes to reach full loudness, and `fade` how quickly it dies away after that: 7 is
 //! about a second, 70 a tenth. `from` and `to` are its pitch in hertz. `low` and `high` keep what is below or
@@ -36,12 +46,14 @@
 //!
 //! A line `says A door opens` is shown to players who want captions. For music see [`Piece::read`].
 
+mod clips;
 mod make;
 mod music;
 mod natural;
 mod read;
 mod room;
 
+pub use clips::{Clip, Clips, LONGEST as LONGEST_CLIP};
 pub use music::{Music, Note, Piece};
 pub use room::{Echo, Room, arrives, highest};
 
@@ -49,6 +61,8 @@ pub use room::{Echo, Room, arrives, highest};
 pub const RATE: u32 = 48_000;
 /// How many different takes there are of a sound that varies.
 const TAKES: usize = 4;
+/// The same if there are recordings in it: they come in several versions, and are made in no time.
+const RECORDED_TAKES: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -68,6 +82,8 @@ pub enum Kind {
     Voice,
     /// Wind, steam and breath.
     Air,
+    /// Real sound. Which of the [`Sound::clips`] it is.
+    Recorded(u16),
 }
 
 /// What is struck, scraped or falls.
@@ -118,6 +134,8 @@ pub struct Layer {
     pub rough: f32,
     /// How far a mouth is open, at the beginning and at the end.
     pub mouth: [f32; 2],
+    /// How fast a recording plays, at the beginning and at the end.
+    pub speed: [f32; 2],
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -127,6 +145,8 @@ pub struct Sound {
     pub loops: bool,
     /// What it is, for those who do not hear it.
     pub says: String,
+    /// The names of all recordings in it.
+    pub clips: Vec<String>,
     pub layers: Vec<Layer>,
 }
 
@@ -138,17 +158,26 @@ impl Sound {
 
     /// Its samples, from -1 to 1. The same every time and everywhere.
     pub fn samples(&self) -> Vec<f32> {
-        make::make(self, 0)
+        self.take(0)
     }
 
     /// The same sound as often as it is worth: nobody strikes twice in the same way. Those that vary have a few takes, and
     /// all others have one.
     pub fn takes(&self) -> usize {
-        if self.vary > 0.0 && !self.loops { TAKES } else { 1 }
+        match self.vary > 0.0 && !self.loops {
+            true if self.clips.is_empty() => TAKES,
+            true => RECORDED_TAKES,
+            false => 1,
+        }
     }
 
     /// The samples of one take. The first is the same as [`samples`](Self::samples).
     pub fn take(&self, take: usize) -> Vec<f32> {
-        make::make(self, take)
+        make::make(self, take, &Clips::default())
+    }
+
+    /// The same with recordings. Those that are missing are silent.
+    pub fn take_with(&self, take: usize, clips: &Clips) -> Vec<f32> {
+        make::make(self, take, clips)
     }
 }

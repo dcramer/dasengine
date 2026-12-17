@@ -130,6 +130,7 @@ struct Pipelines {
     sky: RenderPipeline,
     puffs: RenderPipeline,
     smoke_shadow: RenderPipeline,
+    smoke_before_lamp: RenderPipeline,
     specks: RenderPipeline,
     make_specks: ComputePipeline,
     move_specks: ComputePipeline,
@@ -563,6 +564,8 @@ impl Pipelines {
             "} else if (finest > 0.5) {"
         );
         let light_read = include_str!("shaders/light_read.wgsl");
+        let smoke_shadow =
+            kit::shader(device, "smoke_shadow.wgsl", &[common, include_str!("shaders/smoke_shadow.wgsl")]);
         let bounce_read = include_str!("shaders/bounce_read.wgsl");
         let shapes = kit::shader(device, "shape.wgsl", &[common, shape]);
         let (sky_math, sky_read) =
@@ -599,6 +602,13 @@ impl Pipelines {
         let rays = &planted!(rays, "shaders/rays.wgsl", "if (rays[0].x == 0u)", "if (true)");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
+        #[cfg(fault = "lamps_light_smoke_through_walls")]
+        let paint = &planted!(
+            paint,
+            "shaders/paint.wgsl",
+            "l.w * 0.35 * lamp_reaching(",
+            "l.w * 0.35 + 0.0 * lamp_reaching("
+        );
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
         let paint = &planted!(paint, "shaders/paint.wgsl", "0.25 * onward", "0.0 * onward");
         // Marks have no room for surfaces, so their mirrors only show the picture.
@@ -823,12 +833,18 @@ impl Pipelines {
                 ..nothing
             }
             .make(device),
+            smoke_before_lamp: Paint {
+                code: &smoke_shadow,
+                vertex: "smoke_before_lamp",
+                fragment: Some("smoke_in_shadow"),
+                groups: &[&on.scene, &on.puffs],
+                depth: Some((wgpu::CompareFunction::LessEqual, true)),
+                both_sides: true,
+                ..nothing
+            }
+            .make(device),
             smoke_shadow: Paint {
-                code: &kit::shader(
-                    device,
-                    "smoke_shadow.wgsl",
-                    &[common, include_str!("shaders/smoke_shadow.wgsl")],
-                ),
+                code: &smoke_shadow,
                 vertex: "smoke_point",
                 fragment: Some("smoke_in_shadow"),
                 groups: &[&on.scene, &on.puffs],
@@ -1441,11 +1457,20 @@ const CLEAR: wgpu::LoadOp<wgpu::Color> = wgpu::LoadOp::Clear(wgpu::Color::TRANSP
 const ANY: wgpu::LoadOp<wgpu::Color> = CLEAR;
 
 /// The work of one picture, found before the graphics card hears anything.
+/// One map of a lamp to draw again.
+struct LampRun {
+    tile: u32,
+    /// Its number among all maps, if there is smoke near the lamp.
+    smoke: Option<u32>,
+    copies: Vec<CopyRun>,
+    runs: Vec<Run>,
+}
+
 struct Plan {
     runs: Vec<Run>,
     /// What can be seen through, the furthest first.
     clear_runs: Vec<Run>,
-    lamp_runs: Vec<(u32, Vec<CopyRun>, Vec<Run>)>,
+    lamp_runs: Vec<LampRun>,
     /// For each layer of the maps from the sun. The last one is from above, for rain.
     sun_runs: Vec<(usize, Vec<Run>)>,
     copies: Vec<CopyRun>,
@@ -1721,7 +1746,12 @@ impl Renderer {
         let lights: Vec<Light> = important(&scene.lights);
         let is_there = |mesh: MeshId| find(&self.models, &self.made, mesh).is_some();
         let woods = copies::near_lamps(&scene.copies, &lights, scene.eye.at, &is_there);
-        let (places, jobs) = self.lamps.plan(&lights, &things, &woods, scene.eye.at);
+        let puffs =
+            scene.puffs.iter().filter(|puff| puff.kind == crate::PuffKind::Smoke && puff.alpha > 0.02);
+        let smoke: Vec<(Vec3, f32)> = puffs.map(|puff| (puff.at, puff.size)).collect();
+        #[cfg(fault = "lamps_shine_through_smoke")]
+        let smoke = Vec::from_iter(smoke.into_iter().take(0));
+        let (places, jobs) = self.lamps.plan(&lights, &things, &woods, &smoke, scene.eye.at);
         let shape_of = |i: usize| {
             let body = scene.bodies.get(i.checked_sub(scene.items.len())?)?;
             let bones = scene.bones.get(body.bones.start as usize..body.bones.end as usize);
@@ -1833,11 +1863,13 @@ impl Renderer {
             let copies = copies::choose(&scene.copies, first_copies, &sight, &mut copied);
             #[cfg(fault = "woods_let_lamp_light_through")]
             let copies = copies::choose(&[], first_copies, &sight, &mut copied);
-            lamp_runs.push((
+            let near = |(at, size): &(Vec3, f32)| (*at - light.at).length() < light.reach + size;
+            lamp_runs.push(LampRun {
                 tile,
+                smoke: smoke.iter().any(near).then_some(maps.len() as u32),
                 copies,
-                gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(Some(0.03))),
-            ));
+                runs: gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(Some(0.03))),
+            });
             maps.push(lamp_matrix(light.at, light.reach, FACES[face]));
         }
 
@@ -2302,8 +2334,8 @@ impl Renderer {
         if !plan.lamp_runs.is_empty() || self.picture == 1 {
             let first = if self.picture == 1 { wgpu::LoadOp::Clear(1.0) } else { wgpu::LoadOp::Load };
             paint!("lamp shadows", &[], Some(depth_ops(&fixed.lamp_maps, Some(first))), pass => {
-                pass.set_bind_group(1, &fixed.materials, &[]);
-                for (tile, copies, runs) in &plan.lamp_runs {
+                for LampRun { tile, smoke, copies, runs } in &plan.lamp_runs {
+                    pass.set_bind_group(1, &fixed.materials, &[]);
                     let corner = |n: u32| (n * lamps::TILE) as f32;
                     let (x, y) = (corner(tile % lamps::TILES), corner(tile / lamps::TILES));
                     pass.set_viewport(x, y, lamps::TILE as f32, lamps::TILE as f32, 0.0, 1.0);
@@ -2311,6 +2343,11 @@ impl Renderer {
                     pass.draw(0..3, 0..1);
                     self.draw_runs(&mut pass, runs, &on.shadow);
                     self.draw_copies(&mut pass, copies, [&on.shadow[2], &on.shadow[WITH_HOLES + 1]]);
+                    if let Some(map) = smoke.filter(|_| plan.puffs > 0) {
+                        pass.set_bind_group(1, &self.puff_group, &[]);
+                        pass.set_pipeline(&on.smoke_before_lamp);
+                        pass.draw(map * 6..map * 6 + 6, 0..plan.puffs);
+                    }
                 }
             });
         }

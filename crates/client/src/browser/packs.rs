@@ -2,6 +2,7 @@
 
 use super::{Fallible, complain, failed, scope};
 use das_render::{Pack, Renderer};
+use das_sound::Clips;
 use js_sys::{Reflect, Uint8Array};
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
@@ -57,6 +58,37 @@ async fn load(name: &str, pack: &Pack, done: &mut usize) -> Fallible {
         pack.more(&bytes[known..]).map_err(|problem| failed(format!("{name}.pack: {problem}")))?;
     }
     if pack.is_whole() { Ok(()) } else { Err(failed(format!("{name}.pack ended too early"))) }
+}
+
+/// Loads a file of recordings. `then` gets it once it is whole.
+pub fn fetch_clips(name: String, then: impl FnOnce(Clips) + 'static) {
+    spawn_local(async move {
+        for again in 0..TRIES {
+            match load_clips(&name).await {
+                Ok(clips) => return then(clips),
+                Err(problem) if again + 1 < TRIES => console::warn_2(&failed("loading again"), &problem),
+                Err(problem) => {
+                    console::error_1(&problem);
+                    complain(&format!(
+                        "The recordings in {name} could not be loaded, so some sounds are missing."
+                    ));
+                }
+            }
+        }
+    });
+}
+
+async fn load_clips(name: &str) -> Result<Clips, JsValue> {
+    let answer = JsFuture::from(scope().fetch_with_str(&format!("/{name}.clips"))).await?;
+    let answer: Response = answer.dyn_into()?;
+    if !answer.ok() {
+        return Err(failed(format!(
+            "the server has no {name}.clips ({}). Put it in client/assets of the game, or make it with: cargo das import",
+            answer.status()
+        )));
+    }
+    let bytes = Uint8Array::new(&JsFuture::from(answer.array_buffer()?).await?).to_vec();
+    Clips::read(&bytes).map_err(|problem| failed(format!("{name}.clips: {problem}")))
 }
 
 /// Hands one part to the graphics card after a picture, so that a large file never holds one up for long.

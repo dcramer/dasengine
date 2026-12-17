@@ -11,10 +11,17 @@
 //! `pixels=700` says how many pixels for each metre the skins of those after it need. Sizes that are far above that are
 //! left out, which makes a file several times smaller. `pixels.arms=1500` is for one model, such as what is close to the eye.
 //!
+//! A file that ends in `.clips` is for recordings, from WAV and OGG files:
+//!
+//! cargo das import games/mine/client/assets/mine.clips source="Ann Example, example.org, CC0" step_1=a.wav wind=b.ogg@3-12
+//!
+//! `@3-12` takes only those seconds. `rate=24000` halves the size of those after it, which is enough for wind and water.
+//!
 //! Bones and movements come along. A model that looks along +Z, as glTF wants it, looks along -Z afterwards, as
 //! everything does here.
 
 mod bones;
+mod clips;
 mod gltf;
 mod solid;
 
@@ -40,6 +47,9 @@ pub fn import(words: &[String]) -> Result<(), String> {
     let (out, models) = words.split_first().filter(|(_, models)| !models.is_empty()).ok_or(
         "say where the file goes and which models go into it: cargo das import rocks.pack a/boulder.gltf small=b/stone.glb",
     )?;
+    if out.ends_with(".clips") {
+        return clips::import(out, models);
+    }
     if !out.ends_with(".pack") {
         return Err(format!("{out} should end in .pack, because the server sends only those the right way"));
     }

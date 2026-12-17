@@ -5,7 +5,7 @@ use super::{Fallible, SOUND, failed, listen, scope, tell_page};
 use crate::{View, page::Take};
 use das_model::{Model, layers::Materials};
 use das_render::{Level, MeshId, Packed, RayShape, Renderer};
-use das_sound::Sound;
+use das_sound::{Clips, Sound};
 use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 use wasm_bindgen::{JsCast, JsValue};
@@ -24,12 +24,14 @@ pub fn help<V: View>() {
     listen(&scope.clone(), "message", move |event: MessageEvent| {
         let work: Array = event.data().unchecked_into();
         let what = work.get(1);
-        // A take of a sound: which one it is, all sounds as text, and the take.
+        // A take of a sound: which one it is, all sounds as text, the take, and perhaps recordings for it.
         if let Some(take) = work.get(3).as_f64() {
             let name = work.get(2).as_string().unwrap_or_default();
             let read = Sound::read(&what.as_string().unwrap_or_default());
             let sound = read.ok().and_then(|all| all.into_iter().find(|sound| sound.name == name));
-            let samples = sound.map(|sound| sound.take(take as usize)).unwrap_or_default();
+            let clips = work.get(4).dyn_into::<Uint8Array>().map(|bytes| bytes.to_vec()).unwrap_or_default();
+            let clips = Clips::read(&clips).unwrap_or_default();
+            let samples = sound.map(|sound| sound.take_with(take as usize, &clips)).unwrap_or_default();
             let samples = Float32Array::from(&samples[..]);
             let _ = scope.post_message(&Array::of2(&work.get(0), &samples));
             return;
@@ -79,6 +81,9 @@ struct Desk {
     waiting: VecDeque<(u32, Work)>,
     /// The game's own materials, as text.
     materials: String,
+    /// Sounds that wait for the recordings in them, and then those.
+    late: Vec<Take>,
+    clips: Clips,
     idle: Vec<Worker>,
     finished: VecDeque<(MeshId, Packed, RayShape)>,
 }
@@ -90,8 +95,11 @@ impl Desk {
             let Some(worker) = self.idle.pop() else { return };
             let Some((id, work)) = self.waiting.pop_front() else { return };
             let what = match work {
-                Work::Sound(Take { text, name, take, .. }) => {
+                Work::Sound(Take { text, name, take, clips, .. }) => {
                     let order = Array::of4(&id.into(), &(&*text).into(), &name.into(), &(take as u32).into());
+                    if !clips.is_empty() {
+                        order.push(&Uint8Array::from(&self.clips.only(&clips).to_bytes()[..]));
+                    }
                     let _ = worker.post_message(&order);
                     continue;
                 }
@@ -113,11 +121,14 @@ impl Helpers {
     pub fn start(
         models: Vec<(MeshId, String)>,
         sounds: Vec<Take>,
+        clips: Option<String>,
         materials: &str,
         cores: usize,
     ) -> Fallible<Self> {
         let desk = Rc::new(RefCell::new(Desk::default()));
         desk.borrow_mut().waiting = models.into_iter().map(|(id, text)| (id.0, Work::Model(text))).collect();
+        let (late, sounds): (Vec<Take>, Vec<Take>) =
+            sounds.into_iter().partition(|take| !take.clips.is_empty());
         for take in sounds.into_iter().rev() {
             let (first, work) = (take.take == 0, (take.number as u32, Work::Sound(take)));
             // The first takes are made before all else: a menu clicks at once.
@@ -128,6 +139,17 @@ impl Helpers {
             }
         }
         desk.borrow_mut().materials = materials.to_owned();
+        if let Some(name) = clips.filter(|_| !late.is_empty()) {
+            desk.borrow_mut().late = late;
+            let desk = desk.clone();
+            super::packs::fetch_clips(name, move |clips| {
+                let mut desk = desk.borrow_mut();
+                desk.clips = clips;
+                let late = std::mem::take(&mut desk.late);
+                desk.waiting.extend(late.into_iter().map(|take| (take.number as u32, Work::Sound(take))));
+                desk.hand_out();
+            });
+        }
         for _ in 0..cores.saturating_sub(2).clamp(1, MOST) {
             let options = WorkerOptions::new();
             options.set_type(WorkerType::Module);

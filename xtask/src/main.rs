@@ -32,6 +32,7 @@ cargo das shot model=path/to/a.model    draw a model from four sides. No game ne
 cargo das shot ground=path/to/a.ground  draw ground from a recipe: standing, from a hill, from high up and from space
 cargo das shot plants=a.ground which=1   draw what grows there: close, others of its kind, its levels, near to far
 cargo das import a.pack b/model.gltf     bring in models and pictures from other programs, as one file for a game
+cargo das import a.clips 'source=who, CC0' step_1=a.wav   the same for recordings
 cargo das art a.pack art/crate.py         make models with Blender from short scripts, and put them into a file
 cargo das art look art/crate.py          only two pictures of it, in a fraction of the time
 cargo das hear a.sounds [name]          a page to listen to sounds, and a picture of each for agents

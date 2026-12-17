@@ -161,6 +161,58 @@ fn smoke_throws_a_shadow_as_deep_as_it_is_thick() {
 }
 
 #[test]
+fn smoke_and_walls_stop_the_light_of_a_lamp() {
+    let block = |at, size| Item { at, size, rounding: 0.01, ..ball(Vec3::ZERO, DARK * 8.0) };
+    let night = |items, at| {
+        let mut scene = scene(items);
+        (scene.sky.sun_strength, scene.sky.strength, scene.look.even) = (0.0, 0.0, 0.0);
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        scene.lights = vec![Light {
+            id: 1,
+            at,
+            color: DARK * 10.0,
+            strength: 60.0,
+            reach: 14.0,
+            shadows: true,
+            ..Light::default()
+        }];
+        scene
+    };
+    // A lamp and smoke below it, both too high for the eye to see.
+    let under = |alpha: f32| {
+        let floor = block(Vec3::new(0.0, -2.0, -6.0), Vec3::new(30.0, 0.2, 30.0));
+        let mut scene = night(vec![floor], Vec3::new(0.0, 7.0, -6.0));
+        scene.eye.turn = Quat::around(Vec3::X, -0.4);
+        let puff = Puff { at: Vec3::new(0.0, 4.5, -6.0), size: 0.8, alpha, ..Puff::default() };
+        scene.puffs = (0..4).map(|i| Puff { seed: i as f32 * 0.37, ..puff }).collect();
+        scene
+    };
+    // Smoke ahead and a lamp to its side, with or without a wall between them.
+    let beside = |wall: bool| {
+        let wall = wall.then(|| block(Vec3::new(3.0, 0.0, -6.0), Vec3::new(0.3, 12.0, 12.0)));
+        let mut scene = night(wall.into_iter().collect(), Vec3::new(5.0, 0.0, -6.0));
+        let puff = Puff { at: Vec3::new(0.0, 0.0, -6.0), size: 1.5, alpha: 1.0, ..Puff::default() };
+        scene.puffs = vec![Puff { color: DARK * 8.0, ..puff }; 3];
+        scene
+    };
+    let pictures = draw(&[under(0.0), under(0.15), under(1.0), beside(false), beside(true)]);
+    let bright = |i: usize, x: std::ops::Range<u32>| {
+        let all: Vec<_> = x.flat_map(|x| (40..50).map(move |y| (x, y))).collect();
+        let sum: i32 = all.iter().map(|(x, y)| i32::from(pictures[i].pixel(*x, *y)[1])).sum();
+        sum / all.len() as i32
+    };
+    let [open, thin, thick] = [0, 1, 2].map(|i| bright(i, 76..84));
+    let sides = [0, 2].map(|i| bright(i, 2..10));
+    let [lit, dark] = [3, 4].map(|i| bright(i, 76..84));
+    println!(
+        "no smoke {open}, thin {thin}, thick {thick}, beside it {sides:?}; smoke in light {lit}, behind a wall {dark}"
+    );
+    assert!(open > thin + 6 && thin > thick + 6, "{open}, {thin} and {thick}");
+    assert!((sides[0] - sides[1]).abs() < 6, "beside the smoke nothing should change: {sides:?}");
+    assert!(lit > dark + 15, "smoke in the light of a lamp is {lit}, and behind a wall {dark}");
+}
+
+#[test]
 fn the_same_scene_makes_the_same_picture() {
     let busy = scene(
         (0..200).map(|i| ball(Vec3::new(i as f32 * 0.1 - 10.0, (i % 7) as f32 - 3.0, -9.0), RED)).collect(),

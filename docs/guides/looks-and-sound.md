@@ -133,7 +133,7 @@ night, faded, harsh, dream and grey.
 
 ## Sounds
 
-Sounds are text as well, so they need no download:
+Sounds are text as well, so they need no download. What one hears often and close by, such as steps, is better as a [recording](#recordings):
 
 ```text
 sound gather vary 0.04
@@ -153,6 +153,29 @@ Each line is a layer. `tone`, `noise` and `ring` are for machines, menus and mus
 | `air` | Wind, steam, engines, water | `from` a pitch, `rough` for gusts |
 
 `stuff` is steel, sheet, glass, wood, plastic, stone, concrete, earth, flesh or bone. A sound with `vary` has four different takes, and never plays the same one twice in a row.
+
+### Recordings
+
+1. Put WAV or OGG files into one file for the game. Say where they are from, because nobody will know later:
+
+   `cargo das import games/mine/client/assets/mine.clips source="Ann Example, example.org/steps, CC0" step_stone_1=a.wav step_stone_2=b.wav rate=24000 wind=long.ogg@3-20`
+2. Call `page.load_clips("mine")` where the view loads its sounds.
+3. Use them as layers, together with any others:
+
+```text
+sound step_stone vary 0.06
+recorded step_stone loud 0.7
+grains for 0.1 loud 0.04 stuff stone size 0.01 many 8
+
+sound wind loop
+recorded wind for 24 loud 0.4 low 5000
+```
+
+- `recorded step_stone` takes `step_stone_1`, `step_stone_2` and so on in turn. Four versions or more stop steps from sounding like a machine.
+- `speed 0.8` plays one slower and lower. All else that a layer can have works too: `at`, `rise`, `fade`, `low`, `high`, `drive`.
+- A second takes 26 kB, or 13 kB after `rate=24000`, which is enough for wind and water. `@3-20` takes only those seconds.
+- Versions of one name keep how loud they are to each other. The loudest becomes as loud as there is room for.
+- They arrive after the game has started. Until then their sounds are silent, and all others can be heard.
 
 **Listen to them:** `cargo das hear games/NAME/client/sounds/NAME.sounds` makes a page with a button for each sound, and pictures and numbers for agents, who cannot hear. While a game runs, the last of its numbers says how loud it was and how it echoed.
 
@@ -237,8 +260,8 @@ specks grit like splinters
 - `Bursts::start(name, spot, way, burst)` starts one where something happens, and `Bursts::show` adds it to the picture.
 - For something that goes on, put a `Jet` into `scene.jets` in every picture, always with the same `id`.
 - They only bounce off what the eye can see. All of them are gone when the eye jumps, or steps into another place.
-- They are not sorted, so large thick smoke looks better as a few `scene.puffs`. Those also throw a shadow in the sun, on the
-  ground and on each other. Lamps shine through them without one.
+- They are not sorted, so large thick smoke looks better as a few `scene.puffs`. Those also throw a shadow, in the sun and
+  before lamps, on everything and on each other. Behind a wall no lamp lights them.
 
 ## Keys, gamepads and touch
 

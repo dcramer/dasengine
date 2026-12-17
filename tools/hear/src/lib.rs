@@ -2,7 +2,7 @@
 //! a page with buttons, where a person listens and judges.
 
 use das_math::{cos, powf, sin};
-use das_sound::{RATE, Sound};
+use das_sound::{Clips, RATE, Sound};
 use std::{f32::consts::TAU, fmt::Write as _, fs, path::Path};
 
 /// Samples that are looked at together.
@@ -21,6 +21,22 @@ pub fn hear(words: &[String]) -> Result<(), String> {
         let known: Vec<&str> = sounds.iter().map(|sound| sound.name.as_str()).collect();
         return Err(format!("there is no sound {name}, only {}", known.join(", ")));
     }
+    // The recordings of a game are in one file, two folders on.
+    let assets = Path::new(file).parent().and_then(Path::parent).map(|client| client.join("assets"));
+    let found = assets.into_iter().flat_map(fs::read_dir).flatten().flatten().map(|entry| entry.path());
+    let mut clips = Clips::default();
+    for path in found.filter(|path| path.extension().is_some_and(|end| end == "clips")) {
+        let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        clips
+            .all
+            .extend(Clips::read(&bytes).map_err(|problem| format!("{}: {problem}", path.display()))?.all);
+    }
+    if let Some(name) = sounds.iter().flat_map(|s| &s.clips).find(|name| clips.called(name).next().is_none())
+    {
+        return Err(format!(
+            "a sound wants the recording {name}, and no .clips file in client/assets has it"
+        ));
+    }
     sounds.retain(|sound| names.is_empty() || names.contains(&sound.name));
     let stem = Path::new(file).file_stem().and_then(|stem| stem.to_str()).unwrap_or("sounds");
     let folder = Path::new("target/reports").join(format!("sounds-{stem}"));
@@ -30,7 +46,7 @@ pub fn hear(words: &[String]) -> Result<(), String> {
     let mut sheet: Vec<Vec<[u8; 3]>> = Vec::new();
     println!("name              seconds  loudest  loudness  middle pitch");
     for sound in &sounds {
-        let takes: Vec<Vec<f32>> = (0..sound.takes()).map(|take| sound.take(take)).collect();
+        let takes: Vec<Vec<f32>> = (0..sound.takes()).map(|take| sound.take_with(take, &clips)).collect();
         for (i, take) in takes.iter().enumerate() {
             fs::write(folder.join(format!("{}-{i}.wav", sound.name)), wav(take)).map_err(wrong)?;
         }

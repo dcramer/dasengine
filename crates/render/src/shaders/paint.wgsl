@@ -185,7 +185,11 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
         around = bounced(middle, vec3f(0.0, 1.0, 0.0), 0.0) * 0.5 + bounced(middle, vec3f(0.0, -1.0, 0.0), 0.0) * 0.5;
         for (var l = 0u; l < min(u32(view.numbers.x), 256u); l++) {
             let lamp = lamps[l];
-            around += lamp.color.rgb * lamp_at(lamp, middle).w * 0.35;
+            let l = lamp_at(lamp, middle);
+            if (l.w <= 0.0) { continue; }
+            // Walls stop the light, and so does smoke that is nearer to the lamp. A puff must not do that to itself.
+            let away = min(puff.at.w * 0.6, length(lamp.at.xyz - middle) * 0.5);
+            around += lamp.color.rgb * l.w * 0.35 * lamp_reaching(lamp, middle + l.xyz * away, vec3f(0.0), 0.5, 6);
         }
         // The sun shines through it, and most of that goes on ahead. So smoke before the sun is bright.
         let ahead = dot(normalize(middle), view.sun.xyz);
