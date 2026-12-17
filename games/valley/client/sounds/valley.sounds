@@ -35,3 +35,13 @@ air at 1.05 for 0.09 loud 0.12 from 610 rough 0.6 high 200
 air at 1.11 for 0.09 loud 0.10 from 730 rough 0.6 high 200
 air at 1.21 for 0.09 loud 0.09 from 618 rough 0.6 high 200
 air at 1.30 for 0.09 loud 0.07 from 511 rough 0.6 high 200
+
+# A stone comes down on earth, or hits a bird.
+sound thud vary 0.15
+struck for 0.10 loud 0.34 stuff earth size 0.12 hard 0.5
+struck at 0.004 for 0.05 loud 0.10 stuff stone size 0.06 hard 0.7
+
+sound caw vary 0.10
+says A bird cries
+voice for 0.22 loud 0.5 rise 0.02 from 760 to 610 size 0.45 mouth 0.4 0.9 rough 0.8
+voice at 0.30 for 0.26 loud 0.4 rise 0.02 from 720 to 520 size 0.45 mouth 0.5 0.8 rough 0.9

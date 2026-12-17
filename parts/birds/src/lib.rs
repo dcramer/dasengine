@@ -1,5 +1,5 @@
-//! Flocks of birds, for the picture alone. The server knows nothing about them, and still everybody sees the same birds
-//! in the same places: where a flock is follows from the seed and the time of the world.
+//! Flocks of birds. Nobody sends them, and still everybody sees the same birds in the same places: where a flock is follows
+//! from the seed and the time of the world.
 //!
 //! ```text
 //! let wings = Wings::new(&loaded.model)?;                                  // once
@@ -8,13 +8,29 @@
 //!     loaded.show(scene, body_at(bird.at, bird.turn), wings.pose(&bird));
 //! }
 //! ```
+//!
+//! That is all that birds for the picture need. If they can be hunted, or should flee from the same things for everybody,
+//! the rules ask the same birds through [`Wild`], and each browser calls [`Flocks::follow`] instead of `scare`:
+//!
+//! ```text
+//! let wild = Wild { place, kind: &Birds::START, now, sleep: asleep(sun), ground: &ground };
+//! wild.startle(world, at, 25.0);                                           // for whoever walks about, and for shots
+//! if let Some(bird) = wild.hit(world, from, way, 0.1) {                    // for a stone, an arrow, a shot
+//!     wild.fell(world, &bird, way);
+//! }
+//! wild.live(world, &people, seconds);                                      // once in each tick
+//! ```
 
+mod wild;
 mod wings;
 
+pub use wild::{Downed, Flushed, Wild, register};
 pub use wings::Wings;
 
+use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, exp, mixed, sin, sin_cos};
-use std::collections::HashMap;
+use das_place::Spot;
+use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::TAU;
 
 /// The fewest seconds in which a flock lands. A wide circle takes longer.
@@ -71,6 +87,15 @@ impl Birds {
         sits: 40.0,
         far: 380.0,
     };
+
+    fn is_sensible(&self) -> bool {
+        self.square > 1.0 && self.far.is_finite() && self.fast > 0.0 && self.wide[0] > 0.0
+    }
+}
+
+/// How deep birds sleep, from 0 to 1, when the sun is this high: the part of its way that points up. They settle as it sets.
+pub fn asleep(sun: f32) -> f32 {
+    if sun.is_finite() { ((0.04 - sun) / 0.06).clamp(0.0, 1.0) } else { 0.0 }
 }
 
 /// The moment of a picture.
@@ -84,8 +109,8 @@ pub struct Sky {
     pub now: f64,
     /// Seconds since the last picture.
     pub seconds: f32,
-    /// They sleep on the ground.
-    pub night: bool,
+    /// How deep they sleep on the ground. See [`asleep`].
+    pub sleep: f32,
 }
 
 /// One bird in one picture.
@@ -113,6 +138,21 @@ struct One {
     own: f32,
 }
 
+/// Where a flock lives.
+struct Roost {
+    id: u64,
+    random: Random,
+    middle: DVec3,
+    up: Vec3,
+    level: [Vec3; 2],
+}
+
+#[derive(Clone, Copy)]
+struct Moment {
+    now: f64,
+    sleep: f32,
+}
+
 struct Flock {
     id: u64,
     middle: DVec3,
@@ -127,6 +167,8 @@ struct Flock {
     bends: [f32; 2],
     birds: Vec<One>,
     scared: f64,
+    /// The part of its fright that is only known here.
+    own: f32,
     /// 0 when calm and 1 when all have to be in the air, and how quickly that changes.
     fright: f32,
     rises: f32,
@@ -143,6 +185,9 @@ pub struct Flocks {
     sleep: f32,
     frights: Vec<(DVec3, f32)>,
     left: Vec<DVec3>,
+    /// What the server says: flocks in fear, and birds that fell.
+    flushed: HashMap<u64, (f64, f64, f32)>,
+    fallen: BTreeSet<u64>,
 }
 
 impl Flocks {
@@ -151,6 +196,14 @@ impl Flocks {
         if at.is_finite() && metres.is_finite() {
             self.frights.push((at, metres));
         }
+    }
+
+    /// Takes over what the rules say about the birds of a place: who is afraid, and who fell. Once in every picture, before
+    /// [`show`](Self::show).
+    pub fn follow(&mut self, world: &World, place: Entity) {
+        let flushed = world.view::<(&Spot, &Flushed)>().filter(|(_, (spot, _))| spot.place == place);
+        self.flushed = flushed.map(|(_, (_, one))| (one.flock, (one.first, one.last, one.lands))).collect();
+        self.fallen = world.view::<&Downed>().map(|(_, one)| one.bird).collect();
     }
 
     /// Where flocks took off in fright in the last picture, for the sound of their wings.
@@ -168,8 +221,7 @@ impl Flocks {
     ) -> Vec<Bird> {
         self.left.clear();
         let frights = std::mem::take(&mut self.frights);
-        let sensible = kind.square > 1.0 && kind.far.is_finite() && kind.fast > 0.0 && kind.wide[0] > 0.0;
-        if !sensible || !sky.eye.is_finite() || !sky.now.is_finite() {
+        if !kind.is_sensible() || !sky.eye.is_finite() || !sky.now.is_finite() {
             return Vec::new();
         }
         if self.place != sky.place || self.kind != Some(*kind) || self.known.len() > REMEMBERED {
@@ -181,8 +233,9 @@ impl Flocks {
         let off = sky.now - due;
         self.time = if off.abs() > 1.0 { sky.now } else { due + off * f64::from(seconds) };
         let sky = &Sky { now: self.time, ..*sky };
-        let night = if sky.night { 1.0 } else { 0.0 };
-        self.sleep += (night - self.sleep).clamp(-seconds / DUSK, seconds / DUSK);
+        let sleep = if sky.sleep.is_finite() { sky.sleep.clamp(0.0, 1.0) } else { 0.0 };
+        // Also when a game lets the night fall at once.
+        self.sleep += (sleep - self.sleep).clamp(-seconds / DUSK, seconds / DUSK);
         let square = f64::from(kind.square);
         let cell = |at: DVec3| at.to_array().map(|v| (v / square).floor() as i32);
         let own = cell(sky.eye);
@@ -192,28 +245,28 @@ impl Flocks {
             for y in -reach..=reach {
                 for z in -reach..=reach {
                     let here = [own[0] + x, own[1] + y, own[2] + z];
-                    let settle = || {
-                        let middle = DVec3::new(f64::from(here[0]), f64::from(here[1]), f64::from(here[2]));
-                        let middle = (middle + DVec3::new(0.5, 0.5, 0.5)) * square;
-                        // Each piece of ground belongs to one cube only.
-                        ground(middle).filter(|(at, _)| cell(*at) == here)?;
-                        Flock::new(kind, here, middle, &ground)
-                    };
+                    let settle =
+                        || Flock::roost(kind, here, &ground).map(|roost| Flock::new(kind, roost, &ground));
                     let flock = self.known.entry(here).or_insert_with(settle);
                     let Some(flock) = flock else { continue };
                     if flock.middle.distance(sky.eye) > f64::from(kind.far) {
                         continue;
                     }
-                    if flock.settle_down(kind, sky, seconds, &frights) {
+                    let told = self.flushed.get(&flock.id).copied();
+                    if flock.settle_down(kind, sky, seconds, &frights, told) {
                         self.left.push(flock.middle);
                     }
-                    let now = (sky.now, self.sleep);
-                    seen.extend(flock.birds.iter().enumerate().map(|(i, one)| flock.bird(kind, i, one, now)));
+                    let now = Moment { now: sky.now, sleep: self.sleep };
+                    seen.extend(flown(flock, kind, now).filter(|bird| !self.fallen.contains(&bird.id)));
                 }
             }
         }
         seen
     }
+}
+
+fn flown(flock: &Flock, kind: &Birds, now: Moment) -> impl Iterator<Item = Bird> {
+    flock.birds.iter().enumerate().map(move |(number, one)| flock.bird(kind, number, one, now))
 }
 
 fn smooth(part: f32) -> f32 {
@@ -227,24 +280,34 @@ fn angle(now: f64, speed: f32) -> f32 {
 }
 
 impl Flock {
-    fn new(
+    /// Where a flock lives in one cube of the world, if there is one.
+    fn roost(
         kind: &Birds,
         here: [i32; 3],
-        middle: DVec3,
         ground: &impl Fn(DVec3) -> Option<(DVec3, Vec3)>,
-    ) -> Option<Self> {
+    ) -> Option<Roost> {
         let id = here.iter().fold(kind.seed, |all, v| mixed(all, u64::from(v.cast_unsigned())));
         let mut random = Random::new(id);
         if !random.chance(kind.often) {
             return None;
         }
-        let (_, up) = ground(middle)?;
+        let square = f64::from(kind.square);
+        let middle = DVec3::new(f64::from(here[0]), f64::from(here[1]), f64::from(here[2]));
+        let middle = (middle + DVec3::new(0.5, 0.5, 0.5)) * square;
+        // Each piece of ground belongs to one cube only.
+        let cell = |at: DVec3| at.to_array().map(|v| (v / square).floor() as i32);
+        let (_, up) = ground(middle).filter(|(at, _)| cell(*at) == here)?;
         let away = kind.square * 0.4;
         let level = Quat::between(Vec3::Y, up);
         let mut level = [level.right(), level.forward()];
         let shift = level[0] * random.between(-away, away) + level[1] * random.between(-away, away);
         let (middle, up) = ground(middle + shift.wide())?;
         level = level.map(|way| way.along_plane(up).direction_or(way));
+        Some(Roost { id, random, middle, up, level })
+    }
+
+    fn new(kind: &Birds, roost: Roost, ground: &impl Fn(DVec3) -> Option<(DVec3, Vec3)>) -> Self {
+        let Roost { id, mut random, middle, up, level } = roost;
         let wide = random.between(kind.wide[0], kind.wide[1]);
         // As high as the highest ground under its circles, so that nobody flies into a hill.
         let mut highest = 0.0_f32;
@@ -276,7 +339,7 @@ impl Flock {
             });
         }
         let high = highest + random.between(kind.high[0], kind.high[1]);
-        Some(Self {
+        Self {
             id,
             lands: ((wide * 1.35 + high) / kind.fast).max(LANDS),
             middle,
@@ -288,29 +351,42 @@ impl Flock {
             bends: [random.between(0.0, 6.0), random.between(0.0, 6.0)],
             birds,
             scared: f64::NEG_INFINITY,
+            own: 0.0,
             fright: 0.0,
             rises: 0.0,
-        })
+        }
     }
 
     /// Follows its fear. Says whether it takes off in fright now.
-    fn settle_down(&mut self, kind: &Birds, sky: &Sky, seconds: f32, frights: &[(DVec3, f32)]) -> bool {
+    fn settle_down(
+        &mut self,
+        kind: &Birds,
+        sky: &Sky,
+        seconds: f32,
+        frights: &[(DVec3, f32)],
+        told: Option<(f64, f64, f32)>,
+    ) -> bool {
         let near = |(at, metres): &(DVec3, f32)| at.distance(self.middle) < f64::from(*metres);
         let frightened = frights.iter().any(near);
         #[cfg(fault = "birds_fear_nobody")]
         let frightened = frightened && kind.seed == u64::MAX;
-        let mut leaves = false;
         if frightened {
-            let sat = self.sits(kind, sky.now, 0.0).max(if sky.night { 1.0 } else { 0.0 });
-            leaves = self.fright == 0.0 && sat > 0.5;
             self.scared = sky.now;
         }
+        let calm = self.fright == 0.0;
         let goal = if sky.now - self.scared < SCARED { 1.0 } else { 0.0 };
-        let most = if goal > self.fright { seconds / (self.lands * LEAVES) } else { seconds / self.lands };
-        let change = (goal - self.fright).clamp(-most, most);
-        self.fright += change;
+        let most = if goal > self.own { seconds / (self.lands * LEAVES) } else { seconds / self.lands };
+        let change = (goal - self.own).clamp(-most, most);
+        self.own += change;
+        self.fright = self.own;
         self.rises = if seconds > 0.0 { change / seconds } else { 0.0 };
-        leaves
+        let fear = |by: f64| told.map_or(0.0, |told| wild::fright(told, sky.now + by));
+        if fear(0.0) > self.own {
+            self.fright = fear(0.0);
+            self.rises = (fear(APART) - fear(-APART)) / (2.0 * APART as f32);
+        }
+        let sat = self.sits(kind, sky.now, 0.0).max(sky.sleep);
+        calm && self.fright > 0.0 && sat > 0.5
     }
 
     /// How much of it is on the ground, by the hour alone.
@@ -347,7 +423,7 @@ impl Flock {
         (air.blend(one.seat, f64::from(sits)), sits)
     }
 
-    fn bird(&self, kind: &Birds, number: usize, one: &One, (now, sleep): (f64, f32)) -> Bird {
+    fn bird(&self, kind: &Birds, number: usize, one: &One, Moment { now, sleep }: Moment) -> Bird {
         let look = |by: f64| self.at(kind, one, now + by, sleep, self.fright + self.rises * by as f32);
         let ((before, _), (at, sits), (after, _)) = (look(-APART), look(0.0), look(APART));
         let apart = APART as f32;

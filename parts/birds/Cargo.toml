@@ -1,15 +1,17 @@
 [package]
 name = "das_birds"
-description = "Flocks of birds for the eye: they circle, land, sit through the night, and take off when somebody comes near"
+description = "Flocks of birds that are the same for everybody and can be hunted: they circle, land, sit through the night, and take off when somebody comes near"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_entity.workspace = true
 das_math.workspace = true
 das_model.workspace = true
 das_motion.workspace = true
+das_place.workspace = true
 
 [lints]
 workspace = true

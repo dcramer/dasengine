@@ -9,4 +9,5 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_birds::Sky`: `sleep` takes the place of `night`. Instead of `night: sun < 0.02` write `sleep: das_birds::asleep(sun)`.
 - The list begins. Before that, changes were not written down.

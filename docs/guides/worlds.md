@@ -45,7 +45,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Land and planets: hills, caves, seas, rivers, digging | `parts/ground`, `parts/ground_view` | Farreach |
 | Trees, bushes, ferns, stones, grass | `parts/plants` | Farreach |
 | Clouds, rain, wind | `parts/weather` | Farreach |
-| Flocks of birds | `parts/birds` | Valley |
+| Flocks of birds, that can be hunted | `parts/birds` | Valley |
 | Animals in herds, and packs that hunt them | `parts/herds` | Farreach, Valley |
 | People with a daily routine | `parts/residents` | Farreach |
 | Rooms that echo, walls that muffle, and sound that comes through doorways | `parts/ears` | Lowlight, Farreach |
@@ -91,6 +91,22 @@ world.insert(planet, Air { density: what.air, ground: radius, thins: SKY / 4.0, 
 3. An autopilot asks `air_on` what the air does to its ship, or it climbs when the wings carry. `fly::drive` in Farreach does so.
 
 How much a machine is held back depends on how broad it is from each side. A wing stalls when it is tipped too far. A glider needs a small tail that is tipped down a little, or it dives. `parts/machines/tests/air.rs` has one that flies.
+
+### Birds that can be hunted
+
+Nobody sends birds. Everyone works out the same ones from the seed and the time. So the rules can ask whether something hits one:
+
+```rust games/valley/server/src/birds.rs
+if let Some(bird) = wild.hit(world, from, way, WIDE) {
+    wild.fell(world, &bird, stone.velocity * 0.25);
+```
+
+1. Call `das_birds::register` in `Game::register`, and `Wild::live` in each tick.
+2. `Wild::startle` makes flocks near a point take off, for everybody alike.
+3. The browser calls `Flocks::follow` before `show`, and draws each `Downed` with `Downed::bird` and `Wings::pose`.
+4. The rules and the browser have to use the same `ground`. In Valley both use `roosts` from its `shared`.
+
+`Wild::hit` works out all flocks nearby each time. That is fine for stones and arrows, but was not measured with hundreds of shots in a tick.
 
 ## A planet
 

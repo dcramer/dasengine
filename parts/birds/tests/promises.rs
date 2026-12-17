@@ -14,7 +14,7 @@ fn hills(at: DVec3) -> Option<(DVec3, Vec3)> {
 }
 
 fn sky(now: f64) -> Sky {
-    Sky { place: 3, eye: DVec3::new(10.0, 5.0, -20.0), now, seconds: TICK, night: false }
+    Sky { place: 3, eye: DVec3::new(10.0, 5.0, -20.0), now, seconds: TICK, sleep: 0.0 }
 }
 
 /// Looks at them 60 times a second from one time to another.
@@ -79,7 +79,7 @@ fn they_land_and_sit_where_the_ground_is() {
     let mut flocks = Flocks::default();
     let mut last = Vec::new();
     for i in 0..1800 {
-        last = flocks.show(&EVERYWHERE, &Sky { night: true, ..sky(f64::from(i) / 60.0) }, hills);
+        last = flocks.show(&EVERYWHERE, &Sky { sleep: 1.0, ..sky(f64::from(i) / 60.0) }, hills);
     }
     assert!(last.iter().all(|bird| bird.folded == 1.0 && bird.pecks == 0.0), "one is awake at night");
 }
@@ -87,7 +87,7 @@ fn they_land_and_sit_where_the_ground_is() {
 #[test]
 fn they_take_off_when_somebody_comes() {
     let mut flocks = Flocks::default();
-    let night = |i: u32| Sky { night: true, ..sky(f64::from(i) / 60.0) };
+    let night = |i: u32| Sky { sleep: 1.0, ..sky(f64::from(i) / 60.0) };
     let mut birds = Vec::new();
     for i in 0..1800 {
         birds = flocks.show(&EVERYWHERE, &night(i), hills);

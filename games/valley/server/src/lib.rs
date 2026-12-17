@@ -1,5 +1,6 @@
 //! What is true in Valley. Browsers never see this code, and cannot change anything but through their input.
 
+mod birds;
 mod views;
 
 use das_entity::{Entity, World};
@@ -46,6 +47,7 @@ impl Rules for ValleyRules {
     fn start(world: &mut World) {
         world.register::<Home>();
         world.register::<Outlook>();
+        world.register::<birds::Arm>();
         let recipe = Recipe::read(LAND).unwrap_or_else(|problem| panic!("ground/valley.ground: {problem}"));
         let radius = recipe.land.radius;
         let light = Surroundings {
@@ -108,7 +110,10 @@ impl Rules for ValleyRules {
     }
 
     fn tick(world: &mut World, seconds: f32) {
-        for Asked { player, view, later } in world.hear::<Asked>() {
+        for Asked { player, view, later, throws } in world.hear::<Asked>() {
+            if throws {
+                birds::throw(world, player);
+            }
             if (1..=VIEWS.len() as u32).contains(&view) {
                 let mut random = Random::for_each_of(2, u64::from(world.tick), player.to_bits());
                 let spot = beside(world, view - 1, &mut random);
@@ -124,6 +129,7 @@ impl Rules for ValleyRules {
         }
         das_weather::pass(world, seconds);
         animals(world, seconds);
+        birds::live(world, seconds);
         move_places(world, seconds);
     }
 }

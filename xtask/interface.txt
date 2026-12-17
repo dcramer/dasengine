@@ -50,14 +50,26 @@ das_asset::write | fn write(parts: &[Part]) -> Vec<u8>
 das_birds::Bird | struct Bird { pub id: u64, pub at: DVec3, pub turn: Quat, pub stroke: f32, pub effort: f32, pub folded: f32, pub pecks: f32 }
 das_birds::Birds | struct Birds { pub seed: u64, pub square: f32, pub often: f32, pub flock: [u32; 2], pub apart: f32, pub wide: [f32; 2], pub high: [f32; 2], pub fast: f32, pub strokes: f32, pub flies: f32, pub sits: f32, pub far: f32 }
 das_birds::Birds::START | const START: Self
+das_birds::Downed | struct Downed: nearby { bird: u64, since: f64, velocity: Vec3, taken: bool, lies: bool }
+das_birds::Downed::bird | fn bird(&self, at: DVec3, turn: Quat) -> Bird
 das_birds::Flocks | struct Flocks { }
+das_birds::Flocks::follow | fn follow(&mut self, world: &World, place: Entity)
 das_birds::Flocks::left | fn left(&self) -> &[DVec3]
 das_birds::Flocks::scare | fn scare(&mut self, at: DVec3, metres: f32)
 das_birds::Flocks::show | fn show(&mut self, kind: &Birds, sky: &Sky, ground: impl Fn(DVec3) -> Option<(DVec3, Vec3)>) -> Vec<Bird>
-das_birds::Sky | struct Sky { pub place: u64, pub eye: DVec3, pub now: f64, pub seconds: f32, pub night: bool }
+das_birds::Flushed | struct Flushed: nearby { flock: u64, first: f64, last: f64, lands: f32 }
+das_birds::Sky | struct Sky { pub place: u64, pub eye: DVec3, pub now: f64, pub seconds: f32, pub sleep: f32 }
+das_birds::Wild | struct Wild<'a> { pub place: Entity, pub kind: &'a Birds, pub now: f64, pub sleep: f32, pub ground: &'a dyn Fn(DVec3) -> Option<(DVec3, Vec3)> }
+das_birds::Wild::fell | fn fell(&self, world: &mut World, bird: &Bird, velocity: Vec3) -> Entity
+das_birds::Wild::hit | fn hit(&self, world: &World, from: DVec3, way: Vec3, wide: f32) -> Option<Bird>
+das_birds::Wild::live | fn live(&self, world: &mut World, people: &[DVec3], seconds: f32)
+das_birds::Wild::near | fn near(&self, world: &World, at: DVec3, metres: f32) -> Vec<Bird>
+das_birds::Wild::startle | fn startle(&self, world: &mut World, at: DVec3, metres: f32)
 das_birds::Wings | struct Wings { }
 das_birds::Wings::new | fn new(model: &Model) -> Result<Self, String>
 das_birds::Wings::pose | fn pose(&self, bird: &Bird) -> Vec<(Quat, Vec3)>
+das_birds::asleep | fn asleep(sun: f32) -> f32
+das_birds::register | fn register(world: &mut World)
 das_bonuses::Bonus | struct Bonus: owner { from: Entity, amount: f32, until: u32, of: u16, how: u16, which: u32 }
 das_bonuses::Bonus::add | fn add(of: u16) -> Self
 das_bonuses::Bonus::share | fn share(of: u16) -> Self

@@ -1,6 +1,6 @@
 //! What Valley looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
 
-use das_birds::{Birds, Flocks, Sky, Wings};
+use das_birds::{Birds, Downed, Flocks, Sky, Wings, asleep};
 use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_figures::{Act, Beasts, Build, Does, Figures, Frame, Now};
@@ -12,9 +12,9 @@ use das_movement::{Legs, Walker, eyes_after};
 use das_nature::{Nature, Outdoors};
 use das_physics::Ground;
 use das_place::Spot;
-use das_render::{Body, MeshId, Packed, Scene};
+use das_render::{Body, Item, MeshId, Packed, Scene};
 use das_weather::Weather;
-use valley_shared::{Guest, Input, LAND, VIEWS, Valley, button};
+use valley_shared::{Guest, Input, LAND, Stone, Struck, VIEWS, Valley, button, roosts};
 
 const MOUSE_SPEED: f32 = 0.0022;
 /// Animals further away than this are dots.
@@ -31,6 +31,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
     Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+    Action { name: "throw", says: "Throw a stone", keys: &["KeyF", "Mouse0", "PadX"] },
     Action { name: "next", says: "Go to the next view", keys: &["KeyE", "PadRight"] },
     Action { name: "later", says: "Three hours later", keys: &["KeyT", "PadUp"] },
 ];
@@ -134,7 +135,11 @@ impl View for ValleyView {
             ahead: controls.axis("ahead", "back"),
             look_left: std::mem::take(&mut self.left),
             look_up: std::mem::take(&mut self.up),
-            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]) | later,
+            buttons: controls.buttons(&[
+                ("jump", button::JUMP),
+                ("run", button::RUN),
+                ("throw", button::THROW),
+            ]) | later,
             view: view as u32,
         }
     }
@@ -237,21 +242,12 @@ impl View for ValleyView {
         }
         self.figures.forget(seconds);
         let Some(shell) = lands.of(place) else { return };
-        // Whoever comes near makes them fly up.
-        for (_, (spot, walker)) in
-            world.view::<(&Spot, &Walker)>().filter(|(_, (spot, _))| spot.place == place)
-        {
-            self.flocks.scare(spot.at, 14.0 + walker.velocity.length() * 2.5);
-        }
+        // The rules say who flies up and who was hit, so everybody sees the same.
+        self.flocks.follow(world, place);
         let (from, turn) = session.eye_in(&eye, place, now);
-        let night = scene.sky.sun.dot(turn.turn(from.narrow().direction_or(Vec3::Y))) < 0.02;
-        let sky = Sky { place: place.to_bits(), eye: from, now: session.time(now), seconds, night };
-        let meadow = |at: DVec3| {
-            let ground = shell.first_surface(at);
-            let dry = shell.water_over(ground).is_none_or(|over| over < 0.0);
-            dry.then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
-        };
-        for bird in self.flocks.show(&Birds::START, &sky, meadow) {
+        let sleep = asleep(scene.sky.sun.dot(turn.turn(from.narrow().direction_or(Vec3::Y))));
+        let sky = Sky { place: place.to_bits(), eye: from, now: session.time(now), seconds, sleep };
+        for bird in self.flocks.show(&Birds::START, &sky, |at| roosts(shell, at)) {
             let at = turn.turn((bird.at - from).narrow());
             let body = Body { id: bird.id, at, turn: turn * bird.turn, ..Body::default() };
             kit.bird.show(scene, body, kit.wings.pose(&bird));
@@ -259,6 +255,24 @@ impl View for ValleyView {
         for at in self.flocks.left() {
             let at = eye.turn.inverse().turn(turn.turn((*at - from).narrow()));
             page.play("flutter", Heard::from(at));
+        }
+        for (_, fallen, at, turn) in session.seen::<Downed>(&eye, now).filter(|(_, one, ..)| !one.taken) {
+            let body = Body { id: fallen.bird, at, turn, ..Body::default() };
+            kit.bird.show(scene, body, kit.wings.pose(&fallen.bird(DVec3::ZERO, turn)));
+        }
+        scene.items.extend(session.seen::<Stone>(&eye, now).map(|(who, _, at, turn)| Item {
+            id: who.to_bits(),
+            at,
+            turn,
+            size: Vec3::new(0.12, 0.09, 0.11),
+            rounding: 0.04,
+            color: Vec3::new(0.32, 0.30, 0.27),
+            roughness: 0.9,
+            ..Item::default()
+        }));
+        for (spot, struck) in session.happening::<Struck>() {
+            let at = (das_place::seen_from(world, &spot, eye.place).0 - eye.at).narrow();
+            page.play(if struck.bird { "caw" } else { "thud" }, Heard::from(eye.turn.inverse().turn(at)));
         }
     }
 }

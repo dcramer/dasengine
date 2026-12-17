@@ -3,9 +3,10 @@
 
 use das_entity::{Entity, World, component};
 use das_game::Game;
-use das_ground::{Lands, Scans};
-use das_math::Vec3;
+use das_ground::{Lands, Scans, Shell};
+use das_math::{DVec3, Vec3};
 use das_movement::{Wish, walk};
+use das_physics::Ground;
 use das_place::Spot;
 
 component! {
@@ -19,6 +20,19 @@ component! {
         buttons: u32 = 0,
         /// The view to go to, from 1. 0 stays here.
         view: u32 = 0,
+    }
+
+    /// A stone that somebody threw.
+    pub struct Stone: nearby {
+        by: Entity = Entity::NONE,
+        /// Metres a second. Zero once it lies.
+        velocity: Vec3 = Vec3::ZERO,
+        since: u32 = 0,
+    }
+
+    /// A stone came down here, or hit a bird.
+    pub struct Struck: nearby {
+        bird: bool = false,
     }
 
     /// Somebody who walks here, and the colour of their suit.
@@ -39,14 +53,23 @@ pub mod button {
     pub const RUN: u32 = 2;
     /// Three hours later.
     pub const LATER: u32 = 4;
+    pub const THROW: u32 = 8;
 }
 
-/// Somebody asked for another view or another hour. Only the server listens.
+/// The ground that birds sit on: dry land.
+pub fn roosts(shell: &Shell, at: DVec3) -> Option<(DVec3, Vec3)> {
+    let ground = shell.first_surface(at);
+    let dry = shell.water_over(ground).is_none_or(|over| over < 0.0);
+    dry.then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
+}
+
+/// Somebody asked for another view or another hour, or throws a stone. Only the server listens.
 #[derive(Clone, Copy, Debug)]
 pub struct Asked {
     pub player: Entity,
     pub view: u32,
     pub later: bool,
+    pub throws: bool,
 }
 
 pub struct Valley;
@@ -62,6 +85,9 @@ impl Game for Valley {
         world.set_derived(Scans::read(&[LAND], SCANS).unwrap_or_default());
         das_weather::register(world);
         das_herds::register(world);
+        das_birds::register(world);
+        world.register::<Stone>();
+        world.register::<Struck>();
         world.register::<Guest>();
     }
 
@@ -76,8 +102,9 @@ impl Game for Valley {
             return;
         }
         let pressed = |button| input.buttons & button != 0;
-        if input.view != 0 || pressed(button::LATER) {
-            world.tell(Asked { player, view: input.view, later: pressed(button::LATER) });
+        let (later, throws) = (pressed(button::LATER), pressed(button::THROW));
+        if input.view != 0 || later || throws {
+            world.tell(Asked { player, view: input.view, later, throws });
         }
         let wish = Wish {
             right: input.right,
