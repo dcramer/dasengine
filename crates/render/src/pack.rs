@@ -317,6 +317,7 @@ impl Pack {
             size: (shape.high - shape.low) * 0.8,
             color: das_math::Vec3::new(0.45, 0.45, 0.45),
             stops: 0.6,
+            leaves: false,
         }];
         (!out.is_empty()).then_some(CopyKind { levels: out, reach, casts: true, sways: 0.0, rough })
     }

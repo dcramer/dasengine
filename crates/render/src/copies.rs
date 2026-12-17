@@ -69,6 +69,8 @@ pub struct RoughPart {
     pub color: Vec3,
     /// What part of the light that goes right through it is stopped, from 0 to 1. A crown of leaves stops about half.
     pub stops: f32,
+    /// Leaves. What falls on one side of them comes out of the other side as well, and greener.
+    pub leaves: bool,
 }
 
 /// Copies that stand together in one place.
@@ -277,6 +279,7 @@ pub(crate) fn rough_blocks(copies: &Copies) -> impl Iterator<Item = Block> {
             color: Vec3::new(part.color.x * tint.x, part.color.y * tint.y, part.color.z * tint.z),
             glow: 0.0,
             stops: part.stops,
+            leaves: part.leaves,
         })
     })
 }

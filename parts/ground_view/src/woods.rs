@@ -675,6 +675,7 @@ fn rough_plant(plant: &Plant, size: Size) -> Vec<RoughPart> {
         size: Vec3::new(wide, to - from, wide),
         color,
         stops,
+        leaves: stops < 1.0,
     };
     let (tall, start, wide) = (size.tall, size.tall * plant.start, size.tall * plant.crown * 2.0);
     let leaves = (plant.full * 0.45).min(0.8);

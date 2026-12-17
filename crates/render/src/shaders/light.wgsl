@@ -122,6 +122,15 @@ fn coated(n: vec3f, v: vec3f, l: vec3f) -> vec3f {
     return reflected(n, v, l, vec3f(0.0), vec3f(0.04), 0.0, 0.08) * coat;
 }
 
+// Corners are not as dark as they are narrow, because their sides light each other, and the more so the brighter they
+// are. After Jimenez and others, "Practical Realtime Strategies for Accurate Indirect Occlusion", 2016.
+fn open_with_sides(open: f32, color: vec3f) -> vec3f {
+    let a = 2.0404 * color - 0.3324;
+    let b = -4.7951 * color + 0.6417;
+    let c = 2.7552 * color + 0.6903;
+    return max(vec3f(open), ((open * a + b) * open + c) * open);
+}
+
 fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
     let far = length(at);
     let v = -at / max(far, 1e-4);
@@ -159,7 +168,12 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
         }
     }
     // Light from all around.
-    light += color * (1.0 - metal) * bounced(at, n, 0.35) * open;
+    let sides = open_with_sides(open, color * (1.0 - metal));
+    light += color * (1.0 - metal) * bounced(at, n, 0.35) * sides;
+    if (thin.g > 0.0) {
+        // What falls on the back of a leaf shines through it.
+        light += color * thin * bounced(at, -n, 0.35) * sides;
+    }
     let nv = max(dot(n, v), 1e-3);
     let way = reflect(-v, select(n, plain_n, coat > 0.0));
     var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);

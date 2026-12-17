@@ -31,6 +31,7 @@ pub struct Block {
     pub glow: f32,
     /// What part of the light through it is stopped.
     pub stops: f32,
+    pub leaves: bool,
 }
 
 /// What a picture has to do for it.
@@ -96,7 +97,7 @@ impl Volume {
         self.cells.fill(0);
         for thing in things.filter(counts) {
             let Thing { at, turn, size, color, glow, .. } = *thing;
-            self.fill(&Block { at, turn, size, color, glow, stops: 1.0 }, corner);
+            self.fill(&Block { at, turn, size, color, glow, stops: 1.0, leaves: false }, corner);
         }
         for block in rough_lists(copies, middle, half).flat_map(rough_blocks) {
             let (apart, reach) = ((block.at - middle).abs() - half, block.size.length() * 0.5);
@@ -117,7 +118,12 @@ impl Volume {
         let low: [i32; 3] = std::array::from_fn(|i| ((low[i] / CELL).floor() as i32).clamp(0, GRID[i]));
         let high: [i32; 3] = std::array::from_fn(|i| ((high[i] / CELL).ceil() as i32).clamp(0, GRID[i]));
         let part = |value: f32| (value.clamp(0.0, 1.0) * 255.0) as u8;
-        let glow = 1.0 + (thing.glow / 12.0).clamp(0.0, 1.0) * 254.0;
+        // 0 is air, 1 is solid, 2 is leaves, and more than that glows.
+        let glow = match thing.glow {
+            _ if thing.leaves => 2.0,
+            glow if glow > 0.0 => 2.0 + (glow / 12.0).clamp(0.005, 1.0) * 253.0,
+            _ => 1.0,
+        };
         let own = [part(thing.color.x), part(thing.color.y), part(thing.color.z), glow as u8];
         // Every cell on the way through takes its share.
         let deep = (thing.size.x + thing.size.y + thing.size.z) / 3.0;

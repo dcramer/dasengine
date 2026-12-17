@@ -351,7 +351,13 @@ fn light_bounces_off_copies() {
     let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
     let mut look = |tint: Vec3, stops: f32| {
         let white = Vec3::new(1.0, 1.0, 1.0);
-        let part = RoughPart { middle: Vec3::Y, size: Vec3::new(0.15, 2.0, 4.0), color: white, stops };
+        let part = RoughPart {
+            middle: Vec3::Y,
+            size: Vec3::new(0.15, 2.0, 4.0),
+            color: white,
+            stops,
+            leaves: false,
+        };
         let kind = CopyKind { reach: 2.5, rough: vec![part], ..CopyKind::default() };
         let list = vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 2.0, tint)];
         let copies = Copies {
@@ -369,6 +375,43 @@ fn light_bounces_off_copies() {
     println!("red {red:?}, green {green:?}, green with gaps {gaps:?}");
     assert!(is_red(red) && !is_red(green));
     assert!(gaps[1] < green[1] && gaps[1] > 5);
+}
+
+/// Under a roof of leaves it is green and not dark. Under a roof of stone it is dark.
+#[test]
+fn light_comes_through_a_roof_of_leaves() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut look = |leaves: bool| {
+        let part = RoughPart {
+            middle: Vec3::ZERO,
+            size: Vec3::new(40.0, 0.6, 40.0),
+            color: Vec3::new(0.35, 0.55, 0.2),
+            stops: 1.0,
+            leaves,
+        };
+        let kind = CopyKind { reach: 30.0, rough: vec![part], ..CopyKind::default() };
+        let copies = Copies {
+            id: 5,
+            at: Vec3::new(0.0, 3.0, -4.0),
+            turn: Quat::NONE,
+            reach: 0.0,
+            kinds: Arc::new(vec![kind]),
+            list: Arc::new(vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 1.0, Vec3::new(1.0, 1.0, 1.0))]),
+        };
+        // A wall, because these leaves are only there for the light, and the sun itself comes through.
+        let at = Vec3::new(0.0, 0.0, -8.0);
+        let size = Vec3::new(40.0, 5.6, 0.4);
+        let mut scene = scene(vec![Item { at, size, rounding: 0.0, ..ball(at, Vec3::new(0.7, 0.7, 0.7)) }]);
+        (scene.sky.sun, scene.sky.sun_strength) = (Vec3::Y, 4.0);
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        scene.copies = vec![copies];
+        scene.sky.strength = 0.4;
+        renderer.draw_picture(&scene, 90).unwrap().pixel(80, 45)
+    };
+    let (leaves, stone) = (look(true), look(false));
+    println!("under leaves {leaves:?}, under stone {stone:?}");
+    assert!(leaves[1] > stone[1] + 10 && leaves[1] > leaves[2]);
 }
 
 /// The points that know the light stand in a grid. Nobody may see where.

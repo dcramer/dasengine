@@ -63,13 +63,29 @@ fn light_faces(@builtin(global_invocation_id) id: vec3u) {
     let cell = vec3i(id) + vec3i(0, layer * 4, 0);
     let own = cell_at(cell);
     if (own.a == 0.0) { return; }
-    let color = own.rgb * own.rgb;
-    let glow = max(own.a * 255.0 - 1.0, 0.0) / 254.0 * 12.0;
+    var color = own.rgb * own.rgb;
+    // 1 is solid, 2 is leaves, and more than that glows.
+    let kind = i32(own.a * 255.0 + 0.5);
+    // Leaves that kept everything they get would light each other up without end.
+    if (kind == 2) { color = min(color, vec3f(0.45)); }
+    let glow = f32(max(kind - 2, 0)) / 253.0 * 12.0;
     var faces = FACES;
+    var falls = array<vec3f, 6>();
+    var free = array<bool, 6>();
     for (var face = 0u; face < 6u; face++) {
         let n = faces[face];
         let next = cell + vec3i(n);
-        if (all(next >= vec3i(0)) && all(next < GRID) && cell_at(next).a > 0.0) { continue; }
+        if (all(next >= vec3i(0)) && all(next < GRID)) {
+            let beside = i32(cell_at(next).a * 255.0 + 0.5);
+            if (beside == 2 && kind == 2) {
+                // From leaf to leaf.
+                let packed = leaving[face_index(next, face ^ 1u)];
+                falls[face] = vec3f(unpack2x16float(packed.x), unpack2x16float(packed.y).x);
+                free[face] = true;
+            }
+            if (beside > 0) { continue; }
+        }
+        free[face] = true;
         let origin = vec3f(cell) + 0.5 + n * 0.52;
         let at = origin * CELL + view.volume.xyz;
         var light = vec3f(0.0);
@@ -90,7 +106,13 @@ fn light_faces(@builtin(global_invocation_id) id: vec3u) {
         if (view.sun.w > 0.0 && dot(n, view.sun.xyz) > 0.0 && !look(origin, view.sun.xyz, 400.0).solid) {
             light += sun_light(vec3f(0.0)) * dot(n, view.sun.xyz);
         }
-        let out = color * (light + bounced(at, n, 0.5)) + own.rgb * glow;
+        falls[face] = light + bounced(at, n, 0.5);
+    }
+    for (var face = 0u; face < 6u; face++) {
+        if (!free[face]) { continue; }
+        var out = color * falls[face] + own.rgb * glow;
+        // Leaves let about as much through as they throw back.
+        if (kind == 2) { out += color * vec3f(1.25, 1.15, 0.45) * 0.8 * falls[face ^ 1u]; }
         let index = face_index(cell, face);
         let old = leaving[index];
         let before = vec3f(unpack2x16float(old.x), unpack2x16float(old.y).x);

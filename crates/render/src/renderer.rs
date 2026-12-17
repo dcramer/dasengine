@@ -652,11 +652,11 @@ impl Pipelines {
         let seas = kit::shader(device, "sea.wgsl", &paints_and_sea);
         let paints = kit::shader(device, "paint.wgsl", &paints);
         let cells = kit::shader(device, "cells.wgsl", &[common, include_str!("shaders/cells.wgsl")]);
-        let bounce = kit::shader(
-            device,
-            "bounce.wgsl",
-            &[common, sky_math, sky_read, bounce_read, include_str!("shaders/bounce.wgsl")],
-        );
+        let bounce = include_str!("shaders/bounce.wgsl");
+        #[cfg(fault = "leaves_are_as_dark_as_stone")]
+        let bounce =
+            &planted!(bounce, "shaders/bounce.wgsl", "if (kind == 2) { out +=", "if (false) { out +=");
+        let bounce = kit::shader(device, "bounce.wgsl", &[common, sky_math, sky_read, bounce_read, bounce]);
         let sky = kit::shader(device, "sky.wgsl", &[common, sky_math, include_str!("shaders/sky.wgsl")]);
         let air = [common, sky_math, sky_read, light_read, bounce_read, include_str!("shaders/air.wgsl")];
         let air = kit::shader(device, "air.wgsl", &air);
