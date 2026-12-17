@@ -213,6 +213,7 @@ impl View for LowlightView {
             .add_materials(include_str!("../looks/lowlight.materials"))
             .map_err(|problem| format!("looks/lowlight.materials: {problem}"))?;
         self.kit = Some(kit::Kit::load(models)?);
+        page.load_clips("lowlight");
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
         page.load_music(include_str!("../sounds/lowlight.music"))

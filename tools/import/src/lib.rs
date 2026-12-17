@@ -11,7 +11,7 @@
 //! `pixels=700` says how many pixels for each metre the skins of those after it need. Sizes that are far above that are
 //! left out, which makes a file several times smaller. `pixels.arms=1500` is for one model, such as what is close to the eye.
 //!
-//! A file that ends in `.clips` is for recordings, from WAV and OGG files:
+//! A file that ends in `.clips` is for recordings, from WAV, FLAC and OGG files:
 //!
 //! cargo das import games/mine/client/assets/mine.clips source="Ann Example, example.org, CC0" step_1=a.wav wind=b.ogg@3-12
 //!

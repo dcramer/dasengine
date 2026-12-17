@@ -1,4 +1,4 @@
-//! Recordings: from WAV and OGG files into one file that a game sends to its players.
+//! Recordings: from WAV, FLAC and OGG files into one file that a game sends to its players.
 
 use das_math::{cos, sin};
 use das_sound::{Clip, Clips, LONGEST_CLIP, RATE};
@@ -148,9 +148,11 @@ fn decode(path: &str, bytes: &[u8]) -> Result<Wave, String> {
         wav(bytes)
     } else if bytes.starts_with(b"OggS") {
         ogg(bytes)
+    } else if bytes.starts_with(b"fLaC") {
+        flac(bytes)
     } else {
         let end = Path::new(path).extension().and_then(|end| end.to_str()).unwrap_or("such");
-        Err(format!("{end} files cannot be read, only WAV and OGG. Turn it into one of those first"))
+        Err(format!("{end} files cannot be read, only WAV, FLAC and OGG. Turn it into one of those first"))
     }
 }
 
@@ -165,6 +167,16 @@ fn ogg(bytes: &[u8]) -> Result<Wave, String> {
         out.extend(part.chunks(channels).map(mean));
     }
     checked(out, rate)
+}
+
+fn flac(bytes: &[u8]) -> Result<Wave, String> {
+    let wrong = |error| format!("it is damaged: {error}");
+    let mut reader = claxon::FlacReader::new(bytes).map_err(wrong)?;
+    let about = reader.streaminfo();
+    let whole = (1_u64 << (about.bits_per_sample.max(1) - 1)) as f32 * about.channels.max(1) as f32;
+    let samples = reader.samples().collect::<Result<Vec<i32>, _>>().map_err(wrong)?;
+    let mean = |all: &[i32]| all.iter().map(|s| *s as f32).sum::<f32>() / whole;
+    checked(samples.chunks(about.channels.max(1) as usize).map(mean).collect(), about.sample_rate)
 }
 
 fn wav(bytes: &[u8]) -> Result<Wave, String> {
@@ -264,7 +276,7 @@ mod tests {
         for cut in 0..60 {
             let _ = decode("a.wav", &good[..cut]);
         }
-        assert!(decode("a.mp3", b"ID3").unwrap_err().contains("only WAV and OGG"));
+        assert!(decode("a.mp3", b"ID3").unwrap_err().contains("only WAV, FLAC and OGG"));
         let folder = std::env::temp_dir().join(format!("das-clips-{}", std::process::id()));
         std::fs::create_dir_all(&folder).unwrap();
         let path = folder.join("a.wav").display().to_string();

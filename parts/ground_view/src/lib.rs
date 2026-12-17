@@ -4,12 +4,14 @@
 //! so that a piece always looks about the same size. They are made on other threads: put [`help`] into `View::help`,
 //! and hand every mesh from `View::made` to [`GroundView::made`].
 
+mod around;
 mod bytes;
 mod looks;
 mod mesh;
 mod spray;
 mod woods;
 
+pub use around::{Nature, Side, Surroundings};
 pub use mesh::Order;
 pub use spray::{Roar, spray};
 
@@ -281,6 +283,12 @@ impl GroundView {
     pub fn look_of(&self, land: Entity, matter: u16) -> MatterLook {
         let kind = self.lands.get(&land).map_or(0, |view| view.shell.field().recipe().land.kind);
         self.looks.get(&kind).and_then(|looks| looks.matters.get(&matter)).copied().unwrap_or_default()
+    }
+
+    /// What somebody at a point stands on, by the name of its [`surface`], for the sound of steps.
+    pub fn underfoot(&self, land: Entity, shell: &Shell, at: DVec3) -> &'static str {
+        let surface = self.look_of(land, shell.matter_at(at)).surface;
+        surface::NAMES.iter().find(|(_, known)| *known == surface).map_or("rock", |(name, _)| name)
     }
 
     /// Whether all ground in view is there, as fine as it should be.

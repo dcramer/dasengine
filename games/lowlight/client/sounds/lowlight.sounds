@@ -1,22 +1,24 @@
+# Where recordings are from says assets/lowlight.clips itself.
+
 # Guns.
 sound rifle vary 0.03
 says Rifle
-blast for 1.3 loud 0.95 size 0.17 rough 0.5
-struck at 0.012 for 0.25 loud 0.16 stuff steel size 0.09 hard 0.9
-struck at 0.055 for 0.2 loud 0.10 stuff steel size 0.06 hard 1
-air at 0.02 for 1.2 loud 0.07 rise 0.03 fade 4 from 700 to 260 rough 0.2
+recorded rifle loud 0.95 fade 3
+blast for 1.1 loud 0.45 size 0.2 rough 0.4 low 900
+struck at 0.055 for 0.2 loud 0.06 stuff steel size 0.06 hard 1
+air at 0.02 for 1.2 loud 0.06 rise 0.03 fade 4 from 700 to 260 rough 0.2
 
 sound pistol vary 0.03
 says Pistol
-blast for 1.0 loud 0.85 size 0.09 rough 0.45
-struck at 0.014 for 0.2 loud 0.18 stuff steel size 0.06 hard 1
-struck at 0.045 for 0.2 loud 0.12 stuff steel size 0.045 hard 1
+recorded pistol loud 0.9 fade 4
+blast for 0.8 loud 0.35 size 0.11 rough 0.4 low 1100
+struck at 0.045 for 0.2 loud 0.08 stuff steel size 0.045 hard 1
 
 sound shotgun vary 0.03
 says Shotgun
-blast for 1.8 loud 1 size 0.42 rough 0.8
-grains at 0.01 for 0.25 loud 0.12 stuff steel size 0.012 many 40 rough 0.8
-air at 0.03 for 1.5 loud 0.10 rise 0.04 fade 3 from 500 to 180 rough 0.3
+recorded shotgun loud 1 fade 2
+blast for 1.6 loud 0.6 size 0.45 rough 0.8 low 800
+air at 0.03 for 1.5 loud 0.08 rise 0.04 fade 3 from 500 to 180 rough 0.3
 
 sound pump vary 0.05
 scrape for 0.09 loud 0.22 stuff steel size 0.16 hard 0.7 rough 0.6
@@ -32,8 +34,8 @@ air for 0.9 loud 0.30 rise 0.01 fade 6 from 900 to 240 rough 0.2
 
 sound turret vary 0.05
 says Turret fires
-blast for 0.9 loud 0.8 size 0.12 rough 0.6
-struck at 0.008 for 0.4 loud 0.22 stuff sheet size 0.25 hard 0.8
+recorded turret loud 0.85 fade 5
+struck at 0.008 for 0.4 loud 0.18 stuff sheet size 0.25 hard 0.8
 
 sound torch loop
 says A torch hisses
@@ -72,11 +74,11 @@ struck at 0.12 for 0.2 loud 0.10 stuff steel size 0.05 hard 0.8
 
 # What bullets meet.
 sound chip vary 0.10
-struck for 0.1 loud 0.5 stuff concrete size 0.09 hard 1
-grains at 0.004 for 0.45 loud 0.34 stuff concrete size 0.025 many 40 hard 0.9 rough 0.6
+recorded stone loud 0.5 speed 1.3
+grains at 0.004 for 0.45 loud 0.30 stuff concrete size 0.025 many 40 hard 0.9 rough 0.6
 
 sound flesh vary 0.10
-struck for 0.12 loud 0.62 stuff flesh size 0.16 hard 0.55
+recorded punch loud 0.8
 grains at 0.004 for 0.16 loud 0.22 stuff flesh size 0.03 many 30 hard 0.5 rough 0.8
 
 sound struck
@@ -94,10 +96,9 @@ voice at 0.03 for 0.22 loud 0.35 fade 9 from 165 to 110 size 1 mouth 0.5 0.2 rou
 # Feet.
 sound step vary 0.08
 says Steps
-struck for 0.10 loud 0.34 stuff concrete size 0.22 hard 0.30
-struck at 0.055 for 0.08 loud 0.20 stuff concrete size 0.16 hard 0.42
-grains for 0.14 loud 0.10 stuff stone size 0.012 many 16 hard 0.8 rough 0.2
-scrape at 0.05 for 0.10 loud 0.05 stuff plastic size 0.25 hard 0.2
+recorded step loud 0.6 speed 0.95
+struck for 0.10 loud 0.10 stuff concrete size 0.22 hard 0.30
+scrape at 0.05 for 0.10 loud 0.04 stuff plastic size 0.25 hard 0.2
 
 sound claw vary 0.12
 says Claws
@@ -107,14 +108,14 @@ struck at 0.031 for 0.05 loud 0.13 stuff bone size 0.05 hard 1
 
 sound stomp vary 0.08
 says Heavy steps
-struck for 0.4 loud 0.95 stuff earth size 0.8 hard 0.35
-struck for 0.3 loud 0.45 stuff concrete size 0.7 hard 0.45
-grains at 0.02 for 0.5 loud 0.18 stuff concrete size 0.03 many 50 hard 0.7 rough 0.6
+recorded thud loud 0.9 speed 0.7
+struck for 0.4 loud 0.6 stuff earth size 0.8 hard 0.35
+grains at 0.02 for 0.5 loud 0.16 stuff concrete size 0.03 many 50 hard 0.7 rough 0.6
 
 sound land vary 0.08
-struck for 0.2 loud 0.6 stuff concrete size 0.45 hard 0.25
-struck at 0.02 for 0.2 loud 0.22 stuff plastic size 0.2 hard 0.5 many 2
-grains for 0.2 loud 0.12 stuff stone size 0.014 many 24 hard 0.8 rough 0.5
+recorded step loud 0.9 speed 0.75
+recorded thud loud 0.5
+struck at 0.02 for 0.2 loud 0.16 stuff plastic size 0.2 hard 0.5 many 2
 
 # The brood.
 sound bite vary 0.08
@@ -145,9 +146,9 @@ air for 1.1 loud 0.34 rise 0.08 fade 4 from 1500 to 700 rough 0.4
 grains for 0.7 loud 0.10 stuff flesh size 0.02 many 80 hard 0.7 rough 0.5
 
 sound smash vary 0.06
-struck for 0.5 loud 0.85 stuff earth size 0.7 hard 0.4
-struck for 0.8 loud 0.55 stuff sheet size 0.9 hard 0.7
-grains at 0.02 for 0.9 loud 0.3 stuff concrete size 0.05 many 70 hard 0.8 rough 0.7
+recorded plate loud 0.8 speed 0.8
+struck for 0.5 loud 0.6 stuff earth size 0.7 hard 0.4
+grains at 0.02 for 0.9 loud 0.26 stuff concrete size 0.05 many 70 hard 0.8 rough 0.7
 
 sound roar vary 0.06
 says A roar
@@ -220,10 +221,11 @@ struck at 0.4 for 0.5 loud 0.16 stuff glass size 0.3 hard 0.5 many 2
 
 sound wreck vary 0.06
 says Something collapses
-struck for 1.4 loud 0.7 stuff sheet size 1.1 hard 0.7 many 5
-scrape for 1.3 loud 0.35 fade 2 stuff sheet size 0.8 hard 0.6 rough 0.9
-grains at 0.05 for 2 loud 0.35 stuff concrete size 0.07 many 120 hard 0.8 rough 0.4
-struck at 0.1 for 0.5 loud 0.7 stuff earth size 1 hard 0.3
+recorded metal loud 0.8 speed 0.55
+recorded plate at 0.18 loud 0.7 speed 0.7
+recorded tin at 0.42 loud 0.5 speed 0.8
+scrape for 1.3 loud 0.25 fade 2 stuff sheet size 0.8 hard 0.6 rough 0.9
+grains at 0.05 for 2 loud 0.30 stuff concrete size 0.07 many 120 hard 0.8 rough 0.4
 
 # The page.
 sound tick

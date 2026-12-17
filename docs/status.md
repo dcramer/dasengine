@@ -37,7 +37,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 |---|---|---|
 | Transvoxel joins near and far ground | Surface nets, with skirts at the edges | One point in each cell gives smoother ground with fewer triangles, and edges stay sharp. Skirts hide the gaps, which are smaller than a pixel |
 | Whole ground stored as voxels | Heights and caves from a seed, voxels only while a piece is made, and a list of what players dug | A planet is a few hundred bytes to download |
-| Art from free libraries | Three ways: models that agents write as [scripts for Blender](guides/making-models.md), models, plants, surfaces and sounds written as text, and scans for what is seen from close by | Text loads at once and agents can edit it. Six scans are a 17.5 MB download, so they arrive after the game has started |
+| Art from free libraries | Three ways: models that agents write as [scripts for Blender](guides/making-models.md), models, plants, surfaces and sounds written as text, and scans for what is seen from close by. Recordings of guns, steps and nature play as [layers of the same texts](guides/looks-and-sound.md#recordings) | Text loads at once and agents can edit it. Six scans are a 17.5 MB download, so they arrive after the game has started |
 
 ## Known flaws
 - Lowlight is only balanced for bots: in 144 matches with 4 to 24 on each side, the wardens won 68, the brood 75, and one did not end within 25 minutes. Nobody knows yet how it is for people.

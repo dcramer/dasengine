@@ -156,7 +156,7 @@ Each line is a layer. `tone`, `noise` and `ring` are for machines, menus and mus
 
 ### Recordings
 
-1. Put WAV or OGG files into one file for the game. Say where they are from, because nobody will know later:
+1. Put WAV, FLAC or OGG files into one file for the game. Say where they are from, because nobody will know later:
 
    `cargo das import games/mine/client/assets/mine.clips source="Ann Example, example.org/steps, CC0" step_stone_1=a.wav step_stone_2=b.wav rate=24000 wind=long.ogg@3-20`
 2. Call `page.load_clips("mine")` where the view loads its sounds.

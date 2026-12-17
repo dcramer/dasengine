@@ -1,5 +1,7 @@
 //! What Valley looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
 
+mod nature;
+
 use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_figures::{Act, Beasts, Build, Figures, Frame, Now};
@@ -8,8 +10,11 @@ use das_ground_view::GroundView;
 use das_herds::{Animal, mood};
 use das_math::{DVec3, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
+use das_physics::Ground;
+use das_place::Spot;
 use das_render::{Body, MeshId, Packed, Scene};
 use das_weather::Weather;
+use nature::Nature;
 use valley_shared::{Guest, Input, LAND, VIEWS, Valley, button};
 
 const MOUSE_SPEED: f32 = 0.0022;
@@ -46,6 +51,7 @@ pub struct ValleyView {
     ground: GroundView,
     figures: Figures,
     beasts: Beasts,
+    ears: Nature,
     before: f64,
     /// The view where the player went last, from 0, and since when the sign says so.
     view: usize,
@@ -61,6 +67,7 @@ impl Default for ValleyView {
             ground: GroundView::new(GROUND_MESHES),
             figures: Figures::default(),
             beasts: Beasts::default(),
+            ears: Nature::default(),
             before: 0.0,
             view: 0,
             since: None,
@@ -84,6 +91,7 @@ impl View for ValleyView {
         self.kit = Some(Kit { suit, build, grazer, frame });
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(LAND)?;
+        page.load_clips("valley");
         page.load_sounds(include_str!("../sounds/valley.sounds"))
     }
 
@@ -140,9 +148,14 @@ impl View for ValleyView {
         for (land, shell) in lands.all() {
             let (from, turn) = session.eye_in(&eye, land, now);
             for roar in das_ground_view::spray(shell.field(), from, turn, now, scene) {
-                let heard = Heard { loud: roar.loud, ..Heard::from(eye.turn.inverse().turn(roar.at)) };
+                let heard = Heard { loud: roar.loud * 1.8, ..Heard::from(eye.turn.inverse().turn(roar.at)) };
                 page.keep_playing(1 << 30 | roar.id, "falls", heard);
             }
+        }
+        let place = world.get_or_default::<Spot>(session.me).place;
+        if let Some(shell) = lands.of(place) {
+            let (from, turn) = session.eye_in(&eye, place, now);
+            self.ears.listen(shell, (from, turn, eye.turn), scene.sky.sun, now, page);
         }
         let ground = |place: Entity, from: DVec3, to: DVec3| {
             let at = lands.of(place)?.first_surface(from);
@@ -156,6 +169,10 @@ impl View for ValleyView {
             let down = |from, to| ground(spot.place, from, to);
             let bones = self.beasts.show(&kit.frame, who, does, seconds, down);
             kit.grazer.show(scene, Body { id: who.to_bits(), at, turn, ..Body::default() }, bones);
+            for _ in self.beasts.steps(who).iter().take(1).filter(|_| at.length() < 60.0) {
+                let loud = 0.35 + velocity.length() * 0.08;
+                page.play("hoof", Heard { loud, ..Heard::from(eye.turn.inverse().turn(at)) });
+            }
         }
         self.beasts.forget(seconds);
         for (who, guest, at, turn) in session.seen::<Guest>(&eye, now) {
@@ -168,6 +185,17 @@ impl View for ValleyView {
             let hidden = who == session.me;
             let body = Body { id: who.to_bits(), at, turn, tint: guest.color, hidden, ..Body::default() };
             kit.suit.show(scene, body, bones);
+            let Some(shell) = lands.of(spot.place) else { continue };
+            for foot in self.figures.steps(who) {
+                let fast = (walker.velocity.length() / 6.0).clamp(0.2, 1.0);
+                let sound = match shell.water_over(foot) {
+                    Some(over) if over > 0.05 => "splash".to_owned(),
+                    _ => format!("step_{}", self.ground.underfoot(spot.place, shell, foot)),
+                };
+                // Our own are below us, and not at one ear.
+                let from = if hidden { Vec3::new(0.0, -1.6, 0.0) } else { eye.turn.inverse().turn(at) };
+                page.play(&sound, Heard { loud: 0.25 + 0.6 * fast, ..Heard::from(from) });
+            }
         }
         self.figures.forget(seconds);
     }

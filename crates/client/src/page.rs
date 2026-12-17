@@ -305,6 +305,21 @@ impl Page {
         }
     }
 
+    /// All sounds that were played since the last time, and how loud each was at most. For tests.
+    pub fn heard(&mut self) -> BTreeMap<String, f32> {
+        let loops = self.loops.as_chunks::<8>().0.iter().map(|one| (one[1], one[5]));
+        let plays = self.plays.as_chunks::<7>().0.iter().map(|one| (one[0], one[4]));
+        let mut all = BTreeMap::new();
+        for (sound, loud) in loops.chain(plays) {
+            let name = self.names.iter().find(|(_, (number, _))| *number == sound as usize);
+            let most = all.entry(name.map_or_else(String::new, |(name, _)| name.clone())).or_insert(0.0_f32);
+            *most = most.max(loud);
+        }
+        self.loops.clear();
+        self.plays.clear();
+        all
+    }
+
     /// The value that a name has now. For tests.
     pub fn value(&self, name: &str) -> &str {
         self.values.get(name).map_or("", String::as_str)

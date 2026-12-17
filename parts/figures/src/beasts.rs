@@ -124,6 +124,14 @@ impl Beasts {
         beast.pose(frame, spot).bones(&frame.rig).collect()
     }
 
+    /// Where a hoof came down in this picture, for the sound of it. Asking again gives nothing.
+    pub fn steps(&mut self, who: Entity) -> Vec<DVec3> {
+        let Some(beast) = self.all.get_mut(&who) else { return Vec::new() };
+        let landed = beast.feet.landed().map(|foot| beast.feet.at(foot)).collect();
+        beast.feet.hush();
+        landed
+    }
+
     /// Forgets those that have not been drawn for a while. Call it once in every picture.
     pub fn forget(&mut self, seconds: f32) {
         self.all.retain(|_, beast| {
