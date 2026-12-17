@@ -55,12 +55,10 @@ sound suit loop
 air for 6 loud 0.10 from 2400 rough 0.3 high 900
 tone for 6 loud 0.02 from 120 shape triangle
 
-# A waterfall, from nearby.
-sound falls loop
-says A waterfall roars
-air for 7 loud 0.34 from 260 rough 0.3
-air for 7 loud 0.24 from 1300 rough 0.4 high 300
-grains for 7 loud 0.20 stuff flesh size 0.02 many 2500 hard 0.8 rough 0
+# Grazers.
+sound hoof vary 0.12
+struck for 0.12 loud 0.36 stuff earth size 0.3 hard 0.35
+struck at 0.012 for 0.05 loud 0.04 stuff wood size 0.12 hard 0.5
 
 # Instruments of the music. Those with notes are made at 220 hertz.
 sound m_pad

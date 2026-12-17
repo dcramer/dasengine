@@ -192,10 +192,16 @@ For what goes on, such as an engine, write `loop` after the name in the text: `s
 The part `das_ears` looks around with a few rays, so a cabin, a hall and a plain sound as large as they are:
 
 ```rust games/farreach/client/src/lib.rs
-page.room(self.ears.listen(world, space, eye, now, solid));
+let room = self.ears.listen(world, space, eye, now, solid);
+self.open = room.open;
+page.room(room);
 ```
 
 Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. If a doorway leads to it, around up to two corners, it comes from that doorway instead, as loud as the longer way leaves it. Openings are found at the height of the ear, so not a hatch in the floor. The engine lets far sounds arrive later, and takes away their high parts.
+
+### Outdoors
+
+The part `das_nature` lets a landscape from `das_ground` sound: birds by day where trees stand, leaves, wind that grows with the height, rain, rivers, and waves from the side where the sea is. It also has a step for every kind of ground, and one for metal. How to use it stands at the top of `parts/nature/src/lib.rs`. Its recordings are in `games/valley/client/assets/valley.clips`, which a new game can copy: all are CC0.
 
 ## Music that follows the game
 

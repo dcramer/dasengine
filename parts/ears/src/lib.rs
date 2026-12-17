@@ -23,6 +23,8 @@ const WAYS: usize = 32;
 const AT_ONCE: usize = 4;
 /// A wall further away than this throws nothing back that one would notice.
 const FAR: f32 = 120.0;
+/// Nor does ground, unless it is close.
+const GROUND: f32 = 25.0;
 /// How far a sound gets around an edge, in metres.
 const AROUND: f32 = 1.1;
 /// Metres at which a sound is half as loud as at the ear, as in the browser.
@@ -67,6 +69,7 @@ impl Ears {
     /// that does not, only the turn of the place counts.
     pub fn listen(&mut self, world: &World, space: &Space, eye: &Spot, now: f64, what: What) -> Room {
         let from = Spot { turn: Quat::NONE, ..*eye };
+        let what = what.near_ground(GROUND);
         // At first all at once. Later the ways take turns.
         let count = if self.last.is_none() { WAYS } else { AT_ONCE };
         for _ in 0..count {
@@ -75,7 +78,9 @@ impl Ears {
             let hit = space.ray(world, &from, way(self.next) * FAR, what);
             self.walls[self.next] = hit.map(|hit| hit.part * FAR);
         }
-        self.openings.look(world, space, &from, what);
+        // Under the open sky only buildings have doorways. In a cave the ground has them as well.
+        let doorways = if self.room.open > 0.5 { what.near_ground(0.0) } else { what };
+        self.openings.look(world, space, &from, doorways);
         let hits = self.walls.iter().flatten();
         let count = hits.clone().count();
         let open = 1.0 - count as f32 / WAYS as f32;

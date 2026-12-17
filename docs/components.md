@@ -184,7 +184,7 @@ Senses, decisions, daily routines and path finding.
 
 - **Character:** the game says what happened ("footstep, wet stone, here"), and data decides what it sounds like.
 - **Approach:** our own mixer on the browser's audio thread, so sound can be tested without speakers.
-- **First:** 3D sound, groups, limits. **Later:** walls that muffle, doorways that sound comes through, rooms that echo, layered music, recordings (all there).
+- **First:** 3D sound, groups, limits. **Later:** walls that muffle, doorways that sound comes through, rooms that echo, layered music, recordings, landscapes (all there).
 
 ## Making games
 

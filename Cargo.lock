@@ -463,6 +463,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_nature"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_ground",
+ "das_ground_view",
+ "das_math",
+ "das_physics",
+]
+
+[[package]]
 name = "das_net"
 version = "0.0.0"
 dependencies = [
@@ -662,6 +674,7 @@ dependencies = [
  "das_machines",
  "das_math",
  "das_movement",
+ "das_nature",
  "das_net",
  "das_physics",
  "das_place",
@@ -1659,6 +1672,7 @@ dependencies = [
  "das_herds",
  "das_math",
  "das_movement",
+ "das_nature",
  "das_physics",
  "das_place",
  "das_render",

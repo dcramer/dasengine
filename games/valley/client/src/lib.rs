@@ -1,7 +1,5 @@
 //! What Valley looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
 
-mod nature;
-
 use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_figures::{Act, Beasts, Build, Figures, Frame, Now};
@@ -10,11 +8,11 @@ use das_ground_view::GroundView;
 use das_herds::{Animal, mood};
 use das_math::{DVec3, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
+use das_nature::{Nature, Outdoors};
 use das_physics::Ground;
 use das_place::Spot;
 use das_render::{Body, MeshId, Packed, Scene};
 use das_weather::Weather;
-use nature::Nature;
 use valley_shared::{Guest, Input, LAND, VIEWS, Valley, button};
 
 const MOUSE_SPEED: f32 = 0.0022;
@@ -92,6 +90,7 @@ impl View for ValleyView {
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(LAND)?;
         page.load_clips("valley");
+        page.load_sounds(das_nature::SOUNDS)?;
         page.load_sounds(include_str!("../sounds/valley.sounds"))
     }
 
@@ -154,8 +153,9 @@ impl View for ValleyView {
         }
         let place = world.get_or_default::<Spot>(session.me).place;
         if let Some(shell) = lands.of(place) {
-            let (from, turn) = session.eye_in(&eye, place, now);
-            self.ears.listen(shell, (from, turn, eye.turn), scene.sky.sun, now, page);
+            let rain = world.get_or_default::<Weather>(place).rain;
+            let outdoors = Outdoors { looks: eye.turn, sun: scene.sky.sun, rain, open: 1.0 };
+            self.ears.listen(shell, session.eye_in(&eye, place, now), &outdoors, now, page);
         }
         let ground = |place: Entity, from: DVec3, to: DVec3| {
             let at = lands.of(place)?.first_surface(from);
@@ -188,13 +188,12 @@ impl View for ValleyView {
             let Some(shell) = lands.of(spot.place) else { continue };
             for foot in self.figures.steps(who) {
                 let fast = (walker.velocity.length() / 6.0).clamp(0.2, 1.0);
-                let sound = match shell.water_over(foot) {
-                    Some(over) if over > 0.05 => "splash".to_owned(),
-                    _ => format!("step_{}", self.ground.underfoot(spot.place, shell, foot)),
-                };
                 // Our own are below us, and not at one ear.
                 let from = if hidden { Vec3::new(0.0, -1.6, 0.0) } else { eye.turn.inverse().turn(at) };
-                page.play(&sound, Heard { loud: 0.25 + 0.6 * fast, ..Heard::from(from) });
+                let heard = Heard { loud: 0.25 + 0.6 * fast, ..Heard::from(from) };
+                let ground = self.ground.underfoot(spot.place, shell, foot);
+                let wet = shell.water_over(foot).is_some_and(|over| over > 0.05);
+                das_nature::step(page, ground, wet, heard);
             }
         }
         self.figures.forget(seconds);

@@ -1,6 +1,6 @@
 //! Everyone in a suit: players, the keeper and the crew.
 
-use das_client::{Loaded, Models, Session};
+use das_client::{Heard, Loaded, Models, Page, Session};
 use das_entity::Entity;
 use das_figures::{Act, Build, Figures, Now};
 use das_math::{DVec3, Quat, Vec3};
@@ -30,7 +30,15 @@ impl People {
         Ok(Self { loaded, build, figures: Figures::default(), before: 0.0 })
     }
 
-    pub fn show(&mut self, session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
+    /// `under` says what lies under a foot in a place, and whether it is in water.
+    pub fn show(
+        &mut self,
+        session: &Session<Farreach>,
+        eye: &Spot,
+        now: f64,
+        under: &dyn Fn(Entity, DVec3) -> (&'static str, bool),
+        (scene, page): (&mut Scene, &mut Page),
+    ) {
         let world = &session.world;
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
@@ -63,6 +71,13 @@ impl People {
             let hidden = who == session.me;
             let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body::default() };
             self.loaded.show(scene, body, bones);
+            for foot in self.figures.steps(who).into_iter().filter(|_| at.length() < 60.0) {
+                let fast = (walker.velocity.length() / 6.0).clamp(0.2, 1.0);
+                // Our own are below us, and not at one ear.
+                let from = if hidden { Vec3::new(0.0, -1.6, 0.0) } else { eye.turn.inverse().turn(at) };
+                let (ground, wet) = under(spot.place, foot);
+                das_nature::step(page, ground, wet, Heard { loud: 0.2 + 0.5 * fast, ..Heard::from(from) });
+            }
         }
         self.figures.forget(seconds);
     }

@@ -9,7 +9,7 @@ latest = "1.1 and 1.9 microseconds in the 5,000-collider test, on a desktop PC i
 
 [promises]
 repeatable = ["answers_do_not_depend_on_history"]
-correct = ["shapes_from_a_text_stand_where_they_are_put", "gaps_match_a_dense_search", "sweeps_stop_where_small_steps_do", "the_space_finds_what_a_slow_search_finds", "places_that_move_are_found_where_they_are_now", "a_ship_in_an_empty_hangar_in_space_is_found", "sliding_never_goes_through_or_gets_stuck", "patches_hold_shapes_on_each_other", "a_hull_answers_like_the_same_shapes_one_by_one", "a_round_ground_answers_like_a_ball", "walking_over_hills_never_sinks_or_sticks", "shapes_rest_on_ground_with_all_their_corners"]
+correct = ["a_line_that_needs_only_near_ground_asks_for_no_other", "shapes_from_a_text_stand_where_they_are_put", "gaps_match_a_dense_search", "sweeps_stop_where_small_steps_do", "the_space_finds_what_a_slow_search_finds", "places_that_move_are_found_where_they_are_now", "a_ship_in_an_empty_hangar_in_space_is_found", "sliding_never_goes_through_or_gets_stuck", "patches_hold_shapes_on_each_other", "a_hull_answers_like_the_same_shapes_one_by_one", "a_round_ground_answers_like_a_ball", "walking_over_hills_never_sinks_or_sticks", "shapes_rest_on_ground_with_all_their_corners"]
 survives_bad_input = ["strange_shapes_are_harmless"]
 explains_itself = []
 budget = ["budget_rays_and_slides", "budget_ground_questions"]

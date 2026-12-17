@@ -201,3 +201,16 @@ fn budget_ground_questions() {
     println!("sliding over simple ground: {least:.2} microseconds each ({sum:.0})");
     assert!(least < 15.0, "over its budget of 15 microseconds: {least:.2}");
 }
+
+#[test]
+fn a_line_that_needs_only_near_ground_asks_for_no_other() {
+    let (mut world, place) = world(Arc::new(Globe(500.0)), Spot::default());
+    let space = world.refresh::<Space>();
+    let from = Spot { at: DVec3::Y * 550.0, place, ..Spot::default() };
+    let (down, all) = (Vec3::Y * -100.0, What::layers(layer::SOLID));
+    let hit = space.ray(&world, &from, down, all.near_ground(60.0)).expect("the ground is 50 m away");
+    assert!((hit.part - 0.5).abs() < 0.001, "it is as far away as before: {hit:?}");
+    assert!(space.ray(&world, &from, down, all.near_ground(30.0)).is_none());
+    assert!(space.is_clear(&world, &from, down, all.near_ground(30.0), &[]));
+    assert!(!space.is_clear(&world, &from, down, all, &[]));
+}

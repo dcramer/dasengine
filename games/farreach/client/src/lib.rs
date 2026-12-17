@@ -8,14 +8,15 @@ mod people;
 use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_forces::{Driven, Mass};
-use das_ground::{Fallen, Lands};
+use das_ground::{Fallen, Lands, Shell};
 use das_ground_view::GroundView;
 use das_items::{Bag, Making, Offer, Offered, Slot, Trade, trade, weight};
 use das_machines::{Machine, Machines, can_build, look_at};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
+use das_nature::{Nature, Outdoors};
 use das_net::name_from;
-use das_physics::{Space, What, layer};
+use das_physics::{Ground, Space, What, layer};
 use das_place::{Spot, seen_from};
 use das_render::{Body, Light, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
@@ -90,6 +91,9 @@ pub struct FarreachView {
     ground: GroundView,
     effects: effects::Effects,
     ears: das_ears::Ears,
+    nature: Nature,
+    /// How much of what is around the ear is open.
+    open: f32,
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
@@ -117,6 +121,8 @@ impl Default for FarreachView {
             ground: GroundView::new(GROUND_MESHES),
             effects: effects::Effects::default(),
             ears: das_ears::Ears::default(),
+            nature: Nature::default(),
+            open: 1.0,
             left: 0.0,
             up: 0.0,
             choice: Choice { kind: kinds::BLOCK, turn: 0, color: 1 },
@@ -145,6 +151,8 @@ impl View for FarreachView {
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(CINDER)?;
         self.ground.read_looks(MOSS)?;
+        page.load_clips("farreach");
+        page.load_sounds(das_nature::SOUNDS)?;
         page.load_sounds(include_str!("../sounds/farreach.sounds"))?;
         page.load_music(include_str!("../sounds/farreach.music"))
     }
@@ -261,13 +269,27 @@ impl View for FarreachView {
                     page.keep_playing(1 << 30 | roar.id, "falls", heard);
                 }
             }
+            // Only a world with air carries sound, and only the nearest one is close enough.
+            let above = |land: Entity, shell: &Shell| {
+                let from = session.eye_in(&eye, land, now).0;
+                shell.field().grid.locate(from).height
+            };
+            let near = lands.all().filter(|(land, _)| world.get::<Weather>(*land).is_some());
+            let near = near.map(|(land, shell)| (above(land, shell), land, shell));
+            if let Some((high, land, shell)) = near.min_by(|a, b| a.0.total_cmp(&b.0))
+                && high < 1500.0
+            {
+                let rain = world.get_or_default::<Weather>(land).rain;
+                let outdoors = Outdoors { looks: eye.turn, sun: scene.sky.sun, rain, open: self.open };
+                self.nature.listen(shell, session.eye_in(&eye, land, now), &outdoors, now, page);
+            }
             let ground = |place: Entity, from: DVec3, to: DVec3| {
                 let land = lands.of(place)?;
                 let at = land.first_surface(from);
                 (at.distance(from) <= to.distance(from)).then(|| (at, at.narrow().direction_or(Vec3::Y)))
             };
             if let Some(animals) = &mut self.animals {
-                animals.show(session, &eye, now, &ground, scene);
+                animals.show(session, &eye, now, &ground, (scene, page));
             }
         }
         for (who, fallen, at, turn) in session.seen::<Fallen>(&eye, now) {
@@ -280,7 +302,15 @@ impl View for FarreachView {
         looks.fit("cargo", 1.0, session.seen::<Crate>(&eye, now).map(|(who, ..)| who), scene);
         looks.fit("bench", 0.82, session.seen::<Bench>(&eye, now).map(|(who, ..)| who), scene);
         if let Some(people) = &mut self.people {
-            people.show(session, &eye, now, scene);
+            let lands = world.derived_before::<Lands>();
+            let under = |place: Entity, foot: DVec3| match lands.as_ref().and_then(|lands| lands.of(place)) {
+                Some(land) => {
+                    let wet = land.water_over(foot).is_some_and(|over| over > 0.05);
+                    (self.ground.underfoot(place, land, foot), wet)
+                }
+                None => ("metal", false),
+            };
+            people.show(session, &eye, now, &under, (scene, page));
         }
         suit_lamps(session, &eye, now, scene);
         self.hear(session, &eye, now, page);
@@ -495,7 +525,9 @@ impl FarreachView {
         let space = world.derived_before::<Space>();
         let solid = What::layers(layer::SOLID);
         if let Some(space) = &space {
-            page.room(self.ears.listen(world, space, eye, now, solid));
+            let room = self.ears.listen(world, space, eye, now, solid);
+            self.open = room.open;
+            page.room(room);
         }
         let ears = self.ears.clone();
         let from = |spot: &Spot, loud: f32| {

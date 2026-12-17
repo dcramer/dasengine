@@ -1,0 +1,18 @@
+[package]
+name = "das_nature"
+description = "Lets a landscape sound: birds, wind, leaves, rivers, the sea, and steps on every ground"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_client.workspace = true
+das_entity.workspace = true
+das_ground.workspace = true
+das_ground_view.workspace = true
+das_math.workspace = true
+das_physics.workspace = true
+
+[lints]
+workspace = true

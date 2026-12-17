@@ -27,15 +27,31 @@ pub struct What {
     pub layers: u32,
     /// Never this one. Usually whoever asks.
     pub except: Entity,
+    /// Lines meet the ground only within so many metres. See [`near_ground`](Self::near_ground).
+    pub ground_within: f32,
 }
 
 impl What {
     pub fn layers(layers: u32) -> Self {
-        Self { layers, except: Entity::NONE }
+        Self { layers, except: Entity::NONE, ground_within: f32::INFINITY }
     }
 
     pub fn but(self, except: Entity) -> Self {
         Self { except, ..self }
+    }
+
+    /// Lines meet the ground only within so many metres from their start. Ground is worked out where somebody asks, and
+    /// a long line that wanders over new land asks for a lot of it. For questions where far hills do not matter.
+    pub fn near_ground(self, metres: f32) -> Self {
+        Self { ground_within: metres, ..self }
+    }
+
+    /// The part of a way that the ground can stop.
+    fn on_ground(&self, way: Vec3) -> f32 {
+        #[cfg(not(fault = "every_line_asks_for_all_ground"))]
+        return (self.ground_within / way.length().max(1e-6)).min(1.0);
+        #[cfg(fault = "every_line_asks_for_all_ground")]
+        1.0
     }
 }
 
@@ -394,7 +410,7 @@ impl Space {
                 && !but.contains(&entity)
             {
                 let me = Placed { form: Form::POINT, at: Vec3::ZERO, turn: UPRIGHT };
-                found = ground.arrive(&me, way).map(|_| entity);
+                found = ground.arrive(&me, way * what.on_ground(way)).map(|_| entity);
             }
         });
         found
@@ -460,7 +476,7 @@ impl Space {
             }
             if let Some((entity, ground)) = pile.ground_for(frame, start, what) {
                 // No further than what was hit already.
-                let share = best.map_or(1.0, |hit| hit.part);
+                let share = best.map_or(1.0, |hit| hit.part).min(what.on_ground(way));
                 if let Some(touch) = ground.arrive(me, way * share) {
                     best = Some(Hit { entity, part: touch.part * share, normal: touch.normal });
                 }

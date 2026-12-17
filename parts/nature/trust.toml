@@ -1,0 +1,23 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The outdoor sound of Horizon and Red Dead Redemption 2, where every place can be told with closed eyes"
+measure = "whether wood, coast, river and heights sound different, and time for each picture"
+target = "all are told apart by their loudest sound, and under 0.1 ms a picture"
+latest = "2026-12-17: Valley's five views each have another loudest sound (test in games/valley). Time was not measured. Nobody listened yet"
+
+[promises]
+repeatable = []
+correct = ["a_coast_sounds_like_the_sea_and_a_moon_like_nothing", "every_ground_has_its_own_steps"]
+survives_bad_input = []
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only for the ear"
+repeatable = "Only for the ear, and nothing in the world depends on it"
+survives_bad_input = "Takes no input from outside"
+explains_itself = "Takes no text and no choices"

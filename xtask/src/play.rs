@@ -1,6 +1,7 @@
 //! Builds a game for the browser, runs its server, and tests it in a real browser without a window.
 
 use std::{
+    collections::{BTreeMap, BTreeSet},
     ffi::{OsStr, OsString},
     fs,
     hash::{DefaultHasher, Hash, Hasher},
@@ -442,22 +443,66 @@ fn busy(profile: &str) -> Result<Option<String>, String> {
     let all: serde_json::Value =
         serde_json::from_str(profile).map_err(|error| format!("the profile: {error}"))?;
     let nodes = all["result"]["profile"]["nodes"].as_array().ok_or("the browser sent no profile")?;
-    let mut times: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
-    for node in nodes {
-        let name = node["callFrame"]["functionName"].as_str().unwrap_or("").to_owned();
-        *times.entry(if name.is_empty() { "?".to_owned() } else { name }).or_default() +=
-            node["hitCount"].as_u64().unwrap_or(0);
+    let hits = |node: &serde_json::Value| node["hitCount"].as_u64().unwrap_or(0);
+    // Hashes of crates say nothing to anybody.
+    let name = |node: &serde_json::Value| {
+        let mut name = node["callFrame"]["functionName"].as_str().unwrap_or("").to_owned();
+        while let Some(start) = name.find('[')
+            && let Some(long) = name[start..].find(']').filter(|long| *long > 12)
+        {
+            name.replace_range(start..=start + long, "");
+        }
+        if name.is_empty() { "?".to_owned() } else { name }
+    };
+    let ids: BTreeMap<u64, usize> =
+        nodes.iter().enumerate().filter_map(|(i, node)| Some((node["id"].as_u64()?, i))).collect();
+    let mut above = vec![None; nodes.len()];
+    for (i, node) in nodes.iter().enumerate() {
+        for child in node["children"].as_array().into_iter().flatten() {
+            if let Some(child) = child.as_u64().and_then(|id| ids.get(&id)) {
+                above[*child] = Some(i);
+            }
+        }
     }
-    let sum = times.values().sum::<u64>().max(1) as f64;
-    let mut times: Vec<_> = times.into_iter().collect();
-    times.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    let idle = times.iter().find(|(name, _)| name == "(idle)").map_or(0, |(_, hits)| *hits) as f64 / sum;
-    if idle > 0.95 {
+    // What each did itself, and with everything that it called.
+    let mut times: BTreeMap<String, [u64; 2]> = BTreeMap::new();
+    for (i, node) in nodes.iter().enumerate().filter(|(_, node)| hits(node) > 0) {
+        times.entry(name(node)).or_default()[0] += hits(node);
+        let mut on_the_way = BTreeSet::new();
+        let mut next = Some(i);
+        while let Some(i) = next {
+            on_the_way.insert(name(&nodes[i]));
+            next = above[i];
+        }
+        for name in on_the_way {
+            times.entry(name).or_default()[1] += hits(node);
+        }
+    }
+    let sum = times.values().map(|time| time[0]).sum::<u64>().max(1) as f64;
+    if times.get("(idle)").map_or(0.0, |idle| idle[0] as f64) / sum > 0.95 {
         return Ok(None);
     }
-    let line = |(name, hits): &(String, u64)| format!("  {:5.1}%  {name}", *hits as f64 * 100.0 / sum);
-    let lines: Vec<String> = times.iter().take(24).map(line).collect();
-    Ok(Some(format!("a thread of the page was busy with\n{}", lines.join("\n"))))
+    let mut lines = vec!["a thread of the page was busy with".to_owned()];
+    for (which, most) in [(0, 16), (1, 30)] {
+        let mut sorted: Vec<_> = times.iter().collect();
+        sorted.sort_by_key(|(name, time)| (std::cmp::Reverse(time[which]), *name));
+        if which == 1 {
+            lines.push("and with everything that they call".to_owned());
+            // What starts everything is no news.
+            sorted.retain(|(name, time)| {
+                name.contains("das_") && time[1] > time[0] && (time[1] as f64) < sum * 0.9
+            });
+        }
+        let line = |(name, time): &(&String, &[u64; 2])| {
+            format!(
+                "  {:5.1}%  {}",
+                time[which] as f64 * 100.0 / sum,
+                name.chars().take(150).collect::<String>()
+            )
+        };
+        lines.extend(sorted.iter().take(most).map(line));
+    }
+    Ok(Some(lines.join("\n")))
 }
 
 /// Plays a game for a few seconds in Windows Chrome with no window. Leaves a picture and the numbers.
