@@ -4,6 +4,7 @@
 use crate::{
     Columns, Exposed, Field, Grown, Land, Recipe, Region, Stroke, Stroke3,
     columns::{COUNTS, UNEVEN},
+    flood::{Column, Pool, column_at, middle},
     growth::{ROOTS, Stem},
     river,
     scans::Scans,
@@ -81,6 +82,7 @@ pub(crate) struct Strokes {
 struct Held {
     holder: Entity,
     strokes: Vec<Stroke3>,
+    pools: Vec<Pool>,
 }
 
 pub(crate) fn region_of(at: DVec3) -> [i32; 3] {
@@ -136,6 +138,8 @@ impl Strokes {
 pub struct Shell {
     field: Arc<Field>,
     strokes: Arc<Strokes>,
+    /// Water that people let loose: how high it stands and how deep it is.
+    pools: BTreeMap<Column, (f32, f32)>,
     pieces: Mutex<Pieces>,
     /// Goes up with every change.
     version: u32,
@@ -167,7 +171,9 @@ impl Shell {
     }
 
     fn with(field: Arc<Field>, strokes: Arc<Strokes>, pieces: Pieces, version: u32) -> Self {
-        Self { field, strokes, pieces: Mutex::new(pieces), version, now: AtomicU32::new(0) }
+        let pools = strokes.regions.values().flat_map(|held| &held.pools);
+        let pools = pools.map(|pool| ((pool.face as u8, pool.x, pool.y), (pool.level, pool.deep))).collect();
+        Self { field, strokes, pools, pieces: Mutex::new(pieces), version, now: AtomicU32::new(0) }
     }
 
     pub fn field(&self) -> &Arc<Field> {
@@ -190,6 +196,39 @@ impl Shell {
         self.strokes.all_near(at - around, at + around, 0.0).iter().fold(0, |sum: u64, stroke| {
             (sum.rotate_left(7) ^ u64::from(stroke.order)).wrapping_mul(0x9E37_79B9_7F4A_7C15)
         })
+    }
+
+    /// Every stroke on this land, in no order that matters.
+    pub(crate) fn all_strokes(&self) -> impl Iterator<Item = &Stroke3> {
+        self.strokes.regions.values().flat_map(|held| &held.strokes)
+    }
+
+    /// Water that people let loose, to draw it: for each wet column its middle on the surface of the water, how deep
+    /// it is, and which column it is. [`Shell::pool_corner`] gives the corners.
+    pub fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32), DVec3, f32)> {
+        self.pools.iter().map(|(key, (level, deep))| {
+            let (zero, up) = middle(self, key.0, f64::from(key.1), f64::from(key.2));
+            (*key, zero + up * f64::from(*level), *deep)
+        })
+    }
+
+    /// How high the water of a column stands, in metres above the zero level.
+    pub fn pool_level(&self, column: (u8, i32, i32)) -> Option<f32> {
+        self.pools.get(&column).map(|(level, _)| *level)
+    }
+
+    /// The corner of a column with the lowest numbers, so many metres above the zero level.
+    pub fn pool_corner(&self, (face, x, y): (u8, i32, i32), level: f32) -> DVec3 {
+        let (zero, up) = middle(self, face, f64::from(x) - 0.5, f64::from(y) - 0.5);
+        zero + up * f64::from(level)
+    }
+
+    fn pool_at(&self, at: DVec3) -> Option<(Column, f32, f32)> {
+        if self.pools.is_empty() {
+            return None;
+        }
+        let key = column_at(self, at);
+        self.pools.get(&key).map(|(level, deep)| (key, *level, *deep))
     }
 
     pub(crate) fn holder(&self, region: [i32; 3]) -> Option<Entity> {
@@ -411,6 +450,11 @@ impl Shell {
     fn take_from(&mut self, old: &Self, changed: &[Stroke3]) {
         let mut pieces = std::mem::take(&mut *old.pieces());
         self.now = AtomicU32::new(old.now.load(Ordering::Relaxed));
+        if changed.is_empty() {
+            // Only water moved.
+            *self.pieces() = pieces;
+            return;
+        }
         let cell = self.field.grid.cell;
         let mut stale: Vec<PatchKey> = Vec::new();
         for (key, patch) in &pieces.patches {
@@ -502,14 +546,35 @@ impl Ground for Shell {
         let river = self.field.river_at(at).filter(|water| water.far < water.half);
         let river = river.map(|water| (f64::from(water.level) - height, water.deep));
         let river = river.filter(|(over, deep)| *over < f64::from(*deep) + 1.0).map(|(over, _)| over as f32);
-        sea.into_iter().chain(river).reduce(f32::max)
+        // Below its bed it is dry, as in a cave.
+        let pool = self.pool_at(at).map(|(_, level, deep)| ((f64::from(level) - height) as f32, deep));
+        let pool = pool.filter(|(over, deep)| *over < deep + 0.6).map(|(over, _)| over);
+        sea.into_iter().chain(river).chain(pool).reduce(f32::max)
     }
 
     fn water_flow(&self, at: DVec3) -> Vec3 {
         // Slower along its banks.
         let across = |water: &crate::river::Water| (water.far / water.half.max(0.1)).min(1.0);
         let river = self.field.river_at(at).filter(|water| water.far < water.half);
-        river.map_or(Vec3::ZERO, |water| water.flow * (1.0 - across(&water) * across(&water) * 0.8))
+        if let Some(water) = river {
+            return water.flow * (1.0 - across(&water) * across(&water) * 0.8);
+        }
+        let Some(((face, x, y), level, _)) = self.pool_at(at) else { return Vec3::ZERO };
+        // Downhill, and the quicker the steeper.
+        let slope = |one: Column, other: Column| {
+            let high = |key: &Column| self.pools.get(key).map_or(level, |(level, _)| *level);
+            high(&one) - high(&other)
+        };
+        let point = |x: f64, y: f64| middle(self, face, x, y).0;
+        let (here_x, here_y) = (f64::from(x), f64::from(y));
+        let way = |dx: f64, dy: f64| {
+            (point(here_x + dx, here_y + dy) - point(here_x - dx, here_y - dy))
+                .narrow()
+                .direction_or(Vec3::ZERO)
+        };
+        let flow = way(1.0, 0.0) * slope((face, x - 1, y), (face, x + 1, y))
+            + way(0.0, 1.0) * slope((face, x, y - 1), (face, x, y + 1));
+        (flow * 3.0).shortened_to(4.0)
     }
 }
 
@@ -647,7 +712,7 @@ impl Derived for Lands {
         let mut present: BTreeMap<Entity, usize> = BTreeMap::new();
         for (holder, (region, spot)) in world.view::<(&Region, &das_place::Spot)>() {
             *present.entry(spot.place).or_default() += 1;
-            let when = world.list_changed::<Stroke>(holder);
+            let when = world.list_changed::<Stroke>(holder).max(world.list_changed::<Pool>(holder));
             if self.seen.get(&holder).is_some_and(|seen| when < *seen) {
                 continue;
             }
@@ -663,13 +728,15 @@ impl Derived for Lands {
             let mut strokes: Vec<Stroke3> = world.list::<Stroke>(holder).iter().map(place).collect();
             strokes.retain(|stroke| stroke.at.is_finite());
             strokes.sort_by_key(|stroke| stroke.order);
+            let mut pools = world.list::<Pool>(holder).to_vec();
+            pools.retain(|pool| pool.level.is_finite() && pool.deep.is_finite());
             if shell
                 .strokes
                 .regions
                 .get(&key)
-                .is_none_or(|held| held.strokes != strokes || held.holder != holder)
+                .is_none_or(|held| held.strokes != strokes || held.holder != holder || held.pools != pools)
             {
-                changed.entry(spot.place).or_default().insert(key, Some(Held { holder, strokes }));
+                changed.entry(spot.place).or_default().insert(key, Some(Held { holder, strokes, pools }));
             }
         }
         for (place, shell) in &self.all {
@@ -697,8 +764,9 @@ impl Derived for Lands {
             let filled = filled.filter(|s| s.matter > 0 && s.matter != FELLED);
             let top = |s: &Stroke3| old.field.grid.locate(s.at).height as f32 + s.radius + UNEVEN;
             strokes.top = filled.map(top).fold(f32::MIN, f32::max);
-            let mut shell =
-                Shell::with(old.field.clone(), Arc::new(strokes), Pieces::default(), old.version + 1);
+            // Water is no change of the ground.
+            let version = old.version + u32::from(!moved.is_empty());
+            let mut shell = Shell::with(old.field.clone(), Arc::new(strokes), Pieces::default(), version);
             shell.take_from(old, &moved);
             self.all.insert(place, Arc::new(shell));
         }

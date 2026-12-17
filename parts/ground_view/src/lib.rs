@@ -8,6 +8,7 @@ mod around;
 mod bytes;
 mod looks;
 mod mesh;
+mod pools;
 mod spray;
 mod woods;
 
@@ -200,6 +201,7 @@ struct LandView {
 pub struct GroundView {
     looks: BTreeMap<u16, Looks>,
     lands: BTreeMap<Entity, LandView>,
+    pools: pools::Pools,
     weather: BTreeMap<Entity, (Glide, Weather)>,
     waiting: BTreeMap<MeshId, (Entity, Tile)>,
     /// The same for what grows.
@@ -243,6 +245,7 @@ impl GroundView {
             looks: BTreeMap::new(),
             growing: BTreeMap::new(),
             lands: BTreeMap::new(),
+            pools: pools::Pools::default(),
             weather: BTreeMap::new(),
             waiting: BTreeMap::new(),
             ended: Vec::new(),
@@ -348,6 +351,7 @@ impl GroundView {
                     nearest_sea = sea.height;
                     scene.sea = Some(sea);
                     scene.streams = streams(&field, eye, turn);
+                    self.pools.show(land, shell, (eye, turn), RIVERS, &mut scene.streams);
                     let over = shell.water_over(eye).unwrap_or(-1.0);
                     #[cfg(fault = "rivers_are_dry_inside")]
                     let over = over.min(-sea.height);

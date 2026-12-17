@@ -164,6 +164,14 @@ and this in `show`:
 self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
 ```
 
+## Water that people let loose
+
+Call `das_ground::run_water` on the server in every tick, and water runs where people dig. A trench from a river fills a pit to the river's own level, and through a broken bank a lake runs down the hill. `fill` builds a dam.
+
+- People swim in it, things float in it and are carried along, and `GroundView` draws it. There is nothing else to call.
+- It costs nothing where no water moves. A land has at most 5,000 wet columns, each about a metre wide.
+- It is saved with the holes, and is as it was after a new start.
+
 ## People with a daily routine
 
 `das_residents` moves people through their day. A text says who is where at which hour:
@@ -245,6 +253,7 @@ A rule that puts a rider somewhere else calls `let_go` first. In Farreach, peopl
 
 ## Limits today
 
-- Digging does not lead a river elsewhere. A lake is round with an uneven shore.
+- A dam across a river does not make it rise or run dry: rivers, lakes and seas always stand as high as the recipe says. A lake is round with an uneven shore.
+- Water that people let loose runs over the open ground, and not into caves or tunnels.
 - Land that can be dug cannot move through space quickly, as an asteroid would.
 - One world runs in one server program.

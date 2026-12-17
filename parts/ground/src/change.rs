@@ -141,7 +141,7 @@ fn write_down(world: &mut World, place: Entity, holder: Entity, stroke: Stroke) 
 }
 
 /// Who keeps the strokes around a point.
-fn holder(world: &mut World, shell: &Shell, place: Entity, at: DVec3) -> Entity {
+pub(crate) fn holder(world: &mut World, shell: &Shell, place: Entity, at: DVec3) -> Entity {
     let key = region_of(at);
     let holder = shell.holder(key).filter(|holder| world.is_alive(*holder)).or_else(|| {
         // It may be so new that nobody has worked it out yet.

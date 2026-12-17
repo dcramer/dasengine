@@ -380,6 +380,7 @@ impl Rules for FarreachRules {
         ships::rest(world, seconds);
         das_weather::pass(world, seconds);
         das_ground::rot(world, seconds);
+        das_ground::run_water(world);
         animals::live(world, seconds);
         for Walked { player, wish } in world.hear::<Walked>() {
             shove(world, player, &wish, PERSON, seconds);
