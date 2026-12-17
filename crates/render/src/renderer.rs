@@ -10,7 +10,7 @@ use crate::{
     lamps::{self, FACES, Job, Lamps, place_stamp, stirred},
     material,
     mesh::{Loaded, load, load_model, load_shaped, rounded_box, sharp_box},
-    rays::Rays,
+    rays::{Rays, Shape as RayShape},
     sea,
     skins::{SLOTS, Skins, Surfaces},
     specks::{MOST_SPECKS, SPECK_BYTES, SpeckPlan, Specks, TABLE_FLOATS},
@@ -313,6 +313,14 @@ impl FarSun {
     }
 }
 
+/// A model whose shape for rays somebody else works out. See [`Renderer::shape_elsewhere`].
+pub struct Unshaped {
+    pub id: MeshId,
+    /// Goes back with the shape, because the model may have been replaced since.
+    pub version: u32,
+    pub mesh: Packed,
+}
+
 /// Turns a [`Scene`] into a picture.
 pub struct Renderer {
     gpu: Gpu,
@@ -345,6 +353,8 @@ pub struct Renderer {
     /// Those that the game made while it runs, by its own numbers.
     made: HashMap<u32, Loaded>,
     versions: u32,
+    /// New models of which nobody has worked out what rays hit, if others do that.
+    unshaped: Option<Vec<Unshaped>>,
     lamps: Lamps,
     far_sun: Option<FarSun>,
     volume: Volume,
@@ -1578,6 +1588,7 @@ impl Renderer {
             models: Vec::new(),
             made: HashMap::new(),
             versions: 0,
+            unshaped: None,
             stopwatch: Stopwatch::new(&gpu),
             lamps: Lamps::default(),
             volume: Volume::new(),
@@ -1640,8 +1651,39 @@ impl Renderer {
     /// A mesh that is ready for the graphics card.
     pub fn add_packed(&mut self, mesh: &Packed) -> MeshId {
         self.versions += 1;
-        self.models.push(load_model(&self.gpu, mesh, self.versions));
-        MeshId(self.models.len() as u32 - 1)
+        let id = MeshId(self.models.len() as u32);
+        let model = match &mut self.unshaped {
+            Some(unshaped) => {
+                if RayShape::is_wanted(mesh) {
+                    unshaped.push(Unshaped { id, version: self.versions, mesh: mesh.clone() });
+                }
+                load_shaped(&self.gpu, mesh, RayShape::default(), self.versions)
+            }
+            None => load_model(&self.gpu, mesh, self.versions),
+        };
+        self.models.push(model);
+        id
+    }
+
+    /// From now on, [`add_packed`](Self::add_packed) leaves it to others to work out what rays hit, because that takes up
+    /// to 40 ms for one model. [`take_unshaped`](Self::take_unshaped) says for which, and [`shape`](Self::shape) takes
+    /// the result. Until then mirrors do not show the model.
+    pub fn shape_elsewhere(&mut self) {
+        self.unshaped.get_or_insert_default();
+    }
+
+    /// Those that still need [`RayShape::of`].
+    pub fn take_unshaped(&mut self) -> Vec<Unshaped> {
+        self.unshaped.as_mut().map(std::mem::take).unwrap_or_default()
+    }
+
+    /// What rays hit of a model that was in [`take_unshaped`](Self::take_unshaped).
+    pub fn shape(&mut self, id: MeshId, version: u32, shape: RayShape) {
+        // A better one may have taken its place since.
+        let same = |model: &&mut Loaded| model.version == version || cfg!(fault = "late_shapes_take_over");
+        if let Some(model) = self.models.get_mut(id.0 as usize).filter(same) {
+            model.shape = shape;
+        }
     }
 
     /// Mirrors show the second model in place of the first. For levels of detail that are models of their own: rays leave

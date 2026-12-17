@@ -266,6 +266,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     )
     .await?;
     let mut renderer = Renderer::with_detail(gpu, format, width, height, Detail::Quick);
+    renderer.shape_elsewhere();
     loading("Joining the world", 0.85);
     drop(made);
     {
@@ -552,6 +553,7 @@ impl<V: View> Player<V> {
                 self.helpers.take_orders(&mut scene.orders);
                 self.helpers.deliver(&mut screen.renderer, &mut self.view);
                 packs::take_one(&self.packs, &mut screen.renderer);
+                self.helpers.take_unshaped(&mut screen.renderer);
                 let queue = &screen.renderer.gpu().queue;
                 queue.present(picture);
                 if self.first.load(Relaxed) == 0 {

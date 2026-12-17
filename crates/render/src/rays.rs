@@ -208,6 +208,12 @@ impl Shape {
         Self::new(mesh, if mesh.levels.is_empty() { &whole } else { &mesh.levels })
     }
 
+    /// Whether there is anything to work out. Whatever is too fine for rays is left out of mirrors.
+    pub(crate) fn is_wanted(mesh: &Packed) -> bool {
+        let coarsest = mesh.levels.last().map_or(mesh.order.len() as u32, |level| level.count);
+        coarsest / 3 <= TOO_MANY
+    }
+
     /// As numbers, on the way to another thread.
     pub fn to_words(&self) -> Vec<u32> {
         let mut out = Vec::with_capacity(2 + self.parts.len() * 8 + self.rows.len() * 4);

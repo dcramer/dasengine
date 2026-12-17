@@ -4,7 +4,7 @@
 use super::{Fallible, SOUND, failed, listen, scope, tell_page};
 use crate::{View, page::Take};
 use das_model::{Model, layers::Materials};
-use das_render::{Level, MeshId, Packed, RayShape, Renderer};
+use das_render::{Level, MeshId, Packed, RayShape, Renderer, Unshaped};
 use das_sound::{Clips, Sound};
 use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
@@ -36,6 +36,18 @@ pub fn help<V: View>() {
             let _ = scope.post_message(&Array::of2(&work.get(0), &samples));
             return;
         }
+        // A mesh of which rays need a shape: its points, its order, its levels, and which version of it this is.
+        if let Ok(order) = work.get(2).dyn_into::<Uint32Array>() {
+            let packed = Packed {
+                points: what.unchecked_into::<Uint8Array>().to_vec(),
+                order: order.to_vec(),
+                levels: levels(&work.get(3)),
+                ..Packed::default()
+            };
+            let words = Uint32Array::from(&RayShape::of(&packed).to_words()[..]);
+            let _ = scope.post_message(&Array::of3(&work.get(0), &work.get(4), &words));
+            return;
+        }
         let made = match what.as_string() {
             Some(text) => {
                 let mut materials = Materials::default();
@@ -50,10 +62,7 @@ pub fn help<V: View>() {
             Ok(packed) => {
                 let (points, order) =
                     (Uint8Array::from(&packed.points[..]), Uint32Array::from(&packed.order[..]));
-                // Each level as three numbers.
-                let levels =
-                    packed.levels.iter().flat_map(|level| [level.first, level.count, level.off.to_bits()]);
-                let levels = Uint32Array::from(&levels.collect::<Vec<_>>()[..]);
+                let levels = level_words(&packed.levels);
                 let answer = Array::of5(&work.get(0), &points, &order, &packed.reach.into(), &levels);
                 answer.push(&Uint8Array::from(&packed.facts[..]));
                 answer.push(&Uint32Array::from(&RayShape::of(&packed).to_words()[..]));
@@ -70,10 +79,23 @@ pub fn help<V: View>() {
     let _ = super::scope().post_message(&Array::new());
 }
 
+/// Each level as three numbers.
+fn level_words(levels: &[Level]) -> Uint32Array {
+    let words = levels.iter().flat_map(|level| [level.first, level.count, level.off.to_bits()]);
+    Uint32Array::from(&words.collect::<Vec<_>>()[..])
+}
+
+fn levels(words: &JsValue) -> Vec<Level> {
+    let level =
+        |[first, count, off]: &[u32; 3]| Level { first: *first, count: *count, off: f32::from_bits(*off) };
+    words.unchecked_ref::<Uint32Array>().to_vec().as_chunks::<3>().0.iter().map(level).collect()
+}
+
 enum Work {
     Sound(Take),
     Model(String),
     Order(Vec<u8>),
+    Shape(Unshaped),
 }
 
 #[derive(Default)]
@@ -86,6 +108,8 @@ struct Desk {
     clips: Clips,
     idle: Vec<Worker>,
     finished: VecDeque<(MeshId, Packed, RayShape)>,
+    /// What rays hit of a mesh, and of which version of it.
+    shapes: Vec<(MeshId, u32, RayShape)>,
 }
 
 impl Desk {
@@ -101,6 +125,19 @@ impl Desk {
                         order.push(&Uint8Array::from(&self.clips.only(&clips).to_bytes()[..]));
                     }
                     let _ = worker.post_message(&order);
+                    continue;
+                }
+                Work::Shape(Unshaped { version, mesh, .. }) => {
+                    let (points, order) =
+                        (Uint8Array::from(&mesh.points[..]), Uint32Array::from(&mesh.order[..]));
+                    let levels = level_words(&mesh.levels);
+                    let _ = worker.post_message(&Array::of5(
+                        &id.into(),
+                        &points,
+                        &order,
+                        &levels,
+                        &version.into(),
+                    ));
                     continue;
                 }
                 Work::Model(text) => JsValue::from(text),
@@ -161,18 +198,17 @@ impl Helpers {
                 if answer.length() == 2 {
                     // The page plays it. It is of no use here.
                     tell_page(&Array::of3(&SOUND.into(), &answer.get(0), &answer.get(1)));
+                } else if answer.length() == 3 {
+                    let number = |i: u32| answer.get(i).as_f64().unwrap_or_default() as u32;
+                    let words = answer.get(2).unchecked_into::<Uint32Array>().to_vec();
+                    let shape = RayShape::from_words(&words).unwrap_or_default();
+                    desk.shapes.push((MeshId(number(0)), number(1), shape));
                 } else if answer.length() == 7 {
-                    let levels = answer.get(4).unchecked_into::<Uint32Array>().to_vec();
-                    let level = |[first, count, off]: &[u32; 3]| Level {
-                        first: *first,
-                        count: *count,
-                        off: f32::from_bits(*off),
-                    };
                     let packed = Packed {
                         points: answer.get(1).unchecked_into::<Uint8Array>().to_vec(),
                         order: answer.get(2).unchecked_into::<Uint32Array>().to_vec(),
                         reach: answer.get(3).as_f64().unwrap_or(1.0) as f32,
-                        levels: levels.as_chunks::<3>().0.iter().map(level).collect(),
+                        levels: levels(&answer.get(4)),
                         facts: answer.get(5).unchecked_into::<Uint8Array>().to_vec(),
                     };
                     let shape = RayShape::from_words(&answer.get(6).unchecked_into::<Uint32Array>().to_vec());
@@ -194,8 +230,21 @@ impl Helpers {
         }
     }
 
+    /// Works out what rays hit of new models.
+    pub fn take_unshaped(&self, renderer: &mut Renderer) {
+        let unshaped = renderer.take_unshaped();
+        if !unshaped.is_empty() {
+            let mut desk = self.desk.borrow_mut();
+            desk.waiting.extend(unshaped.into_iter().map(|one| (one.id.0, Work::Shape(one))));
+            desk.hand_out();
+        }
+    }
+
     /// Hands over what is finished, but only a little after each picture.
     pub fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V) {
+        for (id, version, shape) in self.desk.borrow_mut().shapes.drain(..) {
+            renderer.shape(id, version, shape);
+        }
         let (mut meshes, mut facts) = (0, 0);
         while meshes < AT_ONCE && facts < FACTS_AT_ONCE {
             let Some((id, packed, shape)) = self.desk.borrow_mut().finished.pop_front() else { return };

@@ -2,8 +2,8 @@
 
 use das_math::{DVec3, Quat, Vec3};
 use das_render::{
-    Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Look, Mesh, MeshPoint, Picture, Renderer, Scene,
-    bone, wait,
+    Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Look, Mesh, MeshPoint, Packed, Picture, RayShape,
+    Renderer, Scene, bone, wait,
 };
 use std::sync::Arc;
 
@@ -101,6 +101,43 @@ fn a_mirror_shows_a_body_as_its_bones_hold_it() {
         vec![Body { id: 3, mesh: id, at: Vec3::new(0.0, 0.0, 2.0), bones: 0..2, ..Body::default() }];
     let found = red(&renderer.draw_picture(&scene, 16).unwrap());
     close(found, [pixel(-1.4), pixel(-0.4), pixel(-0.9), pixel(0.1)]);
+}
+
+/// Another thread works out what rays hit, so that no picture waits for it.
+#[test]
+fn a_mirror_shows_a_model_once_another_thread_has_shaped_it() {
+    let mut renderer = renderer();
+    renderer.shape_elsewhere();
+    let mut scene = mirror();
+    let square = |half: f32| {
+        let point = |(x, y): (f32, f32)| MeshPoint {
+            at: Vec3::new(x, y, 0.0) * half,
+            facing: -Vec3::Z,
+            color: Vec3::new(0.9, 0.05, 0.05),
+            roughness: 0.8,
+            ..MeshPoint::default()
+        };
+        let points = [(-1.0, -1.0), (-1.0, 1.0), (1.0, 1.0), (1.0, -1.0)].map(point).to_vec();
+        Packed::from(&Mesh { points, order: vec![0, 1, 2, 0, 2, 3] })
+    };
+    let mesh = renderer.add_packed(&square(0.2));
+    scene.bodies = vec![Body { id: 3, mesh, at: Vec3::new(0.0, 0.0, 2.0), ..Body::default() }];
+    let late = renderer.take_unshaped();
+    assert_eq!(late.len(), 1, "it has to say which model needs a shape");
+    assert_eq!(red(&renderer.draw_picture(&scene, 16).unwrap()), None, "nobody has shaped it yet");
+    let [one] = &late[..] else { panic!() };
+    let words = RayShape::of(&one.mesh).to_words();
+    renderer.shape(one.id, one.version, RayShape::from_words(&words).unwrap());
+    let small = [pixel(-0.2), pixel(0.2), pixel(-0.2), pixel(0.2)];
+    close(red(&renderer.draw_picture(&scene, 16).unwrap()), small);
+    // A better model takes its place, and only then the shape of the first one arrives.
+    let large = square(0.5);
+    renderer.replace_shaped(mesh, &large, RayShape::of(&large));
+    renderer.shape(one.id, one.version, RayShape::from_words(&words).unwrap());
+    close(
+        red(&renderer.draw_picture(&scene, 16).unwrap()),
+        [pixel(-0.5), pixel(0.5), pixel(-0.5), pixel(0.5)],
+    );
 }
 
 #[test]

@@ -191,6 +191,7 @@ das_client::browser::Helpers | struct Helpers { }
 das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V)
 das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
 das_client::browser::Helpers::take_orders | fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>)
+das_client::browser::Helpers::take_unshaped | fn take_unshaped(&self, renderer: &mut Renderer)
 das_client::browser::Hooks | struct Hooks { }
 das_client::browser::Hooks::find | fn find(document: &Document) -> Fallible<Self>
 das_client::browser::Hooks::said | fn said(&self, text: &str) -> String
@@ -1216,6 +1217,9 @@ das_render::Renderer::resize | fn resize(&mut self, width: u32, height: u32)
 das_render::Renderer::scale | fn scale(&self) -> f32
 das_render::Renderer::set_materials | fn set_materials(&mut self, materials: &layers::Materials)
 das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
+das_render::Renderer::shape | fn shape(&mut self, id: MeshId, version: u32, shape: RayShape)
+das_render::Renderer::shape_elsewhere | fn shape_elsewhere(&mut self)
+das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshaped>
 das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
 das_render::Renderer::triangles | fn triangles(&self) -> u64
 das_render::Renderer::use_full_detail | fn use_full_detail(&mut self)
@@ -1239,6 +1243,7 @@ das_render::SpeckKind | struct SpeckKind { pub name: String, pub burst: f32, pub
 das_render::SpeckKind::read | fn read(text: &str) -> Result<Vec<Arc<Self>>, String>
 das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft }
 das_render::Stream | struct Stream { pub at: Vec3, pub side: Vec3, pub flow: Vec3, pub fall: f32, pub hides: f32, pub starts: bool }
+das_render::Unshaped | struct Unshaped { pub id: MeshId, pub version: u32, pub mesh: Packed }
 das_render::bone | fn bone(turn: Quat, shift: Vec3) -> Bone
 das_render::standard | fn standard() -> &'static [(String, Look)]
 das_render::wait | fn wait<F: Future>(work: F) -> F::Output
