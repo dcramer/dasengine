@@ -172,7 +172,7 @@ The part `das_ears` looks around with a few rays, so a cabin, a hall and a plain
 page.room(self.ears.listen(world, space, eye, now, solid));
 ```
 
-Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. The engine lets far sounds arrive later, and takes away their high parts.
+Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. If a doorway leads to it, around up to two corners, it comes from that doorway instead, as loud as the longer way leaves it. Openings are found at the height of the ear, so not a hatch in the floor. The engine lets far sounds arrive later, and takes away their high parts.
 
 ## Music that follows the game
 

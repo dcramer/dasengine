@@ -87,3 +87,60 @@ fn strange_places_are_quiet_places() {
         let _ = ears.heard(&world, Some(&space), &eye, DVec3::ZERO, 1.0, SOLID);
     }
 }
+
+/// A room with a doorway in its far wall, a corridor behind that, and a second room at the end of the corridor.
+fn flat() -> World {
+    let wall = |x: f32, z: f32, wide: f32, deep: f32| (Vec3::new(x, 0.0, z), Vec3::new(wide, 4.0, deep));
+    world(&[
+        // The first room is 8 by 8 metres around the ear, and its doorway is on the right in the wall ahead.
+        wall(-4.2, 0.0, 0.4, 8.8),
+        wall(4.2, 0.0, 0.4, 8.8),
+        wall(0.0, 4.2, 8.8, 0.4),
+        wall(-1.2, -4.2, 6.4, 0.4),
+        wall(3.8, -4.2, 0.8, 0.4),
+        // The corridor goes to the left behind it.
+        wall(4.2, -5.4, 0.4, 2.8),
+        wall(1.1, -6.6, 6.6, 0.4),
+        wall(-10.0, -6.6, 13.0, 0.4),
+        wall(-10.0, -4.2, 12.0, 0.4),
+        // The second room is behind the corridor, through a gap at x = -3 to -2.2.
+        wall(-8.0, -10.0, 0.4, 7.0),
+        wall(3.0, -10.0, 0.4, 7.0),
+        wall(-2.5, -13.4, 11.4, 0.4),
+        (Vec3::new(0.0, 2.2, -5.0), Vec3::new(40.0, 0.4, 40.0)),
+        (Vec3::new(0.0, -2.2, -5.0), Vec3::new(40.0, 0.4, 40.0)),
+    ])
+}
+
+#[test]
+fn a_sound_comes_from_the_doorway_it_comes_through() {
+    let mut world = flat();
+    let mut ears = Ears::default();
+    let _ = listen(&mut ears, &mut world, 120);
+    let space = world.derived::<Space>();
+    let at = |x: f64, z: f64| {
+        let at = DVec3::new(x, 0.0, z);
+        (ears.heard(&world, Some(&space), &Spot::default(), at, 1.0, SOLID), at.length() as f32)
+    };
+    let door = Vec3::new(2.7, 0.0, -4.2).direction_or(Vec3::Z);
+    // In the corridor, straight behind the wall: around one corner.
+    let (corridor, metres) = at(-1.5, -5.4);
+    let from = corridor.at.unwrap();
+    println!("corridor: {corridor:?}, {metres} m away");
+    assert!(from.direction_or(Vec3::Z).dot(door) > 0.93, "it comes from {from:?}");
+    assert!(from.length() > metres + 1.0 && from.length() < 12.0, "the way is longer than {metres} m");
+    assert!(corridor.dull < 0.4 && corridor.dull > 0.1, "{corridor:?}");
+    // In the second room: around two.
+    let (second, metres) = at(-2.6, -10.0);
+    let from = second.at.unwrap();
+    println!("second room: {second:?}, {metres} m away");
+    assert!(from.direction_or(Vec3::Z).dot(door) > 0.93, "it comes from {from:?}");
+    assert!(second.dull > corridor.dull && from.length() > metres, "{second:?}");
+    // In a closed box nothing leads to it, and it is heard through the wall.
+    let mut closed = room(Vec3::new(8.0, 4.0, 8.0));
+    let mut ears = Ears::default();
+    let _ = listen(&mut ears, &mut closed, 60);
+    let space = closed.derived::<Space>();
+    let heard = ears.heard(&closed, Some(&space), &Spot::default(), DVec3::new(0.0, 0.0, -9.0), 1.0, SOLID);
+    assert!(heard.dull > 0.5 && heard.at.unwrap().distance(Vec3::new(0.0, 0.0, -9.0)) < 0.01, "{heard:?}");
+}

@@ -5,12 +5,18 @@
 //! page.room(self.ears.listen(world, &space, eye, now, solid));
 //! page.play("shot", self.ears.heard(world, Some(&space), eye, at, 1.0, solid));
 //! ```
+//!
+//! What is hidden behind walls is heard from the doorway it comes through, around up to two corners. For that the ears look
+//! for openings, a little in each picture.
+
+mod openings;
 
 use das_client::{Heard, Room};
 use das_entity::World;
 use das_math::{DVec3, Quat, Vec3, cos, exp, sin};
 use das_physics::{Space, What};
 use das_place::Spot;
+use openings::Openings;
 
 /// Ways that are looked at, a few in each picture.
 const WAYS: usize = 32;
@@ -19,6 +25,8 @@ const AT_ONCE: usize = 4;
 const FAR: f32 = 120.0;
 /// How far a sound gets around an edge, in metres.
 const AROUND: f32 = 1.1;
+/// Metres at which a sound is half as loud as at the ear, as in the browser.
+const NEAR: f32 = 5.0;
 /// Nobody hears what is further away, unless it is very loud.
 const DEAF: f32 = 4000.0;
 
@@ -31,11 +39,18 @@ pub struct Ears {
     room: Room,
     /// When we listened last, in seconds.
     last: Option<f64>,
+    openings: Openings,
 }
 
 impl Default for Ears {
     fn default() -> Self {
-        Self { walls: [None; WAYS], next: 0, room: Room::default(), last: None }
+        Self {
+            walls: [None; WAYS],
+            next: 0,
+            room: Room::default(),
+            last: None,
+            openings: Openings::default(),
+        }
     }
 }
 
@@ -60,6 +75,7 @@ impl Ears {
             let hit = space.ray(world, &from, way(self.next) * FAR, what);
             self.walls[self.next] = hit.map(|hit| hit.part * FAR);
         }
+        self.openings.look(world, space, &from, what);
         let hits = self.walls.iter().flatten();
         let count = hits.clone().count();
         let open = 1.0 - count as f32 / WAYS as f32;
@@ -107,6 +123,19 @@ impl Ears {
         #[cfg(fault = "walls_are_air")]
         let around = around + 4;
         let behind = 1.0 - (around as f32 * 0.3).min(1.0);
-        Heard { loud: loud * (0.85 - 0.35 * behind), dull: 0.12 + 0.5 * behind, ..seen }
+        let through = Heard { loud: loud * (0.85 - 0.35 * behind), dull: 0.12 + 0.5 * behind, ..seen };
+        if behind <= 0.5 {
+            return through;
+        }
+        // Or it comes through a door. That way is longer, but nothing is in it.
+        let Some(way) = self.openings.way_to(eye, end, &free) else { return through };
+        let corners = way.corners as f32;
+        let round = Heard {
+            loud: loud * (1.0 - 0.12 * corners),
+            dull: 0.10 + 0.14 * corners,
+            ..Heard::from(eye.turn.inverse().turn(way.first * way.metres))
+        };
+        let strong = |heard: &Heard, metres: f32| heard.loud * (1.0 - heard.dull) / (NEAR + metres);
+        if strong(&round, way.metres) > strong(&through, metres) { round } else { through }
     }
 }

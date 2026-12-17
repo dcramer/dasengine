@@ -4,12 +4,12 @@ level = "draft"
 [bar]
 rival = "Project Acoustics and Steam Audio, which know how a sound comes around a corner"
 measure = "whether a room, a hall and a plain sound as large as they are, and rays for each picture"
-target = "right for all three within a second, with 4 rays a picture and at most 5 for each sound"
-latest = "2026-12-16: all three are told apart within a second (test). A sound does not yet come from the doorway it comes through"
+target = "right for all three within a second, with 12 rays a picture and at most 30 for each sound that is hidden"
+latest = "2026-12-17: all three are told apart within a second, and a sound in a corridor or in the next room comes from the doorway (tests). Only openings at the height of the ear are found, so not a hatch"
 
 [promises]
 repeatable = []
-correct = ["rooms_are_as_large_as_they_are", "walls_take_away_and_edges_take_half"]
+correct = ["rooms_are_as_large_as_they_are", "walls_take_away_and_edges_take_half", "a_sound_comes_from_the_doorway_it_comes_through"]
 survives_bad_input = ["strange_places_are_quiet_places"]
 explains_itself = []
 budget = []
