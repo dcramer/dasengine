@@ -31,6 +31,7 @@ Put quotes around `''` for what you leave out.
 ## While it runs
 
 - `cargo das help` lists what a running game answers. `DAS_PORT` picks which one.
+- The real mouse does not move the test browser. Only `look` and `point` do.
 - Set things up with `tell edit`, instead of walking there: `tell edit me Spot.at=0,2,0`.
 - Always read the picture. A quiet console does not mean that anything can be seen.
 - Always read the console. A shader can compile in our own tests and be refused by Chrome.

@@ -39,6 +39,9 @@ pub const BYTES: u64 = (ROWS * ROW) as u64;
 /// What the last number of a thing says: that it is a shape and not a box, and above that its tint.
 const SHAPE: usize = 1;
 const COPY: usize = 2;
+/// One of many parts of a body. A ray whose light is spread wide, by a rough mirror or because all of it is far away, meets
+/// something round there and not hundreds of triangles. In place of the tint is the triangle that something round in its place looks like.
+const PART: usize = 3;
 const WHITE: usize = 0xFF_FFFF;
 
 type Row = [f32; 4];
@@ -58,6 +61,8 @@ pub struct Shape {
 struct Part {
     bone: usize,
     node: usize,
+    /// The triangle that looks most like all of it.
+    looks: usize,
     bounds: Bounds,
 }
 
@@ -216,10 +221,10 @@ impl Shape {
 
     /// As numbers, on the way to another thread.
     pub fn to_words(&self) -> Vec<u32> {
-        let mut out = Vec::with_capacity(2 + self.parts.len() * 8 + self.rows.len() * 4);
+        let mut out = Vec::with_capacity(2 + self.parts.len() * 9 + self.rows.len() * 4);
         out.extend([self.parts.len() as u32, self.triangles as u32]);
-        for Part { bone, node, bounds: (low, high) } in &self.parts {
-            out.extend([*bone as u32, *node as u32]);
+        for Part { bone, node, looks, bounds: (low, high) } in &self.parts {
+            out.extend([*bone as u32, *node as u32, *looks as u32]);
             out.extend([low, high].iter().flat_map(|corner| corner.to_array()).map(f32::to_bits));
         }
         out.extend(self.rows.iter().flatten().map(|number| number.to_bits()));
@@ -229,14 +234,14 @@ impl Shape {
     /// `None` if these are not the numbers of a shape.
     pub fn from_words(words: &[u32]) -> Option<Self> {
         let ([parts, triangles], rest) = words.split_first_chunk::<2>()?;
-        let (parts, rows) = rest.split_at_checked((*parts as usize).checked_mul(8)?)?;
-        let part = |words: &[u32; 8]| {
+        let (parts, rows) = rest.split_at_checked((*parts as usize).checked_mul(9)?)?;
+        let part = |words: &[u32; 9]| {
             let at = |i: usize| f32::from_bits(words[i]);
-            let bounds = (Vec3::new(at(2), at(3), at(4)), Vec3::new(at(5), at(6), at(7)));
-            Part { bone: words[0] as usize, node: words[1] as usize, bounds }
+            let bounds = (Vec3::new(at(3), at(4), at(5)), Vec3::new(at(6), at(7), at(8)));
+            Part { bone: words[0] as usize, node: words[1] as usize, looks: words[2] as usize, bounds }
         };
         Some(Self {
-            parts: parts.as_chunks::<8>().0.iter().map(part).collect(),
+            parts: parts.as_chunks::<9>().0.iter().map(part).collect(),
             rows: rows.as_chunks::<4>().0.iter().map(|row| row.map(f32::from_bits)).collect(),
             triangles: *triangles as usize,
         })
@@ -266,7 +271,14 @@ impl Shape {
                     half[0][3] = f32::from_bits(half[0][3].to_bits() + sorted.len() as u32);
                 }
             }
-            parts.push(Part { bone: bone.into(), node: rows.len(), bounds: around(&bounds, &which) });
+            // The largest one, because a shield says more than a screw.
+            let wide = |i: &u32| {
+                let [a, b, c] = &triangles[*i as usize];
+                (b.at - a.at).cross(c.at - a.at).length()
+            };
+            let largest = (0..which.len()).max_by(|a, b| wide(&which[*a]).total_cmp(&wide(&which[*b])));
+            let looks = sorted.len() + largest.unwrap_or(0);
+            parts.push(Part { bone: bone.into(), node: rows.len(), looks, bounds: around(&bounds, &which) });
             rows.extend(nodes);
             sorted.extend(which);
         }
@@ -491,10 +503,12 @@ impl Rays {
                 continue;
             };
             let Some(first) = self.there.get(&mesh.version) else { continue };
+            // Something round may stand for each part of what has bones, if nobody could tell. Else it may have any form.
+            let has_parts = mesh.shape.parts.len() > 1;
             for part in &mesh.shape.parts {
                 let own = bones.get(part.bone).map(|bone| after(&whole, bone));
-                let what = [first + part.node, first + mesh.shape.triangles, i, SHAPE | WHITE << 8]
-                    .map(|n| n as u32);
+                let kind = if has_parts { PART | part.looks << 8 } else { SHAPE | WHITE << 8 };
+                let what = [first + part.node, first + mesh.shape.triangles, i, kind].map(|n| n as u32);
                 put(own.as_ref().unwrap_or(&whole), part.bounds, what);
             }
         }

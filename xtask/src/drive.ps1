@@ -56,6 +56,11 @@ function Key([bool]$down, [string]$code) {
     Ask 'Input.dispatchKeyEvent' @{ type = $(if ($down) { 'keyDown' } else { 'keyUp' }); code = $code; key = $key.ToLower() } | Out-Null
 }
 
+# Games ask for the mouse as it is, and then the browser listens to the real one of whoever sits at this computer. Here
+# only the steps move it.
+$plain = 'if (!window.dasPlain) { window.dasPlain = Element.prototype.requestPointerLock; Element.prototype.requestPointerLock = function () { return window.dasPlain.call(this); } }'
+Ask 'Runtime.evaluate' @{ expression = $plain } | Out-Null
+
 foreach ($step in $steps.Split(';')) {
     $words = $step.Trim() -split '\s+'
     switch ($words[0]) {

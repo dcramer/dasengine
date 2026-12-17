@@ -103,6 +103,51 @@ fn a_mirror_shows_a_body_as_its_bones_hold_it() {
     close(found, [pixel(-1.4), pixel(-0.4), pixel(-0.9), pixel(0.1)]);
 }
 
+/// Two red squares, each on a bone of its own. A clear mirror shows them as they are. In a rough one nobody could tell, so
+/// something round of the same colour stands for each.
+#[test]
+fn a_clear_mirror_shows_the_form_of_a_body_and_a_rough_one_its_colour() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    let square = |bone: u8| {
+        [(-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5)].map(|(x, y)| MeshPoint {
+            at: Vec3::new(x, y, 0.0),
+            facing: -Vec3::Z,
+            color: Vec3::new(0.9, 0.05, 0.05),
+            roughness: 0.8,
+            bones: [bone, 0, 0, 0],
+            weights: [1.0, 0.0, 0.0, 0.0],
+            ..MeshPoint::default()
+        })
+    };
+    let points = [square(0), square(1)].concat();
+    let mesh = Mesh { points, order: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7] };
+    let id = renderer.add_mesh(&mesh);
+    scene.bones =
+        vec![bone(Quat::NONE, Vec3::new(-0.8, 0.0, 0.0)), bone(Quat::NONE, Vec3::new(0.8, 0.0, 0.0))];
+    scene.bodies =
+        vec![Body { id: 3, mesh: id, at: Vec3::new(0.0, 0.0, 2.0), bones: 0..2, ..Body::default() }];
+    let clear = renderer.draw_picture(&scene, 16).unwrap();
+    close(red(&clear), [pixel(-1.3), pixel(1.3), pixel(-0.5), pixel(0.5)]);
+    let redness = |picture: &Picture, x: f32, y: f32| {
+        let [r, g, b] = picture.pixel(pixel(x) as u32, pixel(y) as u32).map(f32::from);
+        r / (g + b).max(1.0)
+    };
+    // All corners of the left one, just inside.
+    for (x, y) in [(-1.2, -0.4), (-1.2, 0.4), (-0.4, -0.4), (-0.4, 0.4)] {
+        let red = redness(&clear, x, y);
+        assert!(red > 1.0, "the corner at {x}, {y} is missing: {red}");
+    }
+    scene.items[0].roughness = 0.42;
+    renderer.forget();
+    let rough = renderer.draw_picture(&scene, 40).unwrap();
+    for x in [-0.8, 0.8] {
+        let (there, beside) = (redness(&rough, x, 0.0), redness(&rough, x, 2.2));
+        println!("{x}: {there:.2} red in the rough mirror, and {beside:.2} beside it");
+        assert!(there > beside + 0.2, "{there} and beside it {beside}");
+    }
+}
+
 /// Another thread works out what rays hit, so that no picture waits for it.
 #[test]
 fn a_mirror_shows_a_model_once_another_thread_has_shaped_it() {

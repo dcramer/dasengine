@@ -617,6 +617,11 @@ impl Pipelines {
         let rays = include_str!("shaders/rays.wgsl");
         #[cfg(fault = "mirrors_show_only_the_picture")]
         let rays = &planted!(rays, "shaders/rays.wgsl", "if (rays[0].x + rays[0].z == 0u)", "if (true)");
+        #[cfg(fault = "clear_mirrors_show_round_parts")]
+        let rays =
+            &planted!(rays, "shaders/rays.wgsl", "const ENOUGH_ROUND = 0.5", "const ENOUGH_ROUND = 0.0");
+        #[cfg(fault = "round_parts_have_the_colour_of_others")]
+        let rays = &planted!(rays, "shaders/rays.wgsl", "what.y + (what.w >> 8u) * 5u", "what.y + 5u * 900u");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "lamps_light_smoke_through_walls")]

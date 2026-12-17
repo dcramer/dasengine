@@ -7,6 +7,7 @@ fn row(i: u32) -> vec4f { return bitcast<vec4f>(rays[i]); }
 
 const RAY_THINGS = 2u;
 const RAY_NODES = 10242u;      // RAY_THINGS + (2048 + 512) * 4
+const ROUND_PART = 0xFFFFFFFEu;   // In place of a triangle: something round stands for a part of a body.
 const RAY_COPIES = 2048u;      // From this one on they are copies, such as trees. Their places count from an older eye.
 
 struct RayHit { far: f32, thing: u32, triangle: u32, side: vec3f }   // side: of a box its axis, of a triangle where on it
@@ -116,6 +117,21 @@ fn into_round(from_: vec3f, way: vec3f, flat_part: vec3f, round: f32, far: f32) 
     return best;
 }
 
+// How far the light from one point is spread: for each metre of the ray, and from the start because the eye is far away.
+var<private> ray_soft: vec2f;
+// What is spread over more than this part of a body's part may as well be round.
+const ENOUGH_ROUND = 0.5;
+
+// Something round that fills its box, in which the ray is as long as outside.
+fn hit_round(start: vec3f, along: vec3f, thing: u32, best: ptr<function, RayHit>) {
+    let a = dot(along, along);
+    let b = dot(start, along);
+    let h = b * b - a * (dot(start, start) - 1.0);
+    if (h <= 0.0) { return; }
+    let t = (-b - sqrt(h)) / a;
+    if (t > 0.0 && t < (*best).far) { *best = RayHit(t, thing, ROUND_PART, start + along * t); }
+}
+
 fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
     let at = RAY_THINGS + i * 4u;
     let x = row(at);
@@ -125,6 +141,19 @@ fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
     // Its own space, where the ray is as many of its steps long as here.
     let start = vec3f(dot(x, vec4f(from_, 1.0)), dot(y, vec4f(from_, 1.0)), dot(z, vec4f(from_, 1.0)));
     let along = vec3f(dot(x.xyz, way), dot(y.xyz, way), dot(z.xyz, way));
+    if ((what.w & 255u) == 3u) {
+        // All of it: both sides of the first node. The second one can be missing.
+        let is_two = bitcast<f32>(rays[what.x + 3u].x) < 1e29;
+        let low = min(row(what.x).xyz, select(vec3f(1e30), row(what.x + 2u).xyz, is_two));
+        let high = max(row(what.x + 1u).xyz, select(vec3f(-1e30), row(what.x + 3u).xyz, is_two));
+        let middle = (low + high) * 0.5;
+        let half = max((high - low) * 0.5, vec3f(0.005));
+        let away = length(start - middle);
+        if (ray_soft.x * away + ray_soft.y > ENOUGH_ROUND * max(half.x, max(half.y, half.z))) {
+            hit_round((start - middle) / half, along / half, i, best);
+            return;
+        }
+    }
     if ((what.w & 255u) > 0u) {
         hit_shape(what.x, what.y, start, along, i, best);
         return;
@@ -223,21 +252,26 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
     let there = vec4f(from_ + way * hit.far + select(vec3f(0.0), row(1u).xyz, is_copy), 1.0);
     var inside = vec3f(dot(x, there), dot(y, there), dot(z, there)) * item.size.xyz;
     if (hit.triangle != 0xFFFFFFFFu) {
-        let facings = rays[hit.triangle + 3u];
-        local_n = unfolded(facings.x) * hit.side.x + unfolded(facings.y) * hit.side.y + unfolded(facings.z) * hit.side.z;
-        let looks = rays[hit.triangle + 4u];
+        let is_round = hit.triangle == ROUND_PART;
+        let triangle = select(hit.triangle, what.y + (what.w >> 8u) * 5u, is_round);
+        let side = select(hit.side, vec3f(1.0 / 3.0), is_round);
+        if (!is_round) {
+            let facings = rays[triangle + 3u];
+            local_n = unfolded(facings.x) * side.x + unfolded(facings.y) * side.y + unfolded(facings.z) * side.z;
+        }
+        let looks = rays[triangle + 4u];
         let stuff = unpack4x8unorm(looks.y);
         material = i32(stuff.w * 255.0 + 0.5);
         let ground = material == 255;
-        out.color = linear(unpack4x8unorm(looks.x).rgb * select(item.color.rgb, vec3f(1.0), ground) * unpack4x8unorm(what.w >> 8u).rgb);
+        out.color = linear(unpack4x8unorm(looks.x).rgb * select(item.color.rgb, vec3f(1.0), ground) * select(unpack4x8unorm(what.w >> 8u).rgb, vec3f(1.0), (what.w & 255u) == 3u));
         out.glow = stuff.z * 8.0 * item.extra.x;
         out.roughness = stuff.x;
         out.metal = stuff.y;
         if (material >= SKIN && !ground) {
-            let a = unpack2x16snorm(rays[hit.triangle].w);
-            let b = unpack2x16snorm(rays[hit.triangle + 1u].w);
-            let c = unpack2x16snorm(rays[hit.triangle + 2u].w);
-            let uv = (a * hit.side.x + b * hit.side.y + c * hit.side.z) * UV_REACH;
+            let a = unpack2x16snorm(rays[triangle].w);
+            let b = unpack2x16snorm(rays[triangle + 1u].w);
+            let c = unpack2x16snorm(rays[triangle + 2u].w);
+            let uv = (a * side.x + b * side.y + c * side.z) * UV_REACH;
             let skin = ray_skin(material - SKIN, uv);
             if (skin.a >= 0.0) {
                 out.color *= skin.rgb;
@@ -286,6 +320,8 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     var aim = normalize(way + off * roughness * roughness * 0.7);
     if (dot(aim, n) < 0.02) { aim = way; }
     let start = at + n * (0.004 + length(at) * 0.0008);
+    // A picture has about a thousand lines, and what is as small as a few of them has no form.
+    ray_soft = vec2f(roughness * roughness * 0.7, length(at) * 0.004);
     let hit = follow_ray(start, aim);
     if (hit.thing == 0xFFFFFFFFu) { return vec4f(sky_at(aim, roughness), 1.0); }
     let there = start + aim * hit.far;
@@ -297,6 +333,7 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     let onward = reflect(aim, s.n);
     var seen = bounced(there, normalize(mix(onward, s.n, s.roughness * s.roughness)), 0.35);
     if (max(shows.r, max(shows.g, shows.b)) * smooth_part > 0.12) {
+        ray_soft = vec2f(max(ray_soft.x, s.roughness * s.roughness * 0.7), ray_soft.y + ray_soft.x * hit.far + 0.05);
         let next = follow_ray(there + s.n * 0.01, onward);
         var beyond = sky_at(onward, s.roughness);
         if (next.thing != 0xFFFFFFFFu) {
@@ -313,6 +350,7 @@ fn water_shows(found: vec4f, at: vec3f, n: vec3f, way: vec3f, far: f32, noise: f
     let near = 1.0 - smoothstep(60.0, 90.0, far);
     if (found.a > 0.98 || near <= 0.0 || rays[0].x + rays[0].z == 0u) { return found; }
     let start = at + n * (0.01 + far * 0.001);
+    ray_soft = vec2f(0.004, far * 0.004);
     let hit = follow_ray(start, way);
     if (hit.thing == 0xFFFFFFFFu) { return found; }
     let light = ray_light(ray_surface(hit, start, way), start + way * hit.far, noise);
