@@ -152,6 +152,11 @@ struct Run<'a> {
     guesses: bool,
 }
 
+/// Whether a motor moves what this joint holds.
+fn works(joint: &Joint) -> bool {
+    joint.power > 0.0 && joint.speed != 0.0
+}
+
 impl<'a> Run<'a> {
     fn new(world: &'a mut World, space: &'a Space, seconds: f32) -> Self {
         let solids = vec![Solid::FIXED];
@@ -184,7 +189,7 @@ impl Run<'_> {
         while more {
             more = false;
             for (_, joint) in &joints {
-                let driven = joint.power > 0.0 && joint.speed != 0.0;
+                let driven = works(joint);
                 let lively = |who: Entity| {
                     self.known.get(&who).is_some_and(|i| self.movers[*i].moving.still_for < LIVELY)
                 };
@@ -453,6 +458,16 @@ impl Run<'_> {
                 }
             }
         }
+        // A motor may need a while to get something heavy going, and that must not fall asleep before.
+        let mut worked = vec![false; self.solids.len()];
+        #[cfg(not(fault = "heavy_wheels_never_start"))]
+        for joint in held.iter().filter(|joint| works(&joint.settings)) {
+            for who in [joint.settings.a, joint.settings.b] {
+                if let Some(index) = self.known.get(&who) {
+                    worked[self.movers[*index].solid] = true;
+                }
+            }
+        }
         // A group sleeps when all of it has been still for long enough.
         let mut least = vec![f32::MAX; self.movers.len()];
         for index in 0..self.movers.len() {
@@ -462,7 +477,7 @@ impl Run<'_> {
             // Wind takes a while to move what floats freely, and it must not fall asleep before that.
             let drifts = !touched[self.movers[index].solid]
                 && self.world.get::<Blown>(self.movers[index].who).is_some_and(|b| b.force != Vec3::ZERO);
-            let still = still && !drifts;
+            let still = still && !drifts && !worked[self.movers[index].solid];
             let mover = &mut self.movers[index];
             mover.moving.still_for = if still { mover.moving.still_for + self.seconds } else { 0.0 };
             let still_for = mover.moving.still_for;

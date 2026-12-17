@@ -60,8 +60,10 @@ fn nothing_moves_until_somebody_does() {
     (0..60).for_each(|_| host.step());
     // By entity: the order of a view changes when something gets a component.
     let spots = |world: &World| -> std::collections::BTreeMap<Entity, Spot> {
-        // The crew has work to do.
-        let still = world.view::<&Spot>().filter(|(who, _)| !world.has::<Crew>(*who));
+        // The crew has work to do, and so do the works.
+        let carried: Vec<Entity> = world.view::<&das_machines::Arm>().map(|(_, arm)| arm.head).collect();
+        let still = world.view::<&Spot>();
+        let still = still.filter(|(who, _)| !world.has::<Crew>(*who) && !carried.contains(who));
         still.map(|(who, spot)| (who, *spot)).collect()
     };
     let before = spots(&host.world);
@@ -234,4 +236,26 @@ fn the_crew_gets_to_its_posts() {
     println!("at a post for {:.0}% of the day: {done:?}", share * 100.0);
     assert!(["stores", "lookout", "bench", "rest"].iter().all(|name| done.contains(*name)), "{done:?}");
     assert!(share > 0.6, "{share}");
+}
+
+/// The works beside the station run by themselves, and nothing comes off.
+#[test]
+fn the_works_keep_going() {
+    use das_machines::{Arm, reach_of};
+    use farreach_server::works::Keeps;
+    let mut game = Flight::new();
+    let arms: Vec<Entity> = game.host.world.view::<(&Keeps, &Arm)>().map(|(arm, _)| arm).collect();
+    assert_eq!(arms.len(), 7, "a wheel, four lifts, and two arms of the crane");
+    let machines = game.host.world.view::<&Machine>().count();
+    let mut most = vec![(f32::MAX, f32::MIN); arms.len()];
+    for _ in 0..60 {
+        game.act(Input::default(), 20);
+        for (arm, (low, high)) in arms.iter().zip(&mut most) {
+            let now = reach_of(&game.host.world, *arm).expect("it still holds its head");
+            (*low, *high) = (low.min(now), high.max(now));
+        }
+    }
+    println!("they went {most:.2?}");
+    assert!(most.iter().all(|(low, high)| high - low > 1.0), "{most:?}");
+    assert_eq!(game.host.world.view::<&Machine>().count(), machines, "something came off");
 }

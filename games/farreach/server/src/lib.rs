@@ -6,6 +6,7 @@ mod keeper;
 mod orders;
 mod ships;
 mod stars;
+pub mod works;
 
 pub use ships::{fit, use_arm};
 
@@ -316,6 +317,7 @@ impl Rules for FarreachRules {
         let station = station().found(world, here(DVec3::ZERO), down, [-20, 0, -20], true);
         world.insert(station, Station {});
         ships::fit_out(world, station);
+        works::settle(world, here(DVec3::new(10.0, 0.0, -12.0)), down);
         // Its back touches the front of the deck, so that you can walk in.
         let ship = launch(world, &skiff(), here(DVec3::new(0.0, 0.0, -17.1)), [-10, 0, -14]);
         for (x, z, size) in [(1.6, 1.0, 0.7), (1.7, 2.1, 0.8), (-1.7, 1.4, 0.6), (-1.6, 3.0, 0.9)] {
@@ -382,6 +384,7 @@ impl Rules for FarreachRules {
         for Walked { player, wish } in world.hear::<Walked>() {
             shove(world, player, &wish, PERSON, seconds);
         }
+        works::work(world);
         work_arms(world, seconds);
         das_machines::blow(world, seconds);
         step(world, seconds);

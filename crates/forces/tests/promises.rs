@@ -762,3 +762,23 @@ fn a_browser_does_not_guess_what_hangs_on_a_joint() {
     scene.ticks(5);
     assert!(!held(&scene, ship), "the crane is gone, so its way can be guessed again");
 }
+
+#[test]
+fn a_weak_motor_gets_a_heavy_wheel_going() {
+    let mut scene = Scene::new(G);
+    let heavy = Mass { kilograms: 20_000.0, friction: 0.0, drag: 0.0, ..Mass::default() };
+    let wheel = scene.thing([0.0; 3], Quat::NONE, [1.0, 10.0, 10.0], form::BOX, heavy);
+    let hinge = Joint { a: wheel, kind: joint::HINGE, speed: 0.36, power: 20_000.0, ..Joint::default() };
+    let hinge = scene.world.spawn(hinge);
+    // Its inertia is 20,000 kg * (100 + 100) / 12, so it gains 0.06 rad/s in a second.
+    scene.ticks(180);
+    let early = scene.moving(wheel).spin.x;
+    assert!((early - 0.18).abs() < 0.01, "after 3 s it turns at {early}");
+    scene.ticks(420);
+    let late = scene.moving(wheel).spin.x;
+    assert!((late - 0.36).abs() < 0.002, "in the end it turns at {late}");
+    // And without work to do it may stop and sleep.
+    scene.world.get_mut::<Joint>(hinge).unwrap().speed = 0.0;
+    scene.ticks(900);
+    assert!(scene.moving(wheel).is_asleep(), "{:?}", scene.moving(wheel));
+}

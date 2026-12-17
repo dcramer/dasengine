@@ -75,6 +75,8 @@ ROTOR => Some(ArmKind { moves: joint::HINGE, high: 0.0, speed: 0.9, power: 60_00
 
 An arm that has to push too much stops, and one that is pulled too hard breaks. If the machine breaks apart, an arm stays with its own piece. `fit` and `use_arm` in `games/farreach/server/src/ships.rs` show all of it.
 
+For machines that run by themselves, with an arm that carries another arm, see `games/farreach/server/src/works.rs`. Keep what a rotor turns in balance around it: a wheel that hangs to one side needs its power just to stay up.
+
 ### Air and wings
 
 A place with `Air` slows down whatever flies in it, and wings carry there:
