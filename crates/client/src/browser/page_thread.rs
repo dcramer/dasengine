@@ -94,6 +94,27 @@ impl Front {
         let _ = self.worker.post_message(&Array::of3(&kind.into(), &a.into(), &b.into()));
     }
 
+    /// The mouse turns the head from now on. Without what the system adds to quick moves, so that the same way of the hand
+    /// is always the same turn. Where a browser cannot do that, as usual.
+    fn lock(&self) {
+        let ask = || -> Fallible<js_sys::Promise> {
+            let options = js_sys::Object::new();
+            js_sys::Reflect::set(&options, &"unadjustedMovement".into(), &true.into())?;
+            let lock = js_sys::Reflect::get(&self.canvas, &"requestPointerLock".into())?;
+            lock.dyn_into::<js_sys::Function>()?.call1(&self.canvas, &options)?.dyn_into()
+        };
+        // Older browsers give no promise, and have done it.
+        let Ok(asked) = ask() else { return };
+        let canvas = self.canvas.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let Err(problem) = wasm_bindgen_futures::JsFuture::from(asked).await else { return };
+            let name = js_sys::Reflect::get(&problem, &"name".into()).ok().and_then(|name| name.as_string());
+            if name.as_deref() == Some("NotSupportedError") {
+                canvas.request_pointer_lock();
+            }
+        });
+    }
+
     fn say(&self, words: &str) {
         self.hooks.set("problem", words);
     }
@@ -146,7 +167,6 @@ impl Front {
             }
             NUMBERS => {
                 self.hooks.set("problem", "");
-                self.hooks.set("loading", "");
                 let numbers = list.get(1).as_string().unwrap_or_default();
                 self.hooks.set("numbers", &format!("{numbers}\n{}", speaker.report()));
             }
@@ -172,7 +192,7 @@ impl Front {
                     self.document.exit_pointer_lock();
                 } else if was && !self.hands.play.get() {
                     // The menu is gone, so the mouse turns the head again.
-                    self.canvas.request_pointer_lock();
+                    self.lock();
                 }
             }
             _ => {}
@@ -447,7 +467,7 @@ impl Front {
                 {
                     front.tell(kind, format!("Mouse{}", event.button()), JsValue::NULL);
                 } else if kind == KEY_DOWN && on_canvas {
-                    front.canvas.request_pointer_lock();
+                    front.lock();
                 }
             });
         }
@@ -479,7 +499,7 @@ impl Front {
             if asked == "play" {
                 let page = front.document.document_element();
                 if page.and_then(|page| page.get_attribute("data-hands")).as_deref() == Some("keys") {
-                    front.canvas.request_pointer_lock();
+                    front.lock();
                 } else {
                     front.play_by_hand(true);
                 }

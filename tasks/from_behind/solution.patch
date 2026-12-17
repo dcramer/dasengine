@@ -66,8 +66,8 @@ index 07178ae..beac1e7 100644
  impl View for BlankView {
 @@ -41,6 +55,10 @@ impl View for BlankView {
      fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-         self.left -= controls.mouse.0 * MOUSE_SPEED;
-         self.up -= controls.mouse.1 * MOUSE_SPEED;
+         self.left += controls.turn().0;
+         self.up += controls.turn().1;
 +        if controls.struck.contains("view") {
 +            self.from_behind = !self.from_behind;
 +            self.follow.cut();

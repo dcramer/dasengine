@@ -15,7 +15,7 @@ pub use page_thread::page;
 
 use crate::{Controls, Keys, Models, Page, Session, View, scene};
 use das_net::Key;
-use das_render::{Gpu, KeepUp, Pack, Renderer};
+use das_render::{Detail, Gpu, KeepUp, Pack, Renderer};
 use helpers::Helpers;
 use js_sys::{Array, Float32Array, Uint8Array};
 use std::{
@@ -119,6 +119,18 @@ fn say(words: &str) {
     let _ = scope().post_message(&words.into());
 }
 
+/// What the page shows while there is no picture yet. `part` goes from 0 to 1.
+fn loading(words: &str, part: f32) {
+    let part = format!("{:.3}", part.clamp(0.0, 1.0));
+    tell_page(&Array::of5(
+        &VALUES.into(),
+        &"loading-words".into(),
+        &words.into(),
+        &"loading-part".into(),
+        &part.into(),
+    ));
+}
+
 fn tell_page(message: &Array) {
     let _ = scope().post_message(message);
 }
@@ -157,6 +169,8 @@ struct Player<V: View> {
     shown_at: f64,
     /// Seconds from opening the page to its first picture, as the bits of an `f64`. 0 until then.
     first: Arc<AtomicU64>,
+    /// The full shaders are ordered.
+    in_full: bool,
     /// When the page was opened, on the clock of this thread.
     opened: f64,
     started: f64,
@@ -189,6 +203,7 @@ pub fn render_thread<V: View>() {
         busy: Vec::new(),
         shown_at: 0.0,
         first: Arc::default(),
+        in_full: false,
         opened: 0.0,
         started: now(),
         received: 0,
@@ -244,8 +259,14 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     let format = settings.format.add_srgb_suffix();
     settings.view_formats = vec![format];
     surface.configure(&gpu.device, &settings);
-    let made = ahead::all_at_once(|| Renderer::ask_for_pipelines(&gpu, format)).await?;
-    let mut renderer = Renderer::new(gpu, format, width, height);
+    // First the quick shaders, and the full ones while the game is there already.
+    let made = ahead::all_at_once(
+        || Renderer::ask_for_pipelines(&gpu, format, Detail::Quick),
+        |part| loading("Preparing the graphics", 0.2 + part * 0.6),
+    )
+    .await?;
+    let mut renderer = Renderer::with_detail(gpu, format, width, height, Detail::Quick);
+    loading("Joining the world", 0.85);
     drop(made);
     {
         let mut player = player.borrow_mut();
@@ -304,6 +325,9 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     let next = again.clone();
     *again.borrow_mut() = Some(Closure::new(move || {
         player.borrow_mut().frame();
+        if player.borrow_mut().wants_full_detail() {
+            wasm_bindgen_futures::spawn_local(draw_in_full(player.clone(), format));
+        }
         if let Some(closure) = next.borrow().as_ref() {
             let _ = scope().request_animation_frame(closure.as_ref().unchecked_ref());
         }
@@ -314,7 +338,26 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     Ok(())
 }
 
+/// Gets the full shaders ready while the game runs, and then draws with them.
+async fn draw_in_full<V: View>(player: Rc<RefCell<Player<V>>>, format: wgpu::TextureFormat) {
+    let ask = || {
+        if let Some(screen) = &player.borrow().screen {
+            Renderer::ask_for_pipelines(screen.renderer.gpu(), format, Detail::Full);
+        }
+    };
+    let made = ahead::all_at_once(ask, |_| {}).await;
+    if let Some(screen) = &mut player.borrow_mut().screen {
+        screen.renderer.use_full_detail();
+    }
+    drop(made);
+}
+
 impl<V: View> Player<V> {
+    /// Once, when the first picture is there.
+    fn wants_full_detail(&mut self) -> bool {
+        self.first.load(Relaxed) != 0 && !std::mem::replace(&mut self.in_full, true)
+    }
+
     fn hear_page(&mut self, kind: u8, message: &Array) {
         match kind {
             KEY_DOWN => {
@@ -515,6 +558,7 @@ impl<V: View> Player<V> {
                     let (first, opened) = (self.first.clone(), self.opened);
                     queue.on_submitted_work_done(move || {
                         let _ = first.compare_exchange(0, (now() - opened).to_bits(), Relaxed, Relaxed);
+                        tell_page(&Array::of3(&VALUES.into(), &"loading".into(), &"done".into()));
                     });
                 }
             }

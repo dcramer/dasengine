@@ -184,3 +184,80 @@ lake at 20 0 10 wide 24 deep 3
     assert!(quick.iter().map(|flow| flow.dot(way)).sum::<f32>() > 0.0, "it runs away from the lake");
     assert!(pools.len() < 5001);
 }
+
+/// A tunnel from the bottom of the lake to a chamber below the plain, and where the middle of that is.
+fn tunnel(world: &mut World, place: Entity) -> DVec3 {
+    let (level, from) = shore(&shell(world, place));
+    let at = |x: f64, y: f64| DVec3::new(from + x, f64::from(level) + y, 0.0);
+    // The chamber first. Its roof is 3 m thick.
+    dig(world, place, at(20.0, -7.0), 3.5).unwrap();
+    let mut x = 18.0;
+    while x > -7.0 {
+        dig(world, place, at(x, -3.8 - x * 0.12), 1.4).unwrap();
+        x -= 0.8;
+    }
+    at(20.0, -7.0)
+}
+
+#[test]
+fn water_runs_into_a_cave_and_fills_it() {
+    let (mut world, place) = world(PLAIN);
+    let middle = tunnel(&mut world, place);
+    prepare(&mut world);
+    let over = |world: &World, y: f64| shell(world, place).water_over(middle + DVec3::Y * y).unwrap_or(-9.0);
+    let ground = shell(&world, place);
+    assert!(ground.distance(middle).0 > 1.0 && ground.above_first(middle) < -3.0, "it is a cave, not a pit");
+    let mut seconds = 0;
+    while over(&world, -3.0) < 0.05 {
+        seconds += 1;
+        assert!(seconds < 40, "no water comes: {:?}", all(&world));
+        run(&mut world, 1);
+    }
+    let soon = (over(&world, -3.0), over(&world, 3.0));
+    println!("it comes after {seconds} s");
+    assert!(soon.0 > 0.05 && soon.1 < 0.0, "it has air at first: {soon:?}");
+    run(&mut world, 240);
+    assert!(over(&world, 3.0) > 0.0 && over(&world, -3.0) > 5.0, "it is full: {:?}", over(&world, 3.0));
+    // Nobody on the plain above gets wet.
+    let plain = shell(&world, place).first_surface(middle);
+    assert!(shell(&world, place).water_over(plain).is_none_or(|over| over <= 0.0));
+    assert!(all(&world).iter().all(|pool| pool.floor != 0 || pool.deep < 6.0));
+    println!("{} columns", all(&world).len());
+    let before = all(&world);
+    run(&mut world, 60);
+    let moved = all(&world).iter().filter(|pool| !before.contains(pool)).count();
+    assert!(moved < 3, "{moved} columns never rest");
+}
+
+#[test]
+fn a_flooded_cave_is_the_same_after_going_back() {
+    let (mut world, place) = world(PLAIN);
+    tunnel(&mut world, place);
+    run(&mut world, 3);
+    let mut copy = world.clone();
+    run(&mut world, 15);
+    prepare(&mut copy);
+    run(&mut copy, 15);
+    assert!(all(&world).iter().filter(|pool| pool.floor != 0).count() > 15);
+    assert_eq!(all(&world), all(&copy));
+}
+
+#[test]
+fn a_cave_that_is_opened_from_above_keeps_its_water() {
+    let (mut world, place) = world(PLAIN);
+    let middle = tunnel(&mut world, place);
+    run(&mut world, 240);
+    for y in 0..8 {
+        dig(&mut world, place, middle + DVec3::Y * f64::from(y), 2.0).unwrap();
+    }
+    run(&mut world, 120);
+    let (level, _) = shore(&shell(&world, place));
+    let over = shell(&world, place).water_over(middle).unwrap();
+    println!("the well stands {over:.2} m over the middle of the cave, and the lake 7 m");
+    assert!((over - 7.0).abs() < 0.3, "{over}, with the lake at {level}");
+    let mut keys: Vec<_> = all(&world).iter().map(|pool| (pool.face, pool.x, pool.y, pool.floor)).collect();
+    let count = keys.len();
+    keys.sort_unstable();
+    keys.dedup();
+    assert_eq!(keys.len(), count, "a column is told twice");
+}

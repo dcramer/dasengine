@@ -180,6 +180,8 @@ and this in `show`:
 self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
 ```
 
+Call `das_ground_view::keep_clear` in `Client::camera`. It keeps the eye from looking through the roof of a cave when somebody swims or jumps up to it.
+
 ## Water that people let loose
 
 Call `das_ground::run_water` on the server in every tick, and water runs where people dig. A trench from a river fills a pit to the river's own level, and through a broken bank a lake runs down the hill. `fill` builds a dam.
@@ -273,6 +275,7 @@ A rule that puts a rider somewhere else calls `let_go` first. In Farreach, peopl
 
 - Lakes and seas always stand as high as the recipe says, also below a dam that keeps a river from them. A river that runs into another one does not change that one. A lake is round with an uneven shore.
 - Behind a dam the water is about three metres wider on each side for each metre that it rose. The land hides what is too much, so in a very wide valley the edge can be seen. Where it runs over or around a dam, no water is drawn on the dam itself.
-- Water that people let loose runs over the open ground, and not into caves or tunnels.
+- Everything below the level of the sea counts as sea, also a dry cave under a hill. Lay caves that should stay dry higher than that.
+- Water runs into caves and tunnels down to 120 m below the open ground, through every gap of at least 25 cm. It does not push air away: a hall whose only way in is from below fills up all the same.
 - Land that can be dug cannot move through space quickly, as an asteroid would.
 - One world runs in one server program.

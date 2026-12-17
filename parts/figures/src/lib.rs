@@ -17,7 +17,7 @@ pub use beasts::{Beasts, Does, Frame};
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, exp, sin};
 use das_model::Model;
-use das_motion::{Feet, Foot, Gait, Pose, Rig, Spring, Spring3};
+use das_motion::{Feet, Foot, Gait, Hips, Pose, Rig, Spring, Spring3};
 use das_movement::Walker;
 use das_place::Spot;
 use std::collections::HashMap;
@@ -108,6 +108,7 @@ pub struct Now {
 
 struct Figure {
     feet: Feet,
+    hips: Hips,
     place: Entity,
     turn: Quat,
     velocity: Vec3,
@@ -178,6 +179,7 @@ impl Figure {
     fn new(build: &Build, who: Entity, now: &Now) -> Self {
         Self {
             feet: Feet::new(&build.homes, now.spot.at, now.spot.turn),
+            hips: Hips::default(),
             place: now.spot.place,
             turn: now.spot.turn,
             velocity: whole(now.walker.velocity),
@@ -209,7 +211,11 @@ impl Figure {
         let change = self.turn.inverse().turn(velocity - self.velocity);
         self.velocity = velocity;
         let on_ground = now.walker.surface != Vec3::ZERO || now.walker.air_time < 0.08;
-        self.feet.walk(&build.homes, &GAIT, now.spot.at, self.turn, velocity, on_ground, seconds, ground);
+        if on_ground {
+            self.hips.follow(self.turn.inverse().turn(velocity), seconds);
+        }
+        let (gait, turn) = (self.hips.gait(&GAIT), self.turn * self.hips.turn());
+        self.feet.walk(&build.homes, &gait, now.spot.at, turn, velocity, on_ground, seconds, ground);
         self.lean.speed += Vec3::new(change.x, change.y.clamp(-6.0, 6.0), change.z) * 0.16;
         self.lean.follow(Vec3::ZERO, 1.5, 0.75, seconds);
         self.low.follow(now.walker.crouch, 3.0, 0.95, seconds);
@@ -240,30 +246,38 @@ impl Figure {
         let shifts = sin(self.clock * 0.31) * (1.0 - self.feet.going) * (1.0 - rides) * (1.0 - floats);
 
         let down = crouch * 0.40 + pace * 0.045 + (lean.y * -0.12).clamp(-0.05, 0.28) + 0.012;
-        let stands = Vec3::new(
-            aside * 0.025 + lean.x * 0.03 + shifts * 0.022,
-            rise * 0.022 - down,
-            (lean.z * 0.03).clamp(-0.1, 0.1) + crouch * 0.10,
-        );
+        let turned = self.hips.turn();
+        let stands = turned.turn(Vec3::X * (aside * 0.025))
+            + Vec3::new(
+                lean.x * 0.03 + shifts * 0.022,
+                rise * 0.022 - down,
+                (lean.z * 0.03).clamp(-0.1, 0.1) + crouch * 0.10,
+            );
         let sits = Vec3::new(0.0, self.seat[0] + 0.12 - rig.rest[build.hips].y, 0.0);
         pose.shift(rig, build.hips, stands.blend(sits, rides));
         let swing = aside * 0.13 * pace;
-        let tilt =
-            -(pace * 0.09 + crouch * 0.22 + works * 0.05 + floats * 0.12) + (lean.z * 0.10).clamp(-0.3, 0.3);
+        // Along the axes of the hips.
+        let lean = turned.inverse().turn(lean);
+        let tilt = -(pace * 0.09 * self.hips.ahead() + crouch * 0.22 + works * 0.05 + floats * 0.12)
+            + (lean.z * 0.10).clamp(-0.3, 0.3);
         let roll = (-lean.x * 0.08).clamp(-0.25, 0.25) + shifts * 0.02;
         pose.turn(
             rig,
             build.hips,
-            Quat::around(Vec3::Y, swing) * Quat::around(Vec3::X, tilt * 0.6) * Quat::around(Vec3::Z, roll),
+            turned.blend(Quat::NONE, rides)
+                * Quat::around(Vec3::Y, swing)
+                * Quat::around(Vec3::X, tilt * 0.6)
+                * Quat::around(Vec3::Z, roll),
         );
         let dips = self.dips(build, &pose, now) * (1.0 - rides) * (1.0 - floats);
         pose.shift(rig, build.hips, Vec3::Y * -dips);
         let pitch = self.pitch.value.clamp(-1.4, 1.4);
-        pose.turn(rig, build.spine, Quat::around(Vec3::X, pitch * 0.18 + tilt * 0.2));
+        let back = self.hips.back(0.5).blend(Quat::NONE, rides);
+        pose.turn(rig, build.spine, back * Quat::around(Vec3::X, pitch * 0.18 + tilt * 0.2));
         pose.turn(
             rig,
             build.chest,
-            Quat::around(Vec3::Y, -swing * 1.9)
+            back * Quat::around(Vec3::Y, -swing * 1.9)
                 * Quat::around(Vec3::X, pitch * 0.14 - tilt * 0.3 + breath * 0.006),
         );
         pose.turn(rig, build.neck, Quat::around(Vec3::X, pitch * 0.2));
@@ -297,15 +311,18 @@ impl Figure {
     /// Where the ankle of a leg should be, and how its foot turns. A foot that is left behind rolls over its toes.
     fn ankle(&self, build: &Build, now: &Now, leg: usize) -> (Vec3, Quat) {
         let rest = build.rig.rest[build.legs[leg][2]];
-        let own = |at: DVec3| self.turn.inverse().turn((at - now.spot.at).narrow());
-        let up = self.turn.inverse().turn(self.feet.up(leg)).direction_or(Vec3::Y);
+        // Along the axes of the hips, and at the end along those of the body.
+        let hips = self.hips.turn();
+        let axes = (self.turn * hips).inverse();
+        let own = |at: DVec3| axes.turn((at - now.spot.at).narrow());
+        let up = axes.turn(self.feet.up(leg)).direction_or(Vec3::Y);
         let at = own(self.feet.at(leg));
         let rolls = ((at.z - rest.z - 0.12) * 1.9).clamp(0.0, 0.75) * self.feet.going;
         let turn = Quat::between(Vec3::Y, up) * Quat::around(Vec3::X, -rolls);
         #[cfg(fault = "feet_hang_in_the_air")]
         let at = at + Vec3::Y * 0.05;
         let toes = Quat::between(Vec3::Y, up).turn(TOES);
-        (at + toes + turn.turn(Vec3::Y * rest.y - TOES), turn)
+        (hips.turn(at + toes + turn.turn(Vec3::Y * rest.y - TOES)), hips * turn)
     }
 
     /// How far the hips must come down so that every foot that stands can stay where it is.
@@ -330,6 +347,7 @@ impl Figure {
         let hangs = Vec3::new(side * (self.seat[1] * 0.5 + 0.10), self.seat[0] - 0.62, -0.10);
         let goal = stands.blend(hangs, rides);
         let knee = Vec3::new(side * (0.15 + rides * 0.5), 0.0, -1.0);
+        let knee = self.hips.turn().blend(Quat::NONE, rides).turn(knee);
         pose.reach(rig, [upper, lower], rig.rest[foot], goal, knee);
         pose.face(rig, foot, turn.blend(Quat::NONE, rides), 1.4);
     }

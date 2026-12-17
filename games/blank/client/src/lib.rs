@@ -7,9 +7,6 @@ use das_movement::{Legs, Walker, eyes_after};
 use das_place::seen_from;
 use das_render::Scene;
 
-/// Radians for each point of mouse movement.
-const MOUSE_SPEED: f32 = 0.0022;
-
 /// What the player can do. They can choose other keys.
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
@@ -39,8 +36,8 @@ impl View for BlankView {
     }
 
     fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {

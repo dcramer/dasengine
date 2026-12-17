@@ -121,6 +121,14 @@ enum Kind {
     Model(MeshId, u8),
 }
 
+/// How much the shaders do. A graphics card needs seconds to get the full ones ready.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Detail {
+    /// Everything but rays. Mirrors only show what is in the picture.
+    Quick,
+    Full,
+}
+
 struct Pipelines {
     first: [RenderPipeline; 5],
     shadow: [RenderPipeline; 5],
@@ -308,7 +316,6 @@ impl FarSun {
 /// Turns a [`Scene`] into a picture.
 pub struct Renderer {
     gpu: Gpu,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "only pictures in memory need it"))]
     format: wgpu::TextureFormat,
     /// The size of the finished picture.
     size: (u32, u32),
@@ -537,7 +544,7 @@ impl Layouts {
 }
 
 impl Pipelines {
-    fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat) -> Self {
+    fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat, detail: Detail) -> Self {
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
         #[cfg(fault = "tints_colour_bare_metal")]
@@ -614,12 +621,20 @@ impl Pipelines {
         // Marks have no room for surfaces, so their mirrors only show the picture.
         let no_rays = "fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f { return vec4f(0.0); }";
         let marked = [&paints[..], &[no_rays, rain_read, paint]].concat();
+        let no_rays_on_water = "fn water_shows(found: vec4f, at: vec3f, n: vec3f, way: vec3f, far: f32, noise: f32) -> vec4f { return found; }";
+        let quick = [&marked[..], &[no_rays_on_water]].concat();
         let plain = include_str!("shaders/rays_plain.wgsl");
         #[cfg(fault = "water_knows_only_the_picture")]
         let rays = &planted!(rays, "shaders/rays.wgsl", "if (found.a > 0.98 ||", "if (true ||");
-        let for_water = [&paints[..], &[rays, plain, rain_read, paint]].concat();
+        let for_water = match detail {
+            Detail::Quick => quick.clone(),
+            Detail::Full => [&paints[..], &[rays, plain, rain_read, paint]].concat(),
+        };
         let looks = include_str!("shaders/rays_looks.wgsl");
-        let paints = [&paints[..], &[rays, looks, rain_read, paint]].concat();
+        let paints = match detail {
+            Detail::Quick => quick,
+            Detail::Full => [&paints[..], &[rays, looks, rain_read, paint]].concat(),
+        };
         let mark = include_str!("shaders/mark.wgsl");
         #[cfg(fault = "marks_hang_in_the_air")]
         let mark = &planted!(
@@ -648,7 +663,11 @@ impl Pipelines {
         let move_specks = kit::shader(device, "specks.wgsl", &move_specks);
         let rains = [&paints[..], &[rain]].concat();
         let rains = kit::shader(device, "rain.wgsl", &rains);
-        let paints_and_sea = [&for_water[..], &[include_str!("shaders/sea.wgsl")]].concat();
+        let sea = include_str!("shaders/sea.wgsl");
+        #[cfg(fault = "the_surface_is_always_just_overhead")]
+        let sea =
+            &planted!(sea, "shaders/sea.wgsl", "select(max(0.0, view.sea.x", "select(min(0.0, view.sea.x");
+        let paints_and_sea = [&for_water[..], &[sea]].concat();
         let streams = include_str!("shaders/stream.wgsl");
         #[cfg(fault = "one_river_runs_into_the_next")]
         let streams =
@@ -1507,12 +1526,29 @@ fn clock(seconds: f64) -> f32 {
 impl Renderer {
     /// Asks for every pipeline that a renderer needs and uses none of them. A browser can make them side by side, if
     /// somebody asks for all of them before the first is used.
-    pub fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat) {
+    pub fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail) {
         let _ = Maker::new(&gpu.device);
-        let _ = Pipelines::new(&gpu.device, &Layouts::new(&gpu.device), format);
+        let _ = Pipelines::new(&gpu.device, &Layouts::new(&gpu.device), format, detail);
     }
 
     pub fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self {
+        Self::with_detail(gpu, format, width, height, Detail::Full)
+    }
+
+    /// Draws with the full shaders from now on. Without [`ask_for_pipelines`](Self::ask_for_pipelines) before it, this
+    /// takes seconds.
+    pub fn use_full_detail(&mut self) {
+        self.pipelines = Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full);
+    }
+
+    /// One that can start with the quick shaders, so that the first picture is there sooner.
+    pub fn with_detail(
+        gpu: Gpu,
+        format: wgpu::TextureFormat,
+        width: u32,
+        height: u32,
+        detail: Detail,
+    ) -> Self {
         let device = &gpu.device;
         let layouts = Layouts::new(device);
         let fixed = Fixed::new(&gpu, &layouts);
@@ -1528,7 +1564,7 @@ impl Renderer {
         let streams = Growing::new(device, "streams", 128 * 48, storage);
         let (sharp, round) = (sharp_box(), rounded_box());
         Self {
-            pipelines: Pipelines::new(device, &layouts, format),
+            pipelines: Pipelines::new(device, &layouts, format, detail),
             targets: Targets::new(device, &layouts, &fixed, (wide, tall), (false, false)),
             scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
             marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),

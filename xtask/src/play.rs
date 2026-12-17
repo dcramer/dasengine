@@ -15,6 +15,14 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
+/// Seconds that a player may wait for the first picture, on the first visit.
+const SLOW_START: f64 = 10.0;
+
+/// How long the first picture took, from what the page reports.
+fn first_picture(told: &str) -> Option<f64> {
+    told.lines().find_map(|line| line.strip_prefix("first picture "))?.split(' ').next()?.parse().ok()
+}
+
 const PAGE: [&str; 3] = ["index.html", "worker.js", "helper.js"];
 const CHROME: &str = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
 const POWERSHELL: &str = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
@@ -576,7 +584,14 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
         thread::sleep(Duration::from_millis(200));
     }
     thread::sleep(Duration::from_millis(300)); // Let the picture finish arriving.
-    println!("{}\n{}", fs::read_to_string(&text).map_err(|error| error.to_string())?, picture.display());
+    let told = fs::read_to_string(&text).map_err(|error| error.to_string())?;
+    println!("{told}\n{}", picture.display());
+    if let Some(seconds) = first_picture(&told).filter(|seconds| *seconds > SLOW_START) {
+        println!(
+            "SLOW START: the first picture took {seconds} s in a browser that never ran the game, and should take \
+             {SLOW_START} s at most. If the computer was not busy, look at what the quick shaders do: Detail in das_render"
+        );
+    }
     if !early {
         drive(&folder, &reports, name, steps)?;
     }

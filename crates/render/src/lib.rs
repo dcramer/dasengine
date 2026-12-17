@@ -33,7 +33,7 @@ pub use mesh::{GROUND, MeshId};
 pub use pack::{Card, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
-pub use renderer::Renderer;
+pub use renderer::{Detail, Renderer};
 pub use specks::{Jet, MOST_SPECKS, SpeckKind, SpeckShape};
 
 /// Sparks, dust, embers, steam and more, for [`SpeckKind::read`].

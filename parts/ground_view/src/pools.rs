@@ -11,6 +11,8 @@ use std::{
 };
 
 type Column = (u8, i32, i32);
+/// And which of its floors: 0 for the open ground.
+type Basin = (u8, i32, i32, i16);
 
 /// A point of a strip over the water, in the place.
 #[derive(Clone, Copy, Debug)]
@@ -65,59 +67,76 @@ impl Pools {
     }
 }
 
+/// In hollows, water of two columns belongs together if it stands no further apart than this. Metres.
+const STEP: f32 = 1.5;
+
+/// All water: how high it stands and how deep it is, by column and floor.
+struct Wet(BTreeMap<Basin, (f32, f32)>);
+
+impl Wet {
+    /// The water of a column that goes on from water on this floor and level.
+    fn near(&self, (face, x, y): Column, floor: i16, level: f32) -> Option<(f32, f32)> {
+        let here = self.0.range((face, x, y, i16::MIN)..=(face, x, y, i16::MAX));
+        let far =
+            |key: &Basin, other: f32| if key.3 == 0 && floor == 0 { 0.0 } else { (other - level).abs() };
+        let near = here.map(|(key, one)| (far(key, one.0), *one)).filter(|(far, _)| *far < STEP);
+        near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, one)| one)
+    }
+}
+
 fn surface(shell: &Shell) -> Vec<Point> {
-    let wet: BTreeMap<Column, (DVec3, f32, f32)> =
-        shell.pools().filter_map(|(key, at, deep)| Some((key, (at, shell.pool_level(key)?, deep)))).collect();
-    let around =
-        |(face, x, y): Column| (-1..=1).flat_map(move |i| (-1..=1).map(move |j| (face, x + i, y + j)));
+    let wet = shell.pools().filter_map(|(key, _, deep)| Some((key, (shell.pool_level(key)?, deep))));
+    let wet = Wet(wet.collect());
     // Into the banks as well, and the land hides what is too much. Where water runs on, it ends.
-    let mut banks: BTreeMap<Column, f32> = BTreeMap::new();
-    let mut open: BTreeSet<Column> = BTreeSet::new();
-    for (key, (_, level, _)) in &wet {
-        for other in around(*key).filter(|other| !wet.contains_key(other)) {
+    let mut banks: BTreeMap<Basin, f32> = BTreeMap::new();
+    let mut open: BTreeSet<Basin> = BTreeSet::new();
+    for ((face, x, y, floor), (level, _)) in &wet.0 {
+        let around = (-1..=1).flat_map(|i| (-1..=1).map(move |j| (*face, x + i, y + j)));
+        for (face, x, y) in around.filter(|other| wet.near(*other, *floor, *level).is_none()) {
             // The middle of the column next to it, on this level.
-            let (low, high) = (
-                shell.pool_corner(other, *level),
-                shell.pool_corner((other.0, other.1 + 1, other.2 + 1), *level),
-            );
+            let (low, high) =
+                (shell.pool_corner((face, x, y), *level), shell.pool_corner((face, x + 1, y + 1), *level));
             let middle = (low + high) * 0.5;
             let solid = shell.distance(middle).0 < 0.25;
+            let key = (face, x, y, *floor);
             if solid
                 || shell
                     .water_over(middle - shell.field().grid.up(middle).wide() * 0.1)
                     .is_some_and(|over| over > 0.0)
             {
-                let bank = banks.entry(other).or_insert(*level);
+                let bank = banks.entry(key).or_insert(*level);
                 *bank = bank.max(*level);
             } else {
-                open.insert(other);
+                open.insert(key);
             }
         }
     }
     open.retain(|key| !banks.contains_key(key));
-    let corner = |(face, x, y): Column, own: f32| {
+    let corner = |(face, x, y, floor): Basin, own: f32| {
         let four = [(face, x - 1, y - 1), (face, x - 1, y), (face, x, y - 1), (face, x, y)];
         let (mut sum, mut count, mut deepest) = (0.0, 0.0, 0.0_f32);
-        for (_, level, deep) in four.iter().filter_map(|key| wet.get(key)) {
+        for (level, deep) in four.iter().filter_map(|key| wet.near(*key, floor, own)) {
             sum += level;
             count += 1.0;
-            deepest = deepest.max(*deep);
+            deepest = deepest.max(deep);
         }
         // A thin sheet that runs on goes down to the ground at its front. Deep water does not end in a wedge.
-        if count > 0.0 && deepest < FRONT && four.iter().any(|key| open.contains(key)) {
+        if count > 0.0 && deepest < FRONT && four.iter().any(|(f, x, y)| open.contains(&(*f, *x, *y, floor)))
+        {
             sum -= deepest * count;
         }
         shell.pool_corner((face, x, y), if count > 0.0 { sum / count } else { own })
     };
-    let mut all: BTreeMap<Column, f32> = banks;
-    all.extend(wet.iter().map(|(key, (_, level, _))| (*key, *level)));
+    let mut all: BTreeMap<Basin, f32> = banks;
+    all.extend(wet.0.iter().map(|(key, (level, _))| (*key, *level)));
     let mut points = Vec::new();
-    let mut last: Option<Column> = None;
+    let mut last: Option<Basin> = None;
     for (key, level) in &all {
-        let (face, x, y) = *key;
-        let up = shell.field().grid.up(shell.pool_corner(*key, *level));
+        let (face, x, y, floor) = *key;
+        let up = shell.field().grid.up(shell.pool_corner((face, x, y), *level));
         let mut add = |y: i32, starts: bool| {
-            let (left, right) = (corner((face, x, y), *level), corner((face, x + 1, y), *level));
+            let (left, right) =
+                (corner((face, x, y, floor), *level), corner((face, x + 1, y, floor), *level));
             let flow = shell.water_flow((left + right) * 0.5 - up.wide() * 0.05);
             let across = (right - left).narrow();
             // Steep where the water goes down fast.
@@ -130,7 +149,7 @@ fn surface(shell: &Shell) -> Vec<Point> {
                 starts,
             });
         };
-        if last != Some((face, x, y - 1)) {
+        if last != Some((face, x, y - 1, floor)) {
             add(y, true);
         }
         add(y + 1, false);
@@ -183,5 +202,41 @@ mod tests {
         out.clear();
         pools.show(place, &ground, (DVec3::X * 900.0, Quat::NONE), 500.0, &mut out);
         assert!(out.is_empty(), "too far away");
+    }
+
+    #[test]
+    fn water_in_a_cave_is_drawn_in_the_cave() {
+        let mut world = World::default();
+        register(&mut world);
+        let place = world.spawn((Place::default(), Spot::default()));
+        let text =
+            "wide 300\nseed 4\nsea -20\nhills scale 400 height 1\nmatter 1\nlake at 0 0 0 wide 30 deep 4\n";
+        Recipe::read(text).unwrap().put(&mut world, place);
+        prepare(&mut world);
+        let shell = |world: &World| world.derived_before::<Lands>().unwrap().of(place).unwrap().clone();
+        let level = f64::from(shell(&world).field().recipe().bends[0].level);
+        // A tunnel from the bed of the lake to a hall under the plain.
+        dig(&mut world, place, DVec3::new(38.0, level - 7.0, 0.0), 3.5).unwrap();
+        for step in 0..32 {
+            let x = 8.0 + f64::from(step) * 0.9;
+            dig(&mut world, place, DVec3::new(x, level - 3.5 - (x - 8.0) * 0.1, 0.0), 1.4).unwrap();
+        }
+        for _ in 0..60 * 15 {
+            world.tick += 1;
+            prepare(&mut world);
+            run_water(&mut world);
+        }
+        prepare(&mut world);
+        let ground = shell(&world);
+        let mut out = Vec::new();
+        Pools::default().show(place, &ground, (DVec3::ZERO, Quat::NONE), 500.0, &mut out);
+        let hall: Vec<_> =
+            out.iter().filter(|p| (p.at.wide().x - 38.0).abs() < 2.0 && p.at.z.abs() < 2.0).collect();
+        println!("{} points, {} of them in the hall", out.len(), hall.len());
+        assert!(hall.len() > 5, "nothing is drawn in the hall");
+        for point in hall {
+            let under = f64::from(point.at.y) - level;
+            assert!((-10.8..-3.0).contains(&under), "a point is {under} m from the level of the lake");
+        }
     }
 }

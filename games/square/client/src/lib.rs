@@ -11,8 +11,6 @@ use das_place::Spot;
 use das_render::{Body, Jet, Scene};
 use square_shared::{Input, Person, Square, button};
 
-const MOUSE_SPEED: f32 = 0.0022;
-
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
     Action { name: "back", says: "Walk back", keys: &["KeyS", "StickDown"] },
@@ -88,8 +86,8 @@ impl View for SquareView {
     }
 
     fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {

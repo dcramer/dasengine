@@ -149,7 +149,8 @@ impl Seat {
                 let ahead = spot.turn.forward();
                 let turn = atan2(-way.x, -way.z) - atan2(-ahead.x, -ahead.z);
                 let turn = atan2(das_math::sin(turn), das_math::cos(turn));
-                self.controls.mouse.0 = -turn.clamp(-0.1, 0.1) / 0.0022;
+                self.controls.mouse.0 = 0.0;
+                self.controls.turn_by(turn.clamp(-0.1, 0.1), 0.0);
             }
             self.step();
         }

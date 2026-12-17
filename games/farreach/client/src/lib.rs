@@ -31,8 +31,6 @@ use std::fmt::Write as _;
 
 /// Lamps on people that light the world around them.
 const SUIT_LAMPS: usize = 8;
-/// Radians for each point of mouse movement.
-const MOUSE_SPEED: f32 = 0.0022;
 const FIELD_OF_VIEW: f32 = 1.25;
 /// The places in the hand for charges and for the drill, after all kinds of parts.
 const CHARGES: u16 = kinds::KINDS.len() as u16 + 1;
@@ -161,8 +159,8 @@ impl View for FarreachView {
         self.locked = controls.locked;
         self.talks = world.has::<Talking>(me);
         self.menus(controls, world, me);
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
         for number in 1..=CHARGES {
             if controls.struck.contains(HAND[usize::from(number) - 1].0) {
                 self.choice.kind = number;
@@ -234,6 +232,8 @@ impl View for FarreachView {
         if fly::flies(world, me).is_some() {
             // Sitting.
             spot.at -= (body.turn.up() * 0.35).wide();
+        } else if let Some(lands) = world.derived_before::<Lands>() {
+            das_ground_view::keep_clear(&lands, &mut spot);
         }
         Some(Camera { spot, field_of_view: FIELD_OF_VIEW })
     }

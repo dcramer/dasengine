@@ -16,7 +16,6 @@ use das_render::{Body, Item, MeshId, Packed, Scene};
 use das_weather::Weather;
 use valley_shared::{Guest, Input, LAND, Stone, Struck, VIEWS, Valley, button, roosts};
 
-const MOUSE_SPEED: f32 = 0.0022;
 /// Animals further away than this are dots.
 const FAR: f32 = 420.0;
 /// Meshes of the ground are numbered from here, away from those of models.
@@ -118,8 +117,8 @@ impl View for ValleyView {
     }
 
     fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
@@ -148,7 +147,11 @@ impl View for ValleyView {
         let (world, me) = (&session.world, session.me);
         let body = session.shown(me, now)?;
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
-        Some(Camera { spot: eyes_after(&body, &walker, &legs, self.left, self.up), field_of_view: 1.1 })
+        let mut spot = eyes_after(&body, &walker, &legs, self.left, self.up);
+        if let Some(lands) = world.derived_before::<Lands>() {
+            das_ground_view::keep_clear(&lands, &mut spot);
+        }
+        Some(Camera { spot, field_of_view: 1.1 })
     }
 
     fn help(order: &[u8]) -> Result<Packed, String> {

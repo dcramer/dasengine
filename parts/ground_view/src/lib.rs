@@ -6,6 +6,7 @@
 
 mod around;
 mod bytes;
+mod eye;
 mod looks;
 mod mesh;
 mod pools;
@@ -13,6 +14,7 @@ mod spray;
 mod woods;
 
 pub use around::{Nature, Side, Surroundings};
+pub use eye::keep_clear;
 pub use mesh::Order;
 pub use spray::{Roar, spray};
 

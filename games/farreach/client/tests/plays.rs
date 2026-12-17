@@ -32,7 +32,7 @@ fn look_at(game: &mut Farreach, seat: usize, at: DVec3) {
     let flat = (way.x * way.x + way.z * way.z).sqrt();
     let pitch = seat.world().get::<das_movement::Walker>(seat.session.me).unwrap().pitch;
     let up = atan2(way.y, flat) - pitch;
-    seat.mouse(-left / 0.0022, -up / 0.0022);
+    seat.turn(left, up);
 }
 
 fn walk_to(game: &mut Farreach, seat: usize, at: DVec3, near: f64) {
@@ -79,7 +79,7 @@ fn you_walk_aboard_and_fly_away_with_a_crew() {
     let mut late = 0.0_f64;
     for tick in 0..240 {
         if tick > 60 && tick < 120 {
-            game.seats[0].mouse(-6.0, 0.0);
+            game.seats[0].turn(0.013, 0.0);
         }
         game.step();
         // How far the crew is from where the ship carries them.
@@ -117,7 +117,7 @@ fn a_pilot_sees_the_ship_where_the_server_will_have_it() {
     let (mut worst, mut compared) = (0.0_f64, 0);
     for tick in 0..200 {
         if tick < 60 {
-            game.seats[0].mouse(-4.0, 2.0);
+            game.seats[0].turn(0.009, -0.0045);
         }
         game.step();
         let seat = &game.seats[0];
@@ -156,7 +156,7 @@ fn a_pilot_sees_a_ship_with_a_piston_and_a_rotor_where_the_server_will_have_it()
     let (mut worst, mut compared) = ([0.0_f64; 3], 0);
     for tick in 0..240 {
         if tick < 60 {
-            game.seats[0].mouse(-4.0, 2.0);
+            game.seats[0].turn(0.009, -0.0045);
         }
         game.step();
         let all = |world: &World| [ship, heads[0], heads[1]].map(|who| outside(world, who));
@@ -310,7 +310,7 @@ fn you_walk_and_dig_on_a_planet() {
     let mut gaps = 0;
     for tick in 0..900 {
         if tick % 90 == 0 {
-            game.seats[0].mouse(if tick % 180 == 0 { 140.0 } else { -170.0 }, 0.0);
+            game.seats[0].turn(if tick % 180 == 0 { -0.31 } else { 0.37 }, 0.0);
         }
         game.step();
         let seat = &game.seats[0];
@@ -775,7 +775,7 @@ fn a_long_time_passes_and_nothing_piles_up() {
         let checked = game.seats[0].session.corrections;
         // Two minutes with somebody there, and then nobody comes for an hour.
         for turn in 0..12 {
-            game.seats[0].mouse(random.between(-900.0, 900.0), random.between(-40.0, 90.0));
+            game.seats[0].turn(random.between(-2.0, 2.0), random.between(-0.2, 0.09));
             match turn % 6 {
                 0 => game.seats[0].press("KeyG"),
                 3 => game.seats[0].press("Equal"),

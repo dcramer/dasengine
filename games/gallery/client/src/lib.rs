@@ -10,7 +10,6 @@ use das_place::Spot;
 use das_render::{Body, Jet, Pack, Scene};
 use gallery_shared::{Exhibit, Gallery, Guest, Input, Vent, button, exhibit};
 
-const MOUSE_SPEED: f32 = 0.0022;
 /// Radians that the exhibits turn in a second.
 const TURNS: f64 = 0.12;
 /// The file and the shape of each exhibit.
@@ -77,8 +76,8 @@ impl View for GalleryView {
     }
 
     fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {

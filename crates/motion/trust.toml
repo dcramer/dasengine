@@ -9,7 +9,7 @@ latest = "0 mm in the test. See budget_200_people. How it looks has no test yet:
 
 [promises]
 repeatable = ["the_same_steps_make_the_same_motion"]
-correct = ["a_take_is_shown_as_it_was_recorded", "one_movement_flows_into_the_next", "a_new_movement_is_reached_soon", "feet_keep_the_pace_of_the_body", "a_limb_reaches_its_goal_and_keeps_its_length", "feet_that_stand_do_not_slide", "feet_come_home_when_a_body_stops", "a_spring_does_not_depend_on_the_length_of_pictures", "a_limp_body_falls_comes_to_rest_and_holds_together"]
+correct = ["legs_do_not_cross_when_somebody_walks_sideways", "a_take_is_shown_as_it_was_recorded", "one_movement_flows_into_the_next", "a_new_movement_is_reached_soon", "feet_keep_the_pace_of_the_body", "a_limb_reaches_its_goal_and_keeps_its_length", "feet_that_stand_do_not_slide", "feet_come_home_when_a_body_stops", "a_spring_does_not_depend_on_the_length_of_pictures", "a_limp_body_falls_comes_to_rest_and_holds_together"]
 survives_bad_input = ["strange_numbers_do_no_harm", "strange_takes_do_no_harm"]
 explains_itself = ["clips_are_read_and_mistakes_explained"]
 budget = ["budget_200_people", "budget_200_recorded_people"]

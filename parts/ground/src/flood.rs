@@ -1,7 +1,8 @@
 //! Water that runs where people dig. A river, a lake or the sea next to a hole fills it, runs over its edge and on
 //! downhill, until it finds other water or the ground has taken it all.
 //!
-//! The land is divided into columns about a metre wide, and only those that are wet or next to something wet are looked
+//! The land is divided into columns about a metre wide. In each, water can stand on the open ground and in every hollow
+//! below it, so it runs into caves and tunnels too. Only those that are wet or next to something wet are looked
 //! at. Rivers, lakes and seas give and take as much as is needed and stand as high as before. Only a dam changes a river: see
 //! `dam.rs`.
 
@@ -29,7 +30,8 @@ das_entity::component! {
         level: f32 = 0.0,
         deep: f32 = 0.0,
         face: u16 = 0,
-        spare: u16 = 0,
+        /// 0 on the open ground, and in a hollow how high its floor is, in quarters of a metre.
+        floor: i16 = 0,
     }
 
     /// What only the server knows about a column with water in it, or where water could go next.
@@ -46,6 +48,8 @@ das_entity::component! {
         west: f32 = 0.0,
         south: f32 = 0.0,
         north: f32 = 0.0,
+        floor: i16 = 0,
+        spare_2: u16 = 0,
         face: u8 = 0,
         still: u8 = 0,
         moves: u8 = 0,
@@ -60,6 +64,12 @@ das_entity::component! {
 
 /// Which column: the face of the land, and steps along both sides.
 pub(crate) type Column = (u8, i32, i32);
+/// A column and one of its floors: 0 for the open ground, see [`Pool::floor`].
+pub(crate) type Basin = (u8, i32, i32, i16);
+
+fn column((face, x, y, _): Basin) -> Column {
+    (face, x, y)
+}
 
 /// Ticks from one step of the water to the next.
 const EVERY: u32 = 6;
@@ -84,6 +94,13 @@ const FILM: f32 = 0.02;
 const TOLD: f32 = 0.025;
 /// A land has no more wet columns than this. Then water stops at their edge.
 const MOST: usize = 5000;
+
+/// Water goes from one column to the next only through what is at least this high, in metres.
+const GAP: f32 = 0.25;
+/// Metres between two looks for a hollow.
+const PROBE: f32 = 0.4;
+/// Nobody looks for hollows deeper than this. Metres.
+const DEEPEST: f32 = 120.0;
 
 /// How many cells of the grid a column is wide.
 pub fn side(cell: f64) -> i32 {
@@ -121,6 +138,8 @@ fn beside(shell: &Shell, (face, x, y): Column) -> [Column; 4] {
 struct Cell {
     /// The ground, in metres above the zero level.
     ground: f32,
+    /// What is over it, or infinity. Water that is pressed against it has a level that is higher.
+    roof: f32,
     deep: f32,
     /// How high the river, lake or sea stands that is here anyway.
     source: Option<f32>,
@@ -133,22 +152,86 @@ struct Cell {
 }
 
 impl Cell {
-    fn new(shell: &Shell, (face, x, y): Column) -> Self {
+    fn new(shell: &Shell, (face, x, y): Column, Floor { number, ground, roof }: Floor) -> Self {
         let (zero, up) = middle(shell, face, f64::from(x), f64::from(y));
-        let ground = open_ground(shell, zero, up.narrow());
         let at = zero + up * f64::from(ground);
         let land = &shell.field().recipe().land;
         let sea = (land.sea > NO_SEA).then_some(land.sea);
         let river = shell.river_at(at).filter(|water| water.far < water.half);
         // Only what is in its bed is in the river.
         let river = river.filter(|water| water.level - ground < water.deep + 8.0).map(|water| water.level);
-        let source = sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02);
-        Self { ground, deep: 0.0, source, told: 0.0, region: region_of(at), still: 0, speed: [0.0; 4] }
+        // What is in a hollow came from outside.
+        let source = if number != 0 {
+            None
+        } else {
+            sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02)
+        };
+        Self { ground, roof, deep: 0.0, source, told: 0.0, region: region_of(at), still: 0, speed: [0.0; 4] }
     }
 
     fn level(&self) -> f32 {
         self.source.unwrap_or(self.ground + self.deep)
     }
+}
+
+/// Where water can stand in a column.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Floor {
+    number: i16,
+    ground: f32,
+    roof: f32,
+}
+
+/// The open ground of a column, and every hollow below it.
+fn floors(shell: &Shell, (face, x, y): Column) -> Vec<Floor> {
+    let (zero, up) = middle(shell, face, f64::from(x), f64::from(y));
+    let first = open_ground(shell, zero, up.narrow());
+    let mut found = vec![Floor { number: 0, ground: first, roof: f32::INFINITY }];
+    if cfg!(fault = "water_stays_out_of_caves") {
+        return found;
+    }
+    let field = shell.field();
+    let at = |height: f32| zero + up * f64::from(height);
+    let around = DVec3::new(1.0, 1.0, 1.0) * f64::from(side(field.grid.cell)) * field.grid.cell;
+    let dug = shell.strokes(
+        at(first - DEEPEST).min(at(first)) - around,
+        at(first - DEEPEST).max(at(first)) + around,
+        0.0,
+    );
+    let dug = dug.iter().filter(|stroke| stroke.matter == 0);
+    let dug = dug
+        .map(|stroke| field.grid.locate(stroke.at).height as f32 - stroke.radius - 1.0)
+        .fold(f32::MAX, f32::min);
+    let caves = if field.caves > 0.0 { first - field.caves } else { f32::MAX };
+    let lowest = dug.min(caves).max(first - DEEPEST);
+    let is_open = |height: f32| shell.distance(at(height)).0 > 0.0;
+    // Between two heights, one of them in the ground and one not.
+    let edge = |mut open: f32, mut solid: f32| {
+        for _ in 0..4 {
+            let half = (open + solid) * 0.5;
+            if is_open(half) { open = half } else { solid = half }
+        }
+        (open + solid) * 0.5
+    };
+    let mut height = first - PROBE;
+    let mut roof = None;
+    // A hollow that goes on below is followed to its end.
+    while height > lowest || (roof.is_some() && height > first - DEEPEST) {
+        match (is_open(height), roof) {
+            (true, None) => roof = Some(edge(height, height + PROBE)),
+            (false, Some(top)) => {
+                let ground = edge(height + PROBE, height);
+                let number = ((ground * 4.0).round().clamp(-32000.0, 32000.0) as i16).max(-32000);
+                if top - ground > GAP {
+                    found.push(Floor { number: if number == 0 { 1 } else { number }, ground, roof: top });
+                }
+                roof = None;
+            }
+            _ => {}
+        }
+        height -= PROBE;
+    }
+    found
 }
 
 /// Whether a river, a lake or the sea could reach a hole of this size.
@@ -183,8 +266,10 @@ pub(crate) fn open_ground(shell: &Shell, zero: DVec3, up: Vec3) -> f32 {
 /// The water of one land as the server works on it. All of it can be made again from what is written down.
 #[derive(Debug, Default)]
 struct Flood {
-    cells: BTreeMap<Column, Cell>,
-    moves: BTreeSet<Column>,
+    cells: BTreeMap<Basin, Cell>,
+    moves: BTreeSet<Basin>,
+    /// Where water could stand. It follows from the ground alone, and is only kept to save work.
+    floors: BTreeMap<Column, Vec<Floor>>,
     /// The strokes before this one were already looked at.
     next: u32,
     wet: usize,
@@ -203,10 +288,14 @@ impl Flood {
     fn remember(world: &World, shell: &Shell, place: Entity) -> Self {
         let mut flood = Self { next: world.get_or_default::<Looked>(place).next, ..Self::default() };
         for run in world.list::<Run>(place) {
-            let key = (run.face, run.x, run.y);
+            let key = (run.face, run.x, run.y, run.floor);
             #[cfg(fault = "water_forgets_its_speed")]
             let run = &Run { east: 0.0, west: 0.0, south: 0.0, north: 0.0, ..*run };
             let (deep, told, region) = (run.deep, run.told, [run.region_x, run.region_y, run.region_z]);
+            let floors = flood.floors.entry(column(key)).or_insert_with(|| floors(shell, column(key)));
+            // One that is gone holds nothing, and is only still there to tell everybody so.
+            let gone = Floor { number: run.floor, ground: 0.0, roof: 0.0 };
+            let floor = floors.iter().find(|floor| floor.number == run.floor).copied().unwrap_or(gone);
             flood.cells.insert(
                 key,
                 Cell {
@@ -215,7 +304,7 @@ impl Flood {
                     region,
                     still: run.still,
                     speed: [run.east, run.west, run.south, run.north],
-                    ..Cell::new(shell, key)
+                    ..Cell::new(shell, column(key), floor)
                 },
             );
             if run.moves != 0 {
@@ -231,7 +320,7 @@ impl Flood {
     }
 
     /// Whether a column is written down. All others follow from the ground.
-    fn matters(&self, key: &Column) -> bool {
+    fn matters(&self, key: &Basin) -> bool {
         self.moves.contains(key)
             || self.cells.get(key).is_some_and(|cell| cell.deep > 0.0 || cell.told != 0.0)
     }
@@ -251,6 +340,8 @@ impl Flood {
                 west: cell.speed[1],
                 south: cell.speed[2],
                 north: cell.speed[3],
+                floor: key.3,
+                spare_2: 0,
                 face: key.0,
                 still: cell.still,
                 moves: u8::from(self.moves.contains(key)),
@@ -276,20 +367,45 @@ impl Flood {
                 .map(|(x, y)| column_at(shell, middle(shell, face, f64::from(x), f64::from(y)).0))
                 .collect();
             // Most holes are far from any water.
-            if !water_near(shell, stroke.at, stroke.radius + 3.0) && !all.iter().any(|key| self.matters(key))
+            if !water_near(shell, stroke.at, stroke.radius + 3.0)
+                && !all.iter().any(|key| self.of(*key).any(|key| self.matters(&key)))
             {
-                self.cells.retain(|key, _| !all.contains(key));
+                self.cells.retain(|key, _| !all.contains(&column(*key)));
+                all.iter().for_each(|key| drop(self.floors.remove(key)));
                 continue;
             }
-            for key in all {
-                let mut cell = Cell::new(shell, key);
-                if let Some(old) = self.cells.get(&key) {
-                    // As much water as before, only higher or lower. It stays in the list where it is.
-                    cell =
-                        Cell { deep: old.deep, told: old.told, region: old.region, speed: old.speed, ..cell };
+            for place in all {
+                let mut before: Vec<(Basin, Cell)> =
+                    self.of(place).map(|key| (key, self.cells[&key])).collect();
+                let floors = floors(shell, place);
+                for floor in &floors {
+                    let key = (place.0, place.1, place.2, floor.number);
+                    let mut cell = Cell::new(shell, place, *floor);
+                    // The same one, or in a hollow the one that was nearest to it.
+                    let same = before.iter().position(|(old, _)| *old == key).or_else(|| {
+                        let near = |(_, (old, one)): &(usize, &(Basin, Cell))| {
+                            old.3 != 0 && one.deep > 0.0 && (one.ground - floor.ground).abs() < 2.0
+                        };
+                        before.iter().enumerate().find(near).map(|(index, _)| index)
+                    });
+                    if let Some((old, one)) = same.map(|index| before.remove(index)) {
+                        // As much water as before, only higher or lower. It stays in the list where it is.
+                        cell = Cell { deep: one.deep, ..cell };
+                        if old == key {
+                            cell = Cell { told: one.told, region: one.region, speed: one.speed, ..cell };
+                        } else {
+                            before.push((old, Cell { deep: 0.0, ..one }));
+                        }
+                    }
+                    self.cells.insert(key, cell);
+                    self.moves.insert(key);
                 }
-                self.cells.insert(key, cell);
-                self.moves.insert(key);
+                // What is no more. Everybody has to hear that its water is gone.
+                for (key, old) in before {
+                    self.cells.insert(key, Cell { deep: 0.0, roof: old.ground, source: None, ..old });
+                    self.moves.insert(key);
+                }
+                self.floors.insert(place, floors);
             }
         }
     }
@@ -305,24 +421,29 @@ impl Flood {
     }
 
     /// One step. Gives every column that everybody has to hear about.
-    fn step(&mut self, shell: &Shell) -> Vec<Column> {
+    fn step(&mut self, shell: &Shell) -> Vec<Basin> {
         // What goes from where to where.
-        let mut runs: Vec<(Column, Column, f32)> = Vec::new();
-        let mut leaves: BTreeMap<Column, f32> = BTreeMap::new();
+        let mut runs: Vec<(Basin, Basin, f32)> = Vec::new();
+        let mut leaves: BTreeMap<Basin, f32> = BTreeMap::new();
         for one in &self.moves.clone() {
-            for (way, other) in beside(shell, *one).into_iter().enumerate() {
+            for (way, other, floor) in self.ways(shell, *one) {
                 if self.moves.contains(&other) && other < *one {
                     continue;
                 }
                 let Some(here) = self.cells.get(one).copied() else { continue };
-                let there = *self.cells.entry(other).or_insert_with(|| Cell::new(shell, other));
+                let there =
+                    *self.cells.entry(other).or_insert_with(|| Cell::new(shell, column(other), floor));
+                let (sill, lintel) = (here.ground.max(there.ground), here.roof.min(there.roof));
+                if lintel - sill < GAP {
+                    continue;
+                }
                 // The one that is no river remembers the speed, or the first of the two.
                 let (owner, slot, sign) = match (here.source, there.source) {
                     (Some(_), Some(_)) => continue,
                     (None, Some(_)) => (*one, way, 1.0),
                     (None, None) if *one < other => (*one, way, 1.0),
                     _ => {
-                        let back = beside(shell, other).iter().position(|next| next == one);
+                        let back = beside(shell, column(other)).iter().position(|next| *next == column(*one));
                         (other, back.unwrap_or(way ^ 1), -1.0)
                     }
                 };
@@ -333,9 +454,9 @@ impl Flood {
                     if speed > 0.0 { (*one, other, here, there) } else { (other, *one, there, here) };
                 let dry = low.deep <= 0.0 && low.source.is_none();
                 let holds = if dry { HOLDS } else { 0.0 };
-                let deep = high.level() - high.ground.max(low.ground) - holds;
+                let deep = high.level() - sill - holds;
                 let goes = deep > 0.0 && !(dry && self.wet >= MOST);
-                let run = if goes { speed.abs() * STEP * deep.min(SURFACE) } else { 0.0 };
+                let run = if goes { speed.abs() * STEP * deep.min(SURFACE).min(lintel - sill) } else { 0.0 };
                 if let Some(cell) = self.cells.get_mut(&owner) {
                     cell.speed[slot] = if goes { speed * sign } else { 0.0 };
                 }
@@ -345,7 +466,7 @@ impl Flood {
                 }
             }
         }
-        let mut change: BTreeMap<Column, f32> = BTreeMap::new();
+        let mut change: BTreeMap<Basin, f32> = BTreeMap::new();
         for (from, to, run) in runs {
             let cell = &self.cells[&from];
             // Nobody gives more than there is.
@@ -385,10 +506,32 @@ impl Flood {
         told
     }
 
+    /// Every floor of a column that is known.
+    fn of(&self, (face, x, y): Column) -> impl Iterator<Item = Basin> {
+        self.cells.range((face, x, y, i16::MIN)..=(face, x, y, i16::MAX)).map(|(key, _)| *key)
+    }
+
+    /// Where water of one column could go: to which side, and onto which floor there.
+    fn ways(&mut self, shell: &Shell, one: Basin) -> Vec<(usize, Basin, Floor)> {
+        let Some(here) = self.cells.get(&one).copied() else { return Vec::new() };
+        let mut ways = Vec::new();
+        for (way, other) in beside(shell, column(one)).into_iter().enumerate() {
+            let floors = self.floors.entry(other).or_insert_with(|| floors(shell, other));
+            let open = floors
+                .iter()
+                .filter(|floor| here.roof.min(floor.roof) - here.ground.max(floor.ground) >= GAP);
+            ways.extend(open.map(|floor| (way, (other.0, other.1, other.2, floor.number), *floor)));
+        }
+        ways
+    }
+
     /// Forgets dry columns that are at rest.
     fn tidy(&mut self) {
         let moves = &self.moves;
         self.cells.retain(|key, cell| cell.deep > 0.0 || cell.told != 0.0 || moves.contains(key));
+        if self.floors.len() > MOST * 3 {
+            self.floors.clear();
+        }
     }
 }
 
@@ -440,15 +583,15 @@ pub fn run_water(world: &mut World) {
         }
         let told = flood.step(shell);
         // By region, so that each list is looked through once.
-        let mut lists: BTreeMap<[i32; 3], Vec<Column>> = BTreeMap::new();
+        let mut lists: BTreeMap<[i32; 3], Vec<Basin>> = BTreeMap::new();
         for key in told {
             lists.entry(flood.cells[&key].region).or_default().push(key);
         }
         for keys in lists.into_values() {
             let holder = holder(world, shell, place, middle_of(flood.cells[&keys[0]].region));
-            let mut known: BTreeMap<Column, usize> = BTreeMap::new();
+            let mut known: BTreeMap<Basin, usize> = BTreeMap::new();
             for (index, pool) in world.list::<Pool>(holder).iter().enumerate() {
-                known.insert((pool.face as u8, pool.x, pool.y), index);
+                known.insert((pool.face as u8, pool.x, pool.y, pool.floor), index);
             }
             let mut gone = Vec::new();
             for key in keys {
@@ -461,7 +604,7 @@ pub fn run_water(world: &mut World) {
                     y: key.2,
                     level: cell.told,
                     deep: cell.deep,
-                    spare: 0,
+                    floor: key.3,
                 };
                 match (known.get(&key), wet) {
                     (Some(index), true) => {

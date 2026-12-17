@@ -9,9 +9,6 @@ use das_place::Spot;
 use das_render::{Body, Item, Pack, Scene};
 use rooms_shared::{Input, Rock, Rooms, button};
 
-/// Radians for each point of mouse movement.
-const MOUSE_SPEED: f32 = 0.0022;
-
 /// What the player can do. They can choose other keys.
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
@@ -57,8 +54,8 @@ impl View for RoomsView {
     }
 
     fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
-        self.left -= controls.mouse.0 * MOUSE_SPEED;
-        self.up -= controls.mouse.1 * MOUSE_SPEED;
+        self.left += controls.turn().0;
+        self.up += controls.turn().1;
         if controls.struck.contains("view") {
             self.from_behind = !self.from_behind;
             self.follow.cut();

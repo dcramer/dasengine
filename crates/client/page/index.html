@@ -17,8 +17,26 @@
     position: fixed; z-index: 99; inset: auto 0 12vh; margin: auto; width: fit-content; max-width: 60ch;
     padding: 12px 18px; background: #7a1d16; border-radius: 6px;
   }
+  .das-loading {
+    position: fixed; z-index: 80; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px;
+    background: radial-gradient(#1a2029, #0b0d12); --part: 0.04;
+  }
+  .das-loading h1 { margin: 0; font-size: 44px; font-weight: 300; text-transform: capitalize; }
+  .das-loading .bar { width: 280px; height: 3px; border-radius: 2px; background: #fff2; overflow: hidden; }
+  .das-loading i {
+    display: block; height: 100%; width: calc(var(--part) * 100%); transition: width 0.4s;
+    background: linear-gradient(90deg, #9fb4c8, #fff, #9fb4c8) 0 / 200%; animation: das-goes 1.4s linear infinite;
+  }
+  @keyframes das-goes { to { background-position: -200% 0; } }
+  .das-loading p { margin: 0; min-height: 1.45em; opacity: 0.7; }
 </style>
 <canvas></canvas>
+<!-- There from the first moment. A game may give it another look with styles of its own. -->
+<div class="das-loading" data-show="loading=" data-style="--part:loading-part">
+  <h1 translate="no">GAME</h1>
+  <div class="bar"><i></i></div>
+  <p data-text="loading-words">Loading</p>
+</div>
 <div class="das-numbers" data-show="numbers-wanted" data-text="numbers"></div>
 <div class="das-problem" data-show="problem" data-text="problem"></div>
 <!--PAGE-->

@@ -5,7 +5,7 @@ use crate::{
     Columns, Dam, Exposed, Field, Grown, Land, Recipe, Region, Stroke, Stroke3,
     columns::{COUNTS, UNEVEN},
     dam,
-    flood::{Column, Pool, column_at, middle},
+    flood::{Basin, Column, Pool, column_at, middle},
     growth::{ROOTS, Stem},
     river::{self, Water},
     scans::Scans,
@@ -140,7 +140,7 @@ pub struct Shell {
     field: Arc<Field>,
     strokes: Arc<Strokes>,
     /// Water that people let loose: how high it stands and how deep it is.
-    pools: BTreeMap<Column, (f32, f32)>,
+    pools: BTreeMap<Basin, (f32, f32)>,
     pub(crate) dams: Vec<Dam>,
     pieces: Mutex<Pieces>,
     /// Goes up with every change.
@@ -174,7 +174,9 @@ impl Shell {
 
     fn with(field: Arc<Field>, strokes: Arc<Strokes>, dams: Vec<Dam>, pieces: Pieces, version: u32) -> Self {
         let pools = strokes.regions.values().flat_map(|held| &held.pools);
-        let pools = pools.map(|pool| ((pool.face as u8, pool.x, pool.y), (pool.level, pool.deep))).collect();
+        let pools = pools
+            .map(|pool| ((pool.face as u8, pool.x, pool.y, pool.floor), (pool.level, pool.deep)))
+            .collect();
         Self { field, strokes, pools, dams, pieces: Mutex::new(pieces), version, now: AtomicU32::new(0) }
     }
 
@@ -222,8 +224,9 @@ impl Shell {
     }
 
     /// Water that people let loose, to draw it: for each wet column its middle on the surface of the water, how deep
-    /// it is, and which column it is. [`Shell::pool_corner`] gives the corners.
-    pub fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32), DVec3, f32)> {
+    /// it is, and which column it is. The last number is 0 on the open ground, and another one for each hollow below it.
+    /// [`Shell::pool_corner`] gives the corners.
+    pub fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32, i16), DVec3, f32)> {
         self.pools.iter().map(|(key, (level, deep))| {
             let (zero, up) = middle(self, key.0, f64::from(key.1), f64::from(key.2));
             (*key, zero + up * f64::from(*level), *deep)
@@ -231,7 +234,7 @@ impl Shell {
     }
 
     /// How high the water of a column stands, in metres above the zero level.
-    pub fn pool_level(&self, column: (u8, i32, i32)) -> Option<f32> {
+    pub fn pool_level(&self, column: (u8, i32, i32, i16)) -> Option<f32> {
         self.pools.get(&column).map(|(level, _)| *level)
     }
 
@@ -241,12 +244,21 @@ impl Shell {
         zero + up * f64::from(level)
     }
 
+    /// All water of a column.
+    fn pools_of(&self, (face, x, y): Column) -> impl Iterator<Item = (f32, f32)> {
+        self.pools.range((face, x, y, i16::MIN)..=(face, x, y, i16::MAX)).map(|(_, pool)| *pool)
+    }
+
+    /// The water that a point is in or over, and not what is above the roof of its cave.
     fn pool_at(&self, at: DVec3) -> Option<(Column, f32, f32)> {
         if self.pools.is_empty() {
             return None;
         }
         let key = column_at(self, at);
-        self.pools.get(&key).map(|(level, deep)| (key, *level, *deep))
+        let height = self.field.grid.locate(at).height as f32;
+        // Below its bed it is dry, as in a cave.
+        let pools = self.pools_of(key).filter(|(level, deep)| level - height < deep + 0.6);
+        pools.max_by(|a, b| a.0.total_cmp(&b.0)).map(|(level, deep)| (key, level, deep))
     }
 
     pub(crate) fn holder(&self, region: [i32; 3]) -> Option<Entity> {
@@ -564,9 +576,7 @@ impl Ground for Shell {
         let river = self.river_at(at).filter(|water| water.far < water.half);
         let river = river.map(|water| (f64::from(water.level) - height, water.deep));
         let river = river.filter(|(over, deep)| *over < f64::from(*deep) + 1.0).map(|(over, _)| over as f32);
-        // Below its bed it is dry, as in a cave.
-        let pool = self.pool_at(at).map(|(_, level, deep)| ((f64::from(level) - height) as f32, deep));
-        let pool = pool.filter(|(over, deep)| *over < deep + 0.6).map(|(over, _)| over);
+        let pool = self.pool_at(at).map(|(_, level, _)| (f64::from(level) - height) as f32);
         sea.into_iter().chain(river).chain(pool).reduce(f32::max)
     }
 
@@ -580,7 +590,11 @@ impl Ground for Shell {
         let Some(((face, x, y), level, _)) = self.pool_at(at) else { return Vec3::ZERO };
         // Downhill, and the quicker the steeper.
         let slope = |one: Column, other: Column| {
-            let high = |key: &Column| self.pools.get(key).map_or(level, |(level, _)| *level);
+            let high = |key: &Column| {
+                // The same water there, which in a cave can be on another floor.
+                let all = self.pools_of(*key).map(|(level, _)| level);
+                all.min_by(|a, b| (a - level).abs().total_cmp(&(b - level).abs())).unwrap_or(level)
+            };
             high(&one) - high(&other)
         };
         let point = |x: f64, y: f64| middle(self, face, x, y).0;

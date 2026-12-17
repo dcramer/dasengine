@@ -1,6 +1,14 @@
 // The first line of each two is what the game says, the second what it is in the other language.
 language de Deutsch
 
+// While it loads
+Loading
+  Wird geladen
+Preparing the graphics
+  Grafik wird vorbereitet
+Joining the world
+  Welt wird betreten
+
 // The menu
 Two sides fight over a mining station under the ice.
   Zwei Seiten kämpfen um eine Bergbaustation unter dem Eis.

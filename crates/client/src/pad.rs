@@ -26,7 +26,7 @@ pub const STICK: [&str; 4] = ["StickLeft", "StickRight", "StickUp", "StickDown"]
 /// Sticks never come to rest at exactly the middle.
 const LOOSE: f32 = 0.14;
 /// Points of mouse movement in a second with the stick fully over: about half a turn.
-const TURN: f32 = 1400.0;
+const TURN: f32 = 2570.0;
 
 /// How far a stick is over, from 0 to 1, without the loose part in the middle and with the same reach on all sides.
 fn over(x: f32, y: f32) -> (f32, f32) {
@@ -50,7 +50,7 @@ pub fn turn(x: f32, y: f32, seconds: f32) -> (f32, f32) {
     let (x, y) = over(x, y);
     let far = (x * x + y * y).sqrt();
     let speed = powf(far, 1.2) * TURN * seconds.clamp(0.0, 0.1);
-    (x * speed, y * speed * 0.7)
+    (x * speed, y * speed * 0.88)
 }
 
 #[cfg(test)]

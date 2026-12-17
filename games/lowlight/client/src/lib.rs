@@ -17,8 +17,6 @@ use das_render::Scene;
 use lowlight_shared::{Input, Lowlight, Player, View as MapView, button, kinds, order, overseer_eye};
 use std::collections::VecDeque;
 
-/// Radians for each point of mouse movement, before the player's own setting.
-const MOUSE_SPEED: f32 = 0.0022;
 const FIELD_OF_VIEW: f32 = 1.2;
 const MAP_FIELD_OF_VIEW: f32 = 0.85;
 
@@ -286,8 +284,8 @@ impl View for LowlightView {
             let next = (1..4).map(|n| (arms.slot + n * step) % 4).find(|n| arms.weapons()[*n as usize] > 0);
             self.choose = next.map_or(0, |next| next + 1);
         }
-        let speed = MOUSE_SPEED * self.mouse;
-        let (left, up) = (-controls.mouse.0 * speed, -controls.mouse.1 * speed);
+        let (left, up) = controls.turn();
+        let (left, up) = (left * self.mouse, up * self.mouse);
         self.left += left;
         self.up += up;
         self.looked = (self.looked.0 + left, self.looked.1 + up);

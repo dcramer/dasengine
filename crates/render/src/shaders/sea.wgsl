@@ -169,7 +169,8 @@ fn paint_sea(p: Behind) -> @location(0) vec4f {
     if (!under && view.sea.x < 0.0) { return seen; }
     let absorbs = view.sea_absorbs.rgb;
     if (under) {
-        let level = select(min(0.0, view.sea.x + 0.02), 0.0, dry > 0.0);
+        // Under a wave, the eye can be higher than still water. Then the surface is just over it.
+        let level = select(max(0.0, view.sea.x + 0.02), 0.0, dry > 0.0);
         var far = sea_far(rise, level);
         if (far < dry) { far = -1.0; }
         let up = view.sea_up.xyz;

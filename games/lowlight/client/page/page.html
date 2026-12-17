@@ -109,8 +109,6 @@
   .thumbs { display: none; position: absolute; right: 24px; bottom: 130px; grid-template-columns: repeat(3, 84px); gap: 10px; }
   .thumbs button { height: 60px; padding: 0; text-align: center; background: #1a252d99; touch-action: none; }
   [data-hands="touch"] .thumbs { display: grid; }
-  .loading { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; background: #070a0d; }
-  .loading h1 { font-size: 52px; font-weight: 300; }
   .captions { display: none; position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); justify-items: center; gap: 4px; font-size: 16px; }
   [data-kept-captions="1"] .captions { display: grid; }
   .captions div { padding: 3px 12px; background: #05080bd9; border-radius: 4px; }
@@ -212,5 +210,4 @@
     <button data-hold="crouch">Crouch</button><button data-hold="reload">Reload</button><button data-hold="next">Weapon</button>
     <button data-hold="shop" data-show="shop-near">Buy</button><button data-hold="seat" data-show="seat=free">Seat</button><button data-do="pause">Pause</button>
   </div></div>
-  <div class="loading" data-show="mode="><h1>Lowlight</h1></div>
 </div>

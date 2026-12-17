@@ -281,6 +281,7 @@ right: controls.axis("right", "left"),
 ahead: controls.axis("ahead", "back"),
 ```
 
+- `controls.turn()` says how far the head turns, with a mouse, a stick or a finger. Multiply it by the player's own setting.
 - Gamepads work at once, and sticks can be half way. The right stick turns the head like the mouse.
 - On a touch screen the left half is the stick and the right half turns the head. Buttons are `data-hold="jump"` in the page. Show them
   with `[data-hands="touch"]`.
@@ -306,6 +307,8 @@ Words, bars and menus are HTML and CSS in `client/page/page.html`. You write no 
 | `data-do="forget-me"` | Deletes the player's account |
 
 Call `page.free_mouse(true)` while a menu is open.
+
+Until the first picture, the engine shows a loading screen with the name of the game. To give it your own look, write CSS for `.das-loading`, its `h1`, its `.bar` and its `p`. The full shaders come some seconds after the first picture, so mirrors show less until then.
 
 ## Is it fast enough?
 

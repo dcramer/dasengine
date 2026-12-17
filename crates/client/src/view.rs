@@ -43,7 +43,23 @@ pub struct Controls {
 /// From here on, a stick or a trigger counts as pressed.
 const PRESSED: f32 = 0.5;
 
+/// Radians for each point of mouse movement, to the side and up. Close to what most shooters begin with: a hand's width
+/// of a usual mouse is half a turn. Up and down is slower, because there is less to see there.
+const TURN: (f32, f32) = (0.0012, 0.00096);
+
 impl Controls {
+    /// How far the head turned to the left and up since the last look, in radians, with a mouse, a stick or a finger.
+    /// Multiply it by the player's own setting, if there is one.
+    pub fn turn(&self) -> (f32, f32) {
+        (-self.mouse.0 * TURN.0, -self.mouse.1 * TURN.1)
+    }
+
+    /// Moves the mouse so far that [`turn`](Self::turn) grows by this. For tests that look at something.
+    pub fn turn_by(&mut self, left: f32, up: f32) {
+        self.mouse.0 -= left / TURN.0;
+        self.mouse.1 -= up / TURN.1;
+    }
+
     /// A key is pressed this far now. 0 lets it go.
     pub fn push(&mut self, key: &str, far: f32) {
         let before = self.down.get(key).copied().unwrap_or(0.0) >= PRESSED;

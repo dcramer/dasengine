@@ -2,7 +2,7 @@
 
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_model::Model;
-use das_motion::{Clip, Feet, Foot, Gait, Limp, Pose, Rig, Spring};
+use das_motion::{Clip, Feet, Foot, Gait, Hips, Limp, Pose, Rig, Spring};
 
 const PERSON: &str = "paint a 1 1 1\nbone hips at 0 1 0\nbone chest in hips at 0 1.3 0\nbone head in chest at 0 1.6 0\n\
     both bone arm in chest at 0.2 1.5 0\nboth bone fore in arm at 0.2 1.2 0\nboth bone leg in hips at 0.1 0.95 0\n\
@@ -245,4 +245,37 @@ fn budget_200_people() {
     times.sort_by(f32::total_cmp);
     println!("200 people: {:.2} ms a picture", times[60]);
     assert!(times[60] < 1.5, "200 people took {} ms, and 1.5 is the most", times[60]);
+}
+
+/// Somebody looks ahead and goes sideways, backward and all ways between. Their legs are never in each other's way.
+#[test]
+fn legs_do_not_cross_when_somebody_walks_sideways() {
+    let feet = [
+        Foot { home: Vec3::new(0.11, 0.0, 0.0), offset: 0.0 },
+        Foot { home: Vec3::new(-0.11, 0.0, 0.0), offset: 0.5 },
+    ];
+    let gait = Gait { stride: [1.3, 2.7], quick: 5.6, air: [0.4, 0.6], lift: 0.13, reach: 0.8, loose: 0.12 };
+    for eighth in 0..8 {
+        let (s, c) = das_math::sin_cos(eighth as f32 * std::f32::consts::TAU / 8.0);
+        let velocity = Vec3::new(s, 0.0, -c) * 3.0;
+        let (mut at, mut hips) = (DVec3::ZERO, Hips::default());
+        let mut walk = Feet::new(&feet, at, Quat::NONE);
+        let mut least = f32::MAX;
+        for picture in 0..600 {
+            hips.follow(velocity, 1.0 / 60.0);
+            at += (velocity / 60.0).wide();
+            walk.walk(&feet, &hips.gait(&gait), at, hips.turn(), velocity, true, 1.0 / 60.0, flat);
+            // Only once it goes at its usual pace.
+            if picture > 90 {
+                let apart = hips.turn().inverse().turn((walk.at(0) - walk.at(1)).narrow());
+                least = least.min(apart.x);
+            }
+        }
+        let turned = hips.turn().forward();
+        println!("{}°: the right foot is at least {least:.2} m to the right", eighth * 45);
+        assert!(least > -0.12, "{}°: the legs cross by {:.2} m", eighth * 45, -least);
+        assert!(turned.z < -0.4, "nobody can turn their hips that far: {turned:?}");
+        // They go forward or backward, and not to the side.
+        assert!(turned.dot(velocity).abs() > 3.0 * 0.85, "{}°: the hips face {turned:?}", eighth * 45);
+    }
 }

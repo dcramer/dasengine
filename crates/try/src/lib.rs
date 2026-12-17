@@ -171,6 +171,11 @@ impl<V: View> Seat<V> {
         keys.iter().for_each(|key| self.controls.push(key, 1.0));
     }
 
+    /// Turns the head this far with the mouse, in radians.
+    pub fn turn(&mut self, left: f32, up: f32) {
+        self.controls.turn_by(left, up);
+    }
+
     /// Moves the mouse, in screen points. To the right and down is more than 0.
     pub fn mouse(&mut self, right: f32, down: f32) {
         self.controls.mouse.0 += right;

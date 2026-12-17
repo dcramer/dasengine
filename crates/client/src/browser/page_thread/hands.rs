@@ -9,7 +9,7 @@ use web_sys::{Gamepad, GamepadButton, HtmlElement, PointerEvent};
 /// Points from where the finger came down to the stick fully over.
 const REACH: f32 = 56.0;
 /// A finger moves less than a mouse for the same turn.
-const FINGER: f64 = 2.2;
+const FINGER: f64 = 4.0;
 /// A stick this far over moves on to the next button of a menu.
 const NEXT: f32 = 0.6;
 

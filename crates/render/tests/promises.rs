@@ -713,6 +713,31 @@ fn under_water_nothing_is_seen_through_air() {
     assert!(under < 0.5 && over > 5.0);
 }
 
+/// The surface over somebody who dives is as far away as it is, and does not hide what is nearer.
+#[test]
+fn under_water_the_surface_is_as_far_up_as_it_is() {
+    let mut scene = over_water(12.0);
+    scene.sea.as_mut().unwrap().height = -4.0;
+    scene.eye.turn = Quat::NONE;
+    // Up to 3 m over the eye, 5 m ahead.
+    let wall = Vec3::new(0.0, 0.0, -5.5);
+    scene.items.push(Item {
+        size: Vec3::new(30.0, 6.0, 1.0),
+        rounding: 0.01,
+        glow: 3.0,
+        ..ball(wall, GREEN)
+    });
+    let picture = &draw(&[scene])[0];
+    let green = |y: u32| {
+        let [r, g, b] = picture.pixel(80, y).map(i32::from);
+        g - r.max(b)
+    };
+    // 45 pixels up are 2.7 m at the wall.
+    println!("below the eye {}, 1.2 m over it {}, 2.1 m over it {}", green(60), green(25), green(10));
+    assert!(green(60) > 30, "the wall is seen");
+    assert!(green(25) > 30 && green(10) > 30, "the surface hides what is in front of it");
+}
+
 /// A river lies between its banks, behind what is in front of it, and nothing joins the end of one with the start of the
 /// next.
 #[test]
