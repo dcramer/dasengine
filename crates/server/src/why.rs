@@ -76,3 +76,64 @@ fn everyone(world: &World, per_second: f32) -> String {
     }
     out
 }
+
+const STYLE: &str = "body{margin:2rem auto;max-width:76rem;padding:0 1rem;background:#14181c;color:#d6dde2;\
+font:15px/1.5 system-ui,sans-serif}pre{font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;\
+background:#1b2126;padding:1rem;border-radius:6px}a{color:#7cc4f5}";
+
+/// Answers of the tools as a page that keeps itself up to date. Everything with an id leads to its own page.
+pub(crate) fn page(world: &str, words: &[&str], answers: &[String]) -> String {
+    let title = words.first().map_or("Why?".to_owned(), |who| format!("Why does {who} do that?"));
+    let mut out = format!(
+        "<!doctype html><html lang=en><meta charset=utf-8><meta http-equiv=refresh content=2>\
+         <title>{title}</title><style>{STYLE}</style><h1>{title}</h1>\
+         <p><a href=\"/why/{world}\">Everything that has reasons</a>. This page is up to date every 2 seconds. \
+         To see an earlier moment, use <code>cargo das time pause</code> and <code>time back 5</code>.</p>"
+    );
+    for answer in answers {
+        let _ = write!(out, "<pre>{}</pre>", with_links(world, answer));
+    }
+    out
+}
+
+/// People choose their names, so nothing in a text may be taken for a part of the page.
+fn with_links(world: &str, text: &str) -> String {
+    let mut out = String::with_capacity(text.len() * 2);
+    let part_of_word = |c: char| c.is_alphanumeric() || c == '.' || c == '_';
+    let mut rest = text;
+    while let Some(first) = rest.chars().next() {
+        let end = rest.find(|c| part_of_word(c) != part_of_word(first)).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        rest = after;
+        let id = word.trim_end_matches('.');
+        if id.starts_with('e') && id.parse::<Entity>().is_ok() {
+            let _ = write!(out, "<a href=\"/why/{world}/{id}\">{id}</a>{}", &word[id.len()..]);
+            continue;
+        }
+        for c in word.chars() {
+            match c {
+                '&' => out += "&amp;",
+                '<' if !cfg!(fault = "names_can_be_code") => out += "&lt;",
+                '>' => out += "&gt;",
+                '"' => out += "&quot;",
+                c => out.push(c),
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_has_links_and_no_name_can_be_code() {
+        let text =
+            "why e12 bot\n  goal  runs from <script>alert(1)</script> & e3.2. The edge is near".to_owned();
+        let page = page("@1", &["e12"], &[text]);
+        assert!(page.contains("<a href=\"/why/@1/e12\">e12</a> bot"), "{page}");
+        assert!(page.contains("&amp; <a href=\"/why/@1/e3.2\">e3.2</a>. The edge"), "{page}");
+        assert!(page.contains("&lt;script&gt;alert(1)") && !page.contains("<script"), "{page}");
+    }
+}

@@ -1,0 +1,20 @@
+[package]
+name = "das_residents"
+description = "People who live by the clock: where they are at which hour, and what they do there"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_math.workspace = true
+das_movement.workspace = true
+das_paths.workspace = true
+das_place.workspace = true
+
+[dev-dependencies]
+das_physics.workspace = true
+
+[lints]
+workspace = true

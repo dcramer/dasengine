@@ -6,7 +6,7 @@ use das_place::Spot;
 use std::{
     cell::RefCell,
     cmp::Reverse,
-    collections::{BTreeMap, BinaryHeap},
+    collections::{BTreeMap, BTreeSet, BinaryHeap},
 };
 
 /// Someone who walks can drop this far, in metres. Up is another matter.
@@ -56,6 +56,8 @@ pub(crate) struct Map {
     starts: Vec<u32>,
     /// By slot, with the refresh that last saw each.
     solids: Vec<Option<(Solid, u32)>>,
+    /// What the place itself is made of, such as the parts of a ship.
+    hull: Vec<das_physics::Solid>,
     refreshes: u32,
 }
 
@@ -97,6 +99,7 @@ impl Map {
             column_of: Vec::new(),
             starts,
             solids: Vec::new(),
+            hull: Vec::new(),
             refreshes: 0,
         }
     }
@@ -127,6 +130,8 @@ impl Map {
                 dirty.push(gone);
             }
         }
+        #[cfg(not(fault = "nobody_sees_a_ship_being_built"))]
+        self.look_at_hull(world, place, &mut dirty);
         if dirty.is_empty() {
             return;
         }
@@ -158,6 +163,33 @@ impl Map {
             self.column_of.extend(column.iter().map(|_| index as u32));
         }
         self.starts[self.columns.len()] = self.levels.len() as u32;
+    }
+
+    /// Finds the parts of the place that came or went.
+    fn look_at_hull(&mut self, world: &World, place: Entity, dirty: &mut Vec<Solid>) {
+        let now = world.list::<das_physics::Solid>(place);
+        if self.hull == now {
+            return;
+        }
+        let key = |solid: &das_physics::Solid| {
+            let [x, y, z, w] = solid.turn.to_array();
+            let numbers = [solid.middle.to_array(), solid.size.to_array(), [x, y, z]];
+            (numbers.map(|three| three.map(f32::to_bits)), w.to_bits(), solid.form, solid.layers)
+        };
+        let (old, new): (BTreeSet<_>, BTreeSet<_>) =
+            (self.hull.iter().map(key).collect(), now.iter().map(key).collect());
+        let gone = self.hull.iter().filter(|solid| !new.contains(&key(solid)));
+        let came = now.iter().filter(|solid| !old.contains(&key(solid)));
+        for solid in gone.chain(came).filter(|solid| solid.layers & layer::SOLID != 0) {
+            let spot = Spot { at: solid.middle.wide(), turn: solid.turn, place };
+            let (size, form, layers) = (solid.size, solid.form, solid.layers);
+            dirty.push(Solid {
+                entity: place,
+                spot,
+                collider: Collider { size, form, layers, middle: Vec3::ZERO },
+            });
+        }
+        self.hull = now.to_vec();
     }
 
     pub(crate) fn nodes(&self, column: usize) -> std::ops::Range<Node> {

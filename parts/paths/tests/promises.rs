@@ -4,7 +4,7 @@ use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker, walk};
 use das_paths::{Floors, Goal, Traveller, Walkable, follow, go, plan};
-use das_physics::Collider;
+use das_physics::{Collider, Solid};
 use das_place::{Place, Spot};
 use std::time::Instant;
 
@@ -355,4 +355,40 @@ fn budget_ways_and_updates() {
         slowest < 3.0,
         "finding ways for a crowd is over its budget of 3 ms in the worst tick: {slowest:.2}"
     );
+}
+
+/// The parts of a ship are in a list on the ship itself.
+#[test]
+fn ways_go_through_a_ship_that_is_built_and_broken() {
+    let mut house = House::new();
+    let area =
+        Walkable { low: Vec3::new(-6.0, -1.0, -3.0), high: Vec3::new(6.0, 4.0, 3.0), ..Walkable::default() };
+    let ship = house.world.spawn((
+        Spot { at: DVec3::new(0.0, 500.0, 0.0), ..Spot::default() },
+        Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() },
+        area,
+    ));
+    let part = |at: [f32; 3], size: [f32; 3]| Solid {
+        middle: Vec3::from_array(at),
+        size: Vec3::from_array(size),
+        ..Solid::default()
+    };
+    let deck = part([0.0, -0.25, 0.0], [12.0, 0.5, 6.0]);
+    let wall = |z: f32| part([0.0, 1.25, z], [0.5, 2.5, 2.0]);
+    let find = |house: &mut House, parts: &[Solid]| {
+        house.world.list_set(ship, parts);
+        house.world.refresh::<das_physics::Space>();
+        let floors = house.world.refresh::<Floors>();
+        let (from, to) = (DVec3::new(-4.0, 0.0, -2.0), DVec3::new(4.0, 0.0, -2.0));
+        floors
+            .find(ship, from, to, 0.0, WALKER)
+            .map(|way| (way.arrives, length([-4.0, 0.0, -2.0], &way.corners)))
+    };
+    let open = find(&mut house, &[deck]).unwrap();
+    assert!(open.0 && open.1 < 8.5, "{open:?}");
+    let around = find(&mut house, &[deck, wall(-2.0), wall(0.0)]).unwrap();
+    assert!(around.0 && around.1 > 9.0, "{around:?}");
+    assert!(!find(&mut house, &[deck, wall(-2.0), wall(0.0), wall(2.0)]).unwrap().0);
+    let broken = find(&mut house, &[wall(0.0), deck, wall(2.0)]).unwrap();
+    assert!(broken.0 && broken.1 < 9.0, "{broken:?}");
 }

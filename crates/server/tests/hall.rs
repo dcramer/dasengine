@@ -4,7 +4,7 @@ mod online;
 
 use das_math::Random;
 use das_server::{Account, Hall, Settings, Skill, serve};
-use online::{Online, PairRules, ask};
+use online::{Online, PairRules, ask, open};
 use std::{collections::BTreeMap, net::TcpStream, time::Duration};
 
 fn person(i: u64) -> Account {
@@ -171,6 +171,10 @@ fn a_server_runs_several_worlds() {
     let look = |world: &str| ask(ADDRESS, &format!("{world} look {}", cat.session.me));
     assert!(!look("@2").contains("FAILED"), "{}", look("@2"));
     assert!(ask(ADDRESS, "@7 look").contains("there is no world 7"));
+    // As a page, too.
+    let page = open(ADDRESS, &format!("/why/@2/{}", cat.session.me));
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("nothing was noted about"), "{page}");
+    assert!(open(ADDRESS, "/why/@7").contains("there is no world 7"));
 
     // Whoever left makes room, and finds the way back.
     drop(bob);

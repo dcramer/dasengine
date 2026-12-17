@@ -46,6 +46,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Trees, bushes, ferns, stones, grass | `parts/plants` | Farreach |
 | Clouds, rain, wind | `parts/weather` | Farreach |
 | Animals in herds | `parts/herds` | Farreach |
+| People with a daily routine | `parts/residents` | Farreach |
 
 Each begins with a page about what it needs and what you call in each tick. Read it with `cargo doc --open -p das_movement`, or at the top of its `src/lib.rs`. Most need three things:
 
@@ -153,6 +154,29 @@ and this in `show`:
 ```rust games/farreach/client/src/lib.rs
 self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
 ```
+
+## People with a daily routine
+
+`das_residents` moves people through their day. A text says who is where at which hour:
+
+```text games/farreach/shared/story/farreach.routines
+routine 2 fitter spread 15
+  7:00 at bench or stores
+  12:00 at rest
+```
+
+1. Give the place a `Walkable`, so that `das_paths` finds the way. This also works on a ship or a station that players build and break.
+2. Put a `Post` wherever there is something to do. Its spot says where to stand and which way to look. Give it an `owner` if it is somebody's own bed.
+3. Give people a `Resident` with the number of their routine, next to a `Spot`, a `Walker` and `Legs`.
+4. In every tick, find ways, let everyone live, and walk. You say what hour it is:
+
+```rust games/farreach/server/src/crew.rs
+das_paths::plan(world);
+let wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
+walk_all(world, &wishes, seconds);
+```
+
+The browser reads `Doing` to show what somebody is busy with. Where no player is near, people still get everywhere in time, but do not walk step by step. If somebody has to do something else, such as talk or flee, call `call_away`. `cargo das look why e45` says where they are going, and what is in their way.
 
 ## Animals to ride
 

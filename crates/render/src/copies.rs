@@ -6,6 +6,7 @@
 use crate::{
     MeshId,
     lamps::{place_stamp, stirred},
+    volume::Block,
 };
 use das_math::{Quat, Vec3};
 use std::sync::Arc;
@@ -55,6 +56,19 @@ pub struct CopyKind {
     /// How far the wind moves it, from 0 to 1. The weights of its points say which parts bend: the first how much, and
     /// the second when.
     pub sways: f32,
+    /// What light bounces off, but nobody sees. Without any, light goes through these copies as if they were not there.
+    pub rough: Vec<RoughPart>,
+}
+
+/// A box that a copy is roughly like, at size 1, from its foot.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RoughPart {
+    pub middle: Vec3,
+    pub size: Vec3,
+    /// As the eye sees it. The tint of a copy goes over it.
+    pub color: Vec3,
+    /// What part of the light that goes right through it is stopped, from 0 to 1. A crown of leaves stops about half.
+    pub stops: f32,
 }
 
 /// Copies that stand together in one place.
@@ -200,6 +214,35 @@ pub(crate) fn stamp(copies: &Copies, eye: das_math::DVec3, knows: &dyn Fn(MeshId
         z << 32 | w,
     ];
     parts.into_iter().fold(copies.id, stirred)
+}
+
+/// Lists with something that light bounces off, of which a part may be in a box around `middle`.
+pub(crate) fn rough_lists(all: &[Copies], middle: Vec3, half: Vec3) -> impl Iterator<Item = &Copies> {
+    all.iter().filter(move |copies| {
+        let rough = copies.kinds.iter().filter(|kind| !kind.rough.is_empty());
+        let widest = rough.map(|kind| kind.reach).fold(0.0, f32::max);
+        let apart = (copies.at - middle).abs() - half;
+        let reach = copies.reach + widest * 4.0;
+        widest > 0.0 && apart.x < reach && apart.y < reach && apart.z < reach
+    })
+}
+
+/// What light bounces off in one list, from the eye.
+pub(crate) fn rough_blocks(copies: &Copies) -> impl Iterator<Item = Block> {
+    copies.list.iter().flat_map(move |copy| {
+        let turn = copies.turn * copy.turn();
+        let foot = copies.at + copies.turn.turn(copy.at);
+        let tint = Vec3::from_array(copy.tint.map(|part| f32::from(part) / 255.0));
+        let parts = copies.kinds.get(usize::from(copy.kind)).map_or(&[][..], |kind| &kind.rough);
+        parts.iter().map(move |part| Block {
+            at: foot + turn.turn(part.middle * copy.size),
+            turn,
+            size: part.size * copy.size,
+            color: Vec3::new(part.color.x * tint.x, part.color.y * tint.y, part.color.z * tint.z),
+            glow: 0.0,
+            stops: part.stops,
+        })
+    })
 }
 
 /// Adds everything that is seen to the long list, all copies of one mesh together. `first_item` is where the first of

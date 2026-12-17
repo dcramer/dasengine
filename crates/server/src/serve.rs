@@ -296,6 +296,34 @@ impl Worlds {
         let door = door.ok_or_else(|| format!("FAILED there is no world {number}\n{}", hall.describe()))?;
         Ok((door, rest.to_owned()))
     }
+
+    /// Waits for the world's answer.
+    fn command(&self, command: &str) -> String {
+        let (door, command) = match self.door_for(command) {
+            Ok(found) => found,
+            Err(answer) => return answer,
+        };
+        let (send, receive) = channel();
+        let _ = door.send(Arrival::Command(command, send));
+        let answer = receive.recv_timeout(Duration::from_secs(60));
+        answer.unwrap_or("FAILED the world did not answer".to_owned())
+    }
+}
+
+/// `look why` for people, as a page. After `/why` comes a world, as in `/@2`, then something in it, then a topic.
+fn why_page(worlds: &Worlds, path: &str) -> String {
+    let mut words: Vec<&str> = path.split('/').filter(|word| !word.is_empty()).collect();
+    let known = |c: char| c.is_ascii_alphanumeric() || "-_.@".contains(c);
+    if words.iter().any(|word| !word.chars().all(known)) {
+        words.clear();
+    }
+    let world = words.first().filter(|word| word.starts_with('@')).map_or("@1", |word| *word).to_owned();
+    words.retain(|word| !word.starts_with('@'));
+    let mut parts = vec![worlds.command(&format!("{world} look why {}", words.join(" ")))];
+    if let Some(who) = words.first() {
+        parts.push(worlds.command(&format!("{world} look {who}")));
+    }
+    crate::why::page(&world, &words, &parts)
 }
 
 /// Runs one more world on a thread of its own.
@@ -752,15 +780,7 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             }
             let mut body = vec![0; request.length];
             reader.read_exact(&mut body)?;
-            let words = worlds.door_for(&String::from_utf8_lossy(&body)).map_or_else(
-                |answer| answer,
-                |(door, command)| {
-                    let (send, receive) = channel();
-                    let _ = door.send(Arrival::Command(command, send));
-                    let answer = receive.recv_timeout(Duration::from_secs(60));
-                    answer.unwrap_or("FAILED the world did not answer".to_owned())
-                },
-            );
+            let words = worlds.command(&String::from_utf8_lossy(&body));
             answer(reader.get_mut(), "200 OK", "text/plain; charset=utf-8", words.as_bytes())?;
             continue;
         }
@@ -780,6 +800,16 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             );
             let status = if saved { "200 OK" } else { "404 Not Found" };
             answer(reader.get_mut(), status, "text/plain", b"")?;
+            continue;
+        }
+        if settings.tools
+            && let Some(path) =
+                request.path.strip_prefix("/why").filter(|rest| rest.is_empty() || rest.starts_with('/'))
+        {
+            let page = why_page(worlds, path);
+            // Names of people are in it. It has no scripts, so nothing in it may run either.
+            let more = "Cache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n";
+            send(reader.get_mut(), "200 OK", "text/html; charset=utf-8", more, page.as_bytes())?;
             continue;
         }
         if request.path == "/play" {

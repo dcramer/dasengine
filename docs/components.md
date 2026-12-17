@@ -159,7 +159,7 @@ Senses, decisions, daily routines and path finding.
 
 - **Character:** legible. Any creature can say what it is doing and why.
 - **Approach:** a tree of states with scores for needs, all as data. Residents are records first and bodies second, so thousands can exist while few are fully active. Places offer things to do.
-- **First:** bots with basic paths that can move and fight, then bots that play a full match, then helpers that follow a leader's orders. Paths update when buildings appear or fall. **Later:** daily routines, crowds, changing terrain.
+- **First:** bots with basic paths that can move and fight, then bots that play a full match, then helpers that follow a leader's orders. Paths update when buildings appear or fall. **Done:** daily routines. **Later:** crowds, changing terrain.
 
 ## Play
 

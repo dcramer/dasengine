@@ -21,7 +21,7 @@ use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock, Star,
     SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
-    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner},
+    tale::{Bench, Crew, ITEMS, Keeper, Order, STORY, asks, near, partner},
     why,
 };
 use std::fmt::Write as _;
@@ -337,7 +337,8 @@ fn people(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) 
     let others = session.seen::<Pilot>(eye, now).filter(|(who, ..)| *who != session.me);
     let others = others.map(|(who, _, at, turn)| (who, at, turn));
     let keepers = session.seen::<Keeper>(eye, now).map(|(who, _, at, turn)| (who, at, turn));
-    for (who, at, turn) in others.chain(keepers) {
+    let crew = session.seen::<Crew>(eye, now).map(|(who, _, at, turn)| (who, at, turn));
+    for (who, at, turn) in others.chain(keepers).chain(crew) {
         let walker = session.world.get_or_default::<Walker>(who);
         let head = turn * Quat::around(Vec3::X, walker.pitch * 0.5);
         let up = turn.turn(Vec3::new(0.0, Legs::default().eyes - 0.05, 0.0));

@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The people of Red Dead Redemption 2 and Kingdom Come: Deliverance"
+measure = "residents who are where their routine says, in a town that nobody watches and in one that somebody walks through"
+target = "every one that can get there"
+latest = "all 24 of 24 through a whole day, seen and unseen (test)"
+
+[promises]
+repeatable = ["the_same_town_lives_the_same_day"]
+correct = ["everyone_is_where_their_routine_says", "nobody_shares_a_post_and_owners_keep_theirs", "whoever_was_called_away_goes_back"]
+survives_bad_input = ["a_post_that_goes_or_cannot_be_reached_is_left_for_another"]
+explains_itself = ["mistakes_in_the_text_are_explained", "a_post_that_goes_or_cannot_be_reached_is_left_for_another"]
+budget = []
+bends = ["everyone_is_where_their_routine_says"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"

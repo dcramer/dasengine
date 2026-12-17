@@ -1,6 +1,6 @@
 //! Imported models on their way in: from the first bytes of a file until all of it is there.
 
-use crate::{CopyKind, MeshId, Renderer};
+use crate::{CopyKind, MeshId, Renderer, RoughPart};
 use das_asset::{Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, Size, Take};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
 
@@ -173,7 +173,14 @@ impl Pack {
                 out.push((*mesh, until));
             }
         }
-        (!out.is_empty()).then_some(CopyKind { levels: out, reach, casts: true, sways: 0.0 })
+        // Nobody has looked at its skins, so it is as bright as most stone and bark. A tint goes over that.
+        let rough = vec![RoughPart {
+            middle: (shape.low + shape.high) * 0.5,
+            size: (shape.high - shape.low) * 0.8,
+            color: das_math::Vec3::new(0.45, 0.45, 0.45),
+            stops: 0.6,
+        }];
+        (!out.is_empty()).then_some(CopyKind { levels: out, reach, casts: true, sways: 0.0, rough })
     }
 
     /// The level for something at a distance, for [`Body`](crate::Body).

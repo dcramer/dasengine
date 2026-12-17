@@ -1,0 +1,18 @@
+// What the crew of a station does all day. The numbers are kept in saved worlds, so do not change them later.
+post 1 stores
+post 2 lookout
+post 3 bench
+post 4 rest
+
+routine 1 loader spread 15
+  6:00 at stores every 30
+  12:00 at rest
+  13:00 at stores or lookout every 30
+  20:00 at rest
+
+routine 2 fitter spread 15
+  7:00 at bench or stores
+  12:00 at rest
+  13:00 at bench or stores
+  18:00 at lookout every 40
+  22:00 at rest

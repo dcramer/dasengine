@@ -40,7 +40,13 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
             }
             let id = das_render::MeshId::made(form * 8 + u32::from(level));
             renderer.replace_mesh(id, &mesh);
-            kinds.push(CopyKind { levels: vec![(id, 1e6)], reach: mesh.reach, casts: true, sways: 1.0 });
+            kinds.push(CopyKind {
+                levels: vec![(id, 1e6)],
+                reach: mesh.reach,
+                casts: true,
+                sways: 1.0,
+                rough: Vec::new(),
+            });
         }
     }
     println!("{:.1} m tall and {:.1} m across", high, wide * 2.0);

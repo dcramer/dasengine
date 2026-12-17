@@ -1684,7 +1684,7 @@ impl Renderer {
         let (places, jobs) = self.lamps.plan(&lights, &things, &woods, scene.eye.at);
         let rough = self.rough_things(scene);
         let solid = things.iter().filter(|thing| !thing.clear).chain(&rough);
-        let refill = self.volume.follow(scene.eye.at, solid, self.picture);
+        let refill = self.volume.follow(scene.eye.at, solid, &scene.copies, self.picture);
         if let Some(refill) = &refill {
             self.fill_volume(refill);
         }

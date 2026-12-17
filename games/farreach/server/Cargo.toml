@@ -18,8 +18,10 @@ das_machines.workspace = true
 das_math.workspace = true
 das_movement.workspace = true
 das_net.workspace = true
+das_paths.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
+das_residents.workspace = true
 das_server.workspace = true
 das_stories.workspace = true
 farreach_shared = { path = "../shared" }

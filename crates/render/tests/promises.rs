@@ -4,7 +4,7 @@ use das_asset as skins;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_render::{
     Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, Gpu, Item, Light, Mesh, MeshId, MeshPoint,
-    Pack, Packed, Picture, Puff, Rain, Renderer, Rough, Scene, Sea, wait,
+    Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
 };
 use std::sync::Arc;
 
@@ -259,6 +259,33 @@ fn right_walls(rooms: &[(f32, Option<Vec3>)]) -> Vec<[u8; 3]> {
 fn light_bounces_off_what_a_body_is_roughly_made_of() {
     let looks = right_walls(&[(0.0, Some(RED)), (0.0, None), (0.0, Some(GREEN))]);
     assert!(is_red(looks[0]) && !is_red(looks[1]) && !is_red(looks[2]), "{looks:?}");
+}
+
+/// And off copies, such as trees, whose tint counts. A crown with gaps sends less of it.
+#[test]
+fn light_bounces_off_copies() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut look = |tint: Vec3, stops: f32| {
+        let white = Vec3::new(1.0, 1.0, 1.0);
+        let part = RoughPart { middle: Vec3::Y, size: Vec3::new(0.15, 2.0, 4.0), color: white, stops };
+        let kind = CopyKind { reach: 2.5, rough: vec![part], ..CopyKind::default() };
+        let list = vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 2.0, tint)];
+        let copies = Copies {
+            id: 5,
+            at: Vec3::new(-2.0, -2.0, -4.0),
+            turn: Quat::NONE,
+            reach: 0.0,
+            kinds: Arc::new(vec![kind]),
+            list: Arc::new(list),
+        };
+        let scene = Scene { copies: vec![copies], ..room(0.0) };
+        renderer.draw_picture(&scene, 90).unwrap().pixel(150, 45)
+    };
+    let (red, green, gaps) = (look(RED, 1.0), look(GREEN, 1.0), look(GREEN, 0.3));
+    println!("red {red:?}, green {green:?}, green with gaps {gaps:?}");
+    assert!(is_red(red) && !is_red(green));
+    assert!(gaps[1] < green[1] && gaps[1] > 5);
 }
 
 /// The points that know the light stand in a grid. Nobody may see where.
@@ -642,7 +669,7 @@ fn a_copy_looks_like_a_body_in_the_same_spot() {
             at: list_at + Vec3::new(0.0, 0.0, -far),
             turn: list_turn,
             reach: 6.0,
-            kinds: Arc::new(vec![CopyKind { levels, reach: 1.4, casts: true, sways: 0.0 }]),
+            kinds: Arc::new(vec![CopyKind { levels, reach: 1.4, casts: true, ..CopyKind::default() }]),
             list: Arc::new(list),
         };
         Scene { copies: vec![copies], ..base.clone() }
@@ -890,7 +917,7 @@ fn one_sees_and_the_sun_shines_through_holes_and_what_glows_shines_in_the_dark()
                 at: Vec3::new(0.0, 0.0, -4.5),
                 turn: Quat::NONE,
                 reach: 2.0,
-                kinds: Arc::new(vec![CopyKind { levels, reach: 1.5, casts: true, sways: 0.0 }]),
+                kinds: Arc::new(vec![CopyKind { levels, reach: 1.5, casts: true, ..CopyKind::default() }]),
                 list: Arc::new(vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 1.0, white)]),
             });
         }

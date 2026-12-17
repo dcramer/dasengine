@@ -1,6 +1,7 @@
 //! What is true in Farreach.
 
 pub mod animals;
+mod crew;
 mod keeper;
 mod orders;
 mod ships;
@@ -303,6 +304,7 @@ impl Rules for FarreachRules {
     type Game = Farreach;
 
     fn start(world: &mut World) {
+        das_paths::register(world);
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
             let kind = world.spawn((kind.part_kind(number), Everywhere {}));
             if let Some(arm) = kinds::arm_kind(number) {
@@ -329,6 +331,7 @@ impl Rules for FarreachRules {
             crate_at(world, station, DVec3::new(x, 1.0, z), 1.0);
         }
         keeper::settle(world, station);
+        crew::settle(world, station);
         rocks(world, space, if ember { 31 } else { 12 });
         for what in if ember { &EMBER } else { &PLANETS } {
             planet(world, space, what, light);
@@ -376,6 +379,7 @@ impl Rules for FarreachRules {
     fn tick(world: &mut World, seconds: f32) {
         orders::carry_out(world);
         keeper::live(world);
+        crew::work(world, seconds);
         stars::jump(world, seconds);
         ships::rest(world, seconds);
         das_weather::pass(world, seconds);

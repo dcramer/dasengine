@@ -12,6 +12,9 @@ component! {
     /// Somebody to talk with.
     pub struct Keeper: nearby {}
 
+    /// Somebody who works on a station. What they do is in `das_residents::Doing`.
+    pub struct Crew: nearby {}
+
     /// Things can be made next to it.
     pub struct Bench: nearby {}
 }
@@ -25,6 +28,12 @@ pub static ITEMS: LazyLock<Catalog> = LazyLock::new(|| {
 pub static STORY: LazyLock<Story> = LazyLock::new(|| {
     let text = include_str!("../story/farreach.story");
     Story::read(text).unwrap_or_else(|problem| panic!("story/farreach.story: {problem}"))
+});
+
+/// What the crew does at which hour.
+pub static ROUTINES: LazyLock<das_residents::Book> = LazyLock::new(|| {
+    let text = include_str!("../story/farreach.routines");
+    das_residents::Book::read(text).unwrap_or_else(|problem| panic!("story/farreach.routines: {problem}"))
 });
 
 /// Values that bonuses change.
@@ -95,6 +104,8 @@ pub fn register(world: &mut World) {
     das_stories::register(world);
     world.register::<Keeper>();
     world.register::<Bench>();
+    world.register::<Crew>();
+    das_residents::register(world);
 }
 
 /// How far an arm reaches to a keeper or a bench, in metres.

@@ -3,8 +3,8 @@
 use crate::{MatterLook, looks::ImportLook};
 use das_ground::{Exposed, FORMS, Fallen, Field, Fit, Located, Recipe, Shell, Stroke3, TILE};
 use das_math::{DVec3, Quat, Random, Vec3, acos, cos, mixed};
-use das_plants::{Blades, LEVELS, Plant, Shape, Size};
-use das_render::{Copied, Copies, CopyKind, MeshId, Pack, Packed, Scene};
+use das_plants::{Blades, Kind, LEVELS, Plant, Shape, Size};
+use das_render::{Copied, Copies, CopyKind, MeshId, Pack, Packed, RoughPart, Scene};
 use std::{collections::BTreeMap, sync::Arc};
 
 /// Squares of trees that are worked out for one picture.
@@ -191,18 +191,24 @@ impl Woods {
                     kinds.extend((0..FORMS).map(|_| CopyKind::default()));
                     continue;
                 };
+                let size = Size { tall: growth.tall, trunk: growth.trunk };
                 for form in 0..FORMS {
                     let mut levels = Vec::new();
                     for level in 0..LEVELS {
                         let mesh = number();
-                        let size = Size { tall: growth.tall, trunk: growth.trunk };
                         woods.to_order.push((mesh, crate::bytes::plant_order(plant, size, form, level)));
                         woods.meshes.push(mesh);
                         levels.push((mesh, ends[usize::from(level)].min(FURTHEST)));
                     }
                     let reach = growth.tall * (1.0 + plant.crown) + growth.trunk;
                     let sways = if growth.trunk > growth.tall * 0.3 { 0.0 } else { 1.0 };
-                    kinds.push(CopyKind { levels, reach, casts: true, sways });
+                    kinds.push(CopyKind {
+                        levels,
+                        reach,
+                        casts: true,
+                        sways,
+                        rough: rough_plant(plant, size),
+                    });
                 }
             }
             class.fits = vec![None; kinds.len()];
@@ -320,7 +326,12 @@ impl Woods {
         for (key, fine) in show {
             let Some(meadow) = self.meadows.get(&key) else { continue };
             let Some(mesh) = meadow.mesh else { continue };
-            let kind = CopyKind { levels: vec![(mesh, 1e6)], reach: meadow.reach, casts: false, sways: 1.0 };
+            let kind = CopyKind {
+                levels: vec![(mesh, 1e6)],
+                reach: meadow.reach,
+                sways: 1.0,
+                ..CopyKind::default()
+            };
             let place = (u64::from(key.2 as u32) << 32) | u64::from(key.3 as u32);
             scene.copies.push(Copies {
                 id: mixed(
@@ -534,6 +545,33 @@ impl Class {
             self.squares.retain(|_, square| from.picture.wrapping_sub(square.used) <= crate::PATIENCE * 4);
         }
         missing
+    }
+}
+
+/// What light bounces off in a plant: its trunk, and its crown with gaps for light from above.
+fn rough_plant(plant: &Plant, size: Size) -> Vec<RoughPart> {
+    let part = |from: f32, to: f32, wide: f32, color: Vec3, stops: f32| RoughPart {
+        middle: Vec3::Y * ((from + to) * 0.5),
+        size: Vec3::new(wide, to - from, wide),
+        color,
+        stops,
+    };
+    let (tall, start, wide) = (size.tall, size.tall * plant.start, size.tall * plant.crown * 2.0);
+    let leaves = (plant.full * 0.45).min(0.8);
+    match plant.kind {
+        // A box around a cone would be much too large at the top.
+        Kind::Pine => vec![
+            part(0.0, tall * 0.8, size.trunk * 2.0, plant.bark, 1.0),
+            part(start, start + (tall - start) * 0.4, wide * 0.7, plant.leaves, leaves),
+            part(start + (tall - start) * 0.4, tall * 0.9, wide * 0.4, plant.leaves, leaves),
+        ],
+        Kind::Tree => vec![
+            part(0.0, start + (tall - start) * 0.5, size.trunk * 2.0, plant.bark, 1.0),
+            part(start, tall, wide * 0.8, plant.leaves, leaves),
+        ],
+        Kind::Bush => vec![part(0.0, tall, wide * 0.8, plant.leaves, leaves)],
+        Kind::Fern => Vec::new(),
+        Kind::Stone => vec![part(-size.trunk * 0.5, tall * 0.85, size.trunk * 1.6, plant.bark, 1.0)],
     }
 }
 

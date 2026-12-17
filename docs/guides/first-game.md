@@ -179,5 +179,5 @@ cargo das browser sky_race try '' '' 'click; down KeyW; wait 2; shot a'
 |---|---|
 | Something does not appear | `cargo das look with Orb`. Is it there, and in the same place as the player? Is its component registered, and `nearby`? |
 | It was right a moment ago | `cargo das time pause`, then `time back 5`, then `look` |
-| A bot does something odd | `cargo das look why e12` |
+| A bot does something odd | `cargo das look why e12`, or open `localhost:7000/why` |
 | It feels late | It waits for the server. [Who knows what](who-knows-what.md) says what the browser may guess |

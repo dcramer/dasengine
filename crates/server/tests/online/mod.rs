@@ -137,9 +137,23 @@ impl Online {
 }
 
 pub fn ask(address: &str, command: &str) -> String {
-    let mut stream = TcpStream::connect(address).unwrap();
     let length = command.len();
-    write!(stream, "POST /command HTTP/1.1\r\nHost: {address}\r\nX-Das-Tool: 1\r\nContent-Length: {length}\r\n\r\n{command}").unwrap();
+    request(
+        address,
+        &format!(
+            "POST /command HTTP/1.1\r\nHost: {address}\r\nX-Das-Tool: 1\r\nContent-Length: {length}\r\n\r\n{command}"
+        ),
+    )
+}
+
+/// What a browser gets for a path.
+pub fn open(address: &str, path: &str) -> String {
+    request(address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\n\r\n"))
+}
+
+fn request(address: &str, text: &str) -> String {
+    let mut stream = TcpStream::connect(address).unwrap();
+    stream.write_all(text.as_bytes()).unwrap();
     stream.set_read_timeout(Some(Duration::from_millis(1500))).unwrap();
     let mut answer = Vec::new();
     // The connection stays open, so this ends when nothing more comes.

@@ -6,9 +6,13 @@ use das_game::new_world;
 use das_machines::{Machine, Machines, Part, prepare};
 use das_math::{DVec3, Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
+use das_residents::Doing;
 use das_server::{Host, link};
 use farreach_server::{FarreachRules, skiff, station};
-use farreach_shared::{Farreach, Input, Pilot, button, fly, kinds};
+use farreach_shared::{
+    Farreach, Input, Pilot, button, fly, kinds,
+    tale::{Crew, ROUTINES},
+};
 
 fn ship_of(world: &World) -> Entity {
     world.view::<(&Machine, &Driven)>().map(|(ship, _)| ship).next().expect("there is a ship")
@@ -56,7 +60,9 @@ fn nothing_moves_until_somebody_does() {
     (0..60).for_each(|_| host.step());
     // By entity: the order of a view changes when something gets a component.
     let spots = |world: &World| -> std::collections::BTreeMap<Entity, Spot> {
-        world.view::<&Spot>().map(|(who, spot)| (who, *spot)).collect()
+        // The crew has work to do.
+        let still = world.view::<&Spot>().filter(|(who, _)| !world.has::<Crew>(*who));
+        still.map(|(who, spot)| (who, *spot)).collect()
     };
     let before = spots(&host.world);
     (0..600).for_each(|_| host.step());
@@ -201,4 +207,31 @@ fn a_player_builds_a_lift_and_rides_it() {
     let far = das_machines::reach_of(world, arm).unwrap();
     assert!((far - 3.0).abs() < 0.03, "it is {far} m out");
     assert_eq!(world.get::<Spot>(rider).unwrap().place, head, "the rider fell off");
+}
+
+/// A day on the station takes 24 minutes. Everyone gets to their posts, and nobody falls off.
+#[test]
+fn the_crew_gets_to_its_posts() {
+    let mut host = Host::<FarreachRules>::new();
+    let crew: Vec<Entity> = host.world.view::<&Crew>().map(|(who, _)| who).collect();
+    let mut done = std::collections::BTreeSet::new();
+    let (mut there, mut all) = (0, 0);
+    // From 8:00 until 21:00.
+    for tick in 0..13 * 60 * 60 {
+        host.step();
+        if tick % 60 != 0 || tick < 40 * 60 {
+            continue;
+        }
+        for who in &crew {
+            let kind = host.world.get_or_default::<Doing>(*who).kind;
+            let spot = host.world.get::<Spot>(*who).unwrap();
+            assert!((spot.at.y - 0.5).abs() < 0.3, "{who} is at {:?}", spot.at);
+            done.insert(ROUTINES.called(kind).to_owned());
+            (there, all) = (there + usize::from(kind > 0), all + 1);
+        }
+    }
+    let share = there as f32 / all as f32;
+    println!("at a post for {:.0}% of the day: {done:?}", share * 100.0);
+    assert!(["stores", "lookout", "bench", "rest"].iter().all(|name| done.contains(*name)), "{done:?}");
+    assert!(share > 0.6, "{share}");
 }
