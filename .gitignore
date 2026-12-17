@@ -5,3 +5,4 @@
 node_modules
 /.tools
 /worlds
+/reviews/*.said

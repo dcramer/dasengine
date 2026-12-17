@@ -59,6 +59,11 @@ pub fn check(root: &Path) -> Problems {
     problems
 }
 
+/// Whether a test notices one of them.
+pub fn is_noticed(root: &Path, package: &str, fault: &str, known: &str) -> bool {
+    matches!(plant(root, package, fault, Some(known)), Outcome::Noticed(_))
+}
+
 fn save(root: &Path, known: &BTreeMap<String, String>, problems: &mut Problems) {
     let lines: String = known.iter().map(|(fault, test)| format!("{fault}: {test}\n")).collect();
     if let Err(error) = fs::write(root.join(KNOWN), lines) {

@@ -15,6 +15,7 @@ use std::fmt::Write;
 pub const HELP: &str = "\
 look                              what there is: how many of each kind, and every place
 look e12                          every field of one thing
+look me                           the player who came last. 'me' works wherever an id does
 look near e12 [metres]            what is around it, nearest first
 look with Walker [Lamp ...]       everything that has these components
 look why e12 [topic]              why it does what it does, now and before
@@ -501,7 +502,14 @@ impl Tools {
 
     /// Runs one command between two ticks. Errors start with "FAILED".
     pub fn command<R: Rules>(&mut self, host: &mut Host<R>, text: &str) -> String {
-        let words = words(text);
+        let mut words = words(text);
+        if let Some(me) = words.iter_mut().find(|word| *word == "me") {
+            let Some(player) = host.players().last() else {
+                return "FAILED nobody plays yet, so there is no 'me'. Open the game in a browser first"
+                    .to_owned();
+            };
+            *me = player.to_string();
+        }
         let result = match words.first().map(String::as_str) {
             Some("look") => {
                 let why = words.get(1).is_some_and(|word| word == "why");

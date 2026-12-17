@@ -6,6 +6,7 @@ mod layers;
 mod links;
 mod play;
 mod quotes;
+mod review;
 mod start;
 mod trust;
 
@@ -47,6 +48,8 @@ cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot h
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets
 cargo das check quick                   the same, but only tests of crates that changed, and no budgets
+cargo das review faster_ships            a page where a person judges a change: pictures, proof, and room for an answer.
+                                        before: take the pictures before you change anything. said: what they answered
 cargo das faults                        plant each deliberate bug and make sure a test notices";
 
 fn main() -> ExitCode {
@@ -85,6 +88,7 @@ fn main() -> ExitCode {
         Some("shot") => done(play::shot(&root(), port(), &args[1..])),
         Some("import") => done(play::import(&root(), &args[1..])),
         Some("hear") => done(play::hear(&root(), &args[1..])),
+        Some("review") => done(review::review(&root(), word(1, ""), word(2, ""))),
         Some("art") => done(play::art(&root(), &args[1..])),
         _ => {
             println!("{USE}");
@@ -223,15 +227,18 @@ fn changed(root: &Path) -> Vec<String> {
     let args = ["status", "--porcelain", "--untracked-files=all", "--no-renames"];
     let output = Command::new("git").args(args).current_dir(root).output().expect("git runs");
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    let crate_of = |line: &str| {
-        let path = root.join(line.get(3..)?.trim_matches('"'));
-        let folder = path.ancestors().skip(1).take_while(|folder| *folder != root);
-        let manifest = folder.map(|folder| folder.join("Cargo.toml")).find(|file| file.exists())?;
-        let text = std::fs::read_to_string(manifest).ok()?;
-        let name = text.lines().find_map(|line| line.strip_prefix("name = "))?;
-        Some(name.trim_matches('"').to_owned())
-    };
-    text.lines().filter_map(crate_of).collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+    let names = text.lines().filter_map(|line| crate_of(root, line.get(3..)?.trim_matches('"')));
+    names.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+/// The crate that a file of the project belongs to.
+fn crate_of(root: &Path, file: &str) -> Option<String> {
+    let path = root.join(file);
+    let folder = path.ancestors().skip(1).take_while(|folder| *folder != root);
+    let manifest = folder.map(|folder| folder.join("Cargo.toml")).find(|file| file.exists())?;
+    let text = std::fs::read_to_string(manifest).ok()?;
+    let name = text.lines().find_map(|line| line.strip_prefix("name = "))?;
+    Some(name.trim_matches('"').to_owned())
 }
 
 fn cargo(name: &str, args: &[&str], fix: &str) -> bool {

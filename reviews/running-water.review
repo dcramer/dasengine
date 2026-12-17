@@ -1,0 +1,11 @@
+title Water runs where people dig
+level play
+since ba311de
+ask Does the water look and move as you would expect when it breaks through the bank?
+ask Is it fun to blow a hole beside a river, or is it too slow, too fast or too tame?
+note A dam across a river does not make the river rise or run dry, and water does not run into caves.
+play farreach
+first edit me Spot.place=e155 Spot.at=262,670,-78
+take browser farreach water '' '' 'click; wait 1; tell edit me Spot.place=e155 Spot.at=262,670,-78; wait 9; press Equal; look 1430 80; wait 0.3; press Mouse0; wait 1.2; look 0 10; press Mouse0; wait 1.2; look 0 20; press Mouse0; wait 1.2; look 0 30; press Mouse0; wait 1.2; look 0 50; press Mouse0; wait 2; shot early; wait 15; shot late'
+picture water-early.png A second after the last of five charges beside the river
+picture water-late.png Fifteen seconds later it runs over the bank and down the meadow

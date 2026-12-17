@@ -50,7 +50,7 @@ The same commands can also be offered as an MCP server, a standard way to give t
 4. **Edit,** and read the result.
 5. **Check and test.** Seconds, not minutes.
 6. **Take pictures** only if the look changed.
-7. **Prove it.** One command runs everything the change needs and builds a review page.
+7. **Prove it.** `cargo das review <name>` runs what the change needs and builds a [review page](guides/reviews.md).
 8. **A second agent tries to break it.** It gets the request and the running game, but not the first agent's story.
 9. **A person decides,** if the change needs one.
 

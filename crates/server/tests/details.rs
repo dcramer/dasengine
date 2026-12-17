@@ -350,3 +350,18 @@ fn a_world_says_why_also_after_going_back() {
     (0..5).for_each(|_| plain.step());
     assert!(plain.world.noted().is_empty());
 }
+
+#[test]
+fn me_is_the_player_who_came_last() {
+    let mut h = Host::<MiniRules>::new().recorded();
+    let mut t = Tools::default();
+    assert!(cmd(&mut t, &mut h, "look me").contains("nobody plays yet"));
+    let _first = join(&mut h);
+    let _second = join(&mut h);
+    h.step();
+    let last = h.players().last().unwrap();
+    assert_eq!(h.players().count(), 2);
+    assert!(cmd(&mut t, &mut h, "look me").contains(&last.to_string()));
+    assert!(cmd(&mut t, &mut h, "edit me Spot.at=3,0,0").starts_with("ok edit 1"));
+    assert_eq!(h.world.get::<Spot>(last).unwrap().at.x, 3.0);
+}

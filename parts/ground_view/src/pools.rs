@@ -22,6 +22,9 @@ struct Point {
     starts: bool,
 }
 
+/// Metres. Water that is deeper has no front that runs over dry ground.
+const FRONT: f32 = 0.3;
+
 /// The surfaces of all lands, worked out again only when their water moved.
 #[derive(Default)]
 pub(crate) struct Pools(HashMap<Entity, (Weak<Shell>, Vec<Point>)>);
@@ -94,11 +97,15 @@ fn surface(shell: &Shell) -> Vec<Point> {
     open.retain(|key| !banks.contains_key(key));
     let corner = |(face, x, y): Column, own: f32| {
         let four = [(face, x - 1, y - 1), (face, x - 1, y), (face, x, y - 1), (face, x, y)];
-        let ends = four.iter().any(|key| open.contains(key));
-        let (mut sum, mut count) = (0.0, 0.0);
+        let (mut sum, mut count, mut deepest) = (0.0, 0.0, 0.0_f32);
         for (_, level, deep) in four.iter().filter_map(|key| wet.get(key)) {
-            sum += if ends { level - deep } else { *level };
+            sum += level;
             count += 1.0;
+            deepest = deepest.max(*deep);
+        }
+        // A thin sheet that runs on goes down to the ground at its front. Deep water does not end in a wedge.
+        if count > 0.0 && deepest < FRONT && four.iter().any(|key| open.contains(key)) {
+            sum -= deepest * count;
         }
         shell.pool_corner((face, x, y), if count > 0.0 { sum / count } else { own })
     };

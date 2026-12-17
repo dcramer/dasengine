@@ -11,6 +11,7 @@ For people and agents who build a game on the engine. Read the first one in orde
 | [Making models](making-models.md) | Make detailed models with Blender from short scripts |
 | [Looks and sound](looks-and-sound.md) | Bring in models, sounds and a page with menus |
 | [Run a server](run-a-server.md) | Put a game online, update it while people play, and keep its world |
+| [Let a person judge a change](reviews.md) | A page with pictures, proof and room for an answer |
 
 **Nothing is stable yet.** Names and formats still change. When they do, `cargo das check` fails in the games that use them, and says where. The code in these guides is quoted from the samples, and the check compares it with them.
 
