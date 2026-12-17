@@ -271,3 +271,45 @@ fn seen_from_agrees_with_places() {
     let me = *session.world.get::<Spot>(session.me).unwrap();
     assert!(seen_from(&session.world, &me, Entity::NONE).0.x > 1e8);
 }
+
+/// The server hangs up on whoever says nothing for 20 seconds. While somebody has paused it, a page has to go on saying
+/// that it is there, and plays on from the same moment afterwards.
+#[test]
+fn a_server_that_stands_still_is_waited_for() {
+    let mut host = Host::<Room<true>>::new();
+    let (mut player, server) = Player::new(0.03, 5);
+    host.connect(server);
+    player.end.to.send(player.session.hello()).unwrap();
+    let push = |_: &World, _: Entity| Input { push: Vec3::X };
+    let mut spoke = 0.0;
+    let mut longest = 0.0_f64;
+    let (mut me, mut before) = (Entity::NONE, 0);
+    for tick in 0..60 * 50 {
+        let now = f64::from(tick) / 60.0;
+        let paused = (5.0..45.0).contains(&now);
+        if !paused {
+            host.step();
+        }
+        for message in player.end.from.try_iter() {
+            if let Some(answer) = player.session.receive(&message, now).unwrap() {
+                let _ = player.end.to.try_send(answer);
+            }
+        }
+        if let Some(inputs) = player.session.act(now, push) {
+            assert!(player.end.to.try_send(inputs).is_ok(), "it says too much after {now} s");
+            longest = longest.max(now - spoke);
+            spoke = now;
+        }
+        if tick == 60 * 5 - 1 {
+            (me, before) = (player.session.me, player.session.world.tick);
+        }
+    }
+    println!("the longest silence was {longest:.2} s");
+    assert!(longest < 2.0 && 50.0 - spoke < 1.0, "{longest} s, and nothing after {spoke} s");
+    assert_eq!(player.session.me, me, "it did not have to join again");
+    assert!(
+        player.session.world.tick > before + 200,
+        "time goes on: {before}, {}",
+        player.session.world.tick
+    );
+}

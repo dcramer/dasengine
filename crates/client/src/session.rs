@@ -79,6 +79,8 @@ pub struct Session<G: Game> {
     /// Our time at the last picture, in ticks.
     pictured: f64,
     /// Our time at the last input, in ticks. It runs a little fast or slow to suit the server.
+    /// When inputs were last sent.
+    spoke: f64,
     input_time: f64,
     pace: f64,
 }
@@ -123,6 +125,7 @@ impl<G: Game> Session<G> {
             happening: Vec::new(),
             pictured: 0.0,
             input_time: 0.0,
+            spoke: 0.0,
             pace: 1.0,
         }
     }
@@ -373,7 +376,12 @@ impl<G: Game> Session<G> {
             });
             acted = true;
         }
-        acted.then(|| {
+        // A server that stands still, as when somebody has paused it, takes nothing. It gets the last ones again now and
+        // then, or it would think that nobody is here any more, and the whole world would have to come once more.
+        let again = now - self.spoke > Self::ticks(1.0) && !cfg!(fault = "a_page_that_waits_falls_silent");
+        let speaks = acted || (again && !self.inputs.is_empty());
+        self.spoke = if speaks { now } else { self.spoke };
+        speaks.then(|| {
             let count = self.inputs.len().min(MOST_INPUTS);
             let recent = self.inputs.iter().skip(self.inputs.len() - count);
             #[cfg(not(fault = "inputs_are_rounded_twice"))]
