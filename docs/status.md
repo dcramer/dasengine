@@ -10,6 +10,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 | **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, bots | `cargo das play lowlight` |
 | **Farreach** | Build a ship, fly it from a station to two planets, dig, fell trees, swim, weather, saving | `cargo das play farreach` |
 | **Gallery** | A hall to look at things in: mirrors, metal from smooth to rough, lamps, and every model made with Blender | `cargo das play gallery` |
+| **Valley** | Nature to look at and walk through: a meadow with grazing herds, a waterfall, a coast, a wood and mountains with snow, at every hour of the day. People see each other | `cargo das play valley` |
 | **Rooms** | Walk inside moving rooms, 500 bots | `cargo das play rooms` |
 | **Rounds** | What the first guide builds: Blank with a clock and a winner | `cargo das play rounds` |
 | **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it | `cargo das play blank` |

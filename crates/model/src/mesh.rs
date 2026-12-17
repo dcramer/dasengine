@@ -47,7 +47,7 @@ impl From<&Mesh> for Packed {
             put_point(&mut points, p.at, p.facing, [p.edge, 0.0], &paint);
         }
         let reach = mesh.points.iter().map(|p| p.at.length()).fold(0.0, f32::max);
-        Self { points, order: mesh.order.clone(), reach, levels: Vec::new() }
+        Self { points, order: mesh.order.clone(), reach, ..Self::default() }
     }
 }
 

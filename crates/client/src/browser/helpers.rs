@@ -4,7 +4,7 @@
 use super::{Fallible, SOUND, failed, listen, scope, tell_page};
 use crate::{View, page::Take};
 use das_model::{Model, layers::Materials};
-use das_render::{Level, MeshId, Packed, Renderer};
+use das_render::{Level, MeshId, Packed, RayShape, Renderer};
 use das_sound::Sound;
 use js_sys::{Array, Float32Array, Uint8Array, Uint32Array};
 use std::{cell::RefCell, collections::VecDeque, rc::Rc};
@@ -15,6 +15,8 @@ use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, Worker, WorkerOptions, W
 const MOST: usize = 4;
 /// Meshes that go to the graphics card after one picture, so that none of them waits for long.
 const AT_ONCE: usize = 3;
+/// The same for what is no mesh, which takes much less time.
+const FACTS_AT_ONCE: usize = 16;
 
 /// Runs in a helper: a model as text or an order as bytes in, a packed mesh out.
 pub fn help<V: View>() {
@@ -50,7 +52,10 @@ pub fn help<V: View>() {
                 let levels =
                     packed.levels.iter().flat_map(|level| [level.first, level.count, level.off.to_bits()]);
                 let levels = Uint32Array::from(&levels.collect::<Vec<_>>()[..]);
-                Array::of5(&work.get(0), &points, &order, &packed.reach.into(), &levels)
+                let answer = Array::of5(&work.get(0), &points, &order, &packed.reach.into(), &levels);
+                answer.push(&Uint8Array::from(&packed.facts[..]));
+                answer.push(&Uint32Array::from(&RayShape::of(&packed).to_words()[..]));
+                answer
             }
             Err(problem) => {
                 console::error_1(&failed(problem));
@@ -75,7 +80,7 @@ struct Desk {
     /// The game's own materials, as text.
     materials: String,
     idle: Vec<Worker>,
-    finished: VecDeque<(MeshId, Packed)>,
+    finished: VecDeque<(MeshId, Packed, RayShape)>,
 }
 
 impl Desk {
@@ -134,7 +139,7 @@ impl Helpers {
                 if answer.length() == 2 {
                     // The page plays it. It is of no use here.
                     tell_page(&Array::of3(&SOUND.into(), &answer.get(0), &answer.get(1)));
-                } else if answer.length() == 5 {
+                } else if answer.length() == 7 {
                     let levels = answer.get(4).unchecked_into::<Uint32Array>().to_vec();
                     let level = |[first, count, off]: &[u32; 3]| Level {
                         first: *first,
@@ -146,9 +151,11 @@ impl Helpers {
                         order: answer.get(2).unchecked_into::<Uint32Array>().to_vec(),
                         reach: answer.get(3).as_f64().unwrap_or(1.0) as f32,
                         levels: levels.as_chunks::<3>().0.iter().map(level).collect(),
+                        facts: answer.get(5).unchecked_into::<Uint8Array>().to_vec(),
                     };
+                    let shape = RayShape::from_words(&answer.get(6).unchecked_into::<Uint32Array>().to_vec());
                     let id = MeshId(answer.get(0).as_f64().unwrap_or_default() as u32);
-                    desk.finished.push_back((id, packed));
+                    desk.finished.push_back((id, packed, shape.unwrap_or_default()));
                 }
                 desk.idle.push(this.clone());
                 desk.hand_out();
@@ -167,10 +174,16 @@ impl Helpers {
 
     /// Hands over what is finished, but only a little after each picture.
     pub fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V) {
-        for _ in 0..AT_ONCE {
-            let Some((id, packed)) = self.desk.borrow_mut().finished.pop_front() else { return };
-            renderer.replace_mesh(id, &packed);
-            view.made(id);
+        let (mut meshes, mut facts) = (0, 0);
+        while meshes < AT_ONCE && facts < FACTS_AT_ONCE {
+            let Some((id, packed, shape)) = self.desk.borrow_mut().finished.pop_front() else { return };
+            if packed.facts.is_empty() {
+                renderer.replace_shaped(id, &packed, shape);
+                meshes += 1;
+            } else {
+                facts += 1;
+            }
+            view.made(id, &packed);
         }
     }
 }

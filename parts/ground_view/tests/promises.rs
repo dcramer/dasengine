@@ -2,7 +2,7 @@
 
 use das_asset::{Contents, Outline, POINT_BYTES, Paint, Part, put_point, write};
 use das_entity::{Entity, World};
-use das_ground::{Lands, Recipe, Shell, dig, fill, prepare, register};
+use das_ground::{Lands, Recipe, Shell, dig, fell, fill, prepare, register};
 use das_ground_view::{GroundView, MatterLook, Order, help, surface};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_physics::Ground;
@@ -98,8 +98,9 @@ impl Show {
             assert!(self.meshes.contains_key(&body.mesh), "a piece is drawn without its mesh");
         }
         for (id, order) in &scene.orders {
-            assert!(self.meshes.insert(*id, help(order).unwrap()).is_none(), "{id:?} is used twice");
-            self.view.made(*id);
+            let made = help(order).unwrap();
+            self.view.made(*id, &made);
+            assert!(self.meshes.insert(*id, made).is_none(), "{id:?} is used twice");
         }
         self.scene = scene;
     }
@@ -517,6 +518,58 @@ import 7 log
     assert!(stones > 10 && logs > 10, "{stones} stones and {logs} logs");
 }
 
+/// The fifth surface of a land counts as much as the first, wherever there is much of it.
+#[test]
+fn every_piece_of_ground_wears_what_lies_on_it() {
+    let text = "radius 500\nseed 4\nhills scale 300 height 24 rough 0.4\nmatter 1\nmatter 2 height -100 -60\n\
+        matter 3 height -100 -60\nmatter 4 height -100 -60\nmatter 5 slope 0 80\n\
+        look 1 surface rock\nlook 2 surface soil\nlook 3 surface sand\nlook 4 surface grass\nlook 5 surface snow\n";
+    let mut show = Show::new(text);
+    *show.view.looks(0) = das_ground_view::Looks::read(text).unwrap().1;
+    show.settle();
+    let (mut points, mut snow) = (0, 0.0);
+    for body in &show.scene.bodies {
+        for point in show.meshes[&body.mesh].points.chunks(40) {
+            let (surfaces, shares) = (&point[32..36], &point[36..40]);
+            let all: u32 = shares.iter().map(|share| u32::from(*share)).sum();
+            assert!((250..=260).contains(&all), "a point has {all} of 255 of any surface: {surfaces:?}");
+            let own = surfaces.iter().zip(shares).filter(|(surface, _)| **surface == 15);
+            snow += own.map(|(_, share)| f32::from(*share) / 255.0).sum::<f32>();
+            points += 1;
+        }
+    }
+    let part = snow / points as f32;
+    println!("{points} points, {:.0}% snow", part * 100.0);
+    assert!(part > 0.8, "only {part} of it is snow");
+}
+
+/// Another thread finds what grows, and it does not know what people did there.
+#[test]
+fn a_tree_that_was_felled_before_somebody_came_is_not_there() {
+    let on = {
+        let bare = Show::new(GREEN).shell();
+        bare.nearest_grown(bare.first_surface(DVec3::new(60.0, 500.0, 30.0)), 80.0).expect("trees").foot
+    };
+    let seen = |felled: bool| {
+        let mut show = Show::new(GREEN);
+        *show.view.looks(0) = das_ground_view::Looks::read(GREEN).unwrap().1;
+        if felled {
+            assert!(fell(&mut show.world, show.land, on, 1.0).unwrap().is_some());
+            show.tick();
+        }
+        show.eye = on + on.narrow().direction_or(Vec3::Y).wide() * 1.7;
+        (0..300).for_each(|_| {
+            show.picture();
+        });
+        let foot = (on - show.eye).narrow();
+        let all = show.scene.copies.iter().filter(|copies| copies.kinds.iter().any(|kind| kind.casts));
+        let feet = all.flat_map(|c| c.list.iter().map(|copy| c.at + c.turn.turn(copy.at)));
+        feet.map(|at| at.distance(foot)).fold(f32::MAX, f32::min)
+    };
+    let (before, after) = (seen(false), seen(true));
+    assert!(before < 0.6 && after > 0.6, "{before} m away before, {after} m after");
+}
+
 #[test]
 fn woods_go_away_when_nobody_is_there() {
     let mut show = green();
@@ -655,14 +708,15 @@ fn damaged_orders_for_plants_and_grass_end_in_an_error_or_a_mesh() {
         let (mut scene, eye) = (Scene::empty(NOWHERE), show.eye);
         show.view.show(&lands, |_| (eye, Quat::NONE), &mut scene);
         for (id, order) in scene.orders {
+            show.view.made(id, &help(&order).unwrap());
             orders.entry(order[0]).or_insert(order);
-            show.view.made(id);
         }
     }
-    assert_eq!(orders.len(), 3, "ground, plants and grass");
+    assert_eq!(orders.len(), 4, "ground, plants, grass, and what grows on a square");
     let mut random = Random::new(9);
     for (kind, order) in orders {
-        assert!(!help(&order).unwrap().order.is_empty(), "kind {kind}");
+        let made = help(&order).unwrap();
+        assert!(made.order.is_empty() != made.facts.is_empty(), "kind {kind}");
         for cut in (0..order.len()).step_by(3) {
             assert!(help(&order[..cut]).is_err(), "kind {kind} cut to {cut}");
         }

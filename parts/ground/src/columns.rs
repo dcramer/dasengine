@@ -301,6 +301,15 @@ impl Field {
         out
     }
 
+    /// How high the ground is above the zero level, straight above or below a point, before anyone dug. For searches over
+    /// a whole land. Where people walk, [`Shell::first_surface`](crate::Shell::first_surface) knows it to the last bit,
+    /// but the first question about a new area costs it a hundred times more.
+    pub fn height_at(&self, at: DVec3) -> f32 {
+        let finest =
+            if cfg!(fault = "quick_heights_leave_out_hills") { 200.0 } else { self.grid.cell as f32 };
+        self.heights(self.on_zero(at), &[Vec3::ZERO], finest)[0]
+    }
+
     /// Metres above the zero level, at points on it that are given from `origin`.
     pub(crate) fn heights(&self, origin: DVec3, points: &[Vec3], finest: f32) -> Vec<f32> {
         let craters: Vec<Vec<Crater>> =

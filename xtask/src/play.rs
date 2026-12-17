@@ -419,6 +419,12 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
         .map_err(|error| format!("cannot run PowerShell, which plays: {error}"))?;
     let said = String::from_utf8_lossy(&output.stdout).into_owned();
     said.lines().filter_map(|line| line.strip_prefix("told ")).for_each(|told| println!("{told}"));
+    for file in said.lines().filter_map(|line| line.strip_prefix("busy ")) {
+        let text = fs::read_to_string(here.join(file.trim())).map_err(|error| error.to_string())?;
+        if let Some(busy) = busy(&text)? {
+            println!("{busy}");
+        }
+    }
     for shot in said.lines().filter_map(|line| line.strip_prefix("shot ")) {
         let to = reports.join(format!("{name}-{}.png", shot.trim()));
         fs::copy(here.join(format!("{}.png", shot.trim())), &to).map_err(|error| error.to_string())?;
@@ -428,6 +434,29 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
         return Ok(());
     }
     Err(format!("the player got stuck: {}", String::from_utf8_lossy(&output.stderr).trim()))
+}
+
+/// What a browser's profile says that a thread of the page was busy with, the most first. `None` if it only waited.
+fn busy(profile: &str) -> Result<Option<String>, String> {
+    let all: serde_json::Value =
+        serde_json::from_str(profile).map_err(|error| format!("the profile: {error}"))?;
+    let nodes = all["result"]["profile"]["nodes"].as_array().ok_or("the browser sent no profile")?;
+    let mut times: std::collections::BTreeMap<String, u64> = std::collections::BTreeMap::new();
+    for node in nodes {
+        let name = node["callFrame"]["functionName"].as_str().unwrap_or("").to_owned();
+        *times.entry(if name.is_empty() { "?".to_owned() } else { name }).or_default() +=
+            node["hitCount"].as_u64().unwrap_or(0);
+    }
+    let sum = times.values().sum::<u64>().max(1) as f64;
+    let mut times: Vec<_> = times.into_iter().collect();
+    times.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    let idle = times.iter().find(|(name, _)| name == "(idle)").map_or(0, |(_, hits)| *hits) as f64 / sum;
+    if idle > 0.95 {
+        return Ok(None);
+    }
+    let line = |(name, hits): &(String, u64)| format!("  {:5.1}%  {name}", *hits as f64 * 100.0 / sum);
+    let lines: Vec<String> = times.iter().take(24).map(line).collect();
+    Ok(Some(format!("a thread of the page was busy with\n{}", lines.join("\n"))))
 }
 
 /// Plays a game for a few seconds in Windows Chrome with no window. Leaves a picture and the numbers.

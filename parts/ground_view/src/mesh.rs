@@ -117,13 +117,20 @@ impl Order {
 
     fn pack(&self, field: &Field, net: &Net) -> Packed {
         let shares = field.shares(&net.spots, &self.strokes);
-        // Up to four surfaces share a piece, and every point says how much of each it has.
-        let mut surfaces: Vec<u8> = Vec::new();
-        for look in &self.looks {
-            if !surfaces.contains(&look.surface) && surfaces.len() < 4 {
-                surfaces.push(look.surface);
+        // Up to four surfaces share a piece, and every point says how much of each it has. A land can have more, so a
+        // piece takes those that it has most of.
+        let mut much: Vec<(u8, f32)> = Vec::new();
+        for (index, look) in self.looks.iter().enumerate() {
+            let own: f32 = shares.iter().map(|shares| shares[index]).sum();
+            match much.iter_mut().find(|(surface, _)| *surface == look.surface) {
+                Some((_, sum)) => *sum += own,
+                None => much.push((look.surface, own)),
             }
         }
+        #[cfg(not(fault = "the_fifth_surface_is_black"))]
+        much.sort_by(|a, b| b.1.total_cmp(&a.1));
+        much.truncate(4);
+        let surfaces: Vec<u8> = much.into_iter().map(|(surface, _)| surface).collect();
         let shift = (net.columns.origin - self.middle).narrow();
         let small = |value: f32| (value.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
         let mut packed = Packed { order: net.order.clone(), ..Packed::default() };
@@ -139,6 +146,13 @@ impl Order {
                 if let Some(slot) = surfaces.iter().position(|surface| *surface == look.surface) {
                     mix[slot] += share;
                 }
+            }
+            // What found no room leaves its share to the others.
+            let all: f32 = mix.iter().sum();
+            if all > 0.01 {
+                mix = mix.map(|part| part / all);
+            } else if !cfg!(fault = "the_fifth_surface_is_black") {
+                mix[0] = 1.0;
             }
             let paint = Paint {
                 color: [small(color.x), small(color.y), small(color.z), 255],

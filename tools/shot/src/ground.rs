@@ -125,7 +125,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
                 let mesh: Packed = work.join().map_err(|_| "making a piece went wrong")??;
                 made += mesh.order.len() / 3;
                 renderer.replace_mesh(*id, &mesh);
-                view.made(*id);
+                view.made(*id, &mesh);
             }
         }
         let took = start.elapsed().as_secs_f32() * 1000.0;

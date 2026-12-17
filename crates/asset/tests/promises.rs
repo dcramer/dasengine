@@ -360,7 +360,7 @@ fn a_file(random: &mut Random) -> (Vec<Part>, Vec<u8>) {
         put_point(&mut points, corner.at, corner.facing, corner.uv, &corner.paint);
     }
     let reach = corners.iter().map(|corner| corner.at.length()).fold(0.0, f32::max);
-    let mesh = Packed { points, order, reach, levels: Vec::new() };
+    let mesh = Packed { points, order, reach, ..Packed::default() };
     let size = |number: usize, random: &mut Random| {
         let bytes = (256_usize >> number).pow(2) * 16;
         let mut some = || (0..bytes).map(|i| if i % 7 == 0 { random.below(256) as u8 } else { 9 }).collect();

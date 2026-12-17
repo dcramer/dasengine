@@ -139,6 +139,10 @@ if let Some(land) = lands.of(planet) {
     let ground = land.first_surface(what.ship * f64::from(radius));
 ```
 
+To search a whole land for a good place, ask `land.field().height_at(point)`. It knows nothing of what people dug, but
+`first_surface` takes a hundred times as long wherever nobody has been yet. `games/valley/server/src/views.rs` finds a waterfall,
+a beach, a wood and a ledge that way.
+
 In the browser, the ground is made on other threads. That needs these two in the view:
 
 ```rust games/farreach/client/src/lib.rs
@@ -146,8 +150,8 @@ fn help(order: &[u8]) -> Result<Packed, String> {
     das_ground_view::help(order)
 }
 
-fn made(&mut self, mesh: MeshId) {
-    self.ground.made(mesh);
+fn made(&mut self, mesh: MeshId, made: &Packed) {
+    self.ground.made(mesh, made);
 }
 ```
 
@@ -179,6 +183,17 @@ walk_all(world, &wishes, seconds);
 ```
 
 The browser reads `Doing` to show what somebody is busy with. Where no player is near, people still get everywhere in time, but do not walk step by step. If somebody has to do something else, such as talk or flee, call `call_away`. `cargo das look why e45` says where they are going, and what is in their way.
+
+## Animals in the browser
+
+`parts/figures` moves the legs of anything with four of them. Hooves stay where they stand, also on slopes, and the head goes
+down to graze. The model needs the bones and the four spots that `Frame` lists, as `games/farreach/client/models/grazer.model` has.
+
+```rust games/farreach/client/src/animals.rs
+let does = (&spot, velocity, animal.mood == mood::GRAZE);
+let down = |from: DVec3, to: DVec3| ground(spot.place, from, to);
+let bones = self.all.show(&self.frame, who, does, seconds, down);
+```
 
 ## Animals to ride
 

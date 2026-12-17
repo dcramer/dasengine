@@ -1607,6 +1607,60 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
+name = "valley_client"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_figures",
+ "das_ground",
+ "das_ground_view",
+ "das_herds",
+ "das_math",
+ "das_movement",
+ "das_place",
+ "das_render",
+ "das_try",
+ "das_weather",
+ "valley_server",
+ "valley_shared",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "valley_server"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_ground",
+ "das_herds",
+ "das_math",
+ "das_movement",
+ "das_net",
+ "das_physics",
+ "das_place",
+ "das_server",
+ "das_weather",
+ "valley_shared",
+]
+
+[[package]]
+name = "valley_shared"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_ground",
+ "das_herds",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+ "das_weather",
+]
+
+[[package]]
 name = "vcpkg"
 version = "0.2.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"

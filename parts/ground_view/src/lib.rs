@@ -518,10 +518,10 @@ impl GroundView {
     }
 
     /// A mesh is there. Meshes of others are ignored.
-    pub fn made(&mut self, mesh: MeshId) {
+    pub fn made(&mut self, mesh: MeshId, made: &Packed) {
         if let Some((land, what)) = self.growing.remove(&mesh) {
             let old = match self.lands.get_mut(&land) {
-                Some(view) => view.woods.made(mesh, what),
+                Some(view) => view.woods.made(mesh, what, made, &view.shell),
                 None => Some(mesh),
             };
             self.ended.extend(old);

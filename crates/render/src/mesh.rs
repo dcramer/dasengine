@@ -111,12 +111,16 @@ impl Loaded {
 }
 
 pub(crate) fn load_model(gpu: &Gpu, mesh: &Packed, version: u32) -> Loaded {
+    load_shaped(gpu, mesh, crate::rays::Shape::of(mesh), version)
+}
+
+pub(crate) fn load_shaped(gpu: &Gpu, mesh: &Packed, shape: crate::rays::Shape, version: u32) -> Loaded {
     let whole = Level { first: 0, count: mesh.order.len() as u32, off: 0.0 };
     let levels = if mesh.levels.is_empty() { vec![whole] } else { mesh.levels.clone() };
     let count = levels[0].count;
     Loaded {
         version,
-        shape: crate::rays::Shape::new(mesh, &levels),
+        shape,
         count,
         levels,
         holes: mesh.has_holes(),

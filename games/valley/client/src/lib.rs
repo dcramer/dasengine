@@ -1,0 +1,177 @@
+//! What Valley looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
+
+use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
+use das_entity::{Entity, World};
+use das_figures::{Act, Beasts, Build, Figures, Frame, Now};
+use das_ground::Lands;
+use das_ground_view::GroundView;
+use das_herds::{Animal, mood};
+use das_math::{DVec3, Vec3};
+use das_movement::{Legs, Walker, eyes_after};
+use das_render::{Body, MeshId, Packed, Scene};
+use das_weather::Weather;
+use valley_shared::{Guest, Input, LAND, VIEWS, Valley, button};
+
+const MOUSE_SPEED: f32 = 0.0022;
+/// Animals further away than this are dots.
+const FAR: f32 = 420.0;
+/// Meshes of the ground are numbered from here, away from those of models.
+const GROUND_MESHES: u32 = 1 << 24;
+/// Seconds that the sign with the name of a view stays.
+const SIGN: f64 = 4.0;
+
+const ACTIONS: &[Action] = &[
+    Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
+    Action { name: "back", says: "Walk back", keys: &["KeyS", "StickDown"] },
+    Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
+    Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
+    Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
+    Action { name: "next", says: "Go to the next view", keys: &["KeyE", "PadRight"] },
+    Action { name: "later", says: "Three hours later", keys: &["KeyT", "PadUp"] },
+];
+
+/// What is there once the page has started.
+struct Kit {
+    suit: Loaded,
+    build: Build,
+    grazer: Loaded,
+    frame: Frame,
+}
+
+pub struct ValleyView {
+    left: f32,
+    up: f32,
+    kit: Option<Kit>,
+    ground: GroundView,
+    figures: Figures,
+    beasts: Beasts,
+    before: f64,
+    /// The view where the player went last, from 0, and since when the sign says so.
+    view: usize,
+    since: Option<f64>,
+}
+
+impl Default for ValleyView {
+    fn default() -> Self {
+        Self {
+            left: 0.0,
+            up: 0.0,
+            kit: None,
+            ground: GroundView::new(GROUND_MESHES),
+            figures: Figures::default(),
+            beasts: Beasts::default(),
+            before: 0.0,
+            view: 0,
+            since: None,
+        }
+    }
+}
+
+impl View for ValleyView {
+    type Game = Valley;
+
+    fn actions() -> &'static [Action] {
+        ACTIONS
+    }
+
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
+        let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
+        suit.wear(&models.pack("people"), "suit");
+        let mut grazer = models.add(include_str!("../../../farreach/client/models/grazer.model"))?;
+        grazer.wear(&models.pack("animals"), "grazer");
+        let (build, frame) = (Build::new(&suit.model)?, Frame::new(&grazer.model)?);
+        self.kit = Some(Kit { suit, build, grazer, frame });
+        self.ground.use_pack(models.pack("nature"));
+        self.ground.read_looks(LAND)?;
+        page.load_sounds(include_str!("../sounds/valley.sounds"))
+    }
+
+    fn look(&mut self, controls: &Controls, _: &World, _: Entity) {
+        self.left -= controls.mouse.0 * MOUSE_SPEED;
+        self.up -= controls.mouse.1 * MOUSE_SPEED;
+    }
+
+    fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
+        let digit = (1..=VIEWS.len()).find(|i| controls.pressed.contains(&format!("Digit{i}")));
+        let next = controls.pressed.contains("next").then_some((self.view + 1) % VIEWS.len() + 1);
+        let view = digit.or(next).unwrap_or(0);
+        if view != 0 {
+            (self.view, self.since) = (view - 1, None);
+        }
+        let later = if controls.pressed.contains("later") { button::LATER } else { 0 };
+        Input {
+            right: controls.axis("right", "left"),
+            ahead: controls.axis("ahead", "back"),
+            look_left: std::mem::take(&mut self.left),
+            look_up: std::mem::take(&mut self.up),
+            buttons: controls.buttons(&[("jump", button::JUMP), ("run", button::RUN)]) | later,
+            view: view as u32,
+        }
+    }
+
+    fn camera(&self, session: &Session<Valley>, now: f64) -> Option<Camera> {
+        let (world, me) = (&session.world, session.me);
+        let body = session.shown(me, now)?;
+        let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
+        Some(Camera { spot: eyes_after(&body, &walker, &legs, self.left, self.up), field_of_view: 1.1 })
+    }
+
+    fn help(order: &[u8]) -> Result<Packed, String> {
+        das_ground_view::help(order)
+    }
+
+    fn made(&mut self, mesh: MeshId, made: &Packed) {
+        self.ground.made(mesh, made);
+    }
+
+    fn show(&mut self, session: &Session<Valley>, now: f64, scene: &mut Scene, page: &mut Page) {
+        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
+        self.before = now;
+        let since = *self.since.get_or_insert(now);
+        page.set("sign", if now - since < SIGN { VIEWS[self.view] } else { "" }.to_owned());
+        let world = &session.world;
+        let Some(lands) = world.derived_before::<Lands>() else { return };
+        for (land, weather) in world.view::<&Weather>() {
+            self.ground.set_weather(land, weather, now);
+        }
+        self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
+        for (land, shell) in lands.all() {
+            let (from, turn) = session.eye_in(&eye, land, now);
+            for roar in das_ground_view::spray(shell.field(), from, turn, now, scene) {
+                let heard = Heard { loud: roar.loud, ..Heard::from(eye.turn.inverse().turn(roar.at)) };
+                page.keep_playing(1 << 30 | roar.id, "falls", heard);
+            }
+        }
+        let ground = |place: Entity, from: DVec3, to: DVec3| {
+            let at = lands.of(place)?.first_surface(from);
+            (at.distance(from) <= to.distance(from)).then(|| (at, at.narrow().direction_or(Vec3::Y)))
+        };
+        let Some(kit) = &self.kit else { return };
+        for (who, animal, at, turn) in session.seen::<Animal>(&eye, now) {
+            let Some(spot) = session.shown(who, now).filter(|_| at.length() < FAR) else { continue };
+            let velocity = world.get_or_default::<Walker>(who).velocity;
+            let does = (&spot, velocity, animal.mood == mood::GRAZE);
+            let down = |from, to| ground(spot.place, from, to);
+            let bones = self.beasts.show(&kit.frame, who, does, seconds, down);
+            kit.grazer.show(scene, Body { id: who.to_bits(), at, turn, ..Body::default() }, bones);
+        }
+        self.beasts.forget(seconds);
+        for (who, guest, at, turn) in session.seen::<Guest>(&eye, now) {
+            let Some(spot) = session.shown(who, now) else { continue };
+            let walker = world.get_or_default::<Walker>(who);
+            let does = Now { spot, walker, act: Act::Free };
+            let down = |from: DVec3, to: DVec3| ground(spot.place, from, to);
+            let bones = self.figures.show(&kit.build, who, &does, seconds, down);
+            let turn = turn * spot.turn.inverse() * self.figures.turn(who).unwrap_or(spot.turn);
+            let hidden = who == session.me;
+            let body = Body { id: who.to_bits(), at, turn, tint: guest.color, hidden, ..Body::default() };
+            kit.suit.show(scene, body, bones);
+        }
+        self.figures.forget(seconds);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+das_client::play!(ValleyView);

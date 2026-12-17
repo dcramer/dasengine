@@ -57,6 +57,8 @@ pub struct Packed {
     /// Which parts of the order are which level of detail, the finest first. Empty if all of it is one. See
     /// [`Packed::with_levels`].
     pub levels: Vec<Level>,
+    /// What another thread found out when that was not a mesh. Then there are no points.
+    pub facts: Vec<u8>,
 }
 
 impl Packed {

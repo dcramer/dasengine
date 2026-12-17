@@ -1,14 +1,12 @@
 //! What grows on the ground: trees and stones as copies of a few models, and blades of grass around the eye.
 
 use crate::{MatterLook, looks::ImportLook};
-use das_ground::{Exposed, FORMS, Fallen, Field, Fit, Located, Recipe, Shell, Stroke3, TILE};
+use das_ground::{Exposed, FORMS, Fallen, Field, Fit, Grown, Located, Recipe, Shell, Stroke3, TILE};
 use das_math::{DVec3, Quat, Random, Vec3, acos, cos, mixed};
 use das_plants::{Blades, Kind, LEVELS, Plant, Shape, Size};
 use das_render::{Copied, Copies, CopyKind, MeshId, Pack, Packed, RoughPart, Scene};
 use std::{collections::BTreeMap, sync::Arc};
 
-/// Squares of trees that are worked out for one picture.
-const AT_ONCE: usize = 2;
 /// Nobody sees single trees further away than this many metres.
 const FURTHEST: f32 = 950.0;
 /// Where grass is fine, where it is coarse, and where it has sunk into the ground, in metres from the eye.
@@ -27,6 +25,8 @@ struct Square {
     /// How many imported kinds there were when it was worked out.
     imported: usize,
     used: u32,
+    /// Another thread is looking for what grows there.
+    ordered: Option<MeshId>,
 }
 
 /// Growths of about the same size, which are seen equally far.
@@ -41,6 +41,40 @@ struct Class {
     /// How an imported model is laid down, for each of its kinds that has arrived.
     fits: Vec<Option<Laid>>,
     squares: BTreeMap<(u8, i32, i32), Square>,
+    around: Nearby,
+}
+
+/// The squares around an eye. They are only looked for again once it has moved a little.
+#[derive(Default)]
+struct Nearby {
+    /// Where the eye was, and how far it could see.
+    from: Option<(DVec3, f32)>,
+    /// Each square, and about how far away it is.
+    found: Vec<((u8, i32, i32), f32)>,
+}
+
+impl Nearby {
+    /// Metres that an eye may move, and what may change in how far it sees over the ground, in radians.
+    const STAYS: (f64, f32) = (5.0, 0.002);
+
+    fn look(&mut self, field: &Field, from: &From, level: u32, until: f32) {
+        let (moves, turns) = Self::STAYS;
+        let same = |(eye, horizon): (DVec3, f32)| {
+            eye.distance(from.eye) < moves && (horizon - from.horizon).abs() < turns
+        };
+        #[cfg(not(fault = "woods_stay_behind"))]
+        let fresh = self.from.is_some_and(same);
+        #[cfg(fault = "woods_stay_behind")]
+        let fresh = self.from.is_some() || self.from.is_some_and(same);
+        if fresh {
+            return;
+        }
+        self.from = Some((from.eye, from.horizon));
+        self.found.clear();
+        near(field, from.eye, from.horizon + turns, level, until + moves as f32, |key, far| {
+            self.found.push((key, far));
+        });
+    }
 }
 
 /// How an imported model is laid down.
@@ -71,6 +105,8 @@ pub(crate) enum For {
     /// The mesh of a plant, which stays for as long as the land.
     Plant,
     Meadow(MeadowKey),
+    /// What grows on a square of one class.
+    Grown(usize, (u8, i32, i32)),
 }
 
 pub(crate) struct Woods {
@@ -110,17 +146,19 @@ fn near(
 ) {
     let grid = field.grid;
     let level = level.min(grid.levels);
-    let half_high = (field.high - field.low) * 0.5;
+    // The ground there may be as high as the eye, but no higher or lower than it gets anywhere. With all of its heights at
+    // once, everything around would count as near where there are mountains.
+    let eye_high = if grid.radius > 0.0 { eye.length() - grid.radius } else { eye.y };
+    let height = eye_high.clamp(f64::from(field.low), f64::from(field.high));
     let mut stack: Vec<(u32, u8, i32, i32)> =
         (0..grid.faces()).map(|face| (grid.levels, face, 0, 0)).collect();
     while let Some((here, face, x, y)) = stack.pop() {
         let side = f64::from(TILE << here);
         let part = |at: i32| (f64::from(at) + 0.5) * side;
-        let height = f64::from(field.high + field.low) * 0.5;
         let middle = grid.point(Located { face, x: part(x), y: part(y), height });
         // Half of a diagonal, with room for the corners of a ball where cells are larger.
         let flat = (side * grid.cell) as f32 * 0.95;
-        let far = (middle.distance(eye) as f32 - flat - half_high).max(0.0);
+        let far = (middle.distance(eye) as f32 - flat).max(0.0);
         if far > until {
             continue;
         }
@@ -176,6 +214,7 @@ impl Woods {
                 kinds: Arc::default(),
                 fits: Vec::new(),
                 squares: BTreeMap::new(),
+                around: Nearby::default(),
             };
             let mut kinds = Vec::new();
             for (which, growth) in growths.iter().enumerate() {
@@ -274,7 +313,12 @@ impl Woods {
         let changed = self.version != from.shell.version();
         self.version = from.shell.version();
         for (index, class) in self.classes.iter_mut().enumerate() {
-            missing += class.show(from, &field, changed, index as u64, scene);
+            // Grass needs room too, or it would wait until the last tree at the horizon is known.
+            let own = room.div_ceil(2);
+            let (waiting, taken) =
+                class.show(from, &field, changed, index, own, scene, &mut number, &mut waits);
+            missing += waiting;
+            room -= taken;
         }
         missing + self.show_grass(from, &field, changed, scene, room, &mut number, &mut waits, ended)
     }
@@ -431,8 +475,17 @@ impl Woods {
     }
 
     /// A mesh is there. Gives back one that nobody needs any more.
-    pub fn made(&mut self, mesh: MeshId, what: For) -> Option<MeshId> {
-        let For::Meadow(key) = what else { return (!self.meshes.contains(&mesh)).then_some(mesh) };
+    pub fn made(&mut self, mesh: MeshId, what: For, made: &Packed, shell: &Shell) -> Option<MeshId> {
+        let key = match what {
+            For::Plant => return (!self.meshes.contains(&mesh)).then_some(mesh),
+            For::Grown(class, key) => {
+                if let Some(class) = self.classes.get_mut(class) {
+                    class.found(mesh, key, &made.facts, shell);
+                }
+                return Some(mesh);
+            }
+            For::Meadow(key) => key,
+        };
         match self.meadows.get_mut(&key).filter(|meadow| meadow.ordered == Some(mesh)) {
             Some(meadow) => {
                 meadow.ordered = None;
@@ -459,38 +512,63 @@ fn tint_of(form: u32) -> Vec3 {
 }
 
 impl Class {
-    fn show(&mut self, from: &From, field: &Field, changed: bool, index: u64, scene: &mut Scene) -> usize {
-        let mut seen: Vec<((u8, i32, i32), f32)> = Vec::new();
-        near(field, from.eye, from.horizon, self.level, self.until, |key, far| seen.push((key, far)));
+    /// Returns how many squares are still to be worked out, and how many it has just ordered.
+    #[allow(clippy::too_many_arguments, reason = "all of it belongs to the view that calls it")]
+    fn show(
+        &mut self,
+        from: &From,
+        field: &Field,
+        changed: bool,
+        index: usize,
+        room: usize,
+        scene: &mut Scene,
+        number: &mut impl FnMut() -> MeshId,
+        waits: &mut impl FnMut(MeshId, For),
+    ) -> (usize, usize) {
+        self.around.look(field, from, self.level, self.until);
         let side = TILE << self.level;
         let mut wanted: Vec<(u32, f32, (u8, i32, i32))> = Vec::new();
+        let mut hurry = Vec::new();
         let imported = self.fits.iter().flatten().count();
-        for (key, far) in seen {
+        for (key, far) in self.around.found.iter().copied() {
             let square = self.squares.entry(key).or_insert_with(|| {
                 let part = |at: i32| f64::from(at * side + side / 2);
                 let middle =
                     field.grid.point(Located { face: key.0, x: part(key.1), y: part(key.2), height: 0.0 });
-                Square { middle, heart: middle, reach: 0.0, list: None, mark: 0, imported: 0, used: 0 }
+                Square {
+                    middle,
+                    heart: middle,
+                    reach: 0.0,
+                    list: None,
+                    mark: 0,
+                    imported: 0,
+                    used: 0,
+                    ordered: None,
+                }
             });
             square.used = from.picture;
-            let wide = (f64::from(side) * field.grid.cell) as f32;
-            let reach = wide * 0.95 + field.high.abs().max(field.low.abs());
             if changed
                 && square.list.is_some()
-                && square.mark != from.shell.changes_near(square.middle, f64::from(reach))
+                && square.mark
+                    != from.shell.changes_near(square.middle, Self::sees_changes(field, self.level))
             {
-                wanted.push((0, far, key));
+                // What somebody just changed cannot wait for another thread.
+                hurry.push(key);
             }
-            if square.list.is_some() && square.imported != imported && !cfg!(fault = "stand_ins_stay") {
-                wanted.push((2, far, key));
+            if square.ordered.is_none()
+                && square.list.is_some()
+                && square.imported != imported
+                && !cfg!(fault = "stand_ins_stay")
+            {
+                wanted.push((1, far, key));
             }
             match &square.list {
-                None => wanted.push((1, far, key)),
+                None => wanted.push((0, far, key)),
                 Some(list) if list.is_empty() => {}
                 Some(list) => {
                     let place = (u64::from(key.1 as u32) << 32) | u64::from(key.2 as u32);
                     scene.copies.push(Copies {
-                        id: mixed(from.id, mixed(place, u64::from(key.0) << 4 | index | 0xAB00)),
+                        id: mixed(from.id, mixed(place, u64::from(key.0) << 4 | index as u64 | 0xAB00)),
                         at: from.turn.turn((square.heart - from.eye).narrow()),
                         turn: from.turn,
                         reach: square.reach,
@@ -500,51 +578,93 @@ impl Class {
                 }
             }
         }
-        wanted.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        let missing = wanted.len();
-        for (urgent, _, key) in wanted.into_iter().enumerate().filter_map(|(i, wish)| {
-            // What somebody just changed cannot wait.
-            (i < AT_ONCE || wish.0 == 0).then_some(wish)
-        }) {
-            let _ = urgent;
+        for key in hurry {
             let first = [key.1 * side, key.2 * side];
             let end = first.map(|first| first + side);
+            let grown = self.which.iter().map(|which| from.shell.grown(*which, key.0, first, end)).collect();
+            self.settle(key, grown, from.shell);
+        }
+        let missing = wanted.len();
+        // Those that somebody works on already are still missing, but not wanted.
+        wanted.retain(|(.., key)| self.squares.get(key).is_some_and(|square| square.ordered.is_none()));
+        let sooner = |a: &(u32, f32, (u8, i32, i32)), b: &(u32, f32, (u8, i32, i32))| {
+            a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2))
+        };
+        // There can be thousands of them, and only a few are ordered now.
+        if room > 0 && wanted.len() > room {
+            wanted.select_nth_unstable_by(room - 1, sooner);
+        }
+        wanted.truncate(room);
+        wanted.sort_by(sooner);
+        let taken = wanted.len();
+        for (.., key) in wanted {
             let Some(square) = self.squares.get_mut(&key) else { continue };
-            let mut list = Vec::new();
-            let grown: Vec<_> = (self.which.iter().enumerate())
-                .map(|(slot, which)| (slot, from.shell.grown(*which, key.0, first, end)))
-                .collect();
-            let feet = || grown.iter().flat_map(|(_, all)| all.iter().map(|grown| grown.foot));
-            let count = feet().count().max(1);
-            square.heart = feet().fold(DVec3::ZERO, |sum, foot| sum + foot) * (1.0 / count as f64);
-            square.reach = feet().fold(0.0, |far, foot| foot.distance(square.heart).max(far)) as f32;
-            for (slot, all) in &grown {
-                for grown in all {
-                    let kind = *slot * FORMS as usize + (grown.form % FORMS) as usize;
-                    let at = (grown.foot - square.heart).narrow();
-                    let (turn, tint) = (grown.stands(), tint_of(grown.form));
-                    list.push(match self.fits[kind] {
-                        None => Copied::new(kind as u8, at, turn, grown.size, tint),
-                        Some(Laid { fit, color }) => {
-                            let (kind, turn) = (self.fits.len() + kind, turn * fit.turn);
-                            let size = grown.size * fit.size;
-                            #[cfg(not(fault = "scans_hang_in_the_air"))]
-                            let at = at - turn.turn(fit.foot) * size;
-                            Copied::new(kind as u8, at, turn, size, tint * color)
-                        }
-                    });
-                }
-            }
-            let wide = (f64::from(side) * field.grid.cell) as f32;
-            let reach = wide * 0.95 + field.high.abs().max(field.low.abs());
-            square.mark = from.shell.changes_near(square.middle, f64::from(reach));
-            square.list = Some(Arc::new(list));
-            square.imported = imported;
+            let order = GrownOrder {
+                recipe: field.recipe().clone(),
+                which: self.which.iter().map(|which| *which as u8).collect(),
+                level: self.level as u8,
+                face: key.0,
+                at: [key.1, key.2],
+            };
+            let mesh = number();
+            square.ordered = Some(mesh);
+            waits(mesh, For::Grown(index, key));
+            scene.orders.push((mesh, crate::bytes::grown_order(&order)));
         }
         if from.picture.is_multiple_of(64) {
             self.squares.retain(|_, square| from.picture.wrapping_sub(square.used) <= crate::PATIENCE * 4);
         }
-        missing
+        (missing, taken)
+    }
+
+    /// Another thread knows what grows on a square. It knows nothing of what people did there.
+    fn found(&mut self, mesh: MeshId, key: (u8, i32, i32), facts: &[u8], shell: &Shell) {
+        let Some(square) = self.squares.get_mut(&key).filter(|square| square.ordered == Some(mesh)) else {
+            return;
+        };
+        square.ordered = None;
+        let Ok(mut grown) = crate::bytes::read_facts(facts) else { return };
+        for list in &mut grown {
+            #[cfg(not(fault = "helpers_bring_felled_trees_back"))]
+            list.retain(|grown| shell.stands(grown));
+        }
+        self.settle(key, grown, shell);
+    }
+
+    /// Makes copies of what grows on a square, one list for each growth of the class.
+    fn settle(&mut self, key: (u8, i32, i32), grown: Vec<Vec<Grown>>, shell: &Shell) {
+        let Some(square) = self.squares.get_mut(&key) else { return };
+        let mut list = Vec::new();
+        let feet = || grown.iter().flatten().map(|grown| grown.foot);
+        let count = feet().count().max(1);
+        square.heart = feet().fold(DVec3::ZERO, |sum, foot| sum + foot) * (1.0 / count as f64);
+        square.reach = feet().fold(0.0, |far, foot| foot.distance(square.heart).max(far)) as f32;
+        for (slot, all) in grown.iter().enumerate().take(self.which.len()) {
+            for grown in all {
+                let kind = slot * FORMS as usize + (grown.form % FORMS) as usize;
+                let at = (grown.foot - square.heart).narrow();
+                let (turn, tint) = (grown.stands(), tint_of(grown.form));
+                list.push(match self.fits[kind] {
+                    None => Copied::new(kind as u8, at, turn, grown.size, tint),
+                    Some(Laid { fit, color }) => {
+                        let (kind, turn) = (self.fits.len() + kind, turn * fit.turn);
+                        let size = grown.size * fit.size;
+                        #[cfg(not(fault = "scans_hang_in_the_air"))]
+                        let at = at - turn.turn(fit.foot) * size;
+                        Copied::new(kind as u8, at, turn, size, tint * color)
+                    }
+                });
+            }
+        }
+        square.mark = shell.changes_near(square.middle, Self::sees_changes(shell.field(), self.level));
+        square.list = Some(Arc::new(list));
+        square.imported = self.fits.iter().flatten().count();
+    }
+
+    /// How far from the middle of a square somebody may dig and it matters.
+    fn sees_changes(field: &Field, level: u32) -> f64 {
+        let wide = (f64::from(TILE << level) * field.grid.cell) as f32;
+        f64::from(wide * 0.95 + field.high.abs().max(field.low.abs()))
     }
 }
 
@@ -605,6 +725,37 @@ fn solid_near(shell: &Shell, key: MeadowKey, middle: DVec3) -> Vec<Solid> {
 
 /// Everything another thread needs to know to make a square of grass.
 #[derive(Clone, Debug, PartialEq)]
+pub(crate) struct GrownOrder {
+    pub recipe: Recipe,
+    /// Which growths to look for.
+    pub which: Vec<u8>,
+    pub level: u8,
+    pub face: u8,
+    pub at: [i32; 2],
+}
+
+impl GrownOrder {
+    pub fn make(&self) -> Result<Packed, String> {
+        self.recipe.check()?;
+        let field = Field::new(self.recipe.clone());
+        let grid = field.grid;
+        let across = 1_i32 << grid.levels.saturating_sub(u32::from(self.level)).min(30);
+        let inside = self.at.iter().all(|at| (0..across).contains(at));
+        // Nobody asks for more than a few hundred metres at once.
+        let small = u32::from(self.level) <= grid.levels
+            && f64::from(TILE) * grid.cell * f64::from(1_u32 << self.level.min(31)) < 500.0;
+        if !small || self.face >= grid.faces() || !inside {
+            return Err(format!("square {:?} of level {} is no piece of this land", self.at, self.level));
+        }
+        let side = TILE << self.level;
+        let first = self.at.map(|at| at * side);
+        let end = first.map(|first| first + side);
+        let all: Vec<_> =
+            self.which.iter().map(|which| field.grown(usize::from(*which), self.face, first, end)).collect();
+        Ok(Packed { facts: crate::bytes::grown_facts(&all), ..Packed::default() })
+    }
+}
+
 pub(crate) struct GrassOrder {
     /// Without what grows.
     pub recipe: Recipe,

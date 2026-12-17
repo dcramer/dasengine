@@ -27,8 +27,9 @@ pub const BYTES: u64 = (ROWS * ROW) as u64;
 type Row = [f32; 4];
 type Bounds = (Vec3, Vec3);
 
-/// A shape with its tree, or several if it has bones: each bone carries its own part.
-#[derive(Default)]
+/// What rays can hit of a mesh, with a tree over it, or several if it has bones: each bone carries its own part. Making
+/// it takes longer than all else about a new mesh, so whoever makes meshes on another thread makes this there too.
+#[derive(Debug, Default, PartialEq)]
 pub struct Shape {
     parts: Vec<Part>,
     /// Nodes of all parts, and then the triangles.
@@ -36,6 +37,7 @@ pub struct Shape {
     triangles: usize,
 }
 
+#[derive(Debug, PartialEq)]
 struct Part {
     bone: usize,
     node: usize,
@@ -164,7 +166,40 @@ fn corner(point: &[u8; POINT_BYTES]) -> Corner {
 }
 
 impl Shape {
-    pub fn new(mesh: &Packed, levels: &[Level]) -> Self {
+    pub fn of(mesh: &Packed) -> Self {
+        let whole = [Level { first: 0, count: mesh.order.len() as u32, off: 0.0 }];
+        Self::new(mesh, if mesh.levels.is_empty() { &whole } else { &mesh.levels })
+    }
+
+    /// As numbers, on the way to another thread.
+    pub fn to_words(&self) -> Vec<u32> {
+        let mut out = Vec::with_capacity(2 + self.parts.len() * 8 + self.rows.len() * 4);
+        out.extend([self.parts.len() as u32, self.triangles as u32]);
+        for Part { bone, node, bounds: (low, high) } in &self.parts {
+            out.extend([*bone as u32, *node as u32]);
+            out.extend([low, high].iter().flat_map(|corner| corner.to_array()).map(f32::to_bits));
+        }
+        out.extend(self.rows.iter().flatten().map(|number| number.to_bits()));
+        out
+    }
+
+    /// `None` if these are not the numbers of a shape.
+    pub fn from_words(words: &[u32]) -> Option<Self> {
+        let ([parts, triangles], rest) = words.split_first_chunk::<2>()?;
+        let (parts, rows) = rest.split_at_checked((*parts as usize).checked_mul(8)?)?;
+        let part = |words: &[u32; 8]| {
+            let at = |i: usize| f32::from_bits(words[i]);
+            let bounds = (Vec3::new(at(2), at(3), at(4)), Vec3::new(at(5), at(6), at(7)));
+            Part { bone: words[0] as usize, node: words[1] as usize, bounds }
+        };
+        Some(Self {
+            parts: parts.as_chunks::<8>().0.iter().map(part).collect(),
+            rows: rows.as_chunks::<4>().0.iter().map(|row| row.map(f32::from_bits)).collect(),
+            triangles: *triangles as usize,
+        })
+    }
+
+    fn new(mesh: &Packed, levels: &[Level]) -> Self {
         let small = levels.iter().find(|level| level.count / 3 <= ENOUGH).or(levels.last());
         let Some(level) = small.filter(|level| level.count > 0 && level.count / 3 <= TOO_MANY) else {
             return Self::default();
@@ -396,5 +431,21 @@ mod tests {
         let v = Vec3::new(0.3, 0.7, -0.2);
         assert!((moved(&back(&there).unwrap(), moved(&there, v)) - v).length() < 1e-5);
         assert!((moved(&after(&there, &there), v) - moved(&there, moved(&there, v))).length() < 1e-4);
+    }
+
+    #[test]
+    fn a_shape_comes_back_the_same_from_another_thread() {
+        let mut mesh = Packed { order: (0..60).collect(), ..Packed::default() };
+        for i in 0..60 {
+            let at = Vec3::new(i as f32 * 0.3, (i % 7) as f32, (i % 3) as f32);
+            let paint = das_asset::Paint { bones: [(i / 30) as u8, 0, 0, 0], ..das_asset::Paint::default() };
+            das_asset::put_point(&mut mesh.points, at, Vec3::Y, [0.2, 0.7], &paint);
+        }
+        let shape = Shape::of(&mesh);
+        assert!(shape.rows.len() > 20 * 5);
+        let words = shape.to_words();
+        assert_eq!(Shape::from_words(&words).map(|back| back.to_words()), Some(words));
+        assert!(Shape::from_words(&[]).is_none() && Shape::from_words(&[9, 0, 1]).is_none());
+        assert_eq!(Shape::from_words(&Shape::default().to_words()), Some(Shape::default()));
     }
 }

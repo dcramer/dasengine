@@ -234,8 +234,8 @@ impl View for FarreachView {
         das_ground_view::help(order)
     }
 
-    fn made(&mut self, mesh: MeshId) {
-        self.ground.made(mesh);
+    fn made(&mut self, mesh: MeshId, made: &Packed) {
+        self.ground.made(mesh, made);
     }
 
     fn show(&mut self, session: &Session<Farreach>, now: f64, scene: &mut Scene, page: &mut Page) {

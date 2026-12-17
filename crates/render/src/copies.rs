@@ -4,11 +4,11 @@
 //! is drawn as finely as its distance needs, and all copies of one mesh are drawn together.
 
 use crate::{
-    MeshId,
+    Light, MeshId,
     lamps::{place_stamp, stirred},
     volume::Block,
 };
-use das_math::{Quat, Vec3};
+use das_math::{DVec3, Quat, Vec3};
 use std::sync::Arc;
 
 /// One copy. It takes 28 bytes, so there can be a hundred thousand of them.
@@ -202,14 +202,50 @@ fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<(MeshId, Vec<Packe
     levels
 }
 
+/// The lists that may throw a shadow in the light of a lamp: where they are, how far they reach, and their stamp. There
+/// can be thousands of lists around, and hardly ever a lamp near them.
+pub(crate) fn near_lamps(
+    all: &[Copies],
+    lights: &[Light],
+    eye: DVec3,
+    knows: &dyn Fn(MeshId) -> bool,
+) -> Vec<(Vec3, f32, u64)> {
+    let lights: Vec<&Light> = lights.iter().filter(|light| light.shadows).collect();
+    if lights.is_empty() {
+        return Vec::new();
+    }
+    // Lists share their kinds: how far one reaches at most, and how many of its meshes are there.
+    let mut kinds: Vec<(*const Vec<CopyKind>, f32, u64)> = Vec::new();
+    let mut near = Vec::new();
+    for copies in all {
+        let at = Arc::as_ptr(&copies.kinds);
+        let slot = kinds.iter().position(|(known, ..)| *known == at).unwrap_or_else(|| {
+            let casts = copies.kinds.iter().any(|kind| kind.casts);
+            let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
+            let there = copies.kinds.iter().flat_map(|kind| &kind.levels).filter(|(mesh, _)| knows(*mesh));
+            kinds.push((at, if casts { widest * 4.0 } else { -1.0 }, there.count() as u64));
+            kinds.len() - 1
+        });
+        let (_, more, there) = kinds[slot];
+        let whole = copies.reach + more;
+        let lit = |light: &&Light| {
+            let reach = light.reach + whole;
+            (copies.at - light.at).length_squared() < reach * reach
+        };
+        if more >= 0.0 && lights.iter().any(lit) {
+            near.push((copies.at, whole, stamp(copies, eye, there)));
+        }
+    }
+    near
+}
+
 /// Changes when a list does, or when a mesh for it has arrived. For lamps, which draw their shadows only then.
-pub(crate) fn stamp(copies: &Copies, eye: das_math::DVec3, knows: &dyn Fn(MeshId) -> bool) -> u64 {
+pub(crate) fn stamp(copies: &Copies, eye: DVec3, there: u64) -> u64 {
     let [x, y, z, w] = copies.turn.to_array().map(|part| u64::from(part.to_bits()));
-    let there = copies.kinds.iter().flat_map(|kind| &kind.levels).filter(|(mesh, _)| knows(*mesh)).count();
     let parts = [
         place_stamp(eye + copies.at.wide()),
         Arc::as_ptr(&copies.list).addr() as u64,
-        there as u64,
+        there,
         x << 32 | y,
         z << 32 | w,
     ];

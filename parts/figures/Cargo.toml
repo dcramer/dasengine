@@ -1,6 +1,6 @@
 [package]
 name = "das_figures"
-description = "Bodies of people: they walk on their feet, look around, work with their hands, sit and float"
+description = "Bodies of people and animals: they walk on their feet, look around, work, sit, float and graze"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

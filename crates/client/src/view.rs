@@ -148,13 +148,13 @@ pub trait View: Default + 'static {
     fn show(&mut self, _session: &Session<Self::Game>, _now: f64, _scene: &mut Scene, _page: &mut Page) {}
 
     /// Makes a mesh that [`show`](Self::show) asked for in `Scene::orders`. Runs on another thread, which knows
-    /// nothing but these bytes.
+    /// nothing but these bytes. What it finds out can also be something else than a mesh: see `Packed::facts`.
     fn help(_order: &[u8]) -> Result<Packed, String> {
         Err("this game orders meshes, but its View has no help function that makes them".to_owned())
     }
 
     /// Such a mesh is there, and can be used from the next picture on.
-    fn made(&mut self, _mesh: MeshId) {}
+    fn made(&mut self, _mesh: MeshId, _made: &Packed) {}
 }
 
 fn item(entity: Entity, shape: &Shape, at: Vec3, turn: Quat) -> Item {

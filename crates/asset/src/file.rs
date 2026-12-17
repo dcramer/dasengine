@@ -373,7 +373,7 @@ fn take_mesh(input: &mut In) -> Result<Packed, String> {
     }
     let furthest = [0, 1, 2].map(|axis: usize| low[axis].abs().max(high[axis].abs()));
     let reach = Vec3::from_array(furthest).length();
-    Ok(Packed { points, order, reach, levels: Vec::new() })
+    Ok(Packed { points, order, reach, ..Packed::default() })
 }
 
 /// How many bytes one size of a skin takes for its colours, and as many again for its slopes.

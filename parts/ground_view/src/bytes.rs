@@ -2,10 +2,10 @@
 
 use crate::{
     MatterLook, Order, Tile,
-    woods::{GrassOrder, Solid},
+    woods::{GrassOrder, GrownOrder, Solid},
 };
 use das_entity::{Component, Reader, read_component, write_component};
-use das_ground::{Bend, Land, Layer, Matter, Recipe, Stroke3};
+use das_ground::{Bend, Grown, Growth, Land, Layer, Matter, Recipe, Stroke3};
 use das_math::{DVec3, Vec3};
 use das_plants::{Blades, Plant, Size};
 use das_render::Packed;
@@ -37,11 +37,13 @@ fn take_wide(reader: &mut Reader) -> Result<DVec3, String> {
 const GROUND: u8 = 0;
 const PLANT: u8 = 1;
 const GRASS: u8 = 2;
+const GROWN: u8 = 3;
 
 /// Reads an order and does it.
 pub(crate) fn make(order: &[u8]) -> Result<Packed, String> {
     match order.first() {
         Some(&PLANT) => make_plant(&mut Reader::new(&order[1..])),
+        Some(&GROWN) => read_grown(&mut Reader::new(&order[1..]))?.make(),
         Some(&GRASS) => read_grass(&mut Reader::new(&order[1..]))?.make(),
         _ => Order::from_bytes(order)?.make(),
     }
@@ -150,6 +152,60 @@ fn make_plant(reader: &mut Reader) -> Result<Packed, String> {
     let plant = Plant::from_bytes(reader.take(Plant::BYTES)?).ok_or("an order for a plant is damaged")?;
     let size = Size { tall: take_f32(reader)?, trunk: take_f32(reader)? };
     Ok(plant.grow(size, form, level).pack())
+}
+
+pub(crate) fn grown_order(order: &GrownOrder) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1024);
+    out.push(GROWN);
+    put_recipe(&mut out, &order.recipe);
+    out.push(order.recipe.growths.len() as u8);
+    order.recipe.growths.iter().for_each(|growth| put(&mut out, *growth));
+    out.push(order.which.len() as u8);
+    out.extend(&order.which);
+    out.extend([order.level, order.face]);
+    order.at.iter().for_each(|at| out.extend(at.to_le_bytes()));
+    out
+}
+
+fn read_grown(reader: &mut Reader) -> Result<GrownOrder, String> {
+    let mut recipe = take_recipe(reader)?;
+    let count = reader.u8()?;
+    recipe.growths = (0..count).map(|_| take::<Growth>(reader)).collect::<Result<_, _>>()?;
+    let count = usize::from(reader.u8()?);
+    let which = reader.take(count)?.to_vec();
+    let (level, face) = (reader.u8()?, reader.u8()?);
+    Ok(GrownOrder { recipe, which, level, face, at: [reader.u32()? as i32, reader.u32()? as i32] })
+}
+
+/// What grows on a square: how many of each growth, and then all of them.
+pub(crate) fn grown_facts(all: &[Vec<Grown>]) -> Vec<u8> {
+    let mut out = vec![all.len() as u8];
+    for list in all {
+        out.extend((list.len() as u32).to_le_bytes());
+        for Grown { which, number, foot, up, size, turn, form } in list {
+            out.extend([which.to_le_bytes(), number.to_le_bytes()].as_flattened());
+            put_wide(&mut out, *foot);
+            put_all(&mut out, &[up.x, up.y, up.z, *size, *turn]);
+            out.extend(form.to_le_bytes());
+        }
+    }
+    out
+}
+
+pub(crate) fn read_facts(facts: &[u8]) -> Result<Vec<Vec<Grown>>, String> {
+    let reader = &mut Reader::new(facts);
+    let mut all = Vec::new();
+    for _ in 0..reader.u8()? {
+        let count = reader.count(52)?;
+        let mut list = Vec::with_capacity(count);
+        for _ in 0..count {
+            let (which, number, foot) = (reader.u16()?, reader.u16()?, take_wide(reader)?);
+            let (up, size, turn) = (take_three(reader)?, take_f32(reader)?, take_f32(reader)?);
+            list.push(Grown { which, number, foot, up, size, turn, form: reader.u32()? });
+        }
+        all.push(list);
+    }
+    Ok(all)
 }
 
 pub(crate) fn grass_order(order: &GrassOrder) -> Vec<u8> {

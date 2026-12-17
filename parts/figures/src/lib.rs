@@ -1,4 +1,4 @@
-//! Bodies of people, for the picture alone. The server knows where somebody is and where they look, and this makes a body
+//! Bodies of people and of [animals with four legs](Beasts), for the picture alone. The server knows where somebody is and where they look, and this makes a body
 //! of that: feet that stay where they stand, hips that go up and down, arms that swing, a head that looks.
 //!
 //! It fits every model with two legs that has these bones: `hips`, `spine`, `chest`, `neck`, `head`, and with `.r` and
@@ -11,6 +11,9 @@
 //! figures.forget(seconds);                                      // once in every picture, after that
 //! ```
 
+mod beasts;
+
+pub use beasts::{Beasts, Frame};
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, exp, sin};
 use das_model::Model;

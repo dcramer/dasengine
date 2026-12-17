@@ -386,3 +386,26 @@ fn budget_ground() {
     );
     assert!(patch < 90.0 && ask < 1.0 && walk < 15.0 && digging < 3000.0);
 }
+
+#[test]
+fn a_quick_height_is_where_people_stand() {
+    for text in [PLANET, FIELDS] {
+        let shell = Shell::new(Recipe::read(text).unwrap());
+        let (field, mut random) = (shell.field().clone(), Random::new(11));
+        for _ in 0..200 {
+            let at = match field.grid.radius > 0.0 {
+                true => direction(&mut random).wide() * 1000.0,
+                false => DVec3::new(
+                    random.between(-400.0, 400.0).into(),
+                    9.0,
+                    random.between(-400.0, 400.0).into(),
+                ),
+            };
+            let on = shell.first_surface(at);
+            let right = if field.grid.radius > 0.0 { on.length() - field.grid.radius } else { on.y } as f32;
+            let quick = field.height_at(at);
+            // Between the corners of a cell the ground is straight, so there it is a little off.
+            assert!((quick - right).abs() < 0.8, "{quick} m, but people stand at {right} m");
+        }
+    }
+}

@@ -189,7 +189,7 @@ impl<V: View> Seat<V> {
         // Other threads make what was ordered. Here it takes as long as a message to the server.
         while let Some((_, id, mesh)) = self.orders.pop_front_if(|(when, ..)| *when <= self.tick) {
             self.check_mesh(id, &mesh);
-            self.view.made(id);
+            self.view.made(id, &mesh);
         }
         self.scene = scene(&mut self.view, &self.session, now, &mut self.page);
         if let Some(scene) = self.scene.take() {

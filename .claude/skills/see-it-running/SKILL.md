@@ -23,6 +23,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `reload` | Loads the page again, as the next visit |
 | `early` | Only as the first step: begins before the game's first picture |
 | `tell look with Spot` | Asks the running game, and prints the answer |
+| `busy 4` | Watches for 4 seconds, and names the functions that took the most time |
 | `shot hall` | A picture |
 
 Put quotes around `''` for what you leave out.

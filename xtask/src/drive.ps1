@@ -11,9 +11,14 @@ $socket.ConnectAsync([Uri]$page.webSocketDebuggerUrl, $none).Wait()
 $script:number = 0
 $buffer = New-Object byte[] 1048576
 
-function Ask([string]$method, $what) {
+# The threads of the page, once somebody asked for them.
+$script:threads = @()
+$script:profiles = 0
+function Ask([string]$method, $what, [string]$thread = '') {
     $script:number++
-    $text = @{ id = $script:number; method = $method; params = $what } | ConvertTo-Json -Compress -Depth 6
+    $ask = @{ id = $script:number; method = $method; params = $what }
+    if ($thread) { $ask.sessionId = $thread }
+    $text = $ask | ConvertTo-Json -Compress -Depth 6
     $bytes = [Text.Encoding]::UTF8.GetBytes($text)
     $socket.SendAsync((New-Object ArraySegment[byte] (, $bytes)), 'Text', $true, $none).Wait()
     while ($true) {
@@ -27,6 +32,7 @@ function Ask([string]$method, $what) {
             if ($answer.Contains('"error":')) { throw "$method : $answer" }
             return $answer
         }
+        if ($answer -match '"Target.attachedToTarget".*?"sessionId":"([^"]+)"') { $script:threads += $Matches[1] }
     }
 }
 
@@ -114,6 +120,22 @@ foreach ($step in $steps.Split(';')) {
             $told = Invoke-RestMethod -Uri $address -Method Post -Headers @{ 'X-Das-Tool' = '1' } -Body $what
             Write-Output "told $told"
         }
+        # Watches for so many seconds what the page is busy with.
+        'busy' {
+            if (-not $script:threads) {
+                Ask 'Target.setAutoAttach' @{ autoAttach = $true; waitForDebuggerOnStart = $false; flatten = $true } | Out-Null
+            }
+            foreach ($thread in $script:threads) {
+                Ask 'Profiler.enable' @{} $thread | Out-Null
+                Ask 'Profiler.start' @{} $thread | Out-Null
+            }
+            Start-Sleep -Milliseconds ([int]([double]::Parse($words[1], [Globalization.CultureInfo]::InvariantCulture) * 1000))
+            for ($i = 0; $i -lt $script:threads.Count; $i++) {
+                [IO.File]::WriteAllText((Join-Path $folder "busy$($script:profiles).json"), (Ask 'Profiler.stop' @{} $script:threads[$i]))
+                Write-Output "busy busy$($script:profiles).json"
+                $script:profiles++
+            }
+        }
         'shot' {
             $answer = Ask 'Page.captureScreenshot' @{ format = 'png' }
             $start = $answer.IndexOf('"data":"') + 8
@@ -121,6 +143,6 @@ foreach ($step in $steps.Split(';')) {
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
             Write-Output "shot $($words[1])"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, reload, tell, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, reload, tell, busy, shot" }
     }
 }

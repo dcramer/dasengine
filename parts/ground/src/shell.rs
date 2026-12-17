@@ -287,7 +287,7 @@ impl Shell {
     }
 
     /// Whether nobody felled it or dug its ground away.
-    fn stands(&self, grown: &Grown) -> bool {
+    pub fn stands(&self, grown: &Grown) -> bool {
         if self.strokes.regions.is_empty() {
             return true;
         }

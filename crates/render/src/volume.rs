@@ -86,8 +86,8 @@ impl Volume {
         let known = things.clone().filter(counts).fold(1_u64, |sum, thing| sum.wrapping_add(thing.stamp));
         #[cfg(fault = "woods_send_no_light")]
         let copies = &copies[..0];
-        let known = rough_lists(copies, middle, half)
-            .fold(known, |sum, list| sum.wrapping_add(stamp(list, eye, &|_| false)));
+        let known =
+            rough_lists(copies, middle, half).fold(known, |sum, list| sum.wrapping_add(stamp(list, eye, 0)));
         self.filled_at = picture;
         if known == self.known && !moves {
             return None;

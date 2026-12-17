@@ -9,7 +9,7 @@ use crate::{
     kit::{self, DEPTH, Growing, LIGHT, PAIR, Paint, Shape, Slot, group, layout, seen},
     lamps::{self, FACES, Job, Lamps, place_stamp, stirred},
     material,
-    mesh::{Loaded, load, load_model, rounded_box, sharp_box},
+    mesh::{Loaded, load, load_model, load_shaped, rounded_box, sharp_box},
     rays::Rays,
     sea,
     skins::{SLOTS, Skins, Surfaces},
@@ -19,7 +19,10 @@ use crate::{
 use das_asset::{POINT_BYTES, Packed};
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_model::layers;
-use std::collections::{BTreeMap, HashMap};
+use std::{
+    collections::{BTreeMap, HashMap},
+    hash::{BuildHasherDefault, Hasher},
+};
 use wgpu::{
     BindGroup, BindGroupLayout, BufferUsages, ComputePipeline, RenderPipeline, ShaderStages, TextureView,
 };
@@ -337,7 +340,7 @@ pub struct Renderer {
     lamps: Lamps,
     far_sun: Option<FarSun>,
     volume: Volume,
-    was: HashMap<u64, Was>,
+    was: HashMap<u64, Was, BuildHasherDefault<Mixed>>,
     bones_before: Vec<crate::Bone>,
     eye_before: Option<(crate::Eye, [f32; 16])>,
     seconds_before: f64,
@@ -1512,7 +1515,7 @@ impl Renderer {
             stopwatch: Stopwatch::new(&gpu),
             lamps: Lamps::default(),
             volume: Volume::new(),
-            was: HashMap::new(),
+            was: HashMap::default(),
             bones_before: Vec::new(),
             eye_before: None,
             seconds_before: 0.0,
@@ -1553,13 +1556,18 @@ impl Renderer {
 
     /// Puts a better version in the place of a model, or adds one that was ordered.
     pub fn replace_mesh(&mut self, id: MeshId, mesh: &Packed) {
+        self.replace_shaped(id, mesh, crate::RayShape::of(mesh));
+    }
+
+    /// The same, when another thread has already worked out what rays hit.
+    pub fn replace_shaped(&mut self, id: MeshId, mesh: &Packed, shape: crate::RayShape) {
         if let Some(number) = id.made_number() {
             self.versions += 1;
-            self.made.insert(number, load_model(&self.gpu, mesh, self.versions));
+            self.made.insert(number, load_shaped(&self.gpu, mesh, shape, self.versions));
         } else if let Some(model) = self.models.get_mut(id.0 as usize) {
             // The new version tells the lamps near it that their shadows are no longer right.
             self.versions += 1;
-            *model = load_model(&self.gpu, mesh, self.versions);
+            *model = load_shaped(&self.gpu, mesh, shape, self.versions);
         }
     }
 
@@ -1712,14 +1720,7 @@ impl Renderer {
         let things = self.pack_things(scene);
         let lights: Vec<Light> = important(&scene.lights);
         let is_there = |mesh: MeshId| find(&self.models, &self.made, mesh).is_some();
-        let woods = scene.copies.iter().filter(|copies| copies.kinds.iter().any(|kind| kind.casts));
-        let woods: Vec<_> = woods
-            .map(|copies| {
-                let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
-                let stamp = copies::stamp(copies, scene.eye.at, &is_there);
-                (copies.at, copies.reach + widest * 4.0, stamp)
-            })
-            .collect();
+        let woods = copies::near_lamps(&scene.copies, &lights, scene.eye.at, &is_there);
         let (places, jobs) = self.lamps.plan(&lights, &things, &woods, scene.eye.at);
         let shape_of = |i: usize| {
             let body = scene.bodies.get(i.checked_sub(scene.items.len())?)?;
@@ -2586,6 +2587,24 @@ impl Renderer {
 
 fn turn_stamp(q: Quat) -> u64 {
     q.to_array().into_iter().fold(5, |sum, part| stirred(sum, (part * 4096.0).round() as i64 as u64))
+}
+
+/// For numbers that name things. There are thousands in every picture, so one stir has to do.
+#[derive(Default)]
+struct Mixed(u64);
+
+impl Hasher for Mixed {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        bytes.iter().for_each(|byte| self.write_u64(u64::from(*byte)));
+    }
+
+    fn write_u64(&mut self, number: u64) {
+        self.0 = stirred(self.0, number);
+    }
 }
 
 fn find<'a>(models: &'a [Loaded], made: &'a HashMap<u32, Loaded>, id: MeshId) -> Option<&'a Loaded> {
