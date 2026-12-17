@@ -22,7 +22,7 @@ use das_place::{Extent, Inside, Place, Spot, move_places, seen_from};
 use das_server::{Account, Arrived, Rules, Visitor};
 use das_weather::Climate;
 use farreach_shared::{
-    CINDER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Suit, Walked, Wreck, kinds, noise, tale,
+    CINDER, Crate, Farreach, Haul, MOSS, Noise, Pilot, Rock, Suit, Walked, Wreck, kinds, noise, tale,
 };
 use std::collections::BTreeMap;
 
@@ -131,7 +131,7 @@ pub fn crate_at(world: &mut World, place: Entity, at: DVec3, size: f32) -> Entit
     };
     let mass = Mass { kilograms: size.x * size.y * size.z * 120.0, ..Mass::default() };
     let collider = Collider { size, ..Collider::default() };
-    world.spawn((Spot { at, place, turn: Quat::NONE }, collider, mass, look))
+    world.spawn((Spot { at, place, turn: Quat::NONE }, collider, mass, look, Crate {}))
 }
 
 /// How far up from the zero level of a planet its place begins, in metres.

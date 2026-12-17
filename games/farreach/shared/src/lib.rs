@@ -52,6 +52,9 @@ component! {
     /// A ship is flown from here. An entity inside the ship, tied to its part.
     pub struct Helm: nearby {}
 
+    /// A cargo crate, as wide as it is high.
+    pub struct Crate: nearby {}
+
     /// A lump of stone.
     pub struct Rock: nearby {
         radius: f32 = 1.0,
@@ -284,6 +287,7 @@ impl Game for Farreach {
         world.register::<SuitLamp>();
         world.register::<Star>();
         world.register::<Jump>();
+        world.register::<Crate>();
         world.register::<Rock>();
         world.register::<Haul>();
         world.register::<Dug>();

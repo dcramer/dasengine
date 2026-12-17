@@ -7,8 +7,9 @@ use das_machine_view::{MachineView, PartLook, plain_part};
 use das_machines::{Arm, Machines, Part};
 use das_math::{Quat, Vec3};
 use das_place::Spot;
-use das_render::{Body, Item, MeshId, Scene};
+use das_render::{Body, Item, MeshId, Pack, Scene};
 use farreach_shared::{Rock, kinds};
+use std::collections::BTreeSet;
 
 pub const CELL: f32 = 0.5;
 
@@ -16,6 +17,7 @@ pub struct Looks {
     view: MachineView,
     rocks: Vec<Loaded>,
     near: Vec<MeshId>,
+    fittings: Pack,
 }
 
 fn load(models: &mut Models, name: &str, text: &str) -> Result<Loaded, String> {
@@ -60,7 +62,7 @@ impl Looks {
         let mut view = MachineView::new(0);
         view.colors = kinds::COLORS.to_vec();
         let mut near = Vec::new();
-        let ship = models.pack("ship");
+        let (ship, hull) = (models.pack("ship"), models.pack("hull"));
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
             let model = match number {
                 kinds::ENGINE => Some(("engine", include_str!("../models/engine.model"))),
@@ -92,7 +94,8 @@ impl Looks {
                 };
                 models.add_mesh(&plain_part(Vec3::new(0.9, 0.9, 0.05), kinds::KINDS[0].form, pane))
             });
-            let worn = model.map(|(name, _)| (ship.clone(), name.to_owned()));
+            let pack = if model.is_some() { &ship } else { &hull };
+            let worn = Some((pack.clone(), kind.name.to_owned()));
             view.add(number, PartLook { mesh, color, roughness, metal, painted, glass, worn });
             near.push(mesh);
         }
@@ -101,7 +104,7 @@ impl Looks {
             load(models, "rock2", include_str!("../models/rock2.model"))?,
             load(models, "rock3", include_str!("../models/rock3.model"))?,
         ];
-        Ok(Self { view, rocks, near })
+        Ok(Self { view, rocks, near, fittings: models.pack("fittings") })
     }
 
     pub fn mesh(&self, kind: u16) -> MeshId {
@@ -120,6 +123,28 @@ impl Looks {
             _ => 1.0,
         };
         self.view.show(machines, ships.iter().copied(), &glow, scene);
+    }
+
+    /// Puts a better shape in the place of the plain boxes that are called `name`. They stand on their lower side, and
+    /// the shape is `high` metres high.
+    pub fn fit(&self, name: &str, high: f32, which: impl Iterator<Item = Entity>, scene: &mut Scene) {
+        let which: BTreeSet<u64> = which.map(Entity::to_bits).collect();
+        let Scene { items, bodies, .. } = scene;
+        items.retain(|item| {
+            // Until the shape has arrived, the box stays.
+            let mesh = which.contains(&item.id).then(|| self.fittings.mesh(name, item.at.length())).flatten();
+            let Some(mesh) = mesh else { return true };
+            let size = item.size.y / high;
+            bodies.push(Body {
+                id: item.id,
+                mesh,
+                at: item.at - item.turn.turn(Vec3::Y * item.size.y * 0.5),
+                turn: item.turn,
+                scale: Vec3::new(size, size, size),
+                ..Body::default()
+            });
+            false
+        });
     }
 
     pub fn rock(&self, who: Entity, rock: &Rock, at: Vec3, turn: Quat, scene: &mut Scene) {

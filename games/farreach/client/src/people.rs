@@ -53,7 +53,7 @@ impl People {
             } else {
                 match ROUTINES.called(world.get_or_default::<Doing>(who).kind) {
                     "stores" => Act::Works { high: 0.95 },
-                    "bench" => Act::Works { high: 0.92 },
+                    "bench" => Act::Works { high: 0.86 },
                     _ => Act::Free,
                 }
             };

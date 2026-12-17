@@ -32,7 +32,7 @@ pub fn settle(world: &mut World, station: Entity) {
     let look = Suit { color: Vec3::new(1.0, 0.60, 0.30) };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::SOLID };
     world.spawn((spot(-4.6, 0.5, -1.0), look, body, Keeper {}));
-    let size = Vec3::new(2.0, 0.9, 0.8);
+    let size = Vec3::new(2.0, 0.82, 0.8);
     let look = Shape {
         size,
         rounding: 0.03,
@@ -42,7 +42,7 @@ pub fn settle(world: &mut World, station: Entity) {
         material: material::WORN,
         ..Shape::default()
     };
-    world.spawn((spot(-6.2, 0.95, -1.0), look, Collider { size, ..Collider::default() }, Bench {}));
+    world.spawn((spot(-6.2, 0.91, -1.0), look, Collider { size, ..Collider::default() }, Bench {}));
 }
 
 /// Somebody next to the keeper wants to talk, or has enough of it.
