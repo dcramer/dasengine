@@ -36,6 +36,8 @@ QUICK = os.environ.get("DAS_ART_QUICK") == "1"
 MADE = []
 NOW = {"skin": "a", "bone": "", "fine": 1.0}
 BONES = []
+# Where bones without others below them end, by their names.
+ENDS = {}
 # From the directions of the engine to those of Blender, and turned so that glTF and our importer bring them back.
 ACROSS = Matrix(((-1, 0, 0, 0), (0, 0, 1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
 
@@ -73,11 +75,18 @@ def skeleton(path):
     """Takes the bones out of a model text, beside the script."""
     script = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
     BONES.clear()
+    ENDS.clear()
     with open(os.path.join(os.path.dirname(script), path), encoding="utf-8") as text:
         for line in text:
             words = line.split("#")[0].split()
             both = words[:1] == ["both"]
             words = words[1:] if both else words
+            if words[:1] == ["spot"] and "in" in words:
+                # Where the last bone of a leg or an arm ends.
+                place, own = words.index("at"), words[words.index("in") + 1]
+                at = tuple(float(word) for word in words[place + 1:place + 4])
+                for side, times in ((".r", 1), (".l", -1)) if both else (("", 1),):
+                    ENDS.setdefault(own + side if both else own, []).append((at[0] * times, at[1], at[2]))
             if words[:1] != ["bone"]:
                 continue
             name, place = words[1], words.index("at")
@@ -1198,7 +1207,11 @@ def _rig(name, model):
         made = armature.data.edit_bones.new(own)
         at = (ACROSS @ Vector((*at, 1))).to_3d()
         below = [ACROSS @ Vector((*other[2], 1)) for other in BONES if other[1] == own]
-        end = sum((v.to_3d() for v in below), Vector()) / len(below) if below else at + Vector((0, 0, 0.08))
+        # The last one of a line goes to its spot, or on in the direction that it came from.
+        below = below or [ACROSS @ Vector((*end, 1)) for end in ENDS.get(own, [])]
+        came = next((at - (ACROSS @ Vector((*other[2], 1))).to_3d() for other in BONES if other[0] == above), None)
+        on = came * 0.7 if came is not None and came.length > 0.02 else Vector((0, 0, 0.08))
+        end = sum((v.to_3d() for v in below), Vector()) / len(below) if below else at + on
         made.head, made.tail = at, end if (end - at).length > 0.01 else at + Vector((0, 0, 0.05))
         if above:
             made.parent = armature.data.edit_bones[above]

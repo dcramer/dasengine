@@ -21,7 +21,9 @@ const DAY: f32 = 1500.0;
 const AXIS: Vec3 = Vec3::new(0.0, 0.42, 0.91);
 /// How far up its sky belongs to it, in metres.
 const SKY: f32 = 1200.0;
-const GRAZER: Species = Species::START;
+/// Grazers, and packs that live on them.
+const KINDS: [Species; 2] = [Species::START, Species::PACK];
+const PACKS: usize = 1;
 const HERDS: usize = 4;
 /// The number of grass in the recipe.
 const GRASS: u16 = 6;
@@ -152,6 +154,7 @@ fn animals(world: &mut World, seconds: f32) {
         suits(world, place, at).filter(|at| land.nearest_that(*at, 12.0, tree).is_none())
     };
     let people: Vec<Entity> = world.view::<&Guest>().map(|(who, _)| who).collect();
-    das_herds::settle(world, home, (0, &GRAZER), HERDS, &people, &open);
-    das_herds::live(world, &[GRAZER], &people, &suits, seconds);
+    das_herds::settle(world, home, (0, &KINDS[0]), HERDS, &people, &open);
+    das_herds::settle(world, home, (1, &KINDS[1]), PACKS, &people, &open);
+    das_herds::live(world, &KINDS, &people, &suits, seconds);
 }

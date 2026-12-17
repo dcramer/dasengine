@@ -1,6 +1,6 @@
 //! Animals with four legs.
 
-use das_figures::{Beasts, Frame};
+use das_figures::{Beasts, Does, Frame};
 use das_math::{DVec3, Vec3};
 use das_model::Model;
 use das_place::Spot;
@@ -38,7 +38,7 @@ fn hooves_stand_still_and_heads_go_down_to_graze() {
         for picture in 0..300 {
             spot.at.z -= f64::from(speed * SECONDS);
             let velocity = Vec3::new(0.0, 0.0, -speed);
-            let bones = all.show(&frame, who, (&spot, velocity, false), SECONDS, floor);
+            let bones = all.show(&frame, who, (&spot, Does { velocity, ..Does::default() }), SECONDS, floor);
             for (leg, name) in ["fore.r", "hind.r", "fore.l", "hind.l"].into_iter().enumerate() {
                 let tip = model.spot(name).unwrap().at;
                 let bone = model.bone(&name.replace('.', "2.")).unwrap();
@@ -61,14 +61,21 @@ fn hooves_stand_still_and_heads_go_down_to_graze() {
     let mut high = [0.0; 2];
     for grazes in [false, true] {
         for _ in 0..240 {
-            let bones = all.show(&frame, who, (&Spot::default(), Vec3::ZERO, grazes), SECONDS, floor);
+            let bones =
+                all.show(&frame, who, (&Spot::default(), Does { grazes, ..Does::default() }), SECONDS, floor);
             high[usize::from(grazes)] = head(&bones);
         }
     }
     println!("the nose is {high:?} m up");
     assert!(high[0] > 1.5 && high[1] < 0.5 && high[1] > 0.1, "the nose is {high:?} m up");
     // Nonsense does not break it, and a wrong model says what is missing.
-    let bones = all.show(&frame, who, (&Spot::default(), Vec3::X * f32::NAN, true), f32::NAN, floor);
+    let bones = all.show(
+        &frame,
+        who,
+        (&Spot::default(), Does { velocity: Vec3::X * f32::NAN, grazes: true, stalks: true }),
+        f32::NAN,
+        floor,
+    );
     assert!(bones.iter().all(|(turn, shift)| turn.w.is_finite() && shift.is_finite()));
     let wrong = Model::read(&ANIMAL.replace("spot hind in", "spot paw in")).unwrap();
     assert!(Frame::new(&wrong).err().unwrap().contains("spot hind.r"));

@@ -1,7 +1,9 @@
 //! Tests behind the promises in trust.toml.
 
 use das_entity::{Entity, World};
-use das_herds::{Animal, Herd, Mind, Species, found, live, mood, settle, startle, tame};
+use das_herds::{
+    Animal, Caught, Herd, Hunt, Killed, Mind, Species, found, live, mood, settle, startle, tame,
+};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker};
 use das_physics::Collider;
@@ -235,4 +237,62 @@ fn a_tame_one_follows_its_person_and_goes_when_they_are_gone() {
     run(&mut world, &[], 30);
     assert!(!world.is_alive(one), "nobody's animal stays for ever");
     assert_eq!(world.view::<&Mind>().count(), others);
+}
+
+/// A pack that hunts the grazers. As quick as that, and with so much breath.
+fn pack(run: f32, breath: f32) -> [Species; 2] {
+    let legs = Legs { height: 0.9, run, walk: 1.6, ..Species::START.legs };
+    let hunts = Some(Hunt { breath, ..Hunt::START });
+    [Species::START, Species { legs, herd: [3, 4], apart: 1.6, spread: 6.0, hunts, ..Species::START }]
+}
+
+/// Lets a hungry pack 90 m from a herd do as it likes for some seconds. Gives how often it caught one, and all moods.
+fn hunt(species: &[Species], seconds: u32) -> (World, Vec<Caught>, [u32; 5]) {
+    let (mut world, place) = meadow();
+    herd_at(&mut world, place, DVec3::ZERO);
+    let at = DVec3::new(-90.0, 0.0, 0.0);
+    found(&mut world, place, at, (1, &species[1]), &mut Random::new(4), &suits);
+    let new = world.view::<&Herd>().find(|(_, herd)| herd.kind == 1).map(|(one, _)| one).unwrap();
+    assert!(world.get::<Herd>(new).unwrap().hungry > world.tick, "a pack that just came is not hungry");
+    world.get_mut::<Herd>(new).unwrap().hungry = 0;
+    let (mut caught, mut moods) = (Vec::new(), [0; 5]);
+    for _ in 0..seconds * 60 {
+        world.tick += 1;
+        world.forget_mail();
+        live(&mut world, species, &[], &suits, TICK);
+        caught.extend(world.hear::<Caught>());
+        for (_, animal) in world.view::<&Animal>().filter(|(_, animal)| animal.kind == 1) {
+            moods[animal.mood as usize] += 1;
+        }
+    }
+    (world, caught, moods)
+}
+
+#[test]
+fn a_pack_creeps_up_runs_and_eats_what_it_catches() {
+    let species = pack(15.0, 14.0);
+    let (world, caught, moods) = hunt(&species, 50);
+    println!("moods of the pack: {moods:?}, caught {caught:?}");
+    assert_eq!(caught.len(), 1, "one is enough for now");
+    assert!(
+        moods[mood::STALK as usize] > moods[mood::RUN as usize],
+        "it should creep for longer than it runs"
+    );
+    assert!(world.has::<Killed>(caught[0].prey), "it lies there while they eat");
+    let at = world.get::<Spot>(caught[0].prey).unwrap().at;
+    let far = world.view::<(&Spot, &Animal)>().filter(|(_, (_, animal))| animal.kind == 1);
+    let far = far.map(|(_, (spot, _))| spot.at.distance(at)).fold(0.0, f64::max);
+    assert!(far < 9.0, "one of the pack is {far} m from its meal");
+    // Later nothing is left.
+    let (world, caught, _) = hunt(&species, 130);
+    assert!(!world.is_alive(caught[0].prey), "it still lies there");
+}
+
+#[test]
+fn a_herd_gets_away_from_a_slow_pack_and_the_pack_gives_up() {
+    let (world, caught, moods) = hunt(&pack(9.0, 8.0), 90);
+    assert!(caught.is_empty(), "{caught:?}");
+    let ran = moods[mood::RUN as usize] as f32 / 60.0 / 4.0;
+    assert!(ran > 3.0 && ran < 12.0, "each of the pack ran for {ran} s");
+    assert!(world.view::<&Animal>().all(|(_, animal)| animal.mood != mood::RUN), "all should be calm again");
 }

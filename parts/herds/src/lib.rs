@@ -1,4 +1,5 @@
 //! Animals that live in herds. They graze, keep together, wander on now and then, and run when danger comes near.
+//! Others hunt them in packs: see [`Hunt`].
 //!
 //! A world can be as large as a planet, so there are only herds where people are. [`settle`] brings some in, out of
 //! sight, and takes away those that everyone has left. [`live`] lets them do what they do.
@@ -52,7 +53,26 @@ component! {
         /// Until when it runs, and from where.
         runs: u32 = 0,
         danger: Vec3 = Vec3::ZERO,
+        /// Whom it hunts.
+        prey: Entity = Entity::NONE,
+        /// When it is hungry again, until when it still has breath to run, and until when it eats.
+        hungry: u32 = 0,
+        breath: u32 = 0,
+        eats: u32 = 0,
+        spare: u32 = 0,
     }
+
+    /// Lies where it was caught, until the pack has eaten. It has no [`Mind`] any more.
+    pub struct Killed: nearby {
+        until: u32 = 0,
+    }
+}
+
+/// Told when a pack has caught somebody.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Caught {
+    pub prey: Entity,
+    pub by: Entity,
 }
 
 pub mod mood {
@@ -62,6 +82,8 @@ pub mod mood {
     /// Stands and looks at what may be a danger.
     pub const LOOK: u32 = 2;
     pub const RUN: u32 = 3;
+    /// Goes low and slowly towards its prey.
+    pub const STALK: u32 = 4;
 }
 
 /// How a kind of animal lives. Distances are in metres.
@@ -80,6 +102,40 @@ pub struct Species {
     pub sees: f32,
     /// Seconds that they run.
     pub runs: f32,
+    /// If they live on others.
+    pub hunts: Option<Hunt>,
+}
+
+/// How a pack hunts. It finds a herd, creeps up to it, and runs after the nearest one until it is out of breath.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hunt {
+    /// The kind of animal, by its place in the game's list.
+    pub kind: u32,
+    /// From how far away it finds one. Metres.
+    pub smells: f32,
+    /// It walks until it is this near, and creeps from there.
+    pub creeps: f32,
+    /// It runs when it is this near.
+    pub dashes: f32,
+    /// How near is caught.
+    pub reach: f32,
+    /// Seconds that it can run, that it eats, and that it is not hungry after either.
+    pub breath: f32,
+    pub eats: f32,
+    pub rests: f32,
+}
+
+impl Hunt {
+    pub const START: Self = Self {
+        kind: 0,
+        smells: 350.0,
+        creeps: 75.0,
+        dashes: 27.0,
+        reach: 1.7,
+        breath: 11.0,
+        eats: 40.0,
+        rests: 90.0,
+    };
 }
 
 impl Species {
@@ -110,6 +166,29 @@ impl Species {
         wanders: 45.0,
         sees: 46.0,
         runs: 7.0,
+        hunts: None,
+    };
+}
+
+impl Species {
+    /// A pack that lives on the first kind in the game's list.
+    pub const PACK: Self = Self {
+        legs: Legs {
+            height: 0.95,
+            radius: 0.32,
+            eyes: 0.9,
+            walk: 1.7,
+            run: 14.0,
+            grip: 22.0,
+            ..Self::START.legs
+        },
+        herd: [3, 5],
+        apart: 1.7,
+        spread: 7.0,
+        wanders: 80.0,
+        sees: 30.0,
+        runs: 5.0,
+        hunts: Some(Hunt::START),
     };
 }
 
@@ -130,6 +209,7 @@ pub fn register(world: &mut World) {
     world.register::<Tame>();
     world.register::<Mind>();
     world.register::<Herd>();
+    world.register::<Killed>();
 }
 
 /// Where a point is that lies so far away over the ground, in a direction from 0 to a full turn.
@@ -204,7 +284,9 @@ pub fn found(
 ) -> Entity {
     let tick = world.tick;
     let wanders = tick + 600 + random.below(1800);
-    let herd = world.spawn(Herd { place, home, kind, wanders, ..Herd::default() });
+    // Most packs have eaten not long ago.
+    let hungry = species.hunts.map_or(0, |hunt| tick + (hunt.rests * 60.0 * random.unit()) as u32);
+    let herd = world.spawn(Herd { place, home, kind, wanders, hungry, ..Herd::default() });
     let [few, many] = species.herd;
     let legs = species.legs;
     let mut taken: Vec<DVec3> = Vec::new();
@@ -304,6 +386,15 @@ fn tamed(world: &mut World, seconds: f32) -> Vec<(Entity, Wish)> {
     wishes
 }
 
+struct Hunter {
+    who: Entity,
+    at: DVec3,
+    place: Entity,
+    /// The kind that it hunts.
+    of: u32,
+    quiet: f32,
+}
+
 struct One {
     who: Entity,
     herd: Entity,
@@ -317,6 +408,20 @@ pub fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Su
         .view::<(&Spot, &Mind, &Animal)>()
         .map(|(who, (spot, mind, _))| One { who, herd: mind.herd, at: spot.at })
         .collect();
+    let gone: Vec<Entity> =
+        world.view::<&Killed>().filter(|(_, killed)| tick > killed.until).map(|(who, _)| who).collect();
+    gone.into_iter().for_each(|who| {
+        world.despawn(who);
+    });
+    let hunters: Vec<Hunter> = world
+        .view::<(&Spot, &Mind, &Animal)>()
+        .filter_map(|(who, (spot, _, animal))| {
+            let hunt = species.get(animal.kind as usize)?.hunts?;
+            // Whoever lies in the grass is seen late.
+            let quiet = if animal.mood == mood::STALK { 0.6 } else { 0.0 };
+            Some(Hunter { who, at: spot.at, place: spot.place, of: hunt.kind, quiet })
+        })
+        .collect();
     let tame = tamed(world, seconds);
     if all.is_empty() && tame.is_empty() {
         return;
@@ -329,7 +434,7 @@ pub fn live(world: &mut World, species: &[Species], people: &[Entity], suits: Su
         // Each herd in its own tick, so that they do not all think at once.
         if (tick + herd.slot() as u32).is_multiple_of(THINKS) {
             let members: Vec<&One> = members.iter().map(|index| &all[*index]).collect();
-            think(world, *herd, &members, species, people, suits);
+            think(world, *herd, &members, species, (people, &hunters), suits);
         }
     }
     let wishes = all.iter().filter_map(|one| Some((one.who, wish(world, one.who, seconds)?)));
@@ -361,7 +466,7 @@ fn think(
     herd: Entity,
     members: &[&One],
     species: &[Species],
-    people: &[Entity],
+    (people, hunters): (&[Entity], &[Hunter]),
     suits: Suits,
 ) {
     let tick = world.tick;
@@ -386,7 +491,14 @@ fn think(
         // Somebody who keeps low gets nearer.
         Some((far as f32 * (1.0 + quiet), at, *who))
     };
-    let nearest = people.iter().filter_map(near).min_by(|a, b| a.0.total_cmp(&b.0));
+    let hunters = hunters.iter().filter(|hunter| {
+        hunter.of == about.kind && hunter.place == place && !cfg!(fault = "nobody_fears_a_pack")
+    });
+    let hunters = hunters.map(|hunter| {
+        let far = members.iter().map(|one| one.at.distance(hunter.at)).fold(f64::MAX, f64::min);
+        (far as f32 * (1.0 + hunter.quiet), hunter.at, hunter.who)
+    });
+    let nearest = people.iter().filter_map(near).chain(hunters).min_by(|a, b| a.0.total_cmp(&b.0));
     let mut why = Entity::NONE;
     if let Some((far, at, who)) = nearest
         && far < species.sees * if tick < about.runs { 0.8 } else { 0.5 }
@@ -408,6 +520,7 @@ fn think(
         let at = aside(world, place, about.home, far, random.between(0.0, std::f32::consts::TAU));
         about.home = suits(world, place, at).unwrap_or(about.home);
     }
+    let hunt = species.hunts.and_then(|hunt| hunts(world, &mut about, &hunt, members, middle, runs));
     if let Some(mut slot) = world.get_mut::<Herd>(herd) {
         *slot = about;
     }
@@ -437,6 +550,16 @@ fn think(
             let together = (middle - one.at).narrow().along_plane(up) * (0.4 / species.spread);
             let own = (one.at - about.danger.wide()).narrow().along_plane(up).direction_or(flee);
             way = flee * 0.6 + own * 0.6 + together + push * 0.9;
+        } else if let Some((prey, how)) = hunt {
+            mood = how;
+            let dashes = how == mood::RUN;
+            let to = (prey - one.at).narrow().along_plane(up);
+            // Side by side, and together only at the end.
+            way = to.direction_or(Vec3::Z) + push * if dashes { 0.3 } else { 0.9 };
+        } else if tick < about.eats {
+            if home.length() > 2.0 {
+                (mood, way) = (mood::WALK, home.direction_or(Vec3::Z) + push * 0.2);
+            }
         } else if let Some(at) = looks {
             mood = mood::LOOK;
             way = (at - one.at).narrow().along_plane(up);
@@ -455,7 +578,7 @@ fn think(
         } else if mind.way != Vec3::ZERO && walked {
             (mood, way) = (mood::WALK, mind.way);
         }
-        if mood == mood::RUN || mood == mood::WALK {
+        if matches!(mood, mood::RUN | mood::WALK | mood::STALK) {
             way = around(world, place, one.at, up, way, if mood == mood::RUN { 7.0 } else { 2.0 }, suits);
         }
         mind.way = if mood == mood::RUN { way.direction_or(flee) } else { way.shortened_to(1.0) };
@@ -468,14 +591,79 @@ fn think(
                 animal.mood = mood;
             }
             world.note(one.who, "mood", || match mood {
+                mood::RUN if hunt.is_some() => format!("runs after {}", about.prey),
+                mood::WALK if hunt.is_some() => format!("follows {}, which it wants to catch", about.prey),
+                mood::STALK => format!("creeps up to {}", about.prey),
                 mood::RUN if why.is_none() => "runs from a noise or with its herd".to_owned(),
                 mood::RUN => format!("runs from {why}, which came too near to its herd"),
                 mood::LOOK => format!("looks at somebody nearer than {} m", species.sees),
                 mood::WALK => format!("walks, {:.0} m from the middle of its herd's home", home.length()),
+                _ if tick < about.eats => "eats what the pack has caught".to_owned(),
                 _ => "grazes".to_owned(),
             });
         }
     }
+}
+
+/// What a pack does about its hunger. Gives where its prey is and how it goes there.
+fn hunts(
+    world: &mut World,
+    about: &mut Herd,
+    hunt: &Hunt,
+    members: &[&One],
+    middle: DVec3,
+    scared: bool,
+) -> Option<(DVec3, u32)> {
+    let tick = world.tick;
+    let later = |seconds: f32| tick + (seconds * 60.0) as u32;
+    let gives_up = |about: &mut Herd| {
+        (about.prey, about.breath, about.hungry) = (Entity::NONE, 0, later(hunt.rests));
+        None
+    };
+    if scared {
+        about.eats = 0;
+        return if about.prey.is_none() { None } else { gives_up(about) };
+    }
+    if tick < about.eats || tick < about.hungry {
+        return None;
+    }
+    let near = |at: DVec3| members.iter().map(|one| one.at.distance(at)).fold(f64::MAX, f64::min) as f32;
+    let place = about.place;
+    // The nearest one, always. So the pack stays behind whoever falls back.
+    let found = world
+        .view::<(&Spot, &Mind, &Animal)>()
+        .filter(|(_, (spot, _, animal))| spot.place == place && animal.kind == hunt.kind)
+        .map(|(who, (spot, ..))| (near(spot.at), who, spot.at))
+        .min_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let Some((far, prey, at)) = found.filter(|(far, ..)| *far < hunt.smells) else {
+        return if about.prey.is_none() { None } else { gives_up(about) };
+    };
+    about.prey = prey;
+    about.home = middle;
+    about.wanders = tick + 900;
+    if about.breath == 0 {
+        if far > hunt.dashes {
+            return Some((at, if far > hunt.creeps { mood::WALK } else { mood::STALK }));
+        }
+        about.breath = later(hunt.breath);
+    }
+    if far < hunt.reach {
+        let by = members.iter().min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at)))?.who;
+        world.remove::<Mind>(prey);
+        // Nobody bumps into it any more.
+        world.remove::<Collider>(prey);
+        world.insert(prey, Walker::default());
+        world.insert(prey, Killed { until: later(hunt.eats) });
+        world.tell(Caught { prey, by });
+        world.note(prey, "mood", || format!("was caught by {by}"));
+        (about.prey, about.breath) = (Entity::NONE, 0);
+        (about.home, about.eats, about.hungry) = (at, later(hunt.eats), later(hunt.eats + hunt.rests));
+        return None;
+    }
+    if tick > about.breath && !cfg!(fault = "packs_never_tire") {
+        return gives_up(about);
+    }
+    Some((at, mood::RUN))
 }
 
 /// The way that is meant, or the one nearest to it that does not lead into water, over an edge or into a wood.

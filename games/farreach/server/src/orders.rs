@@ -1,6 +1,6 @@
 //! What players ask for.
 
-use crate::{Charges, Station, animals::GRAZER, keeper, ships, stars, start};
+use crate::{Charges, Station, animals::KINDS, keeper, ships, stars, start};
 use das_entity::{Entity, World};
 use das_forces::burst;
 use das_ground::{Land, dig, fill, topple, topple_around};
@@ -186,7 +186,7 @@ fn fire(world: &mut World, player: Entity, eyes: &Spot) {
     }
     blast(world, &spot, BLAST, 900.0, 6000.0);
     burst(world, &spot, BLAST * 1.5, 500.0);
-    das_herds::startle(world, spot.place, spot.at, 160.0, &[GRAZER]);
+    das_herds::startle(world, spot.place, spot.at, 160.0, &KINDS);
     announce(world, spot, 400.0, Entity::NONE, Boom { size: BLAST });
 }
 

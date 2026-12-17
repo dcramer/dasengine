@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The starlings and crows of Red Dead Redemption 2"
+measure = "how far the same bird is from itself in two browsers, and how close a bird comes to a hill"
+target = "nothing that anybody sees. Whether they look alive has no test: a person judges it"
+latest = "2026-12-17: two browsers that came 30 s apart agree to 1 cm, and no bird is under the ground in two minutes (test)"
+
+[promises]
+repeatable = []
+correct = ["everybody_sees_the_same_birds", "they_fly_forward_and_stay_out_of_hills", "they_land_and_sit_where_the_ground_is", "they_take_off_when_somebody_comes", "wings_beat_in_the_air_and_fold_on_the_ground"]
+survives_bad_input = ["strange_numbers_give_no_birds"]
+explains_itself = ["a_model_without_wings_says_so"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Only for the picture"
+repeatable = "Only for the picture, and nothing in the world depends on it"

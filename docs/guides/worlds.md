@@ -45,7 +45,8 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Land and planets: hills, caves, seas, rivers, digging | `parts/ground`, `parts/ground_view` | Farreach |
 | Trees, bushes, ferns, stones, grass | `parts/plants` | Farreach |
 | Clouds, rain, wind | `parts/weather` | Farreach |
-| Animals in herds | `parts/herds` | Farreach |
+| Flocks of birds | `parts/birds` | Valley |
+| Animals in herds, and packs that hunt them | `parts/herds` | Farreach, Valley |
 | People with a daily routine | `parts/residents` | Farreach |
 | Rooms that echo, walls that muffle, and sound that comes through doorways | `parts/ears` | Lowlight, Farreach |
 | Bodies that walk, work, ride and float | `parts/figures` | Farreach |
@@ -195,10 +196,32 @@ The browser reads `Doing` to show what somebody is busy with. Where no player is
 down to graze. The model needs the bones and the four spots that `Frame` lists, as `games/farreach/client/models/grazer.model` has.
 
 ```rust games/farreach/client/src/animals.rs
-let does = (&spot, velocity, animal.mood == mood::GRAZE);
+let does =
+    Does { velocity, grazes: animal.mood == mood::GRAZE, stalks: animal.mood == mood::STALK };
 let down = |from: DVec3, to: DVec3| ground(spot.place, from, to);
-let bones = self.all.show(&self.frame, who, does, seconds, down);
+let bones = self.all.show(frame, who, (&spot, does), seconds, down);
 ```
+
+## Animals that hunt
+
+A pack is a herd whose `Species` has a `Hunt`. Start from `Species::PACK`, and call `das_herds::settle` for it as for any herd:
+
+1. `Hunt.kind` is the kind that it eats, by its place in your list of species.
+2. A hungry pack walks towards what it smells, creeps when it is near, and runs at the end. If it is out of breath first, the prey gets away.
+3. What it catches gets a `Killed` and lies there while the pack eats. `Caught` tells your rules about it.
+4. `mood::STALK` tells the browser to draw it low. `Frame::lies` gives the pose of one that lies dead.
+
+`cargo das look why e12` says whom a hunter follows, or what an animal runs from.
+
+## Birds
+
+`parts/birds` gives flocks that circle, land, sit through the night, and fly up when somebody comes near. They are only for the picture, so the server does not know them and nobody can shoot them. Still everybody sees the same birds in the same places, because the seed and `session.time(now)` say where they are.
+
+1. Make `Wings` from a model with the bones `body`, `head`, `tail`, and on both sides `wing` and `tip`. `games/valley/client/models/bird.model` is one.
+2. In every picture, call `Flocks::scare` for whoever walks about and for loud noises, and then `Flocks::show`. You say where the ground is, and where birds do not live.
+3. `Flocks::left` says where a flock just took off in fright, for the sound of wings.
+
+`Birds` says how many there are, how high they fly, and how long they sit.
 
 ## Animals to ride
 

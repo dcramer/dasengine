@@ -4,3 +4,34 @@
 sound hoof vary 0.12
 struck for 0.12 loud 0.36 stuff earth size 0.3 hard 0.35
 struck at 0.012 for 0.05 loud 0.04 stuff wood size 0.12 hard 0.5
+
+# Packs. A howl carries far over the hills.
+sound howl vary 0.08
+says Something howls
+voice for 0.7 loud 0.32 rise 0.12 from 290 to 520 size 1.0 mouth 0.1 0.5 rough 0.05
+voice at 0.62 for 2.2 loud 0.42 rise 0.08 fade 0.7 from 525 to 470 size 1.0 mouth 0.5 0.35 rough 0.04 wobble 4.5 0.012
+voice at 2.6 for 0.9 loud 0.20 rise 0.10 fade 2 from 465 to 300 size 1.0 mouth 0.35 0.1 rough 0.06
+
+sound snarl vary 0.12
+says Something snarls
+voice for 0.7 loud 0.45 rise 0.05 from 92 to 70 size 1.35 mouth 0.3 0.7 rough 0.9
+voice at 0.1 for 0.4 loud 0.18 from 190 to 130 size 1.2 mouth 0.6 0.9 rough 1
+
+sound flutter vary 0.10
+says Birds fly up
+air at 0.01 for 0.09 loud 0.30 from 472 rough 0.6 high 200
+air at 0.12 for 0.09 loud 0.28 from 665 rough 0.6 high 200
+air at 0.18 for 0.09 loud 0.27 from 454 rough 0.6 high 200
+air at 0.26 for 0.09 loud 0.26 from 701 rough 0.6 high 200
+air at 0.39 for 0.09 loud 0.24 from 450 rough 0.6 high 200
+air at 0.44 for 0.09 loud 0.22 from 694 rough 0.6 high 200
+air at 0.53 for 0.09 loud 0.21 from 508 rough 0.6 high 200
+air at 0.64 for 0.09 loud 0.20 from 554 rough 0.6 high 200
+air at 0.69 for 0.09 loud 0.18 from 433 rough 0.6 high 200
+air at 0.81 for 0.09 loud 0.17 from 553 rough 0.6 high 200
+air at 0.89 for 0.09 loud 0.15 from 519 rough 0.6 high 200
+air at 0.94 for 0.09 loud 0.13 from 568 rough 0.6 high 200
+air at 1.05 for 0.09 loud 0.12 from 610 rough 0.6 high 200
+air at 1.11 for 0.09 loud 0.10 from 730 rough 0.6 high 200
+air at 1.21 for 0.09 loud 0.09 from 618 rough 0.6 high 200
+air at 1.30 for 0.09 loud 0.07 from 511 rough 0.6 high 200

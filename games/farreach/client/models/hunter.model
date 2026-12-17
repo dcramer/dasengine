@@ -1,0 +1,53 @@
+# A hunter: low and long, with a crest of spines, as high as a table at its shoulders. Lives in packs. Faces -Z.
+fine 0.014
+paint coat  0.13 0.13 0.14 rough 0.92
+paint back  0.24 0.11 0.06 rough 0.92
+paint belly 0.44 0.40 0.34 rough 0.92
+paint claw  0.10 0.09 0.08 rough 0.40
+paint spine 0.60 0.50 0.34 rough 0.45 material shell
+paint nose  0.05 0.04 0.04 rough 0.30
+paint eyes  0.80 0.50 0.08 rough 0.08
+
+bone body at 0 0.70 0.24
+bone chest in body at 0 0.71 -0.10
+bone neck in chest at 0 0.76 -0.42
+bone nape in neck at 0 0.84 -0.58
+bone head in nape at 0 0.90 -0.72
+bone tail in body at 0 0.76 0.52
+both bone fore1 in chest at 0.12 0.66 -0.34
+both bone fore2 in fore1 at 0.135 0.36 -0.28
+both bone hind1 in body at 0.12 0.66 0.36
+both bone hind2 in hind1 at 0.135 0.34 0.48
+
+# Trunk: deep in the chest and narrow at the hips.
+limb body coat from 0 0.70 0.42 to 0 0.70 0.02 thick 0.125 0.130 blend 0.08
+limb chest coat from 0 0.70 0.02 to 0 0.69 -0.34 thick 0.135 0.165 blend 0.10
+ball body coat at 0 0.69 0.40 size 0.27 0.30 0.32 blend 0.06
+ball chest coat at 0 0.67 -0.32 size 0.29 0.40 0.36 blend 0.07
+limb body back from 0 0.80 0.44 to 0 0.82 0.02 thick 0.040 0.040 blend 0.07
+limb chest back from 0 0.82 0.02 to 0 0.88 -0.36 thick 0.042 0.055 blend 0.07
+limb chest belly from 0 0.60 0.02 to 0 0.55 -0.30 thick 0.085 0.090 blend 0.07
+
+# Neck and head.
+limb neck coat from 0 0.74 -0.38 to 0 0.85 -0.58 thick 0.125 0.095 blend 0.08
+limb nape coat from 0 0.85 -0.58 to 0 0.90 -0.72 thick 0.095 0.080 blend 0.05
+ball head coat at 0 0.91 -0.77 size 0.17 0.15 0.21 blend 0.04
+limb head coat from 0 0.90 -0.82 to 0 0.865 -1.00 thick 0.060 0.040 blend 0.03
+ball head nose at 0 0.875 -1.035 size 0.060 0.045 0.050 blend 0.012
+both ball head eyes at 0.062 0.935 -0.830 size 0.022 0.022 0.030
+both limb head back from 0.055 0.96 -0.73 to 0.095 1.05 -0.66 thick 0.030 0.008 blend 0.02
+
+limb tail back from 0 0.77 0.50 to 0 0.66 0.80 thick 0.050 0.034 blend 0.05
+limb tail back from 0 0.66 0.80 to 0 0.62 1.16 thick 0.034 0.012 blend 0.03
+
+# Legs.
+both limb fore1 coat from 0.11 0.68 -0.34 to 0.135 0.37 -0.28 thick 0.080 0.042 blend 0.05
+both limb fore2 coat from 0.135 0.37 -0.28 to 0.135 0.07 -0.32 thick 0.040 0.028 blend 0.03
+both ball fore2 coat at 0.135 0.035 -0.350 size 0.085 0.060 0.120 blend 0.02
+both limb hind1 coat from 0.10 0.68 0.37 to 0.135 0.35 0.46 thick 0.105 0.046 blend 0.06
+both limb hind2 coat from 0.135 0.35 0.48 to 0.135 0.08 0.42 thick 0.042 0.028 blend 0.03
+both ball hind2 coat at 0.135 0.035 0.390 size 0.082 0.060 0.120 blend 0.02
+
+both spot fore in fore2 at 0.135 0.0 -0.34
+both spot hind in hind2 at 0.135 0.0 0.40
+spot mouth in head at 0 0.85 -1.03

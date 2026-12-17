@@ -1,0 +1,29 @@
+# A bird as large as a crow, with its wings spread. It stands on 0, and faces -Z.
+fine 0.007
+paint coat  0.055 0.058 0.070 rough 0.70
+paint wing  0.085 0.088 0.105 rough 0.62
+paint pale  0.62 0.60 0.55 rough 0.85
+paint beak  0.45 0.27 0.07 rough 0.40
+paint eyes  0.02 0.02 0.02 rough 0.08
+
+bone body at 0 0.15 0
+bone head in body at 0 0.185 -0.105
+bone tail in body at 0 0.155 0.12
+both bone wing in body at 0.040 0.175 -0.03
+both bone tip in wing at 0.225 0.178 -0.045
+
+limb body coat from 0 0.155 0.09 to 0 0.158 -0.07 thick 0.038 0.054 blend 0.03
+limb body pale from 0 0.128 0.04 to 0 0.132 -0.06 thick 0.026 0.036 blend 0.03
+limb head coat from 0 0.178 -0.09 to 0 0.205 -0.135 thick 0.034 0.031 blend 0.03
+limb head beak from 0 0.203 -0.155 to 0 0.194 -0.205 thick 0.012 0.004 blend 0.006
+both ball head eyes at 0.025 0.212 -0.148 size 0.011 0.011 0.011
+box tail wing at 0 0.153 0.19 size 0.085 0.010 0.15 round 0.005 turn -4 0 0
+both limb body beak from 0.022 0.12 0.02 to 0.024 0.0 0.0 thick 0.008 0.007 blend 0.004
+
+# The inner half is broad, and the outer half ends in long feathers.
+both box wing wing at 0.135 0.176 0.012 size 0.20 0.014 0.150 round 0.007
+both limb wing coat from 0.03 0.177 -0.04 to 0.23 0.179 -0.055 thick 0.016 0.011 blend 0.015
+both box tip wing at 0.295 0.178 0.005 size 0.16 0.010 0.120 round 0.005 turn 0 -8 0
+both box tip coat at 0.375 0.178 -0.002 size 0.15 0.007 0.030 round 0.003 turn 0 -4 0
+both box tip coat at 0.365 0.178 0.030 size 0.15 0.007 0.028 round 0.003 turn 0 -16 0
+both box tip coat at 0.345 0.178 0.058 size 0.13 0.007 0.028 round 0.003 turn 0 -28 0

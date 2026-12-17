@@ -13,7 +13,7 @@
 
 mod beasts;
 
-pub use beasts::{Beasts, Frame};
+pub use beasts::{Beasts, Does, Frame};
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, exp, sin};
 use das_model::Model;

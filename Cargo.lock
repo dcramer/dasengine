@@ -222,6 +222,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_birds"
+version = "0.0.0"
+dependencies = [
+ "das_math",
+ "das_model",
+ "das_motion",
+]
+
+[[package]]
 name = "das_bonuses"
 version = "0.0.0"
 dependencies = [
@@ -1709,6 +1718,7 @@ checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 name = "valley_client"
 version = "0.0.0"
 dependencies = [
+ "das_birds",
  "das_client",
  "das_entity",
  "das_figures",

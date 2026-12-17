@@ -629,7 +629,7 @@ fn herds_live_on_the_green_planet_and_run_from_a_charge() {
     let worn = [1_u64 << 62, 1 << 63].map(|part| one.to_bits() ^ part);
     assert!(scene.items.iter().all(|item| !worn.contains(&item.id)), "an animal wears a space suit");
     assert!(scene.bones.iter().flatten().flatten().all(|v| v.is_finite()));
-    das_herds::startle(&mut game.host.world, there.place, at, 160.0, &[farreach_server::animals::GRAZER]);
+    das_herds::startle(&mut game.host.world, there.place, at, 160.0, &farreach_server::animals::KINDS);
     game.steps(30);
     let mood = |world: &World| world.get::<Animal>(one).map(|animal| animal.mood);
     assert_eq!(mood(&game.host.world), Some(mood::RUN));
@@ -644,7 +644,10 @@ fn a_player_tames_an_animal_and_rides_it() {
     game.until("a herd is there", 1800, |game| game.host.world.view::<&Animal>().count() >= 5);
     game.steps(2);
     let world = &mut game.host.world;
-    let (one, there) = world.view::<(&Spot, &Animal)>().map(|(e, (s, _))| (e, *s)).next().unwrap();
+    // Hunters carry nobody.
+    let mut grazers = world.view::<(&Spot, &Animal)>().filter(|(_, (_, animal))| animal.kind == 0);
+    let (one, there) = grazers.next().map(|(e, (s, _))| (e, *s)).unwrap();
+    drop(grazers);
     let up = there.at.narrow().direction_or(Vec3::Y);
     let who = game.seats[0].session.me;
     let beside = there.at + (there.turn.right() * 1.3 + up * 0.3).wide();

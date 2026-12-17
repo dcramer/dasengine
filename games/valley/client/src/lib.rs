@@ -1,12 +1,13 @@
 //! What Valley looks and sounds like, and how it is controlled. Nothing here decides anything: the server does.
 
+use das_birds::{Birds, Flocks, Sky, Wings};
 use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_figures::{Act, Beasts, Build, Figures, Frame, Now};
+use das_figures::{Act, Beasts, Build, Does, Figures, Frame, Now};
 use das_ground::Lands;
 use das_ground_view::GroundView;
-use das_herds::{Animal, mood};
-use das_math::{DVec3, Vec3};
+use das_herds::{Animal, Killed, mood};
+use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_nature::{Nature, Outdoors};
 use das_physics::Ground;
@@ -38,8 +39,10 @@ const ACTIONS: &[Action] = &[
 struct Kit {
     suit: Loaded,
     build: Build,
-    grazer: Loaded,
-    frame: Frame,
+    /// Grazers and hunters.
+    kinds: [(Loaded, Frame); 2],
+    bird: Loaded,
+    wings: Wings,
 }
 
 pub struct ValleyView {
@@ -49,11 +52,16 @@ pub struct ValleyView {
     ground: GroundView,
     figures: Figures,
     beasts: Beasts,
+    flocks: Flocks,
     ears: Nature,
     before: f64,
     /// The view where the player went last, from 0, and since when the sign says so.
     view: usize,
     since: Option<f64>,
+    random: Random,
+    /// When one of a pack howls next, and when one snarls.
+    howls: f64,
+    snarls: f64,
 }
 
 impl Default for ValleyView {
@@ -65,10 +73,14 @@ impl Default for ValleyView {
             ground: GroundView::new(GROUND_MESHES),
             figures: Figures::default(),
             beasts: Beasts::default(),
+            flocks: Flocks::default(),
             ears: Nature::default(),
             before: 0.0,
             view: 0,
             since: None,
+            random: Random::new(8),
+            howls: 20.0,
+            snarls: 0.0,
         }
     }
 }
@@ -83,10 +95,20 @@ impl View for ValleyView {
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
         suit.wear(&models.pack("people"), "suit");
-        let mut grazer = models.add(include_str!("../../../farreach/client/models/grazer.model"))?;
-        grazer.wear(&models.pack("animals"), "grazer");
-        let (build, frame) = (Build::new(&suit.model)?, Frame::new(&grazer.model)?);
-        self.kit = Some(Kit { suit, build, grazer, frame });
+        let mut animal = |text, name| -> Result<(Loaded, Frame), String> {
+            let mut loaded = models.add(text)?;
+            loaded.wear(&models.pack("animals"), name);
+            let frame = Frame::new(&loaded.model)?;
+            Ok((loaded, frame))
+        };
+        let grazer = animal(include_str!("../../../farreach/client/models/grazer.model"), "grazer")?;
+        let mut hunter = animal(include_str!("../../../farreach/client/models/hunter.model"), "hunter")?;
+        // It is smaller, so its steps are shorter and quicker.
+        hunter.1.gait.stride = [0.95, 4.2];
+        (hunter.1.gait.lift, hunter.1.gait.reach) = (0.10, 0.62);
+        let bird = models.add(include_str!("../models/bird.model"))?;
+        let (build, wings) = (Build::new(&suit.model)?, Wings::new(&bird.model)?);
+        self.kit = Some(Kit { build, suit, kinds: [grazer, hunter], bird, wings });
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(LAND)?;
         page.load_clips("valley");
@@ -165,13 +187,30 @@ impl View for ValleyView {
         for (who, animal, at, turn) in session.seen::<Animal>(&eye, now) {
             let Some(spot) = session.shown(who, now).filter(|_| at.length() < FAR) else { continue };
             let velocity = world.get_or_default::<Walker>(who).velocity;
-            let does = (&spot, velocity, animal.mood == mood::GRAZE);
+            let (loaded, frame) = &kit.kinds[animal.kind.min(1) as usize];
+            let body = Body { id: who.to_bits(), at, turn, ..Body::default() };
+            if world.has::<Killed>(who) {
+                loaded.show(scene, body, frame.lies());
+                continue;
+            }
+            let (grazes, stalks) = (animal.mood == mood::GRAZE, animal.mood == mood::STALK);
             let down = |from, to| ground(spot.place, from, to);
-            let bones = self.beasts.show(&kit.frame, who, does, seconds, down);
-            kit.grazer.show(scene, Body { id: who.to_bits(), at, turn, ..Body::default() }, bones);
+            let bones =
+                self.beasts.show(frame, who, (&spot, Does { velocity, grazes, stalks }), seconds, down);
+            loaded.show(scene, body, bones);
+            let hunts = animal.kind == 1;
+            let from = Heard::from(eye.turn.inverse().turn(at));
+            if hunts && animal.mood == mood::RUN && now > self.snarls && at.length() < 80.0 {
+                self.snarls = now + f64::from(self.random.between(0.5, 1.6));
+                page.play("snarl", from);
+            } else if hunts && animal.mood < mood::RUN && now > self.howls {
+                self.howls = now + f64::from(self.random.between(25.0, 70.0));
+                page.play("howl", Heard { loud: 5.0, pitch: self.random.between(0.9, 1.15), ..from });
+            }
             for _ in self.beasts.steps(who).iter().take(1).filter(|_| at.length() < 60.0) {
-                let loud = 0.35 + velocity.length() * 0.08;
-                page.play("hoof", Heard { loud, ..Heard::from(eye.turn.inverse().turn(at)) });
+                // Paws are soft.
+                let loud = (0.35 + velocity.length() * 0.08) * if hunts { 0.3 } else { 1.0 };
+                page.play("hoof", Heard { loud, ..from });
             }
         }
         self.beasts.forget(seconds);
@@ -197,6 +236,30 @@ impl View for ValleyView {
             }
         }
         self.figures.forget(seconds);
+        let Some(shell) = lands.of(place) else { return };
+        // Whoever comes near makes them fly up.
+        for (_, (spot, walker)) in
+            world.view::<(&Spot, &Walker)>().filter(|(_, (spot, _))| spot.place == place)
+        {
+            self.flocks.scare(spot.at, 14.0 + walker.velocity.length() * 2.5);
+        }
+        let (from, turn) = session.eye_in(&eye, place, now);
+        let night = scene.sky.sun.dot(turn.turn(from.narrow().direction_or(Vec3::Y))) < 0.02;
+        let sky = Sky { place: place.to_bits(), eye: from, now: session.time(now), seconds, night };
+        let meadow = |at: DVec3| {
+            let ground = shell.first_surface(at);
+            let dry = shell.water_over(ground).is_none_or(|over| over < 0.0);
+            dry.then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
+        };
+        for bird in self.flocks.show(&Birds::START, &sky, meadow) {
+            let at = turn.turn((bird.at - from).narrow());
+            let body = Body { id: bird.id, at, turn: turn * bird.turn, ..Body::default() };
+            kit.bird.show(scene, body, kit.wings.pose(&bird));
+        }
+        for at in self.flocks.left() {
+            let at = eye.turn.inverse().turn(turn.turn((*at - from).narrow()));
+            page.play("flutter", Heard::from(at));
+        }
     }
 }
 

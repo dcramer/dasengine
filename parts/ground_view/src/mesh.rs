@@ -365,7 +365,8 @@ impl Net<'_> {
         return;
         #[allow(unreachable_code)]
         let mut below = vec![NONE; self.at.len()];
-        let drop = self.step * 1.3;
+        // While land loads, a neighbour can be four times as coarse.
+        let drop = self.step * 3.0;
         for triangle in self.order.clone().chunks(3) {
             for i in 0..3 {
                 let (a, b) = (triangle[i], triangle[(i + 1) % 3]);

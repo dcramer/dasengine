@@ -469,6 +469,12 @@ impl<G: Game> Session<G> {
         self.tracks.get(&entity)?.shown()
     }
 
+    /// How long the world has existed, in seconds, about the same in every browser at the same moment. For what
+    /// everybody should see alike although nobody sends it, such as birds.
+    pub fn time(&self, now: f64) -> f64 {
+        self.clock.tick(Self::ticks(now)) * f64::from(seconds_per_tick::<G>())
+    }
+
     /// Inputs the server has not confirmed yet.
     pub fn ahead(&self) -> usize {
         self.inputs.len()

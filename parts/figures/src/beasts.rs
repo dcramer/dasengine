@@ -30,6 +30,16 @@ pub struct Frame {
     homes: [Foot; 4],
 }
 
+/// What an animal does at the moment of a picture.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Does {
+    pub velocity: Vec3,
+    /// Its head is down, to graze or to eat.
+    pub grazes: bool,
+    /// It goes low, with its head ahead.
+    pub stalks: bool,
+}
+
 impl Frame {
     /// # Errors
     /// If a bone or a spot is missing. It says which.
@@ -79,6 +89,7 @@ struct Beast {
     /// How far its head is down in the grass, from 0 to 1.
     grazes: Spring,
     runs: Spring,
+    stalks: Spring,
     place: Entity,
     clock: f32,
     away: f32,
@@ -97,16 +108,17 @@ impl Beasts {
         &mut self,
         frame: &Frame,
         who: Entity,
-        (spot, velocity, grazes): (&Spot, Vec3, bool),
+        (spot, does): (&Spot, Does),
         seconds: f32,
         ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>,
     ) -> Vec<(Quat, Vec3)> {
         let seconds = if seconds.is_finite() { seconds.clamp(0.0, 0.1) } else { 0.0 };
-        let velocity = whole(velocity);
+        let velocity = whole(does.velocity);
         let new = || Beast {
             feet: Feet::new(&frame.homes, spot.at, spot.turn),
             grazes: Spring::at(0.0),
             runs: Spring::at(0.0),
+            stalks: Spring::at(0.0),
             place: spot.place,
             // So that they do not all chew in time.
             clock: (who.slot() % 97) as f32,
@@ -119,7 +131,8 @@ impl Beasts {
         beast.away = 0.0;
         beast.clock += seconds;
         beast.feet.walk(&frame.homes, &frame.gait, spot.at, spot.turn, velocity, true, seconds, ground);
-        beast.grazes.follow(if grazes { 1.0 } else { 0.0 }, 0.7, 1.0, seconds);
+        beast.grazes.follow(f32::from(u8::from(does.grazes)), 0.7, 1.0, seconds);
+        beast.stalks.follow(f32::from(u8::from(does.stalks)), 0.9, 1.0, seconds);
         beast.runs.follow((velocity.length() / 8.0).min(1.0), 1.5, 1.0, seconds);
         beast.pose(frame, spot).bones(&frame.rig).collect()
     }
@@ -141,25 +154,51 @@ impl Beasts {
     }
 }
 
+impl Frame {
+    /// The bones of one that lies on its side and does not move.
+    pub fn lies(&self) -> Vec<(Quat, Vec3)> {
+        let rig = &self.rig;
+        let mut pose = Pose::rest(rig);
+        // Half as thick as its legs are apart, so that it rests on the ground.
+        let thick = self.tips[0].x.abs() * 1.5;
+        pose.shift(rig, self.body, Vec3::Y * (thick - rig.rest[self.body].y));
+        pose.turn(rig, self.body, Quat::around(Vec3::Z, 1.5));
+        pose.turn(rig, self.neck, Quat::around(Vec3::X, 0.35) * Quat::around(Vec3::Z, 0.22));
+        pose.turn(rig, self.tail, Quat::around(Vec3::X, 0.3));
+        for (leg, [upper, lower]) in self.legs.into_iter().enumerate() {
+            let fore = LEGS[leg].0 == "fore";
+            // Those above hang down a little.
+            let hangs = if self.tips[leg].x > 0.0 { -0.30 } else { 0.05 };
+            let bends = if fore { 0.35 } else { -0.30 };
+            pose.turn(rig, upper, Quat::around(Vec3::Z, hangs) * Quat::around(Vec3::X, bends));
+            pose.turn(rig, lower, Quat::around(Vec3::X, -bends * 1.6));
+        }
+        pose.bones(rig).collect()
+    }
+}
+
 impl Beast {
     fn pose(&self, frame: &Frame, spot: &Spot) -> Pose {
         let (rig, time) = (&frame.rig, self.clock);
         let (grazes, runs) = (self.grazes.value.clamp(0.0, 1.0), self.runs.value);
         let mut pose = Pose::rest(rig);
+        let stalks = self.stalks.value.clamp(0.0, 1.0);
         let (rise, aside) = self.feet.sway();
         // In a run the back bends and stretches with every step.
         let bends = sin(self.feet.phase * std::f32::consts::TAU) * runs;
-        pose.shift(rig, frame.body, Vec3::new(aside * 0.015, rise * (0.015 + runs * 0.05), 0.0));
+        let low = stalks * 0.24 * rig.rest[frame.body].y;
+        pose.shift(rig, frame.body, Vec3::new(aside * 0.015, rise * (0.015 + runs * 0.05) - low, 0.0));
         pose.turn(rig, frame.body, Quat::around(Vec3::X, bends * 0.10));
         pose.turn(rig, frame.chest, Quat::around(Vec3::X, -bends * 0.14 - grazes * 0.10));
         pose.shift(rig, frame.body, Vec3::Y * -self.dips(frame, &pose, spot));
         // Down to the grass, and forward when it runs. It looks about now and then.
-        let looks = sin(time * 0.37) * sin(time * 0.9) * 0.35 * (1.0 - grazes) * (1.0 - runs);
+        let looks =
+            sin(time * 0.37) * sin(time * 0.9) * 0.35 * (1.0 - grazes) * (1.0 - runs) * (1.0 - stalks);
         let chews = sin(time * 5.0) * 0.03 * grazes;
-        let down = grazes * 1.62 + runs * 0.30 + rise * 0.03;
+        let down = grazes * 1.62 + runs * 0.30 + stalks * 0.35 + rise * 0.03;
         pose.turn(rig, frame.neck, Quat::around(Vec3::Y, looks) * Quat::around(Vec3::X, -down));
         pose.turn(rig, frame.nape, Quat::around(Vec3::X, -grazes * 0.80));
-        let nods = grazes * 0.60 + runs * 0.22 + chews;
+        let nods = grazes * 0.60 + runs * 0.22 + stalks * 0.30 + chews;
         pose.turn(rig, frame.head, Quat::around(Vec3::Y, looks * 0.7) * Quat::around(Vec3::X, nods));
         let flicks = sin(time * 7.0) * (sin(time * 0.6) - 0.6).max(0.0) * 1.5;
         pose.turn(rig, frame.tail, Quat::around(Vec3::X, runs * 0.9) * Quat::around(Vec3::Z, flicks));

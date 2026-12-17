@@ -73,6 +73,18 @@ sound hoof vary 0.12
 struck for 0.12 loud 0.36 stuff earth size 0.3 hard 0.35
 struck at 0.012 for 0.05 loud 0.04 stuff wood size 0.12 hard 0.5
 
+# Packs. A howl carries far over the hills.
+sound howl vary 0.08
+says Something howls
+voice for 0.7 loud 0.32 rise 0.12 from 290 to 520 size 1.0 mouth 0.1 0.5 rough 0.05
+voice at 0.62 for 2.2 loud 0.42 rise 0.08 fade 0.7 from 525 to 470 size 1.0 mouth 0.5 0.35 rough 0.04 wobble 4.5 0.012
+voice at 2.6 for 0.9 loud 0.20 rise 0.10 fade 2 from 465 to 300 size 1.0 mouth 0.35 0.1 rough 0.06
+
+sound snarl vary 0.12
+says Something snarls
+voice for 0.7 loud 0.45 rise 0.05 from 92 to 70 size 1.35 mouth 0.3 0.7 rough 0.9
+voice at 0.1 for 0.4 loud 0.18 from 190 to 130 size 1.2 mouth 0.6 0.9 rough 1
+
 # Instruments of the music. Those with notes are made at 220 hertz.
 sound m_pad
 tone for 6 loud 0.35 rise 1.8 fade 0.45 from 220 shape saw low 700 420
