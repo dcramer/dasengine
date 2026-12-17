@@ -1,7 +1,11 @@
 //! A mirror shows what is behind the eye, where the picture itself has nothing.
 
 use das_math::{DVec3, Quat, Vec3};
-use das_render::{Air, Body, Eye, Gpu, Item, Look, Mesh, MeshPoint, Picture, Renderer, Scene, bone, wait};
+use das_render::{
+    Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Look, Mesh, MeshPoint, Picture, Renderer, Scene,
+    bone, wait,
+};
+use std::sync::Arc;
 
 const SIZE: u32 = 120;
 
@@ -139,4 +143,44 @@ fn a_mirror_shows_a_ball_as_round_and_a_hidden_body() {
     // Its image is 3 metres away, half as far as those of the other tests.
     let found = red(&renderer.draw_picture(&scene, 16).unwrap());
     close(found, [pixel(-0.6), pixel(0.6), pixel(-0.6), pixel(0.6)]);
+}
+
+/// Trees and stones are copies: they stand in a list that is turned itself, and each has its own tint and size.
+#[test]
+fn a_mirror_shows_copies_where_they_stand_and_in_their_tint() {
+    let mut renderer = renderer();
+    let mut scene = mirror();
+    let point = |(x, y)| MeshPoint {
+        at: Vec3::new(x, y, 0.0),
+        facing: -Vec3::Z,
+        color: Vec3::new(0.95, 0.95, 0.95),
+        roughness: 0.8,
+        ..MeshPoint::default()
+    };
+    let points = [(-0.5, -0.5), (-0.5, 0.5), (0.5, 0.5), (0.5, -0.5)].map(point).to_vec();
+    let mesh = renderer.add_mesh(&Mesh { points, order: vec![0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0] });
+    let half = Quat::around(Vec3::Y, std::f32::consts::PI);
+    let kind = CopyKind { levels: vec![(mesh, 100.0)], reach: 0.8, ..CopyKind::default() };
+    let copy = |x: f32, tint: Vec3| Copied::new(0, Vec3::new(x, 0.3, 0.0), Quat::NONE, 0.8, tint);
+    scene.copies = vec![Copies {
+        id: 7,
+        at: Vec3::new(0.0, 0.0, 2.0),
+        turn: half,
+        reach: 2.0,
+        kinds: Arc::new(vec![kind]),
+        list: Arc::new(vec![copy(-0.9, Vec3::new(1.0, 0.05, 0.05)), copy(0.9, Vec3::new(0.05, 0.05, 1.0))]),
+    }];
+    // The list is turned around, so what is at -0.9 in it stands at 0.9.
+    let found = red(&renderer.draw_picture(&scene, 16).unwrap());
+    close(found, [pixel(0.5), pixel(1.3), pixel(-0.7), pixel(0.1)]);
+    // Then the eye goes a metre to the right. What is kept from before has to follow.
+    let walk = |picture: u32, scene: &mut Scene| {
+        if picture == 8 {
+            scene.eye.at.x += 1.0;
+            scene.items[0].at.x -= 1.0;
+            scene.copies[0].at.x -= 1.0;
+        }
+    };
+    let found = red(&renderer.draw_film(&scene, 24, walk).unwrap());
+    close(found, [pixel(-0.5), pixel(0.3), pixel(-0.7), pixel(0.1)]);
 }

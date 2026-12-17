@@ -674,6 +674,24 @@ fn deep_water_hides_the_bottom_and_shallow_water_shows_it() {
     assert!(dry[0] > deep[0] + 40 && light(dry) * 2 < light(none) * 3, "{dry:?} against {deep:?}");
 }
 
+/// Still water shows what hangs over the eye, where the picture itself has nothing.
+#[test]
+fn water_shows_what_the_picture_does_not() {
+    let mut empty = over_water(12.0);
+    (empty.eye.turn, empty.look.darkest, empty.look.brightest) = (Quat::around(Vec3::X, -0.5), 0.5, 0.5);
+    let mut roofed = empty.clone();
+    let at = Vec3::new(0.0, 12.0, -30.0);
+    roofed.items.push(Item { at, size: Vec3::new(12.0, 0.4, 12.0), glow: 3.0, ..ball(at, RED) });
+    let pictures = draw(&[empty, roofed]);
+    let most = |picture: &Picture| {
+        let red = |x: u32, y: u32| picture.pixel(x, y).map(i32::from);
+        (5..85).map(|y| red(80, y)).map(|[r, _, b]| r - b).max().unwrap()
+    };
+    let (without, with) = (most(&pictures[0]), most(&pictures[1]));
+    println!("redder than blue by {without} without it, and by {with} with it");
+    assert!(with > without + 25);
+}
+
 /// Haze over the sea does not reach into it.
 #[test]
 fn under_water_nothing_is_seen_through_air() {

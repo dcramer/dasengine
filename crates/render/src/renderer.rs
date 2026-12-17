@@ -599,7 +599,7 @@ impl Pipelines {
         let lights = &planted!(lights, "shaders/light.wgsl", "view.sea.w > 0.0 &&", "false &&");
         let rays = include_str!("shaders/rays.wgsl");
         #[cfg(fault = "mirrors_show_only_the_picture")]
-        let rays = &planted!(rays, "shaders/rays.wgsl", "if (rays[0].x == 0u)", "if (true)");
+        let rays = &planted!(rays, "shaders/rays.wgsl", "if (rays[0].x + rays[0].z == 0u)", "if (true)");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
         #[cfg(fault = "lamps_light_smoke_through_walls")]
@@ -614,7 +614,12 @@ impl Pipelines {
         // Marks have no room for surfaces, so their mirrors only show the picture.
         let no_rays = "fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f { return vec4f(0.0); }";
         let marked = [&paints[..], &[no_rays, rain_read, paint]].concat();
-        let paints = [&paints[..], &[rays, rain_read, paint]].concat();
+        let plain = include_str!("shaders/rays_plain.wgsl");
+        #[cfg(fault = "water_knows_only_the_picture")]
+        let rays = &planted!(rays, "shaders/rays.wgsl", "if (found.a > 0.98 ||", "if (true ||");
+        let for_water = [&paints[..], &[rays, plain, rain_read, paint]].concat();
+        let looks = include_str!("shaders/rays_looks.wgsl");
+        let paints = [&paints[..], &[rays, looks, rain_read, paint]].concat();
         let mark = include_str!("shaders/mark.wgsl");
         #[cfg(fault = "marks_hang_in_the_air")]
         let mark = &planted!(
@@ -643,7 +648,7 @@ impl Pipelines {
         let move_specks = kit::shader(device, "specks.wgsl", &move_specks);
         let rains = [&paints[..], &[rain]].concat();
         let rains = kit::shader(device, "rain.wgsl", &rains);
-        let paints_and_sea = [&paints[..], &[include_str!("shaders/sea.wgsl")]].concat();
+        let paints_and_sea = [&for_water[..], &[include_str!("shaders/sea.wgsl")]].concat();
         let streams = include_str!("shaders/stream.wgsl");
         #[cfg(fault = "one_river_runs_into_the_next")]
         let streams =
@@ -1717,6 +1722,7 @@ impl Renderer {
         (self.lamps, self.volume) = (Lamps::default(), Volume::new());
         self.was.clear();
         self.bones_before.clear();
+        self.fixed.rays.forget();
     }
 
     /// Draws into `target`, which must have the size and format this renderer was made for.
@@ -1759,7 +1765,12 @@ impl Renderer {
             let coarse = mesh.mirrored.and_then(|id| find(&self.models, &self.made, id));
             Some((coarse.unwrap_or(mesh), bones.unwrap_or_default()))
         };
-        self.fixed.rays.write(&self.gpu, &things, shape_of);
+        let copies = &scene.copies[..];
+        #[cfg(fault = "mirrors_have_no_trees")]
+        let copies = &copies[..0];
+        self.fixed.rays.write(&self.gpu, &things, shape_of, scene.eye.at, copies, |id| {
+            find(&self.models, &self.made, id)
+        });
         let rough = self.rough_things(scene);
         let solid = things.iter().filter(|thing| !thing.clear).chain(&rough);
         let refill = self.volume.follow(scene.eye.at, solid, &scene.copies, self.picture);

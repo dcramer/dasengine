@@ -2,11 +2,13 @@
 
 use crate::{CopyKind, MeshId, Renderer, RoughPart, rays::ENOUGH};
 use das_asset::{
-    Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, Size, Take, extra,
+    Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, Size, Take, blocks,
+    extra,
 };
+use das_math::Vec3;
 use std::{
     cell::RefCell,
-    collections::{BTreeSet, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     rc::Rc,
 };
 
@@ -36,6 +38,10 @@ struct Inside {
     /// Which of them have so few triangles that rays can follow them.
     few: Vec<Vec<bool>>,
     moving: Vec<Rc<Moving>>,
+    /// The mean colour of every skin that has arrived.
+    means: Vec<Option<Vec3>>,
+    /// For every shape the skins that it wears, or none, with the sum of the colours of their points and how many they are.
+    worn: Vec<BTreeMap<Option<usize>, (Vec3, f32)>>,
     parts: usize,
 }
 
@@ -116,7 +122,42 @@ const OFF: f32 = 1.0 / 1500.0;
 /// Nothing is drawn where all of it would be this part of the distance.
 const GONE: f32 = 1.0 / 700.0;
 
+/// What it looks like from far away, as the eye sees it. The smallest size of a skin is one block.
+fn mean(size: &Size) -> Option<Vec3> {
+    let block = blocks::unpack_color(size.color.first_chunk()?);
+    let sum = block.iter().fold(Vec3::ZERO, |sum, [r, g, b, _]| sum + bright([*r, *g, *b]));
+    Some(sum / block.len() as f32)
+}
+
+fn bright([r, g, b]: [u8; 3]) -> Vec3 {
+    Vec3::new(f32::from(r), f32::from(g), f32::from(b)) / 255.0
+}
+
+/// Which skins a mesh wears. See [`Inside::worn`].
+fn wears(mesh: &Packed) -> BTreeMap<Option<usize>, (Vec3, f32)> {
+    let mut worn = BTreeMap::new();
+    for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
+        let skin = point[MATERIAL].checked_sub(FIRST_SKIN).map(usize::from);
+        let own = worn.entry(skin).or_insert((Vec3::ZERO, 0.0));
+        *own = (own.0 + bright([point[COLOR], point[COLOR + 1], point[COLOR + 2]]), own.1 + 1.0);
+    }
+    worn
+}
+
 impl Inside {
+    /// The mean colour of a shape. As bright as most stone and bark while its skins are missing.
+    fn color(&self, shape: usize) -> Vec3 {
+        let unknown = Vec3::new(0.45, 0.45, 0.45);
+        let parts = self.worn[shape].iter().map(|(skin, (sum, count))| {
+            let skin = skin.map_or(Vec3::new(1.0, 1.0, 1.0), |skin| {
+                self.means.get(skin).copied().flatten().unwrap_or(unknown)
+            });
+            (Vec3::new(sum.x * skin.x, sum.y * skin.y, sum.z * skin.z), *count)
+        });
+        let (sum, count) = parts.fold((Vec3::ZERO, 0.0), |(a, b), (c, d)| (a + c, b + d));
+        if count > 0.0 && !cfg!(fault = "imported_models_send_grey_light") { sum / count } else { unknown }
+    }
+
     fn is_asked(&self, shape: usize) -> bool {
         self.all_asked
             || cfg!(fault = "every_shape_takes_room")
@@ -191,6 +232,7 @@ impl Inside {
 
 /// Where in a point of a packed mesh its material is, and whether its skin has more to it.
 const MATERIAL: usize = 31;
+const COLOR: usize = 24;
 const MORE: usize = 27;
 
 impl Pack {
@@ -236,6 +278,8 @@ impl Pack {
                 inside.levels = contents.shapes.iter().map(|shape| vec![None; shape.errors.len()]).collect();
                 inside.few = contents.shapes.iter().map(|shape| vec![false; shape.errors.len()]).collect();
                 inside.moving = vec![Rc::default(); contents.shapes.len()];
+                inside.means = vec![None; contents.skins.len()];
+                inside.worn = vec![BTreeMap::new(); contents.shapes.len()];
                 inside.contents = contents;
             }
             Part::Bones { shape, bones } => Rc::make_mut(&mut inside.moving[shape]).bones = bones,
@@ -243,10 +287,16 @@ impl Pack {
             Part::Skin { skin, sizes } => {
                 let Some(material) = inside.materials[skin] else { return Ok(true) };
                 for (number, size) in sizes {
+                    if number + 1 == SIZES {
+                        inside.means[skin] = mean(&size);
+                    }
                     card.fill_skin(material, number, &size);
                 }
             }
             Part::Level { shape, level, mut mesh } => {
+                if inside.worn[shape].is_empty() {
+                    inside.worn[shape] = wears(&mesh);
+                }
                 inside.dress(card, shape, &mut mesh)?;
                 let levels = &mut inside.levels[shape];
                 levels[level] = Some(card.add_packed(&mesh));
@@ -301,7 +351,7 @@ impl Pack {
         let inside = self.0.borrow();
         let number = inside.contents.shapes.iter().position(|shape| shape.name == name)?;
         let (shape, levels) = (&inside.contents.shapes[number], &inside.levels[number]);
-        let far = |v: das_math::Vec3| v.abs();
+        let far = |v: Vec3| v.abs();
         let reach = far(shape.low).max(far(shape.high)).length();
         let mut out = Vec::new();
         for (level, mesh) in levels.iter().enumerate() {
@@ -311,11 +361,10 @@ impl Pack {
                 out.push((*mesh, until));
             }
         }
-        // Nobody has looked at its skins, so it is as bright as most stone and bark. A tint goes over that.
         let rough = vec![RoughPart {
             middle: (shape.low + shape.high) * 0.5,
             size: (shape.high - shape.low) * 0.8,
-            color: das_math::Vec3::new(0.45, 0.45, 0.45),
+            color: inside.color(number),
             stops: 0.6,
             leaves: false,
         }];

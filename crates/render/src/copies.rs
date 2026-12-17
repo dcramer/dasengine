@@ -37,6 +37,10 @@ impl Copied {
         self.kind
     }
 
+    pub(crate) fn tint(&self) -> [u8; 3] {
+        self.tint
+    }
+
     pub fn turn(&self) -> Quat {
         let [x, y, z, w] = self.turn.map(|part| f32::from(part) / 32_767.0);
         Quat { x, y, z, w }.normalized()

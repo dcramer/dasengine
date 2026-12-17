@@ -115,7 +115,8 @@ fn paint_stream(p: Stream) -> @location(0) vec4f {
 
     var way = reflect(ahead, n);
     var around = sky_at(way, roughness * 0.4);
-    let found = mirrored(p.at, way, noise, clamp(far * 1.5, 12.0, 120.0));
+    let known = mirrored(p.at, way, noise, clamp(far * 1.5, 12.0, 120.0));
+    let found = water_shows(known, p.at, n, way, far, noise);
     around = mix(around, found.rgb, found.a);
     let mirror = mirror_strength(vec3f(0.02), roughness, nv).x;
     if (!below) {

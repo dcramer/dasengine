@@ -3,26 +3,43 @@
 //!
 //! One buffer holds everything: a header, the things of this picture with their tree, and then the shapes, which stay.
 
-use crate::{Bone, Gpu, kit, mesh::Loaded, renderer::Thing};
+use crate::{
+    Bone, Copies, CopyKind, Gpu, MeshId, copies, kit, lamps::stirred, mesh::Loaded, renderer::Thing,
+};
 use das_asset::{Level, POINT_BYTES, Packed};
-use das_math::{Quat, Vec3};
-use std::collections::BTreeMap;
+use das_math::{DVec3, Quat, Vec3};
+use std::{collections::BTreeMap, sync::Arc};
 
 /// Nothing further from the eye than this is found.
 const REACH: f32 = 90.0;
 /// Things in one picture, the nearest first.
 const MOST: usize = 2048;
+/// Copies among them, such as trees.
+const MOST_COPIES: usize = 512;
+/// A copy that is smaller than this part of its distance is left out: grass and pebbles.
+const TINY: f32 = 0.03;
 /// Triangles of one shape. A mirror needs no more, so a coarser level will do.
 pub const ENOUGH: u32 = 3000;
+/// And of a copy, because there are many kinds.
+const ENOUGH_OF_COPIES: usize = 1000;
 /// Whatever has more than this even in its coarsest level is left out.
 const TOO_MANY: u32 = 12_000;
-/// Rows of four numbers: the header, the things, the nodes over them, and the shapes from here on.
+/// After this many pictures the tree of copies may be made again, and after so many metres it is.
+const AGE: u32 = 12;
+const AWAY: f64 = 3.0;
+/// Rows of four numbers: two for the header, the things and then the copies, the nodes over both, and the shapes from
+/// here on.
 const ROW: usize = 16;
-const THINGS: usize = 1;
-const NODES: usize = THINGS + MOST * 4;
-const SHAPES: usize = NODES + MOST * 4;
-const ROWS: usize = 8 * 1024 * 1024 / ROW;
+const THINGS: usize = 2;
+const NODES: usize = THINGS + (MOST + MOST_COPIES) * 4;
+const SHAPES: usize = NODES + (MOST + MOST_COPIES) * 4;
+const ROWS: usize = 16 * 1024 * 1024 / ROW;
 pub const BYTES: u64 = (ROWS * ROW) as u64;
+
+/// What the last number of a thing says: that it is a shape and not a box, and above that its tint.
+const SHAPE: usize = 1;
+const COPY: usize = 2;
+const WHITE: usize = 0xFF_FFFF;
 
 type Row = [f32; 4];
 type Bounds = (Vec3, Vec3);
@@ -58,46 +75,61 @@ fn area((low, high): Bounds) -> f32 {
     size.x * size.y + size.y * size.z + size.z * size.x
 }
 
-/// Splits where rays have the least to look at. Returns how many go to the first side.
+/// Splits where rays have the least to look at. Returns how many go to the first side. This runs for hundreds of moving
+/// things in every picture, so it takes no memory and sorts nothing that it need not.
 fn split(list: &[Bounds], which: &mut [u32]) -> usize {
     const BINS: usize = 12;
-    let middle = |i: u32| ((list[i as usize].0 + list[i as usize].1) * 0.5).to_array();
-    let mut best = (f32::MAX, 0, 0.0);
-    for axis in 0..3 {
-        let (low, high) = which
-            .iter()
-            .map(|i| middle(*i)[axis])
-            .fold((f32::MAX, f32::MIN), |(a, b), m| (a.min(m), b.max(m)));
-        if high - low < 1e-5 {
-            continue;
-        }
-        let bin = |i: u32| (((middle(i)[axis] - low) / (high - low) * BINS as f32) as usize).min(BINS - 1);
-        let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
-        let mut bins = [((far, -far), 0_usize); BINS];
+    let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
+    let nothing = ((far, -far), 0_usize);
+    let middle = |i: u32| (list[i as usize].0 + list[i as usize].1) * 0.5;
+    let (low, high) = which.iter().fold((far, -far), |(a, b), i| (a.min(middle(*i)), b.max(middle(*i))));
+    let (low, wide) = (low.to_array(), (high - low).to_array());
+    let bin = |i: u32, axis: usize| {
+        let at = middle(i).to_array()[axis];
+        (((at - low[axis]) / wide[axis] * BINS as f32) as usize).min(BINS - 1)
+    };
+    let join = |((a, b), n): (Bounds, usize), ((c, d), m): (Bounds, usize)| ((a.min(c), b.max(d)), n + m);
+    let cost = |(own, count): (Bounds, usize)| if count == 0 { 0.0 } else { area(own) * count as f32 };
+    let mut best = (f32::MAX, 0, 0);
+    // Two boxes are split along their longest way, whatever it costs.
+    for axis in (0..3).filter(|axis| wide[*axis] > 1e-5 && which.len() > 2) {
+        let mut bins = [nothing; BINS];
         for i in which.iter() {
-            let (own, count) = &mut bins[bin(*i)];
-            *own = (own.0.min(list[*i as usize].0), own.1.max(list[*i as usize].1));
-            *count += 1;
+            let own = &mut bins[bin(*i, axis)];
+            *own = join(*own, (list[*i as usize], 1));
         }
-        let add = |sum: &mut (Bounds, usize), (own, count): (Bounds, usize)| {
-            *sum = ((sum.0.0.min(own.0), sum.0.1.max(own.1)), sum.1 + count);
-            Some(if sum.1 == 0 { 0.0 } else { area(sum.0) * sum.1 as f32 })
-        };
-        let left: Vec<f32> = bins.iter().copied().scan(((far, -far), 0), |s, b| add(s, b)).collect();
-        let mut right: Vec<f32> =
-            bins.iter().rev().copied().scan(((far, -far), 0), |s, b| add(s, b)).collect();
-        right.reverse();
+        let mut right = [0.0; BINS];
+        let mut sum = nothing;
+        for at in (1..BINS).rev() {
+            sum = join(sum, bins[at]);
+            right[at] = cost(sum);
+        }
+        sum = nothing;
         for at in 1..BINS {
-            let cost = left[at - 1] + right[at];
+            sum = join(sum, bins[at - 1]);
+            let cost = cost(sum) + right[at];
             if cost < best.0 {
-                best = (cost, axis, low + (high - low) * at as f32 / BINS as f32);
+                best = (cost, axis, at);
             }
         }
     }
-    let (_, axis, at) = best;
-    which.sort_by(|a, b| middle(*a)[axis].total_cmp(&middle(*b)[axis]).then(a.cmp(b)));
-    let first = which.partition_point(|i| middle(*i)[axis] < at);
-    if first == 0 || first == which.len() { which.len() / 2 } else { first }
+    let (found, axis, at) = best;
+    let mut first = 0;
+    if found < f32::MAX {
+        for i in 0..which.len() {
+            if bin(which[i], axis) < at {
+                which.swap(i, first);
+                first += 1;
+            }
+        }
+    }
+    if first > 0 && first < which.len() {
+        return first;
+    }
+    let longest = (0..3).max_by(|a, b| wide[*a].total_cmp(&wide[*b])).unwrap_or(0);
+    let place = |i: &u32| middle(*i).to_array()[longest];
+    which.sort_unstable_by(|a, b| place(a).total_cmp(&place(b)).then(a.cmp(b)));
+    which.len() / 2
 }
 
 /// A tree over boxes. Each node has both of its children's boxes in it: where they begin with the child's number, and where
@@ -166,6 +198,11 @@ fn corner(point: &[u8; POINT_BYTES]) -> Corner {
 }
 
 impl Shape {
+    /// How many triangles.
+    fn count(&self) -> usize {
+        (self.rows.len() - self.triangles) / 5
+    }
+
     pub fn of(mesh: &Packed) -> Self {
         let whole = [Level { first: 0, count: mesh.order.len() as u32, off: 0.0 }];
         Self::new(mesh, if mesh.levels.is_empty() { &whole } else { &mesh.levels })
@@ -279,26 +316,121 @@ fn moved_bounds(m: &Pose, (low, high): Bounds) -> Bounds {
     (middle - reach, middle + reach)
 }
 
+/// A copy that a ray can hit.
+struct Near<'a> {
+    far: f32,
+    pose: Pose,
+    mesh: &'a Loaded,
+    tint: usize,
+}
+
+/// Meshes from fine to coarse, and up to where each is used.
+type Levels<'a> = Vec<(&'a Loaded, f32)>;
+
+/// The lists of which a copy may be near enough.
+fn near_lists(all: &[Copies]) -> impl Iterator<Item = &Copies> {
+    all.iter().filter(|copies| {
+        let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
+        // Copies are seldom more than a few times as large as their model.
+        !copies.list.is_empty() && copies.at.length() - copies.reach - widest * 4.0 < REACH
+    })
+}
+
+/// The nearest copies, each as coarse as a mirror allows.
+fn near_copies<'a>(all: &[Copies], find: impl Fn(MeshId) -> Option<&'a Loaded>) -> Vec<Near<'a>> {
+    let mut found: Vec<Near> = Vec::new();
+    // Lists share their kinds. For each its meshes that rays can hit, and up to where each is used.
+    let mut known: Vec<(*const Vec<CopyKind>, Vec<Levels>)> = Vec::new();
+    let meshes = |kind: &CopyKind| {
+        let mesh = |(id, until): &(MeshId, f32)| {
+            let mesh = find(*id)?;
+            let mesh = mesh.mirrored.and_then(&find).unwrap_or(mesh);
+            // One that is too fine for rays has no shape.
+            (!mesh.shape.rows.is_empty()).then_some((mesh, *until))
+        };
+        let mut levels: Levels = kind.levels.iter().filter_map(mesh).collect();
+        // Those with too many triangles go, as long as one is left.
+        let first = levels.iter().position(|(mesh, _)| mesh.shape.count() <= ENOUGH_OF_COPIES);
+        levels.drain(..first.unwrap_or(levels.len().saturating_sub(1)));
+        levels
+    };
+    for copies in near_lists(all) {
+        let own = Arc::as_ptr(&copies.kinds);
+        let slot = known.iter().position(|(kinds, _)| *kinds == own).unwrap_or_else(|| {
+            known.push((own, copies.kinds.iter().map(meshes).collect()));
+            known.len() - 1
+        });
+        let eye = copies.turn.inverse().turn(-copies.at);
+        for copy in copies.list.iter() {
+            let kind = usize::from(copy.kind());
+            let Some(levels) = known[slot].1.get(kind).filter(|levels| !levels.is_empty()) else { continue };
+            let reach = copies.kinds[kind].reach * copy.size;
+            let square = (copy.at - eye).length_squared();
+            let most = (reach / TINY).min(REACH + reach);
+            if square > most * most {
+                continue;
+            }
+            let middle = square.sqrt();
+            let last = copies.kinds[kind].levels.last().map_or(0.0, |(_, until)| *until);
+            if middle > last * copy.size {
+                continue;
+            }
+            // As if it were twice as far away.
+            let fits = levels.iter().find(|(_, until)| middle * 2.0 < until * copy.size);
+            let mesh = fits.or(levels.last()).map(|(mesh, _)| *mesh);
+            let at = copies.at + copies.turn.turn(copy.at);
+            let pose = || pose(at, copies.turn * copy.turn(), Vec3::new(1.0, 1.0, 1.0) * copy.size);
+            let [red, green, blue] = copy.tint().map(usize::from);
+            let tint = red | green << 8 | blue << 16;
+            found.extend(mesh.map(|mesh| Near { far: middle - reach, pose: pose(), mesh, tint }));
+        }
+    }
+    found.sort_by(|a, b| a.far.total_cmp(&b.far));
+    found.truncate(MOST_COPIES);
+    found
+}
+
+/// Copies stand still, so their tree stays until one of these changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Woods {
+    /// Where the eye was. Everything in the tree is seen from there.
+    from: DVec3,
+    stamp: u64,
+    age: u32,
+    count: u32,
+}
+
 pub(crate) struct Rays {
     pub buffer: wgpu::Buffer,
     /// Where each shape lies, by the version of its mesh.
     there: BTreeMap<u32, usize>,
     end: usize,
+    woods: Option<Woods>,
+    /// For so many pictures nothing is thrown away, because not even the shapes of one picture fit.
+    crowded: u32,
 }
 
 impl Rays {
     pub fn new(gpu: &Gpu) -> Self {
         let buffer = kit::buffer(&gpu.device, "rays", BYTES, wgpu::BufferUsages::STORAGE);
-        Self { buffer, there: BTreeMap::new(), end: SHAPES }
+        Self { buffer, there: BTreeMap::new(), end: SHAPES, woods: None, crowded: 0 }
+    }
+
+    /// See [`Renderer::forget`](crate::Renderer::forget).
+    pub fn forget(&mut self) {
+        self.woods = None;
     }
 
     /// Writes everything around the eye that a ray can hit. `bodies` says for each thing after the boxes what its shape is,
-    /// and where its bones are.
+    /// and where its bones are. `find` knows the meshes of copies.
     pub fn write<'a>(
         &mut self,
         gpu: &Gpu,
         things: &[Thing],
         bodies: impl Fn(usize) -> Option<(&'a Loaded, &'a [Bone])>,
+        eye: DVec3,
+        copies: &[Copies],
+        find: impl Fn(MeshId) -> Option<&'a Loaded>,
     ) {
         let mut near: Vec<(f32, usize)> = things
             .iter()
@@ -311,7 +443,27 @@ impl Rays {
         near.truncate(MOST);
         let shapes: Vec<_> =
             near.iter().map(|(_, i)| if things[*i].is_box { None } else { bodies(*i) }).collect();
-        self.make_room(gpu, shapes.iter().flatten().map(|(mesh, _)| *mesh));
+        let stamp = near_lists(copies).fold(1, |sum, list| {
+            let there = list.kinds.iter().flat_map(|kind| &kind.levels).filter(|(id, _)| find(*id).is_some());
+            stirred(sum, copies::stamp(list, eye, there.count() as u64))
+        });
+        let stays = self.woods.filter(|woods| {
+            let same = woods.stamp == stamp && woods.from.distance(eye) < AWAY;
+            same || woods.age < AGE
+        });
+        let mut near_ones = if stays.is_some() { None } else { Some(near_copies(copies, &find)) };
+        let of_things = shapes.iter().flatten().map(|(mesh, _)| *mesh);
+        let of_copies =
+            |near: &Option<Vec<Near<'a>>>| near.iter().flatten().map(|copy| copy.mesh).collect::<Vec<_>>();
+        if self.make_room(gpu, of_things.clone().chain(of_copies(&near_ones))) && near_ones.is_none() {
+            // The shapes of the copies went too.
+            near_ones = Some(near_copies(copies, &find));
+            self.make_room(gpu, of_things.chain(of_copies(&near_ones)));
+        }
+        self.woods = match (near_ones, stays) {
+            (Some(near), _) => Some(Woods { from: eye, stamp, age: 0, count: self.write_copies(gpu, &near) }),
+            (None, stays) => stays.map(|woods| Woods { age: woods.age + 1, ..woods }),
+        };
 
         let (mut rows, mut bounds) = (Vec::with_capacity(near.len() * 4), Vec::with_capacity(near.len()));
         let mut put = |m: &Pose, own: Bounds, what: [u32; 4]| {
@@ -335,20 +487,51 @@ impl Rays {
             let Some(first) = self.there.get(&mesh.version) else { continue };
             for part in &mesh.shape.parts {
                 let own = bones.get(part.bone).map(|bone| after(&whole, bone));
-                let what = [first + part.node, first + mesh.shape.triangles, i, 1].map(|n| n as u32);
+                let what = [first + part.node, first + mesh.shape.triangles, i, SHAPE | WHITE << 8]
+                    .map(|n| n as u32);
                 put(own.as_ref().unwrap_or(&whole), part.bounds, what);
             }
         }
         let mut which: Vec<u32> = (0..rows.len() as u32).collect();
         let nodes = tree(&bounds, &mut which, 1);
-        let mut out: Vec<Row> = vec![[f32::from_bits(rows.len() as u32), REACH, 0.0, 0.0]];
+        let (count, shift) =
+            self.woods.map_or((0, Vec3::ZERO), |woods| (woods.count, (eye - woods.from).narrow()));
+        let numbers = [rows.len() as u32, count].map(f32::from_bits);
+        let mut out: Vec<Row> = vec![[numbers[0], REACH, numbers[1], 0.0], row(shift, 0)];
         out.extend(which.iter().flat_map(|i| rows[*i as usize]));
         gpu.queue.write_buffer(&self.buffer, 0, kit::bytes(&out));
         gpu.queue.write_buffer(&self.buffer, (NODES * ROW) as u64, kit::bytes(&nodes));
     }
 
+    /// Writes the copies with their own tree, as seen from here. Returns how many things they are.
+    fn write_copies(&self, gpu: &Gpu, copies: &[Near]) -> u32 {
+        let (mut rows, mut bounds) = (Vec::new(), Vec::new());
+        for copy in copies {
+            let (Some(first), Some(inverse)) = (self.there.get(&copy.mesh.version), back(&copy.pose)) else {
+                continue;
+            };
+            for part in copy.mesh.shape.parts.iter().take(MOST_COPIES - bounds.len()) {
+                let what = [first + part.node, first + copy.mesh.shape.triangles, 0, COPY | copy.tint << 8];
+                rows.push([inverse[0], inverse[1], inverse[2], what.map(|n| f32::from_bits(n as u32))]);
+                bounds.push(moved_bounds(&copy.pose, part.bounds));
+            }
+        }
+        let mut which: Vec<u32> = (0..rows.len() as u32).collect();
+        let mut nodes = tree(&bounds, &mut which, 1);
+        // They come after the things, and so do their nodes.
+        for half in nodes.as_chunks_mut::<2>().0 {
+            half[0][3] = f32::from_bits(half[0][3].to_bits() + MOST as u32);
+        }
+        let out: Vec<Row> = which.iter().flat_map(|i| rows[*i as usize]).collect();
+        gpu.queue.write_buffer(&self.buffer, ((THINGS + MOST * 4) * ROW) as u64, kit::bytes(&out));
+        gpu.queue.write_buffer(&self.buffer, ((NODES + MOST * 4) * ROW) as u64, kit::bytes(&nodes));
+        rows.len() as u32
+    }
+
     /// Hands over the shapes that are not there yet. If they do not fit, only those of this picture stay, near ones first.
-    fn make_room<'a>(&mut self, gpu: &Gpu, meshes: impl Iterator<Item = &'a Loaded> + Clone) {
+    /// Returns whether any had to go.
+    fn make_room<'a>(&mut self, gpu: &Gpu, meshes: impl Iterator<Item = &'a Loaded> + Clone) -> bool {
+        self.crowded = self.crowded.saturating_sub(1);
         for again in [false, true] {
             for mesh in meshes.clone() {
                 let rows = &mesh.shape.rows;
@@ -356,7 +539,7 @@ impl Rays {
                     continue;
                 }
                 if self.end + rows.len() > ROWS {
-                    if again {
+                    if again || self.crowded > 0 {
                         continue;
                     }
                     break;
@@ -366,12 +549,17 @@ impl Rays {
                 self.end += rows.len();
             }
             let all = |mesh: &Loaded| mesh.shape.rows.is_empty() || self.there.contains_key(&mesh.version);
-            if again || meshes.clone().all(all) {
-                return;
+            let fits = meshes.clone().all(all);
+            if again && !fits {
+                self.crowded = 120;
+            }
+            if again || fits || self.crowded > 0 {
+                return again;
             }
             self.there.clear();
             self.end = SHAPES;
         }
+        true
     }
 }
 

@@ -265,7 +265,8 @@ fn paint_sea(p: Behind) -> @location(0) vec4f {
     var around = sky_at(way, roughness * 0.4) * 0.34;
     around += sky_at(normalize(way + beside * 0.8 + up * smear * 0.7), roughness * 0.4) * 0.33;
     around += sky_at(normalize(way - beside * 0.8 + up * smear * 1.6), roughness * 0.4) * 0.33;
-    let found = mirrored(at, way, noise, clamp(far * 1.5, 12.0, 300.0));
+    let shown = mirrored(at, way, noise, clamp(far * 1.5, 12.0, 300.0));
+    let found = water_shows(shown, at, n, way, far, noise);
     // From far away the steps are longer than anything on the shore.
     around = mix(around, found.rgb, found.a * (1.0 - smoothstep(150.0, 400.0, far)));
     let mirror = mirror_strength(vec3f(0.02), roughness, nv).x;

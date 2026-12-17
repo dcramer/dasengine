@@ -5,8 +5,9 @@
 // Whole numbers and fractions lie side by side. Read as a fraction, a small whole number could turn into 0.
 fn row(i: u32) -> vec4f { return bitcast<vec4f>(rays[i]); }
 
-const RAY_THINGS = 1u;
-const RAY_NODES = 8193u;       // RAY_THINGS + 2048 * 4
+const RAY_THINGS = 2u;
+const RAY_NODES = 10242u;      // RAY_THINGS + (2048 + 512) * 4
+const RAY_COPIES = 2048u;      // From this one on they are copies, such as trees. Their places count from an older eye.
 
 struct RayHit { far: f32, thing: u32, triangle: u32, side: vec3f }   // side: of a box its axis, of a triangle where on it
 
@@ -124,7 +125,7 @@ fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
     // Its own space, where the ray is as many of its steps long as here.
     let start = vec3f(dot(x, vec4f(from_, 1.0)), dot(y, vec4f(from_, 1.0)), dot(z, vec4f(from_, 1.0)));
     let along = vec3f(dot(x.xyz, way), dot(y.xyz, way), dot(z.xyz, way));
-    if (what.w == 1u) {
+    if ((what.w & 255u) > 0u) {
         hit_shape(what.x, what.y, start, along, i, best);
         return;
     }
@@ -153,21 +154,27 @@ fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
 
 fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
     var best = RayHit(row(0u).y, 0xFFFFFFFFu, 0u, vec3f(0.0));
+    if (rays[0].x > 0u) { follow_tree(RAY_NODES, from_, way, &best); }
+    if (rays[0].z > 0u) { follow_tree(RAY_NODES + RAY_COPIES * 4u, from_ + row(1u).xyz, way, &best); }
+    return best;
+}
+
+fn follow_tree(root: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
     let over = one_over(way);
     var stack: array<u32, 20>;
     var deep = 0u;
-    var node = RAY_NODES;
+    var node = root;
     for (var i = 0; i < 200; i++) {
         let a_low = rays[node];
         let a_high = rays[node + 1u];
         let b_low = rays[node + 2u];
         let b_high = rays[node + 3u];
-        var a = into_box(bitcast<vec3f>(a_low.xyz), bitcast<vec3f>(a_high.xyz), from_, over, best.far);
-        var b = into_box(bitcast<vec3f>(b_low.xyz), bitcast<vec3f>(b_high.xyz), from_, over, best.far);
+        var a = into_box(bitcast<vec3f>(a_low.xyz), bitcast<vec3f>(a_high.xyz), from_, over, (*best).far);
+        var b = into_box(bitcast<vec3f>(b_low.xyz), bitcast<vec3f>(b_high.xyz), from_, over, (*best).far);
         let a_is = a_low.w;
         let b_is = b_low.w;
-        if (a < 1e29 && a_high.w > 0u) { hit_thing(a_is, from_, way, &best); a = 1e30; }
-        if (b < 1e29 && b_high.w > 0u) { hit_thing(b_is, from_, way, &best); b = 1e30; }
+        if (a < 1e29 && a_high.w > 0u) { hit_thing(a_is, from_, way, best); a = 1e30; }
+        if (b < 1e29 && b_high.w > 0u) { hit_thing(b_is, from_, way, best); b = 1e30; }
         let a_node = RAY_NODES + a_is * 4u;
         let b_node = RAY_NODES + b_is * 4u;
         if (a < 1e29 && b < 1e29) {
@@ -183,7 +190,6 @@ fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
             node = stack[deep];
         }
     }
-    return best;
 }
 
 fn unfolded(packed: u32) -> vec3f {
@@ -203,11 +209,18 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
     let x = row(at);
     let y = row(at + 1u);
     let z = row(at + 2u);
-    let item = items[rays[at + 3u].z];
+    let what = rays[at + 3u];
+    var item = items[what.z];
+    let is_copy = hit.thing >= RAY_COPIES;
+    if (is_copy) {
+        item.size = vec4f(1.0);
+        item.color = vec4f(1.0);
+        item.extra = vec4f(1.0, 0.0, 0.0, 0.0);
+    }
     var out: RaySurface;
     var local_n = hit.side;
     var material = i32(item.extra.z + 0.5);
-    let there = vec4f(from_ + way * hit.far, 1.0);
+    let there = vec4f(from_ + way * hit.far + select(vec3f(0.0), row(1u).xyz, is_copy), 1.0);
     var inside = vec3f(dot(x, there), dot(y, there), dot(z, there)) * item.size.xyz;
     if (hit.triangle != 0xFFFFFFFFu) {
         let facings = rays[hit.triangle + 3u];
@@ -216,7 +229,7 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
         let stuff = unpack4x8unorm(looks.y);
         material = i32(stuff.w * 255.0 + 0.5);
         let ground = material == 255;
-        out.color = linear(unpack4x8unorm(looks.x).rgb * select(item.color.rgb, vec3f(1.0), ground));
+        out.color = linear(unpack4x8unorm(looks.x).rgb * select(item.color.rgb, vec3f(1.0), ground) * unpack4x8unorm(what.w >> 8u).rgb);
         out.glow = stuff.z * 8.0 * item.extra.x;
         out.roughness = stuff.x;
         out.metal = stuff.y;
@@ -225,10 +238,8 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
             let b = unpack2x16snorm(rays[hit.triangle + 1u].w);
             let c = unpack2x16snorm(rays[hit.triangle + 2u].w);
             let uv = (a * hit.side.x + b * hit.side.y + c * hit.side.z) * UV_REACH;
-            let layer = material - SKIN;
-            let finest = skins_ready[layer / 4][layer % 4];
-            if (finest < 8.5) {
-                let skin = textureSampleLevel(skins, again, uv, layer, max(finest, 2.0));
+            let skin = ray_skin(material - SKIN, uv);
+            if (skin.a >= 0.0) {
                 out.color *= skin.rgb;
                 let is_metal = skin.a > 0.5;
                 out.roughness *= select(skin.a, skin.a - 128.0 / 255.0, is_metal) * 255.0 / 127.0;
@@ -247,16 +258,7 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
     out.n = normalize(x.xyz * local_n.x + y.xyz * local_n.y + z.xyz * local_n.z);
     // Both sides of what is thin.
     if (dot(out.n, way) > 0.0) { out.n = -out.n; }
-    if (material > 0 && material < SKIN) {
-        if (material >= LAYERED) { material = i32(layered[material - LAYERED].much.x); }
-        let layer = layer_of(material);
-        if (layer >= 0 && material != LEAF) {
-            let a = abs(local_n);
-            let q = inside / REPEATS;
-            let place = select(select(q.xy, q.xz, a.y > a.z), q.zy, a.x > max(a.y, a.z));
-            out.color *= textureSampleLevel(tints, again, place, layer, 2.5).rgb * 2.0;
-        }
-    }
+    if (material > 0 && material < SKIN) { out.color *= ray_pattern(material, local_n, inside); }
     return out;
 }
 
@@ -276,7 +278,7 @@ fn ray_light(s: RaySurface, at: vec3f, noise: f32) -> vec3f {
 
 // What a mirror shows that way, from the shapes themselves. The last number is how sure it is.
 fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f {
-    if (rays[0].x == 0u) { return vec4f(0.0); }
+    if (rays[0].x + rays[0].z == 0u) { return vec4f(0.0); }
     // A rough mirror looks a little to all sides. Many pictures together make that soft.
     let around = noise * 2.0 * PI;
     let high = fract(noise * 7.13 + 0.31) * 2.0 - 1.0;
@@ -304,4 +306,16 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     }
     light = light * (1.0 - s.metal) + s.color * s.glow * s.metal + seen * shows;
     return vec4f(min(light, vec3f(30.0)), 1.0);
+}
+
+// What water shows: first what the picture itself knows, then the things around, and nothing where there is only sky.
+fn water_shows(found: vec4f, at: vec3f, n: vec3f, way: vec3f, far: f32, noise: f32) -> vec4f {
+    let near = 1.0 - smoothstep(60.0, 90.0, far);
+    if (found.a > 0.98 || near <= 0.0 || rays[0].x + rays[0].z == 0u) { return found; }
+    let start = at + n * (0.01 + far * 0.001);
+    let hit = follow_ray(start, way);
+    if (hit.thing == 0xFFFFFFFFu) { return found; }
+    let light = ray_light(ray_surface(hit, start, way), start + way * hit.far, noise);
+    let sure = mix(near, 1.0, found.a);
+    return vec4f(mix(min(light, vec3f(30.0)), found.rgb, found.a), sure);
 }

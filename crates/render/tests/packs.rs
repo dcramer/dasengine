@@ -108,3 +108,36 @@ fn only_what_is_asked_for_takes_room() {
     assert!(pack.mesh("a", 1.0).is_none() && pack.mesh("b", 1.0).is_some());
     assert!(!pack.take_one(&mut card).unwrap(), "it does not try again and again");
 }
+
+/// Light that bounces off a red barrel is red, although nobody told the engine so.
+#[test]
+fn light_bounces_off_a_model_in_the_colour_of_its_skin() {
+    let one = Vec3::new(1.0, 1.0, 1.0);
+    let outline = Outline { name: "barrel".to_owned(), low: -one, high: one, errors: vec![0.0] };
+    let paint = Paint {
+        color: [255, 255, 255, extra::NONE],
+        stuff: [255, 0, 0, FIRST_SKIN],
+        weights: [255, 0, 0, 0],
+        ..Paint::default()
+    };
+    let mut mesh = Packed { order: vec![0, 1, 2], ..Packed::default() };
+    for at in [Vec3::ZERO, Vec3::X, Vec3::Y] {
+        put_point(&mut mesh.points, at, Vec3::Z, [0.0, 0.0], &paint);
+    }
+    let red = das_asset::Size {
+        color: das_asset::blocks::pack_color(&[[200, 40, 20, 90]; 16]).to_vec(),
+        slope: vec![0; 16],
+    };
+    let pack = Pack::default();
+    pack.ask_all();
+    let contents = Contents { skins: vec!["paint".to_owned()], shapes: vec![outline] };
+    let parts = [
+        Part::Contents(contents),
+        Part::Level { shape: 0, level: 0, mesh },
+        Part::Skin { skin: 0, sizes: vec![(das_asset::SIZES - 1, red)] },
+    ];
+    pack.more(&write(&parts)).unwrap();
+    while pack.take_one(&mut NoCard::default()).unwrap() {}
+    let color = pack.kind("barrel").unwrap().rough[0].color * 255.0;
+    assert!(color.distance(Vec3::new(200.0, 40.0, 20.0)) < 8.0, "{color:?}");
+}
