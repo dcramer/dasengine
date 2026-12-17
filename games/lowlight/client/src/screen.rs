@@ -43,8 +43,8 @@ pub fn shop(kind: u32) -> Vec<Offer> {
         return bodies.map(offer).collect();
     }
     let arms = kinds::ARMS.iter().filter(|arm| arm.cost > 0.0);
-    let offer = |arm: &kinds::Arm| Offer {
-        name: arm.name,
+    let offer = |arm: &'static kinds::Arm| Offer {
+        name: &arm.name,
         about: match arm.weapon.number {
             kinds::SHOTGUN => "Ten pellets. Takes the rifle's place".to_owned(),
             _ => "Grenades that burst. Carried besides the rest".to_owned(),
@@ -121,7 +121,7 @@ impl Screen {
         let who = plan.map_or_else(|| name_of(world, me, fell.who), |plan| plan.name.to_owned());
         let side = plan.map_or(kinds::body(fell.kind).side, |plan| plan.side);
         let by = if side == WARDENS { "brood" } else { "wardens" };
-        let tool = kinds::arm(fell.weapon).map_or("", |arm| arm.name).to_owned();
+        let tool = kinds::arm(fell.weapon).map_or("", |arm| arm.name.as_str()).to_owned();
         let words = [name_of(world, me, fell.by), tool, who];
         self.kills.push(Line { words, marks: [by, side_mark(side)], left: 6.0 });
         if self.kills.len() > 6 {
@@ -228,7 +228,7 @@ impl LowlightView {
         page.set("health-is", if health.now < health.most * 0.35 { "low" } else { "" });
         let arms = world.get_or_default::<Arms>(me);
         let arm = kinds::arm(arms.in_hand());
-        page.set("weapon", arm.map_or("", |arm| arm.name));
+        page.set("weapon", arm.map_or("", |arm| arm.name.as_str()));
         let rounds = arm.map_or(0, |arm| arm.weapon.rounds);
         let (now, spare) = arms.rounds();
         page.set("rounds", if rounds > 0 { now.to_string() } else { String::new() });

@@ -7,8 +7,6 @@ use das_place::{Extent, Spot, up_at};
 const AGAIN: f64 = 2.0;
 /// A flock is looked for this far from whatever may have hit a bird, beside how wide it circles. Metres.
 const LOOSE: f32 = 15.0;
-/// Metres from the middle of a bird that still hit it.
-const BODY: f32 = 0.16;
 /// Seconds after which a new bird takes the place of one that fell, once nobody is within so many metres.
 const RETURNS: f64 = 180.0;
 const UNSEEN: f64 = 150.0;
@@ -161,7 +159,7 @@ impl Wild<'_> {
             for bird in self.birds(world, flock) {
                 let to = (bird.at - from).narrow();
                 let along = if way.length() > 0.0 { to.dot(way) / way.dot(way) } else { 0.0 }.clamp(0.0, 1.0);
-                let misses = (to - way * along).length() > BODY + wide / 2.0;
+                let misses = (to - way * along).length() > self.kind.body + wide / 2.0;
                 if misses || down.contains(&bird.id) || first.is_some_and(|(before, _)| before <= along) {
                     continue;
                 }

@@ -230,7 +230,7 @@ fn matches_are_fair() {
     for (weapon, [fired, hit, amount]) in shots {
         println!(
             "{:>14}: {fired:>6} fired, {:>4.0} hits in 100, {amount:>7.0} damage",
-            kinds::arm(weapon).map_or("?", |arm| arm.name),
+            kinds::arm(weapon).map_or("?", |arm| arm.name.as_str()),
             hit / fired * 100.0
         );
     }

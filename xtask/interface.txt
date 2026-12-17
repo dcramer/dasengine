@@ -48,7 +48,7 @@ das_asset::small_turn | fn small_turn(turn: Quat) -> [i16; 4]
 das_asset::tidy | fn tidy(order: &[u32], corners: usize) -> (Vec<u32>, Vec<u32>)
 das_asset::write | fn write(parts: &[Part]) -> Vec<u8>
 das_birds::Bird | struct Bird { pub id: u64, pub at: DVec3, pub turn: Quat, pub stroke: f32, pub effort: f32, pub folded: f32, pub pecks: f32 }
-das_birds::Birds | struct Birds { pub seed: u64, pub square: f32, pub often: f32, pub flock: [u32; 2], pub apart: f32, pub wide: [f32; 2], pub high: [f32; 2], pub fast: f32, pub strokes: f32, pub flies: f32, pub sits: f32, pub far: f32 }
+das_birds::Birds | struct Birds { pub seed: u64, pub square: f32, pub often: f32, pub flock: [u32; 2], pub apart: f32, pub wide: [f32; 2], pub high: [f32; 2], pub fast: f32, pub strokes: f32, pub flies: f32, pub sits: f32, pub far: f32, pub body: f32 }
 das_birds::Birds::START | const START: Self
 das_birds::Downed | struct Downed: nearby { bird: u64, since: f64, velocity: Vec3, taken: bool, lies: bool }
 das_birds::Downed::bird | fn bird(&self, at: DVec3, turn: Quat) -> Bird
@@ -288,6 +288,13 @@ das_entity::Kind | enum Kind { F32, F64, U8, U16, U32, U64, I32, Bool, Vec3, DVe
 das_entity::Kind::ALL | const ALL: [Self; 13]
 das_entity::Kind::name | const fn name(self) -> &'static str
 das_entity::Kind::size | const fn size(self) -> usize
+das_entity::Kinds | struct Kinds { }
+das_entity::Kinds::get | fn get<T: Component>(&self, name: &str) -> Option<T>
+das_entity::Kinds::names | fn names(&self) -> impl Iterator<Item = &str>
+das_entity::Kinds::put | fn put(&self, world: &mut World, entity: Entity, name: &str) -> Result<(), String>
+das_entity::Kinds::read | fn read(knows: &[&'static Info], file: &str, text: &str) -> Result<Self, String>
+das_entity::Kinds::title | fn title(&self, name: &str) -> &str
+das_entity::Kinds::why | fn why(&self, path: &str) -> Result<String, String>
 das_entity::Mut | struct Mut<'a, T> { }
 das_entity::Note | struct Note { pub topic: &'static str, pub text: String, pub from: u32, pub to: u32, pub times: u32 }
 das_entity::Notes | struct Notes(Option<Mutex<About>>)
@@ -858,9 +865,19 @@ das_model::material::SNOW | const SNOW: u32
 das_model::material::SOIL | const SOIL: u32
 das_model::material::WOOD | const WOOD: u32
 das_model::material::WORN | const WORN: u32
+das_motion::Around | struct Around<'a> { pub seconds: f32, pub gravity: Vec3, pub wind: Vec3, pub solids: &'a [Round], pub floor: Option<(Vec3, Vec3)> }
 das_motion::Clip | struct Clip { pub seconds: f32 }
 das_motion::Clip::at | fn at(&self, track: &str, seconds: f32) -> Vec3
 das_motion::Clip::read | fn read(text: &str) -> Result<Self, String>
+das_motion::Cloth | struct Cloth { }
+das_motion::Cloth::blast | fn blast(&mut self, from: Vec3, speed: f32, radius: f32)
+das_motion::Cloth::bones | fn bones(&self) -> impl Iterator<Item = (Quat, Vec3)> + '_
+das_motion::Cloth::hold | fn hold(&mut self, across: usize, down: usize, at: Vec3)
+das_motion::Cloth::let_go | fn let_go(&mut self, across: usize, down: usize)
+das_motion::Cloth::mesh | fn mesh(&self, fine: usize, look: impl Fn(f32, f32) -> Option<MeshPoint>) -> Mesh
+das_motion::Cloth::new | fn new(sheet: &Sheet) -> Result<Self, String>
+das_motion::Cloth::point | fn point(&self, across: usize, down: usize) -> Vec3
+das_motion::Cloth::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
 das_motion::Feet | struct Feet { pub phase: f32, pub going: f32 }
 das_motion::Feet::at | fn at(&self, foot: usize) -> DVec3
 das_motion::Feet::hush | fn hush(&mut self)
@@ -875,6 +892,7 @@ das_motion::Flow::change | fn change(&mut self)
 das_motion::Flow::smooth | fn smooth(&mut self, rig: &Rig, pose: &mut Pose, seconds: f32)
 das_motion::Foot | struct Foot { pub home: Vec3, pub offset: f32 }
 das_motion::Gait | struct Gait { pub stride: [f32; 2], pub quick: f32, pub air: [f32; 2], pub lift: f32, pub reach: f32, pub loose: f32 }
+das_motion::Held | enum Held { Top, Corners, Side, Nowhere }
 das_motion::Hips | struct Hips { }
 das_motion::Hips::ahead | fn ahead(&self) -> f32
 das_motion::Hips::back | fn back(&self, share: f32) -> Quat
@@ -908,6 +926,9 @@ das_motion::Rig::is_empty | fn is_empty(&self) -> bool
 das_motion::Rig::len | fn len(&self) -> usize
 das_motion::Rig::new | fn new(model: &Model) -> Self
 das_motion::Rig::of | fn of(bones: &[Bone]) -> Self
+das_motion::Round | struct Round { pub a: Vec3, pub b: Vec3, pub radius: f32 }
+das_motion::Sheet | struct Sheet { pub wide: f32, pub long: f32, pub across: usize, pub down: usize, pub heavy: f32, pub stiff: f32, pub held: Held, pub gathered: f32 }
+das_motion::Sheet::START | const START: Self
 das_motion::Spring | struct Spring { pub value: f32, pub speed: f32 }
 das_motion::Spring3 | struct Spring3 { pub value: Vec3, pub speed: Vec3 }
 das_motion::Spring3::at | fn at(value: Vec3) -> Self

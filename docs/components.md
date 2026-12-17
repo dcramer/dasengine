@@ -32,7 +32,7 @@ Decides what runs, when, and on which thread.
 The files that describe items, creatures, weapons, sounds and settings.
 
 - **Character:** strict and readable. An unknown field or broken reference is an error that names the file, the line and the fix.
-- **Approach:** TOML, one thing per file. Each may build on one parent. Rust types produce the checks. A tool can show the final value of any field, and where it came from.
+- **Approach:** short texts, with one thing on each line. Each kind may build on one parent. The components themselves say what is allowed. A tool shows the final value of any field, and where it came from. (All there: `das_entity::Kinds`.)
 - **First:** loading, checking, instant reload.
 
 ### Game rules (M0)

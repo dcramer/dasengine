@@ -4,12 +4,13 @@ pub mod fly;
 pub mod kinds;
 pub mod tale;
 
+use das_birds::Birds;
 use das_entity::{Entity, World, component};
 use das_forces::glide;
 use das_game::Game;
-use das_ground::{Land, Lands, Scans};
+use das_ground::{Land, Lands, Scans, Shell};
 use das_machines::{Machine, Machines, Part, Target, arm_of, look_at, turned_size};
-use das_math::{Quat, Vec3};
+use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Walker, Wish, walk};
 use das_place::{Inside, Spot};
 
@@ -265,6 +266,32 @@ pub struct Ordered {
     pub order: tale::Order,
 }
 
+/// The number of grass in the recipe of Moss.
+pub const GRASS: u16 = 6;
+
+/// The flyers of Moss: few in a flock, large and slow.
+pub const FLYERS: Birds = Birds {
+    seed: 23,
+    square: 190.0,
+    often: 0.5,
+    flock: [5, 14],
+    apart: 3.6,
+    wide: [32.0, 62.0],
+    high: [14.0, 30.0],
+    fast: 11.5,
+    strokes: 1.15,
+    flies: 80.0,
+    sits: 35.0,
+    far: 460.0,
+    body: 0.35,
+};
+
+/// The ground that they sit on. Grass is never under water.
+pub fn roosts(land: &Shell, at: DVec3) -> Option<(DVec3, Vec3)> {
+    let ground = land.first_surface(at);
+    (land.matter_at(ground) == GRASS).then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
+}
+
 pub struct Farreach;
 
 impl Game for Farreach {
@@ -280,6 +307,7 @@ impl Game for Farreach {
         world.set_derived(Scans::read(&[CINDER, MOSS], NATURE).unwrap_or_default());
         das_weather::register(world);
         das_herds::register(world);
+        das_birds::register(world);
         tale::register(world);
         world.register::<Pilot>();
         world.register::<Helm>();

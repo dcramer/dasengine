@@ -1,6 +1,6 @@
 //! What players ask for.
 
-use crate::{Charges, Station, animals::KINDS, keeper, ships, stars, start};
+use crate::{Charges, Station, animals, keeper, ships, stars, start};
 use das_entity::{Entity, World};
 use das_forces::burst;
 use das_ground::{Land, dig, fill, topple, topple_around};
@@ -170,12 +170,16 @@ fn fire(world: &mut World, player: Entity, eyes: &Spot) {
     world.insert(player, Charges { ready: tick + RELOAD });
     let space = world.derived::<Space>();
     let way = eyes.turn.forward() * FAR;
-    let Some(hit) = space.ray(world, eyes, way, What::layers(layer::SOLID | layer::BODY).but(player)) else {
-        return;
+    let hit = space.ray(world, eyes, way, What::layers(layer::SOLID | layer::BODY).but(player));
+    let part = hit.as_ref().map_or(1.0, |hit| hit.part);
+    let flyer = animals::hit(world, eyes, way * part);
+    let spot = match (&flyer, &hit) {
+        (Some(flyer), _) => Spot { at: flyer.at, ..*eyes },
+        // A little out of the wall, so that it reaches both sides.
+        (None, Some(hit)) => Spot { at: eyes.at + (way * hit.part + hit.normal * 0.2).wide(), ..*eyes },
+        (None, None) => return,
     };
-    // A little out of the wall, so that it reaches both sides.
-    let spot = Spot { at: eyes.at + (way * hit.part + hit.normal * 0.2).wide(), ..*eyes };
-    if world.has::<Land>(hit.entity) {
+    if let Some(hit) = hit.filter(|hit| flyer.is_none() && world.has::<Land>(hit.entity)) {
         // A crater. Where nobody can dig, a charge cannot either.
         let middle = seen_from(world, &spot, hit.entity).0;
         topple_around(world, hit.entity, middle, BLAST * 1.5, 4e5, 12);
@@ -186,7 +190,7 @@ fn fire(world: &mut World, player: Entity, eyes: &Spot) {
     }
     blast(world, &spot, BLAST, 900.0, 6000.0);
     burst(world, &spot, BLAST * 1.5, 500.0);
-    das_herds::startle(world, spot.place, spot.at, 160.0, &KINDS);
+    animals::blast(world, &spot, BLAST * 1.5);
     announce(world, spot, 400.0, Entity::NONE, Boom { size: BLAST });
 }
 

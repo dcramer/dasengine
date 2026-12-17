@@ -1,0 +1,33 @@
+# A flyer of Moss: skin between long fingers, a crest on its head and a leaf at the end of its tail. Its wings are spread,
+# more than two metres from tip to tip. It stands on 0, and faces -Z.
+fine 0.012
+paint coat  0.30 0.33 0.30 rough 0.70
+paint wing  0.36 0.17 0.10 rough 0.60
+paint pale  0.62 0.58 0.46 rough 0.75
+paint beak  0.50 0.38 0.16 rough 0.40
+paint eyes  0.80 0.50 0.08 rough 0.08
+
+bone body at 0 0.30 0
+bone head in body at 0 0.36 -0.22
+bone tail in body at 0 0.30 0.20
+both bone wing in body at 0.070 0.345 -0.06
+both bone tip in wing at 0.480 0.350 -0.13
+
+limb body coat from 0 0.30 0.18 to 0 0.31 -0.14 thick 0.050 0.085 blend 0.05
+limb body pale from 0 0.265 0.10 to 0 0.265 -0.12 thick 0.040 0.062 blend 0.05
+limb head coat from 0 0.335 -0.17 to 0 0.415 -0.36 thick 0.055 0.040 blend 0.04
+ball head coat at 0 0.425 -0.40 size 0.080 0.078 0.115 blend 0.03
+limb head beak from 0 0.415 -0.45 to 0 0.385 -0.63 thick 0.024 0.006 blend 0.012
+limb head beak from 0 0.445 -0.42 to 0 0.545 -0.24 thick 0.022 0.007 blend 0.012
+both ball head eyes at 0.036 0.435 -0.415 size 0.018 0.018 0.020
+limb tail coat from 0 0.30 0.18 to 0 0.31 0.62 thick 0.030 0.010 blend 0.03
+box tail wing at 0 0.312 0.68 size 0.130 0.010 0.17 round 0.005 turn 0 45 0
+both limb body coat from 0.050 0.25 0.06 to 0.055 0.03 0.02 thick 0.022 0.012 blend 0.02
+both box body beak at 0.055 0.012 -0.02 size 0.050 0.018 0.10 round 0.008
+
+# Skin between the arm and the side, and then between the fingers.
+both limb wing coat from 0.05 0.345 -0.06 to 0.48 0.350 -0.13 thick 0.032 0.018 blend 0.03
+both box wing wing at 0.27 0.342 0.030 size 0.43 0.010 0.27 round 0.005
+both limb tip coat from 0.48 0.350 -0.13 to 1.12 0.352 0.02 thick 0.017 0.005 blend 0.02
+both box tip wing at 0.66 0.344 0.015 size 0.40 0.009 0.20 round 0.004 turn 0 -13 0
+both box tip wing at 0.92 0.346 0.035 size 0.34 0.008 0.10 round 0.004 turn 0 -13 0

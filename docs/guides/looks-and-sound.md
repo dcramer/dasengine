@@ -131,6 +131,25 @@ night, faded, harsh, dream and grey.
 | `trace 0.3` | How long the shutter is open. What moves gets soft | 0.3 |
 | `focus 3`, `soft 12` | Metres to what is sharp, and how soft the rest is | everything is sharp |
 
+## Banners, flags, capes and curtains
+
+`das_motion::Cloth` is cloth that hangs, blows, lies on things and never stretches. It runs in the browser and is only for the eye, so nothing of it is sent.
+
+1. Say how it was cut and where it is held:
+
+```rust games/lowlight/client/src/hangings.rs
+            let sheet = Sheet {
+```
+
+2. `cloth.mesh(6, look)` makes its form, once. `look` gives the colour at a part of its width and length. `None` is a hole, and `at` moves the hem.
+3. In every picture, call `cloth.step(at, turn, &around)`. `Around` has the seconds, gravity, the wind, and what it lies on: `solids` for arms, legs and people who brush past, and `floor`.
+4. Draw it as a body with `cloth.bones()`.
+
+- `gathered` pulls it together where it is held, so that it falls into folds. A banner has about 0.1 and a curtain 0.4.
+- A flag is `Held::Side`. A cape is `Held::Top` and follows the chest bone of whoever wears it. Give their arms and legs as `solids`.
+- `blast` throws it. `let_go` and `hold` take down what hangs.
+- Twenty banners with 187 points each took 2 ms on one core (i7-10700K, 2026-12-17). Do not call `step` for what is far away: it keeps hanging as it was.
+
 ## Sounds
 
 Sounds are text as well, so they need no download. What one hears often and close by, such as steps, is better as a [recording](#recordings):

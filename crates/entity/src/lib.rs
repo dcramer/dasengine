@@ -9,6 +9,7 @@ mod derived;
 mod entity;
 mod helpers;
 mod keep;
+mod kinds;
 mod list;
 mod mail;
 mod notes;
@@ -29,6 +30,7 @@ pub use component::{
 pub use derived::Derived;
 pub use entity::Entity;
 pub use keep::{Changes, Kept, Piece, Whole};
+pub use kinds::Kinds;
 pub use list::{BLOCK, Blocks};
 pub use notes::{Note, Notes};
 pub use party::Party;

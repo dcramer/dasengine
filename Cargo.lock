@@ -672,6 +672,7 @@ checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 name = "farreach_client"
 version = "0.0.0"
 dependencies = [
+ "das_birds",
  "das_client",
  "das_ears",
  "das_entity",
@@ -705,6 +706,7 @@ dependencies = [
 name = "farreach_server"
 version = "0.0.0"
 dependencies = [
+ "das_birds",
  "das_bonuses",
  "das_entity",
  "das_forces",
@@ -730,6 +732,7 @@ dependencies = [
 name = "farreach_shared"
 version = "0.0.0"
 dependencies = [
+ "das_birds",
  "das_bonuses",
  "das_entity",
  "das_forces",
@@ -994,6 +997,7 @@ dependencies = [
  "das_entity",
  "das_game",
  "das_math",
+ "das_model",
  "das_motion",
  "das_movement",
  "das_physics",

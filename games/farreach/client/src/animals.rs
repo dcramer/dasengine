@@ -1,14 +1,16 @@
 //! The animals of Moss.
 
+use das_birds::{Downed, Flocks, Sky, Wings, asleep};
 use das_client::{Heard, Loaded, Models, Page, Session};
 use das_entity::Entity;
 use das_figures::{Beasts, Does, Frame};
+use das_ground::Shell;
 use das_herds::{Animal, Killed, mood};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::Walker;
 use das_place::Spot;
 use das_render::{Body, Scene};
-use farreach_shared::Farreach;
+use farreach_shared::{FLYERS, Farreach, roosts};
 
 /// Further away than this it is a dot.
 const FAR: f32 = 380.0;
@@ -22,6 +24,10 @@ pub struct Animals {
     /// When one of a pack howls next, and when one snarls.
     howls: f64,
     snarls: f64,
+    flyer: (Loaded, Wings),
+    flocks: Flocks,
+    /// When one of the flyers calls next.
+    calls: f64,
 }
 
 impl Animals {
@@ -40,7 +46,61 @@ impl Animals {
         (hunter.1.gait.lift, hunter.1.gait.reach) = (0.10, 0.62);
         let kinds = [grazer, hunter];
         let random = Random::new(8);
-        Ok(Self { kinds, all: Beasts::default(), before: 0.0, random, howls: 20.0, snarls: 0.0 })
+        let wrong = |problem| format!("models/flyer.model: {problem}");
+        let mut flyer = models.add(include_str!("../models/flyer.model")).map_err(wrong)?;
+        flyer.wear(&models.pack("animals"), "flyer");
+        let wings = Wings::new(&flyer.model).map_err(wrong)?;
+        Ok(Self {
+            kinds,
+            all: Beasts::default(),
+            before: 0.0,
+            random,
+            howls: 20.0,
+            snarls: 0.0,
+            flyer: (flyer, wings),
+            flocks: Flocks::default(),
+            calls: 5.0,
+        })
+    }
+
+    /// The flyers over a world. Before [`Self::show`], which counts the time.
+    pub fn show_flyers(
+        &mut self,
+        session: &Session<Farreach>,
+        eye: &Spot,
+        now: f64,
+        (place, shell): (Entity, &Shell),
+        (scene, page): (&mut Scene, &mut Page),
+    ) {
+        let (flyer, wings) = &self.flyer;
+        let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
+        // The rules say who flies up and who was hit, so everybody sees the same.
+        self.flocks.follow(&session.world, place);
+        let (from, turn) = session.eye_in(eye, place, now);
+        let sleep = asleep(scene.sky.sun.dot(turn.turn(from.narrow().direction_or(Vec3::Y))));
+        let sky = Sky { place: place.to_bits(), eye: from, now: session.time(now), seconds, sleep };
+        let heard = |at: DVec3| Heard::from(eye.turn.inverse().turn(turn.turn((at - from).narrow())));
+        let birds = self.flocks.show(&FLYERS, &sky, |at| roosts(shell, at));
+        for bird in &birds {
+            let at = turn.turn((bird.at - from).narrow());
+            let body = Body { id: bird.id, at, turn: turn * bird.turn, ..Body::default() };
+            flyer.show(scene, body, wings.pose(bird));
+        }
+        for at in self.flocks.left() {
+            page.play("flap", heard(*at));
+        }
+        if now > self.calls {
+            self.calls = now + f64::from(self.random.between(4.0, 14.0));
+            let which = self.random.below(birds.len().max(1) as u32) as usize;
+            if let Some(bird) = birds.get(which).filter(|bird| bird.folded < 0.5) {
+                let pitch = self.random.between(0.88, 1.12);
+                page.play("skree", Heard { loud: 2.5, pitch, ..heard(bird.at) });
+            }
+        }
+        for (_, fallen, at, turn) in session.seen::<Downed>(eye, now) {
+            let body = Body { id: fallen.bird, at, turn, ..Body::default() };
+            flyer.show(scene, body, wings.pose(&fallen.bird(DVec3::ZERO, turn)));
+        }
     }
 
     /// `ground` finds the surface of a place between two points.

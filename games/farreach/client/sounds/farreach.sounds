@@ -85,6 +85,31 @@ says Something snarls
 voice for 0.7 loud 0.45 rise 0.05 from 92 to 70 size 1.35 mouth 0.3 0.7 rough 0.9
 voice at 0.1 for 0.4 loud 0.18 from 190 to 130 size 1.2 mouth 0.6 0.9 rough 1
 
+# Flyers: they call down from their circles, and their skins clap when all take off.
+sound skree vary 0.10
+says A flyer calls
+voice for 0.55 loud 0.34 rise 0.03 fade 0.35 from 980 to 620 size 0.55 mouth 0.25 0.8 rough 0.35 wobble 9 0.03
+voice at 0.62 for 0.8 loud 0.26 rise 0.05 fade 0.5 from 820 to 470 size 0.55 mouth 0.6 0.3 rough 0.25 wobble 7 0.03
+
+sound flap vary 0.10
+says Flyers take off
+air at 0.01 for 0.15 loud 0.30 from 236 rough 0.6 high 90
+air at 0.17 for 0.15 loud 0.28 from 332 rough 0.6 high 90
+air at 0.25 for 0.15 loud 0.27 from 227 rough 0.6 high 90
+air at 0.36 for 0.15 loud 0.26 from 350 rough 0.6 high 90
+air at 0.55 for 0.15 loud 0.24 from 225 rough 0.6 high 90
+air at 0.62 for 0.15 loud 0.22 from 347 rough 0.6 high 90
+air at 0.74 for 0.15 loud 0.21 from 254 rough 0.6 high 90
+air at 0.90 for 0.15 loud 0.20 from 277 rough 0.6 high 90
+air at 0.97 for 0.15 loud 0.18 from 216 rough 0.6 high 90
+air at 1.13 for 0.15 loud 0.17 from 276 rough 0.6 high 90
+air at 1.25 for 0.15 loud 0.15 from 259 rough 0.6 high 90
+air at 1.32 for 0.15 loud 0.13 from 284 rough 0.6 high 90
+air at 1.47 for 0.15 loud 0.12 from 305 rough 0.6 high 90
+air at 1.55 for 0.15 loud 0.10 from 365 rough 0.6 high 90
+air at 1.69 for 0.15 loud 0.09 from 309 rough 0.6 high 90
+air at 1.82 for 0.15 loud 0.07 from 255 rough 0.6 high 90
+
 # Instruments of the music. Those with notes are made at 220 hertz.
 sound m_pad
 tone for 6 loud 0.35 rise 1.8 fade 0.45 from 220 shape saw low 700 420

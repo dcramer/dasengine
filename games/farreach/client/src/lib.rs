@@ -282,6 +282,9 @@ impl View for FarreachView {
                 let rain = world.get_or_default::<Weather>(land).rain;
                 let outdoors = Outdoors { looks: eye.turn, sun: scene.sky.sun, rain, open: self.open };
                 self.nature.listen(shell, session.eye_in(&eye, land, now), &outdoors, now, page);
+                if let Some(animals) = &mut self.animals {
+                    animals.show_flyers(session, &eye, now, (land, shell), (scene, page));
+                }
             }
             let ground = |place: Entity, from: DVec3, to: DVec3| {
                 let land = lands.of(place)?;

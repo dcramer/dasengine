@@ -2,6 +2,32 @@
 
 Three ready-made parts: `das_items`, `das_bonuses` and `das_stories`. Each works alone. Farreach uses all of them: its keeper on the station has two tasks.
 
+## Kinds of things
+
+Weapons, bodies and creatures are easiest to balance as a text, where each says only how it differs from another:
+
+```text games/lowlight/shared/kinds/arms.kinds
+kind gun
+  Weapon damage 10 every 0.1 ready 0.4 range 60 full_until 25 far_part 0.4 reload 1.5
+```
+
+```text games/lowlight/shared/kinds/arms.kinds
+kind rifle from gun "Rifle"
+  Weapon number 1 spread 1.4 rounds 50 reload 2.2
+```
+
+- The words after `Weapon` are the fields of that component. Any component works, also your own, such as `Price` in Lowlight.
+- `das_entity::Kinds::read` checks everything, and says which line is wrong and what would do. `get` returns one component of a kind, and `put` gives an entity all of them.
+- `without Price` takes away what the one above has.
+- Save the file while the game runs, and it plays by the new numbers.
+- `cargo das ask kind rifle` says what every value is and where it comes from, because `Rules::answer` in Lowlight passes that on to `Kinds::why`:
+
+```
+rifle.Weapon.damage is 10, from gun, games/lowlight/shared/kinds/arms.kinds line 5
+```
+
+Keep a number for whatever saved worlds or keys hold, and never give it to something else.
+
 ## Items and recipes
 
 They are lines of text:

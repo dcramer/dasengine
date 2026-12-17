@@ -7,9 +7,11 @@
 //! [`Pose`] is where the bones of a [`Model`](das_model::Model) are. [`Feet`] walks, and
 //! [`Hips`] turn to where somebody goes who looks another way. [`Spring`] gives weight to
 //! anything. [`Clip`] is for what has to be told step by step, such as a reload. [`Limp`] is a body that falls.
-//! [`Player`] plays what was recorded or made in another program, and [`Flow`] makes any movement flow into another.
+//! [`Cloth`] is a banner,
+//! a flag or a cape. [`Player`] plays what was recorded or made in another program, and [`Flow`] makes any movement flow into another.
 
 mod clip;
+mod cloth;
 mod feet;
 mod hips;
 mod limp;
@@ -18,6 +20,7 @@ mod pose;
 mod spring;
 
 pub use clip::Clip;
+pub use cloth::{Around, Cloth, Held, Round, Sheet};
 pub use feet::{Feet, Foot, Gait};
 pub use hips::Hips;
 pub use limp::Limp;

@@ -2,8 +2,10 @@
 
 use crate::{BROOD, WARDENS};
 use das_combat::Weapon;
+use das_entity::{Component, Kinds};
 use das_math::Vec3;
 use das_movement::Legs;
+use std::sync::LazyLock;
 
 /// Half the width of the station, in metres.
 pub const EDGE: f32 = 54.0;
@@ -128,213 +130,34 @@ pub const CHARGE: u32 = 16;
 pub const TURRET_GUN: u32 = 21;
 pub const SPIKES: u32 = 22;
 
+das_entity::component! {
+    /// What something costs.
+    pub struct Price { points: f32 = 0.0 }
+}
+
 pub struct Arm {
-    pub name: &'static str,
+    pub name: String,
     /// 0 if it cannot be bought.
     pub cost: f32,
     pub weapon: Weapon,
 }
 
-/// The start of every weapon below. What is not said there is like this.
-const BASE: Weapon = Weapon {
-    number: 0,
-    damage: 10.0,
-    every: 0.1,
-    ready: 0.4,
-    range: 60.0,
-    full_until: 25.0,
-    far_part: 0.4,
-    width: 0.0,
-    spread: 0.0,
-    pellets: 1,
-    rounds: 0,
-    reload: 1.5,
-    energy: 0.0,
-    speed: 0.0,
-    falls: 0.0,
-    burst: 0.0,
-    lunge: 0.0,
-    automatic: true,
-    spare_a: false,
-    spare_b: 0,
-};
-const CLAW: Weapon = Weapon { full_until: 1000.0, ..BASE };
+/// Every weapon is a few lines of text. A test reads it, so a mistake in it never reaches a player.
+pub static KINDS: LazyLock<Result<Kinds, String>> = LazyLock::new(|| {
+    let knows = [Weapon::INFO, Price::INFO];
+    Kinds::read(&knows, "games/lowlight/shared/kinds/arms.kinds", include_str!("../kinds/arms.kinds"))
+});
 
-pub const ARMS: [Arm; 13] = [
-    Arm {
-        name: "Rifle",
-        cost: 0.0,
-        weapon: Weapon { number: RIFLE, spread: 1.4, rounds: 50, reload: 2.2, ..BASE },
-    },
-    Arm {
-        name: "Pistol",
-        cost: 0.0,
-        weapon: Weapon {
-            number: PISTOL,
-            damage: 25.0,
-            every: 0.17,
-            spread: 0.4,
-            rounds: 10,
-            reload: 1.2,
-            ready: 0.25,
-            automatic: false,
-            ..BASE
-        },
-    },
-    Arm {
-        name: "Torch",
-        cost: 0.0,
-        weapon: Weapon { number: TORCH, damage: -9.0, every: 0.15, range: 2.4, width: 0.3, ..CLAW },
-    },
-    Arm {
-        name: "Shotgun",
-        cost: 20.0,
-        weapon: Weapon {
-            number: SHOTGUN,
-            damage: 15.0,
-            pellets: 10,
-            spread: 5.5,
-            every: 0.88,
-            rounds: 6,
-            reload: 2.8,
-            range: 30.0,
-            full_until: 7.0,
-            far_part: 0.1,
-            ..BASE
-        },
-    },
-    Arm {
-        name: "Launcher",
-        cost: 25.0,
-        weapon: Weapon {
-            number: LAUNCHER,
-            damage: 130.0,
-            burst: 5.0,
-            speed: 24.0,
-            falls: 1.0,
-            every: 1.0,
-            rounds: 4,
-            reload: 3.2,
-            range: 60.0,
-            width: 0.08,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Bite",
-        cost: 0.0,
-        weapon: Weapon {
-            number: BITE,
-            damage: 72.0,
-            every: 0.45,
-            range: 1.5,
-            width: 0.35,
-            energy: 5.5,
-            ready: 0.0,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Leap",
-        cost: 0.0,
-        weapon: Weapon {
-            number: LEAP,
-            damage: 0.0,
-            every: 0.5,
-            lunge: 13.0,
-            energy: 38.0,
-            ready: 0.0,
-            automatic: false,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Spit",
-        cost: 0.0,
-        weapon: Weapon {
-            number: SPIT,
-            damage: 28.0,
-            every: 0.5,
-            speed: 32.0,
-            falls: 0.3,
-            width: 0.15,
-            range: 50.0,
-            energy: 7.0,
-            ready: 0.1,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Mending mist",
-        cost: 0.0,
-        weapon: Weapon {
-            number: MEND,
-            damage: -16.0,
-            every: 0.4,
-            range: 4.0,
-            width: 0.8,
-            energy: 5.0,
-            ready: 0.1,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Smash",
-        cost: 0.0,
-        weapon: Weapon {
-            number: SMASH,
-            damage: 105.0,
-            every: 0.8,
-            range: 2.4,
-            width: 0.6,
-            energy: 7.0,
-            ready: 0.0,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Charge",
-        cost: 0.0,
-        weapon: Weapon {
-            number: CHARGE,
-            damage: 0.0,
-            every: 1.0,
-            lunge: 11.0,
-            energy: 50.0,
-            ready: 0.0,
-            automatic: false,
-            ..CLAW
-        },
-    },
-    Arm {
-        name: "Turret",
-        cost: 0.0,
-        weapon: Weapon {
-            number: TURRET_GUN,
-            damage: 9.0,
-            every: 0.15,
-            spread: 1.6,
-            range: 22.0,
-            ready: 0.0,
-            ..BASE
-        },
-    },
-    Arm {
-        name: "Spikes",
-        cost: 0.0,
-        weapon: Weapon {
-            number: SPIKES,
-            damage: 22.0,
-            every: 0.7,
-            spread: 0.8,
-            speed: 45.0,
-            range: 20.0,
-            width: 0.08,
-            ready: 0.0,
-            ..CLAW
-        },
-    },
-];
+/// Those with a number. The others are only there to build on.
+pub static ARMS: LazyLock<Vec<Arm>> = LazyLock::new(|| {
+    let Ok(kinds) = &*KINDS else { return Vec::new() };
+    let arm = |name| {
+        let weapon = kinds.get::<Weapon>(name).filter(|weapon| weapon.number > 0)?;
+        let cost = kinds.get::<Price>(name).unwrap_or_default().points;
+        Some(Arm { name: kinds.title(name).to_owned(), cost, weapon })
+    };
+    kinds.names().filter_map(arm).collect()
+});
 
 pub fn arm(number: u32) -> Option<&'static Arm> {
     ARMS.iter().find(|arm| arm.weapon.number == number)

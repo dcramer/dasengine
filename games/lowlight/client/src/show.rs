@@ -141,6 +141,7 @@ impl LowlightView {
         }
         ears.page.play_music(Some("station"), self.before.heat, now);
         self.effects.show(world, seconds, eye, scene);
+        self.hangings.show(world, seconds, eye.at, scene);
         self.adapt(world, me, seconds, above, scene);
         self.show_air(world, eye, seconds, &mut ears);
         self.around = around;
@@ -323,6 +324,7 @@ impl LowlightView {
             if fell.kind >= 100 {
                 let size = kinds::plan(fell.kind - 100).map_or(1.0, |plan| plan.size.y);
                 self.effects.explode(at, size * 1.3);
+                self.hangings.blast(at, size * 1.3);
                 ears.play("wreck", at, 1.4);
                 self.hands.jolt((3.0 / (1.0 + at.distance(eye.at) as f32)).min(0.8));
             } else if let Some(kit) = &self.kit {
@@ -441,6 +443,7 @@ impl LowlightView {
         let far = at.distance(eye.at) as f32;
         if impact.burst > 0.0 {
             self.effects.explode(at, impact.burst);
+            self.hangings.blast(at, impact.burst);
             ears.play("explode", at, 2.6);
             self.hands.jolt((9.0 / (2.0 + far)).min(1.6));
             return;

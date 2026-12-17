@@ -7,7 +7,7 @@ mod orders;
 mod people;
 mod sight;
 
-use das_combat::{Died, Hurt, Side};
+use das_combat::{Died, Hurt, Side, Weapon};
 use das_entity::{Entity, World, component};
 use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
@@ -83,9 +83,7 @@ impl Rules for LowlightRules {
         das_sight::register(world);
         world.register::<bots::Bot>();
         world.register::<people::Came>();
-        for arm in &kinds::ARMS {
-            world.spawn((arm.weapon, Everywhere {}));
-        }
+        arm_all(world);
         world.spawn((Match::default(), Settings::default(), Everywhere {}));
         for side in [WARDENS, BROOD] {
             world.spawn((Team { side, ..Team::default() }, Everywhere {}));
@@ -147,11 +145,17 @@ impl Rules for LowlightRules {
     fn answer(world: &World, words: &[String]) -> Result<String, String> {
         match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
             ["map"] => Ok(fair::check(world)?.told()),
-            _ => Err("you can ask for: map".to_owned()),
+            // Such as rifle, or rifle.Weapon.damage.
+            ["kind", which] => kinds::KINDS.as_ref()?.why(which),
+            _ => Err("you can ask for: map, kind NAME".to_owned()),
         }
     }
 
     fn tick(world: &mut World, seconds: f32) {
+        // A new version of the program may have other weapons than the world it took over.
+        if world.derived_before::<Armed>().is_none() {
+            arm_all(world);
+        }
         bots::act(world, seconds);
         orders::obey(world);
         sight::look(world);
@@ -336,4 +340,45 @@ fn fits(world: &mut World, at: DVec3, turn: Quat, size: Vec3) -> bool {
     let spot = Spot { at: middle, turn, place: station(world) };
     let what = das_physics::What::layers(layer::SOLID | layer::BODY);
     space.touching(world, das_physics::Form::block(small), &spot, 0.0, what).is_empty()
+}
+
+/// Says that this program has put its weapons into the world. It is not saved, and not registered, or it would be there
+/// before anyone looks.
+#[derive(Default)]
+struct Armed;
+
+impl das_entity::Derived for Armed {
+    fn refresh(&mut self, _: &World) {}
+}
+
+/// Every weapon of the text is one thing in the world.
+fn arm_all(world: &mut World) {
+    let arms = kinds::KINDS.as_ref().map(|_| &*kinds::ARMS).unwrap_or_else(|wrong| panic!("{wrong}"));
+    for arm in arms {
+        let known = world.view::<&Weapon>().find(|(_, weapon)| weapon.number == arm.weapon.number);
+        match known.map(|(entity, weapon)| (entity, *weapon)) {
+            Some((entity, weapon)) if weapon != arm.weapon => drop(world.insert(entity, arm.weapon)),
+            Some(_) => {}
+            None => drop(world.spawn((arm.weapon, Everywhere {}))),
+        }
+    }
+    world.set_derived(Armed);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_old_world_gets_the_weapons_of_the_text() {
+        let mut world = World::new();
+        LowlightRules::start(&mut world);
+        let count = world.view::<&Weapon>().count();
+        let (first, weapon) =
+            world.view::<&Weapon>().map(|(entity, weapon)| (entity, *weapon)).next().unwrap();
+        world.insert(first, Weapon { damage: 1.0, ..weapon });
+        arm_all(&mut world);
+        assert_eq!(world.get::<Weapon>(first), Some(&weapon));
+        assert_eq!(world.view::<&Weapon>().count(), count, "no weapon is there twice");
+    }
 }

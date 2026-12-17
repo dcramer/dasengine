@@ -341,6 +341,36 @@ fn furniture(out: &mut Vec<Piece>) {
     }
 }
 
+/// A banner that hangs from the middle of its upper edge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hanging {
+    pub at: Vec3,
+    /// Quarter turns to the left. At 0 its front looks to +Z.
+    pub quarters: u8,
+    pub wide: f32,
+    pub long: f32,
+    /// Whose half of the station it hangs in.
+    pub side: u8,
+}
+
+/// Every banner. They are only for the eye, and stop nobody.
+pub fn hangings() -> Vec<Hanging> {
+    // In the landing on both long walls, and from the bridge in the hall, low enough to brush past them.
+    let half = [
+        (-47.0, 5.3, 51.9, 2, 1.5, 3.2),
+        (-41.0, 5.3, 51.9, 2, 1.5, 3.2),
+        (-35.0, 5.3, 51.9, 2, 1.5, 3.2),
+        (-7.6, 3.58, 9.1, 0, 1.3, 2.1),
+        (-4.7, 3.58, 9.1, 0, 1.3, 2.1),
+        (-1.8, 3.58, 9.1, 0, 1.3, 2.1),
+    ];
+    let one = |(x, y, z, quarters, wide, long)| {
+        let here = Hanging { at: Vec3::new(x, y, z), quarters, wide, long, side: 1 };
+        [here, Hanging { at: Vec3::new(-x, y, -z), quarters: quarters + 2, side: 2, ..here }]
+    };
+    half.into_iter().flat_map(one).collect()
+}
+
 /// Every lamp in a ceiling.
 pub fn lights() -> Vec<Light> {
     let mut out = Vec::new();

@@ -13,6 +13,7 @@ das_ears.workspace = true
 das_entity.workspace = true
 das_game.workspace = true
 das_math.workspace = true
+das_model.workspace = true
 das_motion.workspace = true
 das_movement.workspace = true
 das_physics.workspace = true

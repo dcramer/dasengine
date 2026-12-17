@@ -45,7 +45,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Land and planets: hills, caves, seas, rivers, digging | `parts/ground`, `parts/ground_view` | Farreach |
 | Trees, bushes, ferns, stones, grass | `parts/plants` | Farreach |
 | Clouds, rain, wind | `parts/weather` | Farreach |
-| Flocks of birds, that can be hunted | `parts/birds` | Valley |
+| Flocks of birds, that can be hunted | `parts/birds` | Farreach, Valley |
 | Animals in herds, and packs that hunt them | `parts/herds` | Farreach, Valley |
 | People with a daily routine | `parts/residents` | Farreach |
 | Rooms that echo, walls that muffle, and sound that comes through doorways | `parts/ears` | Lowlight, Farreach |
@@ -105,6 +105,7 @@ if let Some(bird) = wild.hit(world, from, way, WIDE) {
 2. `Wild::startle` makes flocks near a point take off, for everybody alike.
 3. The browser calls `Flocks::follow` before `show`, and draws each `Downed` with `Downed::bird` and `Wings::pose`.
 4. The rules and the browser have to use the same `ground`. In Valley both use `roosts` from its `shared`.
+5. For another kind, write your own `Birds`: `FLYERS` in `games/farreach/shared/src/lib.rs` are large, slow and few. `body` says how near a shot has to come.
 
 `Wild::hit` works out all flocks nearby each time. That is fine for stones and arrows, but was not measured with hundreds of shots in a tick.
 

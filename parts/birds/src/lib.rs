@@ -69,6 +69,8 @@ pub struct Birds {
     pub sits: f32,
     /// None are shown further away than this. Metres.
     pub far: f32,
+    /// Metres from the middle of one that still hit it.
+    pub body: f32,
 }
 
 impl Birds {
@@ -86,6 +88,7 @@ impl Birds {
         flies: 75.0,
         sits: 40.0,
         far: 380.0,
+        body: 0.16,
     };
 
     fn is_sensible(&self) -> bool {

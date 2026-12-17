@@ -699,6 +699,53 @@ fn herds_live_on_the_green_planet_and_run_from_a_charge() {
 }
 
 #[test]
+fn a_charge_brings_down_a_flyer_for_everybody() {
+    use das_birds::{Downed, Flushed, Wild};
+    use farreach_shared::{FLYERS, roosts};
+    let (mut game, planet) = on_the_planet(2, MOSS);
+    let lands = game.host.world.derived::<das_ground::Lands>();
+    let ground = |at| roosts(lands.of(planet).unwrap(), at);
+    let who = game.seats[0].session.me;
+    let mut shots = 0;
+    while game.host.world.view::<&Downed>().count() == 0 {
+        shots += 1;
+        assert!(shots < 20, "nobody hits a flyer with 20 charges from 12 m away");
+        let world = &mut game.host.world;
+        let now = f64::from(world.tick) / 60.0;
+        let wild = Wild { place: planet, kind: &FLYERS, now, sleep: 0.0, ground: &ground };
+        let from = world.get::<Spot>(who).unwrap().at;
+        let birds = wild.near(world, from, 500.0);
+        let bird = birds.iter().find(|bird| bird.folded == 0.0).expect("flyers live here");
+        let up = bird.at.narrow().direction_or(Vec3::Y);
+        let eyes = Spot { at: bird.at - (up * 12.0).wide(), place: planet, turn: Quat::facing(up, Vec3::X) };
+        assert!(
+            farreach_server::animals::hit(world, &eyes, up * 100.0).is_some(),
+            "the shot goes right through one"
+        );
+        farreach_server::animals::blast(world, &Spot { at: bird.at, ..eyes }, 4.0);
+        game.steps(10);
+    }
+    let world = &mut game.host.world;
+    let (body, there) = world.view::<(&Spot, &Downed)>().map(|(who, (spot, _))| (who, *spot)).next().unwrap();
+    assert!(world.view::<&Flushed>().count() > 0, "the others fled");
+    // Both come to look at it.
+    for seat in &game.seats {
+        let at = lands.of(planet).unwrap().first_surface(there.at + DVec3::new(25.0, 0.0, 0.0));
+        let up = at.narrow().direction_or(Vec3::Y);
+        let spot = Spot { at: at + (up * 0.3).wide(), turn: Quat::between(Vec3::Y, up), place: planet };
+        world.insert(seat.session.me, spot);
+    }
+    game.steps(420);
+    let fallen = *game.host.world.get::<Downed>(body).unwrap();
+    assert!(fallen.lies, "it lies on the ground: {fallen:?}");
+    for seat in &game.seats {
+        assert_eq!(seat.world().get::<Downed>(body).expect("both know of it").bird, fallen.bird);
+        let bodies = &seat.scene.as_ref().unwrap().bodies;
+        assert!(bodies.iter().any(|body| body.id == fallen.bird), "it is shown");
+    }
+}
+
+#[test]
 fn a_player_tames_an_animal_and_rides_it() {
     use das_herds::{Animal, Tame};
     use das_movement::{Saddle, mount_of};
