@@ -83,6 +83,7 @@ impl People {
             curl: 0.0025,
             winds: 1.0,
             combed: Vec3::new(0.10, -0.55, 0.80),
+            parted: 0.0,
             thick: 0.0009,
         };
         let (hair, hairs) = Hair::grow(&cut, &skin, Vec3::new(0.15, 0.13, 0.115), 5).map_err(wrong)?;

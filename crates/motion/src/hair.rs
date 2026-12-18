@@ -25,6 +25,9 @@ pub struct Cut {
     pub winds: f32,
     /// Which way it was combed, seen from the head. How long this is says how strongly.
     pub combed: Vec3,
+    /// How strongly it was combed away from a parting in the middle of the head, to both sides. 0 is no parting, and long hair
+    /// needs one, or it hangs over the face.
+    pub parted: f32,
     /// Metres from one side of a hair to the other. Real ones have 0.00007, and are drawn thicker, because there are fewer.
     pub thick: f32,
 }
@@ -36,6 +39,7 @@ impl Cut {
         curl: 0.004,
         winds: 2.0,
         combed: Vec3::new(0.0, -0.4, 0.5),
+        parted: 0.0,
         thick: 0.0006,
     };
 }
@@ -83,6 +87,11 @@ fn above(skin: &[(Vec3, Vec3)], at: Vec3, high: f32) -> Vec3 {
     at + way * (high - (at - *on).dot(way)).max(0.0)
 }
 
+/// 1 on the right half of a head, and -1 on the left.
+fn side_of(at: Vec3) -> f32 {
+    if at.x < 0.0 { -1.0 } else { 1.0 }
+}
+
 impl Hair {
     /// Hair for a head, with one hair for each point of its skin. The mesh is made once, and [`bones`](Self::bones) move it.
     ///
@@ -109,6 +118,9 @@ impl Hair {
                 cut.curl, cut.winds
             ));
         }
+        if !fits(cut.parted, 0.0, 4.0) {
+            return Err(format!("hair is parted from 0, which is not at all, to 4. This is {}", cut.parted));
+        }
         // The locks lie as far from each other as they can: each new one is where the others are furthest.
         let mut roots = vec![(skin[0].0, skin[0].1.direction_or(Vec3::Y))];
         let mut far: Vec<f32> = skin.iter().map(|(at, _)| at.distance(roots[0].0)).collect();
@@ -130,9 +142,12 @@ impl Hair {
                 (0..=POINTS).map(move |i| {
                     let here = at;
                     // It leaves the skin at a flat angle, and lies along it soon.
-                    let lies = cut.combed.shortened_to(1.0);
+                    // To the side over the top of the head, and from there it falls like the rest.
+                    let aside = if i == 0 { cut.parted } else { 0.0 };
+                    let combed = cut.combed + Vec3::X * (aside * side_of(*root));
+                    let lies = combed.shortened_to(1.0);
                     let out = 1.0 - lies.length() * (0.55 + 0.45 * (i as f32 / 2.0).min(1.0));
-                    let bent = (*way * out.max(0.02) + cut.combed).direction_or(*way);
+                    let bent = (*way * out.max(0.02) + combed).direction_or(*way);
                     at = above(skin, at + bent * part, 0.002 + 0.0012 * i as f32);
                     here
                 })
@@ -170,8 +185,18 @@ impl Hair {
         let mut random = Random::new(seed);
         let mut mesh = Mesh::default();
         for (at, _) in skin.iter().filter(|(at, way)| at.is_finite() && way.is_finite()) {
-            let mut near: Vec<(f32, usize)> =
-                self.roots.iter().enumerate().map(|(lock, (root, _))| (root.distance(*at), lock)).collect();
+            // Between a lock on each side of a parting, hair would stand up or lie across it.
+            let own_side = |(_, (root, _)): &(usize, &(Vec3, Vec3))| {
+                self.cut.parted == 0.0
+                    || cfg!(fault = "hair_crosses_its_parting")
+                    || side_of(*root) == side_of(*at)
+            };
+            let mut near: Vec<(f32, usize)> = (self.roots.iter().enumerate().filter(own_side))
+                .map(|(lock, (root, _))| (root.distance(*at), lock))
+                .collect();
+            if near.is_empty() {
+                continue;
+            }
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
             // Those further away count less, and the fourth not at all. So there is no line between two of them.
             let end = near.get(3).or(near.last()).map_or(1.0, |(far, _)| *far).max(1e-6);

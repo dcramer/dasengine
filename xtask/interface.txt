@@ -937,7 +937,7 @@ das_motion::Cloth::mesh | fn mesh(&self, fine: usize, look: impl Fn(f32, f32) ->
 das_motion::Cloth::new | fn new(sheet: &Sheet) -> Result<Self, String>
 das_motion::Cloth::point | fn point(&self, across: usize, down: usize) -> Vec3
 das_motion::Cloth::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
-das_motion::Cut | struct Cut { pub long: f32, pub stiff: f32, pub curl: f32, pub winds: f32, pub combed: Vec3, pub thick: f32 }
+das_motion::Cut | struct Cut { pub long: f32, pub stiff: f32, pub curl: f32, pub winds: f32, pub combed: Vec3, pub parted: f32, pub thick: f32 }
 das_motion::Cut::START | const START: Self
 das_motion::Face | struct Face { }
 das_motion::Face::hush | fn hush(&mut self)

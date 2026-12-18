@@ -41,7 +41,7 @@ const SCANS: &str = include_str!("../../../farreach/shared/ground/nature.solids"
 
 pub mod exhibit {
     /// These two move by themselves, and are no models from a file.
-    pub const HAIR: usize = 6;
+    pub const WOMAN: usize = 6;
     pub const EGG: usize = 14;
     /// What the sign says, and how large it stands there.
     pub const NAMES: [(&str, f32); 17] = [
@@ -51,7 +51,7 @@ pub mod exhibit {
         ("Brute", 0.8),
         ("Warden", 1.0),
         ("Rifle", 2.0),
-        ("Hair", 1.6),
+        ("A face and hair. She sees you", 1.0),
         ("Grazer", 1.0),
         ("Reactor core", 1.0),
         ("Turret", 1.3),

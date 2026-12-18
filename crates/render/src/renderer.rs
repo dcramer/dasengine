@@ -602,8 +602,8 @@ impl Pipelines {
         let shape = &planted!(
             shape,
             "shaders/shape.wgsl",
-            "} else if (finest > 8.5) {",
-            "} else if (finest > 0.5) {"
+            "if (finest > 8.5) { return Surface(",
+            "if (finest > 0.5) { return Surface("
         );
         let light_read = include_str!("shaders/light_read.wgsl");
         let smoke_shadow =

@@ -10,6 +10,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-17
 
 - `das_net`: news that overtook the welcome was confirmed and then forgotten, so over WebTransport a page could open without its land or its own body. Each packet now says which start it belongs to. `das_net::Receiver::restart` takes the `start` of the welcome, `das_net::ToPlayer` has it in `Welcome`, and `das_net::Viewer::start` gives it. Games need no change. Open pages reload by themselves.
+- `das_motion::Cut` has `parted`: hair falls to both sides of a parting. Add `parted: 0.0` where you write out every field.
+- Art scripts can make people with `person` from `das_people`. Nothing to do.
 - `das_ground::Layer` has `bare`: `flat … bare 46` keeps bushes and ferns away from a building too. Nothing to do.
 - `cargo das faults rest` goes on with a run that was stopped. Nothing to do.
 - Lamps with a cone are as wide as a hand, so a wall right in front of a torch is no longer burnt white. From 2 m on they look as before.

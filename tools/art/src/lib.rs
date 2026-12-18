@@ -18,8 +18,11 @@ use std::{
 };
 
 /// The library that scripts use, and what starts them.
-const LIBRARY: [(&str, &str); 2] =
-    [("das_art.py", include_str!("../blender/das_art.py")), ("run.py", include_str!("../blender/run.py"))];
+const LIBRARY: [(&str, &str); 3] = [
+    ("das_art.py", include_str!("../blender/das_art.py")),
+    ("das_people.py", include_str!("../blender/das_people.py")),
+    ("run.py", include_str!("../blender/run.py")),
+];
 
 /// Does what the words after `cargo das art` say.
 pub fn make(words: &[String]) -> Result<(), String> {

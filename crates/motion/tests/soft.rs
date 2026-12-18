@@ -201,3 +201,18 @@ fn combed_hair_lies_on_the_head_and_not_in_it() {
     let least = hair.ends().map(|end| end.length()).fold(f32::MAX, f32::min);
     assert!(least > 0.1, "a lock ends {least} m from the middle of a head that is 0.1 m wide each way");
 }
+
+#[test]
+fn parted_hair_falls_to_its_own_side() {
+    let cut = Cut { long: 0.15, combed: Vec3::new(0.0, -0.5, 0.2), parted: 1.2, curl: 0.0, ..Cut::START };
+    let skin = skin(2000);
+    let (_, mesh) = Hair::grow(&cut, &skin, Vec3::Y, 3).unwrap();
+    let hairs = mesh.points.len() / skin.len();
+    for (points, (root, _)) in mesh.points.chunks(hairs).zip(&skin) {
+        let end = points[hairs - 1].at;
+        let side = if root.x < 0.0 { -1.0 } else { 1.0 };
+        assert!(end.x * side > 0.03, "hair from {root:?} ends at {end:?}, in the parting or across it");
+    }
+    let problem = Hair::grow(&Cut { parted: -1.0, ..cut }, &skin, Vec3::Y, 3).unwrap_err();
+    assert!(problem.contains("parted from 0"), "{problem}");
+}

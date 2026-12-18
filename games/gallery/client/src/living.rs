@@ -1,43 +1,47 @@
-//! Exhibits that move by themselves: hair on a head that turns, and an egg that gives way to whoever walks into it.
+//! Exhibits that move by themselves: a woman who looks at whoever comes near, and an egg that gives way to whoever walks into it.
 
 use das_client::{Loaded, Models, Session};
 use das_entity::Entity;
-use das_math::{Quat, Vec3, cos, sin};
+use das_math::{Quat, Vec3, atan2, cos, exp, sin};
 use das_model::{Mesh, MeshPoint, material};
-use das_motion::{Around, Cut, Flesh, Hair, Round, Soft};
+use das_motion::{Around, Cut, Face, FaceRig, Flesh, Hair, Mood, Round, Soft};
 use das_place::Spot;
 use das_render::{Body, MeshId, Scene, bone};
 use gallery_shared::{Exhibit, Gallery, Guest, exhibit};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 const DOWN: Vec3 = Vec3::new(0.0, -9.81, 0.0);
-/// The middle of the head, over the plinth, and half of its size.
-const HEAD: Vec3 = Vec3::new(0.0, 0.50, 0.0);
-const SIZE: Vec3 = Vec3::new(0.122, 0.168, 0.150);
-/// Hair is made of straight parts, which would dip into a round head.
-const LIFT: f32 = 0.005;
-const HAIRS: usize = 9000;
+/// Where the bust is cut off below, as the model has it.
+const CUT_OFF: f32 = 1.315;
+/// What her neck and her head turn around, and where her eyes are.
+const NECK: Vec3 = Vec3::new(0.0, 1.55, 0.01);
+const HEAD: Vec3 = Vec3::new(0.0, 1.62, 0.0);
+const EYES: Vec3 = Vec3::new(0.0, 1.756, -0.08);
+/// The eyes of a visitor, over their feet, and how near she notices them.
+const TALL_AS: Vec3 = Vec3::new(0.0, 1.70, 0.0);
+const NOTICES: f32 = 6.0;
+/// How far her head turns to either side, and up and down, in radians.
+const TURNS: [f32; 2] = [0.95, 0.30];
 /// How high the egg is, and how wide at its widest.
 const TALL: f32 = 1.75;
 const WIDE: f32 = 0.62;
 
 pub struct Living {
-    bust: Loaded,
+    woman: Loaded,
+    rig: FaceRig,
+    face: Face,
+    /// How far her head is turned, to the left and up.
+    looks: [f32; 2],
     hair: Hair,
     hairs: MeshId,
     egg: Soft,
     shell: MeshId,
 }
 
-/// Where hair grows on a head, and which way it leaves the skin. The face, at -Z, stays free.
-fn skin() -> Vec<(Vec3, Vec3)> {
-    let on_a_ball = (0..HAIRS * 2).map(|i| {
-        let y = 1.0 - 2.0 * (i as f32 + 0.5) / (HAIRS * 2) as f32;
-        let (wide, turn) = ((1.0 - y * y).max(0.0).sqrt(), i as f32 * 2.399_963);
-        Vec3::new(cos(turn) * wide, y, sin(turn) * wide)
-    });
-    let grows = |way: &Vec3| way.y > -0.25 + 0.70 * (0.25 - way.z).clamp(0.0, 1.0);
-    on_a_ball.filter(grows).map(|way| (HEAD + way.each_times(SIZE) + way * LIFT, way)).collect()
+/// What a bone does that turns around `at`, on another that moves by `under`.
+fn turned(under: (Quat, Vec3), at: Vec3, by: Quat) -> (Quat, Vec3) {
+    let turn = under.0 * by;
+    (turn, under.0.turn(at) + under.1 - turn.turn(at))
 }
 
 fn egg() -> Mesh {
@@ -77,16 +81,20 @@ fn egg() -> Mesh {
 
 impl Living {
     pub fn load(models: &mut Models) -> Result<Self, String> {
-        let bust = models.add(include_str!("../models/bust.model"))?;
+        let mut woman = models.add(include_str!("../models/woman.model"))?;
+        woman.wear(&models.pack("guests"), "woman");
+        let rig = FaceRig::new(&woman.model)?;
         let cut = Cut {
-            long: 0.42,
-            stiff: 0.10,
-            curl: 0.006,
-            winds: 2.5,
-            combed: Vec3::new(0.0, -0.9, 0.55),
-            thick: 0.0009,
+            long: 0.40,
+            stiff: 0.05,
+            curl: 0.005,
+            winds: 2.0,
+            combed: Vec3::new(0.0, -0.80, 0.22),
+            parted: 1.0,
+            thick: 0.0008,
         };
-        let (hair, mesh) = Hair::grow(&cut, &skin(), Vec3::new(0.30, 0.15, 0.075), 7)?;
+        let skin = Hair::roots(include_str!("../models/woman.hair"))?;
+        let (hair, mesh) = Hair::grow(&cut, &skin, Vec3::new(0.27, 0.125, 0.062), 7)?;
         let hairs = models.add_mesh(&mesh);
         let half = WIDE * 1.12;
         let flesh = Flesh {
@@ -100,7 +108,8 @@ impl Living {
         egg_moves.hold(|at| at.y < 0.01);
         let mut shape = egg();
         egg_moves.bind(&mut shape);
-        Ok(Self { bust, hair, hairs, egg: egg_moves, shell: models.add_mesh(&shape) })
+        let shell = models.add_mesh(&shape);
+        Ok(Self { woman, rig, face: Face::new(4), looks: [0.0; 2], hair, hairs, egg: egg_moves, shell })
     }
 
     /// `at` is where the exhibit is in the picture.
@@ -114,33 +123,9 @@ impl Living {
         scene: &mut Scene,
     ) {
         let Some(spot) = session.world.get::<Spot>(who).copied() else { return };
-        let body = Body { id: who.to_bits(), at, glow: 0.6, ..Body::default() };
-        if shown.kind as usize == exhibit::HAIR {
-            // It looks to one side and to the other, quickly enough for its hair to fly.
-            let t = (now % 3600.0) as f32;
-            let looks = sin(t * 0.9);
-            let turn =
-                spot.turn * Quat::around(Vec3::Y, PI * -0.5 + 1.1 * looks * (1.5 - 0.5 * looks * looks));
-            let ball = |y: f32, z: f32, radius: f32| Round {
-                a: Vec3::new(0.0, y, z),
-                b: Vec3::new(0.0, y, z),
-                radius,
-            };
-            let solids = [
-                ball(HEAD.y + 0.052, -0.022, 0.138),
-                ball(HEAD.y + 0.048, 0.024, 0.140),
-                ball(HEAD.y - 0.06, -0.03, 0.098),
-                Round { a: Vec3::new(0.0, 0.20, 0.03), b: Vec3::new(0.0, 0.42, 0.02), radius: 0.078 },
-                Round { a: Vec3::new(-0.21, 0.135, 0.03), b: Vec3::new(0.21, 0.135, 0.03), radius: 0.10 },
-            ];
-            let wind = Vec3::new(0.5 + 0.7 * sin(t * 0.7), 0.0, 0.4 * sin(t * 1.3));
-            let around = Around { seconds, gravity: DOWN, wind, solids: &solids, floor: None };
-            self.hair.step(spot.at, turn, &around);
-            self.bust.show(scene, Body { turn, ..body.clone() }, []);
-            let first = scene.bones.len() as u32;
-            scene.bones.extend(self.hair.bones().map(|(turn, shift)| bone(turn, shift)));
-            let bones = first..scene.bones.len() as u32;
-            scene.bodies.push(Body { id: body.id ^ 1 << 62, mesh: self.hairs, turn, bones, ..body });
+        let body = Body { id: who.to_bits(), at, ..Body::default() };
+        if shown.kind as usize == exhibit::WOMAN {
+            self.show_woman(session, &spot, (body, now), seconds, scene);
             return;
         }
         let near = session.seen::<Guest>(&spot, now).map(|(_, _, at, _)| at).filter(|at| at.length() < 3.0);
@@ -154,6 +139,78 @@ impl Living {
         let first = scene.bones.len() as u32;
         scene.bones.extend(self.egg.bones().map(|(turn, shift)| bone(turn, shift)));
         let bones = first..scene.bones.len() as u32;
-        scene.bodies.push(Body { mesh: self.shell, bones, ..body });
+        scene.bodies.push(Body { mesh: self.shell, bones, glow: 0.6, ..body });
+    }
+
+    /// She turns her head to whoever is near, and looks around when nobody is.
+    fn show_woman(
+        &mut self,
+        session: &Session<Gallery>,
+        spot: &Spot,
+        (body, now): (Body, f64),
+        seconds: f32,
+        scene: &mut Scene,
+    ) {
+        // Down the middle of the hall.
+        let stands = Quat::around(Vec3::Y, -FRAC_PI_2);
+        let from_her = |at: Vec3| stands.inverse().turn(at + TALL_AS) + Vec3::Y * CUT_OFF;
+        let near =
+            session.seen::<Guest>(spot, now).map(|(_, _, at, _)| at).filter(|at| at.length() < NOTICES);
+        let nearest = near.min_by(|a, b| a.length().total_cmp(&b.length())).map(from_her);
+        let t = (now % 3600.0) as f32;
+        let wanders = [0.5 * sin(t * 0.31) + 0.25 * sin(t * 0.83), 0.08 * sin(t * 0.47)];
+        // Whoever is behind her is not seen.
+        let seen = nearest.filter(|at| at.z < 0.4);
+        let goal = seen.map_or(wanders, |at| {
+            let way = (at - EYES).direction_or(-Vec3::Z);
+            [atan2(-way.x, -way.z), FRAC_PI_2 - atan2((way.x * way.x + way.z * way.z).sqrt(), way.y)]
+        });
+        for ((is, goal), most) in self.looks.iter_mut().zip(goal).zip(TURNS) {
+            *is += (goal.clamp(-most, most) - *is) * (1.0 - exp(-3.5 * seconds));
+        }
+        let by = |part: f32| {
+            Quat::around(Vec3::Y, self.looks[0] * part) * Quat::around(Vec3::X, self.looks[1] * part)
+        };
+        let neck = turned((Quat::NONE, Vec3::ZERO), NECK, by(0.35));
+        let head = turned(neck, HEAD, by(0.65));
+        let mut bones = vec![(Quat::NONE, Vec3::ZERO); self.woman.model.bones.len()];
+        for (name, moved) in [("neck", neck), ("head", head)] {
+            if let Some(bone) = self.woman.model.bone(name).and_then(|bone| bones.get_mut(bone)) {
+                *bone = moved;
+            }
+        }
+        let mood = Mood { joy: if seen.is_some() { 0.55 } else { 0.1 }, ..Mood::default() };
+        self.face.step(&self.rig, seen, &mood, seconds, &mut bones);
+
+        let at = body.at - Vec3::Y * CUT_OFF;
+        let (lean, shift) = head;
+        // The skull goes with the hair, and the shoulders stay where they are.
+        let still = |a: Vec3, b: Vec3, radius: f32| Round {
+            a: lean.inverse().turn(a - shift),
+            b: lean.inverse().turn(b - shift),
+            radius,
+        };
+        let solids = [
+            Round { a: Vec3::new(0.0, 1.800, -0.022), b: Vec3::new(0.0, 1.800, 0.028), radius: 0.0775 },
+            Round { a: Vec3::new(0.0, 1.735, -0.035), b: Vec3::new(0.0, 1.700, -0.035), radius: 0.060 },
+            still(Vec3::new(0.0, 1.70, 0.022), Vec3::new(0.0, 1.55, 0.022), 0.062),
+            still(Vec3::new(-0.145, 1.425, 0.03), Vec3::new(0.0, 1.490, 0.03), 0.060),
+            still(Vec3::new(0.145, 1.425, 0.03), Vec3::new(0.0, 1.490, 0.03), 0.060),
+            still(Vec3::new(-0.05, 1.38, 0.02), Vec3::new(0.05, 1.38, 0.02), 0.110),
+        ];
+        let around = Around { seconds, gravity: DOWN, solids: &solids, ..Around::default() };
+        self.hair.step(spot.at + stands.turn(shift).wide(), stands * lean, &around);
+        let first = scene.bones.len() as u32;
+        scene.bones.extend(self.hair.bones().map(|(turn, shift)| bone(turn, shift)));
+        let hairs = first..scene.bones.len() as u32;
+        scene.bodies.push(Body {
+            id: body.id ^ 1 << 62,
+            mesh: self.hairs,
+            at: at + stands.turn(shift),
+            turn: stands * lean,
+            bones: hairs,
+            ..body.clone()
+        });
+        self.woman.show(scene, Body { at, turn: stands, ..body }, bones);
     }
 }

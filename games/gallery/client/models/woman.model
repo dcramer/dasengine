@@ -1,0 +1,21 @@
+# A bust with a face that moves. The better one from art/woman.py takes its place, and this is what shows until then.
+fine 0.012
+paint skin   0.72 0.52 0.42 rough 0.6
+paint wool   0.10 0.13 0.17 rough 0.9 material fabric
+
+bone chest at 0 1.30 0.02
+bone neck in chest at 0 1.55 0.01
+bone head in neck at 0 1.62 0
+bone jaw in head at 0 1.725 0.004
+bone lip in head at 0 1.694 -0.095
+both bone corner in head at 0.0245 1.687 -0.09
+both bone brow in head at 0.034 1.777 -0.085
+both bone eye in head at 0.032 1.756 -0.0745
+both bone lid in head at 0.032 1.756 -0.0745
+both bone low in head at 0.032 1.756 -0.0745
+
+limb chest wool from -0.13 1.42 0.03 to 0.13 1.42 0.03 thick 0.075 0.075 blend 0.08
+limb neck skin from 0 1.50 0.02 to 0 1.68 0.02 thick 0.048 0.046
+ball head skin at 0 1.755 -0.005 size 0.150 0.225 0.19
+
+spot eyes in head at 0 1.756 -0.08
