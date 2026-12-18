@@ -3,8 +3,8 @@
 use das_asset as skins;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_render::{
-    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, Gpu, Item, Light, Mesh, MeshId, MeshPoint,
-    Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
+    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Gpu, Item, Light, Mesh, MeshId,
+    MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
 };
 use std::sync::Arc;
 
@@ -245,6 +245,39 @@ fn square(color: Vec3) -> Packed {
     };
     let points = vec![point(-0.5, -0.5), point(0.5, -0.5), point(0.5, 0.5), point(-0.5, 0.5)];
     Packed::from(&Mesh { points, order: vec![0, 1, 2, 0, 2, 3] })
+}
+
+/// Without that, bare ground shone as pale patches between the blades.
+#[test]
+fn ground_lies_in_the_shade_of_the_grass_on_it() {
+    let ground = |surface: u32| {
+        let paint = skins::Paint {
+            color: [100, 130, 80, 255],
+            stuff: [230, 0, 0, GROUND],
+            bones: [surface as u8, 0, 0, 0],
+            weights: [255, 0, 0, 0],
+        };
+        let mut mesh = Packed { order: vec![0, 1, 2, 0, 2, 3], reach: 4.0, ..Packed::default() };
+        for (x, y) in [(-3.0, -2.0), (3.0, -2.0), (3.0, 2.0), (-3.0, 2.0)] {
+            skins::put_point(&mut mesh.points, Vec3::new(x, y, 0.0), Vec3::Z, [0.0; 2], &paint);
+        }
+        mesh
+    };
+    let id = MeshId::made(3);
+    let shown = |surface: u32, grass: f32| {
+        let mut scene = scene(Vec::new());
+        scene.bodies = vec![Body { id: 1, mesh: id, at: Vec3::new(0.0, 0.0, -2.0), ..Body::default() }];
+        scene.meshes = vec![(id, Some(Arc::new(ground(surface))))];
+        scene.sky.sun = Vec3::new(0.2, 0.3, 1.0).direction_or(Vec3::Z);
+        scene.look.adapts = 0.0;
+        scene.grass = grass;
+        scene
+    };
+    let (grass, soil) = (das_model::material::GRASS, das_model::material::SOIL);
+    let pictures = draw(&[shown(grass, 0.0), shown(grass, 40.0), shown(soil, 0.0), shown(soil, 40.0)]);
+    let [open, under, soil, still] = [0, 1, 2, 3].map(|i| mean_green(&pictures[i]));
+    assert!(under < open * 0.75, "{open} without blades, and {under} under them");
+    assert!((soil - still).abs() < 1.0, "nothing grows on soil: {soil} and {still}");
 }
 
 #[test]

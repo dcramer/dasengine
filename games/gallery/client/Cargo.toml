@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 gallery_shared = { path = "../shared" }
 das_client.workspace = true
+das_ears.workspace = true
 das_entity.workspace = true
 das_figures.workspace = true
 das_ground.workspace = true
@@ -17,6 +18,7 @@ das_math.workspace = true
 das_model.workspace = true
 das_motion.workspace = true
 das_movement.workspace = true
+das_nature.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
 das_render.workspace = true

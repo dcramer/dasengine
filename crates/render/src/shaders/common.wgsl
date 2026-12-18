@@ -12,7 +12,7 @@ struct View {
     sun_color: vec4f,            // w: how strong the sky's own light is
     sky_up: vec4f,               // direction. w: how thick the air is
     above: vec4f,
-    horizon: vec4f,
+    horizon: vec4f,              // w: how far from the eye blades of grass stand
     ground: vec4f,
     air: vec4f,                  // colour of dust in the air. w: how much it hangs low
     numbers: vec4f,              // lamps, seconds, picture number, how far the sun's shadows reach

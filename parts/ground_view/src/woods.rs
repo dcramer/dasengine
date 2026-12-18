@@ -341,6 +341,7 @@ impl Woods {
         if from.looks.iter().all(|look| look.blades.is_none()) || from.shell.above_first(from.eye) > GRASS {
             return 0;
         }
+        scene.grass = GRASS;
         let level = level_for(field, 16.0).max(1);
         let mut wanted: Vec<(u32, f32, MeadowKey)> = Vec::new();
         let mut show: Vec<(MeadowKey, bool)> = Vec::new();

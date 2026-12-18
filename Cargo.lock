@@ -1000,6 +1000,7 @@ name = "gallery_client"
 version = "0.0.0"
 dependencies = [
  "das_client",
+ "das_ears",
  "das_entity",
  "das_figures",
  "das_ground",
@@ -1008,6 +1009,7 @@ dependencies = [
  "das_model",
  "das_motion",
  "das_movement",
+ "das_nature",
  "das_physics",
  "das_place",
  "das_render",

@@ -328,6 +328,7 @@ const CHIPPED = 4;
 
 const GROUND = 255.0;
 const LEAF = 18;
+const GRASS = 16u;
 const FURTHER = 5.0 / 32.0;
 
 struct Sides { tint: vec4f, form: vec4f, tilt: vec3f }
@@ -401,6 +402,10 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
             own += (close_by[i].form.z - 0.5) * near;
             hollow *= mix(1.0, min(close_by[i].tint.a * 2.0, 1.0), near);
         }
+        // Hardly any light gets down between blades. Further out they are not drawn, and the ground has the colour of their tips.
+        let under = f32(p.kinds[i] == GRASS) * (1.0 - smoothstep(view.horizon.w * 0.5, view.horizon.w + 0.01, length(p.at)));
+        one *= 1.0 - 0.68 * under;
+        hollow *= 1.0 - 0.60 * under;
         tint += one * parts[i];
         tilt += bend * parts[i];
         rough += own * parts[i];

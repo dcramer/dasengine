@@ -605,6 +605,8 @@ impl Pipelines {
             "if (finest > 8.5) { return Surface(",
             "if (finest > 0.5) { return Surface("
         );
+        #[cfg(fault = "ground_shines_through_grass")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "0.68 * under", "0.0 * under");
         let light_read = include_str!("shaders/light_read.wgsl");
         let smoke_shadow =
             kit::shader(device, "smoke_shadow.wgsl", &[common, include_str!("shaders/smoke_shadow.wgsl")]);
@@ -2299,7 +2301,7 @@ impl Renderer {
         four(sky.sun_color, sky.strength);
         four(sky.up, scene.air.haze);
         four(sky.above, sky.stars);
-        four(sky.horizon, 0.0);
+        four(sky.horizon, scene.grass.max(0.0));
         four(sky.ground, 0.0);
         four(scene.air.color, scene.air.low);
         four(Vec3::new(lights as f32, clock(scene.seconds), self.since_cut as f32), SUN_REACHES[2]);

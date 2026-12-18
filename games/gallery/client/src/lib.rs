@@ -2,13 +2,15 @@
 
 mod living;
 
-use das_client::{Action, Bursts, Camera, Controls, Loaded, Models, Page, Session, View};
+use das_client::{Action, Bursts, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
+use das_ears::Ears;
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
 use das_ground::Lands;
 use das_ground_view::GroundView;
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
+use das_nature::{Nature, Outdoors};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Jet, MeshId, Pack, Packed, Scene};
@@ -16,6 +18,8 @@ use gallery_shared::{Exhibit, Gallery, Guest, Input, LAND, Vent, button, exhibit
 
 /// Meshes of the ground are numbered from here, away from those of models.
 const GROUND_MESHES: u32 = 1 << 24;
+/// How much of what is outside comes through the glass.
+const THROUGH_GLASS: f32 = 0.22;
 /// Radians that the exhibits turn in a second.
 const TURNS: f64 = 0.12;
 /// The file and the shape of each exhibit. Those without a shape are in [`living`].
@@ -63,6 +67,8 @@ pub struct GalleryView {
     figures: Figures,
     specks: Bursts,
     ground: GroundView,
+    ears: Ears,
+    nature: Nature,
     before: f64,
 }
 
@@ -75,6 +81,8 @@ impl Default for GalleryView {
             figures: Figures::default(),
             specks: Bursts::default(),
             ground: GroundView::new(GROUND_MESHES),
+            ears: Ears::default(),
+            nature: Nature::default(),
             before: 0.0,
         }
     }
@@ -87,13 +95,16 @@ impl View for GalleryView {
         ACTIONS
     }
 
-    fn start(&mut self, models: &mut Models, _: &mut Page) -> Result<(), String> {
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         let shapes = SHAPES.map(|(file, shape)| (models.pack(file), shape)).to_vec();
         let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
         suit.wear(&shapes[0].0, "suit");
         let build = Build::new(&suit.model)?;
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(LAND)?;
+        page.load_clips("gallery");
+        page.load_sounds(das_nature::SOUNDS)?;
+        page.load_sounds(include_str!("../sounds/gallery.sounds"))?;
         self.kit = Some(Kit { shapes, suit, build, living: living::Living::load(models)? });
         Ok(())
     }
@@ -134,7 +145,19 @@ impl View for GalleryView {
         self.before = now;
         if let Some(lands) = session.world.derived_before::<Lands>() {
             self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
+            for (land, shell) in lands.all() {
+                let outdoors =
+                    Outdoors { looks: eye.turn, sun: scene.sky.sun, rain: 0.0, open: THROUGH_GLASS };
+                self.nature.listen(shell, session.eye_in(&eye, land, now), &outdoors, now, page);
+            }
         }
+        let solid = What::layers(layer::SOLID);
+        let space = session.world.derived_before::<Space>();
+        if let Some(space) = &space {
+            page.room(self.ears.listen(&session.world, space, &eye, now, solid));
+        }
+        let ears = self.ears.clone();
+        let from = |at: DVec3, loud: f32| ears.heard(&session.world, space.as_deref(), &eye, at, loud, solid);
         let Some(kit) = &mut self.kit else { return };
 
         let mut nearest = (5.5, "");
@@ -166,6 +189,7 @@ impl View for GalleryView {
         page.set("sign", nearest.1.to_owned());
 
         for (who, _, at, _) in session.seen::<Vent>(&eye, now) {
+            page.keep_playing(who.to_bits() as u32, "embers", from(eye.at + at.wide(), 0.9));
             scene.jets.push(Jet {
                 id: who.to_bits(),
                 kind: self.specks.kind("embers").clone(),
@@ -177,6 +201,16 @@ impl View for GalleryView {
             });
         }
         visitors(kit, &mut self.figures, session, &eye, now, seconds, scene);
+        for (who, ..) in session.seen::<Guest>(&eye, now) {
+            let speed = session.world.get_or_default::<Walker>(who).velocity.length();
+            for foot in self.figures.steps(who) {
+                let loud = 0.6 + 0.8 * (speed / 6.0).clamp(0.0, 1.0);
+                // Our own are below us, and not at one ear.
+                let own = Heard { loud: loud * 0.7, ..Heard::from(Vec3::new(0.0, -1.6, 0.0)) };
+                page.play("step_hall", if who == session.me { own } else { from(foot, loud) });
+            }
+        }
+        self.figures.forget(seconds);
     }
 }
 
@@ -207,7 +241,6 @@ fn visitors(
         let body = Body { id: who.to_bits(), at, turn, tint: visitor.color, hidden, ..Body::default() };
         kit.suit.show(scene, body, bones);
     }
-    figures.forget(seconds);
 }
 
 #[cfg(target_arch = "wasm32")]

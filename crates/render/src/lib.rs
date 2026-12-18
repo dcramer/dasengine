@@ -546,6 +546,9 @@ pub struct Scene {
     pub rough: Vec<Rough>,
     /// Where the air goes, in metres a second. Leaves and grass bend with it.
     pub wind: Vec3,
+    /// How far from the eye blades of grass stand close together. Ground that looks like grass lies in their shade there. 0 if
+    /// there are none.
+    pub grass: f32,
     pub rain: Rain,
     /// A clock that only goes forward.
     pub seconds: f64,
@@ -574,6 +577,7 @@ impl Scene {
             orders: Vec::new(),
             rough: Vec::new(),
             wind: Vec3::ZERO,
+            grass: 0.0,
             rain: Rain::default(),
             seconds: 0.0,
         }
