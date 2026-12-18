@@ -13,7 +13,7 @@ use das_residents::Doing;
 use das_stories::{Talking, said};
 use farreach_shared::{
     Farreach, Suit,
-    tale::{Keeper, ROUTINES, STORY},
+    tale::{Keeper, ROUTINES, SCENES, STORY, TICK},
 };
 
 /// The back of an animal, over the feet of its rider, and how wide it is.
@@ -33,6 +33,8 @@ struct Keepers {
     face: Face,
     /// The part of the talk that was said last.
     said: Option<(u32, u32)>,
+    /// When the line of a scene began that they say.
+    line: Option<f32>,
     mood: Mood,
 }
 
@@ -70,6 +72,7 @@ impl People {
             head,
             face: Face::new(11),
             said: None,
+            line: None,
             mood: Mood::default(),
         };
         Ok(Self { keeper, loaded, build, figures: Figures::default(), before: 0.0 })
@@ -93,7 +96,7 @@ impl People {
         for (who, suit, at, turn) in all {
             let Some(mut spot) = session.shown(who, now) else { continue };
             if world.has::<Keeper>(who) {
-                self.show_keeper(session, who, (&mut spot, at, turn), suit.color, seconds, scene);
+                self.show_keeper(session, who, (&mut spot, at, turn), (suit.color, now), seconds, scene);
                 continue;
             }
             let ground = |from: DVec3, to: DVec3| {
@@ -117,7 +120,7 @@ impl People {
             let bones = self.figures.show(&self.build, who, &Now { spot, walker, act }, seconds, ground);
             let faces = self.figures.turn(who).unwrap_or(spot.turn);
             let turn = turn * spot.turn.inverse() * faces;
-            let hidden = who == session.me;
+            let hidden = who == session.me && das_scenes::watched_by(world, who).is_none();
             let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body::default() };
             self.loaded.show(scene, body, bones);
             for foot in self.figures.steps(who).into_iter().filter(|_| at.length() < 60.0) {
@@ -137,17 +140,20 @@ impl People {
         session: &Session<Farreach>,
         who: Entity,
         (spot, at, turn): (&mut Spot, Vec3, Quat),
-        color: Vec3,
+        (color, now): (Vec3, f64),
         seconds: f32,
         scene: &mut Scene,
     ) {
         let (world, keeper) = (&session.world, &mut self.keeper);
+        let plays = das_scenes::acting(world, &SCENES, who, session.time(now), TICK);
         let near = world
             .view::<(&Suit, &Spot)>()
             .filter(|(other, (_, there))| *other != who && there.place == spot.place)
             .map(|(_, (_, there))| (there.at.distance(spot.at), there.at + there.turn.turn(EYES).wide()))
             .filter(|(far, _)| *far < NOTICES)
-            .min_by(|a, b| a.0.total_cmp(&b.0));
+            .min_by(|a, b| a.0.total_cmp(&b.0))
+            // In a scene they look where the scene says.
+            .filter(|_| plays.is_none());
         let stood = spot.turn;
         let mut pitch = 0.0;
         // Seen from the keeper as they stand.
@@ -172,7 +178,18 @@ impl People {
                 }
             }
         }
-        let walker = Walker { surface: stood.up(), pitch, ..Walker::default() };
+        let line = plays.and_then(|part| part.says);
+        if line.map(|line| line.time) != keeper.line {
+            keeper.line = line.map(|line| line.time);
+            match line {
+                Some(line) => keeper.face.say(&line.says),
+                None => keeper.face.hush(),
+            }
+            keeper.mood = line.and_then(|line| Mood::read(&line.feels).ok()).unwrap_or_default();
+        }
+        let velocity =
+            plays.and_then(|_| world.get::<Walker>(who)).map_or(Vec3::ZERO, |walker| walker.velocity);
+        let walker = Walker { surface: stood.up(), pitch, velocity, ..Walker::default() };
         // They stand where they stand.
         let ground = |from: DVec3, to: DVec3| {
             let (over, under) = (from - spot.at, to - spot.at);
@@ -216,6 +233,9 @@ mod tests {
     fn everything_the_keeper_says_has_a_mood_that_faces_know() {
         for part in STORY.talks.iter().flat_map(|talk| &talk.parts) {
             assert!(Mood::read(&part.feels).is_ok(), "{}: {:?}", part.name, Mood::read(&part.feels));
+        }
+        for line in SCENES.all.iter().flat_map(|scene| &scene.actors).flat_map(|actor| &actor.lines) {
+            assert!(Mood::read(&line.feels).is_ok(), "{}: {:?}", line.says, Mood::read(&line.feels));
         }
     }
 }

@@ -14,6 +14,7 @@ das_client.workspace = true
 das_ears.workspace = true
 das_entity.workspace = true
 das_items.workspace = true
+das_scenes.workspace = true
 das_stories.workspace = true
 das_forces.workspace = true
 das_ground.workspace = true

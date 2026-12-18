@@ -338,6 +338,15 @@ impl Game for Farreach {
             return;
         }
         let pressed = |button| input.buttons & button != 0;
+        let order = tale::Order::from_packed(input.order);
+        if order != tale::Order::None {
+            world.tell(Ordered { player, order });
+        }
+        if das_scenes::watched_by(world, player).is_some() {
+            // Whoever watches does nothing else, but they still fall or float.
+            walk(world, player, &Wish::default(), seconds);
+            return;
+        }
         // Whoever stands next to the keeper wants to talk, and the server sees to that.
         let other = tale::near::<tale::Keeper>(world, player).is_some() || arm_ahead(world, player).is_some();
         if pressed(button::USE) && !other {
@@ -349,10 +358,6 @@ impl Game for Farreach {
             } else {
                 fly::sit_or_stand(world, player);
             }
-        }
-        let order = tale::Order::from_packed(input.order);
-        if order != tale::Order::None {
-            world.tell(Ordered { player, order });
         }
         if pressed(button::STAR) {
             world.tell(Asked { player, buttons: button::STAR, choice: Choice::from_packed(input.choice) });

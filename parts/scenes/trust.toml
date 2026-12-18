@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Sequencer in Unreal and Timeline in Unity"
+measure = "mistakes in a scene that are found when it is read, and not by somebody who watches"
+target = "every name that does not exist, and everything that cannot be played as written"
+latest = "eleven kinds of mistake (test)"
+
+[promises]
+repeatable = []
+correct = ["actors_walk_and_the_rules_hear_their_words_once", "whoever_skips_misses_nothing_that_matters", "a_gliding_camera_never_jerks", "a_camera_looks_at_the_eyes_of_an_actor", "sounds_begin_once"]
+survives_bad_input = ["a_scene_whose_text_is_gone_lets_everybody_go"]
+explains_itself = ["mistakes_in_the_text_are_explained", "a_missing_actor_is_named"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"
+repeatable = "Uses no chance and no time but the world's"

@@ -633,6 +633,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_scenes"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_movement",
+ "das_place",
+]
+
+[[package]]
 name = "das_server"
 version = "0.0.0"
 dependencies = [
@@ -817,6 +827,7 @@ dependencies = [
  "das_place",
  "das_render",
  "das_residents",
+ "das_scenes",
  "das_server",
  "das_stories",
  "das_try",
@@ -847,6 +858,7 @@ dependencies = [
  "das_physics",
  "das_place",
  "das_residents",
+ "das_scenes",
  "das_server",
  "das_stories",
  "das_weather",
@@ -872,6 +884,7 @@ dependencies = [
  "das_physics",
  "das_place",
  "das_residents",
+ "das_scenes",
  "das_stories",
  "das_weather",
 ]

@@ -81,6 +81,28 @@ task 1 first-load "Ground under the feet"
 - An answer can ask first: `if can first-load`, `if on storm-light`, or your own words such as `if has stone 10`.
 - The browser shows `answers`. The server asks everything again, so a changed browser cannot say what it may not.
 
+## Cutscenes
+
+`das_scenes` plays a scene from a text: where the camera is, who walks where, who says what and how they feel, sounds, shakes and fades. The start of `parts/scenes/src/lib.rs` has every word.
+
+```text games/farreach/shared/story/farreach.scenes
+  cut 6 at 2.6 1.9 -4.4 to keeper view 42
+  camera 10.5 at 3.2 2.0 -2.2 to keeper view 34
+```
+
+```rust games/farreach/server/src/keeper.rs
+let set = Spot { place, ..Spot::default() };
+if let Err(problem) = das_scenes::begin(world, &SCENES, "around", set, &[player], &[("keeper", keeper)]) {
+    eprintln!("the keeper cannot show anybody around: {problem}");
+}
+```
+
+- **On the server:** `begin` starts it for everybody who should watch, and `run` once in each tick moves the actors. It gives you the words after `tells`, such as `open-gate`, for your rules. They come also when everybody skips the scene.
+- **In `Game::act`:** ask `watched_by`, and let whoever watches do nothing else. `skip` ends it for one player. A scene that says `whole` cannot be skipped.
+- **In the view:** `shot` gives the camera, the words and how dark it is, `acting` what an actor does, and `Sounds` what begins to be heard. `show_film` in `games/farreach/client/src/lib.rs` has it all.
+- The actors are the real ones, so whoever does not watch sees them walk. They walk through walls if the text says so: look at the scene once with `cargo das play`.
+- The browser knows what is near the player, and not what is near the camera. Set a scene where its audience is.
+
 ## Menus
 
 The browser sends what was chosen as one number of the input. See `Order` in `games/farreach/shared/src/tale.rs`. The server checks where the player stands and what they have.

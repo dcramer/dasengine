@@ -1,0 +1,35 @@
+// What people can watch. Set on the station, whose deck is at 0.5.
+scene 1 around
+  lasts 25.4
+  // From outside, slowly nearer.
+  camera 0 at 46 24 -30 to 0 2 0 view 46
+  camera 6 at 27 12 -23 to -1 1 0 view 40
+  // The keeper talks while they walk.
+  cut 6 at 2.6 1.9 -4.4 to keeper view 42
+  camera 10.5 at 3.2 2.0 -2.2 to keeper view 34
+  // Over their shoulder, at the green world.
+  cut 11 at -1.0 2.7 -0.6 to 26 -6 24 view 44
+  camera 13 at -0.8 2.8 -0.4 to 26 -6 24 view 42
+  // From the edge of the deck.
+  cut 13 at 4.6 2.8 8.8 to 30.6 -6.2 32.8 view 50
+  camera 16.8 at 5.2 3.4 9.4 to 31.2 -5.6 33.4 view 30
+  // A close look.
+  cut 17 at 2.5 2.15 3.7 to keeper view 24
+  camera 21 at 2.2 2.2 3.4 to keeper view 19
+  // And back to work.
+  cut 21 at -8.5 2.4 -5.5 to keeper view 46
+  camera 25 at -9.0 2.7 -6 to keeper view 46
+  actor keeper
+    starts -4.6 0.5 -1 faces -90
+    says 1 for 4.6 "This was the first deck out here. Twenty metres on a side." feels sorrow 0.3
+    walks 6 to 10 at 0.8 0.5 2
+    says 6.6 for 4 "We bolted it together from what the freighters left behind." feels joy 0.3
+    turns 10.1 -133
+    says 11.6 for 4.6 "That one is Moss. It has rain and trees, and nobody comes back dry." feels joy 0.4
+    says 17.3 for 3.4 "Everything else, somebody has to build. That is you now." feels joy 0.7
+    walks 21 to 24.4 at -4.6 0.5 -1
+    turns 24.4 -90
+  dark 0 1
+  dark 1 0
+  dark 24.4 0
+  dark 24.9 1

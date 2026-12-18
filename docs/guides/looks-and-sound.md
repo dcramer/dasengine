@@ -43,7 +43,7 @@ and fits every model with the right bones: its first page lists them, and an err
 let bones = self.figures.show(&self.build, who, &Now { spot, walker, act }, seconds, ground);
 let faces = self.figures.turn(who).unwrap_or(spot.turn);
 let turn = turn * spot.turn.inverse() * faces;
-let hidden = who == session.me;
+let hidden = who == session.me && das_scenes::watched_by(world, who).is_none();
 let body = Body { id: who.to_bits(), at, turn, tint: suit.color, hidden, ..Body::default() };
 self.loaded.show(scene, body, bones);
 ```

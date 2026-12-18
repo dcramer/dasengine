@@ -43,6 +43,7 @@ das_figures = { path = "parts/figures" }
 das_items = { path = "parts/items" }
 das_birds = { path = "parts/birds" }
 das_bonuses = { path = "parts/bonuses" }
+das_scenes = { path = "parts/scenes" }
 das_stories = { path = "parts/stories" }
 das_sound = { path = "crates/sound" }
 das_try = { path = "crates/try" }

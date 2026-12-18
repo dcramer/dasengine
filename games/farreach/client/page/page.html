@@ -40,6 +40,12 @@
   .fr .bag .slots b { position: absolute; right: 7px; bottom: 5px; font-size: 16px; }
   .fr .bag [data-is="picked"] { border-color: #ffd34d; } .fr .bag [data-is="now"] { border-color: #8fd0ff; }
   .fr .bag .slots ~ div button[data-is=""] { opacity: .5; }
+  .fr [data-mark="mode"][data-is="watches"] ~ :not(.film) { display: none; }
+  .fr [data-mark="mode"]:not([data-is="watches"]) ~ .film { display: none; }
+  .fr .film, .fr .film i { position: absolute; inset: 0; } .fr .film i { background: #000; opacity: var(--dark); }
+  .fr .film::before, .fr .film::after { content: ""; position: absolute; left: 0; right: 0; height: 11vh; background: #000; } .fr .film::before { top: 0; } .fr .film::after { bottom: 0; }
+  .fr .film p { position: absolute; left: 50%; bottom: 14vh; transform: translateX(-50%); width: min(760px, 86vw); text-align: center; font-size: 22px; font-weight: 500; }
+  .fr .film div { position: absolute; right: 32px; bottom: 4vh; z-index: 1; font-size: 13px; opacity: .8; }
 </style>
 <div class="fr" data-style="--own:color">
   <div data-mark="mode" hidden></div>
@@ -102,5 +108,6 @@
     <div data-list="recipes"><template><button data-field-do="2" data-field-mark="3"><b data-field="0"></b> from <span data-field="1"></span></button></template></div>
   </div>
   <div class="waits" data-show="waits">This place is still arriving</div>
+  <div class="film" data-style="--dark:film-dark"><i></i><p data-text="film-says"></p><div data-show="film-skip"><kbd data-text="key jump"></kbd>skip</div></div>
   <div class="asks" data-show="asks"><h1>Farreach</h1><p>Click to look around</p><button data-do="forget-me">Delete my account and everything kept about me</button></div>
 </div>

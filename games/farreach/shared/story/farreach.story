@@ -31,5 +31,6 @@ talk 1 keeper
   part light "That will burn through any weather. Take these straps, and you carry twice as much." feels joy 0.8
     answer "Thank you."
   part place "The last deck before the rocks. The rest you can build yourself." feels sorrow 0.5 joy 0.2
+    answer "Show me around." do show-around
     answer "One more thing." to start
     answer "Goodbye."

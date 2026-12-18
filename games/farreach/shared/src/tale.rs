@@ -30,6 +30,15 @@ pub static STORY: LazyLock<Story> = LazyLock::new(|| {
     Story::read(text).unwrap_or_else(|problem| panic!("story/farreach.story: {problem}"))
 });
 
+/// Seconds of a tick.
+pub const TICK: f32 = 1.0 / <crate::Farreach as das_game::Game>::TICKS_PER_SECOND as f32;
+
+/// What people can watch.
+pub static SCENES: LazyLock<das_scenes::Scenes> = LazyLock::new(|| {
+    let text = include_str!("../story/farreach.scenes");
+    das_scenes::Scenes::read(text).unwrap_or_else(|problem| panic!("story/farreach.scenes: {problem}"))
+});
+
 /// What the crew does at which hour.
 pub static ROUTINES: LazyLock<das_residents::Book> = LazyLock::new(|| {
     let text = include_str!("../story/farreach.routines");
@@ -50,7 +59,7 @@ pub enum Order {
     None,
     /// An answer, by its number.
     Say(usize),
-    /// Ends the talk.
+    /// Ends the talk, or the scene that they watch.
     Leave,
     /// Makes something, by the place of its recipe.
     Make(usize),
@@ -102,6 +111,7 @@ pub fn register(world: &mut World) {
     das_items::register(world);
     das_bonuses::register(world);
     das_stories::register(world);
+    das_scenes::register(world);
     world.register::<Keeper>();
     world.register::<Bench>();
     world.register::<Crew>();

@@ -24,7 +24,7 @@ use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Crate, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock,
     Star, SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
-    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner},
+    tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
 use std::fmt::Write as _;
@@ -102,6 +102,9 @@ pub struct FarreachView {
     locked: bool,
     bag_open: bool,
     talks: bool,
+    /// In a scene.
+    watches: bool,
+    film: das_scenes::Sounds,
     /// The slot that goes where the next click is.
     picked: Option<usize>,
     /// What was chosen in a menu, one for each tick.
@@ -129,6 +132,8 @@ impl Default for FarreachView {
             locked: false,
             bag_open: false,
             talks: false,
+            watches: false,
+            film: das_scenes::Sounds::default(),
             picked: None,
             orders: std::collections::VecDeque::new(),
             note: ("", 0.0),
@@ -160,6 +165,13 @@ impl View for FarreachView {
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
         self.locked = controls.locked;
         self.talks = world.has::<Talking>(me);
+        self.watches = das_scenes::watched_by(world, me).is_some();
+        if self.watches {
+            if ["jump", "Escape"].iter().any(|key| controls.struck.contains(*key)) {
+                self.orders.push_back(Order::Leave);
+            }
+            return;
+        }
         self.menus(controls, world, me);
         self.left += controls.turn().0;
         self.up += controls.turn().1;
@@ -228,6 +240,9 @@ impl View for FarreachView {
 
     fn camera(&self, session: &Session<Farreach>, now: f64) -> Option<Camera> {
         let (world, me) = (&session.world, session.me);
+        if let Some(shot) = das_scenes::shot(world, &SCENES, me, session.time(now), TICK) {
+            return Some(Camera { spot: shot.spot, field_of_view: shot.view });
+        }
         let body = session.shown(me, now)?;
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
         let mut spot = eyes_after(&body, &walker, &legs, self.left, self.up);
@@ -238,6 +253,10 @@ impl View for FarreachView {
             das_ground_view::keep_clear(&lands, &mut spot);
         }
         Some(Camera { spot, field_of_view: FIELD_OF_VIEW })
+    }
+
+    fn sees_itself(&self) -> bool {
+        self.watches
     }
 
     fn help(order: &[u8]) -> Result<Packed, String> {
@@ -319,6 +338,7 @@ impl View for FarreachView {
         }
         suit_lamps(session, &eye, now, scene);
         self.hear(session, &eye, now, page);
+        self.show_film(session, &eye, now, page);
         self.effects.show(world, &eye, now, scene);
         let sits = fly::flies(world, session.me).is_some();
         if !sits && self.choice.kind < CHARGES {
@@ -380,7 +400,7 @@ fn suit_lamps(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Sce
 impl FarreachView {
     /// The mouse belongs to the page.
     fn in_menu(&self) -> bool {
-        self.bag_open || self.talks
+        self.bag_open || self.talks || self.watches
     }
 
     fn menus(&mut self, controls: &Controls, world: &World, me: Entity) {
@@ -420,6 +440,21 @@ impl FarreachView {
                 },
                 _ => {}
             }
+        }
+    }
+
+    /// Words, darkness and sounds of a scene.
+    fn show_film(&mut self, session: &Session<Farreach>, eye: &Spot, now: f64, page: &mut Page) {
+        let (world, me, time) = (&session.world, session.me, session.time(now));
+        let shot = das_scenes::shot(world, &SCENES, me, time, TICK);
+        let says = shot.as_ref().and_then(|shot| shot.says);
+        page.set("film-says", says.map_or("", |(_, line)| &line.says));
+        page.set("film-dark", format!("{:.2}", shot.as_ref().map_or(0.0, |shot| shot.dark)));
+        page.show("film-skip", shot.is_some_and(|shot| shot.can_skip));
+        for (name, loud, at) in self.film.step(world, &SCENES, me, time, TICK) {
+            let at =
+                at.map(|at| eye.turn.inverse().turn((seen_from(world, &at, eye.place).0 - eye.at).narrow()));
+            page.play(name, Heard { at, loud, ..Heard::default() });
         }
     }
 
@@ -604,7 +639,9 @@ impl FarreachView {
         let drives = flies.is_some_and(|(ship, _)| fly::rolls(world, ship));
         page.set(
             "mode",
-            if drives {
+            if self.watches {
+                "watches"
+            } else if drives {
                 "drives"
             } else if flies.is_some() {
                 "flies"
@@ -614,7 +651,7 @@ impl FarreachView {
         );
         page.show("waits", !is_here(world, eye.place));
         page.show("asks", !self.locked && !self.in_menu());
-        page.free_mouse(self.in_menu());
+        page.free_mouse(self.in_menu() && !self.watches);
         self.tell_tale(world, me, page);
         let star = world.view::<&Star>().next().map(|(_, star)| *star).unwrap_or_default();
         page.set("star", star_name(star.here));

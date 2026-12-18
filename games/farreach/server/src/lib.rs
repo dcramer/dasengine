@@ -384,7 +384,7 @@ impl Rules for FarreachRules {
 
     fn tick(world: &mut World, seconds: f32) {
         orders::carry_out(world);
-        keeper::live(world);
+        keeper::live(world, seconds);
         crew::work(world, seconds);
         stars::jump(world, seconds);
         ships::rest(world, seconds);

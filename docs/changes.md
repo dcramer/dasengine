@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_scenes`: new, for cutscenes. Games without them do nothing.
 - `das_client::Controls`: use `controls.turn()` for how far the head turns, in radians to the left and up, and not `controls.mouse` with a number of your own. It is about half as quick as our games were, and slower still up and down. Multiply it by the player's setting.
 - The page shows a loading screen of its own until the first picture. Take yours out, or give `.das-loading` your own style.
 - `das_client::browser::all_at_once`: also takes what hears how far it is. Only the engine calls it, so games do nothing.

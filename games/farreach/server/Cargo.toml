@@ -24,6 +24,7 @@ das_physics.workspace = true
 das_place.workspace = true
 das_residents.workspace = true
 das_server.workspace = true
+das_scenes.workspace = true
 das_stories.workspace = true
 farreach_shared = { path = "../shared" }
 das_weather.workspace = true

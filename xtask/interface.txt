@@ -1314,6 +1314,38 @@ das_residents::Routine | struct Routine { pub number: u32, pub name: String, pub
 das_residents::call_away | fn call_away(world: &mut World, who: Entity, ticks: u32)
 das_residents::live | fn live(world: &mut World, book: &Book, now: Now, seconds: f32) -> Vec<(Entity, Wish)>
 das_residents::register | fn register(world: &mut World)
+das_scenes::Act | struct Act { pub time: f32, pub does: String }
+das_scenes::Acting | struct Acting: nearby { stage: Entity, actor: u32 }
+das_scenes::Actor | struct Actor { pub name: String, pub starts: Vec3, pub faces: f32, pub moves: Vec<Move>, pub acts: Vec<Act>, pub lines: Vec<Line> }
+das_scenes::Actor::does | fn does(&self, time: f32) -> &str
+das_scenes::Actor::says | fn says(&self, time: f32) -> Option<&Line>
+das_scenes::Actor::spot | fn spot(&self, time: f32) -> (Vec3, Quat)
+das_scenes::Aim | enum Aim { Point(Vec3), Actor(usize) }
+das_scenes::Camera | struct Camera { pub time: f32, pub cut: bool, pub at: Vec3, pub to: Aim, pub view: f32 }
+das_scenes::Cue | struct Cue { pub stage: Entity, pub words: String, pub watchers: Vec<Entity> }
+das_scenes::Line | struct Line { pub time: f32, pub seconds: f32, pub says: String, pub feels: String }
+das_scenes::Move | enum Move { Walk {, from: f32, until: f32, to: Vec3, Turn {, time: f32, faces: f32 }
+das_scenes::Part | struct Part<'a> { pub does: &'a str, pub says: Option<&'a Line> }
+das_scenes::Scene | struct Scene { pub number: u32, pub name: String, pub seconds: f32, pub whole: bool, pub cameras: Vec<Camera>, pub actors: Vec<Actor>, pub sounds: Vec<Sound>, pub shakes: Vec<(f32, f32)>, pub darks: Vec<(f32, f32)>, pub tells: Vec<(f32, String)> }
+das_scenes::Scene::look | fn look(&self, time: f32) -> (Vec3, Vec3, f32)
+das_scenes::Scenes | struct Scenes { pub all: Vec<Scene> }
+das_scenes::Scenes::called | fn called(&self, name: &str) -> Result<&Scene, String>
+das_scenes::Scenes::number | fn number(&self, number: u32) -> Option<&Scene>
+das_scenes::Scenes::read | fn read(text: &str) -> Result<Self, String>
+das_scenes::Shot | struct Shot<'a> { pub spot: Spot, pub view: f32, pub dark: f32, pub says: Option<(&'a str, &'a Line)>, pub can_skip: bool }
+das_scenes::Sound | struct Sound { pub time: f32, pub name: String, pub loud: f32, pub at: Option<Vec3> }
+das_scenes::Sounds | struct Sounds { }
+das_scenes::Sounds::step | fn step<'a>(&mut self, world: &World, scenes: &'a Scenes, player: Entity, time: f64, tick: f32) -> Vec<(&'a str, f32, Option<Spot>)>
+das_scenes::Stage | struct Stage: nearby { scene: u32, began: u32 }
+das_scenes::Told | struct Told { count: u32 }
+das_scenes::Watching | struct Watching: owner { stage: Entity }
+das_scenes::acting | fn acting<'a>(world: &World, scenes: &'a Scenes, who: Entity, time: f64, tick: f32) -> Option<Part<'a>>
+das_scenes::begin | fn begin(world: &mut World, scenes: &Scenes, name: &str, spot: Spot, watchers: &[Entity], cast: &[(&str, Entity)]) -> Result<Entity, String>
+das_scenes::register | fn register(world: &mut World)
+das_scenes::run | fn run(world: &mut World, scenes: &Scenes, seconds: f32) -> Vec<Cue>
+das_scenes::shot | fn shot<'a>(world: &World, scenes: &'a Scenes, player: Entity, time: f64, tick: f32) -> Option<Shot<'a>>
+das_scenes::skip | fn skip(world: &mut World, scenes: &Scenes, player: Entity) -> bool
+das_scenes::watched_by | fn watched_by(world: &World, player: Entity) -> Option<Entity>
 das_server::Answer | enum Answer { Kept, Refused {, came: u32, why: String }
 das_server::Arrived | struct Arrived { pub from: u64, pub is_back: bool, pub party: Party }
 das_server::Change | enum Change { Set {, entity: Entity, path: String, value: Value, Add {, entity: Entity, component: String, Remove {, entity: Entity, component: String, New {, parts: Vec<(String, Vec<u8>)>, lists: Vec<(String, Vec<u8>)>, End {, entity: Entity }

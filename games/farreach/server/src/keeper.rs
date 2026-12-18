@@ -5,20 +5,23 @@ use das_entity::{Entity, World};
 use das_game::{Shape, material};
 use das_items::{Bag, Trade, cancel, give, make, shift, take, work};
 use das_math::{DVec3, Quat, Vec3};
-use das_movement::Legs;
+use das_movement::{Legs, Walker};
 use das_net::{announce, announce_to};
 use das_physics::{Collider, form, layer};
 use das_place::Spot;
+use das_scenes::Acting;
 use das_stories::{News, Talking, answer, begin, stop, tell};
 use farreach_shared::{
     Noise, Note, Ordered, Suit, noise,
-    tale::{Bench, ITEMS, Keeper, Order, STORY, asks, near, partner, value, within_reach},
+    tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, asks, near, partner, value, within_reach},
     why,
 };
 
 /// Kilograms that somebody can carry, and how hard their jets push, before anybody helps them.
 pub const CARRIES: f32 = 60.0;
 const JETS: f32 = 6.0;
+/// Where the keeper stands on the station.
+const HOME: DVec3 = DVec3::new(-4.6, 0.5, -1.0);
 
 pub fn settle(world: &mut World, station: Entity) {
     let size = Vec3::new(0.7, 1.7, 0.7);
@@ -31,7 +34,7 @@ pub fn settle(world: &mut World, station: Entity) {
     };
     let look = Suit { color: Vec3::new(1.0, 0.60, 0.30) };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::SOLID };
-    world.spawn((spot(-4.6, 0.5, -1.0), look, body, Keeper {}));
+    world.spawn((spot(HOME.x, HOME.y, HOME.z), look, body, Keeper {}, Walker::default()));
     let size = Vec3::new(2.0, 0.82, 0.8);
     let look = Shape {
         size,
@@ -49,7 +52,8 @@ pub fn settle(world: &mut World, station: Entity) {
 pub fn greet(world: &mut World, player: Entity) {
     if world.has::<Talking>(player) {
         stop(world, player);
-    } else if let Some(keeper) = near::<Keeper>(world, player) {
+    } else if let Some(keeper) = near::<Keeper>(world, player).filter(|keeper| !world.has::<Acting>(*keeper))
+    {
         let _ = begin(world, &STORY, player, keeper, "keeper");
     }
 }
@@ -73,7 +77,23 @@ pub fn fit(world: &mut World, player: Entity) {
     }
 }
 
-pub fn live(world: &mut World) {
+/// The keeper shows somebody around. Everybody else who talks with them has to wait.
+fn show_around(world: &mut World, player: Entity) {
+    let Some(keeper) = near::<Keeper>(world, player) else { return };
+    let Some(place) = world.get::<Spot>(keeper).map(|spot| spot.place) else { return };
+    let talking = world.view::<&Talking>().filter(|(_, talking)| talking.with == keeper);
+    for who in talking.map(|(who, _)| who).collect::<Vec<_>>() {
+        stop(world, who);
+    }
+    let set = Spot { place, ..Spot::default() };
+    if let Err(problem) = das_scenes::begin(world, &SCENES, "around", set, &[player], &[("keeper", keeper)]) {
+        eprintln!("the keeper cannot show anybody around: {problem}");
+    }
+}
+
+pub fn live(world: &mut World, seconds: f32) {
+    // This scene has no words for the rules.
+    das_scenes::run(world, &SCENES, seconds);
     for Ordered { player, order } in world.hear::<Ordered>() {
         carry_out(world, player, order);
     }
@@ -105,7 +125,11 @@ pub fn live(world: &mut World) {
 fn carry_out(world: &mut World, player: Entity, order: Order) {
     match order {
         Order::None => {}
-        Order::Leave => stop(world, player),
+        Order::Leave => {
+            if !das_scenes::skip(world, &SCENES, player) {
+                stop(world, player);
+            }
+        }
         Order::Say(number) => {
             let does = answer(world, &STORY, player, number, |world, words| asks(world, player, words));
             for words in does.unwrap_or_default() {
@@ -164,6 +188,7 @@ fn obey(world: &mut World, player: Entity, words: &str) {
                 happened(world, player, &format!("{name}-given"), count);
             }
         }
+        ["show-around"] => show_around(world, player),
         ["stronger-jets"] => {
             das_bonuses::give(world, player, Bonus { amount: 2.0, ..Bonus::times(value::JETS) })
         }
@@ -196,10 +221,22 @@ mod tests {
             let words: Vec<&str> = words.split(' ').collect();
             let known = match words[..] {
                 ["hand-over", name, count] => ITEMS.number(name).is_ok() && count.parse::<u32>().is_ok(),
-                ["stronger-jets" | "stronger-arms"] => true,
+                ["stronger-jets" | "stronger-arms" | "show-around"] => true,
                 _ => false,
             };
             assert!(known, "nothing happens at: {words:?}");
+        }
+    }
+
+    #[test]
+    fn the_keeper_is_back_at_work_when_a_scene_is_over() {
+        for scene in &SCENES.all {
+            let keeper = scene.actors.iter().find(|actor| actor.name == "keeper").unwrap();
+            for time in [0.0, scene.seconds] {
+                let (at, turn) = keeper.spot(time);
+                assert!((at.wide() - HOME).length() < 0.01, "{} at {time} s: {at:?}", scene.name);
+                assert!(turn.forward().x > 0.98, "{} at {time} s: {:?}", scene.name, turn.forward());
+            }
         }
     }
 }
