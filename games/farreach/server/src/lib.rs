@@ -2,6 +2,7 @@
 
 pub mod animals;
 mod crew;
+mod deck;
 pub mod fires;
 mod keeper;
 mod orders;
@@ -334,6 +335,7 @@ impl Rules for FarreachRules {
         let station = station().found(world, here(DVec3::ZERO), down, [-20, 0, -20], true);
         world.insert(station, Station {});
         ships::fit_out(world, station);
+        deck::furnish(world, station);
         works::settle(world, here(DVec3::new(10.0, 0.0, -12.0)), down);
         // Its back touches the front of the deck, so that you can walk in.
         let ship = launch(world, &skiff(), here(DVec3::new(0.0, 0.0, -17.1)), [-10, 0, -14]);

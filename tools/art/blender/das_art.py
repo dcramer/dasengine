@@ -434,6 +434,27 @@ def press(thing, strokes):
     return thing
 
 
+def crater(thing, way, wide, deep=0.28, worn=0.0):
+    """Where something hit a round body around the middle: a bowl of `wide` metres across in the direction `way`, `deep` as a
+    part of that, with a rim. `worn` from 0 to 1 is how much of it time has smoothed away. After `merge`."""
+    mesh = thing.data
+    at = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", at)
+    at = at.reshape(-1, 3)
+    way = np.array(Vector(way).normalized(), dtype=np.float32)
+    front = at @ way > 0
+    side = np.linalg.norm(at - np.outer(at @ way, way), axis=1)
+    if not front.any():
+        return thing
+    r = side / (wide / 2)
+    bowl = -np.clip(1 - r ** 2, 0, 1) ** (0.8 + worn) * (1 - 0.5 * worn)
+    rim = 0.30 * np.exp(-((r - 1.05) / np.where(r < 1.05, 0.16, 0.32)) ** 2) * (1 - 0.8 * worn)
+    at += np.outer(np.where(front & (r < 2.2), (bowl + rim) * wide * deep, 0), way)
+    mesh.vertices.foreach_set("co", at.ravel())
+    mesh.update()
+    return thing
+
+
 def hang(thing, share):
     """Says for each point of a soft skin which bones move it. `share` gets its place as three lists of numbers and answers
     with the weight for each bone, such as {"head": 1 - w, "jaw": w}. For faces, where the nearest bone is not the right one."""
@@ -840,6 +861,20 @@ class _Nodes:
         out.name = "out"
         self.material["glows"] = int(glow is not None)
         return self.material
+
+
+def keeps(stuff):
+    """This keeps its own colour when a game gives the model a tint, such as the colour of a team: `RUBBER = keeps(plastic(...))`.
+    It counts for whole parts, and not together with flesh. Bare metal always keeps its colour."""
+    stuff["keeps"] = 1
+    return stuff
+
+
+def up_close(stuff, material):
+    """From close by, the pattern of one of the engine's materials lies on this, such as "rock", "bark" or "concrete". For what
+    is so large that its pictures get soft. All parts with the same skin need the same one, and none may glow."""
+    stuff["close"] = material
+    return stuff
 
 
 def _dirt(n, color, rough, metal, dirt, tone=(0.055, 0.045, 0.036)):
@@ -1291,8 +1326,16 @@ def _export(name, solid, details, triangles, margin):
         groups[skin] = own
     final = []
     for skin in skins:
+        # Both wear the same pictures.
+        fixed = None
         for part in groups[skin]:
-            _dress(part, pictures[skin])
+            if all(m.get("keeps") for m in fine[part["high"]].data.materials):
+                if fixed is None:
+                    fixed = pictures[skin].copy()
+                    fixed["keeps"] = 1
+                _dress(part, fixed)
+            else:
+                _dress(part, pictures[skin])
         final.append(join(groups[skin]))
     model = join(final)
     model.name = name
@@ -1397,6 +1440,11 @@ def _bake(name, skin, low, fine, details, margin):
     soft = max((m.get("soft", 0) for part in low for m in fine[part["high"]].data.materials), default=0)
     if soft:
         target["soft"] = soft
+    close = {m.get("close") for part in low for m in fine[part["high"]].data.materials}
+    if len(close) > 1:
+        raise ArtError(f"some parts of the skin {skin} of {name} have an up_close and others do not, or another one. Give them a skin of their own")
+    if close and None not in close:
+        target["close"] = close.pop()
     canvas = target.node_tree.nodes.new("ShaderNodeTexImage")
     groups = _apart(low, fine, details)
     for kind in kinds:

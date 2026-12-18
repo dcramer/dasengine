@@ -38,6 +38,8 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.
 - **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.
 - **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.
+- **A colour from the game goes on some parts only.** Put `keeps(...)` around straps, rubber, cloth and glass, or a team colour makes everything look like one piece of plastic.
+- **Large things get soft from close by.** Put `up_close(..., "rock")` around the material of what is larger than about 5 metres.
 - **Cloth needs `fold`.** Without folds it looks like plastic.
 
 ## Budgets

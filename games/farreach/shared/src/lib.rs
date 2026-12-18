@@ -18,6 +18,17 @@ use das_weather::Weather;
 /// What [`Dug`] says when it was a tree. No ground is made of it.
 pub const WOOD: u32 = 1000;
 
+/// What stands on decks: the name of its model in `assets/deck.pack`, and the box that people bump into. Its middle is that
+/// far from the spot where it stands. The numbers are kept in saved worlds, so new ones go to the end.
+pub const FITTINGS: [(&str, Vec3, Vec3); 6] = [
+    ("mast", Vec3::new(0.16, 3.6, 0.16), Vec3::new(0.0, 1.8, 0.0)),
+    ("rail", Vec3::new(2.0, 1.08, 0.08), Vec3::new(0.0, 0.54, 0.0)),
+    ("tanks", Vec3::new(2.4, 1.40, 3.6), Vec3::new(0.0, 0.70, -0.1)),
+    ("dish", Vec3::new(0.8, 2.2, 0.8), Vec3::new(0.0, 1.1, 0.0)),
+    ("power", Vec3::new(1.62, 1.52, 0.96), Vec3::new(0.0, 0.76, 0.0)),
+    ("wing", Vec3::new(8.0, 0.5, 3.0), Vec3::new(3.95, 0.9, 0.0)),
+];
+
 component! {
     /// One tick's wish.
     pub struct Input {
@@ -56,6 +67,11 @@ component! {
 
     /// A cargo crate, as wide as it is high.
     pub struct Crate: nearby {}
+
+    /// Something that stands on a deck and stays there. The kind is one of [`FITTINGS`].
+    pub struct Fitting: nearby {
+        kind: u32 = 0,
+    }
 
     /// A lump of stone.
     pub struct Rock: nearby {
@@ -336,6 +352,7 @@ impl Game for Farreach {
         world.register::<Wreck>();
         world.register::<Noise>();
         world.register::<Note>();
+        world.register::<Fitting>();
     }
 
     fn prepare(world: &mut World) {

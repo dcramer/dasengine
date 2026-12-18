@@ -398,6 +398,14 @@ fn leaves_get_holes_and_a_back_and_signs_glow() {
     assert_eq!((skins(&sign), look(&sign)), (2, (2, 254, 32, false)));
     let hand = make("hand", r#""extras":{"soft":0.8},"#);
     assert_eq!((skins(&hand), look(&hand)), (1, (2, 80, 0, false)), "soft skin says how soft it is");
+    let strap = make(
+        "strap",
+        r#""name":"own","extras":{"keeps":1},"pbrMetallicRoughness":{"baseColorTexture":{"index":0},"metallicFactor":0}},{"#,
+    );
+    let stone = make("stone", r#""extras":{"close":"rock"},"#);
+    let rock = 120 + das_model::material::ROCK as u8;
+    assert_eq!((skins(&stone), look(&stone)), (1, (2, rock, 0, false)), "rock lies on it from close by");
+    assert_eq!((skins(&strap), look(&strap)), (1, (2, 252, 0, false)), "both materials share one skin");
 }
 
 #[test]

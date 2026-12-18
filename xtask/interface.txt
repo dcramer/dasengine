@@ -38,8 +38,11 @@ das_asset::blocks::pack_pair | fn pack_pair(block: &[[u8; 2]; 16]) -> [u8; 16]
 das_asset::blocks::unpack_color | fn unpack_color(bytes: &[u8; 16]) -> Block
 das_asset::blocks::unpack_pair | fn unpack_pair(bytes: &[u8; 16]) -> [[u8; 2]; 16]
 das_asset::extra | mod extra
+das_asset::extra::CLOSE | const CLOSE: u8
 das_asset::extra::GLOWS | const GLOWS: u8
 das_asset::extra::HOLES | const HOLES: u8
+das_asset::extra::KEEPS | const KEEPS: u8
+das_asset::extra::KEEPS_AND_GLOWS | const KEEPS_AND_GLOWS: u8
 das_asset::extra::NONE | const NONE: u8
 das_asset::extra::SOFTEST | const SOFTEST: u8
 das_asset::extra::follows | fn follows(more: u8) -> bool

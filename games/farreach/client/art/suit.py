@@ -5,14 +5,15 @@ from das_art import *
 skeleton("../models/suit.model")
 wear_size(0.55)
 
-CLOTH = cloth((0.62, 0.62, 0.60), dirt=0.5, thread=0.0030)
+# Only the hard shell takes the colour of whoever wears it.
+CLOTH = keeps(cloth((0.62, 0.62, 0.60), dirt=0.5, thread=0.0030))
 SHELL = paint((0.66, 0.67, 0.67), rough=0.40, wear=0.40, dirt=0.45, primer=(0.30, 0.28, 0.26))
-DARK = plastic((0.030, 0.032, 0.036), rough=0.62)
-RUBBER = plastic((0.018, 0.018, 0.020), rough=0.80, grain=0.0008)
+DARK = keeps(plastic((0.030, 0.032, 0.036), rough=0.62))
+RUBBER = keeps(plastic((0.018, 0.018, 0.020), rough=0.80, grain=0.0008))
 STEEL = bare((0.46, 0.46, 0.48), rough=0.30)
-STRAP = cloth((0.045, 0.047, 0.052), dirt=0.3, thread=0.0022)
-VISOR = glass((0.62, 0.33, 0.06), rough=0.07, metal=1.0)
-LIGHT = light((0.55, 0.85, 1.0))
+STRAP = keeps(cloth((0.045, 0.047, 0.052), dirt=0.3, thread=0.0022))
+VISOR = keeps(glass((0.62, 0.33, 0.06), rough=0.07, metal=1.0))
+LIGHT = keeps(light((0.55, 0.85, 1.0)))
 
 
 def both(part):

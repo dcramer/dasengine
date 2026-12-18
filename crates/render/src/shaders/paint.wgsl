@@ -58,7 +58,7 @@ fn paint(p: Point) -> Painted {
     let kind = i32(p.stuff.w + 0.5);
     var more = vec4f(0.0);
     if (kind >= LAYERED && kind < SKIN) { more = layered[kind - LAYERED].more * (1.0 - s.covered); }
-    if (kind >= SKIN && f32(kind) < GROUND) { more.z = p.mix.w; }
+    if (kind >= SKIN && f32(kind) < GROUND) { more.z = max(p.mix.w, 0.0); }
     coat = more.x;
     softness = more.z;
     if (kind == LEAF) { thin = vec3f(1.25, 1.15, 0.45) * 0.55; }

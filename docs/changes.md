@@ -10,6 +10,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-17
 
 - `das_net`: news that overtook the welcome was confirmed and then forgotten, so over WebTransport a page could open without its land or its own body. Each packet now says which start it belongs to. `das_net::Receiver::restart` takes the `start` of the welcome, `das_net::ToPlayer` has it in `Welcome`, and `das_net::Viewer::start` gives it. Games need no change. Open pages reload by themselves.
+- `das_asset::extra` has `CLOSE`: with the number of a material, its pattern lies on a skin from close by. Art scripts say `up_close(stone(), "rock")`. Nothing to do.
+- `das_asset::extra` has `KEEPS` and `KEEPS_AND_GLOWS`: points that keep their own colour when a body has a tint. Art scripts say `keeps(...)` around a material. Nothing to do, but models get it only when they are baked again.
 - `das_render::Scene` has `grass`: ground that looks like grass is darker where blades stand on it. `das_ground_view` sets it. Nothing to do.
 - `das_motion::Cut` has `parted`: hair falls to both sides of a parting. Add `parted: 0.0` where you write out every field.
 - Art scripts can make people with `person` from `das_people`. Nothing to do.

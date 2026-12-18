@@ -8,6 +8,7 @@ mod links;
 mod play;
 mod quotes;
 mod review;
+mod shaders;
 mod start;
 mod tasks;
 mod trust;
@@ -128,6 +129,7 @@ fn check(quick: bool) -> bool {
     let mut passed = report("layers", layers::check(&root));
     passed &= report("trust files", trust::check(&root));
     passed &= report("document links", links::check(&root));
+    passed &= report("shaders", shaders::check(&root));
     passed &= report("code in guides", quotes::check(&root));
     passed &= report("interfaces", interface::check(&root));
     passed &= cargo("format", &["fmt", "--all", "--check"], "run: cargo fmt --all");

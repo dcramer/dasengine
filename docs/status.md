@@ -8,7 +8,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 | Game | What it shows | Play it |
 |---|---|---|
 | **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, bots | `cargo das play lowlight` |
-| **Farreach** | A station with a crane, lifts to ride and a wheel that all run. Build a ship, fly it to two planets, dig, fell trees, swim, weather, herds and flocks of flyers, saving | `cargo das play farreach` |
+| **Farreach** | A station with tanks, solar wings, a dish and lights, and a crane, lifts to ride and a wheel that all run. Asteroids with craters around it. Build a ship, fly it to two planets, dig, fell trees, swim, weather, herds and flocks of flyers, saving | `cargo das play farreach` |
 | **Gallery** | A hall to look at things in: mirrors, metal from smooth to rough, lamps, every model made with Blender, hair that swings and an egg that gives way | `cargo das play gallery` |
 | **Valley** | Nature to look at and walk through: a meadow with grazing herds and a pack that hunts them, flocks of birds, a waterfall, a coast, a wood and mountains with snow, at every hour of the day. People see each other | `cargo das play valley` |
 | **Square** | An evening on a square with 250 people who stroll, look at things and make way for each other, chat and laugh, around a fountain with jets of water. 57 pictures a second in Chrome with nearly all of them in view, 12 to 13 ms of it on the graphics card (RTX 3080 Ti, 1584 by 805, one reading). `cargo das edit` changes how many they are | `cargo das play square` |

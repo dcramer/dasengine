@@ -80,11 +80,19 @@ fn box_point(p: BoxPoint) -> Point {
     return finished(item, inside + item.size.xyz * 0.5, p.facing, inside, p.facing, inside, linear(item.color.rgb), stuff);
 }
 
-// Where a point is in its skin, 1 if there is another skin for holes and glow, and how soft it is.
+// Where a point is in its skin, 1 if there is another skin for holes and glow, and how soft it is. Less than 0 is the
+// material whose pattern lies on it from close by.
 fn skin_place(uv: vec2f, more: f32, material: f32) -> vec4f {
     let number = more * 255.0;
-    let follows = number > 252.5 && number < 254.5 && material >= f32(SKIN);
-    return vec4f(uv * UV_REACH, select(0.0, 1.0, follows), select(0.0, number / 100.0, number < 100.5));
+    let follows = ((number > 252.5 && number < 254.5) || (number > 250.5 && number < 251.5)) && material >= f32(SKIN);
+    let close = select(0.0, 120.0 - number, number > 119.5 && number < 160.0);
+    return vec4f(uv * UV_REACH, select(0.0, 1.0, follows), select(close, number / 100.0, number < 100.5));
+}
+
+// The tint of a body, for a point of a skin. Some of them keep their own colour, see `extra::KEEPS`.
+fn skin_tint(tint: vec3f, more: f32) -> vec3f {
+    let number = more * 255.0;
+    return select(tint, vec3f(1.0), number > 250.5 && number < 252.5);
 }
 
 fn bent(first: f32, p: ModelPoint) -> mat3x4f {
@@ -117,7 +125,9 @@ fn model_point(p: ModelPoint) -> Point {
     var out = finished(item, p.at * item.size.xyz, p.facing, moved, facing, vec4f(p.at, 1.0) * before * item.size.xyz, linear(p.color.rgb * item.color.rgb), stuff);
     if (stuff.w >= f32(SKIN)) {
         out.mix = skin_place(p.uv, p.color.a, stuff.w);
-        out.kinds = bitcast<vec4u>(vec4f(linear(item.color.rgb), 0.0));
+        let tint = skin_tint(item.color.rgb, p.color.a);
+        out.color = linear(p.color.rgb * tint);
+        out.kinds = bitcast<vec4u>(vec4f(linear(tint), 0.0));
     } else if (stuff.w >= f32(LAYERED)) { out.mix.x = p.uv.x * UV_REACH; }
     return out;
 }
@@ -202,7 +212,9 @@ fn copy_point(p: CopyPoint) -> Point {
     out.mix = vec4f(vec2f(p.bones.yz) / 255.0, p.weights.y, f32(p.bones.w));
     if (out.stuff.w >= f32(SKIN)) {
         out.mix = skin_place(p.uv, p.color.a, out.stuff.w);
-        out.kinds = bitcast<vec4u>(vec4f(linear(p.tint.rgb), 0.0));
+        let tint = skin_tint(p.tint.rgb, p.color.a);
+        out.color = linear(p.color.rgb * tint);
+        out.kinds = bitcast<vec4u>(vec4f(linear(tint), 0.0));
     } else if (out.stuff.w >= f32(LAYERED)) { out.mix = vec4f(p.uv.x * UV_REACH, 0.0, 0.0, 0.0); }
     return out;
 }
@@ -466,23 +478,40 @@ fn surface(p: Point, n: vec3f) -> Surface {
     let ay = dpdy(p.at);
     if (p.stuff.w > 254.0) { return ground_surface(p, n, q, dx, dy); }
     let layer = i32(p.stuff.w + 0.5);
-    if (layer >= SKIN) { return skin_surface(p, n, ux, uy, ax, ay); }
+    var skin = Surface(vec3f(1.0), n, 1.0, 0.0, 1.0, 0.0);
+    let on_skin = layer >= SKIN;
+    if (on_skin) {
+        skin = skin_surface(p, n, ux, uy, ax, ay);
+        // Where one pixel is as large as the pattern's stones, it would show nothing.
+        if (p.mix.w > -0.5 || max(length(dx), length(dy)) > 0.12) { return skin; }
+    }
     let axis = normalize(p.inside_facing);
     var share = pow(abs(axis), vec3f(6.0));
     share /= share.x + share.y + share.z;
     // The pattern is asked for in one place only: a browser compiles every call by itself, and takes seconds for it.
-    var number = layer;
+    var number = select(layer, i32(0.5 - p.mix.w), on_skin);
     var place = q;
     var what: Layered;
-    if (layer >= LAYERED) {
+    if (layer >= LAYERED && !on_skin) {
         what = layered[layer - LAYERED];
         number = i32(what.much.x);
         // Moved, or two sides that meet would show the same part of the pattern, as in a mirror.
         place = sunk(p, n, q + vec3f(0.0, 0.0, 0.37), dx, dy, share, layer_of(number), what.more.w);
     }
     let base = patterned(p, n, place, dx, dy, share, number);
+    if (on_skin) { return up_close(skin, base, n, p.stuff.x); }
     if (layer < LAYERED) { return base; }
     return with_layers(p, n, base, place, dx, dy, share, what);
+}
+
+// A pattern on top of what a skin shows. It has no colour of its own to add, only what is lighter and darker in it.
+fn up_close(skin: Surface, pattern: Surface, n: vec3f, rough: f32) -> Surface {
+    var out = skin;
+    out.tint *= mix(vec3f(1.0), vec3f(dot(pattern.tint, vec3f(0.30, 0.59, 0.11))), 0.8);
+    out.n = normalize(skin.n + (pattern.n - n));
+    out.roughness = clamp(skin.roughness + (pattern.roughness - rough) * 0.6, 0.05, 1.0);
+    out.dirt = min(skin.dirt, pattern.dirt);
+    return out;
 }
 
 fn turned_from(from_: vec3f, to: vec3f, v: vec3f) -> vec3f {

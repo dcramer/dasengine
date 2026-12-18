@@ -487,6 +487,7 @@ dependencies = [
  "claxon",
  "das_asset",
  "das_math",
+ "das_model",
  "das_physics",
  "das_sound",
  "flate2",

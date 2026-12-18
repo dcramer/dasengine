@@ -8,7 +8,7 @@ use das_machines::{Arm, Machine, Machines, Part, Steering, wheels_of};
 use das_math::{Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Item, MeshId, Pack, Scene};
-use farreach_shared::{Rock, fly, kinds};
+use farreach_shared::{FITTINGS, Fitting, Rock, fly, kinds};
 use std::collections::BTreeSet;
 
 pub const CELL: f32 = 0.5;
@@ -18,6 +18,8 @@ pub struct Looks {
     rocks: Vec<Loaded>,
     near: Vec<MeshId>,
     fittings: Pack,
+    stones: Pack,
+    deck: Pack,
 }
 
 fn load(models: &mut Models, name: &str, text: &str) -> Result<Loaded, String> {
@@ -160,7 +162,14 @@ impl Looks {
             load(models, "rock2", include_str!("../models/rock2.model"))?,
             load(models, "rock3", include_str!("../models/rock3.model"))?,
         ];
-        Ok(Self { view, rocks, near, fittings: models.pack("fittings") })
+        Ok(Self {
+            view,
+            rocks,
+            near,
+            fittings: models.pack("fittings"),
+            stones: models.pack("rocks"),
+            deck: models.pack("deck"),
+        })
     }
 
     pub fn mesh(&self, kind: u16) -> MeshId {
@@ -205,12 +214,23 @@ impl Looks {
         });
     }
 
+    /// Something that stands on a deck. Nothing is there to see until its model has arrived.
+    pub fn fitting(&self, who: Entity, fitting: &Fitting, at: Vec3, turn: Quat, scene: &mut Scene) {
+        let name = FITTINGS.get(fitting.kind as usize).map_or("", |(name, ..)| name);
+        if let Some(mesh) = self.deck.mesh(name, at.length()) {
+            scene.bodies.push(Body { id: who.to_bits(), mesh, at, turn, ..Body::default() });
+        }
+    }
+
     pub fn rock(&self, who: Entity, rock: &Rock, at: Vec3, turn: Quat, scene: &mut Scene) {
         let loaded = &self.rocks[rock.form as usize % self.rocks.len()];
         let radius = rock.radius;
+        // They are about one metre in radius, so a large one is as good as closer by.
+        let better = ["rock1", "rock2", "rock3"][rock.form as usize % 3];
+        let mesh = self.stones.mesh(better, (at.length() - radius).max(0.5) / radius);
         scene.bodies.push(Body {
             id: who.to_bits(),
-            mesh: loaded.mesh,
+            mesh: mesh.unwrap_or(loaded.mesh),
             at,
             turn,
             scale: Vec3::new(radius, radius, radius),

@@ -1038,6 +1038,57 @@ fn light_goes_into_skin_and_comes_out_red() {
     assert!(redder[2] > redder[0] + 15, "soft skin is redder: {seen:?}");
 }
 
+/// A suit in the colour of a team has straps and rubber on it.
+#[test]
+fn some_of_a_model_keeps_its_own_colour() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[150, 150, 150, 255]] };
+    let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+    let glow = skins::Picture { width: 1, height: 1, pixels: vec![[0, 0, 0, 255]] };
+    let plain = skins::Pictures { color: Some(&grey), rough: Some(&rough), ..Default::default() };
+    let bright = skins::Pictures { glow: Some(&glow), ..plain };
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let kinds = [
+        (&plain, skins::extra::NONE),
+        (&plain, skins::extra::KEEPS),
+        (&bright, skins::extra::GLOWS),
+        (&bright, skins::extra::KEEPS_AND_GLOWS),
+    ];
+    let seen = kinds.map(|(pictures, more)| {
+        let pack = load(&mut renderer, &wall_with(pictures, UPRIGHT, more));
+        let wall = Body { tint: Vec3::new(1.0, 0.3, 0.3), ..wall_at(&pack, 0.0) };
+        renderer.draw_picture(&front_light(vec![wall], Vec3::new(0.2, 0.3, 1.0)), 12).unwrap().pixel(80, 45)
+    });
+    println!("with a red tint: {seen:?}");
+    let redder = seen.map(|[r, g, _]| i32::from(r) - i32::from(g));
+    assert!(redder[0] > 40 && redder[2] > 40, "these take it: {seen:?}");
+    assert!(redder[1].abs() < 12 && redder[3].abs() < 12, "these stay grey: {seen:?}");
+}
+
+/// An asteroid is as wide as a house, and its picture has 2048 points across.
+#[test]
+fn a_skin_is_sharp_from_close_by() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[130, 130, 130, 255]] };
+    let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+    let pictures = skins::Pictures { color: Some(&grey), rough: Some(&rough), ..Default::default() };
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    // How bright the middle is, and how much that changes from one pixel to the next.
+    let mut seen = |more: u8| {
+        let pack = load(&mut renderer, &wall_with(&pictures, UPRIGHT, more));
+        let wall = Body { at: Vec3::new(0.0, 0.0, -1.2), ..wall_at(&pack, 0.0) };
+        let picture = renderer.draw_picture(&front_light(vec![wall], Vec3::new(0.5, 0.6, 0.7)), 12).unwrap();
+        let line: Vec<f32> = (50..110).map(|x| f32::from(picture.pixel(x, 45)[1])).collect();
+        let changes: f32 = line.windows(2).map(|two| (two[0] - two[1]).abs()).sum::<f32>() / 59.0;
+        (line.iter().sum::<f32>() / 60.0, changes)
+    };
+    let plain = seen(skins::extra::NONE);
+    let rock = seen(skins::extra::CLOSE + das_model::material::ROCK as u8);
+    println!("plain {plain:?}, with rock {rock:?}");
+    assert!(rock.1 > plain.1 * 1.6, "plain {plain:?}, with rock {rock:?}");
+    assert!((plain.0 - rock.0).abs() < plain.0 * 0.2, "it is about as bright: {plain:?} and {rock:?}");
+}
+
 #[test]
 fn an_imported_model_wears_its_own_picture_the_right_way_up() {
     let file = wall_file(&four_colours(), None, UPRIGHT);

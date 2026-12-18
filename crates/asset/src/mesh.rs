@@ -15,13 +15,22 @@ pub mod extra {
     pub const GLOWS: u8 = 254;
     /// It may glow too.
     pub const HOLES: u8 = 253;
+    /// There is nothing more to it, and it keeps its own colour when a body has a tint: straps and rubber on a suit in the
+    /// colour of a team.
+    pub const KEEPS: u8 = 252;
+    /// The same for a skin that glows.
+    pub const KEEPS_AND_GLOWS: u8 = 251;
     /// From 1 to this: there is nothing more to it, but light goes into it and comes out red, as with the skin of people. This
     /// much is all of it.
     pub const SOFTEST: u8 = 100;
 
+    /// This and the number of a material, such as rock: from close by, its pattern lies on the skin. So stones, trunks and
+    /// hulls that are larger than their picture stay sharp.
+    pub const CLOSE: u8 = 120;
+
     /// Whether another skin follows for holes and glow.
     pub fn follows(more: u8) -> bool {
-        matches!(more, HOLES | GLOWS)
+        matches!(more, HOLES | GLOWS | KEEPS_AND_GLOWS)
     }
 }
 

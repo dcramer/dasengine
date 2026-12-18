@@ -267,18 +267,49 @@ impl File<'_> {
             (mode != "OPAQUE" && pictures[0].is_some()).then_some(if mode == "MASK" { least } else { 0.5 });
         let mut more = extra::NONE;
         if pictures.iter().any(Option::is_some) {
-            let before: usize = skins.iter().map(|worn| 1 + usize::from(worn.has_more())).sum();
+            // Two materials with the same pictures share a skin. They may still differ in how they take a tint.
+            let same = |worn: &Worn| {
+                worn.holes == holes
+                    && worn.pictures.iter().zip(&pictures).all(|(a, b)| match (a, b) {
+                        (Some(a), Some(b)) => Rc::ptr_eq(a, b),
+                        (a, b) => a.is_none() && b.is_none(),
+                    })
+            };
+            let known =
+                skins.iter().position(same).filter(|_| !cfg!(fault = "each_material_has_a_skin_of_its_own"));
+            let earlier = &skins[..known.unwrap_or(skins.len())];
+            let before: usize = earlier.iter().map(|worn| 1 + usize::from(worn.has_more())).sum();
             let number = usize::from(FIRST_SKIN) + first_skin + before;
             material_number = u8::try_from(number)
                 .ok()
                 .filter(|v| *v < 223)
                 .ok_or("one file can have 160 skins at most, and one with holes or glow counts twice")?;
+            // `cargo das art` writes these. glTF itself has no words for them that Blender knows.
+            let extras = material.get("extras").unwrap_or(&none);
+            let keeps = extras.get("keeps").and_then(Value::as_f64).is_some_and(|v| v > 0.0);
+            let close = match extras.get("close").and_then(Value::as_str) {
+                Some(wanted) => {
+                    let patterns = das_model::material::NAMES;
+                    let found =
+                        patterns.iter().position(|own| *own == wanted && !["plain", "leaf"].contains(own));
+                    let found = found.ok_or_else(|| {
+                        format!(
+                            "the material {name} wants {wanted} from close by. There is only {}",
+                            patterns.join(", ")
+                        )
+                    })?;
+                    Some(extra::CLOSE + found as u8)
+                }
+                None => None,
+            };
             more = match (holes, pictures[4].is_some()) {
                 (Some(_), _) => extra::HOLES,
+                (None, true) if keeps => extra::KEEPS_AND_GLOWS,
+                (None, false) if keeps => extra::KEEPS,
+                (None, false) if close.is_some() => close.unwrap_or_default(),
                 (None, true) => extra::GLOWS,
                 (None, false) => {
-                    // `cargo das art` writes how soft something is. glTF itself has no word for it that Blender knows.
-                    let soft = material.get("extras").and_then(|all| all.get("soft")).and_then(Value::as_f64);
+                    let soft = extras.get("soft").and_then(Value::as_f64);
                     let soft = (soft.unwrap_or(0.0).clamp(0.0, 1.0) * f64::from(extra::SOFTEST)) as u8;
                     if soft > 0 { soft } else { extra::NONE }
                 }
@@ -286,7 +317,9 @@ impl File<'_> {
             if holes.is_some() && material.get("doubleSided").and_then(Value::as_bool) == Some(true) {
                 thin.push(material_number);
             }
-            skins.push(Worn { name: name.clone(), pictures, holes });
+            if known.is_none() {
+                skins.push(Worn { name: name.clone(), pictures, holes });
+            }
         }
         if mode == "BLEND" {
             self.notes.push(format!(

@@ -40,6 +40,9 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
 | Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |
 | Sharper pictures | `with skin("name"):` gives the parts in it 1024 by 1024 pixels of their own |
+| Stones from space | `merge` some lumps, then `crater(stone, way, wide, deep=0.28, worn=0.3)` for each old hit, as in `games/farreach/client/art/rocks.py` |
+| What keeps its own colour | `keeps(plastic(...))`. When a game gives the body a `tint`, such as the colour of a team, the rest takes it and this does not |
+| What is larger than its pictures | `up_close(stone(), "rock")`. From close by, the engine's own pattern of rock, bark, concrete or another material lies on it, so it stays sharp. All parts of a skin need the same one, and none may glow |
 | Things that move | `skeleton("../models/a.model")`, then `with bone("clip"):` |
 
 Materials wear at edges and gather dirt in corners by themselves. `wear_size(0.3)` makes all of that finer, for something small.
@@ -48,7 +51,7 @@ Materials wear at edges and gather dirt in corners by themselves. `wear_size(0.3
 
 `triangles=` is how many a model may have. The tool takes them away where it is seen least, and says how many millimetres the result is off. Everything finer is painted on, so the parts themselves may be as fine as you like. If it is more than 5 mm off, allow more triangles.
 
-`games/lowlight/client/art` has a rifle, a soldier and three monsters to copy from.
+`games/lowlight/client/art` has a rifle, a soldier and three monsters to copy from. `games/farreach/client/art/deck.py` has equipment: tanks, a dish, lights and railings.
 
 ## In the game
 

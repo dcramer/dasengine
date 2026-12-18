@@ -605,6 +605,11 @@ impl Pipelines {
             "if (finest > 8.5) { return Surface(",
             "if (finest > 0.5) { return Surface("
         );
+        #[cfg(fault = "skins_stay_soft_up_close")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "if (p.mix.w > -0.5 ||", "if (true ||");
+        #[cfg(fault = "straps_take_the_tint")]
+        let shape =
+            &planted!(shape, "shaders/shape.wgsl", "number > 250.5 && number < 252.5)", "number > 300.0)");
         #[cfg(fault = "ground_shines_through_grass")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "0.68 * under", "0.0 * under");
         let light_read = include_str!("shaders/light_read.wgsl");

@@ -22,8 +22,8 @@ use das_render::{Body, Light, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
-    Boom, CINDER, Choice, Crate, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock,
-    Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here, kinds, noise,
+    Boom, CINDER, Choice, Crate, Dug, Farreach, Fitting, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH,
+    Rock, Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here, kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
@@ -334,6 +334,9 @@ impl View for FarreachView {
         }
         for (who, rock, at, turn) in session.seen::<Rock>(&eye, now) {
             looks.rock(who, rock, at, turn, scene);
+        }
+        for (who, fitting, at, turn) in session.seen::<Fitting>(&eye, now) {
+            looks.fitting(who, fitting, at, turn, scene);
         }
         looks.fit("cargo", 1.0, session.seen::<Crate>(&eye, now).map(|(who, ..)| who), scene);
         looks.fit("bench", 0.82, session.seen::<Bench>(&eye, now).map(|(who, ..)| who), scene);
