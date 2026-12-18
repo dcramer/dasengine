@@ -21,7 +21,7 @@ pub mod extra {
     /// The same for a skin that glows.
     pub const KEEPS_AND_GLOWS: u8 = 251;
     /// From 1 to this: there is nothing more to it, but light goes into it and comes out red, as with the skin of people. This
-    /// much is all of it.
+    /// much is all of it. It keeps its own colour too.
     pub const SOFTEST: u8 = 100;
 
     /// This and the number of a material, such as rock: from close by, its pattern lies on the skin. So stones, trunks and

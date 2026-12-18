@@ -7,6 +7,12 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-18
+
+- The skin of people keeps its own colour when a body has a tint, so a red coat no longer makes a red face. If you coloured skin with a tint on purpose, give the art script another tone instead.
+- Art scripts have `lay`: lapels, pockets and labels that follow what they lie on. Nothing to do.
+- `cargo das new <name> like=valley` begins a game in a green world. Nothing to do.
+
 ## 2026-12-17
 
 - `das_net`: news that overtook the welcome was confirmed and then forgotten, so over WebTransport a page could open without its land or its own body. Each packet now says which start it belongs to. `das_net::Receiver::restart` takes the `start` of the welcome, `das_net::ToPlayer` has it in `Welcome`, and `das_net::Viewer::start` gives it. Games need no change. Open pages reload by themselves.

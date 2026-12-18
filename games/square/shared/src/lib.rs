@@ -18,12 +18,39 @@ component! {
 
     /// Somebody on the square: a visitor, or one of those who live here.
     pub struct Person: nearby {
-        /// The colour of what they wear.
+        /// The colour of their coat.
         color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
-        /// 0 for a light suit and 1 for a heavy one.
+        /// Who they are and what they wear, one of [`KINDS`].
         kind: u32 = 0,
     }
 }
+
+component! {
+    /// A piece of the front of a house: a window, a door, a shop. The street is on its -Z side.
+    pub struct Front: nearby {
+        /// One of [`FRONTS`].
+        kind: u32 = 0,
+        /// The colour of its painted wood.
+        color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
+    }
+}
+
+/// The names of the models of all pieces. Those of windows come in twos: dark, and with a light behind curtains.
+pub const FRONTS: [&str; 10] = [
+    "window",
+    "window-lit",
+    "shutters",
+    "shutters-lit",
+    "rail",
+    "rail-lit",
+    "cornice",
+    "ledge",
+    "shop",
+    "door",
+];
+
+/// The names of the models of people.
+pub const KINDS: [&str; 4] = ["coat", "jacket", "scarf", "lady"];
 
 pub mod button {
     pub const JUMP: u32 = 1;
@@ -40,6 +67,7 @@ impl Game for Square {
         das_physics::register(world);
         das_movement::register(world);
         world.register::<Person>();
+        world.register::<Front>();
     }
 
     fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {

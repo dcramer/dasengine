@@ -5,11 +5,13 @@ use das_ears::Ears;
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
+use das_motion::{Face, FaceRig, Mood};
 use das_movement::{Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Jet, Scene};
-use square_shared::{Input, Person, Square, button};
+use das_render::{Body, Jet, Pack, Scene};
+use square_shared::{FRONTS, Front, Input, KINDS, Person, Square, button};
+use std::collections::BTreeMap;
 
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead", keys: &["KeyW", "StickUp"] },
@@ -20,14 +22,24 @@ const ACTIONS: &[Action] = &[
     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
 ];
 
-/// The two kinds of bodies, once the page has started. See [`Person::kind`](square_shared::Person).
-type Bodies = [(Loaded, Build); 2];
+/// How tall the first and the last of each kind are, as a part of the model. See [`KINDS`].
+const TALL: [[f32; 2]; 4] = [[0.93, 1.01], [0.93, 1.02], [0.86, 0.94], [0.86, 0.94]];
+
+/// Those who live here, once the page has started. All have the same bones.
+struct Folk {
+    kinds: Vec<Loaded>,
+    build: Build,
+    rig: FaceRig,
+}
 
 pub struct SquareView {
     left: f32,
     up: f32,
-    bodies: Option<Bodies>,
+    folk: Option<Folk>,
+    fronts: Option<Pack>,
     figures: Figures,
+    /// Of those who are near.
+    faces: BTreeMap<u64, Face>,
     before: f64,
     specks: Bursts,
     ears: Ears,
@@ -48,8 +60,10 @@ impl Default for SquareView {
         Self {
             left: 0.0,
             up: 0.0,
-            bodies: None,
+            folk: None,
+            fronts: None,
             figures: Figures::default(),
+            faces: BTreeMap::new(),
             before: 0.0,
             specks: Bursts::default(),
             ears: Ears::default(),
@@ -70,18 +84,16 @@ impl View for SquareView {
         page.load_clips("square");
         page.load_sounds(include_str!("../sounds/square.sounds"))?;
         self.specks = Bursts::read(include_str!("../looks/square.specks"))?;
-        let texts = [
-            (include_str!("../../../farreach/client/models/suit.model"), "people", "suit"),
-            (include_str!("../../../lowlight/client/models/warden.model"), "wardens", "warden"),
-        ];
-        let mut body = |(text, file, shape)| -> Result<(Loaded, Build), String> {
-            let mut body = models.add(text)?;
-            body.wear(&models.pack(file), shape);
-            let build = Build::new(&body.model)?;
-            Ok((body, build))
-        };
-        let [light, heavy] = texts;
-        self.bodies = Some([body(light)?, body(heavy)?]);
+        self.fronts = Some(models.pack("fronts"));
+        let pack = models.pack("folk");
+        let mut kinds = Vec::new();
+        for name in KINDS {
+            let mut body = models.add(include_str!("../models/folk.model"))?;
+            body.wear(&pack, name);
+            kinds.push(body);
+        }
+        let model = &kinds[0].model;
+        self.folk = Some(Folk { build: Build::new(model)?, rig: FaceRig::new(model)?, kinds });
         Ok(())
     }
 
@@ -111,10 +123,24 @@ impl View for SquareView {
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
-        let Some(bodies) = &self.bodies else { return };
+        let Some(folk) = &self.folk else { return };
         let people = session.world.view::<&Person>().count();
         page.set("people", people.to_string());
-        let steps = everybody(bodies, &mut self.figures, session, &eye, now, seconds, scene);
+        let steps = everybody(folk, (&mut self.figures, &mut self.faces), session, &eye, now, seconds, scene);
+        if let Some(pack) = &self.fronts {
+            for (who, front, at, turn) in session.seen::<Front>(&eye, now) {
+                let name = FRONTS.get(front.kind as usize).unwrap_or(&FRONTS[0]);
+                let Some(mesh) = pack.mesh(name, at.length()) else { continue };
+                scene.bodies.push(Body {
+                    id: who.to_bits(),
+                    mesh,
+                    at,
+                    turn,
+                    tint: front.color,
+                    ..Body::default()
+                });
+            }
+        }
         self.water(&eye, scene);
         self.hear(session, &eye, &steps, now, page);
     }
@@ -184,11 +210,16 @@ impl SquareView {
         let (who, at) = near[self.random.below(near.len() as u32) as usize];
         // Everybody keeps their voice.
         let own = (who.to_bits() % 7) as f32 / 7.0;
-        let name = match (self.random.below(9), who.to_bits() % 2) {
+        let kind = world.get_or_default::<Person>(who).kind;
+        let name = match (self.random.below(9), kind) {
             (0, _) => "laugh",
-            (_, 0) => "chat_low",
+            (_, 0 | 1) => "chat_low",
             _ => "chat_high",
         };
+        if let Some(face) = self.faces.get_mut(&who.to_bits()) {
+            // Only the mouth needs words.
+            face.say(if name == "laugh" { "ha ha ha ha" } else { "have you ever seen a finer evening" });
+        }
         let mouth = eye.at + (at + Vec3::Y * 1.5).wide();
         page.play(name, Heard { pitch: 0.88 + 0.26 * own, ..from(mouth, 0.8) });
     }
@@ -196,8 +227,8 @@ impl SquareView {
 
 /// Everybody on the square. Your own body is only in mirrors and shadows. Says where feet came down and how loud.
 fn everybody(
-    bodies: &Bodies,
-    figures: &mut Figures,
+    folk: &Folk,
+    (figures, faces): (&mut Figures, &mut BTreeMap<u64, Face>),
     session: &Session<Square>,
     eye: &Spot,
     now: f64,
@@ -216,16 +247,31 @@ fn everybody(
             Some((from + (way * hit.part).wide(), hit.normal))
         };
         let walker = world.get_or_default::<Walker>(who);
-        let (body, build) = &bodies[person.kind.min(1) as usize];
-        let bones = figures.show(build, who, &Now { spot, walker, act: Act::Free }, seconds, ground);
+        let kind = (person.kind as usize).min(folk.kinds.len() - 1);
+        let mut bones =
+            figures.show(&folk.build, who, &Now { spot, walker, act: Act::Free }, seconds, ground);
         let turn = turn * spot.turn.inverse() * figures.turn(who).unwrap_or(spot.turn);
         let hidden = who == session.me;
         if at.length() < NEAR {
             let loud = (0.2 + 0.09 * walker.velocity.length()) * if hidden { 0.8 } else { 1.0 };
             steps.extend(figures.steps(who).iter().map(|foot| (*foot, loud)));
         }
-        let looks = Body { id: who.to_bits(), at, turn, tint: person.color, hidden, ..Body::default() };
-        body.show(scene, looks, bones);
+        let [short, tall] = TALL[kind];
+        let size = short + (tall - short) * (who.to_bits() % 11) as f32 / 10.0;
+        if at.length() < NEAR && !hidden {
+            // Whoever comes close is looked at, if the head can turn that far.
+            let me = turn.inverse().turn(-at) * (1.0 / size);
+            let looks_at = (at.length() < 4.5 && me.z < 0.0).then_some(me);
+            let mood = Mood { joy: 0.15 + 0.35 * (who.to_bits() % 5) as f32 / 4.0, ..Mood::default() };
+            let face = faces.entry(who.to_bits()).or_insert_with(|| Face::new(who.to_bits()));
+            face.step(&folk.rig, looks_at, &mood, seconds, &mut bones);
+        } else {
+            faces.remove(&who.to_bits());
+        }
+        let scale = Vec3::new(size, size, size);
+        let looks =
+            Body { id: who.to_bits(), at, turn, scale, tint: person.color, hidden, ..Body::default() };
+        folk.kinds[kind].show(scene, looks, bones);
     }
     figures.forget(seconds);
     steps

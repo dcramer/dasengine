@@ -6,7 +6,7 @@ use das_math::{DVec3, Quat, Random, Vec3, atan2};
 use das_movement::{Legs, Walker, Wish, walk_all};
 use das_paths::{follow, go, make_way, plan, stop};
 use das_place::Spot;
-use square_shared::Person;
+use square_shared::{KINDS, Person};
 
 das_entity::component! {
     /// How many people there are. Try `cargo das edit` while it runs.
@@ -35,15 +35,16 @@ const TURNS: f32 = 3.5;
 /// Ticks after which somebody who does not get there goes elsewhere.
 const PATIENCE: u32 = 60 * 60;
 
+/// Coats for an evening in autumn: camel, navy, bottle green, wine, cream, grey, rust and charcoal.
 const COLORS: [Vec3; 8] = [
-    Vec3::new(0.95, 0.93, 0.88),
-    Vec3::new(0.86, 0.42, 0.30),
-    Vec3::new(0.36, 0.52, 0.72),
-    Vec3::new(0.92, 0.74, 0.36),
-    Vec3::new(0.48, 0.62, 0.44),
-    Vec3::new(0.62, 0.44, 0.60),
-    Vec3::new(0.40, 0.42, 0.46),
-    Vec3::new(0.78, 0.80, 0.84),
+    Vec3::new(0.86, 0.60, 0.36),
+    Vec3::new(0.13, 0.18, 0.32),
+    Vec3::new(0.15, 0.28, 0.20),
+    Vec3::new(0.40, 0.09, 0.11),
+    Vec3::new(1.00, 0.94, 0.80),
+    Vec3::new(0.50, 0.52, 0.55),
+    Vec3::new(0.70, 0.30, 0.14),
+    Vec3::new(0.15, 0.15, 0.16),
 ];
 
 pub fn person(world: &mut World, place: Entity, at: DVec3, number: u64) -> Entity {
@@ -51,7 +52,7 @@ pub fn person(world: &mut World, place: Entity, at: DVec3, number: u64) -> Entit
     let legs = Legs { walk: random.between(1.15, 1.75), ..Legs::default() };
     let turn = Quat::around(Vec3::Y, random.between(-3.1, 3.1));
     let color = COLORS[random.below(COLORS.len() as u32) as usize] * random.between(0.85, 1.0);
-    let kind = u32::from(random.between(0.0, 1.0) > 0.6);
+    let kind = random.below(KINDS.len() as u32);
     world.spawn((Spot { at, place, turn }, Walker::default(), legs, Person { color, kind }))
 }
 

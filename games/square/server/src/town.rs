@@ -6,6 +6,7 @@ use das_game::{Lamp, Shape, material};
 use das_math::{Quat, Random, Vec3, cos, sin};
 use das_physics::Collider;
 use das_place::Spot;
+use square_shared::{FRONTS, Front};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 /// Half of the square's width and length.
@@ -36,6 +37,13 @@ impl Builder<'_> {
     fn show(&mut self, at: Vec3, size: Vec3, look: Shape) {
         let spot = self.spot(at, Quat::NONE);
         self.world.spawn((spot, Shape { size, ..look }));
+    }
+
+    /// A piece from [`FRONTS`], with its foot on the wall at `at`.
+    fn front(&mut self, at: Vec3, name: &str, color: Vec3) {
+        let kind = FRONTS.iter().position(|own| *own == name).unwrap_or(0) as u32;
+        let spot = self.spot(at, Quat::around(Vec3::Y, PI));
+        self.world.spawn((spot, Front { kind, color }));
     }
 
     /// Something to see that nobody walks through.
@@ -151,21 +159,45 @@ fn house(build: &mut Builder, random: &mut Random, bays: usize, storeys: usize) 
         let y = ground + storey as f32 * floor;
         build.show(Vec3::new(0.0, y - 0.4, -deep / 2.0), Vec3::new(wide, 0.8, deep), wall);
     }
-    build.show(Vec3::new(0.0, high + 0.1, 0.05), Vec3::new(wide + 0.1, 0.35, 0.9), trim);
-    build.show(Vec3::new(0.0, ground - 0.02, 0.02), Vec3::new(wide, 0.18, 0.3), trim);
+    // Stone at the ends, where the pieces of the bays do not reach.
+    build.show(Vec3::new(0.0, high + 0.2, 0.0), Vec3::new(wide, 0.42, 0.3), trim);
+    build.show(Vec3::new(0.0, ground - 0.13, -0.05), Vec3::new(wide, 0.16, 0.24), trim);
+    // Every house has its own wood, and windows of its own kind.
+    let woods = [
+        Vec3::new(0.10, 0.22, 0.17),
+        Vec3::new(0.12, 0.18, 0.30),
+        Vec3::new(0.34, 0.10, 0.09),
+        Vec3::new(0.40, 0.44, 0.42),
+        Vec3::new(0.30, 0.19, 0.11),
+        Vec3::new(0.10, 0.10, 0.11),
+    ];
+    let wood = woods[random.below(woods.len() as u32) as usize];
+    let (shuts, rails) = (random.below(2) == 0, random.below(2) == 0);
+    let door = random.below(bays as u32) as usize;
     for i in 0..bays {
         let x = (i as f32 + 0.5 - bays as f32 / 2.0) * bay;
-        shop(build, random, x);
+        build.front(Vec3::new(x, high, 0.0), "cornice", wood);
+        build.front(Vec3::new(x, ground - 0.20, 0.0), "ledge", wood);
+        if i == door {
+            entrance(build, x, wood);
+        } else {
+            shop(build, random, x, wood);
+        }
         for storey in 0..storeys {
             let y = ground + storey as f32 * floor;
-            window(build, random, Vec3::new(x, y, 0.0), floor - 0.8);
+            let kind = match storey {
+                0 if rails => "rail",
+                _ if shuts => "shutters",
+                _ => "window",
+            };
+            window(build, random, Vec3::new(x, y, 0.0), kind, wood);
         }
     }
 }
 
-fn window(build: &mut Builder, random: &mut Random, at: Vec3, high: f32) {
-    let trim = stone(Vec3::new(0.80, 0.76, 0.68));
-    let frame = Shape { color: Vec3::new(0.86, 0.84, 0.78), roughness: 0.5, ..Shape::default() };
+/// `kind` is the piece from [`FRONTS`] without a light.
+fn window(build: &mut Builder, random: &mut Random, at: Vec3, kind: &str, wood: Vec3) {
+    let high = 2.4;
     let is_lit = random.between(0.0, 1.0) < 0.38;
     let glass = if is_lit {
         let color = WARM.blend(Vec3::new(1.0, 0.88, 0.7), random.between(0.0, 1.0));
@@ -175,24 +207,24 @@ fn window(build: &mut Builder, random: &mut Random, at: Vec3, high: f32) {
     };
     let middle = at + Vec3::new(0.0, high / 2.0, -0.38);
     build.show(middle, Vec3::new(1.95, high, 0.06), glass);
-    build.show(middle + Vec3::Z * 0.05, Vec3::new(0.07, high, 0.07), frame);
-    build.show(middle + Vec3::new(0.0, high * 0.2, 0.05), Vec3::new(1.95, 0.07, 0.07), frame);
-    build.show(at + Vec3::new(0.0, 0.05, 0.03), Vec3::new(2.15, 0.12, 0.32), trim);
+    build.front(at, &if is_lit { format!("{kind}-lit") } else { kind.to_owned() }, wood);
+}
+
+/// The door to the flats above, with a faint light over it.
+fn entrance(build: &mut Builder, x: f32, wood: Vec3) {
+    build.show(Vec3::new(x, 1.5, -0.40), Vec3::new(1.95, 3.0, 0.06), shines(WARM, 0.5));
+    build.front(Vec3::new(x, 0.0, 0.0), "door", wood);
 }
 
 /// A lit shop window, sometimes under an awning.
-fn shop(build: &mut Builder, random: &mut Random, x: f32) {
-    let frame = Shape { color: Vec3::new(0.12, 0.16, 0.15), roughness: 0.4, ..Shape::default() };
+fn shop(build: &mut Builder, random: &mut Random, x: f32, wood: Vec3) {
     let color = WARM.blend(Vec3::new(0.8, 0.9, 1.0), random.between(0.0, 0.7));
     build.show(
         Vec3::new(x, 1.75, -0.36),
         Vec3::new(1.95, 2.7, 0.06),
         shines(color, random.between(1.2, 2.4)),
     );
-    build.show(Vec3::new(x, 0.25, -0.3), Vec3::new(1.95, 0.5, 0.2), frame);
-    for side in [-0.33, 0.33] {
-        build.show(Vec3::new(x + side, 1.75, -0.31), Vec3::new(0.06, 2.7, 0.06), frame);
-    }
+    build.front(Vec3::new(x, 0.0, 0.0), "shop", wood);
     if random.between(0.0, 1.0) < 0.45 {
         build.sight(Vec3::new(x, 0.0, -0.3), 0.0, 1.3);
     }

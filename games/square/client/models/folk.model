@@ -1,0 +1,43 @@
+# Somebody from the town, 1.87 metres tall. Faces -Z. The better bodies from art/folk.py take its place, and this is what
+# shows until then. The colour of a person goes over the coat.
+fine 0.017
+paint coat   0.70 0.69 0.67 rough 0.90 material fabric
+paint cloth  0.10 0.11 0.14 rough 0.90 material fabric
+paint skin   0.72 0.52 0.42 rough 0.6
+paint hair   0.10 0.07 0.05 rough 0.8
+paint shoe   0.07 0.05 0.04 rough 0.5
+
+bone hips at 0 1.00 0
+bone spine in hips at 0 1.12 0.01
+bone chest in spine at 0 1.30 0.02
+bone neck in chest at 0 1.55 0.01
+bone head in neck at 0 1.62 0
+bone jaw in head at 0 1.725 0.004
+bone lip in head at 0 1.694 -0.095
+both bone corner in head at 0.0245 1.687 -0.09
+both bone brow in head at 0.034 1.777 -0.085
+both bone eye in head at 0.032 1.756 -0.0745
+both bone lid in head at 0.032 1.756 -0.0745
+both bone low in head at 0.032 1.756 -0.0745
+both bone arm in chest at 0.193 1.465 0.02
+both bone fore in arm at 0.3992 1.266 0.03
+both bone hand in fore at 0.574 1.073 0.0
+both bone leg in hips at 0.092 0.97 0
+both bone shin in leg at 0.102 0.53 -0.01
+both bone foot in shin at 0.107 0.10 0.03
+
+ball hips cloth at 0 1.00 0.01 size 0.34 0.27 0.23
+limb spine coat from 0 1.05 0.01 to 0 1.27 0.02 thick 0.130 0.140 blend 0.08
+limb chest coat from -0.08 1.38 0.02 to 0.08 1.38 0.02 thick 0.135 0.135 blend 0.10
+limb neck skin from 0 1.50 0.02 to 0 1.68 0.02 thick 0.052 0.050
+ball head skin at 0 1.755 -0.005 size 0.150 0.225 0.19
+ball head hair at 0 1.810 0.014 size 0.168 0.150 0.200
+both limb arm coat from 0.193 1.460 0.02 to 0.3992 1.266 0.03 thick 0.068 0.054 blend 0.03
+both limb fore coat from 0.3992 1.266 0.03 to 0.560 1.090 0.003 thick 0.052 0.042 blend 0.03
+both ball hand skin at 0.590 1.055 -0.01 size 0.075 0.11 0.060 turn 0 0 41
+both limb leg cloth from 0.092 0.95 0 to 0.102 0.53 -0.01 thick 0.092 0.066 blend 0.05
+both limb shin cloth from 0.102 0.53 -0.01 to 0.107 0.12 0.03 thick 0.064 0.054 blend 0.03
+both limb foot shoe from 0.107 0.055 0.045 to 0.113 0.042 -0.120 thick 0.052 0.040
+
+both spot palm in hand at 0.5906 1.047 -0.03
+spot eyes in head at 0 1.756 -0.08

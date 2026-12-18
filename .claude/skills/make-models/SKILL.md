@@ -18,7 +18,9 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
    |---|---|
    | A box, machine or furniture | `games/farreach/client/art/crate.py` |
    | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
-   | A person or anything with cloth | `games/farreach/client/art/suit.py` |
+   | Somebody in a suit or a uniform | `games/farreach/client/art/suit.py` |
+   | People in ordinary clothes: coats, jackets, scarfs, shoes, hair | `games/square/client/art/folk.py` |
+   | The front of a house: windows, shutters, doors, shops | `games/square/client/art/fronts.py` |
    | A head with a face that moves | `games/gallery/client/art/woman.py`, with `person` from `tools/art/blender/das_people.py` |
    | A soldier with armour, and arms alone for the player's own view | `games/lowlight/client/art/warden.py` |
    | An animal with fur, or a monster | `games/farreach/client/art/grazer.py`, `games/lowlight/client/art/brute.py` |
@@ -40,7 +42,8 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.
 - **A colour from the game goes on some parts only.** Put `keeps(...)` around straps, rubber, cloth and glass, or a team colour makes everything look like one piece of plastic.
 - **Large things get soft from close by.** Put `up_close(..., "rock")` around the material of what is larger than about 5 metres.
-- **Cloth needs `fold`.** Without folds it looks like plastic.
+- **Cloth needs `fold`.** Without folds it looks like plastic. Thick cloth has few large ones: `voxel=0.0105` in `merge`, then `stiff=3, smooth=8`. Many small ones look like foam.
+- **What lies on cloth needs `lay`:** lapels, pockets, buttons, the edge where a coat closes. It follows what is under it.
 
 ## Budgets
 

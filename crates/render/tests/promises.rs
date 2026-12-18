@@ -1053,6 +1053,8 @@ fn some_of_a_model_keeps_its_own_colour() {
         (&plain, skins::extra::KEEPS),
         (&bright, skins::extra::GLOWS),
         (&bright, skins::extra::KEEPS_AND_GLOWS),
+        // The skin of people, which light goes into. Only a little here, so that it stays grey.
+        (&plain, 1),
     ];
     let seen = kinds.map(|(pictures, more)| {
         let pack = load(&mut renderer, &wall_with(pictures, UPRIGHT, more));
@@ -1062,7 +1064,10 @@ fn some_of_a_model_keeps_its_own_colour() {
     println!("with a red tint: {seen:?}");
     let redder = seen.map(|[r, g, _]| i32::from(r) - i32::from(g));
     assert!(redder[0] > 40 && redder[2] > 40, "these take it: {seen:?}");
-    assert!(redder[1].abs() < 12 && redder[3].abs() < 12, "these stay grey: {seen:?}");
+    assert!(
+        redder[1].abs() < 12 && redder[3].abs() < 12 && redder[4].abs() < 12,
+        "these stay grey: {seen:?}"
+    );
 }
 
 /// An asteroid is as wide as a house, and its picture has 2048 points across.

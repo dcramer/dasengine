@@ -117,9 +117,10 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
         ((0, 1.862, 0.010), (0.070, 0.036, 0.085), scalp_tone, 0.80),
         ((0, 1.735, 0.085), (0.075, 0.050, 0.045), scalp_tone, 0.85),
     ])
-    tooth, white = tusk((0.70, 0.64, 0.50), rough=0.25), plastic((0.62, 0.58, 0.54), rough=0.12, dirt=0, grain=0)
-    iris_of, black = plastic(iris, rough=0.10, dirt=0, grain=0), glass((0.004, 0.004, 0.005), rough=0.05)
-    fuzz = fur(hair_color, long=0.012, way="Y", dirt=0.1)
+    # All of these keep their colour, whatever coat a game gives to somebody.
+    tooth, white = keeps(tusk((0.70, 0.64, 0.50), rough=0.25)), keeps(plastic((0.62, 0.58, 0.54), rough=0.12, dirt=0, grain=0))
+    iris_of, black = keeps(plastic(iris, rough=0.10, dirt=0, grain=0)), keeps(glass((0.004, 0.004, 0.005), rough=0.05))
+    fuzz = keeps(fur(hair_color, long=0.012, way="Y", dirt=0.1))
 
     with skin("face"), bone("soft"):
         face = merge(_forms(strong), soft=0.0190 - 0.0050 * strong, voxel=0.0019, stuff=skin_of)

@@ -379,6 +379,45 @@ def fold(thing, grow=0.08, hold=(), steps=28, stiff=1.0, inside=0.012, smooth=4)
     return thing
 
 
+def lay(outline, over, thick=0.004, back=False, stuff=None, lift=0.0005):
+    """A piece of cloth or a plate that lies on `over` and follows its form: a lapel, a pocket, a patch, a label. The
+    outline is points (x, y), seen from the front, or from behind with `back`. It spans hollows as cloth does. After `fold`."""
+    out = Vector((0, 0, 1 if back else -1))
+    tree = BVHTree.FromObject(over, bpy.context.evaluated_depsgraph_get())
+    x, y = [at[0] for at in outline], [at[1] for at in outline]
+    step = max(max(x) - min(x), max(y) - min(y)) / 24
+
+    def build(form):
+        form.faces.new([form.verts.new((a, b, 0)) for a, b in outline])
+        for way, low, high in (((1, 0, 0), min(x), max(x)), ((0, 1, 0), min(y), max(y))):
+            for i in range(1, math.ceil((high - low) / step)):
+                every = form.verts[:] + form.edges[:] + form.faces[:]
+                bmesh.ops.bisect_plane(form, geom=every, plane_co=Vector(way) * (low + i * step), plane_no=way)
+        far = {}
+        for v in form.verts:
+            hit = tree.ray_cast(over.matrix_world.inverted() @ (v.co + out * 2), over.matrix_world.to_3x3().inverted() @ -out)[0]
+            far[v] = (over.matrix_world @ hit).dot(out) if hit else None
+        known = [value for value in far.values() if value is not None]
+        if not known:
+            raise ArtError("lay: nothing of `over` is behind this outline. Its points are (x, y), in metres")
+        far = {v: min(known) if value is None else value for v, value in far.items()}
+        high = dict(far)
+        for _ in range(12):
+            near = {v: [edge.other_vert(v) for edge in v.link_edges] for v in high}
+            high = {v: max(far[v], sum(high[other] for other in near[v]) / len(near[v])) for v in high}
+        for v in form.verts:
+            v.co = Vector((v.co.x, v.co.y, 0)) + out * (high[v] + lift)
+
+    thing = _new(_mesh(build), stuff or over.data.materials[0], None, "lay")
+    if sum(face.normal.dot(out) for face in thing.data.polygons) < 0:
+        thing.data.flip_normals()
+    more = thing.modifiers.new("thick", "SOLIDIFY")
+    more.thickness, more.offset = thick, 1
+    _round(thing, thick * 0.4, 2, angle=50)
+    _settle(thing)
+    return thing
+
+
 def sculpt(path, takes, stuff, voxel=0.006, soft=0.006, grow=0.0):
     """The forms of a model text melted into one skin, to work on. `takes` names the paints that belong to it. Cuts and
     everything in other paints are left out. Put it into `with bone("soft"):` if it has a skeleton."""
@@ -865,7 +904,8 @@ class _Nodes:
 
 def keeps(stuff):
     """This keeps its own colour when a game gives the model a tint, such as the colour of a team: `RUBBER = keeps(plastic(...))`.
-    It counts for whole parts, and not together with flesh. Bare metal always keeps its colour."""
+    It counts for whole parts, and flesh and bare metal need no such word: they always keep
+    theirs."""
     stuff["keeps"] = 1
     return stuff
 

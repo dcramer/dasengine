@@ -89,10 +89,12 @@ fn skin_place(uv: vec2f, more: f32, material: f32) -> vec4f {
     return vec4f(uv * UV_REACH, select(0.0, 1.0, follows), select(close, number / 100.0, number < 100.5));
 }
 
-// The tint of a body, for a point of a skin. Some of them keep their own colour, see `extra::KEEPS`.
+// The tint of a body, for a point of a skin. Some of them keep their own colour, see `extra::KEEPS`, and so does the skin of
+// people, up to `extra::SOFTEST`: a red coat does not make a red face.
 fn skin_tint(tint: vec3f, more: f32) -> vec3f {
     let number = more * 255.0;
-    return select(tint, vec3f(1.0), number > 250.5 && number < 252.5);
+    let lives = number > 0.5 && number < 100.5;
+    return select(tint, vec3f(1.0), lives || (number > 250.5 && number < 252.5));
 }
 
 fn bent(first: f32, p: ModelPoint) -> mat3x4f {
