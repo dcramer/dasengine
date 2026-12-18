@@ -165,8 +165,13 @@ fn check(quick: bool) -> bool {
         );
         return passed;
     }
-    passed &=
-        cargo("tests", &["test", "--quiet", "--workspace", "--no-fail-fast"], "see the failing test above");
+    passed &= cargo_with(
+        // What makes the next build faster takes 3 GB.
+        &[("CARGO_INCREMENTAL", "0")],
+        "tests",
+        &["test", "--quiet", "--workspace", "--no-fail-fast"],
+        "see the failing test above",
+    );
     let measured = budgets();
     passed &= measured != Some(false);
     passed &= report("disk use", disk::check(&root));

@@ -82,7 +82,8 @@ disallowed_methods = "deny"
 # Keep build output small. This machine has run out of disk before.
 [profile.dev]
 opt-level = 1
-debug = "line-tables-only"
+# A panic still says where it was. For lines in a backtrace: CARGO_PROFILE_DEV_DEBUG=line-tables-only
+debug = false
 
 [profile.release]
 debug = false
