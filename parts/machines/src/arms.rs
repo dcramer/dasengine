@@ -179,7 +179,7 @@ pub fn work_arms(world: &mut World, seconds: f32) {
     let mut arms: Vec<(Entity, Arm, Entity)> =
         world.view::<(&Arm, &Spot)>().map(|(entity, (arm, spot))| (entity, *arm, spot.place)).collect();
     arms.sort_unstable_by_key(|(entity, ..)| *entity);
-    // Its part is gone, so nothing holds the head any more.
+    // The arm is gone, so nothing holds the head any more. A joint that belonged to a lost part is gone already.
     for (end, of, head) in &ends {
         if world.get::<Arm>(of.arm).is_none() {
             #[cfg(not(fault = "heads_hang_on_nothing"))]

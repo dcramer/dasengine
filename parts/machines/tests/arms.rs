@@ -148,6 +148,13 @@ fn an_arm_goes_with_its_piece_and_its_head_is_free_without_it() {
     run(&mut world, 0.1);
     assert!(!world.is_alive(arm) && world.has::<Machine>(head));
     assert_eq!(world.view::<&Joint>().count(), 0, "a joint is left over");
+    // Somebody ends only the arm, as `cargo das edit end` can. Both machines live on, and nothing joins them any more.
+    let mut world = self::world();
+    let (base, arm, Arm { head, .. }) = with_arm(&mut world, PISTON, false);
+    world.despawn(arm);
+    run(&mut world, 0.1);
+    assert!(world.has::<Machine>(base) && world.has::<Machine>(head));
+    assert_eq!(world.view::<&Joint>().count(), 0, "the head still hangs on a joint without an arm");
     // And the head by itself.
     let mut world = self::world();
     let (_, arm, Arm { head, .. }) = with_arm(&mut world, PISTON, true);
