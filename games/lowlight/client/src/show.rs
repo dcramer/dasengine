@@ -6,6 +6,7 @@ use crate::{
     figures::{Ground, Now, blow},
     hands::Moves,
 };
+use das_calls::Said;
 use das_client::{Heard, Page, Session};
 use das_combat::{Aim, Arms, Fired, Health, Impact, Projectile, path_of, weapon};
 use das_entity::{Entity, World};
@@ -50,12 +51,18 @@ struct Ears<'a> {
     eye: Spot,
     space: Option<&'a Space>,
     world: &'a World,
-    around: &'a das_ears::Ears,
+    around: &'a mut das_ears::Ears,
 }
 
 impl Ears<'_> {
     fn heard(&self, at: DVec3, loud: f32) -> Heard {
         self.around.heard(self.world, self.space, &self.eye, at, loud, What::layers(layer::SOLID))
+    }
+
+    /// The same for a sound that goes on.
+    fn steady(&mut self, id: u32, at: DVec3, loud: f32) -> Heard {
+        let solid = What::layers(layer::SOLID);
+        self.around.steady(self.world, self.space, &self.eye, (id, at), loud, solid)
     }
 
     fn play(&mut self, name: &str, at: DVec3, loud: f32) {
@@ -69,8 +76,9 @@ impl Ears<'_> {
 
     fn keep(&mut self, who: Entity, name: &str, at: DVec3, loud: f32) {
         if at.distance(self.eye.at) < 34.0 {
-            let heard = self.heard(at, loud);
-            self.page.keep_playing(who.to_bits() as u32, name, heard);
+            let id = who.to_bits() as u32;
+            let heard = self.steady(id, at, loud);
+            self.page.keep_playing(id, name, heard);
         }
     }
 }
@@ -123,7 +131,7 @@ impl LowlightView {
         if let Some(space) = &space {
             page.room(around.listen(world, space, eye, now, What::layers(layer::SOLID)));
         }
-        let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &around };
+        let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &mut around };
         let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
         if let Some(rooms) = &mut self.rooms {
             rooms.show(eye, above, scene);
@@ -351,6 +359,10 @@ impl LowlightView {
                 self.before.killed = 0.0;
                 ears.own("killed", 0.8);
             }
+        }
+        for (_, said) in session.happening::<Said>() {
+            self.screen.hear(said);
+            ears.own("called", 0.7);
         }
         for (_, note) in session.happening::<Note>() {
             self.screen.note(&note);
@@ -717,7 +729,11 @@ impl LowlightView {
         if let Some(rooms) = &mut rooms {
             let near = rooms.noises(eye.at.narrow(), lit == Some(true), seconds);
             for (id, name, at, pitch, loud) in near {
-                let heard = ears.heard(at.wide(), loud);
+                let at = at.wide();
+                let heard = match id {
+                    Some(id) => ears.steady(id, at, loud),
+                    None => ears.heard(at, loud),
+                };
                 let heard = Heard { pitch, ..heard };
                 match id {
                     Some(id) => ears.page.keep_playing(id, name, heard),

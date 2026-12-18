@@ -189,13 +189,15 @@ impl SquareView {
         if let Some(space) = &space {
             page.room(self.ears.listen(world, space, eye, now, solid));
         }
-        let ears = self.ears.clone();
+        let fountain = (FOUNTAIN, DVec3::new(0.0, 1.4, 0.0));
+        let heard = self.ears.steady(world, space.as_deref(), eye, fountain, 1.0, solid);
+        page.keep_playing(FOUNTAIN, "fountain", heard);
+        self.around(session, eye, now, page);
+        let ears = &self.ears;
         let from = |at: DVec3, loud: f32| ears.heard(world, space.as_deref(), eye, at, loud, solid);
-        page.keep_playing(FOUNTAIN, "fountain", from(DVec3::new(0.0, 1.4, 0.0), 1.0));
         for (at, loud) in steps {
             page.play("step", from(*at, *loud));
         }
-        self.around(session, eye, now, page);
         // Whoever is near, and how full it is around us.
         let (mut near, mut full, mut middle) = (Vec::new(), 0.0_f32, Vec3::ZERO);
         for (who, _, at, _) in session.seen::<Person>(eye, now) {

@@ -587,30 +587,37 @@ impl FarreachView {
             self.open = room.open;
             page.room(room);
         }
-        let ears = self.ears.clone();
         let air = das_rooms::air_around(world, session.me, 1.6).min(1.0);
         for (ship, leak, spot) in effects::leaks(world, eye) {
             let at = seen_from(world, &spot, eye.place).0;
+            let id = 1 << 27 | ship.to_bits() as u32;
             let loud = (leak.flow / 60.0).sqrt().min(1.3);
             let heard = Heard {
                 pitch: 0.8 + 0.3 * loud,
-                ..ears.heard(world, space.as_deref(), eye, at, loud, solid)
+                ..self.ears.steady(world, space.as_deref(), eye, (id, at), loud, solid)
             };
-            page.keep_playing(1 << 27 | ship.to_bits() as u32, "leak", heard);
+            page.keep_playing(id, "leak", heard);
         }
-        let from = |spot: &Spot, loud: f32| {
+        // Where there is no air, sound only comes through what somebody stands on.
+        let thin = |heard: Heard| Heard {
+            loud: heard.loud * (0.6 + 0.4 * air),
+            dull: heard.dull.max(0.5 * (1.0 - air)),
+            ..heard
+        };
+        let mut steady = |id: u32, spot: &Spot, loud: f32| {
             let at = seen_from(world, spot, eye.place).0;
-            let heard = ears.heard(world, space.as_deref(), eye, at, loud, solid);
-            // Where there is no air, sound only comes through what somebody stands on.
-            Heard { loud: heard.loud * (0.6 + 0.4 * air), dull: heard.dull.max(0.5 * (1.0 - air)), ..heard }
+            thin(self.ears.steady(world, space.as_deref(), eye, (id, at), loud, solid))
         };
         for (arm, speed, spot, turns) in looks::arms_at_work(world, eye) {
-            let heard = Heard { pitch: 0.75 + 0.35 * speed.min(1.2), ..from(&spot, speed.min(1.0).sqrt()) };
-            page.keep_playing(1 << 29 | arm.to_bits() as u32, if turns { "rotor" } else { "piston" }, heard);
+            let id = 1 << 29 | arm.to_bits() as u32;
+            let heard =
+                Heard { pitch: 0.75 + 0.35 * speed.min(1.2), ..steady(id, &spot, speed.min(1.0).sqrt()) };
+            page.keep_playing(id, if turns { "rotor" } else { "piston" }, heard);
         }
         for (rover, spot, fast) in looks::motors(world, eye) {
-            let heard = Heard { pitch: 0.55 + fast * 0.075, ..from(&spot, 0.55 + (fast * 0.05).min(0.45)) };
-            page.keep_playing(1 << 28 | rover.to_bits() as u32, "motor", heard);
+            let (id, loud) = (1 << 28 | rover.to_bits() as u32, 0.55 + (fast * 0.05).min(0.45));
+            let heard = Heard { pitch: 0.55 + fast * 0.075, ..steady(id, &spot, loud) };
+            page.keep_playing(id, "motor", heard);
         }
         for (who, (fitting, spot)) in world.view::<(&Fitting, &Spot)>() {
             // The name, how loud, how far one hears it, and how high above its foot it comes from.
@@ -622,9 +629,14 @@ impl FarreachView {
             };
             let top = Spot { at: spot.at + spot.turn.turn(Vec3::Y * high).wide(), ..*spot };
             if seen_from(world, &top, eye.place).0.distance(eye.at) < far {
-                page.keep_playing(1 << 26 | who.to_bits() as u32, name, from(&top, loud));
+                let id = 1 << 26 | who.to_bits() as u32;
+                page.keep_playing(id, name, steady(id, &top, loud));
             }
         }
+        let from = |spot: &Spot, loud: f32| {
+            let at = seen_from(world, spot, eye.place).0;
+            thin(self.ears.heard(world, space.as_deref(), eye, at, loud, solid))
+        };
         for (spot, noise) in session.happening::<Noise>() {
             let name = match noise.what {
                 noise::BUILT => "built",

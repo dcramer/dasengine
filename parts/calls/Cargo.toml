@@ -1,0 +1,17 @@
+[package]
+name = "das_calls"
+description = "Set phrases and marks that players give each other, without free text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_math.workspace = true
+das_net.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true
+

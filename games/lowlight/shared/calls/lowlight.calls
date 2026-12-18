@@ -1,0 +1,8 @@
+// What people of one side can say to each other. The number is what travels, so do not change it later.
+call 1 here "Look here" lasts 7 marks
+call 2 enemy "Enemy here" lasts 7 marks
+call 3 follow "Follow me" lasts 5
+call 4 help "I need help" lasts 6
+call 5 hold "Hold this place" lasts 8 marks
+call 6 build "Build here" lasts 10 marks
+call 7 thanks "Thank you" lasts 4

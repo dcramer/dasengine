@@ -3,12 +3,14 @@
 pub mod kinds;
 pub mod map;
 
+use das_calls::Phrases;
 use das_combat::{Trigger, operate};
 use das_entity::{Entity, World, component};
 use das_game::Game;
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Wish, walk_all};
 use das_place::Spot;
+use std::sync::LazyLock;
 
 pub const WARDENS: u32 = 1;
 pub const BROOD: u32 = 2;
@@ -171,6 +173,10 @@ pub mod order {
     pub const BUY: u32 = 200;
     /// Plus the number of a building.
     pub const PLACE: u32 = 300;
+    /// Plus the number of a call. See [`PHRASES`](super::PHRASES).
+    pub const CALL: u32 = 400;
+    /// Do not hear the calls of `target` any more, or hear them again.
+    pub const MUTE: u32 = 4;
 }
 
 pub mod note {
@@ -189,6 +195,12 @@ pub struct Order {
     pub target: Entity,
     pub point: DVec3,
 }
+
+/// What people of one side can say to each other.
+pub static PHRASES: LazyLock<Phrases> = LazyLock::new(|| {
+    let text = include_str!("../calls/lowlight.calls");
+    Phrases::read(text).unwrap_or_else(|problem| panic!("calls/lowlight.calls: {problem}"))
+});
 
 pub struct Lowlight;
 
@@ -210,6 +222,7 @@ impl Game for Lowlight {
         world.register::<Match>();
         world.register::<Fell>();
         world.register::<Note>();
+        das_calls::register(world);
     }
 
     fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {

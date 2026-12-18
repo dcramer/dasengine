@@ -6,17 +6,20 @@
 //! page.play("shot", self.ears.heard(world, Some(&space), eye, at, 1.0, solid));
 //! ```
 //!
+//! For a sound that goes on, such as a motor, ask [`Ears::steady`]. It looks for the way only a few times a second.
+//!
 //! What is hidden behind walls is heard from the doorway it comes through, around up to two corners. For that the ears look
 //! for openings, a little in each picture.
 
 mod openings;
 
 use das_client::{Heard, Room};
-use das_entity::World;
+use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3, cos, exp, sin};
 use das_physics::{Space, What};
 use das_place::{Place, Spot};
 use openings::Openings;
+use std::collections::BTreeMap;
 
 /// Ways that are looked at, a few in each picture.
 const WAYS: usize = 32;
@@ -33,6 +36,45 @@ const FAST: f32 = 5.0;
 const NEAR: f32 = 5.0;
 /// Nobody hears what is further away, unless it is very loud.
 const DEAF: f32 = 4000.0;
+/// The way of a steady sound is looked at again after so many seconds, or when one of its ends moved so many metres.
+const AGAIN: f64 = 0.2;
+const MOVED: f64 = 1.0;
+
+/// What a sound goes through or around before it is heard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Path {
+    /// How much of it is left, from 0 to 1.
+    loud: f32,
+    dull: f32,
+    /// The first corner it comes around, seen from the ear, and the metres from there to where it is made.
+    corner: Option<(DVec3, f32)>,
+}
+
+impl Path {
+    const FREE: Self = Self { loud: 1.0, dull: 0.0, corner: None };
+
+    fn heard(&self, eye: &Spot, at: DVec3, loud: f32) -> Heard {
+        let way = match self.corner {
+            Some((corner, beyond)) => {
+                let first = (corner - eye.at).narrow();
+                first.direction_or(Vec3::Z) * (first.length() + beyond)
+            }
+            None => (at - eye.at).narrow(),
+        };
+        Heard { loud: loud * self.loud, dull: self.dull, ..Heard::from(eye.turn.inverse().turn(way)) }
+    }
+}
+
+/// The way of a steady sound, as it was when we last looked.
+#[derive(Clone, Copy, Debug)]
+struct Known {
+    path: Path,
+    place: Entity,
+    eye: DVec3,
+    at: DVec3,
+    looked: f64,
+    asked: f64,
+}
 
 /// What one pair of ears knows about where it is.
 #[derive(Clone, Debug)]
@@ -44,6 +86,8 @@ pub struct Ears {
     /// When we listened last, in seconds.
     last: Option<f64>,
     openings: Openings,
+    /// Steady sounds, by their id.
+    steady: BTreeMap<u32, Known>,
 }
 
 impl Default for Ears {
@@ -54,6 +98,7 @@ impl Default for Ears {
             room: Room::default(),
             last: None,
             openings: Openings::default(),
+            steady: BTreeMap::new(),
         }
     }
 }
@@ -96,6 +141,7 @@ impl Ears {
         let seconds = self.last.map_or(f64::INFINITY, |last| now - last) as f32;
         let step = if seconds < 1.0 { 1.0 - exp(-seconds.max(0.0) * 5.0) } else { 1.0 };
         self.last = Some(now);
+        self.steady.retain(|_, known| (0.0..1.0).contains(&(now - known.asked)));
         self.room.size += (size - self.room.size) * step;
         self.room.open += (open - self.room.open) * step;
         self.room
@@ -111,10 +157,43 @@ impl Ears {
         loud: f32,
         what: What,
     ) -> Heard {
+        self.path(world, space, eye, at, what).heard(eye, at, loud)
+    }
+
+    /// The same as [`Self::heard`] for a sound that goes on, for `page.keep_playing`. `id` tells it from the others.
+    /// Needs [`Self::listen`] in every picture.
+    pub fn steady(
+        &mut self,
+        world: &World,
+        space: Option<&Space>,
+        eye: &Spot,
+        (id, at): (u32, DVec3),
+        loud: f32,
+        what: What,
+    ) -> Heard {
+        let Some(now) = self.last else { return self.heard(world, space, eye, at, loud, what) };
+        // Not all of them in the same picture.
+        let after = AGAIN * (0.75 + f64::from(id.wrapping_mul(0x9E37_79B9) >> 24) / 512.0);
+        let old = self.steady.get(&id).copied().filter(|old| {
+            let near = |a: DVec3, b: DVec3| a.distance(b) < MOVED;
+            let fresh = cfg!(fault = "a_way_is_never_looked_at_again") || now - old.looked < after;
+            fresh && old.place == eye.place && near(old.eye, eye.at) && near(old.at, at)
+        });
+        let known = match old {
+            Some(old) => Known { asked: now, ..old },
+            None => {
+                let path = self.path(world, space, eye, at, what);
+                Known { path, place: eye.place, eye: eye.at, at, looked: now, asked: now }
+            }
+        };
+        self.steady.insert(id, known);
+        known.path.heard(eye, at, loud)
+    }
+
+    fn path(&self, world: &World, space: Option<&Space>, eye: &Spot, at: DVec3, what: What) -> Path {
         let way = (at - eye.at).narrow();
-        let seen = Heard { loud, ..Heard::from(eye.turn.inverse().turn(way)) };
         let metres = way.length();
-        let Some(space) = space.filter(|_| metres > 0.8 && metres < DEAF) else { return seen };
+        let Some(space) = space.filter(|_| metres > 0.8 && metres < DEAF) else { return Path::FREE };
         // A little short of both ends, which may touch a wall.
         let ahead = way * (1.0 / metres);
         let free = |from: DVec3, to: DVec3| {
@@ -123,7 +202,7 @@ impl Ears {
         };
         let end = at - (ahead * (metres * 0.1).min(0.3)).wide();
         if free(eye.at, end) {
-            return seen;
+            return Path::FREE;
         }
         // It comes around edges, but not all of it.
         let side = ahead.cross(Vec3::Y).direction_or(Vec3::X);
@@ -133,19 +212,20 @@ impl Ears {
         #[cfg(fault = "walls_are_air")]
         let around = around + 4;
         let behind = 1.0 - (around as f32 * 0.3).min(1.0);
-        let through = Heard { loud: loud * (0.85 - 0.35 * behind), dull: 0.12 + 0.5 * behind, ..seen };
+        let through = Path { loud: 0.85 - 0.35 * behind, dull: 0.12 + 0.5 * behind, corner: None };
         if behind <= 0.5 {
             return through;
         }
         // Or it comes through a door. That way is longer, but nothing is in it.
         let Some(way) = self.openings.way_to(eye, end, &free) else { return through };
         let corners = way.corners as f32;
-        let round = Heard {
-            loud: loud * (1.0 - 0.12 * corners),
+        let beyond = (way.metres - way.first.distance(eye.at) as f32).max(0.0);
+        let round = Path {
+            loud: 1.0 - 0.12 * corners,
             dull: 0.10 + 0.14 * corners,
-            ..Heard::from(eye.turn.inverse().turn(way.first * way.metres))
+            corner: Some((way.first, beyond)),
         };
-        let strong = |heard: &Heard, metres: f32| heard.loud * (1.0 - heard.dull) / (NEAR + metres);
+        let strong = |path: &Path, metres: f32| path.loud * (1.0 - path.dull) / (NEAR + metres);
         if strong(&round, way.metres) > strong(&through, metres) { round } else { through }
     }
 }

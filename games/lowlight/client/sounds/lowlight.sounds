@@ -260,6 +260,11 @@ sound done
 tone for 0.08 loud 0.22 fade 34 from 660 shape triangle
 tone at 0.07 for 0.16 loud 0.22 fade 20 from 990 shape triangle
 
+# Somebody of one's side says something.
+sound called
+tone for 0.07 loud 0.16 fade 30 from 740 shape triangle
+tone at 0.09 for 0.12 loud 0.16 fade 24 from 1110 shape triangle
+
 sound denied
 tone for 0.1 loud 0.22 fade 26 from 200 shape square low 900
 tone at 0.11 for 0.14 loud 0.22 fade 22 from 160 shape square low 900

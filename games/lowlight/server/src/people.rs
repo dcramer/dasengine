@@ -1,6 +1,7 @@
 //! Players and bots: how they come, fall, come back and go.
 
 use crate::{bots::Bot, settings, station};
+use das_calls::Caller;
 use das_combat::{Arms, Health, Side};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3};
@@ -70,6 +71,7 @@ pub fn join(world: &mut World, bot_for: Option<u32>) -> Entity {
         Spot { place: station(world), ..Spot::default() },
         Player::default(),
         Side { number: side },
+        Caller::default(),
     ));
     let bot = bot_for.is_some();
     let score = Score { player, side, name: random.below(1000), bot, ..Score::default() };

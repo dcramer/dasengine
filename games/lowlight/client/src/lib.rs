@@ -16,7 +16,9 @@ use das_math::{DVec3, Quat, Vec3, exp, tan};
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
 use das_render::Scene;
-use lowlight_shared::{Input, Lowlight, Player, View as MapView, button, kinds, order, overseer_eye};
+use lowlight_shared::{
+    Input, Lowlight, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye,
+};
 use std::collections::VecDeque;
 
 const FIELD_OF_VIEW: f32 = 1.2;
@@ -27,6 +29,7 @@ const MAP_FIELD_OF_VIEW: f32 = 0.85;
 pub struct Wish {
     pub order: u32,
     pub point: DVec3,
+    pub target: Entity,
 }
 
 /// What the player is doing with the screen rather than with their body.
@@ -36,6 +39,8 @@ pub enum Menu {
     None,
     /// Better guns or bodies.
     Shop,
+    /// Something to say to one's side.
+    Say,
     /// Settings and help.
     Pause,
 }
@@ -56,6 +61,8 @@ const ACTIONS: &[Action] = &[
     Action { name: "lamp", says: "Lamp", keys: &["KeyF", "PadUp"] },
     Action { name: "shop", says: "Buy weapons or bodies", keys: &["KeyB", "PadDown"] },
     Action { name: "seat", says: "Overseer's seat", keys: &["KeyE", "PadRight"] },
+    Action { name: "mark", says: "Show your side what you look at", keys: &["KeyV", "PadLeft"] },
+    Action { name: "say", says: "Say something to your side", keys: &["KeyT"] },
     Action { name: "scores", says: "Scores", keys: &["Tab", "PadView"] },
 ];
 
@@ -140,7 +147,7 @@ fn oversees(world: &World, me: Entity) -> bool {
 impl LowlightView {
     /// Something from the page: a button, or a setting.
     fn ask(&mut self, asked: &str, world: &World, me: Entity) {
-        let mut wish = |order| self.wishes.push_back(Wish { order, point: DVec3::ZERO });
+        let mut wish = |order| self.wishes.push_back(Wish { order, point: DVec3::ZERO, ..Wish::default() });
         if let Some((name, value)) = asked.split_once('=') {
             if let ("mouse", Ok(value)) = (name, value.parse::<f32>()) {
                 self.mouse = value.clamp(0.1, 5.0);
@@ -154,16 +161,35 @@ impl LowlightView {
             "become" => wish(order::BECOME + number),
             "oversee" => wish(order::OVERSEE),
             "switch" => wish(order::SWITCH),
+            "say" if number == 0 => self.menu = Menu::Say,
+            "say" => wish(order::CALL + number),
+            "mute" => {
+                let target = self.screen.can_mute(world).nth(number as usize);
+                self.wishes.push_back(Wish {
+                    order: order::MUTE,
+                    target: target.unwrap_or_default(),
+                    ..Wish::default()
+                });
+            }
             "place" => self.placing = if self.placing == number { 0 } else { number },
             "shop" => self.menu = Menu::Shop,
             _ => {}
         }
-        if matches!(what, "buy" | "become" | "oversee" | "switch" | "play" | "close") {
+        if matches!(what, "buy" | "become" | "oversee" | "switch" | "play" | "close")
+            || what == "say" && number > 0
+        {
             self.menu = Menu::None;
         }
         if what == "shop" && oversees(world, me) {
             self.menu = Menu::None;
         }
+    }
+
+    /// Says something. Only an overseer has to tell where, because the server knows what everyone else looks at.
+    fn say(&mut self, number: u32, world: &World, me: Entity) {
+        let under = self.last_eye.filter(|_| oversees(world, me)).and_then(|eye| self.pointed(&eye));
+        let order = order::CALL + number;
+        self.wishes.push_back(Wish { order, point: under.unwrap_or_default(), ..Wish::default() });
     }
 
     /// The point of the floor under the mouse.
@@ -249,15 +275,27 @@ impl View for LowlightView {
         for key in &controls.struck {
             let digit = key.strip_prefix("Digit").and_then(|digit| digit.parse::<usize>().ok());
             match (key.as_str(), digit) {
-                ("seat", _) => self.wishes.push_back(Wish { order: order::OVERSEE, point: DVec3::ZERO }),
+                ("seat", _) => self.wishes.push_back(Wish {
+                    order: order::OVERSEE,
+                    point: DVec3::ZERO,
+                    ..Wish::default()
+                }),
                 ("shop", _) if !oversees(world, me) => {
                     self.menu = if self.menu == Menu::Shop { Menu::None } else { Menu::Shop };
+                }
+                ("mark", _) => self.say(1, world, me),
+                ("say", _) => self.menu = if self.menu == Menu::Say { Menu::None } else { Menu::Say },
+                (_, Some(digit @ 1..)) if self.menu == Menu::Say => {
+                    if let Some(phrase) = PHRASES.all().get(digit - 1) {
+                        self.say(phrase.number, world, me);
+                        self.menu = Menu::None;
+                    }
                 }
                 ("lamp", _) => self.lamp = !self.lamp,
                 ("Escape", _) => (self.placing, self.menu) = (0, Menu::None),
                 (_, Some(digit @ 1..)) if self.menu == Menu::Shop => {
                     if let Some(order) = shop(digit - 1) {
-                        self.wishes.push_back(Wish { order, point: DVec3::ZERO });
+                        self.wishes.push_back(Wish { order, point: DVec3::ZERO, ..Wish::default() });
                         self.menu = Menu::None;
                     }
                 }
@@ -273,13 +311,17 @@ impl View for LowlightView {
             self.zoom += controls.wheel;
             if let Some(point) = self.last_eye.and_then(|eye| self.pointed(&eye)) {
                 if controls.struck.contains("Mouse0") && self.placing > 0 {
-                    self.wishes.push_back(Wish { order: order::PLACE + self.placing, point });
+                    self.wishes.push_back(Wish {
+                        order: order::PLACE + self.placing,
+                        point,
+                        ..Wish::default()
+                    });
                     self.placing = if controls.is_down("ShiftLeft") { self.placing } else { 0 };
                 } else if controls.struck.contains("Mouse2") {
                     if self.placing > 0 {
                         self.placing = 0;
                     } else {
-                        self.wishes.push_back(Wish { order: order::RALLY, point });
+                        self.wishes.push_back(Wish { order: order::RALLY, point, ..Wish::default() });
                     }
                 }
             }
@@ -306,6 +348,7 @@ impl View for LowlightView {
             ahead: controls.axis("ahead", "back"),
             order: wish.order,
             point: wish.point,
+            target: wish.target,
             seen: self.seen,
             ..Input::default()
         };

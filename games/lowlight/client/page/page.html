@@ -78,6 +78,8 @@
   .kills .with { opacity: .6; }
 
   .points div { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 13px; }
+  .points b { display: block; font-size: 14px; } .points .enemy::before { border-color: var(--foe); }
+  .calls { position: absolute; left: 22px; bottom: 128px; display: grid; gap: 4px; font-size: 15px; } .calls b { margin-right: 8px; color: var(--own); }
   .points div::before { content: ""; display: block; width: 14px; height: 14px; margin: 0 auto 6px; border: 2px solid var(--own); transform: rotate(45deg); }
 
   .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, 92vw); padding: 24px 26px; background: #0c1318f2; border: 1px solid #ffffff1c; border-radius: 8px; pointer-events: auto; text-shadow: none; z-index: 1; color-scheme: dark; box-sizing: border-box; max-height: calc(96vh / var(--kept-text, 1)); overflow-y: auto; }
@@ -120,7 +122,7 @@
     <div class="hit" data-show="hit"></div>
     <div class="hit killed" data-show="killed"></div>
     <div class="blows" data-list="blows"><template><div data-field-style="--turn:0;--left:1"></div></template></div>
-    <div class="points" data-list="pins"><template><div data-field-style="left:0;top:1"><span data-field="3"></span></div></template></div>
+    <div class="points" data-list="pins"><template><div data-field-mark="2" data-field-style="left:0;top:1"><b data-field="4"></b><span data-field="3"></span></div></template></div>
     <div class="target" data-show="target">
       <div data-text="target"></div>
       <div class="bar" data-style="--part:target-part"><i></i></div>
@@ -179,6 +181,15 @@
       <div><h2>Wardens</h2><div data-list="board-wardens"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
       <div><h2>Brood</h2><div data-list="board-brood"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
     </div>
+  </div>
+
+  <div class="calls" data-list="calls"><template><div><b translate="no" data-field="0"></b><span data-field="1"></span></div></template></div>
+
+  <div class="sheet" data-show="say-open">
+    <h1>Say to your side</h1>
+    <p class="sub">Some of these point at what you look at.</p>
+    <div class="offers" data-list="say"><template><button data-field-do="0" data-is="can"><b data-field="2"></b><span data-field="1"></span></button></template></div>
+    <div class="offers" data-list="mute" style="margin-top: 16px"><template><button data-field-do="0" data-is="can"><b></b><span data-field="1"></span><span translate="no" data-field="2"></span></button></template></div>
   </div>
 
   <div class="sheet" data-show="shop-open">

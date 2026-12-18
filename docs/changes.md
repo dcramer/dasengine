@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- `das_calls` is new: set phrases and marks that players give each other. Nothing to do.
+- `das_ears::Ears::steady` is for sounds that go on, and costs far less than `heard` in every picture. Use it wherever you call `page.keep_playing` with a sound that has a place.
 - The skin of people keeps its own colour when a body has a tint, so a red coat no longer makes a red face. If you coloured skin with a tint on purpose, give the art script another tone instead.
 - Art scripts have `lay`: lapels, pockets and labels that follow what they lie on. Nothing to do.
 - `cargo das new <name> like=valley` begins a game in a green world. Nothing to do.

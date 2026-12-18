@@ -45,6 +45,7 @@ das_fire_view = { path = "parts/fire_view" }
 das_items = { path = "parts/items" }
 das_birds = { path = "parts/birds" }
 das_bonuses = { path = "parts/bonuses" }
+das_calls = { path = "parts/calls" }
 das_rooms = { path = "parts/rooms" }
 das_scenes = { path = "parts/scenes" }
 das_stories = { path = "parts/stories" }

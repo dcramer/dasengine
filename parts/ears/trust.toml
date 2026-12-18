@@ -9,7 +9,7 @@ latest = "2026-12-17: all three are told apart within a second, and a sound in a
 
 [promises]
 repeatable = []
-correct = ["rooms_are_as_large_as_they_are", "walls_take_away_and_edges_take_half", "a_sound_comes_from_the_doorway_it_comes_through"]
+correct = ["rooms_are_as_large_as_they_are", "walls_take_away_and_edges_take_half", "a_sound_comes_from_the_doorway_it_comes_through", "a_steady_sound_is_heard_as_any_other_and_follows"]
 survives_bad_input = ["strange_places_are_quiet_places"]
 explains_itself = []
 budget = []

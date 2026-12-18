@@ -1,6 +1,7 @@
 //! What is written on the screen. How it looks is in `page/page.html`.
 
 use crate::{LowlightView, Menu};
+use das_calls::{Board, Muted, Said};
 use das_client::{Page, Session};
 use das_combat::{Arms, Health};
 use das_entity::{Entity, World};
@@ -8,8 +9,8 @@ use das_math::{DVec3, Vec3, tan};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Fell, Lowlight, Match, Note, Player, Score, Team, WARDENS, Well, kinds, map, note,
-    order, side_of, stage,
+    BROOD, Building, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Team, WARDENS, Well, kinds, map,
+    note, order, side_of, stage,
 };
 
 const TICKS: u32 = 60;
@@ -82,6 +83,11 @@ pub struct Screen {
     stage: u32,
     ended: bool,
     begun: f32,
+    calls: Board,
+    /// Who called last, if it was somebody else.
+    caller: Entity,
+    /// Seconds since the page was opened.
+    clock: f64,
 }
 
 fn name_of(world: &World, me: Entity, who: Entity) -> String {
@@ -157,6 +163,18 @@ impl Screen {
         }
     }
 
+    pub fn hear(&mut self, said: Said) {
+        self.calls.hear(said, self.clock);
+    }
+
+    /// Whom one can stop hearing, or hear again: whoever called last, and everyone who is muted.
+    pub fn can_mute<'a>(&self, world: &'a World) -> impl Iterator<Item = Entity> + 'a {
+        let muted = world.view::<&Player>().map(|(who, _)| who).flat_map(|who| world.list::<Muted>(who));
+        let muted: Vec<Entity> = muted.map(|muted| muted.who).collect();
+        let last = Some(self.caller).filter(|who| world.is_alive(*who) && !muted.contains(who));
+        last.into_iter().chain(muted)
+    }
+
     pub fn enter(&mut self, room: u32, lit: bool, seconds: f32) {
         self.here = if room == self.room { self.here + seconds } else { 0.0 };
         (self.room, self.lit) = (room, lit);
@@ -184,7 +202,9 @@ impl LowlightView {
         page.set("mode", mode);
         page.free_mouse(player.oversees || self.menu != Menu::None);
         page.show("shop-open", self.menu == Menu::Shop && !player.oversees);
-        page.show("paused", !player.oversees && self.menu != Menu::Shop && !self.locked);
+        page.show("say-open", self.menu == Menu::Say);
+        let busy = matches!(self.menu, Menu::Shop | Menu::Say);
+        page.show("paused", !player.oversees && !busy && !self.locked);
         page.show("board-open", self.board || self.screen.ended);
         self.show_body(world, me, page);
         self.show_team(world, me, &player, side, page);
@@ -192,6 +212,7 @@ impl LowlightView {
         self.show_map(session, side, page);
         self.show_target(world, me, eye, page);
         self.show_marks(world, side, eye, seconds, page);
+        self.show_calls(world, me, seconds, page);
         if self.board || self.screen.ended {
             show_board(world, me, page);
         }
@@ -412,6 +433,37 @@ impl LowlightView {
         page.set("target-part", part);
     }
 
+    /// What one's own side said lately, and what one can say.
+    fn show_calls(&mut self, world: &World, me: Entity, seconds: f32, page: &mut Page) {
+        let screen = &mut self.screen;
+        screen.clock += f64::from(seconds);
+        let shown: Vec<_> = screen.calls.shown(&PHRASES, screen.clock).collect();
+        if let Some(call) = shown.iter().rfind(|call| call.said.by != me) {
+            screen.caller = call.said.by;
+        }
+        page.list(
+            "calls",
+            shown.iter().map(|call| [name_of(world, me, call.said.by), call.phrase.says.clone()]),
+        );
+        if self.menu == Menu::Say {
+            let phrases = PHRASES.all().iter().zip(1..);
+            page.list(
+                "say",
+                phrases.map(|(phrase, key)| {
+                    [format!("say {}", phrase.number), phrase.says.clone(), key.to_string()]
+                }),
+            );
+            let muted = |who| das_calls::is_muted(world, me, who);
+            page.list(
+                "mute",
+                screen.can_mute(world).enumerate().map(|(number, who)| {
+                    let does = if muted(who) { "Hear again" } else { "Do not hear" };
+                    [format!("mute {number}"), does.to_owned(), name_of(world, me, who)]
+                }),
+            );
+        }
+    }
+
     /// Things in the world that are pointed out on the picture.
     fn show_marks(&mut self, world: &World, side: u32, eye: &Spot, seconds: f32, page: &mut Page) {
         let above = self.board || world.view::<&Player>().any(|_| false);
@@ -425,7 +477,7 @@ impl LowlightView {
             let part = |at: f32| format!("{:.1}%", (at.clamp(-0.92, 0.92) * 0.5 + 0.5) * 100.0);
             [part(x), part(-y)]
         };
-        let mut points: Vec<[String; 4]> = Vec::new();
+        let mut points: Vec<[String; 5]> = Vec::new();
         let team = world.view::<&Team>().find(|(_, team)| team.side == side);
         if let Some((_, team)) = team
             && team.calls_until > world.tick
@@ -433,7 +485,15 @@ impl LowlightView {
         {
             let [x, y] = place(team.rally + DVec3::new(0.0, 1.2, 0.0));
             let far = team.rally.distance(eye.at);
-            points.push([x, y, "rally".to_owned(), format!("{far:.0} m")]);
+            points.push([x, y, "rally".to_owned(), format!("{far:.0} m"), String::new()]);
+        }
+        for call in self.screen.calls.shown(&PHRASES, self.screen.clock) {
+            if call.said.place != eye.place {
+                continue;
+            }
+            let [x, y] = place(call.said.at);
+            let far = call.said.at.distance(eye.at);
+            points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), call.phrase.says.clone()]);
         }
         page.list("pins", points);
         for blow in &mut self.screen.blows {

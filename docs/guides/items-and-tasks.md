@@ -103,6 +103,19 @@ if let Err(problem) = das_scenes::begin(world, &SCENES, "around", set, &[player]
 - The actors are the real ones, so whoever does not watch sees them walk. They walk through walls if the text says so: look at the scene once with `cargo das play`.
 - The browser knows what is near the player, and not what is near the camera. Set a scene where its audience is.
 
+## Calls instead of a chat
+
+`das_calls` lets players talk in set phrases and marks. Nobody can write anything of their own, so nothing has to be watched over, and everyone reads it in their own language. Lowlight's phrases are in `games/lowlight/shared/calls/lowlight.calls`:
+
+```text
+call 1 here "Look here" lasts 7 marks
+call 3 follow "Follow me" lasts 5
+```
+
+- **On the server:** give players a `Caller`, and pass each wish on with `das_calls::call`. You say who hears it, such as one side. `marks` is for calls about a point: find it with a ray from the eyes, as `say` in `games/lowlight/server/src/orders.rs` does, and do not believe the browser. `mute` stops somebody's calls for one player.
+- Nobody can flood the others: four calls at once, then one every two seconds.
+- **In the view:** put each `Said` that is announced on a `Board`. Its `shown` has what can be seen now. Add the phrases to your words files.
+
 ## Menus
 
 The browser sends what was chosen as one number of the input. See `Order` in `games/farreach/shared/src/tale.rs`. The server checks where the player stands and what they have.

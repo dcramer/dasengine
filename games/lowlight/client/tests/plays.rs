@@ -9,7 +9,7 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{Lowlight, Player, map};
+use lowlight_shared::{Lowlight, PHRASES, Player, map};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Everything that a player can read, in English.
@@ -18,6 +18,7 @@ fn all_texts(page: &Page) -> Vec<String> {
     let mut texts: Vec<String> = texts_of(html).into_iter().map(str::to_owned).collect();
     texts.extend(page.sayings().map(str::to_owned));
     texts.extend(LowlightView::actions().iter().map(|action| action.says.to_owned()));
+    texts.extend(PHRASES.all().iter().map(|phrase| phrase.says.clone()));
     texts.extend(map::ROOMS.iter().map(|room| room.name.to_owned()));
     // What the rules and the screen say. Each such text starts with a capital letter, and keys and bots' names are not here.
     let kinds = include_str!("../../shared/src/kinds.rs").split("const NAMES").next().unwrap_or_default();
@@ -37,6 +38,30 @@ fn everything_is_translated() {
         let missing = words.missing(texts.iter().map(String::as_str));
         assert!(missing.is_empty(), "words/lowlight.words has no {} for {missing:#?}", words.name);
     }
+}
+
+#[test]
+fn a_mark_is_seen_where_somebody_looks_and_words_are_read() {
+    let mut seat = Seat::new();
+    for _ in 0..240 {
+        seat.step();
+    }
+    seat.press("KeyV");
+    for _ in 0..40 {
+        seat.step();
+    }
+    let (calls, pins) = (seat.page.value("calls").to_owned(), seat.page.value("pins").to_owned());
+    assert!(calls.starts_with("You\tLook here"), "{calls}");
+    assert!(pins.contains("\there\t") && pins.contains(" m\tLook here"), "{pins}");
+    // The seventh on the list is about no place.
+    seat.press("KeyT");
+    seat.step();
+    seat.press("Digit7");
+    for _ in 0..40 {
+        seat.step();
+    }
+    assert_eq!(seat.page.value("calls"), "You\tThank you", "it takes the place of the last one");
+    assert!(!seat.page.value("pins").contains("Look here"));
 }
 
 struct Seat {

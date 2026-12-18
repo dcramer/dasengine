@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_calls.workspace = true
 das_client.workspace = true
 das_combat.workspace = true
 das_ears.workspace = true

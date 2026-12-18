@@ -1,12 +1,16 @@
 //! What players ask for: bodies, weapons, buildings and the overseer's seat.
 
-use crate::{builds, people, team};
+use crate::{builds, people, station, team};
 use das_combat::{Arms, Health, weapon};
 use das_entity::{Entity, World};
-use das_math::Vec3;
+use das_math::{DVec3, Vec3};
+use das_movement::{Legs, Walker, eyes};
 use das_net::announce_to;
+use das_physics::{Space, What, layer};
 use das_place::Spot;
-use lowlight_shared::{BROOD, Building, Note, Order, Player, Team, enemy, kinds, note, order, side_of};
+use lowlight_shared::{
+    BROOD, Building, Note, Order, PHRASES, Player, Team, enemy, kinds, note, order, side_of,
+};
 
 /// How close to a core or a heart its overseer must stand to take the seat.
 const SEAT: f32 = 7.0;
@@ -68,6 +72,12 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             people::switch(world, who, enemy(side));
             Some(note::DONE)
         }
+        order::MUTE => {
+            let muted = das_calls::is_muted(world, who, wanted.target);
+            das_calls::mute(world, who, wanted.target, !muted);
+            None
+        }
+        order if order > order::CALL => say(world, who, &player, order - order::CALL, wanted.point),
         order if order > order::PLACE => {
             if !player.oversees || !wanted.point.is_finite() {
                 return Some(note::NOT_HERE);
@@ -78,6 +88,41 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
         order if order > order::BECOME => Some(become_(world, who, &player, order - order::BECOME)),
         _ => None,
     }
+}
+
+/// How far away somebody can point at something, in metres.
+const POINTS: f32 = 90.0;
+
+/// Tells a call to their side. What it is about is what the server knows them to look at, and an enemy there is called one.
+fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: DVec3) -> Option<u32> {
+    let side = side_of(world, who);
+    let about = if player.oversees {
+        // They look at the map from above, and what they point at is only a point of the floor.
+        let inside = point.is_finite() && point.x.abs().max(point.z.abs()) <= f64::from(kinds::EDGE);
+        inside.then(|| Spot {
+            at: DVec3::new(point.x, 0.0, point.z),
+            place: station(world),
+            ..Spot::default()
+        })
+    } else {
+        let spot = *world.get::<Spot>(who)?;
+        let eye = eyes(&spot, world.get::<Walker>(who)?, world.get::<Legs>(who)?);
+        let way = eye.turn.forward() * POINTS;
+        let what = What::layers(layer::SOLID | layer::BODY).but(who);
+        world.refresh::<Space>();
+        let hit = world.derived_before::<Space>().and_then(|space| space.ray(world, &eye, way, what));
+        if hit.is_some_and(|hit| side_of(world, hit.entity) == enemy(side))
+            && PHRASES.number("here") == Ok(number)
+        {
+            number = PHRASES.number("enemy").ok()?;
+        }
+        hit.map(|hit| Spot { at: eye.at + (way * hit.part).wide(), ..eye })
+    };
+    let all = world.view::<&Player>();
+    let friends: Vec<Entity> =
+        all.map(|(other, _)| other).filter(|other| side_of(world, *other) == side).collect();
+    let said = das_calls::call(world, &PHRASES, who, number, about, friends, 60.0);
+    said.is_err().then_some(note::NOT_HERE)
 }
 
 fn buy(world: &mut World, who: Entity, player: &Player, number: u32) -> u32 {

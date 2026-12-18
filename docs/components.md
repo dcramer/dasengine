@@ -242,4 +242,4 @@ Start, update, watch and restart servers.
 
 - **Character:** present from the first game, because it is painful to add later.
 - **First:** quality levels chosen by a quick test, captions, text size, rebinding, colour choices. **Before outside players:** privacy, data deletion, age rules.
-- **Chat brings legal duties** in some countries. We get legal advice before adding it.
+- **Chat brings legal duties** in some countries. We get legal advice before adding it. Until then there are set phrases and marks (`das_calls`), which nobody can misuse to write something of their own.

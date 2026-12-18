@@ -62,8 +62,8 @@ impl Ring {
 
 /// The way of a sound around corners.
 pub struct Way {
-    /// Where it arrives from.
-    pub first: Vec3,
+    /// The first corner, seen from the ear.
+    pub first: DVec3,
     pub metres: f32,
     pub corners: u32,
 }
@@ -126,7 +126,7 @@ impl Openings {
         let long =
             |points: &[DVec3]| -> f64 { points.windows(2).map(|pair| pair[0].distance(pair[1])).sum() };
         let way = |points: &[DVec3]| Way {
-            first: (points[1] - ear.at).narrow().direction_or(Vec3::Z),
+            first: points[1],
             metres: long(points) as f32,
             corners: points.len() as u32 - 2,
         };

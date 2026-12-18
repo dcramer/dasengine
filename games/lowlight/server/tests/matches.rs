@@ -1,13 +1,18 @@
 //! Bots play whole matches against each other, without a network or a picture.
 
+use das_calls::Said;
 use das_combat::{Health, Side};
-use das_entity::World;
+use das_entity::{Entity, World};
 use das_game::new_world;
 use das_math::DVec3;
+use das_movement::Legs;
+use das_net::Announcement;
 use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
-use lowlight_shared::{BROOD, Building, Lowlight, Match, Player, Score, WARDENS, kinds, map, stage};
+use lowlight_shared::{
+    BROOD, Building, Lowlight, Match, Order, Player, Score, WARDENS, kinds, map, order, stage,
+};
 use std::time::Instant;
 
 const TICK: f32 = 1.0 / 60.0;
@@ -33,6 +38,26 @@ fn step_and(world: &mut World, then: impl FnOnce(&mut World)) {
     assert_eq!(world.forget_mail(), Vec::<String>::new());
     let tick = world.tick;
     world.forget_ended_before(tick.saturating_sub(60));
+}
+
+/// One side can talk without the other one knowing, and nobody can point at what they do not look at.
+#[test]
+fn only_the_own_side_hears_a_call() {
+    let mut world = station(4);
+    (0..600).for_each(|_| step(&mut world));
+    let who = world.view::<(&Player, &Legs, &Health)>().next().expect("somebody lives").0;
+    let side = world.get::<Side>(who).unwrap().number;
+    // A point that a browser made up.
+    let point = DVec3::new(4000.0, 0.0, 4000.0);
+    world.tell(Order { player: who, order: order::CALL + 1, target: Entity::NONE, point });
+    let mut heard = Vec::new();
+    step_and(&mut world, |world| heard = world.hear::<Announcement>());
+    let heard: Vec<_> = heard.iter().filter_map(|one| Some((one.only, one.is::<Said>(&world)?))).collect();
+    assert_eq!(heard.len(), 4, "everyone on this side");
+    for (hearer, said) in heard {
+        assert_eq!(world.get::<Side>(hearer).unwrap().number, side);
+        assert!(said.by == who && said.at.is_finite() && said.at.length() < 100.0, "{said:?}");
+    }
 }
 
 fn game(world: &World) -> Match {

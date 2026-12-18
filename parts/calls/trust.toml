@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "The marks in Apex Legends"
+measure = "calls that reach somebody who should not hear them, or that muted whoever gave them"
+target = "none"
+latest = "none (test)"
+
+[promises]
+repeatable = ["the_same_calls_are_heard_by_the_same_people"]
+correct = ["only_those_who_may_hear_it_do", "somebody_muted_is_not_heard_until_they_are_let_in_again", "nobody_floods_the_others", "a_new_call_takes_the_place_of_the_last_one"]
+survives_bad_input = ["strange_calls_are_not_passed_on"]
+explains_itself = ["calls_are_read_and_mistakes_explained"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"

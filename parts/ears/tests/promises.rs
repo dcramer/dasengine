@@ -145,3 +145,33 @@ fn a_sound_comes_from_the_doorway_it_comes_through() {
     let heard = ears.heard(&closed, Some(&space), &Spot::default(), DVec3::new(0.0, 0.0, -9.0), 1.0, SOLID);
     assert!(heard.dull > 0.5 && heard.at.unwrap().distance(Vec3::new(0.0, 0.0, -9.0)) < 0.01, "{heard:?}");
 }
+
+#[test]
+fn a_steady_sound_is_heard_as_any_other_and_follows() {
+    let mut world = flat();
+    let mut ears = Ears::default();
+    let _ = listen(&mut ears, &mut world, 120);
+    let space = world.derived::<Space>();
+    let eye = Spot::default();
+    let (corridor, second) = (DVec3::new(-1.5, 0.0, -5.4), DVec3::new(-2.6, 0.0, -10.0));
+    for (id, at) in [(1, DVec3::new(2.0, 0.0, 1.0)), (2, corridor), (3, second)] {
+        let once = ears.heard(&world, Some(&space), &eye, at, 0.8, SOLID);
+        for _ in 0..2 {
+            let steady = ears.steady(&world, Some(&space), &eye, (id, at), 0.8, SOLID);
+            assert_eq!(format!("{steady:?}"), format!("{once:?}"));
+        }
+    }
+    // A door closes: the same sound is behind a wall soon, though nothing else moved.
+    let at = DVec3::new(2.0, 0.0, 1.0);
+    let mut shut = self::world(&[(Vec3::new(1.0, 0.0, 0.5), Vec3::new(0.2, 20.0, 20.0))]);
+    let space = shut.derived::<Space>();
+    let mut heard = Vec::new();
+    for i in 120..140 {
+        let _ = ears.listen(&shut, &space, &eye, f64::from(i) / 60.0, SOLID);
+        heard.push(ears.steady(&shut, Some(&space), &eye, (1, at), 0.8, SOLID).dull);
+    }
+    assert!(heard[0] < 0.01 && heard[19] > 0.3, "{heard:?}");
+    // Whatever jumps is looked at again at once.
+    let jumped = ears.steady(&shut, Some(&space), &eye, (1, DVec3::new(-3.0, 0.0, 1.0)), 0.8, SOLID);
+    assert!(jumped.dull < 0.01 && jumped.at.unwrap().x < -2.9, "{jumped:?}");
+}

@@ -320,6 +320,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_calls"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_net",
+ "das_place",
+]
+
+[[package]]
 name = "das_cameras"
 version = "0.0.0"
 dependencies = [
@@ -1343,6 +1353,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lowlight_client"
 version = "0.0.0"
 dependencies = [
+ "das_calls",
  "das_client",
  "das_combat",
  "das_ears",
@@ -1366,6 +1377,7 @@ dependencies = [
 name = "lowlight_server"
 version = "0.0.0"
 dependencies = [
+ "das_calls",
  "das_combat",
  "das_entity",
  "das_game",
@@ -1384,6 +1396,7 @@ dependencies = [
 name = "lowlight_shared"
 version = "0.0.0"
 dependencies = [
+ "das_calls",
  "das_combat",
  "das_entity",
  "das_game",

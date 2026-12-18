@@ -93,12 +93,15 @@ pub fn meetings(
     let what = if is_place { what } else { what.but(who) };
     let mut own: Vec<Placed> = Vec::new();
     let near: Near;
+    let mut owners: Vec<Owner> = Vec::new();
     if is_place {
-        let reach = space.reach_of(who) as f32;
-        near = space.near(world, spot, reach + margin, what);
-        let inside = |thing: &Entity| owner(world, *thing, spot.place) == Owner::Loose(who);
-        let hull = space.near(world, spot, reach, What::layers(layer::SOLID));
-        own.extend(hull.things().iter().filter(|(thing, _)| inside(thing)).map(|(_, placed)| *placed));
+        near = space.near(world, spot, space.reach_of(who) as f32 + margin, what);
+        owners.extend(near.things().iter().map(|(thing, _)| owner(world, *thing, spot.place)));
+        let solid =
+            |thing| world.get::<Collider>(thing).is_none_or(|collider| collider.layers & layer::SOLID != 0);
+        let all = near.things().iter().zip(&owners);
+        let hull = all.filter(|((thing, _), owner)| **owner == Owner::Loose(who) && solid(*thing));
+        own.extend(hull.map(|((_, placed), _)| *placed));
     } else {
         let Some(placed) = world.get::<Collider>(who).map(|collider| Placed {
             form: das_physics::Form::of(collider),
@@ -111,8 +114,25 @@ pub fn meetings(
         own.push(placed);
     }
     let first = out.len();
-    for (thing, placed) in near.things() {
-        let owner = owner(world, *thing, spot.place);
+    // Most of what is around a large hull is far from all of its parts.
+    let whole = own.iter().fold(None, |whole: Option<(Vec3, Vec3)>, shape| {
+        let reach = shape.form.reach() + margin;
+        let reach = Vec3::new(reach, reach, reach);
+        let (low, high) = (shape.at - reach, shape.at + reach);
+        Some(whole.map_or((low, high), |(a, b)| (a.min(low), b.max(high))))
+    });
+    let far = |placed: &Placed| {
+        whole.is_none_or(|(low, high)| {
+            let off = placed.at - placed.at.max(low).min(high);
+            let reach = placed.form.reach();
+            off.length_squared() > reach * reach
+        })
+    };
+    for (index, (thing, placed)) in near.things().iter().enumerate() {
+        if far(placed) {
+            continue;
+        }
+        let owner = owners.get(index).copied().unwrap_or_else(|| owner(world, *thing, spot.place));
         let skip = match owner {
             Owner::Inside => true,
             Owner::Loose(other) => other == who || seen(other),
