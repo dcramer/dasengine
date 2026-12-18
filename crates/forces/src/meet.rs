@@ -155,10 +155,34 @@ pub fn meetings(
     for shape in &own {
         near.on_ground(shape, margin, |place, patch| {
             let owner = owner(world, place, spot.place);
-            let own_ground = matches!(owner, Owner::Loose(other) if other == who);
+            let own_ground = matches!(owner, Owner::Loose(other) if other == who || seen(other));
             if owner != Owner::Inside && !own_ground {
                 let round = shape.form.roundness();
                 out.push(Meeting { other: place, owner, patch, round, origin: near.origin() });
+            }
+        });
+    }
+    // A flying mountain has no shapes of its own, so whatever is around it is laid on its ground.
+    if is_place && near.has_ground(who) && !cfg!(fault = "land_flies_through_everything") {
+        for ((thing, placed), owner) in near.things().iter().zip(&owners) {
+            let skip = match *owner {
+                Owner::Inside => true,
+                Owner::Loose(other) => other == who || seen(other),
+                _ => false,
+            };
+            if !skip {
+                near.on_ground_of(who, placed, margin, |patch| {
+                    let round = placed.form.roundness();
+                    let (patch, origin) = (patch.flipped(), near.origin());
+                    out.push(Meeting { other: *thing, owner: *owner, patch, round, origin });
+                });
+            }
+        }
+        near.ground_on_ground(who, margin, |place, patch| {
+            let owner = owner(world, place, spot.place);
+            let known = matches!(owner, Owner::Loose(other) if other == who || seen(other));
+            if owner != Owner::Inside && !known {
+                out.push(Meeting { other: place, owner, patch, round: 0.0, origin: near.origin() });
             }
         });
     }

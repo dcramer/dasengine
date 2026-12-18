@@ -219,6 +219,72 @@ impl GroundHere {
         None
     }
 
+    /// Where this ground, which must be round, touches another: up to four points, and the way out for this one.
+    pub fn meet(&self, other: &Self, margin: f32, mut visit: impl FnMut(Patch)) {
+        /// Ways from the middle on which feelers begin, and how often each looks for a place that is closer.
+        const FEELERS: usize = 32;
+        const LOOKS: usize = 14;
+        let middle = self.frame.turn.inverse().turn((-self.start).narrow());
+        let reach = self.ground.reach() as f32;
+        let (far, up) = other.distance(middle);
+        if far > reach + margin {
+            return;
+        }
+        let mut found: Vec<(Vec3, f32, Vec3)> = Vec::new();
+        let (side, ahead) = {
+            let side = up.cross(if up.y.abs() < 0.9 { Vec3::Y } else { Vec3::X }).direction_or(Vec3::X);
+            (side, side.cross(up))
+        };
+        for i in 0..FEELERS {
+            // Spread evenly over the half that is towards the other one.
+            let down = 1.0 - (i as f32 + 0.5) / FEELERS as f32;
+            let (wide, around) = ((1.0 - down * down).max(0.0).sqrt(), i as f32 * 2.399_963);
+            let way = side * (cos(around) * wide) + ahead * (sin(around) * wide) - up * down;
+            // In from outside, down to our own surface.
+            let mut at = middle + way * reach;
+            // Nothing meets on this side. To ask our own ground here could mean working it out first.
+            if other.distance(at).0 > reach * 0.35 + margin {
+                continue;
+            }
+            for _ in 0..12 {
+                let left = self.distance(at).0;
+                at -= way * left.max(-1.0);
+                if left.abs() < 0.01 {
+                    break;
+                }
+            }
+            // Then along it to where the other one is closest.
+            let mut step = reach * 0.15;
+            let mut best = (other.distance(at), at);
+            for _ in 0..LOOKS {
+                let ((_, normal), at) = best;
+                let own = self.distance(at).1;
+                let along = normal - own * normal.dot(own);
+                let next = at - along.direction_or(Vec3::ZERO) * step;
+                let (left, own) = self.distance(next);
+                let next = next - own * left;
+                let seen = other.distance(next);
+                if seen.0 < best.0.0 && self.distance(next).0.abs() < 0.2 {
+                    best = (seen, next);
+                } else {
+                    step *= 0.5;
+                }
+            }
+            let ((apart, normal), at) = best;
+            if apart <= margin && self.distance(at).0.abs() < 0.2 {
+                found.push((at - normal * (apart * 0.5), apart, normal));
+            }
+        }
+        found.sort_by(|a, b| a.1.total_cmp(&b.1));
+        let mut held: Vec<Vec3> = Vec::new();
+        for (at, apart, normal) in found {
+            if held.len() < 4 && held.iter().all(|other| other.distance(at) > reach * 0.04) {
+                held.push(at);
+                visit(Patch::point(normal, at, apart));
+            }
+        }
+    }
+
     /// Where a shape rests on it: up to four points, each with its own way up.
     pub fn patches(&self, body: &Placed, margin: f32, mut visit: impl FnMut(Patch)) {
         let (far, up) = self.distance(body.at);

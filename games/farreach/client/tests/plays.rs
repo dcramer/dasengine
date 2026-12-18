@@ -657,7 +657,7 @@ fn every_scan_that_a_planet_names_is_in_the_pack() {
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.is_whole());
     let mut named = 0;
-    for recipe in [farreach_shared::CINDER, farreach_shared::MOSS] {
+    for recipe in [farreach_shared::CINDER, farreach_shared::MOSS, farreach_shared::DRIFTER] {
         let looks = das_ground_view::Looks::read(recipe).unwrap().1;
         for shape in looks.imports.values().flat_map(|import| &import.shapes) {
             assert!(pack.kind(shape).is_some(), "there is no {shape}, only {}", pack.names().join(", "));

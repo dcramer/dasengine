@@ -1205,10 +1205,13 @@ das_physics::Hit | struct Hit { pub entity: Entity, pub part: f32, pub normal: V
 das_physics::Near | struct Near { }
 das_physics::Near::gap | fn gap(&self, of: Entity, form: Form, turn: Quat, at: DVec3) -> Option<Gap>
 das_physics::Near::gaps | fn gaps(&self, form: Form, turn: Quat, at: DVec3, margin: f32) -> Vec<(Entity, Gap)>
+das_physics::Near::ground_on_ground | fn ground_on_ground(&self, place: Entity, margin: f32, mut visit: impl FnMut(Entity, Patch))
+das_physics::Near::has_ground | fn has_ground(&self, place: Entity) -> bool
 das_physics::Near::is_empty | fn is_empty(&self) -> bool
 das_physics::Near::is_free | fn is_free(&self, form: Form, turn: Quat, at: DVec3) -> bool
 das_physics::Near::nearest | fn nearest(&self, form: Form, turn: Quat, at: DVec3, margin: f32) -> Option<(Entity, Gap)>
 das_physics::Near::on_ground | fn on_ground(&self, body: &Placed, margin: f32, mut visit: impl FnMut(Entity, Patch))
+das_physics::Near::on_ground_of | fn on_ground_of(&self, place: Entity, body: &Placed, margin: f32, visit: impl FnMut(Patch))
 das_physics::Near::origin | fn origin(&self) -> DVec3
 das_physics::Near::slide | fn slide(&self, form: Form, turn: Quat, at: DVec3, velocity: Vec3, seconds: f32) -> Slid
 das_physics::Near::slide_ball | fn slide_ball(&self, radius: f32, at: DVec3, velocity: Vec3, seconds: f32) -> Slid
@@ -1216,6 +1219,7 @@ das_physics::Near::sweep | fn sweep(&self, form: Form, turn: Quat, at: DVec3, wa
 das_physics::Near::sweep_ground | fn sweep_ground(&self, body: &Placed, way: Vec3, margin: f32) -> Option<Touch>
 das_physics::Near::things | fn things(&self) -> &[(Entity, Placed)]
 das_physics::Patch | struct Patch { pub normal: Vec3 }
+das_physics::Patch::flipped | fn flipped(self) -> Self
 das_physics::Patch::points | fn points(&self) -> &[(Vec3, f32)]
 das_physics::Placed | struct Placed { pub form: Form, pub at: Vec3, pub turn: Quat }
 das_physics::Placed::furthest_point | fn furthest_point(&self, way: Vec3) -> Vec3

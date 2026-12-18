@@ -190,6 +190,8 @@ pub const FAR: f32 = 160.0;
 pub const CINDER: &str = include_str!("../ground/cinder.ground");
 /// The green one.
 pub const MOSS: &str = include_str!("../ground/moss.ground");
+/// The rock near the station that can be dug and pushed.
+pub const DRIFTER: &str = include_str!("../ground/drifter.ground");
 /// The shapes of the scans that lie about on both. `client/assets/README.md` says how to make it.
 pub const NATURE: &str = include_str!("../ground/nature.solids");
 
@@ -332,7 +334,7 @@ impl Game for Farreach {
         das_machines::register(world);
         das_rooms::register(world);
         das_ground::register(world);
-        world.set_derived(Scans::read(&[CINDER, MOSS], NATURE).unwrap_or_default());
+        world.set_derived(Scans::read(&[CINDER, MOSS, DRIFTER], NATURE).unwrap_or_default());
         das_weather::register(world);
         das_fire::register(world);
         das_herds::register(world);

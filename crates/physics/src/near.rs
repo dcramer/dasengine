@@ -47,6 +47,32 @@ impl Near {
         }
     }
 
+    /// Whether the ground of this place is close.
+    pub fn has_ground(&self, place: Entity) -> bool {
+        self.grounds.iter().any(|(entity, _)| *entity == place)
+    }
+
+    /// The same as [`Self::on_ground`] for the ground of one place only.
+    pub fn on_ground_of(&self, place: Entity, body: &Placed, margin: f32, visit: impl FnMut(Patch)) {
+        if let Some((_, ground)) = self.grounds.iter().find(|(entity, _)| *entity == place) {
+            ground.patches(body, margin, visit);
+        }
+    }
+
+    /// Calls `visit` where the round ground of a place, such as an asteroid, touches other ground, and whose that is. Each
+    /// patch pushes the ground of `place` out.
+    pub fn ground_on_ground(&self, place: Entity, margin: f32, mut visit: impl FnMut(Entity, Patch)) {
+        let Some((_, own)) = self.grounds.iter().find(|(entity, _)| *entity == place) else { return };
+        for (entity, other) in self.grounds.iter().filter(|(entity, _)| *entity != place) {
+            // Feelers go out from the smaller one.
+            if own.ground.reach() <= other.ground.reach() {
+                own.meet(other, margin, |patch| visit(*entity, patch));
+            } else {
+                other.meet(own, margin, |patch| visit(*entity, patch.flipped()));
+            }
+        }
+    }
+
     /// Where a moving shape first comes within `margin` of ground.
     pub fn sweep_ground(&self, body: &Placed, way: Vec3, margin: f32) -> Option<Touch> {
         let touches = self.grounds.iter().filter_map(|(_, ground)| ground.sweep(body, way, margin));

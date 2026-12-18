@@ -1,0 +1,20 @@
+// The drifter: a lump of rock and ore, 110 m across, that turns slowly near the station. Whoever hits it hard pushes it.
+radius 55
+seed 11
+kind 3
+diggable 25
+bend scale 70 height 26
+hills scale 30 height 9 rough 0.5
+hills scale 7 height 1.1 rough 0.55
+craters scale 34 height 7 share 0.6
+caves scale 20 height 2.4 depth 26 share 0.4 parts 60
+
+matter 1                                 // rock
+matter 5 below 1 60 share 0.22 parts 8   // ore
+
+look 1 color 0.40 0.37 0.35 rough 0.92 surface rock
+look 5 color 0.62 0.36 0.20 rough 0.45 surface rock
+
+grow 2 every 6 share 0.35 parts 30 slope 40 size 0.4 1.8 tall 0.32
+plant 2 stone color 0.40 0.37 0.35 surface rock
+import 2 boulder_small boulder_flat

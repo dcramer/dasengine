@@ -25,7 +25,7 @@ use das_place::{Extent, Inside, Place, Spot, move_places, seen_from};
 use das_server::{Account, Arrived, Rules, Visitor};
 use das_weather::Climate;
 use farreach_shared::{
-    CINDER, Crate, Farreach, Haul, MOSS, Noise, Pilot, Rock, Suit, Walked, Wreck, kinds, noise, tale,
+    CINDER, Crate, DRIFTER, Farreach, Haul, MOSS, Noise, Pilot, Rock, Suit, Walked, Wreck, kinds, noise, tale,
 };
 use std::collections::BTreeMap;
 
@@ -251,6 +251,28 @@ fn planet(world: &mut World, space: Entity, what: &Globe, light: Surroundings) -
     planet
 }
 
+/// Where the [`DRIFTER`] is at first.
+const DRIFTS: DVec3 = DVec3::new(-190.0, 30.0, -250.0);
+
+/// A large rock that turns, can be dug from every side, and gives way when something heavy hits it.
+fn drifter(world: &mut World, space: Entity, light: Surroundings) {
+    let recipe = Recipe::read(DRIFTER).unwrap_or_else(|problem| panic!("ground/drifter.ground: {problem}"));
+    let radius = recipe.land.radius;
+    let kilograms = radius * radius * radius * 11_000.0;
+    let round = kilograms * 0.4 * radius * radius;
+    let mass = Mass { kilograms, inertia: Vec3::new(round, round, round), drag: 0.0, ..Mass::default() };
+    // Its own small pull holds whoever walks on it.
+    let place = Place { pull: 1.8, radius, spin: Vec3::new(0.006, 0.02, 0.004), ..Place::default() };
+    let reach = Vec3::new(1.0, 1.0, 1.0) * (radius + 30.0);
+    let inside = Inside { low: -reach, high: reach, loose: true, ..Inside::default() };
+    let light = Surroundings { sun: Vec3::ZERO, ..light };
+    let spot = Spot { at: DRIFTS, place: space, ..Spot::default() };
+    let rock =
+        world.spawn((spot, place, mass, inside, Extent { radius: radius + 60.0 }, light, Everywhere {}));
+    recipe.put(world, rock);
+    das_ground::prepare(world);
+}
+
 /// The light of space: one sun, and next to nothing from everywhere else.
 fn outside() -> Surroundings {
     Surroundings {
@@ -299,6 +321,9 @@ fn rocks(world: &mut World, space: Entity, seed: u64) {
         let mass = Mass { kilograms: radius * radius * radius * 9000.0, drag: 0.0, ..Mass::default() };
         let collider = Collider { size, form: form::BALL, ..Collider::default() };
         let spot = Spot { at: at.wide(), turn, place: space };
+        if spot.at.distance(DRIFTS) < f64::from(radius) + 100.0 {
+            continue;
+        }
         let extent = Extent { radius };
         world.spawn((spot, collider, mass, Rock { radius, form: random.below(3) }, extent));
     }
@@ -348,6 +373,7 @@ impl Rules for FarreachRules {
         keeper::settle(world, station);
         crew::settle(world, station);
         rocks(world, space, if ember { 31 } else { 12 });
+        drifter(world, space, light);
         for what in if ember { &EMBER } else { &PLANETS } {
             planet(world, space, what, light);
         }

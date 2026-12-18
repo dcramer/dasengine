@@ -22,9 +22,9 @@ use das_render::{Body, Light, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
-    Boom, CINDER, Choice, Crate, Dug, FITTINGS, Farreach, Fitting, Haul, Input, Jump, MOSS, Noise, Note,
-    Pilot, REACH, Rock, Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here,
-    kinds, noise,
+    Boom, CINDER, Choice, Crate, DRIFTER, Dug, FITTINGS, Farreach, Fitting, Haul, Input, Jump, MOSS, Noise,
+    Note, Pilot, REACH, Rock, Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly,
+    is_here, kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
@@ -159,6 +159,7 @@ impl View for FarreachView {
         self.ground.use_pack(models.pack("nature"));
         self.ground.read_looks(CINDER)?;
         self.ground.read_looks(MOSS)?;
+        self.ground.read_looks(DRIFTER)?;
         page.load_clips("farreach");
         page.load_sounds(das_nature::SOUNDS)?;
         page.load_sounds(das_fire_view::SOUNDS)?;

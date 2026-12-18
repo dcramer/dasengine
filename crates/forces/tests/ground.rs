@@ -194,3 +194,42 @@ fn a_ship_enters_a_planet_and_leaves_it_as_if_there_were_no_border() {
         assert!(world.get::<Driven>(ship).unwrap().velocity.length() > 40.0);
     }
 }
+
+/// A round world of 20 m that has a mass, as an asteroid does.
+#[derive(Debug)]
+struct Globe;
+
+impl Ground for Globe {
+    fn distance(&self, at: DVec3) -> (f32, Vec3) {
+        (at.length() as f32 - 20.0, at.narrow().direction_or(Vec3::Y))
+    }
+    fn reach(&self) -> f64 {
+        20.0
+    }
+}
+
+#[test]
+fn a_heavy_land_stops_at_a_wall() {
+    let (mut world, room) = world(0.0);
+    let spot = |x: f64| Spot { at: DVec3::new(x, 60.0, 0.0), place: room, ..Spot::default() };
+    let mass = Mass {
+        kilograms: 1e7,
+        inertia: Vec3::new(1.6e9, 1.6e9, 1.6e9),
+        weight: 0.0,
+        drag: 0.0,
+        ..Mass::default()
+    };
+    let flies = Place { velocity: Vec3::new(12.0, 0.0, 0.0), ..Place::default() };
+    let (land, other) =
+        (world.spawn((spot(0.0), flies, mass)), world.spawn((spot(60.0), Place::default(), mass)));
+    let wall = Collider { size: Vec3::new(2.0, 80.0, 80.0), ..Collider::default() };
+    world.spawn((spot(110.0), wall));
+    let globe = || Arc::new(Globe) as Arc<dyn Ground>;
+    world.set_derived(Grounds(BTreeMap::from([(land, globe()), (other, globe())])));
+    ticks(&mut world, 900);
+    let at = |who| world.get::<Spot>(who).unwrap().at.x;
+    // The first pushes the second, and that one comes to rest at the wall.
+    println!("{} and {}", at(land), at(other));
+    assert!(at(other) - at(land) > 39.5, "{} and {}", at(land), at(other));
+    assert!((70.0..89.5).contains(&at(other)), "{}", at(other));
+}

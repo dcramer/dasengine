@@ -323,11 +323,16 @@ if !das_movement::ride(world, player, &wish, seconds) {
 
 A rule that puts a rider somewhere else calls `let_go` first. In Farreach, people who keep low are not noticed, so that they can get close.
 
+## Asteroids that can be dug
+
+Give a place both a recipe and a `Mass` with an `inertia`. Then it flies and turns as fast as you like, people stand on it and dig, and walls, ships, loose things and other asteroids push it as they would push anything else that heavy. See `drifter` in `games/farreach/server/src/lib.rs`: a rock near the station, with its own small `pull`. A `Place` without a `Mass` moves too, but nothing stops it.
+
 ## Limits today
 
 - Lakes and seas always stand as high as the recipe says, also below a dam that keeps a river from them. A river that runs into another one does not change that one. A lake is round with an uneven shore.
 - Behind a dam the water is about three metres wider on each side for each metre that it rose. The land hides what is too much, so in a very wide valley the edge can be seen. Where it runs over or around a dam, no water is drawn on the dam itself.
 - What people dig below the level of the sea stays dry until water finds a way in. Caves that the recipe makes are full of sea below its level: lay those that should be dry higher. The sea is only left out of the 64 nearest holes that go through its level, up to 600 m away.
 - Water runs into caves and tunnels down to 120 m below the open ground, through every gap of at least 25 cm. It does not push air away: a hall whose only way in is from below fills up all the same.
-- Land that can be dug cannot move through space quickly, as an asteroid would.
+- An asteroid that can be dug feels what hits it from outside. A ship that is inside its `Inside` box counts as standing on it, so it does not push it.
+- Land is at least 100 m across.
 - One world runs in one server program.

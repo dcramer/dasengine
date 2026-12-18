@@ -24,6 +24,11 @@ impl Patch {
         &self.points[..self.count]
     }
 
+    /// The same, seen from the other side.
+    pub fn flipped(self) -> Self {
+        Self { normal: -self.normal, ..self }
+    }
+
     /// One point halfway between two surfaces that are `apart` metres from each other.
     pub(crate) fn point(normal: Vec3, at: Vec3, apart: f32) -> Self {
         let mut points = [(Vec3::ZERO, 0.0); 4];
