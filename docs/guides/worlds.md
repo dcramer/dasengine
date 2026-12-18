@@ -20,7 +20,7 @@ let lift = world.spawn((
     Inside { low: Vec3::new(-1.5, 0.0, -1.5), high: Vec3::new(1.5, 3.0, 1.5), ..Inside::default() },
     Lift::default(),
 ));
-let steel = Shape { lines: 0.5, roughness: 0.4, ..paint(0.3, 0.42, 0.5) };
+let steel = Shape { roughness: 0.4, material: material::GRATE, ..paint(0.3, 0.42, 0.5) };
 solid(world, lift, [0.0, 0.1, 0.0], [3.0, 0.2, 3.0], steel);
 ```
 

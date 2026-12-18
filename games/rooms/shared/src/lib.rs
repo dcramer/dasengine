@@ -20,6 +20,11 @@ component! {
         buttons: u32 = 0,
     }
 
+    /// Somebody who walks about, and the colour of their coat.
+    pub struct Guest: nearby {
+        color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
+    }
+
     /// A scanned rock. People bump into the boxes that the import made for it.
     pub struct Rock: nearby {
         /// How many times as large as the scan.
@@ -47,6 +52,7 @@ impl Game for Rooms {
         das_physics::register(world);
         das_movement::register(world);
         world.register::<Rock>();
+        world.register::<Guest>();
     }
 
     /// Rocks are not sent box by box: both sides know the file.

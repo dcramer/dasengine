@@ -12,7 +12,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 | **Gallery** | A hall to look at things in: mirrors, metal from smooth to rough, lamps, every model made with Blender, hair that swings and an egg that gives way | `cargo das play gallery` |
 | **Valley** | Nature to look at and walk through: a meadow with grazing herds and a pack that hunts them, flocks of birds, a waterfall, a coast, a wood and mountains with snow, at every hour of the day. People see each other | `cargo das play valley` |
 | **Square** | An evening on the square of an old town with 250 people in coats and jackets, of four kinds with faces of their own, who stroll, look at things and make way for each other, chat and laugh, around a fountain with jets of water. 57 pictures a second in Chrome with nearly all of them in view, 6 to 9 ms on the graphics card (RTX 3080 Ti, 1584 by 805, one reading). `cargo das edit` changes how many they are | `cargo das play square` |
-| **Rooms** | Walk inside moving rooms, 500 bots | `cargo das play rooms` |
+| **Rooms** | A yard with people, a room that turns and a lift: walk inside of what moves, also with 500 bots | `cargo das play rooms` |
 | **Rounds** | What the first guide builds: Blank with a clock and a winner | `cargo das play rounds` |
 | **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it. With `like=valley` a new game begins as a copy of Valley | `cargo das play blank` |
 

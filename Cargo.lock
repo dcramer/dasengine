@@ -1941,6 +1941,7 @@ dependencies = [
  "das_cameras",
  "das_client",
  "das_entity",
+ "das_figures",
  "das_game",
  "das_math",
  "das_movement",

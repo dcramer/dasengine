@@ -7,3 +7,5 @@
 cargo das import games/rooms/client/assets/yard.pack solid=games/rooms/shared/yard.solids boxes=40 most=12000 \
   rock=boulder_01/model.gltf
 ```
+
+`folk.pack` is that of Square, made by `games/square/client/art/folk.py`.

@@ -1,13 +1,15 @@
 //! What Rooms looks like and how it is controlled.
 
 use das_cameras::Follow;
-use das_client::{Action, Camera, Controls, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::Vec3;
+use das_figures::{Act, Build, Figures, Now};
+use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
+use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Item, Pack, Scene};
-use rooms_shared::{Input, Rock, Rooms, button};
+use das_render::{Body, Pack, Scene};
+use rooms_shared::{Guest, Input, Rock, Rooms, button};
 
 /// What the player can do. They can choose other keys.
 const ACTIONS: &[Action] = &[
@@ -30,6 +32,9 @@ pub struct RoomsView {
     follow: Follow,
     from_behind: bool,
     shown_at: f64,
+    seconds: f32,
+    folk: Option<(Vec<Loaded>, Build)>,
+    figures: Figures,
 }
 
 impl RoomsView {
@@ -38,6 +43,31 @@ impl RoomsView {
         let body = session.shown(me, now)?;
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
         Some(eyes_after(&body, &walker, &legs, self.left, self.up))
+    }
+
+    /// Everybody walks on what is under them, also in a room that turns.
+    fn people(&mut self, session: &Session<Rooms>, eye: &Spot, now: f64, scene: &mut Scene) {
+        let Some((kinds, build)) = &self.folk else { return };
+        let world = &session.world;
+        let space = world.derived_before::<Space>();
+        for (who, guest, at, turn) in session.seen::<Guest>(eye, now) {
+            let Some(spot) = session.shown(who, now) else { continue };
+            let ground = |from: DVec3, to: DVec3| {
+                let start = Spot { at: from, place: spot.place, turn: Quat::NONE };
+                let way = (to - from).narrow();
+                let hit = space.as_ref()?.ray(world, &start, way, What::layers(layer::SOLID).but(who))?;
+                Some((from + (way * hit.part).wide(), hit.normal))
+            };
+            let walker = world.get_or_default::<Walker>(who);
+            let does = Now { spot, walker, act: Act::Free };
+            let bones = self.figures.show(build, who, &does, self.seconds, ground);
+            let turn = turn * spot.turn.inverse() * self.figures.turn(who).unwrap_or(spot.turn);
+            // Your own is only in mirrors and shadows, unless you look from behind.
+            let hidden = who == session.me && !self.from_behind;
+            let body = Body { id: who.to_bits(), at, turn, tint: guest.color, hidden, ..Body::default() };
+            kinds[(who.to_bits() % 4) as usize].show(scene, body, bones);
+        }
+        self.figures.forget(self.seconds);
     }
 }
 
@@ -50,6 +80,14 @@ impl View for RoomsView {
 
     fn start(&mut self, models: &mut Models, _: &mut Page) -> Result<(), String> {
         self.yard = models.pack("yard");
+        let (pack, mut kinds) = (models.pack("folk"), Vec::new());
+        for name in ["coat", "jacket", "scarf", "lady"] {
+            let mut body = models.add(include_str!("../../../square/client/models/folk.model"))?;
+            body.wear(&pack, name);
+            kinds.push(body);
+        }
+        let build = Build::new(&kinds[0].model)?;
+        self.folk = Some((kinds, build));
         Ok(())
     }
 
@@ -89,24 +127,13 @@ impl View for RoomsView {
     }
 
     fn show(&mut self, session: &Session<Rooms>, now: f64, scene: &mut Scene, _: &mut Page) {
-        // A visor, so that you can see which way others face.
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
         if let Some(eyes) = self.eyes(session, now) {
             let seconds = (now - std::mem::replace(&mut self.shown_at, now)) as f32;
             self.follow.step(&session.world, &eyes, session.me, seconds);
+            self.seconds = seconds.clamp(0.0, 0.1);
         }
-        let visors =
-            session.seen::<Walker>(&eye, now).filter(|(who, ..)| self.from_behind || *who != session.me);
-        scene.items.extend(visors.map(|(who, _, at, turn)| Item {
-            id: who.to_bits() ^ 1 << 63,
-            at: at + turn.turn(Vec3::new(0.0, Legs::default().eyes - 0.05, -0.24)),
-            turn,
-            size: Vec3::new(0.46, 0.18, 0.3),
-            rounding: 0.08,
-            color: Vec3::new(0.05, 0.06, 0.08),
-            roughness: 0.12,
-            ..Item::default()
-        }));
+        self.people(session, &eye, now, scene);
         // It arrives while people play already.
         let rocks = session.seen::<Rock>(&eye, now).filter_map(|(id, rock, at, turn)| {
             let mesh = self.yard.mesh("rock", at.length() / rock.size)?;

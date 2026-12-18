@@ -1,13 +1,13 @@
 //! What is true in Rooms.
 
 use das_entity::{Entity, World, component};
-use das_game::{Lamp, Shape};
+use das_game::{Lamp, Shape, material};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker, Wish, walk};
 use das_physics::{Collider, form, layer};
 use das_place::{Inside, Place, Spot, move_places, offset};
 use das_server::{Account, Rules};
-use rooms_shared::{Rock, Rooms};
+use rooms_shared::{Guest, Rock, Rooms};
 
 component! {
     /// Wanders about.
@@ -51,13 +51,13 @@ pub fn someone(world: &mut World, place: Entity, at: DVec3, color: Vec3) -> Enti
     let legs = Legs::default();
     let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
     let middle = Vec3::new(0.0, legs.height / 2.0, 0.0);
-    let shape = Shape { size, middle, rounding: legs.radius, color, roughness: 0.5, ..Shape::default() };
     let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
-    world.spawn((Spot { at, place, ..Spot::default() }, Walker::default(), legs, body, shape))
+    world.spawn((Spot { at, place, ..Spot::default() }, Walker::default(), legs, body, Guest { color }))
 }
 
+/// Of a coat.
 fn color(random: &mut Random) -> Vec3 {
-    let third = [random.between(0.7, 0.95), random.between(0.3, 0.6), random.between(0.15, 0.35)];
+    let third = [random.between(0.4, 0.8), random.between(0.25, 0.5), random.between(0.15, 0.3)];
     let turn = random.below(6) as usize;
     let pick = |i: usize| if turn < 3 { third[(i + turn) % 3] } else { third[(8 - i - turn) % 3] };
     Vec3::new(pick(0), pick(1), pick(2))
@@ -69,16 +69,16 @@ impl Rules for RoomsRules {
     fn start(world: &mut World) {
         let earth = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };
         let yard = world.spawn((Spot { at: DVec3::new(FAR, 0.0, 0.0), ..Spot::default() }, earth, Start {}));
-        let concrete = Shape { lines: 1.0, roughness: 0.85, ..paint(0.52, 0.53, 0.55) };
-        solid(world, yard, [0.0, -0.5, 0.0], [60.0, 1.0, 60.0], concrete);
+        let paving = Shape { roughness: 0.7, material: material::PAVING, ..paint(0.52, 0.51, 0.49) };
+        solid(world, yard, [0.0, -0.5, 0.0], [60.0, 1.0, 60.0], paving);
         for side in [-1.0, 1.0] {
-            let edge = Shape { roughness: 0.7, ..paint(0.75, 0.33, 0.16) };
+            let edge = Shape { roughness: 0.8, material: material::BRICK, ..paint(0.62, 0.33, 0.24) };
             solid(world, yard, [side * 30.0, 0.6, 0.0], [0.4, 1.2, 60.4], edge);
             solid(world, yard, [0.0, 0.6, side * 30.0], [60.4, 1.2, 0.4], edge);
         }
         for i in 0..6 {
             let i = i as f32;
-            let wood = Shape { rounding: 0.05, ..paint(0.62, 0.47, 0.30) };
+            let wood = Shape { rounding: 0.05, material: material::WOOD, ..paint(0.62, 0.47, 0.30) };
             solid(world, yard, [-12.0 + i * 1.3, 0.15 + i * 0.15, 12.0], [1.3, 0.3 + i * 0.3, 3.0], wood);
         }
         let mut random = Random::new(4);
@@ -86,7 +86,8 @@ impl Rules for RoomsRules {
             let size = random.between(0.8, 2.2);
             let (x, z) = (random.between(-26.0, 26.0), random.between(14.0, 27.0));
             let x = if x.abs() < 10.0 { x + 14.0 } else { x }; // Not where the room turns.
-            let steel = Shape { rounding: 0.04, roughness: 0.4, ..paint(0.3, 0.42, 0.5) };
+            let steel =
+                Shape { rounding: 0.04, roughness: 0.5, material: material::PLATES, ..paint(0.3, 0.42, 0.5) };
             solid(world, yard, [x, size / 2.0, z * if x > 0.0 { 1.0 } else { -1.0 }], [size; 3], steel);
         }
 
@@ -100,18 +101,18 @@ impl Rules for RoomsRules {
             Place { spin: Vec3::new(0.0, TURNING, 0.0), ..earth },
             Inside { low: Vec3::new(-5.0, -0.2, -5.0), high: Vec3::new(5.0, 4.6, 5.0), ..Inside::default() },
         ));
-        let tiles = Shape { lines: 0.5, roughness: 0.3, ..paint(0.82, 0.80, 0.74) };
-        solid(world, room, [0.0, 0.1, 0.0], [10.0, 0.2, 10.0], tiles);
+        let boards = Shape { roughness: 0.5, material: material::WOOD, ..paint(0.55, 0.42, 0.28) };
+        solid(world, room, [0.0, 0.1, 0.0], [10.0, 0.2, 10.0], boards);
         solid(
             world,
             room,
             [0.0, 4.4, 0.0],
             [10.0, 0.3, 10.0],
-            Shape { roughness: 0.7, ..paint(0.85, 0.85, 0.88) },
+            Shape { roughness: 0.8, material: material::CONCRETE, ..paint(0.80, 0.80, 0.82) },
         );
         for (x, z) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             // Two walls to each corner, which leaves a wide door in the middle of every side.
-            let wall = Shape { roughness: 0.8, ..paint(0.18, 0.42, 0.45) };
+            let wall = Shape { roughness: 0.8, material: material::CONCRETE, ..paint(0.18, 0.42, 0.45) };
             solid(world, room, [x * 3.6, 2.2, z * 4.9], [2.8, 4.1, 0.2], wall);
             solid(world, room, [x * 4.9, 2.2, z * 3.6], [0.2, 4.1, 2.8], wall);
         }
@@ -120,7 +121,7 @@ impl Rules for RoomsRules {
             room,
             [0.0, 0.6, 0.0],
             [1.2, 0.8, 1.2],
-            Shape { rounding: 0.1, ..paint(0.75, 0.6, 0.35) },
+            Shape { rounding: 0.1, material: material::WOOD, ..paint(0.62, 0.47, 0.30) },
         );
         let lamp = Lamp { color: Vec3::new(1.0, 0.75, 0.45), strength: 9.0, reach: 9.0, ..Lamp::default() };
         let bulb = Shape { size: Vec3::new(0.4, 0.4, 0.4), rounding: 0.2, glow: 6.0, ..paint(1.0, 0.8, 0.5) };
@@ -159,7 +160,7 @@ fn lift(world: &mut World, yard: Entity, earth: Place) {
         Inside { low: Vec3::new(-1.5, 0.0, -1.5), high: Vec3::new(1.5, 3.0, 1.5), ..Inside::default() },
         Lift::default(),
     ));
-    let steel = Shape { lines: 0.5, roughness: 0.4, ..paint(0.3, 0.42, 0.5) };
+    let steel = Shape { roughness: 0.4, material: material::GRATE, ..paint(0.3, 0.42, 0.5) };
     solid(world, lift, [0.0, 0.1, 0.0], [3.0, 0.2, 3.0], steel);
 }
 
