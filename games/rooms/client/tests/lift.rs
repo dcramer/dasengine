@@ -84,3 +84,34 @@ fn a_lift_does_not_come_down_on_anybody() {
     }
     assert!(turned, "it never came near");
 }
+
+#[test]
+fn steps_sound_like_what_is_underfoot() {
+    let mut game = start(1);
+    // Everything that was heard while they walk for a second and a half, from a place in the yard.
+    let mut walk = |from: DVec3| {
+        let me = game.seats[0].session.me;
+        let mut spot = *game.host.world.get::<Spot>(me).unwrap();
+        let room =
+            game.host.world.view::<(&Place, &Spot)>().find(|(_, (place, _))| place.spin.length() > 0.0);
+        let (room, yard) = room.map(|(who, (_, spot))| (who, spot.place)).unwrap();
+        // In the room positions count from its middle.
+        (spot.place, spot.at) = if from.y > 0.1 { (room, from) } else { (yard, from) };
+        game.host.world.insert(me, spot);
+        game.steps(30);
+        game.seats[0].page.heard();
+        game.seats[0].hold(&["KeyW"]);
+        game.steps(90);
+        game.seats[0].hold(&[]);
+        game.seats[0].page.heard()
+    };
+    let yard = walk(DVec3::new(-8.0, 0.0, 6.0));
+    let room = walk(DVec3::new(2.5, 0.2, 3.0));
+    println!("in the yard {yard:?}\nin the room {room:?}");
+    assert!(yard.contains_key("step_stone") && !yard.contains_key("step_wood"));
+    assert!(room.contains_key("step_wood") && !room.contains_key("step_stone"));
+    let loud =
+        |heard: &std::collections::BTreeMap<String, f32>, name| heard.get(name).copied().unwrap_or(0.0);
+    assert!(loud(&room, "turns") > loud(&yard, "turns"), "its motor is under the floor");
+    assert!(loud(&yard, "wind") > loud(&room, "wind"), "walls keep the wind out");
+}

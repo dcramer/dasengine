@@ -265,6 +265,8 @@ Then play what is in the world with `ears.heard(world, space, eye, at, loud, sol
 
 Loud sounds push quiet ones back by themselves: for about a second after a shot at the ear, the hum of a room and the music are softer, but never below a third of themselves. So give each sound the loudness it has in life, and do not turn quiet ones up to be heard in a fight.
 
+To let steps sound like the floor, ask with a ray what is under the foot, and take the sound from its material, as `people` in `games/rooms/client/src/lib.rs` does.
+
 A room sounds real when what hangs in it sounds. `noises` in `games/lowlight/client/src/rooms.rs` lets the nearest duct, pipe and lamp be heard, and the hull now and then.
 
 ### Outdoors

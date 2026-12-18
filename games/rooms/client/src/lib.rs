@@ -1,13 +1,15 @@
 //! What Rooms looks like and how it is controlled.
 
 use das_cameras::Follow;
-use das_client::{Action, Camera, Controls, Loaded, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
+use das_ears::Ears;
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
+use das_game::{Shape, material};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
-use das_place::Spot;
+use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Pack, Scene};
 use rooms_shared::{Guest, Input, Rock, Rooms, button};
 
@@ -35,7 +37,14 @@ pub struct RoomsView {
     seconds: f32,
     folk: Option<(Vec<Loaded>, Build)>,
     figures: Figures,
+    ears: Ears,
+    /// Where feet came down in this picture, how loud, and on what.
+    steps: Vec<(Spot, f32, &'static str)>,
 }
+
+/// Nobody hears steps from further away, in metres.
+const STEPS: f32 = 25.0;
+const WIND: u32 = 1;
 
 impl RoomsView {
     fn eyes(&self, session: &Session<Rooms>, now: f64) -> Option<Spot> {
@@ -61,6 +70,18 @@ impl RoomsView {
             let walker = world.get_or_default::<Walker>(who);
             let does = Now { spot, walker, act: Act::Free };
             let bones = self.figures.show(build, who, &does, self.seconds, ground);
+            if at.length() < STEPS {
+                let loud = 0.2 + 0.09 * walker.velocity.length();
+                for foot in self.figures.steps(who) {
+                    let below =
+                        Spot { at: foot + (Vec3::Y * 0.3).wide(), place: spot.place, turn: Quat::NONE };
+                    let on = space.as_ref().and_then(|space| {
+                        space.ray(world, &below, Vec3::Y * -0.8, What::layers(layer::SOLID).but(who))
+                    });
+                    let made_of = on.and_then(|on| world.get::<Shape>(on.entity)).map(|shape| shape.material);
+                    self.steps.push((below, loud, step_on(made_of)));
+                }
+            }
             let turn = turn * spot.turn.inverse() * self.figures.turn(who).unwrap_or(spot.turn);
             // Your own is only in mirrors and shadows, unless you look from behind.
             let hidden = who == session.me && !self.from_behind;
@@ -68,6 +89,48 @@ impl RoomsView {
             kinds[(who.to_bits() % 4) as usize].show(scene, body, bones);
         }
         self.figures.forget(self.seconds);
+    }
+
+    /// Steps, wind, and the motor of everything that turns or rises.
+    fn hear(&mut self, session: &Session<Rooms>, eye: &Spot, now: f64, page: &mut Page) {
+        let world = &session.world;
+        let space = world.derived_before::<Space>();
+        let solid = What::layers(layer::SOLID);
+        let mut open = 1.0;
+        if let Some(space) = &space {
+            let room = self.ears.listen(world, space, eye, now, solid);
+            open = room.open;
+            page.room(room);
+        }
+        let from = |spot: &Spot, loud: f32| {
+            let at = seen_from(world, spot, eye.place).0;
+            self.ears.heard(world, space.as_deref(), eye, at, loud, solid)
+        };
+        for (spot, loud, name) in &self.steps {
+            page.play(name, from(spot, *loud));
+        }
+        self.steps.clear();
+        page.keep_playing(WIND, "wind", Heard { loud: 0.25 + 0.75 * open, ..Heard::default() });
+        for (who, (place, spot)) in world.view::<(&Place, &Spot)>() {
+            // Under its floor.
+            let below = Spot { at: DVec3::new(0.0, 0.3, 0.0), place: who, turn: Quat::NONE };
+            let id = 1 << 28 | who.to_bits() as u32;
+            if place.spin.length() > 0.01 {
+                page.keep_playing(id, "turns", from(&below, 0.8));
+            } else if place.velocity.length() > 0.01 && !spot.place.is_none() {
+                let pitch = if place.velocity.y > 0.0 { 1.0 } else { 0.86 };
+                page.keep_playing(id, "lifts", Heard { pitch, ..from(&below, 0.7) });
+            }
+        }
+    }
+}
+
+/// The sound of a step on what something is made of.
+fn step_on(made_of: Option<u32>) -> &'static str {
+    match made_of {
+        Some(material::WOOD) => "step_wood",
+        Some(material::PLATES | material::GRATE) => "step_steel",
+        _ => "step_stone",
     }
 }
 
@@ -78,8 +141,10 @@ impl View for RoomsView {
         ACTIONS
     }
 
-    fn start(&mut self, models: &mut Models, _: &mut Page) -> Result<(), String> {
+    fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.yard = models.pack("yard");
+        page.load_clips("rooms");
+        page.load_sounds(include_str!("../sounds/rooms.sounds"))?;
         let (pack, mut kinds) = (models.pack("folk"), Vec::new());
         for name in ["coat", "jacket", "scarf", "lady"] {
             let mut body = models.add(include_str!("../../../square/client/models/folk.model"))?;
@@ -126,7 +191,7 @@ impl View for RoomsView {
         self.from_behind
     }
 
-    fn show(&mut self, session: &Session<Rooms>, now: f64, scene: &mut Scene, _: &mut Page) {
+    fn show(&mut self, session: &Session<Rooms>, now: f64, scene: &mut Scene, page: &mut Page) {
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
         if let Some(eyes) = self.eyes(session, now) {
             let seconds = (now - std::mem::replace(&mut self.shown_at, now)) as f32;
@@ -134,6 +199,7 @@ impl View for RoomsView {
             self.seconds = seconds.clamp(0.0, 0.1);
         }
         self.people(session, &eye, now, scene);
+        self.hear(session, &eye, now, page);
         // It arrives while people play already.
         let rocks = session.seen::<Rock>(&eye, now).filter_map(|(id, rock, at, turn)| {
             let mesh = self.yard.mesh("rock", at.length() / rock.size)?;

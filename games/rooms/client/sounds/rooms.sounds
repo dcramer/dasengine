@@ -1,0 +1,33 @@
+# A yard on a quiet day. The steps come from the recordings of Lowlight.
+
+sound step_stone vary 0.08
+recorded step loud 0.5
+struck for 0.08 loud 0.06 stuff stone size 0.2 hard 0.35
+
+# Boards with nothing under them.
+sound step_wood vary 0.09
+recorded step loud 0.32 speed 0.92 low 3200
+struck for 0.22 loud 0.30 stuff wood size 0.55 hard 0.22
+struck for 0.12 loud 0.10 stuff wood size 0.22 hard 0.4
+
+sound step_steel vary 0.08
+recorded step loud 0.30
+struck for 0.45 loud 0.16 stuff sheet size 0.5 hard 0.35
+struck for 0.20 loud 0.07 stuff steel size 0.18 hard 0.5
+
+# What turns the room, and what lifts the lift.
+sound turns loop
+says A room turns
+tone for 6 loud 0.10 from 46 shape saw low 240 drive 1.8 wobble 4 0.01
+tone for 6 loud 0.03 from 138 shape saw low 700 wobble 7 0.01
+scrape for 6 loud 0.10 stuff concrete size 1.4 hard 0.25 rough 0.35 low 900
+
+sound lifts loop
+says A lift runs
+tone for 5 loud 0.12 from 92 shape saw low 620 drive 1.6 wobble 8 0.008
+tone for 5 loud 0.05 from 276 shape saw low 1300 wobble 11 0.006
+air for 5 loud 0.05 from 700 rough 0.2
+
+sound wind loop
+air for 12 loud 0.10 from 240 rough 0.75
+air for 12 loud 0.03 from 900 rough 0.6
