@@ -10,7 +10,8 @@ use das_paths::{follow, go, look_at, stop};
 use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Input, Lowlight, Order, Player, Team, WARDENS, Well, button, enemy, kinds, map, side_of,
+    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Team, WARDENS, Well, button, enemy, kinds, map,
+    order, side_of,
 };
 
 use std::collections::BTreeMap;
@@ -41,7 +42,8 @@ component! {
         dodge: f32 = 1.0,
         /// When it first saw who it fights.
         foe_since: u32 = 0,
-        spare: u32 = 0,
+        /// When it last asked its side for help.
+        asked_at: u32 = 0,
     }
 }
 
@@ -53,12 +55,27 @@ fn called(world: &World, who: Entity) -> String {
     format!("{} {who}", name.unwrap_or("something"))
 }
 
+/// A bot asks for help again after so many ticks.
+const ASKS: u32 = 1800;
+
 /// Someone is hurt, and turns round to see who did it.
 pub fn notice(world: &mut World, who: Entity, by: Entity) {
     let tick = world.tick;
     if let Some(mut bot) = world.get_mut::<Bot>(who) {
         (bot.hurt_at, bot.hurt_by) = (tick, by);
     }
+}
+
+/// Whoever was just hurt badly asks their side for help.
+fn ask(world: &World, who: Entity, bot: &mut Bot) -> Option<Order> {
+    let health = world.get::<Health>(who)?;
+    let just = bot.hurt_at > 0 && world.tick < bot.hurt_at + 60;
+    if !just || health.now > health.most * 0.35 || world.tick < bot.asked_at + ASKS {
+        return None;
+    }
+    bot.asked_at = world.tick;
+    let order = order::CALL + PHRASES.number("help").ok()?;
+    Some(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO })
 }
 
 fn middle(world: &World, who: Entity) -> Option<DVec3> {
@@ -194,6 +211,7 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
     }
     // Better bodies and guns, as soon as it can pay.
     let order = spend(world, who, side, bot.foe == Entity::NONE, random);
+    let order = order.or_else(|| ask(world, who, &mut bot));
     Some((bot, order))
 }
 

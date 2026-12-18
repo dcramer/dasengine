@@ -92,8 +92,10 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
 
 /// How far away somebody can point at something, in metres.
 const POINTS: f32 = 90.0;
+/// A call reaches the overseer and this many of the nearest. If hundreds heard each one, nobody could listen.
+const HEARERS: usize = 16;
 
-/// Tells a call to their side. What it is about is what the server knows them to look at, and an enemy there is called one.
+/// Tells a call to those of their side who are near. What it is about is what the server knows them to look at, and an enemy there is called one.
 fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: DVec3) -> Option<u32> {
     let side = side_of(world, who);
     let about = if player.oversees {
@@ -118,9 +120,13 @@ fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: 
         }
         hit.map(|hit| Spot { at: eye.at + (way * hit.part).wide(), ..eye })
     };
-    let all = world.view::<&Player>();
-    let friends: Vec<Entity> =
-        all.map(|(other, _)| other).filter(|other| side_of(world, *other) == side).collect();
+    let from = world.get::<Spot>(who)?.at;
+    let friends = world.view::<(&Player, &Spot)>().filter(|(other, _)| side_of(world, *other) == side);
+    let (above, below): (Vec<_>, Vec<_>) = friends.partition(|(_, (player, _))| player.oversees);
+    let mut below: Vec<_> = below.iter().map(|(other, (_, spot))| (spot.at.distance(from), *other)).collect();
+    below.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    let near = below.iter().take(HEARERS).map(|(_, other)| *other);
+    let friends: Vec<Entity> = above.iter().map(|(other, _)| *other).chain(near).collect();
     let said = das_calls::call(world, &PHRASES, who, number, about, friends, 60.0);
     said.is_err().then_some(note::NOT_HERE)
 }

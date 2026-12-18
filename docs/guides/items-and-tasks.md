@@ -112,7 +112,7 @@ call 1 here "Look here" lasts 7 marks
 call 3 follow "Follow me" lasts 5
 ```
 
-- **On the server:** give players a `Caller`, and pass each wish on with `das_calls::call`. You say who hears it, such as one side. `marks` is for calls about a point: find it with a ray from the eyes, as `say` in `games/lowlight/server/src/orders.rs` does, and do not believe the browser. `mute` stops somebody's calls for one player.
+- **On the server:** give players a `Caller`, and pass each wish on with `das_calls::call`. You say who hears it, such as one side. In a large match take only those who are near: Lowlight tells the overseer and the 16 nearest. `marks` is for calls about a point: find it with a ray from the eyes, as `say` in `games/lowlight/server/src/orders.rs` does, and do not believe the browser. `mute` stops somebody's calls for one player.
 - Nobody can flood the others: four calls at once, then one every two seconds.
 - **In the view:** put each `Said` that is announced on a `Board`. Its `shown` has what can be seen now. Add the phrases to your words files.
 

@@ -60,6 +60,23 @@ fn only_the_own_side_hears_a_call() {
     }
 }
 
+/// In a match of hundreds nobody could listen to everybody. And whoever is hurt badly asks for help, also a bot.
+#[test]
+fn a_hurt_bot_asks_those_who_are_near() {
+    let mut world = station(30);
+    let mut calls = std::collections::BTreeMap::<(u32, Entity), usize>::new();
+    for _ in 0..60 * 90 {
+        step_and(&mut world, |world| {
+            for one in world.hear::<Announcement>().iter().filter_map(|one| one.is::<Said>(world)) {
+                *calls.entry((world.tick, one.by)).or_default() += 1;
+            }
+        });
+    }
+    println!("{} calls in a minute and a half", calls.len());
+    assert!((3..200).contains(&calls.len()), "{} calls", calls.len());
+    assert!(calls.values().all(|hearers| (1..=18).contains(hearers)), "{calls:?}");
+}
+
 fn game(world: &World) -> Match {
     world.get_or_default(world.only::<Match>().unwrap())
 }
