@@ -317,8 +317,8 @@ pub const FLYERS: Birds = Birds {
 
 /// The ground that they sit on. Grass is never under water.
 pub fn roosts(land: &Shell, at: DVec3) -> Option<(DVec3, Vec3)> {
-    let ground = land.first_surface(at);
-    (land.matter_at(ground) == GRASS).then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
+    let (ground, matter) = land.field().ground_at(at);
+    (matter == GRASS).then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
 }
 
 pub struct Farreach;

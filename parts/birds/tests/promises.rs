@@ -17,10 +17,31 @@ fn sky(now: f64) -> Sky {
     Sky { place: 3, eye: DVec3::new(10.0, 5.0, -20.0), now, seconds: TICK, sleep: 0.0 }
 }
 
-/// Looks at them 60 times a second from one time to another.
+/// Looks at them 60 times a second from one time to another, once all are there.
 fn watch(flocks: &mut Flocks, from: f64, to: f64) -> Vec<Vec<Bird>> {
+    (0..300).for_each(|_| _ = flocks.show(&EVERYWHERE, &Sky { seconds: 0.0, ..sky(from) }, hills));
     let count = ((to - from) * 60.0) as u32;
     (0..=count).map(|i| flocks.show(&EVERYWHERE, &sky(from + f64::from(i) / 60.0), hills)).collect()
+}
+
+#[test]
+fn whoever_arrives_does_not_wait_for_the_birds() {
+    let asked = std::cell::Cell::new(0);
+    let ground = |at: DVec3| {
+        asked.set(asked.get() + 1);
+        hills(at)
+    };
+    let (mut flocks, mut most, mut counts) = (Flocks::default(), 0, Vec::new());
+    for i in 0..300 {
+        asked.set(0);
+        counts.push(flocks.show(&EVERYWHERE, &sky(f64::from(i) / 60.0), ground).len());
+        most = most.max(asked.get());
+    }
+    let (all, soon) = (counts[299], counts[90]);
+    println!("{most} questions in one picture, {soon} of {all} birds after 1.5 s");
+    // One flock, and no more.
+    assert!(most < 110, "the ground was asked {most} times in one picture");
+    assert!(all > 100 && soon * 2 > all, "{soon} of {all} birds after 1.5 s");
 }
 
 #[test]

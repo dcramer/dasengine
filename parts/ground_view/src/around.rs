@@ -44,6 +44,7 @@ struct Spot {
 /// Listens to the land around one ear.
 #[derive(Clone, Debug, Default)]
 pub struct Surroundings {
+    /// Those known so far, the nearest first.
     spots: Vec<Spot>,
     next: usize,
     now: Nature,
@@ -66,7 +67,16 @@ impl Surroundings {
         let look = |i: usize| look(shell, eye + (way(i) * FAR[i / WAYS]).wide());
         let jumped = self.last.is_none_or(|(at, _)| at.distance(eye) > 40.0);
         if jumped {
-            self.spots = (0..SPOTS).map(look).collect();
+            (self.spots, self.next) = (Vec::new(), 0);
+        }
+        if self.spots.len() < SPOTS {
+            // Each one is slow where nobody has been, so all at once would make this picture late.
+            let known = self.spots.len();
+            #[cfg(not(fault = "all_is_heard_at_once"))]
+            let until = known + 1;
+            #[cfg(fault = "all_is_heard_at_once")]
+            let until = SPOTS;
+            self.spots.extend((known..until.min(SPOTS)).map(look));
         } else {
             self.spots[self.next] = look(self.next);
             self.next = (self.next + 1) % SPOTS;
@@ -151,6 +161,17 @@ mod tests {
             nature = ears.listen(shell, at, Quat::NONE, f64::from(picture) / 60.0);
         }
         nature
+    }
+
+    #[test]
+    fn whoever_arrives_does_not_wait_for_their_ears() {
+        let text = "wide 1600\nseed 4\nsea -4\nhills scale 500 height 60\nmatter 1\n";
+        let shell = Shell::new(Recipe::read(text).unwrap());
+        let mut ears = Surroundings::default();
+        ears.listen(&shell, DVec3::Y * 40.0, Quat::NONE, 0.0);
+        let first = ears.spots.len();
+        (1..60).for_each(|i| _ = ears.listen(&shell, DVec3::Y * 40.0, Quat::NONE, f64::from(i) / 60.0));
+        assert!(first < 5 && ears.spots.len() == SPOTS, "{first} at once, and then {}", ears.spots.len());
     }
 
     #[test]

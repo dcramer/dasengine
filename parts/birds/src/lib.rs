@@ -30,6 +30,7 @@ pub use wings::Wings;
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, exp, mixed, sin, sin_cos};
 use das_place::Spot;
+use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::f64::consts::TAU;
 
@@ -177,6 +178,9 @@ struct Flock {
     rises: f32,
 }
 
+/// How often the ground is asked in one picture for places where flocks could live. Then the rest waits for the next one.
+const ASKS: usize = 4;
+
 /// All flocks around one pair of eyes.
 #[derive(Default)]
 pub struct Flocks {
@@ -215,7 +219,8 @@ impl Flocks {
     }
 
     /// All birds that can be seen. `ground` gives the ground under or over a point and what is up there, or nothing
-    /// where birds do not live. It is asked only once for each flock.
+    /// where birds do not live. It is asked only once for each flock, and for only a few in
+    /// one picture. So it takes about a second until all are there.
     pub fn show(
         &mut self,
         kind: &Birds,
@@ -244,14 +249,30 @@ impl Flocks {
         let own = cell(sky.eye);
         let reach = ((kind.far / kind.square).ceil() as i32).clamp(1, 4);
         let mut seen = Vec::new();
+        // The nearest first. To ask for all the ground around at once would make a picture late.
+        let asks = Cell::new(ASKS);
+        #[cfg(fault = "all_flocks_come_at_once")]
+        let asks = Cell::new(usize::MAX);
+        for here in self.unknown(own, reach) {
+            if asks.get() == 0 {
+                break;
+            }
+            let roost = Flock::roost(kind, here, &|at| {
+                asks.set(asks.get().saturating_sub(1));
+                ground(at)
+            });
+            let flock = roost.map(|roost| {
+                #[cfg(not(fault = "all_flocks_come_at_once"))]
+                asks.set(0);
+                Flock::new(kind, roost, &ground)
+            });
+            self.known.insert(here, flock);
+        }
         for x in -reach..=reach {
             for y in -reach..=reach {
                 for z in -reach..=reach {
                     let here = [own[0] + x, own[1] + y, own[2] + z];
-                    let settle =
-                        || Flock::roost(kind, here, &ground).map(|roost| Flock::new(kind, roost, &ground));
-                    let flock = self.known.entry(here).or_insert_with(settle);
-                    let Some(flock) = flock else { continue };
+                    let Some(Some(flock)) = self.known.get_mut(&here) else { continue };
                     if flock.middle.distance(sky.eye) > f64::from(kind.far) {
                         continue;
                     }
@@ -265,6 +286,16 @@ impl Flocks {
             }
         }
         seen
+    }
+
+    /// The cubes around one of them that nobody has looked at, the nearest first.
+    fn unknown(&self, own: [i32; 3], reach: i32) -> Vec<[i32; 3]> {
+        let all = (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).flat_map(move |y| (-reach..=reach).map(move |z| [x, y, z])));
+        let mut all: Vec<[i32; 3]> =
+            all.filter(|[x, y, z]| !self.known.contains_key(&[own[0] + x, own[1] + y, own[2] + z])).collect();
+        all.sort_by_key(|off| off.iter().map(|v| v * v).sum::<i32>());
+        all.into_iter().map(|[x, y, z]| [own[0] + x, own[1] + y, own[2] + z]).collect()
     }
 }
 

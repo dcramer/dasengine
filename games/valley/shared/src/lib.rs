@@ -58,7 +58,7 @@ pub mod button {
 
 /// The ground that birds sit on: dry land.
 pub fn roosts(shell: &Shell, at: DVec3) -> Option<(DVec3, Vec3)> {
-    let ground = shell.first_surface(at);
+    let (ground, _) = shell.field().ground_at(at);
     let dry = shell.water_over(ground).is_none_or(|over| over < 0.0);
     dry.then(|| (ground, ground.narrow().direction_or(Vec3::Y)))
 }

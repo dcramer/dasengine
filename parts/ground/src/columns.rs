@@ -312,6 +312,22 @@ impl Field {
         self.heights(self.on_zero(at), &[Vec3::ZERO], finest)[0]
     }
 
+    /// The same as a point, and the number of the matter that lies there. For many places far from each other, such as those
+    /// where birds could sit. A few centimetres off from where people walk.
+    pub fn ground_at(&self, at: DVec3) -> (DVec3, u16) {
+        let up = self.grid.up(at);
+        let across = up.cross(if up.x.abs() < 0.9 { Vec3::X } else { Vec3::Z }).direction_or(Vec3::Z);
+        let step = self.grid.cell as f32;
+        let zero = self.on_zero(at);
+        let off = [Vec3::ZERO, across * step, up.cross(across) * step];
+        let finest = self.grid.cell as f32;
+        let [height, one, two] = self.heights(zero, &off, finest)[..] else { return (zero, 0) };
+        let steep = Vec3::new((one - height) / step, 0.0, (two - height) / step).length();
+        let ground = zero + up.wide() * f64::from(height);
+        let level = 1.0 / (1.0 + steep * steep).sqrt();
+        (ground, self.matter_at(Exposed { at: ground, level, height, depth: 0.0 }, &[]))
+    }
+
     /// Metres above the zero level, at points on it that are given from `origin`.
     pub(crate) fn heights(&self, origin: DVec3, points: &[Vec3], finest: f32) -> Vec<f32> {
         let craters: Vec<Vec<Crater>> =

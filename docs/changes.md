@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- Whoever lands somewhere new no longer waits a second for the birds and the sounds of nature: `Flocks::show` and `Surroundings::listen` look at a little in each picture. If you have your own birds, answer with `shell.field().ground_at(at)`, which is new, and not with `first_surface`: it is a hundred times faster where nobody has been.
 - What arrives while people play, such as new ground and finer models, is taken in only as fast as each picture leaves time for. For that `das_client::browser::Helpers::deliver` takes an allowance, and `das_client::browser::take_one` is now `take_some`. `das_client::play` calls both. Nothing to do, unless you wrote your own.
 - What falls, pushes or bounces inside something with a `Mass`, such as a crate in a ship, now pushes it the other way. For what lies still nothing changes.
 - Water no longer fills a cave whose only way in is from below: the air in it is shut in and holds the water back, less the deeper it is. Dig a shaft to let it out. Whoever swims into such a cave can breathe there.

@@ -409,3 +409,22 @@ fn a_quick_height_is_where_people_stand() {
         }
     }
 }
+
+#[test]
+fn the_quick_ground_is_where_people_walk() {
+    let (world, place) = world(PLANET);
+    let lands = world.derived_before::<Lands>().unwrap();
+    let shell = lands.of(place).unwrap();
+    let mut random = Random::new(8);
+    let (mut most, mut same) = (0.0_f64, 0);
+    for _ in 0..300 {
+        let mut part = || f64::from(random.between(-1.0, 1.0));
+        let way = DVec3::new(part(), part(), part());
+        let at = way * (950.0 / way.length().max(0.01));
+        let (ground, matter) = shell.field().ground_at(at);
+        most = most.max(ground.distance(shell.first_surface(at)));
+        same += i32::from(matter == shell.matter_at(shell.first_surface(at)));
+    }
+    println!("at most {most:.3} m off, and {same} of 300 have the same matter");
+    assert!(most < 0.1 && same > 270, "{most} m off, {same} of 300 are of the same matter");
+}

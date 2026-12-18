@@ -551,6 +551,7 @@ das_ground::Field | struct Field { pub tallest: f32, pub grid: Grid, pub high: f
 das_ground::Field::along | fn along(&self, columns: &Columns, column: usize, first: i32, step: i32, strokes: &[Stroke3], out: &mut [f32])
 das_ground::Field::columns | fn columns(&self, face: u8, at: [i32; 2], step: i32, wide: usize, deep: usize) -> Columns
 das_ground::Field::falls | fn falls(&self) -> &[Fall]
+das_ground::Field::ground_at | fn ground_at(&self, at: DVec3) -> (DVec3, u16)
 das_ground::Field::grown | fn grown(&self, which: usize, face: u8, first: [i32; 2], end: [i32; 2]) -> Vec<Grown>
 das_ground::Field::has_caves_at | fn has_caves_at(&self, step: i32) -> bool
 das_ground::Field::height_at | fn height_at(&self, at: DVec3) -> f32

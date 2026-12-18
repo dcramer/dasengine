@@ -12,6 +12,8 @@ const FURTHEST: f32 = 950.0;
 /// Where grass is fine, where it is coarse, and where it has sunk into the ground, in metres from the eye.
 const FINE_GRASS: f32 = 13.0;
 const GRASS: f32 = 46.0;
+/// How many squares of grass may be looked at for the first time in one picture.
+const MEETS: usize = 8;
 
 /// A square of the land with everything of one class that stands on it.
 struct Square {
@@ -347,8 +349,18 @@ impl Woods {
         let mut show: Vec<(MeadowKey, bool)> = Vec::new();
         let mut squares = Vec::new();
         near(field, from.eye, from.horizon, level, GRASS + 20.0, |key, _| squares.push(key));
+        // Whoever has just arrived would meet all of it in one picture.
+        let mut may_meet = MEETS;
+        let mut later = 0;
         for (face, x, y) in squares {
             let key = (level, face, x, y);
+            if !self.meadows.contains_key(&key) {
+                if may_meet == 0 {
+                    later += 1;
+                    continue;
+                }
+                may_meet -= 1;
+            }
             let far = self.meet(from, field, key, changed);
             if far > GRASS {
                 continue;
@@ -358,6 +370,15 @@ impl Woods {
                 let parts =
                     [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(i, j)| (level - 1, face, x * 2 + i, y * 2 + j));
                 let mut all = true;
+                let new = parts.iter().filter(|part| !self.meadows.contains_key(*part)).count();
+                if new > may_meet {
+                    later += 1;
+                    if there {
+                        show.push((key, false));
+                    }
+                    continue;
+                }
+                may_meet -= new;
                 for part in parts {
                     let far = self.meet(from, field, part, changed);
                     all &= self.has(from, part, far, &mut wanted);
@@ -394,7 +415,7 @@ impl Woods {
             });
         }
         wanted.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        let missing = wanted.len();
+        let missing = wanted.len() + later;
         for (_, _, key) in wanted.into_iter().take(room) {
             let Some(meadow) = self.meadows.get_mut(&key) else { continue };
             let mesh = number();
