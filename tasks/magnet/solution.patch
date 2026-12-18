@@ -1,5 +1,5 @@
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..5048b95 100644
+index a651b5e..cb977ea 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
 @@ -16,6 +16,9 @@ pub const FIELD: f32 = 20.0;
@@ -12,7 +12,7 @@ index 5a152b8..5048b95 100644
  
  das_entity::component! {
      /// Where players start. Without a word after its name, a component never leaves the server.
-@@ -63,7 +66,8 @@ impl Rules for BlankRules {
+@@ -81,7 +84,8 @@ impl Rules for BlankRules {
      }
  
      /// Everything that happens in one tick, after the players have moved. 60 times a second.
@@ -22,7 +22,7 @@ index 5a152b8..5048b95 100644
          gather(world);
      }
  }
-@@ -87,6 +91,23 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+@@ -105,6 +109,23 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
      world.spawn((Spot { at, place: field, ..Spot::default() }, look, light, Orb::default()));
  }
  

@@ -1,8 +1,8 @@
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 71e7f5f..34c7a1e 100644
+index f07bae1..9057759 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
-@@ -90,7 +90,12 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+@@ -108,7 +108,12 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
  
  /// Keeps orbs at their height over the ground, wherever they were put.
  fn float(world: &mut World) {

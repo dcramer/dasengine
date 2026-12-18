@@ -1,3 +1,13 @@
 sound gather vary 0.04
 ring for 0.4 loud 0.25 fade 10 from 880
 ring at 0.07 for 0.5 loud 0.2 fade 8 from 1320
+
+# A foot in grass: blades that rustle, and soft earth.
+sound step vary 0.12
+air for 0.13 loud 0.16 from 2300 rough 0.9
+air at 0.05 for 0.10 loud 0.08 from 3600 rough 0.9
+struck for 0.10 loud 0.22 stuff wood size 0.9 hard 0.05
+
+sound wind loop
+air for 12 loud 0.09 from 240 rough 0.75
+air for 12 loud 0.025 from 900 rough 0.6

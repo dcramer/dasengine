@@ -9,10 +9,10 @@ index dd5e0af..4333141 100644
 -<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
 +<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key crouch"></b> to crouch, <b data-text="key run"></b> to run. Gather the orbs.</div>
 diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
-index 07178ae..32976a1 100644
+index ade6800..054d2c9 100644
 --- a/games/blank/client/src/lib.rs
 +++ b/games/blank/client/src/lib.rs
-@@ -17,6 +17,7 @@ const ACTIONS: &[Action] = &[
+@@ -14,6 +14,7 @@ const ACTIONS: &[Action] = &[
      Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
      Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
      Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
@@ -20,7 +20,7 @@ index 07178ae..32976a1 100644
      Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
  ];
  
-@@ -49,7 +50,11 @@ impl View for BlankView {
+@@ -54,7 +55,11 @@ impl View for BlankView {
              ahead: controls.axis("ahead", "back"),
              look_left: std::mem::take(&mut self.left),
              look_up: std::mem::take(&mut self.up),

@@ -1,7 +1,7 @@
 //! What is true in Rounds. Browsers never see this code, and cannot change anything but through their input.
 
 use das_entity::{Entity, World};
-use das_game::{Lamp, Shape};
+use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker};
 use das_net::{Everywhere, announce};
@@ -32,7 +32,14 @@ impl Rules for RoundsRules {
         world.register::<Field>();
         // Everything is in some place, and the place says where down is.
         let gravity = Vec3::new(0.0, -9.81, 0.0);
-        let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+        let light = Surroundings {
+            sun: Vec3::new(-0.7, 0.35, -0.5),
+            sun_strength: 4.0,
+            air: 1.0,
+            clouds: 0.3,
+            ..Surroundings::default()
+        };
+        let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, light, Field {}));
         let grass =
             Shape { color: Vec3::new(0.34, 0.42, 0.28), lines: 1.0, roughness: 0.9, ..Shape::default() };
         solid(world, field, Vec3::new(0.0, -0.5, 0.0), Vec3::new(FIELD * 2.0, 1.0, FIELD * 2.0), grass);

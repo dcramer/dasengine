@@ -9,10 +9,10 @@ index dd5e0af..529dfaf 100644
 -<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
 +<div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key push"></b> to push the ball, <b data-text="key run"></b> to run. Gather the orbs.</div>
 diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
-index 07178ae..0fd636c 100644
+index ade6800..d467385 100644
 --- a/games/blank/client/src/lib.rs
 +++ b/games/blank/client/src/lib.rs
-@@ -17,6 +17,7 @@ const ACTIONS: &[Action] = &[
+@@ -14,6 +14,7 @@ const ACTIONS: &[Action] = &[
      Action { name: "left", says: "Walk left", keys: &["KeyA", "StickLeft"] },
      Action { name: "right", says: "Walk right", keys: &["KeyD", "StickRight"] },
      Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
@@ -20,7 +20,7 @@ index 07178ae..0fd636c 100644
      Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
  ];
  
-@@ -49,7 +50,11 @@ impl View for BlankView {
+@@ -54,7 +55,11 @@ impl View for BlankView {
              ahead: controls.axis("ahead", "back"),
              look_left: std::mem::take(&mut self.left),
              look_up: std::mem::take(&mut self.up),
@@ -46,7 +46,7 @@ index d6f97de..767c740 100644
  das_math.workspace = true
  das_movement.workspace = true
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..88079e5 100644
+index a651b5e..b37f5f7 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
 @@ -1,7 +1,8 @@
@@ -56,7 +56,7 @@ index 5a152b8..88079e5 100644
 +use blank_shared::{Ball, Blank, Gathered, Orb, Points, Pushes};
  use das_entity::{Entity, World};
 +use das_forces::{Mass, Moving, push};
- use das_game::{Lamp, Shape, material};
+ use das_game::{Lamp, Shape, Surroundings, material};
  use das_math::{DVec3, Random, Vec3};
  use das_movement::{Legs, Walker};
 @@ -20,6 +21,11 @@ pub const GRASP: f32 = 1.1;
@@ -78,8 +78,8 @@ index 5a152b8..88079e5 100644
 +        world.register::<Tired>();
          // Everything is in some place, and the place says where down is.
          let gravity = Vec3::new(0.0, -9.81, 0.0);
-         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
-@@ -42,6 +49,18 @@ impl Rules for BlankRules {
+         // A late afternoon with real air and clouds. Lower the sun and it gets evening by itself.
+@@ -60,6 +67,18 @@ impl Rules for BlankRules {
              solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
              solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
          }
@@ -98,7 +98,7 @@ index 5a152b8..88079e5 100644
          for number in 0..ORBS {
              place_orb(world, field, number as u64);
          }
-@@ -63,8 +82,38 @@ impl Rules for BlankRules {
+@@ -81,8 +100,38 @@ impl Rules for BlankRules {
      }
  
      /// Everything that happens in one tick, after the players have moved. 60 times a second.

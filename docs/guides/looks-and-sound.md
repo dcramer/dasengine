@@ -4,6 +4,8 @@
 
 Everything with a `Shape` is drawn, and every `Lamp` gives light. That is enough to build a whole game and find out if it is fun. `Surroundings` on a place sets the sun and the air.
 
+Three numbers in it make a sky that looks real over flat land: `air: 1.0`, `clouds: 0.3` and `rain: 0.0`. The colours follow from how high the sun is, so an evening is only a lower `sun`. The clouds go with the `wind` and throw shadows, and rain makes puddles. All of it is data on the server, so a rule can change the weather or move the sun. Try it while the game runs: `cargo das edit e1 Surroundings.sun=0.9,0.05,0.3`. A planet gets its air and clouds from the recipe of its ground instead.
+
 ## Models
 
 | You have | Do | Look at it |

@@ -1,8 +1,8 @@
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..71e7f5f 100644
+index a651b5e..f07bae1 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
-@@ -64,6 +64,7 @@ impl Rules for BlankRules {
+@@ -82,6 +82,7 @@ impl Rules for BlankRules {
  
      /// Everything that happens in one tick, after the players have moved. 60 times a second.
      fn tick(world: &mut World, _seconds: f32) {
@@ -10,7 +10,7 @@ index 5a152b8..71e7f5f 100644
          gather(world);
      }
  }
-@@ -87,6 +88,11 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
+@@ -105,6 +106,11 @@ fn place_orb(world: &mut World, field: Entity, number: u64) {
      world.spawn((Spot { at, place: field, ..Spot::default() }, look, light, Orb::default()));
  }
  

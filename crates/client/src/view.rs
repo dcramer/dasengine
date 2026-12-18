@@ -1,9 +1,9 @@
 use crate::{Action, Keys, Models, Page, Session};
 use das_entity::{Entity, World};
 use das_game::{Game, Lamp, Shape, Surroundings};
-use das_math::{Quat, Vec3};
-use das_place::{Inside, Spot, seen_from, up_at};
-use das_render::{Air, Dry, Eye, Item, Light, Look, MeshId, Packed, Scene, Sky};
+use das_math::{DVec3, Quat, Vec3};
+use das_place::{Inside, Place, Spot, seen_from, up_at};
+use das_render::{Air, Atmosphere, Clouds, Dry, Eye, Item, Light, Look, MeshId, Packed, Rain, Scene, Sky};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A key, named by where it is on a US keyboard, so that WASD works on every layout. Or an [`Action`].
@@ -198,7 +198,38 @@ fn light(entity: Entity, lamp: &Lamp, at: Vec3, turn: Quat) -> Light {
 
 /// The sun and the air belong to the nearest place around the eye that says anything about them. They turn when
 /// the eye's own place does.
-fn surroundings(world: &World, eye: &Spot, view_from: Eye) -> Scene {
+/// Real air over flat land, which looks as if it were on a ball as large as the Earth. `own` is where the eye is in the place.
+fn air_over(around: &Surroundings, own: DVec3, [up, wind]: [Vec3; 2], turn: Quat, now: f64) -> Atmosphere {
+    const EARTH: f64 = 6_360_000.0;
+    const HIGH: f32 = 60_000.0;
+    // Here a world of fair weather does not begin in the shade of a cloud, with the sun of the smallest game.
+    const BEGIN: DVec3 = DVec3::new(1500.0, 0.0, 0.0);
+    let up = if cfg!(fault = "air_lies_where_down_is_not") { Vec3::Y } else { up };
+    let height = own.dot(up.wide());
+    let earth = Atmosphere::earth(EARTH as f32, HIGH);
+    let rain = around.rain.clamp(0.0, 1.0);
+    // In steps, because the maps of the air are made again for each.
+    let thicker = 1.0 + (rain * 24.0).round() / 24.0 * 5.0;
+    let cover = around.clouds.clamp(0.0, 1.0);
+    let clouds = (cover > 0.0).then(|| Clouds {
+        cover,
+        rain,
+        // Up there it blows harder than down here. The axes of clouds have their Y up.
+        at: Quat::between(up, Vec3::Y).turn_wide(own - (wind * 3.0).wide() * now) + BEGIN,
+        turn: (Quat::between(up, Vec3::Y) * turn.inverse()).normalized(),
+        ..Clouds::default()
+    });
+    Atmosphere {
+        middle: turn.turn(-up * (EARTH + height) as f32),
+        height: height as f32,
+        thick: earth.thick * around.air,
+        dust: earth.dust * around.air * thicker,
+        clouds,
+        ..earth
+    }
+}
+
+fn surroundings(world: &World, eye: &Spot, view_from: Eye, now: f64) -> Scene {
     let mut place = eye.place;
     for _ in 0..16 {
         if world.has::<Surroundings>(place) {
@@ -222,8 +253,13 @@ fn surroundings(world: &World, eye: &Spot, view_from: Eye) -> Scene {
     let own = seen_from(world, eye, place).0;
     let up = up_at(world, place, own).unwrap_or(Vec3::Y);
     let wind = around.wind - up * around.wind.dot(up);
+    let round = world.get::<Place>(place).is_some_and(|place| place.pull != 0.0);
+    let air = (around.air > 0.0 && !round).then(|| air_over(&around, own, [up, wind], turn, now));
+    let hard = if air.is_some() { around.rain.clamp(0.0, 1.0) } else { 0.0 };
     Scene {
         wind: turn.turn(wind),
+        atmosphere: air,
+        rain: Rain { hard, wet: hard },
         sky: Sky {
             sun: sun.direction_or(Vec3::Y),
             sun_color: around.sun_color,
@@ -232,7 +268,8 @@ fn surroundings(world: &World, eye: &Spot, view_from: Eye) -> Scene {
             above: around.above,
             horizon: around.horizon,
             ground: around.ground,
-            strength: around.sky_strength,
+            // Behind real air there is only the night.
+            strength: around.sky_strength * if air.is_some() { 0.06 } else { 1.0 },
             stars: around.stars,
         },
         air: Air { color: around.haze_color, haze: around.haze, low: around.haze_low },
@@ -269,7 +306,7 @@ pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: 
             .map(|(who, lamp, at, turn)| light(who, lamp, at, turn))
             .collect(),
         seconds: now,
-        ..surroundings(&session.world, &eye, view_from)
+        ..surroundings(&session.world, &eye, view_from, now)
     };
     view.show(session, now, &mut scene, page);
     if let Some(sea) = &mut scene.sea {
@@ -295,5 +332,48 @@ pub fn still(world: &World, camera: &Camera) -> Scene {
         light(entity, lamp, at, turn)
     });
     let view_from = Eye { turn: eye.turn, field_of_view: camera.field_of_view, at: eye.at };
-    Scene { items: shapes.collect(), lights: lamps.collect(), ..surroundings(world, &eye, view_from) }
+    Scene { items: shapes.collect(), lights: lamps.collect(), ..surroundings(world, &eye, view_from, 0.0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the sky is for an eye 30 metres over the ground of a place, and `now`.
+    fn sky(place: Place, around: Surroundings, now: f64) -> Scene {
+        let mut world = World::new();
+        world.register::<Spot>();
+        world.register::<Place>();
+        world.register::<Surroundings>();
+        let up = -place.gravity.direction_or(-Vec3::Y);
+        let place = world.spawn((Spot::default(), place, around));
+        let eye = Spot { place, at: (up * 30.0).wide(), ..Spot::default() };
+        surroundings(&world, &eye, Eye { turn: eye.turn, field_of_view: 1.0, at: eye.at }, now)
+    }
+
+    #[test]
+    fn air_lies_over_the_ground_wherever_down_is() {
+        let around = Surroundings { air: 1.0, clouds: 0.5, ..Surroundings::default() };
+        for down in [-Vec3::Y, Vec3::X, Vec3::new(0.6, 0.0, -0.8)] {
+            let air = sky(Place { gravity: down * 9.8, ..Place::default() }, around, 0.0).atmosphere.unwrap();
+            assert!((air.height - 30.0).abs() < 0.01, "{down:?}: {}", air.height);
+            assert!(air.middle.direction_or(Vec3::ZERO).dot(down) > 0.9999, "{down:?}: {:?}", air.middle);
+            let clouds = air.clouds.unwrap();
+            assert!((clouds.at.y - 30.0).abs() < 0.01, "{down:?}: {:?}", clouds.at);
+            assert!(clouds.turn.turn(-down).y > 0.999, "{down:?}: {:?}", clouds.turn);
+        }
+    }
+
+    #[test]
+    fn clouds_go_with_the_wind_and_nothing_needs_air_to_be_seen() {
+        let flat = Place { gravity: -Vec3::Y * 9.8, ..Place::default() };
+        let windy = Surroundings { air: 1.0, clouds: 0.5, wind: Vec3::X * 2.0, ..Surroundings::default() };
+        let at = |now| sky(flat, windy, now).atmosphere.unwrap().clouds.unwrap().at;
+        // The eye is left behind.
+        assert!(at(10.0).x < at(0.0).x - 1.0);
+        let plain = sky(flat, Surroundings { rain: 1.0, ..Surroundings::default() }, 0.0);
+        assert!(plain.atmosphere.is_none() && plain.rain == Rain::default() && plain.sky.strength == 1.0);
+        // A round world has its own.
+        assert!(sky(Place { pull: 9.0, radius: 500.0, ..Place::default() }, windy, 0.0).atmosphere.is_none());
+    }
 }

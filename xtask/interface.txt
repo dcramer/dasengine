@@ -510,7 +510,7 @@ das_game::Game::prepare | fn prepare(_world: &mut World)
 das_game::Game::register | fn register(world: &mut World)
 das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32 }
 das_game::Shape | struct Shape: nearby { size: Vec3, middle: Vec3, rounding: f32, color: Vec3, roughness: f32, metal: f32, glow: f32, lines: f32, material: u32, clear: f32 }
-das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_color: Vec3, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
+das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
 das_game::new_world | fn new_world<G: Game>() -> World
 das_game::read_input | fn read_input<I: Component + Copy>(bytes: &[u8]) -> Result<I, String>
 das_game::seconds_per_tick | fn seconds_per_tick<G: Game>() -> f32

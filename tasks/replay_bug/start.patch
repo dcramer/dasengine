@@ -1,8 +1,8 @@
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..b720159 100644
+index a651b5e..94a9e05 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
-@@ -74,10 +74,13 @@ fn solid(world: &mut World, place: Entity, at: Vec3, size: Vec3, look: Shape) {
+@@ -92,10 +92,13 @@ fn solid(world: &mut World, place: Entity, at: Vec3, size: Vec3, look: Shape) {
      world.spawn((spot, Collider { size, ..Collider::default() }, Shape { size, ..look }));
  }
  

@@ -2,7 +2,7 @@
 
 use blank_shared::{Blank, Gathered, Orb, Points};
 use das_entity::{Entity, World};
-use das_game::{Lamp, Shape, material};
+use das_game::{Lamp, Shape, Surroundings, material};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker};
 use das_net::announce;
@@ -32,7 +32,16 @@ impl Rules for BlankRules {
         world.register::<Field>();
         // Everything is in some place, and the place says where down is.
         let gravity = Vec3::new(0.0, -9.81, 0.0);
-        let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
+        // A late afternoon with real air and clouds. Lower the sun and it gets evening by itself.
+        let light = Surroundings {
+            sun: Vec3::new(-0.7, 0.35, -0.5),
+            sun_strength: 4.0,
+            air: 1.0,
+            clouds: 0.3,
+            wind: Vec3::new(3.0, 0.0, 1.0),
+            ..Surroundings::default()
+        };
+        let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, light, Field {}));
         let grass = Shape {
             color: Vec3::new(0.34, 0.42, 0.24),
             roughness: 0.9,

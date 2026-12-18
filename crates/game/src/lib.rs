@@ -56,6 +56,13 @@ das_entity::component! {
         haze: f32 = 0.0015,
         haze_low: f32 = 0.0,
         haze_color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
+        /// How much real air there is over flat land: 1 as on Earth, 0 for none. The colours of the sky then come from it and
+        /// from how high the sun is, from noon over dusk to night, and those above only shine through at night. Round
+        /// worlds have their own in the recipe of their ground.
+        air: f32 = 0.0,
+        /// How much of the sky clouds cover, from 0 to 1, and how hard it rains from them. Both need `air`.
+        clouds: f32 = 0.0,
+        rain: f32 = 0.0,
         /// Where the air goes, in metres a second. On a round world it follows the ground.
         wind: Vec3 = Vec3::ZERO,
         /// The darkest and the brightest that the eye gets used to, and how much it does, from 0 to 1.

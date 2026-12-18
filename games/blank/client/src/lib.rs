@@ -22,7 +22,15 @@ pub struct BlankView {
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
+    /// When the last picture was, and how many metres the player walked since their last step.
+    before: f64,
+    walked: f32,
 }
+
+/// One step every this many metres.
+const STRIDE: f32 = 1.5;
+/// Tells sounds that go on apart from each other.
+const WIND: u32 = 1;
 
 impl View for BlankView {
     type Game = Blank;
@@ -63,6 +71,16 @@ impl View for BlankView {
         let world = &session.world;
         page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        page.keep_playing(WIND, "wind", Heard::default());
+        // Their own steps, for as long as there is ground below.
+        let walker = world.get_or_default::<Walker>(session.me);
+        let speed = if walker.air_time < 0.1 { walker.velocity.length() } else { 0.0 };
+        self.walked += speed * (now - self.before).clamp(0.0, 0.1) as f32;
+        self.before = now;
+        if self.walked > STRIDE {
+            self.walked = 0.0;
+            page.play("step", Heard { loud: 0.4 + speed * 0.08, ..Heard::default() });
+        }
         for (spot, gathered) in session.happening::<Gathered>() {
             let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
             let pitch = 1.0 + gathered.worth as f32 * 0.1;

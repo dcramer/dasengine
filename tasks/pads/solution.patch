@@ -1,5 +1,5 @@
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..b19d8c6 100644
+index a651b5e..92e0448 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
 @@ -20,6 +20,16 @@ pub const GRASP: f32 = 1.1;
@@ -27,8 +27,8 @@ index 5a152b8..b19d8c6 100644
 +        world.register::<Came>();
          // Everything is in some place, and the place says where down is.
          let gravity = Vec3::new(0.0, -9.81, 0.0);
-         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
-@@ -42,6 +54,17 @@ impl Rules for BlankRules {
+         // A late afternoon with real air and clouds. Lower the sun and it gets evening by itself.
+@@ -60,6 +72,17 @@ impl Rules for BlankRules {
              solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
              solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
          }
@@ -46,7 +46,7 @@ index 5a152b8..b19d8c6 100644
          for number in 0..ORBS {
              place_orb(world, field, number as u64);
          }
-@@ -65,6 +88,33 @@ impl Rules for BlankRules {
+@@ -83,6 +106,33 @@ impl Rules for BlankRules {
      /// Everything that happens in one tick, after the players have moved. 60 times a second.
      fn tick(world: &mut World, _seconds: f32) {
          gather(world);

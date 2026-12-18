@@ -12,7 +12,7 @@ index dd5e0af..fc82c01 100644
 +<div class="players"><b data-text="players"></b> here</div>
  <div class="help">Click to look around. <b data-text="key ahead"></b> <b data-text="key left"></b> <b data-text="key back"></b> <b data-text="key right"></b> to walk, <b data-text="key jump"></b> to jump, <b data-text="key run"></b> to run. Gather the orbs.</div>
 diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
-index 07178ae..e3bdede 100644
+index ade6800..95c0cd8 100644
 --- a/games/blank/client/src/lib.rs
 +++ b/games/blank/client/src/lib.rs
 @@ -1,6 +1,6 @@
@@ -23,7 +23,7 @@ index 07178ae..e3bdede 100644
  use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
  use das_entity::{Entity, World};
  use das_movement::{Legs, Walker, eyes_after};
-@@ -65,6 +65,9 @@ impl View for BlankView {
+@@ -70,6 +70,9 @@ impl View for BlankView {
      fn show(&mut self, session: &Session<Blank>, now: f64, _: &mut Scene, page: &mut Page) {
          let world = &session.world;
          page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
@@ -31,10 +31,10 @@ index 07178ae..e3bdede 100644
 +        let players = world.only::<Crowd>().map_or(0, |crowd| world.get_or_default::<Crowd>(crowd).players);
 +        page.set("players", players.to_string());
          let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
-         for (spot, gathered) in session.happening::<Gathered>() {
-             let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
+         page.keep_playing(WIND, "wind", Heard::default());
+         // Their own steps, for as long as there is ground below.
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs
-index 5a152b8..db9d759 100644
+index a651b5e..598088f 100644
 --- a/games/blank/server/src/lib.rs
 +++ b/games/blank/server/src/lib.rs
 @@ -1,11 +1,11 @@
@@ -43,7 +43,7 @@ index 5a152b8..db9d759 100644
 -use blank_shared::{Blank, Gathered, Orb, Points};
 +use blank_shared::{Blank, Crowd, Gathered, Orb, Points};
  use das_entity::{Entity, World};
- use das_game::{Lamp, Shape, material};
+ use das_game::{Lamp, Shape, Surroundings, material};
  use das_math::{DVec3, Random, Vec3};
  use das_movement::{Legs, Walker};
 -use das_net::announce;
@@ -51,7 +51,7 @@ index 5a152b8..db9d759 100644
  use das_physics::{Collider, form, layer};
  use das_place::{Place, Spot, offset};
  use das_server::{Account, Rules};
-@@ -42,6 +42,7 @@ impl Rules for BlankRules {
+@@ -60,6 +60,7 @@ impl Rules for BlankRules {
              solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);
              solid(world, field, Vec3::new(0.0, 1.0, at), Vec3::new(long, 2.0, 0.5), wall);
          }
@@ -59,7 +59,7 @@ index 5a152b8..db9d759 100644
          for number in 0..ORBS {
              place_orb(world, field, number as u64);
          }
-@@ -65,6 +66,12 @@ impl Rules for BlankRules {
+@@ -83,6 +84,12 @@ impl Rules for BlankRules {
      /// Everything that happens in one tick, after the players have moved. 60 times a second.
      fn tick(world: &mut World, _seconds: f32) {
          gather(world);

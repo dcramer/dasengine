@@ -1,8 +1,8 @@
 diff --git a/games/blank/client/src/lib.rs b/games/blank/client/src/lib.rs
-index f1428ad..07178ae 100644
+index d15111d..ade6800 100644
 --- a/games/blank/client/src/lib.rs
 +++ b/games/blank/client/src/lib.rs
-@@ -47,7 +47,7 @@ impl View for BlankView {
+@@ -52,7 +52,7 @@ impl View for BlankView {
          Input {
              right: controls.axis("right", "left"),
              ahead: controls.axis("ahead", "back"),

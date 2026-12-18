@@ -26,6 +26,7 @@ fn whoever_walks_into_an_orb_gets_its_point_and_everyone_sees_it() {
     game.seats[0].hold(&["KeyW"]);
     game.until("the orb is gathered", 180, |game| game.seats[0].page.value("points") != "0");
     game.steps(20);
+    assert!(game.seats[0].page.heard().contains_key("step"), "one hears oneself walk");
     for seat in &game.seats {
         assert_eq!(seat.world().get_or_default::<Points>(me).points, 1);
         assert_eq!(orbs(seat.world()), ORBS, "a new one appeared");

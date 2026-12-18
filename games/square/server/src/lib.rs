@@ -34,12 +34,12 @@ impl Rules for SquareRules {
         das_paths::register(world);
         let place = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };
         let sky = Surroundings {
-            sun: Vec3::new(-0.80, 0.34, 0.28),
-            sun_color: Vec3::new(1.0, 0.62, 0.36),
-            sun_strength: 3.4,
-            sky_strength: 0.8,
-            above: Vec3::new(0.11, 0.26, 0.62),
-            horizon: Vec3::new(0.93, 0.66, 0.50),
+            // Low, so the air makes its light warm.
+            sun: Vec3::new(-0.80, 0.17, 0.28),
+            sun_strength: 5.0,
+            air: 1.0,
+            clouds: 0.35,
+            wind: Vec3::new(2.0, 0.0, 1.0),
             haze: 0.0022,
             haze_color: Vec3::new(0.80, 0.86, 1.0),
             ..Surroundings::default()

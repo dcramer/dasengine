@@ -1,7 +1,7 @@
 //! What is true in Rooms.
 
 use das_entity::{Entity, World, component};
-use das_game::{Lamp, Shape, material};
+use das_game::{Lamp, Shape, Surroundings, material};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker, Wish, walk};
 use das_physics::{Collider, form, layer};
@@ -68,7 +68,15 @@ impl Rules for RoomsRules {
 
     fn start(world: &mut World) {
         let earth = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };
-        let yard = world.spawn((Spot { at: DVec3::new(FAR, 0.0, 0.0), ..Spot::default() }, earth, Start {}));
+        let light = Surroundings {
+            sun: Vec3::new(-0.7, 0.35, -0.5),
+            sun_strength: 4.0,
+            air: 1.0,
+            clouds: 0.3,
+            ..Surroundings::default()
+        };
+        let yard =
+            world.spawn((Spot { at: DVec3::new(FAR, 0.0, 0.0), ..Spot::default() }, earth, light, Start {}));
         let paving = Shape { roughness: 0.7, material: material::PAVING, ..paint(0.52, 0.51, 0.49) };
         solid(world, yard, [0.0, -0.5, 0.0], [60.0, 1.0, 60.0], paving);
         for side in [-1.0, 1.0] {
