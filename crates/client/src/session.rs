@@ -141,11 +141,11 @@ impl<G: Game> Session<G> {
     /// Reads one message. `now` is any clock in seconds that only goes forward. Returns an answer to send.
     pub fn receive(&mut self, message: &[u8], now: f64) -> Result<Option<Vec<u8>>, String> {
         match ToPlayer::from_bytes(message)? {
-            ToPlayer::Welcome { player, .. } => {
+            ToPlayer::Welcome { player, start, .. } => {
                 // The first time, or after the server went back in time. Everything we knew is void, except
                 // how far the numbers of packets and inputs have come.
                 let mut receiver = std::mem::take(&mut self.receiver);
-                receiver.restart();
+                receiver.restart(start);
                 *self = Self {
                     me: player,
                     receiver,

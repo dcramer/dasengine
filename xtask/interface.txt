@@ -1090,9 +1090,9 @@ das_net::Receiver | struct Receiver { }
 das_net::Receiver::apply | fn apply(&mut self, world: &mut World, bytes: &[u8]) -> Result<Option<Update>, String>
 das_net::Receiver::got | fn got(&self) -> FromPlayer
 das_net::Receiver::new | fn new() -> Self
-das_net::Receiver::restart | fn restart(&mut self)
+das_net::Receiver::restart | fn restart(&mut self, start: u8)
 das_net::Sent | struct Sent { pub bytes: usize, pub entities: usize, pub left_out: usize }
-das_net::ToPlayer | enum ToPlayer { Welcome {, player: Entity, tick: u32, ticks_per_second: u16, Update(Vec<u8>), Event(Vec<u8>), Refused(String), BackSoon, Outdated, Forgotten, Invitation(String), Elsewhere {, address: String, ticket: String }
+das_net::ToPlayer | enum ToPlayer { Welcome {, player: Entity, tick: u32, ticks_per_second: u16, start: u8, Update(Vec<u8>), Event(Vec<u8>), Refused(String), BackSoon, Outdated, Forgotten, Invitation(String), Elsewhere { address: String, ticket: String } }
 das_net::ToPlayer::from_bytes | fn from_bytes(bytes: &[u8]) -> Result<Self, String>
 das_net::ToPlayer::is_update | fn is_update(bytes: &[u8]) -> bool
 das_net::ToPlayer::to_bytes | fn to_bytes(&self) -> Vec<u8>
@@ -1104,6 +1104,7 @@ das_net::Viewer::knows | fn knows(&self) -> usize
 das_net::Viewer::new | fn new(player: Entity) -> Self
 das_net::Viewer::next_number | fn next_number(&self) -> u32
 das_net::Viewer::restart | fn restart(&mut self, player: Entity)
+das_net::Viewer::start | fn start(&self) -> u8
 das_net::Viewer::update | fn update(&mut self, world: &World, nearby: &Nearby, relevant: &[(Entity, f32)], used: Used, limit: usize) -> Vec<u8>
 das_net::announce | fn announce<T: Component>(world: &mut World, spot: Spot, reach: f32, except: Entity, what: T)
 das_net::announce_to | fn announce_to<T: Component>(world: &mut World, only: Entity, what: T)

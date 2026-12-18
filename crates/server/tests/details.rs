@@ -28,10 +28,10 @@ impl P {
     fn hear(&mut self) {
         while let Ok(m) = self.end.from.try_recv() {
             match ToPlayer::from_bytes(&m).unwrap() {
-                ToPlayer::Welcome { player, .. } => {
+                ToPlayer::Welcome { player, start, .. } => {
                     self.me = player;
                     self.c = new_world::<Mini>();
-                    self.r.restart();
+                    self.r.restart(start);
                 }
                 ToPlayer::Update(b) => {
                     self.r.apply(&mut self.c, &b).unwrap();

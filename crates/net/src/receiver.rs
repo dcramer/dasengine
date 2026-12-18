@@ -25,6 +25,8 @@ pub struct Update {
 pub struct Receiver {
     newest: u32,
     before: u32,
+    /// Which start the news has to belong to.
+    start: u8,
     /// The tick of the newest news about each entity. Packets can overtake each other.
     ticks: BTreeMap<Entity, u32>,
     /// The same for each block of each list, and in `None` for how long the list is.
@@ -36,17 +38,23 @@ impl Receiver {
         Self::default()
     }
 
-    /// Starts over with an empty world. Packet numbers go on.
-    pub fn restart(&mut self) {
+    /// Starts over with an empty world, as the welcome says. Packet numbers go on.
+    pub fn restart(&mut self, start: u8) {
+        self.start = start;
         self.ticks.clear();
         self.blocks.clear();
     }
 
-    /// Writes a packet into the world. A damaged one changes nothing. `None` for one that came twice.
+    /// Writes a packet into the world. A damaged one changes nothing. `None` for one that came twice, or belongs
+    /// to another start. That one is not confirmed either, so its contents come again.
     pub fn apply(&mut self, world: &mut World, bytes: &[u8]) -> Result<Option<Update>, String> {
         let mut reader = Reader::new(bytes);
         let (number, tick, last_input) = (reader.u32()?, reader.u32()?, reader.u32()?);
         let waiting = reader.u8()?;
+        let start = reader.u8()?;
+        if start != self.start && !cfg!(fault = "news_before_the_welcome_counts") {
+            return Ok(None);
+        }
         if self.has(number) {
             return Ok(None);
         }

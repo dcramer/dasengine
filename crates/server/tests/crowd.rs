@@ -161,8 +161,11 @@ struct Guest {
 impl Guest {
     fn hear(&mut self, random: &mut Random) {
         for message in self.end.from.try_iter() {
-            if let Ok(ToPlayer::Welcome { player, .. }) = ToPlayer::from_bytes(&message) {
+            if let Ok(ToPlayer::Welcome { player, start, .. }) = ToPlayer::from_bytes(&message) {
                 self.me = player;
+                if let Some((_, receiver)) = &mut self.seen {
+                    receiver.restart(start);
+                }
             }
             if message[0] != 1 {
                 continue;

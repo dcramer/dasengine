@@ -162,6 +162,7 @@ pub struct Viewer {
     blocks: BTreeMap<(Entity, u16), Vec<KnownBlock>>,
     waiting: VecDeque<Packet>,
     next_number: u32,
+    start: u8,
     /// The tick of the last packet.
     now: u32,
     /// Ticks from sending something until we hear that it arrived.
@@ -177,6 +178,7 @@ impl Viewer {
             blocks: BTreeMap::new(),
             waiting: VecDeque::new(),
             next_number: 1,
+            start: 0,
             now: 0,
             round_trip: FIRST_WAIT,
             last: Sent::default(),
@@ -202,6 +204,7 @@ impl Viewer {
         out.extend(world.tick.to_le_bytes());
         out.extend(used.last_input.to_le_bytes());
         out.push(used.waiting);
+        out.push(self.start);
         let lists = self.lists_with_news(world, nearby);
         // A long list may take a while, but nothing else may stop it. Every fourth packet is all for lists, for blocks
         // that need more than their usual share.
@@ -429,6 +432,12 @@ impl Viewer {
     pub fn restart(&mut self, player: Entity) {
         (self.player, self.known, self.waiting) = (player, Vec::new(), VecDeque::new());
         self.blocks.clear();
+        self.start = self.start.wrapping_add(1);
+    }
+
+    /// How often it started over. The welcome has to say it, because packets that overtake the welcome are void.
+    pub fn start(&self) -> u8 {
+        self.start
     }
 
     /// The number that the next packet will have.

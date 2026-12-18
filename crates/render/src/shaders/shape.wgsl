@@ -218,6 +218,35 @@ fn copy_in_shadow(p: CopyPoint) -> CopyShadow {
     return CopyShadow(copy_on_map(p), vec4f(vec2f(p.bones.yz) / 255.0, p.weights.y, f32(p.bones.w)));
 }
 
+// Broad leaves grow in all directions along a twig. Each cell of a grid has one, which may reach into the next.
+fn leaf_on_twig(twig: vec4f, many: f32) -> f32 {
+    let size = many + 1.0;
+    let on = vec2f((twig.x - 0.5) * 0.86, twig.y) * size + vec2f(twig.z * 37.0, 0.0);
+    let corner = floor(on - 0.5);
+    var found = -1.0;
+    for (var i = 0; i < 4; i++) {
+        let cell = corner + vec2f(f32(i & 1), f32(i >> 1));
+        let own = fract(sin(vec3f(dot(cell, vec2f(127.1, 311.7)), dot(cell, vec2f(269.5, 183.3)), dot(cell, vec2f(419.2, 371.9))) + twig.z * 9.0) * 43758.5453);
+        let middle = cell + 0.25 + own.xy * 0.5;
+        // Where that is on the twig, from its foot and from its middle line.
+        let foot = middle.y / size;
+        let aside = (middle.x - twig.z * 37.0) / size * 2.3;
+        // Few leaves at the edges, so that no two twigs have the same outline.
+        let edge = abs(aside) / (0.30 + 0.72 * sin(clamp(pow(max(foot, 0.0), 0.8), 0.0, 1.0) * 2.8));
+        if (foot < 0.04 || foot > 0.97 || edge > 0.75 + own.z * 0.35) { continue; }
+        // It points outwards and ahead.
+        let way = normalize(vec2f(aside * 1.6 + (own.z - 0.5) * 1.1, 0.75 + own.x * 0.5));
+        let off = on - middle;
+        let along = dot(off, way) / 0.62;
+        let across = abs(off.x * way.y - off.y * way.x) / 0.30;
+        let part = along * 0.5 + 0.5;
+        if (part <= 0.0 || part >= 1.0) { continue; }
+        if (across < pow(4.0 * part * (1.0 - part), 0.8) * (1.15 - 0.5 * part)) { found = max(found, 1.0 + own.z * 40.0); }
+    }
+    if (found < 0.0 && abs(twig.x - 0.5) < 0.014 && twig.y < 0.85) { return 0.0; }
+    return found;
+}
+
 // Four corners carry a whole twig with leaves on both sides, or for far trees a whole crown. Says which leaf of it a
 // point is on, or less than 0 if one can see through there. `twig` is where on it, a number of its own, and what it is:
 // 0 is solid, 1 to 63 is that many leaves, from 64 on needles, from 128 on a pine and from 192 on a round crown.
@@ -237,18 +266,19 @@ fn leaf_of(twig: vec4f) -> f32 {
         let far = length(p) / edge;
         return select(-1.0, own.x * 9.0 + 1.0, far < 1.0 && off < mix(0.85, 0.42, far * far));
     }
+    if (kind < 0.5) { return leaf_on_twig(twig, many); }
     if (x < 0.035 && twig.y < 0.93) { return 0.0; }
     let shift = twig.z + select(0.0, 0.5, twig.x < 0.5);
     let rise = select(select(0.32, 0.24, kind > 0.5), -0.07, kind > 1.5);
     let along = (twig.y * (1.0 + 0.45 / many) - x * rise) * many + shift;
     let which = floor(along);
     let foot = clamp((which + 0.5 - shift) / many, 0.0, 1.0);
-    var long = 0.30 + 0.68 * sin(pow(foot, 0.75) * 2.9);
-    if (kind > 1.5) { long = (1.02 - foot) * (0.82 + 0.18 * sin(which * 2.4)); } else if (kind > 0.5) { long = 0.97 - 0.42 * foot; }
+    var long = 0.0;
+    if (kind > 1.5) { long = (1.02 - foot) * (0.82 + 0.18 * sin(which * 2.4)); } else { long = 0.97 - 0.42 * foot; }
     let part = x / max(long, 0.05);
     if (part >= 1.0) { return -1.0; }
-    var half = 0.52 * pow(4.0 * part * (1.0 - part) + 0.02, 0.62);
-    if (kind > 1.5) { half = 0.40 * (1.0 - part * 0.55); } else if (kind > 0.5) { half = 0.23 * (1.0 - part * 0.6); }
+    var half = 0.23 * (1.0 - part * 0.6);
+    if (kind > 1.5) { half = 0.40 * (1.0 - part * 0.55); }
     return select(-1.0, which + shift * 7.0 + 1.0, abs(fract(along) - 0.5) < half);
 }
 

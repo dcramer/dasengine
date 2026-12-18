@@ -378,3 +378,27 @@ fn pieces_that_make_no_sense_are_refused() {
     assert!(split(0, &[0; 100_000], 100).is_none(), "more than 255 pieces");
     assert!(split(0, &[1], 4).is_none());
 }
+
+/// Updates can overtake the welcome that they belong to. They must wait for it, and count for nothing until then.
+#[test]
+fn news_before_its_welcome_is_neither_used_nor_confirmed() {
+    let mut p = Pair::new();
+    for _ in 0..2 {
+        p.v.restart(p.me);
+        let early = p.packet();
+        let before = p.r.got();
+        assert_eq!(
+            p.r.apply(&mut p.c, &early).unwrap(),
+            None,
+            "it belongs to a start that we do not know yet"
+        );
+        assert_eq!(p.r.got(), before, "the server must not think that we have it");
+        // The welcome is here.
+        p.c = world();
+        p.r.restart(p.v.start());
+        for _ in 0..20 {
+            p.step(true);
+        }
+        assert!(p.c.is_alive(p.me));
+    }
+}

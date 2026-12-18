@@ -407,7 +407,7 @@ impl<R: Rules> Host<R> {
             seat.heard = tick;
             if self.world.is_alive(seat.player) {
                 seat.viewer.restart(seat.player);
-                seat.link.send(welcome::<R::Game>(seat.player, tick));
+                seat.link.send(welcome::<R::Game>(&seat.viewer, tick));
             } else {
                 // They had not joined yet.
                 self.returning.push(self.seats.remove(index));
@@ -556,7 +556,7 @@ impl<R: Rules> Host<R> {
         seat.unaware_until = seat.viewer.next_number();
         seat.heard = self.world.tick;
         seat.viewer.restart(player);
-        seat.link.send(welcome::<R::Game>(player, self.world.tick));
+        seat.link.send(welcome::<R::Game>(&seat.viewer, self.world.tick));
         self.seats.push(seat);
     }
 
@@ -616,7 +616,7 @@ impl<R: Rules> Host<R> {
         for (mut seat, player) in self.returning.drain(..).zip(joined) {
             seat.player = player;
             seat.viewer.restart(player);
-            seat.link.send(welcome::<R::Game>(player, self.world.tick));
+            seat.link.send(welcome::<R::Game>(&seat.viewer, self.world.tick));
             self.seats.push(seat);
         }
         self.travel(departed, came);
@@ -973,6 +973,7 @@ impl<I: das_entity::Component> Seat<I> {
     }
 }
 
-fn welcome<G: Game>(player: Entity, tick: u32) -> Vec<u8> {
-    ToPlayer::Welcome { player, tick, ticks_per_second: G::TICKS_PER_SECOND }.to_bytes()
+fn welcome<G: Game>(viewer: &Viewer, tick: u32) -> Vec<u8> {
+    let (player, start) = (viewer.player, viewer.start());
+    ToPlayer::Welcome { player, tick, ticks_per_second: G::TICKS_PER_SECOND, start }.to_bytes()
 }

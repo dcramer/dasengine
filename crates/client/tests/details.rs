@@ -307,7 +307,8 @@ fn every_edit_in_a_paused_world_is_shown() {
     let me = w.spawn((Spot::default(), Mark::default()));
     let o = w.spawn((Spot { at: DVec3::new(5.0, 0.0, 0.0), ..Spot::default() }, Mark::default()));
     let (mut near, mut v, mut s) = (Nearby::default(), Viewer::new(me), Session::<Mini>::new());
-    s.receive(&ToPlayer::Welcome { player: me, tick: 40, ticks_per_second: 60 }.to_bytes(), 1.0).unwrap();
+    s.receive(&ToPlayer::Welcome { player: me, tick: 40, ticks_per_second: 60, start: 0 }.to_bytes(), 1.0)
+        .unwrap();
     let mut now = 1.0;
     let mut send = |w: &World, s: &mut Session<Mini>, now: f64| {
         near.refresh(w);
@@ -335,5 +336,39 @@ fn every_edit_in_a_paused_world_is_shown() {
         }
         assert_eq!(s.world.get::<Spot>(o).unwrap().at.x, x);
         assert_eq!(s.shown(o, now).unwrap().at.x, x, "drawn somewhere else than the browser knows it is");
+    }
+}
+
+/// Updates are datagrams and the welcome is not, so either can be first.
+#[test]
+fn what_overtakes_the_welcome_comes_again() {
+    let mut w = das_game::new_world::<Mini>();
+    w.tick = 40;
+    let me = w.spawn((Spot::default(), Mark::default()));
+    let other = w.spawn((Spot { at: DVec3::new(5.0, 0.0, 0.0), ..Spot::default() }, Mark::default()));
+    let (mut near, mut v, mut s) = (Nearby::default(), Viewer::new(Entity::NONE), Session::<Mini>::new());
+    // Joining, and twice a world that was changed as a whole.
+    for round in 0..3 {
+        v.restart(me);
+        let welcome = ToPlayer::Welcome { player: me, tick: w.tick, ticks_per_second: 60, start: v.start() };
+        for step in 0..40 {
+            if step == 5 {
+                s.receive(&welcome.to_bytes(), f64::from(w.tick) * T).unwrap();
+            }
+            w.tick += 1;
+            // Something about each of them is new all the time, so they are never sent as a whole again.
+            for (who, x) in [(me, 0.0), (other, 5.0)] {
+                w.get_mut::<Spot>(who).unwrap().at = DVec3::new(x, 0.0, f64::from(w.tick) * 0.01);
+            }
+            near.refresh(&w);
+            let bytes = v.update(&w, &near, &[(me, 10.0), (other, 1.0)], Used::default(), 1600);
+            let answer = s.receive(&ToPlayer::Update(bytes).to_bytes(), f64::from(w.tick) * T).unwrap();
+            if let Some(Ok(FromPlayer::Got { newest, before })) = answer.map(|m| FromPlayer::from_bytes(&m)) {
+                v.confirm(newest, before);
+            }
+        }
+        for who in [me, other] {
+            assert!(s.world.has::<Mark>(who), "start {round}: only later changes of {who:?} got through");
+        }
     }
 }

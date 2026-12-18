@@ -66,7 +66,10 @@ impl Guest {
         let mut packets = 0;
         while let Ok(message) = self.end.from.try_recv() {
             match ToPlayer::from_bytes(&message).unwrap() {
-                ToPlayer::Welcome { player, .. } => self.me = player,
+                ToPlayer::Welcome { player, start, .. } => {
+                    self.me = player;
+                    self.receiver.restart(start);
+                }
                 ToPlayer::Update(bytes) => {
                     self.receiver.apply(&mut self.world, &bytes).unwrap();
                     self.end.to.send(self.receiver.got().to_bytes()).unwrap();

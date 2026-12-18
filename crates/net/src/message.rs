@@ -8,7 +8,7 @@ use das_math::Fingerprint;
 pub const MOST_INPUTS: usize = 16;
 
 /// Count this up when the bytes of any message mean something else, so that open pages reload.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 
 /// One number that stands for every component's shape and how it is written. If the browser's differs, it runs old code.
 pub fn protocol(world: &World) -> u64 {
@@ -48,6 +48,9 @@ pub enum ToPlayer {
         player: Entity,
         tick: u32,
         ticks_per_second: u16,
+        /// Which start this is, from [`Viewer::start`](crate::Viewer::start). Updates say the same. They can overtake the
+        /// welcome, and what was heard before it is void.
+        start: u8,
     },
     /// Read by [`Receiver`](crate::Receiver).
     Update(Vec<u8>),
@@ -64,10 +67,7 @@ pub enum ToPlayer {
     /// Whoever opens the page with `?with=` and this comes to the same world.
     Invitation(String),
     /// They are in the world of another server now. Go there, and show the ticket as an invitation.
-    Elsewhere {
-        address: String,
-        ticket: String,
-    },
+    Elsewhere { address: String, ticket: String },
 }
 
 fn put_bytes(out: &mut Vec<u8>, bytes: &[u8]) {
@@ -146,11 +146,12 @@ impl ToPlayer {
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut out = Vec::new();
         match self {
-            Self::Welcome { player, tick, ticks_per_second } => {
+            Self::Welcome { player, tick, ticks_per_second, start } => {
                 out.push(0);
                 put_entity(&mut out, *player);
                 out.extend(tick.to_le_bytes());
                 out.extend(ticks_per_second.to_le_bytes());
+                out.push(*start);
             }
             Self::Update(bytes) => {
                 out.push(1);
@@ -184,7 +185,12 @@ impl ToPlayer {
         Ok(match reader.u8()? {
             0 => {
                 let player = get_entity(&mut reader)?;
-                Self::Welcome { player, tick: reader.u32()?, ticks_per_second: reader.u16()? }
+                Self::Welcome {
+                    player,
+                    tick: reader.u32()?,
+                    ticks_per_second: reader.u16()?,
+                    start: reader.u8()?,
+                }
             }
             1 => Self::Update(bytes[1..].to_vec()),
             2 => Self::Event(bytes[1..].to_vec()),

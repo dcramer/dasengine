@@ -399,7 +399,8 @@ fn hostile_bytes_are_refused() {
     let forget = FromPlayer::Forget;
     assert_eq!(FromPlayer::from_bytes(&forget.to_bytes()).unwrap(), forget);
     assert!(FromPlayer::from_bytes(&[3, 0]).is_err(), "nobody is deleted by a damaged message");
-    let welcome = ToPlayer::Welcome { player: Entity::from_bits(1 << 32 | 5), tick: 7, ticks_per_second: 60 };
+    let player = Entity::from_bits(1 << 32 | 5);
+    let welcome = ToPlayer::Welcome { player, tick: 7, ticks_per_second: 60, start: 3 };
     assert_eq!(ToPlayer::from_bytes(&welcome.to_bytes()).unwrap(), welcome);
 }
 
