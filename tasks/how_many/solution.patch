@@ -43,7 +43,7 @@ index 5a152b8..db9d759 100644
 -use blank_shared::{Blank, Gathered, Orb, Points};
 +use blank_shared::{Blank, Crowd, Gathered, Orb, Points};
  use das_entity::{Entity, World};
- use das_game::{Lamp, Shape};
+ use das_game::{Lamp, Shape, material};
  use das_math::{DVec3, Random, Vec3};
  use das_movement::{Legs, Walker};
 -use das_net::announce;

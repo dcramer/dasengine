@@ -15,7 +15,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Make models with Blender | `cargo das art look a.py`, then `cargo das art a.pack a.py` |
 | Listen to sounds, or see them | `cargo das hear a.sounds` |
 | Bring in glTF models | `cargo das import a.pack name=model.gltf` |
-| Start a new game | `cargo das new <name>` |
+| Start a new game | `cargo das new <name>`, or with `like=valley` in a green world |
 | Make a folder for a server | `cargo das release <name>` |
 | Test one crate | `cargo test -p das_math` |
 | The same for what you changed and what uses it, without speed | `cargo das check quick` |

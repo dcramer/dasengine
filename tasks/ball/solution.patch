@@ -56,7 +56,7 @@ index 5a152b8..88079e5 100644
 +use blank_shared::{Ball, Blank, Gathered, Orb, Points, Pushes};
  use das_entity::{Entity, World};
 +use das_forces::{Mass, Moving, push};
- use das_game::{Lamp, Shape};
+ use das_game::{Lamp, Shape, material};
  use das_math::{DVec3, Random, Vec3};
  use das_movement::{Legs, Walker};
 @@ -20,6 +21,11 @@ pub const GRASP: f32 = 1.1;

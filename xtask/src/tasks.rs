@@ -214,4 +214,23 @@ mod tests {
             }
         }
     }
+
+    /// Whoever changes the smallest game has to change the patches with it.
+    #[test]
+    fn every_patch_fits_the_smallest_game() {
+        let root = crate::root();
+        let copy = std::env::temp_dir().join(format!("das-patches-{}", std::process::id()));
+        for name in names(&root).unwrap() {
+            let _ = fs::remove_dir_all(&copy);
+            fs::create_dir_all(copy.join("games")).unwrap();
+            run(Command::new("cp").arg("-r").arg(root.join("games/blank")).arg(copy.join("games"))).unwrap();
+            for file in ["start.patch", "solution.patch"] {
+                let file = root.join(FOLDER).join(&name).join(file);
+                if file.exists() {
+                    patch(&copy, &file).unwrap_or_else(|problem| panic!("tasks/{name}: {problem}"));
+                }
+            }
+        }
+        fs::remove_dir_all(copy).unwrap();
+    }
 }

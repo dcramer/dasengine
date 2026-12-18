@@ -24,6 +24,7 @@ pub type Problems = Vec<String>;
 
 const USE: &str = "\
 cargo das new sky_race                  start a new game, with rules, a picture, sound and a test that plays it
+cargo das new sky_race like=valley      the same, but it begins in a green world with woods, weather and animals
 cargo das play rooms 7000               build a game and run it on that port. When a file is saved, it builds again
 cargo das play farreach 7000 keep       the same, and keep its world in worlds/, to go on with it next time
 cargo das play lowlight 7000 worlds=4    the same with several worlds, each with its own players
@@ -78,7 +79,7 @@ fn main() -> ExitCode {
             word(2, "browser"),
             [word(3, ""), word(4, ""), word(5, "")],
         )),
-        Some("new") => done(start::new_game(&root(), word(1, ""))),
+        Some("new") => done(start::new_game(&root(), word(1, ""), word(2, ""))),
         Some("help") => {
             println!("{USE}\n\nWhat a running game answers to:");
             if play::command(port(), "help").is_err() {

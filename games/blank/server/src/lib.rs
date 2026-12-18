@@ -2,7 +2,7 @@
 
 use blank_shared::{Blank, Gathered, Orb, Points};
 use das_entity::{Entity, World};
-use das_game::{Lamp, Shape};
+use das_game::{Lamp, Shape, material};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker};
 use das_net::announce;
@@ -33,10 +33,19 @@ impl Rules for BlankRules {
         // Everything is in some place, and the place says where down is.
         let gravity = Vec3::new(0.0, -9.81, 0.0);
         let field = world.spawn((Spot::default(), Place { gravity, ..Place::default() }, Field {}));
-        let grass =
-            Shape { color: Vec3::new(0.34, 0.42, 0.28), lines: 1.0, roughness: 0.9, ..Shape::default() };
+        let grass = Shape {
+            color: Vec3::new(0.34, 0.42, 0.24),
+            roughness: 0.9,
+            material: material::GRASS,
+            ..Shape::default()
+        };
         solid(world, field, Vec3::new(0.0, -0.5, 0.0), Vec3::new(FIELD * 2.0, 1.0, FIELD * 2.0), grass);
-        let wall = Shape { color: Vec3::new(0.62, 0.55, 0.46), roughness: 0.8, ..Shape::default() };
+        let wall = Shape {
+            color: Vec3::new(0.60, 0.40, 0.30),
+            roughness: 0.85,
+            material: material::BRICK,
+            ..Shape::default()
+        };
         for side in [-1.0, 1.0] {
             let (at, long) = (side * (FIELD + 0.25), FIELD * 2.0 + 1.0);
             solid(world, field, Vec3::new(at, 1.0, 0.0), Vec3::new(0.5, 2.0, long), wall);

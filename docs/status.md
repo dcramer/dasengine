@@ -14,7 +14,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 | **Square** | An evening on a square with 250 people who stroll, look at things and make way for each other, chat and laugh, around a fountain with jets of water. 57 pictures a second in Chrome with nearly all of them in view, 12 to 13 ms of it on the graphics card (RTX 3080 Ti, 1584 by 805, one reading). `cargo das edit` changes how many they are | `cargo das play square` |
 | **Rooms** | Walk inside moving rooms, 500 bots | `cargo das play rooms` |
 | **Rounds** | What the first guide builds: Blank with a clock and a winner | `cargo das play rounds` |
-| **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it | `cargo das play blank` |
+| **Blank** | The start of a new game: walk about and gather orbs. `cargo das new <name>` copies it. With `like=valley` a new game begins as a copy of Valley | `cargo das play blank` |
 
 ## By milestone
 | # | Works | Missing |

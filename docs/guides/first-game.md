@@ -11,6 +11,8 @@ cargo das new sky_race
 cargo das play sky_race
 ```
 
+That is a field with orbs to gather, in as little code as possible. For a game outdoors, `cargo das new sky_race like=valley` begins in a green world with woods, rivers, weather and animals. The rest of this guide is about the small one.
+
 Open http://localhost:7000. Click, then walk with WASD. Open a second window: both players see each other.
 
 Leave it running. When you save a file, the new version is built and the open pages load it, about 3 seconds later. The world begins again then. If your code has a mistake, the game goes on as it was, and the mistake is shown where you started it.
