@@ -1,9 +1,9 @@
 mod hands;
 
 use super::{
-    ASKED, CANVAS, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS, MOUSE,
-    NOTES, NUMBERS, PLAYS, POINTER, RELOAD, ROOM, SIZE, SOUND, VALUES, WHEEL, WORDS, failed, hooks::Hooks,
-    listen, sound::Speaker,
+    ASKED, CANVAS, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, HIDDEN, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
+    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, ROOM, SIZE, SOUND, VALUES, WHEEL, WORDS, failed,
+    hooks::Hooks, listen, sound::Speaker,
 };
 use crate::age::{Month, is_old_enough};
 use crate::words::{Words, best};
@@ -544,6 +544,14 @@ impl Front {
         });
         let front = self.clone();
         listen(&self.window, "resize", move |_: Event| front.tell(SIZE, front.pixels(), JsValue::NULL));
+        let front = self.clone();
+        listen(&self.document, "visibilitychange", move |_: Event| {
+            let hidden = front.document.hidden();
+            front.tell(HIDDEN, hidden, JsValue::NULL);
+            if let Err(problem) = front.speaker.borrow().rest(hidden) {
+                console::error_2(&failed("the sound could not be stopped or go on"), &problem);
+            }
+        });
         listen(&self.window.clone(), "blur", move |_: Event| self.tell(LET_GO, JsValue::NULL, JsValue::NULL));
     }
 

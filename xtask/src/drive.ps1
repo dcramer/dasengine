@@ -127,6 +127,16 @@ foreach ($step in $steps.Split(';')) {
             $told = Invoke-RestMethod -DisableKeepAlive -Uri $address -Method Post -Headers @{ 'X-Das-Tool' = '1' } -Body $what
             Write-Output "told $told"
         }
+        # Another tab is in front for so many seconds.
+        'away' {
+            $long = [double]::Parse($words[1], [Globalization.CultureInfo]::InvariantCulture)
+            $other = ((Ask 'Target.createTarget' @{ url = 'about:blank' }) | ConvertFrom-Json).result.targetId
+            Start-Sleep -Milliseconds ([int]($long * 1000))
+            $hidden = ((Ask 'Runtime.evaluate' @{ expression = 'document.hidden' }) | ConvertFrom-Json).result.result.value
+            if (-not $hidden) { throw 'away: the page was still in front. This browser cannot hide it' }
+            Ask 'Target.closeTarget' @{ targetId = $other } | Out-Null
+            Ask 'Page.bringToFront' @{} | Out-Null
+        }
         # Watches for so many seconds what the page is busy with.
         'busy' {
             if (-not $script:threads) {
@@ -150,6 +160,6 @@ foreach ($step in $steps.Split(';')) {
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
             Write-Output "shot $($words[1])"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, busy, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, shot" }
     }
 }

@@ -345,7 +345,7 @@ impl<G: Game> Session<G> {
             self.input_time = now;
             return None;
         }
-        if now - self.input_time > 15.0 {
+        if now - self.input_time > 15.0 && !cfg!(fault = "a_page_that_slept_hurries") {
             self.input_time = now - 1.0; // The page was asleep.
         }
         let mut acted = false;

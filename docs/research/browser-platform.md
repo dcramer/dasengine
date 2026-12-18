@@ -299,6 +299,7 @@ Source: [MDN data](https://unpkg.com/@mdn/browser-compat-data/data.json).
 - Frame callbacks [stop in hidden tabs](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame).
 - Chrome slows page timers to [once a minute after five minutes](https://developer.chrome.com/blog/timer-throttling-in-chrome-88), with exceptions for audio and WebRTC.
 - The server must treat a hidden client as idle. The client must resync on return, not replay.
+- **Done:** a hidden page speaks twice a second from a timer in its worker, stands still and draws nothing.
 
 **Memory**
 

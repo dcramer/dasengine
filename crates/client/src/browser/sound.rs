@@ -81,6 +81,14 @@ impl Speaker {
         }
     }
 
+    /// Nobody wants to hear a game that is behind another tab.
+    pub fn rest(&self, rests: bool) -> Fallible {
+        if let Some(out) = &self.out {
+            let _ = if rests { out.context.suspend()? } else { out.context.resume()? };
+        }
+        Ok(())
+    }
+
     /// Call when the player clicks or presses a key.
     pub fn wake(&mut self) -> Fallible {
         if let Some(out) = &self.out {

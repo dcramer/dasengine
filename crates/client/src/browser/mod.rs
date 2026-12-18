@@ -86,6 +86,7 @@ const WHEEL: u8 = 7;
 const ASKED: u8 = 8;
 const LOCKED: u8 = 9;
 const FORGET: u8 = 10;
+const HIDDEN: u8 = 11;
 
 // And what the render thread tells the page.
 const VALUES: u8 = 20;
@@ -173,7 +174,12 @@ struct Player<V: View> {
     opened: f64,
     started: f64,
     received: usize,
+    /// Another tab is in front of this one.
+    hidden: bool,
 }
+
+/// How often a hidden page speaks with the server, in milliseconds. Someone who is silent for a second counts as lost.
+const HEARTBEAT: i32 = 500;
 
 pub fn render_thread<V: View>() {
     std::panic::set_hook(Box::new(|panic| {
@@ -204,6 +210,7 @@ pub fn render_thread<V: View>() {
         opened: 0.0,
         started: now(),
         received: 0,
+        hidden: false,
     }));
     let listening = player.clone();
     listen(&scope(), "message", move |event: MessageEvent| {
@@ -305,6 +312,10 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         if let Some(name) = asked("look=") {
             renderer.wear(Some(das_render::Look::named(&name).map_err(failed)?));
         }
+        // Without WebTransport, as for somebody whose network lets no UDP through: ?socket=1
+        if asked("socket=").is_some() {
+            player.quick.set(false);
+        }
         // Less time for each picture than there is, to see on a fast card what a slow one gets.
         let room = asked("room=").and_then(|room| room.parse::<f64>().ok());
         player.screen = Some(Screen { renderer, surface, settings, canvas });
@@ -317,6 +328,12 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         player.opened = (message.get(5).as_f64().unwrap_or(clock) - clock) / 1000.0;
         player.connect();
     }
+    // Browsers stop asking for pictures of a hidden page, or go on although nobody sees them. This works in both.
+    let hidden = player.clone();
+    let beat = Closure::<dyn FnMut()>::new(move || hidden.borrow_mut().stay());
+    scope()
+        .set_interval_with_callback_and_timeout_and_arguments_0(beat.as_ref().unchecked_ref(), HEARTBEAT)?;
+    beat.forget();
     // Draw whenever the screen is ready for another picture.
     type Again = Rc<RefCell<Option<Closure<dyn FnMut()>>>>;
     let again: Again = Rc::default();
@@ -390,6 +407,12 @@ impl<V: View> Player<V> {
                 self.controls.pointer = (part(1), part(2));
             }
             WHEEL => self.controls.wheel += message.get(1).as_f64().unwrap_or(0.0) as f32,
+            HIDDEN => {
+                self.hidden = message.get(1).is_truthy();
+                self.controls.let_go();
+                // The time in between says nothing about how fast we are.
+                self.frames.clear();
+            }
             FORGET => self.send(&das_net::FromPlayer::Forget.to_bytes()),
             ASKED => {
                 let asked = message.get(1).as_string();
@@ -457,8 +480,23 @@ impl<V: View> Player<V> {
         self.connect();
     }
 
-    fn frame(&mut self) {
+    /// While nobody sees the page: it hears what the server says and stands still, so that the player is still there when
+    /// they come back.
+    fn stay(&mut self) {
+        if !self.hidden {
+            return;
+        }
         let start = now();
+        self.hear_server(start);
+        if self.session.refused.is_none()
+            && let Some(inputs) =
+                self.session.act(start, |_, _| <V::Game as das_game::Game>::Input::default())
+        {
+            self.send(&inputs);
+        }
+    }
+
+    fn hear_server(&mut self, start: f64) {
         let messages: Vec<_> = self.pipe.arrived.messages.borrow_mut().drain(..).collect();
         for message in messages {
             self.received += message.len();
@@ -475,6 +513,15 @@ impl<V: View> Player<V> {
         }
         // Now, because the last message may have said why the connection ends.
         self.try_again(start);
+    }
+
+    fn frame(&mut self) {
+        // The first picture is made in any case, so that it is there when they look.
+        if self.hidden && self.first.load(Relaxed) != 0 {
+            return;
+        }
+        let start = now();
+        self.hear_server(start);
         if self.session.outdated {
             // Once. The page itself knows whether that has helped before.
             self.session.outdated = false;

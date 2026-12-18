@@ -24,6 +24,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `go /map` | Opens another page of the same server |
 | `early` | Only as the first step: begins before the game's first picture |
 | `tell look with Spot` | Asks the running game, and prints the answer |
+| `away 30` | Puts another tab in front for 30 seconds, and comes back |
 | `busy 4` | Watches for 4 seconds, and names the functions that took the most time |
 | `shot hall` | A picture |
 

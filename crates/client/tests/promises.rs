@@ -313,3 +313,50 @@ fn a_server_that_stands_still_is_waited_for() {
         player.session.world.tick
     );
 }
+
+/// Behind another tab a page speaks only twice a second. It keeps its place in the world, does nothing in a hurry, and
+/// plays on at once when somebody looks at it again.
+#[test]
+fn a_hidden_page_stays_in_the_world() {
+    let mut host = Host::<Room<true>>::new();
+    let (mut player, server) = Player::new(0.03, 5);
+    host.connect(server);
+    player.end.to.send(player.session.hello()).unwrap();
+    let (mut me, mut most, mut left, mut after) = (Entity::NONE, 0, 0, 0);
+    for tick in 0..60 * 50 {
+        host.step();
+        let now = f64::from(tick) / 60.0;
+        let hidden = (5.0..45.0).contains(&now);
+        if hidden && tick % 30 != 0 {
+            continue;
+        }
+        for message in player.end.from.try_iter() {
+            if let Some(answer) = player.session.receive(&message, now).unwrap() {
+                assert!(player.end.to.try_send(answer).is_ok(), "it says too much after {now} s");
+            }
+        }
+        let mut asked = 0;
+        let inputs = player.session.act(now, |_, _| {
+            asked += 1;
+            Input::default()
+        });
+        if let Some(inputs) = inputs {
+            assert!(player.end.to.try_send(inputs).is_ok(), "the server does not listen after {now} s");
+        }
+        if now < 5.0 {
+            (me, left) = (player.session.me, player.session.world.tick);
+        } else if hidden {
+            most = most.max(asked);
+        } else {
+            after += asked;
+        }
+    }
+    assert_eq!(player.session.me, me, "it did not have to join again");
+    assert!(
+        player.session.world.tick > left + 60 * 40,
+        "it knows what happened: {left}, {}",
+        player.session.world.tick
+    );
+    assert!((1..=2).contains(&most), "{most} inputs at once");
+    assert!(after > 60 * 4, "only {after} inputs in the 5 s after it came back");
+}

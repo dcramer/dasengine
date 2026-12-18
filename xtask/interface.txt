@@ -218,6 +218,7 @@ das_client::browser::Speaker::new | fn new() -> Self
 das_client::browser::Speaker::play | fn play(&mut self, plays: &[f32]) -> Fallible
 das_client::browser::Speaker::play_notes | fn play_notes(&mut self, notes: &[f32]) -> Fallible
 das_client::browser::Speaker::report | fn report(&mut self) -> String
+das_client::browser::Speaker::rest | fn rest(&self, rests: bool) -> Fallible
 das_client::browser::Speaker::room | fn room(&mut self, mix: &[f32])
 das_client::browser::Speaker::volume | fn volume(&mut self, volume: f32)
 das_client::browser::Speaker::wake | fn wake(&mut self) -> Fallible

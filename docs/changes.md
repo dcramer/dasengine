@@ -12,6 +12,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - The skin of people keeps its own colour when a body has a tint, so a red coat no longer makes a red face. If you coloured skin with a tint on purpose, give the art script another tone instead.
 - Art scripts have `lay`: lapels, pockets and labels that follow what they lie on. Nothing to do.
 - `cargo das new <name> like=valley` begins a game in a green world. Nothing to do.
+- A game behind another tab keeps its player in the world, stands still, draws nothing and is silent. Before, its connection ended after about 20 seconds. Nothing to do.
+- `cargo das browser` has the step `away 30`, which puts another tab in front, and `?socket=1` in the address plays without WebTransport. Nothing to do.
 
 ## 2026-12-17
 
