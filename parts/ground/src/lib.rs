@@ -88,6 +88,8 @@ das_entity::component! {
         /// Only within this many metres of `at`. 0 for everywhere.
         reach: f32 = 0.0,
         at: Vec3 = Vec3::ZERO,
+        /// Nothing at all stands within this many metres of the middle of a flat place, not even a bush.
+        bare: f32 = 0.0,
     }
 
     /// What ground is made of, and where. The last one in the list that fits is what is there.
@@ -190,7 +192,7 @@ pub mod layer {
     /// Winding tunnels.
     pub const CAVES: u16 = 5;
     /// Makes room for a building: flat ground `height` metres above the zero level, `reach` metres around `at`. No
-    /// trees or rocks grow near its middle.
+    /// trees or rocks grow near its middle, and no bushes either as far as it is `bare`.
     pub const FLAT: u16 = 6;
     /// Bends everything after it sideways by up to `height` metres, so that nothing looks like it was made by a rule.
     pub const BEND: u16 = 7;

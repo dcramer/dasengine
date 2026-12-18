@@ -485,6 +485,17 @@ fn nothing_solid_grows_where_room_was_made() {
     let near = all(&shell).iter().filter(|one| one.which < 2 && one.foot.distance(middle) < 40.0).count();
     let further = all(&shell).iter().filter(|one| one.which < 2 && one.foot.distance(middle) < 100.0).count();
     assert!(near == 0 && further > 20, "{near} near the middle, {further} around it");
+    // Bushes do, unless it is bare. Further out it changes nothing.
+    let bushes = |shell: &Shell, from: f64, to: f64| {
+        let far = |one: &Grown| (from..to).contains(&one.foot.distance(middle));
+        all(shell).iter().filter(|one| one.which == 2 && far(one)).count()
+    };
+    let bare = Shell::new(Recipe::read(&text.replace("reach 100", "reach 100 bare 50")).unwrap());
+    let (under, still) = (bushes(&shell, 0.0, 50.0), bushes(&bare, 0.0, 50.0));
+    assert!(under > 20 && still == 0, "{under} bushes, and {still} where it is bare");
+    assert_eq!(bushes(&shell, 50.0, 150.0), bushes(&bare, 50.0, 150.0));
+    let hills = Recipe::read("hills height 10 bare 5").unwrap_err();
+    assert!(hills.contains("only flat"), "{hills}");
 }
 
 /// A slab with a tower on one end, and a low flat one.

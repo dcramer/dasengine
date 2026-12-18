@@ -182,7 +182,7 @@ impl Recipe {
                     ));
                 };
                 let mut step = Layer { kind: *kind, ..Layer::default() };
-                let known = "scale, height, rough, share, parts, depth, reach or at";
+                let known = "scale, height, rough, share, parts, depth, reach, bare or at";
                 pairs(rest, known, |word, number| {
                     match word {
                         "scale" => step.scale = number()?,
@@ -192,6 +192,7 @@ impl Recipe {
                         "parts" => step.parts = number()?,
                         "depth" => step.depth = number()?,
                         "reach" => step.reach = number()?,
+                        "bare" => step.bare = number()?,
                         "at" => step.at = Vec3::new(number()?, number()?, number()?),
                         _ => return Ok(false),
                     }
@@ -275,6 +276,10 @@ impl Recipe {
                 }
                 layer::FLAT if step.reach == 0.0 => {
                     return Err("flat needs a reach, such as reach 40".to_owned());
+                }
+                layer::FLAT => within("bare", step.bare, 0.0, step.reach)?,
+                _ if step.bare != 0.0 => {
+                    return Err("only flat can be bare, such as flat at 0 700 0 reach 90 bare 40".to_owned());
                 }
                 _ => {}
             }

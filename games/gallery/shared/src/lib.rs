@@ -2,6 +2,7 @@
 
 use das_entity::{Entity, World, component};
 use das_game::Game;
+use das_ground::Scans;
 use das_math::Vec3;
 use das_movement::{Wish, walk};
 
@@ -33,6 +34,10 @@ component! {
         kind: u32 = 0,
     }
 }
+
+/// The land that the hall stands on, and the shapes of the stones that lie about on it.
+pub const LAND: &str = include_str!("../ground/garden.ground");
+const SCANS: &str = include_str!("../../../farreach/shared/ground/nature.solids");
 
 pub mod exhibit {
     /// These two move by themselves, and are no models from a file.
@@ -74,9 +79,15 @@ impl Game for Gallery {
     fn register(world: &mut World) {
         das_physics::register(world);
         das_movement::register(world);
+        das_ground::register(world);
+        world.set_derived(Scans::read(&[LAND], SCANS).unwrap_or_default());
         world.register::<Exhibit>();
         world.register::<Guest>();
         world.register::<Vent>();
+    }
+
+    fn prepare(world: &mut World) {
+        das_ground::prepare(world);
     }
 
     fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {

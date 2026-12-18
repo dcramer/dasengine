@@ -10,6 +10,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-17
 
 - `das_net`: news that overtook the welcome was confirmed and then forgotten, so over WebTransport a page could open without its land or its own body. Each packet now says which start it belongs to. `das_net::Receiver::restart` takes the `start` of the welcome, `das_net::ToPlayer` has it in `Welcome`, and `das_net::Viewer::start` gives it. Games need no change. Open pages reload by themselves.
+- `das_ground::Layer` has `bare`: `flat … bare 46` keeps bushes and ferns away from a building too. Nothing to do.
+- `cargo das faults rest` goes on with a run that was stopped. Nothing to do.
 - Lamps with a cone are as wide as a hand, so a wall right in front of a torch is no longer burnt white. From 2 m on they look as before.
 - Broad leaves are small and grow in all directions along a twig. Before, a whole twig looked like one leaf. Nothing to do.
 - `das_motion::Hair`: combed hair lies on the head and no longer goes into it, and glints less. `Hair::roots` reads where hair grows from an art script. Look at your hair again.

@@ -1002,6 +1002,8 @@ dependencies = [
  "das_client",
  "das_entity",
  "das_figures",
+ "das_ground",
+ "das_ground_view",
  "das_math",
  "das_model",
  "das_motion",
@@ -1021,8 +1023,10 @@ version = "0.0.0"
 dependencies = [
  "das_entity",
  "das_game",
+ "das_ground",
  "das_math",
  "das_movement",
+ "das_net",
  "das_physics",
  "das_place",
  "das_server",
@@ -1035,6 +1039,7 @@ version = "0.0.0"
 dependencies = [
  "das_entity",
  "das_game",
+ "das_ground",
  "das_math",
  "das_movement",
  "das_physics",

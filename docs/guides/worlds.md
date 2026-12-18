@@ -180,6 +180,9 @@ cargo das shot ground=games/farreach/shared/ground/moss.ground
 
 An unknown word, or a river that cannot reach the sea, gives an error that says what to do.
 
+`flat` makes room for a building. No trees and rocks grow in the inner 40% of its `reach`. Add `bare 46` to keep bushes and ferns
+46 metres away too. Grass still grows, so put the floor higher than it is tall. `games/gallery` stands on such a place.
+
 `lake at -150 660 -150 wide 75 deep 6` makes a lake. It stands a little below the lowest point around it. A river that starts
 in it flows out of it, and one that comes near ends in it. `falls 7` at the end of a line with `river` makes waterfalls of
 about 7 metres.

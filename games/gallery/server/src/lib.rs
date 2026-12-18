@@ -2,12 +2,14 @@
 
 use das_entity::{Entity, World};
 use das_game::{Lamp, Shape, Surroundings, material};
+use das_ground::{Lands, Recipe};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker};
+use das_net::Everywhere;
 use das_physics::{Collider, form, layer};
-use das_place::{Place, Spot};
+use das_place::{Inside, Place, Spot};
 use das_server::{Account, Rules};
-use gallery_shared::{Exhibit, Gallery, Guest, Vent, exhibit};
+use gallery_shared::{Exhibit, Gallery, Guest, LAND, Vent, exhibit};
 
 /// Half of the hall's width and length, and its height.
 pub const WIDE: f32 = 8.0;
@@ -15,6 +17,10 @@ pub const LONG: f32 = 40.0;
 pub const HIGH: f32 = 7.0;
 /// Metres from one column to the next.
 const STEP: f32 = 4.0;
+/// How far the floor lies above the lawn.
+const BASE: f64 = 0.9;
+/// How far up its sky belongs to the land outside, in metres.
+const SKY: f32 = 1200.0;
 
 das_entity::component! {
     pub struct Hall {}
@@ -49,15 +55,36 @@ impl Rules for GalleryRules {
 
     fn start(world: &mut World) {
         world.register::<Hall>();
-        let place = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };
+        let recipe = Recipe::read(LAND).unwrap_or_else(|problem| panic!("ground/garden.ground: {problem}"));
+        let radius = recipe.land.radius;
         let sky = Surroundings {
             sun: Vec3::new(0.75, 0.42, 0.25),
             sun_color: Vec3::new(1.0, 0.86, 0.66),
             sun_strength: 5.0,
-            haze: 0.006,
+            sky_strength: 0.06,
+            above: Vec3::new(0.10, 0.13, 0.22),
+            horizon: Vec3::new(0.12, 0.13, 0.20),
+            ground: Vec3::new(0.10, 0.13, 0.09),
+            haze: 0.0,
+            wind: Vec3::new(1.6, 0.0, 1.1),
             ..Surroundings::default()
         };
-        let hall = world.spawn((Spot::default(), place, sky, Hall {}));
+        let reach = Vec3::new(1.0, 1.0, 1.0) * (radius + SKY);
+        let garden = world.spawn((
+            Spot::default(),
+            Place { pull: 9.81, radius, ..Place::default() },
+            Inside { low: -reach, high: reach, loose: true, ..Inside::default() },
+            sky,
+            Everywhere {},
+        ));
+        recipe.put(world, garden);
+        das_ground::prepare(world);
+        let top = DVec3::new(0.0, f64::from(radius), 0.0);
+        let lawn = world.derived::<Lands>().of(garden).map_or(top, |land| land.first_surface(top));
+        // The hall is level all along, and so is its own "down".
+        let place = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };
+        let spot = Spot { place: garden, at: lawn + DVec3::Y * BASE, ..Spot::default() };
+        let hall = world.spawn((spot, place, Hall {}, Everywhere {}));
         let mut build = Builder { world, hall };
         floor(&mut build);
         walls(&mut build);
@@ -112,6 +139,22 @@ fn floor(build: &mut Builder) {
         ..Shape::default()
     };
     build.solid(Vec3::new(WIDE + 4.5, -0.04, 0.0), Vec3::new(8.0, 0.08, LONG * 2.0), paving);
+    // What all of it stands on, down into the lawn, and a railing around the terrace.
+    let stone = Shape {
+        color: Vec3::new(0.60, 0.55, 0.48),
+        material: material::CONCRETE,
+        roughness: 0.75,
+        rounding: 0.03,
+        ..Shape::default()
+    };
+    let edge = WIDE + 8.5;
+    build.solid(Vec3::new(0.0, -1.09, 0.0), Vec3::new(edge * 2.0 + 0.8, 2.0, LONG * 2.0 + 2.0), stone);
+    build.solid(Vec3::new(edge + 0.1, 0.92, 0.0), Vec3::new(0.34, 0.12, LONG * 2.0), stone);
+    build.solid(Vec3::new(edge + 0.1, 0.05, 0.0), Vec3::new(0.40, 0.18, LONG * 2.0), stone);
+    for i in 0..=(LONG as i32) {
+        let at = Vec3::new(edge + 0.1, 0.5, i as f32 * 2.0 - LONG);
+        build.solid(at, Vec3::new(0.20, 0.74, 0.20), stone);
+    }
 }
 
 fn walls(build: &mut Builder) {

@@ -6,7 +6,7 @@ skeleton("../models/spitter.model")
 wear_size(0.8)
 
 SKIN = hide((0.125, 0.092, 0.050), under=(0.13, 0.055, 0.020), scale=0.017, wet=0.6, spots=(0.045, 0.035, 0.022))
-SACK = hide((0.19, 0.26, 0.055), under=(0.10, 0.085, 0.015), scale=0.022, wet=1.0, veins=1.0, glow=(0.20, 0.36, 0.03))
+SACK = hide((0.13, 0.15, 0.040), under=(0.11, 0.040, 0.018), scale=0.022, wet=1.0, veins=1.0, glow=(0.11, 0.20, 0.012))
 PLATE = chitin((0.030, 0.032, 0.018), edge=(0.30, 0.24, 0.085))
 LEG = chitin((0.052, 0.048, 0.026), edge=(0.32, 0.25, 0.10), seed=3)
 CLAW = tusk((0.36, 0.29, 0.15), stain=(0.030, 0.020, 0.008))

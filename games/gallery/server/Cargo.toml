@@ -10,8 +10,10 @@ publish.workspace = true
 gallery_shared = { path = "../shared" }
 das_entity.workspace = true
 das_game.workspace = true
+das_ground.workspace = true
 das_math.workspace = true
 das_movement.workspace = true
+das_net.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
 das_server.workspace = true

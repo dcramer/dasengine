@@ -551,7 +551,7 @@ das_ground::Land | struct Land: nearby { seed: u32, radius: f32, wide: f32, cell
 das_ground::Lands | struct Lands { }
 das_ground::Lands::all | fn all(&self) -> impl Iterator<Item = (Entity, &Arc<Shell>)>
 das_ground::Lands::of | fn of(&self, place: Entity) -> Option<&Arc<Shell>>
-das_ground::Layer | struct Layer: nearby { kind: u16, scale: f32, height: f32, rough: f32, share: f32, parts: f32, depth: f32, reach: f32, at: Vec3 }
+das_ground::Layer | struct Layer: nearby { kind: u16, scale: f32, height: f32, rough: f32, share: f32, parts: f32, depth: f32, reach: f32, at: Vec3, bare: f32 }
 das_ground::Located | struct Located { pub face: u8, pub x: f64, pub y: f64, pub height: f64 }
 das_ground::Matter | struct Matter: nearby { number: u16, low: f32, high: f32, flattest: f32, steepest: f32, shallowest: f32, deepest: f32, share: f32, parts: f32, shore: f32 }
 das_ground::NextStroke | struct NextStroke { order: u32 }

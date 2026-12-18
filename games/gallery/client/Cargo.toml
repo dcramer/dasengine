@@ -11,6 +11,8 @@ gallery_shared = { path = "../shared" }
 das_client.workspace = true
 das_entity.workspace = true
 das_figures.workspace = true
+das_ground.workspace = true
+das_ground_view.workspace = true
 das_math.workspace = true
 das_model.workspace = true
 das_motion.workspace = true

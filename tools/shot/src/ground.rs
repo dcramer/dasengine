@@ -43,14 +43,13 @@ fn sights(shell: &Shell, wish: &Wish) -> Vec<Sight> {
     let mut sights = vec![from(1.8, 0.08), from(25.0, 0.35), from(size * 0.25, 0.7)];
     sights[1] = shore(shell, ground, ahead, size).unwrap_or(from(25.0, 0.35));
     let bends = &shell.field().recipe().bends;
-    if let [.., _] = bends[..] {
-        // Down a river, from its bank.
-        let (here, next) = (bends[bends.len() / 2], bends[bends.len() / 2 + 3]);
+    // Down a river, from its bank. A lake is one bend, and nothing flows there.
+    if let (Some(here), Some(next)) = (bends.get(bends.len() / 2), bends.get(bends.len() / 2 + 3)) {
         let up = grid.up(here.at);
         let on = |bend: &das_ground::Bend| bend.at + (up * bend.level).wide();
-        let way = (on(&next) - on(&here)).narrow().direction_or(ahead);
+        let way = (on(next) - on(here)).narrow().direction_or(ahead);
         let side = way.cross(up).direction_or(ahead) * (here.wide * 0.35);
-        let eye = on(&here) + (up * 2.4 + side).wide();
+        let eye = on(here) + (up * 2.4 + side).wide();
         sights[0] = Sight { eye, way: (way - up * 0.22).direction_or(way), up };
     }
     sights.push(if grid.radius > 0.0 {

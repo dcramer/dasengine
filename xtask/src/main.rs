@@ -54,14 +54,17 @@ cargo das review faster_ships            a page where a person judges a change: 
                                         before: take the pictures before you change anything. said: what they answered
 cargo das tasks                         small fixed tasks for agents, with hidden tests. prove: is each one fair?
                                         try all 'claude -p': let an agent do them, which costs what an agent costs
-cargo das faults                        plant each deliberate bug and make sure a test notices";
+cargo das faults                        plant each deliberate bug and make sure a test notices. It takes hours
+cargo das faults rest                   go on with a run that was stopped";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let word = |index: usize, otherwise: &'static str| args.get(index).map_or(otherwise, String::as_str);
     let passed = match args.first().map(String::as_str) {
         Some("check") => check(word(1, "") == "quick"),
-        Some("faults") => report("planted faults", faults::check(&root())),
+        Some("faults") => {
+            report("planted faults", faults::check(&root(), args.get(1).is_some_and(|word| word == "rest")))
+        }
         Some("play") => {
             let port =
                 word(2, "7000").parse().map_err(|_| "the second word is a port, such as 7000".to_owned());

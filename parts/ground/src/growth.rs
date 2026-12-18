@@ -223,7 +223,7 @@ impl Field {
             let foot = zero + up.wide() * f64::from(height);
             // Nothing stands in a river.
             let wet = |water: crate::river::Water| water.far < water.half + growth.wide() + 0.3;
-            if self.river_at(foot).is_some_and(wet) || growth.is_solid() && self.is_kept_free(foot) {
+            if self.river_at(foot).is_some_and(wet) || self.is_kept_free(foot, growth.is_solid()) {
                 continue;
             }
             let grown = Grown {
@@ -243,10 +243,13 @@ impl Field {
         out
     }
 
-    /// Around a flat place, room was made for a building or a landing. Trees would only be in the way there.
-    fn is_kept_free(&self, foot: DVec3) -> bool {
-        self.recipe().layers.iter().any(|step| {
-            step.kind == layer::FLAT && foot.distance(step.at.wide()) < f64::from(step.reach) * 0.4
+    /// Around a flat place, room was made for a building or a landing. Trees would only be in the way there, and
+    /// under a floor bushes are too.
+    fn is_kept_free(&self, foot: DVec3, solid: bool) -> bool {
+        self.recipe().layers.iter().filter(|step| step.kind == layer::FLAT).any(|step| {
+            let bare = if cfg!(fault = "bushes_grow_through_floors") { 0.0 } else { step.bare };
+            let free = if solid { bare.max(step.reach * 0.4) } else { bare };
+            foot.distance(step.at.wide()) < f64::from(free)
         })
     }
 

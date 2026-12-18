@@ -1,0 +1,36 @@
+// What lies outside of the gallery's windows: a lawn, a lake, woods and mountains. The hall stands at 0 3200 0, and its
+// windows look along +X.
+radius 3200
+seed 41
+kind 3
+sea -60
+hills scale 700 height 40 rough 0.42
+hills scale 80 height 4 rough 0.5
+mountains scale 1300 height 460 rough 0.50 share 0.5 parts 2200
+flat at 0 3200 0 reach 145 bare 46 height 14  // no bushes through the floor
+lake at 122 3200 -12 wide 125 deep 5
+
+air high 900 thick 0.06 0.14 0.33 dust 0.02
+clouds low 420 high 720 cover 0.38 thick 0.07 wide 900
+water color 0.010 0.055 0.062 clear 7 waves 0.12 foam 0.3
+
+matter 1                                          // rock
+matter 2 slope 0 36 below -6 1.5                  // soil under everything that grows
+matter 6 slope 0 33 below -6 0.35 height -40 190  // and grass on it
+matter 4 slope 0 40 below -6 1.0 height 230 2000  // snow on the heights
+matter 7 shore 0.7 below -6 1.2                   // gravel along the water
+
+look 1 color 0.44 0.42 0.39 rough 0.88 surface rock
+look 2 color 0.36 0.28 0.20 rough 0.95 surface soil
+look 6 color 0.27 0.36 0.14 rough 0.95 surface grass blades 0.40 0.52 0.20 tall 0.30 thick 120
+look 4 color 0.90 0.92 0.96 rough 0.70 surface snow
+look 7 color 0.40 0.37 0.33 rough 0.75 surface rock
+grow 1 on 6 every 8 share 0.36 parts 130 height -30 130 slope 27 size 0.7 1.4 trunk 0.26 tall 9
+grow 2 on 6 every 5.5 share 0.4 parts 170 height 50 210 slope 34 size 0.55 1.4 trunk 0.2 tall 11
+grow 3 on 6 every 4 share 0.3 parts 40 height -30 150 slope 32 size 0.5 1.4 tall 1.2
+grow 5 every 14 share 0.5 parts 90 height -30 300 slope 42 size 0.3 1.7 trunk 1.1 tall 1.6
+plant 1 tree leaves 0.27 0.40 0.12 bark 0.36 0.30 0.24 leaf 0.62 crown 0.42 start 0.30
+plant 2 pine leaves 0.19 0.33 0.17 bark 0.36 0.25 0.18 leaf 0.72 crown 0.24 start 0.16
+plant 3 bush leaves 0.30 0.38 0.14 bark 0.32 0.26 0.20 leaf 0.30 crown 0.75
+plant 5 stone color 0.45 0.43 0.40 surface rock
+import 5 color 0.92 0.92 0.95 boulder_tall boulder_flat boulder boulder_small

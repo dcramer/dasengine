@@ -990,8 +990,8 @@ def hide(color, under=(0.35, 0.10, 0.08), scale=0.011, wet=0.45, spots=None, vei
     high = n.math("ADD", n.math("MULTIPLY", plate, 0.42), n.math("MULTIPLY", n.step(fine, 0.0, 0.2), 0.10))
     high = n.math("ADD", high, n.math("ADD", n.math("MULTIPLY", crease, 0.55), n.math("MULTIPLY", vein, 0.7)))
     if glow:
-        thin = n.math("MULTIPLY", n.step(big, 0.30, 0.68), n.math("SUBTRACT", 1.0, n.math("MULTIPLY", vein, 1.4, clamp=True)))
-        glow = n.mix(n.math("MULTIPLY", thin, n.blend(crease, 0.55, 1.0)), tuple(v * 0.10 for v in glow), glow)
+        thin = n.math("MULTIPLY", n.step(big, 0.44, 0.74), n.math("SUBTRACT", 1.0, n.math("MULTIPLY", vein, 1.4, clamp=True)))
+        glow = n.mix(n.math("MULTIPLY", thin, n.blend(crease, 0.55, 1.0)), tuple(v * 0.03 for v in glow), glow)
     return n.done(tone, gloss, 0.0, high, scale * 0.16, glow=glow)
 
 

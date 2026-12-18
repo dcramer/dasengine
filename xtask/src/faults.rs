@@ -16,8 +16,17 @@ const LONGEST: &str = "300";
 /// Which test noticed each fault the last time. It is tried first, which saves hours. If it is wrong or gone, all tests run.
 const KNOWN: &str = "xtask/noticed.txt";
 
-pub fn check(root: &Path) -> Problems {
+/// What this run has been through, so that one that was stopped can go on.
+const DONE: &str = "target/faults-done.txt";
+
+/// `rest` goes on with a run that was stopped, and leaves out what that one was through. That says nothing about changes made
+/// since then.
+pub fn check(root: &Path, rest: bool) -> Problems {
     let mut problems = Problems::new();
+    let mut done = if rest { fs::read_to_string(root.join(DONE)).unwrap_or_default() } else { String::new() };
+    if rest {
+        println!("        going on after {} that were noticed before", done.lines().count());
+    }
     let text = fs::read_to_string(root.join(KNOWN)).unwrap_or_default();
     let mut known: BTreeMap<String, String> =
         text.lines().filter_map(|line| line.split_once(": ")).map(|(a, b)| (a.into(), b.into())).collect();
@@ -30,10 +39,17 @@ pub fn check(root: &Path) -> Problems {
                 planted += 1;
                 real.insert(format!("{name} {fault}"));
                 let key = format!("{name} {fault}");
+                if done.lines().any(|line| line == key) {
+                    continue;
+                }
                 match plant(root, &name, &fault, known.get(&key).map(String::as_str)) {
                     Outcome::Noticed(test) => {
                         println!("        {name}: {fault} was noticed by {test}");
                         let first = test.split(", ").next().unwrap_or_default().to_owned();
+                        done.push_str(&format!("{key}\n"));
+                        if let Err(error) = fs::write(root.join(DONE), &done) {
+                            problems.push(format!("cannot write {DONE}: {error}"));
+                        }
                         known.insert(key, first);
                         // At once, so that a run that is stopped was not for nothing.
                         save(root, &known, &mut problems);

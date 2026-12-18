@@ -5,13 +5,17 @@ mod living;
 use das_client::{Action, Bursts, Camera, Controls, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
+use das_ground::Lands;
+use das_ground_view::GroundView;
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Jet, Pack, Scene};
-use gallery_shared::{Exhibit, Gallery, Guest, Input, Vent, button, exhibit};
+use das_render::{Body, Jet, MeshId, Pack, Packed, Scene};
+use gallery_shared::{Exhibit, Gallery, Guest, Input, LAND, Vent, button, exhibit};
 
+/// Meshes of the ground are numbered from here, away from those of models.
+const GROUND_MESHES: u32 = 1 << 24;
 /// Radians that the exhibits turn in a second.
 const TURNS: f64 = 0.12;
 /// The file and the shape of each exhibit. Those without a shape are in [`living`].
@@ -52,14 +56,28 @@ struct Kit {
     living: living::Living,
 }
 
-#[derive(Default)]
 pub struct GalleryView {
     left: f32,
     up: f32,
     kit: Option<Kit>,
     figures: Figures,
     specks: Bursts,
+    ground: GroundView,
     before: f64,
+}
+
+impl Default for GalleryView {
+    fn default() -> Self {
+        Self {
+            left: 0.0,
+            up: 0.0,
+            kit: None,
+            figures: Figures::default(),
+            specks: Bursts::default(),
+            ground: GroundView::new(GROUND_MESHES),
+            before: 0.0,
+        }
+    }
 }
 
 impl View for GalleryView {
@@ -74,6 +92,8 @@ impl View for GalleryView {
         let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
         suit.wear(&shapes[0].0, "suit");
         let build = Build::new(&suit.model)?;
+        self.ground.use_pack(models.pack("nature"));
+        self.ground.read_looks(LAND)?;
         self.kit = Some(Kit { shapes, suit, build, living: living::Living::load(models)? });
         Ok(())
     }
@@ -100,10 +120,21 @@ impl View for GalleryView {
         Some(Camera { spot: eyes_after(&body, &walker, &legs, self.left, self.up), field_of_view: 1.15 })
     }
 
+    fn help(order: &[u8]) -> Result<Packed, String> {
+        das_ground_view::help(order)
+    }
+
+    fn made(&mut self, mesh: MeshId, made: &Packed) {
+        self.ground.made(mesh, made);
+    }
+
     fn show(&mut self, session: &Session<Gallery>, now: f64, scene: &mut Scene, page: &mut Page) {
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
+        if let Some(lands) = session.world.derived_before::<Lands>() {
+            self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
+        }
         let Some(kit) = &mut self.kit else { return };
 
         let mut nearest = (5.5, "");
