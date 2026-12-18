@@ -28,6 +28,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
 
 OUT = os.environ.get("DAS_ART_OUT", "/tmp/das-art")
 SKIN = 1024
@@ -1253,8 +1254,9 @@ def _spots(face):
     return spots + [middle]
 
 
-def _hide_inside(things):
-    """Takes away what nobody can see, because it is inside of other parts."""
+def _hide_inside(things, slides=0.0):
+    """Takes away what nobody can see, because it is inside of other parts. What bends also shows what is covered at rest, such
+    as a shoulder under a lapel, so everything within `slides` of what can be seen stays."""
     points, faces = [], []
     for thing in things:
         first = len(points)
@@ -1277,6 +1279,14 @@ def _hide_inside(things):
                        for spot in spots for way in [face.normal, *ways])
             if not seen:
                 gone.append(face)
+        if slides > 0 and gone:
+            away = set(gone)
+            shown = [face.calc_center_median() for face in form.faces if face not in away]
+            near = KDTree(len(shown))
+            for i, at in enumerate(shown):
+                near.insert(at, i)
+            near.balance()
+            gone = [face for face in gone if not shown or near.find(face.calc_center_median())[2] > slides]
         lost += len(gone)
         if len(gone) < len(form.faces):
             bmesh.ops.delete(form, geom=gone, context="FACES")
@@ -1380,7 +1390,7 @@ def _export(name, solid, details, triangles, margin):
         light_one["high"] = part.name
         scene.collection.objects.link(light_one)
         low.append(light_one)
-    _hide_inside(low)
+    _hide_inside(low, 0.02 if BONES else 0.0)
     for empty in [part for part in low if not part.data.polygons]:
         low.remove(empty)
         bpy.data.objects.remove(empty)
@@ -1484,6 +1494,7 @@ def _soften(model, loose, armature):
             np.add.at(around, pairs[:, 0], held[pairs[:, 1]])
             np.add.at(around, pairs[:, 1], held[pairs[:, 0]])
             held += (around / count - held) * (0.5 * thick[:, None])
+        _lie_on(held, ends, pairs)
     for row, index in enumerate(loose):
         # Four bones at the most.
         best = np.argsort(held[row])[-4:]
@@ -1491,6 +1502,34 @@ def _soften(model, loose, armature):
         for bone_of in best:
             if held[row, bone_of] / whole > 0.02:
                 groups[lines[bone_of][0]].add([index], float(held[row, bone_of] / whole), "REPLACE")
+
+
+def _lie_on(held, ends, pairs, reach=0.04):
+    """A lapel, a pocket or a shirt under a coat bends as the largest piece does that it lies on. With weights of its own it would
+    sink into the cloth, or stand off it."""
+    piece = np.arange(len(ends))
+    while True:
+        least = piece.copy()
+        np.minimum.at(least, pairs[:, 0], piece[pairs[:, 1]])
+        np.minimum.at(least, pairs[:, 1], piece[pairs[:, 0]])
+        least = least[least]
+        if (least == piece).all():
+            break
+        piece = least
+    names, count = np.unique(piece, return_counts=True)
+    under = np.flatnonzero(piece == names[count.argmax()])
+    tree = KDTree(len(under))
+    for index in under:
+        tree.insert(ends[index], int(index))
+    tree.balance()
+    for name in names[names != names[count.argmax()]]:
+        own = np.flatnonzero(piece == name)
+        near = [tree.find_n(ends[index], 4) for index in own]
+        if np.mean([found[0][2] < reach for found in near]) < 0.8:
+            continue
+        for index, found in zip(own, near):
+            shares = np.array([1 / (far + 1e-4) for _, _, far in found])
+            held[index] = (held[[other for _, other, _ in found]] * shares[:, None]).sum(axis=0) / shares.sum()
 
 
 def _lay_out(things):

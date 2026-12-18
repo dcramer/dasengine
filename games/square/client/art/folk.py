@@ -105,13 +105,13 @@ def front(coat, stuff, low, hips=False):
             lay([(x * 0.066, y), (x * 0.138, y + 0.016), (x * 0.136, y + 0.056), (x * 0.064, y + 0.040)], coat, 0.005, stuff=stuff)
     for y in (0.90, 1.00, 1.10, 1.20):
         if y > low + 0.05:
-            with bone("chest" if y > 1.15 else "spine" if y > 1.05 else "hips"):
+            with bone("soft"):
                 lay([(0.013 + 0.0105 * math.cos(i * math.tau / 14), y + 0.0105 * math.sin(i * math.tau / 14)) for i in range(14)], coat, 0.0085, stuff=HORN)
 
 
 def collar(coat, stuff, shirt):
     """Two lapels, the edge where the coat closes, and the part that stands up behind the neck."""
-    with bone("chest"):
+    with bone("soft"):
         # What one wears under it.
         lay([(0, 1.285), (0.034, 1.420), (0.050, 1.560), (-0.050, 1.560), (-0.034, 1.420)], coat, 0.0025, stuff=shirt)
         for x in (1, -1):

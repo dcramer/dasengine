@@ -2,7 +2,7 @@
 
 use das_math::{Quat, Vec3};
 use das_model::Model;
-use das_motion::{Face, FaceRig, Mood};
+use das_motion::{Face, FaceRig, Features, Mood};
 
 const HEAD: &str = "paint a 1 1 1\nbone chest at 0 1.3 0\nbone head in chest at 0 1.62 0\nbone jaw in head at 0 1.725 0\nbone lip in head at 0 1.69 -0.09\n\
     both bone eye in head at 0.032 1.756 -0.07\nboth bone lid in head at 0.032 1.756 -0.07\nboth bone low in head at 0.032 1.756 -0.07\n\
@@ -150,6 +150,47 @@ fn moods_can_be_told_apart() {
     assert!(angry.1 < angry.2 - 0.004, "angry brows are low inside: {angry:?}");
     assert!(sad.1 > sad.2 + 0.004, "sad ones are high inside: {sad:?}");
     assert!(afraid.1 > 0.004 && afraid.2 > 0.0, "and somebody who is afraid lifts them: {afraid:?}");
+}
+
+#[test]
+fn many_people_share_a_head_and_each_has_their_own_face() {
+    let model = Model::read(&format!(
+        "{HEAD}\nbone nose in head at 0 1.72 -0.1\nbone chin in jaw at 0 1.65 -0.08\n\
+        both bone cheek in head at 0.05 1.73 -0.05\nboth bone jowl in jaw at 0.055 1.69 0"
+    ))
+    .unwrap();
+    let rig = FaceRig::new(&model).unwrap();
+    let points = ["nose", "chin", "cheek.r", "cheek.l", "jowl.r", "jowl.l", "brow.r", "corner.r"];
+    let shape = |features: Features, text: &str| -> Vec<Vec3> {
+        let mut face = Face::new(3).with(features);
+        face.say(text);
+        let mut bones = vec![(Quat::NONE, Vec3::ZERO); model.bones.len()];
+        for _ in 0..20 {
+            face.step(&rig, Some(Vec3::new(0.0, 1.756, -3.0)), &DAY, 1.0 / 60.0, &mut bones);
+        }
+        let at = |name: &&str| {
+            let bone = model.bone(name).unwrap();
+            bones[bone].0.turn(model.bones[bone].at) + bones[bone].1
+        };
+        points.iter().map(at).collect()
+    };
+    let far = |a: &[Vec3], b: &[Vec3]| a.iter().zip(b).map(|(a, b)| (*a - *b).length()).fold(0.0, f32::max);
+    let everybody: Vec<_> = (0..40).map(|who| shape(Features::of(who), "")).collect();
+    let plain = shape(Features::default(), "");
+    for (i, one) in everybody.iter().enumerate() {
+        assert!(far(one, &plain) < 0.012, "{i} still has the face of a person");
+        for (k, other) in everybody.iter().enumerate().skip(i + 1) {
+            assert!(far(one, other) > 0.0008, "{i} and {k} look the same");
+        }
+        assert_eq!(one, &shape(Features::of(i as u64), ""), "somebody is always the same");
+        // Both halves belong together.
+        assert!((one[2].x + one[3].x).abs() < 1e-5 && (one[4].x + one[5].x).abs() < 1e-5, "{one:?}");
+    }
+    // A chin goes with the jaw, whoever has it.
+    let drop = |who| shape(who, "").get(1).unwrap().y - shape(who, "aaaaaaaa").get(1).unwrap().y;
+    assert!(drop(Features::default()) > 0.005 && drop(Features::of(5)) > 0.005);
+    let odd = Features { nose_out: f32::NAN, chin_long: 1e30, ..Features::default() };
+    assert!(far(&shape(odd, ""), &plain) < 0.012, "strange numbers do no harm");
 }
 
 #[test]

@@ -59,6 +59,9 @@ to copy from: `client/models/keeper.model` and `client/art/keeper.py`.
 keeper.face.step(&keeper.rig, looks_at, &keeper.mood, seconds, &mut bones);
 ```
 
+- **A crowd from one head:** `Face::new(id).with(Features::of(id))` gives everybody their own nose, chin, cheeks, jaw, brows and
+  mouth, and the same person always gets the same ones. The model needs the lines of `FEATURE_BONES` in
+  `tools/art/blender/das_people.py` before it is baked. `games/square` does it.
 - `face.say(text)` moves the mouth for as long as a person needs to say that.
 - `Mood::read("joy 0.5")` takes the words that a story has after `feels`: `part thanks "That will do." feels joy 0.5`.
 - Eyes turn 34 degrees to a side at most. Turn the head or the body for more, as the keeper does.

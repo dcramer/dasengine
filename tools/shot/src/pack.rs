@@ -26,8 +26,8 @@ pub fn load(path: &str, renderer: &mut Renderer) -> Result<Pack, String> {
 
 /// A shape from the front, from behind, from as close as a nose, and all of its levels in a row.
 pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
-    let (width, height) = (wish.size.0 / 2, wish.size.1 / 2);
-    let mut renderer = wish.renderer(width, height)?;
+    let parts = if wish.at.is_some() { 1 } else { 2 };
+    let mut renderer = wish.renderer(wish.size.0 / parts, wish.size.1 / parts)?;
     let pack = load(path, &mut renderer)?;
     let names = pack.names();
     let name = wish.shape.clone().or(names.first().cloned()).ok_or("there is no shape in it")?;
@@ -57,12 +57,17 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
         .collect();
     let wide = f32::from(count) * step;
     let nose = middle + Vec3::new(size.x * 0.2, size.y * 0.5 + 0.25, size.z * 0.5 + 0.25);
-    let views = [
+    let mut views = vec![
         (vec![one(0, Vec3::ZERO)], middle + Vec3::new(0.45, 0.35, 0.8) * (far * 1.15), middle),
         (vec![one(0, Vec3::ZERO)], middle + Vec3::new(-0.7, 0.3, -0.65) * (far * 1.15), middle),
         (vec![one(0, Vec3::ZERO)], nose, middle + Vec3::new(size.x * 0.1, size.y * 0.3, size.z * 0.2)),
         (row, middle + Vec3::new(0.0, wide * 0.25, wide * 0.72), middle),
     ];
+    if let Some(at) = wish.at {
+        // Close enough to see every seam.
+        let level = u8::try_from(wish.level).unwrap_or(u8::MAX).min(count.saturating_sub(1));
+        views = vec![(vec![one(level, Vec3::ZERO)], at.narrow(), wish.to.narrow())];
+    }
     let mut pictures = Vec::new();
     for (list, eye, to) in views {
         let turn = Quat::facing((to - eye).direction_or(-Vec3::Z), Vec3::Y);
@@ -87,6 +92,9 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
         let high = wish.sun.to_radians();
         scene.sky.sun = Vec3::new(0.7 * cos(high), sin(high), 0.45 * cos(high)).direction_or(Vec3::Y);
         pictures.push(renderer.draw_picture(&scene, 40)?);
+    }
+    if let ([only], true) = (&pictures[..], wish.at.is_some()) {
+        return save(only, &wish.name);
     }
     let four = <[Picture; 4]>::try_from(pictures).map_err(|_| "there should be four pictures")?;
     save(&Picture::sheet(&four), &wish.name)

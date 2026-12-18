@@ -5,7 +5,7 @@ use das_ears::Ears;
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
-use das_motion::{Face, FaceRig, Mood};
+use das_motion::{Face, FaceRig, Features, Mood};
 use das_movement::{Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
@@ -315,7 +315,9 @@ fn everybody(
             let me = turn.inverse().turn(-at) * (1.0 / size);
             let looks_at = (at.length() < 4.5 && me.z < 0.0).then_some(me);
             let mood = Mood { joy: 0.15 + 0.35 * (who.to_bits() % 5) as f32 / 4.0, ..Mood::default() };
-            let face = faces.entry(who.to_bits()).or_insert_with(|| Face::new(who.to_bits()));
+            let face = faces
+                .entry(who.to_bits())
+                .or_insert_with(|| Face::new(who.to_bits()).with(Features::of(who.to_bits())));
             face.step(&folk.rig, looks_at, &mood, seconds, &mut bones);
         } else {
             faces.remove(&who.to_bits());

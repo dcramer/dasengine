@@ -21,7 +21,8 @@ struct Joint {
 }
 
 /// The bones of a face. All hang on `head`: `eye`, `lid` (the upper), `low` (the lower lid), `brow` and `corner` (of the
-/// mouth), each with `.r` and `.l` after it, and `jaw` and `lip` (the upper). Only the eyes have to be there.
+/// mouth), each with `.r` and `.l` after it, and `jaw` and `lip` (the upper). For [`Features`] there are `nose`, `chin`, and
+/// `cheek` and `jowl` (the corner of the jaw) on both sides. Only the eyes have to be there.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FaceRig {
     head: usize,
@@ -32,6 +33,10 @@ pub struct FaceRig {
     corners: [Option<Joint>; 2],
     jaw: Option<Joint>,
     lip: Option<Joint>,
+    nose: Option<Joint>,
+    chin: Option<Joint>,
+    cheeks: [Option<Joint>; 2],
+    jowls: [Option<Joint>; 2],
 }
 
 impl FaceRig {
@@ -58,7 +63,71 @@ impl FaceRig {
             corners: both("corner"),
             jaw: find("jaw"),
             lip: find("lip"),
+            nose: find("nose"),
+            chin: find("chin"),
+            cheeks: both("cheek"),
+            jowls: both("jowl"),
         })
+    }
+}
+
+/// How a face differs from the one that was modelled, so that many people can share a head. Each goes from -1 to 1, and 0 is
+/// as in the model. They never change, whatever the mood.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Features {
+    /// A nose that is longer, and one that stands out further.
+    pub nose_long: f32,
+    pub nose_out: f32,
+    pub chin_long: f32,
+    pub chin_out: f32,
+    pub cheeks_wide: f32,
+    pub jaw_wide: f32,
+    pub brows_high: f32,
+    /// Outer ends that hang.
+    pub brows_lean: f32,
+    pub mouth_wide: f32,
+    /// Corners that point up.
+    pub mouth_up: f32,
+}
+
+impl Features {
+    /// Those of one person. The same number is always the same person, and most people are near the middle.
+    pub fn of(seed: u64) -> Self {
+        // Not the row of numbers that makes them blink.
+        let mut random = Random::new(seed ^ 0x9E37_79B9_7F4A_7C15);
+        if cfg!(fault = "all_look_the_same") {
+            random = Random::new(1);
+        }
+        let mut one = || (random.between(-1.0, 1.0) + random.between(-1.0, 1.0)) * 0.6;
+        Self {
+            nose_long: one(),
+            nose_out: one(),
+            chin_long: one(),
+            chin_out: one(),
+            cheeks_wide: one(),
+            jaw_wide: one(),
+            brows_high: one(),
+            brows_lean: one(),
+            mouth_wide: one(),
+            mouth_up: one(),
+        }
+        .safe()
+    }
+
+    fn safe(self) -> Self {
+        let fine = |part: f32| if part.is_finite() { part.clamp(-1.0, 1.0) } else { 0.0 };
+        Self {
+            nose_long: fine(self.nose_long),
+            nose_out: fine(self.nose_out),
+            chin_long: fine(self.chin_long),
+            chin_out: fine(self.chin_out),
+            cheeks_wide: fine(self.cheeks_wide),
+            jaw_wide: fine(self.jaw_wide),
+            brows_high: fine(self.brows_high),
+            brows_lean: fine(self.brows_lean),
+            mouth_wide: fine(self.mouth_wide),
+            mouth_up: fine(self.mouth_up),
+        }
     }
 }
 
@@ -138,6 +207,7 @@ struct Mouth {
 #[derive(Clone, Debug)]
 pub struct Face {
     random: Random,
+    features: Features,
     /// Radians to the left and up, for each eye.
     gaze: [[f32; 2]; 2],
     /// Where the eyes go besides what they look at, and seconds until they go somewhere else.
@@ -161,6 +231,7 @@ impl Face {
         let (blinks, clock) = (random.between(0.5, 5.0), random.between(0.0, 60.0));
         Self {
             random,
+            features: Features::default(),
             gaze: [[0.0; 2]; 2],
             stray: [0.0; 2],
             stays: 0.0,
@@ -172,6 +243,17 @@ impl Face {
             left: 0.0,
             clock,
         }
+    }
+
+    /// The same face on somebody else.
+    ///
+    /// ```
+    /// let face = das_motion::Face::new(7).with(das_motion::Features::of(7));
+    /// ```
+    #[must_use]
+    pub fn with(mut self, features: Features) -> Self {
+        self.features = features.safe();
+        self
     }
 
     /// Moves the mouth as if it said this, at the speed that people speak. It takes the place of what is still to be said.
@@ -281,6 +363,7 @@ impl Face {
 
     fn put(&self, rig: &FaceRig, shut: f32, (turn, shift): (Quat, Vec3), bones: &mut [(Quat, Vec3)]) {
         let [joy, anger, sorrow, fear] = self.mood;
+        let own = &self.features;
         // Each bone turns around its own place and moves, on the head.
         let mut set = |joint: Joint, by: Quat, moved: Vec3| {
             if let Some(bone) = bones.get_mut(joint.bone) {
@@ -289,8 +372,21 @@ impl Face {
         };
         let breath = 0.5 + 0.5 * sin(self.clock * TAU / 4.2);
         let open = (self.mouth.open * 0.17 + fear * 0.07 + joy * 0.015 + breath * 0.004).min(0.3);
+        let hangs = Quat::around(Vec3::X, -open);
         if let Some(jaw) = rig.jaw {
-            set(jaw, Quat::around(Vec3::X, -open), Vec3::new(0.0, 0.0, 0.0));
+            set(jaw, hangs, Vec3::ZERO);
+            // What is part of the jaw turns around its joint too.
+            let mut on_jaw = |joint: Option<Joint>, moved: Vec3| {
+                if let Some(Joint { bone, .. }) = joint {
+                    set(Joint { bone, at: jaw.at }, hangs, hangs.turn(moved));
+                }
+            };
+            on_jaw(rig.chin, Vec3::new(0.0, -0.0060 * own.chin_long, -0.0040 * own.chin_out));
+            on_jaw(rig.jowls[0], Vec3::new(0.0055 * own.jaw_wide, 0.0, 0.0));
+            on_jaw(rig.jowls[1], Vec3::new(-0.0055 * own.jaw_wide, 0.0, 0.0));
+        }
+        if let Some(nose) = rig.nose {
+            set(nose, Quat::NONE, Vec3::new(0.0, -0.0045 * own.nose_long, -0.0045 * own.nose_out));
         }
         if let Some(lip) = rig.lip {
             let up = 0.0012 * self.mouth.open + 0.0014 * joy + 0.0016 * anger;
@@ -300,6 +396,14 @@ impl Face {
         for (side, away) in [1.0_f32, -1.0].into_iter().enumerate() {
             let [left, up] = self.gaze[side];
             set(rig.eyes[side], Quat::around(Vec3::Y, left) * Quat::around(Vec3::X, up), Vec3::ZERO);
+            if let Some(cheek) = rig.cheeks[side] {
+                let up = 0.0015 * joy;
+                set(
+                    cheek,
+                    Quat::NONE,
+                    Vec3::new(0.0045 * away, 0.0, -0.0025) * own.cheeks_wide + Vec3::Y * up,
+                );
+            }
             if let Some(lid) = rig.lids[side] {
                 // The upper lid goes along when an eye looks up or down.
                 let rests = 0.75 * up + 0.16 * fear - 0.14 * anger - 0.13 * sorrow - 0.08 * joy;
@@ -311,15 +415,18 @@ impl Face {
                 set(low, Quat::around(Vec3::X, angle), Vec3::ZERO);
             }
             if let Some(brow) = rig.brows[side] {
-                let raised =
-                    0.0055 * fear + 0.0015 * joy - 0.0045 * anger + 0.0010 * sorrow + 0.004 * up.max(0.0);
+                let raised = 0.0055 * fear + 0.0015 * joy - 0.0045 * anger
+                    + 0.0010 * sorrow
+                    + 0.004 * up.max(0.0)
+                    + 0.0025 * own.brows_high;
                 // Up at the inner end for sorrow and fear, and down for anger.
-                let lean = away * (-0.22 * sorrow - 0.12 * fear + 0.20 * anger);
+                let lean = away * (-0.22 * sorrow - 0.12 * fear + 0.20 * anger - 0.13 * own.brows_lean);
                 set(brow, Quat::around(Vec3::Z, lean), Vec3::new(-0.0030 * anger * away, raised, 0.0));
             }
             if let Some(corner) = rig.corners[side] {
-                let wide = 0.0035 * self.mouth.wide + 0.0050 * joy - 0.0010 * anger;
-                let high = 0.0055 * joy - 0.0045 * sorrow - 0.0018 * anger - 0.0045 * self.mouth.open;
+                let wide = 0.0035 * self.mouth.wide + 0.0050 * joy - 0.0010 * anger + 0.0025 * own.mouth_wide;
+                let high = 0.0055 * joy - 0.0045 * sorrow - 0.0018 * anger - 0.0045 * self.mouth.open
+                    + 0.0014 * own.mouth_up;
                 set(
                     corner,
                     Quat::NONE,

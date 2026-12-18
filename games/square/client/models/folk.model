@@ -19,6 +19,11 @@ both bone brow in head at 0.034 1.777 -0.085
 both bone eye in head at 0.032 1.756 -0.0745
 both bone lid in head at 0.032 1.756 -0.0745
 both bone low in head at 0.032 1.756 -0.0745
+# So that everybody has their own face. See `das_motion::Features`.
+bone nose in head at 0 1.722 -0.105
+bone chin in jaw at 0 1.655 -0.085
+both bone cheek in head at 0.050 1.735 -0.055
+both bone jowl in jaw at 0.055 1.690 -0.005
 both bone arm in chest at 0.193 1.465 0.02
 both bone fore in arm at 0.3992 1.266 0.03
 both bone hand in fore at 0.574 1.073 0.0

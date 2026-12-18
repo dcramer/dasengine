@@ -26,7 +26,7 @@ mod spring;
 
 pub use clip::Clip;
 pub use cloth::{Around, Cloth, Held, Round, Sheet};
-pub use face::{Face, FaceRig, Mood};
+pub use face::{Face, FaceRig, Features, Mood};
 pub use feet::{Feet, Foot, Gait};
 pub use hair::{Cut, Hair};
 pub use hips::Hips;

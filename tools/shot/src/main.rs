@@ -11,6 +11,7 @@
 //! cargo das shot ground=a.ground at=0,900,0 only from 2 metres over this point, towards to=0,900,-50
 //! cargo das shot plants=a.ground which=1    what grows there: close, others of its kind, its levels, near to far
 //! cargo das shot pack=a.pack shape=boulder  an imported model: from two sides, very close, and its levels
+//! cargo das shot pack=a.pack shape=lady at=0.3,1.7,-0.6 to=0,1.7,0 level=0   one picture of it from there
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
@@ -71,6 +72,8 @@ struct Wish {
     take: Option<String>,
     /// The number of a plant.
     which: u16,
+    /// Of an imported model. 0 is the finest.
+    level: u16,
     /// The time of day: how far the sun is over the horizon, in degrees.
     sun: f32,
     /// One of the engine's looks.
@@ -116,6 +119,7 @@ fn read_wish() -> Result<Wish, String> {
         shape: None,
         take: None,
         which: 1,
+        level: 0,
         sun: 35.0,
         look: None,
     };
@@ -152,6 +156,10 @@ fn read_wish() -> Result<Wish, String> {
             Some(("pack", value)) => wish.pack = Some(value.to_owned()),
             Some(("shape", value)) => wish.shape = Some(value.to_owned()),
             Some(("take", value)) => wish.take = Some(value.to_owned()),
+            Some(("level", value)) => {
+                wish.level =
+                    value.parse().map_err(|_| format!("\"{value}\" is not a level. 0 is the finest"))?
+            }
             Some(("which", value)) => {
                 wish.which = value.parse().map_err(|_| format!("\"{value}\" is not the number of a plant"))?
             }
@@ -168,7 +176,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, ground, dig, plants, which, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
                 ));
             }
         }

@@ -560,7 +560,9 @@ impl<V: View> Player<V> {
         let Some(mut scene) = scene else {
             if start - self.started > 5.0 && self.shown_at == 0.0 {
                 self.shown_at = start;
-                complain("The server has not let us in yet. Is it running?");
+                complain(
+                    "The server has not let us in yet. Is it running, and is its time not paused? See `cargo das time`",
+                );
             }
             return;
         };

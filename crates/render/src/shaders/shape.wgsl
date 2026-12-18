@@ -443,12 +443,11 @@ fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) 
     let finest = skins_ready[layer / 4][layer % 4];
     let uv = p.mix.xy;
     if (finest > 8.5) { return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0); }
+    var reach = mat2x2f(ux, uy);
     // Finer than what is there would show nothing.
-    let least = exp2(finest) / f32(textureDimensions(skins).x) * f32(finest > 0.0);
-    let gx = ux * max(least / max(length(ux), 1e-9), 1.0);
-    let gy = uy * max(least / max(length(uy), 1e-9), 1.0);
-    let color = textureSampleGrad(skins, again, uv, layer, gx, gy);
-    let lean = textureSampleGrad(slopes, again, uv, layer, gx, gy).xy;
+    if (finest > 0.0) { reach = no_finer(ux, uy, exp2(finest) * 1.02 / f32(textureDimensions(skins).x)); }
+    let color = textureSampleGrad(skins, again, uv, layer, reach[0], reach[1]);
+    let lean = textureSampleGrad(slopes, again, uv, layer, reach[0], reach[1]).xy;
     let is_metal = color.a > 0.5;
     let rough = select(color.a, color.a - 128.0 / 255.0, is_metal) * 255.0 / 127.0;
     var out = Surface(color.rgb, n, clamp(p.stuff.x * rough, 0.05, 1.0), select(0.0, p.stuff.y, is_metal), 1.0, 0.0);

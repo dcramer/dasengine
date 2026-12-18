@@ -13,3 +13,15 @@ says Embers crackle
 air for 7 loud 0.08 from 110 high 420 rough 0.5
 grains for 7 loud 0.22 stuff wood size 0.010 many 9 hard 0.9 rough 0.5
 grains for 7 loud 0.10 stuff wood size 0.005 many 40 hard 1 rough 0.3
+
+# The stands that turn what lies on them: a small motor, and a bearing that is a little dry.
+sound turntable loop
+tone for 6 loud 0.05 from 98 shape triangle low 420
+tone for 6 loud 0.025 from 196.5
+air for 6 loud 0.03 from 700 rough 0.25 low 1600
+scrape for 6 loud 0.03 stuff steel size 0.05 hard 0.2 rough 0.15
+
+# The air of a large hall: vents high above, and nothing else.
+sound hall_air loop
+air for 11 loud 0.10 from 150 rough 0.2
+air for 11 loud 0.03 from 620 rough 0.3 low 1800

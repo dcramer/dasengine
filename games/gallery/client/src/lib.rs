@@ -72,6 +72,9 @@ pub struct GalleryView {
     before: f64,
 }
 
+/// No thing of the world has this number.
+const HALL_AIR: u32 = u32::MAX;
+
 impl Default for GalleryView {
     fn default() -> Self {
         Self {
@@ -156,6 +159,7 @@ impl View for GalleryView {
         if let Some(space) = &space {
             page.room(self.ears.listen(&session.world, space, &eye, now, solid));
         }
+        page.keep_playing(HALL_AIR, "hall_air", Heard { loud: 0.7, ..Heard::from(Vec3::Y * 6.0) });
         let ears = self.ears.clone();
         let from = |at: DVec3, loud: f32| ears.heard(&session.world, space.as_deref(), &eye, at, loud, solid);
         let Some(kit) = &mut self.kit else { return };
@@ -172,6 +176,10 @@ impl View for GalleryView {
             if shape.is_empty() {
                 kit.living.show(session, (who, shown), at, now, seconds, scene);
                 continue;
+            }
+            if far < 9.0 {
+                // From the foot of its stand.
+                page.keep_playing(who.to_bits() as u32, "turntable", from(eye.at + at.wide(), 0.8));
             }
             let Some(mesh) = pack.mesh(shape, far) else { continue };
             let turn = turn * Quat::around(Vec3::Y, turned + shown.kind as f32 * 1.3);

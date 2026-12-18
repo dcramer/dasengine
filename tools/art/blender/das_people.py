@@ -17,6 +17,13 @@ both bone lid in head at 0.032 1.756 -0.0745
 both bone low in head at 0.032 1.756 -0.0745
 spot eyes in head at 0 1.756 -0.08
 """
+# These are for `das_motion::Features`, by which many people share one head. Add them if they should.
+FEATURE_BONES = """
+bone nose in head at 0 1.722 -0.105
+bone chin in jaw at 0 1.655 -0.085
+both bone cheek in head at 0.050 1.735 -0.055
+both bone jowl in jaw at 0.055 1.690 -0.005
+"""
 
 EYE = (0.0320, 1.7560, -0.0745)
 BALL = 0.0123
@@ -64,6 +71,19 @@ def _moves(x, y, z):
     out = {"jaw": jaw * rest, "neck": neck * rest, "lip": lip, "head": (1 - jaw - neck).clip(0, 1) * rest}
     for name, own in (("corner", corner), ("brow", brow)):
         out[f"{name}.r"], out[f"{name}.l"] = own * right, own * ~right
+    if "nose" in [own[0] for own in BONES]:
+        # Wide and soft, so that no edge shows wherever they go. They take their part from all others.
+        parts = {
+            "nose": near((0, 1.724, -0.108), (0.030, 0.036, 0.034)),
+            "chin": near((0, 1.650, -0.085), (0.046, 0.030, 0.050)) * (1 - fade(y, 1.668, 1.680)) * 0.95,
+        }
+        for name, own in (("cheek", near((0.054, 1.735, -0.052), (0.034, 0.034, 0.050))),
+                          ("jowl", near((0.058, 1.684, -0.012), (0.036, 0.040, 0.056)) * (1 - neck))):
+            parts[f"{name}.r"], parts[f"{name}.l"] = own * right, own * ~right
+        whole = sum(parts.values())
+        parts = {name: own / np.maximum(whole, 1) for name, own in parts.items()}
+        left = 1 - np.minimum(whole, 1)
+        out = {name: own * left for name, own in out.items()} | parts
     return out
 
 

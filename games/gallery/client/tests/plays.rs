@@ -20,4 +20,8 @@ fn a_visitor_walks_down_the_hall_and_stays_inside() {
     let after = at(&game);
     assert!((after.z - before.z).abs() > 20.0, "the way is free: {before:?} to {after:?}");
     assert!(after.x.abs() < f64::from(WIDE) && after.z.abs() < f64::from(LONG) && after.y > -0.1);
+    let heard = game.seats[0].page.heard();
+    for name in ["step_hall", "turntable", "hall_air"] {
+        assert!(heard.contains_key(name), "nobody heard {name}, only {heard:?}");
+    }
 }

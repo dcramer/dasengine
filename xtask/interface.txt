@@ -955,8 +955,11 @@ das_motion::Face::new | fn new(seed: u64) -> Self
 das_motion::Face::say | fn say(&mut self, text: &str)
 das_motion::Face::speaks | fn speaks(&self) -> bool
 das_motion::Face::step | fn step(&mut self, rig: &FaceRig, looks_at: Option<Vec3>, mood: &Mood, seconds: f32, bones: &mut [(Quat, Vec3)])
+das_motion::Face::with | fn with(mut self, features: Features) -> Self
 das_motion::FaceRig | struct FaceRig { }
 das_motion::FaceRig::new | fn new(model: &Model) -> Result<Self, String>
+das_motion::Features | struct Features { pub nose_long: f32, pub nose_out: f32, pub chin_long: f32, pub chin_out: f32, pub cheeks_wide: f32, pub jaw_wide: f32, pub brows_high: f32, pub brows_lean: f32, pub mouth_wide: f32, pub mouth_up: f32 }
+das_motion::Features::of | fn of(seed: u64) -> Self
 das_motion::Feet | struct Feet { pub phase: f32, pub going: f32 }
 das_motion::Feet::at | fn at(&self, foot: usize) -> DVec3
 das_motion::Feet::hush | fn hush(&mut self)

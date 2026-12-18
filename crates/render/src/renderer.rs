@@ -614,6 +614,7 @@ impl Pipelines {
         let shape = &planted!(shape, "shaders/shape.wgsl", "number > 0.5 && number < 100.5;", "false;");
         #[cfg(fault = "ground_shines_through_grass")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "0.68 * under", "0.0 * under");
+        let shape = &[shape, &crate::skins::reach()].join("\n");
         let light_read = include_str!("shaders/light_read.wgsl");
         let smoke_shadow =
             kit::shader(device, "smoke_shadow.wgsl", &[common, include_str!("shaders/smoke_shadow.wgsl")]);

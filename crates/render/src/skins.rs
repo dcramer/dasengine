@@ -188,3 +188,89 @@ fn stacks(gpu: &Gpu, packed: bool, layers: u32, mips: u32) -> [wgpu::Texture; 2]
         [make("skins", TextureFormat::Rgba8UnormSrgb), make("slopes", TextureFormat::Rgba8Unorm)]
     }
 }
+
+/// How the shader finds out how much of a skin one pixel covers.
+pub(crate) fn reach() -> String {
+    let text = include_str!("shaders/skin_reach.wgsl");
+    #[cfg(fault = "slanted_skins_read_what_is_not_there")]
+    let text = kit::planted!(
+        text,
+        "shaders/skin_reach.wgsl",
+        "sqrt(max(middle - apart, least * least))",
+        "sqrt(max(middle - apart, 0.0))"
+    );
+    text.to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::wait;
+    use das_math::{Random, cos, sin};
+
+    /// The long and the narrow side of the oval that two steps span.
+    fn sides([a, b, c, d]: [f32; 4]) -> [f32; 2] {
+        let (sum, area) = (a * a + b * b + c * c + d * d, (a * d - b * c).abs());
+        let (more, less) = ((sum + 2.0 * area).sqrt(), (sum - 2.0 * area).max(0.0).sqrt());
+        [(more + less) / 2.0, (more - less) / 2.0]
+    }
+
+    /// A picture cannot show this here: the software renderer looks at the shorter step, and a real card at the oval.
+    #[test]
+    fn a_slanted_skin_never_asks_for_a_size_that_is_not_there() {
+        const COUNT: usize = 512;
+        const LEAST: f32 = 0.002;
+        let mut random = Random::new(3);
+        let steps: Vec<[f32; 4]> = (0..COUNT)
+            .map(|i| {
+                let way = random.between(0.0, std::f32::consts::TAU);
+                // Many go almost the same way, and some exactly.
+                let other = way + random.between(-1.0, 1.0) * [0.0, 0.01, 0.3, 3.0][i % 4];
+                let long = [random.between(0.0002, 0.02), random.between(0.0002, 0.02)];
+                [cos(way) * long[0], sin(way) * long[0], cos(other) * long[1], sin(other) * long[1]]
+            })
+            .collect();
+        let gpu = wait(Gpu::without_screen()).unwrap();
+        let main = format!(
+            "@group(0) @binding(0) var<storage, read_write> all: array<vec4f>;
+            @compute @workgroup_size(64) fn main(@builtin(global_invocation_id) id: vec3u) {{
+                let m = no_finer(all[id.x].xy, all[id.x].zw, {LEAST:?});
+                all[id.x] = vec4f(m[0], m[1]);
+            }}"
+        );
+        let code = kit::shader(&gpu.device, "skin_reach.wgsl", &[&reach(), &main]);
+        let pipeline = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: None,
+            layout: None,
+            module: &code,
+            entry_point: Some("main"),
+            compilation_options: Default::default(),
+            cache: None,
+        });
+        let size = (COUNT * 16) as u64;
+        let usage = BufferUsages::STORAGE | BufferUsages::COPY_DST | BufferUsages::COPY_SRC;
+        let all = kit::buffer(&gpu.device, "steps", size, usage);
+        let copy = kit::buffer(&gpu.device, "copy", size, BufferUsages::COPY_DST | BufferUsages::MAP_READ);
+        gpu.queue.write_buffer(&all, 0, kit::bytes(&steps));
+        let on = group(&gpu.device, &pipeline.get_bind_group_layout(0), &[(0, all.as_entire_binding())]);
+        let mut work = gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = work.begin_compute_pass(&Default::default());
+            pass.set_pipeline(&pipeline);
+            pass.set_bind_group(0, &on, &[]);
+            pass.dispatch_workgroups(COUNT as u32 / 64, 1, 1);
+        }
+        work.copy_buffer_to_buffer(&all, 0, &copy, 0, size);
+        gpu.queue.submit([work.finish()]);
+        copy.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        gpu.device.poll(wgpu::PollType::wait_indefinitely()).unwrap();
+        let bytes = copy.slice(..).get_mapped_range().unwrap().to_vec();
+        let found = bytes.as_chunks::<4>().0.iter().map(|b| f32::from_le_bytes(*b)).collect::<Vec<_>>();
+        for (before, after) in steps.iter().zip(found.as_chunks::<4>().0) {
+            let (wants, is) = (sides(*before).map(|side| side.max(LEAST)), sides(*after));
+            // What is large enough stays as it is, so a skin seen from the side is as sharp as before.
+            let off = wants.iter().zip(is).map(|(a, b)| (a - b).abs() / a).fold(0.0, f32::max);
+            assert!(off < 0.02, "{before:?} covers {wants:?}, and the shader says {is:?}");
+        }
+    }
+}
