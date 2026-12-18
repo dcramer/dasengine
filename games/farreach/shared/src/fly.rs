@@ -3,7 +3,7 @@
 use crate::{Helm, Input, Pilot, bow, kinds, seat};
 use das_entity::{Entity, World};
 use das_forces::{Driven, Mass};
-use das_machines::{Built, Machines, air_on};
+use das_machines::{Built, Machines, Steering, air_on};
 use das_math::{Quat, Vec3};
 use das_movement::Walker;
 use das_place::{Place, Spot, gravity_at};
@@ -72,10 +72,23 @@ pub fn power(built: &Built) -> Power {
     Power { more: more + sideways, less: less + sideways }
 }
 
+/// How far a driver can look aside. Nothing has to follow.
+const LOOK_ABOUT: f32 = 2.4;
+
+/// Whether it drives on wheels. With an engine it flies, and the wheels are for landing.
+pub fn rolls(world: &World, ship: Entity) -> bool {
+    let Some(machines) = world.derived_before::<Machines>() else { return false };
+    let has = |built: &Built, kinds: &[u16]| built.parts().iter().any(|part| kinds.contains(&part.kind));
+    machines
+        .of(ship)
+        .is_some_and(|built| has(built, &[kinds::WHEEL, kinds::FRONT_WHEEL]) && !has(built, &[kinds::ENGINE]))
+}
+
 /// Lets a player at a helm fly for one tick. Returns whether they do.
 pub fn steer(world: &mut World, player: Entity, input: &Input, seconds: f32) -> bool {
     let Some((ship, helm)) = flies(world, player) else { return false };
-    let Some(mut pilot) = world.get::<Pilot>(player).copied() else { return false };
+    let Some(old) = world.get::<Pilot>(player).copied() else { return false };
+    let mut pilot = old;
     let bow = bow(&helm);
     // Along the axes of the helm.
     let spin = match (world.get::<Spot>(ship), world.get::<Place>(ship)) {
@@ -85,10 +98,25 @@ pub fn steer(world: &mut World, player: Entity, input: &Input, seconds: f32) -> 
     // What the ship has turned, the pilot no longer needs to look aside.
     pilot.left = (pilot.left + input.look_left - spin.y * seconds).clamp(-LOOK, LOOK);
     pilot.up = (pilot.up + input.look_up - spin.x * seconds).clamp(-LOOK, LOOK);
+    if rolls(world, ship) {
+        pilot.left = (old.left + input.look_left).clamp(-LOOK_ABOUT, LOOK_ABOUT);
+        pilot.up = (old.up + input.look_up).clamp(-LOOK, LOOK);
+        let Steering { turned, .. } = world.get_or_default(ship);
+        let (ahead, right, brake) = (input.ahead, input.right, input.rise.max(0.0));
+        world.insert(ship, Steering { ahead, right, brake, turned, front: bow.forward() });
+        sit(world, player, &helm, pilot);
+        return true;
+    }
     let wish = Vec3::new(input.right, input.rise, -input.ahead);
     let turning = Vec3::new(pilot.up, pilot.left, 0.0) * FOLLOWS + Vec3::Z * (input.roll * 0.9);
     drive(world, ship, bow, wish.shortened_to(1.0), turning.shortened_to(FASTEST_TURN), seconds);
-    let seat = seat(&helm);
+    sit(world, player, &helm, pilot);
+    true
+}
+
+/// Keeps whoever steers in their seat, looking where they look.
+fn sit(world: &mut World, player: Entity, helm: &Spot, pilot: Pilot) {
+    let seat = seat(helm);
     let turn = (seat.turn * Quat::around(Vec3::Y, pilot.left)).normalized();
     if let Some(mut spot) = world.get_mut::<Spot>(player) {
         *spot = Spot { turn, ..seat };
@@ -97,7 +125,6 @@ pub fn steer(world: &mut World, player: Entity, input: &Input, seconds: f32) -> 
         *walker = Walker { pitch: pilot.up, ..Walker::default() };
     }
     world.insert(player, pilot);
-    true
 }
 
 /// Sets what the engines of a ship do. `wish` and `turning` are along the axes of `bow`. Where there is no wish, the

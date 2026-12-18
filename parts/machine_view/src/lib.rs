@@ -7,8 +7,8 @@ mod shards;
 
 pub use shards::Shards;
 
-use das_entity::Entity;
-use das_machines::{Block, Built, HOLLOW, Machines, Part, SIDE};
+use das_entity::{Entity, World};
+use das_machines::{Block, Built, HOLLOW, Machine, Machines, Part, PartKind, SIDE, WheelKind, wheels_of};
 use das_math::{Quat, Vec3, mixed};
 use das_model::{Mesh, MeshPoint};
 use das_physics::form;
@@ -20,7 +20,7 @@ use std::sync::Arc;
 const NEAR: f32 = 45.0;
 /// Light bounces off what is nearer than this.
 const BOUNCES: f32 = 30.0;
-/// Windows further away than this are not drawn.
+/// Windows and wheels further away than this are not drawn.
 const WINDOWS: f32 = 160.0;
 /// How much a pane lets through.
 const CLEAR: f32 = 0.985;
@@ -55,8 +55,8 @@ struct Chunk {
 struct Baked {
     mark: u64,
     chunks: Vec<Chunk>,
-    /// Windows. They are never part of the mesh.
-    windows: Vec<u32>,
+    /// Windows and wheels. They are never part of the mesh.
+    apart: Vec<u32>,
     /// Its mesh, once it has been far enough away to need one.
     mesh: Option<MeshId>,
 }
@@ -70,6 +70,11 @@ pub struct MachineView {
     blocks: BTreeMap<(Entity, [i32; 3]), Baked>,
     free: Vec<MeshId>,
     made: u32,
+    /// The kinds that are wheels, and how each wheel is turned now: where its middle is, how it is turned, and how far it
+    /// has rolled, in radians.
+    rolling: BTreeSet<u16>,
+    wheels: BTreeMap<(Entity, u32), (Vec3, Quat, f32)>,
+    rolled_at: f64,
     /// How many bodies the last picture had for machines. For budgets and questions.
     pub drawn: usize,
 }
@@ -87,6 +92,32 @@ impl MachineView {
     fn color(&self, look: &PartLook, color: u8) -> Vec3 {
         let chosen = self.colors.get(usize::from(color)).copied().unwrap_or(Vec3::new(1.0, 1.0, 1.0));
         if look.painted { chosen } else { Vec3::new(1.0, 1.0, 1.0) }
+    }
+
+    /// Lets the wheels of all machines hang on their springs and roll. Call it before [`show`](Self::show). `now`
+    /// is the time of the picture, in seconds.
+    pub fn roll(&mut self, world: &World, now: f64) {
+        let seconds = (now - self.rolled_at).clamp(0.0, 0.25) as f32;
+        self.rolled_at = now;
+        let kinds = world.view::<(&WheelKind, &PartKind)>().map(|(_, (_, kind))| kind.number as u16);
+        let kinds: BTreeSet<u16> = kinds.collect();
+        if kinds != self.rolling {
+            // What is a wheel is in none of the meshes that were made before.
+            self.rolling = kinds;
+            self.blocks.values_mut().for_each(|baked| baked.mark = !baked.mark);
+        }
+        if self.rolling.is_empty() {
+            return;
+        }
+        let mut old = std::mem::take(&mut self.wheels);
+        for (machine, _) in world.view::<&Machine>() {
+            for wheel in wheels_of(world, machine) {
+                let key = (machine, wheel.part);
+                let before = old.remove(&key).map_or(0.0, |(.., rolled)| rolled);
+                let rolled = before + wheel.speed * seconds / wheel.kind.radius.max(0.05);
+                self.wheels.insert(key, (wheel.at, wheel.turn, rolled % std::f32::consts::TAU));
+            }
+        }
     }
 
     /// Adds machines to a picture. Each comes with where it is from the eye, as `Session::seen` gives it. `glow` says
@@ -110,11 +141,13 @@ impl MachineView {
                 let far = middle.length() - side * 0.87;
                 let key = (machine, *place);
                 if self.blocks.get(&key).is_none_or(|baked| baked.mark != block.mark()) {
-                    let is_window = |kind| self.looks.get(&kind).is_some_and(|look| look.glass.is_some());
-                    let chunks = chunks(built, *place, &is_window);
-                    let windows =
-                        parts_of(built, block).filter(|part| is_window(part.kind)).map(|part| part.id);
-                    let baked = Baked { mark: block.mark(), chunks, windows: windows.collect(), mesh: None };
+                    let is_apart = |kind| {
+                        let glass = self.looks.get(&kind).is_some_and(|look| look.glass.is_some());
+                        glass || self.rolling.contains(&kind)
+                    };
+                    let chunks = chunks(built, *place, &is_apart);
+                    let apart = parts_of(built, block).filter(|part| is_apart(part.kind)).map(|part| part.id);
+                    let baked = Baked { mark: block.mark(), chunks, apart: apart.collect(), mesh: None };
                     let old = self.blocks.insert(key, baked);
                     self.end(old, scene);
                 }
@@ -136,8 +169,7 @@ impl MachineView {
                         ..Body::default()
                     });
                     let baked = self.blocks.get(&key).filter(|_| far < WINDOWS);
-                    for part in baked.iter().flat_map(|baked| &baked.windows).filter_map(|id| built.part(*id))
-                    {
+                    for part in baked.iter().flat_map(|baked| &baked.apart).filter_map(|id| built.part(*id)) {
                         self.part(machines, built, (machine, at, turn), part, glow(machine, part), scene);
                     }
                     continue;
@@ -172,7 +204,11 @@ impl MachineView {
         scene: &mut Scene,
     ) {
         let Some(look) = self.looks.get(&part.kind) else { return };
-        let Some((middle, own)) = built.spot_of(machines, part) else { return };
+        let wheel = self
+            .wheels
+            .get(&(machine, part.id))
+            .map(|(at, turn, rolled)| (*at, (*turn * Quat::around(Vec3::X, -rolled)).normalized()));
+        let Some((middle, own)) = wheel.or_else(|| built.spot_of(machines, part)) else { return };
         let at = at + turn.turn(middle);
         // Harm shows as soot.
         let tint = self.color(look, part.color) * (1.0 - 0.75 * part.worn());
@@ -244,14 +280,14 @@ impl Chunk {
     }
 }
 
-/// Large boxes of one kind and colour, without windows.
-fn chunks(built: &Built, block: [i32; 3], is_window: &dyn Fn(u16) -> bool) -> Vec<Chunk> {
+/// Large boxes of one kind and colour, without what is drawn apart.
+fn chunks(built: &Built, block: [i32; 3], is_apart: &dyn Fn(u16) -> bool) -> Vec<Chunk> {
     let slot = |[x, y, z]: [i32; 3]| ((x * SIDE + y) * SIDE + z) as usize;
     let all = || (0..SIDE).flat_map(|x| (0..SIDE).flat_map(move |y| (0..SIDE).map(move |z| [x, y, z])));
     let mut full: Vec<Option<(u16, u8)>> = Vec::with_capacity((SIDE * SIDE * SIDE) as usize);
     for cell in all() {
         let id = built.part_at([0, 1, 2].map(|i| block[i] * SIDE + cell[i]));
-        let part = id.and_then(|id| built.part(id)).filter(|part| !is_window(part.kind));
+        let part = id.and_then(|id| built.part(id)).filter(|part| !is_apart(part.kind));
         full.push(part.map(|part| (part.kind, part.color)));
     }
     let mut out = Vec::new();

@@ -51,6 +51,14 @@ air for 5 loud 0.42 from 130 rough 0.35
 air for 5 loud 0.16 from 1900 rough 0.5 high 700
 tone for 5 loud 0.24 from 46 shape saw low 260 drive 2 wobble 5 0.02
 
+# The motors of a rover, higher the faster it rolls, and the ground under its wheels.
+sound motor loop
+says An electric motor
+tone for 5 loud 0.20 from 104 shape saw low 900 drive 1.6 wobble 6 0.008
+tone for 5 loud 0.07 from 418 shape saw low 1800 drive 1.2 wobble 9 0.006
+scrape for 5 loud 0.13 stuff earth size 0.5 hard 0.35 rough 0.7
+air for 5 loud 0.10 from 220 rough 0.5
+
 # Pistons and rotors, as fast as they go.
 sound piston loop
 says A piston moves

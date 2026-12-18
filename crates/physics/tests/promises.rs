@@ -598,3 +598,24 @@ fn shapes_from_a_text_stand_where_they_are_put() {
     let error = shapes.placed("rok", Vec3::ZERO, Quat::NONE, 1.0).unwrap_err();
     assert!(error.contains("plank, rock"), "{error}");
 }
+
+#[test]
+fn round_things_stop_on_ground_as_large_as_a_town() {
+    let mut random = Random::new(7);
+    let ground = Collider { size: Vec3::new(4000.0, 2.0, 4000.0), ..Collider::default() };
+    let form = Form::of(&Collider { form: form::CYLINDER, size: Vec3::new(1.0, 0.35, 1.0), ..ground });
+    let mut worst = 0.0_f32;
+    for _ in 0..2000 {
+        let turn = Quat::around(Vec3::Y, random.between(-3.0, 3.0))
+            * Quat::around(Vec3::Z, std::f32::consts::FRAC_PI_2);
+        let from = Vec3::new(random.between(-900.0, 900.0), 1.7, random.between(-900.0, 900.0));
+        let ground =
+            Placed { form: Form::of(&ground), at: Vec3::new(0.0, -1.0, 0.0) - from, turn: Quat::NONE };
+        let wheel = Placed { form, at: Vec3::ZERO, turn };
+        let touch = sweep(&wheel, &ground, Vec3::new(0.0, -2.0, 0.0), 0.0).expect("there is ground");
+        worst = worst.max((touch.part * 2.0 - 1.2).abs());
+        assert!(touch.normal.y > 0.999, "{:?}", touch.normal);
+    }
+    println!("a wheel stops at most {:.2} mm from where it should", worst * 1000.0);
+    assert!(worst < 0.001);
+}

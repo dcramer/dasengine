@@ -1,6 +1,9 @@
 //! What air does to a machine: it holds back what is broad, and wings carry.
 
-use crate::{Built, Machine, Machines, PartKind};
+use crate::{
+    Built, Machine, Machines, PartKind,
+    wheels::{drive, wheel_kinds},
+};
 use das_entity::{Entity, World, component};
 use das_forces::{Blown, Driven, Mass, Moving};
 use das_math::{Vec3, atan2, exp, sin};
@@ -161,14 +164,18 @@ fn felt(
         .then(|| in_air(built, machines, wings, density, back.turn(against), spin, seconds))
 }
 
-/// Lets the air of every place with [`Air`] work on the machines in it. Call it on both sides after the pilots have
+/// Lets the air of every place with [`Air`] work on the machines in it, and the ground on those with wheels. Call it on both sides after the pilots have
 /// said what they want: on the server before `das_forces::step`, and in `Game::guess` before `das_forces::glide`.
 pub fn blow(world: &mut World, seconds: f32) {
     let wings = wings(world);
     let Some(machines) = world.derived_before::<Machines>() else { return };
+    let rolling = wheel_kinds(world);
     let mut all: Vec<(Entity, Option<Blown>)> = Vec::new();
-    for (machine, _) in world.view::<&Machine>() {
+    let mut every: Vec<Entity> = world.view::<&Machine>().map(|(machine, _)| machine).collect();
+    every.sort_unstable();
+    for machine in every {
         let new = felt(world, &machines, &wings, machine, seconds);
+        let new = drive(world, &machines, &rolling, machine, new, seconds);
         if new.as_ref() != world.get::<Blown>(machine) {
             all.push((machine, new));
         }

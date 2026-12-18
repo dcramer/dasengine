@@ -85,6 +85,10 @@ pub fn skiff() -> Plan {
     plan("skiff", include_str!("../plans/skiff.plan"))
 }
 
+pub fn rover() -> Plan {
+    plan("rover", include_str!("../plans/rover.plan"))
+}
+
 pub fn station() -> Plan {
     plan("station", include_str!("../plans/station.plan"))
 }
@@ -234,6 +238,9 @@ fn planet(world: &mut World, space: Entity, what: &Globe, light: Surroundings) -
         // Right on it: a ship without a pilot holds itself up, and would take a while to come down.
         let spot = Spot { at: ground + DVec3::new(0.0, 0.02, 0.0), place: planet, ..Spot::default() };
         launch(world, &skiff(), spot, [-10, 0, -14]);
+        let beside = land.first_surface(ground + DVec3::new(-12.0, 0.0, 2.0));
+        let spot = Spot { at: beside + DVec3::new(0.0, 1.0, 0.0), place: planet, ..Spot::default() };
+        launch(world, &rover(), spot, [-3, 0, -6]);
         for (x, z, size) in [(6.0, 4.0, 1.0), (7.1, 3.4, 0.8), (6.4, 5.4, 0.7)] {
             let at = land.first_surface(ground + DVec3::new(x, 0.0, z));
             crate_at(world, planet, at + DVec3::new(0.0, f64::from(size) / 2.0 + 0.1, 0.0), size);
@@ -307,6 +314,9 @@ impl Rules for FarreachRules {
             }
             if let Some(wing) = kinds::wing_kind(number) {
                 world.insert(kind, wing);
+            }
+            if let Some(wheel) = kinds::wheel_kind(number) {
+                world.insert(kind, wheel);
             }
         }
         let ember = stars::is_ember(world);

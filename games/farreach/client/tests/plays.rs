@@ -1071,3 +1071,47 @@ fn two_players_trade() {
     game.steps(30);
     assert_eq!(page(&game, 0, "trades"), "");
 }
+
+#[test]
+fn a_rover_drives_over_the_ground_and_its_driver_guesses_right() {
+    let mut game = Farreach::on(Host::new(), 1);
+    game.steps(30);
+    let world = &mut game.host.world;
+    let rover = world.view::<&Machine>().map(|(ship, _)| ship).find(|ship| fly::rolls(world, *ship)).unwrap();
+    let helm = world.view::<(&farreach_shared::Helm, &Spot)>().find(|(_, (_, spot))| spot.place == rover);
+    let seat = farreach_shared::seat(helm.map(|(_, (_, spot))| spot).unwrap());
+    let me = game.seats[0].session.me;
+    world.insert(me, seat);
+    game.steps(120);
+    let up = |world: &World| world.get::<Spot>(rover).unwrap().turn.up();
+    let before = (outside(&game.host.world, rover), up(&game.host.world));
+    game.steps(240);
+    let slid = outside(&game.host.world, rover).distance(before.0);
+    println!("in four seconds it slid {:.1} mm, and stands {:.3} upright", slid * 1000.0, before.1.y);
+    assert!(slid < 0.02, "it must stand still until somebody drives");
+    assert_eq!(game.seats[0].page.value("can-drive"), "1");
+    game.seats[0].press("KeyF");
+    game.steps(30);
+    assert_eq!(game.seats[0].page.value("mode"), "drives");
+    let guesses = game.seats[0].session.corrections;
+    game.seats[0].hold(&["KeyW"]);
+    game.steps(300);
+    let speed: f32 = game.seats[0].page.value("speed").parse().unwrap();
+    game.seats[0].hold(&["KeyW", "KeyD"]);
+    game.steps(120);
+    let gone = outside(&game.host.world, rover).distance(before.0);
+    let now = game.seats[0].session.corrections;
+    let (checked, wrong) = (now.checked - guesses.checked, now.wrong - guesses.wrong);
+    println!(
+        "{gone:.0} m away, {speed} m/s, {wrong} of {checked} guesses wrong, the worst by {} m",
+        now.worst
+    );
+    assert!(gone > 25.0 && speed > 7.0);
+    assert!(wrong * 10 <= checked, "{now:?}");
+    // It stops where it is when they get off, and they stand beside the helm.
+    game.seats[0].hold(&[]);
+    game.seats[0].press("KeyF");
+    game.steps(300);
+    assert!(game.host.world.get::<Driven>(rover).unwrap().velocity.length() < 0.05);
+    assert_eq!(game.seats[0].spot().place, rover);
+}

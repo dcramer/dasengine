@@ -122,12 +122,7 @@ impl Form {
 
     /// Half the size of a box that holds it whichever way it is turned.
     pub fn reach(&self) -> f32 {
-        self.rounding
-            + match self.core {
-                Core::Line(half) => half,
-                Core::Box(half) | Core::Wedge(half) => half.length(),
-                Core::Cylinder { radius, half } => (radius * radius + half * half).sqrt(),
-            }
+        self.rounding + self.core.reach()
     }
 }
 
@@ -142,6 +137,14 @@ fn half(size: Vec3) -> Vec3 {
 }
 
 impl Core {
+    pub fn reach(&self) -> f32 {
+        match *self {
+            Self::Line(half) => half,
+            Self::Box(half) | Self::Wedge(half) => half.length(),
+            Self::Cylinder { radius, half } => (radius * radius + half * half).sqrt(),
+        }
+    }
+
     /// The point furthest along `d`.
     pub fn furthest(&self, d: Vec3) -> Vec3 {
         let corner = |half: Vec3| Vec3::new(half.x.copysign(d.x), half.y.copysign(d.y), half.z.copysign(d.z));

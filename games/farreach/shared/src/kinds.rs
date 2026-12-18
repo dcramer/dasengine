@@ -2,7 +2,7 @@
 
 use das_forces::joint;
 use das_game::material;
-use das_machines::{ArmKind, HOLLOW, PartKind, WingKind, side};
+use das_machines::{ArmKind, HOLLOW, PartKind, WheelKind, WingKind, side};
 use das_math::Vec3;
 use das_physics::form;
 
@@ -35,6 +35,8 @@ pub const WINDOW: u16 = 9;
 pub const PISTON: u16 = 10;
 pub const ROTOR: u16 = 11;
 pub const WING: u16 = 12;
+pub const WHEEL: u16 = 13;
+pub const FRONT_WHEEL: u16 = 14;
 
 const PLAIN: Kind = Kind {
     name: "",
@@ -52,7 +54,7 @@ const PLAIN: Kind = Kind {
 };
 
 /// By number, from 1.
-pub const KINDS: [Kind; 12] = [
+pub const KINDS: [Kind; 14] = [
     Kind { name: "block", about: "Half a metre of hull. Fits anywhere", ..PLAIN },
     Kind {
         name: "floor",
@@ -174,6 +176,32 @@ pub const KINDS: [Kind; 12] = [
         metal: 0.2,
         ..PLAIN
     },
+    Kind {
+        name: "wheel",
+        about: "Rolls and drives. Put it on the side of something with a helm",
+        size: [1, 3, 3],
+        kilograms: 160.0,
+        strength: 260.0,
+        form: HOLLOW,
+        joins: side::LEFT | side::RIGHT,
+        color: Vec3::new(0.05, 0.05, 0.055),
+        roughness: 0.75,
+        painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "front-wheel",
+        about: "A wheel that also steers. Behind the others it steers the other way round",
+        size: [1, 3, 3],
+        kilograms: 160.0,
+        strength: 260.0,
+        form: HOLLOW,
+        joins: side::LEFT | side::RIGHT,
+        color: Vec3::new(0.05, 0.05, 0.055),
+        roughness: 0.75,
+        painted: false,
+        ..PLAIN
+    },
 ];
 
 pub fn kind(number: u16) -> Option<&'static Kind> {
@@ -210,6 +238,26 @@ pub fn arm_kind(number: u16) -> Option<ArmKind> {
 /// What carries. Larger than it looks, so that a ship does not need wings as long as those of an airliner.
 pub fn wing_kind(number: u16) -> Option<WingKind> {
     (number == WING).then_some(WingKind { area: 9.0, tipped: 0.04 })
+}
+
+/// What rolls. The ground out there is rough, so the springs are long.
+pub fn wheel_kind(number: u16) -> Option<WheelKind> {
+    let wheel = WheelKind {
+        radius: 0.75,
+        wide: 0.45,
+        travel: 0.5,
+        firm: 1.7,
+        grip: 0.95,
+        force: 5000.0,
+        power: 26_000.0,
+        brake: 11_000.0,
+        ..WheelKind::default()
+    };
+    match number {
+        WHEEL => Some(wheel),
+        FRONT_WHEEL => Some(WheelKind { steers: 0.55, ..wheel }),
+        _ => None,
+    }
 }
 
 /// The colours that a builder can choose from.

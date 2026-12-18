@@ -92,6 +92,20 @@ world.insert(planet, Air { density: what.air, ground: radius, thins: SKY / 4.0, 
 
 How much a machine is held back depends on how broad it is from each side. A wing stalls when it is tipped too far. A glider needs a small tail that is tipped down a little, or it dives. `parts/machines/tests/air.rs` has one that flies.
 
+### Wheels
+
+`blow` also lets wheels work. A rover is a machine with some parts that roll:
+
+```rust games/farreach/shared/src/fly.rs
+world.insert(ship, Steering { ahead, right, brake, turned, front: bow.forward() });
+```
+
+1. Give the `PartKind` entity of a wheel a `WheelKind` as well, and the form `HOLLOW`. `wheel_kind` in `games/farreach/shared/src/kinds.rs` has numbers that work on rough ground.
+2. Each tick, a driver sets `Steering` on the machine. On both sides, so that the car answers at once. Without it the brakes are on, and a parked car stays where it is, also on a slope.
+3. Give wheels that turn a `steers`. Those behind the others steer the other way round by themselves.
+4. Call `MachineView::roll` before `show`. The wheels hang on their springs and roll. `wheels_of` says how fast each one goes and what it stands on, for sounds and dust.
+5. If it falls over: more `steady`, or build it lower and wider. If it is slow: more `power` for its top speed, more `force` for hills.
+
 ### Birds that can be hunted
 
 Nobody sends birds. Everyone works out the same ones from the seed and the time. So the rules can ask whether something hits one:

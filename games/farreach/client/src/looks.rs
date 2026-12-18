@@ -4,11 +4,11 @@ use das_client::{Loaded, Models};
 use das_entity::{Entity, World};
 use das_forces::{Driven, joint};
 use das_machine_view::{MachineView, PartLook, plain_part};
-use das_machines::{Arm, Machines, Part};
+use das_machines::{Arm, Machine, Machines, Part, Steering, wheels_of};
 use das_math::{Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Item, MeshId, Pack, Scene};
-use farreach_shared::{Rock, kinds};
+use farreach_shared::{Rock, fly, kinds};
 use std::collections::BTreeSet;
 
 pub const CELL: f32 = 0.5;
@@ -83,6 +83,24 @@ pub fn arms_at_work(world: &World, eye: &Spot) -> Vec<(Entity, f32, Spot, bool)>
     all.into_iter().take(AT_ONCE).map(|(_, arm)| arm).collect()
 }
 
+/// The nearest thing on wheels that is driven or rolls: which, where, and how fast its wheels turn, in metres a second.
+pub fn motors(world: &World, eye: &Spot) -> Vec<(Entity, Spot, f32)> {
+    let mut all = Vec::new();
+    for (ship, (_, spot)) in world.view::<(&Machine, &Spot)>() {
+        let far = seen_from(world, spot, eye.place).0.distance(eye.at);
+        if far < 90.0 && fly::rolls(world, ship) {
+            let wheels = wheels_of(world, ship);
+            let fast = wheels.iter().map(|wheel| wheel.speed.abs()).fold(0.0, f32::max);
+            let works = world.get::<Steering>(ship).map_or(0.0, |steering| steering.ahead.abs());
+            if fast > 0.3 || works > 0.0 {
+                all.push((far, (ship, *spot, fast)));
+            }
+        }
+    }
+    all.sort_by(|(a, one), (b, other)| a.total_cmp(b).then(one.0.cmp(&other.0)));
+    all.into_iter().take(3).map(|(_, motor)| motor).collect()
+}
+
 impl Looks {
     pub fn load(models: &mut Models) -> Result<Self, String> {
         let mut view = MachineView::new(0);
@@ -120,8 +138,10 @@ impl Looks {
                 };
                 models.add_mesh(&plain_part(Vec3::new(0.9, 0.9, 0.05), kinds::KINDS[0].form, pane))
             });
-            let pack = if model.is_some() { &ship } else { &hull };
-            let worn = Some((pack.clone(), kind.name.to_owned()));
+            // Both kinds of wheel look the same.
+            let wheel = kinds::wheel_kind(number).is_some();
+            let pack = if model.is_some() || wheel { &ship } else { &hull };
+            let worn = Some((pack.clone(), if wheel { "wheel" } else { kind.name }.to_owned()));
             view.add(number, PartLook { mesh, color, roughness, metal, painted, glass, worn });
             near.push(mesh);
         }
@@ -142,12 +162,14 @@ impl Looks {
         world: &World,
         machines: &Machines,
         ships: &[(Entity, Vec3, Quat)],
+        now: f64,
         scene: &mut Scene,
     ) {
         let glow = |ship: Entity, part: &Part| match part.kind {
             kinds::ENGINE => 0.05 + 0.95 * throttle(world, ship, part),
             _ => 1.0,
         };
+        self.view.roll(world, now);
         self.view.show(machines, ships.iter().copied(), &glow, scene);
     }
 

@@ -3,7 +3,7 @@
 use das_entity::{Entity, World};
 use das_forces::Driven;
 use das_game::Lamp;
-use das_machines::{Arm, Machine, Machines, Part, PartOf, extend, send};
+use das_machines::{Arm, Machine, Machines, Part, PartOf, Steering, extend, send};
 use das_math::{Quat, Vec3};
 use das_place::Spot;
 use farreach_shared::{Helm, Pilot, fly, kinds};
@@ -73,6 +73,13 @@ pub fn rest(world: &mut World, seconds: f32) {
     let idle: Vec<Entity> =
         world.view::<&Driven>().map(|(ship, _)| ship).filter(|s| !flown.contains(s)).collect();
     for ship in idle {
+        if world.has::<Steering>(ship) {
+            // Whoever got off has put the brake on.
+            world.remove::<Steering>(ship);
+        }
+        if fly::rolls(world, ship) {
+            continue;
+        }
         let slow = |v: Vec3| v.length() < 0.02;
         let still = world.get::<Driven>(ship).is_some_and(|driven| slow(driven.velocity));
         let still = still && world.get::<das_place::Place>(ship).is_some_and(|place| slow(place.spin));

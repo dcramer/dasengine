@@ -15,7 +15,7 @@ use das_client::{Heard, Room};
 use das_entity::World;
 use das_math::{DVec3, Quat, Vec3, cos, exp, sin};
 use das_physics::{Space, What};
-use das_place::Spot;
+use das_place::{Place, Spot};
 use openings::Openings;
 
 /// Ways that are looked at, a few in each picture.
@@ -27,6 +27,8 @@ const FAR: f32 = 120.0;
 const GROUND: f32 = 25.0;
 /// How far a sound gets around an edge, in metres.
 const AROUND: f32 = 1.1;
+/// Metres a second of the ship or car around the ears, from which on what is outside goes by too fast.
+const FAST: f32 = 5.0;
 /// Metres at which a sound is half as loud as at the ear, as in the browser.
 const NEAR: f32 = 5.0;
 /// Nobody hears what is further away, unless it is very loud.
@@ -69,7 +71,10 @@ impl Ears {
     /// that does not, only the turn of the place counts.
     pub fn listen(&mut self, world: &World, space: &Space, eye: &Spot, now: f64, what: What) -> Room {
         let from = Spot { turn: Quat::NONE, ..*eye };
-        let what = what.near_ground(GROUND);
+        // Whoever drives past everything hears no echo of the ground, and each new piece of it would have to be worked out
+        // first. The walls of the ship or car count as always.
+        let fast = world.get::<Place>(eye.place).is_some_and(|place| place.velocity.length() > FAST);
+        let what = what.near_ground(if fast { 0.0 } else { GROUND });
         // At first all at once. Later the ways take turns.
         let count = if self.last.is_none() { WAYS } else { AT_ONCE };
         for _ in 0..count {

@@ -10,7 +10,7 @@
 //! 2. The server may [`build`], [`remove`] and [`harm`]. What no longer hangs together becomes machines of its own,
 //!    with whoever stood on it.
 //! 3. The server calls [`work_arms`] if there are pistons or rotors. See [`ArmKind`].
-//! 4. Both sides call [`blow`] if there is [`Air`]. The browser does so in `Game::guess`.
+//! 4. Both sides call [`blow`] if there is [`Air`] or something with wheels. See [`WheelKind`]. The browser does so in `Game::guess`.
 //! 5. The server calls `das_forces::step`, which moves each machine as one thing.
 
 mod air;
@@ -20,6 +20,7 @@ mod built;
 mod plan;
 mod split;
 mod turns;
+mod wheels;
 
 pub use air::{Air, WingKind, air_on, blow, density, in_air};
 pub use arms::{Arm, ArmEnd, ArmKind, arm_of, ends_of, extend, reach_of, send, whole, work_arms};
@@ -27,6 +28,7 @@ pub use build::{Target, Why, blast, build, can_build, crash, found, harm, look_a
 pub use built::{Block, Built, Machines, SIDE, prepare};
 pub use plan::Plan;
 pub use turns::{TURNS, turn, turned_size};
+pub use wheels::{Steering, Wheel, WheelKind, wheels_of};
 
 use das_entity::{Entity, World, component};
 use das_math::Vec3;
@@ -130,6 +132,8 @@ pub fn register(world: &mut World) {
     world.register::<Arm>();
     world.register::<Air>();
     world.register::<WingKind>();
+    world.register::<WheelKind>();
+    world.register::<Steering>();
     world.register::<ArmEnd>();
     world.register_list::<Part>();
     world.register::<das_place::Extent>();

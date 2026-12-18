@@ -134,7 +134,7 @@ Things players build, and things that break.
 
 - **Character:** the server owns every piece that matters. Dust and small debris are only for show.
 - **Approach:** one entity per machine, parts in blocks, working parts as linked entities. See [target games](target-games.md).
-- **First:** build onto a small ship. **Then:** break a 5,000-part machine in two with a crew inside. **Then:** pistons and rotors, and air that slows ships and carries wings (all there).
+- **First:** build onto a small ship. **Then:** break a 5,000-part machine in two with a crew inside. **Then:** pistons and rotors, and air that slows ships and carries wings, and wheels with springs, motors and grip (all there).
 
 ### Character movement (M0 to M1)
 

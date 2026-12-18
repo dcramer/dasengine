@@ -1,0 +1,84 @@
+// The Mole: six wheels, two seats' worth of room, and an open back for whatever you dig up. The front is at the top.
+cell 0.5
+part = floor
+part # block color 2
+part + block color 7
+part w window
+part H helm
+part o lamp
+part F frame
+part W front-wheel
+part V wheel
+
+// The floor, between the wheels
+layer
+W====W
+W====W
+W====W
+.====.
+.====.
+V====V
+V====V
+V====V
+.====.
+V====V
+V====V
+V====V
+
+// The hood in front, the helm behind the glass, and sides to hold on to
+layer
+W####W
+W####W
+W+..+W
+.+HH+.
+.+..+.
+V+..+V
+V+..+V
+V+..+V
+.#..#.
+V#..#V
+V#..#V
+V####V
+
+// The rest of the wheels, the lamps, and the frame that keeps heads safe
+layer
+Wo..oW
+WwwwwW
+W....W
+..HH..
+......
+V....V
+V....V
+VFFFFV
+.FFFF.
+V....V
+V....V
+V....V
+
+layer
+......
+.wwww.
+......
+......
+......
+......
+......
+.FFFF.
+.FFFF.
+......
+......
+......
+
+layer 2
+......
+......
+......
+......
+......
+......
+......
+.FFFF.
+.FFFF.
+......
+......
+......

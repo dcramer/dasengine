@@ -49,6 +49,8 @@ const HAND: [(&str, &str); CHARGES as usize] = [
     ("Digit0", "0"),
     ("Minus", "-"),
     ("BracketRight", "]"),
+    ("BracketLeft", "["),
+    ("Backslash", "\\"),
     ("Equal", "="),
 ];
 /// Numbers for meshes of ground. Those of ships start from 0.
@@ -253,7 +255,7 @@ impl View for FarreachView {
         if let Some(machines) = world.derived_before::<Machines>() {
             let ships = session.seen::<Machine>(&eye, now).map(|(ship, _, at, turn)| (ship, at, turn));
             let ships: Vec<_> = ships.collect();
-            looks.machines(world, &machines, &ships, scene);
+            looks.machines(world, &machines, &ships, now, scene);
             looks::arms(world, &ships, scene);
             self.effects.engines(world, &machines, &ships, eye.turn, scene, page, now);
         }
@@ -541,6 +543,10 @@ impl FarreachView {
             let heard = Heard { pitch: 0.75 + 0.35 * speed.min(1.2), ..from(&spot, speed.min(1.0).sqrt()) };
             page.keep_playing(1 << 29 | arm.to_bits() as u32, if turns { "rotor" } else { "piston" }, heard);
         }
+        for (rover, spot, fast) in looks::motors(world, eye) {
+            let heard = Heard { pitch: 0.55 + fast * 0.075, ..from(&spot, 0.55 + (fast * 0.05).min(0.45)) };
+            page.keep_playing(1 << 28 | rover.to_bits() as u32, "motor", heard);
+        }
         for (spot, noise) in session.happening::<Noise>() {
             let name = match noise.what {
                 noise::BUILT => "built",
@@ -595,7 +601,17 @@ impl FarreachView {
     /// Everything that the page says.
     fn write(&self, world: &World, me: Entity, eye: &Spot, now: f64, page: &mut Page) {
         let flies = fly::flies(world, me);
-        page.set("mode", if flies.is_some() { "flies" } else { "walks" });
+        let drives = flies.is_some_and(|(ship, _)| fly::rolls(world, ship));
+        page.set(
+            "mode",
+            if drives {
+                "drives"
+            } else if flies.is_some() {
+                "flies"
+            } else {
+                "walks"
+            },
+        );
         page.show("waits", !is_here(world, eye.place));
         page.show("asks", !self.locked && !self.in_menu());
         page.free_mouse(self.in_menu());
@@ -631,8 +647,10 @@ impl FarreachView {
         page.set("color", format!("rgb({:.0} {:.0} {:.0})", c.x, c.y, c.z));
         let arm = !self.in_menu() && arm_ahead(world, me).is_some();
         page.show("can-move", arm);
-        let helm = !self.in_menu() && flies.is_none() && fly::helm_near(world, me).is_some();
-        page.show("can-sit", helm && !arm);
+        let near = if self.in_menu() || flies.is_some() || arm { None } else { fly::helm_near(world, me) };
+        let near = near.and_then(|helm| world.get::<Spot>(helm)).map(|helm| fly::rolls(world, helm.place));
+        page.show("can-sit", near == Some(false));
+        page.show("can-drive", near == Some(true));
         page.show("rides", !self.in_menu() && das_movement::mount_of(world, me).is_some());
         let mount = !self.in_menu() && farreach_shared::mount_near(world, me).is_some();
         page.show("can-ride", mount && !arm && das_movement::mount_of(world, me).is_none());

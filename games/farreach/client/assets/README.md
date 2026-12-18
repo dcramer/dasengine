@@ -16,7 +16,7 @@ cargo das import games/farreach/client/assets/nature.pack \
 ```
 cargo das art games/farreach/client/assets/people.pack pixels.suit-open=350 pixels.keeper-head=2200 games/farreach/client/art/suit.py games/farreach/client/art/keeper.py
 cargo das art games/farreach/client/assets/props.pack games/farreach/client/art/crate.py
-cargo das art games/farreach/client/assets/ship.pack pixels=400 games/farreach/client/art/ship.py
+cargo das art games/farreach/client/assets/ship.pack pixels=400 games/farreach/client/art/ship.py games/farreach/client/art/wheel.py
 cargo das art games/farreach/client/assets/hull.pack pixels=350 games/farreach/client/art/hull.py
 cargo das art games/farreach/client/assets/fittings.pack pixels=500 games/farreach/client/art/fittings.py
 cargo das art games/farreach/client/assets/animals.pack games/farreach/client/art/grazer.py games/farreach/client/art/hunter.py games/farreach/client/art/flyer.py

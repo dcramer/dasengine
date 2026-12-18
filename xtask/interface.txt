@@ -435,7 +435,7 @@ das_figures::Frame | struct Frame { pub gait: Gait }
 das_figures::Frame::lies | fn lies(&self) -> Vec<(Quat, Vec3)>
 das_figures::Frame::new | fn new(model: &Model) -> Result<Self, String>
 das_figures::Now | struct Now { pub spot: Spot, pub walker: Walker, pub act: Act }
-das_forces::Blown | struct Blown { force: Vec3, twist: Vec3 }
+das_forces::Blown | struct Blown { force: Vec3, twist: Vec3, stands: bool }
 das_forces::Broke | struct Broke { pub joint: Entity, pub a: Entity, pub b: Entity }
 das_forces::Bump | struct Bump { pub who: Entity, pub other: Entity, pub at: das_math::DVec3, pub normal: Vec3, pub speed: f32, pub impulse: f32 }
 das_forces::Driven | struct Driven: nearby predicted { force: Vec3, twist: Vec3, velocity: Vec3, held: bool }
@@ -696,6 +696,7 @@ das_keep::read | fn read(path: &Path) -> Result<Found, String>
 das_machine_view::MachineView | struct MachineView { pub colors: Vec<Vec3>, pub drawn: usize }
 das_machine_view::MachineView::add | fn add(&mut self, kind: u16, look: PartLook)
 das_machine_view::MachineView::new | fn new(first: u32) -> Self
+das_machine_view::MachineView::roll | fn roll(&mut self, world: &World, now: f64)
 das_machine_view::MachineView::show | fn show(&mut self, machines: &Machines, seen: impl Iterator<Item = (Entity, Vec3, Quat)>, glow: &dyn Fn(Entity, &Part) -> f32, scene: &mut Scene)
 das_machine_view::PartLook | struct PartLook { pub mesh: MeshId, pub color: Vec3, pub roughness: f32, pub metal: f32, pub painted: bool, pub glass: Option<MeshId>, pub worn: Option<(Pack, String)> }
 das_machine_view::Shards | struct Shards { }
@@ -742,8 +743,11 @@ das_machines::Plan::found | fn found(&self, world: &mut World, spot: Spot, place
 das_machines::Plan::kinds | fn kinds(&self) -> BTreeMap<u16, u32>
 das_machines::Plan::read | fn read(text: &str, kinds: &BTreeMap<String, PartKind>) -> Result<Self, String>
 das_machines::SIDE | const SIDE: i32
+das_machines::Steering | struct Steering: nearby predicted { ahead: f32, right: f32, brake: f32, turned: f32, front: Vec3 }
 das_machines::TURNS | const TURNS: u8
 das_machines::Target | struct Target { pub machine: Entity, pub part: u32, pub free: [i32; 3], pub out: [i32; 3] }
+das_machines::Wheel | struct Wheel { pub part: u32, pub kind: WheelKind, pub at: Vec3, pub turn: Quat, pub speed: f32, pub on: Entity }
+das_machines::WheelKind | struct WheelKind: nearby { radius: f32, wide: f32, travel: f32, firm: f32, calm: f32, grip: f32, force: f32, power: f32, brake: f32, steers: f32, steady: f32 }
 das_machines::Why | enum Why { NoMachine, UnknownKind(u16), Taken(u32), NothingToHold, InTheWay(Entity) }
 das_machines::WingKind | struct WingKind: nearby { area: f32, tipped: f32 }
 das_machines::air_on | fn air_on(world: &World, machine: Entity, seconds: f32) -> Option<Blown>
@@ -775,6 +779,7 @@ das_machines::side::RIGHT | const RIGHT: u16
 das_machines::side::TOP | const TOP: u16
 das_machines::turn | fn turn(number: u8) -> Quat
 das_machines::turned_size | fn turned_size(size: [i32; 3], number: u8) -> [i32; 3]
+das_machines::wheels_of | fn wheels_of(world: &World, machine: Entity) -> Vec<Wheel>
 das_machines::whole | fn whole(world: &World, machine: Entity) -> Vec<Entity>
 das_machines::work_arms | fn work_arms(world: &mut World, seconds: f32)
 das_math::DVec3::narrow | fn narrow(self) -> Vec3

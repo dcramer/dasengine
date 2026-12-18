@@ -156,8 +156,38 @@ fn nearest_on_triangle(a: Vec3, b: Vec3, c: Vec3, names: [usize; 3]) -> Kept {
     best.1
 }
 
+/// Boxes longer than this many times what is next to them are cut before they are compared.
+const LONG: f32 = 8.0;
+
+/// The part of a large box that can be nearest to something small. The nearest point of a box to any point is that point
+/// moved into the box along each of its axes, so what is further along an axis than the small thing never counts. With
+/// corners a kilometre away, 32 bits would not be enough for the search. `None` if it is not that large.
+fn cut(large: &Placed, small: &Placed) -> Option<Placed> {
+    let Core::Box(half) = large.form.core else { return None };
+    let reach = small.form.core.reach() + 0.01;
+    let most = half.x.max(half.y).max(half.z);
+    #[cfg(fault = "large_boxes_are_vague")]
+    let most = most * 0.0;
+    if most <= reach * LONG {
+        return None;
+    }
+    let from = large.turn.inverse().turn(small.at - large.at).to_array();
+    let half = half.to_array();
+    let ends: [(f32, f32); 3] = std::array::from_fn(|i| {
+        let near = from[i].clamp(-half[i], half[i]);
+        ((near - reach).max(-half[i]), (near + reach).min(half[i]))
+    });
+    let middle = Vec3::from_array(ends.map(|(low, high)| (low + high) * 0.5));
+    let half = Vec3::from_array(ends.map(|(low, high)| (high - low) * 0.5));
+    let form = Form { core: Core::Box(half), rounding: large.form.rounding };
+    Some(Placed { form, at: large.at + large.turn.turn(middle), turn: large.turn })
+}
+
 /// The distance between two shapes, and the direction of the shortest way between them.
 pub fn gap(a: &Placed, b: &Placed) -> Gap {
+    let (whole_a, whole_b) = (a, b);
+    let (cut_a, cut_b) = (cut(a, b), cut(b, a));
+    let (a, b) = (cut_a.as_ref().unwrap_or(a), cut_b.as_ref().unwrap_or(b));
     let rounding = a.form.rounding + b.form.rounding;
     let mut simplex = Simplex::default();
     let mut nearest = (a.at - b.at).direction_or(Vec3::Y);
@@ -199,7 +229,8 @@ pub fn gap(a: &Placed, b: &Placed) -> Gap {
     }
     let (distance, normal) = proven;
     if distance <= 1e-6 {
-        return overlap(a, b, rounding, proven);
+        let depth = normal.dot(whole_a.furthest(-normal) - whole_b.furthest(normal));
+        return overlap(whole_a, whole_b, rounding, (depth, normal));
     }
     let point = simplex.mix(|corner| corner.on_b) + normal * b.form.rounding;
     Gap { distance: distance - rounding, normal, point }

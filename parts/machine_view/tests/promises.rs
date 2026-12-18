@@ -1,8 +1,9 @@
 //! Tests behind the promises in trust.toml.
 
 use das_entity::{Entity, World};
+use das_forces::Driven;
 use das_machine_view::{MachineView, PartLook, Shards, plain_part};
-use das_machines::{Machine, Machines, Part, PartKind, found, prepare, register, remove};
+use das_machines::{HOLLOW, Machine, Machines, Part, PartKind, WheelKind, found, prepare, register, remove};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_model::MeshPoint;
 use das_place::{Place, Spot};
@@ -212,4 +213,48 @@ fn shards_fly_away_from_the_blow_and_are_gone_in_the_end() {
     }
     assert!(shards.len() <= 600, "{}", shards.len());
     assert!(show(&mut shards, 31.0).iter().all(|item| item.at.is_finite() && item.size.is_finite()));
+}
+
+#[test]
+fn wheels_roll_and_are_never_part_of_a_block() {
+    let mut world = world();
+    world.spawn((PartKind { number: 3, form: HOLLOW, ..PartKind::default() }, WheelKind::default()));
+    let land = world.spawn((Spot::default(), Place::default()));
+    let spot = Spot { place: land, ..Spot::default() };
+    let car = found(&mut world, spot, Place::default(), 0.5, false);
+    for (id, (kind, x)) in [(1, 0), (3, 1)].into_iter().enumerate() {
+        world.list_push(car, Part { id: id as u32 + 1, kind, x, ..Part::default() });
+    }
+    world.get_mut::<Machine>(car).unwrap().next = 3;
+    world.insert(car, Driven { velocity: Vec3::new(0.0, 0.0, -1.0), ..Driven::default() });
+    prepare(&mut world);
+    world.refresh_all();
+    let mut view = view();
+    let look = PartLook {
+        mesh: MeshId(3),
+        color: Vec3::X,
+        roughness: 0.5,
+        metal: 0.0,
+        painted: false,
+        glass: None,
+        worn: None,
+    };
+    view.add(3, look);
+    let machines = world.derived::<Machines>();
+    let wheel = |view: &mut MachineView, now: f64, far: f32| {
+        view.roll(&world, now);
+        let scene = show(view, &machines, car, Vec3::new(0.0, 0.0, -far));
+        let body = scene.bodies.iter().find(|body| body.mesh == MeshId(3)).cloned();
+        (body.expect("the wheel is drawn"), scene.rough.len())
+    };
+    let (before, rough) = wheel(&mut view, 1.0, 5.0);
+    assert_eq!(rough, 1, "only the block next to it is a box");
+    // It hangs down from its part, which is in the middle of its cell.
+    assert!((before.at.y - (0.25 - 0.35)).abs() < 1e-3, "{:?}", before.at);
+    let (after, _) = wheel(&mut view, 1.2, 5.0);
+    // A fifth of a metre around a wheel of half a metre: its top goes ahead.
+    let top = after.turn.turn(before.turn.inverse().turn(Vec3::Y));
+    assert!((top.z + das_math::sin(0.4)).abs() < 1e-3, "{top:?}");
+    // Far away it is still apart from the mesh of its block.
+    wheel(&mut view, 1.3, 100.0);
 }

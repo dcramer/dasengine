@@ -24,6 +24,8 @@
   .fr .asks h1 { font-size: 52px; font-weight: 300; }
   .fr [data-mark="mode"][data-is="flies"] ~ .only-walk { display: none; }
   .fr [data-mark="mode"][data-is="walks"] ~ .only-fly { display: none; }
+  .fr [data-mark="mode"][data-is="drives"] ~ .only-walk, .fr [data-mark="mode"][data-is="drives"] ~ .keys.only-fly { display: none; }
+  .fr [data-mark="mode"]:not([data-is="drives"]) ~ .only-drive { display: none; }
   .fr .tasks { position: absolute; right: 32px; top: 64px; width: 300px; display: grid; gap: 10px; font-size: 13px; text-align: right; }
   .fr .tasks b { display: block; font-size: 15px; } .fr .tasks i { opacity: .7; font-style: normal; }
   .fr .talk, .fr .bag { position: absolute; left: 50%; transform: translateX(-50%); width: min(560px, 90vw); padding: 20px 22px; background: #0b1116e6; border-radius: 6px; pointer-events: auto; }
@@ -62,6 +64,13 @@
     <div><kbd data-text="key sit"></kbd>stand up</div>
     <div data-show="can-jump"><kbd data-text="key star"></kbd>jump to <span data-text="to-star"></span></div>
   </div>
+  <div class="keys only-drive">
+    <div><kbd data-text="key ahead"></kbd><kbd data-text="key back"></kbd>ahead and back</div>
+    <div><kbd data-text="key left"></kbd><kbd data-text="key right"></kbd>steer</div>
+    <div><kbd data-text="key rise"></kbd>brake</div>
+    <div><kbd>Mouse</kbd>look around</div>
+    <div><kbd data-text="key sit"></kbd>get off</div>
+  </div>
   <div class="star" data-text="star"></div>
   <div class="speed only-fly"><b data-text="speed"></b> m/s<div data-text="mass"></div></div>
   <div class="middle">
@@ -70,6 +79,7 @@
     <div data-show="can-ride"><kbd data-text="key sit"></kbd>ride it</div>
     <div data-show="rides"><kbd data-text="key sit"></kbd>get off</div>
     <div data-show="can-sit"><kbd data-text="key sit"></kbd>fly this ship</div>
+    <div data-show="can-drive"><kbd data-text="key sit"></kbd>drive</div>
     <div data-show="jump" data-text="jump"></div>
     <div data-show="note" data-text="note"></div>
   </div>

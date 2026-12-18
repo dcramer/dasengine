@@ -307,13 +307,15 @@ impl Run<'_> {
             };
             moving.spin = place.spin;
         }
+        // Metres a second in each second. It works against gravity all the time, so that what hovers stands still.
+        let mut pushed = Vec3::ZERO;
         if let Some(driven) = world.get::<Driven>(who).filter(|driven| driven.drives()) {
-            moving.velocity += spot.turn.turn(driven.force) * (weight.lightness * self.seconds);
+            pushed += spot.turn.turn(driven.force) * weight.lightness;
             moving.spin += weight.loose.of(spot.turn.turn(driven.twist)) * self.seconds;
             moving.still_for = 0.0;
         }
         if let Some(blown) = world.get::<Blown>(who) {
-            moving.velocity += spot.turn.turn(blown.force) * (weight.lightness * self.seconds);
+            pushed += spot.turn.turn(blown.force) * weight.lightness;
             moving.spin += weight.loose.of(spot.turn.turn(blown.twist)) * self.seconds;
         }
         if moving.is_asleep() || self.guesses {
@@ -335,7 +337,7 @@ impl Run<'_> {
             spin: if mass.upright { Vec3::ZERO } else { moving.spin },
             lightness: weight.lightness,
             loose: weight.loose,
-            pull: tidy(gravity, 1000.0) * small,
+            pull: (tidy(gravity, 1000.0) + tidy(pushed, 1e5)) * small,
             keeps: 1.0 / (1.0 + within(mass.drag, 100.0) * small),
             ..Solid::FIXED
         });
@@ -551,7 +553,10 @@ impl Run<'_> {
             let still = solid.velocity.length() < STILL && solid.spin.length() * reach < STILL;
             // Wind takes a while to move what floats freely, and it must not fall asleep before that.
             let drifts = !touched[self.movers[index].solid]
-                && self.world.get::<Blown>(self.movers[index].who).is_some_and(|b| b.force != Vec3::ZERO);
+                && self
+                    .world
+                    .get::<Blown>(self.movers[index].who)
+                    .is_some_and(|b| !b.stands && b.force != Vec3::ZERO);
             let still = still && !drifts && !worked[self.movers[index].solid];
             let mover = &mut self.movers[index];
             mover.moving.still_for = if still { mover.moving.still_for + self.seconds } else { 0.0 };
