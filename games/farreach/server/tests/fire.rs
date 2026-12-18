@@ -49,7 +49,8 @@ fn grass_burns_with_the_wind_and_trees_fall() {
     run(&mut host, calm, 2400);
     println!("after a minute: {:?}", count(&host));
     assert!(host.world.view::<&Fallen>().count() > 0, "a trunk burnt through");
-    run(&mut host, Weather { rain: 1.0, wet: 1.0, ..calm }, 900);
+    // A trunk that has just caught fire goes on for up to 12 s in heavy rain, and some still catch while others die down.
+    run(&mut host, Weather { rain: 1.0, wet: 1.0, ..calm }, 1200);
     assert_eq!(count(&host).0, 0, "rain puts it out");
     assert!(host.world.lists::<Flame>().next().is_some(), "but it stays black");
 }

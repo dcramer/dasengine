@@ -19,7 +19,7 @@ pub use ride::{
     Rider, Saddle, get_off, get_on, let_go, mount_of, own_what_is_ridden, ride, rider_of, saddle_near,
 };
 pub use shove::shove;
-pub use step::{walk, walk_all, wet};
+pub use step::{AFLOAT, walk, walk_all, wet};
 
 component! {
     /// How something is moving.

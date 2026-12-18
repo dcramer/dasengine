@@ -160,6 +160,8 @@ pub struct Body {
     /// The deepest water it walks through, in metres.
     wades: f32,
     swims: bool,
+    /// How far below the surface the feet of a swimmer are.
+    hangs: f32,
     clings: bool,
     /// A step, and what it can jump onto.
     step: f32,
@@ -177,6 +179,7 @@ impl Body {
         Self {
             wades: legs.height * 0.55,
             swims: legs.swim > 0.0,
+            hangs: legs.height * das_movement::AFLOAT,
             clings: legs.clings,
             step: legs.step,
             // In whole decimetres, so that a planet's own bumps do not make a new kind of body.
@@ -196,11 +199,22 @@ impl Body {
         mix.finish()
     }
 
+    /// How high it can jump, in metres.
+    pub fn reaches(&self) -> f32 {
+        self.jumps
+    }
+
     pub fn floats(&self, stand: &Stand) -> bool {
         self.swims && stand.water > self.wades
     }
 
-    /// Where the feet or the swimmer are, in metres above the zero level.
+    /// How far below that surface the feet are, in metres. 0 for whoever walks.
+    pub fn sunk(&self, stand: &Stand) -> f32 {
+        let swims = self.floats(stand) && !cfg!(fault = "swimmers_are_sent_into_the_air");
+        if swims { self.hangs.min(stand.water) } else { 0.0 }
+    }
+
+    /// Where the feet of a walker or the surface above a swimmer are, in metres above the zero level.
     pub fn high(&self, stand: &Stand) -> f32 {
         stand.high + if self.floats(stand) { stand.water } else { 0.0 }
     }
@@ -277,6 +291,10 @@ pub fn search(
     // Whole centimetres, so that the order never depends on rounding.
     let whole = |far: f32| (far * 100.0) as u32;
     let mut first = learn(start);
+    // Whoever is there stands there, however steep it is.
+    if !cfg!(fault = "nobody_gets_off_a_steep_slope") {
+        first.stand.level = 1.0;
+    }
     first.far = 0.0;
     let mut closest = (whole(guess(first.at)), start);
     open.push((Reverse(whole(guess(first.at))), start));
@@ -369,11 +387,15 @@ pub fn straighten(terrain: &impl Terrain, from: DVec3, nodes: &[Node], body: &Bo
             length *= 2;
         }
         i = best;
-        at = look(nodes[i]).1;
-        corners.push(at);
+        let stand;
+        (stand, at) = look(nodes[i]);
+        corners.push(at - (grid.up(at) * body.sunk(&stand)).wide());
     }
     if corners.is_empty() {
-        corners.extend(nodes.last().map(|node| look(*node).1));
+        corners.extend(nodes.last().map(|node| {
+            let (stand, at) = look(*node);
+            at - (grid.up(at) * body.sunk(&stand)).wide()
+        }));
     }
     corners
 }

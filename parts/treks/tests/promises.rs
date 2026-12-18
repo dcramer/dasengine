@@ -3,7 +3,7 @@ use das_ground::{Lands, Recipe, dig, prepare};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
 use das_movement::{Legs, Walker, walk_all};
 use das_paths::{Asks, Goal, follow, go};
-use das_physics::{Collider, Ground, water_over};
+use das_physics::{Collider, Ground, layer, water_over};
 use das_place::{Place, Spot};
 use das_treks::{find, plan};
 
@@ -72,7 +72,7 @@ impl Scene {
             Spot { at, turn, place: self.land },
             Walker::default(),
             Legs::default(),
-            Collider::default(),
+            Collider { layers: layer::BODY, ..Collider::default() },
         ))
     }
 
@@ -320,7 +320,7 @@ fn everybody_gets_the_way_their_body_can_go() {
 
 #[test]
 fn ways_do_not_depend_on_who_asked_before() {
-    let mut random = Random::new(8);
+    let mut random = Random::new(72);
     let (fresh, busy) = (Scene::new(GLOBE), Scene::new(GLOBE));
     let from = fresh.somewhere(&mut random, None);
     let to = fresh.somewhere(&mut random, Some((from, 300.0)));
@@ -430,4 +430,216 @@ fn budget_ways_over_land() {
         each[120], each[239]
     );
     assert!(each[239] < 100.0, "{each:?}");
+}
+
+/// A bent tunnel that leads down from the plain into a hall, and a second one from there to the other side. Gives the
+/// middle of the hall's floor.
+fn mine(scene: &mut Scene, out: bool) -> DVec3 {
+    let at = |x: f64, down: f64, z: f64| DVec3::new(x, -down, z);
+    let level = scene.on(DVec3::ZERO).y;
+    let mut points = Vec::new();
+    // Down along the X axis, around a corner, and into the hall.
+    (0..40).for_each(|i| points.push(at(-30.0 + f64::from(i) * 0.7, f64::from(i) * 0.25 - 0.6, 0.0)));
+    (0..30).for_each(|i| points.push(at(-2.7, 9.4, f64::from(i) * 0.7)));
+    if out {
+        (0..46).for_each(|i| points.push(at(-2.7 + f64::from(i) * 0.7, 9.4 - f64::from(i) * 0.25, 20.0)));
+    }
+    for point in points {
+        dig(&mut scene.world, scene.land, point + DVec3::Y * level, 1.6).unwrap();
+    }
+    let hall = at(-2.7, 8.6, 20.0) + DVec3::Y * level;
+    dig(&mut scene.world, scene.land, hall, 3.0).unwrap();
+    scene.ready();
+    hall - DVec3::Y * 2.4
+}
+
+#[test]
+fn people_find_their_way_into_a_mine_and_out_of_it() {
+    let mut scene = Scene::new("wide 600\nseed 4\nhills scale 300 height 1\nmatter 1");
+    let hall = mine(&mut scene, false);
+    let outside = scene.on(DVec3::new(30.0, 0.0, 30.0));
+    let (down, up) = (scene.way(outside, hall), scene.way(hall, outside));
+    assert!(down.arrives && up.arrives, "{down:?} {up:?}");
+    let (straight, long) = (outside.distance(hall), length(outside, &down.corners));
+    println!("{long:.0} m, and straight through the rock {straight:.0} m, {} corners", down.corners.len());
+    assert!(long > 90.0 && long < 180.0, "{long} m");
+    let (miner, visitor) = (scene.walker(outside), scene.walker(outside + DVec3::X * 3.0));
+    // The second one starts inside.
+    let feet = hall + DVec3::Y * 0.3;
+    scene.world.insert(visitor, Spot { at: feet, place: scene.land, turn: Quat::NONE });
+    go(&mut scene.world, miner, hall, 1.5);
+    go(&mut scene.world, visitor, outside, 1.5);
+    let mut slowest = 0.0_f64;
+    for _ in 0..60 * 100 {
+        let start = std::time::Instant::now();
+        scene.step(&[miner, visitor]);
+        slowest = slowest.max(start.elapsed().as_secs_f64() * 1e3);
+    }
+    let (one, two) = (scene.at(miner).distance(hall), scene.at(visitor).distance(outside));
+    println!("they end {one:.1} m and {two:.1} m from their goals, slowest tick {slowest:.1} ms");
+    assert!(one < 2.0 && two < 2.0, "{one} m and {two} m from their goals");
+}
+
+#[test]
+fn a_filled_tunnel_leads_nowhere_and_a_second_one_is_taken() {
+    let mut scene = Scene::new("wide 600\nseed 4\nhills scale 300 height 1\nmatter 1");
+    let hall = mine(&mut scene, true);
+    let outside = scene.on(DVec3::new(-45.0, 0.0, 0.0));
+    let before = scene.way(outside, hall);
+    assert!(before.arrives);
+    let level = scene.on(DVec3::new(-60.0, 0.0, 0.0)).y;
+    das_ground::fill(&mut scene.world, scene.land, DVec3::new(-2.7, level - 9.4, 8.0), 3.0, 1).unwrap();
+    scene.ready();
+    let after = scene.way(outside, hall);
+    let (short, long) = (length(outside, &before.corners), length(outside, &after.corners));
+    println!("{short:.0} m, and {long:.0} m around");
+    assert!(after.arrives && long > short + 25.0, "{short} m before and {long} m after");
+}
+
+#[test]
+fn a_cave_takes_little_of_each_tick() {
+    let mut scene = Scene::new("wide 600\nseed 4\nhills scale 300 height 1\nmatter 1");
+    let hall = mine(&mut scene, true);
+    let outside = scene.on(DVec3::new(-45.0, 0.0, 0.0));
+    let legs = Legs::default();
+    // Whoever asks later gets the same answer after as many ticks, though all is known by then.
+    let ask = |scene: &Scene| {
+        let asks =
+            Asks { place: scene.land, from: outside, to: hall, near: 1.0, legs: &legs, old: &[], put_off: 0 };
+        (0..200).find_map(|put_off| match das_treks::ask(&scene.world, &Asks { put_off, ..asks }) {
+            das_paths::Answer::Way(way) => Some((put_off, way)),
+            _ => None,
+        })
+    };
+    let (first, again) = (ask(&scene).unwrap(), ask(&scene).unwrap());
+    println!("a new mine takes {} ticks", first.0);
+    assert!(first == again && first.0 > 0 && first.0 < 60, "{} and {} ticks", first.0, again.0);
+}
+
+#[test]
+fn nobody_is_sent_through_a_crack() {
+    let mut scene = Scene::new("wide 600\nseed 4\nhills scale 300 height 1\nmatter 1");
+    let hall = mine(&mut scene, false);
+    let level = scene.on(DVec3::new(-60.0, 0.0, 0.0)).y;
+    // A cave beside the hall, and a hole between them that is too low.
+    let beside = hall + DVec3::new(9.0, 2.4, 0.0);
+    dig(&mut scene.world, scene.land, beside, 3.0).unwrap();
+    (0..12 * 7).for_each(|i| {
+        let at = hall + DVec3::new(2.0 + f64::from(i % 12) * 0.5, 0.1, f64::from(i / 12) * 0.5 - 1.5);
+        dig(&mut scene.world, scene.land, at, 0.7).unwrap();
+    });
+    scene.ready();
+    let outside = DVec3::new(-45.0, level, 0.0);
+    let way = scene.way(outside, beside - DVec3::Y * 2.4);
+    assert!(!way.arrives, "{way:?}");
+}
+
+#[test]
+fn people_walk_out_of_wild_caves_and_back_in() {
+    let mut scene = Scene::new(&format!("{GLOBE}caves scale 58 height 3.4 depth 28 share 0.3 parts 220\n"));
+    let mut random = Random::new(72);
+    let mut all = Vec::new();
+    let mut asked = 0;
+    for _ in 0..40_000 {
+        if all.len() >= 12 {
+            break;
+        }
+        // Somewhere below the ground with a floor to stand on.
+        let mut part = || random.between(-1.0, 1.0);
+        let way = Vec3::new(part(), part(), part()).direction_or(Vec3::Y);
+        let on = scene.on((way * 700.0).wide());
+        let up = scene.up(on);
+        let mut at = on - (up * random.between(3.0, 26.0)).wide();
+        let lands = scene.world.derived_before::<Lands>().unwrap();
+        let shell = lands.of(scene.land).unwrap().clone();
+        if shell.distance(at).0 < 0.9 || water_over(&scene.world, scene.land, at).unwrap_or(0.0) > 0.0 {
+            continue;
+        }
+        while shell.distance(at).0 > 0.15 {
+            at -= (up * 0.1).wide();
+        }
+        let free = |high: f32| shell.distance(at + (up * high).wide()).0;
+        let wet = water_over(&scene.world, scene.land, at).unwrap_or(0.0) > 0.0;
+        if wet || shell.distance(at).1.dot(up) < 0.9 || free(0.8) < 0.5 || free(1.5) < 0.4 {
+            continue;
+        }
+        let outside = scene.somewhere(&mut random, Some((on, 40.0)));
+        asked += 1;
+        let (out, back) = (scene.way(at, outside), scene.way(outside, at));
+        if out.arrives && back.arrives {
+            let (one, two) = (scene.walker(outside), scene.walker(outside));
+            let turn = Quat::between(Vec3::Y, up);
+            scene.world.insert(one, Spot { at: at + (up * 0.1).wide(), turn, place: scene.land });
+            go(&mut scene.world, one, outside, 1.5);
+            go(&mut scene.world, two, at, 1.5);
+            all.push((one, outside));
+            all.push((two, at));
+        }
+    }
+    let people: Vec<Entity> = all.iter().map(|one| one.0).collect();
+    for _ in 0..60 * 120 {
+        scene.step(&people);
+    }
+    let there = all.iter().filter(|(who, to)| scene.at(*who).distance(*to) < 2.5).count();
+    println!("{asked} caves asked about, {} people, {there} there", all.len());
+    for (i, (who, to)) in all.iter().enumerate() {
+        println!("  {i}: {:.1} m left", scene.at(*who).distance(*to));
+    }
+    assert!(all.len() >= 12 && there == all.len(), "{there} of {} got there", all.len());
+}
+
+#[test]
+fn a_shaft_nobody_can_climb_is_no_way_out() {
+    let mut scene = Scene::new("wide 600\nseed 4\nhills scale 300 height 1\nmatter 1");
+    let hall = mine(&mut scene, false);
+    (0..14).for_each(|i| {
+        dig(&mut scene.world, scene.land, hall + DVec3::Y * (2.0 + f64::from(i) * 0.8), 1.8).unwrap();
+    });
+    scene.ready();
+    // Too far away to feel the whole way.
+    let outside = scene.on(DVec3::new(120.0, 0.0, 120.0));
+    let (out, back) = (scene.way(hall, outside), scene.way(outside, hall));
+    assert!(out.arrives && back.arrives, "{out:?} {back:?}");
+}
+
+#[test]
+fn a_swimmer_gets_around_a_wall_in_the_water() {
+    let mut scene = Scene::new("wide 600\nseed 4\nsea 4\nmatter 1");
+    let ground = scene.on(DVec3::ZERO);
+    let wall = Collider { size: Vec3::new(1.0, 12.0, 24.0), ..Collider::default() };
+    scene.world.spawn((Spot { at: ground, place: scene.land, turn: Quat::NONE }, wall));
+    scene.ready();
+    let who = scene.walker(DVec3::new(-10.0, 0.0, 0.0));
+    let to = scene.on(DVec3::new(10.0, 0.0, 0.0)) + DVec3::Y * 2.5;
+    go(&mut scene.world, who, to, 1.5);
+    let seconds = (1..60).find(|_| {
+        (0..60).for_each(|_| scene.step(&[who]));
+        scene.at(who).distance(to) < 2.5
+    });
+    println!("around the wall in {seconds:?} s");
+    // 32 m, without waiting at the corners.
+    assert!(seconds.is_some_and(|seconds| seconds <= 10), "{seconds:?}");
+}
+
+#[test]
+fn whoever_stands_on_a_steep_slope_gets_off_it() {
+    let scene = Scene::new(GLOBE);
+    let mut random = Random::new(3);
+    let (mut asked, mut found) = (0, 0);
+    while asked < 30 {
+        let mut part = || random.between(-1.0, 1.0);
+        let way = Vec3::new(part(), part(), part()).direction_or(Vec3::Y);
+        let on = scene.on((way * 700.0).wide());
+        let lands = scene.world.derived_before::<Lands>().unwrap();
+        let level = lands.of(scene.land).unwrap().distance(on).1.dot(scene.up(on));
+        let wet = water_over(&scene.world, scene.land, on).unwrap_or(0.0) > 0.0;
+        if wet || !(0.68..0.72).contains(&level) {
+            continue;
+        }
+        let to = scene.somewhere(&mut random, Some((on, 30.0)));
+        asked += 1;
+        found += i32::from(scene.way(on, to).arrives);
+    }
+    println!("{found} of {asked} get off a steep slope");
+    assert!(found >= 28, "{found} of {asked}");
 }

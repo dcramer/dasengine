@@ -4,14 +4,18 @@
 //! rough one over the whole distance, from heights that are worked out once and kept, and then an exact one for the next
 //! [`AHEAD`] metres, which knows every trunk, hole and wall. Whoever walks finds the next piece as they get there.
 //!
+//! In caves and tunnels neither works, because there one floor lies above another. There a way is felt from floor to floor.
+//!
 //! Call [`plan`] in every tick in place of `das_paths::plan`. It does all that one does, so indoors nothing changes.
 //! `go`, `follow` and `stop` of `das_paths` stay the same.
 
+mod caves;
 mod rough;
 mod search;
 
 pub use rough::Heights;
 
+use caves::{End, Under};
 use das_entity::{Entity, World};
 use das_ground::{Lands, Shell};
 use das_math::{DVec3, Quat, Vec3};
@@ -20,7 +24,10 @@ use das_paths::{Answer, Asks, Finds, Way};
 use das_physics::{Form, Placed, Space, What, gap, layer};
 use das_place::Spot;
 use search::{Body, Found, Node, Stand, Terrain, search, straighten};
-use std::{cell::Cell, sync::Arc};
+use std::{
+    cell::{Cell, RefCell},
+    sync::Arc,
+};
 
 /// Metres of the way that are found exactly.
 pub const AHEAD: f64 = 30.0;
@@ -32,6 +39,10 @@ const FEW: usize = 1_600;
 const TRIES: usize = 6;
 /// How many squares of the rough map one question may look at each time it is asked. New ones take about 0.05 ms.
 const IN_A_TICK: u32 = 70;
+/// The same for spots in a cave, which take about 0.1 ms when they are new.
+const IN_A_CAVE: u32 = 60;
+/// Metres between two points that are felt for all the way, if no map helps.
+const FELT: f64 = 100.0;
 /// Nobody drops further than this, in metres.
 const DROP: f32 = 2.0;
 
@@ -55,6 +66,15 @@ pub fn find(world: &World, asks: &Asks) -> Option<Way> {
         Answer::Way(way) => Some(way),
         _ => None,
     }
+}
+
+/// What [`plan`] gets to hear when it asks for one way in one tick: the way, or that it takes longer.
+pub fn ask(world: &World, asks: &Asks) -> Answer {
+    let (Some(space), Some(heights)) = (world.derived_before::<Space>(), world.derived_before::<Heights>())
+    else {
+        return Answer::Nothing;
+    };
+    Finder { heights, space }.find(world, asks)
 }
 
 struct Finder<H, S> {
@@ -82,15 +102,61 @@ where
     fn look(&self, world: &World, asks: &Asks, tired: &Cell<bool>) -> Option<Way> {
         let lands = world.derived_before::<Lands>()?;
         let shell = lands.of(asks.place)?;
-        let grid = &shell.field().grid;
-        let on_land = |at: DVec3| {
-            let found = grid.locate(at);
-            let inside = |along: f64| (0.0..=f64::from(grid.cells)).contains(&along);
-            at.is_finite() && inside(found.x) && inside(found.y)
-        };
-        if !on_land(asks.from) || !on_land(asks.to) {
+        if !is_on(&shell.field().grid, asks.from) || !is_on(&shell.field().grid, asks.to) {
             return None;
         }
+        let close = Close { world, space: &self.space, shell, place: asks.place, legs: asks.legs };
+        let body = Body::new(asks.legs, das_place::gravity_at(world, asks.place, asks.from).length());
+        let left = Cell::new(asks.put_off.saturating_add(1).saturating_mul(IN_A_CAVE));
+        let under = Under {
+            close: &close,
+            body: &body,
+            caves: self.heights.caves(asks.place)?,
+            left,
+            near: RefCell::default(),
+        };
+        // In the air or against a wall there may be no way for a moment. Then it asks again later.
+        let stays = Way { corners: vec![asks.from], arrives: false };
+        if under.covers(asks.from) || under.covers(asks.to) {
+            let mut way = self.look_under(world, asks, tired, &under, false);
+            // Whoever hangs on a ledge right over a corner has it behind them.
+            if let Some(way) = &mut way {
+                let up = shell.field().grid.up(asks.from);
+                let beside = |at: &DVec3| (*at - asks.from).narrow().along_plane(up).length() > 0.45;
+                let passed = way.corners.iter().position(beside).unwrap_or(way.corners.len());
+                way.corners.drain(..passed.min(way.corners.len().saturating_sub(1)));
+            }
+            return (!tired.get()).then(|| way.unwrap_or(stays));
+        }
+        let way = self.look_over(world, asks, tired);
+        if tired.get() || way.as_ref().is_some_and(|way| way.arrives) {
+            return way;
+        }
+        let felt = self.feel(asks, &under).or_else(|| {
+            // One of them may be at the bottom of a pit, with a way out below the ground.
+            let way = self.look_under(world, asks, tired, &under, true);
+            way.filter(|way| way.arrives)
+        });
+        tired.set(tired.get() || under.is_tired());
+        (!tired.get()).then(|| felt.or(way).unwrap_or(stays))
+    }
+
+    /// The way from floor to floor, wherever they are. Between a cave and the open land may be a pit, where the map of the
+    /// land knows no way.
+    fn feel(&self, asks: &Asks, under: &Under) -> Option<Way> {
+        if asks.from.distance(asks.to) > FELT {
+            return None;
+        }
+        let near = f64::from(asks.near).max(1.5);
+        let (corners, arrives) = under.find(asks.from, End::At(asks.to), near, false)?;
+        arrives.then_some(Way { corners, arrives })
+    }
+
+    /// A way over open land.
+    fn look_over(&self, world: &World, asks: &Asks, tired: &Cell<bool>) -> Option<Way> {
+        let lands = world.derived_before::<Lands>()?;
+        let shell = lands.of(asks.place)?;
+        let grid = &shell.field().grid;
         let far = search::apart(grid, asks.from, asks.to);
         let close = Close { world, space: &self.space, shell, place: asks.place, legs: asks.legs };
         let near = f64::from(asks.near).max(FINE);
@@ -158,6 +224,92 @@ where
     }
 }
 
+impl<H, S> Finder<H, S>
+where
+    H: std::ops::Deref<Target = Heights> + Sync,
+    S: std::ops::Deref<Target = Space> + Sync,
+{
+    /// A way of which one or both ends are in a cave: through it, or out of it, over the land and into the other one.
+    fn look_under(
+        &self,
+        world: &World,
+        asks: &Asks,
+        tired: &Cell<bool>,
+        under: &Under,
+        in_pits: bool,
+    ) -> Option<Way> {
+        let near = f64::from(asks.near);
+        let enough = |way: Way| {
+            tired.set(tired.get() || under.is_tired());
+            (!tired.get()).then_some(way)
+        };
+        let starts_under = in_pits || under.covers(asks.from);
+        let ends_under = in_pits || under.covers(asks.to);
+        // Backwards from the goal, because that end is in the cave for sure and the other one may be far away.
+        let into = if ends_under {
+            let one_cave = starts_under && !in_pits;
+            let end = if one_cave { End::At(asks.from) } else { End::Outside(asks.from) };
+            let found = under.find(asks.to, end, 1.5, true);
+            let Some((mut way, arrives)) = found.filter(|(_, arrives)| *arrives || one_cave) else {
+                // It stays where it is, and asks again later: somebody may dig.
+                return enough(Way { corners: vec![asks.from], arrives: false });
+            };
+            way.reverse();
+            if one_cave && arrives {
+                return enough(Way { corners: way, arrives: true });
+            }
+            if one_cave {
+                // They are in two caves.
+                let (mut way, arrives) = under.find(asks.to, End::Outside(asks.from), 1.5, true)?;
+                way.reverse();
+                arrives.then_some(way)
+            } else {
+                Some(way)
+            }
+        } else {
+            None
+        };
+        if under.is_tired() {
+            tired.set(true);
+            return None;
+        }
+        let mut corners = Vec::new();
+        let mut from = asks.from;
+        if starts_under {
+            let towards = into.as_ref().and_then(|way| way.first().copied()).unwrap_or(asks.to);
+            let (way, arrives) = under.find(asks.from, End::Outside(towards), near, false)?;
+            from = *way.last()?;
+            corners = way;
+            // Whoever cannot get out goes as near as they can.
+            if !arrives || ends_under && into.is_none() {
+                return enough(Way { corners, arrives: false });
+            }
+        }
+        if under.is_tired() {
+            tired.set(true);
+            return None;
+        }
+        let mouth = into.as_ref().and_then(|way| way.first().copied());
+        let to = mouth.unwrap_or(asks.to);
+        // At the mouth of a cave a little land may still be overhead.
+        let near = if mouth.is_some() { 1.5 } else { asks.near };
+        if from.distance(to) > f64::from(near) {
+            let over = Asks { from, to, near, old: &[], ..*asks };
+            let way = self.look_over(world, &over, tired)?;
+            if !way.arrives {
+                if !in_pits && let Some(way) = self.feel(asks, under) {
+                    return enough(way);
+                }
+                corners.extend(way.corners);
+                return enough(Way { corners, arrives: false });
+            }
+            corners.extend(way.corners);
+        }
+        corners.extend(into.into_iter().flatten());
+        enough(Way { corners, arrives: true })
+    }
+}
+
 /// Finds the next piece of a rough way exactly. Where that does not work, the next rough way has to go around the spot.
 fn around(
     asks: &Asks,
@@ -199,6 +351,13 @@ fn around(
         shut.extend(gap);
     }
     best.map(|(_, way)| way)
+}
+
+/// Whether a point is over or under some land.
+fn is_on(grid: &das_ground::Grid, at: DVec3) -> bool {
+    let found = grid.locate(at);
+    let inside = |along: f64| (0.0..=f64::from(grid.cells)).contains(&along);
+    at.is_finite() && inside(found.x) && inside(found.y)
 }
 
 /// The point so many metres along a way, and which corner comes after it.
@@ -272,7 +431,7 @@ impl Terrain for Close<'_> {
 
 impl Close<'_> {
     /// Whether a ship, a wall or a crate is where somebody would stand.
-    fn is_built_on(&self, on: DVec3, up: Vec3) -> bool {
+    pub(crate) fn is_built_on(&self, on: DVec3, up: Vec3) -> bool {
         let legs = self.legs;
         let tall = (legs.height - legs.step).max(legs.radius * 2.0);
         let middle = on + (up * (legs.step + tall / 2.0)).wide();

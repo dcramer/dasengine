@@ -3,6 +3,7 @@
 //! For ways of up to about a kilometre the land is seen as squares of some 4 m. Which of them one can really walk between is
 //! worked out once from the ground every metre, and kept until somebody digs there. Beyond that, larger squares do.
 
+use crate::caves::Caves;
 use crate::search::{Body, Found, Node, Stand, Table, Terrain, WAYS, apart, search, straighten};
 use das_entity::{Derived, Entity, World};
 use das_ground::{Field, Grid, Lands, Shell};
@@ -44,6 +45,7 @@ pub struct Heights {
 struct Kept {
     patches: Mutex<Patches>,
     squares: Mutex<Squares>,
+    caves: Caves,
 }
 
 impl Derived for Heights {
@@ -59,6 +61,10 @@ impl Derived for Heights {
 }
 
 impl Heights {
+    pub(crate) fn caves(&self, place: Entity) -> Option<&Caves> {
+        self.lands.get(&place).map(|(_, kept)| &kept.caves)
+    }
+
     /// The land of a place for one kind of body. `None` if nobody has looked at the place yet.
     pub(crate) fn of<'a>(
         &'a self,

@@ -21,7 +21,7 @@ const HARDEST_SHOVE: f32 = 3.5;
 
 /// The part of a body that has to be under water before it swims, and the part that is when it lies still in it.
 const SWIMS: f32 = 0.72;
-const AFLOAT: f32 = 0.86;
+pub const AFLOAT: f32 = 0.86;
 /// The part of its speed that water takes from a body, for each second.
 const WATER_HOLDS: f32 = 3.5;
 
