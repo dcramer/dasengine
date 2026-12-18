@@ -4,11 +4,11 @@ use das_client::{Heard, Loaded, Models, Page, Session};
 use das_entity::Entity;
 use das_figures::{Act, Build, Figures, Now};
 use das_math::{DVec3, Quat, Vec3, atan2};
-use das_motion::{Face, FaceRig, Mood};
+use das_motion::{Around, Cut, Face, FaceRig, Hair, Mood, Round};
 use das_movement::{Rider, Walker};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Item, Scene};
+use das_render::{Body, Item, MeshId, Scene, bone};
 use das_residents::Doing;
 use das_stories::{Talking, said};
 use farreach_shared::{
@@ -24,10 +24,20 @@ const GLOBE: (Vec3, f32) = (Vec3::new(0.0, 1.725, 0.005), 0.345);
 const EYES: Vec3 = Vec3::new(0.0, 1.70, -0.08);
 const NOTICES: f64 = 5.0;
 
+/// Further away than this nobody sees single hairs.
+const HAIR_SHOWS: f32 = 25.0;
+/// The skull, which hair lies on.
+const SKULL: [Round; 2] = [
+    Round { a: Vec3::new(0.0, 1.800, -0.022), b: Vec3::new(0.0, 1.800, 0.030), radius: 0.0765 },
+    Round { a: Vec3::new(0.0, 1.700, 0.020), b: Vec3::new(0.0, 1.620, 0.024), radius: 0.056 },
+];
+
 /// The keeper's helmet is all of glass, so there is a face to see.
 struct Keepers {
     body: Loaded,
     head: Loaded,
+    hair: Hair,
+    hairs: MeshId,
     build: Build,
     rig: FaceRig,
     face: Face,
@@ -65,7 +75,21 @@ impl People {
         let mut head = body.clone();
         body.wear(&better, "suit-open");
         head.wear(&better, "keeper-head");
+        let wrong = |problem: String| format!("models/keeper.hair: {problem}");
+        let skin = Hair::roots(include_str!("../models/keeper.hair")).map_err(wrong)?;
+        let cut = Cut {
+            long: 0.045,
+            stiff: 0.7,
+            curl: 0.0025,
+            winds: 1.0,
+            combed: Vec3::new(0.10, -0.55, 0.80),
+            thick: 0.0009,
+        };
+        let (hair, hairs) = Hair::grow(&cut, &skin, Vec3::new(0.15, 0.13, 0.115), 5).map_err(wrong)?;
+        let hairs = models.add_mesh(&hairs);
         let keeper = Keepers {
+            hair,
+            hairs,
             build: Build::new(&body.model).map_err(wrong)?,
             rig: FaceRig::new(&body.model).map_err(wrong)?,
             body,
@@ -220,6 +244,17 @@ impl People {
                 clear: 0.96,
                 ..Item::default()
             });
+        }
+        let skull = keeper.head.model.bone("head").and_then(|bone| bones.get(bone)).copied();
+        if let Some((lean, shift)) = skull.filter(|_| at.length() < HAIR_SHOWS) {
+            let around = Around { seconds, gravity: stood.up() * -9.8, solids: &SKULL, ..Around::default() };
+            keeper.hair.step(spot.at + faces.turn(shift).wide(), faces * lean, &around);
+            let first = scene.bones.len() as u32;
+            scene.bones.extend(keeper.hair.bones().map(|(turn, shift)| bone(turn, shift)));
+            let bones = first..scene.bones.len() as u32;
+            let (at, turn) = (at + body.turn.turn(shift), body.turn * lean);
+            let id = who.to_bits() ^ 1 << 58;
+            scene.bodies.push(Body { id, mesh: keeper.hairs, at, turn, bones, ..Body::default() });
         }
         keeper.head.show(scene, Body { id: who.to_bits() ^ 1 << 57, ..body }, bones);
     }

@@ -451,6 +451,44 @@ def hang(thing, share):
     return thing
 
 
+def roots(path, thing, many, where):
+    """Writes where hair grows on a skin into a text beside the script, for `das_motion::Hair::roots`. `where` gets places as
+    three lists of numbers, and answers with how thick the hair is there, from 0 to 1. The same script gives the same text."""
+    script = os.path.abspath(sys.argv[sys.argv.index("--") + 1])
+    mesh = thing.data
+    mesh.calc_loop_triangles()
+    count = len(mesh.loop_triangles)
+    corners, points = np.empty(count * 3, dtype=np.int32), np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.loop_triangles.foreach_get("vertices", corners)
+    mesh.vertices.foreach_get("co", points)
+    a, b, c = points.reshape(-1, 3)[corners].reshape(-1, 3, 3).transpose(1, 0, 2)
+    facing = np.cross(b - a, c - a)
+    area = np.linalg.norm(facing, axis=1)
+    thick = np.clip(np.broadcast_to(where(*((a + b + c) / 3).T), (count,)), 0, 1) * area
+    if thick.sum() <= 0:
+        raise ArtError(f"{path}: hair grows nowhere. `where` has to be over 0 somewhere on the skin")
+    random = np.random.default_rng(1)
+    # More than are needed, and then those that are not too close to others, so that there are no bare spots.
+    more = random.choice(count, size=many * 6, p=thick / thick.sum())
+    u, v = random.random((2, len(more), 1))
+    over = u + v > 1
+    u, v = np.where(over, 1 - u, u), np.where(over, 1 - v, v)
+    at = a[more] + (b - a)[more] * u + (c - a)[more] * v
+    way = facing[more] / np.maximum(area[more], 1e-12)[:, None]
+    apart, kept = math.sqrt(area[thick > 0].sum() / 2 / many) * 0.95, []
+    while len(kept) < many and apart > 1e-6:
+        taken, kept = set(), []
+        for i, cell in enumerate(map(tuple, np.floor(at / apart).astype(int))):
+            if cell not in taken:
+                taken.add(cell)
+                kept.append(i)
+        apart *= 0.9
+    lines = [" ".join(str(round(float(n))) for n in (*(at[i] * 10000), *(way[i] * 100))) for i in kept[:many]]
+    with open(os.path.join(os.path.dirname(script), path), "w", encoding="utf-8") as text:
+        text.write("# Made by `roots` in an art script. Each line: a place in tenths of a millimetre, and the way out in hundredths.\n")
+        text.write("\n".join(lines) + "\n")
+
+
 def fade(value, low, high):
     """0 under `low`, 1 over `high`, and smooth between. For lists of numbers, in `hang`."""
     part = np.clip((value - low) / (high - low), 0, 1)

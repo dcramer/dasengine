@@ -182,7 +182,7 @@ Bodies walk without any recordings. If you have some, a library picks the moment
 
 `das_motion::Hair` is made of single hairs that hang, swing, blow and lie on heads and shoulders.
 
-1. `Hair::grow(&Cut { long: 0.2, ..Cut::START }, &skin, color, seed)` gives the hair and its mesh, once. `skin` has a point and the way it faces for each hair: 3,000 to 6,000 are enough for a head. `Cut` says how long, stiff and curly it is, and how it was combed.
+1. `Hair::grow(&Cut { long: 0.2, ..Cut::START }, &skin, color, seed)` gives the hair and its mesh, once. `skin` has a point and the way it faces for each hair: 3,000 to 6,000 are enough for a head. For a head from Blender, `roots("../models/NAME.hair", face, 5000, where)` in its art script writes them, and `Hair::roots(include_str!(..))` reads them. `games/farreach/client/art/keeper.py` does so. `Cut` says how long, stiff and curly it is, and how it was combed.
 2. In every picture, call `hair.step(at, turn, &around)`, with the head and shoulders as `solids`.
 3. Draw it as a body with `hair.bones()`.
 

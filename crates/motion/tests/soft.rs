@@ -181,3 +181,23 @@ fn budget_40_soft_things_and_20_heads() {
     println!("40 soft things take {:.2} ms, 20 heads {:.2} ms", best[0], best[1]);
     assert!(best[0] < 2.0 && best[1] < 1.0, "over 2 and 1 ms: {best:?}");
 }
+
+#[test]
+fn hair_grows_where_an_art_script_says() {
+    let skin = Hair::roots("# a word\n0 17800 -900 0 0 -100\n\n10 18700 0 0 100 0\n-750 17900 5 -100 0 0\n")
+        .unwrap();
+    assert_eq!(skin.len(), 3);
+    assert!(skin[0].0.distance(Vec3::new(0.0, 1.78, -0.09)) < 1e-6 && skin[1].1 == Vec3::Y);
+    assert!(Hair::grow(&Cut::START, &skin, Vec3::Y, 1).is_ok());
+    let problem = Hair::roots("1 2 3 0 100 0\n1 2 three 0 100 0").unwrap_err();
+    assert!(problem.contains("line 2") && problem.contains("cargo das art"), "{problem}");
+}
+
+#[test]
+fn combed_hair_lies_on_the_head_and_not_in_it() {
+    // Straight down, from the top of a round head.
+    let cut = Cut { long: 0.05, combed: Vec3::new(0.0, -0.9, 0.5), curl: 0.0, ..Cut::START };
+    let (hair, _) = Hair::grow(&cut, &skin(3000), Vec3::Y, 3).unwrap();
+    let least = hair.ends().map(|end| end.length()).fold(f32::MAX, f32::min);
+    assert!(least > 0.1, "a lock ends {least} m from the middle of a head that is 0.1 m wide each way");
+}

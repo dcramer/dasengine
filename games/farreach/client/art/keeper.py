@@ -14,7 +14,8 @@ SKIN = flesh((0.42, 0.235, 0.155), marks=[
     ((0.058, 1.668, -0.020), (0.022, 0.040, 0.050), (0.26, 0.20, 0.17), 0.40),
     ((0, 1.703, -0.100), (0.030, 0.008, 0.02), (0.26, 0.20, 0.17), 0.40),
     ((0, 1.687, -0.072), (0.030, 0.006, 0.017), (0.045, 0.008, 0.007), 1.0),     # inside of the mouth
-    ((0.066, 1.772, 0.022), (0.022, 0.040, 0.030), (0.085, 0.070, 0.062), 0.85), # short hair
+    ((0.066, 1.772, 0.022), (0.022, 0.040, 0.030), (0.085, 0.070, 0.062), 0.85), # skin under the hair
+    ((0, 1.862, 0.010), (0.070, 0.036, 0.085), (0.085, 0.070, 0.062), 0.80),
     ((0, 1.735, 0.085), (0.075, 0.050, 0.045), (0.085, 0.070, 0.062), 0.85),
 ])
 INSIDE = plastic((0.10, 0.018, 0.016), rough=0.35, dirt=0)
@@ -23,7 +24,6 @@ WHITE = plastic((0.62, 0.58, 0.54), rough=0.12, dirt=0, grain=0)
 IRIS = plastic((0.10, 0.17, 0.20), rough=0.10, dirt=0, grain=0)
 BLACK = glass((0.004, 0.004, 0.005), rough=0.05)
 HAIR = fur((0.075, 0.060, 0.050), long=0.012, way="Y", dirt=0.1)
-WOOL = cloth((0.16, 0.055, 0.035), dirt=0.3, thread=0.0040)
 
 EYE = (0.0320, 1.7560, -0.0745)
 BALL = 0.0123
@@ -70,6 +70,15 @@ def moves(x, y, z):
     for name, own in (("corner", corner), ("brow", brow)):
         out[f"{name}.r"], out[f"{name}.l"] = own * right, own * ~right
     return out
+
+
+def scalp(x, y, z):
+    """Where hair grows. The edge runs from the forehead down in front of the ears, and around them to the neck."""
+    side = np.abs(x)
+    edge = np.interp(z, [-0.090, -0.060, -0.030, -0.012, -0.004, 0.030, 0.045, 0.100], [1.824, 1.820, 1.802, 1.768, 1.786, 1.784, 1.712, 1.688])
+    # Older people have less of it at the temples.
+    edge = edge + 0.012 * fade(side, 0.030, 0.050) * (1 - fade(z, -0.070, -0.045))
+    return fade(y - edge, -0.001, 0.007) * (side < 0.0785)
 
 
 def ear(x):
@@ -130,6 +139,7 @@ with asset("keeper-head", triangles=30000):
         cut(face, plate([(-0.0245, 1.6868), (-0.012, 1.6882), (0, 1.6875), (0.012, 1.6882), (0.0245, 1.6868), (0.012, 1.6862), (0, 1.6857), (-0.012, 1.6862)], 0.05, at=(0, 0, -0.090), along="Z", round=0), round=0.0008, steps=2)
         for x in (1, -1):
             cut(face, ball((0.0290, 0.0160, 0.050), at=(x * (EYE[0] + 0.0005), EYE[1], EYE[2] - 0.012), turn=(0, 0, x * 4), sides=40), round=0.0010, steps=2)
+        roots("../models/keeper.hair", face, 5000, scalp)
         hang(face, moves)
     with skin("eyes"):
         # Teeth, on a curve.
@@ -143,12 +153,12 @@ with asset("keeper-head", triangles=30000):
         for x, side in ((1, "r"), (-1, "l")):
             with bone(f"brow.{side}"):
                 hairs = []
-                for i in range(64):
+                for i in range(120):
                     part = (i * 0.618) % 1.0
                     row = (i * 0.383) % 1.0 - 0.5
-                    at = Vector((x * (0.0125 + part * 0.040), 1.7770 + 0.0055 * math.sin(part * 2.6) - part * 0.003 + row * 0.0060, -0.0955 + part * part * 0.026))
+                    at = Vector((x * (0.0125 + part * 0.040), 1.7770 + 0.0055 * math.sin(part * 2.6) - part * 0.003 + row * 0.0078, -0.0955 + part * part * 0.026))
                     way = Vector((x * (0.0040 + part * 0.0045), 0.0042 - part * 0.0055, 0.0006 + part * 0.004))
-                    hairs.append(horn([at, at + way * 0.6 + Vector((0, 0, -0.0010)), at + way * 1.3], 0.00055, tip=0.0001, sides=4, stuff=HAIR))
+                    hairs.append(horn([at, at + way * 0.6 + Vector((0, 0, -0.0010)), at + way * 1.3], 0.00065, tip=0.0001, sides=4, stuff=HAIR))
                 join(hairs)
 
     with skin("eyes"):
@@ -171,10 +181,3 @@ with asset("keeper-head", triangles=30000):
                     # Everything on the other side of a flat cut through the middle of the eye goes.
                     middle = at - Vector((0, math.cos(a), math.sin(a))) * away
                     cut(lid, box((0.06, 0.04, 0.06), at=middle, turn=(lean, 0, 0), round=0), round=0.0007, steps=2)
-
-    with skin("hair"), bone("head"):
-        for grow, low, high in ((0.0, 0.0, 0.2), (0.005, 0.0, 0.034)):
-            cap = merge([ball((0.168 + grow, 0.168, 0.210 + grow), at=(0, 1.803, 0.010)), ball((0.148, 0.110, 0.180), at=(0, 1.835, 0.020))], soft=0.006, voxel=0.003, stuff=WOOL)
-            for y in (low - 0.1, high + 0.1):
-                a = math.radians(13)
-                cut(cap, box((0.4, 0.2, 0.5), at=(0, 1.788 + y * math.cos(a), y * math.sin(a)), turn=(13, 0, 0), round=0), round=0.004, steps=3)

@@ -968,6 +968,7 @@ das_motion::Hair::bones | fn bones(&self) -> impl Iterator<Item = (Quat, Vec3)> 
 das_motion::Hair::ends | fn ends(&self) -> impl Iterator<Item = Vec3> + '_
 das_motion::Hair::grow | fn grow(cut: &Cut, skin: &[(Vec3, Vec3)], color: Vec3, seed: u64) -> Result<(Self, Mesh), String>
 das_motion::Hair::lengths | fn lengths(&self) -> impl Iterator<Item = f32> + '_
+das_motion::Hair::roots | fn roots(text: &str) -> Result<Vec<(Vec3, Vec3)>, String>
 das_motion::Hair::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
 das_motion::Held | enum Held { Top, Corners, Side, Nowhere }
 das_motion::Hips | struct Hips { }

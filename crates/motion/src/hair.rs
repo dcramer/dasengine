@@ -70,6 +70,19 @@ pub struct Hair {
     left: f32,
 }
 
+/// Combing may point into the head, so what would go into the skin lies on it instead.
+fn above(skin: &[(Vec3, Vec3)], at: Vec3, high: f32) -> Vec3 {
+    /// Skin further away than this says nothing about here.
+    const NEAR: f32 = 0.03;
+    if cfg!(fault = "combing_goes_into_the_head") {
+        return at;
+    }
+    let near = skin.iter().min_by(|a, b| a.0.distance(at).total_cmp(&b.0.distance(at)));
+    let Some((on, way)) = near.filter(|(on, _)| on.distance(at) < NEAR) else { return at };
+    let way = way.direction_or(Vec3::Y);
+    at + way * (high - (at - *on).dot(way)).max(0.0)
+}
+
 impl Hair {
     /// Hair for a head, with one hair for each point of its skin. The mesh is made once, and [`bones`](Self::bones) move it.
     ///
@@ -120,7 +133,7 @@ impl Hair {
                     let lies = cut.combed.shortened_to(1.0);
                     let out = 1.0 - lies.length() * (0.55 + 0.45 * (i as f32 / 2.0).min(1.0));
                     let bent = (*way * out.max(0.02) + cut.combed).direction_or(*way);
-                    at += bent * part;
+                    at = above(skin, at + bent * part, 0.002 + 0.0012 * i as f32);
                     here
                 })
             })
@@ -129,6 +142,27 @@ impl Hair {
             Self { cut, roots, at: combed.clone(), before: combed.clone(), combed, from: None, left: 0.0 };
         let mesh = hair.mesh(skin, color, seed);
         Ok((hair, mesh))
+    }
+
+    /// The skin for [`grow`](Self::grow), from a text that `roots` in an art script wrote.
+    ///
+    /// # Errors
+    /// If a line is not six numbers. It says which.
+    pub fn roots(text: &str) -> Result<Vec<(Vec3, Vec3)>, String> {
+        let lines =
+            text.lines().enumerate().filter(|(_, line)| !line.trim().is_empty() && !line.starts_with('#'));
+        lines
+            .map(|(number, line)| {
+                let parts: Option<Vec<f32>> = line.split_whitespace().map(|part| part.parse().ok()).collect();
+                let Some([x, y, z, a, b, c]) = parts.and_then(|parts| <[f32; 6]>::try_from(parts).ok()) else {
+                    return Err(format!(
+                        "line {} of the hair is \"{line}\" and not six numbers. Make it again with `cargo das art`",
+                        number + 1
+                    ));
+                };
+                Ok((Vec3::new(x, y, z) * 1e-4, Vec3::new(a, b, c).direction_or(Vec3::Y)))
+            })
+            .collect()
     }
 
     fn mesh(&self, skin: &[(Vec3, Vec3)], color: Vec3, seed: u64) -> Mesh {
@@ -179,7 +213,8 @@ impl Hair {
                         at: middle + facing * thick,
                         facing,
                         color: color * (shade * (0.75 + 0.5 * part)),
-                        roughness: 0.42,
+                        // Thinner than a point of the picture, so sharp glints on single hairs would sparkle.
+                        roughness: 0.62,
                         bones: [bones[0], bones[1], bones[2], 0],
                         weights: [shares[0], shares[1], shares[2], 0.0],
                         ..MeshPoint::default()

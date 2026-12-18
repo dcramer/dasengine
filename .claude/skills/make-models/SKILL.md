@@ -58,6 +58,7 @@ What has `on=` costs no triangles. Use it for bolts, seams, letters and welds. W
 
 - Only your own work or CC0. No copies of things from other games, and no brand names.
 - Directions are those of the engine: X right, Y up, front to -Z.
+- Hair on heads is not modelled. `roots` writes where it grows, and `das_motion::Hair` makes it hang and swing. See "Hair" in `docs/guides/looks-and-sound.md`.
 - For something that moves, take the bones from the `.model` text with `skeleton`, and never change a bone's name.
 - `.blend` files that a person made work too. Each collection becomes a model.
 - Whether it is beautiful is for a person to say. Show them the picture.
