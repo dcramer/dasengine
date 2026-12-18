@@ -14,6 +14,7 @@ use das_model::{Mesh, MeshPoint};
 use das_physics::form;
 use das_render::{Body, MeshId, Pack, Packed, Rough, Scene};
 use std::collections::{BTreeMap, BTreeSet};
+use std::f32::consts::FRAC_PI_2;
 use std::sync::Arc;
 
 /// Blocks nearer than this many metres are drawn part by part.
@@ -45,6 +46,26 @@ pub struct PartLook {
     pub worn: Option<(Pack, String)>,
 }
 
+/// One model for several parts of one kind that lie side by side, so that a hull is made of plates and not of cubes.
+#[derive(Clone)]
+struct Sheet {
+    kind: u16,
+    /// Cells along the axes of its model.
+    size: [i32; 3],
+    pack: Pack,
+    name: String,
+}
+
+/// Where a sheet lies on a machine, and the parts it stands for.
+#[derive(Clone)]
+struct Laid {
+    sheet: usize,
+    /// The middle, and how the model is turned.
+    at: Vec3,
+    turn: Quat,
+    parts: Vec<u32>,
+}
+
 /// One box of a block, in cells from the corner of the block.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Chunk {
@@ -59,6 +80,9 @@ struct Baked {
     chunks: Vec<Chunk>,
     /// Windows, wheels and doors. They are never part of the mesh.
     apart: Vec<u32>,
+    laid: Vec<Laid>,
+    /// Parts that no sheet stands for.
+    single: Vec<u32>,
     /// Its mesh, once it has been far enough away to need one.
     mesh: Option<MeshId>,
 }
@@ -67,6 +91,8 @@ struct Baked {
 #[derive(Default)]
 pub struct MachineView {
     looks: BTreeMap<u16, PartLook>,
+    /// The largest first.
+    sheets: Vec<Sheet>,
     /// What a part's `color` means. White if there is none.
     pub colors: Vec<Vec3>,
     blocks: BTreeMap<(Entity, [i32; 3]), Baked>,
@@ -92,6 +118,15 @@ impl MachineView {
 
     pub fn add(&mut self, kind: u16, look: PartLook) {
         self.looks.insert(kind, look);
+    }
+
+    /// Says what several parts of a kind look like together: the model `name` of `pack` stands for `size` cells of it along
+    /// its own axes, and is turned to where it fits. The part must fill one cell. The model has to look right from all sides
+    /// and each way up. Only parts of one colour are joined, and one that is damaged is seen by itself again.
+    pub fn join(&mut self, kind: u16, size: [i32; 3], pack: &Pack, name: &str) {
+        self.sheets.push(Sheet { kind, size, pack: pack.clone(), name: name.to_owned() });
+        self.sheets.sort_by_key(|sheet| std::cmp::Reverse(sheet.size.iter().product::<i32>()));
+        self.blocks.values_mut().for_each(|baked| baked.mark = !baked.mark);
     }
 
     /// Says that a kind of part is a door, and which way it goes aside, in metres along its own axes. See
@@ -176,7 +211,9 @@ impl MachineView {
                     };
                     let chunks = chunks(built, *place, &is_apart);
                     let apart = parts_of(built, block).filter(|part| is_apart(part.kind)).map(|part| part.id);
-                    let baked = Baked { mark: block.mark(), chunks, apart: apart.collect(), mesh: None };
+                    let apart = apart.collect();
+                    let (laid, single) = self.lay(built, *place, block);
+                    let baked = Baked { mark: block.mark(), chunks, apart, laid, single, mesh: None };
                     let old = self.blocks.insert(key, baked);
                     self.end(old, scene);
                 }
@@ -203,9 +240,20 @@ impl MachineView {
                     }
                     continue;
                 }
-                for part in parts_of(built, block) {
+                let Some(baked) = self.blocks.get(&key) else { continue };
+                let mut single = |id: &u32| {
+                    let Some(part) = built.part(*id) else { return };
                     self.part(machines, built, (machine, at, turn), part, glow(machine, part), scene);
+                };
+                baked.single.iter().for_each(&mut single);
+                let mut whole = Vec::new();
+                for laid in &baked.laid {
+                    match self.sheet(built, (machine, at, turn), laid) {
+                        Some(body) => whole.push(body),
+                        None => laid.parts.iter().for_each(&mut single),
+                    }
                 }
+                scene.bodies.extend(whole);
             }
         }
         let gone: Vec<_> = self.blocks.keys().filter(|key| !there.contains(*key)).copied().collect();
@@ -221,6 +269,74 @@ impl MachineView {
             scene.meshes.push((mesh, None));
             self.free.push(mesh);
         }
+    }
+
+    /// Finds the largest sheets that fit onto what is there.
+    fn lay(&self, built: &Built, place: [i32; 3], block: &Block) -> (Vec<Laid>, Vec<u32>) {
+        let (mut laid, mut done) = (Vec::new(), BTreeSet::new());
+        let corner = place.map(|part| part * SIDE);
+        for (index, sheet) in self.sheets.iter().enumerate() {
+            let turns = [
+                Quat::NONE,
+                Quat::around(Vec3::Y, FRAC_PI_2),
+                Quat::around(Vec3::X, FRAC_PI_2),
+                Quat::around(Vec3::Z, FRAC_PI_2),
+                Quat::around(Vec3::Y, FRAC_PI_2) * Quat::around(Vec3::X, FRAC_PI_2),
+                Quat::around(Vec3::X, FRAC_PI_2) * Quat::around(Vec3::Y, FRAC_PI_2),
+            ];
+            let long = Vec3::from_array(sheet.size.map(|cells| cells as f32));
+            let mut ways: Vec<([i32; 3], Quat)> = Vec::new();
+            for turn in turns {
+                let size = turn.turn(long).to_array().map(|cells| cells.abs().round() as i32);
+                if ways.iter().all(|(other, _)| *other != size) {
+                    ways.push((size, turn));
+                }
+            }
+            for first in parts_of(built, block).filter(|part| part.kind == sheet.kind) {
+                let cell = [first.x, first.y, first.z].map(i32::from);
+                for (size, turn) in &ways {
+                    // A sheet ends where the block does: each block is worked out alone.
+                    if (0..3).any(|i| cell[i] + size[i] > corner[i] + SIDE) {
+                        continue;
+                    }
+                    let cells = (0..size[0])
+                        .flat_map(|x| (0..size[1]).flat_map(move |y| (0..size[2]).map(move |z| [x, y, z])));
+                    let same = |step: [i32; 3]| {
+                        let part = built.part(built.part_at([0, 1, 2].map(|i| cell[i] + step[i]))?)?;
+                        let joins = part.kind == first.kind
+                            && (part.color == first.color || cfg!(fault = "sheets_mix_colours"));
+                        (joins && !done.contains(&part.id)).then_some(part.id)
+                    };
+                    let Some(parts) = cells.map(same).collect::<Option<Vec<u32>>>() else { continue };
+                    done.extend(parts.iter().copied());
+                    let middle = [0, 1, 2].map(|i| cell[i] as f32 + size[i] as f32 * 0.5);
+                    let at = Vec3::from_array(middle) * built.cell_size();
+                    laid.push(Laid { sheet: index, at, turn: *turn, parts });
+                    break;
+                }
+            }
+        }
+        let single = block.parts().iter().filter(|id| !done.contains(*id)).copied().collect();
+        (laid, single)
+    }
+
+    /// `None` while its model is not there, or if one of its parts is damaged.
+    fn sheet(&self, built: &Built, (machine, at, turn): (Entity, Vec3, Quat), laid: &Laid) -> Option<Body> {
+        let sheet = &self.sheets[laid.sheet];
+        let look = self.looks.get(&sheet.kind)?;
+        let first = built.part(*laid.parts.first()?)?;
+        if laid.parts.iter().any(|id| built.part(*id).is_none_or(|part| part.worn() > 0.0)) {
+            return None;
+        }
+        let at = at + turn.turn(laid.at);
+        Some(Body {
+            id: mixed(machine.to_bits(), mixed(11, u64::from(first.id))),
+            mesh: sheet.pack.mesh(&sheet.name, at.length())?,
+            at,
+            turn: turn * laid.turn,
+            tint: self.color(look, first.color),
+            ..Body::default()
+        })
     }
 
     fn part(

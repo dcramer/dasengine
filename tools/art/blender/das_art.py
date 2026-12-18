@@ -1433,8 +1433,10 @@ def _missed(name, skin, low, image):
     bad = whole = 0.0
     for part in low:
         places = part.data.uv_layers[0].data
-        for face in part.data.polygons:
-            corners = [places[i].uv for i in face.loop_indices]
+        # Not whole faces: the middle of one that goes around a hole is in the hole.
+        part.data.calc_loop_triangles()
+        for face in part.data.loop_triangles:
+            corners = [places[i].uv for i in face.loops]
             u, v = sum(c[0] for c in corners) / len(corners), sum(c[1] for c in corners) / len(corners)
             r, g, b = pixels[min(image.size[1] - 1, max(0, int(v * image.size[1]))), min(wide - 1, max(0, int(u * wide)))][:3]
             whole += face.area

@@ -517,6 +517,7 @@ dependencies = [
 name = "das_machine_view"
 version = "0.0.0"
 dependencies = [
+ "das_asset",
  "das_entity",
  "das_forces",
  "das_machines",

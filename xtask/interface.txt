@@ -729,6 +729,7 @@ das_keep::copies_of | fn copies_of(path: &Path) -> Vec<PathBuf>
 das_keep::read | fn read(path: &Path) -> Result<Found, String>
 das_machine_view::MachineView | struct MachineView { pub colors: Vec<Vec3>, pub drawn: usize }
 das_machine_view::MachineView::add | fn add(&mut self, kind: u16, look: PartLook)
+das_machine_view::MachineView::join | fn join(&mut self, kind: u16, size: [i32; 3], pack: &Pack, name: &str)
 das_machine_view::MachineView::new | fn new(first: u32) -> Self
 das_machine_view::MachineView::roll | fn roll(&mut self, world: &World, now: f64)
 das_machine_view::MachineView::show | fn show(&mut self, machines: &Machines, seen: impl Iterator<Item = (Entity, Vec3, Quat)>, glow: &dyn Fn(Entity, &Part) -> f32, scene: &mut Scene)

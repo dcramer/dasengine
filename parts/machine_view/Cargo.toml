@@ -16,6 +16,7 @@ das_place.workspace = true
 das_render.workspace = true
 
 [dev-dependencies]
+das_asset.workspace = true
 das_forces.workspace = true
 
 [lints]

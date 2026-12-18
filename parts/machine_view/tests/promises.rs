@@ -1,5 +1,6 @@
 //! Tests behind the promises in trust.toml.
 
+use das_asset::{Contents, Outline, POINT_BYTES, Packed};
 use das_entity::{Entity, World};
 use das_forces::Driven;
 use das_machine_view::{MachineView, PartLook, Shards, plain_part};
@@ -7,7 +8,7 @@ use das_machines::{HOLLOW, Machine, Machines, Part, PartKind, WheelKind, found, 
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_model::MeshPoint;
 use das_place::{Place, Spot};
-use das_render::{Eye, MeshId, Scene};
+use das_render::{Eye, MeshId, NoCard, Pack, Scene};
 use std::collections::BTreeSet;
 
 fn world() -> World {
@@ -98,6 +99,68 @@ fn near_it_is_drawn_part_by_part_and_far_away_as_blocks() {
     assert_eq!(made, blocks);
     let scene = show(&mut view, &machines, machine, far);
     assert_eq!((scene.bodies.len(), scene.meshes.len()), (blocks, 0));
+}
+
+#[test]
+fn blocks_that_lie_side_by_side_become_plates() {
+    let mut world = world();
+    let machine = found(&mut world, Spot::default(), Place::default(), 0.5, false);
+    // A wall of 5 by 1 by 4 blocks, whose first row has another colour.
+    let mut id = 0;
+    for x in 0..5 {
+        for z in 0..4 {
+            id += 1;
+            let color = u8::from(x == 0);
+            world.list_push(machine, Part { id, kind: 1, x, z, color, ..Part::default() });
+        }
+    }
+    prepare(&mut world);
+    let pack = Pack::default();
+    let mut view = view();
+    view.join(1, [2, 2, 1], &pack, "square");
+    view.join(1, [4, 1, 1], &pack, "row");
+    let near = Vec3::new(-1.0, -1.0, -4.0);
+    let count = |scene: &Scene, meshes: [MeshId; 3]| {
+        meshes.map(|mesh| scene.bodies.iter().filter(|body| body.mesh == mesh).count())
+    };
+    let scene = show(&mut view, &world.derived::<Machines>(), machine, near);
+    assert_eq!(
+        count(&scene, [MeshId(1), MeshId(3), MeshId(4)]),
+        [20, 0, 0],
+        "no plate has arrived yet, so all blocks are there"
+    );
+    // The first numbers are those of the plain models.
+    let names = ["other", "another", "third", "square", "row"];
+    let one = Vec3::new(1.0, 1.0, 1.0);
+    let outline = |name: &str| Outline { name: name.to_owned(), low: -one, high: one, errors: vec![0.0] };
+    let shapes = names.map(outline).to_vec();
+    let mut file = vec![das_asset::Part::Contents(Contents { skins: Vec::new(), shapes })];
+    for shape in 0..names.len() {
+        let mesh = Packed { points: vec![0; POINT_BYTES * 3], order: vec![0, 1, 2], ..Packed::default() };
+        file.push(das_asset::Part::Level { shape, level: 0, mesh });
+    }
+    pack.ask_all();
+    pack.more(&das_asset::write(&file)).unwrap();
+    let mut card = NoCard::default();
+    while pack.take_one(&mut card).unwrap() {}
+    let [square, row] = ["square", "row"].map(|name| pack.mesh(name, 1.0).unwrap());
+    let all = [MeshId(1), square, row];
+    assert!(square != MeshId(1) && row != MeshId(1));
+    let scene = show(&mut view, &world.derived::<Machines>(), machine, near);
+    assert_eq!(count(&scene, all), [0, 4, 1], "four squares in one colour, and a row in the other");
+    let laid = scene.bodies.iter().find(|body| body.mesh == row).unwrap();
+    assert!(
+        (laid.at - near - Vec3::new(0.25, 0.25, 1.0)).length() < 1e-4,
+        "the row lies at {:?}",
+        laid.at - near
+    );
+    assert!(laid.turn.turn(Vec3::X).z.abs() > 0.99, "it was not turned to where it fits");
+    // One that is hit is seen by itself, and so are those that shared its plate.
+    assert!(world.list_edit::<Part>(machine, 0, |part| part.harm = 100));
+    world.tick += 1;
+    prepare(&mut world);
+    let scene = show(&mut view, &world.derived::<Machines>(), machine, near);
+    assert_eq!(count(&scene, all), [4, 4, 0]);
 }
 
 #[test]

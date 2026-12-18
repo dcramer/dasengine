@@ -9,6 +9,7 @@ part o lamp
 part F frame
 part W front-wheel
 part V wheel
+part S slope turn 2 color 2
 
 // The floor, between the wheels
 layer
@@ -25,11 +26,11 @@ V====V
 V====V
 V====V
 
-// The hood in front, the helm behind the glass, and sides to hold on to
+// The hood slopes up to the glass, with the helm behind it, and sides to hold on to
 layer
+WSSSSW
+WSSSSW
 W####W
-W####W
-W+..+W
 .+HH+.
 .+..+.
 V+..+V
@@ -40,11 +41,11 @@ V#..#V
 V#..#V
 V####V
 
-// The rest of the wheels, the lamps, and the frame that keeps heads safe
+// The rest of the wheels, and the frame that keeps heads safe
 layer
-Wo..oW
+WSSSSW
+WSSSSW
 WwwwwW
-W....W
 ..HH..
 ......
 V....V
@@ -57,8 +58,8 @@ V....V
 
 layer
 ......
-.wwww.
 ......
+.wwww.
 ......
 ......
 ......
@@ -69,7 +70,22 @@ layer
 ......
 ......
 
-layer 2
+// Lamps above the glass
+layer
+......
+......
+.o..o.
+......
+......
+......
+......
+.FFFF.
+.FFFF.
+......
+......
+......
+
+layer
 ......
 ......
 ......

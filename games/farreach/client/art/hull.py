@@ -36,6 +36,49 @@ with asset("block", triangles=2400):
         box((0.29, 0.29, 0.014), at=at(0, 0, -0.008), turn=turn, round=0.010, stuff=FIELD)
         bolts([at(x * 0.205, y * 0.205) for x in SIDES for y in SIDES], out, on=body, size=0.011)
 
+def side_of_plate(body, turn, far, wide, high):
+    """One side of a plate that stands for several blocks. The larger it is, the more there is on it."""
+    at, out = face(turn, far)
+    if wide < high:
+        # Lengthwise, whichever way it lies.
+        flat = at
+        wide, high, at = high, wide, lambda x, y, up=0.0: flat(-y, x, up)
+        lying = True
+    else:
+        lying = False
+    size = (lambda w, h, d: (h, w, d)) if lying else (lambda w, h, d: (w, h, d))
+    if high < 0.6:
+        # A narrow side: a long sunk strip between two rows of bolts, or only a few bolts on a small one.
+        if wide > 0.6:
+            cut(body, box(size(wide - 0.26, 0.20, 0.020), at=at(0, 0), turn=turn, round=0.030), round=0.004)
+            box(size(wide - 0.30, 0.16, 0.012), at=at(0, 0, -0.006), turn=turn, round=0.022, stuff=FIELD)
+        bolts([at(x * (wide / 2 - 0.055), y * 0.17) for x in SIDES for y in SIDES], out, on=body, size=0.012)
+        return
+    # A broad side: a large sunk field, and beside it a strip with an opening for service.
+    part = 0.34 if wide > 1.2 else 0.0
+    middle = -part / 2
+    cut(body, box(size(wide - part - 0.20, high - 0.20, 0.028), at=at(middle, 0), turn=turn, round=0.050), round=0.005)
+    sheet = box(size(wide - part - 0.26, high - 0.26, 0.018), at=at(middle, 0, -0.008), turn=turn, round=0.036, steps=3, stuff=FIELD)
+    bolts([at(middle + x * ((wide - part) / 2 - 0.19), y * (high / 2 - 0.19)) for x in SIDES for y in SIDES], out, on=sheet, size=0.014)
+    if part:
+        groove([at(middle - (wide - part) / 2 + 0.16, 0, 0.001), at(middle + (wide - part) / 2 - 0.16, 0, 0.001)], out, on=sheet, wide=0.009, deep=0.006)
+        x = wide / 2 - 0.22
+        cut(body, box(size(0.22, high - 0.34, 0.036), at=at(x, 0), turn=turn, round=0.022), round=0.004)
+        for i in range(int((high - 0.42) / 0.07)):
+            box(size(0.18, 0.040, 0.012), at=at(x, -(high - 0.42) / 2 + 0.035 + i * 0.07, -0.010), turn=turn, round=0.005, stuff=DARK)
+    for x in SIDES:
+        bolts([at(x * (wide / 2 - 0.045), y) for y in (-high / 2 + 0.06, 0, high / 2 - 0.06)], out, on=body, size=0.012)
+
+
+# Several blocks of one colour that lie side by side: the game shows one of these in their place.
+for cells, most in (((4, 4, 1), 5200), ((4, 2, 2), 5200), ((4, 2, 1), 4200), ((2, 2, 2), 5600), ((4, 1, 1), 4200), ((2, 2, 1), 2800), ((2, 1, 1), 2000)):
+    wear_size(1.6)
+    with asset("hull-%d%d%d" % cells, triangles=most):
+        x, y, z = (n * 0.25 - GAP for n in cells)
+        body = box((x * 2, y * 2, z * 2), round=0.018, steps=3, stuff=PALE)
+        for turn, far, wide, high in ((ALL[0], z, x, y), (ALL[2], z, x, y), (ALL[1], x, z, y), (ALL[3], x, z, y), (ALL[4], y, x, z), (ALL[5], y, x, z)):
+            side_of_plate(body, turn, far, wide * 2, high * 2)
+
 wear_size(1.6)
 with asset("wall", triangles=5000):
     wide, deep = 1.0 - GAP, 0.25 - GAP

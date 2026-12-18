@@ -149,6 +149,10 @@ impl Looks {
             view.add(number, PartLook { mesh, color, roughness, metal, painted, glass, worn });
             near.push(mesh);
         }
+        for size in [[4, 4, 1], [4, 2, 2], [4, 2, 1], [2, 2, 2], [4, 1, 1], [2, 2, 1], [2, 1, 1]] {
+            let [wide, high, deep] = size;
+            view.join(kinds::BLOCK, size, &hull, &format!("hull-{wide}{high}{deep}"));
+        }
         // Into the wall beside it.
         view.slide(kinds::DOOR, Vec3::new(0.94, 0.0, 0.0));
         let rocks = vec![
