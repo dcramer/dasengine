@@ -19,6 +19,9 @@ struct Square {
     /// The middle of what stands there, and how far that goes.
     heart: DVec3,
     reach: f32,
+    /// What grew there before anybody changed anything, for each growth of the class. It takes long to work out, and
+    /// what people did only takes some of it away.
+    grown: Vec<Vec<Grown>>,
     /// `None` until it was worked out.
     list: Option<Arc<Vec<Copied>>>,
     mark: u64,
@@ -539,6 +542,7 @@ impl Class {
                     middle,
                     heart: middle,
                     reach: 0.0,
+                    grown: Vec::new(),
                     list: None,
                     mark: 0,
                     imported: 0,
@@ -579,10 +583,7 @@ impl Class {
             }
         }
         for key in hurry {
-            let first = [key.1 * side, key.2 * side];
-            let end = first.map(|first| first + side);
-            let grown = self.which.iter().map(|which| from.shell.grown(*which, key.0, first, end)).collect();
-            self.settle(key, grown, from.shell);
+            self.settle(key, from.shell);
         }
         let missing = wanted.len();
         // Those that somebody works on already are still missing, but not wanted.
@@ -623,17 +624,17 @@ impl Class {
             return;
         };
         square.ordered = None;
-        let Ok(mut grown) = crate::bytes::read_facts(facts) else { return };
-        for list in &mut grown {
-            #[cfg(not(fault = "helpers_bring_felled_trees_back"))]
-            list.retain(|grown| shell.stands(grown));
-        }
-        self.settle(key, grown, shell);
+        let Ok(grown) = crate::bytes::read_facts(facts) else { return };
+        square.grown = grown;
+        self.settle(key, shell);
     }
 
-    /// Makes copies of what grows on a square, one list for each growth of the class.
-    fn settle(&mut self, key: (u8, i32, i32), grown: Vec<Vec<Grown>>, shell: &Shell) {
+    /// Makes copies of what still stands on a square, one list for each growth of the class.
+    fn settle(&mut self, key: (u8, i32, i32), shell: &Shell) {
         let Some(square) = self.squares.get_mut(&key) else { return };
+        let stands = |grown: &&Grown| shell.stands(grown) || cfg!(fault = "helpers_bring_felled_trees_back");
+        let grown: Vec<Vec<&Grown>> =
+            square.grown.iter().map(|all| all.iter().filter(stands).collect()).collect();
         let mut list = Vec::new();
         let feet = || grown.iter().flatten().map(|grown| grown.foot);
         let count = feet().count().max(1);
