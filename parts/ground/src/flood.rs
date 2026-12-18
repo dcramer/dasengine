@@ -56,6 +56,19 @@ das_entity::component! {
         spare: u8 = 0,
     }
 
+    /// Air in one column that has no way out, because water is before every one. Only the server needs it.
+    pub struct Trapped {
+        x: i32 = 0,
+        y: i32 = 0,
+        /// In cubic metres, as it was before anything pressed on it.
+        amount: f32 = 0.0,
+        /// How hard it presses, in metres of water.
+        press: f32 = 0.0,
+        face: u16 = 0,
+        floor: i16 = 0,
+        spare: u32 = 0,
+    }
+
     /// The strokes before this one were already looked at for water. Only the server needs it.
     pub struct Looked {
         next: u32 = 0,
@@ -99,6 +112,14 @@ const MOST: usize = 5000;
 const GAP: f32 = 0.25;
 /// Metres between two looks for a hollow.
 const PROBE: f32 = 0.4;
+/// Air goes from one column to the next through what is at least this high, in metres.
+const DRAUGHT: f32 = 0.1;
+/// Less air than this gets out as bubbles, in cubic metres. Otherwise it would throw the water about forever.
+const BUBBLE: f32 = 4.0;
+/// The weight of the air outside, in metres of water.
+const OUTSIDE: f32 = 10.3;
+/// A hollow with more columns of air than this counts as open.
+const VAST: usize = 3000;
 /// Nobody looks for hollows deeper than this. Metres.
 const DEEPEST: f32 = 120.0;
 
@@ -151,6 +172,13 @@ struct Cell {
     speed: [f32; 4],
 }
 
+/// See [`Trapped`].
+#[derive(Clone, Copy, Debug)]
+struct Shut {
+    amount: f32,
+    press: f32,
+}
+
 impl Cell {
     fn new(shell: &Shell, (face, x, y): Column, Floor { number, ground, roof }: Floor) -> Self {
         let (zero, up) = middle(shell, face, f64::from(x), f64::from(y));
@@ -166,10 +194,13 @@ impl Cell {
         // What of a river is in a hollow came from outside.
         let river = river.filter(|_| number == 0);
         let source = sea.into_iter().chain(river).reduce(f32::max).filter(|level| *level > ground + 0.02);
-        Self { ground, roof, deep: 0.0, source, told: 0.0, region: region_of(at), still: 0, speed: [0.0; 4] }
+        let region = region_of(at);
+        let (told, speed) = (0.0, [0.0; 4]);
+        Self { ground, roof, deep: 0.0, source, told, region, still: 0, speed }
     }
 
-    fn level(&self) -> f32 {
+    /// Where the water can be seen.
+    fn surface(&self) -> f32 {
         self.source.unwrap_or(self.ground + self.deep)
     }
 }
@@ -268,6 +299,7 @@ pub(crate) fn open_ground(shell: &Shell, zero: DVec3, up: Vec3) -> f32 {
 struct Flood {
     cells: BTreeMap<Basin, Cell>,
     moves: BTreeSet<Basin>,
+    air: BTreeMap<Basin, Shut>,
     /// Where water could stand. It follows from the ground alone, and is only kept to save work.
     floors: BTreeMap<Column, Vec<Floor>>,
     /// The strokes before this one were already looked at.
@@ -311,6 +343,10 @@ impl Flood {
                 flood.moves.insert(key);
             }
         }
+        for one in world.list::<Trapped>(place) {
+            let shut = Shut { amount: one.amount, press: one.press };
+            flood.air.insert((one.face as u8, one.x, one.y, one.floor), shut);
+        }
         flood.count();
         flood
     }
@@ -348,6 +384,17 @@ impl Flood {
                 spare: 0,
             })
             .collect();
+        world.list_set(place, &all);
+        let all = self.air.iter().map(|((face, x, y, floor), air)| Trapped {
+            x: *x,
+            y: *y,
+            amount: air.amount,
+            press: air.press,
+            face: u16::from(*face),
+            floor: *floor,
+            spare: 0,
+        });
+        let all: Vec<Trapped> = all.collect();
         world.list_set(place, &all);
     }
 
@@ -400,6 +447,13 @@ impl Flood {
                     self.cells.insert(key, cell);
                     self.moves.insert(key);
                 }
+                let (face, x, y) = place;
+                let gone = self.air.range((face, x, y, i16::MIN)..=(face, x, y, i16::MAX));
+                let gone = gone.map(|(key, _)| *key);
+                let gone = gone.filter(|key| floors.iter().all(|floor| floor.number != key.3));
+                for key in gone.collect::<Vec<_>>() {
+                    self.air.remove(&key);
+                }
                 // What is no more. Everybody has to hear that its water is gone.
                 for (key, old) in before {
                     self.cells.insert(key, Cell { deep: 0.0, roof: old.ground, source: None, ..old });
@@ -418,6 +472,94 @@ impl Flood {
             cell.still = 0;
             self.moves.insert(*key);
         }
+    }
+
+    /// Air that has no way out presses on the water below it. Its amount stays the same, so it presses harder the less room it
+    /// has. Looks at every hollow in which something moves.
+    fn press(&mut self, shell: &Shell) {
+        if cfg!(fault = "air_gives_way_to_water") {
+            return;
+        }
+        let starts: Vec<Basin> = self.moves.iter().filter(|key| key.3 != 0).copied().collect();
+        // A column that has filled up gives its air to one beside it.
+        for key in &starts {
+            let full = self.cells.get(key).is_some_and(|cell| cell.roof - cell.surface() <= DRAUGHT);
+            let Some(old) = self.air.get(key).copied().filter(|_| full) else { continue };
+            self.air.remove(key);
+            let other = beside(shell, column(*key)).into_iter().find_map(|(face, x, y)| {
+                let all = (face, x, y, i16::MIN)..=(face, x, y, i16::MAX);
+                let fits = |key: &&Basin| {
+                    self.cells.get(key).is_none_or(|cell| cell.roof - cell.surface() > DRAUGHT)
+                };
+                self.air.range(all).map(|(key, _)| key).find(fits).copied()
+            });
+            if let Some(there) = other.and_then(|other| self.air.get_mut(&other)) {
+                there.amount += old.amount;
+            }
+        }
+        let mut seen: BTreeSet<Basin> = BTreeSet::new();
+        for start in starts {
+            let wet = |cell: &&Cell| cell.deep > 0.0 && cell.source.is_none();
+            let Some(first) = self.cells.get(&start) else { continue };
+            let matters = wet(&first) || self.air.contains_key(&start);
+            if !matters || first.roof - first.surface() <= DRAUGHT || !seen.insert(start) {
+                continue;
+            }
+            // All air that hangs together with it, whether there is water below or not.
+            let mut open = vec![(start, first.roof, first.surface())];
+            let mut inside: Vec<(Basin, f32)> = Vec::new();
+            let (mut is_open, mut room, mut amount, mut press) = (false, 0.0, 0.0, 0.0);
+            let (mut known, mut over_water) = (false, 0.0);
+            while let Some((key, roof, surface)) = open.pop() {
+                // The sky, or so much that it makes no difference.
+                if key.3 == 0 || inside.len() > VAST {
+                    is_open = true;
+                    break;
+                }
+                let own = roof - surface;
+                room += own;
+                inside.push((key, own));
+                match self.air.get(&key) {
+                    Some(air) => {
+                        known = true;
+                        (amount, press) = (amount + air.amount, press + air.press * air.amount);
+                    }
+                    None if self.cells.get(&key).is_some_and(|cell| wet(&cell)) => over_water += own,
+                    // It is shut in only now, with air as there is outside.
+                    None => amount += own,
+                }
+                for other in beside(shell, column(key)) {
+                    let floors = self.floors.entry(other).or_insert_with(|| floors(shell, other));
+                    for floor in floors {
+                        let next = (other.0, other.1, other.2, floor.number);
+                        let there = self.cells.get(&next).map_or(floor.ground, Cell::surface);
+                        if roof.min(floor.roof) - surface.max(there) > DRAUGHT && seen.insert(next) {
+                            open.push((next, floor.roof, there));
+                        }
+                    }
+                }
+            }
+            // Next to air that was shut in before, such a column was full a moment ago, and brings none.
+            amount += if known { 0.0 } else { over_water };
+            if is_open || amount < BUBBLE {
+                for (key, _) in inside {
+                    self.air.remove(&key);
+                }
+                continue;
+            }
+            let before = press / amount.max(1e-3);
+            let to = (OUTSIDE * (amount / room.max(0.05) - 1.0)).clamp(-OUTSIDE, 60.0);
+            // Not all at once, or a small room would throw its water about.
+            let press = before + (to - before) * 0.3;
+            for (key, own) in inside {
+                self.air.insert(key, Shut { amount: amount * own / room, press });
+            }
+        }
+    }
+
+    /// How high water would stand in a column if only the open sky were over it. It runs from where that is higher.
+    fn level(&self, key: &Basin, cell: &Cell) -> f32 {
+        cell.surface() + self.air.get(key).map_or(0.0, |air| air.press)
     }
 
     /// One step. Gives every column that everybody has to hear about.
@@ -448,13 +590,14 @@ impl Flood {
                     }
                 };
                 let before = self.cells[&owner].speed[slot] * sign;
-                let speed = (before + FALLS * STEP * (here.level() - there.level())) * KEEPS;
+                let (up, down) = (self.level(one, &here), self.level(&other, &there));
+                let speed = (before + FALLS * STEP * (up - down)) * KEEPS;
                 let speed = speed.clamp(-FASTEST, FASTEST);
                 let (from, to, high, low) =
                     if speed > 0.0 { (*one, other, here, there) } else { (other, *one, there, here) };
                 let dry = low.deep <= 0.0 && low.source.is_none();
                 let holds = if dry { HOLDS } else { 0.0 };
-                let deep = high.level() - sill - holds;
+                let deep = high.surface() - sill - holds;
                 let goes = deep > 0.0 && !(dry && self.wet >= MOST);
                 let run = if goes { speed.abs() * STEP * deep.min(SURFACE).min(lintel - sill) } else { 0.0 };
                 if let Some(cell) = self.cells.get_mut(&owner) {
@@ -497,7 +640,7 @@ impl Flood {
                 (cell.still, cell.speed) = (0, [0.0; 4]);
             }
             let wet = cell.deep > FILM;
-            if wet != (cell.told != 0.0) || (wet && (cell.level() - cell.told).abs() > TOLD) {
+            if wet != (cell.told != 0.0) || (wet && (cell.surface() - cell.told).abs() > TOLD) {
                 told.push(key);
             }
         }
@@ -581,6 +724,7 @@ pub fn run_water(world: &mut World) {
             floods.insert(place, (when(world), flood));
             continue;
         }
+        flood.press(shell);
         let told = flood.step(shell);
         // By region, so that each list is looked through once.
         let mut lists: BTreeMap<[i32; 3], Vec<Basin>> = BTreeMap::new();
@@ -597,7 +741,7 @@ pub fn run_water(world: &mut World) {
             for key in keys {
                 let Some(cell) = flood.cells.get_mut(&key) else { continue };
                 let wet = cell.source.is_none() && cell.deep > FILM;
-                cell.told = if wet { cell.level() } else { 0.0 };
+                cell.told = if wet { cell.surface() } else { 0.0 };
                 let pool = Pool {
                     face: u16::from(key.0),
                     x: key.1,

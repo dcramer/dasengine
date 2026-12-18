@@ -47,26 +47,27 @@ pub fn settle(world: &mut World, station: Entity) {
     }
     let colors = [Vec3::new(0.55, 0.78, 0.92), Vec3::new(1.0, 0.86, 0.45), Vec3::new(0.62, 0.86, 0.62)];
     for (i, color) in colors.into_iter().enumerate() {
-        let legs = Legs { walk: 1.5, ..Legs::default() };
-        let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
-        let middle = Vec3::Y * (legs.height / 2.0);
-        let shape = Suit { color };
-        world.spawn((
-            Spot { at: DVec3::new(5.0 + i as f64, 0.5, 5.5), place: station, ..Spot::default() },
-            Walker::default(),
-            legs,
-            Collider { size, middle, form: form::CAPSULE, layers: layer::BODY },
-            shape,
-            Resident { routine: 1 + i as u32 % 2, ..Resident::default() },
-            Crew {},
-        ));
+        let spot = Spot { at: DVec3::new(5.0 + i as f64, 0.5, 5.5), place: station, ..Spot::default() };
+        let who = person(world, spot, color);
+        world.insert(who, Resident { routine: 1 + i as u32 % 2, ..Resident::default() });
+        world.insert(who, Crew {});
     }
+}
+
+/// Somebody who walks in no hurry.
+pub fn person(world: &mut World, spot: Spot, color: Vec3) -> Entity {
+    let legs = Legs { walk: 1.5, ..Legs::default() };
+    let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
+    let middle = Vec3::Y * (legs.height / 2.0);
+    let body = Collider { size, middle, form: form::CAPSULE, layers: layer::BODY };
+    world.spawn((spot, Walker::default(), legs, body, Suit { color }))
 }
 
 pub fn work(world: &mut World, seconds: f32) {
     let people: Vec<Entity> = world.view::<&Pilot>().map(|(who, _)| who).collect();
     let hours = MORNING + f64::from(world.tick) / 60.0 / (DAY * 60.0) * 24.0;
-    das_paths::plan(world);
+    // On the station from floor to floor, and on a planet over the land.
+    das_treks::plan(world);
     let mut wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
     das_paths::make_way(world, &mut wishes);
     walk_all(world, &wishes, seconds);

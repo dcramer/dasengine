@@ -25,7 +25,7 @@ Decides what runs, when, and on which thread.
 - **Character:** one owner for every thread. Nothing starts its own. Background work never makes a frame late.
 - **Approach:** a time and data allowance per frame for loading, uploads and mesh building, with priorities. Everything must also run well on one thread, because threads in browsers have limits.
 - **In the browser:** a page thread, a render thread, helper threads and a sound thread. They pass messages and do not share memory.
-- **First:** fixed ticks, a job queue, a timeline of where time went. **Then:** frame allowances.
+- **First:** fixed ticks, a job queue, a timeline of where time went. **Done:** an allowance for each picture. Work that arrives gets the time that the picture left over, and what is missing in view goes first.
 
 ### Data and definitions (M0)
 
@@ -159,7 +159,7 @@ Senses, decisions, daily routines and path finding.
 
 - **Character:** legible. Any creature can say what it is doing and why.
 - **Approach:** a tree of states with scores for needs, all as data. Residents are records first and bodies second, so thousands can exist while few are fully active. Places offer things to do.
-- **First:** bots with basic paths that can move and fight, then bots that play a full match, then helpers that follow a leader's orders. Paths update when buildings appear or fall. **Done:** daily routines, crowds that make way for each other. **Later:** changing terrain.
+- **First:** bots with basic paths that can move and fight, then bots that play a full match, then helpers that follow a leader's orders. Paths update when buildings appear or fall. **Done:** daily routines, crowds that make way for each other, ways over natural land and around what people dig. **Later:** ways through caves.
 
 ## Play
 

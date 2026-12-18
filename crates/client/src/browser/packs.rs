@@ -1,6 +1,7 @@
 //! Files of imported models, which arrive while the game is already running.
 
-use super::{Fallible, complain, failed, scope};
+use super::{Fallible, complain, failed, now, scope};
+use crate::allowance::Allowance;
 use das_render::{Pack, Renderer};
 use das_sound::Clips;
 use js_sys::{Reflect, Uint8Array};
@@ -91,13 +92,19 @@ async fn load_clips(name: &str) -> Result<Clips, JsValue> {
     Clips::read(&bytes).map_err(|problem| failed(format!("{name}.clips: {problem}")))
 }
 
-/// Hands one part to the graphics card after a picture, so that a large file never holds one up for long.
-pub fn take_one(packs: &[Pack], renderer: &mut Renderer) {
-    for pack in packs {
-        match pack.take_one(renderer) {
-            Ok(false) => {}
-            Ok(true) => return,
-            Err(problem) => return complain(&problem),
+/// About as much as one part of a file has.
+const PART: usize = 1 << 20;
+
+/// Hands parts to the graphics card after a picture, as many as are allowed, so that a large file never holds one up.
+pub fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) {
+    allowance.next_kind();
+    for pack in packs.iter().filter(|pack| pack.has_waiting()) {
+        while allowance.allows(now() * 1000.0, PART) {
+            match pack.take_one(renderer) {
+                Ok(false) => break,
+                Ok(true) => {}
+                Err(problem) => return complain(&problem),
+            }
         }
     }
 }

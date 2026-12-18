@@ -3,6 +3,8 @@ post 1 stores
 post 2 lookout
 post 3 bench
 post 4 rest
+post 5 camp
+post 6 hilltop
 
 routine 1 loader spread 15
   6:00 at stores every 30
@@ -16,3 +18,7 @@ routine 2 fitter spread 15
   13:00 at bench or stores
   18:00 at lookout every 40
   22:00 at rest
+
+routine 3 ranger spread 15
+  5:00 at hilltop every 240
+  21:00 at camp

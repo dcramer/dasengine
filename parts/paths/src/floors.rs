@@ -534,6 +534,11 @@ impl Floors {
         self.maps.get(&place)?.find(from.narrow(), to.narrow(), near, traveller)
     }
 
+    /// Whether a place has a map.
+    pub fn knows(&self, place: Entity) -> bool {
+        self.maps.contains_key(&place)
+    }
+
     /// The nearest point where someone can stand.
     pub fn nearest(&self, place: Entity, at: DVec3) -> Option<DVec3> {
         let map = self.maps.get(&place)?;

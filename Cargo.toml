@@ -30,6 +30,7 @@ das_model = { path = "crates/model" }
 das_motion = { path = "crates/motion" }
 das_net = { path = "crates/net" }
 das_paths = { path = "parts/paths" }
+das_treks = { path = "parts/treks" }
 das_weather = { path = "parts/weather" }
 das_physics = { path = "crates/physics" }
 das_place = { path = "crates/place" }

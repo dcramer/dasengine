@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Recast and Detour with tiles, and the ways of horses in Red Dead Redemption 2"
+measure = "time for a way of up to 400 m over wild land, on land that is known and on land that is not"
+target = "under 1 ms, and never more than 8 ms of one tick for everybody together"
+latest = "2026-12-18, i7-10700K in WSL2: 0.9 ms typical on known land, 7 ms for the slowest. 40 people who start at once on unknown land: 7.6 ms in a typical tick, 41 ms in the slowest, over the target. Rivals not run"
+
+[promises]
+repeatable = ["ways_do_not_depend_on_who_asked_before", "nobody_has_to_know_what_others_asked_before"]
+correct = ["people_walk_across_a_wild_planet", "a_way_goes_around_a_pit_and_a_wall", "nobody_is_sent_through_a_trunk", "a_way_stays_the_same_while_somebody_walks_along_it", "a_long_swim_from_island_to_island_is_found", "a_way_leads_halfway_around_a_planet_over_every_edge_of_its_grid", "a_long_trench_is_on_the_map_and_filling_it_takes_it_off", "everybody_gets_the_way_their_body_can_go"]
+survives_bad_input = ["nonsense_has_no_way_and_an_island_is_said_to_be_one"]
+explains_itself = []
+budget = ["budget_ways_over_land"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "What is known about the land is worked out again from it. Where someone is going is in components and lists of das_paths"

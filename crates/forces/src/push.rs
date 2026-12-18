@@ -22,13 +22,26 @@ pub fn push(world: &mut World, who: Entity, at: DVec3, impulse: Vec3) {
     let (Some(spot), Some(mass)) = (world.get::<Spot>(who).copied(), world.get::<Mass>(who).copied()) else {
         return;
     };
-    let Some(weight) = weigh(world, who, &spot, &mass).filter(|_| impulse.is_finite()) else { return };
     let arm = (at - spot.at).narrow() - spot.turn.turn(balance(world, who, &mass));
-    let (faster, spun) = (impulse * weight.lightness, weight.loose.of(arm.cross(impulse)));
+    push_and_turn(world, who, &spot, &mass, impulse, arm.cross(impulse));
+}
+
+/// The same for a push through the middle, and one that only turns it.
+pub(crate) fn push_and_turn(
+    world: &mut World,
+    who: Entity,
+    spot: &Spot,
+    mass: &Mass,
+    impulse: Vec3,
+    turns: Vec3,
+) {
+    let sound = impulse.is_finite() && turns.is_finite();
+    let Some(weight) = weigh(world, who, spot, mass).filter(|_| sound) else { return };
+    let (faster, spun) = (impulse * weight.lightness, weight.loose.of(turns));
     let moving = world.get::<Moving>(who).copied();
     if world.has::<Place>(who) {
         // The next step finds in the place what we add here.
-        let middle = spot.turn.turn(balance(world, who, &mass));
+        let middle = spot.turn.turn(balance(world, who, mass));
         let faster = if moving.is_some() { faster } else { faster - spun.cross(middle) };
         if let Some(mut place) = world.get_mut::<Place>(who) {
             place.velocity += faster;

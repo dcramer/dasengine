@@ -14,7 +14,9 @@ das_paths.workspace = true
 das_place.workspace = true
 
 [dev-dependencies]
+das_ground.workspace = true
 das_physics.workspace = true
+das_treks.workspace = true
 
 [lints]
 workspace = true

@@ -216,7 +216,7 @@ das_client::browser::Arrived | struct Arrived { pub messages: Rc<RefCell<VecDequ
 das_client::browser::Goal | struct Goal { pub host: String, pub invitation: String, pub version: String, pub hello: Vec<u8> }
 das_client::browser::Hands | struct Hands { pub play: Cell<bool> }
 das_client::browser::Helpers | struct Helpers { }
-das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V)
+das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V, allowance: &mut Allowance)
 das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
 das_client::browser::Helpers::take_orders | fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>)
 das_client::browser::Helpers::take_unshaped | fn take_unshaped(&self, renderer: &mut Renderer)
@@ -250,7 +250,7 @@ das_client::browser::help | fn help<V: View>()
 das_client::browser::helper | fn helper()
 das_client::browser::page | fn page()
 das_client::browser::render_thread | fn render_thread<V: View>()
-das_client::browser::take_one | fn take_one(packs: &[Pack], renderer: &mut Renderer)
+das_client::browser::take_some | fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance)
 das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene>
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
@@ -601,11 +601,13 @@ das_ground::Shell::grown | fn grown(&self, which: usize, face: u8, first: [i32; 
 das_ground::Shell::holes_in_the_sea | fn holes_in_the_sea(&self, near: DVec3, reach: f64) -> Vec<(DVec3, f32)>
 das_ground::Shell::is_dry | fn is_dry(&self, at: DVec3) -> bool
 das_ground::Shell::is_dug | fn is_dug(&self, at: DVec3) -> bool
+das_ground::Shell::is_untouched | fn is_untouched(&self) -> bool
 das_ground::Shell::matter_at | fn matter_at(&self, at: DVec3) -> u16
 das_ground::Shell::nearest_grown | fn nearest_grown(&self, at: DVec3, reach: f32) -> Option<Grown>
 das_ground::Shell::nearest_that | fn nearest_that(&self, at: DVec3, reach: f32, suits: impl Fn(&Grown) -> bool) -> Option<Grown>
 das_ground::Shell::new | fn new(recipe: Recipe) -> Self
 das_ground::Shell::of | fn of(field: Field) -> Self
+das_ground::Shell::open_surface | fn open_surface(&self, at: DVec3) -> DVec3
 das_ground::Shell::pool_corner | fn pool_corner(&self, (face, x, y): (u8, i32, i32), level: f32) -> DVec3
 das_ground::Shell::pool_level | fn pool_level(&self, column: (u8, i32, i32, i16)) -> Option<f32>
 das_ground::Shell::pools | fn pools(&self) -> impl Iterator<Item = ((u8, i32, i32, i16), DVec3, f32)>
@@ -1160,15 +1162,20 @@ das_net::websocket::MOST_BYTES | const MOST_BYTES: usize
 das_net::websocket::accept_key | fn accept_key(key: &str) -> String
 das_net::websocket::read | fn read(stream: &mut (impl Read + Write)) -> io::Result<Option<Vec<u8>>>
 das_net::websocket::write | fn write(stream: &mut impl Write, bytes: &[u8]) -> io::Result<()>
+das_paths::Answer | enum Answer { Nothing, Later, Way(Way) }
+das_paths::Asks | struct Asks<'a> { pub place: Entity, pub from: DVec3, pub to: DVec3, pub near: f32, pub legs: &'a Legs, pub old: &'a [DVec3], pub put_off: u32 }
+das_paths::Finds | trait Finds: Sync
+das_paths::Finds::find | fn find(&self, world: &World, asks: &Asks) -> Answer
 das_paths::Floors | struct Floors { }
 das_paths::Floors::count | fn count(&self, place: Entity) -> usize
 das_paths::Floors::drawn | fn drawn(&self, survey: &Survey, place: Entity, wide: usize) -> String
 das_paths::Floors::find | fn find(&self, place: Entity, from: DVec3, to: DVec3, near: f32, traveller: Traveller) -> Option<Way>
+das_paths::Floors::knows | fn knows(&self, place: Entity) -> bool
 das_paths::Floors::nearest | fn nearest(&self, place: Entity, at: DVec3) -> Option<DVec3>
 das_paths::Floors::sights | fn sights(&self, survey: &Survey, world: &World, place: Entity, apart: f32) -> Vec<Sight>
 das_paths::Floors::survey | fn survey(&self, place: Entity, starts: &[DVec3], traveller: Traveller) -> Option<Survey>
 das_paths::Floors::walk | fn walk(&self, survey: &Survey, place: Entity, start: usize, to: DVec3) -> Option<f32>
-das_paths::Goal | struct Goal { at: DVec3, planned_for: DVec3, near: f32, next: u32, planned: u32, wants: u32, best: f32, stuck: f32, done: bool, reached: bool, cut_off: bool }
+das_paths::Goal | struct Goal { at: DVec3, planned_for: DVec3, near: f32, next: u32, planned: u32, wants: u32, best: f32, stuck: f32, done: bool, reached: bool, cut_off: bool, put_off: u32 }
 das_paths::Patch | struct Patch { pub at: DVec3, pub square_metres: f32, pub open: bool }
 das_paths::Sight | struct Sight { pub at: DVec3, pub longest: f32, pub way: Vec3, pub usual: f32 }
 das_paths::Survey | struct Survey { pub square_metres: f32, pub cut_off: Vec<Patch>, pub traps: Vec<Patch> }
@@ -1182,6 +1189,7 @@ das_paths::go | fn go(world: &mut World, who: Entity, at: DVec3, near: f32)
 das_paths::look_at | fn look_at(wish: &mut Wish, eyes: &Spot, spot: &Spot, walker: &Walker, at: DVec3, most: f32)
 das_paths::make_way | fn make_way(world: &World, wishes: &mut [(Entity, Wish)])
 das_paths::plan | fn plan(world: &mut World)
+das_paths::plan_with | fn plan_with(world: &mut World, others: &dyn Finds)
 das_paths::register | fn register(world: &mut World)
 das_paths::stop | fn stop(world: &mut World, who: Entity)
 das_physics::Collider | struct Collider: nearby { size: Vec3, middle: Vec3, form: u32, layers: u32 }
@@ -1346,6 +1354,7 @@ das_render::NoCard | struct NoCard { pub skins: usize, pub meshes: u32, pub mirr
 das_render::Pack | struct Pack(Rc<RefCell<Inside>>)
 das_render::Pack::ask | fn ask(&self, name: &str)
 das_render::Pack::ask_all | fn ask_all(&self)
+das_render::Pack::has_waiting | fn has_waiting(&self) -> bool
 das_render::Pack::is_whole | fn is_whole(&self) -> bool
 das_render::Pack::kind | fn kind(&self, name: &str) -> Option<CopyKind>
 das_render::Pack::mesh | fn mesh(&self, name: &str, far: f32) -> Option<MeshId>
@@ -1670,6 +1679,11 @@ das_stories::said | fn said<'a>(world: &World, story: &'a Story, who: Entity) ->
 das_stories::start | fn start(world: &mut World, story: &Story, who: Entity, number: u16) -> Result<(), Why>
 das_stories::stop | fn stop(world: &mut World, who: Entity)
 das_stories::tell | fn tell(world: &mut World, story: &Story, who: Entity, what: &str, times: u32) -> Vec<News>
+das_treks::AHEAD | const AHEAD: f64
+das_treks::Heights | struct Heights { }
+das_treks::find | fn find(world: &World, asks: &Asks) -> Option<Way>
+das_treks::plan | fn plan(world: &mut World)
+das_treks::register | fn register(world: &mut World)
 das_try::Play | struct Play<V: View, R: Rules<Game = V::Game>> { pub host: Host<R>, pub seats: Vec<Seat<V>>, pub delay: u32 }
 das_try::Play::join | fn join(&mut self)
 das_try::Play::new | fn new(players: usize) -> Self

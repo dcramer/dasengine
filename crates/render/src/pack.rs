@@ -258,6 +258,11 @@ impl Pack {
         Ok(())
     }
 
+    /// Whether something has arrived that is not on the graphics card yet.
+    pub fn has_waiting(&self) -> bool {
+        !self.0.borrow().waiting.is_empty()
+    }
+
     /// Hands one part of what has arrived and was asked for to the graphics card, so that a large one never holds up a picture for
     /// long. Returns whether there was any.
     pub fn take_one(&self, card: &mut impl Card) -> Result<bool, String> {

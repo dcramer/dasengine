@@ -658,11 +658,13 @@ name = "das_residents"
 version = "0.0.0"
 dependencies = [
  "das_entity",
+ "das_ground",
  "das_math",
  "das_movement",
  "das_paths",
  "das_physics",
  "das_place",
+ "das_treks",
 ]
 
 [[package]]
@@ -750,6 +752,19 @@ name = "das_stories"
 version = "0.0.0"
 dependencies = [
  "das_entity",
+]
+
+[[package]]
+name = "das_treks"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_ground",
+ "das_math",
+ "das_movement",
+ "das_paths",
+ "das_physics",
+ "das_place",
 ]
 
 [[package]]
@@ -912,6 +927,7 @@ dependencies = [
  "das_scenes",
  "das_server",
  "das_stories",
+ "das_treks",
  "das_weather",
  "farreach_shared",
 ]

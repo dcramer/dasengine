@@ -1,4 +1,4 @@
-use crate::{Floors, LEVEL, Traveller};
+use crate::{Floors, LEVEL, Traveller, Way};
 use das_entity::{Entity, World, ask_few, component};
 use das_math::{DVec3, Quat, Vec3, atan2};
 use das_movement::{Legs, Walker, Wish};
@@ -8,8 +8,12 @@ use das_place::Spot;
 const PLAN_EVERY: u32 = 120;
 /// Ways that are found in one tick. With 500 bots about 10 are needed.
 const MOST_PLANS: usize = 24;
+/// How many of them are in places without a map. Such a question costs more. With 500 walkers about 5 are needed.
+const MOST_ELSEWHERE: usize = 8;
 /// Whoever waits for so many ticks finds the way alone.
 const FORGOTTEN: u32 = 30;
+/// Whoever cannot get there asks again only after so many ticks. Such a question takes longest, because it looks everywhere.
+const HOPELESS: u32 = PLAN_EVERY * 5;
 /// Without getting closer for this many seconds, it is stuck.
 const STUCK: f32 = 1.0;
 
@@ -35,7 +39,8 @@ component! {
         /// There is no way there. It goes as close as it can, and tries again now and then.
         cut_off: bool = false,
         spare: bool = false,
-        spare_2: u32 = 0,
+        /// How often the question for a way was put off after it was looked at.
+        put_off: u32 = 0,
     }
 
     /// A corner on the way. A list that belongs to who walks.
@@ -55,7 +60,7 @@ pub fn go(world: &mut World, who: Entity, at: DVec3, near: f32) {
     };
     let mut new = *goal;
     let same = goal.planned_for.distance(at) < (left * 0.25).max(1.0);
-    let tries_again = goal.done && !goal.reached && tick > goal.planned + PLAN_EVERY;
+    let tries_again = goal.done && !goal.reached && tick > goal.planned + HOPELESS;
     if !same || tries_again {
         // It goes on along the old way until there is a new one, or a crowd that chases somebody would stand still.
         (new.planned_for, new.done, new.reached) = (at, false, false);
@@ -76,9 +81,53 @@ pub fn stop(world: &mut World, who: Entity) {
     }
 }
 
+/// What somebody wants to know who looks for a way.
+#[derive(Clone, Copy, Debug)]
+pub struct Asks<'a> {
+    pub place: Entity,
+    pub from: DVec3,
+    pub to: DVec3,
+    /// Near enough, in metres.
+    pub near: f32,
+    pub legs: &'a Legs,
+    /// What is left of the last way, if it went to about the same point.
+    pub old: &'a [DVec3],
+    /// How often this question was put off so far. See [`Answer::Later`].
+    pub put_off: u32,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Answer {
+    /// This place is not its business.
+    Nothing,
+    /// It needs more work than one tick has room for. It is asked again in the next one. When that is may depend only on
+    /// the question and the world, never on what was found out for others before.
+    Later,
+    Way(Way),
+}
+
+/// Something else that finds ways, where there is no [`Walkable`](crate::Walkable), such as over natural land. See
+/// [`plan_with`].
+pub trait Finds: Sync {
+    fn find(&self, world: &World, asks: &Asks) -> Answer;
+}
+
+struct Nobody;
+
+impl Finds for Nobody {
+    fn find(&self, _: &World, _: &Asks) -> Answer {
+        Answer::Nothing
+    }
+}
+
 /// Finds a way for everyone who needs one. Call it once in every tick, before anyone [`follow`]s. The questions go to
 /// several cores, and in a rush the last ones wait for a tick or two.
 pub fn plan(world: &mut World) {
+    plan_with(world, &Nobody);
+}
+
+/// The same with somebody who knows the way where no map does.
+pub fn plan_with(world: &mut World, others: &dyn Finds) {
     let tick = world.tick;
     let mut due: Vec<(u32, Entity)> = Vec::new();
     for (who, goal) in world.view::<&Goal>().filter(|(_, goal)| !goal.done) {
@@ -86,30 +135,60 @@ pub fn plan(world: &mut World) {
         let turn = who.to_bits() as u32 % PLAN_EVERY == tick % PLAN_EVERY;
         if goal.wants > 0 {
             due.push((goal.wants, who));
-        } else if turn && tick > goal.planned + PLAN_EVERY / 2 {
+        } else if turn && tick > goal.planned + if goal.cut_off { HOPELESS } else { PLAN_EVERY } / 2 {
             due.push((tick, who));
         }
     }
     // Whoever waits longest comes first.
     due.sort_unstable();
     #[cfg(not(fault = "a_rush_stops_the_world"))]
-    due.truncate(MOST_PLANS);
-    plan_for(world, &due.into_iter().map(|(_, who)| who).collect::<Vec<_>>());
+    {
+        let floors = world.derived::<Floors>();
+        let mut elsewhere = 0;
+        due.retain(|(_, who)| {
+            let mapped = world.get::<Spot>(*who).is_some_and(|spot| floors.knows(spot.place));
+            elsewhere += usize::from(!mapped);
+            mapped || elsewhere <= MOST_ELSEWHERE
+        });
+        due.truncate(MOST_PLANS);
+    }
+    plan_for(world, &due.into_iter().map(|(_, who)| who).collect::<Vec<_>>(), others);
 }
 
-fn plan_for(world: &mut World, all: &[Entity]) {
+fn plan_for(world: &mut World, all: &[Entity], others: &dyn Finds) {
     if all.is_empty() {
         return;
     }
     let floors = world.derived::<Floors>();
-    let ways = ask_few(all, |who| {
-        let (goal, spot) = (world.get::<Goal>(*who)?, world.get::<Spot>(*who)?);
-        let climbs = world.get::<Legs>(*who)?.clings;
-        floors.find(spot.place, spot.at, goal.at, goal.near, Traveller { climbs })
-    });
     let tick = world.tick;
-    for (who, way) in all.iter().zip(ways) {
-        let (way, arrives) = way.map_or((Vec::new(), false), |way| (way.corners, way.arrives));
+    let answers = ask_few(all, |who| {
+        let (Some(goal), Some(spot), Some(legs)) =
+            (world.get::<Goal>(*who), world.get::<Spot>(*who), world.get::<Legs>(*who))
+        else {
+            return Answer::Nothing;
+        };
+        if floors.knows(spot.place) {
+            let way = floors.find(spot.place, spot.at, goal.at, goal.near, Traveller { climbs: legs.clings });
+            return way.map_or(Answer::Nothing, Answer::Way);
+        }
+        let old: Vec<DVec3> =
+            world.list::<Waypoint>(*who).iter().skip(goal.next as usize).map(|step| step.at).collect();
+        let (from, to, near) = (spot.at, goal.at, goal.near);
+        let put_off = goal.put_off;
+        others.find(world, &Asks { place: spot.place, from, to, near, legs, old: &old, put_off })
+    });
+    for (who, answer) in all.iter().zip(answers) {
+        let (way, arrives) = match answer {
+            Answer::Nothing => (Vec::new(), false),
+            Answer::Way(way) => (way.corners, way.arrives),
+            Answer::Later => {
+                if let Some(mut goal) = world.get_mut::<Goal>(*who) {
+                    goal.wants = if goal.wants == 0 { tick.max(1) } else { goal.wants };
+                    goal.put_off += 1;
+                }
+                continue;
+            }
+        };
         world.note(*who, "way", || {
             let at = world.get::<Goal>(*who).map_or(DVec3::ZERO, |goal| goal.at).narrow();
             match (way.is_empty(), arrives) {
@@ -123,7 +202,7 @@ fn plan_for(world: &mut World, all: &[Entity]) {
         });
         if let Some(mut goal) = world.get_mut::<Goal>(*who) {
             (goal.done, goal.cut_off) = (way.is_empty(), !arrives);
-            (goal.next, goal.planned, goal.wants) = (0, tick, 0);
+            (goal.next, goal.planned, goal.wants, goal.put_off) = (0, tick, 0, 0);
             (goal.best, goal.stuck, goal.planned_for) = (f32::MAX, 0.0, goal.at);
         }
         let way: Vec<Waypoint> = way.into_iter().map(|at| Waypoint { at }).collect();
@@ -136,18 +215,21 @@ fn plan_for(world: &mut World, all: &[Entity]) {
 pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
     let mut goal = *world.get::<Goal>(who)?;
     let spot = *world.get::<Spot>(who)?;
+    // On a planet everyone has a way up of their own.
+    let mapped = world.derived_before::<Floors>().is_some_and(|floors| floors.knows(spot.place));
+    let up = if mapped { Vec3::Y } else { spot.turn.up() };
     let arrived = |at: DVec3, near: f32| {
         let apart = (at - spot.at).narrow();
-        apart.along_plane(Vec3::Y).length() <= near && apart.y.abs() < LEVEL
+        apart.along_plane(up).length() <= near && apart.dot(up).abs() < LEVEL
     };
     if goal.done && !goal.reached {
         return None;
     }
     goal.reached = arrived(goal.at, goal.near);
     goal.done = goal.reached;
-    if !goal.done && goal.wants > 0 && world.tick > goal.wants + FORGOTTEN {
+    if mapped && !goal.done && goal.wants > 0 && world.tick > goal.wants + FORGOTTEN {
         // Nobody calls `plan`. It works like this too, only slower.
-        plan_for(world, &[who]);
+        plan_for(world, &[who], &Nobody);
         goal = *world.get::<Goal>(who)?;
     }
     if !goal.done && world.list::<Waypoint>(who).is_empty() {
@@ -171,7 +253,8 @@ pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
             goal.stuck += seconds;
         }
         let jump = goal.stuck > STUCK;
-        if goal.stuck > STUCK * 2.0 {
+        let asks_again = !goal.cut_off || world.tick > goal.planned + HOPELESS;
+        if goal.stuck > STUCK * 2.0 && asks_again {
             world.note(who, "way", || {
                 "got no further for two seconds, so it looks for another way".to_owned()
             });

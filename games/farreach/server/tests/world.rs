@@ -6,7 +6,7 @@ use das_game::new_world;
 use das_machines::{Machine, Machines, Part, prepare};
 use das_math::{DVec3, Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
-use das_residents::Doing;
+use das_residents::{Doing, Resident};
 use das_server::{Host, link};
 use farreach_server::{FarreachRules, skiff, station};
 use farreach_shared::{
@@ -60,10 +60,12 @@ fn nothing_moves_until_somebody_does() {
     (0..60).for_each(|_| host.step());
     // By entity: the order of a view changes when something gets a component.
     let spots = |world: &World| -> std::collections::BTreeMap<Entity, Spot> {
-        // The crew has work to do, and so do the works.
+        // The crew and the rangers have work to do, and so do the works.
         let carried: Vec<Entity> = world.view::<&das_machines::Arm>().map(|(_, arm)| arm.head).collect();
         let still = world.view::<&Spot>();
-        let still = still.filter(|(who, _)| !world.has::<Crew>(*who) && !carried.contains(who));
+        let still = still.filter(|(who, _)| {
+            !world.has::<Crew>(*who) && !world.has::<Resident>(*who) && !carried.contains(who)
+        });
         still.map(|(who, spot)| (who, *spot)).collect()
     };
     let before = spots(&host.world);
@@ -236,6 +238,48 @@ fn the_crew_gets_to_its_posts() {
     println!("at a post for {:.0}% of the day: {done:?}", share * 100.0);
     assert!(["stores", "lookout", "bench", "rest"].iter().all(|name| done.contains(*name)), "{done:?}");
     assert!(share > 0.6, "{share}");
+}
+
+/// They walk over open land with a day of their own, upright and never in the water.
+#[test]
+fn rangers_get_from_lookout_to_lookout() {
+    let mut host = Host::<FarreachRules>::new();
+    let on_land = |world: &World, who: Entity| {
+        world.get::<Spot>(who).is_some_and(|spot| world.has::<das_ground::Land>(spot.place))
+    };
+    let all: Vec<Entity> =
+        host.world.view::<&Resident>().map(|(who, _)| who).filter(|who| on_land(&host.world, *who)).collect();
+    assert_eq!(all.len(), 2);
+    // Somebody watches one of them all the time, so that they really walk.
+    let spot = *host.world.get::<Spot>(all[0]).unwrap();
+    let watcher = host.world.spawn((spot, Pilot::default()));
+    let mut posts = std::collections::BTreeSet::new();
+    let (mut there, mut times) = (0, 0);
+    for tick in 0..13 * 60 * 60 {
+        host.step();
+        let spot = *host.world.get::<Spot>(all[0]).unwrap();
+        host.world.insert(watcher, spot);
+        if tick % 60 != 0 {
+            continue;
+        }
+        for who in &all {
+            let (world, spot) = (&host.world, host.world.get::<Spot>(*who).unwrap());
+            let up = das_place::up_at(world, spot.place, spot.at).unwrap();
+            assert!(spot.turn.up().dot(up) > 0.98, "{who} leans over");
+            assert!(das_physics::water_over(world, spot.place, spot.at).unwrap_or(0.0) < 1.2, "{who} swims");
+            let doing = world.get_or_default::<Doing>(*who);
+            posts.extend((doing.kind > 0).then_some((*who, doing.post)));
+            (there, times) = (there + usize::from(doing.kind > 0), times + 1);
+        }
+    }
+    println!(
+        "at a lookout for {:.0}% of the day, {} times somewhere new",
+        there as f32 / times as f32 * 100.0,
+        posts.len()
+    );
+    for who in &all {
+        assert!(posts.iter().filter(|(ranger, _)| ranger == who).count() >= 2, "{posts:?}");
+    }
 }
 
 /// The works beside the station run by themselves, and nothing comes off.

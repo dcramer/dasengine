@@ -9,6 +9,12 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- What arrives while people play, such as new ground and finer models, is taken in only as fast as each picture leaves time for. For that `das_client::browser::Helpers::deliver` takes an allowance, and `das_client::browser::take_one` is now `take_some`. `das_client::play` calls both. Nothing to do, unless you wrote your own.
+- What falls, pushes or bounces inside something with a `Mass`, such as a crate in a ship, now pushes it the other way. For what lies still nothing changes.
+- Water no longer fills a cave whose only way in is from below: the air in it is shut in and holds the water back, less the deeper it is. Dig a shaft to let it out. Whoever swims into such a cave can breathe there.
+- `das_treks` is new: ways over natural land, also around planets. Call `das_treks::plan` where you called `das_paths::plan`, and people find their way on land too. Without it, nothing changes.
+- `das_paths::Goal` has `put_off` in place of `spare_2`. Nothing to do, unless you wrote out all its fields.
+- `das_paths` has `plan_with`, `Finds`, `Asks` and `Answer`, for games with their own kind of ways. Whoever cannot get to their `Goal` now asks again after 10 seconds, not after 2. If yours should try sooner, call `stop` and then `go`.
 - Land with a `Mass` meets walls, loose things and other land by itself, as an asteroid should. Before, it flew through all of them. Land without a `Mass`, such as every planet so far, is as before. Nothing to do.
 - `das_calls` is new: set phrases and marks that players give each other. Nothing to do.
 - `das_ears::Ears::steady` is for sounds that go on, and costs far less than `heard` in every picture. Use it wherever you call `page.keep_playing` with a sound that has a place.

@@ -233,3 +233,66 @@ fn a_heavy_land_stops_at_a_wall() {
     assert!(at(other) - at(land) > 39.5, "{} and {}", at(land), at(other));
     assert!((70.0..89.5).contains(&at(other)), "{}", at(other));
 }
+
+/// A mountain of 100 t that floats in empty space and pulls at what is near, and a thing of 10 t in it.
+fn a_mountain_with_a_thing(at: DVec3, pull: f32) -> (World, Entity, Entity) {
+    let (mut world, space) = world(0.0);
+    world.insert(space, Place::default());
+    let inside = Inside {
+        low: Vec3::new(-40.0, -40.0, -40.0),
+        high: Vec3::new(40.0, 40.0, 40.0),
+        loose: true,
+        ..Inside::default()
+    };
+    let round = |kilograms: f32, size: f32| Mass {
+        kilograms,
+        inertia: Vec3::new(1.0, 1.0, 1.0) * (kilograms * size * size * 0.4),
+        drag: 0.0,
+        ..Mass::default()
+    };
+    let turn = Quat::around(Vec3::new(0.6, 0.0, 0.8), 0.7);
+    let place = Place { gravity: Vec3::new(0.0, -pull, 0.0), ..Place::default() };
+    let spot = Spot { at: DVec3::new(300.0, 40.0, -7.0), place: space, turn };
+    let land = world.spawn((spot, place, inside, round(1e5, 20.0)));
+    let collider = Collider { form: form::BALL, size: Vec3::new(2.0, 2.0, 2.0), ..Collider::default() };
+    let thing = world.spawn((
+        Spot { at, place: land, ..Spot::default() },
+        collider,
+        round(1e4, 1.0),
+        Driven::default(),
+    ));
+    world.set_derived(Grounds(BTreeMap::from([(land, Arc::new(Globe) as Arc<dyn Ground>)])));
+    (world, land, thing)
+}
+
+#[test]
+fn whoever_pushes_a_mountain_from_its_ground_moves_it() {
+    // It stands on the ground and pushes down on it, with 20 kN on 110 t.
+    let (mut world, land, thing) = a_mountain_with_a_thing(DVec3::Y * 21.0, 0.0);
+    world.insert(thing, Driven { force: Vec3::new(0.0, -2e4, 0.0), ..Driven::default() });
+    let (from, turn) = (world.get::<Spot>(land).unwrap().at, world.get::<Spot>(land).unwrap().turn);
+    ticks(&mut world, 600);
+    let moved = (world.get::<Spot>(land).unwrap().at - from).narrow();
+    let should = turn.turn(Vec3::new(0.0, -2e4 / 1.1e5 * 0.5 * 100.0, 0.0));
+    println!("it moved {moved:?}, and should have {should:?}");
+    assert!(moved.distance(should) < should.length() * 0.03, "{moved:?}, not {should:?}");
+}
+
+#[test]
+fn what_falls_on_a_mountain_does_not_drive_it_through_space() {
+    let (mut world, land, thing) = a_mountain_with_a_thing(DVec3::Y * 24.0, 4.0);
+    let from = world.get::<Spot>(land).unwrap().at;
+    let mut fastest = 0.0_f32;
+    let mut far = 0.0_f64;
+    for _ in 0..900 {
+        ticks(&mut world, 1);
+        fastest = fastest.max(world.get::<Place>(land).unwrap().velocity.length());
+        far = far.max((world.get::<Spot>(land).unwrap().at - from).length());
+    }
+    // It comes 3 m closer from both sides, the light one eleven times as much, and then both are at rest.
+    let end = world.get::<Place>(land).unwrap().velocity.length();
+    println!("fastest {fastest} m/s, {far} m, and {end} m/s in the end");
+    assert!(fastest > 0.3, "it comes to meet it: {fastest}");
+    assert!((far - 3.0 / 11.0).abs() < 0.03 && end < 0.01, "{far} m, and {end} m/s in the end");
+    assert!(world.get::<Spot>(thing).unwrap().at.length() < 21.1);
+}

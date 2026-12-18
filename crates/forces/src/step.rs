@@ -11,7 +11,7 @@ use das_math::{DVec3, Quat, Vec3};
 use das_physics::{
     Collider, Form, Grounds, Placed, SKIN, Solid as PartSolid, Space, What, form, layer, sweep,
 };
-use das_place::{Place, Spot, gravity_at};
+use das_place::{Place, Spot, between, gravity_at};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Slower than this, in metres a second, counts as still.
@@ -88,6 +88,8 @@ struct Mover {
     /// Where it balances.
     middle: DVec3,
     solid: usize,
+    /// How it would move now if only its own engines and the wind acted on it, and nothing of the place it is in.
+    alone: (Vec3, Vec3),
     /// Which others it hangs together with.
     group: usize,
 }
@@ -326,6 +328,7 @@ impl Run<'_> {
         let middle = spot.at + spot.turn.turn(mass.middle).wide();
         let small = self.seconds / STEPS as f32;
         let gravity = gravity_at(world, spot.place, middle) * mass.weight;
+        let alone = (moving.velocity + pushed * self.seconds, moving.spin);
         #[cfg(not(fault = "ships_sink"))]
         if let Some(lift) =
             crate::float::lift(world, who, &spot, &mass, gravity_at(world, spot.place, middle), middle)
@@ -344,7 +347,7 @@ impl Run<'_> {
         let index = self.movers.len();
         self.known.insert(who, index);
         let (solid, group, is_place) = (self.solids.len() - 1, index, place.is_some());
-        self.movers.push(Mover { who, spot, mass, moving, is_place, middle, solid, group });
+        self.movers.push(Mover { who, spot, mass, moving, is_place, middle, solid, alone, group });
         Some(index)
     }
 
@@ -591,6 +594,7 @@ impl Run<'_> {
         for (index, sleeps) in sleeps.into_iter().enumerate() {
             self.settle(index, sleeps, tick);
         }
+        self.push_back();
         let on_joints: BTreeSet<Entity> =
             held.iter().flat_map(|joint| [joint.settings.a, joint.settings.b]).collect();
         for mover in &self.movers {
@@ -649,6 +653,61 @@ impl Run<'_> {
             .collect();
         for joint in gone {
             self.world.despawn(joint);
+        }
+    }
+
+    /// Whatever pulls, holds or stops something in a ship or on a flying mountain is pushed the other way itself. For what
+    /// lies there, its pull and its floor cancel out.
+    fn push_back(&mut self) {
+        if self.guesses || cfg!(fault = "nobody_moves_what_they_stand_on") {
+            return;
+        }
+        // For each: the push, how it turns, and how much hangs on it.
+        let mut all: BTreeMap<Entity, (Vec3, Vec3, f32)> = BTreeMap::new();
+        for mover in &self.movers {
+            let mut around = mover.spot.place;
+            while !around.is_none() && !self.world.has::<Mass>(around) {
+                around = self.world.get::<Spot>(around).map_or(Entity::NONE, |spot| spot.place);
+            }
+            let Some((spot, mass)) = self.world.get::<Spot>(around).zip(self.world.get::<Mass>(around))
+            else {
+                continue;
+            };
+            let solid = &self.solids[mover.solid];
+            let kilograms = mover.mass.kilograms;
+            let push = (mover.alone.0 - solid.velocity) * kilograms;
+            let turns = if mover.mass.upright {
+                Vec3::ZERO
+            } else {
+                solid.loose.inverse().of(mover.alone.1 - solid.spin)
+            };
+            if !(push.is_finite() && turns.is_finite()) {
+                continue;
+            }
+            let frame = between(self.world, mover.spot.place, spot.place);
+            let middle = spot.at + spot.turn.turn(balance(self.world, around, mass)).wide();
+            let arm = (frame.point(mover.middle) - middle).narrow();
+            let push = frame.direction(push);
+            let sum = all.entry(around).or_default();
+            sum.0 += push;
+            sum.1 += arm.cross(push) + frame.direction(turns);
+            sum.2 += kilograms;
+        }
+        for (around, (push, turns, inside)) in all {
+            let Some((spot, mass)) =
+                self.world.get::<Spot>(around).copied().zip(self.world.get::<Mass>(around).copied())
+            else {
+                continue;
+            };
+            // What is inside comes along, so it has to be moved too.
+            let share = mass.kilograms / (mass.kilograms + inside);
+            let faster = push.length() * share / mass.kilograms;
+            // What lies on something is held by it, and does not wake up from a loose crate.
+            let lies = self.world.get::<Moving>(around).is_some_and(Moving::is_asleep)
+                && !self.world.list::<Grip>(around).is_empty();
+            if faster > if lies { STILL } else { 1e-6 } {
+                crate::push::push_and_turn(self.world, around, &spot, &mass, push * share, turns * share);
+            }
         }
     }
 

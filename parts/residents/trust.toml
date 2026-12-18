@@ -9,7 +9,7 @@ latest = "all 24 of 24 through a whole day, seen and unseen (test)"
 
 [promises]
 repeatable = ["the_same_town_lives_the_same_day"]
-correct = ["everyone_is_where_their_routine_says", "nobody_shares_a_post_and_owners_keep_theirs", "whoever_was_called_away_goes_back"]
+correct = ["everyone_is_where_their_routine_says", "nobody_shares_a_post_and_owners_keep_theirs", "whoever_was_called_away_goes_back", "someone_unseen_stands_upright_all_around_a_planet"]
 survives_bad_input = ["a_post_that_goes_or_cannot_be_reached_is_left_for_another"]
 explains_itself = ["mistakes_in_the_text_are_explained", "a_post_that_goes_or_cannot_be_reached_is_left_for_another"]
 budget = []

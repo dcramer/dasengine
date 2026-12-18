@@ -6,6 +6,7 @@ mod deck;
 pub mod fires;
 mod keeper;
 mod orders;
+mod rangers;
 mod ships;
 mod stars;
 pub mod works;
@@ -247,6 +248,9 @@ fn planet(world: &mut World, space: Entity, what: &Globe, light: Surroundings) -
             let at = land.first_surface(ground + DVec3::new(x, 0.0, z));
             crate_at(world, planet, at + DVec3::new(0.0, f64::from(size) / 2.0 + 0.1, 0.0), size);
         }
+        if what.weather.is_some() {
+            rangers::settle(world, planet, ground);
+        }
     }
     planet
 }
@@ -334,6 +338,7 @@ impl Rules for FarreachRules {
 
     fn start(world: &mut World) {
         das_paths::register(world);
+        das_treks::register(world);
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
             let kind = world.spawn((kind.part_kind(number), Everywhere {}));
             if let Some(arm) = kinds::arm_kind(number) {

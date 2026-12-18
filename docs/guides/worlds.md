@@ -257,7 +257,8 @@ routine 2 fitter spread 15
 4. In every tick, find ways, let everyone live, and walk. You say what hour it is:
 
 ```rust games/farreach/server/src/crew.rs
-das_paths::plan(world);
+// On the station from floor to floor, and on a planet over the land.
+das_treks::plan(world);
 let mut wishes = live(world, &ROUTINES, Now { hours, people: &people, near: NEAR }, seconds);
 das_paths::make_way(world, &mut wishes);
 walk_all(world, &wishes, seconds);
@@ -266,6 +267,20 @@ walk_all(world, &wishes, seconds);
 `make_way` lets people walk around each other. It works for any list of wishes, as for the crowd in `games/square`.
 
 The browser reads `Doing` to show what somebody is busy with. Where no player is near, people still get everywhere in time, but do not walk step by step. If somebody has to do something else, such as talk or flee, call `call_away`. `cargo das look why e45` says where they are going, and what is in their way.
+
+## Ways over open land
+
+`das_treks` finds the way over land with a recipe: around cliffs, lakes, trunks, ships and what people dig, on a plain or halfway around a planet.
+
+1. Register it on the server with `das_treks::register(world)`.
+2. In every tick, call `das_treks::plan(world)` in place of `das_paths::plan(world)`. It does both, so the same people can walk through a building and over a planet.
+3. `go`, `follow` and `stop` of `das_paths` stay as they are. So do routines: see `games/farreach/server/src/rangers.rs`, where two rangers walk from hilltop to hilltop.
+
+What somebody can do comes from their `Legs`: how steep they climb, how high they jump, whether they swim or cling. Swimming counts five times as long as walking.
+
+- A long way over land that nobody asked about before is found over several ticks. Until then `follow` gives nothing to do.
+- Only the next 30 m are exact. Trunks and buildings further away are not known yet, so a way through a wall of ships is only given up when somebody stands before it.
+- Caves are not known: a way leads over the open ground.
 
 ## Animals in the browser
 
@@ -332,7 +347,7 @@ Give a place both a recipe and a `Mass` with an `inertia`. Then it flies and tur
 - Lakes and seas always stand as high as the recipe says, also below a dam that keeps a river from them. A river that runs into another one does not change that one. A lake is round with an uneven shore.
 - Behind a dam the water is about three metres wider on each side for each metre that it rose. The land hides what is too much, so in a very wide valley the edge can be seen. Where it runs over or around a dam, no water is drawn on the dam itself.
 - What people dig below the level of the sea stays dry until water finds a way in. Caves that the recipe makes are full of sea below its level: lay those that should be dry higher. The sea is only left out of the 64 nearest holes that go through its level, up to 600 m away.
-- Water runs into caves and tunnels down to 120 m below the open ground, through every gap of at least 25 cm. It does not push air away: a hall whose only way in is from below fills up all the same.
-- An asteroid that can be dug feels what hits it from outside. A ship that is inside its `Inside` box counts as standing on it, so it does not push it.
+- Water runs into caves and tunnels down to 120 m below the open ground, through every gap of at least 25 cm. Air that has no way out holds it back, and gives way as air does: 10 m under the surface half of it is left. It does not bubble out through water.
+- An asteroid that can be dug feels what hits it from outside, and what lands on it or pushes against it from inside its `Inside` box. A ship can so push an asteroid away.
 - Land is at least 100 m across.
 - One world runs in one server program.

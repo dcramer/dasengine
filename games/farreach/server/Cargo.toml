@@ -29,6 +29,7 @@ das_rooms.workspace = true
 das_scenes.workspace = true
 das_stories.workspace = true
 farreach_shared = { path = "../shared" }
+das_treks.workspace = true
 das_weather.workspace = true
 
 [lints]

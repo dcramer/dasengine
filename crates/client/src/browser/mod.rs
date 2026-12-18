@@ -14,7 +14,11 @@ mod sound;
 pub use helpers::help;
 pub use page_thread::page;
 
-use crate::{Controls, Keys, Models, Page, Session, View, scene};
+use crate::{
+    Controls, Keys, Models, Page, Session, View,
+    allowance::{Allowance, Pace},
+    scene,
+};
 use das_net::Key;
 use das_render::{Detail, Gpu, KeepUp, Pack, Renderer};
 use helpers::Helpers;
@@ -146,6 +150,7 @@ struct Player<V: View> {
     view: V,
     page: Page,
     helpers: Helpers,
+    pace: Pace,
     packs: Vec<Pack>,
     /// What the page knows of these already.
     told: (bool, [f32; 4], bool),
@@ -190,6 +195,7 @@ pub fn render_thread<V: View>() {
         view: V::default(),
         page: Page::default(),
         helpers: Helpers::default(),
+        pace: Pace::default(),
         packs: Vec::new(),
         told: (false, [-1.0; 4], false),
         session: Session::new(),
@@ -521,6 +527,7 @@ impl<V: View> Player<V> {
             return;
         }
         let start = now();
+        let period = self.pace.picture(start * 1000.0);
         self.hear_server(start);
         if self.session.outdated {
             // Once. The page itself knows whether that has helped before.
@@ -577,8 +584,10 @@ impl<V: View> Player<V> {
                 screen.renderer.draw(&scene, &target);
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);
-                self.helpers.deliver(&mut screen.renderer, &mut self.view);
-                packs::take_one(&self.packs, &mut screen.renderer);
+                let loading = self.first.load(Relaxed) == 0;
+                let mut allowance = Allowance::after_picture(start * 1000.0, now() * 1000.0, period, loading);
+                self.helpers.deliver(&mut screen.renderer, &mut self.view, &mut allowance);
+                packs::take_some(&self.packs, &mut screen.renderer, &mut allowance);
                 self.helpers.take_unshaped(&mut screen.renderer);
                 let queue = &screen.renderer.gpu().queue;
                 queue.present(picture);

@@ -34,7 +34,7 @@ use das_entity::{Entity, World, component};
 use das_math::{DVec3, Quat, Random, atan2};
 use das_movement::{Legs, Walker, Wish, eyes};
 use das_paths::{Goal, Waypoint, follow, go, look_at, stop};
-use das_place::{Spot, seen_from};
+use das_place::{Spot, seen_from, up_at};
 use std::collections::BTreeSet;
 
 /// Everyone thinks every this many ticks, and goes on so often if nobody is near.
@@ -346,6 +346,12 @@ fn glide(world: &mut World, who: Entity, seconds: f32) {
     goal.reached = way_there.along_plane(up).length() <= goal.near.max(1.0) && way_there.dot(up).abs() < 1.0;
     goal.done = goal.reached;
     goal.next = goal.next.min(way.len() as u32 - 1);
+    // On a planet, up is another way further on.
+    if let Some(up) = up_at(world, spot.place, spot.at)
+        && !cfg!(fault = "they_lean_over_on_a_planet")
+    {
+        spot.turn = (Quat::between(spot.turn.up(), up) * spot.turn).normalized();
+    }
     let ahead = spot.turn.inverse().turn((spot.at - before).narrow());
     if ahead.x * ahead.x + ahead.z * ahead.z > 1e-4 {
         spot.turn = (spot.turn * Quat::around(das_math::Vec3::Y, atan2(-ahead.x, -ahead.z))).normalized();

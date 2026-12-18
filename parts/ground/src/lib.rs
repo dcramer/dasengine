@@ -220,6 +220,7 @@ pub fn register(world: &mut World) {
     world.register_list::<Pool>();
     world.register_list::<Dam>();
     world.register_list::<flood::Run>();
+    world.register_list::<flood::Trapped>();
     world.register::<flood::Looked>();
     world.register_derived::<flood::Floods>();
     world.register::<NextStroke>();

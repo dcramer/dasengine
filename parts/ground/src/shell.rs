@@ -218,6 +218,11 @@ impl Shell {
         })
     }
 
+    /// Whether nobody has dug, filled or felled anything on this land yet.
+    pub fn is_untouched(&self) -> bool {
+        self.strokes.regions.values().all(|held| held.strokes.is_empty())
+    }
+
     /// Every stroke on this land, in no order that matters.
     pub(crate) fn all_strokes(&self) -> impl Iterator<Item = &Stroke3> {
         self.strokes.regions.values().flat_map(|held| &held.strokes)
@@ -511,6 +516,16 @@ impl Shell {
     /// The point on the ground that is straight above or below another one, before anyone dug.
     pub fn first_surface(&self, at: DVec3) -> DVec3 {
         at - self.field.grid.up(at).wide() * f64::from(self.above_first(at))
+    }
+
+    /// The same after everybody dug and filled: where rain from above would fall.
+    pub fn open_surface(&self, at: DVec3) -> DVec3 {
+        let up = self.field.grid.up(at);
+        let first = self.first_surface(at);
+        let height =
+            if self.field.grid.radius > 0.0 { first.length() - self.field.grid.radius } else { first.y };
+        let zero = first - up.wide() * height;
+        zero + up.wide() * f64::from(open_ground(self, zero, up))
     }
 
     /// What the ground is made of at a point. See [`Matter::number`](crate::Matter).

@@ -1,0 +1,19 @@
+[package]
+name = "das_treks"
+description = "Finds the way over natural land, on plains and around whole planets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_ground.workspace = true
+das_math.workspace = true
+das_movement.workspace = true
+das_paths.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

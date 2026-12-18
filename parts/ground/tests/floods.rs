@@ -200,7 +200,7 @@ fn tunnel(world: &mut World, place: Entity) -> DVec3 {
 }
 
 #[test]
-fn water_runs_into_a_cave_and_fills_it() {
+fn water_runs_into_a_cave_and_squeezes_its_air() {
     let (mut world, place) = world(PLAIN);
     let middle = tunnel(&mut world, place);
     prepare(&mut world);
@@ -217,11 +217,36 @@ fn water_runs_into_a_cave_and_fills_it() {
     println!("it comes after {seconds} s");
     assert!(soon.0 > 0.05 && soon.1 < 0.0, "it has air at first: {soon:?}");
     run(&mut world, 240);
+    // How much of the cave and the tunnel is open, and how much of that has air.
+    let ground = shell(&world, place);
+    let (mut all_room, mut air, mut top) = (0, 0, f64::MIN);
+    for i in 0..60 * 24 * 32 {
+        let (x, y, z) = (i % 60, i / 60 % 24, i / 60 / 24);
+        let at = middle + DVec3::new(f64::from(x) - 53.0, f64::from(y) - 8.0, f64::from(z) - 16.0) * 0.5;
+        let at = at + DVec3::X * 2.0;
+        if ground.distance(at).0 > 0.0 && ground.above_first(at) < -0.4 {
+            let dry = ground.water_over(at).is_none_or(|over| over < 0.0);
+            (all_room, air) = (all_room + 1, air + i32::from(dry));
+            let inside = (at.x - middle.x).abs() < 2.0;
+            top = if dry || !inside { top } else { top.max(at.y) };
+        }
+    }
+    // Boyle: half the room for twice the pressure. Outside it is as much as under 10.3 m of water.
+    let head = f64::from(shore(&ground).0) - (top + 0.25);
+    let squeezed = f64::from(air) / f64::from(all_room);
+    println!("{:.0}% of the room has air under {head:.1} m of water", squeezed * 100.0);
+    assert!((squeezed - 10.3 / (10.3 + head)).abs() < 0.12, "{squeezed} under {head} m");
+    assert!(over(&world, -3.0) > 0.0 && over(&world, 3.0) < 0.0, "there is air under its roof");
+    assert!(all(&world).iter().all(|pool| pool.floor != 0 || pool.deep < 6.0));
+    // A shaft lets the air out, and then it is full.
+    for y in 3..9 {
+        dig(&mut world, place, middle + DVec3::new(2.5, f64::from(y), 0.0), 0.9).unwrap();
+    }
+    run(&mut world, 240);
     assert!(over(&world, 3.0) > 0.0 && over(&world, -3.0) > 5.0, "it is full: {:?}", over(&world, 3.0));
     // Nobody on the plain above gets wet.
-    let plain = shell(&world, place).first_surface(middle);
+    let plain = shell(&world, place).first_surface(middle - DVec3::X * 6.0);
     assert!(shell(&world, place).water_over(plain).is_none_or(|over| over <= 0.0));
-    assert!(all(&world).iter().all(|pool| pool.floor != 0 || pool.deep < 6.0));
     println!("{} columns", all(&world).len());
     let before = all(&world);
     run(&mut world, 60);
@@ -306,6 +331,15 @@ fn a_cave_below_the_sea_is_dry_until_the_sea_runs_in() {
     while far < 34.0 {
         dig(&mut world, place, middle + way * far + DVec3::Y * (far * 0.13), 1.5).unwrap();
         far += 0.8;
+    }
+    run(&mut world, 200);
+    let now = over(&world, middle);
+    assert!(
+        now > 0.1 && now < 2.5,
+        "air is left under its roof, and the water stands {now} m over its middle"
+    );
+    for y in 2..9 {
+        dig(&mut world, place, middle + DVec3::Y * f64::from(y), 1.2).unwrap();
     }
     run(&mut world, 200);
     let now = over(&world, middle);

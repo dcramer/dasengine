@@ -19,7 +19,7 @@ pub use survey::{Patch, Sight, Survey};
 
 /// Metres. Two points on one floor are never further apart in height than this.
 pub(crate) const LEVEL: f32 = 1.3;
-pub use follow::{Goal, Waypoint, follow, go, look_at, plan, stop};
+pub use follow::{Answer, Asks, Finds, Goal, Waypoint, follow, go, look_at, plan, plan_with, stop};
 
 use das_entity::{World, component};
 use das_math::Vec3;

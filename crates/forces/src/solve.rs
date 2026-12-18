@@ -30,7 +30,7 @@ impl Rows {
     }
 
     /// For a symmetric matrix. Zero if there is none.
-    fn inverse(&self) -> Self {
+    pub fn inverse(&self) -> Self {
         let (x, y, z) = (self.1.cross(self.2), self.2.cross(self.0), self.0.cross(self.1));
         let whole = self.0.dot(x);
         if whole.abs() > 1e-30 {

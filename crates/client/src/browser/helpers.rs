@@ -1,8 +1,12 @@
 //! Threads that make meshes while the game is running: the fine version of every model when it starts, and whatever
 //! the game orders later, such as new ground.
 
-use super::{Fallible, SOUND, failed, listen, scope, tell_page};
-use crate::{View, page::Take};
+use super::{Fallible, SOUND, failed, listen, now, scope, tell_page};
+use crate::{
+    View,
+    allowance::{Allowance, Line, Urgent},
+    page::Take,
+};
 use das_model::{Model, layers::Materials};
 use das_render::{Level, MeshId, Packed, RayShape, Renderer, Unshaped};
 use das_sound::{Clips, Sound};
@@ -13,10 +17,6 @@ use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, Worker, WorkerOptions, W
 
 /// More helpers than this only wait for each other.
 const MOST: usize = 4;
-/// Meshes that go to the graphics card after one picture, so that none of them waits for long.
-const AT_ONCE: usize = 3;
-/// The same for what is no mesh, which takes much less time.
-const FACTS_AT_ONCE: usize = 16;
 
 /// Runs in a helper: a model as text or an order as bytes in, a packed mesh out.
 pub fn help<V: View>() {
@@ -100,7 +100,7 @@ enum Work {
 
 #[derive(Default)]
 struct Desk {
-    waiting: VecDeque<(u32, Work)>,
+    waiting: Line<(u32, Work)>,
     /// The game's own materials, as text.
     materials: String,
     /// Sounds that wait for the recordings in them, and then those.
@@ -117,7 +117,7 @@ impl Desk {
     fn hand_out(&mut self) {
         while !self.waiting.is_empty() {
             let Some(worker) = self.idle.pop() else { return };
-            let Some((id, work)) = self.waiting.pop_front() else { return };
+            let Some((id, work)) = self.waiting.pop() else { return };
             let what = match work {
                 Work::Sound(Take { text, name, take, clips, .. }) => {
                     let order = Array::of4(&id.into(), &(&*text).into(), &name.into(), &(take as u32).into());
@@ -163,17 +163,15 @@ impl Helpers {
         cores: usize,
     ) -> Fallible<Self> {
         let desk = Rc::new(RefCell::new(Desk::default()));
-        desk.borrow_mut().waiting = models.into_iter().map(|(id, text)| (id.0, Work::Model(text))).collect();
+        for (id, text) in models {
+            desk.borrow_mut().waiting.push(Urgent::Better, (id.0, Work::Model(text)));
+        }
         let (late, sounds): (Vec<Take>, Vec<Take>) =
             sounds.into_iter().partition(|take| !take.clips.is_empty());
-        for take in sounds.into_iter().rev() {
-            let (first, work) = (take.take == 0, (take.number as u32, Work::Sound(take)));
+        for take in sounds {
             // The first takes are made before all else: a menu clicks at once.
-            if first {
-                desk.borrow_mut().waiting.push_front(work);
-            } else {
-                desk.borrow_mut().waiting.push_back(work);
-            }
+            let urgent = if take.take == 0 { Urgent::Now } else { Urgent::Someday };
+            desk.borrow_mut().waiting.push(urgent, (take.number as u32, Work::Sound(take)));
         }
         desk.borrow_mut().materials = materials.to_owned();
         if let Some(name) = clips.filter(|_| !late.is_empty()) {
@@ -183,7 +181,9 @@ impl Helpers {
                 let mut desk = desk.borrow_mut();
                 desk.clips = clips;
                 let late = std::mem::take(&mut desk.late);
-                desk.waiting.extend(late.into_iter().map(|take| (take.number as u32, Work::Sound(take))));
+                for take in late {
+                    desk.waiting.push(Urgent::Better, (take.number as u32, Work::Sound(take)));
+                }
                 desk.hand_out();
             });
         }
@@ -225,7 +225,9 @@ impl Helpers {
     pub fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>) {
         if !orders.is_empty() {
             let mut desk = self.desk.borrow_mut();
-            desk.waiting.extend(orders.drain(..).map(|(id, bytes)| (id.0, Work::Order(bytes))));
+            for (id, bytes) in orders.drain(..) {
+                desk.waiting.push(Urgent::Missing, (id.0, Work::Order(bytes)));
+            }
             desk.hand_out();
         }
     }
@@ -235,24 +237,28 @@ impl Helpers {
         let unshaped = renderer.take_unshaped();
         if !unshaped.is_empty() {
             let mut desk = self.desk.borrow_mut();
-            desk.waiting.extend(unshaped.into_iter().map(|one| (one.id.0, Work::Shape(one))));
+            for one in unshaped {
+                desk.waiting.push(Urgent::Better, (one.id.0, Work::Shape(one)));
+            }
             desk.hand_out();
         }
     }
 
-    /// Hands over what is finished, but only a little after each picture.
-    pub fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V) {
+    /// Hands over what is finished, as much as is allowed after this picture.
+    pub fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V, allowance: &mut Allowance) {
         for (id, version, shape) in self.desk.borrow_mut().shapes.drain(..) {
             renderer.shape(id, version, shape);
         }
-        let (mut meshes, mut facts) = (0, 0);
-        while meshes < AT_ONCE && facts < FACTS_AT_ONCE {
+        loop {
+            let size =
+                |(_, packed, _): &(MeshId, Packed, RayShape)| packed.points.len() + packed.order.len() * 4;
+            let Some(size) = self.desk.borrow().finished.front().map(size) else { return };
+            if !allowance.allows(now() * 1000.0, size) {
+                return;
+            }
             let Some((id, packed, shape)) = self.desk.borrow_mut().finished.pop_front() else { return };
             if packed.facts.is_empty() {
                 renderer.replace_shaped(id, &packed, shape);
-                meshes += 1;
-            } else {
-                facts += 1;
             }
             view.made(id, &packed);
         }
