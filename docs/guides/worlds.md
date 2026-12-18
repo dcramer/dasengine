@@ -131,8 +131,9 @@ world.insert(ship, Steering { ahead, right, brake, turned, front: bow.forward() 
 1. Give the `PartKind` entity of a wheel a `WheelKind` as well, and the form `HOLLOW`. `wheel_kind` in `games/farreach/shared/src/kinds.rs` has numbers that work on rough ground.
 2. Each tick, a driver sets `Steering` on the machine. On both sides, so that the car answers at once. Without it the brakes are on, and a parked car stays where it is, also on a slope.
 3. Give wheels that turn a `steers`. Those behind the others steer the other way round by themselves.
-4. Call `MachineView::roll` before `show`. The wheels hang on their springs and roll. `wheels_of` says how fast each one goes and what it stands on, for sounds and dust.
-5. If it falls over: more `steady`, or build it lower and wider. If it is slow: more `power` for its top speed, more `force` for hills.
+4. Call `MachineView::roll` before `show`. The wheels hang on their springs and roll. `wheels_of` says how fast each one goes and what it stands on, for sounds.
+5. Keep a `Trails` for tracks and dust: `follow` it with `MachineView::wheels`, say which ground is soft and in which colour, and `show` it. `roll` in `games/farreach/client/src/effects.rs` does that.
+6. If it falls over: more `steady`, or build it lower and wider. If it is slow: more `power` for its top speed, more `force` for hills.
 
 ### Birds that can be hunted
 

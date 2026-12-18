@@ -280,6 +280,7 @@ impl View for FarreachView {
             let ships: Vec<_> = ships.collect();
             looks.machines(world, &machines, &ships, now, scene);
             looks::arms(world, &ships, scene);
+            self.effects.roll(world, looks.wheels(), &self.ground, now);
             self.effects.engines(world, &machines, &ships, eye.turn, scene, page, now);
         }
         if let Some(lands) = world.derived_before::<Lands>() {

@@ -3,8 +3,10 @@
 use crate::looks::{CELL, throttle};
 use das_client::{Burst, Bursts, Heard, Page};
 use das_entity::{Entity, World};
-use das_machine_view::Shards;
-use das_machines::Machines;
+use das_ground::Lands;
+use das_ground_view::{GroundView, surface};
+use das_machine_view::{Shards, Trails};
+use das_machines::{Machines, Wheel};
 use das_math::{Quat, Random, Vec3};
 use das_place::{Spot, seen_from};
 use das_render::{Light, Puff, PuffKind, Scene};
@@ -40,6 +42,7 @@ pub struct Effects {
     booms: Vec<Explosion>,
     dust: Vec<Dust>,
     shards: Shards,
+    trails: Trails,
     bursts: Bursts,
     count: u64,
 }
@@ -89,6 +92,17 @@ impl Effects {
         }
     }
 
+    /// Tracks and dust behind everything that rolls over soft ground.
+    pub fn roll(&mut self, world: &World, wheels: &[(Entity, Wheel)], ground: &GroundView, now: f64) {
+        let Some(lands) = world.derived_before::<Lands>() else { return };
+        let soft = |on: Entity, spot: &Spot| {
+            let below = spot.at - (spot.turn.up() * 0.15).wide();
+            let look = ground.look_of(on, lands.of(on)?.matter_at(below));
+            (look.surface != surface::ROCK).then_some(look.color)
+        };
+        self.trails.follow(world, wheels, soft, now);
+    }
+
     /// Shards of a part. They fly away from the explosion that broke it, or in all directions.
     pub fn wreck(&mut self, world: &World, spot: Spot, wreck: &Wreck, now: f64) {
         let Some(kind) = kinds::kind(wreck.kind as u16) else { return };
@@ -106,6 +120,7 @@ impl Effects {
     pub fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene) {
         self.shards.show(world, eye, now, scene);
         self.bursts.show(world, eye, scene);
+        self.trails.show(world, eye, now, scene);
         self.show_dust(world, eye, now, scene);
         self.booms.retain(|boom| now - boom.start < f64::from(BOOM));
         for boom in &self.booms {

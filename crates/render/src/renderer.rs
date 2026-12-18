@@ -2966,7 +2966,9 @@ fn pack_marks(scene: &Scene) -> Vec<f32> {
         }
         let way = mark.way.direction_or(Vec3::Y);
         let up = scene.sky.up.direction_or(Vec3::Y);
-        let top = if way.dot(up).abs() > 0.95 { ahead } else { up };
+        let usual = if way.dot(up).abs() > 0.95 { ahead } else { up };
+        let own = mark.top.length() > 1e-6 && !cfg!(fault = "tracks_turn_with_the_eye");
+        let top = if own { mark.top.direction_or(usual) } else { usual };
         let side = Quat::around(way, mark.turn).turn(top.cross(way).direction_or(Vec3::X));
         out.extend([mark.at.x, mark.at.y, mark.at.z, wide, way.x, way.y, way.z, high]);
         out.extend([side.x, side.y, side.z, deep, mark.color.x, mark.color.y, mark.color.z, mark.alpha]);

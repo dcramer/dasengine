@@ -186,6 +186,7 @@ fn blacken(all: &[(f32, Vec3, Seen)], tick: f64, seconds: f32, up: Vec3, scene: 
             size: [1.0 + 0.3 * own; 2],
             deep: 0.9,
             turn: own * TAU,
+            top: Vec3::ZERO,
             color: Vec3::new(0.018, 0.016, 0.014),
             alpha: 0.9 * black,
             glow: 0.0,

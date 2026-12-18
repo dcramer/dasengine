@@ -4,11 +4,15 @@
 //! by part. From further away each block is one mesh, made of a few plain boxes in the colours of its parts.
 
 mod shards;
+mod trails;
 
 pub use shards::Shards;
+pub use trails::Trails;
 
 use das_entity::{Entity, World};
-use das_machines::{Block, Built, HOLLOW, Machine, Machines, Part, PartKind, SIDE, WheelKind, wheels_of};
+use das_machines::{
+    Block, Built, HOLLOW, Machine, Machines, Part, PartKind, SIDE, Wheel, WheelKind, wheels_of,
+};
 use das_math::{Quat, Vec3, mixed};
 use das_model::{Mesh, MeshPoint};
 use das_physics::form;
@@ -102,6 +106,8 @@ pub struct MachineView {
     /// has rolled, in radians.
     rolling: BTreeSet<u16>,
     wheels: BTreeMap<(Entity, u32), (Vec3, Quat, f32)>,
+    /// The same wheels as the last [`roll`](Self::roll) found them.
+    found: Vec<(Entity, Wheel)>,
     rolled_at: f64,
     /// Doors: which way they go aside, along their own axes, and how far each is open now, from 0 to 1.
     slides: BTreeMap<u16, Vec3>,
@@ -153,6 +159,7 @@ impl MachineView {
             self.rolling = kinds;
             self.blocks.values_mut().for_each(|baked| baked.mark = !baked.mark);
         }
+        self.found.clear();
         if self.rolling.is_empty() {
             return;
         }
@@ -163,8 +170,14 @@ impl MachineView {
                 let before = old.remove(&key).map_or(0.0, |(.., rolled)| rolled);
                 let rolled = before + wheel.speed * seconds / wheel.kind.radius.max(0.05);
                 self.wheels.insert(key, (wheel.at, wheel.turn, rolled % std::f32::consts::TAU));
+                self.found.push((machine, wheel));
             }
         }
+    }
+
+    /// All wheels at the last [`roll`](Self::roll), and whose they are. For [`Trails`], and for sounds.
+    pub fn wheels(&self) -> &[(Entity, Wheel)] {
+        &self.found
     }
 
     fn move_doors(&mut self, world: &World, seconds: f32) {

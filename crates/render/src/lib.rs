@@ -435,6 +435,9 @@ pub struct Mark {
     pub deep: f32,
     /// Around `way`. At 0 its top is up, or on a floor its top is ahead.
     pub turn: f32,
+    /// Where its top points instead, from the eye. For what has a direction of its own, such as tracks on a floor. None if
+    /// it is zero.
+    pub top: Vec3,
     pub color: Vec3,
     /// How much it hides, from 0 to 1.
     pub alpha: f32,
@@ -454,6 +457,7 @@ impl Default for Mark {
             size: [0.1, 0.1],
             deep: 0.1,
             turn: 0.0,
+            top: Vec3::ZERO,
             color: Vec3::new(0.05, 0.05, 0.05),
             alpha: 0.9,
             glow: 0.0,

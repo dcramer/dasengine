@@ -92,11 +92,12 @@ fn stamp(kind: i32, p: vec2f, seed: f32) -> vec4f {
             return vec4f(runs * (1.0 - smoothstep(0.6, 1.0, abs(p.x))) * smoothstep(0.15, 0.7, thin + 0.25 * long), 0.0, 0.7, 1.0);
         }
         case TRACK: {
-            // Treads that point ahead.
+            // Treads that point ahead, in a bed. They go on in the next one.
             let bar = fract(p.y * 3.0 + abs(p.x) * 0.9);
             let pressed = smoothstep(0.08, 0.2, bar) * (1.0 - smoothstep(0.5, 0.62, bar)) * (1.0 - smoothstep(0.75, 0.95, abs(p.x)));
             let worn = smoothstep(0.2, 0.5, wobble(p * 3.0 + seed, seed));
-            return vec4f(pressed * worn * (1.0 - smoothstep(0.9, 1.0, abs(p.y))), -pressed * 0.05, 0.95, 1.0);
+            let bed = 0.32 * (1.0 - smoothstep(0.8, 1.0, abs(p.x)));
+            return vec4f(max(pressed * worn, bed), -pressed * 0.05 - bed * 0.05, 0.95, 1.0);
         }
         case STRIPES, ARROW, RING, CROSS: {
             var there = 1.0;

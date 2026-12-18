@@ -13,6 +13,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - Art scripts have `lay`: lapels, pockets and labels that follow what they lie on. Nothing to do.
 - `cargo das new <name> like=valley` begins a game in a green world. Nothing to do.
 - A game behind another tab keeps its player in the world, stands still, draws nothing and is silent. Before, its connection ended after about 20 seconds. Nothing to do.
+- `das_machine_view::Trails`: tracks and dust behind wheels on soft ground. `MachineView::wheels` has all wheels of the last picture. Nothing to do.
+- `das_render::Mark` has `top`, for marks that point somewhere, such as tracks on a floor. If you write out every field of a `Mark`, add `top: Vec3::ZERO`.
 - `cargo das browser` has the step `away 30`, which puts another tab in front, and `?socket=1` in the address plays without WebTransport. Nothing to do.
 
 ## 2026-12-17

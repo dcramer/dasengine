@@ -3,8 +3,10 @@
 use das_asset::{Contents, Outline, POINT_BYTES, Packed};
 use das_entity::{Entity, World};
 use das_forces::Driven;
-use das_machine_view::{MachineView, PartLook, Shards, plain_part};
-use das_machines::{HOLLOW, Machine, Machines, Part, PartKind, WheelKind, found, prepare, register, remove};
+use das_machine_view::{MachineView, PartLook, Shards, Trails, plain_part};
+use das_machines::{
+    HOLLOW, Machine, Machines, Part, PartKind, Wheel, WheelKind, found, prepare, register, remove,
+};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_model::MeshPoint;
 use das_place::{Place, Spot};
@@ -320,4 +322,56 @@ fn wheels_roll_and_are_never_part_of_a_block() {
     assert!((top.z + das_math::sin(0.4)).abs() < 1e-3, "{top:?}");
     // Far away it is still apart from the mesh of its block.
     wheel(&mut view, 1.3, 100.0);
+}
+
+#[test]
+fn wheels_leave_one_track_without_gaps_and_only_on_soft_ground() {
+    let mut world = world();
+    let land = world.spawn((Spot::default(), Place::default()));
+    let car = world.spawn(Spot { place: land, ..Spot::default() });
+    let kind = WheelKind::default();
+    // It runs on the ground a metre to the right, and the car goes to the right as well as ahead, as on ice.
+    let at = Vec3::new(1.0, kind.radius, 0.0);
+    let wheel = Wheel { part: 1, kind, at, turn: Quat::NONE, speed: 9.0, on: land };
+    let mut trails = Trails::default();
+    let eye = Spot { at: DVec3::new(0.0, 2.0, 0.0), place: land, ..Spot::default() };
+    let tracks = |trails: &mut Trails, world: &World, now: f64| {
+        let mut scene = Scene::empty(Eye { turn: Quat::NONE, field_of_view: 1.0, at: DVec3::ZERO });
+        trails.show(world, &eye, now, &mut scene);
+        scene
+    };
+    let way = Vec3::new(0.6, 0.0, -0.8);
+    let hard_from = 12.0;
+    for i in 0..=200 {
+        let far = i as f32 * 0.1;
+        world.get_mut::<Spot>(car).unwrap().at = (way * far).wide();
+        let soft = |on: Entity, _: &Spot| (on == land && far < hard_from).then_some(Vec3::new(0.4, 0.3, 0.2));
+        trails.follow(&world, &[(car, wheel)], soft, f64::from(i) / 60.0);
+    }
+    let scene = tracks(&mut trails, &world, 3.4);
+    assert!(!scene.puffs.is_empty(), "it was fast enough for dust");
+    let marks = scene.marks;
+    let long: f32 = marks.iter().map(|mark| mark.size[1] * 2.0).sum();
+    assert!((long - hard_from).abs() < 0.7, "{long} m of tracks on {hard_from} m of soft ground");
+    for pair in marks.windows(2) {
+        let (end, start) =
+            (pair[0].at + pair[0].top * pair[0].size[1], pair[1].at - pair[1].top * pair[1].size[1]);
+        assert!(end.distance(start) < 0.01, "a gap from {end:?} to {start:?}");
+    }
+    let first = marks[0];
+    assert!(first.top.dot(way) > 0.999 && first.way.dot(Vec3::Y) > 0.999, "{first:?}");
+    assert!((first.at.x - 1.0).abs() < 0.4 && (first.at.y + 2.0).abs() < 1e-3, "{first:?}");
+    // Whoever is put somewhere else did not drive there, and one in the air touches nothing.
+    let before = trails.len();
+    let soft = |_: Entity, _: &Spot| Some(Vec3::X);
+    world.get_mut::<Spot>(car).unwrap().at = DVec3::new(0.0, 0.0, 40.0);
+    trails.follow(&world, &[(car, wheel)], soft, 4.0);
+    world.get_mut::<Spot>(car).unwrap().at = DVec3::new(0.0, 0.0, 41.0);
+    trails.follow(&world, &[(car, Wheel { on: Entity::NONE, ..wheel })], soft, 4.1);
+    assert_eq!(trails.len(), before);
+    // They do not stay for ever, nor longer than what they are on.
+    assert!(tracks(&mut trails, &world, 60.0).puffs.is_empty());
+    world.despawn(land);
+    tracks(&mut trails, &world, 61.0);
+    assert!(trails.is_empty());
 }

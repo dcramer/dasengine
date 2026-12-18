@@ -95,3 +95,26 @@ fn a_hole_has_a_lit_and_a_dark_side() {
     println!("right to left: {from_left:.2} with the sun on the left, {from_right:.2} with it on the right");
     assert!(from_left > from_right * 1.3, "the hole is flat: {from_left} and {from_right}");
 }
+
+#[test]
+fn a_mark_can_point_where_it_wants() {
+    let mut renderer = renderer();
+    let clean = renderer.draw_picture(&wall(Vec::new()), 8).unwrap();
+    let mut wide = |top: Vec3| {
+        let arrow = Mark {
+            kind: MarkKind::Arrow,
+            at: Vec3::new(-0.4, -0.12, -2.0),
+            way: Vec3::Z,
+            top,
+            size: [0.3, 0.3],
+            alpha: 1.0,
+            seed: 1.0,
+            ..Mark::default()
+        };
+        dark(&renderer.draw_picture(&wall(vec![arrow]), 8).unwrap(), &clean).len()
+    };
+    let (usual, up, aside) = (wide(Vec3::ZERO), wide(Vec3::Y), wide(Vec3::X));
+    println!("across the arrow {usual} pixels, {up} upwards and {aside} to the right");
+    assert_eq!(usual, up, "without a wish it points up on a wall");
+    assert!(aside.abs_diff(up) > 6);
+}

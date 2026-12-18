@@ -1107,6 +1107,10 @@ fn a_rover_drives_over_the_ground_and_its_driver_guesses_right() {
         now.worst
     );
     assert!(gone > 25.0 && speed > 7.0);
+    let scene = game.seats[0].scene.as_ref().expect("there is a picture");
+    let tracks: Vec<_> = scene.marks.iter().filter(|mark| mark.kind == das_render::MarkKind::Track).collect();
+    println!("{} tracks and {} puffs, the first {:?}", tracks.len(), scene.puffs.len(), tracks.first());
+    assert!(tracks.len() > 100 && scene.puffs.len() > 20, "soft ground shows where it went");
     assert!(wrong * 10 <= checked, "{now:?}");
     // It stops where it is when they get off, and they stand beside the helm.
     game.seats[0].hold(&[]);

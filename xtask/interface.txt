@@ -738,12 +738,18 @@ das_machine_view::MachineView::new | fn new(first: u32) -> Self
 das_machine_view::MachineView::roll | fn roll(&mut self, world: &World, now: f64)
 das_machine_view::MachineView::show | fn show(&mut self, machines: &Machines, seen: impl Iterator<Item = (Entity, Vec3, Quat)>, glow: &dyn Fn(Entity, &Part) -> f32, scene: &mut Scene)
 das_machine_view::MachineView::slide | fn slide(&mut self, kind: u16, way: Vec3)
+das_machine_view::MachineView::wheels | fn wheels(&self) -> &[(Entity, Wheel)]
 das_machine_view::PartLook | struct PartLook { pub mesh: MeshId, pub color: Vec3, pub roughness: f32, pub metal: f32, pub painted: bool, pub glass: Option<MeshId>, pub worn: Option<(Pack, String)> }
 das_machine_view::Shards | struct Shards { }
 das_machine_view::Shards::add | fn add(&mut self, (spot, speed): (Spot, Vec3), size: Vec3, color: Vec3, from: Option<DVec3>, force: f32, now: f64)
 das_machine_view::Shards::is_empty | fn is_empty(&self) -> bool
 das_machine_view::Shards::len | fn len(&self) -> usize
 das_machine_view::Shards::show | fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene)
+das_machine_view::Trails | struct Trails { }
+das_machine_view::Trails::follow | fn follow(&mut self, world: &World, wheels: &[(Entity, Wheel)], soft: impl Fn(Entity, &Spot) -> Option<Vec3>, now: f64)
+das_machine_view::Trails::is_empty | fn is_empty(&self) -> bool
+das_machine_view::Trails::len | fn len(&self) -> usize
+das_machine_view::Trails::show | fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene)
 das_machine_view::plain_part | fn plain_part(size: Vec3, kind: u32, paint: MeshPoint) -> Mesh
 das_machines::Air | struct Air: nearby { density: f32, ground: f32, thins: f32, wind: Vec3 }
 das_machines::Arm | struct Arm: nearby { head: Entity, joint: Entity, goal: f32, moves: u32, low: f32, high: f32, speed: f32 }
@@ -1300,7 +1306,7 @@ das_render::Look::put_on | fn put_on(&mut self, look: &Self)
 das_render::Look::read | fn read(text: &str) -> Result<Vec<(String, Self)>, String>
 das_render::Look::wear | fn wear(&mut self, name: &str)
 das_render::MOST_SPECKS | const MOST_SPECKS: u32
-das_render::Mark | struct Mark { pub kind: MarkKind, pub at: Vec3, pub way: Vec3, pub size: [f32; 2], pub deep: f32, pub turn: f32, pub color: Vec3, pub alpha: f32, pub glow: f32, pub roughness: Option<f32>, pub seed: f32 }
+das_render::Mark | struct Mark { pub kind: MarkKind, pub at: Vec3, pub way: Vec3, pub size: [f32; 2], pub deep: f32, pub turn: f32, pub top: Vec3, pub color: Vec3, pub alpha: f32, pub glow: f32, pub roughness: Option<f32>, pub seed: f32 }
 das_render::MarkKind | enum MarkKind { Hole, Soot, Wet, Crack, Leak, Track, Stripes, Arrow, Ring, Cross, Burnt }
 das_render::MeshId | struct MeshId(pub u32)
 das_render::MeshId::made | fn made(number: u32) -> Self

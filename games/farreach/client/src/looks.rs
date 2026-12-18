@@ -4,7 +4,7 @@ use das_client::{Loaded, Models};
 use das_entity::{Entity, World};
 use das_forces::{Driven, joint};
 use das_machine_view::{MachineView, PartLook, plain_part};
-use das_machines::{Arm, Machine, Machines, Part, Steering, wheels_of};
+use das_machines::{Arm, Machine, Machines, Part, Steering, Wheel, wheels_of};
 use das_math::{Quat, Vec3};
 use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Item, MeshId, Pack, Scene};
@@ -174,6 +174,11 @@ impl Looks {
 
     pub fn mesh(&self, kind: u16) -> MeshId {
         self.near[usize::from(kind).saturating_sub(1).min(self.near.len() - 1)]
+    }
+
+    /// All wheels of the last picture.
+    pub fn wheels(&self) -> &[(Entity, Wheel)] {
+        self.view.wheels()
     }
 
     pub fn machines(
