@@ -276,6 +276,13 @@ impl Growing {
         Self { buffer: buffer(device, label, size, usage), label }
     }
 
+    /// Makes room for so many bytes that the graphics card writes itself.
+    pub fn room(&mut self, gpu: &crate::Gpu, size: u64) {
+        if size > self.buffer.size() {
+            self.buffer = buffer(&gpu.device, self.label, size.next_power_of_two(), self.buffer.usage());
+        }
+    }
+
     /// Says whether it had to be made anew, so that groups that hold it must be too.
     pub fn write<T: Plain>(&mut self, gpu: &crate::Gpu, list: &[T]) -> bool {
         let data = bytes(list);

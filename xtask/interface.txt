@@ -1378,6 +1378,7 @@ das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
 das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
 das_render::Renderer::add_skins | fn add_skins(&mut self, count: usize) -> Result<u8, String>
 das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail)
+das_render::Renderer::count_hidden | fn count_hidden(&self) -> [[u32; 2]; 2]
 das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
 das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
 das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
@@ -1394,6 +1395,7 @@ das_render::Renderer::set_materials | fn set_materials(&mut self, materials: &la
 das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
 das_render::Renderer::shape | fn shape(&mut self, id: MeshId, version: u32, shape: RayShape)
 das_render::Renderer::shape_elsewhere | fn shape_elsewhere(&mut self)
+das_render::Renderer::skip_hidden | fn skip_hidden(&mut self, skips: bool)
 das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshaped>
 das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
 das_render::Renderer::triangles | fn triangles(&self) -> u64

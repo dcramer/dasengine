@@ -99,6 +99,8 @@ pub(crate) struct CopyRun {
     pub mesh: MeshId,
     pub first: u32,
     pub count: u32,
+    /// Nothing of a copy of size 1 is further from its foot.
+    pub reach: f32,
 }
 
 /// Everything a step of the picture can see: all points for which `way.dot(at) + shift > -reach * wide` holds for each of
@@ -174,6 +176,9 @@ pub(crate) struct Sight<'a> {
     pub knows: &'a dyn Fn(MeshId) -> bool,
 }
 
+/// A mesh, how far any kind that uses it reaches, and its copies.
+type Chosen = (MeshId, f32, Vec<Packed>);
+
 /// The meshes of one kind that are there. Lists share their kinds, so this is found once for many lists.
 struct Level {
     /// Where the mesh is among all that this step draws.
@@ -182,7 +187,7 @@ struct Level {
     until: f32,
 }
 
-fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<(MeshId, Vec<Packed>)>) -> Vec<Level> {
+fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<Chosen>) -> Vec<Level> {
     let mut there: Vec<(MeshId, f32)> = Vec::new();
     if sight.map.is_some() && !kind.casts {
         return Vec::new();
@@ -199,10 +204,11 @@ fn levels_of(kind: &CopyKind, sight: &Sight, meshes: &mut Vec<(MeshId, Vec<Packe
         // Nobody counts the leaves of a shadow.
         let shown = if sight.map.is_some() { (index + 1).min(there.len() - 1) } else { index };
         let id = there[shown].0;
-        let mesh = meshes.iter().position(|(known, _)| *known == id).unwrap_or_else(|| {
-            meshes.push((id, Vec::new()));
+        let mesh = meshes.iter().position(|(known, ..)| *known == id).unwrap_or_else(|| {
+            meshes.push((id, 0.0, Vec::new()));
             meshes.len() - 1
         });
+        meshes[mesh].1 = meshes[mesh].1.max(kind.reach);
         levels.push(Level { mesh, until: until * until });
     }
     levels
@@ -294,7 +300,7 @@ pub(crate) fn rough_blocks(copies: &Copies) -> impl Iterator<Item = Block> {
 /// Most copies are too far away to be seen, so that is asked first, and nothing is turned: the eye is moved into each
 /// list instead.
 pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut Vec<Packed>) -> Vec<CopyRun> {
-    let mut meshes: Vec<(MeshId, Vec<Packed>)> = Vec::new();
+    let mut meshes: Vec<Chosen> = Vec::new();
     let mut known: Vec<(*const Vec<CopyKind>, Vec<Vec<Level>>)> = Vec::new();
     for (index, copies) in all.iter().enumerate() {
         let widest = copies.kinds.iter().map(|kind| kind.reach).fold(0.0, f32::max);
@@ -332,7 +338,7 @@ pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut 
             let [a, b, c, d] = copy.turn.map(|part| u32::from(part as u16));
             let [red, green, blue] = copy.tint.map(u32::from);
             let sways = (copies.kinds[kind].sways.clamp(0.0, 1.0) * 255.0) as u32;
-            meshes[level.mesh].1.push([
+            meshes[level.mesh].2.push([
                 copy.at.x.to_bits(),
                 copy.at.y.to_bits(),
                 copy.at.z.to_bits(),
@@ -344,10 +350,10 @@ pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut 
             ]);
         }
     }
-    meshes.sort_by_key(|(mesh, _)| *mesh);
+    meshes.sort_by_key(|(mesh, ..)| *mesh);
     let mut runs = Vec::with_capacity(meshes.len());
-    for (mesh, copies) in meshes.into_iter().filter(|(_, copies)| !copies.is_empty()) {
-        runs.push(CopyRun { mesh, first: long.len() as u32, count: copies.len() as u32 });
+    for (mesh, reach, copies) in meshes.into_iter().filter(|(.., copies)| !copies.is_empty()) {
+        runs.push(CopyRun { mesh, first: long.len() as u32, count: copies.len() as u32, reach });
         long.extend(copies);
     }
     runs

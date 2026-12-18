@@ -168,6 +168,8 @@ struct Player<V: View> {
     keep_up: KeepUp,
     /// Milliseconds that there are for one picture.
     room: f64,
+    /// See `?hidden=turns`.
+    turns: bool,
     frames: Vec<f64>,
     busy: Vec<f64>,
     shown_at: f64,
@@ -208,6 +210,7 @@ pub fn render_thread<V: View>() {
         report: None,
         keep_up: KeepUp::default(),
         room: 1000.0 / 60.0,
+        turns: false,
         frames: Vec::new(),
         busy: Vec::new(),
         shown_at: 0.0,
@@ -318,6 +321,8 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         if let Some(name) = asked("look=") {
             renderer.wear(Some(das_render::Look::named(&name).map_err(failed)?));
         }
+        // Also draws what is behind something else for 5 of every 10 seconds, to see what leaving it out saves: ?hidden=turns
+        player.turns = asked("hidden=").is_some_and(|what| what == "turns");
         // Without WebTransport, as for somebody whose network lets no UDP through: ?socket=1
         if asked("socket=").is_some() {
             player.quick.set(false);
@@ -581,6 +586,9 @@ impl<V: View> Player<V> {
                 let target = picture
                     .texture
                     .create_view(&wgpu::TextureViewDescriptor { format, ..Default::default() });
+                if self.turns {
+                    screen.renderer.skip_hidden(now() % 10.0 < 5.0);
+                }
                 screen.renderer.draw(&scene, &target);
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);

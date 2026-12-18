@@ -9,6 +9,7 @@
 
 mod copies;
 mod gpu;
+mod hidden;
 mod keep_up;
 mod kit;
 mod lamps;

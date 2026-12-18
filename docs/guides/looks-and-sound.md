@@ -20,7 +20,8 @@ Three numbers in it make a sky that looks real over flat land: `air: 1.0`, `clou
 
 **Make models as fine as they need to be up close.** Every model gets coarser levels by itself, and the engine draws the one
 that is off by less than a pixel. So there is no distance to choose, and a level that changes cannot be seen. `cargo das shot
-model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has.
+model=...` lists the levels, and `?report=1` on a page says how many triangles a picture has. What is
+behind something else is left out by itself. `?hidden=turns` draws it for 5 of every 10 seconds, to see what that saves.
 
 ## Mirrors and metal
 

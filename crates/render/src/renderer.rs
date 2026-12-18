@@ -6,6 +6,7 @@ use crate::{
     Body, Gpu, Light, Mesh, MeshId, Scene,
     copies::{self, CopyRun, Region, Sight},
     gpu::Stopwatch,
+    hidden::{Asked, Hidden, LARGE, Ordered, Questions, SIMPLE, WORTH_IT},
     kit::{self, DEPTH, Growing, LIGHT, PAIR, Paint, Shape, Slot, group, layout, seen},
     lamps::{self, FACES, Job, Lamps, place_stamp, stirred},
     material,
@@ -342,6 +343,9 @@ pub struct Renderer {
     layouts: Layouts,
     fixed: Fixed,
     targets: Targets,
+    hidden: Hidden,
+    /// Whether to look for what is hidden at all.
+    skips_hidden: bool,
     items: Growing,
     bones: Growing,
     maps: Growing,
@@ -1579,6 +1583,10 @@ struct LampRun {
 
 struct Plan {
     runs: Vec<Run>,
+    /// Those of which the graphics card draws only what is not hidden, together with all copies.
+    asked_runs: Vec<Run>,
+    /// Whether it is asked at all in this picture.
+    asks: bool,
     /// What can be seen through, the furthest first.
     clear_runs: Vec<Run>,
     lamp_runs: Vec<LampRun>,
@@ -1615,6 +1623,7 @@ impl Renderer {
     /// somebody asks for all of them before the first is used.
     pub fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail) {
         let _ = Maker::new(&gpu.device);
+        Hidden::ask_for_pipelines(&gpu.device);
         let _ = Pipelines::new(&gpu.device, &Layouts::new(&gpu.device), format, detail);
     }
 
@@ -1650,16 +1659,19 @@ impl Renderer {
         let marks = Growing::new(device, "marks", 256 * 80, storage);
         let streams = Growing::new(device, "streams", 128 * 48, storage);
         let (sharp, round) = (sharp_box(), rounded_box());
+        let targets = Targets::new(device, &layouts, &fixed, (wide, tall), (false, false));
         Self {
             pipelines: Pipelines::new(device, &layouts, format, detail),
-            targets: Targets::new(device, &layouts, &fixed, (wide, tall), (false, false)),
+            hidden: Hidden::new(device, &targets.depth, (wide, tall)),
+            skips_hidden: true,
+            targets,
             scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
             marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),
             specks: Specks::default(),
             puff_group: group(device, &layouts.puffs, &[(0, puffs.buffer.as_entire_binding())]),
             stream_group: group(device, &layouts.puffs, &[(0, streams.buffer.as_entire_binding())]),
             which: Growing::new(device, "which", 4096 * 8, BufferUsages::VERTEX),
-            copied: Growing::new(device, "copies", 1024 * 32, BufferUsages::VERTEX),
+            copied: Growing::new(device, "copies", 1024 * 32, BufferUsages::VERTEX | storage),
             sharp: load(&gpu, kit::bytes(&sharp.0), &sharp.1, 1.0),
             round: load(&gpu, kit::bytes(&round.0), &round.1, 1.0),
             models: Vec::new(),
@@ -1832,21 +1844,75 @@ impl Renderer {
         look
     }
 
-    /// How many triangles the last picture was made of, without shadows.
+    /// Whether to leave out what is behind something else. To see what that saves, and for tests.
+    pub fn skip_hidden(&mut self, skips: bool) {
+        self.skips_hidden = skips;
+    }
+
+    /// Of how many bodies and of how many copies the last picture asked whether they are hidden, and how many of them it
+    /// drew.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn count_hidden(&self) -> [[u32; 2]; 2] {
+        self.hidden.count(&self.gpu)
+    }
+
+    /// How many triangles the last picture was made of at most, without shadows. What was hidden still counts.
     pub fn triangles(&self) -> u64 {
         self.triangles
     }
 
-    fn count_triangles(&self, runs: &[Run]) -> u64 {
-        let each = |run: &Run| match run.kind {
-            Kind::Sharp => self.sharp.count,
-            Kind::Round => self.round.count,
-            Kind::Model(id, level) => {
-                let mesh = find(&self.models, &self.made, id);
-                mesh.and_then(|mesh| mesh.levels.get(usize::from(level))).map_or(0, |level| level.count)
-            }
+    /// The mesh of a kind, and which part of its points.
+    fn shape_of(&self, kind: Kind) -> Option<(&Loaded, das_asset::Level)> {
+        let (mesh, level) = match kind {
+            Kind::Sharp => (&self.sharp, 0),
+            Kind::Round => (&self.round, 0),
+            Kind::Model(id, level) => (find(&self.models, &self.made, id)?, usize::from(level)),
         };
-        runs.iter().map(|run| u64::from(each(run) / 3) * u64::from(run.count)).sum()
+        // A mesh can have changed since it was chosen.
+        Some((mesh, *mesh.levels.get(level).or(mesh.levels.last())?))
+    }
+
+    fn triangles_of(&self, kind: Kind) -> u32 {
+        self.shape_of(kind).map_or(0, |(_, level)| level.count / 3)
+    }
+
+    fn count_triangles(&self, runs: &[Run]) -> u64 {
+        runs.iter().map(|run| u64::from(self.triangles_of(run.kind)) * u64::from(run.count)).sum()
+    }
+
+    /// Whether everything is so simple that nothing would be asked for.
+    fn is_simple(&self, runs: &[Run], copies: &[CopyRun]) -> bool {
+        copies.is_empty() && runs.iter().all(|run| self.triangles_of(run.kind) <= SIMPLE)
+    }
+
+    /// Asks the graphics card which of these things and copies are hidden.
+    fn ask(
+        &self,
+        things: &[Thing],
+        which: &[[u32; 2]],
+        start: u32,
+        runs: &[Run],
+        copies: &[CopyRun],
+    ) -> Questions {
+        let mut asked = Vec::with_capacity(which.len());
+        for (number, run) in runs.iter().enumerate() {
+            let first = (run.first - start) as usize;
+            for which in &which[first..first + run.count as usize] {
+                let thing = &things[which[0] as usize];
+                asked.push(Asked { at: thing.at, reach: thing.reach, which: *which, run: number as u32 });
+            }
+        }
+        let bodies = runs.iter().map(|run| {
+            let (points, first_point) =
+                self.shape_of(run.kind).map_or((0, 0), |(_, level)| (level.count, level.first));
+            Ordered { first: run.first - start, reach: 0.0, points, first_point }
+        });
+        let woods = copies.iter().map(|run| {
+            let points = find(&self.models, &self.made, run.mesh).map_or(0, |mesh| mesh.count);
+            Ordered { first: run.first, reach: run.reach, points, first_point: 0 }
+        });
+        let (bodies, woods) = (bodies.collect(), woods.collect());
+        Questions { asked, bodies, woods, copies: copies.iter().map(|run| run.count).sum() }
     }
 
     fn count_copied(&self, runs: &[CopyRun]) -> u64 {
@@ -1862,6 +1928,7 @@ impl Renderer {
         let size = inner(self.size, self.scale);
         let with = (self.targets.behind.is_some(), self.targets.clouds.is_some());
         self.targets = Targets::new(&self.gpu.device, &self.layouts, &self.fixed, size, with);
+        self.hidden.fit(&self.gpu.device, &self.targets.depth, size);
         self.since_cut = 0;
     }
 
@@ -1894,6 +1961,7 @@ impl Renderer {
         if has != with {
             let size = inner(self.size, self.scale);
             self.targets = Targets::new(&self.gpu.device, &self.layouts, &self.fixed, size, with);
+            self.hidden.fit(&self.gpu.device, &self.targets.depth, size);
             self.since_cut = 1;
         }
         self.take_meshes(scene);
@@ -1980,7 +2048,30 @@ impl Renderer {
             !thing.hidden && in_view(thing.at, thing.reach)
         });
         let (mut clear, solid): (Vec<u32>, Vec<u32>) = visible.partition(|i| things[*i as usize].clear);
-        let runs = gathered(&mut which, solid.into_iter(), 0, kinds(None));
+        let mut runs = gathered(&mut which, solid.iter().copied(), 0, kinds(None));
+        let count = self.count_triangles(&runs) + self.count_copied(&copies);
+        self.triangles = count;
+        let (mut asked_runs, mut questions) = (Vec::new(), None);
+        let asks = self.skips_hidden && count > WORTH_IT && !self.is_simple(&runs, &copies);
+        if asks {
+            which.clear();
+            // Large and simple things hide others, and what has bones or many triangles is asked for.
+            let shape = kinds(None);
+            let hides = |i: &u32| {
+                let thing = &things[*i as usize];
+                let bends = scene
+                    .bodies
+                    .get((*i as usize).wrapping_sub(scene.items.len()))
+                    .is_some_and(|body| !body.bones.is_empty());
+                let few = |kind: Kind| self.triangles_of(kind) <= SIMPLE;
+                thing.is_box || !bends && thing.reach > thing.at.length() * LARGE || few(shape(*i))
+            };
+            let (first, rest): (Vec<u32>, Vec<u32>) = solid.iter().partition(|i| hides(i));
+            runs = gathered(&mut which, first.into_iter(), 0, kinds(None));
+            let start = which.len();
+            asked_runs = gathered(&mut which, rest.into_iter(), 0, kinds(None));
+            questions = Some(self.ask(&things, &which[start..], start as u32, &asked_runs, &copies));
+        }
         let far = |i: &u32| things[*i as usize].at.length_squared();
         clear.sort_by(|a, b| far(b).total_cmp(&far(a)));
         let kind = kinds(None);
@@ -2077,6 +2168,9 @@ impl Renderer {
         self.gpu.queue.write_buffer(&self.fixed.look, 0, kit::bytes(&self.pack_look(scene)));
         self.which.write(&self.gpu, &which);
         self.copied.write(&self.gpu, copied.as_flattened());
+        if let Some(questions) = &questions {
+            self.hidden.write(&self.gpu, questions);
+        }
         let grown = [self.maps.write(&self.gpu, &maps), self.lights.write(&self.gpu, &packed)];
         if grown.contains(&true) {
             self.new_scene_group();
@@ -2096,10 +2190,11 @@ impl Renderer {
         let puffs = puffs.len() as u32 / 16;
         let air = scene.atmosphere.map(|air| Some(air.stamp(scene.sky.ground)));
         let air = air.map(|stamp| std::mem::replace(&mut self.air_before, stamp) != stamp);
-        self.triangles = self.count_triangles(&runs) + self.count_copied(&copies);
         let look = self.look_of(scene);
         Plan {
             runs,
+            asked_runs,
+            asks,
             clear_runs,
             lamp_runs,
             sun_runs,
@@ -2412,24 +2507,56 @@ impl Renderer {
 
     fn draw_runs(&self, pass: &mut wgpu::RenderPass, runs: &[Run], pipelines: &[RenderPipeline]) {
         for run in runs {
-            let (mesh, level, pipeline) = match run.kind {
-                Kind::Sharp => (&self.sharp, 0, 0),
-                Kind::Round => (&self.round, 0, 0),
-                Kind::Model(id, level) => match find(&self.models, &self.made, id) {
-                    // Later passes only have one way, because what is in a hole is gone by then.
-                    Some(mesh) => {
-                        (mesh, level, if mesh.holes && pipelines.len() > WITH_HOLES { WITH_HOLES } else { 1 })
-                    }
-                    None => continue,
-                },
-            };
-            pass.set_pipeline(&pipelines[pipeline]);
-            pass.set_vertex_buffer(0, mesh.points.slice(..));
+            let Some(level) = self.get_ready(pass, run.kind, pipelines) else { continue };
             pass.set_vertex_buffer(1, self.which.buffer.slice(..));
-            pass.set_index_buffer(mesh.order.slice(..), mesh.form);
-            // A mesh can have changed since it was chosen.
-            let level = mesh.levels[usize::from(level).min(mesh.levels.len() - 1)];
             pass.draw_indexed(level.first..level.first + level.count, 0, run.first..run.first + run.count);
+        }
+    }
+
+    /// Sets the points of a kind and how to draw it.
+    fn get_ready(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        kind: Kind,
+        pipelines: &[RenderPipeline],
+    ) -> Option<das_asset::Level> {
+        let (mesh, level) = self.shape_of(kind)?;
+        let pipeline = match kind {
+            Kind::Sharp | Kind::Round => 0,
+            // Later passes only have one way, because what is in a hole is gone by then.
+            Kind::Model(..) if mesh.holes && pipelines.len() > WITH_HOLES => WITH_HOLES,
+            Kind::Model(..) => 1,
+        };
+        pass.set_pipeline(&pipelines[pipeline]);
+        pass.set_vertex_buffer(0, mesh.points.slice(..));
+        pass.set_index_buffer(mesh.order.slice(..), mesh.form);
+        Some(level)
+    }
+
+    /// Draws what the graphics card found not to be hidden.
+    fn draw_found(
+        &self,
+        pass: &mut wgpu::RenderPass,
+        plan: &Plan,
+        bodies: &[RenderPipeline],
+        copies: [&RenderPipeline; 2],
+    ) {
+        // Every order starts at the first of its list, because not every card can start elsewhere.
+        let start = plan.asked_runs.first().map_or(0, |run| run.first);
+        for (number, run) in plan.asked_runs.iter().enumerate() {
+            if self.get_ready(pass, run.kind, bodies).is_some() {
+                pass.set_vertex_buffer(1, self.hidden.seen.buffer.slice(u64::from(run.first - start) * 8..));
+                self.hidden.draw(pass, number);
+            }
+        }
+        for (number, run) in plan.copies.iter().enumerate() {
+            let Some(mesh) = find(&self.models, &self.made, run.mesh) else { continue };
+            pass.set_pipeline(copies[usize::from(mesh.holes)]);
+            pass.set_vertex_buffer(0, mesh.points.slice(..));
+            pass.set_index_buffer(mesh.order.slice(..), mesh.form);
+            let first = u64::from(run.first) * size_of::<copies::Packed>() as u64;
+            pass.set_vertex_buffer(1, self.hidden.seen_copies.buffer.slice(first..));
+            self.hidden.draw(pass, self.hidden.first_of_copies() + number);
         }
     }
 
@@ -2542,8 +2669,22 @@ impl Renderer {
         paint!("depth", &[attachment(&targets.facing, CLEAR), attachment(&targets.moved, CLEAR)], depth, pass => {
             pass.set_bind_group(1, &fixed.materials, &[]);
             self.draw_runs(&mut pass, &plan.runs, &on.first);
-            self.draw_copies(&mut pass, &plan.copies, [&on.first[2], &on.first[WITH_HOLES + 1]]);
+            if !plan.asks {
+                self.draw_copies(&mut pass, &plan.copies, [&on.first[2], &on.first[WITH_HOLES + 1]]);
+            }
         });
+        if plan.asks {
+            compute!("find hidden", pass => {
+                let (view, items) = (&fixed.view, &self.items.buffer);
+                self.hidden.find(&self.gpu.device, &mut pass, view, items, &self.copied.buffer);
+            });
+            let more = wgpu::LoadOp::Load;
+            let depth = Some(depth_ops(&targets.depth, Some(wgpu::LoadOp::Load)));
+            paint!("depth", &[attachment(&targets.facing, more), attachment(&targets.moved, more)], depth, pass => {
+                pass.set_bind_group(1, &fixed.materials, &[]);
+                self.draw_found(&mut pass, plan, &on.first, [&on.first[2], &on.first[WITH_HOLES + 1]]);
+            });
+        }
         paint!("shade", &[attachment(&targets.shade[0], ANY)], None, pass => {
             pass.set_pipeline(&on.find_shade);
             pass.set_bind_group(1, &targets.find_shade, &[]);
@@ -2582,7 +2723,11 @@ impl Renderer {
             pass.set_bind_group(1, &fixed.materials, &[]);
             pass.set_bind_group(2, &targets.light_groups[now], &[]);
             self.draw_runs(&mut pass, &plan.runs, &on.paint);
-            self.draw_copies(&mut pass, &plan.copies, [&on.paint[2]; 2]);
+            if plan.asks {
+                self.draw_found(&mut pass, plan, &on.paint, [&on.paint[2]; 2]);
+            } else {
+                self.draw_copies(&mut pass, &plan.copies, [&on.paint[2]; 2]);
+            }
             pass.set_pipeline(&on.sky);
             pass.draw(0..3, 0..1);
         });
