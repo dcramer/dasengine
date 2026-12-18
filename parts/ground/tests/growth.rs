@@ -349,7 +349,8 @@ fn budget_growth() {
             std::hint::black_box(shell.distance(at(run * 7)));
         })
     };
-    let (new_woods, new_bare) = (new(&woods), new(&bare));
+    // Trees are kept once they are found, so this is a land that nobody asked before.
+    let (new_woods, new_bare) = (new(&Shell::new(Recipe::read(WOODS).unwrap())), new(&bare));
     let ask = |shell: &Shell| {
         let point = at(7);
         least(50, &mut |_| {
@@ -359,10 +360,11 @@ fn budget_growth() {
         }) / 1000.0
     };
     let (ask_woods, ask_bare) = (ask(&woods), ask(&bare));
+    let fresh: Vec<Shell> = (0..100).map(|_| Shell::new(Recipe::read(WOODS).unwrap())).collect();
     let square = least(100, &mut |run| {
         let first = [run as i32 % 20 * 64, 320];
         for which in 0..2 {
-            std::hint::black_box(woods.grown(which, 0, first, first.map(|at| at + 64)));
+            std::hint::black_box(fresh[run].grown(which, 0, first, first.map(|at| at + 64)));
         }
     });
     // The same among stones of 24 boxes each, which is what the importer makes.

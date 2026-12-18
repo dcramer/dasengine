@@ -5,7 +5,10 @@
 
 use crate::{Exposed, Field, Growth, Matter, columns::soft, layer, noise::dice, scans::Scan};
 use das_math::{DVec3, Quat, Vec3, cos};
-use std::sync::Arc;
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 /// One tree, bush or stone.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -94,6 +97,37 @@ const EXACT: f32 = 1.0;
 /// Spots along the side of what is worked out together.
 const BLOCK: i64 = 4;
 
+/// So many blocks are kept at the most. A walk through a wood needs a few hundred.
+const KEPT: usize = 4096;
+
+/// A line of the recipe, a face, and which block of it.
+type BlockKey = (usize, u8, [i64; 2]);
+/// Everything in it, and where on the face each stands.
+type Block = Arc<[([f64; 2], Grown)]>;
+
+/// Blocks that were worked out before. All pieces of ground next to each other ask for the same ones, and a block is
+/// always the same, so this only saves time.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Blocks(Arc<Mutex<HashMap<BlockKey, Block>>>);
+
+impl Blocks {
+    fn get(&self, key: BlockKey, find: impl FnOnce() -> Vec<([f64; 2], Grown)>) -> Block {
+        #[cfg(fault = "kept_trees_forget_their_face")]
+        let key = (key.0, 0, key.2);
+        if let Some(known) = self.0.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+            return known.clone();
+        }
+        // Not while it is locked: others can go on, and at worst two find the same.
+        let found: Block = find().into();
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if all.len() >= KEPT {
+            all.clear();
+        }
+        all.insert(key, found.clone());
+        found
+    }
+}
+
 /// How much of the ground around its foot has to be whole.
 pub(crate) const ROOTS: f32 = 0.15;
 
@@ -114,12 +148,13 @@ impl Field {
         for y in blocks(1) {
             for x in blocks(0) {
                 #[cfg(not(fault = "trees_depend_on_who_asks"))]
-                let found =
-                    self.block(which, growth, face, [x, y], [[0.0; 2], [f64::from(self.grid.cells); 2]]);
+                let found = self.blocks.get((which, face, [x, y]), || {
+                    self.block(which, growth, face, [x, y], [[0.0; 2], [f64::from(self.grid.cells); 2]])
+                });
                 #[cfg(fault = "trees_depend_on_who_asks")]
                 let found = self.block(which, growth, face, [x, y], [first, end]);
                 let within = |x: f64, axis: usize| x >= first[axis] && x < end[axis];
-                out.extend(found.into_iter().filter(|(at, _)| within(at[0], 0) && within(at[1], 1)));
+                out.extend(found.iter().filter(|(at, _)| within(at[0], 0) && within(at[1], 1)).copied());
             }
         }
         out.into_iter().map(|(_, grown)| grown).collect()

@@ -11,10 +11,10 @@ part W front-wheel
 part V wheel
 part S slope turn 2 color 2
 
-// The floor, between the wheels
+// The floor, between the wheels, and the lower half of the hood: it ends below the glass, so that one sees the ground
 layer
-W====W
-W====W
+WSSSSW
+WSSSSW
 W====W
 .====.
 .====.
@@ -43,8 +43,8 @@ V####V
 
 // The rest of the wheels, and the frame that keeps heads safe
 layer
-WSSSSW
-WSSSSW
+W....W
+W....W
 WwwwwW
 ..HH..
 ......

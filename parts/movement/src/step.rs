@@ -4,7 +4,7 @@ use crate::{
     step_across,
 };
 use das_entity::{Entity, World, ask_all};
-use das_math::{DVec3, Quat, Vec3, cos};
+use das_math::{DVec3, Quat, Vec3, cos, mixed};
 use das_physics::{Form, Near, SKIN, Space, What, layer, water_flow, water_over};
 use das_place::{Spot, gravity_at};
 
@@ -144,8 +144,15 @@ impl Body<'_> {
             let way = if apart.length() > 0.02 {
                 apart
             } else {
-                let side = self.turn.right() * if who < other { 1.0 } else { -1.0 };
-                side.along_plane(up)
+                // Both know the same way for the two of them, and take opposite ends of it. With one way for all, a crowd
+                // would only queue up along it.
+                let (first, second) = (who.min(other), who.max(other));
+                let part = (mixed(first.to_bits(), second.to_bits()) >> 48) as f32 / 65_536.0;
+                let part = if cfg!(fault = "a_crowd_queues_up") { 0.0 } else { part };
+                let flat = Vec3::X.along_plane(up);
+                let flat = if flat.length() > 0.3 { flat } else { Vec3::Z.along_plane(up) };
+                let way = Quat::around(up, part * std::f32::consts::TAU).turn(flat);
+                if who == first { way } else { -way }
             };
             let weight = |radius: f32| radius * radius;
             let mine = weight(self.legs.radius);

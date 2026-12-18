@@ -587,10 +587,12 @@ fn people_push_what_is_light_and_not_what_is_heavy() {
             das_forces::step(&mut scene.world, TICK);
             scene.world.forget_mail();
         }
-        (-2.0 - scene.at(crate_).z, scene.at(crate_).z - scene.at(who).z)
+        // It turns a little while it is pushed, so they are not always one behind the other.
+        let apart = scene.at(crate_) - scene.at(who);
+        (-2.0 - scene.at(crate_).z, Vec3::new(apart.x, 0.0, apart.z).length())
     };
     let (light, near) = push(20.0);
-    assert!(light > 4.0 && (-1.0..-0.6).contains(&near), "20 kg moved {light} m, {near} m from the pusher");
+    assert!(light > 4.0 && (0.6..1.0).contains(&near), "20 kg moved {light} m, {near} m from the pusher");
     let (some, _) = push(70.0);
     assert!(some > 0.5 && some < light, "70 kg moved {some} m");
     let (heavy, _) = push(2000.0);

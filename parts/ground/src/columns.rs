@@ -53,6 +53,7 @@ pub struct Field {
     clear: Vec<f32>,
     pub(crate) rivers: Rivers,
     falls: Vec<Fall>,
+    pub(crate) blocks: crate::growth::Blocks,
 }
 
 /// A rectangle of columns. The outermost ones only help the others: their `tilt` and `normal` are rough.
@@ -199,6 +200,7 @@ impl Field {
             rivers: Rivers::new(&recipe.bends),
             falls: falls(&grid, &recipe.bends),
             scans: shapes,
+            blocks: crate::growth::Blocks::default(),
             recipe,
         }
     }

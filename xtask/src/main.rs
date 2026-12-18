@@ -49,7 +49,7 @@ cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot h
                                         add a command in quotes to run it first: 'edit new 50 like e27 spread=9'
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets
-cargo das check quick                   the same, but only tests of crates that changed, and no budgets
+cargo das check quick                   the same, but only tests of crates that changed and of what uses them, and no budgets
 cargo das review faster_ships            a page where a person judges a change: pictures, proof, and room for an answer.
                                         before: take the pictures before you change anything. said: what they answered
 cargo das tasks                         small fixed tasks for agents, with hidden tests. prove: is each one fair?
@@ -140,12 +140,16 @@ fn check(quick: bool) -> bool {
         let mut args = vec!["test", "--quiet", "--release", "--no-fail-fast"];
         args.extend(changed.iter().flat_map(|name| ["-p", name.as_str()]));
         println!("        changed: {}", changed.join(", "));
+        // What uses them can break without a change of its own.
+        let users = users_of(&root, &changed);
+        args.extend(users.iter().flat_map(|name| ["-p", name.as_str()]));
+        println!("        and what is built on them: {}", users.join(", "));
         passed &=
             changed.is_empty() || cargo_with(&few, "tests of these", &args, "see the failing test above");
         println!(
             "{}",
             if passed {
-                "ok: quick check. Other crates were not tested, and no budget was measured"
+                "ok: quick check. Games and crates further away were not tested, and no budget was measured"
             } else {
                 "FAILED: see above"
             }
@@ -235,6 +239,26 @@ fn changed(root: &Path) -> Vec<String> {
     let text = String::from_utf8_lossy(&output.stdout).into_owned();
     let names = text.lines().filter_map(|line| crate_of(root, line.get(3..)?.trim_matches('"')));
     names.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
+}
+
+/// The crates and parts, but not the games, that use one of these directly.
+fn users_of(root: &Path, changed: &[String]) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for folder in ["crates", "parts"] {
+        let all = std::fs::read_dir(root.join(folder)).into_iter().flatten().flatten();
+        for manifest in all.map(|entry| entry.path().join("Cargo.toml")) {
+            let Ok(text) = std::fs::read_to_string(&manifest) else { continue };
+            let uses = |name: &String| {
+                text.lines().any(|line| {
+                    line.strip_prefix(name.as_str()).is_some_and(|rest| rest.starts_with(['.', ' ', '=']))
+                })
+            };
+            let name = text.lines().find_map(|line| line.strip_prefix("name = "));
+            let name = name.map(|name| name.trim_matches('"').to_owned());
+            out.extend(name.filter(|name| !changed.contains(name) && changed.iter().any(uses)));
+        }
+    }
+    out.into_iter().collect()
 }
 
 /// The crate that a file of the project belongs to.

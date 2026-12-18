@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_physics`: what slides past ground, trees or stones without touching them is worked out in fewer steps, and no longer falls through what is below. `das_movement`: people in exactly one place leave it in all directions. Nothing to do.
 - `das_machine_view::MachineView`: has `join`, which shows blocks that lie side by side as one large plate. Games that do not call it look as before.
 - `das_client`: a loud sound now pushes quiet ones and the music back for a moment. Nothing to do, but a game that turned its loud sounds up against the rest can turn them down again.
 - `das_client`: while a player chooses a new key, any other button of the menu ends that. Nothing to do.

@@ -151,6 +151,45 @@ fn walking_over_hills_never_sinks_or_sticks() {
     }
 }
 
+/// A trunk on a plain, and how often anyone asked.
+#[derive(Debug, Default)]
+struct Trunk(std::sync::atomic::AtomicUsize);
+
+impl Ground for Trunk {
+    fn distance(&self, at: DVec3) -> (f32, Vec3) {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let flat = Vec3::new(at.x as f32, 0.0, at.z as f32);
+        let trunk = flat.length() - 0.4;
+        if trunk < at.y as f32 { (trunk, flat.direction_or(Vec3::X)) } else { (at.y as f32, Vec3::Y) }
+    }
+    fn reach(&self) -> f64 {
+        1e6
+    }
+}
+
+/// A wheel that nearly touches a trunk comes down beside it, onto the ground, and that takes no longer than anywhere else.
+#[test]
+fn what_slides_past_a_trunk_still_reaches_the_ground() {
+    let trunk = Arc::new(Trunk::default());
+    let (mut world, place) = world(trunk.clone(), Spot::default());
+    let space = world.refresh::<Space>();
+    let wheel = Collider { form: form::CYLINDER, size: Vec3::new(1.5, 0.45, 1.5), ..Collider::default() };
+    let lying = Quat::around(Vec3::Z, std::f32::consts::FRAC_PI_2);
+    for lean in [0.0, 0.0005, 0.002, 0.01, 0.05] {
+        for near in [0.0004, 0.002, 0.02] {
+            let from = Spot { at: DVec3::new(0.4 + 0.225 + near, 1.55, 0.0), turn: lying, place };
+            let before = trunk.0.load(std::sync::atomic::Ordering::Relaxed);
+            // Leaning away from it, so the trunk is never in the way.
+            let way = Vec3::new(lean, -1.0, 0.0);
+            let hit = space.sweep(&world, Form::of(&wheel), &from, way, What::layers(layer::SOLID));
+            let asked = trunk.0.load(std::sync::atomic::Ordering::Relaxed) - before;
+            let hit = hit.unwrap_or_else(|| panic!("{near} m from the trunk it falls through the ground"));
+            assert!((hit.part - 0.8).abs() < 0.006, "it stops after {} m and not after 0.8", hit.part);
+            assert!(asked < 2_500, "{asked} questions at {near} m and {lean}");
+        }
+    }
+}
+
 #[test]
 fn shapes_rest_on_ground_with_all_their_corners() {
     let (mut world, place) = world(Arc::new(Globe(5e6)), Spot::default());

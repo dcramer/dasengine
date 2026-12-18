@@ -150,6 +150,29 @@ impl GroundHere {
         best.filter(|gap| gap.distance <= margin)
     }
 
+    /// The smallest gap, and how many metres it can surely move along `ahead` before any part of it is `margin` away.
+    /// What only slides past comes no closer, however near it is: a wheel beside a trunk would need hundreds of steps if
+    /// each were as short as the gap.
+    fn free_way(&self, body: &Placed, ahead: Vec3, margin: f32) -> Option<(Gap, f32)> {
+        /// The ground may bend, so nothing is trusted for longer than this.
+        const TRUSTED: f32 = 0.02;
+        let up = self.distance(body.at).1;
+        let (mut best, mut free): (Option<Gap>, f32) = (None, f32::MAX);
+        feelers(&body.form, body.turn.inverse().turn(-up), |point| {
+            let at = body.at + body.turn.turn(point);
+            let (far, normal) = self.distance(at);
+            let distance = far - body.form.rounding;
+            if best.is_none_or(|best| distance < best.distance) {
+                best = Some(Gap { distance, normal, point: at - normal * far });
+            }
+            let (left, closes) = (distance - margin, -ahead.dot(normal));
+            let slides = left.max(CLOSE * 0.5) / closes.max(CLOSE);
+            let slides = if cfg!(fault = "what_slides_past_creeps") { 0.0 } else { slides };
+            free = free.min(left.max(slides.min(TRUSTED)));
+        });
+        Some((best?, free))
+    }
+
     /// A sweep for questions, where starting inside counts as meeting it at once.
     pub fn arrive(&self, body: &Placed, way: Vec3) -> Option<Touch> {
         if let Some(gap) = self.gap(body, 0.0) {
@@ -175,7 +198,7 @@ impl GroundHere {
             let left = if far > 1.0 {
                 far
             } else {
-                let gap = self.gap(&moved, f32::MAX)?;
+                let (gap, free) = self.free_way(&moved, way * (1.0 / length), margin)?;
                 let left = gap.distance - margin;
                 let comes = -way.dot(gap.normal) > length * 1e-4;
                 if left <= CLOSE && comes {
@@ -184,7 +207,7 @@ impl GroundHere {
                     let part = back.map_or(part, |(at, last)| at + (part - at) * (last / (last - left)));
                     return Some(Touch { part, normal: gap.normal, point: gap.point });
                 }
-                if comes { left } else { left.max(0.02) }
+                free
             };
             if part >= 1.0 {
                 return None;
