@@ -232,6 +232,31 @@ impl Terrain for Known<'_> {
     }
 }
 
+/// The points of the known land, for straight pieces that keep out of what is shut.
+struct Around<'a, 'b>(&'a Known<'b>);
+
+impl Terrain for Around<'_, '_> {
+    fn grid(&self) -> (&Grid, i32) {
+        self.0.open.grid()
+    }
+
+    fn drop(&self) -> f32 {
+        self.0.open.drop()
+    }
+
+    fn look(&self, node: Node) -> Stand {
+        self.0.open.look(node)
+    }
+
+    fn place(&self, node: Node, stand: &Stand, body: &Body) -> DVec3 {
+        self.0.open.place(node, stand, body)
+    }
+
+    fn is_clear(&self, _: DVec3, to: DVec3) -> bool {
+        self.0.shut.is_empty() || !self.0.shut.contains(&Node::at(self.0, to))
+    }
+}
+
 impl Known<'_> {
     /// Where one stands best in a square: on level and dry ground close to its middle.
     fn best(&self, node: Node) -> (Stand, DVec3) {
@@ -361,7 +386,7 @@ impl Known<'_> {
         let found = search(self, from, to, near, &self.body, MOST)?;
         let points: Vec<Node> =
             found.nodes.iter().map(|node| Node::at(&self.open, self.square(*node).at)).collect();
-        let corners = straighten(&self.open, from, &points, &self.body);
+        let corners = straighten(&Around(self), from, &points, &self.body);
         Some((found, corners))
     }
 

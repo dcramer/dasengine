@@ -643,3 +643,22 @@ fn whoever_stands_on_a_steep_slope_gets_off_it() {
     println!("{found} of {asked} get off a steep slope");
     assert!(found >= 28, "{found} of {asked}");
 }
+
+#[test]
+fn a_closed_yard_on_the_way_is_gone_around() {
+    let mut scene = Scene::new(PLAIN);
+    // Too far away to feel the whole way.
+    let (from, to) = (scene.on(DVec3::ZERO), scene.on(DVec3::new(200.0, 0.0, 0.0)));
+    // The first piece of the way would end in the middle of it.
+    for (x, z) in [(-10.0, 0.0), (10.0, 0.0), (0.0, -10.0), (0.0, 10.0)] {
+        let size = if x == 0.0 { Vec3::new(21.0, 12.0, 1.0) } else { Vec3::new(1.0, 12.0, 21.0) };
+        let at = scene.on(DVec3::new(30.0 + x, 0.0, z));
+        let wall = Collider { size, ..Collider::default() };
+        scene.world.spawn((Spot { at, place: scene.land, turn: Quat::NONE }, wall));
+    }
+    scene.ready();
+    let way = scene.way(from, to);
+    assert!(way.arrives, "{way:?}");
+    let long = length(from, &way.corners);
+    assert!((201.0..230.0).contains(&long), "{long} m");
+}

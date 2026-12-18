@@ -1071,6 +1071,7 @@ das_motion::Spring::at | fn at(value: f32) -> Self
 das_motion::Spring::follow | fn follow(&mut self, goal: f32, swings: f32, damping: f32, seconds: f32) -> f32
 das_motion::Wanted | struct Wanted { }
 das_motion::Wanted::new | fn new(now: Vec3, soon: Vec3, faces: Vec3) -> Self
+das_movement::AFLOAT | const AFLOAT: f32
 das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
 das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
 das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32
@@ -1682,6 +1683,7 @@ das_stories::stop | fn stop(world: &mut World, who: Entity)
 das_stories::tell | fn tell(world: &mut World, story: &Story, who: Entity, what: &str, times: u32) -> Vec<News>
 das_treks::AHEAD | const AHEAD: f64
 das_treks::Heights | struct Heights { }
+das_treks::ask | fn ask(world: &World, asks: &Asks) -> Answer
 das_treks::find | fn find(world: &World, asks: &Asks) -> Option<Way>
 das_treks::plan | fn plan(world: &mut World)
 das_treks::register | fn register(world: &mut World)

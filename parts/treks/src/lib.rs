@@ -348,7 +348,9 @@ fn around(
                 missed
             });
         shut.push(gap.map_or(target, |at| before + (at - before) * 0.75));
-        shut.extend(gap);
+        // All of this piece that nobody gets to, or a closed yard would take a try for each of its corners.
+        let missed = (1..=AHEAD as usize).map(|part| along(asks.from, &wide.corners, part as f64).0);
+        shut.extend(missed.filter(|at| !knows(&fine, *at)));
     }
     best.map(|(_, way)| way)
 }
