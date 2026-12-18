@@ -2,7 +2,7 @@
 //! those are what everybody bumps into.
 
 use das_client::Models;
-use das_math::{Quat, Vec3};
+use das_math::{Quat, Random, Vec3};
 use das_place::Spot;
 use das_render::{Copied, Copies, Pack, Scene};
 use lowlight_shared::map::{self, Dress};
@@ -10,6 +10,18 @@ use std::{collections::HashSet, f32::consts::FRAC_PI_2, sync::Arc};
 
 /// An overseer looks in at this height. See `open_roof`.
 const CUT: f32 = 3.0;
+/// What makes a noise all the time: the model, its sound, how loud, from how far away, and whether it needs power.
+const NOISES: [(&str, &str, f32, f32, bool); 3] = [
+    ("duct", "vent", 1.0, 11.0, true),
+    ("pipes", "pipes", 0.8, 7.0, false),
+    ("lamp", "buzz", 0.7, 6.0, true),
+];
+/// Seconds between two noises of the hull.
+const QUIET: [f32; 2] = [7.0, 24.0];
+
+/// Its number if it goes on, its name, where it is, its pitch, and how loud it is.
+pub type Noise = (Option<u32>, &'static str, Vec3, f32, f32);
+
 /// Rooms get a list each, so that whole lists can be left out.
 const ROOMS: usize = 10;
 
@@ -23,6 +35,9 @@ pub struct Rooms {
     pack: Pack,
     all: Vec<Dress>,
     version: Option<usize>,
+    random: Random,
+    /// Seconds until the hull is heard again.
+    until: f32,
     kinds: Arc<Vec<das_render::CopyKind>>,
     /// First everything, then only what an overseer sees.
     lists: [Vec<List>; 2],
@@ -41,6 +56,8 @@ impl Rooms {
             pack: models.pack("rooms"),
             all: map::dress(),
             version: None,
+            random: Random::new(3),
+            until: QUIET[0],
             kinds: Arc::default(),
             lists: none(),
             boxes: Default::default(),
@@ -101,6 +118,37 @@ impl Rooms {
             kind
         });
         self.kinds = Arc::new(kinds.collect());
+    }
+
+    /// What is heard of the station itself, where somebody stands.
+    pub fn noises(&mut self, eye: Vec3, lit: bool, seconds: f32) -> Vec<Noise> {
+        let mut out = Vec::new();
+        for (model, name, loud, far, power) in NOISES {
+            if power && !lit {
+                continue;
+            }
+            // The nearest one is enough. All of them together would only be louder.
+            let all = self.all.iter().enumerate().filter(|(_, dress)| dress.model == model);
+            let near = all.map(|(i, dress)| (i, dress.at, dress.at.distance(eye)));
+            let Some((i, at, metres)) = near.min_by(|a, b| a.2.total_cmp(&b.2)) else { continue };
+            // It fades towards its end, so that nobody hears it begin.
+            let part = (1.0 - metres / far).clamp(0.0, 1.0);
+            if part > 0.0 {
+                let pitch = 0.92 + 0.16 * ((i * 7 % 11) as f32 / 10.0);
+                // One number for each of the few that can be near at a time, and high, so that no other loop has it.
+                out.push((Some(0xF000_0000 | i as u32), name, at, pitch, loud * part));
+            }
+        }
+        self.until -= seconds;
+        if self.until < 0.0 {
+            self.until = self.random.between(QUIET[0], QUIET[1]);
+            let name = if self.random.between(0.0, 1.0) < 0.6 { "knock" } else { "groan" };
+            let round = self.random.between(0.0, std::f32::consts::TAU);
+            let way = Quat::around(Vec3::Y, round).turn(Vec3::Z) * self.random.between(6.0, 22.0);
+            let at = eye + way + Vec3::Y * 3.0;
+            out.push((None, name, at, self.random.between(0.85, 1.15), self.random.between(0.5, 1.0)));
+        }
+        out
     }
 
     pub fn show(&mut self, eye: &Spot, above: bool, scene: &mut Scene) {

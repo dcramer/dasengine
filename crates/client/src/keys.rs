@@ -184,7 +184,13 @@ impl Keys {
     }
 
     /// The engine's own buttons: `key jump` waits for a key, and `keys-reset` brings the game's keys back.
+    ///
+    /// Any other button ends the wait. Otherwise the first key they press in the game would become the new one.
     pub fn hear(&mut self, asked: &str) -> bool {
+        // A setting that moved, such as `volume=0.5`, is no button.
+        if !asked.contains('=') && !cfg!(fault = "a_closed_menu_still_waits_for_a_key") {
+            self.waits = None;
+        }
         if asked == "keys-reset" {
             self.reset();
             return true;
@@ -254,6 +260,20 @@ mod tests {
         controls.keys.hear("key back");
         controls.push("Escape", 1.0);
         assert!(controls.keys.waits.is_none() && of(&controls.keys, "back") == ["KeyS", "StickDown"]);
+    }
+
+    #[test]
+    fn another_button_ends_the_wait_for_a_key() {
+        let mut controls = controls();
+        controls.keys.hear("key back");
+        assert!(!controls.keys.hear("volume=0.5") && controls.keys.waits.is_some(), "only a setting moved");
+        assert!(!controls.keys.hear("play"), "the game wants to hear that too");
+        controls.push("KeyV", 1.0);
+        assert_eq!(
+            of(&controls.keys, "back"),
+            ["KeyS", "StickDown"],
+            "a key of the game was taken for a choice"
+        );
     }
 
     #[test]

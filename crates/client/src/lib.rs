@@ -11,6 +11,7 @@ mod age;
 pub mod browser;
 mod bursts;
 mod keys;
+mod mix;
 mod models;
 #[cfg(any(target_arch = "wasm32", test))]
 mod pad;

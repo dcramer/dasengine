@@ -463,8 +463,11 @@ impl Front {
                 if kind == KEY_DOWN {
                     front.use_hands("keys");
                 }
-                if front.locked() || front.waits.get() || (front.free.get() && (on_canvas || kind == KEY_UP))
-                {
+                // While a new key is chosen, a button of the page is still a button.
+                let on: Option<Element> = event.target().and_then(|on| on.dyn_into().ok());
+                let button = on.is_some_and(|on| matches!(on.closest("[data-do]"), Ok(Some(_))));
+                let chooses = front.waits.get() && !button;
+                if front.locked() || chooses || (front.free.get() && (on_canvas || kind == KEY_UP)) {
                     front.tell(kind, format!("Mouse{}", event.button()), JsValue::NULL);
                 } else if kind == KEY_DOWN && on_canvas {
                     front.lock();

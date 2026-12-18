@@ -203,6 +203,31 @@ sound wind loop
 air for 9 loud 0.24 from 190 rough 0.8
 air for 9 loud 0.07 from 620 rough 1
 
+# The station itself, near what hangs on its walls.
+sound vent loop
+air for 6 loud 0.20 from 230 rough 0.3 low 1300
+air for 6 loud 0.05 from 1150 rough 0.15
+tone for 6 loud 0.035 from 58 shape triangle wobble 0.5 0.008
+
+sound pipes loop
+air for 5 loud 0.055 from 2700 rough 0.45 high 1300
+tone for 5 loud 0.018 from 172 wobble 0.4 0.01
+struck at 1.2 for 0.4 loud 0.045 stuff steel size 0.12 hard 0.3
+struck at 3.9 for 0.4 loud 0.030 stuff steel size 0.09 hard 0.4
+
+sound buzz loop
+tone for 2 loud 0.030 from 120 shape saw low 2600 high 240
+tone for 2 loud 0.012 from 240 shape square low 3200 high 600 wobble 3 0.002
+
+sound knock vary 0.12
+struck for 1.4 loud 0.34 stuff steel size 0.75 hard 0.22 many 3
+struck at 0.03 for 0.9 loud 0.16 stuff sheet size 0.9 hard 0.15
+
+sound groan vary 0.12
+scrape for 2.6 loud 0.24 rise 0.5 fade 1 stuff sheet size 1.7 hard 0.12 rough 0.35
+tone for 2.4 loud 0.16 rise 0.7 fade 1 from 74 to 52 shape triangle wobble 3 0.03
+struck at 2.0 for 0.9 loud 0.10 stuff steel size 0.9 hard 0.15
+
 sound ready
 tone for 0.12 loud 0.28 fade 16 from 520 shape triangle
 tone at 0.1 for 0.3 loud 0.28 fade 9 from 780 shape triangle

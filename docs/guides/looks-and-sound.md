@@ -263,6 +263,10 @@ page.room(room);
 
 Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. If a doorway leads to it, around up to two corners, it comes from that doorway instead, as loud as the longer way leaves it. Openings are found at the height of the ear, so not a hatch in the floor. The engine lets far sounds arrive later, and takes away their high parts.
 
+Loud sounds push quiet ones back by themselves: for about a second after a shot at the ear, the hum of a room and the music are softer, but never below a third of themselves. So give each sound the loudness it has in life, and do not turn quiet ones up to be heard in a fight.
+
+A room sounds real when what hangs in it sounds. `noises` in `games/lowlight/client/src/rooms.rs` lets the nearest duct, pipe and lamp be heard, and the hull now and then.
+
 ### Outdoors
 
 The part `das_nature` lets a landscape from `das_ground` sound: birds by day where trees stand, leaves, wind that grows with the height, rain, rivers, and waves from the side where the sea is. It also has a step for every kind of ground, and one for metal. How to use it stands at the top of `parts/nature/src/lib.rs`. Its recordings are in `games/valley/client/assets/valley.clips`, which a new game can copy: all are CC0.

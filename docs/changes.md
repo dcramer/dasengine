@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_client`: a loud sound now pushes quiet ones and the music back for a moment. Nothing to do, but a game that turned its loud sounds up against the rest can turn them down again.
+- `das_client`: while a player chooses a new key, any other button of the menu ends that. Nothing to do.
 - `das_machines::Part`: `open` takes the place of `spare_a`, for doors. Code that names every field writes `open: false`.
 - `das_machines`: has doors, `DoorKind` and `open_door`. Games without them do nothing.
 - `das_fire` and `das_fire_view`: new, for fire that spreads. Games without them do nothing.

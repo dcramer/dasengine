@@ -1,3 +1,4 @@
+use crate::mix::Mix;
 use das_math::Vec3;
 pub use das_sound::Room;
 use das_sound::{Music, Piece, Sound};
@@ -97,6 +98,9 @@ pub struct Page {
     values: BTreeMap<String, String>,
     pub(crate) changed: Vec<(String, String)>,
     names: BTreeMap<String, (usize, f32)>,
+    /// How loud each sound is at its ear, by its text.
+    strong: Vec<f32>,
+    mix: Mix,
     pub(crate) sounds: Vec<Take>,
     pub(crate) clips: Option<String>,
     pub(crate) plays: Vec<f32>,
@@ -165,6 +169,7 @@ impl Page {
             let number = self.names.len();
             self.names.insert(sound.name.clone(), (number, sound.vary));
             self.says.push(sound.says.clone());
+            self.strong.push(sound.layers.iter().map(|layer| layer.loud).fold(0.0, f32::max));
             self.sounds.extend((0..sound.takes()).map(|take| Take {
                 number,
                 take,
@@ -236,7 +241,8 @@ impl Page {
         music.play(name);
         for note in music.notes(now, tense) {
             if let Some((sound, _)) = self.names.get(&note.sound) {
-                self.notes.extend([*sound as f32, note.loud, note.pitch, note.after as f32]);
+                let loud = note.loud * self.mix.leaves(note.loud * self.strong[*sound]);
+                self.notes.extend([*sound as f32, loud, note.pitch, note.after as f32]);
             }
         }
     }
@@ -265,6 +271,7 @@ impl Page {
 
     /// After every picture.
     pub(crate) fn finish(&mut self, now: f64) {
+        self.mix.wait(now - self.now);
         self.now = now;
         self.captions.retain(|(.., when)| (0.0..CAPTIONS_LAST).contains(&(now - when)));
         let rows: Vec<_> = self
@@ -283,8 +290,11 @@ impl Page {
         };
         self.turn = self.turn.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         heard.pitch *= 1.0 + vary * ((self.turn >> 8) as f32 / 8_388_608.0 - 1.0);
-        let numbers = heard.numbers(sound);
+        let mut numbers = heard.numbers(sound);
         self.hear(sound, &heard, numbers[4]);
+        let strong = numbers[4] * self.strong[sound];
+        self.mix.hear(strong);
+        numbers[4] *= self.mix.leaves(strong);
         if numbers[4] > FAINT {
             self.plays.extend(numbers);
         }
@@ -297,8 +307,9 @@ impl Page {
             debug_assert!(false, "there is no sound called \"{name}\"");
             return;
         };
-        let numbers = heard.numbers(sound);
+        let mut numbers = heard.numbers(sound);
         self.hear(sound, &heard, numbers[4]);
+        numbers[4] *= self.mix.leaves(numbers[4] * self.strong[sound]);
         if numbers[4] > FAINT {
             self.loops.push(id as f32);
             self.loops.extend(numbers);

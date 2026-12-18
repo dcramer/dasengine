@@ -713,6 +713,19 @@ impl LowlightView {
         let hum = if lit == Some(true) { 0.5 } else { 0.0 };
         ears.page.keep_playing(2, "hum", Heard { loud: hum + 0.01, ..Heard::default() });
         ears.page.keep_playing(3, "wind", Heard { loud: 0.8 - hum * 0.6, ..Heard::default() });
+        let mut rooms = self.rooms.take();
+        if let Some(rooms) = &mut rooms {
+            let near = rooms.noises(eye.at.narrow(), lit == Some(true), seconds);
+            for (id, name, at, pitch, loud) in near {
+                let heard = ears.heard(at.wide(), loud);
+                let heard = Heard { pitch, ..heard };
+                match id {
+                    Some(id) => ears.page.keep_playing(id, name, heard),
+                    None => ears.page.play(name, heard),
+                }
+            }
+        }
+        self.rooms = rooms;
     }
 }
 
