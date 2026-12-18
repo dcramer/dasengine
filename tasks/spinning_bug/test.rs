@@ -48,7 +48,7 @@ fn a_move_of_the_mouse_turns_once() {
     let mut game = start(1);
     let who = me(&game, 0);
     let before = game.host.world.get::<Spot>(who).unwrap().turn.forward();
-    game.seats[0].mouse(200.0, 0.0);
+    game.seats[0].turn(-0.44, 0.0);
     game.steps(30);
     let after = game.host.world.get::<Spot>(who).unwrap().turn;
     let turned = before.dot(after.forward()).clamp(-1.0, 1.0).acos();
