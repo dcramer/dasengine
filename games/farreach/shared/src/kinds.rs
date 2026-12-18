@@ -37,6 +37,8 @@ pub const ROTOR: u16 = 11;
 pub const WING: u16 = 12;
 pub const WHEEL: u16 = 13;
 pub const FRONT_WHEEL: u16 = 14;
+pub const DOOR: u16 = 15;
+pub const VENT: u16 = 16;
 
 const PLAIN: Kind = Kind {
     name: "",
@@ -54,7 +56,7 @@ const PLAIN: Kind = Kind {
 };
 
 /// By number, from 1.
-pub const KINDS: [Kind; 14] = [
+pub const KINDS: [Kind; 16] = [
     Kind { name: "block", about: "Half a metre of hull. Fits anywhere", ..PLAIN },
     Kind {
         name: "floor",
@@ -200,6 +202,21 @@ pub const KINDS: [Kind; 14] = [
         color: Vec3::new(0.05, 0.05, 0.055),
         roughness: 0.75,
         painted: false,
+        ..PLAIN
+    },
+    Kind {
+        name: "door",
+        about: "Slides aside when you press F, and keeps the air in when it is closed",
+        size: [2, 4, 1],
+        kilograms: 190.0,
+        strength: 260.0,
+        ..PLAIN
+    },
+    Kind {
+        name: "vent",
+        about: "Fills a closed room with air, 4 cubic metres a second",
+        kilograms: 40.0,
+        strength: 80.0,
         ..PLAIN
     },
 ];

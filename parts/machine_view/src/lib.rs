@@ -24,6 +24,8 @@ const BOUNCES: f32 = 30.0;
 const WINDOWS: f32 = 160.0;
 /// How much a pane lets through.
 const CLEAR: f32 = 0.985;
+/// Seconds that a door takes to open.
+const OPENS: f32 = 0.55;
 /// New meshes in one picture at the most, so that none takes long.
 const NEW_MESHES: usize = 2;
 
@@ -55,7 +57,7 @@ struct Chunk {
 struct Baked {
     mark: u64,
     chunks: Vec<Chunk>,
-    /// Windows and wheels. They are never part of the mesh.
+    /// Windows, wheels and doors. They are never part of the mesh.
     apart: Vec<u32>,
     /// Its mesh, once it has been far enough away to need one.
     mesh: Option<MeshId>,
@@ -75,6 +77,9 @@ pub struct MachineView {
     rolling: BTreeSet<u16>,
     wheels: BTreeMap<(Entity, u32), (Vec3, Quat, f32)>,
     rolled_at: f64,
+    /// Doors: which way they go aside, along their own axes, and how far each is open now, from 0 to 1.
+    slides: BTreeMap<u16, Vec3>,
+    doors: BTreeMap<(Entity, u32), f32>,
     /// How many bodies the last picture had for machines. For budgets and questions.
     pub drawn: usize,
 }
@@ -89,6 +94,12 @@ impl MachineView {
         self.looks.insert(kind, look);
     }
 
+    /// Says that a kind of part is a door, and which way it goes aside, in metres along its own axes. See
+    /// `das_machines::DoorKind`. [`roll`](Self::roll) moves it.
+    pub fn slide(&mut self, kind: u16, way: Vec3) {
+        self.slides.insert(kind, way);
+    }
+
     fn color(&self, look: &PartLook, color: u8) -> Vec3 {
         let chosen = self.colors.get(usize::from(color)).copied().unwrap_or(Vec3::new(1.0, 1.0, 1.0));
         if look.painted { chosen } else { Vec3::new(1.0, 1.0, 1.0) }
@@ -99,6 +110,7 @@ impl MachineView {
     pub fn roll(&mut self, world: &World, now: f64) {
         let seconds = (now - self.rolled_at).clamp(0.0, 0.25) as f32;
         self.rolled_at = now;
+        self.move_doors(world, seconds);
         let kinds = world.view::<(&WheelKind, &PartKind)>().map(|(_, (_, kind))| kind.number as u16);
         let kinds: BTreeSet<u16> = kinds.collect();
         if kinds != self.rolling {
@@ -116,6 +128,23 @@ impl MachineView {
                 let before = old.remove(&key).map_or(0.0, |(.., rolled)| rolled);
                 let rolled = before + wheel.speed * seconds / wheel.kind.radius.max(0.05);
                 self.wheels.insert(key, (wheel.at, wheel.turn, rolled % std::f32::consts::TAU));
+            }
+        }
+    }
+
+    fn move_doors(&mut self, world: &World, seconds: f32) {
+        if self.slides.is_empty() {
+            return;
+        }
+        let mut old = std::mem::take(&mut self.doors);
+        for (machine, _) in world.view::<&Machine>() {
+            for part in world.list::<Part>(machine).iter().filter(|part| self.slides.contains_key(&part.kind))
+            {
+                let key = (machine, part.id);
+                let goal = f32::from(part.open);
+                let now = old.remove(&key).unwrap_or(goal);
+                let step = seconds / OPENS;
+                self.doors.insert(key, now + (goal - now).clamp(-step, step));
             }
         }
     }
@@ -143,7 +172,7 @@ impl MachineView {
                 if self.blocks.get(&key).is_none_or(|baked| baked.mark != block.mark()) {
                     let is_apart = |kind| {
                         let glass = self.looks.get(&kind).is_some_and(|look| look.glass.is_some());
-                        glass || self.rolling.contains(&kind)
+                        glass || self.rolling.contains(&kind) || self.slides.contains_key(&kind)
                     };
                     let chunks = chunks(built, *place, &is_apart);
                     let apart = parts_of(built, block).filter(|part| is_apart(part.kind)).map(|part| part.id);
@@ -209,7 +238,9 @@ impl MachineView {
             .get(&(machine, part.id))
             .map(|(at, turn, rolled)| (*at, (*turn * Quat::around(Vec3::X, -rolled)).normalized()));
         let Some((middle, own)) = wheel.or_else(|| built.spot_of(machines, part)) else { return };
-        let at = at + turn.turn(middle);
+        let aside = self.slides.get(&part.kind).zip(self.doors.get(&(machine, part.id)));
+        let aside = aside.map_or(Vec3::ZERO, |(way, open)| *way * (open * open * (3.0 - 2.0 * open)));
+        let at = at + turn.turn(middle + own.turn(aside));
         // Harm shows as soot.
         let tint = self.color(look, part.color) * (1.0 - 0.75 * part.worn());
         let id = mixed(machine.to_bits(), u64::from(part.id));

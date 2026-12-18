@@ -106,7 +106,7 @@ impl Looks {
         let mut view = MachineView::new(0);
         view.colors = kinds::COLORS.to_vec();
         let mut near = Vec::new();
-        let (ship, hull) = (models.pack("ship"), models.pack("hull"));
+        let (ship, hull, rooms) = (models.pack("ship"), models.pack("hull"), models.pack("rooms"));
         for (kind, number) in kinds::KINDS.iter().zip(1..) {
             let model = match number {
                 kinds::ENGINE => Some(("engine", include_str!("../models/engine.model"))),
@@ -140,11 +140,17 @@ impl Looks {
             });
             // Both kinds of wheel look the same.
             let wheel = kinds::wheel_kind(number).is_some();
-            let pack = if model.is_some() || wheel { &ship } else { &hull };
+            let pack = match number {
+                kinds::DOOR | kinds::VENT => &rooms,
+                _ if model.is_some() || wheel => &ship,
+                _ => &hull,
+            };
             let worn = Some((pack.clone(), if wheel { "wheel" } else { kind.name }.to_owned()));
             view.add(number, PartLook { mesh, color, roughness, metal, painted, glass, worn });
             near.push(mesh);
         }
+        // Into the wall beside it.
+        view.slide(kinds::DOOR, Vec3::new(0.94, 0.0, 0.0));
         let rocks = vec![
             load(models, "rock1", include_str!("../models/rock1.model"))?,
             load(models, "rock2", include_str!("../models/rock2.model"))?,

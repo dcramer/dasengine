@@ -3,10 +3,11 @@
 use das_entity::{Entity, World};
 use das_forces::Driven;
 use das_game::Lamp;
-use das_machines::{Arm, Machine, Machines, Part, PartOf, Steering, extend, send};
+use das_machines::{Arm, Machine, Machines, Part, PartOf, Steering, extend, open_door, send};
 use das_math::{Quat, Vec3};
+use das_net::announce;
 use das_place::Spot;
-use farreach_shared::{Helm, Pilot, fly, kinds};
+use farreach_shared::{Helm, Noise, Pilot, fly, kinds, noise};
 use std::collections::BTreeSet;
 
 /// Adds the working parts of a new machine: helms and lamps.
@@ -49,6 +50,35 @@ pub fn use_arm(world: &mut World, arm: Entity) {
     let far = if low < high { [low, high] } else { [0.0, speed] };
     let goal = if goal > (far[0] + far[1]) / 2.0 { far[0] } else { far[1] };
     send(world, arm, goal);
+}
+
+/// Opens or closes a door, and the ones right beside it with it.
+pub fn use_door(world: &mut World, ship: Entity, door: u32) {
+    let machines = world.derived::<Machines>();
+    let Some(built) = machines.of(ship) else { return };
+    let Some(own) = built.part(door).copied() else { return };
+    let mut all = vec![own];
+    let mut next = 0;
+    while let Some(one) = all.get(next).copied() {
+        next += 1;
+        let cells: Vec<_> = built.cells_of(&machines, &one).into_iter().flatten().collect();
+        for part in built.parts().iter().filter(|part| part.kind == kinds::DOOR) {
+            let mut other = built.cells_of(&machines, part).into_iter().flatten();
+            let beside =
+                |a: [i32; 3]| cells.iter().any(|b| (0..3).map(|i| a[i].abs_diff(b[i])).sum::<u32>() == 1);
+            if !all.iter().any(|known| known.id == part.id) && other.any(beside) {
+                all.push(*part);
+            }
+        }
+    }
+    let mut moved = false;
+    for part in &all {
+        moved |= open_door(world, ship, part.id, !own.open);
+    }
+    if let Some((middle, _)) = built.spot_of(&machines, &own).filter(|_| moved) {
+        let spot = Spot { at: middle.wide(), place: ship, ..Spot::default() };
+        announce(world, spot, 40.0, Entity::NONE, Noise { what: noise::DOOR, loud: 0.8 });
+    }
 }
 
 /// Whatever floats and has a helm can be flown.

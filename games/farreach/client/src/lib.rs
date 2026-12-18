@@ -23,7 +23,7 @@ use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Crate, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock,
-    Star, SuitLamp, WOOD, Wreck, arm_ahead, button, fly, is_here, kinds, noise,
+    Star, SuitLamp, WOOD, Wreck, arm_ahead, button, door_ahead, fly, is_here, kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
@@ -51,6 +51,8 @@ const HAND: [(&str, &str); CHARGES as usize] = [
     ("BracketRight", "]"),
     ("BracketLeft", "["),
     ("Backslash", "\\"),
+    ("Semicolon", ";"),
+    ("Quote", "'"),
     ("Equal", "="),
 ];
 /// Numbers for meshes of ground. Those of ships start from 0.
@@ -340,6 +342,7 @@ impl View for FarreachView {
         self.hear(session, &eye, now, page);
         self.show_film(session, &eye, now, page);
         self.effects.show(world, &eye, now, scene);
+        effects::blow_out(world, &eye, now, scene);
         let sits = fly::flies(world, session.me).is_some();
         if !sits && self.choice.kind < CHARGES {
             self.preview(world, &eye, scene);
@@ -570,9 +573,21 @@ impl FarreachView {
             page.room(room);
         }
         let ears = self.ears.clone();
+        let air = das_rooms::air_around(world, session.me, 1.6).min(1.0);
+        for (ship, leak, spot) in effects::leaks(world, eye) {
+            let at = seen_from(world, &spot, eye.place).0;
+            let loud = (leak.flow / 60.0).sqrt().min(1.3);
+            let heard = Heard {
+                pitch: 0.8 + 0.3 * loud,
+                ..ears.heard(world, space.as_deref(), eye, at, loud, solid)
+            };
+            page.keep_playing(1 << 27 | ship.to_bits() as u32, "leak", heard);
+        }
         let from = |spot: &Spot, loud: f32| {
             let at = seen_from(world, spot, eye.place).0;
-            ears.heard(world, space.as_deref(), eye, at, loud, solid)
+            let heard = ears.heard(world, space.as_deref(), eye, at, loud, solid);
+            // Where there is no air, sound only comes through what somebody stands on.
+            Heard { loud: heard.loud * (0.6 + 0.4 * air), dull: heard.dull.max(0.5 * (1.0 - air)), ..heard }
         };
         for (arm, speed, spot, turns) in looks::arms_at_work(world, eye) {
             let heard = Heard { pitch: 0.75 + 0.35 * speed.min(1.2), ..from(&spot, speed.min(1.0).sqrt()) };
@@ -588,6 +603,7 @@ impl FarreachView {
                 noise::TAKEN => "taken",
                 noise::BROKE => "broke",
                 noise::JUMPED => "boom",
+                noise::DOOR => "door",
                 _ => "bump",
             };
             page.play(name, from(&spot, noise.loud));
@@ -684,13 +700,29 @@ impl FarreachView {
         page.set("color", format!("rgb({:.0} {:.0} {:.0})", c.x, c.y, c.z));
         let arm = !self.in_menu() && arm_ahead(world, me).is_some();
         page.show("can-move", arm);
-        let near = if self.in_menu() || flies.is_some() || arm { None } else { fly::helm_near(world, me) };
+        let door = if self.in_menu() || arm { None } else { door_ahead(world, me) };
+        let open = door.and_then(|(ship, door)| {
+            let machines = world.derived_before::<Machines>()?;
+            Some(machines.of(ship)?.part(door)?.open)
+        });
+        page.show("can-open", open == Some(false));
+        page.show("can-close", open == Some(true));
+        let place = world.get::<Spot>(me).map_or(Entity::NONE, |spot| spot.place);
+        let air = das_rooms::air_around(world, me, 1.6);
+        let hisses = !world.list::<das_rooms::Leak>(place).is_empty() && air > 0.02;
+        page.set("air", format!("{:.0}", air * 100.0));
+        page.set("air-state", if hisses { "leaks" } else { "" });
+        let near = if self.in_menu() || flies.is_some() || arm || door.is_some() {
+            None
+        } else {
+            fly::helm_near(world, me)
+        };
         let near = near.and_then(|helm| world.get::<Spot>(helm)).map(|helm| fly::rolls(world, helm.place));
         page.show("can-sit", near == Some(false));
         page.show("can-drive", near == Some(true));
         page.show("rides", !self.in_menu() && das_movement::mount_of(world, me).is_some());
         let mount = !self.in_menu() && farreach_shared::mount_near(world, me).is_some();
-        page.show("can-ride", mount && !arm && das_movement::mount_of(world, me).is_none());
+        page.show("can-ride", mount && !arm && door.is_none() && das_movement::mount_of(world, me).is_none());
         let Some((ship, _)) = flies else {
             page.set("speed", "");
             page.set("jump", "");

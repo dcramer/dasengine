@@ -39,6 +39,18 @@ says Explosion
 blast for 4 loud 1 size 3.5 rough 1
 grains at 0.2 for 2.6 loud 0.24 stuff steel size 0.07 many 90 hard 0.9 rough 0.4
 
+# A door that slides aside, and air that rushes out of a hole.
+sound door vary 0.04
+says A door slides
+scrape for 0.5 loud 0.35 fade 4 stuff steel size 0.6 hard 0.5 rough 0.3
+air for 0.35 loud 0.3 rise 0.02 fade 9 from 2400 to 900
+struck at 0.46 for 0.4 loud 0.5 stuff sheet size 0.5 hard 0.4
+
+sound leak loop
+says Air rushes out
+air for 2.0 loud 0.6 from 1500 to 1500
+air for 2.0 loud 0.35 from 420 to 420
+
 sound sit
 scrape for 0.25 loud 0.16 stuff plastic size 0.4 hard 0.2 rough 0.3
 struck at 0.2 for 0.3 loud 0.3 stuff steel size 0.07 hard 0.8 many 1

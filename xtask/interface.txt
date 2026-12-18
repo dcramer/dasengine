@@ -698,6 +698,7 @@ das_machine_view::MachineView::add | fn add(&mut self, kind: u16, look: PartLook
 das_machine_view::MachineView::new | fn new(first: u32) -> Self
 das_machine_view::MachineView::roll | fn roll(&mut self, world: &World, now: f64)
 das_machine_view::MachineView::show | fn show(&mut self, machines: &Machines, seen: impl Iterator<Item = (Entity, Vec3, Quat)>, glow: &dyn Fn(Entity, &Part) -> f32, scene: &mut Scene)
+das_machine_view::MachineView::slide | fn slide(&mut self, kind: u16, way: Vec3)
 das_machine_view::PartLook | struct PartLook { pub mesh: MeshId, pub color: Vec3, pub roughness: f32, pub metal: f32, pub painted: bool, pub glass: Option<MeshId>, pub worn: Option<(Pack, String)> }
 das_machine_view::Shards | struct Shards { }
 das_machine_view::Shards::add | fn add(&mut self, (spot, speed): (Spot, Vec3), size: Vec3, color: Vec3, from: Option<DVec3>, force: f32, now: f64)
@@ -718,6 +719,7 @@ das_machines::Built | struct Built { pub kilograms: f32, pub middle: Vec3, pub i
 das_machines::Built::blocks | fn blocks(&self) -> impl Iterator<Item = (&[i32; 3], &Block)>
 das_machines::Built::cell_at | fn cell_at(&self, at: Vec3) -> [i32; 3]
 das_machines::Built::cell_size | fn cell_size(&self) -> f32
+das_machines::Built::cells_of | fn cells_of(&self, kinds: &Machines, part: &Part) -> Option<impl Iterator<Item = [i32; 3]> + use<>>
 das_machines::Built::index_of | fn index_of(&self, id: u32) -> Option<usize>
 das_machines::Built::is_whole | fn is_whole(&self, machine: &Machine) -> bool
 das_machines::Built::part | fn part(&self, id: u32) -> Option<&Part>
@@ -727,12 +729,13 @@ das_machines::Built::sides | fn sides(&self) -> [(f32, Vec3); 3]
 das_machines::Built::solids | fn solids(&self) -> impl Iterator<Item = &Solid>
 das_machines::Built::spot_of | fn spot_of(&self, kinds: &Machines, part: &Part) -> Option<(Vec3, Quat)>
 das_machines::CameLoose | struct CameLoose { pub from: Entity, pub piece: Entity, pub parts: u32 }
+das_machines::DoorKind | struct DoorKind: nearby
 das_machines::HOLLOW | const HOLLOW: u32
 das_machines::Machine | struct Machine: nearby { cell: f32, next: u32, anchored: bool }
 das_machines::Machines | struct Machines { }
 das_machines::Machines::kind | fn kind(&self, number: u16) -> Option<&PartKind>
 das_machines::Machines::of | fn of(&self, machine: Entity) -> Option<&Built>
-das_machines::Part | struct Part: nearby { id: u32, kind: u16, x: i16, y: i16, z: i16, harm: u16, turn: u8, color: u8, anchor: bool }
+das_machines::Part | struct Part: nearby { id: u32, kind: u16, x: i16, y: i16, z: i16, harm: u16, turn: u8, color: u8, anchor: bool, open: bool }
 das_machines::Part::at | fn at(&self) -> [i32; 3]
 das_machines::Part::worn | fn worn(&self) -> f32
 das_machines::PartKind | struct PartKind: nearby { number: u32, kilograms: f32, strength: f32, form: u32, wide: u16, high: u16, deep: u16, joins: u16 }
@@ -764,6 +767,7 @@ das_machines::found | fn found(world: &mut World, spot: Spot, place: Place, cell
 das_machines::harm | fn harm(world: &mut World, machine: Entity, harms: &[(u32, f32)]) -> Vec<Entity>
 das_machines::in_air | fn in_air(built: &Built, machines: &Machines, wings: &BTreeMap<u16, WingKind>, density: f32, velocity: Vec3, spin: Vec3, seconds: f32) -> Blown
 das_machines::look_at | fn look_at(world: &World, from: &Spot, way: Vec3) -> Option<Target>
+das_machines::open_door | fn open_door(world: &mut World, machine: Entity, part: u32, open: bool) -> bool
 das_machines::prepare | fn prepare(world: &mut World)
 das_machines::reach_of | fn reach_of(world: &World, arm: Entity) -> Option<f32>
 das_machines::register | fn register(world: &mut World)
@@ -1314,6 +1318,24 @@ das_residents::Routine | struct Routine { pub number: u32, pub name: String, pub
 das_residents::call_away | fn call_away(world: &mut World, who: Entity, ticks: u32)
 das_residents::live | fn live(world: &mut World, book: &Book, now: Now, seconds: f32) -> Vec<(Entity, Wish)>
 das_residents::register | fn register(world: &mut World)
+das_rooms::Hole | struct Hole: nearby { x: i16, y: i16, z: i16 }
+das_rooms::Hole::cell | fn cell(&self) -> [i32; 3]
+das_rooms::Leak | struct Leak: nearby { at: Vec3, way: Vec3, flow: f32, area: f32, room: u32 }
+das_rooms::Map | struct Map { }
+das_rooms::Map::room_at | fn room_at(&self, at: Vec3) -> Option<usize>
+das_rooms::Room | struct Room: nearby { air: f32, cells: u32, x: i16, y: i16, z: i16, low_x: i16, low_y: i16, low_z: i16, high_x: i16, high_y: i16, high_z: i16 }
+das_rooms::Rooms | struct Rooms { }
+das_rooms::Rooms::of | fn of(&self, machine: Entity) -> Option<&Map>
+das_rooms::VentKind | struct VentKind: nearby { flow: f32 }
+das_rooms::Wall | struct Wall { x: i16, y: i16, z: i16 }
+das_rooms::air_around | fn air_around(world: &World, who: Entity, high: f32) -> f32
+das_rooms::air_at | fn air_at(world: &World, machine: Entity, at: Vec3) -> f32
+das_rooms::carry | fn carry(world: &mut World, strong: f32, seconds: f32)
+das_rooms::drag | fn drag(world: &World, machine: Entity, at: Vec3, velocity: Vec3, (kilograms, area): (f32, f32), strong: f32, seconds: f32) -> Vec3
+das_rooms::outside | fn outside(world: &World, machine: Entity) -> f32
+das_rooms::register | fn register(world: &mut World)
+das_rooms::run | fn run(world: &mut World, seconds: f32, quick: f32)
+das_rooms::wind_at | fn wind_at(world: &World, machine: Entity, at: Vec3) -> Vec3
 das_scenes::Act | struct Act { pub time: f32, pub does: String }
 das_scenes::Acting | struct Acting: nearby { stage: Entity, actor: u32 }
 das_scenes::Actor | struct Actor { pub name: String, pub starts: Vec3, pub faces: f32, pub moves: Vec<Move>, pub acts: Vec<Act>, pub lines: Vec<Line> }

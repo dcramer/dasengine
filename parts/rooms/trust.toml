@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Airtight rooms in Space Engineers, where a room with a hole is empty at once"
+measure = "how long a room takes to lose its air, against what physics says"
+target = "within 10%, and no air is ever lost between two rooms"
+latest = "within 2% (test)"
+
+[promises]
+repeatable = ["a_copy_goes_on_in_the_same_way"]
+correct = ["what_is_closed_off_is_a_room", "a_hole_empties_a_room_as_fast_as_physics_says", "it_does_not_matter_when_something_breaks", "two_rooms_share_their_air_through_a_door", "a_wall_divides_a_room_and_takes_no_air", "vents_fill_what_they_touch", "streams_go_to_the_hole_and_out_of_it"]
+survives_bad_input = ["nonsense_in_the_lists_does_no_harm"]
+explains_itself = []
+budget = ["budget_a_station_loses_a_wall"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"
+explains_itself = "Nothing can be asked for in a wrong way"

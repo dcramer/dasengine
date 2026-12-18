@@ -8,6 +8,7 @@ use das_machines::Machines;
 use das_math::{Quat, Random, Vec3};
 use das_place::{Spot, seen_from};
 use das_render::{Light, Puff, PuffKind, Scene};
+use das_rooms::Leak;
 use farreach_shared::{Dug, Wreck, kinds};
 
 /// Seconds.
@@ -204,6 +205,54 @@ impl Effects {
                 };
                 page.keep_playing(ship.to_bits() as u32 ^ part.id << 20, "engine", heard);
             }
+        }
+    }
+}
+
+/// How many holes are heard and seen at once.
+const LEAKS: usize = 4;
+
+/// The nearest holes that air rushes out of: whose, how, and where.
+pub fn leaks(world: &World, eye: &Spot) -> Vec<(Entity, Leak, Spot)> {
+    let mut all = Vec::new();
+    for (ship, leaks) in world.lists::<Leak>() {
+        for leak in leaks.iter().filter(|leak| leak.flow > 0.5) {
+            let spot = Spot { at: leak.at.wide(), place: ship, ..Spot::default() };
+            let far = seen_from(world, &spot, eye.place).0.distance(eye.at);
+            if far < 60.0 {
+                all.push((far, (ship, *leak, spot)));
+            }
+        }
+    }
+    all.sort_by(|(a, one), (b, other)| a.total_cmp(b).then(one.0.cmp(&other.0)));
+    all.into_iter().take(LEAKS).map(|(_, leak)| leak).collect()
+}
+
+/// Mist that goes out through holes. The water in the air freezes as it leaves.
+pub fn blow_out(world: &World, eye: &Spot, now: f64, scene: &mut Scene) {
+    for (ship, leak, spot) in leaks(world, eye) {
+        let (at, turn) = seen_from(world, &spot, eye.place);
+        let (at, way) = ((at - eye.at).narrow(), turn.turn(leak.way));
+        let hard = (leak.flow / 40.0).min(1.0);
+        let wide = leak.area.sqrt();
+        for i in 0..26_u32 {
+            // Each goes from two metres inside to six metres outside, faster and faster, and starts again.
+            let seed = das_math::mixed(ship.to_bits(), u64::from(i)) as f32 / u64::MAX as f32;
+            let part = ((now * 1.9) as f32 + seed * 7.0 + i as f32 / 26.0).fract();
+            let along = -2.0 + 8.0 * part * part + part;
+            let round = seed * 40.0;
+            let off = Vec3::new(das_math::sin(round), das_math::cos(round), das_math::sin(round * 1.7));
+            let spread = wide * 0.3 + (along - 0.3).abs() * 0.28;
+            scene.puffs.push(Puff {
+                at: at + way * along + (off - way * off.dot(way)) * spread,
+                size: 0.12 + 0.5 * part,
+                color: Vec3::new(0.85, 0.90, 0.95),
+                alpha: 0.20 * hard * (part * (1.0 - part) * 4.0),
+                way,
+                turn: round + part * 2.0,
+                seed: seed * 50.0,
+                ..Puff::default()
+            });
         }
     }
 }

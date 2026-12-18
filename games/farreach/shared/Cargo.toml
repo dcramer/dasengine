@@ -22,6 +22,7 @@ das_net.workspace = true
 das_physics.workspace = true
 das_place.workspace = true
 das_residents.workspace = true
+das_rooms.workspace = true
 das_scenes.workspace = true
 das_stories.workspace = true
 das_weather.workspace = true

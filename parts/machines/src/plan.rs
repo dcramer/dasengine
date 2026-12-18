@@ -72,8 +72,11 @@ impl Plan {
                             "turn" => part.turn = small(TURNS - 1)?,
                             "color" => part.color = small(255)?,
                             "anchor" => part.anchor = true,
+                            "open" => part.open = true,
                             _ => {
-                                return Err(wrong(format!("{word} is not known. Use turn, color or anchor")));
+                                return Err(wrong(format!(
+                                    "{word} is not known. Use turn, color, anchor or open"
+                                )));
                             }
                         }
                     }

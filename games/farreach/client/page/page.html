@@ -15,6 +15,7 @@
   .fr .speed { position: absolute; left: 32px; bottom: 26px; }
   .fr .speed b { font-size: 44px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
   .fr .star { position: absolute; right: 32px; top: 20px; font-size: 22px; font-weight: 300; }
+  .fr .air { position: absolute; right: 32px; bottom: 96px; font-size: 15px; } .fr .air[data-is="leaks"] { color: #ff8a70; }
   .fr .keys { position: absolute; left: 24px; top: 20px; display: grid; gap: 6px; font-size: 13px; opacity: .85; }
   .fr .middle { position: absolute; left: 50%; top: calc(50% + 54px); transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
   .fr .middle > * { background: #0b1116c4; padding: 6px 12px; border-radius: 4px; }
@@ -78,9 +79,12 @@
     <div><kbd data-text="key sit"></kbd>get off</div>
   </div>
   <div class="star" data-text="star"></div>
+  <div class="air" data-mark="air-state">Air <span data-text="air"></span>%</div>
   <div class="speed only-fly"><b data-text="speed"></b> m/s<div data-text="mass"></div></div>
   <div class="middle">
     <div data-show="can-talk"><kbd data-text="key sit"></kbd>talk to the keeper</div>
+    <div data-show="can-open"><kbd data-text="key sit"></kbd>open the door</div>
+    <div data-show="can-close"><kbd data-text="key sit"></kbd>close the door</div>
     <div data-show="can-move"><kbd data-text="key sit"></kbd>move it</div>
     <div data-show="can-ride"><kbd data-text="key sit"></kbd>ride it</div>
     <div data-show="rides"><kbd data-text="key sit"></kbd>get off</div>

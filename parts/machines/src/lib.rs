@@ -17,6 +17,7 @@ mod air;
 mod arms;
 mod build;
 mod built;
+mod doors;
 mod plan;
 mod split;
 mod turns;
@@ -26,6 +27,7 @@ pub use air::{Air, WingKind, air_on, blow, density, in_air};
 pub use arms::{Arm, ArmEnd, ArmKind, arm_of, ends_of, extend, reach_of, send, whole, work_arms};
 pub use build::{Target, Why, blast, build, can_build, crash, found, harm, look_at, remove};
 pub use built::{Block, Built, Machines, SIDE, prepare};
+pub use doors::{DoorKind, open_door};
 pub use plan::Plan;
 pub use turns::{TURNS, turn, turned_size};
 pub use wheels::{Steering, Wheel, WheelKind, wheels_of};
@@ -80,7 +82,8 @@ component! {
         color: u8 = 0,
         /// Holds on to the ground around an anchored machine.
         anchor: bool = false,
-        spare_a: bool = false,
+        /// A door that is open, so nothing holds people or air back. See [`open_door`].
+        open: bool = false,
         spare_b: u16 = 0,
     }
 
@@ -126,6 +129,7 @@ pub struct CameLoose {
 /// Call once where the game registers its components.
 pub fn register(world: &mut World) {
     world.register::<PartKind>();
+    world.register::<DoorKind>();
     world.register::<Machine>();
     world.register::<PartOf>();
     world.register::<ArmKind>();

@@ -92,6 +92,23 @@ world.insert(planet, Air { density: what.air, ground: radius, thins: SKY / 4.0, 
 
 How much a machine is held back depends on how broad it is from each side. A wing stalls when it is tipped too far. A glider needs a small tail that is tipped down a little, or it dives. `parts/machines/tests/air.rs` has one that flies.
 
+### Doors, rooms and air
+
+A part is a door if its kind has a `DoorKind`. `open_door` opens it, and it does not close while somebody stands in it. In a plan, write `open` after a part. `MachineView::slide` says which way it goes aside.
+
+`das_rooms` finds the rooms by itself: whatever parts close off from outside is one, and has a pressure. Break a wall or open a door, and the air rushes to where there is less, as fast as physics says.
+
+```rust games/farreach/server/src/lib.rs
+// Slower than in reality, so that there is time to do something about a hole.
+das_rooms::run(world, seconds, 0.2);
+```
+
+- `air_around(world, who, 1.6)` is what somebody breathes: 1 as on the ground, 0 nothing. What that does to people is your rule. In Farreach everybody has a suit, so only sounds get duller.
+- `drag` pulls people to a hole. Call it in `Game::act`, so that they see it at once. `carry` does the same to loose things on the server.
+- A kind of part with a `VentKind` fills its room.
+- `Leak` says where air goes out and how much, for mist and sound: see `blow_out` in `games/farreach/client/src/effects.rs`.
+- Machines with more than 16 million cells in the box around them have no rooms.
+
 ### Wheels
 
 `blow` also lets wheels work. A rover is a machine with some parts that roll:
@@ -279,9 +296,12 @@ A pack is a herd whose `Species` has a `Hunt`. Start from `Species::PACK`, and c
 ```rust games/farreach/shared/src/lib.rs
 if !das_movement::ride(world, player, &wish, seconds) {
     walk(world, player, &wish, seconds);
+    sweep_along(world, player, seconds);
     world.tell(Walked { player, wish });
 }
 ```
+
+   `sweep_along` is Farreach's own: air that rushes out of a hole pulls people with it.
 
 4. On the server, call `own_what_is_ridden` in every tick. Then the rider's browser guesses the ride, and it answers at once.
 5. Also there, call `das_herds::tame` for whoever got on. The animal leaves its herd and comes along when they walk away. It is gone soon after they are.

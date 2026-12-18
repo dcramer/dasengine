@@ -12,7 +12,7 @@ use das_ground::{Land, Lands, Scans, Shell};
 use das_machines::{Machine, Machines, Part, Target, arm_of, look_at, turned_size};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Walker, Wish, walk};
-use das_place::{Inside, Spot};
+use das_place::{Inside, Spot, seen_from};
 
 /// What [`Dug`] says when it was a tree. No ground is made of it.
 pub const WOOD: u32 = 1000;
@@ -143,6 +143,7 @@ pub mod noise {
     pub const BUMP: u32 = 3;
     pub const BROKE: u32 = 4;
     pub const JUMPED: u32 = 5;
+    pub const DOOR: u32 = 6;
 }
 
 pub mod why {
@@ -303,6 +304,7 @@ impl Game for Farreach {
         das_forces::register(world);
         das_movement::register(world);
         das_machines::register(world);
+        das_rooms::register(world);
         das_ground::register(world);
         world.set_derived(Scans::read(&[CINDER, MOSS], NATURE).unwrap_or_default());
         das_weather::register(world);
@@ -348,7 +350,9 @@ impl Game for Farreach {
             return;
         }
         // Whoever stands next to the keeper wants to talk, and the server sees to that.
-        let other = tale::near::<tale::Keeper>(world, player).is_some() || arm_ahead(world, player).is_some();
+        let other = tale::near::<tale::Keeper>(world, player).is_some()
+            || arm_ahead(world, player).is_some()
+            || door_ahead(world, player).is_some();
         if pressed(button::USE) && !other {
             if das_movement::mount_of(world, player).is_some() {
                 das_movement::get_off(world, player);
@@ -378,6 +382,7 @@ impl Game for Farreach {
         };
         if !das_movement::ride(world, player, &wish, seconds) {
             walk(world, player, &wish, seconds);
+            sweep_along(world, player, seconds);
             world.tell(Walked { player, wish });
         }
         let asks = button::BUILD
@@ -436,6 +441,24 @@ pub fn sight(world: &World, player: Entity) -> Option<Spot> {
     Some(das_movement::eyes(spot, walker, legs))
 }
 
+/// How much harder air pulls than in reality, so that a hole in a ship is worth running from.
+pub const PULLS: f32 = 4.0;
+
+/// Air that rushes out of a ship takes people along.
+fn sweep_along(world: &mut World, player: Entity, seconds: f32) {
+    let Some((spot, walker)) = world.get::<Spot>(player).copied().zip(world.get::<Walker>(player).copied())
+    else {
+        return;
+    };
+    let middle = spot.at.narrow() + spot.turn.up() * 0.9;
+    // Someone in a suit: how heavy they are, and how large they look.
+    let body = (120.0, 0.8);
+    let faster = das_rooms::drag(world, spot.place, middle, walker.velocity, body, PULLS, seconds);
+    if faster != Vec3::ZERO {
+        world.insert(player, Walker { velocity: walker.velocity + faster, ..walker });
+    }
+}
+
 /// The piston or rotor that a player looks at and could move.
 pub fn arm_ahead(world: &World, player: Entity) -> Option<Entity> {
     if fly::flies(world, player).is_some() {
@@ -444,6 +467,30 @@ pub fn arm_ahead(world: &World, player: Entity) -> Option<Entity> {
     let eyes = sight(world, player)?;
     let target = look_at(world, &eyes, eyes.turn.forward() * REACH)?;
     arm_of(world, target.machine, target.part)
+}
+
+/// The door that a player could open or close: the nearest one ahead, open or not.
+pub fn door_ahead(world: &World, player: Entity) -> Option<(Entity, u32)> {
+    if fly::flies(world, player).is_some() {
+        return None;
+    }
+    let eyes = sight(world, player)?;
+    let machines = world.derived_before::<Machines>()?;
+    let near = |(machine, _): (Entity, &Machine)| {
+        let built = machines.of(machine)?;
+        let from = seen_from(world, &eyes, machine);
+        let doors = built.parts().iter().filter(|part| part.kind == kinds::DOOR);
+        let ahead = doors.filter_map(|door| {
+            let way = built.spot_of(&machines, door)?.0 - from.0.narrow();
+            let far = way.length();
+            let seen = from.1.forward().dot(way.direction_or(Vec3::Y));
+            (far < REACH.min(2.6) && (seen > 0.75 || far < 0.9)).then_some((far, machine, door.id))
+        });
+        ahead.min_by(|a, b| a.0.total_cmp(&b.0).then(a.2.cmp(&b.2)))
+    };
+    let all = world.view::<&Machine>().filter_map(near);
+    let door = all.min_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    door.map(|(_, machine, door)| (machine, door))
 }
 
 /// The animal that someone could get on.

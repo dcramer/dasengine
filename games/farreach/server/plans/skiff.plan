@@ -9,6 +9,10 @@ part w window
 part E engine
 part H helm
 part o lamp
+part v vent
+// The way in. Both leaves go into the wall beside them.
+part D door turn 2 open
+part d door open
 
 // The floor
 layer
@@ -70,7 +74,7 @@ EEEE|..........|EEEE
 EEEE|..........|EEEE
 EEEE|..........|EEEE
 ....|..........|
-....|###....###|
+....|###DDdd###|
 
 layer 2
 ....|wwwwwwwwww|
@@ -100,7 +104,7 @@ EEEE|..........|EEEE
 EEEE|..........|EEEE
 EEEE|..........|EEEE
 ....|..........|
-....|###....###|
+....|###DDdd###|
 
 // A band all around, and two lamps below the roof
 layer
@@ -113,7 +117,7 @@ layer
 ....+..........+
 ....+..........+
 ....+..........+
-....+....o.....+
+....+v...o.....+
 ....+..........+
 ....+..........+
 ....+..........+

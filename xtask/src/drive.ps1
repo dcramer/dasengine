@@ -122,7 +122,7 @@ foreach ($step in $steps.Split(';')) {
             $address = ([Uri]$page.url).GetLeftPart('Authority') + '/command'
             $me = (Ask 'Runtime.evaluate' @{ expression = 'document.documentElement.dataset.me' }) -replace '.*"value":"(e[^"]*)".*', '$1'
             $what = ($words[1..40] | Where-Object { $_ } | ForEach-Object { if ($_ -eq 'me') { $me } else { $_ } }) -join ' '
-            $told = Invoke-RestMethod -Uri $address -Method Post -Headers @{ 'X-Das-Tool' = '1' } -Body $what
+            $told = Invoke-RestMethod -DisableKeepAlive -Uri $address -Method Post -Headers @{ 'X-Das-Tool' = '1' } -Body $what
             Write-Output "told $told"
         }
         # Watches for so many seconds what the page is busy with.

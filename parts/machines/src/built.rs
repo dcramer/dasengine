@@ -191,6 +191,11 @@ impl Built {
         Some(((corner(low) + corner(high)) * 0.5, turns::turn(part.turn)))
     }
 
+    /// The cells that a part fills. `None` if its kind is unknown.
+    pub fn cells_of(&self, kinds: &Machines, part: &Part) -> Option<impl Iterator<Item = [i32; 3]> + use<>> {
+        room(&kinds.kinds, part).map(|(low, high)| cells(low, high))
+    }
+
     /// Whether all of it has arrived. In a browser parts come in over some time, and nobody should be moved
     /// about in a ship that is only half there. On a server it always has.
     pub fn is_whole(&self, machine: &Machine) -> bool {
@@ -261,8 +266,9 @@ impl Built {
             changed.iter().filter_map(|i| old.get(*i)).map(|part| (part.id, *part)).collect();
         let come: HashMap<u32, Part> =
             changed.iter().filter_map(|i| parts.get(*i)).map(|part| (part.id, *part)).collect();
-        let same_room =
-            |a: &Part, b: &Part| (a.at(), a.kind, a.turn, a.color) == (b.at(), b.kind, b.turn, b.color);
+        let same_room = |a: &Part, b: &Part| {
+            (a.at(), a.kind, a.turn, a.color, a.open) == (b.at(), b.kind, b.turn, b.color, b.open)
+        };
         for part in changed.iter().filter_map(|i| old.get(*i)) {
             if come.get(&part.id).is_none_or(|new| !same_room(part, new)) {
                 self.fill(kinds, part, false, &mut dirty);
@@ -368,7 +374,10 @@ impl Built {
             if *id != last {
                 last = *id;
                 let Some(part) = self.part(*id) else { continue };
-                let look = u64::from(part.kind) << 16 | u64::from(part.turn) << 8 | u64::from(part.color);
+                let look = u64::from(part.open) << 32
+                    | u64::from(part.kind) << 16
+                    | u64::from(part.turn) << 8
+                    | u64::from(part.color);
                 mark = (mark ^ look).wrapping_mul(0x9E37_79B9_7F4A_7C15).rotate_left(29);
                 if room(kinds, part).is_some_and(|(low, _)| block_of(low) == (place, slot)) {
                     parts.push(*id);
@@ -389,7 +398,8 @@ impl Built {
         let mut last = (0, false);
         for (slot, id) in block.cells.iter().enumerate().filter(|(_, id)| **id != 0) {
             if last.0 != *id {
-                let kind = self.part(*id).and_then(|part| kinds.get(&part.kind));
+                let shut = self.part(*id).filter(|part| !part.open);
+                let kind = shut.and_then(|part| kinds.get(&part.kind));
                 last = (*id, kind.is_some_and(|kind| kind.form == form::BOX));
             }
             full[slot] = last.1;
@@ -416,7 +426,7 @@ impl Built {
         for (_, id) in block.cells.iter().enumerate().filter(|(_, id)| **id != 0) {
             let Some(part) = self.part(*id) else { continue };
             let Some((kind, (low, high))) = kinds.get(&part.kind).zip(room(kinds, part)) else { continue };
-            if matches!(kind.form, form::BOX | HOLLOW) || block_of(low).0 != place {
+            if part.open || matches!(kind.form, form::BOX | HOLLOW) || block_of(low).0 != place {
                 continue;
             }
             let corner = |at: [i32; 3]| Vec3::from_array(at.map(|part| part as f32 * self.cell));

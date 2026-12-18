@@ -8,13 +8,13 @@ mod ships;
 mod stars;
 pub mod works;
 
-pub use ships::{fit, use_arm};
+pub use ships::{fit, use_arm, use_door};
 
 use das_entity::{Entity, World, component};
 use das_forces::{Bump, Driven, Mass, step};
 use das_game::{Shape, Surroundings, material};
 use das_ground::{Land, Recipe, topple};
-use das_machines::{Air, Broken, CameLoose, Machine, Part, PartKind, Plan, crash, work_arms};
+use das_machines::{Air, Broken, CameLoose, DoorKind, Machine, Part, PartKind, Plan, crash, work_arms};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
 use das_movement::{Legs, Rider, Walker, shove};
 use das_net::{Everywhere, announce};
@@ -318,6 +318,12 @@ impl Rules for FarreachRules {
             if let Some(wheel) = kinds::wheel_kind(number) {
                 world.insert(kind, wheel);
             }
+            if number == kinds::DOOR {
+                world.insert(kind, DoorKind {});
+            }
+            if number == kinds::VENT {
+                world.insert(kind, das_rooms::VentKind { flow: 4.0 });
+            }
         }
         let ember = stars::is_ember(world);
         let light = if ember { ember_light() } else { outside() };
@@ -398,11 +404,14 @@ impl Rules for FarreachRules {
         works::work(world);
         work_arms(world, seconds);
         das_machines::blow(world, seconds);
+        das_rooms::carry(world, farreach_shared::PULLS, seconds);
         step(world, seconds);
         clatter(world);
         break_trees(world);
         crash(world, JOULES);
         pick_up_the_pieces(world);
+        // Slower than in reality, so that there is time to do something about a hole.
+        das_rooms::run(world, seconds, 0.2);
         move_places(world, seconds);
     }
 }

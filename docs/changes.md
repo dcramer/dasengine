@@ -9,6 +9,9 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-17
 
+- `das_machines::Part`: `open` takes the place of `spare_a`, for doors. Code that names every field writes `open: false`.
+- `das_machines`: has doors, `DoorKind` and `open_door`. Games without them do nothing.
+- `das_rooms`: new, for air in closed rooms of machines. Games without it do nothing.
 - `das_scenes`: new, for cutscenes. Games without them do nothing.
 - `das_client::Controls`: use `controls.turn()` for how far the head turns, in radians to the left and up, and not `controls.mouse` with a number of your own. It is about half as quick as our games were, and slower still up and down. Multiply it by the player's setting.
 - The page shows a loading screen of its own until the first picture. Take yours out, or give `.das-loading` your own style.
