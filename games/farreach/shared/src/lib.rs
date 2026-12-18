@@ -13,6 +13,7 @@ use das_machines::{Machine, Machines, Part, Target, arm_of, look_at, turned_size
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Walker, Wish, walk};
 use das_place::{Inside, Spot, seen_from};
+use das_weather::Weather;
 
 /// What [`Dug`] says when it was a tree. No ground is made of it.
 pub const WOOD: u32 = 1000;
@@ -270,6 +271,15 @@ pub struct Ordered {
 /// The number of grass in the recipe of Moss.
 pub const GRASS: u16 = 6;
 
+/// The wind near the ground of a round world, in metres a second. It turns slowly, and is harder in bad weather.
+pub fn breeze(weather: &Weather, at: DVec3) -> Vec3 {
+    let up = at.narrow().direction_or(Vec3::Y);
+    let turned = (weather.gone * 9.0 % std::f64::consts::TAU) as f32 + 0.7;
+    let (one, other) = (Vec3::X - up * up.x, Vec3::Z - up * up.z);
+    let way = (one * das_math::cos(turned) + other * das_math::sin(turned)).direction_or(Vec3::ZERO);
+    way * (1.5 + 4.0 * weather.cover.max(weather.rain))
+}
+
 /// The flyers of Moss: few in a flock, large and slow.
 pub const FLYERS: Birds = Birds {
     seed: 23,
@@ -308,6 +318,7 @@ impl Game for Farreach {
         das_ground::register(world);
         world.set_derived(Scans::read(&[CINDER, MOSS], NATURE).unwrap_or_default());
         das_weather::register(world);
+        das_fire::register(world);
         das_herds::register(world);
         das_birds::register(world);
         tale::register(world);

@@ -167,6 +167,7 @@ struct Puff {
 const SMOKE = 0u;
 const SPARK = 1u;
 const FLASH = 2u;
+const FLAME = 3u;
 
 struct PuffPoint {
     @builtin(position) screen: vec4f,
@@ -192,9 +193,13 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
         up = along * 0.5 / puff.at.w + along / long;
         right = normalize(cross(along, middle) + vec3f(1e-6));
     }
+    if (kind == FLAME) {
+        up = puff.way.xyz * 0.5 / puff.at.w;
+        right = normalize(cross(puff.way.xyz, middle) + vec3f(1e-6));
+    }
     let c = cos(puff.way.w);
     let s = sin(puff.way.w);
-    let q = select(vec2f(corner.x * c - corner.y * s, corner.x * s + corner.y * c), corner, kind == SPARK);
+    let q = select(vec2f(corner.x * c - corner.y * s, corner.x * s + corner.y * c), corner, kind == SPARK || kind == FLAME);
     let at = middle + (right * q.x + up * q.y) * puff.at.w;
     var around = vec3f(0.0);
     if (kind == SMOKE) {
@@ -237,6 +242,23 @@ fn wobble(p: vec2f, seed: f32) -> f32 {
     return mix(mix(v[0], v[1], u.x), mix(v[2], v[3], u.x), u.y);
 }
 
+/// How hot a flame is at a point, from 0 to 1. `uv` goes from -1 to 1, and up.
+fn flame(uv: vec2f, seconds: f32, seed: f32) -> f32 {
+    let h = uv.y * 0.5 + 0.5;
+    let t = seconds * (1.0 + 0.25 * sin(seed * 9.0));
+    let low = seed * 31.7;
+    // Large tongues that sway, and small ones that tear off them. All of it runs upwards, and faster higher up.
+    let sway = wobble(vec2f(uv.x * 0.9 + low, h * 1.3 - t * 1.5), 3.0) - 0.5;
+    let x = uv.x + sway * 1.1 * h;
+    let tongues = wobble(vec2f(x * 2.4 + low, h * 1.7 - t * 2.6), 5.0);
+    let threads = wobble(vec2f(x * 5.5 - low, h * 3.4 - t * 4.3), 7.0);
+    let wide = pow(1.0 - h, 0.55) * 0.86;
+    let body = 1.0 - abs(x) / max(wide, 0.02);
+    let fine = wobble(vec2f(x * 11.0 + low, h * 6.0 - t * 6.0), 11.0);
+    let torn = (fine - 0.5) * 0.45 * h + (tongues - 0.5) * (0.5 + 1.5 * h) + (threads - 0.5) * (0.25 + 0.9 * h);
+    return clamp(body * 1.15 + torn - h * 0.30, 0.0, 1.0) * smoothstep(1.0, 0.86, h) * smoothstep(0.0, 0.24, h + (tongues - 0.5) * 0.12);
+}
+
 @fragment
 fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
     let puff = puffs[p.which];
@@ -261,6 +283,15 @@ fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
         let ends = 1.0 - pow(abs(p.uv.y), 4.0);
         light = color * puff.more.x * thin * thin * ends * soft;
         alpha = 0.0;
+    } else if (kind == FLAME) {
+        let hot = flame(p.uv, puff.way.w, seed);
+        // Soot glows dark red where it cools, then orange, and nearly white in the middle.
+        let glows = mix(vec3f(0.50, 0.035, 0.002), vec3f(1.0, 0.20, 0.014), smoothstep(0.05, 0.55, hot));
+        let white = mix(glows, vec3f(1.0, 0.47, 0.09), smoothstep(0.55, 1.0, hot));
+        // Whoever stands in it sees past what is right before the eye.
+        let there = soft * puff.color.a * smoothstep(0.4, 2.2, far);
+        light = color * white * puff.more.x * hot * (0.35 + 1.3 * hot) * there;
+        alpha = 0.35 * smoothstep(0.0, 0.5, hot) * there;
     } else {
         let around = atan2(p.uv.y, p.uv.x);
         let star = 0.45 + 0.55 * pow(abs(cos(around * 2.5 + seed)), 6.0) * wobble(vec2f(around * 2.0, seed), seed);

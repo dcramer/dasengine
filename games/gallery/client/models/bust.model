@@ -1,0 +1,24 @@
+# A tailor's head for the hair to grow on, half as large again as a real one. The hair itself is in living.rs.
+fine 0.009
+paint clay  0.80 0.72 0.64 rough 0.45
+paint brass 0.86 0.66 0.36 rough 0.25 metal 1 material brushed
+
+bone body at 0 0 0
+
+ball body clay at 0 0.505 0.002 size 0.236 0.330 0.294
+ball body clay at 0 0.415 -0.052 size 0.170 0.190 0.180 blend 0.05
+# Brow, eyes, nose, mouth and chin.
+limb body clay from -0.052 0.525 -0.122 to 0.052 0.525 -0.122 thick 0.022 0.022 blend 0.03
+both cut ball body clay at 0.046 0.497 -0.152 size 0.056 0.030 0.034 blend 0.02
+both ball body clay at 0.046 0.495 -0.122 size 0.042 0.030 0.034 blend 0.006
+limb body clay from 0 0.515 -0.142 to 0 0.452 -0.172 thick 0.010 0.016 blend 0.02
+both ball body clay at 0.013 0.445 -0.156 size 0.022 0.018 0.026 blend 0.01
+limb body clay from -0.026 0.408 -0.138 to 0.026 0.408 -0.138 thick 0.010 0.010 blend 0.012
+limb body clay from -0.022 0.395 -0.136 to 0.022 0.395 -0.136 thick 0.011 0.011 blend 0.010
+ball body clay at 0 0.350 -0.122 size 0.066 0.050 0.056 blend 0.03
+both ball body clay at 0.122 0.478 0.010 size 0.022 0.082 0.054 blend 0.012
+# Neck and shoulders, cut off below.
+limb body clay from 0 0.17 0.03 to 0 0.40 0.012 thick 0.082 0.070 blend 0.04
+limb body clay from -0.20 0.130 0.030 to 0.20 0.130 0.030 thick 0.085 0.085 blend 0.09
+ball body clay at 0 0.09 0.0 size 0.36 0.24 0.24 blend 0.06
+tube body brass from 0 0.0 0.02 to 0 0.03 0.02 thick 0.14 round 0.008

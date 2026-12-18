@@ -1,0 +1,23 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Grass fires in Far Cry 6"
+measure = "people who see both side by side"
+target = "as many like ours as theirs"
+latest = "nobody has been asked"
+
+[promises]
+repeatable = []
+correct = ["a_fire_has_flames_smoke_light_and_black_ground"]
+survives_bad_input = []
+explains_itself = []
+budget = ["a_large_fire_costs_no_more_than_it_may"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+repeatable = "It only draws"
+restorable = "It keeps nothing"
+survives_bad_input = "It only reads what das_fire has checked"
+explains_itself = "Nothing can be asked for in a wrong way"

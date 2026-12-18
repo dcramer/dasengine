@@ -393,6 +393,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_fire"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_place",
+]
+
+[[package]]
+name = "das_fire_view"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_fire",
+ "das_math",
+ "das_place",
+ "das_render",
+]
+
+[[package]]
 name = "das_forces"
 version = "0.0.0"
 dependencies = [
@@ -823,7 +844,9 @@ dependencies = [
  "das_ears",
  "das_entity",
  "das_figures",
+ "das_fire_view",
  "das_forces",
+ "das_game",
  "das_ground",
  "das_ground_view",
  "das_herds",
@@ -858,6 +881,7 @@ dependencies = [
  "das_birds",
  "das_bonuses",
  "das_entity",
+ "das_fire",
  "das_forces",
  "das_game",
  "das_ground",
@@ -886,6 +910,7 @@ dependencies = [
  "das_birds",
  "das_bonuses",
  "das_entity",
+ "das_fire",
  "das_forces",
  "das_game",
  "das_ground",
@@ -977,6 +1002,8 @@ dependencies = [
  "das_entity",
  "das_figures",
  "das_math",
+ "das_model",
+ "das_motion",
  "das_movement",
  "das_physics",
  "das_place",

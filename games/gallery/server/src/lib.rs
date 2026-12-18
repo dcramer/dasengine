@@ -202,10 +202,10 @@ fn exhibits(build: &mut Builder) {
         (5, 24.5, -4.2, 1.1, 1.9),
         (13, 24.5, 4.2, 1.1, 1.9),
         (8, 18.0, -4.2, 0.2, 3.6),
-        (14, 18.0, 4.2, 1.1, 1.9),
+        (14, 18.0, 4.2, 0.06, 2.2),
         (10, 11.5, -4.2, 0.3, 2.2),
         (9, 11.5, 4.2, 0.5, 1.9),
-        (6, 5.0, -4.2, 0.5, 1.9),
+        (6, 5.0, -4.2, 1.15, 1.2),
         (7, 5.0, 4.2, 0.25, 2.6),
         (2, -2.0, 4.2, 0.4, 1.9),
         (15, -9.0, -4.2, 0.4, 2.6),
@@ -218,7 +218,7 @@ fn exhibits(build: &mut Builder) {
     for (kind, z, x, high, wide) in places {
         build.solid(Vec3::new(x, high / 2.0, z), Vec3::new(wide, high, wide), dark);
         build.solid(Vec3::new(x, 0.03, z), Vec3::new(wide + 0.10, 0.06, wide + 0.10), brass);
-        let lift = if matches!(kind, 5 | 13 | 14) { 0.45 } else { 0.0 };
+        let lift = if matches!(kind, 5 | 13) { 0.45 } else { 0.0 };
         let spot = build.spot(Vec3::new(x, high + lift, z));
         build.world.spawn((spot, Exhibit { kind: kind as u32, size: exhibit::NAMES[kind].1 }));
         let color = if x < 0.0 { Vec3::new(1.0, 0.86, 0.68) } else { Vec3::new(0.78, 0.88, 1.0) };

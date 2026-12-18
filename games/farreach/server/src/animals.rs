@@ -54,6 +54,11 @@ pub fn hit(world: &mut World, eyes: &Spot, way: Vec3) -> Option<Bird> {
     with_flyers(world, eyes.place, eyes.at, |wild, world| wild.hit(world, eyes.at, way, 0.2)).flatten()
 }
 
+/// Whoever stands within `reach` metres runs away.
+pub fn scare(world: &mut World, at: &Spot, reach: f32) {
+    startle(world, at.place, at.at, reach, &KINDS);
+}
+
 /// Everybody flees from a blast, and flyers that are in it fall.
 pub fn blast(world: &mut World, at: &Spot, reach: f32) {
     startle(world, at.place, at.at, 160.0, &KINDS);

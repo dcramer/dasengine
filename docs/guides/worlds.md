@@ -109,6 +109,17 @@ das_rooms::run(world, seconds, 0.2);
 - `Leak` says where air goes out and how much, for mist and sound: see `blow_out` in `games/farreach/client/src/effects.rs`.
 - Machines with more than 16 million cells in the box around them have no rooms.
 
+### Fire
+
+`das_fire` lets fire spread from metre to metre: with the wind, uphill, and until nothing is left. What can burn is up to you: write a `Burns` that says for any point what fuel is there, how wet it is, how the wind blows and whether there is air. `games/farreach/server/src/fires.rs` has one for grass and trees.
+
+- `ignite` starts it and `douse` puts it out. Rain, water and thin air do too.
+- `run`, called in every tick, also says what caught fire and what is burnt through. Farreach fells trees with that and scares animals.
+- `heat_at` says how much heat somebody gets, for your rules about people.
+- `das_fire_view::show` draws flames, smoke, light and black ground, and `listen` lets it crackle.
+
+What is burnt can burn again after five minutes. No more than 12,000 square metres burn at once.
+
 ### Wheels
 
 `blow` also lets wheels work. A rover is a machine with some parts that roll:

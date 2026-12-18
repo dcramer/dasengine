@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Fire in Far Cry 2, which spreads through grass with the wind"
+measure = "how fast fire goes through dry grass, against what is measured outdoors: about 0.1 m/s without wind, and ten times that in a strong one"
+target = "between half and twice as fast"
+latest = "see fire_goes_with_the_wind_and_uphill"
+
+[promises]
+repeatable = ["a_copy_burns_in_the_same_way"]
+correct = ["fire_goes_with_the_wind_and_uphill", "what_is_burnt_goes_out_and_is_forgotten", "rain_and_thin_air_put_it_out", "heat_falls_with_distance"]
+survives_bad_input = ["nonsense_starts_no_fire"]
+explains_itself = []
+budget = ["budget_a_burning_field"]
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"
+explains_itself = "Nothing can be asked for in a wrong way"

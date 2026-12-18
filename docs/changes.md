@@ -11,6 +11,9 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 - `das_machines::Part`: `open` takes the place of `spare_a`, for doors. Code that names every field writes `open: false`.
 - `das_machines`: has doors, `DoorKind` and `open_door`. Games without them do nothing.
+- `das_fire` and `das_fire_view`: new, for fire that spreads. Games without them do nothing.
+- `das_render::PuffKind`: has `Flame`, and `das_render::MarkKind` has `Burnt`. Code that matches every kind needs one more line for each.
+- `das_motion`: has `Soft` with `Flesh`, and `Hair` with `Cut`. Games without them do nothing.
 - `das_rooms`: new, for air in closed rooms of machines. Games without it do nothing.
 - `das_scenes`: new, for cutscenes. Games without them do nothing.
 - `das_client::Controls`: use `controls.turn()` for how far the head turns, in radians to the left and up, and not `controls.mouse` with a number of your own. It is about half as quick as our games were, and slower still up and down. Multiply it by the player's setting.

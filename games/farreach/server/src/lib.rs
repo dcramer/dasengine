@@ -2,6 +2,7 @@
 
 pub mod animals;
 mod crew;
+pub mod fires;
 mod keeper;
 mod orders;
 mod ships;
@@ -396,6 +397,7 @@ impl Rules for FarreachRules {
         ships::rest(world, seconds);
         das_weather::pass(world, seconds);
         das_ground::rot(world, seconds);
+        fires::burn(world, seconds);
         das_ground::run_water(world);
         animals::live(world, seconds);
         for Walked { player, wish } in world.hear::<Walked>() {

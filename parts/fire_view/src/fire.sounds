@@ -1,0 +1,7 @@
+# Air rushing up, with cracks of what bursts in the heat.
+sound fire loop
+  says Something burns
+  air for 7 loud 0.22 from 90 high 420 rough 0.5
+  air for 7 loud 0.10 from 700 high 2400 rough 0.7
+  grains for 7 loud 0.30 stuff wood size 0.012 many 26 hard 0.9 rough 0.4
+  grains for 7 loud 0.12 stuff wood size 0.005 many 90 hard 1 rough 0.2

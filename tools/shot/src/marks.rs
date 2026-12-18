@@ -7,7 +7,7 @@ use das_render::{Air, Eye, Item, Mark, MarkKind, Scene, material};
 const PAINT: Vec3 = Vec3::new(0.85, 0.62, 0.08);
 
 /// In rows of five, from the top left.
-const ALL: [(&str, MarkKind, Vec3); 10] = [
+const ALL: [(&str, MarkKind, Vec3); 11] = [
     ("hole", MarkKind::Hole, Vec3::new(0.32, 0.31, 0.29)),
     ("soot", MarkKind::Soot, Vec3::new(0.05, 0.05, 0.05)),
     ("wet", MarkKind::Wet, Vec3::new(0.35, 0.02, 0.02)),
@@ -18,6 +18,7 @@ const ALL: [(&str, MarkKind, Vec3); 10] = [
     ("arrow", MarkKind::Arrow, PAINT),
     ("ring", MarkKind::Ring, PAINT),
     ("cross", MarkKind::Cross, PAINT),
+    ("burnt", MarkKind::Burnt, Vec3::new(0.02, 0.02, 0.02)),
 ];
 
 pub fn draw(wish: &Wish) -> Result<String, String> {

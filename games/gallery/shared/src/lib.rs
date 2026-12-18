@@ -35,6 +35,9 @@ component! {
 }
 
 pub mod exhibit {
+    /// These two move by themselves, and are no models from a file.
+    pub const HAIR: usize = 6;
+    pub const EGG: usize = 14;
     /// What the sign says, and how large it stands there.
     pub const NAMES: [(&str, f32); 17] = [
         ("Space suit", 1.0),
@@ -43,7 +46,7 @@ pub mod exhibit {
         ("Brute", 0.8),
         ("Warden", 1.0),
         ("Rifle", 2.0),
-        ("Supply crate", 1.0),
+        ("Hair", 1.6),
         ("Grazer", 1.0),
         ("Reactor core", 1.0),
         ("Turret", 1.3),
@@ -51,7 +54,7 @@ pub mod exhibit {
         ("Heart of the brood", 0.9),
         ("Spiker", 1.3),
         ("Shotgun", 2.0),
-        ("Launcher", 2.0),
+        ("Soft egg. Walk into it", 1.0),
         ("Ship engine", 1.0),
         ("Helm", 1.0),
     ];

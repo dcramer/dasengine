@@ -2977,7 +2977,10 @@ fn pack_puffs(scene: &Scene) -> Vec<f32> {
         let (at, color, way) = (puff.at, puff.color, puff.way);
         out.extend([at.x, at.y, at.z, puff.size, color.x, color.y, color.z, puff.alpha]);
         let kind = f32::from(puff.kind as u8);
-        out.extend([way.x, way.y, way.z, puff.turn, puff.glow, kind, puff.seed, puff.soft]);
+        // Flames have a clock instead. It starts again after an hour, or its steps would get rough.
+        let turn =
+            if puff.kind == crate::PuffKind::Flame { (scene.seconds % 3600.0) as f32 } else { puff.turn };
+        out.extend([way.x, way.y, way.z, turn, puff.glow, kind, puff.seed, puff.soft]);
     }
     out
 }

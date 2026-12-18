@@ -10,6 +10,7 @@ publish.workspace = true
 das_birds.workspace = true
 das_bonuses.workspace = true
 das_entity.workspace = true
+das_fire.workspace = true
 das_forces.workspace = true
 das_game.workspace = true
 das_ground.workspace = true

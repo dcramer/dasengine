@@ -184,6 +184,7 @@ fn fire(world: &mut World, player: Entity, eyes: &Spot) {
     if let Some(hit) = hit.filter(|hit| flyer.is_none() && world.has::<Land>(hit.entity)) {
         // A crater. Where nobody can dig, a charge cannot either.
         let middle = seen_from(world, &spot, hit.entity).0;
+        crate::fires::set(world, hit.entity, middle, BLAST * 1.4);
         topple_around(world, hit.entity, middle, BLAST * 1.5, 4e5, 12);
         if dig(world, hit.entity, middle, BLAST).is_ok_and(|dug| !dug.matters.is_empty()) {
             let matter = 1;

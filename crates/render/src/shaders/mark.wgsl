@@ -47,6 +47,7 @@ const STRIPES = 6;
 const ARROW = 7;
 const RING = 8;
 const CROSS = 9;
+const BURNT = 10;
 
 // How much of it is at a place from -1 to 1, how high it stands as a part of its width, roughness, and how dark.
 fn stamp(kind: i32, p: vec2f, seed: f32) -> vec4f {
@@ -111,6 +112,11 @@ fn stamp(kind: i32, p: vec2f, seed: f32) -> vec4f {
             let old = smoothstep(0.2, 0.36, wobble(p * 9.0 + seed, seed) * 0.6 + wobble(p * 31.0 + seed, seed) * 0.4);
             return vec4f(there * old, there * old * 0.004, 0.55, 1.0);
         }
+        case BURNT: {
+            let ash = wobble(p * 9.0 + seed, seed + 3.0);
+            let there = 1.0 - smoothstep(0.62, 0.95, r + (rough_edge - 0.37) * 0.5);
+            return vec4f(there * (0.82 + 0.18 * ash), 0.0, 1.0, 0.6 + 0.9 * ash);
+        }
         default: {                      // wet
             let q = r + rough_edge * 0.6 - 0.15;
             let there = smoothstep(0.62, 0.52, q);
@@ -140,8 +146,10 @@ fn paint_mark(p: MarkPoint) -> @location(0) vec4f {
     let turned_to = smoothstep(0.25, 0.5, dot(n, mark.way.xyz));
     let kind = i32(mark.more.x);
     let seed = mark.more.y;
+    // Blades of grass turn every way, and burn all the same.
+    let wears = select(turned_to, 1.0, kind == BURNT);
     let here = stamp(kind, place.xy, seed);
-    let hides = clamp(here.x, 0.0, 1.0) * mark.color.a * turned_to * (1.0 - smoothstep(0.7, 1.0, abs(place.z)));
+    let hides = clamp(here.x, 0.0, 1.0) * mark.color.a * wears * (1.0 - smoothstep(0.7, 1.0, abs(place.z)));
     if (hides <= 0.004) { discard; }
     var bent = n;
     // How large a pixel is on the mark. Relief that is smaller would only sparkle.

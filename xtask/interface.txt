@@ -435,6 +435,30 @@ das_figures::Frame | struct Frame { pub gait: Gait }
 das_figures::Frame::lies | fn lies(&self) -> Vec<(Quat, Vec3)>
 das_figures::Frame::new | fn new(model: &Model) -> Result<Self, String>
 das_figures::Now | struct Now { pub spot: Spot, pub walker: Walker, pub act: Act }
+das_fire::Blaze | struct Blaze: nearby
+das_fire::Burns | trait Burns
+das_fire::Burns::air | fn air(&self, _world: &World, _place: Entity, _at: DVec3) -> f32
+das_fire::Burns::fuel | fn fuel(&self, world: &World, place: Entity, at: DVec3) -> Option<Fuel>
+das_fire::Burns::wet | fn wet(&self, _world: &World, _place: Entity, _at: DVec3) -> f32
+das_fire::Burns::wind | fn wind(&self, _world: &World, _place: Entity, _at: DVec3) -> Vec3
+das_fire::CELL | const CELL: f64
+das_fire::Flame | struct Flame: nearby { since: u32, seconds: f32, hot: f32, x: u8, y: u8, z: u8, kind: u8 }
+das_fire::Flame::strength | fn strength(&self, seconds: f32) -> f32
+das_fire::Fuel | struct Fuel { pub seconds: f32, pub catches: f32, pub hot: f32, pub kind: u8 }
+das_fire::News | struct News { pub place: Entity, pub at: DVec3, pub kind: u8, pub over: bool }
+das_fire::Seen | struct Seen { pub at: DVec3, pub strong: f32, pub flame: Flame }
+das_fire::Warm | struct Warm { heat: f32, when: u32, x: u8, y: u8, z: u8 }
+das_fire::douse | fn douse(world: &mut World, place: Entity, at: DVec3, reach: f32, seconds: f32) -> usize
+das_fire::flames | fn flames(world: &World, place: Entity, near: DVec3, reach: f64, tick: f64, seconds: f32) -> Vec<Seen>
+das_fire::heat_at | fn heat_at(world: &World, place: Entity, at: DVec3, seconds: f32) -> f32
+das_fire::ignite | fn ignite(world: &mut World, burns: &impl Burns, place: Entity, at: DVec3, reach: f32) -> usize
+das_fire::register | fn register(world: &mut World)
+das_fire::run | fn run(world: &mut World, burns: &impl Burns, seconds: f32) -> Vec<News>
+das_fire_view::Burning | struct Burning { pub id: u32, pub at: Vec3, pub strong: f32 }
+das_fire_view::Outside | struct Outside { pub up: Vec3, pub wind: Vec3 }
+das_fire_view::SOUNDS | const SOUNDS: &str
+das_fire_view::listen | fn listen(burning: &[Burning], looks: Quat, page: &mut Page)
+das_fire_view::show | fn show(world: &World, place: Entity, (eye, turn): (DVec3, Quat), seconds: f64, tick: f32, air: &Outside, scene: &mut Scene) -> Vec<Burning>
 das_forces::Blown | struct Blown { force: Vec3, twist: Vec3, stands: bool }
 das_forces::Broke | struct Broke { pub joint: Entity, pub a: Entity, pub b: Entity }
 das_forces::Bump | struct Bump { pub who: Entity, pub other: Entity, pub at: das_math::DVec3, pub normal: Vec3, pub speed: f32, pub impulse: f32 }
@@ -898,6 +922,8 @@ das_motion::Cloth::mesh | fn mesh(&self, fine: usize, look: impl Fn(f32, f32) ->
 das_motion::Cloth::new | fn new(sheet: &Sheet) -> Result<Self, String>
 das_motion::Cloth::point | fn point(&self, across: usize, down: usize) -> Vec3
 das_motion::Cloth::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
+das_motion::Cut | struct Cut { pub long: f32, pub stiff: f32, pub curl: f32, pub winds: f32, pub combed: Vec3, pub thick: f32 }
+das_motion::Cut::START | const START: Self
 das_motion::Face | struct Face { }
 das_motion::Face::hush | fn hush(&mut self)
 das_motion::Face::new | fn new(seed: u64) -> Self
@@ -915,11 +941,19 @@ das_motion::Feet::new | fn new(feet: &[Foot], at: DVec3, turn: Quat) -> Self
 das_motion::Feet::sway | fn sway(&self) -> (f32, f32)
 das_motion::Feet::up | fn up(&self, foot: usize) -> Vec3
 das_motion::Feet::walk | fn walk(&mut self, feet: &[Foot], gait: &Gait, at: DVec3, turn: Quat, velocity: Vec3, on_ground: bool, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>)
+das_motion::Flesh | struct Flesh { pub low: Vec3, pub high: Vec3, pub points: [usize; 3], pub swings: f32, pub calms: f32 }
+das_motion::Flesh::START | const START: Self
 das_motion::Flow | struct Flow { }
 das_motion::Flow::change | fn change(&mut self)
 das_motion::Flow::smooth | fn smooth(&mut self, rig: &Rig, pose: &mut Pose, seconds: f32)
 das_motion::Foot | struct Foot { pub home: Vec3, pub offset: f32 }
 das_motion::Gait | struct Gait { pub stride: [f32; 2], pub quick: f32, pub air: [f32; 2], pub lift: f32, pub reach: f32, pub loose: f32 }
+das_motion::Hair | struct Hair { }
+das_motion::Hair::bones | fn bones(&self) -> impl Iterator<Item = (Quat, Vec3)> + '_
+das_motion::Hair::ends | fn ends(&self) -> impl Iterator<Item = Vec3> + '_
+das_motion::Hair::grow | fn grow(cut: &Cut, skin: &[(Vec3, Vec3)], color: Vec3, seed: u64) -> Result<(Self, Mesh), String>
+das_motion::Hair::lengths | fn lengths(&self) -> impl Iterator<Item = f32> + '_
+das_motion::Hair::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
 das_motion::Held | enum Held { Top, Corners, Side, Nowhere }
 das_motion::Hips | struct Hips { }
 das_motion::Hips::ahead | fn ahead(&self) -> f32
@@ -959,6 +993,15 @@ das_motion::Rig::of | fn of(bones: &[Bone]) -> Self
 das_motion::Round | struct Round { pub a: Vec3, pub b: Vec3, pub radius: f32 }
 das_motion::Sheet | struct Sheet { pub wide: f32, pub long: f32, pub across: usize, pub down: usize, pub heavy: f32, pub stiff: f32, pub held: Held, pub gathered: f32 }
 das_motion::Sheet::START | const START: Self
+das_motion::Soft | struct Soft { }
+das_motion::Soft::bind | fn bind(&self, mesh: &mut Mesh)
+das_motion::Soft::bones | fn bones(&self) -> impl Iterator<Item = (Quat, Vec3)> + '_
+das_motion::Soft::hit | fn hit(&mut self, from: Vec3, speed: Vec3, radius: f32)
+das_motion::Soft::hold | fn hold(&mut self, which: impl Fn(Vec3) -> bool)
+das_motion::Soft::moves | fn moves(&self) -> bool
+das_motion::Soft::new | fn new(flesh: &Flesh) -> Result<Self, String>
+das_motion::Soft::point | fn point(&self, rest: Vec3) -> Vec3
+das_motion::Soft::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
 das_motion::Spring | struct Spring { pub value: f32, pub speed: f32 }
 das_motion::Spring3 | struct Spring3 { pub value: Vec3, pub speed: Vec3 }
 das_motion::Spring3::at | fn at(value: Vec3) -> Self
@@ -1228,7 +1271,7 @@ das_render::Look::read | fn read(text: &str) -> Result<Vec<(String, Self)>, Stri
 das_render::Look::wear | fn wear(&mut self, name: &str)
 das_render::MOST_SPECKS | const MOST_SPECKS: u32
 das_render::Mark | struct Mark { pub kind: MarkKind, pub at: Vec3, pub way: Vec3, pub size: [f32; 2], pub deep: f32, pub turn: f32, pub color: Vec3, pub alpha: f32, pub glow: f32, pub roughness: Option<f32>, pub seed: f32 }
-das_render::MarkKind | enum MarkKind { Hole, Soot, Wet, Crack, Leak, Track, Stripes, Arrow, Ring, Cross }
+das_render::MarkKind | enum MarkKind { Hole, Soot, Wet, Crack, Leak, Track, Stripes, Arrow, Ring, Cross, Burnt }
 das_render::MeshId | struct MeshId(pub u32)
 das_render::MeshId::made | fn made(number: u32) -> Self
 das_render::Moving | struct Moving { pub bones: Vec<Bone>, pub takes: Vec<Take> }
@@ -1252,7 +1295,7 @@ das_render::Picture::pixel | fn pixel(&self, x: u32, y: u32) -> [u8; 3]
 das_render::Picture::sheet | fn sheet(four: &[Self; 4]) -> Self
 das_render::Picture::to_png | fn to_png(&self) -> Vec<u8>
 das_render::Puff | struct Puff { pub kind: PuffKind, pub at: Vec3, pub size: f32, pub color: Vec3, pub alpha: f32, pub way: Vec3, pub turn: f32, pub glow: f32, pub seed: f32, pub soft: f32 }
-das_render::PuffKind | enum PuffKind { Smoke, Spark, Flash }
+das_render::PuffKind | enum PuffKind { Smoke, Spark, Flash, Flame }
 das_render::Rain | struct Rain { pub hard: f32, pub wet: f32 }
 das_render::Renderer | struct Renderer { }
 das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId

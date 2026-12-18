@@ -241,9 +241,7 @@ pub struct Jet {
     pub way: Vec3,
     /// How fast it moves itself, in metres a second. They keep that speed.
     pub moves: Vec3,
-    /// What pulls them down, in metres a second, each second. Usually [`Place::pull_at`] of where it is.
-    ///
-    /// [`Place::pull_at`]: https://docs.rs/das_place
+    /// What pulls them down, in metres a second, each second. Usually `das_place::gravity_at` of where it is.
     pub pull: Vec3,
     /// Times as many, as fast and as far as the text says.
     pub power: f32,

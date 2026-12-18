@@ -376,6 +376,9 @@ pub enum PuffKind {
     Spark,
     /// A star of light, for the end of a barrel.
     Flash,
+    /// A tongue of fire that licks up along `way`, which is as long as it is high. `at` is its middle, `size` half as wide
+    /// as it is, and `glow` how bright. It moves by itself, and `seed` makes it another one.
+    Flame,
 }
 
 /// A point on the surface of a river.
@@ -414,6 +417,8 @@ pub enum MarkKind {
     Arrow,
     Ring,
     Cross,
+    /// Burnt ground, and all that stands on it, such as grass. Many beside each other make one black field.
+    Burnt,
 }
 
 /// Something on a surface. It wraps around whatever lies within its box, and has its own relief and shine.

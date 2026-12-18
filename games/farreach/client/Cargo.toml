@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 das_birds.workspace = true
+das_fire_view.workspace = true
 das_figures.workspace = true
 das_residents.workspace = true
 das_client.workspace = true
@@ -18,6 +19,7 @@ das_rooms.workspace = true
 das_scenes.workspace = true
 das_stories.workspace = true
 das_forces.workspace = true
+das_game.workspace = true
 das_ground.workspace = true
 das_herds.workspace = true
 das_ground_view.workspace = true

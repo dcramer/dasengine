@@ -23,7 +23,7 @@ use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
     Boom, CINDER, Choice, Crate, Dug, Farreach, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH, Rock,
-    Star, SuitLamp, WOOD, Wreck, arm_ahead, button, door_ahead, fly, is_here, kinds, noise,
+    Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here, kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
@@ -160,6 +160,7 @@ impl View for FarreachView {
         self.ground.read_looks(MOSS)?;
         page.load_clips("farreach");
         page.load_sounds(das_nature::SOUNDS)?;
+        page.load_sounds(das_fire_view::SOUNDS)?;
         page.load_sounds(include_str!("../sounds/farreach.sounds"))?;
         page.load_music(include_str!("../sounds/farreach.music"))
     }
@@ -283,6 +284,15 @@ impl View for FarreachView {
         if let Some(lands) = world.derived_before::<Lands>() {
             for (land, weather) in world.view::<&Weather>() {
                 self.ground.set_weather(land, weather, now);
+            }
+            for (land, weather) in world.view::<&Weather>() {
+                let (from, turn) = session.eye_in(&eye, land, now);
+                let up = turn.turn(from.narrow().direction_or(Vec3::Y));
+                let air = das_fire_view::Outside { up, wind: turn.turn(breeze(weather, from)) };
+                let tick = das_game::seconds_per_tick::<Farreach>();
+                let time = session.time(now);
+                let burning = das_fire_view::show(world, land, (from, turn), time, tick, &air, scene);
+                das_fire_view::listen(&burning, eye.turn, page);
             }
             self.ground.show(&lands, |land| session.eye_in(&eye, land, now), scene);
             for (land, shell) in lands.all() {

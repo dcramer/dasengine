@@ -1,0 +1,20 @@
+[package]
+name = "das_fire_view"
+description = "What fire looks and sounds like"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_client.workspace = true
+das_entity.workspace = true
+das_fire.workspace = true
+das_math.workspace = true
+das_render.workspace = true
+
+[dev-dependencies]
+das_place.workspace = true
+
+[lints]
+workspace = true

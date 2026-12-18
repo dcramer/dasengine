@@ -11,11 +11,11 @@ const ROUNDS: usize = 6;
 const AIR: f32 = 1.2;
 const CATCHES: f32 = 0.7;
 /// Whatever holds it and moves further than this in one picture was put somewhere else, and takes it along. Metres.
-const JUMP: f32 = 3.0;
+pub(crate) const JUMP: f32 = 3.0;
 /// Metres a second under which it comes to rest.
 const SLOW: f32 = 1.0;
 /// Metres that it stays away from what it lies on.
-const SKIN: f32 = 0.012;
+pub(crate) const SKIN: f32 = 0.012;
 
 /// A piece of cloth, as it was cut. It hangs down from 0 along -Y, with half of its width to each side, and shows its
 /// front to +Z.

@@ -1,5 +1,7 @@
 //! What the gallery looks like, and how visitors move.
 
+mod living;
+
 use das_client::{Action, Bursts, Camera, Controls, Loaded, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
@@ -12,7 +14,7 @@ use gallery_shared::{Exhibit, Gallery, Guest, Input, Vent, button, exhibit};
 
 /// Radians that the exhibits turn in a second.
 const TURNS: f64 = 0.12;
-/// The file and the shape of each exhibit.
+/// The file and the shape of each exhibit. Those without a shape are in [`living`].
 const SHAPES: [(&str, &str); exhibit::NAMES.len()] = [
     ("people", "suit"),
     ("brood", "skitter"),
@@ -20,7 +22,7 @@ const SHAPES: [(&str, &str); exhibit::NAMES.len()] = [
     ("brood", "brute"),
     ("wardens", "warden"),
     ("lowlight", "rifle"),
-    ("props", "crate"),
+    ("people", ""),
     ("animals", "grazer"),
     ("station", "core"),
     ("station", "turret"),
@@ -28,7 +30,7 @@ const SHAPES: [(&str, &str); exhibit::NAMES.len()] = [
     ("nest", "heart"),
     ("nest", "spiker"),
     ("lowlight", "shotgun"),
-    ("lowlight", "launcher"),
+    ("people", ""),
     ("ship", "engine"),
     ("ship", "helm"),
 ];
@@ -47,6 +49,7 @@ struct Kit {
     shapes: Vec<(Pack, &'static str)>,
     suit: Loaded,
     build: Build,
+    living: living::Living,
 }
 
 #[derive(Default)]
@@ -71,7 +74,7 @@ impl View for GalleryView {
         let mut suit = models.add(include_str!("../../../farreach/client/models/suit.model"))?;
         suit.wear(&shapes[0].0, "suit");
         let build = Build::new(&suit.model)?;
-        self.kit = Some(Kit { shapes, suit, build });
+        self.kit = Some(Kit { shapes, suit, build, living: living::Living::load(models)? });
         Ok(())
     }
 
@@ -101,7 +104,7 @@ impl View for GalleryView {
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
-        let Some(kit) = &self.kit else { return };
+        let Some(kit) = &mut self.kit else { return };
 
         let mut nearest = (5.5, "");
         let ahead = eye.turn.forward();
@@ -111,6 +114,10 @@ impl View for GalleryView {
             let far = (at + Vec3::Y).length();
             if far < nearest.0 && (at + Vec3::Y).direction_or(ahead).dot(ahead) > 0.75 {
                 nearest = (far, exhibit::NAMES[shown.kind as usize].0);
+            }
+            if shape.is_empty() {
+                kit.living.show(session, (who, shown), at, now, seconds, scene);
+                continue;
             }
             let Some(mesh) = pack.mesh(shape, far) else { continue };
             let turn = turn * Quat::around(Vec3::Y, turned + shown.kind as f32 * 1.3);

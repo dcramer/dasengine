@@ -167,6 +167,24 @@ night, faded, harsh, dream and grey.
 - `blast` throws it. `let_go` and `hold` take down what hangs.
 - Twenty banners with 187 points each took 2 ms on one core (i7-10700K, 2026-12-17). Do not call `step` for what is far away: it keeps hanging as it was.
 
+
+### Hair
+
+`das_motion::Hair` is made of single hairs that hang, swing, blow and lie on heads and shoulders.
+
+1. `Hair::grow(&Cut { long: 0.2, ..Cut::START }, &skin, color, seed)` gives the hair and its mesh, once. `skin` has a point and the way it faces for each hair: 3,000 to 6,000 are enough for a head. `Cut` says how long, stiff and curly it is, and how it was combed.
+2. In every picture, call `hair.step(at, turn, &around)`, with the head and shoulders as `solids`.
+3. Draw it as a body with `hair.bones()`.
+
+### Soft things
+
+`das_motion::Soft` is flesh, jelly or a full sack. It wobbles when it is hit or moved, and bulges where nothing presses on it. What people bump into stays as the server says.
+
+1. `Soft::new(&Flesh { low, high, swings: 3.0, ..Flesh::START })` for the box around it. `hold` says which points have grown onto something.
+2. `soft.bind(&mut mesh)`, once, for any mesh inside of the box.
+3. `soft.hit(from, speed, radius)` when something hits it, and `soft.step(at, turn, &around)` in every picture. While `moves()` is false you can leave that out.
+4. Draw it as a body with `soft.bones()`.
+
 ## Sounds
 
 Sounds are text as well, so they need no download. What one hears often and close by, such as steps, is better as a [recording](#recordings):
