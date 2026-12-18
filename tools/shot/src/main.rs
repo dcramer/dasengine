@@ -12,6 +12,7 @@
 //! cargo das shot plants=a.ground which=1    what grows there: close, others of its kind, its levels, near to far
 //! cargo das shot pack=a.pack shape=boulder  an imported model: from two sides, very close, and its levels
 //! cargo das shot pack=a.pack shape=lady at=0.3,1.7,-0.6 to=0,1.7,0 level=0   one picture of it from there
+//! cargo das shot pack=a.pack shape=lady bend="arm.r:0,0,55;arm.l:0,0,-55"   the same with bones turned around X, Y, Z
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
@@ -74,6 +75,8 @@ struct Wish {
     which: u16,
     /// Of an imported model. 0 is the finest.
     level: u16,
+    /// Which bones turn how far.
+    bend: Option<String>,
     /// The time of day: how far the sun is over the horizon, in degrees.
     sun: f32,
     /// One of the engine's looks.
@@ -120,6 +123,7 @@ fn read_wish() -> Result<Wish, String> {
         take: None,
         which: 1,
         level: 0,
+        bend: None,
         sun: 35.0,
         look: None,
     };
@@ -156,6 +160,7 @@ fn read_wish() -> Result<Wish, String> {
             Some(("pack", value)) => wish.pack = Some(value.to_owned()),
             Some(("shape", value)) => wish.shape = Some(value.to_owned()),
             Some(("take", value)) => wish.take = Some(value.to_owned()),
+            Some(("bend", value)) => wish.bend = Some(value.to_owned()),
             Some(("level", value)) => {
                 wish.level =
                     value.parse().map_err(|_| format!("\"{value}\" is not a level. 0 is the finest"))?

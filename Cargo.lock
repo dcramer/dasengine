@@ -702,6 +702,7 @@ dependencies = [
 name = "das_shot"
 version = "0.0.0"
 dependencies = [
+ "das_asset",
  "das_client",
  "das_entity",
  "das_game",

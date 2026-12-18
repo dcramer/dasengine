@@ -43,7 +43,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.
 - **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.
 - **A colour from the game goes on some parts only.** Put `keeps(...)` around straps, rubber, cloth and glass, or a team colour makes everything look like one piece of plastic.
-- **What lies on cloth is `bone("soft")`**: lapels, pockets, buttons. It then bends as the largest piece under it does. With a bone of its own it tears off or sinks in when an arm goes down. Look at people in the game and not only at rest.
+- **What lies on cloth is `bone("soft")`**: lapels, pockets, buttons. It then bends as the largest piece under it does. With a bone of its own it tears off or sinks in when an arm goes down. Look with `cargo das shot pack=a.pack shape=NAME bend="arm.r:0,0,55;arm.l:0,0,-55" at=0,1.5,-1 to=0,1.4,0` too, not only at rest.
 - **Large things get soft from close by.** Put `up_close(..., "rock")` around the material of what is larger than about 5 metres.
 - **Cloth needs `fold`.** Without folds it looks like plastic. Thick cloth has few large ones: `voxel=0.0105` in `merge`, then `stiff=3, smooth=8`. Many small ones look like foam.
 - **What lies on cloth needs `lay`:** lapels, pockets, buttons, the edge where a coat closes. It follows what is under it.

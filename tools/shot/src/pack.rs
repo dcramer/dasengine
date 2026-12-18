@@ -1,6 +1,7 @@
 //! Pictures of imported models.
 
 use crate::{Wish, save};
+use das_asset::Bone;
 use das_math::{Quat, Vec3, cos, sin};
 use das_motion::{Pose, Rig};
 use das_render::{Body, Copied, Copies, CopyKind, Eye, Item, Pack, Picture, Renderer, Scene};
@@ -53,21 +54,29 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     let step = size.x.max(size.z) * 1.15;
     let count = kinds.len() as u8;
     let row = (0..count)
-        .map(|i| one(i, Vec3::new((f32::from(i) - f32::from(count - 1) * 0.5) * step, 0.0, 0.0)))
+        .map(|i| (i, Vec3::new((f32::from(i) - f32::from(count - 1) * 0.5) * step, 0.0, 0.0)))
         .collect();
     let wide = f32::from(count) * step;
     let nose = middle + Vec3::new(size.x * 0.2, size.y * 0.5 + 0.25, size.z * 0.5 + 0.25);
     let mut views = vec![
-        (vec![one(0, Vec3::ZERO)], middle + Vec3::new(0.45, 0.35, 0.8) * (far * 1.15), middle),
-        (vec![one(0, Vec3::ZERO)], middle + Vec3::new(-0.7, 0.3, -0.65) * (far * 1.15), middle),
-        (vec![one(0, Vec3::ZERO)], nose, middle + Vec3::new(size.x * 0.1, size.y * 0.3, size.z * 0.2)),
+        (vec![(0, Vec3::ZERO)], middle + Vec3::new(0.45, 0.35, 0.8) * (far * 1.15), middle),
+        (vec![(0, Vec3::ZERO)], middle + Vec3::new(-0.7, 0.3, -0.65) * (far * 1.15), middle),
+        (vec![(0, Vec3::ZERO)], nose, middle + Vec3::new(size.x * 0.1, size.y * 0.3, size.z * 0.2)),
         (row, middle + Vec3::new(0.0, wide * 0.25, wide * 0.72), middle),
     ];
     if let Some(at) = wish.at {
         // Close enough to see every seam.
         let level = u8::try_from(wish.level).unwrap_or(u8::MAX).min(count.saturating_sub(1));
-        views = vec![(vec![one(level, Vec3::ZERO)], at.narrow(), wish.to.narrow())];
+        views = vec![(vec![(level, Vec3::ZERO)], at.narrow(), wish.to.narrow())];
     }
+    // Bodies bend, copies do not.
+    let bent = match &wish.bend {
+        Some(words) => {
+            let moving = pack.moving(&name).filter(|moving| !moving.bones.is_empty());
+            Some(bend(&moving.ok_or_else(|| format!("{name} has no bones to bend"))?.bones, words)?)
+        }
+        None => None,
+    };
     let mut pictures = Vec::new();
     for (list, eye, to) in views {
         let turn = Quat::facing((to - eye).direction_or(-Vec3::Z), Vec3::Y);
@@ -80,15 +89,28 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
             roughness: 0.95,
             ..Item::default()
         });
-        let kinds = kinds.clone();
-        scene.copies.push(Copies {
-            id: 2,
-            at: -eye,
-            turn: Quat::NONE,
-            reach: wide,
-            kinds,
-            list: Arc::new(list),
-        });
+        if let Some(pose) = &bent {
+            for (id, (level, at)) in (10..).zip(list) {
+                let first = scene.bones.len() as u32;
+                scene.bones.extend(pose);
+                scene.bodies.push(Body {
+                    id,
+                    mesh: whole.levels[usize::from(level)].0,
+                    at: at - eye,
+                    bones: first..scene.bones.len() as u32,
+                    ..Body::default()
+                });
+            }
+        } else {
+            scene.copies.push(Copies {
+                id: 2,
+                at: -eye,
+                turn: Quat::NONE,
+                reach: wide,
+                kinds: kinds.clone(),
+                list: Arc::new(list.into_iter().map(|(level, at)| one(level, at)).collect()),
+            });
+        }
         let high = wish.sun.to_radians();
         scene.sky.sun = Vec3::new(0.7 * cos(high), sin(high), 0.45 * cos(high)).direction_or(Vec3::Y);
         pictures.push(renderer.draw_picture(&scene, 40)?);
@@ -98,6 +120,29 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     }
     let four = <[Picture; 4]>::try_from(pictures).map_err(|_| "there should be four pictures")?;
     save(&Picture::sheet(&four), &wish.name)
+}
+
+/// Turns bones by hand, as `arm.r:0,0,60;fore.r:20,0,0` says: around X, then Y, then Z, in degrees.
+fn bend(bones: &[Bone], words: &str) -> Result<Vec<das_render::Bone>, String> {
+    let rig = Rig::of(bones);
+    let mut pose = Pose::rest(&rig);
+    for word in words.split(';').filter(|word| !word.trim().is_empty()) {
+        let wrong = || format!("\"{word}\" should be a bone and how far it turns, such as arm.r:0,0,60");
+        let (name, angles) = word.trim().split_once(':').ok_or_else(wrong)?;
+        let bone = bones.iter().position(|bone| bone.name == name).ok_or_else(|| {
+            let names: Vec<&str> = bones.iter().map(|bone| bone.name.as_str()).collect();
+            format!("there is no bone {name}. There are {}", names.join(", "))
+        })?;
+        let angles: Vec<f32> = angles
+            .split(',')
+            .map(|angle| angle.trim().parse().map_err(|_| wrong()))
+            .collect::<Result<_, _>>()?;
+        let [x, y, z] = angles[..] else { return Err(wrong()) };
+        for (axis, angle) in [(Vec3::X, x), (Vec3::Y, y), (Vec3::Z, z)] {
+            pose.turn(&rig, bone, Quat::around(axis, angle.to_radians()));
+        }
+    }
+    Ok(pose.bones(&rig).map(|(turn, shift)| das_render::bone(turn, shift)).collect())
 }
 
 /// Eight moments of a movement next to each other, from the side and from the front.
@@ -156,4 +201,21 @@ fn moments(
     }
     let four = <[Picture; 4]>::try_from(pictures).map_err(|_| "there should be four pictures")?;
     save(&Picture::sheet(&four), &wish.name)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bones_turn_with_what_hangs_on_them_and_wrong_words_are_explained() {
+        let bone = |name: &str, parent, at| Bone { name: name.to_owned(), parent, at };
+        let bones = [bone("arm", None, Vec3::Y), bone("hand", Some(0), Vec3::new(1.0, 1.0, 0.0))];
+        let moved = bend(&bones, "arm:0,0,90").unwrap();
+        // The hand was to the side of the arm and is above it now.
+        let [x, y, z] = moved[1].map(|row| row[0] * 1.0 + row[1] * 1.0 + row[3]);
+        assert!((Vec3::new(x, y, z) - Vec3::new(0.0, 2.0, 0.0)).length() < 1e-5, "{x} {y} {z}");
+        assert!(bend(&bones, "leg:0,0,90").unwrap_err().contains("There are arm, hand"));
+        assert!(bend(&bones, "arm:90").unwrap_err().contains("such as"));
+    }
 }
