@@ -40,6 +40,10 @@ fn a_script_becomes_a_model_that_a_game_can_load() {
     let box_ = "from das_art import *\nwith asset(\"box\", triangles=400):\n    b = box((2, 1, 0.5), at=(0, 0.5, 0), stuff=paint((0.8, 0.1, 0.1)))\n    bolts([(0, 0.5, -0.25)], (0, 0, -1), on=b)\n";
     let (fine, text) = run(&["box.pack", &script("box.py", box_)], None);
     assert!(fine && text.contains("box: 2.00 by 1.00 by 0.50 m"), "{text}");
+    // Panels, slats and guards stay within a cabinet, but for the little that a guard stands out.
+    let cabinet = "from das_art import *\nwith asset(\"cabinet\", triangles=3000):\n    b = box((1, 2, 0.5), at=(0, 1, 0), stuff=paint((0.5, 0.5, 0.5)))\n    for way, at in (((0, 0, 1), (0, 1, 0.25)), ((1, 0, 0), (0.5, 1, 0))):\n        recess(b, way, at, 0.4, 1.2, stuff=paint((0.2, 0.2, 0.2)))\n        louvres(at, way, 0.3, 5, stuff=paint((0.2, 0.2, 0.2)))\n    for x in (-0.5, 0.5):\n        corner((x, 2, 0.25), 0.1, stuff=paint((0.2, 0.2, 0.2)))\n";
+    let (fine, text) = run(&["cabinet.pack", &script("cabinet.py", cabinet)], None);
+    assert!(fine && text.contains("cabinet: 1.0"), "{text}");
     // A second time nothing has to be made.
     let (fine, text) = run(&["box.pack", &script("box.py", box_)], None);
     assert!(fine && text.contains("as before"), "{text}");

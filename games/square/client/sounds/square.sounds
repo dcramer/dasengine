@@ -37,3 +37,33 @@ grains for 8 loud 0.22 stuff flesh size 0.012 many 2600 hard 0.8 rough 0
 sound step vary 0.08
 recorded step loud 0.5
 struck for 0.08 loud 0.06 stuff stone size 0.2 hard 0.35
+
+# The clock of a church, some streets away. Low partials that are not quite in tune with each other are what makes a bell.
+sound bell vary 0
+says A church bell
+tone for 9 loud 0.135 rise 0.010 fade 0.55 from 131
+tone for 8 loud 0.153 rise 0.006 fade 0.70 from 262
+tone for 8 loud 0.090 rise 0.006 fade 0.72 from 263.4
+tone for 6 loud 0.108 rise 0.005 fade 1.0 from 312
+tone for 5 loud 0.063 rise 0.004 fade 1.5 from 393
+tone for 4 loud 0.072 rise 0.004 fade 1.9 from 525
+tone for 2 loud 0.032 rise 0.003 fade 3.6 from 790
+tone for 1.2 loud 0.018 rise 0.002 fade 6 from 1110
+struck for 0.3 loud 0.045 stuff steel size 0.9 hard 0.3
+
+# Cups and spoons at the tables of a shop.
+sound cups vary 0.14
+struck for 0.30 loud 0.80 stuff glass size 0.05 hard 0.7
+struck at 0.13 for 0.22 loud 0.45 stuff glass size 0.04 hard 0.8
+struck at 0.42 for 0.25 loud 0.55 stuff steel size 0.03 hard 0.7
+
+# A dove on a roof: long in the middle, and hollow.
+sound dove vary 0.05
+voice for 0.28 loud 0.16 from 430 to 470 size 0.5 mouth 0.05 0.1 rough 0.03
+voice at 0.36 for 0.62 loud 0.24 from 500 to 440 size 0.5 mouth 0.05 0.12 rough 0.04
+voice at 1.12 for 0.34 loud 0.14 from 440 to 415 size 0.5 mouth 0.05 0.1 rough 0.03
+
+# A dog behind the houses.
+sound dog vary 0.06
+voice for 0.15 loud 0.40 from 330 to 250 size 0.8 mouth 0.3 0.9 rough 0.5 fade 10 low 1500
+voice at 0.34 for 0.17 loud 0.44 from 345 to 240 size 0.8 mouth 0.3 0.9 rough 0.5 fade 9 low 1500

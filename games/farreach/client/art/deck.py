@@ -75,7 +75,7 @@ with asset("rail", triangles=4200):
         for y in (0.60, 1.055):
             weld([(x - 0.026, y - 0.02, 0.018), (x, y - 0.027, 0.022), (x + 0.026, y - 0.02, 0.018)], on=kick, thick=0.005, stuff=STEEL)
 
-with asset("tanks", triangles=17000):
+with asset("tanks", triangles=20000):
     # Two tanks side by side in a cradle, 3.4 m long.
     for x in SIDES:
         with skin("tank"):
@@ -85,6 +85,19 @@ with asset("tanks", triangles=17000):
                 band(0.545, 0.075, 0.010, at=(x * 0.60, 0.80, z), turn=(90, 0, 0), sides=64, stuff=STEEL)
             weld([(x * 0.60 + 0.541 * math.cos(i * math.tau / 40), 0.80 + 0.541 * math.sin(i * math.tau / 40), -0.52) for i in range(41)], on=shell, thick=0.008, stuff=STEEL)
             words("OXYGEN" if x > 0 else "FUEL", at=(x * 1.142, 0.88, 0.48 if x > 0 else 0.50), facing=(x, 0, 0), on=shell, high=0.15, color=(0.65, 0.16, 0.03))
+            # The far end: a flange with a blind lid, a glass that shows how full it is, a seam all round, and a plate with small print.
+            lathe([(0.17, 0), (0.17, 0.05), (0.20, 0.05), (0.20, 0.080), (0.06, 0.090), (0.0, 0.090)], at=(x * 0.60, 0.80, 1.625), turn=(90, 0, 0), sides=36, stuff=GREY)
+            for i in range(8):
+                a = (i + 0.5) * math.tau / 8
+                tube(0.014, 0.05, at=(x * 0.60 + 0.178 * math.cos(a), 0.80 + 0.178 * math.sin(a), 1.705), along="Z", sides=6, stuff=STEEL)
+            ring(0.541, 0.007, at=(x * 0.60, 0.80, 1.22), turn=(90, 0, 0), stuff=STEEL)
+            for y in (0.58, 1.02):
+                box((0.05, 0.05, 0.12), at=(x * 0.60 + x * 0.30, y, 1.545), round=0.008, stuff=STEEL)
+            tube(0.018, 0.46, at=(x * 0.90, 0.80, 1.605), sides=20, stuff=glass())
+            tube(0.010, 0.30, at=(x * 0.90, 0.72, 1.622), sides=12, stuff=SIGNAL)
+            # Hoops to lift it by.
+            for z in (-0.76, 0.86):
+                hose([(x * 0.60 - 0.07, 1.335, z), (x * 0.60 - 0.06, 1.41, z), (x * 0.60 + 0.06, 1.41, z), (x * 0.60 + 0.07, 1.335, z)], 0.014, stuff=STEEL)
             # A manhole on top.
             lathe([(0.15, 0), (0.15, 0.05), (0.19, 0.05), (0.19, 0.085), (0.0, 0.095)], at=(x * 0.60, 1.325, 0.50), sides=36, stuff=GREY)
             bolts([(x * 0.60 + 0.168 * math.cos(a * math.tau / 10), 1.411, 0.50 + 0.168 * math.sin(a * math.tau / 10)) for a in range(10)], (0, 1, 0), on=shell, size=0.018)
@@ -111,7 +124,7 @@ with asset("tanks", triangles=17000):
             box((0.004, 0.030, 0.003), at=(x * 0.058, 0.468, -1.875), turn=(0, 0, x * 35), round=0.001, stuff=ORANGE)
         box((0.10, 0.030, 0.008), at=(0, 0.34, -1.862), round=0.003, stuff=SIGNAL)
 
-with asset("dish", triangles=17000):
+with asset("dish", triangles=22000):
     foot(0, 0, 0.90)
     lathe([(0.34, 0), (0.34, 0.12), (0.24, 0.20), (0.20, 0.30), (0.20, 1.10), (0.25, 1.16), (0.25, 1.30), (0.0, 1.30)], at=(0, 0.03, 0), sides=40, stuff=WHITE)
     door = box((0.22, 0.46, 0.03), at=(0, 0.72, -0.195), round=0.010, stuff=GREY)
@@ -134,6 +147,16 @@ with asset("dish", triangles=17000):
             a = i * math.tau / 12
             points = [(r * math.cos(a), 0.05 + 0.30 * (r / 1.45) ** 2 * 1.45 - 0.055, r * math.sin(a)) for r in (0.22, 0.55, 0.9, 1.2, 1.42)]
             hose([on_bowl(*p) for p in points], 0.016, sides=8, stuff=GREY)
+            # In front the sheets overlap a little, with rivets on both sides of each seam.
+            face = [on_bowl(r * math.cos(a), 0.0525 + 0.30 * (r / 1.45) ** 2 * 1.45, r * math.sin(a)) for r in (0.24, 0.5, 0.75, 1.0, 1.25, 1.44)]
+            hose(face, 0.007, sides=8, stuff=STEEL)
+            for r in (0.35, 0.55, 0.75, 0.95, 1.15, 1.35):
+                for off in SIDES:
+                    b = a + off * 0.030 / r
+                    ball((0.022, 0.010, 0.022), at=on_bowl(r * math.cos(b), 0.053 + 0.30 * (r / 1.45) ** 2 * 1.45, r * math.sin(b)), turn=tilt, sides=10, stuff=STEEL)
+        for r in (0.24, 0.82):
+            ring(r, 0.007, at=on_bowl(0, 0.0525 + 0.30 * (r / 1.45) ** 2 * 1.45, 0), turn=tilt, stuff=STEEL)
+        lathe([(0.20, 0), (0.20, 0.018), (0.09, 0.030), (0.06, 0.16), (0.035, 0.18), (0, 0.18)], at=on_bowl(0, 0.055, 0), turn=tilt, sides=36, stuff=GREY)
         ring(0.62, 0.016, at=on_bowl(0, 0.05 + 0.079 - 0.06, 0), turn=tilt, stuff=GREY)
         for i in range(3):
             a = i * math.tau / 3 + 0.5
@@ -171,6 +194,21 @@ with asset("power", triangles=15000):
                 box((0.56, 0.010, 0.010), at=(x * 0.37, 1.512, 0), turn=(0, turn, 0), round=0.004, stuff=STEEL)
         hose([(x * 0.52, 0.55, 0.44), (x * 0.52, 0.50, 0.56), (x * 0.50, 0.25, 0.60), (x * 0.40, 0.05, 0.66)], 0.034, sides=16, stuff=RUBBER)
         lathe([(0.065, 0), (0.065, 0.03), (0.045, 0.045), (0.045, 0.07), (0, 0.07)], at=(x * 0.52, 0.55, 0.445), turn=(90, 0, 0), sides=28, stuff=STEEL)
+    # Behind: two hatches with air for the coils, a lock between them, and guards on all corners.
+    for x in SIDES:
+        hatch = recess(body, (0, 0, 1), (x * 0.36, 0.98, 0.45), 0.62, 0.68, deep=0.026, stuff=WHITE)
+        bolts([(x * 0.36 + a * 0.25, 0.98 + b * 0.28, 0.433) for a in SIDES for b in SIDES], (0, 0, 1), on=hatch, size=0.013)
+        louvres((x * 0.36, 1.06, 0.440), (0, 0, 1), 0.40, 7, apart=0.042, stuff=GREY)
+        for y in (0.78, 1.18):
+            tube(0.015, 0.12, at=(x * 0.665, y, 0.452), sides=20, stuff=STEEL)
+        box((0.10, 0.045, 0.024), at=(x * 0.13, 0.98, 0.440), round=0.008, stuff=DARK)
+        side = recess(body, (x, 0, 0), (x * 0.80, 0.86, 0.02), 0.62, 0.84, deep=0.026, stuff=WHITE)
+        bolts([(x * 0.783, 0.86 + a * 0.36, 0.02 + b * 0.25) for a in SIDES for b in SIDES], (x, 0, 0), on=side, size=0.013)
+        groove([(x * 0.783, 0.62, -0.22), (x * 0.783, 0.62, 0.26)], (x, 0, 0), on=side, wide=0.010, deep=0.006)
+        hose([(x * 0.79, 0.98, -0.11), (x * 0.85, 0.96, -0.11), (x * 0.85, 0.96, 0.15), (x * 0.79, 0.98, 0.15)], 0.012, stuff=STEEL)
+        for z in SIDES:
+            corner((x * 0.80, 1.42, z * 0.45), 0.11, stuff=GREY)
+    words("480 V  3~", at=(0.0, 0.47, 0.45), facing=(0, 0, 1), on=body, high=0.060, color=(0.65, 0.10, 0.03))
     band_at = box((1.612, 0.10, 0.912), at=(0, 0.22, 0), round=0.045, steps=4, stuff=ORANGE)
 
 with asset("wing", triangles=16000):

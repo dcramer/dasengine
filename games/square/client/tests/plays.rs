@@ -24,6 +24,13 @@ fn the_square_is_busy_and_nobody_leaves_it() {
     let bumps = pairs.filter(|(a, b)| after[*a].distance(after[*b]) < 0.5).count();
     println!("{moved} of 250 moved on, {strays} left the square, {bumps} pairs stand in one place");
     assert!(moved > 100 && strays == 0 && bumps < 8);
+    // Twenty-five seconds are enough for the shops, and two minutes for the clock.
+    game.steps(60 * 100);
+    let heard = game.seats[0].page.heard();
+    println!("{heard:?}");
+    for name in ["bell", "cups", "step", "fountain", "crowd"] {
+        assert!(heard.get(name).is_some_and(|loud| *loud > 0.0), "nobody heard {name}");
+    }
     let shown = game.seats[0].world().view::<&Person>().count();
     assert!(shown > 240, "the browser knows {shown} of 251");
 }

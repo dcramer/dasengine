@@ -16,6 +16,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_machine_view::Trails`: tracks and dust behind wheels on soft ground. `MachineView::wheels` has all wheels of the last picture. Nothing to do.
 - `das_render::Mark` has `top`, for marks that point somewhere, such as tracks on a floor. If you write out every field of a `Mark`, add `top: Vec3::ZERO`.
 - Rooms has sounds: steps on stone, boards and steel, motors and wind. `hear` in `games/rooms/client/src/lib.rs` is the smallest example of a world that sounds. Nothing to do.
+- Art scripts have `recess`, `louvres` and `corner`, for the sides of cabinets and machines. Nothing to do.
 - `cargo das browser` has the step `away 30`, which puts another tab in front, and `?socket=1` in the address plays without WebTransport. Nothing to do.
 
 ## 2026-12-17

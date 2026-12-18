@@ -106,18 +106,47 @@ with asset("core", triangles=26000):
             hose([(x * 0.70, 1.34, 0.95), (x * 0.66, 1.52, 0.86), (x * 0.52, 1.62, 0.60), (x * 0.34, 1.62, 0.36)], 0.034, stuff=RUBBER)
 
 wear_size(1.2)
-with asset("supply", triangles=12000):
+with asset("supply", triangles=17000):
     box((1.36, 0.13, 0.86), at=(0, 0.065, 0), round=0.015, stuff=DARK)
     shell = box((1.40, 1.58, 0.88), at=(0, 0.90, 0), round=0.045, steps=3, stuff=BASE)
     cut(shell, box((1.10, 0.96, 0.42), at=(0, 0.98, -0.44), round=0.025))
     box((1.18, 1.04, 0.02), at=(0, 0.98, -0.225), round=0.004, stuff=DARK)
     for side in SIDES:
-        for i in range(3):
-            groove([(side * 0.70, 0.35 + i * 0.52, -0.30), (side * 0.70, 0.35 + i * 0.52, 0.34)], (side, 0, 0), on=shell, wide=0.012, deep=0.008)
-        bolts([(side * 0.70, y, z) for y in (0.22, 1.58) for z in (-0.34, 0.34)], (side, 0, 0), on=shell, size=0.018)
+        # Two pressed fields with a post between them, which carries the handle.
+        for z in (-0.225, 0.225):
+            field = recess(shell, (side, 0, 0), (side * 0.70, 1.00, z), 0.30, 0.98, stuff=DARK)
+            bolts([(side * 0.681, 1.00 + y * 0.42, z + k * 0.095) for y in SIDES for k in SIDES], (side, 0, 0), on=field, size=0.010, kind="socket")
+        louvres((side * 0.690, 0.72, 0.225), (side, 0, 0), 0.20, 6, stuff=WORN)
+        groove([(side * 0.70, 0.36, -0.36), (side * 0.70, 0.36, 0.38)], (side, 0, 0), on=shell, wide=0.012, deep=0.008)
+        for z in (-0.44, 0.44):
+            for y in (0.11, 1.69):
+                corner((side * 0.70, y, z), 0.13, stuff=WORN)
         box((0.045, 0.86, 0.10), at=(side * 0.712, 0.98, 0), round=0.012, stuff=DARK)
         hose([(side * 0.72, 1.20, -0.02), (side * 0.785, 1.17, -0.02), (side * 0.785, 0.80, -0.02), (side * 0.72, 0.77, -0.02)], 0.013, stuff=STEEL)
         bolts([(side * 0.61, y, -0.44) for y in (0.45, 0.80, 1.16, 1.50)], (0, 0, -1), on=shell, size=0.016)
+    # Behind: a hatch on hinges, air for the cooler, and what it is fed by.
+    hatch = recess(shell, (0, 0, 1), (-0.17, 1.02, 0.44), 0.80, 1.06, stuff=BASE)
+    groove([(-0.52, 0.56, 0.418), (0.18, 0.56, 0.418), (0.18, 1.48, 0.418), (-0.52, 1.48, 0.418), (-0.52, 0.56, 0.418)], (0, 0, 1), on=hatch, wide=0.010, deep=0.006)
+    bolts([(-0.17 + x * 0.33, 1.02 + y * 0.44, 0.421) for x in SIDES for y in (-1, 0, 1)], (0, 0, 1), on=hatch, size=0.012)
+    for y in (0.70, 1.34):
+        tube(0.017, 0.15, at=(-0.545, y, 0.440), sides=20, round=0.004, stuff=STEEL)
+    louvres((-0.17, 1.28, 0.426), (0, 0, 1), 0.46, 6, stuff=WORN)
+    box((0.16, 0.050, 0.030), at=(0.10, 0.98, 0.432), round=0.010, stuff=DARK)
+    hose([(0.05, 0.98, 0.440), (0.05, 0.98, 0.478), (0.15, 0.98, 0.478), (0.15, 0.98, 0.440)], 0.009, stuff=STEEL)
+    words("TO COOL, KEEP FREE", at=(-0.17, 0.665, 0.421), facing=(0, 0, 1), on=hatch, high=0.034)
+    box((0.22, 0.30, 0.055), at=(0.50, 0.52, 0.455), round=0.014, stuff=DARK)
+    for i, stuff in enumerate((RUBBER, RUBBER, BAND)):
+        x = 0.445 + i * 0.055
+        tube(0.021, 0.05, at=(x, 0.685, 0.462), sides=20, round=0.004, stuff=STEEL)
+        hose([(x, 0.69, 0.462), (x, 0.95, 0.470), (x + 0.012, 1.25, 0.466), (x, 1.52, 0.458), (x, 1.60, 0.40)], 0.014, stuff=stuff)
+    for y in (0.98, 1.38):
+        box((0.21, 0.035, 0.022), at=(0.50, y, 0.484), round=0.006, stuff=WORN)
+    # On top: a tray for whatever is put down there, and two eyes to lift it by.
+    cut(shell, box((1.16, 0.05, 0.62), at=(0, 1.69, 0.02), round=0.02), round=0.008)
+    for i in range(7):
+        box((0.030, 0.014, 0.58), at=(-0.45 + i * 0.15, 1.672, 0.02), round=0.005, stuff=RUBBER)
+    for side in SIDES:
+        ring(0.045, 0.012, at=(side * 0.635, 1.725, 0.02), turn=(0, 0, 90), sides=32, stuff=STEEL)
     strip((0, 1.565, -0.445), 0.90)
     words("SUPPLY", at=(-0.02, 0.33, -0.44), facing=(0, 0, -1), on=shell, high=0.12)
     with skin("inside"):
@@ -145,7 +174,7 @@ with asset("supply", triangles=12000):
 
 wear_size(0.9)
 WARM = light((1.0, 0.66, 0.22), 1.0)
-with asset("power", triangles=9000):
+with asset("power", triangles=14000):
     box((1.16, 0.12, 0.48), at=(0, 0.06, 0), round=0.014, stuff=DARK)
     shell = box((1.20, 1.66, 0.44), at=(0, 0.92, 0.02), round=0.032, steps=3, stuff=BASE)
     cut(shell, box((0.56, 0.92, 0.27), at=(-0.22, 1.10, -0.20), round=0.018))
@@ -154,10 +183,33 @@ with asset("power", triangles=9000):
     for y in (0.45, 1.35):
         box((0.030, 0.11, 0.030), at=(0.565, y, -0.205), round=0.006, stuff=STEEL)
     for side in SIDES:
-        for i in range(6):
-            box((0.018, 0.018, 0.28), at=(side * 0.603, 1.20 + i * 0.055, 0.03), round=0.005, stuff=DARK)
+        # Heat goes out through fins at the sides.
+        recess(shell, (side, 0, 0), (side * 0.60, 1.06, 0.03), 0.31, 0.98, stuff=DARK)
+        for i in range(17):
+            box((0.052, 0.012, 0.27), at=(side * 0.592, 0.65 + i * 0.051, 0.03), round=0.003, stuff=WORN)
+        for z in (-0.20, 0.24):
+            for y in (0.09, 1.75):
+                corner((side * 0.60, y, z), 0.095, stuff=WORN)
+        bolts([(side * 0.60, 0.42, z) for z in (-0.10, 0.16)], (side, 0, 0), on=shell, size=0.014)
         tube(0.052, 0.13, at=(side * 0.42, 1.80, 0.05), sides=28, round=0.006, stuff=STEEL)
         ring(0.052, 0.012, at=(side * 0.42, 1.765, 0.05), stuff=WORN)
+    # Behind: two doors with a bar across, and pipes for the cables that come from below.
+    for side in SIDES:
+        door = recess(shell, (0, 0, 1), (side * 0.245, 1.12, 0.24), 0.44, 0.98, stuff=BASE)
+        bolts([(side * 0.245 + x * 0.165, 1.12 + y * 0.42, 0.221) for x in SIDES for y in SIDES], (0, 0, 1), on=door, size=0.012)
+        groove([(side * 0.245 - 0.12, 0.86, 0.218), (side * 0.245 + 0.12, 0.86, 0.218)], (0, 0, 1), on=door, wide=0.012, deep=0.006)
+        louvres((side * 0.245, 1.42, 0.226), (0, 0, 1), 0.28, 4, stuff=WORN)
+        for y in (0.76, 1.48):
+            tube(0.014, 0.11, at=(side * 0.455, y, 0.240), sides=20, round=0.003, stuff=STEEL)
+    box((0.62, 0.050, 0.024), at=(0, 1.12, 0.246), round=0.008, stuff=BAND)
+    for x in (-0.25, 0.25):
+        box((0.045, 0.10, 0.034), at=(x, 1.12, 0.244), round=0.008, stuff=DARK)
+    back = box((0.98, 0.26, 0.030), at=(0, 0.36, 0.245), round=0.008, stuff=DARK)
+    bolts([(x, 0.36 + y * 0.095, 0.260) for x in (-0.44, 0.44) for y in SIDES], (0, 0, 1), on=back, size=0.014)
+    for i in range(5):
+        x = -0.30 + i * 0.15
+        tube(0.044, 0.045, at=(x, 0.40, 0.268), along="Z", sides=28, round=0.006, stuff=STEEL)
+        hose([(x, 0.40, 0.27), (x, 0.395, 0.315), (x, 0.33, 0.335), (x, 0.18, 0.325), (x, 0.03, 0.315)], 0.024, stuff=RUBBER if i % 2 else DARK)
     words("DANGER", at=(-0.22, 0.48, -0.20), facing=(0, 0, -1), on=shell, high=0.09)
     words("440 V", at=(-0.22, 0.34, -0.20), facing=(0, 0, -1), on=shell, high=0.06)
     with skin("inside"):

@@ -145,7 +145,7 @@ with asset("lamp", triangles=6000):
         ring(0.176, 0.0085, turn=turn, sides=56, stuff=STEEL)
 
 wear_size(1.6)
-with asset("wing", triangles=5000):
+with asset("wing", triangles=8000):
     # Real wings are round in front, thickest at a third, and end in a thin edge. The front is at -Z.
     upper = [(-0.480, 0.030), (-0.455, 0.072), (-0.390, 0.108), (-0.270, 0.133), (-0.120, 0.135), (0.060, 0.112), (0.250, 0.074), (0.480, 0.020)]
     lower = [(0.480, 0.006), (0.250, -0.030), (0.060, -0.055), (-0.120, -0.068), (-0.270, -0.068), (-0.390, -0.052), (-0.455, -0.024), (-0.480, 0.010)]
@@ -170,8 +170,22 @@ with asset("wing", triangles=5000):
     # The edge in front is bare metal, and the flap behind hangs on hinges.
     front = [(z * 1.004 - 0.002, y * 1.03) for z, y in lower[-3:] + upper[:3]]
     plate(front + [(-0.40, 0.09), (-0.44, 0.05), (-0.44, 0.0), (-0.40, -0.04)], 1.985, along="X", round=0.002, stuff=STEEL)
+    # The flap is a piece of its own behind a gap, moved by arms in long fairings below.
+    cut(skin_of, box((1.90, 0.30, 0.018), at=(0, 0.04, 0.215), round=0), round=0.003)
     for x in (-0.66, 0.0, 0.66):
-        box((0.045, 0.040, 0.16), at=(x, -0.045, 0.24), turn=(-10, 0, 0), round=0.012, stuff=DARK)
+        limb((x, -0.066, -0.02), (x, -0.030, 0.34), 0.040, 0.012, stuff=SHELL)
+        box((0.030, 0.050, 0.10), at=(x, -0.015, 0.215), round=0.008, stuff=STEEL)
+        for side in SIDES:
+            box((0.060, 0.012, 0.075), at=(x + 0.12, high(0.215, side) + side * 0.001, 0.215), turn=(12 * side, 0, 0), round=0.004, stuff=DARK)
+    # Two hatches with their own bolts, the cap of a tank, and a stripe that says which way is out.
+    for x in (-0.25, 0.75):
+        for a, b in (((x - 0.17, -0.27), (x + 0.17, -0.27)), ((x + 0.17, -0.27), (x + 0.17, -0.06)), ((x + 0.17, -0.06), (x - 0.17, -0.06)), ((x - 0.17, -0.06), (x - 0.17, -0.27))):
+            groove([(a[0], high(a[1]), a[1]), (b[0], high(b[1]), b[1])], (0, 1, 0), on=skin_of, wide=0.008, deep=0.006)
+        bolts([(x + i * 0.075, high(z), z) for i in (-2, -1, 0, 1, 2) for z in (-0.25, -0.08)], (0, 1, 0), on=skin_of, size=0.008, kind="socket")
+    lathe([(0.052, 0), (0.052, 0.010), (0.040, 0.014), (0.036, 0.008), (0, 0.008)], at=(-0.75, high(-0.165) - 0.002, -0.165), sides=36, stuff=STEEL)
+    box((0.055, 0.008, 0.012), at=(-0.75, high(-0.165) + 0.008, -0.165), round=0.003, stuff=DARK)
+    stripe = [(z, high(z) + 0.0025) for z in (-0.38, -0.27, -0.12, 0.06, 0.19)]
+    plate(stripe + [(z, y - 0.006) for z, y in reversed(stripe)], 0.085, at=(0.36, 0, 0), along="X", round=0.001, stuff=BAND)
     words("NO STEP", at=(-0.72, high(0.12), 0.12), facing=(0, 1, 0), on=skin_of, high=0.045, color=(0.65, 0.10, 0.03))
 
 wear_size(0.8)

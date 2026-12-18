@@ -771,6 +771,38 @@ def groove(points, facing, on, wide=0.006, deep=0.004):
             thing.data.flip_normals()
 
 
+def recess(thing, facing, middle, wide, high, deep=0.030, stuff=None, gap=0.025):
+    """A pressed field in a flat side, with a plate in it. `facing` is one of the six directions and `middle` lies on the
+    side. `wide` and `high` are as seen from there. Gives the plate, for `bolts`, `groove` and `words` on it. That lies
+    0.65 of `deep` below the side."""
+    way = Vector(facing).normalized()
+    at = Vector(middle)
+    axis = max(range(3), key=lambda i: abs(way[i]))
+    size = lambda w, h, d: [(d, h, w), (w, d, h), (w, h, d)][axis]
+    cut(thing, box(size(wide, high, deep * 2), at=at, round=min(wide, high) * 0.06), round=deep * 0.33, steps=3)
+    thick = deep * 0.5
+    return box(size(wide - gap * 2, high - gap * 2, thick), at=at - way * (deep * 0.65 + thick / 2), round=0.005, stuff=stuff)
+
+
+def louvres(middle, facing, wide, count, apart=0.045, stuff=None):
+    """Slats over an opening, one above the other, which lean so that rain runs off. `facing` is along X or Z."""
+    way = Vector(facing)
+    for i in range(count):
+        at = Vector(middle) + Vector((0, (i - (count - 1) / 2) * apart, 0))
+        turn = (0, 0, way.x * 32) if way.x else (-way.z * 32, 0, 0)
+        across = apart * 0.75
+        box((across, 0.007, wide) if way.x else (wide, 0.007, across), at=at, turn=turn, round=0.002, stuff=stuff)
+
+
+def corner(at, size, thick=0.012, stuff=None):
+    """A guard of bent plate on the corner of a box whose middle is over 0 0 0. `at` is the corner itself."""
+    middle = max(at[1] - size, 0)
+    out = [math.copysign(1, at[0]), 1 if middle else -1, math.copysign(1, at[2])]
+    for axis in range(3):
+        place = [v + s * thick * 0.33 if i == axis else v - s * (size / 2 - thick * 0.8) for i, (v, s) in enumerate(zip(at, out))]
+        box([thick if i == axis else size for i in range(3)], at=place, round=thick * 0.4, stuff=stuff)
+
+
 def weld(points, on, thick=0.006, stuff=None, seed=0):
     """A bead of weld through the points."""
     stuff = stuff or bare((0.36, 0.34, 0.33), rough=0.45)
@@ -1419,10 +1451,13 @@ def _rig(name, model):
 
 
 def _soften(model, loose, armature):
-    """Skin over all bones: each point goes with the ones that are near, and most with the nearest."""
+    """Skin over all bones: each point goes with the ones that are near, and most with the nearest. Where there is much flesh
+    over the bones, the change from one to the next is spread over the skin, so that a haunch bends and does not fold."""
     lines = [(own.name, own.head_local.copy(), own.tail_local.copy()) for own in armature.data.bones]
     groups = {own: model.vertex_groups.get(own) or model.vertex_groups.new(name=own) for own, _, _ in lines}
-    for index in loose:
+    names, loose = {own: i for i, (own, _, _) in enumerate(lines)}, list(loose)
+    held, thick = np.zeros((len(loose), len(lines))), np.zeros(len(loose))
+    for row, index in enumerate(loose):
         at = model.data.vertices[index].co
         away = []
         for own, a, b in lines:
@@ -1432,10 +1467,30 @@ def _soften(model, loose, armature):
         away.sort()
         near = max(away[0][0], 0.02)
         shares = [(own, math.exp(-((far - away[0][0]) / (near * 0.35)) ** 1.5)) for far, own in away[:4]]
-        whole = sum(share for _, share in shares)
         for own, share in shares:
-            if share / whole > 0.02:
-                groups[own].add([index], share / whole, "REPLACE")
+            held[row, names[own]] = share
+        # A leg stays as it is, and a trunk is spread as far as it can be.
+        thick[row] = max(0.0, min(1.0, (away[0][0] - 0.045) / 0.09))
+    held /= held.sum(axis=1, keepdims=True)
+    rows = {index: row for row, index in enumerate(loose)}
+    pairs = np.array([(rows[a], rows[b]) for a, b in (edge.vertices for edge in model.data.edges) if a in rows and b in rows]).reshape(-1, 2)
+    if len(pairs):
+        ends = np.array([model.data.vertices[index].co for index in loose])
+        long = float(np.median(np.linalg.norm(ends[pairs[:, 0]] - ends[pairs[:, 1]], axis=1)))
+        # Each round goes one edge further. This many reach about 7 cm.
+        count = np.maximum(np.bincount(pairs.ravel(), minlength=len(loose)), 1)[:, None]
+        for _ in range(int(min(400, max(1, 2 * (0.07 / max(long, 1e-3)) ** 2)))):
+            around = np.zeros_like(held)
+            np.add.at(around, pairs[:, 0], held[pairs[:, 1]])
+            np.add.at(around, pairs[:, 1], held[pairs[:, 0]])
+            held += (around / count - held) * (0.5 * thick[:, None])
+    for row, index in enumerate(loose):
+        # Four bones at the most.
+        best = np.argsort(held[row])[-4:]
+        whole = held[row][best].sum()
+        for bone_of in best:
+            if held[row, bone_of] / whole > 0.02:
+                groups[lines[bone_of][0]].add([index], float(held[row, bone_of] / whole), "REPLACE")
 
 
 def _lay_out(things):

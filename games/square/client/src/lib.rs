@@ -46,12 +46,20 @@ pub struct SquareView {
     random: Random,
     /// When somebody says something next.
     chat: f64,
+    /// When something of the town around is heard next: cups, a dove, a dog.
+    town: f64,
+    /// How often the clock has struck.
+    strokes: u64,
 }
 
 /// The voices of people and water of the fountain, which stands in the middle of the square.
 const CROWD: u32 = 1;
 const FOUNTAIN: u32 = 2;
 const JETS: u8 = 8;
+/// Seconds from one hour of the clock to the next, how often it strikes, and seconds between two strokes.
+const HOUR: f64 = 120.0;
+const STROKES: f64 = 7.0;
+const STROKE: f64 = 2.6;
 /// Metres to whom one can hear by themselves.
 const NEAR: f32 = 13.0;
 
@@ -69,6 +77,8 @@ impl Default for SquareView {
             ears: Ears::default(),
             random: Random::new(5),
             chat: 0.0,
+            town: 0.0,
+            strokes: 0,
         }
     }
 }
@@ -185,6 +195,7 @@ impl SquareView {
         for (at, loud) in steps {
             page.play("step", from(*at, *loud));
         }
+        self.around(session, eye, now, page);
         // Whoever is near, and how full it is around us.
         let (mut near, mut full, mut middle) = (Vec::new(), 0.0_f32, Vec3::ZERO);
         for (who, _, at, _) in session.seen::<Person>(eye, now) {
@@ -222,6 +233,47 @@ impl SquareView {
         }
         let mouth = eye.at + (at + Vec3::Y * 1.5).wide();
         page.play(name, Heard { pitch: 0.88 + 0.26 * own, ..from(mouth, 0.8) });
+    }
+}
+
+impl SquareView {
+    /// The town behind the houses, and the shops.
+    fn around(&mut self, session: &Session<Square>, eye: &Spot, now: f64, page: &mut Page) {
+        // What is streets away comes over the roofs, from one side and as loud as its text says. So it stands close by for
+        // the ear, and only its direction is right.
+        let over_roofs = |way: Vec3, loud: f32| Heard { loud, ..Heard::from(eye.turn.inverse().turn(way)) };
+        // By the time of the world, so everybody hears the same stroke. Those missed while the page slept are not made up.
+        let hours = (now / HOUR).floor();
+        let struck = (((now - hours * HOUR) / STROKE).floor() + 1.0).min(STROKES);
+        let strokes = (hours * STROKES + struck) as u64;
+        if strokes != self.strokes {
+            let first = self.strokes == 0;
+            self.strokes = strokes;
+            if !first {
+                page.play("bell", over_roofs(Vec3::new(2.0, 1.0, -3.0), 0.8));
+            }
+        }
+        if now < self.town {
+            return;
+        }
+        self.town = now + f64::from(self.random.between(1.5, 7.0));
+        let side = self.random.between(0.0, std::f32::consts::TAU);
+        let way = Vec3::new(sin(side), 0.6, cos(side)) * 3.0;
+        match self.random.below(8) {
+            0 => page.play("dog", over_roofs(way, 0.25)),
+            1 | 2 => page.play("dove", over_roofs(way, self.random.between(0.3, 0.7))),
+            _ => {
+                let shop = FRONTS.iter().position(|name| *name == "shop").unwrap_or(0) as u32;
+                let shops = session.seen::<Front>(eye, now).filter(|(_, front, ..)| front.kind == shop);
+                let shops: Vec<Vec3> =
+                    shops.map(|(_, _, at, _)| at).filter(|at| at.length() < 25.0).collect();
+                if shops.is_empty() {
+                    return;
+                }
+                let at = shops[self.random.below(shops.len() as u32) as usize] + Vec3::Y;
+                page.play("cups", Heard::from(eye.turn.inverse().turn(at)));
+            }
+        }
     }
 }
 

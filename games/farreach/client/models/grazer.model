@@ -19,15 +19,20 @@ both bone fore2 in fore1 at 0.15 0.50 -0.38
 both bone hind1 in body at 0.15 1.02 0.48
 both bone hind2 in hind1 at 0.16 0.56 0.62
 
-# Trunk.
-limb body coat from 0 1.13 0.55 to 0 1.10 0.05 thick 0.205 0.215 blend 0.10
-limb chest coat from 0 1.10 0.05 to 0 1.13 -0.42 thick 0.215 0.205 blend 0.12
-ball body coat at 0 1.10 0.56 size 0.44 0.48 0.44 blend 0.08
-ball chest coat at 0 1.06 -0.44 size 0.38 0.54 0.40 blend 0.08
-limb body back from 0 1.30 0.58 to 0 1.28 0.05 thick 0.055 0.055 blend 0.10
-limb chest back from 0 1.28 0.05 to 0 1.36 -0.42 thick 0.055 0.070 blend 0.10
-limb body belly from 0 0.985 0.42 to 0 0.965 0.02 thick 0.135 0.145 blend 0.10
-limb chest belly from 0 0.965 0.02 to 0 0.985 -0.36 thick 0.145 0.13 blend 0.10
+# Trunk: a deep chest, a belly that is drawn up towards the hips, and a back that dips behind the withers.
+limb body coat from 0 1.155 0.58 to 0 1.115 0.10 thick 0.180 0.205 blend 0.10
+limb chest coat from 0 1.110 0.10 to 0 1.115 -0.36 thick 0.210 0.215 blend 0.12
+ball body coat at 0 1.170 0.56 size 0.36 0.36 0.42 blend 0.10
+ball chest coat at 0 1.030 -0.34 size 0.36 0.50 0.50 blend 0.10
+ball chest coat at 0 1.120 -0.52 size 0.27 0.40 0.26 blend 0.10
+limb body back from 0 1.330 0.60 to 0 1.290 0.12 thick 0.045 0.045 blend 0.10
+limb chest back from 0 1.290 0.12 to 0 1.395 -0.36 thick 0.045 0.055 blend 0.10
+limb body belly from 0 1.030 0.42 to 0 0.965 0.05 thick 0.110 0.140 blend 0.10
+limb chest belly from 0 0.960 0.05 to 0 0.925 -0.34 thick 0.140 0.115 blend 0.10
+# Shoulder blades and haunches, which stand out from it.
+both limb chest coat from 0.095 1.330 -0.33 to 0.150 1.060 -0.47 thick 0.070 0.095 blend 0.11
+both ball body coat at 0.105 1.120 0.52 size 0.21 0.40 0.42 blend 0.12
+both ball body coat at 0.085 1.285 0.48 size 0.11 0.11 0.20 blend 0.10
 
 # Neck and head.
 limb neck coat from 0 1.18 -0.46 to 0 1.54 -0.72 thick 0.155 0.100 blend 0.10
@@ -46,12 +51,17 @@ both limb head horn from 0.085 2.05 -0.77 to 0.12 2.13 -0.94 thick 0.014 0.005 b
 limb tail back from 0 1.26 0.76 to 0 1.06 0.86 thick 0.045 0.018 blend 0.05
 limb tail belly from 0 1.20 0.77 to 0 1.05 0.84 thick 0.030 0.012 blend 0.03
 
-# Legs.
-both limb fore1 coat from 0.13 1.02 -0.42 to 0.15 0.52 -0.38 thick 0.100 0.047 blend 0.06
-both limb fore2 back from 0.15 0.52 -0.38 to 0.15 0.10 -0.40 thick 0.045 0.028 blend 0.03
+# Legs. In front the elbow lies close to the chest. Behind, the knee is far ahead of the heel.
+both limb fore1 coat from 0.135 1.060 -0.45 to 0.145 0.880 -0.335 thick 0.105 0.082 blend 0.07
+both limb fore1 coat from 0.145 0.880 -0.345 to 0.150 0.540 -0.385 thick 0.076 0.042 blend 0.05
+both ball fore2 back at 0.150 0.510 -0.387 size 0.088 0.110 0.092 blend 0.03
+both limb fore2 back from 0.15 0.49 -0.385 to 0.15 0.10 -0.40 thick 0.034 0.027 blend 0.03
 both limb fore2 hoof from 0.15 0.08 -0.405 to 0.15 0.025 -0.435 thick 0.034 0.040 blend 0.012
-both limb hind1 coat from 0.13 1.05 0.50 to 0.16 0.58 0.60 thick 0.140 0.055 blend 0.08
-both limb hind2 back from 0.16 0.57 0.62 to 0.16 0.10 0.58 thick 0.050 0.030 blend 0.03
+both limb hind1 coat from 0.120 1.080 0.52 to 0.155 0.840 0.385 thick 0.150 0.100 blend 0.08
+both limb hind1 coat from 0.130 1.000 0.64 to 0.155 0.800 0.500 thick 0.085 0.070 blend 0.08
+both limb hind1 coat from 0.155 0.830 0.400 to 0.160 0.580 0.610 thick 0.092 0.042 blend 0.05
+both ball hind2 back at 0.160 0.565 0.632 size 0.080 0.110 0.098 blend 0.03
+both limb hind2 back from 0.16 0.55 0.625 to 0.16 0.10 0.58 thick 0.036 0.028 blend 0.03
 both limb hind2 hoof from 0.16 0.08 0.575 to 0.16 0.025 0.545 thick 0.036 0.042 blend 0.012
 
 both spot fore in fore2 at 0.15 0.0 -0.42

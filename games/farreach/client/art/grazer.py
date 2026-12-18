@@ -20,7 +20,7 @@ def both(part):
     return part
 
 
-with asset("grazer", triangles=16000):
+with asset("grazer", triangles=20000):
     with bone("soft"), skin("coat"):
         body = sculpt("../models/grazer.model", ["coat", "back", "belly"], COAT, voxel=0.012, soft=0.026)
         # Shoulders, thighs and the ribs below the skin.
@@ -53,22 +53,32 @@ with asset("grazer", triangles=16000):
         # A mane down the neck, and a beard.
         import random
         random.seed(4)
-        for i in range(34):
-            part = i / 33
+        for i in range(230):
+            part = i / 229
             with bone("nape" if part < 0.45 else "neck"):
-                at = Vector((random.uniform(-0.014, 0.014), 1.90 - part * 0.50, -0.795 + part * 0.345))
-                lean = random.uniform(-0.05, 0.05)
-                horn([at - Vector((0, 0.03, 0.02)), at + Vector((lean * 0.5, 0.040, 0.045)), at + Vector((lean, 0.030 - 0.02 * part, 0.110 + random.uniform(0, 0.03)))], 0.019, tip=0.002, sides=8, flat=0.5, stuff=MANE)
+                # Along the crest and a little to both sides of it, longer in the middle. They lie back and to one side.
+                aside = random.uniform(-0.022, 0.022)
+                at = Vector((aside, 1.905 - part * 0.50 - abs(aside) * 0.4, -0.800 + part * 0.345))
+                long = (0.060 + 0.075 * math.sin(math.pi * min(part * 1.15 + 0.08, 1))) * random.uniform(0.75, 1.2)
+                fall = Vector((aside * 1.3 + random.uniform(-0.012, 0.012), -0.25 * long, 0.75 * long))
+                horn([at - Vector((0, 0.02, 0.012)), at + Vector((aside * 0.5, 0.45 * long, 0.36 * long)), at + Vector((0, 0.42 * long, 0)) + fall], 0.0075, tip=0.0012, sides=6, flat=0.7, stuff=MANE)
         with bone("nape"):
-            for i in range(14):
-                a = random.uniform(-0.05, 0.05)
-                y = 1.52 + i * 0.013
-                horn([(a, y + 0.03, -0.800 - i * 0.004), (a * 1.2, y - 0.04, -0.835 - i * 0.004), (a * 1.1, y - 0.12, -0.830 - i * 0.003)], 0.016, tip=0.002, sides=8, flat=0.6, stuff=PALE)
+            for i in range(80):
+                part = i / 79
+                a = random.uniform(-0.045, 0.045)
+                y, z = 1.52 + part * 0.19, -0.800 - part * 0.055
+                long = (0.05 + 0.07 * math.sin(math.pi * part)) * random.uniform(0.7, 1.2)
+                horn([(a, y + 0.03, z + 0.015), (a * 1.1, y - long * 0.4, z - 0.030), (a * 0.9, y - long, z - 0.022)], 0.0075, tip=0.001, sides=6, flat=0.7, stuff=PALE)
         with bone("tail"):
-            for i in range(18):
-                a = math.tau * i / 18
-                x, z = 0.018 * math.cos(a), 0.018 * math.sin(a)
-                horn([(x, 1.26 - 0.008 * (i % 3), 0.765 + z), (x * 2.2, 1.12, 0.845 + z * 1.8), (x * 1.5, 0.93 + 0.03 * (i % 4), 0.865 + z * 1.4)], 0.018, tip=0.002, sides=8, flat=0.6, stuff=MANE if i % 2 else PALE)
+            # A brush: a dock of flesh with hair all around, dark above and pale below.
+            limb((0, 1.275, 0.745), (0, 1.12, 0.835), 0.034, 0.022, stuff=MANE)
+            for i in range(170):
+                down, a = random.random() ** 0.8, random.uniform(0, math.tau)
+                foot = Vector((0, 1.270 - 0.150 * down, 0.750 + 0.088 * down))
+                out = Vector((math.cos(a), 0, math.sin(a)))
+                long = random.uniform(0.12, 0.20)
+                tip = foot + out * 0.030 + Vector((0, -long, 0.035))
+                horn([foot, foot + out * 0.030 + Vector((0, -long * 0.35, 0.022)), tip], 0.0085, tip=0.001, sides=6, flat=0.7, stuff=PALE if out.z < -0.1 else MANE)
     with skin("legs"):
         for name, line in (("fore2", ((0.15, 0.52, -0.38), (0.15, 0.10, -0.40), (0.15, 0.045, -0.418))), ("hind2", ((0.16, 0.57, 0.62), (0.16, 0.10, 0.58), (0.16, 0.045, 0.562)))):
             knee, ankle, sole = (Vector(p) for p in line)
