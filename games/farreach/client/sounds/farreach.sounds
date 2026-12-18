@@ -84,6 +84,25 @@ tone for 6 loud 0.17 from 58 shape saw low 420 drive 2 wobble 3 0.015
 tone for 6 loud 0.05 from 437 shape triangle wobble 11 0.006
 grains for 6 loud 0.07 stuff steel size 0.05 many 70 hard 0.4 rough 0
 
+# What stands on the deck. A transformer hums at twice the 50 hertz of its current, with a fan over it.
+sound power loop
+says A power unit hums
+tone for 6 loud 0.20 from 100 shape saw low 420 drive 1.4
+tone for 6 loud 0.06 from 300 shape triangle wobble 0.5 0.001
+tone for 6 loud 0.035 from 187 shape saw low 900 wobble 2 0.004
+air for 6 loud 0.22 from 520 rough 0.12 high 160
+air for 6 loud 0.07 from 2100 rough 0.2 high 900
+
+# Gas under pressure: a valve that leaks a little, and metal that ticks as it warms up and cools down.
+sound tanks loop
+air for 9 loud 0.05 from 3600 rough 0.35 high 1800
+air for 9 loud 0.06 from 240 rough 0.4
+grains for 9 loud 0.05 stuff sheet size 0.35 many 5 hard 0.8 rough 0
+
+sound buzz loop
+tone for 5 loud 0.06 from 100 shape saw low 2400 high 350 wobble 0.7 0.001
+air for 5 loud 0.015 from 5200 rough 0.3 high 3000
+
 sound suit loop
 air for 6 loud 0.10 from 2400 rough 0.3 high 900
 tone for 6 loud 0.02 from 120 shape triangle

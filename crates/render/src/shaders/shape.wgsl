@@ -507,8 +507,10 @@ fn surface(p: Point, n: vec3f) -> Surface {
 // A pattern on top of what a skin shows. It has no colour of its own to add, only what is lighter and darker in it.
 fn up_close(skin: Surface, pattern: Surface, n: vec3f, rough: f32) -> Surface {
     var out = skin;
-    out.tint *= mix(vec3f(1.0), vec3f(dot(pattern.tint, vec3f(0.30, 0.59, 0.11))), 0.8);
-    out.n = normalize(skin.n + (pattern.n - n));
+    // On a skin it has to be stronger than alone, because the skin's own large forms draw the eye.
+    let bright = dot(pattern.tint, vec3f(0.30, 0.59, 0.11));
+    out.tint *= clamp(1.0 + (bright - 1.0) * 1.7, 0.25, 1.9);
+    out.n = normalize(skin.n + (pattern.n - n) * 2.2);
     out.roughness = clamp(skin.roughness + (pattern.roughness - rough) * 0.6, 0.05, 1.0);
     out.dirt = min(skin.dirt, pattern.dirt);
     return out;

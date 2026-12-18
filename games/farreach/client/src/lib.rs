@@ -22,8 +22,9 @@ use das_render::{Body, Light, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
-    Boom, CINDER, Choice, Crate, Dug, Farreach, Fitting, Haul, Input, Jump, MOSS, Noise, Note, Pilot, REACH,
-    Rock, Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here, kinds, noise,
+    Boom, CINDER, Choice, Crate, Dug, FITTINGS, Farreach, Fitting, Haul, Input, Jump, MOSS, Noise, Note,
+    Pilot, REACH, Rock, Star, SuitLamp, WOOD, Wreck, arm_ahead, breeze, button, door_ahead, fly, is_here,
+    kinds, noise,
     tale::{Bench, ITEMS, Keeper, Order, SCENES, STORY, TICK, asks, near, partner},
     why,
 };
@@ -609,6 +610,19 @@ impl FarreachView {
         for (rover, spot, fast) in looks::motors(world, eye) {
             let heard = Heard { pitch: 0.55 + fast * 0.075, ..from(&spot, 0.55 + (fast * 0.05).min(0.45)) };
             page.keep_playing(1 << 28 | rover.to_bits() as u32, "motor", heard);
+        }
+        for (who, (fitting, spot)) in world.view::<(&Fitting, &Spot)>() {
+            // The name, how loud, how far one hears it, and how high above its foot it comes from.
+            let (name, loud, far, high) = match FITTINGS.get(fitting.kind as usize).map(|(name, ..)| *name) {
+                Some("power") => ("power", 0.7, 30.0, 1.4),
+                Some("tanks") => ("tanks", 0.8, 12.0, 0.6),
+                Some("mast") => ("buzz", 0.7, 10.0, 3.6),
+                _ => continue,
+            };
+            let top = Spot { at: spot.at + spot.turn.turn(Vec3::Y * high).wide(), ..*spot };
+            if seen_from(world, &top, eye.place).0.distance(eye.at) < far {
+                page.keep_playing(1 << 26 | who.to_bits() as u32, name, from(&top, loud));
+            }
         }
         for (spot, noise) in session.happening::<Noise>() {
             let name = match noise.what {
