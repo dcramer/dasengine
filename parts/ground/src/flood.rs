@@ -489,7 +489,7 @@ impl Flood {
             let before = cell.deep;
             let sum = change.get(&key).copied().unwrap_or(0.0);
             cell.deep = (before + sum - if before + sum < SOAKED { SOAKS } else { 0.0 }).max(0.0);
-            cell.still = if (cell.deep - before).abs() < QUIET { cell.still + 1 } else { 0 };
+            cell.still = if (cell.deep - before).abs() < QUIET { cell.still.saturating_add(1) } else { 0 };
             if cell.still < REST {
                 moves.insert(key);
             } else if cell.deep <= 0.0 {

@@ -256,15 +256,26 @@ impl<V: View> Seat<V> {
         );
         assert!(scene.lights.iter().all(|light| light.at.is_finite() && light.strength.is_finite()));
         // Two things with one name would trade places from one picture to the next.
-        let mut named: BTreeMap<u64, String> = BTreeMap::new();
-        let items =
-            scene.items.iter().map(|item| (item.id, format!("a shape of {:?} at {:?}", item.size, item.at)));
-        let bodies = scene.bodies.iter().map(|body| (body.id, format!("{:?} at {:?}", body.mesh, body.at)));
-        let rough = scene.rough.iter().map(|rough| (rough.id, format!("something rough at {:?}", rough.at)));
-        for (id, what) in items.chain(bodies).chain(rough).filter(|(id, _)| *id != 0) {
-            if let Some(other) = named.insert(id, what.clone()) {
-                panic!("two things have the same id {id:#x} in tick {}: {other}, and {what}", self.tick);
-            }
+        let items = scene.items.iter().map(|item| item.id);
+        let bodies = scene.bodies.iter().map(|body| body.id);
+        let rough = scene.rough.iter().map(|rough| rough.id);
+        let mut ids: Vec<u64> = items.chain(bodies).chain(rough).filter(|id| *id != 0).collect();
+        ids.sort_unstable();
+        if let Some(twice) =
+            ids.windows(2).find(|two| !cfg!(fault = "names_are_never_compared") && two[0] == two[1])
+        {
+            let id = twice[0];
+            let items = scene
+                .items
+                .iter()
+                .map(|item| (item.id, format!("a shape of {:?} at {:?}", item.size, item.at)));
+            let bodies =
+                scene.bodies.iter().map(|body| (body.id, format!("{:?} at {:?}", body.mesh, body.at)));
+            let rough =
+                scene.rough.iter().map(|rough| (rough.id, format!("something rough at {:?}", rough.at)));
+            let all = items.chain(bodies).chain(rough).filter(|(own, _)| *own == id).map(|(_, what)| what);
+            let what = all.collect::<Vec<_>>().join(", and ");
+            panic!("two things have the same id {id:#x} in tick {}: {what}", self.tick);
         }
     }
 }

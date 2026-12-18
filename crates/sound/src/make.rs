@@ -176,7 +176,7 @@ pub fn make(sound: &Sound, take: usize, clips: &Clips) -> Vec<f32> {
         sound.name.bytes().fold(7_u64, |sum, byte| sum.wrapping_mul(1_099_511_628_211) ^ u64::from(byte));
     for (i, (layer, clip)) in layers.iter().enumerate() {
         let thing = name.wrapping_add(i as u64 * 977);
-        let seed = thing.wrapping_add(take as u64 * 0x9E37_79B9_7F4A_7C15);
+        let seed = thing.wrapping_add((take as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
         // People and machines never do the same twice, not even as loud and as soon.
         let mut human = Random::new(seed ^ 0x55);
         let mut own = *layer;

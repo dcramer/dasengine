@@ -138,7 +138,13 @@ fn check(quick: bool) -> bool {
     );
     if quick {
         // Pictures in tests are drawn by the processor. This leaves the rest of it to others.
-        let few = [("LP_NUM_THREADS", "2"), ("RUST_TEST_THREADS", "2"), ("CARGO_BUILD_JOBS", "4")];
+        let few = [
+            ("LP_NUM_THREADS", "2"),
+            ("RUST_TEST_THREADS", "2"),
+            ("CARGO_BUILD_JOBS", "4"),
+            // Fast builds let numbers run over in silence. The full check would find that, but much later.
+            ("CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS", "true"),
+        ];
         let changed = changed(&root);
         let mut args = vec!["test", "--quiet", "--release", "--no-fail-fast"];
         args.extend(changed.iter().flat_map(|name| ["-p", name.as_str()]));

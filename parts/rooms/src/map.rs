@@ -120,7 +120,7 @@ impl Map {
     }
 
     fn slot(&self, cell: [i32; 3]) -> Option<usize> {
-        let at: [i32; 3] = std::array::from_fn(|i| cell[i] - self.low[i]);
+        let at: [i32; 3] = std::array::from_fn(|i| cell[i].saturating_sub(self.low[i]));
         let inside = (0..3).all(|i| at[i] >= 0 && at[i] < self.size[i]);
         inside.then(|| ((at[0] * self.size[1] + at[1]) * self.size[2] + at[2]) as usize)
     }
