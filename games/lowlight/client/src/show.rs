@@ -125,6 +125,9 @@ impl LowlightView {
         }
         let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &around };
         let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
+        if let Some(rooms) = &mut self.rooms {
+            rooms.show(eye, above, scene);
+        }
         if above {
             open_roof(scene, eye);
         }

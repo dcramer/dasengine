@@ -5,6 +5,7 @@ mod figures;
 mod hands;
 mod hangings;
 mod kit;
+mod rooms;
 mod screen;
 mod show;
 
@@ -64,6 +65,7 @@ pub struct LowlightView {
     hands: hands::Hands,
     effects: effects::Effects,
     hangings: hangings::Hangings,
+    rooms: Option<rooms::Rooms>,
     around: das_ears::Ears,
     screen: screen::Screen,
     /// Looked since the last tick. Shown at once, and part of the next input.
@@ -104,6 +106,7 @@ impl Default for LowlightView {
             hands: hands::Hands::default(),
             effects: effects::Effects::default(),
             hangings: hangings::Hangings::default(),
+            rooms: None,
             around: das_ears::Ears::default(),
             screen: screen::Screen::default(),
             left: 0.0,
@@ -215,6 +218,7 @@ impl View for LowlightView {
             .map_err(|problem| format!("looks/lowlight.materials: {problem}"))?;
         self.kit = Some(kit::Kit::load(models)?);
         self.hangings = hangings::Hangings::load(models)?;
+        self.rooms = Some(rooms::Rooms::load(models));
         page.load_clips("lowlight");
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
