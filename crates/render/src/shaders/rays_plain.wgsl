@@ -4,3 +4,5 @@
 fn ray_skin(layer: i32, uv: vec2f) -> vec4f { return vec4f(-1.0); }
 
 fn ray_pattern(of_: i32, facing: vec3f, inside: vec3f) -> vec3f { return vec3f(1.0); }
+
+fn worn(before: RaySurface, at: vec3f) -> RaySurface { return before; }

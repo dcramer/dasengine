@@ -27,12 +27,16 @@ const TOO_MANY: u32 = 12_000;
 /// After this many pictures the tree of copies may be made again, and after so many metres it is.
 const AGE: u32 = 12;
 const AWAY: f64 = 3.0;
-/// Rows of four numbers: two for the header, the things and then the copies, the nodes over both, and the shapes from
-/// here on.
+/// Rows of four numbers: two for the header, the things and then the copies, the nodes over both, the marks, and the
+/// shapes from here on.
 const ROW: usize = 16;
 const THINGS: usize = 2;
 const NODES: usize = THINGS + (MOST + MOST_COPIES) * 4;
-const SHAPES: usize = NODES + (MOST + MOST_COPIES) * 4;
+const MARKS: usize = NODES + (MOST + MOST_COPIES) * 4;
+/// As many marks as mirrors show, and the rows of one.
+const MOST_MARKS: usize = 64;
+const MARK_ROWS: usize = 5;
+const SHAPES: usize = MARKS + MOST_MARKS * MARK_ROWS;
 const ROWS: usize = 16 * 1024 * 1024 / ROW;
 pub const BYTES: u64 = (ROWS * ROW) as u64;
 
@@ -345,6 +349,24 @@ struct Near<'a> {
 /// Meshes from fine to coarse, and up to where each is used.
 type Levels<'a> = Vec<(&'a Loaded, f32)>;
 
+/// The marks that are nearest to the eye, in the order in which they lie on each other.
+fn near_marks(all: &[Row]) -> Vec<Row> {
+    if cfg!(fault = "mirrors_show_no_marks") {
+        return Vec::new();
+    }
+    let all = all.as_chunks::<MARK_ROWS>().0;
+    // Large ones are seen from further away.
+    let far = |mark: &[Row; MARK_ROWS]| {
+        let [x, y, z, wide] = mark[0];
+        Vec3::new(x, y, z).length() / wide.max(0.01)
+    };
+    let mut which: Vec<usize> = (0..all.len()).collect();
+    which.sort_by(|a, b| far(&all[*a]).total_cmp(&far(&all[*b])).then(a.cmp(b)));
+    which.truncate(MOST_MARKS);
+    which.sort_unstable();
+    which.into_iter().flat_map(|i| all[i].iter().copied()).collect()
+}
+
 /// The lists of which a copy may be near enough.
 fn near_lists(all: &[Copies]) -> impl Iterator<Item = &Copies> {
     all.iter().filter(|copies| {
@@ -426,17 +448,26 @@ pub(crate) struct Rays {
     woods: Option<Woods>,
     /// For so many pictures nothing is thrown away, because not even the shapes of one picture fit.
     crowded: u32,
+    /// How many marks are there.
+    marks: u32,
 }
 
 impl Rays {
     pub fn new(gpu: &Gpu) -> Self {
         let buffer = kit::buffer(&gpu.device, "rays", BYTES, wgpu::BufferUsages::STORAGE);
-        Self { buffer, there: BTreeMap::new(), end: SHAPES, woods: None, crowded: 0 }
+        Self { buffer, there: BTreeMap::new(), end: SHAPES, woods: None, crowded: 0, marks: 0 }
     }
 
     /// See [`Renderer::forget`](crate::Renderer::forget).
     pub fn forget(&mut self) {
         self.woods = None;
+    }
+
+    /// Which marks mirrors show. Call it before `write`.
+    pub fn write_marks(&mut self, gpu: &Gpu, marks: &[Row]) {
+        let near = near_marks(marks);
+        self.marks = (near.len() / MARK_ROWS) as u32;
+        gpu.queue.write_buffer(&self.buffer, (MARKS * ROW) as u64, kit::bytes(&near));
     }
 
     /// Writes everything around the eye that a ray can hit. `bodies` says for each thing after the boxes what its shape is,
@@ -517,7 +548,7 @@ impl Rays {
         let (count, shift) =
             self.woods.map_or((0, Vec3::ZERO), |woods| (woods.count, (eye - woods.from).narrow()));
         let numbers = [rows.len() as u32, count].map(f32::from_bits);
-        let mut out: Vec<Row> = vec![[numbers[0], REACH, numbers[1], 0.0], row(shift, 0)];
+        let mut out: Vec<Row> = vec![[numbers[0], REACH, numbers[1], 0.0], row(shift, self.marks)];
         out.extend(which.iter().flat_map(|i| rows[*i as usize]));
         gpu.queue.write_buffer(&self.buffer, 0, kit::bytes(&out));
         gpu.queue.write_buffer(&self.buffer, (NODES * ROW) as u64, kit::bytes(&nodes));

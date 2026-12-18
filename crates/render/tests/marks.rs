@@ -118,3 +118,38 @@ fn a_mark_can_point_where_it_wants() {
     assert_eq!(usual, up, "without a wish it points up on a wall");
     assert!(aside.abs_diff(up) > 6);
 }
+
+#[test]
+fn a_mirror_shows_the_marks_behind_the_eye() {
+    let mut renderer = renderer();
+    let behind = Item {
+        id: 2,
+        at: Vec3::new(0.0, 0.0, 2.1),
+        size: Vec3::new(8.0, 8.0, 0.2),
+        color: Vec3::new(0.7, 0.7, 0.7),
+        rounding: 0.0,
+        ..Item::default()
+    };
+    let glass = Item { id: 1, at: Vec3::new(0.0, 0.0, -2.1), roughness: 0.05, metal: 1.0, ..behind };
+    let mark = |x: f32| Mark {
+        kind: MarkKind::Ring,
+        at: Vec3::new(x, 0.0, 2.0),
+        way: -Vec3::Z,
+        size: [0.5, 0.5],
+        deep: 0.2,
+        color: Vec3::new(0.02, 0.02, 0.02),
+        seed: 1.0,
+        alpha: 1.0,
+        ..Mark::default()
+    };
+    let scene = |marks| Scene { items: vec![glass, behind], ..wall(marks) };
+    let clean = renderer.draw_picture(&scene(Vec::new()), 16).unwrap();
+    let marked = renderer.draw_picture(&scene(vec![mark(0.8)]), 16).unwrap();
+    let dark = dark(&marked, &clean);
+    let (first, last) = (*dark.first().expect("there is no ring"), *dark.last().unwrap());
+    // Its image is 6 m away, and the ring reaches to 86 % of its box.
+    let pixel = |metres: f32| 120.0 + metres / 6.0 / 0.4228 * TALL as f32 / 2.0;
+    let (left, right) = (pixel(0.8 - 0.43), pixel(0.8 + 0.43));
+    println!("dark from {first} to {last}, and the ring from {left:.0} to {right:.0}");
+    assert!((first as f32 - left).abs() < 3.0 && (last as f32 - right).abs() < 3.0, "{first} to {last}");
+}

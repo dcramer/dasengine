@@ -125,7 +125,7 @@ scene.marks.extend(self.marks.iter().map(|mark| das_render::Mark {
 }));
 ```
 
-`at` is on the surface and seen from the eye, and `way` is where the surface faces. `cargo das shot marks=all` draws every kind.
+`at` is on the surface and seen from the eye, and `way` is where the surface faces. `cargo das shot marks=all` draws every kind. Clear mirrors show the 64 that look largest from where the eye is. Rough ones show none.
 
 ## The mood of the picture
 

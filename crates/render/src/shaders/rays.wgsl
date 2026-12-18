@@ -326,7 +326,9 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     mirrored_far = select(1000.0, hit.far, hit.thing != 0xFFFFFFFFu);
     if (hit.thing == 0xFFFFFFFFu) { return vec4f(sky_at(aim, roughness), 1.0); }
     let there = start + aim * hit.far;
-    let s = ray_surface(hit, start, aim);
+    var s = ray_surface(hit, start, aim);
+    // A rough mirror shows no marks, only their colour, and that is not worth it.
+    if (roughness < 0.3) { s = worn(s, there); }
     var light = ray_light(s, there, noise);
     // What is a mirror itself shows more than its own colour. One ray further is enough for the eye.
     let shows = mirror_strength(mix(vec3f(0.04), s.color, s.metal), s.roughness, max(-dot(aim, s.n), 1e-3));

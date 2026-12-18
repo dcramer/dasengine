@@ -681,9 +681,11 @@ impl Pipelines {
             Detail::Full => [&paints[..], &[rays, plain, rain_read, paint]].concat(),
         };
         let looks = include_str!("shaders/rays_looks.wgsl");
+        let mark_kinds = include_str!("shaders/mark_kinds.wgsl");
+        let rays_marks = include_str!("shaders/rays_marks.wgsl");
         let paints = match detail {
             Detail::Quick => quick,
-            Detail::Full => [&paints[..], &[rays, looks, rain_read, paint]].concat(),
+            Detail::Full => [&paints[..], &[rays, looks, mark_kinds, rays_marks, rain_read, paint]].concat(),
         };
         let mark = include_str!("shaders/mark.wgsl");
         #[cfg(fault = "marks_hang_in_the_air")]
@@ -695,7 +697,7 @@ impl Pipelines {
         );
         #[cfg(fault = "marks_are_flat")]
         let mark = &planted!(mark, "shaders/mark.wgsl", "if (small < 0.12)", "if (false)");
-        let marks = kit::shader(device, "mark.wgsl", &[&marked[..], &[mark]].concat());
+        let marks = kit::shader(device, "mark.wgsl", &[&marked[..], &[mark_kinds, mark]].concat());
         let specks_read = include_str!("shaders/specks_read.wgsl");
         let specks = [&paints[..], &[specks_read, include_str!("shaders/specks_paint.wgsl")]].concat();
         let specks = kit::shader(device, "specks_paint.wgsl", &specks);
@@ -1921,6 +1923,8 @@ impl Renderer {
         let copies = &scene.copies[..];
         #[cfg(fault = "mirrors_have_no_trees")]
         let copies = &copies[..0];
+        // A mirror also shows those behind the eye.
+        self.fixed.rays.write_marks(&self.gpu, pack_marks(scene, true).as_chunks().0);
         self.fixed.rays.write(&self.gpu, &things, shape_of, scene.eye.at, copies, |id| {
             find(&self.models, &self.made, id)
         });
@@ -2051,7 +2055,7 @@ impl Renderer {
             self.gpu.queue.write_buffer(&self.fixed.speck_table, 0, kit::bytes(&table));
         }
         let puffs = pack_puffs(scene);
-        let marks = pack_marks(scene);
+        let marks = pack_marks(scene, false);
         if self.marks.write(&self.gpu, &marks) {
             let buffer = self.marks.buffer.as_entire_binding();
             self.marks_group = group(&self.gpu.device, &self.layouts.puffs, &[(0, buffer)]);
@@ -2954,7 +2958,7 @@ fn pack_streams(scene: &Scene) -> Vec<f32> {
 /// As many as `Mark` in mark.wgsl has.
 const MARK_FLOATS: usize = 20;
 
-fn pack_marks(scene: &Scene) -> Vec<f32> {
+fn pack_marks(scene: &Scene, all_around: bool) -> Vec<f32> {
     let ahead = scene.eye.turn.forward();
     let mut out = Vec::with_capacity(scene.marks.len() * MARK_FLOATS);
     for mark in &scene.marks {
@@ -2962,7 +2966,7 @@ fn pack_marks(scene: &Scene) -> Vec<f32> {
         let deep = mark.deep.max(1e-3);
         let reach = wide.max(high) + deep;
         // Behind the eye, or smaller than about a pixel.
-        if mark.at.dot(ahead) < -reach || mark.at.length() > reach * 900.0 {
+        if !all_around && mark.at.dot(ahead) < -reach || mark.at.length() > reach * 900.0 {
             continue;
         }
         let way = mark.way.direction_or(Vec3::Y);
