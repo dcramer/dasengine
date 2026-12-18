@@ -4,7 +4,7 @@ mod online;
 
 use das_math::Random;
 use das_server::{Account, Hall, Settings, Skill, serve};
-use online::{Online, PairRules, ask, open};
+use online::{Online, PairRules, ask, ask_map, open};
 use std::{collections::BTreeMap, net::TcpStream, time::Duration};
 
 fn person(i: u64) -> Account {
@@ -176,6 +176,15 @@ fn a_server_runs_several_worlds() {
     let page = open(ADDRESS, &format!("/why/@2/{}", cat.session.me));
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("nothing was noted about"), "{page}");
     assert!(open(ADDRESS, "/why/@7").contains("there is no world 7"));
+    // The map is for our own page only, and only for moving things.
+    let page = open(ADDRESS, "/map");
+    assert!(page.starts_with("HTTP/1.1 200") && page.contains("script-src 'self'"), "{page}");
+    assert!(open(ADDRESS, "/map/map.js").contains("text/javascript"));
+    let own = format!("http://{ADDRESS}");
+    let map = ask_map(ADDRESS, &own, "@2 look above");
+    assert!(map.starts_with("HTTP/1.1 200") && map.contains(&format!("\n{} 0 0 0", cat.session.me)), "{map}");
+    assert!(ask_map(ADDRESS, "http://elsewhere.example", "@2 look above").contains("403"));
+    assert!(ask_map(ADDRESS, &own, "@2 stop").contains("403"));
 
     // Whoever left makes room, and finds the way back.
     drop(bob);

@@ -304,6 +304,14 @@ das_entity::Kinds::put | fn put(&self, world: &mut World, entity: Entity, name: 
 das_entity::Kinds::read | fn read(knows: &[&'static Info], file: &str, text: &str) -> Result<Self, String>
 das_entity::Kinds::title | fn title(&self, name: &str) -> &str
 das_entity::Kinds::why | fn why(&self, path: &str) -> Result<String, String>
+das_entity::Later | struct Later { }
+das_entity::Later::despawn | fn despawn(&mut self, entity: Entity)
+das_entity::Later::edit | fn edit<T: Component>(&mut self, entity: Entity, change: impl FnOnce(&mut T) + Send + 'static)
+das_entity::Later::insert | fn insert<T: Component>(&mut self, entity: Entity, value: T)
+das_entity::Later::remove | fn remove<T: Component>(&mut self, entity: Entity)
+das_entity::Later::spawn | fn spawn<B: Bundle + Send + 'static>(&mut self, bundle: B)
+das_entity::Later::tell | fn tell<M: Send + Sync + 'static>(&mut self, message: M)
+das_entity::Later::then | fn then(&mut self, change: impl FnOnce(&mut World) + Send + 'static)
 das_entity::Mut | struct Mut<'a, T> { }
 das_entity::Note | struct Note { pub topic: &'static str, pub text: String, pub from: u32, pub to: u32, pub times: u32 }
 das_entity::Notes | struct Notes(Option<Mutex<About>>)
@@ -333,6 +341,7 @@ das_entity::Schedule::add | fn add(&mut self, name: &'static str, rule: fn(&mut 
 das_entity::Schedule::new | fn new() -> Self
 das_entity::Schedule::run | fn run(&mut self, world: &mut World, context: &C, clock: Option<&dyn Fn() -> f64>)
 das_entity::Schedule::timings | fn timings(&self) -> impl Iterator<Item = (&'static str, f32)> + '_
+das_entity::System | type System<'a> = (&'a str, &'a (dyn Fn(&World, &mut Later) + Sync))
 das_entity::Value | enum Value { Number(f64), Whole(u64), Bool(bool), Vec3(Vec3), DVec3(DVec3), Quat(Quat), Entity(Entity) }
 das_entity::Value::is_finite | fn is_finite(self) -> bool
 das_entity::Value::parse | fn parse(kind: Kind, text: &str) -> Result<Self, String>
@@ -344,6 +353,7 @@ das_entity::With | struct With<T>(PhantomData<T>)
 das_entity::Without | struct Without<T>(PhantomData<T>)
 das_entity::World | struct World { pub tick: u32, pub ahead: u32 }
 das_entity::World::add_by_name | fn add_by_name(&mut self, entity: Entity, name: &str) -> Result<(), String>
+das_entity::World::at_once | fn at_once(&mut self, systems: &[System])
 das_entity::World::bytes | fn bytes(&self, entity: Entity, component: ComponentId) -> Option<(&[u8], u32)>
 das_entity::World::changed | fn changed<T: Component>(&self, entity: Entity) -> Option<u32>
 das_entity::World::components_of | fn components_of(&self, entity: Entity) -> Vec<(ComponentId, &'static Info)>
@@ -910,6 +920,10 @@ das_model::material::SOIL | const SOIL: u32
 das_model::material::WOOD | const WOOD: u32
 das_model::material::WORN | const WORN: u32
 das_motion::Around | struct Around<'a> { pub seconds: f32, pub gravity: Vec3, pub wind: Vec3, pub solids: &'a [Round], pub floor: Option<(Vec3, Vec3)> }
+das_motion::Chooser | struct Chooser { }
+das_motion::Chooser::now | fn now(&self) -> Moment
+das_motion::Chooser::step | fn step(&mut self, rig: &Rig, library: &Library, wanted: &Wanted, seconds: f32) -> Pose
+das_motion::Chooser::wait | fn wait(&mut self, part: f32)
 das_motion::Clip | struct Clip { pub seconds: f32 }
 das_motion::Clip::at | fn at(&self, track: &str, seconds: f32) -> Vec3
 das_motion::Clip::read | fn read(text: &str) -> Result<Self, String>
@@ -961,11 +975,18 @@ das_motion::Hips::back | fn back(&self, share: f32) -> Quat
 das_motion::Hips::follow | fn follow(&mut self, velocity: Vec3, seconds: f32)
 das_motion::Hips::gait | fn gait(&self, gait: &Gait) -> Gait
 das_motion::Hips::turn | fn turn(&self) -> Quat
+das_motion::Library | struct Library { }
+das_motion::Library::best | fn best(&self, from: Moment, wanted: &Wanted) -> (Moment, f32)
+das_motion::Library::best_slowly | fn best_slowly(&self, from: Moment, wanted: &Wanted) -> (Moment, f32)
+das_motion::Library::moments | fn moments(&self) -> usize
+das_motion::Library::new | fn new(rig: &Rig, hips: usize, feet: [usize; 2], takes: Vec<(Take, bool)>) -> Result<Self, String>
+das_motion::Library::takes | fn takes(&self) -> &[Take]
 das_motion::Limp | struct Limp { pub still: f32 }
 das_motion::Limp::fall | fn fall(&mut self, gravity: Vec3, seconds: f32, solid: impl Fn(Vec3, Vec3) -> Option<(Vec3, Vec3)>)
 das_motion::Limp::middle | fn middle(&self) -> Vec3
 das_motion::Limp::new | fn new(rig: &Rig, pose: &Pose, velocity: Vec3, push: Vec3, hit: Vec3) -> Self
 das_motion::Limp::pose | fn pose(&self, rig: &Rig) -> Pose
+das_motion::Moment | struct Moment { pub take: usize, pub seconds: f32 }
 das_motion::Mood | struct Mood { pub joy: f32, pub anger: f32, pub sorrow: f32, pub fear: f32 }
 das_motion::Mood::read | fn read(text: &str) -> Result<Self, String>
 das_motion::Player | struct Player { pub at: f32, pub speed: f32 }
@@ -1008,6 +1029,8 @@ das_motion::Spring3::at | fn at(value: Vec3) -> Self
 das_motion::Spring3::follow | fn follow(&mut self, goal: Vec3, swings: f32, damping: f32, seconds: f32) -> Vec3
 das_motion::Spring::at | fn at(value: f32) -> Self
 das_motion::Spring::follow | fn follow(&mut self, goal: f32, swings: f32, damping: f32, seconds: f32) -> f32
+das_motion::Wanted | struct Wanted { }
+das_motion::Wanted::new | fn new(now: Vec3, soon: Vec3, faces: Vec3) -> Self
 das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
 das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
 das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32

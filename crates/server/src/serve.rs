@@ -814,6 +814,26 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             answer(reader.get_mut(), "200 OK", "text/plain; charset=utf-8", words.as_bytes())?;
             continue;
         }
+        if settings.tools && request.posts && request.path == "/map/command" {
+            // A browser always says which page asks. Another site's page gets nothing.
+            if !is_same_site(origin, &request.host) || request.length > 64 * 1024 {
+                return answer(reader.get_mut(), "403 Forbidden", "text/plain", b"Not allowed");
+            }
+            let mut body = vec![0; request.length];
+            reader.read_exact(&mut body)?;
+            let command = String::from_utf8_lossy(&body);
+            if !crate::map::may(&command) {
+                return answer(
+                    reader.get_mut(),
+                    "403 Forbidden",
+                    "text/plain",
+                    b"The map only looks and edits",
+                );
+            }
+            let words = worlds.command(&command);
+            answer(reader.get_mut(), "200 OK", "text/plain; charset=utf-8", words.as_bytes())?;
+            continue;
+        }
         if request.posts {
             if !same_site || request.length > 32 << 20 {
                 return answer(reader.get_mut(), "403 Forbidden", "text/plain", b"Not allowed");
@@ -840,6 +860,16 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             // Names of people are in it. It has no scripts, so nothing in it may run either.
             let more = "Cache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; style-src 'unsafe-inline'\r\n";
             send(reader.get_mut(), "200 OK", "text/html; charset=utf-8", more, page.as_bytes())?;
+            continue;
+        }
+        if settings.tools && ["/map", "/map/map.js"].contains(&request.path.as_str()) {
+            let (kind, body) = match request.path.as_str() {
+                "/map" => ("text/html; charset=utf-8", crate::map::PAGE),
+                _ => ("text/javascript; charset=utf-8", crate::map::SCRIPT),
+            };
+            // Only its own script runs. No other page can show it in a frame and catch clicks.
+            let more = "Cache-Control: no-store\r\nContent-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'\r\n";
+            send(reader.get_mut(), "200 OK", kind, more, body.as_bytes())?;
             continue;
         }
         if request.path == "/quick" {

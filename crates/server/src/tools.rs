@@ -18,6 +18,7 @@ look e12                          every field of one thing
 look me                           the player who came last. 'me' works wherever an id does
 look near e12 [metres]            what is around it, nearest first
 look with Walker [Lamp ...]       everything that has these components
+look above [e3]                   a place from above, one line for each thing. The page /map draws it
 look why e12 [topic]              why it does what it does, now and before
 ask map                             something only this game can answer. 'ask' lists what there is
 edit e12 Spot.at=1,2,3 ...      change fields. All of them, or none
@@ -173,6 +174,8 @@ fn look(world: &World, words: &[String]) -> Result<String, String> {
                 .map_err(|_| format!("\"{metres}\" is not a distance"))?;
             near(world, entity(world, who)?, metres)
         }
+        ["above"] => Ok(crate::map::above(world, None)),
+        ["above", place] => Ok(crate::map::above(world, Some(entity(world, place)?))),
         ["with", ref names @ ..] if !names.is_empty() => {
             for name in names {
                 if world.registry().find(name).is_none() {

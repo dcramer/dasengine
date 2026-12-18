@@ -168,7 +168,17 @@ night, faded, harsh, dream and grey.
 - Twenty banners with 187 points each took 2 ms on one core (i7-10700K, 2026-12-17). Do not call `step` for what is far away: it keeps hanging as it was.
 
 
-### Hair
+### Many recorded movements
+
+Bodies walk without any recordings. If you have some, a library picks the moment that fits best, ten times a second. So nobody has to say which movement follows which.
+
+1. Import them with `cargo das import`, all for the same skeleton. Useful are: rest, walk, run, sideways, backwards, starting, stopping, and turning to both sides.
+2. Make the library once: `Library::new(&rig, hips, [right_foot, left_foot], takes)`. For each take, say whether it loops.
+3. Give each body a `Chooser`. In every picture: `chooser.step(&rig, &library, &Wanted::new(speed, wished_speed, faces), seconds)`. All three are seen from the body, and ahead is -Z.
+
+200 bodies that choose from ten minutes take 0.7 ms for each picture (i7-10700K, movements made by formula with 3 bones). The game samples do not use this yet, because we have no recordings that we may ship. Before a game with it is sold, a lawyer should look at [one patent](../components.md#animation-m1-to-m2).
+
+## Hair
 
 `das_motion::Hair` is made of single hairs that hang, swing, blow and lie on heads and shoulders.
 

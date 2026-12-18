@@ -151,6 +151,18 @@ pub fn open(address: &str, path: &str) -> String {
     request(address, &format!("GET {path} HTTP/1.1\r\nHost: {address}\r\n\r\n"))
 }
 
+/// What a page of `site` gets when it asks the map for something.
+#[allow(dead_code, reason = "not every test has a map")]
+pub fn ask_map(address: &str, site: &str, command: &str) -> String {
+    let length = command.len();
+    request(
+        address,
+        &format!(
+            "POST /map/command HTTP/1.1\r\nHost: {address}\r\nOrigin: {site}\r\nContent-Length: {length}\r\n\r\n{command}"
+        ),
+    )
+}
+
 fn request(address: &str, text: &str) -> String {
     let mut stream = TcpStream::connect(address).unwrap();
     stream.write_all(text.as_bytes()).unwrap();

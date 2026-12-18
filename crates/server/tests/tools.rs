@@ -168,3 +168,20 @@ fn every_suggested_fix_works() {
         assert!(answer.len() > 20, "{nonsense}: {answer}");
     }
 }
+
+#[test]
+fn a_place_from_above_has_every_thing_with_its_size() {
+    let mut desk = Desk::new();
+    let map = desk.say("look above");
+    let map = map.split_once(": ").unwrap().1;
+    let lines: Vec<Vec<&str>> = map.lines().map(|line| line.split(' ').collect()).collect();
+    assert_eq!(lines[0], ["place", "e1"], "{map}");
+    let far = lines.iter().find(|line| line[0] == "e6").unwrap_or_else(|| panic!("{map}"));
+    assert_eq!(far[1..4], ["-40", "0", "40"], "{map}");
+    // Id, place, turn, size, middle, colour, kind.
+    assert!(far.len() == 18 && far[8].parse::<f32>().unwrap() > 0.0, "{map}");
+    // What the page sends when somebody drags it.
+    desk.say("edit e6 Spot.at=3,0,4");
+    assert!(desk.say("look above e1").contains("\ne6 3 0 4 "));
+    assert!(desk.say("look above e99").contains("does not exist"));
+}

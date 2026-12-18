@@ -11,7 +11,7 @@ impl Pose {
         Self::hanging(rig, &told(rig, take, seconds))
     }
 
-    fn hanging(rig: &Rig, all: &[Hangs]) -> Self {
+    pub(crate) fn hanging(rig: &Rig, all: &[Hangs]) -> Self {
         let mut pose = Self::rest(rig);
         all.iter().enumerate().for_each(|(bone, now)| pose.hang(rig, bone, now.turn, now.shift));
         pose
@@ -43,7 +43,7 @@ impl Pose {
 }
 
 /// How every bone hangs at a moment of a take.
-fn told(rig: &Rig, take: &Take, seconds: f32) -> Vec<Hangs> {
+pub(crate) fn told(rig: &Rig, take: &Take, seconds: f32) -> Vec<Hangs> {
     let hangs = |bone: usize| Hangs { turn: take.turn(bone, seconds), shift: Vec3::ZERO };
     let mut all: Vec<Hangs> = (0..rig.len()).map(hangs).collect();
     for (bone, _) in &take.shifts {
@@ -70,9 +70,9 @@ fn turn_of(axis: Vec3) -> Quat {
 
 /// How a bone is turned and shifted, seen from the one it hangs on.
 #[derive(Clone, Copy, Debug, Default)]
-struct Hangs {
-    turn: Quat,
-    shift: Vec3,
+pub(crate) struct Hangs {
+    pub(crate) turn: Quat,
+    pub(crate) shift: Vec3,
 }
 
 impl Hangs {
@@ -129,7 +129,7 @@ impl Flow {
         all.iter().enumerate().for_each(|(bone, now)| pose.hang(rig, bone, now.turn, now.shift));
     }
 
-    fn smooth_all(&mut self, all: &mut [Hangs], seconds: f32) {
+    pub(crate) fn smooth_all(&mut self, all: &mut [Hangs], seconds: f32) {
         if self.bones.len() != all.len() {
             // Nothing was shown before.
             let bone = |now: &Hangs| Bone { meant: *now, shown: *now, before: *now, ..Bone::default() };

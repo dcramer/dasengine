@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Map</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; display: grid; grid-template-columns: 1fr 22rem; background: #14181c; color: #d6dde2; font: 14px/1.5 system-ui, sans-serif; }
+  canvas { width: 100%; height: 100vh; display: block; cursor: grab; touch-action: none; }
+  aside { padding: 1rem; overflow: auto; background: #1b2126; border-left: 1px solid #2c343b; }
+  h1 { font-size: 1.1rem; margin: 0 0 .5rem; } h2 { font-size: .95rem; margin: 1.2rem 0 .3rem; }
+  label { display: grid; grid-template-columns: 7rem 1fr; align-items: center; margin: .35rem 0; }
+  input, select, button { font: inherit; color: inherit; background: #242c33; border: 1px solid #3a454e; border-radius: 5px; padding: .25rem .5rem; min-width: 0; }
+  input[type=range] { padding: 0; }
+  button { cursor: pointer; } button:hover { background: #303a43; } button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid #7cc4f5; outline-offset: 1px; }
+  .row { display: flex; gap: .4rem; flex-wrap: wrap; margin: .4rem 0; }
+  .soft { color: #93a0aa; } #problem { color: #ffb49a; min-height: 1.5em; }
+  textarea { width: 100%; height: 11rem; font: 12px/1.5 ui-monospace, monospace; background: #14181c; color: inherit; border: 1px solid #3a454e; border-radius: 5px; padding: .5rem; }
+</style>
+<canvas id="map" tabindex="0" aria-label="The place from above. Tab goes to the next thing, arrow keys move it."></canvas>
+<aside>
+  <h1>Map</h1>
+  <label>Place <select id="place"></select></label>
+  <label>Hide above <span><input id="roof" type="range" min="0" max="100" value="100" aria-describedby="roof-at"> <span id="roof-at" class="soft"></span></span></label>
+  <label>Steps of <select id="grid"><option value="0">no steps</option><option value="0.1">0.1 m</option><option value="0.25" selected>0.25 m</option><option value="0.5">0.5 m</option><option value="1">1 m</option></select></label>
+  <p class="soft">Drag a thing to move it. Drag the ground to look around, and use the wheel to come closer. Arrow keys move, Q and E turn, Page up and Page down lift.</p>
+  <h2 id="name">Nothing chosen</h2>
+  <div id="fields" hidden>
+    <label>Right (x) <input id="x" type="number" step="0.05"></label>
+    <label>Up (y) <input id="y" type="number" step="0.05"></label>
+    <label>Back (z) <input id="z" type="number" step="0.05"></label>
+    <label>Turned (°) <input id="turn" type="number" step="5"></label>
+    <div class="row"><button id="copy">Make another</button><button id="end">Remove</button></div>
+  </div>
+  <div id="problem" role="alert"></div>
+  <h2>What you changed</h2>
+  <p class="soft">This changes the running game at once, but not its files. Give these lines to your agent to keep them.</p>
+  <textarea id="changes" readonly aria-label="What you changed"></textarea>
+  <div class="row"><button id="undo" disabled>Undo</button><button id="take" disabled>Copy these lines</button></div>
+</aside>
+<script src="/map/map.js"></script>
+</html>

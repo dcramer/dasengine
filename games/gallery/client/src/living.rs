@@ -14,6 +14,8 @@ const DOWN: Vec3 = Vec3::new(0.0, -9.81, 0.0);
 /// The middle of the head, over the plinth, and half of its size.
 const HEAD: Vec3 = Vec3::new(0.0, 0.50, 0.0);
 const SIZE: Vec3 = Vec3::new(0.122, 0.168, 0.150);
+/// Hair is made of straight parts, which would dip into a round head.
+const LIFT: f32 = 0.005;
 const HAIRS: usize = 9000;
 /// How high the egg is, and how wide at its widest.
 const TALL: f32 = 1.75;
@@ -34,8 +36,8 @@ fn skin() -> Vec<(Vec3, Vec3)> {
         let (wide, turn) = ((1.0 - y * y).max(0.0).sqrt(), i as f32 * 2.399_963);
         Vec3::new(cos(turn) * wide, y, sin(turn) * wide)
     });
-    let grows = |way: &Vec3| way.y > -0.25 + 0.95 * (0.25 - way.z).clamp(0.0, 1.0);
-    on_a_ball.filter(grows).map(|way| (HEAD + way.each_times(SIZE), way)).collect()
+    let grows = |way: &Vec3| way.y > -0.25 + 0.70 * (0.25 - way.z).clamp(0.0, 1.0);
+    on_a_ball.filter(grows).map(|way| (HEAD + way.each_times(SIZE) + way * LIFT, way)).collect()
 }
 
 fn egg() -> Mesh {
@@ -125,8 +127,8 @@ impl Living {
                 radius,
             };
             let solids = [
-                ball(HEAD.y + 0.046, -0.022, 0.131),
-                ball(HEAD.y + 0.040, 0.026, 0.134),
+                ball(HEAD.y + 0.052, -0.022, 0.138),
+                ball(HEAD.y + 0.048, 0.024, 0.140),
                 ball(HEAD.y - 0.06, -0.03, 0.098),
                 Round { a: Vec3::new(0.0, 0.20, 0.03), b: Vec3::new(0.0, 0.42, 0.02), radius: 0.078 },
                 Round { a: Vec3::new(-0.21, 0.135, 0.03), b: Vec3::new(0.21, 0.135, 0.03), radius: 0.10 },

@@ -15,7 +15,7 @@ Holds everything in the world as entities (things) made of components (data).
 - **Character:** small, predictable, and open to inspection. Any tool can read or change any component by name, and any part inside a machine.
 - **Approach:** our own tables. The core treats component data as plain bytes, with a thin typed layer on top. A bare test version was 15 KB compressed, against 179 KB for Bevy's. It left out change tracking, checks and a scheduler, so ours will grow.
 - **First:** component registry, tables, change tracking that sees inside long lists, ids that are never reused, links between entities, fixed order of work. Save and load by component.
-- **Later:** running different systems at the same time.
+- **Then:** running different systems at the same time, with `World::at_once`.
 - Evidence: [simulation](research/simulation-systems.md), section 3.
 
 ### Work scheduler (M0)
@@ -147,7 +147,7 @@ Things players build, and things that break.
 - **Character:** feet stay planted, hands reach what they touch, and moves flow into each other.
 - **Approach:** states and a clip table as data, short blends, then corrections for feet, hands and gaze. Attack paths are worked out when assets are built, so the server knows where a sword is without running a skeleton.
 - **Crowds:** nearby bodies get full care. Farther ones update less often and finish on the graphics card.
-- **First:** any skeleton can be used. We ship one human and one four-legged creature as examples. **In M2:** motion matching, which picks the best clip from a library many times a second, and faces and cloth for close-up views.
+- **First:** any skeleton can be used. We ship one human and one four-legged creature as examples. **In M2:** motion matching (`das_motion::Library`), which picks the best moment from a library ten times a second, and faces and cloth for close-up views.
 - **Limit:** some well-known motion sets cannot be used commercially, so every clip records its licence.
 - **Patent check:** Take-Two holds a patent on one way of choosing animations (US11620781B1). A lawyer should look at our clip-choosing design before it ships.
 
@@ -192,7 +192,7 @@ Senses, decisions, daily routines and path finding.
 
 - **Character:** text files that agents can build and people can walk through.
 - **Approach:** for indoor maps, rooms and corridors made from reusable pieces. Ships and planets use their own forms. Checks answer: can every room be reached, how long is each walk, and who can see whom? A game adds its own, such as a fair start for each side.
-- **First:** one small map. **Later:** a viewer where a person can move pieces.
+- **First:** one small map. **Then:** the page `/map`, where a person moves pieces of the running game by hand.
 
 ### Asset build (basic in M1, full in M2)
 

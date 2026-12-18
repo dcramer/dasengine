@@ -21,6 +21,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `do buy 4` | What a button with `data-do` would say |
 | `fill year=1990` | Writes into an input with that `name` or `data-keep`. For a checkbox 1 or 0 |
 | `reload` | Loads the page again, as the next visit |
+| `go /map` | Opens another page of the same server |
 | `early` | Only as the first step: begins before the game's first picture |
 | `tell look with Spot` | Asks the running game, and prints the answer |
 | `busy 4` | Watches for 4 seconds, and names the functions that took the most time |

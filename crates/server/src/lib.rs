@@ -9,6 +9,7 @@ mod files;
 mod hall;
 mod host;
 mod link;
+mod map;
 mod neighbours;
 mod quick;
 mod record;

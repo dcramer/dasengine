@@ -1,11 +1,14 @@
 # A tailor's head for the hair to grow on, half as large again as a real one. The hair itself is in living.rs.
 fine 0.009
 paint clay  0.80 0.72 0.64 rough 0.45
+paint scalp 0.10 0.045 0.03 rough 0.7
 paint brass 0.86 0.66 0.36 rough 0.25 metal 1 material brushed
 
 bone body at 0 0 0
 
-ball body clay at 0 0.505 0.002 size 0.236 0.330 0.294
+# Skin under the hair has its colour, so that a parting does not shine. The face stands a little out of it.
+ball body scalp at 0 0.505 0.002 size 0.236 0.330 0.294
+ball body clay at 0 0.488 -0.014 size 0.238 0.300 0.288 blend 0.004
 ball body clay at 0 0.415 -0.052 size 0.170 0.190 0.180 blend 0.05
 # Brow, eyes, nose, mouth and chin.
 limb body clay from -0.052 0.525 -0.122 to 0.052 0.525 -0.122 thick 0.022 0.022 blend 0.03

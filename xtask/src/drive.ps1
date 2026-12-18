@@ -116,6 +116,8 @@ foreach ($step in $steps.Split(';')) {
         'touch' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchStart'; touchPoints = @(@{ x = [int]$words[1]; y = [int]$words[2] }) } | Out-Null }
         'drag' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchMove'; touchPoints = @(@{ x = [int]$words[1]; y = [int]$words[2] }) } | Out-Null }
         'lift' { Ask 'Input.dispatchTouchEvent' @{ type = 'touchEnd'; touchPoints = @() } | Out-Null }
+        # Another page of the same server, such as: go /map
+        'go' { Ask 'Page.navigate' @{ url = ([Uri]$page.url).GetLeftPart('Authority') + $words[1] } | Out-Null; Start-Sleep -Seconds 1 }
         'reload' { Ask 'Page.reload' @{} | Out-Null; Start-Sleep -Seconds 1 }
         'tell' {
             # A command for the running game, as in: cargo das edit ... The word me stands for this player.
@@ -148,6 +150,6 @@ foreach ($step in $steps.Split(';')) {
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
             Write-Output "shot $($words[1])"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, reload, tell, busy, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, busy, shot" }
     }
 }

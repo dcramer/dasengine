@@ -8,7 +8,8 @@
 //! [`Hips`] turn to where somebody goes who looks another way. [`Spring`] gives weight to
 //! anything. [`Clip`] is for what has to be told step by step, such as a reload. [`Limp`] is a body that falls.
 //! [`Cloth`] is a banner,
-//! a flag or a cape, [`Hair`] is hair, and [`Soft`] is flesh, jelly or a full sack. [`Face`] looks, blinks, speaks and shows moods. [`Player`] plays what was recorded or made in another program, and [`Flow`] makes any movement flow into another.
+//! a flag or a cape, [`Hair`] is hair, and [`Soft`] is flesh, jelly or a full sack. [`Face`] looks, blinks, speaks and shows moods. [`Player`] plays what was recorded or made in another program, [`Library`] finds the
+//! moment that fits best among many recordings, and [`Flow`] makes any movement flow into another.
 
 mod clip;
 mod cloth;
@@ -16,6 +17,7 @@ mod face;
 mod feet;
 mod hair;
 mod hips;
+mod library;
 mod limp;
 mod play;
 mod pose;
@@ -28,6 +30,7 @@ pub use face::{Face, FaceRig, Mood};
 pub use feet::{Feet, Foot, Gait};
 pub use hair::{Cut, Hair};
 pub use hips::Hips;
+pub use library::{Chooser, Library, Moment, Wanted};
 pub use limp::Limp;
 pub use play::{Flow, Player};
 pub use pose::{Pose, Rig};

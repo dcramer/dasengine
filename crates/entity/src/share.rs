@@ -27,7 +27,12 @@ pub fn change_all<T: Send>(all: &mut [T], work: impl Fn(&mut T) + Sync) {
     change_on(helpers::cores(), all, work);
 }
 
-fn ask_on<T: Sync, A: Send>(cores: usize, least: usize, all: &[T], work: impl Fn(&T) -> A + Sync) -> Vec<A> {
+pub(crate) fn ask_on<T: Sync, A: Send>(
+    cores: usize,
+    least: usize,
+    all: &[T],
+    work: impl Fn(&T) -> A + Sync,
+) -> Vec<A> {
     let cores = cores.min(all.len().div_ceil(least));
     if cores <= 1 {
         return all.iter().map(work).collect();

@@ -13,6 +13,9 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_machines`: has doors, `DoorKind` and `open_door`. Games without them do nothing.
 - `das_fire` and `das_fire_view`: new, for fire that spreads. Games without them do nothing.
 - `das_render::PuffKind`: has `Flame`, and `das_render::MarkKind` has `Burnt`. Code that matches every kind needs one more line for each.
+- `das_server`: has the page `/map` for a person who moves things by hand, and `look above` for the same as text. Both only with tools, as `/why`.
+- `das_entity`: has `World::at_once` with `Later`, for different systems at the same time. Rules that run one after the other stay as they are.
+- `das_motion`: has `Library`, `Chooser`, `Wanted` and `Moment`, which find the moment that fits best among many recorded movements.
 - `das_motion`: has `Soft` with `Flesh`, and `Hair` with `Cut`. Games without them do nothing.
 - `das_rooms`: new, for air in closed rooms of machines. Games without it do nothing.
 - `das_scenes`: new, for cutscenes. Games without them do nothing.
