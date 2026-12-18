@@ -113,29 +113,33 @@ fn ground(build: &mut Builder) {
     }
 }
 
-/// A row of fronts on three sides.
+/// A row of fronts on all sides. The last one stands behind the balcony, so its first floor is higher, and nobody shops there.
 fn houses(build: &mut Builder) {
     let sides = [
-        (Vec3::new(0.0, 0.0, -LONG - 3.0), 0.0, WIDE),
-        (Vec3::new(-WIDE - 3.0, 0.0, 0.0), FRAC_PI_2, LONG + 6.0),
-        (Vec3::new(WIDE + 3.0, 0.0, 0.0), -FRAC_PI_2, LONG + 6.0),
+        (Vec3::new(0.0, 0.0, -LONG - 3.0), 0.0, WIDE, 4.0),
+        (Vec3::new(-WIDE - 3.0, 0.0, 0.0), FRAC_PI_2, LONG + 6.0, 4.0),
+        (Vec3::new(WIDE + 3.0, 0.0, 0.0), -FRAC_PI_2, LONG + 6.0, 4.0),
+        (Vec3::new(0.0, 0.0, BALCONY + 3.0), PI, WIDE, HIGH + 0.2),
     ];
     let mut random = Random::new(11);
-    for (at, turn, half) in sides {
+    for (at, turn, half, ground) in sides {
         let mut row = build.moved(at, turn);
         let mut left = -half - 2.0;
         while left < half {
             let bays = 2 + random.below(3) as usize;
             let wide = bays as f32 * 2.9 + 0.8;
             let storeys = 3 + random.below(3) as usize;
-            let mut one = row.moved(Vec3::new(left + wide / 2.0, 0.0, random.between(-0.5, 0.3)), 0.0);
-            house(&mut one, &mut random, bays, storeys);
+            // The floor of the balcony ends at the wall, without a gap to fall into.
+            let ahead = if ground > HIGH { 0.0 } else { random.between(-0.5, 0.3) };
+            let mut one = row.moved(Vec3::new(left + wide / 2.0, 0.0, ahead), 0.0);
+            house(&mut one, &mut random, (bays, storeys), ground);
             left += wide + 0.05;
         }
     }
 }
 
-fn house(build: &mut Builder, random: &mut Random, bays: usize, storeys: usize) {
+/// `ground` is how high its first floor is, in metres.
+fn house(build: &mut Builder, random: &mut Random, (bays, storeys): (usize, usize), ground: f32) {
     let walls = [
         (Vec3::new(0.66, 0.36, 0.27), material::BRICK),
         (Vec3::new(0.74, 0.66, 0.52), material::CONCRETE),
@@ -146,7 +150,7 @@ fn house(build: &mut Builder, random: &mut Random, bays: usize, storeys: usize) 
     let (color, of) = walls[random.below(walls.len() as u32) as usize];
     let wall = Shape { color, material: of, roughness: 0.8, rounding: 0.02, ..Shape::default() };
     let trim = stone(Vec3::new(0.80, 0.76, 0.68));
-    let (bay, ground, floor) = (2.9, 4.0, 3.2);
+    let (bay, floor) = (2.9, 3.2);
     let (wide, high) = (bays as f32 * bay + 0.8, ground + storeys as f32 * floor);
     // The front is made of piers and beams, so that windows lie deep in it.
     let deep = 0.45;
@@ -157,7 +161,8 @@ fn house(build: &mut Builder, random: &mut Random, bays: usize, storeys: usize) 
     }
     for storey in 0..=storeys {
         let y = ground + storey as f32 * floor;
-        build.show(Vec3::new(0.0, y - 0.4, -deep / 2.0), Vec3::new(wide, 0.8, deep), wall);
+        let beam = if storey == 0 { ground - 3.2 } else { 0.8 };
+        build.show(Vec3::new(0.0, y - beam / 2.0, -deep / 2.0), Vec3::new(wide, beam, deep), wall);
     }
     // Stone at the ends, where the pieces of the bays do not reach.
     build.show(Vec3::new(0.0, high + 0.2, 0.0), Vec3::new(wide, 0.42, 0.3), trim);
@@ -181,7 +186,7 @@ fn house(build: &mut Builder, random: &mut Random, bays: usize, storeys: usize) 
         if i == door {
             entrance(build, x, wood);
         } else {
-            shop(build, random, x, wood);
+            shop(build, random, x, wood, ground < HIGH);
         }
         for storey in 0..storeys {
             let y = ground + storey as f32 * floor;
@@ -217,7 +222,8 @@ fn entrance(build: &mut Builder, x: f32, wood: Vec3) {
 }
 
 /// A lit shop window, sometimes under an awning.
-fn shop(build: &mut Builder, random: &mut Random, x: f32, wood: Vec3) {
+/// `open` says whether people go there.
+fn shop(build: &mut Builder, random: &mut Random, x: f32, wood: Vec3, open: bool) {
     let color = WARM.blend(Vec3::new(0.8, 0.9, 1.0), random.between(0.0, 0.7));
     build.show(
         Vec3::new(x, 1.75, -0.36),
@@ -225,6 +231,9 @@ fn shop(build: &mut Builder, random: &mut Random, x: f32, wood: Vec3) {
         shines(color, random.between(1.2, 2.4)),
     );
     build.front(Vec3::new(x, 0.0, 0.0), "shop", wood);
+    if !open {
+        return;
+    }
     if random.between(0.0, 1.0) < 0.45 {
         build.sight(Vec3::new(x, 0.0, -0.3), 0.0, 1.3);
     }
@@ -395,8 +404,6 @@ fn balcony(build: &mut Builder) {
         let at = Vec3::new(i as f32 * 0.25 - 7.0, HIGH + 0.5, edge);
         build.show(at, Vec3::new(0.025, 1.0, 0.025), dark_metal());
     }
-    let wall = stone(STONE);
-    build.solid(Vec3::new(0.0, HIGH + 3.0, BALCONY + 3.3), Vec3::new(60.0, HIGH * 2.0 + 6.0, 0.6), wall);
     const STEPS: usize = 24;
     let step = HIGH / STEPS as f32;
     for side in [-1.0, 1.0] {
