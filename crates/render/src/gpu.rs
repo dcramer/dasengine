@@ -31,7 +31,7 @@ impl Gpu {
         let adapter = instance.request_adapter(&options).await.map_err(|error| {
             if cfg!(target_arch = "wasm32") {
                 // Players read this, and what the library adds tells them nothing.
-                "This browser gives games no graphics card (WebGPU). Try a current Chrome, Edge or Firefox, turn on \
+                "This browser gives games no graphics card (WebGPU). Use a current Chrome, turn on \
                  \"graphics acceleration\" in its settings, and update the driver of your graphics card."
                     .to_owned()
             } else {

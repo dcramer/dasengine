@@ -43,7 +43,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 - Do not weaken a test, a budget or a pass mark without saying so at the top of your report.
 - A rule asks only for the components it uses, and one rules crate stays under 6,000 lines. That keeps edits live within 3 seconds.
 - A new outside library needs a reason and a licence check. No engines or frameworks.
-- Report what you measured, and on what machine. Do not claim Safari, phones or Macs work.
+- Report what you measured, and on what machine. Chrome is the only browser that counts. Do not claim that others, phones or Macs work.
 
 ## Every engine crate
 - Has a `trust.toml` (copy `crates/math/trust.toml`). New crates start as `draft`.

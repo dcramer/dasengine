@@ -626,7 +626,7 @@ impl FarreachView {
         for (who, (fitting, spot)) in world.view::<(&Fitting, &Spot)>() {
             // The name, how loud, how far one hears it, and how high above its foot it comes from.
             let (name, loud, far, high) = match FITTINGS.get(fitting.kind as usize).map(|(name, ..)| *name) {
-                Some("power") => ("power", 0.7, 30.0, 1.4),
+                Some("power") => ("power", 0.35, 30.0, 1.4),
                 Some("tanks") => ("tanks", 0.8, 12.0, 0.6),
                 Some("mast") => ("buzz", 0.7, 10.0, 3.6),
                 _ => continue,

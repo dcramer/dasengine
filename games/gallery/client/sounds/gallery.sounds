@@ -23,5 +23,5 @@ scrape for 6 loud 0.03 stuff steel size 0.05 hard 0.2 rough 0.15
 
 # The air of a large hall: vents high above, and nothing else.
 sound hall_air loop
-air for 11 loud 0.10 from 150 rough 0.2
-air for 11 loud 0.03 from 620 rough 0.3 low 1800
+air for 11 loud 0.05 from 190 rough 0.2
+air for 11 loud 0.05 from 620 rough 0.3 low 1800

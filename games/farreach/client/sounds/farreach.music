@@ -4,7 +4,7 @@ music drift
   chords Am7 Am7 F F C C G G
   part pad plays m_pad loud 0.20
     steps c
-  part low plays m_low loud 0.26 octave -2
+  part low plays m_low loud 0.15 octave -1
     steps 1
   part bells plays m_bell loud 0.12
     steps . . . 5? . . 8? .

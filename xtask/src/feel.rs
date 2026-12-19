@@ -5,7 +5,7 @@ use das_math::{DVec3, Quat, Vec3};
 use std::fmt;
 
 /// Numbers for each picture, as `Player::frame` in das_client writes them.
-const EACH: usize = 13;
+const EACH: usize = 14;
 /// Longer than this between two pictures is a hang.
 const HANG: f64 = 0.050;
 /// Further than this from one picture to the next is somewhere else, as after a death.
@@ -19,6 +19,8 @@ struct Moment {
     /// The mouse moved.
     mouse: bool,
     keys: f64,
+    /// Every place has directions of its own.
+    place: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -69,6 +71,7 @@ impl Feel {
                 turn: Quat { x: n[4] as f32, y: n[5] as f32, z: n[6] as f32, w: n[7] as f32 },
                 mouse: n[9] != 0.0 || n[10] != 0.0,
                 keys: n[11],
+                place: n[13],
             })
             .collect();
         if all.len() < 10 {
@@ -89,7 +92,10 @@ impl Feel {
         };
         let near = |i: usize, far: usize| i.saturating_sub(far)..(i + far + 1).min(all.len());
         let moved_away = |range: std::ops::Range<usize>| {
-            range.clone().skip(1).any(|i| (all[i].at - all[i - 1].at).length() > ELSEWHERE)
+            range
+                .clone()
+                .skip(1)
+                .any(|i| all[i].place != all[i - 1].place || (all[i].at - all[i - 1].at).length() > ELSEWHERE)
         };
         let (mut shakes, mut waits) = (Vec::new(), None);
         for i in 1..all.len() {
@@ -110,7 +116,7 @@ impl Feel {
             if still && turned > 3.0 {
                 feel.jerks.push((when, turned));
             }
-            if i >= 30 && !all[i - 30..=i].iter().any(|moment| moment.mouse) {
+            if i >= 30 && !moved_away(i - 30..i + 1) && !all[i - 30..=i].iter().any(|moment| moment.mouse) {
                 let swung = between(all[i - 30].turn, now.turn);
                 if swung > 20.0 && feel.swings.last().is_none_or(|(last, _)| when - last > 0.5) {
                     feel.swings.push((when, swung));
@@ -152,8 +158,12 @@ impl Feel {
         let mut say = |list: &[(f64, f64)], what: &str, unit: &str| {
             if let Some((_, worst)) = list.iter().max_by(|a, b| a.1.total_cmp(&b.1)) {
                 let when: Vec<String> = list.iter().take(6).map(|(when, _)| format!("{when:.1}")).collect();
+                let last = list
+                    .last()
+                    .filter(|_| list.len() > 6)
+                    .map_or(String::new(), |(when, _)| format!(" … {when:.1}"));
                 all.push(format!(
-                    "{} {what}, the worst {worst:.0} {unit}, at {} s",
+                    "{} {what}, the worst {worst:.0} {unit}, at {}{last} s",
                     list.len(),
                     when.join(", ")
                 ));
@@ -208,6 +218,7 @@ mod tests {
                     turn: Quat::NONE,
                     mouse: false,
                     keys: f64::from(u8::from(i >= 60)),
+                    place: 1.0,
                 }
             })
             .collect()
@@ -230,6 +241,12 @@ mod tests {
             moment.mouse = true;
         }
         all[250..].iter_mut().for_each(|moment| moment.at.x += 40.0);
+        assert_eq!(Feel::of(&all).problems(), Vec::<String>::new());
+        // Neither is stepping into a room that turns.
+        let mut all = walk();
+        all[150..]
+            .iter_mut()
+            .for_each(|moment| (moment.place, moment.turn) = (2.0, Quat::around(Vec3::Y, 2.0)));
         assert_eq!(Feel::of(&all).problems(), Vec::<String>::new());
     }
 

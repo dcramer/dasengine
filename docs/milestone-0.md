@@ -24,7 +24,7 @@ Measured on this PC (i7-10700K, RTX 3080 Ti) unless it says otherwise. Updated 2
 | Step | State | Measured |
 |---|---|---|
 | **0** | Done, except the first commit | |
-| **1** | Done in Chrome. Firefox is not installed | A million inputs, identical |
+| **1** | Done in Chrome | A million inputs, identical |
 | **2** | Done | |
 | **3** | Works. Two real browsers met in one match of Lowlight on 2026-12-15 | |
 | **4** | Done | 1,500 ticks played again, identical |
@@ -66,7 +66,7 @@ The server test machine is this one: an 8-core i7-10700K. "Slow step" means the 
 | Question | Test | Pass mark | If it fails |
 |---|---|---|---|
 | Is Rust quick enough to edit? **Yes, up to about 6,000 lines a crate** ([result](../experiments/rule-edits/README.md)) | 20 rule edits with 200 bots running. Five of them change the shape of the data | 19 of 20 are live within 3 s, and the world survives | More behaviour moves into data |
-| Do server and browser agree? | A million inputs, on the server and in Chrome, Edge and Firefox | Identical, bit for bit | Find the cause. No tolerance for made ground. For movement, 99% of corrections under 5 cm |
+| Do server and browser agree? | A million inputs, on the server and in Chrome | Identical, bit for bit | Find the cause. No tolerance for made ground. For movement, 99% of corrections under 5 cm |
 | Can one server hold hundreds? | 500 bots, 200 in one room, with collision, shots, sight and real sending | Slow step under 8 ms. In the room, the nearest 20 get 20 updates a second and nobody gets fewer than 10 | 30 steps a second, before splitting the world |
 | Can a browser show the crowd? | 200 animated bodies, one screen | Under 2 ms of processor time and 3 ms of graphics time on this PC | Fewer bones and lower update rates far away |
 | Do places work? | Walk in a room turning 30 degrees a second, with 100 ms of delay | No more corrections than in a still room | Redesign before anything is built on it |
@@ -75,7 +75,7 @@ The server test machine is this one: an 8-core i7-10700K. "Slow step" means the 
 
 | Question | Pass mark | If it fails |
 |---|---|---|
-| Does cluster drawing hold up in a dense indoor scene? | Right picture in Chrome, Edge and Firefox. 10 minutes without failure. Under 7 ms of graphics time on this PC | Simpler culling, fewer triangles |
+| Does cluster drawing hold up in a dense indoor scene? | Right picture in Chrome. 10 minutes without failure. Under 7 ms of graphics time on this PC | Simpler culling, fewer triangles |
 | Can we afford live bounced light? Two rooms, a thin wall, a lamp and a wall that can go | Under 0.7 ms on this PC, settles within a second, close to a slow exact picture | Store each lamp group's bounce and scale it live |
 | Does finer, continuous detail beat fixed levels? | Better picture at the same cost and download | Keep fixed levels |
 
@@ -85,4 +85,4 @@ The 7 ms and 0.7 ms marks stand in for 16.6 ms and 1.5 ms on an RTX 3060. The ra
 
 - **Safari, phones and Macs.** Chrome can imitate a phone's screen and touch, but not its speed. We claim nothing about them.
 - **Linux on a real graphics card.** Linux Chrome under WSL draws in software here, which is good for checking correctness only.
-- **Firefox** must first be installed on Windows. Edge and Chrome share an engine, so they count as one for correctness.
+- **Other browsers.** Only Chrome counts, as the owner decided on 2026-12-19.

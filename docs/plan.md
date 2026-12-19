@@ -179,7 +179,7 @@ Each part ends with something you can open and judge. **Main always opens as a p
 | **5** | Accounts, match-finding, updates without downtime, privacy, costs | A week of real players at a known cost |
 | **6** | Templates, stable interfaces, full documentation | An outside person and an outside agent build something without our help |
 
-**Not planned yet:** a general editor, visual scripting, a marketplace, consoles, phones, Safari or VR. **Built since:** one universe shared by several servers, see [the guide](guides/run-a-server.md).
+**Not planned yet:** a general editor, visual scripting, a marketplace, consoles, phones, browsers other than Chrome, or VR. **Built since:** one universe shared by several servers, see [the guide](guides/run-a-server.md).
 
 ## Defaults we have chosen
 

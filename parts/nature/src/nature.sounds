@@ -59,9 +59,10 @@ air for 0.35 loud 0.3 rise 0.01 fade 8 from 900 to 300 rough 0.4
 grains for 0.4 loud 0.24 stuff flesh size 0.02 many 60 hard 0.7 rough 0.6
 
 sound step_metal vary 0.06
-struck for 0.25 loud 0.20 stuff sheet size 0.5 hard 0.35
-struck at 0.05 for 0.2 loud 0.09 stuff sheet size 0.35 hard 0.5
-struck for 0.08 loud 0.22 stuff plastic size 0.2 hard 0.35
+struck for 0.25 loud 0.24 stuff sheet size 0.5 hard 0.45
+struck at 0.05 for 0.2 loud 0.13 stuff sheet size 0.35 hard 0.6
+struck for 0.08 loud 0.34 stuff plastic size 0.2 hard 0.5
+noise for 0.03 loud 0.08 fade 6 high 2000
 
 # Near drops one by one, and all others together.
 sound rain loop

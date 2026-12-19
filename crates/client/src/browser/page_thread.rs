@@ -24,7 +24,7 @@ const KEY: &str = "das-key";
 const KEYS: &str = "das-keys";
 const LANGUAGE: &str = "das-language";
 const RELOADED: &str = "das-reloaded";
-const TOO_OLD: &str = "This browser cannot draw from a second thread. Try a current Chrome, Edge or Firefox.";
+const TOO_OLD: &str = "This browser cannot draw from a second thread. Use a current Chrome.";
 
 pub fn page() {
     if let Err(problem) = Front::start() {

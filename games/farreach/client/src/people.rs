@@ -153,7 +153,7 @@ impl People {
                 // Our own are below us, and not at one ear.
                 let from = if hidden { Vec3::new(0.0, -1.6, 0.0) } else { eye.turn.inverse().turn(at) };
                 let (ground, wet) = under(spot.place, foot);
-                das_nature::step(page, ground, wet, Heard { loud: 0.2 + 0.5 * fast, ..Heard::from(from) });
+                das_nature::step(page, ground, wet, Heard { loud: 0.35 + 0.75 * fast, ..Heard::from(from) });
             }
         }
         self.figures.forget(seconds);

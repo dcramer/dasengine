@@ -167,7 +167,7 @@ struct Player<V: View> {
     again_at: f64,
     /// Set for tests: send a picture and the numbers to the server under this name.
     report: Option<String>,
-    /// Set for tests: 13 numbers for each picture, about where the eye was and what the player did. See `watch` in
+    /// Set for tests: 14 numbers for each picture, about where the eye was and what the player did. See `watch` in
     /// `cargo das browser`.
     trace: Option<Vec<f64>>,
     keep_up: KeepUp,
@@ -632,6 +632,9 @@ impl<V: View> Player<V> {
             trace.extend([turn.x, turn.y, turn.z, turn.w, field_of_view].map(f64::from));
             trace.extend(did);
             trace.push(self.busy.last().copied().unwrap_or(0.0));
+            let place =
+                self.view.camera(&self.session, start).map_or(0, |camera| camera.spot.place.to_bits());
+            trace.push(place as f64);
         }
         let Some(screen) = &mut self.screen else { return };
         match screen.surface.get_current_texture() {
