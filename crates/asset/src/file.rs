@@ -382,6 +382,43 @@ fn size_bytes(number: usize) -> usize {
     blocks * blocks * 16
 }
 
+/// A part that has arrived, and is still as small as in the file. Most of a file with many models is never needed, and
+/// unpacking takes time and several times the room.
+#[derive(Clone, Debug)]
+pub struct Sealed {
+    /// What it belongs to.
+    pub of: Of,
+    /// How many bones the shape has.
+    bones: usize,
+    bytes: Vec<u8>,
+}
+
+/// What a part of a file belongs to. Numbers count from the first one in the file.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    Contents,
+    Skin(usize),
+    Level { shape: usize, level: usize },
+    Bones(usize),
+    Take(usize),
+}
+
+impl Sealed {
+    /// How much room it takes while it waits.
+    pub fn bytes(&self) -> usize {
+        self.bytes.len()
+    }
+
+    /// Unpacks it.
+    pub fn open(&self) -> Result<Part, String> {
+        self.unpack().map_err(damaged)
+    }
+}
+
+fn damaged(why: String) -> String {
+    format!("this file of models is damaged: {why}. Import it again")
+}
+
 /// Reads a file while it arrives.
 #[derive(Default)]
 pub struct Arriving {
@@ -396,6 +433,11 @@ pub struct Arriving {
 impl Arriving {
     /// More of the file is there. Returns the parts that are complete now.
     pub fn more(&mut self, bytes: &[u8]) -> Result<Vec<Part>, String> {
+        self.more_sealed(bytes)?.iter().map(Sealed::open).collect()
+    }
+
+    /// Like [`more`](Self::more), for who does not need all of them, or not at once.
+    pub fn more_sealed(&mut self, bytes: &[u8]) -> Result<Vec<Sealed>, String> {
         self.bytes.extend(bytes);
         let mut parts = Vec::new();
         loop {
@@ -427,15 +469,18 @@ impl Arriving {
                 self.at += 5;
                 break;
             }
-            let part = self.read(kind, input.take(length)?);
-            let part =
-                part.map_err(|why| format!("this file of models is damaged: {why}. Import it again"))?;
-            if let Part::Contents(contents) = &part {
-                self.contents = contents.clone();
-                self.bones = vec![0; contents.shapes.len()];
-            }
-            if let Part::Bones { shape, bones } = &part {
-                self.bones[*shape] = bones.len();
+            let part = self.seal(kind, input.take(length)?).map_err(damaged)?;
+            // What comes later is checked against these.
+            match part.of {
+                Of::Contents | Of::Bones(_) => match part.open()? {
+                    Part::Contents(contents) => {
+                        self.bones = vec![0; contents.shapes.len()];
+                        self.contents = contents;
+                    }
+                    Part::Bones { shape, bones } => self.bones[shape] = bones.len(),
+                    _ => {}
+                },
+                _ => {}
             }
             parts.push(part);
             self.at += 5 + length;
@@ -456,13 +501,38 @@ impl Arriving {
         self.ended
     }
 
-    fn read(&self, kind: u8, bytes: &[u8]) -> Result<Part, String> {
+    /// Finds out what a part belongs to, and whether that is there.
+    fn seal(&self, kind: u8, bytes: &[u8]) -> Result<Sealed, String> {
         let mut input = In(bytes);
-        let known = |number: usize, count: usize| {
-            if number < count { Ok(number) } else { Err(format!("there is no number {number} of {count}")) }
+        let shapes = &self.contents.shapes;
+        let of = match kind {
+            0 => Of::Contents,
+            1 => Of::Skin(known(input.u32()?, self.contents.skins.len())?),
+            2 => {
+                let shape = known(input.u32()?, shapes.len())?;
+                Of::Level { shape, level: known(input.u32()?, shapes[shape].errors.len())? }
+            }
+            3 => Of::Bones(known(input.u32()?, shapes.len())?),
+            4 => Of::Take(known(input.u32()?, shapes.len())?),
+            _ => return Err(format!("this version knows no part of kind {kind}")),
         };
-        let part = match kind {
-            0 => {
+        let bones = match of {
+            Of::Level { shape, .. } | Of::Take(shape) => self.bones[shape],
+            _ => 0,
+        };
+        Ok(Sealed { of, bones, bytes: input.0.to_vec() })
+    }
+}
+
+fn known(number: usize, count: usize) -> Result<usize, String> {
+    if number < count { Ok(number) } else { Err(format!("there is no number {number} of {count}")) }
+}
+
+impl Sealed {
+    fn unpack(&self) -> Result<Part, String> {
+        let mut input = In(&self.bytes);
+        let part = match self.of {
+            Of::Contents => {
                 let count = input.count(4)?;
                 let skins = (0..count).map(|_| input.text()).collect::<Result<Vec<_>, _>>()?;
                 let count = input.count(32)?;
@@ -474,8 +544,7 @@ impl Arriving {
                 });
                 Part::Contents(Contents { shapes: shapes.collect::<Result<_, String>>()?, skins })
             }
-            1 => {
-                let skin = known(input.u32()?, self.contents.skins.len())?;
+            Of::Skin(skin) => {
                 let count = input.count(4)?;
                 let sizes = (0..count).map(|_| {
                     let number = known(input.u32()?, SIZES)?;
@@ -485,9 +554,7 @@ impl Arriving {
                 });
                 Part::Skin { skin, sizes: sizes.collect::<Result<_, String>>()? }
             }
-            2 => {
-                let shape = known(input.u32()?, self.contents.shapes.len())?;
-                let level = known(input.u32()?, self.contents.shapes[shape].errors.len())?;
+            Of::Level { shape, level } => {
                 let mesh = take_mesh(&mut input)?;
                 // A point that names a bone which is not there would hang on one of another body.
                 let named = mesh.points.as_chunks::<POINT_BYTES>().0.iter().flat_map(|point| {
@@ -498,22 +565,15 @@ impl Arriving {
                         .filter(|(_, weight)| **weight > 0)
                         .map(|(bone, _)| usize::from(*bone))
                 });
-                let bones = self.bones[shape];
+                let bones = self.bones;
                 #[cfg(not(fault = "bones_are_believed"))]
                 if bones > 0 && named.max().is_some_and(|bone| bone >= bones) {
                     return Err("a shape in it hangs on a bone that is not there".to_owned());
                 }
                 Part::Level { shape, level, mesh }
             }
-            3 => {
-                let shape = known(input.u32()?, self.contents.shapes.len())?;
-                Part::Bones { shape, bones: take_bones(&mut input)? }
-            }
-            4 => {
-                let shape = known(input.u32()?, self.contents.shapes.len())?;
-                Part::Take { shape, take: take_take(&mut input, self.bones[shape])? }
-            }
-            _ => return Err(format!("this version knows no part of kind {kind}")),
+            Of::Bones(shape) => Part::Bones { shape, bones: take_bones(&mut input)? },
+            Of::Take(shape) => Part::Take { shape, take: take_take(&mut input, self.bones)? },
         };
         if input.0.is_empty() { Ok(part) } else { Err("a part of it has something left over".to_owned()) }
     }

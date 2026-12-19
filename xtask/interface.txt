@@ -1,12 +1,14 @@
 das_asset::Arriving | struct Arriving { }
 das_asset::Arriving::is_whole | fn is_whole(&self) -> bool
 das_asset::Arriving::more | fn more(&mut self, bytes: &[u8]) -> Result<Vec<Part>, String>
+das_asset::Arriving::more_sealed | fn more_sealed(&mut self, bytes: &[u8]) -> Result<Vec<Sealed>, String>
 das_asset::Bone | struct Bone { pub name: String, pub parent: Option<usize>, pub at: Vec3 }
 das_asset::Contents | struct Contents { pub skins: Vec<String>, pub shapes: Vec<Outline> }
 das_asset::Corner | struct Corner { pub at: Vec3, pub facing: Vec3, pub uv: [f32; 2], pub paint: Paint }
 das_asset::FIRST_SKIN | const FIRST_SKIN: u8
 das_asset::Level | struct Level { pub first: u32, pub count: u32, pub off: f32 }
 das_asset::MOST_BONES | const MOST_BONES: usize
+das_asset::Of | enum Of { Contents, Skin(usize), Level { shape: usize, level: usize }, Bones(usize), Take(usize) }
 das_asset::Outline | struct Outline { pub name: String, pub low: Vec3, pub high: Vec3, pub errors: Vec<f32> }
 das_asset::PER_SECOND | const PER_SECOND: f32
 das_asset::POINT_BYTES | const POINT_BYTES: usize
@@ -19,6 +21,9 @@ das_asset::Picture | struct Picture { pub width: usize, pub height: usize, pub p
 das_asset::Pictures | struct Pictures<'a> { pub color: Option<&'a Picture>, pub slope: Option<&'a Picture>, pub rough: Option<&'a Picture>, pub open: Option<&'a Picture>, pub glow: Option<&'a Picture>, pub holes: Option<f32> }
 das_asset::SIZES | const SIZES: usize
 das_asset::SKIN | const SKIN: usize
+das_asset::Sealed | struct Sealed { pub of: Of }
+das_asset::Sealed::bytes | fn bytes(&self) -> usize
+das_asset::Sealed::open | fn open(&self) -> Result<Part, String>
 das_asset::Simplifier | struct Simplifier<'a> { pub error: f32 }
 das_asset::Simplifier::new | fn new(corners: &'a [Corner], order: &[u32]) -> Self
 das_asset::Simplifier::reduce | fn reduce(&mut self, count: usize, most: f32) -> Vec<u32>

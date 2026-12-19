@@ -13,6 +13,8 @@ mod allowance;
 pub mod browser;
 mod bursts;
 mod keys;
+#[cfg(any(target_arch = "wasm32", test))]
+mod memory;
 mod mix;
 mod models;
 #[cfg(any(target_arch = "wasm32", test))]

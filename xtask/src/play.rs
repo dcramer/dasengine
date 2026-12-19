@@ -361,6 +361,19 @@ fn console(log: &Path) -> String {
     lines.filter_map(|line| line.split_once("] ")).map(|(_, words)| format!("  {words}\n")).collect()
 }
 
+/// Says so if a thread of the page broke down. The others may go on, so that pictures look right while keys do nothing.
+fn crash(console: &str) -> Option<String> {
+    let broken = |line: &&str| line.contains("Uncaught") || line.contains("panicked at");
+    let count = console.lines().filter(broken).count();
+    let first: Vec<&str> = console.lines().skip_while(|line| !broken(line)).take(4).collect();
+    (count > 0).then(|| {
+        format!(
+            "the page crashed: {count} errors in its console. The first one is where to look:\n{}",
+            first.join("\n")
+        )
+    })
+}
+
 /// A server that starts again when it ended in good order, as after an update.
 struct Server {
     child: Arc<Mutex<Child>>,
@@ -640,12 +653,27 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
              {SLOW_START} s at most. If the computer was not busy, look at what the quick shaders do: Detail in das_render"
         );
     }
-    if !early {
-        drive(&folder, &reports, name, steps)?;
-    }
+    let driven = if early { Ok(()) } else { drive(&folder, &reports, name, steps) };
     let console = console(&log);
+    if let Some(crash) = crash(&console) {
+        return Err(crash);
+    }
+    driven?;
     if !console.is_empty() {
         println!("The browser's console says:\n{console}");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_broke_down_is_a_failure() {
+        assert_eq!(crash("  \"no sound before the first click\", source: x (1)\n"), None);
+        let said =
+            crash("  \"hello\"\n  \"panicked at a.rs:3\n  \"Uncaught RuntimeError: unreachable\"\n").unwrap();
+        assert!(said.contains("2 errors") && said.contains("a.rs:3") && !said.contains("hello"), "{said}");
+    }
 }

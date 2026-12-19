@@ -1,3 +1,13 @@
 sound gather vary 0.04
 ring for 0.4 loud 0.25 fade 10 from 880
 ring at 0.07 for 0.5 loud 0.2 fade 8 from 1320
+
+# Grass under a shoe: the heel, and then the blades that it bends.
+sound step vary 0.12
+struck for 0.10 loud 0.60 stuff earth size 0.22 hard 0.35
+grains at 0.01 for 0.14 loud 0.45 stuff wood size 0.006 many 60 hard 0.5 rough 0.6
+
+# An open field: slow wind, and a little of it in the grass.
+sound wind loop
+air for 11 loud 0.05 from 320 rough 0.35
+air for 9 loud 0.03 from 1500 rough 0.5 high 700

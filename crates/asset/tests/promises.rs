@@ -2,8 +2,8 @@
 
 use das_asset::{
     Arriving, Bone, Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Paint, Part, Picture,
-    Pictures, SIZES, Simplifier, Size, Take, blocks, holes_and_glow, put_point, skin, small_turn, tidy,
-    write,
+    Pictures, SIZES, Sealed, Simplifier, Size, Take, blocks, holes_and_glow, put_point, skin, small_turn,
+    tidy, write,
 };
 use das_math::{Quat, Random, Vec3, cos, sin};
 use std::{collections::HashMap, f32::consts::TAU};
@@ -395,6 +395,17 @@ fn same(found: &Part, part: &Part) -> bool {
     found.points.len() == mesh.points.len()
         && found.order == mesh.order
         && both.all(|(a, b)| near(a, b) && a[12..] == b[12..])
+}
+
+/// Most of a large file is never needed, so what waits must not take several times its room.
+#[test]
+fn a_part_is_as_small_as_in_the_file_until_it_is_opened() {
+    let (_, file) = a_file(&mut Random::new(5));
+    let sealed = Arriving::default().more_sealed(&file).unwrap();
+    let waits = sealed.iter().map(Sealed::bytes).sum::<usize>();
+    assert!(waits <= file.len(), "{waits} bytes wait of a file with {}", file.len());
+    let opened: Vec<Part> = sealed.iter().map(|part| part.open().unwrap()).collect();
+    assert_eq!(write(&opened), write(&Arriving::default().more(&file).unwrap()));
 }
 
 #[test]

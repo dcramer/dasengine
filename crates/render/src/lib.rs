@@ -22,6 +22,7 @@ mod renderer;
 mod sea;
 mod skins;
 mod specks;
+mod store;
 mod volume;
 
 pub use copies::{Copied, Copies, CopyKind, RoughPart};

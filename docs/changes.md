@@ -9,6 +9,9 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-19
 
+- The browser's memory grows in large steps. Nothing to do. It took 10 ms each time and happened several times in one picture.
+- `das_asset::Arriving::more_sealed` gives the parts of a file as `Sealed`, still as small as in the file. `Sealed::open` unpacks one, and `more` works as before. `das_render::Pack` unpacks only what a game asks for, so a damaged part is reported when it is needed.
+- `cargo das browser` fails if a thread of the page crashed, and says with what.
 - `cargo das browser` has new steps: `film` for motion, `watch` and `watched` for how the view feels, `listen` and `heard` for the whole mix of sounds. See the skill see-it-running.
 - `Rules::MOST_PLAYERS` is 250 if a game does not say otherwise, and was 500. The engine is tested with 250 players in one world. A game that wants more sets it and measures.
 - `das_render::KeepUp::needs_quick` and `Renderer::use_quick_detail` are new: a card that is too slow even for the smallest pictures draws without rays. The engine does this by itself.

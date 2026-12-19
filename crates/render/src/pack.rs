@@ -2,8 +2,8 @@
 
 use crate::{CopyKind, MeshId, Renderer, RoughPart, rays::ENOUGH};
 use das_asset::{
-    Arriving, Bone, Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, Size, Take, blocks,
-    extra,
+    Arriving, Bone, Contents, FIRST_SKIN, Of, Outline, POINT_BYTES, Packed, Part, SIZES, Sealed, Size, Take,
+    blocks, extra,
 };
 use das_math::Vec3;
 use std::{
@@ -22,15 +22,15 @@ pub struct Pack(Rc<RefCell<Inside>>);
 #[derive(Default)]
 struct Inside {
     arriving: Arriving,
-    waiting: VecDeque<Part>,
+    waiting: VecDeque<Sealed>,
     contents: Contents,
     /// Which material each of its skins is on the graphics card, once a shape that wears it was asked for.
     materials: Vec<Option<u8>>,
     asked: BTreeSet<String>,
     all_asked: bool,
     /// What nobody has asked for yet, for every shape and every skin.
-    shapes_held: Vec<Vec<Part>>,
-    skins_held: Vec<Vec<Part>>,
+    shapes_held: Vec<Vec<Sealed>>,
+    skins_held: Vec<Vec<Sealed>>,
     /// Shapes that found no room.
     left_out: BTreeSet<usize>,
     /// For every shape, its levels from fine to coarse that are there.
@@ -176,14 +176,14 @@ impl Inside {
     }
 
     /// Puts `part` aside if nobody needs it yet.
-    fn hold(&mut self, part: Part) -> Option<Part> {
-        match part {
-            Part::Level { shape, .. } if self.left_out.contains(&shape) => None,
-            Part::Level { shape, .. } if !self.is_asked(shape) => {
+    fn hold(&mut self, part: Sealed) -> Option<Sealed> {
+        match part.of {
+            Of::Level { shape, .. } if self.left_out.contains(&shape) => None,
+            Of::Level { shape, .. } if !self.is_asked(shape) => {
                 self.shapes_held[shape].push(part);
                 None
             }
-            Part::Skin { skin, .. } if self.materials[skin].is_none() => {
+            Of::Skin(skin) if self.materials[skin].is_none() => {
                 self.skins_held[skin].push(part);
                 None
             }
@@ -253,7 +253,7 @@ impl Pack {
     /// More of its file has arrived.
     pub fn more(&self, bytes: &[u8]) -> Result<(), String> {
         let mut inside = self.0.borrow_mut();
-        let parts = inside.arriving.more(bytes)?;
+        let parts = inside.arriving.more_sealed(bytes)?;
         inside.waiting.extend(parts);
         Ok(())
     }
@@ -275,7 +275,7 @@ impl Pack {
             }
         };
         inside.parts += 1;
-        match part {
+        match part.open()? {
             Part::Contents(contents) => {
                 inside.materials = vec![None; contents.skins.len()];
                 inside.skins_held = contents.skins.iter().map(|_| Vec::new()).collect();

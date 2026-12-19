@@ -21,6 +21,8 @@ struct Moment {
     keys: f64,
     /// Every place has directions of its own.
     place: f64,
+    /// Seconds that the game itself needed for the picture before this one.
+    work: f64,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -29,6 +31,8 @@ pub struct Feel {
     pictures: usize,
     /// Each with when it was, in seconds from the start, and how bad.
     hangs: Vec<(f64, f64)>,
+    /// The part of all hangs in which the game itself was busy. The rest waits for the browser and the graphics card.
+    own: f64,
     /// Degrees in one picture that no mouse asked for.
     jerks: Vec<(f64, f64)>,
     /// Centimetres that the eye was moved at once, beside its way.
@@ -72,6 +76,7 @@ impl Feel {
                 mouse: n[9] != 0.0 || n[10] != 0.0,
                 keys: n[11],
                 place: n[13],
+                work: n[12],
             })
             .collect();
         if all.len() < 10 {
@@ -97,12 +102,14 @@ impl Feel {
                 .skip(1)
                 .any(|i| all[i].place != all[i - 1].place || (all[i].at - all[i - 1].at).length() > ELSEWHERE)
         };
-        let (mut shakes, mut waits) = (Vec::new(), None);
+        let (mut shakes, mut waits, mut own, mut hung) = (Vec::new(), None, 0.0, 0.0);
         for i in 1..all.len() {
             let (now, before) = (&all[i], &all[i - 1]);
             let (when, took) = (now.seconds - start, now.seconds - before.seconds);
             if took > HANG {
                 feel.hangs.push((when, took * 1000.0));
+                own += now.work.min(took);
+                hung += took;
             }
             if now.turn.right().y.abs() > 0.174 {
                 feel.tilted += took;
@@ -147,6 +154,7 @@ impl Feel {
                 }
             }
         }
+        feel.own = if hung > 0.0 { own / hung } else { 0.0 };
         shakes.sort_by(f64::total_cmp);
         feel.shake = shakes.get(shakes.len() * 9 / 10).copied().unwrap_or(0.0);
         feel
@@ -169,7 +177,8 @@ impl Feel {
                 ));
             }
         };
-        say(&self.hangs, "hangs", "ms");
+        let whose = format!("hangs (the game itself was busy for {:.0}% of them)", self.own * 100.0);
+        say(&self.hangs, &whose, "ms");
         say(&self.jerks, "times the view jerked round without the mouse", "degrees in one picture");
         say(&self.swings, "times the view swung round without the mouse", "degrees in half a second");
         say(&self.jolts, "jolts of the eye", "cm beside its way");
@@ -219,6 +228,7 @@ mod tests {
                     mouse: false,
                     keys: f64::from(u8::from(i >= 60)),
                     place: 1.0,
+                    work: 0.004,
                 }
             })
             .collect()

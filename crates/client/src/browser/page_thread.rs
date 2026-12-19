@@ -27,6 +27,8 @@ const RELOADED: &str = "das-reloaded";
 const TOO_OLD: &str = "This browser cannot draw from a second thread. Use a current Chrome.";
 
 pub fn page() {
+    // Without this a mistake here only says "unreachable".
+    std::panic::set_hook(Box::new(|panic| console::error_1(&failed(panic))));
     if let Err(problem) = Front::start() {
         console::error_2(&failed("the page could not start"), &problem);
     }

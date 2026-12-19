@@ -2,6 +2,7 @@
 
 use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
 use das_entity::{Entity, World};
+use das_math::Vec3;
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::seen_from;
 use das_render::Scene;
@@ -22,7 +23,13 @@ pub struct RoundsView {
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
+    /// When the last picture was, and how far we walked since the last step.
+    before: f64,
+    walked: f32,
 }
+
+/// Metres from one step to the next.
+const STEP: f32 = 1.3;
 
 impl View for RoundsView {
     type Game = Rounds;
@@ -72,6 +79,17 @@ impl View for RoundsView {
         };
         page.set("news", news);
         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        page.keep_playing(1, "wind", Heard::default());
+        let walker = world.get_or_default::<Walker>(session.me);
+        let seconds = (now - self.before).clamp(0.0, 0.1) as f32;
+        self.before = now;
+        if walker.air_time == 0.0 {
+            self.walked += walker.velocity.length() * seconds;
+        }
+        if self.walked > STEP {
+            self.walked = 0.0;
+            page.play("step", Heard { loud: 0.7, ..Heard::from(Vec3::new(0.0, -1.6, 0.0)) });
+        }
         for (spot, gathered) in session.happening::<Gathered>() {
             let at = (seen_from(world, &spot, eye.place).0 - eye.at).narrow();
             let pitch = 1.0 + gathered.worth as f32 * 0.1;

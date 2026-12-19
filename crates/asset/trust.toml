@@ -13,7 +13,7 @@ correct = ["sharp_edges_stay_where_they_are_in_every_level", "colours_stay_where
 survives_bad_input = ["damaged_files_are_explained", "a_download_that_broke_off_is_noticed", "a_shape_cannot_hang_on_what_is_not_there"]
 explains_itself = ["damaged_files_are_explained"]
 budget = ["budget_reading_a_file"]
-bends = ["coarse_parts_can_be_used_before_the_rest_is_there"]
+bends = ["coarse_parts_can_be_used_before_the_rest_is_there", "a_part_is_as_small_as_in_the_file_until_it_is_opened"]
 private_inside = ["compiler"]
 
 [does_not_apply]

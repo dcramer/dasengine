@@ -5,10 +5,14 @@
 
 use crate::{
     Bone, Copies, CopyKind, Gpu, MeshId, copies, kit, lamps::stirred, mesh::Loaded, renderer::Thing,
+    store::Store,
 };
 use das_asset::{Level, POINT_BYTES, Packed};
 use das_math::{DVec3, Quat, Vec3};
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 /// Nothing further from the eye than this is found.
 const REACH: f32 = 90.0;
@@ -38,6 +42,8 @@ const MOST_MARKS: usize = 64;
 const MARK_ROWS: usize = 5;
 const SHAPES: usize = MARKS + MOST_MARKS * MARK_ROWS;
 const ROWS: usize = 16 * 1024 * 1024 / ROW;
+/// Rows of shapes that one picture sends. More at once makes it late.
+const AT_ONCE: usize = 2 * 1024 * 1024 / ROW;
 pub const BYTES: u64 = (ROWS * ROW) as u64;
 
 /// What the last number of a thing says: that it is a shape and not a box, and above that its tint.
@@ -524,12 +530,10 @@ struct Woods {
 
 pub(crate) struct Rays {
     pub buffer: wgpu::Buffer,
-    /// Where each shape lies, by the version of its mesh.
-    there: BTreeMap<u32, usize>,
-    end: usize,
+    store: Store,
     woods: Option<Woods>,
-    /// For so many pictures nothing is thrown away, because not even the shapes of one picture fit.
-    crowded: u32,
+    /// The shapes that the tree of copies points to.
+    of_woods: BTreeSet<u32>,
     /// How many marks are there.
     marks: u32,
 }
@@ -537,7 +541,7 @@ pub(crate) struct Rays {
 impl Rays {
     pub fn new(gpu: &Gpu) -> Self {
         let buffer = kit::buffer(&gpu.device, "rays", BYTES, wgpu::BufferUsages::STORAGE);
-        Self { buffer, there: BTreeMap::new(), end: SHAPES, woods: None, crowded: 0, marks: 0 }
+        Self { buffer, store: Store::new(SHAPES, ROWS), woods: None, of_woods: BTreeSet::new(), marks: 0 }
     }
 
     /// See [`Renderer::forget`](crate::Renderer::forget).
@@ -582,17 +586,19 @@ impl Rays {
             let same = woods.stamp == stamp && woods.from.distance(eye) < AWAY;
             same || woods.age < AGE
         });
-        let mut near_ones = if stays.is_some() { None } else { Some(near_copies(copies, &find)) };
+        let near_ones = if stays.is_some() { None } else { Some(near_copies(copies, &find)) };
         let of_things = shapes.iter().flatten().map(|(mesh, _)| *mesh);
-        let of_copies =
-            |near: &Option<Vec<Near<'a>>>| near.iter().flatten().map(|copy| copy.mesh).collect::<Vec<_>>();
-        if self.make_room(gpu, of_things.clone().chain(of_copies(&near_ones))) && near_ones.is_none() {
-            // The shapes of the copies went too.
-            near_ones = Some(near_copies(copies, &find));
-            self.make_room(gpu, of_things.chain(of_copies(&near_ones)));
+        if near_ones.is_some() {
+            self.of_woods.clear();
         }
+        let more = self.send(gpu, of_things.chain(near_ones.iter().flatten().map(|copy| copy.mesh)));
         self.woods = match (near_ones, stays) {
-            (Some(near), _) => Some(Woods { from: eye, stamp, age: 0, count: self.write_copies(gpu, &near) }),
+            (Some(near), _) => {
+                self.of_woods = near.iter().map(|copy| copy.mesh.version).collect();
+                // While some of them are on their way it is made again soon.
+                let stamp = if more { 0 } else { stamp };
+                Some(Woods { from: eye, stamp, age: 0, count: self.write_copies(gpu, &near) })
+            }
             (None, stays) => stays.map(|woods| Woods { age: woods.age + 1, ..woods }),
         };
 
@@ -618,7 +624,7 @@ impl Rays {
                 }
                 continue;
             };
-            let Some(first) = self.there.get(&mesh.version) else { continue };
+            let Some(first) = self.store.at(mesh.version) else { continue };
             // Something round may stand for each part of what has bones, if nobody could tell. Else it may have any form.
             let has_parts = mesh.shape.parts.len() > 1;
             let mut end = None;
@@ -646,7 +652,7 @@ impl Rays {
     fn write_copies(&self, gpu: &Gpu, copies: &[Near]) -> u32 {
         let (mut rows, mut bounds) = (Vec::new(), Vec::new());
         for copy in copies {
-            let (Some(first), Some(inverse)) = (self.there.get(&copy.mesh.version), back(&copy.pose)) else {
+            let (Some(first), Some(inverse)) = (self.store.at(copy.mesh.version), back(&copy.pose)) else {
                 continue;
             };
             for part in copy.mesh.shape.parts.iter().take(MOST_COPIES - bounds.len()) {
@@ -667,38 +673,16 @@ impl Rays {
         rows.len() as u32
     }
 
-    /// Hands over the shapes that are not there yet. If they do not fit, only those of this picture stay, near ones first.
-    /// Returns whether any had to go.
-    fn make_room<'a>(&mut self, gpu: &Gpu, meshes: impl Iterator<Item = &'a Loaded> + Clone) -> bool {
-        self.crowded = self.crowded.saturating_sub(1);
-        for again in [false, true] {
-            for mesh in meshes.clone() {
-                let rows = &mesh.shape.rows;
-                if rows.is_empty() || self.there.contains_key(&mesh.version) {
-                    continue;
-                }
-                if self.end + rows.len() > ROWS {
-                    if again || self.crowded > 0 {
-                        continue;
-                    }
-                    break;
-                }
-                gpu.queue.write_buffer(&self.buffer, (self.end * ROW) as u64, kit::bytes(rows));
-                self.there.insert(mesh.version, self.end);
-                self.end += rows.len();
-            }
-            let all = |mesh: &Loaded| mesh.shape.rows.is_empty() || self.there.contains_key(&mesh.version);
-            let fits = meshes.clone().all(all);
-            if again && !fits {
-                self.crowded = 120;
-            }
-            if again || fits || self.crowded > 0 {
-                return again;
-            }
-            self.there.clear();
-            self.end = SHAPES;
+    /// Hands over the shapes that are not there yet, the first ones first. Returns whether some have to wait.
+    fn send<'a>(&mut self, gpu: &Gpu, meshes: impl Iterator<Item = &'a Loaded>) -> bool {
+        let meshes: Vec<&Loaded> = meshes.filter(|mesh| !mesh.shape.rows.is_empty()).collect();
+        let wanted: Vec<(u32, usize)> =
+            meshes.iter().map(|mesh| (mesh.version, mesh.shape.rows.len())).collect();
+        let plan = self.store.plan(&wanted, &self.of_woods, AT_ONCE);
+        for (i, from) in plan.send {
+            gpu.queue.write_buffer(&self.buffer, (from * ROW) as u64, kit::bytes(&meshes[i].shape.rows));
         }
-        true
+        plan.more
     }
 }
 
