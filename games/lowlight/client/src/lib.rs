@@ -55,9 +55,9 @@ const ACTIONS: &[Action] = &[
     Action { name: "back", says: "Back", keys: &["KeyS", "StickDown"] },
     Action { name: "left", says: "Left", keys: &["KeyA", "StickLeft"] },
     Action { name: "right", says: "Right", keys: &["KeyD", "StickRight"] },
-    Action { name: "jump", says: "Jump, or let go of a wall", keys: &["Space", "PadA"] },
-    Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
-    Action { name: "crouch", says: "Crouch", keys: &["KeyC", "ControlLeft", "PadB"] },
+    Action { name: "jump", says: "Jump", keys: &["Space", "PadA"] },
+    Action { name: "run", says: "Run. Hold to climb, as the brood", keys: &["ShiftLeft", "LeftStick"] },
+    Action { name: "crouch", says: "Crouch", keys: &["KeyC", "PadB"] },
     Action { name: "fire", says: "Shoot or bite", keys: &["Mouse0", "RightTrigger"] },
     Action { name: "second", says: "Aim. Leap or charge, for the brood", keys: &["Mouse2", "LeftTrigger"] },
     Action { name: "reload", says: "Reload", keys: &["KeyR", "PadX"] },
@@ -95,6 +95,8 @@ pub struct LowlightView {
     begun: bool,
     /// See [`photo_from`].
     photo: Option<(Vec3, Vec3)>,
+    /// An eye that goes along with our own body, from this side of it. To see how it moves: `beside 3 1 0`.
+    beside: Option<Vec3>,
     pointer: (f32, f32),
     aspect: f32,
     wishes: VecDeque<Wish>,
@@ -114,6 +116,13 @@ pub struct LowlightView {
     last_eye: Option<Spot>,
     /// Seconds without a body.
     gone: f32,
+    /// How far the eye can go back from there, from 0 to 1.
+    backs: f32,
+    /// Radians, up and down.
+    wide: f32,
+    upside_down: bool,
+    /// Asked for once, and done when it is asked for again. With how many seconds are left.
+    sure: Option<(String, f32)>,
     /// The tick of what is being aimed at.
     seen: f64,
     /// When the last picture was made.
@@ -141,6 +150,7 @@ impl Default for LowlightView {
             locked: false,
             begun: false,
             photo: None,
+            beside: None,
             pointer: (0.0, 0.0),
             aspect: 1.6,
             wishes: VecDeque::new(),
@@ -155,6 +165,10 @@ impl Default for LowlightView {
             board: false,
             last_eye: None,
             gone: 0.0,
+            backs: 1.0,
+            wide: FIELD_OF_VIEW,
+            upside_down: false,
+            sure: None,
             seen: 0.0,
             last: 0.0,
             before: show::Before::default(),
@@ -183,22 +197,42 @@ fn title_eye(side: u32, place: Entity, now: f64) -> Spot {
 }
 
 impl LowlightView {
+    /// Radians, up and down.
+    pub(crate) fn field_of_view(&self, above: bool) -> f32 {
+        if above { MAP_FIELD_OF_VIEW } else { self.wide * self.hands.narrows() }
+    }
+
     /// Something from the page: a button, or a setting.
     fn ask(&mut self, asked: &str, world: &World, me: Entity) {
-        let mut wish = |order| self.wishes.push_back(Wish { order, point: DVec3::ZERO, ..Wish::default() });
         if let Some((name, value)) = asked.split_once('=') {
-            if let ("mouse", Ok(value)) = (name, value.parse::<f32>()) {
-                self.mouse = value.clamp(0.1, 5.0);
+            let Ok(value) = value.parse::<f32>() else { return };
+            match name {
+                "mouse" => self.mouse = value.clamp(0.1, 5.0),
+                // People know it as degrees across a wide screen.
+                "wide" => {
+                    let half = tan(value.clamp(70.0, 120.0).to_radians() / 2.0) * 9.0 / 16.0;
+                    self.wide = 2.0 * das_math::atan2(half, 1.0);
+                }
+                "invert" => self.upside_down = value > 0.5,
+                _ => {}
             }
             return;
         }
         let (what, number) = asked.split_once(' ').unwrap_or((asked, ""));
         let number: u32 = number.parse().unwrap_or(0);
+        if self.loses(what, number, world, me) && self.sure.as_ref().is_none_or(|(sure, _)| sure != asked) {
+            self.sure = Some((asked.to_owned(), 5.0));
+            self.screen.warn(what);
+            return;
+        }
+        self.sure = None;
+        let mut wish = |order| self.wishes.push_back(Wish { order, point: DVec3::ZERO, ..Wish::default() });
         match what {
             "buy" => wish(order::BUY + number),
             "become" => wish(order::BECOME + number),
             "oversee" => wish(order::OVERSEE),
             "study" => wish(order::STUDY + number),
+            "beside" => self.beside = photo_from(&format!("{asked} 0 0 0")).map(|(at, _)| at),
             "photo" => self.photo = photo_from(asked),
             "side" if number != side_of(world, me) => wish(order::SWITCH),
             "say" if number == 0 => self.menu = Menu::Say,
@@ -220,6 +254,16 @@ impl LowlightView {
         }
         if what == "shop" && oversees(world, me) {
             self.menu = Menu::None;
+        }
+    }
+
+    /// Whether something that is asked for costs more than a click should.
+    fn loses(&self, what: &str, number: u32, world: &World, me: Entity) -> bool {
+        let player = world.get_or_default::<Player>(me);
+        match what {
+            "side" => self.begun && number != side_of(world, me) && world.has::<Health>(me),
+            "become" => kinds::body(number).cost < kinds::body(player.kind).cost,
+            _ => false,
         }
     }
 
@@ -289,6 +333,11 @@ impl LowlightView {
         if let Some((from, to)) = self.photo {
             return Some(Spot { at: from.wide(), turn: Quat::facing(to - from, Vec3::Y), place });
         }
+        if let Some((at, body)) = self.beside.zip(session.shown(me, now)) {
+            let middle = body.at + DVec3::Y * f64::from(world.get_or_default::<Legs>(me).height * 0.5);
+            let eye = middle + body.turn.turn(at).wide();
+            return Some(Spot { at: eye, turn: Quat::facing((middle - eye).narrow(), Vec3::Y), place });
+        }
         if !self.begun {
             return Some(title_eye(side_of(world, me), place, now));
         }
@@ -302,7 +351,9 @@ impl LowlightView {
             // Up and back from where it happened, still looking there.
             let mut eye = self.last_eye?;
             let out = 1.0 - exp(-self.gone * 1.6);
-            eye.at += (eye.turn.forward().along_plane(Vec3::Y) * (-1.1 * out) + Vec3::Y * (0.5 * out)).wide();
+            eye.at += (eye.turn.forward().along_plane(Vec3::Y) * (-1.1 * out * self.backs)
+                + Vec3::Y * (0.5 * out * self.backs))
+                .wide();
             eye.turn = eye.turn.blend(
                 Quat::facing(eye.turn.forward().along_plane(Vec3::Y).direction_or(Vec3::X), Vec3::Y)
                     * Quat::around(Vec3::X, -0.75),
@@ -389,8 +440,12 @@ impl View for LowlightView {
                 ("Escape", _) => (self.placing, self.menu) = (0, Menu::None),
                 (_, Some(digit @ 1..)) if self.menu == Menu::Shop => {
                     if let Some(order) = shop(digit - 1) {
-                        self.wishes.push_back(Wish { order, point: DVec3::ZERO, ..Wish::default() });
-                        self.menu = Menu::None;
+                        let (what, number) = if order > order::BUY {
+                            ("buy", order - order::BUY)
+                        } else {
+                            ("become", order - order::BECOME)
+                        };
+                        self.ask(&format!("{what} {number}"), world, me);
                     }
                 }
                 (_, Some(digit @ 1..)) if oversees(world, me) => {
@@ -437,7 +492,7 @@ impl View for LowlightView {
         let (left, up) = controls.turn();
         // What is seen larger also turns more slowly.
         let part = self.mouse * self.hands.narrows();
-        let (left, up) = (left * part, up * part);
+        let (left, up) = (left * part, up * part * if self.upside_down { -1.0 } else { 1.0 });
         self.left += left;
         self.up += up;
         self.looked = (self.looked.0 + left, self.looked.1 + up);
@@ -486,13 +541,17 @@ impl View for LowlightView {
 
     fn camera(&self, session: &Session<Lowlight>, now: f64) -> Option<Camera> {
         let above = oversees(&session.world, session.me);
-        let field_of_view = if above { MAP_FIELD_OF_VIEW } else { FIELD_OF_VIEW * self.hands.narrows() };
+        let field_of_view = self.field_of_view(above);
         Some(Camera { spot: self.eye(session, now)?, field_of_view })
     }
 
     fn show(&mut self, session: &Session<Lowlight>, now: f64, scene: &mut Scene, page: &mut Page) {
         let seconds = ((now - self.last) as f32).clamp(0.0, 0.1);
         self.last = now;
+        if let Some((_, left)) = &mut self.sure {
+            *left -= seconds;
+            self.sure = self.sure.take().filter(|(_, left)| *left > 0.0);
+        }
         let world = &session.world;
         let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
         self.ending.follow(&game, world.tick, seconds);

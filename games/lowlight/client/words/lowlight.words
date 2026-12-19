@@ -36,8 +36,8 @@ Pause
   Pause
 People with guns and lamps. They build machines, and need power.
   Menschen mit Waffen und Lampen. Sie bauen Maschinen und brauchen Strom.
-Claws, speed and walls to run on. They see warmth in the dark, and grow.
-  Klauen, Tempo und Wände zum Laufen. Sie sehen Wärme im Dunkeln und wachsen.
+Claws, speed and walls to climb. They see warmth in the dark, and grow.
+  Klauen, Tempo und Wände zum Klettern. Sie sehen Wärme im Dunkeln und wachsen.
 Keys
   Tasten
 Settings
@@ -62,8 +62,8 @@ Left
   Links
 Right
   Rechts
-Jump, or let go of a wall
-  Springen oder eine Wand loslassen
+Run. Hold to climb, as the brood
+  Rennen. Als Brut halten, um zu klettern
 Run
   Rennen
 Crouch
@@ -176,8 +176,8 @@ Not here. Stay close to your own, and put pumps and roots on wells
   Nicht hier. Bleib nahe bei den Euren, und setz Pumpen und Wurzeln auf Quellen
 Stand next to a supply or a core to buy
   Stell dich zum Kaufen neben ein Lager oder einen Kern
-There is no room for that here
-  Dafür ist hier kein Platz
+There is no room for that here. Stand on a floor
+  Hier ist kein Platz dafür. Stell dich auf einen Boden
 
 // Bodies
 Warden
@@ -412,3 +412,19 @@ Steps on wood
   Schritte auf Holz
 Steps on ice
   Schritte auf Eis
+Not while you are being hurt
+  Nicht, während du verletzt wirst
+The sides were evened out. You are with the brood now
+  Die Seiten wurden ausgeglichen. Du gehörst jetzt zur Brut
+The sides were evened out. You are with the wardens now
+  Die Seiten wurden ausgeglichen. Du gehörst jetzt zu den Wächtern
+You lose your body and your points. Choose it again to change sides
+  Du verlierst deinen Körper und deine Punkte. Wähle es noch einmal, um die Seite zu wechseln
+You lose the better body. Choose it again to change
+  Du verlierst den besseren Körper. Wähle es noch einmal, um zu wechseln
+Killed by
+  Getötet von
+Mouse up looks down
+  Maus hoch schaut nach unten
+Field of view
+  Sichtfeld

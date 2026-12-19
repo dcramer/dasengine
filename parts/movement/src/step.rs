@@ -1,7 +1,7 @@
 use crate::{
     Legs, STEEPEST_LOOK, Walker, Wish,
     ride::{height_with_rider, rider_of},
-    step_across,
+    step_across, way_on,
 };
 use das_entity::{Entity, World, ask_all};
 use das_math::{DVec3, Quat, Vec3, cos, mixed};
@@ -97,8 +97,9 @@ fn step(world: &World, space: &Space, who: Entity, wish: &Wish, seconds: f32) ->
     let half = height / 2.0;
     let mut body = Body { near: &near, legs, form, half, middle, turn: spot.turn, walker, seconds, wet };
     body.look(wish);
-    body.crouch(wish.crouch && !legs.clings);
-    if legs.clings && body.cling(wish, gravity) {
+    let climbs = legs.clings && (wish.climb || cfg!(fault = "walls_pull_you_up"));
+    body.crouch(wish.crouch && !climbs);
+    if climbs && body.cling(wish, gravity) {
         // It holds on by itself.
     } else if gravity.length() < FLOATING {
         body.float(wish);
@@ -339,19 +340,21 @@ impl Body<'_> {
         }
     }
 
-    /// Holds on to whatever is near: floor, wall or ceiling. False if there is nothing, or it lets go.
+    /// Holds on to whatever is near: floor, wall or ceiling. False if there is nothing.
     fn cling(&mut self, wish: &Wish, gravity: Vec3) -> bool {
         self.walker.letting_go = (self.walker.letting_go - self.seconds).max(0.0);
-        if self.walker.letting_go > 0.0 || wish.crouch {
+        if self.walker.letting_go > 0.0 {
             return false;
         }
         let held = self.walker.surface;
         let Some(surface) = self.surface(wish, held) else {
             return false;
         };
-        // The wish follows the body, and the body may still be turning towards the surface.
-        let tilt = Quat::between(self.turn.up(), surface);
-        let wanted = tilt.turn(self.wanted(wish)).along_plane(surface) * self.speed(wish);
+        // Only for drawing does the body lie on the wall. Its eyes stay upright.
+        self.right_itself((-gravity).direction_or(self.turn.up()));
+        #[cfg(fault = "walls_turn_the_view")]
+        self.right_itself(surface);
+        let wanted = self.way_on(wish, surface) * self.speed(wish);
         let velocity = self.walker.velocity.along_plane(surface);
         self.walker.velocity = velocity + (wanted - velocity).shortened_to(self.legs.grip * self.seconds);
         if wish.jump {
@@ -359,7 +362,10 @@ impl Body<'_> {
             let ahead = (self.turn * Quat::around(Vec3::X, self.walker.pitch)).forward();
             let away = (surface + ahead * 1.2).direction_or(surface);
             let up = (-gravity).direction_or(surface);
+            let most = self.walker.velocity.length().max(self.speed(wish) * 1.4);
             self.walker.velocity += away * self.legs.jump + up * (self.legs.jump * 0.25);
+            // Or somebody who keeps hopping would get faster and faster.
+            self.walker.velocity = self.walker.velocity.shortened_to(most);
             (self.walker.surface, self.walker.letting_go, self.walker.air_time) =
                 (Vec3::ZERO, 0.2, LATE_JUMP);
             self.slide();
@@ -373,19 +379,23 @@ impl Body<'_> {
             self.middle -= (surface * ((CLING_REACH + SKIN) * touch.part)).wide();
         }
         (self.walker.surface, self.walker.air_time) = (surface, 0.0);
-        self.right_itself(surface);
         true
+    }
+
+    fn way_on(&self, wish: &Wish, surface: Vec3) -> Vec3 {
+        way_on(self.turn, self.walker.pitch, surface, wish.right, wish.ahead)
     }
 
     /// The surface to hold on to: the one it walks into, or else the one it is on.
     fn surface(&self, wish: &Wish, held: Vec3) -> Option<Vec3> {
         let gaps = self.near.gaps(self.form, self.turn, self.middle, CLING_REACH);
-        let up = self.turn.up();
-        let toward = if held == Vec3::ZERO { up } else { held };
-        let wanted = Quat::between(up, toward).turn(self.wanted(wish)).direction();
+        let toward = if held == Vec3::ZERO { self.turn.up() } else { held };
+        let wanted = self.way_on(wish, toward).direction();
         let ahead = gaps.iter().filter(|(_, gap)| gap.distance < SKIN * 3.0).filter_map(|(_, gap)| {
             let into = -wanted?.dot(gap.normal);
-            (into > 0.5).then_some((into, gap.normal))
+            // In a corner it stays where it is, if it would come right back.
+            let returns = self.way_on(wish, gap.normal).dot(toward) < -0.5;
+            (into > 0.5 && !returns).then_some((into, gap.normal))
         });
         if let Some((_, wall)) = ahead.max_by(|a, b| a.0.total_cmp(&b.0)) {
             return Some(wall);

@@ -109,6 +109,11 @@ component! {
         /// Looks along the weapon, for a better shot. Nobody does while they reload or bring it up.
         aims: bool = false,
         spare_b: u16 = 0,
+        /// Thousandths of a second until each of the four can be used again, while another one is in hand.
+        rest_0: u16 = 0,
+        rest_1: u16 = 0,
+        rest_2: u16 = 0,
+        rest_3: u16 = 0,
     }
 
     /// Where something without legs points its weapon, such as a turret. Along the axes of its own spot.

@@ -61,6 +61,9 @@ const ASKS: u32 = 1800;
 /// Someone is hurt, and turns round to see who did it.
 pub fn notice(world: &mut World, who: Entity, by: Entity) {
     let tick = world.tick;
+    if world.has::<Player>(who) {
+        world.insert(who, crate::people::Fought { tick });
+    }
     if let Some(mut bot) = world.get_mut::<Bot>(who) {
         (bot.hurt_at, bot.hurt_by) = (tick, by);
     }

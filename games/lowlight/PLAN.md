@@ -30,3 +30,19 @@ care, and against what players know from Natural Selection 2, Dead Space and Doo
 6. **Fairness and pace**, measured with many matches of bots after each change to the rules.
 
 A step is done when a picture from the real browser stands next to one of a polished game and I would not be ashamed of it.
+
+## What a player would trip over
+
+A review on 2026-12-18 went through the code as a player's first half hour. Done since then: each button of the brood keeps its own ability, weapons cannot be hurried by changing them, hopping does not get faster, the view turns evenly on fast screens, the red arc points at the attacker, markers fit the zoom and are seen from above, grenades show whom they hit, the crosshair shows the real spread, changing sides or to a lesser body asks first, the overseer keeps their gun, names are not given twice, the death view stays out of walls and says who did it, and there are settings for the field of view and an inverted mouse.
+
+Still open, worst first:
+
+1. Your own spit and grenades appear late, because only the server makes them. Draw a stand-in at once.
+2. "You hit" waits three ticks longer than it must, like all announcements.
+3. An empty gun is silent. Play `empty` and say where to go.
+4. The page says yes and the server no: where a building may stand, and whether a supply has power. Move both checks into the shared crate.
+5. Becoming something else takes no time and cannot be seen by others.
+6. The map view moves in steps of a tick, and zooms to its middle and not to the pointer.
+7. Calls are not on the small map. No countdown to the next match.
+8. Settings: hold or toggle for crouching and aiming, less shaking.
+9. Only by playing: stairs may jolt the eye, jumps may float, the rifle may feel weak.

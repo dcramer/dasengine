@@ -82,6 +82,8 @@ pub struct Screen {
     learned: Option<(&'static Study, f32)>,
     /// Where the last blows came from, in the station.
     blows: Vec<(DVec3, f32)>,
+    /// Who brought us down last, and with what.
+    killer: [String; 2],
     match_number: u32,
     ended: bool,
     begun: f32,
@@ -143,6 +145,10 @@ impl Screen {
         let side = plan.map_or(kinds::body(fell.kind).side, |plan| plan.side);
         let by = if side == WARDENS { "brood" } else { "wardens" };
         let tool = kinds::arm(fell.weapon).map_or("", |arm| arm.name.as_str()).to_owned();
+        if fell.who == me {
+            let by = if fell.by == me { String::new() } else { name_of(world, me, fell.by) };
+            self.killer = [by, tool.clone()];
+        }
         let words = [name_of(world, me, fell.by), tool, who];
         self.kills.push(Line { words, marks: [by, side_mark(side)], left: 6.0 });
         if self.kills.len() > 6 {
@@ -174,10 +180,23 @@ impl Screen {
                 "Not here. Stay close to your own, and put pumps and roots on wells"
             }
             (note::NOT_HERE, about) if about > order::BUY => "Stand next to a supply or a core to buy",
-            (note::NOT_HERE, _) => "There is no room for that here",
+            (note::HURT, _) => "Not while you are being hurt",
+            (note::SIDE, side) if side == BROOD => "The sides were evened out. You are with the brood now",
+            (note::SIDE, _) => "The sides were evened out. You are with the wardens now",
+            (note::NOT_HERE, _) => "There is no room for that here. Stand on a floor",
             _ => "",
         };
-        self.note = (words.to_owned(), 3.0);
+        self.note = (words.to_owned(), if note.what == note::SIDE { 9.0 } else { 3.0 });
+    }
+
+    /// Before something that cannot be taken back.
+    pub fn warn(&mut self, what: &str) {
+        let words = if what == "side" {
+            "You lose your body and your points. Choose it again to change sides"
+        } else {
+            "You lose the better body. Choose it again to change"
+        };
+        self.note = (words.to_owned(), 5.0);
     }
 
     /// An overseer has sent so many people somewhere.
@@ -185,7 +204,7 @@ impl Screen {
         self.note = (if count == 1 { "Sent" } else { "They are sent there" }.to_owned(), 2.0);
     }
 
-    pub fn struck(&mut self, _eye: &Spot, from: DVec3) {
+    pub fn struck(&mut self, from: DVec3) {
         self.blows.push((from, 1.0));
         if self.blows.len() > 5 {
             self.blows.remove(0);
@@ -235,7 +254,7 @@ impl LowlightView {
         let busy = matches!(self.menu, Menu::Shop | Menu::Say);
         page.set(
             "menu",
-            if self.photo.is_some() {
+            if self.photo.is_some() || self.beside.is_some() {
                 "photo"
             } else if self.ending.runs() {
                 "ending"
@@ -258,6 +277,9 @@ impl LowlightView {
             show_board(world, me, page);
         }
         let back = player.back_at.saturating_sub(world.tick).div_ceil(TICKS);
+        page.set("killer", self.screen.killer[0].clone());
+        page.set("killer-tool", self.screen.killer[1].clone());
+        page.set("sure", if self.sure.is_some() { self.screen.note.0.clone() } else { String::new() });
         page.set("back", if back > 0 { back.to_string() } else { String::new() });
 
         let screen = &mut self.screen;
@@ -316,7 +338,10 @@ impl LowlightView {
         page.list("slots", slots.collect::<Vec<_>>());
         // The gap in the middle grows with what the gun scatters.
         let spread = arm.map_or(0.0, |arm| arm.weapon.spread);
-        page.set("spread", format!("{:.0}px", 5.0 + spread * if arms.aims { 2.0 } else { 6.0 }));
+        // As far apart as the shots really go, in hundredths of the picture's height.
+        let aimed = if arms.aims { arm.map_or(1.0, |arm| arm.weapon.aimed) } else { 1.0 };
+        let part = tan((spread * aimed).to_radians()) / tan(self.field_of_view(false) / 2.0) * 50.0;
+        page.set("spread", format!("calc({part:.2}vh + 3px)"));
         let aims = arms.aims && arms.in_hand() == kinds::RIFLE;
         page.set(
             "sight",
@@ -551,7 +576,7 @@ impl LowlightView {
         page: &mut Page,
     ) {
         let above = world.get_or_default::<Player>(me).oversees;
-        let half = tan(crate::FIELD_OF_VIEW / 2.0);
+        let half = tan(self.field_of_view(above) / 2.0);
         let place = |at: DVec3| {
             let way = eye.turn.inverse().turn((at - eye.at).narrow());
             // Behind the eye, it goes to the edge that is nearer.
@@ -565,7 +590,6 @@ impl LowlightView {
         let team = world.view::<&Team>().find(|(_, team)| team.side == side);
         if let Some((_, team)) = team
             && team.calls_until > world.tick
-            && !above
         {
             let [x, y] = place(team.rally + DVec3::new(0.0, 1.2, 0.0));
             let far = team.rally.distance(eye.at);
@@ -663,7 +687,13 @@ fn show_board(world: &World, me: Entity, page: &mut Page) {
             scores.iter().map(|score| {
                 let own = score.player == me;
                 let name = if own { "You" } else { kinds::name(score.name) };
-                let mark = if own { "me" } else { "" };
+                let mark = if own {
+                    "me"
+                } else if score.bot {
+                    "bot"
+                } else {
+                    ""
+                };
                 let kind = if score.bot { "bot" } else { "" };
                 let count = |value: u32| value.to_string();
                 [name.to_owned(), kind.to_owned(), count(score.kills), count(score.deaths), mark.to_owned()]

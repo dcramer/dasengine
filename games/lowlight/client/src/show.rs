@@ -196,7 +196,7 @@ impl LowlightView {
             if who == me {
                 let now = Now { spot, walker: *walker, legs, arms: *arms };
                 self.figures.advance(kit, who, player.kind, &now, seconds, ground);
-                self.figures.draw(kit, scene, who, eye.at, WHITE, true);
+                self.figures.draw(kit, scene, who, eye.at, WHITE, self.beside.is_none());
                 continue;
             }
             let away = (spot.at - eye.at).narrow();
@@ -369,6 +369,14 @@ impl LowlightView {
                 ears.play(name, at, 1.0);
             }
             self.screen.fell(world, me, &fell);
+            if fell.who == me {
+                // Back from there, but not into a wall.
+                let away =
+                    eye.turn.forward().along_plane(Vec3::Y).direction_or(Vec3::X) * -1.1 + Vec3::Y * 0.5;
+                let hit =
+                    space.and_then(|space| space.ray(world, eye, away * 1.25, What::layers(layer::SOLID)));
+                self.backs = hit.map_or(1.0, |hit| (hit.part * 1.25 - 0.2).clamp(0.0, 1.0));
+            }
             if fell.by == me && fell.who != me {
                 self.before.killed = 0.0;
                 ears.own("killed", 0.8);
@@ -380,7 +388,12 @@ impl LowlightView {
         }
         for (_, note) in session.happening::<Note>() {
             self.screen.note(&note);
-            ears.own(if note.what == note::DONE { "done" } else { "denied" }, 0.7);
+            match note.what {
+                note::DONE => ears.own("done", 0.7),
+                // What was learned has a sound of its own.
+                note::LEARNED | note::SIDE => {}
+                _ => ears.own("denied", 0.7),
+            }
         }
     }
 
@@ -508,7 +521,9 @@ impl LowlightView {
                 ears.own("struck", 0.55);
             }
             if impact.who == me {
-                self.screen.struck(eye, at);
+                // From where the attacker is, or from where it burst.
+                let from = world.get::<Spot>(impact.by).filter(|_| number != kinds::LAUNCHER);
+                self.screen.struck(from.map_or(at + (way * 8.0).wide(), |by| by.at));
                 self.hands.jolt((impact.damage / 60.0).clamp(0.15, 1.2));
             }
         } else if number < kinds::BITE || number == kinds::TURRET_GUN || number == kinds::SPIKES {
@@ -592,7 +607,7 @@ impl LowlightView {
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }
         before.health = health.now + health.armour;
-        if !self.begun || self.photo.is_some() || self.ending.runs() {
+        if !self.begun || self.photo.is_some() || self.beside.is_some() || self.ending.runs() {
             // The title is seen from somewhere else.
             return;
         }

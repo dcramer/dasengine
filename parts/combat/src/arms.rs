@@ -30,12 +30,27 @@ pub fn operate(world: &mut World, who: Entity, trigger: &Trigger, seconds: f32) 
         arms.wait = 0.0; // Or rounding would cost a whole tick now and then.
     }
     arms.energy = (arms.energy + arms.recovers * seconds).min(100.0);
+    let mut rests = [arms.rest_0, arms.rest_1, arms.rest_2, arms.rest_3];
+    rests = rests.map(|rest| rest.saturating_sub((seconds * 1000.0).round() as u16));
     if trigger.choose > 0 && trigger.choose <= 4 && trigger.choose - 1 != arms.slot {
         let slot = trigger.choose - 1;
         if let Some(next) = weapon(world, arms.weapons()[slot as usize]) {
-            (arms.slot, arms.reloading, arms.wait) = (slot, 0.0, next.ready);
+            // What was just used is not ready any sooner because another one was in between.
+            let old = arms.slot as usize;
+            if weapon(world, arms.in_hand()).is_some_and(|weapon| arms.wait <= weapon.every) {
+                rests[old] = (arms.wait * 1000.0).round() as u16;
+            }
+            let rest = if cfg!(fault = "changing_weapons_is_quicker") {
+                0.0
+            } else {
+                f32::from(rests[slot as usize])
+            };
+            (arms.slot, arms.reloading, arms.wait) = (slot, 0.0, next.ready.max(rest / 1000.0));
+            // The trigger of this one was not pressed yet.
+            arms.held = false;
         }
     }
+    [arms.rest_0, arms.rest_1, arms.rest_2, arms.rest_3] = rests;
     // A new weapon has to be up first, and then `wait` is longer than between two shots.
     let steady = |arms: &Arms, weapon: &Weapon| arms.reloading == 0.0 && arms.wait <= weapon.every;
     arms.aims = trigger.aim && weapon(world, arms.in_hand()).is_some_and(|weapon| steady(&arms, &weapon));

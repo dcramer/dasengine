@@ -67,10 +67,18 @@ impl Test {
         self.now.spot.at + self.figures.turn(self.who).unwrap().turn(own).wide()
     }
 
-    /// Where a foot bends at the toes.
+    /// Where a foot rolls off.
     fn sole(&self, side: &str) -> DVec3 {
+        self.under(side, -0.13)
+    }
+
+    fn heel(&self, side: &str) -> DVec3 {
+        self.under(side, 0.11)
+    }
+
+    fn under(&self, side: &str, z: f32) -> DVec3 {
         let x = if side == ".r" { 0.12 } else { -0.12 };
-        self.point(&format!("foot{side}"), Vec3::new(x, 0.0, -0.10))
+        self.point(&format!("foot{side}"), Vec3::new(x, 0.0, z))
     }
 
     fn palm(&self, side: &str) -> DVec3 {
@@ -82,30 +90,64 @@ impl Test {
 #[test]
 fn feet_stand_on_the_ground_and_do_not_slide() {
     for slope in [0.0, 0.25] {
-        let mut worst = (0.0_f64, 0.0_f64);
-        for speed in [0.0, 1.5, 4.5] {
+        for (speed, least) in [(0.0, 1.0), (1.5, 1.0), (4.5, 0.5), (6.6, 0.35)] {
             let mut test = Test::new(slope);
-            (0..60).for_each(|_| test.walk(speed));
-            let mut stood = 0;
+            (0..90).for_each(|_| test.walk(speed));
+            let over = |at: DVec3| at.y + at.z * f64::from(slope);
+            let (mut stood, mut worst) = (0, 0.0_f64);
             for _ in 0..240 {
-                let before = [".r", ".l"].map(|side| test.sole(side));
+                let ends = |test: &Test, side| [test.heel(side), test.sole(side)];
+                let before = [".r", ".l"].map(|side| ends(&test, side));
                 test.walk(speed);
+                let mut stands = false;
                 for (side, before) in [".r", ".l"].into_iter().zip(before) {
-                    let now = test.sole(side);
-                    let over = |at: DVec3| at.y + at.z * f64::from(slope);
-                    assert!(over(now) > -0.02, "a foot is {} m in the ground at {speed} m/s", over(now));
-                    let moved = now.distance(before);
-                    // One that hardly moves is standing.
-                    if moved < 0.001 {
-                        stood += 1;
-                        worst = (worst.0.max(over(now).abs()), worst.1.max(moved));
+                    for (now, before) in ends(&test, side).into_iter().zip(before) {
+                        assert!(over(now) > -0.02, "a foot is {} m in the ground at {speed} m/s", over(now));
+                        // Whichever end was on the ground and still is.
+                        if over(now) < 0.0005 && over(before) < 0.0005 {
+                            stands = true;
+                            worst = worst.max(now.distance(before));
+                        }
                     }
                 }
+                stood += u32::from(stands);
             }
-            assert!(stood > 180, "only {stood} pictures with a foot on the ground at {speed} m/s");
+            let share = stood as f32 / 240.0;
+            println!("slope {slope}, {speed} m/s: {share:.2} of the time on the ground, slides {worst:.4} m");
+            assert!(share >= least * 0.97, "on the ground only {share} of the time at {speed} m/s");
+            assert!(worst < 0.012, "a foot on the ground slides {worst} m in a picture at {speed} m/s");
         }
-        println!("slope {slope}: {:.4} m over the ground, moves {:.4} m", worst.0, worst.1);
-        assert!(worst.0 < 0.01, "{worst:?}");
+    }
+}
+
+/// What makes a walk look like one: the heel comes first, the toes go last, and nothing jumps.
+#[test]
+fn a_step_goes_from_the_heel_over_the_toes() {
+    for speed in [1.5, 4.5, 6.6] {
+        let mut test = Test::new(0.0);
+        (0..90).for_each(|_| test.walk(speed));
+        let (mut heel_first, mut toes_last) = (0, 0);
+        let (mut jerk, mut knee) = (0.0_f64, 0.0_f64);
+        let hips = |test: &Test| test.point("hips", Vec3::new(0.0, 1.0, 0.0)) - test.now.spot.at;
+        let knees = |test: &Test| test.point("shin.r", Vec3::new(0.115, 0.53, -0.01)) - test.now.spot.at;
+        let touches = |at: DVec3| at.y < 0.004;
+        let (mut last_hips, mut last_knee) = (hips(&test), knees(&test));
+        for _ in 0..240 {
+            let (heel, sole) = (touches(test.heel(".r")), touches(test.sole(".r")));
+            test.walk(speed);
+            let (heel_now, sole_now) = (touches(test.heel(".r")), touches(test.sole(".r")));
+            heel_first += u32::from(!heel && !sole && heel_now && !sole_now);
+            toes_last += u32::from(!heel && sole && !heel_now && !sole_now);
+            jerk = jerk.max((hips(&test) - last_hips).length());
+            knee = knee.max((knees(&test) - last_knee).length());
+            (last_hips, last_knee) = (hips(&test), knees(&test));
+        }
+        println!(
+            "{speed} m/s: {heel_first} heels first, {toes_last} toes last, hips {jerk:.3} m, knees {knee:.3} m"
+        );
+        assert!(heel_first >= 3 && toes_last >= 3, "{heel_first} {toes_last} at {speed} m/s");
+        assert!(jerk < 0.03, "the hips jump by {jerk} m in a picture at {speed} m/s");
+        assert!(knee < 0.05 + f64::from(speed) * 0.02, "a knee jumps by {knee} m at {speed} m/s");
     }
 }
 

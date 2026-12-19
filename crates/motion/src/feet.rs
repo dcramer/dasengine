@@ -1,4 +1,4 @@
-use das_math::{DVec3, Quat, Vec3, cos, sin};
+use das_math::{DVec3, Quat, Vec3, cos, powf, sin};
 use std::f32::consts::{PI, TAU};
 
 /// Where a foot belongs and when it moves.
@@ -19,8 +19,10 @@ pub struct Gait {
     pub quick: f32,
     /// The share of time that a foot is in the air at a slow and at a quick pace.
     pub air: [f32; 2],
-    /// How high feet are lifted, in metres.
-    pub lift: f32,
+    /// How high feet are lifted at a slow and at a quick pace, in metres.
+    pub lift: [f32; 2],
+    /// How much nearer to the middle feet come down at a quick pace. 0 for creatures, about 0.6 for people.
+    pub narrow: f32,
     /// How far up and down it looks for the ground, from where the foot belongs.
     pub reach: f32,
     /// A foot that is this far from home steps back, even when the body stands still.
@@ -38,6 +40,22 @@ struct State {
     up: Vec3,
 }
 
+/// See [`Feet::sway`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Sway {
+    /// Up, from -1 to 1 when somebody walks. Who runs goes further.
+    pub rise: f32,
+    /// To the right, over the foot that stands. From -1 to 1.
+    pub aside: f32,
+    /// 1 when the right foot is furthest ahead, and -1 when the left one is. For hips, shoulders and arms.
+    pub ahead: f32,
+}
+
+fn smooth(part: f32) -> f32 {
+    let part = part.clamp(0.0, 1.0);
+    part * part * (3.0 - 2.0 * part)
+}
+
 /// The feet of one body. A foot that stands does not slide.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Feet {
@@ -47,6 +65,13 @@ pub struct Feet {
     /// 0 when it stands, 1 when it walks.
     pub going: f32,
     walks: bool,
+    /// From 0, slow, to 1, quick.
+    pace: f32,
+    /// The share of time that a foot is in the air.
+    air: f32,
+    /// 1 when the toes point where the body goes, -1 when the heels do.
+    ahead: f32,
+    offsets: Vec<f32>,
     /// Nobody has asked yet where the ground is.
     new: bool,
 }
@@ -58,7 +83,17 @@ impl Feet {
             let at = at + turn.turn(foot.home).wide();
             State { at, from: at, swing: 1.0, takes: 0.2, up: turn.up() }
         };
-        Self { states: feet.iter().map(state).collect(), phase: 0.0, going: 0.0, walks: false, new: true }
+        Self {
+            states: feet.iter().map(state).collect(),
+            phase: 0.0,
+            going: 0.0,
+            walks: false,
+            pace: 0.0,
+            air: 0.4,
+            ahead: 1.0,
+            offsets: feet.iter().map(|foot| foot.offset).collect(),
+            new: true,
+        }
     }
 
     /// One picture further. `at` and `turn` are the body's, in its place, and `velocity` is along the ground
@@ -90,6 +125,14 @@ impl Feet {
         let air = mix(gait.air).clamp(0.1, 0.9);
         let walks = speed > 0.35 && on_ground;
         let goal = if walks { 1.0 } else { 0.0 };
+        // Both change slowly, so that nothing jumps when somebody starts to run.
+        let share = (seconds * 10.0).min(1.0);
+        self.pace += (pace - self.pace) * share;
+        self.air += (air - self.air) * share;
+        if walks {
+            let faces = turn.turn(-Vec3::Z);
+            self.ahead += (along.direction_or(faces).dot(faces) - self.ahead) * share;
+        }
         self.going += (goal - self.going) * (seconds * 8.0).min(1.0);
         let mut before = self.phase;
         if walks && !self.walks {
@@ -107,7 +150,16 @@ impl Feet {
             self.phase = (self.phase + seconds / whole).fract();
         }
         if self.states.len() != feet.len() || self.states.iter().any(|foot| foot.at.distance(at) > 8.0) {
-            *self = Self { phase: self.phase, going: self.going, walks, ..Self::new(feet, at, turn) };
+            let (pace, air, ahead) = (self.pace, self.air, self.ahead);
+            *self = Self {
+                phase: self.phase,
+                going: self.going,
+                walks,
+                pace,
+                air,
+                ahead,
+                ..Self::new(feet, at, turn)
+            };
         }
         let steps = self.states.iter().filter(|state| state.swing < 1.0).count();
         let mut free = (feet.len() / 2).max(1).saturating_sub(steps);
@@ -120,7 +172,7 @@ impl Feet {
             let home = turn.turn(foot.home);
             if !on_ground {
                 // Hanging, a little drawn in.
-                let hang = at + (home + up * (gait.lift * 0.8) + along * 0.01).wide();
+                let hang = at + (home + up * (gait.lift[1] * 0.6) + along * 0.01).wide();
                 let share = f64::from((seconds * 14.0).min(1.0));
                 *state = State { at: state.at.blend(hang, share), swing: 1.0, up, ..*state };
                 state.from = state.at;
@@ -130,7 +182,11 @@ impl Feet {
             let starts = walks && own(self.phase) < own(before);
             let off = (state.at - at).narrow().distance(home);
             let lost = !walks && off > gait.loose && free > 0;
-            if state.swing >= 1.0 && (starts || lost || off > gait.loose * 6.0) {
+            if state.swing >= 1.0
+                && (starts
+                    || lost
+                    || off > (gait.loose * 6.0).max(if walks { whole * speed * 0.6 } else { 0.0 }))
+            {
                 (state.swing, state.from) = (0.0, state.at);
                 state.takes = if walks { whole * air } else { 0.22 };
                 free = free.saturating_sub(1);
@@ -142,14 +198,19 @@ impl Feet {
             if state.swing < 1.0 {
                 state.swing = (state.swing + seconds / state.takes.max(0.05)).min(1.0);
                 let left = state.takes * (1.0 - state.swing);
-                // It lands ahead of home by half of what the body goes while it stands.
-                let ahead = if walks { along * (left + whole * (1.0 - air) * 0.5) } else { along * left };
+                // It lands ahead of home by about half of what the body goes while it stands. Who runs lands closer.
+                let lands = 0.5 - 0.16 * pace;
+                let ahead = if walks { along * (left + whole * (1.0 - air) * lands) } else { along * left };
+                let home =
+                    turn.turn(Vec3::new(foot.home.x * (1.0 - gait.narrow * pace), foot.home.y, foot.home.z));
                 let wanted = at + (home + ahead).wide();
                 let (land, facing) =
                     ground(wanted + reach.wide(), wanted - reach.wide()).unwrap_or((wanted, up));
                 let s = state.swing;
                 let eased = s * s * (3.0 - 2.0 * s);
-                let high = sin(s * PI) * gait.lift * (0.5 + 0.5 * pace);
+                // Highest soon after it leaves the ground, and gentle when it comes down.
+                let early = powf(s, 0.85 - 0.2 * pace);
+                let high = powf(sin(early * PI).max(0.0), 1.0 + s * 0.2) * mix(gait.lift);
                 state.at = state.from.blend(land, f64::from(eased)) + (up * high).wide();
                 state.up = state.up.blend(facing, s).direction_or(up);
             }
@@ -171,6 +232,17 @@ impl Feet {
         sin(self.states[foot].swing * PI).max(0.0)
     }
 
+    /// 0 at a slow pace, and 1 at a quick one.
+    pub fn pace(&self) -> f32 {
+        self.pace
+    }
+
+    /// How much of the body stands on a foot, from 0 to 1. It changes little by little, also before it comes down.
+    pub fn weight(&self, foot: usize) -> f32 {
+        let swing = self.states[foot].swing;
+        smooth((swing - 0.4) / 0.6).max(smooth(1.0 - swing / 0.35))
+    }
+
     /// Feet that came down in this picture. For steps that can be heard.
     pub fn landed(&self) -> impl Iterator<Item = usize> + '_ {
         let landed =
@@ -185,8 +257,55 @@ impl Feet {
         }
     }
 
-    /// How far the middle of the body is up (from -1 to 1) and to the right as it walks.
-    pub fn sway(&self) -> (f32, f32) {
-        (-cos(self.phase * 2.0 * TAU) * self.going, sin(self.phase * TAU) * self.going)
+    /// How far a foot of somebody who walks is rolled, in radians: above 0 with the heel up, and below 0 with the toes
+    /// up. It comes down on its heel, lies flat, and leaves over its toes. Who runs kicks the heel up high.
+    pub fn roll(&self, foot: usize) -> f32 {
+        let state = &self.states[foot];
+        // From 0 to 1 while it stands, and from 1 to 2 through the air.
+        let time = if state.swing < 1.0 {
+            1.0 + state.swing
+        } else {
+            let own = (self.phase + 2.0 - self.offsets[foot]).fract();
+            ((own - self.air) / (1.0 - self.air)).clamp(0.0, 1.0)
+        };
+        let runs = smooth((self.pace - 0.25) / 0.4);
+        let mix = |walk: f32, run: f32| walk + (run - walk) * runs;
+        let at = |time: f32| {
+            let keys = [
+                (0.0, mix(-0.32, -0.12)),
+                (mix(0.16, 0.12), 0.0),
+                (mix(0.52, 0.42), 0.0),
+                (1.0, mix(0.62, 0.85)),
+                (mix(1.15, 1.28), mix(0.80, 1.25)),
+                (mix(1.60, 1.72), 0.0),
+                (1.94, mix(-0.32, -0.12)),
+                (2.0, mix(-0.32, -0.12)),
+            ];
+            let next = keys.iter().position(|key| key.0 > time).unwrap_or(keys.len() - 1).max(1);
+            let ((from, a), (to, b)) = (keys[next - 1], keys[next]);
+            a + (b - a) * smooth((time - from) / (to - from))
+        };
+        // Backward it is the same the other way round, and smaller: toes first, and off over the heel.
+        let turned = if time < 1.0 { 1.0 - time } else { 3.0 - time };
+        let roll = at(time) * self.ahead.max(0.0) + at(turned) * 0.6 * (-self.ahead).max(0.0);
+        #[cfg(fault = "feet_do_not_roll")]
+        let roll = roll * 0.0;
+        roll * self.going
+    }
+
+    /// How the middle of the body moves with the steps. The foot with the offset 0 should be on the right.
+    pub fn sway(&self) -> Sway {
+        // The middle of the time that the right foot stands.
+        let middle = self.air + (1.0 - self.air) * 0.5;
+        // Who walks is highest over a foot that stands, and who runs is lowest there.
+        let bounce = 1.0 - 2.8 * smooth((self.pace - 0.25) / 0.35);
+        let aside = cos((self.phase - middle) * TAU) * self.going;
+        #[cfg(fault = "weight_on_the_wrong_foot")]
+        let aside = -aside;
+        Sway {
+            rise: cos((self.phase - middle) * 2.0 * TAU) * bounce * self.going,
+            aside,
+            ahead: cos((self.phase - self.air) * TAU) * self.going,
+        }
     }
 }

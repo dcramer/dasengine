@@ -267,6 +267,11 @@ fn blast(
         }
         let amount = weapon.damage * (1.0 - 0.8 * (gap.max(0.0) / reach).min(1.0));
         hurt.push(Hurt { who, by, weapon: weapon.number, amount });
+        // So that the one who fired sees whom it hit, and the one who is hit sees from where.
+        let middle = Spot { at: spot.at + way.wide(), ..spot };
+        let normal = (-way).direction_or(Vec3::Y);
+        let impact = Impact { who, by, normal, weapon: weapon.number, damage: amount, ..Impact::default() };
+        announce(world, middle, NOTICED, Entity::NONE, impact);
     }
     hurt.into_iter().for_each(|hurt| world.tell(hurt));
     let impact =

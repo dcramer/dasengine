@@ -270,13 +270,13 @@ pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
     wish
 }
 
-/// Walks along the body's own axes, so it works on a wall as well as on the floor.
+/// Walks along the body's own axes. What clings climbs where the way leads into a wall.
 fn towards(spot: &Spot, way: Vec3, jump: bool) -> Wish {
     let inside = spot.turn.inverse().turn(way);
     let level = Vec3::new(inside.x, 0.0, inside.z);
     let Some(ahead) = level.direction() else { return Wish { jump, ..Wish::default() } };
     let left = atan2(-ahead.x, -ahead.z).clamp(-0.2, 0.2);
-    let mut wish = Wish { right: ahead.x, ahead: -ahead.z, jump, run: true, ..Wish::default() };
+    let mut wish = Wish { right: ahead.x, ahead: -ahead.z, jump, run: true, climb: true, ..Wish::default() };
     turn_first(&mut wish, left);
     wish
 }

@@ -202,6 +202,21 @@ fn weapons_keep_their_pace_and_run_dry() {
 }
 
 #[test]
+fn changing_weapons_is_no_way_around_the_wait() {
+    let slow = Weapon { every: 1.0, ready: 0.1, ..RIFLE };
+    let mut range = Range::new(&[slow, Weapon { damage: 0.0, ready: 0.1, ..RIFLE }]);
+    let (me, them) = (range.someone(Vec3::ZERO, 1), range.someone(Vec3::new(0.0, 0.0, -5.0), 2));
+    range.world.get_mut::<Health>(them).unwrap().now = 1000.0;
+    range.tick(&[(me, FIRE)]);
+    // To the other one and back, and fire all the time.
+    (0..10).for_each(|_| range.tick(&[(me, Trigger { choose: 2, ..FIRE })]));
+    (0..40).for_each(|_| range.tick(&[(me, Trigger { choose: 1, ..FIRE })]));
+    assert_eq!(range.health(them), 990.0, "it fired again before a second was over");
+    (0..15).for_each(|_| range.tick(&[(me, FIRE)]));
+    assert_eq!(range.health(them), 980.0, "and then it is ready");
+}
+
+#[test]
 fn damage_falls_with_distance_and_energy_runs_out() {
     let mut range = Range::new(&[Weapon { full_until: 10.0, range: 30.0, energy: 40.0, ..RIFLE }]);
     let (me, them) = (range.someone(Vec3::ZERO, 1), range.someone(Vec3::new(0.0, 0.0, -20.35), 2));

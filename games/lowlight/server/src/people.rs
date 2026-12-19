@@ -6,11 +6,11 @@ use das_combat::{Arms, Health, Side};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker};
-use das_net::Everywhere;
+use das_net::{Everywhere, announce_to};
 use das_physics::{Collider, form, layer};
 use das_place::Spot;
 use das_server::{MatchOver, Skill, fair_sides};
-use lowlight_shared::{BROOD, Building, Player, Score, View, WARDENS, kinds, map, side_of};
+use lowlight_shared::{BROOD, Building, Note, Player, Score, View, WARDENS, kinds, map, note, side_of};
 
 fn count(world: &World, side: u32, bots: bool) -> usize {
     world
@@ -23,6 +23,18 @@ das_entity::component! {
     /// When a player came. Whoever sees only the end of a match has not lost it.
     pub struct Came {
         tick: u32 = 0,
+    }
+}
+
+das_entity::component! {
+    /// When somebody was hurt last.
+    pub struct Fought {
+        tick: u32 = 0,
+    }
+
+    /// The body that an overseer comes back to. Their weapons they keep.
+    pub struct Seated {
+        health: f32 = 1.0,
     }
 }
 
@@ -53,6 +65,7 @@ pub fn even_out(world: &mut World) {
         let number = side(*half, turned);
         if number != *now {
             world.insert(*who, Side { number });
+            announce_to(world, *who, Note { what: note::SIDE, about: number });
             let score = world.get_or_default::<Player>(*who).score;
             if let Some(mut score) = world.get_mut::<Score>(score) {
                 score.side = number;
@@ -74,7 +87,12 @@ pub fn join(world: &mut World, bot_for: Option<u32>) -> Entity {
         Caller::default(),
     ));
     let bot = bot_for.is_some();
-    let score = Score { player, side, name: random.below(1000), bot, ..Score::default() };
+    // A name that nobody has yet, as long as there are any.
+    let used: Vec<u32> = world.view::<&Score>().map(|(_, score)| score.name).collect();
+    let first = random.below(kinds::names() as u32);
+    let mut names = (0..kinds::names() as u32).map(|i| (first + i) % kinds::names() as u32);
+    let name = names.find(|name| !used.contains(name)).unwrap_or(first);
+    let score = Score { player, side, name, bot, ..Score::default() };
     let score = world.spawn((score, Everywhere {}));
     if let Some(mut player) = world.get_mut::<Player>(player) {
         player.score = score;
@@ -228,10 +246,30 @@ pub fn come_back(world: &mut World) {
 /// Steps out of the body and looks down on the map.
 pub fn oversee(world: &mut World, player: Entity) {
     let at = world.get_or_default::<Spot>(player).at;
+    let (arms, health) = (world.get::<Arms>(player).copied(), world.get_or_default::<Health>(player));
     leave_body(world, player);
+    if let Some(arms) = arms {
+        world.insert(player, arms);
+        world.insert(player, Seated { health: (health.now / health.most.max(1.0)).clamp(0.05, 1.0) });
+    }
     world.insert(player, View { at, ..View::default() });
     if let Some(mut player) = world.get_mut::<Player>(player) {
         player.oversees = true;
+    }
+}
+
+/// Back into the body, as it was.
+pub fn leave_seat(world: &mut World, player: Entity) {
+    let (arms, seated) = (world.get::<Arms>(player).copied(), world.remove::<Seated>(player));
+    wake(world, player);
+    if !world.has::<Health>(player) {
+        return; // There was no room, and it comes back a moment later.
+    }
+    if let Some((arms, seated)) = arms.zip(seated) {
+        world.insert(player, arms);
+        if let Some(mut health) = world.get_mut::<Health>(player) {
+            (health.now, health.armour) = (health.most * seated.health, health.most_armour * seated.health);
+        }
     }
 }
 
@@ -258,5 +296,17 @@ pub fn switch(world: &mut World, player: Entity, side: u32) {
     if let Some(mut score) = world.get_mut::<Score>(score) {
         score.side = side;
     }
+    let health = world.get_or_default::<Health>(player);
+    let since = world.get::<Fought>(player).map_or(u32::MAX, |fought| world.tick - fought.tick);
+    let back_at = world.get_or_default::<Player>(player).back_at;
+    let calm = world.has::<Health>(player) && health.now >= health.most && since > 600;
     reset(world, player);
+    if !calm {
+        // It is no way around the wait.
+        leave_body(world, player);
+        let later = world.tick + (settings(world).back_after * 60.0) as u32;
+        if let Some(mut slot) = world.get_mut::<Player>(player) {
+            slot.back_at = if back_at > 0 { back_at } else { later };
+        }
+    }
 }

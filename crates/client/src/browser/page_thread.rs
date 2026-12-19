@@ -483,8 +483,30 @@ impl Front {
             }
         });
         let front = self.clone();
+        let gathered = Cell::new((0.0, 0.0));
         listen(&self.window, "wheel", move |event: WheelEvent| {
-            front.tell(WHEEL, -event.delta_y().signum(), JsValue::NULL);
+            let on: Option<Element> = event.target().and_then(|on| on.dyn_into().ok());
+            // A list on the page scrolls, and the game does nothing.
+            if on.is_some_and(|on| matches!(on.closest(".menu, .sheet, details"), Ok(Some(_)))) {
+                return;
+            }
+            // A notch of a wheel is about 100. A trackpad sends many small moves, which together make one.
+            let lines = if event.delta_mode() == 0 { 1.0 } else { 34.0 };
+            let (before, at) = gathered.get();
+            let before = if event.time_stamp() - at > 250.0 { 0.0 } else { before };
+            let whole = before + event.delta_y() * lines;
+            let notches = (whole / 60.0).trunc().clamp(-1.0, 1.0);
+            gathered.set((if notches == 0.0 { whole } else { 0.0 }, event.time_stamp()));
+            if notches != 0.0 {
+                front.tell(WHEEL, -notches, JsValue::NULL);
+            }
+        });
+        let front = self.clone();
+        // Ctrl and W together close a page, and no page can prevent that. It can only ask first.
+        listen(&self.window, "beforeunload", move |event: Event| {
+            if front.locked() {
+                event.prevent_default();
+            }
         });
         listen(&self.window, "contextmenu", |event: Event| event.prevent_default());
         let front = self.clone();

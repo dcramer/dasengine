@@ -9,6 +9,14 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- `das_motion::Gait`: `lift` is two numbers, for a slow and for a quick pace, and `narrow` says how much nearer to the middle feet come down at a quick pace. Creatures write `narrow: 0.0`.
+- `das_motion::Feet::sway`: gives a `das_motion::Sway` with `rise`, `aside` and `ahead`. Turn hips and swing arms with `ahead`, and put the weight over a foot with `aside`. The foot with the offset 0 should be on the right.
+- `das_motion::Soles`: new. A game that poses people by itself gives it their legs, and gets feet that come down on the heel and leave over the toes. `das_figures` does that already.
+- `das_movement::Wish`: has `climb`. What has `Legs::clings` holds on to walls only while it is set. Letting go is no longer `crouch`.
+- `das_movement`: a body on a wall keeps its `Spot::turn` upright, so its view does not turn over. To draw it on the wall, use `das_movement::clinging`.
+- `das_combat::Arms`: has `rest_0` to `rest_3`. A weapon is not ready any sooner because another one was in between, and one that was just brought up counts its trigger as not pressed yet.
+- `das_combat::Impact`: a burst also tells one for everybody it hurts, after which comes the one with `burst`.
+- `das_client::Session::shown`: our own body is turned as the last tick left it, and only which way is up is blended. Add what the mouse did since then, as before.
 - Rough mirrors, such as wet floors and ice, cost far less, because their rays are followed at half size. A mirror with a roughness under 0.10 is as sharp as before. Nothing to do.
 - `cargo das import` and `cargo das art` put four skins on one picture where nothing is lost by it, so more models fit. Packs that exist stay as they are until you make them again. For more room, give small things a lower `pixels=`.
 - People can look along their weapon. `das_combat::Trigger` has `aim`, `das_combat::Arms` has `aims` in place of `spare_a`, `das_combat::Fired` has `aimed`, and `aimed` in `das_combat::Weapon` is the part of the spread that is left then. Without them nothing changes. Code that names every field of a `Trigger` or a `Weapon` writes `aim: false` and `aimed: 1.0`.

@@ -255,7 +255,7 @@ das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, 
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
 das_combat::Aim | struct Aim: nearby { at: Vec3, turn: das_math::Quat }
-das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool, aims: bool }
+das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool, aims: bool, rest_0: u16, rest_1: u16, rest_2: u16, rest_3: u16 }
 das_combat::Arms::in_hand | fn in_hand(&self) -> u32
 das_combat::Arms::rounds | fn rounds(&self) -> (u16, u16)
 das_combat::Arms::weapons | fn weapons(&self) -> [u32; 4]
@@ -991,16 +991,19 @@ das_motion::Feet::hush | fn hush(&mut self)
 das_motion::Feet::landed | fn landed(&self) -> impl Iterator<Item = usize> + '_
 das_motion::Feet::lifted | fn lifted(&self, foot: usize) -> f32
 das_motion::Feet::new | fn new(feet: &[Foot], at: DVec3, turn: Quat) -> Self
-das_motion::Feet::sway | fn sway(&self) -> (f32, f32)
+das_motion::Feet::pace | fn pace(&self) -> f32
+das_motion::Feet::roll | fn roll(&self, foot: usize) -> f32
+das_motion::Feet::sway | fn sway(&self) -> Sway
 das_motion::Feet::up | fn up(&self, foot: usize) -> Vec3
 das_motion::Feet::walk | fn walk(&mut self, feet: &[Foot], gait: &Gait, at: DVec3, turn: Quat, velocity: Vec3, on_ground: bool, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>)
+das_motion::Feet::weight | fn weight(&self, foot: usize) -> f32
 das_motion::Flesh | struct Flesh { pub low: Vec3, pub high: Vec3, pub points: [usize; 3], pub swings: f32, pub calms: f32 }
 das_motion::Flesh::START | const START: Self
 das_motion::Flow | struct Flow { }
 das_motion::Flow::change | fn change(&mut self)
 das_motion::Flow::smooth | fn smooth(&mut self, rig: &Rig, pose: &mut Pose, seconds: f32)
 das_motion::Foot | struct Foot { pub home: Vec3, pub offset: f32 }
-das_motion::Gait | struct Gait { pub stride: [f32; 2], pub quick: f32, pub air: [f32; 2], pub lift: f32, pub reach: f32, pub loose: f32 }
+das_motion::Gait | struct Gait { pub stride: [f32; 2], pub quick: f32, pub air: [f32; 2], pub lift: [f32; 2], pub narrow: f32, pub reach: f32, pub loose: f32 }
 das_motion::Hair | struct Hair { }
 das_motion::Hair::bones | fn bones(&self) -> impl Iterator<Item = (Quat, Vec3)> + '_
 das_motion::Hair::ends | fn ends(&self) -> impl Iterator<Item = Vec3> + '_
@@ -1063,12 +1066,18 @@ das_motion::Soft::moves | fn moves(&self) -> bool
 das_motion::Soft::new | fn new(flesh: &Flesh) -> Result<Self, String>
 das_motion::Soft::point | fn point(&self, rest: Vec3) -> Vec3
 das_motion::Soft::step | fn step(&mut self, at: DVec3, turn: Quat, around: &Around)
+das_motion::Soles | struct Soles { pub legs: [[usize; 3]; 2], pub heel: f32, pub tip: f32 }
+das_motion::Soles::ankle | fn ankle(&self, rig: &Rig, pose: &Pose, feet: &Feet, hips: &Hips, stand: &Stand, leg: usize) -> (Vec3, Quat)
+das_motion::Soles::bend | fn bend(&self, rig: &Rig, pose: &mut Pose, leg: usize, (ankle, turn): (Vec3, Quat), knee: Vec3)
+das_motion::Soles::dip | fn dip(&self, rig: &Rig, pose: &Pose, feet: &Feet, hips: &Hips, stand: &Stand) -> f32
 das_motion::Spring | struct Spring { pub value: f32, pub speed: f32 }
 das_motion::Spring3 | struct Spring3 { pub value: Vec3, pub speed: Vec3 }
 das_motion::Spring3::at | fn at(value: Vec3) -> Self
 das_motion::Spring3::follow | fn follow(&mut self, goal: Vec3, swings: f32, damping: f32, seconds: f32) -> Vec3
 das_motion::Spring::at | fn at(value: f32) -> Self
 das_motion::Spring::follow | fn follow(&mut self, goal: f32, swings: f32, damping: f32, seconds: f32) -> f32
+das_motion::Stand | struct Stand { pub at: DVec3, pub turn: Quat }
+das_motion::Sway | struct Sway { pub rise: f32, pub aside: f32, pub ahead: f32 }
 das_motion::Wanted | struct Wanted { }
 das_motion::Wanted::new | fn new(now: Vec3, soon: Vec3, faces: Vec3) -> Self
 das_movement::AFLOAT | const AFLOAT: f32
@@ -1078,7 +1087,8 @@ das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32
 das_movement::Rider | struct Rider: nearby predicted { mount: Entity, left: f32 }
 das_movement::Saddle | struct Saddle: nearby predicted { rider: Entity, seat: Vec3, turns: f32 }
 das_movement::Walker | struct Walker: nearby predicted { velocity: Vec3, surface: Vec3, pitch: f32, air_time: f32, crouch: f32, letting_go: f32 }
-das_movement::Wish | struct Wish { pub right: f32, pub ahead: f32, pub rise: f32, pub look_left: f32, pub look_up: f32, pub roll: f32, pub jump: bool, pub run: bool, pub crouch: bool }
+das_movement::Wish | struct Wish { pub right: f32, pub ahead: f32, pub rise: f32, pub look_left: f32, pub look_up: f32, pub roll: f32, pub jump: bool, pub run: bool, pub crouch: bool, pub climb: bool }
+das_movement::clinging | fn clinging(spot: &Spot, walker: &Walker, legs: &Legs, surface: Vec3, before: Quat) -> Spot
 das_movement::eyes | fn eyes(spot: &Spot, walker: &Walker, legs: &Legs) -> Spot
 das_movement::eyes_after | fn eyes_after(spot: &Spot, walker: &Walker, legs: &Legs, left: f32, up: f32) -> Spot
 das_movement::get_off | fn get_off(world: &mut World, who: Entity) -> bool
@@ -1094,6 +1104,7 @@ das_movement::shove | fn shove(world: &mut World, who: Entity, wish: &Wish, stre
 das_movement::step_across | fn step_across(world: &World, who: Entity, spot: &mut Spot, walker: &mut Walker)
 das_movement::walk | fn walk(world: &mut World, who: Entity, wish: &Wish, seconds: f32)
 das_movement::walk_all | fn walk_all(world: &mut World, wishes: &[(Entity, Wish)], seconds: f32)
+das_movement::way_on | fn way_on(turn: Quat, pitch: f32, surface: Vec3, right: f32, ahead: f32) -> Vec3
 das_movement::wet | fn wet(world: &World, who: Entity) -> f32
 das_nature::Nature | struct Nature { }
 das_nature::Nature::listen | fn listen(&mut self, shell: &Shell, (eye, turn): (DVec3, Quat), outdoors: &Outdoors, now: f64, page: &mut Page)

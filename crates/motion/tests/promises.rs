@@ -18,8 +18,15 @@ fn bones(model: &Model, names: [&str; 2]) -> [usize; 2] {
     names.map(|name| model.bone(name).unwrap())
 }
 
-const GAIT: Gait =
-    Gait { stride: [1.3, 2.6], quick: 5.0, air: [0.4, 0.6], lift: 0.15, reach: 0.8, loose: 0.12 };
+const GAIT: Gait = Gait {
+    stride: [1.3, 2.6],
+    quick: 5.0,
+    air: [0.4, 0.6],
+    lift: [0.05, 0.15],
+    narrow: 0.0,
+    reach: 0.8,
+    loose: 0.12,
+};
 const TWO: [Foot; 2] = [
     Foot { home: Vec3::new(0.1, 0.0, 0.0), offset: 0.0 },
     Foot { home: Vec3::new(-0.1, 0.0, 0.0), offset: 0.5 },
@@ -229,7 +236,7 @@ fn budget_200_people() {
         for feet in &mut all {
             feet.walk(&TWO, &GAIT, at, Quat::NONE, Vec3::new(0.0, 0.0, 4.2), true, 1.0 / 60.0, flat);
             let mut pose = Pose::rest(&rig);
-            pose.shift(&rig, 0, Vec3::new(0.0, feet.sway().0 * 0.03, 0.0));
+            pose.shift(&rig, 0, Vec3::new(0.0, feet.sway().rise * 0.03, 0.0));
             pose.turn(&rig, 1, Quat::around(Vec3::Y, 0.4));
             for (i, leg) in legs.into_iter().enumerate() {
                 let tip = Vec3::new(rig.rest[leg[1]].x, 0.05, 0.0);
@@ -254,7 +261,15 @@ fn legs_do_not_cross_when_somebody_walks_sideways() {
         Foot { home: Vec3::new(0.11, 0.0, 0.0), offset: 0.0 },
         Foot { home: Vec3::new(-0.11, 0.0, 0.0), offset: 0.5 },
     ];
-    let gait = Gait { stride: [1.3, 2.7], quick: 5.6, air: [0.4, 0.6], lift: 0.13, reach: 0.8, loose: 0.12 };
+    let gait = Gait {
+        stride: [1.3, 2.7],
+        quick: 5.6,
+        air: [0.4, 0.6],
+        lift: [0.03, 0.13],
+        narrow: 0.0,
+        reach: 0.8,
+        loose: 0.12,
+    };
     for eighth in 0..8 {
         let (s, c) = das_math::sin_cos(eighth as f32 * std::f32::consts::TAU / 8.0);
         let velocity = Vec3::new(s, 0.0, -c) * 3.0;
@@ -277,5 +292,64 @@ fn legs_do_not_cross_when_somebody_walks_sideways() {
         assert!(turned.z < -0.4, "nobody can turn their hips that far: {turned:?}");
         // They go forward or backward, and not to the side.
         assert!(turned.dot(velocity).abs() > 3.0 * 0.85, "{}°: the hips face {turned:?}", eighth * 45);
+    }
+}
+
+/// Who walks has their weight over the foot that stands, and is highest there.
+#[test]
+fn hips_go_over_the_foot_that_stands() {
+    let gait = Gait {
+        stride: [1.0, 3.6],
+        quick: 5.6,
+        air: [0.38, 0.77],
+        lift: [0.03, 0.12],
+        narrow: 0.5,
+        reach: 0.8,
+        loose: 0.12,
+    };
+    let (mut at, mut feet) = (DVec3::ZERO, Feet::new(&TWO, DVec3::ZERO, Quat::NONE));
+    let velocity = Vec3::new(0.0, 0.0, -1.3);
+    let (mut over, mut alone) = (0, 0);
+    for picture in 0..600 {
+        at += (velocity / 60.0).wide();
+        feet.walk(&TWO, &gait, at, Quat::NONE, velocity, true, 1.0 / 60.0, flat);
+        // Only one foot stands, and the other passes it.
+        for (foot, side) in [(0, 1.0), (1, -1.0)] {
+            if picture > 90 && feet.lifted(foot) < 1e-3 && feet.lifted(1 - foot) > 0.95 {
+                alone += 1;
+                over += u32::from(feet.sway().aside * side > 0.7 && feet.sway().rise > 0.5);
+            }
+        }
+    }
+    assert!(alone > 40 && over == alone, "over the foot that stands in {over} of {alone} pictures");
+}
+
+/// It comes down with its toes up, lies flat, and leaves with its heel up. Backward it is the other way round.
+#[test]
+fn a_foot_lands_on_its_heel_and_leaves_over_its_toes() {
+    for (speed, back) in [(1.3, false), (5.0, false), (1.3, true)] {
+        let (mut at, mut feet) = (DVec3::ZERO, Feet::new(&TWO, DVec3::ZERO, Quat::NONE));
+        let velocity = Vec3::new(0.0, 0.0, if back { speed } else { -speed });
+        let (mut lands, mut flat_for, mut leaves) = (0.0, 0, 0.0);
+        for picture in 0..400 {
+            let (stood, rolled) = (feet.lifted(0) < 1e-3, feet.roll(0));
+            at += (velocity / 60.0).wide();
+            feet.walk(&TWO, &GAIT, at, Quat::NONE, velocity, true, 1.0 / 60.0, flat);
+            let stands = feet.lifted(0) < 1e-3;
+            if picture > 120 {
+                flat_for += u32::from(stands && feet.roll(0).abs() < 0.03);
+                match (stood, stands) {
+                    (false, true) => lands = feet.roll(0),
+                    (true, false) => leaves = rolled,
+                    _ => {}
+                }
+            }
+        }
+        println!(
+            "{speed} m/s, back {back}: lands at {lands:.2}, is flat for {flat_for}, leaves at {leaves:.2}"
+        );
+        assert!(flat_for > 20, "it is never flat");
+        let right = if back { lands > 0.1 && leaves < -0.05 } else { lands < -0.05 && leaves > 0.4 };
+        assert!(right, "it lands at {lands} and leaves at {leaves}");
     }
 }

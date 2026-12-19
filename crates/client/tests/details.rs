@@ -103,6 +103,30 @@ fn jump(p: &mut Play, edits: &[(u32, &str, Value)]) -> (f64, f32) {
 }
 
 #[test]
+fn turning_is_even_on_a_screen_that_is_faster_than_the_server() {
+    let mut p = play();
+    // The mouse turns by the same amount in every picture, and the game shows at once what no tick has used yet.
+    let (each, mut waiting, mut before) = (0.02_f32, 0.0_f32, None::<Quat>);
+    for picture in 0..300 {
+        p.now += 1.0 / 144.0;
+        if picture % 12 < 5 {
+            p.h.step();
+            p.hear();
+        }
+        waiting += each;
+        let _ =
+            p.s.act(p.now, |_, _| Push2 { turn: std::mem::take(&mut waiting), ..Push2::default() })
+                .map(|m| p.end.to.send(m));
+        let eye = p.s.shown(p.s.me, p.now).unwrap().turn * Quat::around(Vec3::Y, waiting);
+        if let Some(before) = before.filter(|_| picture > 60) {
+            let step = before.angle_to(eye);
+            assert!((step - each).abs() < 0.004, "picture {picture} turns by {step} and not by {each}");
+        }
+        before = Some(eye);
+    }
+}
+
+#[test]
 fn corrections_about_two_axes_are_smooth() {
     let mut p = play();
     let q = |a: Vec3, r| Value::Quat(Quat::around(a, r));

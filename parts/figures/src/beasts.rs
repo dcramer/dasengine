@@ -4,7 +4,7 @@ use crate::{GONE, whole};
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, sin};
 use das_model::Model;
-use das_motion::{Feet, Foot, Gait, Pose, Rig, Spring};
+use das_motion::{Feet, Foot, Gait, Pose, Rig, Spring, Sway};
 use das_place::Spot;
 use std::collections::HashMap;
 
@@ -66,7 +66,8 @@ impl Frame {
                 stride: [1.35, 4.6],
                 quick: 7.0,
                 air: [0.32, 0.66],
-                lift: 0.16,
+                lift: [0.10, 0.18],
+                narrow: 0.0,
                 reach: 0.9,
                 loose: 0.22,
             },
@@ -183,11 +184,11 @@ impl Beast {
         let (grazes, runs) = (self.grazes.value.clamp(0.0, 1.0), self.runs.value);
         let mut pose = Pose::rest(rig);
         let stalks = self.stalks.value.clamp(0.0, 1.0);
-        let (rise, aside) = self.feet.sway();
+        let Sway { rise, aside, .. } = self.feet.sway();
         // In a run the back bends and stretches with every step.
         let bends = sin(self.feet.phase * std::f32::consts::TAU) * runs;
         let low = stalks * 0.24 * rig.rest[frame.body].y;
-        pose.shift(rig, frame.body, Vec3::new(aside * 0.015, rise * (0.015 + runs * 0.05) - low, 0.0));
+        pose.shift(rig, frame.body, Vec3::new(aside * 0.015, rise * (0.015 + runs * 0.02) - low, 0.0));
         pose.turn(rig, frame.body, Quat::around(Vec3::X, bends * 0.10));
         pose.turn(rig, frame.chest, Quat::around(Vec3::X, -bends * 0.14 - grazes * 0.10));
         pose.shift(rig, frame.body, Vec3::Y * -self.dips(frame, &pose, spot));

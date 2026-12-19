@@ -208,6 +208,9 @@ pub mod note {
     pub const HIT: u32 = 5;
     /// The own side has learned something.
     pub const LEARNED: u32 = 6;
+    pub const HURT: u32 = 7;
+    /// The sides were evened out. `about` is the new one.
+    pub const SIDE: u32 = 8;
 }
 
 /// A player asked for something. Told within a tick.
@@ -265,7 +268,8 @@ impl Game for Lowlight {
                 world.tell(Order { player, order: input.order, target: input.target, point: input.point });
             }
             if on_foot(world, player) {
-                operate(world, player, &trigger_of(input), seconds);
+                let brood = world.get::<Player>(player).is_some_and(|player| player.kind > kinds::WARDEN);
+                operate(world, player, &trigger_of(input, brood), seconds);
             } else if oversees(world, player) {
                 look_down(world, player, input, seconds);
             }
@@ -285,17 +289,24 @@ fn wish_of(input: &Input) -> Wish {
         jump: pressed(button::JUMP),
         run: pressed(button::RUN) && !pressed(button::AIM),
         crouch: pressed(button::CROUCH),
+        // The brood is as quick on a wall as on the floor, so this key is free for it.
+        climb: pressed(button::RUN),
         ..Wish::default()
     }
 }
 
-fn trigger_of(input: &Input) -> Trigger {
+fn trigger_of(input: &Input, brood: bool) -> Trigger {
     let pressed = |button| input.buttons & button != 0;
     let second = pressed(button::SECOND);
     Trigger {
         fire: pressed(button::FIRE) || second,
         reload: pressed(button::RELOAD),
-        choose: if second { 2 } else { input.choose },
+        choose: match (second, brood && pressed(button::FIRE)) {
+            // Each button of the brood has its own ability.
+            (true, _) => 2,
+            (_, true) => 1,
+            _ => input.choose,
+        },
         seen: input.seen,
         aim: pressed(button::AIM),
     }

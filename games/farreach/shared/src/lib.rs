@@ -409,6 +409,7 @@ impl Game for Farreach {
             jump: pressed(button::JUMP),
             run: pressed(button::RUN),
             crouch: pressed(button::CROUCH),
+            ..Wish::default()
         };
         if !das_movement::ride(world, player, &wish, seconds) {
             walk(world, player, &wish, seconds);

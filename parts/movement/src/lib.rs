@@ -1,12 +1,13 @@
 //! Moves people and creatures.
 //!
-//! "Up" is never assumed. It comes from the place, or from the wall that a creature clings to. So the same
+//! "Up" is never assumed. It comes from the place. So the same
 //! code walks in a turning ship, around a small planet and across a ceiling. Runs on the server, and in the
 //! browser to guess the player's own movement.
 //!
 //! An entity needs a [`Spot`], a [`Walker`] and [`Legs`]. Its spot is where its feet are, and its rotation
 //! says which way its body faces and which way is up for it. Where it looks also needs `Walker::pitch`.
 
+mod climb;
 mod ride;
 mod shove;
 mod step;
@@ -15,6 +16,7 @@ use das_entity::{Entity, World, component};
 use das_math::{Quat, Vec3};
 use das_place::{Inside, Place, Spot, cross_over, seen_from};
 
+pub use climb::{clinging, way_on};
 pub use ride::{
     Rider, Saddle, get_off, get_on, let_go, mount_of, own_what_is_ridden, ride, rider_of, saddle_near,
 };
@@ -88,8 +90,9 @@ pub struct Wish {
     pub roll: f32,
     pub jump: bool,
     pub run: bool,
-    /// Go low. A clinging creature lets go instead.
     pub crouch: bool,
+    /// Hold on to walls and ceilings, for a body whose [`Legs`] cling. Without it such a body walks like any other.
+    pub climb: bool,
 }
 
 /// Call once where the game registers its components. The browser needs the same.

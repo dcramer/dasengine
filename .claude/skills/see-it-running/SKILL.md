@@ -48,3 +48,12 @@ Put quotes around `''` for what you leave out.
 
 - Never play sound out loud, and never open a window. The command takes care of both. Do not start Chrome yourself.
 - Stop only what you started.
+
+## Judge what moves and what is steered
+
+Single pictures and tests hide bad motion and bad controls. After a change to either:
+
+1. Look at a whole stride: `cargo das shot model=a.model walk=4.5`, also `walk=1.5`, `walk=6.6`, `walk=3,90` (to the right) and `walk=3,180` (back). Heels should land first, toes leave last, and nobody's knees or hips should jump.
+2. Play every body of every side with keys. In Lowlight `do beside 3.6 0.1 0` puts the eye beside your own body, and `do beside` ends it.
+3. Press what a player would press: one button after the other, both at once, let go in the middle, switch and switch back, near walls and at home.
+4. Ask what other games of the kind do. A test that fixes an odd control in place makes it worse, so write down why it should be so.

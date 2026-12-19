@@ -64,7 +64,7 @@ pub const BODIES: [Body; 4] = [
         about: "Small and quick. Runs on walls and leaps",
         side: BROOD,
         cost: 0.0,
-        health: 85.0,
+        health: 95.0,
         armour: 10.0,
         weapons: [BITE, LEAP, 0, 0],
         legs: Legs {
@@ -322,6 +322,11 @@ const NAMES: [&str; 40] = [
     "Zephyr", "Alder", "Briar", "Coal", "Drift", "Elm", "Flint", "Gorse", "Heron", "Indigo", "Juniper",
     "Knot", "Linden", "Marl", "North", "Otter",
 ];
+
+/// How many different names there are.
+pub fn names() -> usize {
+    NAMES.len()
+}
 
 pub fn name(number: u32) -> &'static str {
     NAMES[number as usize % NAMES.len()]

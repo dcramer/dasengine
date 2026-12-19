@@ -18,6 +18,8 @@ const SEAT: f32 = 7.0;
 const SHOP: f32 = 7.0;
 /// Whoever was sent somewhere goes there for so many ticks, or until they are sent somewhere else.
 const SENT: u32 = 3600;
+/// Ticks after a wound until somebody can change their body.
+const CALM: u32 = 240;
 /// An overseer's call holds for this many ticks.
 pub const CALL: u32 = 60 * 25;
 
@@ -46,7 +48,7 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
     let alive = world.has::<Health>(who);
     match wanted.order {
         order::OVERSEE if player.oversees => {
-            people::wake(world, who);
+            people::leave_seat(world, who);
             Some(note::DONE)
         }
         order::OVERSEE => {
@@ -172,6 +174,28 @@ fn buy(world: &mut World, who: Entity, player: &Player, number: u32) -> u32 {
     note::DONE
 }
 
+/// The nearest point where something of this size fits, a few steps away at most and not behind a wall.
+fn free_near(world: &mut World, spot: &Spot, size: Vec3) -> Option<DVec3> {
+    let eye = Spot { at: spot.at + DVec3::Y * 0.6, ..*spot };
+    let steps = (0..=5).flat_map(|ring| (0..if ring == 0 { 1 } else { 10 }).map(move |turn| (ring, turn)));
+    for (ring, turn) in steps {
+        let around = turn as f32 * std::f32::consts::TAU / 10.0;
+        let way = Vec3::new(das_math::sin(around), 0.0, das_math::cos(around)) * (ring as f32 * 0.5);
+        let open = ring == 0 || {
+            let space = world.derived::<Space>();
+            space.ray(world, &eye, way, What::layers(layer::SOLID)).is_none()
+        };
+        // A little higher, because the floor is not flat everywhere.
+        for up in [0.0, 0.12] {
+            let at = spot.at + way.wide() + DVec3::Y * up;
+            if open && crate::fits(world, at, spot.turn, size) {
+                return Some(at);
+            }
+        }
+    }
+    None
+}
+
 fn become_(world: &mut World, who: Entity, player: &Player, kind: u32) -> u32 {
     let body = kinds::body(kind);
     if kind == 0
@@ -191,16 +215,23 @@ fn become_(world: &mut World, who: Entity, player: &Player, kind: u32) -> u32 {
     if player.points < body.cost {
         return note::TOO_POOR;
     }
-    // Only upright, and with room for the new body. Its own old body does not count.
+    // Nobody changes in the middle of a fight.
+    if world.get::<people::Fought>(who).is_some_and(|fought| world.tick < fought.tick + CALM) {
+        return note::HURT;
+    }
+    // Only on a floor, and with room for the new body. Its own old body does not count.
     let size = Vec3::new(body.legs.radius * 2.0, body.legs.height, body.legs.radius * 2.0);
     let old = world.remove::<das_physics::Collider>(who);
     world.refresh::<das_physics::Space>();
-    let fits = spot.turn.up().y > 0.9 && crate::fits(world, spot.at, spot.turn, size);
+    let free = free_near(world, &spot, size);
     if let Some(old) = old {
         world.insert(who, old);
     }
-    if !fits {
+    let Some(at) = free.filter(|_| world.get_or_default::<Walker>(who).surface.y > 0.7) else {
         return note::NOT_HERE;
+    };
+    if let Some(mut spot) = world.get_mut::<Spot>(who) {
+        spot.at = at;
     }
     if let Some(mut slot) = world.get_mut::<Player>(who) {
         slot.points -= body.cost;

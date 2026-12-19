@@ -410,7 +410,12 @@ impl<G: Game> Session<G> {
             if let Some(before) = self.before.filter(|before| entity == self.me && before.place == spot.place)
             {
                 shown.at = before.at.blend(spot.at, part);
-                shown.turn = before.turn.blend(spot.turn, part as f32);
+                // Only which way is up. The view adds what the mouse did since the last tick, so left and right must be
+                // where that tick left them, or the view would fall back with every tick.
+                let tilt = Quat::between(spot.turn.up(), before.turn.up()).blend(Quat::NONE, part as f32);
+                shown.turn = (tilt * spot.turn).normalized();
+                #[cfg(fault = "the_view_falls_back")]
+                (shown.turn = before.turn.blend(spot.turn, part as f32));
             }
             return Some(self.with_slip(entity, shown));
         }

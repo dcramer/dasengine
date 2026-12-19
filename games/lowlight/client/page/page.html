@@ -14,6 +14,9 @@
   [data-mark="mode"][data-is="plays"] .only-play { display: block; }
   [data-mark="mode"][data-is="oversees"] .only-map { display: block; }
 
+  .warns { color: var(--warn); }
+  .board [data-is="bot"] { opacity: .6; } .board [data-is="bot"] span:first-child::after { content: " \00b7 bot"; font-size: .8em; }
+  .waits b { font-weight: 600; }
   .life { position: absolute; left: 32px; bottom: 28px; width: 220px; }
   .life .row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
   .life [data-is="low"] { color: var(--warn); }
@@ -150,12 +153,12 @@
   .captions [data-is="left"]::before { content: "\2190\a0"; } .captions [data-is="right"]::after { content: "\a0\2192"; }
 </style>
 <div class="ll" data-mark="mode"><div data-mark="side" hidden></div>
+  <div class="points" data-list="pins"><template><div data-field-mark="2" data-field-style="left:0;top:1"><b data-field="4"></b><span data-field="3"></span></div></template></div>
   <div class="only-play">
     <div class="sight" data-mark="sight" data-style="--gap:spread"><i></i><i></i><i></i><i></i></div>
     <div class="hit" data-show="hit"></div>
     <div class="hit killed" data-show="killed"></div>
     <div class="blows" data-list="blows"><template><div data-field-style="--turn:0;--left:1"></div></template></div>
-    <div class="points" data-list="pins"><template><div data-field-mark="2" data-field-style="left:0;top:1"><b data-field="4"></b><span data-field="3"></span></div></template></div>
     <div class="target" data-show="target">
       <div data-text="target"></div>
       <div class="bar" data-style="--part:target-part"><i></i></div>
@@ -215,7 +218,7 @@
     <div class="note" style="bottom: 128px" data-show="mode=oversees">Draw a box around people and right-click to send them. With nobody picked, a right-click calls everyone. <kbd data-text="key ahead"></kbd><kbd data-text="key left"></kbd><kbd data-text="key back"></kbd><kbd data-text="key right"></kbd> move, the wheel zooms, <kbd data-text="key seat"></kbd> leaves the seat.</div>
   </div>
 
-  <div class="waits" data-show="mode=waits"><div data-show="back">You return in <span data-text="back"></span></div></div>
+  <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
 
   <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p></div>
 
@@ -246,8 +249,9 @@
     <p class="sub">Two sides fight over a mining station under the ice.</p>
     <div class="sides">
       <button data-do="side 1" class="wardens"><b>Wardens</b><small>People with guns and lamps. They build machines, and need power.</small></button>
-      <button data-do="side 2" class="brood"><b>Brood</b><small>Claws, speed and walls to run on. They see warmth in the dark, and grow.</small></button>
+      <button data-do="side 2" class="brood"><b>Brood</b><small>Claws, speed and walls to climb. They see warmth in the dark, and grow.</small></button>
     </div>
+    <p class="warns" data-show="sure" data-text="sure"></p>
     <div class="acts"><button class="first" data-do="play">Play</button><button data-do="invite" data-show="invitation">Invite friends</button></div>
     <details><summary>Keys</summary>
       <div class="keys" data-list="keys"><template><button data-field-do="2" data-field-mark="3"><span data-field="0"></span><kbd data-field="1"></kbd></button></template></div>
@@ -256,6 +260,8 @@
     <details><summary>Settings</summary>
       <div class="settings">
         <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
+        <label for="invert">Mouse up looks down</label><input id="invert" type="checkbox" data-keep="invert">
+        <label for="wide">Field of view</label><input id="wide" type="range" min="70" max="120" step="1" value="101" data-keep="wide">
         <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
         <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.02" value="0.6" data-keep="music">
         <label data-show="languages">Language</label><div class="tongues" data-show="languages" data-list="languages"><template><button data-field-do="2" data-field-mark="3" translate="no" data-field="1"></button></template></div>

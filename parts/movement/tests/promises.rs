@@ -96,7 +96,10 @@ const AHEAD: Wish = Wish {
     jump: false,
     run: false,
     crouch: false,
+    climb: false,
 };
+
+const CLIMB: Wish = Wish { climb: true, ..AHEAD };
 const STAY: Wish = Wish { ahead: 0.0, ..AHEAD };
 
 #[test]
@@ -220,67 +223,107 @@ fn hall() -> Scene {
     scene
 }
 
+/// Turns around on the spot.
+fn turn_back(scene: &mut Scene, who: Entity) {
+    scene.step(who, Wish { look_left: std::f32::consts::PI - 0.001, climb: true, ..STAY });
+}
+
 #[test]
-fn a_climber_goes_up_the_wall_across_the_ceiling_and_back() {
+fn nobody_climbs_a_wall_who_does_not_ask_to() {
+    let mut scene = hall();
+    let who = scene.climber(Vec3::ZERO);
+    scene.go(who, AHEAD, 2.0);
+    assert!(scene.at(who).y < 0.05 && scene.at(who).z < -4.0, "{:?}", scene.at(who));
+    // Then it does, and falls when it stops asking.
+    scene.go(who, CLIMB, 0.7);
+    assert!(scene.at(who).y > 2.0, "{:?}", scene.at(who));
+    scene.go(who, STAY, 1.5);
+    assert!(scene.at(who).y < 0.05, "{:?}", scene.at(who));
+}
+
+#[test]
+fn a_climber_goes_up_the_wall_and_across_the_ceiling_and_its_view_stays_upright() {
     let mut scene = hall();
     let who = scene.climber(Vec3::ZERO);
     let start = scene.turn(who);
-    let mut seen = Vec::new();
-    // All the way round: floor, wall, ceiling, wall, floor. Each stretch is about 5 or 10 m.
-    while seen.len() < 5 {
-        scene.step(who, AHEAD);
-        assert!(scene.world.tick < 800, "{seen:?}");
-        assert_eq!(scene.walker(who).air_time, 0.0, "it never falls: {:?}", scene.at(who));
-        let up = scene.turn(who).up();
-        let side = [(Vec3::Y, 'f'), (Vec3::Z, 'n'), (-Vec3::Y, 'c'), (-Vec3::Z, 's')];
-        if let Some((_, name)) = side.iter().find(|(way, _)| way.dot(up) > 0.999)
-            && seen.last() != Some(name)
-        {
-            seen.push(*name);
-        }
+    scene.go(who, CLIMB, 3.0);
+    // In the corner under the ceiling it waits.
+    assert!(scene.at(who).y > 3.9 && scene.at(who).z < -4.4, "{:?}", scene.at(who));
+    let waits = scene.at(who);
+    scene.go(who, CLIMB, 0.5);
+    assert!(scene.at(who).distance(waits) < 0.02, "it trembles: {:?}", scene.at(who));
+    assert!(scene.turn(who).angle_to(start) < 0.01, "the wall turned its view: {:?}", scene.turn(who));
+    // It looks up and back into the room, and goes there along the ceiling.
+    turn_back(&mut scene, who);
+    scene.go(who, Wish { look_up: 0.1, climb: true, ..STAY }, 0.2);
+    scene.go(who, CLIMB, 0.6);
+    let walker = scene.walker(who);
+    assert!(walker.surface.y < -0.99 && scene.at(who).z > -3.5, "{:?} {walker:?}", scene.at(who));
+    assert!((walker.velocity.length() - 4.5).abs() < 0.05, "{walker:?}");
+    assert!(scene.turn(who).up().y > 0.999);
+    scene.go(who, STAY, 1.5);
+    assert!(scene.at(who).y < 0.05, "{:?}", scene.at(who));
+}
+
+#[test]
+fn a_climber_goes_where_it_looks_along_a_wall() {
+    let mut scene = hall();
+    let who = scene.climber(Vec3::ZERO);
+    while scene.at(who).y < 2.0 {
+        scene.step(who, CLIMB);
     }
-    assert_eq!(seen.iter().collect::<String>(), "fncsf");
-    assert!(scene.turn(who).angle_to(start) < 0.05, "it comes back facing the same way");
-    assert!((scene.walker(who).velocity.length() - 4.5).abs() < 0.05);
-    // Letting go on the ceiling makes it fall, and turn over in the air.
-    while scene.turn(who).up().y > -0.999 {
-        scene.step(who, AHEAD);
-    }
-    scene.go(who, Wish { crouch: true, ..STAY }, 1.5);
-    assert!(scene.at(who).y < 0.05 && scene.turn(who).up().y > 0.999, "{:?}", scene.at(who));
+    scene.go(who, Wish { climb: true, ..STAY }, 0.3);
+    let high = scene.at(who).y;
+    // The wall is at -Z. It looks to the right along it, and then down at it.
+    scene.step(who, Wish { look_left: -1.571, climb: true, ..STAY });
+    scene.go(who, CLIMB, 0.6);
+    assert!(scene.at(who).x > 1.8 && (scene.at(who).y - high).abs() < 0.15, "{:?}", scene.at(who));
+    scene.step(who, Wish { look_left: 1.571, look_up: -1.3, climb: true, ..STAY });
+    scene.go(who, CLIMB, 0.3);
+    assert!(scene.at(who).y < high - 0.8, "{:?}", scene.at(who));
 }
 
 #[test]
 fn a_climber_goes_around_outer_edges() {
     let mut scene = Scene::flat();
-    // A block in the air. It must go around all of it without falling off.
+    // A block in the air. It must go down its side and underneath without falling off.
     scene.block(Vec3::new(0.0, 10.0, 0.0), Vec3::new(6.0, 3.0, 3.0));
     let who = scene.climber(Vec3::new(0.0, 11.55, 0.0));
-    scene.go(who, STAY, 0.2);
-    let mut lowest = f32::MAX;
-    for _ in 0..240 {
-        scene.step(who, AHEAD);
-        lowest = lowest.min(scene.at(who).y);
-        assert!(scene.at(who).y > 8.0, "it fell: {:?} {:?}", scene.at(who), scene.walker(who));
+    scene.go(who, Wish { climb: true, ..STAY }, 0.2);
+    scene.go(who, CLIMB, 1.6);
+    assert!((7.5..9.0).contains(&scene.at(who).y), "it should wait at the lower edge: {:?}", scene.at(who));
+    turn_back(&mut scene, who);
+    scene.go(who, Wish { look_up: -0.1, climb: true, ..STAY }, 0.1);
+    let mut under = false;
+    for _ in 0..90 {
+        scene.step(who, CLIMB);
+        under |= scene.walker(who).surface.y < -0.99 && scene.at(who).z.abs() < 0.5;
+        assert!(scene.at(who).y > 7.0, "it fell: {:?} {:?}", scene.at(who), scene.walker(who));
     }
-    assert!(lowest < 8.6, "it went underneath: {lowest}");
+    assert!(under, "it never went underneath: {:?}", scene.at(who));
 }
 
 #[test]
-fn a_climber_leaps_from_a_wall() {
+fn a_climber_leaps_from_a_wall_and_hopping_does_not_make_it_faster() {
     let mut scene = hall();
     let who = scene.climber(Vec3::ZERO);
     while scene.at(who).y < 2.5 {
-        scene.step(who, AHEAD);
+        scene.step(who, CLIMB);
     }
-    // On the wall at -Z, facing up. It looks back into the room, and leaps.
-    scene.go(who, Wish { look_up: 0.1, ..STAY }, 0.2);
-    scene.step(who, Wish { jump: true, ..STAY });
+    // On the wall at -Z. It looks back into the room, and leaps.
+    turn_back(&mut scene, who);
+    scene.step(who, Wish { jump: true, climb: true, ..STAY });
     assert!(scene.walker(who).velocity.z > 2.0, "{:?}", scene.walker(who));
     scene.go(who, STAY, 0.3);
     assert!(scene.at(who).z > -4.0, "{:?}", scene.at(who));
-    scene.go(who, STAY, 2.0);
-    assert_eq!(scene.walker(who).air_time, 0.0);
+    let mut scene = Scene::flat();
+    let who = scene.climber(Vec3::ZERO);
+    let mut fastest = 0.0_f32;
+    for _ in 0..900 {
+        scene.step(who, Wish { jump: true, ..CLIMB });
+        fastest = fastest.max(scene.walker(who).velocity.along_plane(Vec3::Y).length());
+    }
+    assert!(fastest < 4.5 * 1.45, "{fastest} m/s after many hops");
 }
 
 #[test]
@@ -470,6 +513,7 @@ fn random_wish(random: &mut Random) -> Wish {
         jump: random.chance(0.05),
         run: random.chance(0.5),
         crouch: random.chance(0.05),
+        climb: false,
     }
 }
 
@@ -503,7 +547,8 @@ fn random_wishes_never_leave_the_room() {
             if tick % 7 == 0 {
                 wish = random_wish(&mut random);
             }
-            scene.step(who, wish);
+            // Now and then it lets go.
+            scene.step(who, Wish { climb: tick % 210 > 60, ..wish });
             let (spot, walker) = (*scene.world.get::<Spot>(who).unwrap(), scene.walker(who));
             assert!(spot.at.is_finite() && walker.velocity.is_finite(), "seed {seed}, tick {tick}");
             let height = legs.height_at(walker.crouch);

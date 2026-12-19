@@ -84,6 +84,8 @@ impl Rules for LowlightRules {
         das_sight::register(world);
         world.register::<bots::Bot>();
         world.register::<people::Came>();
+        world.register::<people::Fought>();
+        world.register::<people::Seated>();
         arm_all(world);
         world.spawn((Match::default(), Settings::default(), Everywhere {}));
         for side in [WARDENS, BROOD] {

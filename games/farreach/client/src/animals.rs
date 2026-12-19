@@ -43,7 +43,7 @@ impl Animals {
         let mut hunter = load(include_str!("../models/hunter.model"), "hunter")?;
         // It is smaller, so its steps are shorter and quicker.
         hunter.1.gait.stride = [0.95, 4.2];
-        (hunter.1.gait.lift, hunter.1.gait.reach) = (0.10, 0.62);
+        (hunter.1.gait.lift, hunter.1.gait.reach) = ([0.06, 0.12], 0.62);
         let kinds = [grazer, hunter];
         let random = Random::new(8);
         let wrong = |problem| format!("models/flyer.model: {problem}");
