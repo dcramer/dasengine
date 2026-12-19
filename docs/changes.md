@@ -11,6 +11,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 - The browser's memory grows in large steps. Nothing to do. It took 10 ms each time and happened several times in one picture.
 - `das_asset::Arriving::more_sealed` gives the parts of a file as `Sealed`, still as small as in the file. `Sealed::open` unpacks one, and `more` works as before. `das_render::Pack` unpacks only what a game asks for, so a damaged part is reported when it is needed.
+- `Models::pack` gives the same file to whoever asks for it again. It loaded the file once for each call, and kept all of them.
+- `cargo das hear` and `heard` also find a thin high tone that never stops, such as a small piece of steel in a loop.
 - `cargo das browser` fails if a thread of the page crashed, and says with what.
 - `cargo das browser` has new steps: `film` for motion, `watch` and `watched` for how the view feels, `listen` and `heard` for the whole mix of sounds. See the skill see-it-running.
 - `Rules::MOST_PLAYERS` is 250 if a game does not say otherwise, and was 500. The engine is tested with 250 players in one world. A game that wants more sets it and measures.

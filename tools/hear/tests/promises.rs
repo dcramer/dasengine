@@ -132,3 +132,28 @@ fn a_film_shows_its_pictures_in_order() {
     assert!(hear(&words).unwrap_err().contains("not as large"));
     assert!(hear(&words[..2]).unwrap_err().contains("which pictures"));
 }
+
+/// The bearing of a turning stand whistled for as long as somebody was in the hall, and only a picture showed it.
+#[test]
+fn a_whistle_that_never_stops_is_found_and_a_bird_is_none() {
+    let mut seed = 9;
+    let mut dice = || {
+        seed = das_math::mixed(seed, 5);
+        (seed >> 40) as f32 / (1_u64 << 23) as f32 - 1.0
+    };
+    let hiss: Vec<f32> = (0..48_000 * 3).map(|_| dice() * 0.02).collect();
+    let with = |until: usize| -> Vec<f32> {
+        let tone = |i: usize| {
+            if i < until {
+                das_math::sin(i as f32 * 4649.0 / 48_000.0 * std::f32::consts::TAU % std::f32::consts::TAU)
+            } else {
+                0.0
+            }
+        };
+        hiss.iter().enumerate().map(|(i, s)| s + tone(i) * 0.01).collect()
+    };
+    let find = |sound: Vec<f32>| Heard::of(&sound, &sound, 48_000).whistle;
+    assert!(find(with(48_000 * 3)).is_some_and(|pitch| (pitch - 4649.0).abs() < 100.0));
+    assert_eq!(find(with(48_000)), None);
+    assert_eq!(find(hiss.clone()), None);
+}

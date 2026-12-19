@@ -24,6 +24,8 @@ pub struct Heard {
     pub right: f32,
     /// How the power is spread: below 200 hertz, up to 2,000, up to 6,000, and above.
     pub parts: [f32; 4],
+    /// The pitch of a thin high tone that never stops, if there is one.
+    pub whistle: Option<f32>,
     both: Vec<f32>,
 }
 
@@ -146,13 +148,27 @@ impl Heard {
         parts.sort_by(f64::total_cmp);
         let at = |part: f32| parts.get((parts.len().max(1) as f32 * part) as usize).copied().unwrap_or(0.0);
         let mut spread = [0.0_f32; 4];
+        let mut stands_out = vec![0_usize; PART];
+        let whole = both.len() / PART;
         for part in both.chunks(PART) {
-            for (i, strong) in pitches(part).into_iter().enumerate() {
+            let strong = pitches(part);
+            if part.len() == PART {
+                thin_tones(&strong, rate).into_iter().for_each(|i| {
+                    // It may lie between two pitches, and be now in this and now in that.
+                    stands_out[i - 1..=i + 1].iter_mut().for_each(|times| *times += 1);
+                });
+            }
+            for (i, strong) in strong.into_iter().enumerate() {
                 let pitch = i as f32 * rate as f32 / PART as f32;
                 spread[[200.0, 2000.0, 6000.0].iter().filter(|end| pitch >= **end).count()] +=
                     strong * strong;
             }
         }
+        // A bird or a bell stops. What is there nearly all the time is a fault, or gets on people's nerves like one.
+        let whistle = (whole >= 10)
+            .then(|| stands_out.iter().position(|times| *times * 10 >= whole * 9))
+            .flatten()
+            .map(|i| (i + 1) as f32 * rate as f32 / PART as f32);
         let all: f32 = spread.iter().sum::<f32>().max(1e-12);
         let most = left.iter().chain(right).fold(0.0_f32, |most, s| most.max(s.abs()));
         let top = both.iter().filter(|s| s.abs() > 0.97).count();
@@ -166,6 +182,7 @@ impl Heard {
             gaps: gaps(left, right, rate as usize / 500),
             right: decibels(power(right)) - decibels(power(left)),
             parts: spread.map(|part| part / all),
+            whistle,
             both,
         }
     }
@@ -203,9 +220,36 @@ impl Heard {
             self.parts[0] > 0.9,
             "nearly all of it is below 200 Hz, and small loudspeakers play none of that".to_owned(),
         );
+        if let Some(pitch) = self.whistle {
+            say(
+                true,
+                format!(
+                    "a thin tone near {pitch:.0} Hz never stops. Look for a loop with something small and hard in it"
+                ),
+            );
+        }
         say(self.parts[3] > 0.4, "much of it is above 6,000 Hz, which hisses and tires".to_owned());
         all
     }
+}
+
+/// Where, above 2,000 hertz, one pitch is 5 times as strong as those around it.
+fn thin_tones(strong: &[f32], rate: u32) -> Vec<usize> {
+    let first = (2000.0 / rate as f32 * PART as f32) as usize;
+    let most = strong.iter().copied().fold(0.0, f32::max);
+    (first.max(12)..strong.len().saturating_sub(12))
+        .filter(|i| {
+            let own = strong[*i];
+            // Nobody hears what is 60 decibels below the rest.
+            if own < most * 0.001 || strong[i - 2..=i + 2].iter().any(|other| *other > own) {
+                return false;
+            }
+            let mut near: Vec<f32> =
+                strong[i - 12..i - 3].iter().chain(&strong[i + 4..i + 12]).copied().collect();
+            near.sort_by(f32::total_cmp);
+            own > near[near.len() / 2] * 5.0
+        })
+        .collect()
 }
 
 /// How often there is nothing at all for so many samples, with sound before and after it.

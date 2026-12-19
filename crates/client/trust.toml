@@ -12,7 +12,7 @@ repeatable = ["a_turning_room_needs_no_more_corrections_than_a_still_one", "what
 correct = ["turning_is_even_on_a_screen_that_is_faster_than_the_server", "news_about_us_does_not_wait_for_the_picture_of_others", "in_a_battle_the_loudest_are_heard_and_never_too_many", "a_server_that_stands_still_is_waited_for", "a_model_wears_a_shape_and_its_bones_go_along", "texts_are_said_in_another_language", "a_browser_gets_the_nearest_language", "a_key_the_player_chose_does_only_that", "an_action_lasts_as_long_as_any_of_its_keys", "a_wrong_guess_about_a_door_is_smooth", "a_correction_goes_along_through_a_door", "nobody_plays_before_they_are_surely_old_enough", "the_pace_is_that_of_the_screen", "what_is_missing_goes_first_and_nobody_waits_forever", "others_move_smoothly_on_an_uneven_connection", "everyone_agrees_about_the_past"]
 survives_bad_input = ["a_loose_stick_does_nothing_and_a_full_one_everything", "the_next_visit_has_the_same_keys", "going_back_in_time_does_not_confuse_the_browser", "an_old_page_is_told_to_reload"]
 explains_itself = ["mistakes_in_a_list_of_actions_are_explained", "an_old_page_is_told_to_reload"]
-budget = ["work_fits_into_what_a_picture_leaves_over", "memory_seldom_grows_and_not_by_much_too_much"]
+budget = ["work_fits_into_what_a_picture_leaves_over", "memory_seldom_grows_and_not_by_much_too_much", "a_file_is_loaded_once_however_often_it_is_asked_for"]
 bends = []
 private_inside = ["compiler"]
 

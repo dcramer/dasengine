@@ -115,7 +115,13 @@ impl<'a> Models<'a> {
 
     /// A file of imported models, which `cargo das import` made: `client/assets/NAME.pack` of the game. It arrives bit
     /// by bit while the game is already running, so ask it again for its shapes when its version changes.
+    /// Whoever asks for the same file again gets the same one, which is loaded once.
     pub fn pack(&mut self, name: &str) -> Pack {
+        let known =
+            self.packs.iter().find(|(known, _)| known == name && !cfg!(fault = "every_wish_loads_again"));
+        if let Some((_, pack)) = known {
+            return pack.clone();
+        }
         let pack = Pack::default();
         self.packs.push((name.to_owned(), pack.clone()));
         pack
@@ -131,5 +137,22 @@ impl<'a> Models<'a> {
         let id = (self.load)(&packed);
         self.even.push((id, packed));
         id
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A hall of 17 exhibits asked for each of its files up to three times, and loaded them as often.
+    #[test]
+    fn a_file_is_loaded_once_however_often_it_is_asked_for() {
+        let mut load = |_: &Packed| MeshId(0);
+        let mut models = Models::finished(&mut load);
+        for name in ["people", "brood", "people", "brood", "people"] {
+            models.pack(name);
+        }
+        let names: Vec<&str> = models.packs.iter().map(|(name, _)| name.as_str()).collect();
+        assert_eq!(names, ["people", "brood"]);
     }
 }
