@@ -637,6 +637,7 @@ impl LowlightView {
             velocity: eye.turn.inverse().turn(walker.velocity),
             on_ground: stands,
             runs: speed > legs.walk * 1.12 && legs.run > legs.walk,
+            aims: arms.aims,
         };
         self.hands.advance(weapon, &moves, seconds);
         if let Some(kit) = &self.kit {

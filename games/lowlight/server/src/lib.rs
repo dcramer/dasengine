@@ -6,6 +6,7 @@ pub mod fair;
 mod orders;
 mod people;
 mod sight;
+mod studies;
 
 use das_combat::{Died, Hurt, Side, Weapon};
 use das_entity::{Entity, World, component};
@@ -169,6 +170,7 @@ impl Rules for LowlightRules {
         }
         people::come_back(world);
         builds::earn(world, seconds);
+        studies::advance(world);
         bots::oversee(world);
         referee(world);
         people::fill_up(world);
@@ -254,6 +256,9 @@ fn judge(world: &mut World) {
     let late = world.tick.saturating_sub(game.wears_from) as f32 / (3.0 * 3600.0);
     let worn = 1.0 + late + late * late;
     for mut hurt in world.hear::<Hurt>() {
+        if hurt.amount > 0.0 {
+            hurt.amount *= studies::harm(world, hurt.by);
+        }
         let building = world.get::<Building>(hurt.who).copied();
         if let Some(building) = building {
             if hurt.amount < 0.0 && building.done < 1.0 {

@@ -1,4 +1,4 @@
-use crate::{Aim, Arms, Fired, hits::Shot, weapon};
+use crate::{Aim, Arms, Fired, Weapon, hits::Shot, weapon};
 use das_entity::{Entity, World};
 use das_math::Vec3;
 use das_movement::{Legs, Walker, eyes};
@@ -17,6 +17,8 @@ pub struct Trigger {
     pub choose: u32,
     /// The tick of the picture that the player saw when they fired. 0 if unknown.
     pub seen: f64,
+    /// Look along the weapon. See [`Arms::aims`].
+    pub aim: bool,
 }
 
 /// Lets someone use their weapons for one tick. Runs on both sides, so a shot is seen and heard at once by the
@@ -34,6 +36,9 @@ pub fn operate(world: &mut World, who: Entity, trigger: &Trigger, seconds: f32) 
             (arms.slot, arms.reloading, arms.wait) = (slot, 0.0, next.ready);
         }
     }
+    // A new weapon has to be up first, and then `wait` is longer than between two shots.
+    let steady = |arms: &Arms, weapon: &Weapon| arms.reloading == 0.0 && arms.wait <= weapon.every;
+    arms.aims = trigger.aim && weapon(world, arms.in_hand()).is_some_and(|weapon| steady(&arms, &weapon));
     if let Some(weapon) = weapon(world, arms.in_hand()) {
         if arms.reloading > 0.0 {
             arms.reloading -= seconds;
@@ -87,7 +92,7 @@ fn fire(world: &mut World, who: Entity, arms: &Arms, seen: f64, lunge: f32) {
         walker.velocity = eye.turn.forward() * lunge + away * (lunge * 0.2);
         (walker.surface, walker.letting_go, walker.air_time) = (Vec3::ZERO, 0.25, 0.2);
     }
-    let (weapon, uses) = (arms.in_hand(), arms.uses);
-    announce(world, eye, HEARD, who, Fired { who, turn: eye.turn, weapon, uses });
-    world.tell(Shot { who, eye, weapon, uses, seen });
+    let (weapon, uses, aimed) = (arms.in_hand(), arms.uses, arms.aims);
+    announce(world, eye, HEARD, who, Fired { who, turn: eye.turn, weapon, uses, aimed, ..Fired::default() });
+    world.tell(Shot { who, eye, weapon, uses, seen, aimed });
 }

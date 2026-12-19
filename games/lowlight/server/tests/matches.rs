@@ -11,7 +11,7 @@ use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
-    BROOD, Building, Lowlight, Match, Order, Player, Score, WARDENS, kinds, map, order, stage,
+    BROOD, Building, Lowlight, Match, Order, Player, Score, Team, WARDENS, kinds, map, order, stage,
 };
 use std::time::Instant;
 
@@ -124,6 +124,37 @@ fn check(world: &World) {
         );
         assert!(map::room_at(x as f32, z as f32) > 0, "{player:?} is in the rock: {spot:?}");
     }
+}
+
+#[test]
+fn a_side_learns_and_is_stronger() {
+    let mut world = station(3);
+    (0..5).for_each(|_| step(&mut world));
+    let who = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == WARDENS).unwrap().0;
+    let entity = team(&world, WARDENS).unwrap().0;
+    world.get_mut::<Team>(entity).unwrap().ore = 60.0;
+    let ask = |world: &mut World, number: u32| {
+        let order = order::STUDY + number;
+        world.tell(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO });
+        step(world);
+    };
+    ask(&mut world, 1);
+    assert_eq!(world.get::<Team>(entity).unwrap().study, 0, "only an overseer begins it");
+    world.get_mut::<Player>(who).unwrap().oversees = true;
+    ask(&mut world, 3);
+    assert_eq!(world.get::<Team>(entity).unwrap().study, 0, "something else comes first");
+    ask(&mut world, 1);
+    let now = *world.get::<Team>(entity).unwrap();
+    assert!(now.study == 1 && now.ore < 40.0, "{now:?}");
+    ask(&mut world, 2);
+    assert_eq!(world.get::<Team>(entity).unwrap().study, 1, "one at a time");
+    world.get_mut::<Team>(entity).unwrap().studied = 44.0;
+    (0..61).for_each(|_| step(&mut world));
+    let now = *world.get::<Team>(entity).unwrap();
+    assert!(now.knows(1) && now.may_study().any(|number| number == 3), "{now:?}");
+    let bodies = world.view::<(&Health, &Player, &Side)>().filter(|(_, (.., side))| side.number == WARDENS);
+    let armour: Vec<f32> = bodies.map(|(_, (health, ..))| health.most_armour).collect();
+    assert!(!armour.is_empty() && armour.iter().all(|most| *most == 60.0), "{armour:?}");
 }
 
 #[test]

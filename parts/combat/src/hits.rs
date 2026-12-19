@@ -20,6 +20,7 @@ pub(crate) struct Shot {
     pub weapon: u32,
     pub uses: u32,
     pub seen: f64,
+    pub aimed: bool,
 }
 
 /// Someone who can be hit, as they are now.
@@ -140,7 +141,8 @@ fn scattered(shot: &Shot, weapon: &Weapon, pellet: u32) -> Vec3 {
     }
     let mut random = Random::for_each_of(u64::from(shot.uses), shot.who.to_bits(), u64::from(pellet));
     let (far, around) = (random.unit().sqrt(), random.between(0.0, std::f32::consts::TAU));
-    let off = das_math::tan(weapon.spread.to_radians()) * far;
+    let left = if shot.aimed && !cfg!(fault = "aiming_changes_nothing") { weapon.aimed } else { 1.0 };
+    let off = das_math::tan((weapon.spread * left).to_radians()) * far;
     let ahead = Vec3::new(cos(around) * off, sin(around) * off, -1.0);
     shot.eye.turn.turn(ahead).direction_or(-Vec3::Z)
 }
@@ -297,7 +299,8 @@ fn fly(world: &mut World, space: &Space, targets: &[Target], seconds: f32) {
             projectile.velocity += gravity_at(world, spot.place, spot.at) * (weapon.falls * seconds);
         }
         let way = projectile.velocity * seconds;
-        let shot = Shot { who: projectile.by, eye: spot, weapon: weapon.number, uses: 0, seen: 0.0 };
+        let shot =
+            Shot { who: projectile.by, eye: spot, weapon: weapon.number, uses: 0, seen: 0.0, aimed: false };
         let hit = strike(world, space, targets, &shot, &weapon, way, (side, f64::from(world.tick)));
         projectile.left -= seconds;
         projectile.flown += way.length();
@@ -357,7 +360,7 @@ pub fn apply(world: &mut World) {
 pub fn path_of(weapon: &Weapon, fired: &Fired, pellet: u32) -> Vec3 {
     let eye = Spot { at: DVec3::ZERO, turn: fired.turn, place: Entity::NONE };
     scattered(
-        &Shot { who: fired.who, eye, weapon: fired.weapon, uses: fired.uses, seen: 0.0 },
+        &Shot { who: fired.who, eye, weapon: fired.weapon, uses: fired.uses, seen: 0.0, aimed: fired.aimed },
         weapon,
         pellet,
     )

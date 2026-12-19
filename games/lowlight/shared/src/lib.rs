@@ -2,6 +2,7 @@
 
 pub mod kinds;
 pub mod map;
+pub mod studies;
 
 use das_calls::Phrases;
 use das_combat::{Trigger, operate};
@@ -109,7 +110,11 @@ component! {
         /// Where its overseer wants everyone, if `calls_until` has not passed.
         rally: DVec3 = DVec3::ZERO,
         calls_until: u32 = 0,
-        spare: u32 = 0,
+        /// One bit for each of [`studies::STUDIES`] that it has learned.
+        knows: u32 = 0,
+        /// What it learns now, or 0, and for how many seconds already.
+        study: u32 = 0,
+        studied: f32 = 0.0,
     }
 
     pub struct Match: nearby {
@@ -153,6 +158,8 @@ pub mod button {
     pub const RELOAD: u32 = 16;
     /// The body's own second ability, such as a leap.
     pub const SECOND: u32 = 32;
+    /// Look along the weapon.
+    pub const AIM: u32 = 64;
 }
 
 pub mod stage {
@@ -175,6 +182,8 @@ pub mod order {
     pub const PLACE: u32 = 300;
     /// Plus the number of a call. See [`PHRASES`](super::PHRASES).
     pub const CALL: u32 = 400;
+    /// Plus the number of a study. See [`studies`](super::studies).
+    pub const STUDY: u32 = 500;
     /// Do not hear the calls of `target` any more, or hear them again.
     pub const MUTE: u32 = 4;
 }
@@ -185,6 +194,8 @@ pub mod note {
     pub const TAKEN: u32 = 3;
     pub const DONE: u32 = 4;
     pub const HIT: u32 = 5;
+    /// The own side has learned something.
+    pub const LEARNED: u32 = 6;
 }
 
 /// A player asked for something. Told within a tick.
@@ -251,13 +262,15 @@ impl Game for Lowlight {
 
 fn wish_of(input: &Input) -> Wish {
     let pressed = |button| input.buttons & button != 0;
+    // Whoever aims walks slowly.
+    let part = if pressed(button::AIM) { 0.5 } else { 1.0 };
     Wish {
-        right: input.right,
-        ahead: input.ahead,
+        right: input.right * part,
+        ahead: input.ahead * part,
         look_left: input.look_left,
         look_up: input.look_up,
         jump: pressed(button::JUMP),
-        run: pressed(button::RUN),
+        run: pressed(button::RUN) && !pressed(button::AIM),
         crouch: pressed(button::CROUCH),
         ..Wish::default()
     }
@@ -271,6 +284,7 @@ fn trigger_of(input: &Input) -> Trigger {
         reload: pressed(button::RELOAD),
         choose: if second { 2 } else { input.choose },
         seen: input.seen,
+        aim: pressed(button::AIM),
     }
 }
 

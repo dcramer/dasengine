@@ -11,6 +11,7 @@ use das_place::Spot;
 use lowlight_shared::{
     BROOD, Building, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Team, WARDENS, Well, kinds, map,
     note, order, side_of, stage,
+    studies::{self, Study},
 };
 
 const TICKS: u32 = 60;
@@ -77,6 +78,8 @@ pub struct Screen {
     lit: bool,
     kills: Vec<Line>,
     note: (String, f32),
+    /// What the side has learned a moment ago, and for how many seconds that is still told.
+    learned: Option<(&'static Study, f32)>,
     /// Where the last blows came from, in the station.
     blows: Vec<(DVec3, f32)>,
     match_number: u32,
@@ -141,16 +144,24 @@ impl Screen {
     }
 
     pub fn note(&mut self, note: &Note) {
+        if note.what == note::LEARNED {
+            let study = studies::study(note.about - order::STUDY);
+            self.learned = study.map(|study| (study, 6.0));
+            return;
+        }
         let words = match (note.what, note.about) {
             (note::DONE, order::OVERSEE) => "",
             (note::DONE, order::RALLY) => "Everyone is called there",
+            (note::DONE, about) if about > order::STUDY => "Your side is learning it",
             (note::DONE, about) if about > order::PLACE => "Placed",
             (note::DONE, _) => "Done",
             (note::TOO_POOR, about) if about > order::PLACE => "Not enough ore",
             (note::TOO_POOR, _) => "Not enough points",
             (note::TAKEN, order::OVERSEE) => "Someone else has the seat",
+            (note::TAKEN, about) if about > order::STUDY => "One thing at a time",
             (note::TAKEN, _) => "You already have that",
             (note::NOT_HERE, order::OVERSEE) => "Stand next to your core or heart to take the seat",
+            (note::NOT_HERE, about) if about > order::STUDY => "This needs a supply or a womb that works",
             (note::NOT_HERE, about) if about > order::PLACE => {
                 "Not here. Stay close to your own, and put pumps and roots on wells"
             }
@@ -239,6 +250,12 @@ impl LowlightView {
         page.show("room-new", screen.here < 3.5 && screen.room > 0);
         page.set("power", if screen.lit { "" } else { "No power" });
         screen.note.1 -= seconds;
+        if let Some((_, left)) = &mut screen.learned {
+            *left -= seconds;
+        }
+        screen.learned = screen.learned.filter(|(_, left)| *left > 0.0);
+        page.set("learned", screen.learned.map_or("", |(study, _)| study.name));
+        page.set("learned-about", screen.learned.map_or("", |(study, _)| study.about));
         page.set("note", if screen.note.1 > 0.0 { screen.note.0.clone() } else { String::new() });
         for line in &mut screen.kills {
             line.left -= seconds;
@@ -284,8 +301,18 @@ impl LowlightView {
         page.list("slots", slots.collect::<Vec<_>>());
         // The gap in the middle grows with what the gun scatters.
         let spread = arm.map_or(0.0, |arm| arm.weapon.spread);
-        page.set("spread", format!("{:.0}px", 5.0 + spread * 6.0));
-        page.set("sight", if arm.is_some_and(|arm| arm.weapon.range < 5.0) { "claw" } else { "gun" });
+        page.set("spread", format!("{:.0}px", 5.0 + spread * if arms.aims { 2.0 } else { 6.0 }));
+        let aims = arms.aims && arms.in_hand() == kinds::RIFLE;
+        page.set(
+            "sight",
+            if aims {
+                "none"
+            } else if arm.is_some_and(|arm| arm.weapon.range < 5.0) {
+                "claw"
+            } else {
+                "gun"
+            },
+        );
         page.show("hit", self.before.hit < 0.16);
         page.show("killed", self.before.killed < 0.35);
     }
@@ -309,7 +336,25 @@ impl LowlightView {
                 }),
             );
         }
+        page.set("studies", studies::study(team.study).map_or("", |study| study.name));
+        page.set("studied", format!("{:.2}", team.part()));
         if player.oversees {
+            let free = team.study == 0;
+            page.list(
+                "open-studies",
+                team.may_study().filter(|number| *number != team.study).filter_map(|number| {
+                    let study = studies::study(number)?;
+                    let mark = if free && study.cost <= team.ore { "can" } else { "" };
+                    let (name, about) = (study.name.to_owned(), study.about.to_owned());
+                    Some([
+                        format!("study {number}"),
+                        name,
+                        about,
+                        format!("{:.0}", study.cost),
+                        mark.to_owned(),
+                    ])
+                }),
+            );
             page.list(
                 "plans",
                 plans(side).enumerate().filter_map(|(index, number)| {

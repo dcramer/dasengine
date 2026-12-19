@@ -9,7 +9,7 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{Lowlight, PHRASES, Player, map};
+use lowlight_shared::{Lowlight, PHRASES, Player, map, studies};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Everything that a player can read, in English.
@@ -25,6 +25,9 @@ fn all_texts(page: &Page) -> Vec<String> {
     for source in [include_str!("../src/screen.rs"), kinds] {
         let said = source.split('"').skip(1).step_by(2).filter(|text| text.starts_with(char::is_uppercase));
         texts.extend(said.map(|text| text.replace("{:.0}", "50")));
+    }
+    for study in &studies::STUDIES {
+        texts.extend([study.name, study.about].map(str::to_owned));
     }
     texts
 }

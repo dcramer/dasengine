@@ -55,7 +55,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
     Action { name: "crouch", says: "Crouch", keys: &["KeyC", "ControlLeft", "PadB"] },
     Action { name: "fire", says: "Shoot or bite", keys: &["Mouse0", "RightTrigger"] },
-    Action { name: "second", says: "Leap or charge, for the brood", keys: &["Mouse2", "LeftTrigger"] },
+    Action { name: "second", says: "Aim. Leap or charge, for the brood", keys: &["Mouse2", "LeftTrigger"] },
     Action { name: "reload", says: "Reload", keys: &["KeyR", "PadX"] },
     Action { name: "next", says: "Next weapon", keys: &["KeyQ", "PadY", "RightBumper"] },
     Action { name: "lamp", says: "Lamp", keys: &["KeyF", "PadUp"] },
@@ -182,6 +182,7 @@ impl LowlightView {
             "buy" => wish(order::BUY + number),
             "become" => wish(order::BECOME + number),
             "oversee" => wish(order::OVERSEE),
+            "study" => wish(order::STUDY + number),
             "photo" => self.photo = photo_from(asked),
             "side" if number != side_of(world, me) => wish(order::SWITCH),
             "say" if number == 0 => self.menu = Menu::Say,
@@ -366,7 +367,9 @@ impl View for LowlightView {
             self.choose = next.map_or(0, |next| next + 1);
         }
         let (left, up) = controls.turn();
-        let (left, up) = (left * self.mouse, up * self.mouse);
+        // What is seen larger also turns more slowly.
+        let part = self.mouse * self.hands.narrows();
+        let (left, up) = (left * part, up * part);
         self.left += left;
         self.up += up;
         self.looked = (self.looked.0 + left, self.looked.1 + up);
@@ -406,16 +409,16 @@ impl View for LowlightView {
         if hands_free {
             input.buttons |= controls.buttons(&[("fire", button::FIRE), ("second", button::SECOND)]);
         }
-        // Only the brood has a second ability on the other button.
-        if world.get_or_default::<Player>(me).kind <= kinds::WARDEN {
-            input.buttons &= !button::SECOND;
+        // Only the brood has a second ability on the other button. Wardens aim with it.
+        if world.get_or_default::<Player>(me).kind <= kinds::WARDEN && input.buttons & button::SECOND != 0 {
+            input.buttons = input.buttons & !button::SECOND | button::AIM;
         }
         input
     }
 
     fn camera(&self, session: &Session<Lowlight>, now: f64) -> Option<Camera> {
         let above = oversees(&session.world, session.me);
-        let field_of_view = if above { MAP_FIELD_OF_VIEW } else { FIELD_OF_VIEW };
+        let field_of_view = if above { MAP_FIELD_OF_VIEW } else { FIELD_OF_VIEW * self.hands.narrows() };
         Some(Camera { spot: self.eye(session, now)?, field_of_view })
     }
 

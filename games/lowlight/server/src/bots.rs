@@ -502,6 +502,16 @@ fn command(world: &mut World, side: u32) {
             (team.rally, team.calls_until) = (to, until);
         }
     }
+    // Every other quarter of a minute it saves for something to learn.
+    let next = ours.may_study().nth(random.below(3) as usize).or_else(|| ours.may_study().next());
+    if ours.study == 0
+        && ours.wells >= 2
+        && (world.tick / 900).is_multiple_of(2)
+        && let Some(next) = next
+    {
+        crate::studies::begin(world, side, next);
+        return;
+    }
     // Something next to each pump, but always with enough left for the next well.
     let spare = ours.ore - if free.is_empty() { 0.0 } else { cost(pump) };
     let pumps: Vec<_> = mine(pump).chain([home]).collect();

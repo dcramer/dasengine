@@ -36,7 +36,7 @@
   .sight i:nth-child(3), .sight i:nth-child(4) { width: 7px; height: 2px; top: -1px; }
   .sight i:nth-child(1) { bottom: var(--gap); } .sight i:nth-child(2) { top: var(--gap); }
   .sight i:nth-child(3) { right: var(--gap); } .sight i:nth-child(4) { left: var(--gap); }
-  .sight[data-is="claw"] i { display: none; }
+  .sight[data-is="claw"] i, .sight[data-is="none"] i { display: none; }
   .sight[data-is="claw"]::after { content: ""; position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%; background: #f3f8fb; box-shadow: 0 0 3px #000; }
   .hit { position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px; transform: rotate(45deg);
     background: linear-gradient(#fff, #fff) 50% 0/2px 8px, linear-gradient(#fff, #fff) 50% 100%/2px 8px, linear-gradient(#fff, #fff) 0 50%/8px 2px, linear-gradient(#fff, #fff) 100% 50%/8px 2px; background-repeat: no-repeat; }
@@ -114,6 +114,13 @@
   .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
 
   .plans { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
+  .studies { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); width: 232px; }
+  .studies h3 { margin: 0 0 8px; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; opacity: .7; }
+  .studies > .list { display: grid; gap: 8px; } .studies button { width: 100%; text-align: left; } .studies button small { display: block; font-size: 12px; opacity: .75; }
+  .studies [data-is=""] { opacity: .5; } .studies .cost { float: right; font-weight: 700; color: #ffd98a; }
+  .studies .now { padding: 10px 12px; margin-bottom: 8px; background: #0b1218d9; border-left: 3px solid var(--own); }
+  .learned { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); display: grid; justify-items: center; gap: 2px; padding: 12px 40px; background: linear-gradient(90deg, transparent, #05080bcc 25%, #05080bcc 75%, transparent); text-align: center; }
+  .learned small { opacity: .75; } .learned b { font-size: 26px; font-weight: 600; color: var(--own); }
   .plans > .list { display: flex; gap: 8px; }
   .plans button { width: 148px; } .plans button small { display: block; font-size: 12px; opacity: .75; }
   .plans [data-is="now"] { border-color: var(--own); box-shadow: inset 0 0 0 1px var(--own); } .plans [data-is=""] { opacity: .5; }
@@ -181,8 +188,14 @@
   </div>
   <div class="kills" data-list="kills"><template><div><span data-field="0" data-field-mark="3"></span><span class="with" data-field="1"></span><span data-field="2" data-field-mark="4"></span></div></template></div>
   <div class="note" data-show="note" data-text="note"></div>
+  <div class="learned" data-show="learned"><small>Your side has learned</small><b data-text="learned"></b><span data-text="learned-about"></span></div>
 
   <div class="only-map">
+    <div class="studies">
+      <h3>Learn</h3>
+      <div class="now" data-show="studies"><span data-text="studies"></span><div class="bar" data-style="--part:studied"><i></i></div></div>
+      <div class="list" data-list="open-studies"><template><button data-field-do="0" data-field-mark="4"><span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
+    </div>
     <div class="plans">
       <div class="list" data-list="plans"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b> <span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
     </div>

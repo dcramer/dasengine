@@ -7,13 +7,71 @@ use crate::{
 use das_combat::Arms;
 use das_math::{Quat, Vec3, sin};
 use das_motion::{Pose, Spring, Spring3};
-use das_render::{Body, Scene};
+use das_render::{Body, Item, Scene};
 use lowlight_shared::kinds;
 use std::f32::consts::TAU;
 
 /// Nothing else in the picture has these.
 const HANDS: u64 = 1 << 60;
 const GUN: u64 = HANDS + 1;
+
+const SCREEN: u64 = HANDS + 2;
+
+/// Metres from the eye to the sight of a weapon that one looks along.
+const AIMED_AT: f32 = 0.23;
+/// Degrees. As in `art/rifle.py`.
+const SCREEN_LEANS: f32 = 34.0;
+
+/// Which of its seven strokes a digit has: top, upper right, lower right, bottom, lower left, upper left, middle.
+const STROKES: [u8; 10] = [
+    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101, 0b000_0111,
+    0b111_1111, 0b110_1111,
+];
+
+/// Two digits and a bar on a small screen that looks along Z, with its middle at `at`.
+fn screen(rounds: u32, most: u32, at: Vec3, turn: Quat, scene: &mut Scene) {
+    let part = rounds as f32 / most.max(1) as f32;
+    let color = if part > 0.25 { Vec3::new(0.35, 0.85, 1.0) } else { Vec3::new(1.0, 0.16, 0.06) };
+    let mut stroke = |number: u64, middle: Vec3, size: Vec3| {
+        scene.items.push(Item {
+            id: SCREEN + number,
+            at: at + turn.turn(middle),
+            turn,
+            size,
+            color,
+            glow: 2.2,
+            ..Item::default()
+        });
+    };
+    const HIGH: f32 = 0.0205;
+    const WIDE: f32 = 0.0112;
+    const THICK: f32 = 0.0021;
+    for (place, digit) in [(rounds / 10) % 10, rounds % 10].into_iter().enumerate() {
+        let x = (place as f32 - 0.5) * 0.0190;
+        let (side, half) = (WIDE * 0.5, HIGH * 0.25);
+        let strokes = [
+            (0.0, HIGH * 0.5, true),
+            (side, half, false),
+            (side, -half, false),
+            (0.0, -HIGH * 0.5, true),
+            (-side, -half, false),
+            (-side, half, false),
+            (0.0, 0.0, true),
+        ];
+        for (index, (right, up, lies)) in strokes.into_iter().enumerate() {
+            if STROKES[digit as usize] >> index & 1 == 1 {
+                let long = if lies { WIDE - THICK * 1.3 } else { HIGH * 0.5 - THICK * 1.3 };
+                let size = if lies { Vec3::new(long, THICK, 0.0006) } else { Vec3::new(THICK, long, 0.0006) };
+                stroke((place * 7 + index) as u64, Vec3::new(x + right, up + 0.0022, 0.0), size);
+            }
+        }
+    }
+    const BAR: f32 = 0.046;
+    if part > 0.0 {
+        let long = BAR * part.min(1.0);
+        stroke(14, Vec3::new((long - BAR) * 0.5, -0.0135, 0.0), Vec3::new(long, 0.0016, 0.0006));
+    }
+}
 
 #[derive(Default)]
 pub struct Hands {
@@ -29,6 +87,8 @@ pub struct Hands {
     roll: Spring,
     fall: Spring,
     run: Spring,
+    /// 1 when the eye looks along the weapon.
+    aim: Spring,
     bolt: f32,
     walked: f32,
     going: f32,
@@ -47,6 +107,7 @@ pub struct Moves {
     pub velocity: Vec3,
     pub on_ground: bool,
     pub runs: bool,
+    pub aims: bool,
 }
 
 /// How hard a weapon kicks: back in metres a second, up in radians a second.
@@ -105,10 +166,16 @@ impl Hands {
         self.shake.follow(Vec3::ZERO, 4.0, 0.7, seconds);
         self.fall.follow((-moves.velocity.y * 0.006).clamp(-0.05, 0.05), 2.2, 0.6, seconds);
         self.run.follow(if moves.runs && self.since > 0.4 { 1.0 } else { 0.0 }, 2.0, 1.0, seconds);
+        self.aim.follow(if moves.aims { 1.0 } else { 0.0 }, 3.2, 1.0, seconds);
         self.bolt = (self.bolt - seconds * 16.0).max(0.0);
         let speed = if moves.on_ground { moves.velocity.length() } else { 0.0 };
         self.going += ((speed / 4.6).min(1.3) - self.going) * (seconds * 7.0).min(1.0);
         self.walked = (self.walked + seconds * (0.35 + speed * 0.27)).fract();
+    }
+
+    /// The part of the usual field of view that is left while one aims.
+    pub fn narrows(&self) -> f32 {
+        1.0 - 0.30 * self.aim.value.clamp(0.0, 1.0)
     }
 
     /// How the eye moves with the body.
@@ -148,16 +215,23 @@ impl Hands {
             kinds::LAUNCHER => Vec3::new(0.140, -0.225, -0.42),
             _ => Vec3::new(0.120, -0.205, -0.42),
         };
-        let sway = self.sway();
+        let spot = |name| tool.part.spot(name);
+        let aim = self.aim.value.clamp(0.0, 1.0);
+        // Then the sight is in the middle of the picture.
+        let along = -(spot("sight") + Vec3::Z * AIMED_AT);
+        let hold = hold.blend(along, aim);
+        let sway = self.sway() * (1.0 - aim * 0.85);
         // It comes up from below.
         let ready = 1.0 - blow(self.up.min(0.28), 0.28, 1.0);
         let run = self.run.value;
         let mut at = hold + sway + Vec3::new(0.0, -0.30 * ready, self.back.value * 0.55);
         at += Vec3::new(-0.05, -0.045, 0.05) * run;
-        let mut turn = Quat::around(Vec3::Y, 0.02 + sway.x * 1.4 + run * 0.62)
-            * Quat::around(Vec3::X, self.rise.value * 0.35 + sway.y * 1.2 - ready * 0.9 - run * 0.42)
+        let mut turn = Quat::around(Vec3::Y, 0.02 * (1.0 - aim) + sway.x * 1.4 + run * 0.62)
+            * Quat::around(
+                Vec3::X,
+                self.rise.value * (0.35 - 0.27 * aim) + sway.y * 1.2 - ready * 0.9 - run * 0.42,
+            )
             * Quat::around(Vec3::Z, self.roll.value * 0.3 + sway.x * 1.6 + run * 0.15);
-        let spot = |name| tool.part.spot(name);
         let mut left = spot("left");
         let mut clip = Vec3::ZERO;
         let mut bolt = Vec3::Z * (self.bolt * if weapon == kinds::PISTOL { 0.03 } else { 0.045 });
@@ -186,6 +260,23 @@ impl Hands {
         (self.muzzle, self.shell) = (at + turn.turn(spot("muzzle")), at + turn.turn(spot("shell")));
         let body = Body { id: GUN, casts: false, at: eye.turn(at), turn: eye * turn, ..Body::default() };
         tool.part.loaded.show(scene, body, pose.bones(rig));
+        if weapon == kinds::RIFLE {
+            let most = kinds::arm(weapon).map_or(0, |arm| arm.weapon.rounds);
+            let lean = turn * Quat::around(Vec3::X, -SCREEN_LEANS.to_radians());
+            let front = at + turn.turn(spot("screen")) + lean.turn(Vec3::Z * 0.0012);
+            screen(u32::from(arms.rounds().0), most, eye.turn(front), eye * lean, scene);
+            // The dot in the sight.
+            scene.items.push(Item {
+                id: SCREEN + 20,
+                at: eye.turn(at + turn.turn(spot("sight"))),
+                turn: eye * turn,
+                size: Vec3::new(0.0011, 0.0011, 0.0002),
+                rounding: 0.0005,
+                color: Vec3::new(1.0, 0.12, 0.04),
+                glow: 5.0,
+                ..Item::default()
+            });
+        }
 
         // The arms' model stands so that its shoulders are below and beside the eye.
         let own = Vec3::new(0.0, -1.74, -0.04);

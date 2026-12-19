@@ -89,7 +89,7 @@ impl Range {
     }
 }
 
-const FIRE: Trigger = Trigger { fire: true, reload: false, choose: 0, seen: 0.0 };
+const FIRE: Trigger = Trigger { fire: true, reload: false, choose: 0, seen: 0.0, aim: false };
 const IDLE: Trigger = Trigger { fire: false, ..FIRE };
 const RIFLE: Weapon = Weapon {
     number: 0,
@@ -112,6 +112,8 @@ const RIFLE: Weapon = Weapon {
     automatic: true,
     spare_a: false,
     spare_b: 0,
+    aimed: 1.0,
+    spare_c: 0,
 };
 
 #[test]
@@ -225,6 +227,29 @@ fn friends_are_not_hurt() {
 }
 
 #[test]
+fn whoever_aims_hits_more() {
+    let wild = Weapon { spread: 5.0, aimed: 0.2, damage: 0.01, rounds: 200, reload: 0.5, ..RIFLE };
+    let hits = |aim: bool| {
+        let mut range = Range::new(&[wild]);
+        let me = range.someone(Vec3::ZERO, 1);
+        let them = range.someone(Vec3::new(0.0, 0.0, -18.0), 2);
+        range.look_at(me, DVec3::new(0.0, 0.9, -18.0));
+        let before = range.health(them);
+        (0..600).for_each(|_| range.tick(&[(me, Trigger { aim, ..FIRE })]));
+        ((before - range.health(them)) / 0.01).round()
+    };
+    let (aimed, free) = (hits(true), hits(false));
+    assert!(aimed > 90.0 && free < aimed * 0.6, "{aimed} hits with aiming and {free} without");
+    // Nobody aims while they reload.
+    let mut range = Range::new(&[wild]);
+    let me = range.someone(Vec3::ZERO, 1);
+    range.tick(&[(me, Trigger { aim: true, ..FIRE })]);
+    assert!(range.world.get::<Arms>(me).unwrap().aims);
+    (0..3).for_each(|_| range.tick(&[(me, Trigger { aim: true, reload: true, ..IDLE })]));
+    assert!(!range.world.get::<Arms>(me).unwrap().aims);
+}
+
+#[test]
 fn armour_takes_its_part() {
     let mut range = Range::new(&[Weapon { damage: 50.0, ..RIFLE }]);
     let (me, them) = (range.someone(Vec3::ZERO, 1), range.someone(Vec3::new(0.0, 0.0, -5.0), 2));
@@ -312,7 +337,7 @@ fn melee(seed: u64, ticks: u32, people: u32) -> (Range, Vec<Entity>, f64) {
                 let seen = f64::from(range.world.tick) - f64::from(random.between(0.0, 12.0));
                 range.world.get_mut::<Spot>(*who).unwrap().turn =
                     Quat::around(Vec3::Y, random.between(-3.0, 3.0));
-                (*who, Trigger { fire: true, reload: false, choose, seen })
+                (*who, Trigger { fire: true, reload: false, choose, seen, aim: false })
             })
             .collect();
         let start = Instant::now();

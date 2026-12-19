@@ -255,21 +255,21 @@ das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, 
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
 das_combat::Aim | struct Aim: nearby { at: Vec3, turn: das_math::Quat }
-das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool }
+das_combat::Arms | struct Arms: nearby predicted { weapon_0: u32, weapon_1: u32, weapon_2: u32, weapon_3: u32, slot: u32, rounds_0: u16, rounds_1: u16, rounds_2: u16, rounds_3: u16, wait: f32, reloading: f32, energy: f32, recovers: f32, uses: u32, held: bool, aims: bool }
 das_combat::Arms::in_hand | fn in_hand(&self) -> u32
 das_combat::Arms::rounds | fn rounds(&self) -> (u16, u16)
 das_combat::Arms::weapons | fn weapons(&self) -> [u32; 4]
 das_combat::Arms::with | fn with(world: &World, weapons: [u32; 4], reloads: u16) -> Self
 das_combat::Died | struct Died { pub who: Entity, pub by: Entity, pub weapon: u32 }
-das_combat::Fired | struct Fired: nearby { who: Entity, turn: das_math::Quat, weapon: u32, uses: u32 }
+das_combat::Fired | struct Fired: nearby { who: Entity, turn: das_math::Quat, weapon: u32, uses: u32, aimed: bool }
 das_combat::Health | struct Health: nearby { now: f32, most: f32, armour: f32, most_armour: f32 }
 das_combat::Hurt | struct Hurt { pub who: Entity, pub by: Entity, pub weapon: u32, pub amount: f32 }
 das_combat::Impact | struct Impact: nearby { who: Entity, by: Entity, normal: Vec3, weapon: u32, damage: f32, burst: f32 }
 das_combat::Past | struct Past { at: DVec3, place: Entity, turn: das_math::Quat, tick: u32 }
 das_combat::Projectile | struct Projectile: nearby { velocity: Vec3, weapon: u32, by: Entity, left: f32, flown: f32 }
 das_combat::Side | struct Side: nearby { number: u32 }
-das_combat::Trigger | struct Trigger { pub fire: bool, pub reload: bool, pub choose: u32, pub seen: f64 }
-das_combat::Weapon | struct Weapon: nearby { number: u32, damage: f32, every: f32, ready: f32, range: f32, full_until: f32, far_part: f32, width: f32, spread: f32, pellets: u32, rounds: u32, reload: f32, energy: f32, speed: f32, falls: f32, burst: f32, lunge: f32, automatic: bool }
+das_combat::Trigger | struct Trigger { pub fire: bool, pub reload: bool, pub choose: u32, pub seen: f64, pub aim: bool }
+das_combat::Weapon | struct Weapon: nearby { number: u32, damage: f32, every: f32, ready: f32, range: f32, full_until: f32, far_part: f32, width: f32, spread: f32, pellets: u32, rounds: u32, reload: f32, energy: f32, speed: f32, falls: f32, burst: f32, lunge: f32, automatic: bool, aimed: f32 }
 das_combat::apply | fn apply(world: &mut World)
 das_combat::burst | fn burst(world: &mut World, weapon: &Weapon, by: Entity, spot: Spot)
 das_combat::operate | fn operate(world: &mut World, who: Entity, trigger: &Trigger, seconds: f32)

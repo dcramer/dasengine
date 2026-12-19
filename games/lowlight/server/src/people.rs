@@ -123,7 +123,8 @@ pub fn put_in_body(world: &mut World, player: Entity, part: f32) {
     world.insert(player, legs);
     world.insert(player, Walker::default());
     world.insert(player, Collider { size, middle, form: form::CAPSULE, layers: layer::BODY });
-    let (most, most_armour) = (body.health, body.armour);
+    let [health, armour] = crate::studies::more(world, side_of(world, player));
+    let (most, most_armour) = (body.health + health, body.armour + armour);
     world.insert(player, Health { now: most * part, most, armour: most_armour * part, most_armour });
     let arms = Arms::with(world, body.weapons, 5);
     world.insert(player, arms);

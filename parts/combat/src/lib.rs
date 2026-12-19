@@ -72,6 +72,9 @@ component! {
         automatic: bool = true,
         spare_a: bool = false,
         spare_b: u16 = 0,
+        /// The part of the spread that is left while its user aims. See [`Arms::aims`].
+        aimed: f32 = 1.0,
+        spare_c: u32 = 0,
     }
 
     /// What someone fights with. Holds the number of up to four weapons.
@@ -103,7 +106,8 @@ component! {
         uses: u32 = 0,
         /// The trigger was held in the last tick.
         held: bool = false,
-        spare_a: bool = false,
+        /// Looks along the weapon, for a better shot. Nobody does while they reload or bring it up.
+        aims: bool = false,
         spare_b: u16 = 0,
     }
 
@@ -145,6 +149,11 @@ component! {
         weapon: u32 = 0,
         /// See [`Arms::uses`].
         uses: u32 = 0,
+        /// See [`Arms::aims`].
+        aimed: bool = false,
+        spare_a: bool = false,
+        spare_b: u16 = 0,
+        spare_c: u32 = 0,
     }
 
     /// Announced for everyone near: something was hit.

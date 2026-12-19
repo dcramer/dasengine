@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- People can look along their weapon. `das_combat::Trigger` has `aim`, `das_combat::Arms` has `aims` in place of `spare_a`, `das_combat::Fired` has `aimed`, and `aimed` in `das_combat::Weapon` is the part of the spread that is left then. Without them nothing changes. Code that names every field of a `Trigger` or a `Weapon` writes `aim: false` and `aimed: 1.0`.
 - Whoever lands somewhere new no longer waits a second for the birds and the sounds of nature: `Flocks::show` and `Surroundings::listen` look at a little in each picture. If you have your own birds, answer with `shell.field().ground_at(at)`, which is new, and not with `first_surface`: it is a hundred times faster where nobody has been.
 - What arrives while people play, such as new ground and finer models, is taken in only as fast as each picture leaves time for. For that `das_client::browser::Helpers::deliver` takes an allowance, and `das_client::browser::take_one` is now `take_some`. `das_client::play` calls both. Nothing to do, unless you wrote your own.
 - What falls, pushes or bounces inside something with a `Mass`, such as a crate in a ship, now pushes it the other way. For what lies still nothing changes.

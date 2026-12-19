@@ -8,13 +8,13 @@ kind claw from gun
   Weapon full_until 1000
 
 kind rifle from gun "Rifle"
-  Weapon number 1 spread 1.4 rounds 50 reload 2.2
+  Weapon number 1 spread 1.4 aimed 0.25 rounds 50 reload 2.2
 kind pistol from gun "Pistol"
-  Weapon number 2 damage 25 every 0.17 spread 0.4 rounds 10 reload 1.2 ready 0.25 automatic false
+  Weapon number 2 damage 25 every 0.17 spread 0.4 aimed 0.3 rounds 10 reload 1.2 ready 0.25 automatic false
 kind torch from claw "Torch"
   Weapon number 3 damage -9 every 0.15 range 2.4 width 0.3
 kind shotgun from gun "Shotgun"
-  Weapon number 4 damage 15 pellets 10 spread 5.5 every 0.88 rounds 6 reload 2.8 range 30 full_until 7 far_part 0.1
+  Weapon number 4 damage 15 pellets 10 spread 5.5 aimed 0.75 every 0.88 rounds 6 reload 2.8 range 30 full_until 7 far_part 0.1
   Price points 20
 kind launcher from claw "Launcher"
   Weapon number 5 damage 130 burst 5 speed 24 falls 1 every 1 rounds 4 reload 3.2 range 60 width 0.08

@@ -1,6 +1,6 @@
 //! What players ask for: bodies, weapons, buildings and the overseer's seat.
 
-use crate::{builds, people, station, team};
+use crate::{builds, people, station, studies, team};
 use das_combat::{Arms, Health, weapon};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Vec3};
@@ -76,6 +76,10 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             let muted = das_calls::is_muted(world, who, wanted.target);
             das_calls::mute(world, who, wanted.target, !muted);
             None
+        }
+        order if order > order::STUDY => {
+            let may = player.oversees;
+            Some(if may { studies::begin(world, side, order - order::STUDY) } else { note::NOT_HERE })
         }
         order if order > order::CALL => say(world, who, &player, order - order::CALL, wanted.point),
         order if order > order::PLACE => {
