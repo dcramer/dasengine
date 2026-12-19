@@ -11,7 +11,8 @@ use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
-    BROOD, Building, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, kinds, map, order, stage,
+    BROOD, Building, Cocoon, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, kinds, map, order,
+    stage,
 };
 use std::time::Instant;
 
@@ -123,6 +124,34 @@ fn check(world: &World) {
             "{player:?} is outside: {spot:?}"
         );
         assert!(map::room_at(x as f32, z as f32) > 0, "{player:?} is in the rock: {spot:?}");
+    }
+}
+
+/// A new body takes a moment in a cocoon, which cannot move, and which others can see and break.
+#[test]
+fn a_new_body_grows_in_a_cocoon() {
+    for dies in [false, true] {
+        let mut world = station(1);
+        (0..5).for_each(|_| step(&mut world));
+        let who = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == BROOD).unwrap().0;
+        world.get_mut::<Player>(who).unwrap().points = 100.0;
+        let order = order::BECOME + kinds::BRUTE;
+        world.tell(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO });
+        step(&mut world);
+        assert!(world.has::<Cocoon>(who), "it did not begin to grow");
+        assert_eq!(world.get::<Player>(who).unwrap().kind, kinds::SKITTER);
+        let at = world.get::<Spot>(who).unwrap().at;
+        (0..100).for_each(|_| step(&mut world));
+        assert_eq!(world.get::<Spot>(who).unwrap().at, at, "a cocoon walks");
+        if dies {
+            world.get_mut::<Health>(who).unwrap().now = 1.0;
+            world.tell(das_combat::Hurt { who, by: Entity::NONE, weapon: 0, amount: 500.0 });
+        }
+        (0..80).for_each(|_| step(&mut world));
+        assert!(!world.has::<Cocoon>(who));
+        let kind = world.get::<Player>(who).unwrap().kind;
+        assert_eq!(kind, if dies { kinds::SKITTER } else { kinds::BRUTE });
+        assert_eq!(world.has::<Health>(who), !dies);
     }
 }
 

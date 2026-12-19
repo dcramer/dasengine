@@ -10,7 +10,9 @@ use das_net::{Everywhere, announce_to};
 use das_physics::{Collider, form, layer};
 use das_place::Spot;
 use das_server::{MatchOver, Skill, fair_sides};
-use lowlight_shared::{BROOD, Building, Note, Player, Score, View, WARDENS, kinds, map, note, side_of};
+use lowlight_shared::{
+    BROOD, Building, Cocoon, Note, Player, Score, View, WARDENS, kinds, map, note, side_of,
+};
 
 fn count(world: &World, side: u32, bots: bool) -> usize {
     world
@@ -129,7 +131,39 @@ pub fn leave_body(world: &mut World, player: Entity) {
     world.remove::<Walker>(player);
     world.remove::<Legs>(player);
     world.remove::<Arms>(player);
+    world.remove::<Cocoon>(player);
     das_paths::stop(world, player);
+}
+
+/// Opens the cocoons whose time has come. One without room for the new body waits until there is some.
+pub fn hatch(world: &mut World) {
+    let tick = world.tick;
+    let due: Vec<(Entity, u32)> = world
+        .view::<(&Cocoon, &Health)>()
+        .filter(|(_, (cocoon, _))| cocoon.until <= tick)
+        .map(|(who, (cocoon, _))| (who, cocoon.kind))
+        .collect();
+    for (who, kind) in due {
+        let Some(spot) = world.get::<Spot>(who).copied() else { continue };
+        let legs = kinds::body(kind).legs;
+        let old = world.remove::<Collider>(who);
+        world.refresh::<das_physics::Space>();
+        let size = Vec3::new(legs.radius * 2.0, legs.height, legs.radius * 2.0);
+        let free = crate::orders::free_near(world, &spot, size);
+        if let Some(old) = old {
+            world.insert(who, old);
+        }
+        let Some(at) = free else { continue };
+        if let Some(mut spot) = world.get_mut::<Spot>(who) {
+            spot.at = at;
+        }
+        if let Some(mut slot) = world.get_mut::<Player>(who) {
+            slot.kind = kind;
+        }
+        world.remove::<Cocoon>(who);
+        let health = world.get_or_default::<Health>(who);
+        put_in_body(world, who, (health.now / health.most.max(1.0)).max(0.3));
+    }
 }
 
 /// Gives a player the body of their kind, where they stand.

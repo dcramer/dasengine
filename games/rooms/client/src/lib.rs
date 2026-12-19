@@ -7,7 +7,7 @@ use das_entity::{Entity, World};
 use das_figures::{Act, Build, Figures, Now};
 use das_game::{Shape, material};
 use das_math::{DVec3, Quat, Vec3};
-use das_movement::{Legs, Walker, eyes_after};
+use das_movement::{EasedSteps, Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Pack, Scene};
@@ -30,6 +30,7 @@ pub struct RoomsView {
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
+    stairs: EasedSteps,
     yard: Pack,
     follow: Follow,
     from_behind: bool,
@@ -51,7 +52,9 @@ impl RoomsView {
         let (world, me) = (&session.world, session.me);
         let body = session.shown(me, now)?;
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
-        Some(eyes_after(&body, &walker, &legs, self.left, self.up))
+        let mut eyes = eyes_after(&body, &walker, &legs, self.left, self.up);
+        eyes.at += self.stairs.at(&body, walker.surface, now).wide();
+        Some(eyes)
     }
 
     /// Everybody walks on what is under them, also in a room that turns.

@@ -14,6 +14,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_motion::Soles`: new. A game that poses people by itself gives it their legs, and gets feet that come down on the heel and leave over the toes. `das_figures` does that already.
 - `das_movement::Wish`: has `climb`. What has `Legs::clings` holds on to walls only while it is set. Letting go is no longer `crouch`.
 - `das_movement`: a body on a wall keeps its `Spot::turn` upright, so its view does not turn over. To draw it on the wall, use `das_movement::clinging`.
+- `das_movement::EasedSteps`: new. Keep one in your view and add what it gives to the eye, and stairs no longer jolt.
 - `das_combat::Arms`: has `rest_0` to `rest_3`. A weapon is not ready any sooner because another one was in between, and one that was just brought up counts its trigger as not pressed yet.
 - `das_combat::Impact`: a burst also tells one for everybody it hurts, after which comes the one with `burst`.
 - `das_client::Session::happening`: news that names our own player comes as soon as it is here. All other news still waits for the picture of its tick.

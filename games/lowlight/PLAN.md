@@ -37,9 +37,6 @@ A review on 2026-12-18 went through the code as a player's first half hour. Done
 
 Later the same day: your own spit and grenades fly at once (`thrown.rs`), "you hit" does not wait, an empty gun clicks and says where to go, the plan of a building is red wherever the server would refuse it (`shared/src/building.rs`), the map view glides, calls are on the small map, and the end counts down to the next match.
 
-Still open, worst first:
+Then: a new body grows in a cocoon that everybody can see and break, stairs lift the eye gently (`das_movement::EasedSteps`), jumps are as high as before and a sixth quicker (leaps kept their speed: with faster ones 7 of 36 bot matches never ended), crouching and aiming can stay on after one press, and shaking can be turned down.
 
-1. Becoming something else takes no time and cannot be seen by others.
-2. The map view zooms to its middle and not to the pointer.
-3. Settings: hold or toggle for crouching and aiming, less shaking.
-4. Only by playing: stairs may jolt the eye, jumps may float, the rifle may feel weak.
+The map view now zooms to the pointer. Nothing from that review is open any more. What stays is what only people can judge: how the rifle, jumps and sounds feel to somebody who plays for an evening.

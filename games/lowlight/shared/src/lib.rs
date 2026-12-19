@@ -142,6 +142,14 @@ component! {
         at: DVec3 = DVec3::ZERO,
     }
 
+    /// Around one of the brood who grows another body. It cannot move or fight until then, and anybody can attack it.
+    pub struct Cocoon: nearby {
+        /// One of [`kinds::BODIES`].
+        kind: u32 = 0,
+        /// The tick when it opens.
+        until: u32 = 0,
+    }
+
     /// Announced: somebody or something is gone.
     pub struct Fell: nearby {
         who: Entity = Entity::NONE,
@@ -248,6 +256,7 @@ impl Game for Lowlight {
         world.register::<InRoom>();
         world.register::<Team>();
         world.register::<Match>();
+        world.register::<Cocoon>();
         world.register::<Sent>();
         world.register::<Fell>();
         world.register::<Note>();
@@ -260,7 +269,8 @@ impl Game for Lowlight {
 
     fn act_all(world: &mut World, acts: &[(Entity, Input)], seconds: f32) {
         let oversees = |world: &World, who| world.get::<Player>(who).is_some_and(|player| player.oversees);
-        let on_foot = |world: &World, who| world.has::<Legs>(who) && !oversees(world, who);
+        let on_foot =
+            |world: &World, who| world.has::<Legs>(who) && !oversees(world, who) && !world.has::<Cocoon>(who);
         let walking = acts.iter().filter(|(who, _)| on_foot(world, *who));
         let wishes: Vec<_> = walking.map(|(who, input)| (*who, wish_of(input))).collect();
         walk_all(world, &wishes, seconds);
@@ -318,10 +328,15 @@ fn trigger_of(input: &Input, brood: bool) -> Trigger {
 fn look_down(world: &mut World, player: Entity, input: &Input, seconds: f32) {
     let Some(mut view) = world.get_mut::<View>(player) else { return };
     let way = Vec3::new(input.right, 0.0, -input.ahead).shortened_to(1.0);
-    let at = view.at + (way * (view.high * 1.2 * seconds)).wide();
+    let mut at = view.at + (way * (view.high * 1.2 * seconds)).wide();
     let edge = f64::from(kinds::EDGE);
+    let high = (view.high * (1.0 - input.look_up.clamp(-1.0, 1.0) * 0.1)).clamp(12.0, 45.0);
+    if input.look_up != 0.0 && input.point.x.abs() <= edge && input.point.z.abs() <= edge {
+        // What is under the pointer stays there.
+        at = input.point + (at - input.point) * f64::from(high / view.high);
+    }
     view.at = DVec3::new(at.x.clamp(-edge, edge), 0.0, at.z.clamp(-edge, edge));
-    view.high = (view.high * (1.0 - input.look_up.clamp(-1.0, 1.0) * 0.1)).clamp(12.0, 45.0);
+    view.high = high;
 }
 
 /// Where an overseer sees the map from: high up, looking down and a little north.
@@ -338,4 +353,27 @@ pub fn side_of(world: &World, who: Entity) -> u32 {
 
 pub fn enemy(side: u32) -> u32 {
     if side == WARDENS { BROOD } else { WARDENS }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn zooming_keeps_what_is_under_the_pointer() {
+        let mut world = World::new();
+        Lowlight::register(&mut world);
+        let me = world.spawn((View { at: DVec3::new(2.0, 0.0, 3.0), ..View::default() },));
+        let point = DVec3::new(8.0, 0.0, -4.0);
+        let seen = |world: &World| {
+            let eye = overseer_eye(world.get::<View>(me).unwrap(), Entity::NONE);
+            (point - eye.at).narrow().direction_or(Vec3::Y)
+        };
+        let before = seen(&world);
+        (0..5).for_each(|_| {
+            look_down(&mut world, me, &Input { look_up: 1.0, point, ..Input::default() }, 1.0 / 60.0)
+        });
+        assert!(world.get::<View>(me).unwrap().high < 15.0);
+        assert!((seen(&world) - before).length() < 1e-3, "it slipped away from the pointer");
+    }
 }

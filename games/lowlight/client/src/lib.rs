@@ -17,13 +17,15 @@ use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3, exp, tan};
-use das_movement::{Legs, Walker, eyes_after};
+use das_movement::{EasedSteps, Legs, Walker, eyes_after};
+use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::Scene;
 use lowlight_shared::{
-    BROOD, Input, Lowlight, Match, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye,
-    side_of,
+    BROOD, Cocoon, Input, Lowlight, Match, PHRASES, Player, View as MapView, button, kinds, order,
+    overseer_eye, side_of,
 };
+use std::cell::Cell;
 use std::collections::VecDeque;
 
 const FIELD_OF_VIEW: f32 = 1.2;
@@ -117,7 +119,7 @@ pub struct LowlightView {
     /// The last look at the world, for when there are no eyes any more.
     last_eye: Option<Spot>,
     /// The overseer's view as it is drawn. It glides after the real one.
-    above: Option<MapView>,
+    above: Cell<(f64, Option<MapView>)>,
     /// Seconds without a body.
     gone: f32,
     /// How far the eye can go back from there, from 0 to 1.
@@ -125,6 +127,10 @@ pub struct LowlightView {
     /// Radians, up and down.
     wide: f32,
     upside_down: bool,
+    stairs: EasedSteps,
+    /// Crouching and aiming go on after the key is let go, until it is pressed again.
+    stays: [bool; 2],
+    kept: [bool; 2],
     /// Asked for once, and done when it is asked for again. With how many seconds are left.
     sure: Option<(String, f32)>,
     /// The tick of what is being aimed at.
@@ -169,7 +175,10 @@ impl Default for LowlightView {
             beam: 9.0,
             board: false,
             last_eye: None,
-            above: None,
+            above: Cell::default(),
+            stairs: EasedSteps::default(),
+            stays: [false; 2],
+            kept: [false; 2],
             gone: 0.0,
             backs: 1.0,
             wide: FIELD_OF_VIEW,
@@ -220,6 +229,9 @@ impl LowlightView {
                     self.wide = 2.0 * das_math::atan2(half, 1.0);
                 }
                 "invert" => self.upside_down = value > 0.5,
+                "crouch-stays" => self.stays[0] = value > 0.5,
+                "aim-stays" => self.stays[1] = value > 0.5,
+                "shaking" => self.hands.calm = 1.0 - value.clamp(0.0, 1.0),
                 _ => {}
             }
             return;
@@ -333,6 +345,17 @@ impl LowlightView {
         })
     }
 
+    /// The overseer's view glides after the real one, which moves in steps.
+    fn map_view(&self, to: MapView, now: f64) -> MapView {
+        let (then, from) = self.above.get();
+        let from = from.filter(|from| now - then < 0.5 && from.at.distance(to.at) < 20.0).unwrap_or(to);
+        let part = 1.0 - exp(-((now - then) as f32).max(0.0) * 16.0);
+        let at = from.at + (to.at - from.at) * f64::from(part);
+        let view = MapView { at, high: from.high + (to.high - from.high) * part, ..to };
+        self.above.set((now, Some(view)));
+        view
+    }
+
     fn eye(&self, session: &Session<Lowlight>, now: f64) -> Option<Spot> {
         let (world, me) = (&session.world, session.me);
         let place = world.get::<Spot>(me)?.place;
@@ -351,8 +374,19 @@ impl LowlightView {
             return Some(eye);
         }
         if oversees(world, me) {
-            let view = self.above.unwrap_or_else(|| world.get_or_default::<MapView>(me));
-            return Some(overseer_eye(&view, place));
+            return Some(overseer_eye(&self.map_view(world.get_or_default::<MapView>(me), now), place));
+        }
+        if let Some((cocoon, body)) = world.get::<Cocoon>(me).zip(session.shown(me, now)) {
+            // Out of it and around it, slowly.
+            let left = cocoon.until.saturating_sub(world.tick) as f32 / 60.0;
+            let middle = body.at + DVec3::Y * 0.7;
+            let way = body.turn.turn(Quat::around(Vec3::Y, left * 0.25).turn(Vec3::new(0.0, 0.9, 2.6)));
+            let from = Spot { at: middle, ..body };
+            let hit = world
+                .derived_before::<Space>()
+                .and_then(|space| space.ray(world, &from, way, What::layers(layer::SOLID)));
+            let at = middle + (way * (hit.map_or(1.0, |hit| hit.part) * 0.92)).wide();
+            return Some(Spot { at, turn: Quat::facing((middle - at).narrow(), Vec3::Y), place });
         }
         if !world.has::<Health>(me) || !world.has::<Legs>(me) {
             // Up and back from where it happened, still looking there.
@@ -371,6 +405,7 @@ impl LowlightView {
         let body = session.shown(me, now)?;
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
         let mut eye = eyes_after(&body, &walker, &legs, self.left, self.up);
+        eye.at += self.stairs.at(&body, walker.surface, now).wide();
         let (shift, turn) = self.hands.eye();
         eye.at += eye.turn.turn(shift).wide();
         eye.turn = (eye.turn * turn).normalized();
@@ -523,6 +558,11 @@ impl View for LowlightView {
             input.ahead = (input.ahead + edge(self.pointer.1)).clamp(-1.0, 1.0);
             input.look_up = self.zoom.clamp(-1.0, 1.0);
             self.zoom -= input.look_up;
+            if input.order == 0
+                && let Some(under) = self.last_eye.and_then(|eye| self.pointed(&eye))
+            {
+                input.point = under;
+            }
             (self.left, self.up) = (0.0, 0.0);
             return input;
         }
@@ -530,6 +570,14 @@ impl View for LowlightView {
         input.look_up = std::mem::take(&mut self.up);
         input.choose = std::mem::take(&mut self.choose);
         let hands_free = self.menu == Menu::None;
+        for (index, name) in ["crouch", "second"].into_iter().enumerate() {
+            self.kept[index] &= self.stays[index] && world.has::<Health>(me);
+            // Whoever runs or jumps wants to be up again.
+            self.kept[index] &= !["run", "jump"].iter().any(|other| controls.pressed.contains(*other));
+            if self.stays[index] && hands_free && controls.pressed.contains(name) {
+                self.kept[index] = !self.kept[index];
+            }
+        }
         input.buttons = controls.buttons(&[
             ("jump", button::JUMP),
             ("run", button::RUN),
@@ -540,8 +588,12 @@ impl View for LowlightView {
             input.buttons |= controls.buttons(&[("fire", button::FIRE), ("second", button::SECOND)]);
         }
         // Only the brood has a second ability on the other button. Wardens aim with it.
-        if world.get_or_default::<Player>(me).kind <= kinds::WARDEN && input.buttons & button::SECOND != 0 {
-            input.buttons = input.buttons & !button::SECOND | button::AIM;
+        if world.get_or_default::<Player>(me).kind <= kinds::WARDEN {
+            let aims = if self.stays[1] { self.kept[1] } else { input.buttons & button::SECOND != 0 };
+            input.buttons = input.buttons & !button::SECOND | if aims { button::AIM } else { 0 };
+        }
+        if self.stays[0] {
+            input.buttons = input.buttons & !button::CROUCH | if self.kept[0] { button::CROUCH } else { 0 };
         }
         input
     }
@@ -562,12 +614,6 @@ impl View for LowlightView {
         let world = &session.world;
         let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
         self.ending.follow(&game, world.tick, seconds);
-        self.above = world.get::<MapView>(session.me).filter(|_| oversees(world, session.me)).map(|to| {
-            let from = self.above.filter(|from| from.at.distance(to.at) < 20.0).unwrap_or(*to);
-            let part = 1.0 - exp(-seconds * 16.0);
-            let at = from.at + (to.at - from.at) * f64::from(part);
-            MapView { at, high: from.high + (to.high - from.high) * part, ..*to }
-        });
         let Some(eye) = self.eye(session, now) else { return };
         self.show_world(session, now, seconds, &eye, scene, page);
         self.show_screen(session, seconds, &eye, page);

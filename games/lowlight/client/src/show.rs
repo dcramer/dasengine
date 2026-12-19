@@ -5,6 +5,7 @@ use crate::{
     effects::{AMBER, Effects, RED},
     figures::{Ground, Now, blow},
     hands::Moves,
+    kit::Kit,
 };
 use das_calls::Said;
 use das_client::{Heard, Page, Session};
@@ -18,7 +19,7 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Item, Light, MarkKind, Scene};
 use lowlight_shared::{
-    BROOD, Building, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
+    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
 };
 
 const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
@@ -104,6 +105,31 @@ fn sound_of(weapon: u32) -> &'static str {
 
 fn is_gun(weapon: u32) -> bool {
     matches!(weapon, kinds::RIFLE | kinds::PISTOL | kinds::SHOTGUN | kinds::TURRET_GUN)
+}
+
+/// One of the brood while it grows another body. It beats faster and faster, and glows before it opens.
+fn show_cocoon(kit: &Kit, who: Entity, kind: u32, left: f32, (spot, eye): (&Spot, &Spot), scene: &mut Scene) {
+    let (Some(part), Some(plan)) = (kit.building(kinds::WOMB), kinds::plan(kinds::WOMB)) else { return };
+    let legs = kinds::body(kind).legs;
+    let part_done = (1.0 - left / 2.5).clamp(0.0, 1.0);
+    let beat = sin((part_done * (4.0 + 6.0 * part_done)).fract() * std::f32::consts::TAU).max(0.0);
+    let high = (legs.height * 0.5 + 0.5) * (0.35 + 0.65 * part_done.sqrt());
+    let wide = (legs.radius * 2.0 + 0.4) * (0.6 + 0.4 * part_done) * (1.0 + 0.04 * beat);
+    let scale = Vec3::new(wide / plan.size.x, high / plan.size.y, wide / plan.size.z);
+    let at = (spot.at - eye.at).narrow();
+    let glow = 0.4 + part_done * 1.2 + beat * 0.8;
+    let body = Body { id: who.to_bits(), at, turn: spot.turn, scale, glow, ..Body::default() };
+    part.loaded.show(scene, body, Pose::rest(&part.rig).bones(&part.rig));
+    scene.lights.push(Light {
+        id: 0,
+        at: at + Vec3::Y * high * 0.6,
+        color: AMBER,
+        strength: glow * 1.5,
+        reach: 4.5,
+        way: Vec3::Y,
+        cone: 10.0,
+        shadows: false,
+    });
 }
 
 impl LowlightView {
@@ -195,6 +221,15 @@ impl LowlightView {
                 continue;
             }
             let Some(spot) = session.shown(who, now) else { continue };
+            if let Some(cocoon) = world.get::<Cocoon>(who) {
+                let left = cocoon.until.saturating_sub(world.tick) as f32 / 60.0;
+                show_cocoon(kit, who, cocoon.kind, left, (&spot, eye), scene);
+                if (left * 2.0).fract() < seconds * 2.0 {
+                    self.effects.splash(spot.at + DVec3::Y * 0.9, Vec3::Y);
+                }
+                ears.keep(who, "heart_loop", spot.at + DVec3::Y * 0.5, 0.7);
+                continue;
+            }
             if who == me {
                 let now = Now { spot, walker: *walker, legs, arms: *arms };
                 self.figures.advance(kit, who, player.kind, &now, seconds, ground);
@@ -609,7 +644,12 @@ impl LowlightView {
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }
         before.health = health.now + health.armour;
-        if !self.begun || self.photo.is_some() || self.beside.is_some() || self.ending.runs() {
+        if !self.begun
+            || world.has::<Cocoon>(me)
+            || self.photo.is_some()
+            || self.beside.is_some()
+            || self.ending.runs()
+        {
             // The title is seen from somewhere else.
             return;
         }

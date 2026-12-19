@@ -8,6 +8,7 @@
 //! says which way its body faces and which way is up for it. Where it looks also needs `Walker::pitch`.
 
 mod climb;
+mod eased;
 mod ride;
 mod shove;
 mod step;
@@ -17,6 +18,7 @@ use das_math::{Quat, Vec3};
 use das_place::{Inside, Place, Spot, cross_over, seen_from};
 
 pub use climb::{clinging, way_on};
+pub use eased::EasedSteps;
 pub use ride::{
     Rider, Saddle, get_off, get_on, let_go, mount_of, own_what_is_ridden, ride, rider_of, saddle_near,
 };

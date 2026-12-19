@@ -1081,6 +1081,8 @@ das_motion::Sway | struct Sway { pub rise: f32, pub aside: f32, pub ahead: f32 }
 das_motion::Wanted | struct Wanted { }
 das_motion::Wanted::new | fn new(now: Vec3, soon: Vec3, faces: Vec3) -> Self
 das_movement::AFLOAT | const AFLOAT: f32
+das_movement::EasedSteps | struct EasedSteps { }
+das_movement::EasedSteps::at | fn at(&self, spot: &Spot, surface: Vec3, now: f64) -> Vec3
 das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
 das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
 das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32

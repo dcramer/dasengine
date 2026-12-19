@@ -880,3 +880,39 @@ fn what_is_ridden_belongs_to_its_rider() {
     assert!(get_off(&mut scene.world, who));
     assert_eq!(owner(&mut scene), None);
 }
+
+#[test]
+fn stairs_do_not_jolt_the_eye_and_slopes_are_left_alone() {
+    let mut now = 5.0;
+    let mut look = |eased: &das_movement::EasedSteps, spot: &Spot, surface| {
+        now += 1.0 / 60.0;
+        let first = eased.at(spot, surface, now);
+        assert_eq!(first, eased.at(spot, surface, now), "asked twice in one picture");
+        first
+    };
+    // Up ten steps of a stair, each at once.
+    let (eased, mut spot, mut before) = (das_movement::EasedSteps::default(), Spot::default(), 0.0);
+    let mut roughest = 0.0_f64;
+    for number in 1..=140 {
+        spot.at.z -= 0.075;
+        if number % 6 == 0 && number <= 60 {
+            spot.at.y += 0.25;
+        }
+        let eye = spot.at.y + f64::from(look(&eased, &spot, Vec3::Y).y);
+        roughest = roughest.max((eye - before).abs());
+        before = eye;
+    }
+    assert!(roughest < 0.09, "the eye jumps by {roughest} m in one picture");
+    assert!((before - spot.at.y).abs() < 0.01, "it never arrives");
+    // Up a slope of 30 degrees, then a jump and a landing: nothing to do.
+    let surface = Vec3::new(0.0, 0.866, 0.5);
+    for _ in 0..60 {
+        spot.at += DVec3::new(0.0, 0.05 * 0.5774, -0.05);
+        assert!(look(&eased, &spot, surface).length() < 0.002);
+    }
+    for _ in 0..20 {
+        spot.at.y += 0.05;
+        assert!(look(&eased, &spot, Vec3::ZERO).length() < 0.002);
+    }
+    assert!(look(&eased, &spot, Vec3::Y).length() < 0.002);
+}

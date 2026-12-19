@@ -168,6 +168,9 @@ impl Screen {
             (note::DONE, order::RALLY) => "Everyone is called there",
             (note::DONE, about) if about > order::STUDY => "Your side is learning it",
             (note::DONE, about) if about > order::PLACE => "Placed",
+            (note::DONE, about) if (order::BECOME..order::BUY).contains(&about) => {
+                "You are growing. Nothing else works until you are out"
+            }
             (note::DONE, _) => "Done",
             (note::TOO_POOR, about) if about > order::PLACE => "Not enough ore",
             (note::TOO_POOR, _) => "Not enough points",

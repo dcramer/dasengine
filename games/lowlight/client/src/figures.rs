@@ -5,7 +5,7 @@ use das_combat::Arms;
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, asin, exp, sin};
 use das_motion::{Feet, Foot, Gait, Hips, Limp, Pose, Soles, Spring, Spring3, Stand, Sway};
-use das_movement::{Legs, Walker, clinging};
+use das_movement::{EasedSteps, Legs, Walker, clinging};
 use das_place::Spot;
 use das_render::{Body, Scene};
 use lowlight_shared::kinds;
@@ -115,6 +115,8 @@ pub struct Now<'a> {
 
 pub struct Figure {
     pub kind: u32,
+    stairs: EasedSteps,
+    time: f64,
     feet: Feet,
     /// Only for those with two legs.
     hips: Hips,
@@ -154,6 +156,8 @@ impl Figure {
         let homes = homes(part, kind);
         Self {
             kind,
+            stairs: EasedSteps::default(),
+            time: 0.0,
             feet: Feet::new(&homes, now.spot.at, now.spot.turn),
             hips: Hips::default(),
             homes,
@@ -207,6 +211,8 @@ impl Figure {
         self.away = 0.0;
         self.since += seconds;
         self.spot = now.spot;
+        self.time += f64::from(seconds);
+        self.spot.at += self.stairs.at(&now.spot, now.walker.surface, self.time).wide();
         // Bodies turn a little later than eyes do. It takes the edge off.
         let mut looks_up = now.walker.pitch;
         if self.homes.len() > 2 {

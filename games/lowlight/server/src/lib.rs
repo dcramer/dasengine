@@ -98,7 +98,8 @@ impl Rules for LowlightRules {
             radius: 0.4,
             ..Walkable::default()
         };
-        let gravity = Vec3::new(0.0, -9.81, 0.0);
+        // More than on Earth. With 9.81 everybody hangs in the air for a second, which feels like floating.
+        let gravity = Vec3::new(0.0, -13.5, 0.0);
         // Deep under the ice: all light comes from lamps, and the air is damp.
         let air = Surroundings {
             stars: 0.0,
@@ -170,6 +171,7 @@ impl Rules for LowlightRules {
         for died in world.hear::<Died>() {
             fall(world, &died);
         }
+        people::hatch(world);
         people::come_back(world);
         builds::earn(world, seconds);
         studies::advance(world);

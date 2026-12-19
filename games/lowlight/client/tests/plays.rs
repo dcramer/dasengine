@@ -331,6 +331,9 @@ fn the_brood_can_do_everything() {
     for (kind, weapon) in [(3, "Spit"), (4, "Smash")] {
         seat.controls.asked.push(format!("become {kind}"));
         seat.steps(40);
+        // In its cocoon it has no weapon to use and stays where it is.
+        assert_ne!(seat.me().kind, kind);
+        seat.steps(150);
         assert_eq!(seat.me().kind, kind);
         assert_eq!(seat.page.value("weapon"), weapon);
         for button in ["Mouse0", "Mouse2"] {

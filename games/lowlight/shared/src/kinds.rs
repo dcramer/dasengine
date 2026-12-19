@@ -36,7 +36,7 @@ const PERSON: Legs = Legs {
     creep: 2.2,
     grip: 45.0,
     air_grip: 9.0,
-    jump: 4.6,
+    jump: 5.4,
     step: 0.45,
     steepest: 46.0,
     clings: false,
@@ -75,7 +75,7 @@ pub const BODIES: [Body; 4] = [
             run: 7.6,
             grip: 60.0,
             air_grip: 14.0,
-            jump: 5.5,
+            jump: 6.5,
             clings: true,
             righting: 12.0,
             ..PERSON
@@ -108,7 +108,7 @@ pub const BODIES: [Body; 4] = [
         health: 700.0,
         armour: 350.0,
         weapons: [SMASH, CHARGE, 0, 0],
-        legs: Legs { height: 2.3, radius: 0.75, eyes: 1.9, walk: 5.4, run: 6.6, jump: 4.0, ..PERSON },
+        legs: Legs { height: 2.3, radius: 0.75, eyes: 1.9, walk: 5.4, run: 6.6, jump: 4.7, ..PERSON },
     },
 ];
 

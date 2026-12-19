@@ -10,7 +10,7 @@ use std::collections::VecDeque;
 const MOST_BITS: usize = 1600;
 const MOST_MARKS: usize = 260;
 const MOST_SHELLS: usize = 36;
-const DOWN: f32 = 9.8;
+const DOWN: f32 = 13.5;
 
 /// One small thing that flies, grows and fades.
 #[derive(Clone, Copy)]

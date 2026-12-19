@@ -9,7 +9,7 @@ use das_net::announce_to;
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order, side_of,
+    BROOD, Building, Cocoon, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order, side_of,
 };
 
 /// How close to a core or a heart its overseer must stand to take the seat.
@@ -20,6 +20,8 @@ const SHOP: f32 = 7.0;
 const SENT: u32 = 3600;
 /// Ticks after a wound until somebody can change their body.
 const CALM: u32 = 240;
+/// Ticks in a cocoon.
+const GROWING: u32 = 150;
 /// An overseer's call holds for this many ticks.
 pub const CALL: u32 = 60 * 25;
 
@@ -46,6 +48,9 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
     let player = *world.get::<Player>(who)?;
     let side = side_of(world, who);
     let alive = world.has::<Health>(who);
+    if world.has::<Cocoon>(who) && wanted.order != order::RALLY {
+        return None; // It cannot do anything until it is out.
+    }
     match wanted.order {
         order::OVERSEE if player.oversees => {
             people::leave_seat(world, who);
@@ -175,7 +180,7 @@ fn buy(world: &mut World, who: Entity, player: &Player, number: u32) -> u32 {
 }
 
 /// The nearest point where something of this size fits, a few steps away at most and not behind a wall.
-fn free_near(world: &mut World, spot: &Spot, size: Vec3) -> Option<DVec3> {
+pub fn free_near(world: &mut World, spot: &Spot, size: Vec3) -> Option<DVec3> {
     let eye = Spot { at: spot.at + DVec3::Y * 0.6, ..*spot };
     let steps = (0..=5).flat_map(|ring| (0..if ring == 0 { 1 } else { 10 }).map(move |turn| (ring, turn)));
     for (ring, turn) in steps {
@@ -208,8 +213,7 @@ fn become_(world: &mut World, who: Entity, player: &Player, kind: u32) -> u32 {
     if player.kind == kind {
         return note::TAKEN;
     }
-    let (Some(health), Some(spot)) = (world.get::<Health>(who).copied(), world.get::<Spot>(who).copied())
-    else {
+    let Some(spot) = world.get::<Spot>(who).copied().filter(|_| world.has::<Health>(who)) else {
         return note::NOT_HERE;
     };
     if player.points < body.cost {
@@ -227,16 +231,16 @@ fn become_(world: &mut World, who: Entity, player: &Player, kind: u32) -> u32 {
     if let Some(old) = old {
         world.insert(who, old);
     }
-    let Some(at) = free.filter(|_| world.get_or_default::<Walker>(who).surface.y > 0.7) else {
+    if free.is_none() || world.get_or_default::<Walker>(who).surface.y <= 0.7 {
         return note::NOT_HERE;
-    };
-    if let Some(mut spot) = world.get_mut::<Spot>(who) {
-        spot.at = at;
     }
     if let Some(mut slot) = world.get_mut::<Player>(who) {
         slot.points -= body.cost;
-        slot.kind = kind;
     }
-    people::put_in_body(world, who, (health.now / health.most).max(0.3));
+    if let Some(mut walker) = world.get_mut::<Walker>(who) {
+        walker.velocity = Vec3::ZERO;
+    }
+    let until = world.tick + GROWING;
+    world.insert(who, Cocoon { kind, until });
     note::DONE
 }

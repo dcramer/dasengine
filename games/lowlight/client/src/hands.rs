@@ -94,6 +94,8 @@ pub struct Hands {
     going: f32,
     /// Moves the camera with each shot, a little.
     pub shake: Spring3,
+    /// How much of all that the player does not want, from 0 to 1.
+    pub calm: f32,
     /// The end of the barrel, from the eye and in its space.
     pub muzzle: Vec3,
     pub shell: Vec3,
@@ -181,11 +183,12 @@ impl Hands {
     /// How the eye moves with the body.
     pub fn eye(&self) -> (Vec3, Quat) {
         let step = self.walked * TAU;
-        let bob = Vec3::new(sin(step) * 0.010, -sin(step * 2.0).abs() * 0.014, 0.0) * self.going;
-        let shake = self.shake.value;
+        let wanted = 1.0 - self.calm;
+        let bob = Vec3::new(sin(step) * 0.010, -sin(step * 2.0).abs() * 0.014, 0.0) * (self.going * wanted);
+        let shake = self.shake.value * wanted;
         let turn = Quat::around(Vec3::X, shake.x)
             * Quat::around(Vec3::Y, shake.y)
-            * Quat::around(Vec3::Z, shake.z + sin(step) * 0.0022 * self.going);
+            * Quat::around(Vec3::Z, shake.z + sin(step) * 0.0022 * self.going * wanted);
         (bob, turn)
     }
 
