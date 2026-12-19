@@ -17,8 +17,9 @@ const GUN: u64 = HANDS + 1;
 
 const SCREEN: u64 = HANDS + 2;
 
-/// Metres from the eye to the sight of a weapon that one looks along.
-const AIMED_AT: f32 = 0.23;
+/// Metres from the eye to the sight of a weapon that one looks along. Closer, and the screen behind it is cut off, so that
+/// 29 looks like 70.
+const AIMED_AT: f32 = 0.30;
 /// Degrees. As in `art/rifle.py`.
 const SCREEN_LEANS: f32 = 34.0;
 

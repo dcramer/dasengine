@@ -601,7 +601,9 @@ impl LowlightView {
             let (x, y) = (way.x / (deep * half * self.aspect), way.y / (deep * half));
             let (x, y) = if way.z > 0.0 { (x.signum() * 0.92, -0.2) } else { (x, y) };
             let part = |at: f32| format!("{:.1}%", (at.clamp(-0.92, 0.92) * 0.5 + 0.5) * 100.0);
-            [part(x), part(-y)]
+            // Health and rounds are in the lower corners.
+            let lowest = if x.abs() > 0.6 && !above { -0.45 } else { -0.92 };
+            [part(x), part(-y.max(lowest))]
         };
         let mut points: Vec<[String; 5]> = Vec::new();
         let team = world.view::<&Team>().find(|(_, team)| team.side == side);
