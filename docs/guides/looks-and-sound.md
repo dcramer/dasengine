@@ -183,7 +183,7 @@ Bodies walk without any recordings. If you have some, a library picks the moment
 2. Make the library once: `Library::new(&rig, hips, chest, [right_foot, left_foot], takes)`. For each take, say whether it loops. The chest says which way a body faces, because whoever runs sideways turns the hips.
 3. Give each body a `Chooser`. In every picture: `chooser.step(&rig, &library, &Wanted::new(speed, wished_speed, faces), seconds)`. All three are seen from the body, and ahead is -Z.
 
-200 bodies that choose from ten minutes take 0.8 ms for each picture (i7-10700K, movements made by formula with 3 bones). The game samples do not use this yet, because we have no recordings that we may ship. Before a game with it is sold, a lawyer should look at [one patent](../components.md#animation-m1-to-m2).
+200 bodies that choose from ten minutes take 0.8 ms for each picture (i7-10700K, movements made by formula with 3 bones). The game samples do not use this yet, because we have no recordings in the project. A trial with 11 minutes of a real person, 19,731 moments at 30 a second, needed no tuning. Ask only for speeds that somebody recorded: that person ran at 1.4 m/s, and at 3 m/s the feet slid. Before a game with it is sold, a lawyer should look at [one patent](../components.md#animation-m1-to-m2).
 
 ## Hair
 
