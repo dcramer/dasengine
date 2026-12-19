@@ -92,7 +92,7 @@ with asset("helm", triangles=12000):
         for side in SIDES:
             for i in range(6):
                 long = (0.055, 0.032, 0.048, 0.022, 0.060, 0.040)[(i + (side > 0) * 2) % 6]
-                box((long, 0.003, 0.008), at=on_desk(side * 0.155 + side * long / 2 - side * 0.0, 0.0505, -0.155 + i * 0.024), turn=lean, round=0.0005, stuff=BLUE)
+                box((long, 0.003, 0.008), at=on_desk(side * (0.185 - long / 2), 0.0505, -0.155 + i * 0.024), turn=lean, round=0.0005, stuff=BLUE)
                 box((0.014, 0.003, 0.018 + 0.09 * abs(math.sin(i * 1.7 + side))), at=on_desk(side * 0.31 - 0.056 + i * 0.022, 0.0505, -0.095), turn=lean, round=0.0005, stuff=AMBER if i == 3 else BLUE)
         # Switches, knobs and keys.
         for i in range(10):
