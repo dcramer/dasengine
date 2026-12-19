@@ -39,6 +39,8 @@ pub struct Kit {
     /// Rifle, pistol, torch, shotgun and launcher, by their numbers from 1.
     pub tools: Vec<Tool>,
     pub buildings: Vec<Part>,
+    /// What wardens carry on top of their suit. One in each four has none.
+    extras: Vec<Part>,
 }
 
 /// Only the parts of a model that hang on some bones, made with another fineness.
@@ -111,6 +113,13 @@ impl Kit {
             let arms = if i == 0 { "arms".to_owned() } else { format!("{name}-own") };
             own[i].loaded.wear(pack, &arms);
         }
+        // Until their pack is there, they show the collar that everybody has.
+        let mut extras = Vec::new();
+        for name in ["heavy", "tech", "scout"] {
+            let mut extra = Part::new(models, "warden", &only(warden, &["neck"], 0.02))?;
+            extra.loaded.wear(&wardens, name);
+            extras.push(extra);
+        }
         let mut buildings = vec![
             model!(models, "core"),
             model!(models, "pump"),
@@ -129,7 +138,13 @@ impl Kit {
         {
             buildings[i].loaded.wear(if i < 5 { &station } else { &nest }, name);
         }
-        Ok(Self { bodies, own, tools, buildings })
+        Ok(Self { bodies, own, tools, buildings, extras })
+    }
+
+    /// What this one carries on top of the suit. The same for as long as they are here.
+    pub fn extra(&self, kind: u32, who: u64) -> Option<&Part> {
+        let which = das_math::mixed(who, 11) as usize % (self.extras.len() + 1);
+        self.extras.get(which).filter(|_| kind == kinds::WARDEN)
     }
 
     pub fn body(&self, kind: u32) -> &Part {

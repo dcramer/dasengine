@@ -445,7 +445,12 @@ impl Figure {
         // Our own body would stand in the light of our own torch.
         let looks = || Body { hidden: own, casts: !own, ..Body::default() };
         let body = Body { id: who.to_bits(), at, turn: self.turn, tint, ..looks() };
-        part.loaded.show(scene, body, self.pose.bones(&part.rig));
+        part.loaded.show(scene, body.clone(), self.pose.bones(&part.rig));
+        if let Some(extra) = kit.extra(self.kind, who.to_bits()).filter(|_| !own) {
+            // Its shadow lies in that of the body.
+            let body = Body { id: who.to_bits() ^ 1 << 60, casts: false, ..body };
+            extra.loaded.show(scene, body, self.pose.bones(&part.rig));
+        }
         if let Some((weapon, gun_at, gun_turn)) = self.gun
             && let Some(tool) = kit.tool(weapon)
         {
@@ -471,6 +476,7 @@ pub fn turn_of(degrees: Vec3) -> Quat {
 
 struct Fallen {
     kind: u32,
+    who: u64,
     id: u64,
     limp: Limp,
     at: DVec3,
@@ -530,7 +536,15 @@ impl Figures {
             self.fallen.remove(0);
         }
         self.count += 1;
-        self.fallen.push(Fallen { kind, id: 1 << 61 | self.count, limp, at: spot.at, turn, age: 0.0 });
+        self.fallen.push(Fallen {
+            kind,
+            who: who.to_bits(),
+            id: 1 << 61 | self.count,
+            limp,
+            at: spot.at,
+            turn,
+            age: 0.0,
+        });
     }
 
     pub fn fall_on(&mut self, kit: &Kit, seconds: f32, ground: Ground, eye: DVec3, scene: &mut Scene) {
@@ -561,7 +575,12 @@ impl Figures {
                 glow: (1.0 - fallen.age * 0.7).max(0.0),
                 ..Body::default()
             };
-            part.loaded.show(scene, body, fallen.limp.pose(&part.rig).bones(&part.rig));
+            let pose = fallen.limp.pose(&part.rig);
+            part.loaded.show(scene, body.clone(), pose.bones(&part.rig));
+            if let Some(extra) = kit.extra(fallen.kind, fallen.who) {
+                let body = Body { id: fallen.id | 1 << 60, casts: false, ..body };
+                extra.loaded.show(scene, body, pose.bones(&part.rig));
+            }
         }
     }
 
