@@ -171,7 +171,18 @@ fn look(color: [f32; 3], roughness: f32, metal: f32, material: u32) -> Shape {
 fn looks(room: u32) -> [Shape; 3] {
     // Most of it is behind bays, which bring their own colour. What is left of the wall stays in the dark.
     let panels = |color: [f32; 3]| look(color.map(|part| part * 0.4), 0.5, 0.0, PANELS);
-    let floor = look([0.30, 0.31, 0.33], 0.40, 0.25, PLATES);
+    // Every floor is what the work in its room needs, so one knows by the feet where one is.
+    let floor = match room {
+        // Poured and driven over for years.
+        1 => look([0.34, 0.345, 0.35], 0.34, 0.0, CONCRETE),
+        // Sealed, so that nothing gets in. It mirrors what glows above it.
+        4 => look([0.085, 0.105, 0.105], 0.19, 0.0, PLAIN),
+        5 => look([0.42, 0.46, 0.50], 0.30, 0.25, PLATES),
+        6 => look([0.36, 0.33, 0.28], 0.38, 0.0, WORN),
+        7 => look([0.20, 0.22, 0.24], 0.20, 0.0, CONCRETE),
+        8 => look([0.24, 0.145, 0.085], 0.32, 0.0, WOOD),
+        _ => look([0.30, 0.31, 0.33], 0.40, 0.25, PLATES),
+    };
     let ceiling = look([0.17, 0.175, 0.19], 0.8, 0.0, CONCRETE);
     match room {
         2 | 9 => [

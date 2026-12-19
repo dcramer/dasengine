@@ -217,7 +217,7 @@ impl LowlightView {
                         ears.play("stomp", at, 0.9 * speed);
                         self.effects.dust(at, 0.7 * speed);
                     }
-                    kinds::WARDEN => ears.play("step", at, 0.55 * speed),
+                    kinds::WARDEN => ears.play(step_on(at), at, 0.55 * speed),
                     _ => ears.play("claw", at, 0.45 * speed),
                 }
             }
@@ -603,7 +603,7 @@ impl LowlightView {
         if stands {
             let (stride, name, loud) = match kind {
                 kinds::BRUTE => (1.7, "stomp", 0.55),
-                kinds::WARDEN => (1.45, "step", 0.42),
+                kinds::WARDEN => (1.45, step_on(eye.at), 0.42),
                 _ => (0.55, "claw", 0.30),
             };
             before.walked += speed * seconds / stride;
@@ -761,6 +761,16 @@ impl LowlightView {
             }
         }
         self.rooms = rooms;
+    }
+}
+
+/// A boot on the floor of the room that this is in. See `looks` in `map.rs`.
+fn step_on(at: DVec3) -> &'static str {
+    match map::room_at(at.x as f32, at.z as f32) {
+        3 | 5 => "step_plate",
+        8 => "step_wood",
+        2 | 9 => "step_ice",
+        _ => "step",
     }
 }
 
