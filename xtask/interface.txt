@@ -1022,7 +1022,7 @@ das_motion::Library | struct Library { }
 das_motion::Library::best | fn best(&self, from: Moment, wanted: &Wanted) -> (Moment, f32)
 das_motion::Library::best_slowly | fn best_slowly(&self, from: Moment, wanted: &Wanted) -> (Moment, f32)
 das_motion::Library::moments | fn moments(&self) -> usize
-das_motion::Library::new | fn new(rig: &Rig, hips: usize, feet: [usize; 2], takes: Vec<(Take, bool)>) -> Result<Self, String>
+das_motion::Library::new | fn new(rig: &Rig, hips: usize, chest: usize, feet: [usize; 2], takes: Vec<(Take, bool)>) -> Result<Self, String>
 das_motion::Library::takes | fn takes(&self) -> &[Take]
 das_motion::Limp | struct Limp { pub still: f32 }
 das_motion::Limp::fall | fn fall(&mut self, gravity: Vec3, seconds: f32, solid: impl Fn(Vec3, Vec3) -> Option<(Vec3, Vec3)>)

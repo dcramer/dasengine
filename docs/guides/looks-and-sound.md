@@ -179,11 +179,11 @@ night, faded, harsh, dream and grey.
 
 Bodies walk without any recordings. If you have some, a library picks the moment that fits best, ten times a second. So nobody has to say which movement follows which.
 
-1. Import them with `cargo das import`, all for the same skeleton. Useful are: rest, walk, run, sideways, backwards, starting, stopping, and turning to both sides.
-2. Make the library once: `Library::new(&rig, hips, [right_foot, left_foot], takes)`. For each take, say whether it loops.
+1. Import them with `cargo das import`, all for the same skeleton. Useful are: rest, walk, run, sideways, backwards, starting, stopping, and turning to both sides. A way that nobody recorded slides: a diagonal run is no run to the side. Look at the speeds that the import prints. For a run on the spot, it is the speed of the foot on the ground.
+2. Make the library once: `Library::new(&rig, hips, chest, [right_foot, left_foot], takes)`. For each take, say whether it loops. The chest says which way a body faces, because whoever runs sideways turns the hips.
 3. Give each body a `Chooser`. In every picture: `chooser.step(&rig, &library, &Wanted::new(speed, wished_speed, faces), seconds)`. All three are seen from the body, and ahead is -Z.
 
-200 bodies that choose from ten minutes take 0.7 ms for each picture (i7-10700K, movements made by formula with 3 bones). The game samples do not use this yet, because we have no recordings that we may ship. Before a game with it is sold, a lawyer should look at [one patent](../components.md#animation-m1-to-m2).
+200 bodies that choose from ten minutes take 0.8 ms for each picture (i7-10700K, movements made by formula with 3 bones). The game samples do not use this yet, because we have no recordings that we may ship. Before a game with it is sold, a lawyer should look at [one patent](../components.md#animation-m1-to-m2).
 
 ## Hair
 

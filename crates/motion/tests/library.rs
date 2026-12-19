@@ -8,12 +8,16 @@ use std::{f32::consts::TAU, hint::black_box, time::Instant};
 const FEET: [usize; 2] = [1, 2];
 
 fn rig() -> Rig {
+    Rig::of(&rig_bones())
+}
+
+fn rig_bones() -> Vec<Bone> {
     let bone = |name: &str, parent, at| Bone { name: name.to_owned(), parent, at };
-    Rig::of(&[
+    vec![
         bone("hips", None, Vec3::new(0.0, 1.0, 0.0)),
         bone("foot.r", Some(0), Vec3::new(0.12, 0.1, 0.0)),
         bone("foot.l", Some(0), Vec3::new(-0.12, 0.1, 0.0)),
-    ])
+    ]
 }
 
 /// `way` gives the speed, seen from the body, and how many radians it turns in a second.
@@ -75,7 +79,7 @@ fn takes() -> Vec<(Take, bool)> {
 }
 
 fn library() -> Library {
-    Library::new(&rig(), 0, FEET, takes()).unwrap()
+    Library::new(&rig(), 0, 0, FEET, takes()).unwrap()
 }
 
 /// Shows a wish for some seconds, and gives the names of what was shown.
@@ -112,6 +116,82 @@ fn a_body_finds_the_movement_that_goes_where_it_wants() {
         // It has got the speed it wanted by now.
         let (names, _) = show(&mut chooser, &library, Wanted::new(soon, soon, AHEAD), 2.5);
         assert_eq!(names.last().map(String::as_str), Some(name), "wanted {soon:?}, and it showed {names:?}");
+    }
+}
+
+/// Movements from other programs often walk on the spot, and only their speed is known.
+#[test]
+fn who_walks_on_the_spot_goes_where_the_standing_foot_says() {
+    let on_the_spot = |name: &str, way: Vec3| {
+        let mut take = take(name, 3.2, |_| (way, 0.0));
+        take.pace = way.length();
+        let hips = &mut take.shifts[0].1;
+        hips.iter_mut().enumerate().for_each(|(m, at)| *at -= way * (m as f32 / PER_SECOND));
+        (take, true)
+    };
+    let ways =
+        [("walk", AHEAD * 1.4), ("back", AHEAD * -1.4), ("left", Vec3::X * -1.4), ("right", Vec3::X * 1.4)];
+    let mut takes: Vec<_> = ways.iter().map(|(name, way)| on_the_spot(name, *way)).collect();
+    takes.push((take("rest", 2.0, |_| (Vec3::ZERO, 0.0)), true));
+    let library = Library::new(&rig(), 0, 0, FEET, takes).unwrap();
+    let mut chooser = Chooser::default();
+    for (name, soon) in ways {
+        let (names, poses) = show(&mut chooser, &library, Wanted::new(soon, soon, AHEAD), 2.5);
+        assert_eq!(names.last().map(String::as_str), Some(name), "wanted {soon:?}, and it showed {names:?}");
+        let off = poses.iter().map(|pose| pose.at[0].along_plane(Vec3::Y).length()).fold(0.0, f32::max);
+        assert!(off < 0.12, "{name} leaves its spot by {off} m");
+    }
+}
+
+/// Next to a run, a slow walk is almost a rest.
+#[test]
+fn a_slow_walk_is_found_next_to_a_run() {
+    let go = |z: f32| move |_: f32| (Vec3::new(0.0, 0.0, z), 0.0);
+    // Somebody who is slow still lifts the feet.
+    let slow = |name: &str, z: f32| {
+        let mut take = take(name, 3.2, go(z));
+        take.shifts[1..].iter_mut().flat_map(|(_, foot)| foot).for_each(|at| *at = *at * 3.0);
+        (take, true)
+    };
+    let mut takes = vec![(take("rest", 2.0, go(0.0)), true), slow("creep", -0.5), slow("back", 0.5)];
+    takes.extend([5.0, 6.0, 7.0].map(|pace| (take("run", 2.0, go(-pace)), true)));
+    let library = Library::new(&rig(), 0, 0, FEET, takes).unwrap();
+    let mut chooser = Chooser::default();
+    for (name, soon) in
+        [("creep", AHEAD * 0.5), ("rest", Vec3::ZERO), ("back", AHEAD * -0.5), ("run", AHEAD * 7.0)]
+    {
+        let (names, _) = show(&mut chooser, &library, Wanted::new(soon, soon, AHEAD), 2.5);
+        assert_eq!(names.last().map(String::as_str), Some(name), "wanted {soon:?}, and it showed {names:?}");
+    }
+}
+
+/// Whoever runs to the side turns the hips there, and looks ahead.
+#[test]
+fn the_chest_says_where_a_body_faces() {
+    let mut bones = rig_bones();
+    bones.push(Bone { name: "chest".to_owned(), parent: Some(0), at: Vec3::new(0.0, 1.4, 0.0) });
+    let rig = Rig::of(&bones);
+    let twisted = |name: &str, x: f32| {
+        // Radians to the left.
+        let twist = -1.2 * x.signum();
+        let mut take = take(name, 2.0, |_| (Vec3::new(x, 0.0, 0.0), 0.0));
+        let still = vec![small_turn(Quat::around(Vec3::Y, twist)); take.moments];
+        take.turns[0] = still;
+        take.turns.push(vec![small_turn(Quat::around(Vec3::Y, -twist)); take.moments]);
+        (take, true)
+    };
+    let mut ahead = take("run", 2.0, |_| (AHEAD * 4.0, 0.0));
+    ahead.turns.push(vec![small_turn(Quat::NONE); ahead.moments]);
+    let library =
+        Library::new(&rig, 0, 3, FEET, vec![(ahead, true), twisted("left", -4.0), twisted("right", 4.0)])
+            .unwrap();
+    for (name, soon) in [("run", AHEAD * 4.0), ("left", Vec3::X * -4.0), ("right", Vec3::X * 4.0)] {
+        let mut chooser = Chooser::default();
+        let wanted = Wanted::new(soon, soon, AHEAD);
+        let pose = (0..120).map(|_| chooser.step(&rig, &library, &wanted, 1.0 / 60.0)).last().unwrap();
+        assert_eq!(library.takes()[chooser.now().take].name, name);
+        let faces = pose.turn[3].turn(AHEAD);
+        assert!(faces.z < -0.99, "with {name} the chest faces {faces:?}");
     }
 }
 
@@ -174,9 +254,9 @@ fn the_quick_search_finds_what_the_slow_one_does() {
 
 #[test]
 fn an_empty_library_says_what_it_needs() {
-    let why = Library::new(&rig(), 0, FEET, Vec::new()).err().unwrap();
+    let why = Library::new(&rig(), 0, 0, FEET, Vec::new()).err().unwrap();
     assert!(why.contains("at least one take"), "{why}");
-    let why = Library::new(&rig(), 0, [1, 9], takes()).err().unwrap();
+    let why = Library::new(&rig(), 0, 0, [1, 9], takes()).err().unwrap();
     assert!(why.contains("bone 9") && why.contains("has 3"), "{why}");
 }
 
@@ -192,7 +272,7 @@ fn budget_200_people_choose_from_ten_minutes() {
     });
     let rig = rig();
     let start = Instant::now();
-    let library = Library::new(&rig, 0, FEET, many.collect()).unwrap();
+    let library = Library::new(&rig, 0, 0, FEET, many.collect()).unwrap();
     println!(
         "a library of {} moments is made in {:.0} ms",
         library.moments(),

@@ -10,6 +10,11 @@ const SIZE: usize = 27;
 /// Which of these belong together, and how much they count.
 const GROUPS: [(std::ops::Range<usize>, f32); 5] =
     [(0..6, 0.75), (6..12, 1.0), (12..15, 1.0), (15..21, 1.3), (21..27, 1.3)];
+/// Which of these say how the body gets on, and what counts as slow for them, in metres a second. Next to a run, a slow
+/// walk is almost the same as a rest. So the slower the wish, the more each of its differences counts.
+const GETS_ON: std::ops::Range<usize> = 12..21;
+const SLOW: f32 = 0.7;
+
 /// Moments that share one box, for a quick search. The second is made of the first.
 const SMALL: usize = 16;
 const LARGE: usize = 128;
@@ -75,6 +80,8 @@ struct Reel {
     /// Where its first moment is among all.
     first: usize,
     loops: bool,
+    /// Where a body that walks on the spot would get to in a second.
+    goes: Vec3,
     ground: Vec<Ground>,
 }
 
@@ -104,6 +111,20 @@ impl Reel {
     }
 }
 
+/// Which way a body goes that walks on the spot: against the foot that stands. Ahead, if no foot tells.
+fn way(poses: &[Pose], feet: [usize; 2]) -> Vec3 {
+    let lower = |pose: &Pose| usize::from(pose.at[feet[1]].y < pose.at[feet[0]].y);
+    let steps = poses.windows(2).filter(|two| lower(&two[0]) == lower(&two[1]));
+    let back = steps.fold(Vec3::ZERO, |sum, two| {
+        let foot = feet[lower(&two[0])];
+        sum + two[1].at[foot] - two[0].at[foot]
+    });
+    if cfg!(fault = "everybody_goes_ahead") {
+        return -Vec3::Z;
+    }
+    Vec3::new(-back.x, 0.0, -back.z).direction_or(-Vec3::Z)
+}
+
 /// Many recorded movements of one body, from which a [`Chooser`] picks the moment that fits best. This is called motion
 /// matching. Nobody has to say which take follows which: starting, stopping and turning are found, if somebody recorded
 /// them.
@@ -116,23 +137,33 @@ pub struct Library {
     of: Vec<u32>,
     /// What each number is divided by, so that metres and metres a second can be compared.
     scale: Like,
+    /// How fast a body gets on in the quickest of them, in metres a second.
+    quickest: f32,
     small: Vec<[Like; 2]>,
     large: Vec<[Like; 2]>,
 }
 
 impl Library {
     /// Each take, and whether it loops. The body may move away from its start in a take, as in a recording, or walk on the
-    /// spot with [`Take::pace`]. Names of bones are those of a model.
+    /// spot with [`Take::pace`]. Names of bones are those of a model. The chest says which way a body faces: whoever runs to
+    /// the side turns the hips there.
     ///
     /// # Errors
     /// If there is nothing to choose from.
-    pub fn new(rig: &Rig, hips: usize, feet: [usize; 2], takes: Vec<(Take, bool)>) -> Result<Self, String> {
+    pub fn new(
+        rig: &Rig,
+        hips: usize,
+        chest: usize,
+        feet: [usize; 2],
+        takes: Vec<(Take, bool)>,
+    ) -> Result<Self, String> {
         let mut all = Self {
             takes: Vec::new(),
             reels: Vec::new(),
             like: Vec::new(),
             of: Vec::new(),
             scale: [1.0; SIZE],
+            quickest: 0.0,
             small: Vec::new(),
             large: Vec::new(),
         };
@@ -141,29 +172,33 @@ impl Library {
                 "a library needs at least one take. A walk, a run and a rest are a good start".to_owned()
             );
         }
-        if let Some(bone) = [hips, feet[0], feet[1]].into_iter().find(|bone| *bone >= rig.len()) {
+        if let Some(bone) = [hips, chest, feet[0], feet[1]].into_iter().find(|bone| *bone >= rig.len()) {
             return Err(format!("the library asks for bone {bone}, and this body has {}", rig.len()));
         }
         for (take, loops) in takes {
             if take.moments < 3 {
                 return Err(format!("take {} is too short: it needs at least 3 moments", take.name));
             }
-            all.add(rig, hips, feet, take, loops);
+            all.add(rig, [hips, chest], feet, take, loops);
         }
         all.finish();
         Ok(all)
     }
 
-    fn add(&mut self, rig: &Rig, hips: usize, feet: [usize; 2], take: Take, loops: bool) {
+    fn add(&mut self, rig: &Rig, [hips, chest]: [usize; 2], feet: [usize; 2], take: Take, loops: bool) {
         let count = take.moments;
         let poses: Vec<Pose> = (0..count).map(|m| Pose::of_take(rig, &take, m as f32 / PER_SECOND)).collect();
         let last = count - 1;
-        let walked = |m: usize| -Vec3::Z * (take.pace * m as f32 / PER_SECOND);
+        let goes = way(&poses, feet) * take.pace;
+        let walked = |m: usize| goes * (m as f32 / PER_SECOND);
         let place = |m: usize| {
             let at = poses[m].at[hips] + walked(m);
             Ground {
                 at: Vec3::new(at.x, 0.0, at.z),
-                turn: around_up(flat(poses[m].turn[hips].turn(-Vec3::Z))),
+                turn: around_up(flat(
+                    poses[m].turn[if cfg!(fault = "hips_say_where_it_faces") { hips } else { chest }]
+                        .turn(-Vec3::Z),
+                )),
             }
         };
         // One round of a loop, which leads from its first moment to its last.
@@ -190,7 +225,7 @@ impl Library {
             let (turn, rest) = (around_up(flat(faces)), rig.rest[hips]);
             Ground { at: at - turn.turn(Vec3::new(rest.x, 0.0, rest.z)), turn }
         });
-        let reel = Reel { first: self.like.len(), loops, ground: ground.collect() };
+        let reel = Reel { first: self.like.len(), loops, goes, ground: ground.collect() };
         // Where a bone is over the ground, seen from the body.
         let seen = |m: usize, bone: usize| {
             let here = reel.ground[m];
@@ -204,8 +239,8 @@ impl Library {
         for m in 0..count {
             let mut like = [0.0; SIZE];
             let mut parts = vec![seen(m, feet[0]), seen(m, feet[1])];
-            let goes = speed(m, hips);
-            parts.extend([speed(m, feet[0]) - goes, speed(m, feet[1]) - goes, goes]);
+            let body = speed(m, hips);
+            parts.extend([speed(m, feet[0]) - body, speed(m, feet[1]) - body, body]);
             like[..15]
                 .iter_mut()
                 .zip(parts.iter().flat_map(|part| part.to_array()))
@@ -221,6 +256,8 @@ impl Library {
 
     fn finish(&mut self) {
         let count = self.like.len() as f32;
+        let pace = |like: &Like| Vec3::new(like[12], 0.0, like[14]).length();
+        self.quickest = self.like.iter().map(pace).fold(0.0, f32::max);
         for (group, weight) in GROUPS {
             let spread = |i: usize| {
                 let mean = self.like.iter().map(|like| like[i]).sum::<f32>() / count;
@@ -259,20 +296,20 @@ impl Library {
 
     /// The moment that fits a body which is at the moment `from`, and how far off it is.
     pub fn best(&self, from: Moment, wanted: &Wanted) -> (Moment, f32) {
-        let ask = self.question(from, wanted);
+        let (ask, counts) = (self.question(from, wanted), self.counts(wanted));
         let mut best = (0, f32::MAX);
         for (l, large) in self.large.iter().enumerate() {
-            if outside(large, &ask, best.1) >= best.1 {
+            if outside(large, &ask, &counts, best.1) >= best.1 {
                 continue;
             }
             let first = l * (LARGE / SMALL);
             for (s, small) in self.small.iter().enumerate().skip(first).take(LARGE / SMALL) {
-                if outside(small, &ask, best.1) >= best.1 {
+                if outside(small, &ask, &counts, best.1) >= best.1 {
                     continue;
                 }
                 for (i, like) in self.like.iter().enumerate().skip(s * SMALL).take(SMALL) {
                     if self.may_start(i) {
-                        let off = apart(like, &ask, best.1);
+                        let off = apart(like, &ask, &counts, best.1);
                         best = if off < best.1 { (i, off) } else { best };
                     }
                 }
@@ -284,9 +321,9 @@ impl Library {
     /// The same as [`best`](Self::best), by looking at every moment. For tests.
     #[doc(hidden)]
     pub fn best_slowly(&self, from: Moment, wanted: &Wanted) -> (Moment, f32) {
-        let ask = self.question(from, wanted);
+        let (ask, counts) = (self.question(from, wanted), self.counts(wanted));
         let fits = (0..self.like.len()).filter(|i| self.may_start(*i));
-        let all = fits.map(|i| (i, apart(&self.like[i], &ask, f32::MAX)));
+        let all = fits.map(|i| (i, apart(&self.like[i], &ask, &counts, f32::MAX)));
         let best = all.min_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or_default();
         (self.moment(best.0), best.1)
     }
@@ -298,6 +335,15 @@ impl Library {
         path(&mut ask, wanted.at, wanted.faces);
         ask[12..].iter_mut().zip(&self.scale[12..]).for_each(|(value, scale)| *value /= scale);
         ask
+    }
+
+    /// How much each number counts for this wish.
+    fn counts(&self, wanted: &Wanted) -> Like {
+        let quick = wanted.pace.max(wanted.now.length()).max(SLOW);
+        let slow = if cfg!(fault = "slow_wishes_drown") { 1.0 } else { (self.quickest / quick).max(1.0) };
+        let mut counts = [1.0; SIZE];
+        counts[GETS_ON].fill(slow);
+        counts
     }
 
     fn index(&self, moment: Moment) -> usize {
@@ -339,10 +385,13 @@ fn path(like: &mut Like, at: [Vec3; 3], faces: [Vec3; 3]) {
 }
 
 /// How far apart two moments are. It may stop once that is more than `most`.
-fn apart(a: &Like, b: &Like, most: f32) -> f32 {
+fn apart(a: &Like, b: &Like, counts: &Like, most: f32) -> f32 {
     let mut sum = 0.0;
-    for (a, b) in a.chunks(9).zip(b.chunks(9)) {
-        sum += a.iter().zip(b).map(|(a, b)| (a - b) * (a - b)).sum::<f32>();
+    for from in (0..SIZE).step_by(9) {
+        for i in from..from + 9 {
+            let off = (a[i] - b[i]) * counts[i];
+            sum += off * off;
+        }
         if sum >= most {
             break;
         }
@@ -351,7 +400,7 @@ fn apart(a: &Like, b: &Like, most: f32) -> f32 {
 }
 
 /// Nothing in the box is nearer than this.
-fn outside([low, high]: &[Like; 2], to: &Like, most: f32) -> f32 {
+fn outside([low, high]: &[Like; 2], to: &Like, counts: &Like, most: f32) -> f32 {
     let mut sum = 0.0;
     for from in (0..SIZE).step_by(9) {
         for i in from..from + 9 {
@@ -359,7 +408,7 @@ fn outside([low, high]: &[Like; 2], to: &Like, most: f32) -> f32 {
             let off = (low[i] - to[i]).max(to[i] - high[i]).max(0.0);
             #[cfg(fault = "a_box_is_only_its_corner")]
             let off = (low[i] - to[i]).abs().min((high[i] - to[i]).abs() + 9.0);
-            sum += off * off;
+            sum += off * off * counts[i] * counts[i];
         }
         if sum >= most {
             break;
@@ -417,7 +466,7 @@ impl Chooser {
             self.choose(library, wanted, over && !reel.loops);
         }
         let mut all = told(rig, &library.takes[self.now.take], self.now.seconds);
-        let walks = -Vec3::Z * (library.takes[self.now.take].pace * self.now.seconds);
+        let walks = library.reels[self.now.take].goes * self.now.seconds;
         let ground = library.reels[self.now.take].at(self.now.seconds);
         let back = ground.turn.inverse();
         for bone in (0..rig.len()).filter(|bone| rig.parents[*bone].is_none()) {
@@ -431,8 +480,8 @@ impl Chooser {
 
     fn choose(&mut self, library: &Library, wanted: &Wanted, must: bool) {
         let (best, off) = library.best(self.now, wanted);
-        let own =
-            apart(&library.like[library.index(self.now)], &library.question(self.now, wanted), f32::MAX);
+        let (ask, counts) = (library.question(self.now, wanted), library.counts(wanted));
+        let own = apart(&library.like[library.index(self.now)], &ask, &counts, f32::MAX);
         let same = best.take == self.now.take && (best.seconds - self.now.seconds).abs() < 0.2;
         // Without this it would change all the time between two that fit as well.
         if must || !same && off < own * 0.9 - 0.05 {

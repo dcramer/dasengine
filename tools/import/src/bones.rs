@@ -533,10 +533,43 @@ fn stay_in_place(bones: &[Bone], at: &mut [Vec<Vec3>], moments: usize) -> f32 {
     let height = |bone: usize, m: usize| at[bone][m].y;
     let lowest =
         |m: usize| ends.iter().copied().min_by(|a, b| height(*a, m).total_cmp(&height(*b, m))).unwrap_or(0);
+    // Who runs is in the air between two steps. Then the lowest foot swings, and tells nothing.
+    let floor = (0..moments).map(|m| height(lowest(m), m)).fold(f32::MAX, f32::min);
+    let tall = (0..bones.len()).map(|bone| height(bone, 0)).fold(f32::MIN, f32::max) - floor;
+    let near = if cfg!(fault = "feet_in_the_air_count") { f32::MAX } else { floor + tall * 0.03 };
+    let stands = |m: usize| height(lowest(m), m) <= near;
     let mut speeds: Vec<f32> = (0..moments - 1)
-        .filter(|m| lowest(*m) == lowest(m + 1))
+        .filter(|m| lowest(*m) == lowest(m + 1) && stands(*m) && stands(m + 1))
         .map(|m| level(at[lowest(m)][m + 1] - at[lowest(m)][m]).length() * PER_SECOND)
         .collect();
     speeds.sort_by(f32::total_cmp);
     speeds.get(speeds.len() / 2).copied().filter(|speed| *speed > 0.15).unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two feet under hips. Each stands for a sixth of the time and goes back at 4 m/s, and then swings slowly, high
+    /// up. Most of the time both are in the air.
+    #[test]
+    fn who_runs_on_the_spot_is_as_fast_as_the_foot_on_the_ground() {
+        let bone = |name: &str, parent, at| Bone { name: name.to_owned(), parent, at };
+        let bones = [
+            bone("hips", None, Vec3::Y),
+            bone("right", Some(0), Vec3::new(0.1, -1.0, 0.0)),
+            bone("left", Some(0), Vec3::new(-0.1, -1.0, 0.0)),
+        ];
+        let moments = 25;
+        let foot = |side: f32, start: usize| {
+            let at = move |m: usize| match (m + start) % 24 {
+                round @ 0..4 => Vec3::new(side, 0.0, round as f32 * 4.0 / PER_SECOND - 0.4),
+                round => Vec3::new(side, 0.3, 0.4 - (round - 4) as f32 * 0.8 / 20.0),
+            };
+            (0..moments).map(at).collect::<Vec<_>>()
+        };
+        let mut at = [vec![Vec3::Y; moments], foot(0.1, 0), foot(-0.1, 12)];
+        let pace = stay_in_place(&bones, &mut at, moments);
+        assert!((pace - 4.0).abs() < 0.01, "{pace} m/s");
+    }
 }
