@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-19
 
+- `das_motion::fit` is new: it makes a recording for one skeleton fit another.
 - `das_motion::Library::new`: say the bone of the chest after the hips. It tells which way a body faces.
 - `cargo das import` measures the speed of a run on the spot only while a foot is on the ground. Import models with such runs again: they said too low a speed.
 - `das_client::browser::Helpers::start`: also takes the meshes that need coarser levels. Only the engine calls it, so a game has nothing to do.

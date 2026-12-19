@@ -9,12 +9,14 @@
 //! anything. [`Clip`] is for what has to be told step by step, such as a reload. [`Limp`] is a body that falls.
 //! [`Cloth`] is a banner,
 //! a flag or a cape, [`Hair`] is hair, and [`Soft`] is flesh, jelly or a full sack. [`Face`] looks, blinks, speaks and shows moods. [`Player`] plays what was recorded or made in another program, [`Library`] finds the
-//! moment that fits best among many recordings, and [`Flow`] makes any movement flow into another.
+//! moment that fits best among many recordings, [`fit`] makes a recording fit another body, and
+//! [`Flow`] makes any movement flow into another.
 
 mod clip;
 mod cloth;
 mod face;
 mod feet;
+mod fit;
 mod hair;
 mod hips;
 mod library;
@@ -29,6 +31,7 @@ pub use clip::Clip;
 pub use cloth::{Around, Cloth, Held, Round, Sheet};
 pub use face::{Face, FaceRig, Features, Mood};
 pub use feet::{Feet, Foot, Gait, Sway};
+pub use fit::fit;
 pub use hair::{Cut, Hair};
 pub use hips::Hips;
 pub use library::{Chooser, Library, Moment, Wanted};

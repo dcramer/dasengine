@@ -29,6 +29,11 @@ impl Pose {
         };
     }
 
+    pub(crate) fn hanging_from(&self, rig: &Rig, bone: usize) -> Hangs {
+        let (turn, shift) = self.hangs(rig, bone);
+        Hangs { turn, shift }
+    }
+
     /// The other way round: how a bone is turned and shifted, seen from the one it hangs on.
     fn hangs(&self, rig: &Rig, bone: usize) -> (Quat, Vec3) {
         match rig.parents[bone] {

@@ -1080,6 +1080,7 @@ das_motion::Stand | struct Stand { pub at: DVec3, pub turn: Quat }
 das_motion::Sway | struct Sway { pub rise: f32, pub aside: f32, pub ahead: f32 }
 das_motion::Wanted | struct Wanted { }
 das_motion::Wanted::new | fn new(now: Vec3, soon: Vec3, faces: Vec3) -> Self
+das_motion::fit | fn fit(take: &Take, from: &[Bone], to: &[Bone], pairs: &[(&str, &str)]) -> Result<Take, String>
 das_movement::AFLOAT | const AFLOAT: f32
 das_movement::EasedSteps | struct EasedSteps { }
 das_movement::EasedSteps::at | fn at(&self, spot: &Spot, surface: Vec3, now: f64) -> Vec3
