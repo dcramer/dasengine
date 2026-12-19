@@ -132,50 +132,34 @@ def scarf(color, ends=True):
         fold(merge(forms, soft=0.006, voxel=0.0048, stuff=stuff), grow=0.10, hold=[((0, 1.57, 0.09), 0.05)], smooth=3)
 
 
-def comb(thing, crown, high=0.0055):
-    """Draws locks into a form of hair. They run from the crown down on all sides, a little wavy, large ones and small."""
-    mesh = thing.data
-    at, out = np.empty(len(mesh.vertices) * 3, dtype=np.float32), np.empty(len(mesh.vertices) * 3, dtype=np.float32)
-    mesh.vertices.foreach_get("co", at)
-    mesh.vertices.foreach_get("normal", out)
-    at, out = at.reshape(-1, 3), out.reshape(-1, 3)
-    x, y, z = (at - np.array(crown)).T
-    around, far = np.arctan2(x, z), np.sqrt(x * x + y * y + z * z)
-    around = around + 0.10 * np.sin(far * 38 + 2.0 * around) + 0.05 * np.sin(far * 90 + 5.0 * around)
-    ridge = lambda many, turn: 1 - np.abs(np.sin(around * many / 2 + turn))
-    locks = 0.55 * ridge(26, 0.0) + 0.30 * ridge(59, 1.1) + 0.15 * ridge(131, 2.3)
-    at += out * ((locks - 0.5) * high * 2 * fade(far, 0.010, 0.050))[:, None]
-    mesh.vertices.foreach_set("co", at.ravel())
-    mesh.update()
-
-
-def hair(color, style):
+def hair(face, color, style):
     """Combed hair as one form, which is enough for people that one only meets."""
     stuff = keeps(fur(color, long=0.050, way="Y", dirt=0.05, rough=0.55))
+    if style == "short":
+        # Close at the sides, and more of it on top and above the forehead.
+        where, high = short_hair, lambda x, y, z: 0.005 + 0.013 * fade(y, 1.800, 1.850) + 0.009 * fade(y, 1.815, 1.850) * (1 - fade(z, -0.060, -0.010))
+    else:
+        # Combed back, so close to the forehead.
+        where, high = full_hair, lambda x, y, z: 0.0035 + (0.0075 + 0.008 * fade(y, 1.790, 1.850)) * fade(z, -0.075, -0.020) - 0.004 * (1 - fade(np.abs(x), 0.002, 0.012)) * fade(z, -0.055, -0.020) * (1 - fade(z, 0.010, 0.050))
     with skin("hair"), bone("head"):
-        forms = [ball((0.164, 0.120, 0.208), at=(0, 1.830, 0.012)), ball((0.160, 0.150, 0.110), at=(0, 1.795, 0.056))]
-        if style == "short":
-            forms += [ball((0.126, 0.044, 0.070), at=(0.012, 1.862, -0.058), turn=(0, 0, -8))]
-            forms += [ball((0.018, 0.056, 0.050), at=(x * 0.074, 1.784, 0.000)) for x in (1, -1)]
-        else:
-            forms += [ball((0.058, 0.046, 0.074), at=(x * 0.036, 1.854, -0.052), turn=(0, 0, -x * 24)) for x in (1, -1)]
-            forms += [limb((x * 0.066, 1.825, -0.036), (x * 0.082, 1.750, 0.012), 0.017, 0.022) for x in (1, -1)]
+        grown(face, where, high, stuff)
+        forms = []
         if style == "bun":
-            forms += [ball((0.092, 0.086, 0.080), at=(0, 1.812, 0.128)), ball((0.140, 0.110, 0.060), at=(0, 1.752, 0.068))]
+            forms = [ball((0.088, 0.082, 0.078), at=(0, 1.812, 0.126)), ball((0.120, 0.100, 0.060), at=(0, 1.770, 0.082))]
         if style == "long":
-            forms += [limb((x * 0.079, 1.760, 0.018), (x * 0.082, 1.610, 0.040), 0.024, 0.026) for x in (1, -1)]
-            forms += [limb((x * 0.036, 1.760, 0.078), (x * 0.036, 1.590, 0.080), 0.042, 0.040) for x in (1, 0, -1)]
-            forms += [ball((0.150, 0.300, 0.085), at=(0, 1.690, 0.082))]
-        cap = merge(forms, soft=0.008, voxel=0.0024, stuff=stuff)
-        comb(cap, (0.018, 1.900, 0.045))
+            forms += [limb((x * 0.073, 1.790, 0.020), (x * 0.079, 1.700, 0.026), 0.016, 0.021) for x in (1, -1)]
+            forms += [limb((x * 0.079, 1.700, 0.026), (x * 0.076, 1.605, 0.036), 0.021, 0.020) for x in (1, -1)]
+            forms += [limb((x * 0.036, 1.780, 0.074), (x * 0.036, 1.590, 0.074), 0.034, 0.034) for x in (1, 0, -1)]
+        if forms:
+            comb(merge(forms, soft=0.012, voxel=0.0022, stuff=stuff), (0.018, 1.900, 0.045))
 
 
 for name, triangles in (("coat", 26000), ("jacket", 26000), ("scarf", 26000), ("lady", 26000)):
     with asset(name, triangles=triangles):
         if name == "coat":
             tone, SHIRT = (0.42, 0.250, 0.165), keeps(cloth((0.055, 0.062, 0.080), dirt=0.05))
-            person(tone=tone, hair_color=(0.10, 0.09, 0.08), age=0.8, strong=0.9, stubble=0.6, seed=2)
-            hair((0.085, 0.078, 0.070), "short")
+            face = person(tone=tone, hair_color=(0.10, 0.09, 0.08), age=0.8, strong=0.9, stubble=0.6, seed=2)
+            hair(face, (0.085, 0.078, 0.070), "short")
             with skin("legs"), bone("soft"):
                 trousers(keeps(cloth((0.040, 0.042, 0.050), dirt=0.2)), 0)
             with skin("coat"), bone("soft"):
@@ -189,8 +173,8 @@ for name, triangles in (("coat", 26000), ("jacket", 26000), ("scarf", 26000), ("
                 hands(tone)
         elif name == "jacket":
             tone, SHIRT = (0.20, 0.105, 0.062), keeps(cloth((0.56, 0.55, 0.52), dirt=0.05))
-            person(tone=tone, iris=(0.05, 0.03, 0.02), hair_color=(0.018, 0.015, 0.013), mouth=(0.24, 0.085, 0.070), age=0.2, strong=0.7, stubble=0.9, nose=1.12, lips=1.3, seed=7)
-            hair((0.020, 0.017, 0.015), "short")
+            face = person(tone=tone, iris=(0.05, 0.03, 0.02), hair_color=(0.018, 0.015, 0.013), mouth=(0.24, 0.085, 0.070), age=0.2, strong=0.7, stubble=0.9, nose=1.12, lips=1.3, seed=7)
+            hair(face, (0.020, 0.017, 0.015), "short")
             with skin("legs"), bone("soft"):
                 trousers(keeps(cloth((0.050, 0.075, 0.130), dirt=0.3, thread=0.0026)), 0)
             with skin("coat"), bone("soft"):
@@ -204,8 +188,8 @@ for name, triangles in (("coat", 26000), ("jacket", 26000), ("scarf", 26000), ("
                 hands(tone)
         elif name == "scarf":
             tone = (0.50, 0.300, 0.215)
-            person(tone=tone, iris=(0.07, 0.14, 0.17), hair_color=(0.16, 0.075, 0.030), mouth=(0.42, 0.115, 0.105), age=0.15, strong=0.1, stubble=0, nose=0.85, lips=1.2, brows=0.8, seed=9)
-            hair((0.20, 0.095, 0.038), "bun")
+            face = person(tone=tone, iris=(0.07, 0.14, 0.17), hair_color=(0.16, 0.075, 0.030), mouth=(0.42, 0.115, 0.105), age=0.15, strong=0.1, stubble=0, nose=0.85, lips=1.2, brows=0.8, seed=9)
+            hair(face, (0.20, 0.095, 0.038), "bun")
             with skin("legs"), bone("soft"):
                 trousers(keeps(cloth((0.055, 0.050, 0.046), dirt=0.2)), 1)
             with skin("coat"), bone("soft"):
@@ -217,8 +201,8 @@ for name, triangles in (("coat", 26000), ("jacket", 26000), ("scarf", 26000), ("
                 hands(tone)
         else:
             tone, SHIRT = (0.40, 0.225, 0.140), keeps(cloth((0.20, 0.035, 0.045), dirt=0.05))
-            person(tone=tone, iris=(0.06, 0.04, 0.02), hair_color=(0.030, 0.020, 0.015), mouth=(0.36, 0.070, 0.070), age=0.3, strong=0.0, stubble=0, nose=0.95, lips=1.25, brows=0.8, seed=12)
-            hair((0.034, 0.022, 0.016), "long")
+            face = person(tone=tone, iris=(0.06, 0.04, 0.02), hair_color=(0.030, 0.020, 0.015), mouth=(0.36, 0.070, 0.070), age=0.3, strong=0.0, stubble=0, nose=0.95, lips=1.25, brows=0.8, seed=12)
+            hair(face, (0.034, 0.022, 0.016), "long")
             with skin("legs"), bone("soft"):
                 trousers(keeps(cloth((0.020, 0.020, 0.023), dirt=0.1)), 1)
             with skin("coat"), bone("soft"):

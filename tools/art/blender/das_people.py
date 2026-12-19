@@ -35,7 +35,8 @@ def _forms(strong):
     forms = [
         ball((m(0.145, 0.150), 0.176, m(0.190, 0.196)), at=(0, 1.784, 0.004)),        # skull
         ball((m(0.126, 0.132), 0.130, m(0.092, 0.094)), at=(0, 1.768, -0.046)),       # forehead and face
-        ball((m(0.094, 0.104), 0.112, 0.074), at=(0, 1.702, -0.057)),                 # around the mouth
+        ball((m(0.096, 0.106), 0.112, 0.078), at=(0, 1.702, -0.058)),                 # around the mouth
+        ball((m(0.062, 0.066), 0.052, 0.040), at=(0, 1.690, -0.0770)),                # teeth push the lips out
         ball((m(0.038, 0.050), m(0.036, 0.040), m(0.038, 0.042)), at=(0, m(1.655, 1.652), m(-0.076, -0.075))),    # chin
         limb((0.0, 1.700, 0.022), (0.0, 1.640, 0.026), m(0.046, 0.054), m(0.044, 0.053)),    # neck
         limb((0.0, 1.650, 0.018), (0.0, 1.610, 0.022), m(0.043, 0.051), m(0.046, 0.054)),
@@ -45,8 +46,8 @@ def _forms(strong):
     for x in (1, -1):
         forms += [
             limb((x * m(0.0455, 0.053), m(1.694, 1.690), 0.002), (x * m(0.013, 0.018), 1.655, -0.072), m(0.016, 0.019), m(0.0145, 0.017)),    # jaw
-            ball((m(0.030, 0.034), m(0.086, 0.080), m(0.062, 0.056)), at=(x * m(0.0470, 0.0545), m(1.710, 1.706), -0.010)),        # the muscle that chews
-            ball((0.056, m(0.064, 0.066), 0.056), at=(x * m(0.0350, 0.0385), m(1.714, 1.712), m(-0.0470, -0.0485)), turn=(0, x * 25, 0)),      # cheek
+            ball((m(0.028, 0.032), m(0.092, 0.086), m(0.074, 0.070)), at=(x * m(0.0455, 0.0520), m(1.712, 1.708), -0.014)),        # the muscle that chews
+            ball((m(0.060, 0.062), m(0.082, 0.080), m(0.074, 0.072)), at=(x * m(0.0340, 0.0375), m(1.711, 1.708), m(-0.0430, -0.0440)), turn=(0, x * 32, 0)),      # cheek
             limb((x * 0.040, 1.738, -0.064), (x * m(0.061, 0.064), 1.748, -0.018), m(0.0165, 0.0170), 0.0120),                     # cheekbone
             limb((x * 0.010, 1.780, m(-0.0775, -0.081)), (x * m(0.050, 0.052), 1.778, m(-0.053, -0.056)), m(0.0125, 0.0135), 0.0105),    # brow
             limb((x * m(0.036, 0.042), 1.650, 0.035), (x * 0.014, 1.590, -0.018), m(0.0095, 0.013), m(0.009, 0.012)),              # neck muscle
@@ -103,6 +104,71 @@ def full_hair(x, y, z):
     return fade(y - edge, -0.001, 0.005) * (side < 0.0785)
 
 
+def comb(thing, crown, high=0.0030, much=1.0):
+    """Draws locks into a form of hair. They run from the crown down on all sides, large ones and small. `much` from 0 to 1
+    is how deep they are, for each point."""
+    at, out = _points(thing, "co"), _points(thing, "normal")
+    x, y, z = (at - np.array(crown)).T
+    around, far = np.arctan2(x, z), np.sqrt(x * x + y * y + z * z)
+    around = around + 0.045 * np.sin(far * 38 + 2.0 * around) + 0.012 * np.sin(far * 90 + 5.0 * around)
+    ridge = lambda many, turn: 1 - np.abs(np.sin(around * many / 2 + turn))
+    locks = 0.40 * ridge(26, 0.0) + 0.38 * ridge(67, 1.1) + 0.22 * ridge(113, 2.3)
+    at += out * ((locks - 0.5) * high * 2 * fade(far, 0.010, 0.050) * much)[:, None]
+    thing.data.vertices.foreach_set("co", at.astype(np.float32).ravel())
+    thing.data.update()
+
+
+def _points(thing, what):
+    out = np.empty(len(thing.data.vertices) * 3, dtype=np.float32)
+    thing.data.vertices.foreach_get(what, out)
+    return out.reshape(-1, 3).astype(np.float64)
+
+
+def grown(face, where, high, stuff, crown=(0.018, 1.900, 0.045), locks=0.0022, edge=0.010):
+    """Hair as one form that grows out of a head: nothing at the edge of `where`, and `high(x, y, z)` metres from `edge` metres
+    behind it on. Enough for people that one only meets. `face` is what `person` gives."""
+    cap = face.copy()
+    cap.data = face.data.copy()
+    bpy.context.scene.collection.objects.link(cap)
+    for group in list(cap.vertex_groups):
+        cap.vertex_groups.remove(group)
+    cap["skin"], cap["bone"] = NOW["skin"], NOW["bone"]
+    cap.data.materials.clear()
+    cap.data.materials.append(stuff)
+    ends = np.empty(len(cap.data.edges) * 2, dtype=np.int32)
+    cap.data.edges.foreach_get("vertices", ends)
+    a, b = ends.reshape(-1, 2).T
+    count = np.maximum(np.bincount(a, minlength=len(cap.data.vertices)) + np.bincount(b, minlength=len(cap.data.vertices)), 1)
+
+    def soft(values, steps):
+        for _ in range(steps):
+            near = np.zeros_like(values)
+            np.add.at(near, a, values[b])
+            np.add.at(near, b, values[a])
+            values = (values + near / (count if values.ndim == 1 else count[:, None])) / 2
+        return values
+
+    at, out = _points(cap, "co"), _points(cap, "normal")
+    # It is half at the edge, and 1 well behind it.
+    here = soft(np.broadcast_to(where(*at.T), len(at)).astype(np.float64), max(1, int((edge / 0.0016) ** 2)))
+    much = fade(here, 0.45, 1.0)
+    out = soft(out, 30)
+    out /= np.maximum(np.linalg.norm(out, axis=1), 1e-9)[:, None]
+    at = soft(at, 6) * much[:, None] + at * (1 - much[:, None])
+    at += out * (much * np.broadcast_to(high(*at.T), len(at)) - 0.0012 * (1 - much))[:, None]
+    cap.data.vertices.foreach_set("co", at.astype(np.float32).ravel())
+    form = bmesh.new()
+    form.from_mesh(cap.data)
+    form.verts.ensure_lookup_table()
+    bmesh.ops.delete(form, geom=[v for v in form.verts if here[v.index] < 0.36], context="VERTS")
+    kept = here[here >= 0.36]
+    form.to_mesh(cap.data)
+    form.free()
+    cap.data.update()
+    comb(cap, crown, locks, fade(kept, 0.45, 0.9))
+    return cap
+
+
 def _ear(x):
     """One rim, a ridge in it, the bowl and the lobe."""
     points = [(0.071, 1.744, -0.006), (0.075, 1.763, -0.005), (0.083, 1.776, 0.006), (0.087, 1.775, 0.019), (0.087, 1.760, 0.026), (0.083, 1.741, 0.022), (0.078, 1.728, 0.011), (0.074, 1.722, 0.001)]
@@ -120,15 +186,15 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
     everywhere it is a weathered man of sixty.
 
     `strong` goes from a narrow and soft face at 0 to a broad and heavy one at 1, and `age` from smooth to lined. `nose`, `lips`,
-    `brows` and `stubble` say how much of it there is. `hair` is a file beside the models that says where hair grows, for
+    `brows` and `stubble` say how much of it there is. Gives the skin of the face, for `grown`. `hair` is a file beside the models that says where hair grows, for
     `das_motion::Hair::roots`, with `hairs` of them where `grows` allows it."""
     shade, scalp_tone = tuple(v * f for v, f in zip(tone, (0.62, 0.85, 1.10))), tuple(v * 1.15 for v in hair_color)
     ruddy = lambda r, g, b: tuple(v * f for v, f in zip(tone, (r, g, b)))
     skin_of = flesh(tone, seed=seed, marks=[
-        ((0, 1.688, -0.103), (0.026, 0.0085, 0.02), mouth, 0.75),                            # lips
+        ((0, 1.6875, -0.106), (0.027, 0.0105, 0.030), mouth, 0.95),                            # lips
         ((0, 1.716, -0.120), (0.022, 0.018, 0.022), ruddy(1.24, 0.81, 0.84), 0.55 * red),    # nose
         ((0.048, 1.722, -0.075), (0.026, 0.020, 0.03), ruddy(1.24, 0.85, 0.90), 0.40 * red), # cheeks
-        ((0.032, 1.742, -0.085), (0.017, 0.007, 0.02), ruddy(0.71, 0.64, 0.84), 0.40 * age), # under the eyes
+        ((0.032, 1.742, -0.085), (0.017, 0.007, 0.02), ruddy(0.80, 0.72, 0.84), 0.30 * age), # under the eyes
         ((0, 1.650, -0.085), (0.075, 0.034, 0.075), shade, 0.45 * stubble),
         ((0.058, 1.668, -0.020), (0.022, 0.040, 0.050), shade, 0.40 * stubble),
         ((0, 1.703, -0.100), (0.030, 0.008, 0.02), shade, 0.40 * stubble),
@@ -143,12 +209,15 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
     fuzz = keeps(fur(hair_color, long=0.012, way="Y", dirt=0.1))
 
     with skin("face"), bone("soft"):
-        face = merge(_forms(strong), soft=0.0190 - 0.0050 * strong, voxel=0.0019, stuff=skin_of)
+        face = merge(_forms(strong), soft=0.0235 - 0.0045 * strong, voxel=0.0019, stuff=skin_of)
         # Nose and ears are made of forms too, but their edges are harder than those of the skull.
-        more = [limb((0, 1.766, -0.0870), (0, 1.724, -0.1085), 0.0085 * nose, 0.0090 * nose), ball((0.0205 * nose, 0.0185 * nose, 0.0200), at=(0, 1.7180, -0.1080))]
+        more = [limb((0, 1.7640, -0.0850), (0, 1.7430, -0.0975), 0.0062 * nose, 0.0074 * nose), limb((0, 1.7430, -0.0975), (0, 1.7230, -0.1095), 0.0074 * nose, 0.0082 * nose),
+                # What it stands on, wider toward the cheeks.
+                limb((0, 1.7600, -0.0800), (0, 1.7220, -0.0930), 0.0095, 0.0135 * nose),
+                ball((0.0225 * nose, 0.0190 * nose, 0.0200), at=(0, 1.7185, -0.1080))]
         for x in (1, -1):
             more += [ball((0.0140 * nose, 0.0140, 0.0200), at=(x * 0.0108 * nose, 1.7145, -0.1000)), *_ear(x)]
-        face = merge([face] + more, soft=0.0038, voxel=0.0016, stuff=skin_of)
+        face = merge([face] + more, soft=0.0056, voxel=0.0016, stuff=skin_of)
         press(face, [
             # Eye sockets, deepest beside the nose.
             ((0.0310, 1.7570, -0.0900), (0, 0, 0.0075), (0.0250, 0.0170, 0.030), "both"),
@@ -159,17 +228,17 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
             ((0.0700, 1.7900, -0.0380), (-0.0040, 0, 0), (0.0300, 0.0300, 0.034), "both"),
             ((0.0590, 1.7100, -0.0420), (-0.0030 * (0.4 + 0.6 * strong), 0, 0.0010), (0.0240, 0.0240, 0.030), "both"),
             # Bags under the eyes.
-            ((0.0320, 1.7400, -0.0850), (0, 0, -0.0022 * age), (0.0150, 0.0060, 0.016), "both"),
-            ((0.0330, 1.7340, -0.0850), (0, 0, 0.0018 * age), (0.0170, 0.0040, 0.016), "both"),
+            ((0.0320, 1.7400, -0.0850), (0, 0, -0.0015 * age), (0.0160, 0.0070, 0.018), "both"),
+            ((0.0330, 1.7340, -0.0850), (0, 0, 0.0010 * age), (0.0180, 0.0055, 0.018), "both"),
             # Folds from the nose to the corners of the mouth.
             ((0.0205, 1.7100, -0.0980), (0, 0, 0.0028 * (0.25 + 0.75 * age)), (0.0055, 0.0090, 0.014), "both"),
             ((0.0265, 1.6990, -0.0950), (0, 0, 0.0018 * age), (0.0070, 0.0110, 0.014), "both"),
             ((0.0325, 1.7090, -0.0900), (0, 0, -0.0028 * (0.3 + 0.7 * age)), (0.0115, 0.0140, 0.018), "both"),
             # The groove under the nose, and lips.
             ((0, 1.7010, -0.1000), (0, 0, 0.0016), (0.0040, 0.0080, 0.012)),
-            ((0.0060, 1.6925, -0.0980), (0, 0.0004, -0.0075 * lips), (0.0170, 0.0056, 0.014), "both"),
-            ((0, 1.6825, -0.0980), (0, 0, -0.0105 * lips), (0.0210, 0.0066, 0.016)),
-            ((0, 1.6715, -0.0950), (0, 0, 0.0046), (0.0240, 0.0070, 0.016)),
+            ((0.0070, 1.6945, -0.0980), (0, 0.0002, -0.0044 * lips), (0.0190, 0.0085, 0.018), "both"),
+            ((0, 1.6795, -0.0980), (0, 0.0004, -0.0058 * lips), (0.0230, 0.0100, 0.019)),
+            ((0, 1.6690, -0.0950), (0, 0, 0.0022), (0.0240, 0.0070, 0.018)),
             ((0.0270, 1.6865, -0.0920), (0, 0, 0.0020), (0.0085, 0.0085, 0.012), "both"),
             # Chin.
             ((0, 1.6560, -0.0960), (0, 0, -0.0060), (0.0180, 0.0130, 0.020)),
@@ -185,7 +254,7 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
             ((0.0600, 1.7530, -0.0600), (-0.0008 * age, 0, 0.0008 * age), (0.0100, 0.0016, 0.012), "both"),
         ])
         # The opening of the mouth, and the holes for the eyes.
-        cut(face, plate([(-0.0245, 1.6868), (-0.012, 1.6882), (0, 1.6875), (0.012, 1.6882), (0.0245, 1.6868), (0.012, 1.6862), (0, 1.6857), (-0.012, 1.6862)], 0.05, at=(0, 0, -0.090), along="Z", round=0), round=0.0008, steps=2)
+        cut(face, plate([(-0.0245, 1.6868), (-0.012, 1.6876), (0, 1.6871), (0.012, 1.6876), (0.0245, 1.6868), (0.012, 1.6864), (0, 1.6861), (-0.012, 1.6864)], 0.05, at=(0, 0, -0.090), along="Z", round=0), round=0.0008, steps=2)
         for x in (1, -1):
             cut(face, ball((0.0290, 0.0160, 0.050), at=(x * (EYE[0] + 0.0005), EYE[1], EYE[2] - 0.012), turn=(0, 0, x * 4), sides=40), round=0.0010, steps=2)
         if hair:
@@ -204,13 +273,20 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
             with bone(f"brow.{side}"):
                 hairs = []
                 for i in range(int(120 * brows)):
-                    part = (i * 0.618) % 1.0
+                    # Spread evenly over both, as only these two steps do.
+                    part = (i * 0.75488) % 1.0
                     # On a narrow face they begin further out.
-                    part = part + 0.18 * (1 - strong) * (1 - part)
-                    row = (i * 0.383) % 1.0 - 0.5
-                    at = Vector((x * (0.0125 + part * 0.040), 1.7770 + 0.0055 * math.sin(part * 2.6) - part * 0.003 + row * 0.0078, -0.0955 + part * part * 0.026))
+                    part = 0.09 + part * 0.91 + 0.14 * (1 - strong) * (1 - part)
+                    row = (i * 0.56984) % 1.0 - 0.5
+                    at = Vector((x * (0.0125 + part * 0.040), 1.7750 + 0.0060 * math.sin(part * 2.4) - part * 0.002 + (row + 0.15) * 0.0085 * (1.1 - 0.5 * part), -0.0955 + part * part * 0.026))
                     way = Vector((x * (0.0040 + part * 0.0045), 0.0042 - part * 0.0055, 0.0006 + part * 0.004))
-                    hairs.append(horn([at, at + way * 0.6 + Vector((0, 0, -0.0010)), at + way * 1.3], 0.00065 * (0.6 + 0.4 * brows), tip=0.0001, sides=4, stuff=fuzz))
+                    # They grow on the skin, and lie on it.
+                    _, spot, out, _ = face.ray_cast(Vector((at.x, at.y, -0.2)), Vector((0, 0, 1)))
+                    # None in the socket under the edge of the brow.
+                    if spot is None or out.y < -0.12:
+                        continue
+                    at, way = spot + out * 0.0003, way - out * way.dot(out)
+                    hairs.append(horn([at, at + way * 0.6 + out * 0.0009, at + way * 1.3 + out * 0.0004], 0.00065 * (0.6 + 0.4 * brows), tip=0.0001, sides=4, stuff=fuzz))
                 join(hairs)
 
     with skin("eyes"):
@@ -244,3 +320,4 @@ def person(tone=(0.42, 0.235, 0.155), red=1.0, iris=(0.10, 0.17, 0.20), hair_col
                         foot, long = at + way * (BALL + 0.0014), 0.0062 * lashes * (0.75 + 0.25 * abs(math.sin(i * 2.4)))
                         hairs_.append(horn([foot, foot + way * long * 0.7 + Vector((0, long * 0.15, 0)), foot + way * long + Vector((0, long * 0.65, 0))], 0.00034, tip=0.00008, sides=4, stuff=fuzz))
                     join(hairs_)
+    return face

@@ -36,7 +36,7 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | Cabinets and machines | `recess` presses a field with a plate into a side, `louvres` lays slats over an opening, `corner` guards a corner. The cabinets in `games/lowlight/client/art/station.py` use all three |
 | Soft things | `merge` melts forms together, `fold` lets cloth fall into folds |
 | People | `press` pushes and pulls a skin as if it were clay, stroke after stroke. `hang` says which bone moves which part of it, as in a face. The material is `flesh` |
-| A whole head | `from das_people import *`, then `person(age=0.1, strong=0.0, tone=…, hair="../models/NAME.hair")`. It has eyes, lids, brows, teeth and lips that `das_motion::Face` moves. `games/gallery/client/art/woman.py` is a short example |
+| A whole head | `from das_people import *`, then `person(age=0.1, strong=0.0, tone=…, hair="../models/NAME.hair")`. It has eyes, lids, brows, teeth and lips that `das_motion::Face` moves. `games/gallery/client/art/woman.py` is a short example. For people in a crowd, `grown(face, where, high, stuff)` makes hair that grows out of the head as one form, with `short_hair` or `full_hair` for `where`: see `hair` in `games/square/client/art/folk.py` |
 | Clothes | `fold` lets cloth fall over a body, and `lay` puts lapels, pockets and labels on it. `games/square/client/art/folk.py` has four outfits |
 | Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |

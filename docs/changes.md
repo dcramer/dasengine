@@ -10,6 +10,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-19
 
 - `das_figures` and `das_motion::Soles`: people who walk now straighten their legs, keep their heels down longer and let their arms hang, as measured on a person. A game with its own `Gait` for people looks best with a slow stride of about 1.15 m instead of 1.0.
+- `person` in art scripts makes better faces: a nose that widens, full lips and brows, and no lumps in the cheeks. It gives the skin of the face, and `grown` makes hair from that. Packs keep the old faces until you bake them again. `das_motion::Hair` needs the new `.hair` file that comes with it.
 - `das_motion::Hips` has `leans` and `rolls`. Use `leans(x)` where a game multiplied its lean by `ahead()`: people who go backward lean forward too. `Soles` rolls feet less for who goes sideways, by itself.
 - `das_motion::fit` is new: it makes a recording for one skeleton fit another.
 - `das_motion::Library::new`: say the bone of the chest after the hips. It tells which way a body faces.
