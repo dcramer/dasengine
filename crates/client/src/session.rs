@@ -72,7 +72,7 @@ pub struct Session<G: Game> {
     /// What corrections moved, still being smoothed away.
     slips: BTreeMap<Entity, Slip>,
     before: Option<Spot>,
-    /// Announced by the server, to be shown when everything else from that tick is.
+    /// Announced by the server, to be shown when everything else from that tick is. What names us is shown at once.
     coming: VecDeque<(f64, Announcement)>,
     /// What happens in this picture.
     happening: Vec<Announcement>,
@@ -338,8 +338,24 @@ impl<G: Game> Session<G> {
         self.pictured = now;
         self.tracks.values_mut().for_each(|track| track.advance(latest, passed));
         self.happening.clear();
-        while self.coming.front().is_some_and(|(tick, _)| *tick <= latest - USUAL_INTERVAL) {
-            self.happening.extend(self.coming.pop_front().map(|(_, news)| news));
+        // Others are drawn a little late, and what they do waits for that. What names us does not: we have aimed, and want
+        // to know at once whether it hit.
+        let (world, me) = (&self.world, self.me);
+        let names_us = |news: &Announcement| {
+            let fields = world.registry().info(news.component).fields;
+            let mut entities = fields.iter().filter(|field| field.kind == das_entity::Kind::Entity);
+            entities.any(|field| {
+                news.bytes.get(field.offset..field.offset + 8) == Some(&me.to_bits().to_le_bytes())
+            })
+        };
+        for (tick, news) in std::mem::take(&mut self.coming) {
+            let now =
+                tick <= latest - USUAL_INTERVAL || !cfg!(fault = "own_hits_come_late") && names_us(&news);
+            if now {
+                self.happening.push(news);
+            } else {
+                self.coming.push_back((tick, news));
+            }
         }
         if !self.world.has::<Spot>(self.me) {
             self.input_time = now;

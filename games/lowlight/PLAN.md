@@ -35,14 +35,11 @@ A step is done when a picture from the real browser stands next to one of a poli
 
 A review on 2026-12-18 went through the code as a player's first half hour. Done since then: each button of the brood keeps its own ability, weapons cannot be hurried by changing them, hopping does not get faster, the view turns evenly on fast screens, the red arc points at the attacker, markers fit the zoom and are seen from above, grenades show whom they hit, the crosshair shows the real spread, changing sides or to a lesser body asks first, the overseer keeps their gun, names are not given twice, the death view stays out of walls and says who did it, and there are settings for the field of view and an inverted mouse.
 
+Later the same day: your own spit and grenades fly at once (`thrown.rs`), "you hit" does not wait, an empty gun clicks and says where to go, the plan of a building is red wherever the server would refuse it (`shared/src/building.rs`), the map view glides, calls are on the small map, and the end counts down to the next match.
+
 Still open, worst first:
 
-1. Your own spit and grenades appear late, because only the server makes them. Draw a stand-in at once.
-2. "You hit" waits three ticks longer than it must, like all announcements.
-3. An empty gun is silent. Play `empty` and say where to go.
-4. The page says yes and the server no: where a building may stand, and whether a supply has power. Move both checks into the shared crate.
-5. Becoming something else takes no time and cannot be seen by others.
-6. The map view moves in steps of a tick, and zooms to its middle and not to the pointer.
-7. Calls are not on the small map. No countdown to the next match.
-8. Settings: hold or toggle for crouching and aiming, less shaking.
-9. Only by playing: stairs may jolt the eye, jumps may float, the rifle may feel weak.
+1. Becoming something else takes no time and cannot be seen by others.
+2. The map view zooms to its middle and not to the pointer.
+3. Settings: hold or toggle for crouching and aiming, less shaking.
+4. Only by playing: stairs may jolt the eye, jumps may float, the rifle may feel weak.

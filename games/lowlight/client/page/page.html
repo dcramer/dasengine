@@ -54,6 +54,9 @@
   .map .strip { position: absolute; background: #62798a66; }
   .map .mark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
   .map .mark[data-is~="own"] { background: var(--own); } .map .mark[data-is~="foe"] { background: var(--foe); }
+  .map .mark[data-is="call"] { width: 13px; height: 13px; margin: -6.5px; border: 2px solid #fff; animation: called 1s ease-out infinite; }
+  @keyframes called { from { transform: scale(.4); } to { transform: scale(1.5); opacity: 0; } }
+  .ended .again { opacity: .75; font-size: .8em; }
   .map .mark[data-is~="building"] { border-radius: 1px; width: 6px; height: 6px; margin: -3px; opacity: .8; }
   .map .mark[data-is~="home"] { border-radius: 2px; width: 12px; height: 12px; margin: -6px; }
   .map .mark[data-is="well"] { width: 11px; height: 11px; margin: -6.5px; border: 1px solid #ffffff80; }
@@ -220,7 +223,7 @@
 
   <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
 
-  <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p></div>
+  <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p><p class="again" data-show="again">Next match in <b data-text="again"></b></p></div>
 
   <div class="sheet" data-show="board-open" style="top: 56%">
     <div class="board">

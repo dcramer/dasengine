@@ -11,6 +11,7 @@ mod next;
 mod rooms;
 mod screen;
 mod show;
+mod thrown;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
@@ -78,6 +79,7 @@ pub struct LowlightView {
     figures: figures::Figures,
     hands: hands::Hands,
     effects: effects::Effects,
+    thrown: thrown::Thrown,
     hangings: hangings::Hangings,
     rooms: Option<rooms::Rooms>,
     nest: Option<nest::Nest>,
@@ -114,6 +116,8 @@ pub struct LowlightView {
     board: bool,
     /// The last look at the world, for when there are no eyes any more.
     last_eye: Option<Spot>,
+    /// The overseer's view as it is drawn. It glides after the real one.
+    above: Option<MapView>,
     /// Seconds without a body.
     gone: f32,
     /// How far the eye can go back from there, from 0 to 1.
@@ -137,6 +141,7 @@ impl Default for LowlightView {
             figures: figures::Figures::default(),
             hands: hands::Hands::default(),
             effects: effects::Effects::default(),
+            thrown: thrown::Thrown::default(),
             hangings: hangings::Hangings::default(),
             rooms: None,
             nest: None,
@@ -164,6 +169,7 @@ impl Default for LowlightView {
             beam: 9.0,
             board: false,
             last_eye: None,
+            above: None,
             gone: 0.0,
             backs: 1.0,
             wide: FIELD_OF_VIEW,
@@ -345,7 +351,8 @@ impl LowlightView {
             return Some(eye);
         }
         if oversees(world, me) {
-            return Some(overseer_eye(&world.get_or_default::<MapView>(me), place));
+            let view = self.above.unwrap_or_else(|| world.get_or_default::<MapView>(me));
+            return Some(overseer_eye(&view, place));
         }
         if !world.has::<Health>(me) || !world.has::<Legs>(me) {
             // Up and back from where it happened, still looking there.
@@ -555,6 +562,12 @@ impl View for LowlightView {
         let world = &session.world;
         let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
         self.ending.follow(&game, world.tick, seconds);
+        self.above = world.get::<MapView>(session.me).filter(|_| oversees(world, session.me)).map(|to| {
+            let from = self.above.filter(|from| from.at.distance(to.at) < 20.0).unwrap_or(*to);
+            let part = 1.0 - exp(-seconds * 16.0);
+            let at = from.at + (to.at - from.at) * f64::from(part);
+            MapView { at, high: from.high + (to.high - from.high) * part, ..*to }
+        });
         let Some(eye) = self.eye(session, now) else { return };
         self.show_world(session, now, seconds, &eye, scene, page);
         self.show_screen(session, seconds, &eye, page);

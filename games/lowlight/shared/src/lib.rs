@@ -1,5 +1,6 @@
 //! What the server and the browser both know about Lowlight.
 
+pub mod building;
 pub mod kinds;
 pub mod map;
 pub mod studies;
@@ -135,7 +136,8 @@ component! {
         number: u32 = 0,
         /// The tick from which on everything that was built gets weaker and weaker, so that a match ends.
         wears_from: u32 = 0,
-        spare: u32 = 0,
+        /// When this one is over: the tick when the next one begins.
+        next_at: u32 = 0,
         /// Where the last core or heart fell.
         at: DVec3 = DVec3::ZERO,
     }

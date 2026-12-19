@@ -396,3 +396,28 @@ fn what_overtakes_the_welcome_comes_again() {
         }
     }
 }
+
+#[test]
+fn news_about_us_does_not_wait_for_the_picture_of_others() {
+    let mut p = play();
+    let (me, other) = (p.s.me, p.other());
+    let spot = *p.h.world.get::<Spot>(me).unwrap();
+    // A spot stands in for a hit here: it names somebody too.
+    for who in [other, me] {
+        announce(&mut p.h.world, spot, 100.0, Entity::NONE, Spot { place: who, ..spot });
+    }
+    let mut heard = Vec::new();
+    for tick in 0..12 {
+        p.tick();
+        let news: Vec<Spot> = p.s.happening::<Spot>().map(|(_, news)| news).collect();
+        heard.extend(news.iter().map(|news| (news.place, tick)));
+    }
+    let when = |who| heard.iter().find(|(place, _)| *place == who).expect("never heard").1;
+    assert_eq!(heard.len(), 2, "each is heard once: {heard:?}");
+    assert!(
+        when(me) <= 1 && when(other) >= when(me) + 2,
+        "ours after {}, theirs after {}",
+        when(me),
+        when(other)
+    );
+}

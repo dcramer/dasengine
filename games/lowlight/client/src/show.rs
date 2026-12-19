@@ -43,6 +43,7 @@ pub struct Before {
     /// Seconds since we hit something, and since we killed something.
     pub hit: f32,
     pub killed: f32,
+    held: bool,
 }
 
 /// Plays sounds as they are heard from the eye.
@@ -156,10 +157,11 @@ impl LowlightView {
             let mut hear = |name: &str, at, loud| ears.play(name, at, loud);
             self.ending.show(kit, seconds, eye, &mut self.effects, scene, &mut hear);
         }
+        self.thrown.advance(world, space.as_deref(), me, seconds);
         self.show_projectiles(session, now, eye, scene);
         self.show_self(session, seconds, eye, scene, &mut ears);
         if above {
-            self.show_plan(world, eye, scene);
+            self.show_plan(world, me, eye, scene);
         }
         if let Some(kit) = &self.kit {
             self.figures.fall_on(kit, seconds, &ground, eye.at, scene);
@@ -414,7 +416,9 @@ impl LowlightView {
         let brute = world.get::<Player>(fired.who).is_some_and(|player| player.kind == kinds::BRUTE);
         let muzzle = if own {
             self.hands.used(number);
-            eye.at + eye.turn.turn(self.hands.muzzle).wide()
+            let hand = eye.at + eye.turn.turn(self.hands.muzzle).wide();
+            self.thrown.throw(world, eye, hand, fired);
+            hand
         } else if let Some(figure) = self.figures.get_mut(fired.who) {
             figure.strike(number);
             figure.muzzle
@@ -535,30 +539,28 @@ impl LowlightView {
     }
 
     fn show_projectiles(&mut self, session: &Session<Lowlight>, now: f64, eye: &Spot, scene: &mut Scene) {
+        let mut all: Vec<(u64, u32, DVec3, Vec3)> = self.thrown.seen().collect();
         for (who, (projectile, _)) in session.world.view::<(&Projectile, &Spot)>() {
-            let Some(spot) = session.shown(who, now) else { continue };
-            let at = (spot.at - eye.at).narrow();
-            let way = projectile.velocity.direction_or(-Vec3::Z);
+            if !self.thrown.stands_for(who)
+                && let Some(spot) = session.shown(who, now)
+            {
+                all.push((who.to_bits(), projectile.weapon, spot.at, projectile.velocity));
+            }
+        }
+        for (id, weapon, spot, velocity) in all {
+            let at = (spot - eye.at).narrow();
+            let way = velocity.direction_or(-Vec3::Z);
             let turn = Quat::between(-Vec3::Z, way);
             let green = Vec3::new(0.50, 0.90, 0.22);
-            let (size, color, glow, rounding) = match projectile.weapon {
+            let (size, color, glow, rounding) = match weapon {
                 kinds::SPIT => (Vec3::new(0.16, 0.16, 0.24), green, 2.5, 0.08),
                 kinds::SPIKES => (Vec3::new(0.022, 0.022, 0.38), Vec3::new(0.86, 0.78, 0.60), 0.0, 0.01),
                 _ => (Vec3::new(0.055, 0.055, 0.13), Vec3::new(0.17, 0.18, 0.19), 0.0, 0.025),
             };
-            scene.items.push(Item {
-                id: who.to_bits(),
-                at,
-                turn,
-                size,
-                rounding,
-                color,
-                glow,
-                ..Item::default()
-            });
-            match projectile.weapon {
+            scene.items.push(Item { id, at, turn, size, rounding, color, glow, ..Item::default() });
+            match weapon {
                 kinds::SPIT => {
-                    self.effects.trail(spot.at, green * 0.8, 0.6);
+                    self.effects.trail(spot, green * 0.8, 0.6);
                     scene.lights.push(Light {
                         id: 0,
                         at,
@@ -571,8 +573,8 @@ impl LowlightView {
                     });
                 }
                 // Not in the shooter's own face.
-                kinds::LAUNCHER if projectile.flown > 2.5 => {
-                    self.effects.trail(spot.at, Vec3::new(0.62, 0.62, 0.62), 0.0);
+                kinds::LAUNCHER if at.length() > 2.5 => {
+                    self.effects.trail(spot, Vec3::new(0.62, 0.62, 0.62), 0.0);
                 }
                 _ => {}
             }
@@ -643,6 +645,13 @@ impl LowlightView {
             }
             (before.weapon, before.reload_part) = (weapon, 0.0);
         }
+        // Nothing left to shoot with. A click for each pull of the trigger.
+        let empty = arms.rounds() == (0, 0) && kinds::arm(weapon).is_some_and(|arm| arm.weapon.rounds > 0);
+        if empty && arms.held && !before.held {
+            ears.own("empty", 0.7);
+            self.screen.out_of_rounds();
+        }
+        before.held = arms.held;
         if arms.reloading > 0.0
             && let Some(arm) = kinds::arm(weapon)
         {
@@ -686,16 +695,16 @@ impl LowlightView {
     }
 
     /// The building in the overseer's hand.
-    fn show_plan(&mut self, world: &World, eye: &Spot, scene: &mut Scene) {
+    fn show_plan(&mut self, world: &World, me: Entity, eye: &Spot, scene: &mut Scene) {
         let (Some(kit), Some(plan)) = (&self.kit, kinds::plan(self.placing)) else { return };
-        let Some(mut at) = self.pointed(eye) else { return };
-        let mut fits = map::room_at(at.x as f32, at.z as f32) > 0;
-        if plan.on_well {
-            let wells = world.view::<(&Well, &Spot)>().map(|(_, (_, spot))| spot.at);
-            let near = wells.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at)));
-            fits = near.is_some_and(|well| well.distance(at) < 3.0);
-            at = near.filter(|_| fits).unwrap_or(at);
-        }
+        let Some(point) = self.pointed(eye) else { return };
+        // The same question that the server will ask.
+        let stands = lowlight_shared::building::stands_at(world, plan, point);
+        let space = world.derived_before::<Space>();
+        let fits = stands.zip(space).is_some_and(|(at, space)| {
+            lowlight_shared::building::can_stand(world, &space, plan, side_of(world, me), at, eye.place)
+        });
+        let at = stands.unwrap_or(point);
         let Some(part) = kit.building(self.placing) else { return };
         let tint = if fits { Vec3::new(0.35, 1.0, 0.55) } else { Vec3::new(1.0, 0.25, 0.2) };
         let from_eye = (at - eye.at).narrow();

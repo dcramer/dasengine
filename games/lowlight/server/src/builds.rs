@@ -9,15 +9,11 @@ use das_movement::Walker;
 use das_physics::{Collider, Space, What, form, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, InRoom, Player, Team, WARDENS, Well, enemy, kinds, map, note, side_of,
+    BROOD, Building, InRoom, Player, Team, WARDENS, building, enemy, kinds, map, note, side_of,
 };
 
 /// `Plan::takes` is right for a team of so many.
 const USUAL_TEAM: f32 = 8.0;
-/// A friend must be this close to where something is placed.
-const NEAR: f64 = 16.0;
-/// How far the brood's own buildings reach, for new ones.
-const GROWS: f64 = 18.0;
 const SUPPLIES: f64 = 4.5;
 const MENDS: f64 = 9.0;
 /// Light left in a room without power.
@@ -58,17 +54,7 @@ pub fn order(world: &mut World, kind: u32, side: u32, point: DVec3) -> u32 {
     let Some(plan) = kinds::plan(kind).filter(|plan| plan.side == side && plan.cost > 0.0) else {
         return note::NOT_HERE;
     };
-    let mut at = DVec3::new(point.x, 0.0, point.z);
-    if plan.on_well {
-        let wells = world.view::<(&Well, &Spot)>().map(|(_, (_, spot))| spot.at);
-        let Some(well) = wells.min_by(|a, b| a.distance(at).total_cmp(&b.distance(at))) else {
-            return note::NOT_HERE;
-        };
-        if well.distance(at) > 3.0 {
-            return note::NOT_HERE;
-        }
-        at = well;
-    }
+    let Some(at) = building::stands_at(world, plan, point) else { return note::NOT_HERE };
     if !can_place(world, plan, side, at) {
         return note::NOT_HERE;
     }
@@ -80,19 +66,8 @@ pub fn order(world: &mut World, kind: u32, side: u32, point: DVec3) -> u32 {
 }
 
 pub fn can_place(world: &mut World, plan: &kinds::Plan, side: u32, at: DVec3) -> bool {
-    if map::room_at(at.x as f32, at.z as f32) == 0 {
-        return false;
-    }
-    let friend = |(who, (spot, _)): (Entity, (&Spot, &Health))| {
-        let near = if side == BROOD && !plan.on_well { GROWS } else { NEAR };
-        let building = world.get::<Building>(who);
-        // The brood grows from what has grown. The wardens build where one of them stands.
-        let counts = building
-            .map_or(side == WARDENS || plan.on_well, |building| side == BROOD && building.done >= 1.0);
-        counts && side_of(world, who) == side && spot.at.distance(at) < near
-    };
-    let near = world.view::<(&Spot, &Health)>().any(friend);
-    near && crate::fits(world, at, Quat::NONE, plan.size)
+    let space = world.derived::<Space>();
+    building::can_stand(world, &space, plan, side, at, station(world))
 }
 
 /// Someone works on a building that is not done.

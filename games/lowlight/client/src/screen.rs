@@ -199,6 +199,10 @@ impl Screen {
         self.note = (words.to_owned(), 5.0);
     }
 
+    pub fn out_of_rounds(&mut self) {
+        self.note = ("Out of rounds. Get more at a supply, or take another weapon".to_owned(), 3.0);
+    }
+
     /// An overseer has sent so many people somewhere.
     pub fn sent(&mut self, count: usize) {
         self.note = (if count == 1 { "Sent" } else { "They are sent there" }.to_owned(), 2.0);
@@ -421,7 +425,7 @@ impl LowlightView {
         let at = world.get::<Spot>(me).map_or(DVec3::ZERO, |spot| spot.at);
         let near = |wanted: &[u32]| {
             world.view::<(&Building, &Spot)>().any(|(who, (building, spot))| {
-                building.done >= 1.0
+                building.works
                     && wanted.contains(&building.kind)
                     && side_of(world, who) == side
                     && spot.at.distance(at) < 6.5
@@ -459,6 +463,8 @@ impl LowlightView {
             "winner",
             if now.winner == WARDENS { "The wardens hold the station" } else { "The brood has the station" },
         );
+        let left = now.next_at.saturating_sub(world.tick).div_ceil(TICKS);
+        page.set("again", if over && left > 0 { left.to_string() } else { String::new() });
         page.set("ending", if now.winner == side { "Victory" } else { "Defeat" });
         let time = world.tick.saturating_sub(now.since) / TICKS;
         page.set("time", format!("{}:{:02}", time / 60, time % 60));
@@ -501,6 +507,12 @@ impl LowlightView {
             let way = spot.turn.forward();
             let turn = das_math::atan2(way.x, -way.z).to_degrees();
             marks.push([x, y, "me".to_owned(), format!("{turn:.0}deg")]);
+        }
+        for call in
+            self.screen.calls.shown(&PHRASES, self.screen.clock).filter(|call| !call.said.place.is_none())
+        {
+            let [x, y] = on_map(call.said.at);
+            marks.push([x, y, "call".to_owned(), String::new()]);
         }
         page.list("marks", marks);
     }

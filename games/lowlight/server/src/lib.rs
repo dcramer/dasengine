@@ -14,7 +14,7 @@ use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
 use das_net::{Everywhere, announce};
 use das_paths::Walkable;
-use das_physics::{Collider, layer};
+use das_physics::Collider;
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use lowlight_shared::{
@@ -311,8 +311,7 @@ fn referee(world: &mut World) {
     let Some(entity) = world.only::<Match>() else { return };
     let game = world.get_or_default::<Match>(entity);
     if game.stage == stage::OVER {
-        let pause = (settings(world).pause * 60.0) as u32;
-        if world.tick >= game.since + pause {
+        if world.tick >= game.next_at {
             people::even_out(world);
             begin(world);
         }
@@ -338,19 +337,17 @@ fn referee(world: &mut World) {
     let judged = people::judged(world, winner, game.since);
     world.tell(judged);
     let since = world.tick;
+    let next = since + (settings(world).pause * 60.0) as u32;
     if let Some(mut game) = world.get_mut::<Match>(entity) {
         (game.stage, game.winner, game.since) = (stage::OVER, winner, since);
+        game.next_at = next;
     }
 }
 
 /// Whether a body of this size fits somewhere, feet first.
 fn fits(world: &mut World, at: DVec3, turn: Quat, size: Vec3) -> bool {
     let space = world.derived::<das_physics::Space>();
-    let small = size - Vec3::new(0.02, 0.06, 0.02);
-    let middle = at + DVec3::new(0.0, f64::from(size.y / 2.0) + 0.02, 0.0);
-    let spot = Spot { at: middle, turn, place: station(world) };
-    let what = das_physics::What::layers(layer::SOLID | layer::BODY);
-    space.touching(world, das_physics::Form::block(small), &spot, 0.0, what).is_empty()
+    lowlight_shared::building::fits(world, &space, at, turn, size, station(world))
 }
 
 /// Says that this program has put its weapons into the world. It is not saved, and not registered, or it would be there
