@@ -1350,6 +1350,7 @@ das_render::Gpu::without_screen | async fn without_screen() -> Result<Self, Stri
 das_render::Item | struct Item { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub rounding: f32, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub lines: f32, pub material: u32, pub clear: f32 }
 das_render::Jet | struct Jet { pub id: u64, pub kind: Arc<SpeckKind>, pub at: Vec3, pub way: Vec3, pub moves: Vec3, pub pull: Vec3, pub power: f32 }
 das_render::KeepUp | struct KeepUp { }
+das_render::KeepUp::needs_quick | fn needs_quick(&self) -> bool
 das_render::KeepUp::scale | fn scale(&self) -> f32
 das_render::KeepUp::second | fn second(&mut self, card: f64, room: f64) -> f32
 das_render::KeepUp::second_without_clock | fn second_without_clock(&mut self, gap: f64, work: f64, room: f64) -> f32
@@ -1416,6 +1417,7 @@ das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshape
 das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
 das_render::Renderer::triangles | fn triangles(&self) -> u64
 das_render::Renderer::use_full_detail | fn use_full_detail(&mut self)
+das_render::Renderer::use_quick_detail | fn use_quick_detail(&mut self)
 das_render::Renderer::wear | fn wear(&mut self, look: Option<crate::Look>)
 das_render::Renderer::with_detail | fn with_detail(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32, detail: Detail) -> Self
 das_render::Rough | struct Rough { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub color: Vec3 }

@@ -347,6 +347,8 @@ pub struct Renderer {
     /// The size that light is worked out at, as a part of that.
     scale: f32,
     pipelines: Pipelines,
+    /// The quick ones, while the full ones draw.
+    quick: Option<Pipelines>,
     layouts: Layouts,
     fixed: Fixed,
     targets: Targets,
@@ -1687,7 +1689,15 @@ impl Renderer {
     /// Draws with the full shaders from now on. Without [`ask_for_pipelines`](Self::ask_for_pipelines) before it, this
     /// takes seconds.
     pub fn use_full_detail(&mut self) {
-        self.pipelines = Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full);
+        let full = Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full);
+        self.quick = Some(std::mem::replace(&mut self.pipelines, full));
+    }
+
+    /// Back to the quick shaders it started with, for a card that cannot keep up. Does nothing if it has only one kind.
+    pub fn use_quick_detail(&mut self) {
+        if let Some(quick) = self.quick.take() {
+            self.pipelines = quick;
+        }
     }
 
     /// One that can start with the quick shaders, so that the first picture is there sooner.
@@ -1715,6 +1725,7 @@ impl Renderer {
         let targets = Targets::new(device, &layouts, &fixed, (wide, tall), (false, false));
         Self {
             pipelines: Pipelines::new(device, &layouts, format, detail),
+            quick: None,
             hidden: Hidden::new(device, &targets.depth, (wide, tall)),
             skips_hidden: true,
             targets,

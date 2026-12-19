@@ -11,6 +11,8 @@ const PATIENCE: u32 = 6;
 /// If a larger picture was too much within this many seconds, it waits longer the next time.
 const TRIAL: u32 = 20;
 const MOST_PATIENCE: u32 = 600;
+/// Seconds in a row in which even the smallest picture is too slow, before it does without rays.
+const STRUGGLE: u32 = 8;
 
 /// Watches how long pictures take. Every change can be seen for a moment, so it makes few of them.
 #[derive(Clone, Debug)]
@@ -23,11 +25,13 @@ pub struct KeepUp {
     tried: u32,
     /// The last second was too slow. One alone does not count, as while something loads.
     slow: bool,
+    /// Seconds in a row in which the smallest picture was too slow.
+    struggles: u32,
 }
 
 impl Default for KeepUp {
     fn default() -> Self {
-        Self { step: 0, quiet: 0, patience: PATIENCE, tried: u32::MAX, slow: false }
+        Self { step: 0, quiet: 0, patience: PATIENCE, tried: u32::MAX, slow: false, struggles: 0 }
     }
 }
 
@@ -35,6 +39,12 @@ impl KeepUp {
     /// The part of the full width and height, for [`Renderer::set_scale`](crate::Renderer::set_scale).
     pub fn scale(&self) -> f32 {
         STEPS[self.step]
+    }
+
+    /// Whether even the smallest pictures were too slow for seconds, so that this card should draw with
+    /// [`Detail::Quick`](crate::Detail::Quick). It stays so: going back and forth would be seen every time.
+    pub fn needs_quick(&self) -> bool {
+        self.struggles >= STRUGGLE && !cfg!(fault = "poor_cards_keep_their_rays")
     }
 
     /// Call it once a second. `card` is how long the graphics card needed for a typical picture of the last second, and
@@ -45,6 +55,9 @@ impl KeepUp {
         // As if everything depended on the size. Some of it does not, so the truth is a little worse when it shrinks.
         let then = |step: usize| card * area(step) / area(self.step);
         let slow = card > room * FULL;
+        if !self.needs_quick() {
+            self.struggles = if slow && self.step == STEPS.len() - 1 { self.struggles + 1 } else { 0 };
+        }
         let twice = std::mem::replace(&mut self.slow, slow) && slow;
         if slow || self.step == 0 || then(self.step - 1) >= room * GOOD {
             self.quiet = 0;
@@ -147,6 +160,27 @@ mod tests {
         assert!(all[..60].iter().all(|scale| *scale == 1.0));
         assert!(all[62..80].iter().all(|scale| *scale < 0.8), "{:?}", &all[60..80]);
         assert_eq!(all[140], 1.0, "{:?}", &all[80..140]);
+    }
+
+    #[test]
+    fn only_a_card_that_cannot_keep_up_does_without_rays() {
+        for clock in [true, false] {
+            let mut poor = KeepUp::default();
+            play(&mut poor, 12, clock, |_| (6.0, 90.0));
+            assert!(poor.needs_quick(), "with a clock: {clock}");
+            // Then it is quick enough, and still it does not go back and forth.
+            play(&mut poor, 100, clock, |_| (3.0, 40.0));
+            assert!(poor.needs_quick());
+            for full in [4.0, 16.0, 40.0, 50.0] {
+                let mut good = KeepUp::default();
+                play(&mut good, 600, clock, |_| (1.5, full));
+                assert!(!good.needs_quick(), "{full} ms, with a clock: {clock}");
+            }
+        }
+        // Something heavy for a moment is no reason.
+        let mut busy = KeepUp::default();
+        play(&mut busy, 100, true, |second| if second % 10 < 4 { (2.0, 200.0) } else { (2.0, 7.0) });
+        assert!(!busy.needs_quick());
     }
 
     #[test]

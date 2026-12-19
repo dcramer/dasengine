@@ -409,7 +409,7 @@ impl Drop for Running {
         if let Some((mut browser, profile)) = self.browser.take() {
             // Only the browser started here: its profile name is unique.
             let script = format!(
-                "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe'\" | Where-Object {{ $_.CommandLine -like '*{profile}*' }} | \
+                "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -ne 'powershell.exe' -and $_.CommandLine -like '*{profile}*' }} | \
                  ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Start-Sleep 1; \
                  Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([IO.Path]::GetTempPath()) '{profile}')"
             );
@@ -567,10 +567,16 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
         .map_err(|error| format!("cannot run PowerShell, which finds a folder for the browser: {error}"))?;
     let profile = format!("das-look-{}", std::process::id());
     let folder = format!("{}{profile}", String::from_utf8_lossy(&temp.stdout).trim());
-    let browser = Command::new(CHROME)
+    // Another browser that is built like Chrome, and what else to tell it: to see how a game does on a poor card.
+    // Not Edge: it signs in to the Windows user's account by itself, also in an empty profile.
+    let program = std::env::var("DAS_BROWSER").unwrap_or_else(|_| CHROME.to_owned());
+    let flags = std::env::var("DAS_BROWSER_FLAGS").unwrap_or_default();
+    let browser = Command::new(&program)
         .args([
             "--headless=new",
             "--no-first-run",
+            // Some browsers bring them along, and they open pages of their own.
+            "--disable-extensions",
             "--enable-logging=stderr",
             "--window-size=1600,900",
             // Someone may be sitting at this computer.
@@ -581,12 +587,13 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
             "--disable-dawn-features=timestamp_quantization",
             &format!("--user-data-dir={folder}"),
         ])
+        .args(flags.split_whitespace())
         .arg(format!("http://localhost:{port}/?report={name}&{query}"))
         .current_dir("/mnt/c")
         .stdout(Stdio::null())
         .stderr(fs::File::create(&log).map_err(|error| error.to_string())?)
         .spawn()
-        .map_err(|error| format!("cannot start Windows Chrome: {error}"))?;
+        .map_err(|error| format!("cannot start {program}: {error}"))?;
     running.browser = Some((browser, profile));
     let early = steps.trim_start().starts_with("early");
     if early {

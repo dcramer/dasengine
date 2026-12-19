@@ -13,7 +13,7 @@ correct = ["what_is_behind_a_wall_is_not_drawn_and_nobody_can_tell", "a_mirror_s
 survives_bad_input = ["text_says_what_is_wrong_with_it", "too_many_push_out_the_oldest_and_kinds_make_room", "strange_times_choose_something_sound", "odd_scenes_still_draw", "very_bright_light_is_white_and_not_black"]
 explains_itself = []
 budget = ["a_crowd_costs_no_more_than_it_may_and_every_lamp_gets_its_turn", "a_lamp_where_nothing_moves_costs_nothing"]
-bends = ["a_slow_card_gets_smaller_pictures_and_keeps_up", "a_heavy_moment_passes_and_the_full_picture_comes_back", "one_slow_second_is_not_enough", "odd_scenes_still_draw", "an_imported_model_is_there_before_its_pictures_are"]
+bends = ["a_slow_card_gets_smaller_pictures_and_keeps_up", "a_heavy_moment_passes_and_the_full_picture_comes_back", "one_slow_second_is_not_enough", "only_a_card_that_cannot_keep_up_does_without_rays", "odd_scenes_still_draw", "an_imported_model_is_there_before_its_pictures_are"]
 private_inside = ["compiler"]
 
 [does_not_apply]

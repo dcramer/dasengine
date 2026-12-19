@@ -29,7 +29,14 @@ impl Gpu {
             ..Default::default()
         };
         let adapter = instance.request_adapter(&options).await.map_err(|error| {
-            format!("this browser cannot use the graphics card through WebGPU. Try a current Chrome, Edge or Firefox ({error})")
+            if cfg!(target_arch = "wasm32") {
+                // Players read this, and what the library adds tells them nothing.
+                "This browser gives games no graphics card (WebGPU). Try a current Chrome, Edge or Firefox, turn on \
+                 \"graphics acceleration\" in its settings, and update the driver of your graphics card."
+                    .to_owned()
+            } else {
+                format!("no graphics card can be used. Install a driver for Vulkan, also one that draws with the processor ({error})")
+            }
         })?;
         // Measures how long the card is busy, and reads packed textures. Not every card can.
         let useful = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC;

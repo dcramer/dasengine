@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-19
 
+- `das_render::KeepUp::needs_quick` and `Renderer::use_quick_detail` are new: a card that is too slow even for the smallest pictures draws without rays. The engine does this by itself.
+- `cargo das browser`: `DAS_BROWSER` is the path of another browser built like Chrome, and `DAS_BROWSER_FLAGS` is what else to tell it. Not Edge: it signs in to the Windows user's account by itself, also in an empty profile, and starts to sync.
 - `das_figures` and `das_motion::Soles`: people who walk now straighten their legs, keep their heels down longer and let their arms hang, as measured on a person. A game with its own `Gait` for people looks best with a slow stride of about 1.15 m instead of 1.0.
 - `person` in art scripts makes better faces: a nose that widens, full lips and brows, and no lumps in the cheeks. It gives the skin of the face, and `grown` makes hair from that. Packs keep the old faces until you bake them again. `das_motion::Hair` needs the new `.hair` file that comes with it.
 - `das_motion::Hips` has `leans` and `rolls`. Use `leans(x)` where a game multiplied its lean by `ahead()`: people who go backward lean forward too. `Soles` rolls feet less for who goes sideways, by itself.

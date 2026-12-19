@@ -365,6 +365,8 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         if asked("socket=").is_some() {
             player.quick.set(false);
         }
+        // Stays with the shaders that the poorest cards get: ?detail=quick
+        player.in_full = asked("detail=").is_some_and(|detail| detail == "quick");
         // Less time for each picture than there is, to see on a fast card what a slow one gets.
         let room = asked("room=").and_then(|room| room.parse::<f64>().ok());
         player.screen = Some(Screen { renderer, surface, settings, canvas });
@@ -410,7 +412,8 @@ async fn draw_in_full<V: View>(player: Rc<RefCell<Player<V>>>, format: wgpu::Tex
         }
     };
     let made = ahead::all_at_once(ask, |_| {}).await;
-    if let Some(screen) = &mut player.borrow_mut().screen {
+    let player = &mut *player.borrow_mut();
+    if let Some(screen) = player.screen.as_mut().filter(|_| !player.keep_up.needs_quick()) {
         screen.renderer.use_full_detail();
     }
     drop(made);
@@ -713,6 +716,9 @@ impl<V: View> Player<V> {
         };
         if let Some(screen) = &mut self.screen {
             screen.renderer.set_scale(scale);
+            if self.keep_up.needs_quick() {
+                screen.renderer.use_quick_detail();
+            }
         }
         let card = match card.remove("everything") {
             None => "graphics card not measured".to_owned(),

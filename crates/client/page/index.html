@@ -29,6 +29,8 @@
   }
   @keyframes das-goes { to { background-position: -200% 0; } }
   .das-loading p { margin: 0; min-height: 1.45em; opacity: 0.7; }
+  /* Nothing is loading while there is a problem to read. */
+  .das-loading:has(~ .das-problem:not([hidden])) :is(.bar, p) { visibility: hidden; }
 </style>
 <canvas></canvas>
 <!-- There from the first moment. A game may give it another look with styles of its own. -->

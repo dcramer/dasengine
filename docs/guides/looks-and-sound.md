@@ -389,4 +389,4 @@ Until the first picture, the engine shows a loading screen with the name of the 
 
 ## Is it fast enough?
 
-`cargo das browser NAME try` says how long each part of a picture took on the graphics card. A game that wants 60 pictures a second has 16 ms for all of it. On a slow card the engine draws fewer points by itself and says so.
+`cargo das browser NAME try` says how long each part of a picture took on the graphics card. A game that wants 60 pictures a second has 16 ms for all of it. On a slow card the engine draws fewer points by itself and says so. If even the fewest are too many for 8 seconds, it does without rays: mirrors then show only what is in the picture. See your game as such a player does with `?detail=quick`, or as a card that has only 4 ms for a picture with `?room=4`: `cargo das browser NAME poor detail=quick`.
