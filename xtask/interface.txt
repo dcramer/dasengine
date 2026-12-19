@@ -1017,6 +1017,8 @@ das_motion::Hips::ahead | fn ahead(&self) -> f32
 das_motion::Hips::back | fn back(&self, share: f32) -> Quat
 das_motion::Hips::follow | fn follow(&mut self, velocity: Vec3, seconds: f32)
 das_motion::Hips::gait | fn gait(&self, gait: &Gait) -> Gait
+das_motion::Hips::leans | fn leans(&self, ahead: f32) -> f32
+das_motion::Hips::rolls | fn rolls(&self) -> f32
 das_motion::Hips::turn | fn turn(&self) -> Quat
 das_motion::Library | struct Library { }
 das_motion::Library::best | fn best(&self, from: Moment, wanted: &Wanted) -> (Moment, f32)

@@ -295,6 +295,21 @@ fn legs_do_not_cross_when_somebody_walks_sideways() {
     }
 }
 
+/// People lean forward whichever way they go, less so backward, and roll their feet less when their hips are turned.
+#[test]
+fn who_goes_back_still_leans_forward() {
+    let hips = |velocity: Vec3| {
+        let mut hips = Hips::default();
+        (0..120).for_each(|_| hips.follow(velocity, 1.0 / 60.0));
+        hips
+    };
+    let (ahead, back) = (hips(Vec3::new(0.0, 0.0, -3.0)), hips(Vec3::new(0.0, 0.0, 3.0)));
+    assert_eq!(ahead.leans(0.4), 0.4);
+    assert!((0.05..0.3).contains(&back.leans(0.4)), "{}", back.leans(0.4));
+    let aside = hips(Vec3::new(3.0, 0.0, 0.0));
+    assert!(ahead.rolls() == 1.0 && back.rolls() == 1.0 && aside.rolls() < 0.6, "{}", aside.rolls());
+}
+
 /// Who walks has their weight over the foot that stands, and is highest there.
 #[test]
 fn hips_go_over_the_foot_that_stands() {

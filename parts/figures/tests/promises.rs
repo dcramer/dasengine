@@ -48,7 +48,11 @@ impl Test {
     }
 
     fn walk(&mut self, ahead: f32) {
-        self.now.walker.velocity = Vec3::new(0.0, ahead * self.slope, -ahead);
+        self.go(Vec3::new(0.0, ahead * self.slope, -ahead));
+    }
+
+    fn go(&mut self, velocity: Vec3) {
+        self.now.walker.velocity = velocity;
         self.now.spot.at += (self.now.walker.velocity * SECONDS).wide();
         let slope = f64::from(self.slope);
         let ground = |from: DVec3, to: DVec3| {
@@ -176,6 +180,27 @@ fn legs_are_almost_straight_under_who_walks() {
         assert!(straight < 12.0, "the knee stays bent by {straight} degrees at {speed} m/s");
         assert!((55.0..80.0).contains(&bent), "the knee bends by {bent} degrees at {speed} m/s");
         assert!(flat_until > 0.10, "the heel comes up {flat_until} m behind the hip at {speed} m/s");
+    }
+}
+
+/// Also measured on a person. Nobody leans back to go back, and who goes sideways keeps their feet near the ground.
+#[test]
+fn nobody_leans_back_to_go_back_or_kicks_their_heels_to_the_side() {
+    for speed in [0.8, 1.5, 3.0] {
+        let (mut back, mut aside) = (Test::new(0.0), Test::new(0.0));
+        let mut high = 0.0_f64;
+        for picture in 0..300 {
+            back.go(Vec3::new(0.0, 0.0, speed));
+            aside.go(Vec3::new(speed, 0.0, 0.0));
+            if picture > 90 {
+                high = high.max(aside.heel(".r").y);
+            }
+        }
+        let (turn, _) = back.bones[back.model.bone("chest").unwrap()];
+        let ahead = -turn.up().z;
+        println!("{speed} m/s: leans {ahead:.3} forward going back, heels {high:.2} m high to the side");
+        assert!((0.03..0.3).contains(&ahead), "leans {ahead} forward going back at {speed} m/s");
+        assert!(high < 0.17 + 0.03 * f64::from(speed), "a heel is {high} m high at {speed} m/s to the side");
     }
 }
 

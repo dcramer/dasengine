@@ -268,7 +268,7 @@ impl Figure {
         let swing = ahead * (0.05 + 0.10 * pace) * self.feet.going;
         // Along the axes of the hips.
         let lean = turned.inverse().turn(lean);
-        let tilt = -((0.09 * self.feet.going + pace * pace * 0.32) * self.hips.ahead()
+        let tilt = -(self.hips.leans(0.09 * self.feet.going + pace * pace * 0.32)
             + crouch * 0.22
             + works * 0.05
             + floats * 0.12)

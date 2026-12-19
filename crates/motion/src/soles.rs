@@ -51,7 +51,7 @@ impl Soles {
             let ankle = around + rolled.turn(Vec3::Y * rest.y - around);
             (turned.turn(at + flat.turn(ankle)), turned * flat * rolled)
         };
-        let roll = feet.roll(leg);
+        let roll = feet.roll(leg) * hips.rolls();
         let root = pose.at[upper];
         let over = |roll: f32| (ankle(roll).0 - root).length() - self.long(rig, leg);
         let behind = at.z > rest.z + 0.1;

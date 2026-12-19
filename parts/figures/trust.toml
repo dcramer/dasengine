@@ -9,7 +9,7 @@ latest = "2026-12-16: less than 0.1 mm on both, at three speeds (test)"
 
 [promises]
 repeatable = []
-correct = ["feet_stand_on_the_ground_and_do_not_slide", "a_step_goes_from_the_heel_over_the_toes", "legs_are_almost_straight_under_who_walks", "arms_swing_against_the_legs_and_hands_work", "heads_look_where_eyes_look", "hooves_stand_still_and_heads_go_down_to_graze"]
+correct = ["feet_stand_on_the_ground_and_do_not_slide", "a_step_goes_from_the_heel_over_the_toes", "legs_are_almost_straight_under_who_walks", "nobody_leans_back_to_go_back_or_kicks_their_heels_to_the_side", "arms_swing_against_the_legs_and_hands_work", "heads_look_where_eyes_look", "hooves_stand_still_and_heads_go_down_to_graze"]
 survives_bad_input = ["strange_numbers_do_not_break_a_body"]
 explains_itself = ["a_model_without_the_right_bones_says_so"]
 budget = []

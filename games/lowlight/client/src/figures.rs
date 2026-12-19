@@ -287,7 +287,7 @@ impl Figure {
         let run = self.run.value;
         // Hips swing with the legs, and the chest against them.
         let swing = ahead * (0.05 + 0.10 * pace);
-        let tilt = -((0.07 * (pace * 5.0).min(1.0) + pace * pace * (0.12 + 0.22 * run)) * self.hips.ahead()
+        let tilt = -(self.hips.leans(0.07 * (pace * 5.0).min(1.0) + pace * pace * (0.12 + 0.22 * run))
             + crouch * 0.22)
             + (lean.z * 0.10).clamp(-0.3, 0.3);
         let roll = (-lean.x * 0.08).clamp(-0.25, 0.25) + aside * (0.045 + 0.03 * pace);

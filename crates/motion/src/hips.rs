@@ -55,14 +55,31 @@ impl Hips {
         Quat::around(Vec3::Y, -self.angle.value * share)
     }
 
-    /// 1 when it goes forward, and -1 when it goes backward. For a body that leans the way it goes.
+    /// 1 when it goes forward, and -1 when it goes backward. For a body that leans the way it goes. People do not: see
+    /// [`leans`](Self::leans).
     pub fn ahead(&self) -> f32 {
         if self.backward { -1.0 } else { 1.0 }
+    }
+
+    /// How far a person leans forward, in radians. `ahead` is for who goes ahead. Who goes backward leans forward too, a
+    /// little, so as not to fall.
+    pub fn leans(&self, ahead: f32) -> f32 {
+        #[cfg(fault = "leans_back_to_go_back")]
+        return ahead * self.ahead();
+        #[cfg(not(fault = "leans_back_to_go_back"))]
+        if self.backward { ahead.min(0.16) } else { ahead }
+    }
+
+    /// The share of the usual roll that feet have. Who goes sideways hardly lifts their heels.
+    pub fn rolls(&self) -> f32 {
+        let turned = ((self.angle.value.abs() - PI * 0.25) / (MOST - PI * 0.25)).clamp(0.0, 1.0);
+        1.0 - 0.6 * turned
     }
 
     /// The same way to walk, with the shorter steps that people take sideways and backward.
     pub fn gait(&self, gait: &Gait) -> Gait {
         let share = (1.0 - 0.9 * self.aside) * if self.backward { 0.75 } else { 1.0 };
-        Gait { stride: gait.stride.map(|stride| stride * share), ..*gait }
+        let lift = gait.lift.map(|lift| lift * (1.0 - 0.4 * self.aside));
+        Gait { stride: gait.stride.map(|stride| stride * share), lift, ..*gait }
     }
 }
