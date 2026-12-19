@@ -81,6 +81,14 @@ foreach ($step in $steps.Split(';')) {
             }
         }
         'point' { $script:x = [int]$words[1]; $script:y = [int]$words[2]; Mouse 'mouseMoved' 'none' $script:held }
+        # Notches of the wheel, where the mouse is. Less than 0 is away from the hand, which comes nearer in most games.
+        'wheel' {
+            $way = [Math]::Sign([int]$words[1])
+            for ($i = 0; $i -lt [Math]::Abs([int]$words[1]); $i++) {
+                Ask 'Input.dispatchMouseEvent' @{ type = 'mouseWheel'; x = $script:x; y = $script:y; deltaX = 0; deltaY = 100 * $way } | Out-Null
+                Start-Sleep -Milliseconds 60
+            }
+        }
         'do' {
             $what = ($words[1..9] | Where-Object { $_ }) -join ' '
             # A page may have no such button, as for what only pictures need. Then one is made for this moment.

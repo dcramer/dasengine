@@ -137,6 +137,36 @@ fn everybody_sees_the_last_heart_break_and_then_the_scores() {
     assert_eq!(seat.page.value("board-open"), "1");
 }
 
+/// How far the view turned by itself within so many pictures, in radians.
+fn turned(seat: &mut Seat, pictures: usize) -> f32 {
+    let first = seat.step().unwrap().eye.turn;
+    (0..pictures).map(|_| seat.step().unwrap().eye.turn.angle_to(first)).fold(0.0, f32::max)
+}
+
+#[test]
+fn whoever_wants_no_shaking_gets_none() {
+    for (shaking, wanted) in [("shaking=1", true), ("shaking=0", false)] {
+        let mut seat = Seat::new();
+        seat.controls.asked.push(shaking.to_owned());
+        seat.steps(120);
+        seat.controls.push("Mouse0", 1.0);
+        let most = turned(&mut seat, 90);
+        seat.controls.push("Mouse0", 0.0);
+        assert_eq!(most > 1e-3, wanted, "{shaking}: shots turned the view by {most}");
+        // Nor when the last heart bursts. The slow way around it stays.
+        let world = &mut seat.host.world;
+        let heart = world.view::<&Building>().find(|(_, it)| it.kind == kinds::HEART).unwrap().0;
+        let gun = world.view::<(&Player, &das_combat::Arms)>().next().unwrap().0;
+        world.tell(das_combat::Hurt { who: heart, by: gun, weapon: kinds::RIFLE, amount: 1.0e6 });
+        seat.steps(20);
+        let mut jumps = 0.0_f32;
+        for _ in 0..240 {
+            jumps = jumps.max(turned(&mut seat, 1));
+        }
+        assert_eq!(jumps > 4e-3, wanted, "{shaking}: the end turned the view by {jumps} in a picture");
+    }
+}
+
 struct Seat {
     host: Host<LowlightRules>,
     end: OtherEnd,

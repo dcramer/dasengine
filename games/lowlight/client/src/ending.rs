@@ -58,7 +58,8 @@ impl Ending {
         !self.runs || self.seconds > BREAKS + 0.2
     }
 
-    pub fn eye(&self, place: Entity) -> Option<Spot> {
+    /// `shakes` is how much of the shaking the player wants, from 0 to 1.
+    pub fn eye(&self, place: Entity, shakes: f32) -> Option<Spot> {
         if !self.runs {
             return None;
         }
@@ -71,7 +72,7 @@ impl Ending {
         let to = Vec3::new(0.0, 1.45, 0.0);
         // The large burst is felt.
         let after = self.seconds - BREAKS;
-        let shake = if after > 0.0 { das_math::exp(-after * 3.5) * 0.035 } else { 0.0 };
+        let shake = if after > 0.0 { das_math::exp(-after * 3.5) * 0.035 * shakes } else { 0.0 };
         let shake = Quat::around(Vec3::X, sin(after * 61.0) * shake)
             * Quat::around(Vec3::Z, sin(after * 47.0) * shake);
         Some(Spot { at: self.at + from.wide(), turn: Quat::facing(to - from, Vec3::Y) * shake, place })

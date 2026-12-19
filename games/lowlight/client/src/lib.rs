@@ -370,7 +370,7 @@ impl LowlightView {
         if !self.begun {
             return Some(title_eye(side_of(world, me), place, now));
         }
-        if let Some(eye) = self.ending.eye(place) {
+        if let Some(eye) = self.ending.eye(place, 1.0 - self.hands.calm) {
             return Some(eye);
         }
         if oversees(world, me) {
