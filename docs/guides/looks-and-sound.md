@@ -250,6 +250,8 @@ recorded wind for 24 loud 0.4 low 5000
 
 **Listen to them:** `cargo das hear games/NAME/client/sounds/NAME.sounds` makes a page with a button for each sound, and pictures and numbers for agents, who cannot hear. While a game runs, the last of its numbers says how loud it was and how it echoed.
 
+**Hear the whole game:** `cargo das browser NAME a '' '' 'wait 10; click; listen; down KeyW; wait 5; heard walk'` records what a player's loudspeakers would get, without a sound in the room. It says how loud that is by the standard of broadcasters, how the pitches are spread, and what a player would complain about. `cargo das hear a.wav` does the same for any recording.
+
 `crates/sound/src/lib.rs` lists all words. The view loads them once and plays them by name:
 
 ```rust games/blank/client/src/lib.rs

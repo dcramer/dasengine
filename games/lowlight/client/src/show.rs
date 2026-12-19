@@ -254,8 +254,8 @@ impl LowlightView {
                         ears.play("stomp", at, 0.9 * speed);
                         self.effects.dust(at, 0.7 * speed);
                     }
-                    kinds::WARDEN => ears.play(step_on(at), at, 0.55 * speed),
-                    _ => ears.play("claw", at, 0.45 * speed),
+                    kinds::WARDEN => ears.play(step_on(at), at, 0.95 * speed),
+                    _ => ears.play("claw", at, 0.80 * speed),
                 }
             }
             // The brood senses warm bodies.
@@ -307,9 +307,9 @@ impl LowlightView {
                 kinds::PUMP if building.works => {
                     let lift = sin((now * 1.3).fract() as f32 * std::f32::consts::TAU) * 0.10;
                     pose.shift(rig, part.bone("head"), Vec3::Y * lift);
-                    ears.keep(who, "pump_loop", spot.at + DVec3::Y, 0.8);
+                    ears.keep(who, "pump_loop", spot.at + DVec3::Y, 0.6);
                 }
-                kinds::CORE => ears.keep(who, "core_loop", spot.at + DVec3::Y, 0.9),
+                kinds::CORE => ears.keep(who, "core_loop", spot.at + DVec3::Y, 0.4),
                 kinds::HEART | kinds::ROOT | kinds::WOMB => {
                     pose.shift(rig, part.bone("beat"), Vec3::Y * (beat * 0.035));
                     scale = WHITE + Vec3::new(1.0, 0.4, 1.0) * (beat * 0.018);
@@ -660,8 +660,8 @@ impl LowlightView {
         if stands {
             let (stride, name, loud) = match kind {
                 kinds::BRUTE => (1.7, "stomp", 0.55),
-                kinds::WARDEN => (1.45, step_on(eye.at), 0.42),
-                _ => (0.55, "claw", 0.30),
+                kinds::WARDEN => (1.45, step_on(eye.at), 0.80),
+                _ => (0.55, "claw", 0.55),
             };
             before.walked += speed * seconds / stride;
             if before.walked > 1.0 {
@@ -818,9 +818,10 @@ impl LowlightView {
         }
         self.before.lit = lit;
         self.screen.enter(room, lit.unwrap_or(false), seconds);
-        let hum = if lit == Some(true) { 0.5 } else { 0.0 };
-        ears.page.keep_playing(2, "hum", Heard { loud: hum + 0.01, ..Heard::default() });
-        ears.page.keep_playing(3, "wind", Heard { loud: 0.8 - hum * 0.6, ..Heard::default() });
+        // Soft enough that a step, a reload or a claw behind you stands out. `listen` in cargo das browser measures it.
+        let (hum, wind) = if lit == Some(true) { (0.13, 0.12) } else { (0.005, 0.30) };
+        ears.page.keep_playing(2, "hum", Heard { loud: hum, ..Heard::default() });
+        ears.page.keep_playing(3, "wind", Heard { loud: wind, ..Heard::default() });
         let mut rooms = self.rooms.take();
         if let Some(rooms) = &mut rooms {
             let near = rooms.noises(eye.at.narrow(), lit == Some(true), seconds);

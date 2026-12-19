@@ -3,6 +3,11 @@
 
 use das_math::{cos, powf, sin};
 use das_sound::{Clips, RATE, Sound};
+mod film;
+mod heard;
+
+pub use film::film;
+pub use heard::Heard;
 use std::{f32::consts::TAU, fmt::Write as _, fs, path::Path};
 
 /// Samples that are looked at together.
@@ -15,6 +20,12 @@ pub fn hear(words: &[String]) -> Result<(), String> {
     let (file, names) = words.split_first().ok_or(
         "say which sounds: cargo das hear games/NAME/client/sounds/NAME.sounds, and perhaps their names",
     )?;
+    if file == "film" {
+        return film(names);
+    }
+    if file.ends_with(".wav") {
+        return heard::hear(words);
+    }
     let text = fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
     let mut sounds = Sound::read(&text).map_err(|problem| format!("{file}, {problem}"))?;
     if let Some(name) = names.iter().find(|name| sounds.iter().all(|sound| sound.name != **name)) {
@@ -55,7 +66,7 @@ pub fn hear(words: &[String]) -> Result<(), String> {
             "{:<18}{:>6.2}  {:>7.2}  {:>5.0} dB  {:>9.0} Hz",
             sound.name, about.seconds, about.most, about.loud, about.middle
         );
-        let picture = picture(&takes[0]);
+        let picture = picture(&takes[0], RATE, WIDE);
         fs::write(folder.join(format!("{}.png", sound.name)), png(&picture)?).map_err(wrong)?;
         sheet.extend(picture);
         sheet.push(vec![[70, 74, 84]; WIDE]);
@@ -139,16 +150,16 @@ pub fn pitches(part: &[f32]) -> Vec<f32> {
 }
 
 /// Time goes to the right and pitch goes up, from 40 to 20,000 hertz. The wave itself is at the bottom.
-fn picture(samples: &[f32]) -> Vec<Vec<[u8; 3]>> {
+fn picture(samples: &[f32], rate: u32, wide: usize) -> Vec<Vec<[u8; 3]>> {
     let wave = 36;
-    let mut rows = vec![vec![[12, 13, 18]; WIDE]; HIGH + wave];
-    for x in 0..WIDE {
-        let at = x * samples.len() / WIDE;
-        let end = ((x + 1) * samples.len() / WIDE).max(at + 1).min(samples.len());
+    let mut rows = vec![vec![[12, 13, 18]; wide]; HIGH + wave];
+    for x in 0..wide {
+        let at = x * samples.len() / wide;
+        let end = ((x + 1) * samples.len() / wide).max(at + 1).min(samples.len());
         let found = pitches(&samples[at..(at + PART).min(samples.len())]);
         for (y, row) in rows.iter_mut().enumerate().take(HIGH) {
             let pitch = 40.0 * powf(500.0, 1.0 - y as f32 / HIGH as f32);
-            let place = (pitch * PART as f32 / RATE as f32).min(PART as f32 / 2.0 - 2.0);
+            let place = (pitch * PART as f32 / rate as f32).min(PART as f32 / 2.0 - 2.0);
             let (low, part) = (place as usize, place.fract());
             let strong = found[low] * (1.0 - part) + found[low + 1] * part;
             // From 80 decibels below the most to 10 below it.

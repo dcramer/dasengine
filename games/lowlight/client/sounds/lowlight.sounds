@@ -4,20 +4,26 @@
 sound rifle vary 0.03
 says Rifle
 recorded rifle loud 0.95 fade 3
-blast for 1.1 loud 0.45 size 0.2 rough 0.4 low 900
+blast for 1.1 loud 0.26 size 0.2 rough 0.4 low 900
+# The crack: what makes it near.
+noise for 0.05 loud 0.34 fade 7 high 1800
+noise for 0.22 loud 0.10 fade 6 high 1200 low 7000
 struck at 0.055 for 0.2 loud 0.06 stuff steel size 0.06 hard 1
 air at 0.02 for 1.2 loud 0.06 rise 0.03 fade 4 from 700 to 260 rough 0.2
 
 sound pistol vary 0.03
 says Pistol
 recorded pistol loud 0.9 fade 4
-blast for 0.8 loud 0.35 size 0.11 rough 0.4 low 1100
+blast for 0.8 loud 0.22 size 0.11 rough 0.4 low 1100
+noise for 0.04 loud 0.28 fade 7 high 2200
 struck at 0.045 for 0.2 loud 0.08 stuff steel size 0.045 hard 1
 
 sound shotgun vary 0.03
 says Shotgun
 recorded shotgun loud 1 fade 2
-blast for 1.6 loud 0.6 size 0.45 rough 0.8 low 800
+blast for 1.6 loud 0.42 size 0.45 rough 0.8 low 800
+noise for 0.07 loud 0.36 fade 6 high 1500
+noise for 0.3 loud 0.12 fade 6 high 1000 low 6000
 air at 0.03 for 1.5 loud 0.08 rise 0.04 fade 3 from 500 to 180 rough 0.3
 
 sound pump vary 0.05
@@ -139,10 +145,12 @@ struck at 0.02 for 0.2 loud 0.16 stuff plastic size 0.2 hard 0.5 many 2
 
 # The brood.
 sound bite vary 0.08
-struck for 0.08 loud 0.45 stuff bone size 0.10 hard 0.9
-voice for 0.28 loud 0.5 rise 0.01 fade 7 from 210 to 120 size 1.1 mouth 0.8 0.1 rough 0.9
-grains at 0.05 for 0.15 loud 0.42 stuff flesh size 0.035 many 40 hard 0.6 rough 0.7
-struck at 0.06 for 0.07 loud 0.35 stuff bone size 0.07 hard 0.9
+struck for 0.08 loud 0.68 stuff bone size 0.10 hard 0.9
+voice for 0.28 loud 0.75 rise 0.01 fade 7 from 210 to 120 size 1.1 mouth 0.8 0.1 rough 0.9
+grains at 0.05 for 0.15 loud 0.63 stuff flesh size 0.035 many 40 hard 0.6 rough 0.7
+struck at 0.06 for 0.07 loud 0.52 stuff bone size 0.07 hard 0.9
+noise for 0.05 loud 0.20 fade 6 high 1600
+
 
 sound leap vary 0.08
 says Something leaps

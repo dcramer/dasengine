@@ -12,7 +12,7 @@ use std::{collections::HashSet, f32::consts::FRAC_PI_2, sync::Arc};
 const CUT: f32 = 3.0;
 /// What makes a noise all the time: the model, its sound, how loud, from how far away, and whether it needs power.
 const NOISES: [(&str, &str, f32, f32, bool); 3] = [
-    ("duct", "vent", 1.0, 11.0, true),
+    ("duct", "vent", 0.5, 11.0, true),
     ("pipes", "pipes", 0.8, 7.0, false),
     ("lamp", "buzz", 0.7, 6.0, true),
 ];

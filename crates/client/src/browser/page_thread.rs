@@ -2,7 +2,7 @@ mod hands;
 
 use super::{
     ASKED, CANVAS, FORGET, FORGOTTEN, FREE_MOUSE, Fallible, HIDDEN, KEY_DOWN, KEY_UP, LET_GO, LOCKED, LOOPS,
-    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, ROOM, SIZE, SOUND, VALUES, WHEEL, WORDS, failed,
+    MOUSE, NOTES, NUMBERS, PLAYS, POINTER, RELOAD, ROOM, SIZE, SOUND, TRACE, VALUES, WHEEL, WORDS, failed,
     hooks::Hooks, listen, sound::Speaker,
 };
 use crate::age::{Month, is_old_enough};
@@ -163,6 +163,13 @@ impl Front {
                     {
                         page.set_attribute("data-me", &text(i + 1))?;
                     }
+                }
+            }
+            // For whoever watches. Nobody does unless a tool made this list.
+            TRACE => {
+                let watched = js_sys::Reflect::get(&self.window, &"dasTrace".into())?;
+                if let Some(watched) = watched.dyn_ref::<Array>() {
+                    watched.push(&list.get(1));
                 }
             }
             NUMBERS => {

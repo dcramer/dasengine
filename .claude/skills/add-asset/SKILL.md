@@ -16,7 +16,7 @@ description: Adds or changes a model, a scan or glTF file, a sound, a creature's
 | Land, seas, plants, weather | A `.ground` text in `shared/ground` | `cargo das shot ground=a.ground`, add `pack=a.pack` for its scans |
 | One kind of plant | A `plant` line in the `.ground` | `cargo das shot plants=a.ground which=1` |
 | A recording | `cargo das import a.clips source="who, where, licence" step_1=a.wav`, then a `recorded step` layer: `docs/guides/looks-and-sound.md` | The same as for a sound |
-| A sound | A `.sounds` text in `client/sounds`. Kinds that follow how things sound: `docs/guides/looks-and-sound.md` | `cargo das hear` draws it and makes a page. Only a person can judge it: give them the page |
+| A sound | A `.sounds` text in `client/sounds`. Kinds that follow how things sound: `docs/guides/looks-and-sound.md` | `cargo das hear` draws it and makes a page. Then hear it in the game with `listen` and `heard`, see the skill see-it-running |
 
 Copy the nearest existing file and change it. An unknown word gives an error that lists the known ones.
 

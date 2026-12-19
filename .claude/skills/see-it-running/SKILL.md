@@ -28,6 +28,9 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `away 30` | Puts another tab in front for 30 seconds, and comes back |
 | `busy 4` | Watches for 4 seconds, and names the functions that took the most time |
 | `shot hall` | A picture |
+| `film jump 8 0.08` | 8 pictures, 0.08 seconds apart, side by side in one file |
+| `watch` … `watched run` | Follows the eye in every picture in between. Names hangs, jerks and swings of the view that no mouse asked for, jolts, a leaning head, shaking, and how soon a key did something |
+| `listen` … `heard fight` | Records what the loudspeakers would get, in silence. Says how loud it is, what covers what, and what a player would complain about, and draws it |
 
 Put quotes around `''` for what you leave out.
 
@@ -56,5 +59,14 @@ Single pictures and tests hide bad motion and bad controls. After a change to ei
 
 1. Look at a whole stride: `cargo das shot model=a.model walk=4.5`, also `walk=1.5`, `walk=6.6`, `walk=3,90` (to the right) and `walk=3,180` (back). Heels should land first, toes leave last, and nobody's knees or hips should jump.
 2. Play every body of every side with keys. In Lowlight `do beside 3.6 0.1 0` puts the eye beside your own body, and `do beside` ends it.
-3. Press what a player would press: one button after the other, both at once, let go in the middle, switch and switch back, near walls and at home.
-4. Ask what other games of the kind do. A test that fixes an odd control in place makes it worse, so write down why it should be so.
+3. Put `watch` before and `watched NAME` after, and explain every PROBLEM. A death looks down by itself, and that is right. A view that turns on a wall is not.
+4. Press what a player would press: one button after the other, both at once, let go in the middle, switch and switch back, near walls and at home.
+5. Ask what other games of the kind do. A test that fixes an odd control in place makes it worse, so write down why it should be so.
+
+## Judge what is heard
+
+One sound alone says nothing about the mix. After a change to any sound, record the same few moments before and after: standing still, walking, one shot, a fight.
+
+- Standing still should be at least 8 LUFS softer than a fight, or it covers steps and reloads. In the picture each step should stand out from the band at the bottom.
+- A fight near -24 to -18 LUFS is as loud as other games.
+- Guns, steps and claws need something above 2,000 Hz. If all of it is below 200 Hz, small loudspeakers play nothing.

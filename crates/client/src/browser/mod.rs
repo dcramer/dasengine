@@ -20,7 +20,7 @@ use crate::{
     scene,
 };
 use das_net::Key;
-use das_render::{Detail, Gpu, KeepUp, MeshId, Pack, Renderer};
+use das_render::{Detail, Eye, Gpu, KeepUp, MeshId, Pack, Renderer};
 use helpers::Helpers;
 use js_sys::{Array, Float32Array};
 use pipe::{Goal, Pipe};
@@ -105,6 +105,7 @@ const RELOAD: u8 = 27;
 const FORGOTTEN: u8 = 28;
 const NOTES: u8 = 29;
 const WORDS: u8 = 30;
+const TRACE: u8 = 31;
 
 fn scope() -> DedicatedWorkerGlobalScope {
     js_sys::global().unchecked_into()
@@ -166,6 +167,9 @@ struct Player<V: View> {
     again_at: f64,
     /// Set for tests: send a picture and the numbers to the server under this name.
     report: Option<String>,
+    /// Set for tests: 13 numbers for each picture, about where the eye was and what the player did. See `watch` in
+    /// `cargo das browser`.
+    trace: Option<Vec<f64>>,
     keep_up: KeepUp,
     /// Milliseconds that there are for one picture.
     room: f64,
@@ -209,6 +213,7 @@ pub fn render_thread<V: View>() {
         away: None,
         again_at: 0.0,
         report: None,
+        trace: None,
         keep_up: KeepUp::default(),
         room: 1000.0 / 60.0,
         turns: false,
@@ -355,6 +360,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
                 .map(str::to_owned)
         };
         player.report = asked("report=");
+        player.trace = player.report.is_some().then(Vec::new);
         // To try a look on any game: ?look=night
         if let Some(name) = asked("look=") {
             renderer.wear(Some(das_render::Look::named(&name).map_err(failed)?));
@@ -595,6 +601,7 @@ impl<V: View> Player<V> {
         let (view, controls) = (&mut self.view, &mut self.controls);
         self.page.show_keys(&controls.keys, controls.pad);
         view.look(controls, &self.session.world, self.session.me);
+        let did = [controls.mouse.0, controls.mouse.1, controls.held.len() as f32].map(f64::from);
         controls.mouse = (0.0, 0.0);
         controls.wheel = 0.0;
         controls.asked.clear();
@@ -619,6 +626,13 @@ impl<V: View> Player<V> {
             }
             return;
         };
+        if let Some(trace) = &mut self.trace {
+            let Eye { turn, at, field_of_view } = scene.eye;
+            trace.extend([start, at.x, at.y, at.z]);
+            trace.extend([turn.x, turn.y, turn.z, turn.w, field_of_view].map(f64::from));
+            trace.extend(did);
+            trace.push(self.busy.last().copied().unwrap_or(0.0));
+        }
         let Some(screen) = &mut self.screen else { return };
         match screen.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(picture)
@@ -630,9 +644,7 @@ impl<V: View> Player<V> {
                 if self.turns {
                     screen.renderer.skip_hidden(now() % 10.0 < 5.0);
                 }
-                if self.first.load(Relaxed) == 0 {}
                 screen.renderer.draw(&scene, &target);
-                if self.first.load(Relaxed) == 0 {}
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);
                 let loading = self.first.load(Relaxed) == 0;
@@ -700,6 +712,10 @@ impl<V: View> Player<V> {
         }
         let passed = start - self.shown_at;
         self.shown_at = start;
+        if let Some(trace) = &mut self.trace {
+            tell_page(&Array::of2(&TRACE.into(), &js_sys::Float64Array::from(&trace[..])));
+            trace.clear();
+        }
         let mut gaps: Vec<f64> = self.frames.windows(2).map(|pair| (pair[1] - pair[0]) * 1000.0).collect();
         gaps.sort_by(f64::total_cmp);
         self.busy.sort_by(f64::total_cmp);

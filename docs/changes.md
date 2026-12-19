@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-19
 
+- `cargo das browser` has new steps: `film` for motion, `watch` and `watched` for how the view feels, `listen` and `heard` for the whole mix of sounds. See the skill see-it-running.
 - `Rules::MOST_PLAYERS` is 250 if a game does not say otherwise, and was 500. The engine is tested with 250 players in one world. A game that wants more sets it and measures.
 - `das_render::KeepUp::needs_quick` and `Renderer::use_quick_detail` are new: a card that is too slow even for the smallest pictures draws without rays. The engine does this by itself.
 - `cargo das browser`: `DAS_BROWSER` is the path of another browser built like Chrome, and `DAS_BROWSER_FLAGS` is what else to tell it. Not Edge: it signs in to the Windows user's account by itself, also in an empty profile, and starts to sync.

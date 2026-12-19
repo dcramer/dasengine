@@ -456,6 +456,31 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
         fs::copy(here.join(format!("{}.png", shot.trim())), &to).map_err(|error| error.to_string())?;
         println!("{}", to.display());
     }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(reports);
+    for trace in said.lines().filter_map(|line| line.strip_prefix("watched ")).map(str::trim) {
+        let text =
+            fs::read_to_string(here.join(format!("{trace}.trace"))).map_err(|error| error.to_string())?;
+        println!("feel of {name}-{trace}: {}", crate::feel::Feel::read(&text)?);
+    }
+    for film in said.lines().filter_map(|line| line.strip_prefix("film ")) {
+        let words: Vec<&str> = film.split_whitespace().collect();
+        let [film, count, times] = words[..] else { continue };
+        let mut join =
+            vec!["film".to_owned(), reports.join(format!("{name}-{film}.png")).display().to_string()];
+        let count: usize = count.parse().unwrap_or(0);
+        join.extend((0..count).map(|i| here.join(format!("{film}.{i}.png")).display().to_string()));
+        println!("film {film}, taken at {times} ms:");
+        hear(root, &join)?;
+    }
+    let mut heard = Vec::new();
+    for sound in said.lines().filter_map(|line| line.strip_prefix("heard ")) {
+        let to = reports.join(format!("{name}-{}.wav", sound.trim()));
+        fs::copy(here.join(format!("{}.wav", sound.trim())), &to).map_err(|error| error.to_string())?;
+        heard.push(to.display().to_string());
+    }
+    if !heard.is_empty() {
+        hear(root, &heard)?;
+    }
     if output.status.success() {
         return Ok(());
     }

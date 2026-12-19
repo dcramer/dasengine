@@ -1,6 +1,6 @@
 //! What the pictures and files of sounds promise.
 
-use das_hear::{hear, pitches, wav};
+use das_hear::{Heard, hear, pitches, wav};
 use das_math::sin;
 use das_sound::RATE;
 use std::{fs, path::Path};
@@ -41,4 +41,94 @@ fn a_page_has_every_take_and_mistakes_are_explained() {
     assert!(!page.contains("tick-1.wav"));
     assert!(go(&[]).unwrap_err().contains("say which sounds"));
     assert!(go(&["own.sounds", "clong"]).unwrap_err().contains("no sound clong, only clang, tick"));
+}
+
+fn tone(pitch: f32, high: f32, rate: u32, seconds: f32) -> Vec<f32> {
+    (0..(rate as f32 * seconds) as usize)
+        .map(|i| sin(std::f32::consts::TAU * (pitch * i as f32 / rate as f32).fract()) * high)
+        .collect()
+}
+
+#[test]
+fn a_recording_is_as_loud_as_the_standard_says() {
+    // From EBU Tech 3341: a tone of 1,000 hertz in both ears that is 23 decibels below the most has -23 LUFS.
+    for rate in [44_100, 48_000] {
+        for (below, seconds) in [(23.0, 20.0), (33.0, 20.0)] {
+            let one = tone(1000.0, das_math::powf(10.0, -below / 20.0), rate, seconds);
+            let heard = Heard::of(&one, &one, rate);
+            assert!((heard.loud + below).abs() < 0.1, "{} at {rate}, not {}", heard.loud, -below);
+        }
+    }
+    // Long silence before and after does not make it softer.
+    let mut one = vec![0.0; 480_000];
+    one.extend(tone(1000.0, 0.1, 48_000, 10.0));
+    one.extend(vec![0.0; 480_000]);
+    assert!((Heard::of(&one, &one, 48_000).loud + 20.0).abs() < 0.2);
+}
+
+#[test]
+fn what_a_player_would_complain_about_is_found() {
+    let complains = |left: &[f32], right: &[f32], about: &str| {
+        let all = Heard::of(left, right, 48_000).problems();
+        assert!(all.iter().any(|problem| problem.contains(about)), "{about}: {all:?}");
+    };
+    let good = tone(700.0, 0.1, 48_000, 4.0);
+    assert_eq!(Heard::of(&good, &good, 48_000).problems(), Vec::<String>::new());
+    let mut torn = tone(700.0, 3.0, 48_000, 4.0);
+    torn.iter_mut().for_each(|s| *s = s.clamp(-1.0, 1.0));
+    complains(&torn, &torn, "torn");
+    complains(&torn, &torn, "louder");
+    complains(&vec![0.0; 96_000], &vec![0.0; 96_000], "silence");
+    let mut cut = good.clone();
+    cut[90_010..90_400].fill(0.0);
+    complains(&cut, &cut, "1 gaps");
+    complains(&good, &vec![0.0; good.len()], "one ear");
+    let deep = tone(60.0, 0.3, 48_000, 4.0);
+    complains(&deep, &deep, "below 200 Hz");
+    let hiss = tone(9000.0, 0.1, 48_000, 4.0);
+    complains(&hiss, &hiss, "hisses");
+}
+
+#[test]
+fn a_recording_is_read_and_nonsense_is_refused() {
+    let heard = Heard::read(&wav(&tone(700.0, 0.5, RATE, 1.0))).unwrap();
+    assert!((heard.seconds - 1.0).abs() < 0.01 && (heard.most + 6.0).abs() < 0.1, "{heard:?}");
+    let whole = wav(&[0.5; 100]);
+    for end in 0..whole.len() {
+        let _ = Heard::read(&whole[..end]);
+    }
+    let mut odd = whole;
+    odd[34] = 24;
+    assert!(Heard::read(&odd).unwrap_err().contains("16 bits") && Heard::read(b"hello").is_err());
+}
+
+#[test]
+fn a_film_shows_its_pictures_in_order() {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("film");
+    fs::create_dir_all(&folder).unwrap();
+    let name = |file: &str| folder.join(file).display().to_string();
+    let write = |file: &str, wide: u32, color: [u8; 3]| {
+        let mut encoder = png::Encoder::new(fs::File::create(folder.join(file)).unwrap(), wide, 2);
+        encoder.set_color(png::ColorType::Rgb);
+        encoder.write_header().unwrap().write_image_data(&color.repeat(wide as usize * 2)).unwrap();
+    };
+    let colors = [[250, 0, 0], [0, 250, 0], [0, 0, 250], [9, 9, 9], [200, 200, 0]];
+    let mut words = vec!["film".to_owned(), name("all.png")];
+    for (i, color) in colors.into_iter().enumerate() {
+        write(&format!("{i}.png"), 3, color);
+        words.push(name(&format!("{i}.png")));
+    }
+    hear(&words).unwrap();
+    let mut reader = png::Decoder::new(std::io::Cursor::new(fs::read(folder.join("all.png")).unwrap()))
+        .read_info()
+        .unwrap();
+    let mut all = vec![0; reader.output_buffer_size().unwrap()];
+    let about = reader.next_frame(&mut all).unwrap();
+    assert_eq!((about.width, about.height), (20, 8));
+    let at = |x: usize, y: usize| &all[y * about.line_size + x * 3..][..3];
+    assert_eq!([at(1, 0), at(6, 0), at(11, 1), at(16, 1), at(1, 4)], colors.each_ref().map(|c| &c[..]));
+    write("odd.png", 5, [1, 2, 3]);
+    words.push(name("odd.png"));
+    assert!(hear(&words).unwrap_err().contains("not as large"));
+    assert!(hear(&words[..2]).unwrap_err().contains("which pictures"));
 }

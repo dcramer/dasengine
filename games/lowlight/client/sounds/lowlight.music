@@ -2,7 +2,7 @@
 music station
   tempo 76
   chords Dm Dm Bb Bb Gm Gm A7 A7
-  part air plays m_drone loud 0.30 octave -1
+  part air plays m_drone loud 0.15 octave -1
     steps 1
   part glass plays m_glass loud 0.14 to 0.7
     steps . . 5? . . . . 8?

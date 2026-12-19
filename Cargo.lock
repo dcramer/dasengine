@@ -3104,6 +3104,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "das_math",
  "serde",
  "serde_json",
  "toml",
