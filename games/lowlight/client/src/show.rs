@@ -134,7 +134,11 @@ impl LowlightView {
         let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &mut around };
         let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
         if let Some(rooms) = &mut self.rooms {
-            rooms.show(eye, above, scene);
+            let mut lit = [false; crate::rooms::ROOMS];
+            for (_, (of, lamp)) in world.view::<(&InRoom, &Lamp)>() {
+                lit[of.room as usize % crate::rooms::ROOMS] |= lamp.strength > of.bright * 0.3;
+            }
+            rooms.show(eye, above, &lit, scene);
         }
         if above {
             open_roof(scene, eye);
@@ -578,6 +582,10 @@ impl LowlightView {
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }
         before.health = health.now + health.armour;
+        if !self.begun || self.photo.is_some() {
+            // The title is seen from somewhere else.
+            return;
+        }
 
         // Our own steps, and how we land.
         let speed = walker.velocity.length();

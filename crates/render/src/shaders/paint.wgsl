@@ -19,7 +19,7 @@ struct Painted {
 fn paint(p: Point) -> Painted {
     is_apart = true;
     let turn = vec3u(vec2u(p.screen.xy), u32(view.numbers.z));
-    is_turn = ((turn.x + turn.y + turn.z) & 1u) == 0u;
+    is_turn = ((turn.x + turn.z) & 1u) == 0u && ((turn.y + (turn.z >> 1u)) & 1u) == 0u;
     let glow = more_of(p.mix.xyz, p.stuff.w, dpdx(p.mix.xy), dpdy(p.mix.xy));
     let glow_known = p.mix.z > 0.5 && p.stuff.w < 254.0;
     let pixel = fwidth(p.inside);

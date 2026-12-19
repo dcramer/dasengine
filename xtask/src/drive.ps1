@@ -83,7 +83,8 @@ foreach ($step in $steps.Split(';')) {
         'point' { $script:x = [int]$words[1]; $script:y = [int]$words[2]; Mouse 'mouseMoved' 'none' $script:held }
         'do' {
             $what = ($words[1..9] | Where-Object { $_ }) -join ' '
-            $code = "document.querySelector('[data-do=`"$what`"]').click()"
+            # A page may have no such button, as for what only pictures need. Then one is made for this moment.
+            $code = "(() => { const at = document.querySelector('[data-do=`"$what`"]'); if (at) return at.click(); const own = document.createElement('button'); own.dataset.do = `"$what`"; own.style.display = 'none'; document.body.append(own); own.click(); own.remove() })()"
             Ask 'Runtime.evaluate' @{ expression = $code; userGesture = $true } | Out-Null
         }
         'fill' {

@@ -181,8 +181,12 @@ fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
     *best = RayHit(far, i, 0xFFFFFFFFu, axis * sign(there));
 }
 
+// What a rough mirror shows from further away is as soft as the light all around, and that is known already.
+const ROUGH_REACH = 12.0;
+fn is_rough_ray() -> bool { return ray_soft.x > 0.06; }
+
 fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
-    var best = RayHit(row(0u).y, 0xFFFFFFFFu, 0u, vec3f(0.0));
+    var best = RayHit(select(row(0u).y, ROUGH_REACH, is_rough_ray()), 0xFFFFFFFFu, 0u, vec3f(0.0));
     if (rays[0].x > 0u) { follow_tree(RAY_NODES, from_, way, &best); }
     if (rays[0].z > 0u) { follow_tree(RAY_NODES + RAY_COPIES * 4u, from_ + row(1u).xyz, way, &best); }
     return best;
@@ -324,6 +328,7 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     ray_soft = vec2f(roughness * roughness * 0.7, length(at) * 0.004);
     let hit = follow_ray(start, aim);
     mirrored_far = select(1000.0, hit.far, hit.thing != 0xFFFFFFFFu);
+    if (hit.thing == 0xFFFFFFFFu && is_rough_ray()) { return vec4f(0.0); }
     if (hit.thing == 0xFFFFFFFFu) { return vec4f(sky_at(aim, roughness), 1.0); }
     let there = start + aim * hit.far;
     var s = ray_surface(hit, start, aim);
@@ -338,7 +343,8 @@ fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f 
     if (max(shows.r, max(shows.g, shows.b)) * smooth_part > 0.12) {
         ray_soft = vec2f(max(ray_soft.x, s.roughness * s.roughness * 0.7), ray_soft.y + ray_soft.x * hit.far + 0.05);
         let next = follow_ray(there + s.n * 0.01, onward);
-        var beyond = sky_at(onward, s.roughness);
+        // A short ray that met nothing does not know that the sky is there.
+        var beyond = select(sky_at(onward, s.roughness), seen, is_rough_ray());
         if (next.thing != 0xFFFFFFFFu) {
             beyond = ray_light(ray_surface(next, there + s.n * 0.01, onward), there + onward * next.far, noise);
         }

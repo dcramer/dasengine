@@ -168,7 +168,10 @@ pub fn wake(world: &mut World, player: Entity) {
         // Behind a wall there is nothing in the way either, but no way out.
         let inside = map::room_at(at.x as f32, at.z as f32) > 0;
         if inside && crate::fits(world, at, Quat::NONE, size) {
-            free = Some(Spot { at, place, turn: Quat::around(Vec3::Y, around + std::f32::consts::PI) });
+            // With their eyes on the way out.
+            let out = map::way_out(at.x as f32, at.z as f32).unwrap_or(home.narrow());
+            let ahead = (out - at.narrow()).along_plane(Vec3::Y).direction_or(way * -1.0);
+            free = Some(Spot { at, place, turn: Quat::facing(ahead, Vec3::Y) });
             if !taken {
                 break;
             }

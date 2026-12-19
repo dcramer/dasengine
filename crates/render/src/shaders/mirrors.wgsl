@@ -55,8 +55,11 @@ fn smooth_mirrors(p: Full) -> @location(0) vec4f {
     let plain = plain_facing(q, at, size);
     let near = 0.004 + length(at) * 0.003;
     let own = textureLoad(mirrors, q, 0);
-    let beside_far = textureLoad(mirrors, clamp(q + vec2i(1, 0), vec2i(0), limit), 0).a;
-    let went = select(beside_far, own.a, own.a > 0.0);
+    // On rough surfaces one of any four points knows it.
+    let right = textureLoad(mirrors, min(q + vec2i(1, 0), limit), 0).a;
+    let under = textureLoad(mirrors, min(q + vec2i(0, 1), limit), 0).a;
+    let across = textureLoad(mirrors, min(q + vec2i(1, 1), limit), 0).a;
+    let went = select(max(right, max(under, across)), own.a, own.a > 0.0);
     // As far as the mirror itself would spread it: more, the further away what it shows is.
     let pixels = size.y / (2.0 * length(view.up.xyz));
     let wide = min(0.5 * part.a * part.a * went / (went + length(at)) * pixels, size.y * 0.03);

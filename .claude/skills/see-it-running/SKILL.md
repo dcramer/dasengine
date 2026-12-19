@@ -18,7 +18,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `press KeyE`, `down KeyW`, `up KeyW` | Keys by their place on the keyboard. `Mouse0` is the left button |
 | `look 300 0` | Turns the head: points to the right, points down |
 | `point 0.5 0.4` | Moves a free mouse, as a part of the page |
-| `do buy 4` | What a button with `data-do` would say |
+| `do buy 4` | What a button with `data-do` would say, even if the page has none. Lowlight: `do photo -43 2 36 -52 2 41` looks from one point to another |
 | `fill year=1990` | Writes into an input with that `name` or `data-keep`. For a checkbox 1 or 0 |
 | `reload` | Loads the page again, as the next visit |
 | `go /map` | Opens another page of the same server |

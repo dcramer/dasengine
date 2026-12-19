@@ -244,7 +244,7 @@ fn a_warden_can_do_everything() {
 fn the_brood_can_do_everything() {
     let mut seat = Seat::new();
     seat.steps(60);
-    seat.controls.asked.push("switch".to_owned());
+    seat.controls.asked.push("side 2".to_owned());
     seat.steps(60);
     assert_eq!(seat.page.value("side"), "brood");
     assert_eq!(seat.page.value("weapon"), "Bite");
@@ -272,7 +272,7 @@ fn a_long_fight_can_be_shown_from_both_sides() {
         let mut seat = Seat::new();
         seat.steps(60);
         if side == 2 {
-            seat.controls.asked.push("switch".to_owned());
+            seat.controls.asked.push("side 2".to_owned());
             seat.steps(60);
         }
         let mut seen = (0, 0, 0);

@@ -17,7 +17,7 @@ use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
 use das_render::Scene;
 use lowlight_shared::{
-    Input, Lowlight, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye,
+    BROOD, Input, Lowlight, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye, side_of,
 };
 use std::collections::VecDeque;
 
@@ -82,6 +82,10 @@ pub struct LowlightView {
     looked: (f32, f32),
     mouse: f32,
     locked: bool,
+    /// Has played since the page was opened. Before that there is a title.
+    begun: bool,
+    /// See [`photo_from`].
+    photo: Option<(Vec3, Vec3)>,
     pointer: (f32, f32),
     aspect: f32,
     wishes: VecDeque<Wish>,
@@ -121,6 +125,8 @@ impl Default for LowlightView {
             looked: (0.0, 0.0),
             mouse: 1.0,
             locked: false,
+            begun: false,
+            photo: None,
             pointer: (0.0, 0.0),
             aspect: 1.6,
             wishes: VecDeque::new(),
@@ -144,6 +150,22 @@ fn oversees(world: &World, me: Entity) -> bool {
     world.get::<Player>(me).is_some_and(|player| player.oversees)
 }
 
+/// Where to look from and to, for pictures of the station: `photo -44 2 33 -52 2 41`. Without numbers it is over.
+fn photo_from(asked: &str) -> Option<(Vec3, Vec3)> {
+    let numbers: Vec<f32> = asked.split(' ').skip(1).filter_map(|word| word.parse().ok()).collect();
+    let [x, y, z, to_x, to_y, to_z] = numbers[..] else { return None };
+    Some((Vec3::new(x, y, z), Vec3::new(to_x, to_y, to_z)))
+}
+
+/// What is behind the title: one's own side's first room, by an eye that drifts.
+fn title_eye(side: u32, place: Entity, now: f64) -> Spot {
+    let drift = das_math::sin((now % 90.0) as f32 * std::f32::consts::TAU / 90.0);
+    let at = Vec3::new(-33.4 + 1.4 * drift, 1.75 + 0.25 * drift, 36.0 + 1.8 * drift);
+    let to = Vec3::new(-47.0, 2.0, 42.5 - 0.8 * drift);
+    let half = if side == BROOD { Vec3::new(-1.0, 1.0, -1.0) } else { Vec3::new(1.0, 1.0, 1.0) };
+    Spot { at: (at * half).wide(), turn: Quat::facing((to - at) * half, Vec3::Y), place }
+}
+
 impl LowlightView {
     /// Something from the page: a button, or a setting.
     fn ask(&mut self, asked: &str, world: &World, me: Entity) {
@@ -160,7 +182,8 @@ impl LowlightView {
             "buy" => wish(order::BUY + number),
             "become" => wish(order::BECOME + number),
             "oversee" => wish(order::OVERSEE),
-            "switch" => wish(order::SWITCH),
+            "photo" => self.photo = photo_from(asked),
+            "side" if number != side_of(world, me) => wish(order::SWITCH),
             "say" if number == 0 => self.menu = Menu::Say,
             "say" => wish(order::CALL + number),
             "mute" => {
@@ -175,9 +198,7 @@ impl LowlightView {
             "shop" => self.menu = Menu::Shop,
             _ => {}
         }
-        if matches!(what, "buy" | "become" | "oversee" | "switch" | "play" | "close")
-            || what == "say" && number > 0
-        {
+        if matches!(what, "buy" | "become" | "oversee" | "play" | "close") || what == "say" && number > 0 {
             self.menu = Menu::None;
         }
         if what == "shop" && oversees(world, me) {
@@ -206,6 +227,12 @@ impl LowlightView {
     fn eye(&self, session: &Session<Lowlight>, now: f64) -> Option<Spot> {
         let (world, me) = (&session.world, session.me);
         let place = world.get::<Spot>(me)?.place;
+        if let Some((from, to)) = self.photo {
+            return Some(Spot { at: from.wide(), turn: Quat::facing(to - from, Vec3::Y), place });
+        }
+        if !self.begun {
+            return Some(title_eye(side_of(world, me), place, now));
+        }
         if oversees(world, me) {
             return Some(overseer_eye(&world.get_or_default::<MapView>(me), place));
         }
@@ -266,6 +293,10 @@ impl View for LowlightView {
             self.menu = Menu::None;
         }
         self.locked = controls.locked;
+        if self.locked && !self.begun {
+            self.begun = true;
+            self.screen.begin();
+        }
         for asked in &controls.asked {
             self.ask(asked, world, me);
         }

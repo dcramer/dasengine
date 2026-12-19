@@ -169,9 +169,10 @@ fn look(color: [f32; 3], roughness: f32, metal: f32, material: u32) -> Shape {
 
 /// What the walls, the floor and the ceiling of a room are made of.
 fn looks(room: u32) -> [Shape; 3] {
-    let panels = |color| look(color, 0.45, 0.0, PANELS);
-    let floor = look([0.47, 0.48, 0.50], 0.45, 0.25, PLATES);
-    let ceiling = look([0.37, 0.38, 0.40], 0.8, 0.0, CONCRETE);
+    // Most of it is behind bays, which bring their own colour. What is left of the wall stays in the dark.
+    let panels = |color: [f32; 3]| look(color.map(|part| part * 0.4), 0.5, 0.0, PANELS);
+    let floor = look([0.30, 0.31, 0.33], 0.40, 0.25, PLATES);
+    let ceiling = look([0.17, 0.175, 0.19], 0.8, 0.0, CONCRETE);
     match room {
         2 | 9 => [
             look([0.58, 0.65, 0.69], 0.35, 0.0, ICE),
@@ -208,7 +209,8 @@ pub fn pieces() -> Vec<Piece> {
     for piece in half {
         out.push(piece);
         let at = Vec3::new(-piece.at.x, piece.at.y, -piece.at.z);
-        out.push(Piece { at, room: turned_room(piece.room), ..piece });
+        let room = turned_room(piece.room);
+        out.push(Piece { at, room, model: frozen(piece.model, room), ..piece });
     }
     // The drill over the well in the middle.
     let steel = look([0.69, 0.59, 0.37], 0.35, 0.0, WORN);
@@ -218,7 +220,7 @@ pub fn pieces() -> Vec<Piece> {
         look: Shape { rounding: 0.3, ..steel },
         form: das_physics::form::BOX,
         room: 3,
-        model: "",
+        model: "drill",
     });
     out
 }
@@ -331,8 +333,15 @@ pub fn dress() -> Vec<Dress> {
         let at = piece.at - Vec3::Y * (piece.size.y * 0.5);
         out.push(Dress { model: piece.model, at, quarters, room: piece.room, hangs: false });
     }
-    for edge in edges(&cells()) {
-        on_wall(&edge, &mut out);
+    let cells = cells();
+    for edge in edges(&cells) {
+        on_wall(&cells, &edge, &mut out);
+    }
+    for piece in pieces() {
+        on_thin_wall(&piece, &mut out);
+    }
+    for Mark { model, room, at: [x, z], quarters, .. } in MARKS {
+        out.push(Dress { model, at: Vec3::new(x, 0.0, z), quarters, room, hangs: false });
     }
     for light in lights() {
         let at = light.at + Vec3::Y * 0.25;
@@ -354,11 +363,93 @@ pub fn dress() -> Vec<Dress> {
         }
     }
     // Nobody built anything in the ice.
-    out.retain(|dress| ![2, 9].contains(&dress.room) || ["lamp", "gate", "hatch"].contains(&dress.model));
+    out.retain(|dress| {
+        !is_ice(dress.room)
+            || ["lamp", "gate", "hatch", "berg", "lump", "column", "icicles", "crystals"]
+                .contains(&dress.model)
+            || ["sign", "ice-"].iter().any(|start| dress.model.starts_with(start))
+    });
     out
 }
 
-fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
+/// How high the bays along a wall are, and what goes on top of them. See `client/art/walls.py`.
+const BAY: f32 = 2.75;
+/// How thick walls within a room are.
+const THIN: f32 = 0.2;
+const UPPER: f32 = 1.5;
+
+/// What the bays along the walls of a room are, in turn. Every room has something that no other has as much of.
+fn bays(room: u32, hall: bool) -> &'static [&'static str] {
+    if !hall {
+        return &["bay", "bay", "bay-light", "bay", "bay-pipes", "bay", "bay-light", "bay-vent"];
+    }
+    match room {
+        1 => &["bay-lockers", "bay", "bay-light", "bay-bottles", "bay", "bay-screen", "bay-light"],
+        3 => &["bay-pipes", "bay", "bay-light", "bay-vent", "bay", "bay-screen", "bay-light"],
+        4 => &["bay-screen", "bay-pipes", "bay-light", "bay", "bay-pipes"],
+        5 => &["bay-bottles", "bay-bottles", "bay-light", "bay", "bay-vent"],
+        6 => &["bay-lockers", "bay", "bay-light", "bay-screen", "bay-bottles", "bay", "bay-light"],
+        7 => &["bay-vent", "bay-pipes", "bay-light", "bay-pipes", "bay-screen"],
+        _ => &["bay-lockers", "bay-light", "bay-lockers", "bay", "bay-screen", "bay-light", "bay"],
+    }
+}
+
+/// Of all ways out of the room at a point, the one that leads most towards the middle of the station.
+pub fn way_out(x: f32, z: f32) -> Option<Vec3> {
+    static GATES: std::sync::LazyLock<Vec<(u32, Vec3)>> = std::sync::LazyLock::new(|| {
+        let gates = dress().into_iter().filter(|dress| dress.model == "gate");
+        gates.map(|gate| (gate.room, gate.at)).collect()
+    });
+    let room = room_at(x, z);
+    let here = GATES.iter().filter(|(of, _)| *of == room).map(|(_, at)| *at);
+    here.min_by(|a, b| a.length().total_cmp(&b.length()))
+}
+
+/// Something large against a wall of a room, by which people know where they are. See `client/art/marks.py`.
+struct Mark {
+    model: &'static str,
+    room: u32,
+    /// The middle of its foot, on the wall.
+    at: [f32; 2],
+    quarters: u8,
+    wide: f32,
+}
+
+const MARKS: [Mark; 6] = [
+    Mark { model: "door-bay", room: 1, at: [-52.0, 41.0], quarters: 3, wide: 6.0 },
+    Mark { model: "reactor", room: 4, at: [-52.0, 0.0], quarters: 3, wide: 6.0 },
+    Mark { model: "cryo", room: 5, at: [52.0, 0.0], quarters: 1, wide: 6.0 },
+    Mark { model: "press", room: 6, at: [-7.0, 50.0], quarters: 0, wide: 5.0 },
+    Mark { model: "pump-wheel", room: 7, at: [7.0, -50.0], quarters: 2, wide: 5.0 },
+    Mark { model: "window", room: 8, at: [-50.0, -45.0], quarters: 3, wide: 5.0 },
+];
+
+/// The signs over the ways, by the room that a way leads to.
+const SIGNS: [&str; 9] =
+    ["sign-1", "sign-2", "sign-3", "sign-4", "sign-5", "sign-6", "sign-7", "sign-8", "sign-9"];
+
+/// Follows a way from its first cell to the nearest hall that is not the one it began in.
+fn leads_to(cells: &[Cell], x: f32, z: f32, from: u32) -> Option<u32> {
+    let cell = |at: f32| (at.div_euclid(CELL as f32) as i32 + HALF) as usize;
+    let mut seen = vec![false; cells.len()];
+    let mut next = std::collections::VecDeque::from([cell(z) * WIDE + cell(x)]);
+    while let Some(at) = next.pop_front() {
+        let here = *cells.get(at)?;
+        if here.high < 2.0 || std::mem::replace(&mut seen[at], true) {
+            continue;
+        }
+        if here.high > 4.0 {
+            if here.room != from {
+                return Some(here.room);
+            }
+            continue;
+        }
+        next.extend([at - 1, at + 1, at - WIDE, at + WIDE]);
+    }
+    None
+}
+
+fn on_wall(cells: &[Cell], edge: &Edge, out: &mut Vec<Dress>) {
     let Edge { out: (dx, dz), face, ends: [from, to], here, there, .. } = *edge;
     let quarters = match (dx, dz) {
         (0, 1) => 0,
@@ -376,6 +467,14 @@ fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
         // It needs room above the way, which another way of the same height does not have.
         if there > 3.0 && (long - 4.0).abs() < 0.01 && here.high > 4.0 {
             put("gate", middle, 0.0, false);
+            let (x, z) = if dx != 0 { (face + dx as f32, middle) } else { (middle, face + dz as f32) };
+            if let Some(room) = leads_to(cells, x, z, here.room) {
+                // On the front of what goes over the way.
+                put(SIGNS[room as usize - 1], middle, 3.66, true);
+                if let Some(sign) = out.last_mut() {
+                    sign.at -= Vec3::new(dx as f32, 0.0, dz as f32) * 0.26;
+                }
+            }
         } else if there < 1.5 && (long - 2.0).abs() < 0.01 {
             put("hatch", middle, 0.0, false);
         }
@@ -386,14 +485,87 @@ fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
     }
     for part in 0..(long / 2.0).round() as i32 {
         let along = from + 1.0 + part as f32 * 2.0;
-        put("skirting", along, 0.0, false);
+        let (x, z) = if dx != 0 { (face, along) } else { (along, face) };
+        let near = |[at, to]: [f32; 2]| (at - x).abs().max((to - z).abs()) < 1.7;
+        let covered = |mark: &Mark| {
+            let [at, to] = mark.at;
+            (at - x).abs().max((to - z).abs()) < mark.wide * 0.5 + 0.5
+        };
+        if MARKS.iter().any(covered) {
+            // Something larger stands here.
+            continue;
+        }
+        if is_ice(here.room) {
+            if !ROOMS.iter().any(|room| near(room.power)) {
+                in_ice(here.high, along + face * 3.0, |model, high, hangs| put(model, along, high, hangs));
+            }
+            continue;
+        }
+        if ROOMS.iter().any(|room| near(room.power)) {
+            // The box with the switches stands here.
+            put("skirting", along, 0.0, false);
+        } else {
+            let hall = here.high > 4.0;
+            let kinds = bays(here.room, hall);
+            // Counted from the middle of the map, so that both halves get the same.
+            put(kinds[(along.abs() / 2.0) as usize % kinds.len()], along, 0.0, false);
+            for level in 0..((here.high - BAY - 1.0) / UPPER).max(0.0) as i32 {
+                put("upper", along, BAY + level as f32 * UPPER, true);
+            }
+        }
         if here.high < 4.0 {
-            put(if dx + dz > 0 { "pipes" } else { "tray" }, along, here.high - 0.38, true);
+            put(if dx + dz > 0 { "pipes" } else { "tray" }, along, here.high - 0.08, true);
         } else {
             put("tray", along, here.high - 0.38, true);
             // Banners hang on the others.
             if dx != 0 {
                 put("pipes", along, here.high - 0.95, true);
+            }
+        }
+    }
+}
+
+/// Two metres of a wall of ice. `number` makes neighbours differ.
+fn in_ice(high: f32, number: f32, mut put: impl FnMut(&'static str, f32, bool)) {
+    let number = (number.abs() * 0.5) as usize;
+    put(["ice-1", "ice-3", "ice-2", "ice-4", "ice-2", "ice-1", "ice-4", "ice-3"][number % 8], 0.0, false);
+    if high > 5.0 {
+        put("ice-top", 4.3, true);
+    }
+    if !number.is_multiple_of(3) {
+        put("icicles", high - 0.02, true);
+    }
+    if number % 5 == 2 {
+        put("crystals", 0.0, false);
+    }
+}
+
+/// Covers both sides of a thin wall that stands in a room.
+fn on_thin_wall(piece: &Piece, out: &mut Vec<Dress>) {
+    let Vec3 { x: wide, y: high, z: deep } = piece.size;
+    // Only what the furniture brings: walls of the rooms have a side each already.
+    if (wide.min(deep) - THIN).abs() > 0.01 || high < 4.0 || wide.max(deep) < 4.0 {
+        return;
+    }
+    let along_x = wide > deep;
+    let count = (wide.max(deep) / 2.0).floor() as i32;
+    for part in 0..count {
+        let along = (part as f32 - (count - 1) as f32 * 0.5) * 2.0;
+        for (side, quarters) in [(-1.0, if along_x { 0 } else { 1 }), (1.0, if along_x { 2 } else { 3 })] {
+            let off = side * THIN * 0.5;
+            let foot = piece.at - Vec3::Y * (high * 0.5);
+            let foot = foot + if along_x { Vec3::new(along, 0.0, off) } else { Vec3::new(off, 0.0, along) };
+            let mut put = |model: &'static str, up: f32, hangs: bool| {
+                out.push(Dress { model, at: foot + Vec3::Y * up, quarters, room: piece.room, hangs });
+            };
+            if is_ice(piece.room) {
+                in_ice(high, along * 2.0 + side * 3.0 + foot.x, put);
+            } else {
+                let kinds = bays(piece.room, true);
+                // Counted so that the other half gets the same.
+                let number = part + if side * foot.x > 0.0 { 2 } else { 4 };
+                put(kinds[number as usize % kinds.len()], 0.0, false);
+                put("upper", BAY, true);
             }
         }
     }
@@ -427,7 +599,8 @@ fn on_ceiling([x0, z0, x1, z1]: [f32; 4], high: f32, room: u32, out: &mut Vec<Dr
 }
 
 /// The models of what stands about, and how large each is. See `client/art/rooms.py`.
-const MODELS: [(&str, [f32; 3]); 13] = [
+const MODELS: [(&str, [f32; 3]); 17] = [
+    ("drill", [2.6, 5.6, 2.6]),
     ("container", [1.8, 1.8, 1.8]),
     ("tall", [1.8, 2.4, 1.8]),
     ("low", [1.8, 1.2, 1.8]),
@@ -441,7 +614,26 @@ const MODELS: [(&str, [f32; 3]); 13] = [
     ("cabinet", [1.4, 2.2, 3.2]),
     ("counter", [1.0, 1.1, 3.0]),
     ("rib", [0.6, 3.4, 0.9]),
+    // What stands in the ice in place of the same boxes.
+    ("berg", [1.8, 1.8, 1.8]),
+    ("lump", [1.2, 1.2, 1.2]),
+    ("column", [1.2, 6.0, 1.2]),
 ];
+
+/// Nobody built anything in the ice, so blocks of it lie there.
+fn frozen(model: &'static str, room: u32) -> &'static str {
+    match model {
+        _ if !is_ice(room) => model,
+        "container" => "berg",
+        "case" => "lump",
+        "pillar" => "column",
+        _ => model,
+    }
+}
+
+fn is_ice(room: u32) -> bool {
+    matches!(room, 2 | 9)
+}
 
 /// How high the solid box of a model is, if it stands for one.
 pub fn pieces_height(model: &str) -> Option<f32> {
@@ -532,9 +724,9 @@ pub struct Hanging {
 pub fn hangings() -> Vec<Hanging> {
     // In the landing on both long walls, and from the bridge in the hall, low enough to brush past them.
     let half = [
-        (-47.0, 5.3, 51.9, 2, 1.5, 3.2),
-        (-41.0, 5.3, 51.9, 2, 1.5, 3.2),
-        (-35.0, 5.3, 51.9, 2, 1.5, 3.2),
+        (-47.0, 5.3, 51.68, 2, 1.5, 3.2),
+        (-41.0, 5.3, 51.68, 2, 1.5, 3.2),
+        (-35.0, 5.3, 51.68, 2, 1.5, 3.2),
         (-7.6, 3.58, 9.1, 0, 1.3, 2.1),
         (-4.7, 3.58, 9.1, 0, 1.3, 2.1),
         (-1.8, 3.58, 9.1, 0, 1.3, 2.1),
@@ -576,7 +768,7 @@ pub fn lights() -> Vec<Light> {
                         3 => Vec3::new(1.0, 0.86, 0.66),
                         _ => Vec3::new(0.92, 0.96, 1.0),
                     },
-                    bright: if hall { 34.0 + high * 3.0 } else { 20.0 },
+                    bright: if hall { 46.0 + high * 5.0 } else { 24.0 },
                     reach: if hall { 10.0 + high } else { 11.0 },
                     room,
                 };
@@ -613,7 +805,11 @@ mod tests {
             // One of the other half stands opposite, whatever it is.
             let there = Vec3::new(-dress.at.x, dress.at.y, -dress.at.z);
             let same = |other: &&Dress| other.at.distance(there) < 0.01 && other.model != "duct";
-            let ice = [2, 9].contains(&turned_room(dress.room)) || [2, 9].contains(&dress.room);
+            // Large things are not the same in both halves, and the drill hangs in the middle.
+            if MARKS.iter().any(|mark| mark.model == dress.model) || dress.model == "drill" {
+                continue;
+            }
+            let ice = is_ice(turned_room(dress.room)) || is_ice(dress.room);
             assert!(ice || dress.hangs || all.iter().find(same).is_some(), "{dress:?} is only on one side");
         }
     }
@@ -652,6 +848,11 @@ mod tests {
                 let shared = apart.to_array().into_iter().fold(f32::MIN, f32::max);
                 assert!(shared > -0.01, "two pieces are in one place and would flicker: {a:?} and {b:?}");
             }
+        }
+        for turned in [1.0, -1.0] {
+            let [x, z] = CORE_AT;
+            let out = way_out(x * turned, z * turned).expect("a room with a core has a way out");
+            assert_eq!((out.x * turned, out.z * turned), (-34.0, 30.0));
         }
         let all = pieces();
         println!("{} pieces, {} lights", all.len(), lights().len());

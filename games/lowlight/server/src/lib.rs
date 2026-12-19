@@ -100,12 +100,12 @@ impl Rules for LowlightRules {
         let air = Surroundings {
             stars: 0.0,
             sun_strength: 0.0,
-            sky_strength: 0.012,
+            sky_strength: 0.006,
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),
             ground: Vec3::new(0.2, 0.25, 0.3),
-            haze: 0.012,
-            haze_low: 0.02,
+            haze: 0.007,
+            haze_low: 0.014,
             haze_color: Vec3::new(0.75, 0.88, 1.0),
             darkest: 0.012,
             brightest: 1.5,
@@ -123,7 +123,8 @@ impl Rules for LowlightRules {
         let down = Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2);
         for light in map::lights() {
             let map::Light { color, bright, reach, room, .. } = light;
-            let lamp = Lamp { color, strength: bright, reach, cone: 84.0 };
+            // Narrow, so that there are pools of light with dark between them.
+            let lamp = Lamp { color, strength: bright, reach, cone: 58.0 };
             let glass = Shape { size: Vec3::new(1.2, 0.3, 0.08), color, glow: 9.0, ..Shape::default() };
             world.spawn((Spot { turn: down, ..at(light.at) }, lamp, glass, InRoom { room, bright }));
         }

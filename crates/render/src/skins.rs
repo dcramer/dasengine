@@ -9,7 +9,8 @@ use das_asset::{FIRST_SKIN, SIZES, SKIN, Size, blocks};
 use wgpu::{BindGroup, BindGroupLayout, BufferUsages, TextureFormat, TextureUsages};
 
 /// One stack has room for this many at the most.
-const MOST: u32 = 160;
+/// There are 192 numbers for them, of which the last few mean something else.
+const MOST: u32 = 188;
 
 pub(crate) struct Skins {
     /// Colour with roughness, and slopes.

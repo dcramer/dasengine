@@ -313,7 +313,7 @@ fn wipe(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 @group(1) @binding(2) var again: sampler;
 @group(1) @binding(3) var skins: texture_2d_array<f32>;     // a: roughness up to a half, and the same for metal above it
 @group(1) @binding(4) var slopes: texture_2d_array<f32>;
-@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 40>;   // the finest size of each that has arrived
+@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 47>;   // the finest size of each that has arrived
 
 // What age and weather do to a pattern. Written by write_layers in renderer.rs.
 struct Layered {

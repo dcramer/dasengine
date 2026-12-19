@@ -94,6 +94,23 @@
   .tongues { display: flex; flex-wrap: wrap; gap: 6px; } .tongues button { padding: 4px 10px; } .tongues [data-is="now"] { border-color: var(--own); }
   .tongues[hidden] { display: none; }
   .settings input[type="checkbox"] { width: 18px; height: 18px; }
+  .menu { position: absolute; left: 0; top: 0; bottom: 0; width: min(520px, 100vw); box-sizing: border-box; padding: 9vh 40px 40px 64px; overflow-y: auto; scrollbar-width: none; pointer-events: auto; z-index: 1; background: linear-gradient(90deg, #060a0df2 55%, #060a0d00); }
+  .menu h1 { font-size: 58px; font-weight: 200; letter-spacing: .2em; line-height: 1; margin: 0 0 10px -3px; }
+  .menu > .sub { font-size: 17px; opacity: .8; font-weight: 400; margin-bottom: 34px; }
+  .sides { display: grid; gap: 10px; margin-bottom: 22px; }
+  .sides button { padding: 14px 16px; border-left: 3px solid #ffffff30; border-radius: 2px; background: #131c23b8; opacity: .62; transition: opacity .12s; }
+  .sides button:hover, .sides button:focus-visible { opacity: 1; }
+  .sides b { display: block; font-size: 21px; font-weight: 600; } .sides small { font-size: 14px; opacity: .85; font-weight: 400; }
+  :root:has([data-mark="side"][data-is="wardens"]) .sides .wardens { opacity: 1; border-left-color: #7fd4ff; background: #1b3442d9; }
+  :root:has([data-mark="side"][data-is="brood"]) .sides .brood { opacity: 1; border-left-color: #ffb45e; background: #3d2814d9; }
+  .menu .acts { margin-bottom: 30px; } .menu .acts .first { font-size: 20px; font-weight: 600; padding: 12px 54px; border-radius: 2px; }
+  .menu details { border-top: 1px solid #ffffff22; padding: 4px 0; } .menu summary { cursor: pointer; padding: 9px 0; font-size: 16px; }
+  .menu summary:focus-visible { outline: 1px solid var(--own); }
+  .menu .keys { grid-template-columns: 1fr; gap: 3px; margin: 4px 0 12px; } .menu .keys button { display: flex; justify-content: space-between; padding: 6px 10px; border-color: #ffffff10; }
+  .menu .keys kbd { margin: 0; } .menu .settings { grid-template-columns: 150px 1fr; margin: 6px 0 14px; } .menu details > button, .menu .sub button { padding: 6px 12px; font-size: 14px; }
+  .menu .sub { font-size: 14px; }
+  .ll:has([data-mark="menu"][data-is="photo"]) > * { display: none; }
+  .ll:has([data-mark="menu"][data-is="title"]) > :is(.only-play, .corner, .top, .kills, .waits, .note, .calls) { display: none; }
   .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
 
   .plans { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); }
@@ -198,21 +215,30 @@
     <div class="offers" data-list="shop"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b><span data-field="1"></span><span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
   </div>
 
-  <div class="sheet" data-show="paused">
-    <h1>Lowlight</h1>
+  <div class="menu" data-show="paused" data-mark="menu">
+    <h1 translate="no">LOWLIGHT</h1>
     <p class="sub">Two sides fight over a mining station under the ice.</p>
-    <div class="keys" data-list="keys"><template><button data-field-do="2" data-field-mark="3"><kbd data-field="1"></kbd><span data-field="0"></span></button></template></div>
-    <p class="sub">Choose one to change its key. <button data-do="keys-reset">Bring back all keys</button></p>
-    <div class="settings">
-      <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
-      <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
-      <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.02" value="0.6" data-keep="music">
-      <label data-show="languages">Language</label><div class="tongues" data-show="languages" data-list="languages"><template><button data-field-do="2" data-field-mark="3" translate="no" data-field="1"></button></template></div>
-      <label for="text">Text size</label><input id="text" type="range" min="0.8" max="1.6" step="0.05" value="1" data-keep="text">
-      <label for="captions">Show sounds as text</label><input id="captions" type="checkbox" data-keep="captions">
-      <label for="plain">Always blue for us and yellow for them</label><input id="plain" type="checkbox" data-keep="plain">
+    <div class="sides">
+      <button data-do="side 1" class="wardens"><b>Wardens</b><small>People with guns and lamps. They build machines, and need power.</small></button>
+      <button data-do="side 2" class="brood"><b>Brood</b><small>Claws, speed and walls to run on. They see warmth in the dark, and grow.</small></button>
     </div>
-    <div class="acts"><button class="first" data-do="play">Play</button><button data-do="switch">Change sides</button><button data-do="invite" data-show="invitation">Invite friends</button><button data-do="forget-me">Delete what is kept about me</button></div>
+    <div class="acts"><button class="first" data-do="play">Play</button><button data-do="invite" data-show="invitation">Invite friends</button></div>
+    <details><summary>Keys</summary>
+      <div class="keys" data-list="keys"><template><button data-field-do="2" data-field-mark="3"><span data-field="0"></span><kbd data-field="1"></kbd></button></template></div>
+      <p class="sub">Choose one to change its key. <button data-do="keys-reset">Bring back all keys</button></p>
+    </details>
+    <details><summary>Settings</summary>
+      <div class="settings">
+        <label for="mouse">Mouse speed</label><input id="mouse" type="range" min="0.2" max="3" step="0.05" value="1" data-keep="mouse">
+        <label for="volume">Volume</label><input id="volume" type="range" min="0" max="1" step="0.02" value="0.7" data-keep="volume">
+        <label for="music">Music</label><input id="music" type="range" min="0" max="1" step="0.02" value="0.6" data-keep="music">
+        <label data-show="languages">Language</label><div class="tongues" data-show="languages" data-list="languages"><template><button data-field-do="2" data-field-mark="3" translate="no" data-field="1"></button></template></div>
+        <label for="text">Text size</label><input id="text" type="range" min="0.8" max="1.6" step="0.05" value="1" data-keep="text">
+        <label for="captions">Show sounds as text</label><input id="captions" type="checkbox" data-keep="captions">
+        <label for="plain">Always blue for us and yellow for them</label><input id="plain" type="checkbox" data-keep="plain">
+      </div>
+      <button data-do="forget-me">Delete what is kept about me</button>
+    </details>
   </div>
   <div class="only-play">
     <div class="captions" data-list="captions" aria-live="off"><template><div data-field-mark="1"><span data-field="0"></span></div></template></div>

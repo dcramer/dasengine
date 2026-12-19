@@ -121,6 +121,11 @@ impl Screen {
         );
     }
 
+    /// They play from now on, and hear again what it is about.
+    pub fn begin(&mut self) {
+        self.begun = 0.0;
+    }
+
     pub fn fell(&mut self, world: &World, me: Entity, fell: &Fell) {
         let building = fell.kind >= 100;
         let plan = kinds::plan(fell.kind.wrapping_sub(100)).filter(|_| building);
@@ -204,6 +209,16 @@ impl LowlightView {
         page.show("shop-open", self.menu == Menu::Shop && !player.oversees);
         page.show("say-open", self.menu == Menu::Say);
         let busy = matches!(self.menu, Menu::Shop | Menu::Say);
+        page.set(
+            "menu",
+            if self.photo.is_some() {
+                "photo"
+            } else if self.begun {
+                ""
+            } else {
+                "title"
+            },
+        );
         page.show("paused", !player.oversees && !busy && !self.locked);
         page.show("board-open", self.board || self.screen.ended);
         self.show_body(world, me, page);

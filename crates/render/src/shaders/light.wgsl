@@ -16,7 +16,7 @@
 var<private> shine: f32 = 1.0;
 
 // What is mirrored can be painted on its own, to be made smooth later. See mirrors.wgsl. `followed` is how many
-// metres a ray went, and 0 where none did: on rough surfaces that is every second point, because their neighbours know as much.
+// metres a ray went, and 0 where none did: on rough surfaces three of four points, because their neighbours know as much.
 struct Apart { seen: vec3f, followed: f32, part: vec3f }
 var<private> apart: Apart;
 var<private> mirrored_far: f32 = 1000.0;

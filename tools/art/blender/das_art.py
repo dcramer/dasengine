@@ -1198,6 +1198,30 @@ def stone(color=(0.32, 0.30, 0.27), rough=0.85, seed=0):
     return n.done(own, gloss, shine, high, 0.006, round=0.004)
 
 
+def ice(color=(0.20, 0.42, 0.52), frost=(0.74, 0.82, 0.86), rough=0.16, snow=0.6, seed=0):
+    """Old ice: dark and blue where it is deep, clear where it is smooth, with white cracks inside, and frost on its edges and
+    on whatever looks up. `snow` is how much of that there is."""
+    n = _Nodes("ice")
+    big, small = n.noise(0.7, 6, 0.6, warp=0.6, seed=seed), n.noise(0.06, 6, 0.65, seed=seed + 1)
+    # Cracks run straight, from one to the next, and only here and there.
+    where = n.add("ShaderNodeNewGeometry").outputs["Position"]
+    pane = n.add("ShaderNodeTexVoronoi", {"Vector": n.add("ShaderNodeMapping", {"Vector": where, "Scale": (1, 0.55, 1), "Location": (seed, 0.4, seed)}).outputs[0],
+                                          "Scale": 1 / (0.26 * NOW["fine"])}, feature="DISTANCE_TO_EDGE").outputs["Distance"]
+    crack = n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.step(pane, 0.0, 0.018)), n.step(n.noise(0.35, 3, 0.5, seed=seed + 2), 0.48, 0.60))
+    layers = n.noise(0.16, 4, 0.55, stretch=(0.25, 1.6, 0.25), warp=0.8, seed=seed + 3)
+    own = n.mix(big, tuple(v * 0.16 for v in color), tuple(v * 0.80 for v in color))
+    own = n.mix(n.math("MULTIPLY", n.step(layers, 0.50, 0.72), 0.45), own, tuple(min(1, v * 1.7) for v in color))
+    own = n.mix(n.math("MULTIPLY", crack, 0.50), own, frost)
+    up = n.add("ShaderNodeSeparateXYZ", {0: n.add("ShaderNodeNewGeometry").outputs["Normal"]}).outputs["Y"]
+    lies = n.step(n.math("ADD", up, n.math("MULTIPLY", n.math("SUBTRACT", small, 0.5), 0.7)), 0.45, 0.80)
+    white = n.math("MULTIPLY", n.math("MAXIMUM", lies, n.math("MULTIPLY", n.edges(0.05), 0.7)), snow, clamp=True)
+    white = n.math("MAXIMUM", white, n.math("MULTIPLY", n.step(big, 0.64, 0.80), snow * 0.5), clamp=True)
+    own = n.mix(white, own, frost)
+    gloss = n.blend(white, n.math("ADD", rough, n.math("MULTIPLY", small, 0.10)), 0.80)
+    high = n.math("ADD", n.math("MULTIPLY", small, 0.7), n.math("MULTIPLY", crack, -0.4))
+    return n.done(own, gloss, 0.0, high, 0.010, round=0.008)
+
+
 # ---------------------------------------------------------------- from parts to a model
 
 

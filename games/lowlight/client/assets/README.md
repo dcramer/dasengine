@@ -9,4 +9,6 @@ cargo das art games/lowlight/client/assets/brood.pack pixels=400 pixels.skitter-
 cargo das art games/lowlight/client/assets/station.pack pixels=350 games/lowlight/client/art/station.py
 cargo das art games/lowlight/client/assets/rooms.pack pixels=350 games/lowlight/client/art/rooms.py
 cargo das art games/lowlight/client/assets/nest.pack pixels=350 games/lowlight/client/art/nest.py
+cargo das art games/lowlight/client/assets/walls.pack games/lowlight/client/art/walls.py games/lowlight/client/art/marks.py
+cargo das art games/lowlight/client/assets/cave.pack games/lowlight/client/art/cave.py
 ```

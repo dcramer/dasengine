@@ -4,7 +4,7 @@
 use das_client::Models;
 use das_math::{Quat, Random, Vec3};
 use das_place::Spot;
-use das_render::{Copied, Copies, Pack, Scene};
+use das_render::{Copied, Copies, Light, Pack, Scene};
 use lowlight_shared::map::{self, Dress};
 use std::{collections::HashSet, f32::consts::FRAC_PI_2, sync::Arc};
 
@@ -16,6 +16,18 @@ const NOISES: [(&str, &str, f32, f32, bool); 3] = [
     ("pipes", "pipes", 0.8, 7.0, false),
     ("lamp", "buzz", 0.7, 6.0, true),
 ];
+/// The light strips in the walls: how many of the nearest shine, and how far away they may be.
+const STRIPS: usize = 14;
+const STRIPS_FAR: f32 = 26.0;
+/// What the landmarks of the rooms shine with: the model, where its light is, its colour and its strength.
+const SHINING: [(&str, [f32; 3], [f32; 3], f32); 6] = [
+    ("reactor", [0.0, 2.6, -1.6], [0.25, 1.0, 0.72], 26.0),
+    ("cryo", [0.0, 2.0, -1.4], [0.30, 0.70, 1.0], 20.0),
+    ("pump-wheel", [0.0, 2.4, -1.4], [0.30, 0.66, 1.0], 20.0),
+    ("window", [0.0, 2.2, -1.2], [0.55, 0.78, 1.0], 18.0),
+    ("crystals", [0.0, 1.0, -0.7], [0.26, 0.64, 1.0], 5.0),
+    ("drill", [0.0, 1.0, 0.0], [1.0, 0.62, 0.25], 16.0),
+];
 /// Seconds between two noises of the hull.
 const QUIET: [f32; 2] = [7.0, 24.0];
 
@@ -23,7 +35,7 @@ const QUIET: [f32; 2] = [7.0, 24.0];
 pub type Noise = (Option<u32>, &'static str, Vec3, f32, f32);
 
 /// Rooms get a list each, so that whole lists can be left out.
-const ROOMS: usize = 10;
+pub const ROOMS: usize = 10;
 
 struct List {
     middle: Vec3,
@@ -32,9 +44,10 @@ struct List {
 }
 
 pub struct Rooms {
-    pack: Pack,
+    /// See [`pack_of`].
+    packs: [Pack; 3],
     all: Vec<Dress>,
-    version: Option<usize>,
+    version: Option<[usize; 3]>,
     random: Random,
     /// Seconds until the hull is heard again.
     until: f32,
@@ -45,6 +58,29 @@ pub struct Rooms {
     boxes: [HashSet<[i32; 3]>; 2],
 }
 
+/// Which of the packs has a model: what stands about, what covers the walls, or what is made of ice.
+fn pack_of(model: &str) -> usize {
+    const WALLS: [&str; 10] =
+        ["bay", "upper", "sign", "drill", "door-bay", "reactor", "cryo", "press", "pump-wheel", "window"];
+    const ICE: [&str; 6] = ["ice-", "icicles", "berg", "lump", "column", "crystals"];
+    let any = |starts: &[&str]| starts.iter().any(|start| model.starts_with(start));
+    if any(&ICE) { 2 } else { usize::from(any(&WALLS)) }
+}
+
+/// The colour of whatever is painted on the walls of a room.
+fn paint(room: u32) -> Vec3 {
+    let [r, g, b] = match room {
+        3 => [1.0, 0.70, 0.36],
+        4 => [0.58, 0.86, 0.76],
+        5 => [0.66, 0.84, 1.0],
+        6 => [1.0, 0.56, 0.30],
+        7 => [0.42, 0.62, 0.84],
+        8 => [1.0, 0.84, 0.64],
+        _ => [1.0, 1.0, 1.0],
+    };
+    Vec3::new(r, g, b)
+}
+
 fn key(at: Vec3) -> [i32; 3] {
     at.to_array().map(|part| (part * 20.0).round() as i32)
 }
@@ -53,7 +89,7 @@ impl Rooms {
     pub fn load(models: &mut Models) -> Self {
         let none = || [Vec::new(), Vec::new()];
         Self {
-            pack: models.pack("rooms"),
+            packs: ["rooms", "walls", "cave"].map(|name| models.pack(name)),
             all: map::dress(),
             version: None,
             random: Random::new(3),
@@ -69,7 +105,7 @@ impl Rooms {
         let mut names: Vec<&str> = self.all.iter().map(|dress| dress.model).collect();
         names.sort_unstable();
         names.dedup();
-        let kinds: Vec<_> = names.iter().map(|name| self.pack.kind(name)).collect();
+        let kinds: Vec<_> = names.iter().map(|name| self.packs[pack_of(name)].kind(name)).collect();
         let place = |name: &str| names.iter().position(|other| *other == name).unwrap_or_default();
         let tall = |dress: &Dress| kinds[place(dress.model)].as_ref().map_or(0.0, |kind| kind.reach);
         for (above, (lists, boxes)) in self.lists.iter_mut().zip(&mut self.boxes).enumerate() {
@@ -95,7 +131,7 @@ impl Rooms {
                         dress.at - middle,
                         turn,
                         1.0,
-                        Vec3::new(1.0, 1.0, 1.0),
+                        if pack_of(dress.model) == 1 { paint(room) } else { Vec3::new(1.0, 1.0, 1.0) },
                     )
                 };
                 let reach = here.iter().map(|dress| dress.at.distance(middle)).fold(0.0, f32::max);
@@ -151,9 +187,54 @@ impl Rooms {
         out
     }
 
-    pub fn show(&mut self, eye: &Spot, above: bool, scene: &mut Scene) {
-        if self.version != Some(self.pack.version()) {
-            self.version = Some(self.pack.version());
+    /// The strips in the walls run on batteries when the power is out. Then they are what is left, and red.
+    fn shine(&self, eye: Vec3, lit: &[bool; ROOMS], scene: &mut Scene) {
+        let strips = self.all.iter().filter(|dress| dress.model == "bay-light");
+        let mut near: Vec<(f32, &Dress)> = strips.map(|dress| (dress.at.distance(eye), dress)).collect();
+        near.retain(|(far, _)| *far < STRIPS_FAR);
+        near.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (far, dress) in near.into_iter().take(STRIPS) {
+            let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+            // Fading in with the distance, so that nobody sees one begin.
+            let part = ((STRIPS_FAR - far) / 6.0).min(1.0);
+            scene.lights.push(Light {
+                at: dress.at + turn.turn(Vec3::new(0.0, 1.35, -0.45)) - eye,
+                color: if lit[dress.room as usize % ROOMS] {
+                    Vec3::new(1.0, 0.66, 0.32)
+                } else {
+                    Vec3::new(1.0, 0.16, 0.05)
+                },
+                strength: if lit[dress.room as usize % ROOMS] { 1.1 } else { 1.5 } * part,
+                reach: 4.5,
+                shadows: false,
+                ..Light::default()
+            });
+        }
+    }
+
+    /// The landmarks have a power of their own, so that people find their way in the dark.
+    fn shine_far(&self, eye: Vec3, scene: &mut Scene) {
+        for (index, dress) in self.all.iter().enumerate() {
+            let Some((_, at, color, strength)) = SHINING.iter().find(|(model, ..)| *model == dress.model)
+            else {
+                continue;
+            };
+            let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+            scene.lights.push(Light {
+                id: 3 << 55 | index as u64,
+                at: dress.at + turn.turn(Vec3::from_array(*at)) - eye,
+                color: Vec3::from_array(*color),
+                strength: *strength,
+                reach: 15.0,
+                ..Light::default()
+            });
+        }
+    }
+
+    pub fn show(&mut self, eye: &Spot, above: bool, lit: &[bool; ROOMS], scene: &mut Scene) {
+        let version = std::array::from_fn(|index| self.packs[index].version());
+        if self.version != Some(version) {
+            self.version = Some(version);
             self.renew();
         }
         let from = eye.at.narrow();
@@ -161,6 +242,8 @@ impl Rooms {
         if !boxes.is_empty() {
             scene.items.retain(|item| !boxes.contains(&key(item.at + from)));
         }
+        self.shine(from, lit, scene);
+        self.shine_far(from, scene);
         for (index, list) in self.lists[usize::from(above)].iter().enumerate() {
             scene.copies.push(Copies {
                 id: 1 << 57 | index as u64,
