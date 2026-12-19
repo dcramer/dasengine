@@ -198,8 +198,8 @@ impl Feet {
             if state.swing < 1.0 {
                 state.swing = (state.swing + seconds / state.takes.max(0.05)).min(1.0);
                 let left = state.takes * (1.0 - state.swing);
-                // It lands ahead of home by about half of what the body goes while it stands. Who runs lands closer.
-                let lands = 0.5 - 0.16 * pace;
+                // It lands ahead of home by less than half of what the body goes while it stands. Who runs lands closer.
+                let lands = 0.44 - 0.10 * pace;
                 let ahead = if walks { along * (left + whole * (1.0 - air) * lands) } else { along * left };
                 let home =
                     turn.turn(Vec3::new(foot.home.x * (1.0 - gait.narrow * pace), foot.home.y, foot.home.z));
@@ -269,17 +269,18 @@ impl Feet {
             ((own - self.air) / (1.0 - self.air)).clamp(0.0, 1.0)
         };
         let runs = smooth((self.pace - 0.25) / 0.4);
+        // Measured on people who walk: the heel stays down until the foot is well behind.
         let mix = |walk: f32, run: f32| walk + (run - walk) * runs;
         let at = |time: f32| {
             let keys = [
-                (0.0, mix(-0.32, -0.12)),
-                (mix(0.16, 0.12), 0.0),
-                (mix(0.52, 0.42), 0.0),
-                (1.0, mix(0.62, 0.85)),
-                (mix(1.15, 1.28), mix(0.80, 1.25)),
-                (mix(1.60, 1.72), 0.0),
-                (1.94, mix(-0.32, -0.12)),
-                (2.0, mix(-0.32, -0.12)),
+                (0.0, mix(-0.40, -0.12)),
+                (mix(0.18, 0.12), 0.0),
+                (mix(0.72, 0.42), 0.0),
+                (1.0, mix(0.42, 0.85)),
+                (mix(1.30, 1.28), mix(1.02, 1.25)),
+                (mix(1.78, 1.72), 0.0),
+                (1.96, mix(-0.40, -0.12)),
+                (2.0, mix(-0.40, -0.12)),
             ];
             let next = keys.iter().position(|key| key.0 > time).unwrap_or(keys.len() - 1).max(1);
             let ((from, a), (to, b)) = (keys[next - 1], keys[next]);

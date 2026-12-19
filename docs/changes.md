@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-19
 
+- `das_figures` and `das_motion::Soles`: people who walk now straighten their legs, keep their heels down longer and let their arms hang, as measured on a person. A game with its own `Gait` for people looks best with a slow stride of about 1.15 m instead of 1.0.
 - `das_motion::fit` is new: it makes a recording for one skeleton fit another.
 - `das_motion::Library::new`: say the bone of the chest after the hips. It tells which way a body faces.
 - `cargo das import` measures the speed of a run on the spot only while a foot is on the ground. Import models with such runs again: they said too low a speed.

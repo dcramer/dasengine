@@ -151,6 +151,34 @@ fn a_step_goes_from_the_heel_over_the_toes() {
     }
 }
 
+/// Measured on a person who walks: the knee is almost straight while the body goes over the foot, the heel stays down
+/// until the foot is well behind, and the knee bends far while the foot comes ahead.
+#[test]
+fn legs_are_almost_straight_under_who_walks() {
+    for speed in [0.8, 1.5] {
+        let mut test = Test::new(0.0);
+        (0..90).for_each(|_| test.walk(speed));
+        let (mut straight, mut bent, mut flat_until) = (180.0_f64, 0.0_f64, 0.0_f64);
+        for _ in 0..240 {
+            test.walk(speed);
+            let hip = test.point("leg.r", Vec3::new(0.105, 0.97, 0.0));
+            let knee = test.point("shin.r", Vec3::new(0.115, 0.53, -0.01));
+            let ankle = test.point("foot.r", Vec3::new(0.12, 0.10, 0.03));
+            let (upper, lower) = ((knee - hip).narrow(), (ankle - knee).narrow());
+            let cos = upper.direction_or(Vec3::Y).dot(lower.direction_or(Vec3::Y));
+            let bends = f64::from(das_math::acos(cos.clamp(-1.0, 1.0)).to_degrees());
+            (straight, bent) = (straight.min(bends), bent.max(bends));
+            if test.heel(".r").y < 0.004 && test.sole(".r").y < 0.004 {
+                flat_until = flat_until.max(ankle.z - hip.z);
+            }
+        }
+        println!("{speed} m/s: knee {straight:.0} to {bent:.0} degrees, flat until {flat_until:.2} m behind");
+        assert!(straight < 12.0, "the knee stays bent by {straight} degrees at {speed} m/s");
+        assert!((55.0..80.0).contains(&bent), "the knee bends by {bent} degrees at {speed} m/s");
+        assert!(flat_until > 0.10, "the heel comes up {flat_until} m behind the hip at {speed} m/s");
+    }
+}
+
 #[test]
 fn arms_swing_against_the_legs_and_hands_work() {
     let mut test = Test::new(0.0);

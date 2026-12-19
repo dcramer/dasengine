@@ -24,7 +24,7 @@ use std::collections::HashMap;
 
 /// How people walk.
 const GAIT: Gait = Gait {
-    stride: [1.0, 3.6],
+    stride: [1.15, 3.6],
     quick: 5.6,
     air: [0.38, 0.77],
     lift: [0.03, 0.12],
@@ -254,11 +254,13 @@ impl Figure {
         let shifts = sin(self.clock * 0.31) * (1.0 - self.feet.going) * (1.0 - rides) * (1.0 - floats);
 
         let down = crouch * 0.40 + pace * 0.075 + (lean.y * -0.12).clamp(-0.05, 0.28) + 0.012;
+        #[cfg(fault = "knees_stay_bent")]
+        let down = down + 0.05;
         let turned = self.hips.turn();
         let stands = turned.turn(Vec3::X * (aside * 0.028))
             + Vec3::new(
                 lean.x * 0.03 + shifts * 0.022,
-                rise * 0.024 - down,
+                rise * (0.013 + 0.011 * pace) - down,
                 (lean.z * 0.03).clamp(-0.1, 0.1) + crouch * 0.10,
             );
         let sits = Vec3::new(0.0, self.seat[0] + 0.12 - rig.rest[build.hips].y, 0.0);
@@ -266,7 +268,10 @@ impl Figure {
         let swing = ahead * (0.05 + 0.10 * pace) * self.feet.going;
         // Along the axes of the hips.
         let lean = turned.inverse().turn(lean);
-        let tilt = -(pace * pace * 0.40 * self.hips.ahead() + crouch * 0.22 + works * 0.05 + floats * 0.12)
+        let tilt = -((0.09 * self.feet.going + pace * pace * 0.32) * self.hips.ahead()
+            + crouch * 0.22
+            + works * 0.05
+            + floats * 0.12)
             + (lean.z * 0.10).clamp(-0.3, 0.3);
         let roll = (-lean.x * 0.08).clamp(-0.25, 0.25) + shifts * 0.02 + aside * (0.045 + 0.03 * pace);
         pose.turn(
@@ -301,11 +306,12 @@ impl Figure {
             let palm = build.palms[arm];
             let shoulder = pose.at[upper];
             let from = |out: f32, down: f32, ahead: f32| shoulder + Vec3::new(side * out, -down, -ahead);
-            // Arms go with the other leg, and bend more the faster one goes.
+            // Arms go with the other leg, and bend more the faster one goes. At rest they are almost straight.
+            let long = rig.rest[upper].distance(rig.rest[lower]) + rig.rest[lower].distance(palm);
             let goes = ahead * side * (0.10 + 0.15 * pace) * self.feet.going;
             let hangs = from(
                 0.10 + breath * 0.004,
-                0.56 - pace * 0.27 - (-goes).max(0.0) * pace * 0.7,
+                long * 0.975 - pace * (pace * 2.0).min(1.0) * 0.29 - (-goes).max(0.0) * pace * 0.7,
                 0.05 + pace * 0.10 - goes,
             );
             let drifts = from(0.30 + breath * 0.03, 0.34, 0.26);

@@ -67,10 +67,10 @@ impl Soles {
         ankle(high)
     }
 
-    /// From the hip to the ankle. A leg is never quite straight.
+    /// From the hip to the ankle. A leg that is left behind is almost straight: its knee bends by 7 degrees.
     fn long(&self, rig: &Rig, leg: usize) -> f32 {
         let [upper, lower, foot] = self.legs[leg].map(|bone| rig.rest[bone]);
-        (upper.distance(lower) + lower.distance(foot)) * 0.985
+        (upper.distance(lower) + lower.distance(foot)) * 0.998
     }
 
     /// How far the hips must come down so that every foot that stands can stay where it is.

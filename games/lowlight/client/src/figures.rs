@@ -88,7 +88,7 @@ fn gait_of(kind: u32) -> Gait {
 
 /// How people walk.
 const PEOPLE: Gait = Gait {
-    stride: [1.0, 3.6],
+    stride: [1.15, 3.6],
     quick: 5.6,
     air: [0.38, 0.77],
     lift: [0.03, 0.12],
@@ -278,7 +278,8 @@ impl Figure {
         let (turned, lean) = (self.hips.turn(), self.lean.value);
         let side = turned.turn(Vec3::X * (aside * 0.028));
         let down = crouch * 0.40 + pace * 0.075 + (lean.y * -0.12).clamp(-0.05, 0.28);
-        let hips = side + Vec3::new(lean.x * 0.03, rise * 0.024 - down, lean.z * 0.03 + crouch * 0.10);
+        let hips = side
+            + Vec3::new(lean.x * 0.03, rise * (0.013 + 0.011 * pace) - down, lean.z * 0.03 + crouch * 0.10);
         // Along the axes of the hips.
         let lean = turned.inverse().turn(lean);
         self.pose.shift(rig, bone("hips"), hips);
@@ -286,7 +287,8 @@ impl Figure {
         let run = self.run.value;
         // Hips swing with the legs, and the chest against them.
         let swing = ahead * (0.05 + 0.10 * pace);
-        let tilt = -(pace * pace * (0.16 + 0.24 * run) * self.hips.ahead() + crouch * 0.22)
+        let tilt = -((0.07 * (pace * 5.0).min(1.0) + pace * pace * (0.12 + 0.22 * run)) * self.hips.ahead()
+            + crouch * 0.22)
             + (lean.z * 0.10).clamp(-0.3, 0.3);
         let roll = (-lean.x * 0.08).clamp(-0.25, 0.25) + aside * (0.045 + 0.03 * pace);
         self.pose.turn(
