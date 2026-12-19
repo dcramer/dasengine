@@ -64,6 +64,8 @@ pub struct Models<'a> {
     now: bool,
     /// Models that still need their fine version.
     pub(crate) unfinished: Vec<(MeshId, String)>,
+    /// Meshes that still need their coarser levels.
+    pub(crate) even: Vec<(MeshId, Packed)>,
     /// The engine's materials in layers and the game's own.
     pub materials: Materials,
     /// Files of imported models that were asked for.
@@ -73,13 +75,27 @@ pub struct Models<'a> {
 impl<'a> Models<'a> {
     /// Makes each model in full right away. For tools and tests.
     pub fn finished(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
-        Self { load, now: true, unfinished: Vec::new(), materials: Materials::default(), packs: Vec::new() }
+        Self {
+            load,
+            now: true,
+            unfinished: Vec::new(),
+            even: Vec::new(),
+            materials: Materials::default(),
+            packs: Vec::new(),
+        }
     }
 
     /// Makes only the coarse version of each. For the browser, where helpers make the fine ones, and for tests
     /// that must be quick.
     pub fn coarse_only(load: &'a mut dyn FnMut(&Packed) -> MeshId) -> Self {
-        Self { load, now: false, unfinished: Vec::new(), materials: Materials::default(), packs: Vec::new() }
+        Self {
+            load,
+            now: false,
+            unfinished: Vec::new(),
+            even: Vec::new(),
+            materials: Materials::default(),
+            packs: Vec::new(),
+        }
     }
 
     /// Adds the game's own materials in layers. Before the models that use them.
@@ -105,8 +121,15 @@ impl<'a> Models<'a> {
         pack
     }
 
-    /// Any other shape.
+    /// Any other shape. It is there at once, and in the browser its coarser levels follow, because they take up to 0.2
+    /// seconds.
     pub fn add_mesh(&mut self, mesh: &Mesh) -> MeshId {
-        (self.load)(&Packed::from(mesh).with_levels())
+        let packed = Packed::from(mesh);
+        if self.now {
+            return (self.load)(&packed.with_levels());
+        }
+        let id = (self.load)(&packed);
+        self.even.push((id, packed));
+        id
     }
 }

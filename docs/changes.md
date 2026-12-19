@@ -7,6 +7,11 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-19
+
+- `das_client::browser::Helpers::start`: also takes the meshes that need coarser levels. Only the engine calls it, so a game has nothing to do.
+- `View::start` runs while the shaders are prepared, so nothing can be drawn yet. `Models::add_mesh` gives a mesh without coarser levels at first, and they follow. Nothing to change.
+
 ## 2026-12-18
 
 - `das_motion::Gait`: `lift` is two numbers, for a slow and for a quick pace, and `narrow` says how much nearer to the middle feet come down at a quick pace. Creatures write `narrow: 0.0`.

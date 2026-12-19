@@ -17,7 +17,7 @@ use std::{
 };
 
 /// Seconds that a player may wait for the first picture, on the first visit.
-const SLOW_START: f64 = 10.0;
+const SLOW_START: f64 = 9.0;
 
 /// How long the first picture took, from what the page reports.
 fn first_picture(told: &str) -> Option<f64> {

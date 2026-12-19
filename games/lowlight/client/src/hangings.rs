@@ -73,6 +73,8 @@ fn paint(side: u8, long: f32, u: f32, v: f32) -> Option<MeshPoint> {
 
 impl Hangings {
     pub fn load(models: &mut Models) -> Result<Self, String> {
+        // Many are alike, and share their form.
+        let mut known: Vec<([u32; 3], MeshId)> = Vec::new();
         let one = |hanging: map::Hanging| {
             let map::Hanging { at, quarters, wide, long, side } = hanging;
             let sheet = Sheet {
@@ -86,7 +88,15 @@ impl Hangings {
                 gathered: 0.12,
             };
             let cloth = Cloth::new(&sheet)?;
-            let mesh = models.add_mesh(&cloth.mesh(6, |u, v| paint(side, long, u, v)));
+            let kind = [u32::from(side), wide.to_bits(), long.to_bits()];
+            let mesh = match known.iter().find(|(own, _)| *own == kind) {
+                Some((_, mesh)) => *mesh,
+                None => {
+                    let mesh = models.add_mesh(&cloth.mesh(6, |u, v| paint(side, long, u, v)));
+                    known.push((kind, mesh));
+                    mesh
+                }
+            };
             Ok(Hanging {
                 at: at.wide(),
                 turn: Quat::around(Vec3::Y, f32::from(quarters) * FRAC_PI_2),

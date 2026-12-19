@@ -24,6 +24,15 @@ pub fn help<V: View>() {
     listen(&scope.clone(), "message", move |event: MessageEvent| {
         let work: Array = event.data().unchecked_into();
         let what = work.get(1);
+        // A mesh that needs coarser levels: its points, its order, and how far it reaches.
+        if let Ok(order) = work.get(2).dyn_into::<Uint32Array>()
+            && let Some(reach) = work.get(3).as_f64()
+        {
+            let (points, order) = (what.unchecked_into::<Uint8Array>().to_vec(), order.to_vec());
+            let packed = Packed { points, order, reach: reach as f32, ..Packed::default() }.with_levels();
+            let _ = scope.post_message(&answer(&work.get(0), &packed));
+            return;
+        }
         // A take of a sound: which one it is, all sounds as text, the take, and perhaps recordings for it.
         if let Some(take) = work.get(3).as_f64() {
             let name = work.get(2).as_string().unwrap_or_default();
@@ -59,15 +68,7 @@ pub fn help<V: View>() {
             None => V::help(&what.unchecked_into::<Uint8Array>().to_vec()),
         };
         let answer = match made {
-            Ok(packed) => {
-                let (points, order) =
-                    (Uint8Array::from(&packed.points[..]), Uint32Array::from(&packed.order[..]));
-                let levels = level_words(&packed.levels);
-                let answer = Array::of5(&work.get(0), &points, &order, &packed.reach.into(), &levels);
-                answer.push(&Uint8Array::from(&packed.facts[..]));
-                answer.push(&Uint32Array::from(&RayShape::of(&packed).to_words()[..]));
-                answer
-            }
+            Ok(packed) => answer(&work.get(0), &packed),
             Err(problem) => {
                 console::error_1(&failed(problem));
                 Array::of1(&work.get(0))
@@ -77,6 +78,15 @@ pub fn help<V: View>() {
     });
     // Says that it is ready.
     let _ = super::scope().post_message(&Array::new());
+}
+
+/// A mesh on its way back, with what rays hit of it.
+fn answer(id: &JsValue, packed: &Packed) -> Array {
+    let (points, order) = (Uint8Array::from(&packed.points[..]), Uint32Array::from(&packed.order[..]));
+    let answer = Array::of5(id, &points, &order, &packed.reach.into(), &level_words(&packed.levels));
+    answer.push(&Uint8Array::from(&packed.facts[..]));
+    answer.push(&Uint32Array::from(&RayShape::of(packed).to_words()[..]));
+    answer
 }
 
 /// Each level as three numbers.
@@ -94,6 +104,7 @@ fn levels(words: &JsValue) -> Vec<Level> {
 enum Work {
     Sound(Take),
     Model(String),
+    Levels(Packed),
     Order(Vec<u8>),
     Shape(Unshaped),
 }
@@ -140,6 +151,12 @@ impl Desk {
                     ));
                     continue;
                 }
+                Work::Levels(mesh) => {
+                    let (points, order) =
+                        (Uint8Array::from(&mesh.points[..]), Uint32Array::from(&mesh.order[..]));
+                    let _ = worker.post_message(&Array::of4(&id.into(), &points, &order, &mesh.reach.into()));
+                    continue;
+                }
                 Work::Model(text) => JsValue::from(text),
                 Work::Order(bytes) => Uint8Array::from(&bytes[..]).into(),
             };
@@ -157,6 +174,7 @@ pub struct Helpers {
 impl Helpers {
     pub fn start(
         models: Vec<(MeshId, String)>,
+        meshes: Vec<(MeshId, Packed)>,
         sounds: Vec<Take>,
         clips: Option<String>,
         materials: &str,
@@ -165,6 +183,9 @@ impl Helpers {
         let desk = Rc::new(RefCell::new(Desk::default()));
         for (id, text) in models {
             desk.borrow_mut().waiting.push(Urgent::Better, (id.0, Work::Model(text)));
+        }
+        for (id, mesh) in meshes {
+            desk.borrow_mut().waiting.push(Urgent::Better, (id.0, Work::Levels(mesh)));
         }
         let (late, sounds): (Vec<Take>, Vec<Take>) =
             sounds.into_iter().partition(|take| !take.clips.is_empty());

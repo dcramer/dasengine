@@ -20,7 +20,7 @@ use crate::{
     scene,
 };
 use das_net::Key;
-use das_render::{Detail, Gpu, KeepUp, Pack, Renderer};
+use das_render::{Detail, Gpu, KeepUp, MeshId, Pack, Renderer};
 use helpers::Helpers;
 use js_sys::{Array, Float32Array};
 use pipe::{Goal, Pipe};
@@ -34,6 +34,7 @@ use std::{
     },
 };
 use wasm_bindgen::{JsCast, JsValue, closure::Closure};
+use wasm_bindgen_futures::JsFuture;
 use web_sys::{DedicatedWorkerGlobalScope, MessageEvent, OffscreenCanvas, RequestInit, console};
 
 /// Makes the two functions that start a game in the browser.
@@ -256,6 +257,45 @@ fn size_of(value: &JsValue) -> (u32, u32) {
     (part(0).max(1), part(1).max(1))
 }
 
+/// What the game made before there was anything to draw with.
+struct Ready {
+    /// In the order of their numbers.
+    meshes: Vec<das_render::Packed>,
+    materials: das_model::layers::Materials,
+}
+
+/// Starts the game itself, and everything that needs no graphics card: the helpers, and what comes over the network.
+fn begin<V: View>(player: &Rc<RefCell<Player<V>>>) -> Fallible<Ready> {
+    let mut player = player.borrow_mut();
+    let Player { view, page, controls, helpers, packs, .. } = &mut *player;
+    let mut meshes = Vec::new();
+    let mut load = |mesh: &das_render::Packed| {
+        meshes.push(mesh.clone());
+        MeshId(meshes.len() as u32 - 1)
+    };
+    let mut models = Models::coarse_only(&mut load);
+    view.start(&mut models, page).map_err(failed)?;
+    controls.keys = Keys::new(V::actions()).map_err(failed)?;
+    let Models { unfinished, even, materials, packs: wanted, .. } = models;
+    *packs = wanted.into_iter().map(|(name, pack)| packs::fetch(name, pack)).collect();
+    let cores = scope().navigator().hardware_concurrency() as usize;
+    let sounds = std::mem::take(&mut page.sounds);
+    *helpers = Helpers::start(unfinished, even, sounds, page.clips.take(), materials.added(), cores)?;
+    if !page.words.is_empty() {
+        tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));
+    }
+    Ok(Ready { meshes, materials })
+}
+
+/// Lets the browser do other things for so many milliseconds.
+async fn pause(milliseconds: i32) -> Fallible {
+    let promise = js_sys::Promise::new(&mut |done, _| {
+        let _ = scope().set_timeout_with_callback_and_timeout_and_arguments_0(&done, milliseconds);
+    });
+    JsFuture::from(promise).await?;
+    Ok(())
+}
+
 async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array) -> Fallible {
     let canvas: OffscreenCanvas = message.get(1).unchecked_into();
     let (width, height) = size_of(&message.get(2));
@@ -273,6 +313,16 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     settings.view_formats = vec![format];
     surface.configure(&gpu.device, &settings);
     // First the quick shaders, and the full ones while the game is there already.
+    // The game begins meanwhile: this thread has nothing else to do for seconds.
+    let ready: Rc<RefCell<Option<Ready>>> = Rc::default();
+    let (own, to) = (player.clone(), ready.clone());
+    let begins = wasm_bindgen_futures::future_to_promise(async move {
+        // The browser hands our wishes to the graphics card only once we let go for a moment.
+        pause(20).await?;
+        let made = begin(&own)?;
+        to.replace(Some(made));
+        Ok(JsValue::UNDEFINED)
+    });
     let made = ahead::all_at_once(
         || Renderer::ask_for_pipelines(&gpu, format, Detail::Quick),
         |part| loading("Preparing the graphics", 0.2 + part * 0.6),
@@ -280,35 +330,23 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     .await?;
     let mut renderer = Renderer::with_detail(gpu, format, width, height, Detail::Quick);
     renderer.shape_elsewhere();
+    JsFuture::from(begins).await?;
     loading("Joining the world", 0.85);
     drop(made);
     {
-        let mut player = player.borrow_mut();
-        let Player { view, page, controls, helpers, packs, .. } = &mut *player;
-        controls.aspect = width as f32 / height as f32;
-        let mut load = |mesh: &das_render::Packed| renderer.add_packed(mesh);
-        let mut models = Models::coarse_only(&mut load);
-        view.start(&mut models, page).map_err(failed)?;
-        controls.keys = Keys::new(V::actions()).map_err(failed)?;
-        controls.keys.read(&message.get(6).as_string().unwrap_or_default());
-        let work = std::mem::take(&mut models.unfinished);
-        let materials = std::mem::take(&mut models.materials);
-        *packs = std::mem::take(&mut models.packs)
-            .into_iter()
-            .map(|(name, pack)| packs::fetch(name, pack))
-            .collect();
-        let cores = scope().navigator().hardware_concurrency() as usize;
-        *helpers = Helpers::start(
-            work,
-            std::mem::take(&mut page.sounds),
-            page.clips.take(),
-            materials.added(),
-            cores,
-        )?;
-        renderer.set_materials(&materials);
-        if !page.words.is_empty() {
-            tell_page(&Array::of2(&WORDS.into(), &std::mem::take(&mut page.words).into()));
+        let Ready { meshes, materials } = ready.take().ok_or("the game did not begin")?;
+        for (i, mesh) in meshes.iter().enumerate() {
+            let id = renderer.add_packed(mesh);
+            debug_assert_eq!(
+                id,
+                MeshId(i as u32),
+                "the renderer counts its meshes in another way than we do"
+            );
         }
+        renderer.set_materials(&materials);
+        let mut player = player.borrow_mut();
+        player.controls.aspect = width as f32 / height as f32;
+        player.controls.keys.read(&message.get(6).as_string().unwrap_or_default());
         let asked = |name: &str| {
             query
                 .trim_start_matches('?')
@@ -589,7 +627,9 @@ impl<V: View> Player<V> {
                 if self.turns {
                     screen.renderer.skip_hidden(now() % 10.0 < 5.0);
                 }
+                if self.first.load(Relaxed) == 0 {}
                 screen.renderer.draw(&scene, &target);
+                if self.first.load(Relaxed) == 0 {}
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);
                 let loading = self.first.load(Relaxed) == 0;

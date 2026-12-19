@@ -217,7 +217,7 @@ das_client::browser::Goal | struct Goal { pub host: String, pub invitation: Stri
 das_client::browser::Hands | struct Hands { pub play: Cell<bool> }
 das_client::browser::Helpers | struct Helpers { }
 das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V, allowance: &mut Allowance)
-das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
+das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, meshes: Vec<(MeshId, Packed)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
 das_client::browser::Helpers::take_orders | fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>)
 das_client::browser::Helpers::take_unshaped | fn take_unshaped(&self, renderer: &mut Renderer)
 das_client::browser::Hooks | struct Hooks { }
