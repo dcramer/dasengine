@@ -16,12 +16,13 @@
 var<private> shine: f32 = 1.0;
 
 // What is mirrored can be painted on its own, to be made smooth later. See mirrors.wgsl. `followed` is how many
-// metres a ray went, and 0 where none did: on rough surfaces three of four points, because their neighbours know as much.
+// metres a ray went, and 0 where none did. Below 0 it is how rough it is, `seen` is which way it faces, and trace_mirrors.wgsl follows the ray.
 struct Apart { seen: vec3f, followed: f32, part: vec3f }
 var<private> apart: Apart;
 var<private> mirrored_far: f32 = 1000.0;
 var<private> is_apart: bool = false;
-var<private> is_turn: bool = true;
+// Clearer mirrors than this need a ray for each point.
+const CLEAR_MIRROR = 0.10;
 
 // How much light from behind comes through this surface, for each colour. Only leaves are that thin.
 var<private> thin: vec3f = vec3f(0.0);
@@ -149,6 +150,15 @@ fn open_with_sides(open: f32, color: vec3f) -> vec3f {
     return max(vec3f(open), ((open * a + b) * open + c) * open);
 }
 
+// What comes from where a mirror looks. The last number is how sure that is.
+fn follow_mirror(at: vec3f, plain_n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f {
+    let found = mirrored(at + plain_n * 0.02, way, noise, 12.0);
+    if (found.a >= 0.99) { return found; }
+    // The rest is not in the picture: behind the eye, or behind something.
+    let beyond = traced(at, plain_n, way, roughness, noise);
+    return vec4f(mix(beyond.rgb, found.rgb, found.a), max(found.a, beyond.a));
+}
+
 fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
     let far = length(at);
     let v = -at / max(far, 1e-4);
@@ -200,27 +210,19 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
     var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);
     let shiny = max(1.0 - smoothstep(0.35, 0.6, roughness), coat);
     var clear = around;
-    let follows = shiny > 0.0 && (is_turn || roughness < 0.2 || coat > 0.0);
+    let follows = shiny > 0.0 && (!is_apart || roughness < CLEAR_MIRROR || coat > 0.0);
     let rest = around;
     if (follows) {
-        let found = mirrored(at + plain_n * 0.02, way, noise, 12.0);
-        var seen = found.rgb;
-        var sure = found.a;
-        if (sure < 0.99) {
-            // The rest is not in the picture: behind the eye, or behind something.
-            let beyond = traced(at, plain_n, way, max(roughness, 0.05) * (1.0 - coat), noise);
-            seen = mix(beyond.rgb, seen, sure);
-            sure = max(sure, beyond.a);
-        }
-        clear = mix(clear, seen, sure);
-        if (!is_apart) { around = mix(around, seen, sure * (1.0 - smoothstep(0.35, 0.6, roughness))); }
+        let found = follow_mirror(at, plain_n, way, max(roughness, 0.05) * (1.0 - coat), noise);
+        clear = mix(clear, found.rgb, found.a);
+        if (!is_apart) { around = mix(around, found.rgb, found.a * (1.0 - smoothstep(0.35, 0.6, roughness))); }
     }
     let open_mirror = clamp(pow(nv + open, exp2(-16.0 * roughness - 1.0)) - 1.0 + open, 0.0, 1.0);
     let over = mirror_strength(vec3f(0.04), 0.06, max(dot(plain_n, v), 1e-3)).x * coat;
     let strength = mirror_strength(mirror, roughness, nv) * open_mirror * shine;
     if (is_apart && shiny > 0.0) {
         let share = 1.0 - smoothstep(0.35, 0.6, roughness);
-        apart = Apart(clear, select(0.0, max(mirrored_far, 0.01), follows), strength * share * (1.0 - over) + over * open);
+        apart = Apart(select(n, clear, follows), select(-roughness, max(mirrored_far, 0.01), follows), strength * share * (1.0 - over) + over * open);
         return (light + rest * strength * (1.0 - share)) * (1.0 - over);
     }
     light += around * strength;

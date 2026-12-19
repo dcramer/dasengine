@@ -4,7 +4,7 @@
 //! 100,000 km out looks as steady as one at zero.
 //!
 //! What it does for a picture, in this order: bounced light, shadows, depth, shade in corners, light in the air,
-//! surfaces, glass, smoke and sparks, steady edges, glow, brightness and colour. Each step is timed. See
+//! surfaces, mirrors, glass, smoke and sparks, steady edges, glow, brightness and colour. Each step is timed. See
 //! [`Renderer::times`].
 
 mod copies;

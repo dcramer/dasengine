@@ -5,11 +5,12 @@
 
 @group(1) @binding(0) var depths: texture_depth_2d;
 @group(1) @binding(1) var facings: texture_2d<f32>;
-@group(1) @binding(2) var mirrors: texture_2d<f32>;      // what is mirrored. a: metres the ray went, 0 if there was none
+@group(1) @binding(2) var mirrors: texture_2d<f32>;      // what is mirrored. a: metres the ray went, 0 if there was none, below 0 if it is in `halves`
 @group(1) @binding(3) var parts: texture_2d<f32>;        // how much of it reaches the eye. a: roughness
 @group(1) @binding(4) var before: texture_2d<f32>;       // the smooth ones of the last picture. a: how many are in it
 @group(1) @binding(5) var moved: texture_2d<f32>;
 @group(1) @binding(6) var smooth_: sampler;
+@group(1) @binding(7) var halves: texture_2d<f32>;       // the same for rough ones. See trace_mirrors.wgsl
 
 struct Full { @builtin(position) screen: vec4f, @location(0) uv: vec2f }
 
@@ -23,25 +24,15 @@ fn full(@builtin(vertex_index) i: u32) -> Full {
 fn squeezed(c: vec3f) -> vec3f { return c / (1.0 + bright(c)); }
 fn opened(c: vec3f) -> vec3f { return c / max(1.0 - bright(c), 1e-3); }
 
-fn place_of(q: vec2i, size: vec2f) -> vec3f {
-    let far = view.forward.w / max(textureLoad(depths, q, 0), 1e-7);
-    let xy = (vec2f(q) + 0.5) / size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
-    return (view.forward.xyz + view.right.xyz * xy.x + view.up.xyz * xy.y) * far;
-}
-
-// The way the plain surface faces, without its bumps. The neighbour that is nearer in depth is on the same surface.
-fn plain_facing(q: vec2i, at: vec3f, size: vec2f) -> vec3f {
-    let limit = vec2i(size) - 1;
-    let a = place_of(min(q + vec2i(1, 0), limit), size) - at;
-    let b = at - place_of(max(q - vec2i(1, 0), vec2i(0)), size);
-    let c = place_of(min(q + vec2i(0, 1), limit), size) - at;
-    let d = at - place_of(max(q - vec2i(0, 1), vec2i(0)), size);
-    let x = select(b, a, dot(a, a) < dot(b, b));
-    let y = select(d, c, dot(c, c) < dot(d, d));
-    return normalize(cross(y, x) + vec3f(0.0, 1e-12, 0.0));
-}
-
 const SAMPLES = 12;
+
+// What is known at a point, and for which point it was really found out.
+struct Known { seen: vec4f, at: vec2i }
+fn known(q: vec2i, limit: vec2i) -> Known {
+    let own = textureLoad(mirrors, q, 0);
+    if (own.a >= 0.0) { return Known(own, q); }
+    return Known(textureLoad(halves, q / 2, 0), min(asked_of(q / 2, view.numbers.z), limit));
+}
 
 @fragment
 fn smooth_mirrors(p: Full) -> @location(0) vec4f {
@@ -54,25 +45,26 @@ fn smooth_mirrors(p: Full) -> @location(0) vec4f {
     let at = place_of(q, size);
     let plain = plain_facing(q, at, size);
     let near = 0.004 + length(at) * 0.003;
-    let own = textureLoad(mirrors, q, 0);
-    // On rough surfaces one of any four points knows it.
-    let right = textureLoad(mirrors, min(q + vec2i(1, 0), limit), 0).a;
-    let under = textureLoad(mirrors, min(q + vec2i(0, 1), limit), 0).a;
-    let across = textureLoad(mirrors, min(q + vec2i(1, 1), limit), 0).a;
-    let went = select(max(right, max(under, across)), own.a, own.a > 0.0);
+    let found_here = known(q, limit);
+    let own = found_here.seen;
+    let is_own = own.a > 0.0 && all(found_here.at == q);
+    let right = known(min(q + vec2i(2, 0), limit), limit).seen.a;
+    let under = known(min(q + vec2i(0, 2), limit), limit).seen.a;
+    let went = select(max(right, under), own.a, own.a > 0.0);
     // As far as the mirror itself would spread it: more, the further away what it shows is.
     let pixels = size.y / (2.0 * length(view.up.xyz));
     let wide = min(0.5 * part.a * part.a * went / (went + length(at)) * pixels, size.y * 0.03);
-    var total = select(0.0, 1.0, own.a > 0.0);
+    var total = select(0.0, 1.0, is_own);
     var sum = squeezed(own.rgb) * total;
     var square = sum * sum;
-    if (wide > 0.7 || own.a == 0.0) {
+    if (wide > 0.7 || !is_own) {
         let turn = grain(p.screen.xy, view.numbers.z) * 2.0 * PI;
         for (var i = 0; i < SAMPLES; i++) {
             let out = max(wide, 1.5) * sqrt((f32(i) + 0.5) / f32(SAMPLES));
             let way = turn + f32(i) * 2.39996323;
-            let there = clamp(q + vec2i(round(vec2f(cos(way), sin(way)) * out)), vec2i(0), limit);
-            let found = textureLoad(mirrors, there, 0);
+            let asked = known(clamp(q + vec2i(round(vec2f(cos(way), sin(way)) * out)), vec2i(0), limit), limit);
+            let found = asked.seen;
+            let there = asked.at;
             if (found.a == 0.0) { continue; }
             let beside = textureLoad(facings, there, 0).xyz;
             let off = abs(dot(plain, place_of(there, size) - at));

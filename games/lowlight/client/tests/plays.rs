@@ -9,7 +9,7 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{Lowlight, PHRASES, Player, map, studies};
+use lowlight_shared::{Building, Lowlight, PHRASES, Player, kinds, map, studies};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Everything that a player can read, in English.
@@ -65,6 +65,76 @@ fn a_mark_is_seen_where_somebody_looks_and_words_are_read() {
     }
     assert_eq!(seat.page.value("calls"), "You\tThank you", "it takes the place of the last one");
     assert!(!seat.page.value("pins").contains("Look here"));
+}
+
+#[test]
+fn an_overseer_draws_a_box_and_sends_who_is_in_it() {
+    let mut seat = Seat::new();
+    seat.steps(60);
+    seat.press("KeyE");
+    seat.steps(60);
+    assert!(seat.me().oversees, "nobody took the seat");
+    seat.controls.pointer = (-0.9, 0.9);
+    seat.step();
+    seat.controls.push("Mouse0", 1.0);
+    seat.steps(5);
+    seat.controls.pointer = (0.9, -0.9);
+    seat.steps(5);
+    assert_eq!(seat.page.value("draws"), "1", "no box is seen");
+    seat.controls.push("Mouse0", 0.0);
+    seat.steps(3);
+    let rings = seat.page.value("picked").lines().count();
+    assert!(rings > 0, "nobody was in the box");
+    seat.controls.pointer = (0.1, 0.1);
+    seat.press("Mouse2");
+    seat.steps(2);
+    let note = seat.page.value("note").to_owned();
+    assert!(note.contains("ent"), "{note}");
+}
+
+#[test]
+fn somebody_new_is_told_what_to_do_next() {
+    let mut seat = Seat::new();
+    seat.steps(120);
+    let (does, room) = (seat.page.value("next-does").to_owned(), seat.page.value("next-room").to_owned());
+    assert!(["Take the well", "Build with the torch"].contains(&does.as_str()), "{does}");
+    assert!(map::ROOMS.iter().any(|known| known.name == room), "{room}");
+    // What is right beside them needs no pin, so this may take until the next thing.
+    let pinned = (0..1200).any(|_| {
+        seat.step();
+        seat.page.value("pins").contains("\tnext\t")
+    });
+    assert!(pinned, "{}", seat.page.value("pins"));
+    // Whatever goes on, home comes first.
+    let core = seat.host.world.view::<&Building>().find(|(_, it)| it.kind == kinds::CORE).unwrap().0;
+    seat.host.world.get_mut::<das_combat::Health>(core).unwrap().now -= 50.0;
+    seat.steps(20);
+    assert_eq!(seat.page.value("next-does"), "Defend the core");
+}
+
+#[test]
+fn everybody_sees_the_last_heart_break_and_then_the_scores() {
+    let mut seat = Seat::new();
+    seat.steps(120);
+    let world = &mut seat.host.world;
+    let heart = world.view::<&Building>().find(|(_, it)| it.kind == kinds::HEART).unwrap().0;
+    let at = world.get::<Spot>(heart).unwrap().at;
+    let gun = world.view::<(&Player, &das_combat::Arms)>().next().unwrap().0;
+    world.tell(das_combat::Hurt { who: heart, by: gun, weapon: kinds::RIFLE, amount: 1.0e6 });
+    let mut near = 0;
+    for _ in 0..240 {
+        seat.step();
+        let eye = seat.view.last_seen_from().unwrap();
+        near += u32::from(eye.distance(at) < 12.0);
+        if near == 60 {
+            assert_eq!(seat.page.value("ended"), "", "the word comes too early");
+        }
+    }
+    assert!(near > 180, "they saw it for {near} pictures");
+    assert_eq!((seat.page.value("ended"), seat.page.value("ending")), ("1", "Victory"));
+    assert_eq!(seat.page.value("board-open"), "", "the scores hide it");
+    seat.steps(360);
+    assert_eq!(seat.page.value("board-open"), "1");
 }
 
 struct Seat {

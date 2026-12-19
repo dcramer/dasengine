@@ -132,7 +132,7 @@ impl LowlightView {
             page.room(around.listen(world, space, eye, now, What::layers(layer::SOLID)));
         }
         let mut ears = Ears { page, eye: *eye, space: space.as_deref(), world, around: &mut around };
-        let above = world.get::<Player>(me).is_some_and(|player| player.oversees);
+        let above = world.get::<Player>(me).is_some_and(|player| player.oversees) && !self.ending.runs();
         if let Some(rooms) = &mut self.rooms {
             let mut lit = [false; crate::rooms::ROOMS];
             for (_, (of, lamp)) in world.view::<(&InRoom, &Lamp)>() {
@@ -143,9 +143,19 @@ impl LowlightView {
         if above {
             open_roof(scene, eye);
         }
+        if let Some(nest) = &mut self.nest {
+            nest.show(world, eye, seconds, scene);
+        }
         self.show_people(session, now, seconds, eye, scene, &mut ears, &ground);
         self.show_buildings(session, now, seconds, eye, scene, &mut ears);
         self.hear_news(session, eye, &mut ears, space.as_deref());
+        if self.ending.runs() {
+            self.before.hurt = 0.0;
+        }
+        if let Some(kit) = &self.kit {
+            let mut hear = |name: &str, at, loud| ears.play(name, at, loud);
+            self.ending.show(kit, seconds, eye, &mut self.effects, scene, &mut hear);
+        }
         self.show_projectiles(session, now, eye, scene);
         self.show_self(session, seconds, eye, scene, &mut ears);
         if above {
@@ -582,7 +592,7 @@ impl LowlightView {
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }
         before.health = health.now + health.armour;
-        if !self.begun || self.photo.is_some() {
+        if !self.begun || self.photo.is_some() || self.ending.runs() {
             // The title is seen from somewhere else.
             return;
         }

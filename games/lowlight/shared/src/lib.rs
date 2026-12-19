@@ -117,6 +117,14 @@ component! {
         studied: f32 = 0.0,
     }
 
+    /// An overseer has sent this player somewhere. Only they know.
+    pub struct Sent: owner {
+        to: DVec3 = DVec3::ZERO,
+        /// The tick when it does not count any more.
+        until: u32 = 0,
+        spare: u32 = 0,
+    }
+
     pub struct Match: nearby {
         /// One of [`stage`].
         stage: u32 = 0,
@@ -128,6 +136,8 @@ component! {
         /// The tick from which on everything that was built gets weaker and weaker, so that a match ends.
         wears_from: u32 = 0,
         spare: u32 = 0,
+        /// Where the last core or heart fell.
+        at: DVec3 = DVec3::ZERO,
     }
 
     /// Announced: somebody or something is gone.
@@ -186,6 +196,8 @@ pub mod order {
     pub const STUDY: u32 = 500;
     /// Do not hear the calls of `target` any more, or hear them again.
     pub const MUTE: u32 = 4;
+    /// One of the own side, `target`, to a point.
+    pub const SEND: u32 = 5;
 }
 
 pub mod note {
@@ -231,6 +243,7 @@ impl Game for Lowlight {
         world.register::<InRoom>();
         world.register::<Team>();
         world.register::<Match>();
+        world.register::<Sent>();
         world.register::<Fell>();
         world.register::<Note>();
         das_calls::register(world);

@@ -20,10 +20,13 @@ care, and against what players know from Natural Selection 2, Dead Space and Doo
 1. **The station becomes a place.** Wall panels with depth in place of the grid, several kinds for each room. A landmark
    and a colour for each room. Signs over the ways. Lamps in pools with dark between them, since the game is about light. **Done 2026-12-18**: `client/art/walls.py`, `marks.py` and `cave.py`.
 2. **The first minute.** A title over a view of the station, the choice of side, everybody starts with their eyes on the way
-   out, and the goal is a place that one can see.
-3. **Weapons and hands.** Finer forms, a screen with the rounds on it, sights to look through.
-4. **The match.** Research, squads, wells with names on the screen, what a side has not seen stays unknown.
-5. **The brood.** New sculpts with their own outlines. The nest spreads over floors and walls.
+   out, and the goal is a place that one can see. **Done 2026-12-18**: `next.rs` always says one thing to do, and where.
+3. **Weapons and hands.** Finer forms, a screen with the rounds on it, sights to look through. The rifle is **done
+   2026-12-18**: `client/art/rifle.py`, and so is the shotgun. The launcher still looks older.
+4. **The match.** Research and squads are **done 2026-12-18**: `studies.rs` and `order::SEND`. The overseer sees
+   every well by name and whose it is. Everybody sees the last core or heart break apart: `ending.rs`.
+5. **The brood.** The nest spreads over floors and walls: **done 2026-12-18**, `client/art/growth.py` and `nest.rs`. The
+   three creatures from Blender have outlines that one can tell apart, looked at next to each other.
 6. **Fairness and pace**, measured with many matches of bots after each change to the rules.
 
 A step is done when a picture from the real browser stands next to one of a polished game and I would not be ashamed of it.

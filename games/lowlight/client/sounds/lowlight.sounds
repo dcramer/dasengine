@@ -269,10 +269,34 @@ sound denied
 tone for 0.1 loud 0.22 fade 26 from 200 shape square low 900
 tone at 0.11 for 0.14 loud 0.22 fade 22 from 160 shape square low 900
 
+# A horn on the station's old loudspeakers: twice, low, with the hall behind it.
 sound alarm
-says Alarm
-tone for 0.3 loud 0.28 rise 0.01 fade 4 from 620 shape square low 1500
-tone at 0.32 for 0.36 loud 0.28 rise 0.01 fade 4 from 470 shape square low 1500
+says Alarm at the core
+tone for 0.62 loud 0.26 rise 0.05 fade 2 from 233 to 220 shape saw low 1300 500 drive 2
+tone for 0.62 loud 0.16 rise 0.05 fade 2 from 349 to 330 shape saw low 1500 600 drive 2
+tone at 0.78 for 0.95 loud 0.26 rise 0.05 fade 2 from 233 to 208 shape saw low 1300 380 drive 2
+tone at 0.78 for 0.95 loud 0.16 rise 0.05 fade 2 from 349 to 311 shape saw low 1500 420 drive 2
+struck at 0.76 for 0.5 loud 0.10 stuff sheet size 0.6 hard 0.4
+
+# The nest itself cries out.
+sound alarm_brood
+says The heart cries out
+voice for 1.5 loud 0.55 rise 0.12 fade 1.8 from 118 to 66 size 2.8 mouth 0.7 0.3 rough 0.7 wobble 9 0.05
+voice at 0.12 for 1.4 loud 0.30 rise 0.16 fade 1.8 from 177 to 98 size 2.0 mouth 0.9 0.4 rough 0.8 wobble 12 0.06
+struck for 0.5 loud 0.42 stuff flesh size 0.9 hard 0.25
+struck at 0.42 for 0.5 loud 0.34 stuff flesh size 0.9 hard 0.25
+
+sound learned
+tone for 0.5 loud 0.16 rise 0.01 fade 7 from 392 shape triangle
+tone at 0.11 for 0.5 loud 0.16 rise 0.01 fade 7 from 587 shape triangle
+tone at 0.22 for 1.1 loud 0.18 rise 0.01 fade 3.5 from 784 shape triangle
+
+# The overseer wants something. A click of the radio before it.
+sound ordered
+struck for 0.05 loud 0.16 stuff plastic size 0.04 hard 0.9
+tone at 0.05 for 0.10 loud 0.20 fade 18 from 880 shape square low 2200
+tone at 0.17 for 0.10 loud 0.20 fade 18 from 880 shape square low 2200
+tone at 0.29 for 0.24 loud 0.20 fade 10 from 1175 shape square low 2400
 
 sound won
 tone for 0.5 loud 0.26 rise 0.02 fade 4 from 392 shape triangle

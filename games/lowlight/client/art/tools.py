@@ -95,14 +95,25 @@ with asset("shotgun", triangles=15000):
         for side in SIDES:
             sunk(body, [(side * 0.029, y, z) for y, z in ((0.034, 0.060), (0.034, -0.226), (0.094, -0.226), (0.092, 0.052))], side, 0.0056)
             groove([(side * 0.029, 0.052, 0.080), (side * 0.029, 0.052, -0.250)], (side, 0, 0), on=body, wide=0.0014, deep=0.0012)
-        words("BREACH 12", at=(-0.029, 0.075, -0.080), facing=(-1, 0, 0), on=body, high=0.013)
         tube(0.0062, 0.006, at=(-0.0300, 0.036, 0.004), along="X", round=0.001, sides=20, stuff=RED)
-        # Spare rounds on the right side.
-        box((0.007, 0.030, 0.104), at=(0.0320, 0.040, -0.030), round=0.002, stuff=BLACK)
-        for i in range(5):
-            at = Vector((0.0435, 0.037, 0.008 - i * 0.0205))
-            tube(0.0088, 0.046, at=at + Vector((0, 0.004, 0)), sides=24, round=0.0016, stuff=RED)
-            tube(0.0096, 0.012, at=at + Vector((0, -0.020, 0)), sides=24, round=0.001, stuff=BRASS)
+        # Pale covers over the dark body, cut at a slant like the rifle's.
+        for side in SIDES:
+            rear = plate([(0.076, 0.062), (0.076, 0.094), (0.058, 0.106), (-0.050 if side < 0 else -0.040, 0.106), (-0.074 if side < 0 else -0.040, 0.062)], 0.0080, at=(side * 0.0310, 0, 0), along="X", round=0.0020, steps=3, stuff=PALE)
+            sunk(rear, [(side * 0.0350, 0.069, 0.068), (side * 0.0350, 0.099, 0.052)], side, 0.0046)
+            fore = plate([(-0.092 if side < 0 else -0.156, 0.062), (-0.068 if side < 0 else -0.156, 0.106), (-0.226, 0.106), (-0.244, 0.092), (-0.244, 0.062)], 0.0080, at=(side * 0.0310, 0, 0), along="X", round=0.0020, steps=3, stuff=PALE)
+            sunk(fore, [(side * 0.0350, 0.069, -0.234), (side * 0.0350, 0.099, -0.214)], side, 0.0046)
+            for k in range(3):
+                cut(fore, box((0.02, 0.0050, 0.028), at=(side * 0.034, 0.0760 + k * 0.0090, -0.190), round=0), round=0.0008, steps=1)
+            if side < 0:
+                words("BREACH 12", at=(-0.0350, 0.0880, 0.010), facing=(-1, 0, 0), on=rear, high=0.0100, color=(0.03, 0.03, 0.03))
+        # Spare rounds on the left, where whoever holds it sees them.
+        rail = box((0.007, 0.024, 0.132), at=(-0.0320, 0.040, -0.040), round=0.002, stuff=BLACK)
+        for i in range(6):
+            at = Vector((-0.0440, 0.040, 0.013 - i * 0.0212))
+            tube(0.0086, 0.044, at=at + Vector((0, 0.006, 0)), sides=28, round=0.0018, stuff=RED)
+            tube(0.0095, 0.013, at=at + Vector((0, 0.0320, 0)), sides=28, round=0.0012, stuff=BRASS)
+            tube(0.0036, 0.0016, at=at + Vector((0, 0.0386, 0)), sides=16, stuff=STEEL)
+            tube(0.0100, 0.0055, at=at + Vector((0, 0.004, 0)), hole=0.0086, sides=28, round=0.0008, stuff=GRIP)
         trigger(0.022, -0.082, -0.010, 0.0040)
         box((0.020, 0.008, 0.250), at=(0, 0.1130, -0.075), round=0.0012, stuff=BLACK)
         for i in range(14):
@@ -123,20 +134,26 @@ with asset("shotgun", triangles=15000):
         for i in range(2):
             for turn in (45, 135):
                 cut(brake, box((0.08, 0.0090, 0.0090), at=(0, 0.090, -0.645 - i * 0.0190), turn=(0, 0, turn), round=0.002), round=0.0006, steps=1)
-        box((0.0050, 0.016, 0.012), at=(0, 0.119, -0.575), round=0.0014, stuff=BLACK)
-        ball((0.0040, 0.0040, 0.0020), at=(0, 0.1240, -0.5682), sides=12, stuff=AMBER)
+        box((0.0040, 0.026, 0.012), at=(0, 0.121, -0.575), round=0.0014, stuff=BLACK)
+        ball((0.0034, 0.0034, 0.0020), at=(0, 0.1330, -0.5682), sides=12, stuff=AMBER)
     with skin("back"), bone("gun"):
         handle(0.028, 0.046, 0.100, 0.038, ribs=10)
-        stock = plate([(0.082, 0.092), (0.250, 0.086), (0.252, -0.046), (0.232, -0.050), (0.180, 0.006), (0.110, 0.030), (0.082, 0.034)], 0.044, along="X", round=0.0090, steps=4, stuff=SAND)
-        cut(stock, plate([(0.142, 0.046), (0.226, 0.044), (0.226, -0.010), (0.192, 0.018)], 0.1, along="X", round=0.005, steps=3))
-        for side in SIDES:
-            sunk(stock, [(side * 0.022, 0.066, z) for z in (0.106, 0.236)], side, 0.0060)
-        end = plate([(0.250, 0.090), (0.274, 0.085), (0.280, 0.020), (0.274, -0.046), (0.250, -0.052)], 0.047, along="X", round=0.0070, steps=3, stuff=GRIP)
-        for i in range(11):
-            box((0.038, 0.0036, 0.004), at=(0, -0.036 + i * 0.0110, 0.2775), round=0.0010, steps=1, stuff=GRIP, on=end)
+        # An open stock: two tubes, a brace between them and a narrow end, so that the eye looks past it.
+        root = plate([(0.080, 0.036), (0.080, 0.092), (0.096, 0.090), (0.106, 0.080), (0.106, 0.044), (0.096, 0.036)], 0.034, along="X", round=0.0040, steps=3, stuff=BODY)
+        tube(0.0080, 0.170, at=(0, 0.074, 0.180), along="Z", sides=28, round=0.0010, stuff=STEEL)
+        hose([(0, 0.046, 0.100), (0, 0.040, 0.150), (0, 0.008, 0.215), (0, -0.004, 0.262)], 0.0066, sides=24, stuff=BLACK)
+        brace = plate([(0.164, 0.080), (0.186, 0.080), (0.190, 0.030), (0.178, 0.022), (0.168, 0.034)], 0.016, along="X", round=0.0030, steps=3, stuff=BODY)
+        sunk(brace, [(-0.008, 0.074, 0.175)], -1, 0.0044)
+        box((0.022, 0.018, 0.060), at=(0, 0.0855, 0.196), round=0.0050, steps=3, stuff=GRIP)
+        end = plate([(0.252, 0.088), (0.268, 0.084), (0.274, 0.030), (0.268, -0.018), (0.252, -0.022)], 0.030, along="X", round=0.0060, steps=3, stuff=GRIP)
+        for i in range(8):
+            box((0.024, 0.0036, 0.004), at=(0, -0.006 + i * 0.0110, 0.2715), round=0.0010, steps=1, stuff=GRIP, on=end)
+        # A ring to aim through, and its foot.
+        ring(0.0115, 0.0019, at=(0, 0.1350, 0.030), turn=(90, 0, 0), stuff=BLACK)
+        box((0.012, 0.012, 0.012), at=(0, 0.1195, 0.030), round=0.0016, stuff=BLACK)
         box((0.0045, 0.0100, 0.050), at=(0.0300, 0.1015, -0.050), round=0.0012, stuff=AMBER)
     with skin("front"), bone("bolt"):
-        pump = plate([(-0.030, 0.034), (-0.022, 0.020), (0.022, 0.020), (0.030, 0.034), (0.030, 0.058), (0.022, 0.070), (-0.022, 0.070), (-0.030, 0.058)], 0.155, at=(0, 0, -0.400), round=0.0050, steps=3, stuff=SAND)
+        pump = plate([(-0.030, 0.034), (-0.022, 0.020), (0.022, 0.020), (0.030, 0.034), (0.030, 0.058), (0.022, 0.070), (-0.022, 0.070), (-0.030, 0.058)], 0.155, at=(0, 0, -0.400), round=0.0050, steps=3, stuff=GRIP)
         for i in range(7):
             for side in SIDES:
                 cut(pump, box((0.010, 0.036, 0.0075), at=(side * 0.0320, 0.045, -0.346 - i * 0.0180), round=0), round=0.0022, steps=2)
@@ -151,9 +168,13 @@ with asset("launcher", triangles=15000):
         body = plate([(0.098, 0.040), (0.098, 0.098), (0.080, 0.112), (-0.080, 0.112), (-0.094, 0.104), (-0.094, 0.034), (-0.080, 0.026), (0.080, 0.026)], 0.058, along="X", round=0.0065, steps=3, stuff=OLIVE)
         for side in SIDES:
             cut(body, box((0.006, 0.030, 0.100), at=(side * 0.030, 0.076, 0.010), round=0.003), round=0.0014)
-            sunk(body, [(side * 0.029, y, z) for y in (0.040, 0.100) for z in (-0.078, 0.082)], side, 0.0058)
+            sunk(body, [(side * 0.029, 0.100, z) for z in (-0.078, 0.082)], side, 0.0058)
             box((0.0040, 0.0100, 0.070), at=(side * 0.0285, 0.076, 0.010), round=0.0012, stuff=RED)
-        words("40 MM", at=(-0.029, 0.050, -0.030), facing=(-1, 0, 0), on=body, high=0.012)
+        for side in SIDES:
+            cover = plate([(0.092, 0.034), (0.092, 0.056), (-0.050, 0.056), (-0.072, 0.034)], 0.0070, at=(side * 0.0305, 0, 0), along="X", round=0.0020, steps=3, stuff=PALE)
+            sunk(cover, [(side * 0.0340, 0.045, z) for z in (0.082, -0.046)], side, 0.0044)
+            if side < 0:
+                words("40 MM", at=(-0.0340, 0.0450, 0.022), facing=(-1, 0, 0), on=cover, high=0.0095, color=(0.03, 0.03, 0.03))
         trigger(0.027, -0.076, -0.010, 0.0040)
         # Bars above and below the drum hold the front.
         box((0.030, 0.016, 0.200), at=(0, 0.1310, -0.185), round=0.0040, steps=3, stuff=OLIVE)
@@ -183,12 +204,17 @@ with asset("launcher", triangles=15000):
         for i in range(11):
             box((0.038, 0.0036, 0.004), at=(0, -0.030 + i * 0.0115, 0.2885), round=0.0010, steps=1, stuff=GRIP, on=end)
     with skin("back"), bone("bolt"):
-        # The sight with its lens, on top.
-        sight = plate([(-0.055, 0.112), (0.018, 0.112), (0.018, 0.158), (0.010, 0.170), (-0.048, 0.170), (-0.055, 0.160)], 0.030, along="X", round=0.0034, steps=3, stuff=BLACK)
-        cut(sight, box((0.018, 0.022, 0.03), at=(0, 0.150, 0.016), round=0.002), round=0.001)
-        box((0.0185, 0.0225, 0.003), at=(0, 0.150, 0.0055), round=0.0006, stuff=AMBER)
-        tube(0.0085, 0.010, at=(0, 0.152, -0.056), along="Z", round=0.001, sides=28, stuff=glass())
-        tube(0.0060, 0.010, at=(0.0180, 0.140, -0.020), along="X", round=0.001, sides=20, stuff=STEEL)
+        # An open frame to look through, with a lens in front and marks for near and far.
+        foot = plate([(-0.050, 0.110), (0.016, 0.110), (0.012, 0.128), (-0.046, 0.128)], 0.026, along="X", round=0.0024, steps=3, stuff=BLACK)
+        hood = plate([(-0.0250, 0.0), (0.0250, 0.0), (0.0250, 0.038), (0.0180, 0.046), (-0.0180, 0.046), (-0.0250, 0.038)], 0.050, at=(0, 0.1265, -0.018), round=0.0026, steps=3, stuff=BODY)
+        cut(hood, plate([(-0.0205, 0.0045), (0.0205, 0.0045), (0.0205, 0.0360), (0.0155, 0.0415), (-0.0155, 0.0415), (-0.0205, 0.0360)], 0.1, at=(0, 0.1265, -0.018), round=0.002), round=0.0010)
+        for side in SIDES:
+            sunk(hood, [(side * 0.025, 0.149, z) for z in (-0.036, 0.000)], side, 0.0040)
+        box((0.0300, 0.0040, 0.030), at=(0, 0.1735, -0.018), round=0.0014, stuff=PALE)
+        for y, wide in ((0.150, 0.0100), (0.1425, 0.0066), (0.1365, 0.0040)):
+            box((wide, 0.0009, 0.0009), at=(0, y, -0.036), round=0, stuff=AMBER)
+        box((0.0009, 0.0080, 0.0009), at=(0, 0.1545, -0.036), round=0, stuff=AMBER)
+        tube(0.0060, 0.010, at=(0.0180, 0.122, -0.020), along="X", round=0.001, sides=20, stuff=STEEL)
     with skin("drum"), bone("clip"):
         # A drum of six, with a shell in each chamber.
         drum = tube(0.0770, 0.165, at=(0, 0.045, -0.187), along="Z", sides=64, round=0.0050, steps=3, stuff=BLACK)

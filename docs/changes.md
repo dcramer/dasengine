@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-18
 
+- Rough mirrors, such as wet floors and ice, cost far less, because their rays are followed at half size. A mirror with a roughness under 0.10 is as sharp as before. Nothing to do.
+- `cargo das import` and `cargo das art` put four skins on one picture where nothing is lost by it, so more models fit. Packs that exist stay as they are until you make them again. For more room, give small things a lower `pixels=`.
 - People can look along their weapon. `das_combat::Trigger` has `aim`, `das_combat::Arms` has `aims` in place of `spare_a`, `das_combat::Fired` has `aimed`, and `aimed` in `das_combat::Weapon` is the part of the spread that is left then. Without them nothing changes. Code that names every field of a `Trigger` or a `Weapon` writes `aim: false` and `aimed: 1.0`.
 - Whoever lands somewhere new no longer waits a second for the birds and the sounds of nature: `Flocks::show` and `Surroundings::listen` look at a little in each picture. If you have your own birds, answer with `shell.field().ground_at(at)`, which is new, and not with `first_surface`: it is a hundred times faster where nobody has been.
 - What arrives while people play, such as new ground and finer models, is taken in only as fast as each picture leaves time for. For that `das_client::browser::Helpers::deliver` takes an allowance, and `das_client::browser::take_one` is now `take_some`. `das_client::play` calls both. Nothing to do, unless you wrote your own.

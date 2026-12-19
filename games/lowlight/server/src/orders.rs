@@ -9,13 +9,15 @@ use das_net::announce_to;
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Note, Order, PHRASES, Player, Team, enemy, kinds, note, order, side_of,
+    BROOD, Building, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order, side_of,
 };
 
 /// How close to a core or a heart its overseer must stand to take the seat.
 const SEAT: f32 = 7.0;
 /// How close to a supply or a core someone must stand to buy.
 const SHOP: f32 = 7.0;
+/// Whoever was sent somewhere goes there for so many ticks, or until they are sent somewhere else.
+const SENT: u32 = 3600;
 /// An overseer's call holds for this many ticks.
 pub const CALL: u32 = 60 * 25;
 
@@ -67,6 +69,14 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             let mut team = world.get_mut::<Team>(entity)?;
             (team.rally, team.calls_until) = (wanted.point, until);
             Some(note::DONE)
+        }
+        order::SEND if player.oversees => {
+            let theirs = world.has::<Player>(wanted.target) && side_of(world, wanted.target) == side;
+            if theirs && wanted.point.is_finite() {
+                let until = world.tick + SENT;
+                world.insert(wanted.target, Sent { to: wanted.point, until, spare: 0 });
+            }
+            None
         }
         order::SWITCH => {
             people::switch(world, who, enemy(side));

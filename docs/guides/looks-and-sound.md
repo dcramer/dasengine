@@ -32,6 +32,7 @@ the player or around a corner. The rougher it is, the softer that gets. `cargo d
 - **The player's own body** is not drawn before their eyes, but it should be in mirrors and in shadows. Give it to the scene with
   `hidden: true` on the `Body`, as `games/gallery/client/src/lib.rs` does. With a lamp in their hand, add `casts: false`, or the
   body stands in its light.
+- Mirrors rougher than 0.10 are followed at half size, and smoothed over their neighbours and the pictures before. So a floor or ice costs a quarter of what a clear mirror does.
 - Rays use a coarser level of a model, with about 3,000 triangles. `Renderer::mirror_as` picks another for your own meshes.
 - Trees and other copies are not in there, and nothing that is further than 90 m from the mirror.
 

@@ -9,12 +9,12 @@ use das_math::{DVec3, Vec3, tan};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Team, WARDENS, Well, kinds, map,
-    note, order, side_of, stage,
+    BROOD, Building, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team, WARDENS, Well, kinds,
+    map, note, order, side_of, stage,
     studies::{self, Study},
 };
 
-const TICKS: u32 = 60;
+pub const TICKS: u32 = 60;
 
 /// Something that can be bought.
 pub struct Offer {
@@ -83,9 +83,16 @@ pub struct Screen {
     /// Where the last blows came from, in the station.
     blows: Vec<(DVec3, f32)>,
     match_number: u32,
-    stage: u32,
     ended: bool,
     begun: f32,
+    /// What to do next.
+    next: crate::next::Next,
+    /// Told to the player alone, wherever they are. Played with the next picture.
+    sounds: Vec<&'static str>,
+    /// The alarm for a home does not come again before this many seconds.
+    warned: f32,
+    /// Until when the last order and the last call hold.
+    ordered: (u32, u32),
     calls: Board,
     /// Who called last, if it was somebody else.
     caller: Entity,
@@ -147,6 +154,7 @@ impl Screen {
         if note.what == note::LEARNED {
             let study = studies::study(note.about - order::STUDY);
             self.learned = study.map(|study| (study, 6.0));
+            self.sounds.push("learned");
             return;
         }
         let words = match (note.what, note.about) {
@@ -170,6 +178,11 @@ impl Screen {
             _ => "",
         };
         self.note = (words.to_owned(), 3.0);
+    }
+
+    /// An overseer has sent so many people somewhere.
+    pub fn sent(&mut self, count: usize) {
+        self.note = (if count == 1 { "Sent" } else { "They are sent there" }.to_owned(), 2.0);
     }
 
     pub fn struck(&mut self, _eye: &Spot, from: DVec3) {
@@ -224,6 +237,8 @@ impl LowlightView {
             "menu",
             if self.photo.is_some() {
                 "photo"
+            } else if self.ending.runs() {
+                "ending"
             } else if self.begun {
                 ""
             } else {
@@ -231,13 +246,13 @@ impl LowlightView {
             },
         );
         page.show("paused", !player.oversees && !busy && !self.locked);
-        page.show("board-open", self.board || self.screen.ended);
+        page.show("board-open", self.board || (self.screen.ended && !self.ending.runs()));
         self.show_body(world, me, page);
         self.show_team(world, me, &player, side, page);
         self.show_match(world, side, seconds, page);
         self.show_map(session, side, page);
         self.show_target(world, me, eye, page);
-        self.show_marks(world, side, eye, seconds, page);
+        self.show_marks(world, session.me, side, eye, seconds, page);
         self.show_calls(world, me, seconds, page);
         if self.board || self.screen.ended {
             show_board(world, me, page);
@@ -410,11 +425,11 @@ impl LowlightView {
         }
         screen.begun += seconds;
         let over = now.stage == stage::OVER;
-        if over && screen.stage != stage::OVER {
+        if over && !screen.ended && self.ending.is_told() {
             page.play(if now.winner == side { "won" } else { "lost" }, das_client::Heard::default());
         }
-        (screen.stage, screen.ended) = (now.stage, over);
-        page.show("ended", over);
+        screen.ended = over && self.ending.is_told();
+        page.show("ended", over && self.ending.is_told());
         page.set(
             "winner",
             if now.winner == WARDENS { "The wardens hold the station" } else { "The brood has the station" },
@@ -423,6 +438,7 @@ impl LowlightView {
         let time = world.tick.saturating_sub(now.since) / TICKS;
         page.set("time", format!("{}:{:02}", time / 60, time % 60));
         page.show("goal", screen.begun < 14.0 && !over);
+        page.show("next", !over && screen.next.step.is_some());
         let worn = world.tick.saturating_sub(now.wears_from) / TICKS;
         page.show("wears", !over && now.wears_from > 0 && (1..12).contains(&worn));
     }
@@ -525,8 +541,16 @@ impl LowlightView {
     }
 
     /// Things in the world that are pointed out on the picture.
-    fn show_marks(&mut self, world: &World, side: u32, eye: &Spot, seconds: f32, page: &mut Page) {
-        let above = self.board || world.view::<&Player>().any(|_| false);
+    fn show_marks(
+        &mut self,
+        world: &World,
+        me: Entity,
+        side: u32,
+        eye: &Spot,
+        seconds: f32,
+        page: &mut Page,
+    ) {
+        let above = world.get_or_default::<Player>(me).oversees;
         let half = tan(crate::FIELD_OF_VIEW / 2.0);
         let place = |at: DVec3| {
             let way = eye.turn.inverse().turn((at - eye.at).narrow());
@@ -545,7 +569,43 @@ impl LowlightView {
         {
             let [x, y] = place(team.rally + DVec3::new(0.0, 1.2, 0.0));
             let far = team.rally.distance(eye.at);
-            points.push([x, y, "rally".to_owned(), format!("{far:.0} m"), String::new()]);
+            points.push([x, y, "rally".to_owned(), format!("{far:.0} m"), "Everyone here".to_owned()]);
+        }
+        let sent = world.view::<&Sent>().map(|(_, sent)| *sent).find(|sent| sent.until > world.tick);
+        if let Some(sent) = sent.filter(|sent| sent.to.distance(eye.at) > 4.0) {
+            let [x, y] = place(sent.to + DVec3::new(0.0, 1.2, 0.0));
+            let far = sent.to.distance(eye.at);
+            let words = "The overseer sends you here".to_owned();
+            points.push([x, y, "sent".to_owned(), format!("{far:.0} m"), words]);
+        }
+        let screen = &mut self.screen;
+        screen.next.think(world, me, side, seconds);
+        screen.warned = (screen.warned - seconds).max(0.0);
+        if screen.next.defends() && screen.warned == 0.0 {
+            screen.sounds.push(if side == WARDENS { "alarm" } else { "alarm_brood" });
+            screen.warned = 20.0;
+        }
+        let until = (sent.map_or(0, |sent| sent.until), team.map_or(0, |(_, team)| team.calls_until));
+        // Every new order counts anew, and an old one only runs out.
+        if (until.0 > screen.ordered.0 || until.1 > screen.ordered.1) && !above {
+            screen.sounds.push("ordered");
+        }
+        screen.ordered = until;
+        for name in screen.sounds.drain(..) {
+            page.play(name, das_client::Heard::default());
+        }
+        let next = self.screen.next.step.filter(|_| !above);
+        page.set("next-does", next.map_or("", |step| step.does));
+        page.set("next-room", next.map_or("", |step| map::room_name(step.room)));
+        if let Some(step) = next.filter(|step| step.at.distance(eye.at) > 6.0) {
+            let [x, y] = place(step.at + DVec3::new(0.0, 1.6, 0.0));
+            points.push([
+                x,
+                y,
+                "next".to_owned(),
+                format!("{:.0} m", step.at.distance(eye.at)),
+                String::new(),
+            ]);
         }
         for call in self.screen.calls.shown(&PHRASES, self.screen.clock) {
             if call.said.place != eye.place {
@@ -556,6 +616,25 @@ impl LowlightView {
             points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), call.phrase.says.clone()]);
         }
         page.list("pins", points);
+        let percent = |at: f32| format!("{:.2}%", (at * 0.5 + 0.5) * 100.0);
+        let rings = self.picked.iter().filter_map(|who| {
+            let (x, y) = self.on_map(eye, world.get::<Spot>(*who)?.at)?;
+            Some([percent(x), percent(-y)])
+        });
+        page.list("picked", rings.collect::<Vec<_>>());
+        let wells = world.view::<(&Well, &Spot)>().filter(|_| above).filter_map(|(_, (well, spot))| {
+            let (x, y) = self.on_map(eye, spot.at)?;
+            let holds = crate::next::holds(world, side, spot.at).to_owned();
+            Some([percent(x), percent(-y), holds, map::room_name(well.room).to_owned()])
+        });
+        page.list("wells-named", wells.collect::<Vec<_>>());
+        let from = self.drawn_from.unwrap_or(self.pointer);
+        let to = self.pointer;
+        page.show("draws", self.drawn_from.is_some());
+        page.set("box-left", percent(from.0.min(to.0)));
+        page.set("box-top", percent(-from.1.max(to.1)));
+        page.set("box-wide", format!("{:.2}%", (from.0 - to.0).abs() * 50.0));
+        page.set("box-high", format!("{:.2}%", (from.1 - to.1).abs() * 50.0));
         for blow in &mut self.screen.blows {
             blow.1 -= seconds * 1.1;
         }

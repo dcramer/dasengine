@@ -23,13 +23,17 @@ fn png(color: [u8; 3]) -> Vec<u8> {
 
 /// A flat square of 2 by 1 metres that faces +Z, as .glb. `node` is how it is placed, as glTF says it.
 fn square(node: &str, extra: &str) -> Vec<u8> {
+    square_in(node, extra, [200, 40, 30])
+}
+
+fn square_in(node: &str, extra: &str, color: [u8; 3]) -> Vec<u8> {
     let mut numbers: Vec<u8> = Vec::new();
     let mut put = |list: &[f32]| list.iter().for_each(|v| numbers.extend(v.to_le_bytes()));
     put(&[-1.0, -0.5, 0.0, 1.0, -0.5, 0.0, 1.0, 0.5, 0.0, -1.0, 0.5, 0.0]);
     put(&[0.0, 0.0, 1.0].repeat(4));
     put(&[0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
     [0_u16, 1, 2, 0, 2, 3].iter().for_each(|i| numbers.extend(i.to_le_bytes()));
-    let picture = png([200, 40, 30]);
+    let picture = png(color);
     let start = numbers.len();
     numbers.extend(&picture);
     let whole = numbers.len();
@@ -406,6 +410,46 @@ fn leaves_get_holes_and_a_back_and_signs_glow() {
     let rock = 120 + das_model::material::ROCK as u8;
     assert_eq!((skins(&stone), look(&stone)), (1, (2, rock, 0, false)), "rock lies on it from close by");
     assert_eq!((skins(&strap), look(&strap)), (1, (2, 252, 0, false)), "both materials share one skin");
+}
+
+/// Four small squares, each in its own colour, wear one skin, and each still has its own colour from near and far.
+#[test]
+fn small_skins_share_one_picture() {
+    let folder = folder("share");
+    let colors = [[200, 40, 30], [30, 180, 60], [40, 60, 220], [230, 210, 40], [90, 20, 130]];
+    let out = folder.join("out.pack").to_str().unwrap().to_owned();
+    let mut words = vec![out.clone(), "pixels=100".to_owned()];
+    for (i, color) in colors.iter().enumerate() {
+        let path = folder.join(format!("s{i}.glb"));
+        fs::write(&path, square_in(r#""name":"a""#, "", *color)).unwrap();
+        words.push(path.to_str().unwrap().to_owned());
+    }
+    import(&words).unwrap();
+    let parts = read_pack(&out);
+    let Part::Contents(contents) = &parts[0] else { panic!("no contents") };
+    assert_eq!(contents.skins.len(), 2, "{:?}", contents.skins);
+    for part in &parts {
+        let Part::Level { shape, mesh, .. } = part else { continue };
+        let points = mesh.points.as_chunks::<POINT_BYTES>().0;
+        let skin = usize::from(points[0][31] - FIRST_SKIN);
+        let uv = |point: &[u8; POINT_BYTES], at: usize| {
+            f32::from(i16::from_le_bytes([point[at], point[at + 1]])) / 32767.0 * das_asset::UV_REACH
+        };
+        let middle = |at: usize| points.iter().map(|point| uv(point, at)).sum::<f32>() / points.len() as f32;
+        let (u, v) = (middle(20), middle(22));
+        for part in &parts {
+            let Part::Skin { skin: number, sizes } = part else { continue };
+            // The last size is one packed block for all four, and that cannot hold four colours exactly.
+            for (size, all) in sizes.iter().filter(|(size, _)| *number == skin && *size + 1 < SIZES) {
+                let wide = das_asset::SKIN >> size;
+                let (x, y) = ((u * wide as f32) as usize, (v * wide as f32) as usize);
+                let block = &all.color.as_chunks::<16>().0[y / 4 * (wide / 4) + x / 4];
+                let found = blocks::unpack_color(block)[y % 4 * 4 + x % 4];
+                let off = (0..3).map(|i| found[i].abs_diff(colors[*shape][i])).max().unwrap();
+                assert!(off < 12, "shape {shape}, size {size}: {found:?} is not {:?}", colors[*shape]);
+            }
+        }
+    }
 }
 
 #[test]

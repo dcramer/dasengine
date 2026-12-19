@@ -7,7 +7,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 ## The samples
 | Game | What it shows | Play it |
 |---|---|---|
-| **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, bots | `cargo das play lowlight` |
+| **Lowlight** | Shooter with a commander's view: wardens against a wall-climbing brood, buildings, resources, research, squads that an overseer sends, a nest that spreads, bots, and one thing to do next on the screen for whoever is new | `cargo das play lowlight` |
 | **Farreach** | A station with tanks, solar wings, a dish and lights, and a crane, lifts to ride and a wheel that all run. Asteroids with craters around it, and a large one that can be dug from every side and pushed. Build a ship, fly it to two planets, dig, fell trees, swim, weather, herds and flocks of flyers, saving | `cargo das play farreach` |
 | **Gallery** | A hall to look at things in: mirrors, metal from smooth to rough, lamps, every model made with Blender, hair that swings and an egg that gives way | `cargo das play gallery` |
 | **Valley** | Nature to look at and walk through: a meadow with grazing herds and a pack that hunts them, flocks of birds, a waterfall, a coast, a wood and mountains with snow, at every hour of the day. People see each other | `cargo das play valley` |
@@ -45,7 +45,7 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 - With 200 fighters in one hall in view, Lowlight holds 60 pictures a second in Chrome on an RTX 3080 Ti, but works them out at 75% to 87% of their full width at 1584 by 805. In a frozen battle a picture takes 12 to 14 ms on the card, 9 to 11 of them for surfaces and 0.2 for smoothing reflections. Bodies in rough mirrors are made of round parts there, which took 5 ms off. Another program used the card at times.
 - Metal that is half rough still sparkles a little in reflections of very bright things. What it mirrors is smoothed over its neighbours and up to 20 pictures, but the bumps of the metal itself are not.
 - When 40 people start at once over land that nobody walked before, finding their ways takes 7 ms of a typical tick for about a second and a half, and up to 41 ms in one tick. On known land it is next to nothing.
-- Lowlight is only balanced for bots: in 144 matches with 4 to 24 on each side, the wardens won 68, the brood 75, and one did not end within 25 minutes. Nobody knows yet how it is for people.
+- Lowlight is only balanced for bots: in 144 matches with 4 to 24 on each side, the wardens won 68, the brood 75, and one did not end within 25 minutes. Since research, squads and bots that go back to defend were added, 12 more ended 7 to 5 after 14 to 23 minutes. Nobody knows yet how it is for people.
 - If one of several servers goes back to an older copy of its world, ships that left it since then exist twice.
 - A kept world ends after 828 days, when its count of ticks is full. The server warns two months before.
 - A place that comes down does not stop for people under it. A game's rule has to, as in Rooms.
@@ -59,6 +59,6 @@ Updated 2026-12-17. This page says what exists, how it was checked, and what is 
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - One picture takes about 0.1 s some 5 seconds after the start of Lowlight, and one about 40 ms when its menu closes for the first time.
 - For about a second after somebody lands far away, a thin gap can show between two pieces of land.
-- Imported models have room for 160 skins of 1024 by 1024 at a time. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
+- Imported models have room for 188 skins of 1024 by 1024 at a time. When a pack is made, skins that are finer than its `pixels=` share one among four. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
 - Puddles jump at the few places on a planet where the axes under them change.
 - In Lowlight a picture takes 10 to 12 ms on an RTX 3080 Ti at full speed while one plays at 1584 by 805, 7 to 9 of them for surfaces (2026-12-18, three runs). Numbers of about 4 ms were from the view before one joins. It holds 60 pictures a second.

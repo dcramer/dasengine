@@ -11,7 +11,7 @@ use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
-    BROOD, Building, Lowlight, Match, Order, Player, Score, Team, WARDENS, kinds, map, order, stage,
+    BROOD, Building, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, kinds, map, order, stage,
 };
 use std::time::Instant;
 
@@ -158,6 +158,38 @@ fn a_side_learns_and_is_stronger() {
 }
 
 #[test]
+fn an_overseer_sends_some_of_their_own_and_nobody_else() {
+    let mut world = station(4);
+    (0..30).for_each(|_| step(&mut world));
+    let of = |world: &World, side: u32| {
+        let all = world.view::<(&Player, &Side, &Health)>().filter(move |(_, (_, s, _))| s.number == side);
+        all.map(|(who, _)| who).collect::<Vec<_>>()
+    };
+    let (ours, theirs) = (of(&world, WARDENS), of(&world, BROOD));
+    let to = DVec3::new(0.0, 0.0, 6.0);
+    let send = |world: &mut World, target: Entity| {
+        world.tell(Order { player: ours[0], order: order::SEND, target, point: to });
+        step(world);
+    };
+    send(&mut world, ours[1]);
+    assert!(!world.has::<Sent>(ours[1]), "only an overseer sends people");
+    world.get_mut::<Player>(ours[0]).unwrap().oversees = true;
+    send(&mut world, theirs[0]);
+    assert!(!world.has::<Sent>(theirs[0]), "nobody orders the enemy about");
+    send(&mut world, ours[1]);
+    let at = |world: &World, who: Entity| world.get::<Spot>(who).unwrap().at.distance(to);
+    let before = at(&world, ours[1]);
+    // It may have to fight on the way, but it goes.
+    let nearest = (0..1500)
+        .map(|_| {
+            step(&mut world);
+            at(&world, ours[1])
+        })
+        .fold(before, f64::min);
+    assert!(nearest < 8.0, "came to {nearest:.0} m, from {before:.0} m");
+}
+
+#[test]
 fn nobody_comes_back_inside_of_the_rock() {
     let mut world = station(4);
     (0..120).for_each(|_| step(&mut world));
@@ -208,7 +240,9 @@ fn a_match_comes_to_an_end_and_another_begins() {
     println!("{} win after {seconds} s", ["nobody", "wardens", "brood"][winner as usize]);
     assert!(winner != 0, "nobody won: {}", story(&world));
     let first = game(&world);
-    for _ in 0..60 * 20 {
+    // The pause with the scores, and a moment for the new cores to be counted.
+    let pause = world.view::<&lowlight_server::Settings>().next().unwrap().1.pause as u32;
+    for _ in 0..60 * (pause + 1) {
         step(&mut world);
     }
     let second = game(&world);

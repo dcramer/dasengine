@@ -116,8 +116,8 @@ Take the overseer's seat
   Platz des Aufsehers einnehmen
 Buy weapons
   Waffen kaufen
-Click to place. Right-click to call everyone there.
-  Klicken zum Bauen. Rechtsklick ruft alle dorthin.
+Draw a box around people and right-click to send them. With nobody picked, a right-click calls everyone.
+  Zieh einen Rahmen um Leute und schick sie mit einem Rechtsklick. Ist niemand gewählt, ruft der Rechtsklick alle.
 move, the wheel zooms,
   bewegt, das Rad zoomt,
 leaves the seat.
@@ -382,3 +382,27 @@ Quick blood
   Schnelles Blut
 All of the brood heals by itself, 3 health a second
   Die ganze Brut heilt von selbst, 3 Leben in der Sekunde
+Sent
+  Geschickt
+They are sent there
+  Sie sind auf dem Weg dorthin
+The overseer sends you here
+  Der Aufseher schickt dich hierher
+Defend the core
+  Verteidigt den Kern
+Defend the heart
+  Verteidigt das Herz
+Take the well
+  Nehmt die Quelle
+Build with the torch
+  Bau mit dem Brenner
+Destroy the heart
+  Zerstört das Herz
+Destroy the core
+  Zerstört den Kern
+Everyone here
+  Alle hierher
+Alarm at the core
+  Alarm am Kern
+The heart cries out
+  Das Herz schreit auf

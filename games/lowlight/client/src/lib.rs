@@ -1,10 +1,13 @@
 //! What Lowlight looks, sounds and feels like. Nothing here decides anything: the server does.
 
 mod effects;
+mod ending;
 mod figures;
 mod hands;
 mod hangings;
 mod kit;
+mod nest;
+mod next;
 mod rooms;
 mod screen;
 mod show;
@@ -17,7 +20,8 @@ use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
 use das_render::Scene;
 use lowlight_shared::{
-    BROOD, Input, Lowlight, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye, side_of,
+    BROOD, Input, Lowlight, Match, PHRASES, Player, View as MapView, button, kinds, order, overseer_eye,
+    side_of,
 };
 use std::collections::VecDeque;
 
@@ -66,6 +70,9 @@ const ACTIONS: &[Action] = &[
     Action { name: "scores", says: "Scores", keys: &["Tab", "PadView"] },
 ];
 
+/// An overseer can send this many people at once.
+const MOST_PICKED: usize = 40;
+
 pub struct LowlightView {
     kit: Option<kit::Kit>,
     figures: figures::Figures,
@@ -73,8 +80,10 @@ pub struct LowlightView {
     effects: effects::Effects,
     hangings: hangings::Hangings,
     rooms: Option<rooms::Rooms>,
+    nest: Option<nest::Nest>,
     around: das_ears::Ears,
     screen: screen::Screen,
+    ending: ending::Ending,
     /// Looked since the last tick. Shown at once, and part of the next input.
     left: f32,
     up: f32,
@@ -94,6 +103,9 @@ pub struct LowlightView {
     pub menu: Menu,
     /// The kind of building in the overseer's hand, or 0.
     placing: u32,
+    /// Where an overseer began to draw a box around people, and whom the last one held.
+    drawn_from: Option<(f32, f32)>,
+    picked: Vec<Entity>,
     lamp: bool,
     /// Metres that its light goes before it meets something, a little late.
     beam: f32,
@@ -118,7 +130,9 @@ impl Default for LowlightView {
             effects: effects::Effects::default(),
             hangings: hangings::Hangings::default(),
             rooms: None,
+            nest: None,
             around: das_ears::Ears::default(),
+            ending: ending::Ending::default(),
             screen: screen::Screen::default(),
             left: 0.0,
             up: 0.0,
@@ -134,6 +148,8 @@ impl Default for LowlightView {
             zoom: 0.0,
             menu: Menu::None,
             placing: 0,
+            drawn_from: None,
+            picked: Vec::new(),
             lamp: true,
             beam: 9.0,
             board: false,
@@ -215,6 +231,48 @@ impl LowlightView {
     }
 
     /// The point of the floor under the mouse.
+    /// Where an overseer sees something on the map, in the same numbers as the pointer.
+    pub(crate) fn on_map(&self, eye: &Spot, at: DVec3) -> Option<(f32, f32)> {
+        let half = tan(MAP_FIELD_OF_VIEW / 2.0);
+        let way = eye.turn.inverse().turn((at - eye.at).narrow());
+        (way.z < -0.1).then(|| (way.x / (-way.z * half * self.aspect), way.y / (-way.z * half)))
+    }
+
+    /// An overseer draws a box around people, or clicks on one.
+    fn pick(&mut self, controls: &Controls, world: &World, me: Entity) {
+        self.picked.retain(|who| world.has::<Health>(*who));
+        if controls.struck.contains("Mouse0") && self.placing == 0 {
+            self.drawn_from = Some(self.pointer);
+        }
+        let (Some(from), Some(eye)) = (self.drawn_from, self.last_eye) else { return };
+        if controls.is_down("Mouse0") {
+            return;
+        }
+        self.drawn_from = None;
+        let to = self.pointer;
+        let is_click = (from.0 - to.0).abs().max((from.1 - to.1).abs()) < 0.02;
+        let room = if is_click { 0.05 } else { 0.0 };
+        let inside = |at: f32, a: f32, b: f32| at > a.min(b) - room && at < a.max(b) + room;
+        let side = side_of(world, me);
+        let all = world.view::<(&Player, &Spot, &Health)>();
+        let mut found: Vec<(f32, Entity)> = all
+            .filter(|(who, _)| *who != me && side_of(world, *who) == side)
+            .filter_map(|(who, (_, spot, _))| {
+                let (x, y) = self.on_map(&eye, spot.at + DVec3::Y * 0.8)?;
+                let far = (x - to.0).abs() + (y - to.1).abs();
+                (inside(x, from.0, to.0) && inside(y, from.1, to.1)).then_some((far, who))
+            })
+            .collect();
+        found.sort_by(|a, b| a.0.total_cmp(&b.0));
+        found.truncate(if is_click { 1 } else { MOST_PICKED });
+        self.picked = found.into_iter().map(|(_, who)| who).collect();
+    }
+
+    /// Where the last picture was seen from. For tests.
+    pub fn last_seen_from(&self) -> Option<DVec3> {
+        self.last_eye.map(|eye| eye.at)
+    }
+
     fn pointed(&self, eye: &Spot) -> Option<DVec3> {
         let half = tan(MAP_FIELD_OF_VIEW / 2.0);
         let way = Vec3::new(self.pointer.0 * half * self.aspect, self.pointer.1 * half, -1.0);
@@ -233,6 +291,9 @@ impl LowlightView {
         }
         if !self.begun {
             return Some(title_eye(side_of(world, me), place, now));
+        }
+        if let Some(eye) = self.ending.eye(place) {
+            return Some(eye);
         }
         if oversees(world, me) {
             return Some(overseer_eye(&world.get_or_default::<MapView>(me), place));
@@ -273,6 +334,7 @@ impl View for LowlightView {
         self.kit = Some(kit::Kit::load(models)?);
         self.hangings = hangings::Hangings::load(models)?;
         self.rooms = Some(rooms::Rooms::load(models));
+        self.nest = Some(nest::Nest::load(models));
         page.load_clips("lowlight");
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
@@ -341,6 +403,7 @@ impl View for LowlightView {
         }
         if oversees(world, me) {
             self.zoom += controls.wheel;
+            self.pick(controls, world, me);
             if let Some(point) = self.last_eye.and_then(|eye| self.pointed(&eye)) {
                 if controls.struck.contains("Mouse0") && self.placing > 0 {
                     self.wishes.push_back(Wish {
@@ -352,6 +415,11 @@ impl View for LowlightView {
                 } else if controls.struck.contains("Mouse2") {
                     if self.placing > 0 {
                         self.placing = 0;
+                    } else if !self.picked.is_empty() {
+                        for target in &self.picked {
+                            self.wishes.push_back(Wish { order: order::SEND, point, target: *target });
+                        }
+                        self.screen.sent(self.picked.len());
                     } else {
                         self.wishes.push_back(Wish { order: order::RALLY, point, ..Wish::default() });
                     }
@@ -423,9 +491,12 @@ impl View for LowlightView {
     }
 
     fn show(&mut self, session: &Session<Lowlight>, now: f64, scene: &mut Scene, page: &mut Page) {
-        let Some(eye) = self.eye(session, now) else { return };
         let seconds = ((now - self.last) as f32).clamp(0.0, 0.1);
         self.last = now;
+        let world = &session.world;
+        let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+        self.ending.follow(&game, world.tick, seconds);
+        let Some(eye) = self.eye(session, now) else { return };
         self.show_world(session, now, seconds, &eye, scene, page);
         self.show_screen(session, seconds, &eye, page);
         let alive = session.world.has::<Health>(session.me);

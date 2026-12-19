@@ -34,7 +34,7 @@ component! {
         /// Seconds before someone who fell comes back.
         back_after: f32 = 7.0,
         /// Seconds between two matches.
-        pause: f32 = 14.0,
+        pause: f32 = 20.0,
         /// Makes everything about money this much quicker.
         pace: f32 = 1.0,
         /// Minutes until everything that was built gets weaker and weaker.
@@ -293,6 +293,9 @@ fn fall(world: &mut World, died: &Died) {
     };
     if side_of(world, by) == enemy(side) {
         people::reward(world, by, worth, building.is_none());
+    }
+    if building.is_some_and(|building| matches!(building.kind, kinds::CORE | kinds::HEART)) {
+        world.each::<&mut Match>(|_, mut game| game.at = spot.at);
     }
     if building.is_some() {
         builds::ruin(world, died.who);

@@ -98,3 +98,9 @@ fn cell_of(uv: vec2f, depth: f32) -> u32 {
     let xy = vec2u(clamp(uv, vec2f(0.0), vec2f(0.9999)) * vec2f(CELLS.xy));
     return (z * CELLS.y + xy.y) * CELLS.x + xy.x;
 }
+
+// Which of the four points under one of a half-size picture is asked this time.
+fn asked_of(half: vec2i, picture: f32) -> vec2i {
+    let turn = i32(picture);
+    return half * 2 + vec2i(turn & 1, (turn >> 1u) & 1);
+}

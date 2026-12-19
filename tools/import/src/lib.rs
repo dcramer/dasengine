@@ -10,6 +10,7 @@
 //!
 //! `pixels=700` says how many pixels for each metre the skins of those after it need. Sizes that are far above that are
 //! left out, which makes a file several times smaller. `pixels.arms=1500` is for one model, such as what is close to the eye.
+//! Such skins also share one picture among four, because a graphics card has room for few pictures.
 //!
 //! A file that ends in `.clips` is for recordings, from WAV, FLAC and OGG files:
 //!
@@ -23,6 +24,7 @@
 mod bones;
 mod clips;
 mod gltf;
+mod share;
 mod solid;
 
 use das_asset::{
@@ -182,6 +184,11 @@ pub fn import(words: &[String]) -> Result<(), String> {
             errors: made.iter().map(|(error, _)| *error).collect(),
         });
         levels.push(made.into_iter().map(|(_, mesh)| mesh).collect::<Vec<_>>());
+    }
+    let known = &mut share::Skins { contents: &mut contents, all: &mut skins, without: &mut without };
+    let saved = share::share(known, &mut levels);
+    if saved > 0 {
+        println!("{} skins, after {saved} found room beside others", contents.skins.len());
     }
     let mut parts = in_order(contents, &skins, &without, levels);
     // Bones before anything that hangs on them. Movements after the first look at everything.

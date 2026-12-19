@@ -10,8 +10,8 @@ use das_paths::{follow, go, look_at, stop};
 use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Team, WARDENS, Well, button, enemy, kinds, map,
-    order, side_of,
+    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button, enemy,
+    kinds, map, order, side_of,
 };
 
 use std::collections::BTreeMap;
@@ -204,6 +204,12 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
             }
         }
     }
+    if let Some(sent) = sent(world, who)
+        && sent.to != bot.errand
+    {
+        (bot.errand, bot.errand_until) = (sent.to, sent.until);
+        world.note(who, "errand", || "goes where the overseer sent it".to_owned());
+    }
     let arrived = bot.errand.distance(spot.at) < 3.0;
     if bot.errand_until <= tick || arrived && random.chance(0.05) {
         bot.errand = errand(world, who, side, spot.at, random);
@@ -230,8 +236,15 @@ fn pumped(world: &World) -> [bool; map::ROOMS.len() + 1] {
     rooms
 }
 
+fn sent(world: &World, who: Entity) -> Option<Sent> {
+    world.get::<Sent>(who).copied().filter(|sent| sent.until > world.tick)
+}
+
 /// Somewhere useful to be: where the overseer calls, or something of the enemy's.
 fn errand(world: &World, who: Entity, side: u32, at: DVec3, random: &mut Random) -> DVec3 {
+    if let Some(sent) = sent(world, who) {
+        return sent.to;
+    }
     let called = team(world, side).filter(|(_, team)| team.calls_until > world.tick);
     if let Some((_, team)) = called.filter(|_| random.chance(0.65)) {
         world.note(who, "errand", || "goes where the overseer calls".to_owned());
@@ -463,6 +476,29 @@ pub fn oversee(world: &mut World) {
     }
 }
 
+/// How many are sent back to a building in need, for how many ticks, and from how far away.
+const GUARDS: usize = 3;
+const GUARD_FOR: u32 = 900;
+const GUARDS_FROM: f64 = 45.0;
+
+fn send_guards(world: &mut World, side: u32) {
+    let hurt = world.view::<(&Building, &Side, &Spot, &Health)>().filter(|(_, (building, of, _, health))| {
+        of.number == side && building.done >= 1.0 && health.now < health.most * 0.8
+    });
+    let worst = hurt.min_by(|(_, (.., a)), (_, (.., b))| (a.now / a.most).total_cmp(&(b.now / b.most)));
+    let Some(at) = worst.map(|(_, (_, _, spot, _))| spot.at) else { return };
+    let all = world.view::<(&Bot, &Side, &Spot, &Health)>().filter(|(_, (_, of, ..))| of.number == side);
+    let mut near: Vec<_> = all.map(|(who, (_, _, spot, _))| (spot.at.distance(at), who)).collect();
+    near.retain(|(far, _)| *far < GUARDS_FROM);
+    near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    for (_, who) in near.into_iter().take(GUARDS) {
+        if sent(world, who).is_none() {
+            let until = world.tick + GUARD_FOR;
+            world.insert(who, Sent { to: at, until, spare: 0 });
+        }
+    }
+}
+
 fn command(world: &mut World, side: u32) {
     let Some((entity, ours)) = team(world, side) else { return };
     let mut random = Random::for_each_of(33, u64::from(world.tick), u64::from(side));
@@ -492,6 +528,8 @@ fn command(world: &mut World, side: u32) {
             return;
         }
     }
+    // A few of those who are near go back for whatever is being torn down.
+    send_guards(world, side);
     // Everyone to the next free well, or to the enemy's nearest if there is none.
     if ours.calls_until < world.tick + CALL / 2 {
         let theirs = buildings.iter().filter(|(_, _, s)| *s == enemy(side)).map(|(_, at, _)| *at);

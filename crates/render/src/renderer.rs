@@ -162,6 +162,7 @@ struct Pipelines {
     find_clouds: RenderPipeline,
     add_clouds: RenderPipeline,
     find_shade: RenderPipeline,
+    trace_mirrors: RenderPipeline,
     smooth_mirrors: RenderPipeline,
     add_mirrors: RenderPipeline,
     smooth_shade: RenderPipeline,
@@ -198,6 +199,8 @@ struct Layouts {
     add_clouds: BindGroupLayout,
     find_shade: BindGroupLayout,
     smooth_shade: BindGroupLayout,
+    trace_mirrors: BindGroupLayout,
+    trace_light: BindGroupLayout,
     smooth_mirrors: BindGroupLayout,
     add_mirrors: BindGroupLayout,
     steady: BindGroupLayout,
@@ -225,12 +228,16 @@ struct Targets {
     shade: [TextureView; 2],
     /// What is mirrored, and how much of it reaches the eye. Then the smooth ones, which take turns.
     mirrors: [TextureView; 2],
+    /// What rough ones show, at half size.
+    half_mirrors: TextureView,
+    trace_mirrors: BindGroup,
     smooth_mirrors: [TextureView; 2],
     smooth_mirrors_groups: [BindGroup; 2],
     add_mirrors_groups: [BindGroup; 2],
     glow: Vec<TextureView>,
     // For each of the two pictures that take turns.
     light_groups: [BindGroup; 2],
+    trace_light: [BindGroup; 2],
     move_specks: BindGroup,
     steady_groups: [BindGroup; 2],
     glow_groups: [BindGroup; 2],
@@ -541,6 +548,24 @@ impl Layouts {
             add_clouds: make("add clouds", paint, &[(2, Depth), (5, Picture), (6, Picture)]),
             find_shade: make("find shade", paint, &[(0, Depth), (1, Picture)]),
             smooth_shade: make("smooth shade", paint, &[(2, Picture)]),
+            trace_mirrors: make("trace mirrors", paint, &[(1, Picture)]),
+            // A shader may read 16 pictures, so this one goes without the shade.
+            trace_light: make(
+                "trace light",
+                paint,
+                &[
+                    (0, Read),
+                    (1, Read),
+                    (2, Depth),
+                    (3, DepthStack),
+                    (4, Compare),
+                    (5, Smooth),
+                    (7, Slot::Volume),
+                    (8, Picture),
+                    (9, Depth),
+                    (10, Read),
+                ],
+            ),
             smooth_mirrors: make(
                 "smooth mirrors",
                 paint,
@@ -552,6 +577,7 @@ impl Layouts {
                     (4, Picture),
                     (5, Picture),
                     (6, Smooth),
+                    (7, Picture),
                 ],
             ),
             add_mirrors: make("add mirrors", paint, &[(2, Picture), (3, Picture)]),
@@ -687,9 +713,16 @@ impl Pipelines {
         let looks = include_str!("shaders/rays_looks.wgsl");
         let mark_kinds = include_str!("shaders/mark_kinds.wgsl");
         let rays_marks = include_str!("shaders/rays_marks.wgsl");
+        let depth_read = include_str!("shaders/depth_read.wgsl");
+        let trace = include_str!("shaders/trace_mirrors.wgsl");
+        #[cfg(fault = "rough_mirrors_are_blind")]
+        let trace = &planted!(trace, "shaders/trace_mirrors.wgsl", "if (note.a >= 0.0)", "if (true)");
         let paints = match detail {
-            Detail::Quick => quick,
-            Detail::Full => [&paints[..], &[rays, looks, mark_kinds, rays_marks, rain_read, paint]].concat(),
+            Detail::Quick => [&quick[..], &[depth_read, trace]].concat(),
+            Detail::Full => {
+                [&paints[..], &[rays, looks, mark_kinds, rays_marks, rain_read, paint, depth_read, trace]]
+                    .concat()
+            }
         };
         let mark = include_str!("shaders/mark.wgsl");
         #[cfg(fault = "marks_hang_in_the_air")]
@@ -763,7 +796,7 @@ impl Pipelines {
         let mirrors = include_str!("shaders/mirrors.wgsl");
         #[cfg(fault = "rough_mirrors_forget")]
         let mirrors = &planted!(mirrors, "shaders/mirrors.wgsl", "1.0 / count)", "1.0)");
-        let mirrors = kit::shader(device, "mirrors.wgsl", &[common, mirrors]);
+        let mirrors = kit::shader(device, "mirrors.wgsl", &[common, depth_read, mirrors]);
 
         use wgpu::VertexFormat::{
             Float32x3, Float32x4, Snorm16x2, Snorm16x4, Uint8x4, Uint32, Uint32x2, Unorm8x4,
@@ -1056,6 +1089,20 @@ impl Pipelines {
             .make(device),
             find_shade: full("find_shade", &on.find_shade, PAIR, NO_BLEND),
             smooth_shade: full("smooth_shade", &on.smooth_shade, PAIR, NO_BLEND),
+            trace_mirrors: {
+                let groups = [&on.scene, &on.materials, &on.trace_light, &on.trace_mirrors];
+                let targets = [(LIGHT, NO_BLEND)];
+                let fragment = Some("trace_mirrors");
+                Paint {
+                    code: &paints,
+                    vertex: "cover",
+                    fragment,
+                    groups: &groups,
+                    targets: &targets,
+                    ..nothing
+                }
+                .make(device)
+            },
             smooth_mirrors: of_mirrors("smooth_mirrors", &on.smooth_mirrors, NO_BLEND),
             add_mirrors: of_mirrors("add_mirrors", &on.add_mirrors, added),
             steady: full("steady", &on.steady, LIGHT, NO_BLEND),
@@ -1400,6 +1447,8 @@ impl Targets {
         let steady = [flat("steady", LIGHT), flat("steady before", LIGHT)];
         let shade = [half("rough shade"), half("shade")];
         let mirrors = [flat("mirrors", LIGHT), flat("parts of mirrors", LIGHT)];
+        let half_mirrors =
+            Shape::flat(width.div_ceil(2), height.div_ceil(2), LIGHT).view(device, "half mirrors");
         let smooth_mirrors = [flat("smooth mirrors", LIGHT), flat("smooth mirrors before", LIGHT)];
         let clouds = with_clouds.then(|| {
             let make = |label, format| {
@@ -1422,24 +1471,23 @@ impl Targets {
             .map(|i| Shape::flat(width >> (i + 1), height >> (i + 1), LIGHT).view(device, "glow"))
             .collect();
         let smooth = wgpu::BindingResource::Sampler(&fixed.smooth);
-        let light_group = |now: usize| {
-            group(
-                device,
-                &on.light,
-                &[
-                    (0, fixed.near_lamps.as_entire_binding()),
-                    (1, fixed.probes.as_entire_binding()),
-                    (2, seen(&fixed.lamp_maps)),
-                    (3, seen(&fixed.sun_maps)),
-                    (4, wgpu::BindingResource::Sampler(&fixed.compare)),
-                    (5, smooth.clone()),
-                    (6, seen(&shade[1])),
-                    (7, seen(&fixed.air_sum)),
-                    (8, seen(&steady[1 - now])),
-                    (9, seen(&depth)),
-                    (10, fixed.rays.buffer.as_entire_binding()),
-                ],
-            )
+        let light_group = |now: usize, on: &BindGroupLayout, with_shade: bool| {
+            let mut things = vec![
+                (0, fixed.near_lamps.as_entire_binding()),
+                (1, fixed.probes.as_entire_binding()),
+                (2, seen(&fixed.lamp_maps)),
+                (3, seen(&fixed.sun_maps)),
+                (4, wgpu::BindingResource::Sampler(&fixed.compare)),
+                (5, smooth.clone()),
+                (7, seen(&fixed.air_sum)),
+                (8, seen(&steady[1 - now])),
+                (9, seen(&depth)),
+                (10, fixed.rays.buffer.as_entire_binding()),
+            ];
+            if with_shade {
+                things.push((6, seen(&shade[1])));
+            }
+            group(device, on, &things)
         };
         let move_specks = group(
             device,
@@ -1470,9 +1518,11 @@ impl Targets {
                 (4, seen(&smooth_mirrors[1 - now])),
                 (5, seen(&moved)),
                 (6, smooth.clone()),
+                (7, seen(&half_mirrors)),
             ];
             group(device, &on.smooth_mirrors, &things)
         };
+        let trace_mirrors = group(device, &on.trace_mirrors, &[(1, seen(&mirrors[0]))]);
         let add_mirrors_group = |now: usize| {
             group(device, &on.add_mirrors, &[(2, seen(&smooth_mirrors[now])), (3, seen(&mirrors[1]))])
         };
@@ -1504,7 +1554,8 @@ impl Targets {
         };
         let (eye, look) = (fixed.eye.as_entire_binding(), fixed.look.as_entire_binding());
         Self {
-            light_groups: [light_group(0), light_group(1)],
+            light_groups: [light_group(0, &on.light, true), light_group(1, &on.light, true)],
+            trace_light: [light_group(0, &on.trace_light, false), light_group(1, &on.trace_light, false)],
             move_specks,
             steady_groups: [steady_group(0), steady_group(1)],
             smooth_mirrors_groups: [smooth_mirrors_group(0), smooth_mirrors_group(1)],
@@ -1540,6 +1591,8 @@ impl Targets {
             steady,
             shade,
             mirrors,
+            half_mirrors,
+            trace_mirrors,
             smooth_mirrors,
             glow,
         }
@@ -2729,6 +2782,13 @@ impl Renderer {
                 self.draw_copies(&mut pass, &plan.copies, [&on.paint[2]; 2]);
             }
             pass.set_pipeline(&on.sky);
+            pass.draw(0..3, 0..1);
+        });
+        paint!("trace mirrors", &[attachment(&targets.half_mirrors, ANY)], None, pass => {
+            pass.set_pipeline(&on.trace_mirrors);
+            pass.set_bind_group(1, &fixed.materials, &[]);
+            pass.set_bind_group(2, &targets.trace_light[now], &[]);
+            pass.set_bind_group(3, &targets.trace_mirrors, &[]);
             pass.draw(0..3, 0..1);
         });
         paint!("smooth mirrors", &[attachment(&targets.smooth_mirrors[now], ANY)], None, pass => {
