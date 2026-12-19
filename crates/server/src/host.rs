@@ -19,8 +19,9 @@ use std::{
 /// The part of a game that only the server knows.
 pub trait Rules: 'static {
     type Game: Game;
-    /// More than this many are told that the world is full.
-    const MOST_PLAYERS: usize = 500;
+    /// More than this many are told that the world is full. The engine is tested with as many as stand here, so measure
+    /// your game before you allow more.
+    const MOST_PLAYERS: usize = 250;
 
     /// Fills the empty world.
     fn start(world: &mut World);

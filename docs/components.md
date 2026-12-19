@@ -60,7 +60,7 @@ Keeps every player's view of the world up to date.
 - **Character:** invisible when it works. All state lives on the server. An author marks what may be sent, and to whom: "those who can see it" or "the owner". A few things can also be marked "predicted". Unmarked data never leaves the server.
 - **Approach:** send only what changed, most important first, within a data limit per player. The player's own actions run at once and are corrected if the server disagrees.
 - **First:** two browser tabs in one world. Then prediction, limits per player, and hit checks that allow for delay. A player is sent only what they could soon see or hear. What a teammate has spotted arrives as a mark on the map.
-- **Target:** 500 players in one world, 200 of them in one place.
+- **Target:** 250 players in one world, 200 of them in one place.
 - **Starting numbers:** 60 ticks a second, 20 updates for the nearest and at least 10 for the rest, 256 kbit/s per player and up to 512 in crowds.
 - Evidence: [networking](research/networking.md), section F.
 

@@ -27,7 +27,7 @@ Games move fast on an engine they do not have to doubt. The owner's model is how
 | 3 | **Survives bad input** | Broken files, hostile players and strange values cause a clear error, never a crash | Random damage, thousands of times |
 | 4 | **Explains itself** | Any state can be read by name. Every error says what is wrong and how to fix it | Tests read the errors and try the fixes |
 | 5 | **Restorable** | It can be saved, loaded and continued with no difference | Save in the middle, load, continue, compare |
-| 6 | **Holds its budget at full size** | It meets a time and memory limit with 500 players, not with five | A benchmark with a pass mark |
+| 6 | **Holds its budget at full size** | It meets a time and memory limit with 250 players, not with five | A benchmark with a pass mark |
 | 7 | **Bends, not breaks** | Past its limit it does less, in a planned order | A test at twice the target size |
 | 8 | **Private inside** | Others use its public interface only | Separate crates. The compiler enforces it |
 

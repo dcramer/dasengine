@@ -190,8 +190,8 @@ fn play_for(world: &mut World, guests: &mut [Guest]) {
 
 #[test]
 #[ignore = "budget: run in release by cargo xtask check"]
-fn budget_500_fighters() {
-    let count = std::env::var("FIGHTERS").ok().and_then(|text| text.parse().ok()).unwrap_or(500);
+fn budget_250_fighters() {
+    let count = std::env::var("FIGHTERS").ok().and_then(|text| text.parse().ok()).unwrap_or(250);
     for (people, bots) in [(count, 0), (0, count)] {
         // Other programs take cores away for a moment, and then the step that waits is slow. Such a run says nothing about
         // the engine, so it is done again. One that is slow by itself fails at once.

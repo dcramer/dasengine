@@ -7,7 +7,7 @@ We aim for the front in every major system. Agents make code cheap, so ambition 
 | System | Who sets the bar | We aim for | We will know by | When |
 |---|---|---|---|---|
 | **Entities** | Unity DOTS, flecs, Bevy | Everything readable and changeable by name, in a small download | Size in the browser. Time to visit 100,000 entities | M0 |
-| **Sync** | Unreal Iris, Overwatch* | 500 players in one world, 200 in one place, 256 to 512 kbit/s each | Bots, every milestone | M0–M1 |
+| **Sync** | Unreal Iris, Overwatch* | 250 players in one world, 200 in one place, 256 to 512 kbit/s each | Bots, every milestone | M0–M1 |
 | **Places** | Star Citizen* | Walk, fight and cross over between moving, turning ships | Corrections, compared with still ground | M0–M1 |
 | **Prediction and hits** | Overwatch*, Valve | Fair at 100 ms of delay | Correction size. Blind play tests | M1 |
 | **Movement** | Unreal Mover, Rockstar's horses* | Any surface, any "up", exact on both sides | Bots measure stopping, turning and slopes | M1 |

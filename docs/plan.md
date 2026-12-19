@@ -141,7 +141,7 @@ Not Rust: a tiny generated JavaScript file that starts it, HTML and CSS for menu
 
 ## Hundreds of players
 
-**Target: 500 players in one world, 200 of them in one place, on one server.** The numbers are our reading of "hundreds". We aim for 60 steps a second, and fix that number once the test in milestone 0 is done.
+**Target: 250 players in one world, 200 of them in one place, on one server.** It was 500 until 2026-12-19, when the owner lowered it. More may fit, but nothing promises it. We aim for 60 steps a second, and fix that number once the test in milestone 0 is done.
 
 | Side | The problem | The approach |
 |---|---|---|
@@ -168,7 +168,7 @@ Each part ends with something you can open and judge. **Main always opens as a p
 | **1a** | Predicted movement on any surface, and inside moving places | No more corrections in a turning ship than on still ground |
 | **1b** | Hits, bots, paths, basic menus, step-back debugger, review page | Gun against wall-climber. Eight outside players call it fair at 100 ms of delay, in blind pairs |
 | **1c** | Animation and sound | Feet stay planted. You can hear where someone is |
-| **1d** | The full crowd | 500 players' worth of bots, really moving and shooting, 200 in one place |
+| **1d** | The full crowd | 250 players' worth of bots, 500 when it was built, really moving and shooting, 200 in one place |
 | **2a** | Materials, indoor light, shadows, sharpening, loading without stutter | One room you call beautiful, on budget |
 | **2b** | Bounced light, reflections | A lamp breaks and the room changes. Compared with a slow, exact picture |
 | **2c** | Fine detail, model and texture streaming, close-up characters, crowds | A battle with 200 visible fighters holds 60 frames a second |

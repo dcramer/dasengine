@@ -309,7 +309,7 @@ pub fn leave_seat(world: &mut World, player: Entity) {
 
 /// Bots take every seat that no player wants.
 pub fn fill_up(world: &mut World) {
-    let most = settings(world).each_side.min(250) as usize;
+    let most = settings(world).each_side.min(125) as usize;
     for side in [WARDENS, BROOD] {
         let (people, bots) = (count(world, side, false), count(world, side, true));
         if people + bots < most {

@@ -1,4 +1,4 @@
-//! The firm goal: hundreds of players in one world. 500 here, with 200 of them in one room.
+//! The firm goal: hundreds of players in one world. 250 here, with 200 of them in one room.
 //!
 //! Each player moves, bumps into others, looks for a line of sight and shoots. Collision, sight and shots
 //! are stand-ins until the real ones exist, but they do the same amount of work.
@@ -148,7 +148,7 @@ struct Guest {
     sent: u32,
     newest: u32,
     before: u32,
-    /// Only for a few, because reading every packet of 500 players would take longer than the server does.
+    /// Only for a few, because reading every packet of 250 players would take longer than the server does.
     seen: Option<(World, Receiver)>,
     /// How often there was news about each body.
     news: HashMap<Entity, u32>,
@@ -214,11 +214,11 @@ fn clock() -> f64 {
 
 #[test]
 #[ignore = "budget: run in release by cargo xtask check"]
-fn budget_500_players_with_200_in_one_room() {
+fn budget_250_players_with_200_in_one_room() {
     let mut host = Host::<Crowd>::new().with_clock(clock);
     let hello =
         FromPlayer::Hello { protocol: protocol(&das_game::new_world::<Crowd>()), key: [0; 16] }.to_bytes();
-    let mut guests: Vec<Guest> = (0..500)
+    let mut guests: Vec<Guest> = (0..250)
         .map(|i| {
             let (server, end) = link();
             host.connect(server);
@@ -264,7 +264,7 @@ fn budget_500_players_with_200_in_one_room() {
     };
     let (typical, slow) = (at(&mut steps, 0.5), at(&mut steps, 0.99));
     let [listening, rules, sending] = &mut parts;
-    println!("500 players: a typical step takes {typical:.2} ms, the slowest 1 in 100 {slow:.2} ms");
+    println!("250 players: a typical step takes {typical:.2} ms, the slowest 1 in 100 {slow:.2} ms");
     println!(
         "  typical: {:.2} listening, {:.2} rules, {:.2} sending",
         at(listening, 0.5),

@@ -117,7 +117,9 @@ After the name comes the address where this server reaches the neighbour, and th
 
 ## Measured so far
 
-On an i7-10700K, one Lowlight world with 500 fighters takes 4.3 to 4.5 ms of the 16.7 ms that a tick has, and 5.8 to 7.1 ms in the slowest 1 in 100, and sends each player about 507 kbit/s. That is about 250 Mbit/s for all of them, so ask what your host charges for it. It spreads its work over up to 8 cores. Fewer make it slower: 9.3 ms in the slowest 1 in 100 with 3 cores, and 10.3 ms with 2. Four programs that only count, on this machine with its 16 threads, changed nothing. While others compiled, which also needs much memory, single steps took two or three times as long, so do not put such work next to a full world.
+On an i7-10700K, one Lowlight world with 250 fighters takes about 2.0 ms of the 16.7 ms that a tick has, and 2.6 to 2.9 ms in the slowest 1 in 100. It sends each player about 508 kbit/s. That is about 130 Mbit/s for all of them, so ask what your host charges for it. Next to six programs that move memory around all the time, the slowest 1 in 100 took 7.6 to 9.2 ms: still in time, but keep such work away from a full world.
+
+It spreads its work over up to 8 cores. With 500 fighters, which the engine no longer promises, it took 5.8 to 7.1 ms on all of them, 9.3 ms with 3 cores and 10.3 ms with 2.
 
 ### What a player costs
 
