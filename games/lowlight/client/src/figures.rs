@@ -461,6 +461,9 @@ impl Figure {
     }
 }
 
+/// An eye this close to a joint of a fallen body would see it from within, in metres.
+const INSIDE: f32 = 0.45;
+
 /// Goes up to 1 in `up` seconds and back to 0 in `down`.
 pub fn blow(since: f32, up: f32, down: f32) -> f32 {
     let part = if since < up { since / up } else { 1.0 - (since - up) / down };
@@ -568,16 +571,20 @@ impl Figures {
             // It sinks away at the end.
             let sinks = (fallen.age - LIES + 2.0).max(0.0) * 0.3;
             let from_eye = (at - eye).narrow() - Vec3::Y * sinks;
+            let pose = fallen.limp.pose(&part.rig);
+            // Whoever dies looks out of the own body for a moment. Then only mirrors show it.
+            let inside = pose.at.iter().any(|joint| (from_eye + turn.turn(*joint)).length() < INSIDE);
             let body = Body {
                 id: fallen.id,
+                hidden: inside,
+                casts: !inside,
                 at: from_eye,
                 turn,
                 glow: (1.0 - fallen.age * 0.7).max(0.0),
                 ..Body::default()
             };
-            let pose = fallen.limp.pose(&part.rig);
             part.loaded.show(scene, body.clone(), pose.bones(&part.rig));
-            if let Some(extra) = kit.extra(fallen.kind, fallen.who) {
+            if let Some(extra) = kit.extra(fallen.kind, fallen.who).filter(|_| !inside) {
                 let body = Body { id: fallen.id | 1 << 60, casts: false, ..body };
                 extra.loaded.show(scene, body, pose.bones(&part.rig));
             }

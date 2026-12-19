@@ -732,6 +732,19 @@ impl LowlightView {
             let part = (self.beam / 9.0).clamp(0.12, 1.0);
             scene.lights.push(torch(1 << 57, at, way.forward(), 26.0 * part * part.sqrt()));
         }
+        if kind != kinds::WARDEN {
+            // Eyes of the brood need no lamp. Nobody else sees this. It comes from far behind, or it would look like a lamp.
+            scene.lights.push(Light {
+                id: 0,
+                at: eye.turn.turn(Vec3::new(0.0, 0.6, 2.4)),
+                color: Vec3::new(1.0, 0.86, 0.70),
+                strength: 0.9,
+                reach: 18.0,
+                way: Vec3::Y,
+                cone: 10.0,
+                shadows: false,
+            });
+        }
     }
 
     /// The building in the overseer's hand.

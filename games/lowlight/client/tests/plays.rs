@@ -167,6 +167,27 @@ fn whoever_wants_no_shaking_gets_none() {
     }
 }
 
+/// The eye is still in the head when the body starts to fall.
+#[test]
+fn whoever_dies_does_not_see_the_own_body_from_within() {
+    let mut seat = Seat::new();
+    seat.steps(90);
+    let me = seat.session.me;
+    let world = &mut seat.host.world;
+    let heart = world.view::<&Building>().find(|(_, it)| it.kind == kinds::HEART).unwrap().0;
+    world.tell(das_combat::Hurt { who: me, by: heart, weapon: kinds::RIFLE, amount: 1.0e6 });
+    let mut seen = Vec::new();
+    for _ in 0..120 {
+        let scene = seat.step().unwrap();
+        seen.extend(scene.bodies.iter().find(|body| body.id >> 61 == 1).map(|body| !body.hidden));
+    }
+    assert_eq!(seen.first(), Some(&false), "it was seen at once, or never fell: {seen:?}");
+    assert_eq!(seen.last(), Some(&true), "it never came into view");
+    let turns = seen.windows(2).filter(|two| two[0] != two[1]).count();
+    assert_eq!(turns, 1, "it flickers: {seen:?}");
+    println!("in view after {} pictures", seen.iter().filter(|seen| !**seen).count());
+}
+
 struct Seat {
     host: Host<LowlightRules>,
     end: OtherEnd,
@@ -376,6 +397,26 @@ fn the_brood_can_do_everything() {
 }
 
 /// Each button has its own ability, whatever was used before.
+/// Some ways between the rooms have no lamps at all.
+#[test]
+fn the_brood_is_not_blind_where_no_lamp_is() {
+    let mut seat = Seat::new();
+    seat.steps(60);
+    for _ in 0..2 {
+        seat.controls.asked.push("side 2".to_owned());
+        seat.steps(60);
+    }
+    assert_eq!(seat.page.value("side"), "brood");
+    let me = seat.session.me;
+    seat.host.world.get_mut::<Spot>(me).unwrap().at = DVec3::new(23.0, 0.2, -13.5);
+    seat.steps(30);
+    let scene = seat.step().unwrap();
+    let ahead = scene.eye.turn.forward() * 2.0;
+    let lit =
+        scene.lights.iter().any(|light| light.at.distance(ahead) < light.reach * 0.5 && light.strength > 0.5);
+    assert!(lit, "nothing lights what is ahead: {:?}", scene.lights);
+}
+
 #[test]
 fn the_brood_bites_leaps_and_bites_again() {
     let mut seat = Seat::new();
