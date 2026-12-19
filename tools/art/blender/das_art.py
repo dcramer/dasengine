@@ -306,6 +306,23 @@ def hose(points, radius, sides=12, stuff=None, on=None, smooth=6):
     return _new(mesh, stuff, on, "hose")
 
 
+def pipe(points, radius, bend=0.08, sides=16, stuff=None, on=None):
+    """A stiff pipe or a frame of tube: straight from point to point, and bent round at each. A `hose` sags between points
+    that are far apart, and this does not."""
+    points = [Vector(p) for p in points]
+    line = [points[0]]
+    for before, at, after in zip(points, points[1:], points[2:]):
+        room = min(bend, (at - before).length * 0.49, (after - at).length * 0.49)
+        a, b = at + (before - at).normalized() * room, at + (after - at).normalized() * room
+        line += [a.lerp(at, t).lerp(at.lerp(b, t), t) for t in (i / 6 for i in range(7))]
+    line.append(points[-1])
+    even = []
+    for a, b in zip(line, line[1:]):
+        count = max(1, round((b - a).length / max(bend * 0.4, radius)))
+        even += [a.lerp(b, i / count) for i in range(count)]
+    return hose(even + [line[-1]], radius, sides=sides, stuff=stuff, on=on, smooth=2)
+
+
 def cut(thing, tool, round=0.003, steps=2):
     """Takes the form of `tool` out of `thing`. The new edges are rounded too."""
     _settle(tool)
