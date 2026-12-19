@@ -414,8 +414,7 @@ impl Figure {
             bone("hips"),
             Vec3::new(aside * 0.06, rise * 0.035 - pace * 0.06 - slam * 0.14, lean.z * 0.04 - slam * 0.1),
         );
-        let tilt =
-            -pace * 0.10 * self.hips.ahead() - slam * 0.30 + up * 0.15 + (lean.z * 0.06).clamp(-0.2, 0.2);
+        let tilt = -self.hips.leans(pace * 0.10) - slam * 0.30 + up * 0.15 + (lean.z * 0.06).clamp(-0.2, 0.2);
         self.pose.turn(
             rig,
             bone("hips"),
