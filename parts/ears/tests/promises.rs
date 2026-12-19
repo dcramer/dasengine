@@ -1,6 +1,6 @@
 //! Tests behind the promises in trust.toml.
 
-use das_client::Room;
+use das_client::{Page, Room};
 use das_ears::Ears;
 use das_entity::World;
 use das_math::{DVec3, Vec3};
@@ -174,4 +174,27 @@ fn a_steady_sound_is_heard_as_any_other_and_follows() {
     // Whatever jumps is looked at again at once.
     let jumped = ears.steady(&shut, Some(&space), &eye, (1, DVec3::new(-3.0, 0.0, 1.0)), 0.8, SOLID);
     assert!(jumped.dull < 0.01 && jumped.at.unwrap().x < -2.9, "{jumped:?}");
+}
+
+/// 300 noises in one picture. The shot next to us is heard, and nobody pays for looking at all the others.
+#[test]
+fn of_many_noises_the_loudest_are_played() {
+    let names: Vec<String> = (0..12).map(|i| format!("step{i}")).chain(["shot".to_owned()]).collect();
+    let mut page = Page::default();
+    let text: String = names.iter().map(|name| format!("sound {name}\nair for 0.1 loud 0.5\n")).collect();
+    page.load_sounds(&text).unwrap();
+    let mut ears = Ears::default();
+    let mut world = room(Vec3::new(40.0, 18.0, 40.0));
+    listen(&mut ears, &mut world, 1);
+    let space = world.derived::<Space>();
+    for i in 0..300 {
+        ears.noise(&names[i % 12], DVec3::new((i % 17) as f64 - 8.0, 0.0, 6.0 + (i % 9) as f64), 0.6);
+    }
+    ears.noise("shot", DVec3::new(1.0, 0.0, 1.0), 1.0);
+    ears.play_noises(&mut page, &world, Some(&space), &Spot::default(), SOLID);
+    let heard = page.heard();
+    assert!(heard.len() <= 8 && heard.contains_key("shot"), "{heard:?}");
+    // They do not come a second time.
+    ears.play_noises(&mut page, &world, Some(&space), &Spot::default(), SOLID);
+    assert!(page.heard().is_empty());
 }

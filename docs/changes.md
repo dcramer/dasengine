@@ -12,6 +12,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_motion::Gait`: `lift` is two numbers, for a slow and for a quick pace, and `narrow` says how much nearer to the middle feet come down at a quick pace. Creatures write `narrow: 0.0`.
 - `das_motion::Feet::sway`: gives a `das_motion::Sway` with `rise`, `aside` and `ahead`. Turn hips and swing arms with `ahead`, and put the weight over a foot with `aside`. The foot with the offset 0 should be on the right.
 - `das_motion::Soles`: new. A game that poses people by itself gives it their legs, and gets feet that come down on the heel and leave over the toes. `das_figures` does that already.
+- `das_ears::Ears::noise` and `das_ears::Ears::play_noises`: new. For games where many things make a noise at once. `page.play` with `Ears::heard` works as before.
+- Sounds: at most 40 that play once are heard at the same time, the loudest first, and the same one begins at most three times in 0.05 s. Nothing to change.
 - `das_movement::Wish`: has `climb`. What has `Legs::clings` holds on to walls only while it is set. Letting go is no longer `crouch`.
 - `das_movement`: a body on a wall keeps its `Spot::turn` upright, so its view does not turn over. To draw it on the wall, use `das_movement::clinging`.
 - `das_movement::EasedSteps`: new. Keep one in your view and add what it gives to the eye, and stairs no longer jolt.

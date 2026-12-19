@@ -11,8 +11,8 @@ use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, kinds, map, order,
-    stage,
+    BROOD, Building, Cocoon, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, Well, kinds, map,
+    order, stage,
 };
 use std::time::Instant;
 
@@ -152,6 +152,30 @@ fn a_new_body_grows_in_a_cocoon() {
         let kind = world.get::<Player>(who).unwrap().kind;
         assert_eq!(kind, if dies { kinds::SKITTER } else { kinds::BRUTE });
         assert_eq!(world.has::<Health>(who), !dies);
+    }
+}
+
+/// Nobody gets through to the other's home. Whoever holds more wells wins all the same.
+#[test]
+fn a_match_that_drags_on_is_decided_by_wells() {
+    for winner in [WARDENS, BROOD] {
+        let mut world = station(0);
+        step(&mut world);
+        let own = if winner == WARDENS { kinds::PUMP } else { kinds::ROOT };
+        let wells: Vec<DVec3> = world.view::<(&Well, &Spot)>().map(|(_, (_, spot))| spot.at).collect();
+        for at in wells.into_iter().take(3) {
+            lowlight_server::builds::place(&mut world, own, winner, at, 0.0, 1.0);
+        }
+        let entity = world.only::<Match>().unwrap();
+        world.get_mut::<Match>(entity).unwrap().wears_from = 0;
+        world.tick = lowlight_shared::FAILS_AFTER;
+        let mut seconds = 0;
+        while game(&world).stage == stage::PLAYING && seconds < 290 {
+            (0..60).for_each(|_| step(&mut world));
+            seconds += 1;
+        }
+        assert_eq!(game(&world).winner, winner, "after {seconds} s");
+        assert!((200..280).contains(&seconds), "it took {seconds} s");
     }
 }
 

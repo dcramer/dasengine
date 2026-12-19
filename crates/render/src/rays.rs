@@ -84,10 +84,58 @@ fn area((low, high): Bounds) -> f32 {
     size.x * size.y + size.y * size.z + size.z * size.x
 }
 
+/// So few are split in the best place along their longest way. Most nodes of a tree are that small.
+const FEW: usize = 16;
+
+/// The same as [`split`] for a few boxes.
+fn split_few(list: &[Bounds], which: &mut [u32]) -> usize {
+    let count = which.len();
+    let middle = |i: u32| list[i as usize].0 + list[i as usize].1;
+    let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
+    let (low, high) = which.iter().fold((far, -far), |(a, b), i| (a.min(middle(*i)), b.max(middle(*i))));
+    let wide = (high - low).to_array();
+    let longest = (0..3).max_by(|a, b| wide[*a].total_cmp(&wide[*b])).unwrap_or(0);
+    let mut places = [0.0; FEW];
+    for (place, i) in places.iter_mut().zip(which.iter()) {
+        *place = middle(*i).to_array()[longest];
+    }
+    for end in 1..count {
+        let mut at = end;
+        while at > 0 && (places[at], which[at]) < (places[at - 1], which[at - 1]) {
+            places.swap(at, at - 1);
+            which.swap(at, at - 1);
+            at -= 1;
+        }
+    }
+    if count < 3 {
+        return count / 2;
+    }
+    let join = |(a, b): Bounds, i: u32| (a.min(list[i as usize].0), b.max(list[i as usize].1));
+    let mut right = [0.0; FEW];
+    let mut sum = (far, -far);
+    for at in (1..count).rev() {
+        sum = join(sum, which[at]);
+        right[at] = area(sum) * (count - at) as f32;
+    }
+    sum = (far, -far);
+    let mut best = (f32::MAX, count / 2);
+    for at in 1..count {
+        sum = join(sum, which[at - 1]);
+        let cost = area(sum) * at as f32 + right[at];
+        if cost < best.0 {
+            best = (cost, at);
+        }
+    }
+    best.1
+}
+
 /// Splits where rays have the least to look at. Returns how many go to the first side. This runs for hundreds of moving
 /// things in every picture, so it takes no memory and sorts nothing that it need not.
 fn split(list: &[Bounds], which: &mut [u32]) -> usize {
     const BINS: usize = 12;
+    if which.len() <= FEW {
+        return split_few(list, which);
+    }
     let far = Vec3::new(f32::MAX, f32::MAX, f32::MAX);
     let nothing = ((far, -far), 0_usize);
     let middle = |i: u32| (list[i as usize].0 + list[i as usize].1) * 0.5;
@@ -100,8 +148,7 @@ fn split(list: &[Bounds], which: &mut [u32]) -> usize {
     let join = |((a, b), n): (Bounds, usize), ((c, d), m): (Bounds, usize)| ((a.min(c), b.max(d)), n + m);
     let cost = |(own, count): (Bounds, usize)| if count == 0 { 0.0 } else { area(own) * count as f32 };
     let mut best = (f32::MAX, 0, 0);
-    // Two boxes are split along their longest way, whatever it costs.
-    for axis in (0..3).filter(|axis| wide[*axis] > 1e-5 && which.len() > 2) {
+    for axis in (0..3).filter(|axis| wide[*axis] > 1e-5) {
         let mut bins = [nothing; BINS];
         for i in which.iter() {
             let own = &mut bins[bin(*i, axis)];
@@ -141,35 +188,70 @@ fn split(list: &[Bounds], which: &mut [u32]) -> usize {
     which.len() / 2
 }
 
+/// What is still to be put under one side of a node.
+enum Rest {
+    /// Of the groups, from here to there.
+    Groups(usize, usize),
+    /// Of the boxes in their new order.
+    Boxes(usize, usize),
+}
+
 /// A tree over boxes. Each node has both of its children's boxes in it: where they begin with the child's number, and where
-/// they end with how many it holds. None means that the child is a node. `which` comes out in the order of the leaves.
-fn tree(list: &[Bounds], which: &mut [u32], leaf: usize) -> Vec<Row> {
+/// they end with how many it holds. None means that the child is a node. Also gives the boxes in the order of the leaves.
+/// The boxes of one group stay together, which is much less work if there are many, and right for the parts of one body.
+fn tree(list: &[Bounds], groups: &[&[u32]], leaf: usize) -> (Vec<Row>, Vec<u32>) {
     let nowhere = Vec3::new(1e30, 1e30, 1e30);
-    let mut nodes = vec![row(nowhere, 0), row(nowhere, 1), row(nowhere, 0), row(nowhere, 1)];
-    // The node and its side, and the part of the list below it.
-    let mut work = Vec::new();
-    if which.len() > 1 {
-        let first = split(list, which);
-        work.extend([(0, 0, 0, first), (0, 1, first, which.len())]);
-    } else if which.len() == 1 {
-        work.push((0, 0, 0, 1));
-    }
-    while let Some((node, side, first, end)) = work.pop() {
-        let (low, high) = around(list, &which[first..end]);
-        let place = node * 4 + side * 2;
-        if end - first <= leaf {
-            nodes[place] = row(low, first as u32);
-            nodes[place + 1] = row(high, (end - first) as u32);
-            continue;
+    let empty = [row(nowhere, 0), row(nowhere, 1), row(nowhere, 0), row(nowhere, 1)];
+    let of_groups: Vec<Bounds> = groups.iter().map(|group| around(list, group)).collect();
+    let mut which: Vec<u32> = (0..groups.len() as u32).filter(|i| !groups[*i as usize].is_empty()).collect();
+    let (mut nodes, mut order) = (empty.to_vec(), Vec::with_capacity(list.len()));
+    // The node and its side.
+    let mut work = vec![(None, Rest::Groups(0, which.len()))];
+    while let Some((place, mut rest)) = work.pop() {
+        if let Rest::Groups(first, end) = rest
+            && end - first == 1
+        {
+            let start = order.len();
+            order.extend_from_slice(groups[which[first] as usize]);
+            rest = Rest::Boxes(start, order.len());
         }
-        let own = nodes.len() / 4;
-        nodes[place] = row(low, own as u32);
-        nodes[place + 1] = row(high, 0);
-        nodes.extend([row(nowhere, 0), row(nowhere, 1), row(nowhere, 0), row(nowhere, 1)]);
-        let cut = first + split(list, &mut which[first..end]);
-        work.extend([(own, 0, first, cut), (own, 1, cut, end)]);
+        let ((low, high), count) = match rest {
+            Rest::Groups(first, end) => (around(&of_groups, &which[first..end]), usize::MAX),
+            Rest::Boxes(first, end) => (around(list, &order[first..end]), end - first),
+        };
+        let own = match place {
+            // The first node has no box of its own around it.
+            None => 0,
+            Some(place) => {
+                if let Rest::Boxes(first, _) = rest
+                    && count <= leaf
+                {
+                    nodes[place] = row(low, first as u32);
+                    nodes[place + 1] = row(high, count as u32);
+                    continue;
+                }
+                let own = nodes.len() / 4;
+                nodes[place] = row(low, own as u32);
+                nodes[place + 1] = row(high, 0);
+                nodes.extend(empty);
+                own
+            }
+        };
+        let sides = [Some(own * 4), Some(own * 4 + 2)];
+        match rest {
+            Rest::Groups(first, end) if first == end => {}
+            Rest::Boxes(first, end) if end - first == 1 => work.push((sides[0], rest)),
+            Rest::Groups(first, end) => {
+                let cut = first + split(&of_groups, &mut which[first..end]);
+                work.extend([(sides[0], Rest::Groups(first, cut)), (sides[1], Rest::Groups(cut, end))]);
+            }
+            Rest::Boxes(first, end) => {
+                let cut = first + split(list, &mut order[first..end]);
+                work.extend([(sides[0], Rest::Boxes(first, cut)), (sides[1], Rest::Boxes(cut, end))]);
+            }
+        }
     }
-    nodes
+    (nodes, order)
 }
 
 struct Corner {
@@ -267,8 +349,8 @@ impl Shape {
             by_bone.entry(a.bone).or_default().push(i as u32);
         }
         let (mut rows, mut parts, mut sorted) = (Vec::new(), Vec::new(), Vec::new());
-        for (bone, mut which) in by_bone {
-            let mut nodes = tree(&bounds, &mut which, 3);
+        for (bone, which) in by_bone {
+            let (mut nodes, which) = tree(&bounds, &[&which], 3);
             // Leaves count from the first triangle of the whole shape.
             for half in nodes.as_chunks_mut::<2>().0 {
                 if half[1][3].to_bits() > 0 {
@@ -514,7 +596,9 @@ impl Rays {
             (None, stays) => stays.map(|woods| Woods { age: woods.age + 1, ..woods }),
         };
 
-        let (mut rows, mut bounds) = (Vec::with_capacity(near.len() * 4), Vec::with_capacity(near.len()));
+        let (mut rows, mut bounds) = (Vec::with_capacity(near.len()), Vec::with_capacity(near.len()));
+        // Where the parts of each thing begin.
+        let mut begins = vec![0];
         let mut put = |m: &Pose, own: Bounds, what: [u32; 4]| {
             if bounds.len() < MOST
                 && let Some(inverse) = back(m)
@@ -522,6 +606,7 @@ impl Rays {
                 rows.push([inverse[0], inverse[1], inverse[2], what.map(f32::from_bits)]);
                 bounds.push(moved_bounds(m, own));
             }
+            bounds.len()
         };
         for ((_, i), shape) in near.iter().zip(shapes) {
             let (i, thing) = (*i, &things[*i]);
@@ -529,22 +614,25 @@ impl Rays {
             let Some((mesh, bones)) = shape else {
                 if thing.is_box {
                     let half = Vec3::new(0.5, 0.5, 0.5);
-                    put(&whole, (-half, half), [0, 0, i as u32, 0]);
+                    begins.push(put(&whole, (-half, half), [0, 0, i as u32, 0]));
                 }
                 continue;
             };
             let Some(first) = self.there.get(&mesh.version) else { continue };
             // Something round may stand for each part of what has bones, if nobody could tell. Else it may have any form.
             let has_parts = mesh.shape.parts.len() > 1;
+            let mut end = None;
             for part in &mesh.shape.parts {
                 let own = bones.get(part.bone).map(|bone| after(&whole, bone));
                 let kind = if has_parts { PART | part.looks << 8 } else { SHAPE | WHITE << 8 };
                 let what = [first + part.node, first + mesh.shape.triangles, i, kind].map(|n| n as u32);
-                put(own.as_ref().unwrap_or(&whole), part.bounds, what);
+                end = Some(put(own.as_ref().unwrap_or(&whole), part.bounds, what));
             }
+            begins.extend(end);
         }
-        let mut which: Vec<u32> = (0..rows.len() as u32).collect();
-        let nodes = tree(&bounds, &mut which, 1);
+        let all: Vec<u32> = (0..rows.len() as u32).collect();
+        let groups: Vec<&[u32]> = begins.windows(2).map(|ends| &all[ends[0]..ends[1]]).collect();
+        let (nodes, which) = tree(&bounds, &groups, 1);
         let (count, shift) =
             self.woods.map_or((0, Vec3::ZERO), |woods| (woods.count, (eye - woods.from).narrow()));
         let numbers = [rows.len() as u32, count].map(f32::from_bits);
@@ -567,8 +655,8 @@ impl Rays {
                 bounds.push(moved_bounds(&copy.pose, part.bounds));
             }
         }
-        let mut which: Vec<u32> = (0..rows.len() as u32).collect();
-        let mut nodes = tree(&bounds, &mut which, 1);
+        let all: Vec<u32> = (0..rows.len() as u32).collect();
+        let (mut nodes, which) = tree(&bounds, &all.chunks(1).collect::<Vec<_>>(), 1);
         // They come after the things, and so do their nodes.
         for half in nodes.as_chunks_mut::<2>().0 {
             half[0][3] = f32::from_bits(half[0][3].to_bits() + MOST as u32);
@@ -632,8 +720,9 @@ mod tests {
                     (at, at + Vec3::new(dice(), dice(), dice()))
                 })
                 .collect();
-            let mut which: Vec<u32> = (0..count as u32).collect();
-            let nodes = tree(&list, &mut which, 3);
+            let all: Vec<u32> = (0..count as u32).collect();
+            let (nodes, which) = tree(&list, &all.chunks(7).collect::<Vec<_>>(), 3);
+            assert_eq!(which.len(), count);
             let mut found = vec![0; count];
             let far = Vec3::new(1e31, 1e31, 1e31);
             let mut work = vec![(0_usize, (-far, far))];
@@ -658,6 +747,38 @@ mod tests {
             }
             assert!(found.iter().all(|times| *times == 1), "{count} boxes: {found:?}");
         }
+    }
+
+    /// 140 people of 15 parts each. Prints how long a tree takes, and how much a ray has to look at.
+    #[test]
+    #[ignore = "a measurement"]
+    fn how_long_a_tree_takes() {
+        let mut seed = 5;
+        let mut dice = || {
+            seed = das_math::mixed(seed, 7);
+            (seed >> 40) as f32 / (1_u64 << 24) as f32
+        };
+        let mut list: Vec<Bounds> = Vec::new();
+        for _ in 0..136 {
+            let feet = Vec3::new(dice() * 40.0, 0.0, dice() * 40.0);
+            for _ in 0..15 {
+                let at = feet + Vec3::new(dice() * 0.8, dice() * 1.8, dice() * 0.8);
+                list.push((at, at + Vec3::new(0.1 + dice() * 0.2, 0.1 + dice() * 0.4, 0.1 + dice() * 0.2)));
+            }
+        }
+        let mut nodes = Vec::new();
+        let start = std::time::Instant::now();
+        for _ in 0..200 {
+            let all: Vec<u32> = (0..list.len() as u32).collect();
+            (nodes, _) = tree(&list, &all.chunks(15).collect::<Vec<_>>(), 1);
+        }
+        let each = start.elapsed().as_secs_f64() * 5.0;
+        let half = |half: &[Row; 2]| {
+            let at = |r: Row| Vec3::new(r[0], r[1], r[2]);
+            if half[0][0] >= 1e30 { 0.0 } else { area((at(half[0]), at(half[1]))) }
+        };
+        let work: f32 = nodes.as_chunks::<2>().0.iter().map(half).sum();
+        println!("{} boxes: {each:.3} ms, {work:.0} m² to look at", list.len());
     }
 
     #[test]

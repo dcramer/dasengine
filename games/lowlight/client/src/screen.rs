@@ -9,8 +9,8 @@ use das_math::{DVec3, Vec3, tan};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team, WARDENS, Well, kinds,
-    map, note, order, side_of, stage,
+    BROOD, Building, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team, WARDENS,
+    Well, kinds, map, note, order, side_of, stage,
     studies::{self, Study},
 };
 
@@ -474,6 +474,8 @@ impl LowlightView {
         page.show("goal", screen.begun < 14.0 && !over);
         page.show("next", !over && screen.next.step.is_some());
         let worn = world.tick.saturating_sub(now.wears_from) / TICKS;
+        let fails = world.tick.saturating_sub(now.wears_from + FAILS_AFTER) / TICKS;
+        page.show("fails", !over && now.wears_from > 0 && (1..15).contains(&fails));
         page.show("wears", !over && now.wears_from > 0 && (1..12).contains(&worn));
     }
 

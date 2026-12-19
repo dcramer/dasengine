@@ -68,8 +68,7 @@ impl Ears<'_> {
     }
 
     fn play(&mut self, name: &str, at: DVec3, loud: f32) {
-        let heard = self.heard(at, loud);
-        self.page.play(name, heard);
+        self.around.noise(name, at, loud);
     }
 
     fn own(&mut self, name: &str, loud: f32) {
@@ -197,6 +196,7 @@ impl LowlightView {
         self.hangings.show(world, seconds, eye.at, scene);
         self.adapt(world, me, seconds, above, scene);
         self.show_air(world, eye, seconds, &mut ears);
+        around.play_noises(page, world, space.as_deref(), eye, What::layers(layer::SOLID));
         self.around = around;
     }
 

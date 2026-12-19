@@ -8,7 +8,7 @@ mod people;
 mod sight;
 mod studies;
 
-use das_combat::{Died, Hurt, Side, Weapon};
+use das_combat::{Died, Health, Hurt, Side, Weapon};
 use das_entity::{Entity, World, component};
 use das_game::{Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
@@ -18,8 +18,8 @@ use das_physics::Collider;
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use lowlight_shared::{
-    BROOD, Building, Fell, InRoom, Lowlight, Match, Player, Team, View, WARDENS, Well, enemy, kinds, map,
-    overseer_eye, side_of, stage,
+    BROOD, Building, FAILS_AFTER, Fell, InRoom, Lowlight, Match, Player, Score, Team, View, WARDENS, Well,
+    enemy, kinds, map, overseer_eye, side_of, stage, wells_held,
 };
 
 component! {
@@ -167,6 +167,7 @@ impl Rules for LowlightRules {
         builds::work(world, seconds);
         das_combat::resolve(world, seconds);
         judge(world);
+        fail(world);
         das_combat::apply(world);
         for died in world.hear::<Died>() {
             fall(world, &died);
@@ -280,6 +281,27 @@ fn judge(world: &mut World) {
     }
 }
 
+/// A match in which nobody gets through to the other's home still has to end. Whoever holds more of the station wins it.
+fn fail(world: &mut World) {
+    let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+    let from = game.wears_from + FAILS_AFTER;
+    if game.stage == stage::OVER || world.tick < from || !world.tick.is_multiple_of(60) {
+        return;
+    }
+    let [wardens, brood] = wells_held(world);
+    let homes: Vec<Hurt> = world
+        .view::<(&Building, &Side, &Health)>()
+        .filter(|(_, (building, ..))| matches!(building.kind, kinds::CORE | kinds::HEART))
+        .map(|(who, (_, side, health))| {
+            let behind = if side.number == WARDENS { wardens < brood } else { brood < wardens };
+            // Gone in four minutes, or in five.
+            let part = if behind { 1.0 / 240.0 } else { 1.0 / 300.0 };
+            Hurt { who, by: Entity::NONE, weapon: 0, amount: (health.most + health.most_armour) * part }
+        })
+        .collect();
+    homes.into_iter().for_each(|hurt| world.tell(hurt));
+}
+
 /// Somebody or something has no health left.
 fn fall(world: &mut World, died: &Died) {
     let Some(spot) = world.get::<Spot>(died.who).copied() else { return };
@@ -332,6 +354,13 @@ fn referee(world: &mut World) {
         }
     });
     let winner = match lives {
+        [0, 0] => {
+            // Both in the same moment. Then whoever fought better.
+            let kills = [WARDENS, BROOD].map(|side| {
+                world.view::<&Score>().filter(|(_, s)| s.side == side).map(|(_, s)| s.kills).sum::<u32>()
+            });
+            if kills[0] >= kills[1] { WARDENS } else { BROOD }
+        }
         [0, _] => BROOD,
         [_, 0] => WARDENS,
         _ => return,

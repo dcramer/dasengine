@@ -54,13 +54,16 @@ impl Next {
 
     fn watch(&mut self, world: &World, side: u32, seconds: f32) {
         let before = std::mem::take(&mut self.homes);
+        let fails = world.view::<&Match>().any(|(_, game)| world.tick > game.wears_from + FAILS_AFTER);
         for (home, (building, health)) in world.view::<(&Building, &Health)>() {
             if !is_home(building.kind) || side_of(world, home) != side {
                 continue;
             }
             let (was, alarm) =
                 before.iter().find(|old| old.0 == home).map_or((health.now, 0.0), |old| (old.1, old.2));
-            let alarm = if health.now < was - 0.5 { ALARM } else { (alarm - seconds).max(0.0) };
+            // Late in a match homes fail by themselves, a little every second. That is no attack.
+            let little = if fails { health.most / 100.0 } else { 0.5 };
+            let alarm = if health.now < was - little { ALARM } else { (alarm - seconds).max(0.0) };
             self.homes.push((home, health.now, alarm));
         }
     }

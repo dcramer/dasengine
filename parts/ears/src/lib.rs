@@ -6,11 +6,14 @@
 //! page.play("shot", self.ears.heard(world, Some(&space), eye, at, 1.0, solid));
 //! ```
 //!
+//! Where many things make a noise at once, tell [`Ears::noise`] of each, and then call [`Ears::play_noises`] once.
+//!
 //! For a sound that goes on, such as a motor, ask [`Ears::steady`]. It looks for the way only a few times a second.
 //!
 //! What is hidden behind walls is heard from the doorway it comes through, around up to two corners. For that the ears look
 //! for openings, a little in each picture.
 
+mod noises;
 mod openings;
 
 use das_client::{Heard, Room};
@@ -88,6 +91,7 @@ pub struct Ears {
     openings: Openings,
     /// Steady sounds, by their id.
     steady: BTreeMap<u32, Known>,
+    noises: noises::Noises,
 }
 
 impl Default for Ears {
@@ -99,6 +103,7 @@ impl Default for Ears {
             last: None,
             openings: Openings::default(),
             steady: BTreeMap::new(),
+            noises: noises::Noises::default(),
         }
     }
 }

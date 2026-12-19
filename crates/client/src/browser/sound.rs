@@ -1,7 +1,7 @@
 //! Plays what the game asks for. Runs on the page thread, because browsers allow sound nowhere else.
 
 use super::Fallible;
-use crate::page::NEAR;
+use crate::{page::NEAR, voices::Voices};
 use das_math::Random;
 use das_sound::{Echo, arrives, highest};
 use std::collections::HashMap;
@@ -39,6 +39,9 @@ struct Out {
     buffers: Vec<(Vec<AudioBuffer>, usize)>,
     random: Random,
     looping: HashMap<u32, Voice>,
+    voices: Voices,
+    /// What plays once, and when it ends.
+    begun: HashMap<u64, (Voice, f64)>,
 }
 
 #[derive(Default)]
@@ -106,10 +109,17 @@ impl Speaker {
         limit.attack().set_value(0.002);
         limit.release().set_value(0.18);
         all.connect_with_audio_node(&limit)?;
-        limit.connect_with_audio_node(&context.destination())?;
+        // Even then several bangs at once can be more than a loudspeaker can do. This bends them instead of cutting them off.
+        let room = context.create_gain()?;
+        room.gain().set_value(1.0 / HEADROOM);
+        let bend = context.create_wave_shaper()?;
+        bend.set_curve_opt_f32_slice(Some(&mut soft_ceiling()));
+        limit.connect_with_audio_node(&room)?;
+        room.connect_with_audio_node(&bend)?;
+        bend.connect_with_audio_node(&context.destination())?;
         let meter = context.create_analyser()?;
         meter.set_fft_size(2048);
-        limit.connect_with_audio_node(&meter)?;
+        bend.connect_with_audio_node(&meter)?;
         let echo = context.create_gain()?;
         let mut rooms = Vec::new();
         for (kind, share) in Echo::ALL.into_iter().zip(self.room) {
@@ -144,6 +154,8 @@ impl Speaker {
             buffers: Vec::new(),
             random: Random::new(5),
             looping: HashMap::new(),
+            voices: Voices::default(),
+            begun: HashMap::new(),
         };
         for (sound, samples) in self.waiting.drain(..) {
             out.add(sound, &samples)?;
@@ -178,8 +190,20 @@ impl Speaker {
         let mut plays: Vec<&[f32; 7]> = plays.as_chunks().0.iter().collect();
         plays.sort_by(|a, b| b[4].total_cmp(&a[4]));
         for play in plays.into_iter().take(MOST_AT_ONCE) {
-            out.voice(play, false)?;
+            let now = out.context.current_time();
+            let Some((takes, last)) = out.buffers.get(play[0] as usize) else { continue };
+            let Some(take) = takes.get(*last) else { continue };
+            let lasts = take.duration() / f64::from(play[5].max(0.1)) + f64::from(arrives(metres(play)));
+            let Some(new) = out.voices.ask(now, play[0] as u32, play[4], lasts) else { continue };
+            if let Some((old, _)) = new.instead_of.and_then(|old| out.begun.remove(&old)) {
+                old.end(now + 0.03);
+            }
+            if let Some(voice) = out.voice(play, false)? {
+                out.begun.insert(new.number, (voice, now + lasts));
+            }
         }
+        let now = out.context.current_time();
+        out.begun.retain(|_, (_, ends)| *ends > now);
         Ok(())
     }
 
@@ -212,9 +236,7 @@ impl Speaker {
         out.looping.retain(|id, voice| {
             let stays = wanted.contains_key(id);
             if !stays {
-                let end = out.context.current_time() + 0.3;
-                let _ = voice.gain.gain().linear_ramp_to_value_at_time(0.0, end);
-                let _ = AsRef::<web_sys::AudioScheduledSourceNode>::as_ref(&voice.source).stop_with_when(end);
+                voice.end(out.context.current_time() + 0.3);
             }
             stays
         });
@@ -243,6 +265,30 @@ impl Speaker {
                 let _ = room.gain().set_target_at_time(share, out.context.current_time(), 0.15);
             }
         }
+    }
+}
+
+/// The loudest that the last step takes, compared to the loudest that a loudspeaker can do.
+const HEADROOM: f32 = 6.0;
+
+/// Straight up to about 0.6, and from there bent towards 0.97.
+fn soft_ceiling() -> Vec<f32> {
+    let bent = |x: f32| {
+        let (from, most) = (0.6, 0.97);
+        let far = x.abs();
+        let over = ((far - from) / (most - from)).max(0.0);
+        let bent = far.min(from) + (most - from) * over / (1.0 + over);
+        bent * x.signum()
+    };
+    let points = 4097;
+    (0..points).map(|i| bent((i as f32 / (points - 1) as f32 * 2.0 - 1.0) * HEADROOM)).collect()
+}
+
+impl Voice {
+    /// Fades until then.
+    fn end(&self, at: f64) {
+        let _ = self.gain.gain().linear_ramp_to_value_at_time(0.0, at);
+        let _ = AsRef::<web_sys::AudioScheduledSourceNode>::as_ref(&self.source).stop_with_when(at);
     }
 }
 

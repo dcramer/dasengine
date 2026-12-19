@@ -268,7 +268,7 @@ self.open = room.open;
 page.room(room);
 ```
 
-Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. If a doorway leads to it, around up to two corners, it comes from that doorway instead, as loud as the longer way leaves it. For a sound that goes on, use `ears.steady(world, space, eye, (id, at), loud, solid)` with `page.keep_playing`: it looks for the way only a few times a second. Openings are found at the height of the ear, so not a hatch in the floor. The engine lets far sounds arrive later, and takes away their high parts.
+Then play what is in the world with `ears.heard(world, space, eye, at, loud, solid)`. It is duller behind a wall and half as dull around an edge. If a doorway leads to it, around up to two corners, it comes from that doorway instead, as loud as the longer way leaves it. If many things make a noise at once, as in a battle, tell `ears.noise(name, at, loud)` of each and call `ears.play_noises(page, world, space, eye, solid)` once in every picture: only the loudest eight are looked at and played. For a sound that goes on, use `ears.steady(world, space, eye, (id, at), loud, solid)` with `page.keep_playing`: it looks for the way only a few times a second. Openings are found at the height of the ear, so not a hatch in the floor. The engine lets far sounds arrive later, and takes away their high parts.
 
 Loud sounds push quiet ones back by themselves: for about a second after a shot at the ear, the hum of a room and the music are softer, but never below a third of themselves. So give each sound the loudness it has in life, and do not turn quiet ones up to be heard in a fight.
 

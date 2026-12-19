@@ -339,6 +339,21 @@ fn look_down(world: &mut World, player: Entity, input: &Input, seconds: f32) {
     view.high = high;
 }
 
+/// So many ticks after things begin to wear, cores and hearts fail by themselves, and sooner on the side with fewer wells.
+pub const FAILS_AFTER: u32 = 8 * 3600;
+
+/// How many wells each side draws from: the wardens, then the brood.
+pub fn wells_held(world: &World) -> [usize; 2] {
+    [WARDENS, BROOD].map(|side| {
+        let pumps = world.view::<&Building>().filter(|(who, building)| {
+            building.done >= 1.0
+                && matches!(building.kind, kinds::PUMP | kinds::ROOT)
+                && side_of(world, *who) == side
+        });
+        pumps.count()
+    })
+}
+
 /// Where an overseer sees the map from: high up, looking down and a little north.
 pub fn overseer_eye(view: &View, place: Entity) -> Spot {
     let tilt = 1.12_f32;

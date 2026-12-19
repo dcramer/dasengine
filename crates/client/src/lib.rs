@@ -21,6 +21,8 @@ mod page;
 mod session;
 mod smooth;
 mod view;
+#[cfg(any(target_arch = "wasm32", test))]
+mod voices;
 mod words;
 
 pub use bursts::{Burst, Bursts};

@@ -26,7 +26,7 @@ web-sys = { workspace = true, features = [
     "AudioDestinationNode", "AudioNode", "AudioParam", "AudioScheduledSourceNode", "BaseAudioContext", "BinaryType",
     "BiquadFilterNode", "BiquadFilterType", "Blob", "Clipboard", "ConvolverNode", "Crypto", "CssStyleDeclaration",
     "DedicatedWorkerGlobalScope", "Document", "DocumentFragment", "DynamicsCompressorNode", "Element", "Event",
-    "EventTarget", "GainNode", "Gamepad", "GamepadButton", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "HtmlTemplateElement",
+    "EventTarget", "GainNode", "WaveShaperNode", "Gamepad", "GamepadButton", "HtmlCanvasElement", "HtmlElement", "HtmlInputElement", "HtmlTemplateElement",
     "KeyboardEvent", "Location", "MessageEvent", "MouseEvent", "Navigator", "Node", "NodeList", "OffscreenCanvas", "PannerNode",
     "PanningModelType", "Performance", "PointerEvent", "ReadableStream", "ReadableStreamDefaultReader", "Request", "RequestInit", "Response", "Storage", "WebSocket", "WheelEvent",
     "WritableStream", "WritableStreamDefaultWriter",
