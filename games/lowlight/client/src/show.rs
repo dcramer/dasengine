@@ -840,7 +840,7 @@ impl LowlightView {
         self.before.lit = lit;
         self.screen.enter(room, lit.unwrap_or(false), seconds);
         // Soft enough that a step, a reload or a claw behind you stands out. `listen` in cargo das browser measures it.
-        let (hum, wind) = if lit == Some(true) { (0.13, 0.12) } else { (0.005, 0.30) };
+        let (hum, wind) = if lit == Some(true) { (0.08, 0.06) } else { (0.003, 0.15) };
         ears.page.keep_playing(2, "hum", Heard { loud: hum, ..Heard::default() });
         ears.page.keep_playing(3, "wind", Heard { loud: wind, ..Heard::default() });
         let mut rooms = self.rooms.take();

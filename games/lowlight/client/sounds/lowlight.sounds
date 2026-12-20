@@ -255,6 +255,49 @@ sound buzz loop
 tone for 2 loud 0.030 from 120 shape saw low 2600 high 240
 tone for 2 loud 0.012 from 240 shape square low 3200 high 600 wobble 3 0.002
 
+# One for the landmark of each room. No two may be mistaken for each other from the corridor.
+sound reactor loop
+tone for 4 loud 0.16 from 46 shape saw low 420 wobble 0.5 0.01
+tone for 4 loud 0.120 from 392 shape triangle wobble 1 0.004
+tone for 4 loud 0.060 from 1174 wobble 0.5 0.003
+air for 4 loud 0.130 from 2600 rough 0.2 high 1500
+struck at 0.1 for 0.9 loud 0.20 stuff sheet size 1.4 hard 0.12
+struck at 2.1 for 0.9 loud 0.18 stuff sheet size 1.4 hard 0.12
+
+sound cryo loop
+air for 6 loud 0.22 from 3400 rough 0.35 high 1800
+air at 2.2 for 1.6 loud 0.16 from 4800 rough 0.5 high 2500
+tone for 6 loud 0.060 from 660 wobble 0.33 0.004
+struck at 0.7 for 0.5 loud 0.07 stuff glass size 0.10 hard 0.5
+struck at 4.6 for 0.5 loud 0.05 stuff glass size 0.07 hard 0.6
+
+sound press loop
+air for 6 loud 0.05 from 900 rough 0.3 high 400
+air at 0.4 for 1.3 loud 0.15 from 2200 rough 0.4 high 1200
+struck at 1.8 for 1.4 loud 0.42 stuff steel size 0.9 hard 0.35
+struck at 1.83 for 0.8 loud 0.20 stuff sheet size 0.7 hard 0.4
+scrape at 3.4 for 1.6 loud 0.09 stuff steel size 0.6 hard 0.4 rough 0.4
+
+sound wheel loop
+air for 4 loud 0.12 from 520 rough 0.5 high 200
+scrape for 4 loud 0.07 stuff sheet size 1.1 hard 0.25 rough 0.3
+struck at 0.5 for 0.5 loud 0.12 stuff steel size 0.35 hard 0.4
+struck at 1.5 for 0.5 loud 0.10 stuff steel size 0.33 hard 0.4
+struck at 2.5 for 0.5 loud 0.12 stuff steel size 0.35 hard 0.4
+struck at 3.5 for 0.5 loud 0.10 stuff steel size 0.33 hard 0.4
+grains for 4 loud 0.05 stuff glass size 0.02 many 60 hard 0.4 rough 0.3
+
+sound cabin loop
+air for 5 loud 0.08 from 1500 rough 0.1 low 3000
+tone for 5 loud 0.024 from 220 shape triangle
+tone at 1.0 for 0.12 loud 0.030 from 1320
+tone at 3.6 for 0.12 loud 0.022 from 990
+
+sound ice loop
+grains for 7 loud 0.05 stuff glass size 0.03 many 16 hard 0.8 rough 0.3
+struck at 1.4 for 1.6 loud 0.10 stuff glass size 0.35 hard 0.25
+struck at 5.1 for 1.6 loud 0.07 stuff glass size 0.5 hard 0.2
+
 sound knock vary 0.12
 struck for 1.4 loud 0.34 stuff steel size 0.75 hard 0.22 many 3
 struck at 0.03 for 0.9 loud 0.16 stuff sheet size 0.9 hard 0.15

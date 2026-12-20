@@ -11,10 +11,17 @@ use std::{collections::HashSet, f32::consts::FRAC_PI_2, sync::Arc};
 /// An overseer looks in at this height. See `open_roof`.
 const CUT: f32 = 3.0;
 /// What makes a noise all the time: the model, its sound, how loud, from how far away, and whether it needs power.
-const NOISES: [(&str, &str, f32, f32, bool); 3] = [
+/// The landmarks of the rooms can be heard from outside, so that people find their way with their ears as well.
+const NOISES: [(&str, &str, f32, f32, bool); 9] = [
     ("duct", "vent", 0.5, 11.0, true),
     ("pipes", "pipes", 0.8, 7.0, false),
     ("lamp", "buzz", 0.7, 6.0, true),
+    ("reactor", "reactor", 2.4, 30.0, false),
+    ("cryo", "cryo", 2.0, 22.0, false),
+    ("press", "press", 1.5, 22.0, true),
+    ("pump-wheel", "wheel", 2.6, 26.0, false),
+    ("window", "cabin", 1.6, 16.0, true),
+    ("crystals", "ice", 2.2, 12.0, false),
 ];
 /// The light strips in the walls: how many of the nearest shine, and how far away they may be.
 const STRIPS: usize = 14;
