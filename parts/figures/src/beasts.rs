@@ -1,6 +1,6 @@
 //! Animals with four legs. They walk and run on their own feet, graze, look about, and flick their tails.
 
-use crate::{GONE, whole};
+use crate::{Fallen, GONE, whole};
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, sin};
 use das_model::Model;
@@ -94,6 +94,10 @@ struct Beast {
     place: Entity,
     clock: f32,
     away: f32,
+    velocity: Vec3,
+    /// As it was drawn last, from which it falls.
+    pose: Pose,
+    fallen: Option<Fallen>,
 }
 
 /// Every animal that is drawn.
@@ -124,9 +128,12 @@ impl Beasts {
             // So that they do not all chew in time.
             clock: (who.slot() % 97) as f32,
             away: 0.0,
+            velocity,
+            pose: Pose::rest(&frame.rig),
+            fallen: None,
         };
         let beast = self.all.entry(who).or_insert_with(new);
-        if beast.place != spot.place || beast.away > GONE {
+        if beast.place != spot.place || beast.away > GONE || beast.fallen.is_some() {
             *beast = new();
         }
         beast.away = 0.0;
@@ -135,7 +142,39 @@ impl Beasts {
         beast.grazes.follow(f32::from(u8::from(does.grazes)), 0.7, 1.0, seconds);
         beast.stalks.follow(f32::from(u8::from(does.stalks)), 0.9, 1.0, seconds);
         beast.runs.follow((velocity.length() / 8.0).min(1.0), 1.5, 1.0, seconds);
-        beast.pose(frame, spot).bones(&frame.rig).collect()
+        beast.velocity = velocity;
+        beast.pose = beast.pose(frame, spot);
+        beast.pose.bones(&frame.rig).collect()
+    }
+
+    /// One picture further with an animal that is dead. It falls from the step it was in and lies where it comes to rest.
+    /// One that nobody saw alive [`lies`](Frame::lies) there. `gravity` is the pull in its place.
+    pub fn fall(
+        &mut self,
+        frame: &Frame,
+        who: Entity,
+        (spot, gravity): (&Spot, Vec3),
+        seconds: f32,
+        ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>,
+    ) -> Vec<(Quat, Vec3)> {
+        let seconds = if seconds.is_finite() { seconds.clamp(0.0, 0.1) } else { 0.0 };
+        let known = self.all.get_mut(&who);
+        let Some(beast) = known.filter(|beast| beast.place == spot.place && beast.away <= GONE) else {
+            self.all.remove(&who);
+            return frame.lies();
+        };
+        beast.away = 0.0;
+        let fallen = beast.fallen.get_or_insert_with(|| {
+            // To the side, or it would sink down onto its feet.
+            let side = if who.slot().is_multiple_of(2) { 1.0 } else { -1.0 };
+            let wide = frame.tips[0].x.abs();
+            Fallen::new(&frame.rig, &beast.pose, *spot, beast.velocity, Vec3::ZERO)
+                .tipped(side * 3.2)
+                .thick(frame.body, wide * 1.5)
+                .thick(frame.chest, wide * 1.5)
+        });
+        fallen.advance(gravity, seconds, ground);
+        fallen.bones(&frame.rig)
     }
 
     /// Where a hoof came down in this picture, for the sound of it. Asking again gives nothing.

@@ -1,9 +1,10 @@
 //! Tests behind the promises in trust.toml.
 
 use das_entity::Entity;
-use das_figures::{Act, Build, Figures, Now};
+use das_figures::{Act, Aims, Build, Fallen, Figures, Now};
 use das_math::{DVec3, Quat, Vec3};
 use das_model::Model;
+use das_motion::Rig;
 use das_movement::Walker;
 use das_place::Spot;
 
@@ -275,4 +276,50 @@ fn a_model_without_the_right_bones_says_so() {
     let bone = without("bone head");
     assert!(bone.contains("needs a bone head. This model has hips, spine"), "{bone}");
     assert!(without("spot palm").contains("needs a spot palm.r"));
+}
+
+#[test]
+fn hands_stay_on_what_points_where_eyes_look() {
+    let mut test = Test::new(0.0);
+    let left = Vec3::new(-0.02, 0.01, -0.28);
+    let aims = Aims { hold: Vec3::new(-0.03, -0.09, -0.25), left, turn: Quat::NONE, low: false };
+    test.now.act = Act::Aims(aims);
+    for pitch in [-0.6, 0.0, 0.6] {
+        test.now.walker.pitch = pitch;
+        (0..120).for_each(|_| test.walk(1.5));
+        let (at, turn) = test.figures.held(test.who).unwrap();
+        let (looks, points) = (Quat::around(Vec3::X, pitch).forward(), turn.forward());
+        assert!(looks.dot(points) > 0.999, "eyes look along {looks:?} and it points along {points:?}");
+        let world = |point: Vec3| test.now.spot.at + test.figures.turn(test.who).unwrap().turn(point).wide();
+        for (side, goal) in [(".r", at), (".l", at + turn.turn(left))] {
+            let off = test.palm(side).distance(world(goal));
+            assert!(off < 0.03, "palm{side} is {off} m off at {pitch}");
+        }
+    }
+    // It kicks back, and comes to rest.
+    let ahead = |test: &Test| test.figures.held(test.who).unwrap().0.z;
+    let rests = ahead(&test);
+    test.figures.kick(test.who, 7.0);
+    (0..4).for_each(|_| test.walk(0.0));
+    assert!(ahead(&test) > rests + 0.01, "it does not kick");
+}
+
+#[test]
+fn who_falls_lies_on_the_ground_and_no_deeper() {
+    let mut test = Test::new(0.0);
+    (0..60).for_each(|_| test.walk(4.0));
+    let (rig, chest) = (Rig::new(&test.model), test.model.bone("chest").unwrap());
+    let pose = test.figures.pose(test.who).unwrap();
+    let spot = Spot { turn: test.figures.turn(test.who).unwrap(), ..test.now.spot };
+    let velocity = Vec3::new(0.0, 0.0, -4.0);
+    let mut fallen = Fallen::new(&rig, pose, spot, velocity, Vec3::X).thick(chest, 0.15);
+    let floor = |from: DVec3, to: DVec3| {
+        (from.y >= 0.0 && to.y <= 0.0).then_some((DVec3::new(from.x, 0.0, from.z), Vec3::Y))
+    };
+    (0..300).for_each(|_| fallen.advance(Vec3::Y * -9.8, SECONDS, floor));
+    let pose = fallen.pose(&rig);
+    let head = pose.at[test.model.bone("head").unwrap()].y;
+    println!("chest {} m, head {head} m", pose.at[chest].y);
+    assert!(head < 0.45, "the head is still {head} m up");
+    assert!((0.13..0.5).contains(&pose.at[chest].y), "the chest is {} m up", pose.at[chest].y);
 }

@@ -453,9 +453,8 @@ impl LowlightView {
             let hand = eye.at + eye.turn.turn(self.hands.muzzle).wide();
             self.thrown.throw(world, eye, hand, fired);
             hand
-        } else if let Some(figure) = self.figures.get_mut(fired.who) {
-            figure.strike(number);
-            figure.muzzle
+        } else if let Some(muzzle) = self.figures.strike(fired.who, number) {
+            muzzle
         } else {
             // A building.
             spot.at + (way * 0.6).wide()
@@ -551,9 +550,7 @@ impl LowlightView {
                 self.effects.chip(at, way, 1.1);
                 ears.play("chip", at, 0.7);
             }
-            if let Some(figure) = self.figures.get_mut(impact.who) {
-                figure.flinch(-way, impact.damage);
-            }
+            self.figures.flinch(impact.who, -way, impact.damage);
             if impact.by == me {
                 self.before.hit = 0.0;
                 ears.own("struck", 0.55);

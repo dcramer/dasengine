@@ -495,16 +495,29 @@ das_entity::text | mod text
 das_entity::text::number | fn number<'a, T>(words: &mut impl Iterator<Item = &'a str>, of: &str, range: std::ops::RangeInclusive<T>) -> Result<T, String> where T: std::str::FromStr + PartialOrd + std::fmt::Display,
 das_entity::text::words | fn words(line: &str) -> Result<Vec<&str>, String>
 das_entity::write_component | fn write_component<T: Component>(bytes: &mut [u8], value: T)
-das_figures::Act | enum Act { Free, Works { high: f32 }, Rides { high: f32, wide: f32 } }
+das_figures::Act | enum Act { Free, Works { high: f32 }, Rides { high: f32, wide: f32 }, Aims(Aims) }
+das_figures::Aims | struct Aims { pub hold: Vec3, pub left: Vec3, pub turn: Quat, pub low: bool }
 das_figures::Beasts | struct Beasts { }
+das_figures::Beasts::fall | fn fall(&mut self, frame: &Frame, who: Entity, (spot, gravity): (&Spot, Vec3), seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>) -> Vec<(Quat, Vec3)>
 das_figures::Beasts::forget | fn forget(&mut self, seconds: f32)
 das_figures::Beasts::show | fn show(&mut self, frame: &Frame, who: Entity, (spot, does): (&Spot, Does), seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>) -> Vec<(Quat, Vec3)>
 das_figures::Beasts::steps | fn steps(&mut self, who: Entity) -> Vec<DVec3>
 das_figures::Build | struct Build { }
 das_figures::Build::new | fn new(model: &Model) -> Result<Self, String>
 das_figures::Does | struct Does { pub velocity: Vec3, pub grazes: bool, pub stalks: bool }
+das_figures::Fallen | struct Fallen { pub spot: Spot, pub age: f32 }
+das_figures::Fallen::advance | fn advance(&mut self, gravity: Vec3, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>)
+das_figures::Fallen::bones | fn bones(&self, rig: &Rig) -> Vec<(Quat, Vec3)>
+das_figures::Fallen::new | fn new(rig: &Rig, pose: &Pose, spot: Spot, velocity: Vec3, push: Vec3) -> Self
+das_figures::Fallen::pose | fn pose(&self, rig: &Rig) -> Pose
+das_figures::Fallen::thick | fn thick(mut self, bone: usize, metres: f32) -> Self
+das_figures::Fallen::tipped | fn tipped(mut self, right: f32) -> Self
 das_figures::Figures | struct Figures { }
+das_figures::Figures::flinch | fn flinch(&mut self, who: Entity, way: Vec3, amount: f32)
 das_figures::Figures::forget | fn forget(&mut self, seconds: f32)
+das_figures::Figures::held | fn held(&self, who: Entity) -> Option<(Vec3, Quat)>
+das_figures::Figures::kick | fn kick(&mut self, who: Entity, hard: f32)
+das_figures::Figures::pose | fn pose(&self, who: Entity) -> Option<&Pose>
 das_figures::Figures::show | fn show(&mut self, build: &Build, who: Entity, now: &Now, seconds: f32, ground: impl Fn(DVec3, DVec3) -> Option<(DVec3, Vec3)>) -> Vec<(Quat, Vec3)>
 das_figures::Figures::steps | fn steps(&mut self, who: Entity) -> Vec<DVec3>
 das_figures::Figures::turn | fn turn(&self, who: Entity) -> Option<Quat>
@@ -1072,6 +1085,8 @@ das_motion::Limp::fall | fn fall(&mut self, gravity: Vec3, seconds: f32, solid: 
 das_motion::Limp::middle | fn middle(&self) -> Vec3
 das_motion::Limp::new | fn new(rig: &Rig, pose: &Pose, velocity: Vec3, push: Vec3, hit: Vec3) -> Self
 das_motion::Limp::pose | fn pose(&self, rig: &Rig) -> Pose
+das_motion::Limp::thicken | fn thicken(&mut self, bone: usize, metres: f32)
+das_motion::Limp::tip | fn tip(&mut self, way: Vec3)
 das_motion::Moment | struct Moment { pub take: usize, pub seconds: f32 }
 das_motion::Mood | struct Mood { pub joy: f32, pub anger: f32, pub sorrow: f32, pub fear: f32 }
 das_motion::Mood::read | fn read(text: &str) -> Result<Self, String>

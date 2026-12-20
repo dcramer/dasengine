@@ -11,6 +11,8 @@ const SKIN: f32 = 0.06;
 struct Joint {
     at: Vec3,
     before: Vec3,
+    /// How far it stays away from what it falls on.
+    skin: f32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -29,6 +31,8 @@ pub struct Limp {
     sticks: Vec<Stick>,
     /// For each bone, the joint that it points to.
     towards: Vec<usize>,
+    /// For each bone, two joints on it that lie side by side, such as both shoulders. They say how it rolls.
+    across: Vec<Option<[usize; 2]>>,
     start: Pose,
     left: f32,
     /// Metres a second that its joints move, on average.
@@ -74,12 +78,37 @@ impl Limp {
                 join(above, bone, 0.10);
             }
         }
+        let across = (0..rig.len()).map(|bone| {
+            let way = (points[towards[bone]] - points[bone]).direction_or(Vec3::Y);
+            let on: Vec<usize> = (0..rig.len()).filter(|child| rig.parents[*child] == Some(bone)).collect();
+            let wide = |[a, b]: [usize; 2]| (points[b] - points[a]).along_plane(way).length();
+            let pairs = on.iter().flat_map(|a| on.iter().map(move |b| [*a, *b])).filter(|[a, b]| a < b);
+            pairs.max_by(|a, b| wide(*a).total_cmp(&wide(*b))).filter(|pair| wide(*pair) > 0.04)
+        });
+        let across = across.collect();
         let joint = |at: Vec3| {
             let near = 1.0 / (1.0 + at.distance(hit) * at.distance(hit) * 12.0);
-            Joint { at, before: at - (velocity + push * near) * STEP }
+            Joint { at, before: at - (velocity + push * near) * STEP, skin: SKIN }
         };
         let joints = points.into_iter().map(joint).collect();
-        Self { joints, sticks, towards, start: pose.clone(), left: 0.0, pace: 9.0, still: 0.0 }
+        Self { joints, sticks, towards, across, start: pose.clone(), left: 0.0, pace: 9.0, still: 0.0 }
+    }
+
+    /// Tips it over: what is high goes along `way`, in metres a second, and what is low stays.
+    pub fn tip(&mut self, way: Vec3) {
+        let high = self.joints.iter().map(|joint| joint.at.y).fold(0.01, f32::max);
+        for joint in &mut self.joints {
+            joint.before -= way * (joint.at.y / high * STEP);
+        }
+    }
+
+    /// Keeps a bone this many metres away from what the body falls on. A chest or a belly is thicker than an arm.
+    pub fn thicken(&mut self, bone: usize, metres: f32) {
+        let mut set = |joint: usize| self.joints[joint].skin = self.joints[joint].skin.max(metres);
+        set(bone);
+        if self.towards[bone] < self.start.at.len() {
+            set(self.towards[bone]);
+        }
     }
 
     /// One picture further. `solid` is asked for the first solid point on a line, and which way it faces.
@@ -114,8 +143,8 @@ impl Limp {
                 let down = gravity.direction_or(-Vec3::Y);
                 // Ahead, and then straight down for what lies still.
                 for way in [(joint.at - was).direction_or(down), down] {
-                    let Some((at, facing)) = solid(was, joint.at + way * SKIN) else { continue };
-                    let deep = SKIN - (joint.at - at).dot(facing);
+                    let Some((at, facing)) = solid(was, joint.at + way * joint.skin) else { continue };
+                    let deep = joint.skin - (joint.at - at).dot(facing);
                     if deep > 0.0 {
                         // Only out of the surface, never along it. It rubs and does not bounce.
                         joint.at += facing * deep;
@@ -143,7 +172,19 @@ impl Limp {
             let old = by.turn(first - self.start.at[bone]).direction_or(Vec3::Y);
             let new = (self.joints[end].at - joint).direction_or(old);
             pose.at[bone] = joint;
-            pose.turn[bone] = (Quat::between(old, new) * by * self.start.turn[bone]).normalized();
+            let mut turn = Quat::between(old, new) * by;
+            if let Some([a, b]) = self.across[bone] {
+                let was = turn.turn(self.start.at[b] - self.start.at[a]).along_plane(new);
+                let is = (self.joints[b].at - self.joints[a].at).along_plane(new);
+                if let (Some(was), Some(is)) = (was.direction(), is.direction()) {
+                    let angle = das_math::atan2(was.cross(is).dot(new), was.dot(is));
+                    #[cfg(not(fault = "limp_bodies_never_roll"))]
+                    {
+                        turn = Quat::around(new, angle) * turn;
+                    }
+                }
+            }
+            pose.turn[bone] = (turn * self.start.turn[bone]).normalized();
         }
         pose
     }

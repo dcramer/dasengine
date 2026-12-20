@@ -1,6 +1,7 @@
 //! Every model of the game, and the parts of them that you see of yourself.
 
 use das_client::{Loaded, Models};
+use das_figures::Build;
 use das_motion::{Clip, Rig};
 use lowlight_shared::kinds;
 
@@ -32,6 +33,8 @@ pub struct Tool {
 }
 
 pub struct Kit {
+    /// The bones of a warden, by which the engine moves them.
+    pub warden: Build,
     /// By number, from 1.
     pub bodies: Vec<Part>,
     /// The limbs you see of your own body, finer than on others.
@@ -138,7 +141,8 @@ impl Kit {
         {
             buildings[i].loaded.wear(if i < 5 { &station } else { &nest }, name);
         }
-        Ok(Self { bodies, own, tools, buildings, extras })
+        let warden = Build::new(&bodies[0].loaded.model)?;
+        Ok(Self { bodies, own, tools, buildings, extras, warden })
     }
 
     /// What this one carries on top of the suit. The same for as long as they are here.

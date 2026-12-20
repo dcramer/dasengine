@@ -11,7 +11,7 @@ use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker, eyes_after};
 use das_nature::{Nature, Outdoors};
 use das_physics::Ground;
-use das_place::Spot;
+use das_place::{Spot, gravity_at};
 use das_render::{Body, Item, MeshId, Packed, Scene};
 use das_weather::Weather;
 use valley_shared::{Guest, Input, LAND, Stone, Struck, VIEWS, Valley, button, roosts};
@@ -198,7 +198,9 @@ impl View for ValleyView {
             let (loaded, frame) = &kit.kinds[animal.kind.min(1) as usize];
             let body = Body { id: who.to_bits(), at, turn, ..Body::default() };
             if world.has::<Killed>(who) {
-                loaded.show(scene, body, frame.lies());
+                let pull = gravity_at(world, spot.place, spot.at);
+                let down = |from, to| ground(spot.place, from, to);
+                loaded.show(scene, body, self.beasts.fall(frame, who, (&spot, pull), seconds, down));
                 continue;
             }
             let (grazes, stalks) = (animal.mood == mood::GRAZE, animal.mood == mood::STALK);

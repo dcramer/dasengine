@@ -146,7 +146,7 @@ dark, night, faded, harsh, dream and grey.
 
 | Line | What it does | Plain |
 |---|---|---|
-| `even 0.3` | Brings bright and dark parts together, from 0 to 1 | 0.3 |
+| `even 0.3` | Brings bright and dark parts together, from 0 to 1 | 0.17 |
 | `contrast 1.2` | More than 1 makes dark parts darker and bright ones brighter | 1 |
 | `warm 0.5` | From -1, ice, to 1, candle light | 0 |
 | `tint`, `dark`, `bright` | Red, green and blue of everything, of the dark parts, and of the bright ones | 1 1 1 |

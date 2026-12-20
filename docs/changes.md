@@ -12,6 +12,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - The browser's memory grows in large steps. Nothing to do. It took 10 ms each time and happened several times in one picture.
 - `das_asset::Arriving::more_sealed` gives the parts of a file as `Sealed`, still as small as in the file. `Sealed::open` unpacks one, and `more` works as before. `das_render::Pack` unpacks only what a game asks for, so a damaged part is reported when it is needed.
 - `Models::pack` gives the same file to whoever asks for it again. It loaded the file once for each call, and kept all of them.
+- `das_figures::Act`: has `Aims`, which puts both hands on what somebody aims with, `Figures::kick` and `flinch` move them, and `das_figures::Fallen` is a body that falls limp. A `match` on `Act` needs the new case.
+- `das_figures::Beasts::fall` takes the place of `Frame::lies` for the dead, and starts from their last step. `lies` still works.
+- `cargo das shot model=a.model fall=3` draws how a body falls.
+- Pictures have more contrast by default: `even` is 0.17 instead of 0.3, and `contrast` 1.08 instead of 1. For the old picture write `(scene.look.even, scene.look.contrast) = (0.3, 1.0)` in `View::show`.
 - `das_effects` is new: muzzle fire, tracers, chips, blood, explosions, marks, flashlights, and our own grenades at once. Games with their own can stay as they are.
 - `das_dark` is new: how much light falls somewhere, and what a flashlight shows, for rules. Nothing to do.
 - `scene.look.wear("dark")` is a new look: what is dark stays dark. Also lower `adapts` in `Surroundings` to about 0.5.

@@ -1,10 +1,11 @@
-//! Everyone else's bodies: feet that stay where they stand, aim, blows, and how they fall.
+//! Everyone's bodies. Wardens are the engine's own people. The brood has poses of its own.
 
 use crate::kit::{Kit, Part};
 use das_combat::Arms;
 use das_entity::Entity;
+use das_figures::{Act, Aims, Fallen};
 use das_math::{DVec3, Quat, Vec3, asin, exp, sin};
-use das_motion::{Feet, Foot, Gait, Hips, Limp, Pose, Soles, Spring, Spring3, Stand, Sway};
+use das_motion::{Feet, Foot, Gait, Hips, Pose, Soles, Spring, Spring3, Stand, Sway};
 use das_movement::{EasedSteps, Legs, Walker, clinging};
 use das_place::Spot;
 use das_render::{Body, Scene};
@@ -127,8 +128,6 @@ pub struct Figure {
     lean: Spring3,
     low: Spring,
     pitch: Spring,
-    kick: Spring,
-    run: Spring,
     /// Seconds since it last struck or shot, and with what.
     since: f32,
     weapon: u32,
@@ -166,8 +165,6 @@ impl Figure {
             lean: Spring3::default(),
             low: Spring::at(now.walker.crouch),
             pitch: Spring::at(now.walker.pitch),
-            kick: Spring::default(),
-            run: Spring::default(),
             since: 10.0,
             weapon: 0,
             strikes: 0,
@@ -183,7 +180,6 @@ impl Figure {
     pub fn strike(&mut self, weapon: u32) {
         (self.since, self.weapon) = (0.0, weapon);
         self.strikes = self.strikes.wrapping_add(1);
-        self.kick.speed += if weapon == kinds::SHOTGUN || weapon == kinds::LAUNCHER { 7.0 } else { 2.6 };
     }
 
     /// Uses its tool right now.
@@ -242,17 +238,12 @@ impl Figure {
         self.lean.follow(Vec3::ZERO, 1.5, 0.75, seconds);
         self.low.follow(now.walker.crouch, 3.0, 0.95, seconds);
         self.pitch.follow(looks_up, 5.0, 1.0, seconds);
-        self.kick.follow(0.0, 4.0, 0.7, seconds);
-        let runs =
-            velocity.length() > now.legs.walk * 1.12 && self.since > 0.5 && now.legs.run > now.legs.walk;
-        self.run.follow(if runs { 1.0 } else { 0.0 }, 2.2, 1.0, seconds);
         let part = kit.body(self.kind);
         self.pose = Pose::rest(&part.rig);
         self.gun = None;
         match self.kind {
-            kinds::SKITTER | kinds::SPITTER => self.pose_crawler(part),
             kinds::BRUTE => self.pose_brute(part, now),
-            _ => self.pose_person(kit, part, now),
+            _ => self.pose_crawler(part),
         }
     }
 
@@ -269,84 +260,47 @@ impl Figure {
         }
     }
 
-    fn pose_person(&mut self, kit: &Kit, part: &Part, now: &Now) {
-        let rig = &part.rig;
-        let bone = |name| part.bone(name);
-        let Sway { rise, aside, ahead } = self.feet.sway();
-        let pace = (now.walker.velocity.length() / 6.0).min(1.0);
-        let crouch = self.low.value;
-        let (turned, lean) = (self.hips.turn(), self.lean.value);
-        let side = turned.turn(Vec3::X * (aside * 0.028));
-        let down = crouch * 0.40 + pace * 0.075 + (lean.y * -0.12).clamp(-0.05, 0.28);
-        let hips = side
-            + Vec3::new(lean.x * 0.03, rise * (0.013 + 0.011 * pace) - down, lean.z * 0.03 + crouch * 0.10);
-        // Along the axes of the hips.
-        let lean = turned.inverse().turn(lean);
-        self.pose.shift(rig, bone("hips"), hips);
-        let pitch = self.pitch.value;
-        let run = self.run.value;
-        // Hips swing with the legs, and the chest against them.
-        let swing = ahead * (0.05 + 0.10 * pace);
-        let tilt = -(self.hips.leans(0.07 * (pace * 5.0).min(1.0) + pace * pace * (0.12 + 0.22 * run))
-            + crouch * 0.22)
-            + (lean.z * 0.10).clamp(-0.3, 0.3);
-        let roll = (-lean.x * 0.08).clamp(-0.25, 0.25) + aside * (0.045 + 0.03 * pace);
-        self.pose.turn(
-            rig,
-            bone("hips"),
-            turned
-                * Quat::around(Vec3::Y, swing)
-                * Quat::around(Vec3::X, tilt * 0.5)
-                * Quat::around(Vec3::Z, roll),
-        );
-        self.stand(part);
-        let blade = -0.42 * (1.0 - run * 0.5);
-        self.pose.turn(
-            rig,
-            bone("spine"),
-            self.hips.back(0.5) * Quat::around(Vec3::X, pitch * 0.35 + tilt * 0.4),
-        );
-        self.pose.turn(
-            rig,
-            bone("chest"),
-            self.hips.back(0.5)
-                * Quat::around(Vec3::Y, blade - swing * 1.8)
-                * Quat::around(Vec3::Z, -roll * 0.8)
-                * Quat::around(Vec3::X, pitch * 0.35 + self.kick.value * 0.04 + tilt * 0.1),
-        );
-        self.pose.turn(rig, bone("neck"), Quat::around(Vec3::X, pitch * 0.2));
-        self.pose.face(rig, bone("head"), Quat::around(Vec3::X, pitch * 0.85), 1.2);
+    /// A warden: the engine's own person, with one of our guns in their hands.
+    fn show_warden(
+        &mut self,
+        kit: &Kit,
+        people: &mut das_figures::Figures,
+        who: Entity,
+        now: &Now,
+        seconds: f32,
+        ground: Ground,
+    ) {
+        self.away = 0.0;
+        self.since += seconds;
+        self.time += f64::from(seconds);
+        self.spot = now.spot;
+        self.spot.at += self.stairs.at(&now.spot, now.walker.surface, self.time).wide();
         let weapon = now.arms.in_hand();
-        let Some(tool) = kit.tool(weapon) else { return };
-        // The gun hangs in front of the right shoulder, and both hands go to it.
-        let aim = Quat::around(Vec3::X, pitch);
-        let short = weapon == kinds::PISTOL || weapon == kinds::TORCH;
-        let shoulder = self.pose.point(rig, bone("chest"), Vec3::new(0.16, 1.47, -0.02));
-        let hold = if short { Vec3::new(-0.10, -0.05, -0.44) } else { Vec3::new(-0.03, -0.09, -0.25) };
-        let mut gun_turn = aim;
-        let mut gun_at = shoulder + aim.turn(hold + Vec3::new(0.0, 0.0, self.kick.value * 0.10));
-        gun_turn = gun_turn * Quat::around(Vec3::X, self.kick.value * 0.10);
-        if run > 0.01 {
-            let lowered = Quat::around(Vec3::Y, 0.75) * Quat::around(Vec3::X, -0.55);
-            gun_turn = gun_turn.blend(lowered, run);
-            gun_at = gun_at.blend(shoulder + Vec3::new(-0.05, -0.27 + rise * 0.03, -0.22), run);
+        let tool = kit.tool(weapon);
+        let act = tool.map_or(Act::Free, |tool| {
+            let short = weapon == kinds::PISTOL || weapon == kinds::TORCH;
+            let hold = if short { Vec3::new(-0.10, -0.05, -0.44) } else { Vec3::new(-0.03, -0.09, -0.25) };
+            let (mut left, mut turn) = (tool.part.spot("left"), Quat::NONE);
+            if now.arms.reloading > 0.0 {
+                let time = tool.reload.seconds - now.arms.reloading;
+                turn = turn_of(tool.reload.at("gun.turn", time));
+                let on = tool.part.spot("clip") + tool.reload.at("left.at", time);
+                left = left.blend(on, tool.reload.at("left.on", time).x);
+            }
+            let fast = now.walker.velocity.length() > now.legs.walk * 1.12;
+            Act::Aims(Aims { hold, left, turn, low: fast && self.since > 0.5 })
+        });
+        let body = das_figures::Now { spot: self.spot, walker: now.walker, act };
+        people.show(&kit.warden, who, &body, seconds, ground);
+        self.turn = people.turn(who).unwrap_or(self.spot.turn);
+        if let Some(pose) = people.pose(who) {
+            self.pose = pose.clone();
         }
-        let mut left = tool.part.spot("left");
-        if now.arms.reloading > 0.0 {
-            let time = tool.reload.seconds - now.arms.reloading;
-            gun_turn = gun_turn * turn_of(tool.reload.at("gun.turn", time));
-            left = left.blend(
-                tool.part.spot("clip") + tool.reload.at("left.at", time),
-                tool.reload.at("left.on", time).x,
-            );
+        self.gun = tool.and(people.held(who)).map(|(at, turn)| (weapon, at, turn));
+        if let (Some(tool), Some((_, at, turn))) = (tool, self.gun) {
+            let muzzle = at + turn.turn(tool.part.spot("muzzle"));
+            self.muzzle = self.spot.at + self.turn.turn(muzzle).wide();
         }
-        let palms = [part.spot("palm.r"), part.spot("palm.l")];
-        let (right, left_at) = (gun_at, gun_at + gun_turn.turn(left));
-        self.pose.reach(rig, [bone("arm.r"), bone("fore.r")], palms[0], right, Vec3::new(0.7, -1.0, 0.35));
-        self.pose.reach(rig, [bone("arm.l"), bone("fore.l")], palms[1], left_at, Vec3::new(-0.6, -1.0, 0.2));
-        self.gun = Some((weapon, gun_at, gun_turn));
-        let muzzle = gun_at + gun_turn.turn(tool.part.spot("muzzle"));
-        self.muzzle = self.spot.at + self.turn.turn(muzzle).wide();
     }
 
     fn pose_crawler(&mut self, part: &Part) {
@@ -478,28 +432,37 @@ pub fn turn_of(degrees: Vec3) -> Quat {
     around(Vec3::Y, degrees.y) * around(Vec3::X, degrees.x) * around(Vec3::Z, degrees.z)
 }
 
-struct Fallen {
+struct Corpse {
     kind: u32,
     who: u64,
     id: u64,
-    limp: Limp,
-    at: DVec3,
-    turn: Quat,
-    age: f32,
+    body: Fallen,
 }
 
 /// Everybody that can be seen, and everybody that fell.
 #[derive(Default)]
 pub struct Figures {
     all: HashMap<Entity, Figure>,
-    fallen: Vec<Fallen>,
+    people: das_figures::Figures,
+    fallen: Vec<Corpse>,
     /// How many ever fell. Someone can fall twice before the first body is gone.
     count: u64,
 }
 
 impl Figures {
-    pub fn get_mut(&mut self, who: Entity) -> Option<&mut Figure> {
-        self.all.get_mut(&who)
+    /// They used a weapon or claws. Gives where the shot leaves.
+    pub fn strike(&mut self, who: Entity, weapon: u32) -> Option<DVec3> {
+        let figure = self.all.get_mut(&who)?;
+        figure.strike(weapon);
+        self.people.kick(who, if weapon == kinds::SHOTGUN || weapon == kinds::LAUNCHER { 7.0 } else { 2.6 });
+        Some(figure.muzzle)
+    }
+
+    pub fn flinch(&mut self, who: Entity, way: Vec3, amount: f32) {
+        self.people.flinch(who, way, amount);
+        if let Some(figure) = self.all.get_mut(&who) {
+            figure.flinch(way, amount);
+        }
     }
 
     pub fn get(&self, who: Entity) -> Option<&Figure> {
@@ -520,6 +483,10 @@ impl Figures {
             self.all.remove(&who);
         }
         let figure = self.all.entry(who).or_insert_with(|| Figure::new(kit, kind, now));
+        if kind == kinds::WARDEN {
+            figure.show_warden(kit, &mut self.people, who, now, seconds, ground);
+            return self.people.steps(who);
+        }
         figure.advance(kit, now, seconds, ground);
         figure.steps()
     }
@@ -533,22 +500,20 @@ impl Figures {
             Some(figure) => (figure.pose, figure.spot, figure.turn),
             None => (Pose::rest(&part.rig), spot, spot.turn),
         };
-        let inward = |way: Vec3| turn.inverse().turn(way);
-        let hit = pose.at[part.rig.len().min(3) - 1];
-        let limp = Limp::new(&part.rig, &pose, inward(velocity), inward(push), hit);
+        let spot = Spot { turn, ..spot };
+        let mut body = Fallen::new(&part.rig, &pose, spot, velocity, push);
+        // Armour and shells are thicker than bones.
+        let (middle, thick) = match kind {
+            kinds::WARDEN => ("chest", 0.15),
+            kinds::BRUTE => ("chest", 0.32),
+            _ => ("body", 0.14),
+        };
+        body = body.thick(part.bone(middle), thick);
         if self.fallen.len() >= MOST_FALLEN {
             self.fallen.remove(0);
         }
         self.count += 1;
-        self.fallen.push(Fallen {
-            kind,
-            who: who.to_bits(),
-            id: 1 << 61 | self.count,
-            limp,
-            at: spot.at,
-            turn,
-            age: 0.0,
-        });
+        self.fallen.push(Corpse { kind, who: who.to_bits(), id: 1 << 61 | self.count, body });
     }
 
     pub fn fall_on(&mut self, kit: &Kit, seconds: f32, ground: Ground, eye: DVec3, scene: &mut Scene) {
@@ -556,23 +521,17 @@ impl Figures {
             figure.away += seconds;
         }
         self.all.retain(|_, figure| figure.away < 3.0);
-        self.fallen.retain(|fallen| fallen.age < LIES);
+        self.people.forget(seconds);
+        self.fallen.retain(|fallen| fallen.body.age < LIES);
         for fallen in &mut self.fallen {
-            fallen.age += seconds;
-            let (at, turn) = (fallen.at, fallen.turn);
-            let back = turn.inverse();
-            if fallen.limp.still < 0.6 {
-                fallen.limp.fall(back.turn(-Vec3::Y * 9.8), seconds, |from, to| {
-                    let world = |point: Vec3| at + turn.turn(point).wide();
-                    let (hit, facing) = ground(world(from), world(to))?;
-                    Some((back.turn((hit - at).narrow()), back.turn(facing)))
-                });
-            }
+            fallen.body.advance(-Vec3::Y * 9.8, seconds, ground);
+            let Spot { at, turn, .. } = fallen.body.spot;
+            let age = fallen.body.age;
             let part = kit.body(fallen.kind);
             // It sinks away at the end.
-            let sinks = (fallen.age - LIES + 2.0).max(0.0) * 0.3;
+            let sinks = (age - LIES + 2.0).max(0.0) * 0.3;
             let from_eye = (at - eye).narrow() - Vec3::Y * sinks;
-            let pose = fallen.limp.pose(&part.rig);
+            let pose = fallen.body.pose(&part.rig);
             // Whoever dies looks out of the own body for a moment. Then only mirrors show it.
             let inside = pose.at.iter().any(|joint| (from_eye + turn.turn(*joint)).length() < INSIDE);
             let body = Body {
@@ -581,7 +540,7 @@ impl Figures {
                 casts: !inside,
                 at: from_eye,
                 turn,
-                glow: (1.0 - fallen.age * 0.7).max(0.0),
+                glow: (1.0 - age * 0.7).max(0.0),
                 ..Body::default()
             };
             part.loaded.show(scene, body.clone(), pose.bones(&part.rig));

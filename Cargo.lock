@@ -1403,6 +1403,7 @@ dependencies = [
  "das_ears",
  "das_effects",
  "das_entity",
+ "das_figures",
  "das_game",
  "das_math",
  "das_model",

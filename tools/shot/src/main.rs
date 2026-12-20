@@ -15,6 +15,7 @@
 //! cargo das shot pack=a.pack shape=lady bend="arm.r:0,0,55;arm.l:0,0,-55"   the same with bones turned around X, Y, Z
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot model=a.model walk=4.5     how one with two legs walks: a whole stride. walk=3,90 goes to the right
+//! cargo das shot model=a.model fall=3       how it falls over when it dies at this speed: people, or anything with four legs
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
 //! cargo das shot specks=sparks time=0.4       sparks, dust, embers and more. `all` draws every ready-made kind
@@ -61,6 +62,7 @@ struct Wish {
     model: Option<String>,
     /// Metres a second, and which way in degrees.
     walk: Option<[f32; 2]>,
+    fall: Option<f32>,
     ground: Option<String>,
     /// Holes in it, and how far each reaches.
     dig: Vec<(DVec3, f32)>,
@@ -116,6 +118,7 @@ fn read_wish() -> Result<Wish, String> {
         size: (1280, 720),
         model: None,
         walk: None,
+        fall: None,
         ground: None,
         dig: Vec::new(),
         plants: None,
@@ -141,6 +144,11 @@ fn read_wish() -> Result<Wish, String> {
             Some(("in", value)) => wish.place = value.parse()?,
             Some(("far", value)) => {
                 wish.far = Some(value.parse().map_err(|_| format!("\"{value}\" is not a distance"))?)
+            }
+            Some(("fall", value)) => {
+                wish.fall = Some(
+                    value.parse().map_err(|_| format!("fall={value} is not a speed in metres a second"))?,
+                );
             }
             Some(("walk", value)) => {
                 let (speed, way) = value.split_once(',').unwrap_or((value, "0"));
@@ -193,7 +201,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, walk, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, walk, fall, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
                 ));
             }
         }
@@ -215,6 +223,9 @@ fn register<T: Component>(world: &mut World) {
 fn draw() -> Result<String, String> {
     let wish = read_wish()?;
     if let Some(path) = &wish.model {
+        if let Some(speed) = wish.fall {
+            return steps::draw_fall(path, speed, &wish);
+        }
         return match wish.walk {
             Some(walk) => steps::draw(path, walk, &wish),
             None => draw_model(path, &wish),

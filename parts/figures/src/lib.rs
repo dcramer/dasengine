@@ -12,6 +12,7 @@
 //! ```
 
 mod beasts;
+mod fallen;
 
 pub use beasts::{Beasts, Does, Frame};
 use das_entity::Entity;
@@ -20,6 +21,7 @@ use das_model::Model;
 use das_motion::{Feet, Foot, Gait, Hips, Pose, Rig, Soles, Spring, Spring3, Stand, Sway};
 use das_movement::Walker;
 use das_place::Spot;
+pub use fallen::Fallen;
 use std::collections::HashMap;
 
 /// How people walk.
@@ -103,6 +105,22 @@ pub enum Act {
     Works { high: f32 },
     /// Sits astride something. What it sits on is so many metres over their feet, and so wide.
     Rides { high: f32, wide: f32 },
+    /// Both hands are on something that points where the eyes look: a rifle, a tool, a camera. [`Figures::held`] says
+    /// where it is.
+    Aims(Aims),
+}
+
+/// How something is held that points where the eyes look. The right hand is at its middle.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Aims {
+    /// From the right shoulder, along the way it points: about 0.1 to the left, 0.1 down and 0.25 ahead for a rifle.
+    pub hold: Vec3,
+    /// The left hand, from the right one, along the axes of what is held.
+    pub left: Vec3,
+    /// How else it is turned, as in a reload.
+    pub turn: Quat,
+    /// It is carried low across the chest, as in a run.
+    pub low: bool,
 }
 
 /// Somebody at this moment, as the world says.
@@ -127,6 +145,13 @@ struct Figure {
     works: Spring,
     rides: Spring,
     floats: Spring,
+    aims: Spring,
+    /// How low they carry what they aim with, and how far it kicks back.
+    carries: Spring,
+    kick: Spring,
+    aim: Aims,
+    held: (Vec3, Quat),
+    pose: Pose,
     /// What it last worked at and sat on, for the way out of it.
     high: f32,
     seat: [f32; 2],
@@ -158,7 +183,32 @@ impl Figures {
             *figure = new();
         }
         figure.advance(build, now, seconds, ground);
-        figure.pose(build, now).bones(&build.rig).collect()
+        (figure.pose, figure.held) = figure.pose(build, now);
+        figure.pose.bones(&build.rig).collect()
+    }
+
+    /// As somebody was drawn last. A body falls from there: see [`Fallen`].
+    pub fn pose(&self, who: Entity) -> Option<&Pose> {
+        self.all.get(&who).map(|figure| &figure.pose)
+    }
+
+    /// Where what they aim with is and how it is turned, seen from the body.
+    pub fn held(&self, who: Entity) -> Option<(Vec3, Quat)> {
+        self.all.get(&who).map(|figure| figure.held)
+    }
+
+    /// What they hold kicks back: about 2.6 for a rifle and 7 for a shotgun.
+    pub fn kick(&mut self, who: Entity, hard: f32) {
+        if let Some(figure) = self.all.get_mut(&who) {
+            figure.kick.speed += hard;
+        }
+    }
+
+    /// Something hit them and pushes them along `way`, in their place. 40 makes most people stagger.
+    pub fn flinch(&mut self, who: Entity, way: Vec3, amount: f32) {
+        if let Some(figure) = self.all.get_mut(&who) {
+            figure.lean.speed += figure.turn.inverse().turn(way) * (amount * 0.04).min(1.6);
+        }
     }
 
     /// Which way the body faces. That is a little later than where somebody looks.
@@ -197,6 +247,12 @@ impl Figure {
             works: Spring::default(),
             rides: Spring::default(),
             floats: Spring::default(),
+            aims: Spring::at(if matches!(now.act, Act::Aims(_)) { 1.0 } else { 0.0 }),
+            carries: Spring::default(),
+            kick: Spring::default(),
+            aim: Aims { hold: Vec3::ZERO, left: Vec3::ZERO, turn: Quat::NONE, low: false },
+            held: (Vec3::ZERO, Quat::NONE),
+            pose: Pose::rest(&build.rig),
             high: 1.0,
             seat: [0.8, 0.5],
             // So that people who stand together do not breathe in time.
@@ -214,7 +270,10 @@ impl Figure {
     ) {
         self.away = 0.0;
         self.clock += seconds;
-        self.turn = self.turn.blend(now.spot.turn, 1.0 - exp(-seconds * 16.0)).normalized();
+        // Who aims turns with the eyes. Others take their time.
+        let aims = matches!(now.act, Act::Aims(_));
+        self.turn =
+            self.turn.blend(now.spot.turn, 1.0 - exp(-seconds * if aims { 22.0 } else { 16.0 })).normalized();
         let velocity = whole(now.walker.velocity);
         let change = self.turn.inverse().turn(velocity - self.velocity);
         self.velocity = velocity;
@@ -227,20 +286,25 @@ impl Figure {
         self.lean.speed += Vec3::new(change.x, change.y.clamp(-6.0, 6.0), change.z) * 0.16;
         self.lean.follow(Vec3::ZERO, 1.5, 0.75, seconds);
         self.low.follow(now.walker.crouch, 3.0, 0.95, seconds);
-        self.pitch.follow(now.walker.pitch, 3.5, 1.0, seconds);
+        self.pitch.follow(now.walker.pitch, if aims { 5.0 } else { 3.5 }, 1.0, seconds);
         let (mut works, mut rides) = (0.0, 0.0);
         match now.act {
             Act::Free => {}
             Act::Works { high } => (works, self.high) = (1.0, high),
             Act::Rides { high, wide } => (rides, self.seat) = (1.0, [high, wide]),
+            Act::Aims(aim) => self.aim = aim,
         }
+        self.aims.follow(if aims { 1.0 } else { 0.0 }, 2.5, 1.0, seconds);
+        self.carries.follow(if aims && self.aim.low { 1.0 } else { 0.0 }, 2.2, 1.0, seconds);
+        self.kick.follow(0.0, 4.0, 0.7, seconds);
         self.works.follow(works, 1.2, 1.0, seconds);
         self.rides.follow(rides, 2.0, 1.0, seconds);
         let floats = if on_ground || rides > 0.0 { 0.0 } else { 1.0 };
         self.floats.follow(floats, 1.0, 1.0, seconds);
     }
 
-    fn pose(&self, build: &Build, now: &Now) -> Pose {
+    /// The pose, and where what they aim with is.
+    fn pose(&self, build: &Build, now: &Now) -> (Pose, (Vec3, Quat)) {
         let rig = &build.rig;
         let mut pose = Pose::rest(rig);
         let Sway { rise, aside, ahead } = self.feet.sway();
@@ -249,6 +313,8 @@ impl Figure {
         let part = |spring: &Spring| spring.value.clamp(0.0, 1.0);
         let (works, rides, floats) =
             (part(&self.works) * (1.0 - self.feet.going), part(&self.rides), part(&self.floats));
+        let (aims, low, kick) =
+            (part(&self.aims) * (1.0 - rides), part(&self.carries), self.kick.value * part(&self.aims));
         let breath = sin(self.clock * 1.7);
         // Weight goes from one leg to the other now and then.
         let shifts = sin(self.clock * 0.31) * (1.0 - self.feet.going) * (1.0 - rides) * (1.0 - floats);
@@ -288,19 +354,24 @@ impl Figure {
         pose.shift(rig, build.hips, Vec3::Y * -dips);
         let pitch = self.pitch.value.clamp(-1.4, 1.4);
         let back = self.hips.back(0.5).blend(Quat::NONE, rides);
-        pose.turn(rig, build.spine, back * Quat::around(Vec3::X, pitch * 0.18 + tilt * 0.4));
+        pose.turn(rig, build.spine, back * Quat::around(Vec3::X, pitch * (0.18 + 0.17 * aims) + tilt * 0.4));
         pose.turn(
             rig,
             build.chest,
-            back * Quat::around(Vec3::Y, -swing * 2.0)
+            // Who aims stands with the left shoulder ahead.
+            back * Quat::around(Vec3::Y, -0.42 * (1.0 - low * 0.5) * aims - swing * 2.0)
                 * Quat::around(Vec3::Z, -roll * 0.8)
-                * Quat::around(Vec3::X, pitch * 0.14 + tilt * 0.1 + breath * 0.006),
+                * Quat::around(
+                    Vec3::X,
+                    pitch * (0.14 + 0.21 * aims) + kick * 0.04 + tilt * 0.1 + breath * 0.006,
+                ),
         );
         pose.turn(rig, build.neck, Quat::around(Vec3::X, pitch * 0.2));
         pose.face(rig, build.head, Quat::around(Vec3::X, pitch * 0.9), 1.1);
         for (leg, (_, side)) in SIDES.into_iter().enumerate() {
             self.stand(build, &mut pose, now, (leg, side), rides);
         }
+        let held = self.holds(build, &pose, (pitch, low, kick, rise));
         for (arm, (_, side)) in SIDES.into_iter().enumerate() {
             let [upper, lower, _] = build.arms[arm];
             let palm = build.palms[arm];
@@ -324,9 +395,30 @@ impl Figure {
             );
             let reins = Vec3::new(side * 0.12, self.seat[0] + 0.32, -0.42);
             let goal = hangs.blend(drifts, floats).blend(busy, works).blend(reins, rides);
-            pose.reach(rig, [upper, lower], palm, goal, Vec3::new(side * 0.55, -0.35, 1.0));
+            let hand = held.0 + if side > 0.0 { Vec3::ZERO } else { held.1.turn(self.aim.left) };
+            #[cfg(fault = "hands_miss_the_gun")]
+            let hand = hand + Vec3::Y * 0.1;
+            let elbow = Vec3::new(side * 0.55, -0.35, 1.0).blend(Vec3::new(side * 0.65, -1.0, 0.28), aims);
+            pose.reach(rig, [upper, lower], palm, goal.blend(hand, aims), elbow);
         }
-        pose
+        (pose, held)
+    }
+
+    /// What they aim with hangs in front of the right shoulder.
+    fn holds(
+        &self,
+        build: &Build,
+        pose: &Pose,
+        (pitch, low, kick, rise): (f32, f32, f32, f32),
+    ) -> (Vec3, Quat) {
+        let rig = &build.rig;
+        let inside = Vec3::new(-0.055, -0.005, -0.04);
+        let shoulder = pose.point(rig, build.chest, rig.rest[build.arms[0][0]] + inside);
+        let aim = Quat::around(Vec3::X, pitch);
+        let at = shoulder + aim.turn(self.aim.hold + Vec3::Z * (kick * 0.10));
+        let across = Quat::around(Vec3::Y, 0.75) * Quat::around(Vec3::X, -0.55);
+        let turn = (aim * Quat::around(Vec3::X, kick * 0.10)).blend(across, low) * self.aim.turn;
+        (at.blend(shoulder + Vec3::new(-0.05, -0.27 + rise * 0.03, -0.22), low), turn)
     }
 
     /// Where it stands, for its legs.

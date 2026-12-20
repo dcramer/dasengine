@@ -80,3 +80,33 @@ fn hooves_stand_still_and_heads_go_down_to_graze() {
     let wrong = Model::read(&ANIMAL.replace("spot hind in", "spot paw in")).unwrap();
     assert!(Frame::new(&wrong).err().unwrap().contains("spot hind.r"));
 }
+
+#[test]
+fn a_dead_animal_falls_from_its_last_step() {
+    let model = Model::read(ANIMAL).unwrap();
+    let (frame, mut all) = (Frame::new(&model).unwrap(), Beasts::default());
+    let who = "e7".parse().unwrap();
+    let floor = |from: DVec3, to: DVec3| {
+        (from.y >= 0.0 && to.y <= 0.0).then_some((DVec3::new(from.x, 0.0, from.z), Vec3::Y))
+    };
+    let (body, velocity) = (model.bone("body").unwrap(), Vec3::new(0.0, 0.0, -6.0));
+    let mut spot = Spot::default();
+    let mut high = 0.0;
+    let up = |bones: &[(das_math::Quat, Vec3)]| bones[body].0.up().y;
+    let rest = model.bones[body].at;
+    let height = |bones: &[(das_math::Quat, Vec3)]| (bones[body].0.turn(rest) + bones[body].1).y;
+    for _ in 0..60 {
+        spot.at.z -= f64::from(6.0 * SECONDS);
+        high = up(&all.show(&frame, who, (&spot, Does { velocity, ..Does::default() }), SECONDS, floor));
+    }
+    let pull = Vec3::Y * -9.8;
+    let first = up(&all.fall(&frame, who, (&spot, pull), SECONDS, floor));
+    assert!((first - high).abs() < 0.1, "it jumps from {high} to {first}");
+    let mut last = Vec::new();
+    (0..300).for_each(|_| last = all.fall(&frame, who, (&spot, pull), SECONDS, floor));
+    println!("up went from {first} to {}, and it is {} m up", up(&last), height(&last));
+    assert!(up(&last).abs() < 0.6, "it still stands");
+    assert!(height(&last) < 0.6, "it hangs {} m up", height(&last));
+    // One that was dead before anybody came lies there at once.
+    assert_eq!(all.fall(&frame, "e9".parse().unwrap(), (&spot, pull), SECONDS, floor), frame.lies());
+}

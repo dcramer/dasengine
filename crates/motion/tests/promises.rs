@@ -172,6 +172,30 @@ fn a_limp_body_falls_comes_to_rest_and_holds_together() {
 }
 
 #[test]
+fn a_limp_body_rolls_with_its_shoulders() {
+    // On four legs. A back that lies lengthwise only rolls when it falls.
+    let text = "paint a 1 1 1\nbone body at 0 1 0.6\nbone chest in body at 0 1 -0.4\nbone neck in chest at 0 1.3 -0.8
+        both bone fore1 in chest at 0.18 0.9 -0.4\nboth bone fore2 in fore1 at 0.18 0.45 -0.4
+        both bone hind1 in body at 0.18 0.9 0.6\nboth bone hind2 in hind1 at 0.18 0.45 0.6\nball body a at 0 1 0 size 0.3";
+    let model = Model::read(text).unwrap();
+    let rig = Rig::new(&model);
+    let ground = |from: Vec3, to: Vec3| {
+        (from.y >= 0.0 && to.y < 0.0).then(|| (from.blend(to, from.y / (from.y - to.y)), Vec3::Y))
+    };
+    let [chest, right, left] = ["chest", "fore1.r", "fore1.l"].map(|name| model.bone(name).unwrap());
+    for side in [-3.0, 3.0] {
+        let mut limp = Limp::new(&rig, &Pose::rest(&rig), Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
+        limp.tip(Vec3::X * side);
+        (0..300).for_each(|_| limp.fall(Vec3::Y * -9.81, 1.0 / 60.0, ground));
+        let pose = limp.pose(&rig);
+        let is = (pose.at[right] - pose.at[left]).direction_or(Vec3::X);
+        let drawn = pose.turn[chest].turn(rig.rest[right] - rig.rest[left]).direction_or(Vec3::X);
+        assert!(is.y.abs() > 0.3, "it did not go onto its side: {is:?}");
+        assert!(is.dot(drawn) > 0.95, "its shoulders lie along {is:?} and are drawn along {drawn:?}");
+    }
+}
+
+#[test]
 fn the_same_steps_make_the_same_motion() {
     let run = || {
         let (_, rig) = person();

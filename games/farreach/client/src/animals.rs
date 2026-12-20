@@ -8,7 +8,7 @@ use das_ground::Shell;
 use das_herds::{Animal, Killed, mood};
 use das_math::{DVec3, Random, Vec3};
 use das_movement::Walker;
-use das_place::Spot;
+use das_place::{Spot, gravity_at};
 use das_render::{Body, Scene};
 use farreach_shared::{FLYERS, Farreach, roosts};
 
@@ -121,7 +121,9 @@ impl Animals {
             let (loaded, frame) = &self.kinds[animal.kind.min(1) as usize];
             let body = Body { id: who.to_bits(), at, turn, ..Body::default() };
             if session.world.has::<Killed>(who) {
-                loaded.show(scene, body, frame.lies());
+                let pull = gravity_at(&session.world, spot.place, spot.at);
+                let down = |from: DVec3, to: DVec3| ground(spot.place, from, to);
+                loaded.show(scene, body, self.all.fall(frame, who, (&spot, pull), seconds, down));
                 continue;
             }
             let does =

@@ -13,6 +13,7 @@ das_combat.workspace = true
 das_effects.workspace = true
 das_ears.workspace = true
 das_entity.workspace = true
+das_figures.workspace = true
 das_game.workspace = true
 das_math.workspace = true
 das_model.workspace = true

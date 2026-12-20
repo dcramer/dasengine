@@ -51,7 +51,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Animals in herds, and packs that hunt them | `parts/herds` | Farreach, Valley |
 | People with a daily routine | `parts/residents` | Farreach |
 | Rooms that echo, walls that muffle, and sound that comes through doorways | `parts/ears` | Lowlight, Farreach |
-| Bodies that walk, work, ride and float | `parts/figures` | Farreach |
+| Bodies that walk, work, ride, float, aim and fall | `parts/figures` | Farreach, Lowlight |
 
 Each begins with a page about what it needs and what you call in each tick. Read it with `cargo doc --open -p das_movement`, or at the top of its `src/lib.rs`. Most need three things:
 
