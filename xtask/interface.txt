@@ -355,6 +355,7 @@ das_ears::Ears::listen | fn listen(&mut self, world: &World, space: &Space, eye:
 das_ears::Ears::steady | fn steady(&mut self, world: &World, space: Option<&Space>, eye: &Spot, (id, at): (u32, DVec3), loud: f32, what: What) -> Heard
 das_effects::Bit | struct Bit { pub place: Entity, pub kind: PuffKind, pub at: DVec3, pub velocity: Vec3, pub size: f32, pub grows: f32, pub color: Vec3, pub alpha: f32, pub glow: f32, pub life: f32, pub falls: f32, pub drag: f32, pub streak: f32, pub age: f32, pub seed: f32 }
 das_effects::Effects | struct Effects { }
+das_effects::Effects::billow | fn billow(&mut self, at: DVec3, wide: f32, seconds: f32, color: Vec3)
 das_effects::Effects::bleed | fn bleed(&mut self, at: DVec3, way: Vec3, amount: f32, color: Vec3)
 das_effects::Effects::chip | fn chip(&mut self, at: DVec3, way: Vec3, amount: f32)
 das_effects::Effects::drift | fn drift(&mut self, name: &str, amount: f32)
@@ -821,6 +822,23 @@ das_herds::register | fn register(world: &mut World)
 das_herds::settle | fn settle(world: &mut World, place: Entity, (kind, species): (u32, &Species), most: usize, people: &[Entity], suits: Suits)
 das_herds::startle | fn startle(world: &mut World, place: Entity, at: DVec3, reach: f32, species: &[Species])
 das_herds::tame | fn tame(world: &mut World, animal: Entity, by: Entity)
+das_incidents::Book | struct Book { pub pace: Pace, pub kinds: Vec<Kind> }
+das_incidents::Book::kind | fn kind(&self, incident: &crate::Incident) -> Option<&Kind>
+das_incidents::Book::number | fn number(&self, name: &str) -> Option<u32>
+das_incidents::Book::read | fn read(text: &str) -> Result<Self, String>
+das_incidents::Incident | struct Incident: nearby { kind: u32, area: u32, starts: u32, ends: u32, mended: f32, started: bool, more: u16 }
+das_incidents::Kind | struct Kind { pub name: String, pub weight: f32, pub warns: f32, pub lasts: f32, pub after: f32, pub again: f32, pub fix: f32, pub alone: bool, pub punctual: bool }
+das_incidents::Last | struct Last { kind: u32, ended: u32 }
+das_incidents::News | enum News { Warns(Entity), Starts(Entity), Ends {, incident: Incident, spot: Spot, mended: bool }
+das_incidents::Pace | struct Pace { pub every: [f32; 2], pub most: u32 }
+das_incidents::Spots | type Spots<'a> = dyn Fn(&World, &str) -> Vec<(u32, Spot)> + 'a
+das_incidents::Timetable | struct Timetable { since: u32, next: u32, count: u32 }
+das_incidents::advance | fn advance(world: &mut World, book: &Book, spots: &Spots) -> Vec<News>
+das_incidents::begin | fn begin(world: &mut World, book: &Book)
+das_incidents::cause | fn cause(world: &mut World, book: &Book, name: &str, area: u32, spot: Spot) -> Option<Entity>
+das_incidents::is_on | fn is_on(world: &World, book: &Book, name: &str, area: u32) -> bool
+das_incidents::mend | fn mend(world: &mut World, book: &Book, who: Entity, seconds: f32) -> bool
+das_incidents::register | fn register(world: &mut World)
 das_items::Bag | struct Bag: owner { slots: u32, most: f32 }
 das_items::Catalog | struct Catalog { pub recipes: Vec<Recipe> }
 das_items::Catalog::item | fn item(&self, number: u16) -> Option<&Item>

@@ -52,6 +52,7 @@ impl Game for Rooms {
         das_physics::register(world);
         das_movement::register(world);
         das_doors::register(world);
+        das_incidents::register(world);
         das_behaviours::register(world);
         world.register::<Rock>();
         world.register::<Guest>();

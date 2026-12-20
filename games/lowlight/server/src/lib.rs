@@ -4,6 +4,7 @@ pub mod bots;
 pub mod builds;
 pub mod fair;
 pub mod helps;
+pub mod mishaps;
 mod orders;
 mod people;
 mod sight;
@@ -184,6 +185,7 @@ impl Rules for LowlightRules {
         sight::look(world);
         builds::work(world, seconds);
         helps::work(world);
+        mishaps::work(world, seconds);
         doors(world, seconds);
         das_combat::resolve(world, seconds);
         judge(world);
@@ -238,6 +240,11 @@ fn doors(world: &mut World, seconds: f32) {
     das_doors::advance(world, &people, seconds);
 }
 
+/// Something that is built already, for tests.
+pub fn place_for_test(world: &mut World, kind: u32, side: u32, at: DVec3) -> Entity {
+    builds::place(world, kind, side, at, 0.0, 1.0)
+}
+
 /// A new match with the same players.
 pub fn begin(world: &mut World) {
     let sided = world.view::<(&Side, Option<&Player>)>();
@@ -273,6 +280,7 @@ pub fn begin(world: &mut World) {
         let turn = room.faces * std::f32::consts::FRAC_PI_2;
         builds::place(world, kinds::POWER, WARDENS, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, done);
     }
+    mishaps::begin(world);
     builds::light_up(world);
     let players: Vec<_> = world.view::<&Player>().map(|(player, _)| player).collect();
     for player in players {

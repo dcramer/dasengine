@@ -36,10 +36,11 @@ page that could be read gave the number. Nothing here is filled in from memory.
 | Messages about what is attacked, built and lost | Since 2026-12-20, with the room |
 | A second base opens more of the tree | Missing |
 | Hive types: shell, spur or veil | Missing. See "choices" below |
-| Ammunition and medicine dropped by the commander | Missing |
-| Scan, distress beacon, nano shield | Missing |
+| Ammunition and medicine dropped by the commander | Since 2026-12-20, for ore, and spores for the brood |
+| Scan, distress beacon, nano shield | A flare lights a room and shows who is in it, a scent does so for the brood, and a blackout takes a room's power. No beacon or shield |
 | Phase gates and tunnels | Missing |
 | Infestation that alien buildings need | The nest spreads, but only for the eye |
+| Doors that open for everybody, and can be welded shut | Since 2026-12-20: they slide open with power, and have to be pushed without it. Nobody can weld them |
 | Vents for the small | The same: low ways, and walls to climb |
 | Flight, jetpacks, walkers | Missing |
 
@@ -49,4 +50,9 @@ page that could be read gave the number. Nothing here is filled in from memory.
    three ways, and the other two are gone for this match. So two matches differ, and the enemy has to find out which it is.
 2. **Rooms that give something.** There a room is a node or a base. Here whoever holds a room with a machine of its own
    gets what that machine does, and loses it with the room. So a side fights for the room it needs, not for the nearest.
-3. **A station that changes.** Late in a match sections fail one by one, and where one can go and see changes with them.
+3. **A station that changes.** Something small goes wrong every minute or two, with a warning: a pipe bursts and its steam
+   hides whoever is behind it, a door jams, a room's machine breaks down, or the lights of a room go out. Whoever goes there
+   can mend most of it, and gets a few points. And every five to six minutes the reactor fails. A siren warns for 20 seconds, the light sags, and
+   then room after room goes dark, from the reactor outwards. Turrets stop, doors have to be pushed, and the brood attacks.
+   Wardens who hold the reactor's room can start it again within 16 seconds, and are paid for it. If nobody does, the
+   power comes back after 100 seconds and the brood is paid. So both sides have to decide who goes, and who stays.

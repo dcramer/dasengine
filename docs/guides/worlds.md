@@ -41,6 +41,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Weapons, hits, explosions, health | `parts/combat` | Lowlight |
 | Sides that only know what they have seen | `parts/sight` | Lowlight |
 | Doors that slide open for whoever comes, and that have to be pushed without power | `parts/doors` | Rooms, Lowlight |
+| Things that go wrong now and then, at a pace that nobody finds too much | `parts/incidents` | Rooms, Lowlight |
 | Light and dark that matter to rules | `parts/dark` | Lowlight |
 | Flashlights, muzzle fire, tracers, blood, explosions, dust, marks | `parts/effects` | Lowlight, Farreach |
 | Bots that find their way | `parts/paths` | Lowlight |
@@ -417,9 +418,36 @@ A rule that puts a rider somewhere else calls `let_go` first. In Farreach, peopl
 1. Call `das_doors::register` in `Game::register`, and `spawn` on the server with the middle of the threshold and the size of the opening.
 2. Give both `leaves` a look: a `Shape` for each, or draw your own model wherever there is a `Leaf`.
 3. Call `advance` in every tick, with everyone who can open doors.
-4. Set `powered` to false when the power is out: then the door stays as it is, and somebody has to stand at it to push it open slowly. `locked` keeps it shut.
+4. Set `powered` to false when the power is out: then the door stays as it is, and somebody has to stand at it to push it open slowly. `locked` keeps it shut, and paths lead around it.
 
 Paths from `das_paths` lead through doors. Questions of your own do so with `What::layers(layer::SOLID).without(layer::DOOR)`.
+
+## Things that go wrong
+
+`das_incidents` makes a world feel alive: a pipe bursts, a door jams, the power fails. A text says what can happen and how often, and the game says where, and what it does.
+
+```text games/lowlight/shared/lowlight.incidents
+pace
+  every 55 to 100      // seconds from one to the next
+  most 2               // never more at once
+
+incident pipe
+  weight 3             // how often it is chosen, next to the others
+  after 70             // not in the first 70 seconds
+  warns 4
+  lasts 70
+  fix 5                // seconds of work to mend it
+```
+
+Also: `again 60` for a pause after the last one of its kind, `alone` for something large that nothing else may disturb, and `punctual` for what comes as soon as it may, instead of by chance.
+
+1. Call `das_incidents::register` in `Game::register`, and `begin` on the server when a match starts.
+2. Call `advance` in every tick, with a function that says where each kind can happen now. If it gives nothing, that kind is not chosen.
+3. Do what follows from the news it gives: `Warns`, `Starts` and `Ends`.
+4. If somebody can mend it, call `mend` for whoever works on it.
+5. In the browser, every `Incident` that is near is an entity with a `Spot`. Show something from the warning on, so that nobody is surprised without a chance.
+
+`cause` makes one happen now, for a story or a test.
 
 ## Asteroids that can be dug
 

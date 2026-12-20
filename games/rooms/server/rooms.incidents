@@ -1,0 +1,12 @@
+// What goes wrong in the room that turns. What each does is in src/lib.rs.
+pace
+  every 60 to 120
+  most 1
+
+incident dark      // the lamp goes out
+  after 90
+  lasts 12
+
+incident jammed    // one of its doors stays shut
+  after 90
+  lasts 20

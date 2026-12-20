@@ -38,7 +38,7 @@ component! {
         waits: f32 = 0.0,
         /// Without power nothing moves by itself. The game sets this.
         powered: bool = true,
-        /// Shut and stays so, whoever comes. The game sets this.
+        /// Shut and stays so, whoever comes. Paths lead around it. The game sets this.
         locked: bool = false,
         spare: u16 = 0,
     }
@@ -132,6 +132,21 @@ pub fn advance(world: &mut World, people: &[Entity], seconds: f32) {
         }
         if new.open != door.open {
             moved.push((who, spot, new));
+        }
+    }
+    // A locked door is a wall, also for whoever plans a way.
+    let mut shut = Vec::new();
+    for (leaf, (of, solid)) in world.view::<(&Leaf, &Collider)>() {
+        let Some(door) = world.get::<Door>(of.door) else { continue };
+        let wall = door.locked && door.open == 0.0 && !cfg!(fault = "paths_lead_through_locked_doors");
+        let layers = if wall { solid.layers & !layer::DOOR } else { solid.layers | layer::DOOR };
+        if layers != solid.layers {
+            shut.push((leaf, layers));
+        }
+    }
+    for (leaf, layers) in shut {
+        if let Some(mut solid) = world.get_mut::<Collider>(leaf) {
+            solid.layers = layers;
         }
     }
     if moved.is_empty() {

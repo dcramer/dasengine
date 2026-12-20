@@ -1,8 +1,10 @@
 //! What is true in Rooms.
 
 use das_behaviours::{Around, Behaves, Book, Takes, Word, Words};
+use das_doors::Door;
 use das_entity::{Entity, World, component};
 use das_game::{Lamp, Shape, Surroundings, material};
+use das_incidents::{Book as Mishaps, Incident, News, advance};
 use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker, walk_all};
 use das_physics::{Collider, form, layer};
@@ -23,6 +25,8 @@ component! {
     pub struct Start {}
 }
 
+/// How bright the lamp in the turning room is.
+const LAMP: f32 = 9.0;
 /// Everything is this far from the middle of the world: 100,000 km. It must make no difference.
 pub const FAR: f64 = 1e8;
 /// Radians a second: 30 degrees.
@@ -39,6 +43,12 @@ const WORDS: Words = Words {
 pub static BOOK: LazyLock<Book> = LazyLock::new(|| {
     Book::read(include_str!("../yard.behaviours"), &WORDS)
         .unwrap_or_else(|problem| panic!("yard.behaviours: {problem}"))
+});
+
+/// What goes wrong now and then.
+pub static MISHAPS: LazyLock<Mishaps> = LazyLock::new(|| {
+    Mishaps::read(include_str!("../rooms.incidents"))
+        .unwrap_or_else(|problem| panic!("rooms.incidents: {problem}"))
 });
 
 pub struct RoomsRules;
@@ -150,7 +160,7 @@ impl Rules for RoomsRules {
                 world.insert(leaf, Shape { size: solid.size, middle: solid.middle, ..steel });
             }
         }
-        let lamp = Lamp { color: Vec3::new(1.0, 0.75, 0.45), strength: 9.0, reach: 9.0, ..Lamp::default() };
+        let lamp = Lamp { color: Vec3::new(1.0, 0.75, 0.45), strength: LAMP, reach: 9.0, ..Lamp::default() };
         let bulb = Shape { size: Vec3::new(0.4, 0.4, 0.4), rounding: 0.2, glow: 6.0, ..paint(1.0, 0.8, 0.5) };
         world.spawn((Spot { at: DVec3::new(0.0, 3.6, 0.0), place: room, turn: Quat::NONE }, lamp, bulb));
 
@@ -179,6 +189,7 @@ impl Rules for RoomsRules {
         steer_lifts(world);
         let guests: Vec<Entity> = world.view::<&Guest>().map(|(who, _)| who).collect();
         das_doors::advance(world, &guests, seconds);
+        go_wrong(world);
         // Last, so that everyone who acted in this tick did so where they saw the lift.
         move_places(world, seconds);
     }
@@ -213,6 +224,44 @@ fn steer_lifts(world: &mut World) {
             place.velocity = Vec3::Y * -rules.speed;
         } else if height <= rules.low || blocked {
             place.velocity = Vec3::Y * rules.speed;
+        }
+    }
+}
+
+/// The lamp in the turning room goes out for a while, or one of its doors is stuck.
+fn go_wrong(world: &mut World) {
+    let spots = |world: &World, name: &str| -> Vec<(u32, Spot)> {
+        match name {
+            "dark" => {
+                let inside =
+                    world.view::<(&Lamp, &Spot)>().filter(|(_, (_, spot))| world.has::<Inside>(spot.place));
+                inside.map(|(_, (_, spot))| (1, *spot)).collect()
+            }
+            _ => world.view::<(&Door, &Spot)>().map(|(_, (_, spot))| (1, *spot)).collect(),
+        }
+    };
+    for news in advance(world, &MISHAPS, &spots) {
+        let (incident, spot, on) = match news {
+            News::Warns(_) => continue,
+            News::Starts(who) => {
+                (world.get_or_default::<Incident>(who), world.get_or_default::<Spot>(who), true)
+            }
+            News::Ends { incident, spot, .. } => (incident, spot, false),
+        };
+        let here = |other: &Spot| other.place == spot.place && other.at.distance(spot.at) < 0.1;
+        if MISHAPS.kind(&incident).is_some_and(|kind| kind.name == "dark") {
+            let (strength, glow) = if on { (0.0, 0.0) } else { (LAMP, 6.0) };
+            world.each::<(&mut Lamp, &mut Shape, &Spot)>(|_, (mut lamp, mut bulb, there)| {
+                if here(there) {
+                    (lamp.strength, bulb.glow) = (strength, glow);
+                }
+            });
+        } else {
+            world.each::<(&mut Door, &Spot)>(|_, (mut door, there)| {
+                if here(there) {
+                    door.locked = on;
+                }
+            });
         }
     }
 }

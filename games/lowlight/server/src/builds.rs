@@ -11,7 +11,8 @@ use das_physics::{Collider, Space, What, form, layer};
 use das_place::Spot;
 use lowlight_shared::map::Fixture;
 use lowlight_shared::{
-    BROOD, Building, InRoom, Player, Team, WARDENS, building, enemy, kinds, map, note, side_of,
+    BROOD, Building, InRoom, Match, Player, Team, WARDENS, building, enemy, failure, kinds, map, note,
+    side_of,
 };
 
 /// `Plan::takes` is right for a team of so many.
@@ -125,10 +126,14 @@ pub fn ruin(world: &mut World, entity: Entity) {
 /// Which rooms have power, by number.
 pub fn powered(world: &World) -> [bool; map::NUMBERS] {
     let mut rooms = [false; map::NUMBERS];
-    rooms[map::RING as usize] = true;
+    let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+    let fails = |room: u32| failure::is_dark(&game, world.tick, room);
+    rooms[map::RING as usize] = !fails(map::RING);
     for (_, building) in world.view::<&Building>() {
         if building.kind == kinds::POWER && building.done >= 1.0 {
-            rooms[building.room as usize] = !crate::helps::is_dark(world, building.room);
+            let dark = crate::helps::is_dark(world, building.room)
+                || crate::mishaps::is_shorted(world, building.room);
+            rooms[building.room as usize] = !dark && !fails(building.room);
         }
     }
     rooms
@@ -176,8 +181,11 @@ pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
 /// Turns every lamp on or off, as its room has power.
 pub fn light_up(world: &mut World) {
     let powered = powered(world);
+    let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+    let sags = failure::strength(&game, world.tick);
     let part = |of: &InRoom| match (powered[of.room as usize], of.backup) {
-        (true, false) | (false, true) => 1.0,
+        (true, false) => sags,
+        (false, true) => 1.0,
         (true, true) => 0.0,
         (false, false) => DARK,
     };
@@ -333,7 +341,9 @@ pub fn earn(world: &mut World, seconds: f32) {
         if building.works && matches!(building.kind, kinds::PUMP | kinds::ROOT) {
             let side = (side.number as usize - 1).min(1);
             wells[side] += 1;
-            holds[side] |= 1 << building.room;
+            if !crate::mishaps::is_broken(world, building.room) {
+                holds[side] |= 1 << building.room;
+            }
         }
     }
     let pace = settings(world).pace;

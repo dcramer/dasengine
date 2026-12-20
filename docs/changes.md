@@ -9,6 +9,8 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-20
 
+- `das_incidents` is new: things that go wrong now and then, at a pace that a text sets. Nothing to do. See [Things that go wrong](guides/worlds.md#things-that-go-wrong).
+- `das_effects::Effects::billow` is new: thick steam or smoke that fills a corner. Nothing to do.
 - `das_doors` is new: doors that slide open for whoever comes, and that have to be pushed without power. Nothing to do. See [Doors](guides/worlds.md#doors).
 - `das_physics::layer::DOOR` is new, with the bit 8. A game that used this bit for itself takes another one.
 - `das_physics::What`: `without` leaves out a layer, and `not` holds it. Code that writes out every field needs `not: 0`, or `..What::layers(…)`.

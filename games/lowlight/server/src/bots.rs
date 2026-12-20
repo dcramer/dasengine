@@ -259,7 +259,13 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
         }
     }
     let arrived = bot.errand.distance(spot.at) < 3.0;
-    if let Some(task) = news.tasks.get(&who) {
+    // Something is broken nearby, and nobody shoots at it. Some do not care.
+    let mends = Random::for_each_of(33, 0, who.to_bits()).chance(0.6) && bot.foe == Entity::NONE;
+    let broken = crate::mishaps::nearest(world, side, spot.at, 16.0).filter(|_| mends);
+    if let Some(at) = broken {
+        (bot.errand, bot.errand_until) = (at, tick + 60);
+        world.note(who, "errand", || "mends what broke nearby".to_owned());
+    } else if let Some(task) = news.tasks.get(&who) {
         (bot.errand, bot.errand_until) = (task.to, tick + 60);
         world.note(who, "errand", || task.why.to_owned());
     } else if bot.errand_until <= tick || arrived && random.chance(0.05) {
@@ -274,7 +280,13 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
 
 /// Whether nothing solid is between a pair of eyes and a point of something else.
 fn sees(world: &World, space: &Space, who: Entity, eye: &Spot, at: DVec3, other: Entity) -> bool {
-    space.is_clear(world, eye, (at - eye.at).narrow(), What::layers(layer::SOLID), &[who, other])
+    space.is_clear(
+        world,
+        eye,
+        (at - eye.at).narrow(),
+        What::layers(layer::SOLID | lowlight_shared::mishaps::STEAM),
+        &[who, other],
+    )
 }
 
 /// Rooms where a side of wardens has a pump.

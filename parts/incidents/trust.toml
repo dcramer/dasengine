@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Left 4 Dead's director"
+measure = "minutes in ten of play in which players say that too much went wrong at once"
+target = "less than one"
+latest = "nobody has asked players"
+
+[promises]
+repeatable = ["the_same_world_has_the_same_bad_luck"]
+correct = ["it_never_gets_too_much", "it_can_be_mended", "a_new_match_starts_afresh"]
+survives_bad_input = ["mistakes_are_told_with_their_line"]
+explains_itself = ["mistakes_are_told_with_their_line"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "All it knows is in its components"
+budget = "A few steps in each tick, for a handful of things"

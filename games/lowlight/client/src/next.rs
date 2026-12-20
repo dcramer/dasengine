@@ -3,9 +3,10 @@
 
 use das_combat::Health;
 use das_entity::{Entity, World};
+use das_incidents::Incident;
 use das_math::DVec3;
 use das_place::Spot;
-use lowlight_shared::*;
+use lowlight_shared::{mishaps::Mishap, *};
 
 /// With this many wells, a side is rich enough to attack.
 const ENOUGH_WELLS: usize = 4;
@@ -95,6 +96,26 @@ impl Next {
         if homes.is_some_and(|home| home.at.distance(from) < AT_THE_GATES) {
             return homes;
         }
+        // While the station is dark, the reactor decides who gets something out of it.
+        let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+        if failure::power(&game, world.tick) == failure::Power::Gone {
+            let does = if side == WARDENS { RESTART } else { "Keep wardens from the reactor" };
+            return Some(Step { does, room: 4, at: failure::PANEL });
+        }
+        // Something broke right here.
+        let broken = world.view::<(&Incident, &Spot)>().filter(|(_, (it, spot))| {
+            it.started && spot.at.distance(from) < BROKEN_NEAR && mends(it, side, world).is_some()
+        });
+        let broken = broken.filter_map(|(_, (it, spot))| {
+            Some(Step {
+                does: mends(it, side, world)?,
+                room: map::room_at(spot.at.x as f32, spot.at.z as f32),
+                at: DVec3::new(spot.at.x, 0.0, spot.at.z),
+            })
+        });
+        if let Some(step) = nearest(broken.collect()) {
+            return Some(step);
+        }
         // What the brood plants grows by itself.
         if side == WARDENS
             && let Some(step) = nearest(unfinished(world, side))
@@ -123,6 +144,38 @@ impl Next {
     }
 }
 
+/// So near somebody is told to mend what broke, in metres.
+const BROKEN_NEAR: f64 = 18.0;
+
+/// What this side can do about something that is broken.
+fn mends(it: &Incident, side: u32, world: &World) -> Option<&'static str> {
+    match Mishap::of(it)? {
+        Mishap::Pipe => Some("Close the valve"),
+        Mishap::Short if side == WARDENS => Some("Mend the power box"),
+        Mishap::Machine => {
+            let mut own = world.view::<&Building>();
+            own.any(|(who, of)| {
+                of.room == it.area
+                    && matches!(of.kind, kinds::PUMP | kinds::ROOT)
+                    && side_of(world, who) == side
+            })
+            .then_some("Mend the machine")
+        }
+        _ => None,
+    }
+}
+
+/// How far somebody is with mending what they were told to, from 0 to 1.
+pub fn mended(world: &World, step: &Step) -> f32 {
+    if step.does == RESTART {
+        return world.view::<&Match>().next().map_or(0.0, |(_, game)| game.restarted);
+    }
+    let all = world.view::<(&Incident, &Spot)>();
+    let near = all.filter(|(_, (_, spot))| (spot.at.x - step.at.x).hypot(spot.at.z - step.at.z) < 0.1);
+    near.map(|(_, (it, _))| it.mended).fold(0.0, f32::max)
+}
+
+pub const RESTART: &str = "Restart the reactor";
 const FREE: &str = "Take the well";
 const BUILD: &str = "Build with the torch";
 

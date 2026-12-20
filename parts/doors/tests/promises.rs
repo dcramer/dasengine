@@ -88,7 +88,13 @@ fn a_door_opens_for_somebody_outside_of_its_place() {
 fn a_locked_door_stays_shut() {
     let mut hall = hall();
     hall.edit(|door| door.locked = true);
+    let ways = What::layers(layer::SOLID).without(layer::DOOR);
+    assert!(hall.is_free(ways));
     assert_eq!(hall.stands(1.0, 5.0), 0.0);
+    assert!(!hall.is_free(ways), "paths lead through a locked door");
+    hall.edit(|door| door.locked = false);
+    assert_eq!(hall.stands(1.0, 5.0), 1.0);
+    assert!(hall.is_free(ways));
 }
 
 #[test]

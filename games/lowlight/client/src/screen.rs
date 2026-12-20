@@ -745,7 +745,12 @@ impl LowlightView {
         }
         let next = self.screen.next.step.filter(|_| !above);
         page.set("next-does", next.map_or("", |step| step.does));
-        page.set("next-room", next.map_or("", |step| map::room_name(step.room)));
+        let room = next.map_or("", |step| map::room_name(step.room));
+        let started = next.map_or(0.0, |step| crate::next::mended(world, &step));
+        page.set(
+            "next-room",
+            if started > 0.0 { format!("{:.0}%", started * 100.0) } else { room.to_owned() },
+        );
         if let Some(step) = next.filter(|step| step.at.distance(eye.at) > 6.0) {
             let [x, y] = place(step.at + DVec3::new(0.0, 1.6, 0.0));
             points.push([

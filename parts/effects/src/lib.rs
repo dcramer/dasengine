@@ -540,6 +540,33 @@ impl Effects {
         }
     }
 
+    /// Thick steam or smoke that fills a corner, `wide` metres across, until nobody sees through it. Call it in every
+    /// picture for as long as it goes on, with the middle of its foot.
+    pub fn billow(&mut self, at: DVec3, wide: f32, seconds: f32, color: Vec3) {
+        // As many as it takes to cover it, whatever its size.
+        let mut more = seconds * 13.0;
+        while more > 0.0 && self.random.chance(more) {
+            more -= 1.0;
+            let off = self.scatter(wide * 0.36);
+            let high = self.random.between(0.05, 0.62) * wide;
+            let grey = self.random.between(0.72, 1.0);
+            let velocity = self.scatter(0.35) + self.up * self.random.between(0.05, 0.4);
+            let (life, size) = (self.random.between(2.4, 4.2), self.random.between(0.16, 0.30) * wide);
+            self.add(Bit {
+                at: at + (off - self.up * off.dot(self.up) + self.up * high).wide(),
+                velocity,
+                size,
+                grows: 0.05 * wide,
+                color: color * grey,
+                alpha: 0.52,
+                life,
+                falls: -0.01,
+                drag: 0.5,
+                ..BIT
+            });
+        }
+    }
+
     /// What floats in the air around the eye: "motes" in a room, "frost" in a cold one, "cinders" near a fire, or a kind
     /// of [`Effects::specks`]. Light makes it visible. Call it in every picture.
     ///

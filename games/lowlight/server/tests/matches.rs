@@ -634,3 +634,112 @@ fn bots_use_their_flashlights() {
     assert!(in_the_dark > 50 && on * 10 > in_the_dark * 8, "{on} of {in_the_dark}");
     assert!(in_the_light > 10 && wasted * 2 < in_the_light, "{wasted} of {in_the_light}");
 }
+
+/// The reactor fails, the station goes dark room by room, and it pays to start it again.
+#[test]
+fn the_reactor_fails_and_can_be_started_again() {
+    use lowlight_shared::failure::{self, PANEL};
+    use lowlight_shared::mishaps::BOOK;
+    let kind = &BOOK.kinds[BOOK.number("reactor").unwrap() as usize];
+    for restarts in [true, false] {
+        let mut world = station(1);
+        lowlight_server::begin(&mut world);
+        step(&mut world);
+        // One warden and one of the brood, who stay where they are put.
+        let go = |world: &mut World, at: DVec3| {
+            let all: Vec<_> =
+                world.view::<(&Player, &Side)>().map(|(who, (_, side))| (who, side.number)).collect();
+            for (who, side) in all {
+                let home = DVec3::new(f64::from(map::HEART_AT[0]), 0.0, f64::from(map::HEART_AT[1]) + 4.0);
+                world.get_mut::<Spot>(who).unwrap().at = if side == WARDENS { at } else { home };
+            }
+            step(world);
+        };
+        let core = DVec3::new(f64::from(map::CORE_AT[0]), 0.0, f64::from(map::CORE_AT[1]) + 4.0);
+        let soon = world.tick + failure::WARNS * 60;
+        assert_eq!(failure::WARNS as f32, kind.warns);
+        lowlight_server::mishaps::happens(&mut world, "reactor").unwrap();
+        let bright = |world: &World, room: u32| {
+            let lamps = world.view::<(&InRoom, &das_game::Lamp)>();
+            lamps
+                .filter(|(_, (of, _))| of.room == room && !of.backup)
+                .map(|(_, (of, lamp))| lamp.strength / of.bright.max(1.0))
+                .fold(0.0, f32::max)
+        };
+        let lit = |world: &World| (0..map::NUMBERS as u32).filter(|room| bright(world, *room) > 0.3).count();
+        let before = lit(&world);
+        assert!(before >= 4, "{before} rooms are lit at first");
+        while world.tick < soon + 90 {
+            go(&mut world, core);
+        }
+        let some = lit(&world);
+        assert!((1..before).contains(&some), "{some} of {before} rooms after a second and a half");
+        while world.tick < soon + 60 * 20 {
+            go(&mut world, core);
+        }
+        assert_eq!(lit(&world), 0, "somewhere there is still light");
+        let ore = |world: &World, side: u32| {
+            world.view::<&Team>().find(|(_, team)| team.side == side).unwrap().1.ore
+        };
+        let had = [ore(&world, WARDENS), ore(&world, BROOD)];
+        let from = world.tick;
+        while lit(&world) == 0 && world.tick < from + 3600 * 3 {
+            go(&mut world, if restarts { PANEL } else { core });
+        }
+        let took = (world.tick - from) as f32 / 60.0;
+        let got = [ore(&world, WARDENS) - had[0], ore(&world, BROOD) - had[1]];
+        if restarts {
+            assert!((kind.fix - 1.0..kind.fix + 2.0).contains(&took), "{took} seconds");
+            assert!(got[0] > got[1] + 5.0, "{got:?}");
+        } else {
+            assert!(took > kind.lasts - 25.0, "{took} seconds");
+            assert!(got[1] > got[0] + 5.0, "{got:?}");
+        }
+    }
+}
+
+/// Steam hides people, a door jams, and a broken machine gives nothing until somebody mends it.
+#[test]
+fn what_goes_wrong_matters_and_can_be_mended() {
+    use das_incidents::Incident;
+    use lowlight_server::mishaps::happens;
+    let mut world = station(1);
+    lowlight_server::begin(&mut world);
+    step(&mut world);
+    let team_of = |world: &World| team(world, WARDENS).unwrap().1;
+    // The hall is theirs.
+    let well = map::ROOMS[2].well;
+    let warden = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == WARDENS).unwrap().0;
+    let far = DVec3::new(f64::from(map::CORE_AT[0]), 0.0, f64::from(map::CORE_AT[1]) + 4.0);
+    let wait = |world: &mut World, seconds: u32, at: DVec3| {
+        for _ in 0..seconds * 60 {
+            world.get_mut::<Spot>(warden).unwrap().at = at;
+            step(world);
+        }
+    };
+    let hall = DVec3::new(f64::from(well[0]), 0.0, f64::from(well[1]));
+    lowlight_server::place_for_test(&mut world, kinds::PUMP, WARDENS, hall);
+    wait(&mut world, 2, far);
+    assert!(team_of(&world).holds(3));
+    let machine = happens(&mut world, "machine").unwrap();
+    wait(&mut world, 2, far);
+    assert!(!team_of(&world).holds(3), "a broken machine still helps");
+    let fix = lowlight_shared::mishaps::BOOK.kind(world.get::<Incident>(machine).unwrap()).unwrap().fix;
+    let points = world.get::<Player>(warden).unwrap().points;
+    wait(&mut world, fix as u32 + 2, hall + DVec3::new(2.4, 0.0, 0.0));
+    assert!(world.get::<Incident>(machine).is_none() && team_of(&world).holds(3), "it is not mended");
+    assert!(world.get::<Player>(warden).unwrap().points > points + 2.0);
+    // A door that jams stays shut before somebody.
+    let door = happens(&mut world, "door").unwrap();
+    let at = world.get::<Spot>(door).unwrap().at;
+    let open = |world: &World| {
+        let mut doors = world.view::<(&das_doors::Door, &Spot)>();
+        doors.find(|(_, (_, spot))| spot.at.distance(at) < 0.1).unwrap().1.0.open
+    };
+    wait(&mut world, 5, far);
+    wait(&mut world, 4, at);
+    assert_eq!(open(&world), 0.0, "it opens although it is jammed");
+    wait(&mut world, 40, far);
+    wait(&mut world, 2, at);
+    assert!(open(&world) > 0.9, "it never opens again");
+}

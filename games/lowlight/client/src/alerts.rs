@@ -3,9 +3,16 @@
 
 use das_combat::Health;
 use das_entity::{Entity, World};
+use das_incidents::Incident;
 use das_math::DVec3;
 use das_place::Spot;
-use lowlight_shared::{Building, FAILS_AFTER, Match, kinds, map, side_of, studies, team_of};
+use lowlight_shared::{
+    BROOD, Building, FAILS_AFTER, Match,
+    failure::{self, Power},
+    kinds, map,
+    mishaps::Mishap,
+    side_of, studies, team_of,
+};
 use std::collections::BTreeMap;
 
 /// Seconds that a line stays, and until the same building may call for help again.
@@ -37,6 +44,9 @@ pub struct Alerts {
     known: BTreeMap<Entity, Known>,
     pub lines: Vec<Alert>,
     study: u32,
+    power: Option<Power>,
+    /// What is broken, and where.
+    broken: BTreeMap<Entity, (Mishap, u32, DVec3)>,
     /// The match and the side that all this is about.
     about: (u32, u32),
 }
@@ -89,6 +99,42 @@ impl Alerts {
             let name = if kind == kinds::POWER { "" } else { kinds::plan(kind).map_or("", |plan| plan.name) };
             worst = if worst == Some("bad") { worst } else { Some(mark) };
             self.say(Alert { words: [name, what], room: map::room_name(room), mark, at, left: STAYS });
+        }
+        let power = failure::power(&game, world.tick);
+        if self.power.replace(power).is_some_and(|was| was != power) && !fresh && game.stage == 0 {
+            let what = match power {
+                Power::Failing => "The reactor is failing",
+                Power::Gone => "The power is gone",
+                Power::Good => "The power is back",
+            };
+            // What is bad for wardens is good for the brood.
+            let good = (power == Power::Good) != (side == BROOD);
+            let mark = if good { "good" } else { "bad" };
+            let at = (power != Power::Good).then_some(failure::PANEL);
+            self.say(Alert { words: ["", what], room: map::room_name(4), mark, at, left: STAYS * 1.5 });
+            worst = Some(mark);
+        }
+        let mut broken = BTreeMap::new();
+        for (who, (it, spot)) in world.view::<(&Incident, &Spot)>().filter(|(_, (it, _))| it.started) {
+            // The reactor has words of its own.
+            if let Some(what) = Mishap::of(it).filter(|what| *what != Mishap::Reactor) {
+                broken.insert(who, (what, it.area, spot.at));
+            }
+        }
+        let was = std::mem::replace(&mut self.broken, broken.clone());
+        for (_, (what, room, at)) in broken.iter().filter(|(who, _)| !was.contains_key(who) && !fresh) {
+            let says = match what {
+                Mishap::Pipe => "A pipe burst",
+                Mishap::Door => "A door is jammed",
+                Mishap::Machine => "The machine broke down",
+                Mishap::Short => "A short circuit",
+                Mishap::Reactor => continue,
+            };
+            // Nobody needs to run for a door or for steam.
+            let mark =
+                if matches!(what, Mishap::Machine | Mishap::Short) && side != BROOD { "bad" } else { "new" };
+            let room = map::room_name(*room);
+            self.say(Alert { words: ["", says], room, mark, at: Some(*at), left: STAYS });
         }
         let study = team_of(world, side).map_or(0, |team| team.study);
         if study != self.study

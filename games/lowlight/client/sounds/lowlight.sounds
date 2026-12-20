@@ -248,6 +248,11 @@ air for 6 loud 0.20 from 230 rough 0.3 low 1300
 air for 6 loud 0.05 from 1150 rough 0.15
 tone for 6 loud 0.035 from 58 shape triangle wobble 0.5 0.008
 
+sound steam_jet loop
+says Steam shoots out of a pipe
+air for 5 loud 0.34 from 3400 rough 0.4 high 900
+air for 5 loud 0.10 from 700 rough 0.5
+
 sound pipes loop
 air for 5 loud 0.055 from 2700 rough 0.45 high 1300
 tone for 5 loud 0.018 from 172 wobble 0.4 0.01
@@ -330,6 +335,29 @@ sound door_shuts vary 0.05
 says A door closes
 struck for 0.4 loud 0.50 stuff sheet size 0.8 hard 0.6
 struck at 0.03 for 0.2 loud 0.25 stuff steel size 0.35 hard 0.9
+
+sound pipe_bursts vary 0.08
+says A pipe bursts
+struck for 0.7 loud 0.6 stuff steel size 0.6 hard 0.9
+struck at 0.04 for 0.5 loud 0.4 stuff sheet size 0.7 hard 0.7
+scrape at 0.05 for 0.9 loud 0.35 fade 2 stuff plastic size 0.3 hard 0.8 rough 0.9
+
+sound sparks vary 0.2
+says Sparks
+grains for 0.22 loud 0.3 stuff glass size 0.006 many 60 hard 1 rough 0.9
+tone for 0.12 loud 0.10 fade 3 from 118 to 100 shape saw low 3000
+
+sound siren
+says A siren warns of the dark
+tone for 1.0 loud 0.26 rise 0.25 fade 2 from 310 to 520 shape saw low 1400
+tone for 1.0 loud 0.16 rise 0.25 fade 2 from 156 to 262 shape saw low 700
+
+sound blackout
+says The reactor dies
+tone for 3.2 loud 0.55 rise 0.02 fade 2 from 96 to 21 shape saw low 420
+struck for 1.6 loud 0.55 stuff sheet size 1.0 hard 0.5
+struck at 0.5 for 1.2 loud 0.35 stuff sheet size 0.9 hard 0.4
+scrape at 0.3 for 2.2 loud 0.18 fade 2 stuff sheet size 1.0 hard 0.4 rough 0.7
 
 sound power_up
 says The power comes back

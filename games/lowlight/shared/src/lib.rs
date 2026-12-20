@@ -1,9 +1,11 @@
 //! What the server and the browser both know about Lowlight.
 
 pub mod building;
+pub mod failure;
 pub mod helps;
 pub mod kinds;
 pub mod map;
+pub mod mishaps;
 pub mod studies;
 
 use das_calls::Phrases;
@@ -158,6 +160,10 @@ component! {
         wears_from: u32 = 0,
         /// When this one is over: the tick when the next one begins.
         next_at: u32 = 0,
+        /// The tick when the reactor fails the next time, or failed. 0 for never. See [`failure`].
+        fails_at: u32 = 0,
+        /// How far the wardens are with starting it again, from 0 to 1.
+        restarted: f32 = 0.0,
         /// Where the last core or heart fell.
         at: DVec3 = DVec3::ZERO,
     }
@@ -275,6 +281,7 @@ impl Game for Lowlight {
         das_movement::register(world);
         das_combat::register(world);
         das_doors::register(world);
+        das_incidents::register(world);
         world.register::<Player>();
         world.register::<Score>();
         world.register::<View>();

@@ -7,7 +7,11 @@ use das_combat::Side;
 use das_entity::{Entity, World};
 use das_math::{DVec3, Random};
 use das_place::Spot;
-use lowlight_shared::{BROOD, Building, Match, Player, Sent, WARDENS, Well, enemy, kinds};
+use lowlight_shared::{
+    BROOD, Building, Match, Player, Sent, WARDENS, Well, enemy,
+    failure::{self, Power},
+    kinds,
+};
 use std::collections::BTreeMap;
 
 use crate::bots::Bot;
@@ -21,8 +25,9 @@ const GATHERS: u32 = 60 * 14;
 pub const QUIET: u32 = 150;
 /// With this many wells, and more than the enemy, a side goes for the last blow.
 const STRONG: usize = 4;
-/// Minutes after which it does so with any lead.
-const LATE: u32 = 8;
+/// Minutes before which nobody does so, and after which any lead is enough.
+const EARLY: u32 = 8;
+const LATE: u32 = 11;
 /// One in so many goes its own way.
 const LONERS: f32 = 0.2;
 
@@ -36,8 +41,9 @@ pub struct Task {
 pub fn is_strong(world: &World, side: u32) -> bool {
     let wells = |side| team(world, side).map_or(0, |(_, team)| team.wells as usize);
     let (own, theirs) = (wells(side), wells(enemy(side)));
-    let late = world.view::<&Match>().any(|(_, game)| world.tick > game.since + LATE * 3600);
-    own > theirs && (own >= STRONG || late)
+    let after =
+        |minutes: u32| world.view::<&Match>().any(|(_, game)| world.tick > game.since + minutes * 3600);
+    own > theirs && (own >= STRONG && after(EARLY) || after(LATE))
         || world.view::<&Match>().any(|(_, game)| world.tick > game.wears_from)
 }
 
@@ -131,6 +137,13 @@ fn task_of(
     );
     // Wells that nobody has, those nearer to their own home first. In the beginning each side keeps to its own half.
     let quiet = age < QUIET * 60;
+    let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+    let gone = failure::power(&game, world.tick) == Power::Gone;
+    if gone && number == 0 {
+        // The first squad of each side fights for the reactor.
+        let why = if side == WARDENS { "starts the reactor again" } else { "keeps wardens from the reactor" };
+        return Some(Task { to: failure::PANEL, why });
+    }
     let more = if quiet { -8.0 } else { 15.0 };
     let mut free: Vec<DVec3> =
         wells.iter().copied().filter(|at| at.distance(home) < at.distance(foe_home) + more).collect();
@@ -142,6 +155,8 @@ fn task_of(
     }
     // One of three squads stays with what the side has.
     let guards = (number + plan as usize) % 3 == 2;
+    // In the dark the brood attacks at once.
+    let hunts = gone && side == BROOD;
     if guards {
         let at = if random.chance(0.5) { free.first().copied().or_else(front)? } else { front()? };
         return Some(Task { to: at, why: "holds the front with its squad" });
@@ -159,7 +174,7 @@ fn task_of(
         .collect();
     targets.sort_by(|a, b| a.0.total_cmp(&b.0));
     let target = targets.first().map(|(_, at)| *at)?;
-    if age % PLAN < GATHERS {
+    if age % PLAN < GATHERS && !hunts {
         let meets = own.iter().copied().min_by(|a, b| a.distance(target).total_cmp(&b.distance(target)))?;
         return Some(Task { to: meets, why: "meets its squad before they attack" });
     }

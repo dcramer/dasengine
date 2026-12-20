@@ -5,9 +5,11 @@ use das_entity::{Entity, World};
 use das_physics::{Collider, layer};
 use das_place::Spot;
 use das_sight::{Sight, Thing};
+use lowlight_shared::mishaps::STEAM;
 use lowlight_shared::{Building, Player, Team, side_of};
 
-const SIGHT: Sight = Sight { far: 55.0, heard: 5.0, every: 5, kept: 40, beside: 0.9, blocks: layer::SOLID };
+const SIGHT: Sight =
+    Sight { far: 55.0, heard: 5.0, every: 5, kept: 40, beside: 0.9, blocks: layer::SOLID | STEAM };
 
 pub fn may_know(world: &World, player: Entity, thing: Entity) -> bool {
     let mine = side_of(world, player);

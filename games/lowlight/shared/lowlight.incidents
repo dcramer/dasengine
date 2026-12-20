@@ -1,0 +1,48 @@
+// What goes wrong in the station. See docs/guides/worlds.md. What each does is in server/src/mishaps.rs.
+
+pace
+  every 55 to 100
+  most 2
+
+// Steam hides whoever is behind it. Somebody can close the valve.
+incident pipe
+  weight 3
+  after 70
+  warns 4
+  lasts 70
+  fix 5
+
+// Stays shut, whoever comes. One has to go around.
+incident door
+  weight 2
+  after 100
+  again 60
+  warns 3
+  lasts 40
+
+// Whoever holds the room gets nothing out of it until somebody mends it.
+incident machine
+  weight 2
+  after 240
+  again 120
+  lasts 120
+  fix 8
+
+// The lights of one room go out.
+incident short
+  weight 1.5
+  after 200
+  again 150
+  warns 5
+  lasts 60
+  fix 8
+
+// The whole station goes dark. See shared/src/failure.rs.
+incident reactor
+  after 310
+  again 330
+  warns 20
+  lasts 100
+  fix 16
+  alone
+  punctual

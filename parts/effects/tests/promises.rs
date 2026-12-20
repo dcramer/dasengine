@@ -177,3 +177,23 @@ fn a_pipe_steams_for_as_long_as_it_is_asked_to_and_motes_go_with_the_eye() {
     assert!(first[0].at.length() < 0.01, "motes are all around the eye");
     assert!(first[1].at.distance(Vec3::new(2.0, 1.0, -3.0)) < 0.01, "{:?}", first[1].at);
 }
+
+#[test]
+fn steam_fills_a_corner_and_clears_when_it_ends() {
+    let (world, eye) = room(5.0);
+    let mut effects = Effects::default();
+    let mut puffs = |steams: bool, seconds: u32| {
+        let mut scene = empty();
+        for _ in 0..seconds * 60 {
+            if steams {
+                effects.billow(DVec3::new(0.0, 0.0, -6.0), 5.0, TICK, Vec3::new(0.7, 0.7, 0.7));
+            }
+            scene = empty();
+            effects.show(&world, TICK, &eye, &mut scene);
+        }
+        scene.puffs.len()
+    };
+    let (soon, later, after) = (puffs(true, 5), puffs(true, 20), puffs(false, 8));
+    assert!((20..90).contains(&soon) && (20..90).contains(&later), "{soon} and {later} puffs");
+    assert_eq!(after, 0);
+}

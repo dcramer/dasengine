@@ -13,14 +13,19 @@ use das_doors::{Door, Leaf};
 use das_effects::{Effects, RED};
 use das_entity::{Entity, World};
 use das_game::{Lamp, material};
-use das_math::{DVec3, Quat, Vec3, sin};
+use das_incidents::Incident;
+use das_math::{DVec3, Quat, Random, Vec3, sin};
 use das_motion::Pose;
 use das_movement::{Legs, Walker};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Item, Light, MarkKind, Scene};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
+    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Match, Note, Player, WARDENS, Well,
+    failure::{self, Power},
+    kinds, map,
+    mishaps::{CLOUD, Mishap},
+    note, side_of,
 };
 
 const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
@@ -48,6 +53,11 @@ pub struct Before {
     pub hit: f32,
     pub killed: f32,
     held: bool,
+    /// How the reactor did, and seconds until the siren goes again.
+    power: Option<Power>,
+    siren: f32,
+    /// What was broken in the last picture.
+    broken: Vec<Entity>,
     /// How far each door was open, and where it is.
     doors: std::collections::BTreeMap<Entity, (f32, DVec3)>,
 }
@@ -184,6 +194,7 @@ impl LowlightView {
         self.show_people(session, now, seconds, eye, scene, &mut ears, &ground);
         self.show_buildings(session, now, seconds, eye, scene, &mut ears);
         self.show_doors(session, now, eye, scene, &mut ears);
+        self.show_mishaps(&session.world, now, seconds, eye, scene, &mut ears);
         self.hear_news(session, eye, &mut ears, space.as_deref());
         if self.ending.runs() {
             self.before.hurt = 0.0;
@@ -343,6 +354,86 @@ impl LowlightView {
             }
         }
         self.before.doors = open;
+    }
+
+    /// What goes wrong in the station: steam from a pipe, sparks from a box or a machine, a red lamp over a door.
+    fn show_mishaps(
+        &mut self,
+        world: &World,
+        now: f64,
+        seconds: f32,
+        eye: &Spot,
+        scene: &mut Scene,
+        ears: &mut Ears,
+    ) {
+        let mut there = Vec::new();
+        for (who, (it, spot)) in world.view::<(&Incident, &Spot)>() {
+            let Some(what) = Mishap::of(it) else { continue };
+            let far = spot.at.distance(eye.at);
+            let fresh = it.started && self.before.broken.binary_search(&who).is_err();
+            if it.started {
+                there.push(who);
+            }
+            if far > 45.0 {
+                continue;
+            }
+            let id = who.to_bits();
+            match what {
+                Mishap::Pipe => {
+                    let leaks = self.leaks.iter().find(|leak| leak.at.wide().distance(spot.at) < 0.1);
+                    let way = leaks.map_or(Vec3::Y, |leak| leak.way);
+                    // It hisses first, and then the room fills up.
+                    self.effects.pour("leak", id, spot.at, way, if it.started { 4.0 } else { 1.8 });
+                    if it.started {
+                        let flat = Vec3::new(way.x, 0.0, way.z).direction_or(Vec3::X) * (CLOUD * 0.5);
+                        self.effects.billow(
+                            DVec3::new(spot.at.x, 0.0, spot.at.z) + flat.wide(),
+                            CLOUD,
+                            seconds,
+                            Vec3::new(0.72, 0.75, 0.78),
+                        );
+                    }
+                    ears.keep(who, "steam_jet", spot.at, if it.started { 1.0 } else { 0.5 });
+                    if fresh {
+                        ears.play("pipe_bursts", spot.at, 1.0);
+                    }
+                }
+                Mishap::Door | Mishap::Short | Mishap::Machine => {
+                    let high = match what {
+                        Mishap::Door => 3.0,
+                        Mishap::Short => 1.3,
+                        _ => 1.6,
+                    };
+                    let at = spot.at + DVec3::Y * high;
+                    let random = &mut Random::for_each_of(5, (now * 1000.0) as u64, id);
+                    let sparks = if it.started { 0.8 } else { 2.5 };
+                    if random.chance(seconds * sparks) {
+                        let way = Vec3::new(random.between(-1.0, 1.0), 0.4, random.between(-1.0, 1.0));
+                        self.effects.weld(at, way);
+                        self.effects.flash(at, Vec3::new(0.6, 0.8, 1.0), 9.0, 6.0, 0.09);
+                        ears.play("sparks", at, 0.7);
+                    }
+                    if fresh && what == Mishap::Door {
+                        ears.play("door_shuts", at, 1.0);
+                    }
+                    if it.started && what != Mishap::Short {
+                        let beat = 0.5 + 0.5 * sin((now * 0.8).fract() as f32 * std::f32::consts::TAU);
+                        scene.lights.push(Light {
+                            id: 0,
+                            at: (at - eye.at).narrow() + Vec3::Y * 0.3,
+                            color: RED,
+                            strength: 1.0 + 7.0 * beat,
+                            reach: 8.0,
+                            shadows: false,
+                            ..Light::default()
+                        });
+                    }
+                }
+                Mishap::Reactor => {}
+            }
+        }
+        there.sort();
+        self.before.broken = there;
     }
 
     fn show_buildings(
@@ -909,6 +1000,17 @@ impl LowlightView {
         {
             ears.own(if is { "power_up" } else { "power_down" }, 0.9);
         }
+        let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
+        let power = failure::power(&game, world.tick);
+        if power == Power::Failing && self.before.siren <= 0.0 {
+            ears.own("siren", 0.45);
+            self.before.siren = 2.0;
+        }
+        self.before.siren -= seconds;
+        if power == Power::Gone && self.before.power == Some(Power::Failing) {
+            ears.own("blackout", 1.0);
+        }
+        self.before.power = Some(power);
         self.before.lit = lit;
         self.screen.enter(room, lit.unwrap_or(false), seconds);
         // Soft enough that a step, a reload or a claw behind you stands out. `listen` in cargo das browser measures it.
