@@ -822,7 +822,7 @@ impl LowlightView {
         look.edge_amount = (self.before.hurt * 0.45 + weak).min(0.8);
         if health.is_none() && !above {
             look.saturation = 1.0 - (self.gone * 0.8).min(0.75);
-            look.edge_amount = 0.25;
+            look.edge_amount = 0.08;
         }
         if self.screen.ended && !self.ending.runs() {
             // The station goes on, far behind the scores.

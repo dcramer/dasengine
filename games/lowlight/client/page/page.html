@@ -121,6 +121,7 @@
   .menu .keys { grid-template-columns: 1fr; gap: 3px; margin: 4px 0 12px; } .menu .keys button { display: flex; justify-content: space-between; padding: 6px 10px; border-color: #ffffff10; }
   .menu .keys kbd { margin: 0; } .menu .settings { grid-template-columns: 150px 1fr; margin: 6px 0 14px; } .menu details > button, .menu .sub button { padding: 6px 12px; font-size: 14px; }
   .menu .sub { font-size: 14px; }
+  .waits .with:not(:empty)::before { content: "· "; } .waits .with { opacity: 0.7; }
   .ll:has([data-mark="menu"][data-is="photo"]) > * { display: none; }
   .ll:has([data-mark="menu"][data-is="ending"]) > :not(.ended, [data-mark]) { display: none; }
   .ll:has([data-mark="menu"][data-is="over"]) > :not(.ended, .sheet, .calls, .menu, [data-mark]) { display: none; }
@@ -224,7 +225,7 @@
     <div class="note" style="bottom: 128px" data-show="mode=oversees">Draw a box around people and right-click to send them. With nobody picked, a right-click calls everyone. <kbd data-text="key ahead"></kbd><kbd data-text="key left"></kbd><kbd data-text="key back"></kbd><kbd data-text="key right"></kbd> move, the wheel zooms, <kbd data-text="key seat"></kbd> leaves the seat.</div>
   </div>
 
-  <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
+  <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span class="with" data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
 
   <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p><p class="again" data-show="again">Next match in <b data-text="again"></b></p></div>
 
