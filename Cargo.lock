@@ -398,6 +398,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_doors"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_math",
+ "das_physics",
+ "das_place",
+]
+
+[[package]]
 name = "das_ears"
 version = "0.0.0"
 dependencies = [
@@ -1418,6 +1428,7 @@ dependencies = [
  "das_calls",
  "das_client",
  "das_combat",
+ "das_doors",
  "das_ears",
  "das_effects",
  "das_entity",
@@ -1444,6 +1455,7 @@ dependencies = [
  "das_calls",
  "das_combat",
  "das_dark",
+ "das_doors",
  "das_entity",
  "das_game",
  "das_math",
@@ -1463,6 +1475,7 @@ version = "0.0.0"
 dependencies = [
  "das_calls",
  "das_combat",
+ "das_doors",
  "das_entity",
  "das_game",
  "das_math",
@@ -2041,6 +2054,7 @@ name = "rooms_server"
 version = "0.0.0"
 dependencies = [
  "das_behaviours",
+ "das_doors",
  "das_entity",
  "das_game",
  "das_math",
@@ -2056,6 +2070,7 @@ name = "rooms_shared"
 version = "0.0.0"
 dependencies = [
  "das_behaviours",
+ "das_doors",
  "das_entity",
  "das_game",
  "das_math",

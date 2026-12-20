@@ -3,12 +3,17 @@
 pub mod bots;
 pub mod builds;
 pub mod fair;
+pub mod helps;
 mod orders;
 mod people;
 mod sight;
+mod squads;
 mod studies;
 
+pub use studies::harm;
+
 use das_combat::{Died, Health, Hurt, Side, Weapon};
+use das_doors::Door;
 use das_entity::{Entity, World, component};
 use das_game::{Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
@@ -18,8 +23,8 @@ use das_physics::Collider;
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use lowlight_shared::{
-    BROOD, Building, FAILS_AFTER, Fell, Lowlight, Match, Player, Score, Team, View, WARDENS, Well, enemy,
-    kinds, map, overseer_eye, side_of, stage, wells_held,
+    BROOD, Building, FAILS_AFTER, Fell, Given, InRoom, Lowlight, Match, Player, Score, Team, View, WARDENS,
+    Well, enemy, kinds, map, overseer_eye, side_of, stage, wells_held,
 };
 
 component! {
@@ -30,9 +35,9 @@ component! {
         /// How well bots aim, from 0 to 1.
         skill: f32 = 0.55,
         /// Ore a side starts with.
-        ore: f32 = 40.0,
+        ore: f32 = 20.0,
         /// Seconds before someone who fell comes back.
-        back_after: f32 = 7.0,
+        back_after: f32 = 9.0,
         /// Seconds between two matches.
         pause: f32 = 20.0,
         /// Makes everything about money this much quicker.
@@ -102,20 +107,24 @@ impl Rules for LowlightRules {
         let gravity = Vec3::new(0.0, -13.5, 0.0);
         // All light comes from lamps and through the windows, and the air is damp.
         let air = Surroundings {
-            // Through the windows one sees that the wheel turns: the sun goes round in six minutes, and once behind the planet.
+            // Through the windows one sees that the wheel turns: the planet, the sun and the stars go by in a quarter of an hour.
             sun: Vec3::new(1.0, 0.20, 0.0),
             sun_color: Vec3::new(1.0, 0.90, 0.76),
             sun_strength: 5.0,
             stars: 1.0,
-            spin: Vec3::new(0.0, 1.0, 0.0),
+            spin: Vec3::new(0.0, 0.4, 0.0),
             globe: Vec3::new(-0.80, 0.12, 0.62),
-            globe_size: 24.0,
+            globe_size: 34.0,
+            // A cold world of seas, ice and storms.
+            globe_color: Vec3::new(0.46, 0.45, 0.44),
+            globe_air: Vec3::new(0.30, 0.55, 1.0),
+            globe_bands: 0.0,
             sky_strength: 0.010,
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),
             ground: Vec3::new(0.2, 0.25, 0.3),
-            haze: 0.006,
-            haze_low: 0.009,
+            haze: 0.0036,
+            haze_low: 0.005,
             haze_outside: 0.0,
             haze_color: Vec3::new(0.75, 0.88, 1.0),
             // An eye that gets used to everything makes every room the same grey.
@@ -131,6 +140,12 @@ impl Rules for LowlightRules {
             let collider = Collider { size: piece.size, form: piece.form, ..Collider::default() };
             let turn = Quat::around(Vec3::Y, piece.quarters * std::f32::consts::FRAC_PI_2);
             world.spawn((Spot { turn, ..at(piece.at) }, collider, Shape { size: piece.size, ..piece.look }));
+        }
+        for door in map::doors() {
+            let turn = Quat::around(Vec3::Y, door.quarters * std::f32::consts::FRAC_PI_2);
+            let size = Vec3::new(door.wide, door.high, 0.16);
+            let who = das_doors::spawn(world, Spot { turn, ..at(door.at) }, size);
+            world.insert(who, InRoom { room: door.room, ..InRoom::default() });
         }
         for light in map::lights() {
             builds::hang_up(world, place, &light);
@@ -168,6 +183,8 @@ impl Rules for LowlightRules {
         orders::obey(world);
         sight::look(world);
         builds::work(world, seconds);
+        helps::work(world);
+        doors(world, seconds);
         das_combat::resolve(world, seconds);
         judge(world);
         fail(world);
@@ -208,12 +225,29 @@ impl Rules for LowlightRules {
     }
 }
 
+/// Doors open for everyone who lives, also for the other side. Without power somebody has to push.
+fn doors(world: &mut World, seconds: f32) {
+    let powered = builds::powered(world);
+    world.each::<(&mut Door, &InRoom)>(|_, (mut door, of)| {
+        if door.powered != powered[of.room as usize] {
+            door.powered = powered[of.room as usize];
+        }
+    });
+    let people = world.view::<(&Player, &Health)>().filter(|(_, (player, _))| !player.oversees);
+    let people: Vec<_> = people.map(|(who, _)| who).collect();
+    das_doors::advance(world, &people, seconds);
+}
+
 /// A new match with the same players.
 pub fn begin(world: &mut World) {
     let sided = world.view::<(&Side, Option<&Player>)>();
     let all: Vec<_> = sided.filter(|(_, (_, player))| player.is_none()).map(|(entity, _)| entity).collect();
     for entity in all {
         world.despawn(entity);
+    }
+    let given: Vec<_> = world.view::<&Given>().map(|(who, _)| who).collect();
+    for who in given {
+        world.despawn(who);
     }
     let ore = settings(world).ore;
     world.each::<&mut Team>(|_, mut team| {
@@ -266,7 +300,8 @@ fn judge(world: &mut World) {
     let worn = 1.0 + late + late * late;
     for mut hurt in world.hear::<Hurt>() {
         if hurt.amount > 0.0 {
-            hurt.amount *= studies::harm(world, hurt.by);
+            hurt.amount *= studies::harm(world, hurt.by, hurt.who);
+            studies::drink(world, hurt.by, hurt.who, hurt.amount);
         }
         let building = world.get::<Building>(hurt.who).copied();
         if let Some(building) = building {

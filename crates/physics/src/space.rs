@@ -25,6 +25,8 @@ const DEEPEST: usize = 16;
 pub struct What {
     /// Only colliders in one of these [`layer`](crate::layer)s.
     pub layers: u32,
+    /// Never a collider that is in one of these as well. See [`without`](Self::without).
+    pub not: u32,
     /// Never this one. Usually whoever asks.
     pub except: Entity,
     /// Lines meet the ground only within so many metres. See [`near_ground`](Self::near_ground).
@@ -33,11 +35,21 @@ pub struct What {
 
 impl What {
     pub fn layers(layers: u32) -> Self {
-        Self { layers, except: Entity::NONE, ground_within: f32::INFINITY }
+        Self { layers, not: 0, except: Entity::NONE, ground_within: f32::INFINITY }
     }
 
     pub fn but(self, except: Entity) -> Self {
         Self { except, ..self }
+    }
+
+    /// As if everything in these [`layer`](crate::layer)s were not there, such as doors for somebody who plans a way.
+    pub fn without(self, not: u32) -> Self {
+        Self { not, ..self }
+    }
+
+    /// Whether something in these layers counts.
+    pub(crate) fn takes(&self, layers: u32) -> bool {
+        self.layers & layers != 0 && (self.not & layers == 0 || cfg!(fault = "doors_wall_people_in"))
     }
 
     /// Lines meet the ground only within so many metres from their start. Ground is worked out where somebody asks, and
@@ -345,7 +357,7 @@ impl Space {
             // A thing that moved since is in the other tree as well, with its new spot.
             _ => self.items[slot as usize].as_ref().filter(|item| item.settled == (which == Which::Still))?,
         };
-        (item.collider.layers & what.layers != 0 && item.entity != what.except).then_some(item)
+        (what.takes(item.collider.layers) && item.entity != what.except).then_some(item)
     }
 
     /// The first thing that a straight line from a spot meets.
@@ -380,7 +392,7 @@ impl Space {
                 ray(Vec3::ZERO, &Placed { form: item.form, at, turn }, way).is_some()
             }
         };
-        let fits = |item: &&Item| item.collider.layers & what.layers != 0 && item.entity != what.except;
+        let fits = |item: &&Item| what.takes(item.collider.layers) && item.entity != what.except;
         let first = self.items.get(slot(try_first)).and_then(Option::as_ref);
         let first = first.filter(|item| item.entity == try_first && item.spot.place == from.place);
         let first = first.filter(fits).filter(|_| !but.contains(&try_first));

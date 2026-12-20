@@ -1,6 +1,6 @@
 //! What players ask for: bodies, weapons, buildings and the overseer's seat.
 
-use crate::{builds, people, station, studies, team};
+use crate::{builds, helps, people, station, studies, team};
 use das_combat::{Arms, Health, weapon};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Vec3};
@@ -10,6 +10,7 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
     BROOD, Building, Cocoon, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order, side_of,
+    studies::Gives,
 };
 
 /// How close to a core or a heart its overseer must stand to take the seat.
@@ -94,6 +95,14 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             das_calls::mute(world, who, wanted.target, !muted);
             None
         }
+        order if order > order::HELP => {
+            let may = player.oversees && wanted.point.is_finite();
+            Some(if may {
+                helps::give(world, side, order - order::HELP, wanted.point)
+            } else {
+                note::NOT_HERE
+            })
+        }
         order if order > order::STUDY => {
             let may = player.oversees;
             Some(if may { studies::begin(world, side, order - order::STUDY) } else { note::NOT_HERE })
@@ -152,6 +161,10 @@ fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: 
     said.is_err().then_some(note::NOT_HERE)
 }
 
+fn may_have(world: &World, side: u32, gives: Gives) -> bool {
+    team(world, side).is_some_and(|(_, team)| team.may_have(gives))
+}
+
 fn buy(world: &mut World, who: Entity, player: &Player, number: u32) -> u32 {
     let Some(arm) = kinds::arm(number).filter(|arm| arm.cost > 0.0) else { return note::NOT_HERE };
     let near = nearest(world, who, &[kinds::SUPPLY, kinds::CORE]).is_some_and(|(_, far)| far < SHOP);
@@ -162,15 +175,18 @@ fn buy(world: &mut World, who: Entity, player: &Player, number: u32) -> u32 {
     if arms.weapons().contains(&number) {
         return note::TAKEN;
     }
+    if !may_have(world, side_of(world, who), Gives::Arm(number)) {
+        return note::LOCKED;
+    }
     if player.points < arm.cost {
         return note::TOO_POOR;
     }
     let rounds = weapon(world, number).map_or(0, |weapon| weapon.rounds as u16);
     // A shotgun takes the rifle's place. A launcher is carried as well.
     if number == kinds::SHOTGUN {
-        (arms.weapon_0, arms.rounds_0, arms.spare_0) = (number, rounds, rounds * 5);
+        (arms.weapon_0, arms.rounds_0, arms.spare_0) = (number, rounds, rounds * kinds::MAGAZINES[0]);
     } else {
-        (arms.weapon_3, arms.rounds_3, arms.spare_3) = (number, rounds, rounds * 3);
+        (arms.weapon_3, arms.rounds_3, arms.spare_3) = (number, rounds, rounds * kinds::GRENADES[0]);
     }
     world.insert(who, arms);
     if let Some(mut player) = world.get_mut::<Player>(who) {
@@ -212,6 +228,9 @@ fn become_(world: &mut World, who: Entity, player: &Player, kind: u32) -> u32 {
     }
     if player.kind == kind {
         return note::TAKEN;
+    }
+    if !may_have(world, BROOD, Gives::Body(kind)) {
+        return note::LOCKED;
     }
     let Some(spot) = world.get::<Spot>(who).copied().filter(|_| world.has::<Health>(who)) else {
         return note::NOT_HERE;

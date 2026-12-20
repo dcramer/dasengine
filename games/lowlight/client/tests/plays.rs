@@ -9,7 +9,7 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{Building, Lowlight, PHRASES, Player, kinds, map, studies};
+use lowlight_shared::{BROOD, Building, Lowlight, PHRASES, Player, WARDENS, kinds, map, studies};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Everything that a player can read, in English.
@@ -202,6 +202,16 @@ struct Seat {
 }
 
 impl Seat {
+    /// A side knows this from now on.
+    fn learns(&mut self, side: u32, study: u32) {
+        self.host.world.each::<&mut lowlight_shared::Team>(|_, mut team| {
+            if team.side == side {
+                team.knows |= 1 << study;
+            }
+        });
+        self.steps(10);
+    }
+
     fn new() -> Self {
         let mut host = Host::<LowlightRules>::new();
         let (server, end) = link();
@@ -358,6 +368,14 @@ fn a_warden_can_do_everything() {
     let me = seat.session.me;
     seat.host.world.get_mut::<Player>(me).unwrap().points = 50.0;
     seat.steps(10);
+    // Nobody has them before the side has learned to make them.
+    seat.press("Digit1");
+    seat.steps(30);
+    assert!(!seat.page.value("slots").contains("Shotgun"));
+    assert_eq!(seat.page.value("note"), "Your side has to learn that first");
+    seat.learns(WARDENS, 9);
+    seat.press("KeyB");
+    seat.steps(3);
     seat.press("Digit1");
     seat.steps(30);
     assert!(seat.page.value("slots").contains("Shotgun"), "{}", seat.page.value("slots"));
@@ -378,6 +396,8 @@ fn the_brood_can_do_everything() {
     assert_eq!(seat.page.value("weapon"), "Bite");
     let me = seat.session.me;
     seat.host.world.get_mut::<Player>(me).unwrap().points = 80.0;
+    seat.learns(BROOD, 11);
+    seat.learns(BROOD, 12);
     // Every body, with its blows.
     for (kind, weapon) in [(3, "Spit"), (4, "Smash")] {
         seat.controls.asked.push(format!("become {kind}"));

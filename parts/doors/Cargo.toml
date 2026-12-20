@@ -1,0 +1,16 @@
+[package]
+name = "das_doors"
+description = "Doors that slide open for whoever comes, and that have to be pushed without power"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+das_entity.workspace = true
+das_math.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+
+[lints]
+workspace = true

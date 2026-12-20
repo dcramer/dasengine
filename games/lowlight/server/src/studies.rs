@@ -4,8 +4,9 @@ use crate::{pay, settings, side_of, team};
 use das_combat::{Health, Side};
 use das_entity::{Entity, World};
 use das_net::announce_to;
+use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Match, Note, Player, Team, WARDENS, note,
+    BROOD, Building, Match, Note, Player, Team, WARDENS, map, note,
     order::STUDY,
     stage,
     studies::{self, Gives},
@@ -38,22 +39,59 @@ fn can_study(world: &World, side: u32) -> bool {
     })
 }
 
+/// The sum of what a side has of one sort.
+macro_rules! sum {
+    ($team:expr, $sort:ident) => {
+        $team.sum(
+            |gives| if let lowlight_shared::studies::Gives::$sort(more) = gives { Some(more) } else { None },
+        )
+    };
+}
+pub(crate) use sum;
+
 /// The part of the damage that somebody does. After the last blow nobody does any: everybody reads how it went.
-pub fn harm(world: &World, by: Entity) -> f32 {
+pub fn harm(world: &World, by: Entity, to: Entity) -> f32 {
     if world.view::<&Match>().any(|(_, game)| game.stage == stage::OVER) {
         return 0.0;
     }
+    let theirs = team(world, side_of(world, to)).map(|(_, team)| team);
     let Some((_, team)) = team(world, side_of(world, by)) else { return 1.0 };
-    1.0 + team.sum(|gives| if let Gives::Damage(part) = gives { Some(part) } else { None })
+    let mut part = 1.0 + sum!(team, Damage);
+    if world.has::<Building>(by) {
+        part += sum!(team, Guards);
+    }
+    let (lit, dark) = (sum!(team, Lit), sum!(team, Dark));
+    if (lit > 0.0 || dark > 0.0)
+        && let Some(spot) = world.get::<Spot>(to)
+    {
+        let room = map::room_at(spot.at.x as f32, spot.at.z as f32) as usize;
+        part += if crate::builds::powered(world)[room] { lit } else { dark };
+    }
+    if world.has::<Building>(to) {
+        part += sum!(team, Siege);
+        part *= 1.0 - theirs.map_or(0.0, |team| sum!(team, Tough)).min(0.5);
+    }
+    part
+}
+
+/// Whoever drinks gets back a part of the harm that it does to a body.
+pub fn drink(world: &mut World, by: Entity, to: Entity, amount: f32) {
+    if world.has::<Building>(to) || world.has::<Building>(by) || side_of(world, by) == side_of(world, to) {
+        return;
+    }
+    let part = team(world, side_of(world, by)).map_or(0.0, |(_, team)| sum!(team, Drinks));
+    if part > 0.0
+        && let Some(mut health) = world.get_mut::<Health>(by)
+        && health.now > 0.0
+    {
+        health.now = (health.now + amount * part).min(health.most);
+    }
 }
 
 /// More health and more armour for a new body of this side.
 pub fn more(world: &World, side: u32) -> [f32; 2] {
     let Some((_, team)) = team(world, side) else { return [0.0; 2] };
-    [
-        team.sum(|gives| if let Gives::Health(more) = gives { Some(more) } else { None }),
-        team.sum(|gives| if let Gives::Armour(more) = gives { Some(more) } else { None }),
-    ]
+    [sum!(team, Health), sum!(team, Armour)]
 }
 
 pub fn advance(world: &mut World) {
@@ -68,7 +106,7 @@ pub fn advance(world: &mut World) {
         if let Some(study) = studies::study(now.study)
             && can_study(world, side)
         {
-            let studied = now.studied + pace;
+            let studied = now.studied + pace * (1.0 + sum!(now, Learns));
             let done = studied >= study.seconds;
             if let Some(mut team) = world.get_mut::<Team>(entity) {
                 team.studied = studied;
@@ -81,9 +119,9 @@ pub fn advance(world: &mut World) {
                 learned(world, side, now.study, study.gives);
             }
         }
-        let heals = now.sum(|gives| if let Gives::Heals(more) = gives { Some(more) } else { None });
+        let heals = sum!(now, Heals);
         // Once everything wears down, nothing mends itself any more, or a match would never end.
-        let mends = now.sum(|gives| if let Gives::Mends(more) = gives { Some(more) } else { None });
+        let mends = sum!(now, Mends);
         let mends = if wears { 0.0 } else { mends };
         if heals > 0.0 || mends > 0.0 {
             world.each::<(&mut Health, &Side, Option<&Building>)>(|_, (mut health, of, building)| {

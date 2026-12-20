@@ -50,6 +50,9 @@ pub mod layer {
     pub const BODY: u32 = 2;
     /// An area that notices who is inside, but stops nobody.
     pub const AREA: u32 = 4;
+    /// A solid thing that gives way to whoever comes. Together with [`SOLID`], so that it stops everything while it is
+    /// shut. Paths lead through it.
+    pub const DOOR: u32 = 8;
     pub const EVERYTHING: u32 = u32::MAX;
 }
 

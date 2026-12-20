@@ -1,5 +1,6 @@
 //! What Lowlight looks, sounds and feels like. Nothing here decides anything: the server does.
 
+mod alerts;
 mod ending;
 mod figures;
 mod hands;
@@ -7,9 +8,11 @@ mod hangings;
 mod kit;
 mod nest;
 mod next;
+mod outside;
 mod rooms;
 mod screen;
 mod show;
+mod tree;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
@@ -46,6 +49,8 @@ pub enum Menu {
     Shop,
     /// Something to say to one's side.
     Say,
+    /// What the side can learn.
+    Tree,
     /// Settings and help.
     Pause,
 }
@@ -67,6 +72,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "shop", says: "Buy weapons or bodies", keys: &["KeyB", "PadDown"] },
     Action { name: "seat", says: "Overseer's seat", keys: &["KeyE", "PadRight"] },
     Action { name: "mark", says: "Show your side what you look at", keys: &["KeyV", "PadLeft"] },
+    Action { name: "learn", says: "See what your side can learn", keys: &["KeyG"] },
     Action { name: "say", says: "Say something to your side", keys: &["KeyT"] },
     Action { name: "scores", says: "Scores", keys: &["Tab", "PadView"] },
 ];
@@ -84,6 +90,7 @@ pub struct LowlightView {
     flashlight: das_effects::Flashlight,
     hangings: hangings::Hangings,
     rooms: Option<rooms::Rooms>,
+    outside: Option<outside::Outside>,
     nest: Option<nest::Nest>,
     around: das_ears::Ears,
     screen: screen::Screen,
@@ -155,6 +162,7 @@ impl Default for LowlightView {
             flashlight: das_effects::Flashlight::default(),
             hangings: hangings::Hangings::default(),
             rooms: None,
+            outside: None,
             nest: None,
             around: das_ears::Ears::default(),
             ending: ending::Ending::default(),
@@ -277,6 +285,7 @@ impl LowlightView {
             }
             "place" => self.placing = if self.placing == number { 0 } else { number },
             "shop" => self.menu = Menu::Shop,
+            "learn" => self.menu = Menu::Tree,
             _ => {}
         }
         if matches!(what, "buy" | "become" | "oversee" | "play" | "close") || what == "say" && number > 0 {
@@ -440,6 +449,7 @@ impl View for LowlightView {
         self.kit = Some(kit::Kit::load(models)?);
         self.hangings = hangings::Hangings::load(models)?;
         self.rooms = Some(rooms::Rooms::load(models));
+        self.outside = Some(outside::Outside::load(models));
         self.nest = Some(nest::Nest::load(models));
         page.load_clips("lowlight");
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
@@ -491,6 +501,7 @@ impl View for LowlightView {
                         self.menu = Menu::None;
                     }
                 }
+                ("learn", _) => self.menu = if self.menu == Menu::Tree { Menu::None } else { Menu::Tree },
                 ("lamp", _) => self.lamp = !self.lamp,
                 ("Escape", _) => (self.placing, self.menu) = (0, Menu::None),
                 (_, Some(digit @ 1..)) if self.menu == Menu::Shop => {
@@ -505,7 +516,7 @@ impl View for LowlightView {
                 }
                 (_, Some(digit @ 1..)) if oversees(world, me) => {
                     let side = lowlight_shared::side_of(world, me);
-                    self.placing = screen::plans(side).nth(digit - 1).unwrap_or(0);
+                    self.placing = screen::tools(side).nth(digit - 1).unwrap_or(0);
                 }
                 (_, Some(digit @ 1..=4)) => self.choose = digit as u32,
                 _ => {}
@@ -517,7 +528,10 @@ impl View for LowlightView {
             if let Some(point) = self.last_eye.and_then(|eye| self.pointed(&eye)) {
                 if controls.struck.contains("Mouse0") && self.placing > 0 {
                     self.wishes.push_back(Wish {
-                        order: order::PLACE + self.placing,
+                        order: match self.placing.checked_sub(screen::HELPS_FROM) {
+                            Some(help) => order::HELP + help,
+                            None => order::PLACE + self.placing,
+                        },
                         point,
                         ..Wish::default()
                     });

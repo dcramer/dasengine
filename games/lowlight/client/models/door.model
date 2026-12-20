@@ -1,0 +1,6 @@
+# One leaf of a door, until the one from Blender is there. See art/doors.py.
+fine 0.03
+paint base 0.30 0.29 0.26 rough 0.5 material panels
+paint light 1.00 0.62 0.20 glow 4
+box root base at 0 1.70 0 size 1.98 3.38 0.15 round 0.02
+box root light at -0.795 1.70 0 size 0.03 2.0 0.17 round 0.01

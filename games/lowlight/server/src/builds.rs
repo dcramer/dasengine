@@ -1,5 +1,6 @@
 //! Buildings, power, light and money.
 
+use crate::studies::sum;
 use crate::{settings, station, team};
 use das_combat::{Aim, Arms, Health, Side, Trigger, operate};
 use das_entity::{Entity, World};
@@ -88,7 +89,8 @@ fn haste(world: &World, side: u32) -> f32 {
 fn grow(world: &mut World, entity: Entity, seconds: f32) {
     let Some(building) = world.get::<Building>(entity).copied() else { return };
     let Some(plan) = kinds::plan(building.kind) else { return };
-    let more = (seconds / plan.takes).min(1.0 - building.done);
+    let faster = team(world, side_of(world, entity)).map_or(0.0, |(_, team)| sum!(team, Builds));
+    let more = (seconds * (1.0 + faster) / plan.takes).min(1.0 - building.done);
     if more <= 0.0 {
         return;
     }
@@ -126,7 +128,7 @@ pub fn powered(world: &World) -> [bool; map::NUMBERS] {
     rooms[map::RING as usize] = true;
     for (_, building) in world.view::<&Building>() {
         if building.kind == kinds::POWER && building.done >= 1.0 {
-            rooms[building.room as usize] = true;
+            rooms[building.room as usize] = !crate::helps::is_dark(world, building.room);
         }
     }
     rooms
@@ -193,6 +195,9 @@ pub fn light_up(world: &mut World) {
     });
 }
 
+/// Seconds between two magazines from a supply or a core.
+const HANDS_OUT: u32 = 3;
+
 /// Everything that buildings do.
 pub fn work(world: &mut World, seconds: f32) {
     let powered = powered(world);
@@ -224,10 +229,12 @@ pub fn work(world: &mut World, seconds: f32) {
             guard(world, entity, side, seconds);
         }
         // Once a second, each at another moment.
-        if (world.tick + entity.to_bits() as u32).is_multiple_of(60) {
+        let moment = world.tick + entity.to_bits() as u32;
+        if moment.is_multiple_of(60) {
+            let rounds = moment.is_multiple_of(60 * HANDS_OUT);
             match building.kind {
-                kinds::SUPPLY => serve(world, entity, side, SUPPLIES, 14.0, true),
-                kinds::CORE => serve(world, entity, side, SUPPLIES + 1.5, 10.0, true),
+                kinds::SUPPLY => serve(world, entity, side, SUPPLIES, 14.0, rounds),
+                kinds::CORE => serve(world, entity, side, SUPPLIES + 1.5, 10.0, rounds),
                 kinds::WOMB => serve(world, entity, side, MENDS, 14.0, false),
                 kinds::HEART => serve(world, entity, side, MENDS, 20.0, false),
                 _ => {}
@@ -237,13 +244,14 @@ pub fn work(world: &mut World, seconds: f32) {
 }
 
 /// Mends every friend near a building, and fills their magazines.
-fn serve(world: &mut World, from: Entity, side: u32, reach: f64, mends: f32, rounds: bool) {
+pub fn serve(world: &mut World, from: Entity, side: u32, reach: f64, mends: f32, rounds: bool) {
     let at = world.get_or_default::<Spot>(from).at;
     let near: Vec<_> = world
         .view::<(&Spot, &Health, &Player)>()
         .filter(|(who, (spot, ..))| spot.at.distance(at) < reach && side_of(world, *who) == side)
         .map(|(who, _)| who)
         .collect();
+    let packs = team(world, side).map_or(0.0, |(_, team)| sum!(team, Rounds)) as u16;
     for who in near {
         if let Some(mut health) = world.get_mut::<Health>(who)
             && (health.now < health.most || health.armour < health.most_armour)
@@ -256,9 +264,11 @@ fn serve(world: &mut World, from: Entity, side: u32, reach: f64, mends: f32, rou
             .weapons()
             .map(|number| das_combat::weapon(world, number).map_or(0, |weapon| weapon.rounds as u16));
         let mut more = arms;
-        more.spare_0 = (more.spare_0 + clip[0]).min(clip[0] * 5).max(arms.spare_0);
-        more.spare_1 = (more.spare_1 + clip[1]).min(clip[1] * 5).max(arms.spare_1);
-        more.spare_3 = (more.spare_3 + clip[3]).min(clip[3] * 3).max(arms.spare_3);
+        // One magazine at a time, so that whoever fills up is off the front for a while.
+        let [most, grenades] = [kinds::MAGAZINES[1] + packs, kinds::GRENADES[1] + packs];
+        more.spare_0 = (more.spare_0 + clip[0]).min(clip[0] * most).max(arms.spare_0);
+        more.spare_1 = (more.spare_1 + clip[1]).min(clip[1] * most).max(arms.spare_1);
+        more.spare_3 = (more.spare_3 + clip[3]).min(clip[3] * grenades).max(arms.spare_3);
         if more != arms {
             world.insert(who, more);
         }
@@ -318,10 +328,12 @@ fn guard(world: &mut World, entity: Entity, side: u32, seconds: f32) {
 
 /// Ore comes up, and everyone gets their part.
 pub fn earn(world: &mut World, seconds: f32) {
-    let mut wells = [0, 0];
+    let (mut wells, mut holds) = ([0, 0], [0, 0]);
     for (_, (building, side)) in world.view::<(&Building, &Side)>() {
         if building.works && matches!(building.kind, kinds::PUMP | kinds::ROOT) {
-            wells[(side.number as usize - 1).min(1)] += 1;
+            let side = (side.number as usize - 1).min(1);
+            wells[side] += 1;
+            holds[side] |= 1 << building.room;
         }
     }
     let pace = settings(world).pace;
@@ -334,16 +346,20 @@ pub fn earn(world: &mut World, seconds: f32) {
     for side in [WARDENS, BROOD] {
         let Some((entity, _)) = team(world, side) else { continue };
         if let Some(mut team) = world.get_mut::<Team>(entity) {
-            team.wells = mine(side);
+            (team.wells, team.holds) = (mine(side), holds[(side as usize - 1).min(1)]);
+            let more = 1.0 + sum!(team, Ore);
             // A little even without any, so that nobody is stuck.
-            team.ore = (team.ore + second * (0.1 + 0.16 * mine(side) as f32)).min(200.0);
+            team.ore = (team.ore + second * (0.1 + 0.16 * mine(side) as f32 * more)).min(200.0);
         }
     }
     let players: Vec<_> =
         world.view::<(&Player, &Side)>().map(|(who, (_, side))| (who, side.number)).collect();
+    let more =
+        [WARDENS, BROOD].map(|side| 1.0 + team(world, side).map_or(0.0, |(_, team)| sum!(team, Points)));
     for (who, side) in players {
+        let more = more[(side as usize - 1).min(1)];
         if let Some(mut player) = world.get_mut::<Player>(who) {
-            player.points = (player.points + second * 0.05 * (1 + mine(side)) as f32).min(100.0);
+            player.points = (player.points + second * 0.05 * (1 + mine(side)) as f32 * more).min(100.0);
         }
     }
 }

@@ -320,6 +320,17 @@ tone for 1.8 loud 0.42 fade 2 from 150 to 24 shape saw low 620
 struck for 0.8 loud 0.5 stuff sheet size 0.7 hard 0.5
 struck at 1.5 for 0.8 loud 0.2 stuff steel size 0.5 hard 0.3
 
+sound door vary 0.05
+says A door slides
+struck for 0.16 loud 0.40 stuff steel size 0.5 hard 0.7
+tone for 0.7 loud 0.13 rise 0.1 fade 3 from 70 to 120 shape saw low 600
+scrape at 0.05 for 0.6 loud 0.20 stuff sheet size 0.7 hard 0.4 rough 0.4
+
+sound door_shuts vary 0.05
+says A door closes
+struck for 0.4 loud 0.50 stuff sheet size 0.8 hard 0.6
+struck at 0.03 for 0.2 loud 0.25 stuff steel size 0.35 hard 0.9
+
 sound power_up
 says The power comes back
 struck for 0.6 loud 0.42 stuff sheet size 0.5 hard 0.6

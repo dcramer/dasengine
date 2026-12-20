@@ -31,8 +31,8 @@ const PERSON: Legs = Legs {
     radius: 0.35,
     eyes: 1.65,
     crouched: 0.65,
-    walk: 4.6,
-    run: 6.6,
+    walk: 4.0,
+    run: 5.6,
     creep: 2.2,
     grip: 45.0,
     air_grip: 9.0,
@@ -71,8 +71,8 @@ pub const BODIES: [Body; 4] = [
             height: 0.7,
             radius: 0.35,
             eyes: 0.45,
-            walk: 7.6,
-            run: 7.6,
+            walk: 7.3,
+            run: 7.3,
             grip: 60.0,
             air_grip: 14.0,
             jump: 6.5,
@@ -93,8 +93,8 @@ pub const BODIES: [Body; 4] = [
             height: 1.0,
             radius: 0.45,
             eyes: 0.8,
-            walk: 5.2,
-            run: 5.2,
+            walk: 4.6,
+            run: 4.6,
             clings: true,
             righting: 8.0,
             ..PERSON
@@ -108,7 +108,7 @@ pub const BODIES: [Body; 4] = [
         health: 700.0,
         armour: 350.0,
         weapons: [SMASH, CHARGE, 0, 0],
-        legs: Legs { height: 2.3, radius: 0.75, eyes: 1.9, walk: 5.4, run: 6.6, jump: 4.7, ..PERSON },
+        legs: Legs { height: 2.3, radius: 0.75, eyes: 1.9, walk: 4.6, run: 5.6, jump: 4.7, ..PERSON },
     },
 ];
 
@@ -134,6 +134,12 @@ das_entity::component! {
     /// What something costs.
     pub struct Price { points: f32 = 0.0 }
 }
+
+/// Magazines that somebody has besides the one in the weapon: at first, and at the most. Few, so that people think before
+/// they fire, and want a supply near where they fight.
+pub const MAGAZINES: [u16; 2] = [2, 3];
+/// The same for grenades.
+pub const GRENADES: [u16; 2] = [1, 2];
 
 pub struct Arm {
     pub name: String,
@@ -214,7 +220,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 700.0,
         armour: 200.0,
         size: Vec3::new(1.8, 2.8, 1.8),
-        takes: 8.0,
+        takes: 18.0,
         on_well: true,
         needs_power: false,
         weapon: 0,
@@ -227,7 +233,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 400.0,
         armour: 100.0,
         size: Vec3::new(0.9, 1.5, 0.9),
-        takes: 6.0,
+        takes: 13.0,
         on_well: false,
         needs_power: true,
         weapon: TURRET_GUN,
@@ -240,7 +246,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 500.0,
         armour: 100.0,
         size: Vec3::new(1.4, 1.7, 0.9),
-        takes: 6.0,
+        takes: 14.0,
         on_well: false,
         needs_power: true,
         weapon: 0,
@@ -253,7 +259,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 550.0,
         armour: 100.0,
         size: Vec3::new(1.2, 1.8, 0.5),
-        takes: 10.0,
+        takes: 14.0,
         on_well: false,
         needs_power: false,
         weapon: 0,
@@ -263,7 +269,7 @@ pub const BUILDINGS: [Plan; 9] = [
         about: "The brood lives through it. Lose the last one and you lose",
         side: BROOD,
         cost: 0.0,
-        health: 3600.0,
+        health: 4800.0,
         armour: 1000.0,
         size: Vec3::new(3.4, 3.4, 3.4),
         takes: 90.0,
@@ -279,7 +285,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 650.0,
         armour: 100.0,
         size: Vec3::new(1.8, 2.2, 1.8),
-        takes: 24.0,
+        takes: 34.0,
         on_well: true,
         needs_power: false,
         weapon: 0,
@@ -292,7 +298,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 420.0,
         armour: 50.0,
         size: Vec3::new(1.0, 1.4, 1.0),
-        takes: 18.0,
+        takes: 28.0,
         on_well: false,
         needs_power: false,
         weapon: SPIKES,
@@ -305,7 +311,7 @@ pub const BUILDINGS: [Plan; 9] = [
         health: 750.0,
         armour: 50.0,
         size: Vec3::new(1.7, 1.5, 1.7),
-        takes: 20.0,
+        takes: 34.0,
         on_well: false,
         needs_power: false,
         weapon: 0,

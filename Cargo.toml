@@ -40,6 +40,7 @@ das_server = { path = "crates/server" }
 das_sight = { path = "parts/sight" }
 das_cameras = { path = "parts/cameras" }
 das_dark = { path = "parts/dark" }
+das_doors = { path = "parts/doors" }
 das_effects = { path = "parts/effects" }
 das_ears = { path = "parts/ears" }
 das_nature = { path = "parts/nature" }

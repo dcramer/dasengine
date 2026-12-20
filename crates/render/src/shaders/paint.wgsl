@@ -144,6 +144,64 @@ fn cloudy(p: vec3f) -> f32 {
     return sum;
 }
 
+// The same at several sizes at once, from coarse to fine. Still from 0 to 1, and mostly in the middle.
+fn rough(p: vec3f, count: i32) -> f32 {
+    var at = p;
+    var sum = 0.0;
+    var part = 0.5;
+    var all = 0.0;
+    for (var i = 0; i < count; i++) {
+        sum += cloudy(at) * part;
+        all += part;
+        part *= 0.52;
+        // Turned each time, or the grid shows.
+        at = vec3f(at.y * 1.62 + at.z * 1.22, at.z * 1.62 - at.x * 1.22, at.x * 1.62 + at.y * 1.22) + 11.3;
+    }
+    return sum / all;
+}
+
+// How thick the clouds of a world are at a point of it. They curl where the air turns.
+fn covered(q: vec3f) -> f32 {
+    let bend = vec3f(rough(q * 2.1 + 31.0, 3), rough(q * 2.1 + 57.0, 3), rough(q * 2.1 + 83.0, 3)) - 0.5;
+    // Drawn out along the way that the wind goes around.
+    let p = q * vec3f(4.6, 7.4, 4.6) + bend * 2.6;
+    let large = rough(q * 1.9 + bend * 1.2 + 5.0, 3);
+    // Large weather, torn into small clouds at its edges.
+    let torn = rough(q * 34.0 + bend * 6.0, 4) - 0.5;
+    return smoothstep(0.47, 0.70, rough(p, 7) * 0.62 + large * 0.40 + torn * 0.20 - 0.01);
+}
+
+struct Ground { color: vec3f, sea: f32 }
+
+// Land and seas, from the shelf under water to the snow on the peaks.
+fn land_at(q: vec3f) -> Ground {
+    let bend = vec3f(cloudy(q * 2.6 + 3.0), cloudy(q * 2.6 + 19.0), cloudy(q * 2.6 + 41.0)) - 0.5;
+    let high = rough(q * 1.9 + bend * 1.1, 7);
+    let fine = rough(q * 21.0, 3);
+    let sea = smoothstep(0.512, 0.500, high);
+    let shelf = smoothstep(0.40, 0.50, high);
+    let water = mix(vec3f(0.008, 0.028, 0.075), vec3f(0.03, 0.13, 0.17), shelf * shelf);
+    let cold = smoothstep(0.52, 0.86, abs(q.y) + (fine - 0.5) * 0.35 + (high - 0.5) * 0.7);
+    let low = mix(vec3f(0.07, 0.10, 0.045), vec3f(0.26, 0.19, 0.11), smoothstep(0.35, 0.65, rough(q * 4.3 + 70.0, 4)));
+    let hills = mix(low, vec3f(0.24, 0.20, 0.17), smoothstep(0.56, 0.66, high)) * mix(0.72, 1.25, fine);
+    let ground = mix(hills, vec3f(0.80, 0.85, 0.90), max(cold, smoothstep(0.66, 0.72, high + (fine - 0.5) * 0.08)));
+    // The sea freezes only near the poles.
+    let ice = smoothstep(0.55, 0.75, cold);
+    return Ground(mix(ground, mix(water, vec3f(0.62, 0.72, 0.80), ice), sea), sea * (1.0 - ice));
+}
+
+// A giant of gas: bands that shear along each other, and storms between them.
+fn gas_at(q: vec3f) -> vec3f {
+    let slow = rough(q * 3.0 + 7.0, 3);
+    let curl = vec3f(rough(q * vec3f(5.0, 11.0, 5.0) + 13.0, 4), 0.0, rough(q * vec3f(5.0, 11.0, 5.0) + 47.0, 4)) - 0.5;
+    let y = q.y + (slow - 0.5) * 0.09 + curl.x * 0.055;
+    let band = cloudy(vec3f(2.0, y * 13.0, 5.0));
+    let thin = cloudy(vec3f(9.0, y * 41.0, 3.0));
+    let streak = rough(vec3f(q.x * 5.0, y * 38.0, q.z * 5.0) + curl * 3.0, 4);
+    let base = view.globe_color.rgb * mix(0.40, 1.42, band) * mix(0.82, 1.14, thin) * mix(0.72, 1.24, streak);
+    return mix(base, vec3f(bright(base)) * vec3f(1.12, 0.95, 0.80), 0.55 * smoothstep(0.35, 0.7, streak));
+}
+
 // A world in the sky. The last number is how much it hides what is behind it.
 fn globe_at(direction: vec3f) -> vec4f {
     let wide = view.globe.w;
@@ -156,24 +214,39 @@ fn globe_at(direction: vec3f) -> vec4f {
     let sun_color = view.sun_color.rgb;
     if (inner <= 0.0) {
         let side = normalize(direction - view.globe.xyz * along);
-        let thin = exp(-(off - 1.0) * 38.0) * smoothstep(1.12, 1.04, off);
-        return vec4f(view.globe_air.rgb * sun_color * thin * smoothstep(-0.35, 0.6, dot(side, sun)) * 1.3, 0.0);
+        let up = dot(side, sun);
+        // Thin and blue on top, and red low down where the sun only grazes it.
+        let thin = exp(-(off - 1.0) * 70.0) * 1.5 + exp(-(off - 1.0) * 26.0) * 0.22;
+        let dusk = vec3f(1.0, 0.42, 0.16) * exp(-(off - 1.0) * 150.0) * smoothstep(-0.32, -0.02, up) * smoothstep(0.22, 0.0, up);
+        let air = view.globe_air.rgb * thin * smoothstep(-0.28, 0.45, up) + dusk;
+        return vec4f(air * sun_color * smoothstep(1.12, 1.05, off) * 1.2, 0.0);
     }
     let n = (direction * (along - sqrt(inner)) - view.globe.xyz) / wide;
     let back = vec4f(-view.sky_turn.xyz, view.sky_turn.w);
     let q = turned(back, n);
-    let slow = cloudy(q * vec3f(3.0, 3.0, 3.0) + 7.0);
-    let fine = cloudy(q * 11.0 + slow * 2.0) * 0.55 + cloudy(q * 27.0 + slow * 3.0) * 0.30 + cloudy(q * 63.0) * 0.15;
-    // Bands bend where storms are.
-    let band = cloudy(vec3f(2.0, q.y * 13.0 + (slow - 0.5) * 1.6 + (fine - 0.5) * 0.7, 5.0));
-    let streak = cloudy(vec3f(q.x * 6.0, q.y * 46.0 + fine * 2.0, q.z * 6.0));
-    let gas = mix(0.45, 1.35, band) * mix(0.8, 1.15, streak);
-    let land = mix(0.35, 1.4, smoothstep(0.35, 0.68, fine * 0.6 + slow * 0.4));
-    var color = view.globe_color.rgb * mix(land, gas, view.globe_color.w);
-    color = mix(color, vec3f(bright(color)) * vec3f(1.05, 0.92, 0.8), 0.45 * streak * view.globe_color.w);
-    let day = smoothstep(-0.08, 0.35, dot(n, sun)) * max(dot(n, sun) * 0.8 + 0.2, 0.0);
-    let rim = pow(1.0 - max(dot(n, -direction), 0.0), 3.0);
-    let lit = color * day + view.globe_air.rgb * rim * smoothstep(-0.25, 0.4, dot(n, sun)) * 0.9;
+    let towards = dot(n, sun);
+    let facing = max(dot(n, -direction), 0.0);
+    // The night comes over it red.
+    let light = max(towards, 0.0) * mix(vec3f(1.0, 0.45, 0.22), vec3f(1.0), smoothstep(0.0, 0.26, towards))
+        + vec3f(1.0, 0.36, 0.15) * 0.05 * smoothstep(-0.09, 0.02, towards) * smoothstep(0.14, 0.02, towards);
+    let gassy = view.globe_color.w;
+    var lit = vec3f(0.0);
+    if (gassy < 1.0) {
+        let ground = land_at(q);
+        let clouds = covered(q);
+        // Clouds hang above it, so their shadows fall beside them.
+        let shade = covered(normalize(q + turned(back, sun - n * towards) * 0.012));
+        let mirror = max(dot(reflect(direction, n), sun), 0.0);
+        let glint = ground.sea * (pow(mirror, 26.0) * 0.16 + pow(mirror, 240.0) * 0.9);
+        let tinted = ground.color * (0.55 + view.globe_color.rgb);
+        lit = (tinted * (1.0 - 0.62 * shade) + glint * (1.0 - shade)) * light;
+        lit = mix(lit, vec3f(0.86, 0.89, 0.93) * mix(0.72, 1.0, clouds) * light, clouds * 0.94);
+    }
+    if (gassy > 0.0) { lit = mix(lit, gas_at(q) * light, gassy); }
+    // One looks through more of its air towards the edge.
+    let through = pow(1.0 - facing, 2.6);
+    let sunny = smoothstep(-0.18, 0.5, towards);
+    lit = lit * (1.0 - 0.55 * through) + view.globe_air.rgb * sunny * (0.05 + 0.85 * through);
     return vec4f(lit * sun_color, 1.0);
 }
 
@@ -201,8 +274,16 @@ fn paint_sky(p: Behind) -> Painted {
         var seed = mixed(u32(i32(cell.x) + 4096)) ^ mixed(u32(i32(cell.y) + 9000) * 7u) ^ mixed(u32(i32(cell.z) + 20000) * 13u);
         let there = vec3f(chance(&seed), chance(&seed), chance(&seed));
         let size = chance(&seed);
+        let warm = chance(&seed);
         let off = length(q - cell - there);
-        color += dark * vec3f(0.9, 0.95, 1.0) * smoothstep(0.24, 0.0, off) * pow(size, 40.0) * 8.0 * view.above.w;
+        // Far more of them, and a glow, where one looks along the disc of the galaxy. Lanes of dust cross it.
+        let far = q / 220.0;
+        let away = abs(dot(far, normalize(vec3f(0.36, 0.80, 0.48))) + (rough(far * 3.0 + 9.0, 3) - 0.5) * 0.16);
+        let band = exp(-away * away * 26.0);
+        let dust = smoothstep(0.38, 0.62, rough(far * 5.5 + 3.0, 5));
+        let tint = mix(vec3f(0.70, 0.82, 1.0), vec3f(1.0, 0.82, 0.62), warm);
+        color += dark * tint * smoothstep(0.24, 0.0, off) * pow(size, mix(40.0, 14.0, band * dust)) * 8.0 * view.above.w;
+        color += dark * mix(vec3f(0.55, 0.62, 0.95), vec3f(1.0, 0.80, 0.62), dust) * band * dust * 0.010 * view.above.w;
     }
     return Painted(vec4f(through_near(color, p.screen.xy / vec2f(view.right.w, view.up.w), 1000.0), 1.0), vec4f(0.0), vec4f(0.0));
 }

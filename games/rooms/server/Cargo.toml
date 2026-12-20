@@ -8,6 +8,7 @@ publish.workspace = true
 
 [dependencies]
 das_behaviours.workspace = true
+das_doors.workspace = true
 das_entity.workspace = true
 das_game.workspace = true
 das_math.workspace = true

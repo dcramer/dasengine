@@ -107,8 +107,9 @@ impl Map {
     /// Looks again only where something solid came, went or moved.
     fn refresh(&mut self, world: &World, place: Entity, space: &mut Option<Space>) {
         let all = world.view::<(&Spot, &Collider)>();
-        let here =
-            all.filter(|(_, (spot, collider))| spot.place == place && collider.layers & layer::SOLID != 0);
+        let here = all.filter(|(_, (spot, collider))| {
+            spot.place == place && collider.layers & (layer::SOLID | layer::DOOR) == layer::SOLID
+        });
         let mut dirty = Vec::new();
         self.refreshes = self.refreshes.wrapping_add(1);
         let now = self.refreshes;
@@ -213,7 +214,7 @@ impl Map {
     fn look(&self, world: &World, space: &Space, place: Entity, column: usize) -> Vec<Level> {
         let area = &self.area;
         let mut at = self.point_of_column(column);
-        let solid = What::layers(layer::SOLID);
+        let solid = What::layers(layer::SOLID).without(layer::DOOR);
         let mut found = Vec::new();
         let spot = |at: Vec3| Spot { at: at.wide(), place, turn: Quat::NONE };
         let mut ceiling = area.high.y + 100.0;
@@ -253,7 +254,10 @@ impl Map {
         let mut high = 0.0;
         while high < CLIMB.min(room) {
             let at = foot.at + DVec3::new(0.0, f64::from(high + 0.4), 0.0);
-            if space.ray(world, &Spot { at, ..*foot }, way, What::layers(layer::SOLID)).is_none() {
+            if space
+                .ray(world, &Spot { at, ..*foot }, way, What::layers(layer::SOLID).without(layer::DOOR))
+                .is_none()
+            {
                 break;
             }
             high += 0.8;

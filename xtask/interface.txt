@@ -342,6 +342,13 @@ das_dark::DARK | const DARK: f32
 das_dark::Lights | struct Lights(Vec<One>)
 das_dark::Lights::at | fn at(&self, at: DVec3) -> f32
 das_dark::Lights::of | fn of(world: &World) -> Self
+das_doors::Door | struct Door: nearby { size: Vec3, open: f32, near: f32, seconds: f32, heavy: f32, waits: f32, powered: bool, locked: bool }
+das_doors::Leaf | struct Leaf: nearby { door: Entity, side: f32 }
+das_doors::advance | fn advance(world: &mut World, people: &[Entity], seconds: f32)
+das_doors::leaf_at | fn leaf_at(spot: &Spot, size: Vec3, side: f32, open: f32) -> DVec3
+das_doors::leaves | fn leaves(world: &World, door: Entity) -> Vec<Entity>
+das_doors::register | fn register(world: &mut World)
+das_doors::spawn | fn spawn(world: &mut World, spot: Spot, size: Vec3) -> Entity
 das_ears::Ears | struct Ears { }
 das_ears::Ears::heard | fn heard(&self, world: &World, space: Option<&Space>, eye: &Spot, at: DVec3, loud: f32, what: What) -> Heard
 das_ears::Ears::listen | fn listen(&mut self, world: &World, space: &Space, eye: &Spot, now: f64, what: What) -> Room
@@ -1379,10 +1386,11 @@ das_physics::Space::reach_of | fn reach_of(&self, place: Entity) -> f64
 das_physics::Space::sweep | fn sweep(&self, world: &World, form: Form, from: &Spot, way: Vec3, what: What) -> Option<Hit>
 das_physics::Space::touching | fn touching(&self, world: &World, form: Form, from: &Spot, margin: f32, what: What) -> Vec<Contact>
 das_physics::Touch | struct Touch { pub part: f32, pub normal: Vec3, pub point: Vec3 }
-das_physics::What | struct What { pub layers: u32, pub except: Entity, pub ground_within: f32 }
+das_physics::What | struct What { pub layers: u32, pub not: u32, pub except: Entity, pub ground_within: f32 }
 das_physics::What::but | fn but(self, except: Entity) -> Self
 das_physics::What::layers | fn layers(layers: u32) -> Self
 das_physics::What::near_ground | fn near_ground(self, metres: f32) -> Self
+das_physics::What::without | fn without(self, not: u32) -> Self
 das_physics::form | mod form
 das_physics::form::BALL | const BALL: u32
 das_physics::form::BOX | const BOX: u32
@@ -1393,6 +1401,7 @@ das_physics::gap | fn gap(a: &Placed, b: &Placed) -> Gap
 das_physics::layer | mod layer
 das_physics::layer::AREA | const AREA: u32
 das_physics::layer::BODY | const BODY: u32
+das_physics::layer::DOOR | const DOOR: u32
 das_physics::layer::EVERYTHING | const EVERYTHING: u32
 das_physics::layer::SOLID | const SOLID: u32
 das_physics::patch | fn patch(a: &Placed, b: &Placed, margin: f32) -> Option<Patch>

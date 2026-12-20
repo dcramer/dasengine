@@ -64,7 +64,7 @@ fn walk_in_and_out(mut host: Host<RoomsRules>, start: u32) -> Corrections {
             let spot = world.get::<Spot>(me).unwrap();
             let ahead = spot.turn.forward();
             let yaw = das_math::atan2(-ahead.x, -ahead.z);
-            // Head for the room. Pause inside, then go on through whatever is ahead, and come back.
+            // Head for the room. Pause inside, then leave through the nearest side, and come back.
             let inside = world.has::<Inside>(spot.place);
             let room = world.view::<&Inside>().next().unwrap().0;
             let home = das_place::seen_from(world, spot, room).0;
@@ -76,12 +76,14 @@ fn walk_in_and_out(mut host: Host<RoomsRules>, start: u32) -> Corrections {
                 DVec3::new(0.0, 0.0, 7.5_f64.copysign(home.z))
             };
             let lined_up = home.x.abs().min(home.z.abs()) < 0.7;
-            let at = if lined_up { DVec3::ZERO } else { door };
+            let leaves = inside && tick % 600 >= 400;
+            let at = if lined_up && !leaves || inside && !leaves { DVec3::ZERO } else { door };
             let way = das_place::offset(world, spot, &Spot { at, place: room, ..Spot::default() });
             // Walk with the door as it swings past.
             let swing = das_place::between(world, room, spot.place).velocity_at(home);
             let to_room = way.shortened_to(1.0) * 2.5 + swing;
-            let wanted = if inside { yaw } else { das_math::atan2(-to_room.x, -to_room.z) };
+            let to_room = if inside { way } else { to_room };
+            let wanted = das_math::atan2(-to_room.x, -to_room.z);
             // The door swings by almost as fast as one walks, so run, and no faster than it takes.
             let fastest = world.get_or_default::<das_movement::Legs>(me).run;
             let buttons = if inside { 0 } else { button::RUN };

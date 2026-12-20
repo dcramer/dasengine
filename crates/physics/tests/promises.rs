@@ -619,3 +619,23 @@ fn round_things_stop_on_ground_as_large_as_a_town() {
     println!("a wheel stops at most {:.2} mm from where it should", worst * 1000.0);
     assert!(worst < 0.001);
 }
+
+/// Whoever plans a way goes through doors, and everything else is stopped by them.
+#[test]
+fn questions_can_leave_doors_out() {
+    let mut world = world();
+    let place = world.spawn((Spot::default(), Place::default()));
+    let door = Collider {
+        size: Vec3::new(2.0, 2.0, 0.2),
+        layers: layer::SOLID | layer::DOOR,
+        ..Collider::default()
+    };
+    world.spawn((Spot { place, ..Spot::default() }, door));
+    world.refresh::<Space>();
+    let space = world.derived_before::<Space>().unwrap();
+    let from = Spot { at: DVec3::new(0.0, 0.0, 3.0), place, ..Spot::default() };
+    let solid = What::layers(layer::SOLID);
+    let hits = |what: What| space.ray(&world, &from, Vec3::Z * -6.0, what).is_some();
+    assert!(hits(solid) && hits(What::layers(layer::DOOR)));
+    assert!(!hits(solid.without(layer::DOOR)));
+}

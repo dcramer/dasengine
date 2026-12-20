@@ -10,8 +10,9 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
     BROOD, Building, Cocoon, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team,
-    WARDENS, Well, kinds, map, note, order, side_of, stage,
-    studies::{self, Study},
+    WARDENS, Well, helps, kinds, map, note, order, side_of, stage,
+    studies::{self, Gives, Study},
+    team_of,
 };
 
 pub const TICKS: u32 = 60;
@@ -21,6 +22,7 @@ pub struct Offer {
     pub name: &'static str,
     pub about: String,
     pub cost: f32,
+    pub gives: Gives,
     what: &'static str,
     number: u32,
 }
@@ -39,6 +41,7 @@ pub fn shop(kind: u32) -> Vec<Offer> {
             name: body.name,
             about: body.about.to_owned(),
             cost: body.cost,
+            gives: Gives::Body(index as u32 + 1),
             what: "become",
             number: index as u32 + 1,
         };
@@ -52,10 +55,19 @@ pub fn shop(kind: u32) -> Vec<Offer> {
             _ => "Grenades that burst. Carried besides the rest".to_owned(),
         },
         cost: arm.cost,
+        gives: Gives::Arm(arm.weapon.number),
         what: "buy",
         number: arm.weapon.number,
     };
     arms.map(offer).collect()
+}
+
+/// What is given at once has numbers after this, where buildings have theirs from 1.
+pub const HELPS_FROM: u32 = 100;
+
+/// Everything that an overseer can put somewhere, in the order of its keys.
+pub fn tools(side: u32) -> impl Iterator<Item = u32> {
+    plans(side).chain(helps::of(side).map(|number| HELPS_FROM + number))
 }
 
 /// The numbers of what an overseer of this side can place.
@@ -87,6 +99,7 @@ pub struct Screen {
     match_number: u32,
     pub ended: bool,
     begun: f32,
+    alerts: crate::alerts::Alerts,
     /// What to do next.
     next: crate::next::Next,
     /// Told to the player alone, wherever they are. Played with the next picture.
@@ -169,6 +182,9 @@ impl Screen {
         let words = match (note.what, note.about) {
             (note::DONE, order::OVERSEE) => "",
             (note::DONE, order::RALLY) => "Everyone is called there",
+            (note::DONE, about) if about > order::HELP => "On its way",
+            (note::NOT_HERE, about) if about > order::HELP => "Not there",
+            (note::TAKEN, about) if about > order::HELP => "There is one already",
             (note::DONE, about) if about > order::STUDY => "Your side is learning it",
             (note::DONE, about) if about > order::PLACE => "Placed",
             // The page says so for as long as it lasts.
@@ -185,6 +201,7 @@ impl Screen {
                 "Not here. Stay close to your own, and put pumps and roots on wells"
             }
             (note::NOT_HERE, about) if about > order::BUY => "Stand next to a supply or a core to buy",
+            (note::LOCKED, _) => "Your side has to learn that first",
             (note::HURT, _) => "Not while you are being hurt",
             (note::SIDE, side) if side == BROOD => "The sides were evened out. You are with the brood now",
             (note::SIDE, _) => "The sides were evened out. You are with the wardens now",
@@ -260,7 +277,8 @@ impl LowlightView {
         page.free_mouse(player.oversees || self.menu != Menu::None);
         page.show("shop-open", self.menu == Menu::Shop && !player.oversees);
         page.show("say-open", self.menu == Menu::Say);
-        let busy = matches!(self.menu, Menu::Shop | Menu::Say);
+        page.show("tree-open", self.menu == Menu::Tree);
+        let busy = matches!(self.menu, Menu::Shop | Menu::Say | Menu::Tree);
         page.set(
             "menu",
             if self.photo.is_some() || self.beside.is_some() {
@@ -296,6 +314,7 @@ impl LowlightView {
         let grows = session.world.has::<Cocoon>(session.me);
         let screen = &mut self.screen;
         page.set("room", map::room_name(screen.room));
+        page.set("room-gives", studies::gift(screen.room).map_or("", |(_, words)| words));
         page.show("room-new", screen.here < 3.5 && screen.room > 0);
         page.set("power", if screen.lit { "" } else { "No power" });
         screen.note.1 -= seconds;
@@ -378,8 +397,7 @@ impl LowlightView {
 
     fn show_team(&self, world: &World, me: Entity, player: &Player, side: u32, page: &mut Page) {
         page.set("points", format!("{:.0}", player.points.floor()));
-        let team = world.view::<&Team>().find(|(_, team)| team.side == side).map(|(_, team)| *team);
-        let team = team.unwrap_or_default();
+        let team = team_of(world, side).unwrap_or_default();
         page.set("ore", format!("{:.0}", team.ore.floor()));
         page.set("wells", team.wells.to_string());
         page.set("lives", team.lives.to_string());
@@ -388,16 +406,74 @@ impl LowlightView {
             page.list(
                 "shop",
                 offers.map(|(index, offer)| {
-                    let can = if offer.cost <= player.points { "can" } else { "" };
+                    let locked = !team.may_have(offer.gives);
+                    let needs = studies::study(studies::needed_for(offer.gives)).filter(|_| locked);
+                    let can = match locked {
+                        true => "locked",
+                        false if offer.cost <= player.points => "can",
+                        false => "",
+                    };
                     let do_ = format!("{} {}", offer.what, offer.number);
                     let cost = format!("{:.0}", offer.cost);
-                    [do_, offer.name.to_owned(), offer.about, cost, can.to_owned(), (index + 1).to_string()]
+                    let needs = needs.map_or(String::new(), |study| study.name.to_owned());
+                    let number = (index + 1).to_string();
+                    [do_, offer.name.to_owned(), offer.about, cost, can.to_owned(), number, needs]
                 }),
             );
         }
         page.set("studies", studies::study(team.study).map_or("", |study| study.name));
         page.set("studied", format!("{:.2}", team.part()));
+        if self.menu == Menu::Tree {
+            page.list(
+                "gifts",
+                (1..map::RING).filter_map(|room| {
+                    let (_, words) = studies::gift(room)?;
+                    let mark = if team.holds(room) { "own" } else { "" };
+                    Some([map::room_name(room).to_owned(), words.to_owned(), mark.to_owned()])
+                }),
+            );
+            page.list(
+                "tree",
+                crate::tree::places(side).into_iter().filter_map(|(number, column, row)| {
+                    let study = studies::study(number)?;
+                    let state = crate::tree::state(&team, number);
+                    // Only an overseer decides what is learned. Everybody else looks.
+                    let state = if state == "can" && !player.oversees { "open" } else { state };
+                    let part = if state == "now" { team.part() } else { 0.0 };
+                    Some([
+                        format!("study {number}"),
+                        study.name.to_owned(),
+                        study.about.to_owned(),
+                        format!("{:.0}", study.cost),
+                        state.to_owned(),
+                        column.to_string(),
+                        row.to_string(),
+                        format!("{part:.2}"),
+                    ])
+                }),
+            );
+        }
         if player.oversees {
+            let after = plans(side).count();
+            page.list(
+                "helps",
+                helps::of(side).enumerate().filter_map(|(index, number)| {
+                    let help = helps::help(number)?;
+                    let mark = match (HELPS_FROM + number == self.placing, help.cost <= team.ore) {
+                        (true, _) => "now",
+                        (_, true) => "can",
+                        _ => "",
+                    };
+                    Some([
+                        format!("place {}", HELPS_FROM + number),
+                        help.name.to_owned(),
+                        help.about.to_owned(),
+                        format!("{:.0}", help.cost),
+                        mark.to_owned(),
+                        (after + index + 1).to_string(),
+                    ])
+                }),
+            );
             let free = team.study == 0;
             page.list(
                 "open-studies",
@@ -531,6 +607,10 @@ impl LowlightView {
             let [x, y] = on_map(call.said.at);
             marks.push([x, y, "call".to_owned(), String::new()]);
         }
+        for at in self.screen.alerts.lines.iter().filter_map(|line| line.at) {
+            let [x, y] = on_map(at);
+            marks.push([x, y, "alert".to_owned(), String::new()]);
+        }
         page.list("marks", marks);
     }
 
@@ -640,6 +720,20 @@ impl LowlightView {
             screen.sounds.push(if side == WARDENS { "alarm" } else { "alarm_brood" });
             screen.warned = 20.0;
         }
+        let worst = screen.alerts.watch(world, side, seconds);
+        if worst == Some("bad") && screen.warned == 0.0 {
+            screen.sounds.push(if side == WARDENS { "alarm" } else { "alarm_brood" });
+            screen.warned = 8.0;
+        } else if worst == Some("good") {
+            screen.sounds.push("done");
+        }
+        page.list(
+            "alerts",
+            screen.alerts.lines.iter().map(|line| {
+                let [what, does] = line.words;
+                [what.to_owned(), does.to_owned(), line.room.to_owned(), line.mark.to_owned()]
+            }),
+        );
         let until = (sent.map_or(0, |sent| sent.until), team.map_or(0, |(_, team)| team.calls_until));
         // Every new order counts anew, and an old one only runs out.
         if (until.0 > screen.ordered.0 || until.1 > screen.ordered.1) && !above {

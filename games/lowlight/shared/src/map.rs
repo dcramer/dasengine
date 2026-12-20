@@ -73,7 +73,16 @@ fn open() -> Vec<Open> {
         open(Way(polar(from - 0.4, angle), polar(to + 0.4, angle), 4.0), 3.4, room)
     };
     let low = |from: [f32; 2], to: [f32; 2], room: u32| open(Way(from, to, 2.0), 1.2, room);
-    vec![
+    // A spoke with a bend: out at one angle, across, and on at another. Nobody sees or shoots from the ring to the hub.
+    let bent = |from: f32, to: f32, room: u32| {
+        let on = if to > from { 4.0 } else { -4.0 };
+        [
+            open(Way(polar(12.4, from), polar(23.4, from), 4.0), 3.4, room),
+            open(Way(polar(21.6, from - on), polar(21.6, to + on), 4.0), 3.4, room),
+            open(Way(polar(19.8, to), polar(31.4, to), 4.0), 3.4, room),
+        ]
+    };
+    let mut all = vec![
         // The rooms.
         open(Round([0.0, 0.0], 13.0, 20), 10.0, 3),
         open(Arc(31.0, 37.0, 66.0, 390.0), 5.0, RING),
@@ -90,10 +99,7 @@ fn open() -> Vec<Open> {
         open(Round([18.0, 34.0], 8.0, 12), 6.0, 9),
         open(Round([38.0, 36.0], 10.0, 12), 7.0, 9),
         // Spokes.
-        spoke(12.8, 31.0, 142.0, 3),
-        spoke(12.8, 31.0, 176.0, 4),
         open(Way(polar(12.4, 272.0), polar(31.4, 272.0), 6.0), 5.4, 7),
-        spoke(12.8, 31.0, 318.0, 5),
         spoke(12.8, 31.0, 27.0, 5),
         open(Way(polar(12.4, 56.0), [17.0, 27.6], 4.0), 3.4, 9),
         // Short ways from the ring and the hub into the rooms.
@@ -113,15 +119,67 @@ fn open() -> Vec<Open> {
         open(Way([47.2, -24.8], polar(46.0, -13.6), 4.0), 3.4, 5),
         open(Way([16.4, -47.0], polar(46.0, 283.6), 4.0), 3.4, 7),
         // Low ones, where only the small fit.
-        low(polar(22.0, 115.6), polar(22.6, 137.0), 6),
-        low(polar(23.0, 180.0), polar(23.0, 205.4), 8),
+        low(polar(22.0, 115.6), polar(21.6, 133.0), 6),
+        low(polar(22.4, 188.0), polar(22.4, 205.4), 8),
         low(polar(23.0, 249.6), polar(23.0, 265.0), 8),
-        low(polar(22.0, 279.0), polar(22.0, 313.0), 7),
-        low(polar(19.0, 323.0), polar(20.0, 381.6), 5),
+        low(polar(22.0, 279.0), polar(21.6, 306.0), 7),
+        low(polar(21.0, 328.0), polar(20.0, 381.6), 5),
         low(polar(48.0, 151.6), [-48.0, 9.0], 4),
         low(polar(48.0, 13.6), [41.4, 26.8], 9),
         low(polar(25.0, 76.4), [14.0, 27.4], 6),
-    ]
+    ];
+    all.extend(bent(152.0, 134.0, 3));
+    all.extend(bent(170.0, 189.0, 4));
+    all.extend(bent(307.0, 327.0, 5));
+    all
+}
+
+/// A door in the mouth of a way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Doorway {
+    /// The middle of its threshold.
+    pub at: Vec3,
+    /// Quarter turns to the left. At 0 its front looks to -Z.
+    pub quarters: f32,
+    pub wide: f32,
+    pub high: f32,
+    /// Whose power moves it.
+    pub room: u32,
+}
+
+/// Every way between rooms has a door at the end where people built something. Those that are long have two.
+pub fn doors() -> Vec<Doorway> {
+    let mut out = Vec::new();
+    for space in spaces() {
+        let Way(from, to, wide) = space.form else { continue };
+        if wide < 3.0 {
+            continue;
+        }
+        let (_, long, _) = line(from, to);
+        let mut ends = Vec::new();
+        for (end, other) in [(from, to), (to, from)] {
+            let (way, ..) = line(end, other);
+            let at = |far: f32| Vec3::new(end[0], 0.0, end[1]) + way * far;
+            let room_of = |at: Vec3| space_at(at.x, at.z).filter(|here| here.high > space.high + 0.5);
+            let Some(room) = room_of(at(0.0)).filter(|room| !is_ice(room.room)) else { continue };
+            let face =
+                (0..(long / 0.05) as i32).map(|i| at(i as f32 * 0.05)).find(|at| room_of(*at).is_none());
+            let Some(face) = face else { continue };
+            // In the middle of the wall, where its leaves go when it opens.
+            let at = face + way * (WALL * 0.5);
+            let power = if room.room == RING { space.room } else { room.room };
+            let power = if is_ice(power) { RING } else { power };
+            let quarters = quarters_of(way);
+            ends.push((room.room == RING, Doorway { at, quarters, wide, high: space.high, room: power }));
+        }
+        // A short one only has the door of its room, not that of the ring as well.
+        ends.sort_by_key(|(ring, _)| *ring);
+        if long < 8.0 {
+            ends.truncate(1);
+        }
+        out.extend(ends.into_iter().map(|(_, door)| door));
+    }
+    out
 }
 
 /// Where there is glass in the outer wall: the radius of the wall, and from which angle to which.
@@ -1068,10 +1126,10 @@ fn furniture(out: &mut Vec<Piece>) {
         (36.4, 92.0),
         (31.6, 101.0),
         (36.4, 115.0),
-        (31.6, 132.0),
+        (31.6, 142.0),
         (31.6, 152.0),
         (31.6, 166.0),
-        (31.6, 190.0),
+        (31.6, 197.0),
         (31.6, 204.0),
         (31.6, 226.0),
         (31.6, 251.0),
@@ -1339,6 +1397,10 @@ pub fn lights() -> Vec<Light> {
             flicker: if i % 5 == 2 { 0.5 } else { 0.0 },
             ..flood(RING, (near, angle, 0.45), (across, angle + 5.0, 2.6), color, 85.0, 46.0)
         });
+    }
+    // One lamp in each bend of a spoke, on a battery, so that one sees whoever waits behind it.
+    for (room, angle, color) in [(3, 143.0, SODIUM), (4, 179.5, TEAL), (5, 317.0, WHITE)] {
+        out.push(Light { own: true, ..over(room, 21.6, angle, 3.4, color, 120.0, 46.0) });
     }
     // In the ways there is a lamp every eight metres. Every second one is broken, and some are about to be.
     for (index, space) in spaces().iter().enumerate() {

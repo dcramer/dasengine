@@ -1,0 +1,23 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Doom Eternal and Dead Space"
+measure = "times that a door is in the way of somebody who runs at it with power on"
+target = "none of 100"
+latest = "nobody has counted"
+
+[promises]
+repeatable = []
+correct = ["a_door_opens_for_who_comes_and_shuts_behind_them", "without_power_one_has_to_push", "a_locked_door_stays_shut", "a_door_opens_for_somebody_outside_of_its_place"]
+survives_bad_input = ["strange_doors_are_no_problem"]
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+repeatable = "It only adds up numbers, in the order of the world"
+restorable = "All it knows is in its components"
+explains_itself = "Nothing can be asked for in a wrong way"
+budget = "A few steps for each door and each person"

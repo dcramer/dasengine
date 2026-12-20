@@ -8,7 +8,7 @@ use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 
 const SOLID: What =
-    What { layers: layer::SOLID, except: das_entity::Entity::NONE, ground_within: f32::INFINITY };
+    What { layers: layer::SOLID, not: 0, except: das_entity::Entity::NONE, ground_within: f32::INFINITY };
 
 fn world(blocks: &[(Vec3, Vec3)]) -> World {
     let mut world = World::new();

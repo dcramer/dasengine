@@ -9,6 +9,7 @@ use crate::{
 use das_calls::Said;
 use das_client::{Heard, Page, Session};
 use das_combat::{Aim, Arms, Fired, Health, Impact, Projectile, path_of, weapon};
+use das_doors::{Door, Leaf};
 use das_effects::{Effects, RED};
 use das_entity::{Entity, World};
 use das_game::{Lamp, material};
@@ -47,6 +48,8 @@ pub struct Before {
     pub hit: f32,
     pub killed: f32,
     held: bool,
+    /// How far each door was open, and where it is.
+    doors: std::collections::BTreeMap<Entity, (f32, DVec3)>,
 }
 
 /// Plays sounds as they are heard from the eye.
@@ -169,6 +172,9 @@ impl LowlightView {
             }
             rooms.show(eye, above, &lit, scene);
         }
+        if let Some(outside) = &mut self.outside {
+            outside.show(eye.at.narrow(), now, scene);
+        }
         if above {
             open_roof(scene, eye);
         }
@@ -177,6 +183,7 @@ impl LowlightView {
         }
         self.show_people(session, now, seconds, eye, scene, &mut ears, &ground);
         self.show_buildings(session, now, seconds, eye, scene, &mut ears);
+        self.show_doors(session, now, eye, scene, &mut ears);
         self.hear_news(session, eye, &mut ears, space.as_deref());
         if self.ending.runs() {
             self.before.hurt = 0.0;
@@ -279,6 +286,63 @@ impl LowlightView {
         }
         self.seen = if aimed.1 > 0.0 { aimed.1 } else { f64::from(world.tick) };
         self.flashlight.show_others(lamps, MOST_LAMPS, scene);
+    }
+
+    /// Doors, and the sound of each when it begins to move. Their lamps are out without power.
+    fn show_doors(
+        &mut self,
+        session: &Session<Lowlight>,
+        now: f64,
+        eye: &Spot,
+        scene: &mut Scene,
+        ears: &mut Ears,
+    ) {
+        let Some(kit) = &self.kit else { return };
+        let world = &session.world;
+        let mut open = std::collections::BTreeMap::new();
+        for (who, (leaf, _)) in world.view::<(&Leaf, &Spot)>() {
+            let (Some(door), Some(at)) = (world.get::<Door>(leaf.door), session.shown(who, now)) else {
+                continue;
+            };
+            // The other leaf is the same one, turned around. The leaves meet where X is -1.
+            let turn =
+                if leaf.side > 0.0 { at.turn } else { at.turn * Quat::around(Vec3::Y, std::f32::consts::PI) };
+            let body = Body {
+                id: who.to_bits(),
+                at: (at.at - eye.at).narrow(),
+                turn,
+                scale: Vec3::new(door.size.x * 0.25, door.size.y / 3.4, 1.0),
+                glow: if door.powered { 1.6 } else { 0.0 },
+                ..Body::default()
+            };
+            kit.door.loaded.show(scene, body, Pose::rest(&kit.door.rig).bones(&kit.door.rig));
+            open.insert(leaf.door, (door.open, at.at));
+            // The strips of light on both sides, so that one sees from afar that there is a door, and that it has power.
+            let near = at.at.distance(eye.at) < 26.0;
+            if leaf.side > 0.0 && door.powered && near {
+                let middle = at.at + at.turn.turn(Vec3::new(-door.size.x * 0.2, 1.7, 0.0)).wide();
+                for front in [-0.7, 0.7] {
+                    scene.lights.push(Light {
+                        id: 0,
+                        at: (middle + at.turn.turn(Vec3::new(0.0, 0.0, front)).wide() - eye.at).narrow(),
+                        color: Vec3::new(1.0, 0.62, 0.20),
+                        strength: 2.2,
+                        reach: 5.0,
+                        ..Light::default()
+                    });
+                }
+            }
+        }
+        for (door, (is, at)) in &open {
+            let was = self.before.doors.get(door).map_or(*is, |(was, _)| *was);
+            // It begins to open, or to close.
+            if was == 0.0 && *is > 0.0 || was == 1.0 && *is < 1.0 {
+                ears.play("door", *at + DVec3::Y * 1.5, 0.9);
+            } else if was > 0.0 && *is == 0.0 {
+                ears.play("door_shuts", *at + DVec3::Y * 1.5, 0.8);
+            }
+        }
+        self.before.doors = open;
     }
 
     fn show_buildings(

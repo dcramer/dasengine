@@ -1,6 +1,6 @@
 //! Bots. They walk, look and fire through the same inputs as players, and know only what their side knows.
 
-use crate::{builds, orders::CALL, people, settings, team};
+use crate::{builds, orders::CALL, people, settings, squads, team};
 use das_combat::{Arms, Health, Side, weapon};
 use das_dark::{BEAM, DARK, Lights};
 use das_entity::{Entity, World, ask_all, component};
@@ -12,7 +12,9 @@ use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
     BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button, enemy,
+    helps::{self, Does},
     kinds, map, order, side_of,
+    studies::{self, Gives},
 };
 
 use std::collections::BTreeMap;
@@ -23,6 +25,8 @@ const THINKS: u32 = 15;
 const TURNS: f32 = 5.0;
 /// How many bots work on the same building.
 const BUILDERS: usize = 2;
+/// How far from where it wants to be a bot looks for a fight, in metres.
+const LEASH: f32 = 24.0;
 
 component! {
     pub struct Bot {
@@ -129,16 +133,23 @@ struct Foe {
     wanted_by: u32,
     at: DVec3,
     is_building: bool,
+    /// A core or a heart.
+    is_home: bool,
 }
 
 /// What every bot wants to know, worked out once for all of them.
 struct News {
     foes: Vec<Foe>,
+    /// Whether each side goes for the last blow yet, and whether both still build up.
+    strong: [bool; 2],
+    quiet: bool,
     /// How many work on each building.
     busy: BTreeMap<Entity, usize>,
     lights: Lights,
     /// Where each flashlight that is on is, and which way it shines.
     beams: Vec<(DVec3, Vec3)>,
+    /// What each does with its squad.
+    tasks: BTreeMap<Entity, squads::Task>,
 }
 
 impl News {
@@ -151,7 +162,8 @@ impl News {
                 && building.is_none_or(|building| building.done > 0.0)
                 && let Some(at) = middle(world, who)
             {
-                foes.push(Foe { who, wanted_by, at, is_building: building.is_some() });
+                let is_home = building.is_some_and(|it| matches!(it.kind, kinds::CORE | kinds::HEART));
+                foes.push(Foe { who, wanted_by, at, is_building: building.is_some(), is_home });
             }
         }
         let mut busy = BTreeMap::new();
@@ -164,7 +176,9 @@ impl News {
             (eye.at, eye.turn.forward())
         });
         let beams = beams.collect();
-        Self { foes, busy, lights: Lights::of(world), beams }
+        let strong = [WARDENS, BROOD].map(|side| squads::is_strong(world, side));
+        let quiet = squads::is_quiet(world);
+        Self { strong, quiet, foes, busy, lights: Lights::of(world), beams, tasks: squads::tasks(world) }
     }
 }
 
@@ -179,8 +193,16 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
     let ours = |other: Entity| side_of(world, other) == side;
     // The nearest enemy it sees. People count more than buildings.
     let mut foes: Vec<(f32, &Foe)> = Vec::new();
+    let strong = news.strong[(side as usize - 1).min(1)];
     for foe in news.foes.iter().filter(|foe| foe.wanted_by == side) {
         let far = foe.at.distance(eye.at) as f32;
+        let hurts = foe.who == bot.hurt_by && tick < bot.hurt_at + 180;
+        // Nobody runs after an enemy across the whole station, and a core or a heart is for those who are ready for it.
+        let astray = f64::from(if news.quiet { 12.0 } else { LEASH });
+        let away = far > 12.0 && !bot.errand.eq(&DVec3::ZERO) && foe.at.distance(bot.errand) > astray;
+        if !hurts && (away || foe.is_home && !strong) {
+            continue;
+        }
         let mut worth = far + if foe.is_building { 14.0 } else { 0.0 };
         if foe.who == bot.foe {
             worth -= 4.0; // Changing its mind all the time would look silly.
@@ -236,15 +258,12 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
             }
         }
     }
-    if let Some(sent) = sent(world, who)
-        && sent.to != bot.errand
-    {
-        (bot.errand, bot.errand_until) = (sent.to, sent.until);
-        world.note(who, "errand", || "goes where the overseer sent it".to_owned());
-    }
     let arrived = bot.errand.distance(spot.at) < 3.0;
-    if bot.errand_until <= tick || arrived && random.chance(0.05) {
-        bot.errand = errand(world, who, side, spot.at, random);
+    if let Some(task) = news.tasks.get(&who) {
+        (bot.errand, bot.errand_until) = (task.to, tick + 60);
+        world.note(who, "errand", || task.why.to_owned());
+    } else if bot.errand_until <= tick || arrived && random.chance(0.05) {
+        bot.errand = errand(world, who, side, random);
         bot.errand_until = tick + 60 * (15 + random.below(20));
     }
     // Better bodies and guns, as soon as it can pay.
@@ -272,19 +291,35 @@ fn sent(world: &World, who: Entity) -> Option<Sent> {
     world.get::<Sent>(who).copied().filter(|sent| sent.until > world.tick)
 }
 
+/// The nearest place that hands out rounds.
+fn shelf(world: &World, side: u32, from: DVec3) -> Option<DVec3> {
+    let all = world.view::<(&Building, &Spot)>().filter(|(who, (building, _))| {
+        building.works && matches!(building.kind, kinds::SUPPLY | kinds::CORE) && side_of(world, *who) == side
+    });
+    all.map(|(_, (_, spot))| spot.at).min_by(|a, b| a.distance(from).total_cmp(&b.distance(from)))
+}
+
+/// Rounds in one magazine of the first weapon.
+fn hand_0(world: &World, arms: &Arms) -> Option<u32> {
+    weapon(world, arms.weapon_0).map(|weapon| weapon.rounds).filter(|rounds| *rounds > 0)
+}
+
 /// Somewhere useful to be: where the overseer calls, or something of the enemy's.
-fn errand(world: &World, who: Entity, side: u32, at: DVec3, random: &mut Random) -> DVec3 {
-    if let Some(sent) = sent(world, who) {
-        return sent.to;
+fn errand(world: &World, who: Entity, side: u32, random: &mut Random) -> DVec3 {
+    let at = world.get_or_default::<Spot>(who).at;
+    // Whoever goes alone looks around at wells, or lies in wait there, and leaves cores and hearts to the others.
+    if random.chance(0.5) {
+        let wells: Vec<_> = world.view::<(&Well, &Spot)>().map(|(_, (_, spot))| spot.at).collect();
+        if let Some(well) = wells.get(random.below(wells.len().max(1) as u32) as usize) {
+            world.note(who, "errand", || "goes its own way, to look at a well".to_owned());
+            return *well;
+        }
     }
-    let called = team(world, side).filter(|(_, team)| team.calls_until > world.tick);
-    if let Some((_, team)) = called.filter(|_| random.chance(0.65)) {
-        world.note(who, "errand", || "goes where the overseer calls".to_owned());
-        return team.rally;
-    }
+    let strong = squads::is_strong(world, side);
     let mut goals = Vec::new();
     for (building, (state, spot)) in world.view::<(&Building, &Spot)>() {
-        if side_of(world, building) == enemy(side) && state.done > 0.0 {
+        let home = matches!(state.kind, kinds::CORE | kinds::HEART);
+        if side_of(world, building) == enemy(side) && state.done > 0.0 && (strong || !home) {
             // Near ones come up more often.
             let times = if spot.at.distance(at) < 45.0 { 3 } else { 1 };
             goals.extend(std::iter::repeat_n((building, spot.at), times));
@@ -306,16 +341,22 @@ fn spend(world: &World, who: Entity, side: u32, calm: bool, random: &mut Random)
         return None;
     }
     let player = world.get_or_default::<Player>(who);
+    let ours = team(world, side)?.1;
+    let may = |gives| ours.may_have(gives);
     let order = if side == BROOD {
         match player.kind {
-            kinds::SKITTER if player.points > 60.0 => 100 + kinds::BRUTE,
-            kinds::SKITTER if player.points > 18.0 && random.chance(0.2) => 100 + kinds::SPITTER,
+            kinds::SKITTER if player.points > 60.0 && may(Gives::Body(kinds::BRUTE)) => 100 + kinds::BRUTE,
+            kinds::SKITTER
+                if player.points > 18.0 && may(Gives::Body(kinds::SPITTER)) && random.chance(0.2) =>
+            {
+                100 + kinds::SPITTER
+            }
             _ => return None,
         }
     } else {
         match random.below(2) {
-            0 if player.points > 25.0 => 200 + kinds::SHOTGUN,
-            1 if player.points > 40.0 => 200 + kinds::LAUNCHER,
+            0 if player.points > 25.0 && may(Gives::Arm(kinds::SHOTGUN)) => 200 + kinds::SHOTGUN,
+            1 if player.points > 40.0 && may(Gives::Arm(kinds::LAUNCHER)) => 200 + kinds::LAUNCHER,
             _ => return None,
         }
     };
@@ -468,8 +509,14 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
         if arms.slot > 1 || side == BROOD && arms.slot != 0 {
             input.choose = 1;
         }
-        let dry = side == WARDENS && arms.weapon_0 != 0 && arms.spare_0 == 0;
-        let home = (hurt || dry).then(|| people::home(world, side, Some(spot.at))).flatten();
+        let few =
+            |most: u32| hand_0(world, &arms).is_some_and(|rounds| u32::from(arms.spare_0) <= rounds * most);
+        let shelf = (side == WARDENS).then(|| shelf(world, side, spot.at)).flatten();
+        // Once there it fills up, instead of going off with a single magazine.
+        let there = shelf.is_some_and(|at| at.distance(spot.at) < 4.5);
+        let dry = side == WARDENS && few(if there { u32::from(kinds::MAGAZINES[1]) - 1 } else { 0 });
+        let back = shelf.filter(|_| dry).or_else(|| people::home(world, side, Some(spot.at)));
+        let home = (hurt || dry).then_some(back).flatten();
         world.note(who, "goal", || {
             let why = match home {
                 None => "sees no enemy and has nothing to mend, so it does its errand",
@@ -532,6 +579,49 @@ fn send_guards(world: &mut World, side: u32) {
     }
 }
 
+/// Gives what is needed at once, to whoever needs it most.
+fn assist(world: &mut World, side: u32, ore: f32, random: &mut Random) {
+    let can = |does: fn(Does) -> bool| {
+        helps::of(side).find(|number| helps::help(*number).is_some_and(|it| does(it.does) && it.cost <= ore))
+    };
+    let own = |world: &World| {
+        let all = world.view::<(&Player, &Spot, &Health, &Side)>();
+        let all = all.filter(|(_, (player, _, _, of))| of.number == side && !player.oversees);
+        all.map(|(who, (_, spot, health, _))| (who, spot.at, health.now / health.most)).collect::<Vec<_>>()
+    };
+    let all = own(world);
+    let near = |at: DVec3| all.iter().filter(move |(_, other, _)| other.distance(at) < 5.0);
+    // Two who are hurt next to each other are worth the ore.
+    let hurt =
+        all.iter().find(|(_, at, health)| *health < 0.6 && near(*at).filter(|it| it.2 < 0.7).count() >= 2);
+    let dry = all.iter().find(|(who, at, _)| {
+        let arms = world.get_or_default::<Arms>(*who);
+        side == WARDENS && arms.spare_0 == 0 && near(*at).count() >= 2
+    });
+    // A look into the room, or the dark, for a squad that is about to go in.
+    let target = world
+        .view::<(&Building, &Spot, &Side)>()
+        .filter(|(_, (it, _, of))| of.number == enemy(side) && it.kind != kinds::POWER && it.done > 0.0);
+    let target: Vec<DVec3> = target.map(|(_, (_, spot, _))| spot.at).collect();
+    let mut target = target
+        .into_iter()
+        .filter(|at| all.iter().filter(|(_, own, _)| own.distance(*at) < 16.0).count() >= 3);
+    let target = target.next().filter(|_| random.chance(0.35));
+    let wanted = if let Some((_, at, _)) = hurt {
+        can(|does| matches!(does, Does::Mends(_))).map(|number| (number, *at))
+    } else if let Some((_, at, _)) = dry {
+        can(|does| does == Does::Rounds).map(|number| (number, *at))
+    } else if let Some(at) = target {
+        let dark = can(|does| does == Does::Dark).filter(|_| random.chance(0.6));
+        dark.or_else(|| can(|does| does == Does::Shows)).map(|number| (number, at))
+    } else {
+        None
+    };
+    if let Some((number, at)) = wanted {
+        crate::helps::give(world, side, number, at);
+    }
+}
+
 fn command(world: &mut World, side: u32) {
     let Some((entity, ours)) = team(world, side) else { return };
     let mut random = Random::for_each_of(33, u64::from(world.tick), u64::from(side));
@@ -561,20 +651,27 @@ fn command(world: &mut World, side: u32) {
             return;
         }
     }
+    assist(world, side, ours.ore - 6.0, &mut random);
     // A few of those who are near go back for whatever is being torn down.
     send_guards(world, side);
-    // Everyone to the next free well, or to the enemy's nearest if there is none.
-    if ours.calls_until < world.tick + CALL / 2 {
-        let theirs = buildings.iter().filter(|(_, _, s)| *s == enemy(side)).map(|(_, at, _)| *at);
-        let nearest = theirs.min_by(|a, b| a.distance(home).total_cmp(&b.distance(home)));
-        let to = if random.chance(0.6) { free.first().copied().or(nearest) } else { nearest };
+    // Squads know what to do. Everyone together is for the last blow, and now and then, so that it is a push and no
+    // stream of single ones.
+    let rested = world.tick > ours.calls_until + CALL;
+    if rested && squads::is_strong(world, side) {
+        let to = people::home(world, enemy(side), Some(home));
         let until = world.tick + CALL;
         if let (Some(to), Some(mut team)) = (to, world.get_mut::<Team>(entity)) {
             (team.rally, team.calls_until) = (to, until);
         }
     }
     // Every other quarter of a minute it saves for something to learn.
-    let next = ours.may_study().nth(random.below(3) as usize).or_else(|| ours.may_study().next());
+    // New weapons and bodies come first, more often than not.
+    let opens = |number: &u32| {
+        studies::study(*number).is_some_and(|study| matches!(study.gives, Gives::Arm(_) | Gives::Body(_)))
+    };
+    let new = ours.may_study().find(opens).filter(|_| random.chance(0.6));
+    let next =
+        new.or_else(|| ours.may_study().nth(random.below(3) as usize)).or_else(|| ours.may_study().next());
     if ours.study == 0
         && ours.wells >= 2
         && (world.tick / 900).is_multiple_of(2)
@@ -585,17 +682,25 @@ fn command(world: &mut World, side: u32) {
     }
     // Something next to each pump, but always with enough left for the next well.
     let spare = ours.ore - if free.is_empty() { 0.0 } else { cost(pump) };
-    let pumps: Vec<_> = mine(pump).chain([home]).collect();
+    // Without any of these a side learns nothing, and wardens have no rounds away from home.
+    let first = mine(helper).next().is_none();
+    let pumps: Vec<_> = if first { vec![home] } else { mine(pump).chain([home]).collect() };
     for at in pumps {
         let near = |kind: u32| mine(kind).filter(|other| other.distance(at) < 11.0).count();
-        let wanted = if near(guard) < 2 {
+        let wanted = if first {
+            helper
+        } else if near(guard) < 1 {
+            guard
+        } else if near(helper) < 1 && mine(helper).count() < 3 {
+            helper
+        } else if near(guard) < 2 {
             guard
         } else if near(helper) < 1 {
             helper
         } else {
             continue;
         };
-        if spare < cost(wanted) {
+        if spare < cost(wanted) && !first || ours.ore < cost(wanted) {
             continue;
         }
         for _ in 0..6 {

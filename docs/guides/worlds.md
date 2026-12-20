@@ -40,6 +40,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Walking, stairs, walls and ceilings, floating, swimming. `EasedSteps` and `EasedView` keep the eye from jolting | `parts/movement` | Every sample. Lifts and turning rooms: Rooms |
 | Weapons, hits, explosions, health | `parts/combat` | Lowlight |
 | Sides that only know what they have seen | `parts/sight` | Lowlight |
+| Doors that slide open for whoever comes, and that have to be pushed without power | `parts/doors` | Rooms, Lowlight |
 | Light and dark that matter to rules | `parts/dark` | Lowlight |
 | Flashlights, muzzle fire, tracers, blood, explosions, dust, marks | `parts/effects` | Lowlight, Farreach |
 | Bots that find their way | `parts/paths` | Lowlight |
@@ -408,6 +409,17 @@ if !das_movement::ride(world, player, &wish, seconds) {
 5. Also there, call `das_herds::tame` for whoever got on. The animal leaves its herd and comes along when they walk away. It is gone soon after they are.
 
 A rule that puts a rider somewhere else calls `let_go` first. In Farreach, people who keep low are not noticed, so that they can get close.
+
+## Doors
+
+`das_doors::spawn` puts up a door of two leaves in an opening. It stops people, shots, sight and light while it is shut.
+
+1. Call `das_doors::register` in `Game::register`, and `spawn` on the server with the middle of the threshold and the size of the opening.
+2. Give both `leaves` a look: a `Shape` for each, or draw your own model wherever there is a `Leaf`.
+3. Call `advance` in every tick, with everyone who can open doors.
+4. Set `powered` to false when the power is out: then the door stays as it is, and somebody has to stand at it to push it open slowly. `locked` keeps it shut.
+
+Paths from `das_paths` lead through doors. Questions of your own do so with `What::layers(layer::SOLID).without(layer::DOOR)`.
 
 ## Asteroids that can be dug
 

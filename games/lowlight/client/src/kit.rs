@@ -42,6 +42,8 @@ pub struct Kit {
     /// Rifle, pistol, torch, shotgun and launcher, by their numbers from 1.
     pub tools: Vec<Tool>,
     pub buildings: Vec<Part>,
+    /// One leaf of a door.
+    pub door: Part,
     /// What wardens carry on top of their suit. One in each four has none.
     extras: Vec<Part>,
 }
@@ -141,8 +143,10 @@ impl Kit {
         {
             buildings[i].loaded.wear(if i < 5 { &station } else { &nest }, name);
         }
+        let mut door = model!(models, "door");
+        door.loaded.wear(&models.pack("doors"), "door-leaf");
         let warden = Build::new(&bodies[0].loaded.model)?;
-        Ok(Self { bodies, own, tools, buildings, extras, warden })
+        Ok(Self { bodies, own, tools, buildings, door, extras, warden })
     }
 
     /// What this one carries on top of the suit. The same for as long as they are here.

@@ -178,7 +178,7 @@ pub fn put_in_body(world: &mut World, player: Entity, part: f32) {
     let [health, armour] = crate::studies::more(world, side_of(world, player));
     let (most, most_armour) = (body.health + health, body.armour + armour);
     world.insert(player, Health { now: most * part, most, armour: most_armour * part, most_armour });
-    let arms = Arms::with(world, body.weapons, 5);
+    let arms = Arms::with(world, body.weapons, kinds::MAGAZINES[0]);
     world.insert(player, arms);
 }
 
@@ -245,7 +245,9 @@ pub fn wake(world: &mut World, player: Entity) {
 }
 
 pub fn fall(world: &mut World, player: Entity) {
-    let back_at = world.tick + (settings(world).back_after * 60.0) as u32;
+    let sooner = |side| crate::team(world, side).map_or(0.0, |(_, team)| crate::studies::sum!(team, Back));
+    let after = (settings(world).back_after - sooner(side_of(world, player))).max(3.0);
+    let back_at = world.tick + (after * 60.0) as u32;
     let side = side_of(world, player);
     let Some(mut slot) = world.get_mut::<Player>(player) else { return };
     slot.back_at = back_at;

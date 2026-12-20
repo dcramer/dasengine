@@ -1,6 +1,7 @@
 //! What the server and the browser both know about Lowlight.
 
 pub mod building;
+pub mod helps;
 pub mod kinds;
 pub mod map;
 pub mod studies;
@@ -108,6 +109,15 @@ component! {
         spare_b: u16 = 0,
     }
 
+    /// Something that an overseer gave at once. See [`helps`].
+    pub struct Given: nearby {
+        help: u32 = 0,
+        side: u32 = 0,
+        room: u32 = 0,
+        /// The tick when it is over.
+        until: u32 = 0,
+    }
+
     /// One for each side. Only that side knows it.
     pub struct Team: nearby {
         side: u32 = 0,
@@ -123,6 +133,9 @@ component! {
         /// What it learns now, or 0, and for how many seconds already.
         study: u32 = 0,
         studied: f32 = 0.0,
+        /// One bit for the number of each room where its pump or root works.
+        holds: u32 = 0,
+        spare: u32 = 0,
     }
 
     /// An overseer has sent this player somewhere. Only they know.
@@ -213,6 +226,8 @@ pub mod order {
     pub const CALL: u32 = 400;
     /// Plus the number of a study. See [`studies`](super::studies).
     pub const STUDY: u32 = 500;
+    /// Plus the number of something that is given at once. See [`helps`](super::helps).
+    pub const HELP: u32 = 600;
     /// Do not hear the calls of `target` any more, or hear them again.
     pub const MUTE: u32 = 4;
     /// One of the own side, `target`, to a point.
@@ -230,6 +245,8 @@ pub mod note {
     pub const HURT: u32 = 7;
     /// The sides were evened out. `about` is the new one.
     pub const SIDE: u32 = 8;
+    /// The own side has to learn it first.
+    pub const LOCKED: u32 = 9;
 }
 
 /// A player asked for something. Told within a tick.
@@ -257,6 +274,7 @@ impl Game for Lowlight {
         das_physics::register(world);
         das_movement::register(world);
         das_combat::register(world);
+        das_doors::register(world);
         world.register::<Player>();
         world.register::<Score>();
         world.register::<View>();
@@ -264,6 +282,7 @@ impl Game for Lowlight {
         world.register::<Well>();
         world.register::<InRoom>();
         world.register::<Team>();
+        world.register::<Given>();
         world.register::<Match>();
         world.register::<Cocoon>();
         world.register::<Sent>();
@@ -379,6 +398,11 @@ pub fn overseer_eye(view: &View, place: Entity) -> Spot {
 
 pub fn side_of(world: &World, who: Entity) -> u32 {
     world.get::<das_combat::Side>(who).map_or(0, |side| side.number)
+}
+
+/// What a side has and knows.
+pub fn team_of(world: &World, side: u32) -> Option<Team> {
+    world.view::<&Team>().find(|(_, team)| team.side == side).map(|(_, team)| *team)
 }
 
 pub fn enemy(side: u32) -> u32 {

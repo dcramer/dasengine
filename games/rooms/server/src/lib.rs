@@ -139,6 +139,17 @@ impl Rules for RoomsRules {
             [1.2, 0.8, 1.2],
             Shape { rounding: 0.1, material: material::WOOD, ..paint(0.62, 0.47, 0.30) },
         );
+        // Doors on two sides. The other two are always open.
+        for (z, turn) in [(-4.9, 0.0), (4.9, std::f32::consts::PI)] {
+            let spot = Spot { at: DVec3::new(0.0, 0.2, z), place: room, turn: Quat::around(Vec3::Y, turn) };
+            let door = das_doors::spawn(world, spot, Vec3::new(4.4, 4.0, 0.12));
+            let steel =
+                Shape { roughness: 0.4, metal: 0.6, material: material::PLATES, ..paint(0.62, 0.40, 0.16) };
+            for leaf in das_doors::leaves(world, door) {
+                let Some(solid) = world.get::<Collider>(leaf).copied() else { continue };
+                world.insert(leaf, Shape { size: solid.size, middle: solid.middle, ..steel });
+            }
+        }
         let lamp = Lamp { color: Vec3::new(1.0, 0.75, 0.45), strength: 9.0, reach: 9.0, ..Lamp::default() };
         let bulb = Shape { size: Vec3::new(0.4, 0.4, 0.4), rounding: 0.2, glow: 6.0, ..paint(1.0, 0.8, 0.5) };
         world.spawn((Spot { at: DVec3::new(0.0, 3.6, 0.0), place: room, turn: Quat::NONE }, lamp, bulb));
@@ -166,6 +177,8 @@ impl Rules for RoomsRules {
     fn tick(world: &mut World, seconds: f32) {
         behave(world, seconds);
         steer_lifts(world);
+        let guests: Vec<Entity> = world.view::<&Guest>().map(|(who, _)| who).collect();
+        das_doors::advance(world, &guests, seconds);
         // Last, so that everyone who acted in this tick did so where they saw the lift.
         move_places(world, seconds);
     }

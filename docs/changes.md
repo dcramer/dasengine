@@ -9,6 +9,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-20
 
+- `das_doors` is new: doors that slide open for whoever comes, and that have to be pushed without power. Nothing to do. See [Doors](guides/worlds.md#doors).
+- `das_physics::layer::DOOR` is new, with the bit 8. A game that used this bit for itself takes another one.
+- `das_physics::What`: `without` leaves out a layer, and `not` holds it. Code that writes out every field needs `not: 0`, or `..What::layers(…)`.
+- `das_game::Surroundings::globe` has land, seas that glint, clouds with shadows, ice at its poles and a red edge where the sun sets, and the sky has a galaxy. Nothing to do. `globe_bands` at 0 is a world with land, and above that one of gas.
 - `das_movement::EasedView`: new. Keep one in your view, and the eye glides into a seat or out of a changing body instead of cutting.
 - Large puffs of smoke thin out before an eye that is inside of them. A blast nearby no longer turns the picture black. Nothing to do.
 

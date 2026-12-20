@@ -446,3 +446,145 @@ You are growing. Nothing else works until you are out
   Du wächst. Bis du heraus bist, geht nichts anderes
 Both homes are failing. The side with fewer wells loses its own first.
   Beide Stützpunkte zerfallen. Die Seite mit weniger Quellen verliert ihren zuerst.
+
+// What the side learns, and what happens to it
+See what your side can learn
+  Ansehen, was deine Seite lernen kann
+What your side learns
+  Was deine Seite lernt
+What your side can learn
+  Was deine Seite lernen kann
+The overseer pays with ore. It takes a supply or a womb that works, and counts for everyone. On the right your side takes one of three ways, and that shuts the other two for this match.
+  Der Aufseher bezahlt mit Erz. Dazu muss ein Lager oder ein Schoß arbeiten, und es gilt für alle. Rechts wählt deine Seite einen von drei Wegen, und das verschließt die beiden anderen für diese Partie.
+First your side has to learn:
+  Zuerst muss deine Seite lernen:
+Your side has to learn that first
+  Das muss deine Seite erst lernen
+is ready
+  ist fertig
+is under attack
+  wird angegriffen
+is lost
+  ist verloren
+is being learned
+  wird gelernt
+The lights are on
+  Das Licht ist an
+The lights are out
+  Das Licht ist aus
+Shotguns
+  Schrotflinten
+Wardens can buy shotguns at a supply
+  Wächter können am Lager Schrotflinten kaufen
+Launchers
+  Granatwerfer
+Wardens can buy grenade launchers at a supply
+  Wächter können am Lager Granatwerfer kaufen
+Spitters
+  Speier
+The brood can grow into spitters
+  Die Brut kann zu Speiern heranwachsen
+Brutes
+  Kolosse
+The brood can grow into brutes
+  Die Brut kann zu Kolossen heranwachsen
+What rooms give to whoever holds their well
+  Was Räume dem geben, der ihre Quelle hält
+Whoever holds its well has:
+  Wer die Quelle hält, hat:
+Siege
+  Belagerung
+Guns do 30% more harm to what the brood has built
+  Waffen schaden den Bauten der Brut um 30 % mehr
+Full packs
+  Volle Taschen
+Every warden carries one more magazine and one more grenade
+  Jeder Wächter trägt ein Magazin und eine Granate mehr
+Bright station
+  Helle Station
+Wardens do 15% more harm in rooms that are lit
+  Wächter richten in beleuchteten Räumen 15 % mehr Schaden an
+Sharp turrets
+  Scharfe Geschütze
+Turrets do 40% more harm
+  Geschütze richten 40 % mehr Schaden an
+Deep drills
+  Tiefe Bohrer
+Pumps bring up 20% more ore
+  Pumpen fördern 20 % mehr Erz
+Trained builders
+  Geübte Erbauer
+Torches build half as fast again
+  Brenner bauen anderthalbmal so schnell
+Swarm
+  Schwarm
+The brood returns 3 seconds sooner
+  Die Brut kehrt 3 Sekunden früher zurück
+Rich blood
+  Reiches Blut
+Every one of the brood earns 30% more points
+  Jeder aus der Brut verdient 30 % mehr Punkte
+Long night
+  Lange Nacht
+The brood does 15% more harm in rooms without power
+  Die Brut richtet in Räumen ohne Strom 15 % mehr Schaden an
+Thirst
+  Durst
+Harm that the brood does to wardens heals it by a fifth of that
+  Schaden an Wächtern heilt die Brut um ein Fünftel davon
+Deep roots
+  Tiefe Wurzeln
+Roots drink 20% more ore
+  Wurzeln trinken 20 % mehr Erz
+Hard growth
+  Harter Wuchs
+What the brood has grown takes 20% less harm
+  Was die Brut wachsen ließ, nimmt 20 % weniger Schaden
+20% more ore
+  20 % mehr Erz
+Buildings take 15% less harm
+  Bauten nehmen 15 % weniger Schaden
+Everyone heals slowly
+  Alle heilen langsam
+Building goes 30% faster
+  Bauen geht 30 % schneller
+30% more points for everyone
+  30 % mehr Punkte für alle
+The dead return 2 seconds sooner
+  Die Toten kehren 2 Sekunden früher zurück
+Learning goes 30% faster
+  Lernen geht 30 % schneller
+Rounds
+  Munition
+Up to three magazines for everyone near
+  Bis zu drei Magazine für alle in der Nähe
+Medicine
+  Medizin
+Mends everyone near for 5 seconds
+  Heilt alle in der Nähe 5 Sekunden lang
+Flare
+  Leuchtfeuer
+Lights a room for 15 seconds and shows who is in it
+  Erhellt einen Raum 15 Sekunden lang und zeigt, wer darin ist
+Spores
+  Sporen
+Mend all of the brood near them for 5 seconds
+  Heilen 5 Sekunden lang die ganze Brut in ihrer Nähe
+Scent
+  Witterung
+Shows for 12 seconds who is in a room
+  Zeigt 12 Sekunden lang, wer in einem Raum ist
+Blackout
+  Stromausfall
+Takes the power of a room for 15 seconds
+  Nimmt einem Raum 15 Sekunden lang den Strom
+On its way
+  Unterwegs
+Not there
+  Nicht dort
+There is one already
+  Davon gibt es dort schon eins
+A door slides
+  Eine Tür gleitet auf
+A door closes
+  Eine Tür fällt zu

@@ -13,7 +13,7 @@ use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
     BROOD, Building, Cocoon, InRoom, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, Well, kinds,
-    map, order, stage,
+    map, note, order, stage,
 };
 use std::time::Instant;
 
@@ -25,6 +25,18 @@ fn station(each_side: u32) -> World {
     let settings = world.only::<Settings>().unwrap();
     world.get_mut::<Settings>(settings).unwrap().each_side = each_side;
     world
+}
+
+/// Later in the match, when the sides have built up and look for each other.
+fn fights(world: &mut World) {
+    step(world);
+    world.tick += 60 * 151;
+}
+
+/// A side knows this from now on.
+fn learns(world: &mut World, side: u32, study: u32) {
+    let entity = team(world, side).unwrap().0;
+    world.get_mut::<Team>(entity).unwrap().knows |= 1 << study;
 }
 
 fn step(world: &mut World) {
@@ -66,6 +78,7 @@ fn only_the_own_side_hears_a_call() {
 #[test]
 fn a_hurt_bot_asks_those_who_are_near() {
     let mut world = station(30);
+    fights(&mut world);
     let mut calls = std::collections::BTreeMap::<(u32, Entity), usize>::new();
     for _ in 0..60 * 90 {
         step_and(&mut world, |world| {
@@ -139,6 +152,11 @@ fn a_new_body_grows_in_a_cocoon() {
         let order = order::BECOME + kinds::BRUTE;
         world.tell(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO });
         step(&mut world);
+        assert!(!world.has::<Cocoon>(who), "its side has not learned that yet");
+        assert_eq!(world.get::<Player>(who).unwrap().points.floor(), 100.0, "and it cost something");
+        learns(&mut world, BROOD, 12);
+        world.tell(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO });
+        step(&mut world);
         assert!(world.has::<Cocoon>(who), "it did not begin to grow");
         assert_eq!(world.get::<Player>(who).unwrap().kind, kinds::SKITTER);
         let at = world.get::<Spot>(who).unwrap().at;
@@ -154,6 +172,94 @@ fn a_new_body_grows_in_a_cocoon() {
         assert_eq!(kind, if dies { kinds::SKITTER } else { kinds::BRUTE });
         assert_eq!(world.has::<Health>(who), !dies);
     }
+}
+
+/// First everybody builds. Whoever looks for a fight has to go and find one.
+#[test]
+fn a_match_begins_quietly() {
+    let mut world = station(8);
+    (0..60 * 100).for_each(|_| step(&mut world));
+    let kills: u32 = world.view::<&Score>().map(|(_, score)| score.kills).sum();
+    assert!(kills <= 2, "{kills} kills in the first 100 seconds");
+    for side in [WARDENS, BROOD] {
+        assert!(team(&world, side).unwrap().1.wells >= 2, "side {side} did not build");
+    }
+}
+
+/// What an overseer gives counts at once, costs ore, and is over after a while.
+#[test]
+fn an_overseer_can_help_at_once() {
+    let mut world = station(1);
+    (0..5).for_each(|_| step(&mut world));
+    let find = |world: &World, side: u32| {
+        world.view::<(&Player, &Side)>().find(|(_, (_, of))| of.number == side).unwrap().0
+    };
+    let (warden, brood) = (find(&world, WARDENS), find(&world, BROOD));
+    let give = lowlight_server::helps::give;
+    let ore = |world: &World, side: u32| team(world, side).unwrap().1.ore;
+    let entity = team(&world, BROOD).unwrap().0;
+    world.get_mut::<Team>(entity).unwrap().ore = 30.0;
+
+    // The dark comes to a room with power, and goes again.
+    let home = world.get::<Spot>(warden).unwrap().at;
+    let room = map::room_at(home.x as f32, home.z as f32) as usize;
+    assert_eq!(give(&mut world, WARDENS, 6, home), note::NOT_HERE, "wardens have no blackout");
+    assert!(lowlight_server::builds::powered(&world)[room]);
+    assert_eq!(give(&mut world, BROOD, 6, home), note::DONE);
+    assert_eq!(ore(&world, BROOD), 14.0);
+    assert!(!lowlight_server::builds::powered(&world)[room]);
+    assert_eq!(give(&mut world, BROOD, 6, home), note::TAKEN);
+    (0..60 * 16).for_each(|_| step(&mut world));
+    assert!(lowlight_server::builds::powered(&world)[room], "it stays dark");
+    assert_eq!(give(&mut world, BROOD, 6, DVec3::new(500.0, 0.0, 0.0)), note::NOT_HERE);
+
+    // A flare shows who is there to those who are far away.
+    let at = world.get::<Spot>(brood).unwrap().at;
+    let entity = team(&world, WARDENS).unwrap().0;
+    world.get_mut::<Team>(entity).unwrap().ore = 30.0;
+    das_sight::forget(&mut world, brood);
+    assert!(!LowlightRules::may_know(&world, warden, brood));
+    assert_eq!(give(&mut world, WARDENS, 3, at), note::DONE);
+    (0..10).for_each(|_| step(&mut world));
+    assert!(LowlightRules::may_know(&world, warden, brood), "the flare shows nobody");
+}
+
+/// What a room gives is there while a machine works on its well, and gone with it. Dark rooms help whoever learned that.
+#[test]
+fn rooms_and_ways_change_what_a_blow_does() {
+    let mut world = station(1);
+    (0..5).for_each(|_| step(&mut world));
+    let find = |world: &World, side: u32| {
+        world.view::<(&Player, &Side)>().find(|(_, (_, of))| of.number == side).unwrap().0
+    };
+    let (warden, brood) = (find(&world, WARDENS), find(&world, BROOD));
+    let harm = lowlight_server::harm;
+    assert_eq!(harm(&world, brood, warden), 1.0);
+    learns(&mut world, BROOD, 21);
+    let lit = lowlight_server::builds::powered(&world);
+    let at = world.get::<Spot>(warden).unwrap().at;
+    assert!(lit[map::room_at(at.x as f32, at.z as f32) as usize], "the wardens begin in the light");
+    assert_eq!(harm(&world, brood, warden), 1.0);
+    let boxes = world.view::<&Building>().filter(|(_, it)| it.kind == kinds::POWER).map(|(who, _)| who);
+    for power in boxes.collect::<Vec<_>>() {
+        lowlight_server::builds::ruin(&mut world, power);
+    }
+    assert!((harm(&world, brood, warden) - 1.15).abs() < 1e-5);
+
+    // The Reactor makes buildings harder.
+    let well = |world: &World, room: u32| {
+        world.view::<(&Well, &Spot)>().find(|(_, (well, _))| well.room == room).map(|(_, (_, spot))| spot.at)
+    };
+    let core = world.view::<&Building>().find(|(_, it)| it.kind == kinds::CORE).unwrap().0;
+    let before = harm(&world, brood, core);
+    let at = well(&world, 4).unwrap();
+    let pump = lowlight_server::builds::place(&mut world, kinds::PUMP, WARDENS, at, 0.0, 1.0);
+    (0..120).for_each(|_| step(&mut world));
+    assert!(team(&world, WARDENS).unwrap().1.holds(4));
+    assert!((harm(&world, brood, core) / before - 0.85).abs() < 1e-4);
+    lowlight_server::builds::ruin(&mut world, pump);
+    (0..120).for_each(|_| step(&mut world));
+    assert!((harm(&world, brood, core) - before).abs() < 1e-5);
 }
 
 /// Nobody gets through to the other's home. Whoever holds more wells wins all the same.
@@ -266,7 +372,7 @@ fn whoever_gets_out_of_the_station_comes_back() {
 #[test]
 fn nobody_is_hurt_after_the_last_blow() {
     let mut world = station(6);
-    (0..60).for_each(|_| step(&mut world));
+    fights(&mut world);
     let lost = |world: &mut World| {
         let all = |world: &World| {
             let all = world.view::<(&Player, &Health)>();
@@ -281,7 +387,8 @@ fn nobody_is_hurt_after_the_last_blow() {
         }
         lost
     };
-    let fought = lost(&mut world);
+    // The end comes in the middle of a fight.
+    let fought = (0..18).map(|_| lost(&mut world)).find(|lost| *lost > 100.0).unwrap_or(0.0);
     let game = world.only::<Match>().unwrap();
     let next = world.tick + 5000;
     let mut now = world.get_mut::<Match>(game).unwrap();

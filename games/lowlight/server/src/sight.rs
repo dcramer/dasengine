@@ -30,6 +30,10 @@ pub fn look(world: &mut World) {
         let eye = das_sight::eye_of(spot, collider.size.y * 0.85);
         things.push(Thing { who, side: side.number, eye, wide: collider.size.x / 2.0, sees });
     }
+    // A flare sees everything around it.
+    for (who, side, spot) in crate::helps::looks(world) {
+        things.push(Thing { who, side, eye: spot, wide: 0.1, sees: true });
+    }
     das_sight::look(world, &things, &SIGHT);
     // Who fell and comes back is a stranger again.
     let gone = world.view::<&Player>().filter(|(_, player)| player.back_at > 0);
