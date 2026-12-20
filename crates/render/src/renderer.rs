@@ -650,6 +650,9 @@ impl Pipelines {
         let shape = &planted!(shape, "shaders/shape.wgsl", "0.68 * under", "0.0 * under");
         let shape = &format!("{shape}\n{}", crate::skins::reach());
         let light_read = include_str!("shaders/light_read.wgsl");
+        #[cfg(fault = "every_light_is_a_point")]
+        let light_read =
+            &planted!(light_read, "shaders/light_read.wgsl", "+ lamp.more.z * lamp.more.z", "+ 0.0");
         let smoke_shadow =
             kit::shader(device, "smoke_shadow.wgsl", &[common, include_str!("shaders/smoke_shadow.wgsl")]);
         let bounce_read = include_str!("shaders/bounce_read.wgsl");
@@ -2215,7 +2218,7 @@ impl Renderer {
             packed.extend([at.x, at.y, at.z, light.reach]);
             packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |held| held.slot as f32)]);
             packed.extend([way.x, way.y, way.z, edge]);
-            packed.extend([light.air.max(0.0), light.lens.clamp(0.0, 1.0), 0.0, 0.0]);
+            packed.extend([light.air.max(0.0), light.lens.clamp(0.0, 1.0), light.size.max(0.0), 0.0]);
             let aim = place.map(|held| held.aim).unwrap_or_default();
             packed.extend([aim.way.x, aim.way.y, aim.way.z, aim.wide]);
         }

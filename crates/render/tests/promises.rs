@@ -164,6 +164,28 @@ fn smoke_throws_a_shadow_as_deep_as_it_is_thick() {
 }
 
 #[test]
+fn a_ball_of_fire_does_not_burn_a_near_wall_white() {
+    let wall = |far: f32, size: f32| {
+        let at = Vec3::new(0.0, 0.0, -6.0);
+        let wall =
+            Item { at, size: Vec3::new(20.0, 20.0, 0.2), rounding: 0.01, ..ball(Vec3::ZERO, DARK * 4.0) };
+        let mut scene = scene(vec![wall]);
+        (scene.sky.sun_strength, scene.sky.strength) = (0.0, 0.0);
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        // As strong that its size makes no difference from far away.
+        let (at, strength) = (Vec3::new(0.0, 0.0, -5.9 + far), 3.0 * far * far);
+        scene.lights =
+            vec![Light { at, strength, size, reach: 60.0, air: 0.0, shadows: false, ..Light::default() }];
+        scene
+    };
+    let pictures = draw(&[wall(0.4, 0.0), wall(0.4, 1.2), wall(5.0, 0.0), wall(5.0, 1.2)]);
+    let [point, fire, far_point, far_fire] = [0, 1, 2, 3].map(|i| i32::from(pictures[i].pixel(80, 45)[1]));
+    println!("close by a point {point} and a fire {fire}, from afar {far_point} and {far_fire}");
+    assert!(point > fire + 40, "close by a point gives {point}, and a ball of fire {fire}");
+    assert!((far_point - far_fire).abs() < 12, "from afar a point gives {far_point}, a ball {far_fire}");
+}
+
+#[test]
 fn smoke_and_walls_stop_the_light_of_a_lamp() {
     let block = |at, size| Item { at, size, rounding: 0.01, ..ball(Vec3::ZERO, DARK * 8.0) };
     let night = |items, at| {

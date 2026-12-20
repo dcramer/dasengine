@@ -83,6 +83,11 @@ struct Mark {
     age: f32,
 }
 
+/// A flash that is weaker than this has no shadows.
+const THROWS_SHADOWS: f32 = 30.0;
+/// No thing in a world has this number.
+const FLASH_ID: u64 = u64::MAX - 77;
+
 struct Flash {
     place: Entity,
     at: DVec3,
@@ -264,7 +269,8 @@ impl Effects {
                 ..BIT
             });
         }
-        self.flash(muzzle + (way * 0.15).wide(), FIRE, 34.0 * big, 15.0, 0.06);
+        // As far ahead that it lights the room more than the gun.
+        self.flash(muzzle + (way * 0.45).wide(), FIRE, 150.0 * big, 20.0, 0.07);
     }
 
     pub fn tracer(&mut self, from: DVec3, to: DVec3, color: Vec3) {
@@ -621,24 +627,32 @@ impl Effects {
                 ..das_render::Mark::default()
             });
         }
-        for flash in &mut self.flashes {
-            flash.age += seconds;
-        }
         self.flashes.retain(|flash| flash.age < flash.life);
-        scene.lights.extend(self.flashes.iter().map(|flash| {
+        // The brightest one throws shadows. More would cost too much, and nobody could tell them apart.
+        let now = |flash: &Flash| {
             let left = 1.0 - flash.age / flash.life;
+            flash.strength * left * left
+        };
+        let brightest = (0..self.flashes.len())
+            .max_by(|a, b| now(&self.flashes[*a]).total_cmp(&now(&self.flashes[*b])))
+            .filter(|index| now(&self.flashes[*index]) > THROWS_SHADOWS);
+        scene.lights.extend(self.flashes.iter().enumerate().map(|(index, flash)| {
+            let shadows = brightest == Some(index);
             Light {
-                id: 0,
+                id: if shadows { FLASH_ID } else { 0 },
                 at: seen.at(flash.place, flash.at).0,
                 color: flash.color,
-                strength: flash.strength * left * left,
+                strength: now(flash),
                 reach: flash.reach,
+                size: flash.reach * 0.06,
                 way: -Vec3::Y,
                 cone: 10.0,
-                shadows: false,
+                shadows,
                 ..Light::default()
             }
         }));
+        // Only now, so that the first picture has all of it.
+        self.flashes.iter_mut().for_each(|flash| flash.age += seconds);
         self.roll(&mut seen, seconds);
         scene.items.extend(self.shells.iter().map(|shell| Item {
             at: seen.at(shell.place, shell.at).0,

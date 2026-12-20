@@ -18,7 +18,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `cargo das shot model=a.model fall=3` draws how a body falls.
 - `das_ground::layer`: `crags` breaks hillsides into ledges and gullies. Add it as the last line that shapes a land. Lands without it are as they were.
 - `das_ground_view`: ground is finer, wears each surface at three sizes, and has grass up to 70 metres away instead of 46. `das_plants` keeps every leaf a third further out. Pages use more memory: Farreach went from 523 to 644 MB on a bare planet.
-- `das_render::Light`: has `air`, how much a lamp shows in dusty air, and `lens`, for the beam of a flashlight. Code that writes out every field needs `..Light::default()`.
+- `das_render::Light`: has `air`, how much a lamp shows in dusty air, `lens`, for the beam of a flashlight, and `size`, so that a ball of fire does not burn a near wall white. Code that writes out every field needs `..Light::default()`.
 - Pictures are darker by default: the eye aims lower, `even` is 0.12 and `contrast` 1.17. A game that liked it brighter can write its own look.
 - `das_render::Shows` and `das_render::Look`: `shows` is new, for finding out where light comes from. Try `?look=heat`.
 - `das_game::Surroundings`: `spin` turns the sky for a station that spins, and `globe` hangs a world in it. `das_render::Globe` and `das_render::Sky` have the same.

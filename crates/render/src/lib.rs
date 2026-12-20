@@ -169,6 +169,8 @@ pub struct Light {
     /// From 0 for a lamp that is as bright everywhere in its cone, to 1 for the lens of a flashlight: a bright middle, a
     /// wide and soft light around it, and a faint ring.
     pub lens: f32,
+    /// Half its width in metres. A ball of fire is no point: from close by, its light does not get brighter without end.
+    pub size: f32,
 }
 
 impl Default for Light {
@@ -184,6 +186,7 @@ impl Default for Light {
             shadows: true,
             air: 1.0,
             lens: 0.0,
+            size: 0.0,
         }
     }
 }

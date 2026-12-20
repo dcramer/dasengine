@@ -81,5 +81,5 @@ fn lamp_at(lamp: Lamp, at: vec3f) -> vec4f {
     // What throws light one way has a mirror behind it, as wide as a hand or a plate. So close by it is no point, and a wall
     // right in front of a torch is not burnt white.
     let wide = select(0.0, 0.25, lamp.way.w > -1.5);
-    return vec4f(way, cone * fade * fade / max(far2 + wide, 0.04));
+    return vec4f(way, cone * fade * fade / max(far2 + wide + lamp.more.z * lamp.more.z, 0.04));
 }

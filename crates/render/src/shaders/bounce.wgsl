@@ -101,7 +101,7 @@ fn light_faces(@builtin(global_invocation_id) id: vec3u) {
             // Its own housing is solid too, so stop just before it.
             if (look(origin, way, max(far / CELL - 1.6, 0.0)).solid) { continue; }
             let fade = max(1.0 - pow(far / lamp.at.w, 4.0), 0.0);
-            light += lamp.color.rgb * cone * facing * fade * fade / max(far * far, 0.25);
+            light += lamp.color.rgb * cone * facing * fade * fade / max(far * far + lamp.more.z * lamp.more.z, 0.25);
         }
         if (view.sun.w > 0.0 && dot(n, view.sun.xyz) > 0.0 && !look(origin, view.sun.xyz, 400.0).solid) {
             light += sun_light(vec3f(0.0)) * dot(n, view.sun.xyz);
