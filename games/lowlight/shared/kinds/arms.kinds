@@ -2,7 +2,7 @@
 // Metres, seconds, degrees. `cargo das ask kind rifle` says where each value comes from.
 
 kind gun
-  Weapon damage 10 every 0.1 ready 0.4 range 60 full_until 25 far_part 0.4 reload 1.5
+  Weapon damage 11 every 0.1 ready 0.4 range 60 full_until 25 far_part 0.4 reload 1.5
 // What reaches someone does all of its harm.
 kind claw from gun
   Weapon full_until 1000

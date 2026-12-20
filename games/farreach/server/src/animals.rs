@@ -57,11 +57,13 @@ pub fn hit(world: &mut World, eyes: &Spot, way: Vec3) -> Option<Bird> {
 /// Whoever stands within `reach` metres runs away.
 pub fn scare(world: &mut World, at: &Spot, reach: f32) {
     startle(world, at.place, at.at, reach, &KINDS);
+    crate::fauna::scare(world, at, reach);
 }
 
 /// Everybody flees from a blast, and flyers that are in it fall.
 pub fn blast(world: &mut World, at: &Spot, reach: f32) {
     startle(world, at.place, at.at, 160.0, &KINDS);
+    crate::fauna::scare(world, at, 160.0);
     with_flyers(world, at.place, at.at, |wild, world| {
         for bird in wild.near(world, at.at, 120.0) {
             let away = (bird.at - at.at).narrow();

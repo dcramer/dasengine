@@ -173,8 +173,8 @@ impl Plant {
     /// Up to how many metres away each level looks right, for a plant that is so many metres tall.
     pub fn distances(tall: f32) -> [f32; LEVELS as usize] {
         // Fine enough means that nothing of it is larger than a few pixels.
-        let near = (tall * 2.6).clamp(5.0, 30.0);
-        [near, near * 2.8, near * 7.0, near * 40.0]
+        let near = (tall * 3.4).clamp(6.0, 40.0);
+        [near, near * 2.8, near * 7.0, near * 31.0]
     }
 
     /// How many bytes [`Plant::to_bytes`] takes.

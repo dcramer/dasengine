@@ -33,7 +33,7 @@ use std::{
 use woods::{For, From, Woods};
 
 /// A piece is split once it is closer than this many of its own cells.
-const FINE: f32 = 85.0;
+const FINE: f32 = 88.0;
 /// And its parts are given up again when it is this much further away.
 const SLACK: f32 = 1.15;
 /// Pieces that are being made at the same time. Later ones may matter more, so nobody orders far ahead.
@@ -472,7 +472,9 @@ impl GroundView {
             let Some(mesh) = piece.mesh else { continue };
             let at = turn.turn((piece.middle - eye).narrow());
             // The surfaces go on from piece to piece, so each has to know where its middle is in them.
-            let tint = Vec3::from_array(piece.middle.to_array().map(|part| part.rem_euclid(64.0) as f32));
+            let tint = Vec3::from_array(
+                piece.middle.to_array().map(|part| part.rem_euclid(das_render::GROUND_REPEATS) as f32),
+            );
             let id = mixed(land.to_bits(), tile.id());
             scene.bodies.push(Body { id, mesh, at, turn, tint, ..Body::default() });
             self.drawn += 1;

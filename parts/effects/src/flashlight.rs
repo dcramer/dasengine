@@ -11,25 +11,49 @@ use das_render::{Light, Scene};
 pub struct Flashlight {
     pub beam: Beam,
     pub color: Vec3,
-    /// Of our own. Those of others are weaker, because we look into them.
+    /// At most, for what is far away. Those of others are weaker, because we look into them.
     pub strength: f32,
+    /// How bright the middle of the beam is on what it points at, as long as it is strong enough. Under a strong lamp there
+    /// is about 10. More than 2 burns pale walls white for an eye that is used to the dark.
+    pub lights: f32,
     /// Metres that are free before it, and follow slowly.
     free: f32,
 }
 
-/// So near to a wall it begins to dim.
-const NEAR: f32 = 9.0;
+/// Metres it looks ahead for something to dim for.
+const NEAR: f32 = 26.0;
+/// How much it lights the air on its way, for the eye behind it and for others.
+const OWN_AIR: f32 = 0.05;
+const AIR: f32 = 0.8;
 
 impl Default for Flashlight {
     fn default() -> Self {
-        Self { beam: das_dark::BEAM, color: Vec3::new(0.95, 0.97, 1.0), strength: 420.0, free: NEAR }
+        Self {
+            beam: das_dark::BEAM,
+            color: Vec3::new(0.95, 0.97, 1.0),
+            strength: 620.0,
+            lights: 1.7,
+            free: NEAR,
+        }
     }
 }
 
 impl Flashlight {
     fn light(&self, id: u64, at: Vec3, way: Vec3, strength: f32) -> Light {
-        let (color, cone) = (self.color, self.beam.cone);
-        Light { id, at, color, strength, reach: self.beam.reach * 1.6, way, cone, shadows: true }
+        // The soft light around the beam shows walls, but nobody is found by it.
+        let (color, cone) = (self.color, self.beam.cone * 1.35);
+        Light {
+            id,
+            at,
+            color,
+            strength,
+            reach: self.beam.reach * 1.6,
+            way,
+            cone,
+            lens: 1.0,
+            air: AIR,
+            ..Light::default()
+        }
     }
 
     /// Our own. `at` is from the eye: the end of the barrel, or a hand. Closer to the eye it would light our own arms and
@@ -47,10 +71,15 @@ impl Flashlight {
         let ahead = space.and_then(|space| space.ray(world, eye, way * NEAR, What::layers(layer::SOLID)));
         let free = NEAR * ahead.map_or(1.0, |hit| hit.part);
         self.free += (free - self.free) * (1.0 - exp(-seconds * 9.0));
-        let part = (self.free / NEAR).clamp(0.12, 1.0);
+        let far = (self.free - at.dot(way)).max(0.4);
+        let enough = self.lights * (far * far + 0.25);
         #[cfg(fault = "a_near_wall_is_white")]
-        let part = part.max(1.0);
-        scene.lights.push(self.light(id, at, way, self.strength * part * part));
+        let enough = f32::MAX;
+        let own = self.light(id, at, way, enough.min(self.strength));
+        // In dusty air it would hang like a curtain before our own eyes.
+        #[cfg(not(fault = "our_own_beam_is_fog"))]
+        let own = Light { air: OWN_AIR, ..own };
+        scene.lights.push(own);
     }
 
     /// Those of others, each with its number, where it is from our eye, and its way. The nearest `most` are drawn, and two
@@ -58,7 +87,7 @@ impl Flashlight {
     pub fn show_others(&self, mut all: Vec<(u64, Vec3, Vec3)>, most: usize, scene: &mut Scene) {
         all.sort_by(|a, b| a.1.length().total_cmp(&b.1.length()));
         for (index, (id, at, way)) in all.into_iter().take(most).enumerate() {
-            scene.lights.push(Light { shadows: index < 2, ..self.light(id, at, way, self.strength * 0.45) });
+            scene.lights.push(Light { shadows: index < 2, ..self.light(id, at, way, self.strength * 0.3) });
         }
     }
 }

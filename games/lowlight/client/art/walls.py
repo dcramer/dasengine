@@ -213,3 +213,37 @@ for number, name in enumerate(("LANDING", "THE DEEP", "DRILL HALL", "REACTOR", "
         words(str(number), at=(0.94, 0.0, -0.155), facing=FRONT, on=tag, high=0.28, color=(0.02, 0.02, 0.02), worn=0.12)
         for y in SIDES:
             box((2.44, 0.018, 0.02), at=(0, y * 0.212, -0.142), round=0.003, stuff=WHITE)
+
+with asset("sill", triangles=4200):
+    # Under a wide window, 2 m of it: a deep shelf, a heater behind a grille, and pipes along the foot.
+    body = box((1.98, 0.62, 0.20), at=(0, 0.31, -0.10), round=0.012, stuff=GREY)
+    recess(body, FRONT, (0, 0.36, -0.20), 1.56, 0.36, deep=0.05, stuff=DARK)
+    louvres((0, 0.36, -0.175), FRONT, 1.48, 7, apart=0.046, stuff=WORN)
+    shelf = plate([(-0.02, 0.62), (-0.46, 0.66), (-0.50, 0.70), (-0.50, 0.78), (-0.46, 0.82), (-0.02, 0.86)], 1.98, at=(0, 0, 0), along="X", round=0.010, steps=3, stuff=PALE)
+    for x in (-0.62, 0.62):
+        plate([(-0.04, 0.24), (-0.18, 0.24), (-0.42, 0.66), (-0.04, 0.66)], 0.07, at=(x, 0, 0), along="X", round=0.008, stuff=DARK)
+        box((0.10, 0.12, 0.03), at=(x, 0.74, -0.505), round=0.006, stuff=AMBER)
+    box((0.86, 0.020, 0.014), at=(0, 0.735, -0.503), round=0.004, stuff=WARM)
+    for y, thick in ((0.075, 0.045), (0.185, 0.030)):
+        tube(thick, 1.98, at=(0, y, -0.265), along="X", sides=20, round=0, stuff=WORN if thick > 0.04 else BRASS)
+    for x in (-0.80, 0.0, 0.80):
+        box((0.05, 0.25, 0.09), at=(x, 0.13, -0.245), round=0.008, stuff=DARK)
+
+with asset("shutter", triangles=3600):
+    # Over a wide window, 2 m of it: the box that a steel blind rolls into, with its last slats hanging out. Hangs from Y = 0.
+    box((1.98, 0.62, 0.34), at=(0, -0.36, -0.17), round=0.03, steps=3, stuff=DARK)
+    face = box((1.70, 0.40, 0.05), at=(0, -0.34, -0.345), round=0.012, stuff=PALE)
+    bolts([(x, y, -0.37) for x in (-0.78, 0.78) for y in (-0.20, -0.48)], FRONT, on=face, size=0.020)
+    words("BLIND  A-3", at=(-0.42, -0.34, -0.37), facing=FRONT, on=face, high=0.075, color=(0.05, 0.05, 0.05))
+    for i in range(5):
+        box((0.055, 0.22, 0.012), at=(0.30 + i * 0.10, -0.34, -0.372), turn=(0, 0, -28), round=0.002, stuff=AMBER if i % 2 == 0 else DARK)
+    for i in range(3):
+        box((1.94, 0.085, 0.030), at=(0, -0.70 - i * 0.092, -0.12), turn=(12, 0, 0), round=0.010, stuff=STEEL)
+    box((1.94, 0.06, 0.06), at=(0, -0.985, -0.12), round=0.012, stuff=WORN)
+    for side in SIDES:
+        box((0.05, 0.34, 0.10), at=(side * 0.965, -0.82, -0.12), round=0.008, stuff=DARK)
+
+with asset("mullion", triangles=900):
+    # A slanted strut before the glass, 3.6 m high, that starts at Y = 0.
+    post = plate([(-0.10, 0), (0.10, 0), (0.075, 0.24), (0.075, 3.36), (0.10, 3.6), (-0.10, 3.6), (-0.075, 3.36), (-0.075, 0.24)], 0.16, at=(0, 0, -0.08), along="Z", round=0.012, stuff=DARK)
+    bolts([(0, y, -0.16) for y in (0.16, 0.9, 1.8, 2.7, 3.44)], FRONT, on=post, size=0.026)

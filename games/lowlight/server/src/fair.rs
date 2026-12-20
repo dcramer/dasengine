@@ -4,12 +4,12 @@ use crate::Station;
 use das_entity::{Entity, World};
 use das_math::{DVec3, Vec3};
 use das_paths::{Floors, Survey, Traveller};
-use lowlight_shared::map::{CORE_AT, ROOMS};
+use lowlight_shared::map::{CORE_AT, HEART_AT, ROOMS};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
-/// Floor smaller than this is the top of a crate or a pipe, in square metres.
-pub const SMALL: f32 = 12.0;
+/// Floor smaller than this is the top of a crate, a pipe or a core, in square metres.
+pub const SMALL: f32 = 18.0;
 
 pub struct Fair {
     pub floors: Arc<Floors>,
@@ -22,9 +22,9 @@ pub struct Fair {
 
 /// Both bases, on the floor. The wardens' is the first.
 fn bases() -> [DVec3; 2] {
-    let [x, z] = CORE_AT;
+    let ([x, z], [far_x, far_z]) = (CORE_AT, HEART_AT);
     // Beside the core and the heart, which fill the middle.
-    [Vec3::new(x + 4.0, 0.0, z - 4.0), Vec3::new(-x - 4.0, 0.0, -z + 4.0)].map(Vec3::wide)
+    [Vec3::new(x + 4.0, 0.0, z - 4.0), Vec3::new(far_x - 4.0, 0.0, far_z + 4.0)].map(Vec3::wide)
 }
 
 pub fn check(world: &World) -> Result<Fair, String> {

@@ -268,7 +268,7 @@ fn exhibits(build: &mut Builder) {
         build.lamp(
             Vec3::new(x * 0.72, HIGH - 0.5, z),
             true,
-            Lamp { color, strength: 60.0, reach: 11.0, cone: 24.0 },
+            Lamp { color, strength: 60.0, reach: 11.0, cone: 24.0, ..Lamp::default() },
         );
     }
 }

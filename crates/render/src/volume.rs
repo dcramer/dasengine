@@ -59,6 +59,7 @@ impl Volume {
         eye: DVec3,
         things: impl Iterator<Item = &'a Thing> + Clone,
         copies: &[Copies],
+        glass: Option<&[&Thing]>,
         picture: u32,
     ) -> Option<Refill> {
         let middle = eye.to_array().map(|at| (at / f64::from(CELL * STEP as f32)).round() as i32 * STEP);
@@ -84,7 +85,9 @@ impl Volume {
             let near = apart.x < thing.reach && apart.y < thing.reach && apart.z < thing.reach;
             near && thing.still && thing.is_box && blocks(thing.size, thing.glow)
         };
+        let panes = || glass.unwrap_or(&[]).iter().filter(|pane| counts(pane));
         let known = things.clone().filter(counts).fold(1_u64, |sum, thing| sum.wrapping_add(thing.stamp));
+        let known = panes().fold(known, |sum, pane| sum.wrapping_add(pane.stamp.rotate_left(7)));
         #[cfg(fault = "woods_send_no_light")]
         let copies = &copies[..0];
         let known =
@@ -105,8 +108,51 @@ impl Volume {
                 self.fill(&block, corner);
             }
         }
+        if glass.is_some() {
+            let solid: Vec<bool> = self.cells.iter().skip(3).step_by(4).map(|cell| *cell > 0).collect();
+            for pane in panes() {
+                let Thing { at, turn, size, color, .. } = **pane;
+                self.fill(&Block { at, turn, size, color, glow: 0.0, stops: 1.0, leaves: false }, corner);
+            }
+            self.find_indoors(&solid);
+        }
         let shift = (0..3).any(|i| (self.start[i] - start_before[i]).abs() >= GRID[i]);
         Some(Refill { start_before, anew: shift })
+    }
+
+    /// Marks the cells that have something solid on both sides, along at least two axes. Glass counts here, but light goes
+    /// through it, so after this it is air again.
+    fn find_indoors(&mut self, solid: &[bool]) {
+        // Two for each axis: one for each side. The end of the grid may be anything.
+        let mut closed = vec![0_u8; solid.len()];
+        let steps = [1, GRID[0], GRID[0] * GRID[1]];
+        for axis in 0..3 {
+            let (a, b) = ((axis + 1) % 3, (axis + 2) % 3);
+            for line in 0..GRID[a] * GRID[b] {
+                let first = line % GRID[a] * steps[a] + line / GRID[a] * steps[b];
+                let place = |i: i32| {
+                    let slot = (self.start[axis] + i).rem_euclid(GRID[axis]);
+                    (first + slot * steps[axis]) as usize
+                };
+                let mut mark = |cells: &mut dyn Iterator<Item = i32>| {
+                    let mut found = false;
+                    for cell in cells.map(place) {
+                        found |= self.cells[cell * 4 + 3] > 0;
+                        closed[cell] += u8::from(found) << (axis * 2);
+                    }
+                };
+                mark(&mut (0..GRID[axis]));
+                mark(&mut (0..GRID[axis]).rev());
+            }
+        }
+        for (cell, (closed, solid)) in
+            self.cells.as_chunks_mut::<4>().0.iter_mut().zip(closed.iter().zip(solid))
+        {
+            if !solid {
+                let sides = (0..3).filter(|axis| closed >> (axis * 2) & 3 == 2).count();
+                *cell = [if sides >= 2 { 255 } else { 0 }, 0, 0, 0];
+            }
+        }
     }
 
     fn fill(&mut self, thing: &Block, corner: Vec3) {

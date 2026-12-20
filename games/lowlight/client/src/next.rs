@@ -80,10 +80,12 @@ impl Next {
         if let Some(step) = nearest(attacked.collect()) {
             return Some(step);
         }
-        let [x, z] = map::CORE_AT;
-        let (does, room, turned) =
-            if side == WARDENS { ("Destroy the heart", 2, -1.0) } else { ("Destroy the core", 1, 1.0) };
-        let first = DVec3::new(f64::from(x) * turned, 0.0, f64::from(z) * turned);
+        let (does, room, [x, z]) = if side == WARDENS {
+            ("Destroy the heart", 2, map::HEART_AT)
+        } else {
+            ("Destroy the core", 1, map::CORE_AT)
+        };
+        let first = DVec3::new(f64::from(x), 0.0, f64::from(z));
         // Whoever stands before one that is there, or has seen another, goes to it.
         let seen = world
             .view::<(&Building, &Spot)>()

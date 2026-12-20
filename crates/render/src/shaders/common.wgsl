@@ -13,7 +13,7 @@ struct View {
     sky_up: vec4f,               // direction. w: how thick the air is
     above: vec4f,
     horizon: vec4f,              // w: how far from the eye blades of grass stand
-    ground: vec4f,
+    ground: vec4f,               // w: what is shown of the light, as in `Shows`
     air: vec4f,                  // colour of dust in the air. w: how much it hangs low
     numbers: vec4f,              // lamps, seconds, picture number, how far the sun's shadows reach
     volume: vec4f,               // the low corner of the bounced light. w: 1 if there is any
@@ -36,6 +36,10 @@ struct View {
     rain: vec4f,                 // how hard it rains, how wet everything is that stands in the open
     rain_falls: vec4f,           // metres a second
     rain_moved: vec4f,           // how far it has fallen so far, less many times 1024 metres
+    sky_turn: vec4f,             // how the stars are turned
+    globe: vec4f,                // towards a world in the sky. w: the sine of half its angle, or 0 if there is none
+    globe_color: vec4f,          // w: from land and seas to bands
+    globe_air: vec4f,            // w: how much less haze there is outside of walls and glass
 }
 
 struct Item {
@@ -52,6 +56,19 @@ struct Lamp {
     at: vec4f,                   // w: reach
     color: vec4f,                // w: its shadow maps, or -1
     way: vec4f,                  // where it points. w: cosine of its edge, or -2 for all around
+    more: vec4f,                 // how much it lights the air, how much of a lens it has
+    aim: vec4f,                  // where its only map looks, and how wide. w: 0 if it has six
+}
+
+// How bright a lamp is in a direction. `along` is the cosine between that and where it points.
+fn beam(lamp: Lamp, along: f32) -> f32 {
+    let even = smoothstep(lamp.way.w, lamp.way.w + 0.12, along);
+    if (lamp.more.y <= 0.0 || lamp.way.w < -1.5) { return even; }
+    // About the square of how far out it is, 1 at the edge.
+    let out = max(1.0 - along, 0.0) / max(1.0 - lamp.way.w, 1e-4);
+    let ring = (sqrt(out) - 0.70) / 0.055;
+    let lens = exp(-out * 7.5) + 0.24 * (1.0 - smoothstep(0.45, 1.0, out)) + 0.05 * exp(-ring * ring);
+    return mix(even, lens, lamp.more.y);
 }
 
 const PI = 3.14159265;

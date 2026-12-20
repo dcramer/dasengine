@@ -53,6 +53,7 @@ pub fn draw(wish: &Wish, name: &str) -> Result<String, String> {
         way: Vec3::Y,
         cone: 7.0,
         shadows: true,
+        ..Light::default()
     });
     let time = f64::from(wish.time.unwrap_or(0.5));
     // The light settles first.

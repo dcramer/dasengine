@@ -3,8 +3,8 @@
 use das_asset as skins;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_render::{
-    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Gpu, Item, Light, Mesh, MeshId,
-    MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
+    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Globe, Gpu, Item, Light, Look,
+    Mesh, MeshId, MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
 };
 use std::sync::Arc;
 
@@ -22,7 +22,9 @@ fn ball(at: Vec3, color: Vec3) -> Item {
 
 fn scene(items: Vec<Item>) -> Scene {
     let eye = Eye { turn: Quat::NONE, field_of_view: 1.0, at: DVec3::ZERO };
-    Scene { air: Air { haze: 0.0, ..Air::default() }, items, ..Scene::empty(eye) }
+    // Without the taste of the default look, which may change.
+    let look = Look { contrast: 1.0, even: 0.0, ..Look::default() };
+    Scene { air: Air { haze: 0.0, ..Air::default() }, items, look, ..Scene::empty(eye) }
 }
 
 const RED: Vec3 = Vec3::new(0.9, 0.05, 0.05);
@@ -50,6 +52,7 @@ fn things_are_where_they_should_be() {
     // 45 pixels up is half of 1 radian at one metre: tan(0.5) = 0.546.
     let at = |x: f32, y: f32| (80 + (x / 0.546 * 45.0) as i32, 45 - (y / 0.546 * 45.0) as i32);
     let (x, y) = at(1.5 / 5.0, 0.7 / 5.0);
+    println!("right and up: {:?}", pictures[0].pixel(x as u32, y as u32));
     assert!(is_red(pictures[0].pixel(x as u32, y as u32)), "right and up is where it should be");
     assert!(
         !is_red(pictures[0].pixel(160 - x as u32, y as u32))
@@ -353,7 +356,7 @@ fn room(aside: f32) -> Scene {
     (room.look.darkest, room.look.brightest) = (0.2, 0.2);
     let (at, way, color) = (Vec3::new(1.0 + aside, 0.0, -4.0), -Vec3::X, Vec3::new(1.0, 1.0, 1.0));
     room.lights =
-        vec![Light { id: 9, at, way, color, cone: 0.9, strength: 60.0, reach: 12.0, shadows: true }];
+        vec![Light { id: 9, at, way, color, cone: 0.9, strength: 60.0, reach: 12.0, ..Light::default() }];
     room
 }
 
@@ -437,7 +440,7 @@ fn light_comes_through_a_roof_of_leaves() {
         let size = Vec3::new(40.0, 5.6, 0.4);
         let mut scene = scene(vec![Item { at, size, rounding: 0.0, ..ball(at, Vec3::new(0.7, 0.7, 0.7)) }]);
         (scene.sky.sun, scene.sky.sun_strength) = (Vec3::Y, 4.0);
-        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        (scene.look.darkest, scene.look.brightest) = (0.25, 0.25);
         scene.copies = vec![copies];
         scene.sky.strength = 0.4;
         renderer.draw_picture(&scene, 90).unwrap().pixel(80, 45)
@@ -1296,4 +1299,80 @@ fn an_imported_model_is_there_before_its_pictures_are() {
     );
     assert!(is_red(seen[1]) && is_red(seen[2]), "{seen:?}");
     assert!(seen[1].iter().zip(seen[2]).all(|(a, b)| a.abs_diff(b) < 12), "{seen:?}");
+}
+
+/// A room with a window in a wall, seen from inside. A lamp outside would light the dust there, if there were any.
+#[test]
+fn there_is_no_dust_in_space() {
+    let look = |outside: f32, haze: f32, turn: f32| {
+        let wall = |at: Vec3, size: Vec3| Item { at, size, ..Item::default() };
+        let mut items = vec![
+            wall(Vec3::new(0.0, -2.0, 0.0), Vec3::new(8.0, 0.5, 8.0)),
+            wall(Vec3::new(0.0, 2.0, 0.0), Vec3::new(8.0, 0.5, 8.0)),
+            wall(Vec3::new(-4.0, 0.0, 0.0), Vec3::new(0.5, 4.0, 8.0)),
+            wall(Vec3::new(4.0, 0.0, 0.0), Vec3::new(0.5, 4.0, 8.0)),
+            wall(Vec3::new(0.0, 0.0, 4.0), Vec3::new(8.0, 4.0, 0.5)),
+        ];
+        items.push(Item { clear: 1.0, ..wall(Vec3::new(0.0, 0.0, -4.0), Vec3::new(8.0, 4.0, 0.05)) });
+        let mut scene = scene(items);
+        scene.air = Air { haze, outside, ..Air::default() };
+        (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength) = (0.0, 0.0, 3.0);
+        scene.sky.sun = Vec3::new(1.0, 0.3, 0.2);
+        // Before the wall behind the eye, and hidden from the window.
+        scene.lights.push(Light {
+            at: Vec3::new(0.0, 1.5, 2.0),
+            color: Vec3::new(1.0, 1.0, 1.0),
+            reach: 5.0,
+            ..Light::default()
+        });
+        scene.eye.turn = Quat::around(Vec3::Y, turn);
+        (scene.look.darkest, scene.look.brightest) = (0.25, 0.25);
+        scene
+    };
+    let pictures = draw(&[
+        look(1.0, 0.02, 0.0),
+        look(0.0, 0.02, 0.0),
+        look(1.0, 0.15, std::f32::consts::PI),
+        look(0.0, 0.15, std::f32::consts::PI),
+        look(0.0, 0.0, std::f32::consts::PI),
+    ]);
+    let [everywhere, indoors, own, own_too, clear] =
+        [0, 1, 2, 3, 4].map(|i| pictures[i].pixel(80, 30).map(i32::from)[0]);
+    println!("through the window the dark is {everywhere} with dust outside, and {indoors} without");
+    println!("inside the lamp lights the dust as {own} and {own_too}, and without dust it is {clear}");
+    assert!(everywhere > 20 && indoors < everywhere / 3);
+    assert!((own - own_too).abs() < 6 && (own_too - clear).abs() > 8, "the dust in the room stays");
+}
+
+/// A world in the sky hides the stars behind it, has a day and a night, and takes the sun away when it is before it.
+#[test]
+fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
+    let look = |sun: Vec3, way: Vec3| {
+        let mut scene = scene(vec![Item {
+            at: Vec3::new(0.0, -3.0, -6.0),
+            size: Vec3::new(8.0, 0.2, 8.0),
+            ..Item::default()
+        }]);
+        (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength, scene.sky.sun) = (0.0, 0.0, 3.0, sun);
+        scene.sky.globe = Some(Globe {
+            way,
+            size: 0.3,
+            color: Vec3::new(0.6, 0.5, 0.4),
+            air: Vec3::new(0.4, 0.6, 1.0),
+            bands: 1.0,
+        });
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        scene
+    };
+    let ahead = Vec3::new(0.0, 0.15, -1.0);
+    let sun = Vec3::new(1.0, 0.6, 0.2);
+    let pictures = draw(&[look(sun, ahead), look(sun, sun)]);
+    let light = |i: usize, x: u32, y: u32| pictures[i].pixel(x, y).map(i32::from).iter().take(3).sum::<i32>();
+    let (day, night) = (light(0, 91, 36), light(0, 69, 38));
+    let (lit, hidden) = (light(0, 80, 80), light(1, 80, 80));
+    println!(
+        "its day {day}, its night {night}; the floor in the sun {lit}, and when the globe is before the sun {hidden}"
+    );
+    assert!(day > night + 60, "the sun is on the right, so its left side is dark");
+    assert!(lit > 100 && hidden < lit / 4, "a globe before the sun takes its light away");
 }

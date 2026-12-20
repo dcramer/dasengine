@@ -7,6 +7,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_behaviours.workspace = true
 das_birds.workspace = true
 das_fire_view.workspace = true
 das_figures.workspace = true

@@ -11,6 +11,7 @@ craters scale 260 height 16 share 0.35
 terraces height 14 share 0.3 parts 700
 caves scale 62 height 3.4 depth 34 share 0.22 parts 240
 flat at 0 900 0 reach 190 height 6
+crags height 9 scale 70
 
 matter 1                                         // rock
 matter 2 slope 0 33 below -6 1.6                 // soil on what is not steep

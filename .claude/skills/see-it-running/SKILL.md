@@ -27,7 +27,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `tell look with Spot` | Asks the running game, and prints the answer |
 | `away 30` | Puts another tab in front for 30 seconds, and comes back |
 | `busy 4` | Watches for 4 seconds, and names the functions that took the most time |
-| `shot hall` | A picture |
+| `shot hall` | A picture, and how bright it is. `?look=heat`, `lamps`, `bounced`, `mirrored` or `air` as the query shows where the light comes from |
 | `film jump 8 0.08` | 8 pictures, 0.08 seconds apart, side by side in one file |
 | `watch` … `watched run` | Follows the eye in every picture in between. Names hangs, jerks and swings of the view that no mouse asked for, jolts, a leaning head, shaking, and how soon a key did something |
 | `listen` … `heard fight` | Records what the loudspeakers would get, in silence. Says how loud it is, what covers what, and what a player would complain about, and draws it |

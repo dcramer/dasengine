@@ -111,6 +111,7 @@ impl Effects {
                     way: back,
                     cone: 7.0,
                     shadows: false,
+                    ..Light::default()
                 });
                 let heard = Heard {
                     loud: throttle * 0.9,

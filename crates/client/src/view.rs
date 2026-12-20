@@ -3,7 +3,9 @@ use das_entity::{Entity, World};
 use das_game::{Game, Lamp, Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
 use das_place::{Inside, Place, Spot, seen_from, up_at};
-use das_render::{Air, Atmosphere, Clouds, Dry, Eye, Item, Light, Look, MeshId, Packed, Rain, Scene, Sky};
+use das_render::{
+    Air, Atmosphere, Clouds, Dry, Eye, Globe, Item, Light, Look, MeshId, Packed, Rain, Scene, Sky,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A key, named by where it is on a US keyboard, so that WASD works on every layout. Or an [`Action`].
@@ -190,10 +192,25 @@ fn item(entity: Entity, shape: &Shape, at: Vec3, turn: Quat) -> Item {
     }
 }
 
-fn light(entity: Entity, lamp: &Lamp, at: Vec3, turn: Quat) -> Light {
-    let Lamp { color, strength, reach, cone } = *lamp;
+fn light(entity: Entity, lamp: &Lamp, at: Vec3, turn: Quat, now: f64) -> Light {
+    let Lamp { color, strength, reach, cone, .. } = *lamp;
     let id = entity.to_bits();
-    Light { id, at, color, strength, reach, way: turn.forward(), cone: cone.to_radians(), shadows: true }
+    let (strength, turn) = (strength * lamp.glow(id, now), turn * lamp.sway(id, now));
+    let at = at + turn.forward() * lamp.cable;
+    Light { id, at, color, strength, reach, way: turn.forward(), cone: cone.to_radians(), ..Light::default() }
+}
+
+/// What a lamp hangs from.
+fn cable(entity: Entity, lamp: &Lamp, at: Vec3, turn: Quat, now: f64) -> Item {
+    let turn = turn * lamp.sway(entity.to_bits(), now);
+    let shape = Shape {
+        size: Vec3::new(0.03, 0.03, lamp.cable),
+        rounding: 0.014,
+        color: Vec3::new(0.03, 0.03, 0.03),
+        ..Shape::default()
+    };
+    // The glass of the lamp may already have its number.
+    Item { id: 0, ..item(entity, &shape, at + turn.forward() * (lamp.cable * 0.5), turn) }
 }
 
 /// The sun and the air belong to the nearest place around the eye that says anything about them. They turn when
@@ -229,6 +246,18 @@ fn air_over(around: &Surroundings, own: DVec3, [up, wind]: [Vec3; 2], turn: Quat
     }
 }
 
+/// How the sky is turned for a place that spins. `spin` is as in [`Surroundings`].
+fn spun(spin: Vec3, now: f64) -> Quat {
+    let each_second = spin.length();
+    if each_second == 0.0 {
+        return Quat::NONE;
+    }
+    // Whole turns are taken off before the number gets short.
+    let turns = (now * f64::from(each_second) / 360.0).rem_euclid(1.0) as f32;
+    // The place turns one way, so the sky goes the other.
+    Quat::around(spin * (1.0 / each_second), -turns * std::f32::consts::TAU)
+}
+
 fn surroundings(world: &World, eye: &Spot, view_from: Eye, now: f64) -> Scene {
     let mut place = eye.place;
     for _ in 0..16 {
@@ -241,7 +270,8 @@ fn surroundings(world: &World, eye: &Spot, view_from: Eye, now: f64) -> Scene {
     let turn_of = |place| seen_from(world, &Spot { place, turn: Quat::NONE, ..Spot::default() }, eye.place).1;
     let turn = turn_of(place);
     // The sun may belong to a place further out.
-    let mut sun = turn.turn(around.sun);
+    let spun = turn * spun(around.spin, now);
+    let mut sun = spun.turn(around.sun);
     let mut outer = place;
     for _ in 0..16 {
         if sun != Vec3::ZERO {
@@ -271,8 +301,21 @@ fn surroundings(world: &World, eye: &Spot, view_from: Eye, now: f64) -> Scene {
             // Behind real air there is only the night.
             strength: around.sky_strength * if air.is_some() { 0.06 } else { 1.0 },
             stars: around.stars,
+            turn: spun,
+            globe: (around.globe != Vec3::ZERO).then(|| Globe {
+                way: spun.turn(around.globe),
+                size: around.globe_size.to_radians(),
+                color: around.globe_color,
+                air: around.globe_air,
+                bands: around.globe_bands,
+            }),
         },
-        air: Air { color: around.haze_color, haze: around.haze, low: around.haze_low },
+        air: Air {
+            color: around.haze_color,
+            haze: around.haze,
+            low: around.haze_low,
+            outside: around.haze_outside,
+        },
         look: Look {
             darkest: around.darkest,
             brightest: around.brightest,
@@ -300,14 +343,27 @@ pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: 
     let shapes = shapes.filter(|(entity, ..)| itself || *entity != session.me);
     let view_from = Eye { turn: eye.turn, field_of_view: camera.field_of_view, at: eye.at };
     let mut scene = Scene {
-        items: shapes.map(|(entity, shape, at, turn)| item(entity, shape, at, turn)).collect(),
+        items: shapes
+            .map(|(entity, shape, at, turn)| match session.world.get::<Lamp>(entity) {
+                // The glass of a lamp does what its light does.
+                Some(lamp) if !lamp.is_still() || lamp.cable > 0.0 => {
+                    let id = entity.to_bits();
+                    let shape = Shape { glow: shape.glow * lamp.glow(id, now), ..*shape };
+                    let turn = turn * lamp.sway(id, now);
+                    item(entity, &shape, at + turn.forward() * lamp.cable, turn)
+                }
+                _ => item(entity, shape, at, turn),
+            })
+            .collect(),
         lights: session
             .seen::<Lamp>(&eye, now)
-            .map(|(who, lamp, at, turn)| light(who, lamp, at, turn))
+            .map(|(who, lamp, at, turn)| light(who, lamp, at, turn, now))
             .collect(),
         seconds: now,
         ..surroundings(&session.world, &eye, view_from, now)
     };
+    let hanging = session.seen::<Lamp>(&eye, now).filter(|(_, lamp, ..)| lamp.cable > 0.0);
+    scene.items.extend(hanging.map(|(who, lamp, at, turn)| cable(who, lamp, at, turn, now)));
     view.show(session, now, &mut scene, page);
     if let Some(sea) = &mut scene.sea {
         sea.dry = sea.dry.or_else(|| dry(&session.world, &eye));
@@ -329,7 +385,7 @@ pub fn still(world: &World, camera: &Camera) -> Scene {
     });
     let lamps = world.view::<(&Lamp, &Spot)>().map(|(entity, (lamp, spot))| {
         let (at, turn) = from_eye(spot);
-        light(entity, lamp, at, turn)
+        light(entity, lamp, at, turn, 0.0)
     });
     let view_from = Eye { turn: eye.turn, field_of_view: camera.field_of_view, at: eye.at };
     Scene { items: shapes.collect(), lights: lamps.collect(), ..surroundings(world, &eye, view_from, 0.0) }
@@ -375,5 +431,21 @@ mod tests {
         assert!(plain.atmosphere.is_none() && plain.rain == Rain::default() && plain.sky.strength == 1.0);
         // A round world has its own.
         assert!(sky(Place { pull: 9.0, radius: 500.0, ..Place::default() }, windy, 0.0).atmosphere.is_none());
+    }
+}
+
+#[cfg(test)]
+mod turning {
+    use super::*;
+
+    #[test]
+    fn the_sky_goes_round_a_place_that_spins() {
+        let spin = Vec3::new(0.0, 1.5, 0.0);
+        let sun = |now: f64| spun(spin, now).turn(Vec3::X);
+        assert!(sun(0.0).distance(Vec3::X) < 1e-6);
+        // A quarter after a minute, and the same after a whole turn, and after a year.
+        assert!(sun(60.0).distance(Vec3::Z) < 1e-4, "{:?}", sun(60.0));
+        assert!(sun(240.0).distance(Vec3::X) < 1e-4 && sun(240.0 * 131_400.0).distance(Vec3::X) < 1e-3);
+        assert_eq!(spun(Vec3::ZERO, 5.0), Quat::NONE);
     }
 }

@@ -98,6 +98,9 @@ pub(crate) struct Loaded {
 /// each.
 pub const GROUND: u8 = 255;
 
+/// Metres until every size of the surfaces of ground repeats. The tint of a piece says where its middle is, within this.
+pub const GROUND_REPEATS: f64 = 512.0;
+
 impl Loaded {
     /// The coarsest level that is off by no more than so many metres.
     pub fn level(&self, may_be_off: f32) -> u8 {

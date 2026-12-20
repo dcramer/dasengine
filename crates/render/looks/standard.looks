@@ -4,7 +4,7 @@
 look plain
 
 look film
-  contrast 1.18
+  contrast 1.26
   dark 0.86 0.99 1.14
   bright 1.07 1.00 0.88
   corners 0.45
@@ -19,18 +19,18 @@ look golden like film
 look cold
   warm -0.6
   colour 0.88
-  contrast 1.08
+  contrast 1.16
   dark 0.92 1.00 1.10
 
 look dark
-  contrast 1.16
+  contrast 1.2
   even 0.06
   glow 0.085
 
 look night
   warm -0.6
   colour 0.62
-  contrast 1.10
+  contrast 1.2
   dark 0.86 0.96 1.16
   corners 0.55
   glow 0.09
@@ -42,7 +42,7 @@ look faded
   grain 0.022
 
 look harsh
-  contrast 1.28
+  contrast 1.34
   colour 0.55
   even 0.15
   sharp 0.2
@@ -60,3 +60,20 @@ look grey
   contrast 1.2
   corners 0.55
   grain 0.03
+
+# To find out where light comes from. See "Is it lit well?" in docs/guides/looks-and-sound.md.
+
+look heat
+  shows heat
+
+look lamps
+  shows lamps
+
+look bounced
+  shows bounced
+
+look mirrored
+  shows mirrored
+
+look air
+  shows air

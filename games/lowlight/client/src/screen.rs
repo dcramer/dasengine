@@ -127,8 +127,11 @@ impl Screen {
         let strips = map::strips().into_iter();
         page.list(
             "rooms",
-            strips.map(|([x0, z0, x1, z1], room)| {
-                [part(x0), part(z0), size(x0, x1), size(z0, z1), room.to_string()]
+            strips.map(|([x, z, wide, deep], turn, room)| {
+                let corner = [part(x - wide * 0.5), part(z - deep * 0.5)];
+                let [left, top] = corner;
+                // The page counts turns to the right.
+                [left, top, size(0.0, wide), size(0.0, deep), room.to_string(), format!("{:.1}deg", -turn)]
             }),
         );
     }
@@ -657,6 +660,10 @@ impl LowlightView {
             let [x, y] = place(call.said.at);
             let far = call.said.at.distance(eye.at);
             points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), call.phrase.says.clone()]);
+        }
+        if !self.begun {
+            // Nothing hides the title.
+            points.clear();
         }
         page.list("pins", points);
         let percent = |at: f32| format!("{:.2}%", (at * 0.5 + 0.5) * 100.0);

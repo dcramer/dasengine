@@ -133,9 +133,10 @@ impl Region {
         Self { planes: Vec::new(), line: Some((line, reach)), ball: None }
     }
 
-    /// What one of the six maps of a lamp sees. Forward, right and up are as in [`FACES`](crate::lamps::FACES).
-    pub fn lamp(at: Vec3, reach: f32, [ahead, right, up]: [Vec3; 3]) -> Self {
-        let side = std::f32::consts::SQRT_2;
+    /// What one map of a lamp sees: forward, right and up, and how wide, as the tangent of half its angle.
+    pub fn lamp(at: Vec3, reach: f32, [ahead, right, up]: [Vec3; 3], wide: f32) -> Self {
+        let side = (1.0 + wide * wide).sqrt();
+        let ahead = ahead * wide;
         let planes = [ahead + right, ahead - right, ahead + up, ahead - up];
         let planes = planes.map(|way| (way, -way.dot(at), side));
         Self { planes: planes.to_vec(), line: None, ball: Some((at, reach)) }

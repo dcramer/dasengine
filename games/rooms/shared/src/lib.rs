@@ -51,6 +51,7 @@ impl Game for Rooms {
     fn register(world: &mut World) {
         das_physics::register(world);
         das_movement::register(world);
+        das_behaviours::register(world);
         world.register::<Rock>();
         world.register::<Guest>();
     }

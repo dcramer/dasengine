@@ -138,6 +138,20 @@ A **look** changes the mood. In `View::show`, `scene.look.wear("film")` is all i
 dark, night, faded, harsh, dream and grey.
 
 - **Try one without changing the game:** add `?look=night` to the address of the page, or `look=night` to `cargo das shot`.
+- **Is it lit well?** `cargo das browser` says for each `shot` how bright it is, how much is lost in black or burnt white, and
+  what is wrong with it. Then ask where the light comes from:
+
+  | Address | Shows |
+  |---|---|
+  | `?look=heat` | How bright everything ends up. Violet is black, blue is dim, green is seen best, yellow is bright, red is burnt |
+  | `?look=lamps` | Only lamps and the sun, on grey |
+  | `?look=bounced` | Only what surfaces and the sky throw back. If this alone fills a room, it looks flat |
+  | `?look=mirrored` | Only reflections |
+  | `?look=air` | Only lit dust. If it is bright in the middle of the picture, it hides what is behind it |
+
+  A dark room is good when a few strong lamps with colours of their own leave a third of it black, and something is in front of
+  the light.
+- **Lamps that live:** `flicker`, `swing`, `turns` and `cable` of `das_game::Lamp`. Nothing is sent for them, and shadows follow.
 - **Make your own:** write lines like those in `crates/render/looks/standard.looks`, read them with `Look::read`, and use
   `scene.look.put_on(&look)`. `Look::between` goes slowly from one to another.
 - **Focus:** `scene.look.soft = 12.0` and `scene.look.focus = 3.0` keep what is 3 metres away sharp and blur the rest. That
@@ -146,8 +160,8 @@ dark, night, faded, harsh, dream and grey.
 
 | Line | What it does | Plain |
 |---|---|---|
-| `even 0.3` | Brings bright and dark parts together, from 0 to 1 | 0.17 |
-| `contrast 1.2` | More than 1 makes dark parts darker and bright ones brighter | 1 |
+| `even 0.3` | Brings bright and dark parts together, from 0 to 1 | 0.12 |
+| `contrast 1.2` | More than 1 makes dark parts darker and bright ones brighter | 1.17 |
 | `warm 0.5` | From -1, ice, to 1, candle light | 0 |
 | `tint`, `dark`, `bright` | Red, green and blue of everything, of the dark parts, and of the bright ones | 1 1 1 |
 | `colour 0.6` | How strong colours are. 0 is grey | 1.05 |

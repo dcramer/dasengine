@@ -264,6 +264,10 @@ impl Recipe {
             within("reach", step.reach, 0.0, 1e7)?;
             match step.kind {
                 layer::TERRACES => within("height", step.height, 0.5, 1000.0)?,
+                layer::CRAGS => {
+                    within("height", step.height, 0.5, 50.0)?;
+                    within("scale", step.scale, step.height * 2.0, 2000.0)?;
+                }
                 layer::CAVES => {
                     within("height", step.height, 0.5, 30.0)?;
                     within("scale", step.scale, step.height * 8.0, 2000.0)?;

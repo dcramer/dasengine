@@ -57,6 +57,21 @@ fn a_flashlight_dims_before_a_wall() {
     };
     let (near, far) = (strength(1.5), strength(20.0));
     assert!(far > 100.0 && near < far * 0.1, "{near} near a wall and {far} in the open");
+    // The same light on it from 2 metres and from 12.
+    let on_wall = |wall: f64| strength(wall) / (wall * wall) as f32;
+    let (close, off) = (on_wall(2.0), on_wall(12.0));
+    assert!((close / off - 1.0).abs() < 0.25 && close < 2.5, "{close} on a wall 2 m away and {off} at 12 m");
+}
+
+#[test]
+fn our_own_beam_does_not_light_the_fog_we_look_through() {
+    let (world, eye) = room(20.0);
+    let mut scene = empty();
+    let mut flashlight = Flashlight::default();
+    flashlight.show(1, (&world, None), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
+    flashlight.show_others(vec![(2, Vec3::X * 5.0, Vec3::Z)], 1, &mut scene);
+    let (own, other) = (scene.lights[0], scene.lights[1]);
+    assert!(own.air < 0.1 && other.air > 0.5, "own {} and other {}", own.air, other.air);
 }
 
 #[test]
@@ -118,4 +133,24 @@ fn a_long_fight_costs_no_more_than_it_may() {
     let mut scene = empty();
     effects.show(&world, TICK, &eye, &mut scene);
     assert!(scene.puffs.is_empty(), "{} puffs are left", scene.puffs.len());
+}
+
+#[test]
+fn a_pipe_steams_for_as_long_as_it_is_asked_to_and_motes_go_with_the_eye() {
+    let (world, eye) = room(5.0);
+    let mut effects = Effects::default();
+    let mut picture = |steams: bool| {
+        effects.drift("motes", 1.0);
+        if steams {
+            effects.pour("leak", 7, DVec3::new(2.0, 1.0, -3.0), Vec3::X, 1.0);
+        }
+        let mut scene = empty();
+        effects.show(&world, TICK, &eye, &mut scene);
+        scene.jets
+    };
+    let (first, second, after) = (picture(true), picture(true), picture(false));
+    assert_eq!((first.len(), after.len()), (2, 1));
+    assert_eq!(first[1].id, second[1].id, "it is the same one in every picture");
+    assert!(first[0].at.length() < 0.01, "motes are all around the eye");
+    assert!(first[1].at.distance(Vec3::new(2.0, 1.0, -3.0)) < 0.01, "{:?}", first[1].at);
 }

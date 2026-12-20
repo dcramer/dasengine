@@ -20,8 +20,8 @@ use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, exp, sin};
 use das_physics::{Space, What, layer};
 use das_place::{Frame, Spot, between, gravity_at};
-use das_render::{Item, Light, MarkKind, Puff, PuffKind, Scene};
-use std::collections::VecDeque;
+use das_render::{Item, Jet, Light, MarkKind, Puff, PuffKind, Scene, SpeckKind};
+use std::{collections::VecDeque, sync::Arc};
 
 const MOST_BITS: usize = 1600;
 const MOST_MARKS: usize = 260;
@@ -115,6 +115,17 @@ struct Blast {
     reach: f32,
 }
 
+/// Something that goes on for as long as it is asked for.
+struct Pour {
+    place: Entity,
+    id: u64,
+    kind: Arc<SpeckKind>,
+    /// `None` for all around the eye.
+    at: Option<DVec3>,
+    way: Vec3,
+    power: f32,
+}
+
 const FIRE: Vec3 = Vec3::new(1.0, 0.62, 0.26);
 
 pub struct Effects {
@@ -124,6 +135,7 @@ pub struct Effects {
     shells: VecDeque<Shell>,
     blasts: Vec<Blast>,
     bursts: Bursts,
+    pours: Vec<Pour>,
     /// Where the next things happen, and up there. The place of the eye, if nobody says anything else.
     place: Entity,
     up: Vec3,
@@ -140,6 +152,7 @@ impl Default for Effects {
             blasts: Vec::new(),
             bursts: Bursts::read(include_str!("../looks/effects.specks"))
                 .unwrap_or_else(|problem| panic!("looks/effects.specks: {problem}")),
+            pours: Vec::new(),
             place: Entity::NONE,
             up: Vec3::Y,
             random: Random::new(77),
@@ -521,6 +534,27 @@ impl Effects {
         }
     }
 
+    /// What floats in the air around the eye: "motes" in a room, "frost" in a cold one, "cinders" near a fire, or a kind
+    /// of [`Effects::specks`]. Light makes it visible. Call it in every picture.
+    ///
+    /// # Panics
+    /// If no kind has this name.
+    pub fn drift(&mut self, name: &str, amount: f32) {
+        let kind = self.bursts.kind(name).clone();
+        let id = name.bytes().fold(0xD21F, |id: u64, letter| id.rotate_left(8) ^ u64::from(letter));
+        self.pours.push(Pour { place: self.place, id, kind, at: None, way: Vec3::ZERO, power: amount });
+    }
+
+    /// Something that streams out there without end, such as "steam" from a pipe, "embers" or "cinders". `id` is a number
+    /// that nothing else in the world has. Call it in every picture for as long as it goes on.
+    ///
+    /// # Panics
+    /// If no kind has this name.
+    pub fn pour(&mut self, name: &str, id: u64, at: DVec3, way: Vec3, power: f32) {
+        let kind = self.bursts.kind(name).clone();
+        self.pours.push(Pour { place: self.place, id: !id, kind, at: Some(at), way, power });
+    }
+
     /// In every picture, after everything that may start something.
     pub fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene) {
         for blast in std::mem::take(&mut self.blasts) {
@@ -528,6 +562,16 @@ impl Effects {
         }
         let mut seen = Seen { world, eye: *from, last: None };
         self.bursts.show(world, from, scene);
+        for Pour { place, id, kind, at, way, power } in self.pours.drain(..) {
+            let (pull, (at, turn)) = match at {
+                Some(at) => (seen.from(place).1, seen.at(place, at)),
+                None => (seen.from(from.place).1, (Vec3::ZERO, Quat::NONE)),
+            };
+            #[cfg(fault = "a_pipe_steams_where_the_eye_is")]
+            let at = Vec3::ZERO;
+            let way = turn.turn(way).direction_or(Vec3::Y);
+            scene.jets.push(Jet { id, kind, at, way, moves: Vec3::ZERO, pull, power });
+        }
         for bit in &mut self.bits {
             let pull = seen.from(bit.place).1;
             bit.age += seconds;
@@ -592,6 +636,7 @@ impl Effects {
                 way: -Vec3::Y,
                 cone: 10.0,
                 shadows: false,
+                ..Light::default()
             }
         }));
         self.roll(&mut seen, seconds);

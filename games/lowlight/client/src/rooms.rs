@@ -35,7 +35,7 @@ const QUIET: [f32; 2] = [7.0, 24.0];
 pub type Noise = (Option<u32>, &'static str, Vec3, f32, f32);
 
 /// Rooms get a list each, so that whole lists can be left out.
-pub const ROOMS: usize = 10;
+pub const ROOMS: usize = map::NUMBERS;
 
 struct List {
     middle: Vec3,
@@ -125,7 +125,7 @@ impl Rooms {
                 let middle =
                     here.iter().fold(Vec3::ZERO, |sum, dress| sum + dress.at) * (1.0 / here.len() as f32);
                 let one = |dress: &&Dress| {
-                    let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+                    let turn = Quat::around(Vec3::Y, dress.quarters * FRAC_PI_2);
                     Copied::new(
                         place(dress.model) as u8,
                         dress.at - middle,
@@ -194,7 +194,7 @@ impl Rooms {
         near.retain(|(far, _)| *far < STRIPS_FAR);
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         for (far, dress) in near.into_iter().take(STRIPS) {
-            let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+            let turn = Quat::around(Vec3::Y, dress.quarters * FRAC_PI_2);
             // Fading in with the distance, so that nobody sees one begin.
             let part = ((STRIPS_FAR - far) / 6.0).min(1.0);
             scene.lights.push(Light {
@@ -219,7 +219,7 @@ impl Rooms {
             else {
                 continue;
             };
-            let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+            let turn = Quat::around(Vec3::Y, dress.quarters * FRAC_PI_2);
             scene.lights.push(Light {
                 id: 3 << 55 | index as u64,
                 at: dress.at + turn.turn(Vec3::from_array(*at)) - eye,

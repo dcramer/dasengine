@@ -8,7 +8,7 @@ use crate::{
     gpu::Stopwatch,
     hidden::{Asked, Hidden, LARGE, Ordered, Questions, SIMPLE, WORTH_IT},
     kit::{self, DEPTH, Growing, LIGHT, PAIR, Paint, Shape, Slot, group, layout, seen},
-    lamps::{self, FACES, Job, Lamps, place_stamp, stirred},
+    lamps::{self, Job, Lamps, place_stamp, stirred},
     material,
     mesh::{Loaded, load, load_model, load_shaped, rounded_box, sharp_box},
     rays::{Rays, Shape as RayShape},
@@ -48,7 +48,7 @@ const DROPS: f32 = 30_000.0;
 const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
 const ITEM_FLOATS: usize = 28;
-const VIEW_FLOATS: usize = 264;
+const VIEW_FLOATS: usize = 280;
 const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
 const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
@@ -414,7 +414,8 @@ fn view_matrix(eye: &crate::Eye, wide: f32, tall: f32, jitter: (f32, f32)) -> Ma
 }
 
 /// One of the six maps of a lamp.
-fn lamp_matrix(at: Vec3, reach: f32, [ahead, right, up]: [Vec3; 3]) -> Matrix {
+fn lamp_matrix(at: Vec3, reach: f32, [ahead, right, up]: [Vec3; 3], wide: f32) -> Matrix {
+    let (right, up) = (right * (1.0 / wide), up * (1.0 / wide));
     let (a, b) = (reach / (reach - lamps::NEAR), -reach * lamps::NEAR / (reach - lamps::NEAR));
     let mut out = [0.0; 16];
     for i in 0..3 {
@@ -517,6 +518,7 @@ impl Layouts {
                     (5, Smooth),
                     (6, Slot::Volume),
                     (7, StoreVolume(LIGHT)),
+                    (9, Slot::Volume),
                 ],
             ),
             add_air: make("add air", compute, &[(7, StoreVolume(LIGHT)), (8, Slot::Volume)]),
@@ -773,7 +775,11 @@ impl Pipelines {
             &planted!(bounce, "shaders/bounce.wgsl", "if (kind == 2) { out +=", "if (false) { out +=");
         let bounce = kit::shader(device, "bounce.wgsl", &[common, sky_math, sky_read, bounce_read, bounce]);
         let sky = kit::shader(device, "sky.wgsl", &[common, sky_math, include_str!("shaders/sky.wgsl")]);
-        let air = [common, sky_math, sky_read, light_read, bounce_read, include_str!("shaders/air.wgsl")];
+        let air = include_str!("shaders/air.wgsl");
+        #[cfg(fault = "space_is_full_of_dust")]
+        let air =
+            &planted!(air, "shaders/air.wgsl", "select(1.0 - view.globe_air.w, 1.0,", "select(1.0, 1.0,");
+        let air = [common, sky_math, sky_read, light_read, bounce_read, air];
         let air = kit::shader(device, "air.wgsl", &air);
         let clouds_math = include_str!("shaders/clouds_math.wgsl");
         #[cfg(fault = "a_ray_without_clouds_ends_at_the_eye")]
@@ -1309,6 +1315,7 @@ impl Fixed {
                     (5, smooth_slot.clone()),
                     (6, seen(&air_lit[1 - now])),
                     (7, seen(&air_lit[now])),
+                    (9, seen(&cells_view)),
                 ],
             )
         };
@@ -1629,7 +1636,8 @@ const ANY: wgpu::LoadOp<wgpu::Color> = CLEAR;
 /// The work of one picture, found before the graphics card hears anything.
 /// One map of a lamp to draw again.
 struct LampRun {
-    tile: u32,
+    corner: [u32; 2],
+    side: u32,
     /// Its number among all maps, if there is smoke near the lamp.
     smoke: Option<u32>,
     copies: Vec<CopyRun>,
@@ -1717,7 +1725,7 @@ impl Renderer {
         let items = Growing::new(device, "items", 1024 * ITEM_FLOATS as u64 * 4, storage);
         let bones = Growing::new(device, "bones", 4096, storage);
         let maps = Growing::new(device, "maps", 64 * 64, storage);
-        let lights = Growing::new(device, "lights", MOST_LIGHTS as u64 * 48, storage);
+        let lights = Growing::new(device, "lights", MOST_LIGHTS as u64 * 80, storage);
         let puffs = Growing::new(device, "puffs", 256 * 64, storage);
         let marks = Growing::new(device, "marks", 256 * 80, storage);
         let streams = Growing::new(device, "streams", 128 * 48, storage);
@@ -2062,7 +2070,10 @@ impl Renderer {
         });
         let rough = self.rough_things(scene);
         let solid = things.iter().filter(|thing| !thing.clear).chain(&rough);
-        let refill = self.volume.follow(scene.eye.at, solid, &scene.copies, self.picture);
+        let glass: Vec<&Thing> =
+            things.iter().filter(|thing| thing.clear && scene.air.outside < 1.0).collect();
+        let glass = (scene.air.outside < 1.0).then_some(&glass[..]);
+        let refill = self.volume.follow(scene.eye.at, solid, &scene.copies, glass, self.picture);
         if let Some(refill) = &refill {
             self.fill_volume(refill);
         }
@@ -2178,9 +2189,9 @@ impl Renderer {
             }
         }
         let mut lamp_runs = Vec::new();
-        for Job { tile, light, face, casters } in jobs {
+        for Job { corner, side, light, axes, wide, casters } in jobs {
             let light = &lights[light];
-            let region = Region::lamp(light.at, light.reach, FACES[face]);
+            let region = Region::lamp(light.at, light.reach, axes, wide);
             let sight = Sight { region, from: light.at, map: Some(maps.len() as u32), knows: &knows };
             #[cfg(not(fault = "woods_let_lamp_light_through"))]
             let copies = copies::choose(&scene.copies, first_copies, &sight, &mut copied);
@@ -2188,21 +2199,25 @@ impl Renderer {
             let copies = copies::choose(&[], first_copies, &sight, &mut copied);
             let near = |(at, size): &(Vec3, f32)| (*at - light.at).length() < light.reach + size;
             lamp_runs.push(LampRun {
-                tile,
+                corner,
+                side,
                 smoke: smoke.iter().any(near).then_some(maps.len() as u32),
                 copies,
                 runs: gathered(&mut which, casters.into_iter(), maps.len() as u32, kinds(Some(0.03))),
             });
-            maps.push(lamp_matrix(light.at, light.reach, FACES[face]));
+            maps.push(lamp_matrix(light.at, light.reach, axes, wide));
         }
 
-        let mut packed = Vec::with_capacity(lights.len() * 12);
+        let mut packed = Vec::with_capacity(lights.len() * 20);
         for (light, place) in lights.iter().zip(&places) {
             let (at, color, way) = (light.at, light.color * light.strength, light.way.direction_or(-Vec3::Y));
             let edge = if light.cone > std::f32::consts::PI { -2.0 } else { cos(light.cone) };
             packed.extend([at.x, at.y, at.z, light.reach]);
-            packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |place| place as f32)]);
+            packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |held| held.slot as f32)]);
             packed.extend([way.x, way.y, way.z, edge]);
+            packed.extend([light.air.max(0.0), light.lens.clamp(0.0, 1.0), 0.0, 0.0]);
+            let aim = place.map(|held| held.aim).unwrap_or_default();
+            packed.extend([aim.way.x, aim.way.y, aim.way.z, aim.wide]);
         }
         let shift = self.eye_before.map_or(Vec3::ZERO, |(before, _)| (scene.eye.at - before.at).narrow());
         let (table, specks) = self.specks.plan(&scene.jets, scene.seconds, shift, self.since_cut <= 1);
@@ -2468,12 +2483,14 @@ impl Renderer {
         four(eye.turn.right() * wide, width as f32);
         four(eye.turn.up() * tall, height as f32);
         four(eye.turn.forward(), NEAR);
-        four(sky.sun.direction_or(Vec3::Y), sky.sun_strength);
+        let sun = sky.sun.direction_or(Vec3::Y);
+        let shines = sky.sun_strength * sky.globe.map_or(1.0, |globe| globe.lets_by(sun));
+        four(sun, shines);
         four(sky.sun_color, sky.strength);
         four(sky.up, scene.air.haze);
         four(sky.above, sky.stars);
         four(sky.horizon, scene.grass.max(0.0));
-        four(sky.ground, 0.0);
+        four(sky.ground, f32::from(self.look_of(scene).shows as u8));
         four(scene.air.color, scene.air.low);
         four(Vec3::new(lights as f32, clock(scene.seconds), self.since_cut as f32), SUN_REACHES[2]);
         four(self.volume.corner(eye.at), 1.0);
@@ -2512,6 +2529,14 @@ impl Renderer {
         let (falls, moved) = (falling(scene), self.rain_moved.narrow());
         out.extend([scene.rain.hard.clamp(0.0, 1.0), scene.rain.wet.clamp(0.0, 1.0), 0.0, 0.0]);
         out.extend([falls.x, falls.y, falls.z, 0.0, moved.x, moved.y, moved.z, 0.0]);
+        out.extend([sky.turn.x, sky.turn.y, sky.turn.z, sky.turn.w]);
+        let mut globe = sky.globe.map_or([0.0; 12], |globe| {
+            let (way, color, air) = (globe.way.direction_or(Vec3::Y), globe.color, globe.air);
+            let wide = das_math::sin(globe.size.clamp(0.0, 1.5));
+            [way.x, way.y, way.z, wide, color.x, color.y, color.z, globe.bands, air.x, air.y, air.z, 0.0]
+        });
+        globe[11] = 1.0 - scene.air.outside.clamp(0.0, 1.0);
+        out.extend(globe);
         debug_assert_eq!(out.len(), VIEW_FLOATS);
         out
     }
@@ -2697,11 +2722,10 @@ impl Renderer {
         if !plan.lamp_runs.is_empty() || self.picture == 1 {
             let first = if self.picture == 1 { wgpu::LoadOp::Clear(1.0) } else { wgpu::LoadOp::Load };
             paint!("lamp shadows", &[], Some(depth_ops(&fixed.lamp_maps, Some(first))), pass => {
-                for LampRun { tile, smoke, copies, runs } in &plan.lamp_runs {
+                for LampRun { corner, side, smoke, copies, runs } in &plan.lamp_runs {
                     pass.set_bind_group(1, &fixed.materials, &[]);
-                    let corner = |n: u32| (n * lamps::TILE) as f32;
-                    let (x, y) = (corner(tile % lamps::TILES), corner(tile / lamps::TILES));
-                    pass.set_viewport(x, y, lamps::TILE as f32, lamps::TILE as f32, 0.0, 1.0);
+                    let ([x, y], side) = (corner.map(|at| at as f32), *side as f32);
+                    pass.set_viewport(x, y, side, side, 0.0, 1.0);
                     pass.set_pipeline(&on.wipe);
                     pass.draw(0..3, 0..1);
                     self.draw_runs(&mut pass, runs, &on.shadow);

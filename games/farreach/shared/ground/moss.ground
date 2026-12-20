@@ -9,6 +9,7 @@ hills scale 60 height 4 rough 0.5
 mountains scale 380 height 96 rough 0.47 share 0.35 parts 900
 caves scale 58 height 3.1 depth 28 share 0.15 parts 220
 flat at 0 700 0 reach 120 height 7
+crags height 7 scale 60
 river at 260 640 -60 wide 9 deep 1.8              // calm, a short walk from the landing
 lake at -150 660 -150 wide 75 deep 6               // in the hills
 river at -150 660 -150 wide 8 deep 1.4 falls 7    // out of the lake, and down in falls

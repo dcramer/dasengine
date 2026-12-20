@@ -9,7 +9,7 @@ latest = "not measured"
 
 [promises]
 repeatable = ["an_input_arrives_as_it_was_meant"]
-correct = ["an_input_arrives_as_it_was_meant"]
+correct = ["a_lamp_flickers_swings_and_turns_the_same_for_everybody", "an_input_arrives_as_it_was_meant"]
 survives_bad_input = ["damaged_inputs_are_refused_or_harmless"]
 explains_itself = []
 budget = []

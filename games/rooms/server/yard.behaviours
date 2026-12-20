@@ -1,0 +1,13 @@
+// What the people and things in the yard do. The first row whose conditions hold has its turn.
+
+kind guest
+  set pace 1.4 to 2.6          // metres a second
+  set curious 0.2 to 0.8       // in which share of all times it cares about a player
+  row make-way if near player 2 do flee 3 for 0.4
+  row greet if near player 3.5 if sometimes curious 12 do look for 2
+  row tag-along if near player 11 if sometimes 0.15 30 do go-to 4 3
+  row stroll do wander 24 pace
+
+// Lights up, and throws whoever is still on it.
+kind springboard
+  when near anyone 0.9 do glow 5 wait 0.25 do glow 0.4 if near anyone 1 do push 9 0 again 1.5

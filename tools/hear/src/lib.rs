@@ -6,7 +6,7 @@ use das_sound::{Clips, RATE, Sound};
 mod film;
 mod heard;
 
-pub use film::film;
+pub use film::{film, light};
 pub use heard::Heard;
 use std::{f32::consts::TAU, fmt::Write as _, fs, path::Path};
 
@@ -22,6 +22,9 @@ pub fn hear(words: &[String]) -> Result<(), String> {
     )?;
     if file == "film" {
         return film(names);
+    }
+    if file == "light" {
+        return light(names);
     }
     if file.ends_with(".wav") {
         return heard::hear(words);

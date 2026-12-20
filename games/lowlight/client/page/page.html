@@ -51,7 +51,8 @@
 
   .corner { position: absolute; left: 24px; top: 20px; }
   .map { position: relative; width: 208px; height: 208px; background: #070b0eb8; border-radius: 6px; overflow: hidden; }
-  .map .strip { position: absolute; background: #62798a66; }
+  .map .rooms { opacity: .42; }
+  .map .strip { position: absolute; background: #62798a; transform: rotate(var(--turn)); }
   .map .mark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
   .map .mark[data-is~="own"] { background: var(--own); } .map .mark[data-is~="foe"] { background: var(--foe); }
   .map .mark[data-is="call"] { width: 13px; height: 13px; margin: -6.5px; border: 2px solid #fff; animation: called 1s ease-out infinite; }
@@ -188,7 +189,7 @@
 
   <div class="corner">
     <div class="map">
-      <div data-list="rooms"><template><div class="strip" data-field-style="left:0;top:1;width:2;height:3"></div></template></div>
+      <div class="rooms" data-list="rooms"><template><div class="strip" data-field-style="left:0;top:1;width:2;height:3;--turn:5"></div></template></div>
       <div data-list="marks"><template><div class="mark" data-field-mark="2" data-field-style="left:0;top:1;--turn:3"></div></template></div>
     </div>
     <div class="money"><span><b data-text="points"></b> points</span><span><b data-text="ore"></b> ore</span><span><b data-text="wells"></b> wells</span></div>
@@ -250,7 +251,7 @@
 
   <div class="menu" data-show="paused" data-mark="menu">
     <h1 translate="no">LOWLIGHT</h1>
-    <p class="sub">Two sides fight over a mining station under the ice.</p>
+    <p class="sub">Two sides fight over a station that ran into the ice.</p>
     <div class="sides">
       <button data-do="side 1" class="wardens"><b>Wardens</b><small>People with guns and lamps. They build machines, and need power.</small></button>
       <button data-do="side 2" class="brood"><b>Brood</b><small>Claws, speed and walls to climb. They see warmth in the dark, and grow.</small></button>

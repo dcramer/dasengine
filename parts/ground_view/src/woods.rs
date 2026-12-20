@@ -10,8 +10,8 @@ use std::{collections::BTreeMap, sync::Arc};
 /// Nobody sees single trees further away than this many metres.
 const FURTHEST: f32 = 950.0;
 /// Where grass is fine, where it is coarse, and where it has sunk into the ground, in metres from the eye.
-const FINE_GRASS: f32 = 13.0;
-const GRASS: f32 = 46.0;
+const FINE_GRASS: f32 = 15.0;
+const GRASS: f32 = 70.0;
 /// How many squares of grass may be looked at for the first time in one picture.
 const MEETS: usize = 8;
 

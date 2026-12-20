@@ -24,6 +24,7 @@ rooms_shared = { path = "../shared" }
 wasm-bindgen.workspace = true
 
 [dev-dependencies]
+das_behaviours.workspace = true
 das_try.workspace = true
 das_server.workspace = true
 rooms_server = { path = "../server" }

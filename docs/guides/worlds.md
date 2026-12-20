@@ -50,6 +50,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Flocks of birds, that can be hunted | `parts/birds` | Farreach, Valley |
 | Animals in herds, and packs that hunt them | `parts/herds` | Farreach, Valley |
 | People with a daily routine | `parts/residents` | Farreach |
+| Creatures, traps, items and devices that do what a text or a seed says | `parts/behaviours` | Farreach, Rooms |
 | Rooms that echo, walls that muffle, and sound that comes through doorways | `parts/ears` | Lowlight, Farreach |
 | Bodies that walk, work, ride, float, aim and fall | `parts/figures` | Farreach, Lowlight |
 
@@ -186,6 +187,10 @@ An unknown word, or a river that cannot reach the sea, gives an error that says 
 `flat` makes room for a building. No trees and rocks grow in the inner 40% of its `reach`. Add `bare 46` to keep bushes and ferns
 46 metres away too. Grass still grows, so put the floor higher than it is tall. `games/gallery` stands on such a place.
 
+`crags height 9 scale 70` breaks hillsides into rock: ledges up to 9 metres high, smaller ones on them, and gullies about 70
+metres apart. Level ground stays level. Put it after every step that shapes the land, or the caves move: chance counts the lines
+before it. Without it, hills are as smooth as dunes.
+
 `lake at -150 660 -150 wide 75 deep 6` makes a lake. It stands a little below the lowest point around it. A river that starts
 in it flows out of it, and one that comes near ends in it. `falls 7` at the end of a line with `river` makes waterfalls of
 about 7 metres.
@@ -308,6 +313,68 @@ A pack is a herd whose `Species` has a `Hunt`. Start from `Species::PACK`, and c
 4. `mood::STALK` tells the browser to draw it low. `Frame::lies` gives the pose of one that lies dead.
 
 `cargo das look why e12` says whom a hunter follows, or what an animal runs from.
+
+## Behaviour as data
+
+`das_behaviours` lets a text say what something does. It is for whatever there are many kinds of, and for what a seed invents. Code is better for rules of the whole game and for what is one of a kind.
+
+```text games/rooms/server/yard.behaviours
+kind guest
+  set pace 1.4 to 2.6          // metres a second
+  set curious 0.2 to 0.8       // in which share of all times it cares about a player
+  row make-way if near player 2 do flee 3 for 0.4
+  row greet if near player 3.5 if sometimes curious 12 do look for 2
+  row tag-along if near player 11 if sometimes 0.15 30 do go-to 4 3
+  row stroll do wander 24 pace
+```
+
+- **The first `row` whose conditions all hold is what it does.** So put danger first, needs after it, and last a row without a condition.
+- `set` is a number of its own. The seed of each one picks it from the range.
+- `need hunger fills 300 to 500` grows in so many seconds. `if wants hunger 0.7` asks for it, and `meets hunger 10` in a row brings it back down in 10 seconds.
+- `for 2` keeps it at a row for at least 2 seconds, unless a row above has its turn. Conditions let go a little later than they began, so nobody turns back and forth at an edge.
+- `kind wolf-pup like wolf` has all that the wolf has. Its own rows come first, or take the place of those with the same name. `without hunt` drops one.
+
+Things need no body and no rows. `when` says what happens after something else, step by step:
+
+```text games/rooms/server/yard.behaviours
+kind springboard
+  when near anyone 0.9 do glow 5 wait 0.25 do glow 0.4 if near anyone 1 do push 9 0 again 1.5
+```
+
+Events are `used`, `hit`, `made`, `starts flee`, `near person 3`, `every 5`, and what your game tells with `das_behaviours::happen`. After an `if`, the rest only happens when it holds.
+
+1. Register it with `das_behaviours::register(world)` in `Game::register`.
+2. Say what your game adds: whom to look for, effects such as `glow`, and conditions. Everything else is in `ASKS`, `GOES` and `DOES`, which `cargo doc --open -p das_behaviours` shows.
+
+```rust games/rooms/server/src/lib.rs
+const WORDS: Words = Words {
+    groups: &["player", "anyone"],
+    does: &[Word { name: "glow", takes: &[Takes::Number], says: "shines so brightly" }],
+    ..Words::NONE
+};
+```
+
+3. Give something a `Behaves::new("guest", seed)`, and a `Walker` and `Legs` if it walks.
+4. In every tick, call `das_behaviours::live` and then `walk_all` with its wishes. Your own effects come back as orders. If you use `das_combat`, call its `apply` after `live`.
+
+`cargo das look why e12` says which row something is in and why. `das_behaviours::explain` goes through all rows.
+
+### Creatures from a seed
+
+The same kinds can be made as values, and checked like a text. `Book::text` writes them down, to see what came out. In `games/farreach/server/src/fauna.rs`, the seed of a planet picks tempers, sizes, colours and speeds:
+
+```rust games/farreach/server/src/fauna.rs
+let flee = Row::new("escape", call("flee", ["quick"]))
+    .when(call("near", [names[hunter].as_str(), "18"]))
+    .lasts(3.0);
+```
+
+- Kinds can look for each other by name, so hunters and prey need nothing else.
+- `das_behaviours::number(world, book, who, "size")` gives a number that a kind has with `set`, for whatever your game makes of it.
+- `suits` in `Around` says where creatures can live. They go around everything else.
+- Try many seeds in a test, as `every_seed_makes_creatures_that_can_live` does.
+- Further than 240 m from everybody in `watch`, creatures stand still and only think every 4 seconds.
+- Where the place has a `Walkable`, `go-to`, `home` and `wander` find ways with `das_paths`. Elsewhere creatures walk straight, and around what does not suit them.
 
 ## Birds
 

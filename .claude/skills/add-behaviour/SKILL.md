@@ -11,6 +11,7 @@ description: Adds or changes what happens in a game or in a ready-made part - a 
 |---|---|
 | A rule, a cost, damage, who may do what | `games/<name>/server`, called from `Rules::tick` |
 | A player's own movement or aim, which must feel instant | `Game::act` in `games/<name>/shared`. It runs on the server, and in the browser as a guess |
+| What one of many kinds of creature, item, trap or device does | A text for `das_behaviours`, or values from a seed. See "Behaviour as data" in `docs/guides/worlds.md` |
 | A picture, a sound, words on the page | `games/<name>/client`. It decides nothing |
 | What two very different games would use as is | `parts/`, without names or numbers from a game |
 

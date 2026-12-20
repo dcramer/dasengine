@@ -167,6 +167,7 @@ impl Ending {
             way: Vec3::Y,
             cone: 10.0,
             shadows: false,
+            ..Light::default()
         });
     }
 }

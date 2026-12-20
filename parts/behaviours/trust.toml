@@ -1,0 +1,20 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "StateTree in Unreal, and the creatures of No Man's Sky, whose kinds come from a seed"
+measure = "time for 1,000 creatures that all think as often as they can, next to 50 people"
+target = "1.5 ms a tick"
+latest = "0.69 and 1.35 ms typical in two runs, with single ticks of 17 and 30 ms (i7-10700K while other programs were building, 2026-12-19)"
+
+[promises]
+repeatable = ["the_same_world_lives_the_same_life"]
+correct = ["the_first_row_that_holds_is_what_it_does", "a_kind_like_another_changes_only_what_it_says", "it_does_not_turn_back_and_forth_at_an_edge", "what_it_began_goes_on_for_as_long_as_it_says", "hunger_grows_and_is_met", "whoever_is_hurt_runs_and_warns_the_others", "it_remembers_whom_it_saw", "things_without_a_mind_answer_to_events", "somebody_who_stays_near_counts_again_only_after_a_while", "it_stays_where_it_can_live"]
+survives_bad_input = ["what_code_invents_can_be_written_down_and_lives", "another_book_takes_the_place_of_the_first"]
+explains_itself = ["mistakes_are_explained", "it_says_why"]
+budget = ["budget_1000_minds"]
+bends = ["a_text_is_the_same_as_the_values", "another_book_takes_the_place_of_the_first"]
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "Everything is in components"

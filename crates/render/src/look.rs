@@ -5,6 +5,8 @@ use das_math::Vec3;
 /// How the picture is developed, like a photograph. Start from one with a name: [`Look::wear`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
+    /// The picture itself, or only one part of its light, to find out where it comes from.
+    pub shows: Shows,
     /// The darkest and the brightest scene that the eye gets used to.
     pub darkest: f32,
     pub brightest: f32,
@@ -39,15 +41,43 @@ pub struct Look {
     pub soft: f32,
 }
 
+/// What a [`Look`] shows of the light. In a file of looks: `shows heat`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shows {
+    #[default]
+    Picture,
+    /// How bright everything ends up on the screen, as colours: violet is black, then blue, green for what is seen best,
+    /// yellow, and red for burnt white.
+    Heat,
+    /// Only what comes straight from lamps and the sun, on grey surfaces.
+    Lamps,
+    /// Only light that other surfaces and the sky throw back.
+    Bounced,
+    /// Only what surfaces mirror.
+    Mirrored,
+    /// Only the light in the air.
+    Air,
+}
+
+const SHOWS: [(&str, Shows); 6] = [
+    ("picture", Shows::Picture),
+    ("heat", Shows::Heat),
+    ("lamps", Shows::Lamps),
+    ("bounced", Shows::Bounced),
+    ("mirrored", Shows::Mirrored),
+    ("air", Shows::Air),
+];
+
 impl Default for Look {
     fn default() -> Self {
         let one = Vec3::new(1.0, 1.0, 1.0);
         Self {
+            shows: Shows::Picture,
             darkest: 0.05,
             brightest: 4.0,
             adapts: 0.6,
-            even: 0.17,
-            contrast: 1.08,
+            even: 0.12,
+            contrast: 1.17,
             warm: 0.0,
             tint: one,
             dark: one,
@@ -66,8 +96,7 @@ impl Default for Look {
     }
 }
 
-const KEYS: &str =
-    "even, contrast, warm, tint, dark, bright, colour, glow, corners, grain, sharp, trace, focus and soft";
+const KEYS: &str = "even, contrast, warm, tint, dark, bright, colour, glow, corners, grain, sharp, trace, focus, soft and shows";
 
 impl Look {
     /// Takes the look with this name from the engine's own, and keeps what belongs to the scene: how bright it is, what
@@ -113,6 +142,7 @@ impl Look {
         let mix = |a: f32, b: f32| a + (b - a) * part;
         let color = |a: Vec3, b: Vec3| a + (b - a) * part;
         Self {
+            shows: other.shows,
             darkest: mix(self.darkest, other.darkest),
             brightest: mix(self.brightest, other.brightest),
             adapts: mix(self.adapts, other.adapts),
@@ -205,6 +235,11 @@ impl Look {
             "trace" => self.trace = one(0.0, 1.0)?,
             "focus" => self.focus = one(0.05, 100_000.0)?,
             "soft" => self.soft = one(0.0, 20.0)?,
+            "shows" => {
+                let found = SHOWS.iter().find(|(name, _)| words == [*name]);
+                let names = || SHOWS.map(|(name, _)| name).join(", ");
+                self.shows = found.ok_or_else(|| format!("after \"shows\" comes one of {}", names()))?.1;
+            }
             _ => return Err(format!("\"{key}\" is nothing known. There is {KEYS}")),
         }
         Ok(())

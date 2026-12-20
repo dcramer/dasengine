@@ -2,14 +2,18 @@
 //! lamp has moved.
 
 use crate::{Light, renderer::Thing};
-use das_math::{DVec3, Vec3};
+use das_math::{DVec3, Vec3, cos, sin};
 use std::collections::BTreeMap;
 
 /// Pixels along each side of one map, and maps along each side of the big picture.
 pub const TILE: u32 = 256;
 pub const TILES: u32 = 16;
-/// Six maps each.
-pub const MOST: usize = (TILES * TILES / 6) as usize;
+/// Each has three maps beside each other and three below them. The same as in light_read.wgsl.
+const ACROSS: u32 = TILES / 3;
+pub const MOST: usize = (ACROSS * (TILES / 2)) as usize;
+/// A lamp with a narrower beam than this, in radians, has a single map that is as wide as its beam. It has four times the
+/// pixels of one of six, so what moves before a flashlight throws a sharp shadow.
+const NARROW: f32 = 1.0;
 /// Lamps whose maps are drawn again in one picture, and how many things may be drawn into them. In a crowd nearly every
 /// lamp has somebody moving below it, and a shadow that is one or two pictures old is hard to see.
 const EACH_PICTURE: usize = 10;
@@ -28,9 +32,43 @@ pub const FACES: [[Vec3; 3]; 6] = [
     [Vec3::new(0.0, 0.0, -1.0), Vec3::X, Vec3::Y],
 ];
 
+/// The single map of a lamp that shines one way: where it looks, and how wide, as the tangent of half its angle.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Aim {
+    pub way: Vec3,
+    /// 0 for a lamp with six maps.
+    pub wide: f32,
+}
+
+impl Aim {
+    fn of(light: &Light) -> Self {
+        if light.cone >= NARROW || cfg!(fault = "a_beam_has_coarse_shadows") {
+            return Self::default();
+        }
+        // A little more than its light, for the soft edge.
+        let half = light.cone.max(0.02) * 1.04;
+        Self { way: light.way.direction_or(-Vec3::Y), wide: sin(half) / cos(half) }
+    }
+
+    /// Forward, right and up. The same as `lamp_reaching` in light_read.wgsl.
+    fn axes(&self) -> [Vec3; 3] {
+        let side = if self.way.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+        let right = self.way.cross(side).direction_or(Vec3::X);
+        [self.way, right, right.cross(self.way)]
+    }
+}
+
+/// Where the maps of a lamp are, and what they were drawn with.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Held {
+    pub slot: u32,
+    pub aim: Aim,
+}
+
 #[derive(Clone, Copy, Default)]
 struct Slot {
     lamp: u64,
+    aim: Aim,
     /// What the map was drawn from. 0 if it never was.
     stamp: u64,
     /// Pictures since it went out of date.
@@ -45,9 +83,13 @@ pub struct Lamps {
 
 /// One map to draw again.
 pub struct Job {
-    pub tile: u32,
+    /// Its corner and its side in the big picture, in pixels.
+    pub corner: [u32; 2],
+    pub side: u32,
     pub light: usize,
-    pub face: usize,
+    /// Forward, right and up, and how wide it is as in [`Aim`].
+    pub axes: [Vec3; 3],
+    pub wide: f32,
     /// Which things cast shadows in it.
     pub casters: Vec<u32>,
 }
@@ -76,7 +118,7 @@ impl Lamps {
         woods: &[(Vec3, f32, u64)],
         smoke: &[(Vec3, f32)],
         eye: DVec3,
-    ) -> (Vec<Option<u32>>, Vec<Job>) {
+    ) -> (Vec<Option<Held>>, Vec<Job>) {
         self.slots.resize(MOST, Slot::default());
         self.picture += 1;
         let mut wanted: Vec<usize> = (0..lights.len())
@@ -90,7 +132,7 @@ impl Lamps {
         let mut free = Vec::new();
         for (slot, state) in self.slots.iter_mut().enumerate() {
             match keep.get(&state.lamp) {
-                Some(light) => places[*light] = Some(slot as u32),
+                Some(light) => places[*light] = Some(Held { slot: slot as u32, aim: state.aim }),
                 None => {
                     *state = Slot::default();
                     free.push(slot as u32);
@@ -101,7 +143,7 @@ impl Lamps {
         let mut old = Vec::new();
         for i in wanted {
             let light = &lights[i];
-            let Some(slot) = places[i].or_else(|| free.pop()) else { continue };
+            let Some(slot) = places[i].map(|held| held.slot).or_else(|| free.pop()) else { continue };
             let near: Vec<u32> = (0..things.len() as u32)
                 .filter(|t| {
                     let thing = &things[*t as usize];
@@ -110,7 +152,11 @@ impl Lamps {
                 })
                 .collect();
             let own = stirred(place_stamp(eye + light.at.wide()), u64::from(light.reach.to_bits()));
-            let own = if light.cone < 3.2 { stirred(own, place_stamp(light.way.wide())) } else { own };
+            let own = if light.cone < 3.2 {
+                stirred(own, place_stamp(light.way.wide()) ^ u64::from(light.cone.to_bits()))
+            } else {
+                own
+            };
             let woods = woods.iter().filter(|(at, reach, _)| {
                 let reach = light.reach + reach;
                 (*at - light.at).length_squared() < reach * reach
@@ -138,7 +184,7 @@ impl Lamps {
                 let waits = 1.0;
                 old.push((new + waits / (1.0 + far(&i).max(0.0) / 6.0), i, slot, stamp, near));
             }
-            places[i] = (state.stamp != 0).then_some(slot);
+            places[i] = (state.stamp != 0).then_some(Held { slot, aim: state.aim });
         }
         // The sort keeps the nearest first among equals.
         old.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -153,22 +199,29 @@ impl Lamps {
             // At least one, so that it counts.
             drawn += near.len().max(1);
             let state = &mut self.slots[slot as usize];
-            (state.stamp, state.waits) = (stamp, 0);
-            places[i] = Some(slot);
-            for (face, [ahead, right, up]) in FACES.iter().enumerate() {
-                let tile = slot * 6 + face as u32;
-                // The corner of a map is 54.7 degrees from its middle.
-                let lit = light.cone > 3.2
+            let aim = Aim::of(light);
+            (state.stamp, state.waits, state.aim) = (stamp, 0, aim);
+            places[i] = Some(Held { slot, aim });
+            let first = [slot % ACROSS * 3 * TILE, slot / ACROSS * 2 * TILE];
+            let one = [aim.axes()];
+            let (faces, side, wide) =
+                if aim.wide > 0.0 { (&one[..], TILE * 2, aim.wide) } else { (&FACES[..], TILE, 1.0) };
+            for (face, axes) in faces.iter().enumerate() {
+                let [ahead, right, up] = axes;
+                let corner = [first[0] + face as u32 % 3 * TILE, first[1] + face as u32 / 3 * TILE];
+                // The corner of one of six maps is 54.7 degrees from its middle.
+                let lit = aim.wide > 0.0
+                    || light.cone > 3.2
                     || das_math::acos(light.way.dot(*ahead).clamp(-1.0, 1.0)) < light.cone + 0.956;
                 let sees = |t: &&u32| {
                     let thing = &things[**t as usize];
                     let to = thing.at - light.at;
-                    let deep = to.dot(*ahead);
-                    let edge = std::f32::consts::SQRT_2 * thing.reach;
+                    let deep = to.dot(*ahead) * wide;
+                    let edge = (1.0 + wide * wide).sqrt() * thing.reach;
                     to.dot(*right).abs() - deep < edge && to.dot(*up).abs() - deep < edge
                 };
                 let casters = if lit { near.iter().filter(sees).copied().collect() } else { Vec::new() };
-                jobs.push(Job { tile, light: i, face, casters });
+                jobs.push(Job { corner, side, light: i, axes: *axes, wide, casters });
             }
         }
         (places, jobs)
@@ -236,6 +289,36 @@ mod tests {
             "the nearest matter most: {times:?} {longest:?}"
         );
         assert!(longest.iter().all(|pictures| *pictures <= 45), "one waits for too long: {longest:?}");
+    }
+
+    #[test]
+    fn a_beam_has_one_sharp_map_that_goes_with_it() {
+        let beam = |way: Vec3| [Light { id: 1, reach: 20.0, cone: 0.5, way, ..Light::default() }];
+        let crowd = [someone(-Vec3::Z * 5.0, 1), someone(Vec3::Z * 5.0, 1)];
+        let mut lamps = Lamps::default();
+        for way in [-Vec3::Z, Vec3::new(0.3, -0.1, -1.0).direction_or(Vec3::X), -Vec3::Y, Vec3::Y] {
+            let (places, jobs) = lamps.plan(&beam(way), &crowd, &[], &[], DVec3::ZERO);
+            assert_eq!((jobs.len(), jobs[0].side), (1, TILE * 2), "one large map");
+            let [ahead, right, up] = jobs[0].axes;
+            let off =
+                [ahead.dot(right), ahead.dot(up), right.dot(up), ahead.dot(way) - 1.0, up.length() - 1.0];
+            assert!(off.iter().all(|off| off.abs() < 1e-5), "{off:?}");
+            assert_eq!(places[0].expect("it was drawn").aim.way, ahead);
+        }
+        let ahead = lamps.plan(&beam(-Vec3::Z), &crowd, &[], &[], DVec3::ZERO).1;
+        assert_eq!(ahead[0].casters, [0], "nobody behind it");
+        // All around it takes six, and none of them lie over those of another lamp.
+        let lights: Vec<Light> =
+            (0..MOST as u64).map(|i| Light { id: i + 1, reach: 3.0, ..Light::default() }).collect();
+        let mut lamps = Lamps::default();
+        let mut seen = std::collections::BTreeSet::new();
+        for _ in 0..MOST {
+            for job in lamps.plan(&lights, &[], &[], &[], DVec3::ZERO).1 {
+                assert!(job.corner.iter().all(|at| at + job.side <= TILE * TILES));
+                assert!(seen.insert(job.corner), "two maps at {:?}", job.corner);
+            }
+        }
+        assert_eq!(seen.len(), MOST * 6);
     }
 
     #[test]

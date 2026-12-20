@@ -20,6 +20,7 @@ das_keep = { path = "crates/keep" }
 das_movement = { path = "parts/movement" }
 das_herds = { path = "parts/herds" }
 das_residents = { path = "parts/residents" }
+das_behaviours = { path = "parts/behaviours" }
 das_math = { path = "crates/math" }
 das_machine_view = { path = "parts/machine_view" }
 das_machines = { path = "parts/machines" }

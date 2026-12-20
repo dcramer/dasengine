@@ -30,3 +30,44 @@ specks drops                 // blood, red or amber
   bounces 0
   size 0.003 to 0.011
   trail 0.02
+
+specks motes                 // dust that hangs in a room. Only light shows it
+  stream 70
+  lives 4 to 9
+  speed 0.02 to 0.14
+  spread 180
+  from 6
+  falls 0.002
+  slows 0.3
+  wind 1
+  swirls 0.25
+  bounces 0
+  shape soft
+  size 0.002 to 0.005
+  hides 0.55
+  color 0.95 0.92 0.85
+
+specks frost like motes      // tiny flakes in cold air
+  stream 150
+  speed 0.05 to 0.25
+  falls 0.012
+  size 0.002 to 0.006
+  hides 0.8
+  color 0.85 0.94 1
+
+specks cinders like motes    // glowing bits that a fire or a cut cable left in the air
+  stream 7
+  falls -0.004
+  swirls 0.5
+  shape line
+  trail 0.02
+  size 0.002 to 0.004
+  hides 1
+  color 1 0.55 0.2 to 1 0.2 0.04
+  glow 30 to 3
+
+specks leak like steam       // a thin plume from a broken pipe
+  stream 110
+  lives 0.5 to 1.6
+  speed 2 to 4.5
+  hides 0.07

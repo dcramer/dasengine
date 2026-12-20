@@ -18,20 +18,30 @@ fn cube_face(d: vec3f) -> vec4f {
 fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 {
     if (lamp.color.w < 0.0) { return 1.0; }
     let d = at + n * 0.035 - lamp.at.xyz;
-    let face = cube_face(d);
+    // See `Aim` and `Lamps::plan` in lamps.rs.
+    let narrow = lamp.aim.w > 0.0;
+    var face = vec4f(0.0);
+    var side = TILE;
+    if (narrow) {
+        let right = normalize(cross(lamp.aim.xyz, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(lamp.aim.y) > 0.9)));
+        face = vec4f(0.0, vec2f(dot(d, right), dot(d, cross(right, lamp.aim.xyz))) / lamp.aim.w, dot(d, lamp.aim.xyz));
+        side = TILE * 2.0;
+    } else {
+        face = cube_face(d);
+    }
     let depth = face.w;
     if (depth < LAMP_NEAR * 2.0) { return 1.0; }
     let far = lamp.at.w;
     let z = (far - far * LAMP_NEAR / depth) / (far - LAMP_NEAR) - 0.0006 / depth;
-    let tile = lamp.color.w * 6.0 + face.x;
-    let corner = vec2f(tile % TILES, floor(tile / TILES)) * TILE;
-    let middle = (vec2f(face.y, -face.z) / depth * 0.5 + 0.5) * TILE;
+    let slot = vec2f(lamp.color.w % 5.0, floor(lamp.color.w / 5.0)) * vec2f(3.0, 2.0);
+    let corner = (slot + vec2f(face.x % 3.0, floor(face.x / 3.0))) * TILE;
+    let middle = (vec2f(face.y, -face.z) / depth * 0.5 + 0.5) * side;
     // Lamps are not points, so shadows are softer further away from what casts them. A fixed softness is close.
     var lit = 0.0;
     for (var i = 0; i < taps; i++) {
         let around = (f32(i) + noise) * 2.39996323;
         let out = sqrt((f32(i) + 0.5) / f32(taps)) * 2.2;
-        let p = clamp(middle + vec2f(cos(around), sin(around)) * out, vec2f(0.75), vec2f(TILE - 0.75));
+        let p = clamp(middle + vec2f(cos(around), sin(around)) * out, vec2f(0.75), vec2f(side - 0.75));
         lit += textureSampleCompareLevel(lamp_maps, compare, (corner + p) / (TILE * TILES), z);
     }
     return lit / f32(taps);
@@ -67,7 +77,7 @@ fn lamp_at(lamp: Lamp, at: vec3f) -> vec4f {
     let way = to / sqrt(max(far2, 1e-5));
     let part = far2 / (reach * reach);
     let fade = max(1.0 - part * part, 0.0);
-    let cone = smoothstep(lamp.way.w, lamp.way.w + 0.12, dot(-way, lamp.way.xyz));
+    let cone = beam(lamp, dot(-way, lamp.way.xyz));
     // What throws light one way has a mirror behind it, as wide as a hand or a plate. So close by it is no point, and a wall
     // right in front of a torch is not burnt white.
     let wide = select(0.0, 0.25, lamp.way.w > -1.5);

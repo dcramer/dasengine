@@ -259,8 +259,8 @@ fn sees(world: &World, space: &Space, who: Entity, eye: &Spot, at: DVec3, other:
 }
 
 /// Rooms where a side of wardens has a pump.
-fn pumped(world: &World) -> [bool; map::ROOMS.len() + 1] {
-    let mut rooms = [false; map::ROOMS.len() + 1];
+fn pumped(world: &World) -> [bool; map::NUMBERS] {
+    let mut rooms = [false; map::NUMBERS];
     rooms[1] = true;
     for (_, building) in world.view::<&Building>() {
         rooms[building.room as usize] |= building.kind == kinds::PUMP;

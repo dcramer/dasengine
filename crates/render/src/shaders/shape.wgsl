@@ -343,35 +343,46 @@ const CHIPPED = 4;
 const GROUND = 255.0;
 const LEAF = 18;
 const GRASS = 16u;
-const FURTHER = 5.0 / 32.0;
+// The larger sizes of a surface: every 12.8 metres and every 81. Each is turned, or its rows would line up with those of the
+// others and a hillside would look like wallpaper. Whole numbers over 256 have no seam between pieces.
+const FURTHER = vec2f(24.0, 32.0) / 256.0;
+const WIDEST = vec2f(6.0, 2.0) / 256.0;
 
 struct Sides { tint: vec4f, form: vec4f, tilt: vec3f }
 
-fn from_sides(q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, layer: i32) -> Sides {
+fn swung(p: vec2f, by: vec2f) -> vec2f { return vec2f(p.x * by.x - p.y * by.y, p.x * by.y + p.y * by.x); }
+
+// `by` is how large the surface is and how it is turned: 1, 0 is as it was made.
+fn from_sides(q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, layer: i32, by: vec2f) -> Sides {
+    // Slopes in the picture turn back with it.
+    let back = normalize(vec2f(by.x, -by.y));
     var out = Sides(vec4f(0.0), vec4f(0.0), vec3f(0.0));
     if (share.x > 0.0) {
-        out.tint += textureSampleGrad(tints, again, q.zy, layer, dx.zy, dy.zy) * share.x;
-        let f = textureSampleGrad(forms, again, q.zy, layer, dx.zy, dy.zy);
+        out.tint += textureSampleGrad(tints, again, swung(q.zy, by), layer, swung(dx.zy, by), swung(dy.zy, by)) * share.x;
+        let f = textureSampleGrad(forms, again, swung(q.zy, by), layer, swung(dx.zy, by), swung(dy.zy, by));
         out.form += f * share.x;
-        out.tilt += vec3f(0.0, f.y - 0.5, f.x - 0.5) * share.x;
+        let lean = swung(f.xy - 0.5, back);
+        out.tilt += vec3f(0.0, lean.y, lean.x) * share.x;
     }
     if (share.y > 0.0) {
-        out.tint += textureSampleGrad(tints, again, q.xz, layer, dx.xz, dy.xz) * share.y;
-        let f = textureSampleGrad(forms, again, q.xz, layer, dx.xz, dy.xz);
+        out.tint += textureSampleGrad(tints, again, swung(q.xz, by), layer, swung(dx.xz, by), swung(dy.xz, by)) * share.y;
+        let f = textureSampleGrad(forms, again, swung(q.xz, by), layer, swung(dx.xz, by), swung(dy.xz, by));
         out.form += f * share.y;
-        out.tilt += vec3f(f.x - 0.5, 0.0, f.y - 0.5) * share.y;
+        let lean = swung(f.xy - 0.5, back);
+        out.tilt += vec3f(lean.x, 0.0, lean.y) * share.y;
     }
     if (share.z > 0.0) {
-        out.tint += textureSampleGrad(tints, again, q.xy, layer, dx.xy, dy.xy) * share.z;
-        let f = textureSampleGrad(forms, again, q.xy, layer, dx.xy, dy.xy);
+        out.tint += textureSampleGrad(tints, again, swung(q.xy, by), layer, swung(dx.xy, by), swung(dy.xy, by)) * share.z;
+        let f = textureSampleGrad(forms, again, swung(q.xy, by), layer, swung(dx.xy, by), swung(dy.xy, by));
         out.form += f * share.z;
-        out.tilt += vec3f(f.x - 0.5, f.y - 0.5, 0.0) * share.z;
+        let lean = swung(f.xy - 0.5, back);
+        out.tilt += vec3f(lean.x, lean.y, 0.0) * share.z;
     }
     return out;
 }
 
-// Up to four surfaces, each seen at two sizes. What stands higher shows first where they meet, so that sand lies
-// between stones and not over them like fog. Everything here repeats after 64 metres at the most, as pieces do.
+// Up to four surfaces, each seen at three sizes. What stands higher shows first where they meet, so that sand lies
+// between stones and not over them like fog. Everything here repeats after GROUND_REPEATS metres, as pieces do.
 fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface {
     let axis = normalize(p.inside_facing);
     var share = max(pow(abs(axis), vec3f(5.0)) - 0.02, vec3f(0.0));
@@ -380,19 +391,25 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
     // Two metres in a single pixel are only their mean.
     let small = max(length(dx), length(dy));
     let near = 1.0 - smoothstep(0.12, 0.35, small);
-    let wide = 1.0 - smoothstep(0.12, 0.35, small * FURTHER);
-    if (wide <= 0.0) { return out; }
+    // From where many of them are in view at once, a size gives way to the next before anybody can count them.
+    let wide = 1.0 - smoothstep(0.02, 0.12, small * length(FURTHER));
+    let widest = 1.0 - smoothstep(0.05, 0.3, small * length(WIDEST));
+    if (widest <= 0.0) { return out; }
     var close_by: array<Sides, 4>;
     var further: array<Sides, 4>;
+    var land: array<Sides, 4>;
     var high = vec4f(0.0);
     for (var i = 0; i < 4; i++) {
         if (p.mix[i] < 0.01) { continue; }
         let layer = layer_of(i32(p.kinds[i]));
-        // A whole number over 32 has no seam between pieces.
-        further[i] = from_sides(q * FURTHER, dx * FURTHER, dy * FURTHER, share, layer);
-        high[i] = p.mix[i] + further[i].tint.a * 0.35;
+        land[i] = from_sides(q, dx, dy, share, layer, WIDEST);
+        high[i] = p.mix[i] + land[i].tint.a * 0.25;
+        if (wide > 0.0) {
+            further[i] = from_sides(q, dx, dy, share, layer, FURTHER);
+            high[i] += (further[i].tint.a - 0.35) * 0.35 * wide;
+        }
         if (near > 0.0) {
-            close_by[i] = from_sides(q, dx, dy, share, layer);
+            close_by[i] = from_sides(q, dx, dy, share, layer, vec2f(1.0, 0.0));
             high[i] += (close_by[i].tint.a - 0.35) * 0.6 * near * min(p.mix[i] * 4.0, 1.0);
         }
     }
@@ -406,8 +423,8 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
     for (var i = 0; i < 4; i++) {
         if (parts[i] <= 0.0) { continue; }
         let far_tint = mix(vec4f(0.45), further[i].tint, wide);
-        var one = mix(vec3f(1.0), far_tint.rgb * 2.0, 0.65);
-        var bend = further[i].tilt * 0.9 * wide;
+        var one = mix(vec3f(1.0), far_tint.rgb * 2.0, 0.65) * mix(vec3f(1.0), land[i].tint.rgb * 2.0, 0.6 * widest);
+        var bend = further[i].tilt * 0.9 * wide + land[i].tilt * 0.9 * widest;
         var own = (further[i].form.z - 0.5) * 0.5 * wide;
         var hollow = mix(1.0, min(far_tint.a * 2.0, 1.0), 0.4);
         if (near > 0.0) {

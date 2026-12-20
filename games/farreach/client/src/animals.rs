@@ -1,5 +1,6 @@
 //! The animals of Moss.
 
+use das_behaviours::Shown;
 use das_birds::{Downed, Flocks, Sky, Wings, asleep};
 use das_client::{Heard, Loaded, Models, Page, Session};
 use das_entity::Entity;
@@ -10,7 +11,7 @@ use das_math::{DVec3, Random, Vec3};
 use das_movement::Walker;
 use das_place::{Spot, gravity_at};
 use das_render::{Body, Scene};
-use farreach_shared::{FLYERS, Farreach, roosts};
+use farreach_shared::{Creature, FLYERS, Farreach, roosts, shows};
 
 /// Further away than this it is a dot.
 const FAR: f32 = 380.0;
@@ -146,6 +147,49 @@ impl Animals {
                 page.play("hoof", Heard { loud, ..from });
             }
         }
+        self.show_creatures(session, eye, now, seconds, ground, (scene, page));
         self.all.forget(seconds);
+    }
+
+    /// Those that the seed of a world made: the same bodies in other sizes and colours.
+    fn show_creatures(
+        &mut self,
+        session: &Session<Farreach>,
+        eye: &Spot,
+        now: f64,
+        seconds: f32,
+        ground: &dyn Fn(Entity, DVec3, DVec3) -> Option<(DVec3, Vec3)>,
+        (scene, page): (&mut Scene, &mut Page),
+    ) {
+        for (who, creature, at, turn) in session.seen::<Creature>(eye, now) {
+            let Some(spot) = session.shown(who, now).filter(|_| at.length() < FAR) else { continue };
+            let velocity = session.world.get_or_default::<Walker>(who).velocity;
+            let shown = session.world.get_or_default::<Shown>(who).what;
+            let (loaded, frame) = &self.kinds[creature.form.min(1) as usize];
+            // Its feet walk in a world that is smaller or larger by as much, so that they fit the model.
+            let size = creature.size.clamp(0.2, 4.0);
+            let wide = f64::from(size);
+            let small = Spot { at: spot.at * (1.0 / wide), ..spot };
+            let does = Does {
+                velocity: velocity * (1.0 / size),
+                grazes: shown == shows::GRAZES,
+                stalks: shown == shows::STALKS,
+            };
+            let down = |from: DVec3, to: DVec3| {
+                ground(spot.place, from * wide, to * wide).map(|(at, up)| (at * (1.0 / wide), up))
+            };
+            let bones = self.all.show(frame, who, (&small, does), seconds, down);
+            let scale = Vec3::new(size, size, size);
+            let body = Body { id: who.to_bits(), at, turn, scale, tint: creature.color, ..Body::default() };
+            loaded.show(scene, body, bones);
+            let from = Heard::from(eye.turn.inverse().turn(at));
+            if shown == shows::THREATENS && now > self.snarls && at.length() < 60.0 {
+                self.snarls = now + f64::from(self.random.between(1.2, 3.0));
+                page.play("snarl", Heard { pitch: (1.2 / size).clamp(0.6, 1.6), ..from });
+            }
+            for _ in self.all.steps(who).iter().take(1).filter(|_| at.length() < 60.0) {
+                page.play("hoof", Heard { loud: (0.25 + velocity.length() * 0.06) * size.min(1.5), ..from });
+            }
+        }
     }
 }

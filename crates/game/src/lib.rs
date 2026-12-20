@@ -3,6 +3,8 @@
 //! A game has three crates: `shared` (this trait), `server` (everything else that is true) and `client`
 //! (what it looks like). The browser is only ever given `shared` and `client`.
 
+mod lamp;
+
 use das_entity::{Component, Entity, Reader, World};
 use das_math::Vec3;
 use das_net::{Detail, Everywhere, KeptSecret, OwnedBy, get_component, put_component};
@@ -49,12 +51,25 @@ das_entity::component! {
         sky_strength: f32 = 1.0,
         /// How bright the stars are where the sky is dark. 0 for none, as under ground.
         stars: f32 = 1.0,
+        /// How the place spins under the sky: the axis, as long as the degrees it turns in a second. The sun, the stars and
+        /// the globe go round.
+        spin: Vec3 = Vec3::ZERO,
+        /// Towards a world that hangs in the sky, or zero for none. The sun lights it, and goes behind it.
+        globe: Vec3 = Vec3::ZERO,
+        /// Half of the angle that it fills, in degrees.
+        globe_size: f32 = 20.0,
+        globe_color: Vec3 = Vec3::new(0.62, 0.44, 0.30),
+        globe_air: Vec3 = Vec3::new(0.45, 0.62, 1.0),
+        /// From 0 for land and seas to 1 for a giant of gas.
+        globe_bands: f32 = 1.0,
         above: Vec3 = Vec3::new(0.16, 0.32, 0.66),
         horizon: Vec3 = Vec3::new(0.62, 0.72, 0.84),
         ground: Vec3 = Vec3::new(0.20, 0.19, 0.17),
         /// How much of the view the air hides in each metre, and how much more of it hangs low.
         haze: f32 = 0.0015,
         haze_low: f32 = 0.0,
+        /// How much of the haze there is outside of walls and glass. 0 for a station with nothing around it.
+        haze_outside: f32 = 1.0,
         haze_color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
         /// How much real air there is over flat land: 1 as on Earth, 0 for none. The colours of the sky then come from it and
         /// from how high the sun is, from noon over dusk to night, and those above only shine through at night. Round
@@ -79,6 +94,14 @@ das_entity::component! {
         reach: f32 = 10.0,
         /// How far from straight ahead its light goes, in degrees. More than 180 is all around.
         cone: f32 = 360.0,
+        /// From 0 for a lamp that shines steadily to 1 for one that is about to fail.
+        flicker: f32 = 0.0,
+        /// How far it swings to each side, in degrees, like a lamp on a cable.
+        swing: f32 = 0.0,
+        /// Metres of cable, along the way it shines, between its spot and the lamp. The cable is drawn.
+        cable: f32 = 0.0,
+        /// Degrees a second around its own up, like the light on a police car.
+        turns: f32 = 0.0,
     }
 }
 

@@ -54,6 +54,7 @@ cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot h
                                         add a command in quotes to run it first: 'edit new 50 like e27 spread=9'
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets
+cargo das check speed                   only the budgets: how fast everything is. The machine must be quiet
 cargo das check quick                   the same, but only tests of crates that changed and of what uses them, and no budgets
 cargo das review faster_ships            a page where a person judges a change: pictures, proof, and room for an answer.
                                         before: take the pictures before you change anything. said: what they answered
@@ -66,7 +67,20 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let word = |index: usize, otherwise: &'static str| args.get(index).map_or(otherwise, String::as_str);
     let passed = match args.first().map(String::as_str) {
-        Some("check") => check(word(1, "") == "quick"),
+        Some("check") => match word(1, "") {
+            "" => check(false),
+            "quick" => check(true),
+            "speed" => match budgets() {
+                Some(passed) => passed,
+                None => {
+                    println!("NOT DONE: run it again when the machine is quiet");
+                    false
+                }
+            },
+            other => {
+                done(Err(format!("there is no check {other}. There is check, check quick and check speed")))
+            }
+        },
         Some("faults") => {
             report("planted faults", faults::check(&root(), args.get(1).is_some_and(|word| word == "rest")))
         }
@@ -213,7 +227,8 @@ fn check(quick: bool) -> bool {
 /// there is none, say that nothing was measured. That is not the same as passing.
 /// `None` if there was no quiet moment.
 fn budgets() -> Option<bool> {
-    let args = ["test", "--quiet", "--release", "--workspace", "--", "--ignored", "budget"];
+    // One that fails must not hide the others.
+    let args = ["test", "--quiet", "--release", "--workspace", "--no-fail-fast", "--", "--ignored", "budget"];
     // Build first, so that our own compiling does not disturb the measurement.
     let build = ["test", "--quiet", "--release", "--workspace", "--no-run"];
     if !cargo("budgets build", &build, "fix the errors above") {

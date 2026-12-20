@@ -201,6 +201,9 @@ fn glow_up(p: Full) -> @location(0) vec4f {
 @group(1) @binding(7) var<storage, read_write> eye: array<f32, 4>;
 @group(1) @binding(8) var<uniform> look: Look;
 
+// What the eye brings the picture towards. Darker than the middle grey of the curve, or day has no shadows and night no black.
+const AIM = 0.115;
+
 @compute @workgroup_size(1)
 fn get_used(@builtin(global_invocation_id) id: vec3u) {
     let size = vec2i(textureDimensions(picture));
@@ -216,7 +219,7 @@ fn get_used(@builtin(global_invocation_id) id: vec3u) {
     }
     let mean = clamp(exp2(sum / total), look.eye.x, look.eye.y);
     // Only part of the way, so that a dark room still looks dark.
-    let wanted = pow(0.18 / mean, look.eye.w) ;
+    let wanted = pow(AIM / mean, look.eye.w);
     let old = eye[0];
     let pace = 1.0 - exp(-look.eye.z * select(1.2, 3.0, wanted < old));
     eye[0] = select(mix(old, wanted, pace), wanted, old <= 0.0);
@@ -242,6 +245,18 @@ fn scattered(pixel: vec2u, picture_number: u32) -> f32 {
     return f32((n >> 22u) ^ n) / 4294967295.0;
 }
 
+// How bright it is on the screen, as a colour. Each step is about a third of what the eye tells apart.
+fn heat(light: f32) -> vec3f {
+    let level = pow(clamp(light, 0.0, 1.0), 1.0 / 2.2) * 255.0;
+    if (level < 8.0) { return vec3f(0.02, 0.0, 0.05); }
+    if (level < 28.0) { return vec3f(0.02, 0.05, 0.45); }
+    if (level < 70.0) { return vec3f(0.0, 0.30, 0.45); }
+    if (level < 140.0) { return vec3f(0.05, 0.45, 0.08); }
+    if (level < 210.0) { return vec3f(0.75, 0.60, 0.05); }
+    if (level < 240.0) { return vec3f(0.90, 0.25, 0.02); }
+    return vec3f(0.90, 0.01, 0.02);
+}
+
 @fragment
 fn develop(p: Full) -> @location(0) vec4f {
     let step = 1.0 / vec2f(textureDimensions(picture));
@@ -264,7 +279,7 @@ fn develop(p: Full) -> @location(0) vec4f {
         let level = level_of(bright(color));
         let around = textureSampleLevel(levels, smooth_, vec3f(p.uv, level), 0.0).xy;
         let mean = select(level, around.x / around.y, around.y > 1e-4);
-        let steps = (level_of(0.18) - mean) * (LEVEL_HIGH - LEVEL_LOW) * look.light.w;
+        let steps = (level_of(AIM) - mean) * (LEVEL_HIGH - LEVEL_LOW) * look.light.w;
         color *= exp2(clamp(steps, -2.5, 2.0));
     }
     color = max(mix(vec3f(bright(color)), color, look.color.w), vec3f(0.0)) * look.color.rgb;
@@ -274,6 +289,7 @@ fn develop(p: Full) -> @location(0) vec4f {
     let light = sqrt(bright(out));
     out *= mix(look.dark.rgb, vec3f(1.0), smoothstep(0.0, 0.55, light)) * mix(vec3f(1.0), look.light.rgb, smoothstep(0.45, 1.0, light));
     out = mix(out, look.edge.rgb, clamp(look.edge.w * smoothstep(0.1, 0.9, corner), 0.0, 1.0));
+    if (view.ground.w == 1.0) { return vec4f(heat(bright(out)), 1.0); }
     // A little grain also hides steps between close colours.
     // It has no pattern, and is as strong to the eye in the dark as in the light.
     let noise = scattered(vec2u(p.screen.xy), u32(view.numbers.z)) + scattered(vec2u(p.screen.xy), u32(view.numbers.z) + 77u) - 1.0;

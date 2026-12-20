@@ -96,7 +96,7 @@ fn light_faces(@builtin(global_invocation_id) id: vec3u) {
             let way = to / max(far, 1e-3);
             let facing = dot(way, n);
             if (far >= lamp.at.w || facing <= 0.0) { continue; }
-            let cone = smoothstep(lamp.way.w, lamp.way.w + 0.12, dot(-way, lamp.way.xyz));
+            let cone = beam(lamp, dot(-way, lamp.way.xyz));
             if (cone <= 0.0) { continue; }
             // Its own housing is solid too, so stop just before it.
             if (look(origin, way, max(far / CELL - 1.6, 0.0)).solid) { continue; }

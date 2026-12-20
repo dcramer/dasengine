@@ -302,6 +302,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_behaviours"
+version = "0.0.0"
+dependencies = [
+ "das_bonuses",
+ "das_combat",
+ "das_entity",
+ "das_math",
+ "das_movement",
+ "das_paths",
+ "das_physics",
+ "das_place",
+ "das_sight",
+]
+
+[[package]]
 name = "das_birds"
 version = "0.0.0"
 dependencies = [
@@ -894,6 +909,7 @@ checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 name = "farreach_client"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_birds",
  "das_client",
  "das_ears",
@@ -934,6 +950,7 @@ dependencies = [
 name = "farreach_server"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_birds",
  "das_bonuses",
  "das_entity",
@@ -964,6 +981,7 @@ dependencies = [
 name = "farreach_shared"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_birds",
  "das_bonuses",
  "das_entity",
@@ -1999,6 +2017,7 @@ dependencies = [
 name = "rooms_client"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_cameras",
  "das_client",
  "das_ears",
@@ -2021,6 +2040,7 @@ dependencies = [
 name = "rooms_server"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_entity",
  "das_game",
  "das_math",
@@ -2035,6 +2055,7 @@ dependencies = [
 name = "rooms_shared"
 version = "0.0.0"
 dependencies = [
+ "das_behaviours",
  "das_entity",
  "das_game",
  "das_math",

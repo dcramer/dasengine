@@ -30,6 +30,15 @@ pub const FITTINGS: [(&str, Vec3, Vec3); 6] = [
 ];
 
 component! {
+    /// One of the animals that nobody wrote: the seed of its world made its kind. See `fauna.rs` on the server.
+    pub struct Creature: nearby {
+        /// 1 is as large as the model.
+        size: f32 = 1.0,
+        color: Vec3 = Vec3::new(1.0, 1.0, 1.0),
+        /// 0 for the legs of a grazer, 1 for those of a hunter.
+        form: u32 = 0,
+    }
+
     /// One tick's wish.
     pub struct Input {
         right: f32 = 0.0,
@@ -298,6 +307,14 @@ pub fn breeze(weather: &Weather, at: DVec3) -> Vec3 {
     way * (1.5 + 4.0 * weather.cover.max(weather.rain))
 }
 
+/// What the browser shows of a [`Creature`]. The numbers of `das_behaviours::Shown`.
+pub mod shows {
+    pub const GRAZES: u32 = 1;
+    /// Goes low, with its head ahead.
+    pub const STALKS: u32 = 2;
+    pub const THREATENS: u32 = 3;
+}
+
 /// The flyers of Moss: few in a flock, large and slow.
 pub const FLYERS: Birds = Birds {
     seed: 23,
@@ -338,6 +355,8 @@ impl Game for Farreach {
         das_weather::register(world);
         das_fire::register(world);
         das_herds::register(world);
+        das_behaviours::register(world);
+        world.register::<Creature>();
         das_birds::register(world);
         tale::register(world);
         world.register::<Pilot>();

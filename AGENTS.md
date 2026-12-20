@@ -19,6 +19,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Make a folder for a server | `cargo das release <name>` |
 | Test one crate | `cargo test -p das_math` |
 | The same for what you changed and what uses it, without speed | `cargo das check quick` |
+| Only the budgets, on a quiet machine | `cargo das check speed` |
 | Let a person judge a change | `cargo das review <name>`, see `docs/guides/reviews.md` |
 | Test the tests | `cargo das faults` |
 | Small tasks with hidden tests, to try agents | `cargo das tasks`, see `tasks/README.md` |

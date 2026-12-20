@@ -35,7 +35,7 @@ impl Lights {
         let lamps =
             world.view::<(&Lamp, &Spot)>().filter(|(_, (lamp, _))| lamp.strength > 0.0 && lamp.reach > 0.0);
         let one = |(lamp, spot): (&Lamp, &Spot)| One {
-            at: spot.at,
+            at: spot.at + (spot.turn.forward() * lamp.cable).wide(),
             way: spot.turn.forward(),
             strength: lamp.strength,
             reach: lamp.reach,

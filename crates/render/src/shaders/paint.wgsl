@@ -128,6 +128,55 @@ fn cover(@builtin(vertex_index) i: u32) -> Behind {
     return Behind(vec4f(corner, 0.0, 1.0), view.forward.xyz + view.right.xyz * corner.x + view.up.xyz * corner.y);
 }
 
+// Smooth noise from 0 to 1.
+fn cloudy(p: vec3f) -> f32 {
+    let cell = vec3i(floor(p));
+    let f = fract(p);
+    let s = f * f * (3.0 - 2.0 * f);
+    var sum = 0.0;
+    for (var i = 0; i < 8; i++) {
+        let corner = vec3i(i & 1, (i >> 1) & 1, i >> 2);
+        let at = cell + corner + 4096;
+        var seed = mixed(u32(at.x)) ^ mixed(u32(at.y) * 7u) ^ mixed(u32(at.z) * 13u);
+        let near = select(1.0 - s, s, corner == vec3i(1));
+        sum += chance(&seed) * near.x * near.y * near.z;
+    }
+    return sum;
+}
+
+// A world in the sky. The last number is how much it hides what is behind it.
+fn globe_at(direction: vec3f) -> vec4f {
+    let wide = view.globe.w;
+    let along = dot(direction, view.globe.xyz);
+    let inner = along * along - 1.0 + wide * wide;
+    // Its air reaches a little further.
+    let off = sqrt(max(1.0 - along * along, 0.0)) / wide;
+    if (along <= 0.0 || off > 1.12) { return vec4f(0.0); }
+    let sun = view.sun.xyz;
+    let sun_color = view.sun_color.rgb;
+    if (inner <= 0.0) {
+        let side = normalize(direction - view.globe.xyz * along);
+        let thin = exp(-(off - 1.0) * 38.0) * smoothstep(1.12, 1.04, off);
+        return vec4f(view.globe_air.rgb * sun_color * thin * smoothstep(-0.35, 0.6, dot(side, sun)) * 1.3, 0.0);
+    }
+    let n = (direction * (along - sqrt(inner)) - view.globe.xyz) / wide;
+    let back = vec4f(-view.sky_turn.xyz, view.sky_turn.w);
+    let q = turned(back, n);
+    let slow = cloudy(q * vec3f(3.0, 3.0, 3.0) + 7.0);
+    let fine = cloudy(q * 11.0 + slow * 2.0) * 0.55 + cloudy(q * 27.0 + slow * 3.0) * 0.30 + cloudy(q * 63.0) * 0.15;
+    // Bands bend where storms are.
+    let band = cloudy(vec3f(2.0, q.y * 13.0 + (slow - 0.5) * 1.6 + (fine - 0.5) * 0.7, 5.0));
+    let streak = cloudy(vec3f(q.x * 6.0, q.y * 46.0 + fine * 2.0, q.z * 6.0));
+    let gas = mix(0.45, 1.35, band) * mix(0.8, 1.15, streak);
+    let land = mix(0.35, 1.4, smoothstep(0.35, 0.68, fine * 0.6 + slow * 0.4));
+    var color = view.globe_color.rgb * mix(land, gas, view.globe_color.w);
+    color = mix(color, vec3f(bright(color)) * vec3f(1.05, 0.92, 0.8), 0.45 * streak * view.globe_color.w);
+    let day = smoothstep(-0.08, 0.35, dot(n, sun)) * max(dot(n, sun) * 0.8 + 0.2, 0.0);
+    let rim = pow(1.0 - max(dot(n, -direction), 0.0), 3.0);
+    let lit = color * day + view.globe_air.rgb * rim * smoothstep(-0.25, 0.4, dot(n, sun)) * 0.9;
+    return vec4f(lit * sun_color, 1.0);
+}
+
 @fragment
 fn paint_sky(p: Behind) -> Painted {
     let direction = normalize(p.direction);
@@ -138,10 +187,16 @@ fn paint_sky(p: Behind) -> Painted {
     let disc = smoothstep(0.99985, 0.99992, towards) * 40.0 + glare;
     let own = sun_light(vec3f(0.0)) / max(view.sun.w, 1e-3);
     var color = bare_sky(direction) + own * disc * min(view.sun.w, 1.0);
+    var clear = 1.0;
+    if (view.globe.w > 0.0 && !has_air()) {
+        let world = globe_at(direction);
+        color = color * (1.0 - world.a) + world.rgb;
+        clear = 1.0 - world.a;
+    }
     // Stars, where the sky itself is dark.
-    let dark = 1.0 - clamp(bright(color) * 12.0, 0.0, 1.0);
+    let dark = clear * (1.0 - clamp(bright(color) * 12.0, 0.0, 1.0));
     if (dark * view.above.w > 0.0) {
-        let q = direction * 220.0;
+        let q = turned(vec4f(-view.sky_turn.xyz, view.sky_turn.w), direction) * 220.0;
         let cell = floor(q);
         var seed = mixed(u32(i32(cell.x) + 4096)) ^ mixed(u32(i32(cell.y) + 9000) * 7u) ^ mixed(u32(i32(cell.z) + 20000) * 13u);
         let there = vec3f(chance(&seed), chance(&seed), chance(&seed));

@@ -464,12 +464,17 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
             println!("{busy}");
         }
     }
+    let mut shots = vec!["light".to_owned()];
     for shot in said.lines().filter_map(|line| line.strip_prefix("shot ")) {
         let to = reports.join(format!("{name}-{}.png", shot.trim()));
         fs::copy(here.join(format!("{}.png", shot.trim())), &to).map_err(|error| error.to_string())?;
         println!("{}", to.display());
+        shots.push(to.display().to_string());
     }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(reports);
+    if shots.len() > 1 {
+        hear(root, &shots)?;
+    }
     for trace in said.lines().filter_map(|line| line.strip_prefix("watched ")).map(str::trim) {
         let text =
             fs::read_to_string(here.join(format!("{trace}.trace"))).map_err(|error| error.to_string())?;

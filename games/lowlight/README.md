@@ -1,6 +1,6 @@
 # Lowlight
 
-The demo that proves the engine. Two sides fight over a mining station under the ice of a moon.
+The demo that proves the engine. Two sides fight over a station in space that ran into ice.
 
 | | Wardens | Brood |
 |---|---|---|

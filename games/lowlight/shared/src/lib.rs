@@ -100,6 +100,12 @@ component! {
         room: u32 = 0,
         /// A lamp's strength with power.
         bright: f32 = 0.0,
+        /// How much its glass glows with power.
+        glows: f32 = 0.0,
+        /// Runs on a battery, only while there is no power.
+        backup: bool = false,
+        spare_a: u8 = 0,
+        spare_b: u16 = 0,
     }
 
     /// One for each side. Only that side knows it.

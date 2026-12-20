@@ -115,7 +115,9 @@ impl Map {
             let near = all.iter().min_by(|a, b| far(a).total_cmp(&far(b)).then(a.cmp(b)));
             let at = near.map_or(middle, |node| self.point(*node)).wide();
             // A map looks for ceilings up to 100 metres over its box.
-            let open = all.iter().all(|node| self.levels[*node as usize].room > 100.0);
+            // A roof may go on a little under the edge of a higher one.
+            let under = all.iter().filter(|node| self.levels[**node as usize].room <= 100.0).count();
+            let open = under * 20 <= all.len();
             found.push(Patch { at, square_metres: self.square() * all.len() as f32, open });
         }
         found.sort_by(|a, b| b.square_metres.total_cmp(&a.square_metres));

@@ -97,12 +97,7 @@ impl Hangings {
                     mesh
                 }
             };
-            Ok(Hanging {
-                at: at.wide(),
-                turn: Quat::around(Vec3::Y, f32::from(quarters) * FRAC_PI_2),
-                cloth,
-                mesh,
-            })
+            Ok(Hanging { at: at.wide(), turn: Quat::around(Vec3::Y, quarters * FRAC_PI_2), cloth, mesh })
         };
         Ok(Self { all: map::hangings().into_iter().map(one).collect::<Result<_, String>>()? })
     }

@@ -1,22 +1,17 @@
 //! What is true in Rooms.
 
+use das_behaviours::{Around, Behaves, Book, Takes, Word, Words};
 use das_entity::{Entity, World, component};
 use das_game::{Lamp, Shape, Surroundings, material};
 use das_math::{DVec3, Quat, Random, Vec3};
-use das_movement::{Legs, Walker, Wish, walk};
+use das_movement::{Legs, Walker, walk_all};
 use das_physics::{Collider, form, layer};
 use das_place::{Inside, Place, Spot, move_places, offset};
 use das_server::{Account, Rules};
 use rooms_shared::{Guest, Rock, Rooms};
+use std::sync::LazyLock;
 
 component! {
-    /// Wanders about.
-    pub struct Wanderer {
-        turn: f32 = 0.0,
-        ahead: f32 = 1.0,
-        until: u32 = 0,
-    }
-
     /// Goes up and down between two heights, in metres over the ground of the place it is in.
     pub struct Lift {
         low: f32 = 0.0,
@@ -32,6 +27,19 @@ component! {
 pub const FAR: f64 = 1e8;
 /// Radians a second: 30 degrees.
 pub const TURNING: f32 = std::f32::consts::FRAC_PI_6;
+
+/// What `yard.behaviours` can say besides the words of the engine.
+const WORDS: Words = Words {
+    groups: &["player", "anyone"],
+    does: &[Word { name: "glow", takes: &[Takes::Number], says: "shines so brightly" }],
+    ..Words::NONE
+};
+
+/// What the guests and the springboard do.
+pub static BOOK: LazyLock<Book> = LazyLock::new(|| {
+    Book::read(include_str!("../yard.behaviours"), &WORDS)
+        .unwrap_or_else(|problem| panic!("yard.behaviours: {problem}"))
+});
 
 pub struct RoomsRules;
 
@@ -135,12 +143,15 @@ impl Rules for RoomsRules {
         let bulb = Shape { size: Vec3::new(0.4, 0.4, 0.4), rounding: 0.2, glow: 6.0, ..paint(1.0, 0.8, 0.5) };
         world.spawn((Spot { at: DVec3::new(0.0, 3.6, 0.0), place: room, turn: Quat::NONE }, lamp, bulb));
 
-        for i in 0..12 {
+        for i in 0..12_u32 {
             let at = DVec3::new(f64::from(i % 4) * 3.0 - 5.0, 0.0, f64::from(i / 4) * 3.0 - 2.0);
             let color = color(&mut random);
             let bot = someone(world, yard, at, color);
-            world.insert(bot, Wanderer::default());
+            world.insert(bot, Behaves::new("guest", i.into()));
         }
+        let board = Shape { rounding: 0.05, roughness: 0.4, glow: 0.4, ..paint(1.0, 0.55, 0.15) };
+        let board = solid(world, yard, [17.0, 0.05, -5.0], [1.5, 0.1, 1.5], board);
+        world.insert(board, Behaves::new("springboard", 0));
         lift(world, yard, earth);
     }
 
@@ -153,7 +164,7 @@ impl Rules for RoomsRules {
     }
 
     fn tick(world: &mut World, seconds: f32) {
-        wander(world, seconds);
+        behave(world, seconds);
         steer_lifts(world);
         // Last, so that everyone who acted in this tick did so where they saw the lift.
         move_places(world, seconds);
@@ -193,17 +204,17 @@ fn steer_lifts(world: &mut World) {
     }
 }
 
-fn wander(world: &mut World, seconds: f32) {
-    let tick = world.tick;
-    let mut wishes = Vec::new();
-    world.each::<&mut Wanderer>(|who, mut wanderer| {
-        if tick >= wanderer.until {
-            let mut random = Random::for_each_of(77, u64::from(tick), who.to_bits());
-            wanderer.turn = random.between(-0.04, 0.04);
-            wanderer.ahead = if random.chance(0.2) { 0.0 } else { random.between(0.3, 0.8) };
-            wanderer.until = tick + 30 + random.below(120);
+/// Guests and things do what `yard.behaviours` says.
+fn behave(world: &mut World, seconds: f32) {
+    let all: Vec<Entity> = world.view::<&Guest>().map(|(who, _)| who).collect();
+    let players: Vec<Entity> = all.iter().copied().filter(|who| !world.has::<Behaves>(*who)).collect();
+    let around =
+        Around { groups: &[("player", &players), ("anyone", &all)], watch: &players, ..Around::NOBODY };
+    let done = das_behaviours::live(world, &BOOK, &around, seconds);
+    for order in done.orders {
+        if let ("glow", Some(mut shape)) = (order.word, world.get_mut::<Shape>(order.who)) {
+            shape.glow = order.numbers[0];
         }
-        wishes.push((who, Wish { look_left: wanderer.turn, ahead: wanderer.ahead, ..Wish::default() }));
-    });
-    wishes.iter().for_each(|(who, wish)| walk(world, *who, wish, seconds));
+    }
+    walk_all(world, &done.wishes, seconds);
 }

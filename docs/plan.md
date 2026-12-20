@@ -66,7 +66,7 @@ The first two use our samples. The other three are about the engine in general.
 5. **Nothing reports success without checking.** Every edit is read back from the live game first.
 6. **Repeatable from day one.** Fixed steps, seeded random numbers, replays.
 7. **Things that did not change cost nothing.**
-8. **Content is data. Behaviour is code.**
+8. **Content is data. Behaviour can be either.** What there are many kinds of, or what a seed invents, is data: creatures, items, traps, devices (`parts/behaviours`). What holds for the whole game, what must feel instant, and what is one of a kind is code: turns, scores, movement, a boss with rules of its own. A condition or effect that data needs and does not have is a few lines of code with a name.
 9. **Every part has a budget,** for time, memory, download and build. Over budget, it does less, in a planned order.
 10. **Risky choices are measured, not argued.** Each test has a pass mark, and says what we do if it fails.
 
@@ -202,7 +202,7 @@ Each part ends with something you can open and judge. **Main always opens as a p
 | **Many half-finished systems and nothing playable.** The most likely early failure | Main always opens as a playable link. After a week with no visible or measured gain, new work stops until there is one |
 | **An engine without a real game, or bent around one.** This is how several engines failed | Two very different proving games, the "two games" test for every ready-made part, and no unused features |
 | **Hundreds of players and complex machines together.** We found no game that has both | Test the crowd in M0 and machines in M3. If both cannot fit, machines get simpler first |
-| **Slow edits in Rust** | First test. If it fails, more behaviour moves into data |
+| **Slow edits in Rust** | First test. If it fails, more behaviour moves into data, as `parts/behaviours` now allows |
 | **Bounced light indoors** may be too slow | Tested before M2. The fallback stores each lamp group's bounce and scales it live. That handles power cuts, but not broken walls |
 | **All checks pass, but it feels or looks wrong** | Agents never sign off feel or looks |
 | **Rivals.** Unreal 5.9 has an experimental browser version, and Unreal 6 is due in early access at the end of 2027 | Our edge is agents, multiplayer and fast loading, not copying Unreal |

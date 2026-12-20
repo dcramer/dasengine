@@ -79,6 +79,7 @@ pub struct LowlightView {
     figures: figures::Figures,
     hands: hands::Hands,
     effects: das_effects::Effects,
+    leaks: Vec<lowlight_shared::map::Leak>,
     thrown: das_effects::Thrown,
     flashlight: das_effects::Flashlight,
     hangings: hangings::Hangings,
@@ -147,6 +148,7 @@ impl Default for LowlightView {
             figures: figures::Figures::default(),
             hands: hands::Hands::default(),
             effects: das_effects::Effects::default(),
+            leaks: lowlight_shared::map::leaks(),
             thrown: das_effects::Thrown::default(),
             flashlight: das_effects::Flashlight::default(),
             hangings: hangings::Hangings::default(),
@@ -206,10 +208,14 @@ fn photo_from(asked: &str) -> Option<(Vec3, Vec3)> {
 /// What is behind the title: one's own side's first room, by an eye that drifts.
 fn title_eye(side: u32, place: Entity, now: f64) -> Spot {
     let drift = das_math::sin((now % 90.0) as f32 * std::f32::consts::TAU / 90.0);
-    let at = Vec3::new(-33.4 + 1.4 * drift, 1.75 + 0.25 * drift, 36.0 + 1.8 * drift);
-    let to = Vec3::new(-47.0, 2.0, 42.5 - 0.8 * drift);
-    let half = if side == BROOD { Vec3::new(-1.0, 1.0, -1.0) } else { Vec3::new(1.0, 1.0, 1.0) };
-    Spot { at: (at * half).wide(), turn: Quat::facing((to - at) * half, Vec3::Y), place }
+    let (at, to) = if side == BROOD {
+        // The heart, from low between the roots.
+        (Vec3::new(28.4, 1.1 + 0.2 * drift, -35.4 + 1.4 * drift), Vec3::new(37.0, 2.3, -41.8))
+    } else {
+        // The core before the great windows, with the sky going round behind it.
+        (Vec3::new(-25.4 - 0.8 * drift, 2.5 + 0.3 * drift, 34.4 + 1.2 * drift), Vec3::new(-43.0, 3.3, 37.6))
+    };
+    Spot { at: at.wide(), turn: Quat::facing(to - at, Vec3::Y), place }
 }
 
 impl LowlightView {

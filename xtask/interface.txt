@@ -57,6 +57,58 @@ das_asset::skin | fn skin(pictures: &Pictures) -> Vec<Size>
 das_asset::small_turn | fn small_turn(turn: Quat) -> [i16; 4]
 das_asset::tidy | fn tidy(order: &[u32], corners: usize) -> (Vec<u32>, Vec<u32>)
 das_asset::write | fn write(parts: &[Part]) -> Vec<u8>
+das_behaviours::ASKS | const ASKS: &[Word]
+das_behaviours::Arg | enum Arg { Number(f32), Word(String) }
+das_behaviours::Armed | struct Armed { when: u32, next: u32, inside: u32 }
+das_behaviours::Around | struct Around<'a> { pub groups: &'a [(&'a str, &'a [Entity])], pub watch: &'a [Entity], pub hours: f32, pub suits: Suits<'a>, pub answer: &'a (dyn Fn(&World, &Asked) -> Option<Entity> + Sync) }
+das_behaviours::Around::NOBODY | const NOBODY: Self
+das_behaviours::Ask | struct Ask { pub not: bool, pub what: Call }
+das_behaviours::Asked | struct Asked<'a> { pub who: Entity, pub word: &'a str, pub numbers: Vec<f32>, pub names: Vec<&'a str> }
+das_behaviours::Behaves | struct Behaves { seed: u64, kind: u32 }
+das_behaviours::Behaves::new | fn new(kind: &str, seed: u64) -> Self
+das_behaviours::Book | struct Book { }
+das_behaviours::Book::kinds | fn kinds(&self) -> &[Kind]
+das_behaviours::Book::new | fn new(kinds: Vec<Kind>, words: &Words) -> Result<Self, String>
+das_behaviours::Book::read | fn read(text: &str, words: &Words) -> Result<Self, String>
+das_behaviours::Book::text | fn text(&self) -> String
+das_behaviours::Busy | struct Busy { home: DVec3, home_in: Entity, whom: Entity, at: DVec3, to: DVec3, way: Vec3, fast: f32, row: u32, since: u32, until: u32, thought: u32, goes: u32, pace: u32 }
+das_behaviours::Call | struct Call { pub word: String, pub with: Vec<Arg> }
+das_behaviours::Call::new | fn new(word: &str, with: impl IntoIterator<Item = Arg>) -> Self
+das_behaviours::Craving | struct Craving { need: u32, level: f32 }
+das_behaviours::DOES | const DOES: &[Word]
+das_behaviours::Due | struct Due { by: Entity, when: u32, step: u32, tick: u32 }
+das_behaviours::GOES | const GOES: &[Word]
+das_behaviours::Kind | struct Kind { pub name: String, pub like: Option<String>, pub without: Vec<String>, pub sets: Vec<Set>, pub needs: Vec<Need>, pub rows: Vec<Row>, pub whens: Vec<When> }
+das_behaviours::Kind::new | fn new(name: &str) -> Self
+das_behaviours::Kind::set | fn set(mut self, name: &str, low: f32, high: f32) -> Self
+das_behaviours::Live | struct Live { pub wishes: Vec<(Entity, Wish)>, pub orders: Vec<Order> }
+das_behaviours::Memory | struct Memory { who: Entity, at: DVec3, seen: u32, hurt: u32 }
+das_behaviours::Need | struct Need { pub name: String, pub low: f32, pub high: f32 }
+das_behaviours::Order | struct Order { pub who: Entity, pub by: Entity, pub word: &'static str, pub numbers: Vec<f32>, pub names: Vec<String> }
+das_behaviours::Row | struct Row { pub name: String, pub asks: Vec<Ask>, pub does: Call, pub least: Arg, pub meets: Vec<(String, Arg)>, pub shows: Option<String> }
+das_behaviours::Row::lasts | fn lasts(mut self, seconds: f32) -> Self
+das_behaviours::Row::meets | fn meets(mut self, need: &str, seconds: f32) -> Self
+das_behaviours::Row::new | fn new(name: &str, does: Call) -> Self
+das_behaviours::Row::shows | fn shows(mut self, what: &str) -> Self
+das_behaviours::Row::unless | fn unless(mut self, what: Call) -> Self
+das_behaviours::Row::when | fn when(mut self, what: Call) -> Self
+das_behaviours::Set | struct Set { pub name: String, pub low: f32, pub high: f32 }
+das_behaviours::Shown | struct Shown: nearby { what: u32 }
+das_behaviours::Step | enum Step { Do(Call), Wait(Arg), If(Ask) }
+das_behaviours::Suits | type Suits<'a> = &'a (dyn Fn(&World, Entity, DVec3) -> Option<DVec3> + Sync)
+das_behaviours::Takes | enum Takes { Number, Group, Need, Bonus, How, Name }
+das_behaviours::Told | struct Told { by: Entity, event: u32 }
+das_behaviours::When | struct When { pub event: Call, pub steps: Vec<Step>, pub again: Option<Arg> }
+das_behaviours::Word | struct Word { pub name: &'static str, pub takes: &'static [Takes], pub says: &'static str }
+das_behaviours::Words | struct Words { pub groups: &'static [&'static str], pub asks: &'static [Word], pub does: &'static [Word], pub events: &'static [&'static str], pub shows: &'static [(&'static str, u32)], pub bonuses: &'static [(&'static str, u16)] }
+das_behaviours::Words::NONE | const NONE: Self
+das_behaviours::explain | fn explain(world: &mut World, book: &Book, who: Entity, around: &Around, seconds: f32) -> String
+das_behaviours::happen | fn happen(world: &mut World, who: Entity, event: &str, by: Entity)
+das_behaviours::live | fn live(world: &mut World, book: &Book, around: &Around, seconds: f32) -> Live
+das_behaviours::number | fn number(world: &World, book: &Book, who: Entity, name: &str) -> Option<f32>
+das_behaviours::number_of | fn number_of(name: &str) -> u32
+das_behaviours::register | fn register(world: &mut World)
+das_behaviours::warn | fn warn(world: &mut World, who: Entity, by: Entity, at: DVec3)
 das_birds::Bird | struct Bird { pub id: u64, pub at: DVec3, pub turn: Quat, pub stroke: f32, pub effort: f32, pub folded: f32, pub pecks: f32 }
 das_birds::Birds | struct Birds { pub seed: u64, pub square: f32, pub often: f32, pub flock: [u32; 2], pub apart: f32, pub wide: [f32; 2], pub high: [f32; 2], pub fast: f32, pub strokes: f32, pub flies: f32, pub sits: f32, pub far: f32, pub body: f32 }
 das_birds::Birds::START | const START: Self
@@ -298,6 +350,7 @@ das_effects::Bit | struct Bit { pub place: Entity, pub kind: PuffKind, pub at: D
 das_effects::Effects | struct Effects { }
 das_effects::Effects::bleed | fn bleed(&mut self, at: DVec3, way: Vec3, amount: f32, color: Vec3)
 das_effects::Effects::chip | fn chip(&mut self, at: DVec3, way: Vec3, amount: f32)
+das_effects::Effects::drift | fn drift(&mut self, name: &str, amount: f32)
 das_effects::Effects::dust | fn dust(&mut self, at: DVec3, amount: f32)
 das_effects::Effects::earth | fn earth(&mut self, at: DVec3, out: Vec3, radius: f32, color: Vec3)
 das_effects::Effects::explode | fn explode(&mut self, at: DVec3, reach: f32)
@@ -305,6 +358,7 @@ das_effects::Effects::flash | fn flash(&mut self, at: DVec3, color: Vec3, streng
 das_effects::Effects::flicker | fn flicker(seconds: f64) -> f32
 das_effects::Effects::mark | fn mark(&mut self, kind: MarkKind, at: DVec3, way: Vec3, size: f32, color: Vec3, alpha: f32)
 das_effects::Effects::mist | fn mist(&mut self, at: DVec3, way: Vec3)
+das_effects::Effects::pour | fn pour(&mut self, name: &str, id: u64, at: DVec3, way: Vec3, power: f32)
 das_effects::Effects::shell | fn shell(&mut self, at: DVec3, velocity: Vec3, turn: Quat, above: f32, big: bool)
 das_effects::Effects::shot | fn shot(&mut self, muzzle: DVec3, way: Vec3, big: f32)
 das_effects::Effects::show | fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene)
@@ -314,7 +368,7 @@ das_effects::Effects::tracer | fn tracer(&mut self, from: DVec3, to: DVec3, colo
 das_effects::Effects::trail | fn trail(&mut self, at: DVec3, color: Vec3, glow: f32)
 das_effects::Effects::weld | fn weld(&mut self, at: DVec3, way: Vec3)
 das_effects::Effects::within | fn within(&mut self, place: Entity) -> &mut Self
-das_effects::Flashlight | struct Flashlight { pub beam: Beam, pub color: Vec3, pub strength: f32 }
+das_effects::Flashlight | struct Flashlight { pub beam: Beam, pub color: Vec3, pub strength: f32, pub lights: f32 }
 das_effects::Flashlight::show | fn show(&mut self, id: u64, (world, space): (&World, Option<&Space>), eye: &Spot, (at, way): (Vec3, Vec3), seconds: f32, scene: &mut Scene)
 das_effects::Flashlight::show_others | fn show_others(&self, mut all: Vec<(u64, Vec3, Vec3)>, most: usize, scene: &mut Scene)
 das_effects::RED | const RED: Vec3
@@ -584,9 +638,9 @@ das_game::Game::act_all | fn act_all(world: &mut World, acts: &[(Entity, Self::I
 das_game::Game::guess | fn guess(_world: &mut World, _seconds: f32)
 das_game::Game::prepare | fn prepare(_world: &mut World)
 das_game::Game::register | fn register(world: &mut World)
-das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32 }
+das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32, flicker: f32, swing: f32, cable: f32, turns: f32 }
 das_game::Shape | struct Shape: nearby { size: Vec3, middle: Vec3, rounding: f32, color: Vec3, roughness: f32, metal: f32, glow: f32, lines: f32, material: u32, clear: f32 }
-das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
+das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, spin: Vec3, globe: Vec3, globe_size: f32, globe_color: Vec3, globe_air: Vec3, globe_bands: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_outside: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
 das_game::new_world | fn new_world<G: Game>() -> World
 das_game::read_input | fn read_input<I: Component + Copy>(bytes: &[u8]) -> Result<I, String>
 das_game::seconds_per_tick | fn seconds_per_tick<G: Game>() -> f32
@@ -679,6 +733,7 @@ das_ground::fill | fn fill(world: &mut World, place: Entity, at: DVec3, radius: 
 das_ground::layer | mod layer
 das_ground::layer::BEND | const BEND: u16
 das_ground::layer::CAVES | const CAVES: u16
+das_ground::layer::CRAGS | const CRAGS: u16
 das_ground::layer::CRATERS | const CRATERS: u16
 das_ground::layer::FLAT | const FLAT: u16
 das_ground::layer::HILLS | const HILLS: u16
@@ -1379,7 +1434,7 @@ das_plants::Plant::to_bytes | fn to_bytes(&self) -> [u8; Self::BYTES]
 das_plants::Shape | struct Shape { pub points: Vec<Leafy>, pub order: Vec<u32> }
 das_plants::Shape::pack | fn pack(&self) -> Packed
 das_plants::Size | struct Size { pub tall: f32, pub trunk: f32 }
-das_render::Air | struct Air { pub color: Vec3, pub haze: f32, pub low: f32 }
+das_render::Air | struct Air { pub color: Vec3, pub haze: f32, pub low: f32, pub outside: f32 }
 das_render::Atmosphere | struct Atmosphere { pub middle: Vec3, pub radius: f32, pub height: f32, pub high: f32, pub thick: Vec3, pub dust: f32, pub dust_color: Vec3, pub clouds: Option<Clouds> }
 das_render::Atmosphere::earth | fn earth(radius: f32, high: f32) -> Self
 das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub casts: bool, pub clear: f32, pub hidden: bool, pub bones: Range<u32> }
@@ -1400,6 +1455,9 @@ das_render::Detail | enum Detail { Quick, Full }
 das_render::Dry | struct Dry { pub middle: Vec3, pub turn: Quat, pub half: Vec3 }
 das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: DVec3 }
 das_render::GROUND | const GROUND: u8
+das_render::GROUND_REPEATS | const GROUND_REPEATS: f64
+das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3, pub bands: f32 }
+das_render::Globe::lets_by | fn lets_by(&self, sun: Vec3) -> f32
 das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
 das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
 das_render::Gpu::without_screen | async fn without_screen() -> Result<Self, String>
@@ -1410,8 +1468,8 @@ das_render::KeepUp::needs_quick | fn needs_quick(&self) -> bool
 das_render::KeepUp::scale | fn scale(&self) -> f32
 das_render::KeepUp::second | fn second(&mut self, card: f64, room: f64) -> f32
 das_render::KeepUp::second_without_clock | fn second_without_clock(&mut self, gap: f64, work: f64, room: f64) -> f32
-das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool }
-das_render::Look | struct Look { pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32 }
+das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool, pub air: f32, pub lens: f32 }
+das_render::Look | struct Look { pub shows: Shows, pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32 }
 das_render::Look::between | fn between(&self, other: &Self, part: f32) -> Self
 das_render::Look::named | fn named(name: &str) -> Result<Self, String>
 das_render::Look::put_on | fn put_on(&mut self, look: &Self)
@@ -1489,7 +1547,8 @@ das_render::Shape::make | fn make(&self, device: &Device, label: &str) -> Textur
 das_render::Shape::of | fn of(mesh: &Packed) -> Self
 das_render::Shape::to_words | fn to_words(&self) -> Vec<u32>
 das_render::Shape::view | fn view(&self, device: &Device, label: &str) -> TextureView
-das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32 }
+das_render::Shows | enum Shows { Picture, Heat, Lamps, Bounced, Mirrored, Air }
+das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32, pub turn: Quat, pub globe: Option<Globe> }
 das_render::SpeckKind | struct SpeckKind { pub name: String, pub burst: f32, pub stream: f32, pub lives: [f32; 2], pub speed: [f32; 2], pub spread: f32, pub from: f32, pub falls: f32, pub slows: f32, pub wind: f32, pub swirls: f32, pub bounces: Option<f32>, pub shape: SpeckShape, pub size: [f32; 2], pub grows: f32, pub trail: f32, pub color: [Vec3; 2], pub glow: [f32; 2], pub hides: f32 }
 das_render::SpeckKind::read | fn read(text: &str) -> Result<Vec<Arc<Self>>, String>
 das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft }

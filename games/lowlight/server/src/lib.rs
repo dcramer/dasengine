@@ -10,7 +10,7 @@ mod studies;
 
 use das_combat::{Died, Health, Hurt, Side, Weapon};
 use das_entity::{Entity, World, component};
-use das_game::{Lamp, Shape, Surroundings};
+use das_game::{Shape, Surroundings};
 use das_math::{DVec3, Quat, Vec3};
 use das_net::{Everywhere, announce};
 use das_paths::Walkable;
@@ -18,8 +18,8 @@ use das_physics::Collider;
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use lowlight_shared::{
-    BROOD, Building, FAILS_AFTER, Fell, InRoom, Lowlight, Match, Player, Score, Team, View, WARDENS, Well,
-    enemy, kinds, map, overseer_eye, side_of, stage, wells_held,
+    BROOD, Building, FAILS_AFTER, Fell, Lowlight, Match, Player, Score, Team, View, WARDENS, Well, enemy,
+    kinds, map, overseer_eye, side_of, stage, wells_held,
 };
 
 component! {
@@ -100,16 +100,23 @@ impl Rules for LowlightRules {
         };
         // More than on Earth. With 9.81 everybody hangs in the air for a second, which feels like floating.
         let gravity = Vec3::new(0.0, -13.5, 0.0);
-        // Deep under the ice: all light comes from lamps, and the air is damp.
+        // All light comes from lamps and through the windows, and the air is damp.
         let air = Surroundings {
-            stars: 0.0,
-            sun_strength: 0.0,
-            sky_strength: 0.006,
+            // Through the windows one sees that the wheel turns: the sun goes round in six minutes, and once behind the planet.
+            sun: Vec3::new(1.0, 0.20, 0.0),
+            sun_color: Vec3::new(1.0, 0.90, 0.76),
+            sun_strength: 5.0,
+            stars: 1.0,
+            spin: Vec3::new(0.0, 1.0, 0.0),
+            globe: Vec3::new(-0.80, 0.12, 0.62),
+            globe_size: 24.0,
+            sky_strength: 0.010,
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),
             ground: Vec3::new(0.2, 0.25, 0.3),
             haze: 0.006,
             haze_low: 0.009,
+            haze_outside: 0.0,
             haze_color: Vec3::new(0.75, 0.88, 1.0),
             // An eye that gets used to everything makes every room the same grey.
             darkest: 0.05,
@@ -122,21 +129,11 @@ impl Rules for LowlightRules {
         let at = |at: Vec3| Spot { at: at.wide(), place, ..Spot::default() };
         for piece in map::pieces() {
             let collider = Collider { size: piece.size, form: piece.form, ..Collider::default() };
-            world.spawn((at(piece.at), collider, Shape { size: piece.size, ..piece.look }));
+            let turn = Quat::around(Vec3::Y, piece.quarters * std::f32::consts::FRAC_PI_2);
+            world.spawn((Spot { turn, ..at(piece.at) }, collider, Shape { size: piece.size, ..piece.look }));
         }
-        // Lamps in the ceiling shine down.
-        let down = Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2);
         for light in map::lights() {
-            let map::Light { color, bright, reach, room, works, .. } = light;
-            // Narrow and strong, so that there are pools of light with real dark between them.
-            let lamp = Lamp { color, strength: bright, reach, cone: 46.0 };
-            let glass = Shape { size: Vec3::new(1.2, 0.3, 0.08), color, glow: 24.0, ..Shape::default() };
-            if !works {
-                let broken = Shape { color: color * 0.25, glow: 0.0, ..glass };
-                world.spawn((Spot { turn: down, ..at(light.at) }, broken));
-                continue;
-            }
-            world.spawn((Spot { turn: down, ..at(light.at) }, lamp, glass, InRoom { room, bright }));
+            builds::hang_up(world, place, &light);
         }
         for (index, room) in map::ROOMS.iter().enumerate() {
             let [x, z] = room.well;
@@ -221,24 +218,24 @@ pub fn begin(world: &mut World) {
     world.each::<&mut Team>(|_, mut team| {
         *team = Team { side: team.side, ore, ..Team::default() };
     });
-    let [x, z] = map::CORE_AT;
+    let ([x, z], [far_x, far_z]) = (map::CORE_AT, map::HEART_AT);
     let first = [
         (kinds::CORE, WARDENS, [x, z], 0.0),
         (kinds::PUMP, WARDENS, map::ROOMS[0].well, 0.0),
-        (kinds::HEART, BROOD, [-x, -z], 0.0),
+        (kinds::HEART, BROOD, [far_x, far_z], 0.0),
         (kinds::ROOT, BROOD, map::ROOMS[1].well, 0.0),
-        (kinds::WOMB, BROOD, [-x - 6.0, -z + 5.0], 0.0),
-        (kinds::SUPPLY, WARDENS, [x + 6.0, z - 5.0], 0.0),
+        (kinds::WOMB, BROOD, [42.4, -37.0], 0.0),
+        (kinds::SUPPLY, WARDENS, map::SUPPLY_AT, 0.0),
     ];
     for (kind, side, [x, z], turn) in first {
         builds::place(world, kind, side, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, 1.0);
     }
     for (index, room) in map::ROOMS.iter().enumerate() {
-        // The wardens' own room and the two next to it have power from the start.
+        // The wardens' own room, the two next to it and the hub have power from the start.
         let room_number = index as u32 + 1;
-        let done = if matches!(room_number, 1 | 4 | 6) { 1.0 } else { 0.0 };
+        let done = if matches!(room_number, 1 | 3 | 4 | 6) { 1.0 } else { 0.0 };
         let [x, z] = room.power;
-        let turn = if z > 0.0 { 0.0 } else { std::f32::consts::PI };
+        let turn = room.faces * std::f32::consts::FRAC_PI_2;
         builds::place(world, kinds::POWER, WARDENS, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, done);
     }
     builds::light_up(world);

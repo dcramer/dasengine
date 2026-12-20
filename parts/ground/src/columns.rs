@@ -26,6 +26,18 @@ pub struct Stroke3 {
 /// Metres from its edge up to which a stroke counts. Further away it says nothing about how far the ground is.
 pub(crate) const COUNTS: f32 = 2.0;
 
+/// Metres. Only hills larger than this make a hillside that crags stand on.
+const SIDES: f32 = 20.0;
+
+/// Adds how steep one more hill is.
+fn follow(lean: &mut [[f32; LANES]; 3], rise: &[[f32; LANES]; 3], by: f32, share: &[f32; LANES]) {
+    for (lean, rise) in lean.iter_mut().zip(rise) {
+        for lane in 0..LANES {
+            lean[lane] += rise[lane] * by * share[lane];
+        }
+    }
+}
+
 /// How uneven the walls of a hole are, in metres.
 pub(crate) const UNEVEN: f32 = 0.12;
 
@@ -157,6 +169,15 @@ impl Field {
                     (high, low) = (high.max(step.height), low.min(step.height));
                     steps.push((far * 0.5, far * 4.0 / step.reach));
                 }
+                layer::CRAGS => {
+                    (high, low) = (high + height * 1.5, low - height * 1.5);
+                    // The front of a ledge is 3.4 times as steep as the hill, and it winds from side to side as well.
+                    let winds = STEEP * 20.0 * height / step.scale * bent;
+                    for size in [1.0, 0.31] {
+                        let all: f32 = steps.iter().map(|(_, steep)| steep).sum();
+                        steps.push((height * size, all * 3.4 + winds));
+                    }
+                }
                 layer::BEND => bent *= 1.0 + STEEP * 1.5 * height / step.scale,
                 _ => caves = caves.max(step.depth + step.height),
             }
@@ -274,6 +295,20 @@ impl Field {
                 found.tilt[i] = found.normal[i].dot(found.up[i]).max(0.05);
             }
         }
+        #[cfg(not(fault = "a_ledge_is_further_than_it_looks"))]
+        if self.recipe.layers.iter().any(|step| step.kind == layer::CRAGS) {
+            // The front of a ledge is closer to somebody at its foot than the level ground they stand on says.
+            let own = found.tilt.clone();
+            for y in 0..deep {
+                for x in 0..wide {
+                    let rows = y.saturating_sub(1)..(y + 2).min(deep);
+                    let near = rows
+                        .flat_map(|y| (x.saturating_sub(1)..(x + 2).min(wide)).map(move |x| y * wide + x));
+                    let least = near.map(|i| own[i]).fold(1.0, f32::min);
+                    found.tilt[y * wide + x] = least;
+                }
+            }
+        }
         found
     }
 
@@ -333,8 +368,11 @@ impl Field {
         let craters: Vec<Vec<Crater>> =
             self.recipe.layers.iter().map(|step| self.craters(step, origin, points, finest)).collect();
         let mut out = Vec::with_capacity(points.len());
+        let craggy = self.recipe.layers.iter().any(|step| step.kind == layer::CRAGS);
         for group in points.chunks(LANES) {
             let start = Points::new(origin, group);
+            // Metres up for each metre along each axis. Only followed where crags ask for it.
+            let mut lean = [[0.0_f32; LANES]; 3];
             let mut at = start;
             let mut height = [0.0_f32; LANES];
             for (index, step) in self.recipe.layers.iter().enumerate() {
@@ -367,7 +405,14 @@ impl Field {
                         let (mut part, mut scale) = (step.height * 0.7, step.scale);
                         let mut octave = 0;
                         while scale >= finest {
-                            let hill = noise::<false>(&at, 1.0 / f64::from(scale), seed + octave).value;
+                            // Small hills are no hillsides.
+                            let hill = if craggy && scale > SIDES {
+                                let hill = noise::<true>(&at, 1.0 / f64::from(scale), seed + octave);
+                                follow(&mut lean, &hill.rise, part / scale, &share);
+                                hill.value
+                            } else {
+                                noise::<false>(&at, 1.0 / f64::from(scale), seed + octave).value
+                            };
                             for lane in 0..LANES {
                                 height[lane] += hill[lane] * part * share[lane];
                             }
@@ -381,6 +426,16 @@ impl Field {
                         let mut octave = 0;
                         while scale >= finest {
                             let hill = noise::<true>(&at, 1.0 / f64::from(scale), seed + octave);
+                            if craggy && scale > SIDES {
+                                let mut by = [0.0; LANES];
+                                for lane in 0..LANES {
+                                    let ridge =
+                                        if octave == 0 { -1.1 * hill.value[lane].signum() } else { 0.75 };
+                                    let all: f32 = steep.iter().map(|axis| axis[lane] * axis[lane]).sum();
+                                    by[lane] = ridge * share[lane] / (1.0 + all * 0.55);
+                                }
+                                follow(&mut lean, &hill.rise, part / scale, &by);
+                            }
                             for lane in 0..LANES {
                                 let mut all = 0.0;
                                 for axis in 0..3 {
@@ -425,7 +480,70 @@ impl Field {
                     }
                     layer::FLAT => {
                         for lane in 0..LANES {
-                            height[lane] += (step.height - height[lane]) * share[lane];
+                            let over = height[lane] - step.height;
+                            height[lane] -= over * share[lane];
+                            lean.iter_mut().for_each(|axis| axis[lane] *= 1.0 - share[lane]);
+                            if craggy {
+                                // The slope between what was levelled and the land around it.
+                                let off =
+                                    Vec3::new(start.off[0][lane], start.off[1][lane], start.off[2][lane])
+                                        + (origin - self.on_zero(step.at.wide())).narrow();
+                                let far = off.length().max(1e-3);
+                                let part = ((far / step.reach - 0.65) / 0.35).clamp(0.0, 1.0);
+                                let by = over * 6.0 * part * (1.0 - part) / (0.35 * step.reach * far);
+                                for (axis, off) in lean.iter_mut().zip(off.to_array()) {
+                                    axis[lane] += off * by;
+                                }
+                            }
+                        }
+                    }
+                    layer::CRAGS => {
+                        let round = self.grid.radius > 0.0;
+                        let mut on = [0.0_f32; LANES];
+                        for lane in 0..LANES {
+                            let point = Vec3::new(start.off[0][lane], start.off[1][lane], start.off[2][lane]);
+                            let up = if round {
+                                (origin + point.wide()).narrow().direction_or(Vec3::Y)
+                            } else {
+                                Vec3::Y
+                            };
+                            let lean = Vec3::new(lean[0][lane], lean[1][lane], lean[2][lane]);
+                            let steep = (lean - up * lean.dot(up)).length();
+                            #[cfg(fault = "crags_stand_in_meadows")]
+                            let steep = steep + 1.0;
+                            on[lane] = soft(0.28, 0.75, steep) * share[lane];
+                        }
+                        if on.iter().all(|on| *on <= 0.0) {
+                            continue;
+                        }
+                        // Large ledges, and small ones on them.
+                        for (size, seed, rare) in [(1.0, seed, -0.35), (0.31, seed + 3, -0.05)] {
+                            let (tall, wide) = (step.height * size, f64::from(step.scale * size));
+                            // Where the points are too far apart to show a ledge, there would be a pattern instead.
+                            #[cfg(not(fault = "far_crags_are_a_pattern"))]
+                            let seen = 1.0 - soft(tall * 0.28, tall * 0.62, finest * 0.5);
+                            #[cfg(fault = "far_crags_are_a_pattern")]
+                            let seen = 1.0;
+                            if seen <= 0.0 {
+                                continue;
+                            }
+                            let gully = noise::<false>(&at, 1.0 / wide, seed).value;
+                            let split = noise::<false>(&at, 2.7 / wide, seed + 1).value;
+                            let broken = noise::<false>(&at, 0.6 / wide, seed + 2).value;
+                            for lane in 0..LANES {
+                                // Ledges are cut by gullies, end somewhere, and are not all as high.
+                                let cut = 1.0 - (gully[lane].abs() * 2.6).min(1.0);
+                                let shifted = height[lane] / tall
+                                    + broken[lane] * 3.1
+                                    + gully[lane] * 1.3
+                                    + split[lane] * 0.8;
+                                let floor = shifted.floor();
+                                let part = shifted - floor;
+                                let ledge = soft(0.45, 0.9, part) - part;
+                                let there = soft(rare, rare + 0.6, broken[lane] + split[lane] * 0.6);
+                                let rock = ledge * there + split[lane] * 0.3 - cut * cut * 0.55;
+                                height[lane] += rock * tall * on[lane] * seen;
+                            }
                         }
                     }
                     layer::BEND => {

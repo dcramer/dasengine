@@ -3,11 +3,12 @@
 use crate::{settings, station, team};
 use das_combat::{Aim, Arms, Health, Side, Trigger, operate};
 use das_entity::{Entity, World};
-use das_game::Lamp;
+use das_game::{Lamp, Shape};
 use das_math::{DVec3, Quat, Vec3, atan2};
 use das_movement::Walker;
 use das_physics::{Collider, Space, What, form, layer};
 use das_place::Spot;
+use lowlight_shared::map::Fixture;
 use lowlight_shared::{
     BROOD, Building, InRoom, Player, Team, WARDENS, building, enemy, kinds, map, note, side_of,
 };
@@ -120,8 +121,9 @@ pub fn ruin(world: &mut World, entity: Entity) {
 }
 
 /// Which rooms have power, by number.
-pub fn powered(world: &World) -> [bool; map::ROOMS.len() + 1] {
-    let mut rooms = [false; map::ROOMS.len() + 1];
+pub fn powered(world: &World) -> [bool; map::NUMBERS] {
+    let mut rooms = [false; map::NUMBERS];
+    rooms[map::RING as usize] = true;
     for (_, building) in world.view::<&Building>() {
         if building.kind == kinds::POWER && building.done >= 1.0 {
             rooms[building.room as usize] = true;
@@ -130,13 +132,63 @@ pub fn powered(world: &World) -> [bool; map::ROOMS.len() + 1] {
     rooms
 }
 
+/// Puts up a lamp of the station.
+pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
+    let map::Light { color, bright, reach, cone, flicker, swing, works, own, backup, .. } = *light;
+    // The ring always has power.
+    let room = if own { map::RING } else { light.room };
+    let up = if light.way.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
+    let spot = Spot { at: light.at.wide(), turn: Quat::facing(light.way, up), place };
+    let black =
+        Shape { color: Vec3::new(0.05, 0.05, 0.055), roughness: 0.5, rounding: 0.02, ..Shape::default() };
+    let lamp = Lamp { color, strength: bright, reach, cone, flicker, swing, ..Lamp::default() };
+    let (glass, lamp) = match light.fixture {
+        Fixture::Ceiling => (Shape { size: Vec3::new(1.2, 0.3, 0.08), glow: 24.0, ..Shape::default() }, lamp),
+        Fixture::Cable(cable) => {
+            let glass =
+                Shape { size: Vec3::new(0.5, 0.5, 0.05), rounding: 0.024, glow: 20.0, ..Shape::default() };
+            (glass, Lamp { cable, ..lamp })
+        }
+        Fixture::Flood => {
+            let behind = Spot { at: spot.at - (light.way * 0.13).wide(), ..spot };
+            world.spawn((behind, Shape { size: Vec3::new(0.46, 0.36, 0.16), ..black }));
+            (Shape { size: Vec3::new(0.36, 0.26, 0.06), glow: 16.0, ..Shape::default() }, lamp)
+        }
+        Fixture::Beacon => {
+            let below = Spot { at: spot.at - Vec3::new(0.0, 0.17, 0.0).wide(), turn: Quat::NONE, ..spot };
+            world.spawn((below, Shape { size: Vec3::new(0.24, 0.12, 0.24), ..black }));
+            let glass =
+                Shape { size: Vec3::new(0.17, 0.24, 0.17), rounding: 0.08, glow: 7.0, ..Shape::default() };
+            (glass, Lamp { turns: 210.0, ..lamp })
+        }
+        Fixture::Crack => (Shape { size: Vec3::new(0.5, 0.18, 0.04), glow: 14.0, ..Shape::default() }, lamp),
+    };
+    if works {
+        let of = InRoom { room, bright, glows: glass.glow, backup, ..InRoom::default() };
+        world.spawn((spot, lamp, Shape { color, ..glass }, of));
+    } else {
+        world.spawn((spot, Shape { color: color * 0.25, glow: 0.0, ..glass }));
+    }
+}
+
 /// Turns every lamp on or off, as its room has power.
 pub fn light_up(world: &mut World) {
     let powered = powered(world);
-    world.each::<(&mut Lamp, &InRoom)>(|_, (mut lamp, part)| {
-        let bright = part.bright * if powered[part.room as usize] { 1.0 } else { DARK };
+    let part = |of: &InRoom| match (powered[of.room as usize], of.backup) {
+        (true, false) | (false, true) => 1.0,
+        (true, true) => 0.0,
+        (false, false) => DARK,
+    };
+    world.each::<(&mut Lamp, &InRoom)>(|_, (mut lamp, of)| {
+        let bright = of.bright * part(of);
         if lamp.strength != bright {
             lamp.strength = bright;
+        }
+    });
+    world.each::<(&mut Shape, &InRoom)>(|_, (mut glass, of)| {
+        let glow = of.glows * part(of);
+        if glass.glow != glow {
+            glass.glow = glow;
         }
     });
 }

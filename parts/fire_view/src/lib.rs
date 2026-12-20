@@ -112,6 +112,7 @@ pub fn show(
             way: Vec3::Y,
             cone: 7.0,
             shadows: i < 3,
+            ..Light::default()
         });
     }
     burning

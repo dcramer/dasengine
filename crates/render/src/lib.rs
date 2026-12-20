@@ -30,8 +30,8 @@ pub use das_asset::{Level, Packed};
 pub use das_model::{Mesh, MeshPoint, material};
 pub use gpu::Gpu;
 pub use keep_up::KeepUp;
-pub use look::{Look, standard as standard_looks};
-pub use mesh::{GROUND, MeshId};
+pub use look::{Look, Shows, standard as standard_looks};
+pub use mesh::{GROUND, GROUND_REPEATS, MeshId};
 pub use pack::{Card, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
@@ -163,6 +163,12 @@ pub struct Light {
     /// How far from there its light goes, in radians. More than a half turn is all around.
     pub cone: f32,
     pub shadows: bool,
+    /// How much it lights the dust in the air, where 1 is as much as it would. A lamp that an eye looks along needs next
+    /// to none, or its own fog hides what it points at.
+    pub air: f32,
+    /// From 0 for a lamp that is as bright everywhere in its cone, to 1 for the lens of a flashlight: a bright middle, a
+    /// wide and soft light around it, and a faint ring.
+    pub lens: f32,
 }
 
 impl Default for Light {
@@ -176,6 +182,8 @@ impl Default for Light {
             way: -Vec3::Y,
             cone: 7.0,
             shadows: true,
+            air: 1.0,
+            lens: 0.0,
         }
     }
 }
@@ -195,6 +203,35 @@ pub struct Sky {
     pub strength: f32,
     /// How bright the stars are where the sky is dark. 0 for none, as under ground.
     pub stars: f32,
+    /// How the stars and what is on the globe are turned. For a ship or a station that spins.
+    pub turn: Quat,
+    pub globe: Option<Globe>,
+}
+
+/// A world that hangs in the sky, too far away to be a thing in the scene. The sun lights it, and goes behind it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Globe {
+    /// Towards its middle.
+    pub way: Vec3,
+    /// Half of the angle that it fills, in radians.
+    pub size: f32,
+    pub color: Vec3,
+    /// The colour of the air at its edge.
+    pub air: Vec3,
+    /// From 0 for land and seas to 1 for the bands of a giant of gas.
+    pub bands: f32,
+}
+
+impl Globe {
+    /// How much of the sun's light comes past it, from 0 to 1.
+    #[must_use]
+    pub fn lets_by(&self, sun: Vec3) -> f32 {
+        let apart = das_math::acos(self.way.direction_or(Vec3::Y).dot(sun).clamp(-1.0, 1.0));
+        #[cfg(fault = "the_sun_shines_through_worlds")]
+        let apart = apart + 10.0;
+        let part = ((apart - self.size) / 0.02 + 0.5).clamp(0.0, 1.0);
+        part * part * (3.0 - 2.0 * part)
+    }
 }
 
 impl Default for Sky {
@@ -209,6 +246,8 @@ impl Default for Sky {
             ground: Vec3::new(0.20, 0.19, 0.17),
             strength: 1.0,
             stars: 1.0,
+            turn: Quat::NONE,
+            globe: None,
         }
     }
 }
@@ -362,11 +401,13 @@ pub struct Air {
     pub haze: f32,
     /// How much more of it there is near the ground.
     pub low: f32,
+    /// How much of it there is outside of walls and glass. 0 for a station with nothing around it.
+    pub outside: f32,
 }
 
 impl Default for Air {
     fn default() -> Self {
-        Self { color: Vec3::new(1.0, 1.0, 1.0), haze: 0.0015, low: 0.0 }
+        Self { color: Vec3::new(1.0, 1.0, 1.0), haze: 0.0015, low: 0.0, outside: 1.0 }
     }
 }
 

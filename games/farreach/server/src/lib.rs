@@ -3,6 +3,7 @@
 pub mod animals;
 mod crew;
 mod deck;
+pub mod fauna;
 pub mod fires;
 mod keeper;
 mod orders;
@@ -433,6 +434,7 @@ impl Rules for FarreachRules {
         fires::burn(world, seconds);
         das_ground::run_water(world);
         animals::live(world, seconds);
+        fauna::live(world, seconds);
         for Walked { player, wish } in world.hear::<Walked>() {
             shove(world, player, &wish, PERSON, seconds);
         }

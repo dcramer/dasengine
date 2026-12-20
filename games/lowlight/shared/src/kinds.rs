@@ -8,7 +8,7 @@ use das_movement::Legs;
 use std::sync::LazyLock;
 
 /// Half the width of the station, in metres.
-pub const EDGE: f32 = 54.0;
+pub const EDGE: f32 = 60.0;
 
 pub struct Body {
     pub name: &'static str,
@@ -64,7 +64,7 @@ pub const BODIES: [Body; 4] = [
         about: "Small and quick. Runs on walls and leaps",
         side: BROOD,
         cost: 0.0,
-        health: 100.0,
+        health: 95.0,
         armour: 10.0,
         weapons: [BITE, LEAP, 0, 0],
         legs: Legs {

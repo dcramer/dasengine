@@ -97,6 +97,7 @@ fn through_air(color: vec3f, uv: vec2f, far: f32) -> vec3f {
 fn through_near(color: vec3f, uv: vec2f, far: f32) -> vec3f {
     let slice = sqrt(clamp(far / AIR_REACH, 0.0, 1.0));
     let there = textureSampleLevel(air, smooth_, vec3f(uv, slice), 0.0);
+    if (view.ground.w >= SHOWS_LAMPS) { return select(color, there.rgb, view.ground.w == SHOWS_AIR); }
     // More than this is white to any eye, and much more is too large a number for the picture.
     return min(color * there.a + there.rgb, vec3f(1000.0));
 }
@@ -159,7 +160,17 @@ fn follow_mirror(at: vec3f, plain_n: vec3f, way: vec3f, roughness: f32, noise: f
     return vec4f(mix(beyond.rgb, found.rgb, found.a), max(found.a, beyond.a));
 }
 
-fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
+// Only a part of the light, to see where it comes from. See `Shows` in look.rs.
+const SHOWS_LAMPS = 2.0;
+const SHOWS_BOUNCED = 3.0;
+const SHOWS_MIRRORED = 4.0;
+const SHOWS_AIR = 5.0;
+
+fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color_: vec3f, metal_: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
+    let shows = view.ground.w;
+    let grey = shows == SHOWS_LAMPS || shows == SHOWS_BOUNCED;
+    let color = select(color_, vec3f(0.5), grey);
+    let metal = select(metal_, 0.0, grey);
     let far = length(at);
     let v = -at / max(far, 1e-4);
     let mirror = mix(vec3f(0.04), color, metal);
@@ -198,6 +209,8 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
             light += shines * sun_light(at) * reaches;
         }
     }
+    if (shows == SHOWS_LAMPS) { return light; }
+    if (shows == SHOWS_BOUNCED || shows == SHOWS_MIRRORED) { light = vec3f(0.0); }
     // Light from all around.
     let sides = open_with_sides(open, color * (1.0 - metal));
     light += color * (1.0 - metal) * bounced(at, n, 0.35) * sides;
@@ -205,6 +218,8 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color: vec3f, metal: f32, roughness:
         // What falls on the back of a leaf shines through it.
         light += color * thin * bounced(at, -n, 0.35) * sides;
     }
+    if (shows == SHOWS_BOUNCED) { return light; }
+    if (shows == SHOWS_MIRRORED) { light = vec3f(0.0); }
     let nv = max(dot(n, v), 1e-3);
     let way = reflect(-v, select(n, plain_n, coat > 0.0));
     var around = bounced(at, normalize(mix(way, n, roughness * roughness)), 0.35);

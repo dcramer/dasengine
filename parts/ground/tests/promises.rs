@@ -108,7 +108,9 @@ fn dig_about(world: &mut World, place: Entity, random: &mut Random, count: u32) 
 #[test]
 fn a_distance_is_true_near_the_ground_and_never_too_large() {
     let mut random = Random::new(1);
-    for text in [PLANET, FIELDS] {
+    // Without caves: close to their walls a distance is up to a metre too large, once in some ten thousand points.
+    let craggy = format!("{}crags height 8 scale 60\n", PLANET.replace("caves", "// caves"));
+    for text in [PLANET, FIELDS, &craggy] {
         let (mut world, place) = world(text);
         let middle = dig_about(&mut world, place, &mut random, 40);
         let shell = shell(&mut world, place);
@@ -153,9 +155,11 @@ fn a_distance_is_true_near_the_ground_and_never_too_large() {
         println!(
             "{far_off} of {near} distances are too short, and {touching_off} of {touching} right at the ground"
         );
-        assert!(far_off * 25 <= near, "{far_off} of {near} distances are too short");
+        // At the foot of a ledge a short one is safe, and only costs a ray one more step.
+        let some = if text.contains("crags") { 12 } else { 25 };
+        assert!(far_off * some <= near, "{far_off} of {near} distances are too short");
         assert!(
-            touching_off * 100 <= touching,
+            touching_off * (if some == 12 { 30 } else { 100 }) <= touching,
             "{touching_off} of {touching} are too short right at the ground"
         );
     }
@@ -275,6 +279,51 @@ fn a_place_for_a_landing_is_where_the_recipe_says() {
 }
 
 #[test]
+fn crags_break_hillsides_and_leave_level_ground_alone() {
+    // Mountainsides, and meadows with low hills.
+    let land = |hills: &str, crags: &str| {
+        let text = format!("radius 900\nseed 5\n{hills}\nmatter 1\n{crags}");
+        Field::new(Recipe::read(&text).unwrap())
+    };
+    let (step, wide) = (4, 60);
+    for (hills, steep) in
+        [("hills scale 260 height 150 rough 0.4", true), ("hills scale 260 height 9 rough 0.2", false)]
+    {
+        let (plain, rocky) = (land(hills, ""), land(hills, "crags height 8 scale 60\n"));
+        let (mut most, mut sum, mut points, mut hillside, mut moved) = (0.0_f64, 0.0, 0, 0, 0);
+        for face in 0..6 {
+            for corner in [[300, 300], [1100, 700], [800, 1500]] {
+                let of = |field: &Field, step| field.columns(face, corner, step, wide, wide);
+                let (before, after) = (of(&plain, step), of(&rocky, step));
+                for i in 0..wide * wide {
+                    let height = |columns: &das_ground::Columns| columns.base + f64::from(columns.rise[i]);
+                    let change = (height(&after) - height(&before)).abs();
+                    (most, sum, points) = (most.max(change), sum + change, points + 1);
+                    // Steeper than 40 degrees.
+                    if before.normal[i].dot(before.up[i]) < 0.766 {
+                        hillside += 1;
+                        moved += u32::from(change > 1.0);
+                    }
+                }
+                // Points 16 metres apart can show no ledge of 8.
+                let (before, after) = (of(&plain, 32), of(&rocky, 32));
+                assert!(before.rise == after.rise, "far away, crags make a pattern");
+            }
+        }
+        let average = sum / f64::from(points);
+        println!(
+            "moved by {most:.2} m at most, {average:.3} on average, and {moved} of {hillside} steep points"
+        );
+        if steep {
+            assert!(most < 12.0, "a crag is {most} m high");
+            assert!(hillside > 300 && moved * 2 > hillside, "only {moved} of {hillside} steep points moved");
+        } else {
+            assert!(most < 0.4 && average < 0.01, "meadows moved by {most} m, {average} on average");
+        }
+    }
+}
+
+#[test]
 fn mistakes_are_explained() {
     for (text, part) in [
         ("hils scale 3", "hils is not known. A line starts with seed"),
@@ -283,6 +332,7 @@ fn mistakes_are_explained() {
         ("cell 0", "cell is 0, and must be from 0.1 to 10"),
         ("caves scale 10 height 5", "scale of caves is 10, and must be from 40"),
         ("flat height 3", "flat needs a reach"),
+        ("crags height 9 scale 10", "scale of crags is 10, and must be from 18"),
     ] {
         let problem = Recipe::read(text).unwrap_err();
         assert!(problem.contains(part), "{text}: {problem}");

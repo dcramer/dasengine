@@ -130,6 +130,7 @@ fn show_cocoon(kit: &Kit, who: Entity, kind: u32, left: f32, (spot, eye): (&Spot
         way: Vec3::Y,
         cone: 10.0,
         shadows: false,
+        ..Light::default()
     });
 }
 
@@ -194,6 +195,7 @@ impl LowlightView {
             self.figures.fall_on(kit, seconds, &ground, eye.at, scene);
         }
         ears.page.play_music(Some("station"), self.before.heat, now);
+        self.fill_air(eye);
         self.effects.show(world, seconds, eye, scene);
         self.hangings.show(world, seconds, eye.at, scene);
         self.adapt(world, me, seconds, above, scene);
@@ -359,6 +361,7 @@ impl LowlightView {
                     way: Vec3::Y,
                     cone: 10.0,
                     shadows: false,
+                    ..Light::default()
                 });
             }
         }
@@ -569,6 +572,23 @@ impl LowlightView {
         }
     }
 
+    /// Dust and frost around the eye, and what leaks out of pipes.
+    fn fill_air(&mut self, eye: &Spot) {
+        let ice = matches!(map::room_at(eye.at.x as f32, eye.at.z as f32), 2 | 9);
+        if ice {
+            self.effects.drift("frost", 1.0);
+        } else {
+            self.effects.drift("motes", 1.0);
+        }
+        for (number, leak) in self.leaks.iter().enumerate() {
+            let at = leak.at.wide();
+            // Nobody sees them from further away.
+            if at.distance(eye.at) < 32.0 {
+                self.effects.pour(leak.kind, number as u64, at, leak.way, leak.power);
+            }
+        }
+    }
+
     fn show_projectiles(&mut self, session: &Session<Lowlight>, now: f64, eye: &Spot, scene: &mut Scene) {
         let mut all: Vec<(u64, u32, DVec3, Vec3)> = self.thrown.seen().collect();
         for (who, (projectile, _)) in session.world.view::<(&Projectile, &Spot)>() {
@@ -601,6 +621,7 @@ impl LowlightView {
                         way,
                         cone: 10.0,
                         shadows: false,
+                        ..Light::default()
                     });
                 }
                 // Not in the shooter's own face.
@@ -735,6 +756,7 @@ impl LowlightView {
                 way: Vec3::Y,
                 cone: 10.0,
                 shadows: false,
+                ..Light::default()
             });
         }
     }
@@ -770,6 +792,7 @@ impl LowlightView {
             way: -Vec3::Y,
             cone: 1.0,
             shadows: false,
+            ..Light::default()
         });
     }
 
@@ -786,8 +809,11 @@ impl LowlightView {
             look.tint = Vec3::new(1.04, 0.98, 0.90);
         }
         if above {
-            look.darkest *= 0.5;
-            look.corners = 0.15;
+            // A commander has to read the floor between the lamps.
+            look.darkest *= 0.22;
+            look.even = 0.75;
+            look.contrast = 0.95;
+            look.corners = 0.0;
         }
         let weak = health.map_or(0.0, |health| (0.35 - health.now / health.most.max(1.0)).max(0.0) * 1.6);
         look.tint = look.tint * self.bright;

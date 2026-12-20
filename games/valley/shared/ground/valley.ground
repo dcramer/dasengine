@@ -8,6 +8,7 @@ hills scale 900 height 46 rough 0.44
 hills scale 90 height 5 rough 0.5
 mountains scale 1500 height 420 rough 0.50 share 0.42 parts 2600
 flat at 0 3200 0 reach 70 height 9
+crags height 13 scale 110
 river at 150 3200 -260 wide 10 deep 1.6 falls 6
 
 air high 900 thick 0.06 0.14 0.33 dust 0.02

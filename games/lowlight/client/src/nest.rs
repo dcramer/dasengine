@@ -86,7 +86,7 @@ fn beds() -> Vec<Bed> {
             continue;
         }
         let (size, from) = (random.between(0.85, 1.3), random.between(0.0, 0.3));
-        let turn = Quat::around(Vec3::Y, f32::from(dress.quarters) * FRAC_PI_2);
+        let turn = Quat::around(Vec3::Y, dress.quarters * FRAC_PI_2);
         out.push(Bed {
             piece: 3 + random.below(2) as usize,
             at: dress.at,

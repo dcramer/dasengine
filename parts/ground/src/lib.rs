@@ -197,7 +197,11 @@ pub mod layer {
     /// Bends everything after it sideways by up to `height` metres, so that nothing looks like it was made by a rule.
     pub const BEND: u16 = 7;
 
-    pub(crate) const NAMES: [(&str, u16); 7] = [
+    /// Breaks what came before into rocks where it is steep: ledges about `height` metres high, with gullies between them
+    /// about `scale` metres apart. What is level stays as it was.
+    pub const CRAGS: u16 = 8;
+
+    pub(crate) const NAMES: [(&str, u16); 8] = [
         ("hills", HILLS),
         ("mountains", MOUNTAINS),
         ("craters", CRATERS),
@@ -205,6 +209,7 @@ pub mod layer {
         ("caves", CAVES),
         ("flat", FLAT),
         ("bend", BEND),
+        ("crags", CRAGS),
     ];
 }
 
