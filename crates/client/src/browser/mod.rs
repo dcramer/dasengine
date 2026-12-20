@@ -111,6 +111,10 @@ fn scope() -> DedicatedWorkerGlobalScope {
     js_sys::global().unchecked_into()
 }
 
+/// What is done for a picture, in this order.
+const PARTS: [&str; 7] =
+    ["hear the server", "rules", "scene", "wait for the screen", "prepare", "paint", "take new models"];
+
 fn now() -> f64 {
     scope().performance().map_or(0.0, |clock| clock.now() / 1000.0)
 }
@@ -177,6 +181,8 @@ struct Player<V: View> {
     turns: bool,
     frames: Vec<f64>,
     busy: Vec<f64>,
+    /// The slowest picture of this second, and how long each part of it took. See [`PARTS`].
+    slowest: (f64, [f64; PARTS.len()]),
     shown_at: f64,
     /// Seconds from opening the page to its first picture, as the bits of an `f64`. 0 until then.
     first: Arc<AtomicU64>,
@@ -219,6 +225,7 @@ pub fn render_thread<V: View>() {
         turns: false,
         frames: Vec::new(),
         busy: Vec::new(),
+        slowest: Default::default(),
         shown_at: 0.0,
         first: Arc::default(),
         in_full: false,
@@ -334,6 +341,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
     )
     .await?;
     let mut renderer = Renderer::with_detail(gpu, format, width, height, Detail::Quick);
+    renderer.set_clock(now);
     renderer.shape_elsewhere();
     JsFuture::from(begins).await?;
     loading("Joining the world", 0.85);
@@ -581,6 +589,7 @@ impl<V: View> Player<V> {
         let start = now();
         let period = self.pace.picture(start * 1000.0);
         self.hear_server(start);
+        let heard = now();
         if self.session.outdated {
             // Once. The page itself knows whether that has helped before.
             self.session.outdated = false;
@@ -615,8 +624,10 @@ impl<V: View> Player<V> {
         if let Some(inputs) = inputs {
             self.send(&inputs);
         }
+        let ruled = now();
         let scene = scene(&mut self.view, &self.session, start, &mut self.page);
         self.tell_changes();
+        let shown = now();
         let Some(mut scene) = scene else {
             if start - self.started > 5.0 && self.shown_at == 0.0 {
                 self.shown_at = start;
@@ -637,7 +648,10 @@ impl<V: View> Player<V> {
             trace.push(place as f64);
         }
         let Some(screen) = &mut self.screen else { return };
-        match screen.surface.get_current_texture() {
+        let picture = screen.surface.get_current_texture();
+        let waited = now();
+        let mut drawn = [waited; 2];
+        match picture {
             wgpu::CurrentSurfaceTexture::Success(picture)
             | wgpu::CurrentSurfaceTexture::Suboptimal(picture) => {
                 let format = screen.settings.view_formats.first().copied();
@@ -648,6 +662,7 @@ impl<V: View> Player<V> {
                     screen.renderer.skip_hidden(now() % 10.0 < 5.0);
                 }
                 screen.renderer.draw(&scene, &target);
+                drawn = [screen.renderer.prepared_at(), now()];
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);
                 let loading = self.first.load(Relaxed) == 0;
@@ -668,7 +683,12 @@ impl<V: View> Player<V> {
             _ => screen.surface.configure(&screen.renderer.gpu().device, &screen.settings),
         }
         self.frames.push(start);
-        self.busy.push(now() - start);
+        let end = now();
+        if end - start > self.slowest.0 {
+            let ends = [start, heard, ruled, shown, waited, drawn[0], drawn[1], end];
+            self.slowest = (end - start, std::array::from_fn(|part| ends[part + 1] - ends[part]));
+        }
+        self.busy.push(end - start);
         self.tell_how_it_goes(start, scene.items.len());
     }
 
@@ -749,8 +769,12 @@ impl<V: View> Player<V> {
                 format!("{whole}\n  {}", steps.join(", "))
             }
         };
+        let slowest = PARTS.iter().zip(self.slowest.1);
+        let slowest: Vec<_> = slowest.map(|(name, took)| format!("{name} {:.1}", took * 1000.0)).collect();
+        let slowest = slowest.join(", ");
+        self.slowest = Default::default();
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,

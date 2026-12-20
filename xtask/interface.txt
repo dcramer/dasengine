@@ -1518,10 +1518,12 @@ das_render::Renderer::forget | fn forget(&mut self)
 das_render::Renderer::gpu | fn gpu(&self) -> &Gpu
 das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)
 das_render::Renderer::new | fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self
+das_render::Renderer::prepared_at | fn prepared_at(&self) -> f64
 das_render::Renderer::replace_mesh | fn replace_mesh(&mut self, id: MeshId, mesh: &Packed)
 das_render::Renderer::replace_shaped | fn replace_shaped(&mut self, id: MeshId, mesh: &Packed, shape: crate::RayShape)
 das_render::Renderer::resize | fn resize(&mut self, width: u32, height: u32)
 das_render::Renderer::scale | fn scale(&self) -> f32
+das_render::Renderer::set_clock | fn set_clock(&mut self, clock: fn() -> f64)
 das_render::Renderer::set_materials | fn set_materials(&mut self, materials: &layers::Materials)
 das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
 das_render::Renderer::shape | fn shape(&mut self, id: MeshId, version: u32, shape: RayShape)

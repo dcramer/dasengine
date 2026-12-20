@@ -12,6 +12,7 @@ description: Makes something in the engine or a game faster or smaller, or finds
 | One system | Its budget test: `cargo test --release -p <crate> -- --ignored --nocapture budget` |
 | The server with many players | `cargo das look` on the running game. Its first lines say how long a tick takes |
 | Pictures | `cargo das browser …`. It splits the graphics card's time by step |
+| A stutter, one slow picture among quick ones | The second line of the numbers in `cargo das browser …`. It splits the slowest picture of the last second: hear the server, rules, scene, prepare, paint. Take a `shot` in each second of what you suspect, such as walking |
 | The browser's own work | The step `busy 4` in `cargo das browser …`. It names the functions that took the most time, and those that called them |
 | Starting | The line "first picture … s after opening the page" in the console |
 | A download | The sizes that the build and `cargo das import` print |

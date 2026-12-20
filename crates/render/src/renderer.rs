@@ -396,6 +396,8 @@ pub struct Renderer {
     /// Pictures so far, and pictures since the last cut.
     picture: u32,
     since_cut: u32,
+    clock: Option<fn() -> f64>,
+    prepared_at: f64,
     stopwatch: Option<Stopwatch>,
 }
 
@@ -1767,6 +1769,8 @@ impl Renderer {
             triangles: 0,
             picture: 0,
             since_cut: 0,
+            clock: None,
+            prepared_at: 0.0,
             far_sun: None,
             scale: 1.0,
             size,
@@ -2022,6 +2026,17 @@ impl Renderer {
         self.fixed.rays.forget();
     }
 
+    /// Tells it the time in seconds, so that [`Renderer::prepared_at`] can say how long its steps take. It has no clock of
+    /// its own, and no picture depends on this one.
+    pub fn set_clock(&mut self, clock: fn() -> f64) {
+        self.clock = Some(clock);
+    }
+
+    /// When the last picture was worked out, and only had to be handed to the graphics card. 0 without a clock.
+    pub fn prepared_at(&self) -> f64 {
+        self.prepared_at
+    }
+
     /// Draws into `target`, which must have the size and format this renderer was made for.
     pub fn draw(&mut self, scene: &Scene, target: &TextureView) {
         self.picture += 1;
@@ -2041,6 +2056,7 @@ impl Renderer {
         }
         self.take_meshes(scene);
         let plan = self.prepare(scene);
+        self.prepared_at = self.clock.map_or(0.0, |clock| clock());
         self.paint(&plan, target);
     }
 
