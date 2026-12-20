@@ -247,6 +247,50 @@ fn an_overseer_sends_some_of_their_own_and_nobody_else() {
 }
 
 #[test]
+fn whoever_gets_out_of_the_station_comes_back() {
+    let mut world = station(2);
+    (0..60).for_each(|_| step(&mut world));
+    let who = world.view::<(&Player, &Health)>().next().unwrap().0;
+    world.get_mut::<Spot>(who).unwrap().at.x = 400.0;
+    let mut back = None;
+    for tick in 0..60 * 30 {
+        step(&mut world);
+        if world.has::<Health>(who) && world.get::<Spot>(who).is_some_and(|spot| spot.at.length() < 80.0) {
+            back = Some(tick);
+            break;
+        }
+    }
+    assert!(back.is_some(), "still outside after 30 seconds");
+}
+
+#[test]
+fn nobody_is_hurt_after_the_last_blow() {
+    let mut world = station(6);
+    (0..60).for_each(|_| step(&mut world));
+    let lost = |world: &mut World| {
+        let all = |world: &World| {
+            let all = world.view::<(&Player, &Health)>();
+            all.map(|(who, (_, health))| (who, health.now + health.armour)).collect::<Vec<_>>()
+        };
+        let mut lost = 0.0;
+        for _ in 0..600 {
+            let before = all(world);
+            step(world);
+            let now = |who| world.get::<Health>(who).map_or(0.0, |health| health.now + health.armour);
+            lost += before.into_iter().map(|(who, had)| (had - now(who)).max(0.0)).sum::<f32>();
+        }
+        lost
+    };
+    let fought = lost(&mut world);
+    let game = world.only::<Match>().unwrap();
+    let next = world.tick + 5000;
+    let mut now = world.get_mut::<Match>(game).unwrap();
+    (now.stage, now.next_at) = (stage::OVER, next);
+    let after = lost(&mut world);
+    assert!(fought > 100.0 && after == 0.0, "{fought} in the fight and {after} after it");
+}
+
+#[test]
 fn nobody_comes_back_inside_of_the_rock() {
     let mut world = station(4);
     (0..120).for_each(|_| step(&mut world));

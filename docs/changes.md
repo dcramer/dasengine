@@ -20,6 +20,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_ground_view`: ground is finer, wears each surface at three sizes, and has grass up to 70 metres away instead of 46. `das_plants` keeps every leaf a third further out. Pages use more memory: Farreach went from 523 to 644 MB on a bare planet.
 - `das_render::Light`: has `air`, how much a lamp shows in dusty air, `lens`, for the beam of a flashlight, and `size`, so that a ball of fire does not burn a near wall white. Code that writes out every field needs `..Light::default()`.
 - `das_render::Renderer`: `set_clock` and `prepared_at` tell how long its two halves take. The page's numbers now name what the slowest picture spent its time on.
+- `das_client::Corrections`: `felt` counts the guesses that were wrong by more than `FELT`, 5 cm. The page's numbers show it. Below that nobody notices.
 - Pictures are darker by default: the eye aims lower, `even` is 0.12 and `contrast` 1.17. A game that liked it brighter can write its own look.
 - `das_render::Shows` and `das_render::Look`: `shows` is new, for finding out where light comes from. Try `?look=heat`.
 - `das_game::Surroundings`: `spin` turns the sky for a station that spins, and `globe` hangs a world in it. `das_render::Globe` and `das_render::Sky` have the same.

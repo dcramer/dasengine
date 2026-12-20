@@ -751,8 +751,8 @@ impl LowlightView {
                 id: 0,
                 at: eye.turn.turn(Vec3::new(0.0, 0.6, 2.4)),
                 color: Vec3::new(1.0, 0.86, 0.70),
-                strength: 0.9,
-                reach: 18.0,
+                strength: 4.0,
+                reach: 22.0,
                 way: Vec3::Y,
                 cone: 10.0,
                 shadows: false,
@@ -805,6 +805,7 @@ impl LowlightView {
         if side_of(world, me) == BROOD && !above {
             // It sees in the dark, but colours less.
             look.darkest *= 0.35;
+            (look.even, look.contrast) = (0.32, 1.08);
             look.saturation = 0.8;
             look.tint = Vec3::new(1.04, 0.98, 0.90);
         }
@@ -818,10 +819,16 @@ impl LowlightView {
         let weak = health.map_or(0.0, |health| (0.35 - health.now / health.most.max(1.0)).max(0.0) * 1.6);
         look.tint = look.tint * self.bright;
         look.edge = Vec3::new(0.45, 0.02, 0.01);
-        look.edge_amount = (self.before.hurt * 0.75 + weak).min(0.9);
+        look.edge_amount = (self.before.hurt * 0.45 + weak).min(0.8);
         if health.is_none() && !above {
             look.saturation = 1.0 - (self.gone * 0.8).min(0.75);
             look.edge_amount = 0.25;
+        }
+        if self.screen.ended && !self.ending.runs() {
+            // The station goes on, far behind the scores.
+            (look.edge_amount, look.saturation) = (0.0, 0.55);
+            (look.focus, look.soft) = (0.3, 26.0);
+            look.tint = look.tint * 0.9;
         }
         let _ = seconds;
     }

@@ -85,7 +85,7 @@ pub struct Screen {
     /// Who brought us down last, and with what.
     killer: [String; 2],
     match_number: u32,
-    ended: bool,
+    pub ended: bool,
     begun: f32,
     /// What to do next.
     next: crate::next::Next,
@@ -268,6 +268,8 @@ impl LowlightView {
                 "photo"
             } else if self.ending.runs() {
                 "ending"
+            } else if self.screen.ended && self.menu == Menu::None && self.locked {
+                "over"
             } else if self.begun {
                 ""
             } else {
@@ -661,8 +663,8 @@ impl LowlightView {
             let far = call.said.at.distance(eye.at);
             points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), call.phrase.says.clone()]);
         }
-        if !self.begun {
-            // Nothing hides the title.
+        if !self.begun || self.screen.ended {
+            // Nothing hides the title or the end.
             points.clear();
         }
         page.list("pins", points);

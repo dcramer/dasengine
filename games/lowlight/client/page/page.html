@@ -123,6 +123,7 @@
   .menu .sub { font-size: 14px; }
   .ll:has([data-mark="menu"][data-is="photo"]) > * { display: none; }
   .ll:has([data-mark="menu"][data-is="ending"]) > :not(.ended, [data-mark]) { display: none; }
+  .ll:has([data-mark="menu"][data-is="over"]) > :not(.ended, .sheet, .calls, .menu, [data-mark]) { display: none; }
   .ll:has([data-mark="menu"][data-is="title"]) > :is(.only-play, .corner, .top, .kills, .waits, .note, .calls) { display: none; }
   .acts { display: flex; gap: 10px; } .acts .first { background: #22556f; border-color: #6fc7ee; }
 

@@ -28,8 +28,10 @@ fn speck_point(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32) 
     let size = mix(kind.size.x, kind.size.y, speck.pull.w) * mix(1.0, kind.size.z, part);
     // Never thinner than a pixel, or it would flicker. It is fainter instead.
     let pixel = far * length(view.up.xyz) * 2.0 / view.up.w;
-    let shown = max(size, pixel * 0.6);
-    var there = size / shown;
+    // A streak right before the eye stays a thin line. As wide as it is, it would be a glowing beam.
+    let widest = select(1e9, far * STREAK_WIDTH, shape == LINE);
+    let shown = max(min(size, widest), pixel * 0.6);
+    var there = min(size / shown, 1.0);
     var right = normalize(view.right.xyz) * shown;
     var up = normalize(view.up.xyz) * shown;
     let along = speck.way.xyz * kind.size.w * 0.5;
@@ -38,7 +40,7 @@ fn speck_point(@builtin(vertex_index) i: u32, @builtin(instance_index) id: u32) 
         up = along + along / long * shown;
         right = normalize(cross(along, middle) + vec3f(1e-6)) * shown;
     } else {
-        there *= size / shown;
+        there *= min(size / shown, 1.0);
     }
     let at = middle + right * corner.x + up * corner.y;
     let fade = 1.0 - smoothstep(0.65, 1.0, part);

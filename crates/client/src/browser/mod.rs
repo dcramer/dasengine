@@ -774,7 +774,7 @@ impl<V: View> Player<V> {
         let slowest = slowest.join(", ");
         self.slowest = Default::default();
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, {} by more than 5 cm, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,
@@ -785,6 +785,7 @@ impl<V: View> Player<V> {
             self.pipe.name(),
             wrong.wrong,
             wrong.checked,
+            wrong.felt,
             wrong.worst,
             f64::from_bits(self.first.load(Relaxed)),
             core::arch::wasm32::memory_size(0) >> 4,

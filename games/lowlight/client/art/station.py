@@ -366,7 +366,7 @@ with asset("pump", triangles=27000):
 
 wear_size(0.8)
 skeleton("../models/turret.model")
-with asset("turret", triangles=14000):
+with asset("turret", triangles=20000):
     with bone("root"):
         lathe([(0.050, 0.30), (0.070, 0.31), (0.090, 0.36), (0.090, 0.46), (0.075, 0.50), (0.075, 0.84), (0.115, 0.87), (0.165, 0.90), (0.165, 0.955), (0.120, 0.985), (0, 0.985)],
               sides=40, round=0.004, stuff=DARK)
@@ -379,46 +379,111 @@ with asset("turret", triangles=14000):
             limb(knee, foot, 0.028, 0.022, sides=20, stuff=STEEL)
             tube(0.040, 0.085, at=knee, turn=(0, angle, 90), round=0.006, sides=28, stuff=WORN)
             limb(out * 0.080 + Vector((0, 0.70, 0)), knee + Vector((0, 0.030, 0)), 0.013, sides=12, stuff=STEEL)
-            lathe([(0.098, 0.0), (0.100, 0.018), (0.082, 0.034), (0.045, 0.048), (0.036, 0.075), (0, 0.080)], at=(x, 0, z), sides=32, round=0.004, stuff=BAND)
+            lathe([(0.098, 0.0), (0.100, 0.018), (0.082, 0.034), (0.045, 0.048), (0.036, 0.075), (0, 0.080)], at=(x, 0, z), sides=32, round=0.004, stuff=RUBBER)
+            tube(0.047, 0.018, at=(x, 0.052, z), sides=28, round=0.003, stuff=BAND)
+            # A spike beside each foot, driven into the floor.
+            side = out.cross(Vector((0, 1, 0))) * 0.085
+            tube(0.009, 0.130, at=Vector((x, 0.062, z)) + side, sides=14, round=0.001, stuff=STEEL)
+            tube(0.017, 0.012, at=Vector((x, 0.128, z)) + side, sides=14, round=0.002, stuff=WORN)
+            box((0.050, 0.010, 0.110), at=Vector((x, 0.034, z)) + side * 0.55, turn=(0, angle + 90, 0), round=0.003, stuff=WORN)
+        # What drives it hangs on the column.
+        for y in (0.56, 0.80):
+            band(0.079, 0.030, 0.008, at=(0, y, 0), sides=40, stuff=WORN)
+        pack = box((0.150, 0.210, 0.085), at=(0, 0.680, 0.125), round=0.010, steps=3, stuff=BASE)
+        hatch = recess(pack, (0, 0, 1), (0, 0.680, 0.1675), 0.110, 0.160, deep=0.012, stuff=DARK, gap=0.008)
+        bolts([(px, py, 0.165) for px in (-0.036, 0.036) for py in (0.622, 0.738)], (0, 0, 1), on=hatch, size=0.010)
+        box((0.050, 0.012, 0.012), at=(0, 0.760, 0.168), round=0.003, stuff=BLUE)
+        for px in SIDES:
+            pipe([(px * 0.050, 0.575, 0.120), (px * 0.050, 0.500, 0.120), (px * 0.050, 0.440, 0.070)], 0.010, bend=0.03, stuff=STEEL)
         hose([(0.05, 0.86, 0.06), (0.10, 0.70, 0.11), (0.06, 0.50, 0.10), (0.02, 0.40, 0.07)], 0.011, stuff=RUBBER)
     with bone("head"):
         with skin("head"):
-            tube(0.115, 0.06, at=(0, 1.015, 0), sides=40, round=0.006, stuff=WORN)
-            hull = plate([(-0.22, 1.10), (-0.17, 1.045), (0.20, 1.045), (0.255, 1.12), (0.255, 1.27), (0.19, 1.345), (-0.10, 1.345), (-0.215, 1.28)],
-                         0.30, along="X", round=0.022, steps=3, stuff=BASE)
-            cut(hull, box((0.200, 0.125, 0.10), at=(0, 1.225, -0.225), round=0.016))
+            # A fork carries the core, and armour stands off from it all around, so that nothing is a bare box.
+            tube(0.120, 0.05, at=(0, 1.010, 0), sides=40, round=0.006, stuff=WORN)
+            box((0.27, 0.045, 0.17), at=(0, 1.050, 0.02), round=0.012, stuff=DARK)
             for side in SIDES:
-                cut(hull, box((0.03, 0.10, 0.20), at=(side * 0.150, 1.20, 0.095), round=0.010))
-                for i in range(5):
-                    box((0.020, 0.075, 0.010), at=(side * 0.143, 1.20, 0.025 + i * 0.035), turn=(0, side * 28, 0), round=0.002, stuff=WORN)
-                bolts([(side * 0.150, y, z) for y in (1.09, 1.30) for z in (-0.14, 0.20)], (side, 0, 0), on=hull, size=0.010, kind="socket")
+                arm = plate([(-0.075, 1.035), (0.115, 1.035), (0.070, 1.235), (-0.030, 1.235)], 0.030, at=(side * 0.128, 0, 0), along="X", round=0.008, stuff=BASE)
+                lathe([(0, 0), (0.052, 0), (0.052, 0.014), (0.040, 0.020), (0.022, 0.020), (0.018, 0.030), (0, 0.030)], at=(side * 0.140, 1.190, 0.02), turn=(0, 0, -side * 90), sides=32, round=0.002, stuff=STEEL)
+                bolts([(side * 0.143, 1.075, z) for z in (-0.035, 0.075)], (side, 0, 0), on=arm, size=0.012)
+            core = plate([(-0.200, 1.110), (-0.160, 1.075), (0.190, 1.075), (0.225, 1.120), (0.225, 1.250), (0.180, 1.290), (-0.170, 1.290), (-0.200, 1.260)],
+                         0.205, along="X", round=0.012, steps=3, stuff=DARK)
+            for side in SIDES:
+                louvres((side * 0.104, 1.150, 0.150), (side, 0, 0), 0.085, 3, apart=0.026, stuff=WORN)
+                hose([(side * 0.085, 1.110, -0.12), (side * 0.125, 1.085, -0.06), (side * 0.112, 1.095, 0.10), (side * 0.080, 1.120, 0.19)], 0.008, stuff=RUBBER)
+            # The shield: two plates like a prow, each with a lip, and between them the slit that the eye looks through.
+            for side in SIDES:
+                turn = (0, side * -24, 0)
+                outline = [(-0.082, -0.120), (0.052, -0.150), (0.088, -0.105), (0.088, 0.055), (0.050, 0.125), (-0.045, 0.125), (-0.045, 0.100), (-0.030, 0.080), (-0.030, -0.030), (-0.045, -0.050), (-0.082, -0.050)]
+                outline = [(x * side, y) for x, y in outline]
+                slab = plate(outline[::side], 0.020, at=(side * 0.094, 1.205, -0.252), turn=turn, along="Z", round=0.005, steps=3, stuff=BASE)
+                face = lambda x, y: Vector((side * 0.094, 1.205, -0.252)) + turned((side * x, y, -0.010), turn)
+                bolts([face(*at) for at in ((0.066, -0.095), (0.068, 0.045), (0.040, 0.105), (-0.028, 0.110), (-0.062, -0.105))], turned((0, 0, -1), turn), on=slab, size=0.012)
+                groove([face(*at) for at in ((-0.060, -0.075), (0.020, -0.085), (0.070, -0.050))], turned((0, 0, -1), turn), on=slab, wide=0.005, deep=0.004)
+                limb((side * 0.075, 1.135, -0.17), (side * 0.095, 1.130, -0.245), 0.012, sides=14, stuff=STEEL)
+                limb((side * 0.075, 1.270, -0.16), (side * 0.095, 1.285, -0.240), 0.012, sides=14, stuff=STEEL)
+            box((0.030, 0.090, 0.020), at=(0, 1.105, -0.292), round=0.005, stuff=BAND)
             # The eye: a deep lens with a glowing ring.
-            lathe([(0.052, 0), (0.060, 0.004), (0.060, 0.050), (0.046, 0.050), (0.040, 0.012), (0, 0.012)], at=(0, 1.228, -0.180), turn=(-90, 0, 0), sides=40, round=0.002, stuff=DARK)
-            ring(0.049, 0.0065, at=(0, 1.228, -0.230), turn=(90, 0, 0), sides=48, stuff=BLUE)
-            ball((0.080, 0.080, 0.030), at=(0, 1.228, -0.196), stuff=BLUE)
+            lathe([(0.044, 0), (0.054, 0.004), (0.054, 0.060), (0.041, 0.060), (0.036, 0.012), (0, 0.012)], at=(0, 1.228, -0.205), turn=(-90, 0, 0), sides=40, round=0.002, stuff=WORN)
+            ring(0.044, 0.0065, at=(0, 1.228, -0.266), turn=(90, 0, 0), sides=48, stuff=BLUE)
+            ball((0.072, 0.072, 0.030), at=(0, 1.228, -0.226), stuff=BLUE)
+            # The roof is a bent sheet on stilts, with air below it.
+            roof = plate([(-0.225, 1.325), (-0.120, 1.352), (0.110, 1.352), (0.215, 1.300), (0.222, 1.312), (0.114, 1.366), (-0.123, 1.366), (-0.229, 1.338)],
+                         0.225, along="X", round=0.004, steps=2, stuff=BASE)
+            for i in range(4):
+                cut(roof, box((0.120, 0.060, 0.012), at=(-0.030, 1.36, -0.02 + i * 0.030), round=0.005), round=0.002, steps=1)
             for x in SIDES:
-                tube(0.013, 0.035, at=(x * 0.078, 1.256, -0.195), along="Z", round=0.002, sides=20, stuff=SCREEN)
-            box((0.19, 0.045, 0.21), at=(0, 1.362, 0.07), round=0.012, stuff=DARK)
-            for i in range(5):
-                box((0.150, 0.014, 0.018), at=(0, 1.388, 0.0 + i * 0.034), round=0.003, stuff=WORN)
-            tube(0.006, 0.17, at=(0.075, 1.455, 0.155), round=0.001, sides=12, stuff=RUBBER)
-            lathe([(0.012, 1.37), (0.014, 1.38), (0.010, 1.40), (0, 1.40)], at=(0.075, 0, 0.155), sides=16, round=0.001, stuff=WORN)
-            words("T-04", at=(0.151, 1.135, -0.08), facing=(1, 0, 0), on=hull, high=0.032)
-            words("T-04", at=(-0.151, 1.135, -0.08), facing=(-1, 0, 0), on=hull, high=0.032)
+                for z in (-0.105, 0.095):
+                    tube(0.010, 0.075, at=(x * 0.088, 1.318, z), sides=16, round=0.001, stuff=STEEL)
+            bolts([(x * 0.088, 1.366, z) for x in SIDES for z in (-0.105, 0.095)], (0, 1, 0), on=roof, size=0.013)
+            words("T-04", at=(-0.030, 1.366, -0.085), facing=(0, 1, 0), on=roof, high=0.030)
+            # A second eye on top, off the middle.
+            box((0.060, 0.030, 0.070), at=(0.070, 1.380, 0.055), round=0.006, stuff=WORN)
+            pod = box((0.082, 0.070, 0.105), at=(0.070, 1.432, 0.045), round=0.012, steps=3, stuff=DARK)
+            bolts([(0.111, y, z) for y in (1.410, 1.454) for z in (0.010, 0.080)], (1, 0, 0), on=pod, size=0.007, kind="socket")
+            for y, wide in ((1.446, 0.017), (1.414, 0.011)):
+                tube(wide + 0.005, 0.030, at=(0.070, y, -0.012), along="Z", hole=wide, sides=28, round=0.002, stuff=WORN)
+                ball((wide * 2, wide * 2, 0.014), at=(0.070, y, -0.012), stuff=SCREEN)
+            tube(0.005, 0.20, at=(-0.080, 1.460, 0.110), round=0.001, sides=12, stuff=RUBBER)
+            lathe([(0.013, 1.36), (0.015, 1.37), (0.010, 1.41), (0, 1.41)], at=(-0.080, 0, 0.110), sides=16, round=0.001, stuff=WORN)
+            # The drum with the rounds, held by a strap.
+            drum = tube(0.115, 0.170, at=(0, 1.165, 0.325), along="X", sides=48, round=0.010, stuff=OLIVE_PAINT)
+            for x in SIDES:
+                ring(0.108, 0.010, at=(x * 0.082, 1.165, 0.325), turn=(0, 0, 90), sides=48, stuff=WORN)
+                bolts([(x * 0.085, 1.165 + 0.075 * math.cos(math.radians(a)), 0.325 + 0.075 * math.sin(math.radians(a))) for a in range(0, 360, 60)], (x, 0, 0), on=drum, size=0.012)
+                tube(0.026, 0.020, at=(x * 0.090, 1.165, 0.325), along="X", sides=24, round=0.004, stuff=STEEL)
+            band(0.1175, 0.030, 0.005, at=(0, 1.165, 0.325), turn=(0, 0, 90), sides=48, stuff=BAND)
+            box((0.044, 0.030, 0.030), at=(0, 1.287, 0.325), round=0.005, stuff=STEEL)
+            box((0.110, 0.040, 0.050), at=(0, 1.100, 0.225), round=0.008, stuff=WORN)
         with skin("guns"):
             for side in SIDES:
                 x = side * 0.232
-                pod = plate([(-0.17, 1.09), (0.13, 1.09), (0.16, 1.13), (0.16, 1.24), (0.12, 1.285), (-0.13, 1.285), (-0.17, 1.25)], 0.115, at=(x, 0, 0), along="X", round=0.014, steps=3, stuff=DARK)
-                tube(0.045, 0.10, at=(side * 0.165, 1.19, 0.0), along="X", round=0.005, stuff=WORN)
-                bolts([(side * 0.2895, y, z) for y, z in ((1.12, -0.13), (1.255, -0.10), (1.12, 0.12), (1.25, 0.10))], (side, 0, 0), on=pod, size=0.009, kind="socket")
-                box((0.008, 0.045, 0.16), at=(side * 0.291, 1.185, 0.0), round=0.003, stuff=BAND)
-                tube(0.021, 0.40, at=(x, 1.18, -0.33), along="Z", hole=0.011, sides=32, round=0.002, stuff=STEEL)
-                shroud = tube(0.034, 0.20, at=(x, 1.18, -0.26), along="Z", hole=0.024, sides=32, round=0.003, stuff=WORN)
-                for i in range(4):
-                    for turn in (0, 60, 120):
-                        cut(shroud, box((0.10, 0.012, 0.024), at=(x, 1.18, -0.195 - i * 0.042), turn=(0, 0, turn + 30 * (i % 2)), round=0.004), round=0.001, steps=1)
-                brake = tube(0.031, 0.075, at=(x, 1.18, -0.545), along="Z", hole=0.014, sides=32, round=0.003, stuff=DARK)
+                # The works of the gun lie open between two plates.
+                box((0.062, 0.095, 0.300), at=(x, 1.180, 0.000), round=0.008, stuff=DARK)
+                box((0.040, 0.030, 0.210), at=(x, 1.240, 0.020), round=0.006, stuff=WORN)
+                tube(0.013, 0.180, at=(x, 1.262, -0.030), along="Z", round=0.002, sides=20, stuff=STEEL)
+                tube(0.042, 0.130, at=(side * 0.180, 1.190, 0.020), along="X", round=0.005, stuff=WORN)
+                guard = plate([(-0.175, 1.120), (-0.120, 1.085), (0.105, 1.085), (0.165, 1.140), (0.165, 1.205), (0.095, 1.270), (-0.100, 1.270), (-0.175, 1.225)],
+                              0.014, at=(side * 0.284, 0, 0), along="X", round=0.004, steps=3, stuff=BASE)
+                cut(guard, box((0.05, 0.020, 0.105), at=(side * 0.284, 1.212, 0.030), round=0.008), round=0.002, steps=1)
+                bolts([(side * 0.291, y, z) for y, z in ((1.115, -0.115), (1.245, -0.095), (1.112, 0.095), (1.240, 0.088))], (side, 0, 0), on=guard, size=0.012)
+                box((0.004, 0.030, 0.110), at=(side * 0.2925, 1.150, -0.045), round=0.001, stuff=BAND)
+                for y, z in ((1.115, -0.115), (1.245, -0.095), (1.112, 0.095), (1.240, 0.088)):
+                    tube(0.008, 0.030, at=(side * 0.268, y, z), along="X", sides=12, round=0.001, stuff=STEEL)
+                tube(0.020, 0.420, at=(x, 1.18, -0.350), along="Z", hole=0.011, sides=32, round=0.002, stuff=STEEL)
+                for i in range(9):
+                    tube(0.036 - i * 0.0008, 0.0075, at=(x, 1.18, -0.180 - i * 0.021), along="Z", hole=0.018, sides=32, round=0.0015, steps=1, stuff=WORN)
+                tube(0.0075, 0.230, at=(x, 1.222, -0.265), along="Z", sides=16, round=0.001, stuff=STEEL)
+                box((0.020, 0.058, 0.018), at=(x, 1.204, -0.385), round=0.004, stuff=DARK)
+                brake = tube(0.031, 0.080, at=(x, 1.18, -0.550), along="Z", hole=0.014, sides=32, round=0.004, stuff=DARK)
                 for i in range(2):
-                    cut(brake, box((0.10, 0.014, 0.014), at=(x, 1.18, -0.530 - i * 0.028), round=0.003), round=0.001, steps=1)
-                # The belt that feeds it.
-                hose([(side * 0.12, 1.06, 0.17), (side * 0.20, 1.01, 0.14), (side * 0.235, 1.05, 0.08), (side * 0.232, 1.10, 0.05)], 0.018, stuff=BRASS)
+                    cut(brake, box((0.10, 0.014, 0.014), at=(x, 1.18, -0.535 - i * 0.030), round=0.003), round=0.001, steps=1)
+                # The belt from the drum: rounds side by side in a chute.
+                path = [Vector(at) for at in ((side * 0.095, 1.120, 0.270), (side * 0.150, 1.075, 0.235), (side * 0.205, 1.080, 0.185), (side * 0.230, 1.115, 0.140))]
+                hose(path, 0.012, stuff=RUBBER)
+                for i in range(12):
+                    t = i / 11 * 3
+                    k = min(int(t), 2)
+                    at = path[k].lerp(path[k + 1], t - k)
+                    along = (path[k + 1] - path[k]).normalized()
+                    across = along.cross(Vector((0, 1, 0))).normalized() * 0.034
+                    limb(at - across, at + across, 0.0068, 0.0040, sides=10, stuff=BRASS)

@@ -171,6 +171,7 @@ impl Rules for LowlightRules {
         das_combat::resolve(world, seconds);
         judge(world);
         fail(world);
+        lose(world);
         das_combat::apply(world);
         for died in world.hear::<Died>() {
             fall(world, &died);
@@ -304,6 +305,24 @@ fn fail(world: &mut World) {
         .collect();
     homes.into_iter().for_each(|hurt| world.tell(hurt));
 }
+
+/// Nobody should ever get out of the station. Whoever does must not drift away for ever: they die, and come back.
+fn lose(world: &mut World) {
+    let lost: Vec<Hurt> = world
+        .view::<(&Player, &Spot, &Health)>()
+        .filter(|(_, (_, spot, _))| spot.at.length() > LOST)
+        .map(|(who, (.., health))| Hurt {
+            who,
+            by: Entity::NONE,
+            weapon: 0,
+            amount: health.now + health.armour + 1.0,
+        })
+        .collect();
+    lost.into_iter().for_each(|hurt| world.tell(hurt));
+}
+
+/// Metres from the middle of the station. The hull ends long before.
+const LOST: f64 = 150.0;
 
 /// Somebody or something has no health left.
 fn fall(world: &mut World, died: &Died) {

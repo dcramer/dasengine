@@ -7,6 +7,7 @@ use das_net::announce_to;
 use lowlight_shared::{
     BROOD, Building, Match, Note, Player, Team, WARDENS, note,
     order::STUDY,
+    stage,
     studies::{self, Gives},
 };
 
@@ -37,8 +38,11 @@ fn can_study(world: &World, side: u32) -> bool {
     })
 }
 
-/// The part of the damage that somebody does.
+/// The part of the damage that somebody does. After the last blow nobody does any: everybody reads how it went.
 pub fn harm(world: &World, by: Entity) -> f32 {
+    if world.view::<&Match>().any(|(_, game)| game.stage == stage::OVER) {
+        return 0.0;
+    }
     let Some((_, team)) = team(world, side_of(world, by)) else { return 1.0 };
     1.0 + team.sum(|gives| if let Gives::Damage(part) = gives { Some(part) } else { None })
 }

@@ -15,9 +15,14 @@ const SMOOTH_OVER: f32 = 0.1;
 /// Larger errors are shown at once, because sliding that far looks worse.
 const JUMP: f32 = 3.0;
 
+/// Metres. Less than this is smoothed away before anybody sees it.
+pub const FELT: f32 = 0.05;
+
 /// How often the guess at our own movement was wrong.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Corrections {
+    /// Those that were wrong by more than [`FELT`], which a player may feel.
+    pub felt: u32,
     pub checked: u32,
     /// Off by more than a millimetre.
     pub wrong: u32,
@@ -276,6 +281,7 @@ impl<G: Game> Session<G> {
         let size = guess.at.distance(now.at) as f32;
         if mine && (crossed || size > 0.001) {
             self.corrections.wrong += 1;
+            self.corrections.felt += u32::from(crossed || size > FELT);
             self.corrections.worst = self.corrections.worst.max(size);
         }
         let slip = Slip { at: old.at - now.at, turn: (old.turn * now.turn.inverse()).normalized() };

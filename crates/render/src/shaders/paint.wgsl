@@ -230,6 +230,9 @@ struct PuffPoint {
     @location(3) around: vec3f,
 }
 
+// Half the width of a spark or a bullet's streak, for each metre to it. It is about two pixels.
+const STREAK_WIDTH = 0.004;
+
 @vertex
 fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32) -> PuffPoint {
     let puff = puffs[which];
@@ -240,10 +243,12 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
     var right = normalize(view.right.xyz);
     var up = normalize(view.up.xyz);
     var middle = puff.at.xyz;
+    var size = puff.at.w;
     if (kind == SPARK) {
+        size = min(size, max(dot(middle, view.forward.xyz), 0.06) * STREAK_WIDTH);
         let along = puff.way.xyz;
         let long = max(length(along), 1e-4);
-        up = along * 0.5 / puff.at.w + along / long;
+        up = along * 0.5 / size + along / long;
         right = normalize(cross(along, middle) + vec3f(1e-6));
     }
     if (kind == FLAME) {
@@ -253,7 +258,7 @@ fn puff_point(@builtin(vertex_index) i: u32, @builtin(instance_index) which: u32
     let c = cos(puff.way.w);
     let s = sin(puff.way.w);
     let q = select(vec2f(corner.x * c - corner.y * s, corner.x * s + corner.y * c), corner, kind == SPARK || kind == FLAME);
-    let at = middle + (right * q.x + up * q.y) * puff.at.w;
+    let at = middle + (right * q.x + up * q.y) * size;
     var around = vec3f(0.0);
     if (kind == SMOKE) {
         around = bounced(middle, vec3f(0.0, 1.0, 0.0), 0.0) * 0.5 + bounced(middle, vec3f(0.0, -1.0, 0.0), 0.0) * 0.5;

@@ -1273,8 +1273,8 @@ pub fn lights() -> Vec<Light> {
         flood(5, (40.4, 8.4, 3.9), (46.0, 3.0, 0.0), SODIUM, 260.0, 26.0),
         flood(5, (53.6, -8.0, 0.4), (47.0, -9.0, 2.6), BLUE, 120.0, 44.0),
         // Workshop: lamps over the benches, and something that still sparks.
-        hangs(6, 20.0, 96.0, 5.0, 1.7, 70.0, 4.0),
-        hangs(6, 25.0, 99.0, 5.0, 1.7, 70.0, 7.0),
+        Light { own: true, ..hangs(6, 20.0, 96.0, 5.0, 1.7, 170.0, 4.0) },
+        hangs(6, 25.0, 99.0, 5.0, 1.7, 170.0, 7.0),
         Light { own: true, ..over(6, 23.0, 87.0, 5.0, WHITE, 180.0, 27.0) },
         Light { flicker: 1.0, ..flood(6, (28.0, 79.0, 2.4), (24.0, 84.0, 0.4), ARC, 190.0, 52.0) },
         over(6, 26.4, 110.0, 5.0, SODIUM, 170.0, 30.0),
@@ -1288,8 +1288,8 @@ pub fn lights() -> Vec<Light> {
         Light { own: true, ..over(7, 17.0, 272.0, 5.4, SODIUM, 300.0, 28.0) },
         Light { flicker: 0.6, ..over(7, 24.0, 272.0, 5.4, SODIUM, 260.0, 26.0) },
         // Crew deck: lamps as at home, and one that is about to fail.
-        hangs(8, 22.0, 236.0, 4.4, 1.2, 60.0, 2.0),
-        hangs(8, 22.6, 213.0, 4.4, 1.2, 55.0, 0.0),
+        Light { own: true, ..hangs(8, 22.0, 236.0, 4.4, 1.2, 110.0, 2.0) },
+        Light { own: true, ..hangs(8, 22.6, 213.0, 4.4, 1.2, 110.0, 0.0) },
         Light { own: true, flicker: 0.9, ..over(8, 21.0, 227.0, 4.4, WHITE, 110.0, 34.0) },
         flood(8, (27.8, 229.0, 3.4), (20.0, 230.0, 0.0), BLUE, 260.0, 24.0),
         // Ice cave: shafts like pillars, and blue below.
