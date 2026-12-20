@@ -58,7 +58,6 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 - Reflections that follow rays were only measured on an RTX 3080 Ti: 5 to 6 ms for all surfaces in Lowlight's hall. Not tried on a weaker card.
 - Light bounces off copies such as trees as if they were rough boxes in one mean colour.
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
-- One picture takes about 0.1 s some 5 seconds after the start of Lowlight, and one about 40 ms when its menu closes for the first time.
 - For about a second after somebody lands far away, a thin gap can show between two pieces of land.
 - Imported models have room for 188 skins of 1024 by 1024 at a time. When a pack is made, skins that are finer than its `pixels=` share one among four. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
 - Puddles jump at the few places on a planet where the axes under them change.

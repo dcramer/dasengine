@@ -401,6 +401,8 @@ Words, bars and menus are HTML and CSS in `client/page/page.html`. You write no 
 
 Call `page.free_mouse(true)` while a menu is open.
 
+Chrome needs about 0.1 s to draw a large display for the first time, and the game hangs meanwhile. Let that happen behind your title screen: give the display `opacity: 0.004` there instead of `display: none`. Lowlight's `page.html` does it. To find such hangs: `cargo das browser NAME try '' '' 'wait 7; watch; do play; wait 3; watched a'`
+
 Until the first picture, the engine shows a loading screen with the name of the game. To give it your own look, write CSS for `.das-loading`, its `h1`, its `.bar` and its `p`. The full shaders come some seconds after the first picture, so mirrors show less until then.
 
 ## Is it fast enough?
