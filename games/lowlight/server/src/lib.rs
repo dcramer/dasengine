@@ -112,7 +112,7 @@ impl Rules for LowlightRules {
             haze_low: 0.009,
             haze_color: Vec3::new(0.75, 0.88, 1.0),
             // An eye that gets used to everything makes every room the same grey.
-            darkest: 0.03,
+            darkest: 0.05,
             brightest: 1.5,
             adapts: 0.5,
             ..Surroundings::default()

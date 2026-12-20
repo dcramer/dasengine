@@ -795,7 +795,12 @@ pub fn lights() -> Vec<Light> {
                         3 => Vec3::new(1.0, 0.86, 0.66),
                         _ => Vec3::new(0.92, 0.96, 1.0),
                     },
-                    bright: if hall { 120.0 + high * 26.0 } else { 80.0 },
+                    // Pale floors throw back more of it.
+                    bright: match (hall, room) {
+                        (true, 1 | 2 | 9) => 180.0,
+                        (true, _) => 120.0 + high * 26.0,
+                        _ => 80.0,
+                    },
                     reach: if hall { 12.0 + high } else { 11.0 },
                     room,
                     works: still_works(room, i, j, hall),
