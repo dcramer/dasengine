@@ -283,10 +283,46 @@ das_combat::register | fn register(world: &mut World)
 das_combat::remember | fn remember(world: &mut World)
 das_combat::resolve | fn resolve(world: &mut World, seconds: f32)
 das_combat::weapon | fn weapon(world: &World, number: u32) -> Option<Weapon>
+das_dark::BEAM | const BEAM: Beam
+das_dark::Beam | struct Beam { pub reach: f32, pub cone: f32 }
+das_dark::Beam::shows | fn shows(&self, from: DVec3, way: Vec3, at: DVec3) -> bool
+das_dark::DARK | const DARK: f32
+das_dark::Lights | struct Lights(Vec<One>)
+das_dark::Lights::at | fn at(&self, at: DVec3) -> f32
+das_dark::Lights::of | fn of(world: &World) -> Self
 das_ears::Ears | struct Ears { }
 das_ears::Ears::heard | fn heard(&self, world: &World, space: Option<&Space>, eye: &Spot, at: DVec3, loud: f32, what: What) -> Heard
 das_ears::Ears::listen | fn listen(&mut self, world: &World, space: &Space, eye: &Spot, now: f64, what: What) -> Room
 das_ears::Ears::steady | fn steady(&mut self, world: &World, space: Option<&Space>, eye: &Spot, (id, at): (u32, DVec3), loud: f32, what: What) -> Heard
+das_effects::Bit | struct Bit { pub place: Entity, pub kind: PuffKind, pub at: DVec3, pub velocity: Vec3, pub size: f32, pub grows: f32, pub color: Vec3, pub alpha: f32, pub glow: f32, pub life: f32, pub falls: f32, pub drag: f32, pub streak: f32, pub age: f32, pub seed: f32 }
+das_effects::Effects | struct Effects { }
+das_effects::Effects::bleed | fn bleed(&mut self, at: DVec3, way: Vec3, amount: f32, color: Vec3)
+das_effects::Effects::chip | fn chip(&mut self, at: DVec3, way: Vec3, amount: f32)
+das_effects::Effects::dust | fn dust(&mut self, at: DVec3, amount: f32)
+das_effects::Effects::earth | fn earth(&mut self, at: DVec3, out: Vec3, radius: f32, color: Vec3)
+das_effects::Effects::explode | fn explode(&mut self, at: DVec3, reach: f32)
+das_effects::Effects::flash | fn flash(&mut self, at: DVec3, color: Vec3, strength: f32, reach: f32, life: f32)
+das_effects::Effects::flicker | fn flicker(seconds: f64) -> f32
+das_effects::Effects::mark | fn mark(&mut self, kind: MarkKind, at: DVec3, way: Vec3, size: f32, color: Vec3, alpha: f32)
+das_effects::Effects::mist | fn mist(&mut self, at: DVec3, way: Vec3)
+das_effects::Effects::shell | fn shell(&mut self, at: DVec3, velocity: Vec3, turn: Quat, above: f32, big: bool)
+das_effects::Effects::shot | fn shot(&mut self, muzzle: DVec3, way: Vec3, big: f32)
+das_effects::Effects::show | fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene)
+das_effects::Effects::splash | fn splash(&mut self, at: DVec3, way: Vec3)
+das_effects::Effects::steam | fn steam(&mut self, at: DVec3, seconds: f32, amount: f32)
+das_effects::Effects::tracer | fn tracer(&mut self, from: DVec3, to: DVec3, color: Vec3)
+das_effects::Effects::trail | fn trail(&mut self, at: DVec3, color: Vec3, glow: f32)
+das_effects::Effects::weld | fn weld(&mut self, at: DVec3, way: Vec3)
+das_effects::Effects::within | fn within(&mut self, place: Entity) -> &mut Self
+das_effects::Flashlight | struct Flashlight { pub beam: Beam, pub color: Vec3, pub strength: f32 }
+das_effects::Flashlight::show | fn show(&mut self, id: u64, (world, space): (&World, Option<&Space>), eye: &Spot, (at, way): (Vec3, Vec3), seconds: f32, scene: &mut Scene)
+das_effects::Flashlight::show_others | fn show_others(&self, mut all: Vec<(u64, Vec3, Vec3)>, most: usize, scene: &mut Scene)
+das_effects::RED | const RED: Vec3
+das_effects::Thrown | struct Thrown { }
+das_effects::Thrown::advance | fn advance(&mut self, world: &World, space: Option<&Space>, me: Entity, seconds: f32)
+das_effects::Thrown::seen | fn seen(&self) -> impl Iterator<Item = (u64, u32, DVec3, Vec3)> + '_
+das_effects::Thrown::stands_for | fn stands_for(&self, real: Entity) -> bool
+das_effects::Thrown::throw | fn throw(&mut self, world: &World, eye: &Spot, hand: DVec3, fired: &Fired)
 das_entity::Audience | enum Audience { Nobody, Owner, Nearby }
 das_entity::BLOCK | const BLOCK: usize
 das_entity::Blocks | struct Blocks<'a> { pub count: usize, pub items: &'a [u8], pub changed: &'a [u32] }

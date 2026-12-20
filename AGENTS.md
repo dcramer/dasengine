@@ -36,6 +36,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 
 ## Hard rules
 - No game's rules, names or assumptions in `crates/` or `parts/`.
+- When a sample needs something that a second game would want, it goes into `crates/` or `parts/`, and a second sample uses it before it counts as done.
 - All game state lives on the server. The browser guesses only what `docs/plan.md` allows.
 - Data is private to the server unless marked to be sent.
 - Same input, same result, on server and browser: use `das_math`, seeded random numbers, and no order from hash maps, threads or clocks.

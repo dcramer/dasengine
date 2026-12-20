@@ -18,7 +18,7 @@ use das_nature::{Nature, Outdoors};
 use das_net::name_from;
 use das_physics::{Ground, Space, What, layer};
 use das_place::{Spot, seen_from};
-use das_render::{Body, Light, MeshId, Packed, Scene};
+use das_render::{Body, MeshId, Packed, Scene};
 use das_stories::{Talking, answers, counted, open, said};
 use das_weather::Weather;
 use farreach_shared::{
@@ -93,6 +93,9 @@ pub struct FarreachView {
     people: Option<people::People>,
     ground: GroundView,
     effects: effects::Effects,
+    flashlight: das_effects::Flashlight,
+    /// When the last picture was made.
+    before: f64,
     ears: das_ears::Ears,
     nature: Nature,
     /// How much of what is around the ear is open.
@@ -127,6 +130,8 @@ impl Default for FarreachView {
             people: None,
             ground: GroundView::new(GROUND_MESHES),
             effects: effects::Effects::default(),
+            flashlight: das_effects::Flashlight::default(),
+            before: 0.0,
             ears: das_ears::Ears::default(),
             nature: Nature::default(),
             open: 1.0,
@@ -357,10 +362,12 @@ impl View for FarreachView {
             };
             people.show(session, &eye, now, &under, (scene, page));
         }
-        suit_lamps(session, &eye, now, scene);
+        let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
+        self.before = now;
+        self.suit_lamps(session, &eye, now, seconds, scene);
         self.hear(session, &eye, now, page);
         self.show_film(session, &eye, now, page);
-        self.effects.show(world, &eye, now, scene);
+        self.effects.show(world, &eye, now, seconds, scene);
         effects::blow_out(world, &eye, now, scene);
         let sits = fly::flies(world, session.me).is_some();
         if !sits && self.choice.kind < CHARGES {
@@ -385,41 +392,33 @@ fn hold(haul: &Haul) -> String {
     all.map(|(name, much)| format!("{much:.0} m³ {name}")).collect::<Vec<_>>().join(", ")
 }
 
-/// The nearest of those that are on. Our own is one of them.
-fn suit_lamps(session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
-    let mut lamps = Vec::new();
-    for (who, _, at, turn) in session.seen::<SuitLamp>(eye, now) {
-        let mine = who == session.me;
-        let (at, way) = if mine {
-            // Beside the eyes, or it would hide its own shadows.
-            (eye.turn.turn(Vec3::new(0.16, 0.12, -0.10)), eye.turn.forward())
-        } else {
-            let pitch = session.world.get_or_default::<Walker>(who).pitch;
-            let head = turn * Quat::around(Vec3::X, pitch);
-            (
-                at + turn.turn(Vec3::Y * Legs::default().eyes) + head.turn(Vec3::new(0.16, 0.12, -0.42)),
-                head.forward(),
-            )
-        };
-        let light = Light {
-            id: who.to_bits() ^ 1 << 61,
-            at,
-            color: Vec3::new(0.90, 0.95, 1.0),
-            strength: 70.0,
-            reach: 45.0,
-            way,
-            cone: 0.62,
-            shadows: false,
-        };
-        lamps.push((if mine { 0.0 } else { at.length() }, light));
-    }
-    lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
-    for (index, (_, lamp)) in lamps.into_iter().take(SUIT_LAMPS).enumerate() {
-        scene.lights.push(Light { shadows: index < 2, ..lamp });
-    }
-}
-
 impl FarreachView {
+    /// The lamps on everybody's suit. The engine draws the nearest.
+    fn suit_lamps(
+        &mut self,
+        session: &Session<Farreach>,
+        eye: &Spot,
+        now: f64,
+        seconds: f32,
+        scene: &mut Scene,
+    ) {
+        let (world, mut others) = (&session.world, Vec::new());
+        for (who, _, at, turn) in session.seen::<SuitLamp>(eye, now) {
+            if who == session.me {
+                let space = world.derived_before::<Space>();
+                // Beside the eyes, or it would hide its own shadows.
+                let from = (eye.turn.turn(Vec3::new(0.16, 0.12, -0.10)), eye.turn.forward());
+                self.flashlight.show(1 << 61, (world, space.as_deref()), eye, from, seconds, scene);
+                continue;
+            }
+            let pitch = world.get_or_default::<Walker>(who).pitch;
+            let head = turn * Quat::around(Vec3::X, pitch);
+            let at = at + turn.turn(Vec3::Y * Legs::default().eyes) + head.turn(Vec3::new(0.16, 0.12, -0.42));
+            others.push((who.to_bits() ^ 1 << 61, at, head.forward()));
+        }
+        self.flashlight.show_others(others, SUIT_LAMPS, scene);
+    }
+
     /// The mouse belongs to the page.
     fn in_menu(&self) -> bool {
         self.bag_open || self.talks || self.watches
@@ -663,7 +662,7 @@ impl FarreachView {
             page.play("dig", from(&spot, 0.8 + dug.radius * 0.3));
             let bark = Vec3::new(0.42, 0.30, 0.18);
             let look = self.ground.look_of(spot.place, dug.matter as u16);
-            self.effects.dust(spot, &dug, if dug.matter == WOOD { bark } else { look.color }, now);
+            self.effects.dust(spot, &dug, if dug.matter == WOOD { bark } else { look.color });
         }
         for (_, note) in session.happening::<Note>() {
             page.play("refused", Heard::default());

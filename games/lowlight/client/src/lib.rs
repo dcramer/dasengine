@@ -1,6 +1,5 @@
 //! What Lowlight looks, sounds and feels like. Nothing here decides anything: the server does.
 
-mod effects;
 mod ending;
 mod figures;
 mod hands;
@@ -11,7 +10,6 @@ mod next;
 mod rooms;
 mod screen;
 mod show;
-mod thrown;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
@@ -80,8 +78,9 @@ pub struct LowlightView {
     kit: Option<kit::Kit>,
     figures: figures::Figures,
     hands: hands::Hands,
-    effects: effects::Effects,
-    thrown: thrown::Thrown,
+    effects: das_effects::Effects,
+    thrown: das_effects::Thrown,
+    flashlight: das_effects::Flashlight,
     hangings: hangings::Hangings,
     rooms: Option<rooms::Rooms>,
     nest: Option<nest::Nest>,
@@ -116,7 +115,6 @@ pub struct LowlightView {
     /// How bright the player wants the picture. 1 is as it is meant.
     bright: f32,
     /// Metres that its light goes before it meets something, a little late.
-    beam: f32,
     board: bool,
     /// The last look at the world, for when there are no eyes any more.
     last_eye: Option<Spot>,
@@ -148,8 +146,9 @@ impl Default for LowlightView {
             kit: None,
             figures: figures::Figures::default(),
             hands: hands::Hands::default(),
-            effects: effects::Effects::default(),
-            thrown: thrown::Thrown::default(),
+            effects: das_effects::Effects::default(),
+            thrown: das_effects::Thrown::default(),
+            flashlight: das_effects::Flashlight::default(),
             hangings: hangings::Hangings::default(),
             rooms: None,
             nest: None,
@@ -175,7 +174,6 @@ impl Default for LowlightView {
             picked: Vec::new(),
             lamp: true,
             bright: 1.0,
-            beam: 9.0,
             board: false,
             last_eye: None,
             above: Cell::default(),

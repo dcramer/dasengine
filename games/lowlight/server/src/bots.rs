@@ -2,17 +2,17 @@
 
 use crate::{builds, orders::CALL, people, settings, team};
 use das_combat::{Arms, Health, Side, weapon};
+use das_dark::{BEAM, DARK, Lights};
 use das_entity::{Entity, World, ask_all, component};
 use das_game::Game;
-use das_math::{DVec3, Random, Vec3, cos};
+use das_math::{DVec3, Random, Vec3};
 use das_movement::{Legs, Walker, Wish, eyes};
 use das_paths::{follow, go, look_at, stop};
 use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button,
-    dark::{BEAM, BEAM_REACH, DARK, Lights},
-    enemy, kinds, map, order, side_of,
+    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button, enemy,
+    kinds, map, order, side_of,
 };
 
 use std::collections::BTreeMap;
@@ -201,7 +201,7 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
             || foe.at.distance(eye.at) < if foe.is_building { 14.0 } else { 7.0 }
             || foe.who == bot.hurt_by && tick < bot.hurt_at + 120
             || news.lights.at(foe.at) > DARK
-            || news.beams.iter().any(|(from, way)| in_beam(*from, *way, foe.at))
+            || news.beams.iter().any(|(from, way)| BEAM.shows(*from, *way, foe.at))
     };
     let sees = |foe: &Foe| shows(foe) && sees(world, space, who, &eye, foe.at, foe.who);
     let foe = foes.iter().find(|(_, foe)| sees(foe)).map_or(Entity::NONE, |(_, foe)| foe.who);
@@ -251,12 +251,6 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
     let order = spend(world, who, side, bot.foe == Entity::NONE, random);
     let order = order.or_else(|| ask(world, who, &mut bot));
     Some((bot, order))
-}
-
-/// Whether a flashlight shines on a point, if nothing is between.
-fn in_beam(from: DVec3, way: Vec3, at: DVec3) -> bool {
-    let away = (at - from).narrow();
-    away.length() < BEAM_REACH && away.direction_or(way).dot(way) > cos(BEAM)
 }
 
 /// Whether nothing solid is between a pair of eyes and a point of something else.

@@ -12,6 +12,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - The browser's memory grows in large steps. Nothing to do. It took 10 ms each time and happened several times in one picture.
 - `das_asset::Arriving::more_sealed` gives the parts of a file as `Sealed`, still as small as in the file. `Sealed::open` unpacks one, and `more` works as before. `das_render::Pack` unpacks only what a game asks for, so a damaged part is reported when it is needed.
 - `Models::pack` gives the same file to whoever asks for it again. It loaded the file once for each call, and kept all of them.
+- `das_effects` is new: muzzle fire, tracers, chips, blood, explosions, marks, flashlights, and our own grenades at once. Games with their own can stay as they are.
+- `das_dark` is new: how much light falls somewhere, and what a flashlight shows, for rules. Nothing to do.
+- `scene.look.wear("dark")` is a new look: what is dark stays dark. Also lower `adapts` in `Surroundings` to about 0.5.
+- Models: `das_growth.py` has muscles, veins and blisters, and `das_gear.py` cages of tube, bags, insulators and valves.
 - Models: `pipe` in `das_art.py` makes stiff bent tube. `hose` sags between points that are far apart.
 - `cargo das hear` and `heard` also find a thin high tone that never stops, such as a small piece of steel in a loop.
 - `cargo das browser` fails if a thread of the page crashed, and says with what.

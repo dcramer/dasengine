@@ -22,6 +22,11 @@ look cold
   contrast 1.08
   dark 0.92 1.00 1.10
 
+look dark
+  contrast 1.16
+  even 0.06
+  glow 0.085
+
 look night
   warm -0.6
   colour 0.62

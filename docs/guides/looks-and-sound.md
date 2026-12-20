@@ -112,22 +112,22 @@ models
 Holes, soot, blood, cracks, leaks, tracks and painted signs go into `scene.marks`. A mark is a box, and every surface in that box
 wears it, around corners and over steps. It has its own relief and shine, and the surface still shows through.
 
-```rust games/lowlight/client/src/effects.rs
-scene.marks.extend(self.marks.iter().map(|mark| das_render::Mark {
+```rust parts/effects/src/lib.rs
+scene.marks.push(das_render::Mark {
     kind: mark.kind,
-    at: (mark.at - eye).narrow(),
+    at,
     size: [mark.size; 2],
     deep: mark.size.max(0.08),
     color: mark.color,
     alpha: mark.alpha * ((50.0 - mark.age) * 0.2).min(1.0),
-    way: mark.way,
+    way: turn.turn(mark.way),
     turn: mark.turn,
     seed: mark.seed,
     ..das_render::Mark::default()
-}));
+});
 ```
 
-`at` is on the surface and seen from the eye, and `way` is where the surface faces. `cargo das shot marks=all` draws every kind. Clear mirrors show the 64 that look largest from where the eye is. Rough ones show none.
+`at` is on the surface and seen from the eye, and `way` is where the surface faces. `das_effects::Effects::mark` keeps them for you, also on ships that move. `cargo das shot marks=all` draws every kind. Clear mirrors show the 64 that look largest from where the eye is. Rough ones show none.
 
 ## The mood of the picture
 
@@ -135,7 +135,7 @@ The engine finishes every picture like a camera would: it evens out bright and d
 touch, and lets what moves leave a trace. Nothing has to be switched on.
 
 A **look** changes the mood. In `View::show`, `scene.look.wear("film")` is all it takes. There is plain, film, golden, cold,
-night, faded, harsh, dream and grey.
+dark, night, faded, harsh, dream and grey.
 
 - **Try one without changing the game:** add `?look=night` to the address of the page, or `look=night` to `cargo das shot`.
 - **Make your own:** write lines like those in `crates/render/looks/standard.looks`, read them with `Look::read`, and use
@@ -334,7 +334,7 @@ Call `follow.step` in `show`, and let `View::sees_itself` say that the player's 
 
 Small things that fly about are specks. The graphics card makes and moves them, so there can be 262,144 at once. They bounce off whatever is in the picture, and light and wind reach them. What they are like is text:
 
-```text games/lowlight/client/looks/lowlight.specks
+```text parts/effects/looks/effects.specks
 specks grit like splinters
   burst 16
   lives 0.6 to 1.8

@@ -2,7 +2,6 @@
 
 use crate::{
     LowlightView,
-    effects::{AMBER, Effects, RED},
     figures::{Ground, Now, blow},
     hands::Moves,
     kit::Kit,
@@ -10,6 +9,7 @@ use crate::{
 use das_calls::Said;
 use das_client::{Heard, Page, Session};
 use das_combat::{Aim, Arms, Fired, Health, Impact, Projectile, path_of, weapon};
+use das_effects::{Effects, RED};
 use das_entity::{Entity, World};
 use das_game::{Lamp, material};
 use das_math::{DVec3, Quat, Vec3, sin};
@@ -19,13 +19,14 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Item, Light, MarkKind, Scene};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, dark::BEAM, kinds, map,
-    note, side_of,
+    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
 };
 
 const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
-/// Lamps on people besides our own that light the world around them.
+/// Flashlights besides our own that light the world around them.
 const MOST_LAMPS: usize = 5;
+/// The brood does not bleed red.
+const AMBER: Vec3 = Vec3::new(0.62, 0.42, 0.05);
 
 /// How things were in the last picture, to notice changes.
 #[derive(Default)]
@@ -215,7 +216,7 @@ impl LowlightView {
         let Some(kit) = &self.kit else { return };
         let (world, me) = (&session.world, session.me);
         let mine = side_of(world, me);
-        let mut lamps: Vec<(f32, Light)> = Vec::new();
+        let mut lamps = Vec::new();
         let mut aimed = (0.985_f32, 0.0);
         for (who, (player, walker, legs, arms)) in world.view::<(&Player, &Walker, &Legs, &Arms)>() {
             if player.oversees || !world.has::<Health>(who) {
@@ -266,7 +267,7 @@ impl LowlightView {
             if kind == kinds::WARDEN && player.lamp && away.length() < 45.0 {
                 let turn = spot.turn * Quat::around(Vec3::X, walker.pitch);
                 let at = away + spot.turn.turn(Vec3::new(-0.19, 1.55 - walker.crouch * 0.4, -0.2));
-                lamps.push((away.length(), torch(who.to_bits() ^ 1 << 59, at, turn.forward(), 190.0)));
+                lamps.push((who.to_bits() ^ 1 << 59, at, turn.forward()));
             }
             if arms.in_hand() == kinds::TORCH
                 && self.figures.get(who).is_some_and(crate::figures::Figure::works)
@@ -275,10 +276,7 @@ impl LowlightView {
             }
         }
         self.seen = if aimed.1 > 0.0 { aimed.1 } else { f64::from(world.tick) };
-        lamps.sort_by(|a, b| a.0.total_cmp(&b.0));
-        for (index, (_, lamp)) in lamps.into_iter().take(MOST_LAMPS).enumerate() {
-            scene.lights.push(Light { shadows: index < 2, ..lamp });
-        }
+        self.flashlight.show_others(lamps, MOST_LAMPS, scene);
     }
 
     fn show_buildings(
@@ -490,7 +488,7 @@ impl LowlightView {
                     let velocity = turn.right() * 2.6 + turn.up() * 1.7;
                     // Bodies stand on the floor, so it is not far.
                     let floor = world.get::<Spot>(fired.who).map_or(0.0, |body| body.at.y);
-                    self.effects.shell(at, velocity, turn, floor, number == kinds::SHOTGUN);
+                    self.effects.shell(at, velocity, turn, (at.y - floor) as f32, number == kinds::SHOTGUN);
                 }
                 if own && number == kinds::SHOTGUN {
                     ears.own("pump", 0.5);
@@ -726,14 +724,8 @@ impl LowlightView {
             let muzzle = self.hands.muzzle;
             let at = eye.turn.turn(Vec3::new(muzzle.x, muzzle.y, muzzle.z.min(-0.55) - 0.06));
             let way = eye.turn * Quat::around(Vec3::Y, self.hands.shake.value.y * 0.5);
-            // It dims itself when something is right in front of it, or that would be all you see.
-            let ahead = ears
-                .space
-                .and_then(|space| space.ray(world, eye, way.forward() * 9.0, What::layers(layer::SOLID)));
-            let far = 9.0 * ahead.map_or(1.0, |hit| hit.part);
-            self.beam += (far - self.beam) * (1.0 - das_math::exp(-seconds * 9.0));
-            let part = (self.beam / 9.0).clamp(0.12, 1.0);
-            scene.lights.push(torch(1 << 57, at, way.forward(), 420.0 * part * part));
+            let seen = (world, ears.space);
+            self.flashlight.show(1 << 57, seen, eye, (at, way.forward()), seconds, scene);
         }
         if kind != kinds::WARDEN {
             // Eyes of the brood need no lamp. Nobody else sees this. It comes from far behind, or it would look like a lamp.
@@ -788,7 +780,7 @@ impl LowlightView {
     fn adapt(&self, world: &World, me: Entity, seconds: f32, above: bool, scene: &mut Scene) {
         let look = &mut scene.look;
         // What is bright stays bright and what is dark stays dark, in one picture.
-        (look.even, look.contrast, look.glow) = (0.06, 1.16, 0.085);
+        look.wear("dark");
         let health = world.get::<Health>(me);
         if side_of(world, me) == BROOD && !above {
             // It sees in the dark, but colours less.
@@ -856,11 +848,6 @@ fn step_on(at: DVec3) -> &'static str {
         2 | 9 => "step_ice",
         _ => "step",
     }
-}
-
-fn torch(id: u64, at: Vec3, way: Vec3, strength: f32) -> Light {
-    let color = Vec3::new(0.95, 0.97, 1.0);
-    Light { id, at, color, strength, reach: 42.0, way, cone: BEAM, shadows: true }
 }
 
 /// Takes away what is above people's heads, so that an overseer can look in.

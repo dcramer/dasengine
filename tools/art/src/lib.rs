@@ -18,9 +18,11 @@ use std::{
 };
 
 /// The library that scripts use, and what starts them.
-const LIBRARY: [(&str, &str); 3] = [
+const LIBRARY: [(&str, &str); 5] = [
     ("das_art.py", include_str!("../blender/das_art.py")),
     ("das_people.py", include_str!("../blender/das_people.py")),
+    ("das_growth.py", include_str!("../blender/das_growth.py")),
+    ("das_gear.py", include_str!("../blender/das_gear.py")),
     ("run.py", include_str!("../blender/run.py")),
 ];
 

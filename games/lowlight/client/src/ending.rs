@@ -1,8 +1,8 @@
 //! How a match ends: everybody sees the last core or heart break apart, and only then the word and the scores.
 
-use crate::effects::Effects;
 use crate::kit::Kit;
 use crate::screen::TICKS;
+use das_effects::Effects;
 use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_motion::Pose;

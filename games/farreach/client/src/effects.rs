@@ -1,4 +1,4 @@
-//! What is there for a moment: explosions, and the fire of engines.
+//! What is there for a moment: wrecks, tracks and the fire of engines. Explosions and dust are the engine's own.
 
 use crate::looks::{CELL, throttle};
 use das_client::{Burst, Bursts, Heard, Page};
@@ -7,89 +7,31 @@ use das_ground::Lands;
 use das_ground_view::{GroundView, surface};
 use das_machine_view::{Shards, Trails};
 use das_machines::{Machines, Wheel};
-use das_math::{Quat, Random, Vec3};
+use das_math::{Quat, Vec3};
 use das_place::{Spot, seen_from};
 use das_render::{Light, Puff, PuffKind, Scene};
 use das_rooms::Leak;
 use farreach_shared::{Dug, Wreck, kinds};
 
-/// Seconds.
-const BOOM: f32 = 2.4;
-
-/// Seconds that dust hangs about.
-const DUST: f32 = 1.8;
-/// There is never more dust than this from one place to another.
-const MOST_DUST: usize = 24;
-
-struct Dust {
-    spot: Spot,
-    out: Vec3,
-    radius: f32,
-    color: Vec3,
-    start: f64,
-    seed: u64,
-}
-
-struct Explosion {
-    spot: Spot,
-    size: f32,
-    start: f64,
-    seed: u64,
-}
-
 #[derive(Default)]
 pub struct Effects {
-    booms: Vec<Explosion>,
-    dust: Vec<Dust>,
+    fight: das_effects::Effects,
+    /// The last explosion, and when. What breaks then flies away from it.
+    boom: Option<(Spot, f64)>,
     shards: Shards,
     trails: Trails,
     bursts: Bursts,
-    count: u64,
 }
 
 impl Effects {
     pub fn boom(&mut self, spot: Spot, size: f32, now: f64) {
-        self.count += 1;
-        self.bursts.start("fire", spot, Vec3::Y, Burst { power: size / 3.0, ..Burst::default() });
-        self.booms.push(Explosion { spot, size, start: now, seed: self.count });
+        self.fight.within(spot.place).explode(spot.at, size);
+        self.boom = Some((spot, now));
     }
 
     /// Ground that was dug up or poured out.
-    pub fn dust(&mut self, spot: Spot, dug: &Dug, color: Vec3, now: f64) {
-        self.count += 1;
-        let burst = Burst { color: Some(color), power: dug.radius * 0.7, ..Burst::default() };
-        self.bursts.start("splinters", spot, dug.out, burst);
-        self.bursts.start("dust", spot, dug.out, burst);
-        if self.dust.len() >= MOST_DUST {
-            self.dust.remove(0);
-        }
-        self.dust.push(Dust { spot, out: dug.out, radius: dug.radius, color, start: now, seed: self.count });
-    }
-
-    fn show_dust(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene) {
-        self.dust.retain(|dust| now - dust.start < f64::from(DUST));
-        for dust in &self.dust {
-            let age = (now - dust.start) as f32;
-            let (at, turn) = seen_from(world, &dust.spot, eye.place);
-            let (at, out) = ((at - eye.at).narrow(), turn.turn(dust.out));
-            let mut random = Random::new(dust.seed);
-            for i in 0..9 {
-                let mut part = || random.between(-1.0, 1.0);
-                let way = turn.turn(Vec3::new(part(), part(), part())) * 0.8 + out;
-                let left = (1.0 - age / DUST).max(0.0);
-                let far = dust.radius * (0.3 + 1.1 * (1.0 - das_math::exp(-age * 2.5)));
-                scene.puffs.push(Puff {
-                    kind: PuffKind::Smoke,
-                    at: at + way * far,
-                    size: dust.radius * (0.35 + 0.5 * age.sqrt()),
-                    color: dust.color * 0.9,
-                    alpha: 0.30 * left * left,
-                    turn: i as f32,
-                    seed: i as f32 + dust.seed as f32,
-                    ..Puff::default()
-                });
-            }
-        }
+    pub fn dust(&mut self, spot: Spot, dug: &Dug, color: Vec3) {
+        self.fight.within(spot.place).earth(spot.at, dug.out, dug.radius, color);
     }
 
     /// Tracks and dust behind everything that rolls over soft ground.
@@ -109,62 +51,19 @@ impl Effects {
         let size = Vec3::from_array(kind.size.map(f32::from)) * CELL;
         let chosen = kinds::COLORS[wreck.color as usize % kinds::COLORS.len()];
         let color = if kind.painted { kind.color.each_times(chosen) } else { kind.color };
-        let last = self.booms.last().filter(|boom| now - boom.start < 0.1);
-        let from = last.map(|boom| seen_from(world, &boom.spot, spot.place).0);
+        let last = self.boom.filter(|(_, start)| now - start < 0.1);
+        let from = last.map(|(boom, _)| seen_from(world, &boom, spot.place).0);
         let force = if last.is_some() { 9.0 } else { 2.5 };
         let sparks = Burst { moves: wreck.speed, ..Burst::default() };
         self.bursts.start("sparks", spot, Vec3::Y, sparks);
         self.shards.add((spot, wreck.speed), size, color, from, force, now);
     }
 
-    pub fn show(&mut self, world: &World, eye: &Spot, now: f64, scene: &mut Scene) {
+    pub fn show(&mut self, world: &World, eye: &Spot, now: f64, seconds: f32, scene: &mut Scene) {
         self.shards.show(world, eye, now, scene);
         self.bursts.show(world, eye, scene);
         self.trails.show(world, eye, now, scene);
-        self.show_dust(world, eye, now, scene);
-        self.booms.retain(|boom| now - boom.start < f64::from(BOOM));
-        for boom in &self.booms {
-            let age = (now - boom.start) as f32;
-            // Where it was, on the ship that it hit.
-            let (at, turn) = seen_from(world, &boom.spot, eye.place);
-            let at = (at - eye.at).narrow();
-            let mut random = Random::new(boom.seed);
-            let mut way = || {
-                let mut part = || random.between(-1.0, 1.0);
-                (turn.turn(Vec3::new(part(), part(), part())).direction_or(Vec3::Y), random.between(0.4, 1.0))
-            };
-            for i in 0..14 {
-                let (way, fast) = way();
-                // Fast at first. Nothing slows it down later, because there is no air.
-                let far = boom.size * fast * (0.25 + 0.9 * (1.0 - das_math::exp(-age * 3.0)) + age * 0.35);
-                let left = (1.0 - age / BOOM).max(0.0);
-                let hot = (1.0 - age * 2.6).max(0.0);
-                scene.puffs.push(Puff {
-                    kind: PuffKind::Smoke,
-                    at: at + way * far,
-                    size: boom.size * (0.25 + 0.35 * age.sqrt()) * fast,
-                    color: Vec3::new(0.22, 0.21, 0.20) + Vec3::new(1.0, 0.45, 0.12) * hot,
-                    alpha: 0.55 * left * left,
-                    glow: hot * 9.0,
-                    turn: i as f32,
-                    seed: i as f32 + boom.seed as f32,
-                    ..Puff::default()
-                });
-            }
-            if age < 0.35 {
-                let strength = 160.0 * (1.0 - age / 0.35);
-                scene.lights.push(Light {
-                    id: boom.seed ^ 5 << 60,
-                    at,
-                    color: Vec3::new(1.0, 0.62, 0.3),
-                    strength,
-                    reach: boom.size * 7.0,
-                    way: Vec3::Y,
-                    cone: 7.0,
-                    shadows: false,
-                });
-            }
-        }
+        self.fight.show(world, seconds, eye, scene);
     }
 
     /// Fire behind each engine at work, and its hum.

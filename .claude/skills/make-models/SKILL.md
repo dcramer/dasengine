@@ -39,8 +39,8 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **No bare box.** Look at the back, the sides and the top as well: people walk around things. `recess`, `louvres` and `corner` turn a plain side into a hatch, a vent or a panel.
 - **Living things have muscles.** Give the `.model` text shoulders, haunches and joints that bend the right way before any fur. `games/farreach/client/models/grazer.model` shows how.
 - **Things are assembled.** Panels have gaps, plates have bolts, hoses end in fittings.
-- **No outline of a bare box.** Something sticks out: a frame of tube (`pipe`), insulators, a pack strapped on top, a ladder, cans in a rack. `games/lowlight/client/art/station.py` shows them.
-- **Organs, trunks and roots are wound of strands**: `surface`, `muscles`, `veins` and `blisters` in `games/lowlight/client/art/nest.py`.
+- **No outline of a bare box.** Something sticks out: `cage`, `bag`, `insulator` and `valve` from `tools/art/blender/das_gear.py`, a ladder, cans in a rack.
+- **Organs, trunks and roots are wound of strands**: `surface`, `muscles`, `veins` and `blisters` from `tools/art/blender/das_growth.py`.
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.
 - **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.
 - **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.

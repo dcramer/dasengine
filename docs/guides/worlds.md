@@ -40,6 +40,8 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Walking, stairs, walls and ceilings, floating, swimming | `parts/movement` | Every sample. Lifts and turning rooms: Rooms |
 | Weapons, hits, explosions, health | `parts/combat` | Lowlight |
 | Sides that only know what they have seen | `parts/sight` | Lowlight |
+| Light and dark that matter to rules | `parts/dark` | Lowlight |
+| Flashlights, muzzle fire, tracers, blood, explosions, dust, marks | `parts/effects` | Lowlight, Farreach |
 | Bots that find their way | `parts/paths` | Lowlight |
 | Ships and buildings made of parts, that break | `parts/machines`, `parts/machine_view` | Farreach |
 | Land and planets: hills, caves, seas, rivers, digging | `parts/ground`, `parts/ground_view` | Farreach |

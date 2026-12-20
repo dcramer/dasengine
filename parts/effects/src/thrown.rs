@@ -1,4 +1,4 @@
-//! Our own spit and grenades, from the moment we let go. The server's real ones come later, by the way there and back, so
+//! Our own grenades, arrows and spit, from the moment we let go. The server's real ones come later, by the way there and back, so
 //! ours is drawn from the same numbers until the real one is gone.
 
 use das_combat::{Fired, Projectile, path_of, weapon};
@@ -31,6 +31,7 @@ pub struct Thrown {
 }
 
 impl Thrown {
+    /// We fired. Weapons whose shots do not fly are left out.
     pub fn throw(&mut self, world: &World, eye: &Spot, hand: DVec3, fired: &Fired) {
         let Some(arm) = weapon(world, fired.weapon).filter(|arm| arm.speed > 0.0) else { return };
         self.flying.push(Flies {
@@ -51,6 +52,7 @@ impl Thrown {
         self.flying.iter().any(|one| one.real == real)
     }
 
+    /// In every picture. `me` is who we are.
     pub fn advance(&mut self, world: &World, space: Option<&Space>, me: Entity, seconds: f32) {
         // The oldest of ours belongs to the oldest of theirs.
         let mut theirs: Vec<(Entity, u32, f32)> = world

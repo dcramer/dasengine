@@ -1,7 +1,6 @@
 //! What the server and the browser both know about Lowlight.
 
 pub mod building;
-pub mod dark;
 pub mod kinds;
 pub mod map;
 pub mod studies;

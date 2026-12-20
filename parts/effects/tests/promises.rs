@@ -1,0 +1,121 @@
+//! What a picture of a fight has in it.
+
+use das_effects::{Effects, Flashlight};
+use das_entity::World;
+use das_math::{DVec3, Quat, Vec3};
+use das_physics::{Collider, Space};
+use das_place::{Place, Spot};
+use das_render::{Eye, Scene};
+
+const TICK: f32 = 1.0 / 60.0;
+
+fn empty() -> Scene {
+    Scene::empty(Eye { turn: Quat::NONE, field_of_view: 1.2, at: DVec3::ZERO })
+}
+
+/// A place with a wall so many metres ahead.
+fn room(wall: f64) -> (World, Spot) {
+    let mut world = World::new();
+    world.register::<Spot>();
+    world.register::<Place>();
+    das_physics::register(&mut world);
+    let place = world.spawn((Spot::default(), Place::default()));
+    let size = Vec3::new(10.0, 10.0, 0.2);
+    world.spawn((
+        Spot { at: DVec3::new(0.0, 0.0, -wall - 0.1), place, ..Spot::default() },
+        Collider { size, ..Collider::default() },
+    ));
+    world.refresh_all();
+    (world, Spot { place, ..Spot::default() })
+}
+
+#[test]
+fn a_shot_lights_the_room_for_a_moment() {
+    let (world, eye) = room(5.0);
+    let mut effects = Effects::default();
+    effects.shot(DVec3::new(0.0, 0.0, -1.0), -Vec3::Z, 1.0);
+    let mut scene = empty();
+    effects.show(&world, TICK, &eye, &mut scene);
+    assert!(scene.lights.iter().any(|light| light.strength > 5.0) && !scene.puffs.is_empty());
+    (0..60).for_each(|_| effects.show(&world, TICK, &eye, &mut empty()));
+    let mut later = empty();
+    effects.show(&world, TICK, &eye, &mut later);
+    assert!(later.lights.is_empty(), "it still shines after a second");
+}
+
+#[test]
+fn a_flashlight_dims_before_a_wall() {
+    let strength = |wall: f64| {
+        let (mut world, eye) = room(wall);
+        let space = world.derived::<Space>();
+        let (mut flashlight, mut scene) = (Flashlight::default(), empty());
+        for _ in 0..60 {
+            scene = empty();
+            flashlight.show(1, (&world, Some(&space)), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
+        }
+        scene.lights[0].strength
+    };
+    let (near, far) = (strength(1.5), strength(20.0));
+    assert!(far > 100.0 && near < far * 0.1, "{near} near a wall and {far} in the open");
+}
+
+#[test]
+fn smoke_goes_along_with_a_ship() {
+    let (mut world, eye) = room(30.0);
+    let ship = world.spawn((
+        Spot { at: DVec3::new(100.0, 0.0, 0.0), place: eye.place, ..Spot::default() },
+        Place::default(),
+    ));
+    world.refresh_all();
+    let mut effects = Effects::default();
+    effects.within(ship).explode(DVec3::new(0.0, 2.0, 0.0), 3.0);
+    let middle = |effects: &mut Effects, world: &World| {
+        let mut scene = empty();
+        effects.show(world, TICK, &eye, &mut scene);
+        scene.puffs.iter().map(|puff| puff.at.x).sum::<f32>() / scene.puffs.len() as f32
+    };
+    let first = middle(&mut effects, &world);
+    world.get_mut::<Spot>(ship).expect("it is there").at.x = 200.0;
+    let then = middle(&mut effects, &world);
+    assert!((first - 100.0).abs() < 2.0 && (then - 200.0).abs() < 2.0, "{first}, then {then}");
+}
+
+#[test]
+fn soot_lies_on_what_is_below() {
+    let (mut world, eye) = room(30.0);
+    world.get_mut::<Place>(eye.place).expect("it is there").gravity = Vec3::new(-9.8, 0.0, 0.0);
+    let wall = Spot { at: DVec3::new(-2.1, 0.0, -5.0), place: eye.place, ..Spot::default() };
+    world.spawn((wall, Collider { size: Vec3::new(0.2, 8.0, 8.0), ..Collider::default() }));
+    world.refresh_all();
+    drop(world.derived::<Space>());
+    let (mut effects, mut scene) = (Effects::default(), empty());
+    effects.within(eye.place).explode(DVec3::new(0.0, 0.0, -5.0), 4.0);
+    effects.show(&world, TICK, &eye, &mut scene);
+    let soot = scene.marks.first().expect("there is no soot");
+    assert!((soot.at.x + 2.0).abs() < 0.05 && soot.way.x > 0.99, "at {:?}, facing {:?}", soot.at, soot.way);
+}
+
+/// Nine shots a second from 30 guns, and a burst every second, for ten seconds.
+#[test]
+fn a_long_fight_costs_no_more_than_it_may() {
+    let (world, eye) = room(30.0);
+    let mut effects = Effects::default();
+    for tick in 0..600 {
+        for gun in (0..30).filter(|gun| (tick + gun) % 7 == 0) {
+            let at = DVec3::new(f64::from(gun) - 15.0, 0.0, -10.0);
+            effects.shot(at, -Vec3::Z, 1.0);
+            effects.chip(at - DVec3::Z * 10.0, Vec3::Z, 1.0);
+        }
+        if tick % 60 == 0 {
+            effects.explode(DVec3::new(0.0, 0.0, -15.0), 5.0);
+        }
+        let mut scene = empty();
+        effects.show(&world, TICK, &eye, &mut scene);
+        assert!(scene.puffs.len() < 6000 && scene.lights.len() <= 24 && scene.marks.len() <= 260);
+    }
+    // A minute of quiet later nothing flies any more.
+    (0..3600).for_each(|_| effects.show(&world, TICK, &eye, &mut empty()));
+    let mut scene = empty();
+    effects.show(&world, TICK, &eye, &mut scene);
+    assert!(scene.puffs.is_empty(), "{} puffs are left", scene.puffs.len());
+}

@@ -1,20 +1,37 @@
-//! Fire, smoke, blood, sparks and marks. Only for the eye.
+//! What a fight looks like: muzzle fire, tracers, shells, chips, blood, explosions, smoke, steam and the marks they leave.
+//! Also [`Flashlight`]s, and [`Thrown`] things that fly at once instead of when the server answers. Only for the eye.
+//!
+//! ```text
+//! effects.shot(muzzle, way, 1.0);          // when something is fired
+//! effects.chip(hit.at, hit.normal, 1.0);   // where it lands
+//! effects.explode(at, 5.0);
+//! effects.within(ship).explode(at, 5.0);   // in another place than the eye's, such as a ship that flies past
+//! effects.show(world, seconds, &eye, scene);   // in every picture, last
+//! ```
+
+mod flashlight;
+mod thrown;
+
+pub use flashlight::Flashlight;
+pub use thrown::Thrown;
 
 use das_client::{Burst, Bursts};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, exp, sin};
-use das_place::Spot;
+use das_physics::{Space, What, layer};
+use das_place::{Frame, Spot, between, gravity_at};
 use das_render::{Item, Light, MarkKind, Puff, PuffKind, Scene};
 use std::collections::VecDeque;
 
 const MOST_BITS: usize = 1600;
 const MOST_MARKS: usize = 260;
 const MOST_SHELLS: usize = 36;
-const DOWN: f32 = 13.5;
 
 /// One small thing that flies, grows and fades.
 #[derive(Clone, Copy)]
 pub struct Bit {
+    /// What it moves along with. `at` and `velocity` are along the axes of it.
+    pub place: Entity,
     pub kind: PuffKind,
     pub at: DVec3,
     pub velocity: Vec3,
@@ -36,6 +53,7 @@ pub struct Bit {
 }
 
 const BIT: Bit = Bit {
+    place: Entity::NONE,
     kind: PuffKind::Smoke,
     at: DVec3::ZERO,
     velocity: Vec3::ZERO,
@@ -53,6 +71,7 @@ const BIT: Bit = Bit {
 };
 
 struct Mark {
+    place: Entity,
     kind: MarkKind,
     at: DVec3,
     way: Vec3,
@@ -65,6 +84,7 @@ struct Mark {
 }
 
 struct Flash {
+    place: Entity,
     at: DVec3,
     color: Vec3,
     strength: f32,
@@ -74,19 +94,27 @@ struct Flash {
 }
 
 struct Shell {
+    place: Entity,
     at: DVec3,
     velocity: Vec3,
     turn: Quat,
     spin: Vec3,
-    floor: f64,
+    /// Metres to the floor.
+    above: f32,
     size: Vec3,
     color: Vec3,
     age: f32,
 }
 
+/// Blood.
 pub const RED: Vec3 = Vec3::new(0.32, 0.02, 0.02);
-/// The brood does not bleed red.
-pub const AMBER: Vec3 = Vec3::new(0.62, 0.42, 0.05);
+/// One that begins with the next picture, when it is known where down is.
+struct Blast {
+    place: Entity,
+    at: DVec3,
+    reach: f32,
+}
+
 const FIRE: Vec3 = Vec3::new(1.0, 0.62, 0.26);
 
 pub struct Effects {
@@ -94,9 +122,11 @@ pub struct Effects {
     marks: VecDeque<Mark>,
     flashes: Vec<Flash>,
     shells: VecDeque<Shell>,
+    blasts: Vec<Blast>,
     bursts: Bursts,
-    /// Everything happens in the place that the eye is in.
+    /// Where the next things happen, and up there. The place of the eye, if nobody says anything else.
     place: Entity,
+    up: Vec3,
     random: Random,
 }
 
@@ -107,15 +137,56 @@ impl Default for Effects {
             marks: VecDeque::new(),
             flashes: Vec::new(),
             shells: VecDeque::new(),
-            bursts: Bursts::read(include_str!("../looks/lowlight.specks"))
-                .unwrap_or_else(|problem| panic!("looks/lowlight.specks: {problem}")),
+            blasts: Vec::new(),
+            bursts: Bursts::read(include_str!("../looks/effects.specks"))
+                .unwrap_or_else(|problem| panic!("looks/effects.specks: {problem}")),
             place: Entity::NONE,
+            up: Vec3::Y,
             random: Random::new(77),
         }
     }
 }
 
+/// Up is against the pull. Zero where nothing pulls.
+fn up_of(pull: Vec3) -> Vec3 {
+    (-pull).direction_or(Vec3::ZERO)
+}
+
+/// Where things in any place are from the eye. Most follow others from the same place, so the last one is kept.
+struct Seen<'a> {
+    world: &'a World,
+    eye: Spot,
+    last: Option<(Entity, Frame, Vec3)>,
+}
+
+impl Seen<'_> {
+    /// How a place sits, and the pull in it, as it is near the eye.
+    fn from(&mut self, place: Entity) -> (Frame, Vec3) {
+        if let Some((_, frame, pull)) = self.last.filter(|last| last.0 == place) {
+            return (frame, pull);
+        }
+        let frame = between(self.world, place, self.eye.place);
+        #[cfg(fault = "smoke_stays_behind")]
+        let frame = Frame::SAME;
+        let near = between(self.world, self.eye.place, place).point(self.eye.at);
+        let pull = gravity_at(self.world, place, near);
+        self.last = Some((place, frame, pull));
+        (frame, pull)
+    }
+
+    fn at(&mut self, place: Entity, at: DVec3) -> (Vec3, Quat) {
+        let (frame, _) = self.from(place);
+        ((frame.point(at) - self.eye.at).narrow(), frame.turn)
+    }
+}
+
 impl Effects {
+    /// What starts from now until the next picture happens in this place, and goes along with it.
+    pub fn within(&mut self, place: Entity) -> &mut Self {
+        self.place = place;
+        self
+    }
+
     fn scatter(&mut self, amount: f32) -> Vec3 {
         let r = &mut self.random;
         Vec3::new(r.between(-amount, amount), r.between(-amount, amount), r.between(-amount, amount))
@@ -129,13 +200,13 @@ impl Effects {
     fn add(&mut self, bit: Bit) {
         if self.bits.len() < MOST_BITS {
             let seed = self.random.between(0.0, 1000.0);
-            self.bits.push(Bit { seed, ..bit });
+            self.bits.push(Bit { seed, place: self.place, ..bit });
         }
     }
 
     pub fn flash(&mut self, at: DVec3, color: Vec3, strength: f32, reach: f32, life: f32) {
         if self.flashes.len() < 24 {
-            self.flashes.push(Flash { at, color, strength, reach, life, age: 0.0 });
+            self.flashes.push(Flash { place: self.place, at, color, strength, reach, life, age: 0.0 });
         }
     }
 
@@ -145,7 +216,18 @@ impl Effects {
         }
         let (turn, seed) =
             (self.random.between(0.0, std::f32::consts::TAU), self.random.between(0.0, 1000.0));
-        self.marks.push_back(Mark { kind, at, way, size, color, alpha, turn, seed, age: 0.0 });
+        self.marks.push_back(Mark {
+            place: self.place,
+            kind,
+            at,
+            way,
+            size,
+            color,
+            alpha,
+            turn,
+            seed,
+            age: 0.0,
+        });
     }
 
     /// Fire at the end of a barrel, and a line of light to where it hit.
@@ -197,7 +279,8 @@ impl Effects {
         });
     }
 
-    pub fn shell(&mut self, at: DVec3, velocity: Vec3, turn: Quat, floor: f64, big: bool) {
+    /// An empty shell that falls to a floor so many metres below.
+    pub fn shell(&mut self, at: DVec3, velocity: Vec3, turn: Quat, above: f32, big: bool) {
         if self.shells.len() >= MOST_SHELLS {
             self.shells.pop_front();
         }
@@ -205,7 +288,8 @@ impl Effects {
         let size = if big { Vec3::new(0.018, 0.018, 0.055) } else { Vec3::new(0.0075, 0.0075, 0.03) };
         let color = if big { Vec3::new(0.62, 0.12, 0.08) } else { Vec3::new(0.80, 0.62, 0.30) };
         let velocity = velocity + self.scatter(0.35);
-        self.shells.push_back(Shell { at, velocity, turn, spin, floor, size, color, age: 0.0 });
+        let place = self.place;
+        self.shells.push_back(Shell { place, at, velocity, turn, spin, above, size, color, age: 0.0 });
     }
 
     /// A bullet on something hard.
@@ -241,7 +325,16 @@ impl Effects {
         self.add(Bit { at, velocity, size, grows: 0.5, color, alpha: 0.42, life: 0.35, drag: 4.0, ..BIT });
     }
 
+    /// Fire, smoke and splinters, and soot on what is below. Where nothing pulls it goes out evenly.
     pub fn explode(&mut self, at: DVec3, reach: f32) {
+        self.blasts.push(Blast { place: self.place, at, reach });
+    }
+
+    fn burst(&mut self, world: &World, Blast { place, at, reach }: Blast) {
+        self.place = place;
+        let pull = gravity_at(world, place, at);
+        self.up = up_of(pull);
+        let up = self.up;
         self.flash(at, FIRE, 320.0, reach * 6.0, 0.35);
         self.add(Bit {
             kind: PuffKind::Flash,
@@ -254,7 +347,7 @@ impl Effects {
             ..BIT
         });
         for _ in 0..16 {
-            let velocity = self.scatter(5.5) + Vec3::Y * 1.5;
+            let velocity = self.scatter(5.5) + up * 1.5;
             let (size, life) = (reach * self.random.between(0.08, 0.17), self.random.between(0.25, 0.6));
             self.add(Bit {
                 at,
@@ -270,7 +363,7 @@ impl Effects {
             });
         }
         for _ in 0..22 {
-            let velocity = self.scatter(4.0) + Vec3::Y * 1.2;
+            let velocity = self.scatter(4.0) + up * 1.2;
             let shade = self.random.between(0.10, 0.28);
             let color = Vec3::new(shade, shade * 0.97, shade * 0.93);
             let (size, life) = (reach * self.random.between(0.12, 0.22), self.random.between(1.6, 4.0));
@@ -288,16 +381,35 @@ impl Effects {
                 ..BIT
             });
         }
-        self.start("fire", at, Vec3::Y, reach / 6.0, None);
-        self.start("splinters", at, Vec3::Y, reach / 3.0, None);
-        self.mark(
-            MarkKind::Soot,
-            DVec3::new(at.x, 0.012, at.z),
-            Vec3::Y,
-            reach * 0.32,
-            Vec3::new(0.03, 0.03, 0.03),
-            0.9,
-        );
+        self.start("fire", at, up.direction_or(Vec3::Y), reach / 6.0, None);
+        self.start("splinters", at, up.direction_or(Vec3::Y), reach / 3.0, None);
+        let from = Spot { at: at + (up * 0.1).wide(), place, ..Spot::default() };
+        let space = world.derived_before::<Space>().filter(|_| up != Vec3::ZERO);
+        let below = space.and_then(|space| space.ray(world, &from, -up * reach, What::layers(layer::SOLID)));
+        if let Some(floor) = below {
+            let on = from.at - (up * (reach * floor.part)).wide();
+            self.mark(MarkKind::Soot, on, up, reach * 0.32, Vec3::new(0.03, 0.03, 0.03), 0.9);
+        }
+    }
+
+    /// Ground that is dug up or thrown out, in its own colour.
+    pub fn earth(&mut self, at: DVec3, out: Vec3, radius: f32, color: Vec3) {
+        self.start("splinters", at, out, radius * 0.7, Some(color));
+        self.start("dust", at, out, radius * 0.7, Some(color));
+        for _ in 0..9 {
+            let velocity = (self.scatter(0.8) + out) * (radius * 2.6);
+            self.add(Bit {
+                at,
+                velocity,
+                size: radius * 0.35,
+                grows: radius * 0.35,
+                color: color * 0.9,
+                alpha: 0.30,
+                life: 1.8,
+                drag: 2.5,
+                ..BIT
+            });
+        }
     }
 
     /// Blue fire where a torch works.
@@ -371,7 +483,7 @@ impl Effects {
 
     pub fn dust(&mut self, at: DVec3, amount: f32) {
         for _ in 0..(2.0 + amount * 6.0) as u32 {
-            let velocity = self.scatter(1.0).along_plane(Vec3::Y) * amount + Vec3::Y * 0.2;
+            let velocity = self.scatter(1.0).along_plane(self.up) * amount + self.up * 0.2;
             let life = self.random.between(0.6, 1.4);
             let color = Vec3::new(0.50, 0.49, 0.47);
             self.add(Bit {
@@ -391,7 +503,7 @@ impl Effects {
     /// Warm breath of machines and creatures in cold air. Call it in every picture.
     pub fn steam(&mut self, at: DVec3, seconds: f32, amount: f32) {
         if self.random.chance(seconds * 5.0 * amount) {
-            let velocity = Vec3::Y * self.random.between(0.3, 0.8) + self.scatter(0.12);
+            let velocity = self.up * self.random.between(0.3, 0.8) + self.scatter(0.12);
             let life = self.random.between(1.6, 3.2);
             let color = Vec3::new(0.70, 0.74, 0.78);
             self.add(Bit {
@@ -409,17 +521,22 @@ impl Effects {
         }
     }
 
+    /// In every picture, after everything that may start something.
     pub fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene) {
-        let eye = from.at;
-        self.place = from.place;
+        for blast in std::mem::take(&mut self.blasts) {
+            self.burst(world, blast);
+        }
+        let mut seen = Seen { world, eye: *from, last: None };
         self.bursts.show(world, from, scene);
         for bit in &mut self.bits {
+            let pull = seen.from(bit.place).1;
             bit.age += seconds;
-            bit.velocity += Vec3::Y * (-DOWN * bit.falls * seconds);
+            bit.velocity += pull * (bit.falls * seconds);
             bit.velocity = bit.velocity * exp(-bit.drag * seconds);
             bit.at += (bit.velocity * seconds).wide();
             bit.size += bit.grows * seconds;
         }
+        #[cfg(not(fault = "smoke_never_ends"))]
         self.bits.retain(|bit| bit.age < bit.life);
         for bit in &self.bits {
             let left = 1.0 - bit.age / bit.life;
@@ -427,13 +544,14 @@ impl Effects {
             // Streaks keep their strength, and smoke thins out from the start.
             let alpha = if streaks { bit.alpha * (left * 3.0).min(1.0) } else { bit.alpha * left.sqrt() };
             let begins = if streaks || bit.kind == PuffKind::Flash { 1.0 } else { (bit.age * 14.0).min(1.0) };
+            let (at, turn) = seen.at(bit.place, bit.at);
             scene.puffs.push(Puff {
                 kind: bit.kind,
-                at: (bit.at - eye).narrow(),
+                at,
                 size: bit.size,
                 color: bit.color,
                 alpha: alpha * begins,
-                way: if streaks { bit.velocity * bit.streak } else { Vec3::Y },
+                way: if streaks { turn.turn(bit.velocity) * bit.streak } else { Vec3::Y },
                 turn: bit.seed + bit.age * 0.3,
                 glow: bit.glow * left,
                 seed: bit.seed,
@@ -444,18 +562,21 @@ impl Effects {
             mark.age += seconds;
         }
         self.marks.retain(|mark| mark.age < 50.0);
-        scene.marks.extend(self.marks.iter().map(|mark| das_render::Mark {
-            kind: mark.kind,
-            at: (mark.at - eye).narrow(),
-            size: [mark.size; 2],
-            deep: mark.size.max(0.08),
-            color: mark.color,
-            alpha: mark.alpha * ((50.0 - mark.age) * 0.2).min(1.0),
-            way: mark.way,
-            turn: mark.turn,
-            seed: mark.seed,
-            ..das_render::Mark::default()
-        }));
+        for mark in &self.marks {
+            let (at, turn) = seen.at(mark.place, mark.at);
+            scene.marks.push(das_render::Mark {
+                kind: mark.kind,
+                at,
+                size: [mark.size; 2],
+                deep: mark.size.max(0.08),
+                color: mark.color,
+                alpha: mark.alpha * ((50.0 - mark.age) * 0.2).min(1.0),
+                way: turn.turn(mark.way),
+                turn: mark.turn,
+                seed: mark.seed,
+                ..das_render::Mark::default()
+            });
+        }
         for flash in &mut self.flashes {
             flash.age += seconds;
         }
@@ -464,7 +585,7 @@ impl Effects {
             let left = 1.0 - flash.age / flash.life;
             Light {
                 id: 0,
-                at: (flash.at - eye).narrow(),
+                at: seen.at(flash.place, flash.at).0,
                 color: flash.color,
                 strength: flash.strength * left * left,
                 reach: flash.reach,
@@ -473,10 +594,10 @@ impl Effects {
                 shadows: false,
             }
         }));
-        self.roll(seconds);
+        self.roll(&mut seen, seconds);
         scene.items.extend(self.shells.iter().map(|shell| Item {
-            at: (shell.at - eye).narrow(),
-            turn: shell.turn,
+            at: seen.at(shell.place, shell.at).0,
+            turn: seen.at(shell.place, shell.at).1 * shell.turn,
             size: shell.size,
             rounding: shell.size.x * 0.45,
             color: shell.color,
@@ -484,26 +605,31 @@ impl Effects {
             metal: if shell.size.x > 0.015 { 0.0 } else { 1.0 },
             ..Item::default()
         }));
+        (self.place, self.up) = (from.place, up_of(seen.from(from.place).1));
     }
 
-    fn roll(&mut self, seconds: f32) {
+    fn roll(&mut self, seen: &mut Seen, seconds: f32) {
         for shell in &mut self.shells {
             shell.age += seconds;
             if shell.spin == Vec3::ZERO {
                 continue;
             }
-            shell.velocity += Vec3::Y * (-DOWN * seconds);
+            let pull = seen.from(shell.place).1;
+            let up = up_of(pull);
+            shell.velocity += pull * seconds;
             shell.at += (shell.velocity * seconds).wide();
+            shell.above += shell.velocity.dot(up) * seconds;
             shell.turn = shell.turn.spun(shell.spin, seconds);
-            if shell.at.y < shell.floor + 0.008 {
-                shell.at.y = shell.floor + 0.008;
-                let bounce = -shell.velocity.y * 0.35;
-                shell.velocity = Vec3::new(shell.velocity.x * 0.6, bounce, shell.velocity.z * 0.6);
+            if up != Vec3::ZERO && shell.above < 0.008 {
+                shell.at += (up * (0.008 - shell.above)).wide();
+                shell.above = 0.008;
+                let bounce = -shell.velocity.dot(up) * 0.35;
+                shell.velocity = shell.velocity.along_plane(up) * 0.6 + up * bounce;
                 shell.spin = shell.spin * 0.6;
                 if bounce < 0.35 {
                     // It lies flat.
-                    let along = shell.turn.forward().along_plane(Vec3::Y).direction_or(Vec3::X);
-                    (shell.spin, shell.turn) = (Vec3::ZERO, Quat::facing(along, Vec3::Y));
+                    let along = shell.turn.forward().along_plane(up).direction_or(Vec3::X);
+                    (shell.spin, shell.turn) = (Vec3::ZERO, Quat::facing(along, up));
                 }
             }
         }

@@ -13,6 +13,7 @@ das_figures.workspace = true
 das_residents.workspace = true
 das_client.workspace = true
 das_ears.workspace = true
+das_effects.workspace = true
 das_entity.workspace = true
 das_items.workspace = true
 das_rooms.workspace = true

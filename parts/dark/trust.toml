@@ -1,0 +1,23 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "Alien: Isolation and Splinter Cell"
+measure = "places where a rule says dark and a player sees well, or the other way round"
+target = "none of 100"
+latest = "nobody has counted"
+
+[promises]
+repeatable = []
+correct = ["under_a_lamp_it_is_bright_and_beside_it_dark", "a_beam_shows_what_is_in_it"]
+survives_bad_input = ["strange_lamps_are_no_problem"]
+explains_itself = []
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+repeatable = "It only adds up numbers, in the order of the world"
+restorable = "It keeps nothing"
+explains_itself = "Nothing can be asked for in a wrong way"
+budget = "Lamps are gathered once. A question is a few steps for each lamp"

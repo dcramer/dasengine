@@ -10,6 +10,7 @@ publish.workspace = true
 das_calls.workspace = true
 das_client.workspace = true
 das_combat.workspace = true
+das_effects.workspace = true
 das_ears.workspace = true
 das_entity.workspace = true
 das_game.workspace = true

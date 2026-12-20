@@ -1,7 +1,6 @@
 """What the wardens build: core, pump, turret, supply locker and power box. Bones are in the .model files of the same names."""
 
-from das_art import *
-from mathutils import Euler
+from das_gear import *
 
 BASE = paint((0.25, 0.27, 0.28), rough=0.5, wear=0.5, dirt=0.6)
 DARK = paint((0.040, 0.044, 0.050), rough=0.45, wear=0.5, dirt=0.5)
@@ -32,66 +31,8 @@ def strip(at, long, along="X", facing=(0, 0, -1)):
 
 OLIVE = cloth((0.075, 0.080, 0.050), dirt=0.6, thread=0.003, folds=0.6)
 TAN = cloth((0.19, 0.145, 0.085), dirt=0.6, thread=0.003, folds=0.6)
-WEB = cloth((0.028, 0.028, 0.026), dirt=0.5, thread=0.004)
-CERAMIC = plastic((0.30, 0.085, 0.040), rough=0.16, dirt=0.4)
-COPPER = bare((0.60, 0.27, 0.13), rough=0.30, dirt=0.5)
 OLIVE_PAINT = paint((0.105, 0.115, 0.060), rough=0.5, wear=0.6, dirt=0.6)
 PANEL = paint((0.115, 0.135, 0.140), rough=0.5, wear=0.6, dirt=0.7)
-
-
-def frame(wide, low, high, deep, thick=0.022, middle=0.0):
-    """A cage of bent tube around a box, with clamps where it is held."""
-    for side in SIDES:
-        x = side * wide
-        pipe([(x, low, middle - deep), (x, high, middle - deep), (x, high, middle + deep), (x, low, middle + deep)], thick, bend=0.11, stuff=DARK)
-        for z in SIDES:
-            for part in (0.12, 0.80):
-                y = low + (high - low) * part
-                tube(thick * 1.45, 0.05, at=(x, y, middle + z * deep), sides=24, round=0.004, stuff=WORN)
-                box((0.05, 0.034, thick * 2.2), at=(x - side * 0.035, y, middle + z * deep), round=0.005, stuff=WORN)
-            tube(thick * 1.9, 0.022, at=(x, low, middle + z * deep), sides=24, round=0.005, stuff=RUBBER)
-
-
-def bag(at, long, thick, stuff, turn=0, seed=0):
-    """A packed bag that lies on its side, tied with two straps."""
-    half = long / 2
-    body = lathe([(0, -half), (thick * 0.72, -half * 0.97), (thick * 0.96, -half * 0.82), (thick, -half * 0.3), (thick * 0.97, half * 0.3), (thick * 0.94, half * 0.82), (thick * 0.70, half * 0.97), (0, half)],
-                 sides=64, round=0, stuff=stuff)
-    body["smooth"] = 1
-    place = Matrix.Translation(at) @ Matrix.Rotation(math.radians(turn), 4, "Y") @ Matrix.Diagonal((1, 0.80, 1, 1)) @ Matrix.Rotation(math.radians(90), 4, "Z")
-    body.matrix_world = place
-    rough_up(body, 0.016, thick * 0.9, seed=seed, levels=1)
-    for part in (-0.45, 0.45):
-        strap = band(thick * 1.03, 0.042, 0.007, stuff=WEB)
-        strap.matrix_world = place @ Matrix.Translation((0, part * half, 0))
-        clasp = box((0.016, 0.050, 0.060), round=0.004, stuff=WORN)
-        clasp.matrix_world = place @ Matrix.Translation((0, part * half, 0)) @ Matrix.Rotation(math.radians(-35), 4, "Y") @ Matrix.Translation((thick * 1.05, 0, 0))
-    return body
-
-
-def insulator(at, high, wide=0.052):
-    """Glazed rings on a rod, with a clamp of copper on top."""
-    line = [(wide * 0.55, 0)]
-    rings = 5
-    for i in range(rings):
-        y, own = high * (i + 0.15) / rings, wide * (1 - 0.06 * i)
-        line += [(wide * 0.5, y), (own, y + high * 0.05), (own * 0.96, y + high * 0.085), (wide * 0.48, y + high * 0.14)]
-    line += [(wide * 0.45, high), (0, high)]
-    lathe(line, at=at, sides=36, round=0.002, stuff=CERAMIC)
-    tube(wide * 0.62, 0.030, at=(at[0], at[1] + high + 0.012, at[2]), sides=28, round=0.004, stuff=COPPER)
-
-
-def wheel(at, facing_turn, radius=0.095, stuff=None):
-    """A valve that is turned by hand."""
-    stuff = stuff or paint((0.42, 0.030, 0.022), wear=0.7, dirt=0.5)
-    turn = Matrix.Translation(at) @ Euler([math.radians(v) for v in facing_turn]).to_matrix().to_4x4()
-    parts = [ring(radius, 0.011, sides=48, stuff=stuff), tube(0.020, 0.035, sides=24, round=0.004, stuff=stuff), tube(0.011, 0.13, at=(0, -0.06, 0), sides=20, round=0.002, stuff=STEEL)]
-    for i in range(4):
-        a = math.radians(45 + 90 * i)
-        parts.append(limb((0, 0, 0), (math.sin(a) * radius, 0, math.cos(a) * radius), 0.0085, sides=12, stuff=stuff))
-    bpy.context.view_layer.update()
-    for part in parts:
-        part.matrix_world = turn @ part.matrix_world
 
 
 wear_size(2.2)
@@ -212,7 +153,7 @@ with asset("supply", triangles=26000):
         box((0.030, 0.014, 0.58), at=(-0.45 + i * 0.15, 1.672, 0.02), round=0.005, stuff=RUBBER)
     for side in SIDES:
         ring(0.045, 0.012, at=(side * 0.635, 1.725, 0.02), turn=(0, 0, 90), sides=32, stuff=STEEL)
-    frame(0.755, 0.05, 1.80, 0.43, thick=0.020)
+    cage(0.755, 0.05, 1.80, 0.43, thick=0.020)
     # Fields of darker paint, so that it is not one grey box.
     for side in SIDES:
         box((0.115, 0.92, 0.014), at=(side * 0.625, 0.98, -0.438), round=0.006, stuff=PANEL)
@@ -277,7 +218,7 @@ with asset("power", triangles=22000):
             for y in (0.09, 1.75):
                 corner((side * 0.60, y, z), 0.095, stuff=WORN)
         bolts([(side * 0.60, 0.42, z) for z in (-0.10, 0.16)], (side, 0, 0), on=shell, size=0.014)
-    frame(0.665, 0.05, 1.83, 0.26, thick=0.018, middle=0.02)
+    cage(0.665, 0.05, 1.83, 0.26, thick=0.018, middle=0.02)
     field = box((0.58, 0.25, 0.016), at=(-0.225, 0.42, -0.202), round=0.007, stuff=PANEL)
     door = box((0.42, 1.36, 0.016), at=(0.335, 0.93, -0.202), round=0.010, stuff=PANEL)
     bolts([(0.335 + x * 0.185, 0.93 + y * 0.63, -0.210) for x in SIDES for y in SIDES], (0, 0, -1), on=door, size=0.012)
@@ -295,7 +236,7 @@ with asset("power", triangles=22000):
     pipe([(-0.59, 0.28, 0.10), (-0.693, 0.28, 0.10), (-0.693, 1.62, 0.10), (-0.59, 1.62, 0.10)], 0.026, bend=0.06, sides=20, stuff=COPPER)
     for y in (0.42, 0.95, 1.38):
         tube(0.037, 0.040, at=(-0.693, y, 0.10), sides=24, round=0.005, stuff=DARK)
-    wheel((-0.755, 0.70, 0.10), (0, 0, 90), radius=0.070)
+    valve((-0.755, 0.70, 0.10), (0, 0, 90), radius=0.070)
     # Behind: two doors with a bar across, and pipes for the cables that come from below.
     for side in SIDES:
         door = recess(shell, (0, 0, 1), (side * 0.245, 1.12, 0.24), 0.44, 0.98, stuff=BASE)
@@ -372,7 +313,7 @@ with asset("pump", triangles=27000):
         for i in range(3):
             x = -0.46 + i * 0.14
             tube(0.026, 0.07, at=(x, 0.545, -0.64), sides=24, round=0.005, stuff=BRASS)
-            wheel((x, 0.655, -0.64), (0, 20 * i, 0), radius=0.056)
+            valve((x, 0.655, -0.64), (0, 20 * i, 0), radius=0.056)
             hose([(x, 0.42, -0.56), (x + 0.01, 0.40, -0.48), (x * 0.75, 0.345, -0.40), (x * 0.45, 0.35, -0.32), (x * 0.33, 0.44, -0.20), (x * 0.25, 0.50, -0.13)], 0.024, sides=16, stuff=(RUBBER, COPPER, RUBBER)[i])
         with skin("frame"):
             # A ladder at the back.

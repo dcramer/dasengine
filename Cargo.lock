@@ -373,6 +373,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_dark"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_place",
+]
+
+[[package]]
 name = "das_ears"
 version = "0.0.0"
 dependencies = [
@@ -381,6 +391,21 @@ dependencies = [
  "das_math",
  "das_physics",
  "das_place",
+]
+
+[[package]]
+name = "das_effects"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_combat",
+ "das_dark",
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_physics",
+ "das_place",
+ "das_render",
 ]
 
 [[package]]
@@ -872,6 +897,7 @@ dependencies = [
  "das_birds",
  "das_client",
  "das_ears",
+ "das_effects",
  "das_entity",
  "das_figures",
  "das_fire_view",
@@ -1375,6 +1401,7 @@ dependencies = [
  "das_client",
  "das_combat",
  "das_ears",
+ "das_effects",
  "das_entity",
  "das_game",
  "das_math",
@@ -1397,6 +1424,7 @@ version = "0.0.0"
 dependencies = [
  "das_calls",
  "das_combat",
+ "das_dark",
  "das_entity",
  "das_game",
  "das_math",
