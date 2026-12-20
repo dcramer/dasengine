@@ -6,24 +6,24 @@ says Rifle
 recorded rifle loud 0.95 fade 3
 blast for 1.1 loud 0.26 size 0.2 rough 0.4 low 900
 # The crack: what makes it near.
-noise for 0.05 loud 0.34 fade 7 high 1800
-noise for 0.22 loud 0.10 fade 6 high 1200 low 7000
-struck at 0.055 for 0.2 loud 0.06 stuff steel size 0.06 hard 1
+noise for 0.05 loud 0.48 fade 7 high 1900
+noise for 0.22 loud 0.17 fade 6 high 1600 low 7000
+struck at 0.055 for 0.2 loud 0.13 stuff steel size 0.06 hard 1
 air at 0.02 for 1.2 loud 0.06 rise 0.03 fade 4 from 700 to 260 rough 0.2
 
 sound pistol vary 0.03
 says Pistol
 recorded pistol loud 0.9 fade 4
 blast for 0.8 loud 0.22 size 0.11 rough 0.4 low 1100
-noise for 0.04 loud 0.28 fade 7 high 2200
-struck at 0.045 for 0.2 loud 0.08 stuff steel size 0.045 hard 1
+noise for 0.04 loud 0.34 fade 7 high 2000
+struck at 0.045 for 0.2 loud 0.15 stuff steel size 0.045 hard 1
 
 sound shotgun vary 0.03
 says Shotgun
 recorded shotgun loud 1 fade 2
 blast for 1.6 loud 0.42 size 0.45 rough 0.8 low 800
-noise for 0.07 loud 0.36 fade 6 high 1500
-noise for 0.3 loud 0.12 fade 6 high 1000 low 6000
+noise for 0.07 loud 0.48 fade 6 high 2000
+noise for 0.3 loud 0.22 fade 6 high 1800 low 9000
 air at 0.03 for 1.5 loud 0.08 rise 0.04 fade 3 from 500 to 180 rough 0.3
 
 sound pump vary 0.05
@@ -41,6 +41,7 @@ air for 0.9 loud 0.30 rise 0.01 fade 6 from 900 to 240 rough 0.2
 sound turret vary 0.05
 says Turret fires
 recorded turret loud 0.85 fade 5
+noise for 0.04 loud 0.20 fade 7 high 1800
 struck at 0.008 for 0.4 loud 0.18 stuff sheet size 0.25 hard 0.8
 
 sound torch loop
@@ -105,13 +106,15 @@ says Steps
 recorded step loud 0.6 speed 0.95
 struck for 0.10 loud 0.10 stuff concrete size 0.22 hard 0.30
 scrape at 0.05 for 0.10 loud 0.04 stuff plastic size 0.25 hard 0.2
+# Grit under the boot.
+grains at 0.01 for 0.12 loud 0.10 stuff stone size 0.008 many 26 hard 0.9 rough 0.6
 
 # On steel plates that lie hollow.
 sound step_plate vary 0.08
 says Steps on metal
 recorded step loud 0.5 speed 0.95
 struck at 0.004 for 0.28 loud 0.17 stuff sheet size 0.55 hard 0.45
-struck at 0.012 for 0.16 loud 0.07 stuff steel size 0.30 hard 0.6
+struck at 0.012 for 0.16 loud 0.12 stuff steel size 0.18 hard 0.8
 
 sound step_wood vary 0.08
 says Steps on wood
