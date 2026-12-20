@@ -65,7 +65,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "second", says: "Aim. Leap or charge, for the brood", keys: &["Mouse2", "LeftTrigger"] },
     Action { name: "reload", says: "Reload", keys: &["KeyR", "PadX"] },
     Action { name: "next", says: "Next weapon", keys: &["KeyQ", "PadY", "RightBumper"] },
-    Action { name: "lamp", says: "Lamp", keys: &["KeyF", "PadUp"] },
+    Action { name: "lamp", says: "Flashlight", keys: &["KeyF", "PadUp"] },
     Action { name: "shop", says: "Buy weapons or bodies", keys: &["KeyB", "PadDown"] },
     Action { name: "seat", says: "Overseer's seat", keys: &["KeyE", "PadRight"] },
     Action { name: "mark", says: "Show your side what you look at", keys: &["KeyV", "PadLeft"] },
@@ -113,6 +113,8 @@ pub struct LowlightView {
     drawn_from: Option<(f32, f32)>,
     picked: Vec<Entity>,
     lamp: bool,
+    /// How bright the player wants the picture. 1 is as it is meant.
+    bright: f32,
     /// Metres that its light goes before it meets something, a little late.
     beam: f32,
     board: bool,
@@ -172,6 +174,7 @@ impl Default for LowlightView {
             drawn_from: None,
             picked: Vec::new(),
             lamp: true,
+            bright: 1.0,
             beam: 9.0,
             board: false,
             last_eye: None,
@@ -228,6 +231,8 @@ impl LowlightView {
                     let half = tan(value.clamp(70.0, 120.0).to_radians() / 2.0) * 9.0 / 16.0;
                     self.wide = 2.0 * das_math::atan2(half, 1.0);
                 }
+                // For dark screens and bright rooms.
+                "bright" => self.bright = value.clamp(0.6, 2.0),
                 "invert" => self.upside_down = value > 0.5,
                 "crouch-stays" => self.stays[0] = value > 0.5,
                 "aim-stays" => self.stays[1] = value > 0.5,
@@ -592,6 +597,7 @@ impl View for LowlightView {
             let aims = if self.stays[1] { self.kept[1] } else { input.buttons & button::SECOND != 0 };
             input.buttons = input.buttons & !button::SECOND | if aims { button::AIM } else { 0 };
         }
+        input.buttons |= u32::from(self.lamp) * button::LAMP;
         if self.stays[0] {
             input.buttons = input.buttons & !button::CROUCH | if self.kept[0] { button::CROUCH } else { 0 };
         }

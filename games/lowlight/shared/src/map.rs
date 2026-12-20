@@ -161,6 +161,8 @@ pub struct Light {
     pub bright: f32,
     pub reach: f32,
     pub room: u32,
+    /// Broken ones hang there and are dark.
+    pub works: bool,
 }
 
 fn look(color: [f32; 3], roughness: f32, metal: f32, material: u32) -> Shape {
@@ -754,6 +756,20 @@ fn lamps_apart(high: f32) -> f32 {
     if high > 4.0 { 9.0 } else { 8.0 }
 }
 
+/// Which lamps of a ceiling still work. The station is old: about half of them do, with dark between them. Every room has
+/// one, and the two halves of the map have the same.
+fn still_works(room: u32, i: i32, j: i32, hall: bool) -> bool {
+    match room {
+        // The drill has light on it, and the corners of its hall have none.
+        3 if hall => (i == 1) != (j == 1) || (i, j) == (1, 1),
+        // Where the cores and the hearts stand, the lamp over them works, and the one at the way out.
+        1 => (i, j) != (0, 0) && (i, j) != (1, 1),
+        _ if hall => (i + j) % 2 == room as i32 % 2,
+        // In the ways every second one.
+        _ => (i + j) % 2 == 0,
+    }
+}
+
 /// Every lamp in a ceiling.
 pub fn lights() -> Vec<Light> {
     let mut out = Vec::new();
@@ -779,9 +795,10 @@ pub fn lights() -> Vec<Light> {
                         3 => Vec3::new(1.0, 0.86, 0.66),
                         _ => Vec3::new(0.92, 0.96, 1.0),
                     },
-                    bright: if hall { 46.0 + high * 5.0 } else { 24.0 },
-                    reach: if hall { 10.0 + high } else { 11.0 },
+                    bright: if hall { 120.0 + high * 26.0 } else { 80.0 },
+                    reach: if hall { 12.0 + high } else { 11.0 },
                     room,
+                    works: still_works(room, i, j, hall),
                 };
                 let at = Vec3::new(x, high - 0.25, z);
                 out.push(light(at, room));

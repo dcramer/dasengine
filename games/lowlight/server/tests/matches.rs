@@ -3,7 +3,7 @@
 use das_calls::Said;
 use das_combat::{Health, Side};
 use das_entity::{Entity, World};
-use das_game::new_world;
+use das_game::{Lamp, new_world};
 use das_math::DVec3;
 use das_movement::Legs;
 use das_net::Announcement;
@@ -11,8 +11,9 @@ use das_place::Spot;
 use das_server::{MatchOver, Rules};
 use lowlight_server::{LowlightRules, Settings, team};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, Well, kinds, map,
-    order, stage,
+    BROOD, Building, Cocoon, InRoom, Lowlight, Match, Order, Player, Score, Sent, Team, WARDENS, Well,
+    dark::{DARK, Lights},
+    kinds, map, order, stage,
 };
 use std::time::Instant;
 
@@ -420,4 +421,59 @@ fn the_map_is_fair_and_every_room_can_be_reached() {
     for (a, b) in sides[0].iter().zip(&sides[1]) {
         assert!((a - b).abs() < a.max(*b) * 0.08 + 2.0, "one side walks {a} m and the other {b} m");
     }
+}
+
+/// Half of the lamps are broken. If all shone, or none in some room, nobody would have a reason to switch a flashlight on.
+#[test]
+fn every_room_has_light_and_dark() {
+    let mut world = station(0);
+    // As if every room had power.
+    world.each::<(&mut Lamp, &InRoom)>(|_, (mut lamp, room)| lamp.strength = room.bright);
+    let lights = Lights::of(&world);
+    for (index, room) in map::ROOMS.iter().enumerate() {
+        let number = index as u32 + 1;
+        let (mut bright, mut dark) = (0, 0);
+        for x in -26..=26 {
+            for z in -26..=26 {
+                let (x, z) = (x as f32 * 2.0, z as f32 * 2.0);
+                if map::room_at(x, z) == number {
+                    let light = lights.at(DVec3::new(f64::from(x), 1.2, f64::from(z)));
+                    bright += usize::from(light > 3.0);
+                    dark += usize::from(light < DARK);
+                }
+            }
+        }
+        println!("{}: {bright} bright and {dark} dark places", room.name);
+        assert!(bright >= 4, "{} has no bright place with its power on", room.name);
+        assert!(dark * 4 > bright + dark, "{} has no dark to be afraid of", room.name);
+    }
+}
+
+/// Bots switch their flashlights on in the dark and off under lamps, and the brood has none.
+#[test]
+fn bots_use_their_flashlights() {
+    let mut world = station(6);
+    let (mut on, mut in_the_dark, mut wasted, mut in_the_light) = (0, 0, 0, 0);
+    for tick in 0..60 * 120 {
+        step(&mut world);
+        if tick % 30 != 0 {
+            continue;
+        }
+        let lights = Lights::of(&world);
+        for (who, (player, spot, _)) in world.view::<(&Player, &Spot, &Health)>() {
+            if world.get::<Side>(who).unwrap().number == BROOD {
+                assert!(!player.lamp, "a creature has a flashlight");
+                continue;
+            }
+            let near = [0.0, 5.0].map(|far| lights.at(spot.at + (spot.turn.forward() * far).wide()));
+            if near[0].max(near[1]) < 0.3 {
+                (on, in_the_dark) = (on + u32::from(player.lamp), in_the_dark + 1);
+            } else if near[0].min(near[1]) > DARK * 2.6 {
+                (wasted, in_the_light) = (wasted + u32::from(player.lamp), in_the_light + 1);
+            }
+        }
+    }
+    println!("{on} of {in_the_dark} times on in the dark, {wasted} of {in_the_light} times in the light");
+    assert!(in_the_dark > 50 && on * 10 > in_the_dark * 8, "{on} of {in_the_dark}");
+    assert!(in_the_light > 10 && wasted * 2 < in_the_light, "{wasted} of {in_the_light}");
 }

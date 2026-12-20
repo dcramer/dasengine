@@ -1,6 +1,7 @@
 //! What the server and the browser both know about Lowlight.
 
 pub mod building;
+pub mod dark;
 pub mod kinds;
 pub mod map;
 pub mod studies;
@@ -49,7 +50,8 @@ component! {
         back_at: u32 = 0,
         /// Looks down on the map and gives orders.
         oversees: bool = false,
-        spare_a: bool = false,
+        /// Its flashlight is on. Everybody who sees them sees that too.
+        lamp: bool = false,
         spare_b: u16 = 0,
         /// Its line on the score board.
         score: Entity = Entity::NONE,
@@ -180,6 +182,8 @@ pub mod button {
     pub const SECOND: u32 = 32;
     /// Look along the weapon.
     pub const AIM: u32 = 64;
+    /// The flashlight is on. Not a press, but how it is.
+    pub const LAMP: u32 = 128;
 }
 
 pub mod stage {
@@ -278,6 +282,12 @@ impl Game for Lowlight {
             let player = *player;
             if input.order != 0 {
                 world.tell(Order { player, order: input.order, target: input.target, point: input.point });
+            }
+            let lamp = input.buttons & button::LAMP != 0;
+            if world.get::<Player>(player).is_some_and(|player| player.lamp != lamp)
+                && let Some(mut player) = world.get_mut::<Player>(player)
+            {
+                player.lamp = lamp;
             }
             if on_foot(world, player) {
                 let brood = world.get::<Player>(player).is_some_and(|player| player.kind > kinds::WARDEN);

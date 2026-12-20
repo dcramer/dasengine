@@ -4,14 +4,15 @@ use crate::{builds, orders::CALL, people, settings, team};
 use das_combat::{Arms, Health, Side, weapon};
 use das_entity::{Entity, World, ask_all, component};
 use das_game::Game;
-use das_math::{DVec3, Random, Vec3};
+use das_math::{DVec3, Random, Vec3, cos};
 use das_movement::{Legs, Walker, Wish, eyes};
 use das_paths::{follow, go, look_at, stop};
 use das_physics::{Collider, Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button, enemy,
-    kinds, map, order, side_of,
+    BROOD, Building, Input, Lowlight, Order, PHRASES, Player, Sent, Team, WARDENS, Well, button,
+    dark::{BEAM, BEAM_REACH, DARK, Lights},
+    enemy, kinds, map, order, side_of,
 };
 
 use std::collections::BTreeMap;
@@ -44,6 +45,11 @@ component! {
         foe_since: u32 = 0,
         /// When it last asked its side for help.
         asked_at: u32 = 0,
+        /// Wants its flashlight on, because it is dark where it goes.
+        lamp: bool = false,
+        spare_a: bool = false,
+        spare_b: u16 = 0,
+        spare_c: u32 = 0,
     }
 }
 
@@ -130,6 +136,9 @@ struct News {
     foes: Vec<Foe>,
     /// How many work on each building.
     busy: BTreeMap<Entity, usize>,
+    lights: Lights,
+    /// Where each flashlight that is on is, and which way it shines.
+    beams: Vec<(DVec3, Vec3)>,
 }
 
 impl News {
@@ -149,7 +158,13 @@ impl News {
         for (_, bot) in world.view::<&Bot>().filter(|(_, bot)| !bot.job.is_none()) {
             *busy.entry(bot.job).or_default() += 1;
         }
-        Self { foes, busy }
+        let people = world.view::<(&Player, &Spot, &Walker, &Legs)>().filter(|(_, (player, ..))| player.lamp);
+        let beams = people.map(|(_, (_, spot, walker, legs))| {
+            let eye = eyes(spot, walker, legs);
+            (eye.at, eye.turn.forward())
+        });
+        let beams = beams.collect();
+        Self { foes, busy, lights: Lights::of(world), beams }
     }
 }
 
@@ -178,8 +193,22 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
         }
     }
     foes.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.who.cmp(&b.1.who)));
-    let sees = |foe: &Foe| sees(world, space, who, &eye, foe.at, foe.who);
+    // In the dark a warden only sees what is close or in the beam of a flashlight, whoever holds it. The brood smells
+    // warm bodies.
+    let shows = |foe: &Foe| {
+        side == BROOD
+            // What the brood grows glows a little.
+            || foe.at.distance(eye.at) < if foe.is_building { 14.0 } else { 7.0 }
+            || foe.who == bot.hurt_by && tick < bot.hurt_at + 120
+            || news.lights.at(foe.at) > DARK
+            || news.beams.iter().any(|(from, way)| in_beam(*from, *way, foe.at))
+    };
+    let sees = |foe: &Foe| shows(foe) && sees(world, space, who, &eye, foe.at, foe.who);
     let foe = foes.iter().find(|(_, foe)| sees(foe)).map_or(Entity::NONE, |(_, foe)| foe.who);
+    // Light shows where it comes from, so it is on only where it is needed.
+    let ahead = Vec3::new(eye.turn.forward().x, 0.0, eye.turn.forward().z).direction_or(Vec3::X) * 5.0;
+    let light = news.lights.at(spot.at).min(news.lights.at(spot.at + ahead.wide()));
+    bot.lamp = side == WARDENS && light < if bot.lamp { DARK * 2.5 } else { DARK };
     if bot.foe != foe {
         (bot.foe, bot.foe_since) = (foe, tick);
     }
@@ -222,6 +251,12 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
     let order = spend(world, who, side, bot.foe == Entity::NONE, random);
     let order = order.or_else(|| ask(world, who, &mut bot));
     Some((bot, order))
+}
+
+/// Whether a flashlight shines on a point, if nothing is between.
+fn in_beam(from: DVec3, way: Vec3, at: DVec3) -> bool {
+    let away = (at - from).narrow();
+    away.length() < BEAM_REACH && away.direction_or(way).dot(way) > cos(BEAM)
 }
 
 /// Whether nothing solid is between a pair of eyes and a point of something else.
@@ -461,6 +496,7 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
     }
     (input.right, input.ahead) = (wish.right.clamp(-1.0, 1.0), wish.ahead.clamp(-1.0, 1.0));
     (input.look_left, input.look_up) = (wish.look_left, wish.look_up);
+    input.buttons |= u32::from(bot.lamp) * button::LAMP;
     input.buttons |= u32::from(wish.jump) * button::JUMP + u32::from(wish.run) * button::RUN;
     input
 }

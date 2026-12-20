@@ -169,7 +169,7 @@ impl Effects {
                 ..BIT
             });
         }
-        self.flash(muzzle + (way * 0.15).wide(), FIRE, 7.0 * big, 9.0, 0.06);
+        self.flash(muzzle + (way * 0.15).wide(), FIRE, 34.0 * big, 15.0, 0.06);
     }
 
     pub fn tracer(&mut self, from: DVec3, to: DVec3, color: Vec3) {
@@ -231,7 +231,7 @@ impl Effects {
         }
         self.mark(MarkKind::Hole, at, way, 0.05 * amount, Vec3::new(0.40, 0.39, 0.36), 0.95);
         if self.random.chance(0.4) {
-            self.flash(at + (way * 0.1).wide(), FIRE, 1.2, 2.5, 0.05);
+            self.flash(at + (way * 0.1).wide(), FIRE, 4.0, 4.0, 0.05);
         }
     }
 
@@ -242,7 +242,7 @@ impl Effects {
     }
 
     pub fn explode(&mut self, at: DVec3, reach: f32) {
-        self.flash(at, FIRE, 90.0, reach * 4.5, 0.35);
+        self.flash(at, FIRE, 320.0, reach * 6.0, 0.35);
         self.add(Bit {
             kind: PuffKind::Flash,
             at,

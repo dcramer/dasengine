@@ -76,8 +76,8 @@ Reload
   Nachladen
 Next weapon
   Nächste Waffe
-Lamp
-  Lampe
+Flashlight
+  Taschenlampe
 Buy weapons or bodies
   Waffen oder Körper kaufen
 Overseer's seat
@@ -438,6 +438,8 @@ Press once to crouch
   Zum Ducken nur einmal drücken
 Press once to aim
   Zum Zielen nur einmal drücken
+Brightness
+  Helligkeit
 Shaking of the view
   Wackeln der Sicht
 You are growing. Nothing else works until you are out

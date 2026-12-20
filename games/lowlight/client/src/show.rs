@@ -19,7 +19,8 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Item, Light, MarkKind, Scene};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, kinds, map, note, side_of,
+    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Note, Player, WARDENS, Well, dark::BEAM, kinds, map,
+    note, side_of,
 };
 
 const WHITE: Vec3 = Vec3::new(1.0, 1.0, 1.0);
@@ -262,10 +263,10 @@ impl LowlightView {
             let warm = mine == BROOD && side_of(world, who) == WARDENS;
             let tint = if warm { Vec3::new(1.5, 1.05, 0.8) } else { WHITE };
             self.figures.draw(kit, scene, who, eye.at, tint, false);
-            if kind == kinds::WARDEN && away.length() < 45.0 {
+            if kind == kinds::WARDEN && player.lamp && away.length() < 45.0 {
                 let turn = spot.turn * Quat::around(Vec3::X, walker.pitch);
                 let at = away + spot.turn.turn(Vec3::new(-0.19, 1.55 - walker.crouch * 0.4, -0.2));
-                lamps.push((away.length(), torch(who.to_bits() ^ 1 << 59, at, turn.forward(), 14.0)));
+                lamps.push((away.length(), torch(who.to_bits() ^ 1 << 59, at, turn.forward(), 190.0)));
             }
             if arms.in_hand() == kinds::TORCH
                 && self.figures.get(who).is_some_and(crate::figures::Figure::works)
@@ -721,7 +722,9 @@ impl LowlightView {
             ears.page.keep_playing(1, "torch", Heard { loud: 0.45, ..Heard::default() });
         }
         if kind == kinds::WARDEN && self.lamp {
-            let at = eye.turn.turn(Vec3::new(-0.16, -0.10, -0.12));
+            // It sits at the end of the barrel. Closer to the eye it would light the own arms and the air before them.
+            let muzzle = self.hands.muzzle;
+            let at = eye.turn.turn(Vec3::new(muzzle.x, muzzle.y, muzzle.z.min(-0.55) - 0.06));
             let way = eye.turn * Quat::around(Vec3::Y, self.hands.shake.value.y * 0.5);
             // It dims itself when something is right in front of it, or that would be all you see.
             let ahead = ears
@@ -730,7 +733,7 @@ impl LowlightView {
             let far = 9.0 * ahead.map_or(1.0, |hit| hit.part);
             self.beam += (far - self.beam) * (1.0 - das_math::exp(-seconds * 9.0));
             let part = (self.beam / 9.0).clamp(0.12, 1.0);
-            scene.lights.push(torch(1 << 57, at, way.forward(), 26.0 * part * part.sqrt()));
+            scene.lights.push(torch(1 << 57, at, way.forward(), 420.0 * part * part));
         }
         if kind != kinds::WARDEN {
             // Eyes of the brood need no lamp. Nobody else sees this. It comes from far behind, or it would look like a lamp.
@@ -784,6 +787,8 @@ impl LowlightView {
     /// Eyes of each side, and what pain does to them.
     fn adapt(&self, world: &World, me: Entity, seconds: f32, above: bool, scene: &mut Scene) {
         let look = &mut scene.look;
+        // What is bright stays bright and what is dark stays dark, in one picture.
+        (look.even, look.contrast, look.glow) = (0.06, 1.16, 0.085);
         let health = world.get::<Health>(me);
         if side_of(world, me) == BROOD && !above {
             // It sees in the dark, but colours less.
@@ -796,6 +801,7 @@ impl LowlightView {
             look.corners = 0.15;
         }
         let weak = health.map_or(0.0, |health| (0.35 - health.now / health.most.max(1.0)).max(0.0) * 1.6);
+        look.tint = look.tint * self.bright;
         look.edge = Vec3::new(0.45, 0.02, 0.01);
         look.edge_amount = (self.before.hurt * 0.75 + weak).min(0.9);
         if health.is_none() && !above {
@@ -853,8 +859,8 @@ fn step_on(at: DVec3) -> &'static str {
 }
 
 fn torch(id: u64, at: Vec3, way: Vec3, strength: f32) -> Light {
-    let color = Vec3::new(0.93, 0.96, 1.0);
-    Light { id, at, color, strength, reach: 34.0, way, cone: 0.40, shadows: true }
+    let color = Vec3::new(0.95, 0.97, 1.0);
+    Light { id, at, color, strength, reach: 42.0, way, cone: BEAM, shadows: true }
 }
 
 /// Takes away what is above people's heads, so that an overseer can look in.

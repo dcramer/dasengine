@@ -108,12 +108,13 @@ impl Rules for LowlightRules {
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),
             ground: Vec3::new(0.2, 0.25, 0.3),
-            haze: 0.007,
-            haze_low: 0.014,
+            haze: 0.006,
+            haze_low: 0.009,
             haze_color: Vec3::new(0.75, 0.88, 1.0),
-            darkest: 0.012,
+            // An eye that gets used to everything makes every room the same grey.
+            darkest: 0.03,
             brightest: 1.5,
-            adapts: 0.75,
+            adapts: 0.5,
             ..Surroundings::default()
         };
         let place =
@@ -126,10 +127,15 @@ impl Rules for LowlightRules {
         // Lamps in the ceiling shine down.
         let down = Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2);
         for light in map::lights() {
-            let map::Light { color, bright, reach, room, .. } = light;
-            // Narrow, so that there are pools of light with dark between them.
-            let lamp = Lamp { color, strength: bright, reach, cone: 58.0 };
-            let glass = Shape { size: Vec3::new(1.2, 0.3, 0.08), color, glow: 9.0, ..Shape::default() };
+            let map::Light { color, bright, reach, room, works, .. } = light;
+            // Narrow and strong, so that there are pools of light with real dark between them.
+            let lamp = Lamp { color, strength: bright, reach, cone: 46.0 };
+            let glass = Shape { size: Vec3::new(1.2, 0.3, 0.08), color, glow: 24.0, ..Shape::default() };
+            if !works {
+                let broken = Shape { color: color * 0.25, glow: 0.0, ..glass };
+                world.spawn((Spot { turn: down, ..at(light.at) }, broken));
+                continue;
+            }
             world.spawn((Spot { turn: down, ..at(light.at) }, lamp, glass, InRoom { room, bright }));
         }
         for (index, room) in map::ROOMS.iter().enumerate() {
