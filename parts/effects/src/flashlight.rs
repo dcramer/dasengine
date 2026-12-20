@@ -18,10 +18,14 @@ pub struct Flashlight {
     pub lights: f32,
     /// Metres that are free before it, and follow slowly.
     free: f32,
+    /// The tick in which it last shone, to notice that it was off.
+    shone: Option<u32>,
 }
 
 /// Metres it looks ahead for something to dim for.
 const NEAR: f32 = 26.0;
+/// Ticks without it, after which it was switched off and not only late.
+const OFF: u32 = 6;
 /// How much it lights the air on its way, for the eye behind it and for others.
 const OWN_AIR: f32 = 0.05;
 const AIR: f32 = 0.8;
@@ -34,6 +38,7 @@ impl Default for Flashlight {
             strength: 620.0,
             lights: 1.7,
             free: NEAR,
+            shone: None,
         }
     }
 }
@@ -70,7 +75,16 @@ impl Flashlight {
         // It dims itself when something is right in front of it, or that would be all you see.
         let ahead = space.and_then(|space| space.ray(world, eye, way * NEAR, What::layers(layer::SOLID)));
         let free = NEAR * ahead.map_or(1.0, |hit| hit.part);
-        self.free += (free - self.free) * (1.0 - exp(-seconds * 9.0));
+        let was_on = self.shone.is_some_and(|tick| world.tick.saturating_sub(tick) <= OFF);
+        self.shone = Some(world.tick);
+        // What comes near dazzles, so that is quick. It has nothing to get used to when somebody switches it on.
+        let pace = if free < self.free { 28.0 } else { 9.0 };
+        let follows = if was_on || cfg!(fault = "it_dazzles_when_switched_on") {
+            1.0 - exp(-seconds * pace)
+        } else {
+            1.0
+        };
+        self.free += (free - self.free) * follows;
         let far = (self.free - at.dot(way)).max(0.4);
         let enough = self.lights * (far * far + 0.25);
         #[cfg(fault = "a_near_wall_is_white")]

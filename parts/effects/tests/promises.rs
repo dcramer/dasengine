@@ -63,6 +63,29 @@ fn a_flashlight_dims_before_a_wall() {
     assert!((close / off - 1.0).abs() < 0.25 && close < 2.5, "{close} on a wall 2 m away and {off} at 12 m");
 }
 
+/// Before a wall it is as weak in its first picture as later, also after it shone far away and was off for a while.
+#[test]
+fn a_flashlight_does_not_dazzle_when_it_is_switched_on() {
+    let (mut near, eye) = room(1.5);
+    let (mut far, _) = room(20.0);
+    let mut flashlight = Flashlight::default();
+    let mut shine = |world: &mut das_entity::World, tick: u32| {
+        world.tick = tick;
+        let (space, mut scene) = (world.derived::<Space>(), empty());
+        flashlight.show(1, (world, Some(&space)), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
+        scene.lights[0].strength
+    };
+    let first = shine(&mut near, 100);
+    let settled = (101..160).map(|tick| shine(&mut near, tick)).last().unwrap();
+    let open = (160..260).map(|tick| shine(&mut far, tick)).last().unwrap();
+    let again = shine(&mut near, 400);
+    assert!(open > settled * 10.0, "{open} in the open and {settled} near a wall");
+    assert!(
+        first < settled * 1.1 && again < settled * 1.1,
+        "{first}, later {again}, and {settled} once settled"
+    );
+}
+
 #[test]
 fn our_own_beam_does_not_light_the_fog_we_look_through() {
     let (world, eye) = room(20.0);

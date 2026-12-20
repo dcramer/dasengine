@@ -21,6 +21,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_render::Light`: has `air`, how much a lamp shows in dusty air, `lens`, for the beam of a flashlight, and `size`, so that a ball of fire does not burn a near wall white. Code that writes out every field needs `..Light::default()`.
 - `das_render::Renderer`: `set_clock` and `prepared_at` tell how long its two halves take. The page's numbers now name what the slowest picture spent its time on.
 - `Effects::shot` lights the room with about a quarter of the strength it had, because bounced light now adds to it. Nothing to do.
+- `das_effects::Flashlight` is as weak as the wall before it needs from its first picture on. It dazzled for half a second when it was switched on. Nothing to do.
 - Bounced light follows a lamp within half a second. It took about two seconds before. Nothing to do.
 - `das_client::Corrections`: `felt` counts the guesses that were wrong by more than `FELT`, 5 cm. The page's numbers show it. Below that nobody notices.
 - Pictures are darker by default: the eye aims lower, `even` is 0.12 and `contrast` 1.17. A game that liked it brighter can write its own look.

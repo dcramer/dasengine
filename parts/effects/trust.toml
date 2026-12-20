@@ -9,7 +9,7 @@ latest = "nobody has been asked"
 
 [promises]
 repeatable = []
-correct = ["our_own_beam_does_not_light_the_fog_we_look_through", "a_shot_lights_the_room_for_a_moment", "ours_flies_until_the_real_one_is_gone", "a_flashlight_dims_before_a_wall", "smoke_goes_along_with_a_ship", "soot_lies_on_what_is_below"]
+correct = ["a_flashlight_does_not_dazzle_when_it_is_switched_on", "our_own_beam_does_not_light_the_fog_we_look_through", "a_shot_lights_the_room_for_a_moment", "ours_flies_until_the_real_one_is_gone", "a_flashlight_dims_before_a_wall", "smoke_goes_along_with_a_ship", "soot_lies_on_what_is_below"]
 survives_bad_input = []
 explains_itself = []
 budget = ["a_long_fight_costs_no_more_than_it_may"]
