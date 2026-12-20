@@ -402,6 +402,36 @@ fn light_bounces_off_what_a_body_is_roughly_made_of() {
     assert!(is_red(looks[0]) && !is_red(looks[1]) && !is_red(looks[2]), "{looks:?}");
 }
 
+/// A lamp that swings or a flashlight that turns away changes a room by a part. Light that bounces has to follow at
+/// once, and still be calm where nothing changes.
+#[test]
+fn bounced_light_follows_a_lamp_and_is_calm_without_one() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut scene = room(0.0);
+    scene.look.shows = das_render::Shows::Bounced;
+    let mut film = |change_at: u32, settle: u32| {
+        let dim = |i: u32, scene: &mut Scene| {
+            if i == change_at {
+                scene.lights.iter_mut().for_each(|light| light.strength *= 0.6);
+            }
+        };
+        renderer.draw_film(&scene, settle, dim).unwrap()
+    };
+    let (before, after) = (mean_green(&film(999, 200)), mean_green(&film(0, 200)));
+    let soon = mean_green(&film(120, 150));
+    let part = (before - soon) / (before - after);
+    let (one, other) = (film(999, 240), film(999, 248));
+    let restless = one.pixels.iter().zip(&other.pixels).map(|(a, b)| f32::from(a.abs_diff(*b))).sum::<f32>();
+    let restless = restless / one.pixels.len() as f32;
+    println!(
+        "{before} to {after}, and {soon} after half a second: {part} of the way. Restless by {restless}"
+    );
+    assert!(before - after > 5.0, "the lamp makes no difference");
+    assert!(part > 0.8, "bounced light is late: {part} of the way after half a second");
+    assert!(restless < 0.8, "bounced light flickers by {restless}");
+}
+
 /// And off copies, such as trees, whose tint counts. A crown with gaps sends less of it.
 #[test]
 fn light_bounces_off_copies() {

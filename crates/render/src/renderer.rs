@@ -778,6 +778,8 @@ impl Pipelines {
         #[cfg(fault = "leaves_are_as_dark_as_stone")]
         let bounce =
             &planted!(bounce, "shaders/bounce.wgsl", "if (kind == 2) { out +=", "if (false) { out +=");
+        #[cfg(fault = "bounced_light_is_late")]
+        let bounce = &planted!(bounce, "shaders/bounce.wgsl", "changed = rest.y;", "changed = 0.0;");
         let bounce = kit::shader(device, "bounce.wgsl", &[common, sky_math, sky_read, bounce_read, bounce]);
         let sky = kit::shader(device, "sky.wgsl", &[common, sky_math, include_str!("shaders/sky.wgsl")]);
         let air = include_str!("shaders/air.wgsl");

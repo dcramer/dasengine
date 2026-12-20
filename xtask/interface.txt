@@ -195,7 +195,7 @@ das_client::Controls::let_go | fn let_go(&mut self)
 das_client::Controls::push | fn push(&mut self, key: &str, far: f32)
 das_client::Controls::turn | fn turn(&self) -> (f32, f32)
 das_client::Controls::turn_by | fn turn_by(&mut self, left: f32, up: f32)
-das_client::Corrections | struct Corrections { pub checked: u32, pub wrong: u32, pub worst: f32 }
+das_client::Corrections | struct Corrections { pub felt: u32, pub checked: u32, pub wrong: u32, pub worst: f32 }
 das_client::Heard | struct Heard { pub at: Option<Vec3>, pub loud: f32, pub pitch: f32, pub dull: f32 }
 das_client::Heard::from | fn from(at: Vec3) -> Self
 das_client::Key | type Key = String

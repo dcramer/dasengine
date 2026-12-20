@@ -270,7 +270,7 @@ impl Effects {
             });
         }
         // As far ahead that it lights the room more than the gun.
-        self.flash(muzzle + (way * 0.45).wide(), FIRE, 150.0 * big, 20.0, 0.07);
+        self.flash(muzzle + (way * 0.45).wide(), FIRE, 40.0 * big, 20.0, 0.07);
     }
 
     pub fn tracer(&mut self, from: DVec3, to: DVec3, color: Vec3) {

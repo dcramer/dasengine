@@ -116,8 +116,14 @@ fn light_faces(@builtin(global_invocation_id) id: vec3u) {
         let index = face_index(cell, face);
         let old = leaving[index];
         let before = vec3f(unpack2x16float(old.x), unpack2x16float(old.y).x);
-        let new_light = mix(before, min(out, vec3f(200.0)), 0.5);
-        leaving[index] = vec2u(pack2x16float(new_light.rg), pack2x16float(vec2f(new_light.b, 0.0)));
+        out = min(out, vec3f(200.0));
+        // How much it changed is kept beside the light, for a few rounds. Whoever gathers it then knows a real change from
+        // the noise of its own rays.
+        let much = abs(bright(out) - bright(before));
+        let part = much / (max(bright(out), bright(before)) + 0.02);
+        let news = max(much * smoothstep(0.02, 0.06, part), unpack2x16float(old.y).y * 0.7);
+        let new_light = mix(before, out, mix(0.5, 1.0, smoothstep(0.02, 0.06, part)));
+        leaving[index] = vec2u(pack2x16float(new_light.rg), pack2x16float(vec2f(new_light.b, news)));
     }
 }
 
@@ -139,6 +145,7 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
     var faces = FACES;
     var light = array<vec3f, 6>();
     var free = array<vec2f, 6>();
+    var news = array<f32, 6>();
     for (var i = 0u; i < RAYS; i++) {
         let y = 1.0 - (2.0 * f32(i) + 2.0 * shift) / f32(RAYS);
         let around = f32(i) * 2.39996323 + spin;
@@ -146,14 +153,18 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
         let way = vec3f(cos(around) * flat_part, y, sin(around) * flat_part);
         let hit = look(origin, way, 200.0);
         var found = sky_at(way, 0.3);
+        var changed = 0.0;
         if (hit.solid) {
             let packed = leaving[face_index(hit.cell, hit.face)];
-            found = vec3f(unpack2x16float(packed.x), unpack2x16float(packed.y).x);
+            let rest = unpack2x16float(packed.y);
+            found = vec3f(unpack2x16float(packed.x), rest.x);
+            changed = rest.y;
         }
         let far = min(hit.far * CELL, 4.0);
         for (var side = 0u; side < 6u; side++) {
             let facing = max(dot(way, faces[side]), 0.0);
             light[side] += found * facing * 4.0 / f32(RAYS);
+            news[side] += changed * facing * 4.0 / f32(RAYS);
             let share = facing * facing;
             free[side] += vec2f(far * share, share);
         }
@@ -162,8 +173,11 @@ fn gather(@builtin(global_invocation_id) id: vec3u) {
         let old = probes[slot + side];
         let far = max(free[side].x / max(free[side].y, 1e-3), 0.05);
         // Big changes, such as a lamp that goes out, arrive faster than small noise.
-        let change = abs(bright(light[side]) - bright(old.rgb)) / (max(bright(old.rgb), bright(light[side])) + 0.02);
-        let pace = select(mix(0.06, 0.35, smoothstep(0.35, 0.9, change)), 1.0, old.w == 0.0);
+        let most = max(bright(old.rgb), bright(light[side])) + 0.02;
+        let change = abs(bright(light[side]) - bright(old.rgb)) / most;
+        let known = mix(0.06, 0.7, smoothstep(0.01, 0.10, news[side] / most));
+        let guessed = mix(0.06, 0.35, smoothstep(0.35, 0.9, change));
+        let pace = select(max(known, guessed), 1.0, old.w == 0.0);
         probes[slot + side] = vec4f(mix(old.rgb, light[side], pace), mix(old.w, far, pace));
     }
 }
