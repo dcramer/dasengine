@@ -707,6 +707,8 @@ impl Pipelines {
         );
         #[cfg(fault = "smoke_stays_dark_in_the_sun")]
         let paint = &planted!(paint, "shaders/paint.wgsl", "0.25 * onward", "0.0 * onward");
+        #[cfg(fault = "smoke_blinds")]
+        let paint = &planted!(paint, "shaders/paint.wgsl", "0.4 + puff.at.w * 0.9", "0.4");
         // Marks have no room for surfaces, so their mirrors only show the picture.
         let no_rays = "fn traced(at: vec3f, n: vec3f, way: vec3f, roughness: f32, noise: f32) -> vec4f { return vec4f(0.0); }";
         let marked = [&paints[..], &[no_rays, rain_read, paint]].concat();

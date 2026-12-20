@@ -656,7 +656,8 @@ impl LowlightView {
         let kind = world.get_or_default::<Player>(me).kind;
         if health.now + health.armour < before.health - 0.5 {
             let lost = before.health - health.now - health.armour;
-            before.hurt = (before.hurt + 0.25 + lost / health.most.max(1.0) * 1.6).min(1.0);
+            // What a brute hardly feels would kill a skitter.
+            before.hurt = (before.hurt + 0.05 + lost / health.most.max(1.0) * 2.6).min(1.0);
             before.heat = (before.heat + 0.25).min(1.0);
             ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
         }

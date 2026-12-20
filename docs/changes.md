@@ -10,6 +10,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-20
 
 - `das_movement::EasedView`: new. Keep one in your view, and the eye glides into a seat or out of a changing body instead of cutting.
+- Large puffs of smoke thin out before an eye that is inside of them. A blast nearby no longer turns the picture black. Nothing to do.
 
 ## 2026-12-19
 

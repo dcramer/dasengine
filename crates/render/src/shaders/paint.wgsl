@@ -334,7 +334,9 @@ fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
     var light = vec3f(0.0);
     if (kind == SMOKE) {
         let cloud = wobble(p.uv * 1.7 + seed, seed) * 0.55 + wobble(p.uv * 4.1 - seed, seed + 1.0) * 0.3 + wobble(p.uv * 9.0, seed + 2.0) * 0.15;
-        alpha = smoothstep(1.0, 0.1, r + (cloud - 0.5) * 0.9) * puff.color.a * soft * smoothstep(0.05, 0.4, far);
+        // An eye inside of a large one has only a part of it before itself.
+        let before_us = smoothstep(0.05, 0.4 + puff.at.w * 0.9, far);
+        alpha = smoothstep(1.0, 0.1, r + (cloud - 0.5) * 0.9) * puff.color.a * soft * before_us;
         light = color * (p.around + puff.more.x) * alpha;
     } else if (kind == SPARK) {
         let thin = max(1.0 - abs(p.uv.x), 0.0);

@@ -133,6 +133,34 @@ fn smoke_is_bright_in_the_sun_and_dark_in_a_shadow() {
 }
 
 #[test]
+fn an_eye_inside_of_smoke_still_sees_and_smoke_before_it_hides() {
+    let wall = Item {
+        at: Vec3::new(0.0, 0.0, -9.0),
+        size: Vec3::new(30.0, 30.0, 0.2),
+        rounding: 0.01,
+        ..ball(Vec3::ZERO, Vec3::new(0.7, 0.7, 0.7))
+    };
+    let look = |far: Option<f32>| {
+        let mut scene = scene(vec![wall]);
+        scene.sky.sun = Vec3::new(0.2, 0.6, 1.0).direction_or(Vec3::Y);
+        let puff = |far: f32| Puff {
+            at: Vec3::new(0.0, 0.0, -far),
+            size: 1.5,
+            alpha: 0.85,
+            color: DARK,
+            ..Puff::default()
+        };
+        scene.puffs = far.map_or(Vec::new(), |far| vec![puff(far); 3]);
+        scene
+    };
+    let pictures = draw(&[look(None), look(Some(0.6)), look(Some(3.0))]);
+    let [clear, inside, before] = [0, 1, 2].map(|i| i32::from(pictures[i].pixel(80, 45)[1]));
+    println!("clear {clear}, inside of smoke {inside}, smoke before the wall {before}");
+    assert!(inside * 2 > clear, "inside of smoke the wall is {inside}, and without any {clear}");
+    assert!(before * 3 < clear, "smoke hides nothing: {before}, and without any {clear}");
+}
+
+#[test]
 fn smoke_throws_a_shadow_as_deep_as_it_is_thick() {
     let under = |alpha: f32| {
         let floor = Item {
