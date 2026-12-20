@@ -18,7 +18,7 @@ use das_math::{Quat, Vec3};
 use das_place::{Inside, Place, Spot, cross_over, seen_from};
 
 pub use climb::{clinging, way_on};
-pub use eased::EasedSteps;
+pub use eased::{EasedSteps, EasedView};
 pub use ride::{
     Rider, Saddle, get_off, get_on, let_go, mount_of, own_what_is_ridden, ride, rider_of, saddle_near,
 };

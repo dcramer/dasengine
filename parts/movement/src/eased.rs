@@ -1,5 +1,5 @@
 use das_entity::Entity;
-use das_math::{DVec3, Vec3, exp};
+use das_math::{DVec3, Quat, Vec3, exp};
 use das_place::Spot;
 use std::cell::Cell;
 
@@ -52,5 +52,80 @@ impl EasedSteps {
         before.now = now;
         self.before.set(before);
         up * before.off
+    }
+}
+
+/// Seconds from one view to the next.
+const LONG: f64 = 0.4;
+/// Metres. What is further away is somewhere else, and flying there would only confuse.
+const FAR: f64 = 8.0;
+/// Seconds without a picture of these views, after which there is nothing to glide from.
+const AWAY: f64 = 0.25;
+/// Metres in one picture. A body often arrives a little after the view has changed, and then it jumps by more than this.
+const LATE: f64 = 0.15;
+
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    now: f64,
+    view: u32,
+    /// What was asked for, and what was shown.
+    to: Spot,
+    eye: Spot,
+    changed: f64,
+    /// When the eye set out, and how far it had to go.
+    since: f64,
+    off: DVec3,
+    turn: Quat,
+}
+
+/// Lets the eye glide from one view to another, such as from someone's own eyes to a seat, or out of a body that changes.
+/// A cut there makes players lose their way. The mouse works all the while.
+#[derive(Clone, Debug, Default)]
+pub struct EasedView {
+    seen: Cell<Option<Seen>>,
+}
+
+impl EasedView {
+    /// Where the eye is on its way to `eye`. `view` is any number for the kind of view: when it changes, the eye glides.
+    /// `now` is the time of the picture in seconds. Asked again in the same picture, it says the same. Into another place,
+    /// over more than 8 metres, or after a view that this was not asked about, it cuts.
+    pub fn at(&self, view: u32, eye: Spot, now: f64) -> Spot {
+        let last = self.seen.get();
+        if let Some(seen) = last.filter(|seen| seen.now == now) {
+            return seen.eye;
+        }
+        let mut seen = Seen {
+            now,
+            view,
+            to: eye,
+            eye,
+            changed: f64::NEG_INFINITY,
+            since: f64::NEG_INFINITY,
+            off: DVec3::ZERO,
+            turn: Quat::NONE,
+        };
+        let near = |seen: &Seen| {
+            seen.eye.place == eye.place && seen.eye.at.distance(eye.at) < FAR && now - seen.now < AWAY
+        };
+        if let Some(last) = last.filter(near) {
+            let changes = last.view != view && !cfg!(fault = "views_cut");
+            seen.changed = if changes { last.now } else { last.changed };
+            let late = now - seen.changed < LONG && last.to.at.distance(eye.at) > LATE;
+            if !changes && (!late || cfg!(fault = "late_bodies_jolt")) {
+                (seen.since, seen.off, seen.turn) = (last.since, last.off, last.turn);
+            } else {
+                seen.since = last.now;
+                seen.off = last.eye.at - eye.at;
+                seen.turn = eye.turn.inverse() * last.eye.turn;
+            }
+        }
+        let part = ((now - seen.since) / LONG).min(1.0);
+        if part < 1.0 {
+            let left = 1.0 - part * part * (3.0 - 2.0 * part);
+            seen.eye.at += seen.off * left;
+            seen.eye.turn = (eye.turn * Quat::NONE.blend(seen.turn, left as f32)).normalized();
+        }
+        self.seen.set(Some(seen));
+        seen.eye
     }
 }

@@ -916,3 +916,47 @@ fn stairs_do_not_jolt_the_eye_and_slopes_are_left_alone() {
     }
     assert!(look(&eased, &spot, Vec3::Y).length() < 0.002);
 }
+
+#[test]
+fn the_eye_glides_from_one_view_to_another() {
+    let eased = das_movement::EasedView::default();
+    let own = |mouse: f32| Spot { at: DVec3::Y * 1.7, turn: Quat::around(Vec3::Y, mouse), ..Spot::default() };
+    let seat = Spot { at: DVec3::new(2.0, 1.2, 0.5), turn: Quat::around(Vec3::Y, 1.5), ..Spot::default() };
+    let mut now = 5.0;
+    let mut look = |view, spot| {
+        now += 1.0 / 60.0;
+        let eye = eased.at(view, spot, now);
+        assert_eq!(eye, eased.at(view, spot, now), "asked twice in one picture");
+        eye
+    };
+    // With its own eyes the mouse is followed at once.
+    for number in 0..20 {
+        let spot = own(number as f32 * 0.1);
+        assert_eq!(look(1, spot), spot);
+    }
+    let mut before = look(1, own(0.0));
+    for (view, spot) in [(2, seat), (1, own(0.0))] {
+        for _ in 0..30 {
+            let eye = look(view, spot);
+            assert!(eye.at.distance(before.at) < 0.16, "it jumps by {} m", eye.at.distance(before.at));
+            assert!(eye.turn.angle_to(before.turn) < 0.12, "it jerks by {}", eye.turn.angle_to(before.turn));
+            before = eye;
+        }
+        assert_eq!(before, spot, "it never arrives");
+    }
+    // The view changes first, and the body comes there 0.2 seconds later.
+    for number in 0..50 {
+        let spot = if number < 12 { Spot { at: own(0.0).at, ..seat } } else { seat };
+        let eye = look(2, spot);
+        assert!(
+            eye.at.distance(before.at) < 0.16,
+            "a late body moves it by {} m",
+            eye.at.distance(before.at)
+        );
+        before = eye;
+    }
+    assert_eq!(before, seat);
+    // Somewhere else is a cut.
+    let far = Spot { at: DVec3::X * 50.0, ..seat };
+    assert_eq!(look(2, far), far);
+}

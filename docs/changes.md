@@ -7,6 +7,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-20
+
+- `das_movement::EasedView`: new. Keep one in your view, and the eye glides into a seat or out of a changing body instead of cutting.
+
 ## 2026-12-19
 
 - `das_behaviours` is new: creatures, traps, items and devices do what a text says, or what code makes from a seed. Nothing to do. See [Behaviour as data](guides/worlds.md#behaviour-as-data).

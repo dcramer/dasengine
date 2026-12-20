@@ -9,8 +9,8 @@ use das_math::{DVec3, Vec3, tan};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team, WARDENS,
-    Well, kinds, map, note, order, side_of, stage,
+    BROOD, Building, Cocoon, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team,
+    WARDENS, Well, kinds, map, note, order, side_of, stage,
     studies::{self, Study},
 };
 
@@ -171,9 +171,8 @@ impl Screen {
             (note::DONE, order::RALLY) => "Everyone is called there",
             (note::DONE, about) if about > order::STUDY => "Your side is learning it",
             (note::DONE, about) if about > order::PLACE => "Placed",
-            (note::DONE, about) if (order::BECOME..order::BUY).contains(&about) => {
-                "You are growing. Nothing else works until you are out"
-            }
+            // The page says so for as long as it lasts.
+            (note::DONE, about) if (order::BECOME..order::BUY).contains(&about) => "",
             (note::DONE, _) => "Done",
             (note::TOO_POOR, about) if about > order::PLACE => "Not enough ore",
             (note::TOO_POOR, _) => "Not enough points",
@@ -294,6 +293,7 @@ impl LowlightView {
         page.set("sure", if self.sure.is_some() { self.screen.note.0.clone() } else { String::new() });
         page.set("back", if back > 0 { back.to_string() } else { String::new() });
 
+        let grows = session.world.has::<Cocoon>(session.me);
         let screen = &mut self.screen;
         page.set("room", map::room_name(screen.room));
         page.show("room-new", screen.here < 3.5 && screen.room > 0);
@@ -305,7 +305,14 @@ impl LowlightView {
         screen.learned = screen.learned.filter(|(_, left)| *left > 0.0);
         page.set("learned", screen.learned.map_or("", |(study, _)| study.name));
         page.set("learned-about", screen.learned.map_or("", |(study, _)| study.about));
-        page.set("note", if screen.note.1 > 0.0 { screen.note.0.clone() } else { String::new() });
+        let note = if grows {
+            "You are growing. Nothing else works until you are out"
+        } else if screen.note.1 > 0.0 {
+            screen.note.0.as_str()
+        } else {
+            ""
+        };
+        page.set("note", note);
         for line in &mut screen.kills {
             line.left -= seconds;
         }
@@ -439,7 +446,7 @@ impl LowlightView {
                     && spot.at.distance(at) < 6.5
             })
         };
-        let seat = !player.oversees && near(&[kinds::CORE, kinds::HEART]);
+        let seat = !player.oversees && !world.has::<Cocoon>(me) && near(&[kinds::CORE, kinds::HEART]);
         let taken = world.view::<&Player>().any(|(who, other)| other.oversees && side_of(world, who) == side);
         page.set(
             "seat",

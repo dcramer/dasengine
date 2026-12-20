@@ -37,7 +37,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 
 | You want | Part | See it in |
 |---|---|---|
-| Walking, stairs, walls and ceilings, floating, swimming | `parts/movement` | Every sample. Lifts and turning rooms: Rooms |
+| Walking, stairs, walls and ceilings, floating, swimming. `EasedSteps` and `EasedView` keep the eye from jolting | `parts/movement` | Every sample. Lifts and turning rooms: Rooms |
 | Weapons, hits, explosions, health | `parts/combat` | Lowlight |
 | Sides that only know what they have seen | `parts/sight` | Lowlight |
 | Light and dark that matter to rules | `parts/dark` | Lowlight |

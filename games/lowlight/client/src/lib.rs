@@ -15,7 +15,7 @@ use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3, exp, tan};
-use das_movement::{EasedSteps, Legs, Walker, eyes_after};
+use das_movement::{EasedSteps, EasedView, Legs, Walker, eyes_after};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::Scene;
@@ -129,6 +129,8 @@ pub struct LowlightView {
     wide: f32,
     upside_down: bool,
     stairs: EasedSteps,
+    /// Into a cocoon and out of it.
+    views: EasedView,
     /// Crouching and aiming go on after the key is let go, until it is pressed again.
     stays: [bool; 2],
     kept: [bool; 2],
@@ -180,6 +182,7 @@ impl Default for LowlightView {
             last_eye: None,
             above: Cell::default(),
             stairs: EasedSteps::default(),
+            views: EasedView::default(),
             stays: [false; 2],
             kept: [false; 2],
             gone: 0.0,
@@ -387,7 +390,7 @@ impl LowlightView {
         }
         if let Some((cocoon, body)) = world.get::<Cocoon>(me).zip(session.shown(me, now)) {
             // Out of it and around it, slowly.
-            let left = cocoon.until.saturating_sub(world.tick) as f32 / 60.0;
+            let left = (f64::from(cocoon.until) / 60.0 - session.time(now)).max(0.0) as f32;
             let middle = body.at + DVec3::Y * 0.7;
             let way = body.turn.turn(Quat::around(Vec3::Y, left * 0.25).turn(Vec3::new(0.0, 0.9, 2.6)));
             let from = Spot { at: middle, ..body };
@@ -395,7 +398,8 @@ impl LowlightView {
                 .derived_before::<Space>()
                 .and_then(|space| space.ray(world, &from, way, What::layers(layer::SOLID)));
             let at = middle + (way * (hit.map_or(1.0, |hit| hit.part) * 0.92)).wide();
-            return Some(Spot { at, turn: Quat::facing((middle - at).narrow(), Vec3::Y), place });
+            let eye = Spot { at, turn: Quat::facing((middle - at).narrow(), Vec3::Y), place };
+            return Some(self.views.at(2, eye, now));
         }
         if !world.has::<Health>(me) || !world.has::<Legs>(me) {
             // Up and back from where it happened, still looking there.
@@ -418,7 +422,7 @@ impl LowlightView {
         let (shift, turn) = self.hands.eye();
         eye.at += eye.turn.turn(shift).wide();
         eye.turn = (eye.turn * turn).normalized();
-        Some(eye)
+        Some(self.views.at(1, eye, now))
     }
 }
 

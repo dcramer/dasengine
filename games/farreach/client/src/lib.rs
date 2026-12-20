@@ -13,7 +13,7 @@ use das_ground_view::GroundView;
 use das_items::{Bag, Making, Offer, Offered, Slot, Trade, trade, weight};
 use das_machines::{Machine, Machines, can_build, look_at};
 use das_math::{DVec3, Quat, Vec3};
-use das_movement::{EasedSteps, Legs, Walker, eyes_after};
+use das_movement::{EasedSteps, EasedView, Legs, Walker, eyes_after};
 use das_nature::{Nature, Outdoors};
 use das_net::name_from;
 use das_physics::{Ground, Space, What, layer};
@@ -104,6 +104,8 @@ pub struct FarreachView {
     left: f32,
     up: f32,
     stairs: EasedSteps,
+    /// Into the pilot's seat and out of it.
+    views: EasedView,
     /// What is in the hand.
     choice: Choice,
     locked: bool,
@@ -138,6 +140,7 @@ impl Default for FarreachView {
             left: 0.0,
             up: 0.0,
             stairs: EasedSteps::default(),
+            views: EasedView::default(),
             choice: Choice { kind: kinds::BLOCK, turn: 0, color: 1 },
             locked: false,
             bag_open: false,
@@ -259,12 +262,14 @@ impl View for FarreachView {
         let (walker, legs) = (world.get_or_default::<Walker>(me), world.get_or_default::<Legs>(me));
         let mut spot = eyes_after(&body, &walker, &legs, self.left, self.up);
         spot.at += self.stairs.at(&body, walker.surface, now).wide();
-        if fly::flies(world, me).is_some() {
+        let sits = fly::flies(world, me).is_some();
+        if sits {
             // Sitting.
             spot.at -= (body.turn.up() * 0.35).wide();
         } else if let Some(lands) = world.derived_before::<Lands>() {
             das_ground_view::keep_clear(&lands, &mut spot);
         }
+        let spot = self.views.at(u32::from(sits), spot, now);
         Some(Camera { spot, field_of_view: FIELD_OF_VIEW })
     }
 

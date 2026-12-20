@@ -1197,6 +1197,8 @@ das_motion::fit | fn fit(take: &Take, from: &[Bone], to: &[Bone], pairs: &[(&str
 das_movement::AFLOAT | const AFLOAT: f32
 das_movement::EasedSteps | struct EasedSteps { }
 das_movement::EasedSteps::at | fn at(&self, spot: &Spot, surface: Vec3, now: f64) -> Vec3
+das_movement::EasedView | struct EasedView { }
+das_movement::EasedView::at | fn at(&self, view: u32, eye: Spot, now: f64) -> Spot
 das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
 das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
 das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32
