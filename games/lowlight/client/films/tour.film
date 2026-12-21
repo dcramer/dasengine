@@ -1,0 +1,22 @@
+// The station from outside, then whatever the bots are fighting about.
+wait 9
+do play
+wait 1
+click
+tell time speed 4
+wait 35
+tell time speed 1
+bare
+
+do camera at 430 42 -150 to -200 -30 60 | 6 at 330 30 -210 to -200 -20 60 wide 50
+wait 1
+roll
+title 3 A station in the rings of Saturn
+wait 4
+cut
+
+do camera off
+do watch fight
+wait 2
+roll
+wait 7

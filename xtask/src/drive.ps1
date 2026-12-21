@@ -124,6 +124,15 @@ window.dasCamera ??= {
         this.began = performance.now();
         return 'recording:' + mimeType;
     },
+    async roll() {
+        if (this.recorder?.state === 'paused') { this.recorder.resume(); return 'recording again'; }
+        return this.start();
+    },
+    cut() {
+        if (this.recorder?.state !== 'recording') return 'nothing';
+        this.recorder.pause();
+        return 'paused';
+    },
     async stop(name) {
         const recorder = this.recorder;
         await new Promise((then) => { recorder.onstop = then; recorder.stop(); });
@@ -309,6 +318,23 @@ foreach ($step in $steps.Split(';')) {
             $answer = Ask 'Runtime.evaluate' @{ expression = 'window.dasCamera.start()'; awaitPromise = $true; userGesture = $true; returnByValue = $true }
             if (-not $answer.Contains('"recording:')) { throw "record: the browser gives no recording. $answer" }
         }
+        # The same with cuts: roll starts or goes on, and cut leaves out what happens until the next roll.
+        'roll' {
+            Ask 'Page.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $folder } | Out-Null
+            $answer = Ask 'Runtime.evaluate' @{ expression = 'window.dasCamera.roll()'; awaitPromise = $true; userGesture = $true; returnByValue = $true }
+            if (-not $answer.Contains('"recording')) { throw "roll: the browser gives no recording. $answer" }
+        }
+        'cut' {
+            $answer = Ask 'Runtime.evaluate' @{ expression = 'window.dasCamera.cut()'; returnByValue = $true }
+            if (-not $answer.Contains('"paused')) { throw "cut: nothing is being recorded. Write roll before it. $answer" }
+        }
+        # Words over the picture for some seconds: title 3 A station in the rings of Saturn
+        'title' {
+            $said = ConvertTo-Json ($words[2..400] -join ' ')
+            $code = "(() => { const it = document.createElement('div'); it.className = 'das-title'; it.textContent = $said; it.style.cssText = 'position:fixed;left:0;right:0;bottom:13%;z-index:9999;text-align:center;color:#fff;font:300 2.6vw system-ui,sans-serif;letter-spacing:.06em;text-shadow:0 0 .6em #000;visibility:visible!important;pointer-events:none'; document.body.append(it); const time = $($words[1]) * 1000; it.animate([{opacity:0},{opacity:1,offset:.15},{opacity:1,offset:.85},{opacity:0}], time).onfinish = () => it.remove(); return 'titled'; })()"
+            $answer = Ask 'Runtime.evaluate' @{ expression = $code; returnByValue = $true }
+            if (-not $answer.Contains('"titled"')) { throw "title: write the seconds and then the words, such as: title 3 Hello. $answer" }
+        }
         'recorded' {
             $answer = Ask 'Runtime.evaluate' @{ expression = "window.dasCamera.stop('$($words[1])')"; awaitPromise = $true; userGesture = $true; returnByValue = $true }
             if ($answer -notmatch '"saved:([^"]+)"') { throw "recorded: nothing was recorded. Write record before it. $answer" }
@@ -329,6 +355,6 @@ foreach ($step in $steps.Split(';')) {
             $start = $answer.IndexOf('"took:') + 6
             Write-Output "took $($words[1]) $($answer.Substring($start, $answer.IndexOf('"', $start) - $start))"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, film, watch, watched, listen, heard, size, bare, script, record, recorded, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, film, watch, watched, listen, heard, size, bare, script, record, roll, cut, title, recorded, shot" }
     }
 }

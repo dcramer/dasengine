@@ -369,13 +369,21 @@ While it films, the page over the picture is gone, and the player's own body is 
 
 The browser gets what is near the player, and not what is near the camera. Put the player's body there first, with `tell edit me Spot.at=...`.
 
-A whole film, with sound, as one file:
+A whole film, with cuts, words and sound, is a text with one step in each line:
 
 ```
-cargo das browser rooms trip '' '' 'click; record; do camera at 0 2 6 to 0 1 0 | 5 at 6 2 0 to 0 1 0; wait 5; recorded a'
+do camera at 0 2 6 to 0 1 0 | 5 at 6 2 0 to 0 1 0
+roll                      // records from here
+title 3 A quiet morning   // for 3 seconds
+wait 5
+cut                       // leaves out what comes now
+do camera off
+wait 2
+roll                      // goes on
+wait 4
 ```
 
-`DAS_BROWSER_FLAGS="--window-size=1936,1175"` makes it 1920 points wide. `record` lets go of the mouse, so click again to go on playing. `bare` takes away the page while somebody plays. Blender's video editor cuts films and writes MP4.
+`cargo das film games/lowlight/client/films/tour.film` makes `target/reports/tour-film.mp4`, 1920 points wide. All steps of `cargo das browser` work. The first `roll` lets go of the mouse, so click again to go on playing. `bare` takes away the page while somebody plays. A film is a real game in real time, so no two are the same.
 
 ## Sparks, dust and embers
 

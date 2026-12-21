@@ -21,6 +21,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `wheel -3` | Turns the wheel by three notches, where the mouse is. Less than 0 is away from the hand |
 | `do buy 4` | What a button with `data-do` would say, even if the page has none. In every game `do camera at -43 2 36 to -52 2 41` looks from one point to another. For paths and more see "Film it" in `docs/guides/looks-and-sound.md` |
 | `record` … `recorded trip` | Films the page with its sound, as one MP4. It lets go of the mouse, so click again after it |
+| `roll`, `cut`, `title 3 Hello` | For films with cuts and words. See `cargo das film` in "Film it" |
 | `bare`, `bare off` | Takes away all that the page lays over the picture |
 | `size 1200 800` | Pulls the window to another size |
 | `script path/to/a.js` | Runs a file in the page, such as one that plays by itself |

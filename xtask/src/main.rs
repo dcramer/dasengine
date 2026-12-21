@@ -48,6 +48,7 @@ cargo das shot materials=all    draw every material in layers, or only some: mat
 cargo das shot marks=all        draw every kind of mark on a wall
 cargo das shot specks=all       draw sparks, dust, embers and more. time=0.4 is how long after the start
 cargo das shot pack=a.pack shape=model  draw one of them: from two sides, very close, and its levels of detail
+cargo das film games/x/client/films/a.film makes an MP4 with sound from a text with one step in each line
 cargo das browser rooms name hold=KeyW  play it in Chrome without a window, for a picture and numbers
 cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot hall'
                                        play it with keys and the mouse, and take pictures of the whole page
@@ -96,6 +97,7 @@ fn main() -> ExitCode {
             word(2, "browser"),
             [word(3, ""), word(4, ""), word(5, "")],
         )),
+        Some("film") => done(play::film(&root(), word(1, ""))),
         // Not for people: "browser" starts it, to clean up after itself.
         Some("watch-browser") => done(play::watch(&root(), [word(1, ""), word(2, ""), word(3, "")])),
         Some("new") => done(start::new_game(&root(), word(1, ""), word(2, ""))),

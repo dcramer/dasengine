@@ -646,6 +646,36 @@ fn busy(profile: &str) -> Result<Option<String>, String> {
     Ok(Some(lines.join("\n")))
 }
 
+/// The steps of a film: one in each line, and `//` begins a remark.
+fn film_steps(text: &str) -> Result<String, String> {
+    let lines = text.lines().map(|line| line.split("//").next().unwrap_or_default().trim());
+    let lines: Vec<&str> = lines.filter(|line| !line.is_empty()).collect();
+    if !lines.contains(&"roll") {
+        return Err("a film needs a line \"roll\" where the recording starts, and \"cut\" where it leaves something out. \
+                    See \"Film it\" in docs/guides/looks-and-sound.md"
+            .to_owned());
+    }
+    if let Some(line) = lines.iter().find(|line| line.contains(';') || line.starts_with("record")) {
+        return Err(format!("\"{line}\": write one step in each line, and roll and cut in place of record"));
+    }
+    Ok(lines.join("; "))
+}
+
+/// Makes a film from a text such as `games/lowlight/client/films/tour.film`.
+pub fn film(root: &Path, file: &str) -> Result<(), String> {
+    let path = root.join(file);
+    let text = fs::read_to_string(&path).map_err(|error| {
+        format!("cannot read \"{file}\": {error}. Films are in games/NAME/client/films/, and end with .film")
+    })?;
+    let words: Vec<&str> = file.split('/').collect();
+    let game = words.iter().position(|word| *word == "games").and_then(|at| words.get(at + 1));
+    let game = game.ok_or("a film belongs to a game, so put it into games/NAME/client/films/")?;
+    let name = path.file_stem().and_then(OsStr::to_str).ok_or("the film has no name")?;
+    // The page is then 1920 points wide.
+    let steps = format!("size 1936 1175; {}; recorded film", film_steps(&text)?);
+    browser(root, game, name, ["", "", &steps])
+}
+
 /// Plays a game for a few seconds in Windows Chrome with no window. Leaves a picture and the numbers.
 /// With `DAS_PORT` it visits a running game instead of starting one, so that two players can meet.
 /// `query` goes after the address, such as `hold=KeyW`.
@@ -782,5 +812,18 @@ mod tests {
         let said =
             crash("  \"hello\"\n  \"panicked at a.rs:3\n  \"Uncaught RuntimeError: unreachable\"\n").unwrap();
         assert!(said.contains("2 errors") && said.contains("a.rs:3") && !said.contains("hello"), "{said}");
+    }
+}
+
+#[cfg(test)]
+mod film_tests {
+    use super::film_steps;
+
+    #[test]
+    fn a_film_is_read_line_by_line() {
+        let text = "// Hello\nwait 2 // for the models\n\nroll\ntitle 3 Here, now\ncut\n";
+        assert_eq!(film_steps(text).unwrap(), "wait 2; roll; title 3 Here, now; cut");
+        assert!(film_steps("wait 2").unwrap_err().contains("roll"));
+        assert!(film_steps("roll\nwait 1; shot a").unwrap_err().contains("one step in each line"));
     }
 }
