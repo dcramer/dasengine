@@ -28,9 +28,10 @@ const LIBRARY: [(&str, &str); 5] = [
 ];
 
 /// More of the library, which only the scripts that name it use. So nothing else is made again when one of these changes.
-const MORE: [(&str, &str); 2] = [
+const MORE: [(&str, &str); 3] = [
     ("das_works.py", include_str!("../blender/das_works.py")),
     ("das_armour.py", include_str!("../blender/das_armour.py")),
+    ("das_stores.py", include_str!("../blender/das_stores.py")),
 ];
 
 /// Looks at the parts of a model instead of painting them.
@@ -93,6 +94,18 @@ fn find() -> Result<PathBuf, String> {
     })
 }
 
+/// The files beside a script that it may use: those whose names begin with `_`. Python puts a folder with such a name there, and
+/// takes it away again, which must not make every model anew.
+fn shared(script: &Path) -> Vec<PathBuf> {
+    let beside = script.parent().and_then(|folder| fs::read_dir(folder).ok());
+    let mut all: Vec<PathBuf> = beside.into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+    all.retain(|path| {
+        path.is_file() && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('_'))
+    });
+    all.sort();
+    all
+}
+
 /// Makes what one script or file describes, and gives the files that came out.
 fn run(blender: &Path, script: &Path, task: Task) -> Result<Vec<PathBuf>, String> {
     let source = fs::read(script).map_err(|error| format!("{}: {error}", script.display()))?;
@@ -104,20 +117,7 @@ fn run(blender: &Path, script: &Path, task: Task) -> Result<Vec<PathBuf>, String
     if task == Task::Check {
         CHECK.hash(&mut hash);
     }
-    // Scripts may use others beside them.
-    let mut beside: Vec<PathBuf> = script
-        .parent()
-        .and_then(|folder| fs::read_dir(folder).ok())
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|entry| entry.path())
-        .collect();
-    beside.sort();
-    for other in beside
-        .iter()
-        .filter(|path| path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('_')))
-    {
+    for other in shared(script) {
         fs::read(other).unwrap_or_default().hash(&mut hash);
     }
     let folder = PathBuf::from("target/art").join(format!("{:016x}", hash.finish()));
@@ -174,4 +174,21 @@ fn run(blender: &Path, script: &Path, task: Task) -> Result<Vec<PathBuf>, String
     }
     fs::write(folder.join("done"), "").map_err(wrong)?;
     Ok(found())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_python_leaves_behind_makes_no_model_anew() {
+        let folder = env::temp_dir().join(format!("das-art-shared-{}", std::process::id()));
+        fs::create_dir_all(folder.join("__pycache__")).unwrap();
+        for name in ["a.py", "b.py", "_paints.py"] {
+            fs::write(folder.join(name), "").unwrap();
+        }
+        let found = shared(&folder.join("a.py"));
+        fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(found, [folder.join("_paints.py")]);
+    }
 }

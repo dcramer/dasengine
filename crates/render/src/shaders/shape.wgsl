@@ -43,7 +43,7 @@ struct ModelPoint {
     @location(10) uv: vec2f,       // where in its skin, as a part of UV_REACH
 }
 
-// Skins of imported models are the materials from here to GROUND. A point can be this many skins from the corner.
+// Skins of imported models are the materials from here on, but for GROUND. A point can be this many skins from the corner.
 const SKIN = 64;
 // Materials in layers are those from here to SKIN.
 const LAYERED = 22;
@@ -129,7 +129,8 @@ fn model_point(p: ModelPoint) -> Point {
     let moved = vec4f(p.at, 1.0) * now * item.size.xyz;
     let facing = vec4f(p.facing, 0.0) * now;
     // A tint of white leaves the model's own colours. Its glow is scaled, so that lights can go out.
-    let stuff = vec4f(p.stuff.x, p.stuff.y, p.stuff.z * 8.0 * item.extra.x, round(p.stuff.w * 255.0));
+    let own = metal_and_material(p.stuff);
+    let stuff = vec4f(p.stuff.x, own.x, p.stuff.z * 8.0 * item.extra.x, own.y);
     var out = finished(item, p.at * item.size.xyz, p.facing, moved, facing, vec4f(p.at, 1.0) * before * item.size.xyz, linear(p.color.rgb * item.color.rgb), stuff);
     let fades = item.extra.z;
     out.kinds.w = bitcast<u32>(fades);
@@ -215,7 +216,8 @@ fn copy_point(p: CopyPoint) -> Point {
     out.inside = stands.inside;
     out.inside_facing = p.facing;
     out.color = linear(p.color.rgb * p.tint.rgb);
-    out.stuff = vec4f(p.stuff.xy, p.stuff.z * 8.0, round(p.stuff.w * 255.0));
+    let own = metal_and_material(p.stuff);
+    out.stuff = vec4f(p.stuff.x, own.x, p.stuff.z * 8.0, own.y);
     out.lines = 0.0;
     out.steady = (view.to_screen_steady * vec4f(stands.at, 1.0)).xyw;
     out.before = (view.to_screen_before * vec4f(stands.before, 1.0)).xyw;
@@ -327,7 +329,7 @@ fn wipe(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 @group(1) @binding(2) var again: sampler;
 @group(1) @binding(3) var skins: texture_2d_array<f32>;     // a: roughness up to a half, and the same for metal above it
 @group(1) @binding(4) var slopes: texture_2d_array<f32>;
-@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 188>;  // of each its layer and the finest size that has arrived, and the same for its holes and glow
+@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 444>;  // of each its layer and the finest size that has arrived, and the same for its holes and glow
 
 // What age and weather do to a pattern. Written by write_layers in renderer.rs.
 struct Layered {
@@ -568,7 +570,7 @@ fn surface(p: Point, n: vec3f) -> Surface {
     let uy = dpdy(p.mix.xy);
     let ax = dpdx(p.at);
     let ay = dpdy(p.at);
-    if (p.stuff.w > 254.0) { return ground_surface(p, n, q, dx, dy); }
+    if (p.stuff.w == GROUND) { return ground_surface(p, n, q, dx, dy); }
     let layer = i32(p.stuff.w + 0.5);
     var skin = Surface(vec3f(1.0), n, 1.0, 0.0, 1.0, 0.0);
     let on_skin = layer >= SKIN;
@@ -821,13 +823,13 @@ struct CutShadow { @builtin(position) screen: vec4f, @location(0) where_: vec3f,
 
 @vertex
 fn cut_in_shadow(p: ModelPoint) -> CutShadow {
-    let material = round(p.stuff.w * 255.0);
+    let material = metal_and_material(p.stuff).y;
     return CutShadow(model_on_map(p), skin_place(p.uv, p.color.a, material).xyz, material);
 }
 
 @vertex
 fn cut_copy_in_shadow(p: CopyPoint) -> CutShadow {
-    let material = round(p.stuff.w * 255.0);
+    let material = metal_and_material(p.stuff).y;
     return CutShadow(copy_on_map(p), skin_place(p.uv, p.color.a, material).xyz, material);
 }
 

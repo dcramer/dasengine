@@ -18,6 +18,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
    |---|---|
    | A box, machine or furniture | `games/farreach/client/art/crate.py` |
    | Heavy industry: a furnace, a belt with rubble, stacked bars | `games/lowlight/client/art/smelter.py`, with `das_works.py` |
+   | Shelves, pallets, counters, machine tools | `games/lowlight/client/art/stock.py`, with `das_stores.py` |
    | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
    | Somebody in a suit or a uniform | `games/farreach/client/art/suit.py` |
    | People in ordinary clothes: coats, jackets, scarfs, shoes, hair | `games/square/client/art/folk.py` |
@@ -45,6 +46,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Large flat sides are dented:** `rough_up(thing, 0.010, 0.6, seed=1, levels=2, detail=2)`. A slab becomes a frame of beams with machines hung into it.
 - **Large things need most care.** One skin has 1024 pixels, so a machine of 5 metres gets about 100 on a metre. Give its frame, its body and its small parts a skin each.
 - **No outline of a bare box.** Something sticks out: `cage`, `bag`, `insulator` and `valve` from `tools/art/blender/das_gear.py`, a ladder, cans in a rack.
+- **Nothing on a shelf is a plain box.** Take sacks, cartons, cases, cans and coils from `das_stores.py`, turn each a few degrees, and pull straps over loads with `strapped`.
 - **Organs, trunks and roots are wound of strands**: `surface`, `muscles`, `veins` and `blisters` from `tools/art/blender/das_growth.py`.
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.
 - **Wear says how large it is.** Call `wear_size(0.3)` for what is held in a hand, 0.5 for a person, 1 for a crate, 3 for a building.

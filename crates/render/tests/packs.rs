@@ -2,7 +2,7 @@
 
 use das_asset::{Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Paint, Part, extra, put_point, write};
 use das_math::Vec3;
-use das_render::{Card, MeshId, NoCard, Pack};
+use das_render::{Card, MeshId, NoCard, Pack, SkinNumber};
 
 /// A ray does not look at a hundred thousand triangles, so in a mirror a fine model is one of its coarser levels.
 #[test]
@@ -33,25 +33,27 @@ fn mirrors_show_a_fine_model_by_a_coarse_level() {
 #[derive(Default)]
 struct Small {
     skins: usize,
-    worn: Vec<u8>,
-    filled: Vec<(u8, bool)>,
+    /// So many skins were there before.
+    before: usize,
+    worn: Vec<[u8; 2]>,
+    filled: Vec<(SkinNumber, bool)>,
 }
 
 impl Card for Small {
-    fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
         if self.skins > 1 {
             return Err("two fit".to_owned());
         }
         self.skins += 1;
-        Ok(FIRST_SKIN + (self.skins - 1) as u8)
+        Ok(SkinNumber::new(self.before + self.skins - 1))
     }
 
-    fn fill_skin(&mut self, material: (u8, bool), _: usize, _: &das_asset::Size) {
+    fn fill_skin(&mut self, material: (SkinNumber, bool), _: usize, _: &das_asset::Size) {
         self.filled.push(material);
     }
 
     fn add_packed(&mut self, mesh: &Packed) -> MeshId {
-        self.worn.push(mesh.points[31]);
+        self.worn.push([mesh.points[29], mesh.points[31]]);
         MeshId(self.worn.len() as u32 - 1)
     }
 }
@@ -94,14 +96,14 @@ fn only_what_is_asked_for_takes_room() {
     while pack.take_one(&mut card).unwrap() {}
     assert_eq!(
         (card.skins, &card.worn[..], &card.filled[..]),
-        (1, &[FIRST_SKIN][..], &[(FIRST_SKIN, false)][..])
+        (1, &[[0, FIRST_SKIN]][..], &[(SkinNumber::new(0), false)][..])
     );
     assert!(pack.mesh("d", 1.0).is_some() && pack.mesh("b", 1.0).is_none());
     let before = pack.version();
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.version() > before && pack.mesh("b", 1.0).is_some());
-    assert_eq!((card.skins, card.worn[1]), (2, FIRST_SKIN + 1));
-    assert_eq!(card.filled[1..], [(FIRST_SKIN + 1, false), (FIRST_SKIN + 1, true)]);
+    assert_eq!((card.skins, card.worn[1]), (2, [0, FIRST_SKIN + 1]));
+    assert_eq!(card.filled[1..], [(SkinNumber::new(1), false), (SkinNumber::new(1), true)]);
 
     // The next finds no room. It says so once, and everything else goes on.
     assert!(pack.mesh("a", 1.0).is_none());
@@ -110,6 +112,20 @@ fn only_what_is_asked_for_takes_room() {
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.mesh("a", 1.0).is_none() && pack.mesh("b", 1.0).is_some());
     assert!(!pack.take_one(&mut card).unwrap(), "it does not try again and again");
+}
+
+/// One byte of a point says its skin, and a large game has more skins than that.
+#[test]
+fn a_game_can_have_more_skins_than_a_byte_can_count() {
+    let (pack, mut card) = (Pack::default(), Small { before: 187, ..Small::default() });
+    pack.more(&four_shapes()).unwrap();
+    for name in ["a", "c"] {
+        pack.ask(name);
+        while pack.take_one(&mut card).unwrap() {}
+    }
+    // The first is the last of its bank, and the next begins the second one.
+    assert_eq!(card.worn, [[0, FIRST_SKIN + 187], [1, FIRST_SKIN]]);
+    assert_eq!(card.filled, [187, 188].map(|before| (SkinNumber::new(before), false)));
 }
 
 /// Light that bounces off a red barrel is red, although nobody told the engine so.

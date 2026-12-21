@@ -542,19 +542,18 @@ fn all_models_fit_on_the_card_together() {
     #[derive(Default)]
     struct Count(usize, usize, u32);
     impl das_render::Card for Count {
-        fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
+        fn add_skin(&mut self, holes: bool) -> Result<das_render::SkinNumber, String> {
             (self.0, self.1) = (self.0 + 1, self.1 + 1 + usize::from(holes));
-            Ok(64)
+            Ok(das_render::SkinNumber::new(0))
         }
-        fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &das_asset::Size) {}
+        fn fill_skin(&mut self, _: (das_render::SkinNumber, bool), _: usize, _: &das_asset::Size) {}
         fn add_packed(&mut self, _: &das_asset::Packed) -> das_render::MeshId {
             self.2 += 1;
             das_render::MeshId(self.2)
         }
     }
     // In the files, but nothing in the game asks for them any more.
-    const LEFT: [&str; 6] =
-        ["drill", "tall", "station core", "rooms case", "rooms container", "rooms counter"];
+    const LEFT: [&str; 2] = ["drill", "station core"];
     let (mut all, mut told) = (Count::default(), String::new());
     let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
     let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|file| file.unwrap().path()).collect();
@@ -586,5 +585,10 @@ fn all_models_fit_on_the_card_together() {
         );
     }
     println!("{told}{} skins in {} pictures", all.0, all.1);
-    assert!(all.0 <= 188 && all.1 <= 384, "{} skins in {} pictures are too many:\n{told}", all.0, all.1);
+    assert!(
+        all.0 <= das_render::SkinNumber::MOST && all.1 <= 384,
+        "{} skins in {} pictures are too many:\n{told}",
+        all.0,
+        all.1
+    );
 }

@@ -3,7 +3,7 @@ use crate::Picture;
 #[allow(unused_imports)] // Only faults use it.
 use crate::kit::planted;
 use crate::{
-    Body, Gpu, Light, Mesh, MeshId, Scene,
+    Body, Gpu, Light, Mesh, MeshId, Scene, SkinNumber,
     copies::{self, CopyRun, Region, Sight},
     gpu::Stopwatch,
     hidden::{Asked, Hidden, LARGE, Ordered, Questions, SIMPLE, WORTH_IT},
@@ -1914,7 +1914,7 @@ impl Renderer {
 
     /// Makes room for the skin of an imported model, with a second picture for its `holes` and glow or without. Returns its
     /// material.
-    pub fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
+    pub fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String> {
         let fixed = &mut self.fixed;
         let material = fixed.skins.add(&self.gpu, holes)?;
         fixed.materials = fixed.skins.group(&self.gpu, &self.layouts.materials, &fixed.surfaces);
@@ -1922,7 +1922,7 @@ impl Renderer {
     }
 
     /// One size of a skin, or of its holes and glow if the second is true, has arrived. They come from small to large, and what is there is shown.
-    pub fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &das_asset::Size) {
+    pub fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &das_asset::Size) {
         self.fixed.skins.fill(&self.gpu, material, number, size);
     }
 

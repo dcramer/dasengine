@@ -1,6 +1,6 @@
 //! Imported models on their way in: from the first bytes of a file until all of it is there.
 
-use crate::{CopyKind, MeshId, Renderer, RoughPart, rays::ENOUGH};
+use crate::{CopyKind, MeshId, Renderer, RoughPart, SkinNumber, rays::ENOUGH};
 use das_asset::{
     Arriving, Bone, Contents, FIRST_SKIN, Of, Outline, POINT_BYTES, Packed, Part, SIZES, Sealed, Size, Take,
     blocks, extra,
@@ -25,7 +25,7 @@ struct Inside {
     waiting: VecDeque<Sealed>,
     contents: Contents,
     /// Which material each of its skins is on the graphics card, once a shape that wears it was asked for.
-    materials: Vec<Option<(u8, bool)>>,
+    materials: Vec<Option<(SkinNumber, bool)>>,
     asked: BTreeSet<String>,
     all_asked: bool,
     /// What nobody has asked for yet, for every shape and every skin.
@@ -65,20 +65,20 @@ impl Moving {
 /// Whatever takes the parts of a file.
 pub trait Card {
     /// Makes room for a skin, with a second picture for its `holes` and glow or without, and says which material it is.
-    fn add_skin(&mut self, holes: bool) -> Result<u8, String>;
+    fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>;
     /// One size of a skin, or of its holes and glow if the second is true.
-    fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size);
+    fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size);
     fn add_packed(&mut self, mesh: &Packed) -> MeshId;
     /// Mirrors show the second in place of the first, which has more triangles than a ray should look at.
     fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId) {}
 }
 
 impl Card for Renderer {
-    fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
+    fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String> {
         Self::add_skin(self, holes)
     }
 
-    fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size) {
+    fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size) {
         Self::fill_skin(self, material, number, size);
     }
 
@@ -101,12 +101,12 @@ pub struct NoCard {
 }
 
 impl Card for NoCard {
-    fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
         self.skins += 1;
-        Ok(FIRST_SKIN + (self.skins - 1) as u8)
+        Ok(SkinNumber::new(self.skins - 1))
     }
 
-    fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &Size) {}
+    fn fill_skin(&mut self, _: (SkinNumber, bool), _: usize, _: &Size) {}
 
     fn add_packed(&mut self, _: &Packed) -> MeshId {
         self.meshes += 1;
@@ -226,7 +226,9 @@ impl Inside {
         for point in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
             if point[MATERIAL] >= FIRST_SKIN && !cfg!(fault = "every_file_wears_the_first_skins") {
                 let skin = usize::from(point[MATERIAL] - FIRST_SKIN);
-                point[MATERIAL] = self.materials[skin].map_or(FIRST_SKIN, |(material, _)| material);
+                let number = self.materials[skin].map_or(SkinNumber::new(0), |(number, _)| number);
+                let [_, metal, _, material] = &mut point[STUFF..=MATERIAL] else { unreachable!() };
+                number.write(metal, material);
             }
         }
         Ok(())
@@ -234,6 +236,7 @@ impl Inside {
 }
 
 /// Where in a point of a packed mesh its material is, and whether its skin has more to it.
+const STUFF: usize = 28;
 const MATERIAL: usize = 31;
 const COLOR: usize = 24;
 const MORE: usize = 27;

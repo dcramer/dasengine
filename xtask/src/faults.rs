@@ -20,10 +20,13 @@ const KNOWN: &str = "xtask/noticed.txt";
 const DONE: &str = "target/faults-done.txt";
 
 /// `rest` goes on with a run that was stopped, and leaves out what that one was through. That says nothing about changes made
-/// since then.
-pub fn check(root: &Path, rest: bool) -> Problems {
+/// since then. Any other word plants only the faults of the crate with this name, or the one fault that is called so.
+pub fn check(root: &Path, word: Option<&str>) -> Problems {
+    let rest = word == Some("rest");
+    let only = word.filter(|_| !rest);
     let mut problems = Problems::new();
-    let mut done = if rest { fs::read_to_string(root.join(DONE)).unwrap_or_default() } else { String::new() };
+    let mut done =
+        if word.is_some() { fs::read_to_string(root.join(DONE)).unwrap_or_default() } else { String::new() };
     if rest {
         println!("        going on after {} that were noticed before", done.lines().count());
     }
@@ -36,10 +39,13 @@ pub fn check(root: &Path, rest: bool) -> Problems {
         for entry in fs::read_dir(root.join(folder)).into_iter().flatten().flatten() {
             let name = format!("das_{}", entry.file_name().to_string_lossy());
             for fault in names(&entry.path()) {
-                planted += 1;
                 real.insert(format!("{name} {fault}"));
+                if only.is_some_and(|only| only != name && only != fault) {
+                    continue;
+                }
+                planted += 1;
                 let key = format!("{name} {fault}");
-                if done.lines().any(|line| line == key) {
+                if rest && done.lines().any(|line| line == key) {
                     continue;
                 }
                 match plant(root, &name, &fault, known.get(&key).map(String::as_str)) {
@@ -70,7 +76,10 @@ pub fn check(root: &Path, rest: bool) -> Problems {
     known.retain(|fault, _| real.contains(fault));
     save(root, &known, &mut problems);
     if planted == 0 {
-        problems.push("no planted faults were found. Every engine crate needs some".to_owned());
+        problems.push(match only {
+            Some(only) => format!("{only} is no planted fault, and no crate that has some. `grep -r 'fault = ' crates parts` shows all of them"),
+            None => "no planted faults were found. Every engine crate needs some".to_owned(),
+        });
     }
     problems
 }

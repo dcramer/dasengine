@@ -19,7 +19,7 @@ struct Painted {
 fn paint(p: Point) -> Painted {
     is_apart = true;
     let glow = more_of(p.mix.xyz, p.stuff.w, dpdx(p.mix.xy), dpdy(p.mix.xy));
-    let glow_known = p.mix.z > 0.5 && p.stuff.w < 254.0;
+    let glow_known = p.mix.z > 0.5 && p.stuff.w != GROUND;
     let pixel = fwidth(p.inside);
     let plain_n = normalize(p.facing);
     var s = surface(p, plain_n);
@@ -56,7 +56,7 @@ fn paint(p: Point) -> Painted {
     let kind = i32(p.stuff.w + 0.5);
     var more = vec4f(0.0);
     if (kind >= LAYERED && kind < SKIN) { more = layered[kind - LAYERED].more * (1.0 - s.covered); }
-    if (kind >= SKIN && f32(kind) < GROUND) { more.z = max(p.mix.w, 0.0); }
+    if (kind >= SKIN && f32(kind) != GROUND) { more.z = max(p.mix.w, 0.0); }
     coat = more.x;
     softness = more.z;
     if (kind == LEAF) { thin = vec3f(1.25, 1.15, 0.45) * 0.55; }

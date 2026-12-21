@@ -837,13 +837,13 @@ mod tests {
     #[test]
     #[ignore = "a measurement"]
     fn which_models_are_slow_in_mirrors() {
-        struct Gathers(Vec<Packed>, u8);
+        struct Gathers(Vec<Packed>, usize);
         impl crate::Card for Gathers {
-            fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+            fn add_skin(&mut self, _: bool) -> Result<crate::SkinNumber, String> {
                 self.1 += 1;
-                Ok(self.1)
+                Ok(crate::SkinNumber::new(self.1))
             }
-            fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &das_asset::Size) {}
+            fn fill_skin(&mut self, _: (crate::SkinNumber, bool), _: usize, _: &das_asset::Size) {}
             fn add_packed(&mut self, mesh: &Packed) -> MeshId {
                 self.0.push(mesh.clone());
                 MeshId::made(self.0.len() as u32)

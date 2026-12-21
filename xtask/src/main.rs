@@ -62,7 +62,8 @@ cargo das review faster_ships            a page where a person judges a change: 
 cargo das tasks                         small fixed tasks for agents, with hidden tests. prove: is each one fair?
                                         try all 'claude -p': let an agent do them, which costs what an agent costs
 cargo das faults                        plant each deliberate bug and make sure a test notices. It takes hours
-cargo das faults rest                   go on with a run that was stopped";
+cargo das faults rest                   go on with a run that was stopped
+cargo das faults das_math               only those of one crate, or the one fault that has this name";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -82,9 +83,7 @@ fn main() -> ExitCode {
                 done(Err(format!("there is no check {other}. There is check, check quick and check speed")))
             }
         },
-        Some("faults") => {
-            report("planted faults", faults::check(&root(), args.get(1).is_some_and(|word| word == "rest")))
-        }
+        Some("faults") => report("planted faults", faults::check(&root(), args.get(1).map(String::as_str))),
         Some("play") => {
             let port =
                 word(2, "7000").parse().map_err(|_| "the second word is a port, such as 7000".to_owned());

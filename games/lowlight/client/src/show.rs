@@ -989,6 +989,11 @@ impl LowlightView {
             || self.ending.runs()
         {
             // The title is seen from somewhere else.
+            if self.photo.is_some() && self.lamp {
+                // Whoever takes a picture has a lamp in the hand, as a player would.
+                let hand = (eye.turn.turn(Vec3::new(0.22, -0.20, -0.55)), eye.turn.forward());
+                self.flashlight.show(1 << 57, (world, ears.space), eye, hand, scene);
+            }
             return;
         }
 

@@ -19,7 +19,7 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `look 300 0` | Turns the head: points to the right, points down |
 | `point 900 300` | Moves a free mouse to there, in points of the page |
 | `wheel -3` | Turns the wheel by three notches, where the mouse is. Less than 0 is away from the hand |
-| `do buy 4` | What a button with `data-do` would say, even if the page has none. Lowlight: `do photo -43 2 36 -52 2 41` looks from one point to another |
+| `do buy 4` | What a button with `data-do` would say, even if the page has none. Lowlight: `do photo -43 2 36 -52 2 41` looks from one point to another, with the flashlight if it is on. Stand your body a step behind that point, or the lamp shines into it |
 | `fill year=1990` | Writes into an input with that `name` or `data-keep`. For a checkbox 1 or 0 |
 | `reload` | Loads the page again, as the next visit |
 | `go /map` | Opens another page of the same server |

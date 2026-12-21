@@ -52,6 +52,7 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | Clothes | `fold` lets cloth fall over a body, and `lay` puts lapels, pockets and labels on it. `games/square/client/art/folk.py` has four outfits |
 | Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
 | Armour, helmets, guards | `from das_armour import *`: `shell` is a plate that wraps around a limb, with rows that say how wide it is and how far it goes around. `grown` gives the same plate further out, for a second one over it. `games/lowlight/client/art/warden.py` is dressed in them |
+| What lies on shelves and pallets | `from das_stores import *`: `sack`, `carton`, `moulded` for a hard case, `can`, `coil` of hose, and `strapped`, which pulls a strap over whatever lies there. `games/lowlight/client/art/stock.py` uses all of them |
 | Industry and mines | `from das_works import *`: `rock` is a broken lump, `gear` a wheel with teeth, `motor` has ribs and a fan, `crust` is what freezes on a melt. `games/lowlight/client/art/smelter.py` uses all of them |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
 | Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |

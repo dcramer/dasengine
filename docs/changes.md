@@ -10,6 +10,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 ## 2026-12-21
 
 - `das_armour`: new for scripts of models. `shell` is a plate that wraps around a limb, for armour, helmets and guards. See `docs/guides/making-models.md`.
+- Imported models have room for 376 skins in place of 188. `das_render::Card::add_skin`, `das_render::Card::fill_skin`, `das_render::Renderer::add_skin` and `das_render::Renderer::fill_skin` say which one with a `das_render::SkinNumber` and no longer with a byte. Only who writes a `Card` of their own has to follow. Skins count as metal in steps of a 127th.
+- `cargo das faults NAME` plants only the faults of one crate, or one fault. Nothing to do.
+- `cargo das art` makes no model anew any more because Python left a folder beside the scripts. Nothing to do.
+- `das_stores`: new for scripts of models, with sacks, cartons, hard cases, cans, coils of hose and straps. See `docs/guides/making-models.md`.
 - Pictures are worked out at their full width on more cards: the engine keeps a fifth of the time free, not more than a quarter. Nothing to do.
 - `shot` in the steps of `cargo das browser` also writes how long each step on the graphics card took, to `target/reports/NAME.numbers`. `?room=100` keeps the width at 100% while you measure.
 - `cargo das shot model=… walk=…` and `fall=…` take `pack=` and `shape=`, to show the Blender model, and `arms=aim` or `arms=low`. Nothing to do.

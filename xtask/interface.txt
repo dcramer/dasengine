@@ -1488,8 +1488,8 @@ das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pu
 das_render::Bone | type Bone = [[f32; 4]; 3]
 das_render::Card | trait Card
 das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
-das_render::Card::add_skin | fn add_skin(&mut self, holes: bool) -> Result<u8, String>
-das_render::Card::fill_skin | fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size)
+das_render::Card::add_skin | fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>
+das_render::Card::fill_skin | fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size)
 das_render::Card::mirror_as | fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId)
 das_render::Clouds | struct Clouds { pub low: f32, pub high: f32, pub cover: f32, pub thick: f32, pub wide: f32, pub rain: f32, pub at: DVec3, pub turn: Quat }
 das_render::Copied | struct Copied { pub at: Vec3, pub size: f32 }
@@ -1531,6 +1531,10 @@ das_render::Moving | struct Moving { pub bones: Vec<Bone>, pub takes: Vec<Take> 
 das_render::Moving::bone | fn bone(&self, name: &str) -> Option<usize>
 das_render::Moving::take | fn take(&self, name: &str) -> Option<usize>
 das_render::NoCard | struct NoCard { pub skins: usize, pub meshes: u32, pub mirrored: Vec<(MeshId, MeshId)> }
+das_render::Number | struct Number(u16)
+das_render::Number::MOST | const MOST: usize
+das_render::Number::new | fn new(before: usize) -> Self
+das_render::Number::write | fn write(self, metal: &mut u8, material: &mut u8)
 das_render::Pack | struct Pack(Rc<RefCell<Inside>>)
 das_render::Pack::ask | fn ask(&self, name: &str)
 das_render::Pack::ask_all | fn ask_all(&self)
@@ -1555,13 +1559,13 @@ das_render::Rain | struct Rain { pub hard: f32, pub wet: f32 }
 das_render::Renderer | struct Renderer { }
 das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
 das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
-das_render::Renderer::add_skin | fn add_skin(&mut self, holes: bool) -> Result<u8, String>
+das_render::Renderer::add_skin | fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>
 das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail)
 das_render::Renderer::count_hidden | fn count_hidden(&self) -> [[u32; 2]; 2]
 das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
 das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
 das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
-das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &das_asset::Size)
+das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &das_asset::Size)
 das_render::Renderer::forget | fn forget(&mut self)
 das_render::Renderer::gpu | fn gpu(&self) -> &Gpu
 das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)

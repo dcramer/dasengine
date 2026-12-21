@@ -103,7 +103,21 @@ fn pack_of(model: &str) -> usize {
     let any = |starts: &[&str]| starts.iter().any(|start| model.starts_with(start));
     if any(&["halo", "forum", "canopy", "fern", "lab", "cell", "mess-table", "servery", "dispenser"]) {
         5
-    } else if any(&["container", "case", "hangs", "mess", "burnt"]) {
+    } else if any(&[
+        "container",
+        "case",
+        "hangs",
+        "mess",
+        "burnt",
+        "counter",
+        "stand",
+        "cabinet",
+        "shelf",
+        "low",
+        "tall",
+        "barrier",
+        "bench",
+    ]) {
         4
     } else if SECTORS.contains(&model) {
         3

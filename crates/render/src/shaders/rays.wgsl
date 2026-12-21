@@ -266,12 +266,13 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
         }
         let looks = rays[triangle + 4u];
         let stuff = unpack4x8unorm(looks.y);
-        material = i32(stuff.w * 255.0 + 0.5);
+        let own = metal_and_material(stuff);
+        material = i32(own.y + 0.5);
         let ground = material == 255;
         out.color = linear(unpack4x8unorm(looks.x).rgb * select(item.color.rgb, vec3f(1.0), ground) * select(unpack4x8unorm(what.w >> 8u).rgb, vec3f(1.0), (what.w & 255u) == 3u));
         out.glow = stuff.z * 8.0 * item.extra.x;
         out.roughness = stuff.x;
-        out.metal = stuff.y;
+        out.metal = own.x;
         if (material >= SKIN && !ground) {
             let a = unpack2x16snorm(rays[triangle].w);
             let b = unpack2x16snorm(rays[triangle + 1u].w);

@@ -36,6 +36,7 @@ pub use pack::{Card, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
 pub use renderer::{Detail, Renderer, Unshaped};
+pub use skins::Number as SkinNumber;
 pub use specks::{Jet, MOST_SPECKS, SpeckKind, SpeckShape};
 
 /// Sparks, dust, embers, steam and more, for [`SpeckKind::read`].
