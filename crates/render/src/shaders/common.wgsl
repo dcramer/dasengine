@@ -63,7 +63,7 @@ struct Lamp {
     at: vec4f,                   // w: reach
     color: vec4f,                // w: its shadow maps, or -1
     way: vec4f,                  // where it points. w: cosine of its edge, or -2 for all around
-    more: vec4f,                 // how much it lights the air, how much of a lens it has, half its width
+    more: vec4f,                 // how much it lights the air, how much of a lens it has, half its width, how even its beam is
     aim: vec4f,                  // where its only map looks, and how wide. w: 0 if it has six
 }
 

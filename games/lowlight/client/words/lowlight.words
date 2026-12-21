@@ -98,10 +98,12 @@ Seat
   Platz
 
 // The match
-Destroy the brood's hearts. Hold wells for ore, and keep the lights on.
-  Zerstört die Herzen der Brut. Haltet Quellen für Erz und lasst das Licht an.
-Destroy the wardens' command post. Hold wells for ore, and break their power.
-  Zerstört den Kommandostand der Wächter. Haltet Quellen für Erz und kappt ihren Strom.
+Destroy the brood's hearts
+  Zerstört die Herzen der Brut
+Destroy the wardens' command post
+  Zerstört den Kommandostand der Wächter
+What else helps
+  Was sonst hilft
 The ice is moving. From now on, everything that was built breaks more easily.
   Das Eis bewegt sich. Von jetzt an geht alles Gebaute leichter kaputt.
 You see
@@ -498,8 +500,8 @@ What your side learns
   Was deine Seite lernt
 What your side can learn
   Was deine Seite lernen kann
-The overseer pays with ore. It takes a supply or a womb that works, and counts for everyone. On the right your side takes one of three ways, and that shuts the other two for this match.
-  Der Aufseher bezahlt mit Erz. Dazu muss ein Lager oder ein Schoß arbeiten, und es gilt für alle. Rechts wählt deine Seite einen von drei Wegen, und das verschließt die beiden anderen für diese Partie.
+The overseer pays with ore, and it counts for everyone. Of the three rows on the right, your side can take one.
+  Der Aufseher zahlt mit Erz, und es gilt für alle. Von den drei Reihen rechts kann eure Seite eine nehmen.
 First your side has to learn:
   Zuerst muss deine Seite lernen:
 Your side needs more wells, or has to learn that first

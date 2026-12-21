@@ -1064,7 +1064,7 @@ impl LowlightView {
             let at = eye.turn.turn(Vec3::new(muzzle.x, muzzle.y, muzzle.z.min(-0.55) - 0.06));
             let way = eye.turn * Quat::around(Vec3::Y, self.hands.shake.value.y * 0.5);
             let seen = (world, ears.space);
-            self.flashlight.show(1 << 57, seen, eye, (at, way.forward()), seconds, scene);
+            self.flashlight.show(1 << 57, seen, eye, (at, way.forward()), scene);
         }
         if kind != kinds::WARDEN {
             // Eyes of the brood need no lamp. Nobody else sees this. It comes from far behind, or it would look like a lamp.

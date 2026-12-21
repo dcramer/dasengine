@@ -82,7 +82,11 @@ impl Soles {
             let reaches = (long * long - flat).max(0.0).sqrt();
             let short = (-way.y - reaches) * feet.weight(leg);
             // A foot that pushes off leaves the ground a little sooner, and does not pull the body down.
-            if hips.turn().inverse().turn(way).z > 0.0 { short.min(0.10 - 0.07 * feet.pace()) } else { short }
+            if hips.turn().inverse().turn(way).z > 0.0 {
+                short.min(0.10 * (1.0 - feet.pace()))
+            } else {
+                short
+            }
         };
         short(0).max(short(1)).clamp(0.0, 0.25)
     }

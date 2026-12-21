@@ -8,7 +8,7 @@
   .ll .bar { height: 5px; background: #ffffff24; border-radius: 3px; overflow: hidden; }
   .ll .bar i { display: block; height: 100%; width: calc(var(--part) * 100%); background: var(--own); }
   .ll h1, .ll h2, .ll p { margin: 0; font-weight: 600; }
-  .big { font-size: 40px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+  .big { font-size: 44px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 
   .only-play, .only-map { display: none; }
   [data-mark="mode"][data-is="plays"] .only-play { display: block; }
@@ -18,7 +18,9 @@
   .board [data-is="bot"] { opacity: .6; } .board [data-is="bot"] span:first-child::after { content: " \00b7 bot"; font-size: .8em; }
   .waits b, .watched b { font-weight: 600; }
   .watched { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); font-size: 15px; } .watched .with { opacity: 0.6; margin-left: 14px; }
-  .life { position: absolute; left: 32px; bottom: 28px; width: 220px; }
+  /* What a player reads in a fight stands on something dark, or a lit wall behind it swallows it. */
+  .life, .gun { padding: 12px 16px; background: var(--back); border-radius: 6px; }
+  .life { position: absolute; left: 24px; bottom: 24px; width: 216px; }
   .life .row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
   .life [data-is="low"] { color: var(--warn); }
   .life .armour { font-size: 20px; opacity: .8; }
@@ -26,7 +28,7 @@
   .life .armour-bar i { background: #b9c6cf; }
   .life .energy i { background: #ffd34d; }
 
-  .gun { position: absolute; right: 32px; bottom: 28px; text-align: right; min-width: 180px; }
+  .gun { position: absolute; right: 24px; bottom: 24px; text-align: right; min-width: 180px; }
   .gun .spare { font-size: 20px; opacity: .7; }
   .gun [data-is="low"] { color: var(--warn); }
   .gun .bar { margin: 6px 0 8px; }
@@ -52,7 +54,7 @@
 
   .corner { position: absolute; left: 24px; top: 20px; }
   .map { position: relative; width: 208px; height: 208px; background: #070b0eb8; border-radius: 6px; overflow: hidden; }
-  .map .rooms { opacity: .5; }
+  .map .rooms { opacity: .8; }
   .map .strip { position: absolute; background: #1c262e; transform: rotate(var(--turn)); } .map .strip[data-is="known"] { background: #62798a; }
   .map .mark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
   .map .mark[data-is~="own"] { background: var(--own); } .map .mark[data-is~="foe"] { background: var(--foe); }
@@ -63,27 +65,27 @@
   .map .mark[data-is~="home"] { border-radius: 2px; width: 12px; height: 12px; margin: -6px; }
   .map .mark[data-is="well"] { width: 11px; height: 11px; margin: -6.5px; border: 1px solid #ffffff80; }
   .map .mark[data-is="me"] { width: 0; height: 0; margin: -7px -5px; border: 5px solid transparent; border-bottom: 13px solid #fff; border-top: 0; border-radius: 0; transform: rotate(var(--turn)); }
-  .money { display: flex; gap: 16px; margin-top: 8px; font-size: 14px; }
-  .money b { font-size: 18px; font-weight: 600; }
+  .money { display: flex; justify-content: space-between; margin-top: 6px; padding: 7px 12px; font-size: 14px; background: var(--back); border-radius: 6px; }
+  .money b { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
 
   .top { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); text-align: center; }
   .top .time { font-variant-numeric: tabular-nums; opacity: .85; }
-  .next { margin-top: 8px; font-size: 16px; } .next b { font-weight: 600; margin-left: 9px; padding-left: 10px; border-left: 2px solid var(--own); }
-  .others p { margin: 5px 0 0; font-size: 13px; opacity: .72; } .others b { font-weight: 500; margin-left: 7px; padding-left: 8px; border-left-width: 1px; } .others i { font-style: normal; opacity: .7; margin-left: 10px; }
+  .next { margin-top: 6px; padding: 8px 16px; font-size: 19px; font-weight: 600; white-space: nowrap; background: var(--back); border-radius: 6px; } .next b { font-weight: 600; margin-left: 10px; padding-left: 11px; border-left: 2px solid var(--own); }
+  .others { margin-top: 18px; } .others p { margin-top: 5px; } .others b { font-weight: 600; margin-left: 9px; } .others i { font-style: normal; opacity: .75; margin-left: 10px; }
   .points [data-is="next"] { margin: 0; font-size: 13px; opacity: .8; } .points [data-is="next"]::before { width: 9px; height: 9px; border-width: 1px; background: #ffffff30; }
   .wells-named div { position: absolute; transform: translate(-50%, 14px); font-size: 14px; white-space: nowrap; }
   .wells-named div::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; border: 2px solid #ffffffb0; vertical-align: -1px; }
   .wells-named [data-is="own"]::before { background: var(--own); border-color: var(--own); } .wells-named [data-is="foe"]::before { background: var(--foe); border-color: var(--foe); }
-  .goal { margin-top: 8px; max-width: 46ch; font-size: 17px; }
-  .place { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); text-align: center; }
+  .goal { margin-top: 6px; padding: 8px 16px; font-size: 19px; font-weight: 600; background: var(--back); border-radius: 6px; white-space: nowrap; }
+  .place { position: absolute; left: 50%; bottom: 104px; transform: translateX(-50%); text-align: center; padding: 7px 18px; background: var(--back); border-radius: 6px; }
   .place h2 { font-size: 20px; }
-  .place .dark { color: var(--warn); font-size: 14px; }
+  .place .dark { color: var(--warn); font-size: 16px; font-weight: 600; }
   .note { position: absolute; left: 50%; bottom: 200px; transform: translateX(-50%); padding: 7px 14px; background: var(--back); border-radius: 4px; }
-  .hints { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 10px; font-size: 14px; }
+  .hints { position: absolute; left: 50%; bottom: 36px; transform: translateX(-50%); display: flex; gap: 10px; font-size: 16px; }
   .hints > div { background: var(--back); padding: 5px 10px; border-radius: 4px; }
   kbd { font: inherit; font-weight: 700; padding: 0 6px; border: 1px solid #ffffff66; border-radius: 3px; margin-right: 6px; }
 
-  .kills { position: absolute; right: 24px; top: 20px; display: grid; gap: 4px; justify-items: end; font-size: 14px; }
+  .kills { position: absolute; right: 24px; top: 20px; display: grid; gap: 4px; justify-items: end; font-size: 15px; }
   .kills > div { background: var(--back); padding: 3px 10px; border-radius: 3px; display: flex; gap: 9px; }
   .kills [data-is="wardens"] { color: #8fd8ff; } .kills [data-is="brood"] { color: #ffb45e; }
   [data-kept-plain="1"] .kills [data-is="wardens"] { color: var(--own); } [data-kept-plain="1"] .kills [data-is="brood"] { color: var(--foe); }
@@ -105,12 +107,13 @@
   .offers .needs { display: none; color: var(--warn); } .offers [data-is="locked"] { opacity: .6; } .offers [data-is="locked"] .needs { display: block; }
   .sheet.wide { width: min(1240px, 95vw); background: #0c1318fa; } .sheet.wide h2 { font-size: 16px; margin: 18px 0 8px; }
   .gifts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 18px; font-size: 13px; } .gifts div { padding-left: 9px; border-left: 3px solid #ffffff30; } .gifts b { display: block; font-size: 14px; font-weight: 600; } .gifts [data-is="own"] { border-color: var(--own); } .gifts [data-is="own"] b { color: var(--own); }
-  .place .gives { font-size: 14px; margin-top: 3px; } .place .gives span { opacity: .75; }
-  .tree { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px 34px; }
-  .tree button { position: relative; grid-column: var(--column); grid-row: var(--row); display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 10px; padding: 9px 12px; text-align: left; cursor: default; border-left: 3px solid #ffffff30; }
-  .tree button::before { content: ""; position: absolute; left: -37px; top: 50%; width: 34px; border-top: 2px solid #ffffff30; }
+
+  .tree { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px 34px; }
+  .tree button { position: relative; grid-column: var(--column); grid-row: var(--row); display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 0 10px; padding: 6px 12px; text-align: left; cursor: default; border-left: 3px solid #ffffff30; }
+  .tree button::before { content: ""; position: absolute; left: -37px; top: 50%; width: calc(var(--line) * 34px); border-top: 2px solid #ffffff30; }
   :is(.tree button[style*="--column: 1"], .tree button[style*="--column:1"], .tree button[style*="--column: 3"], .tree button[style*="--column:3"])::before { display: none; }
   .tree button::after { content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: calc(var(--part) * 100%); background: var(--own); }
+  .tree .needs { display: flex; gap: 14px; color: #ffd98a; opacity: 1; } .tree .needs span:empty { display: none; }
   .tree small { grid-column: 1 / 3; opacity: .75; font-size: 13px; }
   .tree [data-is="known"] { border-left-color: var(--own); background: color-mix(in srgb, var(--own) 22%, #0c1318); } .tree [data-is="known"] .cost { visibility: hidden; }
   .tree [data-is="now"] { border-color: var(--own); } .tree [data-is="can"] { cursor: pointer; border-color: #ffffff90; }
@@ -208,11 +211,11 @@
       <div class="bar" data-show="reloads" data-style="--part:reload-part"><i></i></div>
       <div class="slots" data-list="slots"><template><div data-field-mark="2"><b data-field="0"></b> <span data-field="1"></span></div></template></div>
     </div>
-    <div class="place" data-show="room-new"><h2 data-text="room"></h2><div class="dark" data-text="power"></div><div class="gives" data-show="room-gives"><span>Whoever holds its well has:</span> <b data-text="room-gives"></b></div></div>
+    <div class="place" data-show="room-new"><h2 data-text="room"></h2><div class="dark" data-text="power"></div></div>
     <div class="hints">
       <div data-show="seat=free"><kbd data-text="key seat"></kbd>Take the overseer's seat</div>
       <div data-show="shop-near"><kbd data-text="key shop"></kbd>Buy weapons</div>
-      <div data-show="room-new"><kbd data-text="key learn"></kbd>What your side learns</div>
+      <div data-show="learn-hint"><kbd data-text="key learn"></kbd>What your side learns</div>
     </div>
   </div>
 
@@ -226,11 +229,10 @@
 
   <div class="top"><div class="time" data-text="time"></div>
     <div class="goal" data-show="goal">
-      <div data-show="side=wardens">Destroy the brood's hearts. Hold wells for ore, and keep the lights on.</div>
-      <div data-show="side=brood">Destroy the wardens' command post. Hold wells for ore, and break their power.</div>
+      <div data-show="side=wardens">Destroy the brood's hearts</div>
+      <div data-show="side=brood">Destroy the wardens' command post</div>
     </div>
-    <div class="next" data-show="next-does"><span data-text="next-does"></span><b data-text="next-room"></b>
-      <div class="others" data-list="next-others"><template><p><span data-field="0"></span><b data-field="1"></b><i data-field="2"></i></p></template></div></div>
+    <div class="next" data-show="next-does"><span data-text="next-does"></span><b data-text="next-room"></b></div>
     <div class="goal" data-show="fails">Both homes are failing. The side with fewer wells loses its own first.</div>
     <div class="goal" data-show="wears">The ice is moving. From now on, everything that was built breaks more easily.</div>
   </div>
@@ -265,6 +267,8 @@
       <div><h2>Wardens</h2><div data-list="board-wardens"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
       <div><h2>Brood</h2><div data-list="board-brood"><template><div class="line" data-field-mark="4"><span translate="no" data-field="0"></span><span data-field="2"></span><span data-field="3"></span></div></template></div></div>
     </div>
+    <div class="others" data-show="next-others"><h2>What else helps</h2>
+      <div data-list="next-others"><template><p><span data-field="0"></span><b data-field="1"></b><i data-field="2"></i></p></template></div></div>
   </div>
 
   <div class="calls" data-list="calls"><template><div><b translate="no" data-field="0"></b><span data-field="1"></span><i data-field="2"></i><i data-field="3"></i></div></template></div>
@@ -278,8 +282,8 @@
 
   <div class="sheet wide" data-show="tree-open">
     <h1>What your side can learn</h1>
-    <p class="sub">The overseer pays with ore. It takes a supply or a womb that works, and counts for everyone. On the right your side takes one of three ways, and that shuts the other two for this match.</p>
-    <div class="tree" data-list="tree"><template><button data-field-do="0" data-field-mark="4" data-field-style="--column:5;--row:6;--part:7"><span data-field="1"></span><span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
+    <p class="sub">The overseer pays with ore, and it counts for everyone. Of the three rows on the right, your side can take one.</p>
+    <div class="tree" data-list="tree"><template><button data-field-do="0" data-field-mark="4" data-field-style="--column:5;--row:6;--part:7;--line:8"><span data-field="1"></span><span class="cost" data-field="3"></span><small data-field="2"></small><small class="needs"><span data-field="9"></span><span data-field="10"></span></small></button></template></div>
     <h2>What rooms give to whoever holds their well</h2>
     <div class="gifts" data-list="gifts"><template><div data-field-mark="2"><b data-field="0"></b><span data-field="1"></span></div></template></div>
   </div>

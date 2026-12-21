@@ -658,6 +658,16 @@ impl Pipelines {
         #[cfg(fault = "every_light_is_a_point")]
         let light_read =
             &planted!(light_read, "shaders/light_read.wgsl", "+ lamp.more.z * lamp.more.z", "+ 0.0");
+        #[cfg(fault = "a_near_wall_is_white")]
+        let light_read =
+            &planted!(light_read, "shaders/light_read.wgsl", "+ lamp.more.w * lamp.more.w", "+ 0.0");
+        #[cfg(fault = "a_floor_stays_dark")]
+        let light_read = &planted!(
+            light_read,
+            "shaders/light_read.wgsl",
+            "2.6 / max(straight, 0.35), floor_",
+            "1.0, floor_"
+        );
         let smoke_shadow =
             kit::shader(device, "smoke_shadow.wgsl", &[common, include_str!("shaders/smoke_shadow.wgsl")]);
         let bounce_read = include_str!("shaders/bounce_read.wgsl");
@@ -2250,7 +2260,12 @@ impl Renderer {
             packed.extend([at.x, at.y, at.z, light.reach]);
             packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |held| held.slot as f32)]);
             packed.extend([way.x, way.y, way.z, edge]);
-            packed.extend([light.air.max(0.0), light.lens.clamp(0.0, 1.0), light.size.max(0.0), 0.0]);
+            packed.extend([
+                light.air.max(0.0),
+                light.lens.clamp(0.0, 1.0),
+                light.size.max(0.0),
+                light.even.max(0.0),
+            ]);
             let aim = place.map(|held| held.aim).unwrap_or_default();
             packed.extend([aim.way.x, aim.way.y, aim.way.z, aim.wide]);
         }

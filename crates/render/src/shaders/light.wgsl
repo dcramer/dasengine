@@ -198,7 +198,8 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color_: vec3f, metal_: f32, roughnes
             if (reaches > 0.0 && lamp.color.w >= 0.0) {
                 reaches *= touching(at, plain_n, l.xyz, noise, min(0.2, length(lamp.at.xyz - at) * 0.5), 6);
             }
-            light += (reflected(n, v, l.xyz, color, mirror, metal, roughness) + coated(plain_n, v, l.xyz)) * strength * reaches;
+            light += (reflected(n, v, l.xyz, color, mirror, metal, roughness) + coated(plain_n, v, l.xyz)) * strength * reaches
+                * on_floors(lamp, plain_n, straight);
         }
     }
     if (view.sun.w > 0.0) {

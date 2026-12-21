@@ -9,6 +9,9 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-20
 
+- `das_effects::Flashlight::show` no longer takes `seconds`, and takes the eye before the lamp. It no longer dims for what is in the middle of the picture, so a window there changes nothing. Remove the argument, and look at your darkest room again: `strength` and `lights` mean more light than before.
+- `das_render::Light`: `even` is new, the metres within which a lamp stops getting brighter. Floors that a beam meets at a flat angle get more of it. Code that writes out every field adds `even: 0.0`.
+- `das_motion::Feet` lands where it meant to. Before, a foot could slide by 2 cm as it came down. Runners take longer strides and bring their heels up, and hips no longer spring up. Nothing to do.
 - `das_fire_view::Blaze` is new: a single fire with flames and with smoke that rises, spreads under a ceiling and is lit from below. Nothing to do. `das_fire_view::SOUNDS` has a softer fire.
 - Flames are volumes that lick and tear, and smoke rolls and shades itself. Every flame and puff of smoke looks different, and nothing is to do.
 - `das_calls::Said` has `thing`, the number of what was looked at, in place of `spare`. `das_calls::call` takes `Option<das_calls::About>`, which is a place and a thing. A `Spot` still works with `.into()`. A game that shows calls can write the thing's name into the line.

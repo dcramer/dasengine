@@ -43,80 +43,27 @@ fn a_shot_lights_the_room_for_a_moment() {
     assert!(later.lights.is_empty(), "it still shines after a second");
 }
 
+/// The end of a barrel is 60 cm ahead. Close to a wall or a window the lamp was inside of it, and it was dark.
 #[test]
-fn a_flashlight_dims_before_a_wall() {
-    let strength = |wall: f64| {
+fn a_flashlight_stays_on_this_side_of_a_wall() {
+    for wall in [0.35, 0.5, 0.8, 3.0] {
         let (mut world, eye) = room(wall);
         let space = world.derived::<Space>();
-        let (mut flashlight, mut scene) = (Flashlight::default(), empty());
-        for _ in 0..60 {
-            scene = empty();
-            flashlight.show(1, (&world, Some(&space)), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
-        }
-        scene.lights[0].strength
-    };
-    let (near, far) = (strength(1.5), strength(20.0));
-    assert!(far > 100.0 && near < far * 0.1, "{near} near a wall and {far} in the open");
-    // The same light on it from 2 metres and from 12.
-    let on_wall = |wall: f64| strength(wall) / (wall * wall) as f32;
-    let (close, off) = (on_wall(2.0), on_wall(12.0));
-    assert!((close / off - 1.0).abs() < 0.25 && close < 2.5, "{close} on a wall 2 m away and {off} at 12 m");
-}
-
-/// Before one's feet it has to show the floor, which is dark and lit at an angle.
-#[test]
-fn a_flashlight_shows_the_floor_before_the_feet() {
-    let strength = |turned: Quat| {
-        let mut world = World::new();
-        world.register::<Spot>();
-        world.register::<Place>();
-        das_physics::register(&mut world);
-        let place = world.spawn((Spot::default(), Place::default()));
-        // 1.6 m below the eye, or the same slab as a wall, just as far along the look.
-        let size = Vec3::new(40.0, 0.2, 40.0);
-        let off = turned.turn(Vec3::new(0.0, -1.7, 0.0)).wide();
-        world.spawn((Spot { at: off, turn: turned, place }, Collider { size, ..Collider::default() }));
-        world.refresh_all();
-        let space = world.derived::<Space>();
-        let way = turned.turn(Vec3::new(0.0, -0.6, -0.8));
-        let (mut flashlight, mut scene) = (Flashlight::default(), empty());
-        let eye = Spot { place, ..Spot::default() };
-        flashlight.show(1, (&world, Some(&space)), &eye, (Vec3::ZERO, way), TICK, &mut scene);
-        scene.lights[0].strength
-    };
-    let (floor, wall) = (strength(Quat::NONE), strength(Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2)));
-    assert!(floor > wall * 2.5 && floor < wall * 6.0, "{floor} on the floor and {wall} on a wall");
-}
-
-/// Before a wall it is as weak in its first picture as later, also after it shone far away and was off for a while.
-#[test]
-fn a_flashlight_does_not_dazzle_when_it_is_switched_on() {
-    let (mut near, eye) = room(1.5);
-    let (mut far, _) = room(20.0);
-    let mut flashlight = Flashlight::default();
-    let mut shine = |world: &mut das_entity::World, tick: u32| {
-        world.tick = tick;
-        let (space, mut scene) = (world.derived::<Space>(), empty());
-        flashlight.show(1, (world, Some(&space)), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
-        scene.lights[0].strength
-    };
-    let first = shine(&mut near, 100);
-    let settled = (101..160).map(|tick| shine(&mut near, tick)).last().unwrap();
-    let open = (160..260).map(|tick| shine(&mut far, tick)).last().unwrap();
-    let again = shine(&mut near, 400);
-    assert!(open > settled * 10.0, "{open} in the open and {settled} near a wall");
-    assert!(
-        first < settled * 1.1 && again < settled * 1.1,
-        "{first}, later {again}, and {settled} once settled"
-    );
+        let (mut scene, at) = (empty(), Vec3::new(0.12, -0.12, -0.6));
+        Flashlight::default().show(1, (&world, Some(&space)), &eye, (at, -Vec3::Z), &mut scene);
+        let lamp = scene.lights[0].at;
+        let off = wall as f32 + lamp.z;
+        assert!(off > 0.2, "the lamp is {off} m before a wall {wall} m away");
+        assert!(wall < 1.0 || lamp.distance(at) < 0.001, "nothing is in its way, but it moved to {lamp:?}");
+        assert!(scene.lights[0].strength > 1000.0, "it dims before a wall");
+    }
 }
 
 #[test]
 fn our_own_beam_does_not_light_the_fog_we_look_through() {
     let (world, eye) = room(20.0);
-    let mut scene = empty();
-    let mut flashlight = Flashlight::default();
-    flashlight.show(1, (&world, None), &eye, (Vec3::ZERO, -Vec3::Z), TICK, &mut scene);
+    let (mut scene, flashlight) = (empty(), Flashlight::default());
+    flashlight.show(1, (&world, None), &eye, (Vec3::ZERO, -Vec3::Z), &mut scene);
     flashlight.show_others(vec![(2, Vec3::X * 5.0, Vec3::Z)], 1, &mut scene);
     let (own, other) = (scene.lights[0], scene.lights[1]);
     assert!(own.air < 0.1 && other.air > 0.5, "own {} and other {}", own.air, other.air);

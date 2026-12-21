@@ -307,7 +307,8 @@ fn ray_light(s: RaySurface, at: vec3f, noise: f32) -> vec3f {
         let l = lamp_at(lamps[i], at);
         let straight = dot(l.xyz, s.n);
         if (l.w <= 0.0 || straight <= 0.0) { continue; }
-        light += lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2);
+        light += lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2)
+            * on_floors(lamps[i], s.n, straight);
     }
     let sunny = dot(s.n, view.sun.xyz);
     if (view.sun.w > 0.0 && sunny > 0.0) { light += sun_light(at) * sunny * sun_reaching(at, s.n, noise, 2); }

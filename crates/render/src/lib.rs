@@ -171,6 +171,10 @@ pub struct Light {
     pub lens: f32,
     /// Half its width in metres. A ball of fire is no point: from close by, its light does not get brighter without end.
     pub size: f32,
+    /// Metres. A beam from a deep mirror spreads as if it came from this far behind the lamp, so up to about there it is
+    /// nearly as bright on what is close as on what is far, and floors get as much of it as walls. For what somebody looks
+    /// along, such as a flashlight. 0 for all others.
+    pub even: f32,
 }
 
 impl Default for Light {
@@ -187,6 +191,7 @@ impl Default for Light {
             air: 1.0,
             lens: 0.0,
             size: 0.0,
+            even: 0.0,
         }
     }
 }

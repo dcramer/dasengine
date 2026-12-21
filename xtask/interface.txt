@@ -381,7 +381,7 @@ das_effects::Effects::trail | fn trail(&mut self, at: DVec3, color: Vec3, glow: 
 das_effects::Effects::weld | fn weld(&mut self, at: DVec3, way: Vec3)
 das_effects::Effects::within | fn within(&mut self, place: Entity) -> &mut Self
 das_effects::Flashlight | struct Flashlight { pub beam: Beam, pub color: Vec3, pub strength: f32, pub lights: f32 }
-das_effects::Flashlight::show | fn show(&mut self, id: u64, (world, space): (&World, Option<&Space>), eye: &Spot, (at, way): (Vec3, Vec3), seconds: f32, scene: &mut Scene)
+das_effects::Flashlight::show | fn show(&self, id: u64, (world, space): (&World, Option<&Space>), eye: &Spot, (at, way): (Vec3, Vec3), scene: &mut Scene)
 das_effects::Flashlight::show_others | fn show_others(&self, mut all: Vec<(u64, Vec3, Vec3)>, most: usize, scene: &mut Scene)
 das_effects::RED | const RED: Vec3
 das_effects::Thrown | struct Thrown { }
@@ -1514,7 +1514,7 @@ das_render::KeepUp::needs_quick | fn needs_quick(&self) -> bool
 das_render::KeepUp::scale | fn scale(&self) -> f32
 das_render::KeepUp::second | fn second(&mut self, card: f64, room: f64) -> f32
 das_render::KeepUp::second_without_clock | fn second_without_clock(&mut self, gap: f64, work: f64, room: f64) -> f32
-das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool, pub air: f32, pub lens: f32, pub size: f32 }
+das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool, pub air: f32, pub lens: f32, pub size: f32, pub even: f32 }
 das_render::Look | struct Look { pub shows: Shows, pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32 }
 das_render::Look::between | fn between(&self, other: &Self, part: f32) -> Self
 das_render::Look::named | fn named(name: &str) -> Result<Self, String>

@@ -260,6 +260,8 @@ impl Rules for LowlightRules {
 /// Doors open for everyone who lives, also for the other side. Without power somebody has to push.
 fn doors(world: &mut World, seconds: f32) {
     let powered = builds::powered(world);
+    // Lamps follow the power, however it came or went.
+    builds::light_up(world);
     world.each::<(&mut Door, &InRoom)>(|_, (mut door, of)| {
         if door.powered != powered[of.room as usize] {
             door.powered = powered[of.room as usize];

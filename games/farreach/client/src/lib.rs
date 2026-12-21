@@ -369,7 +369,7 @@ impl View for FarreachView {
         }
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
-        self.suit_lamps(session, &eye, now, seconds, scene);
+        self.suit_lamps(session, &eye, now, scene);
         self.hear(session, &eye, now, page);
         self.show_film(session, &eye, now, page);
         self.effects.show(world, &eye, now, seconds, scene);
@@ -399,21 +399,14 @@ fn hold(haul: &Haul) -> String {
 
 impl FarreachView {
     /// The lamps on everybody's suit. The engine draws the nearest.
-    fn suit_lamps(
-        &mut self,
-        session: &Session<Farreach>,
-        eye: &Spot,
-        now: f64,
-        seconds: f32,
-        scene: &mut Scene,
-    ) {
+    fn suit_lamps(&mut self, session: &Session<Farreach>, eye: &Spot, now: f64, scene: &mut Scene) {
         let (world, mut others) = (&session.world, Vec::new());
         for (who, _, at, turn) in session.seen::<SuitLamp>(eye, now) {
             if who == session.me {
                 let space = world.derived_before::<Space>();
                 // Beside the eyes, or it would hide its own shadows.
                 let from = (eye.turn.turn(Vec3::new(0.16, 0.12, -0.10)), eye.turn.forward());
-                self.flashlight.show(1 << 61, (world, space.as_deref()), eye, from, seconds, scene);
+                self.flashlight.show(1 << 61, (world, space.as_deref()), eye, from, scene);
                 continue;
             }
             let pitch = world.get_or_default::<Walker>(who).pitch;

@@ -89,24 +89,41 @@ fn a_dead_animal_falls_from_its_last_step() {
     let floor = |from: DVec3, to: DVec3| {
         (from.y >= 0.0 && to.y <= 0.0).then_some((DVec3::new(from.x, 0.0, from.z), Vec3::Y))
     };
-    let (body, velocity) = (model.bone("body").unwrap(), Vec3::new(0.0, 0.0, -6.0));
-    let mut spot = Spot::default();
-    let mut high = 0.0;
+    let body = model.bone("body").unwrap();
     let up = |bones: &[(das_math::Quat, Vec3)]| bones[body].0.up().y;
     let rest = model.bones[body].at;
     let height = |bones: &[(das_math::Quat, Vec3)]| (bones[body].0.turn(rest) + bones[body].1).y;
-    for _ in 0..60 {
-        spot.at.z -= f64::from(6.0 * SECONDS);
-        high = up(&all.show(&frame, who, (&spot, Does { velocity, ..Does::default() }), SECONDS, floor));
-    }
     let pull = Vec3::Y * -9.8;
-    let first = up(&all.fall(&frame, who, (&spot, pull), SECONDS, floor));
-    assert!((first - high).abs() < 0.1, "it jumps from {high} to {first}");
-    let mut last = Vec::new();
-    (0..300).for_each(|_| last = all.fall(&frame, who, (&spot, pull), SECONDS, floor));
-    println!("up went from {first} to {}, and it is {} m up", up(&last), height(&last));
-    assert!(up(&last).abs() < 0.6, "it still stands");
-    assert!(height(&last) < 0.6, "it hangs {} m up", height(&last));
+    let mut spot = Spot::default();
+    // Whichever step it was in, and however fast it went.
+    let (mut sides, mut all_of_them) = (0, 0);
+    for speed in [0.0, 2.0, 6.0, 9.0] {
+        for pictures in 60..84 {
+            (all, spot) = (Beasts::default(), Spot::default());
+            let velocity = Vec3::new(0.0, 0.0, -speed);
+            let mut high = 0.0;
+            for _ in 0..pictures {
+                spot.at.z -= f64::from(speed * SECONDS);
+                let does = Does { velocity, ..Does::default() };
+                high = up(&all.show(&frame, who, (&spot, does), SECONDS, floor));
+            }
+            let first = up(&all.fall(&frame, who, (&spot, pull), SECONDS, floor));
+            assert!((first - high).abs() < 0.1, "it jumps from {high} to {first}");
+            let mut last = Vec::new();
+            (0..300).for_each(|_| last = all.fall(&frame, who, (&spot, pull), SECONDS, floor));
+            let what = format!(
+                "at {speed} m/s after {pictures} pictures: up {}, {} m high",
+                up(&last),
+                height(&last)
+            );
+            // On its side or, when it ran, on its belly. It stands with its back at more than twice this height.
+            assert!(height(&last) < 0.45, "it still stands or hangs {what}");
+            sides += u32::from(up(&last).abs() < 0.6);
+            all_of_them += 1;
+        }
+    }
+    println!("{sides} of {all_of_them} lie on their side");
+    assert!(sides * 2 > all_of_them, "only {sides} of {all_of_them} fall over");
     // One that was dead before anybody came lies there at once.
     assert_eq!(all.fall(&frame, "e9".parse().unwrap(), (&spot, pull), SECONDS, floor), frame.lies());
 }

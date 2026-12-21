@@ -95,7 +95,9 @@ impl Test {
 #[test]
 fn feet_stand_on_the_ground_and_do_not_slide() {
     for slope in [0.0, 0.25] {
-        for (speed, least) in [(0.0, 1.0), (1.5, 1.0), (4.5, 0.5), (6.6, 0.35)] {
+        for (speed, least) in
+            [(0.0, 1.0), (0.8, 1.0), (1.5, 1.0), (2.3, 0.85), (3.0, 0.7), (4.5, 0.5), (5.6, 0.4), (6.6, 0.35)]
+        {
             let mut test = Test::new(slope);
             (0..90).for_each(|_| test.walk(speed));
             let over = |at: DVec3| at.y + at.z * f64::from(slope);
@@ -128,7 +130,7 @@ fn feet_stand_on_the_ground_and_do_not_slide() {
 /// What makes a walk look like one: the heel comes first, the toes go last, and nothing jumps.
 #[test]
 fn a_step_goes_from_the_heel_over_the_toes() {
-    for speed in [1.5, 4.5, 6.6] {
+    for speed in [1.5, 3.0, 4.0, 4.5, 5.6, 6.6] {
         let mut test = Test::new(0.0);
         (0..90).for_each(|_| test.walk(speed));
         let (mut heel_first, mut toes_last) = (0, 0);

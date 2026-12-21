@@ -574,7 +574,7 @@ pub struct Light {
     pub room: u32,
     /// Broken ones hang there and are dark.
     pub works: bool,
-    /// It runs on a battery of its own, whether its room has power or not.
+    /// It hangs on the supply of the ring too, so it still glows faintly while its room has no power.
     pub own: bool,
     /// Runs on a battery, only while the room has no power.
     pub backup: bool,
@@ -1876,6 +1876,25 @@ pub fn lights() -> Vec<Light> {
                     36.0,
                 )
             });
+        }
+    }
+    // What power is worth: the lamps that people worked under. They hang over what somebody comes for, the well and the box
+    // of the power, and between the two.
+    for (index, place) in ROOMS.iter().enumerate() {
+        let room = index as u32 + 1;
+        // The ice has no ceiling to hang one from, and the forum has its great ring of light.
+        if is_ice(room) || room == 3 {
+            continue;
+        }
+        let ([a, b], [c, d]) = (place.well, place.power);
+        // Not right at the wall, where the box is.
+        let (c, d) = (c + (a - c) * 0.2, d + (b - d) * 0.2);
+        for (x, z) in [(a, b), ((a + c) * 0.5, (b + d) * 0.5), (c, d)] {
+            let high = high_at(x, z);
+            let near = |other: &Light| other.at.distance(Vec3::new(x, high - 0.25, z)) < 2.5;
+            if !out.iter().any(|other| other.fixture == Fixture::Ceiling && near(other)) {
+                out.push(down(room, x, z, high, WHITE, (11.0 * high * high).min(560.0), 50.0));
+            }
         }
     }
     out

@@ -583,3 +583,15 @@ We took slides and papers from studio and conference sites and read their text. 
 [nms]: https://gdcvault.com/play/1024265/
 [nmsw]: https://comicbook.com/gaming/news/no-mans-sky-nms-worlds-update-patch-notes/
 [unity]: https://docs.unity3d.com/Packages/com.unity.render-pipelines.high-definition@17.2/manual/whats-new-17.html
+
+## Changing the level of a model without a jump
+
+Looked up on 2026-12-20, after models were seen to swap.
+
+| Technique | Who | For us |
+|---|---|---|
+| Keep a level until the distance is well past its end | Usual | Done: `Pack::mesh_after`. It stops going back and forth, but each change is still a jump |
+| Draw both levels for a moment, each on its own share of the pixels, with noise that changes in every picture. Smoothing over time blends them | [NVIDIA, stochastic level of detail](https://developer.nvidia.com/blog/implementing-stochastic-lod-with-microsoft-dxr), Unreal's dithered change, [Cesium](https://cesium.com/blog/2022/10/20/smoother-lod-transitions-in-cesium-for-unreal/) | Next. We smooth over time already |
+| Blend both as see-through things | [Scherzer and Wimmer](https://www.cg.tuwien.ac.at/research/publications/2008/SCHERZER-2008-FSR/SCHERZER-2008-FSR-draft.pdf) | No: it costs more, and needs sorting |
+
+The number of layers in a texture array is a [limit to ask the card for](https://developer.chrome.com/blog/new-in-webgpu-126). `Gpu` asks for 384.

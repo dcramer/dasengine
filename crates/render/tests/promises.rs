@@ -213,6 +213,48 @@ fn a_ball_of_fire_does_not_burn_a_near_wall_white() {
     assert!((far_point - far_fire).abs() < 12, "from afar a point gives {far_point}, a ball {far_fire}");
 }
 
+/// A flashlight once took its strength from what its middle fell on. Aimed at a window it was out, and at a floor too weak.
+#[test]
+fn a_beam_shows_what_is_near_and_far_and_the_floor() {
+    let night = |items: Vec<Item>, down: f32| {
+        let mut scene = scene(items);
+        (scene.sky.sun_strength, scene.sky.strength, scene.look.even) = (0.0, 0.0, 0.0);
+        (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
+        scene.eye.turn = Quat::around(Vec3::X, -down);
+        let way = scene.eye.turn.forward();
+        scene.lights = vec![Light {
+            way,
+            cone: 0.6,
+            strength: 620.0,
+            even: 19.0,
+            reach: 60.0,
+            air: 0.0,
+            shadows: false,
+            ..Light::default()
+        }];
+        scene
+    };
+    let slab = |at, size| Item { at, size, rounding: 0.01, ..ball(Vec3::ZERO, DARK * 4.0) };
+    let wall = |far: f32| slab(Vec3::new(0.0, 0.0, -far), Vec3::new(60.0, 60.0, 0.2));
+    // A narrow post right before the eye, in the middle of the beam.
+    let post = slab(Vec3::new(0.0, 0.0, -0.7), Vec3::new(0.12, 3.0, 0.05));
+    let floor = slab(Vec3::new(0.0, -1.7, 0.0), Vec3::new(60.0, 0.2, 60.0));
+    let pictures = draw(&[
+        night(vec![wall(1.5)], 0.0),
+        night(vec![wall(12.0)], 0.0),
+        night(vec![wall(12.0), post], 0.0),
+        night(vec![floor], 0.5),
+    ]);
+    let at = |i: usize, x: u32| i32::from(pictures[i].pixel(x, 45)[1]);
+    // Beside the middle, where the lamp itself is mirrored.
+    let (near, far, down) = (at(0, 104), at(1, 104), at(3, 104));
+    let (beside, open) = (at(2, 104), at(1, 104));
+    println!("near {near}, far {far}, floor {down}, beside a post {beside}, without it {open}");
+    assert!((near - far).abs() < 45, "{near} near and {far} far away");
+    assert!(down > far - 10, "a floor gets {down} and a wall {far}");
+    assert!((beside - open).abs() < 8, "beside a post it is {beside}, and without it {open}");
+}
+
 #[test]
 fn smoke_and_walls_stop_the_light_of_a_lamp() {
     let block = |at, size| Item { at, size, rounding: 0.01, ..ball(Vec3::ZERO, DARK * 8.0) };

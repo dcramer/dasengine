@@ -28,8 +28,8 @@ use std::collections::HashMap;
 const GAIT: Gait = Gait {
     stride: [1.15, 3.6],
     quick: 5.6,
-    air: [0.38, 0.77],
-    lift: [0.03, 0.12],
+    air: [0.38, 0.72],
+    lift: [0.055, 0.30],
     narrow: 0.5,
     reach: 0.8,
     loose: 0.12,
@@ -39,6 +39,8 @@ const HEEL: f32 = 0.08;
 const TIP: f32 = 0.16;
 /// Seconds after which somebody who was not drawn starts anew.
 const GONE: f32 = 1.0;
+/// Metres a second that hips come up again after a foot let go of the ground.
+const RISES: f32 = 0.9;
 const SIDES: [(&str, f32); 2] = [(".r", 1.0), (".l", -1.0)];
 
 /// The bones of one kind of body.
@@ -156,6 +158,9 @@ struct Figure {
     high: f32,
     seat: [f32; 2],
     clock: f32,
+    /// How far the hips came down for the feet, and how far they may come up in this picture.
+    dips: f32,
+    rises: f32,
     away: f32,
 }
 
@@ -257,6 +262,8 @@ impl Figure {
             seat: [0.8, 0.5],
             // So that people who stand together do not breathe in time.
             clock: (who.slot() % 97) as f32,
+            dips: 0.0,
+            rises: 0.0,
             away: 0.0,
         }
     }
@@ -270,6 +277,7 @@ impl Figure {
     ) {
         self.away = 0.0;
         self.clock += seconds;
+        self.rises = RISES * seconds;
         // Who aims turns with the eyes. Others take their time.
         let aims = matches!(now.act, Act::Aims(_));
         self.turn =
@@ -304,7 +312,7 @@ impl Figure {
     }
 
     /// The pose, and where what they aim with is.
-    fn pose(&self, build: &Build, now: &Now) -> (Pose, (Vec3, Quat)) {
+    fn pose(&mut self, build: &Build, now: &Now) -> (Pose, (Vec3, Quat)) {
         let rig = &build.rig;
         let mut pose = Pose::rest(rig);
         let Sway { rise, aside, ahead } = self.feet.sway();
@@ -319,7 +327,7 @@ impl Figure {
         // Weight goes from one leg to the other now and then.
         let shifts = sin(self.clock * 0.31) * (1.0 - self.feet.going) * (1.0 - rides) * (1.0 - floats);
 
-        let down = crouch * 0.40 + pace * 0.075 + (lean.y * -0.12).clamp(-0.05, 0.28) + 0.012;
+        let down = crouch * 0.40 + pace * 0.060 + (lean.y * -0.12).clamp(-0.05, 0.28) + 0.012;
         #[cfg(fault = "knees_stay_bent")]
         let down = down + 0.05;
         let turned = self.hips.turn();
@@ -351,7 +359,9 @@ impl Figure {
         let dips = build.soles.dip(rig, &pose, &self.feet, &self.hips, &self.stands(now))
             * (1.0 - rides)
             * (1.0 - floats);
-        pose.shift(rig, build.hips, Vec3::Y * -dips);
+        // They go down at once, or a foot would lose the ground, but a body has weight and comes up no quicker than this.
+        self.dips = dips.max(self.dips - self.rises);
+        pose.shift(rig, build.hips, Vec3::Y * -self.dips);
         let pitch = self.pitch.value.clamp(-1.4, 1.4);
         let back = self.hips.back(0.5).blend(Quat::NONE, rides);
         pose.turn(rig, build.spine, back * Quat::around(Vec3::X, pitch * (0.18 + 0.17 * aims) + tilt * 0.4));
@@ -379,10 +389,13 @@ impl Figure {
             let from = |out: f32, down: f32, ahead: f32| shoulder + Vec3::new(side * out, -down, -ahead);
             // Arms go with the other leg, and bend more the faster one goes. At rest they are almost straight.
             let long = rig.rest[upper].distance(rig.rest[lower]) + rig.rest[lower].distance(palm);
-            let goes = ahead * side * (0.10 + 0.15 * pace) * self.feet.going;
+            let goes = ahead * side * (0.10 + 0.11 * pace) * self.feet.going;
             let hangs = from(
                 0.10 + breath * 0.004,
-                long * 0.975 - pace * (pace * 2.0).min(1.0) * 0.29 - (-goes).max(0.0) * pace * 0.7,
+                long * 0.975
+                    - pace * (pace * 2.0).min(1.0) * 0.29
+                    - (-goes).max(0.0) * pace * 0.7
+                    - goes.max(0.0) * pace * 0.6,
                 0.05 + pace * 0.10 - goes,
             );
             let drifts = from(0.30 + breath * 0.03, 0.34, 0.26);

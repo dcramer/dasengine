@@ -121,8 +121,14 @@ impl Feet {
         // Feet cannot move quicker than this many times a second.
         // Very slow bodies also take shorter steps.
         let short = 0.55 + 0.45 * (speed / (gait.quick * 0.35).max(0.1)).min(1.0);
-        let whole = (mix(gait.stride) * short / speed.max(0.01)).max(0.24);
+        // Steps get longer slowly at first and quickly later. For people this gives 1.3 strides a second at a slow run and 1.5 at
+        // a quick one, as measured: see "How people run" in docs/research/simulation-systems.md.
+        let [slow, quick] = gait.stride;
+        let stride = slow + (quick - slow) * powf(pace, 1.5);
+        let whole = (stride * short / speed.max(0.01)).max(0.24);
         let air = mix(gait.air).clamp(0.1, 0.9);
+        // Only who really runs brings their heels up.
+        let high_at = gait.lift[0] + (gait.lift[1] - gait.lift[0]) * smooth((pace - 0.3) / 0.5);
         let walks = speed > 0.35 && on_ground;
         let goal = if walks { 1.0 } else { 0.0 };
         // Both change slowly, so that nothing jumps when somebody starts to run.
@@ -196,8 +202,10 @@ impl Feet {
                 state.at += (along * seconds * 0.2).wide();
             }
             if state.swing < 1.0 {
-                state.swing = (state.swing + seconds / state.takes.max(0.05)).min(1.0);
-                let left = state.takes * (1.0 - state.swing);
+                let swing = state.swing + seconds / state.takes.max(0.05);
+                // Below 0 when it came down between two pictures. Without that it would land as far ahead as the body went since.
+                let left = state.takes * (1.0 - swing);
+                state.swing = swing.min(1.0);
                 // It lands ahead of home by less than half of what the body goes while it stands. Who runs lands closer.
                 let lands = 0.44 - 0.10 * pace;
                 let ahead = if walks { along * (left + whole * (1.0 - air) * lands) } else { along * left };
@@ -210,7 +218,7 @@ impl Feet {
                 let eased = s * s * (3.0 - 2.0 * s);
                 // Highest soon after it leaves the ground, and gentle when it comes down.
                 let early = powf(s, 0.85 - 0.2 * pace);
-                let high = powf(sin(early * PI).max(0.0), 1.0 + s * 0.2) * mix(gait.lift);
+                let high = powf(sin(early * PI).max(0.0), 1.0 + s * 0.2) * high_at;
                 state.at = state.from.blend(land, f64::from(eased)) + (up * high).wide();
                 state.up = state.up.blend(facing, s).direction_or(up);
             }

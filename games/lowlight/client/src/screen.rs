@@ -349,8 +349,9 @@ impl LowlightView {
         let grows = session.world.has::<Cocoon>(session.me);
         let screen = &mut self.screen;
         page.set("room", map::room_name(screen.room));
-        page.set("room-gives", studies::gift(screen.room).map_or("", |(_, words)| words));
-        page.show("room-new", screen.here < 3.5 && screen.room > 0);
+        page.show("room-new", screen.here < 3.0 && screen.room > 0);
+        // Told once in a match, after the first look around.
+        page.show("learn-hint", (20.0..28.0).contains(&screen.begun));
         page.set("power", if screen.lit { "" } else { "No power" });
         screen.note.1 -= seconds;
         if let Some((_, left)) = &mut screen.learned {
@@ -467,31 +468,35 @@ impl LowlightView {
                     Some([map::room_name(room).to_owned(), words.to_owned(), mark.to_owned()])
                 }),
             );
+            let places = crate::tree::places(side);
             page.list(
                 "tree",
-                crate::tree::places(side).into_iter().filter_map(|(number, column, row)| {
+                places.iter().copied().filter_map(|(number, column, row)| {
                     let study = studies::study(number)?;
                     let state = crate::tree::state(&team, number);
                     // Only an overseer decides what is learned. Everybody else looks.
                     let state = if state == "can" && !player.oversees { "open" } else { state };
                     let part = if state == "now" { team.part() } else { 0.0 };
+                    let before =
+                        [study.after, study.also].into_iter().filter(|it| *it != 0 && !team.knows(*it));
+                    let mut missing =
+                        before.filter_map(studies::study).map(|it| format!("Needs {}", it.name));
+                    let missing = missing.find(|_| state == "later").unwrap_or_default();
+                    let short = state == "later" && team.wells < study.wells;
+                    let wells = if short { format!("Needs {} wells", study.wells) } else { String::new() };
                     Some([
                         format!("study {number}"),
                         study.name.to_owned(),
-                        if state == "later" && team.wells < study.wells {
-                            format!("Needs {} wells", study.wells)
-                        } else if state == "later" {
-                            let before = [study.after, study.also];
-                            let missing = before.into_iter().find(|it| *it != 0 && !team.knows(*it));
-                            format!("Needs {}", studies::study(missing.unwrap_or(0)).map_or("", |it| it.name))
-                        } else {
-                            study.about.to_owned()
-                        },
+                        study.about.to_owned(),
                         format!("{:.0}", study.cost),
                         state.to_owned(),
                         column.to_string(),
                         row.to_string(),
                         format!("{part:.2}"),
+                        // A line only from what really comes before it.
+                        u32::from(places.contains(&(study.after, column.saturating_sub(1), row))).to_string(),
+                        missing,
+                        wells,
                     ])
                 }),
             );
@@ -606,8 +611,7 @@ impl LowlightView {
         page.set("ending", if now.winner == side { "Victory" } else { "Defeat" });
         let time = world.tick.saturating_sub(now.since) / TICKS;
         page.set("time", format!("{}:{:02}", time / 60, time % 60));
-        page.show("goal", screen.begun < 14.0 && !over);
-        page.show("next", !over && screen.next.step.is_some());
+        page.show("goal", screen.begun < 8.0 && !over);
         let worn = world.tick.saturating_sub(now.wears_from) / TICKS;
         let fails = world.tick.saturating_sub(now.wears_from + FAILS_AFTER) / TICKS;
         page.show("fails", !over && now.wears_from > 0 && (1..15).contains(&fails));

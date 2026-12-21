@@ -138,8 +138,9 @@ component! {
         glows: f32 = 0.0,
         /// Runs on a battery, only while there is no power.
         backup: bool = false,
-        spare_a: u8 = 0,
-        spare_b: u16 = 0,
+        /// Glows faintly on the supply of the ring while its room has no power.
+        faint: bool = false,
+        spare: u16 = 0,
     }
 
     /// Something that an overseer gave at once. See [`helps`].

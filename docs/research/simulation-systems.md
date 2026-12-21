@@ -881,3 +881,15 @@ Each extra system (difference divided by 200):
 Turning on `target-cpu=native` for x86, or `simd128` for wasm, did not change any row's hash.
 
 **Limits.** No ARM machine. No hand-written SIMD. No not-a-number values. One browser engine family (V8). A toy pile, not a real physics engine.
+
+## How people run
+
+Looked up on 2026-12-20, after wardens ran with their legs stretched out as in the splits.
+
+| Metres a second | Measured | Ours before | Ours now |
+|---|---|---|---|
+| 2.3 | 1.36 strides a second, each foot down for 41 % of the time ([31 runners](https://pmc.ncbi.nlm.nih.gov/articles/PMC11571469/)) | 1.07 | 1.3 |
+
+- Runners are told apart by [two numbers](https://www.frontiersin.org/articles/10.3389/fphys.2022.1044363): how long a foot is down, and steps a second. `Gait` has both.
+- We found no table for how high a heel comes up at each speed. 30 cm at 5.6 m/s was chosen by looking at pictures of whole strides.
+- [Semi-procedural walking](https://runevision.com/tech/locomotion/) bends recorded steps to the ground. It needs recordings. `das_motion` can play those, but the people of `das_figures` have none yet.

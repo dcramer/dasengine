@@ -44,6 +44,10 @@ const SHINING: [(&str, [f32; 3], [f32; 3], f32); 14] = [
     ("tube", [0.0, 1.6, -1.1], [0.20, 1.0, 0.66], 9.0),
     ("telescope", [0.0, 1.7, -1.9], [1.0, 0.70, 0.36], 5.0),
 ];
+/// What needs no power: the sun outside, melted ore and crystals.
+const BY_ITSELF: [&str; 3] = ["window", "crucible", "crystals"];
+/// What is left of the light of all others in a room without power, on their batteries.
+const ON_BATTERY: f32 = 0.18;
 /// Seconds between two noises of the hull.
 const QUIET: [f32; 2] = [7.0, 24.0];
 
@@ -271,8 +275,8 @@ impl Rooms {
         }
     }
 
-    /// The landmarks have a power of their own, so that people find their way in the dark.
-    fn shine_far(&self, eye: Vec3, scene: &mut Scene) {
+    /// The landmarks go on with a little light when the power is out, so that people find their way in the dark.
+    fn shine_far(&self, eye: Vec3, lit: &[bool; ROOMS], scene: &mut Scene) {
         for (index, dress) in self.all.iter().enumerate() {
             let Some((_, at, color, strength)) = SHINING.iter().find(|(model, ..)| *model == dress.model)
             else {
@@ -283,7 +287,11 @@ impl Rooms {
                 id: 3 << 55 | index as u64,
                 at: dress.at + turn.turn(Vec3::from_array(*at)) - eye,
                 color: Vec3::from_array(*color),
-                strength: *strength,
+                strength: if lit[dress.room as usize % ROOMS] || BY_ITSELF.contains(&dress.model) {
+                    *strength
+                } else {
+                    *strength * ON_BATTERY
+                },
                 reach: 15.0,
                 ..Light::default()
             });
@@ -315,7 +323,7 @@ impl Rooms {
             scene.items.retain(|item| !boxes.contains(&key(item.at + from)));
         }
         self.shine(from, lit, scene);
-        self.shine_far(from, scene);
+        self.shine_far(from, lit, scene);
         for (index, list) in self.lists[usize::from(above)].iter().enumerate() {
             scene.copies.push(Copies {
                 id: 1 << 57 | index as u64,

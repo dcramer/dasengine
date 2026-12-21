@@ -21,6 +21,9 @@ const SUPPLIES: f64 = 4.5;
 const MENDS: f64 = 9.0;
 /// Light left in a room without power.
 const DARK: f32 = 0.0;
+/// The same of lamps that hang on the supply of the ring. Enough to see that there is a room, and no more: power has to make
+/// a difference that everybody sees.
+const FAINT: f32 = 0.10;
 /// Lamps on batteries only show the way.
 const BATTERY: f32 = 0.30;
 /// Radians a turret turns in a second.
@@ -151,8 +154,6 @@ pub fn powered(world: &World) -> [bool; map::NUMBERS] {
 /// Puts up a lamp of the station.
 pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
     let map::Light { color, bright, reach, cone, flicker, swing, works, own, backup, .. } = *light;
-    // The ring always has power.
-    let room = if own { map::RING } else { light.room };
     let up = if light.way.y.abs() > 0.99 { Vec3::X } else { Vec3::Y };
     let spot = Spot { at: light.at.wide(), turn: Quat::facing(light.way, up), place };
     let black =
@@ -188,7 +189,8 @@ pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
         Fixture::Crack => (Shape { size: Vec3::new(0.5, 0.18, 0.04), glow: 14.0, ..Shape::default() }, lamp),
     };
     if works {
-        let of = InRoom { room, bright, glows: glass.glow, backup, ..InRoom::default() };
+        let (room, faint) = (light.room, own);
+        let of = InRoom { room, bright, glows: glass.glow, backup, faint, ..InRoom::default() };
         world.spawn((spot, lamp, Shape { color, ..glass }, of, crate::chance::ThisMatch::default()));
     } else {
         world.spawn((
@@ -204,7 +206,9 @@ pub fn light_up(world: &mut World) {
     let powered = powered(world);
     let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
     let sags = failure::strength(&game, world.tick);
+    let ring = powered[map::RING as usize];
     let part = |of: &InRoom| match (powered[of.room as usize], of.backup) {
+        (false, false) if of.faint && ring => FAINT * sags,
         (true, false) => sags,
         (false, true) => BATTERY,
         (true, true) => 0.0,
