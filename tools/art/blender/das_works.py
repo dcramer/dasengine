@@ -3,7 +3,10 @@ motors, crust on a melt. `from das_works import *`. `games/lowlight/client/art/s
 
 import random
 
+import bmesh
+
 from das_art import *
+from das_art import _mesh, _new, _place
 
 
 def rock(at, size, seed, stuff):
@@ -12,6 +15,27 @@ def rock(at, size, seed, stuff):
     lump = ball((size * rng.uniform(0.8, 1.2), size * rng.uniform(0.6, 0.9), size * rng.uniform(0.8, 1.3)), at=at, turn=[rng.uniform(0, 360) for _ in range(3)], sides=14, stuff=stuff)
     rough_up(lump, size * 0.30, size * 0.55, seed=seed)
     return lump
+
+
+def shard(at, size, turn, seed, stuff=None, corners=11):
+    """A piece that broke off along flat faces: ice, glass, slate, concrete. `at` is its middle, and `size` how large it is each way.
+    Fewer `corners` make larger faces."""
+    rng, (wide, high, deep) = random.Random(seed), size
+
+    def build(form):
+        for i in range(corners):
+            # Spread evenly over a ball and then pushed out towards the corners of its box, or it would look like a pebble.
+            up = 1 - 2 * (i + 0.5) / corners
+            around, flat = i * 2.39996 + rng.uniform(-0.5, 0.5), math.sqrt(1 - up * up)
+            way = [math.cos(around) * flat, up, math.sin(around) * flat]
+            way = [math.copysign(abs(v) ** 0.45, v) * rng.uniform(0.80, 1.0) for v in way]
+            form.verts.new((way[0] * wide / 2, way[1] * high / 2, way[2] * deep / 2))
+        bmesh.ops.convex_hull(form, input=form.verts)
+        loose = [v for v in form.verts if not v.link_faces]
+        bmesh.ops.delete(form, geom=loose, context="VERTS")
+        bmesh.ops.recalc_face_normals(form, faces=form.faces)
+
+    return _place(_new(_mesh(build), stuff, None, "shard"), at, turn)
 
 
 def gear(radius, wide, teeth, at, stuff):

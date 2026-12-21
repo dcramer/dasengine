@@ -13,6 +13,12 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - Imported models have room for 376 skins in place of 188. `das_render::Card::add_skin`, `das_render::Card::fill_skin`, `das_render::Renderer::add_skin` and `das_render::Renderer::fill_skin` say which one with a `das_render::SkinNumber` and no longer with a byte. Only who writes a `Card` of their own has to follow. Skins count as metal in steps of a 127th.
 - `cargo das faults NAME` plants only the faults of one crate, or one fault. Nothing to do.
 - `cargo das art` makes no model anew any more because Python left a folder beside the scripts. Nothing to do.
+- `cargo das browser` leaves no hidden browser or server behind, also when something stops it from outside, such as `timeout`. It says `BUSY CARD` when other programs use the graphics card already. Nothing to do.
+- What `up_close` lays on a model is only worked out where the model's own picture is too coarse for the screen, if that picture is 1,024 wide. It took 4 ms for a cave full of ice, and takes nothing from a few metres on. Packs from before go on as they were. Run their `cargo das art` command again to profit: the models are kept, so it takes seconds.
+- `das_works` has `shard`, a piece that broke off along flat faces, for ice, glass and slate. Nothing to do.
+- Flashlights fade out at their edge and spread a little wider. Whoever looks at `Light` with a `lens` sees a hotter middle and no rim. Nothing to do.
+- After a place that is too much for the graphics card, pictures are back at their full width within seconds where there is time for it. Nothing to do.
+- `das_insects`: new for scripts of models, with hard segments, soft folds, thorns and bristles for the legs of insects, spiders and crabs. See `docs/guides/making-models.md`.
 - `das_stores`: new for scripts of models, with sacks, cartons, hard cases, cans, coils of hose and straps. See `docs/guides/making-models.md`.
 - Pictures are worked out at their full width on more cards: the engine keeps a fifth of the time free, not more than a quarter. Nothing to do.
 - `shot` in the steps of `cargo das browser` also writes how long each step on the graphics card took, to `target/reports/NAME.numbers`. `?room=100` keeps the width at 100% while you measure.
@@ -35,6 +41,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - `das_render::Light`: `even` is new, the metres within which a lamp stops getting brighter. Floors that a beam meets at a flat angle get more of it. Code that writes out every field adds `even: 0.0`.
 - Levels of detail no longer swap in one picture. `das_client::Loaded` and `das_render::Copies` let one take the place of the other bit by bit. Nothing to do. `das_render::Body`: `fades` is new, for those who choose meshes by themselves. Code that writes out every field adds `fades: 0.0`.
 - `das_motion::Feet` lands where it meant to. Before, a foot could slide by 2 cm as it came down. Runners take longer strides and bring their heels up, and hips no longer spring up. Nothing to do.
+- `das_fire_view::Blaze::light` is new: the light of a blaze, as large as its flames. Push it to `scene.lights` in place of a light of your own. A point of light made the wall behind a fire white and hid the flames.
 - `das_fire_view::Blaze` is new: a single fire with flames and with smoke that rises, spreads under a ceiling and is lit from below. Nothing to do. `das_fire_view::SOUNDS` has a softer fire.
 - Flames are volumes that lick and tear, and smoke rolls and shades itself. Every flame and puff of smoke looks different, and nothing is to do.
 - `das_calls::Said` has `thing`, the number of what was looked at, in place of `spare`. `das_calls::call` takes `Option<das_calls::About>`, which is a place and a thing. A `Spot` still works with `.into()`. A game that shows calls can write the thing's name into the line.

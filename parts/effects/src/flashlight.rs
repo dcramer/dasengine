@@ -33,7 +33,7 @@ impl Default for Flashlight {
 impl Flashlight {
     fn light(&self, id: u64, at: Vec3, way: Vec3, strength: f32) -> Light {
         // The soft light around the beam shows walls, but nobody is found by it.
-        let (color, cone) = (self.color, self.beam.cone * 1.35);
+        let (color, cone) = (self.color, self.beam.cone * 1.6);
         Light {
             id,
             at,

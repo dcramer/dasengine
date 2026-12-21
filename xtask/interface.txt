@@ -44,6 +44,7 @@ das_asset::blocks::unpack_color | fn unpack_color(bytes: &[u8; 16]) -> Block
 das_asset::blocks::unpack_pair | fn unpack_pair(bytes: &[u8; 16]) -> [[u8; 2]; 16]
 das_asset::extra | mod extra
 das_asset::extra::CLOSE | const CLOSE: u8
+das_asset::extra::CLOSE_ON_FINE | const CLOSE_ON_FINE: u8
 das_asset::extra::GLOWS | const GLOWS: u8
 das_asset::extra::HOLES | const HOLES: u8
 das_asset::extra::KEEPS | const KEEPS: u8
@@ -612,6 +613,7 @@ das_fire::ignite | fn ignite(world: &mut World, burns: &impl Burns, place: Entit
 das_fire::register | fn register(world: &mut World)
 das_fire::run | fn run(world: &mut World, burns: &impl Burns, seconds: f32) -> Vec<News>
 das_fire_view::Blaze | struct Blaze { pub id: u32, pub at: Vec3, pub tall: f32, pub ceiling: f32 }
+das_fire_view::Blaze::light | fn light(&self, seconds: f64, up: Vec3) -> Light
 das_fire_view::Blaze::show | fn show(&self, seconds: f64, air: &Outside, scene: &mut Scene)
 das_fire_view::Burning | struct Burning { pub id: u32, pub at: Vec3, pub strong: f32 }
 das_fire_view::Outside | struct Outside { pub up: Vec3, pub wind: Vec3 }

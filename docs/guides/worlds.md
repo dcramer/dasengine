@@ -123,7 +123,7 @@ das_rooms::run(world, seconds, 0.2);
 - `run`, called in every tick, also says what caught fire and what is burnt through. Farreach fells trees with that and scares animals.
 - `heat_at` says how much heat somebody gets, for your rules about people.
 - `das_fire_view::show` draws flames, smoke, light and black ground, and `listen` lets it crackle.
-- `das_fire_view::Blaze` is one fire without any spreading: a wreck, a barrel, a burning machine. Tell it where the ceiling is, and its smoke spreads there. Put something burnt under it, or it looks like a gas flame.
+- `das_fire_view::Blaze` is one fire without any spreading: a wreck, a barrel, a burning machine. Tell it where the ceiling is, and its smoke spreads there. Put something burnt under it, or it looks like a gas flame. Push `blaze.light(…)` to `scene.lights` as well.
 
 What is burnt can burn again after five minutes. No more than 12,000 square metres burn at once.
 

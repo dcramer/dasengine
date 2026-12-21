@@ -28,9 +28,10 @@ const LIBRARY: [(&str, &str); 5] = [
 ];
 
 /// More of the library, which only the scripts that name it use. So nothing else is made again when one of these changes.
-const MORE: [(&str, &str); 3] = [
+const MORE: [(&str, &str); 4] = [
     ("das_works.py", include_str!("../blender/das_works.py")),
     ("das_armour.py", include_str!("../blender/das_armour.py")),
+    ("das_insects.py", include_str!("../blender/das_insects.py")),
     ("das_stores.py", include_str!("../blender/das_stores.py")),
 ];
 

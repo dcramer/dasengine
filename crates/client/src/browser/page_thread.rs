@@ -279,7 +279,12 @@ impl Front {
         let keys = self.store().and_then(|store| store.get_item(KEYS)).ok().flatten();
         message.push(&keys.unwrap_or_default().into());
         self.worker.post_message_with_transfer(&message, &Array::of1(&offscreen))?;
-        self.hooks.set("numbers-wanted", if query.contains("report=") { "1" } else { "" });
+        let wanted = query.contains("report=");
+        self.hooks.set("numbers-wanted", if wanted { "1" } else { "" });
+        if wanted && let Some(page) = self.document.document_element() {
+            // Or the first F3 would show what is there already.
+            let _ = page.toggle_attribute_with_force("data-numbers", true);
+        }
         // For tests: ?hold=KeyW,KeyD and ?ask=menu
         for part in query.trim_start_matches('?').split('&') {
             if let Some(keys) = part.strip_prefix("hold=") {

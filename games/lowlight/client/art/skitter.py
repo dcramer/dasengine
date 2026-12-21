@@ -1,6 +1,7 @@
 """The smallest of the brood: low, quick, six legs and a mouth full of blades. Bones and spots are in skitter.model."""
 
 from das_art import *
+from das_insects import *
 
 skeleton("../models/skitter.model")
 wear_size(0.6)
@@ -28,27 +29,35 @@ def legs(names):
             continue
         hip, knee, foot, tip = (Vector(p) for p in (hip, knee, foot, tip))
         out = Vector((knee.x, 0, knee.z)).normalized()
+        up = Vector((0, 1, 0))
+        number = {"front": 1, "mid": 2, "back": 3}[name]
         with bone(name + "1.r"):
-            # The thigh swells, and has a row of thorns.
-            a, b = hip.lerp(knee, 0.22), hip.lerp(knee, 0.97)
-            thigh = merge([limb(a, a.lerp(b, 0.55), 0.036, 0.047), limb(a.lerp(b, 0.45), b, 0.045, 0.027)], soft=0.008, voxel=0.004, stuff=LEG)
-            both(rough_up(thigh, 0.0025, 0.022, seed=4))
-            for i in range(4):
-                at = a.lerp(b, 0.25 + i * 0.2) + Vector((0, 0.036, 0))
-                both(horn([at, at + out * 0.012 + Vector((0, 0.018, 0)), at + out * 0.034 + Vector((0, 0.030, 0))], 0.009, sides=12, stuff=CLAW))
+            # The thigh comes out of soft skin, swells, and has a comb of thorns.
+            a, b = hip.lerp(knee, 0.16), hip.lerp(knee, 0.93)
+            both(folds(hip.lerp(knee, -0.05), hip.lerp(knee, 0.30), 0.052, 0.034, many=4, stuff=SKIN))
+            both(rough_up(segment(a, b, [(0, 0.030), (0.12, 0.034), (0.40, 0.054), (0.80, 0.034), (1, 0.031)], up + out * 0.3, bow=0.05, stuff=LEG), 0.0014, 0.016, seed=number))
+            for part in thorns(a.lerp(b, 0.05) + up * 0.040, a.lerp(b, 0.95) + up * 0.040, up, 8, 0.042, seed=number, stuff=CLAW):
+                both(part)
+            for part in bristles(a, b, [ -up, out.cross(up), up.cross(out)], 12, 0.050, seed=number, stuff=SOCKET):
+                both(part)
         with bone(name + "2.r"):
-            both(ball(0.064, at=knee, stuff=LEG))
-            both(ring(0.029, 0.007, at=knee.lerp(foot, 0.10), turn=(0, 0, 25), stuff=PLATE))
-            shin = merge([limb(knee, knee.lerp(foot, 0.4), 0.027, 0.036), limb(knee.lerp(foot, 0.3), foot, 0.035, 0.021)], soft=0.006, voxel=0.0035, stuff=LEG)
-            both(rough_up(shin, 0.002, 0.018, seed=6))
-            both(horn([knee + Vector((0, 0.012, 0)), knee + out * 0.030 + Vector((0, 0.055, 0)), knee + out * 0.075 + Vector((0, 0.080, 0))], 0.020, rings=0.5, stuff=CLAW))
-            for i in range(3):
-                at = knee.lerp(foot, 0.35 + i * 0.2) + out * 0.028
-                both(horn([at, at + out * 0.022 + Vector((0, -0.004, 0)), at + out * 0.036 + Vector((0, -0.022, 0))], 0.008, sides=12, stuff=CLAW))
+            both(folds(knee - (knee - hip).normalized() * 0.030, knee.lerp(foot, 0.09), 0.026, 0.023, many=4, stuff=SKIN))
+            # A cap over the knee that ends in a spike.
+            both(carapace((0.070, 0.046, 0.105), at=knee + out * 0.004 + up * 0.004, turn=(24, math.degrees(math.atan2(-out.x, -out.z)) + 180, 0), ribs=3, lip=0.2, stuff=PLATE))
+            both(horn([knee + up * 0.030, knee + out * 0.024 + up * 0.066, knee + out * 0.070 + up * 0.090], 0.016, rings=0.5, stuff=CLAW))
+            a, b = knee.lerp(foot, 0.05), knee.lerp(foot, 0.95)
+            both(rough_up(segment(a, b, [(0, 0.022), (0.10, 0.025), (0.30, 0.040), (0.70, 0.023), (1, 0.019)], out + up * 0.3, keel=0.32, bow=0.04, stuff=LEG), 0.0012, 0.013, seed=number + 5))
+            for part in thorns(a + out * 0.034, b + out * 0.026, out, 9, 0.034, seed=number + 5, lean=1.0, first=0.2, stuff=CLAW):
+                both(part)
+            for part in bristles(a, b, [-out, out.cross(up), up.cross(out)], 16, 0.046, seed=number + 9, stuff=SOCKET):
+                both(part)
         with bone(name + "3.r"):
-            both(ball(0.050, at=foot, stuff=LEG))
-            middle = foot.lerp(tip, 0.45) + out * 0.022
-            both(horn([foot + Vector((0, 0.01, 0)), middle, tip], 0.024, rings=0.35, flat=0.55, stuff=CLAW))
+            both(folds(foot - (foot - knee).normalized() * 0.018, foot.lerp(tip, 0.10), 0.018, 0.018, many=3, stuff=SKIN))
+            middle = foot.lerp(tip, 0.45) + out * 0.026
+            # A hard sleeve, and the blade that comes out of it.
+            both(segment(foot.lerp(tip, 0.02), foot.lerp(tip, 0.30) + out * 0.014, [(0, 0.019), (0.4, 0.026), (1, 0.020)], out, keel=0.4, along=24, stuff=LEG))
+            both(horn([foot.lerp(tip, 0.10) + out * 0.004, middle, foot.lerp(tip, 0.78) + out * 0.014, tip], 0.024, rings=0.25, flat=0.50, stuff=CLAW))
+            both(horn([foot.lerp(tip, 0.22) - out * 0.010, foot.lerp(tip, 0.34) - out * 0.034, foot.lerp(tip, 0.52) - out * 0.040], 0.010, sides=12, stuff=CLAW))
 
 
 with asset("skitter", triangles=22000):

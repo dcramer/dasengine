@@ -8,6 +8,9 @@ const FULL: f64 = 0.90;
 const GOOD: f64 = 0.80;
 /// Seconds of quiet before it tries a larger picture.
 const PATIENCE: u32 = 6;
+/// Where a larger picture would take less than this part of its time, it has not been tried in a place like this. So what was
+/// learned about waiting in a more expensive place does not count.
+const EASY: f64 = 0.65;
 /// If a larger picture was too much within this many seconds, it waits longer the next time.
 const TRIAL: u32 = 20;
 const MOST_PATIENCE: u32 = 600;
@@ -89,6 +92,9 @@ impl KeepUp {
         } else {
             self.quiet += 1;
         }
+        let easy = self.step > 0
+            && then(self.step - 1) < room * EASY
+            && !cfg!(fault = "a_hard_place_is_never_forgotten");
         if twice {
             if self.tried < TRIAL {
                 #[cfg(not(fault = "it_never_learns_what_is_too_much"))]
@@ -100,8 +106,10 @@ impl KeepUp {
             let smaller = self.step + 1..STEPS.len();
             self.step = smaller.clone().find(|step| then(*step) < room * GOOD).unwrap_or(STEPS.len() - 1);
             self.slow = false;
-        } else if self.quiet >= self.patience {
-            (self.step, self.quiet, self.tried) = (self.step - 1, 0, 0);
+        } else if self.quiet >= self.patience || (easy && self.quiet >= PATIENCE) {
+            // What it costs beside its size makes the guess too high, so more than one step at once is safe.
+            let larger = (0..self.step).find(|step| then(*step) < room * GOOD).unwrap_or(self.step - 1);
+            (self.step, self.quiet, self.tried) = (larger, 0, 0);
         }
         self.scale()
     }
@@ -185,6 +193,16 @@ mod tests {
         assert!(all[..60].iter().all(|scale| *scale == 1.0));
         assert!(all[62..80].iter().all(|scale| *scale < 0.8), "{:?}", &all[60..80]);
         assert_eq!(all[140], 1.0, "{:?}", &all[80..140]);
+    }
+
+    #[test]
+    fn whoever_leaves_a_hard_place_soon_sees_sharply_again() {
+        let mut keep = KeepUp::default();
+        // Each larger picture is too much soon after, so it learns to wait for minutes.
+        let hard = play(&mut keep, 180, true, |second| (3.0, if second % 40 < 20 { 9.0 } else { 20.0 }));
+        assert!(keep.patience > 60 && hard[179] < 1.0, "it has learned to wait only {} s", keep.patience);
+        let easy = play(&mut keep, 15, true, |_| (3.0, 5.0));
+        assert_eq!(easy[14], 1.0, "{easy:?}");
     }
 
     #[test]

@@ -27,6 +27,9 @@ pub mod extra {
     /// This and the number of a material, such as rock: from close by, its pattern lies on the skin. So stones, trunks and
     /// hulls that are larger than their picture stay sharp.
     pub const CLOSE: u8 = 120;
+    /// The same for a skin whose own picture is as fine as a skin can be. It says enough by itself from a few metres on, so
+    /// the pattern is only worked out from closer.
+    pub const CLOSE_ON_FINE: u8 = 160;
 
     /// Whether another skin follows for holes and glow.
     pub fn follows(more: u8) -> bool {

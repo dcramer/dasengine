@@ -927,6 +927,8 @@ pub fn dress(litter: u32) -> Vec<Dress> {
     for space in spaces() {
         on_ends(space, &mut out);
         on_ceiling(space, &mut out);
+        over_and_under_ice(space, &mut out);
+        in_vent(space, &mut out);
     }
     worn_out(litter, &mut out);
     greenery(&mut out);
@@ -951,7 +953,7 @@ pub fn dress(litter: u32) -> Vec<Dress> {
         !is_ice(dress.room)
             || ["lamp", "gate", "hatch", "berg", "berg-2", "lump", "column", "icicles", "crystals"]
                 .contains(&dress.model)
-            || ["sign", "ice-"].iter().any(|start| dress.model.starts_with(start))
+            || ["sign", "ice-", "duct-"].iter().any(|start| dress.model.starts_with(start))
     });
     out
 }
@@ -1123,16 +1125,21 @@ fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
     if edge.glass {
         return on_window(edge, out);
     }
-    if edge.there > 0.0 || edge.high < 2.0 {
+    let (high, room) = (edge.high, edge.room);
+    if high < 2.0 || (edge.there > 0.0 && !is_ice(room)) {
         return;
     }
-    let (high, room) = (edge.high, edge.room);
     let quarters = quarters_of(edge.out);
     let (way, long, _) = line(edge.from, edge.to);
-    let count = (long / 1.99).floor() as i32;
+    let mut count = (long / 1.99).floor() as i32;
+    if is_ice(room) && long > 0.4 {
+        // Ice may reach past its end. What it leaves bare is a plain wall.
+        count = (long / 2.2).ceil() as i32;
+    }
+    let each = long / count.max(1) as f32;
+    let each = if is_ice(room) { each } else { each.max(2.0) };
     for part in 0..count {
-        let foot = edge.middle()
-            + way * ((part as f32 - (count - 1) as f32 * 0.5) * 2.0_f32.max(long / count as f32));
+        let foot = edge.middle() + way * ((part as f32 - (count - 1) as f32 * 0.5) * each);
         let near = |[x, z]: [f32; 2], far: f32| (foot.x - x).hypot(foot.z - z) < far;
         let mut put = |model: &'static str, up: f32, hangs: bool| {
             out.push(Dress { model, at: foot + Vec3::Y * up, quarters, room, hangs });
@@ -1145,7 +1152,11 @@ fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
         // The same number for the same spot, whatever is changed elsewhere.
         let number = (foot.x * 7.3 + foot.z * 3.1).abs();
         if is_ice(room) {
-            if !power {
+            // Over a way in, and over the box with the switches, it begins further up.
+            let from = if edge.there > 0.0 { edge.there } else { 2.5 };
+            if edge.there > 0.0 || power {
+                over_ice(from, high, &mut put);
+            } else {
                 in_ice(high, number, put);
             }
             continue;
@@ -1169,18 +1180,30 @@ fn on_wall(edge: &Edge, out: &mut Vec<Dress>) {
     }
 }
 
+/// Ice on a wall from a height up to the ceiling.
+fn over_ice(from: f32, high: f32, put: &mut impl FnMut(&'static str, f32, bool)) {
+    /// How high one is. They reach a little over each other.
+    const TOP: f32 = 1.8;
+    let mut up = from;
+    while up < high - 0.4 {
+        // What is over a low way in is no higher than people.
+        put("ice-top", up, up > 2.4);
+        up += TOP;
+    }
+}
+
 /// Two metres of a wall of ice. `number` makes neighbours differ.
 fn in_ice(high: f32, number: f32, mut put: impl FnMut(&'static str, f32, bool)) {
     let number = (number.abs() * 0.5) as usize;
     put(["ice-1", "ice-3", "ice-2", "ice-4", "ice-2", "ice-1", "ice-4", "ice-3"][number % 8], 0.0, false);
-    if high > 5.0 {
-        put("ice-top", 4.3, true);
-    }
+    over_ice(4.3, high, &mut put);
     if !number.is_multiple_of(3) {
         put("icicles", high - 0.02, true);
     }
     if number % 5 == 2 {
         put("crystals", 0.0, false);
+    } else {
+        put("ice-drift", 0.0, false);
     }
 }
 
@@ -1259,10 +1282,79 @@ fn on_ceiling(space: &Space, out: &mut Vec<Dress>) {
     }
 }
 
+/// Lines a low way from the wall of one room to that of the other.
+fn in_vent(space: &Space, out: &mut Vec<Dress>) {
+    /// How long one piece is. See `client/art/ducts.py`.
+    const LONG: f32 = 2.0;
+    let Way(from, to, _) = space.form else { return };
+    if space.high >= 2.0 {
+        return;
+    }
+    let (way, long, _) = line(from, to);
+    let at = |far: f32| Vec3::new(from[0], 0.0, from[1]) + way * far;
+    // Its ends reach into the rooms.
+    let inside = |far: &f32| space_at(at(*far).x, at(*far).z).is_none_or(|here| here.high < 2.0);
+    let steps = (long / 0.05) as i32;
+    let mut spots = (0..=steps).map(|i| i as f32 * 0.05).filter(inside);
+    let Some(first) = spots.next() else { return };
+    let last = spots.next_back().unwrap_or(first);
+    let count = ((last - first) / LONG).ceil().max(1.0) as i32;
+    let each = (last - first) / count as f32;
+    for i in 0..count {
+        // The brood has grown through two of three, but never the same way twice.
+        let number = (from[0].abs() * 3.0) as i32 + i;
+        let model = if number % 3 == 0 { "duct-1" } else { "duct-2" };
+        let turned = if number % 2 == 0 { way } else { -way };
+        let at = at(first + (i as f32 + 0.5) * each);
+        out.push(Dress { model, at, quarters: quarters_of(turned), room: space.room, hangs: false });
+    }
+}
+
+/// The ice above and below a cave. Its ceiling and its floor are flat boxes, and nothing in nature is.
+fn over_and_under_ice(space: &Space, out: &mut Vec<Dress>) {
+    /// Metres from one to the next. The models are wider, so that they grow into each other.
+    const STEP: f32 = 2.8;
+    if !is_ice(space.room) || space.high < 2.0 {
+        return;
+    }
+    // Each spot once, though the boxes under it lie over each other.
+    let mut spots = std::collections::BTreeSet::new();
+    for ([x, z], [wide, deep], quarters) in space.covers() {
+        let turn = das_math::Quat::around(Vec3::Y, quarters * std::f32::consts::FRAC_PI_2);
+        let count = |long: f32| (long / STEP).ceil().max(1.0) as i32;
+        for i in 0..count(wide) {
+            for k in 0..count(deep) {
+                let part = |i: i32, long: f32| ((i as f32 + 0.5) / count(long) as f32 - 0.5) * long;
+                let at = Vec3::new(x, 0.0, z) + turn.turn(Vec3::new(part(i, wide), 0.0, part(k, deep)));
+                spots.insert([(at.x / STEP).round() as i32, (at.z / STEP).round() as i32]);
+            }
+        }
+    }
+    for [x, z] in spots {
+        let at = Vec3::new(x as f32 * STEP, 0.0, z as f32 * STEP);
+        if !is_ice(room_at(at.x, at.z)) {
+            // It would come through the wall into the next room.
+            continue;
+        }
+        // No two neighbours lie alike, and it is the same in every match.
+        let number = (x * 7 + z * 13).unsigned_abs();
+        let quarters = (number % 4) as f32 + 0.06 * ((number % 5) as f32 - 2.0);
+        let mut put = |model, up: f32, hangs| {
+            out.push(Dress { model, at: at + Vec3::Y * up, quarters, room: space.room, hangs });
+        };
+        put(if number.is_multiple_of(3) { "ice-roof-1" } else { "ice-roof-2" }, space.high, true);
+        if !number.is_multiple_of(4) {
+            put("ice-plates", 0.0, false);
+        }
+    }
+}
+
 /// The models of what stands about, and how large each is. See `client/art/rooms.py`.
-const MODELS: [(&str, [f32; 3]); 35] = [
+const MODELS: [(&str, [f32; 3]); 36] = [
     // See `client/art/mess.py`.
     ("mess-table", [2.9, 1.0, 1.6]),
+    // See `client/art/ducts.py`.
+    ("step", [2.0, 0.2, 0.36]),
     ("servery", [3.4, 2.2, 1.0]),
     ("dispenser", [1.1, 2.1, 0.86]),
     ("halo", [2.6, 2.8, 2.6]),
@@ -1435,6 +1527,7 @@ fn furniture(out: &mut Vec<Piece>) {
     let dark = Shape { rounding: 0.02, ..look([0.44, 0.45, 0.47], 0.4, 0.9, BRUSHED) };
     let warn = Shape { rounding: 0.02, ..look([0.74, 0.61, 0.24], 0.5, 0.0, WORN) };
     let vat = Shape { rounding: 0.5, ..look([0.58, 0.65, 0.62], 0.3, 0.9, BRUSHED) };
+    const STEP: [f32; 3] = [2.0, 0.2, 0.36];
     const BOX: [f32; 3] = [1.8, 1.8, 1.8];
     const LOW: [f32; 3] = [1.8, 1.2, 1.8];
     const CASE: [f32; 3] = [1.2, 1.2, 1.2];
@@ -1520,7 +1613,7 @@ fn furniture(out: &mut Vec<Piece>) {
         for step in 0..19 {
             let far = 0.35 * step as f32 + 0.1;
             let at = [x + way.x * far, z + way.z * far];
-            put(3, at, 0.2 * (18 - step) as f32, quarters_of(way), [2.0, 0.2, 0.36], dark);
+            put(3, at, 0.2 * (18 - step) as f32, quarters_of(way), STEP, dark);
         }
     }
     for (x, z, turn, size, look) in

@@ -96,6 +96,8 @@ fn main() -> ExitCode {
             word(2, "browser"),
             [word(3, ""), word(4, ""), word(5, "")],
         )),
+        // Not for people: "browser" starts it, to clean up after itself.
+        Some("watch-browser") => done(play::watch(&root(), [word(1, ""), word(2, ""), word(3, "")])),
         Some("new") => done(start::new_game(&root(), word(1, ""), word(2, ""))),
         Some("help") => {
             println!("{USE}\n\nWhat a running game answers to:");

@@ -298,7 +298,10 @@ impl File<'_> {
                             patterns.join(", ")
                         )
                     })?;
-                    Some(extra::CLOSE + found as u8)
+                    let wide = pictures[0].as_ref().map_or(0, |picture| picture.width);
+                    // A smaller one is stretched, and nobody could tell that later.
+                    let fine = wide >= das_asset::SKIN && !cfg!(fault = "small_pictures_count_as_fine");
+                    Some(if fine { extra::CLOSE_ON_FINE } else { extra::CLOSE } + found as u8)
                 }
                 None => None,
             };

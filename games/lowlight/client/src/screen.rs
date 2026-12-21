@@ -923,7 +923,7 @@ impl LowlightView {
             // Nothing hides the title or the end.
             points.clear();
         }
-        page.list("pins", points);
+        page.list("pins", apart(points));
         let percent = |at: f32| format!("{:.2}%", (at * 0.5 + 0.5) * 100.0);
         let rings = self.picked.iter().filter_map(|who| {
             let (x, y) = self.on_map(eye, world.get::<Spot>(*who)?.at)?;
@@ -983,5 +983,59 @@ fn show_board(world: &World, me: Entity, page: &mut Page) {
                 [name.to_owned(), kind.to_owned(), count(score.kills), count(score.deaths), mark.to_owned()]
             }),
         );
+    }
+}
+
+/// Marks that are at the same place on the screen would print their words over each other. The one that says more stays, and
+/// where both say something, the later one goes below.
+fn apart(points: Vec<[String; 5]>) -> Vec<[String; 5]> {
+    /// Parts of the screen's width and height, in percent, that a mark with its words takes.
+    const WIDE: f32 = 6.0;
+    const HIGH: f32 = 7.5;
+    let part = |text: &str| text.trim_end_matches('%').parse::<f32>().unwrap_or(0.0);
+    let mut kept: Vec<[String; 5]> = Vec::new();
+    let (told, silent): (Vec<_>, Vec<_>) = points.into_iter().partition(|point| !point[4].is_empty());
+    for mut point in told.into_iter().chain(silent) {
+        let meets = |point: &[String; 5], kept: &[[String; 5]]| {
+            kept.iter().any(|other| {
+                (part(&point[0]) - part(&other[0])).abs() < WIDE
+                    && (part(&point[1]) - part(&other[1])).abs() < HIGH
+            })
+        };
+        if point[4].is_empty() && meets(&point, &kept) {
+            continue;
+        }
+        for _ in 0..4 {
+            if !meets(&point, &kept) {
+                break;
+            }
+            point[1] = format!("{:.1}%", (part(&point[1]) + HIGH).min(96.0));
+        }
+        kept.push(point);
+    }
+    kept
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn marks_do_not_print_over_each_other() {
+        let mark = |x: &str, y: &str, says: &str| [x, y, "", "5 m", says].map(str::to_owned);
+        let shown = apart(vec![
+            mark("10.0%", "50.0%", ""),
+            mark("10.4%", "51.0%", "Build here"),
+            mark("11.0%", "52.0%", "Hold this place"),
+            mark("60.0%", "50.0%", ""),
+        ]);
+        let says: Vec<_> = shown.iter().map(|mark| mark[4].as_str()).collect();
+        assert_eq!(
+            says,
+            ["Build here", "Hold this place", ""],
+            "the silent one at the same place is left out"
+        );
+        assert_eq!(shown[1][1], "59.5%");
+        assert_eq!(shown[2][0], "60.0%");
     }
 }

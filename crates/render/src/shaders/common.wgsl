@@ -74,7 +74,9 @@ fn beam(lamp: Lamp, along: f32) -> f32 {
     // About the square of how far out it is, 1 at the edge.
     let out = max(1.0 - along, 0.0) / max(1.0 - lamp.way.w, 1e-4);
     let ring = (sqrt(out) - 0.70) / 0.055;
-    let lens = exp(-out * 7.5) + 0.24 * (1.0 - smoothstep(0.45, 1.0, out)) + 0.05 * exp(-ring * ring);
+    // Around the hot middle it fades all the way out. A plateau with an edge looks like a disc that is stuck on the wall.
+    let spill = 0.32 * pow(max(1.0 - out, 0.0), 1.7);
+    let lens = exp(-out * 9.5) + spill + 0.03 * exp(-ring * ring) * (1.0 - smoothstep(0.9, 1.0, out));
     return mix(even, lens, lamp.more.y);
 }
 

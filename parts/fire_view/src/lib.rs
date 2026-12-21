@@ -89,13 +89,29 @@ impl Blaze {
                 size: wide * self.tall,
                 color: Vec3::new(1.0, 1.0, 1.0),
                 alpha: 1.0,
-                glow: 2.6,
+                glow: 7.0,
                 seed: own(i + 9) * 40.0,
                 soft: 0.1,
                 ..Puff::default()
             });
         }
         self.smoke(seconds, up, (side, ahead), air.wind, scene);
+    }
+
+    /// The light of it, which `show` leaves to the game: it may want its own number for the shadows, or none. It is as large
+    /// as the flames, so a wall right behind them is lit softly, and does not outshine them.
+    pub fn light(&self, seconds: f64, up: Vec3) -> Light {
+        let t = (seconds % 3600.0) as f32 + self.id as f32 * 3.7;
+        let flicker = (sin(t * 13.0) + sin(t * 21.7 + 1.0) + sin(t * 7.3 + 2.0)) / 3.0;
+        Light {
+            id: u64::from(self.id) ^ 11 << 60,
+            at: self.at + up.direction_or(Vec3::Y) * (self.tall * (0.55 + 0.05 * flicker)),
+            color: Vec3::new(1.0, 0.46, 0.14),
+            strength: 16.0 * self.tall * (1.0 + 0.16 * flicker),
+            reach: 6.0 + 3.0 * self.tall,
+            size: if cfg!(fault = "a_blaze_shines_from_a_point") { 0.0 } else { self.tall * 0.5 },
+            ..Light::default()
+        }
     }
 
     fn smoke(&self, seconds: f64, up: Vec3, (side, ahead): (Vec3, Vec3), wind: Vec3, scene: &mut Scene) {
@@ -196,6 +212,7 @@ pub fn show(
             way: Vec3::Y,
             cone: 7.0,
             shadows: i < 3,
+            size: 0.5,
             ..Light::default()
         });
     }

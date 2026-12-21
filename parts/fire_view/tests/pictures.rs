@@ -63,6 +63,8 @@ fn a_blaze_smokes_and_its_smoke_stays_under_a_ceiling() {
     let blaze = Blaze { id: 3, at: Vec3::new(0.0, -1.7, -4.0), tall: 1.5, ceiling: 3.4 };
     blaze.show(1234.5, &air, &mut under);
     Blaze { ceiling: f32::INFINITY, ..blaze }.show(1234.5, &air, &mut sky);
+    let light = blaze.light(1234.5, Vec3::Y);
+    assert!(light.size > 0.4 && light.at.y > blaze.at.y + 0.5, "it shines from a point, or from the floor");
     let smoke = |scene: &Scene| -> Vec<_> {
         scene.puffs.iter().filter(|puff| puff.kind == PuffKind::Smoke).copied().collect()
     };

@@ -648,13 +648,19 @@ impl LowlightView {
                 ears.page.keep_playing(id, sound, heard);
             }
             let shakes = das_effects::Effects::flicker(now + index as f64 * 3.7);
-            let (high, color, strength) = match hazard.kind {
+            let light = match hazard.kind {
                 Danger::Cable => {
                     if random.chance(seconds * 14.0) {
                         let way = Vec3::new(random.between(-0.8, 0.8), 1.0, random.between(-0.8, 0.8));
                         self.effects.sparks(at + DVec3::Y * 0.12, way.direction_or(Vec3::Y));
                     }
-                    (0.35, Vec3::new(0.55, 0.75, 1.0), 12.0 * (0.75 + 0.25 * shakes))
+                    Light {
+                        at: (at - eye.at).narrow() + Vec3::Y * 0.35,
+                        color: Vec3::new(0.55, 0.75, 1.0),
+                        strength: 12.0 * (0.75 + 0.25 * shakes),
+                        reach: 10.0,
+                        ..Light::default()
+                    }
                 }
                 Danger::Fire => {
                     let foot = (at - eye.at).narrow();
@@ -664,18 +670,11 @@ impl LowlightView {
                     blaze.show(session.time(now), &air, scene);
                     scorched(foot, index as f32 * 2.6, scene);
                     self.effects.pour("embers", 0x4B00 + index as u64, at + DVec3::Y * 0.2, Vec3::Y, 0.5);
-                    (0.8, Vec3::new(1.0, 0.46, 0.14), 34.0 * (0.8 + 0.2 * shakes))
+                    blaze.light(session.time(now), Vec3::Y)
                 }
             };
-            scene.lights.push(Light {
-                at: (at - eye.at).narrow() + Vec3::Y * high,
-                color,
-                strength,
-                reach: 10.0,
-                id: das_render::named("props", index as u64),
-                shadows: at.distance(eye.at) < 18.0,
-                ..Light::default()
-            });
+            let (id, shadows) = (das_render::named("props", index as u64), at.distance(eye.at) < 18.0);
+            scene.lights.push(Light { id, shadows, ..light });
         }
     }
 

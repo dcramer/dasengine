@@ -91,7 +91,8 @@ fn box_point(p: BoxPoint) -> Point {
 fn skin_place(uv: vec2f, more: f32, material: f32) -> vec4f {
     let number = more * 255.0;
     let follows = ((number > 252.5 && number < 254.5) || (number > 250.5 && number < 251.5)) && material >= f32(SKIN);
-    let close = select(0.0, 120.0 - number, number > 119.5 && number < 160.0);
+    // From 160 on it is the same on a fine picture, which a part of a number says. See `extra::CLOSE_ON_FINE`.
+    let close = select(select(0.0, 159.75 - number, number > 159.5 && number < 200.0), 120.0 - number, number > 119.5 && number < 159.5);
     return vec4f(uv * UV_REACH, select(0.0, 1.0, follows), select(close, number / 100.0, number < 100.5));
 }
 
@@ -574,6 +575,8 @@ fn surface(p: Point, n: vec3f) -> Surface {
     let layer = i32(p.stuff.w + 0.5);
     var skin = Surface(vec3f(1.0), n, 1.0, 0.0, 1.0, 0.0);
     let on_skin = layer >= SKIN;
+    // How much of the pattern a skin needs on top of it: none, where its own picture has a point for every one on the screen.
+    var soft = 1.0;
     if (on_skin) {
         skin = skin_surface(p, n, ux, uy, ax, ay);
         if (p.mix.w > -0.5) {
@@ -581,7 +584,12 @@ fn surface(p: Point, n: vec3f) -> Surface {
             skin = finer(skin, p, n, max(length(ux), length(uy)) * wide, max(length(ax), length(ay)));
         }
         // Where one pixel is as large as the pattern's stones, it would show nothing.
-        if (p.mix.w > -0.5 || max(length(dx), length(dy)) > 0.12) { return skin; }
+        if (fract(0.1 - p.mix.w) > 0.2) {
+            // Sizes that were left out, or have not arrived, are no points.
+            let points = f32(textureDimensions(skins).x) / exp2(skins_ready[layer - SKIN].y);
+            soft = 1.0 - smoothstep(0.4, 1.0, max(length(ux), length(uy)) * points);
+        }
+        if (p.mix.w > -0.5 || max(length(dx), length(dy)) > 0.12 || soft <= 0.0) { return skin; }
     }
     let axis = normalize(p.inside_facing);
     var share = pow(abs(axis), vec3f(6.0));
@@ -597,20 +605,20 @@ fn surface(p: Point, n: vec3f) -> Surface {
         place = sunk(p, n, q + vec3f(0.0, 0.0, 0.37), dx, dy, share, layer_of(number), what.more.w);
     }
     let base = patterned(p, n, place, dx, dy, share, number);
-    if (on_skin) { return up_close(skin, base, n, p.stuff.x); }
+    if (on_skin) { return up_close(skin, base, n, p.stuff.x, soft); }
     if (layer < LAYERED) { return base; }
     return with_layers(p, n, base, place, dx, dy, share, what);
 }
 
 // A pattern on top of what a skin shows. It has no colour of its own to add, only what is lighter and darker in it.
-fn up_close(skin: Surface, pattern: Surface, n: vec3f, rough: f32) -> Surface {
+fn up_close(skin: Surface, pattern: Surface, n: vec3f, rough: f32, soft: f32) -> Surface {
     var out = skin;
     // On a skin it has to be stronger than alone, because the skin's own large forms draw the eye.
     let bright = dot(pattern.tint, vec3f(0.30, 0.59, 0.11));
-    out.tint *= clamp(1.0 + (bright - 1.0) * 1.7, 0.25, 1.9);
-    out.n = normalize(skin.n + (pattern.n - n) * 2.2);
-    out.roughness = clamp(skin.roughness + (pattern.roughness - rough) * 0.6, 0.05, 1.0);
-    out.dirt = min(skin.dirt, pattern.dirt);
+    out.tint *= clamp(1.0 + (bright - 1.0) * 1.7 * soft, 0.25, 1.9);
+    out.n = normalize(skin.n + (pattern.n - n) * 2.2 * soft);
+    out.roughness = clamp(skin.roughness + (pattern.roughness - rough) * 0.6 * soft, 0.05, 1.0);
+    out.dirt = mix(skin.dirt, min(skin.dirt, pattern.dirt), soft);
     return out;
 }
 

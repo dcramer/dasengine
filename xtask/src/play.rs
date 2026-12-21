@@ -415,25 +415,84 @@ struct Running {
     /// None when somebody else started the game.
     _server: Option<Server>,
     browser: Option<(Child, String)>,
+    watcher: Option<Child>,
+}
+
+/// Stops a hidden browser. No other has a profile of this name, so that of the person at this computer is safe.
+fn stop_browser(profile: &str) {
+    let script = format!(
+        "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -ne 'powershell.exe' -and $_.CommandLine -like '*{profile}*' }} | \
+         ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Start-Sleep 1; \
+         Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([IO.Path]::GetTempPath()) '{profile}')"
+    );
+    let _ = Command::new(POWERSHELL)
+        .args(["-NoProfile", "-Command", &script])
+        .current_dir("/mnt/c")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+/// Whether what a process was started with is a server of `port` on this computer, from the folder `built`.
+fn serves(words: &[u8], built: &Path, port: &str) -> bool {
+    let words: Vec<_> = words.split(|byte| *byte == 0).map(String::from_utf8_lossy).collect();
+    Path::new(&*words[0]).starts_with(built) && words.iter().any(|word| *word == format!("127.0.0.1:{port}"))
+}
+
+/// Waits until the tool that started it is gone, and stops what that left behind. A tool that is stopped from outside, such
+/// as by `timeout`, cannot do that itself. Hidden browsers then went on for days and took a third of the graphics card.
+pub fn watch(root: &Path, [tool, profile, port]: [&str; 3]) -> Result<(), String> {
+    if !profile.starts_with("das-look-") || tool.parse::<u32>().is_err() {
+        return Err("this is only for cargo das browser, which starts it by itself".to_owned());
+    }
+    let running = Path::new("/proc").join(tool);
+    let began = |path: &Path| fs::metadata(path).and_then(|data| data.modified()).ok();
+    let first = began(&running);
+    while first.is_some() && began(&running) == first {
+        thread::sleep(Duration::from_millis(500));
+    }
+    // Without a port, the server is somebody else's.
+    for process in fs::read_dir("/proc").into_iter().flatten().flatten().filter(|_| !port.is_empty()) {
+        let words = fs::read(process.path().join("cmdline")).unwrap_or_default();
+        if serves(&words, &root.join("target"), port) {
+            let _ = Command::new("kill").arg(process.file_name()).status();
+        }
+    }
+    stop_browser(profile);
+    Ok(())
+}
+
+/// Says so when another program keeps the graphics card busy, because then no time that it takes means anything.
+fn tell_if_busy() {
+    let tool = ["nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"].into_iter().find_map(|tool| {
+        Command::new(tool)
+            .args(["--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"])
+            .stderr(Stdio::null())
+            .output()
+            .ok()
+            .filter(|told| told.status.success())
+    });
+    let busy = tool
+        .and_then(|told| String::from_utf8_lossy(&told.stdout).lines().next()?.trim().parse::<u32>().ok());
+    if let Some(busy) = busy.filter(|busy| *busy > 15) {
+        println!(
+            "BUSY CARD: other programs use {busy}% of the graphics card already, so do not trust how long pictures take. \
+             Close them, or measure later"
+        );
+    }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
         if let Some((mut browser, profile)) = self.browser.take() {
-            // Only the browser started here: its profile name is unique.
-            let script = format!(
-                "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -ne 'powershell.exe' -and $_.CommandLine -like '*{profile}*' }} | \
-                 ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Start-Sleep 1; \
-                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue (Join-Path ([IO.Path]::GetTempPath()) '{profile}')"
-            );
-            let _ = Command::new(POWERSHELL)
-                .args(["-NoProfile", "-Command", &script])
-                .current_dir("/mnt/c")
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status();
+            stop_browser(&profile);
             let _ = browser.kill();
             let _ = browser.wait();
+        }
+        // Last, because it stands ready for as long as anything runs.
+        if let Some(mut watcher) = self.watcher.take() {
+            let _ = watcher.kill();
+            let _ = watcher.wait();
         }
     }
 }
@@ -601,7 +660,15 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     let folder = reports.clone();
     let start = move || serve(&server, &web, port, &folder, &[OsStr::new("--keep"), world.as_os_str()]);
     let server = if running_at.is_none() { Some(Server::start(start)?) } else { None };
-    let mut running = Running { _server: server, browser: None };
+    let mut running = Running { _server: server, browser: None, watcher: None };
+    let profile = format!("das-look-{}", std::process::id());
+    let own_port = if running_at.is_none() { port.to_string() } else { String::new() };
+    let mut watcher = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+    watcher.args(["watch-browser", &std::process::id().to_string(), &profile, &own_port]);
+    // In a group of its own, or what stops this tool stops it too.
+    std::os::unix::process::CommandExt::process_group(&mut watcher, 0);
+    running.watcher = watcher.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok();
+    tell_if_busy();
     if !first.is_empty() {
         let start = Instant::now();
         while std::net::TcpStream::connect(("127.0.0.1", port)).is_err() && start.elapsed().as_secs() < 10 {
@@ -614,7 +681,6 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
         .current_dir("/mnt/c")
         .output()
         .map_err(|error| format!("cannot run PowerShell, which finds a folder for the browser: {error}"))?;
-    let profile = format!("das-look-{}", std::process::id());
     let folder = format!("{}{profile}", String::from_utf8_lossy(&temp.stdout).trim());
     // Another browser that is built like Chrome, and what else to tell it: to see how a game does on a poor card.
     // Not Edge: it signs in to the Windows user's account by itself, also in an empty profile.
@@ -689,6 +755,16 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_its_own_server_is_stopped() {
+        let own = Path::new("/a/target");
+        let words = |program: &str, at: &str| format!("{program}\0--address\0{at}\0--tools").into_bytes();
+        assert!(serves(&words("/a/target/release/x_server", "127.0.0.1:23000"), own, "23000"));
+        assert!(!serves(&words("/a/target/release/x_server", "127.0.0.1:7000"), own, "23000"));
+        assert!(!serves(&words("/b/target/release/x_server", "127.0.0.1:23000"), own, "23000"));
+        assert!(!serves(b"", own, "23000"));
+    }
 
     #[test]
     fn a_page_that_broke_down_is_a_failure() {

@@ -1,6 +1,7 @@
 """The brood's artillery: four thick legs under a swollen sack of acid. Bones and spots are in spitter.model."""
 
 from das_art import *
+from das_insects import *
 
 skeleton("../models/spitter.model")
 wear_size(0.8)
@@ -27,23 +28,32 @@ def legs(names):
             continue
         hip, knee, foot, sole = (Vector(p) for p in (hip, knee, foot, sole))
         out = Vector((knee.x, 0, knee.z)).normalized()
+        up = Vector((0, 1, 0))
+        number = 1 if name == "front" else 2
         with bone(name + "1.r"):
-            a, b = hip.lerp(knee, 0.30), hip.lerp(knee, 0.92)
-            both(rough_up(merge([limb(a, a.lerp(b, 0.6), 0.070, 0.082), limb(a.lerp(b, 0.4), b, 0.080, 0.056)], soft=0.012, voxel=0.006, stuff=LEG), 0.004, 0.035, seed=4))
+            a, b = hip.lerp(knee, 0.18), hip.lerp(knee, 0.92)
+            both(folds(hip.lerp(knee, -0.05), hip.lerp(knee, 0.34), 0.100, 0.066, many=5, stuff=SKIN))
+            both(rough_up(segment(a, b, [(0, 0.058), (0.12, 0.066), (0.45, 0.094), (0.82, 0.062), (1, 0.058)], up + out * 0.3, keel=0.26, bow=0.04, stuff=LEG), 0.0030, 0.030, seed=number))
+            for part in thorns(a.lerp(b, 0.05) + up * 0.075, b + up * 0.066, up, 6, 0.062, seed=number, stuff=CLAW):
+                both(part)
+            for part in bristles(a, b, [-up, out.cross(up), up.cross(out)], 14, 0.085, thick=0.0018, seed=number, stuff=SOCKET):
+                both(part)
         with bone(name + "2.r"):
-            both(ball(0.135, at=knee, stuff=LEG))
-            cap = carapace((0.150, 0.075, 0.190), at=knee + out * 0.015 + Vector((0, 0.010, 0)), turn=(0, math.degrees(math.atan2(-out.x, -out.z)) + 180, 0), ribs=3, lip=0.25, stuff=PLATE)
+            both(folds(knee - (knee - hip).normalized() * 0.055, knee.lerp(foot, 0.12), 0.050, 0.044, many=4, stuff=SKIN))
+            cap = carapace((0.150, 0.085, 0.200), at=knee + out * 0.012 + Vector((0, 0.010, 0)), turn=(20, math.degrees(math.atan2(-out.x, -out.z)) + 180, 0), ribs=5, lip=0.25, stuff=PLATE)
             both(cap)
-            shin = merge([limb(knee, knee.lerp(foot, 0.45), 0.055, 0.074), limb(knee.lerp(foot, 0.30), foot, 0.072, 0.050)], soft=0.012, voxel=0.006, stuff=LEG)
-            both(rough_up(shin, 0.004, 0.030, seed=6))
+            a, b = knee.lerp(foot, 0.06), knee.lerp(foot, 0.95)
+            both(rough_up(segment(a, b, [(0, 0.044), (0.10, 0.050), (0.36, 0.080), (0.78, 0.050), (1, 0.044)], out + up * 0.3, keel=0.30, bow=0.03, stuff=LEG), 0.0026, 0.026, seed=number + 5))
             both(horn([knee + Vector((0, 0.03, 0)), knee + out * 0.045 + Vector((0, 0.10, 0)), knee + out * 0.110 + Vector((0, 0.150, 0))], 0.034, rings=0.6, stuff=CLAW))
-            for i in range(3):
-                at = knee.lerp(foot, 0.30 + i * 0.22) + out * 0.058
-                both(horn([at, at + out * 0.030, at + out * 0.050 + Vector((0, -0.032, 0))], 0.014, sides=12, stuff=CLAW))
+            for part in thorns(a + out * 0.064, b + out * 0.054, out, 7, 0.052, seed=number + 5, lean=1.0, first=0.2, stuff=CLAW):
+                both(part)
+            for part in bristles(a, b, [-out, out.cross(up), up.cross(out)], 18, 0.080, thick=0.0018, seed=number + 9, stuff=SOCKET):
+                both(part)
         with bone(name + "3.r"):
-            both(ring(0.050, 0.013, at=foot, stuff=PLATE))
-            ankle = merge([limb(foot, sole + Vector((0, 0.03, 0)), 0.045, 0.052), ball((0.150, 0.080, 0.150), at=sole)], soft=0.010, voxel=0.006, stuff=LEG)
-            both(rough_up(ankle, 0.003, 0.030, seed=7))
+            both(folds(foot - (foot - knee).normalized() * 0.035, foot.lerp(sole, 0.25), 0.040, 0.040, many=3, stuff=SKIN))
+            both(segment(foot.lerp(sole, 0.06), foot.lerp(sole, 0.80), [(0, 0.038), (0.35, 0.056), (1, 0.052)], out, keel=0.3, collar=0.35, along=26, stuff=LEG))
+            pad = ball((0.150, 0.080, 0.150), at=sole, stuff=LEG)
+            both(rough_up(pad, 0.004, 0.030, seed=7))
             for turn in (-62, 0, 62, 180):
                 way = Vector((math.sin(math.radians(turn)), 0, -math.cos(math.radians(turn))))
                 long = 0.60 if turn == 180 else 1.0

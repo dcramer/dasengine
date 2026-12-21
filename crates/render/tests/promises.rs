@@ -1284,6 +1284,9 @@ fn a_skin_is_sharp_from_close_by() {
     println!("plain {plain:?}, with rock {rock:?}");
     assert!(rock.1 > plain.1 * 1.6, "plain {plain:?}, with rock {rock:?}");
     assert!((plain.0 - rock.0).abs() < plain.0 * 0.2, "it is about as bright: {plain:?} and {rock:?}");
+    // One whose picture has a point for every one of the screen needs no help, and does not pay for it.
+    let fine = seen(skins::extra::CLOSE_ON_FINE + das_model::material::ROCK as u8);
+    assert!((fine.1 - plain.1).abs() < 0.2, "plain {plain:?}, with rock on a fine picture {fine:?}");
 }
 
 /// Two games' files that both count from 1 give one id to two things. Nothing may smear, and somebody has to hear of it.

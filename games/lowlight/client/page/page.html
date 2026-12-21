@@ -104,7 +104,7 @@
   .offers button { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 12px; width: 100%; }
   .offers button small { grid-column: 2; opacity: .75; font-size: 14px; }
   .offers button:not([data-is]), .offers [data-is=""] { opacity: .5; }
-  .offers .needs { display: none; color: var(--warn); } .offers [data-is="locked"] { opacity: .6; } .offers [data-is="locked"] .needs { display: block; }
+  .offers .needs { display: none; color: #ffd98a; opacity: 1; } .offers [data-is="locked"] > :not(.needs) { opacity: .55; } .offers [data-is="locked"] .needs { display: block; }
   .sheet.wide { width: min(1240px, 95vw); background: #0c1318fa; } .sheet.wide h2 { font-size: 16px; margin: 18px 0 8px; }
   .gifts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 18px; font-size: 13px; } .gifts div { padding-left: 9px; border-left: 3px solid #ffffff30; } .gifts b { display: block; font-size: 14px; font-weight: 600; } .gifts [data-is="own"] { border-color: var(--own); } .gifts [data-is="own"] b { color: var(--own); }
 
@@ -224,7 +224,7 @@
       <div class="rooms" data-list="rooms"><template><div class="strip" data-field-mark="4" data-field-style="left:0;top:1;width:2;height:3;--turn:5"></div></template></div>
       <div data-list="marks"><template><div class="mark" data-field-mark="2" data-field-style="left:0;top:1;--turn:3"></div></template></div>
     </div>
-    <div class="money"><span><b data-text="points"></b> points</span><span><b data-text="ore"></b> ore</span><span><b data-text="wells"></b> wells</span></div>
+    <div class="money"><span>points <b data-text="points"></b></span><span>ore <b data-text="ore"></b></span><span>wells <b data-text="wells"></b></span></div>
   </div>
 
   <div class="top"><div class="time" data-text="time"></div>
@@ -254,7 +254,7 @@
       <div class="list" data-list="helps"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b> <span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
       <div class="list" data-list="plans"><template><button data-field-do="0" data-field-mark="4"><b data-field="5"></b> <span data-field="1"></span> <span class="cost" data-field="3"></span><small data-field="2"></small></button></template></div>
     </div>
-    <div class="note" style="bottom: 128px" data-show="mode=oversees">Draw a box around people and right-click to send them. With nobody picked, a right-click calls everyone. <kbd data-text="key ahead"></kbd><kbd data-text="key left"></kbd><kbd data-text="key back"></kbd><kbd data-text="key right"></kbd> move, the wheel zooms, <kbd data-text="key seat"></kbd> leaves the seat.</div>
+    <div class="note" style="top: 46px; bottom: auto; max-width: 620px" data-show="mode=oversees">Draw a box around people and right-click to send them. With nobody picked, a right-click calls everyone. <kbd data-text="key ahead"></kbd><kbd data-text="key left"></kbd><kbd data-text="key back"></kbd><kbd data-text="key right"></kbd> move, the wheel zooms, <kbd data-text="key seat"></kbd> leaves the seat.</div>
   </div>
 
   <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span class="with" data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
