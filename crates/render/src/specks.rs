@@ -67,6 +67,8 @@ pub enum SpeckShape {
     Ball = 1,
     /// A little cloud.
     Soft = 2,
+    /// A bead of liquid: it thins out behind, and light gleams on it.
+    Drop = 3,
 }
 
 impl Default for SpeckKind {
@@ -190,7 +192,8 @@ impl SpeckKind {
                     ["line"] => SpeckShape::Line,
                     ["ball"] => SpeckShape::Ball,
                     ["soft"] => SpeckShape::Soft,
-                    _ => return Err("after \"shape\" comes line, ball or soft".to_owned()),
+                    ["drop"] => SpeckShape::Drop,
+                    _ => return Err("after \"shape\" comes line, ball, soft or drop".to_owned()),
                 }
             }
             "color" => {
@@ -421,7 +424,7 @@ mod tests {
             ("specks a\nburst many", "line 2: after \"burst\" comes one number"),
             ("specks a\nburst 5\nlives 1 to nan", "two with \"to\" between"),
             ("specks a\nburst 5\nsparkles 3", "There is burst, stream"),
-            ("specks a\nshape round\nburst 2", "line, ball or soft"),
+            ("specks a\nshape round\nburst 2", "line, ball, soft or drop"),
             ("specks a\nsize 1", "makes no specks"),
             ("specks a\nburst 1\nspecks b like c", "no specks \"c\" above"),
         ] {

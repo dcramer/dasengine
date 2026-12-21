@@ -35,3 +35,4 @@ struct Specks {
 const LINE = 0u;
 const BALL = 1u;
 const SOFT = 2u;
+const DROP = 3u;

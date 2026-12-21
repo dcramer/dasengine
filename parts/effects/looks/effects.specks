@@ -23,6 +23,7 @@ specks welding like sparks
   glow 60 to 5
 
 specks drops                 // blood, red or amber
+  shape drop
   burst 26
   lives 0.4 to 1.0
   speed 0.6 to 4

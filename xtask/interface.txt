@@ -1633,7 +1633,7 @@ das_render::SkinCount | struct SkinCount { pub worn: usize, pub full: usize, pub
 das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32, pub turn: Quat, pub globe: Option<Globe> }
 das_render::SpeckKind | struct SpeckKind { pub name: String, pub burst: f32, pub stream: f32, pub lives: [f32; 2], pub speed: [f32; 2], pub spread: f32, pub from: f32, pub falls: f32, pub slows: f32, pub wind: f32, pub swirls: f32, pub bounces: Option<f32>, pub shape: SpeckShape, pub size: [f32; 2], pub grows: f32, pub trail: f32, pub color: [Vec3; 2], pub glow: [f32; 2], pub hides: f32 }
 das_render::SpeckKind::read | fn read(text: &str) -> Result<Vec<Arc<Self>>, String>
-das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft }
+das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft, Drop }
 das_render::Stream | struct Stream { pub at: Vec3, pub side: Vec3, pub flow: Vec3, pub fall: f32, pub hides: f32, pub starts: bool }
 das_render::Unshaped | struct Unshaped { pub id: MeshId, pub version: u32, pub mesh: Packed }
 das_render::bone | fn bone(turn: Quat, shift: Vec3) -> Bone

@@ -120,3 +120,34 @@ fn every_ready_made_kind_can_be_seen() {
         assert!(differs > 25, "nobody sees {name}");
     }
 }
+
+#[test]
+fn a_drop_thins_out_and_gleams() {
+    let mut renderer = renderer();
+    let mut film = |shape: &str, with: bool| {
+        let text = format!(
+            "specks a\nburst 60\nlives 2\nspeed 0.4 to 1.6\nspread 70\nsize 0.02 to 0.03\ntrail 0.03\nshape {shape}\ncolor 0.45 0.02 0.02\n"
+        );
+        let jet = jet(&text, Vec3::new(0.0, -0.15, -1.0), Vec3::Y);
+        let film = renderer.draw_film(&slab(), 18, |i, scene| {
+            scene.seconds = 5.0 + f64::from(i) / 60.0;
+            (scene.sky.strength, scene.sky.sun_strength) = (1.0, 3.0);
+            if with && i >= 6 {
+                scene.jets = vec![jet.clone()];
+            }
+        });
+        film.unwrap()
+    };
+    let without = film("ball", false);
+    let [ball, drop] = ["ball", "drop"].map(|shape| {
+        let with = film(shape, true);
+        let all = with.pixels.chunks(4).zip(without.pixels.chunks(4));
+        let red = all.clone().filter(|(a, b)| a[1] + 8 < b[1]).count();
+        // Light that is not red comes only from the light itself.
+        let gleams = all.filter(|(a, b)| a[1] > b[1] + 8).count();
+        (red, gleams)
+    });
+    println!("covered and gleaming: ball {ball:?}, drop {drop:?}");
+    assert!(drop.0 > 20 && drop.0 < ball.0 * 9 / 10, "as thick as balls: {ball:?} {drop:?}");
+    assert!(drop.1 > ball.1, "nothing gleams: {ball:?} {drop:?}");
+}
