@@ -2,7 +2,10 @@
 //! narrow, pipes that leak, cables that spark, and fires. All of it follows from one number, `Match::litter`, so the server
 //! only has to send that. The number says nothing about where a side lives.
 
-use crate::map::{self, Hall, Leak, Piece, STARTS};
+use crate::{
+    map::{self, Hall, Leak, Piece, STARTS},
+    uses,
+};
 use das_math::{Quat, Random, Vec3};
 use das_placing::{Placed, PlacingRules, Spot};
 
@@ -79,18 +82,26 @@ fn is_loose(piece: &Piece, all: &[Piece]) -> bool {
         })
 }
 
-/// Everything solid that is the same in each match, and what is not.
-fn parted() -> &'static (Vec<Piece>, Vec<Piece>) {
-    static PARTED: std::sync::LazyLock<(Vec<Piece>, Vec<Piece>)> = std::sync::LazyLock::new(|| {
+/// Everything solid that is the same in each match, what people left, and what belongs to one use of a room.
+fn parted() -> &'static [Vec<Piece>; 3] {
+    static PARTED: std::sync::LazyLock<[Vec<Piece>; 3]> = std::sync::LazyLock::new(|| {
         let all = map::pieces();
-        let (loose, fixed) = all.iter().partition(|piece| is_loose(piece, &all));
-        (fixed, loose)
+        let mut parts = [Vec::new(), Vec::new(), Vec::new()];
+        for piece in &all {
+            let part = match piece {
+                piece if is_loose(piece, &all) => 1,
+                piece if uses::varies(piece.room) && !piece.model.is_empty() => 2,
+                _ => 0,
+            };
+            parts[part].push(*piece);
+        }
+        parts
     });
     &PARTED
 }
 
 pub fn fixed() -> &'static [Piece] {
-    &parted().0
+    &parted()[0]
 }
 
 /// How far a point is from a box, over the ground.
@@ -188,13 +199,24 @@ fn spots(others: &[Piece], halls: &[Hall], random: &mut Random) -> Vec<Spot> {
 
 /// What lies about in the match with this number. 0 is what the map itself has, for tests.
 pub fn litter(number: u32) -> Litter {
-    let loose = &parted().1;
+    let [_, loose, own] = parted();
     if number == 0 {
-        return Litter { pieces: loose.clone(), leaks: map::leaks(), ..Litter::default() };
+        return Litter {
+            pieces: [loose.as_slice(), own.as_slice()].concat(),
+            leaks: map::leaks(),
+            ..Litter::default()
+        };
     }
     let mut random = Random::for_each_of(83, u64::from(number), 0);
     let mut out = Litter::default();
     out.pieces.extend(loose.iter().filter(|piece| random.chance(0.6) && !in_the_way(piece)));
+    out.pieces.extend(own);
+    for other in uses::uses(number) {
+        out.pieces.retain(|piece| piece.room != other.room);
+        out.pieces.extend(other.pieces().iter().filter(|piece| !in_the_way(piece)));
+    }
+    // Whatever goes wrong with the rest, these stay.
+    let stands = out.pieces.clone();
     let halls = map::halls();
     let spots = spots(&out.pieces, &halls, &mut random);
     let hall_of = |spot: &Spot| &halls[spot.number as usize];
@@ -212,12 +234,7 @@ pub fn litter(number: u32) -> Litter {
     let placed = match RULES.solve(u64::from(number), &spots, &allows) {
         Ok(placed) => placed,
         Err(error) => {
-            return Litter {
-                pieces: loose.iter().filter(|piece| !in_the_way(piece)).copied().collect(),
-                leaks: map::leaks(),
-                wrong: Some(error),
-                ..Litter::default()
-            };
+            return Litter { pieces: stands, leaks: map::leaks(), wrong: Some(error), ..Litter::default() };
         }
     };
     for spot in placed.of("closed-hall") {
@@ -273,6 +290,41 @@ pub fn pieces(number: u32) -> Vec<Piece> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_room_has_another_use_in_another_match_and_nothing_in_its_way() {
+        for other in &uses::USES {
+            assert!((1..9).any(|number| uses::name(other.room, number) == other.name));
+            assert!((1..9).any(|number| uses::name(other.room, number) == map::room_name(other.room)));
+            for piece in other.pieces() {
+                let what = format!("{} at {:?} in {}", piece.model, piece.at, other.name);
+                assert!(!in_the_way(&piece), "{what} is where somebody lives, or on a well");
+                assert_eq!(map::room_at(piece.at.x, piece.at.z), other.room, "{what} is not in the room");
+                let near = |[x, z]: [f32; 2]| off(&piece, Vec3::new(x, 0.0, z));
+                assert!(map::ROOMS.iter().all(|room| near(room.power) > 0.9), "{what} covers a power box");
+                let door = map::doorways().iter().find(|door| near([door.at.x, door.at.z]) < 1.2);
+                assert!(door.is_none(), "{what} blocks {door:?}");
+                // Corners are not in a wall.
+                let turn = Quat::around(Vec3::Y, piece.quarters * std::f32::consts::FRAC_PI_2);
+                for (x, z) in [(-0.5, -0.5), (-0.5, 0.5), (0.5, -0.5), (0.5, 0.5)] {
+                    let at = piece.at + turn.turn(Vec3::new(x * piece.size.x, 0.0, z * piece.size.z));
+                    assert_eq!(map::room_at(at.x, at.z), other.room, "{what} stands in a wall");
+                }
+                // And no two are in each other.
+                for next in other
+                    .pieces()
+                    .iter()
+                    .filter(|next| **next != piece && next.at.y - next.size.y * 0.5 < 0.1)
+                {
+                    assert!(
+                        piece.at.y > 1.8 || off(next, piece.at) > piece.size.x.min(piece.size.z) * 0.5,
+                        "{what} is in {}",
+                        next.model
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn it_lies_elsewhere_each_time_and_closes_nobody_in() {

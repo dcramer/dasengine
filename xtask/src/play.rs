@@ -471,6 +471,12 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
         println!("{}", to.display());
         shots.push(to.display().to_string());
     }
+    let took: Vec<&str> = said.lines().filter_map(|line| line.strip_prefix("took ")).collect();
+    if took.iter().any(|line| line.contains(" on the graphics card")) {
+        let file = reports.join(format!("{name}.numbers"));
+        fs::write(&file, took.join("\n") + "\n").map_err(|error| error.to_string())?;
+        println!("{}: how long each step took in each of these pictures", file.display());
+    }
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap_or(reports);
     if shots.len() > 1 {
         hear(root, &shots)?;

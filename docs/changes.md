@@ -7,6 +7,13 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-21
+
+- `das_armour`: new for scripts of models. `shell` is a plate that wraps around a limb, for armour, helmets and guards. See `docs/guides/making-models.md`.
+- Pictures are worked out at their full width on more cards: the engine keeps a fifth of the time free, not more than a quarter. Nothing to do.
+- `shot` in the steps of `cargo das browser` also writes how long each step on the graphics card took, to `target/reports/NAME.numbers`. `?room=100` keeps the width at 100% while you measure.
+- `cargo das shot model=… walk=…` and `fall=…` take `pack=` and `shape=`, to show the Blender model, and `arms=aim` or `arms=low`. Nothing to do.
+
 ## 2026-12-20
 
 - `cargo das art check`: new. It finds parts of a model that hang in the air, sides that are flat and empty, and skins that will be soft. Run it over your own models.

@@ -942,6 +942,10 @@ pub fn dress(litter: u32) -> Vec<Dress> {
             out.push(Dress { model: "lamp", at, quarters: 0.0, room: light.room, hangs: true });
         }
     }
+    for other in crate::uses::uses(litter) {
+        let own = SIGNS[other.room as usize - 1];
+        out.iter_mut().filter(|dress| dress.model == own).for_each(|dress| dress.model = other.sign);
+    }
     // Nobody built anything in the ice.
     out.retain(|dress| {
         !is_ice(dress.room)
@@ -1019,6 +1023,15 @@ const MARKS: [Mark; 6] = [
     Mark { model: "pump-wheel", room: 7, at: [-1.88, -53.97], quarters: 2.0222, wide: 5.0 },
     Mark { model: "window", room: 8, at: [-19.73, -20.43], quarters: 2.4889, wide: 5.0 },
 ];
+
+/// A thing on the floor of a room or on another thing, so far from the axis, at an angle, so high, and turned as if a wall of
+/// the wheel were behind it.
+pub(crate) fn stands(model: &str, room: u32, [far, angle, y, turn]: [f32; 4]) -> Piece {
+    let (piece, _) = thing(model, room);
+    let ([x, z], [a, b]) = (polar(far, angle), polar(1.0, angle));
+    let at = Vec3::new(x, y + piece.size.y * 0.5, z);
+    Piece { at, quarters: quarters_of(Vec3::new(a, 0.0, b)) + turn, room, ..piece }
+}
 
 /// The signs over the ways, by the room that a way leads to.
 const SIGNS: [&str; 16] = [

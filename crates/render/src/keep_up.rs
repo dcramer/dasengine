@@ -3,9 +3,9 @@
 /// The parts of the full width and height to choose from. Each has about three quarters of the points of the one before.
 const STEPS: [f32; 6] = [1.0, 0.87, 0.75, 0.65, 0.56, 0.48];
 /// A picture that takes more than this part of its time is too slow, because some always take longer than others.
-const FULL: f64 = 0.88;
+const FULL: f64 = 0.90;
 /// After a change it should take this part at most, or the next heavy moment is too much again.
-const GOOD: f64 = 0.72;
+const GOOD: f64 = 0.80;
 /// Seconds of quiet before it tries a larger picture.
 const PATIENCE: u32 = 6;
 /// If a larger picture was too much within this many seconds, it waits longer the next time.

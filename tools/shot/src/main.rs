@@ -15,6 +15,7 @@
 //! cargo das shot pack=a.pack shape=lady bend="arm.r:0,0,55;arm.l:0,0,-55"   the same with bones turned around X, Y, Z
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot model=a.model walk=4.5     how one with two legs walks: a whole stride. walk=3,90 goes to the right
+//! cargo das shot model=a.model walk=3 pack=a.pack shape=name arms=low    the same in its Blender model, with a gun held low, or arms=aim
 //! cargo das shot model=a.model fall=3       how it falls over when it dies at this speed: people, or anything with four legs
 //! cargo das shot materials=all                every material in layers, or materials=hull,mossy
 //! cargo das shot marks=all                    every kind of mark on a wall
@@ -61,6 +62,8 @@ struct Wish {
     size: (u32, u32),
     model: Option<String>,
     /// Metres a second, and which way in degrees.
+    /// Something long is in its hands: "aim" or "low".
+    arms: Option<String>,
     walk: Option<[f32; 2]>,
     fall: Option<f32>,
     ground: Option<String>,
@@ -117,6 +120,7 @@ fn read_wish() -> Result<Wish, String> {
         name: "shot".to_owned(),
         size: (1280, 720),
         model: None,
+        arms: None,
         walk: None,
         fall: None,
         ground: None,
@@ -157,6 +161,7 @@ fn read_wish() -> Result<Wish, String> {
                     both.ok_or_else(|| format!("\"{value}\" is not a pace like 4.5 or 3,90"))?;
                 wish.walk = Some([speed, way]);
             }
+            Some(("arms", value)) if ["aim", "low"].contains(&value) => wish.arms = Some(value.to_owned()),
             Some(("model", value)) => wish.model = Some(value.to_owned()),
             Some(("ground", value)) => wish.ground = Some(value.to_owned()),
             Some(("dig", value)) => {

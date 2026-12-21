@@ -28,7 +28,10 @@ const LIBRARY: [(&str, &str); 5] = [
 ];
 
 /// More of the library, which only the scripts that name it use. So nothing else is made again when one of these changes.
-const MORE: [(&str, &str); 1] = [("das_works.py", include_str!("../blender/das_works.py"))];
+const MORE: [(&str, &str); 2] = [
+    ("das_works.py", include_str!("../blender/das_works.py")),
+    ("das_armour.py", include_str!("../blender/das_armour.py")),
+];
 
 /// Looks at the parts of a model instead of painting them.
 const CHECK: &str = include_str!("../blender/check.py");

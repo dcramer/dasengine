@@ -51,6 +51,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Living things** come from `sculpt`, `horn` and `carapace`, with the materials `hide`, `fur`, `chitin` and `tusk`. Hard plates over soft skin look better than either alone.
 - **A colour from the game goes on some parts only.** Put `keeps(...)` around straps, rubber, cloth and glass, or a team colour makes everything look like one piece of plastic.
 - **What lies on cloth is `bone("soft")`**: lapels, pockets, buttons. It then bends as the largest piece under it does. With a bone of its own it tears off or sinks in when an arm goes down. Look with `cargo das shot pack=a.pack shape=NAME bend="arm.r:0,0,55;arm.l:0,0,-55" at=0,1.5,-1 to=0,1.4,0` too, not only at rest.
+- **Armour and shells are `shell` from `das_armour.py`,** never boxes melted onto a limb. A shell follows the limb, has a rim, and leaves a gap to the next plate. Two that overlap look better than one.
 - **Large things get soft from close by.** Put `up_close(..., "rock")` around the material of what is larger than about 5 metres.
 - **Cloth needs `fold`.** Without folds it looks like plastic. Thick cloth has few large ones: `voxel=0.0105` in `merge`, then `stiff=3, smooth=8`. Many small ones look like foam.
 - **What lies on cloth needs `lay`:** lapels, pockets, buttons, the edge where a coat closes. It follows what is under it.
@@ -60,7 +61,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 | Thing | Triangles | Skins |
 |---|---|---|
 | Held in front of the eyes | 15,000 | 3 or 4 |
-| Person | 35,000 | 4 or 5 |
+| Person | 35,000. In armour up to 65,000 | 4 or 5 |
 | Prop as large as a table | 6,000 | 1 or 2 |
 | Small prop | 1,500 | 1 |
 | Large monster | 30,000 | 4 |

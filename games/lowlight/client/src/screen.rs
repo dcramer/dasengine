@@ -12,7 +12,7 @@ use lowlight_shared::{
     BROOD, Blast, Building, Cocoon, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent,
     Team, WARDENS, Weld, Well, helps, kinds, map, note, order, side_of, sights, stage,
     studies::{self, Gives, Study},
-    team_of, welds,
+    team_of, uses, welds,
 };
 
 pub const TICKS: u32 = 60;
@@ -139,6 +139,11 @@ fn secret(world: &World, side: u32, eye: &Spot, hit: Option<Entity>) -> Option<u
             && (to - way * along).length() < 0.7 + along * 0.06
     });
     ore.then_some(sights::ORE)
+}
+
+/// What this match is like. See `lowlight_shared::litter`.
+fn litter(world: &World) -> u32 {
+    world.view::<&Match>().next().map_or(0, |(_, game)| game.litter)
 }
 
 fn side_mark(side: u32) -> &'static str {
@@ -348,7 +353,7 @@ impl LowlightView {
 
         let grows = session.world.has::<Cocoon>(session.me);
         let screen = &mut self.screen;
-        page.set("room", map::room_name(screen.room));
+        page.set("room", uses::name(screen.room, litter(&session.world)));
         page.show("room-new", screen.here < 3.0 && screen.room > 0);
         // Told once in a match, after the first look around.
         page.show("learn-hint", (20.0..28.0).contains(&screen.begun));
@@ -472,7 +477,7 @@ impl LowlightView {
                 (1..map::RING).filter_map(|room| {
                     let (_, words) = studies::gift(room)?;
                     let mark = if team.holds(room) { "own" } else { "" };
-                    Some([map::room_name(room).to_owned(), words.to_owned(), mark.to_owned()])
+                    Some([uses::name(room, litter(world)).to_owned(), words.to_owned(), mark.to_owned()])
                 }),
             );
             let places = crate::tree::places(side);
@@ -787,7 +792,7 @@ impl LowlightView {
                 let at = call.said.at;
                 let room = if call.said.place.is_none() { 0 } else { map::room_at(at.x as f32, at.z as f32) };
                 let what = sights::name(call.said.thing).to_owned();
-                let room = if room == 0 { String::new() } else { map::room_name(room).to_owned() };
+                let room = if room == 0 { String::new() } else { uses::name(room, litter(world)).to_owned() };
                 [name_of(world, me, call.said.by), call.phrase.says.clone(), what, room]
             }),
         );
@@ -881,7 +886,7 @@ impl LowlightView {
         }
         let next = self.screen.next.step.filter(|_| !above);
         page.set("next-does", next.map_or("", |step| step.does));
-        let room = next.map_or("", |step| map::room_name(step.room));
+        let room = next.map_or("", |step| uses::name(step.room, litter(world)));
         let started = next.map_or(0.0, |step| crate::next::mended(world, &step));
         page.set(
             "next-room",
@@ -892,7 +897,7 @@ impl LowlightView {
             "next-others",
             others.map(|step| {
                 let gives = studies::gift(step.room).map_or("", |(_, words)| words);
-                [step.does.to_owned(), map::room_name(step.room).to_owned(), gives.to_owned()]
+                [step.does.to_owned(), uses::name(step.room, litter(world)).to_owned(), gives.to_owned()]
             }),
         );
         if let Some(step) = next.filter(|step| step.at.distance(eye.at) > 6.0) {
@@ -928,7 +933,7 @@ impl LowlightView {
         let wells = world.view::<(&Well, &Spot)>().filter(|_| above).filter_map(|(_, (well, spot))| {
             let (x, y) = self.on_map(eye, spot.at)?;
             let holds = crate::next::holds(world, side, spot.at).to_owned();
-            Some([percent(x), percent(-y), holds, map::room_name(well.room).to_owned()])
+            Some([percent(x), percent(-y), holds, uses::name(well.room, litter(world)).to_owned()])
         });
         page.list("wells-named", wells.collect::<Vec<_>>());
         let from = self.drawn_from.unwrap_or(self.pointer);

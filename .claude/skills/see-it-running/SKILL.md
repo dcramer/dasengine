@@ -57,7 +57,7 @@ Put quotes around `''` for what you leave out.
 
 Single pictures and tests hide bad motion and bad controls. After a change to either:
 
-1. Look at a whole stride: `cargo das shot model=a.model walk=4.5`, also `walk=1.5`, `walk=6.6`, `walk=3,90` (to the right), `fall=3` (how it falls over) and `walk=3,180` (back). Heels should land first, toes leave last, and nobody's knees or hips should jump.
+1. Look at a whole stride: `cargo das shot model=a.model walk=4.5`, also `walk=1.5`, `walk=6.6`, `walk=3,90` (to the right), `fall=3` (how it falls over) and `walk=3,180` (back). Heels should land first, toes leave last, and nobody's knees or hips should jump. Add `pack=a.pack shape=name` to see the Blender model and not the rough one, and `arms=aim` or `arms=low` for a gun in its hands.
 2. Play every body of every side with keys. In Lowlight `do beside 3.6 0.1 0` puts the eye beside your own body, and `do beside` ends it.
 3. Put `watch` before and `watched NAME` after, and explain every PROBLEM. A death looks down by itself, and that is right. A view that turns on a wall is not.
 4. Press what a player would press: one button after the other, both at once, let go in the middle, switch and switch back, near walls and at home.

@@ -10,6 +10,7 @@ pub mod mishaps;
 mod sectors;
 pub mod sights;
 pub mod studies;
+pub mod uses;
 pub mod welds;
 
 use das_calls::Phrases;

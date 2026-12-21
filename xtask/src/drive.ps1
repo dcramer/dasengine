@@ -260,6 +260,11 @@ foreach ($step in $steps.Split(';')) {
             $data = $answer.Substring($start, $answer.IndexOf('"', $start) - $start)
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).png"), [Convert]::FromBase64String($data))
             Write-Output "shot $($words[1])"
+            # What the page says about its speed at that moment, if F3 shows it.
+            $code = '"took:" + (document.querySelector(".das-numbers")?.textContent ?? "").replaceAll("\n", " | ")'
+            $answer = Ask 'Runtime.evaluate' @{ expression = $code; returnByValue = $true }
+            $start = $answer.IndexOf('"took:') + 6
+            Write-Output "took $($words[1]) $($answer.Substring($start, $answer.IndexOf('"', $start) - $start))"
         }
         default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, film, watch, watched, listen, heard, shot" }
     }

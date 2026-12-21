@@ -51,6 +51,7 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | A whole head | `from das_people import *`, then `person(age=0.1, strong=0.0, tone=…, hair="../models/NAME.hair")`. It has eyes, lids, brows, teeth and lips that `das_motion::Face` moves. `games/gallery/client/art/woman.py` is a short example. For people in a crowd, `grown(face, where, high, stuff)` makes hair that grows out of the head as one form, with `short_hair` or `full_hair` for `where`: see `hair` in `games/square/client/art/folk.py` |
 | Clothes | `fold` lets cloth fall over a body, and `lay` puts lapels, pockets and labels on it. `games/square/client/art/folk.py` has four outfits |
 | Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
+| Armour, helmets, guards | `from das_armour import *`: `shell` is a plate that wraps around a limb, with rows that say how wide it is and how far it goes around. `grown` gives the same plate further out, for a second one over it. `games/lowlight/client/art/warden.py` is dressed in them |
 | Industry and mines | `from das_works import *`: `rock` is a broken lump, `gear` a wheel with teeth, `motor` has ribs and a fan, `crust` is what freezes on a melt. `games/lowlight/client/art/smelter.py` uses all of them |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
 | Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |

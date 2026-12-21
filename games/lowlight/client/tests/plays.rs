@@ -21,6 +21,7 @@ fn all_texts(page: &Page) -> Vec<String> {
     texts.extend(sights::names().into_iter().map(str::to_owned));
     texts.extend(PHRASES.all().iter().map(|phrase| phrase.says.clone()));
     texts.extend(map::ROOMS.iter().map(|room| room.name.to_owned()));
+    texts.extend(lowlight_shared::uses::USES.iter().map(|other| other.name.to_owned()));
     // What the rules and the screen say. Each such text starts with a capital letter, and keys and bots' names are not here.
     let kinds = include_str!("../../shared/src/kinds.rs").split("const NAMES").next().unwrap_or_default();
     for source in [include_str!("../src/screen.rs"), kinds] {

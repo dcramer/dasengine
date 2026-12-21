@@ -1,7 +1,7 @@
 //! Eight moments of one whole stride of a model with two legs, to judge how it walks, or of a body that falls over.
 
 use crate::{Wish, materials, save};
-use das_figures::{Act, Beasts, Build, Does, Fallen, Figures, Frame, Now};
+use das_figures::{Act, Aims, Beasts, Build, Does, Fallen, Figures, Frame, Now};
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_model::Model;
 use das_motion::{Pose, Rig};
@@ -19,14 +19,32 @@ fn floor(from: DVec3, to: DVec3) -> Option<(DVec3, Vec3)> {
     (from.y >= 0.0 && to.y <= 0.0).then_some((DVec3::new(from.x, 0.0, from.z), Vec3::Y))
 }
 
-fn open(path: &str, wish: &Wish) -> Result<(Model, Renderer, MeshId), String> {
+/// What is drawn, and which bones of the model it hangs on, in its own order.
+struct Worn(MeshId, Vec<usize>);
+
+fn open(path: &str, wish: &Wish) -> Result<(Model, Renderer, Worn), String> {
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
     let materials = materials::named(wish.materials.as_deref().unwrap_or_default())?.0;
     let model = Model::read_with(&text, &materials).map_err(|problem| format!("{path}, {problem}"))?;
     let mut renderer = wish.renderer(wish.size.0 / 2, wish.size.1 / 2)?;
     renderer.set_materials(&materials);
-    let mesh = renderer.add_mesh(&model.mesh(1.0));
-    Ok((model, renderer, mesh))
+    let Some(file) = &wish.pack else {
+        let mesh = renderer.add_mesh(&model.mesh(1.0));
+        let bones = (0..Rig::new(&model).rest.len()).collect();
+        return Ok((model, renderer, Worn(mesh, bones)));
+    };
+    let pack = crate::pack::load(file, &mut renderer)?;
+    let names = pack.names();
+    let name = wish.shape.clone().or(names.first().cloned()).ok_or("there is no shape in it")?;
+    let known = || format!("{file} has no {name} with bones. Say shape= one of {}", names.join(", "));
+    let (kind, moving) = pack.kind(&name).zip(pack.moving(&name)).ok_or_else(known)?;
+    let of = |bone: &das_asset::Bone| {
+        let missing = || format!("{path} has no bone {}, and {name} in {file} hangs on it", bone.name);
+        model.bone(&bone.name).ok_or_else(missing)
+    };
+    let bones = moving.bones.iter().map(of).collect::<Result<Vec<_>, _>>()?;
+    let level = usize::from(wish.level).min(kind.levels.len().saturating_sub(1));
+    Ok((model, renderer, Worn(kind.levels[level].0, bones)))
 }
 
 /// How a body falls that ran with this many metres a second: eight moments, from the side and from the front.
@@ -67,7 +85,7 @@ pub fn draw_fall(path: &str, speed: f32, wish: &Wish) -> Result<String, String> 
     }
     let poses: Vec<Bones> = MOMENTS.iter().map(|at| all[(at / TICK) as usize].clone()).collect();
     let high = rig.rest.iter().map(|at| at.y).fold(0.5, f32::max);
-    sheet(&mut renderer, mesh, &poses, (high / 1.62, true), wish)
+    sheet(&mut renderer, &mesh, &poses, (high / 1.62, true), wish)
 }
 
 /// Above from the side, below from the front. `walk` is metres a second and the angle of the way: 0 ahead, 90 to the
@@ -81,7 +99,15 @@ pub fn draw(path: &str, [speed, angle]: [f32; 2], wish: &Wish) -> Result<String,
     let mut now = Now {
         spot: Spot::default(),
         walker: Walker { velocity, surface: Vec3::Y, ..Walker::default() },
-        act: Act::Free,
+        act: match wish.arms.as_deref() {
+            None => Act::Free,
+            Some(how) => Act::Aims(Aims {
+                hold: Vec3::new(-0.03, -0.09, -0.25),
+                left: Vec3::new(0.0, 0.02, -0.33),
+                turn: Quat::NONE,
+                low: how == "low",
+            }),
+        },
     };
     let mut figures = Figures::default();
     let mut poses = Vec::new();
@@ -107,13 +133,13 @@ pub fn draw(path: &str, [speed, angle]: [f32; 2], wish: &Wish) -> Result<String,
         );
         poses = (0..8).map(|i| stride[i * stride.len() / 8].clone()).collect();
     }
-    sheet(&mut renderer, mesh, &poses, (1.0, false), wish)
+    sheet(&mut renderer, &mesh, &poses, (1.0, false), wish)
 }
 
 /// `size` is how large a body is next to a person, and `follow` keeps those that slide away in the middle.
 fn sheet(
     renderer: &mut Renderer,
-    mesh: MeshId,
+    Worn(mesh, bones): &Worn,
     poses: &[Bones],
     (size, follow): (f32, bool),
     wish: &Wish,
@@ -137,10 +163,10 @@ fn sheet(
             // The first bone is the hips or the body.
             let slid = if follow { pose[0].1.along_plane(Vec3::Y) } else { Vec3::ZERO };
             let first = scene.bones.len() as u32;
-            scene.bones.extend(pose.iter().map(|(turn, shift)| das_render::bone(*turn, *shift)));
+            scene.bones.extend(bones.iter().map(|bone| das_render::bone(pose[*bone].0, pose[*bone].1)));
             scene.bodies.push(Body {
                 id: 10 + column as u64,
-                mesh,
+                mesh: *mesh,
                 at: Vec3::new((column as f32 - 1.5) * step * 0.62, 0.0, 0.0) - turn.turn(slid) - eye,
                 turn,
                 bones: first..scene.bones.len() as u32,

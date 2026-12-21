@@ -11,7 +11,7 @@ use lowlight_shared::{
     failure::{self, Power},
     kinds, map,
     mishaps::Mishap,
-    side_of, studies, team_of, welds,
+    side_of, studies, team_of, uses, welds,
 };
 use std::collections::BTreeMap;
 
@@ -108,7 +108,13 @@ impl Alerts {
                 kinds::plan(kind).map_or("", |plan| plan.name)
             };
             worst = if worst == Some("bad") { worst } else { Some(mark) };
-            self.say(Alert { words: [name, what], room: map::room_name(room), mark, at, left: STAYS });
+            self.say(Alert {
+                words: [name, what],
+                room: uses::name(room, game.litter),
+                mark,
+                at,
+                left: STAYS,
+            });
         }
         let power = failure::power(&game, world.tick);
         if self.power.replace(power).is_some_and(|was| was != power) && !fresh && game.stage == 0 {
@@ -121,7 +127,13 @@ impl Alerts {
             let good = (power == Power::Good) != (side == BROOD);
             let mark = if good { "good" } else { "bad" };
             let at = (power != Power::Good).then_some(failure::PANEL);
-            self.say(Alert { words: ["", what], room: map::room_name(4), mark, at, left: STAYS * 1.5 });
+            self.say(Alert {
+                words: ["", what],
+                room: uses::name(4, game.litter),
+                mark,
+                at,
+                left: STAYS * 1.5,
+            });
             worst = Some(mark);
         }
         let mut broken = BTreeMap::new();
@@ -143,7 +155,7 @@ impl Alerts {
             // Nobody needs to run for a door or for steam.
             let mark =
                 if matches!(what, Mishap::Machine | Mishap::Short) && side != BROOD { "bad" } else { "new" };
-            let room = map::room_name(*room);
+            let room = uses::name(*room, game.litter);
             self.say(Alert { words: ["", says], room, mark, at: Some(*at), left: STAYS });
         }
         let study = team_of(world, side).map_or(0, |team| team.study);
@@ -170,7 +182,7 @@ impl Alerts {
             let at = Some(*at);
             self.say(Alert {
                 words: ["", "We found ore"],
-                room: map::room_name(*room),
+                room: uses::name(*room, game.litter),
                 mark: "good",
                 at,
                 left: STAYS,
@@ -191,7 +203,7 @@ impl Alerts {
                     .map(|home| DVec3::new(f64::from(home.at[0]), 0.0, f64::from(home.at[1])));
                 self.say(Alert {
                     words: ["", what],
-                    room: map::room_name(room),
+                    room: uses::name(room, game.litter),
                     mark,
                     at,
                     left: STAYS * 1.5,
@@ -208,7 +220,7 @@ impl Alerts {
             let at = map::blast_door().at.wide();
             self.say(Alert {
                 words: ["", what],
-                room: map::room_name(2),
+                room: uses::name(2, game.litter),
                 mark,
                 at: Some(at),
                 left: STAYS * 1.5,

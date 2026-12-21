@@ -55,7 +55,7 @@ with asset("heavy", triangles=9000):
         box((0.180, 0.026, 0.080), at=(0, 1.842, -0.118), turn=(-22, 0, 0), round=0.009, steps=3, stuff=SAND)
         box((0.050, 0.030, 0.230), at=(0, 1.886, 0.020), turn=(1, 0, 0), round=0.010, steps=3, stuff=IRON)
     with bone("leg.r"):
-        both(box((0.120, 0.190, 0.022), at=(0.124, 0.780, -0.132), turn=(4, 0, 1), round=0.010, steps=3, stuff=SAND))
+        both(box((0.120, 0.190, 0.022), at=(0.130, 0.780, -0.143), turn=(4, 0, 1), round=0.010, steps=3, stuff=SAND))
 
 # Keeps things running: two lamps on the helmet, a coil of cable, a tank and tools.
 with asset("tech", triangles=9000):
@@ -85,10 +85,10 @@ with asset("tech", triangles=9000):
             tube(0.0085, long, at=(0.040 + i * 0.040, 0.995, -0.206 + i * 0.013), turn=(2, 0, (i - 1.5) * 3), sides=16, round=0.002, stuff=stuff)
         box((0.186, 0.040, 0.012), at=(0.103, 0.962, -0.204), turn=(6, -22, 0), round=0.004, stuff=STRAP)
     with bone("shin.r"):
-        pad = merge([box((0.118, 0.120, 0.024), at=(0.117, 0.536, -0.114), turn=(-3, 0, 0), round=0.011, steps=3), ball((0.110, 0.110, 0.060), at=(0.117, 0.536, -0.106))], soft=0.006, voxel=0.0035, stuff=IRON)
+        pad = merge([box((0.118, 0.120, 0.024), at=(0.117, 0.520, -0.120), turn=(-3, 0, 0), round=0.011, steps=3), ball((0.110, 0.110, 0.060), at=(0.117, 0.520, -0.110))], soft=0.006, voxel=0.0035, stuff=IRON)
         both(pad)
-        for y in (0.505, 0.567):
-            both(box((0.096, 0.014, 0.012), at=(0.117, y, -0.134), turn=(-3, 0, 0), round=0.004, stuff=ORANGE))
+        for y in (0.490, 0.550):
+            both(box((0.096, 0.014, 0.012), at=(0.117, y, -0.140), turn=(-3, 0, 0), round=0.004, stuff=ORANGE))
 
 # Goes ahead and looks: wool around the neck and over one shoulder, a glass before the eye, and a rolled mat.
 with asset("scout", triangles=9000):
