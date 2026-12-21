@@ -3,6 +3,7 @@ name = "das_ears"
 description = "Measures the room around the ear, and what walls do to a sound on its way there"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

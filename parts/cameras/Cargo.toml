@@ -3,6 +3,7 @@ name = "das_cameras"
 description = "Cameras behind people and vehicles: out of walls, smooth, and shaken"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

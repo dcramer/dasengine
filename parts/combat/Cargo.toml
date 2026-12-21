@@ -3,6 +3,7 @@ name = "das_combat"
 description = "Health, weapons, shots that are fair on slow connections, explosions and projectiles"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

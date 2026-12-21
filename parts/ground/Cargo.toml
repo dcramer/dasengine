@@ -3,6 +3,7 @@ name = "das_ground"
 description = "Ground to walk on, dig into and fly over: flat lands and whole planets"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "das_client"
 description = "Plays a game in the browser: prediction, smoothing, input and the threads behind them"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

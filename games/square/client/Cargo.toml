@@ -3,6 +3,7 @@ name = "square_client"
 description = "Square: What it looks like and how it is controlled"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

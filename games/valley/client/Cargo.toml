@@ -3,6 +3,7 @@ name = "valley_client"
 description = "Valley: a green world to walk through"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

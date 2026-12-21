@@ -3,6 +3,7 @@ name = "das_effects"
 description = "Muzzle fire, tracers, shells, chips, blood, explosions, marks, flashlights and thrown things, for the eye"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "das_rooms"
 description = "Air in the rooms of machines: pressure, holes that it rushes out of, vents"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

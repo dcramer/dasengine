@@ -3,6 +3,7 @@ name = "das_movement"
 description = "Moves people and creatures: walking, jumping, stairs, walls, ceilings and floating"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

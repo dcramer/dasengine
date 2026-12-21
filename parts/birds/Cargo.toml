@@ -3,6 +3,7 @@ name = "das_birds"
 description = "Flocks of birds that are the same for everybody and can be hunted: they circle, land, sit through the night, and take off when somebody comes near"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

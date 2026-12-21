@@ -3,6 +3,7 @@ name = "das_scenes"
 description = "Scenes that people watch: a camera, actors, words and sounds, written as text"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "das_sound"
 description = "Sounds as text: layers of tones, noise and ringing metal, made into samples when a game starts"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

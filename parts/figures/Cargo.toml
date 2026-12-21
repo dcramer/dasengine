@@ -3,6 +3,7 @@ name = "das_figures"
 description = "Bodies of people and animals: they walk on their feet, look around, work, sit, float and graze"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

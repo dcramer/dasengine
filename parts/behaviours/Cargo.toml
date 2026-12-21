@@ -3,6 +3,7 @@ name = "das_behaviours"
 description = "What creatures, items, traps and machines do, as data: rows of what to do and when, needs, memory and events"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "lowlight_client"
 description = "Lowlight, the demo: what it looks, sounds and feels like"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

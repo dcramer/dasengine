@@ -3,6 +3,7 @@ name = "farreach_shared"
 description = "Farreach, the second sample: what the server and the browser both know"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

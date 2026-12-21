@@ -3,6 +3,7 @@ name = "das_nature"
 description = "Lets a landscape sound: birds, wind, leaves, rivers, the sea, and steps on every ground"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

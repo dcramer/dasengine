@@ -3,6 +3,7 @@ name = "das_model"
 description = "Models as text: bones, limbs and boxes that flow into each other, made into smooth meshes"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

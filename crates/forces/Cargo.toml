@@ -3,6 +3,7 @@ name = "das_forces"
 description = "Things that fall, stack, roll, hang and break loose"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

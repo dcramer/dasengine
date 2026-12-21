@@ -3,6 +3,7 @@ name = "das_herds"
 description = "Animals that live in herds: they graze, keep together, wander on and run from danger"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

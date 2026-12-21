@@ -3,6 +3,7 @@ name = "valley_server"
 description = "Valley: Everything only the server knows"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

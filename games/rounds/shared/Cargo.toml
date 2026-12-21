@@ -3,6 +3,7 @@ name = "rounds_shared"
 description = "Rounds: What the server and the browser both know"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -3,6 +3,7 @@ name = "das_weather"
 description = "Clouds that come and go, wind that carries them, and rain. The server decides, and everyone has the same"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

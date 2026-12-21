@@ -3,6 +3,7 @@ name = "das_sight"
 description = "Who has seen whom, so that nobody is told more than they can know"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

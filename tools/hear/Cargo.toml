@@ -3,6 +3,7 @@ name = "das_hear"
 description = "Makes a page to listen to a game's sounds, and a picture of each for those who cannot hear them"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

@@ -47,3 +47,7 @@ cargo das help              # everything else
 | `docs/` | [Guides](docs/guides/README.md), [plan](docs/plan.md), [status](docs/status.md) and research |
 
 Before you change something, read [AGENTS.md](AGENTS.md). It is for people too. `cargo das check` runs everything that a change needs.
+
+## Licence
+
+[Apache 2.0](LICENSE). Models, sounds and pictures that others made are CC0, and the README beside them says where they are from.

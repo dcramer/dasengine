@@ -3,6 +3,7 @@ name = "das_incidents"
 description = "Things that go wrong now and then, at a pace that a text sets, so that a world feels alive"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

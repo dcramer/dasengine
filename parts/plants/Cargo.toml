@@ -3,6 +3,7 @@ name = "das_plants"
 description = "Trees, bushes, ferns, grass and stones, grown from a line of text"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

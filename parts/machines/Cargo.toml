@@ -3,6 +3,7 @@ name = "das_machines"
 description = "Things that players build from parts, that move as one and break apart"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

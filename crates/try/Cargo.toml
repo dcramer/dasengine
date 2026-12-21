@@ -3,6 +3,7 @@ name = "das_try"
 description = "Plays a game without a browser or a graphics card, for tests"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 

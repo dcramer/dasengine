@@ -3,6 +3,7 @@ name = "das_shot"
 description = "Draws a running world from any side, without a browser"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 
