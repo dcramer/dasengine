@@ -117,15 +117,81 @@ fn only_what_is_asked_for_takes_room() {
 /// One byte of a point says its skin, and a large game has more skins than that.
 #[test]
 fn a_game_can_have_more_skins_than_a_byte_can_count() {
-    let (pack, mut card) = (Pack::default(), Small { before: 187, ..Small::default() });
+    let (pack, mut card) = (Pack::default(), Small { before: 187 + 14 * 188, ..Small::default() });
     pack.more(&four_shapes()).unwrap();
     for name in ["a", "c"] {
         pack.ask(name);
         while pack.take_one(&mut card).unwrap() {}
     }
-    // The first is the last of its bank, and the next begins the second one.
-    assert_eq!(card.worn, [[0, FIRST_SKIN + 187], [1, FIRST_SKIN]]);
-    assert_eq!(card.filled, [187, 188].map(|before| (SkinNumber::new(before), false)));
+    // The first is the last of its bank, and the next begins the last one.
+    assert_eq!(card.worn, [[14, FIRST_SKIN + 187], [15, FIRST_SKIN]]);
+    assert_eq!(
+        card.filled,
+        [187, 188].map(|before| before + 14 * 188).map(|before| (SkinNumber::new(before), false))
+    );
+}
+
+/// What is near changes, so the file keeps the finest sizes and gives them whenever the card asks.
+#[test]
+fn a_file_gives_finer_sizes_only_when_they_are_wanted() {
+    #[derive(Default)]
+    struct Full(Vec<usize>, bool, bool);
+    impl Card for Full {
+        fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
+            Ok(SkinNumber::new(0))
+        }
+        fn fill_skin(&mut self, _: (SkinNumber, bool), number: usize, _: &das_asset::Size) {
+            self.0.push(number);
+        }
+        fn takes_full_skin(&self, _: (SkinNumber, bool)) -> bool {
+            self.1
+        }
+        fn has_all_of_skin(&mut self, _: (SkinNumber, bool)) {
+            self.2 = true;
+        }
+        fn add_packed(&mut self, _: &Packed) -> MeshId {
+            MeshId(0)
+        }
+    }
+    let one = Vec3::new(1.0, 1.0, 1.0);
+    let outline = Outline { name: "box".to_owned(), low: -one, high: one, errors: vec![0.0] };
+    let paint = Paint { stuff: [255, 0, 0, FIRST_SKIN], color: [255; 4], ..Paint::default() };
+    let mut mesh = Packed { order: vec![0, 1, 2], ..Packed::default() };
+    for at in [Vec3::ZERO, Vec3::X, Vec3::Y] {
+        put_point(&mut mesh.points, at, Vec3::Z, [0.0, 0.0], &paint);
+    }
+    let size = |number: usize| {
+        let bytes = (1024 >> number) * (1024 >> number);
+        (number, das_asset::Size { color: vec![0; bytes], slope: vec![0; bytes] })
+    };
+    let bytes = write(&[
+        Part::Contents(Contents { skins: vec!["box".to_owned()], shapes: vec![outline] }),
+        Part::Skin { skin: 0, sizes: (4..9).map(size).collect() },
+        Part::Level { shape: 0, level: 0, mesh },
+        Part::Skin { skin: 0, sizes: vec![size(3)] },
+        Part::Skin { skin: 0, sizes: vec![size(2)] },
+        Part::Skin { skin: 0, sizes: vec![size(1)] },
+    ]);
+    let (pack, mut card) = (Pack::default(), Full::default());
+    pack.ask_all();
+    pack.more(&bytes).unwrap();
+    while pack.take_one(&mut card).unwrap() {}
+    card.0.sort_unstable();
+    assert_eq!(card.0, [3, 4, 5, 6, 7, 8], "the small ones always come");
+    let skin = (SkinNumber::new(0), false);
+    assert!(!pack.sharpen(&mut card, skin, 3).unwrap(), "there is no room");
+    card.1 = true;
+    // As often as the card asks, also after it had to throw them out.
+    for _ in 0..2 {
+        card.0.clear();
+        assert!(pack.sharpen(&mut card, skin, 3).unwrap() && pack.sharpen(&mut card, skin, 2).unwrap());
+        assert_eq!(card.0, [2, 1]);
+    }
+    assert!(
+        !card.2 && !pack.sharpen(&mut card, skin, 1).unwrap() && card.2,
+        "it says that nothing finer comes"
+    );
+    assert!(!pack.sharpen(&mut card, (SkinNumber::new(7), false), 3).unwrap(), "that is from another file");
 }
 
 /// Light that bounces off a red barrel is red, although nobody told the engine so.

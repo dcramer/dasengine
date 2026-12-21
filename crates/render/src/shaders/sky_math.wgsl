@@ -4,6 +4,9 @@
 // Heights are above the ground and not from the middle, because on a large world the difference of two distances from
 // the middle is far too rough. `rise` is the cosine between a ray and up where it starts.
 
+// How many rows the map of the sky's clouds has. See CLOUD_DOME in renderer.rs.
+const CLOUD_ROWS = 64.0;
+
 fn has_air() -> bool { return view.world.w > 0.0; }
 
 // How high a ray is after `far` metres.

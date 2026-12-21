@@ -92,6 +92,7 @@ pub(crate) struct Loaded {
     pub shape: crate::rays::Shape,
     /// Never the same for two meshes.
     pub version: u32,
+    pub worn: Vec<crate::skins::Worn>,
 }
 
 /// The material of ground: up to four surfaces in one mesh. The bones of a point say which, and its weights how much of
@@ -158,6 +159,7 @@ pub(crate) fn load(gpu: &Gpu, points: &[u8], order: &[u32], reach: f32) -> Loade
         mirrored: None,
         shape: Default::default(),
         version: 0,
+        worn: crate::skins::worn(points, order),
     }
 }
 

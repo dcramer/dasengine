@@ -3,11 +3,10 @@
 @group(0) @binding(5) var<uniform> sides: array<vec4f, 8>;   // light from each side: up, down, sunward, away, across twice, and up and down without clouds
 @group(0) @binding(6) var thin_map: texture_2d<f32>;
 @group(0) @binding(7) var spread_map: texture_2d<f32>;
-@group(0) @binding(8) var dome: texture_2d<f32>;
+@group(0) @binding(8) var domes: texture_2d_array<f32>;   // the sky without clouds, and its clouds, which only have CLOUD_ROWS
 @group(0) @binding(9) var far_air: texture_3d<f32>;
 @group(0) @binding(10) var smooth_air: sampler;
 @group(0) @binding(11) var cloud_map: texture_2d<f32>;
-@group(0) @binding(12) var cloud_dome: texture_2d<f32>;
 @group(0) @binding(13) var around_again: sampler;
 
 fn dome_at(direction: vec3f) -> vec3f {
@@ -18,12 +17,12 @@ fn dome_at(direction: vec3f) -> vec3f {
     let part = sqrt(clamp(select(-lift / (PI * 0.5 + low), lift / (PI * 0.5 - low), lift >= 0.0), 0.0, 1.0));
     let level = direction - up * rise;
     let around = acos(clamp(dot(level, eye_sunward()) / max(length(level), 1e-5), -1.0, 1.0)) / PI;
-    let size = vec2f(textureDimensions(dome));
+    let size = vec2f(textureDimensions(domes));
     // Two halves, which must not mix along the horizon.
     let half = size.y * 0.5;
     let y = 0.5 + part * (half - 1.0);
     let row = select(half - y, half + y, lift >= 0.0);
-    return textureSampleLevel(dome, smooth_air, vec2f((around * (size.x - 1.0) + 0.5) / size.x, row / size.y), 0.0).rgb;
+    return textureSampleLevel(domes, smooth_air, vec2f((around * (size.x - 1.0) + 0.5) / size.x, row / size.y), 0, 0.0).rgb;
 }
 
 // The clouds in a direction, coarsely: their light, and how much of what is behind them is left.
@@ -36,10 +35,9 @@ fn clouds_at(direction: vec3f) -> vec4f {
     let part = sqrt(clamp(select(-lift / (PI * 0.5 + low), lift / (PI * 0.5 - low), lift >= 0.0), 0.0, 1.0));
     let sunward = eye_sunward();
     let around = atan2(dot(direction, cross(up, sunward)), dot(direction, sunward) + 1e-6) / (2.0 * PI);
-    let size = vec2f(textureDimensions(cloud_dome));
-    let half = size.y * 0.5;
+    let half = CLOUD_ROWS * 0.5;
     let y = 0.5 + part * (half - 1.0);
-    return textureSampleLevel(cloud_dome, around_again, vec2f(around, select(half - y, half + y, lift >= 0.0) / size.y), 0.0);
+    return textureSampleLevel(domes, around_again, vec2f(around, select(half - y, half + y, lift >= 0.0) / f32(textureDimensions(domes).y)), 1, 0.0);
 }
 
 // The sky without its clouds.

@@ -85,6 +85,7 @@ if (!window.dasEar) {
                 ear.port.onmessage = ({ data }) => { if (window.dasEar.on) window.dasEar.parts.push(data); };
                 connect.call(this, ear);
                 connect.call(ear, context.destination);
+                window.dasEar.tap = () => { const out = context.createMediaStreamDestination(); connect.call(this, out); return out.stream; };
             }, (why) => { window.dasEar.why = String(why); });
         }
         return made;
@@ -105,6 +106,38 @@ if (!window.dasEar) {
 }
 '@
 Ask 'Runtime.evaluate' @{ expression = $ears } | Out-Null
+
+# Records the page as a player sees it, with its sound, in as many pictures as it draws.
+$camera = @'
+window.dasCamera ??= {
+    async start() {
+        const stream = await navigator.mediaDevices.getDisplayMedia({ preferCurrentTab: true, audio: false, video: { frameRate: 60, cursor: 'never', width: innerWidth * devicePixelRatio, height: innerHeight * devicePixelRatio } });
+        const sound = window.dasEar?.tap?.();
+        const all = new MediaStream([...stream.getVideoTracks(), ...(sound?.getAudioTracks() ?? [])]);
+        const kinds = ['video/mp4;codecs="avc3.640033,mp4a.40.2"', 'video/webm;codecs="vp9,opus"'];
+        const mimeType = kinds.find((kind) => MediaRecorder.isTypeSupported(kind));
+        this.parts = [];
+        this.recorder = new MediaRecorder(all, { mimeType, videoBitsPerSecond: 60e6, audioBitsPerSecond: 256e3 });
+        this.recorder.ondataavailable = ({ data }) => this.parts.push(data);
+        this.stream = stream;
+        this.recorder.start(1000);
+        this.began = performance.now();
+        return 'recording:' + mimeType;
+    },
+    async stop(name) {
+        const recorder = this.recorder;
+        await new Promise((then) => { recorder.onstop = then; recorder.stop(); });
+        this.stream.getTracks().forEach((track) => track.stop());
+        const link = document.createElement('a');
+        const end = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+        link.download = name + '.' + end;
+        link.href = URL.createObjectURL(new Blob(this.parts, { type: recorder.mimeType }));
+        link.click();
+        return 'saved:' + link.download;
+    },
+};
+'@
+Ask 'Runtime.evaluate' @{ expression = $camera } | Out-Null
 
 foreach ($step in $steps.Split(';')) {
     $words = $step.Trim() -split '\s+'
@@ -254,6 +287,36 @@ foreach ($step in $steps.Split(';')) {
             [IO.File]::WriteAllBytes((Join-Path $folder "$($words[1]).wav"), [Convert]::FromBase64String($data))
             Write-Output "heard $($words[1])"
         }
+        # Only the picture, without anything that the page lays over it: bare, and shown again: bare off
+        'bare' {
+            $code = "(() => { document.getElementById('das-bare')?.remove(); if ('$($words[1])' === 'off') return; const it = document.createElement('style'); it.id = 'das-bare'; it.textContent = '* { visibility: hidden !important } canvas { visibility: visible !important }'; document.head.append(it); })()"
+            Ask 'Runtime.evaluate' @{ expression = $code } | Out-Null
+        }
+        # Runs a file of JavaScript in the page, which may play by itself: script path/to/player.js
+        'script' {
+            $code = [IO.File]::ReadAllText((Join-Path $folder (Split-Path $words[1] -Leaf)))
+            $answer = Ask 'Runtime.evaluate' @{ expression = $code; userGesture = $true }
+            if ($answer.Contains('"exceptionDetails"')) { throw "script: $($words[1]) failed. $answer" }
+        }
+        # The window gets another size, as when a player pulls at its edge: size 1200 800
+        'size' {
+            $window = ((Ask 'Browser.getWindowForTarget' @{}) | ConvertFrom-Json).result.windowId
+            Ask 'Browser.setWindowBounds' @{ windowId = $window; bounds = @{ width = [int]$words[1]; height = [int]$words[2] } } | Out-Null
+        }
+        # From now on, until: recorded NAME. Picture and sound in one file.
+        'record' {
+            Ask 'Page.setDownloadBehavior' @{ behavior = 'allow'; downloadPath = $folder } | Out-Null
+            $answer = Ask 'Runtime.evaluate' @{ expression = 'window.dasCamera.start()'; awaitPromise = $true; userGesture = $true; returnByValue = $true }
+            if (-not $answer.Contains('"recording:')) { throw "record: the browser gives no recording. $answer" }
+        }
+        'recorded' {
+            $answer = Ask 'Runtime.evaluate' @{ expression = "window.dasCamera.stop('$($words[1])')"; awaitPromise = $true; userGesture = $true; returnByValue = $true }
+            if ($answer -notmatch '"saved:([^"]+)"') { throw "recorded: nothing was recorded. Write record before it. $answer" }
+            $to = Join-Path $folder $Matches[1]
+            for ($i = 0; $i -lt 300 -and -not (Test-Path $to); $i++) { Start-Sleep -Milliseconds 100 }
+            if (-not (Test-Path $to)) { throw "recorded: $to did not arrive" }
+            Write-Output "recorded $($Matches[1])"
+        }
         'shot' {
             $answer = Ask 'Page.captureScreenshot' @{ format = 'png' }
             $start = $answer.IndexOf('"data":"') + 8
@@ -266,6 +329,6 @@ foreach ($step in $steps.Split(';')) {
             $start = $answer.IndexOf('"took:') + 6
             Write-Output "took $($words[1]) $($answer.Substring($start, $answer.IndexOf('"', $start) - $start))"
         }
-        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, film, watch, watched, listen, heard, shot" }
+        default { throw "'$($words[0])' is no step. There is: early, wait, click, press, down, up, look, point, do, fill, pad, touch, drag, lift, go, reload, tell, away, busy, film, watch, watched, listen, heard, size, bare, script, record, recorded, shot" }
     }
 }

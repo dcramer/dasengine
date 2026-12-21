@@ -148,7 +148,7 @@ fn find_sides() {
             let way = vec3f(rise, flat * cos(around * PI), flat * sin(around * PI));
             bare[select(1, 0, rise > 0.0)] += found * abs(rise);
             if (has_clouds()) {
-                let clouds = textureSampleLevel(cloud_dome, smooth_air, vec2f(around * 0.5, row), 0.0);
+                let clouds = textureSampleLevel(cloud_dome, smooth_air, vec2f(around * 0.5, row * CLOUD_ROWS / size.y), 0.0);
                 found = found * clouds.a + clouds.rgb;
             }
             for (var i = 0; i < 6; i++) {

@@ -317,6 +317,10 @@ impl Hands {
             let hit = Vec3::new(sign * 0.05, -0.10, -0.74);
             let goal = rest.blend(hit, if spits { 0.0 } else { strike }) + sway * 1.5 - own;
             pose.turn(rig, first, Quat::around(Vec3::Y, -sign * 0.25));
+            // Seen from right above, a thigh looks like a ball. So the hips are below the picture.
+            let hip =
+                if spits { Vec3::new(sign * 0.10, -0.16, 0.06) } else { Vec3::new(sign * 0.08, -0.13, 0.05) };
+            pose.shift(rig, first, hip);
             pose.reach(rig, [upper, lower], tip, goal, Vec3::new(sign * 0.6, 1.0, 0.2));
         }
         self.muzzle = Vec3::new(0.0, -0.12, -0.45);

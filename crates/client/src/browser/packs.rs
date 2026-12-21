@@ -96,15 +96,40 @@ async fn load_clips(name: &str) -> Result<Clips, JsValue> {
 const PART: usize = 1 << 20;
 
 /// Hands parts to the graphics card after a picture, as many as are allowed, so that a large file never holds one up.
-pub fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) {
+/// Returns whether skins of what is near got sharper, so that more of that may follow.
+pub fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) -> bool {
     allowance.next_kind();
     for pack in packs.iter().filter(|pack| pack.has_waiting()) {
         while allowance.allows(now() * 1000.0, PART) {
             match pack.take_one(renderer) {
                 Ok(false) => break,
                 Ok(true) => {}
-                Err(problem) => return complain(&problem),
+                Err(problem) => {
+                    complain(&problem);
+                    return false;
+                }
             }
         }
     }
+    // Then the finest sizes of what is near, and most of all of what looks worst.
+    let mut sharper = false;
+    for (material, there) in renderer.wanted_skins() {
+        for pack in packs {
+            if !allowance.allows(now() * 1000.0, PART) {
+                return true;
+            }
+            match pack.sharpen(renderer, material, there) {
+                Ok(false) => {}
+                Ok(true) => {
+                    sharper = true;
+                    break;
+                }
+                Err(problem) => {
+                    complain(&problem);
+                    return false;
+                }
+            }
+        }
+    }
+    sharper
 }

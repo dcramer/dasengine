@@ -19,5 +19,5 @@ cargo das art games/lowlight/client/assets/halls.pack pixels=350 pixels.canopy=1
 cargo das art games/lowlight/client/assets/growth.pack pixels=230 games/lowlight/client/art/growth.py
 ```
 
-The card holds 188 skins for the whole game. Small things have a low `pixels.NAME`, so that four of them share one. The test
+The card has full pictures for 192 of what is near, and small ones for all others. Small things have a low `pixels.NAME`, so that four of them share one. The test
 `all_models_fit_on_the_card_together` counts them: run it after each new model.

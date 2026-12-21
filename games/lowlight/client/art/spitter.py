@@ -128,7 +128,11 @@ with asset("spitter", triangles=24000):
 # The two front legs again, finer, for the one who is it.
 with asset("spitter-own", triangles=9000):
     with bone("front1.r"):
-        both(rough_up(limb((0.19, 0.58, -0.25), (0.33, 0.62, -0.30), 0.092, 0.080, stuff=SKIN), 0.006, 0.050, seed=2))
+        # It comes from behind and below the eye, so that nobody looks at the end of it.
+        a, b, up = Vector((0.20, 0.36, 0.04)), Vector((0.33, 0.62, -0.30)), Vector((0, 1, 0))
+        both(rough_up(limb(a, b, 0.096, 0.078, stuff=SKIN), 0.006, 0.050, seed=2))
+        for i, part in enumerate((0.45, 0.66, 0.86)):
+            both(carapace((0.180 - i * 0.014, 0.075, 0.150), at=a.lerp(b, part) + up * 0.040, turn=(34, 160, 0), ribs=5, lip=0.2, stuff=PLATE))
     with bone("front3.r"):
         both(rough_up(limb((0.52, 0.27, -0.457), (0.51, 0.07, -0.498), 0.050, 0.045, stuff=SKIN), 0.004, 0.040, seed=3))
     legs(("front",))

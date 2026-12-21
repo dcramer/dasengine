@@ -304,6 +304,26 @@ pub(crate) fn rough_blocks(copies: &Copies) -> impl Iterator<Item = Block> {
     })
 }
 
+/// For every kind in a list how far its nearest copy is from the eye. A copy of twice the size counts as half as far away.
+/// `ahead` is how much nearer all of them may soon be. Kinds that are too far away to be seen are left out.
+pub(crate) fn nearest(copies: &Copies, ahead: f32, least: f32) -> Vec<(&CopyKind, f32)> {
+    let kinds = &copies.kinds;
+    let far = |kind: &CopyKind| kind.levels.last().map_or(0.0, |(_, until)| *until);
+    let widest = kinds.iter().map(|kind| far(kind).max(kind.reach)).fold(0.0, f32::max);
+    if copies.at.length() > copies.reach + widest * 4.0 {
+        return Vec::new();
+    }
+    let eye = copies.turn.inverse().turn(-copies.at);
+    let mut found = vec![f32::MAX; kinds.len()];
+    for copy in copies.list.iter() {
+        if let Some(found) = found.get_mut(usize::from(copy.kind)) {
+            *found = found.min((copy.at - eye).length_squared() / (copy.size * copy.size).max(1e-9));
+        }
+    }
+    let near = kinds.iter().zip(found).filter(|(kind, found)| *found < far(kind) * far(kind));
+    near.map(|(kind, found)| (kind, (found.sqrt() - kind.reach - ahead).max(least))).collect()
+}
+
 /// Adds everything that is seen to the long list, all copies of one mesh together. `first_item` is where the first of
 /// the lists is among the items.
 ///

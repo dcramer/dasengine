@@ -311,7 +311,7 @@ das_client::browser::help | fn help<V: View>()
 das_client::browser::helper | fn helper()
 das_client::browser::page | fn page()
 das_client::browser::render_thread | fn render_thread<V: View>()
-das_client::browser::take_some | fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance)
+das_client::browser::take_some | fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) -> bool
 das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene>
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
@@ -1499,7 +1499,9 @@ das_render::Card | trait Card
 das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
 das_render::Card::add_skin | fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>
 das_render::Card::fill_skin | fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size)
+das_render::Card::has_all_of_skin | fn has_all_of_skin(&mut self, _material: (SkinNumber, bool))
 das_render::Card::mirror_as | fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId)
+das_render::Card::takes_full_skin | fn takes_full_skin(&self, _material: (SkinNumber, bool)) -> bool
 das_render::Clouds | struct Clouds { pub low: f32, pub high: f32, pub cover: f32, pub thick: f32, pub wide: f32, pub rain: f32, pub at: DVec3, pub turn: Quat }
 das_render::Copied | struct Copied { pub at: Vec3, pub size: f32 }
 das_render::Copied::kind | fn kind(&self) -> u8
@@ -1556,6 +1558,7 @@ das_render::Pack::more | fn more(&self, bytes: &[u8]) -> Result<(), String>
 das_render::Pack::moving | fn moving(&self, name: &str) -> Option<Rc<Moving>>
 das_render::Pack::names | fn names(&self) -> Vec<String>
 das_render::Pack::outline | fn outline(&self, name: &str) -> Option<Outline>
+das_render::Pack::sharpen | fn sharpen(&self, card: &mut impl Card, material: (SkinNumber, bool), there: usize) -> Result<bool, String>
 das_render::Pack::take_one | fn take_one(&self, card: &mut impl Card) -> Result<bool, String>
 das_render::Pack::version | fn version(&self) -> usize
 das_render::Picture | struct Picture { pub width: u32, pub height: u32, pub pixels: Vec<u8> }
@@ -1571,12 +1574,15 @@ das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> Me
 das_render::Renderer::add_skin | fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>
 das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail)
 das_render::Renderer::count_hidden | fn count_hidden(&self) -> [[u32; 2]; 2]
+das_render::Renderer::count_skins | fn count_skins(&self) -> crate::SkinCount
 das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
 das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
 das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
 das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &das_asset::Size)
 das_render::Renderer::forget | fn forget(&mut self)
 das_render::Renderer::gpu | fn gpu(&self) -> &Gpu
+das_render::Renderer::has_all_of_skin | fn has_all_of_skin(&mut self, material: (SkinNumber, bool))
+das_render::Renderer::keep_full_skins | fn keep_full_skins(&mut self, pictures: u32)
 das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)
 das_render::Renderer::new | fn new(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32) -> Self
 das_render::Renderer::prepared_at | fn prepared_at(&self) -> f64
@@ -1592,10 +1598,12 @@ das_render::Renderer::shape_elsewhere | fn shape_elsewhere(&mut self)
 das_render::Renderer::shared_id | fn shared_id(&mut self) -> Option<u64>
 das_render::Renderer::skip_hidden | fn skip_hidden(&mut self, skips: bool)
 das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshaped>
+das_render::Renderer::takes_full_skin | fn takes_full_skin(&self, material: (SkinNumber, bool)) -> bool
 das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
 das_render::Renderer::triangles | fn triangles(&self) -> u64
 das_render::Renderer::use_full_detail | fn use_full_detail(&mut self)
 das_render::Renderer::use_quick_detail | fn use_quick_detail(&mut self)
+das_render::Renderer::wanted_skins | fn wanted_skins(&self) -> Vec<((SkinNumber, bool), usize)>
 das_render::Renderer::wear | fn wear(&mut self, look: Option<crate::Look>)
 das_render::Renderer::with_detail | fn with_detail(gpu: Gpu, format: wgpu::TextureFormat, width: u32, height: u32, detail: Detail) -> Self
 das_render::Rough | struct Rough { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub color: Vec3 }
@@ -1612,6 +1620,7 @@ das_render::Shape::of | fn of(mesh: &Packed) -> Self
 das_render::Shape::to_words | fn to_words(&self) -> Vec<u32>
 das_render::Shape::view | fn view(&self, device: &Device, label: &str) -> TextureView
 das_render::Shows | enum Shows { Picture, Heat, Lamps, Bounced, Mirrored, Air }
+das_render::SkinCount | struct SkinCount { pub worn: usize, pub full: usize, pub room: usize, pub soft: usize }
 das_render::Sky | struct Sky { pub sun: Vec3, pub sun_color: Vec3, pub sun_strength: f32, pub up: Vec3, pub above: Vec3, pub horizon: Vec3, pub ground: Vec3, pub strength: f32, pub stars: f32, pub turn: Quat, pub globe: Option<Globe> }
 das_render::SpeckKind | struct SpeckKind { pub name: String, pub burst: f32, pub stream: f32, pub lives: [f32; 2], pub speed: [f32; 2], pub spread: f32, pub from: f32, pub falls: f32, pub slows: f32, pub wind: f32, pub swirls: f32, pub bounces: Option<f32>, pub shape: SpeckShape, pub size: [f32; 2], pub grows: f32, pub trail: f32, pub color: [Vec3; 2], pub glow: [f32; 2], pub hides: f32 }
 das_render::SpeckKind::read | fn read(text: &str) -> Result<Vec<Arc<Self>>, String>

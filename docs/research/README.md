@@ -19,6 +19,7 @@ If a choice has no strong outside evidence, name the smallest experiment that wo
 | [engine-landscape.md](engine-landscape.md) | What do competing engines contain, why do new ones fail, and which libraries should we allow? |
 | [browser-platform.md](browser-platform.md) | What shape should the browser client take, and how do games load quickly? |
 | [rendering.md](rendering.md) | What can WebGPU do, and which renderer should we build? |
+| [texture-streaming.md](texture-streaming.md) | How can a game have thousands of skins? |
 | [networking.md](networking.md) | How do we keep many players in step, up to 1,000? |
 | [simulation-systems.md](simulation-systems.md) | How do we build entities, physics, animation, creatures, sound and rules? |
 | [agent-tooling.md](agent-tooling.md) | How should agents work with an engine? |

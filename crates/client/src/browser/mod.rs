@@ -678,7 +678,7 @@ impl<V: View> Player<V> {
                 let hidden = !self.curtain.is_open();
                 let mut allowance = Allowance::after_picture(start * 1000.0, now() * 1000.0, period, hidden);
                 self.helpers.deliver(&mut screen.renderer, &mut self.view, &mut allowance);
-                packs::take_some(&self.packs, &mut screen.renderer, &mut allowance);
+                let sharper = packs::take_some(&self.packs, &mut screen.renderer, &mut allowance);
                 self.helpers.take_unshaped(&mut screen.renderer);
                 let queue = &screen.renderer.gpu().queue;
                 queue.present(picture);
@@ -690,7 +690,7 @@ impl<V: View> Player<V> {
                     loading("Bringing in the details", 0.92);
                 }
                 let there = |pack: &das_render::Pack| pack.is_whole() && !pack.has_waiting();
-                let whole = self.best && self.helpers.is_idle() && self.packs.iter().all(there);
+                let whole = self.best && self.helpers.is_idle() && self.packs.iter().all(there) && !sharper;
                 if self.curtain.after_picture(now(), whole) {
                     tell_page(&Array::of3(&VALUES.into(), &"loading".into(), &"done".into()));
                 }
@@ -807,9 +807,14 @@ impl<V: View> Player<V> {
         let slowest = PARTS.iter().zip(self.slowest.1);
         let slowest: Vec<_> = slowest.map(|(name, took)| format!("{name} {:.1}", took * 1000.0)).collect();
         let slowest = slowest.join(", ");
+        let skins = self.screen.as_ref().map(|screen| screen.renderer.count_skins()).unwrap_or_default();
+        let skins = format!(
+            "{} skins, {} of {} pictures in full, {} softer than they should be",
+            skins.worn, skins.full, skins.room, skins.soft
+        );
         self.slowest = Default::default();
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width{}\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, {} by more than 5 cm, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\n{skins}\npictures worked out at {:.0}% of their full width{}\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, {} by more than 5 cm, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,

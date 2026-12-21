@@ -4,7 +4,7 @@
 fn ray_skin(skin: i32, uv: vec2f) -> vec4f {
     let finest = skins_ready[skin].y;
     if (finest >= 8.5) { return vec4f(-1.0); }
-    return textureSampleLevel(skins, again, uv, i32(skins_ready[skin].x), max(finest, 2.0));
+    return skin_color_at(skins_ready[skin].x, uv, max(finest, 2.0));
 }
 
 fn ray_pattern(of_: i32, facing: vec3f, inside: vec3f) -> vec3f {

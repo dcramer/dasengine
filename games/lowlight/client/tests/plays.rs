@@ -586,7 +586,7 @@ fn all_models_fit_on_the_card_together() {
     }
     println!("{told}{} skins in {} pictures", all.0, all.1);
     assert!(
-        all.0 <= das_render::SkinNumber::MOST && all.1 <= 384,
+        all.0 <= das_render::SkinNumber::MOST && all.1 <= 2048,
         "{} skins in {} pictures are too many:\n{told}",
         all.0,
         all.1

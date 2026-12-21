@@ -305,14 +305,14 @@ struct Fixed {
     sides: wgpu::Buffer,
     thin: TextureView,
     spread: TextureView,
-    dome: TextureView,
+    /// The sky, and its clouds.
+    domes: TextureView,
     far_air: TextureView,
     sky_view: BindGroup,
     sky_groups: [BindGroup; 5],
     again: wgpu::Sampler,
     cloud_noise: TextureView,
     cloud_map: TextureView,
-    cloud_dome: TextureView,
     make_noise: BindGroup,
     cloud_groups: [BindGroup; 2],
 }
@@ -406,6 +406,8 @@ pub struct Renderer {
     /// Worn over the look of every scene.
     look: Option<crate::Look>,
     triangles: u64,
+    /// From where it was last found out how fine skins should be, and how many pictures ago.
+    looked_from: Option<(DVec3, u32)>,
     /// Pictures so far, and pictures since the last cut.
     picture: u32,
     since_cut: u32,
@@ -476,11 +478,10 @@ impl Layouts {
                     (5, Uniform),
                     (6, Picture),
                     (7, Picture),
-                    (8, Picture),
+                    (8, PictureStack),
                     (9, Slot::Volume),
                     (10, Smooth),
                     (11, Picture),
-                    (12, Picture),
                     (13, Smooth),
                 ],
             ),
@@ -1223,14 +1224,17 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
     let pixels = if gpu.slow { 256 } else { 1024_u32 };
     let mips = pixels.ilog2() + 1;
     let count = material::COUNT;
-    let size = [pixels, pixels, count];
+    // Colours first, and then forms, in one stack: a shader may only read 16.
+    let size = [pixels, pixels, count * 2];
     let shape = Shape { size, format, mips, volume: false, stored: true, filled: false };
-    let stacks = [shape.make(device, "tints"), shape.make(device, "forms")];
-    let level = |stack: &wgpu::Texture, mip| {
+    let stack = shape.make(device, "surfaces");
+    let level = |forms: bool, mip| {
         stack.create_view(&wgpu::TextureViewDescriptor {
             base_mip_level: mip,
             mip_level_count: Some(1),
             dimension: Some(wgpu::TextureViewDimension::D2Array),
+            base_array_layer: if forms { count } else { 0 },
+            array_layer_count: Some(count),
             ..Default::default()
         })
     };
@@ -1242,7 +1246,7 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
         for which in 0..count {
             let job = kit::buffer(device, "job", 16, BufferUsages::UNIFORM);
             gpu.queue.write_buffer(&job, 0, kit::bytes(&[which, pixels, 0, 0]));
-            let views = [level(&stacks[0], 0), level(&stacks[1], 0)];
+            let views = [level(false, 0), level(true, 0)];
             pass.set_pipeline(&make);
             let shared = [(2, job.as_entire_binding()), (4, heights.as_entire_binding())];
             let things = [&[(0, seen(&views[0]))], &shared[..]].concat();
@@ -1254,8 +1258,8 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
             pass.dispatch_workgroups(pixels.div_ceil(8), pixels.div_ceil(8), 1);
             pass.set_pipeline(&halve);
             for mip in 1..mips {
-                for stack in &stacks {
-                    let (to, from) = (level(stack, mip), level(stack, mip - 1));
+                for forms in [false, true] {
+                    let (to, from) = (level(forms, mip), level(forms, mip - 1));
                     let things = [(0, seen(&to)), (2, job.as_entire_binding()), (3, seen(&from))];
                     pass.set_bind_group(0, &group(device, &for_halve, &things), &[]);
                     let groups = (pixels >> mip).div_ceil(8).max(1);
@@ -1278,7 +1282,7 @@ fn make_materials(gpu: &Gpu) -> Surfaces {
     let size = (layers::MOST * 6 * 16) as u64;
     let layers = kit::buffer(device, "materials in layers", size, BufferUsages::UNIFORM);
     write_layers(gpu, &layers, &layers::Materials::default());
-    Surfaces { stacks: stacks.map(|stack| stack.create_view(&Default::default())), again, layers }
+    Surfaces { stack: stack.create_view(&Default::default()), again, layers }
 }
 
 impl Fixed {
@@ -1367,7 +1371,18 @@ impl Fixed {
         let map = |label, [wide, tall]: [u32; 2]| {
             Shape { stored: true, ..Shape::flat(wide, tall, LIGHT) }.view(device, label)
         };
-        let (thin, spread, dome) = (map("thin", THIN), map("spread", SPREAD), map("dome", DOME));
+        let (thin, spread) = (map("thin", THIN), map("spread", SPREAD));
+        // The sky and its clouds share one, because a shader may only read 16. The clouds have fewer rows.
+        let size = [DOME[0], DOME[1], 2];
+        let domes = Shape { size, stored: true, ..Shape::flat(1, 1, LIGHT) }.make(device, "domes");
+        let [dome, cloud_dome] = [0, 1].map(|layer| {
+            domes.create_view(&wgpu::TextureViewDescriptor {
+                dimension: Some(wgpu::TextureViewDimension::D2),
+                base_array_layer: layer,
+                array_layer_count: Some(1),
+                ..Default::default()
+            })
+        });
         // A map cannot be read while it is written. The first two steps only ask for the size of their own.
         let nothing = map("nothing", [1, 1]);
         let far_air = Shape { size: FAR_AIR, volume: true, stored: true, ..Shape::flat(1, 1, LIGHT) }
@@ -1388,7 +1403,7 @@ impl Fixed {
             ..Shape::flat(1, 1, wgpu::TextureFormat::Rgba8Unorm)
         };
         let cloud_noise = noise.view(device, "cloud noise");
-        let (cloud_map, cloud_dome) = (map("cloud map", CLOUD_MAP), map("cloud dome", CLOUD_DOME));
+        let cloud_map = map("cloud map", CLOUD_MAP);
         let cloud_groups = [&cloud_map, &cloud_dome].map(|out| {
             let things = [
                 (0, seen(&cloud_noise)),
@@ -1430,13 +1445,12 @@ impl Fixed {
             sides,
             thin,
             spread,
-            dome,
+            domes: domes.create_view(&Default::default()),
             far_air,
             sky_groups,
             again,
             cloud_noise,
             cloud_map,
-            cloud_dome,
             make_noise,
             cloud_groups,
             eye: make("eye", 16, storage),
@@ -1811,6 +1825,7 @@ impl Renderer {
             has_noise: false,
             look: None,
             triangles: 0,
+            looked_from: None,
             picture: 0,
             since_cut: 0,
             shared: None,
@@ -1922,8 +1937,74 @@ impl Renderer {
     }
 
     /// One size of a skin, or of its holes and glow if the second is true, has arrived. They come from small to large, and what is there is shown.
+    ///
+    /// The small sizes always find room. The three finest do only while [`takes_full_skin`](Self::takes_full_skin).
     pub fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &das_asset::Size) {
-        self.fixed.skins.fill(&self.gpu, material, number, size);
+        let fixed = &mut self.fixed;
+        if fixed.skins.fill(&self.gpu, material, number, size) {
+            fixed.materials = fixed.skins.group(&self.gpu, &self.layouts.materials, &fixed.surfaces);
+        }
+    }
+
+    /// Whether there is room for the finest sizes of a skin, or one that is needed less can make some.
+    pub fn takes_full_skin(&self, material: (SkinNumber, bool)) -> bool {
+        self.fixed.skins.takes_full(material)
+    }
+
+    /// Skins that should be finer than they are, or their holes and glow if the second is true. The most urgent come first.
+    /// With each comes the finest size that is there. [`Pack::sharpen`](crate::Pack::sharpen) brings more.
+    pub fn wanted_skins(&self) -> Vec<((SkinNumber, bool), usize)> {
+        self.fixed.skins.wanted()
+    }
+
+    /// The file of a skin has nothing finer than what is there.
+    pub fn has_all_of_skin(&mut self, material: (SkinNumber, bool)) {
+        self.fixed.skins.has_all(material);
+    }
+
+    /// At most so many pictures of skins are there in full, for a card with little memory: each takes 2.8 MB. Only before the
+    /// first skin.
+    pub fn keep_full_skins(&mut self, pictures: u32) {
+        self.fixed.skins.keep_at_most(pictures);
+    }
+
+    pub fn count_skins(&self) -> crate::SkinCount {
+        self.fixed.skins.how_many()
+    }
+
+    /// Finds out how fine each skin should be, for all that is around, also behind the eye and behind walls: whoever turns
+    /// around or walks through a door should not have to wait. So it looks a moment ahead of who moves as well.
+    fn need_skins(&mut self, scene: &Scene, pixels_at_one_metre: f32) {
+        const EVERY: u32 = 8;
+        const NEAREST: f32 = 0.3;
+        self.fixed.skins.clear_up(&self.gpu);
+        if let Some((_, ago)) = self.looked_from.as_mut().filter(|(_, ago)| *ago + 1 < EVERY) {
+            *ago += 1;
+            return;
+        }
+        let went = self.looked_from.map_or(0.0, |(before, _)| before.distance(scene.eye.at) as f32);
+        // Whoever goes faster than this was taken somewhere.
+        let ahead = if went < 5.0 { went * 5.0 } else { 0.0 };
+        self.looked_from = Some((scene.eye.at, 0));
+        let skins = &mut self.fixed.skins;
+        skins.forget_needs();
+        for body in &scene.bodies {
+            let Some(mesh) = find(&self.models, &self.made, body.mesh) else { continue };
+            if mesh.worn.is_empty() {
+                continue;
+            }
+            let large = body.scale.x.max(body.scale.y).max(body.scale.z).max(1e-6);
+            let far = (body.at.length() - mesh.reach * large - ahead).max(NEAREST);
+            skins.need(&mesh.worn, pixels_at_one_metre * large / far);
+        }
+        for copies in &scene.copies {
+            for (kind, far) in copies::nearest(copies, ahead, NEAREST) {
+                let there = |(mesh, _): &(MeshId, f32)| find(&self.models, &self.made, *mesh);
+                if let Some(mesh) = kind.levels.iter().find_map(there) {
+                    skins.need(&mesh.worn, pixels_at_one_metre / far);
+                }
+            }
+        }
     }
 
     fn take_meshes(&mut self, scene: &Scene) {
@@ -2154,6 +2235,8 @@ impl Renderer {
         let (width, height) = inner(self.size, self.scale);
         let tall = sin(scene.eye.field_of_view / 2.0) / cos(scene.eye.field_of_view / 2.0);
         let wide = tall * width as f32 / height as f32;
+
+        self.need_skins(scene, height as f32 / (tall * 2.0));
 
         // Which things each step draws, in one long list.
         let mut which: Vec<[u32; 2]> = Vec::new();
@@ -3364,11 +3447,10 @@ fn scene_group(device: &wgpu::Device, on: &Layouts, fixed: &Fixed, buffers: [&Gr
         (5, fixed.sides.as_entire_binding()),
         (6, seen(&fixed.thin)),
         (7, seen(&fixed.spread)),
-        (8, seen(&fixed.dome)),
+        (8, seen(&fixed.domes)),
         (9, seen(&fixed.far_air)),
         (10, wgpu::BindingResource::Sampler(&fixed.smooth)),
         (11, seen(&fixed.cloud_map)),
-        (12, seen(&fixed.cloud_dome)),
         (13, wgpu::BindingResource::Sampler(&fixed.again)),
     ];
     group(device, &on.scene, &things)

@@ -125,6 +125,13 @@ with asset("skitter", triangles=22000):
 # The two front legs again, finer, for the one who is it.
 with asset("skitter-own", triangles=9000):
     with bone("front1.r"):
-        thigh = limb((0.11, 0.41, -0.17), (0.20, 0.47, -0.23), 0.046, 0.040, stuff=SKIN)
-        both(rough_up(thigh, 0.004, 0.030, seed=2))
+        # It comes from behind and below the eye, so that nobody looks at the end of it.
+        hip, out = Vector((0.115, 0.250, 0.060)), Vector((0.19, 0.462, -0.222))
+        up = Vector((0, 1, 0))
+        thigh = segment(hip, out, [(0, 0.052), (0.35, 0.060), (0.75, 0.054), (1, 0.040)], up, keel=0.3, along=30, stuff=LEG)
+        both(rough_up(thigh, 0.0018, 0.014, seed=2))
+        for i, part in enumerate((0.42, 0.60, 0.78)):
+            both(carapace((0.112 - i * 0.010, 0.050, 0.105), at=hip.lerp(out, part) + up * 0.020, turn=(38, 160, 0), ribs=4, lip=0.22, stuff=PLATE))
+        for part in thorns(hip.lerp(out, 0.40) + up * 0.055, hip.lerp(out, 0.98) + up * 0.045, up, 6, 0.036, seed=4, stuff=CLAW):
+            both(part)
     legs(("front",))

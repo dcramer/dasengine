@@ -1,6 +1,6 @@
 //! Imported models on their way in: from the first bytes of a file until all of it is there.
 
-use crate::{CopyKind, MeshId, Renderer, RoughPart, SkinNumber, rays::ENOUGH};
+use crate::{CopyKind, MeshId, Renderer, RoughPart, SkinNumber, rays::ENOUGH, skins::SMALL};
 use das_asset::{
     Arriving, Bone, Contents, FIRST_SKIN, Of, Outline, POINT_BYTES, Packed, Part, SIZES, Sealed, Size, Take,
     blocks, extra,
@@ -31,6 +31,10 @@ struct Inside {
     /// What nobody has asked for yet, for every shape and every skin.
     shapes_held: Vec<Vec<Sealed>>,
     skins_held: Vec<Vec<Sealed>>,
+    /// The finest sizes of every skin that is worn. They stay here, because the card has them only while they are needed.
+    fine: Vec<Vec<(usize, Sealed)>>,
+    /// Which of its skins has a material.
+    worn_as: BTreeMap<(SkinNumber, bool), usize>,
     /// Shapes that found no room.
     left_out: BTreeSet<usize>,
     /// For every shape, its levels from fine to coarse that are there.
@@ -68,6 +72,12 @@ pub trait Card {
     fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>;
     /// One size of a skin, or of its holes and glow if the second is true.
     fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size);
+    /// Whether there is room for the finest sizes of a skin. Those that find none now can come later: see [`Pack::sharpen`].
+    fn takes_full_skin(&self, _material: (SkinNumber, bool)) -> bool {
+        true
+    }
+    /// There is nothing finer of this skin than what the card has.
+    fn has_all_of_skin(&mut self, _material: (SkinNumber, bool)) {}
     fn add_packed(&mut self, mesh: &Packed) -> MeshId;
     /// Mirrors show the second in place of the first, which has more triangles than a ray should look at.
     fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId) {}
@@ -80,6 +90,14 @@ impl Card for Renderer {
 
     fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &Size) {
         Self::fill_skin(self, material, number, size);
+    }
+
+    fn takes_full_skin(&self, material: (SkinNumber, bool)) -> bool {
+        Self::takes_full_skin(self, material)
+    }
+
+    fn has_all_of_skin(&mut self, material: (SkinNumber, bool)) {
+        Self::has_all_of_skin(self, material);
     }
 
     fn add_packed(&mut self, mesh: &Packed) -> MeshId {
@@ -220,6 +238,7 @@ impl Inside {
             })?;
             for number in skin..skin + count {
                 self.materials[number] = Some((material, number > skin));
+                self.worn_as.insert((material, number > skin), number);
                 self.waiting.extend(std::mem::take(&mut self.skins_held[number]));
             }
         }
@@ -285,6 +304,7 @@ impl Pack {
             Part::Contents(contents) => {
                 inside.materials = vec![None; contents.skins.len()];
                 inside.skins_held = contents.skins.iter().map(|_| Vec::new()).collect();
+                inside.fine = contents.skins.iter().map(|_| Vec::new()).collect();
                 inside.shapes_held = contents.shapes.iter().map(|_| Vec::new()).collect();
                 inside.levels = contents.shapes.iter().map(|shape| vec![None; shape.errors.len()]).collect();
                 inside.few = contents.shapes.iter().map(|shape| vec![false; shape.errors.len()]).collect();
@@ -297,11 +317,18 @@ impl Pack {
             Part::Take { shape, take } => Rc::make_mut(&mut inside.moving[shape]).takes.push(take),
             Part::Skin { skin, sizes } => {
                 let Some(material) = inside.materials[skin] else { return Ok(true) };
+                let finest = sizes.iter().map(|(number, _)| *number).min().unwrap_or(SIZES);
+                let takes = finest >= SMALL || card.takes_full_skin(material);
                 for (number, size) in sizes {
                     if number + 1 == SIZES {
                         inside.means[skin] = mean(&size);
                     }
-                    card.fill_skin(material, number, &size);
+                    if number >= SMALL || takes {
+                        card.fill_skin(material, number, &size);
+                    }
+                }
+                if finest < SMALL {
+                    inside.fine[skin].push((finest, part));
                 }
             }
             Part::Level { shape, level, mut mesh } => {
@@ -325,6 +352,34 @@ impl Pack {
                     levels[..few].iter().flatten().for_each(|fine| card.mirror_as(*fine, coarse));
                 }
             }
+        }
+        Ok(true)
+    }
+
+    /// Brings the next finer size of a skin that is one of [`Renderer::wanted_skins`]. `there` is the finest that the card has.
+    /// Returns whether it did. Nothing happens if the skin is from another file, or has not arrived so far.
+    pub fn sharpen(
+        &self,
+        card: &mut impl Card,
+        material: (SkinNumber, bool),
+        there: usize,
+    ) -> Result<bool, String> {
+        let inside = &*self.0.borrow();
+        let Some(skin) = inside.worn_as.get(&material) else { return Ok(false) };
+        let finer = inside.fine[*skin].iter().filter(|(finest, _)| *finest < there);
+        let Some((_, part)) = finer.max_by_key(|(finest, _)| *finest) else {
+            if inside.arriving.is_whole() && inside.waiting.is_empty() {
+                card.has_all_of_skin(material);
+            }
+            return Ok(false);
+        };
+        if !card.takes_full_skin(material) {
+            return Ok(false);
+        }
+        let Part::Skin { mut sizes, .. } = part.open()? else { return Ok(false) };
+        sizes.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+        for (number, size) in sizes.iter().filter(|(number, _)| *number < there) {
+            card.fill_skin(material, *number, size);
         }
         Ok(true)
     }

@@ -508,6 +508,10 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
     }
     fs::write(here.join("drive.ps1"), include_str!("drive.ps1")).map_err(|error| error.to_string())?;
     let steps = if steps.is_empty() { "shot page" } else { steps };
+    for script in steps.split(';').filter_map(|step| step.trim().strip_prefix("script ")).map(str::trim) {
+        let name = Path::new(script).file_name().ok_or("script needs the path of a file")?;
+        fs::copy(script, here.join(name)).map_err(|error| format!("script {script}: {error}"))?;
+    }
     let output = Command::new(POWERSHELL)
         .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(format!("{folder}\\drive.ps1"))
@@ -554,6 +558,11 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
         join.extend((0..count).map(|i| here.join(format!("{film}.{i}.png")).display().to_string()));
         println!("film {film}, taken at {times} ms:");
         hear(root, &join)?;
+    }
+    for film in said.lines().filter_map(|line| line.strip_prefix("recorded ")).map(str::trim) {
+        let to = reports.join(format!("{name}-{film}"));
+        fs::copy(here.join(film), &to).map_err(|error| error.to_string())?;
+        println!("{}", to.display());
     }
     let mut heard = Vec::new();
     for sound in said.lines().filter_map(|line| line.strip_prefix("heard ")) {
@@ -696,8 +705,9 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
             "--window-size=1600,900",
             // Someone may be sitting at this computer.
             "--mute-audio",
-            // For drive.ps1.
+            // For drive.ps1. It may record this page without anybody there to allow it.
             "--remote-debugging-port=0",
+            "--auto-accept-this-tab-capture",
             // Otherwise the card's times are rounded to a tenth of a millisecond.
             "--disable-dawn-features=timestamp_quantization",
             &format!("--user-data-dir={folder}"),

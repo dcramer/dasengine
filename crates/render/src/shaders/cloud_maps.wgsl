@@ -51,7 +51,7 @@ fn find_shadows(@builtin(global_invocation_id) id: vec3u) {
 // The clouds of the whole sky around the eye, coarsely.
 @compute @workgroup_size(8, 8)
 fn find_cloud_dome(@builtin(global_invocation_id) id: vec3u) {
-    let size = textureDimensions(out);
+    let size = vec2u(textureDimensions(out).x, u32(CLOUD_ROWS));
     if (any(id.xy >= size)) { return; }
     let up = eye_up();
     let low = horizon_low(view.air_eye.x);

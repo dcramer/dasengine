@@ -325,12 +325,35 @@ fn wipe(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 }
 
 // Colours and forms of surfaces, made when the game starts. See materials.wgsl.
-@group(1) @binding(0) var tints: texture_2d_array<f32>;
-@group(1) @binding(1) var forms: texture_2d_array<f32>;
+@group(1) @binding(0) var tints: texture_2d_array<f32>;     // all colours, and after them all forms
 @group(1) @binding(2) var again: sampler;
 @group(1) @binding(3) var skins: texture_2d_array<f32>;     // a: roughness up to a half, and the same for metal above it
 @group(1) @binding(4) var slopes: texture_2d_array<f32>;
-@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 444>;  // of each its layer and the finest size that has arrived, and the same for its holes and glow
+@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 4028>;  // of each its layer and the finest size to show, and the same for its holes and glow. A layer below 0 is a small one
+
+@group(1) @binding(7) var small_skins: texture_2d_array<f32>;  // the same as skins, but only from SMALL on
+@group(1) @binding(8) var small_slopes: texture_2d_array<f32>;
+
+// The form of a surface: its slope, how rough and how high it is.
+fn form_at(uv: vec2f, layer: i32, dx: vec2f, dy: vec2f) -> vec4f {
+    return textureSampleGrad(tints, again, uv, layer + i32(textureNumLayers(tints)) / 2, dx, dy);
+}
+
+// The widest size of a skin, and the first one that is always there.
+const SKIN_WIDE = 1024.0;
+const SMALL = 3.0;
+
+fn small_layer(layer: f32) -> i32 { return i32(-0.5 - layer); }
+
+fn skin_color(layer: f32, uv: vec2f, ux: vec2f, uy: vec2f) -> vec4f {
+    if (layer < 0.0) { return textureSampleGrad(small_skins, again, uv, small_layer(layer), ux, uy); }
+    return textureSampleGrad(skins, again, uv, i32(layer), ux, uy);
+}
+
+fn skin_color_at(layer: f32, uv: vec2f, size: f32) -> vec4f {
+    if (layer < 0.0) { return textureSampleLevel(small_skins, again, uv, small_layer(layer), max(size - SMALL, 0.0)); }
+    return textureSampleLevel(skins, again, uv, i32(layer), size);
+}
 
 // What age and weather do to a pattern. Written by write_layers in renderer.rs.
 struct Layered {
@@ -376,21 +399,21 @@ fn from_sides(q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, layer: i32, by: vec2
     var out = Sides(vec4f(0.0), vec4f(0.0), vec3f(0.0));
     if (share.x > 0.0) {
         out.tint += textureSampleGrad(tints, again, swung(q.zy, by), layer, swung(dx.zy, by), swung(dy.zy, by)) * share.x;
-        let f = textureSampleGrad(forms, again, swung(q.zy, by), layer, swung(dx.zy, by), swung(dy.zy, by));
+        let f = form_at(swung(q.zy, by), layer, swung(dx.zy, by), swung(dy.zy, by));
         out.form += f * share.x;
         let lean = swung(f.xy - 0.5, back);
         out.tilt += vec3f(0.0, lean.y, lean.x) * share.x;
     }
     if (share.y > 0.0) {
         out.tint += textureSampleGrad(tints, again, swung(q.xz, by), layer, swung(dx.xz, by), swung(dy.xz, by)) * share.y;
-        let f = textureSampleGrad(forms, again, swung(q.xz, by), layer, swung(dx.xz, by), swung(dy.xz, by));
+        let f = form_at(swung(q.xz, by), layer, swung(dx.xz, by), swung(dy.xz, by));
         out.form += f * share.y;
         let lean = swung(f.xy - 0.5, back);
         out.tilt += vec3f(lean.x, 0.0, lean.y) * share.y;
     }
     if (share.z > 0.0) {
         out.tint += textureSampleGrad(tints, again, swung(q.xy, by), layer, swung(dx.xy, by), swung(dy.xy, by)) * share.z;
-        let f = textureSampleGrad(forms, again, swung(q.xy, by), layer, swung(dx.xy, by), swung(dy.xy, by));
+        let f = form_at(swung(q.xy, by), layer, swung(dx.xy, by), swung(dy.xy, by));
         out.form += f * share.z;
         let lean = swung(f.xy - 0.5, back);
         out.tilt += vec3f(lean.x, lean.y, 0.0) * share.z;
@@ -533,15 +556,19 @@ fn finer(skin: Surface, p: Point, n: vec3f, reach: f32, pixel: f32) -> Surface {
 // change across the screen, after Mikkelsen, "Bump mapping unparametrized surfaces on the GPU", 2010.
 fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) -> Surface {
     let ready = skins_ready[i32(p.stuff.w + 0.5) - SKIN];
-    let layer = i32(ready.x);
     let finest = ready.y;
     let uv = p.mix.xy;
     if (finest > 8.5) { return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0); }
     var reach = mat2x2f(ux, uy);
     // Finer than what is there would show nothing.
-    if (finest > 0.0) { reach = no_finer(ux, uy, exp2(finest) * 1.02 / f32(textureDimensions(skins).x)); }
-    let color = textureSampleGrad(skins, again, uv, layer, reach[0], reach[1]);
-    let lean = textureSampleGrad(slopes, again, uv, layer, reach[0], reach[1]).xy;
+    if (finest > 0.0) { reach = no_finer(ux, uy, exp2(finest) * 1.02 / SKIN_WIDE); }
+    let color = skin_color(ready.x, uv, reach[0], reach[1]);
+    var lean: vec2f;
+    if (ready.x < 0.0) {
+        lean = textureSampleGrad(small_slopes, again, uv, small_layer(ready.x), reach[0], reach[1]).xy;
+    } else {
+        lean = textureSampleGrad(slopes, again, uv, i32(ready.x), reach[0], reach[1]).xy;
+    }
     let is_metal = color.a > 0.5;
     let rough = select(color.a, color.a - 128.0 / 255.0, is_metal) * 255.0 / 127.0;
     var out = Surface(color.rgb, n, clamp(p.stuff.x * rough, 0.05, 1.0), select(0.0, p.stuff.y, is_metal), 1.0, 0.0);
@@ -580,13 +607,13 @@ fn surface(p: Point, n: vec3f) -> Surface {
     if (on_skin) {
         skin = skin_surface(p, n, ux, uy, ax, ay);
         if (p.mix.w > -0.5) {
-            let wide = f32(textureDimensions(skins).x);
+            let wide = SKIN_WIDE;
             skin = finer(skin, p, n, max(length(ux), length(uy)) * wide, max(length(ax), length(ay)));
         }
         // Where one pixel is as large as the pattern's stones, it would show nothing.
         if (fract(0.1 - p.mix.w) > 0.2) {
             // Sizes that were left out, or have not arrived, are no points.
-            let points = f32(textureDimensions(skins).x) / exp2(skins_ready[layer - SKIN].y);
+            let points = SKIN_WIDE / exp2(skins_ready[layer - SKIN].y);
             soft = 1.0 - smoothstep(0.4, 1.0, max(length(ux), length(uy)) * points);
         }
         if (p.mix.w > -0.5 || max(length(dx), length(dy)) > 0.12 || soft <= 0.0) { return skin; }
@@ -709,7 +736,7 @@ fn with_layers(p: Point, n: vec3f, base: Surface, q: vec3f, dx: vec3f, dy: vec3f
             let x = select(select(dx.xy, dx.xz, share.y > 0.5), dx.zy, share.x > 0.5);
             let y = select(select(dy.xy, dy.xz, share.y > 0.5), dy.zy, share.x > 0.5);
             let over = textureSampleGrad(tints, again, side, layer_of(i32(what.top.w)), x, y);
-            let form = textureSampleGrad(forms, again, side, layer_of(i32(what.top.w)), x, y);
+            let form = form_at(side, layer_of(i32(what.top.w)), x, y);
             let across = normalize(cross(n, view.sky_up.xyz + vec3f(0.013, 0.0, 0.017)));
             let bent = normalize(n - (across * (form.x - 0.5) + cross(n, across) * (form.y - 0.5)) * 1.4);
             out.tint = mix(out.tint, what.top.rgb * over.rgb * 2.0 / own, lies);
@@ -733,19 +760,19 @@ fn patterned(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f, share: vec3f, n
     var tilt = vec3f(0.0);
     if (share.x > 0.02) {
         tint += textureSampleGrad(tints, again, q.zy, layer - 1, dx.zy, dy.zy) * share.x;
-        let f = textureSampleGrad(forms, again, q.zy, layer - 1, dx.zy, dy.zy);
+        let f = form_at(q.zy, layer - 1, dx.zy, dy.zy);
         form += f * share.x;
         tilt += vec3f(0.0, f.y - 0.5, f.x - 0.5) * share.x;
     }
     if (share.y > 0.02) {
         tint += textureSampleGrad(tints, again, q.xz, layer - 1, dx.xz, dy.xz) * share.y;
-        let f = textureSampleGrad(forms, again, q.xz, layer - 1, dx.xz, dy.xz);
+        let f = form_at(q.xz, layer - 1, dx.xz, dy.xz);
         form += f * share.y;
         tilt += vec3f(f.x - 0.5, 0.0, f.y - 0.5) * share.y;
     }
     if (share.z > 0.02) {
         tint += textureSampleGrad(tints, again, q.xy, layer - 1, dx.xy, dy.xy) * share.z;
-        let f = textureSampleGrad(forms, again, q.xy, layer - 1, dx.xy, dy.xy);
+        let f = form_at(q.xy, layer - 1, dx.xy, dy.xy);
         form += f * share.z;
         tilt += vec3f(f.x - 0.5, f.y - 0.5, 0.0) * share.z;
     }
@@ -799,13 +826,12 @@ fn first(p: Point) -> First {
 fn more_of(where_: vec3f, material: f32, ux: vec2f, uy: vec2f) -> vec4f {
     if (where_.z < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
     let ready = skins_ready[i32(material + 0.5) - SKIN];
-    let layer = i32(ready.z);
     let finest = ready.w;
-    if (finest <= 0.0) { return textureSampleGrad(skins, again, where_.xy, layer, ux, uy); }
+    if (finest <= 0.0) { return skin_color(ready.z, where_.xy, ux, uy); }
     if (finest > 8.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-    let wide = f32(textureDimensions(skins).x);
+    let wide = SKIN_WIDE;
     let level = max(0.5 * log2(max(max(dot(ux, ux), dot(uy, uy)) * wide * wide, 1e-8)), finest);
-    return textureSampleLevel(skins, again, where_.xy, layer, level);
+    return skin_color_at(ready.z, where_.xy, level);
 }
 
 // Whether another mesh is there at this pixel, while one takes the place of the other. Both use the same grain, so together

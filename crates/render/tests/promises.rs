@@ -1205,6 +1205,70 @@ fn front_light(bodies: Vec<Body>, sun: Vec3) -> Scene {
     scene
 }
 
+/// The card has room for two of five skins in full. Those that are near get it, and the others stay what they are.
+#[test]
+fn the_skins_of_what_is_near_are_sharp_and_all_others_are_there() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 320, 180);
+    renderer.keep_full_skins(2);
+    let colors = [[220, 20, 20], [20, 200, 20], [20, 20, 220], [200, 200, 20], [200, 20, 200]];
+    let packs = colors.map(|[r, g, b]| {
+        // Every second line is dark. From close by that is only seen in the largest size.
+        let pixels = (0..1024 * 1024).map(|i| if i / 2 % 2 == 0 { [r, g, b, 255] } else { [0, 0, 0, 255] });
+        let color = skins::Picture { width: 1024, height: 1024, pixels: pixels.collect() };
+        let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+        let pictures = skins::Pictures { color: Some(&color), rough: Some(&rough), ..Default::default() };
+        load(&mut renderer, &worn_wall(&pictures, UPRIGHT))
+    });
+    // Whatever stands before the eye has to be sharp a moment later.
+    for near in [3, 0] {
+        let mut scene = front_light(Vec::new(), Vec3::new(0.2, 0.3, 1.0));
+        for (i, pack) in packs.iter().enumerate() {
+            let at = if i == near {
+                Vec3::new(0.0, 0.0, -0.25)
+            } else {
+                Vec3::new(i as f32 * 2.4 - 4.8, 3.0, -14.0)
+            };
+            // Only what is near is as large as a wall. It covers the middle of the picture.
+            scene.bodies.push(Body { id: 10 + i as u64, at, ..wall_at(pack, 0.0) });
+        }
+        for _ in 0..32 {
+            renderer.draw_picture(&scene, 1).unwrap();
+            for (skin, there) in renderer.wanted_skins() {
+                for pack in &packs {
+                    pack.sharpen(&mut renderer, skin, there).unwrap();
+                }
+            }
+        }
+        let count = renderer.count_skins();
+        assert_eq!((count.worn, count.room), (5, 2));
+        assert!(count.full <= 2, "{count:?}");
+        let picture = renderer.draw_picture(&scene, 12).unwrap();
+        let line: Vec<u32> =
+            (100..220).map(|x| picture.pixel(x, 90)[..3].iter().map(|v| u32::from(*v)).sum()).collect();
+        let (low, high) = (*line.iter().min().unwrap(), *line.iter().max().unwrap());
+        assert!(high > low * 2, "the lines of {near} are not seen, from {low} to {high}. {count:?}");
+
+        // Now all of them are far away, and each has its own colour.
+        for (i, body) in scene.bodies.iter_mut().enumerate() {
+            body.at = Vec3::new(i as f32 * 2.4 - 4.8, 0.0, -14.0);
+        }
+        let picture = renderer.draw_picture(&scene, 12).unwrap();
+        for (i, color) in colors.iter().enumerate() {
+            let x =
+                160.0 + (i as f32 * 2.4 - 4.8) / 14.0 * 90.0 / das_math::tan(scene.eye.field_of_view / 2.0);
+            let found = picture.pixel(x as u32, 90);
+            for (is, wanted) in found.iter().zip(color) {
+                assert_eq!(
+                    *is > 70,
+                    *wanted > 100,
+                    "{i} should be like {color:?} and is {found:?}, after {near}"
+                );
+            }
+        }
+    }
+}
+
 /// A lamp shines along the skin of a hand. Where less of its light arrives, that is redder.
 #[test]
 fn light_goes_into_skin_and_comes_out_red() {
