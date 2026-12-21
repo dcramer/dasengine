@@ -148,6 +148,7 @@ das_bonuses::register | fn register(world: &mut World)
 das_bonuses::take | fn take(world: &mut World, who: Entity, from: Entity)
 das_bonuses::tidy | fn tidy(world: &mut World)
 das_bonuses::value | fn value(world: &World, who: Entity, of: u16, base: f32) -> f32
+das_calls::About | struct About { pub spot: Spot, pub thing: u32 }
 das_calls::Board | struct Board { }
 das_calls::Board::MOST | const MOST: usize
 das_calls::Board::forget | fn forget(&mut self, who: Entity)
@@ -162,14 +163,14 @@ das_calls::Phrases::all | fn all(&self) -> &[Phrase]
 das_calls::Phrases::get | fn get(&self, number: u32) -> Option<&Phrase>
 das_calls::Phrases::number | fn number(&self, name: &str) -> Result<u32, String>
 das_calls::Phrases::read | fn read(text: &str) -> Result<Self, String>
-das_calls::Said | struct Said: nearby { at: DVec3, place: Entity, by: Entity, what: u32 }
+das_calls::Said | struct Said: nearby { at: DVec3, place: Entity, by: Entity, what: u32, thing: u32 }
 das_calls::Shown | struct Shown<'a> { pub said: &'a Said, pub phrase: &'a Phrase, pub part: f32 }
 das_calls::Why | enum Why { Unknown, NoPoint, TooOften }
-das_calls::call | fn call(world: &mut World, phrases: &Phrases, by: Entity, what: u32, about: Option<Spot>, hearers: impl IntoIterator<Item = Entity>, ticks_a_second: f32) -> Result<(), Why>
+das_calls::call | fn call(world: &mut World, phrases: &Phrases, by: Entity, what: u32, about: Option<About>, hearers: impl IntoIterator<Item = Entity>, ticks_a_second: f32) -> Result<(), Why>
 das_calls::is_muted | fn is_muted(world: &World, hearer: Entity, who: Entity) -> bool
 das_calls::mute | fn mute(world: &mut World, hearer: Entity, who: Entity, muted: bool)
 das_calls::register | fn register(world: &mut World)
-das_cameras::Follow | struct Follow { pub offset: Vec3, pub room: f32, pub returns: f32, pub late: f32, pub layers: u32, pub now: Now }
+das_cameras::Follow | struct Follow { pub offset: Vec3, pub room: f32, pub returns: f32, pub late: f32, pub layers: u32, pub swaps: bool, pub now: Now }
 das_cameras::Follow::cut | fn cut(&mut self)
 das_cameras::Follow::spot | fn spot(&self, world: &World, eyes: &Spot, who: Entity) -> Spot
 das_cameras::Follow::step | fn step(&mut self, world: &World, eyes: &Spot, who: Entity, seconds: f32)
@@ -212,6 +213,7 @@ das_client::Keys::read | fn read(&mut self, kept: &str)
 das_client::Keys::reset | fn reset(&mut self)
 das_client::Keys::rows | fn rows(&self) -> impl Iterator<Item = [String; 4]>
 das_client::Loaded | struct Loaded { pub model: Model, pub mesh: MeshId }
+das_client::Loaded::ask | fn ask(&self)
 das_client::Loaded::show | fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>)
 das_client::Loaded::wear | fn wear(&mut self, pack: &Pack, shape: &str)
 das_client::Models | struct Models<'a> { pub materials: Materials, pub packs: Vec<(String, Pack)> }
@@ -274,6 +276,7 @@ das_client::browser::Goal | struct Goal { pub host: String, pub invitation: Stri
 das_client::browser::Hands | struct Hands { pub play: Cell<bool> }
 das_client::browser::Helpers | struct Helpers { }
 das_client::browser::Helpers::deliver | fn deliver<V: View>(&self, renderer: &mut Renderer, view: &mut V, allowance: &mut Allowance)
+das_client::browser::Helpers::is_idle | fn is_idle(&self) -> bool
 das_client::browser::Helpers::start | fn start(models: Vec<(MeshId, String)>, meshes: Vec<(MeshId, Packed)>, sounds: Vec<Take>, clips: Option<String>, materials: &str, cores: usize) -> Fallible<Self>
 das_client::browser::Helpers::take_orders | fn take_orders(&self, orders: &mut Vec<(MeshId, Vec<u8>)>)
 das_client::browser::Helpers::take_unshaped | fn take_unshaped(&self, renderer: &mut Renderer)
@@ -370,6 +373,7 @@ das_effects::Effects::pour | fn pour(&mut self, name: &str, id: u64, at: DVec3, 
 das_effects::Effects::shell | fn shell(&mut self, at: DVec3, velocity: Vec3, turn: Quat, above: f32, big: bool)
 das_effects::Effects::shot | fn shot(&mut self, muzzle: DVec3, way: Vec3, big: f32)
 das_effects::Effects::show | fn show(&mut self, world: &World, seconds: f32, from: &Spot, scene: &mut Scene)
+das_effects::Effects::sparks | fn sparks(&mut self, at: DVec3, way: Vec3)
 das_effects::Effects::splash | fn splash(&mut self, at: DVec3, way: Vec3)
 das_effects::Effects::steam | fn steam(&mut self, at: DVec3, seconds: f32, amount: f32)
 das_effects::Effects::tracer | fn tracer(&mut self, from: DVec3, to: DVec3, color: Vec3)
@@ -606,6 +610,8 @@ das_fire::heat_at | fn heat_at(world: &World, place: Entity, at: DVec3, seconds:
 das_fire::ignite | fn ignite(world: &mut World, burns: &impl Burns, place: Entity, at: DVec3, reach: f32) -> usize
 das_fire::register | fn register(world: &mut World)
 das_fire::run | fn run(world: &mut World, burns: &impl Burns, seconds: f32) -> Vec<News>
+das_fire_view::Blaze | struct Blaze { pub id: u32, pub at: Vec3, pub tall: f32, pub ceiling: f32 }
+das_fire_view::Blaze::show | fn show(&self, seconds: f64, air: &Outside, scene: &mut Scene)
 das_fire_view::Burning | struct Burning { pub id: u32, pub at: Vec3, pub strong: f32 }
 das_fire_view::Outside | struct Outside { pub up: Vec3, pub wind: Vec3 }
 das_fire_view::SOUNDS | const SOUNDS: &str
@@ -648,7 +654,7 @@ das_game::Game::prepare | fn prepare(_world: &mut World)
 das_game::Game::register | fn register(world: &mut World)
 das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32, flicker: f32, swing: f32, cable: f32, turns: f32 }
 das_game::Shape | struct Shape: nearby { size: Vec3, middle: Vec3, rounding: f32, color: Vec3, roughness: f32, metal: f32, glow: f32, lines: f32, material: u32, clear: f32 }
-das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, spin: Vec3, globe: Vec3, globe_size: f32, globe_color: Vec3, globe_air: Vec3, globe_bands: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_outside: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
+das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, spin: Vec3, globe: Vec3, globe_size: f32, globe_color: Vec3, globe_air: Vec3, globe_bands: f32, globe_rings: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_outside: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
 das_game::new_world | fn new_world<G: Game>() -> World
 das_game::read_input | fn read_input<I: Component + Copy>(bytes: &[u8]) -> Result<I, String>
 das_game::seconds_per_tick | fn seconds_per_tick<G: Game>() -> f32
@@ -1331,7 +1337,7 @@ das_paths::Floors::nearest | fn nearest(&self, place: Entity, at: DVec3) -> Opti
 das_paths::Floors::sights | fn sights(&self, survey: &Survey, world: &World, place: Entity, apart: f32) -> Vec<Sight>
 das_paths::Floors::survey | fn survey(&self, place: Entity, starts: &[DVec3], traveller: Traveller) -> Option<Survey>
 das_paths::Floors::walk | fn walk(&self, survey: &Survey, place: Entity, start: usize, to: DVec3) -> Option<f32>
-das_paths::Goal | struct Goal { at: DVec3, planned_for: DVec3, near: f32, next: u32, planned: u32, wants: u32, best: f32, stuck: f32, done: bool, reached: bool, cut_off: bool, put_off: u32 }
+das_paths::Goal | struct Goal { at: DVec3, planned_for: DVec3, was: DVec3, still: f32, near: f32, next: u32, planned: u32, wants: u32, best: f32, stuck: f32, done: bool, reached: bool, cut_off: bool, put_off: u32 }
 das_paths::Patch | struct Patch { pub at: DVec3, pub square_metres: f32, pub open: bool }
 das_paths::Sight | struct Sight { pub at: DVec3, pub longest: f32, pub way: Vec3, pub usual: f32 }
 das_paths::Survey | struct Survey { pub square_metres: f32, pub cut_off: Vec<Patch>, pub traps: Vec<Patch> }
@@ -1447,6 +1453,17 @@ das_place::move_places | fn move_places(world: &mut World, seconds: f32)
 das_place::offset | fn offset(world: &World, from: &Spot, to: &Spot) -> Vec3
 das_place::seen_from | fn seen_from(world: &World, spot: &Spot, place: Entity) -> (DVec3, Quat)
 das_place::up_at | fn up_at(world: &World, place: Entity, at: DVec3) -> Option<Vec3>
+das_placing::Allows | type Allows<'a> = dyn Fn(&Placed) -> bool + 'a
+das_placing::Chosen | struct Chosen { pub kind: usize, pub spot: usize }
+das_placing::Placed | struct Placed<'a> { pub all: Vec<Chosen> }
+das_placing::Placed::of | fn of(&self, name: &str) -> impl Iterator<Item = &'a Spot> + '_
+das_placing::PlacingRules | struct PlacingRules { pub puts: Vec<Put> }
+das_placing::PlacingRules::read | fn read(text: &str) -> Result<Self, String>
+das_placing::PlacingRules::solve | fn solve<'a>(&'a self, number: u64, spots: &'a [Spot], allows: &Allows) -> Result<Placed<'a>, String>
+das_placing::Put | struct Put { pub name: String, pub at: Vec<String>, pub not: Vec<String>, pub count: [u32; 2], pub within: Vec<(String, u32, u32)>, pub even: Vec<(String, String, u32)>, pub apart: f32, pub from: Vec<(String, f32)>, pub likes: Vec<(String, f32)> }
+das_placing::Spot | struct Spot { pub at: Vec3, pub tags: Vec<String>, pub number: u32 }
+das_placing::Spot::has | fn has(&self, tag: &str) -> bool
+das_placing::Spot::new | fn new(at: Vec3, tags: &[&str]) -> Self
 das_plants::Blades | struct Blades { pub color: Vec3, pub tall: f32, pub thick: f32 }
 das_plants::Blades::add | fn add(&self, shape: &mut Shape, foot: Vec3, up: Vec3, finer: u8, ends: f32, random: &mut Random)
 das_plants::Kind | enum Kind { Tree, Pine, Bush, Fern, Stone }
@@ -1470,8 +1487,8 @@ das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pu
 das_render::Bone | type Bone = [[f32; 4]; 3]
 das_render::Card | trait Card
 das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
-das_render::Card::add_skins | fn add_skins(&mut self, count: usize) -> Result<u8, String>
-das_render::Card::fill_skin | fn fill_skin(&mut self, material: u8, number: usize, size: &Size)
+das_render::Card::add_skin | fn add_skin(&mut self, holes: bool) -> Result<u8, String>
+das_render::Card::fill_skin | fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size)
 das_render::Card::mirror_as | fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId)
 das_render::Clouds | struct Clouds { pub low: f32, pub high: f32, pub cover: f32, pub thick: f32, pub wide: f32, pub rain: f32, pub at: DVec3, pub turn: Quat }
 das_render::Copied | struct Copied { pub at: Vec3, pub size: f32 }
@@ -1485,7 +1502,7 @@ das_render::Dry | struct Dry { pub middle: Vec3, pub turn: Quat, pub half: Vec3 
 das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: DVec3 }
 das_render::GROUND | const GROUND: u8
 das_render::GROUND_REPEATS | const GROUND_REPEATS: f64
-das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3, pub bands: f32 }
+das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3, pub bands: f32, pub rings: f32 }
 das_render::Globe::lets_by | fn lets_by(&self, sun: Vec3) -> f32
 das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
 das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
@@ -1520,6 +1537,7 @@ das_render::Pack::has_waiting | fn has_waiting(&self) -> bool
 das_render::Pack::is_whole | fn is_whole(&self) -> bool
 das_render::Pack::kind | fn kind(&self, name: &str) -> Option<CopyKind>
 das_render::Pack::mesh | fn mesh(&self, name: &str, far: f32) -> Option<MeshId>
+das_render::Pack::mesh_after | fn mesh_after(&self, name: &str, far: f32, before: Option<MeshId>) -> Option<MeshId>
 das_render::Pack::more | fn more(&self, bytes: &[u8]) -> Result<(), String>
 das_render::Pack::moving | fn moving(&self, name: &str) -> Option<Rc<Moving>>
 das_render::Pack::names | fn names(&self) -> Vec<String>
@@ -1536,13 +1554,13 @@ das_render::Rain | struct Rain { pub hard: f32, pub wet: f32 }
 das_render::Renderer | struct Renderer { }
 das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId
 das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
-das_render::Renderer::add_skins | fn add_skins(&mut self, count: usize) -> Result<u8, String>
+das_render::Renderer::add_skin | fn add_skin(&mut self, holes: bool) -> Result<u8, String>
 das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail)
 das_render::Renderer::count_hidden | fn count_hidden(&self) -> [[u32; 2]; 2]
 das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
 das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
 das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
-das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: u8, number: usize, size: &das_asset::Size)
+das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &das_asset::Size)
 das_render::Renderer::forget | fn forget(&mut self)
 das_render::Renderer::gpu | fn gpu(&self) -> &Gpu
 das_render::Renderer::mirror_as | fn mirror_as(&mut self, fine: MeshId, coarse: MeshId)

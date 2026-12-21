@@ -1,6 +1,7 @@
 use das_math::{Quat, Vec3};
 use das_model::{Model, layers::Materials};
 use das_render::{Body, Mesh, MeshId, Pack, Packed, Scene, bone};
+use std::{cell::RefCell, collections::BTreeMap};
 
 /// How much coarser a model is while a better one is made.
 const COARSE: f32 = 3.5;
@@ -17,6 +18,8 @@ pub struct Loaded {
     /// It has all of its levels of detail, and the renderer takes the one that is fine enough.
     pub mesh: MeshId,
     worn: Option<(Pack, String)>,
+    /// The level that each body with this model had in the picture before.
+    before: RefCell<BTreeMap<u64, MeshId>>,
 }
 
 impl Loaded {
@@ -27,6 +30,25 @@ impl Loaded {
         self.worn = Some((pack.clone(), shape.to_owned()));
     }
 
+    /// Makes what it wears come now, and not when it is first shown. For what must be there however full the graphics card
+    /// gets, such as whoever one fights.
+    pub fn ask(&self) {
+        if let Some((pack, shape)) = &self.worn {
+            pack.ask(shape);
+        }
+    }
+
+    fn level(&self, pack: &Pack, shape: &str, body: &Body) -> Option<MeshId> {
+        let mut before = self.before.borrow_mut();
+        // Those who left are not worth a list of who is still there.
+        if before.len() > 2000 {
+            before.clear();
+        }
+        let mesh = pack.mesh_after(shape, body.at.length(), before.get(&body.id).copied())?;
+        before.insert(body.id, mesh);
+        Some(mesh)
+    }
+
     /// Adds it to the picture. `bones` are those of the model text, from `Pose::bones`. Without any it is stiff.
     pub fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>) {
         let first = scene.bones.len() as u32;
@@ -34,7 +56,7 @@ impl Loaded {
         let worn = self
             .worn
             .as_ref()
-            .and_then(|(pack, shape)| Some((pack.mesh(shape, body.at.length())?, pack.moving(shape)?)));
+            .and_then(|(pack, shape)| Some((self.level(pack, shape, &body)?, pack.moving(shape)?)));
         let mesh = match worn {
             Some((mesh, moving)) => {
                 // The file has its own order of bones.
@@ -110,7 +132,7 @@ impl<'a> Models<'a> {
         if !self.now {
             self.unfinished.push((mesh, text.to_owned()));
         }
-        Ok(Loaded { model, mesh, worn: None })
+        Ok(Loaded { model, mesh, worn: None, before: RefCell::default() })
     }
 
     /// A file of imported models, which `cargo das import` made: `client/assets/NAME.pack` of the game. It arrives bit

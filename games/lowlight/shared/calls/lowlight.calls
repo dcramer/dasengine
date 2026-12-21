@@ -6,3 +6,11 @@ call 4 help "I need help" lasts 6
 call 5 hold "Hold this place" lasts 8 marks
 call 6 build "Build here" lasts 10 marks
 call 7 thanks "Thank you" lasts 4
+call 8 attack "We attack here" lasts 10 marks
+call 9 onway "On my way" lasts 4
+call 10 lure "We draw them here" lasts 8 marks
+call 11 wait "Wait here for the others" lasts 7 marks
+call 12 ambush "We lie in wait here" lasts 8 marks
+call 13 back "Fall back" lasts 5
+call 14 scout "We look for them here" lasts 8 marks
+call 15 ore "Found" lasts 9 marks

@@ -121,6 +121,8 @@ struct Desk {
     finished: VecDeque<(MeshId, Packed, RayShape)>,
     /// What rays hit of a mesh, and of which version of it.
     shapes: Vec<(MeshId, u32, RayShape)>,
+    /// Models that somebody still works on.
+    under_way: usize,
 }
 
 impl Desk {
@@ -129,6 +131,9 @@ impl Desk {
         while !self.waiting.is_empty() {
             let Some(worker) = self.idle.pop() else { return };
             let Some((id, work)) = self.waiting.pop() else { return };
+            if !matches!(work, Work::Sound(_)) {
+                self.under_way += 1;
+            }
             let what = match work {
                 Work::Sound(Take { text, name, take, clips, .. }) => {
                     let order = Array::of4(&id.into(), &(&*text).into(), &name.into(), &(take as u32).into());
@@ -220,11 +225,13 @@ impl Helpers {
                     // The page plays it. It is of no use here.
                     tell_page(&Array::of3(&SOUND.into(), &answer.get(0), &answer.get(1)));
                 } else if answer.length() == 3 {
+                    desk.under_way = desk.under_way.saturating_sub(1);
                     let number = |i: u32| answer.get(i).as_f64().unwrap_or_default() as u32;
                     let words = answer.get(2).unchecked_into::<Uint32Array>().to_vec();
                     let shape = RayShape::from_words(&words).unwrap_or_default();
                     desk.shapes.push((MeshId(number(0)), number(1), shape));
                 } else if answer.length() == 7 {
+                    desk.under_way = desk.under_way.saturating_sub(1);
                     let packed = Packed {
                         points: answer.get(1).unchecked_into::<Uint8Array>().to_vec(),
                         order: answer.get(2).unchecked_into::<Uint32Array>().to_vec(),
@@ -251,6 +258,12 @@ impl Helpers {
             }
             desk.hand_out();
         }
+    }
+
+    /// Whether every model that was asked for is there. Sounds may still come.
+    pub fn is_idle(&self) -> bool {
+        let desk = self.desk.borrow();
+        desk.under_way == 0 && desk.finished.is_empty() && !desk.waiting.has_urgent()
     }
 
     /// Works out what rays hit of new models.

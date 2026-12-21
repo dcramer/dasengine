@@ -1,6 +1,6 @@
 use crate::{Floors, LEVEL, Traveller, Way};
 use das_entity::{Entity, World, ask_few, component};
-use das_math::{DVec3, Quat, Vec3, atan2};
+use das_math::{DVec3, Quat, Random, Vec3, atan2};
 use das_movement::{Legs, Walker, Wish};
 use das_place::Spot;
 
@@ -16,6 +16,11 @@ const FORGOTTEN: u32 = 30;
 const HOPELESS: u32 = PLAN_EVERY * 5;
 /// Without getting closer for this many seconds, it is stuck.
 const STUCK: f32 = 1.0;
+/// Whoever has not moved by [`MOVED`] metres for this many seconds is caught where no other way helps, such as on a shelf.
+/// Then it lets go of whatever it clings to and steps away blindly, for so many seconds.
+const CAUGHT: f32 = 5.0;
+const BLINDLY: f32 = 1.6;
+const MOVED: f64 = 1.0;
 
 component! {
     /// Where someone is going.
@@ -23,6 +28,10 @@ component! {
         at: DVec3 = DVec3::ZERO,
         /// Where it was when the way was found. A target that runs does not need a new way for every step.
         planned_for: DVec3 = DVec3::ZERO,
+        /// Where it was when it last got anywhere, and the seconds since then.
+        was: DVec3 = DVec3::ZERO,
+        still: f32 = 0.0,
+        spare_b: u32 = 0,
         /// Near enough, in metres.
         near: f32 = 0.6,
         /// The next of its waypoints.
@@ -222,7 +231,14 @@ pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
         let apart = (at - spot.at).narrow();
         apart.along_plane(up).length() <= near && apart.dot(up).abs() < LEVEL
     };
+    if let Some(wish) = break_free(world, who, &mut goal, &spot, seconds) {
+        world.insert(who, goal);
+        return Some(wish);
+    }
     if goal.done && !goal.reached {
+        if let Some(mut slot) = world.get_mut::<Goal>(who) {
+            (slot.was, slot.still) = (goal.was, goal.still);
+        }
         return None;
     }
     goal.reached = arrived(goal.at, goal.near);
@@ -268,6 +284,32 @@ pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
         *slot = goal;
     }
     wish
+}
+
+/// Looks whether it still gets anywhere, and what to do if it does not.
+fn break_free(world: &World, who: Entity, goal: &mut Goal, spot: &Spot, seconds: f32) -> Option<Wish> {
+    // Who cannot get there at all waits longer, because there may be nothing better than here.
+    let caught = if goal.cut_off { CAUGHT * 2.0 } else { CAUGHT };
+    // Once it steps away it does so for its whole time, or it would walk right back into the same corner.
+    if goal.reached || goal.still < caught && spot.at.distance(goal.was) > MOVED {
+        (goal.was, goal.still) = (spot.at, 0.0);
+        return None;
+    }
+    goal.still += seconds;
+    if goal.still < caught || cfg!(fault = "caught_walkers_stay_caught") {
+        return None;
+    }
+    if goal.still > caught + BLINDLY {
+        (goal.was, goal.still, goal.done, goal.wants) = (spot.at, 0.0, false, world.tick.max(1));
+        return None;
+    }
+    world.note(who, "way", || "is caught here, so it lets go and steps away blindly".to_owned());
+    // Another direction each time, and the same one for as long as it tries.
+    let turn = u64::from(((world.tick as f32 - goal.still / seconds.max(1e-3)) / 60.0) as u32);
+    let angle = Random::for_each_of(83, turn, who.to_bits()).between(0.0, std::f32::consts::TAU);
+    let way = Quat::around(Vec3::Y, angle).turn(Vec3::X);
+    let jump = goal.still > caught + BLINDLY * 0.5;
+    Some(Wish { right: way.x, ahead: -way.z, jump, run: true, ..Wish::default() })
 }
 
 /// Walks along the body's own axes. What clings climbs where the way leads into a wall.

@@ -4,9 +4,13 @@ pub mod building;
 pub mod failure;
 pub mod helps;
 pub mod kinds;
+pub mod litter;
 pub mod map;
 pub mod mishaps;
+mod sectors;
+pub mod sights;
 pub mod studies;
+pub mod welds;
 
 use das_calls::Phrases;
 use das_combat::{Trigger, operate};
@@ -90,12 +94,39 @@ component! {
         /// Has power, or needs none.
         works: bool = false,
         spare_a: bool = false,
-        spare_b: u16 = 0,
+        /// What it has grown to. See [`studies::Gives::Grows`].
+        level: u16 = 1,
     }
 
     /// Ore comes out of the ground here.
     pub struct Well: nearby {
         room: u32 = 0,
+    }
+
+    /// The seam of a door that is being welded, or was. See [`welds`].
+    pub struct Weld: nearby {
+        /// From 0 to 1.
+        done: f32 = 0.0,
+        /// Seconds that it still holds, and the harm that it still takes.
+        left: f32 = 0.0,
+        holds: f32 = 0.0,
+        /// Seconds since a torch was last on it.
+        rests: f32 = 10.0,
+        /// It is finished.
+        shut: bool = false,
+        /// It is being cut open.
+        cuts: bool = false,
+        /// From before the match. It never opens by itself.
+        old: bool = false,
+        spare: u8 = 0,
+    }
+
+    /// A door that stays shut until somebody cuts it open.
+    pub struct Blast: nearby {
+        /// How far it is cut, from 0 to 1.
+        cut: f32 = 0.0,
+        /// Seconds since a torch was last on it.
+        rests: f32 = 100.0,
     }
 
     /// What belongs to a room, such as its lamps. Rooms are numbered from 1.
@@ -137,7 +168,15 @@ component! {
         studied: f32 = 0.0,
         /// One bit for the number of each room where its pump or root works.
         holds: u32 = 0,
-        spare: u32 = 0,
+        /// The room where it began, and the one where the other side did, or 0 as long as nobody has seen that.
+        home: u32 = 0,
+        found: u32 = 0,
+        /// One bit for the number of each room where somebody has looked for it in vain.
+        empty: u32 = 0,
+        /// One bit for the number of each room where somebody of it has been. Only there it knows whether there is ore.
+        seen: u32 = 0,
+        /// The same for rooms where somebody called out the ore. Whoever sees ore and says nothing keeps it to themselves.
+        told: u32 = 0,
     }
 
     /// An overseer has sent this player somewhere. Only they know.
@@ -164,6 +203,10 @@ component! {
         fails_at: u32 = 0,
         /// How far the wardens are with starting it again, from 0 to 1.
         restarted: f32 = 0.0,
+        /// What lies about in this match. See [`litter`].
+        litter: u32 = 0,
+        /// 1 for a match of few players, whose homes are not as far apart. See [`map::may_be_at`].
+        near: u32 = 0,
         /// Where the last core or heart fell.
         at: DVec3 = DVec3::ZERO,
     }
@@ -213,6 +256,8 @@ pub mod button {
 pub mod stage {
     pub const PLAYING: u32 = 0;
     pub const OVER: u32 = 1;
+    /// Everything is ready, and nothing happens until somebody starts it.
+    pub const WAITS: u32 = 2;
 }
 
 pub mod order {
@@ -238,6 +283,8 @@ pub mod order {
     pub const MUTE: u32 = 4;
     /// One of the own side, `target`, to a point.
     pub const SEND: u32 = 5;
+    /// Begin the match that waits.
+    pub const START: u32 = 6;
 }
 
 pub mod note {
@@ -286,6 +333,8 @@ impl Game for Lowlight {
         world.register::<Score>();
         world.register::<View>();
         world.register::<Building>();
+        world.register::<Weld>();
+        world.register::<Blast>();
         world.register::<Well>();
         world.register::<InRoom>();
         world.register::<Team>();

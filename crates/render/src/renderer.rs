@@ -48,7 +48,7 @@ const DROPS: f32 = 30_000.0;
 const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
 const ITEM_FLOATS: usize = 28;
-const VIEW_FLOATS: usize = 280;
+const VIEW_FLOATS: usize = 288;
 const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
 const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
@@ -349,6 +349,8 @@ pub struct Renderer {
     pipelines: Pipelines,
     /// The quick ones, while the full ones draw.
     quick: Option<Pipelines>,
+    /// The full ones, while it draws with the quick ones again.
+    full: Option<Pipelines>,
     layouts: Layouts,
     fixed: Fixed,
     targets: Targets,
@@ -384,6 +386,7 @@ pub struct Renderer {
     bones_before: Vec<crate::Bone>,
     eye_before: Option<(crate::Eye, [f32; 16])>,
     seconds_before: f64,
+    sky_turn_before: Quat,
     /// How far rain has fallen since the start. The wind changes, so it cannot be worked out from the time.
     rain_moved: DVec3,
     /// The air that the maps which stay were made for.
@@ -1704,16 +1707,22 @@ impl Renderer {
     }
 
     /// Draws with the full shaders from now on. Without [`ask_for_pipelines`](Self::ask_for_pipelines) before it, this
-    /// takes seconds.
+    /// takes seconds. Does nothing if it does already.
     pub fn use_full_detail(&mut self) {
-        let full = Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full);
+        if self.quick.is_some() {
+            return;
+        }
+        let full = self
+            .full
+            .take()
+            .unwrap_or_else(|| Pipelines::new(&self.gpu.device, &self.layouts, self.format, Detail::Full));
         self.quick = Some(std::mem::replace(&mut self.pipelines, full));
     }
 
     /// Back to the quick shaders it started with, for a card that cannot keep up. Does nothing if it has only one kind.
     pub fn use_quick_detail(&mut self) {
         if let Some(quick) = self.quick.take() {
-            self.pipelines = quick;
+            self.full = Some(std::mem::replace(&mut self.pipelines, quick));
         }
     }
 
@@ -1743,6 +1752,7 @@ impl Renderer {
         Self {
             pipelines: Pipelines::new(device, &layouts, format, detail),
             quick: None,
+            full: None,
             hidden: Hidden::new(device, &targets.depth, (wide, tall)),
             skips_hidden: true,
             targets,
@@ -1766,6 +1776,7 @@ impl Renderer {
             bones_before: Vec::new(),
             eye_before: None,
             seconds_before: 0.0,
+            sky_turn_before: Quat::NONE,
             rain_moved: DVec3::ZERO,
             air_before: None,
             has_noise: false,
@@ -1871,16 +1882,17 @@ impl Renderer {
         write_layers(&self.gpu, &self.fixed.surfaces.layers, materials);
     }
 
-    /// Makes room for the skins of imported models. Returns the material of the first, and the others follow.
-    pub fn add_skins(&mut self, count: usize) -> Result<u8, String> {
+    /// Makes room for the skin of an imported model, with a second picture for its `holes` and glow or without. Returns its
+    /// material.
+    pub fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
         let fixed = &mut self.fixed;
-        let first = fixed.skins.add(&self.gpu, u32::try_from(count).unwrap_or(u32::MAX))?;
+        let material = fixed.skins.add(&self.gpu, holes)?;
         fixed.materials = fixed.skins.group(&self.gpu, &self.layouts.materials, &fixed.surfaces);
-        Ok(first)
+        Ok(material)
     }
 
-    /// One size of a skin has arrived. They come from small to large, and what is there is shown.
-    pub fn fill_skin(&mut self, material: u8, number: usize, size: &das_asset::Size) {
+    /// One size of a skin, or of its holes and glow if the second is true, has arrived. They come from small to large, and what is there is shown.
+    pub fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &das_asset::Size) {
         self.fixed.skins.fill(&self.gpu, material, number, size);
     }
 
@@ -2283,6 +2295,7 @@ impl Renderer {
         }
         self.eye_before = Some((scene.eye, view_matrix(&scene.eye, wide, tall, (0.0, 0.0))));
         self.seconds_before = scene.seconds;
+        self.sky_turn_before = scene.sky.turn;
         let streams = pack_streams(scene);
         if self.streams.write(&self.gpu, &streams) {
             let buffer = self.streams.buffer.as_entire_binding();
@@ -2560,6 +2573,13 @@ impl Renderer {
         });
         globe[11] = 1.0 - scene.air.outside.clamp(0.0, 1.0);
         out.extend(globe);
+        // In the first picture after a cut there is nothing to go back to.
+        let still = self.since_cut <= 1 || cfg!(fault = "a_turning_sky_smears");
+        let moved = if still { Quat::NONE } else { self.sky_turn_before * sky.turn.inverse() };
+        out.extend([moved.x, moved.y, moved.z, moved.w]);
+        let axis = sky.turn.turn(Vec3::Y);
+        let rings = sky.globe.map_or(0.0, |globe| globe.rings.clamp(0.0, 1.0));
+        out.extend([axis.x, axis.y, axis.z, rings]);
         debug_assert_eq!(out.len(), VIEW_FLOATS);
         out
     }

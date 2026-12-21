@@ -13,6 +13,11 @@ const TRIAL: u32 = 20;
 const MOST_PATIENCE: u32 = 600;
 /// Seconds in a row in which even the smallest picture is too slow, before it does without rays.
 const STRUGGLE: u32 = 8;
+/// Seconds of plenty before it tries rays again. Another program may have kept the card busy. Each time that it was wrong,
+/// it waits four times as long.
+const RESTED: u32 = 20;
+/// Without rays, a card that could draw them needs no more than this part of its time for a picture of full size.
+const PLENTY: f64 = 0.55;
 
 /// Watches how long pictures take. Every change can be seen for a moment, so it makes few of them.
 #[derive(Clone, Debug)]
@@ -27,11 +32,23 @@ pub struct KeepUp {
     slow: bool,
     /// Seconds in a row in which the smallest picture was too slow.
     struggles: u32,
+    /// Seconds in a row in which there was plenty of time without rays, and how many it takes.
+    rested: u32,
+    rests: u32,
 }
 
 impl Default for KeepUp {
     fn default() -> Self {
-        Self { step: 0, quiet: 0, patience: PATIENCE, tried: u32::MAX, slow: false, struggles: 0 }
+        Self {
+            step: 0,
+            quiet: 0,
+            patience: PATIENCE,
+            tried: u32::MAX,
+            slow: false,
+            struggles: 0,
+            rested: 0,
+            rests: RESTED,
+        }
     }
 }
 
@@ -42,7 +59,8 @@ impl KeepUp {
     }
 
     /// Whether even the smallest pictures were too slow for seconds, so that this card should draw with
-    /// [`Detail::Quick`](crate::Detail::Quick). It stays so: going back and forth would be seen every time.
+    /// [`Detail::Quick`](crate::Detail::Quick). It lasts until the card has had
+    /// plenty of time for a while.
     pub fn needs_quick(&self) -> bool {
         self.struggles >= STRUGGLE && !cfg!(fault = "poor_cards_keep_their_rays")
     }
@@ -57,6 +75,13 @@ impl KeepUp {
         let slow = card > room * FULL;
         if !self.needs_quick() {
             self.struggles = if slow && self.step == STEPS.len() - 1 { self.struggles + 1 } else { 0 };
+        } else if !cfg!(fault = "a_busy_minute_spoils_the_whole_game") {
+            let plenty = self.step == 0 && card <= room * PLENTY;
+            self.rested = if plenty { self.rested + 1 } else { 0 };
+            if self.rested >= self.rests {
+                (self.struggles, self.rested) = (0, 0);
+                self.rests = (self.rests * 4).min(MOST_PATIENCE);
+            }
         }
         let twice = std::mem::replace(&mut self.slow, slow) && slow;
         if slow || self.step == 0 || then(self.step - 1) >= room * GOOD {
@@ -177,6 +202,13 @@ mod tests {
                 assert!(!good.needs_quick(), "{full} ms, with a clock: {clock}");
             }
         }
+        // Another program kept a good card busy for a minute. Then everything comes back.
+        let mut shared = KeepUp::default();
+        play(&mut shared, 60, true, |_| (6.0, 90.0));
+        assert!(shared.needs_quick());
+        play(&mut shared, 240, true, |_| (1.0, 6.0));
+        assert!(!shared.needs_quick(), "it never gets its rays back");
+        assert!((shared.scale() - 1.0).abs() < 1e-6);
         // Something heavy for a moment is no reason.
         let mut busy = KeepUp::default();
         play(&mut busy, 100, true, |second| if second % 10 < 4 { (2.0, 200.0) } else { (2.0, 7.0) });

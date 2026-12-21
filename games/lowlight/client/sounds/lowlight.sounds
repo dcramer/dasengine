@@ -454,3 +454,16 @@ noise for 0.05 loud 0.5 fade 70 high 4000
 sound m_brass
 tone for 2.4 loud 0.6 rise 0.12 fade 1.3 from 220 shape saw low 900 300 drive 1
 tone for 2.4 loud 0.4 rise 0.16 fade 1.3 from 218.8 shape saw low 800 260
+
+# While one stands in a fire: cloth and skin that sizzle, under one's own breath.
+sound scorches loop
+says You burn
+air for 3 loud 0.16 from 900 high 3200 rough 0.9
+air for 3 loud 0.14 from 120 high 380 rough 0.8
+
+# A torn cable: a hum that breaks off, and arcs that snap.
+sound arcs loop
+says A torn cable
+tone for 4 loud 0.045 from 60 shape saw low 700 drive 2 wobble 9 0.05
+air for 4 loud 0.05 from 2600 high 6500 rough 1
+grains for 4 loud 0.24 stuff glass size 0.010 many 5 hard 1 rough 1

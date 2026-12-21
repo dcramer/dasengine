@@ -41,10 +41,11 @@ fn station_spot(world: &World, at: Vec3) -> Spot {
 }
 
 fn spots(world: &World, name: &str) -> Vec<(u32, Spot)> {
+    let home = crate::team(world, lowlight_shared::WARDENS).map_or(1, |(_, team)| team.home);
     let boxes = || {
         let all = world.view::<(&Building, &Spot)>();
         let works = all.filter(|(_, (it, _))| it.kind == kinds::POWER && it.done >= 1.0);
-        works.map(|(_, (it, spot))| (it.room, *spot)).filter(|(room, _)| *room != 1)
+        works.map(|(_, (it, spot))| (it.room, *spot)).filter(|(room, _)| *room != home)
     };
     match name {
         "pipe" => {
@@ -62,7 +63,7 @@ fn spots(world: &World, name: &str) -> Vec<(u32, Spot)> {
         "door" => {
             let doors = world.view::<(&Door, &InRoom, &Spot)>();
             doors
-                .filter(|(_, (door, ..))| door.open == 0.0 && door.powered)
+                .filter(|(_, (door, ..))| door.open == 0.0 && door.powered && !door.locked)
                 .map(|(_, (_, of, spot))| (of.room, *spot))
                 .collect()
         }
@@ -144,21 +145,19 @@ fn starts(world: &mut World, who: Entity) {
                 Cloud { of: who },
             ));
         }
-        Some(Mishap::Door) => lock(world, &spot, true),
         Some(Mishap::Short) => builds::light_up(world),
         _ => {}
     }
 }
 
-fn lock(world: &mut World, spot: &Spot, locked: bool) {
-    world.each::<(&mut Door, &Spot)>(|_, (mut door, there)| {
-        if there.at.distance(spot.at) < 0.1 {
-            door.locked = locked;
-        }
-    });
+/// Whether the door here is jammed.
+pub fn jams(world: &World, at: DVec3) -> bool {
+    world.view::<(&Incident, &Spot)>().any(|(_, (it, spot))| {
+        it.started && Mishap::of(it) == Some(Mishap::Door) && spot.at.distance(at) < 0.1
+    })
 }
 
-fn ends(world: &mut World, incident: &Incident, spot: &Spot, mended: bool) {
+fn ends(world: &mut World, incident: &Incident, mended: bool) {
     match Mishap::of(incident) {
         Some(Mishap::Pipe) => {
             let clouds =
@@ -168,7 +167,6 @@ fn ends(world: &mut World, incident: &Incident, spot: &Spot, mended: bool) {
                 world.despawn(who);
             }
         }
-        Some(Mishap::Door) => lock(world, spot, false),
         Some(Mishap::Reactor) => {
             let winner = if mended { WARDENS } else { BROOD };
             world.each::<&mut Match>(|_, mut game| (game.fails_at, game.restarted) = (0, 0.0));
@@ -189,7 +187,7 @@ pub fn work(world: &mut World, seconds: f32) {
         match news {
             News::Warns(who) => prepare(world, who),
             News::Starts(who) => starts(world, who),
-            News::Ends { incident, spot, mended } => ends(world, &incident, &spot, mended),
+            News::Ends { incident, mended, .. } => ends(world, &incident, mended),
         }
     }
     // Rooms follow each other when the reactor fails, and before that the light sags.

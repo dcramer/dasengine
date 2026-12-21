@@ -37,7 +37,7 @@ pub fn state(team: &Team, number: u32) -> &'static str {
         "now"
     } else if team.is_shut(study) {
         "shut"
-    } else if study.after != 0 && !team.knows(study.after) {
+    } else if !team.has_before(study) || team.wells < study.wells {
         "later"
     } else if team.study == 0 && study.cost <= team.ore {
         "can"

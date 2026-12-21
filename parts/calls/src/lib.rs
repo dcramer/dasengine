@@ -45,7 +45,8 @@ component! {
         by: Entity = Entity::NONE,
         /// The number of a [`Phrase`].
         what: u32 = 0,
-        spare: u32 = 0,
+        /// What stands there, as the game numbers such things, or 0. The server says it, so nobody can lie about it.
+        thing: u32 = 0,
     }
 }
 
@@ -148,6 +149,20 @@ fn phrase(words: &[&str]) -> Result<Phrase, String> {
     Ok(new)
 }
 
+/// What a call is about.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct About {
+    pub spot: Spot,
+    /// What stands there, as the game numbers such things, or 0.
+    pub thing: u32,
+}
+
+impl From<Spot> for About {
+    fn from(spot: Spot) -> Self {
+        Self { spot, thing: 0 }
+    }
+}
+
 /// Why a call was not given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -169,14 +184,14 @@ pub fn call(
     phrases: &Phrases,
     by: Entity,
     what: u32,
-    about: Option<Spot>,
+    about: Option<About>,
     hearers: impl IntoIterator<Item = Entity>,
     ticks_a_second: f32,
 ) -> Result<(), Why> {
     let phrase = phrases.get(what).ok_or(Why::Unknown)?;
     let mut caller = *world.get::<Caller>(by).ok_or(Why::Unknown)?;
     let about = about.filter(|_| phrase.marks);
-    if phrase.marks && !about.is_some_and(|spot| spot.at.is_finite() && !spot.place.is_none()) {
+    if phrase.marks && !about.is_some_and(|about| about.spot.at.is_finite() && !about.spot.place.is_none()) {
         return Err(Why::NoPoint);
     }
     let since = world.tick.saturating_sub(caller.tick) as f32 / ticks_a_second.max(1.0);
@@ -187,7 +202,8 @@ pub fn call(
     caller = Caller { left: left - 1.0, tick: world.tick };
     world.insert(by, caller);
     let about = about.unwrap_or_default();
-    let said = Said { by, what, place: about.place, at: about.at, ..Said::default() };
+    let thing = if cfg!(fault = "nobody_says_what_it_is") { 0 } else { about.thing };
+    let said = Said { by, what, place: about.spot.place, at: about.spot.at, thing };
     let mut told: Vec<Entity> = hearers.into_iter().chain([by]).collect();
     told.sort_unstable();
     told.dedup();

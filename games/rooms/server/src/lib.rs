@@ -9,6 +9,7 @@ use das_math::{DVec3, Quat, Random, Vec3};
 use das_movement::{Legs, Walker, walk_all};
 use das_physics::{Collider, form, layer};
 use das_place::{Inside, Place, Spot, move_places, offset};
+use das_placing::PlacingRules;
 use das_server::{Account, Rules};
 use rooms_shared::{Guest, Rock, Rooms};
 use std::sync::LazyLock;
@@ -107,15 +108,8 @@ impl Rules for RoomsRules {
             let wood = Shape { rounding: 0.05, material: material::WOOD, ..paint(0.62, 0.47, 0.30) };
             solid(world, yard, [-12.0 + i * 1.3, 0.15 + i * 0.15, 12.0], [1.3, 0.3 + i * 0.3, 3.0], wood);
         }
+        boxes(world, yard);
         let mut random = Random::new(4);
-        for _ in 0..14 {
-            let size = random.between(0.8, 2.2);
-            let (x, z) = (random.between(-26.0, 26.0), random.between(14.0, 27.0));
-            let x = if x.abs() < 10.0 { x + 14.0 } else { x }; // Not where the room turns.
-            let steel =
-                Shape { rounding: 0.04, roughness: 0.5, material: material::PLATES, ..paint(0.3, 0.42, 0.5) };
-            solid(world, yard, [x, size / 2.0, z * if x > 0.0 { 1.0 } else { -1.0 }], [size; 3], steel);
-        }
 
         // One scanned rock, large enough to climb.
         let turn = Quat::around(Vec3::Y, 0.6);
@@ -192,6 +186,39 @@ impl Rules for RoomsRules {
         go_wrong(world);
         // Last, so that everyone who acted in this tick did so where they saw the lift.
         move_places(world, seconds);
+    }
+}
+
+/// Steel boxes to climb on, as many on both sides, and none where the room turns.
+fn boxes(world: &mut World, yard: Entity) {
+    const RULES: &str = "
+        put box
+          at yard
+          not middle
+          count 12 to 14
+          even east west 0
+          apart 3.4
+    ";
+    let rules = PlacingRules::read(RULES).expect("rules that are right");
+    let mut random = Random::new(4);
+    let spots = (0..160).map(|_| {
+        let (x, z) = (random.between(-26.0, 26.0), random.between(14.0, 27.0));
+        let mut spot = das_placing::Spot::new(
+            Vec3::new(x, 0.0, if x > 0.0 { z } else { -z }),
+            &["yard", if x > 0.0 { "east" } else { "west" }],
+        );
+        if x.abs() < 10.0 {
+            spot.tags.push("middle".to_owned());
+        }
+        spot
+    });
+    let spots: Vec<_> = spots.collect();
+    let placed = rules.solve(4, &spots, &|_| true).expect("rules that can be kept");
+    for spot in placed.of("box") {
+        let size = random.between(0.8, 2.2);
+        let steel =
+            Shape { rounding: 0.04, roughness: 0.5, material: material::PLATES, ..paint(0.3, 0.42, 0.5) };
+        solid(world, yard, [spot.at.x, size / 2.0, spot.at.z], [size; 3], steel);
     }
 }
 

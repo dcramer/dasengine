@@ -63,6 +63,31 @@ fn a_flashlight_dims_before_a_wall() {
     assert!((close / off - 1.0).abs() < 0.25 && close < 2.5, "{close} on a wall 2 m away and {off} at 12 m");
 }
 
+/// Before one's feet it has to show the floor, which is dark and lit at an angle.
+#[test]
+fn a_flashlight_shows_the_floor_before_the_feet() {
+    let strength = |turned: Quat| {
+        let mut world = World::new();
+        world.register::<Spot>();
+        world.register::<Place>();
+        das_physics::register(&mut world);
+        let place = world.spawn((Spot::default(), Place::default()));
+        // 1.6 m below the eye, or the same slab as a wall, just as far along the look.
+        let size = Vec3::new(40.0, 0.2, 40.0);
+        let off = turned.turn(Vec3::new(0.0, -1.7, 0.0)).wide();
+        world.spawn((Spot { at: off, turn: turned, place }, Collider { size, ..Collider::default() }));
+        world.refresh_all();
+        let space = world.derived::<Space>();
+        let way = turned.turn(Vec3::new(0.0, -0.6, -0.8));
+        let (mut flashlight, mut scene) = (Flashlight::default(), empty());
+        let eye = Spot { place, ..Spot::default() };
+        flashlight.show(1, (&world, Some(&space)), &eye, (Vec3::ZERO, way), TICK, &mut scene);
+        scene.lights[0].strength
+    };
+    let (floor, wall) = (strength(Quat::NONE), strength(Quat::around(Vec3::X, -std::f32::consts::FRAC_PI_2)));
+    assert!(floor > wall * 2.5 && floor < wall * 6.0, "{floor} on the floor and {wall} on a wall");
+}
+
 /// Before a wall it is as weak in its first picture as later, also after it shone far away and was off for a while.
 #[test]
 fn a_flashlight_does_not_dazzle_when_it_is_switched_on() {

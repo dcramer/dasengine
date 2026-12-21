@@ -27,13 +27,22 @@ const NOISES: [(&str, &str, f32, f32, bool); 9] = [
 const STRIPS: usize = 14;
 const STRIPS_FAR: f32 = 26.0;
 /// What the landmarks of the rooms shine with: the model, where its light is, its colour and its strength.
-const SHINING: [(&str, [f32; 3], [f32; 3], f32); 6] = [
+const SHINING: [(&str, [f32; 3], [f32; 3], f32); 14] = [
+    ("servery", [0.0, 1.6, -0.5], [1.0, 0.72, 0.40], 14.0),
+    ("dispenser", [0.0, 1.3, -0.7], [0.30, 0.72, 1.0], 5.0),
     ("reactor", [0.0, 2.6, -1.6], [0.25, 1.0, 0.72], 26.0),
     ("cryo", [0.0, 2.0, -1.4], [0.30, 0.70, 1.0], 20.0),
     ("pump-wheel", [0.0, 2.4, -1.4], [0.30, 0.66, 1.0], 20.0),
     ("window", [0.0, 2.2, -1.2], [0.55, 0.78, 1.0], 18.0),
     ("crystals", [0.0, 1.0, -0.7], [0.26, 0.64, 1.0], 5.0),
-    ("drill", [0.0, 1.0, 0.0], [1.0, 0.62, 0.25], 16.0),
+    ("halo", [0.0, 0.2, 0.0], [1.0, 0.76, 0.46], 30.0),
+    ("cell", [0.0, 1.5, -1.5], [0.18, 1.0, 0.62], 11.0),
+    ("canopy", [0.0, -2.4, 0.0], [0.18, 1.0, 0.55], 5.0),
+    // The cockpit of the ship, what is left in the crucible, the glass with somebody in it, and a screen.
+    ("shuttle", [0.0, 2.6, -7.6], [0.50, 0.76, 1.0], 26.0),
+    ("crucible", [0.0, 6.4, 0.0], [1.0, 0.36, 0.07], 60.0),
+    ("tube", [0.0, 1.6, -1.1], [0.20, 1.0, 0.66], 9.0),
+    ("telescope", [0.0, 1.7, -1.9], [1.0, 0.70, 0.36], 5.0),
 ];
 /// Seconds between two noises of the hull.
 const QUIET: [f32; 2] = [7.0, 24.0];
@@ -52,9 +61,11 @@ struct List {
 
 pub struct Rooms {
     /// See [`pack_of`].
-    packs: [Pack; 3],
+    packs: [Pack; 6],
     all: Vec<Dress>,
-    version: Option<[usize; 3]>,
+    /// Which match it is of. See `lowlight_shared::litter`.
+    litter: u32,
+    version: Option<[usize; 6]>,
     random: Random,
     /// Seconds until the hull is heard again.
     until: f32,
@@ -65,24 +76,54 @@ pub struct Rooms {
     boxes: [HashSet<[i32; 3]>; 2],
 }
 
-/// Which of the packs has a model: what stands about, what covers the walls, or what is made of ice.
+/// Which of the packs has a model: what stands about, what covers the walls, what is made of ice, or what only the outer
+/// sectors have.
 fn pack_of(model: &str) -> usize {
-    const WALLS: [&str; 10] =
-        ["bay", "upper", "sign", "drill", "door-bay", "reactor", "cryo", "press", "pump-wheel", "window"];
+    const WALLS: [&str; 9] =
+        ["bay", "upper", "sign", "door-bay", "reactor", "cryo", "press", "pump-wheel", "window"];
     const ICE: [&str; 6] = ["ice-", "icicles", "berg", "lump", "column", "crystals"];
+    const SECTORS: [&str; 12] = [
+        "shuttle",
+        "planter",
+        "tree",
+        "crucible",
+        "conveyor",
+        "ingots",
+        "bed",
+        "scanner",
+        "tube",
+        "telescope",
+        "seats",
+        "freight",
+    ];
     let any = |starts: &[&str]| starts.iter().any(|start| model.starts_with(start));
-    if any(&ICE) { 2 } else { usize::from(any(&WALLS)) }
+    if any(&["halo", "forum", "canopy", "fern", "lab", "cell", "mess-table", "servery", "dispenser"]) {
+        5
+    } else if any(&["container", "case", "hangs", "mess", "burnt"]) {
+        4
+    } else if SECTORS.contains(&model) {
+        3
+    } else if any(&ICE) {
+        2
+    } else {
+        usize::from(any(&WALLS))
+    }
 }
 
 /// The colour of whatever is painted on the walls of a room.
 fn paint(room: u32) -> Vec3 {
     let [r, g, b] = match room {
-        3 => [1.0, 0.70, 0.36],
+        3 => [0.96, 0.84, 0.66],
         4 => [0.58, 0.86, 0.76],
         5 => [0.66, 0.84, 1.0],
         6 => [1.0, 0.56, 0.30],
         7 => [0.42, 0.62, 0.84],
         8 => [1.0, 0.84, 0.64],
+        10 => [0.80, 0.86, 0.94],
+        11 => [0.62, 0.80, 0.56],
+        12 => [0.86, 0.52, 0.34],
+        14 => [0.50, 0.56, 0.78],
+        15 => [1.0, 0.76, 0.40],
         _ => [1.0, 1.0, 1.0],
     };
     Vec3::new(r, g, b)
@@ -92,12 +133,23 @@ fn key(at: Vec3) -> [i32; 3] {
     at.to_array().map(|part| (part * 20.0).round() as i32)
 }
 
+/// Every key that a point may get when it was worked out from the eye and back, which is never quite exact. With only one of
+/// them, a plain box came through its model now and then, for a picture at a time.
+fn keys(at: Vec3) -> impl Iterator<Item = [i32; 3]> {
+    const OFF: f32 = 0.004;
+    (0..8).map(move |corner| {
+        let side = |bit: u32| if corner >> bit & 1 == 1 { OFF } else { -OFF };
+        key(at + Vec3::new(side(0), side(1), side(2)))
+    })
+}
+
 impl Rooms {
     pub fn load(models: &mut Models) -> Self {
         let none = || [Vec::new(), Vec::new()];
         Self {
-            packs: ["rooms", "walls", "cave"].map(|name| models.pack(name)),
-            all: map::dress(),
+            packs: ["rooms", "walls", "cave", "sectors", "cargo", "halls"].map(|name| models.pack(name)),
+            all: map::dress(0),
+            litter: 0,
             version: None,
             random: Random::new(3),
             until: QUIET[0],
@@ -143,9 +195,9 @@ impl Rooms {
                 };
                 let reach = here.iter().map(|dress| dress.at.distance(middle)).fold(0.0, f32::max);
                 lists.push(List { middle, reach, list: Arc::new(here.iter().map(one).collect()) });
-                boxes.extend(here.iter().filter_map(|dress| {
-                    let high = map::pieces_height(dress.model)?;
-                    Some(key(dress.at + Vec3::Y * (high * 0.5)))
+                boxes.extend(here.iter().flat_map(|dress| {
+                    let high = map::pieces_height(dress.model);
+                    high.into_iter().flat_map(|high| keys(dress.at + Vec3::Y * (high * 0.5)))
                 }));
             }
         }
@@ -238,7 +290,20 @@ impl Rooms {
         }
     }
 
-    pub fn show(&mut self, eye: &Spot, above: bool, lit: &[bool; ROOMS], scene: &mut Scene) {
+    pub fn show(&mut self, eye: &Spot, above: bool, lit: &[bool; ROOMS], litter: u32, scene: &mut Scene) {
+        if self.litter != litter {
+            (self.litter, self.version, self.all) = (litter, None, map::dress(litter));
+            // A fire needs something that burns.
+            let burns = lowlight_shared::litter::litter(litter).hazards.into_iter();
+            let burns = burns.filter(|hazard| hazard.kind == lowlight_shared::litter::Danger::Fire);
+            self.all.extend(burns.enumerate().map(|(i, fire)| Dress {
+                model: "burnt",
+                at: fire.at,
+                quarters: i as f32 * 1.3,
+                room: fire.room,
+                hangs: false,
+            }));
+        }
         let version = std::array::from_fn(|index| self.packs[index].version());
         if self.version != Some(version) {
             self.version = Some(version);
@@ -260,6 +325,43 @@ impl Rooms {
                 kinds: self.kinds.clone(),
                 list: list.list.clone(),
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn no_plain_box_comes_through_its_model() {
+        let mut random = Random::new(9);
+        for litter in 0..6 {
+            let models = map::dress(litter);
+            let known = models
+                .iter()
+                .filter_map(|dress| Some(dress.at + Vec3::Y * (map::pieces_height(dress.model)? * 0.5)));
+            let known: BTreeSet<_> = known.flat_map(keys).collect();
+            let boxes = lowlight_shared::litter::pieces(litter);
+            let boxes: Vec<_> = boxes.iter().filter(|piece| !piece.model.is_empty()).collect();
+            assert!(boxes.len() > 100);
+            for _ in 0..300 {
+                let eye = Vec3::new(
+                    random.between(-90.0, 90.0),
+                    random.between(0.3, 9.0),
+                    random.between(-90.0, 90.0),
+                );
+                for piece in &boxes {
+                    let seen = piece.at - eye;
+                    assert!(
+                        known.contains(&key(seen + eye)),
+                        "{} at {:?}, seen from {eye:?}",
+                        piece.model,
+                        piece.at
+                    );
+                }
+            }
         }
     }
 }

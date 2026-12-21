@@ -26,7 +26,7 @@ kind bite from claw "Bite"
 kind leap from claw "Leap"
   Weapon number 12 damage 0 every 0.5 lunge 13 energy 38 ready 0 automatic false
 kind spit from claw "Spit"
-  Weapon number 13 damage 28 every 0.5 speed 32 falls 0.218 width 0.15 range 50 energy 7 ready 0.1
+  Weapon number 13 damage 26 every 0.5 speed 32 falls 0.218 width 0.15 range 50 energy 7 ready 0.1
 kind mend from claw "Mending mist"
   Weapon number 14 damage -16 every 0.4 range 4 width 0.8 energy 5 ready 0.1
 kind smash from claw "Smash"

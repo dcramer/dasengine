@@ -313,7 +313,7 @@ fn wipe(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
 @group(1) @binding(2) var again: sampler;
 @group(1) @binding(3) var skins: texture_2d_array<f32>;     // a: roughness up to a half, and the same for metal above it
 @group(1) @binding(4) var slopes: texture_2d_array<f32>;
-@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 47>;   // the finest size of each that has arrived
+@group(1) @binding(5) var<uniform> skins_ready: array<vec4f, 188>;  // of each its layer and the finest size that has arrived, and the same for its holes and glow
 
 // What age and weather do to a pattern. Written by write_layers in renderer.rs.
 struct Layered {
@@ -453,11 +453,69 @@ fn ground_surface(p: Point, n: vec3f, q: vec3f, dx: vec3f, dy: vec3f) -> Surface
     return out;
 }
 
+// A number from 0 to 1 for each corner of a grid of cubes.
+fn grit_at(c: vec3i) -> f32 {
+    var h = u32(c.x) * 0x8da6b343u + u32(c.y) * 0xd8163841u + u32(c.z) * 0xcb1ab31fu;
+    h = (h ^ (h >> 15u)) * 0x2c1b3c6du;
+    return f32((h ^ (h >> 13u)) & 0xffffu) / 65535.0;
+}
+
+// Smooth lumps between these, from -0.5 to 0.5, and in xyz which way they rise.
+fn grit(p: vec3f) -> vec4f {
+    let i = vec3i(floor(p));
+    let f = p - floor(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let du = 6.0 * f * (1.0 - f);
+    let a = grit_at(i);
+    let b = grit_at(i + vec3i(1, 0, 0));
+    let c = grit_at(i + vec3i(0, 1, 0));
+    let d = grit_at(i + vec3i(1, 1, 0));
+    let e = grit_at(i + vec3i(0, 0, 1));
+    let g = grit_at(i + vec3i(1, 0, 1));
+    let h = grit_at(i + vec3i(0, 1, 1));
+    let k = grit_at(i + vec3i(1, 1, 1));
+    let low = mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+    let high = mix(mix(e, g, u.x), mix(h, k, u.x), u.y);
+    let x = mix(mix(b - a, d - c, u.y), mix(g - e, k - h, u.y), u.z) * du.x;
+    let y = mix(mix(c - a, d - b, u.x), mix(h - e, k - g, u.x), u.z) * du.y;
+    return vec4f(x, y, (high - low) * du.z, mix(low, high, u.z) - 0.5);
+}
+
+// Where the eye is so near that a skin's pixels get large, it goes on in finer grain: pits and dust on paint and cloth, and
+// fine scratches on bare metal. Every imported model has it. `reach` is how many of the skin's pixels lie in one of the screen's.
+fn finer(skin: Surface, p: Point, n: vec3f, reach: f32, pixel: f32) -> Surface {
+    var out = skin;
+    let texel = pixel / max(reach, 1e-5);
+    if (reach > 1.4) { return out; }
+    var lean = vec3f(0.0);
+    var tone = 0.0;
+    for (var k = 0; k < 3; k++) {
+        let size = array(0.0048, 0.0019, 0.0008)[k];
+        // Not where the skin shows this by itself, and not where a pixel of the screen is as large.
+        let much = smoothstep(size * 0.9, size * 0.3, pixel) * smoothstep(size * 0.12, size * 0.55, texel);
+        if (much <= 0.0) { continue; }
+        // Metal was ground and wiped along one way.
+        let stretch = mix(vec3f(1.0), vec3f(1.0, 0.13, 1.0), skin.metal * f32(k > 0));
+        let one = grit(p.inside / size * stretch + f32(k) * 17.3);
+        lean += one.xyz * stretch * much;
+        tone += one.w * much;
+    }
+    let axis = normalize(p.inside_facing);
+    let flat_ = lean - axis * dot(lean, axis);
+    let deep = mix(0.065, 0.035, skin.metal);
+    out.n = normalize(skin.n - turned_from(axis, n, flat_) * deep);
+    // Dust lies in the pits.
+    out.tint *= clamp(1.0 + tone * mix(0.26, 0.14, skin.metal), 0.6, 1.4);
+    out.roughness = clamp(skin.roughness * (1.0 - tone * 0.42), 0.05, 1.0);
+    return out;
+}
+
 // An imported model has a picture for every point of its surface. Which way that picture lies on it follows from how both
 // change across the screen, after Mikkelsen, "Bump mapping unparametrized surfaces on the GPU", 2010.
 fn skin_surface(p: Point, n: vec3f, ux: vec2f, uy: vec2f, ax: vec3f, ay: vec3f) -> Surface {
-    let layer = i32(p.stuff.w + 0.5) - SKIN;
-    let finest = skins_ready[layer / 4][layer % 4];
+    let ready = skins_ready[i32(p.stuff.w + 0.5) - SKIN];
+    let layer = i32(ready.x);
+    let finest = ready.y;
     let uv = p.mix.xy;
     if (finest > 8.5) { return Surface(vec3f(0.35), n, 0.8, 0.0, 1.0, 0.0); }
     var reach = mat2x2f(ux, uy);
@@ -500,6 +558,10 @@ fn surface(p: Point, n: vec3f) -> Surface {
     let on_skin = layer >= SKIN;
     if (on_skin) {
         skin = skin_surface(p, n, ux, uy, ax, ay);
+        if (p.mix.w > -0.5) {
+            let wide = f32(textureDimensions(skins).x);
+            skin = finer(skin, p, n, max(length(ux), length(uy)) * wide, max(length(ax), length(ay)));
+        }
         // Where one pixel is as large as the pattern's stones, it would show nothing.
         if (p.mix.w > -0.5 || max(length(dx), length(dy)) > 0.12) { return skin; }
     }
@@ -710,8 +772,9 @@ fn first(p: Point) -> First {
 // have 0 in mix.z.
 fn more_of(where_: vec3f, material: f32, ux: vec2f, uy: vec2f) -> vec4f {
     if (where_.z < 0.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
-    let layer = i32(material + 0.5) - SKIN + 1;
-    let finest = skins_ready[layer / 4][layer % 4];
+    let ready = skins_ready[i32(material + 0.5) - SKIN];
+    let layer = i32(ready.z);
+    let finest = ready.w;
     if (finest <= 0.0) { return textureSampleGrad(skins, again, where_.xy, layer, ux, uy); }
     if (finest > 8.5) { return vec4f(0.0, 0.0, 0.0, 1.0); }
     let wide = f32(textureDimensions(skins).x);

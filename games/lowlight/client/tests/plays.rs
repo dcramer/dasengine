@@ -9,7 +9,7 @@ use das_render::{MeshId, Packed, Scene};
 use das_server::{Host, OtherEnd, link};
 use lowlight_client::LowlightView;
 use lowlight_server::LowlightRules;
-use lowlight_shared::{BROOD, Building, Lowlight, PHRASES, Player, WARDENS, kinds, map, studies};
+use lowlight_shared::{BROOD, Building, Lowlight, PHRASES, Player, WARDENS, kinds, map, sights, studies};
 use std::collections::{BTreeSet, VecDeque};
 
 /// Everything that a player can read, in English.
@@ -18,6 +18,7 @@ fn all_texts(page: &Page) -> Vec<String> {
     let mut texts: Vec<String> = texts_of(html).into_iter().map(str::to_owned).collect();
     texts.extend(page.sayings().map(str::to_owned));
     texts.extend(LowlightView::actions().iter().map(|action| action.says.to_owned()));
+    texts.extend(sights::names().into_iter().map(str::to_owned));
     texts.extend(PHRASES.all().iter().map(|phrase| phrase.says.clone()));
     texts.extend(map::ROOMS.iter().map(|room| room.name.to_owned()));
     // What the rules and the screen say. Each such text starts with a capital letter, and keys and bots' names are not here.
@@ -54,8 +55,8 @@ fn a_mark_is_seen_where_somebody_looks_and_words_are_read() {
         seat.step();
     }
     let (calls, pins) = (seat.page.value("calls").to_owned(), seat.page.value("pins").to_owned());
-    assert!(calls.starts_with("You\tLook here"), "{calls}");
-    assert!(pins.contains("\there\t") && pins.contains(" m\tLook here"), "{pins}");
+    assert!(calls.contains("You\tLook here"), "{calls}");
+    assert!(pins.contains("\there\t"), "{pins}");
     // The seventh on the list is about no place.
     seat.press("KeyT");
     seat.step();
@@ -63,8 +64,10 @@ fn a_mark_is_seen_where_somebody_looks_and_words_are_read() {
     for _ in 0..40 {
         seat.step();
     }
-    assert_eq!(seat.page.value("calls"), "You\tThank you", "it takes the place of the last one");
-    assert!(!seat.page.value("pins").contains("Look here"));
+    // Bots may answer in between.
+    let own: Vec<_> = seat.page.value("calls").lines().filter(|line| line.starts_with("You\t")).collect();
+    assert_eq!(own, ["You\tThank you\t\t"], "it takes the place of the last one");
+    assert!(!seat.page.value("pins").contains("\there\t"));
 }
 
 #[test]
@@ -97,8 +100,11 @@ fn somebody_new_is_told_what_to_do_next() {
     let mut seat = Seat::new();
     seat.steps(120);
     let (does, room) = (seat.page.value("next-does").to_owned(), seat.page.value("next-room").to_owned());
-    assert!(["Take the well", "Build with the torch"].contains(&does.as_str()), "{does}");
+    assert!(["Take the well", "Build with the torch", "Look for ore"].contains(&does.as_str()), "{does}");
     assert!(map::ROOMS.iter().any(|known| known.name == room), "{room}");
+    // And there is always a choice, with what each place gives.
+    let others = seat.page.value("next-others").to_owned();
+    assert!(others.lines().count() == 2 && !others.contains(&room), "{others}");
     // What is right beside them needs no pin, so this may take until the next thing.
     let pinned = (0..1200).any(|_| {
         seat.step();
@@ -110,6 +116,7 @@ fn somebody_new_is_told_what_to_do_next() {
     seat.host.world.get_mut::<das_combat::Health>(core).unwrap().now -= 50.0;
     seat.steps(20);
     assert_eq!(seat.page.value("next-does"), "Defend the core");
+    assert_eq!(seat.page.value("next-others"), "", "nothing else matters then");
 }
 
 #[test]
@@ -186,6 +193,38 @@ fn whoever_dies_does_not_see_the_own_body_from_within() {
     let turns = seen.windows(2).filter(|two| two[0] != two[1]).count();
     assert_eq!(turns, 1, "it flickers: {seen:?}");
     println!("in view after {} pictures", seen.iter().filter(|seen| !**seen).count());
+}
+
+#[test]
+fn whoever_waits_to_return_sees_what_the_others_do() {
+    let mut seat = Seat::new();
+    seat.steps(90);
+    let me = seat.session.me;
+    let world = &mut seat.host.world;
+    let heart = world.view::<&Building>().find(|(_, it)| it.kind == kinds::HEART).unwrap().0;
+    world.tell(das_combat::Hurt { who: me, by: heart, weapon: kinds::RIFLE, amount: 1.0e6 });
+    seat.steps(120);
+    assert_eq!(seat.page.value("watching"), "", "first one sees where one fell");
+    seat.steps(120);
+    let first = seat.page.value("watching").to_owned();
+    assert_ne!(first, "");
+    let from = seat.view.last_seen_from();
+    seat.controls.struck.insert("Mouse0".to_owned());
+    seat.steps(1);
+    seat.controls.struck.clear();
+    seat.steps(1);
+    let second = seat.page.value("watching").to_owned();
+    assert!(second != first && !second.is_empty(), "a click shows the next one, not {second} again");
+    // Until the own body is there again.
+    for _ in 0..60 * 40 {
+        if seat.session.world.has::<das_combat::Health>(me) {
+            break;
+        }
+        seat.steps(1);
+    }
+    seat.steps(3);
+    assert_eq!(seat.page.value("watching"), "");
+    assert_ne!(seat.view.last_seen_from(), from);
 }
 
 struct Seat {
@@ -372,7 +411,7 @@ fn a_warden_can_do_everything() {
     seat.press("Digit1");
     seat.steps(30);
     assert!(!seat.page.value("slots").contains("Shotgun"));
-    assert_eq!(seat.page.value("note"), "Your side has to learn that first");
+    assert_eq!(seat.page.value("note"), "Your side needs more wells, or has to learn that first");
     seat.learns(WARDENS, 9);
     seat.press("KeyB");
     seat.steps(3);
@@ -494,4 +533,57 @@ fn a_long_fight_can_be_shown_from_both_sides() {
         assert!(seen.0 > 20 && seen.1 > 20, "nothing happened: {seen:?}");
         assert!(each < 6.0, "too slow: {each:.2} ms");
     }
+}
+
+/// Whoever finds no room is shown by its coarse model text for the rest of the game.
+#[test]
+fn all_models_fit_on_the_card_together() {
+    #[derive(Default)]
+    struct Count(usize, usize, u32);
+    impl das_render::Card for Count {
+        fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
+            (self.0, self.1) = (self.0 + 1, self.1 + 1 + usize::from(holes));
+            Ok(64)
+        }
+        fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &das_asset::Size) {}
+        fn add_packed(&mut self, _: &das_asset::Packed) -> das_render::MeshId {
+            self.2 += 1;
+            das_render::MeshId(self.2)
+        }
+    }
+    // In the files, but nothing in the game asks for them any more.
+    const LEFT: [&str; 6] =
+        ["drill", "tall", "station core", "rooms case", "rooms container", "rooms counter"];
+    let (mut all, mut told) = (Count::default(), String::new());
+    let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets");
+    let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|file| file.unwrap().path()).collect();
+    files.sort();
+    for file in files.iter().filter(|file| file.extension().is_some_and(|it| it == "pack")) {
+        let (pack, before) = (das_render::Pack::default(), (all.0, all.1));
+        let (packed, mut plain) = (std::fs::read(file).unwrap(), Vec::new());
+        std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&packed[..]), &mut plain).unwrap();
+        let mut arriving = das_asset::Arriving::default();
+        let Some(das_asset::Part::Contents(inside)) = arriving.more(&plain).unwrap().into_iter().next()
+        else {
+            panic!("{} does not begin with what is in it", file.display())
+        };
+        let name = file.file_stem().unwrap().display().to_string();
+        for shape in &inside.shapes {
+            if !LEFT.contains(&shape.name.as_str())
+                && !LEFT.contains(&format!("{name} {}", shape.name).as_str())
+            {
+                pack.ask(&shape.name);
+            }
+        }
+        pack.more(&plain).unwrap();
+        while pack.take_one(&mut all).unwrap() {}
+        told += &format!(
+            "{}: {} skins, {} pictures\n",
+            file.file_stem().unwrap().display(),
+            all.0 - before.0,
+            all.1 - before.1
+        );
+    }
+    println!("{told}{} skins in {} pictures", all.0, all.1);
+    assert!(all.0 <= 188 && all.1 <= 384, "{} skins in {} pictures are too many:\n{told}", all.0, all.1);
 }

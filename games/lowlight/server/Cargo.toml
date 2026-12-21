@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 das_doors.workspace = true
 das_incidents.workspace = true
+das_placing.workspace = true
 das_calls.workspace = true
 das_combat.workspace = true
 das_dark.workspace = true

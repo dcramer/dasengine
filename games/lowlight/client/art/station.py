@@ -35,13 +35,43 @@ OLIVE_PAINT = paint((0.105, 0.115, 0.060), rough=0.5, wear=0.6, dirt=0.6)
 PANEL = paint((0.115, 0.135, 0.140), rough=0.5, wear=0.6, dirt=0.7)
 
 
-wear_size(2.2)
-with asset("core", triangles=26000):
+def dents(thing, seed, high=0.010, size=0.6):
+    """Whatever is large and flat has been hit, bent back and painted over."""
+    return rough_up(thing, high, size, seed=seed, levels=2, detail=2)
+
+
+def skid(at, size, seed, stuff, facing=(0, 1, 0)):
+    """A plate that was bolted on later, never quite straight."""
+    x, y, z = at
+    wide, deep = size
+    lid = box((wide, 0.022, deep), at=(x, y + 0.008, z), turn=(0, (seed * 37 % 9) - 4, 0), round=0.007, steps=2, stuff=stuff)
+    bolts([(x + i * (wide / 2 - 0.05), y + 0.018, z + k * (deep / 2 - 0.05)) for i in SIDES for k in SIDES], facing, on=lid, size=0.026)
+    return lid
+
+
+wear_size(1.3)
+with asset("core", triangles=40000):
     # The plinth, with corners cut off and a step to walk on.
     low, cut_off = 1.60, 0.34
     corners = [(-low + cut_off, -low), (low - cut_off, -low), (low, -low + cut_off), (low, low - cut_off),
                (low - cut_off, low), (-low + cut_off, low), (-low, low - cut_off), (-low, -low + cut_off)]
     floor = plate(corners, 0.40, at=(0, 0.22, 0), along="Y", round=0.045, steps=3, stuff=BASE)
+    dents(floor, 3, 0.012)
+    with skin("clutter"):
+        # Plates to step on, of another age than the rest, cables over them, and what people leave where they work.
+        skid((-1.02, 0.42, 0.30), (0.62, 1.10), 2, PANEL)
+        skid((1.05, 0.42, -0.35), (0.56, 0.92), 5, WORN)
+        skid((0.10, 0.42, 1.24), (1.00, 0.44), 7, OLIVE_PAINT)
+        for i in range(4):
+            hose([(-1.50, 0.10, -0.62 + i * 0.07), (-1.56, 0.34, -0.60 + i * 0.07), (-1.40, 0.46 + i * 0.006, -0.52 + i * 0.09), (-1.05, 0.455, -0.40 + i * 0.14), (-0.72, 0.47, -0.36 + i * 0.10), (-0.52, 0.66, -0.24 + i * 0.05)],
+                 (0.030, 0.020, 0.026, 0.016)[i], stuff=(RUBBER, COPPER, RUBBER, BAND)[i])
+        hose([(1.52, 0.06, 0.40), (1.60, 0.36, 0.42), (1.36, 0.46, 0.52), (1.02, 0.46, 0.80), (0.62, 0.47, 0.90)], 0.044, sides=16, stuff=RUBBER)
+        bag((1.14, 0.55, 0.36), 0.62, 0.13, OLIVE, turn=62, seed=4)
+        bag((-1.12, 0.53, 0.98), 0.50, 0.11, TAN, turn=20, seed=9)
+        case = box((0.40, 0.22, 0.28), at=(-0.62, 0.535, 1.22), turn=(0, -14, 0), round=0.030, steps=3, stuff=OLIVE_PAINT)
+        box((0.41, 0.030, 0.29), at=(-0.62, 0.60, 1.22), turn=(0, -14, 0), round=0.010, stuff=DARK)
+        tube(0.075, 0.30, at=(1.22, 0.57, -1.02), sides=32, round=0.03, steps=3, stuff=BAND)
+        tube(0.028, 0.06, at=(1.22, 0.75, -1.02), sides=20, round=0.006, stuff=WORN)
     plate([(x * 1.012, z * 1.012) for x, z in corners], 0.075, at=(0, 0.045, 0), along="Y", round=0.012, stuff=RUBBER)
     for turn in range(4):
         way = turned((0, 0, -1), (0, turn * 90, 0))
@@ -85,11 +115,47 @@ with asset("core", triangles=26000):
                 hose([a.lerp(b, 0.72) + Vector((-x * 0.10, 0, 0)), Vector((x * 0.72, 1.48, z * 0.62)), Vector((x * 0.42, 1.52, z * 0.36))], 0.024, stuff=RUBBER)
 
     with skin("top"):
-        roof = box((2.10, 0.42, 2.10), at=(0, 2.35, 0), round=0.07, steps=3, stuff=BASE, taper=(0.90, 0.90))
+        # A frame of beams with machines hung into it, not a lid.
+        roof = box((1.92, 0.26, 1.92), at=(0, 2.36, 0), round=0.05, steps=3, stuff=DARK, taper=(0.94, 0.94))
         for turn in range(4):
             way, side = turned((0, 0, -1), (0, turn * 90, 0)), turned((1, 0, 0), (0, turn * 90, 0))
-            strip(way * 1.03 + Vector((0, 2.27, 0)), 1.15, along="X" if turn % 2 == 0 else "Z", facing=way)
-            bolts([way * 1.00 + side * x + Vector((0, 2.35, 0)) for x in (-0.86, 0.86)], way, on=roof, size=0.028)
+            beam_ = box((2.02, 0.17, 0.12), at=way * 0.985 + Vector((0, 2.285, 0)), turn=(0, turn * 90, 0), round=0.018, stuff=BASE)
+            dents(beam_, turn + 2, 0.007, 0.35)
+            top_ = box((1.86, 0.10, 0.15), at=way * 0.90 + Vector((0, 2.495, 0)), turn=(0, turn * 90, 0), round=0.018, stuff=BASE)
+            dents(top_, turn + 7, 0.007, 0.35)
+            for x in (-0.72, -0.44, 0.44, 0.72):
+                box((0.055, 0.25, 0.10), at=way * 0.95 + side * x + Vector((0, 2.39, 0)), turn=(0, turn * 90, 0), round=0.012, stuff=WORN)
+            # Between the ribs: fins on two sides, pipes on the others.
+            if turn % 2:
+                for i in range(11):
+                    box((0.018, 0.13, 0.09), at=way * 0.955 + side * (i - 5) * 0.066 + Vector((0, 2.415, 0)), turn=(0, turn * 90, 0), round=0.004, stuff=STEEL)
+            else:
+                for i in range(3):
+                    pipe([way * 0.945 + side * -0.42 + Vector((0, 2.375 + i * 0.045, 0)), way * 0.965 + side * 0.42 + Vector((0, 2.375 + i * 0.045, 0))], 0.017, stuff=(COPPER, WORN, COPPER)[i])
+        for x in SIDES:
+            for z in SIDES:
+                cast = box((0.30, 0.37, 0.30), at=(x * 0.93, 2.38, z * 0.93), round=0.050, steps=3, stuff=BAND if x * z > 0 else BASE, taper=(0.88, 0.88))
+                dents(cast, int(3 + x + 2 * z), 0.008, 0.2)
+                ring(0.055, 0.015, at=(x * 0.93, 2.60, z * 0.93), turn=(90, 45 * x * z, 0), sides=28, stuff=WORN)
+        # On top: a stack that lets the heat out, a tank, a mast, and hoses that run where there was room.
+        pipe([(0.70, 2.50, 0.62), (0.70, 2.78, 0.62), (0.70, 2.90, 0.86)], 0.085, bend=0.12, sides=28, stuff=WORN)
+        ring(0.090, 0.014, at=(0.70, 2.66, 0.62), sides=32, stuff=BAND)
+        tank = tube(0.13, 0.72, at=(-0.70, 2.66, 0.30), along="Z", sides=36, round=0.05, steps=4, stuff=OLIVE_PAINT)
+        dents(tank, 6, 0.007, 0.2)
+        for z in (0.10, 0.50):
+            band(0.132, 0.045, 0.010, at=(-0.70, 2.66, z), turn=(90, 0, 0), stuff=WORN)
+            box((0.24, 0.08, 0.06), at=(-0.70, 2.55, z), round=0.012, stuff=DARK)
+        limb((-0.72, 2.50, -0.66), (-0.74, 3.10, -0.67), 0.016, 0.007, sides=12, stuff=WORN)
+        for y in (2.78, 2.90):
+            limb((-0.86, y, -0.67), (-0.60, y, -0.67), 0.006, sides=8, stuff=WORN)
+        box((0.26, 0.15, 0.20), at=(0.66, 2.61, -0.64), turn=(0, 9, 0), round=0.022, steps=3, stuff=PANEL)
+        hose([(-0.70, 2.64, -0.08), (-0.62, 2.60, -0.30), (-0.30, 2.58, -0.72), (0.20, 2.57, -0.74), (0.52, 2.62, -0.66)], 0.024, stuff=RUBBER)
+        hose([(-0.66, 2.62, 0.70), (-0.40, 2.57, 0.80), (0.10, 2.60, 0.74), (0.52, 2.58, 0.70), (0.66, 2.62, 0.66)], 0.032, stuff=RUBBER)
+        hose([(0.66, 2.58, -0.54), (0.80, 2.57, -0.20), (0.74, 2.58, 0.24), (0.70, 2.60, 0.50)], 0.019, stuff=COPPER)
+        hose([(0.98, 2.44, -0.50), (1.08, 2.20, -0.46), (1.02, 1.80, -0.62), (0.96, 1.40, -0.86), (1.08, 0.90, -1.02), (1.16, 0.56, -1.00)], 0.026, stuff=RUBBER)
+        for turn in range(4):
+            way, side = turned((0, 0, -1), (0, turn * 90, 0)), turned((1, 0, 0), (0, turn * 90, 0))
+            strip(way * 1.055 + Vector((0, 2.285, 0)), 0.92, along="X" if turn % 2 == 0 else "Z", facing=way)
         fan = lathe([(0.60, 2.54), (0.62, 2.60), (0.56, 2.63), (0.50, 2.60), (0.50, 2.54), (0.60, 2.54)], sides=56, round=0.008, stuff=DARK)
         tube(0.50, 0.02, at=(0, 2.555, 0), sides=48, round=0.002, stuff=RUBBER)
         for x, z, angle in around(9, 0.28):
@@ -114,7 +180,7 @@ with asset("core", triangles=26000):
 wear_size(1.2)
 with asset("supply", triangles=26000):
     box((1.36, 0.13, 0.86), at=(0, 0.065, 0), round=0.015, stuff=DARK)
-    shell = box((1.40, 1.58, 0.88), at=(0, 0.90, 0), round=0.045, steps=3, stuff=BASE)
+    shell = box((1.40, 1.58, 0.88), at=(0, 0.90, 0), round=0.045, steps=3, stuff=OLIVE_PAINT)
     cut(shell, box((1.10, 0.96, 0.42), at=(0, 0.98, -0.44), round=0.025))
     box((1.18, 1.04, 0.02), at=(0, 0.98, -0.225), round=0.004, stuff=DARK)
     for side in SIDES:
@@ -280,15 +346,28 @@ with asset("power", triangles=22000):
         box((0.29, 0.034, 0.025), at=(0.335, 0.66, -0.205), round=0.006, stuff=WARM)
         hose([(-0.50, 1.76, 0.10), (-0.50, 1.84, 0.16), (-0.50, 1.80, 0.25), (-0.50, 1.60, 0.262), (-0.50, 0.10, 0.262)], 0.020, stuff=RUBBER)
 
-wear_size(1.6)
+wear_size(1.0)
 skeleton("../models/pump.model")
-with asset("pump", triangles=27000):
+with asset("pump", triangles=38000):
     with bone("root"):
         ground = box((1.80, 0.30, 1.80), at=(0, 0.16, 0), round=0.045, steps=3, stuff=BASE, taper=(0.93, 0.93))
         cut(ground, tube(0.42, 0.5, at=(0, 0.30, 0), round=0, sides=48))
         ring(0.44, 0.040, at=(0, 0.31, 0), sides=56, flat=0.7, stuff=WORN)
         bolts([(x, 0.325, z) for x, z, _ in around(12, 0.44)], (0, 1, 0), on=ground, size=0.022)
-        bolts([(x * 0.74, 0.31, z * 0.10) for x in SIDES for z in SIDES], (0, 1, 0), on=ground, size=0.026)
+        dents(ground, 5, 0.012, 0.5)
+        # Skids that carry it, and what has been laid over the edge since.
+        for z in SIDES:
+            skid_ = box((1.96, 0.13, 0.16), at=(0, 0.065, z * 0.80), round=0.022, stuff=DARK)
+            for x in SIDES:
+                ring(0.050, 0.014, at=(x * 0.95, 0.10, z * 0.80), turn=(0, 0, 90), sides=24, stuff=WORN)
+        hose([(0.92, 0.05, 0.36), (0.98, 0.24, 0.34), (0.78, 0.35, 0.40), (0.52, 0.345, 0.52), (0.24, 0.36, 0.44), (0.10, 0.50, 0.16)], 0.040, sides=16, stuff=RUBBER)
+        hose([(-0.94, 0.04, 0.50), (-0.98, 0.24, 0.48), (-0.74, 0.345, 0.56), (-0.40, 0.34, 0.60), (-0.12, 0.40, 0.30), (-0.08, 0.56, 0.12)], 0.028, stuff=COPPER)
+        bag((-0.52, 0.42, 0.66), 0.44, 0.095, TAN, turn=12, seed=3)
+        # A drum with oil that has run down it, strapped to the frame.
+        drum_ = tube(0.15, 0.46, at=(0.60, 0.55, 0.56), sides=36, round=0.012, stuff=OLIVE_PAINT)
+        dents(drum_, 8, 0.008, 0.16)
+        for y in (0.42, 0.66):
+            ring(0.152, 0.009, at=(0.60, y, 0.56), sides=36, stuff=OLIVE_PAINT)
         words("WELL HEAD", at=(0, 0.17, -0.878), facing=(0, 0, -1), on=ground, high=0.10)
         tube(0.36, 0.10, at=(0, 0.10, 0), sides=40, round=0.01, stuff=RUBBER)
         lathe([(0.30, 0.12), (0.30, 0.24), (0.21, 0.30), (0.15, 0.36), (0.15, 0.62), (0.21, 0.64), (0.21, 0.72), (0.15, 0.74), (0.15, 1.10),
@@ -341,12 +420,24 @@ with asset("pump", triangles=27000):
                 for at, turn in (((x * 0.23, 0.685, 0), (0, 0, 90)), ((x * 0.655, 0.38, 0), (0, 0, 0))):
                     band(0.058, 0.045, 0.024, at=at, turn=turn, stuff=DARK)
         with skin("top"):
-            roof = box((1.10, 0.26, 0.86), at=(0, 2.32, 0), round=0.045, steps=3, stuff=BASE, taper=(0.93, 0.91))
+            roof = box((1.04, 0.24, 0.80), at=(0, 2.31, 0), round=0.045, steps=3, stuff=DARK, taper=(0.93, 0.91))
+            for z in SIDES:
+                girder = box((1.14, 0.10, 0.085), at=(0, 2.225, z * 0.40), round=0.014, stuff=BASE)
+                dents(girder, 4 + z, 0.006, 0.25)
+                girder = box((1.02, 0.075, 0.095), at=(0, 2.42, z * 0.36), round=0.014, stuff=BASE)
+                dents(girder, 9 + z, 0.006, 0.25)
+                for x in (-0.40, 0.40):
+                    box((0.05, 0.20, 0.07), at=(x, 2.33, z * 0.395), round=0.010, stuff=WORN)
+            for x in SIDES:
+                for z in SIDES:
+                    cast = box((0.17, 0.27, 0.17), at=(x * 0.51, 2.32, z * 0.36), round=0.032, steps=3, stuff=BASE)
+                    dents(cast, int(4 + x + 2 * z), 0.006, 0.14)
+            hose([(-0.30, 2.52, 0.10), (-0.10, 2.50, 0.26), (0.14, 2.48, 0.28), (0.26, 2.52, 0.14)], 0.018, stuff=RUBBER)
+            hose([(-0.42, 2.46, -0.10), (-0.60, 2.40, -0.16), (-0.62, 2.10, -0.24), (-0.60, 1.60, -0.36), (-0.70, 1.00, -0.50), (-0.62, 0.50, -0.62)], 0.017, stuff=RUBBER)
             cut(roof, tube(0.125, 0.6, at=(0, 2.32, 0), round=0, sides=40))
             band(0.125, 0.07, 0.035, at=(0, 2.44, 0), stuff=WORN)
             for z in SIDES:
-                strip((0, 2.31, z * 0.425), 0.62, facing=(0, 0, z))
-                bolts([(x * 0.46, 2.32, z * 0.41) for x in SIDES], (0, 0, z), on=roof, size=0.022)
+                strip((0, 2.325, z * 0.420), 0.56, facing=(0, 0, z))
             # Plates of darker paint, and a rail around the top.
             for x in SIDES:
                 cheek = box((0.016, 0.17, 0.56), at=(x * 0.530, 2.32, 0), turn=(0, 0, x * -8), round=0.007, stuff=PANEL)

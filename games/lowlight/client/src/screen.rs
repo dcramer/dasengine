@@ -9,10 +9,10 @@ use das_math::{DVec3, Vec3, tan};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Cocoon, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent, Team,
-    WARDENS, Well, helps, kinds, map, note, order, side_of, stage,
+    BROOD, Blast, Building, Cocoon, FAILS_AFTER, Fell, Lowlight, Match, Note, PHRASES, Player, Score, Sent,
+    Team, WARDENS, Weld, Well, helps, kinds, map, note, order, side_of, sights, stage,
     studies::{self, Gives, Study},
-    team_of,
+    team_of, welds,
 };
 
 pub const TICKS: u32 = 60;
@@ -123,6 +123,24 @@ fn name_of(world: &World, me: Entity, who: Entity) -> String {
     score.map_or_else(String::new, |(_, score)| kinds::name(score.name).to_owned())
 }
 
+/// What somebody looks at that their side does not know of yet.
+fn secret(world: &World, side: u32, eye: &Spot, hit: Option<Entity>) -> Option<u32> {
+    let team = team_of(world, side)?;
+    let home = hit.and_then(|hit| world.get::<Building>(hit)).map(|it| it.kind);
+    if let Some(kind @ (kinds::CORE | kinds::HEART)) = home {
+        return (team.found == 0).then_some(kind);
+    }
+    let way = eye.turn.forward();
+    let ore = world.view::<(&Well, &Spot)>().any(|(_, (well, spot))| {
+        let to = (spot.at + DVec3::new(0.0, 0.4, 0.0) - eye.at).narrow();
+        let along = to.dot(way);
+        team.told & 1 << well.room == 0
+            && (0.0..26.0).contains(&along)
+            && (to - way * along).length() < 0.7 + along * 0.06
+    });
+    ore.then_some(sights::ORE)
+}
+
 fn side_mark(side: u32) -> &'static str {
     if side == BROOD { "brood" } else { "wardens" }
 }
@@ -134,7 +152,8 @@ fn on_map(at: DVec3) -> [String; 2] {
 }
 
 impl Screen {
-    pub fn start(page: &mut Page) {
+    /// Every part of the station. Rooms where nobody of this side has been are only an outline: what is in them is not known.
+    fn show_rooms(page: &mut Page, seen: u32) {
         let part = |at: f32| format!("{:.2}%", (at / kinds::EDGE * 0.5 + 0.5) * 100.0);
         let size = |from: f32, to: f32| format!("{:.2}%", (to - from) / kinds::EDGE * 50.0);
         let strips = map::strips().into_iter();
@@ -144,9 +163,14 @@ impl Screen {
                 let corner = [part(x - wide * 0.5), part(z - deep * 0.5)];
                 let [left, top] = corner;
                 // The page counts turns to the right.
-                [left, top, size(0.0, wide), size(0.0, deep), room.to_string(), format!("{:.1}deg", -turn)]
+                let known = if room == map::RING || seen & 1 << room != 0 { "known" } else { "" };
+                [left, top, size(0.0, wide), size(0.0, deep), known.to_owned(), format!("{:.1}deg", -turn)]
             }),
         );
+    }
+
+    pub fn start(page: &mut Page) {
+        Self::show_rooms(page, 0);
     }
 
     /// They play from now on, and hear again what it is about.
@@ -201,7 +225,7 @@ impl Screen {
                 "Not here. Stay close to your own, and put pumps and roots on wells"
             }
             (note::NOT_HERE, about) if about > order::BUY => "Stand next to a supply or a core to buy",
-            (note::LOCKED, _) => "Your side has to learn that first",
+            (note::LOCKED, _) => "Your side needs more wells, or has to learn that first",
             (note::HURT, _) => "Not while you are being hurt",
             (note::SIDE, side) if side == BROOD => "The sides were evened out. You are with the brood now",
             (note::SIDE, _) => "The sides were evened out. You are with the wardens now",
@@ -293,6 +317,15 @@ impl LowlightView {
                 "title"
             },
         );
+        let waits = world.view::<&Match>().any(|(_, game)| game.stage == stage::WAITS);
+        page.set(
+            "play",
+            match (self.begun, waits) {
+                (true, _) => "Go on",
+                (_, true) => "Start game",
+                _ => "Join the match",
+            },
+        );
         page.show("paused", !player.oversees && !busy && !self.locked);
         page.show("board-open", self.board || (self.screen.ended && !self.ending.runs()));
         self.show_body(world, me, page);
@@ -306,6 +339,8 @@ impl LowlightView {
             show_board(world, me, page);
         }
         let back = player.back_at.saturating_sub(world.tick).div_ceil(TICKS);
+        let watched = self.watching.who().filter(|_| !alive);
+        page.set("watching", watched.map_or_else(String::new, |who| name_of(world, me, who)));
         page.set("killer", self.screen.killer[0].clone());
         page.set("killer-tool", self.screen.killer[1].clone());
         page.set("sure", if self.sure.is_some() { self.screen.note.0.clone() } else { String::new() });
@@ -443,7 +478,15 @@ impl LowlightView {
                     Some([
                         format!("study {number}"),
                         study.name.to_owned(),
-                        study.about.to_owned(),
+                        if state == "later" && team.wells < study.wells {
+                            format!("Needs {} wells", study.wells)
+                        } else if state == "later" {
+                            let before = [study.after, study.also];
+                            let missing = before.into_iter().find(|it| *it != 0 && !team.knows(*it));
+                            format!("Needs {}", studies::study(missing.unwrap_or(0)).map_or("", |it| it.name))
+                        } else {
+                            study.about.to_owned()
+                        },
                         format!("{:.0}", study.cost),
                         state.to_owned(),
                         column.to_string(),
@@ -494,13 +537,17 @@ impl LowlightView {
                 "plans",
                 plans(side).enumerate().filter_map(|(index, number)| {
                     let plan = kinds::plan(number)?;
-                    let mark = match (number == self.placing, plan.cost <= team.ore) {
-                        (true, _) => "now",
-                        (_, true) => "can",
-                        _ => "",
-                    };
+                    let mark =
+                        match (number == self.placing, plan.cost <= team.ore && team.wells >= plan.wells) {
+                            (true, _) => "now",
+                            (_, true) => "can",
+                            _ => "",
+                        };
                     let cost = format!("{:.0}", plan.cost);
-                    let (name, about) = (plan.name.to_owned(), plan.about.to_owned());
+                    let (name, mut about) = (plan.name.to_owned(), plan.about.to_owned());
+                    if team.wells < plan.wells {
+                        about = format!("Needs {} wells", plan.wells);
+                    }
                     Some([
                         format!("place {number}"),
                         name,
@@ -569,6 +616,8 @@ impl LowlightView {
 
     fn show_map(&self, session: &Session<Lowlight>, side: u32, page: &mut Page) {
         let (world, me) = (&session.world, session.me);
+        let seen = team_of(world, side).map_or(0, |team| team.seen);
+        Screen::show_rooms(page, seen);
         let mut marks: Vec<[String; 4]> = Vec::new();
         for (_, (_, spot)) in world.view::<(&Well, &Spot)>() {
             let [x, y] = on_map(spot.at);
@@ -616,6 +665,45 @@ impl LowlightView {
 
     /// Who or what is under the crosshair.
     fn show_target(&self, world: &World, me: Entity, eye: &Spot, page: &mut Page) {
+        if let Some(door) = welds::before(world, me, eye.turn.forward()) {
+            if let Some(blast) = world.get::<Blast>(door) {
+                let may = welds::may_cut(world, side_of(world, me));
+                page.set("target", "Blast door");
+                page.set(
+                    "target-about",
+                    match (may, blast.cut > 0.0) {
+                        (false, _) => "Needs cutting torches".to_owned(),
+                        (_, false) => "Hold the torch to it to cut it open".to_owned(),
+                        _ => format!("Cut open. {:.0}%", blast.cut * 100.0),
+                    },
+                );
+                page.set("target-part", format!("{:.2}", blast.cut));
+                return;
+            }
+            let weld = world.get::<Weld>(door).copied().unwrap_or_default();
+            let about = match (weld.shut, weld.done > 0.0) {
+                (true, _) if weld.old => "Welded shut long ago. The torch cuts it open".to_owned(),
+                (true, _) => format!("Welded shut for {:.0} s. The torch cuts it open", weld.left.max(0.0)),
+                (_, true) => format!("Welding. {:.0}%", weld.done * 100.0),
+                _ => "Hold the torch to it to weld it shut".to_owned(),
+            };
+            page.set("target", "Door");
+            page.set("target-about", about);
+            page.set(
+                "target-part",
+                format!(
+                    "{:.2}",
+                    if weld.old {
+                        weld.done
+                    } else if weld.shut {
+                        weld.holds / welds::HOLDS
+                    } else {
+                        weld.done
+                    }
+                ),
+            );
+            return;
+        }
         let space = world.derived_before::<Space>();
         let way = eye.turn.forward() * 26.0;
         let what = What::layers(layer::SOLID | layer::BODY).but(me);
@@ -631,13 +719,24 @@ impl LowlightView {
                     }
                     (true, _) => format!("Growing. {:.0}%", building.done * 100.0),
                     (_, false) => "No power".to_owned(),
+                    _ if building.level > 1 => format!("Level {}", building.level),
                     _ => String::new(),
                 };
                 return Some((kinds::plan(building.kind)?.name.to_owned(), about, part));
             }
             Some((name_of(world, me, who), String::new(), part))
         });
-        let (name, about, part) = found.unwrap_or_default();
+        let secret = found.is_none().then(|| secret(world, side, eye, hit)).flatten();
+        page.set("tell", if secret.is_some() { "Tell your side" } else { "" });
+        let (name, about, part) = found
+            .or_else(|| {
+                Some((
+                    sights::name(secret?).to_owned(),
+                    "Nobody else knows of it yet".to_owned(),
+                    String::new(),
+                ))
+            })
+            .unwrap_or_default();
         page.set("target", name);
         page.set("target-about", about);
         page.set("target-part", part);
@@ -653,7 +752,13 @@ impl LowlightView {
         }
         page.list(
             "calls",
-            shown.iter().map(|call| [name_of(world, me, call.said.by), call.phrase.says.clone()]),
+            shown.iter().map(|call| {
+                let at = call.said.at;
+                let room = if call.said.place.is_none() { 0 } else { map::room_at(at.x as f32, at.z as f32) };
+                let what = sights::name(call.said.thing).to_owned();
+                let room = if room == 0 { String::new() } else { map::room_name(room).to_owned() };
+                [name_of(world, me, call.said.by), call.phrase.says.clone(), what, room]
+            }),
         );
         if self.menu == Menu::Say {
             let phrases = PHRASES.all().iter().zip(1..);
@@ -751,6 +856,14 @@ impl LowlightView {
             "next-room",
             if started > 0.0 { format!("{:.0}%", started * 100.0) } else { room.to_owned() },
         );
+        let others = self.screen.next.others.iter().filter(|_| next.is_some());
+        page.list(
+            "next-others",
+            others.map(|step| {
+                let gives = studies::gift(step.room).map_or("", |(_, words)| words);
+                [step.does.to_owned(), map::room_name(step.room).to_owned(), gives.to_owned()]
+            }),
+        );
         if let Some(step) = next.filter(|step| step.at.distance(eye.at) > 6.0) {
             let [x, y] = place(step.at + DVec3::new(0.0, 1.6, 0.0));
             points.push([
@@ -767,7 +880,8 @@ impl LowlightView {
             }
             let [x, y] = place(call.said.at);
             let far = call.said.at.distance(eye.at);
-            points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), call.phrase.says.clone()]);
+            let says = if call.said.thing == 0 { &call.phrase.says } else { sights::name(call.said.thing) };
+            points.push([x, y, call.phrase.name.clone(), format!("{far:.0} m"), says.to_owned()]);
         }
         if !self.begun || self.screen.ended {
             // Nothing hides the title or the end.

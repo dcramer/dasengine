@@ -157,3 +157,23 @@ fn strange_numbers_are_no_problem() {
     shake.step(f32::INFINITY);
     assert_eq!(shake.turn(1.0), Quat::NONE);
 }
+
+#[test]
+fn over_a_shoulder_it_takes_the_side_that_has_room() {
+    let scene = Scene::new();
+    // Close to the wall on the right.
+    let eyes = Spot { at: DVec3::new(0.62, 1.65, -8.0), ..scene.eyes(0.0, 0.0, 0.0) };
+    let offset = Vec3::new(0.6, 0.2, 2.4);
+    let mut far = [false, true].map(|swaps| {
+        let mut follow = Follow { offset, swaps, room: 0.1, ..Follow::default() };
+        (0..300).for_each(|_| follow.step(&scene.world, &eyes, Entity::NONE, 0.016));
+        let first = follow.spot(&scene.world, &eyes, Entity::NONE);
+        (0..300).for_each(|_| follow.step(&scene.world, &eyes, Entity::NONE, 0.016));
+        let second = follow.spot(&scene.world, &eyes, Entity::NONE);
+        assert!((first.at - second.at).length() < 0.01, "it stays there");
+        (first.at - eyes.at).length()
+    });
+    println!("{far:?} m away");
+    far[0] += 1.0;
+    assert!(far[1] > far[0], "{far:?}");
+}

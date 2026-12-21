@@ -10,12 +10,14 @@ publish.workspace = true
 das_doors.workspace = true
 das_incidents.workspace = true
 das_calls.workspace = true
+das_cameras.workspace = true
 das_client.workspace = true
 das_combat.workspace = true
 das_effects.workspace = true
 das_ears.workspace = true
 das_entity.workspace = true
 das_figures.workspace = true
+das_fire_view.workspace = true
 das_game.workspace = true
 das_math.workspace = true
 das_model.workspace = true
@@ -30,6 +32,8 @@ lowlight_shared = { path = "../shared" }
 wasm-bindgen.workspace = true
 
 [dev-dependencies]
+das_asset.workspace = true
+flate2.workspace = true
 das_try.workspace = true
 das_server.workspace = true
 lowlight_server = { path = "../server" }

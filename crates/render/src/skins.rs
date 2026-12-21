@@ -8,9 +8,10 @@ use crate::{
 use das_asset::{FIRST_SKIN, SIZES, SKIN, Size, blocks};
 use wgpu::{BindGroup, BindGroupLayout, BufferUsages, TextureFormat, TextureUsages};
 
-/// One stack has room for this many at the most.
-/// There are 192 numbers for them, of which the last few mean something else.
-const MOST: u32 = 188;
+/// So many can be worn at the most. There are 192 numbers for them, of which the last few mean something else.
+const MOST: usize = 188;
+/// One stack has room for this many pictures, if the card has. A skin with holes or glow takes two of them.
+pub(crate) const LAYERS: u32 = 384;
 
 pub(crate) struct Skins {
     /// Colour with roughness, and slopes.
@@ -18,8 +19,8 @@ pub(crate) struct Skins {
     room: u32,
     /// How many layers are in use.
     pub count: u32,
-    /// The finest size that has arrived for each layer. 0 is all of it.
-    ready: Vec<f32>,
+    /// For each skin its layer and the finest size of it that has arrived, and the same for its holes and glow. 0 is all.
+    ready: Vec<[f32; 4]>,
     ready_there: wgpu::Buffer,
     /// Whether the card reads packed textures itself.
     packed: bool,
@@ -46,7 +47,7 @@ pub(crate) const SLOTS: [(u32, Slot); 7] = [
 impl Skins {
     pub fn new(gpu: &Gpu) -> Self {
         let packed = gpu.device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC);
-        let ready_there = kit::buffer(&gpu.device, "ready skins", u64::from(MOST) * 4, BufferUsages::UNIFORM);
+        let ready_there = kit::buffer(&gpu.device, "ready skins", MOST as u64 * 16, BufferUsages::UNIFORM);
         // Something has to be there, even in a game without any. It is as small as can be.
         let stacks = stacks(gpu, packed, 1, 1);
         Self { stacks, room: 0, count: 0, ready: Vec::new(), ready_there, packed }
@@ -72,16 +73,20 @@ impl Skins {
         group(&gpu.device, on, &things)
     }
 
-    /// Makes room for more, and says which material the first of them is. The binding has to be made again.
-    pub fn add(&mut self, gpu: &Gpu, more: u32) -> Result<u8, String> {
-        let (first, count) = (self.count, self.count + more);
-        if count > MOST {
+    /// Makes room for one more, with a second picture for its `holes` and glow or without, and says which material it is.
+    /// The binding has to be made again.
+    pub fn add(&mut self, gpu: &Gpu, holes: bool) -> Result<u8, String> {
+        let (first, count) = (self.count, self.count + 1 + u32::from(holes));
+        let number = self.ready.len();
+        let layers = gpu.device.limits().max_texture_array_layers.min(LAYERS);
+        if number >= MOST || count > layers {
             return Err(format!(
-                "{count} skins are too many. {MOST} fit, so leave some out or let models share"
+                "{} skins in {count} pictures are too many. {MOST} fit, and {layers} pictures, of which those with holes or glow take two. Leave some out, or let models share",
+                number + 1
             ));
         }
         if count > self.room {
-            let room = count.next_multiple_of(16).min(MOST);
+            let room = count.next_multiple_of(16).min(layers);
             let new = stacks(gpu, self.packed, room, SIZES as u32);
             if first > 0 {
                 let mut work = gpu.device.create_command_encoder(&Default::default());
@@ -105,23 +110,26 @@ impl Skins {
         }
         self.count = count;
         // Nothing of the new ones has arrived.
-        self.ready.resize(count as usize, SIZES as f32);
+        let none = SIZES as f32;
+        self.ready.push([first as f32, none, first as f32 + f32::from(u8::from(holes)), none]);
         self.tell(gpu);
-        Ok(FIRST_SKIN + first as u8)
+        Ok(FIRST_SKIN + number as u8)
     }
 
     fn tell(&self, gpu: &Gpu) {
         let mut all = self.ready.clone();
-        all.resize(MOST as usize, SIZES as f32);
+        all.resize(MOST, [0.0, SIZES as f32, 0.0, SIZES as f32]);
         gpu.queue.write_buffer(&self.ready_there, 0, kit::bytes(&all));
     }
 
-    /// One size of a skin has arrived. They come from small to large.
-    pub fn fill(&mut self, gpu: &Gpu, material: u8, number: usize, size: &Size) {
-        let layer = u32::from(material.saturating_sub(FIRST_SKIN));
+    /// One size of a skin, or of its `holes`, has arrived. They come from small to large.
+    pub fn fill(&mut self, gpu: &Gpu, (material, holes): (u8, bool), number: usize, size: &Size) {
+        let skin = usize::from(material.saturating_sub(FIRST_SKIN));
+        let own = if holes && !cfg!(fault = "glow_is_painted_over_the_skin") { 2 } else { 0 };
+        let Some(layer) = self.ready.get(skin).map(|ready| ready[own] as u32) else { return };
         let wide = SKIN as u32 >> number;
         let blocks = (wide as usize / 4).pow(2);
-        if layer >= self.count || number >= SIZES || size.color.len() != blocks * 16 {
+        if number >= SIZES || size.color.len() != blocks * 16 {
             return;
         }
         let unpack = |data: &[u8], slopes: bool| {
@@ -162,7 +170,7 @@ impl Skins {
                 wgpu::Extent3d { width: wide, height: wide, depth_or_array_layers: 1 },
             );
         }
-        let ready = &mut self.ready[layer as usize];
+        let ready = &mut self.ready[skin][own + 1];
         *ready = ready.min(number as f32);
         self.tell(gpu);
     }

@@ -1,0 +1,21 @@
+# What this means: docs/fundamentals.md
+level = "draft"
+
+[bar]
+rival = "the recipes of Left 4 Dead 2 and Spelunky for what a level must have"
+measure = "levels of 1000 that break one of their own rules"
+target = "none"
+latest = "none of 1000, in every_answer_keeps_every_rule"
+
+[promises]
+repeatable = ["the_same_number_gives_the_same_answer"]
+correct = ["every_answer_keeps_every_rule", "answers_differ", "both_sides_can_get_exactly_the_same"]
+survives_bad_input = ["mistakes_are_told_with_their_line"]
+explains_itself = ["what_cannot_be_done_is_told", "mistakes_are_told_with_their_line"]
+budget = []
+bends = []
+private_inside = ["compiler"]
+
+[does_not_apply]
+restorable = "It keeps nothing. The same number gives the same answer again"
+budget = "It runs once at the start of a match, for some hundred spots"

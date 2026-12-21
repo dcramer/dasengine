@@ -37,8 +37,9 @@ fn thank(world: &mut World, phrases: &Phrases, by: Entity, hearers: &[Entity]) -
 fn only_those_who_may_hear_it_do() {
     let (mut world, phrases, place, [a, b, c]) = start();
     let about = Spot { at: DVec3::new(3.0, 1.0, -8.0), place, ..Spot::default() };
-    call(&mut world, &phrases, a, ENEMY, Some(about), [b, a, b], 60.0).unwrap();
-    let said = Said { by: a, what: ENEMY, place, at: about.at, ..Said::default() };
+    let seen = About { spot: about, thing: 7 };
+    call(&mut world, &phrases, a, ENEMY, Some(seen), [b, a, b], 60.0).unwrap();
+    let said = Said { by: a, what: ENEMY, place, at: about.at, thing: 7 };
     assert_eq!(told(&mut world), [(a, said), (b, said)], "once each, and not {c}");
 }
 
@@ -80,7 +81,7 @@ fn nobody_floods_the_others() {
 #[test]
 fn strange_calls_are_not_passed_on() {
     let (mut world, phrases, place, [a, b, _]) = start();
-    let at = |x: f64, place| Some(Spot { at: DVec3::new(x, 0.0, 0.0), place, ..Spot::default() });
+    let at = |x: f64, place| Some(Spot { at: DVec3::new(x, 0.0, 0.0), place, ..Spot::default() }.into());
     for (what, about, why) in [
         (99, None, Why::Unknown),
         (0, None, Why::Unknown),

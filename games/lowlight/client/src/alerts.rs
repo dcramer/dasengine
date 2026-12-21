@@ -7,11 +7,11 @@ use das_incidents::Incident;
 use das_math::DVec3;
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, FAILS_AFTER, Match,
+    BROOD, Building, FAILS_AFTER, Match, Well, enemy,
     failure::{self, Power},
     kinds, map,
     mishaps::Mishap,
-    side_of, studies, team_of,
+    side_of, studies, team_of, welds,
 };
 use std::collections::BTreeMap;
 
@@ -44,6 +44,12 @@ pub struct Alerts {
     known: BTreeMap<Entity, Known>,
     pub lines: Vec<Alert>,
     study: u32,
+    /// How far the blast door was cut, or nothing once it is open.
+    blast: Option<bool>,
+    /// The rooms where this side knows of ore, one bit for each.
+    told: u32,
+    /// Where the other side was found, and where it was not.
+    scouted: [u32; 2],
     power: Option<Power>,
     /// What is broken, and where.
     broken: BTreeMap<Entity, (Mishap, u32, DVec3)>,
@@ -96,7 +102,11 @@ impl Alerts {
         self.lines.retain(|line| line.left > 0.0);
         let mut worst = None;
         for (kind, what, room, mark, at) in news {
-            let name = if kind == kinds::POWER { "" } else { kinds::plan(kind).map_or("", |plan| plan.name) };
+            let name = if kind == kinds::POWER && what != "is under attack" {
+                ""
+            } else {
+                kinds::plan(kind).map_or("", |plan| plan.name)
+            };
             worst = if worst == Some("bad") { worst } else { Some(mark) };
             self.say(Alert { words: [name, what], room: map::room_name(room), mark, at, left: STAYS });
         }
@@ -142,7 +152,7 @@ impl Alerts {
             && let Some(new) = studies::study(study)
         {
             self.say(Alert {
-                words: [new.name, "is being learned"],
+                words: ["Now learning", new.name],
                 room: "",
                 mark: "new",
                 at: None,
@@ -150,6 +160,62 @@ impl Alerts {
             });
         }
         self.study = study;
+        let wells: Vec<(u32, DVec3)> =
+            world.view::<(&Well, &Spot)>().map(|(_, (well, spot))| (well.room, spot.at)).collect();
+        let told = team_of(world, side).map_or(0, |team| team.told);
+        let new = told & !self.told;
+        let more = self.told != 0 && !fresh;
+        self.told = told;
+        if more && let Some((room, at)) = wells.iter().find(|(room, _)| new & 1 << room != 0) {
+            let at = Some(*at);
+            self.say(Alert {
+                words: ["", "We found ore"],
+                room: map::room_name(*room),
+                mark: "good",
+                at,
+                left: STAYS,
+            });
+        }
+        let scouted = team_of(world, side).map_or([0, 0], |team| [team.found, team.empty]);
+        if scouted != self.scouted && !fresh {
+            let looked = scouted[1] & !self.scouted[1];
+            let (what, room, mark) = if scouted[0] == 0 {
+                ("Nobody lives here", looked.trailing_zeros(), "new")
+            } else if side == BROOD {
+                ("We found their core", scouted[0], "good")
+            } else {
+                ("We found the heart", scouted[0], "good")
+            };
+            if scouted[0] != self.scouted[0] || looked != 0 {
+                let at = map::home_in(enemy(side), room)
+                    .map(|home| DVec3::new(f64::from(home.at[0]), 0.0, f64::from(home.at[1])));
+                self.say(Alert {
+                    words: ["", what],
+                    room: map::room_name(room),
+                    mark,
+                    at,
+                    left: STAYS * 1.5,
+                });
+                worst = Some(mark);
+            }
+        }
+        self.scouted = scouted;
+        // Both sides hear the torches, and nobody misses when it falls.
+        let blast = welds::blast(world).map(|(.., it, _)| it.rests < 6.0);
+        if blast != self.blast && !fresh && (blast.is_none() || blast == Some(true)) {
+            let what = if blast.is_none() { "The blast door is open" } else { "The blast door is being cut" };
+            let mark = if side == BROOD { "bad" } else { "good" };
+            let at = map::blast_door().at.wide();
+            self.say(Alert {
+                words: ["", what],
+                room: map::room_name(2),
+                mark,
+                at: Some(at),
+                left: STAYS * 1.5,
+            });
+            worst = Some(mark);
+        }
+        self.blast = blast;
         worst
     }
 

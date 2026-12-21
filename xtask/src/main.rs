@@ -141,7 +141,25 @@ fn done(result: Result<(), String>) -> bool {
     result.is_ok()
 }
 
+/// How many cores a check may use. Somebody works on this computer too. `DAS_CORES` sets another number.
+const CORES: usize = 4;
+
+/// Keeps this program and all that it starts on a few cores, or lets it have every core again.
+fn keep_to(cores: Option<usize>) {
+    let last = cores.map_or(4095, |cores| cores.max(1) - 1);
+    let me = std::process::id().to_string();
+    let kept = Command::new("taskset").args(["-a", "-c", "-p", &format!("0-{last}"), &me]).output();
+    if !kept.is_ok_and(|output| output.status.success()) {
+        println!(
+            "        `taskset` did not work, so this may use every core. It is in the package util-linux"
+        );
+    }
+}
+
 fn check(quick: bool) -> bool {
+    let cores = std::env::var("DAS_CORES").ok().and_then(|cores| cores.parse().ok()).unwrap_or(CORES);
+    keep_to(Some(cores));
+    println!("        on {cores} cores. DAS_CORES=8 would use 8");
     let root = root();
     // Quick rules first. All of them run, so one pass shows every problem.
     let mut passed = report("layers", layers::check(&root));
@@ -234,6 +252,8 @@ fn budgets() -> Option<bool> {
     if !cargo("budgets build", &build, "fix the errors above") {
         return Some(false);
     }
+    // Budgets are for the whole computer.
+    keep_to(None);
     let mut last = 0.0;
     for _ in 0..12 {
         let before = busy();

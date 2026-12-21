@@ -12,6 +12,10 @@ fn chance(seed: u64, step: i64) -> f32 {
     ((x ^ (x >> 32)) >> 40) as f32 / (1_u64 << 24) as f32
 }
 
+/// Seconds in which a lamp fails once at most, and those from one dip to the next.
+const SPELL: f64 = 7.0;
+const DIP: f32 = 0.42;
+
 /// Where in a wave a time is, from 0 to 1. Whole waves are taken off before the number gets short, or an old world jerks.
 fn part(now: f64, each_second: f64) -> f32 {
     (now * each_second).rem_euclid(1.0) as f32
@@ -30,14 +34,26 @@ impl Lamp {
         if flicker == 0.0 {
             return 1.0;
         }
-        // For a while it is fine, then it fails for a moment.
-        let spell = chance(seed, (now * 1.4).floor() as i64);
-        let spark = chance(!seed, (now * 17.0).floor() as i64);
-        if spell < flicker * 0.7 {
-            if spark < 0.25 + flicker * 0.4 { 0.06 } else { 0.95 }
-        } else {
-            1.0 - spark * 0.12 * flicker
+        // For a while it is fine, then it fails for a moment: a few dips, and it catches itself. Never more than three in a second:
+        // faster than that is hard to look at, and can hurt people whose brains react to flashes.
+        let spell = (now / SPELL).floor();
+        let number = spell as i64;
+        let waver = 1.0 - 0.05 * flicker * (0.5 + 0.5 * sin(part(now, 0.7) * TAU));
+        if chance(seed, number) >= flicker * 0.7 {
+            return waver;
         }
+        let begins = f64::from(chance(!seed, number)) * (SPELL - 1.6);
+        let since = (now - spell * SPELL - begins) as f32;
+        #[cfg(fault = "lamps_strobe")]
+        let since = since * 6.0 % 1.6;
+        let dips = 2.0 + (chance(seed ^ 5, number) * 2.0).floor();
+        let (dip, of) = (since / DIP, since.rem_euclid(DIP));
+        if dip < 0.0 || dip >= dips {
+            return waver;
+        }
+        // It goes quickly and comes back a little slower.
+        let gone = (of / 0.06).min(1.0) * ((0.30 - of) / 0.14).clamp(0.0, 1.0);
+        waver * (1.0 - (0.35 + 0.5 * flicker) * gone)
     }
 
     /// How far it is turned from how it hangs, at a time. Goes after the turn of its [`Spot`](das_place::Spot).
@@ -62,13 +78,18 @@ mod tests {
     #[test]
     fn a_lamp_flickers_swings_and_turns_the_same_for_everybody() {
         let lamp = Lamp { flicker: 0.6, ..Lamp::default() };
-        let seen: Vec<f32> = (0..2000).map(|i| lamp.glow(7, f64::from(i) / 60.0)).collect();
-        let (dark, bright) =
-            (seen.iter().filter(|g| **g < 0.1).count(), seen.iter().filter(|g| **g > 0.85).count());
-        assert!(dark > 100 && bright > 1000 && dark + bright == 2000, "{dark} dark and {bright} bright");
+        let seen: Vec<f32> = (0..18_000).map(|i| lamp.glow(7, f64::from(i) / 60.0)).collect();
+        let dark = seen.iter().filter(|glow| **glow < 0.6).count();
+        assert!((60..1800).contains(&dark), "{dark} of 18000 are dark");
+        let falls: Vec<usize> = (1..seen.len()).filter(|i| seen[i - 1] >= 0.6 && seen[*i] < 0.6).collect();
+        assert!(
+            falls.windows(4).all(|falls| falls[3] - falls[0] > 60),
+            "more than three flashes in a second"
+        );
+        assert!(seen.windows(2).all(|two| (two[0] - two[1]).abs() < 0.25), "it jumps");
         assert_eq!(lamp.glow(7, 12.3), lamp.glow(7, 12.3));
         assert!(
-            (0..60).any(|i| lamp.glow(8, f64::from(i)) != lamp.glow(7, f64::from(i))),
+            (0..600).any(|i| lamp.glow(8, f64::from(i) * 0.1) != lamp.glow(7, f64::from(i) * 0.1)),
             "all fail together"
         );
         assert_eq!(Lamp::default().glow(7, 5.0), 1.0);

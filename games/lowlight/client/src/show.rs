@@ -19,11 +19,13 @@ use das_motion::Pose;
 use das_movement::{Legs, Walker};
 use das_physics::{Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Item, Light, MarkKind, Scene};
+use das_render::{Body, Item, Light, Mark, MarkKind, Scene};
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Fell, InRoom, Lowlight, Match, Note, Player, WARDENS, Well,
+    BROOD, Blast, Building, Cocoon, Fell, InRoom, Lowlight, Match, Note, Player, WARDENS, Weld, Well,
     failure::{self, Power},
-    kinds, map,
+    kinds,
+    litter::{Danger, Hazard},
+    map,
     mishaps::{CLOUD, Mishap},
     note, side_of,
 };
@@ -42,6 +44,8 @@ pub struct Before {
     reload_part: f32,
     air: f32,
     fall: f32,
+    /// Seconds that a fire or a cable is still felt.
+    scorched: f32,
     lit: Option<bool>,
     /// Steps of our own body, which nobody draws.
     walked: f32,
@@ -169,6 +173,11 @@ impl LowlightView {
             let hit = space.as_ref()?.ray(world, &start, way, What::layers(layer::SOLID))?;
             Some((from + (way * hit.part).wide(), hit.normal))
         };
+        let number = world.view::<&Match>().next().map_or(0, |(_, game)| game.litter);
+        if number != self.litter.0 {
+            self.litter = (number, lowlight_shared::litter::litter(number).hazards);
+            self.leaks = lowlight_shared::litter::litter(number).leaks;
+        }
         let mut around = std::mem::take(&mut self.around);
         if let Some(space) = &space {
             page.room(around.listen(world, space, eye, now, What::layers(layer::SOLID)));
@@ -180,7 +189,7 @@ impl LowlightView {
             for (_, (of, lamp)) in world.view::<(&InRoom, &Lamp)>() {
                 lit[of.room as usize % crate::rooms::ROOMS] |= lamp.strength > of.bright * 0.3;
             }
-            rooms.show(eye, above, &lit, scene);
+            rooms.show(eye, above, &lit, self.litter.0, scene);
         }
         if let Some(outside) = &mut self.outside {
             outside.show(eye.at.narrow(), now, scene);
@@ -323,14 +332,27 @@ impl LowlightView {
                 at: (at.at - eye.at).narrow(),
                 turn,
                 scale: Vec3::new(door.size.x * 0.25, door.size.y / 3.4, 1.0),
-                glow: if door.powered { 1.6 } else { 0.0 },
+                glow: if world.has::<Blast>(leaf.door) {
+                    0.0
+                } else if door.powered {
+                    1.6
+                } else {
+                    0.0
+                },
                 ..Body::default()
             };
-            kit.door.loaded.show(scene, body, Pose::rest(&kit.door.rig).bones(&kit.door.rig));
+            let blast = world.get::<Blast>(leaf.door).copied();
+            // What was sealed long ago is as thick as the hull.
+            let sealed = blast.is_some() || world.get::<Weld>(leaf.door).is_some_and(|weld| weld.old);
+            if let Some(blast) = blast {
+                bar_up(&blast, door, &at, leaf.side, eye, now, scene);
+            }
+            let part = if sealed { &kit.bulkhead } else { &kit.door };
+            part.loaded.show(scene, body, Pose::rest(&part.rig).bones(&part.rig));
             open.insert(leaf.door, (door.open, at.at));
             // The strips of light on both sides, so that one sees from afar that there is a door, and that it has power.
             let near = at.at.distance(eye.at) < 26.0;
-            if leaf.side > 0.0 && door.powered && near {
+            if leaf.side > 0.0 && door.powered && near && !sealed {
                 let middle = at.at + at.turn.turn(Vec3::new(-door.size.x * 0.2, 1.7, 0.0)).wide();
                 for front in [-0.7, 0.7] {
                     scene.lights.push(Light {
@@ -344,6 +366,7 @@ impl LowlightView {
                 }
             }
         }
+        self.show_welds(session, now, eye, scene);
         for (door, (is, at)) in &open {
             let was = self.before.doors.get(door).map_or(*is, |(was, _)| *was);
             // It begins to open, or to close.
@@ -354,6 +377,58 @@ impl LowlightView {
             }
         }
         self.before.doors = open;
+    }
+
+    /// The seam of a door that is welded: it grows from the floor up, white where the torch is, and cools to a dull red.
+    fn show_welds(&mut self, session: &Session<Lowlight>, now: f64, eye: &Spot, scene: &mut Scene) {
+        for (who, (weld, door, spot)) in session.world.view::<(&Weld, &Door, &Spot)>() {
+            if weld.done <= 0.0 || spot.at.distance(eye.at) > 45.0 {
+                continue;
+            }
+            let high = (door.size.y - 0.1) * weld.done;
+            let works = weld.rests < 0.2;
+            // How hot it still is.
+            let heat = if works { 1.0 } else { das_math::exp(-weld.rests * 0.22) };
+            let color = Vec3::new(1.0, 0.16 + 0.44 * heat, 0.03 + 0.25 * heat * heat);
+            let place = |up: f32, front: f32| {
+                (spot.at + spot.turn.turn(Vec3::new(0.0, up, front)).wide() - eye.at).narrow()
+            };
+            // Not inside of what is thicker, and there only while somebody cuts it.
+            let deep = if weld.old { 0.50 } else { 0.12 };
+            if weld.old && weld.done >= 1.0 {
+                continue;
+            }
+            for (n, front) in [(0, -deep), (1, deep)] {
+                scene.items.push(Item {
+                    id: who.to_bits() ^ (0x3e1d << 40 | n),
+                    at: place(high * 0.5, front),
+                    turn: spot.turn,
+                    size: Vec3::new(0.035, high, 0.02),
+                    rounding: 0.008,
+                    color,
+                    glow: 0.5 + 7.0 * heat,
+                    ..Item::default()
+                });
+                scene.lights.push(Light {
+                    id: 0,
+                    at: place(high * if works { 1.0 } else { 0.5 }, front * 5.0),
+                    color,
+                    strength: 0.5 + 5.0 * heat,
+                    reach: 6.0,
+                    shadows: false,
+                    ..Light::default()
+                });
+            }
+            if works {
+                let random = &mut Random::for_each_of(6, (now * 1000.0) as u64, who.to_bits());
+                let front = (deep + 0.04) * if random.chance(0.5) { 1.0 } else { -1.0 };
+                let at = spot.at + spot.turn.turn(Vec3::new(0.0, high, front)).wide();
+                if random.chance(0.35) {
+                    self.effects
+                        .weld(at, spot.turn.turn(Vec3::new(random.between(-0.6, 0.6), 0.3, front.signum())));
+                }
+            }
+        }
     }
 
     /// What goes wrong in the station: steam from a pipe, sparks from a box or a machine, a red lamp over a door.
@@ -480,6 +555,9 @@ impl LowlightView {
             let up = if plan || building.kind == kinds::POWER { 1.0 } else { 0.25 + 0.75 * building.done };
             let wide = if brood { 0.45 + 0.55 * building.done } else { 1.0 };
             scale = Vec3::new(scale.x * wide, scale.y * up, scale.z * wide);
+            // What has grown is larger, and shines further: whoever scouts sees it.
+            let grown = f32::from(building.level.saturating_sub(1));
+            scale = scale * (1.0 + 0.11 * grown);
             let hurt = 1.0 - (health.now / health.most.max(1.0)).clamp(0.0, 1.0);
             let lives = building.done >= 1.0 && building.works;
             let glow = match (plan, lives, brood) {
@@ -501,7 +579,8 @@ impl LowlightView {
             } else if hurt > 0.55 && building.done >= 1.0 {
                 self.effects.steam(top, seconds, (hurt - 0.4) * 3.0);
             }
-            if building.kind == kinds::CORE || building.kind == kinds::HEART {
+            let is_home = building.kind == kinds::CORE || building.kind == kinds::HEART;
+            if is_home || grown > 0.0 && building.done >= 1.0 {
                 let (color, strength) = if brood {
                     (Vec3::new(1.0, 0.42, 0.16), 5.0 + beat * 9.0)
                 } else {
@@ -511,8 +590,8 @@ impl LowlightView {
                     id: who.to_bits() ^ 1 << 58,
                     at: at + Vec3::Y * (high * 0.9 + 0.6),
                     color,
-                    strength,
-                    reach: 12.0,
+                    strength: strength * (1.0 + 0.8 * grown),
+                    reach: 12.0 + 3.0 * grown,
                     way: Vec3::Y,
                     cone: 10.0,
                     shadows: false,
@@ -520,10 +599,83 @@ impl LowlightView {
                 });
             }
         }
+        self.show_hazards(session, now, eye, seconds, scene, ears);
         for (_, (_, spot)) in world.view::<(&Well, &Spot)>() {
             if spot.at.distance(eye.at) < 40.0 {
                 self.effects.steam(spot.at + DVec3::new(0.0, 0.2, 0.0), seconds, 1.4);
             }
+        }
+    }
+
+    /// Torn cables and fires. Each lights what is around it.
+    fn show_hazards(
+        &mut self,
+        session: &Session<Lowlight>,
+        now: f64,
+        eye: &Spot,
+        seconds: f32,
+        scene: &mut Scene,
+        ears: &mut Ears,
+    ) {
+        let tick = session.world.tick;
+        // Another one in each picture.
+        let mut random = das_math::Random::for_each_of(85, now.to_bits(), 0);
+        for (index, hazard) in self.litter.1.iter().enumerate() {
+            let at = hazard.at.wide();
+            if at.distance(eye.at) > 45.0 {
+                continue;
+            }
+            let id = 0x7A2C_0000 | index as u32;
+            if hazard.kind == Danger::Cable {
+                if let Some(kit) = &self.kit {
+                    let turn = Quat::around(Vec3::Y, index as f32 * 2.1);
+                    let (id, at) = (u64::from(id), (at - eye.at).narrow());
+                    let body = Body { id, at, turn, ..Body::default() };
+                    kit.cable.loaded.show(scene, body, Pose::rest(&kit.cable.rig).bones(&kit.cable.rig));
+                    scorched(at, index as f32 * 1.7, scene);
+                }
+                // Also while it is still, so that nobody walks into it without a warning.
+                if !hazard.is_on(tick) && random.chance(seconds * 0.9) {
+                    self.effects.sparks(at + DVec3::Y * 0.12, Vec3::Y);
+                }
+            }
+            if !hazard.is_on(tick) {
+                continue;
+            }
+            let sound = if hazard.kind == Danger::Fire { "fire" } else { "arcs" };
+            if at.distance(eye.at) < 24.0 {
+                let heard = ears.steady(id, at + DVec3::Y * 0.5, 0.8);
+                ears.page.keep_playing(id, sound, heard);
+            }
+            let shakes = das_effects::Effects::flicker(now + index as f64 * 3.7);
+            let (high, color, strength) = match hazard.kind {
+                Danger::Cable => {
+                    if random.chance(seconds * 14.0) {
+                        let way = Vec3::new(random.between(-0.8, 0.8), 1.0, random.between(-0.8, 0.8));
+                        self.effects.sparks(at + DVec3::Y * 0.12, way.direction_or(Vec3::Y));
+                    }
+                    (0.35, Vec3::new(0.55, 0.75, 1.0), 12.0 * (0.75 + 0.25 * shakes))
+                }
+                Danger::Fire => {
+                    let foot = (at - eye.at).narrow();
+                    let ceiling = map::high_at(hazard.at.x, hazard.at.z);
+                    let blaze = das_fire_view::Blaze { id: index as u32, at: foot, tall: 1.5, ceiling };
+                    let air = das_fire_view::Outside { up: Vec3::Y, wind: Vec3::ZERO };
+                    blaze.show(session.time(now), &air, scene);
+                    scorched(foot, index as f32 * 2.6, scene);
+                    self.effects.pour("embers", 0x4B00 + index as u64, at + DVec3::Y * 0.2, Vec3::Y, 0.5);
+                    (0.8, Vec3::new(1.0, 0.46, 0.14), 34.0 * (0.8 + 0.2 * shakes))
+                }
+            };
+            scene.lights.push(Light {
+                at: (at - eye.at).narrow() + Vec3::Y * high,
+                color,
+                strength,
+                reach: 10.0,
+                id: 0x7A2A << 40 | index as u64,
+                shadows: at.distance(eye.at) < 18.0,
+                ..Light::default()
+            });
         }
     }
 
@@ -814,13 +966,26 @@ impl LowlightView {
             // What a brute hardly feels would kill a skitter.
             before.hurt = (before.hurt + 0.05 + lost / health.most.max(1.0) * 2.6).min(1.0);
             before.heat = (before.heat + 0.25).min(1.0);
-            ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
+            // What hurts a little in each tick, as a fire does, is not a blow each time.
+            let near = |hazard: &Hazard| {
+                (hazard.at.wide() - eye.at).narrow().along_plane(Vec3::Y).length() < Hazard::NEAR + 0.4
+            };
+            if self.litter.1.iter().any(near) && lost < 4.0 {
+                before.scorched = 0.5;
+            } else {
+                ears.own("hurt", 0.5 + (lost / 60.0).min(0.5));
+            }
         }
         before.health = health.now + health.armour;
+        before.scorched -= seconds;
+        if before.scorched > 0.0 {
+            ears.page.keep_playing(4, "scorches", Heard { loud: 0.7, ..Heard::default() });
+        }
         if !self.begun
             || world.has::<Cocoon>(me)
             || self.photo.is_some()
             || self.beside.is_some()
+            || self.watching.who().is_some()
             || self.ending.runs()
         {
             // The title is seen from somewhere else.
@@ -959,8 +1124,18 @@ impl LowlightView {
         look.wear("dark");
         let health = world.get::<Health>(me);
         if side_of(world, me) == BROOD && !above {
-            // It sees in the dark, but colours less.
-            look.darkest *= 0.35;
+            // It sees a little in the dark, close by, but colours less.
+            look.darkest *= 0.30;
+            scene.lights.push(Light {
+                id: 0,
+                at: Vec3::Y * 0.3,
+                color: Vec3::new(1.0, 0.62, 0.45),
+                strength: 1.6,
+                reach: 13.0,
+                shadows: false,
+                air: 0.0,
+                ..Light::default()
+            });
             (look.even, look.contrast) = (0.32, 1.08);
             look.saturation = 0.8;
             look.tint = Vec3::new(1.04, 0.98, 0.90);
@@ -1069,5 +1244,74 @@ fn open_roof(scene: &mut Scene, eye: &Spot) {
             }
         }
         true
+    });
+}
+
+/// Bars of steel across one half of the blast door, its warning lamp, and the line that torches have cut.
+fn bar_up(blast: &Blast, door: &Door, leaf: &Spot, side: f32, eye: &Spot, now: f64, scene: &mut Scene) {
+    let wide = door.size.x * 0.5;
+    let place =
+        |x: f32, y: f32, z: f32| (leaf.at + leaf.turn.turn(Vec3::new(x, y, z)).wide() - eye.at).narrow();
+    let key = 0xb1a57_u64 << 32 | u64::from(side > 0.0) << 8;
+    let mut id = key;
+    let mut item = |at: Vec3, size: Vec3, color: Vec3, glow: f32| {
+        id += 1;
+        scene.items.push(Item {
+            id,
+            at,
+            turn: leaf.turn,
+            size,
+            rounding: 0.03,
+            color,
+            glow,
+            ..Item::default()
+        });
+    };
+    for front in [-0.42, 0.42] {
+        if blast.cut > 0.0 {
+            // From the floor up along the middle, hot while somebody works on it.
+            let high = (door.size.y - 0.1) * blast.cut;
+            let heat = das_math::exp(-blast.rests * 0.12);
+            let color = Vec3::new(1.0, 0.14 + 0.5 * heat, 0.03 + 0.3 * heat * heat);
+            item(
+                place(-side * wide * 0.5, high * 0.5, front * 1.3),
+                Vec3::new(0.05, high, 0.03),
+                color,
+                0.4 + 8.0 * heat,
+            );
+        }
+    }
+    let beat = 0.5 + 0.5 * sin((now * 0.35).fract() as f32 * std::f32::consts::TAU);
+    if side > 0.0 {
+        for front in [-0.66, 0.66] {
+            let at = place(-wide * 0.5, door.size.y - 0.3, front);
+            item(at, Vec3::new(0.5, 0.07, 0.07), Vec3::new(1.0, 0.08, 0.03), 1.0 + 7.0 * beat);
+            scene.lights.push(Light {
+                id: 0,
+                at: at + leaf.turn.turn(Vec3::Z * front.signum() * 0.5),
+                color: RED,
+                strength: 6.0 + 34.0 * beat,
+                reach: 13.0,
+                shadows: false,
+                ..Light::default()
+            });
+        }
+    }
+}
+
+fn scorched(at: Vec3, turn: f32, scene: &mut Scene) {
+    scene.marks.push(Mark {
+        kind: MarkKind::Burnt,
+        at,
+        way: Vec3::Y,
+        size: [1.5; 2],
+        deep: 0.5,
+        turn,
+        top: Vec3::ZERO,
+        color: Vec3::new(0.018, 0.016, 0.014),
+        alpha: 0.95,
+        glow: 0.0,
+        roughness: Some(0.95),
+        seed: turn * 15.0,
     });
 }

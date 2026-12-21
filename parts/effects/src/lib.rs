@@ -441,6 +441,12 @@ impl Effects {
         self.start("welding", at, way, 1.0, None);
     }
 
+    /// Sparks alone, such as from a torn cable. Give what makes them one steady light: a flash for each spark throws the shadows
+    /// of a whole room about.
+    pub fn sparks(&mut self, at: DVec3, way: Vec3) {
+        self.start("welding", at, way, 1.0, None);
+    }
+
     /// Green mist that mends the brood.
     pub fn mist(&mut self, at: DVec3, way: Vec3) {
         for _ in 0..7 {
@@ -722,9 +728,9 @@ impl Effects {
         self.shells.retain(|shell| shell.age < 9.0);
     }
 
-    /// Between 0 and 1, never still. For flames and lamps that fail.
+    /// Between 0 and 1, never still, and never faster than three times a second. For flames and lamps that fail.
     pub fn flicker(seconds: f64) -> f32 {
         let t = (seconds % 1000.0) as f32;
-        (0.6 + 0.25 * sin(t * 23.0) + 0.25 * sin(t * 41.0 + 1.3)).clamp(0.0, 1.0)
+        (0.6 + 0.28 * sin(t * 9.1) + 0.22 * sin(t * 17.3 + 1.3)).clamp(0.0, 1.0)
     }
 }

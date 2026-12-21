@@ -12,6 +12,7 @@ das_doors.workspace = true
 das_entity.workspace = true
 das_game.workspace = true
 das_incidents.workspace = true
+das_placing.workspace = true
 das_math.workspace = true
 das_movement.workspace = true
 das_physics.workspace = true

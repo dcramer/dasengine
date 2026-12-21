@@ -16,7 +16,7 @@ pub use page_thread::page;
 
 use crate::{
     Controls, Keys, Models, Page, Session, View,
-    allowance::{Allowance, Pace},
+    allowance::{Allowance, Curtain, Pace},
     scene,
 };
 use das_net::Key;
@@ -188,6 +188,9 @@ struct Player<V: View> {
     first: Arc<AtomicU64>,
     /// The full shaders are ordered.
     in_full: bool,
+    /// The shaders are the best that it will get.
+    best: bool,
+    curtain: Curtain,
     /// When the page was opened, on the clock of this thread.
     opened: f64,
     started: f64,
@@ -229,6 +232,8 @@ pub fn render_thread<V: View>() {
         shown_at: 0.0,
         first: Arc::default(),
         in_full: false,
+        best: false,
+        curtain: Curtain::default(),
         opened: 0.0,
         started: now(),
         received: 0,
@@ -381,6 +386,7 @@ async fn start_drawing<V: View>(player: Rc<RefCell<Player<V>>>, message: &Array)
         }
         // Stays with the shaders that the poorest cards get: ?detail=quick
         player.in_full = asked("detail=").is_some_and(|detail| detail == "quick");
+        player.best = player.in_full;
         // Less time for each picture than there is, to see on a fast card what a slow one gets.
         let room = asked("room=").and_then(|room| room.parse::<f64>().ok());
         player.screen = Some(Screen { renderer, surface, settings, canvas });
@@ -430,6 +436,7 @@ async fn draw_in_full<V: View>(player: Rc<RefCell<Player<V>>>, format: wgpu::Tex
     if let Some(screen) = player.screen.as_mut().filter(|_| !player.keep_up.needs_quick()) {
         screen.renderer.use_full_detail();
     }
+    player.best = true;
     drop(made);
 }
 
@@ -665,8 +672,8 @@ impl<V: View> Player<V> {
                 drawn = [screen.renderer.prepared_at(), now()];
                 // After this picture, so that the next one can use them.
                 self.helpers.take_orders(&mut scene.orders);
-                let loading = self.first.load(Relaxed) == 0;
-                let mut allowance = Allowance::after_picture(start * 1000.0, now() * 1000.0, period, loading);
+                let hidden = !self.curtain.is_open();
+                let mut allowance = Allowance::after_picture(start * 1000.0, now() * 1000.0, period, hidden);
                 self.helpers.deliver(&mut screen.renderer, &mut self.view, &mut allowance);
                 packs::take_some(&self.packs, &mut screen.renderer, &mut allowance);
                 self.helpers.take_unshaped(&mut screen.renderer);
@@ -676,8 +683,13 @@ impl<V: View> Player<V> {
                     let (first, opened) = (self.first.clone(), self.opened);
                     queue.on_submitted_work_done(move || {
                         let _ = first.compare_exchange(0, (now() - opened).to_bits(), Relaxed, Relaxed);
-                        tell_page(&Array::of3(&VALUES.into(), &"loading".into(), &"done".into()));
                     });
+                    loading("Bringing in the details", 0.92);
+                }
+                let there = |pack: &das_render::Pack| pack.is_whole() && !pack.has_waiting();
+                let whole = self.best && self.helpers.is_idle() && self.packs.iter().all(there);
+                if self.curtain.after_picture(now(), whole) {
+                    tell_page(&Array::of3(&VALUES.into(), &"loading".into(), &"done".into()));
                 }
             }
             _ => screen.surface.configure(&screen.renderer.gpu().device, &screen.settings),
@@ -757,6 +769,8 @@ impl<V: View> Player<V> {
             screen.renderer.set_scale(scale);
             if self.keep_up.needs_quick() {
                 screen.renderer.use_quick_detail();
+            } else if self.best {
+                screen.renderer.use_full_detail();
             }
         }
         let card = match card.remove("everything") {

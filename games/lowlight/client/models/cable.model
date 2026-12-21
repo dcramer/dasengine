@@ -1,0 +1,4 @@
+# A torn cable on the floor, until the one from Blender is there. See art/cargo.py.
+fine 0.01
+paint base 0.62 0.34 0.05 rough 0.4
+box root base at 1.1 0.03 0 size 2.2 0.05 0.05 round 0.02

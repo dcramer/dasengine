@@ -1,0 +1,4 @@
+# One half of the bulkhead of a sealed door, until the one from Blender is there. See art/cargo.py.
+fine 0.03
+paint base 0.25 0.27 0.28 rough 0.5 material panels
+box root base at 0 1.72 0 size 2.06 3.46 0.9 round 0.05

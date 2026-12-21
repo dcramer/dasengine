@@ -48,21 +48,48 @@ for number in range(1, 5):
 wall("ice-top", 71, 1.9, 0.0, triangles=1200)
 
 
-def block(name, seed, wide, high, triangles=2200):
-    """Stands for a solid box of this size."""
+def block(name, seed, wide, high, triangles=3600):
+    """Stands for a solid box of this size: ice that has broken off, with faces where it split, and rubble at its foot."""
     rng = random.Random(seed)
     with asset(name, triangles=triangles, bend=42):
-        parts = [box((wide * 0.92, high * 0.94, wide * 0.92), at=(0, high * 0.47, 0), turn=(0, rng.uniform(-8, 8), 0), round=0.0, steps=1)]
-        for i in range(7):
-            size = wide * rng.uniform(0.35, 0.6)
+        parts = []
+        for i in range(5):
+            own = wide * rng.uniform(0.50, 0.66)
+            angle, far = i * 1.26 + rng.uniform(-0.3, 0.3), wide * rng.uniform(0.06, 0.20)
+            tall = high * rng.uniform(0.62, 1.0)
+            core = ball((own, tall * 0.62, own * rng.uniform(0.8, 1.1)), at=(math.cos(angle) * far, tall * 0.40, math.sin(angle) * far), turn=(rng.uniform(-16, 16), rng.uniform(0, 180), rng.uniform(-16, 16)), sides=24)
+            # It splits along flat faces, never two of them alike.
+            for k in range(7):
+                way = Vector((rng.uniform(-1, 1), rng.uniform(-0.2, 0.9), rng.uniform(-1, 1))).normalized()
+                near = own * rng.uniform(0.74, 0.92)
+                tool = box((own * 4, own * 2, own * 4), round=0.0, steps=1)
+                tool.rotation_mode = "QUATERNION"
+                tool.rotation_quaternion = way.to_track_quat("Y", "Z")
+                tool.location = core.location + Vector((way.x, way.y * tall / own * 0.62, way.z)) * near + way * own
+                bpy.context.view_layer.update()
+                cut(core, tool, round=0.0, steps=1)
+            parts.append(core)
+        # It has settled into the floor.
+        parts.append(ball((wide * 0.60, high * 0.30, wide * 0.58), at=(0, high * 0.04, 0), turn=(0, rng.uniform(0, 90), 0), sides=11))
+        parts.append(ball((wide * 0.44, high * 0.42, wide * 0.62), at=(wide * 0.05, high * 0.12, 0), turn=(0, rng.uniform(0, 90), 6), sides=9))
+        for i in range(9):
+            size = wide * rng.uniform(0.07, 0.15)
             angle = rng.uniform(0, math.tau)
-            parts.append(box((size, high * rng.uniform(0.4, 0.95), size), at=(math.cos(angle) * wide * 0.27, high * rng.uniform(0.2, 0.5), math.sin(angle) * wide * 0.27),
-                             turn=(rng.uniform(-9, 9), rng.uniform(0, 90), rng.uniform(-9, 9)), round=0.0, steps=1))
-        rough_up(merge(parts, soft=0.012, voxel=0.030, stuff=DEEP), 0.016, 0.45, seed=seed, kind="ridges")
+            parts.append(ball((size, size * 0.8, size * 1.2), at=(math.cos(angle) * wide * 0.42, size * 0.35, math.sin(angle) * wide * 0.42), turn=(rng.uniform(0, 90), rng.uniform(0, 90), 0), sides=6))
+        rock = merge(parts, soft=0.014, voxel=0.026, stuff=DEEP)
+        # Whoever hides behind it, or walks into it, meets a box of this size.
+        low = [min(v.co[i] for v in rock.data.vertices) for i in range(3)]
+        top = [max(v.co[i] for v in rock.data.vertices) for i in range(3)]
+        for v in rock.data.vertices:
+            v.co.x = ((v.co.x - low[0]) / (top[0] - low[0]) - 0.5) * wide * 1.10
+            v.co.y = (v.co.y - low[1]) / (top[1] - low[1]) * high * 1.04 - 0.03
+            v.co.z = ((v.co.z - low[2]) / (top[2] - low[2]) - 0.5) * wide * 1.10
+        rough_up(rock, 0.030, 0.40, seed=seed, kind="ridges")
 
 
 block("berg", 5, 1.8, 1.8)
-block("lump", 8, 1.2, 1.2, triangles=1500)
+block("berg-2", 23, 1.8, 1.8)
+block("lump", 8, 1.2, 1.2, triangles=2400)
 block("column", 13, 1.25, 6.0, triangles=3200)
 
 with asset("icicles", triangles=1500, bend=50):

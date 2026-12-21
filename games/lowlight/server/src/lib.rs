@@ -2,6 +2,7 @@
 
 pub mod bots;
 pub mod builds;
+pub mod chance;
 pub mod fair;
 pub mod helps;
 pub mod mishaps;
@@ -10,6 +11,7 @@ mod people;
 mod sight;
 mod squads;
 mod studies;
+mod welds;
 
 pub use studies::harm;
 
@@ -25,7 +27,7 @@ use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use lowlight_shared::{
     BROOD, Building, FAILS_AFTER, Fell, Given, InRoom, Lowlight, Match, Player, Score, Team, View, WARDENS,
-    Well, enemy, kinds, map, overseer_eye, side_of, stage, wells_held,
+    enemy, kinds, map, overseer_eye, side_of, stage, wells_held,
 };
 
 component! {
@@ -44,12 +46,17 @@ component! {
         /// Makes everything about money this much quicker.
         pace: f32 = 1.0,
         /// Minutes until everything that was built gets weaker and weaker.
-        wears_after: f32 = 10.0,
+        wears_after: f32 = 18.0,
+        /// Which of [`map::STARTS`] a match begins at. [`ANY`] for one that nobody can foresee.
+        start: u32 = ANY,
     }
 
     /// The station itself.
     pub struct Station {}
 }
+
+/// See [`Settings::start`].
+pub const ANY: u32 = u32::MAX;
 
 pub struct LowlightRules;
 
@@ -89,6 +96,11 @@ impl Rules for LowlightRules {
         world.register::<Station>();
         das_sight::register(world);
         world.register::<bots::Bot>();
+        world.register::<squads::Plan>();
+        world.register::<sight::Noted>();
+        world.register::<chance::ThisMatch>();
+        world.register_derived::<chance::Hazards>();
+        world.register::<squads::Follows>();
         world.register::<people::Came>();
         world.register::<people::Fought>();
         world.register::<people::Seated>();
@@ -115,11 +127,12 @@ impl Rules for LowlightRules {
             stars: 1.0,
             spin: Vec3::new(0.0, 0.4, 0.0),
             globe: Vec3::new(-0.80, 0.12, 0.62),
-            globe_size: 34.0,
-            // A cold world of seas, ice and storms.
-            globe_color: Vec3::new(0.46, 0.45, 0.44),
-            globe_air: Vec3::new(0.30, 0.55, 1.0),
-            globe_bands: 0.0,
+            globe_size: 27.0,
+            // Saturn. The ice that the station ran into came out of its rings.
+            globe_color: Vec3::new(0.70, 0.56, 0.36),
+            globe_air: Vec3::new(0.85, 0.72, 0.48),
+            globe_bands: 1.0,
+            globe_rings: 1.0,
             sky_strength: 0.010,
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),
@@ -137,7 +150,7 @@ impl Rules for LowlightRules {
         let place =
             world.spawn((Spot::default(), Place { gravity, ..Place::default() }, area, Station {}, air));
         let at = |at: Vec3| Spot { at: at.wide(), place, ..Spot::default() };
-        for piece in map::pieces() {
+        for piece in lowlight_shared::litter::fixed() {
             let collider = Collider { size: piece.size, form: piece.form, ..Collider::default() };
             let turn = Quat::around(Vec3::Y, piece.quarters * std::f32::consts::FRAC_PI_2);
             world.spawn((Spot { turn, ..at(piece.at) }, collider, Shape { size: piece.size, ..piece.look }));
@@ -148,17 +161,17 @@ impl Rules for LowlightRules {
             let who = das_doors::spawn(world, Spot { turn, ..at(door.at) }, size);
             world.insert(who, InRoom { room: door.room, ..InRoom::default() });
         }
-        for light in map::lights() {
-            builds::hang_up(world, place, &light);
-        }
-        for (index, room) in map::ROOMS.iter().enumerate() {
-            let [x, z] = room.well;
-            world.spawn((at(Vec3::new(x, 0.0, z)), Well { room: index as u32 + 1 }));
-        }
         begin(world);
     }
 
     fn join(world: &mut World, _: Account) -> Entity {
+        // Whoever comes to a station with only bots sees a match from its beginning, and at a place that depends on when
+        // they came.
+        let alone = !world.view::<&Player>().any(|(who, _)| !world.has::<bots::Bot>(who));
+        if alone && settings(world).start == ANY {
+            begin(world);
+            world.each::<&mut Match>(|_, mut game| game.stage = stage::WAITS);
+        }
         people::join(world, None)
     }
 
@@ -168,10 +181,14 @@ impl Rules for LowlightRules {
 
     fn answer(world: &World, words: &[String]) -> Result<String, String> {
         match words.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-            ["map"] => Ok(fair::check(world)?.told()),
+            ["map"] => Ok(fair::check(world, 1)?.told()),
+            ["map", start] => {
+                let start = start.parse().map_err(|_| format!("{start} is no number of a start"))?;
+                Ok(fair::check(world, start)?.told())
+            }
             // Such as rifle, or rifle.Weapon.damage.
             ["kind", which] => kinds::KINDS.as_ref()?.why(which),
-            _ => Err("you can ask for: map, kind NAME".to_owned()),
+            _ => Err("you can ask for: map, map START, kind NAME".to_owned()),
         }
     }
 
@@ -180,12 +197,23 @@ impl Rules for LowlightRules {
         if world.derived_before::<Armed>().is_none() {
             arm_all(world);
         }
+        if world.view::<&Match>().any(|(_, game)| game.stage == stage::WAITS) {
+            orders::obey(world);
+            sight::look(world);
+            people::fill_up(world);
+            das_place::move_places(world, seconds);
+            return;
+        }
         bots::act(world, seconds);
         orders::obey(world);
         sight::look(world);
+        sight::scout(world);
         builds::work(world, seconds);
         helps::work(world);
         mishaps::work(world, seconds);
+        chance::hurt(world, seconds);
+        welds::work(world, seconds);
+        welds::lock(world);
         doors(world, seconds);
         das_combat::resolve(world, seconds);
         judge(world);
@@ -208,7 +236,9 @@ impl Rules for LowlightRules {
 
     /// Between two matches.
     fn may_end_now(world: &World) -> bool {
-        world.only::<Match>().is_none_or(|entity| world.get_or_default::<Match>(entity).stage == stage::OVER)
+        world
+            .only::<Match>()
+            .is_none_or(|entity| world.get_or_default::<Match>(entity).stage != stage::PLAYING)
     }
 
     fn eye(world: &World, player: Entity) -> Option<Spot> {
@@ -245,6 +275,11 @@ pub fn place_for_test(world: &mut World, kind: u32, side: u32, at: DVec3) -> Ent
     builds::place(world, kind, side, at, 0.0, 1.0)
 }
 
+/// A door that is welded already, for tests.
+pub fn weld_for_test(world: &mut World, door: Entity, weld: lowlight_shared::Weld) {
+    welds::finish(world, door, weld);
+}
+
 /// A new match with the same players.
 pub fn begin(world: &mut World) {
     let sided = world.view::<(&Side, Option<&Player>)>();
@@ -257,36 +292,49 @@ pub fn begin(world: &mut World) {
         world.despawn(who);
     }
     let ore = settings(world).ore;
+    let mut random = das_math::Random::for_each_of(81, u64::from(world.tick), 0);
+    let start = chance::start(world, &mut random);
+    let (wardens, brood) = (start.wardens, start.brood);
     world.each::<&mut Team>(|_, mut team| {
-        *team = Team { side: team.side, ore, ..Team::default() };
+        *team = Team { side: team.side, ore, home: start.home(team.side).room, ..Team::default() };
     });
-    let ([x, z], [far_x, far_z]) = (map::CORE_AT, map::HEART_AT);
     let first = [
-        (kinds::CORE, WARDENS, [x, z], 0.0),
-        (kinds::PUMP, WARDENS, map::ROOMS[0].well, 0.0),
-        (kinds::HEART, BROOD, [far_x, far_z], 0.0),
-        (kinds::ROOT, BROOD, map::ROOMS[1].well, 0.0),
-        (kinds::WOMB, BROOD, [42.4, -37.0], 0.0),
-        (kinds::SUPPLY, WARDENS, map::SUPPLY_AT, 0.0),
+        (kinds::CORE, WARDENS, wardens.at, wardens.faces()),
+        (kinds::PUMP, WARDENS, map::ROOMS[wardens.room as usize - 1].well, 0.0),
+        (kinds::HEART, BROOD, brood.at, 0.0),
+        (kinds::ROOT, BROOD, map::ROOMS[brood.room as usize - 1].well, 0.0),
+        (kinds::WOMB, BROOD, brood.beside, 0.0),
+        (kinds::SUPPLY, WARDENS, wardens.beside, 0.0),
     ];
     for (kind, side, [x, z], turn) in first {
         builds::place(world, kind, side, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, 1.0);
     }
     for (index, room) in map::ROOMS.iter().enumerate() {
-        // The wardens' own room, the two next to it and the hub have power from the start.
+        // The wardens' own room and the hub have power from the start. Everything else has to be won from the dark.
         let room_number = index as u32 + 1;
-        let done = if matches!(room_number, 1 | 3 | 4 | 6) { 1.0 } else { 0.0 };
+        let done = if room_number == wardens.room || room_number == 3 { 1.0 } else { 0.0 };
         let [x, z] = room.power;
         let turn = room.faces * std::f32::consts::FRAC_PI_2;
         builds::place(world, kinds::POWER, WARDENS, DVec3::new(f64::from(x), 0.0, f64::from(z)), turn, done);
     }
     mishaps::begin(world);
+    let teams: Vec<_> = world.view::<&Team>().map(|(team, _)| team).collect();
+    for team in teams {
+        world.insert(team, squads::Plan::default());
+    }
+    let welded: Vec<_> = world.view::<&lowlight_shared::Weld>().map(|(door, _)| door).collect();
+    welded.into_iter().for_each(|door| welds::open(world, door));
+    // The number is sent to everybody, so it does not come from what decides where both sides live.
+    let litter = chance::litter(world);
+    chance::deal(world, start, litter, &mut random);
+    welds::shut_the_den(world);
     builds::light_up(world);
     let players: Vec<_> = world.view::<&Player>().map(|(player, _)| player).collect();
     for player in players {
         people::reset(world, player);
     }
     let tick = world.tick;
+    let near = u32::from(chance::few(world));
     let wears_from = tick + (settings(world).wears_after * 3600.0) as u32;
     world.each::<&mut Match>(|_, mut game| {
         *game = Match {
@@ -294,9 +342,26 @@ pub fn begin(world: &mut World) {
             since: tick,
             number: game.number + 1,
             wears_from,
+            litter,
+            near,
             ..Match::default()
         };
     });
+}
+
+/// Somebody has pressed Start: from now on time counts.
+pub fn start_it(world: &mut World) {
+    let (tick, wears) = (world.tick, (settings(world).wears_after * 3600.0) as u32);
+    let mut starts = false;
+    world.each::<&mut Match>(|_, mut game| {
+        if game.stage == stage::WAITS {
+            (game.stage, game.since, game.wears_from) = (stage::PLAYING, tick, tick + wears);
+            starts = true;
+        }
+    });
+    if starts {
+        mishaps::begin(world);
+    }
 }
 
 /// The game's own say about each hurt: a torch builds what is not done yet.
@@ -307,6 +372,9 @@ fn judge(world: &mut World) {
     let late = world.tick.saturating_sub(game.wears_from) as f32 / (3.0 * 3600.0);
     let worn = 1.0 + late + late * late;
     for mut hurt in world.hear::<Hurt>() {
+        if welds::struck(world, &hurt) {
+            continue;
+        }
         if hurt.amount > 0.0 {
             hurt.amount *= studies::harm(world, hurt.by, hurt.who);
             studies::drink(world, hurt.by, hurt.who, hurt.amount);
@@ -365,7 +433,7 @@ fn lose(world: &mut World) {
 }
 
 /// Metres from the middle of the station. The hull ends long before.
-const LOST: f64 = 150.0;
+const LOST: f64 = 170.0;
 
 /// Somebody or something has no health left.
 fn fall(world: &mut World, died: &Died) {
@@ -388,6 +456,7 @@ fn fall(world: &mut World, died: &Died) {
     if building.is_some_and(|building| matches!(building.kind, kinds::CORE | kinds::HEART)) {
         world.each::<&mut Match>(|_, mut game| game.at = spot.at);
     }
+    squads::mourn(world, side, building.is_some());
     if building.is_some() {
         builds::ruin(world, died.who);
     } else {

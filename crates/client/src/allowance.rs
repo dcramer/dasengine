@@ -52,6 +52,35 @@ impl Allowance {
     }
 }
 
+/// When people get to see the game. The first pictures lack models, finer shaders and light that has settled, so the
+/// loading screen stays until all of that is there, but never for much longer than people like to wait.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Curtain {
+    first: Option<f64>,
+    calm: u32,
+    open: bool,
+}
+
+/// Pictures with everything in them, in which light and eyes settle, and the most seconds after the first picture.
+const SETTLES: u32 = 45;
+const PATIENCE: f64 = 12.0;
+
+impl Curtain {
+    /// After each picture, with the time in seconds. `whole` says whether nothing is missing in it. Returns true once: now.
+    pub fn after_picture(&mut self, now: f64, whole: bool) -> bool {
+        let first = *self.first.get_or_insert(now);
+        self.calm = if whole { self.calm + 1 } else { 0 };
+        let ready = self.calm >= SETTLES || cfg!(fault = "the_curtain_opens_too_early");
+        let opens = !self.open && (ready || now - first > PATIENCE);
+        self.open |= opens;
+        opens
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
 /// How long one picture takes, from when they began. A few late ones do not change it much.
 #[derive(Clone, Copy, Debug)]
 pub struct Pace {
@@ -120,6 +149,12 @@ impl<T> Line<T> {
             self.waiting.iter_mut().find(full)
         };
         line?.pop_front()
+    }
+
+    /// Whether anything waits that a picture would show.
+    pub fn has_urgent(&self) -> bool {
+        let someday = Urgent::Someday as usize;
+        self.waiting.iter().enumerate().any(|(urgent, line)| urgent != someday && !line.is_empty())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -206,5 +241,29 @@ mod tests {
         assert!(first.iter().any(|work| work.0 == "sound"), "{first:?}");
         assert_eq!(std::iter::from_fn(|| line.pop()).count(), 220 - 28);
         assert!(line.is_empty());
+    }
+
+    #[test]
+    fn nobody_sees_a_picture_with_holes_and_nobody_waits_forever() {
+        let opens = |whole_from: u32| {
+            let mut curtain = Curtain::default();
+            (0..6000)
+                .find(|picture| curtain.after_picture(f64::from(*picture) / 60.0, *picture >= whole_from))
+        };
+        assert_eq!(opens(100), Some(100 + SETTLES - 1));
+        let late = opens(u32::MAX).expect("it opens in any case");
+        assert!((late as f64 / 60.0 - PATIENCE).abs() < 0.1);
+        let mut curtain = Curtain::default();
+        let times = (0..6000).filter(|_| curtain.after_picture(0.0, true)).count();
+        assert_eq!((times, curtain.is_open()), (1, true));
+    }
+
+    #[test]
+    fn a_picture_does_not_wait_for_sounds() {
+        let mut line = Line::default();
+        line.push(Urgent::Someday, 1);
+        assert!(!line.has_urgent() && !line.is_empty());
+        line.push(Urgent::Better, 2);
+        assert!(line.has_urgent());
     }
 }

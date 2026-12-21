@@ -308,6 +308,7 @@ fn surroundings(world: &World, eye: &Spot, view_from: Eye, now: f64) -> Scene {
                 color: around.globe_color,
                 air: around.globe_air,
                 bands: around.globe_bands,
+                rings: around.globe_rings,
             }),
         },
         air: Air {

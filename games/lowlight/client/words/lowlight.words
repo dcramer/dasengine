@@ -10,8 +10,8 @@ Joining the world
   Welt wird betreten
 
 // The menu
-Two sides fight over a station that ran into the ice.
-  Zwei Seiten kämpfen um eine Station, die ins Eis geflogen ist.
+A station in the rings of Saturn. Something came in with the ice, and it spreads.
+  Eine Station in den Ringen des Saturn. Etwas kam mit dem Eis herein, und es breitet sich aus.
 Choose one to change its key.
   Wähle eine Zeile, um die Taste zu ändern.
 Bring back all keys
@@ -34,10 +34,10 @@ Play
   Spielen
 Pause
   Pause
-People with guns and lamps. They build machines, and need power.
-  Menschen mit Waffen und Lampen. Sie bauen Maschinen und brauchen Strom.
-Claws, speed and walls to climb. They see warmth in the dark, and grow.
-  Klauen, Tempo und Wände zum Klettern. Sie sehen Wärme im Dunkeln und wachsen.
+The people who came to take it back. Guns, lamps and machines that need power.
+  Die Menschen, die sie zurückholen wollen. Waffen, Lampen und Maschinen, die Strom brauchen.
+The infection. Claws, speed and walls to climb. It sees warmth in the dark, and grows.
+  Die Infektion. Klauen, Tempo und Wände zum Klettern. Sie sieht Wärme im Dunkeln und wächst.
 Keys
   Tasten
 Settings
@@ -100,10 +100,14 @@ Seat
 // The match
 Destroy the brood's hearts. Hold wells for ore, and keep the lights on.
   Zerstört die Herzen der Brut. Haltet Quellen für Erz und lasst das Licht an.
-Destroy the wardens' cores. Hold wells for ore, and break their power.
-  Zerstört die Kerne der Wächter. Haltet Quellen für Erz und kappt ihren Strom.
+Destroy the wardens' command post. Hold wells for ore, and break their power.
+  Zerstört den Kommandostand der Wächter. Haltet Quellen für Erz und kappt ihren Strom.
 The ice is moving. From now on, everything that was built breaks more easily.
   Das Eis bewegt sich. Von jetzt an geht alles Gebaute leichter kaputt.
+You see
+  Du siehst
+Click for the next one
+  Klick zeigt den Nächsten
 You return in
   Du kehrst zurück in
 points
@@ -222,8 +226,8 @@ Spikes
   Stacheln
 
 // Buildings
-Core
-  Kern
+Command post
+  Kommandostand
 The heart of the station. Lose the last one and you lose
   Das Herz der Station. Ist der letzte weg, habt ihr verloren
 Pump
@@ -264,18 +268,18 @@ Landing
   Landeplatz
 The Deep
   Die Tiefe
-Drill Hall
-  Bohrhalle
+Forum
+  Forum
 Reactor
   Reaktor
-Cold Store
-  Kühllager
+Laboratory
+  Labor
 Workshop
   Werkstatt
 Pumps
   Pumpen
-Crew Deck
-  Mannschaftsdeck
+Cafeteria
+  Kantine
 Ice Cave
   Eishöhle
 
@@ -330,6 +334,18 @@ Build here
   Baut hier
 Thank you
   Danke
+We attack here
+  Wir greifen hier an
+On my way
+  Bin unterwegs
+We draw them here
+  Wir locken sie hierher
+Wait here for the others
+  Wartet hier auf die anderen
+We lie in wait here
+  Wir lauern hier
+Fall back
+  Zurückziehen
 Say to your side
   Zur eigenen Seite sagen
 Some of these point at what you look at.
@@ -360,6 +376,34 @@ Hard rounds
   Harte Munition
 Guns and turrets do 12% more harm
   Waffen und Geschütze richten 12 % mehr Schaden an
+Command deck
+  Kommandodeck
+The command post grows: 40% tougher, and it opens better gear
+  Der Kommandostand wächst: 40 % zäher, und er schaltet bessere Ausrüstung frei
+Command centre
+  Kommandozentrale
+The command post grows again, and opens the last step of each way
+  Der Kommandostand wächst weiter und öffnet die letzte Stufe jedes Weges
+Old heart
+  Altes Herz
+The heart grows: 40% tougher, and it opens stronger bodies
+  Das Herz wächst: 40 % zäher, und es öffnet stärkere Körper
+Ancient heart
+  Uraltes Herz
+The heart grows again, and opens the last step of each way
+  Das Herz wächst weiter und öffnet die letzte Stufe jedes Weges
+Armoury
+  Waffenkammer
+Supplies grow into armouries: 40% tougher, and fit for launchers
+  Lager werden zu Waffenkammern: 40 % zäher und bereit für Werfer
+Deep wombs
+  Tiefe Schöße
+Wombs grow deeper: 40% tougher, and large enough for brutes
+  Schöße werden tiefer: 40 % zäher und groß genug für Kolosse
+Needs {}
+  Braucht {}
+Level {}
+  Stufe {}
 Heavy plates
   Schwere Platten
 Another 25 armour for every warden
@@ -458,16 +502,46 @@ The overseer pays with ore. It takes a supply or a womb that works, and counts f
   Der Aufseher bezahlt mit Erz. Dazu muss ein Lager oder ein Schoß arbeiten, und es gilt für alle. Rechts wählt deine Seite einen von drei Wegen, und das verschließt die beiden anderen für diese Partie.
 First your side has to learn:
   Zuerst muss deine Seite lernen:
-Your side has to learn that first
-  Das muss deine Seite erst lernen
+Your side needs more wells, or has to learn that first
+  Deine Seite braucht mehr Quellen oder muss das erst lernen
 is ready
   ist fertig
 is under attack
   wird angegriffen
 is lost
   ist verloren
-is being learned
-  wird gelernt
+Burn out the root
+  Brenne die Wurzel aus
+Break the pump
+  Zerstöre die Pumpe
+Door
+  Tür
+Blast door
+  Panzertür
+Needs cutting torches
+  Braucht Schneidbrenner
+Hold the torch to it to cut it open
+  Halte den Brenner daran, um sie aufzuschneiden
+Cut open. {1}%
+  Aufgeschnitten zu {1} %
+The blast door is open
+  Die Panzertür ist offen
+The blast door is being cut
+  Die Panzertür wird aufgeschnitten
+Cutting torches
+  Schneidbrenner
+Torches cut through the blast door before the heart
+  Brenner schneiden die Panzertür vor dem Herzen auf
+Hold the torch to it to weld it shut
+  Halte den Brenner daran, um sie zuzuschweißen
+Welding. {1}%
+  Schweißt. {1} %
+Welded shut for {1} s. The torch cuts it open
+  Zugeschweißt für {1} s. Der Brenner schneidet sie auf
+Needs {1} wells
+  Braucht {1} Quellen
+Now learning
+  Wird gelernt:
 The lights are on
   Das Licht ist an
 The lights are out
@@ -514,7 +588,7 @@ Pumps bring up 20% more ore
   Pumpen fördern 20 % mehr Erz
 Trained builders
   Geübte Erbauer
-Torches build half as fast again
+Torches build 50% faster
   Brenner bauen anderthalbmal so schnell
 Swarm
   Schwarm
@@ -622,3 +696,61 @@ A pipe bursts
   Ein Rohr platzt
 Sparks
   Funken
+Docks
+  Docks
+Gardens
+  Gärten
+Smelter
+  Schmelze
+Infirmary
+  Krankenstation
+Observatory
+  Sternwarte
+Freight
+  Frachtlager
+The Breach
+  Die Bresche
+Look for the heart
+  Sucht das Herz
+Look for the core
+  Sucht den Kern
+Nobody lives here
+  Hier lebt niemand
+We found their core
+  Wir haben ihren Kern gefunden
+We found the heart
+  Wir haben das Herz gefunden
+We look for them here
+  Wir suchen sie hier
+Welded shut long ago. The torch cuts it open
+  Vor langer Zeit zugeschweißt. Der Brenner schneidet es auf
+Look for ore
+  Sucht nach Erz
+We found ore
+  Wir haben Erz gefunden
+You burn
+  Du brennst
+A torn cable
+  Ein gerissenes Kabel
+Something burns
+  Etwas brennt
+Ore
+  Erz
+Welded door
+  Verschweißte Tür
+Fire
+  Feuer
+Torn cable
+  Gerissenes Kabel
+Found
+  Gefunden
+Tell your side
+  Sag es deiner Seite
+Nobody else knows of it yet
+  Sonst weiß es noch niemand
+Start game
+  Spiel starten
+Join the match
+  Dem Spiel beitreten
+Go on
+  Weiter

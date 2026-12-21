@@ -7,6 +7,8 @@
 //! let burning = das_fire_view::show(world, land, session.eye_in(&eye, land, now), session.time(now), tick, &air, scene);
 //! das_fire_view::listen(&burning, eye.turn, page);
 //! ```
+//!
+//! For a single fire that no rules spread, such as a camp fire or a wreck, there is [`Blaze`].
 
 use das_client::{Heard, Page};
 use das_entity::{Entity, World};
@@ -51,6 +53,88 @@ pub struct Burning {
     pub at: Vec3,
     /// How many flames of dry grass it is worth.
     pub strong: f32,
+}
+
+/// One fire that stands by itself: flames, embers of light, and smoke that rises, and spreads where a ceiling stops it.
+#[derive(Clone, Copy, Debug)]
+pub struct Blaze {
+    /// Another one for each fire, so that no two burn alike.
+    pub id: u32,
+    /// Its foot, from the eye.
+    pub at: Vec3,
+    /// How high its flames are, in metres.
+    pub tall: f32,
+    /// How far above its foot a ceiling is. Infinite under the sky.
+    pub ceiling: f32,
+}
+
+impl Blaze {
+    /// Draws it. `seconds` is `session.time(now)`.
+    pub fn show(&self, seconds: f64, air: &Outside, scene: &mut Scene) {
+        let own = |which: u64| (mixed(u64::from(self.id), which) >> 40) as f32 / (1_u64 << 24) as f32;
+        let up = air.up.direction_or(Vec3::Y);
+        let side = up.cross(self.at).direction_or(Vec3::X);
+        let ahead = side.cross(up);
+        let slow = (seconds % 3600.0) as f32;
+        for i in 0..3 {
+            let round = i as f32 * 2.4 + own(i) * 2.0;
+            let off = if i == 0 { 0.0 } else { self.tall * (0.20 + 0.10 * own(i + 3)) };
+            let (tall, wide) = if i == 0 { (1.0, 0.34) } else { (0.40 + 0.22 * own(i + 5), 0.18) };
+            let tall = tall * self.tall * (0.94 + 0.06 * sin(slow * 2.3 + round));
+            let way = up * tall + air.wind * (tall * 0.16);
+            scene.puffs.push(Puff {
+                kind: PuffKind::Flame,
+                at: self.at + (side * cos(round) + ahead * sin(round)) * off + way * 0.5,
+                way,
+                size: wide * self.tall,
+                color: Vec3::new(1.0, 1.0, 1.0),
+                alpha: 1.0,
+                glow: 2.6,
+                seed: own(i + 9) * 40.0,
+                soft: 0.1,
+                ..Puff::default()
+            });
+        }
+        self.smoke(seconds, up, (side, ahead), air.wind, scene);
+    }
+
+    fn smoke(&self, seconds: f64, up: Vec3, (side, ahead): (Vec3, Vec3), wind: Vec3, scene: &mut Scene) {
+        const EACH: usize = 40;
+        const LASTS: f32 = 8.0;
+        let own = |which: u64| (mixed(u64::from(self.id), 100 + which) >> 40) as f32 / (1_u64 << 24) as f32;
+        for i in 0..EACH as u64 {
+            let count = seconds / f64::from(LASTS) + f64::from((i as f32 + own(i)) / EACH as f32);
+            let part = count.fract() as f32;
+            // Another way each time that it starts again.
+            let again = |which: u64| own(which * 31 + i + (count as u64 % 1000) * 977);
+            let age = part * LASTS;
+            let round = again(1) * TAU;
+            let out = side * cos(round) + ahead * sin(round);
+            // Fast over the flames, then slower and slower. What the ceiling stops goes on sideways, and gets flat.
+            let rises = self.tall * 0.62 + 0.95 * age + 1.3 * (1.0 - exp(-age * 1.1));
+            let size = self.tall * (0.17 + 0.06 * again(2)) + (0.20 + 0.07 * again(3)) * age;
+            let top = self.ceiling - 0.30 - size * 0.45;
+            let over =
+                if cfg!(fault = "smoke_goes_through_the_ceiling") { 0.0 } else { (rises - top).max(0.0) };
+            let off = out * (0.10 + 0.07 * age + over * 0.85);
+            let (comes, goes) = ((part * 16.0).min(1.0), (1.0 - part) * (1.0 - part * 0.4));
+            // The flames shine on it from below.
+            let lit = exp(-(rises - self.tall * 0.6).max(0.0) * 1.5 / self.tall.max(0.1));
+            let dark = 0.27 + 0.08 * again(4);
+            scene.puffs.push(Puff {
+                at: self.at + up * (rises - over).max(self.tall * 0.5) + off + wind * (age * 0.75),
+                size: size + over * 0.22,
+                color: Vec3::new(dark + 0.34 * lit, dark + 0.02 * lit, dark - 0.12 * lit),
+                alpha: 0.72 * comes * goes,
+                way: up,
+                turn: round + age * (again(5) - 0.5) * 0.6,
+                glow: 0.8 * lit * lit,
+                seed: round * 3.0 + again(6) * 9.0,
+                soft: 0.5,
+                ..Puff::default()
+            });
+        }
+    }
 }
 
 /// A number from 0 to 1 that always belongs to the same cell.
@@ -102,7 +186,7 @@ pub fn show(
         let t = (seconds % 3600.0) as f32;
         // Many flames flicker less than one.
         let flicker = (sin(t * 13.0 + own) + sin(t * 21.7 + own * 1.7) + sin(t * 7.3 + own * 0.3)) / 3.0;
-        let strength = 26.0 * one.strong.sqrt() * (1.0 + flicker * 0.35 / one.strong.max(1.0).sqrt());
+        let strength = 26.0 * one.strong.sqrt() * (1.0 + flicker * 0.2 / one.strong.max(1.0).sqrt());
         scene.lights.push(Light {
             id: u64::from(one.id) ^ 9 << 60,
             at: one.at + air.up * (0.8 + 0.12 * one.strong.min(10.0)),

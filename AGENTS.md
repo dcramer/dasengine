@@ -25,6 +25,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Small tasks with hidden tests, to try agents | `cargo das tasks`, see `tasks/README.md` |
 | Format | `cargo fmt --all` |
 
+- Never use every core: somebody works on this machine. Checks keep to 4 by themselves. Start builds, tests and games with `taskset -c 0-3`, one at a time.
 - If downloads fail, add `--offline`. The connection on this machine comes and goes.
 
 ## Where things go

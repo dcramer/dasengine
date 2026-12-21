@@ -1,6 +1,8 @@
 # Lowlight
 
-The demo that proves the engine. Two sides fight over a station in space that ran into ice.
+The demo that proves the engine. A station gathers ice in the rings of Saturn. Something came in with the ice, and it spreads. People fight for what is left of the station against whatever it is.
+
+**No two matches are the same.** The station is a wheel with sixteen rooms, and that stays. In each match another of fifteen pairs of homes is chosen (closer ones for up to 8 players a side), twelve of the rooms have ore, doors are welded shut from before, freight has closed some halls, lamps have failed, and cables and fires hurt whoever stands in them. Neither side is told where the other one lives, nor where the ore is, so it has to look. The rules for all of that are in `shared/lowlight.rules` and `server/secret.rules`.
 
 | | Wardens | Brood |
 |---|---|---|

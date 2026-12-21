@@ -88,10 +88,10 @@ const LONGEST = 0.045;
 fn trace_at(q: vec2i, size: vec2f) -> vec2f {
     var way = textureLoad(moved, q, 0).xy;
     if (textureLoad(depths, q, 0) <= 0.0) {
-        // The sky moves only when the eye turns.
+        // The sky moves when the eye turns, or the sky itself.
         let xy = (vec2f(q) + 0.5) / size * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
         let far = (view.forward.xyz + view.right.xyz * xy.x + view.up.xyz * xy.y) * 1e4;
-        let old = view.to_screen_before * (view.to_before * vec4f(far, 1.0));
+        let old = view.to_screen_before * (view.to_before * vec4f(sky_before(far), 1.0));
         way = (vec2f(q) + 0.5) / size - (old.xy / old.w * vec2f(0.5, -0.5) + 0.5);
     }
     // In parts of the height both ways, so that a trace is as long along the picture as across it.

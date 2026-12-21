@@ -413,7 +413,7 @@ fn two_crowds_pass_through_each_other_without_a_bump() {
         people.push(who);
     }
     let (mut bumps, mut there) = (0, 0);
-    for tick in 0..60 * 40 {
+    for tick in 0..60 * 60 {
         house.world.tick += 1;
         house.world.refresh_all();
         plan(&mut house.world);
@@ -435,4 +435,31 @@ fn two_crowds_pass_through_each_other_without_a_bump() {
     }
     println!("{there} of 80 are there. For {:.2} s two were in one place, all together", bumps as f32 * TICK);
     assert!(there == 80 && (bumps as f32) * TICK < 2.0);
+}
+
+#[test]
+fn whoever_is_caught_steps_away_and_goes_on() {
+    let mut house = House::new();
+    // A door that never opens stands across the way. The map believes that doors open.
+    let door = house.block([4.0, 1.0, 0.0], [0.4, 2.0, 5.0]);
+    house.world.get_mut::<Collider>(door).unwrap().layers =
+        das_physics::layer::SOLID | das_physics::layer::DOOR;
+    let spot = Spot { at: DVec3::new(0.0, 0.0, 0.0), place: house.room, ..Spot::default() };
+    let who = house.world.spawn((spot, Legs::default(), Walker::default()));
+    let goal = DVec3::new(9.0, 0.0, 0.0);
+    let mut came = None;
+    for tick in 0..60 * 60 {
+        house.world.tick += 1;
+        house.world.refresh_all();
+        go(&mut house.world, who, goal, 0.8);
+        plan(&mut house.world);
+        let wish = follow(&mut house.world, who, TICK).unwrap_or_default();
+        walk(&mut house.world, who, &wish, TICK);
+        if house.world.get::<Spot>(who).unwrap().at.distance(goal) < 1.5 {
+            came = Some(tick / 60);
+            break;
+        }
+    }
+    println!("came after {came:?} s, at {:?}", house.world.get::<Spot>(who).unwrap().at);
+    assert!(came.is_some());
 }

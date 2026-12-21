@@ -8,7 +8,7 @@ use das_math::DVec3;
 pub const WARNS: u32 = 20;
 const SAGS: u32 = 7;
 /// Seconds from one room to the next.
-const STEP: f32 = 1.6;
+const STEP: f32 = 1.0;
 /// Where they have to stand, and how near.
 pub const PANEL: DVec3 = DVec3::new(-53.5, 0.0, 0.0);
 pub const NEAR: f64 = 5.0;

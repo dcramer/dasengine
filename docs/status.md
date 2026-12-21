@@ -46,6 +46,7 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 - Metal that is half rough still sparkles a little in reflections of very bright things. What it mirrors is smoothed over its neighbours and up to 20 pictures, but the bumps of the metal itself are not.
 - When 40 people start at once over land that nobody walked before, finding their ways takes 7 ms of a typical tick for about a second and a half, and up to 41 ms in one tick. On known land it is next to nothing.
 - Lowlight is only balanced for bots. On 2026-12-18 no match was still open after 23 minutes: since then, cores and hearts fail by themselves from minute 18, and first on the side with fewer wells. In 96 matches with 16 or 24 on each side the wardens won 51 and the brood 45. With 4 or 8 on each side it was 24 to 24, with a slightly harsher version of that rule. About three in four large matches last until then. Nobody knows yet how it is for people.
+- After the station grew and turrets needed two wells, each side won 6 of 12 matches of bots (2026-12-20). Nobody has measured it with people. Rooms do not yet change their use from match to match.
 - One Lowlight match of natural length, about 14 minutes, and most of a second one ran in Chrome on 2026-12-20: 26 minutes at 56 to 57 pictures a second, always with 619 MB of memory. The player stood at home for most of it, and bots did the fighting.
 - If one of several servers goes back to an older copy of its world, ships that left it since then exist twice.
 - A kept world ends after 828 days, when its count of ticks is full. The server warns two months before.
@@ -59,6 +60,6 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 - Light bounces off copies such as trees as if they were rough boxes in one mean colour.
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - For about a second after somebody lands far away, a thin gap can show between two pieces of land.
-- Imported models have room for 188 skins of 1024 by 1024 at a time. When a pack is made, skins that are finer than its `pixels=` share one among four. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
+- Imported models have room for 188 skins of 1024 by 1024 at a time, in 384 pictures if the card can. Those with holes or glow take two pictures. When a pack is made, skins that are finer than its `pixels=` share one among four. A shape takes its room when it is first shown and keeps it until the page closes. One that finds none is left out, and the page says so. Lowlight and the gallery are the largest so far.
 - Puddles jump at the few places on a planet where the axes under them change.
 - In Lowlight a picture takes 10 to 12 ms on an RTX 3080 Ti at full speed while one plays at 1584 by 805, 7 to 9 of them for surfaces (2026-12-18, three runs). Numbers of about 4 ms were from the view before one joins. It holds 60 pictures a second.

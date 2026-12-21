@@ -1,6 +1,7 @@
 //! What players ask for: bodies, weapons, buildings and the overseer's seat.
 
 use crate::{builds, helps, people, station, studies, team};
+use das_calls::About;
 use das_combat::{Arms, Health, weapon};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Vec3};
@@ -9,8 +10,8 @@ use das_net::announce_to;
 use das_physics::{Space, What, layer};
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Cocoon, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order, side_of,
-    studies::Gives,
+    BROOD, Blast, Building, Cocoon, Note, Order, PHRASES, Player, Sent, Team, enemy, kinds, note, order,
+    side_of, sights, studies::Gives,
 };
 
 /// How close to a core or a heart its overseer must stand to take the seat.
@@ -53,6 +54,10 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
         return None; // It cannot do anything until it is out.
     }
     match wanted.order {
+        order::START => {
+            crate::start_it(world);
+            None
+        }
         order::OVERSEE if player.oversees => {
             people::leave_seat(world, who);
             Some(note::DONE)
@@ -76,6 +81,11 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             let until = world.tick + CALL;
             let mut team = world.get_mut::<Team>(entity)?;
             (team.rally, team.calls_until) = (wanted.point, until);
+            let near = world.view::<(&crate::bots::Bot, &Health)>().map(|(bot, _)| bot);
+            let first = near.into_iter().find(|bot| side_of(world, *bot) == side);
+            if let Some(first) = first {
+                crate::squads::answer(world, first);
+            }
             Some(note::DONE)
         }
         order::SEND if player.oversees => {
@@ -83,6 +93,9 @@ fn answer(world: &mut World, wanted: &Order) -> Option<u32> {
             if theirs && wanted.point.is_finite() {
                 let until = world.tick + SENT;
                 world.insert(wanted.target, Sent { to: wanted.point, until, spare: 0 });
+                if world.has::<crate::bots::Bot>(wanted.target) {
+                    crate::squads::answer(world, wanted.target);
+                }
             }
             None
         }
@@ -130,12 +143,12 @@ fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: 
     let side = side_of(world, who);
     let about = if player.oversees {
         // They look at the map from above, and what they point at is only a point of the floor.
+        world.refresh::<Space>();
         let inside = point.is_finite() && point.x.abs().max(point.z.abs()) <= f64::from(kinds::EDGE);
-        inside.then(|| Spot {
-            at: DVec3::new(point.x, 0.0, point.z),
-            place: station(world),
-            ..Spot::default()
-        })
+        let at = DVec3::new(point.x, 0.0, point.z);
+        let near = inside.then(|| crate::sight::stands_at(world, who, at)).flatten();
+        let thing = near.map_or(0, |near| thing_of(world, near));
+        inside.then(|| About { spot: Spot { at, place: station(world), ..Spot::default() }, thing })
     } else {
         let spot = *world.get::<Spot>(who)?;
         let eye = eyes(&spot, world.get::<Walker>(who)?, world.get::<Legs>(who)?);
@@ -148,8 +161,20 @@ fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: 
         {
             number = PHRASES.number("enemy").ok()?;
         }
-        hit.map(|hit| Spot { at: eye.at + (way * hit.part).wide(), ..eye })
+        let far = hit.map_or(POINTS, |hit| hit.part * POINTS);
+        let thing = hit.map_or(0, |hit| thing_of(world, hit.entity));
+        // Ore, seams and dangers are thin, or nothing that a ray meets: whatever is close to where they look.
+        let close = if thing == 0 { crate::sight::along(world, who, &eye, far) } else { None };
+        close.or_else(|| {
+            hit.map(|hit| About { spot: Spot { at: eye.at + (way * hit.part).wide(), ..eye }, thing })
+        })
     };
+    if let Some(about) = about
+        && about.thing == sights::ORE
+        && PHRASES.number("here") == Ok(number)
+    {
+        number = PHRASES.number("ore").ok()?;
+    }
     let from = world.get::<Spot>(who)?.at;
     let friends = world.view::<(&Player, &Spot)>().filter(|(other, _)| side_of(world, *other) == side);
     let (above, below): (Vec<_>, Vec<_>) = friends.partition(|(_, (player, _))| player.oversees);
@@ -158,7 +183,43 @@ fn say(world: &mut World, who: Entity, player: &Player, mut number: u32, point: 
     let near = below.iter().take(HEARERS).map(|(_, other)| *other);
     let friends: Vec<Entity> = above.iter().map(|(other, _)| *other).chain(near).collect();
     let said = das_calls::call(world, &PHRASES, who, number, about, friends, 60.0);
+    if let (Ok(()), Some(about)) = (said, about) {
+        crate::sight::report(world, side, about.thing, about.spot.at);
+    }
+    if said.is_ok()
+        && !world.has::<crate::bots::Bot>(who)
+        && let Some(phrase) = PHRASES.get(number)
+    {
+        crate::squads::hear(world, who, &phrase.name, about.map(|about| about.spot.at));
+    }
     said.is_err().then_some(note::NOT_HERE)
+}
+
+/// The number of what players would call it, or 0 for a wall and the like.
+fn thing_of(world: &World, what: Entity) -> u32 {
+    if let Some(building) = world.get::<Building>(what) {
+        building.kind
+    } else if let Some(player) = world.get::<Player>(what) {
+        sights::BODY + player.kind
+    } else if world.has::<Blast>(what) {
+        sights::BLAST
+    } else {
+        0
+    }
+}
+
+/// A bot says something about a point that it knows of, wherever it looks.
+pub fn tell(world: &mut World, who: Entity, number: u32, at: Option<DVec3>, thing: u32) {
+    let side = side_of(world, who);
+    let friends = world.view::<&Player>().map(|(other, _)| other).filter(|other| {
+        // Bots need no telling.
+        side_of(world, *other) == side && !world.has::<crate::bots::Bot>(*other)
+    });
+    let friends: Vec<Entity> = friends.collect();
+    let place = station(world);
+    let about = at.map(|at| About { spot: Spot { at, place, ..Spot::default() }, thing });
+    // Whoever has said too much lately keeps quiet.
+    let _ = das_calls::call(world, &PHRASES, who, number, about, friends, 60.0);
 }
 
 fn may_have(world: &World, side: u32, gives: Gives) -> bool {

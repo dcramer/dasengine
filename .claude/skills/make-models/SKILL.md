@@ -39,6 +39,8 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **No bare box.** Look at the back, the sides and the top as well: people walk around things. `recess`, `louvres` and `corner` turn a plain side into a hatch, a vent or a panel.
 - **Living things have muscles.** Give the `.model` text shoulders, haunches and joints that bend the right way before any fur. `games/farreach/client/models/grazer.model` shows how.
 - **Things are assembled.** Panels have gaps, plates have bolts, hoses end in fittings.
+- **Judge it from one metre away, in even light,** with `cargo das shot pack=… shape=…`, not in a dark room from five metres. Everything looks fine there.
+- **Large flat sides are dented:** `rough_up(thing, 0.010, 0.6, seed=1, levels=2, detail=2)`. A slab becomes a frame of beams with machines hung into it.
 - **No outline of a bare box.** Something sticks out: `cage`, `bag`, `insulator` and `valve` from `tools/art/blender/das_gear.py`, a ladder, cans in a rack.
 - **Organs, trunks and roots are wound of strands**: `surface`, `muscles`, `veins` and `blisters` from `tools/art/blender/das_growth.py`.
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.

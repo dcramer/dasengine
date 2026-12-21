@@ -8,7 +8,7 @@ use das_movement::Legs;
 use std::sync::LazyLock;
 
 /// Half the width of the station, in metres.
-pub const EDGE: f32 = 60.0;
+pub const EDGE: f32 = 102.0;
 
 pub struct Body {
     pub name: &'static str,
@@ -64,7 +64,7 @@ pub const BODIES: [Body; 4] = [
         about: "Small and quick. Runs on walls and leaps",
         side: BROOD,
         cost: 0.0,
-        health: 95.0,
+        health: 80.0,
         armour: 10.0,
         weapons: [BITE, LEAP, 0, 0],
         legs: Legs {
@@ -85,7 +85,7 @@ pub const BODIES: [Body; 4] = [
         name: "Spitter",
         about: "Spits from afar and mends the brood",
         side: BROOD,
-        cost: 10.0,
+        cost: 16.0,
         health: 180.0,
         armour: 70.0,
         weapons: [SPIT, MEND, 0, 0],
@@ -137,9 +137,9 @@ das_entity::component! {
 
 /// Magazines that somebody has besides the one in the weapon: at first, and at the most. Few, so that people think before
 /// they fire, and want a supply near where they fight.
-pub const MAGAZINES: [u16; 2] = [2, 3];
+pub const MAGAZINES: [u16; 2] = [1, 2];
 /// The same for grenades.
-pub const GRENADES: [u16; 2] = [1, 2];
+pub const GRENADES: [u16; 2] = [0, 1];
 
 pub struct Arm {
     pub name: String,
@@ -185,6 +185,8 @@ pub struct Plan {
     pub needs_power: bool,
     /// The number of its weapon, or 0.
     pub weapon: u32,
+    /// Wells that the side has to hold before it can have one.
+    pub wells: u32,
 }
 
 pub const CORE: u32 = 1;
@@ -200,7 +202,7 @@ pub const WOMB: u32 = 9;
 /// By number, from 1.
 pub const BUILDINGS: [Plan; 9] = [
     Plan {
-        name: "Core",
+        name: "Command post",
         about: "The heart of the station. Lose the last one and you lose",
         side: WARDENS,
         cost: 0.0,
@@ -211,45 +213,49 @@ pub const BUILDINGS: [Plan; 9] = [
         on_well: false,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Pump",
         about: "Brings up ore from a well",
         side: WARDENS,
-        cost: 10.0,
-        health: 700.0,
+        cost: 11.0,
+        health: 950.0,
         armour: 200.0,
         size: Vec3::new(1.8, 2.8, 1.8),
-        takes: 18.0,
+        takes: 24.0,
         on_well: true,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Turret",
         about: "Shoots what it sees. Needs power",
         side: WARDENS,
-        cost: 14.0,
+        cost: 18.0,
         health: 400.0,
         armour: 100.0,
         size: Vec3::new(0.9, 1.5, 0.9),
-        takes: 13.0,
+        takes: 20.0,
         on_well: false,
         needs_power: true,
         weapon: TURRET_GUN,
+        wells: 2,
     },
     Plan {
         name: "Supply",
         about: "Rounds and mending for everyone near. Needs power",
         side: WARDENS,
-        cost: 10.0,
+        cost: 14.0,
         health: 500.0,
         armour: 100.0,
         size: Vec3::new(1.4, 1.7, 0.9),
-        takes: 14.0,
+        takes: 22.0,
         on_well: false,
         needs_power: true,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Power box",
@@ -263,58 +269,63 @@ pub const BUILDINGS: [Plan; 9] = [
         on_well: false,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Heart",
         about: "The brood lives through it. Lose the last one and you lose",
         side: BROOD,
         cost: 0.0,
-        health: 4100.0,
+        health: 3700.0,
         armour: 1000.0,
         size: Vec3::new(3.4, 3.4, 3.4),
         takes: 90.0,
         on_well: false,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Root",
         about: "Drinks ore from a well",
         side: BROOD,
-        cost: 10.0,
-        health: 650.0,
+        cost: 18.0,
+        health: 1000.0,
         armour: 100.0,
         size: Vec3::new(1.8, 2.2, 1.8),
-        takes: 34.0,
+        takes: 65.0,
         on_well: true,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
     Plan {
         name: "Spiker",
         about: "Throws spikes at what it sees",
         side: BROOD,
-        cost: 12.0,
+        cost: 15.0,
         health: 420.0,
         armour: 50.0,
         size: Vec3::new(1.0, 1.4, 1.0),
-        takes: 28.0,
+        takes: 38.0,
         on_well: false,
         needs_power: false,
         weapon: SPIKES,
+        wells: 2,
     },
     Plan {
         name: "Womb",
         about: "Mends the brood near it, and they can return here",
         side: BROOD,
-        cost: 12.0,
+        cost: 15.0,
         health: 750.0,
         armour: 50.0,
         size: Vec3::new(1.7, 1.5, 1.7),
-        takes: 34.0,
+        takes: 45.0,
         on_well: false,
         needs_power: false,
         weapon: 0,
+        wells: 0,
     },
 ];
 

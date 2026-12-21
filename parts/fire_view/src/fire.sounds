@@ -1,7 +1,9 @@
-# Air rushing up, with cracks of what bursts in the heat.
+# A soft roar that breathes, and now and then something bursts. Even crackling sounds like rain on tin, so the bursts are few and
+# far from alike.
 sound fire loop
   says Something burns
-  air for 7 loud 0.22 from 90 high 420 rough 0.5
-  air for 7 loud 0.10 from 700 high 2400 rough 0.7
-  grains for 7 loud 0.30 stuff wood size 0.012 many 26 hard 0.9 rough 0.4
-  grains for 7 loud 0.12 stuff wood size 0.005 many 90 hard 1 rough 0.2
+  air for 9 loud 0.30 from 58 high 190 rough 0.85
+  air for 9 loud 0.085 from 260 high 900 rough 0.95
+  air for 9 loud 0.018 from 1500 high 5200 rough 0.6
+  grains for 9 loud 0.34 stuff wood size 0.030 many 2.2 hard 0.75 rough 1
+  grains for 9 loud 0.16 stuff wood size 0.011 many 8 hard 0.8 rough 1

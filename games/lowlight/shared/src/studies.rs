@@ -38,6 +38,10 @@ pub enum Gives {
     Arm(u32),
     /// Everyone may grow into the body with this number.
     Body(u32),
+    /// Torches cut through a blast door.
+    Cuts,
+    /// All buildings of this kind grow by a level.
+    Grows(u32),
 }
 
 pub struct Study {
@@ -49,20 +53,26 @@ pub struct Study {
     pub seconds: f32,
     /// The study that has to come before it, or 0.
     pub after: u32,
+    /// Another one that it needs as well, or 0: what a key building has to grow into.
+    pub also: u32,
+    /// Wells that the side has to hold when it begins. Whoever is shut in at home does not get any further.
+    pub wells: u32,
     /// A side takes one of the ways 1 to 3 in a match, and that shuts the others. 0 is for everybody.
     pub way: u32,
     pub gives: Gives,
 }
 
 /// By number, from 1.
-pub const STUDIES: [Study; 24] = [
+pub const STUDIES: [Study; 31] = [
     Study {
         name: "Plated suits",
         about: "20 more armour for every warden",
         side: WARDENS,
-        cost: 25.0,
-        seconds: 45.0,
+        cost: 30.0,
+        seconds: 100.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Armour(20.0),
     },
@@ -70,9 +80,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Hard rounds",
         about: "Guns and turrets do 12% more harm",
         side: WARDENS,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Damage(0.12),
     },
@@ -80,9 +92,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Heavy plates",
         about: "Another 25 armour for every warden",
         side: WARDENS,
-        cost: 40.0,
-        seconds: 75.0,
+        cost: 50.0,
+        seconds: 165.0,
         after: 1,
+        also: 26,
+        wells: 2,
         way: 0,
         gives: Gives::Armour(25.0),
     },
@@ -90,9 +104,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Mending machines",
         about: "Everything that was built mends itself slowly",
         side: WARDENS,
-        cost: 35.0,
-        seconds: 60.0,
+        cost: 45.0,
+        seconds: 130.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Mends(4.0),
     },
@@ -100,9 +116,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Thick shells",
         about: "15 more health for all of the brood",
         side: BROOD,
-        cost: 25.0,
-        seconds: 45.0,
+        cost: 30.0,
+        seconds: 100.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Health(15.0),
     },
@@ -110,9 +128,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Sharp claws",
         about: "Claws, spit and spikes do 12% more harm",
         side: BROOD,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Damage(0.12),
     },
@@ -120,9 +140,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Thicker shells",
         about: "Another 20 health for all of the brood",
         side: BROOD,
-        cost: 40.0,
-        seconds: 75.0,
+        cost: 50.0,
+        seconds: 165.0,
         after: 5,
+        also: 28,
+        wells: 2,
         way: 0,
         gives: Gives::Health(20.0),
     },
@@ -130,9 +152,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Quick blood",
         about: "All of the brood heals by itself, 3 health a second",
         side: BROOD,
-        cost: 35.0,
-        seconds: 60.0,
+        cost: 45.0,
+        seconds: 130.0,
         after: 0,
+        also: 0,
+        wells: 1,
         way: 0,
         gives: Gives::Heals(3.0),
     },
@@ -140,9 +164,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Shotguns",
         about: "Wardens can buy shotguns at a supply",
         side: WARDENS,
-        cost: 15.0,
-        seconds: 35.0,
+        cost: 20.0,
+        seconds: 75.0,
         after: 0,
+        also: 0,
+        wells: 2,
         way: 0,
         gives: Gives::Arm(kinds::SHOTGUN),
     },
@@ -150,9 +176,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Launchers",
         about: "Wardens can buy grenade launchers at a supply",
         side: WARDENS,
-        cost: 30.0,
-        seconds: 60.0,
+        cost: 40.0,
+        seconds: 130.0,
         after: 9,
+        also: 30,
+        wells: 2,
         way: 0,
         gives: Gives::Arm(kinds::LAUNCHER),
     },
@@ -160,9 +188,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Spitters",
         about: "The brood can grow into spitters",
         side: BROOD,
-        cost: 15.0,
-        seconds: 35.0,
+        cost: 20.0,
+        seconds: 75.0,
         after: 0,
+        also: 0,
+        wells: 3,
         way: 0,
         gives: Gives::Body(kinds::SPITTER),
     },
@@ -170,9 +200,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Brutes",
         about: "The brood can grow into brutes",
         side: BROOD,
-        cost: 35.0,
-        seconds: 70.0,
+        cost: 45.0,
+        seconds: 155.0,
         after: 11,
+        also: 31,
+        wells: 2,
         way: 0,
         gives: Gives::Body(kinds::BRUTE),
     },
@@ -180,9 +212,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Siege",
         about: "Guns do 30% more harm to what the brood has built",
         side: WARDENS,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 26,
+        wells: 2,
         way: 1,
         gives: Gives::Siege(0.3),
     },
@@ -190,9 +224,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Full packs",
         about: "Every warden carries one more magazine and one more grenade",
         side: WARDENS,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 13,
+        also: 27,
+        wells: 3,
         way: 1,
         gives: Gives::Rounds(1.0),
     },
@@ -200,9 +236,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Bright station",
         about: "Wardens do 15% more harm in rooms that are lit",
         side: WARDENS,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 26,
+        wells: 2,
         way: 2,
         gives: Gives::Lit(0.15),
     },
@@ -210,9 +248,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Sharp turrets",
         about: "Turrets do 40% more harm",
         side: WARDENS,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 15,
+        also: 27,
+        wells: 3,
         way: 2,
         gives: Gives::Guards(0.4),
     },
@@ -220,19 +260,23 @@ pub const STUDIES: [Study; 24] = [
         name: "Deep drills",
         about: "Pumps bring up 20% more ore",
         side: WARDENS,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 26,
+        wells: 2,
         way: 3,
         gives: Gives::Ore(0.2),
     },
     Study {
         name: "Trained builders",
-        about: "Torches build half as fast again",
+        about: "Torches build 50% faster",
         side: WARDENS,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 17,
+        also: 27,
+        wells: 3,
         way: 3,
         gives: Gives::Builds(0.5),
     },
@@ -240,9 +284,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Swarm",
         about: "The brood returns 3 seconds sooner",
         side: BROOD,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 28,
+        wells: 2,
         way: 1,
         gives: Gives::Back(3.0),
     },
@@ -250,9 +296,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Rich blood",
         about: "Every one of the brood earns 30% more points",
         side: BROOD,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 19,
+        also: 29,
+        wells: 3,
         way: 1,
         gives: Gives::Points(0.3),
     },
@@ -260,9 +308,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Long night",
         about: "The brood does 15% more harm in rooms without power",
         side: BROOD,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 28,
+        wells: 2,
         way: 2,
         gives: Gives::Dark(0.15),
     },
@@ -270,9 +320,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Thirst",
         about: "Harm that the brood does to wardens heals it by a fifth of that",
         side: BROOD,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 21,
+        also: 29,
+        wells: 3,
         way: 2,
         gives: Gives::Drinks(0.2),
     },
@@ -280,9 +332,11 @@ pub const STUDIES: [Study; 24] = [
         name: "Deep roots",
         about: "Roots drink 20% more ore",
         side: BROOD,
-        cost: 30.0,
-        seconds: 50.0,
+        cost: 40.0,
+        seconds: 110.0,
         after: 0,
+        also: 28,
+        wells: 2,
         way: 3,
         gives: Gives::Ore(0.2),
     },
@@ -290,13 +344,102 @@ pub const STUDIES: [Study; 24] = [
         name: "Hard growth",
         about: "What the brood has grown takes 20% less harm",
         side: BROOD,
-        cost: 40.0,
-        seconds: 60.0,
+        cost: 50.0,
+        seconds: 130.0,
         after: 23,
+        also: 29,
+        wells: 3,
         way: 3,
         gives: Gives::Tough(0.2),
     },
+    Study {
+        name: "Cutting torches",
+        about: "Torches cut through the blast door before the heart",
+        side: WARDENS,
+        cost: 35.0,
+        seconds: 110.0,
+        after: 9,
+        also: 26,
+        wells: 2,
+        way: 0,
+        gives: Gives::Cuts,
+    },
+    Study {
+        name: "Command deck",
+        about: "The command post grows: 40% tougher, and it opens better gear",
+        side: WARDENS,
+        cost: 30.0,
+        seconds: 80.0,
+        after: 0,
+        also: 0,
+        wells: 2,
+        way: 0,
+        gives: Gives::Grows(kinds::CORE),
+    },
+    Study {
+        name: "Command centre",
+        about: "The command post grows again, and opens the last step of each way",
+        side: WARDENS,
+        cost: 55.0,
+        seconds: 140.0,
+        after: 26,
+        also: 0,
+        wells: 3,
+        way: 0,
+        gives: Gives::Grows(kinds::CORE),
+    },
+    Study {
+        name: "Old heart",
+        about: "The heart grows: 40% tougher, and it opens stronger bodies",
+        side: BROOD,
+        cost: 30.0,
+        seconds: 80.0,
+        after: 0,
+        also: 0,
+        wells: 2,
+        way: 0,
+        gives: Gives::Grows(kinds::HEART),
+    },
+    Study {
+        name: "Ancient heart",
+        about: "The heart grows again, and opens the last step of each way",
+        side: BROOD,
+        cost: 55.0,
+        seconds: 140.0,
+        after: 28,
+        also: 0,
+        wells: 3,
+        way: 0,
+        gives: Gives::Grows(kinds::HEART),
+    },
+    Study {
+        name: "Armoury",
+        about: "Supplies grow into armouries: 40% tougher, and fit for launchers",
+        side: WARDENS,
+        cost: 25.0,
+        seconds: 70.0,
+        after: 26,
+        also: 0,
+        wells: 2,
+        way: 0,
+        gives: Gives::Grows(kinds::SUPPLY),
+    },
+    Study {
+        name: "Deep wombs",
+        about: "Wombs grow deeper: 40% tougher, and large enough for brutes",
+        side: BROOD,
+        cost: 25.0,
+        seconds: 70.0,
+        after: 28,
+        also: 0,
+        wells: 2,
+        way: 0,
+        gives: Gives::Grows(kinds::WOMB),
+    },
 ];
+
+/// The part of its first health that a building gains with each level.
+pub const STURDIER: f32 = 0.4;
 
 pub fn study(number: u32) -> Option<&'static Study> {
     STUDIES.get((number as usize).checked_sub(1)?)
@@ -351,6 +494,22 @@ impl Team {
         study.way != 0 && self.way() != 0 && self.way() != study.way
     }
 
+    /// Whether it knows all that has to come before.
+    pub fn has_before(&self, study: &Study) -> bool {
+        [study.after, study.also].iter().all(|before| *before == 0 || self.knows(*before))
+    }
+
+    /// The level of all its buildings of a kind, from 1.
+    pub fn level(&self, kind: u32) -> u32 {
+        let grown = (1..).zip(&STUDIES).filter(|(_, study)| study.gives == Gives::Grows(kind));
+        1 + grown.filter(|(number, _)| self.knows(*number)).count() as u32
+    }
+
+    /// How much more its buildings of a kind stand than those of the first level.
+    pub fn stands(&self, kind: u32) -> f32 {
+        1.0 + STURDIER * (self.level(kind) - 1) as f32
+    }
+
     /// Whether its machine works on the well of this room.
     pub fn holds(&self, room: u32) -> bool {
         self.holds >> room & 1 == 1
@@ -364,7 +523,8 @@ impl Team {
                 study.side == team.side
                     && !team.knows(*number)
                     && !team.is_shut(study)
-                    && (study.after == 0 || team.knows(study.after))
+                    && team.has_before(study)
+                    && team.wells >= study.wells
             })
         })
     }
@@ -392,7 +552,7 @@ mod tests {
     fn everything_but_the_other_ways_can_be_learned_in_some_order() {
         for side in [WARDENS, BROOD] {
             for way in 1..=3 {
-                let mut team = Team { side, ..Team::default() };
+                let mut team = Team { side, wells: 9, ..Team::default() };
                 let fits =
                     |number: &u32| study(*number).is_some_and(|study| study.way == 0 || study.way == way);
                 while let Some(next) = team.may_study().find(fits) {
@@ -403,6 +563,36 @@ mod tests {
                 assert_eq!(team.knows.count_ones() as usize, all);
                 assert_eq!(team.may_study().next(), None, "the other ways are shut");
             }
+        }
+    }
+
+    #[test]
+    fn a_side_that_is_shut_in_learns_little() {
+        for side in [WARDENS, BROOD] {
+            let open = |wells| Team { side, wells, ..Team::default() }.may_study().count();
+            assert_eq!(open(0), 0);
+            assert!(open(1) < open(2));
+        }
+    }
+
+    #[test]
+    fn better_gear_needs_better_buildings() {
+        for (side, home, workshop, gear) in [
+            (WARDENS, kinds::CORE, kinds::SUPPLY, Gives::Arm(kinds::LAUNCHER)),
+            (BROOD, kinds::HEART, kinds::WOMB, Gives::Body(kinds::BRUTE)),
+        ] {
+            let mut team = Team { side, wells: 9, ..Team::default() };
+            let wanted = needed_for(gear);
+            team.knows |= 1 << study(wanted).expect("a study").after;
+            assert!(!team.may_study().any(|number| number == wanted));
+            for grows in [home, workshop] {
+                let next =
+                    team.may_study().find(|number| study(*number).unwrap().gives == Gives::Grows(grows));
+                team.knows |= 1 << next.expect("it can grow");
+                assert_eq!(team.level(grows), 2);
+            }
+            assert!(team.may_study().any(|number| number == wanted));
+            assert_eq!(team.stands(home), 1.4);
         }
     }
 

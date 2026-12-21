@@ -695,6 +695,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "das_placing"
+version = "0.0.0"
+dependencies = [
+ "das_math",
+]
+
+[[package]]
 name = "das_plants"
 version = "0.0.0"
 dependencies = [
@@ -1434,7 +1441,9 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "lowlight_client"
 version = "0.0.0"
 dependencies = [
+ "das_asset",
  "das_calls",
+ "das_cameras",
  "das_client",
  "das_combat",
  "das_doors",
@@ -1442,6 +1451,7 @@ dependencies = [
  "das_effects",
  "das_entity",
  "das_figures",
+ "das_fire_view",
  "das_game",
  "das_incidents",
  "das_math",
@@ -1453,6 +1463,7 @@ dependencies = [
  "das_render",
  "das_server",
  "das_try",
+ "flate2",
  "lowlight_server",
  "lowlight_shared",
  "wasm-bindgen",
@@ -1475,6 +1486,7 @@ dependencies = [
  "das_paths",
  "das_physics",
  "das_place",
+ "das_placing",
  "das_server",
  "das_sight",
  "lowlight_shared",
@@ -1495,6 +1507,7 @@ dependencies = [
  "das_net",
  "das_physics",
  "das_place",
+ "das_placing",
 ]
 
 [[package]]
@@ -2074,6 +2087,7 @@ dependencies = [
  "das_movement",
  "das_physics",
  "das_place",
+ "das_placing",
  "das_server",
  "rooms_shared",
 ]

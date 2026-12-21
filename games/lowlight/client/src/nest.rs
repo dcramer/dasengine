@@ -80,7 +80,7 @@ fn beds() -> Vec<Bed> {
             out.push(Bed { piece: 5, at, turn, size: size * 0.9, room, from: 0.45 + from * 0.5 });
         }
     }
-    for dress in map::dress() {
+    for dress in map::dress(0) {
         let wall = dress.model.starts_with("bay") || dress.model.starts_with("ice-");
         if !wall || dress.at.y > 0.5 || dress.hangs {
             continue;

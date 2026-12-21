@@ -344,6 +344,8 @@ if self.from_behind {
 
 Call `follow.step` in `show`, and let `View::sees_itself` say that the player's own body is drawn. Press V in Rooms to see it.
 
+With `swaps: true` it looks past the other shoulder where this one has no room, as in a door. It can also follow somebody else, such as for players who wait to return: see `games/lowlight/client/src/watching.rs`.
+
 ## Sparks, dust and embers
 
 Small things that fly about are specks. The graphics card makes and moves them, so there can be 262,144 at once. They bounce off whatever is in the picture, and light and wind reach them. What they are like is text:

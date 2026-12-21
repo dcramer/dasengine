@@ -40,3 +40,13 @@ Later the same day: your own spit and grenades fly at once (`Thrown` in `parts/e
 Then: a new body grows in a cocoon that everybody can see and break, stairs lift the eye gently (`das_movement::EasedSteps`), jumps are as high as before and a sixth quicker (leaps kept their speed: with faster ones 7 of 36 bot matches never ended), crouching and aiming can stay on after one press, and shaking can be turned down.
 
 The map view now zooms to the pointer. Nothing from that review is open any more. What stays is what only people can judge: how the rifle, jumps and sounds feel to somebody who plays for an evening.
+
+## 2026-12-20, afternoon: seen over a bot's shoulder
+
+`do watch 3` in a script for `cargo das browser` shows a match over the shoulder of the third one of your side. Whoever is dead gets the
+same view, and a click goes on to the next one. Seven minutes from each side, one picture every 15 seconds, showed what no test had:
+
+- [x] Bots waited on top of the well where their pump should go, so it could not be placed. People of one's own side now step aside.
+- [x] Bots stood in one spot for 27% of the time. Now it is about 1%, and `bots_do_not_stand_around` keeps it below 3%.
+- [x] The windows were milky in the sun, and steam looked like a painted wall.
+- [x] An alert said "is under attack" without what.

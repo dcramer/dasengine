@@ -40,7 +40,7 @@ page that could be read gave the number. Nothing here is filled in from memory.
 | Scan, distress beacon, nano shield | A flare lights a room and shows who is in it, a scent does so for the brood, and a blackout takes a room's power. No beacon or shield |
 | Phase gates and tunnels | Missing |
 | Infestation that alien buildings need | The nest spreads, but only for the eye |
-| Doors that open for everybody, and can be welded shut | Since 2026-12-20: they slide open with power, and have to be pushed without it. Nobody can weld them |
+| Doors that open for everybody, and can be welded shut | Since 2026-12-20: they slide open with power, and have to be pushed without it. A torch welds one shut in 4 seconds. It holds for 75 seconds or 2600 harm, two at a time, and a torch cuts it open again. The low ways stay open |
 | Vents for the small | The same: low ways, and walls to climb |
 | Flight, jetpacks, walkers | Missing |
 
@@ -56,3 +56,18 @@ page that could be read gave the number. Nothing here is filled in from memory.
    then room after room goes dark, from the reactor outwards. Turrets stop, doors have to be pushed, and the brood attacks.
    Wardens who hold the reactor's room can start it again within 16 seconds, and are paid for it. If nobody does, the
    power comes back after 100 seconds and the brood is paid. So both sides have to decide who goes, and who stays.
+- **Scouting that pays.** Both sides begin in one of several homes, 130 to 180 metres apart, or closer when a side has 8 players or fewer, and neither knows where the other one is. Whoever looks in the wrong place loses time, and whoever finds the right one can plan for it. Ore is only known in rooms where somebody has been.
+- **A station that is dealt anew.** Ore, sealed doors, closed halls, cover, dead lamps, torn cables and fires follow rules and chance, so nobody learns a map by heart.
+- **A den behind a blast door.** When the brood lives in The Deep, its second way in stays shut until wardens learn cutting torches and spend 45 seconds at it.
+- **Squads with plans.** Bots of one side escort, hold, strike, feint, come from two sides, lie in wait or scout, mostly as their overseer asks. Those who are losing build more to defend themselves.
+- **Slow at first.** What a side learns needs wells, not only ore, so growth has to be fought for.
+
+## Added on 2026-12-20, in the evening
+
+- **A match waits for you.** The first person sees a menu with "Start game", and nothing happens on the station before.
+- **Finds are told, not known.** Whoever sees ore or the enemy's home marks it with `V`. That sends a line with what it is and where to their side, and only then the others see it on their maps. Bots do the same.
+- **No turrets at the start.** A turret or a spiker needs two wells. In Natural Selection 2 a side starts with 60 resources and an extractor costs 10. Here it has 20 ore, and a pump costs 11.
+- **Rooms have a use.** The middle is a forum where everybody met. There is a laboratory with a cell that did not hold, a cafeteria, and a greenhouse that has grown wild.
+- **Every vent is a short cut** of at least 24 metres. The test `every_vent_is_a_short_cut` measures it. One is spared: the way out of the den while its blast door is shut.
+- **Skitters break sooner** (80 health in place of 95). In 12 matches of bots each side then won 6. With 95 the brood won 10.
+- **Buildings have levels, and gear hangs on them.** The command post and the heart grow to level 2 and 3. Level 2 opens the first step of each way, heavy plates and the armoury (or deep wombs), and only those open launchers and brutes. Level 3 opens the last step of each way. Each level makes a building 40% tougher, larger and brighter, so a scout sees how far the others are. A level stays when the building falls and is put up again.

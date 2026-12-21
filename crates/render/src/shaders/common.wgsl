@@ -40,6 +40,13 @@ struct View {
     globe: vec4f,                // towards a world in the sky. w: the sine of half its angle, or 0 if there is none
     globe_color: vec4f,          // w: from land and seas to bands
     globe_air: vec4f,            // w: how much less haze there is outside of walls and glass
+    sky_moved: vec4f,            // turns what is in the sky now to where it was in the last picture
+    globe_rings: vec4f,          // the axis of the world in the sky. w: how dense its rings are, or 0
+}
+
+// Where something in the sky was in the last picture. Stars and worlds move when the sky turns, and clouds do not.
+fn sky_before(far: vec3f) -> vec3f {
+    return select(turned(view.sky_moved, far), far, view.cloud_look.z > 0.0);
 }
 
 struct Item {

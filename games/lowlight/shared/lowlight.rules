@@ -1,0 +1,59 @@
+// What lies about in the station, another way in each match. See docs/guides/worlds.md and shared/src/litter.rs.
+// Everybody is told what comes of this, so nothing in here may depend on where a side lives.
+
+// Freight slid into a hall and closes it. The small climb over it.
+put closed-hall
+  at hall long
+  count 2 to 3
+  apart 30
+
+// Something stands at one side of a hall. One still gets past, but no longer sees or shoots all the way.
+put narrow-hall
+  at hall
+  count 6 to 9
+
+put container
+  not ice-cave breach deep
+  at floor wide
+  count 2 to 7
+  in docks 1 to 2
+  in freight 0 to 3
+  likes freight 4
+  apart 9
+
+// Cover. The large rooms always have some.
+put crate
+  at floor
+  count 26 to 38
+  in docks 1 to 5
+  in gardens 0 to 3
+  in smelter 0 to 4
+  in infirmary 0 to 3
+  in observatory 0 to 4
+  in freight 0 to 5
+  likes freight 2
+  likes gardens 2
+  apart 3.5
+  from container 4
+
+put barrier
+  at floor
+  count 5 to 9
+  apart 8
+  from container 4
+  from crate 3
+
+// These hurt whoever stands in them.
+put cable
+  at side
+  not ice-cave breach deep
+  count 3 to 5
+  in hall 1 to 3
+  apart 18
+put fire
+  at side
+  count 2 to 3
+  in smelter 1
+  not gardens
+  apart 25
+  from cable 10

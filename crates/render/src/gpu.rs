@@ -41,7 +41,10 @@ impl Gpu {
         // Measures how long the card is busy, and reads packed textures. Not every card can.
         let useful = wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TEXTURE_COMPRESSION_BC;
         let required_features = adapter.features() & useful;
-        let wanted = wgpu::DeviceDescriptor { required_features, ..Default::default() };
+        // Imported models lie in one stack of pictures. Almost every card has room for more than the 256 that all must have.
+        let layers = adapter.limits().max_texture_array_layers.clamp(256, crate::skins::LAYERS);
+        let required_limits = wgpu::Limits { max_texture_array_layers: layers, ..Default::default() };
+        let wanted = wgpu::DeviceDescriptor { required_features, required_limits, ..Default::default() };
         let (device, queue) = adapter
             .request_device(&wanted)
             .await

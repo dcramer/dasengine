@@ -204,13 +204,13 @@ with asset("upper", triangles=1500):
 
 # Signs over the ways. Each names the room that the way leads to.
 wear_size(1.0)
-for number, name in enumerate(("LANDING", "THE DEEP", "DRILL HALL", "REACTOR", "COLD STORE", "WORKSHOP", "PUMPS", "CREW DECK", "ICE CAVE"), 1):
+for number, name in enumerate(("LANDING", "THE DEEP", "DRILL HALL", "REACTOR", "COLD STORE", "WORKSHOP", "PUMPS", "CREW DECK", "ICE CAVE", "DOCKS", "GARDENS", "SMELTER", "INFIRMARY", "OBSERVATORY", "FREIGHT", "THE BREACH"), 1):
     with asset(f"sign-{number}", triangles=500):
         case_ = box((2.60, 0.46, 0.14), at=(0, 0, -0.07), round=0.020, stuff=DARK)
         face = box((1.86, 0.36, 0.03), at=(-0.30, 0, -0.140), round=0.008, stuff=DARK)
-        words(name, at=(-0.30, 0.0, -0.155), facing=FRONT, on=face, high=0.22, color=(0.92, 0.95, 0.96), worn=0.12)
+        words(name, at=(-0.30, 0.0, -0.155), facing=FRONT, on=face, high=0.22 if len(name) < 11 else 0.19, color=(0.92, 0.95, 0.96), worn=0.12)
         tag = box((0.46, 0.36, 0.03), at=(0.94, 0, -0.140), round=0.008, stuff=AMBER)
-        words(str(number), at=(0.94, 0.0, -0.155), facing=FRONT, on=tag, high=0.28, color=(0.02, 0.02, 0.02), worn=0.12)
+        words(str(number), at=(0.94, 0.0, -0.155), facing=FRONT, on=tag, high=0.28 if number < 10 else 0.24, color=(0.02, 0.02, 0.02), worn=0.12)
         for y in SIDES:
             box((2.44, 0.018, 0.02), at=(0, y * 0.212, -0.142), round=0.003, stuff=WHITE)
 

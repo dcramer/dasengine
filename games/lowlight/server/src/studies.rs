@@ -6,7 +6,7 @@ use das_entity::{Entity, World};
 use das_net::announce_to;
 use das_place::Spot;
 use lowlight_shared::{
-    BROOD, Building, Match, Note, Player, Team, WARDENS, map, note,
+    BROOD, Building, Match, Note, Player, Team, WARDENS, kinds, map, note,
     order::STUDY,
     stage,
     studies::{self, Gives},
@@ -157,5 +157,15 @@ fn learned(world: &mut World, side: u32, number: u32, gives: Gives) {
             }
         }
         announce_to(world, who, Note { what: note::LEARNED, about: STUDY + number });
+    }
+    if let Gives::Grows(kind) = gives {
+        let first = kinds::plan(kind).map_or(0.0, |plan| plan.health);
+        world.each::<(&mut Health, &Side, &mut Building)>(|_, (mut health, of, mut building)| {
+            if of.number == side && building.kind == kind && health.now > 0.0 {
+                health.most += first * studies::STURDIER;
+                health.now += first * studies::STURDIER;
+                building.level += 1;
+            }
+        });
     }
 }

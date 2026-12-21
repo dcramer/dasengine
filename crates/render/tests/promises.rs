@@ -390,6 +390,23 @@ fn glass_shows_what_is_behind_it_and_what_is_in_front_hides_it() {
     assert!(green(1) > green(0) * 2, "{} {}", green(1), green(0));
 }
 
+#[test]
+fn smooth_glass_in_the_sun_is_clear_and_rough_glass_is_milky() {
+    let pane = |roughness: f32| {
+        let white = Vec3::new(0.9, 0.9, 0.9);
+        let at = Vec3::new(0.0, 0.0, -3.0);
+        let pane = Item { size: Vec3::new(3.0, 3.0, 0.05), clear: 0.9, roughness, ..ball(at, white) };
+        let mut scene = scene(vec![Item { rounding: 0.0, ..pane }, ball(Vec3::new(0.0, 0.0, -5.0), DARK)]);
+        // From behind the eye and from the side, so that it is no mirror image of the sun.
+        scene.sky.sun = Vec3::new(0.7, 0.3, 0.64).direction_or(Vec3::Y);
+        scene
+    };
+    let pictures = draw(&[pane(0.04), pane(0.6)]);
+    let [smooth, rough] = [0, 1].map(|i| u32::from(pictures[i].pixel(80, 45)[1]));
+    println!("smooth {smooth}, rough {rough}");
+    assert!(rough > smooth + 15, "smooth {smooth}, rough {rough}");
+}
+
 /// A room without a front and without its left side, and a lamp that shines only towards there.
 fn room(aside: f32) -> Scene {
     let wall = |at: Vec3, size: Vec3| {
@@ -1424,6 +1441,41 @@ fn there_is_no_dust_in_space() {
     assert!((own - own_too).abs() < 6 && (own_too - clear).abs() > 8, "the dust in the room stays");
 }
 
+/// On a station that spins, worlds and stars go by outside of the windows. Each picture uses the last one, and has to know
+/// where they were in it.
+#[test]
+fn what_is_in_a_turning_sky_stays_sharp() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 320, 180);
+    let at = |angle: f32, scene: &mut Scene| {
+        let turn = Quat::around(Vec3::Y, angle);
+        scene.sky.turn = turn;
+        scene.sky.sun = turn.turn(Vec3::new(0.5, 0.6, 1.0).direction_or(Vec3::Y));
+        scene.sky.globe = Some(Globe {
+            way: turn.turn(Vec3::new(0.0, 0.0, -1.0)),
+            size: 0.7,
+            color: Vec3::new(0.6, 0.6, 0.6),
+            air: Vec3::new(0.2, 0.3, 0.5),
+            bands: 0.0,
+            rings: 0.0,
+        });
+    };
+    let mut still = scene(Vec::new());
+    (still.sky.strength, still.sky.stars, still.sky.sun_strength) = (0.0, 1.0, 3.0);
+    (still.look.darkest, still.look.brightest) = (0.5, 0.5);
+    at(0.0, &mut still);
+    let sharp = |picture: &Picture| {
+        let value = |x: u32, y: u32| i32::from(picture.pixel(x, y)[1]);
+        let all = (90..230).flat_map(|x| (30..150).map(move |y| (x, y)));
+        all.map(|(x, y)| (value(x, y) - value(x + 1, y)).abs()).sum::<i32>()
+    };
+    let calm = sharp(&renderer.draw_picture(&still, 40).unwrap());
+    let turning = renderer.draw_film(&still, 40, |i, scene| at((i as f32 - 39.0) * 0.004, scene)).unwrap();
+    let turning = sharp(&turning);
+    println!("differences between neighbours: {calm} when it is still, and {turning} when it turns");
+    assert!(turning * 100 > calm * 80, "a world that goes by is smeared: {turning} of {calm}");
+}
+
 /// A world in the sky hides the stars behind it, has a day and a night, and takes the sun away when it is before it.
 #[test]
 fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
@@ -1440,6 +1492,7 @@ fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
             color: Vec3::new(0.6, 0.5, 0.4),
             air: Vec3::new(0.4, 0.6, 1.0),
             bands: 1.0,
+            rings: 0.0,
         });
         (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
         scene

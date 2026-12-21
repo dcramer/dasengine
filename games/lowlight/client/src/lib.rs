@@ -13,6 +13,7 @@ mod rooms;
 mod screen;
 mod show;
 mod tree;
+mod watching;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_combat::{Arms, Health};
@@ -23,8 +24,8 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::Scene;
 use lowlight_shared::{
-    BROOD, Cocoon, Input, Lowlight, Match, PHRASES, Player, View as MapView, button, kinds, order,
-    overseer_eye, side_of,
+    BROOD, Cocoon, Input, Lowlight, Match, PHRASES, Player, View as MapView, button, kinds, map, order,
+    overseer_eye, side_of, stage, team_of,
 };
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -86,6 +87,8 @@ pub struct LowlightView {
     hands: hands::Hands,
     effects: das_effects::Effects,
     leaks: Vec<lowlight_shared::map::Leak>,
+    /// What hurts in this match, and the number of the litter that it is from.
+    litter: (u32, Vec<lowlight_shared::litter::Hazard>),
     thrown: das_effects::Thrown,
     flashlight: das_effects::Flashlight,
     hangings: hangings::Hangings,
@@ -108,6 +111,7 @@ pub struct LowlightView {
     photo: Option<(Vec3, Vec3)>,
     /// An eye that goes along with our own body, from this side of it. To see how it moves: `beside 3 1 0`.
     beside: Option<Vec3>,
+    watching: watching::Watching,
     pointer: (f32, f32),
     aspect: f32,
     wishes: VecDeque<Wish>,
@@ -158,6 +162,7 @@ impl Default for LowlightView {
             hands: hands::Hands::default(),
             effects: das_effects::Effects::default(),
             leaks: lowlight_shared::map::leaks(),
+            litter: (0, Vec::new()),
             thrown: das_effects::Thrown::default(),
             flashlight: das_effects::Flashlight::default(),
             hangings: hangings::Hangings::default(),
@@ -175,6 +180,7 @@ impl Default for LowlightView {
             begun: false,
             photo: None,
             beside: None,
+            watching: watching::Watching::default(),
             pointer: (0.0, 0.0),
             aspect: 1.6,
             wishes: VecDeque::new(),
@@ -217,15 +223,14 @@ fn photo_from(asked: &str) -> Option<(Vec3, Vec3)> {
 }
 
 /// What is behind the title: one's own side's first room, by an eye that drifts.
-fn title_eye(side: u32, place: Entity, now: f64) -> Spot {
+fn title_eye(side: u32, room: u32, place: Entity, now: f64) -> Spot {
     let drift = das_math::sin((now % 90.0) as f32 * std::f32::consts::TAU / 90.0);
-    let (at, to) = if side == BROOD {
-        // The heart, from low between the roots.
-        (Vec3::new(28.4, 1.1 + 0.2 * drift, -35.4 + 1.4 * drift), Vec3::new(37.0, 2.3, -41.8))
-    } else {
-        // The core before the great windows, with the sky going round behind it.
-        (Vec3::new(-25.4 - 0.8 * drift, 2.5 + 0.3 * drift, 34.4 + 1.2 * drift), Vec3::new(-43.0, 3.3, 37.6))
-    };
+    let home = map::home_in(side, room).unwrap_or(map::STARTS[1].home(side));
+    let to = Vec3::new(home.at[0], if side == BROOD { 2.3 } else { 3.0 }, home.at[1]);
+    let eye = Vec3::from_array(home.eye);
+    // To the side of the way to it, so that what is near goes by what is far.
+    let across = (to - eye).cross(Vec3::Y).direction_or(Vec3::X);
+    let at = eye + across * drift + Vec3::Y * (0.2 * drift);
     Spot { at: at.wide(), turn: Quat::facing(to - at, Vec3::Y), place }
 }
 
@@ -272,6 +277,7 @@ impl LowlightView {
             "study" => wish(order::STUDY + number),
             "beside" => self.beside = photo_from(&format!("{asked} 0 0 0")).map(|(at, _)| at),
             "photo" => self.photo = photo_from(asked),
+            "watch" => self.watching = watching::Watching::asked(number),
             "side" if number != side_of(world, me) => wish(order::SWITCH),
             "say" if number == 0 => self.menu = Menu::Say,
             "say" => wish(order::CALL + number),
@@ -388,8 +394,16 @@ impl LowlightView {
             let eye = middle + body.turn.turn(at).wide();
             return Some(Spot { at: eye, turn: Quat::facing((middle - eye).narrow(), Vec3::Y), place });
         }
+        if let Some(eye) = self.watching.eye(session, now) {
+            return Some(eye);
+        }
         if !self.begun {
-            return Some(title_eye(side_of(world, me), place, now));
+            return Some(title_eye(
+                side_of(world, me),
+                team_of(world, side_of(world, me)).map_or(0, |team| team.home),
+                place,
+                now,
+            ));
         }
         if let Some(eye) = self.ending.eye(place, 1.0 - self.hands.calm) {
             return Some(eye);
@@ -452,6 +466,7 @@ impl View for LowlightView {
         self.outside = Some(outside::Outside::load(models));
         self.nest = Some(nest::Nest::load(models));
         page.load_clips("lowlight");
+        page.load_sounds(das_fire_view::SOUNDS)?;
         page.load_sounds(include_str!("../sounds/lowlight.sounds"))
             .map_err(|problem| format!("sounds/lowlight.sounds: {problem}"))?;
         page.load_music(include_str!("../sounds/lowlight.music"))
@@ -475,6 +490,10 @@ impl View for LowlightView {
         if self.locked && !self.begun {
             self.begun = true;
             self.screen.begin();
+        }
+        let waits = world.view::<&Match>().any(|(_, game)| game.stage == stage::WAITS);
+        if self.begun && waits && self.wishes.is_empty() {
+            self.wishes.push_back(Wish { order: order::START, ..Wish::default() });
         }
         for asked in &controls.asked {
             self.ask(asked, world, me);
@@ -550,6 +569,9 @@ impl View for LowlightView {
                 }
             }
             return;
+        }
+        if self.watching.who().is_some() && self.menu == Menu::None && controls.struck.contains("Mouse0") {
+            self.watching.next(world, me);
         }
         if controls.wheel != 0.0 || controls.struck.contains("next") {
             // To the next weapon that is there.
@@ -642,6 +664,7 @@ impl View for LowlightView {
         let world = &session.world;
         let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
         self.ending.follow(&game, world.tick, seconds);
+        self.watch(session, now, seconds);
         let Some(eye) = self.eye(session, now) else { return };
         self.show_world(session, now, seconds, &eye, scene, page);
         self.show_screen(session, seconds, &eye, page);

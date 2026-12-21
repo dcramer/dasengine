@@ -155,10 +155,10 @@ fn steady(p: Full) -> @location(0) vec4f {
     high = min(high, mean + spread * 1.35);
     var way = textureLoad(moved, origin, 0).xy;
     if (nearest <= 0.0) {
-        // The sky moves only when the eye turns.
+        // The sky moves when the eye turns, or the sky itself.
         let xy = p.uv * vec2f(2.0, -2.0) + vec2f(-1.0, 1.0);
         let far = (view.forward.xyz + view.right.xyz * xy.x + view.up.xyz * xy.y) * 1e4;
-        let old = view.to_screen_before * (view.to_before * vec4f(far, 1.0));
+        let old = view.to_screen_before * (view.to_before * vec4f(sky_before(far), 1.0));
         way = p.uv - (old.xy / old.w * vec2f(0.5, -0.5) + 0.5);
     }
     let old_uv = p.uv - way;

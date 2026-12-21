@@ -6,12 +6,18 @@ All of it is our own work, made with Blender from the scripts in `../art`:
 cargo das art games/lowlight/client/assets/lowlight.pack pixels=1500 games/lowlight/client/art/rifle.py games/lowlight/client/art/tools.py
 cargo das art games/lowlight/client/assets/wardens.pack pixels.heavy=420 pixels.tech=420 pixels.scout=420 games/lowlight/client/art/warden.py games/lowlight/client/art/kits.py
 cargo das art games/lowlight/client/assets/brood.pack pixels=400 pixels.skitter-own=1500 pixels.spitter-own=1500 pixels.brute-own=1500 games/lowlight/client/art/skitter.py games/lowlight/client/art/spitter.py games/lowlight/client/art/brute.py
-cargo das art games/lowlight/client/assets/station.pack pixels=350 pixels.turret-head=700 games/lowlight/client/art/station.py
+cargo das art games/lowlight/client/assets/station.pack pixels=450 pixels.turret-head=700 games/lowlight/client/art/station.py
 cargo das art games/lowlight/client/assets/doors.pack pixels=350 games/lowlight/client/art/doors.py
-cargo das art games/lowlight/client/assets/outside.pack pixels=60 games/lowlight/client/art/outside.py
-cargo das art games/lowlight/client/assets/rooms.pack pixels=350 games/lowlight/client/art/rooms.py
+cargo das art games/lowlight/client/assets/outside.pack pixels=80 games/lowlight/client/art/outside.py
+cargo das art games/lowlight/client/assets/rooms.pack pixels=350 pixels.beam=130 pixels.duct=130 pixels.pipes=130 pixels.skirting=130 pixels.tray=130 pixels.rib=130 pixels.hatch=130 pixels.stand=130 pixels.lamp=130 pixels.barrier=130 games/lowlight/client/art/rooms.py
+cargo das art games/lowlight/client/assets/sectors.pack pixels=170 games/lowlight/client/art/sectors.py
 cargo das art games/lowlight/client/assets/nest.pack pixels=350 games/lowlight/client/art/nest.py
 cargo das art games/lowlight/client/assets/walls.pack pixels=165 games/lowlight/client/art/walls.py games/lowlight/client/art/marks.py
-cargo das art games/lowlight/client/assets/cave.pack games/lowlight/client/art/cave.py
-cargo das art games/lowlight/client/assets/growth.pack pixels=330 games/lowlight/client/art/growth.py
+cargo das art games/lowlight/client/assets/cave.pack pixels.ice-1=60 pixels.ice-2=60 pixels.ice-3=60 pixels.ice-4=60 pixels.ice-top=60 pixels.icicles=60 pixels.berg=60 pixels.berg-2=60 pixels.lump=60 pixels.column=60 games/lowlight/client/art/cave.py
+cargo das art games/lowlight/client/assets/cargo.pack pixels=700 pixels.hangs-1=260 pixels.hangs-2=260 pixels.hangs-3=260 pixels.mess-1=260 pixels.mess-2=260 pixels.mess-3=260 pixels.torn-cable=260 pixels.case-2=300 games/lowlight/client/art/cargo.py games/lowlight/client/art/burnt.py
+cargo das art games/lowlight/client/assets/halls.pack pixels=350 pixels.canopy=170 pixels.fern=170 pixels.forum-seat=170 pixels.servery=170 pixels.dispenser=170 pixels.halo=170 games/lowlight/client/art/halls.py games/lowlight/client/art/post.py games/lowlight/client/art/mess.py
+cargo das art games/lowlight/client/assets/growth.pack pixels=230 games/lowlight/client/art/growth.py
 ```
+
+The card holds 188 skins for the whole game. Small things have a low `pixels.NAME`, so that four of them share one. The test
+`all_models_fit_on_the_card_together` counts them: run it after each new model.

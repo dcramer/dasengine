@@ -9,6 +9,27 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-20
 
+- `das_fire_view::Blaze` is new: a single fire with flames and with smoke that rises, spreads under a ceiling and is lit from below. Nothing to do. `das_fire_view::SOUNDS` has a softer fire.
+- Flames are volumes that lick and tear, and smoke rolls and shades itself. Every flame and puff of smoke looks different, and nothing is to do.
+- `das_calls::Said` has `thing`, the number of what was looked at, in place of `spare`. `das_calls::call` takes `Option<das_calls::About>`, which is a place and a thing. A `Spot` still works with `.into()`. A game that shows calls can write the thing's name into the line.
+- `das_effects::Flashlight` gives floors that it meets at a flat angle more light. Nothing to do. Look at your darkest room again.
+- `das_render::KeepUp` returns to the full picture after a card has had time to spare for 20 seconds, so one busy minute no longer spoils the rest of a game. `das_render::Renderer::use_full_detail` may be called at any time. Nothing to do.
+- `das_game::Lamp` with `flicker` no longer strobes. It fails now and then with two or three soft dips, at most three in a second. Nothing to do.
+- `das_render::Pack::mesh_after` picks a level like `mesh`, but keeps the one from the picture before until the distance has changed a good deal. `das_client::Loaded` uses it, so models no longer change back and forth. Nothing to do.
+- `das_client::Loaded::ask` lets a model come before it is first shown. Call it for bodies and weapons if your game has nearly as many skins as fit, or whoever comes last stays coarse.
+- The graphics card holds up to 384 pictures of skins, if it can, in place of 256. Still 188 skins at the most. `all_models_fit_on_the_card_together` in `games/lowlight/client/tests/plays.rs` shows how to count yours.
+- `even A B 0` in placing rules works. Before, nothing could be placed with it.
+- The surfaces of imported models have fine grain from close by. Nothing to do. A model with its own `up_close` keeps that.
+- `cargo das check` keeps to 4 cores. `DAS_CORES` is another number. Only the budgets use the whole machine, because they measure it.
+- `das_placing` is new: what goes where in each match or level, by chance within rules that a text sets. Nothing to do. See [Another level each time](guides/worlds.md#another-level-each-time).
+- `das_render::Renderer::add_skins` is gone, and `das_render::Renderer::add_skin` takes its place. It makes room for one skin, with a second picture for holes and glow if asked. `das_render::Renderer::fill_skin` takes the material and whether it is that second picture, as `(material, false)`. Games that use `das_client::Models` have nothing to do. A page now has room for 188 skins in 256 pictures, where one with holes or glow took two of the 188.
+- `das_render::Card::add_skins` is gone here too. It has `add_skin`, and `das_render::Card::fill_skin` takes `(material, false)` in the same way. Only tests with a card of their own need it.
+- `das_render::Globe`: `rings` is new, for a world with rings like Saturn. Code that writes out every field adds `rings: 0.0`. `das_game::Surroundings`: `globe_rings` is the same for games.
+- A sky that turns stays sharp, and its clouds no longer have streaks. Nothing to do.
+- A loading screen stays until everything that the first picture shows has arrived. Nothing to do.
+- `das_paths::Goal`: whoever has not moved for five seconds, although it wants to get somewhere, lets go of the wall and steps away before it plans again. `was` and `still` are new for it. Nothing to do, unless code writes out every field.
+- `das_cameras::Follow`: `swaps` is new. A camera over a shoulder looks past the other side where this one has no room. Code that writes out every field adds `swaps: false`.
+- Clear things that are smooth no longer turn milky in bright light. Only rough ones do. For milky glass give it a roughness above 0.3.
 - `das_incidents` is new: things that go wrong now and then, at a pace that a text sets. Nothing to do. See [Things that go wrong](guides/worlds.md#things-that-go-wrong).
 - `das_effects::Effects::billow` is new: thick steam or smoke that fills a corner. Nothing to do.
 - `das_doors` is new: doors that slide open for whoever comes, and that have to be pushed without power. Nothing to do. See [Doors](guides/worlds.md#doors).

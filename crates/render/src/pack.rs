@@ -25,7 +25,7 @@ struct Inside {
     waiting: VecDeque<Sealed>,
     contents: Contents,
     /// Which material each of its skins is on the graphics card, once a shape that wears it was asked for.
-    materials: Vec<Option<u8>>,
+    materials: Vec<Option<(u8, bool)>>,
     asked: BTreeSet<String>,
     all_asked: bool,
     /// What nobody has asked for yet, for every shape and every skin.
@@ -64,20 +64,21 @@ impl Moving {
 
 /// Whatever takes the parts of a file.
 pub trait Card {
-    /// Makes room for so many skins, and says which material the first of them is.
-    fn add_skins(&mut self, count: usize) -> Result<u8, String>;
-    fn fill_skin(&mut self, material: u8, number: usize, size: &Size);
+    /// Makes room for a skin, with a second picture for its `holes` and glow or without, and says which material it is.
+    fn add_skin(&mut self, holes: bool) -> Result<u8, String>;
+    /// One size of a skin, or of its holes and glow if the second is true.
+    fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size);
     fn add_packed(&mut self, mesh: &Packed) -> MeshId;
     /// Mirrors show the second in place of the first, which has more triangles than a ray should look at.
     fn mirror_as(&mut self, _fine: MeshId, _coarse: MeshId) {}
 }
 
 impl Card for Renderer {
-    fn add_skins(&mut self, count: usize) -> Result<u8, String> {
-        Self::add_skins(self, count)
+    fn add_skin(&mut self, holes: bool) -> Result<u8, String> {
+        Self::add_skin(self, holes)
     }
 
-    fn fill_skin(&mut self, material: u8, number: usize, size: &Size) {
+    fn fill_skin(&mut self, material: (u8, bool), number: usize, size: &Size) {
         Self::fill_skin(self, material, number, size);
     }
 
@@ -100,12 +101,12 @@ pub struct NoCard {
 }
 
 impl Card for NoCard {
-    fn add_skins(&mut self, count: usize) -> Result<u8, String> {
-        self.skins += count;
-        Ok(FIRST_SKIN + (self.skins - count) as u8)
+    fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+        self.skins += 1;
+        Ok(FIRST_SKIN + (self.skins - 1) as u8)
     }
 
-    fn fill_skin(&mut self, _: u8, _: usize, _: &Size) {}
+    fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &Size) {}
 
     fn add_packed(&mut self, _: &Packed) -> MeshId {
         self.meshes += 1;
@@ -119,6 +120,8 @@ impl Card for NoCard {
 
 /// A level is used from where it is off by this part of the distance. At 1440 lines that is less than a pixel.
 const OFF: f32 = 1.0 / 1500.0;
+/// A level is kept until this part of the distance where it begins, and of that where it ends.
+const KEEPS: (f32, f32) = (0.85, 1.15);
 /// Nothing is drawn where all of it would be this part of the distance.
 const GONE: f32 = 1.0 / 700.0;
 
@@ -211,19 +214,19 @@ impl Inside {
             if self.materials[skin].is_some() {
                 continue;
             }
-            let first = card.add_skins(count).map_err(|problem| {
+            let material = card.add_skin(count > 1).map_err(|problem| {
                 self.left_out.insert(shape);
                 format!("There is no room for {}: {problem}", self.contents.shapes[shape].name)
             })?;
             for number in skin..skin + count {
-                self.materials[number] = Some(first + (number - skin) as u8);
+                self.materials[number] = Some((material, number > skin));
                 self.waiting.extend(std::mem::take(&mut self.skins_held[number]));
             }
         }
         for point in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
             if point[MATERIAL] >= FIRST_SKIN && !cfg!(fault = "every_file_wears_the_first_skins") {
                 let skin = usize::from(point[MATERIAL] - FIRST_SKIN);
-                point[MATERIAL] = self.materials[skin].unwrap_or(FIRST_SKIN);
+                point[MATERIAL] = self.materials[skin].map_or(FIRST_SKIN, |(material, _)| material);
             }
         }
         Ok(())
@@ -374,6 +377,20 @@ impl Pack {
             leaves: false,
         }];
         (!out.is_empty()).then_some(CopyKind { levels: out, reach, casts: true, sways: 0.0, rough })
+    }
+
+    /// The same for something that was `before` in the picture before. It keeps that level until it is a good deal nearer or
+    /// further away, or whoever stands just where one level ends would change back and forth all the time.
+    pub fn mesh_after(&self, name: &str, far: f32, before: Option<MeshId>) -> Option<MeshId> {
+        let levels = self.kind(name)?.levels;
+        let kept = before.and_then(|before| levels.iter().position(|(mesh, _)| *mesh == before));
+        if let Some(kept) = kept.filter(|_| !cfg!(fault = "levels_change_back_and_forth")) {
+            let from = kept.checked_sub(1).map_or(0.0, |finer| levels[finer].1);
+            if far >= from * KEEPS.0 && (far <= levels[kept].1 * KEEPS.1 || kept + 1 == levels.len()) {
+                return before;
+            }
+        }
+        levels.iter().find(|(_, until)| far <= *until).or(levels.last()).map(|(mesh, _)| *mesh)
     }
 
     /// The level for something at a distance, for [`Body`](crate::Body).

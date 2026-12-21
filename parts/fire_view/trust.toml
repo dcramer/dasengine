@@ -9,7 +9,7 @@ latest = "nobody has been asked"
 
 [promises]
 repeatable = []
-correct = ["a_fire_has_flames_smoke_light_and_black_ground"]
+correct = ["a_fire_has_flames_smoke_light_and_black_ground", "a_blaze_smokes_and_its_smoke_stays_under_a_ceiling"]
 survives_bad_input = []
 explains_itself = []
 budget = ["a_large_fire_costs_no_more_than_it_may"]

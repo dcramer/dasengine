@@ -42,6 +42,7 @@ Whoever steps in comes along. A place that comes down does not stop for people u
 | Sides that only know what they have seen | `parts/sight` | Lowlight |
 | Doors that slide open for whoever comes, and that have to be pushed without power | `parts/doors` | Rooms, Lowlight |
 | Things that go wrong now and then, at a pace that nobody finds too much | `parts/incidents` | Rooms, Lowlight |
+| Another level each time, by rules for what goes where | `parts/placing` | Lowlight, Rooms |
 | Light and dark that matter to rules | `parts/dark` | Lowlight |
 | Flashlights, muzzle fire, tracers, blood, explosions, dust, marks | `parts/effects` | Lowlight, Farreach |
 | Bots that find their way | `parts/paths` | Lowlight |
@@ -122,6 +123,7 @@ das_rooms::run(world, seconds, 0.2);
 - `run`, called in every tick, also says what caught fire and what is burnt through. Farreach fells trees with that and scares animals.
 - `heat_at` says how much heat somebody gets, for your rules about people.
 - `das_fire_view::show` draws flames, smoke, light and black ground, and `listen` lets it crackle.
+- `das_fire_view::Blaze` is one fire without any spreading: a wreck, a barrel, a burning machine. Tell it where the ceiling is, and its smoke spreads there. Put something burnt under it, or it looks like a gas flame.
 
 What is burnt can burn again after five minutes. No more than 12,000 square metres burn at once.
 
@@ -448,6 +450,38 @@ Also: `again 60` for a pause after the last one of its kind, `alone` for somethi
 5. In the browser, every `Incident` that is near is an entity with a `Spot`. Show something from the warning on, so that nobody is surprised without a chance.
 
 `cause` makes one happen now, for a story or a test.
+
+## Another level each time
+
+`das_placing` decides what goes where, so that no two matches are the same and all of them are good. A text sets the rules, and chance does the rest. It knows nothing of the things themselves: the game lists spots with tags, and gets back which of them are taken.
+
+```text games/lowlight/server/secret.rules
+put ore
+  at room                // only spots with this tag
+  count 12
+  in home 2              // both homes always have some
+  in hub 1
+  even ours theirs 2     // both sides have about as much of it near to them
+
+put sealed-door
+  at doorway
+  not near-home
+  count 6 to 9
+  in hub 1 to 2          // at least one there, and never more than two
+  apart 14               // metres from one to the next
+```
+
+Also: `from ore 10` for the distance to something that comes earlier in the text, and `likes hall 3` for spots that are chosen three times as often.
+
+1. Read the text once with `PlacingRules::read`. A mistake is told with its line.
+2. List the spots: where each is, its tags, and a `number` of your own to find it again.
+3. Call `solve` with a number for this match. The same number always gives the same level, so a browser can work it out by itself from one number.
+4. Forbid what no rule can say with the last argument. Lowlight asks there whether one can still get everywhere.
+5. Test a hundred numbers. If rules cannot be kept, the error names the rule and where it lacks spots.
+
+Spawn what comes of it as entities with a mark of your own, and despawn those when the next match begins. See `games/lowlight/server/src/chance.rs`.
+
+**Keep secrets apart.** Whatever a browser can work out, a player can read. Lowlight sends the number for what lies about, and keeps that for ore and doors, because it depends on where the other side lives.
 
 ## Asteroids that can be dug
 

@@ -16,7 +16,8 @@
 
   .warns { color: var(--warn); }
   .board [data-is="bot"] { opacity: .6; } .board [data-is="bot"] span:first-child::after { content: " \00b7 bot"; font-size: .8em; }
-  .waits b { font-weight: 600; }
+  .waits b, .watched b { font-weight: 600; }
+  .watched { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); font-size: 15px; } .watched .with { opacity: 0.6; margin-left: 14px; }
   .life { position: absolute; left: 32px; bottom: 28px; width: 220px; }
   .life .row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
   .life [data-is="low"] { color: var(--warn); }
@@ -51,8 +52,8 @@
 
   .corner { position: absolute; left: 24px; top: 20px; }
   .map { position: relative; width: 208px; height: 208px; background: #070b0eb8; border-radius: 6px; overflow: hidden; }
-  .map .rooms { opacity: .42; }
-  .map .strip { position: absolute; background: #62798a; transform: rotate(var(--turn)); }
+  .map .rooms { opacity: .5; }
+  .map .strip { position: absolute; background: #1c262e; transform: rotate(var(--turn)); } .map .strip[data-is="known"] { background: #62798a; }
   .map .mark { position: absolute; width: 7px; height: 7px; margin: -3.5px; border-radius: 50%; }
   .map .mark[data-is~="own"] { background: var(--own); } .map .mark[data-is~="foe"] { background: var(--foe); }
   .map .mark[data-is="call"] { width: 13px; height: 13px; margin: -6.5px; border: 2px solid #fff; animation: called 1s ease-out infinite; }
@@ -68,6 +69,7 @@
   .top { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); text-align: center; }
   .top .time { font-variant-numeric: tabular-nums; opacity: .85; }
   .next { margin-top: 8px; font-size: 16px; } .next b { font-weight: 600; margin-left: 9px; padding-left: 10px; border-left: 2px solid var(--own); }
+  .others p { margin: 5px 0 0; font-size: 13px; opacity: .72; } .others b { font-weight: 500; margin-left: 7px; padding-left: 8px; border-left-width: 1px; } .others i { font-style: normal; opacity: .7; margin-left: 10px; }
   .points [data-is="next"] { margin: 0; font-size: 13px; opacity: .8; } .points [data-is="next"]::before { width: 9px; height: 9px; border-width: 1px; background: #ffffff30; }
   .wells-named div { position: absolute; transform: translate(-50%, 14px); font-size: 14px; white-space: nowrap; }
   .wells-named div::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border-radius: 50%; border: 2px solid #ffffffb0; vertical-align: -1px; }
@@ -91,7 +93,7 @@
 
   .points div { position: absolute; transform: translate(-50%, -50%); text-align: center; font-size: 13px; }
   .points b { display: block; font-size: 14px; } .points [data-is="enemy"]::before { border-color: var(--foe); }
-  .calls { position: absolute; left: 22px; bottom: 128px; display: grid; gap: 4px; font-size: 15px; } .calls b { margin-right: 8px; color: var(--own); }
+  .calls { position: absolute; left: 22px; bottom: 128px; display: grid; gap: 4px; font-size: 15px; } .calls b { margin-right: 8px; color: var(--own); } .calls i { font-style: normal; } .calls i:not(:empty)::before { content: "·"; margin: 0 6px; opacity: 0.5; }
   .points div::before { content: ""; display: block; width: 14px; height: 14px; margin: 0 auto 6px; border: 2px solid var(--own); transform: rotate(45deg); }
 
   .sheet { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, 92vw); padding: 24px 26px; background: #0c1318f2; border: 1px solid #ffffff1c; border-radius: 8px; pointer-events: auto; text-shadow: none; z-index: 1; color-scheme: dark; box-sizing: border-box; max-height: calc(96vh / var(--kept-text, 1)); overflow-y: auto; }
@@ -114,6 +116,7 @@
   .tree [data-is="now"] { border-color: var(--own); } .tree [data-is="can"] { cursor: pointer; border-color: #ffffff90; }
   .tree [data-is="later"] { opacity: .6; } .tree [data-is="shut"] { opacity: .3; } .tree [data-is="shut"] span:first-child { text-decoration: line-through; }
   .alerts { position: absolute; right: 24px; top: 34%; display: grid; gap: 5px; justify-items: end; font-size: 15px; }
+  :has(> .menu[data-is="title"]) > .alerts { visibility: hidden; }
   .alerts > div { background: var(--back); padding: 6px 12px; border-right: 3px solid #ffffff60; border-radius: 3px; display: flex; gap: 7px; }
   .alerts b { font-weight: 600; } .alerts b:empty, .alerts i:empty { display: none; } .alerts i { font-style: normal; opacity: .7; }
   .alerts [data-is="bad"] { border-color: var(--warn); } .alerts [data-is="bad"] b, .alerts [data-is="bad"] span { color: var(--warn); } .alerts [data-is="good"] { border-color: var(--own); }
@@ -191,6 +194,7 @@
       <div data-text="target"></div>
       <div class="bar" data-style="--part:target-part"><i></i></div>
       <div data-text="target-about"></div>
+      <div data-show="tell"><kbd data-text="key mark"></kbd> <span data-text="tell"></span></div>
     </div>
     <div class="life">
       <div class="row"><span class="big" data-mark="health-is" data-text="health"></span><span class="armour" data-text="armour"></span></div>
@@ -214,7 +218,7 @@
 
   <div class="corner">
     <div class="map">
-      <div class="rooms" data-list="rooms"><template><div class="strip" data-field-style="left:0;top:1;width:2;height:3;--turn:5"></div></template></div>
+      <div class="rooms" data-list="rooms"><template><div class="strip" data-field-mark="4" data-field-style="left:0;top:1;width:2;height:3;--turn:5"></div></template></div>
       <div data-list="marks"><template><div class="mark" data-field-mark="2" data-field-style="left:0;top:1;--turn:3"></div></template></div>
     </div>
     <div class="money"><span><b data-text="points"></b> points</span><span><b data-text="ore"></b> ore</span><span><b data-text="wells"></b> wells</span></div>
@@ -223,9 +227,10 @@
   <div class="top"><div class="time" data-text="time"></div>
     <div class="goal" data-show="goal">
       <div data-show="side=wardens">Destroy the brood's hearts. Hold wells for ore, and keep the lights on.</div>
-      <div data-show="side=brood">Destroy the wardens' cores. Hold wells for ore, and break their power.</div>
+      <div data-show="side=brood">Destroy the wardens' command post. Hold wells for ore, and break their power.</div>
     </div>
-    <div class="next" data-show="next-does"><span data-text="next-does"></span><b data-text="next-room"></b></div>
+    <div class="next" data-show="next-does"><span data-text="next-does"></span><b data-text="next-room"></b>
+      <div class="others" data-list="next-others"><template><p><span data-field="0"></span><b data-field="1"></b><i data-field="2"></i></p></template></div></div>
     <div class="goal" data-show="fails">Both homes are failing. The side with fewer wells loses its own first.</div>
     <div class="goal" data-show="wears">The ice is moving. From now on, everything that was built breaks more easily.</div>
   </div>
@@ -251,6 +256,7 @@
   </div>
 
   <div class="waits" data-show="mode=waits"><div data-show="killer"><span>Killed by</span> <b translate="no" data-text="killer"></b> <span class="with" data-text="killer-tool"></span></div><div data-show="back">You return in <span data-text="back"></span></div></div>
+  <div class="watched" data-show="watching"><span>You see</span> <b translate="no" data-text="watching"></b> <span class="with">Click for the next one</span></div>
 
   <div class="ended" data-show="ended"><h1 data-text="ending"></h1><p data-text="winner"></p><p class="again" data-show="again">Next match in <b data-text="again"></b></p></div>
 
@@ -261,7 +267,7 @@
     </div>
   </div>
 
-  <div class="calls" data-list="calls"><template><div><b translate="no" data-field="0"></b><span data-field="1"></span></div></template></div>
+  <div class="calls" data-list="calls"><template><div><b translate="no" data-field="0"></b><span data-field="1"></span><i data-field="2"></i><i data-field="3"></i></div></template></div>
 
   <div class="sheet" data-show="say-open">
     <h1>Say to your side</h1>
@@ -286,13 +292,13 @@
 
   <div class="menu" data-show="paused" data-mark="menu">
     <h1 translate="no">LOWLIGHT</h1>
-    <p class="sub">Two sides fight over a station that ran into the ice.</p>
+    <p class="sub">A station in the rings of Saturn. Something came in with the ice, and it spreads.</p>
     <div class="sides">
-      <button data-do="side 1" class="wardens"><b>Wardens</b><small>People with guns and lamps. They build machines, and need power.</small></button>
-      <button data-do="side 2" class="brood"><b>Brood</b><small>Claws, speed and walls to climb. They see warmth in the dark, and grow.</small></button>
+      <button data-do="side 1" class="wardens"><b>Wardens</b><small>The people who came to take it back. Guns, lamps and machines that need power.</small></button>
+      <button data-do="side 2" class="brood"><b>Brood</b><small>The infection. Claws, speed and walls to climb. It sees warmth in the dark, and grows.</small></button>
     </div>
     <p class="warns" data-show="sure" data-text="sure"></p>
-    <div class="acts"><button class="first" data-do="play">Play</button><button data-do="invite" data-show="invitation">Invite friends</button></div>
+    <div class="acts"><button class="first" data-do="play" data-text="play">Start game</button><button data-do="invite" data-show="invitation">Invite friends</button></div>
     <details><summary>Keys</summary>
       <div class="keys" data-list="keys"><template><button data-field-do="2" data-field-mark="3"><span data-field="0"></span><kbd data-field="1"></kbd></button></template></div>
       <p class="sub">Choose one to change its key. <button data-do="keys-reset">Bring back all keys</button></p>

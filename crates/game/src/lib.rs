@@ -62,6 +62,8 @@ das_entity::component! {
         globe_air: Vec3 = Vec3::new(0.45, 0.62, 1.0),
         /// From 0 for land and seas to 1 for a giant of gas.
         globe_bands: f32 = 1.0,
+        /// How dense its rings of ice are, from 0 for none to 1. They lie around the axis of `spin`, or level without one.
+        globe_rings: f32 = 0.0,
         above: Vec3 = Vec3::new(0.16, 0.32, 0.66),
         horizon: Vec3 = Vec3::new(0.62, 0.72, 0.84),
         ground: Vec3 = Vec3::new(0.20, 0.19, 0.17),

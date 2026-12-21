@@ -29,6 +29,8 @@ pub struct Step {
 #[derive(Default)]
 pub struct Next {
     pub step: Option<Step>,
+    /// Where else it would be worth going, the nearest first. None while something is urgent.
+    pub others: Vec<Step>,
     /// How sound each home was, and for how long it is still under attack.
     homes: Vec<(Entity, f32, f32)>,
 }
@@ -38,6 +40,24 @@ impl Next {
         self.watch(world, side, seconds);
         let step = world.get::<Spot>(me).and_then(|spot| self.choose(world, side, spot.at));
         let from = world.get::<Spot>(me).map_or(DVec3::ZERO, |spot| spot.at);
+        self.decide(world, side, from, step);
+        let first = self.step.map(|step| step.room);
+        self.others = if self.step.is_some_and(|step| is_urgent(step.does)) {
+            Vec::new()
+        } else {
+            let mut all = free_wells(world);
+            all.extend(raids(world, side));
+            if all.len() < OTHERS {
+                all.extend(unseen(world, side));
+            }
+            all.retain(|step| Some(step.room) != first);
+            all.sort_by(|a, b| a.at.distance(from).total_cmp(&b.at.distance(from)));
+            all.truncate(OTHERS);
+            all
+        };
+    }
+
+    fn decide(&mut self, world: &World, side: u32, from: DVec3, step: Option<Step>) {
         // Between two that are about as near, it keeps to the one from before.
         if let (Some(new), Some(old)) = (step, self.step)
             && new.does == old.does
@@ -81,12 +101,21 @@ impl Next {
         if let Some(step) = nearest(attacked.collect()) {
             return Some(step);
         }
-        let (does, room, [x, z]) = if side == WARDENS {
-            ("Destroy the heart", 2, map::HEART_AT)
-        } else {
-            ("Destroy the core", 1, map::CORE_AT)
-        };
-        let first = DVec3::new(f64::from(x), 0.0, f64::from(z));
+        let does = if side == WARDENS { "Destroy the heart" } else { "Destroy the core" };
+        let finds = if side == WARDENS { FIND_HEART } else { FIND_CORE };
+        let team = team_of(world, side)?;
+        let near = world.view::<&Match>().any(|(_, game)| game.near == 1);
+        // Nobody knows where the others live before somebody has looked.
+        let at = |home: map::Home| DVec3::new(f64::from(home.at[0]), 0.0, f64::from(home.at[1]));
+        let first =
+            map::home_in(enemy(side), team.found).map(|home| Step { does, room: home.room, at: at(home) });
+        let first = first.or_else(|| {
+            let mut places = map::may_be_at(side, team.home, near);
+            places.retain(|home| team.empty & 1 << home.room == 0);
+            nearest(
+                places.into_iter().map(|home| Step { does: finds, room: home.room, at: at(home) }).collect(),
+            )
+        });
         // Whoever stands before one that is there, or has seen another, goes to it.
         let seen = world
             .view::<(&Building, &Spot)>()
@@ -125,12 +154,18 @@ impl Next {
         let own = world.view::<&Building>().filter(|(who, building)| {
             matches!(building.kind, kinds::PUMP | kinds::ROOT) && side_of(world, *who) == side
         });
-        if own.count() < ENOUGH_WELLS
+        let own_wells = own.count();
+        if own_wells < ENOUGH_WELLS
             && let Some(step) = nearest(free_wells(world))
         {
             return Some(step);
         }
-        homes.or(Some(Step { does, room, at: first }))
+        if own_wells < ENOUGH_WELLS
+            && let Some(step) = nearest(unseen(world, side))
+        {
+            return Some(step);
+        }
+        homes.or(first)
     }
 
     /// Whether what was said is still to be done.
@@ -176,8 +211,28 @@ pub fn mended(world: &World, step: &Step) -> f32 {
 }
 
 pub const RESTART: &str = "Restart the reactor";
+const FIND_HEART: &str = "Look for the heart";
+const FIND_CORE: &str = "Look for the core";
+const LOOK: &str = "Look for ore";
 const FREE: &str = "Take the well";
 const BUILD: &str = "Build with the torch";
+
+/// So many other places are named.
+const OTHERS: usize = 2;
+
+/// Whether everybody is needed for it, so that nothing else should be on anybody's mind.
+fn is_urgent(does: &str) -> bool {
+    does == RESTART || does.starts_with("Defend") || does.starts_with("Keep")
+}
+
+/// Wells of the other side that this side knows about.
+fn raids(world: &World, side: u32) -> Vec<Step> {
+    let theirs = world.view::<(&Building, &Spot)>().filter(|(who, (it, _))| {
+        matches!(it.kind, kinds::PUMP | kinds::ROOT) && it.done > 0.0 && side_of(world, *who) != side
+    });
+    let does = if side == WARDENS { "Burn out the root" } else { "Break the pump" };
+    theirs.map(|(_, (it, spot))| Step { does, room: it.room, at: spot.at }).collect()
+}
 
 fn is_home(kind: u32) -> bool {
     matches!(kind, kinds::CORE | kinds::HEART)
@@ -201,6 +256,18 @@ fn free_wells(world: &World) -> Vec<Step> {
     wells
         .filter(|(_, (_, spot))| taken.iter().all(|at| at.distance(spot.at) > ON_WELL))
         .map(|(_, (well, spot))| Step { does: FREE, room: well.room, at: spot.at })
+        .collect()
+}
+
+/// Rooms where nobody of this side has been, so that nobody knows whether there is ore.
+fn unseen(world: &World, side: u32) -> Vec<Step> {
+    let Some(team) = team_of(world, side) else { return Vec::new() };
+    let rooms = map::ROOMS.iter().zip(1..).filter(|(_, number)| team.seen & 1 << number == 0);
+    rooms
+        .map(|(room, number)| {
+            let at = DVec3::new(f64::from(room.well[0]), 0.0, f64::from(room.well[1]));
+            Step { does: LOOK, room: number, at }
+        })
         .collect()
 }
 

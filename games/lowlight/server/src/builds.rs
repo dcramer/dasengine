@@ -20,7 +20,9 @@ const USUAL_TEAM: f32 = 8.0;
 const SUPPLIES: f64 = 4.5;
 const MENDS: f64 = 9.0;
 /// Light left in a room without power.
-const DARK: f32 = 0.035;
+const DARK: f32 = 0.0;
+/// Lamps on batteries only show the way.
+const BATTERY: f32 = 0.30;
 /// Radians a turret turns in a second.
 const TURNS: f32 = 4.5;
 
@@ -30,18 +32,16 @@ pub fn place(world: &mut World, kind: u32, side: u32, at: DVec3, turn: f32, done
     let form = if side == BROOD { form::CYLINDER } else { form::BOX };
     let middle = Vec3::new(0.0, plan.size.y / 2.0, 0.0);
     let start = done.max(0.05);
-    let health = Health {
-        now: plan.health * start,
-        most: plan.health,
-        armour: plan.armour * done,
-        most_armour: plan.armour,
-    };
+    let (level, stands) =
+        crate::team(world, side).map_or((1, 1.0), |(_, team)| (team.level(kind) as u16, team.stands(kind)));
+    let most = plan.health * stands;
+    let health = Health { now: most * start, most, armour: plan.armour * done, most_armour: plan.armour };
     let room = map::room_at(at.x as f32, at.z as f32);
     let works = done >= 1.0 && !plan.needs_power;
     let entity = world.spawn((
         Spot { at, turn: Quat::around(Vec3::Y, turn), place: station(world) },
         Collider { size: plan.size, middle, form, layers: layer::SOLID },
-        Building { kind, done, room, works, ..Building::default() },
+        Building { kind, done, room, works, level, ..Building::default() },
         health,
         Side { number: side },
     ));
@@ -57,12 +57,21 @@ pub fn order(world: &mut World, kind: u32, side: u32, point: DVec3) -> u32 {
     let Some(plan) = kinds::plan(kind).filter(|plan| plan.side == side && plan.cost > 0.0) else {
         return note::NOT_HERE;
     };
+    if crate::team(world, side).is_none_or(|(_, team)| team.wells < plan.wells) {
+        return note::LOCKED;
+    }
     let Some(at) = building::stands_at(world, plan, point) else { return note::NOT_HERE };
     if !can_place(world, plan, side, at) {
         return note::NOT_HERE;
     }
     if !crate::pay(world, side, plan.cost) {
         return note::TOO_POOR;
+    }
+    let space = world.derived::<Space>();
+    for (who, to) in building::steps_aside(world, &space, plan, at, station(world)) {
+        if let Some(mut spot) = world.get_mut::<Spot>(who) {
+            spot.at = to;
+        }
     }
     place(world, kind, side, at, 0.0, 0.01);
     note::DONE
@@ -99,7 +108,7 @@ fn grow(world: &mut World, entity: Entity, seconds: f32) {
         building.done = if building.done + more > 0.999 { 1.0 } else { building.done + more };
     }
     if let Some(mut health) = world.get_mut::<Health>(entity) {
-        health.now = (health.now + plan.health * more).min(plan.health);
+        health.now = (health.now + health.most * more).min(health.most);
         health.armour = (health.armour + plan.armour * more).min(plan.armour);
     }
     if building.done + more > 0.999 && building.kind == kinds::POWER {
@@ -158,12 +167,20 @@ pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
         }
         Fixture::Flood => {
             let behind = Spot { at: spot.at - (light.way * 0.13).wide(), ..spot };
-            world.spawn((behind, Shape { size: Vec3::new(0.46, 0.36, 0.16), ..black }));
+            world.spawn((
+                behind,
+                Shape { size: Vec3::new(0.46, 0.36, 0.16), ..black },
+                crate::chance::ThisMatch::default(),
+            ));
             (Shape { size: Vec3::new(0.36, 0.26, 0.06), glow: 16.0, ..Shape::default() }, lamp)
         }
         Fixture::Beacon => {
             let below = Spot { at: spot.at - Vec3::new(0.0, 0.17, 0.0).wide(), turn: Quat::NONE, ..spot };
-            world.spawn((below, Shape { size: Vec3::new(0.24, 0.12, 0.24), ..black }));
+            world.spawn((
+                below,
+                Shape { size: Vec3::new(0.24, 0.12, 0.24), ..black },
+                crate::chance::ThisMatch::default(),
+            ));
             let glass =
                 Shape { size: Vec3::new(0.17, 0.24, 0.17), rounding: 0.08, glow: 7.0, ..Shape::default() };
             (glass, Lamp { turns: 210.0, ..lamp })
@@ -172,9 +189,13 @@ pub fn hang_up(world: &mut World, place: Entity, light: &map::Light) {
     };
     if works {
         let of = InRoom { room, bright, glows: glass.glow, backup, ..InRoom::default() };
-        world.spawn((spot, lamp, Shape { color, ..glass }, of));
+        world.spawn((spot, lamp, Shape { color, ..glass }, of, crate::chance::ThisMatch::default()));
     } else {
-        world.spawn((spot, Shape { color: color * 0.25, glow: 0.0, ..glass }));
+        world.spawn((
+            spot,
+            Shape { color: color * 0.25, glow: 0.0, ..glass },
+            crate::chance::ThisMatch::default(),
+        ));
     }
 }
 
@@ -185,7 +206,7 @@ pub fn light_up(world: &mut World) {
     let sags = failure::strength(&game, world.tick);
     let part = |of: &InRoom| match (powered[of.room as usize], of.backup) {
         (true, false) => sags,
-        (false, true) => 1.0,
+        (false, true) => BATTERY,
         (true, true) => 0.0,
         (false, false) => DARK,
     };
@@ -241,10 +262,10 @@ pub fn work(world: &mut World, seconds: f32) {
         if moment.is_multiple_of(60) {
             let rounds = moment.is_multiple_of(60 * HANDS_OUT);
             match building.kind {
-                kinds::SUPPLY => serve(world, entity, side, SUPPLIES, 14.0, rounds),
-                kinds::CORE => serve(world, entity, side, SUPPLIES + 1.5, 10.0, rounds),
-                kinds::WOMB => serve(world, entity, side, MENDS, 14.0, false),
-                kinds::HEART => serve(world, entity, side, MENDS, 20.0, false),
+                kinds::SUPPLY => serve(world, entity, side, SUPPLIES, 6.0, rounds),
+                kinds::CORE => serve(world, entity, side, SUPPLIES + 1.5, 6.0, rounds),
+                kinds::WOMB => serve(world, entity, side, MENDS, 7.0, false),
+                kinds::HEART => serve(world, entity, side, MENDS, 12.0, false),
                 _ => {}
             }
         }
@@ -359,7 +380,7 @@ pub fn earn(world: &mut World, seconds: f32) {
             (team.wells, team.holds) = (mine(side), holds[(side as usize - 1).min(1)]);
             let more = 1.0 + sum!(team, Ore);
             // A little even without any, so that nobody is stuck.
-            team.ore = (team.ore + second * (0.1 + 0.16 * mine(side) as f32 * more)).min(200.0);
+            team.ore = (team.ore + second * (0.08 + 0.14 * mine(side) as f32 * more)).min(200.0);
         }
     }
     let players: Vec<_> =
@@ -369,7 +390,7 @@ pub fn earn(world: &mut World, seconds: f32) {
     for (who, side) in players {
         let more = more[(side as usize - 1).min(1)];
         if let Some(mut player) = world.get_mut::<Player>(who) {
-            player.points = (player.points + second * 0.05 * (1 + mine(side)) as f32 * more).min(100.0);
+            player.points = (player.points + second * 0.035 * (1 + mine(side)) as f32 * more).min(100.0);
         }
     }
 }

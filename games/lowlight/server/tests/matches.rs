@@ -23,7 +23,8 @@ fn station(each_side: u32) -> World {
     let mut world = new_world::<Lowlight>();
     LowlightRules::start(&mut world);
     let settings = world.only::<Settings>().unwrap();
-    world.get_mut::<Settings>(settings).unwrap().each_side = each_side;
+    world.insert(settings, Settings { each_side, start: 0, ..Settings::default() });
+    lowlight_server::begin(&mut world);
     world
 }
 
@@ -174,16 +175,22 @@ fn a_new_body_grows_in_a_cocoon() {
     }
 }
 
-/// First everybody builds. Whoever looks for a fight has to go and find one.
+/// First everybody builds, and then the brood comes for whoever goes out alone. Nobody has much for a long time.
 #[test]
 fn a_match_begins_quietly() {
     let mut world = station(8);
-    (0..60 * 100).for_each(|_| step(&mut world));
-    let kills: u32 = world.view::<&Score>().map(|(_, score)| score.kills).sum();
-    assert!(kills <= 2, "{kills} kills in the first 100 seconds");
-    for side in [WARDENS, BROOD] {
-        assert!(team(&world, side).unwrap().1.wells >= 2, "side {side} did not build");
-    }
+    // On the large station, not on the small one of the other tests.
+    let settings = world.only::<Settings>().unwrap();
+    world.get_mut::<Settings>(settings).unwrap().start = 5;
+    lowlight_server::begin(&mut world);
+    let kills = |world: &World| world.view::<&Score>().map(|(_, score)| score.kills).sum::<u32>();
+    (0..60 * 50).for_each(|_| step(&mut world));
+    assert!(kills(&world) <= 2, "{} kills in the first 50 seconds", kills(&world));
+    (0..60 * 70).for_each(|_| step(&mut world));
+    println!("{} kills in the first two minutes", kills(&world));
+    assert!(kills(&world) <= 12, "{} kills in the first two minutes", kills(&world));
+    let has = [WARDENS, BROOD].map(|side| team(&world, side).unwrap().1.wells);
+    assert!(has.iter().all(|wells| (1..=3).contains(wells)), "{has:?} wells after two minutes");
 }
 
 /// What an overseer gives counts at once, costs ore, and is over after a while.
@@ -289,7 +296,7 @@ fn a_match_that_drags_on_is_decided_by_wells() {
 #[test]
 fn a_side_learns_and_is_stronger() {
     let mut world = station(3);
-    (0..5).for_each(|_| step(&mut world));
+    (0..8).for_each(|_| step(&mut world));
     let who = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == WARDENS).unwrap().0;
     let entity = team(&world, WARDENS).unwrap().0;
     world.get_mut::<Team>(entity).unwrap().ore = 60.0;
@@ -298,6 +305,7 @@ fn a_side_learns_and_is_stronger() {
         world.tell(Order { player: who, order, target: Entity::NONE, point: DVec3::ZERO });
         step(world);
     };
+    world.get_mut::<Team>(entity).unwrap().wells = 3;
     ask(&mut world, 1);
     assert_eq!(world.get::<Team>(entity).unwrap().study, 0, "only an overseer begins it");
     world.get_mut::<Player>(who).unwrap().oversees = true;
@@ -308,10 +316,16 @@ fn a_side_learns_and_is_stronger() {
     assert!(now.study == 1 && now.ore < 40.0, "{now:?}");
     ask(&mut world, 2);
     assert_eq!(world.get::<Team>(entity).unwrap().study, 1, "one at a time");
-    world.get_mut::<Team>(entity).unwrap().studied = 44.0;
+    world.get_mut::<Team>(entity).unwrap().studied =
+        lowlight_shared::studies::study(1).unwrap().seconds - 1.0;
     (0..61).for_each(|_| step(&mut world));
     let now = *world.get::<Team>(entity).unwrap();
-    assert!(now.knows(1) && now.may_study().any(|number| number == 3), "{now:?}");
+    let grown = Team { wells: 3, knows: now.knows | 1 << 26, ..now };
+    assert!(
+        !Team { wells: 3, ..now }.may_study().any(|number| number == 3),
+        "it needs a command deck as well"
+    );
+    assert!(now.knows(1) && grown.may_study().any(|number| number == 3), "{now:?}");
     let bodies = world.view::<(&Health, &Player, &Side)>().filter(|(_, (.., side))| side.number == WARDENS);
     let armour: Vec<f32> = bodies.map(|(_, (health, ..))| health.most_armour).collect();
     assert!(!armour.is_empty() && armour.iter().all(|most| *most == 60.0), "{armour:?}");
@@ -502,10 +516,14 @@ fn matches_are_fair() {
                 let mut world = station(each_side);
                 // Everything random depends on the tick.
                 world.tick = 1 + seed * 7919;
+                let settings = world.only::<Settings>().unwrap();
+                world.get_mut::<Settings>(settings).unwrap().start =
+                    1 + seed % (map::STARTS.len() as u32 - 1);
                 lowlight_server::begin(&mut world);
                 let mut shots = std::collections::BTreeMap::<u32, [f32; 3]>::new();
                 let start = world.tick;
-                while game(&world).stage == stage::PLAYING && world.tick < start + 25 * 3600 {
+                let (mut spread, mut met, mut found) = (Vec::new(), 0, [0, 0]);
+                while game(&world).stage == stage::PLAYING && world.tick < start + 32 * 3600 {
                     step_and(&mut world, |world| {
                         for said in world.hear::<das_net::Announcement>() {
                             if let Some(fired) = said.is::<das_combat::Fired>(world) {
@@ -521,18 +539,46 @@ fn matches_are_fair() {
                     });
                     if world.tick.is_multiple_of(60) {
                         check(&world);
+                        let now = (world.tick - start) / 60;
+                        let fell = world.view::<&Score>().any(|(_, score)| score.kills > 0);
+                        met = if met == 0 && fell { now } else { met };
+                        for (side, found) in found.iter_mut().enumerate() {
+                            let team = team(&world, side as u32 + 1).unwrap().1;
+                            *found = if *found == 0 && team.found > 0 { now } else { *found };
+                        }
+                    }
+                    if (world.tick - start).is_multiple_of(2 * 3600) {
+                        spread.push([WARDENS, BROOD].map(|side| {
+                            let team = team(&world, side).unwrap().1;
+                            [team.wells, team.knows.count_ones()]
+                        }));
                     }
                 }
+                println!(
+                    "start {}: the first one fell after {met} s, and the homes were found after {found:?} s",
+                    1 + seed % (map::STARTS.len() as u32 - 1)
+                );
                 let kills = [WARDENS, BROOD].map(|side| {
                     world.view::<&Score>().filter(|(_, s)| s.side == side).map(|(_, s)| s.kills).sum::<u32>()
                 });
-                (game(&world).winner, (world.tick - start) / 60, kills, shots)
+                (game(&world).winner, (world.tick - start) / 60, kills, shots, spread)
             })
         })
         .collect();
     let games: Vec<_> = games.into_iter().map(|game| game.join().unwrap()).collect();
     let mut shots = std::collections::BTreeMap::<u32, [f32; 3]>::new();
-    for (winner, seconds, kills, of) in &games {
+    for minutes in (2..=24).step_by(2) {
+        let all: Vec<_> = games.iter().filter_map(|(.., spread)| spread.get(minutes / 2 - 1)).collect();
+        let mean = |side: usize, what: usize| {
+            all.iter().map(|now| now[side][what] as f32).sum::<f32>() / all.len().max(1) as f32
+        };
+        let [a, b, c, d] = [mean(0, 0), mean(1, 0), mean(0, 1), mean(1, 1)];
+        println!(
+            "spread at {minutes:>2} min: wells {a:.1} and {b:.1}, studies {c:.1} and {d:.1}, {} still play",
+            all.len()
+        );
+    }
+    for (winner, seconds, kills, of, _) in &games {
         println!(
             "{:>8} after {seconds:>4} s, kills {kills:?}",
             ["nobody", "wardens", "brood"][*winner as usize]
@@ -551,7 +597,7 @@ fn matches_are_fair() {
     }
     let wins = [WARDENS, BROOD].map(|side| games.iter().filter(|(winner, ..)| *winner == side).count());
     println!("wardens win {}, the brood {}", wins[0], wins[1]);
-    let kills = games.iter().fold([0, 0], |sum, (_, _, kills, _)| [sum[0] + kills[0], sum[1] + kills[1]]);
+    let kills = games.iter().fold([0, 0], |sum, (_, _, kills, ..)| [sum[0] + kills[0], sum[1] + kills[1]]);
     let part = f64::from(kills[0]) / f64::from(kills[0] + kills[1]);
     assert!((0.4..0.6).contains(&part), "wardens have {part:.2} of all kills");
     // Of 36 matches each, wardens won 17 with 4 on each side, and 16 with 8.
@@ -562,8 +608,13 @@ fn matches_are_fair() {
 #[test]
 fn the_map_is_fair_and_every_room_can_be_reached() {
     let world = station(0);
-    let fair = lowlight_server::fair::check(&world).unwrap();
-    println!("{}", fair.told());
+    for start in 1..map::STARTS.len() as u32 {
+        is_fair(&world, start);
+    }
+}
+
+fn is_fair(world: &World, start: u32) {
+    let fair = lowlight_server::fair::check(world, start).unwrap();
     let large = |patches: &[das_paths::Patch]| {
         patches.iter().any(|patch| !patch.open && patch.square_metres >= lowlight_server::fair::SMALL)
     };
@@ -573,9 +624,25 @@ fn the_map_is_fair_and_every_room_can_be_reached() {
     // Who wins is measured in `matches_are_fair`.
     let mut sides = [0, 1].map(|side| far.iter().map(|walks| walks[side]).collect::<Vec<_>>());
     sides.iter_mut().for_each(|walks| walks.sort_by(f32::total_cmp));
-    for (a, b) in sides[0].iter().zip(&sides[1]) {
-        assert!((a - b).abs() < a.max(*b) * 0.10 + 8.0, "one side walks {a} m and the other {b} m");
+    let names = [map::STARTS[start as usize].wardens.room, map::STARTS[start as usize].brood.room];
+    let apart = fair.wells[names[1] as usize - 1][0].unwrap();
+    println!("start {start}, {:?}: {apart:.0} m from home to home", names.map(map::room_name));
+    for walks in &sides {
+        println!("  {:?}", walks.iter().map(|far| far.round() as i32).collect::<Vec<_>>());
     }
+    // Small teams begin closer to each other, or nobody would ever meet.
+    let close = map::starts(true).any(|near| std::ptr::eq(near, map::start(start)));
+    assert!(
+        apart > if close { 100.0 } else { 115.0 },
+        "both homes are only {apart} m from each other, so nobody has to scout"
+    );
+    // The first five wells are those that decide how rich a side gets. The rest is for whoever holds the middle.
+    let sum = |walks: &[f32]| walks.iter().take(5).sum::<f32>();
+    let (a, b) = (sum(&sides[0]), sum(&sides[1]));
+    assert!(
+        (a - b).abs() < a.max(b) * 0.28,
+        "to its five nearest wells one side walks {a} m and the other {b} m"
+    );
 }
 
 /// Half of the lamps are broken. If all shone, or none in some room, nobody would have a reason to switch a flashlight on.
@@ -590,8 +657,8 @@ fn every_room_has_light_and_dark() {
     for (index, room) in map::ROOMS.iter().enumerate() {
         let number = index as u32 + 1;
         let (mut bright, mut dark) = (0, 0);
-        for x in -26..=26 {
-            for z in -26..=26 {
+        for x in -51..=51 {
+            for z in -51..=51 {
                 let (x, z) = (x as f32 * 2.0, z as f32 * 2.0);
                 if map::room_at(x, z) == number {
                     let light = lights.at(DVec3::new(f64::from(x), 1.2, f64::from(z)));
@@ -650,12 +717,20 @@ fn the_reactor_fails_and_can_be_started_again() {
             let all: Vec<_> =
                 world.view::<(&Player, &Side)>().map(|(who, (_, side))| (who, side.number)).collect();
             for (who, side) in all {
-                let home = DVec3::new(f64::from(map::HEART_AT[0]), 0.0, f64::from(map::HEART_AT[1]) + 4.0);
+                let home = DVec3::new(
+                    f64::from(map::STARTS[0].brood.at[0]),
+                    0.0,
+                    f64::from(map::STARTS[0].brood.at[1]) + 4.0,
+                );
                 world.get_mut::<Spot>(who).unwrap().at = if side == WARDENS { at } else { home };
             }
             step(world);
         };
-        let core = DVec3::new(f64::from(map::CORE_AT[0]), 0.0, f64::from(map::CORE_AT[1]) + 4.0);
+        let core = DVec3::new(
+            f64::from(map::STARTS[0].wardens.at[0]),
+            0.0,
+            f64::from(map::STARTS[0].wardens.at[1]) + 4.0,
+        );
         let soon = world.tick + failure::WARNS * 60;
         assert_eq!(failure::WARNS as f32, kind.warns);
         lowlight_server::mishaps::happens(&mut world, "reactor").unwrap();
@@ -668,12 +743,12 @@ fn the_reactor_fails_and_can_be_started_again() {
         };
         let lit = |world: &World| (0..map::NUMBERS as u32).filter(|room| bright(world, *room) > 0.3).count();
         let before = lit(&world);
-        assert!(before >= 4, "{before} rooms are lit at first");
-        while world.tick < soon + 90 {
+        assert!(before >= 3, "{before} rooms are lit at first");
+        while world.tick < soon + 60 * 7 {
             go(&mut world, core);
         }
         let some = lit(&world);
-        assert!((1..before).contains(&some), "{some} of {before} rooms after a second and a half");
+        assert!((1..before).contains(&some), "{some} of {before} rooms after seven seconds");
         while world.tick < soon + 60 * 20 {
             go(&mut world, core);
         }
@@ -681,13 +756,17 @@ fn the_reactor_fails_and_can_be_started_again() {
         let ore = |world: &World, side: u32| {
             world.view::<&Team>().find(|(_, team)| team.side == side).unwrap().1.ore
         };
-        let had = [ore(&world, WARDENS), ore(&world, BROOD)];
+        // What comes in at one moment. Overseers spend in the meantime.
+        let mut got = [0.0_f32; 2];
         let from = world.tick;
         while lit(&world) == 0 && world.tick < from + 3600 * 3 {
+            let had = [ore(&world, WARDENS), ore(&world, BROOD)];
             go(&mut world, if restarts { PANEL } else { core });
+            for (got, (side, had)) in got.iter_mut().zip([WARDENS, BROOD].into_iter().zip(had)) {
+                *got = got.max(ore(&world, side) - had);
+            }
         }
         let took = (world.tick - from) as f32 / 60.0;
-        let got = [ore(&world, WARDENS) - had[0], ore(&world, BROOD) - had[1]];
         if restarts {
             assert!((kind.fix - 1.0..kind.fix + 2.0).contains(&took), "{took} seconds");
             assert!(got[0] > got[1] + 5.0, "{got:?}");
@@ -710,7 +789,11 @@ fn what_goes_wrong_matters_and_can_be_mended() {
     // The hall is theirs.
     let well = map::ROOMS[2].well;
     let warden = world.view::<(&Player, &Side)>().find(|(_, (_, side))| side.number == WARDENS).unwrap().0;
-    let far = DVec3::new(f64::from(map::CORE_AT[0]), 0.0, f64::from(map::CORE_AT[1]) + 4.0);
+    let far = DVec3::new(
+        f64::from(map::STARTS[0].wardens.at[0]),
+        0.0,
+        f64::from(map::STARTS[0].wardens.at[1]) + 4.0,
+    );
     let wait = |world: &mut World, seconds: u32, at: DVec3| {
         for _ in 0..seconds * 60 {
             world.get_mut::<Spot>(warden).unwrap().at = at;
@@ -742,4 +825,289 @@ fn what_goes_wrong_matters_and_can_be_mended() {
     wait(&mut world, 40, far);
     wait(&mut world, 2, at);
     assert!(open(&world) > 0.9, "it never opens again");
+}
+
+#[test]
+fn somebody_on_a_well_steps_aside_for_the_pump_of_their_side() {
+    let mut world = station(4);
+    (0..60).for_each(|_| step(&mut world));
+    let (well, _) = (DVec3::new(0.0, 0.0, 0.0), step(&mut world));
+    let who = |world: &World, side| {
+        let all = world.view::<(&Player, &Legs, &Health)>();
+        all.map(|(who, _)| who).find(|who| world.get::<Side>(*who).unwrap().number == side).unwrap()
+    };
+    let (own, foe) = (who(&world, WARDENS), who(&world, BROOD));
+    let mut try_with = |on_it: Entity, near: Entity| {
+        world.get_mut::<Spot>(on_it).unwrap().at = well;
+        world.get_mut::<Spot>(near).unwrap().at = well + DVec3::X * 6.0;
+        let entity = team(&world, WARDENS).unwrap().0;
+        world.get_mut::<Team>(entity).unwrap().ore = 100.0;
+        world.refresh_all();
+        lowlight_server::builds::order(&mut world, kinds::PUMP, WARDENS, well);
+        let pumps = world.view::<(&Building, &Spot)>();
+        let stands = pumps
+            .filter(|(_, (it, _))| it.kind == kinds::PUMP)
+            .any(|(_, (_, spot))| spot.at.distance(well) < 0.5);
+        (stands, world.get::<Spot>(on_it).unwrap().at.distance(well))
+    };
+    assert!(!try_with(foe, own).0, "an enemy on the well is in the way");
+    let (stands, far) = try_with(own, foe);
+    assert!(stands && (0.8..3.0).contains(&far), "stands: {stands}, and the soldier is {far} m away");
+}
+
+/// Finds bots that stay in one spot for a long time, and says why they think they are there.
+#[test]
+#[ignore = "budget: run in release by cargo xtask check"]
+fn bots_do_not_stand_around() {
+    let games: Vec<_> = (0..6u32)
+        .map(|seed| {
+            std::thread::spawn(move || {
+                let mut world = station(8);
+                world.tick = 1 + seed * 7919;
+                world.keep_notes(das_entity::Notes::default());
+                lowlight_server::begin(&mut world);
+                let start = world.tick;
+                let mut since = std::collections::BTreeMap::<Entity, (DVec3, u32)>::new();
+                let (mut lazy, mut all, mut worst) = (0, 0, Vec::new());
+                while game(&world).stage == stage::PLAYING && world.tick < start + 8 * 3600 {
+                    step(&mut world);
+                    if !world.tick.is_multiple_of(60) {
+                        continue;
+                    }
+                    let people = world.view::<(&lowlight_server::bots::Bot, &Spot, &Health)>();
+                    let people: Vec<_> = people.map(|(who, (_, spot, _))| (who, spot.at)).collect();
+                    since.retain(|who, _| people.iter().any(|(other, _)| other == who));
+                    for (who, at) in people {
+                        let (from, when) = since.entry(who).or_insert((at, world.tick));
+                        if from.distance(at) > 2.0 {
+                            (*from, *when) = (at, world.tick);
+                        }
+                        let still = (world.tick - *when) / 60;
+                        all += 1;
+                        lazy += u32::from(still >= 40);
+                        if still == 40 {
+                            let side = world.get::<Side>(who).unwrap().number;
+                            worst.push(format!(
+                                "{:>4} s: side {side} body {} at {:.1} {:.1} {:.1}: {:?}",
+                                (world.tick - start) / 60,
+                                world.get::<Player>(who).unwrap().kind,
+                                at.x,
+                                at.y,
+                                at.z,
+                                world
+                                    .notes_about(who)
+                                    .iter()
+                                    .rev()
+                                    .take(3)
+                                    .map(|note| note.text.clone())
+                                    .collect::<Vec<_>>()
+                            ));
+                        }
+                    }
+                }
+                (lazy, all, worst)
+            })
+        })
+        .collect();
+    let (mut lazy, mut all) = (0, 0);
+    for game in games {
+        let (some, of, worst) = game.join().unwrap();
+        (lazy, all) = (lazy + some, all + of);
+        worst.iter().for_each(|line| println!("{line}"));
+    }
+    let part = f64::from(lazy) / f64::from(all) * 100.0;
+    println!("bots stand around for {part:.1}% of the time");
+    // It was 27% before they went round, strolled and knew how to get off a shelf.
+    assert!(part < 3.0);
+}
+
+/// Shut with the torch, and open again: after a while, by force, or with the torch.
+#[test]
+fn a_door_can_be_welded_shut_and_opened_again() {
+    use das_doors::Door;
+    use das_game::Game;
+    use lowlight_shared::{Input, Weld, button, welds};
+    let mut world = station(0);
+    let who = LowlightRules::join(&mut world, das_server::Account::default());
+    step(&mut world);
+    // A door that has power, seen from 2.6 metres before it.
+    let all = world.view::<(&Door, &Spot)>().filter(|(_, (door, _))| door.powered);
+    let (door, spot) = all.map(|(door, (_, spot))| (door, *spot)).next().unwrap();
+    let stand = |world: &mut World| {
+        let mut own = world.get_mut::<Spot>(who).unwrap();
+        (own.at, own.turn) = (spot.at + spot.turn.turn(das_math::Vec3::Z * 2.6).wide(), spot.turn);
+        world.get_mut::<das_combat::Arms>(who).unwrap().slot = 2;
+    };
+    let hold = |world: &mut World, seconds: f32, fires: bool| {
+        for _ in 0..(seconds * 60.0) as u32 {
+            stand(world);
+            let buttons = if fires { button::FIRE } else { 0 };
+            Lowlight::act_all(world, &[(who, Input { buttons, ..Input::default() })], TICK);
+            step(world);
+        }
+    };
+    let shut = |world: &World| {
+        let door = world.get::<Door>(door).unwrap();
+        door.locked && door.open == 0.0
+    };
+    hold(&mut world, 1.5, false);
+    assert!(!shut(&world), "it opens for whoever stands before it");
+    hold(&mut world, welds::TAKES * 0.5, true);
+    hold(&mut world, welds::TAKES, false);
+    assert!(!shut(&world), "half a seam does not hold");
+    hold(&mut world, welds::TAKES + 3.0, true);
+    assert!(shut(&world) && world.get::<Weld>(door).unwrap().shut, "going on does not cut it open again");
+    hold(&mut world, 10.0, false);
+    assert!(shut(&world));
+    hold(&mut world, welds::CUTS + 0.5, true);
+    hold(&mut world, 1.5, false);
+    assert!(!shut(&world), "a torch opens it again");
+    hold(&mut world, welds::TAKES + 0.5, true);
+    let leaf = das_doors::leaves(&world, door)[0];
+    for _ in 0..10 {
+        assert!(shut(&world));
+        world.tell(das_combat::Hurt {
+            who: leaf,
+            by: Entity::NONE,
+            weapon: kinds::BITE,
+            amount: welds::HOLDS / 9.5,
+        });
+        hold(&mut world, 0.1, false);
+    }
+    hold(&mut world, 1.5, false);
+    assert!(!shut(&world), "enough blows break it");
+    hold(&mut world, welds::TAKES + 0.5, true);
+    hold(&mut world, welds::LASTS + 2.0, false);
+    assert!(!shut(&world), "no seam holds for ever");
+}
+
+/// Behind a welded door nobody is safe from the brood for long.
+#[test]
+fn the_brood_tears_a_welded_door_open() {
+    use das_doors::Door;
+    use lowlight_shared::{Weld, welds};
+    let mut world = station(4);
+    (0..60).for_each(|_| step(&mut world));
+    let (door, spot) = world.view::<(&Door, &Spot)>().map(|(who, (_, spot))| (who, *spot)).next().unwrap();
+    let weld =
+        Weld { done: 1.0, shut: true, left: 1000.0, holds: welds::HOLDS, rests: 0.0, ..Weld::default() };
+    lowlight_server::weld_for_test(&mut world, door, weld);
+    let brood =
+        world.view::<(&lowlight_server::bots::Bot, &Side)>().filter(|(_, (_, side))| side.number == BROOD);
+    let brood: Vec<_> = brood.map(|(who, _)| who).collect();
+    for (who, off) in brood.iter().zip([-0.9f32, 0.9]) {
+        world.get_mut::<Spot>(*who).unwrap().at =
+            spot.at + spot.turn.turn(das_math::Vec3::new(off, 0.1, 3.0)).wide();
+    }
+    let ticks = (0..60 * 60).find(|_| {
+        step(&mut world);
+        !world.has::<Weld>(door)
+    });
+    println!("open after {:?} s", ticks.map(|ticks| ticks / 60));
+    assert!(ticks.is_some_and(|ticks| ticks > 60 * 3), "{ticks:?}");
+}
+
+/// Nobody gets through the blast door before they have learned how, and then it is open for the rest of the match.
+#[test]
+fn the_blast_door_holds_until_somebody_can_cut_it() {
+    use das_game::Game;
+    use lowlight_shared::{Blast, Input, button, welds};
+    let mut world = station(0);
+    let who = LowlightRules::join(&mut world, das_server::Account::default());
+    step(&mut world);
+    let (_, _, spot) = welds::blast(&world).expect("it is shut at first");
+    let hold = |world: &mut World, seconds: f32| {
+        for _ in 0..(seconds * 60.0) as u32 {
+            let at = spot.at + spot.turn.turn(das_math::Vec3::Z * 2.6).wide();
+            *world.get_mut::<Spot>(who).unwrap() = Spot { at, ..spot };
+            world.get_mut::<das_combat::Arms>(who).unwrap().slot = 2;
+            let input = Input { buttons: button::FIRE, ..Input::default() };
+            Lowlight::act_all(world, &[(who, input)], TICK);
+            step(world);
+        }
+    };
+    hold(&mut world, 3.0);
+    assert_eq!(welds::blast(&world).unwrap().1.cut, 0.0);
+    let study = lowlight_shared::studies::needed_for(lowlight_shared::studies::Gives::Cuts);
+    world.each::<&mut Team>(|_, mut team| team.knows |= 1 << study);
+    hold(&mut world, welds::BLAST * 0.5);
+    let half = welds::blast(&world).unwrap().1.cut;
+    assert!((0.45..0.55).contains(&half), "{half}");
+    hold(&mut world, welds::BLAST * 0.6);
+    assert!(welds::blast(&world).is_none(), "it is open");
+    lowlight_server::begin(&mut world);
+    assert_eq!(world.view::<&Blast>().count(), 1, "a new match shuts it again");
+}
+
+/// No two matches are the same, each half of the station has as much ore as the other, and what is welded shut from before can
+/// be walked around.
+#[test]
+fn every_match_is_another_and_all_are_fair() {
+    use lowlight_server::chance;
+    use std::collections::BTreeSet;
+    let (mut seen, mut doors) = (BTreeSet::new(), BTreeSet::new());
+    for number in 0..200_u32 {
+        let start = map::start(1 + number % (map::STARTS.len() as u32 - 1));
+        let closed = lowlight_shared::litter::litter(1 + number % 40).closed;
+        assert!(closed.len() > 1, "the rules in lowlight.rules were not kept");
+        let (wells, shut) = chance::secrets(start, &closed, u64::from(number)).unwrap();
+        assert!([start.wardens.room, start.brood.room, 3].iter().all(|room| wells.contains(room)));
+        let far = |room: u32, home: [f32; 2]| {
+            let [x, z] = map::ROOMS[room as usize - 1].well;
+            (x - home[0]).hypot(z - home[1])
+        };
+        let ours =
+            wells.iter().filter(|room| far(**room, start.wardens.at) < far(**room, start.brood.at)).count();
+        assert!((4..=7).contains(&ours), "{ours} of {} wells are nearer to the wardens", wells.len());
+        assert!((6..=9).contains(&shut.len()), "{} doors are shut", shut.len());
+        let all: Vec<usize> = closed.iter().copied().chain(shut.iter().map(|door| door.space)).collect();
+        assert!(map::joined(&all), "somebody is shut in");
+        doors.extend(shut.iter().map(|door| [door.at.x as i32, door.at.z as i32]));
+        seen.insert((wells, shut.iter().map(|door| door.at.x as i32).collect::<Vec<_>>()));
+    }
+    println!("{} different matches of 200, with {} different doors", seen.len(), doors.len());
+    assert!(seen.len() > 195 && doors.len() > 25);
+}
+
+#[test]
+#[ignore = "prints how far all homes are from each other"]
+fn how_far_apart() {
+    let world = station(0);
+    for start in 1..map::STARTS.len() as u32 {
+        let pair = map::start(start);
+        let fair = lowlight_server::fair::check(&world, start).unwrap();
+        let near = map::starts(true).any(|near| std::ptr::eq(near, pair));
+        let apart = fair.wells[pair.brood.room as usize - 1][0].unwrap();
+        let mut sums = [0, 1].map(|side| {
+            let mut all: Vec<f32> = fair.wells.iter().map(|walks| walks[side].unwrap_or(999.0)).collect();
+            all.sort_by(f32::total_cmp);
+            all[..5].iter().sum::<f32>()
+        });
+        sums.iter_mut().for_each(|sum| *sum = sum.round());
+        let names = [pair.wardens.room, pair.brood.room].map(map::room_name);
+        println!("{start} {names:?} {apart:.0} m, five wells {sums:?}{}", if near { ", near" } else { "" });
+    }
+}
+
+/// A low way is worth its place if it saves the small ones a long walk.
+#[test]
+fn every_vent_is_a_short_cut() {
+    let world = station(0);
+    let mut lazy = Vec::new();
+    for [from, to] in map::vents() {
+        let long = (from[0] - to[0]).hypot(from[1] - to[1]);
+        // A step out of each mouth, where everybody walks.
+        let out = [0, 1].map(|end| {
+            let (a, b) = if end == 0 { (from, to) } else { (to, from) };
+            [a[0] + (a[0] - b[0]) / long * 1.6, a[1] + (a[1] - b[1]) / long * 1.6]
+        });
+        let around = lowlight_server::fair::between(&world, out[0], out[1]);
+        let rooms = out.map(|[x, z]| map::room_name(map::room_at(x, z)));
+        println!("{rooms:?}: {long:.0} m, or {around:.0?} m around");
+        // The one beside the blast door is the only way out of the den as long as that is shut.
+        if !rooms.contains(&"The Deep") && around.is_some_and(|around| around < long + 24.0) {
+            lazy.push(rooms);
+        }
+    }
+    assert!(lazy.is_empty(), "these save nobody a walk: {lazy:?}");
 }

@@ -28,6 +28,8 @@ pub struct Follow {
     pub late: f32,
     /// What may not be between them: [`layer`](das_physics::layer)s.
     pub layers: u32,
+    /// Looks past the other side where this one has no room, as in a door or next to a wall. For cameras over a shoulder.
+    pub swaps: bool,
     /// Where it is just now. Leave this to the camera.
     pub now: Now,
 }
@@ -38,11 +40,14 @@ pub struct Now {
     part: f32,
     /// How it is turned, and in which place.
     turned: Option<(Entity, Quat)>,
+    /// From 1, the side it was given, to -1, the other one, and which of them it goes to.
+    side: f32,
+    to: f32,
 }
 
 impl Default for Now {
     fn default() -> Self {
-        Self { part: 1.0, turned: None }
+        Self { part: 1.0, turned: None, side: 1.0, to: 1.0 }
     }
 }
 
@@ -54,6 +59,7 @@ impl Default for Follow {
             returns: 0.35,
             late: 0.0,
             layers: das_physics::layer::SOLID,
+            swaps: false,
             now: Now::default(),
         }
     }
@@ -67,7 +73,8 @@ impl Follow {
             Some((place, turned)) if place == eyes.place && self.late > 0.0 => turned,
             _ => eyes.turn,
         };
-        let way = turn.turn(self.offset) * self.now.part.min(self.free(world, eyes, turn, who));
+        let way = turn.turn(self.beside(self.now.side));
+        let way = way * self.now.part.min(self.free(world, eyes, way, who));
         Spot { at: eyes.at + way.wide(), turn, place: eyes.place }
     }
 
@@ -87,7 +94,15 @@ impl Follow {
             None => (eyes.place, eyes.turn),
         });
         let turn = self.now.turned.map_or(eyes.turn, |(_, turned)| turned);
-        let free = self.free(world, eyes, turn, who);
+        if self.swaps {
+            let free = |side: f32| self.free(world, eyes, turn.turn(self.beside(side)), who);
+            // Only for much more room, so that it does not go to and fro.
+            if free(self.now.to) < 0.6 && free(-self.now.to) > free(self.now.to) + 0.25 {
+                self.now.to = -self.now.to;
+            }
+            self.now.side = self.now.to + (self.now.side - self.now.to) * left_after(seconds, 0.12);
+        }
+        let free = self.free(world, eyes, turn.turn(self.beside(self.now.side)), who);
         self.now.part = if free < self.now.part {
             free
         } else {
@@ -100,12 +115,15 @@ impl Follow {
         self.now = Now::default();
     }
 
+    fn beside(&self, side: f32) -> Vec3 {
+        Vec3::new(self.offset.x * side, self.offset.y, self.offset.z)
+    }
+
     /// How much of the way back is free.
-    fn free(&self, world: &World, eyes: &Spot, turn: Quat, who: Entity) -> f32 {
+    fn free(&self, world: &World, eyes: &Spot, way: Vec3, who: Entity) -> f32 {
         if cfg!(fault = "cameras_go_through_walls") {
             return 1.0;
         }
-        let way = turn.turn(self.offset);
         if way.length_squared() <= 0.0 || !way.length_squared().is_finite() {
             return 1.0;
         }

@@ -44,6 +44,10 @@ pub struct Kit {
     pub buildings: Vec<Part>,
     /// One leaf of a door.
     pub door: Part,
+    /// One half of a door that was sealed long ago, and of the blast door.
+    pub bulkhead: Part,
+    /// What sparks on the floor.
+    pub cable: Part,
     /// What wardens carry on top of their suit. One in each four has none.
     extras: Vec<Part>,
 }
@@ -141,12 +145,27 @@ impl Kit {
             .into_iter()
             .enumerate()
         {
-            buildings[i].loaded.wear(if i < 5 { &station } else { &nest }, name);
+            let pack = match i {
+                0 => &models.pack("halls"),
+                1..5 => &station,
+                _ => &nest,
+            };
+            buildings[i].loaded.wear(pack, if i == 0 { "post" } else { name });
         }
         let mut door = model!(models, "door");
         door.loaded.wear(&models.pack("doors"), "door-leaf");
         let warden = Build::new(&bodies[0].loaded.model)?;
-        Ok(Self { bodies, own, tools, buildings, door, extras, warden })
+        let cargo = models.pack("cargo");
+        let mut bulkhead = model!(models, "bulkhead");
+        bulkhead.loaded.wear(&cargo, "bulkhead");
+        let mut cable = model!(models, "cable");
+        cable.loaded.wear(&cargo, "torn-cable");
+        // Whoever fights and whatever is built takes its room on the card before any wall does.
+        for part in bodies.iter().chain(&own).chain(&extras).chain(&buildings) {
+            part.loaded.ask();
+        }
+        tools.iter().for_each(|tool| tool.part.loaded.ask());
+        Ok(Self { bodies, own, tools, buildings, door, bulkhead, cable, extras, warden })
     }
 
     /// What this one carries on top of the suit. The same for as long as they are here.

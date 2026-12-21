@@ -7,14 +7,17 @@ use das_render::{Copied, Copies, Pack, Scene};
 use std::{f32::consts::TAU, sync::Arc};
 
 /// The models are made this much smaller.
-const TIMES: f32 = 6.0;
+const TIMES: f32 = 9.5;
 const RADIUS: f32 = 20.0 * TIMES;
 const PARTS: usize = 24;
 const SPOKES: usize = 6;
 /// Degrees that the ring turns in a second, and how much it leans, so that it does not lie level with the windows.
 const TURNS: f32 = 0.35;
 const LEANS: f32 = -0.14;
-const MODELS: [&str; 5] = ["hull", "spoke", "wing", "dish", "floe"];
+const MODELS: [&str; 7] = ["hull", "spoke", "wing", "dish", "floe", "works", "wreck"];
+/// The parts of the ring that have no windows, and the one that the ice hit.
+const WORKS: [usize; 6] = [3, 7, 11, 14, 18, 21];
+const WRECK: usize = 9;
 
 pub struct Outside {
     pack: Pack,
@@ -50,14 +53,21 @@ impl Outside {
         };
         for part in 0..PARTS {
             let turn = around(part as f32 / PARTS as f32 * TAU);
-            add(0, turn.turn(Vec3::Z * RADIUS), turn);
+            let kind = if part == WRECK {
+                6
+            } else if WORKS.contains(&part) {
+                5
+            } else {
+                0
+            };
+            add(kind, turn.turn(Vec3::Z * RADIUS), turn);
             if part.is_multiple_of(PARTS / SPOKES) {
                 // Inwards, and it ends well before the station.
-                add(1, turn.turn(Vec3::Z * (RADIUS - 5.0)), turn * around(TAU * 0.5));
+                add(1, turn.turn(Vec3::Z * (RADIUS - 8.0)), turn * around(TAU * 0.5));
             } else if part % 4 == 2 {
-                add(2, turn.turn(Vec3::new(0.0, 5.0, RADIUS)), turn * around(0.5));
+                add(2, turn.turn(Vec3::new(0.0, 8.0, RADIUS)), turn * around(0.5));
             } else if part % 8 == 5 {
-                add(3, turn.turn(Vec3::new(0.0, 5.0, RADIUS)), turn);
+                add(3, turn.turn(Vec3::new(0.0, 8.0, RADIUS)), turn);
             }
         }
         let mut random = Random::new(41);
@@ -65,12 +75,12 @@ impl Outside {
         for _ in 0..70 {
             let far = random.between(RADIUS * 1.15, RADIUS * 2.6);
             let at =
-                around(random.between(0.0, TAU)).turn(Vec3::Z * far) + Vec3::Y * random.between(-50.0, 60.0);
+                around(random.between(0.0, TAU)).turn(Vec3::Z * far) + Vec3::Y * random.between(-80.0, 90.0);
             let turn = around(random.between(0.0, TAU)) * Quat::around(Vec3::X, random.between(0.0, TAU));
             if there(4) {
                 // Many small ones and a few large ones.
                 let part = random.between(0.0, 1.0);
-                ice.push(Copied::new(4, at, turn, 0.6 + 7.0 * part * part * part, white));
+                ice.push(Copied::new(4, at, turn, 0.8 + 11.0 * part * part * part, white));
             }
         }
         self.lists = [Arc::new(ring), Arc::new(ice)];

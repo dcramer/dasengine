@@ -4,7 +4,7 @@ use crate::Station;
 use das_entity::{Entity, World};
 use das_math::{DVec3, Vec3};
 use das_paths::{Floors, Survey, Traveller};
-use lowlight_shared::map::{CORE_AT, HEART_AT, ROOMS};
+use lowlight_shared::map::{self, ROOMS};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -20,23 +20,34 @@ pub struct Fair {
     world: World,
 }
 
-/// Both bases, on the floor. The wardens' is the first.
-fn bases() -> [DVec3; 2] {
-    let ([x, z], [far_x, far_z]) = (CORE_AT, HEART_AT);
+/// Both bases of one of [`map::STARTS`], on the floor. The wardens' is the first.
+fn bases(start: u32) -> [DVec3; 2] {
+    let start = map::start(start);
+    let ([x, z], [far_x, far_z]) = (start.wardens.at, start.brood.at);
     // Beside the core and the heart, which fill the middle.
     [Vec3::new(x + 4.0, 0.0, z - 4.0), Vec3::new(far_x - 4.0, 0.0, far_z + 4.0)].map(Vec3::wide)
 }
 
-pub fn check(world: &World) -> Result<Fair, String> {
+pub fn check(world: &World, start: u32) -> Result<Fair, String> {
     let place = world.only::<Station>().ok_or("there is no station")?;
     let mut world = world.clone();
     let floors = world.refresh::<Floors>();
-    let survey = floors.survey(place, &bases(), Traveller::default()).ok_or("no floor near a base")?;
+    let survey = floors.survey(place, &bases(start), Traveller::default()).ok_or("no floor near a base")?;
     let wells = ROOMS.iter().map(|room| {
         let [x, z] = room.well;
         [0, 1].map(|base| floors.walk(&survey, place, base, Vec3::new(x, 0.0, z).wide()))
     });
     Ok(Fair { wells: wells.collect(), floors, place, survey, world })
+}
+
+/// How far a person has to walk from one point of the map to another, if they get there at all.
+pub fn between(world: &World, from: [f32; 2], to: [f32; 2]) -> Option<f32> {
+    let place = world.only::<Station>()?;
+    let mut world = world.clone();
+    let floors = world.refresh::<Floors>();
+    let at = |[x, z]: [f32; 2]| Vec3::new(x, 0.0, z).wide();
+    let survey = floors.survey(place, &[at(from), at(to)], Traveller::default())?;
+    floors.walk(&survey, place, 0, at(to))
 }
 
 impl Fair {

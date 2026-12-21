@@ -29,24 +29,24 @@ fn mirrors_show_a_fine_model_by_a_coarse_level() {
     assert_eq!(card.mirrored.last(), Some(&(fine, middle)), "{:?}", card.mirrored);
 }
 
-/// Has room for three skins, and remembers which material each mesh wears.
+/// Has room for two skins, and remembers which material each mesh wears.
 #[derive(Default)]
 struct Small {
     skins: usize,
     worn: Vec<u8>,
-    filled: Vec<u8>,
+    filled: Vec<(u8, bool)>,
 }
 
 impl Card for Small {
-    fn add_skins(&mut self, count: usize) -> Result<u8, String> {
-        if self.skins + count > 3 {
-            return Err("three fit".to_owned());
+    fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+        if self.skins > 1 {
+            return Err("two fit".to_owned());
         }
-        self.skins += count;
-        Ok(FIRST_SKIN + (self.skins - count) as u8)
+        self.skins += 1;
+        Ok(FIRST_SKIN + (self.skins - 1) as u8)
     }
 
-    fn fill_skin(&mut self, material: u8, _: usize, _: &das_asset::Size) {
+    fn fill_skin(&mut self, material: (u8, bool), _: usize, _: &das_asset::Size) {
         self.filled.push(material);
     }
 
@@ -56,7 +56,7 @@ impl Card for Small {
     }
 }
 
-/// Four shapes. The second has holes, so it wears two skins, and the others wear one each.
+/// Four shapes. The second has holes, so its skin has two pictures, and the others wear one each.
 fn four_shapes() -> Vec<u8> {
     let names = ["a", "b", "c", "d"];
     let one = Vec3::new(1.0, 1.0, 1.0);
@@ -92,18 +92,21 @@ fn only_what_is_asked_for_takes_room() {
     assert!(pack.mesh("d", 1.0).is_none());
     pack.more(&four_shapes()).unwrap();
     while pack.take_one(&mut card).unwrap() {}
-    assert_eq!((card.skins, &card.worn[..], &card.filled[..]), (1, &[FIRST_SKIN][..], &[FIRST_SKIN][..]));
+    assert_eq!(
+        (card.skins, &card.worn[..], &card.filled[..]),
+        (1, &[FIRST_SKIN][..], &[(FIRST_SKIN, false)][..])
+    );
     assert!(pack.mesh("d", 1.0).is_some() && pack.mesh("b", 1.0).is_none());
     let before = pack.version();
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.version() > before && pack.mesh("b", 1.0).is_some());
-    assert_eq!((card.skins, card.worn[1]), (3, FIRST_SKIN + 1));
-    assert_eq!(card.filled[1..], [FIRST_SKIN + 1, FIRST_SKIN + 2]);
+    assert_eq!((card.skins, card.worn[1]), (2, FIRST_SKIN + 1));
+    assert_eq!(card.filled[1..], [(FIRST_SKIN + 1, false), (FIRST_SKIN + 1, true)]);
 
     // The next finds no room. It says so once, and everything else goes on.
     assert!(pack.mesh("a", 1.0).is_none());
     let problem = pack.take_one(&mut card).unwrap_err();
-    assert!(problem.contains("no room for a") && problem.contains("three fit"), "{problem}");
+    assert!(problem.contains("no room for a") && problem.contains("two fit"), "{problem}");
     while pack.take_one(&mut card).unwrap() {}
     assert!(pack.mesh("a", 1.0).is_none() && pack.mesh("b", 1.0).is_some());
     assert!(!pack.take_one(&mut card).unwrap(), "it does not try again and again");
@@ -140,4 +143,38 @@ fn light_bounces_off_a_model_in_the_colour_of_its_skin() {
     while pack.take_one(&mut NoCard::default()).unwrap() {}
     let color = pack.kind("barrel").unwrap().rough[0].color * 255.0;
     assert!(color.distance(Vec3::new(200.0, 40.0, 20.0)) < 8.0, "{color:?}");
+}
+
+/// Whoever stands just where one level ends must not change back and forth with each breath.
+#[test]
+fn a_level_is_kept_around_the_place_where_it_ends() {
+    let level = |triangles: usize| Packed {
+        points: vec![0; POINT_BYTES * 3],
+        order: [0, 1, 2].repeat(triangles),
+        ..Packed::default()
+    };
+    let one = Vec3::new(1.0, 1.0, 1.0);
+    let outline = Outline { name: "statue".to_owned(), low: -one, high: one, errors: vec![0.0, 0.004, 0.02] };
+    let bytes = write(&[
+        Part::Contents(Contents { skins: Vec::new(), shapes: vec![outline] }),
+        Part::Level { shape: 0, level: 2, mesh: level(80) },
+        Part::Level { shape: 0, level: 1, mesh: level(250) },
+        Part::Level { shape: 0, level: 0, mesh: level(5_000) },
+    ]);
+    let pack = Pack::default();
+    pack.ask_all();
+    pack.more(&bytes).unwrap();
+    while pack.take_one(&mut NoCard::default()).unwrap() {}
+    // The first level is good for 6 metres.
+    let (mut before, mut changes) = (None, 0);
+    for step in 0..200 {
+        let now = pack.mesh_after("statue", 6.0 + if step % 2 == 0 { 0.2 } else { -0.2 }, before);
+        changes += u32::from(before.is_some() && now != before);
+        before = now;
+    }
+    assert_eq!(changes, 0, "it changed {changes} times");
+    for far in [1.0, 12.0, 60.0, 12.0, 1.0] {
+        before = pack.mesh_after("statue", far, before);
+        assert_eq!(before, pack.mesh("statue", far), "at {far} m");
+    }
 }
