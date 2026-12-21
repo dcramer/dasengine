@@ -492,6 +492,14 @@ impl<V: View> Player<V> {
             FORGET => self.send(&das_net::FromPlayer::Forget.to_bytes()),
             ASKED => {
                 let asked = message.get(1).as_string();
+                let film = asked.as_ref().and_then(|asked| asked.strip_prefix("camera"));
+                if let Some(film) = film.filter(|rest| rest.is_empty() || rest.starts_with(' ')) {
+                    match crate::Film::read(film, self.session.me) {
+                        Ok(film) => self.session.film = film,
+                        Err(problem) => complain(&problem),
+                    }
+                    return;
+                }
                 self.controls.asked.extend(asked.filter(|asked| !self.controls.keys.hear(asked)));
             }
             LOCKED => {
@@ -635,6 +643,9 @@ impl<V: View> Player<V> {
             self.send(&inputs);
         }
         let ruled = now();
+        if let Some(film) = &mut self.session.film {
+            film.begin(start);
+        }
         let scene = scene(&mut self.view, &self.session, start, &mut self.page);
         self.tell_changes();
         let shown = now();

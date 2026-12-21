@@ -85,6 +85,24 @@ fn set_text(words: Option<&Words>, element: &HtmlElement, value: &str) {
     }
 }
 
+/// A film shows the picture, and nothing that a page lays over it. Also what a game adds to its page later.
+fn only_the_picture(filmed: bool) {
+    const NAME: &str = "das-filmed";
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else { return };
+    match (document.get_element_by_id(NAME), document.document_element()) {
+        (Some(style), _) if !filmed => style.remove(),
+        (None, Some(root)) if filmed => {
+            let Ok(style) = document.create_element("style") else { return };
+            style.set_id(NAME);
+            style.set_text_content(Some(
+                "* { visibility: hidden !important; cursor: none !important } canvas { visibility: visible !important }",
+            ));
+            let _ = root.append_child(&style);
+        }
+        _ => {}
+    }
+}
+
 fn set_mark(element: &HtmlElement, value: &str) {
     if element.get_attribute("data-is").as_deref() != Some(value) {
         let _ = element.set_attribute("data-is", value);
@@ -159,6 +177,9 @@ impl Hooks {
 
     pub fn set(&self, name: &str, value: &str) {
         self.last.borrow_mut().insert(name.to_owned(), value.to_owned());
+        if name == "filmed" {
+            only_the_picture(!value.is_empty());
+        }
         self.give(name, value);
     }
 

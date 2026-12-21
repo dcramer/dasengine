@@ -310,9 +310,7 @@ impl LowlightView {
         let busy = matches!(self.menu, Menu::Shop | Menu::Say | Menu::Tree);
         page.set(
             "menu",
-            if self.photo.is_some() || self.beside.is_some() {
-                "photo"
-            } else if self.ending.runs() {
+            if self.ending.runs() {
                 "ending"
             } else if self.screen.ended && self.menu == Menu::None && self.locked {
                 "over"

@@ -163,7 +163,7 @@ impl View for ValleyView {
     }
 
     fn show(&mut self, session: &Session<Valley>, now: f64, scene: &mut Scene, page: &mut Page) {
-        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         let seconds = ((now - self.before) as f32).clamp(0.0, 0.1);
         self.before = now;
         let since = *self.since.get_or_insert(now);

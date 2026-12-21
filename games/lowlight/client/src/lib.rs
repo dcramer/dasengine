@@ -107,10 +107,6 @@ pub struct LowlightView {
     locked: bool,
     /// Has played since the page was opened. Before that there is a title.
     begun: bool,
-    /// See [`photo_from`].
-    photo: Option<(Vec3, Vec3)>,
-    /// An eye that goes along with our own body, from this side of it. To see how it moves: `beside 3 1 0`.
-    beside: Option<Vec3>,
     watching: watching::Watching,
     pointer: (f32, f32),
     aspect: f32,
@@ -180,8 +176,6 @@ impl Default for LowlightView {
             mouse: 1.0,
             locked: false,
             begun: false,
-            photo: None,
-            beside: None,
             watching: watching::Watching::default(),
             pointer: (0.0, 0.0),
             aspect: 1.6,
@@ -216,13 +210,6 @@ impl Default for LowlightView {
 
 fn oversees(world: &World, me: Entity) -> bool {
     world.get::<Player>(me).is_some_and(|player| player.oversees)
-}
-
-/// Where to look from and to, for pictures of the station: `photo -44 2 33 -52 2 41`. Without numbers it is over.
-fn photo_from(asked: &str) -> Option<(Vec3, Vec3)> {
-    let numbers: Vec<f32> = asked.split(' ').skip(1).filter_map(|word| word.parse().ok()).collect();
-    let [x, y, z, to_x, to_y, to_z] = numbers[..] else { return None };
-    Some((Vec3::new(x, y, z), Vec3::new(to_x, to_y, to_z)))
 }
 
 /// What is behind the title: one's own side's first room, by an eye that drifts.
@@ -278,8 +265,7 @@ impl LowlightView {
             "become" => wish(order::BECOME + number),
             "oversee" => wish(order::OVERSEE),
             "study" => wish(order::STUDY + number),
-            "beside" => self.beside = photo_from(&format!("{asked} 0 0 0")).map(|(at, _)| at),
-            "photo" => self.photo = photo_from(asked),
+            "watch" if asked.ends_with("fight") => self.watching = watching::Watching::fight(),
             "watch" => self.watching = watching::Watching::asked(number),
             "side" if number != side_of(world, me) => wish(order::SWITCH),
             "say" if number == 0 => self.menu = Menu::Say,
@@ -389,14 +375,6 @@ impl LowlightView {
     fn eye(&self, session: &Session<Lowlight>, now: f64) -> Option<Spot> {
         let (world, me) = (&session.world, session.me);
         let place = world.get::<Spot>(me)?.place;
-        if let Some((from, to)) = self.photo {
-            return Some(Spot { at: from.wide(), turn: Quat::facing(to - from, Vec3::Y), place });
-        }
-        if let Some((at, body)) = self.beside.zip(session.shown(me, now)) {
-            let middle = body.at + DVec3::Y * f64::from(world.get_or_default::<Legs>(me).height * 0.5);
-            let eye = middle + body.turn.turn(at).wide();
-            return Some(Spot { at: eye, turn: Quat::facing((middle - eye).narrow(), Vec3::Y), place });
-        }
         if let Some(eye) = self.watching.eye(session, now) {
             return Some(eye);
         }
@@ -673,7 +651,7 @@ impl View for LowlightView {
         let game = world.view::<&Match>().next().map(|(_, game)| *game).unwrap_or_default();
         self.ending.follow(&game, world.tick, seconds);
         self.watch(session, now, seconds);
-        let Some(eye) = self.eye(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         self.show_world(session, now, seconds, &eye, scene, page);
         self.show_screen(session, seconds, &eye, page);
         let alive = session.world.has::<Health>(session.me);

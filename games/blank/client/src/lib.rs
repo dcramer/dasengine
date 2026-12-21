@@ -70,7 +70,7 @@ impl View for BlankView {
     fn show(&mut self, session: &Session<Blank>, now: f64, _: &mut Scene, page: &mut Page) {
         let world = &session.world;
         page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
-        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         page.keep_playing(WIND, "wind", Heard::default());
         // Their own steps, for as long as there is ground below.
         let walker = world.get_or_default::<Walker>(session.me);

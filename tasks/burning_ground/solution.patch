@@ -28,7 +28,7 @@ index ade6800..2de1ec5 100644
          let world = &session.world;
          page.set("points", world.get_or_default::<Points>(session.me).points.to_string());
 +        page.set("health", format!("{:.0}", world.get_or_default::<Health>(session.me).left.ceil()));
-         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+         let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
          page.keep_playing(WIND, "wind", Heard::default());
          // Their own steps, for as long as there is ground below.
 diff --git a/games/blank/server/src/lib.rs b/games/blank/server/src/lib.rs

@@ -1,6 +1,6 @@
 //! What Rooms looks like and how it is controlled.
 
-use das_cameras::Follow;
+use das_cameras::{Director, Follow, Seen};
 use das_client::{Action, Camera, Controls, Heard, Loaded, Models, Page, Session, View};
 use das_ears::Ears;
 use das_entity::{Entity, World};
@@ -23,6 +23,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "run", says: "Run", keys: &["ShiftLeft", "LeftStick"] },
     Action { name: "crouch", says: "Crouch", keys: &["ControlLeft", "KeyC", "PadB"] },
     Action { name: "view", says: "From behind, or not", keys: &["KeyV", "PadY"] },
+    Action { name: "watch", says: "Watch the others, or not", keys: &["KeyB", "PadX"] },
 ];
 
 #[derive(Default)]
@@ -34,6 +35,8 @@ pub struct RoomsView {
     yard: Pack,
     follow: Follow,
     from_behind: bool,
+    /// Shows whoever does the most, while somebody only watches.
+    director: Option<Director>,
     shown_at: f64,
     seconds: f32,
     folk: Option<(Vec<Loaded>, Build)>,
@@ -46,6 +49,17 @@ pub struct RoomsView {
 /// Nobody hears steps from further away, in metres.
 const STEPS: f32 = 25.0;
 const WIND: u32 = 1;
+
+/// Everybody else, for a camera that watches. Nobody fights here, so it is about who moves.
+fn others(session: &Session<Rooms>, now: f64) -> Vec<Seen> {
+    let world = &session.world;
+    let all = world.view::<(&Walker, &Legs)>().filter(|(who, _)| *who != session.me);
+    all.filter_map(|(who, (walker, legs))| {
+        let eyes = eyes_after(&session.shown(who, now)?, walker, legs, 0.0, 0.0);
+        Some(Seen { who, side: 0, eyes, busy: walker.velocity.length() / 6.0 })
+    })
+    .collect()
+}
 
 impl RoomsView {
     fn eyes(&self, session: &Session<Rooms>, now: f64) -> Option<Spot> {
@@ -87,7 +101,7 @@ impl RoomsView {
             }
             let turn = turn * spot.turn.inverse() * self.figures.turn(who).unwrap_or(spot.turn);
             // Your own is only in mirrors and shadows, unless you look from behind.
-            let hidden = who == session.me && !self.from_behind;
+            let hidden = who == session.me && !self.sees_itself() && session.film.is_none();
             let body = Body { id: who.to_bits(), at, turn, tint: guest.color, hidden, ..Body::default() };
             kinds[(who.to_bits() % 4) as usize].show(scene, body, bones);
         }
@@ -166,6 +180,9 @@ impl View for RoomsView {
             self.from_behind = !self.from_behind;
             self.follow.cut();
         }
+        if controls.struck.contains("watch") {
+            self.director = if self.director.is_some() { None } else { Some(Director::default()) };
+        }
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
@@ -184,22 +201,27 @@ impl View for RoomsView {
 
     fn camera(&self, session: &Session<Rooms>, now: f64) -> Option<Camera> {
         let mut spot = self.eyes(session, now)?;
-        if self.from_behind {
+        if let Some(shown) = self.director.and_then(|it| it.spot(&session.world, &others(session, now))) {
+            spot = shown;
+        } else if self.from_behind {
             spot = self.follow.spot(&session.world, &spot, session.me);
         }
         Some(Camera { spot, field_of_view: 1.2 })
     }
 
     fn sees_itself(&self) -> bool {
-        self.from_behind
+        self.from_behind || self.director.is_some()
     }
 
     fn show(&mut self, session: &Session<Rooms>, now: f64, scene: &mut Scene, page: &mut Page) {
-        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         if let Some(eyes) = self.eyes(session, now) {
             let seconds = (now - std::mem::replace(&mut self.shown_at, now)) as f32;
             self.follow.step(&session.world, &eyes, session.me, seconds);
             self.seconds = seconds.clamp(0.0, 0.1);
+            if let Some(director) = &mut self.director {
+                director.step(&session.world, &others(session, now), self.seconds);
+            }
         }
         self.people(session, &eye, now, scene);
         self.hear(session, &eye, now, page);

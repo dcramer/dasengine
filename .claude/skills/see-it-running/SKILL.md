@@ -19,7 +19,11 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 | `look 300 0` | Turns the head: points to the right, points down |
 | `point 900 300` | Moves a free mouse to there, in points of the page |
 | `wheel -3` | Turns the wheel by three notches, where the mouse is. Less than 0 is away from the hand |
-| `do buy 4` | What a button with `data-do` would say, even if the page has none. Lowlight: `do photo -43 2 36 -52 2 41` looks from one point to another, with the flashlight if it is on. Stand your body a step behind that point, or the lamp shines into it |
+| `do buy 4` | What a button with `data-do` would say, even if the page has none. In every game `do camera at -43 2 36 to -52 2 41` looks from one point to another. For paths and more see "Film it" in `docs/guides/looks-and-sound.md` |
+| `record` … `recorded trip` | Films the page with its sound, as one MP4. It lets go of the mouse, so click again after it |
+| `bare`, `bare off` | Takes away all that the page lays over the picture |
+| `size 1200 800` | Pulls the window to another size |
+| `script path/to/a.js` | Runs a file in the page, such as one that plays by itself |
 | `fill year=1990` | Writes into an input with that `name` or `data-keep`. For a checkbox 1 or 0 |
 | `reload` | Loads the page again, as the next visit |
 | `go /map` | Opens another page of the same server |
@@ -58,7 +62,7 @@ Put quotes around `''` for what you leave out.
 Single pictures and tests hide bad motion and bad controls. After a change to either:
 
 1. Look at a whole stride: `cargo das shot model=a.model walk=4.5`, also `walk=1.5`, `walk=6.6`, `walk=3,90` (to the right), `fall=3` (how it falls over) and `walk=3,180` (back). Heels should land first, toes leave last, and nobody's knees or hips should jump. Add `pack=a.pack shape=name` to see the Blender model and not the rough one, and `arms=aim` or `arms=low` for a gun in its hands.
-2. Play every body of every side with keys. In Lowlight `do beside 3.6 0.1 0` puts the eye beside your own body, and `do beside` ends it.
+2. Play every body of every side with keys. `do camera with me from 3.6 1 0 to 0 0.9 0` puts the eye beside your own body, and `do camera off` ends it.
 3. Put `watch` before and `watched NAME` after, and explain every PROBLEM. A death looks down by itself, and that is right. A view that turns on a wall is not.
 4. Press what a player would press: one button after the other, both at once, let go in the middle, switch and switch back, near walls and at home.
 5. Ask what other games of the kind do. A test that fixes an odd control in place makes it worse, so write down why it should be so.

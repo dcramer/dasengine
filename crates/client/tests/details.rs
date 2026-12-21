@@ -421,3 +421,80 @@ fn news_about_us_does_not_wait_for_the_picture_of_others() {
         when(other)
     );
 }
+
+/// Looks from the player's own eyes, and says where the picture was taken from.
+#[derive(Default)]
+struct Eyes;
+impl das_client::View for Eyes {
+    type Game = Mini;
+    fn look(&mut self, _: &das_client::Controls, _: &World, _: Entity) {}
+    fn control(&mut self, _: &das_client::Controls, _: &World, _: Entity) -> Push2 {
+        Push2::default()
+    }
+    fn camera(&self, session: &Session<Mini>, now: f64) -> Option<das_client::Camera> {
+        Some(das_client::Camera { spot: session.shown(session.me, now)?, field_of_view: 1.0 })
+    }
+}
+
+#[test]
+fn a_film_camera_takes_the_picture_and_gives_it_back() {
+    use das_client::{Film, View, scene};
+    let mut p = play();
+    let (me, other, now) = (p.s.me, p.other(), p.now);
+    let mut page = das_client::Page::default();
+    let own = Eyes.camera(&p.s, now).unwrap().spot.at;
+    p.s.film = Film::read("at 3 9 1 to 3 0 1.5 | 2 at 5 9 1 to 5 0 1.5 wide 40", me).unwrap();
+    p.s.film.as_mut().unwrap().begin(now);
+    let seen = scene(&mut Eyes, &p.s, now + 2.0, &mut page).unwrap().eye;
+    assert!(seen.at.distance(DVec3::new(5.0, 9.0, 1.0)) < 1e-4, "{:?}", seen.at);
+    assert!((seen.field_of_view.to_degrees() - 40.0).abs() < 0.01);
+    // It goes along with somebody, and ends when they are gone.
+    p.s.film = Film::read(&format!("with {other} from 0 2 3"), me).unwrap();
+    let body = p.s.shown(other, now).unwrap();
+    let seen = scene(&mut Eyes, &p.s, now, &mut page).unwrap().eye;
+    assert!(seen.at.distance(body.at + body.turn.turn(Vec3::new(0.0, 2.0, 3.0)).wide()) < 1e-3);
+    p.s.film = Film::read("with e4000 from 0 2 3", me).unwrap();
+    assert!(scene(&mut Eyes, &p.s, now, &mut page).unwrap().eye.at.distance(own) < 1e-6, "nobody is there");
+    p.s.film = None;
+    assert!(scene(&mut Eyes, &p.s, now, &mut page).unwrap().eye.at.distance(own) < 1e-6);
+}
+
+/// A camera that goes on while its picture is put together, as those do that follow somebody.
+#[derive(Default)]
+struct Moving {
+    up: f64,
+    asked: Option<DVec3>,
+}
+impl das_client::View for Moving {
+    type Game = Mini;
+    fn look(&mut self, _: &das_client::Controls, _: &World, _: Entity) {}
+    fn control(&mut self, _: &das_client::Controls, _: &World, _: Entity) -> Push2 {
+        Push2::default()
+    }
+    fn camera(&self, session: &Session<Mini>, now: f64) -> Option<das_client::Camera> {
+        let mut spot = session.shown(session.me, now)?;
+        spot.at.y += self.up;
+        Some(das_client::Camera { spot, field_of_view: 1.0 })
+    }
+    fn show(
+        &mut self,
+        session: &Session<Mini>,
+        now: f64,
+        _: &mut das_render::Scene,
+        _: &mut das_client::Page,
+    ) {
+        self.up += 0.1;
+        self.asked = self.looks_from(session, now).map(|camera| camera.spot.at);
+    }
+}
+
+#[test]
+fn a_picture_has_one_camera_even_if_that_moves() {
+    let p = play();
+    let (mut view, mut page) = (Moving::default(), das_client::Page::default());
+    let first = das_client::scene(&mut view, &p.s, p.now, &mut page).unwrap().eye.at;
+    assert_eq!(view.asked, Some(first), "what a game adds would be drawn from somewhere else");
+    let second = das_client::scene(&mut view, &p.s, p.now, &mut page).unwrap().eye.at;
+    assert!((second.y - first.y - 0.1).abs() < 1e-6, "the next picture is from the new place");
+    assert_eq!(view.asked, Some(second));
+}

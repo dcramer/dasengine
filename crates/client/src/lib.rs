@@ -12,6 +12,7 @@ mod allowance;
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
 mod bursts;
+mod film;
 mod keys;
 #[cfg(any(target_arch = "wasm32", test))]
 mod memory;
@@ -28,6 +29,7 @@ mod voices;
 mod words;
 
 pub use bursts::{Burst, Bursts};
+pub use film::Film;
 pub use keys::{Action, Keys};
 pub use models::{Loaded, Models};
 pub use page::{Heard, Page, Room};

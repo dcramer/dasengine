@@ -9,7 +9,7 @@ latest = "none in 720 directions (test)"
 
 [promises]
 repeatable = []
-correct = ["it_is_never_in_a_wall_or_behind_one", "it_comes_in_at_once_and_goes_back_slowly", "it_follows_a_turning_ship_a_little_late", "a_shake_ends", "over_a_shoulder_it_takes_the_side_that_has_room"]
+correct = ["it_is_never_in_a_wall_or_behind_one", "it_comes_in_at_once_and_goes_back_slowly", "it_follows_a_turning_ship_a_little_late", "a_shake_ends", "over_a_shoulder_it_takes_the_side_that_has_room", "a_director_finds_the_fight_and_stays_with_it", "a_fight_behind_a_wall_is_none"]
 survives_bad_input = ["strange_numbers_are_no_problem"]
 explains_itself = []
 budget = []

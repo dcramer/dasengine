@@ -264,7 +264,7 @@ impl LowlightView {
             if who == me {
                 let now = Now { spot, walker: *walker, legs, arms: *arms };
                 self.figures.advance(kit, who, player.kind, &now, seconds, ground);
-                self.figures.draw(kit, scene, who, eye.at, WHITE, self.beside.is_none());
+                self.figures.draw(kit, scene, who, eye.at, WHITE, session.film.is_none());
                 continue;
             }
             let away = (spot.at - eye.at).narrow();
@@ -982,13 +982,12 @@ impl LowlightView {
         }
         if !self.begun
             || world.has::<Cocoon>(me)
-            || self.photo.is_some()
-            || self.beside.is_some()
+            || session.film.is_some()
             || self.watching.who().is_some()
             || self.ending.runs()
         {
             // The title is seen from somewhere else.
-            if self.photo.is_some() && self.lamp {
+            if session.film.is_some() && self.lamp {
                 // Whoever takes a picture has a lamp in the hand, as a player would.
                 let hand = (eye.turn.turn(Vec3::new(0.22, -0.20, -0.55)), eye.turn.forward());
                 self.flashlight.show(1 << 57, (world, ears.space), eye, hand, scene);

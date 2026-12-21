@@ -337,7 +337,7 @@ Growing. {1}%
 slowly:
 
 ```rust games/rooms/client/src/lib.rs
-if self.from_behind {
+} else if self.from_behind {
     spot = self.follow.spot(&session.world, &spot, session.me);
 }
 ```
@@ -345,6 +345,37 @@ if self.from_behind {
 Call `follow.step` in `show`, and let `View::sees_itself` say that the player's own body is drawn. Press V in Rooms to see it.
 
 With `swaps: true` it looks past the other shoulder where this one has no room, as in a door. It can also follow somebody else, such as for players who wait to return: see `games/lowlight/client/src/watching.rs`.
+
+For those who only watch, `Director` finds where something happens. Give it everybody it may show, with their side and how busy they are. It goes to opponents who see each other, stays for at least four seconds, and cuts at once when somebody is gone:
+
+```rust games/rooms/client/src/lib.rs
+director.step(&session.world, &others(session, now), self.seconds);
+```
+
+Press B in Rooms to see it. In Lowlight, `do watch fight` shows both sides, for films.
+
+## Film it
+
+Every game has a camera in nobody's eyes, for trailers and pictures. The page tells it what to do, with `data-do` or with `do` in `cargo das browser`:
+
+| Say | It does |
+|---|---|
+| `camera at 0 2 5 to 0 1 0` | Stands there and looks there |
+| `camera at 0 2 5 to 0 1 0 \| 4 at 6 2 5 to 0 1 0 wide 40` | Is at the next point after 4 seconds, and goes smoothly through any number of them. `wide` is degrees from top to bottom |
+| `camera with e12 from 0.6 1.9 2.4 to 0 1.5 -4` | Goes along with something: to its right, up and back. `me` is the player |
+| `camera off` | Back to the player's eyes |
+
+While it films, the page over the picture is gone, and the player's own body is drawn. In `show`, ask `self.looks_from(session, now)` and not `self.camera(...)`, or people are drawn in the wrong place. `session.film.is_some()` says when to leave out what only the player sees, such as hands.
+
+The browser gets what is near the player, and not what is near the camera. Put the player's body there first, with `tell edit me Spot.at=...`.
+
+A whole film, with sound, as one file:
+
+```
+cargo das browser rooms trip '' '' 'click; record; do camera at 0 2 6 to 0 1 0 | 5 at 6 2 0 to 0 1 0; wait 5; recorded a'
+```
+
+`DAS_BROWSER_FLAGS="--window-size=1936,1175"` makes it 1920 points wide. `record` lets go of the mouse, so click again to go on playing. `bare` takes away the page while somebody plays. Blender's video editor cuts films and writes MP4.
 
 ## Sparks, dust and embers
 

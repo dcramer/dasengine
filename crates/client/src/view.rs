@@ -157,6 +157,15 @@ pub trait View: Default + 'static {
     /// body is drawn.
     fn camera(&self, session: &Session<Self::Game>, now: f64) -> Option<Camera>;
 
+    /// Where this picture is taken from: [`View::camera`], or a camera in nobody's eyes while there is one. Ask this in
+    /// [`View::show`]. It is the same until the picture is done, also after a camera that follows somebody has moved on.
+    fn looks_from(&self, session: &Session<Self::Game>, now: f64) -> Option<Camera> {
+        let taken = session.taken_from.get().filter(|_| !cfg!(fault = "a_picture_has_two_cameras"));
+        let film = || session.film.as_ref().and_then(|film| film.eye(session, now));
+        let film = || film().map(|(spot, field_of_view)| Camera { spot, field_of_view });
+        taken.or_else(film).or_else(|| self.camera(session, now))
+    }
+
     /// Whether the camera is outside the player's own body, so that it is drawn.
     fn sees_itself(&self) -> bool {
         false
@@ -336,11 +345,14 @@ fn dry(world: &World, eye: &Spot) -> Option<Dry> {
 
 /// Everything there is to see. `None` until the player is in the world.
 pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene> {
-    let camera = view.camera(session, now)?;
+    session.taken_from.set(None);
+    let camera = view.looks_from(session, now)?;
+    session.taken_from.set(Some(camera));
+    page.show("filmed", session.film.is_some());
     let eye = camera.spot;
     // Our own body would only be in the way.
     let shapes = session.seen::<Shape>(&eye, now);
-    let itself = view.sees_itself();
+    let itself = view.sees_itself() || session.film.is_some();
     let shapes = shapes.filter(|(entity, ..)| itself || *entity != session.me);
     let view_from = Eye { turn: eye.turn, field_of_view: camera.field_of_view, at: eye.at };
     let mut scene = Scene {
@@ -366,6 +378,7 @@ pub fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: 
     let hanging = session.seen::<Lamp>(&eye, now).filter(|(_, lamp, ..)| lamp.cable > 0.0);
     scene.items.extend(hanging.map(|(who, lamp, at, turn)| cable(who, lamp, at, turn, now)));
     view.show(session, now, &mut scene, page);
+    session.taken_from.set(None);
     if let Some(sea) = &mut scene.sea {
         sea.dry = sea.dry.or_else(|| dry(&session.world, &eye));
     }

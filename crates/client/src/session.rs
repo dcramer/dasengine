@@ -64,6 +64,10 @@ pub struct Session<G: Game> {
     /// Our ship has gone to the world of that server, so connect to it now.
     pub moving: bool,
     pub corrections: Corrections,
+    /// A camera in nobody's eyes, while there is one. A game then hides what only its player sees, such as their hands.
+    pub film: Option<crate::Film>,
+    /// The camera of the picture that is being put together, so that whoever asks twice gets the same answer.
+    pub(crate) taken_from: std::cell::Cell<Option<crate::Camera>>,
     /// Says who we are, so that the server knows us at the next visit.
     pub key: Key,
     receiver: Receiver,
@@ -117,6 +121,8 @@ impl<G: Game> Session<G> {
             server: None,
             moving: false,
             corrections: Corrections::default(),
+            film: None,
+            taken_from: Default::default(),
             key: Key::default(),
             receiver: Receiver::new(),
             clock: Clock::default(),

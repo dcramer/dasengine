@@ -78,7 +78,7 @@ impl View for RoundsView {
             _ => "Somebody else won the last round",
         };
         page.set("news", news);
-        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         page.keep_playing(1, "wind", Heard::default());
         let walker = world.get_or_default::<Walker>(session.me);
         let seconds = (now - self.before).clamp(0.0, 0.1) as f32;

@@ -1,9 +1,14 @@
 //! Cameras that are not in somebody's eyes.
 //!
 //! [`Follow`] stands behind a person, a vehicle or a creature. Nothing comes between them, because it moves in as soon as
-//! something would. [`Shake`] is for explosions, landings and engines. Both are only for the picture: keep them in the view,
+//! something would. [`Shake`] is for explosions, landings and engines. [`Director`] is for those who only watch: it finds
+//! where something happens. All are only for the picture: keep them in the view,
 //! call their `step` once for each picture, and ask them in `View::camera`. `View::sees_itself` then draws the player's own
 //! body. Rooms does all of it.
+
+mod director;
+
+pub use director::{Director, Seen};
 
 use das_entity::{Entity, World};
 use das_math::{Quat, Vec3, exp, sin};

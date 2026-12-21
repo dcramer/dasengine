@@ -51,7 +51,7 @@ cargo das shot pack=a.pack shape=model  draw one of them: from two sides, very c
 cargo das browser rooms name hold=KeyW  play it in Chrome without a window, for a picture and numbers
 cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot hall'
                                        play it with keys and the mouse, and take pictures of the whole page
-                                       how it moves, feels and sounds: 'film a 8 0.08', 'watch; ...; watched a', 'listen; ...; heard a'
+                                       how it moves, feels and sounds: 'film a 8 0.08', 'watch; ...; watched a', 'listen; ...; heard a', and a film with sound: 'record; ...; recorded a'
                                         add a command in quotes to run it first: 'edit new 50 like e27 spread=9'
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets

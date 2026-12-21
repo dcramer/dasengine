@@ -1,7 +1,7 @@
 //! Whoever is dead looks over the shoulder of somebody on their side until they return. A click goes on to the next one.
 
 use crate::LowlightView;
-use das_cameras::Follow;
+use das_cameras::{Director, Follow, Seen};
 use das_client::Session;
 use das_combat::Health;
 use das_entity::{Entity, World};
@@ -19,6 +19,8 @@ pub struct Watching {
     follow: Follow,
     /// Even while alive, for tools: `watch 3` in the page's console, and `watch 0` ends it.
     asked: u32,
+    /// Goes to where the fights are, on both sides: `watch fight`. For films, because it shows more than a side knows.
+    director: Option<Director>,
 }
 
 /// The living of one's own side, in the same order for as long as they live.
@@ -42,9 +44,24 @@ fn eyes(session: &Session<Lowlight>, who: Entity, now: f64) -> Option<Spot> {
     ))
 }
 
+/// Everybody alive that this browser knows of, except ourselves.
+fn fighters(session: &Session<Lowlight>, now: f64) -> Vec<Seen> {
+    let world = &session.world;
+    let all = world.view::<(&Player, &Health, &Legs)>().filter(|(who, _)| *who != session.me);
+    all.filter_map(|(who, _)| {
+        let speed = world.get_or_default::<Walker>(who).velocity.length();
+        Some(Seen { who, side: side_of(world, who), eyes: eyes(session, who, now)?, busy: speed / 30.0 })
+    })
+    .collect()
+}
+
 impl Watching {
     pub fn asked(asked: u32) -> Self {
         Self { asked, ..Self::default() }
+    }
+
+    pub fn fight() -> Self {
+        Self { director: Some(Director::default()), ..Self::default() }
     }
 
     pub fn next(&mut self, world: &World, me: Entity) {
@@ -59,6 +76,9 @@ impl Watching {
     }
 
     pub fn eye(&self, session: &Session<Lowlight>, now: f64) -> Option<Spot> {
+        if let Some(director) = &self.director {
+            return director.spot(&session.world, &fighters(session, now));
+        }
         let who = self.who?;
         Some(self.follow.spot(&session.world, &eyes(session, who, now)?, who))
     }
@@ -68,6 +88,11 @@ impl LowlightView {
     /// Once for each picture, before it is drawn.
     pub(crate) fn watch(&mut self, session: &Session<Lowlight>, now: f64, seconds: f32) {
         let (world, me) = (&session.world, session.me);
+        if let Some(director) = &mut self.watching.director {
+            director.step(world, &fighters(session, now), seconds);
+            self.watching.who = director.who();
+            return;
+        }
         let waits =
             self.begun && self.gone > AFTER && !world.has::<Health>(me) && !crate::oversees(world, me);
         if !waits && self.watching.asked == 0 {

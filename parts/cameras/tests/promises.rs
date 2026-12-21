@@ -1,6 +1,6 @@
 //! Tests behind the promises in trust.toml.
 
-use das_cameras::{Follow, Shake};
+use das_cameras::{Director, Follow, Seen, Shake};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3};
 use das_physics::{Collider, Form, Space, What, layer};
@@ -176,4 +176,66 @@ fn over_a_shoulder_it_takes_the_side_that_has_room() {
     println!("{far:?} m away");
     far[0] += 1.0;
     assert!(far[1] > far[0], "{far:?}");
+}
+
+fn seen(who: u32, side: u32, eyes: Spot) -> Seen {
+    Seen { who: format!("e{who}").parse().unwrap(), side, eyes, busy: 0.0 }
+}
+
+#[test]
+fn a_director_finds_the_fight_and_stays_with_it() {
+    let scene = Scene::new();
+    let mut director = Director::default();
+    // Two who are alone, and two opponents close to each other.
+    let mut all = vec![
+        seen(10, 0, scene.eyes(14.0, 0.0, 0.0)),
+        seen(11, 0, scene.eyes(-4.0, 0.0, 0.0)),
+        seen(12, 1, scene.eyes(-7.0, 3.1, 0.0)),
+    ];
+    assert!(director.step(&scene.world, &all, 0.016));
+    let first = director.who().unwrap();
+    assert!(first != all[0].who, "it shows somebody who is alone");
+    assert!(director.spot(&scene.world, &all).unwrap().at.distance(all[1].eyes.at) < 6.0);
+    // Something else begins at once, and it is not torn away. It goes there when the time has come.
+    all[0].busy = 1.0;
+    all[1].eyes = scene.eyes(5.0, 0.0, 0.0);
+    all[2].eyes = scene.eyes(-13.0, 0.0, 0.0);
+    let mut waited = 0.0;
+    while !director.step(&scene.world, &all, 0.1) {
+        waited += 0.1;
+        assert!(waited < 20.0, "it never leaves");
+    }
+    assert!((3.5..5.0).contains(&waited), "it left after {waited} seconds");
+    assert_eq!(director.who(), Some(all[0].who));
+    // Between two who are alike it does not go to and fro.
+    all[1].busy = 1.0;
+    let cuts = (0..600).filter(|i| {
+        all[1].busy = 0.95 + 0.05 * (i % 2) as f32;
+        director.step(&scene.world, &all, 0.1)
+    });
+    assert!((1..=6).contains(&cuts.count()), "one cut in 10 to 60 seconds");
+    // Whoever is gone is left at once, and an empty world is no problem.
+    let who = director.who().unwrap();
+    all.retain(|seen| seen.who != who);
+    assert!(director.step(&scene.world, &all, 0.016));
+    director.step(&scene.world, &[], f32::NAN);
+    assert!(director.who().is_none() && director.spot(&scene.world, &[]).is_none());
+}
+
+#[test]
+fn a_fight_behind_a_wall_is_none() {
+    let scene = Scene::new();
+    // Three metres apart with a wall between them, and eight metres apart with none.
+    let mut outside = scene.eyes(-10.0, 0.0, 0.0);
+    outside.at.x = 3.0;
+    let all = [
+        seen(10, 0, scene.eyes(-10.0, 0.0, 0.0)),
+        seen(11, 1, outside),
+        seen(12, 0, scene.eyes(6.0, 0.0, 0.0)),
+        seen(13, 1, scene.eyes(14.0, 0.0, 0.0)),
+    ];
+    let mut director = Director::default();
+    director.near = 12.0;
+    director.step(&scene.world, &all, 0.016);
+    assert!(director.who() == Some(all[2].who) || director.who() == Some(all[3].who), "{:?}", director.who());
 }

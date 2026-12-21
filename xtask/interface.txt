@@ -171,11 +171,16 @@ das_calls::call | fn call(world: &mut World, phrases: &Phrases, by: Entity, what
 das_calls::is_muted | fn is_muted(world: &World, hearer: Entity, who: Entity) -> bool
 das_calls::mute | fn mute(world: &mut World, hearer: Entity, who: Entity, muted: bool)
 das_calls::register | fn register(world: &mut World)
+das_cameras::Director | struct Director { pub follow: Follow, pub least: f32, pub most: f32, pub near: f32 }
+das_cameras::Director::spot | fn spot(&self, world: &World, all: &[Seen]) -> Option<Spot>
+das_cameras::Director::step | fn step(&mut self, world: &World, all: &[Seen], seconds: f32) -> bool
+das_cameras::Director::who | fn who(&self) -> Option<Entity>
 das_cameras::Follow | struct Follow { pub offset: Vec3, pub room: f32, pub returns: f32, pub late: f32, pub layers: u32, pub swaps: bool, pub now: Now }
 das_cameras::Follow::cut | fn cut(&mut self)
 das_cameras::Follow::spot | fn spot(&self, world: &World, eyes: &Spot, who: Entity) -> Spot
 das_cameras::Follow::step | fn step(&mut self, world: &World, eyes: &Spot, who: Entity, seconds: f32)
 das_cameras::Now | struct Now { }
+das_cameras::Seen | struct Seen { pub who: Entity, pub side: u32, pub eyes: Spot, pub busy: f32 }
 das_cameras::Shake | struct Shake { }
 das_cameras::Shake::add | fn add(&mut self, amount: f32)
 das_cameras::Shake::step | fn step(&mut self, seconds: f32)
@@ -198,6 +203,9 @@ das_client::Controls::push | fn push(&mut self, key: &str, far: f32)
 das_client::Controls::turn | fn turn(&self) -> (f32, f32)
 das_client::Controls::turn_by | fn turn_by(&mut self, left: f32, up: f32)
 das_client::Corrections | struct Corrections { pub felt: u32, pub checked: u32, pub wrong: u32, pub worst: f32 }
+das_client::Film | struct Film { }
+das_client::Film::begin | fn begin(&mut self, now: f64)
+das_client::Film::read | fn read(text: &str, me: Entity) -> Result<Option<Self>, String>
 das_client::Heard | struct Heard { pub at: Option<Vec3>, pub loud: f32, pub pitch: f32, pub dull: f32 }
 das_client::Heard::from | fn from(at: Vec3) -> Self
 das_client::Key | type Key = String
@@ -242,7 +250,7 @@ das_client::Page::show | fn show(&mut self, name: &str, there: bool)
 das_client::Page::show_keys | fn show_keys(&mut self, keys: &crate::Keys, pad: bool)
 das_client::Page::value | fn value(&self, name: &str) -> &str
 das_client::Page::wanted_clips | fn wanted_clips(&self) -> (Option<&str>, Vec<&str>)
-das_client::Session | struct Session<G: Game> { pub world: World, pub me: Entity, pub refused: Option<String>, pub back_soon: bool, pub outdated: bool, pub forgotten: bool, pub invitation: String, pub server: Option<String>, pub moving: bool, pub corrections: Corrections, pub key: Key }
+das_client::Session | struct Session<G: Game> { pub world: World, pub me: Entity, pub refused: Option<String>, pub back_soon: bool, pub outdated: bool, pub forgotten: bool, pub invitation: String, pub server: Option<String>, pub moving: bool, pub corrections: Corrections, pub film: Option<crate::Film>, pub key: Key }
 das_client::Session::act | fn act(&mut self, now: f64, mut control: impl FnMut(&World, Entity) -> G::Input) -> Option<Vec<u8>>
 das_client::Session::again | fn again(&self) -> Self
 das_client::Session::ahead | fn ahead(&self) -> usize
@@ -262,6 +270,7 @@ das_client::View::camera | fn camera(&self, session: &Session<Self::Game>, now: 
 das_client::View::control | fn control(&mut self, controls: &Controls, world: &World, me: Entity) -> <Self::Game as Game>::Input
 das_client::View::help | fn help(_order: &[u8]) -> Result<Packed, String>
 das_client::View::look | fn look(&mut self, controls: &Controls, world: &World, me: Entity)
+das_client::View::looks_from | fn looks_from(&self, session: &Session<Self::Game>, now: f64) -> Option<Camera>
 das_client::View::made | fn made(&mut self, _mesh: MeshId, _made: &Packed)
 das_client::View::sees_itself | fn sees_itself(&self) -> bool
 das_client::View::show | fn show(&mut self, _session: &Session<Self::Game>, _now: f64, _scene: &mut Scene, _page: &mut Page)

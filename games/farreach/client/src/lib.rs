@@ -286,7 +286,7 @@ impl View for FarreachView {
     }
 
     fn show(&mut self, session: &Session<Farreach>, now: f64, scene: &mut Scene, page: &mut Page) {
-        let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+        let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
         let Some(looks) = &mut self.looks else { return };
         let world = &session.world;
         if let Some(machines) = world.derived_before::<Machines>() {

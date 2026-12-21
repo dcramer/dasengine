@@ -103,6 +103,6 @@ index ade6800..d9fc32c 100644
 +            let seconds = (now - std::mem::replace(&mut self.shown_at, now)) as f32;
 +            self.follow.step(world, &eyes, session.me, seconds);
 +        }
-         let Some(Camera { spot: eye, .. }) = self.camera(session, now) else { return };
+         let Some(Camera { spot: eye, .. }) = self.looks_from(session, now) else { return };
          page.keep_playing(WIND, "wind", Heard::default());
          // Their own steps, for as long as there is ground below.
