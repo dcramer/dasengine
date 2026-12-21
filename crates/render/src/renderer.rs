@@ -376,6 +376,10 @@ pub struct Renderer {
     which: Growing,
     copied: Growing,
     scene_group: BindGroup,
+    /// The clouds of a giant of gas in the sky, once there has been one.
+    gas: Option<crate::gas::Gas>,
+    /// Its map takes the place of the one for the shadows of clouds, because a shader may only read 16.
+    shows_gas: bool,
     puff_group: BindGroup,
     specks: Specks,
     streams: Growing,
@@ -1394,6 +1398,7 @@ impl Fixed {
             address_mode_w: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
         let noise = Shape {
@@ -1799,7 +1804,9 @@ impl Renderer {
             hidden: Hidden::new(device, &targets.depth, (wide, tall)),
             skips_hidden: true,
             targets,
-            scene_group: scene_group(device, &layouts, &fixed, [&items, &bones, &maps, &lights]),
+            scene_group: scene_group(device, &layouts, &fixed, None, [&items, &bones, &maps, &lights]),
+            gas: None,
+            shows_gas: false,
             marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),
             specks: Specks::default(),
             puff_group: group(device, &layouts.puffs, &[(0, puffs.buffer.as_entire_binding())]),
@@ -2407,6 +2414,7 @@ impl Renderer {
         let moved = self.rain_moved + falling(scene).wide() * passed;
         let [x, y, z] = moved.to_array().map(|part| part.rem_euclid(1024.0));
         self.rain_moved = DVec3::new(x, y, z);
+        self.find_gas(scene);
         let view = self.pack_view(scene, (wide, tall), (width, height), lights.len(), &suns);
         self.gpu.queue.write_buffer(&self.fixed.view, 0, kit::bytes(&view));
         if let Some(sea) = &scene.sea {
@@ -2470,9 +2478,31 @@ impl Renderer {
         }
     }
 
+    /// Has a map made for a giant of gas, and shows it from when it is done.
+    fn find_gas(&mut self, scene: &Scene) {
+        let gassy = scene.sky.globe.filter(|globe| globe.bands > 0.0 && scene.atmosphere.is_none());
+        if let Some(globe) = gassy
+            && self.gas.as_ref().is_none_or(|gas| !gas.suits(globe.color))
+        {
+            let (device, slow) = (&self.gpu.device, self.gpu.slow);
+            self.gas = Some(crate::gas::Gas::new(device, &self.layouts.sky_view, globe.color, slow));
+            // Or the group would keep the old one.
+            self.shows_gas = false;
+            self.new_scene_group();
+        }
+        #[cfg(fault = "a_giant_of_gas_stays_plain")]
+        let gassy = gassy.filter(|_| false);
+        let shows = gassy.is_some() && self.gas.as_ref().is_some_and(crate::gas::Gas::is_done);
+        if shows != self.shows_gas {
+            self.shows_gas = shows;
+            self.new_scene_group();
+        }
+    }
+
     fn new_scene_group(&mut self) {
         let buffers = [&self.items, &self.bones, &self.maps, &self.lights];
-        self.scene_group = scene_group(&self.gpu.device, &self.layouts, &self.fixed, buffers);
+        let gas = self.gas.as_ref().filter(|_| self.shows_gas).map(|gas| &gas.whole);
+        self.scene_group = scene_group(&self.gpu.device, &self.layouts, &self.fixed, gas, buffers);
     }
 
     /// Items and bodies as the shaders want them, and what they were like in the last picture.
@@ -2712,7 +2742,11 @@ impl Renderer {
         }
         let anchor = eye.at.to_array().map(|part| part.rem_euclid(1024.0) as f32);
         out.extend([anchor[0], anchor[1], anchor[2], 0.0]);
-        out.extend(scene.atmosphere.as_ref().map_or([0.0; 20], pack_clouds));
+        let mut clouds = scene.atmosphere.as_ref().map_or([0.0; 20], pack_clouds);
+        if self.shows_gas {
+            clouds[19] = -1.0;
+        }
+        out.extend(clouds);
         let (falls, moved) = (falling(scene), self.rain_moved.narrow());
         out.extend([scene.rain.hard.clamp(0.0, 1.0), scene.rain.wet.clamp(0.0, 1.0), 0.0, 0.0]);
         out.extend([falls.x, falls.y, falls.z, 0.0, moved.x, moved.y, moved.z, 0.0]);
@@ -2875,6 +2909,9 @@ impl Renderer {
                 $pass.set_bind_group(0, &self.scene_group, &[]);
                 $body
             }};
+        }
+        if let Some(gas) = &mut self.gas {
+            gas.go_on(&self.gpu.queue, &mut work, &self.fixed.sky_view);
         }
         if plan.clouds && !std::mem::replace(&mut self.has_noise, true) {
             compute!("cloud noise", pass => {
@@ -3436,7 +3473,13 @@ fn pack_puffs(scene: &Scene) -> Vec<f32> {
     out
 }
 
-fn scene_group(device: &wgpu::Device, on: &Layouts, fixed: &Fixed, buffers: [&Growing; 4]) -> BindGroup {
+fn scene_group(
+    device: &wgpu::Device,
+    on: &Layouts,
+    fixed: &Fixed,
+    gas: Option<&TextureView>,
+    buffers: [&Growing; 4],
+) -> BindGroup {
     let [items, bones, maps, lights] = buffers.map(|growing| growing.buffer.as_entire_binding());
     let things = [
         (0, fixed.view.as_entire_binding()),
@@ -3450,7 +3493,7 @@ fn scene_group(device: &wgpu::Device, on: &Layouts, fixed: &Fixed, buffers: [&Gr
         (8, seen(&fixed.domes)),
         (9, seen(&fixed.far_air)),
         (10, wgpu::BindingResource::Sampler(&fixed.smooth)),
-        (11, seen(&fixed.cloud_map)),
+        (11, seen(gas.unwrap_or(&fixed.cloud_map))),
         (13, wgpu::BindingResource::Sampler(&fixed.again)),
     ];
     group(device, &on.scene, &things)

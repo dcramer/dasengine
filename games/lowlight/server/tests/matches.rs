@@ -823,7 +823,8 @@ fn what_goes_wrong_matters_and_can_be_mended() {
     wait(&mut world, 4, at);
     assert_eq!(open(&world), 0.0, "it opens although it is jammed");
     wait(&mut world, 40, far);
-    wait(&mut world, 2, at);
+    // Without power it takes several times as long.
+    wait(&mut world, 5, at);
     assert!(open(&world) > 0.9, "it never opens again");
 }
 
@@ -1088,23 +1089,42 @@ fn how_far_apart() {
     }
 }
 
+fn apart(a: [f32; 2], b: [f32; 2]) -> f32 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
 /// A low way is worth its place if it saves the small ones a long walk.
 #[test]
 fn every_vent_is_a_short_cut() {
     let world = station(0);
-    let mut lazy = Vec::new();
+    // One with a bend is made of several, and nobody can leave it where they meet.
+    let mut whole: Vec<Vec<[f32; 2]>> = Vec::new();
     for [from, to] in map::vents() {
-        let long = (from[0] - to[0]).hypot(from[1] - to[1]);
+        match whole.iter_mut().find(|way| apart(way[way.len() - 1], from) < 0.6) {
+            Some(way) => way.push(to),
+            None => whole.push(vec![from, to]),
+        }
+    }
+    let mut lazy = Vec::new();
+    for way in &whole {
+        let long: f32 = way.windows(2).map(|two| apart(two[0], two[1])).sum();
         // A step out of each mouth, where everybody walks.
-        let out = [0, 1].map(|end| {
-            let (a, b) = if end == 0 { (from, to) } else { (to, from) };
-            [a[0] + (a[0] - b[0]) / long * 1.6, a[1] + (a[1] - b[1]) / long * 1.6]
+        let last = way.len() - 1;
+        let out = [(way[0], way[1]), (way[last], way[last - 1])].map(|(a, b)| {
+            let part = apart(a, b);
+            [a[0] + (a[0] - b[0]) / part * 1.6, a[1] + (a[1] - b[1]) / part * 1.6]
         });
         let around = lowlight_server::fair::between(&world, out[0], out[1]);
         let rooms = out.map(|[x, z]| map::room_name(map::room_at(x, z)));
         println!("{rooms:?}: {long:.0} m, or {around:.0?} m around");
+        assert!(rooms.iter().all(|room| !room.is_empty()), "a vent ends in no room: {way:?}");
         // The one beside the blast door is the only way out of the den as long as that is shut.
-        if !rooms.contains(&"The Deep") && around.is_some_and(|around| around < long + 24.0) {
+        if rooms.contains(&"The Deep") {
+            continue;
+        }
+        let around =
+            around.unwrap_or_else(|| panic!("something stands before a mouth of the vent {rooms:?}"));
+        if around < long + 24.0 {
             lazy.push(rooms);
         }
     }

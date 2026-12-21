@@ -262,8 +262,6 @@ fn open() -> Vec<Open> {
         low(polar(23.0, 249.6), polar(23.0, 265.0), 8),
         low(polar(53.4, 151.6), [-48.0, 9.0], 4),
         low(polar(48.0, 13.6), [40.9, 28.3], 9),
-        low(polar(25.0, 76.4), [12.0, 25.2], 6),
-        low([11.9, 24.9], [14.1, 28.8], 6),
         // Beside the blast door, out of the den.
         low(polar(36.6, 308.0), [26.9, -33.0], 2),
     ];

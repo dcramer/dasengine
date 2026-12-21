@@ -1718,3 +1718,49 @@ fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
     assert!(day > night + 60, "the sun is on the right, so its left side is dark");
     assert!(lit > 100 && hidden < lit / 4, "a globe before the sun takes its light away");
 }
+
+#[test]
+fn a_giant_of_gas_has_curls_and_no_seam() {
+    let world = |turn: f32, pictures: u32| {
+        let mut scene = scene(Vec::new());
+        (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength) = (0.0, 0.0, 3.0);
+        (scene.sky.sun, scene.sky.turn) = (Vec3::new(0.0, 0.1, 1.0), Quat::around(Vec3::Y, turn));
+        let (color, air) = (Vec3::new(0.7, 0.56, 0.36), Vec3::ZERO);
+        scene.sky.globe = Some(Globe { way: -Vec3::Z, size: 0.38, color, air, bands: 1.0, rings: 0.0 });
+        (scene.look.darkest, scene.look.brightest, scene.look.grain) = (0.5, 0.5, 0.0);
+        let gpu = wait(Gpu::without_screen()).expect("a software renderer is enough");
+        let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+        renderer.draw_film(&scene, pictures, |_, _| {}).unwrap()
+    };
+    let light = |picture: &Picture, x: u32, y: u32| {
+        picture.pixel(x, y).iter().take(3).map(|part| i32::from(*part)).sum::<i32>()
+    };
+    let (wide, tall) = (160_u32, 90_u32);
+    // The first picture does not wait for the map, and shows something all the same.
+    let first = world(0.0, 1);
+    assert!(light(&first, wide / 2, tall / 2) > 60, "nothing is there before the map is");
+    // Along a line around the world, bands alone are nearly even, and curls are not.
+    let uneven = |picture: &Picture| {
+        let rows = (0..20).map(|row| tall / 2 - 20 + row * 2);
+        rows.map(|y| {
+            (wide / 2 - 20..wide / 2 + 20)
+                .map(|x| (light(picture, x + 1, y) - light(picture, x, y)).abs())
+                .sum::<i32>()
+        })
+        .sum::<i32>()
+    };
+    let done = world(0.0, 24);
+    println!("uneven: {} at first, {} with the map", uneven(&first), uneven(&done));
+    assert!(uneven(&done) > uneven(&first) * 5 / 4, "no curls: {} {}", uneven(&first), uneven(&done));
+    // Where the map's two ends meet, neighbours are no more different than elsewhere.
+    let steps = |picture: &Picture, x: u32| {
+        (tall / 2 - 20..tall / 2 + 20)
+            .map(|y| (light(picture, x + 1, y) - light(picture, x, y)).abs())
+            .sum::<i32>()
+    };
+    let seam = world(std::f32::consts::FRAC_PI_2, 24);
+    let all: Vec<i32> = (wide / 2 - 16..wide / 2 + 16).map(|x| steps(&seam, x)).collect();
+    let mean = all.iter().sum::<i32>() / all.len() as i32;
+    println!("steps from column to column: {all:?}");
+    assert!(all.iter().all(|step| *step < mean * 4 + 80), "there is a seam: {all:?}");
+}

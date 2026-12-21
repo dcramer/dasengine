@@ -68,7 +68,8 @@ pub(crate) fn open() -> Vec<(Form, f32, u32)> {
         low(polar(53.0, 281.3), polar(57.4, 281.3), 7),
         low(polar(57.2, 281.3), [41.6, -68.8], 7),
         low([50.2, -10.6], [70.6, -48.2], 5),
-        low(polar(88.0, 53.7), polar(72.6, 77.0), SMELTER),
+        // Not beside a hall that goes the same way, or it saves nobody a walk.
+        low([68.0, 13.0], [45.7, 31.8], 9),
     ];
     all.extend(curve(48.4, 3.6, 103.6, 118.4, 2, SMELTER));
     all.extend(curve(69.0, 4.0, 53.6, 76.4, 4, FREIGHT));

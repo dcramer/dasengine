@@ -8,6 +8,7 @@
 //! [`Renderer::times`].
 
 mod copies;
+mod gas;
 mod gpu;
 mod hidden;
 mod keep_up;
