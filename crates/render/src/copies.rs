@@ -166,6 +166,15 @@ impl Region {
     }
 }
 
+/// The last part of a level's distance, squared, in which the next one takes its place.
+const FADES: f32 = 0.86;
+
+/// How much of a copy is there, in the 8 bits that hold the map in a shadow: 1 to 127 for the part of its pixels, and 128
+/// more for all the others.
+fn faded(part: f32, others: bool) -> u32 {
+    ((part * 127.0) as u32).clamp(1, 127) | u32::from(others) << 7
+}
+
 /// Which copies a step of the picture draws, and how fine.
 pub(crate) struct Sight<'a> {
     pub region: Region,
@@ -331,7 +340,8 @@ pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut 
             let Some(levels) = kinds.get(kind) else { continue };
             let far = (copy.at - eye).length_squared();
             let size = copy.size * copy.size;
-            let Some(level) = levels.iter().find(|level| far < level.until * size) else { continue };
+            let Some(number) = levels.iter().position(|level| far < level.until * size) else { continue };
+            let level = &levels[number];
             let reach = copies.kinds[kind].reach * copy.size;
             if !region.sees(eye, copy.at, reach) {
                 continue;
@@ -339,16 +349,31 @@ pub(crate) fn choose(all: &[Copies], first_item: u32, sight: &Sight, long: &mut 
             let [a, b, c, d] = copy.turn.map(|part| u32::from(part as u16));
             let [red, green, blue] = copy.tint.map(u32::from);
             let sways = (copies.kinds[kind].sways.clamp(0.0, 1.0) * 255.0) as u32;
-            meshes[level.mesh].2.push([
-                copy.at.x.to_bits(),
-                copy.at.y.to_bits(),
-                copy.at.z.to_bits(),
-                copy.size.to_bits(),
-                a | b << 16,
-                c | d << 16,
-                red | green << 8 | blue << 16 | sways << 24,
-                item,
-            ]);
+            let mut add = |mesh: usize, fades: u32| {
+                meshes[mesh].2.push([
+                    copy.at.x.to_bits(),
+                    copy.at.y.to_bits(),
+                    copy.at.z.to_bits(),
+                    copy.size.to_bits(),
+                    a | b << 16,
+                    c | d << 16,
+                    red | green << 8 | blue << 16 | sways << 24,
+                    item | fades << 24,
+                ]);
+            };
+            let ends = level.until * size;
+            let part = (far - ends * FADES) / (ends * (1.0 - FADES));
+            let next = levels.get(number + 1);
+            // A shadow is too soft to show it, and neighbours can stand for the same mesh.
+            let jumps = next.is_none_or(|next| next.mesh != level.mesh);
+            if part <= 0.0 || sight.map.is_some() || !jumps || cfg!(fault = "levels_jump") {
+                add(level.mesh, 0);
+                continue;
+            }
+            add(level.mesh, faded(part, true));
+            if let Some(next) = next {
+                add(next.mesh, faded(part, false));
+            }
         }
     }
     meshes.sort_by_key(|(mesh, ..)| *mesh);

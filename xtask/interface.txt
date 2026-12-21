@@ -326,6 +326,7 @@ das_combat::Health | struct Health: nearby { now: f32, most: f32, armour: f32, m
 das_combat::Hurt | struct Hurt { pub who: Entity, pub by: Entity, pub weapon: u32, pub amount: f32 }
 das_combat::Impact | struct Impact: nearby { who: Entity, by: Entity, normal: Vec3, weapon: u32, damage: f32, burst: f32 }
 das_combat::Past | struct Past { at: DVec3, place: Entity, turn: das_math::Quat, tick: u32 }
+das_combat::Pounces | struct Pounces { weapon: u32, until: u32 }
 das_combat::Projectile | struct Projectile: nearby { velocity: Vec3, weapon: u32, by: Entity, left: f32, flown: f32 }
 das_combat::Side | struct Side: nearby { number: u32 }
 das_combat::Trigger | struct Trigger { pub fire: bool, pub reload: bool, pub choose: u32, pub seen: f64, pub aim: bool }
@@ -1230,7 +1231,7 @@ das_movement::EasedSteps | struct EasedSteps { }
 das_movement::EasedSteps::at | fn at(&self, spot: &Spot, surface: Vec3, now: f64) -> Vec3
 das_movement::EasedView | struct EasedView { }
 das_movement::EasedView::at | fn at(&self, view: u32, eye: Spot, now: f64) -> Spot
-das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32 }
+das_movement::Legs | struct Legs: nearby { height: f32, radius: f32, eyes: f32, crouched: f32, walk: f32, run: f32, creep: f32, grip: f32, air_grip: f32, jump: f32, step: f32, steepest: f32, clings: bool, thrust: f32, righting: f32, swim: f32, skids: f32 }
 das_movement::Legs::eyes_at | fn eyes_at(&self, crouch: f32) -> f32
 das_movement::Legs::height_at | fn height_at(&self, crouch: f32) -> f32
 das_movement::Rider | struct Rider: nearby predicted { mount: Entity, left: f32 }
@@ -1483,7 +1484,7 @@ das_plants::Size | struct Size { pub tall: f32, pub trunk: f32 }
 das_render::Air | struct Air { pub color: Vec3, pub haze: f32, pub low: f32, pub outside: f32 }
 das_render::Atmosphere | struct Atmosphere { pub middle: Vec3, pub radius: f32, pub height: f32, pub high: f32, pub thick: Vec3, pub dust: f32, pub dust_color: Vec3, pub clouds: Option<Clouds> }
 das_render::Atmosphere::earth | fn earth(radius: f32, high: f32) -> Self
-das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub casts: bool, pub clear: f32, pub hidden: bool, pub bones: Range<u32> }
+das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub casts: bool, pub clear: f32, pub hidden: bool, pub fades: f32, pub bones: Range<u32> }
 das_render::Bone | type Bone = [[f32; 4]; 3]
 das_render::Card | trait Card
 das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
@@ -1575,6 +1576,7 @@ das_render::Renderer::set_materials | fn set_materials(&mut self, materials: &la
 das_render::Renderer::set_scale | fn set_scale(&mut self, scale: f32)
 das_render::Renderer::shape | fn shape(&mut self, id: MeshId, version: u32, shape: RayShape)
 das_render::Renderer::shape_elsewhere | fn shape_elsewhere(&mut self)
+das_render::Renderer::shared_id | fn shared_id(&mut self) -> Option<u64>
 das_render::Renderer::skip_hidden | fn skip_hidden(&mut self, skips: bool)
 das_render::Renderer::take_unshaped | fn take_unshaped(&mut self) -> Vec<Unshaped>
 das_render::Renderer::times | fn times(&self) -> BTreeMap<&'static str, Vec<f64>>
@@ -1604,6 +1606,7 @@ das_render::SpeckShape | enum SpeckShape { Line, Ball, Soft }
 das_render::Stream | struct Stream { pub at: Vec3, pub side: Vec3, pub flow: Vec3, pub fall: f32, pub hides: f32, pub starts: bool }
 das_render::Unshaped | struct Unshaped { pub id: MeshId, pub version: u32, pub mesh: Packed }
 das_render::bone | fn bone(turn: Quat, shift: Vec3) -> Bone
+das_render::named | const fn named(group: &str, number: u64) -> u64
 das_render::standard | fn standard() -> &'static [(String, Look)]
 das_render::wait | fn wait<F: Future>(work: F) -> F::Output
 das_residents::Barred | struct Barred { post: Entity, until: u32 }

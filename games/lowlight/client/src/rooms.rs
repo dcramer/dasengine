@@ -4,7 +4,7 @@
 use das_client::Models;
 use das_math::{Quat, Random, Vec3};
 use das_place::Spot;
-use das_render::{Copied, Copies, Light, Pack, Scene};
+use das_render::{Copied, Copies, Light, Pack, Scene, named};
 use lowlight_shared::map::{self, Dress};
 use std::{collections::HashSet, f32::consts::FRAC_PI_2, sync::Arc};
 
@@ -284,7 +284,7 @@ impl Rooms {
             };
             let turn = Quat::around(Vec3::Y, dress.quarters * FRAC_PI_2);
             scene.lights.push(Light {
-                id: 3 << 55 | index as u64,
+                id: named("shining", index as u64),
                 at: dress.at + turn.turn(Vec3::from_array(*at)) - eye,
                 color: Vec3::from_array(*color),
                 strength: if lit[dress.room as usize % ROOMS] || BY_ITSELF.contains(&dress.model) {
@@ -326,7 +326,7 @@ impl Rooms {
         self.shine_far(from, lit, scene);
         for (index, list) in self.lists[usize::from(above)].iter().enumerate() {
             scene.copies.push(Copies {
-                id: 1 << 57 | index as u64,
+                id: named(if above { "upper rooms" } else { "rooms" }, index as u64),
                 at: list.middle - from,
                 turn: Quat::NONE,
                 reach: list.reach,

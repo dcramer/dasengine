@@ -578,3 +578,12 @@ These need a browser with a real GPU. A software GPU can check that pictures are
 - Sample size behind Web3DSurvey's figures.
 
 **Limits of this research.** Search access ran out partway through, then came back near the end. Most late findings came from opening known primary pages directly.
+
+## Following rays in a shader without hardware for it (2026-12-21)
+
+Lowlight's mirrors took 14 ms on an RTX 3080 Ti, and still 11 ms with a single copy in the scene. So it was not the scene. The search was written as functions that call each other: two trees, two sides of each node, and two lists of triangles. A shader has no real calls, so the compiler put the whole search into the program eight times.
+
+- One loop with one list of what is left to do, and one place where triangles are tested, took 1.5 ms for 2.4 times as many points. That is the form that Aila and Laine describe in "Understanding the Efficiency of Ray Traversal on GPUs" (2009).
+- How it was found: leave out one suspect at a time, and also try the smallest scene. If the smallest scene is as slow as the full one, look at the code and not at the data.
+- `which_models_are_slow_in_mirrors` in `crates/render/src/rays.rs` counts what a ray has to look at in each model of a pack.
+- Maps of the sun's shadows take turns: every picture, every second, fourth and eighth. In Lowlight that took 1.0 ms in place of 2.4.

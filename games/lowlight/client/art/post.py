@@ -82,7 +82,8 @@ with asset("post", triangles=44000):
         box((0.66, 0.92, 0.06), at=(0, 1.18, 0.63), turn=(13, 0, 0), round=0.025, stuff=DARK)
         for x in SIDES:
             box((0.12, 0.07, 0.50), at=(x * 0.40, 1.00, 0.16), round=0.028, steps=3, stuff=DARK)
-            limb((x * 0.40, 0.72, 0.30), (x * 0.40, 0.98, 0.26), 0.028, sides=12, stuff=WORN)
+            limb((x * 0.26, 0.74, 0.30), (x * 0.40, 0.76, 0.30), 0.028, sides=12, stuff=WORN)
+            limb((x * 0.40, 0.76, 0.30), (x * 0.40, 0.98, 0.26), 0.028, sides=12, stuff=WORN)
             tube(0.017, 0.12, at=(x * 0.40, 1.08, -0.02), sides=16, round=0.005, stuff=RUBBER)
             box((0.05, 0.012, 0.05), at=(x * 0.40, 1.040, 0.10), round=0.004, stuff=RED if x > 0 else WARM)
     with skin("desk"):
@@ -100,7 +101,7 @@ with asset("post", triangles=44000):
             limb(foot * 1.10 + Vector((0, 0.86, 0)), foot * 1.10 + Vector((0, 1.16, 0)), 0.030, sides=12, stuff=WORN)
             hose([foot * 1.12 + Vector((0, 1.16, 0)), foot * 1.30 + Vector((0, 0.96, 0)), foot * 1.27 + Vector((0.03, 0.60, 0)), foot * 1.22 + Vector((0.02, 0.32, 0))], 0.016, stuff=RUBBER)
         tube(0.040, 0.11, at=(-0.78, 1.03, -0.66), sides=24, round=0.008, stuff=OLIVE)
-        bag((1.02, 0.43, 0.62), 0.56, 0.12, PACK, turn=70, seed=5)
+        bag((1.02, 0.395, 0.62), 0.56, 0.12, PACK, turn=70, seed=5)
         box((0.42, 0.26, 0.30), at=(-1.10, 0.43, 0.62), turn=(0, 24, 0), round=0.028, steps=3, stuff=OLIVE)
         box((0.43, 0.030, 0.31), at=(-1.10, 0.51, 0.62), turn=(0, 24, 0), round=0.008, stuff=DARK)
     with skin("mast"):
@@ -111,6 +112,10 @@ with asset("post", triangles=44000):
         ball((0.05, 0.05, 0.05), at=(0.96, 3.27, 1.30), sides=16, stuff=RED)
         dish = lathe([(0, 0), (0.12, 0.02), (0.24, 0.08), (0.33, 0.18), (0.335, 0.175), (0.24, 0.065), (0.12, 0.005), (0, -0.012)], at=(-0.78, 2.56, 1.20), turn=(-48, 24, 0), sides=40, round=0.002, stuff=STEEL)
         limb((-0.78, 2.38, 1.30), (-0.78, 2.57, 1.21), 0.030, sides=12, stuff=WORN)
+        # They stand on a shelf that is bolted to the deck.
+        box((1.24, 0.05, 0.50), at=(0.04, 0.46, 1.50), round=0.012, stuff=DARK)
+        for x in (-0.42, 0.50):
+            box((0.09, 0.42, 0.40), at=(x, 0.25, 1.46), round=0.012, stuff=DARK)
         vessel = tube(0.20, 1.06, at=(0.42, 1.02, 1.52), sides=36, round=0.06, steps=4, stuff=STEEL)
         for y in (0.70, 1.02, 1.34):
             ring(0.205, 0.022, at=(0.42, y, 1.52), flat=0.8, sides=40, stuff=DARK)

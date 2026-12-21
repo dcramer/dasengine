@@ -2,6 +2,7 @@
 //!
 //! ```text
 //! cargo das art look games/mine/client/art/crate.py                   two pictures, in seconds
+//! cargo das art check games/mine/client/art/*.py                     what hangs in the air, and what is too plain
 //! cargo das art games/mine/client/assets/props.pack games/mine/client/art/*.py
 //! cargo das art games/mine/client/assets/arms.pack pixels.arms=1500 games/mine/client/art/arms.py    for a close look
 //! ```
@@ -26,6 +27,20 @@ const LIBRARY: [(&str, &str); 5] = [
     ("run.py", include_str!("../blender/run.py")),
 ];
 
+/// More of the library, which only the scripts that name it use. So nothing else is made again when one of these changes.
+const MORE: [(&str, &str); 1] = [("das_works.py", include_str!("../blender/das_works.py"))];
+
+/// Looks at the parts of a model instead of painting them.
+const CHECK: &str = include_str!("../blender/check.py");
+
+/// What Blender is to do.
+#[derive(Clone, Copy, PartialEq)]
+enum Task {
+    Make,
+    Look,
+    Check,
+}
+
 /// Does what the words after `cargo das art` say.
 pub fn make(words: &[String]) -> Result<(), String> {
     let use_it = "say what to make: cargo das art games/NAME/client/assets/props.pack games/NAME/client/art/crate.py, or cargo das art look games/NAME/client/art/crate.py";
@@ -34,10 +49,16 @@ pub fn make(words: &[String]) -> Result<(), String> {
     if !rest.iter().any(|word| is_art(word)) {
         return Err(use_it.to_owned());
     }
-    let look = first == "look";
-    if !look && !first.ends_with(".pack") {
-        return Err(format!("{first} should be a file that ends in .pack, or the word look"));
-    }
+    let task = match first.as_str() {
+        "look" => Task::Look,
+        "check" => Task::Check,
+        pack if pack.ends_with(".pack") => Task::Make,
+        _ => {
+            return Err(format!(
+                "{first} should be a file that ends in .pack, or the word look, or the word check"
+            ));
+        }
+    };
     let blender = find()?;
     // Enough for whatever nobody holds right before their eyes.
     let mut import = vec![first.clone(), "pixels=700".to_owned()];
@@ -46,16 +67,16 @@ pub fn make(words: &[String]) -> Result<(), String> {
             import.push(word.clone());
             continue;
         }
-        for made in run(&blender, Path::new(word), look)? {
+        for made in run(&blender, Path::new(word), task)? {
             let name = made.file_stem().and_then(|name| name.to_str()).unwrap_or("model").to_owned();
-            if look {
+            if task == Task::Look {
                 println!("{}", made.display());
-            } else {
+            } else if task == Task::Make {
                 import.push(format!("{name}={}", made.display()));
             }
         }
     }
-    if look { Ok(()) } else { das_import::import(&import) }
+    if task == Task::Make { das_import::import(&import) } else { Ok(()) }
 }
 
 /// Where Blender is.
@@ -70,10 +91,16 @@ fn find() -> Result<PathBuf, String> {
 }
 
 /// Makes what one script or file describes, and gives the files that came out.
-fn run(blender: &Path, script: &Path, look: bool) -> Result<Vec<PathBuf>, String> {
+fn run(blender: &Path, script: &Path, task: Task) -> Result<Vec<PathBuf>, String> {
     let source = fs::read(script).map_err(|error| format!("{}: {error}", script.display()))?;
     let mut hash = DefaultHasher::new();
-    (LIBRARY, &source, look).hash(&mut hash);
+    (LIBRARY, &source, task == Task::Look).hash(&mut hash);
+    let text = String::from_utf8_lossy(&source);
+    let named = |(name, _): &&(&str, &str)| text.contains(name.trim_end_matches(".py"));
+    MORE.iter().filter(named).for_each(|more| more.hash(&mut hash));
+    if task == Task::Check {
+        CHECK.hash(&mut hash);
+    }
     // Scripts may use others beside them.
     let mut beside: Vec<PathBuf> = script
         .parent()
@@ -91,7 +118,11 @@ fn run(blender: &Path, script: &Path, look: bool) -> Result<Vec<PathBuf>, String
         fs::read(other).unwrap_or_default().hash(&mut hash);
     }
     let folder = PathBuf::from("target/art").join(format!("{:016x}", hash.finish()));
-    let end = if look { "png" } else { "glb" };
+    let end = match task {
+        Task::Look => "png",
+        Task::Make => "glb",
+        Task::Check => "txt",
+    };
     let found = || -> Vec<PathBuf> {
         let mut all: Vec<PathBuf> =
             fs::read_dir(&folder).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
@@ -100,22 +131,29 @@ fn run(blender: &Path, script: &Path, look: bool) -> Result<Vec<PathBuf>, String
         all
     };
     if folder.join("done").is_file() && !found().is_empty() {
-        println!("{}: as before", script.display());
+        if task == Task::Check {
+            found().iter().for_each(|said| print!("{}", fs::read_to_string(said).unwrap_or_default()));
+        } else {
+            println!("{}: as before", script.display());
+        }
         return Ok(found());
     }
     let wrong = |error: std::io::Error| format!("{}: {error}", folder.display());
     let _ = fs::remove_dir_all(&folder);
     let library = folder.join("library");
     fs::create_dir_all(&library).map_err(wrong)?;
-    for (name, text) in LIBRARY {
+    for (name, text) in LIBRARY.into_iter().chain(MORE).chain([("check.py", CHECK)]) {
         fs::write(library.join(name), text).map_err(wrong)?;
     }
     let mut program = Command::new(blender);
-    program.args(["--background", "--factory-startup", "--python-exit-code", "3", "--python"]);
-    program.arg(library.join("run.py")).arg("--").arg(script);
+    program.args(["--background", "--factory-startup", "--python-exit-code", "3"]);
+    if task == Task::Check {
+        program.arg("--python").arg(library.join("check.py"));
+    }
+    program.arg("--python").arg(library.join("run.py")).arg("--").arg(script);
     program
         .env("DAS_ART_OUT", fs::canonicalize(&folder).map_err(wrong)?)
-        .env("DAS_ART_QUICK", if look { "1" } else { "0" });
+        .env("DAS_ART_QUICK", if task == Task::Look { "1" } else { "0" });
     let output = program.output().map_err(|error| format!("{}: {error}", blender.display()))?;
     let text =
         String::from_utf8_lossy(&output.stdout).into_owned() + &String::from_utf8_lossy(&output.stderr);

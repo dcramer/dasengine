@@ -94,7 +94,7 @@ with asset("halo", triangles=26000):
                 box((long, 0.050, 0.008), at=at + line, turn=tilt, round=0.003, stuff=SKY if k else WARM)
             if not low:
                 ring(0.15, 0.012, at=at + turned((0.52, -0.12, -0.080), tilt), turn=(90 - 16, a, 0), flat=0.4, sides=32, stuff=SKY)
-            limb((0, 1.75, 0), at + Vector((0, 0.42, 0)), 0.030, sides=12, stuff=WORN)
+            limb((0, 1.75, 0), at + Vector((0, 0.30, 0)), 0.030, sides=12, stuff=WORN)
     with skin("hub"):
         lathe([(0, 1.40), (0.26, 1.40), (0.34, 1.50), (0.34, 2.05), (0.22, 2.18), (0.10, 2.20), (0.10, 2.9), (0, 2.9)], sides=40, round=0.02, stuff=CREAM)
         for i in range(6):
@@ -134,7 +134,7 @@ with asset("forum-seat", triangles=24000):
         pipe([(x, 0.02, -0.66), (x, 0.42, -0.70), (x, 0.42, -0.20)], 0.022, bend=0.06, sides=14, stuff=WORN)
         box((0.10, 0.02, 0.16), at=(x, 0.012, -0.66), round=0.005, stuff=WORN)
     box((4.1, 0.02, 0.03), at=(0, 0.055, -0.18), round=0.005, stuff=WARM)
-    bag((1.25, 0.60, -0.46), 0.52, 0.12, PAD, turn=14, seed=6)
+    bag((1.25, 0.572, -0.46), 0.52, 0.12, PAD, turn=14, seed=6)
     tube(0.040, 0.13, at=(-1.30, 0.545, -0.52), sides=28, round=0.010, stuff=CLEAN)
     with skin("plants"):
         rng, share = random.Random(12), {}
@@ -212,7 +212,7 @@ with asset("lab-bench", triangles=30000):
         for y in (0.24, 0.50, 0.74):
             recess(body, (0, 0, -1), (x, y, -0.35), 0.86, 0.20, deep=0.012, stuff=CLEAN)
             pipe([(x - 0.16, y + 0.03, -0.35), (x - 0.16, y + 0.03, -0.39), (x + 0.16, y + 0.03, -0.39), (x + 0.16, y + 0.03, -0.35)], 0.007, bend=0.015, sides=8, stuff=STEEL)
-    box((3.5, 0.50, 0.03), at=(0, 1.24, 0.40), round=0.008, stuff=DARK)
+    box((3.5, 0.58, 0.03), at=(0, 1.22, 0.40), round=0.008, stuff=DARK)
     box((3.4, 0.03, 0.26), at=(0, 1.50, 0.30), round=0.006, stuff=STEEL)
     box((3.3, 0.022, 0.05), at=(0, 1.478, 0.22), round=0.005, stuff=SKY)
     with skin("tools"):
@@ -222,7 +222,8 @@ with asset("lab-bench", triangles=30000):
         pipe([(-1.2, 1.0, 0.05), (-1.2, 1.34, 0.07), (-1.2, 1.38, -0.05)], 0.028, bend=0.06, sides=16, stuff=CLEAN)
         tube(0.032, 0.20, at=(-1.2, 1.24, -0.07), sides=24, round=0.006, stuff=DARK)
         tube(0.022, 0.16, at=(-1.2, 1.43, -0.11), turn=(-38, 0, 0), sides=20, round=0.005, stuff=DARK)
-        box((0.14, 0.012, 0.14), at=(-1.2, 1.10, -0.07), round=0.003, stuff=STEEL)
+        box((0.14, 0.012, 0.18), at=(-1.2, 1.10, -0.05), round=0.003, stuff=STEEL)
+        box((0.05, 0.10, 0.05), at=(-1.2, 1.05, 0.02), round=0.008, stuff=DARK)
         # Two screens, one fallen on its face.
         for x, turn in ((0.05, (-6, 8, 0)), (0.72, (-64, -20, 6))):
             y = 1.23 if turn[0] > -30 else 1.02
@@ -245,12 +246,13 @@ with asset("lab-bench", triangles=30000):
             if i % 2 == 0:
                 lathe([(0, 0.965), (wide * 1.07, 0.968), (wide * 1.07, 0.975 + high * 0.22), (0, 0.98 + high * 0.22)], at=(x, 0, z), sides=20, round=0.001, stuff=POD if i % 4 else AMBER)
         for i in range(14):
-            box((rng.uniform(0.03, 0.10), rng.uniform(0.12, 0.24), 0.18), at=(-1.55 + i * 0.105, 1.60, 0.30), turn=(0, 0, rng.uniform(-4, 4)), round=0.004, stuff=rng.choice((PAD, CLEAN, DARK, BRASS)))
+            high = rng.uniform(0.12, 0.24)
+            box((rng.uniform(0.03, 0.10), high, 0.18), at=(-1.55 + i * 0.105, 1.513 + high / 2, 0.30), turn=(0, 0, rng.uniform(-4, 4)), round=0.004, stuff=rng.choice((PAD, CLEAN, DARK, BRASS)))
         for i in range(7):
             box((0.21, 0.002, 0.29), at=(rng.uniform(0.2, 1.1), 0.963 + i * 0.002, rng.uniform(-0.28, 0.05)), turn=(0, rng.uniform(-50, 50), 0), round=0.0005, stuff=CREAM)
         limb((0.98, 1.50, 0.30), (1.10, 1.86, 0.10), 0.012, sides=10, stuff=WORN)
         lathe([(0, 0.04), (0.05, 0.04), (0.11, -0.05), (0.10, -0.05), (0.045, 0.03), (0, 0.03)], at=(1.12, 1.86, 0.06), turn=(24, 0, 10), sides=24, round=0.003, stuff=DARK)
-        ball((0.06, 0.05, 0.06), at=(1.115, 1.835, 0.045), sides=14, stuff=WARM)
+        ball((0.07, 0.08, 0.07), at=(1.118, 1.850, 0.052), sides=14, stuff=WARM)
 
 wear_size(1.2)
 with asset("cell", triangles=34000):
@@ -271,6 +273,7 @@ with asset("cell", triangles=34000):
         box((1.9, 0.03, 0.05), at=(0, 2.385, z), round=0.006, stuff=POD)
     board = box((0.9, 0.17, 0.03), at=(0, 2.60, -1.16), round=0.010, stuff=DARK)
     words("DO NOT OPEN", at=(0, 2.60, -1.177), facing=(0, 0, -1), on=board, high=0.085, color=(0.95, 0.30, 0.10))
+    box((0.34, 0.20, 0.16), at=(0.62, 0.46, -1.13), round=0.02, stuff=DARK)
     desk = box((0.50, 0.30, 0.10), at=(0.62, 0.62, -1.20), turn=(-24, 0, 0), round=0.015, stuff=DARK)
     box((0.42, 0.20, 0.012), at=(0.62, 0.635, -1.255), turn=(-24, 0, 0), round=0.004, stuff=AMBER)
     with skin("glass"):
@@ -295,4 +298,4 @@ with asset("cell", triangles=34000):
         rough_up(merge(lumps, soft=0.016, voxel=0.016, stuff=FLESH), 0.026, 0.11, seed=9)
         for k in range(9):
             a = rng.uniform(0, math.tau)
-            ball((0.09, 0.11, 0.09), at=(0.62 * math.sin(a), 0.68, 0.1 + 0.6 * math.cos(a)), sides=16, stuff=AMBER)
+            ball((0.10, 0.15, 0.10), at=(0.58 * math.sin(a), 0.625, 0.1 + 0.54 * math.cos(a)), sides=16, stuff=AMBER)

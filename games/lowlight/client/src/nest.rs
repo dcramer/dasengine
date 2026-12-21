@@ -5,7 +5,7 @@ use das_client::Models;
 use das_entity::{Entity, World};
 use das_math::{Quat, Random, Vec3};
 use das_place::Spot;
-use das_render::{Copied, Copies, Pack, Scene};
+use das_render::{Copied, Copies, Pack, Scene, named};
 use lowlight_shared::{BROOD, Building, Match, kinds, map, side_of};
 use std::{collections::BTreeMap, f32::consts::FRAC_PI_2, sync::Arc};
 
@@ -186,7 +186,7 @@ impl Nest {
         }
         for (index, (middle, reach, list)) in self.lists.iter().enumerate() {
             scene.copies.push(Copies {
-                id: 1 << 58 | index as u64,
+                id: named("nest", index as u64),
                 at: *middle - eye.at.narrow(),
                 turn: Quat::NONE,
                 reach: *reach,

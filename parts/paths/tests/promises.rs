@@ -188,6 +188,28 @@ fn bots_arrive_where_they_are_sent() {
     }
 }
 
+/// Those that cling took every wall they brushed, and hung under the ceiling above a door they should have gone through.
+#[test]
+fn a_climber_stays_on_the_floor_where_the_way_is_level() {
+    let mut house = House::two_rooms();
+    let legs = Legs { height: 0.8, radius: 0.4, eyes: 0.5, clings: true, ..Legs::default() };
+    let spot = Spot { at: DVec3::new(-10.0, 0.1, 5.0), place: house.room, ..Spot::default() };
+    let who = house.world.spawn((spot, Walker::default(), legs));
+    let mut highest = 0.0f64;
+    for _ in 0..1500 {
+        house.world.tick += 1;
+        house.world.refresh_all();
+        go(&mut house.world, who, DVec3::new(-10.0, 0.0, -5.0), 0.8);
+        plan(&mut house.world);
+        if let Some(wish) = follow(&mut house.world, who, TICK) {
+            assert!(!wish.climb, "it wants up a wall at {:?}", house.world.get::<Spot>(who).unwrap().at);
+            walk(&mut house.world, who, &wish, TICK);
+        }
+        highest = highest.max(house.world.get::<Spot>(who).unwrap().at.y);
+    }
+    assert!(house.world.get::<Goal>(who).unwrap().reached && highest < 0.8, "{highest}");
+}
+
 #[test]
 fn near_enough_counts_and_no_way_goes_as_close_as_it_can() {
     let mut house = House::two_rooms();

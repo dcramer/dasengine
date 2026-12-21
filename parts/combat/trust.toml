@@ -9,7 +9,7 @@ latest = "all of 28 test shots, 0 to 14 ticks late. 500 shooters: 0.6 ms a tick,
 
 [promises]
 repeatable = ["a_fight_is_the_same_every_time"]
-correct = ["a_shot_hits_what_the_shooter_saw", "walls_stop_shots", "weapons_keep_their_pace_and_run_dry", "changing_weapons_is_no_way_around_the_wait", "explosions_reach_around_nothing", "projectiles_fly_and_hit", "armour_takes_its_part", "friends_are_not_hurt", "whoever_aims_hits_more"]
+correct = ["a_shot_hits_what_the_shooter_saw", "walls_stop_shots", "a_leap_goes_along_the_ground_and_hurts_whom_it_meets_once", "weapons_keep_their_pace_and_run_dry", "changing_weapons_is_no_way_around_the_wait", "explosions_reach_around_nothing", "projectiles_fly_and_hit", "armour_takes_its_part", "friends_are_not_hurt", "whoever_aims_hits_more"]
 survives_bad_input = ["nobody_can_shoot_further_into_the_past"]
 explains_itself = []
 budget = ["budget_500_shooters"]

@@ -63,15 +63,16 @@ component! {
         /// Keeps still where it is, and strikes when somebody is near.
         hides: bool = false,
         spare_b: u8 = 0,
-        spare_c: u32 = 0,
-        /// Where it strolls to while it has nothing to do but be there.
+        /// When it goes on to the next end of its beat.
+        stroll_at: u32 = 0,
+        /// The end of its beat that it goes to while it has nothing to do but be there.
         stroll: DVec3 = DVec3::ZERO,
     }
 }
 
-/// Ticks after which somebody who waits strolls on, and how far they go from where they should be.
-const STROLL_EVERY: u32 = 60 * 5;
-const STROLL: f32 = 5.5;
+/// How far somebody who has a place to be goes from it, to a free spot, and at most, to a door.
+const STROLL: f32 = 9.0;
+const BEAT: f64 = 17.0;
 
 /// What something is called in the reasons for `cargo das look why`.
 fn called(world: &World, who: Entity) -> String {
@@ -327,16 +328,17 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
         bot.errand = errand(world, who, side, random);
         bot.errand_until = tick + 60 * (15 + random.below(20));
     }
-    // Nobody stands still for long. Everybody goes on at another moment, and some stay a little.
-    let turn = !bot.hides && (tick + who.to_bits() as u32 * 97) % STROLL_EVERY < THINKS;
-    if turn || bot.stroll.distance(bot.errand) > f64::from(STROLL) + 4.0 {
-        let angle = random.between(0.0, std::f32::consts::TAU);
-        let out = Vec3::new(das_math::cos(angle), 0.0, das_math::sin(angle)) * random.between(1.5, STROLL);
-        let to = bot.errand + out.wide();
-        let way = (DVec3::new(to.x, eye.at.y, to.z) - eye.at).narrow();
-        let free =
-            way.length() < 12.0 && space.is_clear(world, &eye, way, What::layers(layer::SOLID), &[who]);
-        bot.stroll = if free && random.chance(0.8) { to } else { spot.at };
+    // Whoever has a place to be goes to and fro in it: to the doors, to look out, and between them. They stop for a moment at
+    // each end.
+    let there = near(bot.stroll, spot.at) < 1.6;
+    let astray = near(bot.stroll, bot.errand) > BEAT;
+    if astray || there && bot.stroll_at > tick + 60 * 4 {
+        bot.stroll_at = tick + random.below(150);
+    }
+    if astray || bot.stroll_at <= tick {
+        bot.stroll = beat(world, space, who, &eye, bot.errand, random);
+        // Until it is there, or until it has tried for long enough.
+        bot.stroll_at = tick + 60 * 12;
     }
     // Better bodies and guns, as soon as it can pay.
     let order = spend(world, who, side, bot.foe == Entity::NONE, random);
@@ -344,14 +346,29 @@ fn think(world: &World, space: &Space, news: &News, who: Entity) -> Option<(Bot,
     Some((bot, order))
 }
 
-/// At a walk, and turned to where it goes.
-fn stroll(spot: &Spot, to: DVec3) -> Wish {
-    let way = spot.turn.inverse().turn((to - spot.at).narrow());
-    let way = Vec3::new(way.x, 0.0, way.z);
-    let Some(ahead) = way.direction().filter(|_| way.length() > 0.7) else { return Wish::default() };
-    let left = das_math::atan2(-ahead.x, -ahead.z);
-    let push = if left.abs() < 0.6 { 0.5 } else { 0.0 };
-    Wish { ahead: push, look_left: left.clamp(-0.05, 0.05), ..Wish::default() }
+/// The next end of a beat around a place: a door to look out of, or a free spot.
+fn beat(world: &World, space: &Space, who: Entity, eye: &Spot, around: DVec3, random: &mut Random) -> DVec3 {
+    let doors = map::doorways().iter().map(|door| door.at.wide());
+    let doors: Vec<DVec3> = doors.filter(|at| (4.0..BEAT - 2.0).contains(&near(*at, around))).collect();
+    if random.chance(0.45)
+        && let Some(door) = doors.get(random.below(doors.len().max(1) as u32) as usize)
+    {
+        // Two steps on this side of it, and not in everybody's way.
+        let back = (around - *door).narrow().direction_or(Vec3::X);
+        let aside = Vec3::new(-back.z, 0.0, back.x) * random.between(-1.2, 1.2);
+        return *door + (back * 2.0 + aside).wide();
+    }
+    // The first free way of a few.
+    for _ in 0..4 {
+        let angle = random.between(0.0, std::f32::consts::TAU);
+        let out = Vec3::new(das_math::cos(angle), 0.0, das_math::sin(angle)) * random.between(3.0, STROLL);
+        let to = around + out.wide();
+        let way = (DVec3::new(to.x, eye.at.y, to.z) - eye.at).narrow();
+        if way.length() < 20.0 && space.is_clear(world, eye, way, What::layers(layer::SOLID), &[who]) {
+            return to;
+        }
+    }
+    around
 }
 
 /// Whether nothing solid is between a pair of eyes and a point of something else.
@@ -577,7 +594,7 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
         }
         // Skitters and brutes leap at what is a little further off.
         let leaps = side == BROOD && matches!(arms.weapon_1, kinds::LEAP | kinds::CHARGE);
-        if leaps && aligned && (3.5..9.0).contains(&far) && arms.energy > 60.0 && !arms.held && !retreats {
+        if leaps && aligned && (3.5..9.5).contains(&far) && arms.energy > 60.0 && !arms.held && !retreats {
             input.buttons |= button::SECOND;
         } else if leaps && arms.slot != 0 {
             input.choose = 1;
@@ -626,8 +643,25 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
             };
             why.to_owned()
         });
-        go(world, who, home.unwrap_or(bot.errand), if home.is_some() { 3.5 } else { 4.0 });
-        let on_its_way = follow(world, who, seconds);
+        // Once it is where it should be it goes on its beat, slower than on the way.
+        let on_beat = home.is_none() && !bot.hides && near(bot.errand, spot.at) < BEAT;
+        let to = if on_beat { bot.stroll } else { home.unwrap_or(bot.errand) };
+        go(
+            world,
+            who,
+            to,
+            if on_beat {
+                1.2
+            } else if home.is_some() {
+                3.5
+            } else {
+                4.0
+            },
+        );
+        let on_its_way = follow(world, who, seconds).map(|wish| {
+            let slow = if on_beat { 0.62 } else { 1.0 };
+            Wish { ahead: wish.ahead * slow, right: wish.right * slow, run: wish.run && !on_beat, ..wish }
+        });
         // Together or not at all. Whoever waits looks around.
         let on_its_way = if bot.waits && home.is_none() {
             let look = das_math::sin((world.tick % 240) as f32 / 240.0 * std::f32::consts::TAU);
@@ -635,9 +669,10 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
         } else {
             on_its_way
         };
-        let there = home.is_none() && bot.errand.distance(spot.at) < f64::from(STROLL) + 4.0;
-        let there = there && !bot.hides;
-        wish = on_its_way.unwrap_or_else(|| if there { stroll(&spot, bot.stroll) } else { Wish::default() });
+        // At the end of a beat it looks around, at its own pace.
+        let look = das_math::sin(world.tick as f32 * 0.021 + who.to_bits() as f32 % 7.0) * 0.022;
+        let around = if on_beat { Wish { look_left: look, ..Wish::default() } } else { Wish::default() };
+        wish = on_its_way.unwrap_or(around);
         // Someone who was shot from behind turns round.
         let since = world.tick.saturating_sub(bot.hurt_at);
         if let Some(at) = middle(world, bot.hurt_by).filter(|_| bot.hurt_at > 0 && since < 60) {
@@ -649,7 +684,9 @@ fn decide(world: &mut World, space: &Space, who: Entity, seconds: f32) -> Input 
     (input.right, input.ahead) = (wish.right.clamp(-1.0, 1.0), wish.ahead.clamp(-1.0, 1.0));
     (input.look_left, input.look_up) = (wish.look_left, wish.look_up);
     input.buttons |= u32::from(bot.lamp) * button::LAMP;
-    input.buttons |= u32::from(wish.jump) * button::JUMP + u32::from(wish.run) * button::RUN;
+    // What clings climbs with the button that others run with.
+    let run = if legs.clings { wish.climb } else { wish.run };
+    input.buttons |= u32::from(wish.jump) * button::JUMP + u32::from(run) * button::RUN;
     input
 }
 

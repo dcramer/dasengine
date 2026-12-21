@@ -587,7 +587,8 @@ pub fn tasks(world: &World) -> BTreeMap<Entity, Task> {
                 wells.truncate(if side == BROOD { 7 } else { 3 });
             }
             let at = wells.get(random.below(wells.len().max(1) as u32) as usize);
-            let hides = side == BROOD && random.chance(0.6);
+            // Nobody comes by in the first moments, so they look around and do not hide.
+            let hides = side == BROOD && world.tick > game.since + CALM * 2 && random.chance(0.5);
             give(
                 who,
                 at.map(|to| Task { to: *to, why: "goes its own way, to look at a well", hides, squad: 0 }),

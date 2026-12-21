@@ -240,6 +240,8 @@ with asset("supply", triangles=26000):
         hose([(-0.775, 0.55, z - 0.02), (-0.775, 0.592, z), (-0.775, 0.592, z + 0.07), (-0.775, 0.55, z + 0.095)], 0.011, stuff=OLIVE_PAINT)
     for y in (0.21, 0.45):
         box((0.014, 0.040, 0.80), at=(-0.835, y, 0), round=0.005, stuff=WORN)
+        for z in SIDES:
+            box((0.15, 0.040, 0.014), at=(-0.765, y, z * 0.394), round=0.005, stuff=WORN)
     strip((0, 1.565, -0.445), 0.90)
     words("SUPPLY", at=(-0.02, 0.33, -0.449), facing=(0, 0, -1), on=kick, high=0.12)
     with skin("inside"):

@@ -765,6 +765,123 @@ mod tests {
         println!("{} boxes: {each:.3} ms, {work:.0} m² to look at", list.len());
     }
 
+    /// How many boxes and triangles a ray has to look at in a shape: on average, and for the worst of a hundred.
+    fn work_of(shape: &Shape) -> ([f32; 2], f32) {
+        let mut seed = 11;
+        let mut dice = || {
+            seed = das_math::mixed(seed, 3);
+            (seed >> 40) as f32 / (1_u64 << 24) as f32
+        };
+        let at = |i: usize| Vec3::new(shape.rows[i][0], shape.rows[i][1], shape.rows[i][2]);
+        let last = |i: usize| shape.rows[i][3].to_bits() as usize;
+        let mut all: Vec<[f32; 2]> = Vec::new();
+        for Part { node, bounds: (low, high), .. } in &shape.parts {
+            let wide = *high - *low;
+            for _ in 0..400 {
+                let mut inside = || *low + Vec3::new(dice() * wide.x, dice() * wide.y, dice() * wide.z);
+                let (from, to) = (inside(), inside());
+                let way = (to - from).direction_or(Vec3::X);
+                let from = from - way * wide.length();
+                let over = way.to_array().map(|v| 1.0 / if v.abs() < 1e-9 { 1e-9 } else { v });
+                let enters = |i: usize, most: f32| {
+                    let (a, b, from) = (at(i).to_array(), at(i + 1).to_array(), from.to_array());
+                    let (mut first, mut end) = (0.0_f32, most);
+                    for axis in 0..3 {
+                        let (p, q) =
+                            ((a[axis] - from[axis]) * over[axis], (b[axis] - from[axis]) * over[axis]);
+                        (first, end) = (first.max(p.min(q)), end.min(p.max(q)));
+                    }
+                    (first <= end).then_some(first)
+                };
+                let (mut stack, mut best) = (vec![*node], f32::MAX);
+                let mut work = [0.0, 0.0];
+                while let Some(node) = stack.pop() {
+                    work[0] += 1.0;
+                    let mut next = Vec::new();
+                    for side in [node, node + 2] {
+                        let Some(far) = enters(side, best) else { continue };
+                        if last(side + 1) == 0 {
+                            next.push((far, shape.parts[0].node + last(side) * 4));
+                            continue;
+                        }
+                        for i in 0..last(side + 1) {
+                            work[1] += 1.0;
+                            let row = shape.triangles + (last(side) + i) * 5;
+                            let (a, b, c) = (at(row), at(row + 1), at(row + 2));
+                            let (ab, ac) = (b - a, c - a);
+                            let p = way.cross(ac);
+                            let size = ab.dot(p);
+                            if size.abs() < 1e-14 {
+                                continue;
+                            }
+                            let t = from - a;
+                            let q = t.cross(ab);
+                            let (u, v, far) = (t.dot(p) / size, way.dot(q) / size, ac.dot(q) / size);
+                            if u >= 0.0 && v >= 0.0 && u + v <= 1.0 && far > 0.0 && far < best {
+                                best = far;
+                            }
+                        }
+                    }
+                    next.sort_by(|a, b| b.0.total_cmp(&a.0));
+                    stack.extend(next.into_iter().map(|(_, node)| node));
+                }
+                all.push(work);
+            }
+        }
+        all.sort_by(|a, b| (a[0] + a[1]).total_cmp(&(b[0] + b[1])));
+        let mean = [0, 1].map(|i| all.iter().map(|work| work[i]).sum::<f32>() / all.len().max(1) as f32);
+        (mean, all.get(all.len() * 99 / 100).map_or(0.0, |work| work[0] + work[1]))
+    }
+
+    /// Which models are slow in mirrors. `DAS_PACKS=a.pack,b.pack cargo test -p das_render slow_in_mirrors -- --ignored --nocapture`
+    #[test]
+    #[ignore = "a measurement"]
+    fn which_models_are_slow_in_mirrors() {
+        struct Gathers(Vec<Packed>, u8);
+        impl crate::Card for Gathers {
+            fn add_skin(&mut self, _: bool) -> Result<u8, String> {
+                self.1 += 1;
+                Ok(self.1)
+            }
+            fn fill_skin(&mut self, _: (u8, bool), _: usize, _: &das_asset::Size) {}
+            fn add_packed(&mut self, mesh: &Packed) -> MeshId {
+                self.0.push(mesh.clone());
+                MeshId::made(self.0.len() as u32)
+            }
+        }
+        let files = std::env::var("DAS_PACKS").unwrap_or_default();
+        let mut all = Vec::new();
+        for file in files.split(',').filter(|file| !file.is_empty()) {
+            let pack = crate::Pack::default();
+            if let Err(problem) = pack.more(&std::fs::read(file).unwrap()) {
+                println!("{file}: {problem}");
+                continue;
+            }
+            pack.ask_all();
+            let mut card = Gathers(Vec::new(), 100);
+            while pack.take_one(&mut card).unwrap() {}
+            for name in pack.names() {
+                for level in 0..pack.outline(&name).unwrap().errors.len() {
+                    let far = [0.0, 30.0, 300.0][level.min(2)];
+                    let Some(id) = pack.mesh(&name, far) else { continue };
+                    let Some(mesh) = (0..card.0.len()).find(|i| MeshId::made(*i as u32 + 1) == id) else {
+                        continue;
+                    };
+                    let shape = Shape::of(&card.0[mesh]);
+                    if !shape.rows.is_empty() {
+                        all.push((work_of(&shape), shape.count(), shape.parts.len(), name.clone(), level));
+                    }
+                }
+            }
+        }
+        all.sort_by(|a, b| b.0.0[0].total_cmp(&a.0.0[0]));
+        for ((mean, worst), count, parts, name, level) in all.iter().take(40) {
+            println!(
+                "{name} {level}: {count} triangles, {parts} parts, {mean:.0?} boxes and triangles, worst {worst}"
+            );
+        }
+    }
+
     #[test]
     fn a_pose_and_its_way_back_cancel_out() {
         let there = pose(

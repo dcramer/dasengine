@@ -7,7 +7,7 @@ use das_entity::Entity;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_motion::Pose;
 use das_place::Spot;
-use das_render::{Body, Light, Scene};
+use das_render::{Body, Light, Scene, named};
 use lowlight_shared::*;
 
 /// When it is gone, in seconds after the last blow.
@@ -129,7 +129,7 @@ impl Ending {
             effects.steam(self.at + DVec3::Y * 0.4, last, 5.0);
             // A burnt stump is left.
             let stump = Body {
-                id: 1 << 57 | 3,
+                id: named("ending", 3),
                 at: away,
                 scale: Vec3::new(1.0, 0.20, 1.0),
                 tint: Vec3::new(0.10, 0.09, 0.085),
@@ -149,7 +149,7 @@ impl Ending {
         part.loaded.show(
             scene,
             Body {
-                id: 1 << 57 | 1,
+                id: named("ending", 1),
                 at: away + shift,
                 scale: Vec3::new(swells, swells, swells),
                 tint: Vec3::new(1.0, 1.0, 1.0) * (1.0 - 0.45 * part_done),
@@ -159,7 +159,7 @@ impl Ending {
             Pose::rest(&part.rig).bones(&part.rig),
         );
         scene.lights.push(Light {
-            id: 1 << 57 | 2,
+            id: named("ending", 2),
             at: away + Vec3::Y * 2.4,
             color: burst,
             strength: 10.0 * glow,

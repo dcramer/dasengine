@@ -1,6 +1,7 @@
-use crate::{Died, Fired, Health, Hurt, Impact, Past, Projectile, Side, Weapon, weapon};
+use crate::{Died, Fired, Health, Hurt, Impact, Past, Pounces, Projectile, Side, Weapon, weapon};
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Random, Vec3, cos, sin};
+use das_movement::Walker;
 use das_net::announce;
 use das_physics::{Collider, Form, Placed, Space, What, layer, sweep};
 use das_place::{Spot, gravity_at, seen_from};
@@ -9,6 +10,8 @@ use das_place::{Spot, gravity_at, seen_from};
 const KEPT: usize = 32;
 /// Nobody may shoot at a past further back than this many ticks: a quarter of a second at 60.
 const MOST_BACK: f64 = 15.0;
+/// Ticks after a leap in which it still hurts whoever is in its way.
+const POUNCES: u32 = 40;
 /// How far an impact can be noticed, in metres.
 const NOTICED: f32 = 70.0;
 
@@ -100,7 +103,8 @@ struct Strike {
 /// Decides what every shot of this tick hit, and moves projectiles. Only the server does this.
 pub fn resolve(world: &mut World, seconds: f32) {
     let shots = world.hear::<Shot>();
-    let targets = if shots.is_empty() && world.view::<&Projectile>().next().is_none() {
+    let nobody = world.view::<&Projectile>().next().is_none() && world.view::<&Pounces>().next().is_none();
+    let targets = if shots.is_empty() && nobody {
         return;
     } else {
         targets(world)
@@ -115,7 +119,11 @@ pub fn resolve(world: &mut World, seconds: f32) {
         #[cfg(fault = "shots_are_judged_now")]
         let seen = now;
         if weapon.damage == 0.0 {
-            continue; // Only moves its user, as a leap does.
+            continue; // Only moves its user.
+        }
+        if weapon.lunge > 0.0 {
+            world.insert(shot.who, Pounces { weapon: shot.weapon, until: world.tick + POUNCES });
+            continue;
         }
         for pellet in 0..weapon.pellets.clamp(1, 64) {
             let way = scattered(&shot, &weapon, pellet);
@@ -132,6 +140,37 @@ pub fn resolve(world: &mut World, seconds: f32) {
         }
     }
     fly(world, &space, &targets, seconds);
+    pounce(world, &space, &targets, seconds);
+}
+
+/// Whoever leaps at somebody hurts them, once, when they get there.
+fn pounce(world: &mut World, space: &Space, targets: &[Target], seconds: f32) {
+    let all: Vec<_> = world
+        .view::<(&Pounces, &Spot, &Walker, &Collider)>()
+        .map(|(who, (it, spot, walker, body))| (who, *it, *spot, walker.velocity, *body))
+        .collect();
+    for (who, it, spot, velocity, body) in all {
+        let weapon = weapon(world, it.weapon).filter(|weapon| velocity.length() > weapon.lunge * 0.4);
+        let Some(weapon) = weapon.filter(|_| world.tick < it.until) else {
+            world.remove::<Pounces>(who);
+            continue;
+        };
+        let middle = Spot { at: spot.at + spot.turn.turn(body.middle).wide(), ..spot };
+        let shot = Shot { who, eye: middle, weapon: it.weapon, uses: 0, seen: 0.0, aimed: false };
+        let reach = body.size.x.max(body.size.z) * 0.5 + 0.4;
+        let way = velocity * seconds + velocity.direction_or(Vec3::Z) * reach;
+        let side = side_of(world, who);
+        let hit = strike(world, space, targets, &shot, &weapon, way, (side, f64::from(world.tick)));
+        let Some(hit) =
+            hit.filter(|hit| hit.who.is_some_and(|other| concerns(&weapon, side, side_of(world, other))))
+        else {
+            continue;
+        };
+        let at = middle.at + (way * hit.part).wide();
+        #[cfg(not(fault = "a_leap_hurts_again_and_again"))]
+        world.remove::<Pounces>(who);
+        land(world, space, targets, &weapon, (who, side), Spot { at, ..middle }, hit, 0.0);
+    }
 }
 
 /// The same on server and browser, so the browser shows bullets where they really went.

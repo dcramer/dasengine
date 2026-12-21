@@ -66,7 +66,8 @@ component! {
         falls: f32 = 0.0,
         /// It explodes, and hurts everything this near, in metres.
         burst: f32 = 0.0,
-        /// Metres a second. Throws the user where they look, as a leap does.
+        /// Metres a second. Throws the user where they look, as a leap does. `damage` is then for the first one they fly into,
+        /// and `width` how close that is.
         lunge: f32 = 0.0,
         /// Keeps going while the trigger is held.
         automatic: bool = true,
@@ -136,6 +137,12 @@ component! {
         flown: f32 = 0.0,
     }
 
+    /// Flies at somebody after a weapon with `lunge`. Never sent.
+    pub struct Pounces {
+        weapon: u32 = 0,
+        until: u32 = 0,
+    }
+
     /// Where a body was a moment ago, so that shots can be judged as they were seen. A list, one for each of the
     /// last ticks. Never sent.
     pub struct Past {
@@ -201,6 +208,7 @@ pub fn register(world: &mut World) {
     world.register::<Arms>();
     world.register::<Aim>();
     world.register::<Projectile>();
+    world.register::<Pounces>();
     world.register::<Fired>();
     world.register::<Impact>();
     world.register_list::<Past>();

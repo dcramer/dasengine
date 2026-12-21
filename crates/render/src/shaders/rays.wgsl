@@ -53,32 +53,25 @@ fn hit_shape(nodes: u32, triangles: u32, from_: vec3f, way: vec3f, thing: u32, b
     var deep = 0u;
     var node = nodes;
     for (var i = 0; i < 160; i++) {
-        let a_low = rays[node];
-        let a_high = rays[node + 1u];
-        let b_low = rays[node + 2u];
-        let b_high = rays[node + 3u];
-        var a = into_box(bitcast<vec3f>(a_low.xyz), bitcast<vec3f>(a_high.xyz), from_, over, (*best).far);
-        var b = into_box(bitcast<vec3f>(b_low.xyz), bitcast<vec3f>(b_high.xyz), from_, over, (*best).far);
-        let a_holds = a_high.w;
-        let b_holds = b_high.w;
-        if (a < 1e29 && a_holds > 0u) {
-            hit_triangles(triangles + a_low.w * 5u, a_holds, from_, way, thing, best);
-            a = 1e30;
+        var near = vec2f(1e30);
+        var next = vec2u(0u);
+        for (var side = 0u; side < 2u; side++) {
+            let low = rays[node + side * 2u];
+            let high = rays[node + side * 2u + 1u];
+            let far = into_box(bitcast<vec3f>(low.xyz), bitcast<vec3f>(high.xyz), from_, over, (*best).far);
+            if (far > 1e29) { continue; }
+            if (high.w > 0u) {
+                hit_triangles(triangles + low.w * 5u, high.w, from_, way, thing, best);
+            } else {
+                near[side] = far;
+                next[side] = nodes + low.w * 4u;
+            }
         }
-        if (b < 1e29 && b_holds > 0u) {
-            hit_triangles(triangles + b_low.w * 5u, b_holds, from_, way, thing, best);
-            b = 1e30;
-        }
-        let a_node = nodes + a_low.w * 4u;
-        let b_node = nodes + b_low.w * 4u;
-        if (a < 1e29 && b < 1e29) {
-            // The nearer one first. It often hides the other.
-            if (deep < 20u) { stack[deep] = select(a_node, b_node, a <= b); deep++; }
-            node = select(b_node, a_node, a <= b);
-        } else if (a < 1e29) {
-            node = a_node;
-        } else if (b < 1e29) {
-            node = b_node;
+        // The nearer one first. It often hides the other.
+        let first = select(0u, 1u, near.y < near.x);
+        if (near[first] < 1e29) {
+            node = next[first];
+            if (near[1u - first] < 1e29 && deep < 20u) { stack[deep] = next[1u - first]; deep++; }
         } else {
             if (deep == 0u) { return; }
             deep--;
@@ -185,44 +178,52 @@ fn hit_thing(i: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
 const ROUGH_REACH = 12.0;
 fn is_rough_ray() -> bool { return ray_soft.x > 0.06; }
 
+// One loop and one list of what is still to do for both trees, and one place where things are looked at. A call for each
+// tree and each side reads better, but every call puts all of this code into the program once more, and that made mirrors
+// more than ten times as slow. After Aila and Laine, "Understanding the Efficiency of Ray Traversal on GPUs", 2009.
 fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
     var best = RayHit(select(row(0u).y, ROUGH_REACH, is_rough_ray()), 0xFFFFFFFFu, 0u, vec3f(0.0));
-    if (rays[0].x > 0u) { follow_tree(RAY_NODES, from_, way, &best); }
-    if (rays[0].z > 0u) { follow_tree(RAY_NODES + RAY_COPIES * 4u, from_ + row(1u).xyz, way, &best); }
-    return best;
-}
-
-fn follow_tree(root: u32, from_: vec3f, way: vec3f, best: ptr<function, RayHit>) {
+    let of_copies = RAY_NODES + RAY_COPIES * 4u;
+    let shift = row(1u).xyz;
     let over = one_over(way);
-    var stack: array<u32, 20>;
+    var stack: array<u32, 22>;
     var deep = 0u;
-    var node = root;
-    for (var i = 0; i < 200; i++) {
-        let a_low = rays[node];
-        let a_high = rays[node + 1u];
-        let b_low = rays[node + 2u];
-        let b_high = rays[node + 3u];
-        var a = into_box(bitcast<vec3f>(a_low.xyz), bitcast<vec3f>(a_high.xyz), from_, over, (*best).far);
-        var b = into_box(bitcast<vec3f>(b_low.xyz), bitcast<vec3f>(b_high.xyz), from_, over, (*best).far);
-        let a_is = a_low.w;
-        let b_is = b_low.w;
-        if (a < 1e29 && a_high.w > 0u) { hit_thing(a_is, from_, way, best); a = 1e30; }
-        if (b < 1e29 && b_high.w > 0u) { hit_thing(b_is, from_, way, best); b = 1e30; }
-        let a_node = RAY_NODES + a_is * 4u;
-        let b_node = RAY_NODES + b_is * 4u;
-        if (a < 1e29 && b < 1e29) {
-            if (deep < 20u) { stack[deep] = select(a_node, b_node, a <= b); deep++; }
-            node = select(b_node, a_node, a <= b);
-        } else if (a < 1e29) {
-            node = a_node;
-        } else if (b < 1e29) {
-            node = b_node;
+    var node = of_copies;
+    // The copies first: they are walls and trees, and hide the most.
+    if (rays[0].z == 0u) {
+        if (rays[0].x == 0u) { return best; }
+        node = RAY_NODES;
+    } else if (rays[0].x > 0u) {
+        stack[0] = RAY_NODES;
+        deep = 1u;
+    }
+    for (var i = 0; i < 400; i++) {
+        let start = select(from_, from_ + shift, node >= of_copies);
+        var near = vec2f(1e30);
+        var next = vec2u(0u);
+        for (var side = 0u; side < 2u; side++) {
+            let low = rays[node + side * 2u];
+            let high = rays[node + side * 2u + 1u];
+            let far = into_box(bitcast<vec3f>(low.xyz), bitcast<vec3f>(high.xyz), start, over, best.far);
+            if (far > 1e29) { continue; }
+            if (high.w > 0u) {
+                hit_thing(low.w, start, way, &best);
+            } else {
+                near[side] = far;
+                next[side] = RAY_NODES + low.w * 4u;
+            }
+        }
+        let first = select(0u, 1u, near.y < near.x);
+        if (near[first] < 1e29) {
+            node = next[first];
+            if (near[1u - first] < 1e29 && deep < 22u) { stack[deep] = next[1u - first]; deep++; }
         } else {
             if (deep == 0u) { break; }
             deep--;
             node = stack[deep];
         }
     }
+    return best;
 }
 
 fn unfolded(packed: u32) -> vec3f {

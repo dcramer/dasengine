@@ -160,18 +160,21 @@ impl Stopwatch {
                 && let Ok(mut times) = times.lock()
             {
                 let clock = |i: usize| data[i * 8..i * 8 + 8].try_into().map_or(0, u64::from_le_bytes);
-                let mut note = |name, start: u64, end: u64| {
+                let mut note = |name, sum: u64| {
                     let list: &mut Vec<f64> = times.entry(name).or_default();
-                    list.push(end.saturating_sub(start) as f64 * step);
+                    list.push(sum as f64 * step);
                     let extra = list.len().saturating_sub(300); // If nobody ever asks.
                     list.drain(..extra);
                 };
+                // Some steps come several times in one picture, and count together.
+                let mut sums: BTreeMap<&'static str, u64> = BTreeMap::new();
                 for (i, name) in names.iter().enumerate() {
-                    note(name, clock(i * 2), clock(i * 2 + 1));
+                    *sums.entry(name).or_default() += clock(i * 2 + 1).saturating_sub(clock(i * 2));
                 }
                 if !names.is_empty() {
-                    note("everything", clock(0), clock(names.len() * 2 - 1));
+                    sums.insert("everything", clock(names.len() * 2 - 1).saturating_sub(clock(0)));
                 }
+                sums.into_iter().for_each(|(name, sum)| note(name, sum));
             }
             answer.unmap();
             if let Ok(mut spare) = spare.lock() {

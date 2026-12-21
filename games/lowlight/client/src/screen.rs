@@ -407,7 +407,14 @@ impl LowlightView {
         let slots = arms.weapons().into_iter().enumerate().filter_map(|(slot, number)| {
             let arm = kinds::arm(number)?;
             let mark = if slot as u32 == arms.slot { "now" } else { "" };
-            Some([(slot + 1).to_string(), arm.name.to_owned(), mark.to_owned()])
+            // The brood has one ability on each button of the mouse, and nothing to choose.
+            let key = match (brood, slot) {
+                (true, 0) => "Left click".to_owned(),
+                (true, 1) => "Right click".to_owned(),
+                _ => (slot + 1).to_string(),
+            };
+            let mark = if brood && (slot != 1 || arms.energy >= arm.weapon.energy) { "" } else { mark };
+            Some([key, arm.name.to_owned(), mark.to_owned()])
         });
         page.list("slots", slots.collect::<Vec<_>>());
         // The gap in the middle grows with what the gun scatters.
@@ -687,7 +694,8 @@ impl LowlightView {
             let weld = world.get::<Weld>(door).copied().unwrap_or_default();
             let about = match (weld.shut, weld.done > 0.0) {
                 (true, _) if weld.old => "Welded shut long ago. The torch cuts it open".to_owned(),
-                (true, _) => format!("Welded shut for {:.0} s. The torch cuts it open", weld.left.max(0.0)),
+                (true, _) => "Welded shut until somebody breaks it. The torch cuts it open".to_owned(),
+                _ if weld.full => "Two doors are welded already. Cut one of them open first".to_owned(),
                 (_, true) => format!("Welding. {:.0}%", weld.done * 100.0),
                 _ => "Hold the torch to it to weld it shut".to_owned(),
             };
@@ -718,11 +726,17 @@ impl LowlightView {
             let part = format!("{:.2}", (health.now / health.most.max(1.0)).clamp(0.0, 1.0));
             if let Some(building) = world.get::<Building>(who) {
                 let about = match (building.done < 1.0, building.works) {
+                    (true, _) if building.kind == kinds::POWER && building.done <= 0.0 => {
+                        "No power for lights, doors and machines. Mend it with the torch".to_owned()
+                    }
                     (true, _) if side == WARDENS => {
                         format!("Build it with the torch. {:.0}%", building.done * 100.0)
                     }
                     (true, _) => format!("Growing. {:.0}%", building.done * 100.0),
                     (_, false) => "No power".to_owned(),
+                    _ if building.kind == kinds::POWER => {
+                        "Runs the lights, the doors and the machines of a room".to_owned()
+                    }
                     _ if building.level > 1 => format!("Level {}", building.level),
                     _ => String::new(),
                 };
@@ -730,6 +744,19 @@ impl LowlightView {
             }
             Some((name_of(world, me, who), String::new(), part))
         });
+        let dead = hit.filter(|_| found.is_none()).and_then(|who| {
+            let door = world.get::<das_doors::Leaf>(who)?.door;
+            let near = world.get::<Spot>(door)?.at.distance(eye.at) < 5.0;
+            let door = world.get::<das_doors::Door>(door)?;
+            let about = if side == WARDENS {
+                "No power. Push it open, or mend the power box of the room"
+            } else {
+                "No power. Push it open"
+            };
+            (near && !door.powered && !door.locked)
+                .then(|| ("Door".to_owned(), about.to_owned(), String::new()))
+        });
+        let found = found.or(dead);
         let secret = found.is_none().then(|| secret(world, side, eye, hit)).flatten();
         page.set("tell", if secret.is_some() { "Tell your side" } else { "" });
         let (name, about, part) = found

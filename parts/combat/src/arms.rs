@@ -104,7 +104,12 @@ fn fire(world: &mut World, who: Entity, arms: &Arms, seen: f64, lunge: f32) {
     {
         // Off the ground or the wall, and a little up, so that it does not scrape along.
         let away = if walker.surface == Vec3::ZERO { eye.turn.up() } else { walker.surface };
-        walker.velocity = eye.turn.forward() * lunge + away * (lunge * 0.2);
+        // Eyes are higher than what they look at, so most leaps would go into the floor and end there.
+        let way = eye.turn.forward();
+        let into = way.dot(away).min(0.0);
+        let along = walker.surface != Vec3::ZERO && !cfg!(fault = "leaps_go_into_the_floor");
+        let way = if along { (way - away * into).direction_or(way) } else { way };
+        walker.velocity = way * lunge + away * (lunge * 0.2);
         (walker.surface, walker.letting_go, walker.air_time) = (Vec3::ZERO, 0.25, 0.2);
     }
     let (weapon, uses, aimed) = (arms.in_hand(), arms.uses, arms.aims);

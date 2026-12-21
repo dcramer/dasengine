@@ -9,8 +9,20 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-20
 
+- `cargo das art check`: new. It finds parts of a model that hang in the air, sides that are flat and empty, and skins that will be soft. Run it over your own models.
+- `das_works`: new for scripts of models, with broken rock, gears, motors and the crust on a melt.
+- `das_render`: imported models have stains and dents of one to four centimetres where their own pictures are too soft for them. Nothing to do. Large models look sharper from close by.
+- `das_render::named`: new. It makes ids for what is no entity, from the name of a group and a number. Use it instead of `1 << 58 | index`: two groups with the same start made each other smear. `Renderer::shared_id` finds such ids, and the page writes a warning to the console.
+- `das_render`: rays are followed in one loop. In Lowlight mirrors took 1.5 ms in place of 14, on an RTX 3080 Ti. Before, large scenes were too slow with traced light, and the engine went on without it after some seconds. It now says so in the numbers and the console, and `cargo das browser` prints NO TRACED LIGHT.
+- The times of steps on the graphics card are sums now. A step that came four times in a picture was listed with the time of one.
+- Shadows of the sun further than 12 metres away are drawn every second to eighth picture. Nothing to do.
+- Films from `cargo das browser` say how much of the picture flickers, and where. Nothing to do.
+- `das_movement::Legs`: has `skids`, how slowly somebody loses speed after a leap. Code that names every field writes `skids: 0.0`, which is what it was.
+- `das_combat::Weapon`: one with `lunge` and `damage` hurts the first one its user flies into, and `das_combat::Pounces` remembers that. It hurt at once before, as a blow does. From the ground the leap goes along it, also when its user looks down.
+- `das_paths::follow`: asks for `climb` only where the way leads up. Nothing to do.
 - `das_effects::Flashlight::show` no longer takes `seconds`, and takes the eye before the lamp. It no longer dims for what is in the middle of the picture, so a window there changes nothing. Remove the argument, and look at your darkest room again: `strength` and `lights` mean more light than before.
 - `das_render::Light`: `even` is new, the metres within which a lamp stops getting brighter. Floors that a beam meets at a flat angle get more of it. Code that writes out every field adds `even: 0.0`.
+- Levels of detail no longer swap in one picture. `das_client::Loaded` and `das_render::Copies` let one take the place of the other bit by bit. Nothing to do. `das_render::Body`: `fades` is new, for those who choose meshes by themselves. Code that writes out every field adds `fades: 0.0`.
 - `das_motion::Feet` lands where it meant to. Before, a foot could slide by 2 cm as it came down. Runners take longer strides and bring their heels up, and hips no longer spring up. Nothing to do.
 - `das_fire_view::Blaze` is new: a single fire with flames and with smoke that rises, spreads under a ceiling and is lit from below. Nothing to do. `das_fire_view::SOUNDS` has a softer fire.
 - Flames are volumes that lick and tear, and smoke rolls and shades itself. Every flame and puff of smoke looks different, and nothing is to do.

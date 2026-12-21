@@ -17,6 +17,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
    | You want | Copy |
    |---|---|
    | A box, machine or furniture | `games/farreach/client/art/crate.py` |
+   | Heavy industry: a furnace, a belt with rubble, stacked bars | `games/lowlight/client/art/smelter.py`, with `das_works.py` |
    | Something held in front of the eyes, with moving parts | `games/lowlight/client/art/rifle.py` |
    | Somebody in a suit or a uniform | `games/farreach/client/art/suit.py` |
    | People in ordinary clothes: coats, jackets, scarfs, shoes, hair | `games/square/client/art/folk.py` |
@@ -27,10 +28,11 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 
 3. **Look early:** `cargo das art look path/to/a.py` makes two pictures. Read both.
 4. **Large forms first.** Get the outline right against a real photo in your mind before any bolt. Then parts, then small things.
-5. **Bake:** `cargo das art games/<name>/client/assets/<pack>.pack games/<name>/client/art/*.py`. It takes minutes for each new script, and nothing for those that did not change. Name every script of the pack, or the others are gone from it.
-6. **Look in the engine:** `cargo das shot pack=a.pack shape=name`. Read the close one: seams, holes, lumps, missing sides. For a face or a hand, go there: `at=0.3,1.72,-0.5 to=0,1.72,0`, and `level=1` for the next coarser one.
-7. **Put it into the game:** `models.pack("pack")` and `loaded.wear(&pack, "name")` for something with a `.model` text, or `pack.mesh(name, far)`.
-8. **Look at it there** with the `see-it-running` skill.
+5. **Check:** `cargo das art check path/to/a.py`. It takes seconds and says which parts hang in the air, which sides are flat and empty, and which skins will be soft. Do not bake before nothing of a hand's size is loose.
+6. **Bake:** `cargo das art games/<name>/client/assets/<pack>.pack games/<name>/client/art/*.py`. It takes minutes for each new script, and nothing for those that did not change. Name every script of the pack, or the others are gone from it.
+7. **Look in the engine:** `cargo das shot pack=a.pack shape=name`. Read the close one: seams, holes, lumps, missing sides. For a face or a hand, go there: `at=0.3,1.72,-0.5 to=0,1.72,0`, and `level=1` for the next coarser one.
+8. **Put it into the game:** `models.pack("pack")` and `loaded.wear(&pack, "name")` for something with a `.model` text, or `pack.mesh(name, far)`.
+9. **Look at it there** with the `see-it-running` skill.
 
 ## What makes it look real
 
@@ -41,6 +43,7 @@ All functions are in `tools/art/blender/das_art.py`. Read its first page and the
 - **Things are assembled.** Panels have gaps, plates have bolts, hoses end in fittings.
 - **Judge it from one metre away, in even light,** with `cargo das shot pack=… shape=…`, not in a dark room from five metres. Everything looks fine there.
 - **Large flat sides are dented:** `rough_up(thing, 0.010, 0.6, seed=1, levels=2, detail=2)`. A slab becomes a frame of beams with machines hung into it.
+- **Large things need most care.** One skin has 1024 pixels, so a machine of 5 metres gets about 100 on a metre. Give its frame, its body and its small parts a skin each.
 - **No outline of a bare box.** Something sticks out: `cage`, `bag`, `insulator` and `valve` from `tools/art/blender/das_gear.py`, a ladder, cans in a rack.
 - **Organs, trunks and roots are wound of strands**: `surface`, `muscles`, `veins` and `blisters` from `tools/art/blender/das_growth.py`.
 - **Two or three materials, not one.** Dark and light, rough and smooth, next to each other.

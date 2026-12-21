@@ -246,8 +246,14 @@ Rounds and mending for everyone near. Needs power
   Munition und Heilung für alle in der Nähe. Braucht Strom
 Power box
   Stromkasten
-Keeps a room lit and its buildings running
-  Hält das Licht im Raum an und seine Gebäude am Laufen
+Runs the lights, the doors and the machines of a room
+  Versorgt das Licht, die Türen und die Maschinen eines Raumes
+No power. Push it open, or mend the power box of the room
+  Kein Strom. Drück sie auf, oder repariere den Stromkasten im Raum
+No power. Push it open
+  Kein Strom. Drück sie auf
+No power for lights, doors and machines. Mend it with the torch
+  Kein Strom für Licht, Türen und Maschinen. Repariere ihn mit dem Brenner
 Heart
   Herz
 The brood lives through it. Lose the last one and you lose
@@ -298,6 +304,10 @@ Steps
   Schritte
 Heavy steps
   Schwere Schritte
+Left click
+  Linksklick
+Right click
+  Rechtsklick
 Something leaps
   Etwas springt
 Something spits
@@ -538,8 +548,10 @@ Hold the torch to it to weld it shut
   Halte den Brenner daran, um sie zuzuschweißen
 Welding. {1}%
   Schweißt. {1} %
-Welded shut for {1} s. The torch cuts it open
-  Zugeschweißt für {1} s. Der Brenner schneidet sie auf
+Welded shut until somebody breaks it. The torch cuts it open
+  Zugeschweißt, bis jemand sie aufbricht. Der Brenner schneidet sie auf
+Two doors are welded already. Cut one of them open first
+  Zwei Türen sind schon zugeschweißt. Schneide erst eine davon auf
 Needs {1} wells
   Braucht {1} Quellen
 Now learning

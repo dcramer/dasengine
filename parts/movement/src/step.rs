@@ -271,7 +271,7 @@ impl Body<'_> {
             let along =
                 (wanted - up * (wanted.dot(surface) / surface.dot(up))).direction_or(Vec3::ZERO) * level;
             velocity = velocity.along_plane(surface);
-            velocity += (along - velocity).shortened_to(self.legs.grip * self.seconds);
+            velocity += (along - velocity).shortened_to(self.grips(velocity, along) * self.seconds);
         } else {
             let level = velocity.along_plane(up);
             // Pushing in the air steers, but never brakes what is already fast.
@@ -340,6 +340,14 @@ impl Body<'_> {
         }
     }
 
+    /// How fast the speed may change. Whoever came in quicker than they can run, and wants to go on that way, slides.
+    fn grips(&self, velocity: Vec3, wanted: Vec3) -> f32 {
+        let (now, most) = (velocity.length(), wanted.length());
+        let goes_on = velocity.dot(wanted) > now * most * 0.7;
+        let skids = self.legs.skids > 0.0 && most > 0.1 && now > most * 1.02 && goes_on;
+        if skids && !cfg!(fault = "a_leap_ends_where_it_lands") { self.legs.skids } else { self.legs.grip }
+    }
+
     /// Holds on to whatever is near: floor, wall or ceiling. False if there is nothing.
     fn cling(&mut self, wish: &Wish, gravity: Vec3) -> bool {
         self.walker.letting_go = (self.walker.letting_go - self.seconds).max(0.0);
@@ -356,7 +364,8 @@ impl Body<'_> {
         self.right_itself(surface);
         let wanted = self.way_on(wish, surface) * self.speed(wish);
         let velocity = self.walker.velocity.along_plane(surface);
-        self.walker.velocity = velocity + (wanted - velocity).shortened_to(self.legs.grip * self.seconds);
+        let grips = self.grips(velocity, wanted);
+        self.walker.velocity = velocity + (wanted - velocity).shortened_to(grips * self.seconds);
         if wish.jump {
             // Off the surface and where it looks.
             let ahead = (self.turn * Quat::around(Vec3::X, self.walker.pitch)).forward();

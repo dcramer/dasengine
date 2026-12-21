@@ -1,4 +1,4 @@
-"""The large things that tell the outer sectors apart: a ship, beds of plants, crucibles, a scanner, glass with something in it, a
+"""The large things that tell the outer sectors apart: a ship, beds of plants, a scanner, glass with something in it, a
 telescope and freight containers. Each has its foot at 0 and is as large as its solid box in shared/src/map.rs."""
 
 import random
@@ -90,9 +90,11 @@ with asset("shuttle", triangles=30000):
     # Tanks, pipes and vents on its back, and lamps before its nose.
     for side in SIDES:
         tube(0.24, 2.5, at=(side * 0.75, 3.60, 1.6), along="Z", sides=28, round=0.10, steps=3, stuff=BRASS)
-        hose([(side * 0.75, 3.7, 0.3), (side * 0.6, 3.74, -0.4), (side * 0.3, 3.6, -1.0)], 0.05, sides=12, stuff=RUBBER)
+        hose([(side * 0.75, 3.62, 0.45), (side * 0.72, 3.62, 0.1), (side * 0.6, 3.56, -0.5), (side * 0.3, 3.50, -1.0)], 0.05, sides=12, stuff=RUBBER)
         box((0.36, 0.18, 0.10), at=(side * 0.95, 1.72, -6.05), round=0.03, stuff=LAMP)
-    louvres((0, 3.53, -1.6), (0, 1, 0), 1.7, 8, apart=0.10, stuff=DARK)
+    box((1.9, 0.10, 1.10), at=(0, 3.53, -1.9), round=0.02, stuff=GREY)
+    for i in range(9):
+        box((1.66, 0.012, 0.085), at=(0, 3.60, -2.32 + i * 0.105), turn=(34, 0, 0), round=0.003, stuff=DARK)
     limb((0.9, 3.5, -2.6), (0.9, 3.98, -2.3), 0.02, sides=8, stuff=STEEL)
 
 wear_size(1.2)
@@ -148,7 +150,9 @@ with asset("planter", triangles=22000):
         box((0.30, 0.08, 5.6), at=(x, 2.46, 0), round=0.015, stuff=DARK)
         box((0.18, 0.02, 5.5), at=(x, 2.41, 0), round=0.004, stuff=GROW)
     for side in SIDES:
-        pipe([(side * 0.80, 0.50, -2.9), (side * 0.80, 0.50, 2.9)], 0.035, bend=0.05, sides=10, stuff=TEAL)
+        pipe([(side * 0.785, 0.50, -2.9), (side * 0.785, 0.50, 2.9)], 0.035, bend=0.05, sides=10, stuff=TEAL)
+        for z in (-2.2, -0.7, 0.9, 2.3):
+            box((0.09, 0.10, 0.05), at=(side * 0.775, 0.50, z), round=0.008, stuff=DARK)
         board = box((0.03, 0.22, 0.7), at=(side * 0.765, 0.66, 1.9), round=0.01, stuff=DARK)
         words("BED 12  IRRIGATION", at=(side * 0.785, 0.66, 1.9), facing=(side, 0, 0), on=board, high=0.05)
     for i in range(15):
@@ -191,58 +195,6 @@ with asset("tree", triangles=20000, bend=60):
             leaf(tip + Vector((0, -0.2 - k * 0.2, 0)), Vector((math.sin(a), 0, math.cos(a))), 0.13, 0.08, -40, LEAF_2)
     leaves()
 
-wear_size(2.2)
-with asset("crucible", triangles=18000):
-    # A pot of molten metal in a frame that can tip it.
-    lathe([(0, 1.0), (0.95, 1.0), (1.30, 1.25), (1.52, 2.0), (1.60, 3.3), (1.72, 3.4), (1.72, 3.65), (1.50, 3.65), (1.42, 3.3), (0, 3.25)], sides=56, round=0.04, steps=3, stuff=SCORCHED)
-    lathe([(0, 3.40), (1.40, 3.40), (1.40, 3.44), (0, 3.44)], sides=40, round=0, stuff=MELT)
-    for y in (1.75, 2.75):
-        band(1.60 if y > 2 else 1.50, 0.20, 0.06, at=(0, y, 0), sides=56, stuff=WORN)
-    # It runs out below, into a channel in front.
-    box((0.62, 0.34, 1.9), at=(0, 0.44, -1.0), round=0.03, stuff=SCORCHED)
-    box((0.36, 0.06, 1.86), at=(0, 0.60, -1.04), round=0.0, stuff=MELT)
-    box((0.20, 0.46, 0.16), at=(0, 0.82, -0.30), round=0.02, stuff=MELT)
-    for side in SIDES:
-        tube(0.30, 0.42, at=(side * 1.72, 2.55, 0), along="X", sides=32, round=0.04, stuff=STEEL)
-        for z in SIDES:
-            limb((side * 1.82, 0.05, z * 1.35), (side * 1.82, 2.75, z * 0.16), 0.13, sides=14, stuff=AMBER)
-        box((0.32, 0.12, 3.5), at=(side * 1.82, 0.06, 0), round=0.02, stuff=DARK)
-        box((0.36, 2.5, 0.40), at=(side * 1.80, 4.25, 0.9), round=0.03, stuff=GREY)
-        ring(0.44, 0.05, at=(side * 1.98, 2.55, 0), turn=(0, 0, 90), sides=36, stuff=AMBER)
-    # A hood above it, with a chimney.
-    lathe([(1.75, 4.6), (1.75, 4.8), (0.75, 5.35), (0.75, 5.58), (0.62, 5.58), (0.62, 5.3), (1.62, 4.72), (1.62, 4.6)], sides=48, round=0.02, stuff=WORN)
-    box((3.9, 0.30, 0.30), at=(0, 5.40, 0.9), round=0.03, stuff=AMBER)
-    sign = box((1.0, 0.34, 0.05), at=(0, 5.40, 0.72), round=0.01, stuff=DARK)
-    words("1540 C", at=(0, 5.40, 0.69), facing=FRONT, on=sign, high=0.18)
-
-with asset("conveyor", triangles=12000):
-    rng = random.Random(8)
-    box((1.25, 0.05, 6.8), at=(0, 0.95, 0), round=0.02, stuff=RUBBER)
-    for side in SIDES:
-        box((0.10, 0.26, 6.9), at=(side * 0.70, 0.93, 0), round=0.02, stuff=AMBER)
-        for z in (-3.0, -1.0, 1.0, 3.0):
-            box((0.10, 0.85, 0.12), at=(side * 0.68, 0.42, z), round=0.01, stuff=DARK)
-            box((0.24, 0.05, 0.26), at=(side * 0.68, 0.025, z), round=0.01, stuff=DARK)
-    for i in range(18):
-        tube(0.055, 1.28, at=(0, 0.88, -3.3 + i * 0.388), along="X", sides=14, round=0.004, stuff=STEEL)
-    for z in (-3.38, 3.38):
-        tube(0.11, 1.26, at=(0, 0.90, z), along="X", sides=20, round=0.01, stuff=RUBBER)
-    box((0.42, 0.42, 0.62), at=(0.46, 0.45, 2.1), round=0.03, stuff=GREY)
-    for i in range(13):
-        size = rng.uniform(0.16, 0.34)
-        rock = box((size, size * 0.8, size * 1.1), at=(rng.uniform(-0.4, 0.4), 0.97 + size * 0.38, -2.9 + i * 0.46), turn=[rng.uniform(-30, 30) for _ in range(3)], round=0.03, stuff=stone((0.14, 0.10, 0.085), seed=i) if i % 3 else BRASS)
-
-with asset("ingots", triangles=5000):
-    for z in (-0.8, 0, 0.8):
-        box((1.55, 0.10, 0.14), at=(0, 0.05, z), round=0.01, stuff=DARK)
-    for row in range(4):
-        for i in range(5 if row % 2 == 0 else 3):
-            y = 0.22 + row * 0.235
-            if row % 2 == 0:
-                box((0.27, 0.22, 2.2), at=((i - 2) * 0.30, y, 0), round=0.03, stuff=STEEL if (i + row) % 3 else BRASS)
-            else:
-                box((1.48, 0.22, 0.60), at=(0, y, (i - 1) * 0.72), round=0.03, stuff=STEEL)
-
 wear_size(1.0)
 with asset("bed", triangles=9000):
     # For the sick. Straps, a stand with a bag, and what is left of whoever lay there.
@@ -258,12 +210,13 @@ with asset("bed", triangles=9000):
         for z in (-0.85, 0.85):
             box((0.05, 0.58, 0.05), at=(side * 0.38, 0.32, z), round=0.01, stuff=STEEL)
             tube(0.06, 0.05, at=(side * 0.38, 0.06, z), along="X", sides=20, round=0.01, stuff=RUBBER)
-        pipe([(side * 0.48, 0.68, -0.3), (side * 0.48, 0.95, -0.3), (side * 0.48, 0.95, 0.7), (side * 0.48, 0.68, 0.7)], 0.014, bend=0.05, sides=10, stuff=STEEL)
-    pipe([(0.46, 0.05, 1.10), (0.46, 1.27, 1.10), (0.24, 1.27, 1.10)], 0.012, bend=0.03, sides=10, stuff=STEEL)
-    box((0.13, 0.20, 0.04), at=(0.26, 1.14, 1.10), round=0.02, stuff=RED)
+        pipe([(side * 0.44, 0.64, -0.3), (side * 0.485, 0.64, -0.3), (side * 0.485, 0.95, -0.3), (side * 0.485, 0.95, 0.7), (side * 0.485, 0.64, 0.7), (side * 0.44, 0.64, 0.7)], 0.014, bend=0.05, sides=10, stuff=STEEL)
+    pipe([(0.40, 0.62, 0.98), (0.40, 0.62, 1.10), (0.40, 1.27, 1.10), (0.24, 1.27, 1.10)], 0.012, bend=0.03, sides=10, stuff=STEEL)
+    box((0.13, 0.20, 0.04), at=(0.26, 1.17, 1.10), round=0.02, stuff=RED)
     screen = box((0.36, 0.26, 0.05), at=(-0.36, 1.12, 1.10), turn=(0, 0, 0), round=0.012, stuff=DARK)
     box((0.31, 0.21, 0.012), at=(-0.36, 1.12, 1.068), round=0.004, stuff=GREEN)
-    box((0.03, 0.5, 0.03), at=(-0.36, 0.85, 1.12), round=0.005, stuff=DARK)
+    box((0.03, 0.5, 0.03), at=(-0.36, 0.83, 1.12), round=0.005, stuff=DARK)
+    box((0.04, 0.05, 0.16), at=(-0.36, 0.62, 1.07), round=0.006, stuff=DARK)
 
 with asset("scanner", triangles=14000):
     # A great ring that looks into people, and the table that slides into it.
@@ -336,6 +289,7 @@ with asset("telescope", triangles=18000):
     for far in (-0.3, 1.2):
         band(0.63, 0.12, 0.05, at=on(far), turn=tilt, sides=48, stuff=DARK)
     ring(0.48, 0.03, at=(1.16, 2.80, 0), turn=(0, 0, 90), sides=40, stuff=BRASS)
+    tube(0.05, 0.16, at=(1.10, 2.80, 0), along="X", sides=20, round=0.006, stuff=BRASS)
     for i in range(3):
         box((0.03, 0.94, 0.03), at=(1.16, 2.80, 0), turn=(i * 60, 0, 0), round=0.006, stuff=BRASS)
     screen = box((0.7, 0.46, 0.06), at=(0, 1.25, 0.62), turn=(-20, 0, 0), round=0.015, stuff=DARK)
@@ -347,8 +301,12 @@ with asset("seats", triangles=7000):
         box((0.72, 0.14, 0.62), at=(x, 0.45, -0.08), turn=(4, 0, 0), round=0.05, steps=3, stuff=STAIN if i == 2 else FABRIC)
         box((0.72, 0.62, 0.14), at=(x, 0.74, 0.30), turn=(-14, 0, 0), round=0.05, steps=3, stuff=FABRIC)
         box((0.10, 0.36, 0.40), at=(x, 0.20, 0.0), round=0.02, stuff=DARK)
+        box((0.66, 0.60, 0.05), at=(x, 0.72, 0.375), turn=(-14, 0, 0), round=0.02, stuff=DARK)
         for side in SIDES:
-            box((0.06, 0.05, 0.50), at=(x + side * 0.40, 0.64, -0.02), round=0.015, stuff=DARK)
+            limb((x + side * 0.27, 0.34, 0.06), (x + side * 0.27, 0.62, 0.36), 0.022, sides=10, stuff=STEEL)
+            box((0.06, 0.05, 0.50), at=(x + side * 0.385, 0.64, -0.02), round=0.015, stuff=DARK)
+            limb((x + side * 0.375, 0.62, -0.16), (x + side * 0.33, 0.40, -0.12), 0.018, sides=10, stuff=STEEL)
+            limb((x + side * 0.375, 0.62, 0.16), (x + side * 0.33, 0.40, 0.12), 0.018, sides=10, stuff=STEEL)
     box((3.4, 0.10, 0.16), at=(0, 0.32, 0.05), round=0.02, stuff=STEEL)
 
 with asset("freight", triangles=15000):
@@ -369,6 +327,14 @@ with asset("freight", triangles=15000):
         words("SIC 40277", at=(side * (wide / 2 + 0.004), 1.72, 1.2), facing=(side, 0, 0), on=board, high=0.12, color=(0.86, 0.84, 0.78), worn=0.5)
     for i in range(9):
         box((0.20, 0.07, long - 0.5), at=((i - 4) * 0.27, high - 0.055, 0), round=0.02, stuff=RED)
+    for side in SIDES:
+        for z in (-1.5, 0.35):
+            sheet = box((0.02, 0.44, 0.62), at=(side * (wide / 2 - 0.018), 0.92 + 0.1 * z, z), round=0.006, stuff=WORN)
+            bolts([(side * (wide / 2 - 0.008), 0.92 + 0.1 * z + y * 0.17, z + k * 0.26) for y in SIDES for k in SIDES], (side, 0, 0), on=sheet, size=0.020)
+        pipe([(side * (wide / 2 - 0.06), 0.30, 2.62), (side * (wide / 2 + 0.01), 0.30, 2.62), (side * (wide / 2 + 0.01), 2.40, 2.62), (side * (wide / 2 - 0.06), 2.40, 2.62)], 0.030, bend=0.05, sides=12, stuff=WORN)
+        meter = box((0.10, 0.40, 0.30), at=(side * (wide / 2 - 0.01), 1.35, 2.30), round=0.02, stuff=DARK)
+        words("-180 C", at=(side * (wide / 2 + 0.042), 1.44, 2.30), facing=(side, 0, 0), on=meter, high=0.06)
+    NOW.update(skin="ends")
     for z, face in ((-long / 2, FRONT), (long / 2, BACK)):
         for side in SIDES:
             box((1.10, high - 0.42, 0.06), at=(side * 0.57, high / 2, z - math.copysign(0.07, z)), round=0.02, stuff=RED)

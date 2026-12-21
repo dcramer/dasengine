@@ -175,6 +175,8 @@ struct Player<V: View> {
     /// `cargo das browser`.
     trace: Option<Vec<f64>>,
     keep_up: KeepUp,
+    /// Whether it was said that this card draws without traced light.
+    gave_up: bool,
     /// Milliseconds that there are for one picture.
     room: f64,
     /// See `?hidden=turns`.
@@ -224,6 +226,7 @@ pub fn render_thread<V: View>() {
         report: None,
         trace: None,
         keep_up: KeepUp::default(),
+        gave_up: false,
         room: 1000.0 / 60.0,
         turns: false,
         frames: Vec::new(),
@@ -767,7 +770,25 @@ impl<V: View> Player<V> {
         };
         if let Some(screen) = &mut self.screen {
             screen.renderer.set_scale(scale);
+            if let Some(id) = screen.renderer.shared_id() {
+                let words = format!(
+                    "two things in different places have the id {id:#x}, so neither is drawn well while it moves. Give each its own, such as das_render::named(\"my cables\", number)"
+                );
+                console::warn_1(&words.into());
+            }
             if self.keep_up.needs_quick() {
+                if !std::mem::replace(&mut self.gave_up, true) {
+                    let mut most: Vec<_> = card.iter().filter(|(name, _)| **name != "everything").collect();
+                    most.sort_by(|a, b| at(b.1, 0.5).total_cmp(&at(a.1, 0.5)));
+                    let most =
+                        most.iter().take(4).map(|(name, times)| format!("{name} {:.1}", at(times, 0.5)));
+                    let words = format!(
+                        "gave up traced light: even small pictures took {:.0} ms on the graphics card for seconds ({}). Mirrors and light are plain now",
+                        whole.unwrap_or_default(),
+                        most.collect::<Vec<_>>().join(", ")
+                    );
+                    console::warn_1(&words.into());
+                }
                 screen.renderer.use_quick_detail();
             } else if self.best {
                 screen.renderer.use_full_detail();
@@ -788,13 +809,18 @@ impl<V: View> Player<V> {
         let slowest = slowest.join(", ");
         self.slowest = Default::default();
         let words = format!(
-            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, {} by more than 5 cm, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
+            "{:.0} pictures a second, slowest {:.1} ms\n{:.2} ms of work each, slowest {:.2} ms: {slowest}\n{card}\n{:.2} million triangles\npictures worked out at {:.0}% of their full width{}\n{items} things, {:.0} kbit/s over {}\n{} of {} guesses wrong, {} by more than 5 cm, worst {:.3} m\nfirst picture {:.1} s after opening the page, {} MB of memory",
             1000.0 / at(&gaps, 0.5),
             at(&gaps, 1.0),
             at(&self.busy, 0.5) * 1000.0,
             at(&self.busy, 1.0) * 1000.0,
             self.screen.as_ref().map_or(0, |screen| screen.renderer.triangles()) as f64 / 1e6,
             scale * 100.0,
+            if self.keep_up.needs_quick() {
+                ", WITHOUT traced light, because the card was too slow"
+            } else {
+                ""
+            },
             self.received as f64 * 8.0 / 1000.0 / passed,
             self.pipe.name(),
             wrong.wrong,

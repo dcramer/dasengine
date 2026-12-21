@@ -85,7 +85,11 @@ impl Thrown {
     pub fn seen(&self) -> impl Iterator<Item = (u64, u32, DVec3, Vec3)> + '_ {
         let moving = self.flying.iter().enumerate().filter(|(_, one)| !one.rests);
         moving.map(|(index, one)| {
-            let id = if one.real.is_none() { (1 << 55) + index as u64 } else { one.real.to_bits() };
+            let id = if one.real.is_none() {
+                das_render::named("thrown", index as u64)
+            } else {
+                one.real.to_bits()
+            };
             (id, one.weapon, one.at + (one.aside * exp(-one.age * 9.0)).wide(), one.velocity)
         })
     }

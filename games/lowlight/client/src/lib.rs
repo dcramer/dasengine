@@ -116,6 +116,8 @@ pub struct LowlightView {
     aspect: f32,
     wishes: VecDeque<Wish>,
     choose: u32,
+    /// Buttons of the brood that a key pressed once.
+    strikes: u32,
     zoom: f32,
     pub menu: Menu,
     /// The kind of building in the overseer's hand, or 0.
@@ -185,6 +187,7 @@ impl Default for LowlightView {
             aspect: 1.6,
             wishes: VecDeque::new(),
             choose: 0,
+            strikes: 0,
             zoom: 0.0,
             menu: Menu::None,
             placing: 0,
@@ -537,6 +540,10 @@ impl View for LowlightView {
                     let side = lowlight_shared::side_of(world, me);
                     self.placing = screen::tools(side).nth(digit - 1).unwrap_or(0);
                 }
+                // What the brood does belongs to the two buttons of the mouse. A key does it at once.
+                (_, Some(digit @ 1..=2)) if kind > kinds::WARDEN => {
+                    self.strikes |= if digit == 1 { button::FIRE } else { button::SECOND };
+                }
                 (_, Some(digit @ 1..=4)) => self.choose = digit as u32,
                 _ => {}
             }
@@ -635,6 +642,7 @@ impl View for LowlightView {
         ]);
         if hands_free {
             input.buttons |= controls.buttons(&[("fire", button::FIRE), ("second", button::SECOND)]);
+            input.buttons |= std::mem::take(&mut self.strikes);
         }
         // Only the brood has a second ability on the other button. Wardens aim with it.
         if world.get_or_default::<Player>(me).kind <= kinds::WARDEN {

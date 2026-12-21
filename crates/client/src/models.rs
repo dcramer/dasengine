@@ -19,7 +19,20 @@ pub struct Loaded {
     pub mesh: MeshId,
     worn: Option<(Pack, String)>,
     /// The level that each body with this model had in the picture before.
-    before: RefCell<BTreeMap<u64, MeshId>>,
+    before: RefCell<BTreeMap<u64, Kept>>,
+}
+
+/// The seconds in which one level takes the place of another.
+const FADES: f64 = 0.3;
+/// Whoever was not seen for this many seconds does not fade.
+const AWAY: f64 = 0.2;
+
+#[derive(Clone, Copy)]
+struct Kept {
+    mesh: MeshId,
+    seen: f64,
+    /// What it was before that, and since when it is not.
+    was: Option<(MeshId, f64)>,
 }
 
 impl Loaded {
@@ -38,27 +51,43 @@ impl Loaded {
         }
     }
 
-    fn level(&self, pack: &Pack, shape: &str, body: &Body) -> Option<MeshId> {
+    /// The level for a body, and the one that it takes the place of, with how much of that has happened.
+    fn level(
+        &self,
+        pack: &Pack,
+        shape: &str,
+        body: &Body,
+        now: f64,
+    ) -> Option<(MeshId, Option<(MeshId, f32)>)> {
         let mut before = self.before.borrow_mut();
         // Those who left are not worth a list of who is still there.
         if before.len() > 2000 {
             before.clear();
         }
-        let mesh = pack.mesh_after(shape, body.at.length(), before.get(&body.id).copied())?;
-        before.insert(body.id, mesh);
-        Some(mesh)
+        let kept = before.get(&body.id).copied();
+        let mesh = pack.mesh_after(shape, body.at.length(), kept.map(|kept| kept.mesh))?;
+        let seen = kept.filter(|kept| (0.0..AWAY).contains(&(now - kept.seen)) && body.clear <= 0.0);
+        let was = match seen {
+            Some(kept) if kept.mesh != mesh => Some((kept.mesh, now)),
+            Some(kept) => kept.was.filter(|(_, since)| now - since < FADES),
+            None => None,
+        };
+        before.insert(body.id, Kept { mesh, seen: now, was });
+        // It begins with a little, because none at all would mean all of it.
+        Some((mesh, was.map(|(was, since)| (was, ((now - since) / FADES).clamp(0.02, 0.98) as f32))))
     }
 
     /// Adds it to the picture. `bones` are those of the model text, from `Pose::bones`. Without any it is stiff.
     pub fn show(&self, scene: &mut Scene, body: Body, bones: impl IntoIterator<Item = (Quat, Vec3)>) {
         let first = scene.bones.len() as u32;
         scene.bones.extend(bones.into_iter().map(|(turn, shift)| bone(turn, shift)));
-        let worn = self
-            .worn
-            .as_ref()
-            .and_then(|(pack, shape)| Some((self.level(pack, shape, &body)?, pack.moving(shape)?)));
+        let worn = self.worn.as_ref().and_then(|(pack, shape)| {
+            Some((self.level(pack, shape, &body, scene.seconds)?, pack.moving(shape)?))
+        });
+        let mut leaves = None;
         let mesh = match worn {
-            Some((mesh, moving)) => {
+            Some(((mesh, was), moving)) => {
+                leaves = was;
                 // The file has its own order of bones.
                 let own = scene.bones.split_off(first as usize);
                 let of = |name: &str| self.model.bone(name).and_then(|number| own.get(number)).copied();
@@ -75,7 +104,19 @@ impl Loaded {
             }
             None => self.mesh,
         };
-        scene.bodies.push(Body { mesh, bones: first..scene.bones.len() as u32, ..body });
+        let bones = first..scene.bones.len() as u32;
+        let fades = leaves.map_or(body.fades, |(_, part)| part);
+        if let Some((mesh, part)) = leaves {
+            // One shadow is enough.
+            scene.bodies.push(Body {
+                mesh,
+                fades: -part,
+                casts: false,
+                bones: bones.clone(),
+                ..body.clone()
+            });
+        }
+        scene.bodies.push(Body { mesh, fades, bones, ..body });
     }
 }
 

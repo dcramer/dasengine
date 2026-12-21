@@ -220,7 +220,7 @@ with asset("cabinet", triangles=7000):
     hull = box((1.3, 1.60, 2.30), at=(0, 1.35, -0.40), round=0.045, steps=3, stuff=GREY)
     for side in SIDES:
         cut(hull, box((0.30, 0.86, 1.36), at=(side * 0.62, 1.48, -0.44), round=0.04))
-        box((0.02, 0.80, 1.30), at=(side * 0.51, 1.48, -0.44), round=0.004, stuff=glass())
+        box((0.02, 0.80, 1.30), at=(side * 0.478, 1.48, -0.44), round=0.004, stuff=glass())
         for z in (-1.10, 0.22):
             box((0.05, 0.92, 0.05), at=(side * 0.655, 1.48, z), round=0.010, stuff=STEEL)
         box((0.05, 0.05, 1.42), at=(side * 0.655, 1.93, -0.44), round=0.010, stuff=STEEL)
@@ -248,7 +248,7 @@ with asset("counter", triangles=4500):
     # A counter of the crew deck, 3 m along Z.
     box((0.86, 0.10, 2.86), at=(0, 0.05, 0), round=0.008, stuff=DARK)
     box((0.92, 0.90, 2.92), at=(0, 0.55, 0), round=0.016, stuff=GREY)
-    box((1.0, 0.08, 3.0), at=(0, 1.055, 0), round=0.020, steps=3, stuff=STEEL)
+    box((1.0, 0.08, 3.0), at=(0, 1.035, 0), round=0.020, steps=3, stuff=STEEL)
     for side in SIDES:
         for i in range(4):
             z = (i - 1.5) * 0.72

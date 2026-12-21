@@ -38,7 +38,12 @@ const SUN_DEPTH: f32 = 400.0;
 /// The map for hills and woods far away. One of its pixels is over a metre wide, and it is drawn again only now and then.
 const FAR_SUN_REACH: f32 = 1200.0;
 const FAR_SUN_DEPTH: f32 = 5000.0;
-const FAR_SUN_EVERY: u32 = 8;
+/// Each map of the sun is drawn once in so many pictures, and they take turns. What is far away moves little on the screen from
+/// one picture to the next, and so does its shadow.
+const SUN_EVERY: [u32; 4] = [1, 2, 4, 8];
+const SUN_TURNS: [u32; 4] = [0, 0, 1, 3];
+/// How far the eye may go before a map is drawn again before its turn, in metres.
+const SUN_LEAVES: [f64; 4] = [0.0, 1.5, 6.0, 100.0];
 const FAR_SUN: usize = 3;
 /// The maps of the sun, and the one of the rain.
 const SKY_MAPS: usize = 5;
@@ -104,6 +109,8 @@ struct Was {
     anchor: DVec3,
     moved: u32,
     picture: u32,
+    /// What this picture was told about the one before.
+    back: (Vec3, Quat, f32),
 }
 
 /// A run of the same shape.
@@ -120,6 +127,8 @@ enum Kind {
     Round,
     /// With its level of detail.
     Model(MeshId, u8),
+    /// The same on a part of its pixels, while another mesh takes its place.
+    Fading(MeshId, u8),
 }
 
 /// How much the shaders do. A graphics card needs seconds to get the full ones ready.
@@ -380,7 +389,8 @@ pub struct Renderer {
     /// New models of which nobody has worked out what rays hit, if others do that.
     unshaped: Option<Vec<Unshaped>>,
     lamps: Lamps,
-    far_sun: Option<FarSun>,
+    /// The maps of the sun that are kept from picture to picture. The first never is.
+    far_suns: [Option<FarSun>; 4],
     volume: Volume,
     was: HashMap<u64, Was, BuildHasherDefault<Mixed>>,
     bones_before: Vec<crate::Bone>,
@@ -399,6 +409,8 @@ pub struct Renderer {
     /// Pictures so far, and pictures since the last cut.
     picture: u32,
     since_cut: u32,
+    /// An id that two things had at once, and whether somebody was told.
+    shared: Option<(u64, bool)>,
     clock: Option<fn() -> f64>,
     prepared_at: f64,
     stopwatch: Option<Stopwatch>,
@@ -646,6 +658,13 @@ impl Pipelines {
         );
         #[cfg(fault = "skins_stay_soft_up_close")]
         let shape = &planted!(shape, "shaders/shape.wgsl", "if (p.mix.w > -0.5 ||", "if (true ||");
+        #[cfg(fault = "large_models_stay_soft")]
+        let shape = &planted!(
+            shape,
+            "shaders/shape.wgsl",
+            "for (var k = 0; k < 5; k++)",
+            "for (var k = 2; k < 5; k++)"
+        );
         #[cfg(fault = "straps_take_the_tint")]
         let shape =
             &planted!(shape, "shaders/shape.wgsl", "number > 250.5 && number < 252.5)", "number > 300.0)");
@@ -1794,9 +1813,10 @@ impl Renderer {
             triangles: 0,
             picture: 0,
             since_cut: 0,
+            shared: None,
             clock: None,
             prepared_at: 0.0,
-            far_sun: None,
+            far_suns: [None; 4],
             scale: 1.0,
             size,
             format,
@@ -1927,6 +1947,13 @@ impl Renderer {
         }
     }
 
+    /// An id that two things in different places have at once, if there is one. It comes only once, for a message to whoever
+    /// makes the game.
+    pub fn shared_id(&mut self) -> Option<u64> {
+        let (id, told) = self.shared.as_mut()?;
+        (!std::mem::replace(told, true)).then_some(*id)
+    }
+
     /// Works out light at a part of the full size, and stretches the result. For slower graphics cards.
     pub fn set_scale(&mut self, scale: f32) {
         let scale = scale.clamp(0.4, 1.0);
@@ -1971,7 +1998,9 @@ impl Renderer {
         let (mesh, level) = match kind {
             Kind::Sharp => (&self.sharp, 0),
             Kind::Round => (&self.round, 0),
-            Kind::Model(id, level) => (find(&self.models, &self.made, id)?, usize::from(level)),
+            Kind::Model(id, level) | Kind::Fading(id, level) => {
+                (find(&self.models, &self.made, id)?, usize::from(level))
+            }
         };
         // A mesh can have changed since it was chosen.
         Some((mesh, *mesh.levels.get(level).or(mesh.levels.last())?))
@@ -2145,7 +2174,13 @@ impl Renderer {
                         Some(most) => (far * pixel * 2.0).clamp(0.004, most),
                         None => far * pixel * OFF,
                     };
-                    return Kind::Model(body.mesh, mesh.level(pixels / large));
+                    let level = mesh.level(pixels / large);
+                    let fades = body.fades != 0.0 && shadow.is_none();
+                    return if fades {
+                        Kind::Fading(body.mesh, level)
+                    } else {
+                        Kind::Model(body.mesh, level)
+                    };
                 };
                 let small = if shadow.is_some() { 0.12 } else { item.at.length() * pixel * 0.8 };
                 if item.rounding <= small { Kind::Sharp } else { Kind::Round }
@@ -2205,19 +2240,23 @@ impl Renderer {
         let mut suns = ways.map(|(sun, reach)| map_matrix(scene.eye.at, sun, reach));
         let rains = scene.rain.hard + scene.rain.wet > 0.0;
         let shines = scene.sky.sun_strength > 0.0;
-        let kept = self.far_sun.filter(|far| {
-            let old = self.picture.wrapping_sub(far.picture) >= FAR_SUN_EVERY || self.since_cut <= 1;
-            let moved = far.eye.distance(scene.eye.at) > 100.0 || far.sun.dot(sun) < 0.9995;
-            shines && !old && !moved
-        });
-        match kept {
-            Some(far) => suns[FAR_SUN] = far.seen_from(scene.eye.at),
-            None => {
-                let (matrix, eye, picture) = (suns[FAR_SUN], scene.eye.at, self.picture);
-                self.far_sun = shines.then_some(FarSun { matrix, eye, sun, picture });
+        let mut needed = [shines, shines, shines, shines, rains];
+        for (map, kept) in self.far_suns.iter_mut().enumerate() {
+            let every = SUN_EVERY[map];
+            let still = kept.filter(|far| {
+                let age = self.picture.wrapping_sub(far.picture);
+                let turn = self.picture % every == SUN_TURNS[map] || age >= every;
+                let moved = far.eye.distance(scene.eye.at) > SUN_LEAVES[map] || far.sun.dot(sun) < 0.9995;
+                shines && !turn && self.since_cut > 1 && !moved
+            });
+            match still {
+                Some(far) => (suns[map], needed[map]) = (far.seen_from(scene.eye.at), false),
+                None => {
+                    let (matrix, eye, picture) = (suns[map], scene.eye.at, self.picture);
+                    *kept = shines.then_some(FarSun { matrix, eye, sun, picture });
+                }
             }
         }
-        let needed = [shines, shines, shines, shines && kept.is_none(), rains];
         for (layer, (matrix, (sun, reach))) in suns.iter().zip(ways).enumerate() {
             if needed[layer] {
                 let near = |at: Vec3, size: f32| at.along_plane(sun).length() < reach * 1.45 + size;
@@ -2363,18 +2402,29 @@ impl Renderer {
         let eye = scene.eye.at;
         // In a new place nothing is where it was.
         let cut = self.since_cut <= 1;
+        let mut shared = None;
         let mut remember = |id: u64, at: Vec3, turn: Quat, bones: f32| {
             let anchor = eye + at.wide();
-            let now = Was { at, turn, bones, anchor, moved: 0, picture };
+            let now = Was { at, turn, bones, anchor, moved: 0, picture, back: (at, turn, bones) };
             if id == 0 {
                 return (at, turn, bones, true);
+            }
+            // Two meshes of one body, of which one takes the place of the other, came from the same place.
+            if let Some(was) = self.was.get(&id).filter(|was| was.picture == picture) {
+                // Something else has the same id. Where that was says nothing about this, which would be drawn as if it had
+                // flown here from there.
+                if was.anchor.distance(anchor) > 0.01 && !cfg!(fault = "things_with_one_id_smear") {
+                    shared = Some(id);
+                    return (at, turn, bones, true);
+                }
+                return (was.back.0, was.back.1, was.back.2, false);
             }
             match self.was.get_mut(&id).filter(|was| was.picture + 1 == picture && !cut) {
                 Some(was) => {
                     let same = was.anchor.distance(anchor) < 5e-4 && was.turn.angle_to(turn) < 5e-4;
                     let moved = if same && bones < 0.0 { was.moved } else { picture };
                     let before = (was.at, was.turn, if was.bones < 0.0 { bones } else { was.bones });
-                    *was = Was { moved, ..now };
+                    *was = Was { moved, back: before, ..now };
                     (before.0, before.1, before.2, moved == 0 || moved + STILL_AFTER < picture)
                 }
                 None => {
@@ -2418,7 +2468,7 @@ impl Renderer {
             let (at, q, size, tint) = (body.at, body.turn, body.scale, body.tint);
             packed.extend([at.x, at.y, at.z, 0.0, q.x, q.y, q.z, q.w]);
             packed.extend([size.x, size.y, size.z, 0.0, tint.x, tint.y, tint.z, 0.0]);
-            packed.extend([body.glow, -body.clear.clamp(0.0, 1.0), 0.0, first]);
+            packed.extend([body.glow, -body.clear.clamp(0.0, 1.0), body.fades.clamp(-1.0, 1.0), first]);
             let t = turn_before;
             packed.extend([before.x, before.y, before.z, bones_before, t.x, t.y, t.z, t.w]);
             let mesh = find(&self.models, &self.made, body.mesh);
@@ -2448,6 +2498,9 @@ impl Renderer {
         if grown.contains(&true) {
             self.new_scene_group();
         }
+        if let Some(id) = shared.filter(|_| self.shared.is_none()) {
+            self.shared = Some((id, false));
+        }
         things
     }
 
@@ -2459,7 +2512,7 @@ impl Renderer {
         for rough in &scene.rough {
             let (at, turn) = (rough.at, rough.turn);
             let anchor = eye + at.wide();
-            let now = Was { at, turn, bones: -1.0, anchor, moved: 0, picture };
+            let now = Was { at, turn, bones: -1.0, anchor, moved: 0, picture, back: (at, turn, -1.0) };
             let was = self.was.insert(rough.id, now).filter(|was| was.picture + 1 == picture);
             let same = |was: &Was| was.anchor.distance(anchor) < 5e-4 && was.turn.angle_to(turn) < 5e-4;
             let moved = match was {
@@ -2671,8 +2724,9 @@ impl Renderer {
         let pipeline = match kind {
             Kind::Sharp | Kind::Round => 0,
             // Later passes only have one way, because what is in a hole is gone by then.
+            Kind::Fading(..) if pipelines.len() > WITH_HOLES => WITH_HOLES,
             Kind::Model(..) if mesh.holes && pipelines.len() > WITH_HOLES => WITH_HOLES,
-            Kind::Model(..) => 1,
+            Kind::Model(..) | Kind::Fading(..) => 1,
         };
         pass.set_pipeline(&pipelines[pipeline]);
         pass.set_vertex_buffer(0, mesh.points.slice(..));

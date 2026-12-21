@@ -66,7 +66,8 @@ with asset("servery", triangles=26000):
     for k in range(3):
         pipe([(-1.66, 0.86, -0.56 - k * 0.075), (1.66, 0.86, -0.56 - k * 0.075)], 0.014, bend=0.02, sides=12, stuff=STEEL)
     for x in (-1.3, 0, 1.3):
-        limb((x, 0.62, -0.40), (x, 0.85, -0.72), 0.014, sides=10, stuff=WORN)
+        limb((x, 0.834, -0.38), (x, 0.834, -0.73), 0.014, sides=10, stuff=WORN)
+        limb((x, 0.62, -0.39), (x, 0.826, -0.68), 0.011, sides=10, stuff=WORN)
     with skin("food"):
         rng = random.Random(9)
         for i in range(5):
@@ -78,6 +79,9 @@ with asset("servery", triangles=26000):
                 limb((x + 0.10, 0.99, 0.0), (x + 0.27, 1.16, -0.16), 0.010, sides=8, stuff=STEEL)
     with skin("hood"):
         plate([(-1.62, 0), (1.62, 0), (1.62, 0.36), (-1.62, 0.36)], 0.012, at=(0, 1.12, -0.36), turn=(-18, 0, 0), along="Z", round=0.003, stuff=PANE)
+        for x in (-1.58, -0.54, 0.54, 1.58):
+            limb((x, 0.94, -0.30), (x, 1.13, -0.355), 0.012, sides=10, stuff=STEEL)
+            limb((x, 1.13, -0.355), (x, 1.47, -0.465), 0.012, sides=10, stuff=STEEL)
         hood = box((3.4, 0.30, 0.86), at=(0, 2.02, 0.10), round=0.05, steps=3, stuff=SHELL, taper=(0.97, 0.80))
         rough_up(hood, 0.006, 0.4, seed=4, levels=1, detail=2)
         box((3.1, 0.020, 0.10), at=(0, 1.865, 0.02), round=0.005, stuff=WARM)

@@ -8,7 +8,7 @@ use das_math::{DVec3, Quat, Vec3, sin};
 use das_model::MeshPoint;
 use das_motion::{Around, Cloth, Held, Round, Sheet};
 use das_place::Spot;
-use das_render::{Body, MeshId, Scene, bone};
+use das_render::{Body, MeshId, Scene, bone, named};
 use lowlight_shared::{Player, WARDENS, map};
 use std::f32::consts::FRAC_PI_2;
 
@@ -139,7 +139,7 @@ impl Hangings {
             let first = scene.bones.len() as u32;
             scene.bones.extend(cloth.bones().map(|(turn, shift)| bone(turn, shift)));
             scene.bodies.push(Body {
-                id: 1 << 58 | index as u64,
+                id: named("hangings", index as u64),
                 mesh: *mesh,
                 at: (*at - eye).narrow(),
                 turn: *turn,

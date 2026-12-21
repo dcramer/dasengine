@@ -331,6 +331,29 @@ fn a_leap_throws_you_where_you_look() {
     assert!(velocity.distance(Vec3::new(0.0, 2.4, -12.0)) < 0.01, "{velocity:?}");
 }
 
+/// It went into the floor when its user looked at somebody's feet, and passed through people without a scratch.
+#[test]
+fn a_leap_goes_along_the_ground_and_hurts_whom_it_meets_once() {
+    let mut range = Range::new(&[Weapon { lunge: 12.0, damage: 30.0, width: 0.3, ..RIFLE }]);
+    let (me, them, friend) = (
+        range.someone(Vec3::ZERO, 1),
+        range.someone(Vec3::new(0.0, 0.0, -5.0), 2),
+        range.someone(Vec3::new(0.0, 0.0, -2.5), 1),
+    );
+    let mut walker = *range.world.get::<Walker>(me).unwrap();
+    (walker.surface, walker.pitch) = (Vec3::Y, -0.5);
+    range.world.insert(me, walker);
+    range.tick(&[(me, FIRE)]);
+    let velocity = range.world.get::<Walker>(me).unwrap().velocity;
+    assert!(velocity.y > 2.0 && velocity.z < -11.9, "{velocity:?}");
+    for _ in 0..30 {
+        range.world.get_mut::<Spot>(me).unwrap().at += (Vec3::new(0.0, 0.0, -12.0) * TICK).wide();
+        range.world.get_mut::<Walker>(me).unwrap().velocity = Vec3::new(0.0, 0.0, -12.0);
+        range.tick(&[(me, IDLE)]);
+    }
+    assert_eq!((range.health(them), range.health(friend)), (70.0, 100.0));
+}
+
 fn melee(seed: u64, ticks: u32, people: u32) -> (Range, Vec<Entity>, f64) {
     let shotgun = Weapon { pellets: 6, spread: 4.0, every: 0.5, damage: 15.0, ..RIFLE };
     let rocket = Weapon { speed: 25.0, burst: 3.0, damage: 20.0, every: 0.8, ..RIFLE };

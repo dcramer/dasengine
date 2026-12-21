@@ -660,6 +660,16 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     }
     let driven = if early { Ok(()) } else { drive(&folder, &reports, name, steps) };
     let console = console(&log);
+    if let Some(at) = console.find("gave up traced light") {
+        let line: String = console[at..].chars().take_while(|c| !"\"\n".contains(*c)).collect();
+        println!(
+            "NO TRACED LIGHT: the page {line}. Nothing you see from then on is how the game should look"
+        );
+    }
+    if let Some(at) = console.find("two things in different places have the id") {
+        let line: String = console[at..].chars().take_while(|c| *c != '\n').take(260).collect();
+        println!("SHARED ID: {line}");
+    }
     if let Some(crash) = crash(&console) {
         return Err(crash);
     }

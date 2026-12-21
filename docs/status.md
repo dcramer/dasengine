@@ -56,7 +56,7 @@ Updated 2026-12-20. This page says what exists, how it was checked, and what is 
 - What people bump into of an imported stone is made of boxes, up to about 13 cm off from what they see on the largest scans. Grass still keeps away from such stones as from a round post.
 - Whoever is pushed by others in a door that swings past can be up to a metre from where their browser thought, about once in 30 such walks of 40 s. It is smoothed, so nobody is seen to jump.
 - Mirrors show the 512 nearest trees and other copies, but no grass or pebbles unless the picture shows them anyway. Things further than 90 m from a mirror do not either. Water shows them in plain colours, without the patterns of their surfaces. Clear mirrors show the 64 marks that look largest, and marks themselves mirror only what the picture shows.
-- Reflections that follow rays were only measured on an RTX 3080 Ti: 5 to 6 ms for all surfaces in Lowlight's hall. Not tried on a weaker card.
+- Reflections that follow rays were only measured on an RTX 3080 Ti: about 1.5 ms in Lowlight at 75 of 100 parts of the full width of 1584 by 805 (2026-12-21). Until that day they took 14 ms in the large station, and the engine went on without traced light after some seconds, without telling anybody. In a crowded place Lowlight still draws at 65 to 75 of 100 parts to hold 60 pictures a second. Not tried on a weaker card.
 - Light bounces off copies such as trees as if they were rough boxes in one mean colour.
 - Shadows of the sun reach 1,200 m. Those further than 160 m are coarse and are drawn again only every eighth picture. Beyond that there are none.
 - For about a second after somebody lands far away, a thin gap can show between two pieces of land.

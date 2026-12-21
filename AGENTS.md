@@ -12,7 +12,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Test it in Windows Chrome | `cargo das browser rooms <name>` |
 | Play it with keys, take pictures | `cargo das browser rooms <name> '' '' 'click; down KeyW; wait 2; shot a'` |
 | Look at a model, a ground, a plant | `cargo das shot model=…`, `ground=…`, `plants=…`, `pack=…` |
-| Make models with Blender | `cargo das art look a.py`, then `cargo das art a.pack a.py` |
+| Make models with Blender | `cargo das art look a.py`, `cargo das art check a.py`, then `cargo das art a.pack a.py` |
 | Listen to sounds, or see them | `cargo das hear a.sounds` |
 | Bring in glTF models | `cargo das import a.pack name=model.gltf` |
 | Start a new game | `cargo das new <name>`, or with `like=valley` in a green world |

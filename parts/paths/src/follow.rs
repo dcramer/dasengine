@@ -219,6 +219,9 @@ fn plan_for(world: &mut World, all: &[Entity], others: &dyn Finds) {
     }
 }
 
+/// How many metres above somebody the next corner is at least, if a wall is on the way to it.
+const CLIMBS: f32 = 0.7;
+
 /// What to do in this tick to get to the [`Goal`]. `None` if there is no goal, it is reached, or there is no way yet or at
 /// all. Looks where it goes, unless the caller changes that.
 pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
@@ -276,7 +279,9 @@ pub fn follow(world: &mut World, who: Entity, seconds: f32) -> Option<Wish> {
             });
             (goal.wants, goal.stuck) = (world.tick.max(1), 0.0); // Try another way.
         }
-        wish = Some(towards(&spot, apart, jump));
+        // Whoever clings to every wall it touches ends up under the ceiling, and stays there.
+        let climb = apart.dot(up) > CLIMBS || cfg!(fault = "climbers_take_every_wall");
+        wish = Some(towards(&spot, apart, jump, climb));
     }
     if let Some(mut slot) = world.get_mut::<Goal>(who)
         && *slot != goal
@@ -312,13 +317,13 @@ fn break_free(world: &World, who: Entity, goal: &mut Goal, spot: &Spot, seconds:
     Some(Wish { right: way.x, ahead: -way.z, jump, run: true, ..Wish::default() })
 }
 
-/// Walks along the body's own axes. What clings climbs where the way leads into a wall.
-fn towards(spot: &Spot, way: Vec3, jump: bool) -> Wish {
+/// Walks along the body's own axes. What clings takes a wall only if the way leads up, and lets go of it after that.
+fn towards(spot: &Spot, way: Vec3, jump: bool, climb: bool) -> Wish {
     let inside = spot.turn.inverse().turn(way);
     let level = Vec3::new(inside.x, 0.0, inside.z);
     let Some(ahead) = level.direction() else { return Wish { jump, ..Wish::default() } };
     let left = atan2(-ahead.x, -ahead.z).clamp(-0.2, 0.2);
-    let mut wish = Wish { right: ahead.x, ahead: -ahead.z, jump, run: true, climb: true, ..Wish::default() };
+    let mut wish = Wish { right: ahead.x, ahead: -ahead.z, jump, run: true, climb, ..Wish::default() };
     turn_first(&mut wish, left);
     wish
 }

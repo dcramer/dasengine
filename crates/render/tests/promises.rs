@@ -4,7 +4,8 @@ use das_asset as skins;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_render::{
     Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Globe, Gpu, Item, Light, Look,
-    Mesh, MeshId, MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea, wait,
+    Mesh, MeshId, MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea,
+    named, wait,
 };
 use std::sync::Arc;
 
@@ -373,6 +374,55 @@ fn ground_lies_in_the_shade_of_the_grass_on_it() {
     let [open, under, soil, still] = [0, 1, 2, 3].map(|i| mean_green(&pictures[i]));
     assert!(under < open * 0.75, "{open} without blades, and {under} under them");
     assert!((soil - still).abs() < 1.0, "nothing grows on soil: {soil} and {still}");
+}
+
+/// Models were seen to swap from one level of detail to the next. Now each takes the place of the other bit by bit.
+#[test]
+fn one_level_takes_the_place_of_another_without_a_jump() {
+    let (red, green) = (MeshId::made(3), MeshId::made(4));
+    let meshes = || vec![(red, Some(Arc::new(square(RED)))), (green, Some(Arc::new(square(GREEN))))];
+    let bodies = |part: f32| {
+        let one = |mesh, fades| Body { id: 1, mesh, fades, at: Vec3::new(0.0, 0.0, -2.0), ..Body::default() };
+        let bodies = match part {
+            0.0 => vec![one(red, 0.0)],
+            1.0 => vec![one(green, 0.0)],
+            _ => vec![one(red, -part), one(green, part)],
+        };
+        Scene { bodies, meshes: meshes(), ..scene(Vec::new()) }
+    };
+    // Copies do it by their distance. The first level ends at 2 metres.
+    let copies = |far: f32| {
+        let levels = vec![(red, 2.0), (green, 50.0)];
+        let kinds = Arc::new(vec![CopyKind { levels, reach: 1.0, ..CopyKind::default() }]);
+        let white = Vec3::new(1.0, 1.0, 1.0);
+        let list = Arc::new(vec![Copied::new(0, Vec3::ZERO, Quat::NONE, 1.0, white)]);
+        let at = Vec3::new(0.0, 0.0, -far);
+        let copies = vec![Copies { id: 9, at, turn: Quat::NONE, reach: 1.0, kinds, list }];
+        Scene { copies, meshes: meshes(), ..scene(Vec::new()) }
+    };
+    let parts = [0.0, 0.25, 0.5, 0.75, 1.0];
+    let scenes = parts.map(bodies).into_iter().chain([1.8, 1.89, 1.93, 1.96, 2.01].map(copies));
+    let pictures = draw(&scenes.collect::<Vec<_>>());
+    // How much of it is green, and the darkest blue-free pixel: a hole would show the sky.
+    let look = |picture: &Picture| {
+        let (mut sum, mut holes) = ([0.0_f32; 2], 0);
+        for (x, y) in (65..95).flat_map(|x| (30..60).map(move |y| (x, y))) {
+            let [r, g, b] = picture.pixel(x, y).map(f32::from);
+            sum = [sum[0] + r, sum[1] + g];
+            holes += u32::from(b > r.max(g) * 0.7);
+        }
+        (sum[1] / (sum[0] + sum[1]), holes)
+    };
+    for (kind, pictures) in ["bodies", "copies"].into_iter().zip(pictures.chunks(5)) {
+        let looks: Vec<_> = pictures.iter().map(look).collect();
+        println!("{kind}: {looks:?}");
+        assert!(looks[4].0 - looks[0].0 > 0.5, "{kind} do not change: {looks:?}");
+        for pair in looks.windows(2) {
+            let step = (pair[1].0 - pair[0].0) / (looks[4].0 - looks[0].0);
+            assert!((0.05..0.55).contains(&step), "{kind} jump by {step} of the way: {looks:?}");
+        }
+        assert!(looks.iter().all(|(_, holes)| *holes == 0), "{kind} have holes: {looks:?}");
+    }
 }
 
 #[test]
@@ -1234,6 +1284,56 @@ fn a_skin_is_sharp_from_close_by() {
     println!("plain {plain:?}, with rock {rock:?}");
     assert!(rock.1 > plain.1 * 1.6, "plain {plain:?}, with rock {rock:?}");
     assert!((plain.0 - rock.0).abs() < plain.0 * 0.2, "it is about as bright: {plain:?} and {rock:?}");
+}
+
+/// Two games' files that both count from 1 give one id to two things. Nothing may smear, and somebody has to hear of it.
+#[test]
+fn two_things_with_one_id_do_not_smear() {
+    let mesh = MeshId::made(3);
+    let seen = [5, 6].map(|other| {
+        let one = |id, x| Body { id, mesh, at: Vec3::new(x, 0.0, -3.0), ..Body::default() };
+        let scene = Scene {
+            bodies: vec![one(5, -0.8), one(other, 0.9)],
+            meshes: vec![(mesh, Some(Arc::new(square(RED))))],
+            ..scene(Vec::new())
+        };
+        let gpu = wait(Gpu::without_screen()).unwrap();
+        let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+        let picture = renderer.draw_picture(&scene, 12).unwrap();
+        let ids = [renderer.shared_id(), renderer.shared_id()];
+        let line: Vec<_> = (0..160).map(|x| picture.pixel(x, 45)[0]).collect();
+        (line, ids)
+    });
+    let most = seen[0].0.iter().zip(&seen[1].0).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+    println!("differs by {most}");
+    assert!(most < 12, "one id: {:?}\nown ids: {:?}", seen[0].0, seen[1].0);
+    assert_eq!((seen[0].1, seen[1].1), ([Some(5), None], [None, None]), "it says so once");
+    let ids = [named("cables", 1), named("cables", 2), named("nest", 1), named("nest", 2), 1, 2];
+    assert!(ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id)));
+}
+
+/// A machine of five metres has one picture for all of it. Each of its pixels is then as large as a finger, and what is as large as
+/// a hand has to come from the engine.
+#[test]
+fn a_large_model_has_stains_where_its_own_picture_is_soft() {
+    let grey = skins::Picture { width: 1, height: 1, pixels: vec![[130, 130, 130, 255]] };
+    let rough = skins::Picture { width: 1, height: 1, pixels: vec![[255, 230, 0, 255]] };
+    let pictures = skins::Pictures { color: Some(&grey), rough: Some(&rough), ..Default::default() };
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut seen = |large: f32| {
+        let uv = UPRIGHT.map(|uv| uv.map(|v| v / large));
+        let pack = load(&mut renderer, &wall_with(&pictures, uv, skins::extra::NONE));
+        let wall = Body { at: Vec3::new(0.0, 0.0, -1.2), ..wall_at(&pack, 0.0) };
+        let picture = renderer.draw_picture(&front_light(vec![wall], Vec3::new(0.5, 0.6, 0.7)), 12).unwrap();
+        let line: Vec<f32> = (50..110).map(|x| f32::from(picture.pixel(x, 45)[1])).collect();
+        let middle = line.iter().sum::<f32>() / 60.0;
+        (middle, (line.iter().map(|v| (v - middle) * (v - middle)).sum::<f32>() / 60.0).sqrt())
+    };
+    let (small, large) = (seen(1.0), seen(10.0));
+    println!("small {small:?}, large {large:?}");
+    assert!(large.1 > small.1 + 2.0, "small {small:?}, large {large:?}");
+    assert!((small.0 - large.0).abs() < small.0 * 0.12, "it is as bright as before: {small:?} and {large:?}");
 }
 
 #[test]

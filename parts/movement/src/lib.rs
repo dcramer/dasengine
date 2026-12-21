@@ -74,6 +74,9 @@ component! {
         righting: f32 = 9.0,
         /// Metres a second in water. 0 if it sinks.
         swim: f32 = 3.2,
+        /// How fast it loses what is quicker than it can run, in metres a second each second, as long as it goes on that way.
+        /// A leap then carries on over the ground. 0 is as fast as `grip`.
+        skids: f32 = 0.0,
     }
 
 }

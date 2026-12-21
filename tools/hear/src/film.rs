@@ -48,6 +48,9 @@ pub fn film(words: &[String]) -> Result<(), String> {
     }
     fs::write(to, png(&rows)?).map_err(|error| format!("{to}: {error}"))?;
     println!("{to}");
+    if all.len() > 2 {
+        println!("  {}", Flicker::of(&all).says());
+    }
     Ok(())
 }
 
@@ -95,6 +98,71 @@ impl Lit {
     }
 }
 
+/// Places in a film that get brighter and darker again, although nothing should change there. It says how much of the picture
+/// does, and where most. Take the film with a still eye: whatever moves by itself is found as well.
+pub(crate) struct Flicker {
+    /// Parts of 100.
+    share: f32,
+    /// Where, as parts of the picture's width and height, and how bright it was in each picture, from 0 to 255.
+    worst: Vec<([f32; 2], Vec<u8>)>,
+}
+
+/// Points of a picture on each side of a square that is judged as one, and how much one has to go up and down.
+const SQUARE: usize = 8;
+const SEEN: f32 = 14.0;
+
+impl Flicker {
+    pub(crate) fn of(pictures: &[Rows]) -> Self {
+        let (high, wide) = (pictures[0].len(), pictures[0][0].len());
+        let mut found = Vec::new();
+        let mut all = 0;
+        for y in (0..high.saturating_sub(SQUARE)).step_by(SQUARE) {
+            for x in (0..wide.saturating_sub(SQUARE)).step_by(SQUARE) {
+                let bright: Vec<f32> = pictures
+                    .iter()
+                    .map(|rows| {
+                        let points = rows[y..y + SQUARE].iter().flat_map(|row| &row[x..x + SQUARE]);
+                        let sum: f32 = points
+                            .map(|p| 0.21 * f32::from(p[0]) + 0.72 * f32::from(p[1]) + 0.07 * f32::from(p[2]))
+                            .sum();
+                        sum / (SQUARE * SQUARE) as f32
+                    })
+                    .collect();
+                all += 1;
+                // What only gets brighter, such as a lamp that comes on, is no flicker.
+                let way: f32 = bright.windows(2).map(|two| (two[1] - two[0]).abs()).sum();
+                let back = way - (bright[bright.len() - 1] - bright[0]).abs();
+                if back > SEEN {
+                    let at = [x as f32 / wide as f32, y as f32 / high as f32];
+                    found.push((back, at, bright.iter().map(|v| *v as u8).collect::<Vec<_>>()));
+                }
+            }
+        }
+        found.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let share = 100.0 * found.len() as f32 / all.max(1) as f32;
+        // One place often covers several squares.
+        let mut worst: Vec<([f32; 2], Vec<u8>)> = Vec::new();
+        for (_, at, bright) in found {
+            let apart = |other: &[f32; 2]| (other[0] - at[0]).abs().max((other[1] - at[1]).abs()) > 0.08;
+            if worst.len() < 4 && worst.iter().all(|(other, _)| apart(other)) {
+                worst.push((at, bright));
+            }
+        }
+        Self { share, worst }
+    }
+
+    pub(crate) fn says(&self) -> String {
+        let places = self.worst.iter().map(|(at, bright)| {
+            format!(
+                "\n    at {:.0}% from the left and {:.0}% from the top: {bright:?}",
+                at[0] * 100.0,
+                at[1] * 100.0
+            )
+        });
+        format!("{:.1}% of the picture flickers{}", self.share, places.collect::<String>())
+    }
+}
+
 /// Says for each picture how bright it is.
 pub fn light(files: &[String]) -> Result<(), String> {
     println!("how bright, from 0 to 255:   darkest tenth  middle  brightest tenth   lost in black  burnt");
@@ -114,6 +182,28 @@ pub fn light(files: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_goes_up_and_down_again_flickers() {
+        let film = |levels: [u8; 5]| {
+            let picture = |level: u8| -> Rows {
+                (0..80)
+                    .map(|y| {
+                        (0..160)
+                            .map(|x| if x / 16 == 5 && y / 16 == 2 { [level; 3] } else { [90; 3] })
+                            .collect()
+                    })
+                    .collect()
+            };
+            Flicker::of(&levels.map(picture))
+        };
+        let swaps = film([90, 140, 90, 140, 90]);
+        assert!(swaps.share > 0.5 && swaps.worst[0].0 == [0.5, 0.4], "{}", swaps.says());
+        // A lamp that comes on, and noise that nobody sees.
+        assert!(
+            film([90, 110, 130, 150, 150]).worst.is_empty() && film([90, 92, 90, 91, 90]).worst.is_empty()
+        );
+    }
 
     #[test]
     fn a_picture_is_judged_by_its_light() {

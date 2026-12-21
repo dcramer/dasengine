@@ -25,6 +25,18 @@ cargo das art games/mine/client/assets/props.pack games/mine/client/art/box.py
 cargo das shot pack=games/mine/client/assets/props.pack shape=box
 ```
 
+Before you bake, let the tool look for what makes models look cheap:
+
+```
+cargo das art check games/mine/client/art/box.py
+```
+
+| It finds | Do this |
+|---|---|
+| Parts in the air, and where | Give them a bracket, or move them until they touch. Things that hang from a ceiling have their top at 0 |
+| Large sides that are flat and empty | Put on them what the real thing has there: a hatch, ribs, a pipe with clamps, a label, a patch |
+| Skins with few pixels for a metre | Split what is large with `skin(...)`, or put `up_close` around its material. Under 250 is soft for whoever stands before it |
+
 The first makes two pictures in a few seconds. The second bakes, which takes minutes, and remembers it. The third shows it as players will see it.
 
 ## What there is
@@ -39,6 +51,7 @@ The first makes two pictures in a few seconds. The second bakes, which takes min
 | A whole head | `from das_people import *`, then `person(age=0.1, strong=0.0, tone=…, hair="../models/NAME.hair")`. It has eyes, lids, brows, teeth and lips that `das_motion::Face` moves. `games/gallery/client/art/woman.py` is a short example. For people in a crowd, `grown(face, where, high, stuff)` makes hair that grows out of the head as one form, with `short_hair` or `full_hair` for `where`: see `hair` in `games/square/client/art/folk.py` |
 | Clothes | `fold` lets cloth fall over a body, and `lay` puts lapels, pockets and labels on it. `games/square/client/art/folk.py` has four outfits |
 | Animals and monsters | `sculpt` starts from the forms of a model text, `horn` makes claws, teeth and spines, `carapace` makes plates that overlap |
+| Industry and mines | `from das_works import *`: `rock` is a broken lump, `gear` a wheel with teeth, `motor` has ribs and a fan, `crust` is what freezes on a melt. `games/lowlight/client/art/smelter.py` uses all of them |
 | Painted on, without triangles | `bolts`, `groove`, `weld`, `words`, or any form with `on=` |
 | Materials | `paint`, `bare`, `plastic`, `cloth`, `glass`, `light`, `stone`, and for what lives `hide`, `fur`, `chitin`, `tusk` |
 | Sharper pictures | `with skin("name"):` gives the parts in it 1024 by 1024 pixels of their own |

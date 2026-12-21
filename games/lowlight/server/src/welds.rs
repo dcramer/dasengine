@@ -9,7 +9,7 @@ use das_physics::{Collider, layer};
 use das_place::Spot;
 use lowlight_shared::{
     Blast, Player, WARDENS, Weld, map,
-    welds::{BLAST, CUTS, CUTS_OLD, CUTTERS, HOLDS, LASTS, MOST, TAKES, before, blast, may_cut},
+    welds::{BLAST, CUTS, CUTS_OLD, CUTTERS, HOLDS, MOST, TAKES, before, blast, may_cut},
 };
 
 /// How deep a door is, and one that was sealed.
@@ -34,7 +34,7 @@ pub fn work(world: &mut World, seconds: f32) {
     for door in &touched {
         let weld = world.get::<Weld>(*door).copied().unwrap_or_default();
         let new = weld.rests > APART;
-        let mut weld = Weld { rests: 0.0, ..weld };
+        let mut weld = Weld { rests: 0.0, full: !weld.shut && shut >= MOST, ..weld };
         let cuts = if weld.old { CUTS_OLD } else { CUTS };
         if weld.shut {
             weld.cuts |= new;
@@ -42,7 +42,7 @@ pub fn work(world: &mut World, seconds: f32) {
         } else if shut < MOST && !weld.cuts {
             weld.done += seconds / TAKES;
             if weld.done >= 1.0 {
-                weld = Weld { done: 1.0, shut: true, left: LASTS, holds: HOLDS, ..weld };
+                weld = Weld { done: 1.0, shut: true, holds: HOLDS, ..weld };
                 can_be_hit(world, *door, true);
             }
         }
@@ -55,11 +55,8 @@ pub fn work(world: &mut World, seconds: f32) {
             // What is not finished cools and comes apart. A cut that is not finished closes again.
             weld.done += if weld.shut { seconds / CUTS } else { -seconds / TAKES };
         }
-        if weld.shut && !weld.old {
-            weld.left -= seconds;
-        }
         weld.done = weld.done.min(1.0);
-        let opens = weld.shut && (weld.done <= 0.0 || weld.left <= 0.0 || weld.holds <= 0.0);
+        let opens = weld.shut && (weld.done <= 0.0 || weld.holds <= 0.0);
         if opens {
             if weld.old {
                 thicken(world, door, THIN);

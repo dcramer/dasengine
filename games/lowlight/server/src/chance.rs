@@ -229,15 +229,7 @@ pub fn deal(world: &mut World, start: &Start, number: u32, random: &mut Random) 
             world.insert(who, ThisMatch::default());
             who
         });
-        let weld = Weld {
-            done: 1.0,
-            shut: true,
-            old: true,
-            holds: HOLDS,
-            left: 1.0,
-            rests: 100.0,
-            ..Weld::default()
-        };
+        let weld = Weld { done: 1.0, shut: true, old: true, holds: HOLDS, rests: 100.0, ..Weld::default() };
         welds::finish(world, who, weld);
     }
 }

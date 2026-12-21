@@ -3,7 +3,7 @@
 
 use das_client::Models;
 use das_math::{Quat, Random, Vec3};
-use das_render::{Copied, Copies, Pack, Scene};
+use das_render::{Copied, Copies, Pack, Scene, named};
 use std::{f32::consts::TAU, sync::Arc};
 
 /// The models are made this much smaller.
@@ -98,7 +98,7 @@ impl Outside {
         for (index, (list, turn)) in self.lists.iter().zip(turns).enumerate() {
             if !list.is_empty() {
                 scene.copies.push(Copies {
-                    id: 1 << 58 | index as u64,
+                    id: named("outside", index as u64),
                     at: Vec3::Y * 4.0 - eye,
                     turn,
                     reach: RADIUS * 2.8,

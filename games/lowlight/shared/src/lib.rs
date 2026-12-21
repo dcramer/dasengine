@@ -107,8 +107,7 @@ component! {
     pub struct Weld: nearby {
         /// From 0 to 1.
         done: f32 = 0.0,
-        /// Seconds that it still holds, and the harm that it still takes.
-        left: f32 = 0.0,
+        /// The harm that it still takes.
         holds: f32 = 0.0,
         /// Seconds since a torch was last on it.
         rests: f32 = 10.0,
@@ -118,7 +117,8 @@ component! {
         cuts: bool = false,
         /// From before the match. It never opens by itself.
         old: bool = false,
-        spare: u8 = 0,
+        /// There are as many as there may be, so this one cannot be begun.
+        full: bool = false,
     }
 
     /// A door that stays shut until somebody cuts it open.

@@ -45,6 +45,7 @@ const PERSON: Legs = Legs {
     thrust: 0.0,
     righting: 9.0,
     swim: 3.2,
+    skids: 0.0,
 };
 
 /// By number, from 1.
@@ -64,7 +65,7 @@ pub const BODIES: [Body; 4] = [
         about: "Small and quick. Runs on walls and leaps",
         side: BROOD,
         cost: 0.0,
-        health: 80.0,
+        health: 70.0,
         armour: 10.0,
         weapons: [BITE, LEAP, 0, 0],
         legs: Legs {
@@ -78,6 +79,7 @@ pub const BODIES: [Body; 4] = [
             jump: 6.5,
             clings: true,
             righting: 12.0,
+            skids: 9.0,
             ..PERSON
         },
     },
@@ -259,7 +261,7 @@ pub const BUILDINGS: [Plan; 9] = [
     },
     Plan {
         name: "Power box",
-        about: "Keeps a room lit and its buildings running",
+        about: "Runs the lights, the doors and the machines of a room",
         side: WARDENS,
         cost: 0.0,
         health: 550.0,

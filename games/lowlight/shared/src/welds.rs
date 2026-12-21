@@ -1,4 +1,4 @@
-//! Wardens can weld a door shut with their torch. It holds for a while, unless somebody breaks or cuts it open. The low
+//! Wardens can weld a door shut with their torch. It holds until somebody breaks or cuts it open. The low
 //! ways stay open for whoever is small.
 
 use crate::{Blast, Building, WARDENS, kinds, side_of, studies::Gives, team_of};
@@ -13,10 +13,9 @@ pub const TAKES: f32 = 4.0;
 pub const CUTS: f32 = 2.0;
 /// The same for one from before the match.
 pub const CUTS_OLD: f32 = 9.0;
-/// Seconds that it holds by itself, and the harm that breaks it.
-pub const LASTS: f32 = 75.0;
+/// The harm that breaks it. It stays broken as far as it is.
 pub const HOLDS: f32 = 2600.0;
-/// No side can shut itself in with more than so many at once.
+/// No more than so many at once, or a side could shut itself in.
 pub const MOST: usize = 2;
 /// How far from its middle one has to stand. Nearer than that it does not shut.
 const FROM: f64 = 1.6;

@@ -141,6 +141,7 @@ impl Hunt {
 impl Species {
     pub const START: Self = Self {
         legs: Legs {
+            skids: 0.0,
             height: 1.5,
             radius: 0.4,
             eyes: 1.4,

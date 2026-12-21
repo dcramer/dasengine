@@ -40,7 +40,7 @@ page that could be read gave the number. Nothing here is filled in from memory.
 | Scan, distress beacon, nano shield | A flare lights a room and shows who is in it, a scent does so for the brood, and a blackout takes a room's power. No beacon or shield |
 | Phase gates and tunnels | Missing |
 | Infestation that alien buildings need | The nest spreads, but only for the eye |
-| Doors that open for everybody, and can be welded shut | Since 2026-12-20: they slide open with power, and have to be pushed without it. A torch welds one shut in 4 seconds. It holds for 75 seconds or 2600 harm, two at a time, and a torch cuts it open again. The low ways stay open |
+| Doors that open for everybody, and can be welded shut | Since 2026-12-20: they slide open with power, and have to be pushed without it. A torch welds one shut in 4 seconds. It holds until 2600 harm break it or a torch cuts it open, two at a time. The low ways stay open |
 | Vents for the small | The same: low ways, and walls to climb |
 | Flight, jetpacks, walkers | Missing |
 

@@ -20,6 +20,12 @@ struct Point {
     @location(10) mix: vec4f,
 }
 
+// Two levels of one model share many flat sides. Where both are just as deep, painting could not tell which of them has a
+// pixel, so the one that leaves is a hair nearer.
+fn hair_nearer(fades: f32) -> f32 {
+    return select(1.0, 1.000002, fades < 0.0);
+}
+
 struct BoxPoint {
     @location(0) facing: vec3f,
     @location(1) corner: vec3f,
@@ -125,11 +131,14 @@ fn model_point(p: ModelPoint) -> Point {
     // A tint of white leaves the model's own colours. Its glow is scaled, so that lights can go out.
     let stuff = vec4f(p.stuff.x, p.stuff.y, p.stuff.z * 8.0 * item.extra.x, round(p.stuff.w * 255.0));
     var out = finished(item, p.at * item.size.xyz, p.facing, moved, facing, vec4f(p.at, 1.0) * before * item.size.xyz, linear(p.color.rgb * item.color.rgb), stuff);
+    let fades = item.extra.z;
+    out.kinds.w = bitcast<u32>(fades);
+    out.screen.z *= hair_nearer(fades);
     if (stuff.w >= f32(SKIN)) {
         out.mix = skin_place(p.uv, p.color.a, stuff.w);
         let tint = skin_tint(item.color.rgb, p.color.a);
         out.color = linear(p.color.rgb * tint);
-        out.kinds = bitcast<vec4u>(vec4f(linear(tint), 0.0));
+        out.kinds = bitcast<vec4u>(vec4f(linear(tint), fades));
     } else if (stuff.w >= f32(LAYERED)) { out.mix.x = p.uv.x * UV_REACH; }
     return out;
 }
@@ -211,12 +220,17 @@ fn copy_point(p: CopyPoint) -> Point {
     out.steady = (view.to_screen_steady * vec4f(stands.at, 1.0)).xyw;
     out.before = (view.to_screen_before * vec4f(stands.before, 1.0)).xyw;
     out.kinds = vec4u(0u);
+    // For the eye there is no map. See `faded` in copies.rs.
+    let part = f32((p.which >> 24u) & 127u) / 127.0;
+    let fades = select(part, -part, (p.which >> 31u) == 1u);
+    out.kinds.w = bitcast<u32>(fades);
+    out.screen.z *= hair_nearer(fades);
     out.mix = vec4f(vec2f(p.bones.yz) / 255.0, p.weights.y, f32(p.bones.w));
     if (out.stuff.w >= f32(SKIN)) {
         out.mix = skin_place(p.uv, p.color.a, out.stuff.w);
         let tint = skin_tint(p.tint.rgb, p.color.a);
         out.color = linear(p.color.rgb * tint);
-        out.kinds = bitcast<vec4u>(vec4f(linear(tint), 0.0));
+        out.kinds = bitcast<vec4u>(vec4f(linear(tint), fades));
     } else if (out.stuff.w >= f32(LAYERED)) { out.mix = vec4f(p.uv.x * UV_REACH, 0.0, 0.0, 0.0); }
     return out;
 }
@@ -481,23 +495,25 @@ fn grit(p: vec3f) -> vec4f {
     return vec4f(x, y, (high - low) * du.z, mix(low, high, u.z) - 0.5);
 }
 
-// Where the eye is so near that a skin's pixels get large, it goes on in finer grain: pits and dust on paint and cloth, and
-// fine scratches on bare metal. Every imported model has it. `reach` is how many of the skin's pixels lie in one of the screen's.
+// Where the eye is so near that a skin's pixels get large, it goes on in finer grain: stains, pits and dust on paint and cloth,
+// and fine scratches on bare metal. What is large has large pixels, so it starts with spots of a few centimetres. Every imported model has it. `reach` is how many of the skin's pixels lie in one of the screen's.
 fn finer(skin: Surface, p: Point, n: vec3f, reach: f32, pixel: f32) -> Surface {
     var out = skin;
     let texel = pixel / max(reach, 1e-5);
     if (reach > 1.4) { return out; }
     var lean = vec3f(0.0);
     var tone = 0.0;
-    for (var k = 0; k < 3; k++) {
-        let size = array(0.0048, 0.0019, 0.0008)[k];
+    for (var k = 0; k < 5; k++) {
+        let size = array(0.036, 0.0135, 0.0048, 0.0019, 0.0008)[k];
+        // What is as large as a hand is stains and rubbed spots more than it is dents.
+        let dents = array(0.30, 0.55, 1.0, 1.0, 1.0)[k];
         // Not where the skin shows this by itself, and not where a pixel of the screen is as large.
         let much = smoothstep(size * 0.9, size * 0.3, pixel) * smoothstep(size * 0.12, size * 0.55, texel);
         if (much <= 0.0) { continue; }
         // Metal was ground and wiped along one way.
-        let stretch = mix(vec3f(1.0), vec3f(1.0, 0.13, 1.0), skin.metal * f32(k > 0));
+        let stretch = mix(vec3f(1.0), vec3f(1.0, 0.13, 1.0), skin.metal * f32(k > 2));
         let one = grit(p.inside / size * stretch + f32(k) * 17.3);
-        lean += one.xyz * stretch * much;
+        lean += one.xyz * stretch * (much * dents);
         tone += one.w * much;
     }
     let axis = normalize(p.inside_facing);
@@ -782,11 +798,20 @@ fn more_of(where_: vec3f, material: f32, ux: vec2f, uy: vec2f) -> vec4f {
     return textureSampleLevel(skins, again, where_.xy, layer, level);
 }
 
+// Whether another mesh is there at this pixel, while one takes the place of the other. Both use the same grain, so together
+// they leave no hole, and the smoothing of edges over time blends them.
+fn makes_room(p: Point) -> bool {
+    let part = bitcast<f32>(p.kinds.w);
+    if (part == 0.0 || p.stuff.w == GROUND) { return false; }
+    let even = grain(p.screen.xy, view.numbers.z);
+    return select((even < -part), (even >= part), part > 0.0);
+}
+
 @fragment
 fn first_cut(p: Point) -> First {
     let cover = more_of(p.mix.xyz, p.stuff.w, dpdx(p.mix.xy), dpdy(p.mix.xy)).a;
     let n = surface(p, normalize(p.facing)).n;
-    if (cover < 0.5) { discard; }
+    if (cover < 0.5 || makes_room(p)) { discard; }
     let now = p.steady.xy / p.steady.z;
     let before = p.before.xy / p.before.z;
     return First(vec4f(n, 1.0), (now - before) * vec2f(0.5, -0.5));
@@ -813,7 +838,7 @@ fn holes_in_shadow(p: CutShadow) {
 
 @fragment
 fn first_twig(p: Point) -> First {
-    if (leaf_of(p.mix) < 0.0) { discard; }
+    if (leaf_of(p.mix) < 0.0 || makes_room(p)) { discard; }
     let n = normalize(p.facing);
     let now = p.steady.xy / p.steady.z;
     let before = p.before.xy / p.before.z;

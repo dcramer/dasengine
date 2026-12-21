@@ -55,6 +55,19 @@ pub struct Eye {
     pub at: DVec3,
 }
 
+/// An id for something that no entity stands for, such as the pieces of a wall: the name of its group, and its number there.
+/// Groups with different names never get in each other's way, as they do when every file counts from a number of its own.
+pub const fn named(group: &str, number: u64) -> u64 {
+    let bytes = group.as_bytes();
+    let (mut sum, mut i) = (0xcbf2_9ce4_8422_2325_u64, 0);
+    while i < bytes.len() {
+        sum = (sum ^ bytes[i] as u64).wrapping_mul(0x0100_0000_01b3);
+        i += 1;
+    }
+    // The highest bit keeps it apart from the ids of entities.
+    1 << 63 | (sum << 24 & !(1 << 63)) | (number & 0xff_ffff)
+}
+
 /// A box with rounded edges.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Item {
@@ -118,6 +131,9 @@ pub struct Body {
     pub clear: f32,
     /// The eye does not see it, only mirrors and shadows do. For the player's own body.
     pub hidden: bool,
+    /// For going from one mesh to another without a jump. 0.3 shows it on three of ten pixels, and -0.3 on the other seven.
+    /// At 0 all of it is there. See `das_client::Loaded`, which does this by itself.
+    pub fades: f32,
     /// Which of [`Scene::bones`] move it. Empty for a stiff one.
     pub bones: Range<u32>,
 }
@@ -136,6 +152,7 @@ impl Default for Body {
             casts: true,
             clear: 0.0,
             hidden: false,
+            fades: 0.0,
             bones: 0..0,
         }
     }

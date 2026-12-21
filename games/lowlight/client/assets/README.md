@@ -10,7 +10,7 @@ cargo das art games/lowlight/client/assets/station.pack pixels=450 pixels.turret
 cargo das art games/lowlight/client/assets/doors.pack pixels=350 games/lowlight/client/art/doors.py
 cargo das art games/lowlight/client/assets/outside.pack pixels=80 games/lowlight/client/art/outside.py
 cargo das art games/lowlight/client/assets/rooms.pack pixels=350 pixels.beam=130 pixels.duct=130 pixels.pipes=130 pixels.skirting=130 pixels.tray=130 pixels.rib=130 pixels.hatch=130 pixels.stand=130 pixels.lamp=130 pixels.barrier=130 games/lowlight/client/art/rooms.py
-cargo das art games/lowlight/client/assets/sectors.pack pixels=170 games/lowlight/client/art/sectors.py
+cargo das art games/lowlight/client/assets/sectors.pack pixels=260 games/lowlight/client/art/sectors.py games/lowlight/client/art/smelter.py
 cargo das art games/lowlight/client/assets/nest.pack pixels=350 games/lowlight/client/art/nest.py
 cargo das art games/lowlight/client/assets/walls.pack pixels=165 games/lowlight/client/art/walls.py games/lowlight/client/art/marks.py
 cargo das art games/lowlight/client/assets/cave.pack pixels.ice-1=60 pixels.ice-2=60 pixels.ice-3=60 pixels.ice-4=60 pixels.ice-top=60 pixels.icicles=60 pixels.berg=60 pixels.berg-2=60 pixels.lump=60 pixels.column=60 games/lowlight/client/art/cave.py

@@ -211,6 +211,7 @@ foreach ($step in $steps.Split(';')) {
         'film' {
             $count = [int]$words[2]
             $gap = [double]::Parse($words[3], [Globalization.CultureInfo]::InvariantCulture) * 1000
+            if ($gap -gt 10000) { throw "film: $($words[3]) seconds between two pictures is long. The last number is in seconds, as in: film run 8 0.08" }
             $numbers = "document.querySelector('.das-numbers')?.style.setProperty('visibility', '{0}')"
             Ask 'Runtime.evaluate' @{ expression = ($numbers -f 'hidden') } | Out-Null
             $clock = [Diagnostics.Stopwatch]::StartNew()

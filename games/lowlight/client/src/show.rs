@@ -672,7 +672,7 @@ impl LowlightView {
                 color,
                 strength,
                 reach: 10.0,
-                id: 0x7A2A << 40 | index as u64,
+                id: das_render::named("props", index as u64),
                 shadows: at.distance(eye.at) < 18.0,
                 ..Light::default()
             });
@@ -1097,7 +1097,7 @@ impl LowlightView {
         let tint = if fits { Vec3::new(0.35, 1.0, 0.55) } else { Vec3::new(1.0, 0.25, 0.2) };
         let from_eye = (at - eye.at).narrow();
         scene.bodies.push(Body {
-            id: 1 << 56,
+            id: das_render::named("show", 0),
             mesh: part.loaded.mesh,
             at: from_eye,
             tint,

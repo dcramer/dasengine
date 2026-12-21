@@ -921,7 +921,7 @@ fn bots_do_not_stand_around() {
     assert!(part < 3.0);
 }
 
-/// Shut with the torch, and open again: after a while, by force, or with the torch.
+/// Shut with the torch, and open again: by force, or with the torch, and never by itself.
 #[test]
 fn a_door_can_be_welded_shut_and_opened_again() {
     use das_doors::Door;
@@ -977,8 +977,8 @@ fn a_door_can_be_welded_shut_and_opened_again() {
     hold(&mut world, 1.5, false);
     assert!(!shut(&world), "enough blows break it");
     hold(&mut world, welds::TAKES + 0.5, true);
-    hold(&mut world, welds::LASTS + 2.0, false);
-    assert!(!shut(&world), "no seam holds for ever");
+    hold(&mut world, 200.0, false);
+    assert!(shut(&world), "it holds until somebody opens it");
 }
 
 /// Behind a welded door nobody is safe from the brood for long.
@@ -989,8 +989,7 @@ fn the_brood_tears_a_welded_door_open() {
     let mut world = station(4);
     (0..60).for_each(|_| step(&mut world));
     let (door, spot) = world.view::<(&Door, &Spot)>().map(|(who, (_, spot))| (who, *spot)).next().unwrap();
-    let weld =
-        Weld { done: 1.0, shut: true, left: 1000.0, holds: welds::HOLDS, rests: 0.0, ..Weld::default() };
+    let weld = Weld { done: 1.0, shut: true, holds: welds::HOLDS, rests: 0.0, ..Weld::default() };
     lowlight_server::weld_for_test(&mut world, door, weld);
     let brood =
         world.view::<(&lowlight_server::bots::Bot, &Side)>().filter(|(_, (_, side))| side.number == BROOD);
@@ -1110,4 +1109,61 @@ fn every_vent_is_a_short_cut() {
         }
     }
     assert!(lazy.is_empty(), "these save nobody a walk: {lazy:?}");
+}
+
+#[test]
+#[ignore = "prints how much each side moves in the first minutes, and what those who stand say"]
+fn how_busy_they_are() {
+    let mut world = station(5);
+    world.keep_notes(das_entity::Notes::default());
+    let mut before = std::collections::BTreeMap::<Entity, DVec3>::new();
+    let mut idle = std::collections::BTreeMap::<(u32, u32, String), u32>::new();
+    let mut share = std::collections::BTreeMap::<(u32, u32), [u32; 2]>::new();
+    for second in 0..240_u32 {
+        (0..60).for_each(|_| step(&mut world));
+        let bots: Vec<_> = world
+            .view::<(&Player, &Spot, &Side, &Health)>()
+            .map(|(who, (_, spot, side, _))| (who, spot.at, side.number))
+            .collect();
+        for (who, at, side) in bots {
+            let Some(last) = before.insert(who, at) else { continue };
+            let slot = share.entry((side, second / 30)).or_default();
+            slot[1] += 1;
+            if last.distance(at) < 0.7 {
+                slot[0] += 1;
+                let notes = world.notes_about(who);
+                let say = |topic: &str| {
+                    notes
+                        .iter()
+                        .rev()
+                        .find(|note| note.topic == topic)
+                        .map_or(String::new(), |note| note.text.clone())
+                };
+                *idle
+                    .entry((
+                        side,
+                        second / 60,
+                        format!(
+                            "{} | {}{}",
+                            say("goal"),
+                            say("errand"),
+                            if world.get::<lowlight_server::bots::Bot>(who).is_some_and(|bot| bot.waits) {
+                                " | WAITS"
+                            } else {
+                                ""
+                            }
+                        ),
+                    ))
+                    .or_default() += 1;
+            }
+        }
+    }
+    for ((side, part), [stands, all]) in share {
+        println!("side {side} from {:>3} s: stands {:.0}%", part * 30, stands as f32 / all as f32 * 100.0);
+    }
+    let mut idle: Vec<_> = idle.into_iter().collect();
+    idle.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+    for ((side, minute, why), count) in idle.iter().take(24) {
+        println!("{count:>4} s side {side} minute {minute}: {why}");
+    }
 }

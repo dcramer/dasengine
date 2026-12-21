@@ -129,6 +129,26 @@ fn walking_reaches_the_set_speed_and_stops() {
     assert!(moved.x < -4.0 && moved.z.abs() < 0.01, "{moved:?}");
 }
 
+/// Whoever comes down from a leap slides on, if they go on that way. Whoever stops or turns has their full grip.
+#[test]
+fn a_leap_carries_on_over_the_ground() {
+    let after = |skids: f32, clings: bool, wish: Wish| {
+        let mut scene = Scene::flat();
+        let who = scene.someone(Vec3::ZERO, Legs { skids, clings, ..Legs::default() });
+        scene.go(who, STAY, 0.5);
+        scene.world.get_mut::<Walker>(who).unwrap().velocity = Vec3::new(0.0, 0.0, -14.0);
+        scene.go(who, wish, 0.3);
+        scene.walker(who).velocity
+    };
+    for clings in [false, true] {
+        assert!((after(0.0, clings, AHEAD).z + 4.5).abs() < 0.01, "without it nothing changes");
+        let slides = after(10.0, clings, AHEAD);
+        assert!((-11.3..-10.7).contains(&slides.z), "{slides:?}");
+        assert!(after(10.0, clings, STAY).length() < 1.0, "whoever lets go of the key stops");
+        assert!(after(10.0, clings, Wish { ahead: -1.0, ..AHEAD }).z > -1.0, "whoever turns back brakes");
+    }
+}
+
 #[test]
 fn stairs_are_walked_up_and_down_without_flying() {
     let mut scene = Scene::flat();
