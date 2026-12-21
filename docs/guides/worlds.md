@@ -473,6 +473,33 @@ put sealed-door
 
 Also: `from ore 10` for the distance to something that comes earlier in the text, and `likes hall 3` for spots that are chosen three times as often.
 
+### Does everything fit?
+
+A map that is made by rules has thousands of things in it, and nobody walks past all of them. So `das_placing::FitRules` looks at every one. A text says what each kind needs around it:
+
+```text games/lowlight/shared/lowlight.fits
+fit beam
+  touch -1.08 -0.2 0
+  touch 1.08 -0.2 0
+
+// On a wall, with nothing before it.
+fit bay*
+  touch -0.9 1.4 0.1
+  touch 0.9 1.4 0.1
+  clear -0.9 1.2 -0.34 to 0.9 2.0 -0.14
+```
+
+| Rule | What it finds |
+|---|---|
+| `touch 1 0 0` | An end in the air, or a thing that floats. The point has to be a little inside of what it touches |
+| `clear -1 0 0 to 1 2 0` | A wall or a thing that stands in it or before it |
+| `rim`, `rim 0.1` | A slab whose edge hangs in the open, such as a roof that sticks out into a room. The number is how many metres of it do not matter |
+| `anywhere` | Nothing. Without any rule a thing is told as wrong, so new ones cannot be forgotten |
+
+Points are as the thing sees them: X right, Y up, its front to -Z. Put it in a test over many matches, as `everything_fits_where_it_is` in `games/lowlight/shared/src/map.rs` and `games/rooms/server/tests/fits.rs` do. `told` makes a short list of what is wrong and where.
+
+It only knows the points that a rule names. It does not say whether something looks good.
+
 1. Read the text once with `PlacingRules::read`. A mistake is told with its line.
 2. List the spots: where each is, its tags, and a `number` of your own to find it again.
 3. Call `solve` with a number for this match. The same number always gives the same level, so a browser can work it out by itself from one number.

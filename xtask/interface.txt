@@ -1458,6 +1458,11 @@ das_place::seen_from | fn seen_from(world: &World, spot: &Spot, place: Entity) -
 das_place::up_at | fn up_at(world: &World, place: Entity, at: DVec3) -> Option<Vec3>
 das_placing::Allows | type Allows<'a> = dyn Fn(&Placed) -> bool + 'a
 das_placing::Chosen | struct Chosen { pub kind: usize, pub spot: usize }
+das_placing::FitRules | struct FitRules { }
+das_placing::FitRules::check | fn check(&self, things: &[Thing], here: impl Fn(usize, Vec3) -> Here) -> Vec<Misfit>
+das_placing::FitRules::read | fn read(text: &str) -> Result<Self, String>
+das_placing::Here | enum Here { Air, Solid, Outside }
+das_placing::Misfit | struct Misfit { pub thing: usize, pub name: String, pub at: Vec3, pub what: String }
 das_placing::Placed | struct Placed<'a> { pub all: Vec<Chosen> }
 das_placing::Placed::of | fn of(&self, name: &str) -> impl Iterator<Item = &'a Spot> + '_
 das_placing::PlacingRules | struct PlacingRules { pub puts: Vec<Put> }
@@ -1467,6 +1472,8 @@ das_placing::Put | struct Put { pub name: String, pub at: Vec<String>, pub not: 
 das_placing::Spot | struct Spot { pub at: Vec3, pub tags: Vec<String>, pub number: u32 }
 das_placing::Spot::has | fn has(&self, tag: &str) -> bool
 das_placing::Spot::new | fn new(at: Vec3, tags: &[&str]) -> Self
+das_placing::Thing | struct Thing<'a> { pub name: &'a str, pub at: Vec3, pub turn: Quat, pub size: Vec3 }
+das_placing::told | fn told(wrong: &[Misfit]) -> String
 das_plants::Blades | struct Blades { pub color: Vec3, pub tall: f32, pub thick: f32 }
 das_plants::Blades::add | fn add(&self, shape: &mut Shape, foot: Vec3, up: Vec3, finer: u8, ends: f32, random: &mut Random)
 das_plants::Kind | enum Kind { Tree, Pine, Bush, Fern, Stone }

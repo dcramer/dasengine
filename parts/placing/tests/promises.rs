@@ -1,5 +1,5 @@
-use das_math::{Random, Vec3};
-use das_placing::{Placed, PlacingRules, Spot};
+use das_math::{Quat, Random, Vec3};
+use das_placing::{FitRules, Here, Placed, PlacingRules, Spot, Thing};
 use std::collections::BTreeSet;
 
 const TEXT: &str = "
@@ -139,5 +139,63 @@ fn both_sides_can_get_exactly_the_same() {
         let placed = rules.solve(number, &spots, &|_| true).unwrap();
         let left = placed.of("box").filter(|spot| spot.has("left")).count();
         assert_eq!((left, placed.of("box").count()), (2, 4), "{number}");
+    }
+}
+
+const FITS: &str = "
+fit beam
+  touch -1.1 -0.2 0
+  touch 1.1 -0.2 0
+fit panel*
+  clear -0.9 1 -0.3 to 0.9 2 -0.1
+fit panel-loose
+  anywhere
+fit roof
+  rim
+";
+
+/// A hall along Z that is 2 m wide and 3 m high, with a pillar.
+fn hall(_: usize, at: Vec3) -> Here {
+    let pillar = (at.z - 5.0).abs() < 0.2 && at.x > 0.6;
+    match at.x.abs() < 1.0 && (0.0..3.0).contains(&at.y) {
+        true if !pillar => Here::Air,
+        _ => Here::Solid,
+    }
+}
+
+#[test]
+fn everything_that_does_not_fit_is_found() {
+    let rules = FitRules::read(FITS).unwrap();
+    let quarter = Quat::around(Vec3::Y, std::f32::consts::FRAC_PI_2);
+    let check = |name: &str, at: Vec3, turn: Quat, size: Vec3| {
+        rules
+            .check(&[Thing { name, at, turn, size }], hall)
+            .into_iter()
+            .map(|one| one.what)
+            .collect::<Vec<_>>()
+    };
+    let one = Vec3::new(2.0, 0.4, 2.0);
+    let beam = |x: f32, turn: Quat| check("beam", Vec3::new(x, 3.0, 0.0), turn, one).len();
+    assert_eq!([beam(0.0, Quat::NONE), beam(0.5, Quat::NONE), beam(0.0, quarter)], [0, 1, 2]);
+    // On the wall at X = 1, with its front to the hall, and one of them behind the pillar.
+    let panel = |name: &str, z: f32| check(name, Vec3::new(1.0, 0.0, z), quarter, one).len();
+    assert_eq!([panel("panel-2", 0.0), panel("panel-2", 5.5), panel("panel-loose", 5.5)], [0, 1, 0]);
+    let roof =
+        |z: f32, wide: f32| check("roof", Vec3::new(0.0, 2.5, z), Quat::NONE, Vec3::new(wide, 0.4, 2.0));
+    assert!(roof(0.0, 2.0)[0].contains("4.0 m"), "both ends of it are in the open: {:?}", roof(0.0, 2.0));
+    assert!(check("roof", Vec3::new(0.0, 3.5, 0.0), Quat::NONE, one).is_empty(), "nobody sees it up there");
+    assert!(check("chair", Vec3::ZERO, Quat::NONE, one)[0].contains("fit chair"), "what has no rule is told");
+}
+
+#[test]
+fn mistakes_in_what_things_need_are_told_with_their_line() {
+    for (text, says) in [
+        ("touch 1 0 0", "line 1: begin with"),
+        ("fit a\n  touch 1 x 0", "line 2: \"x\""),
+        ("fit a\n  glue", "line 2: \"glue\""),
+        ("fit a\nfit a", "line 2: there already is"),
+    ] {
+        let error = FitRules::read(text).unwrap_err();
+        assert!(error.starts_with(says), "{error}");
     }
 }

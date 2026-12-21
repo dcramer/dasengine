@@ -17,7 +17,7 @@ Each thing was looked at in the running game or in a portrait by the agent that 
 | Infirmary | Good | Best with a nest in it |
 | Observatory | Good | Seen from its middle. Crates close to the door hide it |
 | The Deep, Ice Cave, The Breach | Good | New: hanging ice, plates on the floor, shards, frozen falls. The frame over a way in is still a plain slab |
-| Vents | Good | New: sheets, ribs, grating, cables, and what the brood has grown through them |
+| Vents | Good | New: sheets, ribs, grating, cables, and what the brood has grown through them. An earlier "good" here came from looking at two, and a player found a roof that stuck out. Now all 22 openings were photographed, in one match, and a test looks at each in 12 matches (2026-12-21) |
 
 ## Bodies
 

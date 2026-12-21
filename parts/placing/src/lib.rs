@@ -29,10 +29,12 @@
 //! assert!(level.of("locked-door").count() >= 2);
 //! ```
 
+mod fits;
 mod read;
 
 use das_math::{Random, Vec3};
 
+pub use fits::{FitRules, Here, Misfit, Thing, told};
 pub use read::{PlacingRules, Put};
 
 /// How often it begins again before it says that the rules cannot be kept.

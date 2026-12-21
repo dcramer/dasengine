@@ -64,8 +64,10 @@ pub(crate) fn open() -> Vec<(Form, f32, u32)> {
         (Way([84.6, -25.4], [75.4, -47.8], 5.0), 3.8, OBSERVATORY),
         // Only for the small.
         low(polar(82.0, 163.7), polar(80.0, 186.3), GARDENS),
-        low([40.2, -70.4], [12.6, -51.8], 7),
-        low([52.2, -11.0], [70.6, -48.2], 5),
+        // With a bend, so that both ends come out straight.
+        low(polar(53.0, 281.3), polar(57.4, 281.3), 7),
+        low(polar(57.2, 281.3), [41.6, -68.8], 7),
+        low([50.2, -10.6], [70.6, -48.2], 5),
         low(polar(88.0, 53.7), polar(72.6, 77.0), SMELTER),
     ];
     all.extend(curve(48.4, 3.6, 103.6, 118.4, 2, SMELTER));
@@ -308,7 +310,11 @@ pub(crate) fn lights(
         // Observatory: almost nothing. The sky is the lamp.
         Light { own: true, ..one(OBSERVATORY, Flood, [80.6, 0.4, 6.4], [78.0, 4.6, 4.0], WARM, 130.0, 40.0) },
         one(OBSERVATORY, Flood, [70.6, 0.5, -3.0], [78.0, 3.0, 3.0], BLUE, 200.0, 36.0),
-        one(OBSERVATORY, Ceiling, [66.8, 3.2, 3.9], [68.0, 0.0, 4.0], WARM, 90.0, 40.0),
+        {
+            // Low over the way in, on a cable from wherever the ceiling is.
+            let high = crate::map::high_at(66.8, 3.9);
+            one(OBSERVATORY, Cable(high - 3.2), [66.8, high - 0.05, 3.9], [66.8, 0.0, 3.9], WARM, 90.0, 40.0)
+        },
         // The Breach: cold shafts through the torn hull.
         one(BREACH, Crack, [58.0, 8.9, -58.0], [58.6, 0.0, -60.0], COLD, 760.0, 15.0),
         one(BREACH, Crack, [74.0, 8.8, -55.0], [73.4, 0.0, -54.2], COLD, 420.0, 15.0),

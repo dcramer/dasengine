@@ -1,0 +1,66 @@
+// What each thing in the station needs around it. See docs/guides/worlds.md. A test looks at every one in many matches.
+// X is right, Y is up, and the front looks to -Z, so a wall is at +Z.
+
+// The ceilings of ways and vents. They end where a room begins.
+fit roof
+  rim 0.1
+
+// From wall to wall.
+fit beam
+  touch -1.08 -0.2 0
+  touch 1.08 -0.2 0
+
+// On a wall, with nothing before it.
+fit bay*
+  touch -0.9 1.4 0.1
+  touch 0.9 1.4 0.1
+  clear -0.9 1.2 -0.34 to 0.9 2.0 -0.14
+fit upper
+  touch 0 0.7 0.1
+fit skirting
+  touch 0 0.1 0.1
+fit pipes
+  touch 0 -0.1 0.2
+fit tray
+  touch 0 0.1 0.2
+fit sill
+  touch 0 0.4 0.1
+fit shutter
+  touch 0 -0.3 0.1
+fit mullion
+  anywhere
+fit canopy                // held by cables
+  anywhere
+fit halo
+  anywhere
+
+// Around a vent. One has to see it, and get in.
+fit hatch
+  touch -1.15 0.6 0.1
+  touch 1.15 0.6 0.1
+  touch 0 1.35 0.1
+  clear -0.75 0.1 -0.5 to 0.75 1.0 -0.15
+
+// From the ceiling.
+fit hangs*
+  touch 0 0.2 0
+fit lamp
+  touch 0 0.3 0
+fit icicles
+  touch 0 0.1 0
+fit ice-roof*
+  touch 0 0.1 0
+
+// Over a way in, on the wall.
+fit sign*
+  touch 0 0.2 0.3
+fit ice-top
+  touch 0 0.9 0.1
+
+// Each lies on the one below it, and the last on the floor.
+fit step
+  touch 0 -0.02 0.177
+
+// Whatever stands stands on something.
+fit *
+  touch 0 -0.05 0

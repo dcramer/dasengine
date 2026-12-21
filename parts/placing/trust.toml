@@ -9,9 +9,9 @@ latest = "none of 1000, in every_answer_keeps_every_rule"
 
 [promises]
 repeatable = ["the_same_number_gives_the_same_answer"]
-correct = ["every_answer_keeps_every_rule", "answers_differ", "both_sides_can_get_exactly_the_same"]
+correct = ["every_answer_keeps_every_rule", "answers_differ", "both_sides_can_get_exactly_the_same", "everything_that_does_not_fit_is_found"]
 survives_bad_input = ["mistakes_are_told_with_their_line"]
-explains_itself = ["what_cannot_be_done_is_told", "mistakes_are_told_with_their_line"]
+explains_itself = ["what_cannot_be_done_is_told", "mistakes_are_told_with_their_line", "mistakes_in_what_things_need_are_told_with_their_line"]
 budget = []
 bends = []
 private_inside = ["compiler"]

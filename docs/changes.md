@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-21
 
+- `das_placing::FitRules` is new: a text says what each kind of thing needs around it, and every one in a map is looked at. It finds beams that end in the air, roofs that stick out, and walls before panels. See `docs/guides/worlds.md`. Nothing to do, but worth a test in every game that places things by rules.
 - `das_armour`: new for scripts of models. `shell` is a plate that wraps around a limb, for armour, helmets and guards. See `docs/guides/making-models.md`.
 - Imported models have room for 376 skins in place of 188. `das_render::Card::add_skin`, `das_render::Card::fill_skin`, `das_render::Renderer::add_skin` and `das_render::Renderer::fill_skin` say which one with a `das_render::SkinNumber` and no longer with a byte. Only who writes a `Card` of their own has to follow. Skins count as metal in steps of a 127th.
 - `cargo das faults NAME` plants only the faults of one crate, or one fault. Nothing to do.

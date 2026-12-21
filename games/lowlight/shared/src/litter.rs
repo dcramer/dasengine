@@ -124,7 +124,7 @@ fn free(at: Vec3, others: &[Piece]) -> f32 {
     STANDS.iter().chain(others).filter(near).map(|piece| off(piece, at)).fold(f32::MAX, f32::min)
 }
 
-/// Where nothing may lie: homes, wells, the boxes with switches, and doors.
+/// Where nothing may lie: homes, wells, the boxes with switches, doors, and what comes out of a vent.
 fn keeps_clear(at: Vec3) -> bool {
     let near = |[x, z]: [f32; 2], far: f32| (at.x - x).hypot(at.z - z) < far;
     STARTS
@@ -133,6 +133,7 @@ fn keeps_clear(at: Vec3) -> bool {
         .any(|home| near(home.at, 6.5) || near(home.beside, 5.0) || near([home.eye[0], home.eye[2]], 5.0))
         || map::ROOMS.iter().any(|room| near(room.well, 5.0) || near(room.power, 3.5))
         || map::doorways().iter().any(|door| near([door.at.x, door.at.z], 3.6))
+        || map::mouths().iter().any(|mouth| near([mouth.at.x, mouth.at.z], 3.4))
 }
 
 fn put(model: &str, at: Vec3, quarters: f32, room: u32) -> Piece {
@@ -272,7 +273,7 @@ pub fn litter(number: u32) -> Litter {
     out
 }
 
-/// Whether something would stand where a side may live.
+/// Whether something would stand where a side may live, or before a vent.
 fn in_the_way(piece: &Piece) -> bool {
     let near = |[x, z]: [f32; 2], far: f32| off(piece, Vec3::new(x, 0.0, z)) < far;
     let homes = STARTS.iter().skip(1).flat_map(|start| [start.wardens, start.brood]);
@@ -280,6 +281,7 @@ fn in_the_way(piece: &Piece) -> bool {
         .into_iter()
         .any(|home| near(home.at, 3.4) || near(home.beside, 2.4) || near([home.eye[0], home.eye[2]], 1.6))
         || map::ROOMS.iter().any(|room| near(room.well, 2.2))
+        || map::mouths().iter().any(|mouth| near([mouth.at.x, mouth.at.z], 1.8))
 }
 
 /// Everything solid in the match with this number.
