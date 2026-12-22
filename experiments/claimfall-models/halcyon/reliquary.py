@@ -66,11 +66,23 @@ def shrine(b, t):
     for s in (1, -1):
         form.side = s
         # The two fixing holes remember the missing statue.
-        for z, w, d in [(516, 138, 129), (1024, 166, 194)]:
-            p = V([348, 3683, z])
+        for z, w, d in [(694, 112, 108), (1163, 166, 194)]:
+            p = V([425, 3683, z])
             lens("socket", t, "onyx", p, (w, 14, d), Y, F, (38, 12))
             circlet("socket collar", t, "flute", p, Y, w, 12)
-            lens("shear", t, "pewter", p + Y * 9, (w * 0.54, 23, w * 0.54), Y, F, (24, 14))
+            circlet("socket collar", t, "pewter", p + Y * 11, Y, w * 0.67, 22)
+            for j in range(6):
+                a = j * pi / 3
+                lens(
+                    "rivet",
+                    t,
+                    "frame",
+                    p + V([cos(a) * w * 0.88, 13, sin(a) * w * 0.88]),
+                    (8, 7, 8),
+                    Y,
+                    F,
+                    (12, 8),
+                )
         for i in range(4):
             x = 256 + i * 105
             sweep(
@@ -117,7 +129,7 @@ def shrine(b, t):
             )
         for i in range(5):
             y = 2410 + 156 * i
-            z = -1181 + max(0, i - 1) * 56
+            z = -1232 + max(0, i - 1) ** 1.53 * 38
             line(
                 "slat",
                 t,
@@ -136,13 +148,13 @@ def shrine(b, t):
         line(
             "heart",
             t,
-            "beacon",
+            "eye",
             [
-                (150, 2394, -1097, 14),
-                (258, 2556, -1101, 62),
-                (321, 2721, -1086, 77),
-                (279, 2959, -1015, 61),
-                (193, 3234, -857, 15),
+                (150, 2394, -1138, 14),
+                (258, 2556, -1136, 62),
+                (321, 2721, -1108, 77),
+                (279, 2959, -1053, 61),
+                (193, 3234, -950, 15),
             ],
             30,
             X,
@@ -233,7 +245,7 @@ def cannon(b, slide, pivot, shell, barrel):
         circlet("crown", slide, key, bore + F * z, F, r, w, Y)
     lens("bore", slide, "onyx", bore - F * 96, (297, 24, 297), F, Y, (48, 16))
     lens("chamber", slide, "beacon", bore - F * 73, (148, 36, 148), F, Y, (44, 22))
-    cut_stone(slide, bore - F * 34, Y, F, 87, 96)
+    lens("pilot", slide, "eye", bore - F * 34, (78, 28, 78), F, Y, (32, 16))
     for i in range(8):
         a = 2 * pi * i / 8
         face = X * cos(a) + Y * sin(a)
@@ -291,6 +303,13 @@ def cannon(b, slide, pivot, shell, barrel):
                 lip=17,
                 res=(24, 21),
             )
+    # Relief cut into the sunken band behind each muzzle.
+    for i in range(8):
+        a = (i + 0.5) * pi / 4
+        face = X * cos(a) + Y * sin(a)
+        p = bore - F * 587 + face * 350
+        jewel("vent", slide, p, F, face, 74, 214, "steel")
+        lens("slot", slide, "onyx", p + face * 51, (34, 112, 10), F, face, (18, 12))
     # The upper sleeve stays on the rotating joint as the barrel recoils.
     for sign in (-1, 1):
         face = unit(V([sign, -0.5, 0]))
@@ -435,6 +454,20 @@ def strut(b, c, e, hip, knee, ankle, ray, axle, shank, foot, f):
             offset=4,
             res=(14, 32),
         )
+    # Folded gold and a pewter tread guard around the instep.
+    for i in (-1, 1):
+        chase(
+            foot,
+            "frame",
+            [(0.24, i * 1.31, 3), (0.39, i * 0.78, 18), (0.63, i * 0.43, 13), (0.79, i * 0.09, 3)],
+            offset=4,
+            res=(16, 25),
+        )
+    p = trace(foot, 0.526, 0)
+    up = unit(trace(foot, 0.532, 0) - trace(foot, 0.52, 0))
+    n = unit(trace(foot, 0.526, 0, 10) - p)
+    jewel("shoe latch", e, p, up, n, 71, 129, "pewter")
+    cut_stone(e, p + n * 44, up, n, 32, 48)
     # Split toe caps lift off a separate load-bearing sole.
     for i in (-1, 1):
         sweep(
@@ -477,5 +510,43 @@ def strut(b, c, e, hip, knee, ankle, ray, axle, shank, foot, f):
         res=(36, 24),
     )
     jewel("crest", c, knee - ray * 166 + Y * 311, Y, -ray, 102, 279)
+    # An exposed sliver of the bearing's energy cell at the knee.
+    sweep(
+        "fin",
+        c,
+        "steel",
+        [
+            (*(knee + ray * x + Y * y), w, h)
+            for x, y, w, h in [
+                (283, 36, 72, 46),
+                (272, 179, 137, 66),
+                (208, 384, 103, 59),
+                (67, 551, 69, 48),
+                (-23, 680, 2, 2),
+            ]
+        ],
+        ray,
+        axis=Y,
+        lip=15,
+        res=(36, 26),
+    )
+    sweep(
+        "cell",
+        c,
+        "beacon",
+        [
+            (*(knee + ray * x + Y * y), w, h)
+            for x, y, w, h in [
+                (317, 143, 5, 6),
+                (311, 231, 65, 32),
+                (250, 373, 52, 24),
+                (150, 502, 31, 19),
+                (49, 591, 2, 4),
+            ]
+        ],
+        ray,
+        axis=Y,
+        res=(28, 21),
+    )
     if f > 0:
         jewel("greave", c, trace(shank, 0.54, 0), knee - ankle, ray, 165, 421, "stone")

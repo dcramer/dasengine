@@ -152,7 +152,7 @@ def sweep(name, b, key, keys, front=F, axis=None, bow=0, lip=0, detail=None, res
         u, v = u * c, v * c
     if name in ("pedestal", "cornice", "socket", "shoe", "mantlet", "breech", "sill", "basin"):
         # Rounded rectangular stone courses and chamfered armour.
-        power = 5 if name in ("pedestal", "cornice", "socket", "sill") else 3.1
+        power = 5 if name in ("pedestal", "cornice", "socket", "sill") else 5.6 if name == "mantlet" else 3.1
         c = (abs(u) ** power + abs(v) ** power) ** (-1 / power)
         u, v = u * c, v * c
     d = v * h - bow * r * u * u
@@ -240,7 +240,19 @@ def circlet(name, b, key, loc, axis, radius, r, front=F):
     x = unit(np.cross(front, z))
     y = np.cross(z, x)
     p = [(*np.round(V(loc) + radius * (cos(q) * x + sin(q) * y), 4), r, r) for q in np.linspace(0, 2 * pi, 17)]
-    sweep(name, b, key, p, z, res=(12, 56) if name in ("race", "fillet") else (10, 32), loop=True)
+    sweep(
+        name,
+        b,
+        key,
+        p,
+        z,
+        res=(12, 56)
+        if name in ("race", "fillet")
+        else (12, 64)
+        if name in ("crown", "socket collar", "band")
+        else (10, 32),
+        loop=True,
+    )
 
 
 def field(o, start, end, span, name, k=1):
@@ -277,6 +289,10 @@ def field(o, start, end, span, name, k=1):
         lo, hi = [(0.01, 0.99), (0.034, 0.966), (0.052, lower + 0.023), (lower, upper + 0.023), (upper, 0.943)][
             layer
         ]
+        if name == "pauldron" and layer >= 2:
+            # Exaggerated chevron return for the broad shoulders of a gun.
+            upper = 0.43 + 0.31 * abs(x - 0.23) - 0.054 * x
+            lo, hi = [(0.052, lower + 0.014), (lower, upper + 0.014), (upper, 0.943)][layer - 2]
         t = lo + r * (hi - lo)
         # Align the sharp fold to a column in the mesh even after sampling.
         bend = shift + 0.278 * sin(2 * pi * t - 0.53)
@@ -312,6 +328,10 @@ def field(o, start, end, span, name, k=1):
             shoulder = 7 * ramp(abs(x), 0.68, 0.76) - 10 * ramp(abs(x), 0.77, 0.91)
             fold = 6 * ramp(abs(x), 0.41, 0.50) - 5 * ramp(abs(x), 0.52, 0.62)
             ridge += fold
+            if name in ("pauldron", "apron", "greave"):
+                ridge += 12 * ramp(abs(x), 0.51, 0.43) + 15 * bell(x / 0.124)
+                lip *= 1.64
+                seat = ramp(r, 1, 0.84)
             top = 12 + width * (5 + (ridge + 9 + lip + shoulder) * seat * roll)
             base = 10 + width * (2 + 4 * ramp(r, 0.31, 0))
         d = base + (top - base) * face
@@ -327,7 +347,23 @@ def field(o, start, end, span, name, k=1):
         plate("onyx", 1, 56, 32)
     plate("silver" if steel else "stone", 2, 72, 18)
     mid = plate("side", 3, 96, 28)
-    plate("side", 4, 96, 30)
+    upper = plate("side", 4, 96, 30)
+    if name == "pauldron" and not grey:
+        for sign in (-1, 1):
+            # Two bright flutes sweep onto the outer bevel of the upper leaf.
+            chase(
+                upper,
+                "frame",
+                [
+                    (0.126, sign * 0.87, 2),
+                    (0.28, sign * 0.79, 15),
+                    (0.64, sign * 0.62, 23),
+                    (0.86, sign * 0.26, 9),
+                    (0.929, sign * 0.08, 2),
+                ],
+                offset=3,
+                res=(16, 40),
+            )
     if grey:
         return
     t, a = 0.541, 0

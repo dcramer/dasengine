@@ -52,7 +52,7 @@ def pose(clip, frame, duration, rest):
         transforms[gun] = top @ pivot(rest[gun], 1.6 * sin(a) + 3 * kick, "X")
         transforms["slide" + side] = transforms[gun] @ translated(z=0.397 * kick)
     transforms["flash"] = transforms["slide.r"] @ translated(
-        z=-0.91 * max(0, 1 - abs(frame - 6) / 2) if clip == "shot" else 0
+        z=-1.13 * max(0, 1 - abs(frame - 6) / 2) if clip == "shot" else 0
     )
     for i, tag in enumerate((".fore.r", ".aft.l", ".fore.l", ".aft.r")):
         h, k, ank = [rest[key + tag] for key in ("thigh", "shin", "sole")]

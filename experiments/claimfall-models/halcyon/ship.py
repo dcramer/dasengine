@@ -111,7 +111,7 @@ def sample(src, n, m):
         and src["bone"].split(".")[0] in ("gun", "slide", "turret", "hull", "shin")
         and "bulwark" in bpy.data.filepath
     ):
-        uv *= (3, 3) if key != "side" else (1, 3)
+        uv *= (3, 3) if key != "side" else (1, 6)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -125,6 +125,9 @@ def sample(src, n, m):
         shadow = (x > 0.766) | (row == 0) | (row == m - 1)
         rolled = ((x > 0.682) & (x < 0.766)) | (row == 1)
         keel = abs(col + 0.5 - n / 2) < 1
+        if src.name.startswith(("pauldron", "apron", "greave")):
+            shadow |= row == 1
+            rolled |= (row == 2) | ((x > 0.64) & (x < 0.682))
         ids = np.zeros(len(data.polygons), dtype="i")
         ids[: n * m] = np.where(shadow, 1, np.where(rolled | keel, 2, 0)).ravel()
         ids[n * m :] = 1
@@ -171,6 +174,8 @@ def convert(budget):
     for key in sorted(mats):
         mat = finish(key, continuous=name in ("strider", "bulwark") and key == "side")
         if name in ("strider", "bulwark") and key in ("pewter", "steel", "frame", "temper", "silver"):
+            art.up_close(mat, "worn")
+        if name == "bulwark" and key in ("brass", "flute"):
             art.up_close(mat, "worn")
         finishes[key] = mat
     for obj in low:
