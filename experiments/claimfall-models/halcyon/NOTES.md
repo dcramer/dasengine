@@ -14,7 +14,7 @@ In black the lip above the eye and the two cutting fins read best from the front
 
 The rough outline lost its rear claws against the stepped roof. In r1 I raised them outside the roof, split the two rooms at a tall screen and faced the court walls with courses no wider than two metres. The new shoulders blocked the west portal, the stairs passed through a cornice and team coverage was 17%. In r2 I opened the correct bay, lifted all four ceremonial stairways and added ribs at the corners. The west opening was a blank rectangle and at 23.3% the side fields ran very wide. In r3 I crowned that entrance, chased the shields, tightened the fields and finished the claw caps.
 
-The 22,776,640 triangle master yields 997,856 triangles, seven bones and 17 slots. The packed width and depth round to 28.005 m, the light reaches 22.001 m and the lowest bevel sinks 25 mm into the ground. I left this seating allowance. The summit and the works turn independently. The two leaves slide out over a covered pocket. Use `idle`, `gate` and `passage` as stationary takes. The threshold speed inferred by the importer for the sideward leaf travel does not describe movement of the building. The 504 triangle `sanctum-solid` follows the leaves and the works and omits the suspended crown. All seven art levels and the solid have worst edge ratio 1.
+The 22,776,640 triangle master yields 997,856 triangles, seven bones and 17 slots. The packed width and depth round to 28.005 m, the light reaches 22.001 m and the lowest bevel sinks 25 mm into the ground. I left this seating allowance. The summit and the works turn independently. The two leaves slide out over a covered pocket. Use `idle`, `gate` and `passage` as stationary takes. The speed inferred by the importer for the sideward leaf travel does not describe movement of the building. The 504 triangle `sanctum-solid` follows the leaves and the works and omits the suspended crown. All seven art levels and the solid have worst edge ratio 1.
 
 The black outline has four clear returns from above. Two overlap in the gate view. In grey, light stair flights alternate with calm beaten fields and a dark band under each cornice. The framed inlays occupy 19.5% of the 60 m projection. Travertine reaches 1,888 px/m on the largest piece, enamel 1,623. The backing basalt still has a large section at 629, gold 764 and the great suspended stone 248. The cut settings at half a metre echo the Threshold rail. The roof reads as a stepped pyramid with four gold hooks. The dead-end stairs and the court distinguish it. Seen edge-on the beam looks thin.
 
@@ -24,7 +24,7 @@ On the same 241-station, 2.3 m fighter probes as the Threshold, clearance was 52
 
 The black test has the raised flanking points and both ends of the upright crystal. The circular pool breaks the ground shadow. In the outline and r1 the stone had long streaks, the envelope ran to 4.097 m and the overhead field was only 7.8%. In r2 I reset the collets, cut in the blue returns, added a sundial rim and grew a milkier stone. The lower petals were blank, the new area was 23.7% and the little dark stones looked drilled into the enamel. In r3 I pulled the colour back, seated the dark stones on gold and cut four little steps into each foot. In r4 I corrected a duplicated flank, the crystal projection and the hot filaments which had curved away from their facet edges. The fractures lined up too regularly along the length. In r5 I turned the projection through a different angle at each arris.
 
-The twelve-sided double cut has a cold core. In `dark` both lit halves telescope under the girdle and the projected disc drops below ground. The four-petal host turns through 61° to a visitor and returns. Use `visit` facing the arrival direction and `idle` for the revolving stone. The pack supplies the poses. It cannot see visitors itself. The beam pool needs level ground and will show under a floating building. The grey view concentrates detail at the waist and keeps most of the gold and enamel still. The stepped claw settings belong with the Duelist. The comparison is taller and thinner than the study, especially beside the fighter. Up close the frost and fine splits have apparent depth from the emission layer. They do not have parallax. The seams in the inlay and foot are still plainer at the sides.
+The twelve-sided double cut has a cold core. In `dark` both lit halves telescope under the girdle and the projected disc drops below ground. The four-petal host turns through 61° to a visitor and returns. Use `visit` facing the arrival direction and `idle` for the revolving stone. The pack supplies the poses. It cannot see visitors itself. The beam pool needs level ground and will show under a floating building. The grey view concentrates detail at the waist and keeps most of the gold and enamel still. The stepped claw settings belong with the Duelist. The Spindle is taller and thinner than the study, especially beside the fighter. Up close the frost and fine splits have apparent depth from the emission layer. They do not have parallax. The seams in the inlay and foot are still plainer at the sides.
 
 The master has 8,188,604 triangles in 317 parts. The 14.6 MB pack has 463,292 triangles, six bones, eight levels, 14 skin slots and 22.2% tint area in the 60 m projection. The new mineral finish uses two slots including its emission. Largest crystal face 868 px/m, cold stone 907 and brass 1,857. The 34.5 s import gives levels five and six the same nominal boundary. Worst edge ratio 1 in every take.
 
@@ -35,6 +35,62 @@ In black the two low chimneys flank a single high return. The grey pass beside t
 The dark ring under each lip takes the eye up the chimney in grey. The plain middle of the long retort separates two busier sets of openings. The stepped blue cheeks and little traceries on the toes belong with the Duelist. Like the study it sits low between the vents. The five footed glasses and running tap make it ours. At half a metre the curved glass reads as dark cut stone. For E18 all the cups, their contents and the dome are opaque. The fumes are pairs of turning sweeps. From the side they still look like cold fire, and from directly overhead they obscure the burner. The liquid level is fixed while the valve turns, the stream descends, and the salver slides forward 471 mm. The front edge of the salver reaches the edge of the foundation.
 
 The compressed master has 16,960,112 triangles and 379 parts. The 21.9 MB pack has 957,616 triangles, 13 bones, seven levels and 13 skin slots. In the 60 m projection 19.0% takes the side colour. Largest gold piece 1,392 px/m, enamel 1,297, glasses 1,665 and the large cloudy dome 370. It is intentionally soft but loses sharpness at very close range. Import took 70 s on the shared machine. All packed edges stay at ratio 1. I checked the 2.5 s idle and 3 s serve from front, side, rear and above and the action of the tap in a fifth view.
+
+## First base review
+
+The private comparison boards live only in `~/.local/share/claimfall-models/comparisons/`. Each has the model name and the combined board is `first-base.png`. The generator reads the studies only to put them next to finished engine pictures. No model or finish reads a study. The broad overhead and open-court portraits with the two fighters are `target/halcyon/base-high.png` and `base.png`. They show the scale difference, especially the small size of the Votive. Each final directory has a silhouette and grey study in `values.png`, four level-zero engine crops from 60 m in `colours.png`, full and close stills, and a `films` directory. The 46.3 s reel `first-base.mp4` combines the four views of every movement with the walkthrough and the close view of the tap. FFmpeg decoded the reel and 70 individual MP4 files including the separate solid checks.
+
+| Final directory | Packed skin slots | New images | Above at 60 m |
+| --- | ---: | ---: | --- |
+| votive/r2 | 17 | 0 | The cap identifies each side. At this size the light eye and gold lip merge. |
+| sanctum/r3 | 17 | 0 | The ranks of roof plates are clear in all four. Yellow comes close to gold on the sunlit side. |
+| spindle/r5 | 14 | 2 | The blue field is darker than the cold stone. Red, yellow and teal read most readily. |
+| still/r3 | 13 | 0 | The two bands and flanking jaws carry all four well. The cup service disappears. |
+| sanctum-solid/proxy | 0 | 0 | Collision only. Use its full mesh. |
+
+All four compressed masters reopened in background Blender with no library links, invalid meshes, non-finite positions, missing attachments or mismatched grid sizes. The Sanctum preflight flags eleven airborne groups, the free crown, two works rings and eight surrounding pieces. These float by design. All four models passed the GLB material, UV range and packed edge tests. The edge checks cover the 60 Hz samples including the intermediate frames. The films are reviewed by their evenly spaced contact sheets. These are asset tests, with work, visits, dark power and service selected by take. Gameplay triggers are outside the packs.
+
+## Repeating this portion
+
+Use the shared AMD Ryzen AI MAX+ 395 with Radeon 8060S figures for comparison. Six threads in Blender 5.2.6 on cores 24–29, once through each step. These are local engine renders, with the same renderer and packed body sampler as das_shot. They do not test browser performance. The Sanctum interior uses four placed lamps. The four-colour and shape boards use level zero. Only the transition sheets force the coarser levels.
+
+Rebuild the review binary as in the Threshold section. Run from this worktree with ROUGHNECK set to the accepted pack. The builds use the release importer at e8dbfb0. Passing `outline` in place of the round overwrites the working pack with the grey version, so make that before the full pass. The compressed Blender files store the formed pieces, surface addresses and rest bones. The shipping script applies the shared finishes and takes. Re-running with another triangle budget samples those same pieces. The notes on density use the area of the largest connected piece for each finish, including UV repeats. The old preflight assumes one unrepeated sheet across all parts of a finish and reports lower figures.
+
+```zsh
+h=experiments/claimfall-models/halcyon
+t=target/halcyon
+taskset -c 24-29 zsh $h/portion.zsh votive r2 577712
+taskset -c 24-29 python3 -B $h/inspect_base.py votive r2 films
+taskset -c 24-29 zsh $h/portion.zsh sanctum r3 997856
+taskset -c 24-29 zsh $h/court.zsh r3
+taskset -c 24-29 zsh $h/portion.zsh spindle r5 604000
+taskset -c 24-29 python3 -B $h/inspect_base.py spindle r5 films
+taskset -c 24-29 zsh $h/portion.zsh still r3 966000
+taskset -c 24-29 python3 -B $h/inspect_base.py still r3 films
+taskset -c 24-29 zsh $h/earlier.zsh
+taskset -c 24-29 python3 -B $h/levels.py duelist strider bulwark kite threshold votive sanctum spindle still
+taskset -c 24-29 python3 -B $h/compare.py group boards
+taskset -c 24-29 zsh $h/boards.zsh
+taskset -c 24-29 python3 -B $h/reel.py
+taskset -c 24-29 env ACTUAL=1 python3 -B $h/levels.py duelist strider bulwark kite threshold
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/verify_base.py
+```
+
+The five older art packs and the Threshold solid use their saved full exports. In each older directory, `joins/sheet.png` compares adjacent levels from one camera at the nominal cut. This uses 1,500 times the packed error in metres. For distant cuts the narrow lens deliberately magnifies the differences. The renderer also keeps the current level within a band from 85% to 115% of a boundary.
+
+
+`ACTUAL=1` with levels.py also makes `joins/actual.png` at the angular scale of a 1440-line picture with 0.9 radian vertical field, for cuts farther than eight framing spans. The table gives nominal switches, including repeated thresholds. In a direct selection the first matching level wins, so the interval between equal thresholds is empty. These numbers supersede the older level counts and movement ratios below.
+
+| Older pack | Triangles at level 0 | Level boundaries in metres | Maximum edge ratio | Seen at the cuts |
+| --- | ---: | --- | ---: | --- |
+| Duelist | 514,688 | 1.07, 2.96, 40.14, 62.90, 75.91, 93.83 | 1.884151 | The wrist blades hold, the last level loses blue in the shoulders. Peak in the level four lunge. |
+| Strider | 653,344 | 1.45, 3.99, 53.38, 112.55, 136.86, 154.61 | 1.755399 | The legs stay apart. The hood becomes a patchwork at the last two. |
+| Bulwark | 934,944 | 1.85, 6.36, 81.46, 118.36 | 1 | The luminous grille holds. Some of the feet and gun caps lose their gold edging. |
+| Kite | 937,772 | 1.74, 6.43, 82.92, 132.78, 222.67, 262.15, 262.15, 295.19, 365.41 | 1.817469 | The streamers and wing fields break up first. At the final two changes blue nearly disappears. Peak in level three lift. |
+| Threshold | 983,248 | 30.52, 189.57, 443.09, 639.15, 1083.08, 1083.08, 1195.38 | 1 | The ring holds through 639 m. At the last cut it breaks into bright fragments and the horns flatten. |
+| Threshold solid | 828 | 1401.51 | 1 | The simplified copy loses the arch and much of the wall. Use level zero for collision. |
+
+The tight first pictures on the Bulwark and Kite place the eye between parts. The measured import times on the busy shared machine were 48.5, 52.6, 25.1, 45.8 and 143.5 seconds respectively for the five older art packs. The longest was the Threshold, 33.9 MB compressed. Every take still passed at every level.
 
 # Threshold, Kite and movement review
 

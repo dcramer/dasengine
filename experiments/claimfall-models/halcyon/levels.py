@@ -11,6 +11,7 @@ sizes = {
     "bulwark": (2, 6.8),
     "kite": (0, 11),
     "threshold": (7, 26),
+    "threshold-solid": (4, 20),
     "votive": (1, 1.5),
     "sanctum": (10, 36),
     "spindle": (6.5, 14),
@@ -85,6 +86,48 @@ def joins(name, errors):
     paper.save(folder / "sheet.png")
 
 
+def actual(name, errors):
+    # Match the angular scale of a 1440-line frame with 0.9 radian vertical field.
+    # Narrow the sensor instead of enlarging the object.
+    from math import atan, tan
+
+    folder = out / name / "joins"
+    mid, span = sizes[name]
+    width = 224
+    focal = 720 / tan(0.45)
+    fov = 2 * atan(width / (2 * focal))
+    shots = []
+    entries = []
+    for level, err in enumerate(errors[1:]):
+        distance = 1500 * err
+        if distance < span * 8:
+            continue
+        target = (0, mid, 0)
+        entries.append((level, distance))
+        for i in (level, level + 1):
+            shots.append(
+                still(
+                    folder / f"at-{len(shots):02}.png",
+                    f"rest@{i}",
+                    orbit(32, 26, distance, target),
+                    target,
+                    0,
+                    floor=-12 if name == "kite" else 0,
+                    fov=fov,
+                )
+            )
+    if not shots:
+        return
+    run([out / (name + ".pack")], shots, (width, width))
+    paper = Image.new("RGB", (width * 2, len(entries) * (width + 22)), "#222323")
+    pen = ImageDraw.Draw(paper)
+    for j, (level, d) in enumerate(entries):
+        for k in (0, 1):
+            paper.paste(Image.open(folder / f"at-{j * 2 + k:02}.png"), (k * width, j * (width + 22)))
+        pen.text((10, j * (width + 22) + width + 4), f"{name}   {level} / {level + 1}   {d:.2f} m")
+    paper.save(folder / "actual.png")
+
+
 if __name__ == "__main__":
     known = set()
     for name in sys.argv[1:]:
@@ -100,3 +143,5 @@ if __name__ == "__main__":
         known.update(skins)
         if os.getenv("JOINS"):
             joins(name, errors)
+        if os.getenv("ACTUAL"):
+            actual(name, errors)

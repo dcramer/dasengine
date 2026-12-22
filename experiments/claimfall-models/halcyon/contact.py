@@ -62,7 +62,7 @@ def unpack_model():
             attrs = np.cumsum(np.frombuffer(f.read(count * 16), "u1").reshape(16, count), axis=1).astype("uint8")
 
             owner = attrs[8]
-            if model.startswith(("threshold","sanctum")):
+            if model.startswith(("threshold", "sanctum")):
                 global order
                 assert (attrs[12] == 255).all()
                 count = number()
