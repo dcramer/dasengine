@@ -6,7 +6,7 @@
 
 GPT-6.3-Astra, by way of Codex, which is signed in on this machine. It makes models by writing Python for Blender, [as others report](https://starterloot.com/guides/how-to-use-astra-with-blender-for-3d-models-and-animation/). That is exactly what `cargo das art` takes: every model in Lowlight is such a script. So its work needs no new way into the engine, stays text in git, and can be changed later by anybody.
 
-We have not tried it yet, so it begins with [a contest](CONTEST.md): the same three models, made in two ways.
+It began with [a contest](CONTEST.md): the same three models, made in two ways. **Our own helpers and `cargo das art` won.** All models are made that way.
 
 ## The bar
 
@@ -28,8 +28,8 @@ A model that fails one line goes back, whoever made it. There is no "good for no
 
 | # | Step | Who | Done when |
 |---|---|---|---|
-| 1 | **Brief**: size, bones, spots for muzzles and seats, triangles, pixels, what it does, what it must not look like | Claude | It fits on one page |
-| 2 | **Grey form** next to a person and its neighbours, `cargo das art look` | Astra | One knows it by its outline at 60 metres |
+| 1 | **Brief**: size, bones, spots for muzzles and seats, triangles, pixels, what it does, and its two lines from [LOOKS](LOOKS.md): what it is known by, what is ours | Claude | It fits on one page |
+| 2 | **Grey form** next to a person and its neighbours, `cargo das art look` | Astra | One knows it by its outline at 60 metres, and whom it winks at |
 | 3 | **Judge the outline** | You, ten at a time | Yes, or one sentence |
 | 4 | **Detail**: edges, plates, wear, materials | Astra | `cargo das art check` finds nothing |
 | 5 | **Bake** and look from two metres and from sixty | Astra | Pixels and triangles are inside the budget |
@@ -37,20 +37,19 @@ A model that fails one line goes back, whoever made it. There is no "good for no
 | 7 | **In the game**, with its sound, in the light of the map | Claude | A picture from the real browser |
 | 8 | **Verdict** in a list like Lowlight's [VISUALS](../lowlight/VISUALS.md) | You | Good, or what is left |
 
-Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It never gets the names of the reference: see [why](REFERENCE.md).
+Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It never gets the names of the reference: see [why](REFERENCE.md).
 
 ## What each faction looks like
 
 | | The Outfit | The Glut | The Halcyon |
 |---|---|---|---|
-| **Outline** | Boxes on boxes, wider than high, things bolted on | Low, leaning forward, mouth first | Tall, thin, balanced on points |
-| **Materials** | Chipped yellow paint, bare steel, rubber, canvas | Wet skin, bone, gristle, thin glowing sacs | Pale stone, brushed brass, glass |
+| **Outline** | Thick armour, huge shoulders, wider than high, things bolted on | Low, hunched, blades and claws | Tall, proud, curved, balanced on points |
+| **Materials** | Chipped yellow paint, bare steel, rubber, canvas | Dark horny shell over wet skin, bone, thin glowing sacs | Gilded plates, dark cloth, crystal, pale stone |
 | **Light** | Warm work lamps, hazard strips | From inside, through skin | Thin cold lines, always in one plane |
 | **Damage** | Panels come off, sparks, tape over holes | Tears and drips, then closes | Cracks of light |
 | **Side colour** | Painted panels | Stripes on the back | The lines of light |
-| **Never** | Huge round shoulders on people, blue suits of armour | Purple carpets, scythe arms, hooded snake heads | Gold with blue crystals, long heads with nerve cords |
 
-The last row keeps us away from the look of the reference. Three more rules for reading a fight: each unit has one outline that no other has, the part that shoots is the brightest, and the side colour covers a fifth of a body.
+What each single one must be known by, and how far we go, is in [LOOKS](LOOKS.md). Three rules for reading a fight: each unit has one outline that no other has, the part that shoots is the brightest, and the side colour covers a fifth of a body.
 
 ## How many
 

@@ -2,6 +2,25 @@
 
 Three models, two ways to make them, one bar. It decides how all others are made.
 
+**The contest is over.** The briefs below are what both ways were given. For new work they are replaced by [LOOKS](LOOKS.md), above all their lines "Never" and rule 5.
+
+## The result
+
+**2026-12-21: the owner chose way A,** our helpers with `cargo das art`, from pictures without names, "and rework its faults first". The same day they asked that units look somewhat like what they pay homage to, which these briefs had forbidden. So all three are remade.
+
+| Model | What was wrong with A's, seen in close pictures |
+|---|---|
+| `roughneck` | Reads as a diver, not as a soldier in powered armour. Canvas on the upper arm like lumpy clay. Staring eyes, brows of a few straight strokes. Lamp flat and dull |
+| `nipper` | No blades, no shell. Jaw halves like smooth red plastic, teeth that sit outside on the jaw, a flat orange disc in the throat, eyelids like cut strips |
+| `anvil` | One gun where two should be when it drives. Teeth of the drive wheels float beside the wheel, mud like cut card, paint chips scattered evenly, soft letters |
+
+| | A | B |
+|---|---|---|
+| Pack | 58.2 MB | 53.7 MB |
+| Triangles: roughneck, nipper, anvil | 149,363, 69,886, 296,519 | In its `NOTES.md` |
+
+Way B's scripts stay on their branch and do not come to `main`.
+
 | | Way A | Way B |
 |---|---|---|
 | **Made by** | Astra | Astra |

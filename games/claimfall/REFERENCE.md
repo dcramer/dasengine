@@ -7,17 +7,20 @@ What we look at while we design, and how far we keep from it. **This page is for
 | Close | Our own |
 |---|---|
 | The shape of the tree: what opens what | All names, of factions, units, buildings and studies |
-| What a unit is good and bad at | All outlines, models, colours, faces and symbols |
+| What a unit is good and bad at | All models, textures, faces and symbols, made from nothing |
+| **The kind of body, the stance and the family of materials,** so that one knows at a glance whom we mean. See [LOOKS](LOOKS.md) | The details, the wear and the joke on each |
 | The first costs, which will change | All voices, sounds, music and lines |
 | Three factions that play differently | World, story and map |
 
-**Why so strict.** In the cases we found, Blizzard acted against fan projects because of a name or because they looked official: [FreeCraft in 2003](https://games.slashdot.org/story/03/06/21/1323249/freecraft-cease-and-desisted-by-blizzard?sdsrc=next) and a mod called [World of StarCraft in 2011](https://www.theregister.co.uk/2011/01/20/world_of_starcraft_mmo/), which went on [under another name](https://www.tomshardware.com/news/World-of-StarCraft-Starcraft-Universe-MMORPG-Ryan-Winzen-Ranking,12178.html). We found no current policy for fan games. Calling it a parody is a legal argument and not a permission. Ask a lawyer before the first public link. This page is not legal advice.
+**Decided by the owner on 2026-12-21:** creatures, machines and buildings should look somewhat like what they pay homage to. Before that, our briefs kept every outline away from it. This brings us closer to the other game, so the question to a lawyer matters more than before.
+
+**Why we stop there.** In the cases we found, Blizzard acted against fan projects because of a name or because they looked official: [FreeCraft in 2003](https://games.slashdot.org/story/03/06/21/1323249/freecraft-cease-and-desisted-by-blizzard?sdsrc=next) and a mod called [World of StarCraft in 2011](https://www.theregister.co.uk/2011/01/20/world_of_starcraft_mmo/), which went on [under another name](https://www.tomshardware.com/news/World-of-StarCraft-Starcraft-Universe-MMORPG-Ryan-Winzen-Ranking,12178.html). We found no current policy for fan games. Calling it a parody is a legal argument and not a permission. Ask a lawyer before the first public link. This page is not legal advice.
 
 **Rules that follow:**
 
 1. No script, brief or prompt for a model, a sound or a line names the other game or its units. Say what the thing does and looks like.
-2. No pictures of it as a model for ours.
-3. Whoever judges a model also asks: *could somebody mistake it for theirs?* If yes, it goes back.
+2. No picture of it is traced, and nothing is taken out of its files.
+3. Whoever judges a model asks two things. *Which old unit is it a wink at?* If nobody can say, it goes back. *Could somebody take it for theirs?* If yes, it goes back too.
 
 ## Where the numbers come from
 

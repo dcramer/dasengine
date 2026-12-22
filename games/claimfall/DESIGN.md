@@ -14,7 +14,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 |---|---|---|
 | **Command & Conquer: Renegade** | Bases with buildings that each do something. A building that falls stays down. Bodies and vehicles bought with your own money. Harvesters worth hunting | Bases grow during the match. Its bases were complete from the start |
 | **Firestorm** (Totem Arts, 18 December 2026) | Up to 48 players. Better bodies as a match goes on. A way back for whoever is losing | There, points from outposts open tiers. Here a side builds its tree, so scouting tells you what is coming. Its bots [are not finished](https://totemarts.games/games/firestorm/). Ours have to be good from the first day |
-| **StarCraft II** | Three unlike factions, the shape of the whole tech tree, what each unit is good for, the first costs | Names, looks, story and sounds are our own. See [the reference](REFERENCE.md) |
+| **StarCraft II** | Three unlike factions, the shape of the whole tech tree, what each unit is good for, the first costs | Names, story and sounds are our own. Units and buildings are recognisable winks at theirs, and drawn anew: see [LOOKS](LOOKS.md) and [the reference](REFERENCE.md) |
 | **Natural Selection 2**, by way of [Lowlight](../lowlight/README.md) | A leader above, fighters below, both needing each other | An open world with vehicles and flyers, and an army of bots that both can lead |
 
 ## Decisions

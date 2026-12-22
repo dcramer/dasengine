@@ -197,7 +197,7 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 | 0.4 | Test: mulch from 40 bulbs | - | 0.2 ms |
 | 0.5 | `cargo das browser` and `film` on Linux (E16) | - | The same script plays a match on both |
 | 0.6 | A store for packs outside of git (E15) | - | A clone without packs starts, and says what is missing |
-| 0.7 | The contest for models | - | The owner has chosen the way |
+| 0.7 | The contest for models. **Way A won, 2026-12-21.** Left: its three models, remade after [LOOKS](LOOKS.md) | - | The owner has chosen the way, and says yes to the three |
 | 0.8 | `drawn_land` reads `maps.toml` (E3) | - | Walks in the engine are within 3% of `MAPS-CHECKED.md`, for all five |
 
 ### Data and network

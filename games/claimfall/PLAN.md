@@ -75,15 +75,15 @@ The rule says that a part needs a second game before it counts as done. This one
 | It is work to look at, and only you can say if it looks right | Judge outlines ten at a time. Outlines first, detail only once an outline is right |
 | Too many bodies for the server or for a card of the middle | Step 0. The army is a number, not a promise |
 | Two roles, one of them boring | People from above and below play the same evening, and say what bored them |
-| It looks like the other game after all | [The rules](REFERENCE.md), and the question at each verdict |
+| It looks too much like the other game, or not enough | [LOOKS](LOOKS.md) says for each what one must recognise and what is ours, and both questions are asked at each verdict |
 | The engine bends towards one game | `cargo das check` keeps names of games out of `crates/` and `parts/`, and a second sample has to use each new part |
 
 ## What you decide
 
 | # | Question | We suggest |
 |---|---|---|
-| 1 | Our own names and looks, or closer to the other game? | **Our own.** The repository is public and under your name. Not answered yet |
+| 1 | Our own names and looks, or closer to the other game? | **Decided 2026-12-21: our own names, and looks that one recognises.** See [LOOKS](LOOKS.md). A lawyer before the first public release |
 | 2 | How large is a match? | **Decided 2026-12-21: as in Firestorm, 24 against 24** |
 | 3 | Where do models and Fab files live? | **A private store**, with only their list in git |
 | 4 | Is the first slice the Outfit against the Glut on foot? | **Yes** |
-| 5 | May the contest with Astra begin? | **Decided 2026-12-21: yes, and with extraordinarily high fidelity.** See [the bar](ART.md#the-bar) |
+| 5 | May the contest with Astra begin? | **Decided 2026-12-21: yes, and with extraordinarily high fidelity.** See [the bar](ART.md#the-bar). **Way A won,** see [the result](CONTEST.md#the-result) |
