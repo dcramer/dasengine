@@ -439,3 +439,33 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
         for web in webs:
             membrane(p, radial, m, n, relief, bone, *web)
     return part
+
+
+def tooth(at, s, up, bone, group, length, radius, bend, age, tip=0.3):
+    """Grow one recurved tooth. Return its socket to fuse with the rest of the gum."""
+    x, y, z = at
+    r = radius
+    socket = sweep(
+        "root",
+        [
+            (x, y - 5 * up, z, r, 8),
+            (x, y + 2 * up, z, r * 1.12, 9),
+            (x, y + (5 + 3 * age) * up, z, r * 0.85, 7),
+        ],
+        side=s,
+    )
+    sweep(
+        "incisor",
+        [
+            (x, y - 4 * up, z, r * 0.68, r * 0.9),
+            (x, y + up * 8, z - 1, r, r * 1.08),
+            (x - 1.4, y + up * length * 0.58, z - 2, r * 0.76, r * 0.71),
+            (x - bend, y + up * length * 0.86, z + 2, r * 0.39, r * 0.41),
+            (x - 1.7 * bend, y + up * length, z + 6 + 3 * age, tip, tip),
+        ],
+        "fang",
+        s,
+        bone,
+        group,
+    )
+    return socket

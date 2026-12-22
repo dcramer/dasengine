@@ -8,7 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import json
 from orbit import eye
 from carve import read, ramp
-from carve import art, bpy, cos, master, np, sin, skin, swatch, sweep, spline
+from carve import art, bpy, cos, master, np, sin, skin, swatch, sweep, spline, tooth
 
 sides = (-1, 1)
 joints = [
@@ -324,7 +324,7 @@ def flesh():
 
 
 def armour():
-    for i, (z, y, w, h, l, lean) in enumerate(
+    for i, (z, y, w, h, length, lean) in enumerate(
         [
             (-535, 451, 167, 140, 379, 145),
             (-317, 542, 218, 199, 362, 83),
@@ -334,7 +334,7 @@ def armour():
         ]
     ):
         rows = [
-            (0, y + lean * a, z + l * a, w * b, h * c)
+            (0, y + lean * a, z + length * a, w * b, h * c)
             for a, b, c in [
                 (-0.436, 0.12, 0.135),
                 (-0.32, 0.57, 0.52),
@@ -369,11 +369,11 @@ def armour():
             sweep(
                 "barb",
                 [
-                    (w * 0.54, y + 0.35 * h, z - 0.14 * l, 19, 21),
-                    (w * 0.78, y + 0.49 * h, z + 0.11 * l, 29, 42),
-                    (w * 0.91, y + 0.45 * h, z + 0.38 * l, 23, 39),
-                    (w * 0.96, y + 0.4 * h, z + 0.58 * l, 11, 23),
-                    (w * 0.97, y + 0.45 * h, z + 0.74 * l, 1, 1),
+                    (w * 0.54, y + 0.35 * h, z - 0.14 * length, 19, 21),
+                    (w * 0.78, y + 0.49 * h, z + 0.11 * length, 29, 42),
+                    (w * 0.91, y + 0.45 * h, z + 0.38 * length, 23, 39),
+                    (w * 0.96, y + 0.4 * h, z + 0.58 * length, 11, 23),
+                    (w * 0.97, y + 0.45 * h, z + 0.74 * length, 1, 1),
                 ],
                 "thorn",
                 s,
@@ -840,33 +840,7 @@ def face(s):
             x -= 2 if up < 0 else 5
             z += (1 if up < 0 else 5) * j / 10
             y += up * (age - 1) * 2
-            # The sockets are confined to the inner edge, below the gum line.
-            gums.append(
-                sweep(
-                    "root",
-                    [
-                        (x, y - 5 * up, z, r, 8),
-                        (x, y + 2 * up, z, r * 1.12, 9),
-                        (x, y + (5 + 3 * age) * up, z, r * 0.85, 7),
-                    ],
-                    side=s,
-                )
-            )
-            bend = 1 + age * 5
-            sweep(
-                "incisor",
-                [
-                    (x, y - 4 * up, z, r * 0.68, r * 0.9),
-                    (x, y + up * 8, z - 1, r, r * 1.08),
-                    (x - 1.4, y + up * length * 0.58, z - 2, r * 0.76, r * 0.71),
-                    (x - bend, y + up * length * 0.86, z + 2, r * 0.39, r * 0.41),
-                    (x - 1.7 * bend, y + up * length, z + 6 + 3 * age, tip, tip),
-                ],
-                "fang",
-                s,
-                bone,
-                "bite",
-            )
+            gums.append(tooth((x, y, z), s, up, bone, "bite", length, r, 1 + age * 5, age, tip))
         if up == -1 and s < 0:
             arch.extend(gums)
         else:

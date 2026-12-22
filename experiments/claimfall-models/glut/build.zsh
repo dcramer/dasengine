@@ -15,9 +15,9 @@ if [[ ${1:-} == sculpt ]]; then
 else
     recreate=false
 fi
-count=${1:-390000}
+count=${1:-425000}
 if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
-    echo 'Give a triangle count from 40 to 1000000, e.g. build.zsh 390000' >&2
+    echo 'Give a triangle count from 40 to 1000000, e.g. build.zsh 425000' >&2
     exit 1
 fi
 if $recreate; then
