@@ -1,5 +1,33 @@
 # Halcyon duelist
 
+## Delivery
+
+The current pictures are in `target/halcyon/duelist/r6/`. Rounds 1–4 are the full reviews. Rounds 5 and 6 show the subsequent changes. The two team pictures are `blue.png` and `red.png`. The neutral view is `front.png`. The 40 m picture has the original framing. `chest.png` shows the reflected horizon and the single filled cut.
+
+| Measurement | Result |
+| --- | --- |
+| Dense master | 7,651,128 triangles, 464 formed pieces, 83,545,610 bytes compressed |
+| `target/halcyon/duelist.pack` | 30,177,428 bytes, one shape, 397,624 / 159,048 / 63,618 triangles |
+| Rest bounds, including blades | 2.517 × 2.1995 × 1.359 m |
+| Skeleton | 44 bones, 42 with direct weights, two positioning parents |
+| Skins | 19 shared 1024² finishes and three glow layers, 22 slots |
+| Art library check on the reduction | 0 loose of 464 and 0% flat and empty |
+| Tint | Five neutral fields, 16.6% visible coverage at 60 m, 48° elevation and 18° azimuth in the diagnostic projection |
+
+Texture density uses 1024 times the square root of UV area over surface area in square metres. Each piece uses a full die, often shared with its opposite number. The importer averages all parts of a finish, so small fittings and individual threads can inflate the reading. The second column below measures the largest connected piece of the finish, joining UV splits at identical positions. The third column is the importer figure. These are area averages, including returns, rather than a guarantee for every direction.
+
+| Region | Largest piece, px/m | Importer, px/m |
+| --- | ---: | ---: |
+| Face | 2,473 | 2,473 |
+| Skin on neck and hands | 2,168 | 9,471 |
+| Suit | 1,599 | 1,900 |
+| Mirror | 1,478 | 1,478 |
+| Old gold | 1,467 | 2,507 |
+| Frame | 1,496 | 5,582 |
+| Enamel | 1,620 | 1,969 |
+| Cloth | 1,490 | 7,258 |
+| Blade core | 2,691 | 4,527 |
+
 ## Working files
 
 The compressed master lives at `~/.local/share/claimfall-models/duelist/duelist.blend`. It stores the dense formed pieces, their grid order, the binding names and the joint tree. It displays base colours. The separate playable mesh has the armature, blended weights, engraving, scale relief, weave, finish and glow maps. Rebuild from the root of this checkout with Blender 5.2 on PATH. Use one command at a time.
@@ -15,7 +43,7 @@ SIZE=512 taskset -c 24-29 python3 "$A/views.py" review lunge
 
 Omit `sculpt` to take a different triangle budget from the saved master. The sampler keeps whole cross sections, interpolates no new positions and carries the master normals to them. Keep the grid order if editing by hand. The target is approximate. At very low counts the importer also simplifies. The script passes `most=` and `pixels=100000` explicitly. The pack, GLB, cached finishes and photographs stay under `target/halcyon/`. The pack contains the single shape `duelist`. Two independent blade bones carry the entire light including the filaments. The crystal wells, coils and claws remain on the forearms.
 
-The inlay is applied over its own gold setting with a dark reveal. Only the light enamel takes tint. Every other finish gets `das_art.keeps`, including the three luminous materials. The stock pack view in `tools/shot/src/pack.rs` uses a white multiplier and has no tint parameter. `proof.py` checks the exported flags on each primitive, then projects the exported triangles at 60 m from above with flat pigments and a simple light. Blue, red, teal and yellow appear left to right. These and the black and grey studies are diagnostic images. All other pictures are level-zero engine views with the light on the camera side. The floor in shot stands four percent of the bounds above the sole. Two half turns on stage and base lift the picture by 88 mm.
+The inlay is applied over its own gold setting with a dark reveal. Only the light enamel takes tint. Every other finish gets `das_art.keeps`, including the three luminous materials. This branch's stock pack view in `tools/shot/src/pack.rs` uses a white multiplier and has no tint parameter. Blue and red use a copy of the shot binary from Outfit commit `4652e4d`, which adds that option. To repeat them here, run `DAS_TINT_SHOT="$T/das_shot_tint" SIZE=444 taskset -c 24-29 python3 "$A/views.py" review blue red`. When that change lands the environment variable can be dropped. `proof.py` checks the exported flags on each primitive, then projects the exported triangles at 60 m from above with flat pigments and a simple light. Blue, red, teal and yellow appear left to right. These and the black and grey studies are diagnostic images. All other pictures are level-zero engine views with the light on the camera side. The floor in shot stands four percent of the bounds above the sole. Two half turns on stage and base lift the picture by 88 mm.
 
 ## Reviews
 
@@ -25,15 +53,11 @@ There is no earlier accepted Halcyon or completed set of neighbours for comparis
 
 ### Round 1
 
-The shoulder arches and two weapons read at 40 m. The camera cropped one point in the large view. The narrow dark waist works in grey. At a fist's width the open arches carry the family better than the blank round field on the shoulder. The first 60 m colour study at 48° elevation gave 11.2% coverage. At the wrist the strands looked like cord. The five tokens can be counted and the crest sweeps clear of the head, though the tendons end abruptly. The three weakest areas and corrections were
+The shoulder arches and two weapons read at 40 m. The camera cropped one point in the large view. The narrow dark waist works in grey. At a fist's width the open arches carry the family better than the blank round field on the shoulder. The first 60 m colour study at 48° elevation gave 11.2% coverage. At the wrist the strands looked like cord. The five tokens can be counted and the crest sweeps clear of the head, though the tendons end abruptly. Three changes followed.
 
 1. The smooth, dark bronze chest and unfinished throat. Bring the gold up, chase scrolls into the mirror and seat the neck on a rolled collar.
 2. Small side fields. Widen both pairs, add a double leaf engraving and move the camera to see the full tips.
 3. Thick edge filaments and the suit showing through the greave. Taper the light, recess the backing, close the ends of the sweeps and lower the crest from 2.215 m to 2.200 m.
-
-## Machine and tools
-
-Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.
 
 ### Round 2
 
@@ -62,3 +86,17 @@ Compared all nine engine pictures and the opposite lunge angle with the three-qu
 ### After the fourth review
 
 The project review highlighted the white shoulder and thigh shapes, gold, waist, trophies and fingers. The shoulders now rise to points. The enamel is set under a raised gold return over black backing. Its relief runs along a bent keel with two incised channels and a shaded perimeter. On the gold the material separates dark oxide, peened depressions, the faint double line around the leaves and polished crests. The belly now closes in chevrons over dark gussets with two narrow lights. The sash has deeper folds, an interlaced border, broken lower edge and five tokens. From the top they are a silver leaf, open ring with a stone, crossed blades, a moon and a twin pendant. The fingers narrow at the shafts and have knuckle pads, flexion creases, projecting claws, extensor tendons and a ring. The lower lids are shaped in the face.
+
+The fifth study includes the underside of the hand in `palm.png`. Viewed head on, the outer fingers still look quite round. The turned view shows the nails and the folds of the palm. The chest study exposed a problem with the repair disappearing below an arch. Moved the filled cut down across the calm part of the mirror. Measuring connected pieces also exposed the torso at 1,011 px/m. The suit now repeats across the torso. The sixth study verifies both changes.
+
+## Limits
+
+* The side colour falls short of a fifth in the overhead study, especially at the rear. Teal and yellow have geometric proofs only. The tint flags cover all five fields exclusively.
+* At 0.5 m the enamel can still look soft, fine lines lose contrast, some small arcs show corners and the hands and cheek folds have less anatomical variation than the references. The shared dies also repeat wear. The breastplate reflects the shot environment. Blade wisps are opaque luminous geometry. The pack has separate blade joints, with no game-side visibility control or motion clips supplied here.
+* The lunge is a posed check. The joint script applies the bend sequence in world axes to the GLB bind matrices. Both sets of toe tips stay within 0.15 mm of the ground and the lower blade clears it by 256 mm. This does not test a full animation, cloth collision, a browser battle or performance on a card.
+
+## Machine and tools
+
+Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.
+
+The last cached GLB export took 16.94 s and import took 28.5 s. With a cold finish cache the fifth export took 109.57 s. At 621 × 444 the final chest view took 79.6 s. The two 501 × 444 tint views took 19.0 s and 24.1 s. These timings include competing jobs and cannot be treated as a frame rate.

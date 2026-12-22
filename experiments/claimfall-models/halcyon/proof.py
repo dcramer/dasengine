@@ -26,7 +26,7 @@ with (out / "duelist.glb").open("rb") as f:
 def read(id):
     a = meta["accessors"][id]
     v = meta["bufferViews"][a["bufferView"]]
-    w = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+    w = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
     dtype = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f"}[a["componentType"]]
     return np.frombuffer(
         buf, dtype, count=w * a["count"], offset=v.get("byteOffset", 0) + a.get("byteOffset", 0)

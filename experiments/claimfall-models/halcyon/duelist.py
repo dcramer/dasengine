@@ -65,18 +65,19 @@ def trunk():
     if not grey:
         gorget()
         relief(glass)
+        # Set the old repair low enough to show below the shoulder arch.
         path = [
-            (0.38, 0.85, 0.4),
-            (0.411, 0.76, 3.2),
-            (0.46, 0.712, 2),
-            (0.48, 0.65, 2.7),
-            (0.53, 0.58, 3.7),
-            (0.55, 0.57, 2.1),
-            (0.62, 0.41, 1.3),
-            (0.68, 0.365, 0.4),
+            (0.182, 0.208, 0.25),
+            (0.225, 0.327, 2.1),
+            (0.26, 0.37, 3.5),
+            (0.274, 0.432, 2.3),
+            (0.32, 0.484, 4.2),
+            (0.339, 0.548, 3.1),
+            (0.38, 0.598, 1.9),
+            (0.421, 0.667, 0.23),
         ]
-        chase(glass, "flute", [(t, u, w * 1.8) for t, u, w in path], res=(14, 48))
-        chase(glass, "scar", path, offset=4.6, res=(14, 48))
+        chase(glass, "flute", [(t, u, w * 1.58) for t, u, w in path], res=(14, 48))
+        chase(glass, "scar", path, offset=4.1, res=(14, 48))
         jewel("pride", b, (0, 1596, -267), Y, F, 62, 136, "side")
         jewel("keystone", b, (0, 1628, 237), Y, -F, 68, 161)
         jewel("clasp", "hips", (0, 1114, -198), Y, F, 41, 103)

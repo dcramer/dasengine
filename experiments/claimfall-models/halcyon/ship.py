@@ -70,6 +70,10 @@ def sample(src, n, m):
             [0.5 - 0.42 * sin(angle), np.where(ends < n, 0.031, 0.969) + 0.026 * cos(angle)], axis=-1
         )
         uv = np.vstack([uv.reshape(-1, 2), end_uv])
+    # Repeat the woven stock around the broadest cylinder. Leave the
+    # longitudinal seam inside the cuirass and the cut ends under armour.
+    if src.name.startswith("corset"):
+        uv *= (2, 1.25)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     obj["fabric"] = key

@@ -63,6 +63,8 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
     print(name, round(time.monotonic() - t, 1), "seconds", flush=True)
 
 
+if "chest" in sys.argv[2:]:
+    view("chest", 28, 7, 0.5, (0.078, 1.61, -0.21), 1.4, 24)
 view("front", 24, 10, 3.05, (-0.11, 1.09, -0.10), 1.18)
 view("face", 18, 2, 0.5, (0, 2.02, -0.21), 1, 18)
 view("shoulder", 57, 26, 0.5, (0.4, 1.80, -0.119), 1.28)
@@ -83,5 +85,5 @@ for team, rgb in [
 ]:
     if team in sys.argv[2:]:
         view(team, 28, 21, 3.18, (-0.07, 1.07, -0.11), 1.13, 35, rgb)
-if "chest" in sys.argv[2:]:
-    view("chest", 28, 7, 0.5, (0.078, 1.61, -0.21), 1.4, 24)
+if "palm" in sys.argv[2:]:
+    view("palm", -42, -14, 0.5, (0.62, 1.035, -0.348), 1.26, 21)
