@@ -8,7 +8,7 @@ def bearing(j, loc, r, axle):
     # stay with the moving part whilst the sleeve turns within it.
     for sign in (1, -1):
         axis = sign * axle
-        p = loc + axis * r * (0.87 if j.startswith("knee") else 0.68)
+        p = loc + axis * r * (0.87 if j.startswith("knee") else 0.76 if j.startswith("elbow") else 0.68)
         sweep(
             "ferrule",
             j,
@@ -22,7 +22,7 @@ def bearing(j, loc, r, axle):
             res=(36, 12),
         )
         circlet("race", j, "onyx", p + axis * r * 0.129, axis, 0.58 * r, 0.116 * r, Y)
-        circlet("fillet", j, "frame", p + axis * r * 0.179, axis, 0.69 * r, 0.037 * r, Y)
+        circlet("fillet", j, "frame", p + axis * r * 0.191, axis, 0.69 * r, 0.051 * r, Y)
         lens("gimbal", j, "steel", p + axis * r * 0.184, (r * 0.506, r * 0.139, r * 0.506), axis, Y, (32, 14))
         lens("axle", j, "silver", p + axis * r * 0.303, (0.211 * r, 0.061 * r, 0.211 * r), axis, Y, (22, 10))
         for n in (-1, 0, 1):

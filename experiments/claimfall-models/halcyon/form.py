@@ -231,7 +231,7 @@ def circlet(name, b, key, loc, axis, radius, r, front=F):
     x = unit(np.cross(front, z))
     y = np.cross(z, x)
     p = [(*np.round(V(loc) + radius * (cos(q) * x + sin(q) * y), 4), r, r) for q in np.linspace(0, 2 * pi, 17)]
-    sweep(name, b, key, p, z, res=(10, 32), loop=True)
+    sweep(name, b, key, p, z, res=(12, 56) if name in ("race", "fillet") else (10, 32), loop=True)
 
 
 def field(o, start, end, span, name, k=1):
@@ -265,7 +265,7 @@ def field(o, start, end, span, name, k=1):
 
             return at(r) * (1 - i % 1)[..., None] + at(r + 1) * (i % 1)[..., None]
 
-        # The lip crests 15 mm above the recessed enamel. An ebony
+        # The lip returns onto the stepped outer bevel. An ebony
         # backing is visible along the bevel, where the stone falls away.
         front = ramp(cos(a), 0, 0.16)
         if mat == "frame":
@@ -339,6 +339,20 @@ def field(o, start, end, span, name, k=1):
                 ],
                 offset=1,
                 res=(14, 36),
+            )
+            # Inset a fine second line that curls back into the dark edge.
+            chase(
+                panel,
+                "silver",
+                [
+                    (0.232, a0 * 0.78, 0.14),
+                    (0.355, a0 * 0.956, 1.7 * k),
+                    (0.504, a0 * 0.787, 2 * k),
+                    (0.65, a0 * 0.478, 1.3 * k),
+                    (0.738, a0 * 0.338, 0.14),
+                ],
+                offset=0.55 * k,
+                res=(10, 32),
             )
         k *= 1.43 if name == "carapace" else 1.27
     # A lozenge set across the elbow of the S, with an octagonal crown.

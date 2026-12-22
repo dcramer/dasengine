@@ -127,7 +127,7 @@ def convert(budget):
     art.OUT = str(out)
     check.loose(name, low, [], budget, 0)
     for key in sorted(mats):
-        mat = finish(key)
+        mat = finish(key, continuous=name == "strider" and key == "side")
         if name == "strider" and key in ("pewter", "steel", "frame", "temper", "silver"):
             art.up_close(mat, "worn")
         for obj in low:

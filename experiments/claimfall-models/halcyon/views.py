@@ -80,7 +80,7 @@ if walker:
     if "step" in sys.argv:
         view("step", 29, 7, 4.92, (0, 1.29, 0), 1.25)
     if "reverse" in sys.argv:
-        view("reverse", 133, 6, 4.82, (0, 1.31, 0), 1.2)
+        view("reverse", 127, 6, 4.99, (0, 1.39, 0), 1.2)
     if "bearing" in sys.argv:
         view("bearing", -44, 3, 0.5, (0.475, 0.851, -0.614), 1.23, 19)
     if "knee" in sys.argv:

@@ -109,6 +109,35 @@ The sixth cached GLB export took 16.94 s and import took 28.5 s. With a cold fin
 
 # Halcyon strider
 
+## Delivery
+
+The pack contains one shape. The fifth set in `target/halcyon/strider/r5/` is the final review, including the side proofs, two views of the step and close socket and knee views.
+
+| Measurement | Result |
+| --- | --- |
+| Dense master | 16,034,760 triangles, 611 formed pieces, 194,306,857 bytes compressed |
+| `target/halcyon/strider.pack` | 20,499,160 bytes, 539,000 / 215,600 / 86,240 triangles |
+| Rest bounds with lance and plume | 3.061 × 3.000 × 2.762 m |
+| Skeleton | 20 bones, 18 directly weighted, two positioning parents |
+| Skins | 13 shared 1024² finishes and one glow, 14 slots |
+| Art library check on the reduction | 0 loose of 611 and 0% flat and empty |
+| Tint | Two hood shells and four knee plates, 19.9% overhead at 60 m |
+
+The denser reduction keeps samples in the small circular races, across the stepped fields and in the raised lines on the lance. The pre-export area check warns of 235 px/m on steel. It counts the many pieces together on a single square. The GLB has independently mapped pieces that share that square. The numbers below use the same two measurements as the duelist. Pewter, blue steel, frames, silver and the working ends of the legs use `up_close` with the worn material. The eyelight alone emits.
+
+| Region | Largest piece, px/m | Importer, px/m |
+| --- | ---: | ---: |
+| Pewter | 830 | 2,063 |
+| Blue steel | 1,450 | 2,613 |
+| Core | 1,122 | 1,122 |
+| Gilded frame | 992 | 2,618 |
+| Team inlay | 1,072 | 1,239 |
+| Eye | 3,500 | 3,500 |
+| Cut opal | 4,523 | 6,120 |
+| Contact blade | 2,126 | 2,158 |
+
+Each leg has a hip, elbow and knee. The outer blade is rigid on the knee. In `step.png` and `reverse.png` the right front and left rear rise 337 and 354 mm. The other points are 0.09 mm below the plane, measured from the exported vertices and weighted transforms. The two plume bones blend over 298 mm. The one-second `straighten` movement withdraws the eye into its socket, releases the root and lets the far end spring back after it. The proof checks that only those three channels move and that they return to rest. The step is a pose for inspection.
+
 ## Rebuilding
 
 The dense master at `~/.local/share/claimfall-models/strider/strider.blend` contains the formed parts, named bindings, base colours and pivot tree. The exporter samples their section grids and applies the finishes, armature, weights and animation. Run these commands separately from the project root.
@@ -117,7 +146,7 @@ The dense master at `~/.local/share/claimfall-models/strider/strider.blend` cont
 A=experiments/claimfall-models/halcyon
 T=target/halcyon
 taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/strider.py" -- grey
-taskset -c 24-29 zsh "$A/build.zsh" strider sculpt 530000
+taskset -c 24-29 zsh "$A/build.zsh" strider sculpt 542000
 taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/proof.py" -- strider review
 SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review
 SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review step reverse bearing knee blue red teal yellow straighten
@@ -156,3 +185,11 @@ The two high points at the knee still stand clear of the heavy swept hood in bla
 1. The edges of the aperture look like teeth. Tuck them under a continuous ellipse with an inset bright frame.
 2. The knee shield covers the axle. Open the back of the shield and extend the bearing cheeks. Photograph an elbow socket as well. Move around the step to see the other raised point.
 3. The contact blade is clean at the tip and the lance is too smooth. Cut short scuffs into the leading face of each foot and chase a second pair of edges and three recesses into the lance.
+
+### Round 4
+
+The black silhouette still loses one foot on the far side. In grey the stepped fields leave large calm areas, with the light in the face and the busiest work on the joints. All four colours read from above at 60 m in the diagnostic and are also shown on the actual pack at closer range. The coverage is 20.4%. There is more of the dark, blue steel than on the duelist but the angular crystal, narrow bright setting and curves that end in points tie them together. The rear step shows the diagonal lift. All three moving channels of the recovery return to rest. The two close cameras can now distinguish the iris ring from its leaves and the bearing from the lever behind it. At 528,032 triangles the import took 23.6 s. The reverse view took 43 s at 518 × 432.
+
+1. There is an unnatural horizontal band across the team panel, especially in red. The edge shade repeats in the middle of the long hood. Keep the darker return along the real sides and remove that repeated end from the walker die.
+2. There are small corners in the gold race and one arc is shallow against the link. Increase samples along the two circular sections, extend the elbow cheek and raise the lip on it.
+3. The raised line around the field has very little middle detail in the close shot. Add a finer silver edge inside the dark cut, fading to a point. Reframe the rear step to give the feather breathing room.

@@ -4,7 +4,7 @@ All heights, colours and finish maps are generated here without external images.
 from form import *
 
 
-def paint(key):
+def paint(key, continuous=False):
     width = 1024
     a = (np.arange(width, dtype="f") + 0.5) / width
     u, v = np.meshgrid(a, a)
@@ -216,6 +216,13 @@ def paint(key):
             line = bell((x - 0.309 - 0.044 * sin(v * 7)) / 0.004)
             if key == "side":
                 rim = 1 - (1 - ramp(x, 0.275, 0.479)) * ramp(v, 0, 0.09) * ramp(v, 1, 0.91)
+                if continuous:
+                    # The tall hood uses the full die twice end to end.
+                    # Only shade across the thickness of its return.
+                    rim = ramp(x, 0.269, 0.476)
+                    vein = bell((x - 0.235 - 0.019 * cos(2 * pi * v)) / 0.005)
+                    h += 0.4 * bell((x - 0.244 - 0.019 * cos(2 * pi * v)) / 0.008) - 0.77 * vein
+                    color *= (1 - 0.21 * vein)[..., None]
                 ao = 1 - 0.57 * rim
                 color *= (1 - 0.38 * rim)[..., None]
                 rough = 0.23 + 0.29 * rim
@@ -242,16 +249,16 @@ def paint(key):
     return mat if key == "side" else art.keeps(mat)
 
 
-def finish(key):
+def finish(key, continuous=False):
     """Cache packed images between geometric revisions."""
     from hashlib import sha256
 
-    source = Path(__file__).read_bytes() + str(palette[key]).encode()
+    source = Path(__file__).read_bytes() + str((palette[key], continuous)).encode()
     folder = out / "finishes"
     folder.mkdir(exist_ok=True)
     path = folder / (key + "-" + sha256(source).hexdigest()[:16] + ".blend")
     if not path.exists():
-        mat = paint(key)
+        mat = paint(key, continuous)
         bpy.data.libraries.write(str(path), {mat})
         return mat
     with bpy.data.libraries.load(str(path)) as (src, dst):
