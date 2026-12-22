@@ -46,7 +46,7 @@ def trumpet(index, degrees):
         patch(name, key, p)
 
     tube("spire", "gut", 0, 1.64, 0, 13)
-    tube("gill", "side", 1.60, 6.84, 0, 74)
+    tube("gill", "side", 1.60, 6.84, 0.079, 74)
     tube("barrel", "armour", 6.80, 9.53, 0.09, 25)
     tube("throat", "socket", 9.49, 13, 0, 30)
     # The dark muscular sphincter sits ahead of the fold that closes the duct.
@@ -71,7 +71,7 @@ def trumpet(index, degrees):
     )
     for k, t in enumerate([1.53, 2.42, 3.53, 4.54, 5.43, 6.39, 7.43]):
         t += 0.19 * sin(index * 4 + k * 3)
-        tube("growth cuff", "armour" if k % 3 else "talon", t - 0.21, t + 0.28, 0.23, 13)
+        tube("growth cuff", "armour" if k % 3 else "talon", t - 0.15, t + 0.19, 0.21, 13)
 
 
 def lung():

@@ -144,6 +144,13 @@ def surface(key):
         film = 0.39 + 0.13 * c - 0.17 * wear if key != "lens" else 0.135 + g * 0.07
         height *= 0.47 if key != "lens" else 0.09
         shade *= 0.98 - 0.51 * wear
+    if key == "palate":
+        # Mounds of papillae on the gripping face of the tongue.
+        pits = ramp(0.87 * s + 0.47 * d + 0.5 * g, 0.23, 0.51)
+        hills = ramp(g + 0.39 * s, 0.04, 0.38)
+        shade = 0.94 + 0.33 * c + 0.27 * g + 0.24 * s - 0.41 * pits + 0.41 * hills - 0.39 * vein
+        height = 0.75 * g + 0.23 * s + 1.9 * hills - 1.35 * pits + 0.67 * vein
+        film = 0.39 + 0.08 * g - 0.16 * vein - 0.12 * pits
     if key == "spit":
         film = 0.103 + 0.086 * g
         height *= 0.23

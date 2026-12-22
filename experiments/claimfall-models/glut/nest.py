@@ -23,6 +23,7 @@ palette = dict(
     artery="763042",
     pock="93463a",
     mantle="873c3c",
+    palate="763432",
     cord="a7584f",
     gut="773335",
     bladder="f8704f",
@@ -262,7 +263,7 @@ def body():
         w = min(5.5, 4.48 + 0.55 * cos(i))
         stroke(
             "tread",
-            "rib",
+            "palate" if i < 6 else "rib",
             [
                 (s * w, 0.012, z + 0.45 * s * s, 0.084 * f, 0.78 * f)
                 for s, f in [(-1, 0), (-0.83, 1), (-0.32, 1.24), (0.42, 1.1), (0.91, 0.8), (1, 0)]
@@ -484,7 +485,7 @@ def mouth():
                 z = -12.05 + 0.17 * j
                 stroke(
                     "cheek plate",
-                    "gut" if j else "rib",
+                    "gut" if j else "lip" if i < 4 else "rib",
                     [
                         (s * (x + k + 0.39 * j), y + h, z + d, w, r)
                         for k, h, d, w, r in [
@@ -524,7 +525,7 @@ def mouth():
     # Low threshold also leads to the spawn floor.
     stroke(
         "threshold",
-        "rib",
+        "palate",
         [(x, 0.008, -12.8 + 0.04 * x * x, 0.09 * w, 1.34 * w) for x, w in [(-5, 0), (-4, 1), (0, 1), (4, 1), (5, 0)]],
         33,
         14,

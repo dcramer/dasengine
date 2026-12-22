@@ -129,6 +129,7 @@ def inspect(creature):
         regions.append(p[face])
         pink = creature == "nest" and mat["name"] in {
             "mantle",
+            "palate",
             "cord",
             "gut",
             "bladder",

@@ -62,7 +62,7 @@ def rim():
         for s in (-1, 1):
             stroke(
                 "palate",
-                "floor" if i % 3 else "rib",
+                "palate" if i < 6 else "floor" if i % 3 else "rib",
                 [
                     (s * x, y, z + d, w, h)
                     for x, y, d, w, h in [
