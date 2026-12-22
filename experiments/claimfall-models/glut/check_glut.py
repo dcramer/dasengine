@@ -1,0 +1,114 @@
+"""Check the exported material boundaries, rig and projected side area in Blender's Python."""
+
+import json
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from carve import np
+from _patina import triangles
+
+folder = Path("target/glut/nipper") / sys.argv[-1]
+folder.mkdir(parents=True, exist_ok=True)
+with open("target/glut/nipper.glb", "rb") as file:
+    file.seek(12)
+    length, _ = struct.unpack("<II", file.read(8))
+    data = json.loads(file.read(length))
+    file.read(8)
+    blob = file.read()
+
+
+def array(index):
+    a = data["accessors"][index]
+    b = data["bufferViews"][a["bufferView"]]
+    kind = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}[a["componentType"]]
+    size = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+    assert "byteStride" not in b
+    return np.frombuffer(blob, kind, a["count"] * size, b.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(
+        -1, size
+    )
+
+
+def inspect():
+    regions, sides = [], []
+    bones = data["skins"][0]["joints"]
+    used = set()
+    for prim in data["meshes"][0]["primitives"]:
+        attr = prim["attributes"]
+        mat = data["materials"][prim["material"]]
+        field = mat["name"].startswith("web")
+        assert field == (not mat.get("extras", {}).get("keeps")), mat["name"]
+        assert "normalTexture" in mat
+        for name in ["POSITION", "NORMAL", "WEIGHTS_0"]:
+            assert np.isfinite(array(attr[name])).all(), (mat["name"], name)
+        w, j = array(attr["WEIGHTS_0"]), array(attr["JOINTS_0"])
+        assert w.min() >= 0 and np.allclose(w.sum(1), 1) and j.max() < len(bones)
+        used.update(j[w > 0].tolist())
+        p = array(attr["POSITION"])
+        face = array(prim["indices"]).reshape(-1, 3)
+        regions.append(p[face])
+        sides.append(np.full(len(face), field))
+    print("Unweighted parents:", [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used])
+    print("Weighted joints:", len(used), "surfaces:", len(regions), "triangles:", sum(map(len, regions)))
+    return np.concatenate(regions) * [-1, 1, -1], np.concatenate(sides)
+
+
+def coverage(faces, web, yaw, elevation):
+    # Orthographic area from the actual tessellation, excluding self-occlusion.
+    c, s = np.cos(yaw), np.sin(yaw)
+    x, y, z = faces.transpose(2, 0, 1)
+    along = z * c - x * s
+    up = y * np.cos(elevation) - along * np.sin(elevation)
+    depth = y * np.sin(elevation) + along * np.cos(elevation)
+    width = 768
+    uv = np.stack((x * c + z * s, -up), axis=2)
+    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * 320 + width / 2
+    buffer = np.full((2, width**2), -np.inf)
+    for pixels, i, w in triangles(uv, width):
+        np.maximum.at(buffer, (web[i].astype(int), pixels), np.einsum("ij,ij->i", depth[i], w))
+    visible = np.isfinite(buffer).any(axis=0)
+    fraction = (buffer[1] > buffer[0]).sum() / visible.sum()
+    print(
+        "Yaw",
+        round(np.degrees(yaw)),
+        "elevation",
+        round(np.degrees(elevation)),
+        "side area",
+        round(100 * fraction, 2),
+        "%",
+    )
+    return np.where(visible, 0, 255).astype("u1").reshape(width, width)
+
+
+faces, web = inspect()
+coverage(faces, web, 2.28, np.arcsin(0.8))
+sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
+subprocess.run(
+    [
+        "convert",
+        "-size",
+        f"{sheet.shape[1]}x{sheet.shape[0]}",
+        "-depth",
+        "8",
+        "gray:-",
+        "-trim",
+        "+repage",
+        "-resize",
+        "550x",
+        "-bordercolor",
+        "white",
+        "-border",
+        "12",
+        folder / "black.png",
+    ],
+    input=sheet.tobytes(),
+    check=True,
+)
+subprocess.run(["convert", folder / "front.png", "-colorspace", "gray", folder / "grey.png"], check=True)
+subprocess.run(
+    ["convert", folder / "scythe.png", "-gravity", "center", "-crop", "220x220+0+0", "+repage", folder / "piece.png"],
+    check=True,
+)
