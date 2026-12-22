@@ -62,8 +62,8 @@ def deform(bone, x, y, z):
     if bone.startswith("limb."):
         name = bone[5:]
         knee = legs[name][1, 1]
-        thigh = ramp(y, knee - 0.39, knee + 0.44)
-        pad = ramp(y, 0.98, 0.39)
+        thigh = ramp(y, knee - 0.94, knee + 1.03)
+        pad = ramp(y, 1.31, 0.17)
         return {"thigh." + name: thigh, "shin." + name: 1 - pad - thigh, "foot." + name: pad}
     if bone == "skull":
         head = ramp(z, -2.71, -3.63)
@@ -86,7 +86,7 @@ def planted(phase):
     return Vector((0, 0.415 * sin(pi * u) ** 2, stride * (phase - 1 / 3 - swing)))
 
 
-def solve(joints, hip, ankle):
+def solve(joints, hip, ankle, pole=None):
     # Two links with fixed lengths. Project the preferred bend into the
     # perpendicular plane, so the front and rear knees fold opposite ways.
     a, b, c = map(Vector, joints)
@@ -97,7 +97,8 @@ def solve(joints, hip, ankle):
     radius2 = (b - a).length_squared - h * h
     if radius2 <= 0:
         raise ValueError("Foot beyond reach. Shorten the step or lower the pelvis.")
-    pole = b - a
+    if pole is None:
+        pole = b - a
     knee = hip + direction * h + (pole - direction * pole.dot(direction)).normalized() * radius2**0.5
     return (
         T(hip) @ (b - a).rotation_difference(knee - hip).to_matrix().to_4x4() @ T(-a),

@@ -57,9 +57,12 @@ def indices(p, tris, want):
 def weights(x, y, z):
     """Follow the creases from the armpits to the wrists and across the folding hock."""
     side = abs(x)
-    rear = ramp(z, 0.006, 0.043)
+    spread = 0.009 + 0.115 * ramp(y, 0.343, 0.488)
+    rear = ramp(z, 0.013 - spread, 0.013 + spread)
     arm = ramp(y, 0.594, 0.755) * ramp(side, 0.139, 0.247)
-    legs = ramp(y - 0.68 * side, 0.453, 0.238) * ramp(side, 0.085, 0.193) * (1 - arm)
+    leg_base = ramp(y - 0.47 * side, 0.50, 0.158) * ramp(side, 0.025, 0.205)
+    leg_base = np.maximum(leg_base, ramp(y, 0.45, 0.255) * ramp(side, 0.015, 0.15))
+    legs = leg_base * (1 - arm) * ramp(z - 0.94 * (y - 0.34), -0.52, -0.219)
     trunk = 1 - legs - arm
     head = ramp(z, -0.305, -0.432)
     swing = ramp(z, -0.108, -0.302)
@@ -88,10 +91,10 @@ def weights(x, y, z):
             legs * rear,
             ["femur", "tibia", "heel", "pastern", "pad"],
             [
-                ramp(y - 0.38 * (z + 0.085 * s - 0.175), 0.36, 0.247),
-                ramp(y, 0.249, 0.179),
-                ramp(y, 0.163, 0.103),
-                ramp(y, 0.102, 0.059),
+                ramp(y - 0.38 * (z + 0.085 * s - 0.175), 0.419, 0.229),
+                ramp(y, 0.274, 0.067),
+                ramp(y, 0.129, 0.080),
+                ramp(y, 0.080, 0.057),
             ],
         )
     # Limit the blend explicitly before glTF so all atlas seams share the same weights.

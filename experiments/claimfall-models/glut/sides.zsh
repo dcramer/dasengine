@@ -8,11 +8,16 @@ export LP_NUM_THREADS=8
 root=${DAS_ENGINE_ROOT:-.}/target/release/build
 paths=()
 for dir in $root/*/*/out(N/); do paths+=(-L "dependency=$dir"); done
-for crate in das_math das_motion das_render wgpu flate2; do
+for crate in das_asset das_math das_motion das_render wgpu flate2; do
     files=($root/$crate/*/out/lib${crate}-*.rlib(Nom))
     (( $#files )) || { echo "Missing $crate. Run cargo das shot with mbx first." >&2; exit 1; }
     paths+=(--extern "$crate=$files[1]")
 done
+if [[ ${1:-} == stretch ]]; then
+    shift
+    rustc -O --edition 2024 "${paths[@]}" "$0:h/stretch.rs" -o target/glut/stretch
+    exec target/glut/stretch "$@"
+fi
 rustc --edition 2024 "${paths[@]}" "$0:h/sides.rs" -o target/glut/sides
 dest=target/glut/${GLUT_MODEL:-nipper}/${1:-review}
 mkdir -p "$dest"

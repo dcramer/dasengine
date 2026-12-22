@@ -1,0 +1,138 @@
+//! Inspect the actual mesh, byte weights and pose interpolation shipped to the GPU.
+use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Packed, Part};
+use das_math::Vec3;
+use das_motion::{Pose, Rig};
+use std::{fs::File, io::Read};
+#[derive(Debug)]
+struct Point {
+    at: Vec3,
+    joints: Vec<(usize, u8)>,
+    skin: u8,
+}
+
+fn check(name: &str) -> Result<bool, String> {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(File::open(format!("target/glut/{name}.pack")).map_err(|e| e.to_string())?)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    let mut rig_bones = Vec::new();
+    let mut clips = Vec::new();
+    let mut meshes = Vec::new();
+    let mut skins = Vec::new();
+    for part in Arriving::default().more(&bytes)? {
+        match part {
+            Part::Level { shape: 0, level, mesh } => meshes.push((level, mesh)),
+            Part::Bones { shape: 0, bones } => rig_bones = bones,
+            Part::Take { shape: 0, take } => clips.push(take),
+            Part::Contents(c) => skins = c.skins,
+            _ => {}
+        }
+    }
+    assert!(!clips.is_empty() && meshes.iter().any(|(n, _)| *n == 0));
+    let rig = Rig::of(&rig_bones);
+    let mut ok = true;
+    for (level, Packed { points, order, .. }) in meshes {
+        let pts: Vec<_> = points
+            .chunks_exact(POINT_BYTES)
+            .map(|p| {
+                let f = |i: usize| f32::from_le_bytes(p[i..i + 4].try_into().unwrap());
+                let joints: Vec<_> =
+                    (0..4).filter(|&i| p[36 + i] != 0).map(|i| (p[32 + i] as usize, p[36 + i])).collect();
+                assert_eq!(joints.iter().map(|a| a.1 as u32).sum::<u32>(), 255);
+                Point { at: Vec3::new(f(0), f(4), f(8)), joints, skin: p[31] }
+            })
+            .collect();
+        let mut active = Vec::new();
+        let mut all = Vec::new();
+        for f in order.chunks_exact(3) {
+            for k in 0..3 {
+                let (a, b) = (f[k] as usize, f[(k + 1) % 3] as usize);
+                all.push((a.min(b), a.max(b)));
+            }
+        }
+        all.sort_unstable();
+        all.dedup();
+        let mut movable = vec![false; pts.len()];
+        for &(a, b) in &all {
+            // A convex combination of the same rotations cannot lengthen an edge.
+            if pts[a].joints == pts[b].joints {
+                continue;
+            }
+            let len = pts[a].at.distance(pts[b].at);
+            assert!(len > 0., "Coincident ends have different weights");
+            active.push((a, b, len));
+            movable[a] = true;
+            movable[b] = true;
+        }
+        let used: Vec<_> = (0..pts.len()).filter(|&i| movable[i]).collect();
+        let mut moved = vec![Vec3::ZERO; pts.len()];
+        let describe = |i: usize| {
+            let p = &pts[i];
+            let material = skins.get(p.skin.wrapping_sub(FIRST_SKIN) as usize);
+            format!(
+                "{} ({:.5},{:.5},{:.5}) {:?} {:?}",
+                i,
+                p.at.x,
+                p.at.y,
+                p.at.z,
+                material,
+                p.joints.iter().map(|&(j, w)| (&rig_bones[j].name, w)).collect::<Vec<_>>()
+            )
+        };
+        println!(
+            "{name} L{level} {} triangles, {} edges, {} with unequal weights",
+            order.len() / 3,
+            all.len(),
+            active.len()
+        );
+        for clip in &clips {
+            let mut worst = (1_f32, 0, 0, 0, 0.);
+            let mut bad = vec![false; active.len()];
+            for tick in 0..=(clip.moments - 1) * 2 {
+                let pose = Pose::of_take(&rig, clip, tick as f32 / 60.);
+                for &i in &used {
+                    let p = &pts[i];
+                    moved[i] = p
+                        .joints
+                        .iter()
+                        .fold(Vec3::ZERO, |v, &(j, w)| v + pose.point(&rig, j, p.at) * (w as f32 / 255.));
+                }
+                for (ix, &(a, b, len)) in active.iter().enumerate() {
+                    let ratio = moved[a].distance(moved[b]) / len;
+                    assert!(ratio.is_finite());
+                    if ratio > 2. {
+                        bad[ix] = true;
+                        ok = false;
+                    }
+                    if ratio > worst.0 {
+                        worst = (ratio, tick, a, b, len);
+                    }
+                }
+            }
+            let (scale, tick, a, b, len) = worst;
+            println!(
+                "{} L{level} {} {:.5}x {:.3} to {:.3} mm @ {tick}/60, {} over",
+                name,
+                clip.name,
+                scale,
+                len * 1000.,
+                scale * len * 1000.,
+                bad.iter().filter(|v| **v).count()
+            );
+            if scale > 1. {
+                println!("  {} -> {}", describe(a), describe(b));
+            }
+        }
+    }
+    Ok(ok)
+}
+fn main() -> Result<(), String> {
+    let mut ok = true;
+    for m in std::env::args().skip(1) {
+        ok &= check(&m)?;
+    }
+    if !ok {
+        return Err("Stretch above 2x. Check bind weights at the printed coordinates.".into());
+    }
+    Ok(())
+}

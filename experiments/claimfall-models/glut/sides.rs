@@ -77,6 +77,19 @@ fn main() -> Result<(), String> {
                     _ if walking => (4.38, Vec3::new(1.26, 3.19, 1.), 14.8, 0.48),
                     _ => (if action == "sweep" { 3.42 } else { 3.75 }, Vec3::new(0., 3.19, 1.), 15.3, 2.69),
                 };
+                let deck = std::env::var("DECK").unwrap_or_default();
+                let (yaw, target, distance, up) = if deck.is_empty() {
+                    (yaw, target, distance, up)
+                } else {
+                    let (focus, far) = match name.as_str() {
+                        "needler" => (Vec3::new(0., 0.76, 1.15), 6.2),
+                        "nipper" => (Vec3::new(0., 0.46, 0.16), 2.94),
+                        "skimmer" => (Vec3::new(0., 1.77, 0.), 7.35),
+                        _ => (Vec3::new(0., 3.1, -1.37), 18.7),
+                    };
+                    let (a, d, h) = if deck == "rear" { (0.41, 0.92, 0.37) } else { (0.17, 0.12, 0.995) };
+                    (a, Quat::around(Vec3::Y, a).turn(focus), far * d, far * h)
+                };
                 let turn = Quat::around(Vec3::Y, yaw);
                 let frames = (take.seconds() * 30.).round() as usize;
                 renderer.resize(960, 644);
@@ -85,6 +98,12 @@ fn main() -> Result<(), String> {
                     "run" => 6,
                     "charge" | "slither" | "flight" | "hover" => 3,
                     _ => 1,
+                };
+                let repeats = if deck.is_empty() {
+                    repeats
+                } else {
+                    renderer.resize(720, 504);
+                    1
                 };
                 for frame in 0..frames * repeats {
                     let t = (frame % frames) as f32 / 30.;
@@ -138,7 +157,7 @@ fn main() -> Result<(), String> {
                 continue;
             }
             let (feet, offsets, stance) = match (nipper, action) {
-                (true, "run") => (["palm.r", "pad.l", "palm.l", "pad.r"], [0, 6, 1, 5], 2),
+                (true, "run") => (["palm.r", "pad.l", "palm.l", "pad.r"], [0, 6, 1, 5], 1),
                 (true, _) => (["palm.r", "pad.l", "palm.l", "pad.r"], [0, 23, 15, 8], 16),
                 (_, "charge") => {
                     (["foot.fore.r", "foot.hind.l", "foot.fore.l", "foot.hind.r"], [0, 1, 12, 13], 7)

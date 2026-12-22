@@ -13,12 +13,12 @@ from hunger_rig import T, tilt, solve
 
 
 def run(f, joints, fast):
-    n, contact, speed = (10, 2, 9.0) if fast else (30, 16, 0.56)
+    n, contact, speed = (10, 1, 9.0) if fast else (30, 16, 0.56)
     w = 2 * pi * f
     travel = Vector((0, 0, -speed * n / 30 * f))
     root = T(travel)
     waver = sin(2 * w - 0.54)
-    drop = -0.091 - 0.043 * waver if fast else -0.032 - 0.011 * waver
+    drop = -0.051 - 0.035 * waver if fast else -0.032 - 0.011 * waver
     rock = 0.061 if fast else 0.023
     move = {"stage": root, "base": root}
     turns = {
@@ -54,10 +54,10 @@ def run(f, joints, fast):
             swing = u + 0.027 * sin(2 * pi * u) if fast else u * u * (3 - 2 * u)
             step = speed / 30 * (phase - contact * 0.5 - n * swing)
             ankle = c + travel
-            ankle.z = a.z + travel.z + step
-            ankle.y += (0.203 if fast else 0.081) * sin(pi * u) ** 1.4
+            ankle.z = (0.55 * a.z + 0.45 * c.z if fast else c.z) + travel.z + step
+            ankle.y += (0.099 if fast else 0.064) * sin(pi * u) ** 1.4
             ankle.x += side * (0.067 if fast else 0.024) * sin(pi * u) ** 2
-            first, second, foot = solve([a, b, c], hip, ankle)
+            first, second, foot = solve([a, b, c], hip, ankle, Vector((side * 0.43, 0, 1 if fore else -1)))
             move[keys[0]], move[keys[1]] = first, second
             for key in keys[2:]:
                 move[key] = foot
@@ -118,7 +118,7 @@ def add(file, creature):
     # The game interpolates at 30 Hz in parent space. Solved feet must
     # interpolate in the travel frame, not swing in arcs around the knee.
     for i in joint_ids:
-        if not nodes[i]["name"].startswith(("foot.", "palm.", "pad.")):
+        if not nodes[i]["name"].startswith(("foot.", "wrist.", "palm.", "heel.", "pastern.", "pad.")):
             continue
         root = joint_ids[0]
         nodes[parents[i]]["children"].remove(i)

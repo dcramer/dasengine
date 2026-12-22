@@ -83,31 +83,31 @@ def skeleton():
     return chain
 
 
-def coil_parameter(x, z):
-    # Project onto the curved centreline in the floor plane. The free end
-    # turns back towards the throat, so Z alone cannot select the joints.
-    line = spline(coil, np.linspace(0, 1, 53))[:, [0, 2]] * 0.001
-    distance = np.full(len(x), np.inf)
-    result = np.zeros_like(x)
-    for i, ((a, b), (c, d)) in enumerate(zip(line, line[1:])):
-        u, v = c - a, d - b
-        t = np.clip(((x - a) * u + (z - b) * v) / (u * u + v * v), 0, 1)
-        e = (x - a - u * t) ** 2 + (z - b - v * t) ** 2
-        nearer = e < distance
-        result[nearer] = (i + t[nearer]) / 4
-        distance = np.minimum(e, distance)
-    return result
+def coil_parameter(x, y, z):
+    # At the front of the coil the belly is much thicker than the tip.
+    # First distinguish the returning end from the trunk by their actual
+    # envelopes, then blend nearby stations to round the inside of bends.
+    line = spline(coil, np.linspace(0, 1, 105))[:, :3] * 0.001
+    distance = np.stack([(x - a) ** 2 + (z - c) ** 2 + 0.24 * (y - b) ** 2 for a, b, c in line])
+    inner = (x > -0.338) & (z < 0.241) & (z > -0.374) & (x + 0.6 * z > -0.46)
+    distance[67:, inner] += 1.0
+    station = np.arange(len(line))[:, None] / 8
+    nearest = distance.argmin(0) / 8
+    weight = np.exp(-distance / 0.032) * ramp(abs(station - nearest), 3.8, 3.4)
+    t = (weight * station).sum(0) / weight.sum(0).clip(1.0e-30)
+    # Ease the inside of the sharp bend into the adjacent, straighter spans.
+    return t - 0.255 * (t - 3.33) * np.exp(-(((t - 3.33) / 2.65) ** 4))
 
 
 def weights(x, y, z):
-    t = coil_parameter(x, z)
+    t = coil_parameter(x, y, z)
     arm = ramp(abs(x), 0.229, 0.38) * ramp(y, 0.65, 0.93)
-    snake = (1 - arm) * ramp(y, 0.43, 0.255)
+    snake = (1 - arm) * ramp(y, 0.538, 0.307)
     body = 1 - snake - arm
     chest = ramp(y, 0.737, 1.118)
     neck = ramp(y - 0.38 * z, 1.33, 1.615)
     head = ramp(z, -0.275, -0.466)
-    root = ramp(y, 0.55, 0.287)
+    root = ramp(y, 0.71, 0.538)
     shares = {
         "root": body * root,
         "lumbar": body * (1 - root) * (1 - chest),
@@ -116,10 +116,10 @@ def weights(x, y, z):
         "head": body * chest * head,
     }
     for i in range(len(coil) - 1):
-        shares[f"coil{i}"] = (
-            snake * ramp(t, i - 0.69, i + 0.12) * (ramp(t, i + 1.12, i + 0.31) if i < len(coil) - 2 else 1)
-        )
-    shares["root"] += snake * (1 - ramp(t, -0.69, 0.12))
+        q = abs(t - 0.5 - i)
+        shares[f"coil{i}"] = snake * np.where(q <= 0.5, 0.75 - q * q, 0.5 * np.maximum(1.5 - q, 0) ** 2)
+    shares["root"] += snake * 0.5 * np.maximum(1 - t, 0) ** 2
+    shares["coil12"] += snake * 0.5 * np.maximum(t - 12, 0) ** 2
     for s in sides:
         k = suffix(s)
         use = arm * (x * s > 0)

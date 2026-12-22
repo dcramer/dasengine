@@ -67,19 +67,19 @@ def skeleton():
 def deform(bone, x, y, z):
     if bone.startswith("wingline"):
         k = bone[-2:]
-        cuts = [ramp(abs(x) * 1000, p[0] - w, p[0] + w) for p, w in zip(elbows[1:-1], [279, 289, 268, 294, 250])]
+        cuts = [ramp(abs(x) * 1000, p[0] - w, p[0] + w) for p, w in zip(elbows[1:-1], [273, 289, 262, 294, 250])]
         return {f"wing{i}" + k: v for i, v in enumerate(-np.diff(cuts, axis=0, prepend=1, append=0))}
     if bone == "spine":
         path = np.array(tail)[:, :3] * 0.001
         p = np.column_stack((x, y, z))
-        best = np.full(len(p), np.inf)
-        station = np.zeros(len(p))
-        for i, (a, b) in enumerate(zip(path, path[1:])):
-            d = b - a
-            u = np.clip((p - a) @ d / (d @ d), 0, 1)
-            r = np.square(p - a - u[:, None] * d).sum(1)
-            station = np.where(r < best, i + u, station)
-            best = np.minimum(best, r)
+        # A smooth projection avoids jumps at the inside of the curl.
+        from carve import spline
+
+        samples = np.linspace(0, 1, 73)
+        line = spline(path, samples)
+        distance = np.stack([np.square(p - q).sum(1) for q in line])
+        w = np.exp((distance.min(0) - distance) / 0.023)
+        station = (samples * 12) @ w / w.sum(0)
         cuts = [ramp(station, i - 0.56, i + 0.56) for i in range(1, len(path) - 1)]
         return {f"tail{i}": v for i, v in enumerate(-np.diff(cuts, axis=0, prepend=1, append=0))}
     neck = ramp(z, -0.11, -0.39)
