@@ -9,13 +9,14 @@ import nest
 from nest import bpy, np, ramp, unit, radial, tau, cos, sin, Y
 from carve import noise, bell, read
 from shared import png
+from nest_organs import lit,shell
 from glb import Model
 from mathutils import Vector, Quaternion
 from collections import defaultdict
 
 out = Path("target/glut")
 flip = np.array([-1.0, 1.0, -1.0])
-pivot = dict(base=(0, 0, 0), lung=(0, 0, 0), pump=(0, 5.3, 7))
+pivot = dict(base=(0, 0, 0), lung=(0, 0, 0), pump=(0, 5.3, 7),left=(-1,3,7),right=(1,3,7))
 stations = 16
 for s in (-1, 1):
     pivot[f"valve{s}"] = (s * 5, 2.8, -10)
@@ -59,9 +60,15 @@ def motion(model):
             v = np.zeros((samples, 3))
             if name == "lung":
                 v[:, 1] = 0.265 * rise
-            elif name == "pump":
-                v[:, 1] = 0.174 * rise
-                v[:, 2] = -0.151 * (0.5 - 0.5 * cos(4 * t * tau)) ** 3
+            elif name in ("pump","left","right"):
+                phase = t*tau*(duration//2)
+                beat = (.5-.5*cos(phase))**7+.32*(.5-.5*cos(phase-1.64))**13
+                v[:,1]=.15*rise+.29*beat
+                v[:,2]=-.19*beat
+                if name!="pump":
+                    v[:,0]=(.29 if name=="left" else -.29)*beat
+                    v[:,1]+=.19*beat
+                    v[:,2]+=.32*beat
             elif name.startswith(("valve", "hinge")):
                 s = 1 if name.endswith("-1") else -1
                 if clip == "gate":
@@ -115,19 +122,10 @@ def surface(key):
         height += 0.29 * fibres + 0.68 * vein - 0.56 * pores
         film -= 0.157 + 0.12 * vein - 0.053 * fibres
         if key == "side":
-            shade *= 0.18 + 0.78 * ramp(sin(v * 0.5), 0.08, 0.87)
-            shade *= 1 + 0.16 * cos(7 * u + 1.7 * c)
+            ring_shadow = bell(2.7*sin(5*v+sin(4*u)+c))
+            shade *= 0.09 + 0.71 * ramp(sin(v * 0.5), 0.08, 0.87)
+            shade *= 1 + 0.24 * cos(7 * u + 1.7 * c) + 0.22*g - 0.38*ring_shadow
             film += 0.053
-        if key in ("lamp","bladder"):
-            shade *= 0.92 + 0.48 * sin(v / 2)
-    if key in ("lamp","bladder"):
-        shade *= 0.73 + 0.23 * cos(2 * v + 0.37 * c) + 0.16 * g
-        film -= 0.086
-    if key == "egg":
-        freckles = ramp(g + 0.6 * s + 0.29 * d, 0.23, 0.52)
-        shade *= 1 - 0.65 * freckles
-        height += 0.5 * freckles
-        film -= 0.09
     if key in ("armour", "rib", "flange"):
         # Worn edges appear in broken groups between deep growth furrows.
         ridges = bell(5 * sin(4 * v + 1.9 * c + 0.36 * g))
@@ -139,13 +137,15 @@ def surface(key):
         check = bell(14 * sin(22 * v + 4 * c + 1.1 * g + 0.43 * s)) * ramp(g + c, -0.13, 0.36)
         shade *= 1 - 0.62 * check
         height -= 1.21 * check
+    albedo = shade[:, None].clip(0.12, 2.2) * base
+    if key in lit:
+        albedo,light,height,film=shell(key,u,v,c,g,s,d)
     h = height.reshape(1024, 1024)
     y, x = np.gradient(h)
     n = unit(np.stack((-x, -y, np.full_like(x, 0.68)), -1))
-    albedo = shade[:, None].clip(0.12, 2.2) * base
     maps = [png(albedo ** (1 / 2.2)), png(n * 0.5 + 0.5), png(np.column_stack((np.ones_like(g), film, g * 0)))]
-    if key in ("lamp","bladder"):
-        maps.append(png((albedo * np.array([1, 0.71, 0.22])) ** (1 / 2.2)))
+    if key in lit:
+        maps.append(png(light ** (1 / 2.2)))
     return maps
 
 
@@ -153,11 +153,11 @@ def material(model, key):
     data = model.data
     cache = out / "nest" / "maps"
     cache.mkdir(exist_ok=True, parents=True)
-    if not (cache / (key + "0")).exists() or (cache / (key + "0")).stat().st_mtime < Path(__file__).stat().st_mtime:
+    if not (cache / (key + "0")).exists() or (cache / (key + "0")).stat().st_mtime < max(Path(__file__).stat().st_mtime,Path(__file__).with_name("nest_organs.py").stat().st_mtime):
         for i, b in enumerate(surface(key)):
             (cache / (key + str(i))).write_bytes(b)
     textures = []
-    for i in range(4 if key in ("lamp","bladder") else 3):
+    for i in range(4 if key in lit else 3):
         textures.append(dict(index=len(data["textures"])))
         data["textures"].append(dict(source=len(data["images"])))
         data["images"].append(
@@ -169,7 +169,7 @@ def material(model, key):
         normalTexture=textures[1],
         extras=dict(close="flesh") if key == "side" else dict(keeps=1),
     )
-    if key in ("lamp","bladder"):
+    if key in lit:
         mat.update(emissiveTexture=textures[3], emissiveFactor=[1, 1, 1])
     return mat
 
@@ -202,6 +202,12 @@ def sample(part, rate, proxy):
     wt = np.stack((weight, 1 - weight, weight * 0, weight * 0), -1)
     j = np.zeros_like(wt, dtype=np.uint8)
     j[:, :, 0] = list(pivot).index(name)
+    if name=="pump":
+        side=ramp(p[:,:,0],-1.9,1.9)
+        pulse=ramp(p[:,:,1],.25,2.1)*ramp(p[:,:,1],5.3,3.69)
+        wt[:,:,:3]=np.stack([1-pulse,(1-side)*pulse,side*pulse],-1)
+        j[:,:,1]=list(pivot).index("left")
+        j[:,:,2]=list(pivot).index("right")
     if name.startswith("valve"):
         # Byte weights over the full travel would jump by 13 mm. Interpolate
         # only within the two adjacent stations of the retracting fold.
@@ -223,6 +229,8 @@ def sample(part, rate, proxy):
     else:
         v, u = np.indices(p.shape[:2], dtype=float)
         uv = np.stack((u / b * max(1, round(around / 1.18)), v / a * max(1, round(along / 1.12))), -1)
+    if key in lit:
+        uv=np.stack((u/b, .006+.988*v/a),-1)
     if key in ("horn", "tooth"):
         uv[:, :, 1] = 0.006 + 0.987 * uv[:, :, 1]
     attrs = [arr.reshape(-1, arr.shape[-1]) for arr in [p * flip, norm * flip, uv, j, wt]]

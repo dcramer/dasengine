@@ -6,7 +6,7 @@ if [[ $(awk '/Cpus_allowed_list/ {print $2}' /proc/self/status) != 16-23 ]]; the
 fi
 dest=target/glut/nest/films
 HALL=${1:-film} zsh "$0:h/sides.zsh" hall films
-movies=({breathe,chew,gate}-rear chew-crown chew-jaw gate-jaw)
+movies=({breathe,chew,gate}-rear breathe-pulse chew-crown chew-jaw gate-jaw)
 if [[ ${1:-film} != pickup ]]; then movies+=({breathe,chew,gate}-{front,above} walk); fi
 for name in $movies; do
     fps=15

@@ -30,7 +30,7 @@ palette = dict(
     rib="613c32",
     side="c6c6c6",
     tooth="c8b48a",
-    lamp="ff8d27",
+    roe="faa953",
     heart="9b342a",
     egg="dba55f",
     lip="572521",
@@ -66,6 +66,12 @@ def patch(name, kind, p, bone="lung", solid=False, reverse=False):
     if bone.startswith("valve") and name in ("valve", "hinge", "jaw"):
         # The back of the valve withdraws into the wall in the open pose.
         p[:, :, 2] += 3.31 * ramp(abs(p[:, :, 0]), 4.11, 9.0)
+    if name in ("suspensor","light sac","gill","growth cuff"):
+        # Lodge the outer membrane within the wall thickness, leaving a
+        # continuous high vault on the inside.
+        radius=np.linalg.norm(p[:,:,[0,2]],axis=-1)
+        floor=np.interp(radius,[0,3,5.4,7.88,9.68,11.2,12.6],[8.8,8.2,6.65,5.43,4.48,2.82,-.09])
+        p[:,:,1]+=np.logaddexp(0,(floor-p[:,:,1])*12)/12
     if name in ("mulch lobe", "mulch", "rhizome", "rootlet", "fray"):
         p[:, :, 1] *= 1 - 0.968 * ramp(-p[:, :, 2], 9.0, 11.0) * ramp(abs(p[:, :, 0]), 4.53, 3.15)
     p[:, :, 1] = np.maximum(p[:, :, 1], -0.043)
@@ -111,6 +117,9 @@ def stroke(name, kind, rows, n=21, m=14, bone="lung", solid=False, axis=X, form=
     if form == "fold":
         r += 0.058 * cos(31 * u + 2 * sin(v * 2) + sin(6 * v - u * 7)) + 0.015 * sin(77 * u + v * 5)
     # Crosswise puckering breaks up the taut membrane at a root.
+    if kind in ("mantle","gut","cord","heart","bladder"):
+        r += .03*sin(8*v+sin(3*v+4*u)+7*u)+.016*cos(17*v+15*u+3*cos(4*v-u*6))
+        r += .011*sin(9*v-36*u+sin(7*v))
     if kind == "side":
         r += 0.044 * sin(21 * v + u * 3 + sin(5 * v)) * ramp(u, 0.46, 0.88) + 0.011 * sin(61 * v + 2 * sin(8 * v + u))
     if kind in ("hide", "lip", "lining", "gristle", "heart"):
@@ -174,8 +183,8 @@ def body():
             (9.6, 5.25),
             (6.61, 6.6),
             (4.45, 8.14),
-            (3.09, 10.91),
-            (1.91, 11.42),
+            (3.14, 10.43),
+            (1.97, 10.93),
             (1.37, 10.75),
             (1.29, 8.66),
             (2.77, 7.76),
@@ -314,10 +323,10 @@ def ribs():
                 (*place(r, y, d), w, w * 0.74)
                 for r, y, d, w in [
                     (2.81, 9.74, 0, 0.34),
-                    (2.59, 10.56, 0.12, 0.56),
-                    (2.5, 11.24, 0.21, 0.37),
+                    (2.61, 10.61, 0.12, 0.71),
+                    (2.56, 11.24, 0.21, 0.51),
                     (2.04, 11.7, 0.16, 0.19),
-                    (1.49, 11.957 - 0.24 * (j % 2), -0.13, 0),
+                    (1.55, 11.957 - 0.24 * (j % 2), -0.13, 0),
                 ]
             ],
             28,
@@ -387,7 +396,7 @@ def mouth():
             )
         stroke(
             "maxilla",
-            "armour",
+            "gut",
             [
                 (s * x, y, z, w, h)
                 for x, y, z, w, h in [
@@ -426,7 +435,7 @@ def mouth():
             )
     stroke(
         "brow",
-        "armour",
+        "mantle",
         [
             (x, y, z, w, h)
             for x, y, z, w, h in [
@@ -455,7 +464,7 @@ def mouth():
                 z = -12.05 + 0.17 * j
                 stroke(
                     "cheek plate",
-                    "rib" if j else "armour",
+                    "gut" if j else "rib",
                     [
                         (s * (x + k + 0.39 * j), y + h, z + d, w, r)
                         for k, h, d, w, r in [
@@ -506,6 +515,7 @@ def mouth():
 
 
 def nursery():
+    from nest_organs import egg, pump
     # The rear wall is blind, with two passages around it to the works.
     for s in (-1, 1):
         stroke(
@@ -582,7 +592,7 @@ def nursery():
         bud("albumen", "crease", c, 0.47, 0.17, 0.49, "base")
         if i != 1:
             h = [0.92, 0, 0.65, 1.04, 0.51][i]
-            bud("brood", "egg", c + Y * 0.18, 0.415, h, 0.4, "base", n=19, m=21)
+            egg(c + Y * .18,h,i)
         for s in (-1, 1):
             stroke(
                 "clasp",
@@ -598,74 +608,7 @@ def nursery():
                 Z,
                 "blade",
             )
-    # The heart is ensnared by the broken ends of the back ribs.
-    bud("cardiac bulb", "heart", (0, 2.81, 6.88), 2.04, 2.68, 1.58, "pump", X, True, 46, 46)
-    for s in (-1, 1):
-        for i in range(4):
-            y = 1.3 + i * 0.91
-            stroke(
-                "cardiac rib",
-                "talon",
-                [
-                    (s * x, y + v, z, w, w * 0.88)
-                    for x, v, z, w in [
-                        (0.18, 0.13, 8.42, 0.18),
-                        (1.66, 0.05, 7.9, 0.47),
-                        (2.02, -0.05, 6.32, 0.32),
-                        (1.55, 0.12, 5.54, 0.18),
-                        (0.93, 0.67, 5.42, 0),
-                    ]
-                ],
-                29,
-                15,
-                "pump",
-                False,
-                Y,
-                "blade",
-            )
-        stroke(
-            "artery",
-            "lip",
-            [
-                (s * x, y, z, w, h)
-                for x, y, z, w, h in [
-                    (0.71, 3.81, 6.77, 0.64, 0.59),
-                    (1.12, 4.94, 6.72, 0.52, 0.5),
-                    (2.07, 5.49, 6.28, 0.43, 0.49),
-                    (3.58, 6.59, 5.26, 0.38, 0.41),
-                ]
-            ],
-            27,
-            16,
-            "lung",
-            False,
-            Z,
-            "fold",
-        )
-    c = np.array((0.0, 2.91, 5.43))
-    loop("heart sac", "lip", c, X * 1.1, Y * 1.63, 0.26, 64, 16, "pump")
-    bud("furnace", "lamp", c - Z * 0.085, 1.15, 1.59, 0.66, "pump", n=31, m=34)
-    for i in range(6):
-        s = 1 if i % 2 else -1
-        y = 1.66 + i * 0.46
-        stroke(
-            "nerve",
-            "nerve",
-            [
-                (s * x, y + v, z, w, w)
-                for x, v, z, w in [
-                    (1.52, -0.36, 5.84, 0.23),
-                    (1.0, -0.21, 5.12, 0.14),
-                    (0.64, 0, 4.66, 0.09),
-                    (0.036, 0.44, 4.62, 0),
-                ]
-            ],
-            19,
-            9,
-            "pump",
-            False,
-            Y,
-        )
+    pump()
 
 
 def grow(scale):

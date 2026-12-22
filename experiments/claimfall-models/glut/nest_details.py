@@ -144,8 +144,8 @@ def lips():
         x = (i - 4) * 1.02
         y = 6.09 - 0.039 * x * x
         stroke(
-            "maxillary scale",
-            "rib",
+            "maxillary fold",
+            "mantle",
             [
                 (x * r, y + v, z, w, h)
                 for r, v, z, w, h in [
@@ -175,7 +175,7 @@ def organs():
             b = radial(a + pi / 2)
             stroke(
                 "calyx",
-                "rib",
+                "lip",
                 [
                     (*(c + f * r + Y * y + b * v), w, h)
                     for r, y, v, w, h in [
@@ -235,29 +235,4 @@ def organs():
             False,
             X,
             "plate",
-        )
-    for i in range(10):
-        s = (-1) ** i
-        y = 1.39 + i * 0.322
-        z = 4.57 + 0.17 * (y - 2.9) ** 2
-        stroke(
-            "coronary",
-            "crease" if i % 3 else "nerve",
-            [
-                (s * x, y + d, z + k, w, w * 0.77)
-                for x, d, k, w in [
-                    (1.94, -0.12, 2, 0.13),
-                    (1.33, -0.32, 0.78, 0.26),
-                    (1.04, -0.11, 0.42, 0.13),
-                    (0.7, -0.09, 0.178, 0.084),
-                    (0.47, 0.16, 0.136, 0.063),
-                    (-0.02, 0.4, 0.21, 0),
-                ]
-            ],
-            22,
-            10,
-            "pump",
-            False,
-            Y,
-            "fold",
         )

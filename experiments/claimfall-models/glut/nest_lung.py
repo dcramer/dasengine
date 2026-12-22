@@ -31,21 +31,24 @@ def trumpet(index, degrees):
         up = cos(angle[:,None])*Y+sin(angle[:,None])*f
         centre = f*r[:,None]+Y*y[:,None]+b*side*d[:,None]
         v = samples(36)[None,:]*tau
-        v += 0.0
+
         u = (t-start)/(end-start)
         flutes = 0.039*sin(6*v+2*t)+0.02*sin(11*v+0.9*t+index)
         ring = 0.056*cos(9*t+0.68*sin(4*v+index)+0.39*sin(7*v-t))
         rise = bulge * np.maximum(0,sin(u*np.pi))**0.66
         thickness = w[:,None]*(1+flutes+ring+rise+0.018*sin(v*3+t*3))
         p = centre[:,None]+thickness[:,:,None]*(cos(v)[:,:,None]*b-sin(v)[:,:,None]*up[:,None,:])
+        if name == "growth cuff":
+            edge = (.26*cos(3*v+t*6)+.11*cos(7*v)+.12*sin(10*v+2*t))
+            p += (edge*(.32+.89*u)+.13*sin(t*7+v*3))[:,:,None]*(f-Y*.69)
         patch(name,key,p)
     tube("spire","gut",0,1.64,0,13)
     tube("gill","side",1.60,6.84,0,74)
     tube("barrel","armour",6.80,9.53,0.09,25)
     tube("throat","socket",9.49,13,0,30)
     for k, t in enumerate([1.53,2.42,3.53,4.54,5.43,6.39,7.43]):
-        t += 0.09*sin(index*4+k*3)
-        tube("growth cuff", "armour" if k%3 else "talon", t-0.18, t+0.22, 0.17, 10)
+        t += 0.19*sin(index*4+k*3)
+        tube("growth cuff", "armour" if k%3 else "talon", t-0.21, t+0.28, 0.23, 13)
 
 
 def lung():
@@ -73,7 +76,7 @@ def lung():
                           (-69,9.68,4.92,0.76),(-27,6.12,6.88,1.33),(22,7.7,6.25,1.52),
                           (74,7.28,6.13,1.8),(85,9.72,5.07,1.04),(133,8.7,5.6,1.62),(172,6.7,6.5,0.67)]:
         a=np.radians(deg)
-        bud("light sac","bladder",radial(a)*r+Y*y,size,size*1.14,size*1.07,axis=radial(a+tau/4),n=27,m=29)
+        bud("light sac","bladder",radial(a)*r+Y*y,size,size*1.01,size*1.12,axis=radial(a+tau/4),n=27,m=29)
     for j in range(31):
         a = (j+rng.uniform(-0.32,0.32))*tau/31
         f,b=radial(a),radial(a+tau/4)
@@ -87,7 +90,7 @@ def lung():
             lift=0.27 if k else 0
             rows=[(*(f*(r+lift)+Y*(y+lift)+b*(d*sweep+offset*fan)),w*h,w*h*(1.14 if not k else 1))
                   for r,y,d,fan,h in [
-                (1.99,10.36,0.1,0.17,0.04),(2.66,11.03,0.33,0.26,0.41),(3.37,9.94,0.71,0.48,0.58),
+                (1.99,10.36,0.1,0.17,0.04),(2.76,10.31,0.33,0.26,0.41),(3.42,9.65,0.71,0.48,0.58),
                 (4.35,8.41,0.22,0.77,0.62),(5.87,7.04,-0.48,0.92,0.82),(8.28,5.66,-1,1,1.06),
                 (10.19,4.9,0.21,0.9,1.12),(11.58,3.4,0.63,1.4,1.18),(12.26,1.61,0.87,1.62,0.88),
                 (13.51,0.29,0.3,1.39,0.41),(14.58,-0.09,0.16,1.14,0)]]
