@@ -1,0 +1,260 @@
+"""The Glut. Run in Blender from the repository root."""
+import sys
+from pathlib import Path
+sys.dont_write_bytecode = True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+import json
+from carve import *
+
+sides = (-1,1)
+joints = [('stage','',(0,22.4,0)),('base','stage',(0,0,0)),('pelvis','base',(0,480,330)),
+          ('thorax','pelvis',(0,500,90)),('neck','thorax',(0,541,-234)),('head','neck',(0,445,-372))]
+for i,at in enumerate([(0,490,462),(19,452,605),(78,320,774),(164,262,945),(292,332,1144)]):
+    joints.append((f'tail{i}',f'tail{i-1}' if i else 'pelvis',at))
+
+
+def label(s):
+    return '.l' if s < 0 else '.r'
+
+
+def sickle_turn(s):
+    a,b = np.deg2rad((-2,-4) if s>0 else (-11,18))
+    rot = np.array([[1,0,0],[0,cos(a),-sin(a)],[0,sin(a),cos(a)]])@np.array(
+        [[cos(b),0,sin(b)],[0,1,0],[-sin(b),0,cos(b)]])
+    pivot = np.array([s*161,544,-221])
+    return lambda p,d: ((p-pivot)@rot.T+pivot,d@rot.T)
+
+
+def skeleton(s):
+    f = 85*s
+    def joint(name,parent,x,y,z,arm=False):
+        at = (s*x,y,z)
+        if arm:
+            at = sickle_turn(s)(np.array(at),np.zeros(3))[0]
+        joints.append((name+label(s),parent if parent in ('pelvis','thorax','head') else parent+label(s),list(at)))
+    joint('jaw','head',93,351,-471)
+    joint('femur','pelvis',147,487,353)
+    joint('tibia','femur',219,294,163-f*.64)
+    joint('heel','tibia',246,215,407-f)
+    joint('pastern','heel',252,125,334-f)
+    joint('pad','pastern',254,55,365-f)
+    joint('upper','thorax',169,523,-222)
+    joint('fore','upper',239,330,-108+.4*f)
+    joint('wrist','fore',275,134,-309+f)
+    joint('palm','wrist',279,65,-346+f)
+    joint('lift','thorax',173,553,-215,True)
+    joint('hook','lift',360,1017,-42,True)
+    joint('knife','hook',482,904,-615,True)
+
+
+def flesh():
+    lumps = []
+    def lay(name, pts, s=1, turn=None):
+        lumps.append(sweep(name,pts,side=s,turn=turn))
+    lay('trunk',[(0,383,-695,16,12),(0,395,-658,76,38),(0,409,-562,121,62),
+        (0,457,-420,144,105),(0,523,-222,184,191),(0,521,-37,176,163),
+        (0,506,164,110,116),(0,472,335,160,139),(0,487,476,113,102),
+        (0,491,540,42,45),(0,491,547,5,6)])
+    lay('gullet',[(0,407,-399,98,70),(0,363,-462,104,60),(0,327,-507,71,38),(0,317,-533,9,13)])
+    muscle = [
+        [(37,657,-310,18,1),(81,671,-215,34,18),(89,678,-84,29,11),(52,668,-23,25,2)],
+        [(158,489,-340,26,4),(193,459,-272,45,17),(228,363,-166,33,6)],
+        [(11,319,-190,15,1),(63,340,-197,43,16),(129,391,-236,34,6)],
+        [(54,406,196,29,3),(102,395,302,39,17),(104,395,413,25,6)],
+        [(14,449,-677,9,3),(65,459,-595,14,9),(87,488,-533,11,3)]]
+    for j in range(6):
+        z = -122+43*j
+        r = (182-8*max(j-2,0))
+        muscle.append([(r-51,620,z-45,14,1),(r,530,z,18,9),(r-19,450,z+5,17,8),
+                       (90,383,z-41,12,2)])
+    veins = []
+    for s in sides:
+        f = s*85
+        lay('masseter',[(84,419,-398,50,65),(109,400,-490,47,63),(113,378,-551,32,30),
+                        (89,372,-619,12,13)],s)
+        lay('triceps',[(129,594,-205,67,74),(195,493,-239,101,107),(226,385,-153+.27*f,74,72),
+             (237,324,-106+.4*f,49,57),(249,276,-158+.61*f,51,63),
+             (260,218,-229+.79*f,46,54),(272,134,-309+f,28,31),
+             (277,95,-306+f,31,32),(279,59,-350+f,44,41)],s)
+        lay('scapula',[(95,639,-102,41,57),(161,546,-154,85,79),
+                       (212,441,-126+.29*f,69,66),(241,343,-106+.4*f,22,25)],s)
+        lay('haunch',[(91,541,361,71,97),(166,458,340,117,126),(201,383,250-.3*f,96,102),
+             (219,294,163-.64*f,66,65),(233,258,239-.79*f,52,63),
+             (239,246,305-f,40,46),(246,215,407-f,33,33),
+             (250,183,395-f,26,29),(252,125,334-f,22,21),
+             (254,89,362-f,25,26),(254,53,365-f,31,37)],s)
+        lay('hamstring',[(128,548,397,43,62),(202,442,380,82,74),
+                          (214,326,271-.5*f,57,58),(215,301,196-.61*f,21,29)],s)
+        lay('lifter',[(158,529,-230,64,60),(223,649,-232,73,78),(283,750,-180,52,52),
+              (315,833,-114,35,40),(351,967,-39,27,33),(364,1022,-42,39,42),
+              (375,1030,-90,31,37)],s,sickle_turn(s))
+        for x,z in [(279,-349+f),(254,350-f)]:
+            lay('cushion',[(x,58,z+47,20,25),(x,53,z+8,61,47),
+                            (x,49,z-36,72,40),(x,45,z-65,38,22)],s)
+            for j in (-1,0,1):
+                lay('knuckle',[(x+24*j,53,z+2,23,30),(x+43*j,57,z-26,28,36),
+                     (x+53*j,46,z-59+7*abs(j),27,35),(x+57*j,41,z-86+7*abs(j),21,22)],s)
+            veins.append([(s*(x+17),79,z+7,3,1),(s*(x+26),83,z-15,3,2),
+                          (s*(x+41),88,z-33,2.5,1.7),(s*(x+52),79,z-56,1,0)])
+        if s>0:
+            for j in (-1,0,1):
+                muscle += [
+                    [(277+16*j,303,-136+.46*f+22*j,12,2),(306,224,-212+.75*f+26*j,15,9),
+                     (299,130,-295+f+12*j,9,5),(305,86,-327+f,7,1)],
+                    [(262,455,348+35*j,31,2),(289,400,288+37*j-.24*f,25,12),
+                     (264,336,235+15*j-.54*f,18,7),(245,303,198-.66*f,14,1)]]
+        veins += [[(s*270,309,-134+f*.5,3,1),(s*304,237,-192+f*.75,4,3),
+                   (s*308,212,-205+f*.84,3,2),(s*301,166,-267+f*.96,2,1)],
+                  [(s*88,363,43,3,2),(s*123,399,79,3,2),(s*156,475,80,2,1)]]
+    print('Fusing',len(lumps),'volumes')
+    base = art.merge(lumps,voxel=.00135,soft=.0054,stuff=swatch('hide'))
+    base.name = 'anatomy'
+    base['skin'],base['bone'] = 'body','flex'
+    print('Carving',len(base.data.vertices),'samples')
+    skin(base,'hide',muscle,veins)
+
+
+def armour():
+    for i,(z,y,w,h,l,lean) in enumerate([(-535,451,167,140,379,145),(-317,542,218,199,362,83),
+                   (-105,592,212,202,322,9),(102,564,184,165,305,-52),(310,519,186,159,277,-25)]):
+        rows = [(0,y+lean*a,z+l*a,w*b,h*c) for a,b,c in
+                [(-.436,.12,.135),(-.32,.57,.52),(-.144,.89,.81),(.063,1,1),(.29,.91,.96),
+                 (.49,.69,.84),(.632,.39,.68),(.747,.125,.41),(.804,.009,.025)]]
+        bone = ['head','neck','thorax','thorax','pelvis'][i]
+        group = ['brow','collar','ridge','saddle','rump'][i]
+        sweep('mantle',rows,'crown' if i==0 else 'shell',1,bone,group,'mantle',resolution=(226,302))
+        for s in sides:
+            # A second, narrower lamina fans off each cheek of the shield.
+            sweep('barb',[(w*.54,y+.35*h,z-.14*l,19,21),(w*.78,y+.49*h,z+.11*l,29,42),
+                 (w*.91,y+.45*h,z+.38*l,23,39),(w*.96,y+.4*h,z+.58*l,11,23),
+                 (w*.97,y+.45*h,z+.74*l,1,1)],'thorn',s,bone,group,'fin')
+    sweep('whip',[(0,494,455,74,69),(21,459,594,49,55),(71,344,742,32,29),
+        (153,259,927,21,22),(273,303,1123,13,15),(345,468,1193,.4,.6)],'thorn',1,'whip','tail',
+        resolution=(487,156))
+
+
+def fins(s):
+    for i,(z,y,h,lean,x) in enumerate([(-199,520,399,212,296),(-48,551,517+22*s,392,341),
+                    (144,466,471,365,318),(287,430,317,306,351)]):
+        sweep('vane',[(129,y,z,43,46),(182,y+.16*h,z+.046*lean,52,84),
+             (216,y+.38*h,z+.167*lean,56,99),(242,y+.64*h,z+.362*lean,38,71),
+             (x*.895,y+.84*h,z+.625*lean,18,35),(x,y+h,z+lean,.6,1)],
+             'fin',s,'thorax' if i<2 else 'pelvis','vanes'+str(i//2)+label(s),'fin',resolution=(260,160))
+
+
+def sickles(s):
+    k = label(s)
+    def make(name,rows,material,bone,group):
+        sweep(name,rows,material,s,bone+k,group+k,'blade',turn=sickle_turn(s))
+    make('ulna',[(217,625,-230,49,71),(264,705,-200,67,73),(313,838,-104,39,49),
+         (347,961,-29,33,40),(351,1064,13,.5,.5)],'shell','lift','lever')
+    make('reaper',[(363,1012,-8,32,36),(383,1034,-126,53,67),(415,1019,-303,42,55),
+         (454,1003,-471,61,80),(477,956,-588,68,86),(483,876,-651,42,39),
+         (482,844,-670,8,12)],'shell','hook','sickle')
+    make('spine',[(397,1049,-184,23,30),(429,1060,-352,31,44),(459,1061,-484,30,53),
+            (476,1096,-519,13,24),(491,1126,-527,1,1)],'thorn','hook','sickle')
+    make('blade',[(481,944,-596,35,41),(487,836,-658,47,66),
+          (464,712,-678,33,46),(427,638,-649,18,28),(396,591,-596,.4,.5)],'horn','knife','blade')
+    for j in range(3):
+        x,y,z = 445-j*24,981+j*13,-434+j*96
+        size = 1-.245*j
+        make('tooth',[(x,y,z,23*size,43*size),(x+4,y-96*size,z-24*size,21*size,29*size),
+             (x-15,y-178*size,z-9*size,9*size,17*size),
+             (x-28,y-210*size,z+16*size,.4,.4)],'horn','hook','blade')
+
+def stride(s):
+    k,f = label(s),85*s
+    for x,z,bone in [(279,-349+f,'palm'),(254,350-f,'pad')]:
+        for j in (-1,0,1):
+            a,b = x+54*j,z+9*abs(j)
+            sweep('claw',[(a,48,b-52,19,22),(a+3*j,56,b-88,24,31),
+                (a+8*j,46,b-126,18,24),(a+12*j,23,b-149,9,15),
+                (a+14*j,2,b-155,.8,1)],'talon',s,bone+k,'feet'+k,'blade')
+            sweep('quick',[(a,53,b-39,16,22),(a,58,b-66,28,28),(a+2*j,54,b-91,23,24),
+                           (a+3*j,52,b-109,5,5)],'thorn',s,bone+k,'feet'+k)
+    sweep('bracer',[(232,314,-116+f*.4,36,48),(258,263,-166+f*.72,65,72),
+             (277,206,-254+f*.85,63,69),(288,145,-322+f,40,51),(292,116,-357+f,14,31),
+             (296,94,-385+f,.9,.9)],'shell',s,'fore'+k,'guards'+k,'scale')
+    sweep('spur',[(244,263,284-f,34,39),(253,243,381-f,48,47),(268,222,435-f,31,43),
+            (279,229,467-f,14,21),(282,245,495-f,.5,.5)],'thorn',s,'tibia'+k,'guards'+k,'fin')
+    sweep('greave',[(224,493,301,54,74),(245,444,304-.17*f,70,114),
+         (263,380,263-.42*f,49,98),(265,316,197-.63*f,33,55),
+         (253,275,149-.68*f,.6,.9)],'fin',s,'femur'+k,'thigh'+k,'scale')
+    sweep('elbow',[(191,495,-199,66,95),(245,438,-174+.15*f,76,104),
+         (269,385,-115+.28*f,53,71),(272,341,-61+.38*f,31,48),
+         (282,309,-8+.4*f,1,1)],'fin',s,'upper'+k,'shoulder'+k,'fin')
+
+
+def face(s):
+    k = label(s)
+    # The lower forks have pleated gular skin on the inside and a growing edge over the chin.
+    jaw = 'jaw'+k
+    bones = [sweep('jaw',[(78,364,-442,38,47),(95,312,-501,52,53),
+                 (107,275,-594,40,40),(87,274,-659,36,31),(38,291,-697,14,17)],side=s)]
+    for j in range(4):
+        t = .25*j
+        bones.append(sweep('pleat',[(88+t*24,374,-458-81*t,26,22),(93+t*26,326,-469-81*t,22,26),
+                               (97+t*19,285,-511-85*t,14,17)],side=s))
+    fork = art.merge(bones,voxel=.001,soft=.0036,stuff=swatch('lip'))
+    fork['skin'],fork['bone'] = 'chin',jaw
+    skin(fork,'lip',vessels=[[(s*140,309,-522,3,1),(s*146,289,-577,3,2),
+                (s*139,278,-621,2,1.5),(s*106,274,-670,1,0)]])
+    sweep('chin keel',[(133,332,-511,13,23),(135,275,-562,23,42),
+         (116,250,-626,23,30),(84,255,-676,16,21),(43,284,-706,1,1)],'thorn',s,jaw,'chin')
+    for up,bone in [(1,jaw),(-1,'head')]:
+        path = ([(83,322,-504,16,17),(97,306,-565,19,16),(89,302,-626,18,18),
+                 (59,303,-670,17,16),(30,307,-686,13,13)] if up==1 else
+                [(94,365,-510,17,22),(100,360,-568,21,19),(76,357,-634,19,18),
+                 (41,356,-669,17,16),(4,356,-683,12,14)])
+        sweep('gingiva',path,'velvet',s,bone,'bite')
+        roots = spline(path,np.linspace(.12,.965,10)+.026*up)
+        for j,(x,y,z,w,h) in enumerate(roots):
+            age = .5+.5*cos(j*10.66+up*4+s*.94)
+            l = 21+age*13+11*(j in (1,6,9))
+            r = 6.1+l*.069
+            tip = .34
+            if j == 4 and up==s:
+                l,r,tip = 19,8,4
+            x -= 7
+            sweep('incisor',[(x,y+up*6,z,r*.8,r),(x-1,y+up*15,z-1,r,r),
+                  (x-4,y+up*l*.82,z+2,r*.62,r*.52),
+                  (x-8,y+up*l,z+6,tip,tip)],'fang',s,bone,'bite')
+    sweep('malar',[(107,405,-452,37,47),(145,360,-509,46,53),
+          (177,309,-562,47,45),(185,299,-608,37,34),(197,293,-634,7,12)],'shell',s,'head','cheek')
+    sweep('catch',[(153,343,-522,33,38),(183,296,-586,46,44),
+          (215,277,-655,33,34),(232,294,-715,18,23),(233,344,-754,.6,.7)],'horn',s,'head','cheek')
+    def feature(name,rows,kind):
+        sweep(name,rows,kind,s,'head','eyes')
+    feature('orbit',[(84,411,-650,3,4),(108,415,-620,18,19),(135,433,-570,24,28),
+                    (141,456,-517,11,18),(142,468,-485,1,2)],'socket')
+    feature('lantern',[(96,409,-638,2,2),(116,413,-619,16,11),(134,430,-588,22,16),
+                     (150,447,-558,14,11),(157,452,-542,1,1)],'iris')
+    feature('brow',[(63,409,-663,4,6),(104,433,-627,19,15),(138,459,-573,23,18),
+                    (153,486,-512,17,27),(165,503,-458,2,2)],'thorn')
+    feature('lid',[(78,405,-652,2,4),(109,401,-617,13,11),(139,410,-572,18,13),
+                    (149,436,-533,13,21),(140,451,-506,3,3)],'lip')
+    feature('nostril',[(32,386,-692,3,3),(43,396,-685,9,7),(49,407,-676,7,6),
+                         (53,411,-671,1,1)],'socket')
+
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.context.preferences.edit.use_global_undo = False
+flesh()
+for side in sides:
+    skeleton(side)
+    face(side)
+    stride(side)
+    fins(side)
+    sickles(side)
+armour()
+parts = art._all()
+sculpt = sum(len(o.data.loops)-2*len(o.data.polygons) for o in parts)
+for part in parts:
+    part.data.shade_smooth()
+    part.data.transform(art.ACROSS)
+bpy.context.scene['skeleton'] = json.dumps(joints)
+print('Sculpt',sculpt,'triangles',len(parts),'parts')
+master.parent.mkdir(exist_ok=True,parents=True)
+bpy.ops.outliner.orphans_purge(do_recursive=True)
+bpy.ops.wm.save_as_mainfile(filepath=str(master),compress=True)
+
