@@ -10,7 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bake import buffers, indices, np
 
 path = Path(bpy.data.filepath)
-if path.resolve() not in [Path(f"target/glut/{name}/look.blend").resolve() for name in ("needler", "old-hunger", "skimmer")]:
+if path.resolve() not in [
+    Path(f"target/glut/{name}/look.blend").resolve() for name in ("needler", "old-hunger", "skimmer")
+]:
     raise RuntimeError("Make a copy at target/glut/<model>/look.blend before reducing it for inspection.")
 bpy.context.preferences.edit.use_global_undo = False
 hunger = bpy.context.scene.get("creature") == "old-hunger"

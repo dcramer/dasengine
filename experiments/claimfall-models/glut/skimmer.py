@@ -77,6 +77,8 @@ def flesh(name, lumps, bone, atlas, voxel):
         shade = mix(shade, (0.017, 0.003, 0.007), 0.67 * fold + 0.39 * artery + 0.37 * scale + 0.32 * pit)
         rgb[sl] = shade
         film[sl] = 0.337 + 0.14 * grain - 0.11 * fold + 0.05 * cord
+        if bone == "body":
+            film[sl] += 0.097 * ramp(abs(x), 280, 455) * ramp(z, -605, -217)
         p += normals[sl] * relief[:, None]
     data.vertices.foreach_set("co", np.ascontiguousarray(points * 0.001).ravel())
     data.update()
@@ -115,12 +117,46 @@ def body():
         lumps.append(
             sweep(
                 "socket",
-                [(176, 2261, -96, 223, 159), (359, 2215, -43, 261, 269), (573, 2323, 57, 147, 142)],
+                [(176, 2261, -96, 223, 159), (359, 2215, -43, 227, 221), (573, 2323, 57, 147, 142)],
                 side=s,
                 shape="cross",
             )
         )
+        for j in range(3):
+            lumps.append(
+                sweep(
+                    "pectoral tendon",
+                    [
+                        (247, 1948, -217 + 72 * j, 88, 74),
+                        (397, 2056 + 21 * j, -246 + 92 * j, 99, 78),
+                        (513, 2160 + 34 * j, -185 + 82 * j, 89, 62),
+                        (594, 2255 + 36 * j, -116 + 73 * j, 58, 45),
+                        (712, 2376 + 25 * j, -21 + 43 * j, 31, 27),
+                    ],
+                    side=s,
+                    shape="cross",
+                )
+            )
     flesh("thorax", lumps, "body", "breast", 1.48)
+    for s, k in sides:
+        for i in range(3):
+            d = 94 * i
+            horn(
+                "pectoral lip",
+                [
+                    (284, 1990, -305 + d, 56, 42),
+                    (399, 2058, -311 + d, 92, 71),
+                    (502, 2155 + i * 25, -254 + d, 83, 54),
+                    (558, 2242 + i * 28, -237 + d, 62, 44),
+                    (592, 2328 + i * 31, -283 + d, 21, 27),
+                    (591, 2366 + i * 31, -338 + d, 1, 1),
+                ],
+                s,
+                "chest",
+                "mantle" + k,
+                "thorn",
+                "blade",
+            )
     for i in range(5):
         z = -635 + i * 284
         h = [2359, 2478, 2550, 2576, 2481][i]
@@ -363,14 +399,24 @@ def wing(s, k):
                 x, y, z = span(np.array([u]), np.array([v]), s)[0]
                 rows.append((s * x + dx, y + dy, z + dz, w, w * 0.72))
             horn("wrist scale", rows, s, "wingline" + k, "arm" + k, "thorn", "cross")
-    for j in range(3):
-        rows = [
-            (*pt, r, r * 0.83)
-            for pt, r in zip(elbows[2 * j : 2 * j + 3], [(169, 144, 122), (129, 111, 84), (87, 54, 8)][j])
-        ]
-        r = spline(rows, np.linspace(0, 1, 17))[:, 3:]
-        rows = [(*pt, *w) for pt, w in zip(spline(elbows, np.linspace(j / 3, (j + 1) / 3, 17)), r)]
-        horn("spar", rows, s, "wingline" + k, "arm" + k, "shell", "cross")
+    # One continuous shaft under windward plates. The tapered plates
+    # cross each knuckle and disappear into the following segment.
+    rows = [(*p, r, r * 0.83) for p, r in zip(elbows, [169, 144, 124, 106, 84, 54, 8])]
+    sweep("spar", rows, "shell", s, "wingline" + k, "arm" + k, "cross", (int(2128 * grade), int(454 * grade)))
+    for i in (1, 2, 3, 4):
+        for j in range(2):
+            cover = []
+            for offset, side, under, w in [
+                (-0.061, 0.24, 0.36, 0.23),
+                (-0.026, 0.69, 0.58, 0.48),
+                (0.015, 0.77, 0.61, 0.47),
+                (0.052, 0.85, 0.55, 0.27),
+                (0.091, 1.05, 0.41, 0.01),
+            ]:
+                x, y, z, r, h = spline(rows, np.array([i / 6 + offset + j * 0.022]))[0]
+                cover.append((x, y - h * (under - 0.49 * j), z - r * (side + 0.13 * j), r * w, h * w * 0.76))
+            horn("leading scale", cover, s, "wingline" + k, "arm" + k, "thorn", "cross")
+
     horn(
         "wing spur",
         [
