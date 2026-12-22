@@ -72,7 +72,7 @@ The rule says that a part needs a second game before it counts as done. This one
 | Risk | What we do |
 |---|---|
 | **Too much.** 54 units, 52 buildings, 225 models. Firestorm took volunteers [seven years](https://totemarts.games/games/firestorm/press/) | Steps that are games by themselves. After step 2 there is a game with one faction, even if nothing follows |
-| It is work to look at, and only you can say if it looks right | Judge outlines ten at a time. Outlines first, detail only once an outline is right |
+| It is work to look at, and only you can say if it looks right | Agents check outlines beside the pictures. You judge finished models, a few at a time |
 | Too many bodies for the server or for a card of the middle | Step 0. The army is a number, not a promise |
 | Two roles, one of them boring | People from above and below play the same evening, and say what bored them |
 | It looks too much like the other game, or not enough | [LOOKS](LOOKS.md) says for each what one must recognise and what is ours, and both questions are asked at each verdict |

@@ -192,4 +192,4 @@ A building is known by its base first: Outfit halls stand on **feet and can lift
 
 ## The order
 
-Outlines come first, ten at a time, in grey, next to a person. [The three models of the contest](CONTEST.md) are redone after this page before any other is begun.
+Outlines come first, in grey, next to a person, and are checked among agents. The owner sees models with their full detail. [The three models of the contest](CONTEST.md) are redone after this page before any other is begun.

@@ -30,12 +30,12 @@ A model that fails one line goes back, whoever made it. There is no "good for no
 |---|---|---|---|
 | 1 | **Brief**: size, bones, spots for muzzles and seats, triangles, pixels, what it does, and its two lines from [LOOKS](LOOKS.md): what it is known by, what is ours | Claude | It fits on one page |
 | 2 | **Grey form** next to a person and its neighbours, `cargo das art look` | Astra | One knows it by its outline at 60 metres, and whom it winks at |
-| 3 | **Judge the outline** | You, ten at a time | Yes, or one sentence |
+| 3 | **Check the outline** beside the pictures. The owner does not judge grey forms: they look unfinished, and are | Claude | Whom it winks at is plain |
 | 4 | **Detail**: edges, plates, wear, materials | Astra | `cargo das art check` finds nothing |
 | 5 | **Bake** and look from two metres and from sixty | Astra | Pixels and triangles are inside the budget |
 | 6 | **Bones and motion**: `cargo das shot model=… walk=…` | Claude | Feet stay planted, nothing cuts through itself |
 | 7 | **In the game**, with its sound, in the light of the map | Claude | A picture from the real browser |
-| 8 | **Verdict** in a list like Lowlight's [VISUALS](../lowlight/VISUALS.md) | You | Good, or what is left |
+| 8 | **Verdict** on finished models, in a list like Lowlight's [VISUALS](../lowlight/VISUALS.md) | You | Good, or what is left |
 
 Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It also gets [the pictures](LOOKS.md#the-pictures) of the old units, for style and stance.
 
@@ -71,11 +71,15 @@ These are for the finest level, seen from close by. The engine makes the coarser
 
 | | Triangles | Skins of 1024 by 1024 | Pixels on a metre |
 |---|---|---|---|
-| In the hand, first person | 80,000 to 120,000 | 4 to 6 | 2,500 |
-| A person, or a creature like one | 100,000 to 150,000 | 4 to 6 | 1,000 |
-| A small creature | 40,000 to 70,000 | 2 to 3 | 1,000 |
-| A vehicle, walker or small ship | 180,000 to 300,000 | 8 to 12 | 600 |
-| A huge ship, or a hall with its inside | 300,000 to 500,000 | 12, and `up_close` on every large side | 250, and sharp by its pattern |
+| In the hand, first person | 150,000 to 200,000 | 4 to 6 | 2,500 |
+| A person, or a creature like one | 200,000 to 300,000 | 6 to 8 | 1,500 |
+| A small creature | 150,000 to 200,000 | 4 to 6 | 1,500 |
+| A vehicle, walker or small ship | 500,000 to 700,000 | 12 to 16 | 800, and `up_close` on large plates |
+| A huge ship, or a hall with its inside | 700,000 to 1,000,000 | 12, and `up_close` on every large side | 250, and sharp by its pattern |
+
+**Raised on 2026-12-21,** after the owner found the shapes far too low in polygons, for the second time. No battle has been measured with these numbers.
+
+**The sculpt that a model is baked from** has at least 5 million triangles for a body and 10 million for a vehicle. The tool and the packs set no limit of their own, `most=` has to be given.
 
 For comparison: the finest model in the samples so far is Lowlight's warden, with 64,000. These are first values. The contest and the battle of [step 0](PLAN.md) say what a card can carry. **If something has to give, it is the number of different things in view, then how far away the finest level is kept, and never the model itself.**
 
