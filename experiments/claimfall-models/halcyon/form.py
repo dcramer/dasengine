@@ -1,0 +1,118 @@
+"""Swept sections in millimetres. X right, Y up, Z aft. Store the loom in the mesh
+(vertex order = row, angle) so reduction can keep the exact section landmarks."""
+import sys
+from pathlib import Path
+import bpy
+import numpy as np
+from numpy import sin, cos, pi, exp, sqrt
+sys.path.insert(0,str(Path.cwd()/'tools/art/blender'))
+import das_art as art
+
+out = Path('target/halcyon').resolve()
+master = Path.home()/'.local/share/claimfall-models/duelist/duelist.blend'
+V=np.asarray
+Y=V([0,1,0])
+F=V([0,0,-1])
+X=V([1,0,0])
+grey='grey' in sys.argv
+palette={
+    'suit':'292b39','seal':'403e49','onyx':'201c25','brass':'a8823f','frame':'d2ae62',
+    'mirror':'c19c59','flute':'896133','stone':'d4c7ac','side':'ededed','blade':'aefaff',
+    'skin':'727993','face':'788599','pearl':'b9bcc4','cloth':'303753','eye':'6fd8ff',
+    'nail':'46536a','crystal':'438298','rim':'248cff','scar':'ffe7ac'}
+mats={}
+rig=[]
+objects=[]
+side=1
+
+def unit(a):
+    return a/np.maximum(np.linalg.norm(a,axis=-1,keepdims=True),1e-9)
+
+def ramp(x,a,b):
+    v=np.clip((x-a)/(b-a),0,1)
+    return v*v*(3-2*v)
+
+def bell(u):
+    return exp(-u*u)
+
+def curve(keys,t):
+    data=V([keys[0],*keys,keys[-1]],float)
+    u=t*(len(keys)-1)
+    i=np.minimum(u.astype(int),len(keys)-2)
+    k=(u-i)[...,None]
+    a,b,c,d=[data[i+j] for j in range(4)]
+    return b+.5*k*(c-a+k*(2*a-5*b+4*c-d+k*(3*(b-c)+d-a)))
+
+def bone(name,parent,pos):
+    rig.append((name,parent,(V(pos)*[side,1,1]).tolist()))
+    return name
+
+def mesh(name,coords,faces,key):
+    data=bpy.data.meshes.new(name)
+    data.vertices.add(len(coords))
+    data.vertices.foreach_set('co',np.ascontiguousarray(coords*.001,'f').ravel())
+    data.loops.add(faces.size)
+    data.loops.foreach_set('vertex_index',np.ascontiguousarray(faces,'i').ravel())
+    data.polygons.add(len(faces))
+    data.polygons.foreach_set('loop_start',np.arange(0,faces.size,faces.shape[1],dtype='i'))
+    data.update(calc_edges=True)
+    data.shade_smooth()
+    obj=bpy.data.objects.new(name,data)
+    bpy.context.scene.collection.objects.link(obj)
+    if key not in mats:
+        mat=bpy.data.materials.new(key)
+        rgb=(V(list(bytes.fromhex(palette[key])))/255.)**2.2
+        if grey:
+            rgb=[.14 if key in ('onyx','suit','seal','cloth') else .48]*3
+        mat.diffuse_color=(*rgb,1)
+        if key!='side':
+            art.keeps(mat)
+        mats[key]=mat
+    data.materials.append(mats[key])
+    return obj
+
+def grid(name,b,key,pts,n,m,loop=False):
+    rows,cols=pts.shape[:2]
+    i=np.arange((rows-int(not loop))*cols)
+    j=i+1-(i%cols==cols-1)*cols
+    faces=np.column_stack([i,i+cols,j+cols,j])%(rows*cols)
+    if side<0:
+        faces=faces[:,::-1]
+    obj=mesh(name,pts.reshape(-1,3)*[side,1,1],faces,key)
+    obj['bone'],obj['fabric'],obj['sign']=b,key,side
+    obj['grid']=[rows,cols,n,m,int(loop)]
+    objects.append(obj)
+    return obj
+
+def sweep(name,b,key,keys,front=F,axis=None,bow=0,lip=0,detail=None,res=(32,20),loop=False):
+    """Spine, half span, half thickness. Bow wraps the field around its wearer.
+    The raised moulding and recessed channel follow the changing width."""
+    n,m=res
+    scale=.6 if grey else 4
+    cols=max(8,round(n*scale/4)*4)
+    rows=max(6,int(m*scale))+int(not loop)
+    t=np.linspace(0,1,rows,endpoint=not loop)
+    a=np.arange(-cols//2,cols//2)[None,:]*(2*pi/cols)
+    data=curve(keys,t)
+    p=data[:,:3]
+    r,h=np.maximum(.12,data[:,3:5].T[:,:,None])
+    path=unit(np.gradient(p,axis=0)) if axis is None else unit(np.broadcast_to(axis,p.shape))
+    across=unit(np.cross(front,path))
+    normal=np.cross(path,across)
+    u,v=sin(a),cos(a)
+    d=v*h-bow*r*u*u
+    if lip:
+        f=abs(a)
+        d+=lip*(bell((f-1.18)/.24)-.38*bell((f-.865)/.10))*np.minimum(1,r/(lip*2))
+    xyz=p[:,None]+(r*u)[...,None]*across[:,None]+d[...,None]*normal[:,None]
+    if detail:
+        detail(xyz,t[:,None],a)
+    return grid(name,b,key,xyz,n,m,loop)
+
+def line(name,b,key,path,r,front=F,**kw):
+    return sweep(name,b,key,[(*p[:3],r if len(p)==3 else p[3],r if len(p)<5 else p[4]) for p in path],front,**kw)
+
+def lens(name,b,key,at,r,axis=Y,front=F,res=(26,14)):
+    a,c,d=r
+    keys=[(*(V(at)+unit(V(axis))*c*sin(q)),a*cos(q),d*cos(q)) for q in np.linspace(-pi/2,pi/2,9)]
+    return sweep(name,b,key,keys,front,axis,res=res)
