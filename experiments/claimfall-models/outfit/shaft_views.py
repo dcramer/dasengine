@@ -26,7 +26,7 @@ def views():
     for i,(a,e) in enumerate(((-28,13),(0,2),(90,5),(-90,4),(152,11),(-33,61))):
         lines.append(camera(out/f"v{i}.png",NAME,"idle",0,a,e,3.18,(0,1.149,-.13)))
     for i,(a,e,at) in enumerate(((9,4,(0,1.822,-.565)),(-34,16,(-.545,1.799,-.108)),
-                              (-24,7,(-.126,1.243,-.785)),(173,8,(0,1.473,.617)))):
+                              (-24,7,(-.099,1.178,-.844)),(173,8,(0,1.466,.63)))):
         lines.append(camera(out/f"close{i}.png",NAME,"idle",0,a,e,.545,at))
     for color in list(COLORS)[:4]:
         lines.append(camera(out/f"{color}.png",NAME,"idle",0,31,47,40,(0,1.149,0),team=color))

@@ -9,3 +9,7 @@ A separate trial. No change to the old miner, his rifle or any existing finish. 
 ## Round 2
 
 395,838 control, 6,216,592 evaluated, 391,052 packed. 0 loose of 820. The bias seams read in profile and the two hose layers show through the spokes. The lamp side is flat enough. Four team colours hold at 40 m. The front reflection and eyes register up close, though a bar crowds the eye line and the highlights stare. The tool, square lunch tin and back are still blank. In the packed audit I found the first pack sank 121 mm, now 11 mm. I will put skids on it and adjust the stop. Boots have less than .001 mm measured planted drift through walk, run and sprint.
+
+## Round 3
+
+684,514 control, 10,776,304 evaluated, 677,850 packed. No loose pieces of 1,868. The bit, drum, gloves, heavy boots and shift lettering now read. On the landing the gun comes free and the fingers open. The bottom of the pack still passes about 10 mm below grade. From the left, the reel crank crowds the side window. The canary is dark against the inside of its cage. The elbows and knees are too smooth between quilted sleeves and metal boots. Next pass gives clearance around the bell, opens the sightline to the bird, finishes the bearings and adds wear where the tools and boots hit.

@@ -75,7 +75,7 @@ def hat_rims():
                 with move(turn(j*22.5,"Z")):
                     cap((0,r*1.007,-.341),F,r*.063,trimring)
             for s in SIDES:
-                pin((s*r*.823,0,-.339),(s*r*.823,0,-.395),.014,mid)
+                pin((s*r*.809,-r*.238,-.339),(s*r*.809,-r*.238,-.395),.014,mid)
                 slab(0,s*r*.856,-.361,.056,.047,.017,trimring,.008,.003)
                 bolt((0,s*r*.857,-.371),F,.009)
             # Dog on the opening side, pinned hinge on the opposite one.

@@ -27,11 +27,11 @@ def porthole(face):
             light-=.074*np.exp(-((x-a)/.168)**2-((y-brow)/.033)**2)
             light+=.064*spot(a,-.089,.143,.101)
             lid=y-.083+s*.016+1.32*(x-a)**2
-            light+=.083*np.exp(-((x-a)/.113)**4-(lid/.023)**2)
+            light+= .068*np.exp(-((x-a)/.113)**4-(lid/.018)**2)
             light-=.098*spot(a+.019,.076-s*.016,.044,.038)
-            light+=.38*spot(a+.04,.084-s*.016,.008,.009)
+            light+=.163*spot(a+.04,.084-s*.016,.008,.009)
             light-=.026*np.exp(-((x-a)/.131)**4-((y+.014+s*.014-1.24*(x-a)**2)/.021)**2)
-            light-=.047*spot(.083*s-.034,-.16,.041,.026)
+            light-=.047*spot( .068*s-.034,-.16,.041,.026)
         light+=.099*spot(.003,-.084,.068,.151)
         light-=.056*spot(-.115,-.052,.064,.144)
         light+=.033*spot(-.03,-.367,.161,.039)-.057*spot(-.03,-.32,.193,.021)
@@ -50,7 +50,7 @@ def porthole(face):
         a,b=rng.uniform(-1,1,2)
         u=x-a
         l=rng.uniform(.027,.19)
-        cut=soft(1-2*(u/l)**2-480*abs(y-b+u*rng.uniform(-2,2)+.52*u*u))
+        cut=soft(1-2*(u/l)**2-610*abs(y-b+u*rng.uniform(-2,2)+1.81*u*u))
         rough+=cut*.249
         val+=cut*.158
     col+=val[:,:,None]*[.51,.787,.952]

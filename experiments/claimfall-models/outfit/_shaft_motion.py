@@ -13,7 +13,7 @@ BONES={"base":"","hips":"base","chest":"hips","head":"chest","drill":"base",
        "ram":"drill","feed":"drill","drum":"feed"}
 for s,k in SIDES_NAMED:
     BONES.update({"leg"+k:"hips","shin"+k:"leg"+k,"foot"+k:"base",
-                  "arm"+k:"chest","fore"+k:"arm"+k,"hand"+k:"base"})
+                  "arm"+k:"chest","fore"+k:"arm"+k,"hand"+k:"base","digits"+k:"hand"+k})
 
 
 def links(q,first,second,a,b,pole,u,v):
@@ -45,7 +45,7 @@ def ankle(t,name,s,fall):
     if name=="fall":
         p.z-=fall*(.454-.056*s)
         p.x+=s*.133*fall
-        p.y+=.173*sin(radians(43*fall))-.132*(1-cos(radians(43*fall)))
+        p.y+=.163*sin(radians(43*fall))-.132*(1-cos(radians(43*fall)))
     return T(p) @ turn((11+17*fall)*s,"Y") @ turn(43*fall,"X")
 
 
@@ -80,7 +80,7 @@ def pose(name,t):
     q={"base":T((0,0,-PACE[name][0]*CLIPS[name]*t/30)) if moving else I}
     hip=T((sway,-drop+.026*impact,.026*impact))
     if name=="fall":
-        hip=T((0,-.016-.676*fall-.212*fold+.046*bounce,.284*fall))
+        hip=T((0,-.016-.644*fall-.212*fold+.046*bounce,.284*fall))
         lean=53*fall-21*fold-4*bounce
     q["hips"]=hip @ about(H,turn(.25*twist,"Y") @ turn(32*fall,"X"))
     body=hip @ about(H,turn(twist,"Y") @ turn(lean,"X") @ turn(roll,"Z"))
@@ -101,7 +101,7 @@ def pose(name,t):
         # Lose the tool before the pack hits. It rolls onto the drum.
         f=ramp(t,.167,.601)
         bump=bell(t,.601,.671,.796)
-        p=drill.translation.lerp(V((.793,.241,-1.133)),f)
+        p=drill.translation.lerp(V((.793,.249,-1.133)),f)
         p.y+=.196*bell(t,.163,.313,.591)+.085*bump
         drill=T(p) @ drill.to_quaternion().slerp(turn(107,"Y").to_quaternion(),f).to_matrix().to_4x4()
     feed=ramp(t,.17,.416)*(1-ramp(t,.584,.794)) if name=="reload" else 0
@@ -120,6 +120,7 @@ def pose(name,t):
             wrist=wrist.lerp(V((s*.624,.947,.017+s*.183)),release)
             hand=T(wrist) @ turn(42*s*release,"X") @ turn(yaw*(1-release),"Y") @ T((-s*.093,0,-.025))
         q["hand"+k]=body @ hand
+        q["digits"+k]=body @ hand @ about((.076*s,0,.011),turn(-s*61*release,"Y"))
         links(q,"arm"+k,"fore"+k,V((s*.337,1.491,.011)),wrist,
               (s*1.23,-.81,.47),.392,.414)
         for b in ("arm","fore"):

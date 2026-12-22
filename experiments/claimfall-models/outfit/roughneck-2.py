@@ -1,6 +1,7 @@
 """Number 82. An independent air circuit and percussion drill for deep shafts."""
 from _shaft_motion import *
-from _shaft_parts import *
+from _shaft_tool import drill_detail,grip
+from _shaft_rescue import *
 from _shaft_finish import furnace
 
 ROUND=int(os.getenv("ROUND","4"))
@@ -21,9 +22,9 @@ def bell_hat():
                     tube(h*r,d,(0,0,z),"Z",sides=80,round=.006,stuff=m)
                 for j in (-1,1):
                     x=j*r*.365
-                    hose([(x,-r*.848,-.339),(x,-r*.659,-.38),(x,0,-.397),
+                    hose([(x,-r*.848,-.339),(x,-r*.659,-.38),(x,-r*.238,-.397),
                           (x,r*.659,-.38),(x,r*.848,-.339)],.0095,24,stuff=mid)
-                pin((-r*.849,0,-.391),(r*.849,0,-.391),.009,mid)
+                pin((-r*.849,-r*.238,-.391),(r*.849,-r*.238,-.391),.009,mid)
     with part("chest","service"):
         tube(.348,.131,(0,1.574,-.148),hole=.228,sides=96,round=.033,stuff=cast)
         tube(.314,.114,(0,1.622,-.173),hole=.251,sides=96,round=.019,stuff=joint)
@@ -49,11 +50,13 @@ def jacket():
         if ROUND==1:
             with move(REEL):
                 tube(.26,.287,along="Z",sides=80,stuff=team)
-        slab(0,1.466,.538,.305,.392,.189,vent)
+        if ROUND<3:
+            slab(0,1.466,.538,.305,.392,.189,vent)
     with part("hips","gear"):
         ball((.55,.377,.414),(0,1.005,.047),sides=64,stuff=canvas)
         low(0,1.075,.038,.601,.12,.454,joint,.121,.027)
-        slab(.322,.972,.107,.21,.194,.292,ochre,.041,.021)
+        if ROUND<3:
+            slab(.322,.972,.107,.21,.194,.292,ochre,.041,.021)
 
 
 def limbs(s,k):
@@ -76,6 +79,10 @@ def limbs(s,k):
         crown((0,0,-.045),[(-.294,.247,.109,.039,0,-.019),(-.187,.299,.158,.049),
               (-.03,.281,.228,.056,0,.026),(.193,.251,.179,.041)],vent,r=.022)
         low(0,-.001,-.219,.292,.137,.212,mill,.069,.036)
+    if ROUND>=3:
+        grip(s,k)
+        footwear(s,k)
+        return
     with part("hand"+k,"cockpit"):
         ball((.209,.219,.206),sides=48,stuff=joint)
         slab(s*.073,.012,.006,.089,.186,.198,mill,.032,.023)
@@ -111,6 +118,11 @@ def build():
         reel()
         hat_rims()
         rack()
+    if ROUND>=3:
+        drill_detail()
+        air_supply()
+        canary()
+        harness()
 
 
 with furnace(BIND["head"]):
