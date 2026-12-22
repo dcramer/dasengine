@@ -20,4 +20,5 @@ sg render -c "taskset -c 16-23 target/glut/sides '$dest'"
 if [[ -n ${CONTACT_ONLY:-} ]]; then exit 0; fi
 crop=384x108
 if [[ ${GLUT_MODEL:-} == old-hunger ]]; then crop=1620x422; fi
+if [[ ${GLUT_MODEL:-} == skimmer ]]; then crop=1060x256; fi
 convert "$dest/sides.png" -gravity center -crop "${crop}+0+0" +repage "$dest/sides.png"
