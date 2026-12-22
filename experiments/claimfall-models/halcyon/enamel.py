@@ -76,6 +76,12 @@ def paint(key, continuous=False):
         rough = 0.78 - 0.32 * gold + 0.06 * grain
         steel = 0.27 * np.minimum(1, gold)
         h += 0.24 * cord + 0.29 * warp + 0.54 * gold
+    elif continuous == "abbey":
+        steel = 0.82 if key == "brass" else 0.92
+        rough = {"brass": 0.424, "frame": 0.319, "flute": 0.463}[key] + 0.045 * wash + 0.023 * grain
+        scratch = ramp(cos(2 * pi * (181 * u + 43 * v + 0.09 * wash)), 0.956, 1) * ramp(speck + wash, 0.13, 0.57)
+        color *= (1 + 0.046 * wash + 0.017 * speck + 0.013 * grain + 0.067 * scratch)[..., None]
+        h = 0.017 * grain + 0.02 * speck - 0.31 * scratch
     elif continuous == "satin" and key in ("steel", "pewter", "silver"):
         steel = 1
         color *= (1 + 0.074 * wash + 0.027 * speck + 0.019 * grain)[..., None]

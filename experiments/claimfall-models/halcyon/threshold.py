@@ -23,29 +23,45 @@ def make():
     bone("lamp", "axis", centre)
     bone("glory", "base", (480, 361, 840))
     bone("pulse", "axis", centre)
-    bone("heart", "base", works)
+    bone("heart", "base", works + 60 * Y)
     bone("runner", "base", (0, 980, -4910))
     bone("roll", "base", (0, 510, -3800))
     for s, tag in sides:
-        bone("door" + tag, "base", (s * 1780, 960, -4650))
-        bone("mantle" + tag, "base", (s * 5610, 5100, 1080))
+        bone("door" + tag, "base", (s * 1780, 1020, -4650))
+        bone("mantle" + tag, "base", (480 + s * 4610, 6700, 840))
     foundations()
     gate()
     sanctuary()
-    vault()
-    spires()
+
     wheel()
     if not grey:
         from tracery import dress
 
         dress()
+    # Six 170 mm risers, register the whole interior on the new datum.
+    # Scale only the plinth. Preserve every height above the paving.
+    for o in objects:
+        if o["bone"] in ("wheel", "lamp", "pulse"):
+            o.data.transform(
+                Matrix.Translation(centre * 0.001) @ Matrix.Scale(0.77, 4) @ Matrix.Translation(-centre * 0.001)
+            )
+        elif o["bone"] not in ("roll", "glory"):
+            verts = o.data.vertices
+            p = np.empty(len(verts) * 3, "f")
+            verts.foreach_get("co", p)
+            p[1::3] += np.clip(p[1::3] / 16, 0, 0.06)
+            verts.foreach_set("co", p)
+            o.data.update()
+    from facade import exterior
+
+    exterior()
     lo, hi = (
         np.array([o.bound_box for o in objects]).reshape(-1, 3).min(0),
         np.array([o.bound_box for o in objects]).reshape(-1, 3).max(0),
     )
     # Round the rear buttresses inwards over their last metre.
     for o in objects:
-        if max(v[2] for v in o.bound_box) > 7.0:
+        if hi[2] > 8 and max(v[2] for v in o.bound_box) > 7.0:
             verts = o.data.vertices
             p = np.empty(len(verts) * 3, "f")
             verts.foreach_get("co", p)

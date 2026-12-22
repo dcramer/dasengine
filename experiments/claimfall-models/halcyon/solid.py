@@ -62,15 +62,25 @@ chapel.sweep = chapel.lens = chapel.band = chapel.line = chapel.gem = lambda *ar
 chapel.foundations()
 chapel.gate()
 chapel.sanctuary()
+for pt in points:
+    pt[1] += np.clip(pt[1] / 16, 0, 0.06)
 for s, tag in chapel.sides:
     for z, d in [(-3530, 4230), (680, 3400), (6280, 2870)]:
         box("outer", "", (s * 7890, 2760, z), (2970, 5270, d))
-    box("spire", "", (s * 7130, 7700, 840), (2390, 4630, 2410))
+    for x, y, z, w, d, h in [
+        (4520, 7890, -270, 2730, 2820, 2580),
+        (4670, 10570, 345, 2180, 2310, 2790),
+        (4150, 12780, 1190, 1770, 1920, 1860),
+        (3040, 14270, 1890, 1710, 1430, 1350),
+        (1790, 15260, 2390, 1510, 770, 810),
+    ]:
+        box("spire", "", (480 + s * x, y, z), (w, h, d), "mantle" + tag)
     box("cover", "", (s * 5390, 2630, -5580), (2910, 4610, 1720))
-box("spire", "", (-6340, 12100, 840), (1990, 4310, 1770))
-box("spire", "", (-5100, 15120, 810), (1700, 1760, 750))
+box("spire", "", (7960, 7710, 4760), (2010, 3660, 2010))
+box("spire", "", (7700, 10280, 4760), (1120, 1170, 1210))
+box("cover", "", (0, 5670, -5420), (8060, 420, 2100))
 box("apse", "", (0, 4620, 7080), (13010, 2160, 750))
-box("works", "", chapel.works, (1180, 2330, 1180), "heart")
+box("works", "", chapel.works + 60 * Y, (1180, 2330, 1180), "heart")
 box("ceiling", "", (0, 5980, 840), (12400, 1510, 12600))
 data = bpy.data.meshes.new(name)
 data.from_pydata(points, [], quads)
@@ -80,9 +90,11 @@ bpy.context.scene.collection.objects.link(obj)
 for key, ids in owners.items():
     obj.vertex_groups.new(name=key).add(ids, 1, "REPLACE")
 obj.data.transform(art.ACROSS)
-art.BONES[:] = [("base", None, (0, 0, 0)), ("heart", "base", tuple(chapel.works * 0.001))] + [
-    ("door" + tag, "base", (s * 1.78, 0.96, -4.65)) for s, tag in chapel.sides
-]
+art.BONES[:] = (
+    [("base", None, (0, 0, 0)), ("heart", "base", tuple((chapel.works + 60 * Y) * 0.001))]
+    + [("door" + tag, "base", (s * 1.78, 1.02, -4.65)) for s, tag in chapel.sides]
+    + [("mantle" + tag, "base", (0.48 + s * 4.61, 6.7, 0.84)) for s, tag in chapel.sides]
+)
 rig = art._rig(name, obj)
 actions(rig, name, art.BONES)
 art._select([obj, rig], obj)

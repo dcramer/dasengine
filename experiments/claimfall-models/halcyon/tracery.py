@@ -42,7 +42,7 @@ def frame_gate():
                 F,
                 res=(24, 34),
             )
-        jewel("medallion", b, (s * 951, 3270, -4930), Y, F, 443, 763, "lens")
+        setting(b, (s * 951, 3270, -4930), 400, 720)
         for j in range(5):
             z = -7640 + 590 * j
             h = 160 + 190 * j
@@ -63,27 +63,7 @@ def frame_gate():
         )
         for z, y in [(-4750, 963), (-2250, 963)]:
             line("inlaid guide", B, "frame", [(s * 1580, y, z), (s * 1580, y, z + 2200)], 22, Y, res=(10, 6))
-        for j in range(3):
-            x = s * (4650 + j * 551)
-            sweep(
-                "pipe",
-                B,
-                "steel",
-                [
-                    (x, y, z, r, r)
-                    for y, z, r in [(600, -6880, 262), (2000, -6630, 344), (4230, -5350, 260), (5420, -4710, 152)]
-                ],
-                res=(30, 19),
-            )
-            line(
-                "pilot strip",
-                B,
-                "beacon",
-                [(x, 1080, -7130, 18), (x, 2140, -6890, 49), (x, 4110, -5650, 38), (x, 5290, -4950, 10)],
-                40,
-                res=(14, 22),
-            )
-    jewel("lintel", B, (0, 5860, -5530), Y, F, 645, 711, "lens")
+    setting(B, (0, 5860, -5740), 550, 690)
     for j in range(36):
         x = (j - 17.5) * 73
         line(
@@ -121,7 +101,7 @@ def choir():
             lip=19,
             res=(20, 17),
         )
-    jewel("tabernacle", B, (320, 3540, 949), Y, F, 744, 1252, "lens")
+    setting(B, (320, 3540, 949), 680, 1230)
     for x in (-1970, 2990):
         shaft((x, 2015, 751), 628, width=117)
     for j in range(-6, 7):
@@ -227,32 +207,6 @@ def back():
         line("side strip", B, "beacon", [(-6970, 1250, 3900 + j * 855), (-6970, 3340, 3900 + j * 855)], 28, X)
     block("side canopy", "frame", (-7070, 3470, 3900), (1190, 241, 2310), bevel=64)
     jewel("lock", B, (-6900, 4030, 3900), Y, -X, 300, 479, "halo")
-    for s, tag in sides:
-        form.side = s
-        for z in (-3520, 6300):
-            for j in range(3):
-                line(
-                    "vault rib",
-                    B,
-                    ["frame", "steel", "brass"][j],
-                    [
-                        (x, y, z + (j - 1) * 571, w)
-                        for x, y, w in [
-                            (9560, 441, 75),
-                            (9760, 1300, 201),
-                            (9550, 3020, 231),
-                            (8670, 4430, 311),
-                            (7340, 5610, 177),
-                            (6240, 6060, 21),
-                        ]
-                    ],
-                    145,
-                    F,
-                    res=(24, 27),
-                )
-        for z in (-2730, 5550):
-            jewel("clasp", B, (9480, 2040, z), Y, X, 415, 760, "lens")
-    form.side = 1
 
 
 def orbitals():
@@ -326,51 +280,6 @@ def enrich():
         band("inner fire", "pulse", "beacon", centre, 2660, 55, 51, a + 0.015, a + 0.38, steps=17)
         band("work crown", B, "frame", (480, 7421, 840), 3480, 203, 147, a + 0.014, a + 0.384, axis=Y, steps=16)
     for s, tag in sides:
-        form.side = s
-        # Gilded ribs converge from the gate to the light.
-        for j in range(3):
-            sweep(
-                "brow",
-                B,
-                "frame" if j == 0 else "brass",
-                [
-                    (x + j * 460, y - j * 83, z, w, d)
-                    for x, y, z, w, d in [
-                        (56, 5930, -5680, 32, 43),
-                        (315, 6370, -4980, 319, 253),
-                        (540, 6850, -3920, 393, 309),
-                        (1080, 7250, -2850, 332, 244),
-                        (2190, 7450, -1990, 180, 133),
-                        (2920, 7380, -1430, 35, 34),
-                    ]
-                ],
-                Y,
-                axis=-F,
-                lip=54,
-                res=(29, 26),
-            )
-        for j in range(4):
-            line(
-                "back channel",
-                B,
-                "frame",
-                [
-                    (x + j * 520, y - j * 121, z, w)
-                    for x, y, z, w in [
-                        (270, 7320, 3810, 11),
-                        (640, 7130, 4580, 121),
-                        (1620, 6770, 5600, 165),
-                        (2550, 6180, 6400, 268),
-                        (3290, 5710, 7320, 120),
-                        (3290, 5100, 7700, 4),
-                    ]
-                ],
-                32,
-                Y,
-                axis=-F,
-                res=(19, 31),
-            )
-        form.side = 1
         # Light slots in the ceiling break between three courses.
         for i in range(3):
             x = s * (626 + 1280 * i)
@@ -426,73 +335,6 @@ def enrich():
 
 
 def complete():
-    # Scale on the altar and armour on the high bare flanks.
-    for s, tag in sides:
-        form.side = s
-        for j in range(3):
-            line(
-                "portico",
-                B,
-                ["frame", "flute", "frame"][j],
-                [
-                    (x + 121 * j, y, z, r)
-                    for x, y, z, r in [
-                        (750, 5800, -5370, 13),
-                        (2020, 5700, -5550, 54),
-                        (3510, 5600, -5590, 104),
-                        (4470, 4890, -6020, 97),
-                        (4850, 3630, -6570, 22),
-                    ]
-                ],
-                41,
-                Y,
-                res=(16, 26),
-            )
-        for z in (-3430, 6450):
-            spur = sweep(
-                "flying pier",
-                B,
-                "brass",
-                [
-                    (8290, 380, z, 1620, 960),
-                    (8580, 1340, z, 1510, 1150),
-                    (8700, 2680, z, 1220, 1090),
-                    (8230, 4250, z, 993, 948),
-                    (7420, 5460, z, 531, 499),
-                    (6130, 6250, z, 31, 84),
-                ],
-                X,
-                axis=Y,
-                lip=74,
-                res=(46, 33),
-            )
-            for a, key in [(0.74, "steel"), (-0.74, "steel"), (0.66, "frame"), (-0.66, "frame")]:
-                chase(
-                    spur,
-                    key,
-                    [(0.03, a, 9), (0.26, a, 76), (0.61, 0.6 * a, 93), (0.92, 0.2 * a, 5)],
-                    offset=28,
-                    res=(13, 33),
-                )
-        for j in range(3):
-            line(
-                "shield stay",
-                B,
-                "frame",
-                [
-                    (x + 75 * j, y, z - 44 * j, r)
-                    for x, y, z, r in [
-                        (3210, 2260, -5400, 20),
-                        (3370, 3340, -5420, 41),
-                        (3410, 4450, -5340, 68),
-                        (2300, 5530, -5460, 12),
-                    ]
-                ],
-                46,
-                F,
-                res=(14, 22),
-            )
-    form.side = 1
     for i in range(19):
         x = (i - 9) * 272 + 500
         jewel("rail stud", B, (x, 1950, 272), Y, F, 57, 74, "crystal")
@@ -507,50 +349,6 @@ def complete():
 
 
 def polish():
-    # A rolled outer leaf seated below the blue of the hood, a clasp at the cut.
-    for s, tag in sides:
-        form.side = s
-        b = "mantle" + tag
-        shell = next(o for o in objects if o["bone"] == b and o.name.startswith("roof leaf"))
-        for a in (-1, 1):
-            for j, key in enumerate(("flute", "frame")):
-                chase(
-                    shell,
-                    key,
-                    [
-                        (0.021, a * 0.164, 3),
-                        (0.24, a * (1.01 + 0.09 * j), 104 - 45 * j),
-                        (0.5, a * (1.26 + 0.068 * j), 93 - 40 * j),
-                        (0.72, a * (1.04 + 0.047 * j), 74 - 28 * j),
-                        (0.945, a * 0.311, 4),
-                    ],
-                    offset=46,
-                    res=(14, 54),
-                )
-        for z in (-3270, 6230):
-            p = V([9670, 2430, z])
-            jewel("pad", B, p, Y, X, 432, 794, "lens")
-            for j in (-1, 1):
-                line(
-                    "flare",
-                    B,
-                    "frame",
-                    [
-                        (x, y, z + j * w, d)
-                        for x, y, w, d in [
-                            (9350, 999, 135, 17),
-                            (9780, 2000, 471, 41),
-                            (9720, 2680, 542, 84),
-                            (9210, 3770, 268, 119),
-                            (8320, 4750, 167, 9),
-                        ]
-                    ],
-                    36,
-                    F,
-                    res=(16, 20),
-                )
-        form.side = 1
-    # A thin wall return and cap protect the screen from either approach.
     for x in (-2050, 2680):
         sweep(
             "pier",
@@ -627,66 +425,6 @@ def collars():
         x = 1400
         lens("end stop", "roll", "brass", (x, 510, -3800), (226, 87, 226), X, Y, res=(24, 12))
         cut_stone("roll", V([x + 88, 510, -3800]), Y, X, 108, 108)
-        # Paired pressed bosses on the bare haunches, and an exposed side of
-        # the horn with a returning groove. Seat directly on the swept skins.
-        horn = next(o for o in objects if o.name.startswith("spire") and o["sign"] == s)
-        for a, key in [(-0.94, "frame"), (-1.16, "beacon"), (-1.34, "flute")]:
-            chase(
-                horn,
-                key,
-                [
-                    (0.1, a * 0.45, 15),
-                    (0.31, a, 65),
-                    (0.53, a * 1.1, 86),
-                    (0.75, a * 0.91, 74),
-                    (0.94, a * 0.45, 5),
-                ],
-                offset=31,
-                res=(12, 51),
-            )
-        for i in (0, 1):
-            span = [o for o in objects if o.name.startswith("flying pier") and o["sign"] == s][i]
-            for j in range(3):
-                a = (0.93 + j * 0.23) * (-1 if i == 0 else 1)
-                chase(
-                    span,
-                    "frame" if j != 1 else "beacon",
-                    [
-                        (0.055, a * 0.6, 12),
-                        (0.23, a, 65),
-                        (0.47, a * 0.72, 43),
-                        (0.75, a * 0.4, 33),
-                        (0.91, a * 0.2, 2),
-                    ],
-                    offset=19,
-                    res=(12, 22),
-                )
-        # Floating countersunk disks link the socket to the private stairs.
-        p = V([2130, 7130, -2630])
-        axis = unit(V([0.29, 0.87, -0.38]))
-        lens("yoke", B, "flute", p, (540, 224, 540), axis, F, (34, 16))
-        for rise, r, w, key in [(146, 421, 67, "frame"), (189, 307, 46, "steel"), (197, 228, 28, "halo")]:
-            circlet("band", B, key, p + axis * rise, axis, r, w, F)
-        cut_stone(B, p + axis * 211, F, axis, 171, 171)
-        # Edge under the entry plates. In the open state more of this is visible.
-        for j in range(3):
-            line(
-                "course",
-                B,
-                "frame" if j == 2 else "flute",
-                [
-                    (x, y + 69 * j, z, r)
-                    for x, y, z, r in [
-                        (3550, 665, -5820, 8),
-                        (4560, 706, -6560, 94),
-                        (6340, 704, -5840, 61),
-                        (7860, 710, -5210, 34),
-                    ]
-                ],
-                58,
-                Y,
-                res=(12, 21),
-            )
     form.side = 1
 
 
@@ -705,23 +443,7 @@ def courses():
                 res=(20, 6),
                 power=22,
             )
-    # Chase the raised rim through the formerly bare triangular rear cheek.
-    shell = next(o for o in objects if o.name == "nave")
     for s, tag in sides:
-        for j, key in enumerate(("frame", "flute", "frame")):
-            chase(
-                shell,
-                key,
-                [
-                    (0.675, s * (0.21 + j * 0.064), 6),
-                    (0.762, s * (0.36 + j * 0.057), 64 - 9 * j),
-                    (0.831, s * (0.32 + j * 0.05), 43),
-                    (0.892, s * (0.11 + j * 0.04), 30),
-                    (0.96, s * 0.008, 2),
-                ],
-                offset=19,
-                res=(14, 44),
-            )
         for j in range(5):
             # Ferrules on the lamp standards.
             z = -7640 + 590 * j

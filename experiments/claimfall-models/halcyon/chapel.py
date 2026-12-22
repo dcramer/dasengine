@@ -9,6 +9,9 @@ centre = V([480, 11780, 840])
 works = V([1860, 3060, 4910])
 palette.update(
     {
+        "brass": "edc87e",
+        "frame": "ffe1a3",
+        "flute": "987043",
         "travertine": "c4af93",
         "runner": "45365f",
         "halo": "a6edff",
@@ -114,8 +117,7 @@ def gate():
             lip=50,
             res=(44, 42),
         )
-        for z, r in [(-6420, 760), (-5180, 1180)]:
-            lens("shoulder", B, "brass", (s * 5260, 1370, z), (1100, 1320, r), res=(36, 24))
+
     # A single strip across each tread and riser, stowed in the open state.
     for j in range(6):
         z = -7985 + 475 * j
@@ -159,107 +161,6 @@ def sanctuary():
         band("cold rim", B, "beacon", (1860, y, 4910), 821, 56, 66, axis=Y)
 
 
-def vault():
-    # A continuous convex roof and four overlapping shoulders.
-    sweep(
-        "nave",
-        B,
-        "brass",
-        [
-            (0, y, z, r, h)
-            for y, z, r, h in [
-                (5580, -5580, 119, 170),
-                (5680, -5140, 3600, 711),
-                (6210, -3120, 6410, 950),
-                (6510, 210, 6940, 1190),
-                (6350, 3710, 6580, 930),
-                (5850, 6520, 5210, 630),
-                (5400, 7810, 212, 80),
-            ]
-        ],
-        Y,
-        axis=-F,
-        lip=137,
-        res=(84, 58),
-    )
-    for s, tag in sides:
-        form.side = s
-        b = "mantle" + tag
-        shell = sweep(
-            "roof leaf",
-            b,
-            "brass",
-            [
-                (4780, 1680, -7440, 48, 53),
-                (5250, 2810, -6410, 1341, 764),
-                (5780, 5000, -4730, 2156, 1173),
-                (5530, 6040, -2730, 2450, 1105),
-                (4420, 6820, -210, 2270, 866),
-                (3910, 6520, 3030, 1970, 801),
-                (5200, 5310, 6300, 1810, 720),
-                (6510, 3740, 7520, 50, 65),
-            ],
-            (0.53, 1, -0.47),
-            axis=-F,
-            lip=135,
-            res=(80, 56),
-        )
-        field(shell, 0.012, 0.965, 1.19, "pinion", 5.1)
-        for z in (-3350, 6230):
-            sweep(
-                "haunch",
-                B,
-                "brass",
-                [
-                    (7480, 180, z, 1670, 1260),
-                    (7910, 1210, z, 1980, 1300),
-                    (7990, 2920, z + 180, 1660, 1180),
-                    (7640, 4460, z + 300, 1440, 1120),
-                    (6500, 5850, z + 300, 790, 651),
-                    (5310, 6470, z + 250, 154, 103),
-                ],
-                (1, 0, -0.3),
-                axis=Y,
-                lip=110,
-                res=(56, 37),
-            )
-    form.side = 1
-    for y, r, w, key in [(6990, 3840, 332, "flute"), (7210, 3550, 233, "frame"), (7380, 3150, 153, "beacon")]:
-        band("socket", B, key, (480, y, 840), r, w, w, axis=Y, steps=112)
-
-
-def spires():
-    for s, tag in sides:
-        form.side = s
-        # One great recurved horn, balanced by a lower opposing spur.
-        points = [
-            (7280, 850, 870, 1850, 1630),
-            (7780, 3790, 1080, 1900, 1700),
-            (7530, 6220, 920, 1690, 1490),
-            (7140, 8450, 840, 1390, 1210),
-            (7060, 11050, 840, 1120, 997),
-            (6660, 13200, 840, 890, 826),
-            (5300, 15080, 770, 541, 588),
-            (4010, 16000, 720, 21, 24),
-        ]
-        if s == 1:
-            points = [
-                (x + (y / 16000) ** 3 * 3110, y if y < 6000 else 6000 + (y - 6000) * 0.45, z, r, d)
-                for x, y, z, r, d in points
-            ]
-        horn = sweep("spire", B, "brass", points, (0.51, 0, -1), axis=Y, lip=166, res=(76, 64))
-        field(horn, 0.12, 0.97, 1.07, "pinion", 4.25)
-        for a, key, width in [(1.62, "frame", 117), (1.98, "beacon", 104), (2.26, "steel", 148)]:
-            chase(
-                horn,
-                key,
-                [(0.29, a, 12), (0.5, a, width), (0.65, a, width), (0.84, a, width * 0.77), (0.97, a, 4)],
-                offset=12,
-                res=(18, 49),
-            )
-    form.side = 1
-
-
 def wheel():
     for r, rad, w, key, b in [
         (3600, 248, 325, "brass", "wheel"),
@@ -282,3 +183,17 @@ def gem(b, p, r, h):
         [p + np.stack((r * w * sin(a), np.full_like(a, y * h), -r * w * cos(a)), axis=-1) for y, w in sections]
     )
     grid("prism", b, "aether", pts, 12, 5)
+
+
+def setting(b, p, w, h):
+    # Sixteen sloped facets around a blue table, in a double collet.
+    p = V(p)
+    a = np.arange(12) * pi / 6
+    outline = (sin(a)[:, None] * X * w + cos(a)[:, None] * Y * h) * (1 - 0.26 * cos(a)[:, None] ** 2)
+    for key, z, r in [("flute", -205, 1.27), ("frame", -127, 1.18), ("steel", -76, 1.06), ("aether", 0, 1)]:
+        profile = [(-0.26, 0.9), (-0.13, 1), (0, 1), (0.08, 0.89), (0.08, 0.05)]
+        if key == "aether":
+            profile = [(-0.22, 0.8), (0, 1), (0.09, 0.92), (0.31, 0.52), (0.35, 0.26)]
+        pts = V([p + F * (z + d * w) + outline * r * t for d, t in profile])
+        o = grid("table collet", b, key, pts[:, ::-1], 12, 4)
+        o["fixed"] = True

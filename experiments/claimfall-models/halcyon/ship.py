@@ -74,7 +74,7 @@ def sample(src, n, m):
     uv = np.stack([u[i.ravel()[:, None] + corners[:, 0]], v[j.ravel()[:, None] + corners[:, 1]]], -1)
     obj = mesh("low " + src.name, points * 1000, faces, key, 0 if loop else n)
     data = obj.data
-    if src.name.startswith(("table", "prism")):
+    if src.name.startswith(("table", "prism")) or "fixed" in src:
         data.shade_flat()
     else:
         data.normals_split_custom_set_from_vertices(normal.tolist())
@@ -148,7 +148,24 @@ def sample(src, n, m):
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
     if "threshold" in bpy.data.filepath:
-        if "block" in src:
+        if ("fixed" in src or "block" in src) and key not in ("runner", "aether"):
+            # Project along each facet's dominant axis. Re-centre per face
+            # by whole repeats to retain uniform grain through the bevel.
+            idx = np.empty(len(data.loops), "i")
+            data.loops.foreach_get("vertex_index", idx)
+            normal = np.empty(len(data.polygons) * 3, "f")
+            data.polygons.foreach_get("normal", normal)
+            length = np.empty(len(data.polygons), "i")
+            data.polygons.foreach_get("loop_total", length)
+            start = np.cumsum(length) - length
+            axes = (np.argmax(abs(normal.reshape(-1, 3)), axis=1)[:, None] + [1, 2]) % 3
+            uv = np.take_along_axis(points[idx], np.repeat(axes, length, axis=0), axis=1)
+            top = np.maximum.reduceat(uv, start, axis=0)
+            bot = np.minimum.reduceat(uv, start, axis=0)
+            scale = np.minimum(1.85, 3.93 / np.maximum(0.001, top - bot))
+            uv *= np.repeat(scale, length, axis=0)
+            uv -= np.repeat(np.round((top + bot) * scale / 2 - 0.5), length, axis=0)
+        elif "block" in src:
             # Physical space mapping of each course. Keep floor and riser true.
             indices = np.empty(len(data.loops), "i")
             data.loops.foreach_get("vertex_index", indices)
@@ -217,7 +234,9 @@ def convert(budget):
 
     def sizes(factor):
         return [
-            (8, 4)
+            tuple(o["grid"][2:4])
+            if "fixed" in o
+            else (8, 4)
             if o.name.startswith("table")
             else (12, 5)
             if o.name.startswith("prism")
@@ -247,7 +266,9 @@ def convert(budget):
     for key in sorted(mats):
         mat = finish(
             key,
-            continuous="satin"
+            continuous="abbey"
+            if name == "threshold" and key in ("brass", "flute", "frame")
+            else "satin"
             if name in ("bulwark", "kite", "threshold")
             else name == "strider" and key == "side",
         )
