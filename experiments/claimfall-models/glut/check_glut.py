@@ -39,11 +39,18 @@ def array(index):
 
 def inspect(creature):
     regions, sides = [], []
+    width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == "old-hunger" else 1024
+    if creature == "old-hunger":
+        assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep"}
+        assert [m["name"] for m in data["materials"] if "emissiveTexture" in m] == ["eyes"]
+        for channel in data["skins"][0]["joints"]:
+            if data["nodes"][channel]["name"].startswith("foot."):
+                print("Planted joint", data["nodes"][channel]["name"])
     for image in data["images"]:
         b = data["bufferViews"][image["bufferView"]]
         assert image["mimeType"] == "image/png"
-        assert struct.unpack_from(">II", blob, b.get("byteOffset", 0) + 16) == (1024, 1024), image["name"]
-    print(len(data["images"]), "embedded images at 1024 square")
+        assert struct.unpack_from(">II", blob, b.get("byteOffset", 0) + 16) == (width, width), image["name"]
+    print(len(data["images"]), "embedded images at", width, "square")
     if creature == "needler":
         fields = {m["name"] for m in data["materials"] if not m.get("extras", {}).get("keeps")}
         assert fields == {"webhood.l", "webhood.r", "webventral", "websternum"}, fields
@@ -63,6 +70,12 @@ def inspect(creature):
         used.update(j[w > 0].tolist())
         p = array(attr["POSITION"])
         face = array(prim["indices"]).reshape(-1, 3)
+        if creature == "old-hunger":
+            sole = p[:, 1] < 0.075
+            if sole.any():
+                assert np.allclose(w[sole].max(1), 1), "A sole point is shared with the shin"
+                for i in np.unique(j[sole][w[sole] > 0]):
+                    assert data["nodes"][bones[i]]["name"].startswith("foot."), mat["name"]
         regions.append(p[face])
         sides.append(np.full(len(face), field))
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
@@ -83,7 +96,7 @@ def coverage(faces, web, yaw, elevation):
     depth = y * np.sin(elevation) + along * np.cos(elevation)
     width = 864
     uv = np.stack((x * c + z * s, -up), axis=2)
-    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * 285 + width / 2
+    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * (51 if model == "old-hunger" else 285) + width / 2
     assert uv.min() > 0 and uv.max() < width, "Reduce the scale to fit the whole silhouette."
     buffer = np.full((2, width**2), -np.inf)
     for pixels, i, w in triangles(uv, width):
@@ -106,7 +119,7 @@ data, blob = read_glb(model)
 faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
-if model == "needler":
+if model in ("needler", "old-hunger"):
     data, blob = read_glb("nipper")
     small, field = inspect("nipper")
     neighbour = coverage(small, field, np.deg2rad(143), np.deg2rad(12))
@@ -114,6 +127,16 @@ if model == "needler":
     def lowest(a):
         return np.flatnonzero((a == 0).any(axis=1))[-1]
 
+    def crop(a):
+        c = np.flatnonzero((a == 0).any(axis=0))
+        return a[:, max(0, c[0] - 38) : c[-1] + 39]
+
+    if model == "old-hunger":
+        data, blob = read_glb("needler")
+        snake, field = inspect("needler")
+        taller = coverage(snake, field, np.deg2rad(143), np.deg2rad(12))
+        neighbour = np.hstack([crop(np.roll(neighbour, lowest(taller) - lowest(neighbour), axis=0)), crop(taller)])
+        sheet = np.hstack([crop(v) for v in np.hsplit(sheet, 3)])
     sheet = np.hstack([np.roll(neighbour, lowest(sheet) - lowest(neighbour), axis=0), sheet])
 subprocess.run(
     [
@@ -126,7 +149,7 @@ subprocess.run(
         "-trim",
         "+repage",
         "-resize",
-        "780x" if model == "needler" else "550x",
+        "1056x" if model == "old-hunger" else "780x" if model == "needler" else "550x",
         "-bordercolor",
         "white",
         "-border",
@@ -138,6 +161,15 @@ subprocess.run(
 )
 subprocess.run(["convert", folder / "front.png", "-colorspace", "gray", folder / "grey.png"], check=True)
 subprocess.run(
-    ["convert", folder / "scythe.png", "-gravity", "center", "-crop", "220x220+0+0", "+repage", folder / "piece.png"],
+    [
+        "convert",
+        folder / ("weapon.png" if model == "old-hunger" else "scythe.png"),
+        "-gravity",
+        "center",
+        "-crop",
+        "220x220+0+0",
+        "+repage",
+        folder / "piece.png",
+    ],
     check=True,
 )

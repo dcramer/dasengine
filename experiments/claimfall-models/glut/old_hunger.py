@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import art, bpy, np, swatch, paint, read, colour, noise, bell, mix, ramp, sweep, spline, skin, sin
 from orbit import eye
 import hunger_rig as rig
+from wreck import souvenirs
 from hunger_rig import sides
 
 grade = float(os.getenv("HUNGER_SCALE", 1))
@@ -351,13 +352,13 @@ def skull():
         )
     flesh(parts, "snout", "skull", "muzzle", 0.0026)
     for s, k in sides:
-        eye(s, (839, 3443, -4531), 4.25)
+        eye(s, (849, 3422, -4546), 4.25)
         horn(
             "brow",
             [
                 (270, 3420, -4964, 19, 61),
-                (578, 3542, -4801, 126, 128),
-                (876, 3615, -4497, 196, 183),
+                (578, 3573, -4801, 126, 105),
+                (876, 3656, -4497, 174, 149),
                 (1138, 3780, -3973, 265, 284),
                 (1329, 4134, -3544, 3, 6),
             ],
@@ -568,12 +569,12 @@ def carapace():
     # then divides into two rows of smaller flanges along the flanks.
     for j, (z, y, w) in enumerate(
         [
-            (-2530, 4993, 1576),
-            (-1330, 5550, 2070),
-            (-102, 5707, 2177),
-            (1078, 5526, 1983),
-            (2180, 5114, 1721),
-            (3119, 4598, 1379),
+            (-2530, 4702, 1576),
+            (-1330, 5379, 2131),
+            (-102, 5934, 2241),
+            (1078, 5356, 2111),
+            (2180, 4841, 1721),
+            (3119, 4228, 1379),
         ]
     ):
         bone = "shoulders" if j <= 1 else "trunk" if j <= 3 else "rump"
@@ -584,7 +585,7 @@ def carapace():
                 (0, y - 217, z - 803, 873, 477),
                 (0, y, z - 37, 889, 581),
                 (0, y + 143, z + 525, 517, 353),
-                (0, y + 369, z + 1021, 28, 43),
+                (0, y + 165, z + 872, 28, 43),
             ],
             1,
             bone,
@@ -595,7 +596,7 @@ def carapace():
         )
         for s, k in sides:
             key = str(j) + k
-            web = [("dome" + key, 0.12 * s, 1.42, 0.054, 0.92)] if j in (1, 2) else []
+            web = [("dome" + key, 0.14 * s, 1.53, 0.03, 0.97)] if j in (1, 2) else []
             horn(
                 "vault",
                 [
@@ -603,8 +604,8 @@ def carapace():
                     (0.52 * w, y - 86, z - 902, 0.49 * w, 461),
                     (0.61 * w, y + 44, z - 73, 0.61 * w, 589),
                     (0.66 * w, y + 38, z + 706, 0.514 * w, 460),
-                    (0.8 * w, y + 96, z + 1313, 0.227 * w, 296),
-                    (0.864 * w, y + 163, z + 1562, 3, 9),
+                    (0.8 * w, y + 54, z + 1137, 0.227 * w, 296),
+                    (0.864 * w, y + 36, z + 1262, 3, 9),
                 ],
                 s,
                 bone,
@@ -635,8 +636,8 @@ def carapace():
                     (w * 0.91, y - 547, z + 118, 228, 316),
                     (w * 1.091, y - 261, z + 92, 356, 398),
                     (w * 1.197, y + 92, z + 35, 211, 247),
-                    (w * 1.256, y + 393, z - 97, 99, 164),
-                    (w * 1.27, y + 552 + 59 * sin(2 * j + s), z - 258, 5, 6),
+                    (w * 1.294, y + 491, z - 103, 99, 164),
+                    (w * 1.27, y + 802 + 95 * sin(2 * j + s), z - 388, 5, 6),
                 ],
                 s,
                 bone,
@@ -740,12 +741,12 @@ def blades(s, k):
             [
                 (2158, 3643, -2140, 254, 331),
                 (2695, 3751, -2847, 429, 498),
-                (3022, 3568, -3848, 303, 407),
-                (2856, 3110, -4766, 221, 304),
-                (2264, 2788, -5474, 146, 236),
-                (1640, 2786, -5761, 93, 157),
-                (1214, 3077, -5837, 44, 93),
-                (1042, 3491, -5711, 2, 4),
+                (3172, 3818, -3848, 303, 407),
+                (3296, 3575, -4766, 221, 304),
+                (3114, 3378, -5474, 146, 236),
+                (2680, 3336, -6061, 93, 157),
+                (2284, 3587, -6257, 44, 93),
+                (1972, 4121, -6191, 2, 4),
             ]
             if upper
             else [
@@ -756,20 +757,20 @@ def blades(s, k):
                 (3114, 986, -6091, 221, 369),
                 (2248, 1116, -6832, 193, 298),
                 (1321, 1546, -7169, 132, 238),
-                (747, 2072, -7102, 77, 159),
-                (511, 2840, -6716, 3, 7),
+                (968, 1982, -6962, 77, 159),
+                (830, 2510, -6576, 3, 7),
             ]
         )
         horn("tusk", shaft, s, key, "ivory." + key, "horn", "blade", step=3.4)
         for j in range(3):
-            points = spline(shaft, np.linspace(0.015 + j * 0.056, 0.231 + j * 0.078, 6))
+            points = spline(shaft, np.linspace(0.015 + j * 0.056, 0.196 + j * 0.051, 6))
             rows = []
             for i, (x, y, z, w, d) in enumerate(points):
-                scale = [0.85, 1.25, 1.31, 1.17, 0.76, 0.01][i] * (1.16 - 0.078 * j)
+                scale = [0.85, 1.25, 1.31, 1.17, 0.76, 0.01][i] * (1.03 - 0.084 * j)
                 rows.append((x + 0.21 * w * i, y + 0.16 * d * i, z, scale * w, scale * d))
             horn("socket", rows, s, key, "socket." + key + str(j), "thorn", "blade", step=4.6)
         for i in range(4):
-            x, y, z, w, d = spline(shaft, np.array([0.205 + i * 0.062]))[0]
+            x, y, z, w, d = spline(shaft, np.array([0.166 + i * 0.048]))[0]
             horn(
                 "burr",
                 [
@@ -845,4 +846,5 @@ if __name__ == "__main__":
         leg(s, k, True)
         leg(s, k, False)
         blades(s, k)
+    souvenirs(grade)
     save()

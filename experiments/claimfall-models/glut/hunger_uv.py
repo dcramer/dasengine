@@ -15,6 +15,8 @@ def atlas(high, key, p, ids):
         return np.full(len(p), label)
 
     if proof:
+        if key.startswith("salvage"):
+            return solid("salvage")
         if key.startswith("web"):
             return solid("web" + key[-2:])
         if key in ("eyes", "muzzle", "bascinet", "breaker", "chin", "tongue", "salvage"):
