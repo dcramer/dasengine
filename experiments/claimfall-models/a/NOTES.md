@@ -2,6 +2,76 @@
 
 Original geometry and procedural materials, made here. The working axes are metres, Y up and the nose at negative Z.
 
+## Grey rebuild after the contest
+
+These studies in `outline/` supersede the shapes in the contest for review. The original contest section below records a different pack. I compared the forms against the supplied unit and family sheets and opened the individual pictures locally. No reference images go into the build. Everything here is geometry with flat grey material values and a bright visor. No UVs, surface skins, bake, wear, lettering, facial detail or animation pass.
+
+### Roughneck
+
+1. Against the finished poses, the big shoulders and two-handed grip were there, but he stood at attention, the visor was a ragged slit and the high stock crowded his arm.
+2. The lower dome, wider stance and flat rifle across the waist now read as powered armour. The lower leg shells fought each other along their edges, the chest looked pinched and the hands looked too small.
+3. Broader gauntlets, a narrower gap between collar and domes and a clearer knee silhouette keep the body top-heavy. At 40 m the visor and long box show, but the far arm disappears behind the gun.
+
+The 17 warden pivots are unchanged. Two-link solves put the arms ahead of the breastplate. The gloves were built at the two grips and rotated back into bind space. In `carry` the engine turns both upper arms and both forearms to meet a stationary rifle. Its origin is the firing grip, with the other grip 324 mm forward. This demonstrates one pose. The chest supports the shoulders, the gloves are closed masses and the wide-legged stance puts the centres of the shins outside the original joint line. Walking, reaching across the body and clearance through an entire reload remain untested.
+
+### Nipper
+
+1. The arched scythes and the fin cluster read first as in the unit pictures. The blunt face, pale patches through the forehead and skinny straight lower legs weakened the lunge.
+2. The long wedge, hooked tips and armoured hocks give it a lower, more predatory profile. In profile the near hook almost touched the snout, and the small fins merged at 40 m.
+3. The staggered limbs now leave daylight in front of the snout. The cluster sweeps back like a closed fan. The individual tips still disappear at a distance.
+
+Both tooth rows grow from the inner edge of the lower gums and turn inward. The side fangs spring from the cheeks. The split jaw is open in the static mesh. The exported back ridge is 0.800 m high under the fins and the forward hooks reach 1.124 m. The untailed length is fitted to 1.30 m before adding the tail.
+
+### Anvil
+
+1. The paired muzzles, swinging corner pods and high fork changed the outline. The exposed ends of the hull looked like a plank, the wheels crowded each other and the engine ground hid the lowered feet.
+2. The shortened armoured nose, paired counterweights, heavier rail ends and wider pod clearance distinguish the two forms. The planted form has a clear silhouette at 100 m. The side view still superimposes the rails.
+
+The whole track, wheels, fender and wheel guard move as one pod. Sliding sockets carry their pivots 362 mm toward the ends and 86 mm out, then the pods turn 33 degrees. The belly and turret drop 313 mm. The upright pads turn horizontal, the knees swing out on telescopic booms and the paired rams extend. The big gun travels inside the centre tunnel between the cheeks of the turret. Three overlapping lengths per rail nest back to the breech. The cassette slides clear, the two halves spread, the cross shaft elevates 51 degrees and the rails extend. The two short guns fold up with the carrier and slide 313 mm back in their sleeves. Both variants use the same parts and dimensions. The sleeves and rail housings are solid envelopes in this study. The endpoints do not demonstrate collision-free travel.
+
+Each chain has 34 shoes. A tangent has ten of the same chords as the two seven-shoe ends. Each shoe carries a pin through both edges of the joint. The drive wheel and teeth share a continuous profile. A slot in each shoe accepts the tooth between adjacent pins. The return run, pads and wheels are static.
+
+### Sizes and reproduction
+
+Measured on Linux, Ryzen AI MAX+ 395, Blender 5.2.6 with four threads per job. Roughly 30 minutes elapsed for the set including the shared compiler queue and CPU renders. The engine makes its own coarser meshes. Counts below are the finest in the pack. The study stops before the final triangle and material budgets.
+
+| Shape | Triangles | Loose pieces in art check |
+| --- | ---: | ---: |
+| roughneck | 58,180 | 0 of 51 |
+| roughneck-rifle | 3,176 | 0 of 10 |
+| nipper | 31,444 | 0 of 63 |
+| anvil | 135,028 | 0 of 693 |
+| anvil-planted | 135,028 | 0 of 693 |
+
+The tank is 8.00 × 3.60 × 3.00 m in travel, 9.65 × 7.21 × 6.88 m planted (length × width × height). The rifle is 1.30 m long. The checker's hypothetical single-skin estimates warn about softness on the suit and both tank forms. No skins ship in the grey pack.
+
+Run from the repository root. The local grey exporter keeps the tool's rig and materials and skips its UV, reduction and texture passes. There are no changes under `tools/art`.
+
+```sh
+A=experiments/claimfall-models/a
+T=target/rework
+mkdir -p "$T/outline"
+printf '%s\n' '#!/bin/sh' 'exec "$HOME/.local/bin/blender" -t 4 "$@"' > "$T/blender"
+chmod +x "$T/blender"
+export DAS_BLENDER="$PWD/$T/blender" LP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=4
+for name in worker nipper anvil; do
+    taskset -c 8-11 cargo das art check "$A/outline/$name.py"
+done
+taskset -c 8-11 cargo das art "$T/outline.pack" most=150000 "$A/outline/worker.py" most=70000 "$A/outline/nipper.py" most=300000 "$A/outline/anvil.py"
+taskset -c 8-11 cargo das art "$T/review.pack" most=150000 "$A/outline/carry.py" most=85000 "$A/outline/runner_scale.py" most=300000 "$A/outline/tank_scale.py"
+taskset -c 8-15 env SELECT='front side back grips chain 40m 100m' python3 "$A/views.py"
+```
+
+`outline.pack` contains just the five requested shapes. `review.pack` adds the two-hand demonstration, the standing 1.90 m scale figures and a parent pivot used only for photography. The engine ground cuts 4% into the bounds by default. Opposite rotations around two pivots raise the model that distance without changing its scale or stance. Camera-side sunlight stays fixed as the subject turns. Distance shots use the finest mesh at the indicated range, with empty sky and ground cropped at native pixel size. The armed roughneck is the scale view for the suit and its rifle.
+
+### Still weak
+
+The Nipper loses the most at distance. Shell, hooks and tail survive, but the smaller fins, near legs and fangs can merge. The roughneck is very upright, and the dark ends of the wrist armour can obscure the grip. The Anvil has the clearest change at range. Its rails can look like two independent guns head on. These are silhouette checks only. The next pass still has to solve the previous canvas, face and lamp problems, the mouth tissue and eyelids, and the tank's mud, chip distribution and lettering.
+
+---
+
+# Original contest entry
+
 ## Roughneck · shift 39
 
 The 1.9 m silhouette hangs from a pressure collar above a short breastplate. The tank sits close against the spine. Load goes through webbing to the waist. He catches the toe caps on grating, rubs the cuffs on rock and keeps the lamp together with tape.
