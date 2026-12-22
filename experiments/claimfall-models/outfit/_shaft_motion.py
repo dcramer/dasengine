@@ -45,7 +45,7 @@ def ankle(t,name,s,fall):
     if name=="fall":
         p.z-=fall*(.454-.056*s)
         p.x+=s*.133*fall
-        p.y+=.087*fall
+        p.y+=.173*sin(radians(43*fall))-.132*(1-cos(radians(43*fall)))
     return T(p) @ turn((11+17*fall)*s,"Y") @ turn(43*fall,"X")
 
 
@@ -80,8 +80,8 @@ def pose(name,t):
     q={"base":T((0,0,-PACE[name][0]*CLIPS[name]*t/30)) if moving else I}
     hip=T((sway,-drop+.026*impact,.026*impact))
     if name=="fall":
-        hip=T((0,-.016-.697*fall-.212*fold+.046*bounce,.284*fall))
-        lean=64*fall-21*fold-4*bounce
+        hip=T((0,-.016-.676*fall-.212*fold+.046*bounce,.284*fall))
+        lean=53*fall-21*fold-4*bounce
     q["hips"]=hip @ about(H,turn(.25*twist,"Y") @ turn(32*fall,"X"))
     body=hip @ about(H,turn(twist,"Y") @ turn(lean,"X") @ turn(roll,"Z"))
     q["chest"]=body
@@ -101,7 +101,7 @@ def pose(name,t):
         # Lose the tool before the pack hits. It rolls onto the drum.
         f=ramp(t,.167,.601)
         bump=bell(t,.601,.671,.796)
-        p=drill.translation.lerp(V((.586,.241,-.781)),f)
+        p=drill.translation.lerp(V((.793,.241,-1.133)),f)
         p.y+=.196*bell(t,.163,.313,.591)+.085*bump
         drill=T(p) @ drill.to_quaternion().slerp(turn(107,"Y").to_quaternion(),f).to_matrix().to_4x4()
     feed=ramp(t,.17,.416)*(1-ramp(t,.584,.794)) if name=="reload" else 0

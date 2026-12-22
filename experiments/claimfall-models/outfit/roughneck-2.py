@@ -1,12 +1,9 @@
 """Number 82. An independent air circuit and percussion drill for deep shafts."""
 from _shaft_motion import *
-from _forge import loft
+from _shaft_parts import *
+from _shaft_finish import furnace
 
 ROUND=int(os.getenv("ROUND","4"))
-bronze=enamel("hammered","cb7849",.344,1)
-canvas=enamel("duck","877359",.829)
-window=enamel("pitglass","182633",.19,.32)
-trimring=enamel("redbrass","f4ad69",.29,1)
 
 
 def bell_hat():
@@ -20,7 +17,7 @@ def bell_hat():
             r=.193 if not a else .124
             with face(0,.022,0,a):
                 for z,d,h,m in ((-.253,.126,1.138,bronze),(-.32,.038,1.089,vent),
-                                (-.339,.028,.946,trimring),(-.351,.016,.818,window)):
+                                (-.339,.028,.946,trimring),(-.351,.016,.818,window if not a else small_window)):
                     tube(h*r,d,(0,0,z),"Z",sides=80,round=.006,stuff=m)
                 for j in (-1,1):
                     x=j*r*.365
@@ -49,11 +46,9 @@ def jacket():
         for j in range(3):
             x=.315+.11*j
             pin((x,1.742,-.178),(x,1.742,.29),.036,ochre if j==1 else mid)
-        with face(-.487,1.759,.06,22,14):
-            tube(.23,.265,along="Z",sides=80,stuff=joint)
-            for s in SIDES:
-                tube(.267,.036,(0,0,.135*s),"Z",hole=.119,sides=80,round=.009,stuff=team)
-            hub((0,0,-.141),F,.122,ochre,6)
+        if ROUND==1:
+            with move(REEL):
+                tube(.26,.287,along="Z",sides=80,stuff=team)
         slab(0,1.466,.538,.305,.392,.189,vent)
     with part("hips","gear"):
         ball((.55,.377,.414),(0,1.005,.047),sides=64,stuff=canvas)
@@ -63,8 +58,11 @@ def jacket():
 
 def limbs(s,k):
     for b,length,r in (("arm",.392,.129),("fore",.414,.116),("leg",.487,.149),("shin",.496,.128)):
-        with part(b+k,"gear"):
-            tube(r,length,(0,-length/2,0),sides=56,round=.054,steps=5,stuff=canvas)
+        with part(b+k,"sleeves"):
+            if b in ("arm","leg") and ROUND>=2:
+                padded(length,r,b)
+            else:
+                tube(r,length,(0,-length/2,0),sides=56,round=.054,steps=5,stuff=canvas)
             ball((2*r,2.07*r,2*r),sides=48,stuff=canvas if b in ("leg","arm") else joint)
             if b in ("fore","shin"):
                 lathe([(r*.67,-length+.01),(r*1.07,-length+.027),(r*1.14,-length+.098),
@@ -73,7 +71,7 @@ def limbs(s,k):
                 tube(r*1.118,.051,(0,-length+.046,0),sides=64,round=.011,stuff=vent)
                 if b=="shin":
                     slab(0,-.03,-.114,.216,.256,.126,team,.067,.028)
-    with part("foot"+k,"feet"):
+    with part("foot"+k,"tread"):
         low(0,-.091,-.075,.309,.082,.497,graph,.078,.017)
         crown((0,0,-.045),[(-.294,.247,.109,.039,0,-.019),(-.187,.299,.158,.049),
               (-.03,.281,.228,.056,0,.026),(.193,.251,.179,.041)],vent,r=.022)
@@ -109,6 +107,11 @@ def build():
     for s,k in SIDES_NAMED:
         limbs(s,k)
     drill()
+    if ROUND>=2:
+        reel()
+        hat_rims()
+        rack()
 
 
-make("roughneck-2",REST,CLIPS,motion,build)
+with furnace(BIND["head"]):
+    make("roughneck-2",REST,CLIPS,motion,build)
