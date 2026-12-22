@@ -23,7 +23,7 @@ with (out/'duelist.glb').open('rb') as f:
 def read(id):
     a=meta['accessors'][id]
     v=meta['bufferViews'][a['bufferView']]
-    w={'SCALAR':1,'VEC3':3,'VEC4':4}[a['type']]
+    w={'SCALAR':1,'VEC3':3,'VEC4':4,'MAT4':16}[a['type']]
     dtype={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f'}[a['componentType']]
     return np.frombuffer(buf,dtype,count=w*a['count'],offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,w)
 
@@ -87,3 +87,51 @@ save('60m.png',np.hstack([side(c) for c in ((.19,.46,1),(1,.14,.13),(.11,.86,.78
 p,seen=projection(25,14,11,440)
 grey=(p[:,:,:3]@[.213,.715,.072])[:,:,None]
 save('values.png',np.repeat(np.hstack([1.-seen,np.where(seen,grey,.93)]),3,axis=2))
+
+def check_pose():
+    """Apply shot's global rotations to points using the GLB bind matrices and weights."""
+    from pose import stride
+    from mathutils import Matrix
+    nodes=meta['nodes']
+    rig=meta['skins'][0]
+    names=[nodes[i]['name'] for i in rig['joints']]
+    bind=read(rig['inverseBindMatrices']).reshape(-1,4,4).transpose(0,2,1)
+    rest=np.linalg.inv(bind)[:,:3,3]*[-1,1,-1]
+    m=np.broadcast_to(np.eye(4),bind.shape).copy()
+    def children(i):
+        yield i
+        for j in nodes[i].get('children',[]):
+            yield from children(j)
+    for word in stride.rstrip(';').split(';'):
+        name,turn=word.split(':')
+        j=names.index(name)
+        pivot=m[j,:3,:3]@rest[j]+m[j,:3,3]
+        chain=[rig['joints'].index(i) for i in children(rig['joints'][j])]
+        for axis,d in zip("XYZ",turn.split(',')):
+            rot=np.array(Matrix.Rotation(np.deg2rad(float(d)),4,axis))
+            rot[:3,3]=pivot-rot[:3,:3]@pivot
+            m[chain]=rot@m[chain]
+    floor={}
+    used=set()
+    for prim in meta['meshes'][0]['primitives']:
+        a=prim['attributes']
+        p=read(a['POSITION'])*[-1,1,-1]
+        joints=read(a['JOINTS_0'])
+        weights=read(a['WEIGHTS_0'])
+        assert np.max(abs(weights.sum(1)-1))<1.e-5
+        active={names[j] for j in np.unique(joints[weights>0])}
+        used.update(active)
+        key=meta['materials'][prim['material']]['name'].split()[-1]
+        if key in ('rim','blade'):
+            assert active=={'blade.l','blade.r'},f"Split the light from the bracer on {key}."
+        else:
+            assert all(not name.startswith('blade.') for name in active),f"Hardware attached to blade on {key}."
+        transformed=np.einsum('nij,nj->ni',np.einsum('nqij,nq->nij',m[joints],weights),np.c_[p,np.ones(len(p))])
+        for i in np.unique(joints[weights>0]):
+            ys=transformed[(joints==i).any(1),1]
+            floor[names[i]]=min(floor.get(names[i],10.),ys.min())
+    print("Weighted joints",len(used),"parents without direct bindings",sorted(set(names)-used))
+    for name in sorted(floor):
+        if name.startswith(('inner','outer','foot','blade','sash')):
+            print('Lunge',name,'lowest point',round(floor[name]*1000,2),'mm')
+check_pose()

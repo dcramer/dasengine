@@ -25,10 +25,10 @@ def trunk():
     if not grey:
         gorget()
         relief(glass)
-        path=[(.21,-.47,.4),(.28,-.43,2.7),(.31,-.39,2),(.35,-.38,2.7),(.42,-.26,3.7),(.46,-.23,1.3),(.52,-.11,.3)]
+        path=[(.38,.85,.4),(.411,.76,3.2),(.46,.712,2),(.48,.65,2.7),(.53,.58,3.7),(.55,.57,2.1),(.62,.41,1.3),(.68,.365,.4)]
         chase(glass,'flute',[(t,u,w*1.8) for t,u,w in path],res=(14,48))
-        chase(glass,'scar',path,offset=2.1,res=(14,48))
-        jewel('pride',b,(0,1596,-267),Y,F,44,126,'stone')
+        chase(glass,'scar',path,offset=4.6,res=(14,48))
+        jewel('pride',b,(0,1596,-267),Y,F,59,136,'side')
         jewel('keystone',b,(0,1628,237),Y,-F,68,161)
         jewel('clasp','hips',(0,1114,-198),Y,F,41,103)
     sweep('mantle',b,'brass',[(0,1370,130,1,1),(0,1510,159,215,45),(0,1670,173,301,73),
@@ -42,8 +42,8 @@ def trunk():
             axis=Y,bow=.63,lip=9,res=(44,18))
     sweep('vow','hips','brass',[(0,971,-156,2,1),(0,1080,-175,81,27),(0,1160,-151,119,36),
         (0,1228,-113,68,22),(0,1250,-97,3,2)],axis=Y,bow=.52,lip=12)
-    sash=sweep('train','sash0','cloth',[(0,337,-252,65,6),(20,493,-264,97,8),
-        (1,680,-268,86,11),(-22,872,-220,75,12),(0,1100,-161,70,12)],axis=Y,detail=train,res=(68,48))
+    sash=sweep('train','sash0','cloth',[(-41,337,-267,80,6),(-2,493,-286,98,8),
+        (6,680,-269,94,11),(-22,872,-220,75,12),(0,1100,-161,70,12)],axis=Y,detail=train,res=(68,48))
     if not grey: trophies(sash)
 
 def portrait():
@@ -99,7 +99,8 @@ def field(o,start,end,span,name):
             return at(r)*(1-i%1)[...,None]+at(r+1)*(i%1)[...,None]
         d=h-7+cos(a)*w*(12 if mat=='side' else 8)
         pts=read('co')*1000+read('normal')*d[...,None]
-        grid(name,o['bone'],mat,pts,n,m)
+        piece=grid(name,o['bone'],mat,pts,n,m)
+        if mat=='side' and not grey: panel_border(piece)
 
 def arm(s):
     suffix='.r' if s>0 else '.l'
@@ -144,6 +145,7 @@ def leg(s):
         axis=Y,front=(.8,0,-1),lip=14,res=(48,34))
     field(thigh,.10,.88,1.13,'pennant')
     if not grey: footwear(c,e,foot,knee,hock,ankle,s)
+    if not grey: greave_detail(c,ankle,hock,knee)
     line('calf',c,'suit',[(*hock,82),(*(knee*.54+hock*.46),109),(*knee,91)],90)
     sweep('poleyn',c,'brass',[(x+238,y,knee[2]+z,w,h) for x,y,z,w,h in [
         (17,527,0,2,1),(9,617,-69,103,64),(0,698,-89,139,86),(0,782,-81,96,59),
@@ -154,9 +156,15 @@ def leg(s):
     lens('instep',foot,'flute',ankle+[0,-23,-33],(134,92,145))
     for i in (-1,1):
         toe=bone(('inner' if i<0 else 'outer')+suffix,foot,ankle+[57*i,-56,-91])
-        sweep('toe',toe,'brass',[(319+i*x,y,ankle[2]+z,w,h) for x,y,z,w,h in [
+        talon=sweep('toe',toe,'brass',[(319+i*x,y,ankle[2]+z,w,h) for x,y,z,w,h in [
             (104,17,-326,1,1),(90,41,-266,46,38),(79,60,-205,70,60),(63,66,-137,69,63),
-            (48,62,-71,46,49),(44,58,-48,1,1)]],axis=-F,front=Y,lip=8)
+            (48,62,-71,46,49),(44,58,-48,1,1)]],axis=-F,front=Y,lip=8,res=(36,24))
+        if not grey:
+            for k in (-1,1):
+                chase(talon,'flute',[(.18,.26*k,.2),(.34,.64*k,3),(.43,1.08*k,5),
+                     (.47,1.51*k,6),(.55,1.89*k,4),(.63,2.26*k,1)],res=(12,22))
+                chase(talon,'frame',[(.19,.21*k,.2),(.36,.55*k,2),(.45,.99*k,4),
+                     (.5,1.39*k,4),(.58,1.88*k,4),(.66,2.22*k,1)],offset=2,res=(12,22))
 
 def make():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -168,6 +176,7 @@ def make():
         form.side=s
         if not grey:
             mask()
+            orbit()
             fauld(s)
         shoulder(s)
         arm(s)

@@ -34,3 +34,11 @@ The shoulder arches and two weapons read at 40 m. The camera cropped one point i
 ## Machine and tools
 
 Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.
+
+### Round 2
+
+At 40 m the two blades still separate. In black one arm crowds the crest at the three-quarter angle. The whole plate shapes have some of the density of the frontal painting. The mantle and the narrow dark suit now read in grey. The colour study measured 15.6% at a slightly more frontal azimuth. The foot backing no longer protrudes and the woven edge is visible, though soft. The arm light has a clear core. The 375,908 triangle pack took 52.6 s to import. The 336 px face took 97.5 s under high load. The first version of shot with tint became available in a sibling checkout during this pass.
+
+1. The curled fingers look like hooks without flexion folds. Model the pads, creases, tendons and quick of each nail.
+2. The inlay reads as a white shell across a whole shoulder and the toe is plain. Lay gold ribs over the edge of the enamel, frame the instep and split the toe with two bands. Bring the central setting into the team colour as a fifth field.
+3. The eyelids float on the face and the neck sinews end in front of the guard. Cut a deeper brow line, model the orbit down into the cheek and tuck the neck into the gorget.

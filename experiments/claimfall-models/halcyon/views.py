@@ -2,6 +2,7 @@
 from math import sin,cos,radians
 from pathlib import Path
 import sys,os,time,subprocess
+sys.dont_write_bytecode=True
 
 root=Path('target/halcyon').resolve()
 engine=Path(os.getenv('DAS_ENGINE_ROOT','.'))
@@ -9,11 +10,9 @@ folder=root/'duelist'/sys.argv[1]
 folder.mkdir(exist_ok=True,parents=True)
 os.environ.update(LP_NUM_THREADS='6',OMP_NUM_THREADS='6',CARGO_BUILD_JOBS='6',RAYON_NUM_THREADS='6')
 size=int(os.getenv('SIZE',384))
-stride=('spine:15,0,0;chest:6,15,0;head:-14,-15,0;arm.r:47,0,-25;fore.r:1,-21,0;'
-        'arm.l:-21,0,12;thigh.r:23,0,0;shin.r:-32,0,0;heel.r:13,0,0;foot.r:-4,0,0;'
-        'thigh.l:-25,0,0;shin.l:14,0,0;heel.l:-10,0,0;foot.l:21,0,0;sash0:18,0,-13;')
+from pose import stride
 
-def view(name,angle,el,dist,aim,ratio=1,sun=32):
+def view(name,angle,el,dist,aim,ratio=1,sun=32,tint=None):
     if sys.argv[2:] and name not in sys.argv[2:]:return
     az=70
     yaw=az-180+angle
@@ -27,7 +26,12 @@ def view(name,angle,el,dist,aim,ratio=1,sun=32):
     dims=f'{int(size*ratio)}x{size}' if dist<40 else '128x848'
     print('Taking',name,flush=True)
     t=time.monotonic()
-    subprocess.run(['taskset','-c','24-29','cargo','das','shot',f'pack={root}/duelist.pack',
+    cmd=['cargo','das','shot']
+    if tint:
+        if os.getenv("DAS_TINT_SHOT"):
+            cmd=[str(Path(os.environ['DAS_TINT_SHOT']).resolve())]
+        cmd.append('tint='+tint)
+    subprocess.run(['taskset','-c','24-29',*cmd,f'pack={root}/duelist.pack',
         'shape=duelist','level=0','at='+vector(at),'to='+vector(to),'size='+dims,f'sun={sun}',
         'look=faded','bend='+pose,'name=halcyon-'+name],cwd=engine,check=True)
     path=engine/f'target/reports/halcyon-{name}.png'
@@ -43,4 +47,8 @@ view('back',145,11,2.95,(.09,1.09,-.11),1.1)
 view('foot',41,9,.5,(.337,.148,-.321),1.22,24)
 view('sash',-14,6,.5,(0,.848,-.25),.85)
 view('40m',28,23,40,(0,1.1,-.10))
-if 'lunge' in sys.argv: view('lunge',59,10,3.13,(0,1.09,-.43),1.35)
+if 'lunge' in sys.argv: view('lunge',72,8,3.45,(0,1.05,-.99),1.44)
+
+for team,rgb in [('blue','.16,.45,.99'),('red','.97,.14,.10'),('teal','.04,.83,.76'),('yellow','1,.85,.03')]:
+    if team in sys.argv[2:]:
+        view(team,28,21,3.18,(-.07,1.07,-.11),1.13,35,rgb)
