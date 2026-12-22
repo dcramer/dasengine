@@ -1,270 +1,305 @@
 """From the saved sculpt to a weighted GLB. Argument is the finest triangle target."""
+
 import ctypes as ct
 import json
 from pathlib import Path
 import sys
 import time
+
 sys.dont_write_bytecode = True
-sys.path.insert(0,str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import art, bpy, dot, mesh, noise, np, ramp, read, unit
-from layout import layout,density
+from layout import layout, density
 from _patina import triangles, blend, sky_tree, openness
 
 sys.stdout.reconfigure(line_buffering=True)
 start = time.monotonic()
-output = Path('target/glut')
-lib = ct.CDLL(str(output/'project.so'))
+output = Path("target/glut")
+lib = ct.CDLL(str(output / "project.so"))
 ptr = ct.c_void_p
 lib.make.restype = ptr
-lib.make.argtypes = [ptr,ptr,ct.c_int]
+lib.make.argtypes = [ptr, ptr, ct.c_int]
 lib.discard.argtypes = [ptr]
-lib.sample.argtypes = [ptr,ct.c_int,ptr,ptr,ptr]
+lib.sample.argtypes = [ptr, ct.c_int, ptr, ptr, ptr]
 reduce_mesh = lib.meshopt_simplify
-reduce_mesh.argtypes = [ptr,ptr,ct.c_size_t,ptr,ct.c_size_t,ct.c_size_t,ct.c_size_t,ct.c_float,ct.c_uint,ptr]
+reduce_mesh.argtypes = [ptr, ptr, ct.c_size_t, ptr, ct.c_size_t, ct.c_size_t, ct.c_size_t, ct.c_float, ct.c_uint, ptr]
 reduce_mesh.restype = ct.c_size_t
 width = 1024
 
 
 def log(*args):
-    print(round(time.monotonic()-start,1),*args)
+    print(round(time.monotonic() - start, 1), *args)
 
 
 def buffers(part):
     data = part.data
-    return read(data.vertices,'co',3),read(data.loop_triangles,'vertices',3,np.int32)
+    return read(data.vertices, "co", 3), read(data.loop_triangles, "vertices", 3, np.int32)
 
 
-def indices(p,tris,want):
+def indices(p, tris, want):
     dest = np.empty_like(tris)
-    left = reduce_mesh(dest.ctypes.data,tris.ctypes.data,tris.size,p.ctypes.data,len(p),12,want*3,1.,0,None)
+    left = reduce_mesh(
+        dest.ctypes.data, tris.ctypes.data, tris.size, p.ctypes.data, len(p), 12, want * 3, 1.0, 0, None
+    )
     # At the end of a pointed form the remaining two sides of a
     # collapsed sliver can coincide. Blender would repair this after baking.
-    faces = dest[:left//3]
-    _,first = np.unique(np.sort(faces,axis=1),axis=0,return_index=True)
+    faces = dest[: left // 3]
+    _, first = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
     return faces[np.sort(first)]
 
 
-def weights(x,y,z):
+def weights(x, y, z):
     """Follow the creases from the armpits to the wrists and across the folding hock."""
     side = abs(x)
-    rear = ramp(z,.006,.043)
-    arm = ramp(y,.594,.755)*ramp(side,.139,.247)
-    legs = ramp(y-.68*side,.453,.238)*ramp(side,.085,.193)*(1-arm)
-    trunk = 1-legs-arm
-    head = ramp(z,-.305,-.432)
-    swing = ramp(z,-.108,-.302)
-    values = dict(head=head*trunk,neck=(1-head)*trunk*swing,
-                  thorax=(1-swing)*(1-rear)*trunk,pelvis=rear*trunk)
-    for s in [-1,1]:
-        suffix = '.r' if s>0 else '.l'
-        take = (s*x>0)
-        values['lift'+suffix] = arm*take
-        def chain(weight,names,changes):
-            for name,bend in zip(names,changes+[0]):
-                values[name+suffix] = weight*(1-bend)*take
-                weight = weight*bend
-        chain(legs*(1-rear),['upper','fore','wrist','palm'],
-              [ramp(y,.395,.276),ramp(y,.171,.106),ramp(y,.108,.064)])
-        chain(legs*rear,['femur','tibia','heel','pastern','pad'],
-              [ramp(y-.38*(z+.085*s-.175),.36,.247),ramp(y,.249,.179),
-               ramp(y,.163,.103),ramp(y,.102,.059)])
+    rear = ramp(z, 0.006, 0.043)
+    arm = ramp(y, 0.594, 0.755) * ramp(side, 0.139, 0.247)
+    legs = ramp(y - 0.68 * side, 0.453, 0.238) * ramp(side, 0.085, 0.193) * (1 - arm)
+    trunk = 1 - legs - arm
+    head = ramp(z, -0.305, -0.432)
+    swing = ramp(z, -0.108, -0.302)
+    values = dict(
+        head=head * trunk,
+        neck=(1 - head) * trunk * swing,
+        thorax=(1 - swing) * (1 - rear) * trunk,
+        pelvis=rear * trunk,
+    )
+    for s in [-1, 1]:
+        suffix = ".r" if s > 0 else ".l"
+        take = s * x > 0
+        values["lift" + suffix] = arm * take
+
+        def chain(weight, names, changes):
+            for name, bend in zip(names, changes + [0]):
+                values[name + suffix] = weight * (1 - bend) * take
+                weight = weight * bend
+
+        chain(
+            legs * (1 - rear),
+            ["upper", "fore", "wrist", "palm"],
+            [ramp(y, 0.395, 0.276), ramp(y, 0.171, 0.106), ramp(y, 0.108, 0.064)],
+        )
+        chain(
+            legs * rear,
+            ["femur", "tibia", "heel", "pastern", "pad"],
+            [
+                ramp(y - 0.38 * (z + 0.085 * s - 0.175), 0.36, 0.247),
+                ramp(y, 0.249, 0.179),
+                ramp(y, 0.163, 0.103),
+                ramp(y, 0.102, 0.059),
+            ],
+        )
     # Limit the blend explicitly before glTF so all atlas seams share the same weights.
     chosen = np.stack(list(values.values()))
-    strongest = np.argpartition(chosen,-4,axis=0)[-4:]
+    strongest = np.argpartition(chosen, -4, axis=0)[-4:]
     kept = np.zeros_like(chosen)
-    np.put_along_axis(kept,strongest,np.take_along_axis(chosen,strongest,axis=0),axis=0)
-    kept[kept<=.004] = 0
-    return dict(zip(values,kept/kept.sum(0)))
+    np.put_along_axis(kept, strongest, np.take_along_axis(chosen, strongest, axis=0), axis=0)
+    kept[kept <= 0.004] = 0
+    return dict(zip(values, kept / kept.sum(0)))
 
 
-def tail(x,y,z):
-    bends = np.array([ramp(z,i-.075,i+.075) for i in [.605,.774,.945,1.144]])
-    return {f'tail{i}':w for i,w in enumerate(-np.diff(bends,axis=0,prepend=1,append=0))}
+def tail(x, y, z):
+    bends = np.array([ramp(z, i - 0.075, i + 0.075) for i in [0.605, 0.774, 0.945, 1.144]])
+    return {f"tail{i}": w for i, w in enumerate(-np.diff(bends, axis=0, prepend=1, append=0))}
 
 
-def atlas(key,p):
-    if key == 'body':
-        x,y,z = p.T
-        return np.select([y>.65, (y<.395)&(z<.032), z<-.32,z>.135],
-                         ['lift','front','muzzle','rear'],'trunk')
-    if key in ['collar','ridge','brow','rump','saddle','bite','chin','eyes','cheek']:
-        return np.full(len(p),key)
-    if key.startswith(('sickle','blade','vanes','feet','skirt','guards')):
-        return np.full(len(p),key)
-    if key.startswith('lever'):
-        return np.full(len(p),'lever')
-    return np.full(len(p),key)
+def atlas(key, p):
+    if key == "body":
+        x, y, z = p.T
+        return np.select(
+            [y > 0.65, (y < 0.395) & (z < 0.032), z < -0.32, z > 0.135], ["lift", "front", "muzzle", "rear"], "trunk"
+        )
+    return np.full(len(p), key)
 
 
 def simplify(high, budget):
-    p,tris = buffers(high)
-    kept = indices(p,tris,budget)
-    ids, compact = np.unique(kept.ravel(),return_inverse=True)
+    p, tris = buffers(high)
+    kept = indices(p, tris, budget)
+    ids, compact = np.unique(kept.ravel(), return_inverse=True)
     positions = p[ids]
-    faces = compact.reshape(-1,3)
-    key = high['skin']
-    if high.name.startswith(('socket keel','spine','spur')) and key.startswith('sickle'):
-        key = 'armour'+key[-2:]
-    if high.name.startswith('barb'):
-        key = 'skirt'+('.l' if positions[:,0].mean()<0 else '.r')
-    keys = atlas(key,positions[faces].mean(1))
-    data = bpy.data.meshes.new('retopo')
-    data.from_pydata(positions,[],faces)
+    faces = compact.reshape(-1, 3)
+    key = high["skin"]
+    if high.name.startswith(("socket keel", "spine", "spur")) and key.startswith("sickle"):
+        key = "armour" + key[-2:]
+    if high.name.startswith("barb"):
+        key = "skirt" + (".l" if positions[:, 0].mean() < 0 else ".r")
+    keys = atlas(key, positions[faces].mean(1))
+    data = bpy.data.meshes.new("retopo")
+    data.from_pydata(positions, [], faces)
     data.update()
-    normals = read(data.vertices,'normal',3)
+    normals = read(data.vertices, "normal", 3)
     bpy.data.meshes.remove(data)
     for key in np.unique(keys):
-        ids, corners = np.unique(faces[keys==key].ravel(),return_inverse=True)
-        low = mesh(key,positions[ids]*1000,corners.reshape(-1,3),'hide')
+        ids, corners = np.unique(faces[keys == key].ravel(), return_inverse=True)
+        low = mesh(key, positions[ids] * 1000, corners.reshape(-1, 3), "hide")
         if low.data.validate():
-            log('Repaired receiver before UV projection',high.name)
-        low['skin'],low['high'] = str(key),high.name
+            log("Repaired receiver before UV projection", high.name)
+        low["skin"], low["high"] = str(key), high.name
         low.data.shade_smooth()
         low.data.normals_split_custom_set_from_vertices(normals[ids].tolist())
-        bone = high['bone']
-        if bone in ('flex','whip'):
-            art.hang(low,weights if bone=='flex' else tail)
+        bone = high["bone"]
+        if bone in ("flex", "whip"):
+            art.hang(low, weights if bone == "flex" else tail)
         else:
-            low.vertex_groups.new(name=bone).add(range(len(ids)),1.,'REPLACE')
+            low.vertex_groups.new(name=bone).add(range(len(ids)), 1.0, "REPLACE")
         yield low
 
 
 sources = {}
 
 
-def transfer(low,high,ao,pixels):
-    verts,faces = buffers(low)
-    loop = read(low.data.loop_triangles,'loops',3,np.int32)
-    uv = read(low.data.uv_layers.active.data,'uv',2)[loop]*width
-    normals = read(low.data.corner_normals,'vector',3)[loop]
+def transfer(low, high, ao, pixels):
+    verts, faces = buffers(low)
+    loop = read(low.data.loop_triangles, "loops", 3, np.int32)
+    uv = read(low.data.uv_layers.active.data, "uv", 2)[loop] * width
+    normals = read(low.data.corner_normals, "vector", 3)[loop]
     xyz = verts[faces]
-    du,dv = (uv[:,1]-uv[:,0]),(uv[:,2]-uv[:,0])
-    sign = np.sign(du[:,0]*dv[:,1]-du[:,1]*dv[:,0])[:,None]
-    along = unit(sign*((xyz[:,1]-xyz[:,0])*dv[:,1:]-(xyz[:,2]-xyz[:,0])*du[:,1:]))
+    du, dv = (uv[:, 1] - uv[:, 0]), (uv[:, 2] - uv[:, 0])
+    sign = np.sign(du[:, 0] * dv[:, 1] - du[:, 1] * dv[:, 0])[:, None]
+    along = unit(sign * ((xyz[:, 1] - xyz[:, 0]) * dv[:, 1:] - (xyz[:, 2] - xyz[:, 0]) * du[:, 1:]))
     if high not in sources:
-        pos,tri = buffers(high)
+        pos, tri = buffers(high)
         data = high.data
-        source = np.column_stack([read(data.vertices,'normal',3)]+[
-            read(data.attributes[name].data,'vector',3) for name in ['pigment','film']])
-        tree = lib.make(pos.ctypes.data,tri.ctypes.data,len(tri))
-        sources[high] = (pos,tri,source,tree)
-    pos,tri,source,tree = sources[high]
-    for pixel,i,w in triangles(uv,width):
-        p = np.ascontiguousarray(blend(xyz[i],w))
-        face = np.empty(len(p),np.int32)
+        source = np.column_stack(
+            [read(data.vertices, "normal", 3)]
+            + [read(data.attributes[name].data, "vector", 3) for name in ["pigment", "film"]]
+        )
+        tree = lib.make(pos.ctypes.data, tri.ctypes.data, len(tri))
+        sources[high] = (pos, tri, source, tree)
+    pos, tri, source, tree = sources[high]
+    for pixel, i, w in triangles(uv, width):
+        p = np.ascontiguousarray(blend(xyz[i], w))
+        face = np.empty(len(p), np.int32)
         coeff = np.empty_like(p)
-        lib.sample(tree,len(p),p.ctypes.data,face.ctypes.data,coeff.ctypes.data)
-        hit = blend(source[tri[face]],coeff)
-        high_n = unit(hit[:,:3])
-        normal = unit(blend(normals[i],w))
+        lib.sample(tree, len(p), p.ctypes.data, face.ctypes.data, coeff.ctypes.data)
+        hit = blend(source[tri[face]], coeff)
+        high_n = unit(hit[:, :3])
+        normal = unit(blend(normals[i], w))
         t = along[i]
-        t = unit(t-normal*dot(t,normal)[:,None])
-        b = np.cross(normal,t)*sign[i]
-        slope = unit(np.column_stack([dot(high_n,t),dot(high_n,b),dot(normal,high_n).clip(.25,1)]))
-        shade = dot(ao[faces[i]],w)
+        t = unit(t - normal * dot(t, normal)[:, None])
+        b = np.cross(normal, t) * sign[i]
+        slope = unit(np.column_stack([dot(high_n, t), dot(high_n, b), dot(normal, high_n).clip(0.25, 1)]))
+        shade = dot(ao[faces[i]], w)
         # At the scale of a millimetre: dust lodges in hollows, oil sits
         # proud. Keep the pattern attached to the skin across UV cuts.
-        fine = noise(p,.0016,36)
-        dust = ramp(noise(p,.009,27)+.38*fine,.76,1.11)
-        polish = ramp(high_n[:,1],-.4,.8)*ramp(shade,.58,.93)
-        patina = .77+.42*fine+dust*(.27*polish-.16)
-        pixels[pixel,:3] = hit[:,3:6]*((.32+.68*shade)*patina)[:,None]
-        hit[:,6] += .08*(fine-.5)+.12*dust-.04*polish
-        pixels[pixel,3] = .12+.88*shade
-        pixels[pixel,4:6] = hit[:,6:8]
-        pixels[pixel,6:9] = slope*.5+.5
-        pixels[pixel,9:12] = hit[:,8:9]*[1,.155,.009]
+        fine = noise(p, 0.0016, 36)
+        dust = ramp(noise(p, 0.009, 27) + 0.38 * fine, 0.76, 1.11)
+        polish = ramp(high_n[:, 1], -0.4, 0.8) * ramp(shade, 0.58, 0.93)
+        patina = 0.77 + 0.42 * fine + dust * (0.27 * polish - 0.16)
+        pixels[pixel, :3] = hit[:, 3:6] * ((0.32 + 0.68 * shade) * patina)[:, None]
+        hit[:, 6] += 0.08 * (fine - 0.5) + 0.12 * dust - 0.04 * polish
+        pixels[pixel, 3] = 0.12 + 0.88 * shade
+        pixels[pixel, 4:6] = hit[:, 6:8]
+        pixels[pixel, 6:9] = slope * 0.5 + 0.5
+        pixels[pixel, 9:12] = hit[:, 8:9] * [1, 0.155, 0.009]
     if high["skin"] != "body":
         lib.discard(tree)
         del sources[high]
 
 
-def maps(name,pixels):
-    covered = pixels[:,3]>0
+def maps(name, pixels):
+    covered = pixels[:, 3] > 0
     # Extend island edges by nearest samples, keeping blank areas compressible.
-    pad = np.where(covered,np.arange(len(pixels)),-1).reshape(width,width)
+    pad = np.where(covered, np.arange(len(pixels)), -1).reshape(width, width)
     for _ in range(5):
         before = pad.copy()
-        for axis in (0,1):
-            for d in (-1,1):
-                shifted = np.roll(before,d,axis)
-                np.copyto(pad,shifted,where=pad<0)
-    output = pixels[pad.ravel()].clip(0,1)
-    output[pad.ravel()<0] = [.04,.01,.01,.4,.5,.1,.5,.5,1,0,0,0]
+        for axis in (0, 1):
+            for d in (-1, 1):
+                shifted = np.roll(before, d, axis)
+                np.copyto(pad, shifted, where=pad < 0)
+    output = pixels[pad.ravel()].clip(0, 1)
+    output[pad.ravel() < 0] = [0.04, 0.01, 0.01, 0.4, 0.5, 0.1, 0.5, 0.5, 1, 0, 0, 0]
     images = {}
-    kinds = ['color','stuff','slope']+(['glow'] if pixels[:,9].max()>0 else [])
-    for i,kind in enumerate(kinds):
-        img = bpy.data.images.new(name+'-'+kind,width,width,alpha=False)
-        rgb = output[:,3*i:3*i+3]
-        img.colorspace_settings.name = 'Non-Color'
-        if kind in ['color','glow']:
-            img.colorspace_settings.name = 'sRGB'
-            rgb = np.where(rgb<=.0031308,12.92*rgb,1.055*rgb**(1/2.4)-.055)
-        rgba = np.ones((len(pixels),4),np.float32)
-        rgba[:,:3] = rgb
+    kinds = ["color", "stuff", "slope"] + (["glow"] if pixels[:, 9].max() > 0 else [])
+    for i, kind in enumerate(kinds):
+        img = bpy.data.images.new(name + "-" + kind, width, width, alpha=False)
+        rgb = output[:, 3 * i : 3 * i + 3]
+        img.colorspace_settings.name = "Non-Color"
+        if kind in ["color", "glow"]:
+            img.colorspace_settings.name = "sRGB"
+            rgb = np.where(rgb <= 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
+        rgba = np.ones((len(pixels), 4), np.float32)
+        rgba[:, :3] = rgb
         img.pixels.foreach_set(rgba.ravel())
         img.update()
         images[kind] = img
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
-    return art._final(mat,mat.node_tree.nodes.new('ShaderNodeTexImage'),images)
+    return art._final(mat, mat.node_tree.nodes.new("ShaderNodeTexImage"), images)
 
 
 def export(budget):
     bpy.context.preferences.edit.use_global_undo = False
-    art.BONES[:] = [(name,parent,tuple(np.array(at)*.001)) for name,parent,at in
-                    json.loads(bpy.context.scene['skeleton'])]
-    source = sorted(art._all(),key=lambda o:o.name)
-    importance = dict(fang=3.3,iris=3,socket=2,talon=1.65,horn=1.25,lip=1.45)
+    art.BONES[:] = [
+        (name, parent, tuple(np.array(at) * 0.001)) for name, parent, at in json.loads(bpy.context.scene["skeleton"])
+    ]
+    source = sorted(art._all(), key=lambda o: o.name)
+    importance = dict(fang=3.3, iris=3, socket=2, talon=1.65, horn=1.25, lip=1.45)
     costs = []
     for part in source:
         part.data.transform(art.ACROSS.inverted())
         part.data.update()
         part.hide_set(True)
-        size = read(part.data.polygons,'area',1).sum()
-        costs.append(size**.84*importance.get(part.data.materials[0].name,1))
-    fixed = min(80,budget//(len(source)*3))
-    allocation = fixed+(budget-fixed*len(source))*np.array(costs)/sum(costs)
-    low = [o for part,count in zip(source,allocation) for o in simplify(part,int(count))]
-    log(len(low),'receivers',art._count(low),'triangles')
+        size = read(part.data.polygons, "area", 1).sum()
+        costs.append(size**0.84 * importance.get(part.data.materials[0].name, 1))
+    # Even a very low importer ceiling still needs closed bake receivers.
+    budget = max(budget, 80 * len(source))
+    fixed = 80
+    allocation = fixed + (budget - fixed * len(source)) * np.array(costs) / sum(costs)
+    low = [o for part, count in zip(source, allocation) for o in simplify(part, int(count))]
+    log(len(low), "receivers", art._count(low), "triangles")
     import check
+
     art.OUT = str(output)
-    check.loose('nipper',low,[],budget,0)
-    body = np.vstack([buffers(o)[0] for o in low if o['skin']!='tail'])
-    print('Without tail',np.ptp(body[:,2]),'m, ridge',max(buffers(o)[0][:,1].max()
-        for o in low if o['skin']=='ridge'),'m, heights',body[:,1].min(),body[:,1].max())
+    check.loose("nipper", low, [], budget, 0)
+    body = np.vstack([buffers(o)[0] for o in low if o["skin"] != "tail"])
+    print(
+        "Without tail",
+        np.ptp(body[:, 2]),
+        "m, ridge",
+        max(buffers(o)[0][:, 1].max() for o in low if o["skin"] == "ridge"),
+        "m, heights",
+        body[:, 1].min(),
+        body[:, 1].max(),
+    )
     tree = sky_tree(low)
-    occlusion = {o:openness(o.data,tree,.076) for o in low}
-    log('Occlusion')
-    for key in sorted({o['skin'] for o in low}):
-        subset = [o for o in low if o['skin']==key]
-        layout(subset,occlusion)
-        log(key,"layout",density(subset,occlusion),"on exposed faces")
-        pixels = np.zeros((width*width,12),np.float32)
+    occlusion = {o: openness(o.data, tree, 0.076) for o in low}
+    log("Occlusion")
+    for key in sorted({o["skin"] for o in low}):
+        subset = [o for o in low if o["skin"] == key]
+        layout(subset, occlusion)
+        log(key, "layout", density(subset, occlusion), "on exposed faces")
+        pixels = np.zeros((width * width, 12), np.float32)
         for o in subset:
-            transfer(o,bpy.data.objects[o['high']],occlusion[o],pixels)
-        log(key,"projected")
-        mat = maps(key,pixels)
+            transfer(o, bpy.data.objects[o["high"]], occlusion[o], pixels)
+        log(key, "projected")
+        mat = maps(key, pixels)
         for o in subset:
-            art._dress(o,mat)
-        log(key,round((pixels[:,3]>0).mean(),3),'covered')
-    for _,_,_,tree in sources.values():
+            art._dress(o, mat)
+        log(key, round((pixels[:, 3] > 0).mean(), 3), "covered")
+    for _, _, _, tree in sources.values():
         lib.discard(tree)
     sources.clear()
     for part in source:
-        bpy.data.objects.remove(part,do_unlink=True)
+        bpy.data.objects.remove(part, do_unlink=True)
     model = art.join(low)
-    model.name = 'nipper'
+    model.name = "nipper"
     if model.data.validate(verbose=True):
-        raise RuntimeError('The reduced geometry is invalid. Inspect the Blender validation report before exporting.')
+        raise RuntimeError("The reduced geometry is invalid. Inspect the Blender validation report before exporting.")
     model.data.transform(art.ACROSS)
-    armature = art._rig('nipper',model)
-    art._select([model,armature],model)
-    log('Writing',art._count([model]),'triangles,',len(art.BONES),'bones')
-    bpy.ops.export_scene.gltf(filepath=str(output.resolve()/'nipper.glb'),export_format='GLB',
-        use_selection=True,export_apply=False,export_yup=True,export_image_format='AUTO',
-        export_tangents=False,export_extras=True)
-    log('Ready for import')
+    armature = art._rig("nipper", model)
+    art._select([model, armature], model)
+    log("Writing", art._count([model]), "triangles,", len(art.BONES), "bones")
+    bpy.ops.export_scene.gltf(
+        filepath=str(output.resolve() / "nipper.glb"),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=False,
+        export_yup=True,
+        export_image_format="AUTO",
+        export_tangents=False,
+        export_extras=True,
+    )
+    log("Ready for import")
 
 
 export(int(sys.argv[-1]))

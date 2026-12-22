@@ -32,3 +32,7 @@ Omit `sculpt` to reduce and rebake directly from `~/.local/share/claimfall-model
 
    14,790,118 sculpt triangles, 370,482 in the engine. A Blender validation warning during glTF export corresponded to a drop of 1,176 faces between reduction and glTF. The next export removes coincident triangles immediately after simplification and validates before the UV pass. The 31 surface maps plus glow cost 62.1 MB for the pack including all mesh levels. Import took 33.4 s and eight shots 120 s. The processor was shared throughout, and time varied considerably.
 
+4. Rechecked the seven full-size views, running pose and 40 m silhouette against the private side and family references. The hooks now separated in the run, but the far forefoot went below the ground. The lifting joint had a round exposed bulge and the forehead plate showed as a small dark triangle on the nose. Rebalanced the elbow, wrist and pastern turns, narrowed the lift muscle and extended two overlapping scapular guards over its attachment. Buried the plate root behind a fuller nasal bridge. Also varied the lip folds and tissue colour to break up the regular furrows on the upper jaw.
+
+   The mesh counted 388,427 triangles both before export and after import. The Blender mesh warning was gone. The fourth pack used 38 surface maps plus glow. At 74.0 MB it took 30.7 s to import and 559 s to photograph in nine CPU views. The 40 m crop shows the two hooks, a crest of points and the tail. The small teeth and individual tips of the side fangs disappear.
+
