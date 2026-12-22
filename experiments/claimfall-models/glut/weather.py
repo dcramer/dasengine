@@ -24,9 +24,9 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
         fibre = (0.5 + 0.5 * cos(91 * flute + sin(11 * a) + 0.43 * flake)) ** 5
         layer = bell((sin(0.015 * path + 0.2 * sin(0.01 * path)) + 0.3) * 4.4)
         worn = ramp(t, 0.34, 0.85) * ramp(v, -0.4, 0.64)
-        relief += 9 * groove + 3 * fibre - 13 * channel + 4 * layer - (3 + 11 * worn) * chip
+        relief += 2.8 * groove + 0.78 * fibre - 13 * channel + 4 * layer - (3 + 11 * worn) * chip
         rgb = mix(
-            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.16 * groove + 0.27 * fibre + 0.32 * layer + 0.63 * chip
+            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.04 * groove + 0.09 * fibre + 0.32 * layer + 0.63 * chip
         )
         rgb = mix(rgb, (0.92, 0.723, 0.436), 0.73 * edge + 0.25 * worn)
         rough += 0.06 * layer - 0.107 * worn + 0.142 * chip
@@ -73,6 +73,19 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
             sheath = ramp(t + 0.091 * stain + 0.023 * flake, 0.61, 0.26) * ramp(v, 0.69, -0.36)
             rgb = mix(rgb, (0.118, 0.036, 0.014), 0.89 * sheath)
             rgb = mix(rgb, (0.71, 0.535, 0.336), 0.33 * ramp(t, 0.22, 0.56) * ramp(v, -0.57, 0.26))
+            # Short transverse breaks start at different depths and fork as
+            # they run away from the cutting face. Leave the tip clean.
+            pigment = mix((0.51, 0.39, 0.23), (0.85, 0.716, 0.474), 0.7 * stain + 0.26 * split)
+            rgb = mix(rgb, pigment, 0.49 * ramp(t, 0.21, 0.5))
+            root = ramp(t + 0.18 * stain + 0.04 * flake, 0.60, 0.28)
+            rgb = mix(rgb, (0.096, 0.031, 0.013), 0.74 * root)
+            d = (t + 0.031 * sin(a * 2) + 0.014 * sin(5 * a + 6 * t)) * length + 61 * stain + 19 * flake + 6 * split
+            sweep = sin(0.010 * d + 0.34 * sin(0.014 * d) + side)
+            cracks = ramp(flake + 0.47 * stain, 0.54, 0.93) * (
+                bell(sweep * 15) + 0.66 * bell((sweep - 0.15 * stain) * 28)
+            )
+            rgb = mix(rgb, (0.038, 0.013, 0.005), 0.81 * cracks)
+            relief -= 3.2 * cracks
     else:
         ridge = (0.5 + 0.5 * sin(0.071 * path + 0.84 * sin(0.027 * path))) ** 6
         crest = (0.5 + 0.5 * sin(0.019 * path)) ** 3
@@ -87,7 +100,10 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
         relief += 21 * rib + (6 * ridge + 11 * crest) * lift - 20 * breakage - 13 * seam
         rgb = mix(rgb, (0.292, 0.114, 0.039), 0.19 * ridge * lift + 0.28 * rib + 0.45 * breakage)
         rgb = mix(rgb, (0.012, 0.006, 0.009), 0.9 * seam + 0.22 * crest * lift)
-        rough += 0.054 + 0.052 * crest + 0.097 * breakage - 0.062 * ridge
+        rim = ramp(t, 0.68, 0.94) * ramp(rib + 0.5 * crest, 0.26, 0.85)
+        dust = ramp(stain + 0.29 * flake, 0.28, 1.01) * ramp(p[:, 1], 1530, 5041)
+        rgb = mix(rgb, (0.211, 0.127, 0.074), dust * 0.19)
+        rough = 0.45 + 0.076 * stain + 0.029 * flake + 0.047 * dust - 0.186 * rim - 0.169 * seam - 0.084 * breakage
     # A thick irregular apron of drying clay breaks into plates across
     # the foot. A few flakes remain high on the outside of the fetlock.
     if p[:, 1].min() < 1550 and not part.name.startswith("tusk"):

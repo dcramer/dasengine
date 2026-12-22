@@ -108,6 +108,7 @@ def solve(joints, hip, ankle):
 
 def pose(action, f, tree):
     # World-space skin matrices measured from the bind pose.
+    charge = action == "charge"
     walking = action == "walk"
     beat = f * 2 * pi
     breath = sin(beat)
@@ -122,6 +123,8 @@ def pose(action, f, tree):
         wind = ease(0, 0.32) - ease(0.32, 0.61)
         cut = ease(0.32, 0.64) - ease(0.66, 1)
     root = Vector((0, 0, -stride * f if walking else 0))
+    if charge:
+        root.z = -6.8 * f
     slide = Vector(
         (
             0.106 * sin(beat + 0.46) * moving,
@@ -149,6 +152,19 @@ def pose(action, f, tree):
             0.037 * sin(2 * beat + side) + 0.19 * wind - 0.16 * cut, side * (-0.16 * wind + 0.095 * cut)
         )
         turns["tine" + k] = tilt(0, -side * (0.042 * breath + 0.14 * cut))
+    if charge:
+        slide = Vector((0.115 * sin(beat), -0.148 - 0.081 * cos(beat * 2 - 1.41), 0.059 * sin(beat * 2)))
+        turns.update(
+            trunk=tilt(0.055 * sin(beat), 0.042 * cos(beat), -0.069 * sin(beat - 0.55)),
+            shoulders=tilt(0.024 * sin(beat + 0.4), -0.03 * cos(beat)),
+            neck=tilt(-0.045 + 0.041 * cos(beat)),
+            rump=tilt(-0.03 * sin(beat), -0.052 * cos(beat)),
+        )
+        for side, k in sides:
+            lag = sin(beat - 1.19 + 0.21 * side)
+            turns["saddle" + k] = tilt(0.064 - 0.046 * lag, -0.058 * side)
+            turns["great" + k] = tilt(0.052 + 0.044 * sin(beat - 1.85), side * 0.065 * lag)
+            turns["small" + k] = tilt(0.082 * lag, side * 0.084 * sin(beat - 1.6))
     world = {"base": T(root)}
     for name, parent, at in tree[1:]:
         if name.startswith("thigh."):
@@ -158,6 +174,12 @@ def pose(action, f, tree):
             ankle = Vector(joints[2]) + root
             if walking:
                 ankle += planted((f + offset[key]) % 1)
+            if charge:
+                # Seven frames planted, diagonal pairs slightly staggered.
+                phase = (f * 24 + {"fore.r": 0, "fore.l": 12, "hind.l": 1, "hind.r": 13}[key]) % 24
+                swing = max(0, (phase - 7) / 17)
+                ankle.z += 6.8 * ((phase - 3.5) / 24 - swing * swing * (3 - 2 * swing))
+                ankle.y += 0.69 * sin(pi * swing) ** 2
             world[name], world["shin." + key], world["foot." + key] = solve(joints, hip, ankle)
         elif name not in world:
             c = Vector(at)
@@ -165,14 +187,14 @@ def pose(action, f, tree):
     return world
 
 
-def animate(rig):
+def animate(rig, tree=None, clips=None, sample=pose):
     scene = bpy.context.scene
     scene.render.fps = 30
-    tree = skeleton()
+    tree = tree or skeleton()
     bind = {b.name: b.matrix_local.copy() for b in rig.data.bones}
-    for action, n in [("stand", 96), ("walk", 72), ("sweep", 54)]:
+    for action, n in clips or [("stand", 96), ("walk", 72), ("sweep", 54), ("charge", 24)]:
         for i in range(n + 1):
-            world = pose(action, i / n, tree)
+            world = sample(action, i / n, tree)
             for name, parent, _ in tree:
                 turn = world[name]
                 if parent:
