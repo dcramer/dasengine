@@ -62,7 +62,10 @@ def sample(src, n, m):
     uv = np.stack([u[i.ravel()[:, None] + corners[:, 0]], v[j.ravel()[:, None] + corners[:, 1]]], -1)
     obj = mesh("low " + src.name, points * 1000, faces, key, 0 if loop else n)
     data = obj.data
-    data.normals_split_custom_set_from_vertices(normal.tolist())
+    if src.name.startswith("table"):
+        data.shade_flat()
+    else:
+        data.normals_split_custom_set_from_vertices(normal.tolist())
     if not loop:
         ends = np.array([l.vertex_index for l in list(data.loops)[faces.size :]])
         angle = 2 * pi * (ends % n) / n
@@ -88,7 +91,12 @@ def convert(budget):
     src = list(bpy.context.scene.objects)
 
     def sizes(factor):
-        return [(max(8, round(o["grid"][2] * factor / 4) * 4), max(5, round(o["grid"][3] * factor))) for o in src]
+        return [
+            (8, 4)
+            if o.name.startswith("table")
+            else (max(8, round(o["grid"][2] * factor / 4) * 4), max(5, round(o["grid"][3] * factor)))
+            for o in src
+        ]
 
     lo, hi = 0, 2
     for _ in range(20):

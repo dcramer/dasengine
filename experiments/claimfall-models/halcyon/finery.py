@@ -276,14 +276,16 @@ def flame(blade, pos, d):
             front=X,
             res=(12, 36),
         )
-        for j in range(4):
-            lead = j * 42
+        for j, (lead, length) in enumerate(
+            [(5, 129), (50, 80), (157, 127), (232, 46), (287, 87), (405, 55), (59, 54)]
+        ):
             pts = []
-            for t in range(9):
-                off = (30 + sin(t * 0.67 + j) * 9 + sin(t * pi / 8) * 34) * (1 - j * 0.048)
-                p = pos + (t * (35 + 5 * j) + lead) * d + k * normal * off + up * (sin(j * 5 + t * 0.75) * 11)
-                pts.append((*p, 0.16 + (1.45 if j < 2 else 0.68) * sin(pi * t / 8) ** 1.3))
-            line("corona", blade, "blade" if j == 1 else "rim", pts, 3, X, res=(8, 36))
+            for t in np.linspace(0, 1, 9):
+                l = lead + t * length
+                off = 41 + min(1, l / 80) * 9 - 0.046 * l + sin(6 * t + j) * 5 + sin(pi * t) * (13 + 6 * cos(j))
+                p = pos + l * d + k * normal * off + up * (sin(j * 5 + t * 6) * 10)
+                pts.append((*p, 0.12 + (0.79 if j % 2 else 0.56) * sin(pi * t) ** 1.3))
+            line("corona", blade, "blade" if j % 3 == 1 else "rim", pts, 1, X, res=(8, 15))
 
 
 def fingers(hand, wrist, suffix):
@@ -301,16 +303,38 @@ def fingers(hand, wrist, suffix):
                 (-59, 6, 15),
                 (-14, 8, 23),
                 (9, 10, 24),
-                (44, 7, 16),
-                (65, -4, 23),
-                (75, -32, 15),
-                (78, -59, 19),
-                (67, -74, 17),
+                (31, 8, 15),
+                (49, 8, 14),
+                (66, 0, 21),
+                (74, -32, 12),
+                (80, -59, 18),
+                (69, -76, 15),
                 (45, -84, 13),
                 (34, -78, 1),
             ]
         ]
         line("finger", b, "skin", path, 22, front=out, res=(32, 44))
+        # Bony second joint and the long nail bed turning over the fingertip.
+        lens("joint head", tip, "skin", p + along * 68 + X * 2, (19, 20, 22), along, X, (20, 12))
+        sweep(
+            "nail bed",
+            tip,
+            "nail",
+            [
+                (*(p + along * t - X * x), w, h)
+                for t, x, w, h in [
+                    (87, 33, 1, 1),
+                    (92, 51, 10, 4),
+                    (96, 65, 14, 5),
+                    (89, 81, 11, 5),
+                    (73, 94, 3, 2),
+                ]
+            ],
+            along,
+            axis=-X,
+            lip=1.8,
+            res=(22, 16),
+        )
         sweep(
             "claw",
             tip,
@@ -322,7 +346,7 @@ def fingers(hand, wrist, suffix):
                     (62, 96, 14, 6),
                     (43, 97, 12, 6),
                     (25, 93, 8, 5),
-                    (16, 83, 1, 1),
+                    (11, 79, 1, 1),
                 ]
             ],
             -X,
@@ -547,7 +571,7 @@ def relief(glass):
 
 def palm_detail(hand, b, tip, p, along, out):
     # The radial pads broaden over the knuckles, with three transverse skin creases.
-    lens("knuckle", b, "skin", p + 12 * X, (25, 32, 28), along, X, (20, 14))
+    lens("knuckle", b, "skin", p + 12 * X, (24, 26, 30), along, X, (20, 14))
     # A narrow finger ring follows the proximal phalanx.
     if b.startswith("finger1"):
         circlet("ring", b, "flute", p + along * 32 + 8 * X, along, 23, 4, out)
@@ -557,7 +581,11 @@ def palm_detail(hand, b, tip, p, along, out):
         for gap in (-2, 2):
             coords = []
             for a in np.linspace(-1.33, 1.33, 8):
-                q = origin + along * (gap + 2.4 * cos(2 * a)) + 23 * (cos(a) * X + sin(a) * out)
+                q = (
+                    origin
+                    + along * (gap + 2.4 * cos(2 * a))
+                    + (17 if level == 28 else 15) * (cos(a) * X + sin(a) * out)
+                )
                 coords.append((*q, 1.6 * cos(a)))
             line("flexure", b, "skin", coords, 2, front=along, res=(8, 13))
     for i in (-1, 1):

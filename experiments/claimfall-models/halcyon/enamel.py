@@ -64,12 +64,21 @@ def paint(key):
             cuts += field * (0.79 * bell((x - arc) / 0.0036) + 0.51 * bell((x - arc + 0.014) / 0.0024))
             cuts += 0.47 * bell((x - 0.007) / 0.002) * bell((v - 0.42) / 0.19)
             stripe += 0.72 * ribbon
+        if key != "mirror":
+            # Broad scooped channel with a narrower bright burnished bank.
+            flute = x - (0.161 + 0.08 * sin(2 * pi * v - 1.35))
+            cuts += field * (1.33 * bell(flute / 0.011) + 0.93 * bell((flute - 0.031) / 0.005))
+            bank = field * bell((flute - 0.016) / 0.008)
+            stripe += bank
+            h += 3.5 * bank
         dark = ramp(x, 0.43, 0.67) * 0.55
         brushed = sin(1291 * u + 16 * wash + 4 * sin(v * 17)) * 0.013
         color *= (1 - dark + 0.105 * wash + 0.047 * speck + 0.026 * grain + brushed)[..., None]
         mix(stripe * 0.86, [0.91, 0.758, 0.439])
-        mix(cuts, [0.19, 0.105, 0.047])
+        mix(1.48 * cuts, [0.098, 0.064, 0.033])
         mix(0.73 * bell((edge - 0.011) / 0.006), [1, 0.891, 0.59])
+        if key != "mirror":
+            mix(bank, [1, 0.911, 0.63])
         rough += 0.07 * wash + 0.053 * speck + 0.025 * grain + cuts * 0.34 - stripe * 0.091
         h += stripe * 1.4 - cuts * 1.7 + 0.12 * speck + 0.02 * grain + 0.16 * petal
         sheltered = ramp(cuts + 0.23 * speck, 0.08, 0.75)
@@ -154,22 +163,11 @@ def paint(key):
         if key in ("side", "stone"):
             line = bell((x - 0.309 - 0.044 * sin(v * 7)) / 0.004)
             if key == "side":
-                # Three planes following the bent keel with two inset
-                # grooves. Tint only the stone, even at the shaded rim.
-                q = sin(2 * pi * (u - 0.5)) - 0.27 * sin(2 * pi * v - 0.65)
-                track = abs(q) - 0.43
-                rim = 1 - (1 - ramp(x, 0.29, 0.495)) * ramp(v, 0, 0.11) * ramp(v, 1, 0.89)
-                facets = 0.79 + 0.2 * ramp(track, 0.034, -0.006) + 0.098 * ramp(q, -0.02, 0.08)
-                facets += 0.06 * bell((track - 0.047) / 0.017)
-                cut = bell(track / 0.021) + 0.66 * bell((track - 0.054) / 0.009)
-                cut += 0.58 * bell((track + 0.093 + 0.026 * sin(43 * v)) / 0.009)
-                cut += 0.67 * bell((track + 0.093 - 0.026 * sin(43 * v)) / 0.009)
-                etch = bell((q - 0.082) / 0.012) * bell((v - 0.51) / 0.28)
-                ao = np.clip(1 - 0.59 * rim - 0.28 * cut, 0.17, 1)
-                color *= (facets * (1 - 0.55 * rim - 0.44 * cut - 0.24 * etch))[..., None]
-                rough = 0.24 + 0.26 * rim + 0.14 * cut + 0.14 * ramp(track, -0.01, 0.03)
-                h += 3.2 * bell((track - 0.063) / 0.056) - 2.22 * cut - 1.68 * etch
-                line = bell((x - 0.359) / 0.007)
+                rim = 1 - (1 - ramp(x, 0.275, 0.479)) * ramp(v, 0, 0.09) * ramp(v, 1, 0.91)
+                ao = 1 - 0.57 * rim
+                color *= (1 - 0.38 * rim)[..., None]
+                rough = 0.23 + 0.29 * rim
+                line = bell((x - 0.328) / 0.006)
             h += 0.74 * line
             color *= (1 - 0.27 * line)[..., None]
     dy, dx = np.gradient(h)

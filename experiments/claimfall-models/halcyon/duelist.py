@@ -320,59 +320,6 @@ def shoulder(s):
         )
 
 
-def field(o, start, end, span, name):
-    # The panel and its seating follow the same turns, even over a double curvature.
-    for mat, scale in [("frame", 1), ("onyx", 0.956), ("side", 0.89)]:
-        if grey and mat != "side":
-            continue
-        n, m = (76, 42) if mat == "side" else (56, 34)
-        count = 24 if grey else n * 4
-        t = np.linspace(0, 1, 17 if grey else m * 4 + 1)[:, None]
-        a = np.arange(-count // 2, count // 2)[None, :] * (2 * pi / count)
-        w = np.maximum(0.012, sin(pi * t)) ** 0.56 * (1.16 - 0.34 * t)
-        u = span * w * sin(a) * scale
-        v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
-        # Bilinear interpolation of the host, raised along the local normal.
-        data = o.data
-        rows, cols, *_ = o["grid"]
-
-        def read(key):
-            p = np.empty(len(data.vertices) * 3, "f")
-            data.vertices.foreach_get(key, p)
-            p = p.reshape(rows, cols, 3) * [o["sign"], 1, 1]
-            i, j = v * (rows - 1), cols * (0.5 + u / (2 * pi))
-            r, c = i.astype(int), j.astype(int)
-
-            def at(k):
-                return p[k, c] * (1 - j % 1)[..., None] + p[k, c + 1] * (j % 1)[..., None]
-
-            return at(r) * (1 - i % 1)[..., None] + at(r + 1) * (i % 1)[..., None]
-
-        # The lip crests 15 mm above the recessed enamel. An ebony
-        # backing is visible along the bevel, where the stone falls away.
-        front = ramp(cos(a), 0, 0.16)
-        if mat == "frame":
-            d = (
-                3
-                + 5 * w * cos(a)
-                + front
-                * (
-                    20 * bell((abs(sin(a)) - 0.95) / 0.085) * w
-                    + 16 * bell((t - 0.043) / 0.041)
-                    + 12 * bell((t - 0.944) / 0.04)
-                )
-            )
-        elif mat == "onyx":
-            d = 6 + 5 * w * cos(a) + 7 * w * front * bell((abs(sin(a)) - 0.94) / 0.092)
-        else:
-            x = sin(a) - 0.27 * sin(2 * pi * t - 0.65)
-            plane = np.maximum(0, 0.93 - abs(x))
-            recess = bell((abs(x) - 0.43) / 0.048)
-            d = 10 + 4 * w * cos(a) + front * w * (14 * plane - 4 * recess + 4 * ramp(x, 0.46, 0.53))
-        pts = read("co") * 1000 + read("normal") * d[..., None]
-        grid(name, o["bone"], mat, pts, n, m)
-
-
 def arm(s):
     suffix = ".r" if s > 0 else ".l"
     shoulder = V([353, 1720, 0])

@@ -225,3 +225,116 @@ def circlet(name, b, key, loc, axis, radius, r, front=F):
     y = np.cross(z, x)
     p = [(*np.round(V(loc) + radius * (cos(q) * x + sin(q) * y), 4), r, r) for q in np.linspace(0, 2 * pi, 17)]
     sweep(name, b, key, p, z, res=(10, 32), loop=True)
+
+
+def field(o, start, end, span, name, k=1):
+    # The panel and its seating follow the same turns, even over a double curvature.
+    for mat, scale in [("frame", 1), ("onyx", 0.956), ("side", 0.89)]:
+        if grey and mat != "side":
+            continue
+        n, m = (76, 42) if mat == "side" else (56, 34)
+        count = 24 if grey else n * 4
+        t = np.linspace(0, 1, 17 if grey else m * 4 + 1)[:, None]
+        a = np.arange(-count // 2, count // 2)[None, :] * (2 * pi / count)
+        w = np.maximum(0.012, sin(pi * t)) ** 0.56 * (1.16 - 0.34 * t)
+        u = span * w * sin(a) * scale
+        v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
+        # Bilinear interpolation of the host, raised along the local normal.
+        data = o.data
+        rows, cols, *_ = o["grid"]
+
+        def read(key):
+            p = np.empty(len(data.vertices) * 3, "f")
+            data.vertices.foreach_get(key, p)
+            p = p.reshape(rows, cols, 3) * [o["sign"], 1, 1]
+            i, j = v * (rows - 1), cols * (0.5 + u / (2 * pi))
+            r, c = i.astype(int), j.astype(int)
+
+            def at(k):
+                return p[k, c] * (1 - j % 1)[..., None] + p[k, c + 1] * (j % 1)[..., None]
+
+            return at(r) * (1 - i % 1)[..., None] + at(r + 1) * (i % 1)[..., None]
+
+        # The lip crests 15 mm above the recessed enamel. An ebony
+        # backing is visible along the bevel, where the stone falls away.
+        front = ramp(cos(a), 0, 0.16)
+        if mat == "frame":
+            d = (
+                3
+                + 5 * w * cos(a)
+                + front
+                * (
+                    20 * bell((abs(sin(a)) - 0.95) / 0.085) * w
+                    + 16 * bell((t - 0.043) / 0.041)
+                    + 12 * bell((t - 0.944) / 0.04)
+                )
+            )
+        elif mat == "onyx":
+            d = 6 + 5 * w * cos(a) + 7 * w * front * bell((abs(sin(a)) - 0.94) / 0.092)
+        else:
+            # A stepped edge, two pitched faces and a dropped outer facet.
+            x = sin(a) - 0.31 * sin(2 * pi * t - 0.65)
+            ridge = np.maximum(0, 1 - abs(x) * 1.15)
+            bevel = ramp(abs(sin(a)), 0.792, 0.875)
+            d = 7 + w * (
+                5 * cos(a)
+                + front * (9 + 24 * ridge - 11 * bevel - 7 * ramp(x, 0.34, 0.41) + 6 * ramp(x, 0.41, 0.68))
+            )
+        pts = read("co") * 1000 + read("normal") * (k * d)[..., None]
+        panel = grid(name, o["bone"], mat, pts, n, m)
+    if grey:
+        return
+    # Chase along the enamel itself. A black return under the bright edge
+    # makes the physical height legible even with light flat on the panel.
+    path = [
+        (0.21, -1.39, 7),
+        (0.217, -0.82, 10),
+        (0.245, -0.37, 12),
+        (0.327, 0.17, 12),
+        (0.43, 0.285, 9),
+        (0.59, 0.04, 7),
+        (0.72, -0.21, 5),
+        (0.84, -0.27, 2.8),
+        (0.93, -0.16, 0.2),
+    ]
+    for mat, scale, height in [("onyx", 1.38, 0), ("frame", 1, 6)]:
+        chase(
+            panel, mat, [(t, a, w * k * scale) for t, a, w in path], offset=height * k, res=(16, 44), name="volute"
+        )
+    chase(
+        panel,
+        "flute",
+        [
+            (0.32, 0.75, 0.2),
+            (0.457, 0.62, 3 * k),
+            (0.60, 0.36, 2.4 * k),
+            (0.72, 0.094, 1.8 * k),
+            (0.82, -0.09, 0.25),
+        ],
+        res=(10, 32),
+    )
+    # A lozenge set across the elbow of the S, with an octagonal crown.
+    t, a = 0.39, 0.24
+    loc = trace(panel, t, a, 9 * k)
+    face = unit(trace(panel, t, a, 10 * k) - loc)
+    axis = unit(trace(panel, t + 0.01, a) - trace(panel, t - 0.01, a))
+    jewel("collet", o["bone"], loc, axis, face, 48 * k, 76 * k, "flute")
+    cut_stone(o["bone"], loc + face * 23 * k, axis, face, 34 * k, 46 * k)
+
+
+def cut_stone(b, loc, axis, face, w, h):
+    # Straight girdle sides, pitched crown and a flat table. Preserve
+    # the cutter's edges through reduction instead of averaging normals.
+    cross = unit(np.cross(face, axis))
+    up = unit(np.cross(cross, face))
+    n = 8
+    a = np.arange(n) * 2 * pi / n
+    ring = (w * sin(a))[:, None] * cross + (h * cos(a))[:, None] * up
+    pts = np.array(
+        [
+            loc + face * w * z + ring * r
+            for z, r in [(-0.46, 0.15), (-0.03, 1), (0.06, 1), (0.47, 0.61), (0.47, 0.02)]
+        ]
+    )
+    # Winding of the longitudinal and angular tangents must point out.
+    grid("table", b, "crystal", pts[:, ::-1], 8, 4)
