@@ -10,7 +10,7 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 
 | Test | Pass mark | If it fails |
 |---|---|---|
-| **A battle outdoors.** 250 bodies on open land with hills, 48 of them connected players, 20 machines, everybody shooting | Slowest 1 in 100 steps under 8 ms. 60 pictures a second on the RTX 3080 Ti, and a written number for the AMD card in this machine | 40 bodies in each army, not 67. The 48 players stay |
+| **A battle outdoors.** 250 bodies on open land with hills, 48 of them connected players, 20 machines, everybody shooting. **Drawn with the finished roughneck, nipper and anvil at their full detail,** since quality comes first and this shows what the engine has to learn | Slowest 1 in 100 steps under 8 ms. 60 pictures a second on the RTX 3080 Ti, and a written number for the AMD card in this machine | Too slow to draw: engine first (B2, A6 in [gaps](../../docs/gaps.md)), then lighter models from the masters. Too slow on the server: 40 bodies in each army, not 67. The 48 players stay |
 | **An order to 75 bodies,** three sizes, with walls that come and go | All walk within half a second. 2 ms at most | Squads walk as one body with places in it |
 | **A tank in a fight.** Driver and gunner, 100 ms of delay, armour by side | 99 of 100 shots hit what the shooter saw. No jump when it scrapes a wall | Machines are guessed only while nobody is near |
 | **Mulch** that spreads over hills and that rules can ask about | 40 bulbs, under 0.2 ms, looks grown and not painted | Rings around bulbs, without shape |

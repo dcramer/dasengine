@@ -67,7 +67,14 @@ And about 60 for the first map: cliffs, rocks, ore, vents, wrecks, signs. **225 
 
 ## Budgets
 
-These are for the finest level, seen from close by. The engine makes the coarser ones itself and shows the one that is off by less than a pixel, so 250 bodies do not cost 250 times this.
+**Quality first. The owner's word, 2026-12-21:** get really high quality in triangles, then reduce as needed, or improve the engine as needed. So these numbers are where a model starts, **not a ceiling**. In this order:
+
+1. **Make it as good as the bar asks,** whatever that takes. Keep the full sculpt as the master, outside of git, in `~/.local/share/claimfall-models/`.
+2. **Measure it in the game,** in a battle, on a card of the middle. No reducing on a guess.
+3. **Improve the engine** where the measurement says it is slow: see the gaps below.
+4. **Only then make a lighter version** from the master, by a script that takes the number of triangles. Nothing is modelled again.
+
+The numbers are for the finest level, seen from close by. The engine makes the coarser ones itself and shows the one that is off by less than a pixel, so 250 bodies do not cost 250 times this.
 
 | | Triangles | Skins of 1024 by 1024 | Pixels on a metre |
 |---|---|---|---|
@@ -81,7 +88,7 @@ These are for the finest level, seen from close by. The engine makes the coarser
 
 **The sculpt that a model is baked from** has at least 5 million triangles for a body and 10 million for a vehicle. The tool and the packs set no limit of their own, `most=` has to be given.
 
-For comparison: the finest model in the samples so far is Lowlight's warden, with 64,000. These are first values. The contest and the battle of [step 0](PLAN.md) say what a card can carry. **If something has to give, it is the number of different things in view, then how far away the finest level is kept, and never the model itself.**
+For comparison: the finest model in the samples so far is Lowlight's warden, with 64,000. The battle of [step 0](PLAN.md) says what a card can carry. **If something has to give, it is first how far away the finest level is kept, then the number of different things in view, and the finest level itself last.**
 
 **What stands in the way,** in [gaps](../../docs/gaps.md):
 
@@ -89,7 +96,7 @@ For comparison: the finest model in the samples so far is Lowlight's warden, wit
 |---|---|
 | A6 | The card keeps 192 skins in full. Forty bodies near you would want about 200 |
 | B2 | A whole model changes its level at once. For a ship of 60 metres that is all or nothing |
-| B4 | A pack arrives whole. At an estimated 6 MB for each model this is 1.4 GB, so a match has to begin with coarse sizes |
+| B4 | A pack arrives whole. The contest's four shapes took 58 MB, about 15 MB each and with fewer triangles than now, so 225 models are more than 3 GB, and a match has to begin with coarse sizes |
 | E15 | None of that belongs into a public git repository |
 
 ## Free materials and models
