@@ -12,17 +12,17 @@ def face():
         p[...,2]+=f*(17*bell((x-49)/34)*bell((y-2058)/21)-26*bell(x/16)*bell((y-2031)/51)-13*bell((x-59)/31)*bell((y-2023)/25)-17*bell((y-2081-.16*x)/16))
     mask=sweep("mask",b,"bisque",[(0,1892,-98,8,10),(0,1917,-88,51,54),(0,1968,-62,83,75),(0,2020,-42,109,102),(0,2070,-31,117,103),(0,2130,-24,109,97),(0,2185,-21,62,54),(0,2200,-17,5,5)],axis=Y,detail=model,res=(108,76))
     for s,_ in pairs:
-        for key,r,z in [("cast",16,0),("stocking",13,5),("flame",3,17)]:
+        for key,r,z in [("cast",16,0),("stocking",13,5),("flame",2.736,15)]:
             chase(mask,key,[(.48,.124*s,.15),(.513,.32*s,r*.864),(.541,.547*s,r),(.555,.78*s,r*.63),(.606,.973*s,.13)],offset=z,res=(24,44))
         chase(mask,"reed",[(.55,.06*s,.12),(.597,.29*s,4),(.614,.627*s,2.5),(.669,1.34*s,.15)],offset=1)
         chase(mask,"wire",[(.036,.28*s,.51),(.265,s*.96,1.8),(.53,1.158*s,2.4),(.821,1.104*s,.31)],offset=.6)
         band("ear",b,"cast",(s*111,2030,3),45,7,7,axis=unit(X*s+.02*F),steps=43)
         stud(b,"shell",(s*120,2024,3),19,32,18)
-    for path in [[(.92,.63),(.783,.69),(.699,.438),(.606,.472),(.522,.538),(.421,.441),(.37,.599),(.231,.51),(.123,.907)],[(.421,.441),(.387,.212),(.323,.147),(.256,-.222)],[(.7,.433),(.721,.137),(.691,.051),(.738,-.315)]]:
-        chase(mask,"wire",[(t,a,1.93 if i else .7) for i,(t,a) in enumerate(path)],offset=.71,res=(12,38))
+    for path in [[(.92,.63),(.783,.69),(.699,.438),(.606,.472),(.522,.538),(.421,.441),(.37,.599),(.231,.51),(.031,.73)],[(.421,.441),(.387,.212),(.323,.147),(.256,-.222)],[(.7,.433),(.721,.137),(.691,.051),(.738,-.315)]]:
+        chase(mask,"wire",[(t,a,1.93 if i else .7) for i,(t,a) in enumerate(path)],offset=1.12,res=(14,60))
         for j in range(3):
-            a=.346+j*.133
-            chase(mask,"reed",[(.47+j*.008,s*a,1.2),(.448,s*(a+.036),1.72),(.398+j*.022,s*(a-.067),.12)],offset=.71)
+            a=.48+j*.117
+            chase(mask,"reed",[(.47+j*.008,s*a,.16),(.448,s*(a+.036),1.54),(.398+j*.022,s*(a-.067),.12)],offset=.29,res=(16,24))
     return mask
 
 def fan():
@@ -209,3 +209,66 @@ def make(edition):
     for s,tag in pairs:
         leg(s,tag)
         arm(s,tag)
+    if edition>=3:lace(mask,sound,cape)
+
+def lace(mask,o,cape):
+    for s,tag in pairs:
+        # Wet rim along the lower eyelid, diamond end to each repaired seam.
+        chase(mask,"reed",[(.442,.162*s,.19),(.481,.31*s,2),(.501,.52*s,1.625),(.543,.81*s,.29)],offset=1.9,res=(12,34))
+        for a,t in [(.46,.466),(.594,.489),(.72,.513)]:
+            p=trace(mask,t,s*a,2)
+            stud("head","wire",p,2.33,3.6,2.08)
+        # Sleeve caps: five curved openings between ribs, above layered scales.
+        b="sleeve"+tag
+        centre=V([s*222,1713,0])
+        for i in range(5):
+            a=i*.551-.762
+            axis=s*X*cos(a)+F*sin(a)
+            span=s*X*sin(a)-F*cos(a)
+            def at(u,r=128):return centre+axis*r*sin(u)+Y*r*cos(u)
+            for j in [-1,1]:
+                rod(b,"cast",[(*(at(t)+span*j*w),d) for t,w,d in [(.013,0,2),(.36,14,5),(.897,22,5),(1.32,19,4),(1.62,0,2)]],4,m=22)
+            leaf(b,"bisque",at(.93,124),at(1.65),span,17,5)
+            stud(b,"shell",at(.812),7,10,8)
+        # Carved calf seams and a laced glove.
+        for obj in objects.copy():
+            if obj["bone"]=="boot"+tag and obj.name.startswith("buskin"):
+                for v in (-1,1):
+                    chase(obj,"reed",[(.196,v*.68,1),(.343,v*.46,6),(.44,v*.24,3),(.564,v*.12,.3)],res=(12,28))
+                    chase(obj,"cord",[(.128,v*2.22,1),(.323,v*2.61,4.8),(.848,v*3.039,.8)])
+                for i in range(5):
+                    t=.33+i*.065
+                    stud("boot"+tag,"reed",trace(obj,t,pi,2),5,6,4)
+            if obj["bone"]=="wrist"+tag and obj.name.startswith("glove"):
+                for v in (-1,1):
+                    chase(obj,"cast",[(.11,v*.639,.11),(.292,v*.212,6),(.397,v*.105,4),(.714,v*.536,.41)])
+                    for i in range(3):
+                        t=.47+i*.066
+                        stud("wrist"+tag,"wire",trace(obj,t,v*.2,2),4)
+        # A turned counter, an engraved crescent, two smaller bolts.
+        cuff=V([236*s,74,-245*s])
+        for d in [-1,1]:
+            end=cuff+X*d*47
+            curl("slipper"+tag,"wire",end-F*31,X*d*9,Y*17,1.67)
+            for j in range(3):
+                stud("slipper"+tag,"reed",end+Y*(j*11-18)-F*27,3)
+        # Smaller scattered mends to the rib.
+        chase(o,"wire",[(.23,s*.68,.2),(.31,s*.82,1.12),(.379,s*.851,1.68),(.41,s*1.08,1.92),(.492,s*1.14,.12)])
+        chase(o,"cast",[(.08,pi+s*.05,2),(.31,pi+s*.65,5),(.60,pi+s*.32,9),(.834,pi+s*.68,1)])
+    # Split basque and the two cords on the back.
+    for j in range(12):
+        a=j*pi/6
+        right=cos(a)*X-sin(a)*F
+        v=sin(a)*X+cos(a)*F
+        p=Y*1363+v*114
+        q=Y*(1154+49*cos(a*2))+v*202
+        leaf("hips","cast" if j%2==0 else "satin",p,q,right,53,26)
+        stud("hips","wire",q+Y*42,6)
+    for y,r,w,key in [(1280,158,22,"cast"),(1307,154,6,"reed"),(1325,153,4,"wire")]:
+        band("girdle","hips",key,(0,y,0),r,w,w,axis=Y)
+    flower("hips",V([0,1289,-181]),"shell",55)
+    # Follow the reversed side of the bias-cut hem.
+    for j in range(10):
+        a=pi-.974+j*.216
+        chase(cape,"wire",[(.947,a-.096,1.45),(.882,a-.067,3),(.84-(j%3)*.04,a,.93),(.878,a+.049,2.27),(.946,a+.089,1.38)],offset=-2,res=(10,31))
+    for t in [.792,.819]:rim(cape,"reed",t,2.5,pi/2,pi*1.5,n=135)

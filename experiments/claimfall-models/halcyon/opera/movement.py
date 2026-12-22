@@ -42,16 +42,16 @@ def fencer(clip,i,n,p):
         reach=52*thrust-12*pull+39*bow if not j else -13*thrust+35*bow
         motion=(s*(26 if run else 11)*sin(a)-(32 if run else 7)) if travel else 0
         arm=trunk@pivot(shoulder,reach+motion+4*cos(a)-33*fall,"X")@pivot(shoulder,s*(21*fall+6*bow),"Z")
-        fore=arm@pivot(p["wrist"+tag],(18*thrust-31*bow+(-21 if run else 0)) if not j else -17*bow,"X")
+        fore=arm@pivot(p["wrist"+tag],(18*thrust-31*bow+(22 if run else 0)) if not j else -17*bow,"X")
         r["sleeve"+tag]=arm
         r["wrist"+tag]=fore
         hand=fore@pivot(p["hand"+tag],s*(14*thrust-11*pull+7*sin(a)),"Y")
-        if not j:hand=hand@pivot(p["hand"+tag],-19*thrust+47*bow+29*fall+7*sin(a),"X")
+        if not j:hand=hand@pivot(p["hand"+tag],-37*thrust+48*bow+23*fall+5*sin(a)+(75-28*sin(a) if run else 18 if travel else 0),"X")
         r["hand"+tag]=hand
         r["steel"+tag]=hand
     cloth=trunk
     for j,key in enumerate(["cape","train1","train2","train3"]):
-        pitch=-(9 if run else 3 if travel else 0)-1.7*sin(a-j*.83)-5*thrust
+        pitch=-(3.6 if run else 2 if travel else 0)-1.08*sin(a-j*.83)-2.5*thrust
         if not j:pitch+=-lean-6*bow
         cloth=cloth@pivot(p[key],pitch,"X")@pivot(p[key],2.8*cos(a-j*.84),"Z")
         r[key]=cloth
