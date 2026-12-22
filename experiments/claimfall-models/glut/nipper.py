@@ -4,7 +4,7 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import json
-from carve import *
+from carve import art, bpy, cos, master, np, sin, skin, swatch, sweep, spline
 
 sides = (-1,1)
 joints = [('stage','',(0,22.4,0)),('base','stage',(0,0,0)),('pelvis','base',(0,480,330)),
@@ -115,6 +115,12 @@ def flesh():
                      (299,130,-295+f+12*j,9,5),(305,86,-327+f,7,1)],
                     [(262,455,348+35*j,31,2),(289,400,288+37*j-.24*f,25,12),
                      (264,336,235+15*j-.54*f,18,7),(245,303,198-.66*f,14,1)]]
+        veins += [[(s*247,463,-253,3,1),(s*275,491,-301,4,3),(s*284,515,-248,3,2),
+                   (s*259,541,-211,2,1),(s*244,563,-199,1,0)],
+                  [(s*86,661,-159,3,2),(s*97,639,-106,4,4),(s*111,650,-42,3,2),
+                   (s*103,653,7,3,2),(s*79,638,59,1,0)],
+                  [(s*221,677,-284,3,1),(s*246,704,-258,4,3),(s*285,748,-221,2,1),
+                   (s*292,769,-183,1,0)]]
         veins += [[(s*270,309,-134+f*.5,3,1),(s*304,237,-192+f*.75,4,3),
                    (s*308,212,-205+f*.84,3,2),(s*301,166,-267+f*.96,2,1)],
                   [(s*88,363,43,3,2),(s*123,399,79,3,2),(s*156,475,80,2,1)]]
@@ -140,6 +146,15 @@ def armour():
             sweep('barb',[(w*.54,y+.35*h,z-.14*l,19,21),(w*.78,y+.49*h,z+.11*l,29,42),
                  (w*.91,y+.45*h,z+.38*l,23,39),(w*.96,y+.4*h,z+.58*l,11,23),
                  (w*.97,y+.45*h,z+.74*l,1,1)],'thorn',s,bone,group,'fin')
+    # Paired spinal flanges. Their shoulders cover the root of the next
+    # plate, with space for flexion over the exposed side of the trunk.
+    for s in sides:
+        for j,(z,y,w,h) in enumerate([(-246,657,111,61),(-75,681,117,69),
+                                      (82,636,94,51),(224,595,89,39)]):
+            sweep('flange',[(w*.48,y+5,z-117,9,15),(w*.68,y+h*.4,z-62,33,46),
+                (w,y+h*.3,z-3,42,54),(w*1.06,y+5,z+54,33,49),
+                (w*.91,y-6,z+93,16,29),(w*.76,y+4,z+136,1,2)],'thorn',s,
+                ['neck','thorax','thorax','pelvis'][j],'flange'+label(s),'fin')
     sweep('whip',[(0,494,455,74,69),(21,459,594,49,55),(71,344,742,32,29),
         (153,259,927,21,22),(273,303,1123,13,15),(345,468,1193,.4,.6)],'thorn',1,'whip','tail',
         resolution=(487,156))
@@ -189,7 +204,7 @@ def stride(s):
                 (a+19*j,2,b-155,.8,1)],'talon',s,bone+k,'feet'+k,'blade')
             sweep('quick',[(a,53,b-39,16,22),(a,59,b-66,29,33),(a+2*j,59,b-87,27,33),
                            (a+3*j,52,b-109,5,5)],'thorn',s,bone+k,'feet'+k)
-        sweep('dewclaw',[(x+15,104,z+26,11,12),(x+32,95,z+43,16,19),
+        sweep('dewclaw',[(x+15,104,z+26,11,12),(x+32,95,z+43,17,21),
               (x+48,79,z+60,11,13),(x+59,54,z+60,1,1)],'talon',s,bone+k,'feet'+k)
     sweep('tarsal blade',[(247,222,405-f,19,21),(266,191,408-f,23,28),
             (272,155,376-f,16,22),(265,123,355-f,7,17),(262,108,357-f,1,1)],'thorn',s,'heel'+k,'guards'+k)
@@ -223,6 +238,10 @@ def face(s):
     fork['skin'],fork['bone'] = 'chin',jaw
     skin(fork,'lip',vessels=[[(s*140,309,-522,3,1),(s*146,289,-577,3,2),
                 (s*139,278,-621,2,1.5),(s*106,274,-670,1,0)]])
+    # A broken triangular ridge sweeps around the hinge towards the fang.
+    sweep('malar ridge',[(113,382,-474,9,14),(154,369,-504,29,35),
+        (185,339,-551,23,34),(201,315,-582,12,21),
+        (215,320,-631,1,1)],'thorn',s,'head','cheek','fin')
     sweep('cuticle',[(83,246,-593,13,18),(109,256,-647,21,31),
           (80,269,-684,19,20),(54,278,-699,10,13),(35,283,-710,1,1)],'thorn',s,jaw,'chin')
     sweep('chin keel',[(133,332,-511,13,23),(135,275,-562,23,42),

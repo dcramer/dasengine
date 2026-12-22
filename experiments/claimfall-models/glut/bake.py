@@ -6,7 +6,7 @@ import sys
 import time
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from carve import *
+from carve import art, bpy, dot, mesh, noise, np, ramp, read, unit
 from layout import layout,density
 from _patina import triangles, blend, sky_tree, openness
 
@@ -37,14 +37,18 @@ def buffers(part):
 def indices(p,tris,want):
     dest = np.empty_like(tris)
     left = reduce_mesh(dest.ctypes.data,tris.ctypes.data,tris.size,p.ctypes.data,len(p),12,want*3,1.,0,None)
-    return dest[:left//3]
+    # At the end of a pointed form the remaining two sides of a
+    # collapsed sliver can coincide. Blender would repair this after baking.
+    faces = dest[:left//3]
+    _,first = np.unique(np.sort(faces,axis=1),axis=0,return_index=True)
+    return faces[np.sort(first)]
 
 
 def weights(x,y,z):
     """Follow the creases from the armpits to the wrists and across the folding hock."""
     side = abs(x)
-    rear = ramp(z,.016,.114)
-    arm = ramp(y,.631,.788)*ramp(side,.132,.235)*ramp(z,.025,-.11)
+    rear = ramp(z,.006,.043)
+    arm = ramp(y,.594,.755)*ramp(side,.139,.247)
     legs = ramp(y-.68*side,.453,.238)*ramp(side,.085,.193)*(1-arm)
     trunk = 1-legs-arm
     head = ramp(z,-.305,-.432)
@@ -87,10 +91,9 @@ def atlas(key,p):
         return np.full(len(p),key)
     if key.startswith(('sickle','blade','vanes','feet','skirt','guards')):
         return np.full(len(p),key)
-    for prefix in ['feet','guards','lever']:
-        if key.startswith(prefix):
-            return np.full(len(p),prefix)
-    return np.full(len(p),'shoulders' if key!='tail' else 'tail')
+    if key.startswith('lever'):
+        return np.full(len(p),'lever')
+    return np.full(len(p),key)
 
 
 def simplify(high, budget):
@@ -100,6 +103,8 @@ def simplify(high, budget):
     positions = p[ids]
     faces = compact.reshape(-1,3)
     key = high['skin']
+    if high.name.startswith(('socket keel','spine','spur')) and key.startswith('sickle'):
+        key = 'armour'+key[-2:]
     if high.name.startswith('barb'):
         key = 'skirt'+('.l' if positions[:,0].mean()<0 else '.r')
     keys = atlas(key,positions[faces].mean(1))
@@ -111,6 +116,8 @@ def simplify(high, budget):
     for key in np.unique(keys):
         ids, corners = np.unique(faces[keys==key].ravel(),return_inverse=True)
         low = mesh(key,positions[ids]*1000,corners.reshape(-1,3),'hide')
+        if low.data.validate():
+            log('Repaired receiver before UV projection',high.name)
         low['skin'],low['high'] = str(key),high.name
         low.data.shade_smooth()
         low.data.normals_split_custom_set_from_vertices(normals[ids].tolist())
@@ -216,7 +223,7 @@ def export(budget):
         part.hide_set(True)
         size = read(part.data.polygons,'area',1).sum()
         costs.append(size**.84*importance.get(part.data.materials[0].name,1))
-    fixed = 80
+    fixed = min(80,budget//(len(source)*3))
     allocation = fixed+(budget-fixed*len(source))*np.array(costs)/sum(costs)
     low = [o for part,count in zip(source,allocation) for o in simplify(part,int(count))]
     log(len(low),'receivers',art._count(low),'triangles')
@@ -248,6 +255,8 @@ def export(budget):
         bpy.data.objects.remove(part,do_unlink=True)
     model = art.join(low)
     model.name = 'nipper'
+    if model.data.validate(verbose=True):
+        raise RuntimeError('The reduced geometry is invalid. Inspect the Blender validation report before exporting.')
     model.data.transform(art.ACROSS)
     armature = art._rig('nipper',model)
     art._select([model,armature],model)

@@ -4,7 +4,7 @@ The driver runs from the repository root on Linux. It keeps Blender at eight thr
 
 ```sh
 A=experiments/claimfall-models/glut
-taskset -c 16-23 zsh "$A/build.zsh" sculpt 340000
+taskset -c 16-23 zsh "$A/build.zsh" sculpt 390000
 taskset -c 16-23 python3 -B "$A/views.py" review
 ```
 
@@ -27,4 +27,8 @@ Omit `sculpt` to reduce and rebake directly from `~/.local/share/claimfall-model
 2. Inspected the seven pictures with the render, frontal painting and side battle picture. The darker, more separated vanes and the new gumline work better. The abrupt scythe sockets, broad plain haunches and rubbery exposed ends of the jaw stand out next. Added layers running from the scythe spine around the base of its cutter, a raised carpal spur, haunch armour and a tarsal blade. Made each jaw tip more tapered and enclosed its outer margin in a cuticle. Added local cuts, dust held by hollows, contrast at the skin pores and material detail at millimetre scale.
 
    Round 2 used 338,707 triangles and 27 base skins plus eye glow. The visible part of each blade reached 1,762 and 1,815 px/m. Brow and ridge remained below 1,200 on exposed faces. Gave the smaller side laminae separate space in round 3. Both middle inspections used SMALL=1 (67% width and height, same camera) to save CPU time. Under load the second seven still took 341 s.
+
+3. Compared all seven pictures plus the bent pose. Exposed skin ran in broad strips down the centre of the back. The proximal scythe lost surface detail where several layers shared the map. In the running pose the hooks and planted feet overlapped in projection. Added paired swept flanges and vascular branches, moved the layered hook armour and shoulder guards to their own skins, and separated the foreleg swings and the raised hooks. Narrowed the transition in the skin weights between front and hind legs so the leading knee stays with its hock.
+
+   14,790,118 sculpt triangles, 370,482 in the engine. A Blender validation warning during glTF export corresponded to a drop of 1,176 faces between reduction and glTF. The next export removes coincident triangles immediately after simplification and validates before the UV pass. The 31 surface maps plus glow cost 62.1 MB for the pack including all mesh levels. Import took 33.4 s and eight shots 120 s. The processor was shared throughout, and time varied considerably.
 

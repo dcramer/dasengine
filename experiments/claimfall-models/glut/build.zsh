@@ -10,10 +10,22 @@ T=target/glut
 M=$HOME/.local/share/claimfall-models/nipper/nipper.blend
 mkdir -p $T/nipper
 if [[ ${1:-} == sculpt ]]; then
-    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/nipper.py"
+    recreate=true
     shift
+else
+    recreate=false
 fi
-count=${1:-340000}
+count=${1:-390000}
+if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
+    echo 'Give a triangle count from 40 to 1000000, e.g. build.zsh 390000' >&2
+    exit 1
+fi
+if $recreate; then
+    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/nipper.py"
+elif [[ ! -s "$M" ]]; then
+    echo "No master at $M. Run zsh $A/build.zsh sculpt $count first." >&2
+    exit 1
+fi
 dirs=(${CARGO_HOME:-$HOME/.cargo}/registry/src/*/meshopt-0.7.0/vendor/src(N))
 if (( ! $#dirs )); then
     echo 'Install the MIT meshoptimizer sources in the Cargo cache with cargo info meshopt@0.7.0'

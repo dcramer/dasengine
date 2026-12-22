@@ -3,7 +3,7 @@ from pathlib import Path
 import sys
 import bpy
 import numpy as np
-from numpy import sin, cos, exp, pi, sqrt
+from numpy import sin, cos, exp, pi
 
 here = Path(__file__).resolve().parent
 sys.path[:0] = [str(Path.cwd()/'tools/art/blender'), str(here.parent/'a')]
@@ -134,6 +134,13 @@ def skin(part, kind, strokes=(), vessels=()):
     pores = ramp(speck,.66,.87)*cluster
     branch = noise(at+grain[:,None]*2,[6,24,11],8)
     capillary = ramp(branch,.69,.85)*cluster
+    if kind=='hide':
+        # Branching vessels and pigment along the flanks of the spine.
+        channel = z+.22*y+3*grain+9*stain
+        cross = sin(.078*channel+1.3*sin(X*.078))
+        flank = ramp(y,478,680)*ramp(X,28,96)*ramp(X,322,215)
+        pulse = flank*ramp(cross,.31,.96)
+        rgb = mix(rgb,(.334,.011,.137),pulse*ramp(branch,.15,.66))
     rgb = mix(rgb,(.017,.002,.007),.71*pores+.42*capillary)
     rgb = mix(rgb,(.28,.009,.021),ramp(vein,0,1.6)*.7)
     wet = .22+.21*grain+.14*stain+.13*wrinkle+.084*capillary
@@ -195,6 +202,10 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb,(.53,.254,.101),ramp(edge+.2*grain,.75,1.29))
         rim = ramp(layer+.038*scuff,.805,.87)*bell((layer-.89)/.067)
         pits = ramp(scuff+.29*grain+.24*flutes,.946,1.12)
+        # A few isolated, golden mineral deposits under a translucent lip.
+        spots = ramp(flutes+.26*grain,.79,1.12)*ramp(layer,.41,.56)*ramp(layer,.96,.69)
+        rgb = mix(rgb,(.51,.255,.078),spots*ramp(scuff,.32,.73))
+        relief += .52*spots
         relief += .53*(grain-.5)-1.42*pits-2.55*scar+.72*rim
         rgb = mix(rgb,(.32,.12,.046),.46*rim+.64*abs(scar))
         rgb = mix(rgb,(.009,.003,.009),.86*pits+.32*scar)
@@ -212,7 +223,9 @@ def enamel(part, kind, p, t, a, length, width):
         relief -= splits*.82
         fibres = (.5+.5*sin(angle*11+3*big+t*4))**4
         relief += amount*(1.7*fibres+.37*growth**3-1.2*chip-.67*nick)
-        root = ramp(t+.19*flutes+.11*big,.76,.19)
+        root = ramp(t+.22*flutes+.11*big,.83,.23)
+        if kind == 'fang':
+            root += .35*(.5+.5*sin(5*p[:,0]+3.4*p[:,2]))*ramp(t,.41,.16)
         rgb = mix(base,(.138,.035,.016),root)
         rgb = mix(rgb,(.99,.78,.42),sharp*.53+end*.56)
         line = bell((v-.78+.06*sin(11*t)+.056*big)*28)
@@ -222,15 +235,18 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb,(.122,.045,.018),.55*nick+.66*crack)
         rgb = mix(rgb,(.081,.017,.006),.81*splits+.39*scar)
         rgb = mix(rgb,(.96,.72,.39),ramp(v+.08*scuff,.88,.98)*.82)
+        growth_ring = bell((t+.039*u+.022*big-.57)*52)
+        relief -= growth_ring*.63
+        rgb = mix(rgb,(.202,.085,.027),growth_ring*.37+.24*nick)
         rough -= .09*sharp
     elif kind in ('iris','socket'):
         relief *= 0
         rough = .115+grain*.04
         rgb = base*(.65+.55*flutes)[:,None]
         if kind == 'iris':
-            pupil = bell((t-.49)/.078)
+            pupil = bell((t-.46+.09*v)/.055)
             rgb = mix(rgb,(.045,.009,.002),pupil)
-            glow = .86*(1-pupil)
+            glow = (.38+.52*flutes)*(1-pupil)
     else:
         relief += growth**4*.7
         rgb = base*(.57+stripe)[:,None]
@@ -280,7 +296,7 @@ def sweep(name, rows, kind='hide', side=1, bone='', group='', shape='', resoluti
             u *= .81+.19*cos(a*5+sin(5*t))
     if shape == 'scale':
         u *= .68+.32*(side*u)
-    if shape == 'eye':
+    if shape == "eye":
         v *= .82+.18*(1-abs(u))
     if origin.shape == path.shape:
         origin = np.repeat(path,n,axis=0)

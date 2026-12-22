@@ -10,10 +10,10 @@ root = Path("target/glut").resolve()
 folder = root/"nipper"/sys.argv[1]
 folder.mkdir(parents=True,exist_ok=True)
 os.environ.update(LP_NUM_THREADS="8",CARGO_BUILD_JOBS="8",OMP_NUM_THREADS="8")
-stride = ("upper.l:23,0,-5;fore.l:-13,0,0;wrist.l:18,0,0;upper.r:-27,0,7;fore.r:-12,0,0;"
-          "wrist.r:32,0,0;femur.l:-25,0,0;tibia.l:-15,0,0;heel.l:7,0,0;femur.r:16,0,3;"
-          "tibia.r:-19,0,0;heel.r:22,0,0;lift.l:4,-9,0;lift.r:5,7,0;hook.l:23,0,0;"
-          "hook.r:18,0,0;head:4,7,0;jaw.r:-6,-7,0;jaw.l:-6,7,0;tail1:-9,20,0;tail2:9,14,0;")
+stride = ("upper.l:-15,0,-6;fore.l:-17,0,0;wrist.l:29,0,0;upper.r:24,0,8;fore.r:9,0,0;"
+          "wrist.r:-21,0,0;femur.l:27,0,0;tibia.l:-32,0,0;heel.l:25,0,0;femur.r:-17,0,3;"
+          "tibia.r:-10,0,0;heel.r:-6,0,0;pastern.r:12,0,0;lift.l:1,2,3;lift.r:6,-3,-3;hook.l:27,13,0;"
+          "hook.r:13,-18,0;head:6,-3,0;jaw.r:-7,-8,0;jaw.l:-7,8,0;tail1:-9,20,0;tail2:9,14,0;")
 
 
 def shot(label,angle,el,distance,aim,size='960x720',sun=34):
@@ -44,13 +44,13 @@ def shot(label,angle,el,distance,aim,size='960x720',sun=34):
         src.replace(dest)
 
 
-shot('front',34,14,2.01,(.03,.505,.10))
+shot('front',29,15,2.02,(.03,.505,.10),'1136x852')
 shot('side',90,9,1.94,(.045,.552,.193),'1064x720')
 shot('back',141,16,2.12,(.06,.488,.212))
 shot('head',24,1,.5,(.04,.368,-.631),'832x624',18)
-shot('scythe',62,8,.5,(.451,.868,-.501),'832x680')
+shot('scythe',76,7,.5,(.505,.846,-.516),'928x776')
 shot('foot',-48,14,.5,(-.28,.132,-.45),'776x600',23)
-shot('spine',138,69,.5,(0,.751,-.068),'832x624')
-shot('run',65,11,2.36,(.03,.644,.142),'1120x768')
+shot('spine',148,76,.5,(0,.757,-.099),'896x680')
+shot('run',58,12,2.34,(.028,.615,.114),'1120x768')
 shot('40m',51,19,40,(0,.524,.144),'256x1440')
 
