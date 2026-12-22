@@ -47,18 +47,19 @@
 | Nipper | Finished, waits for the owner | 2026-12-21 |
 | Duelist | Finished, waits for the owner | 2026-12-22 |
 | Anvil, Anvil planted | Finished, waits for the owner | 2026-12-22 |
-| Needler | Finished, but its skin sticks to the tail when it moves. Goes back | 2026-12-22 |
+| Needler | Finished, skin repaired where it stretched in movement, waits for the owner | 2026-12-22 |
 | Strider | Finished, waits for the owner | 2026-12-22 |
 | Breaker, Old Hunger, Bulwark, Skimmer | Finished, wait for the owner | 2026-12-22 |
-| Medlift | Finished, gets glass and calmer, lighter paint | 2026-12-22 |
-| Kite | Finished, gets light and colour from below | 2026-12-22 |
-| Muster Hall, Nest, Threshold | Begun | 2026-12-22 |
+| Medlift | Finished with lighter paint, gets some dirt on it | 2026-12-22 |
+| Kite | Finished, with light and colour from below, waits for the owner | 2026-12-22 |
+| Nest, Threshold | Finished in a second go, wait for the owner | 2026-12-22 |
+| Muster Hall | Finished once, its outside gets details that show how large it is | 2026-12-22 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
 ## What the finished ones weigh
 
-At the finest level, before anything is made lighter. No battle has been measured with them.
+At the finest level, before anything is made lighter. Twelve of them were measured in a battle of 270, see `experiments/claimfall-battle`: 60 pictures a second at 2560 by 1440 on a Radeon 8060S, outside the browser and on bare ground.
 
 | Model | Triangles | Skins of 1024 | Pack | What its maker still finds wrong |
 |---|---|---|---|---|
@@ -73,4 +74,6 @@ At the finest level, before anything is made lighter. No battle has been measure
 | Bulwark | 935,000 | 13 | 14 MB | Grille hidden from the side, stone streaky up close |
 | Medlift | 996,000 | 18 | 22 MB | No glass in the cockpit, blotches on the steel, beam too solid |
 | Skimmer | 643,000 | 32 | 74 MB | Arms softer than the face, no light through the wing |
-| Kite | 940,000 | 15 | 18 MB | Dark from below, the side's colour is lost there |
+| Kite | 940,000 | 15 | 18 MB | Some polish left from below |
+| Nest | 965,000 | 34 | 64 MB | The side's colour covers an eighth from above and not a fifth, some teeth touch when it bites, the young in the eggs look alike |
+| Threshold | 983,000 | 19 | 34 MB | Some large walls soft up close, a little less of the side's colour than planned |

@@ -7,6 +7,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-22
+
+- Models with thousands of loose parts now get simple shapes for far away too. Before, their coarsest shape still had about 100,000 triangles. `das_asset::clump` and `das_asset::clump_to` are new and make them. Nothing to do, but packs from before go on as they were: import the models again to profit. A battle of 270 detailed bodies went from 24.2 to 13.0 ms, see `experiments/claimfall-battle`.
+
 ## 2026-12-21
 
 - `das_placing::FitRules` is new: a text says what each kind of thing needs around it, and every one in a map is looked at. It finds beams that end in the air, roofs that stick out, and walls before panels. See `docs/guides/worlds.md`. Nothing to do, but worth a test in every game that places things by rules.

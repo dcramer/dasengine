@@ -28,7 +28,7 @@ mod share;
 mod solid;
 
 use das_asset::{
-    Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, SKIN, Simplifier,
+    Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, SKIN, Simplifier, clump_to,
     holes_and_glow, put_point, skin, tidy, write,
 };
 use das_math::Vec3;
@@ -220,20 +220,36 @@ fn make_levels(model: &gltf::Model, most: usize) -> Vec<(f32, Packed)> {
     let mut simplifier = Simplifier::new(corners, order);
     let mut made: Vec<(f32, Packed)> = Vec::new();
     let mut count = most;
+    let mut kept = Vec::new();
     loop {
         let left = simplifier.reduce(count, size * 0.05);
         let triangles = left.len() / 3;
         let before = made.last().map_or(usize::MAX, |(_, mesh)| mesh.order.len() / 3);
         // A level that is hardly smaller only takes time to load.
         if triangles == 0 || triangles as f32 > before as f32 * 0.8 {
-            return made;
+            break;
         }
         made.push((simplifier.error, pack(corners, &left, &model.thin)));
         if triangles <= FEWEST {
             return made;
         }
+        kept = left;
         count = triangles * 2 / 5;
     }
+    // What is left are seams and loose pieces that may not go one by one. From far away they may.
+    let off = made.last().map_or(0.0, |(error, _)| *error);
+    while let Some((before, last)) = made.last().map(|(error, mesh)| (*error, mesh.order.len() / 3)) {
+        let count = (last * 2 / 5).max(FEWEST);
+        let most = size * 0.05;
+        let Some(new) = clump_to(corners, &kept, count, most - off).filter(|_| last > FEWEST) else { break };
+        // Something thin has a back of its own there, so ask for what is really drawn.
+        let mesh = pack(&new.corners, &new.order, &model.thin);
+        if mesh.order.len() / 3 * 5 > last * 4 {
+            break;
+        }
+        made.push(((off + new.error).max(before), mesh));
+    }
+    made
 }
 
 /// `thin` are the materials that need a back as well, such as leaves.

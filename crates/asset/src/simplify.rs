@@ -8,7 +8,7 @@ use std::collections::HashMap;
 
 /// The sum of squared distances to many planes, each counted by its area.
 #[derive(Clone, Copy, Default)]
-struct Wrong {
+pub(crate) struct Wrong {
     // Of the symmetric 4 by 4 matrix.
     xx: f64,
     xy: f64,
@@ -24,7 +24,7 @@ struct Wrong {
 }
 
 impl Wrong {
-    fn plane(n: Vec3, at: Vec3, area: f64) -> Self {
+    pub(crate) fn plane(n: Vec3, at: Vec3, area: f64) -> Self {
         let [x, y, z] = n.to_array().map(f64::from);
         let d = -f64::from(n.dot(at));
         let s = area;
@@ -43,7 +43,7 @@ impl Wrong {
         }
     }
 
-    fn add(&mut self, o: &Self) {
+    pub(crate) fn add(&mut self, o: &Self) {
         self.xx += o.xx;
         self.xy += o.xy;
         self.xz += o.xz;
@@ -58,7 +58,7 @@ impl Wrong {
     }
 
     /// The mean squared distance of a point to all of the planes.
-    fn at(&self, p: Vec3) -> f64 {
+    pub(crate) fn at(&self, p: Vec3) -> f64 {
         let [x, y, z] = p.to_array().map(f64::from);
         let sum = self.xx * x * x
             + self.yy * y * y
