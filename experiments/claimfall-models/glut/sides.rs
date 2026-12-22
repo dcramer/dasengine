@@ -82,7 +82,7 @@ fn main() -> Result<(), String> {
                     (yaw, target, distance, up)
                 } else {
                     let (focus, far) = match name.as_str() {
-                        "needler" => (Vec3::new(0., 0.76, 1.15), 6.2),
+                        "needler" => (Vec3::new(0., 0.76, 1.05), 7.45),
                         "nipper" => (Vec3::new(0., 0.46, 0.16), 2.94),
                         "skimmer" => (Vec3::new(0., 1.77, 0.), 7.35),
                         _ => (Vec3::new(0., 3.1, -1.37), 18.7),
@@ -148,7 +148,7 @@ fn main() -> Result<(), String> {
                         tint: tints[2],
                         ..Body::default()
                     });
-                    let picture = renderer.draw_picture(&scene, 40)?;
+                    let picture = renderer.draw_picture(&scene, 6)?;
                     fs::write(format!("{folder}/{action}-{frame:03}.png"), picture.to_png())
                         .map_err(|e| format!("{folder}: {e}. Create the picture directory."))?;
                 }

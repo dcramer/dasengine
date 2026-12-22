@@ -18,6 +18,13 @@ if [[ ${1:-} == stretch ]]; then
     rustc -O --edition 2024 "${paths[@]}" "$0:h/stretch.rs" -o target/glut/stretch
     exec target/glut/stretch "$@"
 fi
+if [[ ${1:-} == hall ]]; then
+    rustc --edition 2024 "${paths[@]}" "$0:h/hall.rs" -o target/glut/hall
+    dest=target/glut/nest/${2:-review}
+    mkdir -p "$dest"
+    sg render -c "taskset -c 16-23 target/glut/hall '$dest'"
+    exit
+fi
 rustc --edition 2024 "${paths[@]}" "$0:h/sides.rs" -o target/glut/sides
 dest=target/glut/${GLUT_MODEL:-nipper}/${1:-review}
 mkdir -p "$dest"
