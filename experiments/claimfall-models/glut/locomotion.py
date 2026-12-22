@@ -115,6 +115,20 @@ def add(file, creature):
     flip = Matrix.Diagonal((-1.0, 1.0, -1.0, 1.0))
     bind = {i: Matrix(m.T).inverted() for i, m in zip(joint_ids, inverse)}
     parents = {child: i for i in joint_ids for child in nodes[i].get("children", [])}
+    # The game interpolates at 30 Hz in parent space. Solved feet must
+    # interpolate in the travel frame, not swing in arcs around the knee.
+    for i in joint_ids:
+        if not nodes[i]["name"].startswith(("foot.", "palm.", "pad.")):
+            continue
+        root = joint_ids[0]
+        nodes[parents[i]]["children"].remove(i)
+        if not nodes[parents[i]]["children"]:
+            del nodes[parents[i]]["children"]
+        parents[i] = root
+        nodes[root]["children"].append(i)
+        local = bind[root].inverted() @ bind[i]
+        q = local.to_quaternion()
+        nodes[i].update(translation=list(local.translation), rotation=[q.x, q.y, q.z, q.w], scale=[1, 1, 1])
     joints = {}
     for i in joint_ids:
         name = nodes[i]["name"]
@@ -122,10 +136,18 @@ def add(file, creature):
         joints[name] = (parent, (flip @ bind[i]).translation)
     assert all(not p or p in list(joints)[:i] for i, (p, _) in enumerate(joints.values()))
     clips = [("walk", 30), ("run", 10)] if creature == "nipper" else [("crawl", 54), ("slither", 16)]
+    if creature == "old-hunger":
+        clips = [("stand", 96), ("walk", 72), ("sweep", 54), ("charge", 24)]
     data["animations"] = []
     for name, n in clips:
         action = run if creature == "nipper" else slither
-        poses = [action(i / n, joints, name in ("run", "slither")) for i in range(n + 1)]
+        if creature == "old-hunger":
+            import hunger_rig
+
+            tree = hunger_rig.skeleton()
+            poses = [hunger_rig.pose(name, i / n, tree) for i in range(n + 1)]
+        else:
+            poses = [action(i / n, joints, name in ("run", "slither")) for i in range(n + 1)]
         absolute = [{i: flip @ pose[nodes[i]["name"]] @ flip @ bind[i] for i in joint_ids} for pose in poses]
         samplers, channels = [], []
         times = model.channel(np.arange(n + 1) / 30, "SCALAR")

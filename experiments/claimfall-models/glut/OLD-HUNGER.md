@@ -78,3 +78,16 @@ On the Ryzen AI MAX+ 395, Linux, logical CPUs 16–23, Blender 5.2.6 with eight 
 5. **Half a metre.** `head.png`, `scar.png`, `bite.png`, `weapon.png`, `tip.png` and `under.png` show the eye, wound, tooth roots, impacts, cutting edge and the back of a greave. The cuts read better than before. Some of the outer ivory still looks like wood grain. The deepest leg folds, belly and upper plates are soft, and there are short straight edges at the lower lid and gum margins. This falls short of uniform half-metre detail.
 6. **Family.** In `family.png` the eye, shell, bone and raised neutral membranes sit beside the revised nipper and needler at actual scale. The plated shoulders have a heavier, drier finish.
 7. **Reference comparison.** The low head, hooked pairs, weight over the forelegs and lifted, spiked dome recall the private studies from 30 m. The folded dorsal fields, hooked parasites and debris belong to this animal. The bent signpost is now visible down to the plate that caught it. A broken window frame, torn door skin and a vented shoulder plate establish scale in `door.png`, `armour.png` and `player.png`. No reference imagery is in the build.
+
+## Dry horn and charge revision
+
+This supersedes the earlier measurements. The compressed master retains 111,643,610 triangles. The new pack is 237.5 MB, with 993,994 / 397,597 / 159,038 / 89,217 triangles. Broad horn has a dusty, rougher finish (target 0.45–0.60), with narrow polished edges and wet recesses. Reduced the continuous grain of the ivory, added root stains and short crosswise cracks. Some growth lines are still long near the turn of the tusk.
+
+At 0.5 m the unique maps on the left in `target/glut/old-hunger/compare-{weapon,leg,fold,foot}.jpg` retain impact wear and local shadows. The trial on the right uses three shared sets of pigment, normal and surface maps on the large areas plus the close shell and flesh patterns. The shell pattern leaves a dark polygon mesh across the ivory and the hide loses relief. The importer's named close pattern and keeps flag also compete for the same field, so the diagnostic was shot without side tint. Kept the unique maps at 156 surfaces plus eye glow (157 slots of the screen's 192 sharp skins). The trial took 37 plus glow (38 slots, 66.0 MB). See `dry/` and `shared/`. To repeat the trial after the full bake run
+
+```sh
+taskset -c 16-23 blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/shared.py"
+taskset -c 16-23 cargo das import target/glut/shared.pack most=995000 old-hunger=target/glut/shared.glb
+```
+
+The 0.8 s charge covers 6.8 m at 8.5 m/s. The vault rolls over the supporting legs and the tusks trail the shoulders. The 1.15833 m/s walk, stand and sweep remain. The first charge test showed 14.5 mm of drift between keys. The final export puts the solved feet directly under the travel bone to remove interpolated knee arcs. In the imported clips, contact probes at 120 Hz showed at most 0.001 mm planted drift and 684 mm charge lift. This measures the rigid sole, not every vertex of the ankle. Use `GLUT_MODEL=old-hunger taskset -c 16-23 zsh "$A/motion.zsh" films` to reproduce the new moving camera films from the pack. The `fast/` directory holds take sheets.

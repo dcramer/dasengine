@@ -103,3 +103,7 @@ All rounds used `cargo das import` and `cargo das shot` through mbx. With the co
 ## Mouth revision
 
 The single shared finish pass after the first six models is in `target/glut/nipper/rim/`. The new outer rim follows the surface facing away from the tongue, with a worn brown pigment and higher roughness. The inward surface retains wet tissue. Rebuilt the master and the pack at 473,713 triangles and reviewed nine GPU shots, including the bent pose, at floor zero. New shots use the render group and need no parent compensation.
+
+## Travel revision
+
+The current nipper pack is 80.1 MB with 473,713 triangles at level zero and 37 joints. A one-second walk (0.56 m/s) and a 10-frame bound (9 m/s at 30 Hz) now come from `locomotion.py`. The bind pose remains available. The two-link solve drives the heels and wrists from the moving shoulders and hips. Foot transforms are stored relative to the travel bone. In the packed walk and run, contact probes at 120 Hz report zero drift to 0.001 mm while planted, with 81 and 203 mm of lift. See `target/glut/nipper/fast/` for the take sheets and `films/` beside it for the moving camera views. Use `GLUT_MODEL=nipper taskset -c 16-23 zsh "$A/motion.zsh" films`. All four creatures use the engine's imported pace and a tracking camera with ground stripes a metre apart. The PNGs give every 30 Hz frame before GIF quantisation.

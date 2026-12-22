@@ -62,3 +62,7 @@ The inner hood has soft grey clouds where the light catches it, especially witho
 ## Mouth and hood revision
 
 The single follow-up is in `target/glut/needler/rim/` and `rim-teal/`. Rebuilt the master and pack at 553,799 exported triangles. Brown abrasion follows the outward-facing gum margin. The inner gum keeps the wet film. On each hood rib, tapering vessels branch twice. The tissue gathers along the struts and the broad cloudy modulation has gone. Fine branches are much less distinct than folds in the engine. Reviewed eleven level-0 GPU views and two tint checks at floor zero.
+
+## Travel revision
+
+The current 81.0 MB pack has 553,799 triangles at level zero. The 33-joint rig uncoils into a trailing wave for crawl (0.85 m/s) and slither (6.5 m/s). The fast cycle lasts 16 frames at 30 Hz. The hood rocks against the roll of the chest. This is sliding belly contact, with no planted feet. The films show the loop after uncoiling. The transition from rest is outside these clips. See `target/glut/needler/fast/` for the take sheets and `films/` alongside it for the moving camera views. Recreate them using `GLUT_MODEL=needler taskset -c 16-23 zsh "$A/motion.zsh" films`.
