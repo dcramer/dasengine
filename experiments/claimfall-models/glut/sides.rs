@@ -51,13 +51,29 @@ fn main() -> Result<(), String> {
                 return Err(format!("Wrong pace for {action}. Check root displacement."));
             }
             println!("{action} {} samples, {} s, {} m/s", take.moments, take.seconds(), take.pace);
+            if action == "throw" {
+                let tip = moving.bone("dart").ok_or("Give the dart a separate joint.")?;
+                let socket = moving.bone("tail11").ok_or("The tail tip is missing.")?;
+                let seat = moving.bones[tip].at;
+                let gap = |frame: f32| {
+                    let pose = Pose::of_take(&rig, take, frame / 30.);
+                    pose.point(&rig, tip, seat).distance(pose.point(&rig, socket, seat))
+                };
+                let seated = (0..=24).map(|i| gap(i as f32)).fold(0., f32::max);
+                let thrown = gap(30.);
+                println!("  seated error {:.3} mm, separation at frame 30 {thrown:.3} m", seated * 1000.);
+                if seated > 0.001 || thrown < 3. {
+                    return Err("Keep the dart seated until frame 24, then release it.".into());
+                }
+            }
             if std::env::var_os("MOTION").is_some() {
                 let walking = take.pace > 0.;
                 let (yaw, target, distance, up) = match name.as_str() {
                     "nipper" => (4.31, Vec3::new(-0.065, 0.46, 0.), 2.46, 0.29),
                     "needler" => (4.16, Vec3::new(-0.76, 1.02, 0.), 3.94, 1.57),
                     "skimmer" if action == "flight" => (4.02, Vec3::new(0., 1.67, 0.), 6.75, 1.72),
-                    "skimmer" => (3.52, Vec3::new(0., 1.56, 0.), 6.69, 0.23),
+                    "skimmer" if action == "throw" => (4.23, Vec3::new(0.65, 1.85, 0.), 7.62, 0.17),
+                    "skimmer" => (3.52, Vec3::new(0., 1.96, 0.), 7.27, 0.23),
                     _ if walking => (4.38, Vec3::new(1.26, 3.19, 1.), 14.8, 0.48),
                     _ => (if action == "sweep" { 3.42 } else { 3.75 }, Vec3::new(0., 3.19, 1.), 15.3, 2.69),
                 };

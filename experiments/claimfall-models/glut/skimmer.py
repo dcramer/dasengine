@@ -66,11 +66,17 @@ def flesh(name, lumps, bone, atlas, voxel):
         scale = bell((noise(p, [13, 24, 17], 87) - 0.52) * 17) * ramp(stain, 0.54, 0.74)
         pit = ramp(pore, 0.67, 0.83)
         relief = 13 * cord - 7 * fold + 3 * artery + 2.7 * grain - 0.91 * scale + 0.95 * pore - 0.76 * pit
-        shade = mix((0.047, 0.009, 0.007), colour("hide"), 0.63 * stain + 0.29 * grain)
+        shade = mix((0.032, 0.006, 0.005), colour("hide"), 0.54 * stain + 0.32 * grain)
+        # Paired airways slanted back under the brow.
+        if bone == "body":
+            d = np.hypot((abs(x) - 105 - 0.39 * (y - 2115)) / 24, (y - 2115) / 37)
+            nose = ramp(z, -1051, -1102)
+            relief += nose * (9 * bell((d - 1.15) / 0.3) - 19 * bell(d / 0.83))
+            shade = mix(shade, (0.003, 0.001, 0.001), ramp(d, 1.21, 0.58) * nose)
         shade = mix(shade, colour("taut"), 0.42 * cord + 0.12 * pore)
         shade = mix(shade, (0.017, 0.003, 0.007), 0.67 * fold + 0.39 * artery + 0.37 * scale + 0.32 * pit)
         rgb[sl] = shade
-        film[sl] = 0.259 + 0.14 * grain - 0.11 * fold + 0.05 * cord
+        film[sl] = 0.337 + 0.14 * grain - 0.11 * fold + 0.05 * cord
         p += normals[sl] * relief[:, None]
     data.vertices.foreach_set("co", np.ascontiguousarray(points * 0.001).ravel())
     data.update()
@@ -166,6 +172,24 @@ def body():
                 "mantle" + k,
                 "thorn",
             )
+    for s, k in sides:
+        for j in range(5):
+            z = -92 + 97 * j
+            horn(
+                "pleural lip",
+                [
+                    (313, 1981, z - 57, 41, 25),
+                    (427, 2117, z - 54, 68, 45),
+                    (451, 2213, z - 5, 58, 37),
+                    (439, 2296, z + 70, 29, 18),
+                    (425, 2305, z + 153, 1, 1),
+                ],
+                s,
+                "chest",
+                "mantle" + k,
+                "shell",
+                "fin",
+            )
     horn(
         "flag",
         [(0, 2481, 14, 98, 78), (0, 2672, 113, 127, 118), (0, 2841, 242, 56, 84), (0, 2986, 182, 1, 2)],
@@ -196,7 +220,8 @@ def span(u, v, s):
     scallop = np.power(abs(sin(pi * t)), 0.58)
     back[:, 2] -= scallop * (232 - 84 * u)
     p = (1 - v[:, None]) * lead + v[:, None] * back
-    p[:, 1] += (sin(v * pi) * (137 + 66 * scallop - 68 * u) - 0.13 * v * scallop * 143) * ramp(u,1,0.82)
+    p[:, 1] += (sin(v * pi) * (137 + 66 * scallop - 68 * u) - 0.13 * v * scallop * 143) * ramp(u, 1, 0.82)
+    p[:, 0] += (125 * sin(v * pi * 0.85) + 54 * v) * sin(u * pi) + 92 * v * sin(u * 4) * ramp(u, 1, 0.82)
     p[:, 0] *= s
     return p
 
@@ -206,25 +231,25 @@ def wing(s, k):
     u = np.repeat(np.linspace(0, 0.997, m), n)
     v = np.tile(np.linspace(0.005, 1, n), m)
     # Shape the colour change along the mesh, with a gathered hem.
-    field=v.copy()
-    v = v - 0.135*sin(5 * u + 1.2)*sin(pi*v) + 0.04*sin(pi*u*6)*sin(pi*v)
+    field = v.copy()
+    v = v - 0.135 * sin(5 * u + 1.2) * sin(pi * v) + 0.04 * sin(pi * u * 6) * sin(pi * v)
     p = span(u, v, s)
     stain, grain, dust = [noise(p, w, j + 62) for j, w in enumerate((119, 22, 4.2))]
     # Eaten into from the exposed edge, with a different pattern of
     # old bites on each wing. The lip doubles back on itself at a break.
     bites = sum(
-        bell((u - c - 0.007 * s) / w) * depth
+        bell((u - c - 0.012 * s) / w) * depth
         for c, w, depth in [
-            (0.286, 0.009, 182),
+            (0.268, 0.011, 256 if s > 0 else 97),
             (0.314, 0.003, 86),
-            (0.516, 0.013, 95),
-            (0.719, 0.007, 149),
+            (0.462, 0.017, 73 if s > 0 else 214),
+            (0.719, 0.009, 231),
             (0.749, 0.008, 78),
             (0.796, 0.004, 82),
             (0.92, 0.003, 41),
         ]
     )
-    margin = ramp(v, 0.69, 1)*ramp(u,0.994,0.92)
+    margin = ramp(v, 0.69, 1) * ramp(u, 0.994, 0.92)
     p[:, 2] -= margin * (bites + 26 * grain + 11 * dust)
     flow = u + 0.053 * sin(4 * v + u * 4) + 0.011 * (stain - 0.5) + 0.003 * grain
     rib = bell(13 * sin(pi * 6 * u))
@@ -243,16 +268,16 @@ def wing(s, k):
     edge = bell((v - 0.98) / 0.027)
     p[:, 1] += rib * 17 + pleat * 4.8 + veins * 4.6 + edge * 7 + 5 * grain + 1.55 * dust + 21 * margin * sin(119 * u)
     band = field
-    inside = ramp(band, 0.225, 0.344) * ramp(band, 0.596, 0.46) * ramp(u, 0.080, 0.21) * ramp(u, 0.95, 0.83)
-    join = np.minimum(np.minimum(abs(band-0.25),abs(band-0.55)),np.minimum(abs(u-0.125),abs(u-0.896)))
-    hem=bell(join/0.042)
-    p[:,1]+= 9*hem+4*hem*sin(join*203+grain)
-    inlay=(band>=0.25)&(band<=0.55)&(u>=0.125)&(u<=0.896)
+    inside = ramp(band, 0.193, 0.29) * ramp(band, 0.611, 0.51) * ramp(u, 0.080, 0.21) * ramp(u, 0.95, 0.83)
+    join = np.minimum(np.minimum(abs(band - 0.22), abs(band - 0.58)), np.minimum(abs(u - 0.125), abs(u - 0.896)))
+    hem = bell(join / 0.042)
+    p[:, 1] += 9 * hem + 4 * hem * sin(join * 203 + grain)
+    inlay = (band >= 0.22) & (band <= 0.58) & (u >= 0.125) & (u <= 0.896)
     tonal = 0.53 + 0.21 * stain + 0.19 * grain + 0.08 * dust + 0.16 * pleat
-    shade = (1 - 0.79 * veins.clip(0, 1) - 0.17 * rib - 0.51 * edge) * tonal * (1-0.77*hem)
+    shade = (1 - 0.79 * veins.clip(0, 1) - 0.17 * rib - 0.51 * edge) * tonal * (1 - 0.77 * hem)
     red = mix((0.073, 0.011, 0.012), (0.367, 0.089, 0.052), 0.37 + 0.44 * stain + 0.19 * grain) * shade[:, None]
     grey = colour("membrane") * shade[:, None] * (0.58 + 0.53 * inside[:, None])
-    pigment = np.where(inlay[:,None], grey, red)
+    pigment = np.where(inlay[:, None], grey, red)
     # Two faces joined at the perimeter. Both sides have the same bones.
     thickness = 2.95 + 3 * veins + 4 * edge + 11 * brane(u, v)
     top = p.copy()
@@ -269,7 +294,7 @@ def wing(s, k):
     faces = np.vstack((upper, upper[:, ::-1] + m * n, rim))
     part = mesh("patagium", np.vstack((top, bottom)), faces[:, ::s], "membrane")
     part["skin"], part["bone"] = "sail" + k, "wingline" + k
-    part["samples"] = [m,n,s]
+    part["samples"] = [m, n, s]
     paint(
         part, np.vstack((pigment, pigment * 0.84)), np.tile(0.123 + 0.104 * grain + 0.125 * edge + 0.073 * veins, 2)
     )
@@ -277,17 +302,33 @@ def wing(s, k):
         u0 = i / 6
         vv = np.linspace(0.002, 1, 14)
         path = span(np.full(len(vv), u0), vv, s)
-        rows = [(x * s, y + 7, z, w, w * 0.86) for (x, y, z), w in zip(path, (68 - i * 6) * (1 - vv) ** 0.77 + 9)]
+        rows = [(x * s, y + 16, z, w, w * 0.86) for (x, y, z), w in zip(path, (68 - i * 6) * (1 - vv) ** 0.77 + 13)]
         x, y, z, *_ = rows[-1]
-        rows.extend([(x + 34, y - 25, z + 67, 8, 11), (x + 53, y - 73, z + 95, 1, 2)])
+        rows.extend([(x + 38, y - 28, z + 85, 12, 16), (x + 53, y - 95, z + 116, 1, 2)])
         horn("digit", rows, s, "wingline" + k, "fingers" + k, "thorn", "blade")
+    for i in range(1, 5):
+        # The hand is armoured on the windward side of the wrist.
+        a = i / 6
+        for j in range(3):
+            u = a + (j - 1) * 0.032
+            rows = []
+            for v, dx, dy, dz, w in [
+                (0, -64, -34, 21, 27),
+                (0.01, 2, 24, -33, 67),
+                (0.043, 67, 54, -28, 54),
+                (0.084, 104, 61, -54, 27),
+                (0.121, 148, 48, -103, 1),
+            ]:
+                x, y, z = span(np.array([u]), np.array([v]), s)[0]
+                rows.append((s * x + dx, y + dy, z + dz, w, w * 0.72))
+            horn("wrist scale", rows, s, "wingline" + k, "arm" + k, "thorn", "cross")
     for j in range(3):
         rows = [
             (*pt, r, r * 0.83)
             for pt, r in zip(elbows[2 * j : 2 * j + 3], [(169, 144, 122), (129, 111, 84), (87, 54, 8)][j])
         ]
-        r=spline(rows,np.linspace(0,1,17))[:,3:]
-        rows=[(*pt,*w) for pt,w in zip(spline(elbows,np.linspace(j/3,(j+1)/3,17)),r)]
+        r = spline(rows, np.linspace(0, 1, 17))[:, 3:]
+        rows = [(*pt, *w) for pt, w in zip(spline(elbows, np.linspace(j / 3, (j + 1) / 3, 17)), r)]
         horn("spar", rows, s, "wingline" + k, "arm" + k, "shell", "cross")
     horn(
         "thumb",
@@ -387,6 +428,40 @@ def launcher():
             "talon",
             "blade",
         )
+    for s, k in sides:
+        for i in range(4):
+            z = -162 - 97 * i
+            x = 89 - 51 * s + 23 * i
+            y = 430 + 37 * i
+            horn(
+                "throwing barb",
+                [
+                    (x, y, z + 77, 41, 49),
+                    (x + 78, y + 49, z + 10, 52, 57),
+                    (x + 112, y + 80, z - 72, 42, 32),
+                    (x + 122, y + 96, z - 147, 17, 20),
+                    (x + 96, y + 84, z - 238, 1, 1),
+                ],
+                s,
+                "fork" + k,
+                "launcher" + k,
+                "thorn",
+                "blade",
+            )
+        horn(
+            "inner hook",
+            [
+                (101 - 51 * s, 487, -487, 46, 41),
+                (123 - 51 * s, 553, -681, 47, 64),
+                (132 - 51 * s, 631, -822, 27, 39),
+                (91 - 51 * s, 767, -963, 1, 1),
+            ],
+            s,
+            "fork" + k,
+            "talons",
+            "horn",
+            "blade",
+        )
     horn(
         "payload",
         [
@@ -397,7 +472,7 @@ def launcher():
             (-51, 666, -835, 4, 7),
         ],
         1,
-        "tail11",
+        "dart",
         "launcher.l",
         "heart",
         "",
@@ -411,12 +486,12 @@ def launcher():
                 for x, y, z, r, w in [
                     (-51, 537, -577, 74, 42),
                     (-51, 611, -721, 89, 38),
-                    (-51, 678, -811, 66, 23),
-                    (-51, 738, -958, 21, 1),
+                    (-51, 678, -811, 74, 32),
+                    (-51, 786, -1075, 17, 1),
                 ]
             ],
             1,
-            "tail11",
+            "dart",
             "talons",
             "horn",
             "blade",
@@ -552,15 +627,23 @@ def face():
             if up < 0
             else [(0, 1812, -1148), (123, 1817, -1114), (195, 1830, -1041), (221, 1861, -911), (215, 1912, -743)]
         )
-        bed = [sweep("gum", [(x*side,y-3*up,z+11,16,14) for side,points in [(-1,line[:0:-1]),(1,line)] for x,y,z in points])]
+        bed = [
+            sweep(
+                "gum",
+                [
+                    (x * side, y - 3 * up, z + 11, 16, 14)
+                    for side, points in [(-1, line[:0:-1]), (1, line)]
+                    for x, y, z in points
+                ],
+            )
+        ]
         for s, k in sides:
-
             for j, p in enumerate(spline(line, np.linspace(0.037, 0.93, 15))):
                 if (s, j, up) in [(1, 6, 1), (-1, 8, -1)]:
                     continue
                 age = 0.5 + 0.5 * sin(j * 2.71 + s * 0.77 + up)
                 length = 37 + 69 * age + 45 * (j in (4, 10))
-                p[2]+=11
+                p[2] += 11
                 bed.append(
                     tooth(
                         p,

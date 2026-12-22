@@ -50,7 +50,14 @@ def skeleton():
     for s, k in sides:
         joints.append(("fork" + k, "tail10", (s * 104 - 51, 492, -355)))
         for i, (x, y, z) in enumerate(elbows[:-1]):
-            joints.append(("wing" + str(i) + k, "chest" if not i else "wing" + str(i - 1) + k, (s * x, y, z)))
+            joints.append(
+                (
+                    "wing" + str(i) + k,
+                    "chest" if not i else "wing" + str(i - 1) + k,
+                    (s * x, y - [0, 119, 163, 192, 182, 123][i], z),
+                )
+            )
+    joints.append(("dart", "base", (-51, 589, -717)))
     # Fixed point below all poses. In stationary takes the importer uses
     # the lowest end joint as a foot. Neither tail nor wings are feet.
     joints.append(("clearance", "base", (0, -2800, 0)))
@@ -60,7 +67,7 @@ def skeleton():
 def deform(bone, x, y, z):
     if bone.startswith("wingline"):
         k = bone[-2:]
-        cuts = [ramp(abs(x) * 1000, p[0] - w, p[0] + w) for p, w in zip(elbows[1:-1], [204, 214, 174, 248, 213])]
+        cuts = [ramp(abs(x) * 1000, p[0] - w, p[0] + w) for p, w in zip(elbows[1:-1], [279, 289, 268, 294, 250])]
         return {f"wing{i}" + k: v for i, v in enumerate(-np.diff(cuts, axis=0, prepend=1, append=0))}
     if bone == "spine":
         path = np.array(tail)[:, :3] * 0.001
@@ -108,7 +115,7 @@ def pose(action, f, tree):
             0.032 * sin(beat - 0.41 * i)
             - 0.104 * wind
             + (0.123 if i < 7 else -0.173) * hit
-            - (0.096 if fast and i < 9 else 0),
+            - (0.153 if fast and i < 7 else 0),
             0.037 * cos(beat - 0.35 * i),
         )
     for s, k in sides:
@@ -125,13 +132,23 @@ def pose(action, f, tree):
             if i >= 2:
                 bend -= 0.155 * max(0, cos(beat - 0.48 * i))
             turns["wing" + str(i) + k] = tilt(
-                0.072 * cos(beat - 0.48 * i),
+                0.041 * cos(beat - 0.48 * i),
                 s * (-0.064 if fast else 0.012) * min(i, 1),
                 s * bend * (0.61 if fast else 1.0),
             )
     turns["clearance"] = tilt(0)
     world = {"base": T(root)}
     for name, parent, at in tree[1:]:
+        if name == "dart":
+            # A single throw. The projectile separates at frame 24 and
+            # leaves the view before the next dart is seated on restart.
+            if strike and f > 24 / 38:
+                release = pose(action, 24 / 38, tree)["tail11"]
+                ahead = release.to_3x3() @ Vector((0, 0.42, -0.91))
+                world[name] = T(ahead * (f * 38 - 24) * 0.61) @ release
+            else:
+                world[name] = world["tail11"]
+            continue
         c = Vector(at)
         world[name] = world[parent] @ T(c + (drift if name == "chest" else Vector())) @ turns[name] @ T(-c)
     return world

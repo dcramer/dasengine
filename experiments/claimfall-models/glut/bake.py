@@ -138,27 +138,27 @@ def atlas(key, p):
     return np.full(len(p), key)
 
 
-def sail_faces(shape,budget):
+def sail_faces(shape, budget):
     # Decimating a closed 6 mm sheet can collapse the two layers into
     # each other. Sample the master at matching stations on both faces.
-    m,n,s=shape
-    u=max(8,int(np.sqrt(budget*1.7/4))-1)
-    v=max(8,int((budget/4+1)/(u+1))-1)
-    grid=np.arange(m*n).reshape(m,n)
-    a=grid[np.linspace(0,m-1,u+1).round().astype(int)][:,np.linspace(0,n-1,v+1).round().astype(int)]
-    upper=np.stack([a[:-1,:-1],a[:-1,1:],a[1:,1:],a[1:,:-1]],2).reshape(-1,4)
-    edge=np.r_[a[0, :-1], a[:-1, -1], a[-1, :0:-1], a[:0:-1, 0]]
-    b=np.roll(edge,-1)
-    rim=np.stack([b,edge,edge+m*n,b+m*n],1)
-    quads=np.vstack((upper,upper[:,::-1]+m*n,rim))[:,::s]
-    return quads[:,[0,1,2,0,2,3]].reshape(-1,3)
+    m, n, s = shape
+    u = max(8, int(np.sqrt(budget * 1.7 / 4)) - 1)
+    v = max(8, int((budget / 4 + 1) / (u + 1)) - 1)
+    grid = np.arange(m * n).reshape(m, n)
+    a = grid[np.linspace(0, m - 1, u + 1).round().astype(int)][:, np.linspace(0, n - 1, v + 1).round().astype(int)]
+    upper = np.stack([a[:-1, :-1], a[:-1, 1:], a[1:, 1:], a[1:, :-1]], 2).reshape(-1, 4)
+    edge = np.r_[a[0, :-1], a[:-1, -1], a[-1, :0:-1], a[:0:-1, 0]]
+    b = np.roll(edge, -1)
+    rim = np.stack([b, edge, edge + m * n, b + m * n], 1)
+    quads = np.vstack((upper, upper[:, ::-1] + m * n, rim))[:, ::s]
+    return quads[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
 
 
 def simplify(high, budget):
     p, tris = buffers(high)
     if creature == "old-hunger" and "grain" in high.data.attributes:
         p -= read(high.data.attributes["grain"].data, "vector", 3)
-    kept = sail_faces(high["samples"],budget) if "samples" in high else indices(p, tris, budget)
+    kept = sail_faces(high["samples"], budget) if "samples" in high else indices(p, tris, budget)
     ids, compact = np.unique(kept.ravel(), return_inverse=True)
     positions = p[ids]
     faces = compact.reshape(-1, 3)
@@ -174,10 +174,10 @@ def simplify(high, budget):
             key = "wing"
     centres = positions[faces].mean(1)
     if creature == "skimmer" and key.startswith("sail"):
-        m,n,_=high["samples"]
-        u=((kept//n)%m).mean(1)/(m-1)*.997
-        v=(kept%n).mean(1)/(n-1)*.995+.005
-        keys=np.where((v>=.25)&(v<=.55)&(u>=.125)&(u<=.896),"web"+key[-2:],key)
+        m, n, _ = high["samples"]
+        u = ((kept // n) % m).reshape(-1, 6).mean(1).repeat(2) / (m - 1) * 0.997
+        v = (kept % n).reshape(-1, 6).mean(1).repeat(2) / (n - 1) * 0.995 + 0.005
+        keys = np.where((v >= 0.22) & (v <= 0.58) & (u >= 0.125) & (u <= 0.896), "web" + key[-2:], key)
     elif creature == "old-hunger":
         keys = hunger_uv.atlas(high, key, centres, kept)
     else:
@@ -417,13 +417,9 @@ def export(budget):
         export_image_format="AUTO",
         export_tangents=False,
         export_extras=True,
-        **(
-            {"export_animation_mode": "NLA_TRACKS", "export_force_sampling": True}
-            if creature=="skimmer"
-            else {}
-        ),
+        **({"export_animation_mode": "NLA_TRACKS", "export_force_sampling": True} if creature == "skimmer" else {}),
     )
-    if creature in ("nipper", "needler","old-hunger"):
+    if creature in ("nipper", "needler", "old-hunger"):
         from locomotion import add
 
         add(output / f"{creature}.glb", creature)

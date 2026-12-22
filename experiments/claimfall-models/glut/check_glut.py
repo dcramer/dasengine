@@ -63,10 +63,12 @@ def clearance(blades):
 
 def inspect(creature):
     regions, sides = [], []
-    sails=[]
+    sails = []
     footprints = {}
     blades = {}
-    width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == model and model in ("old-hunger", "skimmer") else 1024
+    width = (
+        int(os.environ.get("GLUT_WIDTH", 1024)) if creature == model and model in ("old-hunger", "skimmer") else 1024
+    )
     if creature == "old-hunger":
         assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep", "charge"}
         assert [m["name"] for m in data["materials"] if "emissiveTexture" in m] == ["eyes"]
@@ -113,8 +115,8 @@ def inspect(creature):
                     name = data["nodes"][bones[i]]["name"]
                     assert name.startswith("foot."), mat["name"]
                     footprints.setdefault(name, []).append(p[sole & (j[np.arange(len(j)), w.argmax(1)] == i)])
-        if creature=="skimmer" and mat["name"].startswith(("sail","web")):
-            sails.append((p,j,w,face))
+        if creature == "skimmer" and mat["name"].startswith(("sail", "web")):
+            sails.append((p, j, w, face))
         regions.append(p[face])
         sides.append(np.full(len(face), field))
     if creature == "old-hunger":
@@ -127,9 +129,10 @@ def inspect(creature):
             floor = contact[contact[:, 1] <= low + 0.005]
             assert -0.00001 <= low <= 0.003 and min(np.ptp(floor, axis=0)[[0, 2]]) > 0.5, key
             print(key, "low mm", round(float(low * 1000), 2), "span in bottom 5 mm", np.ptp(floor, axis=0).round(3))
-    if creature=="skimmer":
+    if creature == "skimmer":
         import flex
-        flex.inspect(sails,[data["nodes"][b]["name"] for b in bones])
+
+        flex.inspect(sails, [data["nodes"][b]["name"] for b in bones])
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
     print("Unweighted parents:", parents)
     if creature == "needler":

@@ -56,7 +56,7 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34, extra=()):
         "pack=" + os.getenv("GLUT_PACK", str(root / (model + ".pack"))),
         f"shape={model}",
         "level=0",
-        "floor=-6" if model=="skimmer" else "floor=0",
+        "floor=-6" if model == "skimmer" else "floor=0",
         "at=" + vec(camera),
         "to=" + vec(target),
         "size=" + size,
@@ -108,21 +108,30 @@ if model == "old-hunger":
     shot("strike", 19, 14, 15, (0, 3.34, -1.68), "1368x984", 32, ["take=sweep", "time=1.08", *teal])
 elif model == "skimmer":
     teal = ["tint=0.03,0.94,0.82"]
-    shot("front", 28, 8, 5.83, (0, 1.76, 0), "1344x950", 34, teal)
+    shot("front", 32, 17, 5.83, (0, 1.76, 0), "1344x950", 34, teal)
     shot("side", 83, 5, 5.17, (0, 1.68, 0), "1032x881")
     shot("back", 153, 15, 5.98, (0, 1.8, 0), "1308x907")
     shot("over", 23, 62, 6.6, (0, 1.88, 0), "1200x909", 45, teal)
     shot("below", -19, -47, 6.55, (0, 1.79, 0), "1284x914", 59, teal)
-    shot("25m", 17, 22, 25, (0, 1.8, 0), "958x897", 37, teal)
+    shot("25m", 17, 43, 25, (0, 1.8, 0), "958x897", 37, teal)
     shot("eye", 43, 2, 0.5, (0.265, 2.166, -1.035), "830x688", 22)
     shot("mouth", -8, -2, 0.5, (0, 1.94, -1.1), "830x694", 19)
-    shot("tail", 34, 6, 0.5, (0.08, 0.51, -0.699), "812x670", 27)
+    shot("tail", 23, 5, 0.5, (0.049, 0.624, -0.897), "812x670", 27)
     shot("skin", 11, 62, 0.5, (1.93, 2.639, 0.203), "856x700", 40, teal)
     shot("digit", 172, 8, 0.5, (2.32, 2.112, 1.49), "876x722", 24)
-    shot("backplate", 122, 25, 0.5, (0.3, 2.44, 0.473), "904x698", 33)
+    shot("backplate", 122, 25, 0.5, (0.387, 2.295, 0.361), "904x698", 33)
     for take in ["hover", "flight", "throw"]:
-        t = {"hover": 0.18, "flight": 0.28, "throw": 0.86}[take]
-        shot(take, 27, 9, 6.56, (0, 1.64, 0), "1224x894", 26, ["take=" + take, "time=" + str(t), *teal])
+        t = {"hover": 0.18, "flight": 0.28, "throw": 0.868}[take]
+        shot(
+            take,
+            47 if take == "throw" else 27,
+            9,
+            7.34,
+            (0, 1.96, -0.45 if take == "throw" else 0),
+            "1224x894",
+            26,
+            ["take=" + take, "time=" + str(t), *teal],
+        )
 elif needler:
     shot("front", 26, 12, 3.06, (0, 1.064, -0.042), "994x968")
     shot("side", 90, 4, 3.11, (0, 1.073, -0.018), "1056x948")
