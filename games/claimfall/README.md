@@ -11,14 +11,33 @@ It is an homage to the great strategy games, in the manner of Command & Conquer:
 | Who | A mining firm that bills its workers for the air | A hunger that learned to plan | Beings of light who find you exhausting |
 | Units, buildings, steps of study | 18, 17, 31 | 17, 19, 30 | 19, 16, 27 |
 
-| Read | For |
+## Read
+
+**Start with DESIGN.** Then, by what you want to know:
+
+| Question | File |
 |---|---|
-| [DESIGN](DESIGN.md) | Rules, map, economy, roles, fighting, factions |
-| [TREE](TREE.md) | Every building, unit and study, with price and what it needs |
-| [UNITS](UNITS.md) | What each unit is like to play, and what beats it |
-| [AI](AI.md) | Leader, squads, units, stand-ins for players |
-| [ART](ART.md) | Working with Astra, budgets, free materials and their licences |
-| [CONTEST](CONTEST.md) | The first three models, made in two ways |
-| [PLAN](PLAN.md) | Order of work, marks, risks, and what the owner decides |
-| [REFERENCE](REFERENCE.md) | What we look at, how far we keep from it, where the numbers come from |
-| [Gaps](../../docs/gaps.md), section E | What the engine cannot do yet |
+| What is this game? | [DESIGN](DESIGN.md) |
+| How does each mechanic work, with every edge case? | [RULES](RULES.md) |
+| What can be built, made and learned? | [TREE](TREE.md) |
+| What is each unit like to play, and what beats it? | [UNITS](UNITS.md) |
+| What does each ability and study do exactly? | [ABILITIES](ABILITIES.md), made by a script |
+| Health, damage, speed, reach, seconds until dead, openings | [NUMBERS](NUMBERS.md), made by a script |
+| How is it balanced, and how do numbers change? | [BALANCE](BALANCE.md) |
+| Which maps, and how are they made? | [MAPS](MAPS.md), measured in [MAPS-CHECKED](MAPS-CHECKED.md) |
+| How do leader, squads, units and stand-ins think? | [AI](AI.md) |
+| Which keys, screens, alarms and sounds? | [SCREENS](SCREENS.md) |
+| Everything to implement, package by package | [BUILD](BUILD.md) |
+| In which order, with which marks and risks? | [PLAN](PLAN.md) |
+| How do we make models with Astra? | [ART](ART.md), [CONTEST](CONTEST.md) |
+| What do we look at, and how far do we keep from it? | [REFERENCE](REFERENCE.md) |
+| What can the engine not do yet? | [Gaps](../../docs/gaps.md), section E |
+
+## Data
+
+The game will read these files itself. A number is changed there and nowhere else.
+
+| File | Checked by |
+|---|---|
+| `numbers.toml`, `buildings.toml`, `studies.toml`, `abilities.toml`, `rules.toml`, `openings.toml` | `python3 -I games/claimfall/numbers.py`: 1,128 fights, 12 openings, and whether all files agree |
+| `maps.toml` | `python3 -I games/claimfall/maps.py`: walks, ramps, doors, lanes, claims. Draws each map |

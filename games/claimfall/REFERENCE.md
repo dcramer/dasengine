@@ -47,3 +47,15 @@ What we look at while we design, and how far we keep from it. **This page is for
 |---|---|
 | Buildings | Sanctum = Nexus, Spindle = Pylon, Still = Assimilator, Threshold = Gateway, Open Threshold = Warp Gate, Reliquary = Forge, Vigil = Photon Cannon, Font = Shield Battery, Scriptorium = Cybernetics Core, Conclave = Twilight Council, Choir = Templar Archives, Blind Chapel = Dark Shrine, Foundry = Robotics Facility, Pattern Loft = Robotics Bay, Sky Arch = Stargate, High Observatory = Fleet Beacon |
 | Units | Votive = Probe, Duelist = Zealot, Strider = Stalker, Canopy = Sentry, Echo = Adept, Cantor = High Templar, Unseen = Dark Templar, Confluence = Archon, Witness = Observer, Lantern = Warp Prism, Bulwark = Immortal, Pilgrim = Colossus, Bellringer = Disruptor, Kite = Phoenix, Lens = Void Ray, Augur = Oracle, Longbow = Tempest, Cathedral = Carrier, Paragon = Mothership |
+
+## The maps
+
+We take lessons from the 1v1 maps, not layouts: no shape was traced, and no map has the place or name of another. From memory, except where [MAPS](MAPS.md) links a page.
+
+| Ours | Think of | What we took |
+|---|---|---|
+| Dry Quarry | Cloud Kingdom, Ohana, Overgrowth | One door, a real choice of the third, a hill that sees the middle |
+| Long Shift | Daybreak, Habitation Station | Claims in a row, one wide middle, a pocket |
+| Loading Bay | Steppes of War, Klontas Mire | Short way, two second claims behind one position |
+| Cold Storage | Scrap Station, Lost Temple | Near by air and far on foot, islands |
+| The Long Gallery | Golden Wall, El Dorado | Claims behind walls of minerals that one opens |

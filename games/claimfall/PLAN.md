@@ -2,7 +2,7 @@
 
 **Measure first, then on foot, then wheels and wings, then one faction after the other.** Each step ends with something that you can play. A step that misses its mark is not followed by the next one.
 
-What the engine lacks is kept in [gaps](../../docs/gaps.md), section E, with a number for each. Whoever hits a new limit adds a line there on the same day, also if they found a way around it.
+What the engine lacks is kept in [gaps](../../docs/gaps.md), section E, with a number for each. Whoever hits a new limit adds a line there on the same day, also if they found a way around it. **Each step is broken into packages of work in [BUILD](BUILD.md#7-packages-of-work).**
 
 ## Step 0: Will it hold?
 
@@ -14,7 +14,7 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 | **An order to 75 bodies,** three sizes, with walls that come and go | All walk within half a second. 2 ms at most | Squads walk as one body with places in it |
 | **A tank in a fight.** Driver and gunner, 100 ms of delay, armour by side | 99 of 100 shots hit what the shooter saw. No jump when it scrapes a wall | Machines are guessed only while nobody is near |
 | **Mulch** that spreads over hills and that rules can ask about | 40 bulbs, under 0.2 ms, looks grown and not painted | Rings around bulbs, without shape |
-| **A map from a text:** plateau, ramp, cliff, both halves the same | An agent makes Dry Quarry in one file, and a check says that both sides walk equally far | Land from noise with ramps of rock on top |
+| **A map from a text:** plateau, ramp, cliff, both halves the same | The engine builds all five maps from `maps.toml`, and walks in it are within 3% of [what the script measured](MAPS-CHECKED.md) | Land from noise with ramps of rock on top |
 
 **And to get ready:** `cargo das browser` for Chrome on Linux, the right to use the graphics card (`sudo usermod -aG render $USER`, then log in again), a store for packs outside of git, and the [art contest](ART.md#what-astra-is-here).
 
@@ -29,7 +29,7 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 | Rules | Workers that carry, both purses, supply, building, falling, winning |
 | Leading | View from above, selection, queues, the four jobs, votes |
 | AI | One opening each, Hold, Strike, Raid, Fall back, stand-ins |
-| Map | Dry Quarry without its islands |
+| Map | Dry Quarry |
 
 **Mark:** you play three matches with bots, one of them from above, and want a fourth. Ten matches of bots end by themselves. *If it is not fun here, tanks will not save it.*
 
@@ -53,7 +53,7 @@ Shields, fields, sending, blink, shades, merging, the three great ships.
 
 ## Step 5: A whole game
 
-Two more maps, final models and sounds, the first ten minutes, the lesson for leaders, levels of the AI, menus, a trailer from `cargo das film`.
+The other four [maps](MAPS.md), final models and sounds, the first ten minutes, the lesson for leaders, levels of the AI, menus, a trailer from `cargo das film`.
 
 **Mark:** the list [When it is good](DESIGN.md#when-it-is-good), except for people from outside.
 

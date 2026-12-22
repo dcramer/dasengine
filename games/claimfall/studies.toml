@@ -1,0 +1,67 @@
+# Every step of study. `effect` is what the code does, word for word. TREE.md is made from this file, together with the others.
+# price and seconds: one entry for each level. at: the building where it is learned. A hall learns one thing at a time.
+
+
+[outfit]
+rounds = { name = "Rounds", at = "Fitting Shop; Fitting Shop, with a Proving Shop", price = [[100, 100], [150, 150], [200, 200]], seconds = [170, 205, 235], what = "People on foot do more harm", effect = "Roughnecks, breakers, skipjacks and auditors: +8% damage for each level" }
+plates = { name = "Plates", at = "Fitting Shop; Fitting Shop, with a Proving Shop", price = [[100, 100], [150, 150], [200, 200]], seconds = [170, 205, 235], what = "People on foot take less", effect = "People on foot: +1 armour for each level" }
+heavy_rounds = { name = "Heavy rounds", at = "Proving Shop", price = [[100, 100], [175, 175], [250, 250]], seconds = [170, 205, 235], what = "Vehicles do more harm", effect = "Vehicles: +8% damage for each level" }
+ship_guns = { name = "Ship guns", at = "Proving Shop", price = [[100, 100], [175, 175], [250, 250]], seconds = [170, 205, 235], what = "Ships do more harm", effect = "Ships and turncoats in both forms: +8% damage for each level" }
+hull_plates = { name = "Hull plates", at = "Proving Shop", price = [[100, 100], [175, 175], [250, 250]], seconds = [170, 205, 235], what = "Vehicles and ships take less", effect = "Vehicles and ships: +1 armour for each level" }
+long_barrels = { name = "Long barrels", at = "Fitting Shop", price = [[100, 100]], seconds = [85], what = "Flak Posts and the Fortified Office reach further", effect = "Flak Post reach 85 to 100 m, Fortified Office 60 to 72 m" }
+poured_walls = { name = "Poured walls", at = "Fitting Shop", price = [[150, 150]], seconds = [150], what = "Buildings take less, and Pillboxes hold two more", effect = "All buildings +2 armour. Pillboxes hold 6 instead of 4" }
+pep_shot = { name = "Pep shot", at = "Workshop of a Muster Hall", price = [[100, 100]], seconds = [150], what = "Roughnecks and breakers give health for speed and pace of fire", effect = "Opens the ability Pep shot for roughnecks and breakers" }
+riot_plate = { name = "Riot plate", at = "Workshop of a Muster Hall", price = [[100, 100]], seconds = [120], what = "Roughnecks carry a shield: more health, and it covers from the front", effect = "Roughnecks +20 health. Harm from the front third is 30% less while they do not run" }
+tar_shells = { name = "Tar shells", at = "Workshop of a Muster Hall", price = [[50, 50]], seconds = [65], what = "Breakers slow what they hit", effect = "What a breaker hits moves 40% slower for 1.5 s. Not huge bodies" }
+hot_mix = { name = "Hot mix", at = "Workshop of a Motor Works", price = [[100, 100]], seconds = [120], what = "Scorchers and stokers burn light bodies faster", effect = "Scorcher +12 and stoker +15 damage against light bodies" }
+quick_dig = { name = "Quick dig", at = "Workshop of a Motor Works, with a Proving Shop", price = [[75, 75]], seconds = [120], what = "Clauses arm sooner", effect = "Clauses dig in after 1 s instead of 3, and choose a target 5 m further away" }
+quick_change = { name = "Quick change", at = "Workshop of a Motor Works, with a Proving Shop", price = [[100, 100]], seconds = [120], what = "Scorchers, turncoats and Overtimes change form sooner", effect = "Scorcher, turncoat and Overtime change form in half the time" }
+tight_rope = { name = "Tight rope", at = "Workshop of a Motor Works", price = [[100, 100]], seconds = [150], what = "The Lasso's hold hurts more", effect = "Lasso hold: 520 damage over its time instead of 400" }
+lights_out = { name = "Lights out", at = "Workshop of a Lift Pad", price = [[100, 100]], seconds = [120], what = "Nightshifts can hide", effect = "Opens Hide for nightshifts" }
+overdrive = { name = "Overdrive", at = "Workshop of a Lift Pad", price = [[125, 125]], seconds = [150], what = "Nightshifts are faster", effect = "Opens Overdrive for nightshifts" }
+jammer = { name = "Jammer", at = "Workshop of a Lift Pad", price = [[50, 50]], seconds = [85], what = "Tinkers can switch a machine off for a while", effect = "Opens Jam for tinkers" }
+night_nurse = { name = "Night nurse", at = "Reactor Hall", price = [[100, 100]], seconds = [75], what = "Medlifts heal for longer", effect = "Medlift energy at birth 50 to 100, and it fills half as fast again" }
+long_fence = { name = "Long fence", at = "Reactor Hall", price = [[150, 150]], seconds = [120], what = "Pickets reach further", effect = "Picket circle: reach 100 to 125 m" }
+golden_handshake = { name = "Golden handshake", at = "Reactor Hall", price = [[150, 150]], seconds = [150], what = "Chairmen get their one huge shot", effect = "Opens Golden handshake for chairmen" }
+plain_clothes = { name = "Plain clothes", at = "Audit Bureau", price = [[150, 150]], seconds = [130], what = "Auditors can hide", effect = "Opens Hide for auditors" }
+
+[glut]
+claws = { name = "Claws", at = "Churn; Churn, with a Deep Nest; Churn, with a Great Nest", price = [[100, 100], [150, 150], [200, 200]], seconds = [170, 205, 235], what = "Whoever bites does more harm", effect = "Nippers, sowers' seedlings, Old Hunger: +8% damage for each level" }
+needles = { name = "Needles", at = "Churn; Churn, with a Deep Nest; Churn, with a Great Nest", price = [[100, 100], [150, 150], [200, 200]], seconds = [170, 205, 235], what = "Whoever spits does more harm", effect = "Matrons, gritbacks, lobbers, needlers, underbites: +8% damage for each level" }
+hides = { name = "Hides", at = "Churn; Churn, with a Deep Nest; Churn, with a Great Nest", price = [[150, 150], [200, 200], [250, 250]], seconds = [170, 205, 235], what = "What walks takes less", effect = "What walks: +1 armour for each level" }
+wings = { name = "Wings", at = "Any Roost; with a Deep Nest; with a Great Nest", price = [[100, 100], [175, 175], [250, 250]], seconds = [170, 205, 235], what = "Flyers do more harm", effect = "Skimmers, clingers, downpours: +8% damage for each level" }
+scales = { name = "Scales", at = "Any Roost; with a Deep Nest; with a Great Nest", price = [[100, 100], [175, 175], [250, 250]], seconds = [170, 205, 235], what = "Flyers take less", effect = "Flyers: +1 armour for each level" }
+hot_air = { name = "Hot air", at = "Any Nest", price = [[100, 100]], seconds = [65], what = "Drifters and gawkers are faster", effect = "Drifter speed 6 to 14 m/s, gawker 14 to 22" }
+burrow = { name = "Burrow", at = "Any Nest", price = [[100, 100]], seconds = [105], what = "Nearly everybody can dig in and hide", effect = "Opens Burrow for all that walk except the Old Hunger" }
+quick_feet = { name = "Quick feet", at = "Wallow", price = [[100, 100]], seconds = [120], what = "Nippers run faster", effect = "Nipper speed 9 to 12 m/s" }
+frenzied_jaws = { name = "Frenzied jaws", at = "Wallow, with a Great Nest", price = [[200, 200]], seconds = [140], what = "Nippers bite faster", effect = "Nippers bite every 0.32 s instead of 0.45" }
+rolling = { name = "Rolling", at = "Bloat Pit, with a Deep Nest", price = [[100, 100]], seconds = [105], what = "Poppers curl up and roll", effect = "Popper speed 12 to 15 m/s, and +20 health" }
+grease = { name = "Grease", at = "Grit Den, with a Deep Nest", price = [[100, 100]], seconds = [120], what = "Gritbacks are faster", effect = "Gritback speed 6.5 to 8.5 m/s" }
+tunnelling = { name = "Tunnelling", at = "Grit Den, with a Deep Nest", price = [[100, 100]], seconds = [120], what = "Gritbacks move while dug in", effect = "Gritbacks move at 4 m/s while dug in, and heal 14 a second more" }
+long_needles = { name = "Long needles", at = "Needle Den", price = [[75, 75]], seconds = [75], what = "Needlers reach further", effect = "Needler reach 50 to 58 m" }
+slither = { name = "Slither", at = "Needle Den", price = [[100, 100]], seconds = [95], what = "Needlers are faster", effect = "Needler speed 6.5 to 8 m/s" }
+fever = { name = "Fever", at = "Needle Den, with a Great Nest", price = [[100, 100]], seconds = [95], what = "Needlers cannot be slowed for a moment, and shoot faster", effect = "Opens Fever for needlers" }
+long_roots = { name = "Long roots", at = "Undercroft, with a Great Nest", price = [[150, 150]], seconds = [85], what = "Underbites reach further", effect = "Underbite reach 75 to 90 m" }
+quick_roots = { name = "Quick roots", at = "Undercroft, with a Great Nest", price = [[100, 100]], seconds = [85], what = "Underbites dig in sooner", effect = "Underbites dig in after 0.8 s instead of 1.8" }
+borrowed_mind = { name = "Borrowed mind", at = "Meddling Pit", price = [[150, 150]], seconds = [120], what = "Meddlers take over an enemy for a while", effect = "Opens Borrowed mind for meddlers" }
+old_hide = { name = "Old hide", at = "Hunger Pit", price = [[150, 150]], seconds = [120], what = "The Old Hunger takes less", effect = "Old Hunger +2 armour" }
+old_legs = { name = "Old legs", at = "Hunger Pit", price = [[150, 150]], seconds = [65], what = "The Old Hunger is faster away from mulch", effect = "Old Hunger speed away from mulch 8.5 to 10.5 m/s" }
+
+[halcyon]
+blades = { name = "Blades", at = "Reliquary; Reliquary, with a Conclave", price = [[100, 100], [150, 150], [200, 200]], seconds = [180, 215, 250], what = "What walks does more harm", effect = "What walks: +8% damage for each level" }
+mail = { name = "Mail", at = "Reliquary; Reliquary, with a Conclave", price = [[100, 100], [150, 150], [200, 200]], seconds = [180, 215, 250], what = "What walks takes less", effect = "What walks: +1 armour for each level" }
+shields = { name = "Shields", at = "Reliquary; Reliquary, with a Conclave", price = [[150, 150], [200, 200], [250, 250]], seconds = [180, 215, 250], what = "All shields take less", effect = "All shields, also of buildings: +1 armour for each level while they last" }
+ship_lances = { name = "Ship lances", at = "Scriptorium; Scriptorium, with a High Observatory", price = [[100, 100], [175, 175], [250, 250]], seconds = [195, 230, 270], what = "Ships do more harm", effect = "Ships and swifts: +8% damage for each level" }
+ship_mail = { name = "Ship mail", at = "Scriptorium; Scriptorium, with a High Observatory", price = [[100, 100], [175, 175], [250, 250]], seconds = [195, 230, 270], what = "Ships take less", effect = "Ships and swifts: +1 armour for each level" }
+open_thresholds = { name = "Open Thresholds", at = "Scriptorium", price = [[50, 50]], seconds = [150], what = "Thresholds send bodies to any field that somebody sees", effect = "Thresholds may turn into Open Thresholds, for nothing, in 10 s" }
+lunge = { name = "Lunge", at = "Conclave", price = [[100, 100]], seconds = [150], what = "Duelists rush at whoever they look at", effect = "Opens Lunge for duelists, and duelist speed 6.5 to 7.3 m/s" }
+blink = { name = "Blink", at = "Conclave", price = [[150, 150]], seconds = [180], what = "Striders jump to a place they see", effect = "Opens Blink for striders" }
+quick_glaives = { name = "Quick glaives", at = "Conclave", price = [[100, 100]], seconds = [150], what = "Echoes throw faster", effect = "Echoes throw every 1.1 s instead of 1.6" }
+shadow_step = { name = "Shadow step", at = "Blind Chapel", price = [[100, 100]], seconds = [150], what = "The Unseen jump to a place they see", effect = "Opens Shadow step for the Unseen" }
+storm = { name = "Storm", at = "Choir", price = [[200, 200]], seconds = [120], what = "Cantors call a storm", effect = "Opens Storm for cantors" }
+quiet_engines = { name = "Quiet engines", at = "Pattern Loft", price = [[100, 100]], seconds = [85], what = "Witnesses are faster", effect = "Witness speed 20 to 30 m/s" }
+swift_lantern = { name = "Swift lantern", at = "Pattern Loft", price = [[100, 100]], seconds = [85], what = "Lanterns are faster", effect = "Lantern speed 28 to 36 m/s" }
+long_gaze = { name = "Long gaze", at = "Pattern Loft", price = [[150, 150]], seconds = [150], what = "Pilgrims reach further", effect = "Pilgrim reach 75 to 95 m" }
+long_wings = { name = "Long wings", at = "High Observatory", price = [[150, 150]], seconds = [95], what = "Kites reach further", effect = "Kite reach 50 to 65 m" }
+hurry = { name = "Hurry", at = "High Observatory", price = [[100, 100]], seconds = [85], what = "Lenses are faster", effect = "Lens speed 26 to 34 m/s" }
+stone_arrows = { name = "Stone arrows", at = "High Observatory", price = [[150, 150]], seconds = [150], what = "Longbows do more harm to buildings", effect = "Longbow +60% damage against buildings" }

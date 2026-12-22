@@ -1,0 +1,136 @@
+# Numbers that hold for the whole game, not for one unit. What they mean is in RULES.md. If the two differ, this file is right.
+# Metres, seconds, whole percent. Speeds of units, weapons and prices are in numbers.toml and buildings.toml.
+
+[match]
+players_each_side = 24
+lobby_seconds = 60                 # Vote for the map and for who leads
+halls_gone_seconds = 90            # So long a side may live without a hall
+claims_dry_minutes = 35
+halls_fail_minutes = 45            # From here all halls lose health
+halls_fail_percent_a_minute = 4
+halls_fail_fewer_claims_factor = 1.5
+longest_minutes = 60               # Then the side with more hall health wins
+give_up_votes_percent = 70         # Of the people on a side, from minute 10 on
+
+[economy]
+start_ore = 200
+start_vapour = 0
+start_workers = 6
+ore_a_worker_minute = 75
+vapour_a_worker_minute = 75
+load_ore = 25
+load_vapour = 25
+trip_seconds = 20
+ore_workers_a_claim = 4
+vapour_workers_a_claim = 2
+claim_ore = 6000
+claim_vapour = 3000
+rich_percent = 150
+most_workers = 18
+most_supply = 160
+most_army_bodies = 67
+paid_back_when_cancelled_percent = 100
+paid_back_when_sold_percent = 50
+
+[pay]
+start = 150
+each_minute = 40
+of_each_load_percent = 5           # For each player, on top. The treasury keeps all of it
+for_harm_percent = 25              # Of the price of whatever was harmed, by the part of its health
+last_hit_percent = 0               # Nothing, or people steal kills
+for_mending_percent = 15
+for_healing_percent = 15
+for_a_carried_load = 10
+for_first_sight_of_a_building = 25
+for_a_charge_at_the_works = 150
+for_holding_a_light = 100
+for_leading_each_minute = 60
+for_riding_as_gunner_percent = 50  # Of what the machine earns, beside the driver's whole share
+vapour_counts = 1.5                # A body costs its ore and so many times its vapour
+most = 2000
+to_a_friend_most_a_minute = 200
+
+[dying]
+back_seconds = { roughneck = 8, nipper = 5, duelist = 14 }
+back_far_from_home_extra = 0
+lost_pay_percent = 0
+left_on_the_ground_percent = 30    # Of the price, as scrap that anybody picks up within 40 s
+safe_seconds_after = 2             # Not from the moment one shoots
+
+[behind]                           # What helps the side that loses. See BALANCE.md
+bounty_most_percent = 60           # More pay for harming a side that is ahead
+from_worth_ratio = 1.3             # Counted from here: worth of the living army and buildings
+builds_faster_percent = 25         # Rebuilding what fell, for a side that is behind
+free_worker_each_seconds = 30      # When a side has fewer than four
+
+[leading]
+idle_asks_seconds = 60
+idle_replaced_seconds = 15
+vote_seconds = 20
+vote_needs_percent = 60
+queue_most = 5
+groups = 10
+
+[sight]
+first_seen_seconds = 0.3           # In sight for so long before the server sends it
+remembered_seconds = 4             # The last place stays on the map
+hidden_shimmer_metres = 5
+hidden_warning_metres = 10         # A sound
+below_an_edge_metres = 2.5         # Whoever stands so much higher is not seen from below, unless he shoots
+shooting_shows_seconds = 2
+grass_metres = 12
+smoke_metres = 4
+detector_metres = { flak_post = 70, puffer = 70, vigil = 65, gawker = 80, witness = 80, tinker = 70, scan = 22 }
+
+[buildings]
+burns_below_percent = 33
+burns_a_second_percent = 0.4
+begins_with_health_percent = 10
+works_harm_percent = 400
+charge_damage = 1400               # At the works, after 25 s. One each 60 s for one person
+charge_seconds = 25
+charge_lifted_seconds = 5
+mending_costs_percent = 25
+apart_metres = 6                   # Between two buildings, so that every vehicle passes
+from_ore_metres = 12
+steepest = 0.12
+
+[supports]
+mulch_a_nest_metres = 40
+mulch_grows_a_second = 0.5
+mulch_dries_a_second = 0.25
+mulch_speed_percent = 130
+mulch_heals_a_second = 3           # On mulch, after 6 s in peace. Off it a third
+field_spindle_metres = 32
+field_sanctum_metres = 30
+shields_begin_after = 6
+shields_a_second = 12              # Percent of the whole for buildings: 3
+grubs_a_nest_each_seconds = 11
+grubs_a_nest_most = 3
+grubs_a_nest_most_with_matrons = 19
+
+[moving]
+run_percent = 135                  # Without shooting. After 3 s without harm for the AI
+crouch_percent = 50
+crouch_spread_percent = 60
+jump_metres = 1.1
+fall_unhurt_metres = 6
+fall_harm_a_metre = 8              # On foot
+backwards_percent = 70
+band_supply = 12
+
+[harm]                             # Percent against light, armoured, hull, huge, building
+rounds = [100, 70, 35, 25, 10]
+shells = [45, 100, 100, 90, 60]
+blades = [100, 75, 50, 50, 40]
+fire = [130, 50, 30, 25, 40]
+bile = [100, 100, 80, 70, 70]
+beams = [60, 100, 130, 150, 60]
+siege = [100, 100, 100, 100, 120]
+armour_point_percent = 5
+armour_most_percent = 50
+head_percent = 150                 # Rounds only, people on foot only
+back_of_a_hull_percent = 140
+side_of_a_hull_percent = 115
+friends_percent = 0                # But siege, storms and balls of light hurt friends by half
+friends_siege_percent = 50

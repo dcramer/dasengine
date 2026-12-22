@@ -4,7 +4,9 @@ Everything that can be built, made and learned: 52 buildings, 54 units and 88 st
 
 - **Where the numbers come from.** Costs, health, armour, supply and what needs what are the reference's, read from its data by a script, so that nobody typed them. Seconds are half as many again, because our matches are longer. See [the reference](REFERENCE.md). They are first values, and matches of bots will change them.
 - **What something grows from is in its price:** a Deep Nest has the 325 of its Nest in it, a popper its nipper, and each building of the Glut the nibbler that becomes it.
-- Health is before [the rule for bodies and buildings](DESIGN.md#fighting). `100 + 50` is health and shield.
+- **Health and armour here are the reference's,** to compare with. What a body has in our game, with its weapons and speed, is in [NUMBERS](NUMBERS.md). `100 + 50` is health and shield.
+- What each study and call does exactly is in [ABILITIES](ABILITIES.md).
+- `python3 -I games/claimfall/numbers.py` fails if a price, a supply or a time here differs from the data.
 - **Hall** means that one can go inside.
 - A level of a study needs the one before it.
 

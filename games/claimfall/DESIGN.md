@@ -1,6 +1,6 @@
 # How the game works
 
-Written 2026-12-21, before any code. **Every number here is a first value.** Matches between bots correct it, then people do.
+Written 2026-12-21, before any code. This is the overview. [RULES](RULES.md) says how each mechanic works, [NUMBERS](NUMBERS.md) and [ABILITIES](ABILITIES.md) hold every number, [MAPS](MAPS.md) the five maps, [BUILD](BUILD.md) what has to be made. **Every number is a first value,** and [BALANCE](BALANCE.md) says how it changes.
 
 ## The idea
 
@@ -35,8 +35,8 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 |---|---|---|
 | **0 to 5** | One hall, workers, the first place to make fighters | On foot. Scouting, stealing workers, first shots at the second claim |
 | **5 to 12** | A second claim, the first vehicles or special bodies | Small fights everywhere. A single Anvil on a ridge changes the map |
-| **12 to 22** | Three claims, flyers, levels 1 and 2 | Drops, hidden units, sieges, and answers to each |
-| **22 to 35** | The end of the tree | Chairmen, the Old Hunger, a Paragon. Claims run dry, so somebody has to attack |
+| **12 to 20** | Three claims, flyers, levels 1 and 2 | Drops, hidden units, sieges, and answers to each |
+| **16 to 35** | The end of the tree | Chairmen, the Old Hunger, a Paragon. Claims run dry, so somebody has to attack |
 
 ### Winning
 
@@ -44,25 +44,16 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 - From minute 35 claims are nearly dry. From minute 45 all halls slowly fail, first on the side with fewer claims, as in Lowlight. So no match goes on for ever.
 - There are no points that decide a match. The board shows what people did, and nothing else.
 
-## The map
+## The maps
 
-The first map is **Dry Quarry**: 900 by 900 metres, the same for both sides when turned by half.
+![Dry Quarry from above](map-dry-quarry.png)
 
-| Part | What it is |
-|---|---|
-| **Home** | High ground with one ramp, 14 metres wide. Room for 20 buildings |
-| **Second claim** | Below the ramp, with two ways in |
-| **Third and fourth claims** | A choice: one is close and open, one is far and easy to hold |
-| **The other four** | Two on islands that only flyers and tunnels reach, two rich ones in the middle |
-| **Ways** | Three wide lanes, a canyon only for people on foot, cliffs for whoever jumps, blinks or flies |
-| **Watch posts** | Two. Whoever stands there sees far |
-| **Rocks** | Block a short cut until somebody breaks them |
+Five are drawn and measured, in the manner of the great 1v1 maps: a home on a hill with one ramp, a second claim behind one door, and a third that is a real choice. **Dry Quarry**, above, is the first. All of them are in [MAPS](MAPS.md), with what each place is for.
 
-That is six claims for each side, twelve in all. From home to home it is about 620 metres of way: 95 seconds on foot, 40 in a Scorcher. **Walking back is the punishment for dying,** so places to come back matter, and the enemy hunts them.
-
+- From home to home it is a run of 76 to 138 seconds. **Walking back is the punishment for dying,** so places to come back matter, and the enemy hunts them.
 - High ground hides who is on it. Whoever stands below sees them only when they shoot, or with somebody above.
-- Smoke, dust and tall grass hide people on foot.
-- After Dry Quarry come a city of the Halcyon with narrow streets, and an ice moon where most of the way is air.
+- Smoke, dust and tall grass hide people on foot. Each map has a tunnel for each side that no vehicle fits into.
+- Rocks block short cuts until somebody breaks them.
 
 ## Economy
 
@@ -70,15 +61,15 @@ Two things are dug up, as in the reference: **ore**, which is everywhere, and **
 
 - **Workers carry it.** You see every load. Shoot a rigger and that load is gone.
 - A claim feeds six workers: four for ore, two for vapour. That is fewer than in the reference, because each is a body that the server has to move.
-- A load is 25 ore or 20 vapour. A trip takes about 15 seconds, or 12 for vapour. So a full claim brings 400 ore and 200 vapour in a minute.
-- A claim holds 8,000 ore and 4,000 vapour, so 20 minutes at full pace. Rich ones bring half as much again.
+- A load is 25 ore or vapour, and a trip takes 20 seconds. So a full claim brings 300 ore and 150 vapour in a minute.
+- A claim holds 6,000 ore and 3,000 vapour, so 20 minutes at full pace. Rich ones bring half as much again.
 
 | Purse | Fills from | Pays for | Who decides |
 |---|---|---|---|
 | **Treasury** | Every load | Buildings, studies, workers, the AI army | The leader |
 | **Pay** | 40 a minute for everyone, and 5% of every load for each player on top, not out of the treasury. Then what you do: harm, mending, scouting, carrying | Your own body, vehicle and tools | You |
 
-Pay is about 70 a minute with one claim and 130 with three, and people who are busy make about as much again. A body costs its ore and one and a half times its vapour from [the tree](TREE.md): 338 for an Anvil, 600 for an Overtime, 850 for a Chairman.
+Pay is about 60 a minute with one claim and 110 with three, and people who are busy make about as much again. A body costs its ore and one and a half times its vapour from [the tree](TREE.md): 338 for an Anvil, 600 for an Overtime, 850 for a Chairman.
 
 **Two purses, because one leader must not be able to starve 23 people, and 23 people must not be able to spend the side's next claim.** Players can give pay to the treasury or to each other.
 
@@ -125,29 +116,20 @@ Pay is about 70 a minute with one claim and 130 with three, and people who are b
 
 ## Fighting
 
-Health in [the tree](TREE.md) is the reference's number. **People and small creatures get twice that, vehicles, ships and large creatures five times, buildings three times.** Each point of armour takes off 5% of the harm. Taking off a fixed amount, as the reference does, would make fast guns useless.
+Each weapon has one of seven kinds of harm, and each body one of four classes. Buildings are a fifth. Each point of armour takes off 5%. Taking off a fixed amount, as the reference does, would make fast guns useless.
 
-| Harm, in % | Light | Armoured | Huge | Building | Who |
-|---|---|---|---|---|---|
-| **Rounds** | 100 | 60 | 40 | 10 | Roughneck, needler, turncoat, kite |
-| **Shells** | 50 | 100 | 100 | 60 | Breaker, Anvil, gritback, strider, bulwark |
-| **Blades** | 100 | 70 | 50 | 40 | Nipper, duelist, Unseen, Old Hunger |
-| **Fire** | 120 | 40 | 30 | 40 | Scorcher, popper, Pilgrim, storm |
-| **Beams** | 60 | 120 | 130 | 60 | Lens, clinger, Overtime against ships |
-| **Siege** | 100 | 100 | 100 | 120 | Planted Anvil, lobber, downpour, longbow, Final Notice |
+| Harm, in % | Light | Armoured | Hull | Huge | Building | Who |
+|---|---|---|---|---|---|---|
+| **Rounds** | 100 | 70 | 35 | 25 | 10 | Roughneck, Auditor, needler, echo, kite |
+| **Shells** | 45 | 100 | 100 | 90 | 60 | Breaker, Anvil, Nightshift, strider, bulwark |
+| **Blades** | 100 | 75 | 50 | 50 | 40 | Nipper, duelist, Unseen, Old Hunger |
+| **Fire** | 130 | 50 | 30 | 25 | 40 | Scorcher, stoker, popper, Pilgrim, Augur |
+| **Bile** | 100 | 100 | 80 | 70 | 70 | Gritback, lobber, underbite, skimmer, downpour |
+| **Beams** | 60 | 100 | 130 | 150 | 60 | Lens, clinger, canopy, longbow against ships |
+| **Siege** | 100 | 100 | 100 | 100 | 120 | Planted Anvil, Confluence, cathedral, Paragon, Final Notice |
 
-**How long things should last**, with every shot hitting:
-
-| Who against whom | Seconds |
-|---|---|
-| Roughneck against roughneck | 1.2 |
-| Roughneck against duelist with full shields | 4 |
-| One nipper against a roughneck who sees it late | 1.5 |
-| Three breakers against an Anvil | 5 |
-| Planted Anvil against anybody light who stands where it lands | One shell |
-| Eight roughnecks against a Muster Hall from outside | 50 |
-| Two breakers at the works of a Muster Hall | 11 |
-
+- How long each lives against each is a table in [NUMBERS](NUMBERS.md#seconds-until-it-is-dead). Two rifles need one to two seconds, one person alone against a tank 15 and more.
+- **No single hit kills a body with full health that costs pay,** except what one was warned of, and the blow of an Unseen.
 - **A bot and a player have the same weapon.** Bots only hit with a part of their shots, about one in three. So harm never depends on who holds it.
 - Flyers can be hit by everybody who can shoot up. No flyer may hover over people on foot without an answer: each faction has one before the first flyer of an enemy can be there.
 

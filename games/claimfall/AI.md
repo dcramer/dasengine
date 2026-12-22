@@ -18,17 +18,13 @@ It runs once a second, in four parts that can each be handed to a person: **work
 
 **An opening** is a text. Each faction starts with four, and one is chosen by chance, by map and by what worked against this enemy earlier in the evening:
 
+```toml
+# openings.toml
+two_gates = { name = "Two gates", steps = ["bunkhouse", "muster_hall", "gas_rig", "muster_hall", "workshop", "double_shift", "claim", "fitting_shop", "motor_works", "lift_pad"],
+              likes = { roughneck = 6, breaker = 2, medlift = 1 }, leave = "seen: undercroft, choir, blind_chapel" }
 ```
-opening "Two gates" for outfit
-  at supply 14   build bunkhouse
-  at supply 16   build muster_hall
-  at supply 16   build gas_rig
-  at supply 19   build muster_hall
-  at pay 400     grow uplink_office
-  then           hang workshop on muster_hall 1, double_shift on muster_hall 2
-  leave when     seen roost or claims 3
-  likes          roughneck 6, breaker 2, medlift 1
-```
+
+While it follows an opening, three fifths of what comes in go to its steps and two fifths to bodies. Supply, workers and rigs come by themselves. When each of the twelve gets where stands in [NUMBERS](NUMBERS.md#the-openings-of-the-ai-against-the-clock).
 
 | The Outfit | The Glut | The Halcyon |
 |---|---|---|

@@ -1,0 +1,22 @@
+# The first plans of the AI leader. `python3 -I games/claimfall/numbers.py openings` plays each one against the clock.
+# steps: what to begin, in this order, as soon as it can be paid for and what it needs stands. "claim" is another hall on the
+# next claim. workers: how many to have by then. After the steps the leader weighs its needs as in AI.md.
+# likes: what the army is made of, by weight. leave: what makes it give up the plan early.
+
+[outfit]
+two_gates = { name = "Two gates", steps = ["bunkhouse", "muster_hall", "gas_rig", "muster_hall", "workshop", "double_shift", "claim", "fitting_shop", "motor_works", "lift_pad"], likes = { roughneck = 6, breaker = 2, medlift = 1 }, leave = "seen: undercroft, choir, blind_chapel" }
+rolling_gate = { name = "Rolling gate", steps = ["bunkhouse", "muster_hall", "gas_rig", "motor_works", "claim", "workshop", "motor_works", "bunkhouse", "fitting_shop", "lift_pad", "proving_shop"], likes = { scorcher = 3, anvil = 3, roughneck = 4 }, leave = "seen: roost, sky_arch" }
+night_work = { name = "Night work", steps = ["bunkhouse", "muster_hall", "gas_rig", "motor_works", "lift_pad", "workshop", "claim", "fitting_shop", "bunkhouse", "reactor_hall"], likes = { nightshift = 3, roughneck = 4, turncoat = 2 }, leave = "seen: gawker, puffer, vigil twice" }
+fortress = { name = "Fortress", steps = ["bunkhouse", "muster_hall", "claim", "gas_rig", "fitting_shop", "fortified_office", "motor_works", "workshop", "proving_shop", "lift_pad", "claim", "reactor_hall"], likes = { anvil = 3, overtime = 2, roughneck = 3, chairman = 1 }, leave = "claims lost: 1" }
+
+[glut]
+flood = { name = "Flood", steps = ["wallow", "drifter", "siphon", "claim", "bloat_pit", "drifter", "deep_nest", "churn", "needle_den"], likes = { nipper = 8, popper = 3 }, leave = "seen: scorcher three times" }
+three_nests = { name = "Three nests", steps = ["claim", "wallow", "siphon", "drifter", "claim", "grit_den", "churn", "deep_nest", "needle_den", "meddling_pit", "great_nest"], likes = { gritback = 4, needler = 3, lobber = 2 }, leave = "attacked before minute 5" }
+roost_first = { name = "Skimmers", steps = ["wallow", "siphon", "claim", "drifter", "deep_nest", "roost", "drifter", "claim", "churn"], likes = { skimmer = 4, nipper = 4, clinger = 1 }, leave = "seen: overtime, confluence" }
+undercroft = { name = "Undercroft", steps = ["wallow", "siphon", "claim", "drifter", "grit_den", "deep_nest", "needle_den", "undercroft", "churn", "meddling_pit", "great_nest", "hunger_pit"], likes = { underbite = 3, gritback = 3, needler = 2 }, leave = "seen: nightshift, lens" }
+
+[halcyon]
+four_thresholds = { name = "Four Thresholds", steps = ["spindle", "threshold", "still", "scriptorium", "threshold", "spindle", "threshold", "threshold", "claim", "conclave"], likes = { duelist = 4, strider = 3, canopy = 1 }, leave = "minute 10" }
+blind_chapel = { name = "Blind Chapel", steps = ["spindle", "threshold", "still", "scriptorium", "conclave", "claim", "blind_chapel", "spindle", "foundry"], likes = { unseen = 2, strider = 3, duelist = 3 }, leave = "seen: flak_post twice, gawker" }
+sky_arch = { name = "Sky Arch", steps = ["spindle", "threshold", "still", "scriptorium", "sky_arch", "claim", "spindle", "sky_arch", "high_observatory", "reliquary"], likes = { augur = 1, lens = 3, kite = 2, duelist = 2 }, leave = "seen: needle_den" }
+long_table = { name = "Long table", steps = ["spindle", "threshold", "claim", "still", "scriptorium", "reliquary", "foundry", "claim", "pattern_loft", "sky_arch", "high_observatory", "paragon"], likes = { bulwark = 2, pilgrim = 2, strider = 3, cathedral = 1 }, leave = "claims lost: 1" }
