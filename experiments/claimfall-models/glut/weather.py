@@ -24,9 +24,9 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
         fibre = (0.5 + 0.5 * cos(91 * flute + sin(11 * a) + 0.43 * flake)) ** 5
         layer = bell((sin(0.015 * path + 0.2 * sin(0.01 * path)) + 0.3) * 4.4)
         worn = ramp(t, 0.34, 0.85) * ramp(v, -0.4, 0.64)
-        relief += 9 * groove + 3 * fibre - 13 * channel + 4 * layer - (7 + 21 * worn) * chip
+        relief += 9 * groove + 3 * fibre - 13 * channel + 4 * layer - (3 + 11 * worn) * chip
         rgb = mix(
-            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.37 * groove + 0.31 * fibre + 0.32 * layer + 0.63 * chip
+            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.45 * groove + 0.45 * fibre + 0.32 * layer + 0.63 * chip
         )
         rgb = mix(rgb, (0.92, 0.723, 0.436), 0.73 * edge + 0.25 * worn)
         rough += 0.06 * layer - 0.107 * worn + 0.142 * chip
@@ -59,23 +59,40 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
         damage = ramp(t, 0.41, 0.72) * lift
         breakage = chip * damage
         seam = bell(sin(6 * a + 0.72 * sin(7 * t) + 0.37 * stain + 0.126 * flake + 0.046 * split) * 14) * damage
-        relief *= 2.65
-        relief += 21 * rib + (6 * ridge + 11 * crest) * lift - 34 * breakage - 13 * seam
+        relief *= 1.68
+        relief += 21 * rib + (6 * ridge + 11 * crest) * lift - 20 * breakage - 13 * seam
         rgb = mix(rgb, (0.292, 0.114, 0.039), 0.19 * ridge * lift + 0.28 * rib + 0.45 * breakage)
         rgb = mix(rgb, (0.012, 0.006, 0.009), 0.9 * seam + 0.22 * crest * lift)
-        rough += 0.052 * crest + 0.097 * breakage - 0.062 * ridge
+        rough += 0.054 + 0.052 * crest + 0.097 * breakage - 0.062 * ridge
     # A thick irregular apron of drying clay breaks into plates across
     # the foot. A few flakes remain high on the outside of the fetlock.
     if p[:, 1].min() < 1550 and not part.name.startswith("tusk"):
         y = p[:, 1]
         band = y - 332 * (stain - 0.35) - 114 * flake - 36 * split
-        mud = ramp(band, 1094, 90)
-        cake = ramp(mud + 0.46 * flake + 0.34 * stain, 0.94, 1.21)
+        mud = ramp(band, 866, 45)
+        cake = ramp(mud + 0.46 * flake + 0.34 * stain, 1.07, 1.31)
         craze = bell((noise(p, [55, 87, 52], 12) - 0.52) * 26)
-        relief += cake * (12 + 9 * split - 14 * craze)
+        relief += cake * (7 + 4 * split - 7 * craze)
         earth = mix(
             (0.04, 0.023, 0.014), (0.28, 0.164, 0.089), 0.21 * stain + 0.55 * flake + 0.41 * split - 0.7 * craze
         )
         rgb = mix(rgb, earth, 0.67 * cake + 0.23 * mud)
         rough += 0.29 * cake
     return rgb, rough.clip(0.19, 0.84), relief * min(1, width / 282)
+
+
+def receiver(part, relief, radial, m, n, length, width):
+    # The simplifier needs broad loads, not every splinter and grain in
+    # the clay. Separate the two along and around the growth axis. Keep
+    # full resolution for projection and the full relief in the master.
+    from carve import unit
+
+    coarse = relief.reshape(m, n)
+    for axis, step in [(0, length / m), (1, 4 * width / n)]:
+        sigma = max(1, min(10, 23 / step))
+        span = np.arange(-int(2 * sigma), int(2 * sigma) + 1)
+        weight = bell(span / (sigma * 1.414))
+        coarse = sum(w * np.roll(coarse, j, axis) for j, w in zip(span, weight / weight.sum()))
+    field = part.data.attributes.new("grain", "FLOAT_VECTOR", "POINT")
+    fine = unit(radial) * ((relief - coarse.ravel()) * 0.000962)[:, None]
+    field.data.foreach_set("vector", np.ascontiguousarray(fine, np.float32).ravel())

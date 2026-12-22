@@ -39,6 +39,7 @@ def array(index):
 
 def inspect(creature):
     regions, sides = [], []
+    footprints = {}
     width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == "old-hunger" else 1024
     if creature == "old-hunger":
         assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep"}
@@ -75,9 +76,19 @@ def inspect(creature):
             if sole.any():
                 assert np.allclose(w[sole].max(1), 1), "A sole point is shared with the shin"
                 for i in np.unique(j[sole][w[sole] > 0]):
-                    assert data["nodes"][bones[i]]["name"].startswith("foot."), mat["name"]
+                    name = data["nodes"][bones[i]]["name"]
+                    assert name.startswith("foot."), mat["name"]
+                    footprints.setdefault(name, []).append(p[sole & (j[np.arange(len(j)), w.argmax(1)] == i)])
+                    assert np.isfinite(p).all()
         regions.append(p[face])
         sides.append(np.full(len(face), field))
+    if creature == "old-hunger":
+        assert len(footprints) == 4
+        for key, points in sorted(footprints.items()):
+            contact = np.concatenate(points)
+            low = contact[:, 1].min()
+            floor = contact[contact[:, 1] <= low + 0.005]
+            print(key, "low mm", round(float(low * 1000), 2), "span in bottom 5 mm", np.ptp(floor, axis=0).round(3))
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
     print("Unweighted parents:", parents)
     if creature == "needler":

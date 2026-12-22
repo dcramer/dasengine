@@ -9,6 +9,8 @@ Each pass includes the 30 m view and half-metre shots of the face, teeth, greave
 
 3. Four pleated fields now cover 18% from above. Growth layers, split ivory, dried mud, lice and damaged wrecks went into the 22,611,872 triangle study. At 619,246 triangles, the blade and greave close-ups show angular facets where small high ridges collapsed. The cutting edge twists sharply as each hook turns back. The sign looks like a badge with its post buried. The four-view Blender study on a reduced copy confirmed the hook twist. The GLB and packed motion checks passed.
 
+4. Smoothed the relief used for reduction, keeping all of it on the projection source. Changed the section axes along the tusk arcs. At 37,041,572 source and 855,217 shipped, with 75 surface skins at 1024, the jagged facets are largely gone. The blade crop still looks like striped wood, the sign is tipped down and its post is lost, and the hide below the rear greave has almost no structure. Checked all three take sheets and the films at 20 fps against the ground. Expanded the contact tests to the corners of each foot. All four feet reach zero and the worst drift on the walk is now 0.76 mm including those outer points.
+
 ## Rebuild
 
 From the root of the worktree with the toolchain described in [the nipper notes](NOTES.md). The camera and movement scripts use the render group on this workstation. The colour and scale checks use previously built nipper and needler packs and GLBs in the same directory.

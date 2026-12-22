@@ -112,22 +112,31 @@ fn main() -> Result<(), String> {
                 for j in 0..=(take.moments - 1) * 4 {
                     let t = j as f32 / 120.;
                     let pose = Pose::of_take(&rig, take, t);
-                    let points = [-0.91, 0.35].map(|z| {
-                        let spot = Vec3::new(ankle.x, 0., ankle.z + z);
-                        pose.point(&rig, bone, spot) - Vec3::Z * (t * take.pace)
-                    });
+                    let points =
+                        [(0., -0.91), (0., 0.35), (-0.88, -1.48), (0.88, -1.48), (-0.88, 1.02), (0.88, 1.02)]
+                            .map(|(x, z)| {
+                                let spot = Vec3::new(ankle.x + x, 0., ankle.z + z);
+                                pose.point(&rig, bone, spot) - Vec3::Z * (t * take.pace)
+                            });
                     high = high.max(points[0].y);
-                    low = low.min(points[0].y).min(points[1].y);
+                    for p in &points {
+                        low = low.min(p.y);
+                    }
                     let phase = (t / take.seconds() + offset).fract();
                     if action == "walk" && phase > 2. / 3. + 1e-6 {
                         first = None;
                     } else {
                         count += 1;
                         let rest = first.get_or_insert(points);
-                        for i in 0..2 {
+                        for i in 0..points.len() {
                             worst = worst.max(points[i].distance(rest[i])).max(points[i].y.abs());
                         }
                     }
+                }
+                if !worst.is_finite() || count == 0 || worst > 0.003 {
+                    return Err(format!(
+                        "{leg} slides by {worst} m during {action}. Check phase, pace and key spacing."
+                    ));
                 }
                 println!(
                     "  {leg} {count} planted, drift {:.3} mm, low {:.3} mm, lift {:.1} mm",

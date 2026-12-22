@@ -5,7 +5,7 @@ import os
 from carve import read
 
 # Proofs combine regions to make colour and form checks cheap.
-proof = float(os.getenv("HUNGER_SCALE", 1)) < 0.78
+grade = float(os.getenv("HUNGER_SCALE", 1))
 
 
 def atlas(high, key, p, ids):
@@ -14,7 +14,8 @@ def atlas(high, key, p, ids):
     def solid(label):
         return np.full(len(p), label)
 
-    if proof:
+    focus = key.startswith(("ivory.", "teeth", "shank.fore", "toes.fore", "salvage", "web", "brow", "gum"))
+    if grade < 0.50 or (grade < 0.78 and not focus):
         if key.startswith("lice"):
             return solid("lice")
         if key.startswith("salvage"):
@@ -43,12 +44,8 @@ def atlas(high, key, p, ids):
         "crest",
         "apron",
         "socket.",
-        "strut",
         "knee.",
-        "shank.",
         "toes.",
-        "arch",
-        "cuff.",
         "denticles.",
     ):
         if not key.startswith(prefix):
@@ -64,7 +61,7 @@ def atlas(high, key, p, ids):
         if prefix == "denticles.":
             return solid("burr" + key[-2:])
         if prefix == "toes.":
-            return solid(key.split("-")[0] if key.endswith("-1") else key[:-1])
+            return solid(key)
     if key.startswith("hide."):
         return np.select([y < 0.68, y < 1.79], [key + "foot", key + "shin"], key)
     return solid(key)
@@ -74,7 +71,7 @@ def cost(key):
     if key.startswith(("ridge", "belly", "vault", "knee", "rib", "apron", "strut", "arch", "edge", "yoke", "temple")):
         return 0.54
     if key.startswith(("ivory", "muzzle", "toes", "chin", "brow", "web", "jaw", "shank")):
-        return 1.55
+        return 1.86
     if key.startswith(("gum", "teeth", "eyes", "salvage", "lice")):
         return 2.9
     return 1.0

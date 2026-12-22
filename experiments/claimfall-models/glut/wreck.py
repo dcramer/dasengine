@@ -43,7 +43,7 @@ def wreck(name, at, turn, bone, grade):
             x += 0.16 * ramp(y, 0.3, 0.88)
             y -= 0.123 * bell((x + 0.182) / 0.16) * ramp(y, 0.47, 0.76)
         elif name == "sign":
-            z += 0.29 * ramp(y, -0.76, -0.22) + 0.49 * np.maximum(x + y - 0.39, 0)
+            z += 0.29 * ramp(y, -1.46, -0.94) + 0.49 * np.maximum(x + y - 0.39, 0)
         else:
             z -= 1.52 * x * x + 0.44 * y * y
         z += 0.0027 * chip + 0.0012 * pit
@@ -123,5 +123,5 @@ def wreck(name, at, turn, bone, grade):
 
 def souvenirs(grade):
     wreck("door", (2.512, 4.218, 0.47), (-18, 83, -26), "trunk", grade)
-    wreck("sign", (-2.782, 5.374, -1.33), (-17, -115, 33), "shoulders", grade)
+    wreck("sign", (-2.866, 5.422, -1.33), (17, -108, 33), "shoulders", grade)
     wreck("pauldron", (2.89, 1.99, -1.32), (-32, 112, -24), "thigh.fore.r", grade)

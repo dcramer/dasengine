@@ -139,6 +139,8 @@ def atlas(key, p):
 
 def simplify(high, budget):
     p, tris = buffers(high)
+    if creature == "old-hunger" and "grain" in high.data.attributes:
+        p -= read(high.data.attributes["grain"].data, "vector", 3)
     kept = indices(p, tris, budget)
     ids, compact = np.unique(kept.ravel(), return_inverse=True)
     positions = p[ids]

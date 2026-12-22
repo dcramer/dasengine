@@ -568,6 +568,10 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     path[:, 0] *= side
     tangent = unit(np.gradient(path, axis=0))
     pole = (1.0, 0, 0) if shape not in ("coil", "cross") else (0, 1.0, 0)
+    if name == "tusk":
+        # The edge follows the inside of the hook. A transverse frame
+        # would flip as the returning point crosses the transverse axis.
+        pole = (0.27, -side, 0.42 * side)
     up = unit(np.cross(tangent, pole))
     right = np.cross(up, tangent)
     t = np.repeat(line, n)
@@ -631,6 +635,10 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     part = mesh(name, p, faces, kind)
     if group:
         relief = enamel(part, kind, p, t, a, length, width, bone.startswith("hook."), shape in ("gripping", "pad"))
+        if bpy.context.scene.get("aged") and width > 126 and not webs:
+            from weather import receiver
+
+            receiver(part, relief, radial, m, n, length, width)
         p += unit(radial) * relief[:, None]
         for web in webs:
             membrane(p, radial, m, n, relief, bone, *web)
