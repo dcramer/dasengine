@@ -33,22 +33,28 @@ if sys.argv[-1] == "threshold":
     # the envelope of each full revolution against the spread of the horns.
     joints = {name: i for i, (name, _, _) in enumerate(bones)}
     triangles = contact.order[np.isin(owner[contact.order[:, 0]], [joints["mantle.l"], joints["mantle.r"]])]
-    vertices, remap = np.unique(triangles, return_inverse=True)
-    horns = BVHTree.FromPolygons(p[vertices].tolist(), remap.reshape(-1, 3).tolist(), all_triangles=True)
-    for key, radius in [("wheel", 2.80), ("glory", 4.90)]:
-        i = joints[key]
-        if key == "glory" and "wide" not in sys.argv:
+    for key in ("wheel","glory"):
+        if key=="glory" and "wide" not in sys.argv:
             continue
-        basis = rot[i][:, [0, 1 if key == "wheel" else 2]]
-        relative = p[owner == i] - at[i]
-        radial = relative @ basis
-        axial = relative - radial @ basis.T
-        bound = np.hypot(np.linalg.norm(radial, axis=1) - radius, np.linalg.norm(axial, axis=1)).max()
-        # Subtract half the station spacing too.
-        theta = np.linspace(0, 2 * np.pi, 721)
-        stations = at[i] + radius * np.stack([np.cos(theta), np.sin(theta)], -1) @ basis.T
-        gap = min(horns.find_nearest(v)[-1] for v in stations) - bound - radius * np.pi / 720
-        print(key, "swept clearance estimate", round(gap, 4), "m")
+        i=joints[key]
+        # Enclose the packed vertices and every point of every triangle in a
+        # solid cylinder about the spin axis. A radial separating plane for
+        # each horn triangle gives a lower bound even between sampled poses.
+        axes = [0,1,2] if key=="wheel" else [0,2,1]
+        basis=rot[i][:,axes]
+        volume=(p[owner==i]-at[i])@basis
+        radius=np.linalg.norm(volume[:,:2],axis=1).max()
+        half=abs(volume[:,2]).max()
+        faces=(p[triangles]-at[i])@basis
+        z=faces[:,:,2]
+        xy=faces[:,:,:2]
+        direction=xy.mean(axis=1)
+        direction/=np.maximum(np.linalg.norm(direction,axis=1,keepdims=True),1e-9)
+        radial=(xy*direction[:,None]).sum(axis=2).min(axis=1)-radius
+        axial=np.maximum(z.min(axis=1),-z.max(axis=1))-half
+        margin=np.maximum(radial,axial).min()
+        print(key,"swept clearance bound",round(margin,4),"m")
+        assert margin>0, "Horn meets the swept cylinder. Open the return or widen its socket."
 tree = BVHTree.FromPolygons(p.tolist(), contact.order.tolist(), all_triangles=True)
 for path in (nave, side):
     worst = 10.0

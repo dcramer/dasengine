@@ -148,7 +148,12 @@ def sample(src, n, m):
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
     if "threshold" in bpy.data.filepath:
-        if ("fixed" in src or "block" in src) and key not in ("runner", "aether"):
+        if src.name.startswith("table collet") and key=="aether":
+            idx=np.empty(len(data.loops),"i")
+            data.loops.foreach_get("vertex_index",idx)
+            local=points[idx,:2]
+            uv=(local-local.min(0))/np.ptp(local,axis=0) * [1,1.5]
+        elif ("fixed" in src or "block" in src) and key not in ("runner", "aether"):
             # Project along each facet's dominant axis. Re-centre per face
             # by whole repeats to retain uniform grain through the bevel.
             idx = np.empty(len(data.loops), "i")
