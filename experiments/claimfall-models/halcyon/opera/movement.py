@@ -118,3 +118,28 @@ def fencer(clip, i, n, p):
 score = {
     "duelist-2": (fencer, [("idle", 72), ("walk", 32), ("run", 16), ("lunge", 36), ("bow", 66), ("fall", 48)])
 }
+
+
+def concert(clip, i, n, p):
+    t = i / n
+    a = 2 * pi * t
+    dark = clip == "dark"
+    host = pivot(p["concert"], (9 * sin(a) if dark else -360 * t), "Y")
+    soul = host @ pivot(p["soul"], (1 if dark else 3.9) * sin(a * 2), "Z")
+    light = translated(y=-13.35 if dark else 0)
+    r = {"stand": translated(), "concert": host, "soul": soul, "fire": light @ soul, "beam": light @ host}
+    # Strum ripples from low strings to high, with a late false note at the back.
+    for j in range(15):
+        at = "note" + str(j)
+        phase = (t - 0.018 * j) % 1
+        offkey = j == 4 and not dark
+        if offkey:
+            phase = (phase - 0.151) % 1
+        beat = sin(2 * pi * phase * (3 + j % 5)) * sin(pi * phase) ** 2
+        bend = translated(x=(0.008 if dark else 0.053) * beat, z=(0.015 if dark else 0.121) * beat * cos(a + j))
+        r[at] = host @ bend
+        r["hot" + str(j)] = light @ r[at]
+    return r
+
+
+score["spindle-2"] = (concert, [("lit", 144), ("dark", 90)])

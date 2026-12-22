@@ -79,6 +79,16 @@ def lay(obj, src, n, m):
             return {b: np.maximum(0, 1 - abs(t - i)) for i, b in enumerate(["cape", "train1", "train2", "train3"])}
 
         art.hang(obj, weights)
+    if src["bone"].startswith(("note", "hot")):
+        obj.vertex_groups.clear()
+        key = src["bone"]
+
+        def swing(x, y, z):
+            t = (y - y.min()) / (y.max() - y.min())
+            amount = sin(t * pi) ** 2
+            return {key: amount, "beam" if key.startswith("hot") else "concert": 1 - amount}
+
+        art.hang(obj, swing)
 
 
 def ship_trial(budget):

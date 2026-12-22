@@ -1,0 +1,244 @@
+"""The Absent Conductor. The entire instrument revolves on a pierced foot."""
+
+from motifs import *
+
+B = "stand"
+H = "concert"
+C = V([-332, 7910, -155])
+
+
+# Each string rises from a shoe on the sloping soundboard to its own pin.
+def anchor(t):
+    return V([-1180 + 3230 * t - 950 * t * t, 1860 + 7180 * t, -292])
+
+
+def peg(t):
+    return V([-1180 + 3230 * t - 950 * t * t, 11345 - 1542 * sin(pi * t * 0.86) ** 1.72 + 328 * t, -292])
+
+
+def pedestal():
+    def course(key, y, r, h):
+        return coil(
+            B,
+            V([0, y, 0]),
+            Y,
+            r,
+            [(-h, 0.911), (-h * 0.7, 0.964), (0, 1), (0.635 * h, 0.988), (h, 0.895)],
+            key,
+            n=92,
+        )
+
+    course("cast", 145, 1850, 145)
+    course("satin", 340, 1720, 137)
+    course("cast", 490, 1630, 63)
+    course("inlay", 690, 1470, 175)
+    course("reed", 896, 1330, 49)
+    course("bisque", 1074, 1360, 147)
+    course("oxide", 1230, 1150, 111)
+    course("cast", 1356, 1161, 61)
+    for y, r, w in [
+        (255, 1760, 24),
+        (440, 1650, 19),
+        (537, 1516, 24),
+        (834, 1355, 34),
+        (1090, 1362, 13),
+        (1275, 1177, 21),
+    ]:
+        band("braid", B, "wire", (0, y, 0), r, w, w * 0.81, axis=Y, steps=132)
+    for j in range(12):
+        a = j * pi / 6
+        v = sin(a) * X + cos(a) * F
+        x = cos(a) * X - sin(a) * F
+        p = v * 1871 + Y * 96
+        bend = v * 1391 + Y * 722
+        for s in [-1, 1]:
+            rod(
+                B,
+                "cast",
+                [
+                    (*p, 73),
+                    (*(v * 1751 + x * 182 * s + Y * 319), 64),
+                    (*(v * 1543 + x * 155 * s + Y * 582), 41),
+                    (*bend, 25),
+                ],
+                44,
+                front=x,
+            )
+        leaf(B, "satin", p, v * 1477 + Y * 785, x, 115, 75)
+        stud(B, "reed", p, 93, 74, 85)
+        for i in range(3):
+            r = 35 - i * 7
+            stud(B, "bisque", v * 1358 + Y * 1069 + x * (i - 1) * 108, r, r * 1.66, r)
+
+
+def instrument():
+    coil(H, V([0, 1410, 0]), Y, 921, [(-39, 1), (93, 1.17), (176, 1.13), (283, 0.86)], "cast", n=79)
+    arch = [
+        (-1512, 1616, 0, 215, 285),
+        (-1326, 2760, 0, 286, 256),
+        (-1449, 5220, 0, 158, 163),
+        (-1455, 7840, 0, 202, 188),
+        (-1357, 10240, 0, 235, 225),
+        (-1548, 11670, 0, 353, 344),
+        (-1358, 12170, 0, 337, 294),
+        (-961, 12189, 0, 272, 243),
+        (-167, 11134, 0, 241, 265),
+        (421, 10768, 0, 217, 228),
+        (978, 10926, 0, 196, 237),
+        (1532, 11619, 0, 178, 229),
+        (1352, 12057, 0, 87, 111),
+        (1156, 11900, 0, 13, 16),
+    ]
+    post = sweep("pillar", H, "cast", arch, F, lip=24, res=(62, 129))
+    for s in [-1, 1]:
+        hem(post, "wire", s * 0.82, 0.013, 0.937, 11)
+    for a in [0, pi]:
+        chase(
+            post,
+            "bisque",
+            [(t, a, 67 + 34 * sin(5 * t)) for t in np.linspace(0.064, 0.886, 21)],
+            offset=-2,
+            res=(26, 122),
+        )
+    for i in range(4):
+        rim(post, "reed", 0.254 + i * 0.017, 24)
+    # A curved resonating box with an ivory rim and a book-matched veneer lid.
+    path = [
+        (-1430, 1242, 0, 231, 416),
+        (-951, 1889, 0, 557, 616),
+        (-320, 3078, 65, 578, 606),
+        (309, 4593, 61, 534, 553),
+        (879, 6253, 61, 436, 512),
+        (1308, 8318, 49, 363, 409),
+        (1502, 10140, 18, 277, 314),
+        (1519, 11570, 35, 171, 216),
+    ]
+    post2 = sweep("resonator", H, "satin", path, F, lip=84, res=(54, 71))
+    for a in (0, pi):
+        chase(
+            post2,
+            "inlay",
+            [(t, a, 222 * (1 - 0.48 * t)) for t in np.linspace(0.077, 0.957, 21)],
+            offset=-18,
+            res=(39, 79),
+        )
+        for s in [-1, 1]:
+            chase(
+                post2,
+                "cast",
+                [(t, a + 0.618 * s, 58 * (1 - 0.3 * t)) for t in np.linspace(0.037, 0.989, 17)],
+                offset=21,
+                res=(18, 84),
+            )
+            chase(
+                post2,
+                "wire",
+                [(t, a + 0.466 * s, 17) for t in np.linspace(0.05, 0.982, 17)],
+                offset=17,
+                res=(12, 84),
+            )
+    for i in range(3):
+        rim(post2, "cast", 0.116 + i * 0.03, 35)
+    for i in range(8):
+        t = 0.24 + i * 0.071
+        p = trace(post2, t, 0, 189 * (1 - 0.46 * t))
+        lens("rose", H, "cast", p, (89, 157, 63))
+        stud(H, "bisque", p + F * 48, 42, 86, 39)
+    # Cast braces between tuning pins. The empty spaces are deliberate.
+    for j in range(8):
+        t = 0.046 + 0.116 * j
+        p = peg(t)
+        q = peg(t + 0.112)
+        u = (p + q) * 0.5 + Y * (516 - 211 * t)
+        rod(H, "reed", [p, u, q], 39, front=F)
+        curl(H, "cast", (p + q) * 0.5 + Y * 193, Y * 159, X * 82, 24, 1.05)
+    rod(H, "cast", [peg(t) for t in np.linspace(0, 1, 24)], 86, m=74, front=F)
+    rod(H, "wire", [peg(t) + F * 88 for t in np.linspace(0, 1, 24)], 13, m=74, front=F)
+    for side in [-1, 1]:
+        # The two cheeks of a cast volute lock over the bent neck.
+        centre = V([-1548, 11670, side * 346])
+        curl(H, "reed", centre, X * 307, Y * 325, 53, 1.61)
+        coil(H, centre, F, 112, [(-99, 1), (10, 0.9), (39, 1.23), (85, 1), (118, 0.83)], "cast", Y)
+        stud(H, "bisque", centre + F * 116, 79, 79, 36)
+    tip = V([-1309, 12999, 0])
+    for side in [-1, 1]:
+        rod(
+            H,
+            "cast",
+            [
+                (-1456, 12212, 0, 76),
+                (-1303 + side * 282, 12563, 0, 64),
+                (-1308 + side * 148, 12876, 0, 26),
+                (*tip, 1),
+            ],
+            front=F,
+        )
+    leaf(H, "inlay", V([-1418, 12437, 0]), tip - Y * 83, X, 120, 52)
+    for j in range(5):
+        t = j * 0.246
+        rod(H, "cast", [peg(t), peg(t) + Y * 314 - F * 105, peg(t) + Y * (799 - 308 * t) - F * 292], 57, front=X)
+    return post, post2
+
+
+def strings():
+    for j in range(15):
+        t = j / 14
+        p, q = anchor(t), peg(t)
+        b = bone("note" + str(j), H, p)
+        for end in [p, q]:
+            coil(H, end, F, 61, [(-120, 1.24), (-43, 1.04), (52, 0.93), (81, 1.1), (116, 0.87)], "reed", Y, n=23)
+            stud(H, "bisque", end + F * 122, 47, 47, 26)
+        for i in range(3):
+            band("winding", H, "wire", p + Y * (89 + i * 26), 23, 11, 10, axis=Y, steps=19)
+        hot = bone("hot" + str(j), "beam", p)
+        for body, key, w in [(b, "reed", 7), (hot, "flame", 16)]:
+            rod(
+                body,
+                key,
+                [(*(p + (q - p) * t), w * (1 + 0.581 * bell((t - 0.5) / 0.227))) for t in np.linspace(0, 1, 13)],
+                w,
+                n=16,
+                m=48,
+            )
+    rod(H, "cast", [*(anchor(t) for t in np.linspace(0, 1, 18))], 83, front=F, m=53)
+
+
+def pendant():
+    # The pearl stands forward of the sounding plane.
+    centre = C + F * 598
+    lens("drop", "soul", "satin", centre, (805, 1098, 805), res=(84, 61))
+    lens("drop", "fire", "shell", centre, (823, 1117, 824), res=(94, 69))
+    for s in (-1, 1):
+        path = [
+            centre + V([s * x, y, z])
+            for x, y, z in [(0, -1320, 191), (719, -709, 164), (896, 210, 161), (620, 875, 141), (0, 1198, 53)]
+        ]
+        rod("soul", "cast", path, 41, front=F, m=42)
+        rod("soul", "wire", [v + F * 44 for v in path], 9, front=F, m=42)
+        for i in range(4):
+            a = 0.26 + i * 0.233
+            r = V([s * sin(a), cos(a), 0])
+            leaf(
+                "soul",
+                "satin",
+                centre + V([0, 1134, 0]),
+                centre + V([s * 718 * sin(a), 740 + 236 * cos(a), -636 * sin(a)]),
+                unit(X * cos(a) - s * Y * sin(a)),
+                96,
+                52,
+            )
+    rod("soul", "reed", [centre + Y * 1143, centre + Y * 1410, peg(0.325)], 44, front=X)
+    stud("soul", "cast", centre - Y * 1320, 99, 165, 77)
+    stud("fire", "flame", centre - Y * 1510, 53, 123, 49)
+
+
+def make(edition):
+    bone(B, None, (0, 0, 0))
+    bone(H, B, (0, 1408, 0))
+    bone("soul", H, peg(0.325))
+    bone("beam", H, (0, 1408, 0))
+    bone("fire", "soul", C)
+    pedestal()
+    post, box = instrument()
+    strings()
+    pendant()
