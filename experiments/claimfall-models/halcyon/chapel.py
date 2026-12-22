@@ -186,7 +186,7 @@ def gem(b, p, r, h):
 
 
 def setting(b, p, w, h):
-    # Sixteen sloped facets around a blue table, in a double collet.
+    # Twelve sloped facets around a blue table, in a double collet.
     p = V(p)
     a = np.arange(12) * pi / 6
     outline = (sin(a)[:, None] * X * w + cos(a)[:, None] * Y * h) * (1 - 0.26 * cos(a)[:, None] ** 2)
@@ -197,3 +197,16 @@ def setting(b, p, w, h):
         pts = V([p + F * (z + d * w) + outline * r * t for d, t in profile])
         o = grid("table collet", b, key, pts[:, ::-1], 12, 4)
         o["fixed"] = True
+
+    for side in (-1, 1):
+        for j in (-1, 1):
+            path = [
+                (*(p + X * side * w * u + Y * j * h * v + F * w * z), r * w)
+                for u, v, z, r in [
+                    (0.924, 0.32, -0.27, 0.07),
+                    (0.792, 0.421, 0.003, 0.095),
+                    (0.58, 0.407, 0.207, 0.049),
+                ]
+            ]
+            line("talon setting", b, "frame", path, 34, F, res=(12, 9))
+    lens("spark point", b, "halo", p + F * (0.354 * w), (w * 0.063, h * 0.092, w * 0.034), res=(16, 9))

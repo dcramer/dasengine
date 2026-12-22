@@ -3,7 +3,7 @@
 from chapel import *
 
 
-def cut(name, key, keys, front=F, b=B, steps=8, lo=0, hi=1, span=1, depth=1, dx=0, dz=0, axis=None,ogive=False):
+def cut(name, key, keys, front=F, b=B, steps=8, lo=0, hi=1, span=1, depth=1, dx=0, dz=0, axis=None, ogive=False):
     # Keep the arrises and both end bevels even on small caps.
     t = np.linspace(0, 1, steps + 1)
     t[1], t[-2] = 0.035, 0.965
@@ -18,8 +18,8 @@ def cut(name, key, keys, front=F, b=B, steps=8, lo=0, hi=1, span=1, depth=1, dx=
     at += cross * (w * dx)[:, None] + normal * (d * dz)[:, None]
     w, d = w * span, d * depth
     if ogive:
-        w*=.29+.71*np.sin(pi*t)**.65
-        at+=cross*(.12*w*np.sin(2*pi*t))[:,None]
+        w *= 0.39 + 0.61 * np.sin(pi * t) ** 0.65
+        at += cross * (0.12 * w * np.sin(2 * pi * t))[:, None]
     chamfer = np.minimum(np.minimum(w, d) * 0.21, np.linalg.norm(at[-1] - at[0]) * 0.034)
     end = ((t == 0) | (t == 1)) * chamfer
     # Eight chamfers, shallow pitched top, clipped shoulders.
@@ -50,6 +50,7 @@ def cut(name, key, keys, front=F, b=B, steps=8, lo=0, hi=1, span=1, depth=1, dx=
     )
     o = grid(name, b, key, pts, 16, steps)
     o["fixed"] = True
+    o["arrises"] = True
     return o
 
 
@@ -57,9 +58,23 @@ def inset(name, keys, front, b=B, lo=0.06, hi=0.94, span=0.72, dx=0, steps=10, k
     for colour, margin, width, dz, depth in [
         ("flute", 0, 1, 0.994, 0.089),
         ("frame", 0.012, 0.94, 1.054, 0.061),
-        (key, 0.033, 0.78, 1.101, 0.023),
+        (key, 0.033, 0.827, 1.101, 0.023),
     ]:
-        cut(name, colour, keys, front, b, steps, lo + margin, hi - margin, width * span, depth, dx, dz,ogive=name not in ("horn field","roof reserve"))
+        cut(
+            name,
+            colour,
+            keys,
+            front,
+            b,
+            steps,
+            lo + margin,
+            hi - margin,
+            width * span,
+            depth,
+            dx,
+            dz,
+            ogive=name not in ("horn field", "roof reserve"),
+        )
 
 
 def crescent(s, tag):
@@ -91,12 +106,12 @@ def crescent(s, tag):
         cut("chased groove", "flute", keys, F, b, 42, 0.333, 0.69, 0.047, 0.066, -0.49, 0.988 * sign)
     # Small punched vents follow the curve of the heel.
     for i in range(3):
-        a=.361+.021*i
-        cut("vent surround","frame",keys,F,b,6,a,a+.017,.181,.039,.22,1.01)
-        cut("vent","steel",keys,F,b,6,a+.003,a+.014,.153,.029,.22,1.032)
-    cut("lateral field","flute",keys,F,b,24,.423,.681,.063,.537,1,0,ogive=True)
-    cut("lateral frame","frame",keys,F,b,24,.433,.669,.057,.488,1.025,0,ogive=True)
-    cut("lateral enamel","side",keys,F,b,24,.442,.659,.042,.382,1.052,0,ogive=True)
+        a = 0.361 + 0.021 * i
+        cut("vent surround", "frame", keys, F, b, 6, a, a + 0.017, 0.181, 0.039, 0.22, 1.01)
+        cut("vent", "steel", keys, F, b, 6, a + 0.003, a + 0.014, 0.153, 0.029, 0.22, 1.032)
+    cut("lateral field", "flute", keys, F, b, 24, 0.423, 0.681, 0.063, 0.537, 1, 0, ogive=True)
+    cut("lateral frame", "frame", keys, F, b, 24, 0.433, 0.669, 0.057, 0.488, 1.025, 0, ogive=True)
+    cut("lateral enamel", "side", keys, F, b, 24, 0.442, 0.659, 0.042, 0.382, 1.052, 0, ogive=True)
     for i in range(10):
         a = 0.256 + 0.056 * i
         cut("inner light", "beacon", keys, F, b, 7, a, a + 0.047, 0.05, 0.55, -1, 0)
@@ -132,19 +147,24 @@ def courses(s):
             (7840, 4210, z, w * 0.58, 840),
             (7460, 5490, z, w * 0.83, 932),
         ]
-        cut("flying buttress", "brass", foot, X, steps=18,axis=Y)
+        cut("flying buttress", "brass", foot, X, steps=18, axis=Y)
         for a, c in [(0.03, 0.19), (0.21, 0.25), (0.721, 0.79)]:
             cut("shoe course", "frame", foot, X, steps=7, lo=a, hi=c, span=1.045, depth=1.06)
         inset("claw field", foot, X, lo=0.31, hi=0.865, span=0.77, steps=13)
         for k in [-1, 1]:
             cut("talon", "frame", foot, X, steps=14, lo=0.22, hi=0.75, span=0.108, dx=k * 0.71, dz=0.9, depth=0.09)
-    for j,z in enumerate([-5020,-2480,-110,1920,6010]):
+    for j, z in enumerate([-5020, -2480, -110, 1920, 6010]):
         # A separate pointing claw breaks the long straight shadow line.
-        path=[(9270,42,z,667,637),(9460,554,z,542,501),(9580,1360,z,316,302),(9320,2220,z,40,49)]
-        cut("claw","brass",path,X,steps=16,axis=Y)
-        cut("claw rim","frame",path,X,steps=6,lo=.08,hi=.21,span=1.06,depth=1.05,axis=Y)
-        cut("claw notch","flute",path,X,steps=12,lo=.25,hi=.91,span=.36,depth=.119,dz=1,axis=Y)
-        cut("claw light","beacon",path,X,steps=12,lo=.3,hi=.83,span=.19,depth=.098,dz=1.068,axis=Y)
+        path = [
+            (9205, 42, z, 667, 637),
+            (9395, 554, z, 542, 501),
+            (9515, 1360, z, 316, 302),
+            (9255, 2220, z, 40, 49),
+        ]
+        cut("claw", "brass", path, X, steps=16, axis=Y)
+        cut("claw rim", "frame", path, X, steps=6, lo=0.08, hi=0.21, span=1.06, depth=1.05, axis=Y)
+        cut("claw notch", "flute", path, X, steps=12, lo=0.25, hi=0.91, span=0.36, depth=0.119, dz=1, axis=Y)
+        cut("claw light", "beacon", path, X, steps=12, lo=0.3, hi=0.83, span=0.19, depth=0.098, dz=1.068, axis=Y)
     for start, end in [(-5740, 2930), (5100, 7020)]:
         block("aisle shadow", "basalt", (6980, 3160, (start + end) / 2), (830, 4300, end - start), bevel=80)
         for y, w, d, key in [
@@ -179,8 +199,8 @@ def courses(s):
             (6530, 6410, z, 1230, 1090),
             (5110, 6990, z, 1080, 678),
         ]
-        setback=[-964,-219,63,-460,-1070][i]
-        body=[(x+setback,y+.47*setback,z,w,d) for x,y,z,w,d in body]
+        setback = [-964, -219, 63, -460, -1070][i]
+        body = [(x + setback, y + 0.47 * setback, z, w, d) for x, y, z, w, d in body]
         cut("shoulder", "steel", body, X, steps=14, depth=0.82, span=1.03)
         for a, c, key in [
             (0, 0.178, "brass"),
@@ -189,24 +209,67 @@ def courses(s):
             (0.316, 0.99, "brass"),
         ]:
             cut("return", key, body, X, steps=15, lo=a, hi=c)
-        inset("arcade", body, X, lo=0.351, hi=0.944, span=0.865,steps=21,key="brass" if i in (0,4) else "side")
-        for side in [-1,1]:
-            cut("arcade trim","frame",body,X,steps=22,lo=.325,hi=.973,span=.039,dx=.731*side,dz=.935,depth=.054)
-        cut("gap","lens",body,X,steps=19,lo=.392,hi=.921,span=.031,dx=-1.01,dz=.29,depth=.33)
+        inset("arcade", body, X, lo=0.351, hi=0.944, span=0.865, steps=21, key="brass" if i == 0 else "side")
+        for side in [-1, 1]:
+            cut(
+                "arcade trim",
+                "frame",
+                body,
+                X,
+                steps=22,
+                lo=0.325,
+                hi=0.973,
+                span=0.039,
+                dx=0.731 * side,
+                dz=0.935,
+                depth=0.054,
+            )
+        cut("gap", "lens", body, X, steps=19, lo=0.392, hi=0.921, span=0.031, dx=-1.01, dz=0.29, depth=0.33)
     for i in range(3):
         z = -3270 + 4100 * i
         tile = [(430, 6690, z, 1980, 376), (3640, 6730, z, 2000, 485), (6440, 6150, z, 1930, 506)]
         cut("roof course", "brass", tile, Y, steps=14)
-        inset("roof reserve", tile, Y, lo=0.12, hi=0.96, span=0.69)
+        inset("roof reserve", tile, Y, lo=0.12, hi=0.96, span=0.74)
     # The canted coping and stairs spring out from the central drum.
-    slope=[(142,6090,-5270,110,128),(1300,6870,-4510,835,458),(2100,7350,-3140,1055,598),(2200,7630,-1600,563,274)]
-    cut("pediment","brass",slope,Y,steps=24)
-    inset("pediment arm",slope,Y,span=.76,steps=23)
-    cut("pediment rib","frame",slope,Y,steps=23,span=.068,depth=.097,dx=.636,dz=.99)
+    slope = [
+        (142, 6090, -5270, 110, 128),
+        (1300, 6870, -4510, 835, 458),
+        (2100, 7350, -3140, 1055, 598),
+        (2200, 7630, -1600, 563, 274),
+    ]
+    cut("pediment", "brass", slope, Y, steps=24)
+    inset("pediment arm", slope, Y, span=0.76, steps=23)
+    cut("pediment rib", "frame", slope, Y, steps=23, span=0.068, depth=0.097, dx=0.636, dz=0.99)
+    # A string course, deep drip edge and projecting shields break the back
+    # into three bays, with the choir windows shining through between.
+    for y, w, d, key in [
+        (710, 507, 263, "brass"),
+        (1020, 108, 290, "frame"),
+        (1170, 116, 246, "flute"),
+        (5470, 134, 251, "frame"),
+        (5740, 297, 318, "brass"),
+        (5930, 77, 292, "beacon"),
+        (6060, 145, 313, "frame"),
+    ]:
+        block("west cornice", key, (3250, y, 7530), (6470, w, d * 2), bevel=31, res=(20, 6), power=20)
+    for x in [2690, 5490]:
+        path = [
+            (x, 149, 7560, 835, 391),
+            (x, 1150, 7520, 683, 448),
+            (x, 2730, 7580, 360, 366),
+            (x, 4230, 7450, 304, 387),
+            (x, 5620, 7360, 690, 539),
+            (x, 6460, 7070, 880, 491),
+        ]
+        cut("apse pier", "brass", path, -F, steps=22)
+        inset("apse field", path, -F, lo=0.13, hi=0.94, span=0.716, steps=19)
+        cut("footing", "frame", path, -F, lo=0.055, hi=0.18, span=1.052, depth=1.04)
     # Front, flared staircase cheek and the niche.
     foot = [(5310, 80, -5790, 1430, 1210), (5310, 790, -5860, 1370, 1190), (5310, 1560, -5720, 1210, 1000)]
-    cut("niche base", "brass", foot, steps=9,axis=Y)
+    cut("niche base", "brass", foot, steps=9, axis=Y)
     cut("statue dais", "frame", foot, steps=6, lo=0.85, span=1.03, depth=1.02)
+    for k in [0, 0.21, 0.42]:
+        cut("niche reveal", "frame", foot, steps=6, lo=0.071 + k, hi=0.113 + k, depth=1.03, span=1.02, axis=Y)
     block("niche back", "basalt", (5290, 3320, -5400), (2480, 3830, 440), bevel=130)
     for j in [-1, 1]:
         keys = [
@@ -230,6 +293,22 @@ def courses(s):
     ]
     cut("front coping", "brass", brow, steps=24)
     inset("coping inset", brow, F, span=0.78, steps=27)
+    # A sunk inlay, chased ridge and pierced plate over the bottom third.
+    for key, span, dz in [("flute", 0.078, 1.118), ("frame", 0.041, 1.145)]:
+        cut(
+            "chase",
+            key,
+            brow,
+            F,
+            steps=26,
+            lo=0.107,
+            hi=0.712,
+            span=span,
+            depth=0.033,
+            dz=dz,
+            dx=0.037,
+            ogive=True,
+        )
     for j in (-1, 1):
         cut("coping trim", "frame", brow, steps=19, span=0.074, depth=0.096, dx=0.68 * j, dz=0.965)
 
@@ -257,11 +336,22 @@ def sentinel():
         "stone",
         [(0, 1740, -100, 70, 97), (0, 1930, -59, 143, 196), (0, 2050, 25, 131, 170), (0, 2180, 350, 4, 5)],
     )
-    part("gorget","frame",[(0,1140,-180,11,28),(0,1470,-247,91,33),(0,1640,-214,32,37)])
+    part("gorget", "frame", [(0, 1140, -180, 11, 28), (0, 1470, -247, 91, 33), (0, 1640, -214, 32, 37)])
     part("drape", "travertine", [(0, 124, 33, 120, 43), (0, 679, -140, 132, 57), (0, 1010, -117, 112, 73)])
     for s in [-1, 1]:
         for i in range(3):
-            line("votive fluting",B,"brass",[(x+19*s,y+1240+i*91,z-177-i*26,6),(x+176*s,y+1360+i*90,z-183-i*20,21),(x+224*s,y+1520+i*52,z-136,6)],16,res=(8,9))
+            line(
+                "votive fluting",
+                B,
+                "brass",
+                [
+                    (x + 19 * s, y + 1240 + i * 91, z - 177 - i * 26, 6),
+                    (x + 176 * s, y + 1360 + i * 90, z - 183 - i * 20, 21),
+                    (x + 224 * s, y + 1520 + i * 52, z - 136, 6),
+                ],
+                16,
+                res=(8, 9),
+            )
         part(
             "heel",
             "stone",
@@ -295,6 +385,38 @@ def sentinel():
         line(
             "visor", B, "lens", [(x + 24 * s, y + 1905, z - 249), (x + 104 * s, y + 1947, z - 194)], 16, res=(8, 6)
         )
+    for s in [-1, 1]:
+        line(
+            "diadem",
+            B,
+            "frame",
+            [
+                (x + s * 38, y + 1820, z - 200, 4),
+                (x + s * 94, y + 1960, z - 232, 16),
+                (x + s * 91, y + 2040, z - 129, 20),
+                (x + s * 22, y + 2150, z + 239, 5),
+            ],
+            14,
+            res=(12, 13),
+        )
+        part(
+            "hand",
+            "stone",
+            [(321 * s, 903, -204, 35, 36), (343 * s, 973, -223, 81, 95), (349 * s, 1045, -194, 52, 71)],
+        )
+        for j in range(3):
+            line(
+                "knuckle",
+                B,
+                "travertine",
+                [
+                    (x + 285 * s, y + 926 + 35 * j, z - 262, 9),
+                    (x + 343 * s, y + 929 + 35 * j, z - 319, 18),
+                    (x + 407 * s, y + 937 + 35 * j, z - 256, 13),
+                ],
+                17,
+                res=(8, 7),
+            )
     band("aureole", B, "halo", (x, y + 1860, z + 444), 453, 28, 27, steps=36)
 
 
@@ -324,6 +446,29 @@ def balcony():
     for s, _ in sides:
         for y, r in [(6170, 27), (6790, 62)]:
             line("parapet", B, "frame", [(s * 520, y, -6280), (s * 3940, y, -6280)], r, Y, res=(16, 6))
+    for s in [-1, 1]:
+        for j in range(4):
+            x = s * (935 + j * 781)
+            line(
+                "gallery bracket",
+                B,
+                "brass",
+                [(x, 5350, -5340, 97), (x, 5360, -5690, 88), (x, 5540, -6400, 133)],
+                92,
+                Y,
+                res=(12, 9),
+            )
+            cut_stone(B, V([x, 5630, -6500]), Y, F, 86, 124)
+        for j in range(7):
+            x = s * (781 + j * 391)
+            line(
+                "balcony arch",
+                B,
+                "frame",
+                [(x - 181, 6310, -6280, 22), (x, 6600, -6280, 36), (x + 181, 6310, -6280, 22)],
+                26,
+                res=(8, 8),
+            )
     setting(B, (0, 6280, -6330), 593, 997)
     # Wicket in the west leaf travels with its parent into the pocket.
     b = "door.l"
@@ -336,8 +481,22 @@ def balcony():
             b,
             10,
         )
+    for sign in [-1, 1]:
+        line(
+            "wicket bead",
+            b,
+            "frame",
+            [
+                (-2490 + sign * x, y, -4997, r)
+                for x, y, r in [(477, 1220, 17), (502, 2170, 29), (460, 2830, 23), (20, 3290, 5)]
+            ],
+            26,
+            res=(12, 14),
+        )
+        for j in range(4):
+            lens("rose nail", b, "frame", (-2490 + sign * 564, 1430 + j * 371, -4997), (42, 42, 32), res=(12, 8))
     block("kick plate", "frame", (-2490, 1230, -5010), (1250, 320, 73), b)
-    line("hasp",b,"frame",[(-2060,2130,-4990),(-2060,2130,-5070)],41,Y,res=(12,7))
+    line("hasp", b, "frame", [(-2060, 2130, -4990), (-2060, 2130, -5070)], 41, Y, res=(12, 7))
     band("pull", b, "frame", (-2060, 2010, -5050), 117, 27, 33, steps=22)
     cut_stone(b, V([-2490, 2980, -5000]), Y, F, 198, 295)
 
@@ -358,4 +517,8 @@ def exterior():
         (1820, 7230, 293, 205, "lens"),
     ]:
         band("oculus", B, key, (480, y, 840), r, w, d, axis=Y, steps=96)
+    # Keep the light well dark under its iris, with one cold focal point.
+    block("iris seat", "steel", (480, 7040, 840), (3210, 475, 3250), bevel=170, power=3)
+    band("iris", B, "frame", (480, 7310, 840), 1160, 119, 132, axis=Y)
+    lens("iris lamp", B, "aether", (480, 7280, 840), (861, 261, 861), res=(44, 18))
     balcony()

@@ -76,6 +76,22 @@ def sample(src, n, m):
     data = obj.data
     if src.name.startswith(("table", "prism")) or "fixed" in src:
         data.shade_flat()
+        if "arrises" in src:
+            # Smooth longitudinally over the bend, never across a chased
+            # arris. The ends retain the normal of the actual cut.
+            flat = np.empty(len(data.polygons) * 3, "f")
+            data.polygons.foreach_get("normal", flat)
+            faces_normal = flat.reshape(-1, 3)[: m * n].reshape(m, n, 3)
+            shared = unit(faces_normal[1:] + faces_normal[:-1])
+            banks = np.concatenate([faces_normal[:1], shared, faces_normal[-1:]])
+            banks[1], banks[-2] = faces_normal[1], faces_normal[-2]
+            surface = np.stack([banks[:-1], banks[1:], banks[1:], banks[:-1]], axis=2)
+            surface[0] = faces_normal[0, :, None]
+            surface[-1] = faces_normal[-1, :, None]
+            loops = np.zeros((len(data.loops), 3), "f")
+            loops[: m * n * 4] = surface.reshape(-1, 3)
+            data.shade_smooth()
+            data.normals_split_custom_set(loops.tolist())
     else:
         data.normals_split_custom_set_from_vertices(normal.tolist())
     if not loop:
@@ -148,11 +164,12 @@ def sample(src, n, m):
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
     if "threshold" in bpy.data.filepath:
-        if src.name.startswith("table collet") and key=="aether":
-            idx=np.empty(len(data.loops),"i")
-            data.loops.foreach_get("vertex_index",idx)
-            local=points[idx,:2]
-            uv=(local-local.min(0))/np.ptp(local,axis=0) * [1,1.5]
+        if src.name.startswith("table collet") and key == "aether":
+            idx = np.empty(len(data.loops), "i")
+            data.loops.foreach_get("vertex_index", idx)
+            local = points[idx, :2]
+            uv = (local - local.min(0)) / np.ptp(local, axis=0) * [0.88, 0.96]
+            uv += 0.034 * (np.arange(len(idx)) // 4 % 12)[:, None] * [0.89, 0.41]
         elif ("fixed" in src or "block" in src) and key not in ("runner", "aether"):
             # Project along each facet's dominant axis. Re-centre per face
             # by whole repeats to retain uniform grain through the bevel.
@@ -175,24 +192,11 @@ def sample(src, n, m):
             indices = np.empty(len(data.loops), "i")
             data.loops.foreach_get("vertex_index", indices)
             pos = points[indices]
-            extent = np.ptp(points, axis=0)
-            axes = np.argsort(extent)[-2:]
-            if key == "runner":
-                axes = [0, 1 if src.name.startswith("riser") else 2]
-            scale = np.minimum(2.1, 3.85 / extent[axes])
-            if key != "runner":
-                # Use the longest dimension at full scale where the side
-                # is divided into short quads. Cap triangles span the depth.
-                scale = np.minimum(2.2, np.where(axes == 2, 3.85, 6.76) / extent[axes])
-            if key == "runner":
-                scale[0] = 1 / extent[0]
-            uv = (pos[:, axes] - np.mean(points[:, axes], axis=0)) * scale + 0.5
-            if key == "runner":
-                uv[:, 0] = pos[:, 0] / extent[0] + 0.5
-                # Continue the weave over the noses of the steps.
-                uv[:, 1] = (0.5 + pos[:, 2] + pos[:, 1] + 3.2) * 0.77
-                # Recenter by integer periods so glTF's flipped V fits in DAS1.
-                uv[:, 1] -= np.round(uv[:, 1].mean() - 0.5)
+            uv = np.empty((len(pos), 2), "f")
+            uv[:, 0] = pos[:, 0] / np.ptp(points[:, 0]) + 0.5
+            # Continue the weave over the noses of the steps.
+            uv[:, 1] = (0.5 + pos[:, 2] + pos[:, 1] + 3.2) * 0.77
+            uv[:, 1] -= np.round(uv[:, 1].mean() - 0.5)
         elif src.name.startswith("prism"):
             uv = uv * (2, 1)
         elif not src.name.startswith("table"):
