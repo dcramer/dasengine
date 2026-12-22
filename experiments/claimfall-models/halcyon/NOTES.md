@@ -50,3 +50,15 @@ The long crescent at each shoulder reads in the distant view. The frontal black 
 1. The raised border on the shoulder cuts into the white. Turning it so far inward also took coverage down to 13.4% overhead. Sample the paths on the surface at every row, move them toward the perimeter, broaden the panels over the high point and enlarge the shoulder domes.
 2. A tendon sticks out beside the curled fingers. Seat the paired tendons deeper and remove the exposed end. Turn the lunge camera past the blade to check the far arm.
 3. The cloth weave disappears and the gems look like smooth blue drops. Weave a coarser twill into the warp and add internal planes, cloud and fissures to the crystal finish.
+
+### Round 4
+
+Compared all nine engine pictures and the opposite lunge angle with the three-quarter figure, frontal painting and close portrait. The silhouette holds the pointed toes, two arches and two blades. The far blade visually overlaps the near one in exact profile. In grey the slim dark underbody and calm plates hold together. The 60 m colour study measures 17.3% overhead. The side and rear views separate the paired heels. The new sash has a visible twill and five linked drops. In the lunge the low blade clears the ground, the high arm extends and both feet are down. Its head looks slightly high. The 397,724 triangle pass took 43.2 s to import. The hand took 91 s at 571 × 408.
+
+1. Three hard bars sit below each eye. Fold the skin itself with a sequence of diminishing pinches. Tuck the brow and lower cheek into the face and bring the head down a little in the lunge.
+2. The short strokes of gold on shoulder and toe end bluntly. Run them into narrower tips. Recess the quill to bring the high point back down.
+3. The fingers look too even as they curl. Stagger the joints, articulate the second bend, separate the thumb and give the second finger a narrow ring.
+
+### After the fourth review
+
+The project review highlighted the white shoulder and thigh shapes, gold, waist, trophies and fingers. The shoulders now rise to points. The enamel is set under a raised gold return over black backing. Its relief runs along a bent keel with two incised channels and a shaded perimeter. On the gold the material separates dark oxide, peened depressions, the faint double line around the leaves and polished crests. The belly now closes in chevrons over dark gussets with two narrow lights. The sash has deeper folds, an interlaced border, broken lower edge and five tokens. From the top they are a silver leaf, open ring with a stone, crossed blades, a moon and a twin pendant. The fingers narrow at the shafts and have knuckle pads, flexion creases, projecting claws, extensor tendons and a ring. The lower lids are shaped in the face.

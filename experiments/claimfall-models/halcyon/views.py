@@ -1,54 +1,87 @@
 """Level zero pack photographs. The two half-turns lift the soles onto shot's floor."""
-from math import sin,cos,radians
-from pathlib import Path
-import sys,os,time,subprocess
-sys.dont_write_bytecode=True
 
-root=Path('target/halcyon').resolve()
-engine=Path(os.getenv('DAS_ENGINE_ROOT','.'))
-folder=root/'duelist'/sys.argv[1]
-folder.mkdir(exist_ok=True,parents=True)
-os.environ.update(LP_NUM_THREADS='6',OMP_NUM_THREADS='6',CARGO_BUILD_JOBS='6',RAYON_NUM_THREADS='6')
-size=int(os.getenv('SIZE',384))
+from math import sin, cos, radians
+from pathlib import Path
+import sys, os, time, subprocess
+
+sys.dont_write_bytecode = True
+
+root = Path("target/halcyon").resolve()
+engine = Path(os.getenv("DAS_ENGINE_ROOT", "."))
+folder = root / "duelist" / sys.argv[1]
+folder.mkdir(exist_ok=True, parents=True)
+os.environ.update(LP_NUM_THREADS="6", OMP_NUM_THREADS="6", CARGO_BUILD_JOBS="6", RAYON_NUM_THREADS="6")
+size = int(os.getenv("SIZE", 384))
 from pose import stride
 
-def view(name,angle,el,dist,aim,ratio=1,sun=32,tint=None):
-    if sys.argv[2:] and name not in sys.argv[2:]:return
-    az=70
-    yaw=az-180+angle
-    c,s=cos(radians(yaw)),sin(radians(yaw))
-    x,y,z=aim
-    to=x*c+z*s,y+.088,z*c-x*s
-    a,e=radians(az),radians(el)
-    at=tuple(t+dist*d for t,d in zip(to,(sin(a)*cos(e),sin(e),cos(a)*cos(e))))
-    pose=(stride if name=='lunge' else '')+f'base:0,{yaw},0;base:180,0,0;stage:180,0,0'
-    def vector(p):return ','.join(f'{x:.7f}' for x in p)
-    dims=f'{int(size*ratio)}x{size}' if dist<40 else '128x848'
-    print('Taking',name,flush=True)
-    t=time.monotonic()
-    cmd=['cargo','das','shot']
+
+def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
+    if sys.argv[2:] and name not in sys.argv[2:]:
+        return
+    az = 70
+    yaw = az - 180 + angle
+    c, s = cos(radians(yaw)), sin(radians(yaw))
+    x, y, z = aim
+    to = x * c + z * s, y + 0.088, z * c - x * s
+    a, e = radians(az), radians(el)
+    at = tuple(t + dist * d for t, d in zip(to, (sin(a) * cos(e), sin(e), cos(a) * cos(e))))
+    pose = (stride if name == "lunge" else "") + f"base:0,{yaw},0;base:180,0,0;stage:180,0,0"
+
+    def vector(p):
+        return ",".join(f"{x:.7f}" for x in p)
+
+    dims = f"{int(size * ratio)}x{size}" if dist < 40 else "128x848"
+    print("Taking", name, flush=True)
+    t = time.monotonic()
+    cmd = ["cargo", "das", "shot"]
     if tint:
         if os.getenv("DAS_TINT_SHOT"):
-            cmd=[str(Path(os.environ['DAS_TINT_SHOT']).resolve())]
-        cmd.append('tint='+tint)
-    subprocess.run(['taskset','-c','24-29',*cmd,f'pack={root}/duelist.pack',
-        'shape=duelist','level=0','at='+vector(at),'to='+vector(to),'size='+dims,f'sun={sun}',
-        'look=faded','bend='+pose,'name=halcyon-'+name],cwd=engine,check=True)
-    path=engine/f'target/reports/halcyon-{name}.png'
-    path.replace(folder/(name+'.png'))
-    print(name,round(time.monotonic()-t,1),'seconds',flush=True)
+            cmd = [str(Path(os.environ["DAS_TINT_SHOT"]).resolve())]
+        cmd.append("tint=" + tint)
+    subprocess.run(
+        [
+            "taskset",
+            "-c",
+            "24-29",
+            *cmd,
+            f"pack={root}/duelist.pack",
+            "shape=duelist",
+            "level=0",
+            "at=" + vector(at),
+            "to=" + vector(to),
+            "size=" + dims,
+            f"sun={sun}",
+            "look=faded",
+            "bend=" + pose,
+            "name=halcyon-" + name,
+        ],
+        cwd=engine,
+        check=True,
+    )
+    path = engine / f"target/reports/halcyon-{name}.png"
+    path.replace(folder / (name + ".png"))
+    print(name, round(time.monotonic() - t, 1), "seconds", flush=True)
 
-view('front',24,10,3.05,(-.11,1.09,-.10),1.18)
-view('face',18,2,.5,(0,2.02,-.21),1,18)
-view('shoulder',57,26,.5,(.4,1.80,-.119),1.28)
-view('hand',17,-11,.5,(.73,1.06,-.359),1.4,19)
-view('side',90,6,2.76,(0,1.12,-.25),1.06)
-view('back',145,11,2.95,(.09,1.09,-.11),1.1)
-view('foot',41,9,.5,(.337,.148,-.321),1.22,24)
-view('sash',-14,6,.5,(0,.848,-.25),.85)
-view('40m',28,23,40,(0,1.1,-.10))
-if 'lunge' in sys.argv: view('lunge',-49,15,3.45,(0,1.12,-.87),1.4)
 
-for team,rgb in [('blue','.16,.45,.99'),('red','.97,.14,.10'),('teal','.04,.83,.76'),('yellow','1,.85,.03')]:
+view("front", 24, 10, 3.05, (-0.11, 1.09, -0.10), 1.18)
+view("face", 18, 2, 0.5, (0, 2.02, -0.21), 1, 18)
+view("shoulder", 57, 26, 0.5, (0.4, 1.80, -0.119), 1.28)
+view("hand", 17, -11, 0.5, (0.73, 1.06, -0.359), 1.4, 19)
+view("side", 90, 6, 2.76, (0, 1.12, -0.25), 1.06)
+view("back", 145, 11, 2.95, (0.09, 1.09, -0.11), 1.1)
+view("foot", 41, 9, 0.5, (0.337, 0.148, -0.321), 1.22, 24)
+view("sash", -14, 6, 0.5, (0, 0.848, -0.25), 0.85)
+view("40m", 28, 23, 40, (0, 1.1, -0.10))
+if "lunge" in sys.argv:
+    view("lunge", -49, 15, 3.45, (0, 1.12, -0.87), 1.4)
+
+for team, rgb in [
+    ("blue", ".16,.45,.99"),
+    ("red", ".97,.14,.10"),
+    ("teal", ".04,.83,.76"),
+    ("yellow", "1,.85,.03"),
+]:
     if team in sys.argv[2:]:
-        view(team,28,21,3.18,(-.07,1.07,-.11),1.13,35,rgb)
+        view(team, 28, 21, 3.18, (-0.07, 1.07, -0.11), 1.13, 35, rgb)
+if "chest" in sys.argv[2:]:
+    view("chest", 28, 7, 0.5, (0.078, 1.61, -0.21), 1.4, 24)

@@ -1,162 +1,209 @@
 """Section-relative brushwork. Reuse the same dies on matched hardware.
 All heights, colours and finish maps are generated here without external images."""
+
 from form import *
 
+
 def paint(key):
-    width=1024
-    a=(np.arange(width,dtype='f')+.5)/width
-    u,v=np.meshgrid(a,a)
-    x=abs(2*u-1)
-    rng=np.random.default_rng(207)
-    grain=rng.normal(size=u.shape).astype('f')
+    width = 1024
+    a = (np.arange(width, dtype="f") + 0.5) / width
+    u, v = np.meshgrid(a, a)
+    x = abs(2 * u - 1)
+    rng = np.random.default_rng(207)
+    grain = rng.normal(size=u.shape).astype("f")
+
     def cloud(n):
-        q=rng.random((n,n),dtype='f')-.5
-        y,z=(v*n).astype(int),(u*n).astype(int)
-        i,j=v*n-y,u*n-z
-        i,j=ramp(i,0,1),ramp(j,0,1)
+        q = rng.random((n, n), dtype="f") - 0.5
+        y, z = (v * n).astype(int), (u * n).astype(int)
+        i, j = v * n - y, u * n - z
+        i, j = ramp(i, 0, 1), ramp(j, 0, 1)
+
         def row(y):
-            return q[y%n,z]*(1-j)+q[y%n,(z+1)%n]*j
-        return row(y)*(1-i)+row(y+1)*i
-    wash=cloud(14)+cloud(57)*.45
-    speck=cloud(152)
-    base=V(list(bytes.fromhex(palette[key])),'f')/255
-    color=np.broadcast_to(base,(width,width,3)).copy()
-    def mix(t,c):
-        color[:]+=np.clip(t,0,1)[...,None]*(c-color)
-    h=grain*.026
-    rough=.42
-    steel=0
-    glow=None
-    ao=1
-    if key in ('brass','mirror','frame','flute'):
-        steel=1
-        rough=.086 if key=='mirror' else .269 if key=='frame' else .37
+            return q[y % n, z] * (1 - j) + q[y % n, (z + 1) % n] * j
+
+        return row(y) * (1 - i) + row(y + 1) * i
+
+    wash = cloud(14) + cloud(57) * 0.45
+    speck = cloud(152)
+    base = V(list(bytes.fromhex(palette[key])), "f") / 255
+    color = np.broadcast_to(base, (width, width, 3)).copy()
+
+    def mix(t, c):
+        color[:] += np.clip(t, 0, 1)[..., None] * (c - color)
+
+    h = grain * 0.026
+    rough = 0.42
+    steel = 0
+    glow = None
+    ao = 1
+    if key in ("brass", "mirror", "frame", "flute"):
+        steel = 1
+        rough = 0.086 if key == "mirror" else 0.269 if key == "frame" else 0.37
         # Flutes sweep from a pair of split leaves into a single pointed drop.
-        reach=.296+.036*sin(8*v+.4)-.054*cos(2*pi*v)
-        edge=x-reach
-        stripe=bell(edge/.043)
-        groove=bell((edge+.018)/.006)+bell((edge-.061)/.008)
-        thread=bell((edge+.043+.013*sin(27*v))/.0029)
-        thread+=bell((edge+.044-.013*sin(27*v))/.0026)
-        thread+=bell((edge-.032)/.003)
-        wave=sin(2*pi*(39*v+3*edge))
-        beads=bell((edge+.084)/.005)*ramp(wave,-.63,.55)
-        accent=bell((edge+.080)/.0019)+bell((edge+.089)/.0018)
-        tip=.17*np.maximum(0,sin(pi*(v-.08)/.84))**1.65*(1.33-v)
-        petal=bell((x-tip)/.0037)*ramp(v,.12,.23)*ramp(v,.93,.73)
-        if key=='mirror':
-            petal*=0
-        cuts=.76*groove+.5*thread+.43*beads+.48*accent+.35*petal
-        dark=ramp(x,.43,.67)*.47
-        brushed=sin(1291*u+16*wash+4*sin(v*17))*.013
-        color*= (1-dark+.105*wash+.047*speck+.026*grain+brushed)[...,None]
-        mix(stripe*.86,[.91,.758,.439])
-        mix(cuts,[.19,.105,.047])
-        mix(.73*bell((edge-.011)/.006),[1,.891,.59])
-        rough+=.07*wash+.053*speck+.025*grain+cuts*.34-stripe*.091
-        h+=stripe*1.4-cuts*1.7+.12*speck+.02*grain+.16*petal
-        ao=1-cuts*.46
-    elif key in ('skin','face'):
+        reach = 0.296 + 0.036 * sin(8 * v + 0.4) - 0.054 * cos(2 * pi * v)
+        edge = x - reach
+        stripe = bell(edge / 0.043)
+        groove = bell((edge + 0.018) / 0.006) + bell((edge - 0.061) / 0.008)
+        thread = bell((edge + 0.043 + 0.013 * sin(27 * v)) / 0.0029)
+        thread += bell((edge + 0.044 - 0.013 * sin(27 * v)) / 0.0026)
+        thread += bell((edge - 0.032) / 0.003)
+        wave = sin(2 * pi * (39 * v + 3 * edge))
+        beads = bell((edge + 0.084) / 0.005) * ramp(wave, -0.63, 0.55)
+        accent = bell((edge + 0.080) / 0.0019) + bell((edge + 0.089) / 0.0018)
+        tip = 0.17 * np.maximum(0, sin(pi * (v - 0.08) / 0.84)) ** 1.65 * (1.33 - v)
+        petal = bell((x - tip) / 0.0037) * ramp(v, 0.12, 0.23) * ramp(v, 0.93, 0.73)
+        if key == "mirror":
+            petal *= 0
+        cuts = 0.76 * groove + 0.5 * thread + 0.43 * beads + 0.48 * accent + 0.35 * petal
+        # Paired hairlines divide the two faces of a raised petal. Leave
+        # the centre of the looking glass free for the reflected horizon.
+        arc = 0.108 + 0.061 * sin(2 * pi * v - 0.72)
+        field = ramp(v, 0.12, 0.32) * ramp(v, 0.89, 0.74)
+        ribbon = bell((x - arc) / 0.018) * field
+        if key != "mirror":
+            cuts += field * (0.79 * bell((x - arc) / 0.0036) + 0.51 * bell((x - arc + 0.014) / 0.0024))
+            cuts += 0.47 * bell((x - 0.007) / 0.002) * bell((v - 0.42) / 0.19)
+            stripe += 0.72 * ribbon
+        dark = ramp(x, 0.43, 0.67) * 0.55
+        brushed = sin(1291 * u + 16 * wash + 4 * sin(v * 17)) * 0.013
+        color *= (1 - dark + 0.105 * wash + 0.047 * speck + 0.026 * grain + brushed)[..., None]
+        mix(stripe * 0.86, [0.91, 0.758, 0.439])
+        mix(cuts, [0.19, 0.105, 0.047])
+        mix(0.73 * bell((edge - 0.011) / 0.006), [1, 0.891, 0.59])
+        rough += 0.07 * wash + 0.053 * speck + 0.025 * grain + cuts * 0.34 - stripe * 0.091
+        h += stripe * 1.4 - cuts * 1.7 + 0.12 * speck + 0.02 * grain + 0.16 * petal
+        sheltered = ramp(cuts + 0.23 * speck, 0.08, 0.75)
+        mix(sheltered * 0.68, [0.18, 0.13, 0.057])
+        rough += 0.14 * sheltered - 0.12 * stripe
+        h += 0.27 * stripe - 1.08 * cuts
+        ao = 1 - np.minimum(0.8, cuts * 0.61)
+        if key == "brass":
+            # Shallow concentric peening below the upturned rolled edge.
+            for a, b, w in [(0.369, 0.281, 0.011), (0.38, 0.29, 0.009), (0.394, 0.303, 0.007)]:
+                radius = np.hypot((u - a) / w, (v - b) * 0.58 / w)
+                h += 1.12 * bell((radius - 0.86) / 0.28) - 1.53 * bell(radius / 0.62)
+                rough += 0.16 * bell(radius / 0.84)
+                color *= (1 - 0.14 * bell(radius / 0.81))[..., None]
+        rough = np.clip(rough, 0.076, 0.74)
+    elif key in ("skin", "face"):
         # Staggered overlapping scales, close-set in the sockets, pale at the dry edge.
-        y=v*(86 if key=='face' else 55)+.72*wash+sin(36*u)
-        z=u*(122 if key=='face' else 75)+.5*(np.floor(y)%2)+.39*wash
-        t=np.hypot((z%1-.5)*1.94,(y%1-.3)*1.42)
-        scale=ramp(t,.59,1.06)
-        color*= (1.09+.27*wash+.10*speck-.315*scale+.133*bell((t-.59)/.19)+.041*grain)[...,None]
-        h+=.58*bell(t/.79)-.46*scale+.093*grain
-        rough=.52+.118*wash+.067*grain
-        if key=='face':
-            mix(.62*bell((x-.16)/.091)*bell((v-.46)/.057),[.087,.075,.13])
-    elif key=='cloth':
-        band=v+.02*sin(17*u)
-        jacquard=abs(sin(19*pi*u))
-        gold=bell((x-.361)/.021)+bell((x-.31)/.005)
-        for start in (.056,.182,.88):
-            gold+=bell((band-start)/.008)+bell((band-start-.017)/.003)
-        gold+=bell((band-.102-.05*jacquard)/.009)+bell((band-.156+.039*jacquard)/.003)
+        y = v * (86 if key == "face" else 55) + 0.72 * wash + sin(36 * u)
+        z = u * (122 if key == "face" else 75) + 0.5 * (np.floor(y) % 2) + 0.39 * wash
+        t = np.hypot((z % 1 - 0.5) * 1.94, (y % 1 - 0.3) * 1.42)
+        scale = ramp(t, 0.59, 1.06)
+        color *= (
+            1.09 + 0.27 * wash + 0.10 * speck - 0.315 * scale + 0.133 * bell((t - 0.59) / 0.19) + 0.041 * grain
+        )[..., None]
+        h += 0.58 * bell(t / 0.79) - 0.46 * scale + 0.093 * grain
+        rough = 0.52 + 0.118 * wash + 0.067 * grain
+        if key == "face":
+            mix(0.62 * bell((x - 0.16) / 0.091) * bell((v - 0.46) / 0.057), [0.087, 0.075, 0.13])
+    elif key == "cloth":
+        band = v + 0.02 * sin(17 * u)
+        jacquard = abs(sin(19 * pi * u))
+        gold = bell((x - 0.361) / 0.021) + bell((x - 0.31) / 0.005)
+        for start in (0.056, 0.182, 0.88):
+            gold += bell((band - start) / 0.008) + bell((band - start - 0.017) / 0.003)
+        gold += bell((band - 0.102 - 0.05 * jacquard) / 0.009) + bell((band - 0.156 + 0.039 * jacquard) / 0.003)
         # A broad broken twill with a separate, finer warp.
-        weave=sin(2*pi*(u*79+v*42))*sin(2*pi*v*93)
-        weave+=.6*sin(2*pi*(u*137-v*24))+.23*cos(2*pi*(v*231+u*9))
-        weave+=.44*sin(2*pi*(u*57+v*58))
-        dot=bell((x-.236)/.013)*ramp(sin(v*187),-.17,.43)
-        gold+=dot
-        color*=(1.18+.32*wash+.31*weave+.15*grain)[...,None]
-        mix(gold,[.94,.762,.44])
-        h+=weave*.21+gold*.6+grain*.095
-        rough=.82-.24*gold
-    elif key in ('seal','suit'):
-        pleat=(.5+.5*cos((v+.034*cos(u*22))*pi*49))**3
-        cord=sin(2*pi*(u*88+v*47))*sin(2*pi*(u*88-v*47))
-        color*=(1.16+.09*grain+.23*cord-.39*pleat+.11*wash)[...,None]
-        h+=cord*.18-pleat*1.17
-        rough=.61+.24*pleat
-    elif key in ('eye','rim','blade'):
-        edge=abs(sin(u*pi*2))
-        line=sin(102*u+7*sin(v*20)+wash*4)
-        if key=='blade':
-            mix(ramp(edge,.73,.99),[.055,.52,1])
-            mix(ramp(edge,.88,.41),[.94,1,1])
-        if key=='eye':
-            mix(bell((x-.06)/.24),[.87,1,1])
-        glow=color**1.8*(.94+.11*line+.15*wash)[...,None]
-        rough=.09
-    elif key=='crystal':
+        weave = sin(2 * pi * (u * 79 + v * 42)) * sin(2 * pi * v * 93)
+        weave += 0.6 * sin(2 * pi * (u * 137 - v * 24)) + 0.23 * cos(2 * pi * (v * 231 + u * 9))
+        weave += 0.44 * sin(2 * pi * (u * 57 + v * 58))
+        scroll = 0.241 + 0.046 * sin(54 * v)
+        gold += bell((x - scroll) / 0.010) + bell((x - 0.482 + scroll) / 0.010)
+        gold += 0.62 * bell((x - 0.24) / 0.023) * bell(cos(54 * v) / 0.42)
+        loose = ramp(0.055 - v + 0.012 * wash + 0.011 * grain, 0, 0.049)
+        gold *= 1 - 0.77 * loose
+        color *= (1.18 + 0.32 * wash + 0.31 * weave + 0.15 * grain)[..., None]
+        mix(gold, [0.94, 0.762, 0.44])
+        mix(loose * 0.42, [0.65, 0.553, 0.44])
+        h += weave * 0.21 + gold * 0.6 + grain * 0.095
+        rough = 0.82 - 0.24 * gold
+    elif key in ("seal", "suit"):
+        pleat = (0.5 + 0.5 * cos((v + 0.034 * cos(u * 22)) * pi * 49)) ** 3
+        cord = sin(2 * pi * (u * 88 + v * 47)) * sin(2 * pi * (u * 88 - v * 47))
+        color *= (1.16 + 0.09 * grain + 0.23 * cord - 0.39 * pleat + 0.11 * wash)[..., None]
+        h += cord * 0.18 - pleat * 1.17
+        rough = 0.61 + 0.24 * pleat
+    elif key in ("eye", "rim", "blade"):
+        edge = abs(sin(u * pi * 2))
+        line = sin(102 * u + 7 * sin(v * 20) + wash * 4)
+        if key == "blade":
+            mix(ramp(edge, 0.73, 0.99), [0.055, 0.52, 1])
+            mix(ramp(edge, 0.88, 0.41), [0.94, 1, 1])
+        if key == "eye":
+            mix(bell((x - 0.06) / 0.24), [0.87, 1, 1])
+        glow = color**1.8 * (0.94 + 0.11 * line + 0.15 * wash)[..., None]
+        rough = 0.09
+    elif key == "crystal":
         # Eight planes turned against a milky inclusion.
-        angle=np.arctan2(v-.42,(u-.5)*2.3)
-        table=np.hypot(v-.42,(u-.5)*2.3)
-        facet=np.floor(angle*4/pi+.31)
-        crack=bell((x-.15-.075*sin(v*8+.29*wash)-.008*speck)/.006)
-        sparks=ramp(wash+speck*.33,.15,.53)*.51+crack*.4
-        color*=(.96+.24*cos(facet*2.75)+.33*bell((table-.245)/.044))[...,None]
-        mix(sparks,[.83,.97,1])
-        mix(ramp(x,.1,.64),[.08,.13,.17])
-        rough=.058
-        h+=.11*speck-.21*crack
+        angle = np.arctan2(v - 0.42, (u - 0.5) * 2.3)
+        table = np.hypot(v - 0.42, (u - 0.5) * 2.3)
+        facet = np.floor(angle * 4 / pi + 0.31)
+        crack = bell((x - 0.15 - 0.075 * sin(v * 8 + 0.29 * wash) - 0.008 * speck) / 0.006)
+        sparks = ramp(wash + speck * 0.33, 0.15, 0.53) * 0.51 + crack * 0.4
+        color *= (0.96 + 0.24 * cos(facet * 2.75) + 0.33 * bell((table - 0.245) / 0.044))[..., None]
+        mix(sparks, [0.83, 0.97, 1])
+        mix(ramp(x, 0.1, 0.64), [0.08, 0.13, 0.17])
+        rough = 0.058
+        h += 0.11 * speck - 0.21 * crack
     else:
-        rough={'pearl':.31,'stone':.34,'side':.32,'nail':.49,'scar':.19}.get(key,.47)
-        steel=int(key in ('pearl','scar'))
-        color*=(1+.097*wash+.035*grain+.025*speck)[...,None]
-        if key in ('side','stone'):
-            line=bell((x-.309-.044*sin(v*7))/.004)
-            if key=='side':
-                # Emboss a fine pair of leaves in the inlay itself.
-                stem=.183+.066*sin(5*v+.2)
-                line+=bell((x-stem)/.004)
-                line+=bell((x-stem-.026*sin(v*21))/.0025)*ramp(v,.14,.33)
-                line+=bell((x-.42)/.006)
-                h+=.53*bell((x-stem+.029)/.018)
-                color*= (1-.085*bell((x-stem)/.04))[...,None]
-            h+=.74*line
-            color*=(1-.27*line)[...,None]
-    dy,dx=np.gradient(h)
-    normal=unit(np.stack([-dx,-dy,np.ones_like(dx)],axis=-1))*.5+.5
-    orm=np.stack(np.broadcast_arrays(ao,rough,steel,u)[:3],axis=-1)
-    maps={}
-    for name,data in [('color',color),('stuff',orm),('slope',normal),('glow',glow)]:
-        if data is None: continue
-        image=bpy.data.images.new(key+'-'+name,width,width,alpha=False)
-        image.colorspace_settings.name='sRGB' if name in ('color','glow') else 'Non-Color'
-        rgba=np.ones((width,width,4),'f')
-        rgba[:,:,:3]=np.clip(data,0,1)
+        rough = {"pearl": 0.31, "stone": 0.34, "side": 0.32, "nail": 0.49, "scar": 0.19}.get(key, 0.47)
+        steel = int(key in ("pearl", "scar"))
+        color *= (1 + 0.097 * wash + 0.035 * grain + 0.025 * speck)[..., None]
+        if key in ("side", "stone"):
+            line = bell((x - 0.309 - 0.044 * sin(v * 7)) / 0.004)
+            if key == "side":
+                # Three planes following the bent keel with two inset
+                # grooves. Tint only the stone, even at the shaded rim.
+                q = sin(2 * pi * (u - 0.5)) - 0.27 * sin(2 * pi * v - 0.65)
+                track = abs(q) - 0.43
+                rim = 1 - (1 - ramp(x, 0.29, 0.495)) * ramp(v, 0, 0.11) * ramp(v, 1, 0.89)
+                facets = 0.79 + 0.2 * ramp(track, 0.034, -0.006) + 0.098 * ramp(q, -0.02, 0.08)
+                facets += 0.06 * bell((track - 0.047) / 0.017)
+                cut = bell(track / 0.021) + 0.66 * bell((track - 0.054) / 0.009)
+                cut += 0.58 * bell((track + 0.093 + 0.026 * sin(43 * v)) / 0.009)
+                cut += 0.67 * bell((track + 0.093 - 0.026 * sin(43 * v)) / 0.009)
+                etch = bell((q - 0.082) / 0.012) * bell((v - 0.51) / 0.28)
+                ao = np.clip(1 - 0.59 * rim - 0.28 * cut, 0.17, 1)
+                color *= (facets * (1 - 0.55 * rim - 0.44 * cut - 0.24 * etch))[..., None]
+                rough = 0.24 + 0.26 * rim + 0.14 * cut + 0.14 * ramp(track, -0.01, 0.03)
+                h += 3.2 * bell((track - 0.063) / 0.056) - 2.22 * cut - 1.68 * etch
+                line = bell((x - 0.359) / 0.007)
+            h += 0.74 * line
+            color *= (1 - 0.27 * line)[..., None]
+    dy, dx = np.gradient(h)
+    normal = unit(np.stack([-dx, -dy, np.ones_like(dx)], axis=-1)) * 0.5 + 0.5
+    orm = np.stack(np.broadcast_arrays(ao, rough, steel, u)[:3], axis=-1)
+    maps = {}
+    for name, data in [("color", color), ("stuff", orm), ("slope", normal), ("glow", glow)]:
+        if data is None:
+            continue
+        image = bpy.data.images.new(key + "-" + name, width, width, alpha=False)
+        image.colorspace_settings.name = "sRGB" if name in ("color", "glow") else "Non-Color"
+        rgba = np.ones((width, width, 4), "f")
+        rgba[:, :, :3] = np.clip(data, 0, 1)
         image.pixels.foreach_set(rgba.ravel())
         image.update()
-        maps[name]=image
-    mat=bpy.data.materials.new('woven '+key)
-    mat.use_nodes=True
-    mat=art._final(mat,mat.node_tree.nodes.new('ShaderNodeTexImage'),maps)
-    return mat if key=='side' else art.keeps(mat)
+        maps[name] = image
+    mat = bpy.data.materials.new("woven " + key)
+    mat.use_nodes = True
+    mat = art._final(mat, mat.node_tree.nodes.new("ShaderNodeTexImage"), maps)
+    return mat if key == "side" else art.keeps(mat)
+
 
 def finish(key):
     """Cache packed images between geometric revisions."""
     from hashlib import sha256
-    source=Path(__file__).read_bytes()+str(palette[key]).encode()
-    folder=out/'finishes'
+
+    source = Path(__file__).read_bytes() + str(palette[key]).encode()
+    folder = out / "finishes"
     folder.mkdir(exist_ok=True)
-    path=folder/(key+'-'+sha256(source).hexdigest()[:16]+'.blend')
+    path = folder / (key + "-" + sha256(source).hexdigest()[:16] + ".blend")
     if not path.exists():
-        mat=paint(key)
-        bpy.data.libraries.write(str(path),{mat})
+        mat = paint(key)
+        bpy.data.libraries.write(str(path), {mat})
         return mat
-    with bpy.data.libraries.load(str(path)) as (src,dst):
-        dst.materials=src.materials
+    with bpy.data.libraries.load(str(path)) as (src, dst):
+        dst.materials = src.materials
     return dst.materials[0]
