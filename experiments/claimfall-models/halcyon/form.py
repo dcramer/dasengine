@@ -150,6 +150,11 @@ def sweep(name, b, key, keys, front=F, axis=None, bow=0, lip=0, detail=None, res
         # Squared phalanx and flatter palmar side.
         c = (u**4 + v**4) ** (-0.25)
         u, v = u * c, v * c
+    if name in ("pedestal", "cornice", "socket", "shoe", "mantlet", "breech", "sill", "basin"):
+        # Rounded rectangular stone courses and chamfered armour.
+        power = 5 if name in ("pedestal", "cornice", "socket", "sill") else 3.1
+        c = (abs(u) ** power + abs(v) ** power) ** (-1 / power)
+        u, v = u * c, v * c
     d = v * h - bow * r * u * u
     if lip:
         f = abs(a)

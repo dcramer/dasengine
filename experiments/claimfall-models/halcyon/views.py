@@ -17,7 +17,8 @@ def render(args):
 
 
 walker = sys.argv[1] == "strider"
-model = sys.argv.pop(1) if walker else "duelist"
+heavy = sys.argv[1] == "bulwark"
+model = sys.argv.pop(1) if walker or heavy else "duelist"
 folder = root / model / sys.argv[1]
 folder.mkdir(exist_ok=True, parents=True)
 os.environ.update(LP_NUM_THREADS="6", OMP_NUM_THREADS="6", CARGO_BUILD_JOBS="6", RAYON_NUM_THREADS="6")
@@ -25,7 +26,7 @@ size = int(os.getenv("SIZE", 384))
 from pose import stride, step
 
 
-def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
+def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None, take=None):
     if sys.argv[2:] and name not in sys.argv[2:]:
         return
     az = 70
@@ -40,10 +41,10 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
     def vector(p):
         return ",".join(f"{x:.7f}" for x in p)
 
-    dims = f"{int(size * ratio)}x{size}" if dist < 40 else "128x848"
+    dims = f"{int(size * ratio)}x{size}" if dist < 25 else "400x1080" if heavy else "128x848"
     print("Taking", name, flush=True)
     t = time.monotonic()
-    if not tint and os.getenv("BLUE"):
+    if not tint and (os.getenv("BLUE") or heavy) and name != "neutral":
         tint = "0.16,0.4,0.85"
     render(
         [
@@ -51,6 +52,7 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
             f"pack={root}/{model}.pack",
             f"shape={model}",
             "level=0",
+            *(["take=" + take[0], f"time={take[1]}"] if take else []),
             "at=" + vector(at),
             "to=" + vector(to),
             "size=" + dims,
@@ -65,7 +67,21 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
     print(name, round(time.monotonic() - t, 1), "seconds", flush=True)
 
 
-if walker:
+if heavy:
+    view("front", 28, 18, 6.96, (0, 1.73, 0), 1.22)
+    view("side", 90, 7, 6.51, (0, 1.72, 0), 1.2)
+    view("back", 146, 21, 7.05, (0, 1.8, 0), 1.25)
+    view("overhead", 24, 53, 7.96, (0, 1.64, 0), 1.2, 51)
+    view("25m", 25, 31, 25, (0, 2, 0))
+    view("gun", 21, 4, 0.5, (1.38, 3.106, -2.236), 1.24, 23)
+    view("face", 14, 12, 0.5, (0, 2.885, -1.25), 1.24, 29)
+    view("foot", 44, 6, 0.5, (2.27, 0.19, -1.956), 1.36, 23)
+    view("joint", 4, 6, 0.5, (1.26, 1.78, -1.59), 1.28, 18)
+    view("plinth", 137, 34, 0.5, (0.375, 3.675, 1.02), 1.27, 42)
+    view("plate", 37, 35, 0.5, (1.861, 3.676, -0.16), 1.24, 38)
+    view("stride", 66, 8, 7.4, (0, 1.77, 0), 1.3, take=("walk", 1.75))
+    view("blast", 41, 13, 7.34, (0, 1.74, -0.32), 1.29, take=("shot", 0.2))
+elif walker:
     if "valve" in sys.argv:
         view("valve", 78, 27, 1.88, (0.4, 2.07, -0.03), 1.24)
     view("front", 19, 13, 4.78, (0, 1.24, -0.11), 1.22)
@@ -103,7 +119,9 @@ else:
         view("lunge", -49, 15, 3.45, (0, 1.12, -0.87), 1.4)
 
 if "neutral" in sys.argv:
-    if walker:
+    if heavy:
+        view("neutral", 28, 18, 6.96, (0, 1.73, 0), 1.22)
+    elif walker:
         view("neutral", 24, 19, 4.78, (0, 1.24, -0.11), 1.22)
     else:
         view("neutral", 24, 10, 3.05, (-0.11, 1.09, -0.1), 1.18)
@@ -114,6 +132,9 @@ for team, rgb in [
     ("yellow", "1,.85,.03"),
 ]:
     if team in sys.argv[2:]:
+        if heavy:
+            view(team, 24, 33, 7.16, (0, 1.65, 0), 1.22, 39, rgb)
+            continue
         if walker:
             view(team, 20, 31, 4.98, (0, 1.24, -0.11), 1.13, 41, rgb)
             continue
@@ -121,19 +142,19 @@ for team, rgb in [
 if "palm" in sys.argv[2:]:
     view("palm", -42, -14, 0.5, (0.62, 1.035, -0.348), 1.26, 21)
 
-if walker and "straighten" in sys.argv[2:]:
-    # In take mode shot supplies its own side and front cameras and
-    # places four copies in each quadrant, eight frames per angle.
-    render(
-        [
-            f"pack={root}/strider.pack",
-            "shape=strider",
-            "take=straighten",
-            "level=0",
-            "size=1280x640",
-            "look=faded",
-            "sun=32",
-            "name=halcyon-straighten",
-        ],
-    )
-    (engine / "target/reports/halcyon-straighten.png").replace(folder / "straighten.png")
+for label in ["stand", "walk", "shot"] if heavy else ["straighten"] if walker else []:
+    if label in sys.argv[2:]:
+        render(
+            [
+                f"pack={root}/{model}.pack",
+                f"shape={model}",
+                "take=" + label,
+                "level=0",
+                "tint=0.16,0.4,0.85",
+                "size=2048x1024",
+                "look=faded",
+                "sun=32",
+                "name=halcyon-" + label,
+            ]
+        )
+        (engine / f"target/reports/halcyon-{label}.png").replace(folder / (label + ".png"))

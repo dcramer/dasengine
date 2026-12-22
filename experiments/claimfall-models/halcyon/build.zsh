@@ -8,7 +8,11 @@ A=experiments/claimfall-models/halcyon
 T=$PWD/target/halcyon
 model=duelist
 default_count=515000
-if [[ ${1:-} == strider ]]; then
+if [[ ${1:-} == bulwark ]]; then
+    model=bulwark
+    default_count=770000
+    shift
+elif [[ ${1:-} == strider ]]; then
     model=strider
     default_count=655000
     shift

@@ -86,6 +86,32 @@ def sample(src, n, m):
         uv *= (2, 2)
     if src.name.startswith(("valve", "carapace")):
         uv *= (1, 2)
+    if (
+        src.name.startswith(
+            (
+                "basin",
+                "citadel",
+                "pedestal",
+                "cornice",
+                "mantlet",
+                "pauldron",
+                "shank",
+                "prow",
+                "barrel",
+                "breech",
+                "apron",
+                "greave",
+                "window",
+                "drum",
+                "muzzle",
+                "arm",
+                "hatch",
+            )
+        )
+        and src["bone"].split(".")[0] in ("gun", "slide", "turret", "hull", "shin")
+        and "bulwark" in bpy.data.filepath
+    ):
+        uv *= (3, 3) if key != "side" else (1, 3)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -143,8 +169,8 @@ def convert(budget):
     check.loose(name, low, [], budget, 0)
     finishes = {}
     for key in sorted(mats):
-        mat = finish(key, continuous=name == "strider" and key == "side")
-        if name == "strider" and key in ("pewter", "steel", "frame", "temper", "silver"):
+        mat = finish(key, continuous=name in ("strider", "bulwark") and key == "side")
+        if name in ("strider", "bulwark") and key in ("pewter", "steel", "frame", "temper", "silver"):
             art.up_close(mat, "worn")
         finishes[key] = mat
     for obj in low:
@@ -165,6 +191,10 @@ def convert(budget):
         from pose import after_blink
 
         after_blink(rig)
+    if name == "bulwark":
+        from march import actions
+
+        actions(rig)
     art._select([model, rig], model)
     print("Writing", art._count([model]), "triangles", len(art.BONES), "bones", round(time.monotonic() - start, 2))
     bpy.ops.export_scene.gltf(
@@ -175,6 +205,7 @@ def convert(budget):
         export_yup=True,
         export_image_format="AUTO",
         export_extras=True,
+        export_animation_mode="NLA_TRACKS" if name == "bulwark" else "ACTIONS",
     )
     print("Exported", round(time.monotonic() - start, 2))
 
