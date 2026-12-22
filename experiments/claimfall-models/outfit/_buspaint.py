@@ -53,6 +53,18 @@ def coat(parts):
         cut(obj,scale)
         unwrap_stock(obj,scale)
         mesh=obj.data
+        if obj["skin"]=="counter":
+            ids=read(mesh.loops,"vertex_index",1,np.int32).ravel()
+            p=read(mesh.vertices,"co",3)[ids]
+            mask=[m.name.split(".")[0]=="ledger" for m in mesh.materials]
+            ix=np.asarray(mask)[read(mesh.polygons,"material_index",1,np.int32).ravel()]
+            ix=np.repeat(ix,read(mesh.polygons,"loop_total",1,np.int32).ravel())
+            layer=mesh.uv_layers.active.data
+            uv=read(layer,"uv",2)
+            a=np.deg2rad(8)
+            local=(p[ix][:,(0,2)]+(.527,-.672))@np.array([[np.cos(a),np.sin(a)],[-np.sin(a),np.cos(a)]])
+            uv[ix]=local/(.608,.443)+.5
+            layer.foreach_set("uv",uv.ravel())
         if obj["skin"]=="windshield":
             ids=read(mesh.loops,"vertex_index",1,np.int32).ravel()
             p=read(mesh.vertices,"co",3)[ids]
@@ -78,7 +90,7 @@ def coat(parts):
                     out=glow(mat)
                 elif key in ("ochre","smoke"):
                     out=stockwear(mat,key)
-                elif key in ("rolled","cast","machined","livery","walkway","harness","journal","porcelain","undercoat","soot","strap","graphite","oil","tempered"):
+                elif key in ("rolled","cast","machined","livery","walkway","harness","journal","porcelain","undercoat","soot","ledger","strap","graphite","oil","tempered"):
                     out=paint(mat,key)
                 elif key=="warning":
                     out=pigment(mat,key)
@@ -121,6 +133,16 @@ def paint(mat,key):
             color+=scuff[:,:,None]*[.028,.022,.014]
             rough-=.17*scuff
         metal[:]=rib>.26
+    elif key=="ledger":
+        # Dust at the clips, graphite smears, a partial ring left by a mug.
+        radius=np.hypot((u-.803)*.608,(v-.684)*.443)
+        ring=np.maximum(0,1-abs(radius-.052-.00041*b)/.0023)*(.36+c)*np.clip((u-.68)*7,0,1)
+        rim=np.minimum(np.minimum(u,1-u),np.minimum(v,1-v))
+        soil=np.exp(-23*rim)*(.06+.31*b)+.48*ring
+        for y in (.568,.68,.783):
+            soil+=.215*np.exp(-((u-.364)/.109)**2-((v-y+.02*u)/.018)**2)*c
+        color*=1-soil[:,:,None]*[.58,.83,.94]
+        depth+=.024*grain
     elif key=="harness":
         twill=np.sin(2*np.pi*(v*113+u*21))**4*np.sin(2*np.pi*(u*103-v*9))**4
         depth+=.65*twill

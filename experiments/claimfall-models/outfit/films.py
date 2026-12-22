@@ -49,11 +49,32 @@ def play(model,clips,dist,at):
         for i in range(count+1):
             pair=[]
             for a,el in ((170,7),(139,76)):
+                angle,height,distance=a,el,dist
+                lights=""
                 file=directory/f"{name}-{i}-{a}.png"
                 pair.append(file)
                 aim=at if name!="heal" else (0,.13,-1.55)
-                paths.append(camera(file,shape,name,duration*i/count,a,el,dist,aim,
-                                    -12 if name in ("heal","cruise","hover") else 0))
+                if model=="muster-hall":
+                    lights=HALL_LIGHTS if name in ("pass","press") else ""
+                    if name in ("open","close") and el<10:
+                        # The rear wall is opaque. Watch the doors from inside.
+                        aim=(0,3.232,-5.61)
+                        angle,height,distance=179,3,5.628
+                        lights=HALL_LIGHTS
+                    if name=="pass":
+                        aim=(2.35,1.934,1.49)
+                        distance=.889 if el<10 else 1.852
+                        angle=143 if el<10 else angle
+                    if name=="press":
+                        # The ram occupies the zenith. Look down past its front lip.
+                        aim=(-4.55,3.214,5.723) if el<10 else (-4.55,2.978,5.144)
+                        distance=1.973 if el<10 else 2.226
+                        angle=166 if el<10 else 5
+                        height=el if el<10 else 65
+                    if name in ("launch","dock"):
+                        aim=(0,6.674,0)
+                paths.append(camera(file,shape,name,duration*i/count,angle,height,distance,aim,
+                                    -12 if name in ("heal","cruise","hover") else 0,also=lights))
             strip.append(pair)
         series.append((name,duration,strip))
     render(paths,[ROOT/(model+".pack")],368,300)
@@ -98,7 +119,61 @@ def bus():
         gif(out/(label+".gif"),frames,duration*len(frames)/n)
 
 
+HALL_LIGHTS=" ".join(f"lamp {x},5.41,{z} 1,.825,.636 21 6.9" for x in (-2.683,2.683) for z in (-4.63,-1.683,1.579,4.919))
+HALL_LIGHTS+=" lamp 0,3.23,4.581 1,.64,.34 10 4.9"
+
+
+def tour():
+    from _route import step
+    folder=ROOT/"muster-hall"
+    output=folder/"frames"
+    output.mkdir(exist_ok=True)
+    lines=[]
+    names=[]
+    for label,clip,secs,a,el,d,target in [
+         ("gate","open",2.5,8,5,17,(0,3.311,-4.127)),
+         ("ignition","launch",4,21,-62,6.45,(8.563,2.74,.324)),
+         ("lift","launch",4,39,-37,32.7,(0,6.584,0)),
+         ("landing","dock",4,-41,15,32.6,(0,6.172,0)),
+         ("mill","press",2.8,7,6,3.01,(-4.55,3.278,5.715)),
+         ("turnstile","pass",1.6,26,18,2.491,(2.35,1.777,1.491)),
+         ("walk","open",11,0,0,0,None)]:
+        paths=[]
+        n=round(secs*10)
+        for i in range(n+1):
+            file=output/f"{label}{i:03d}.png"
+            paths.append(file)
+            if target is None:
+                eye,focus=step(i/n)
+                lines.append(f"{file} {vec(eye)} {vec(focus)} 0 1.19 .3,.55,-.72 {COLORS['blue']} muster-hall open 2.5 0,0,0 0 {HALL_LIGHTS}")
+            else:
+                lines.append(camera(file,"muster-hall",clip,secs*i/n,a,el,d,target,-20 if el<0 else 0,also=HALL_LIGHTS if el>=0 else ""))
+        names.append((paths,label,secs))
+    render(lines,[ROOT/"muster-hall.pack"],738,462)
+    for paths,label,secs in names:
+        frames=[Image.open(p).convert("RGB") for p in paths]
+        if label=="gate":
+            frames+=frames[-2:0:-1]
+        gif(folder/(label+".gif"),frames,.1*len(frames))
+
+
+def yard():
+    # World positions, not a composite. The accepted Roughneck is 1.9 m.
+    folder=ROOT/"muster-hall"
+    actors="roughneck - 0 -1.7,0,-10.1 0 breaker stand 0 1.03,0,-10.66 0 "
+    actors+="medlift hover 0 18.42,3.39,-4.2 18 anvil - 0 -10.153,0,-12.352 -34 "
+    actors+="anvil-planted - 0 -19.721,0,-3.95 -24"
+    render([camera(folder/"yard.png","muster-hall","open",2.5,2,17,32,(0,4.28,-4.31),also=actors+" "+HALL_LIGHTS)],
+           [ROOT/(p+".pack") for p in ("muster-hall","roughneck","breaker","anvil","medlift")],2360,998)
+
+
 if __name__=="__main__":
+    if "yard" in sys.argv:
+        yard()
+    if "tour" in sys.argv:
+        tour()
+    if "hall" in sys.argv:
+        play("muster-hall",dict(open=2.5,close=2.5,launch=4,dock=4,press=2.8,**{"pass":1.6}),32,(0,5.681,0))
     if "fleet" in sys.argv:
         play("breaker",dict(stand=3,walk=1.6,shot=1.5,run=16/30),3.53,(0,1.1,0))
         play("anvil",dict(deploy=4,recoil=14/30,stow=4),14,(0,2.53,-1.04))

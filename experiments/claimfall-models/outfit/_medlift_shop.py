@@ -23,7 +23,7 @@ def save(name,parts,*unused,master=MASTER,rest=REST,animate=actions,proxy=False)
                 obj.vertex_groups.new(name=tag).add(indices,1.,"REPLACE")
         else:
             obj.vertex_groups.new(name=obj["bone"]).add(range(len(obj.data.vertices)),1.,"REPLACE")
-    limit=int(os.getenv("TARGET","945000"))
+    limit=int(os.getenv("TARGET","915000" if name=="muster-hall" else "945000"))
     if proxy or os.getenv("DRAFT"):
         derive(limit,False,master,proxy,name)
         return

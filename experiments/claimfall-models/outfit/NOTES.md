@@ -310,7 +310,7 @@ See `target/outfit/medlift/portrait.png`, `inside.png`, `inspection.png`, `motio
 
 Two passes on the same Ryzen AI MAX+ 395, GPU shots on cores 8–15. First, replaced cloud modulation with quiet off-white sprayed skins over bare edges and reduced alloy variation. The livery, lamp bodies and seals stay separate. The floor gets boot-shaped tread wear, the intake bearing has an oil map centred on the bolt circle and the rear exhaust collars are blackened. Added four belly lamps. In the first pictures the yellow sill got lost, the return paint was hard to see below the wings and the cab looked empty. Second, extended the colour, lowered the sill and added straps on the pilot chair. The dark underside still swallows some blue against the sky. Under-wing paint went from 4% to 10.8% of a bottom projection. Team area from above is 18.7%. See `medlift/below.png`, `belly.png`, `glass.png`, `aisle.png` and `family.png` under target/outfit.
 
-The two pairs of thin panes use a cutout with edge marks, wiper arcs and reflected bands. At 0.5 m the bands look too hard and can pick up tint. The glTF importer reports “the material windscreen can be seen through a little. It gets holes instead, where it is less than half there. For glass, set Item::clear in the game”. Body::clear affects the whole mesh. The pack needs per-material transmission with a clear reflection to show real glass and opaque cabin fittings together. The extra byte in the packed vertex also selects just one of holes, keeps and the close pattern. The exporter requests both keeps and the close overlay on fixed panels, but import gives keeps priority. On the livery the close pattern survives. The older overlay claims above describe authoring intent.
+The revised pack has 23 finishes. Import reports 669 pixels/m on the windshield, 797 on the bearing, and 1,066–1,785 on the other surfaces. The new master is 15,114,831 bytes. The two pairs of thin panes use a cutout with edge marks, wiper arcs and reflected bands. At 0.5 m the bands look too hard and can pick up tint. The glTF importer reports “the material windscreen can be seen through a little. It gets holes instead, where it is less than half there. For glass, set Item::clear in the game”. Body::clear affects the whole mesh. The pack needs per-material transmission with a clear reflection to show real glass and opaque cabin fittings together. The extra byte in the packed vertex also selects just one of holes, keeps and the close pattern. The exporter requests both keeps and the close overlay on fixed panels, but import gives keeps priority. On the livery the close pattern survives. The older overlay claims above describe authoring intent.
 
 987,628 control triangles, 15,408,320 evaluated, 977,797 GLB, 974,766 / 389,910 / 256,610 packed. 21,668,955 bytes. 0 loose of 3,475 pieces. No new hits on the eight seated suits or the gear sweep. The Medlift pictures and films have been replaced.
 
@@ -329,3 +329,74 @@ The standalone review program uses the repository's own asset reader, pose evalu
 - Roughneck and rifle have rigid edges and no embedded takes.
 - Breaker stand, walk, run and shot each peak at 1.000000. Both Anvil forms including deploy, stow and recoil also give 1.000000.
 - Medlift hover 1.000002, cruise 1.000003, flight, land, open, close, lift, lower and board 1.000000. Heal peaks at 30.262644 on the light shaft between base and projector, intentionally extending from 0.19205 to 5.81205 m. Its solid parts remain at 1.000000. Full report in `target/outfit/edges.log`.
+
+## Muster Hall 17
+
+The front is the negative Z face. The two rising blocks carry a roof fan apiece, a working shutter under each lift engine and a pair of pinned legs. A bridge folds over the closed main door. One camera can go all the way up the bridge, through the issue room and around the end of the screen to the reactor. No cut or change of scene. The gate slides sideways into pockets. A second way in climbs six steps on the positive X side under the engine fairing. The shift sign belongs to this quarry, as do the drawer numbers, the sign-out ledger, the tethered pencil and the air bottles. Two drying suits hang between shut locker doors. A rifle from the Roughneck tooling lies across the counter in yellow rests.
+
+### What changed in the pictures
+
+Engine level zero throughout. I compared the three supplied views with the street, roof and close views. My main cues were the forward pair of overhangs, the raised vents at the back and the pads showing beyond the body.
+
+1. At 164,140 triangles the massing and band lights read. The vent caps looked solid, the side door was low and the counter was empty. Cut louvres, raised the door and built up the issue room.
+2. At 307,728, the row of lockers, sign and bypass gave the building a scale. The sliding leaves ran into their pockets, the tower came into the press bay and roof colour showed through the ceiling. Changed the door returns, narrowed the bridge and reshaped the underside of the blocks.
+3. At 759,088, the fin pair read from above but 17 was inverted, the benches and weapon rest lacked support and the core could be seen from the side. The old screen missed 1 of 57 front rays and 40 of 57 side rays. Turned the plate, added feet, lengthened the screen and shifted the bench out of the walking line.
+4. At 874,774, all four pads and the folded bridge held together in profile. The ignition ring came away from its nozzle, four rings lacked backing and the new screen hid the works from the camera. Replaced the moving light with fixed luminous sectors behind a rotary shutter, seated the bosses and brought the camera into the room.
+5. At 971,194, the vents read well in the distance and the office was lit through the gate. The breast blank was a featureless lump, the die stopped too high and the upper service lids were nearly buried in the paint. The swept contact test also caught the end of a foot against a stair rail and a press rod through the ceiling during preflight. Reduced front travel to 33 degrees, retained 54 at the rear, and matched the rod and sleeve to a 691 mm stroke.
+
+6. The press now closes on the turned collar of a two-piece chest over a mandrel. The recessed service doors, paint returns, drain slots and light on the rear of each fin break up the two roofs. Above, this comes closest to the stance of 01. The front has to be more open to admit a squad. From the rear the grille bays look too alike.
+
+### Assets and build
+
+Ryzen AI MAX+ 395 on cores 8–15, Blender 5.2.6 with eight threads, GPU for the level-zero engine shots. The compressed master at `~/.local/share/claimfall-models/muster-hall/muster-hall.blend` is 15,629,857 bytes. 1,016,044 control triangles, 15,820,944 evaluated at render settings with live subdivision and shallow displacement. The detail count includes subdivision of flat stock. The builder keeps viewport subdivision off, packs the source texts, reloads the saved controls, reduces those, then generates the maps. The displaced finish is procedural in the master. The field version uses fresh normal and material maps without a bake of the displaced mesh.
+
+- Final 53 s Blender export, 20.2 s import. 915,000 target before cuts for texture repetition, 974,846 GLB triangles, 971,536 and 388,614 packed. 21,213,473 bytes for both shapes in `target/outfit/muster-hall.pack`. I kept the individual shutters, studs, fittings, rifle, lettering and work spaces at this size. No change to the engine or its limits.
+- 23 finishes. 21 sets of 1024 colour, roughness/metal and normal with two 4-pixel lamp normals. The counter book has its own projection, ring and clip dirt. The importer reports 1,045–1,192 pixels/m on shared materials and 1,923 on the book. The art checker estimates a single non-repeating unwrap per group before export, as low as 20 pixels/m. These materials use metre-based repeats after that check. The same overlay limitation as the Medlift applies. Only the livery takes side colour. The letters, bolts, seams and hazard bands are separate surfaces.
+- The visible shape measures 21.999 × 17.995 × 12 m at rest including the deployed apron. Two rooms share a deck 1.10 m above grade. 4.74 m floor to slab, with lamps and pipework below it. The main opening is 7.2 m across and about 4.1 m clear. The stair door is 1.50 × 2.40 m. The rear screen leaves a walk-round gap of about 2.46 m on the stair side.
+- The `muster-hall-walk` shape in the pack has 780 triangles. Floors, steps, stairs, pockets, walls, cover, machinery, feet, bridge and door leaves share the same origin, 16 bones and six takes. The coarse envelope spans 20.85 × 17.44 × 11.32 m. It leaves out small projections, fills the turnstile bay, simplifies the feet and treats lockers and machinery as solid. The bypass stays open. This is a separate shape for game code to select. These art scripts do not implement movement, hit tests, lights, the alarm or damage rules in the game.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+D=$T/muster-hall
+mkdir -p "$D"
+export DAS_BLENDER="$PWD/$T/blender" DAS_ART_OUT="$PWD/$D"
+taskset -c 8-15 cargo das art check "$A/muster-hall.py"
+taskset -c 8-15 cargo das art check "$A/muster-hall-walk.py"
+taskset -c 8-15 cargo das art "$D.pack" most=1000000 pixels=6000 "$A/muster-hall.py" "$A/muster-hall-walk.py"
+taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 -P tools/art/blender/run.py -- "$A/hall_check.py"
+taskset -c 8-15 env WALK=1 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 -P tools/art/blender/run.py -- "$A/hall_check.py"
+taskset -c 8-15 sh "$A/review.sh"
+taskset -c 8-15 "$T/review/out/release/yard" edges "$D.pack"
+sg render -c "taskset -c 8-15 env SIZE=868 python3 $A/muster-hall_views.py"
+sg render -c "taskset -c 8-15 python3 $A/films.py yard hall tour"
+taskset -c 8-15 python3 "$A/hall_sheets.py"
+```
+
+The Blender wrapper runs `~/.local/bin/blender -t 8` with the supplied arguments. Use `hall_reduce.py 650000` in place of `hall_check.py` to export a lighter GLB from the existing master. The yard run needs the four other Outfit packs in target/outfit. The sheet script uses Pillow, DejaVu Sans Mono and the earlier Outfit silhouette images. The stills driver needs Roughneck beside the hall. The engine lights in the issue room and works are review scene lights placed at the model's fixtures. They must be placed by the game for the same look.
+
+### Looking at the set
+
+1. On the small black sheet the wide stance, front apron and double fins separate this from the two free-standing vehicles and the troops. The rear legs merge with the body at a high angle.
+2. In neutral grey there is a dark well between the two light caps. The caps, vent sides and ramp give the eye a rest. The seven tenths is a visual judgement. The air return on the back is too repetitive.
+3. Blue, red, teal and yellow are legible at 60 m. The two roof fairings and fin accents occupy 19.0% of a front high orthographic projection. Yellow is closest to the fixed safety paint.
+4. The yellow rifle cradle, rolled edges and recessed steel fasteners look like mining equipment even in isolation. On the broadest brushed pieces the grain starts to look crosshatched.
+5. Half a metre from the weapon on its rest, turnstile, register, suit, press, roof grille and outside hinge, the lamp fittings and steel read better than the soft parts. The two unoccupied shells are much simpler than a Roughneck. The repeated signatures and very clean locker doors betray the procedural work.
+6. The yard groups all five at true scale including both tank forms. The 1.9 m Roughneck is the scale figure. The bus is lighter than the hall and the two share lamp colour, castings, dark gaps and livery. The troops have much finer edge damage than the building.
+7. Beside the private images the raised backs, squat foreparts, two fins and illuminated brows are the strongest match. The side steps, numbered shift, civilian queue, open bypass, mine fittings and the cut through to the counter belong to this hall. The back and the undersides still look too new.
+
+### Checks on movement and access
+
+Eight roof bolts sat beyond the edges of the yellow mounting strips on the first assembly in round six. Reseated them and rebuilt. Final art check reports 0 loose of 3,802 pieces and 0% flat and empty. The walking shape has 0 loose of 65 and 16% flat and empty, deliberately plain.
+
+The door takes run for 2.5 seconds. Launch folds the ramp before the feet tuck, opens the two eight-sector shutters, rises 2.35 m and draws the pads in level. Dock reverses that in four seconds. The suit press cycles in 2.8 seconds. The turnstile advances a third of a turn in 1.6 seconds. These are separate clips. The sliding doors are shut for lift and landing. The light comes from behind mechanical shutters, with no stretching flame mesh.
+
+- In `target/outfit/muster-hall/edges.log`, every packed edge belongs to a single bone at every level of both shapes. Open, close, launch, dock, press and pass all peak at 1.000000. 2,914,608 edge visits on the finest visible level, 1,165,842 on the next and 2,340 on the walk shape.
+- Thirteen sampled positions per forward stroke in the saved control meshes. Remaining contacts are at the ramp threshold, the sliding rod inside the press head, shutter rings inside the nacelles and leg bearings in their housings and feet. The coarse shapes also overlap inside the gate pockets. Rear and overhead shots complement this test. These checks cannot rule out contact between samples.
+- Tested 131 positions from the apron round the screen, plus 56 on the side approach, at four heights with a 0.39 m radius up to 2.30 m. The first end position missed that allowance by 22 mm on the square reactor proxy. Moved the endpoint out 165 mm. Both paths now clear in both shapes. The side route approximates foot height on each tread. Of 57 rays per opening aimed at the core from eye level, the frame stops all 57 at both entrances in both models. These are path and sight samples. A game test with actual players, arbitrary firing angles and crowding remains to be done.
+
+### Pictures and playback
+
+About 40 minutes for the hall including the two full film runs. See `target/outfit/muster-hall/`. The standard level-zero shot is `standard.png`. The yard renderer supplies additional cameras, lights and multiple models in one exposure. See `yard.png`, `portrait.png`, `street.png`, `inside.png`, `inspection.png`, `neighbours.png`, `grey.png`, `colours.png`, `detail.png` and `proxy.png`. At 25 m the open mouth loses the counter unless the room lights are on.
+
+I inspected sampled frames in all seven final films and the rear and overhead pairs for each take. The 11-second walk at 1.70 m above the ramp and deck is `walk.gif`. It follows the free lane around the unused turnstile. `gate.gif` plays the opening and reverses it. `checks/close.gif` plays the closing clip itself. `ignition.gif` shows the shutter uncovering the lights, which are small in `lift.gif`. `landing.gif` shows the feet returning to the ground. `mill.gif` and `turnstile.gif` show the two indoor mechanisms. See `checks/` for all paired films, `sweep.jpg` for three samples of each. The gate's rear camera is inside the hall. The roof hides the leaves in the overhead view. For the press the high camera looks down at 65 degrees to see past the ram.
