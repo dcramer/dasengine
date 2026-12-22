@@ -1,0 +1,19 @@
+[workspace]
+
+[package]
+name = "review"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[[bin]]
+name = "review"
+path = "main.rs"
+
+[dependencies]
+das_asset = {path="../../../../crates/asset"}
+das_render = {path="../../../../crates/render"}
+das_math = {path="../../../../crates/math"}
+das_motion = {path="../../../../crates/motion"}
+flate2 = "1"
+wgpu = {version = "31", default-features=false, features=["wgsl"]}
