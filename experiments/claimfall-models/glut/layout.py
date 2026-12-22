@@ -10,6 +10,11 @@ def importance(part, ao):
     faces = read(mesh.loop_triangles, "vertices", 3, np.int32)
     n = read(mesh.loop_triangles, "normal", 3)
     open_air = ramp(ao[faces].mean(1), 0.31, 0.89)
+    if bpy.context.scene.get("creature") == "old-hunger":
+        key = part["skin"]
+        if key.startswith(("vault", "ridge", "arch", "edge", "toes")):
+            open_air *= ramp(n[:, 1], -0.79, 0.12)
+        return 0.085 + 0.915 * open_air
     if bpy.context.scene.get("creature") == "needler":
         key = part["skin"]
         if key.startswith(("hood", "gate", "tail", "rim")):

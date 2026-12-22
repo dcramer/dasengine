@@ -57,7 +57,7 @@ def hide(p, n, bone):
     bend = blood = cord = fold = scar = 0.0
     if bone.startswith("limb."):
         thigh, knee, ankle = rig.legs[bone[5:]] * 1000
-        forward = 1 if z.mean() < 0 else -1
+        forward = 1 if bone.startswith("limb.fore") else -1
         along = (z - ankle[2]) * forward
         bulk = X - abs(ankle[0])
         hollow = y - knee[1] + 0.31 * along
@@ -275,7 +275,7 @@ def leg(s, k, front):
         # Sliding rings around the cannon, opening at the inner ankle.
         base = 657 + i * 319
         c = z + f * (base - 552) * 0.44
-        horn(
+        armour = horn(
             "greave",
             [
                 (x - 228, base + 436, c - 251, 94, 174),
@@ -292,6 +292,8 @@ def leg(s, k, front):
             "cross",
             step=3.3,
         )
+        if i == (1 if front else 2):
+            colony(armour, s, shin, key, c)
     for i in range(3):
         p = h + 462 * i
         horn(
@@ -323,6 +325,68 @@ def leg(s, k, front):
         "horn",
         "blade",
     )
+
+
+def colony(armour, s, shin, key, z):
+    # The lice lodge in a notch on a specific ring, so the whole brood
+    # follows that plate even when the foot is completely off the ground.
+    points = read(armour.data.vertices, "co", 3) * 1000
+    points[:, 0] *= s
+    x, y, w = points.T
+    peak = np.argmax(x - 0.3 * abs(w - z))
+    h = y[peak]
+    for i, (dy, dz, r) in enumerate(
+        [(0, 0, 65), (122, 41, 38), (-89, 72, 42), (78, -115, 28), (-34, -174, 53), (-47, -95, 20)]
+    ):
+        if s < 0 and i in (2, 3):
+            continue
+        d = np.hypot(y - h - dy, w - w[peak] - dz)
+        a, b, c = points[np.argmax(x - 4 * d)]
+
+        def louse(name, line, mat):
+            horn(
+                name,
+                [(a + u * r, b + v * r, c + q * r, r * j, r * k) for u, v, q, j, k in line],
+                s,
+                shin,
+                "lice." + key,
+                mat,
+                "cross",
+                step=1.9,
+            )
+
+        louse(
+            "burrowing louse",
+            [
+                (-0.64, 0.1, 0, 0.47, 0.53),
+                (0.23, 0, 0, 0.98, 1.1),
+                (1.11, -0.43, 0.31, 0.83, 0.77),
+                (1.34, -1, 0.72, 0.53, 0.36),
+                (1.29, -1.63, 0.96, 0.01, 0.02),
+            ],
+            "heart",
+        )
+        for j in (-1, 1):
+            louse(
+                "louse hook",
+                [
+                    (0.92, -0.51, j * 0.41, 0.31, 0.29),
+                    (0.59, -0.84, j * 0.88, 0.25, 0.26),
+                    (0.18, -0.7, j * 1.22, 0.145, 0.17),
+                    (-0.38, -0.32, j * 1.38, 0.01, 0.01),
+                ],
+                "talon",
+            )
+        louse(
+            "louse casque",
+            [
+                (0.25, 0.49, 0, 0.48, 0.61),
+                (1.07, 0.21, 0.15, 0.6, 0.84),
+                (1.66, -0.26, 0.32, 0.43, 0.55),
+                (1.96, -0.85, 0.54, 0.02, 0.01),
+            ],
+            "thorn",
+        )
 
 
 def skull():
@@ -839,6 +903,7 @@ if __name__ == "__main__":
     for action in ("walk", "stand", "sweep"):
         for t in np.linspace(0, 1, 73):
             rig.pose(action, t, rig.skeleton())
+    bpy.context.scene["aged"] = True
     barrel()
     skull()
     carapace()

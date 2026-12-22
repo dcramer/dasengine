@@ -23,7 +23,9 @@ if [[ ${1:-} == sculpt ]]; then
 else
     recreate=false
 fi
-count=${1:-475000}
+default=475000
+if [[ $model == old-hunger ]]; then default=995000; fi
+count=${1:-$default}
 if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
     echo 'Give a triangle count from 40 to 1000000, e.g. build.zsh 475000' >&2
     exit 1

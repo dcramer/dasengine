@@ -6,3 +6,27 @@ Each pass includes the 30 m view and half-metre shots of the face, teeth, greave
 
 1. At 7.0 m high, the first proof had 7,762,286 source triangles and 314,385 exported. The upper blades obscured the small head, the brow buried the eye, and the shell ran almost level with the back. The walk and independent blades already worked. Clocked packed heel and toe points at 120 Hz. The fastest planted drift over one stance was 0.64 mm, with 415 mm of lift. The walk covers 2.78 m in 2.4 s.
 2. Widened and raised the short blades, cut back the brow, raised the vault and added a crushed door, street sign and battered pauldron. 14,504,942 source triangles, 430,563 exported. The eye and upper pair now read at player height. Beside the two small Glut the scale works. The four overhead fields cover 17.35% but the shell breaks through and they look inflated. The foot and blade close-ups have too little grain or history for this size. The pauldron disappears behind the knee, and the car door looks newly washed.
+
+3. Four pleated fields now cover 18% from above. Growth layers, split ivory, dried mud, lice and damaged wrecks went into the 22,611,872 triangle study. At 619,246 triangles, the blade and greave close-ups show angular facets where small high ridges collapsed. The cutting edge twists sharply as each hook turns back. The sign looks like a badge with its post buried. The four-view Blender study on a reduced copy confirmed the hook twist. The GLB and packed motion checks passed.
+
+## Rebuild
+
+From the root of the worktree with the toolchain described in [the nipper notes](NOTES.md). The camera and movement scripts use the render group on this workstation. The colour and scale checks use previously built nipper and needler packs and GLBs in the same directory.
+
+```sh
+A=experiments/claimfall-models/glut
+export GLUT_MODEL=old-hunger
+taskset -c 16-23 zsh "$A/build.zsh" old-hunger sculpt 995000
+taskset -c 16-23 python3 -B "$A/views.py" 5
+taskset -c 16-23 blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/check_glut.py" -- 5
+taskset -c 16-23 zsh "$A/sides.zsh" 5
+taskset -c 16-23 zsh "$A/motion.zsh"
+```
+
+Leave out `sculpt` to bake directly from `~/.local/share/claimfall-models/old-hunger/old-hunger.blend`. Change the last number for a different reduction. The rest master stores the coloured and displaced geometry in metres, its joint tree, named assignments and the length coordinates of the blades. The weight functions, animation curves and bind transforms live in `hunger_rig.py`. The smaller study grades use `HUNGER_SCALE` below one and write to `target/glut/old-hunger/study.blend`, leaving the master untouched.
+
+## Foot contact
+
+`views.py` calls `cargo das shot` with `take=stand`, `take=walk` and `take=sweep` for eight poses each, plus a single timed strike. The importer extracts travel from the walk. For the moving pictures, `sides.rs` loads the level-zero mesh and plays the packed takes with the same engine renderer. It restores travel at the imported pace against stationary ground marks a metre apart. The camera stays fixed. Each loop of the walk film resets the animal to its starting position.
+
+The torso rocks over a four-beat gait. The feet follow fixed world contacts for two thirds of a stride and match floor speed at both ends of swing. Each knee is solved between the moving hip and the prescribed ankle, with front and rear knees bending opposite ways. The GLB check verifies full foot weights below 75 mm. The engine check transforms heel and toe points at ground level at 120 Hz, measures their displacement over each uninterrupted stance and checks their height relative to the floor.

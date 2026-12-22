@@ -226,6 +226,14 @@ def transfer(low, high, ao, pixels):
         dust = ramp(noise(p, 0.009, 27) + 0.38 * fine, 0.76, 1.11)
         polish = ramp(high_n[:, 1], -0.4, 0.8) * ramp(shade, 0.58, 0.93)
         patina = 0.77 + 0.42 * fine + dust * (0.27 * polish - 0.16)
+        if high["skin"].startswith("salvage"):
+            # Old oxide under chipped paint, slanted scores bright on steel.
+            scab = ramp(noise(p, 0.044, 91) + 0.51 * dust + 0.26 * fine, 0.94, 1.25)
+            score = ramp(np.sin(140 * p[:, 1] - 69 * p[:, 2] + 1.7 * noise(p, 0.14, 61)), 0.912, 0.999) * dust
+            hit[:, 3:6] *= 1 - 0.61 * scab[:, None]
+            hit[:, 3:6] += np.column_stack((0.107 * scab, 0.032 * scab, 0.009 * scab)) + 0.12 * score[:, None]
+            hit[:, 6] += 0.21 * scab - 0.18 * score
+            hit[:, 7] += 0.58 * score
         pixels[pixel, :3] = hit[:, 3:6] * ((0.32 + 0.68 * shade) * patina)[:, None]
         hit[:, 6] += 0.08 * (fine - 0.5) + 0.12 * dust - 0.04 * polish
         pixels[pixel, 3] = 0.12 + 0.88 * shade
@@ -321,7 +329,16 @@ def export(budget):
     tree = sky_tree(low)
     occlusion = {o: openness(o.data, tree, 0.28 if creature == "old-hunger" else 0.076) for o in low}
     log("Occlusion")
-    for key in sorted({o["skin"] for o in low}):
+    groups = sorted({o["skin"] for o in low})
+    if creature == "old-hunger":
+        # 64..222 inclusive, with two slots for the glowing eyes.
+        slots = len(groups) + 1
+        log(slots, "importer slots")
+        if slots > 159:
+            raise RuntimeError(
+                f"{slots} slots needed for this bake. Combine covered areas in hunger_uv.py to stay at or below 159."
+            )
+    for key in groups:
         subset = [o for o in low if o["skin"] == key]
         layout(subset, occlusion)
         log(key, "layout", round(density(subset, occlusion) * width / 1024), "on exposed faces")
@@ -334,8 +351,6 @@ def export(budget):
                 lib.discard(sources.pop(high)[-1])
         log(key, "projected")
         mat = maps(key, pixels)
-        if creature == "old-hunger" and key not in ("eyes", "salvage") and not key.startswith("web"):
-            mat["close"] = "flesh" if key.startswith(("hide", "muzzle", "belly", "face")) else "shell"
         if not key.startswith("web"):
             art.keeps(mat)
         for o in subset:

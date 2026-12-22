@@ -1,0 +1,81 @@
+"""Deep relief on the plates and cutting faces of the oldest animals. Millimetres."""
+
+from numpy import sin, cos
+from carve import bell, ramp, mix, noise, np
+
+
+def age(part, kind, p, t, a, length, width, rgb, rough, relief):
+    u, v = sin(a), cos(a)
+    flake = noise(p, 39, 41)
+    stain = noise(p, 143, 53)
+    split = noise(p, 11, 50)
+    side = np.sign(p[:, 0].mean())
+    # Laminae slide under one another, in broad arcs across the blade.
+    arc = t + 0.15 * v + 0.026 * sin(3 * a + 5 * t) + 0.013 * side * u
+    path = arc * length + 27 * (stain - 0.5) + 8 * flake + 3 * split
+    chip = ramp(flake + 0.46 * split + 0.31 * stain, 1.01, 1.29)
+    if kind in ("horn", "talon"):
+        # The blood channel down the cutting face darkens along the inner
+        # margin. The opposite bevel is abraded back to pale ivory.
+        flute = a + 0.093 * sin(7 * t) + 0.31 * t + 0.022 * stain + 0.006 * flake
+        channel = bell((v - 0.41 - 0.08 * sin(9 * t) + 0.035 * stain) * 11)
+        edge = ramp(v + 0.047 * flake, 0.64, 0.84)
+        groove = (0.5 + 0.5 * cos(22 * flute + 1.2 * sin(3 * a))) ** 6
+        fibre = (0.5 + 0.5 * cos(91 * flute + sin(11 * a) + 0.43 * flake)) ** 5
+        layer = bell((sin(0.015 * path + 0.2 * sin(0.01 * path)) + 0.3) * 4.4)
+        worn = ramp(t, 0.34, 0.85) * ramp(v, -0.4, 0.64)
+        relief += 9 * groove + 3 * fibre - 13 * channel + 4 * layer - (7 + 21 * worn) * chip
+        rgb = mix(
+            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.37 * groove + 0.31 * fibre + 0.32 * layer + 0.63 * chip
+        )
+        rgb = mix(rgb, (0.92, 0.723, 0.436), 0.73 * edge + 0.25 * worn)
+        rough += 0.06 * layer - 0.107 * worn + 0.142 * chip
+        # Splintering under impact. Each crack starts at the thin edge,
+        # and divides into two as it runs back through the grain.
+        for pos, reach, slant in [
+            (0.392, 0.41, 0.084),
+            (0.598, 0.88, -0.079),
+            (0.627, 0.33, -0.047),
+            (0.812, 0.62, 0.11),
+        ]:
+            d = (
+                (t - pos - 0.039 * side + (1 - v) * slant) * length
+                + 61 * (stain - 0.5)
+                + 21 * (flake - 0.5)
+                + 7 * (split - 0.5)
+            )
+            mask = ramp(v, 1 - reach, 1.23 - reach)
+            seam = mask * (bell(d / 13) + 0.81 * bell((d - 103 * np.maximum(0.81 - v, 0)) / 6.2))
+            cut = mask * bell(d / 31) * ramp(v, 0.57, 0.91)
+            relief -= seam * 15 + cut * 37
+            rgb = mix(rgb, (0.039, 0.011, 0.007), 0.89 * seam + 0.34 * cut)
+    else:
+        ridge = (0.5 + 0.5 * sin(0.071 * path + 0.84 * sin(0.027 * path))) ** 6
+        crest = (0.5 + 0.5 * sin(0.019 * path)) ** 3
+        lift = ramp(stain + 0.36 * flake, 0.34, 0.88)
+        rib = (0.5 + 0.5 * cos(9 * a + 1.26 * sin(6 * t + 3 * a) + 0.09 * stain)) ** 6
+        # Impacts open the leading edge, leaving pale under-shell and a
+        # dark step behind it. Cracks run back along growth, in small fans.
+        damage = ramp(t, 0.41, 0.72) * lift
+        breakage = chip * damage
+        seam = bell(sin(6 * a + 0.72 * sin(7 * t) + 0.37 * stain + 0.126 * flake + 0.046 * split) * 14) * damage
+        relief *= 2.65
+        relief += 21 * rib + (6 * ridge + 11 * crest) * lift - 34 * breakage - 13 * seam
+        rgb = mix(rgb, (0.292, 0.114, 0.039), 0.19 * ridge * lift + 0.28 * rib + 0.45 * breakage)
+        rgb = mix(rgb, (0.012, 0.006, 0.009), 0.9 * seam + 0.22 * crest * lift)
+        rough += 0.052 * crest + 0.097 * breakage - 0.062 * ridge
+    # A thick irregular apron of drying clay breaks into plates across
+    # the foot. A few flakes remain high on the outside of the fetlock.
+    if p[:, 1].min() < 1550 and not part.name.startswith("tusk"):
+        y = p[:, 1]
+        band = y - 332 * (stain - 0.35) - 114 * flake - 36 * split
+        mud = ramp(band, 1094, 90)
+        cake = ramp(mud + 0.46 * flake + 0.34 * stain, 0.94, 1.21)
+        craze = bell((noise(p, [55, 87, 52], 12) - 0.52) * 26)
+        relief += cake * (12 + 9 * split - 14 * craze)
+        earth = mix(
+            (0.04, 0.023, 0.014), (0.28, 0.164, 0.089), 0.21 * stain + 0.55 * flake + 0.41 * split - 0.7 * craze
+        )
+        rgb = mix(rgb, earth, 0.67 * cake + 0.23 * mud)
+        rough += 0.29 * cake
+    return rgb, rough.clip(0.19, 0.84), relief * min(1, width / 282)

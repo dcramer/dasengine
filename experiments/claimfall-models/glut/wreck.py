@@ -37,10 +37,11 @@ def wreck(name, at, turn, bone, grade):
         x, y, z = p.T
         chip, age, pit = [noise(p, w, i + 1) for i, w in enumerate([0.027, 0.151, 0.0047])]
         edge = ramp(abs(read(data.vertices, "normal", 3)[:, 2]), 0.93, 0.32)
-        wear = ramp((0.55 * chip + 0.23 * pit + 0.35 * age) + 0.43 * edge, 0.676, 0.93)
+        wear = ramp((0.55 * chip + 0.23 * pit + 0.35 * age) + 0.43 * edge, 0.558, 0.81)
         if name == "door":
             z += 0.085 * (0.28 - x * x) - 0.164 * bell((x + 0.288 + 0.22 * y) / 0.111) * ramp(y, 0.54, -0.14)
             x += 0.16 * ramp(y, 0.3, 0.88)
+            y -= 0.123 * bell((x + 0.182) / 0.16) * ramp(y, 0.47, 0.76)
         elif name == "sign":
             z += 0.29 * ramp(y, -0.76, -0.22) + 0.49 * np.maximum(x + y - 0.39, 0)
         else:
@@ -122,5 +123,5 @@ def wreck(name, at, turn, bone, grade):
 
 def souvenirs(grade):
     wreck("door", (2.512, 4.218, 0.47), (-18, 83, -26), "trunk", grade)
-    wreck("sign", (-2.708, 5.123, -1.33), (-17, -115, 33), "shoulders", grade)
-    wreck("pauldron", (2.768, 2.086, -1.32), (-32, 112, -24), "thigh.fore.r", grade)
+    wreck("sign", (-2.782, 5.374, -1.33), (-17, -115, 33), "shoulders", grade)
+    wreck("pauldron", (2.89, 1.99, -1.32), (-32, 112, -24), "thigh.fore.r", grade)

@@ -454,6 +454,10 @@ def enamel(part, kind, p, t, a, length, width, impact=False, tread=False):
         - 0.52 * scratch
         - 0.45 * crack
     )[:, None]
+    if width > 126 and bpy.context.scene.get("aged") and kind in ("shell", "thorn", "horn", "talon"):
+        from weather import age
+
+        rgb, rough, relief = age(part, kind, p, t, a, length, width, rgb, rough, relief)
     paint(part, rgb, rough, metal, glow)
     return relief * amount * ramp(t, 0, 0.12) * ramp(t, 1, 0.77)
 
@@ -485,7 +489,7 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
     rim = bell((full - 0.32) / 0.17)
     trough = ramp(full, 0.26, 0.8)
     offset = 3.8 * rim - (5.9 + relief[at] * 0.81) * trough
-    if atlas.startswith("hood"):
+    if atlas.startswith(("hood", "dome")):
         # The web is draped over the buttresses of the palate. Each fan
         # tightens where it joins the seam, then falls away towards the rim.
         across = a * np.sign(centre)
@@ -513,8 +517,18 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
             pleat = bell((d + 1.42) * 1.1) * gather
             rib += 3.9 * pleat * sin(73 * chord + 8 * d + 3 * across) + 1.32 * reach * bell(trunk / 0.009)
         tissue = tissue + outward * (rib * full)[:, None]
+    dome = atlas.startswith("dome")
+    if dome:
+        # Broad and thick near the midline. The leading edge of each
+        # overlapping fold stands proud of a recess in the preceding one.
+        seam = chord + 0.044 * across**2 + 0.009 * sin(13 * across)
+        lap = sum(ramp(seam, h - 0.121, h) * ramp(seam, h + 0.027, h) for h in [0.26, 0.49, 0.68, 0.80])
+        tissue += outward * (full * (5.5 * rib + 39 * lap))[:, None]
+        offset = 22 * rim - (54 + 0.91 * relief[at]) * trough
     p[at] = tissue + outward * offset[:, None]
     stretch = -6.2 + 7.6 * ramp(full, 0.05, 0.76) + 0.68 * vessel + 0.82 * (grain - 0.5) - 0.78 * relief[at] * trough
+    if dome:
+        stretch = -42 + 62 * ramp(full, 0.07, 0.71) + 5 * vessel + 3 * grain - 0.89 * relief[at] * trough
     pos = tissue + outward * stretch[:, None]
     i = np.arange(len(at) - k)
     i = i[i % k < k - 1]
@@ -525,10 +539,14 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
         * (1 - 0.33 * vein)
         * ramp(full, 0.37, 0.98)
     )
-    if atlas.startswith("hood"):
+    if atlas.startswith(("hood", "dome")):
         value = 0.62 + 0.076 * grain + 0.021 * rib - 0.2 * shade + 0.1 * abs(across)
         value *= (1 - 0.62 * vein) * ramp(full, 0.38, 0.86)
-    paint(part, colour("membrane") * value[:, None], 0.128 + 0.065 * grain + 0.069 * vessel)
+    film = 0.128 + 0.065 * grain + 0.069 * vessel
+    if dome:
+        value *= 0.89 + 0.19 * lap - 0.25 * shade
+        film += 0.12 * shade + 0.062 * (1 - lap)
+    paint(part, colour("membrane") * value[:, None], film)
     part["skin"], part["bone"] = "web" + atlas, bone
 
 

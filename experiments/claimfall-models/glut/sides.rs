@@ -1,7 +1,7 @@
 //! Show four tints through the game's instance shader at the natural level of detail.
 use das_math::{Quat, Vec3};
 use das_motion::{Pose, Rig};
-use das_render::{Copied, Copies, Eye, Gpu, Item, Look, Pack, Renderer, Scene, wait};
+use das_render::{Body, Copied, Copies, Eye, Gpu, Item, Look, Pack, Renderer, Scene, wait};
 use std::{fs, io::Read as _, sync::Arc};
 
 fn main() -> Result<(), String> {
@@ -38,6 +38,68 @@ fn main() -> Result<(), String> {
         for action in ["stand", "walk", "sweep"] {
             let take = &moving.takes[moving.take(action).ok_or(format!("Missing {action} on {name}"))?];
             println!("{action} {} samples, {} s, {} m/s", take.moments, take.seconds(), take.pace);
+            if std::env::var_os("MOTION").is_some() {
+                // Same packed mesh, bone palette and sampled take as shot. Put
+                // travel back into the walk against fixed marks a metre apart.
+                let walk = action == "walk";
+                let yaw = if walk {
+                    4.38
+                } else if action == "sweep" {
+                    3.42
+                } else {
+                    3.75
+                };
+                let turn = Quat::around(Vec3::Y, yaw);
+                let frames = (take.seconds() * 20.).round() as usize;
+                renderer.resize(960, 644);
+                let target = Vec3::new(if walk { 1.05 } else { 0. }, 3.35, 1.);
+                let eye =
+                    target + Vec3::new(0., if walk { 0.48 } else { 2.69 }, if walk { 14.8 } else { 14.5 });
+                for frame in 0..frames {
+                    let t = frame as f32 / 20.;
+                    let pose = Pose::of_take(&rig, take, t);
+                    let mut scene = Scene::empty(Eye {
+                        turn: Quat::facing((target - eye).direction_or(-Vec3::Z), Vec3::Y),
+                        field_of_view: 0.80,
+                        at: eye.wide(),
+                    });
+                    scene.sky.sun = Vec3::new(-0.39, 0.52, 0.73).direction_or(Vec3::Y);
+                    scene.items.push(Item {
+                        id: 1,
+                        at: -eye - Vec3::Y * 0.1,
+                        size: Vec3::new(200., 0.2, 200.),
+                        color: Vec3::new(0.36, 0.35, 0.30),
+                        roughness: 0.95,
+                        ..Item::default()
+                    });
+                    if walk {
+                        for j in 0..23 {
+                            scene.items.push(Item {
+                                id: 20 + j,
+                                at: turn.turn(Vec3::new(0., 0., j as f32 - 11.)) - eye,
+                                turn,
+                                size: Vec3::new(19., 0.006, 0.035),
+                                color: Vec3::new(0.47, 0.44, 0.34),
+                                roughness: 0.95,
+                                ..Item::default()
+                            });
+                        }
+                    }
+                    scene.bones.extend(pose.bones(&rig).map(|(r, d)| das_render::bone(r, d)));
+                    scene.bodies.push(Body {
+                        id: 2,
+                        mesh: kind.levels[0].0,
+                        at: turn.turn(Vec3::Z * ((take.seconds() * 0.5 - t) * take.pace)) - eye,
+                        turn,
+                        bones: 0..scene.bones.len() as u32,
+                        tint: tints[2],
+                        ..Body::default()
+                    });
+                    let picture = renderer.draw_picture(&scene, 40)?;
+                    fs::write(format!("{folder}/{action}-{frame:03}.png"), picture.to_png())
+                        .map_err(|e| format!("{folder}: {e}. Create the picture directory."))?;
+                }
+            }
             for (leg, offset) in [("fore.r", 0.), ("hind.l", 0.25), ("fore.l", 0.5), ("hind.r", 0.75)] {
                 let bone = moving.bone(&format!("foot.{leg}")).ok_or(format!("Missing foot.{leg}"))?;
                 let ankle = moving.bones[bone].at;
