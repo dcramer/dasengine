@@ -27,7 +27,8 @@ def mount(obj, src, t, points):
     elif src.name.startswith(("plume", "barb", "rachis")):
 
         def weights(x, y, z):
-            a = ramp(z, 0.557, 0.855)
+            # Settle onto the pennon before the tiny bevels at the tip.
+            a = ramp(z, 0.557, 0.8)
             return {"plume": 1 - a, "pennon": a}
     elif src.name.startswith("finger"):
 
@@ -130,7 +131,7 @@ def sample(src, n, m):
             "runner",
             "flight",
             "nose",
-            "pinion",
+            "pinion", "underwing",
             "nacelle",
             "scabbard",
             "spar",
@@ -151,7 +152,7 @@ def sample(src, n, m):
         # The bimetallic return and the central blade share their vertices
         # with the folded plate. No projection, separate wires or z fighting.
         rim = src["rim"]
-        for name in ("onyx", rim):
+        for name in ("flute" if src.name.startswith(("pinion","underwing","nacelle")) else "onyx", rim):
             data.materials.append(bpy.data.materials[name])
         row, col = np.indices((m, n))
         x = abs(col + 0.5 - n / 2) / (n / 4)
@@ -164,6 +165,9 @@ def sample(src, n, m):
         if "bulwark" in bpy.data.filepath or "kite" in bpy.data.filepath:
             chips = ((row * 73 + col * 19) % 101 < 9) & (x > 0.591) & (x < 0.65)
             rolled |= chips
+        if src.name.startswith(("pinion", "underwing", "nacelle")):
+            shadow = (x > .82) | (row == m-1)
+            rolled = ((x > .696) & (x <= .82)) | (row == 0)
         ids = np.zeros(len(data.polygons), dtype="i")
         ids[: n * m] = np.where(shadow, 1, np.where(rolled | keel, 2, 0)).ravel()
         ids[n * m :] = 1
@@ -219,9 +223,22 @@ def convert(budget):
         ):
             art.up_close(mat, "worn")
         finishes[key] = mat
+        if key == "side" and name == "kite":
+            # A small emission factor, without a separate glow map, uses the team tint.
+            lit = mat.copy()
+            lit.name = "backlit side"
+            surface = next(n for n in lit.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            surface.inputs["Emission Color"].default_value = (0.34, 0.34, 0.34, 1)
+            surface.inputs["Emission Strength"].default_value = 1.0
+            finishes["underwing"] = lit
     for obj in low:
         for i, slot in enumerate(list(obj.data.materials)):
             key = obj["fabric"] if i == 0 else slot.name
+            # Give the broad dorsal surfaces the same pale gold as the walker rims.
+            if name == "kite" and key == "brass" and obj.name.startswith(("low nose","low spine","low runner","low spar","low fin")):
+                key = "frame"
+            if key == "side" and obj.name.startswith("low underwing"):
+                key = "underwing"
             obj.data.materials[i] = finishes[key]
     with bpy.context.temp_override(
         active_object=low[0], object=low[0], selected_editable_objects=low, selected_objects=low

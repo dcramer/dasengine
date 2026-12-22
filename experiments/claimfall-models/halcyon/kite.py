@@ -248,7 +248,8 @@ def wing(s):
         lip=39,
         res=(104, 82),
     )
-    field(surface, 0.007, 0.986, 1.16, "pinion", 2.37)
+    field(surface, 0.007, 0.986, 1.16, "pinion", 2.15)
+    field(surface, 0.021, 0.976, 1.012, "underwing", 1.54)
     sweep(
         "spar",
         b,

@@ -301,6 +301,9 @@ def field(o, start, end, span, name, k=1):
 
     surface = lattice("co") * 1000
     normal = lattice("normal")
+    if name == "underwing":
+        surface, normal = (np.roll(data, cols // 2, axis=1) for data in (surface, normal))
+    aero = name in ("pinion", "underwing", "nacelle")
     steel = name in ("carapace", "shield")
     shift = {"standard": -0.39, "pennant": -0.15, "carapace": -0.14, "shield": -0.08}.get(name, 0)
 
@@ -325,6 +328,11 @@ def field(o, start, end, span, name, k=1):
             # Exaggerated chevron return for the broad shoulders of a gun.
             upper = 0.43 + 0.31 * abs(x - 0.23) - 0.054 * x
             lo, hi = [(0.052, lower + 0.014), (lower, upper + 0.014), (upper, 0.943)][layer - 2]
+        if aero and layer >= 2:
+            # One rounded chevron, with a full overlap beneath the return.
+            lower = 0.115 + 0.084*x*x
+            upper = 0.48 + 0.176*sqrt(0.022 + (x-0.16)**2) - 0.052*x
+            lo, hi = [(0.052,lower+0.038),(lower,upper+0.041),(upper,0.954)][layer-2]
         t = lo + r * (hi - lo)
         # Align the sharp fold to a column in the mesh even after sampling.
         bend = shift + 0.278 * sin(2 * pi * t - 0.53)
@@ -366,6 +374,12 @@ def field(o, start, end, span, name, k=1):
                 seat = ramp(r, 1, 0.84)
             top = 12 + width * (5 + (ridge + 9 + lip + shoulder) * seat * roll)
             base = 10 + width * (2 + 4 * ramp(r, 0.31, 0))
+        if aero:
+            if layer == 1:
+                top = 6 + width*3
+            if layer >= 2:
+                top += 10 + 6 * ramp(abs(x),0.64,0.91)
+                base = 7
         d = base + (top - base) * face
         pts = read(surface) + unit(read(normal)) * (k * d)[..., None]
         obj = grid(name, o["bone"], material, pts, n, m)
@@ -376,7 +390,7 @@ def field(o, start, end, span, name, k=1):
 
     if not grey:
         plate("frame", 0, 76, 40)
-        plate("onyx", 1, 56, 32)
+        plate("flute" if aero else "onyx", 1, 56, 32)
     plate("silver" if steel else "stone", 2, 72, 18)
     mid = plate("side", 3, 96, 28)
     upper = plate("side", 4, 96, 30)
