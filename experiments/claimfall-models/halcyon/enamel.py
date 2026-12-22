@@ -30,7 +30,7 @@ def paint(key):
     ao=1
     if key in ('brass','mirror','frame','flute'):
         steel=1
-        rough=.103 if key=='mirror' else .269 if key=='frame' else .37
+        rough=.086 if key=='mirror' else .269 if key=='frame' else .37
         # Flutes sweep from a pair of split leaves into a single pointed drop.
         reach=.296+.036*sin(8*v+.4)-.054*cos(2*pi*v)
         edge=x-reach
@@ -62,8 +62,8 @@ def paint(key):
         z=u*(122 if key=='face' else 75)+.5*(np.floor(y)%2)+.39*wash
         t=np.hypot((z%1-.5)*1.94,(y%1-.3)*1.42)
         scale=ramp(t,.59,1.06)
-        color*= (1.03+.24*wash+.098*speck-.237*scale+.133*bell((t-.59)/.19)+.041*grain)[...,None]
-        h+=.49*bell(t/.79)-.38*scale+.093*grain
+        color*= (1.09+.27*wash+.10*speck-.315*scale+.133*bell((t-.59)/.19)+.041*grain)[...,None]
+        h+=.58*bell(t/.79)-.46*scale+.093*grain
         rough=.52+.118*wash+.067*grain
         if key=='face':
             mix(.62*bell((x-.16)/.091)*bell((v-.46)/.057),[.087,.075,.13])
@@ -74,9 +74,14 @@ def paint(key):
         for start in (.056,.182,.88):
             gold+=bell((band-start)/.008)+bell((band-start-.017)/.003)
         gold+=bell((band-.102-.05*jacquard)/.009)+bell((band-.156+.039*jacquard)/.003)
-        weave=sin(2*pi*(u*187+v*119))*sin(2*pi*v*173)
-        color*=(1.07+.26*wash+.21*weave+.14*grain)[...,None]
-        mix(gold,[.89,.723,.42])
+        # A broad broken twill with a separate, finer warp.
+        weave=sin(2*pi*(u*79+v*42))*sin(2*pi*v*93)
+        weave+=.6*sin(2*pi*(u*137-v*24))+.23*cos(2*pi*(v*231+u*9))
+        weave+=.44*sin(2*pi*(u*57+v*58))
+        dot=bell((x-.236)/.013)*ramp(sin(v*187),-.17,.43)
+        gold+=dot
+        color*=(1.18+.32*wash+.31*weave+.15*grain)[...,None]
+        mix(gold,[.94,.762,.44])
         h+=weave*.21+gold*.6+grain*.095
         rough=.82-.24*gold
     elif key in ('seal','suit'):
@@ -96,11 +101,17 @@ def paint(key):
         glow=color**1.8*(.94+.11*line+.15*wash)[...,None]
         rough=.09
     elif key=='crystal':
-        sparks=ramp(wash+speck*.33,.15,.53)*.51
+        # Eight planes turned against a milky inclusion.
+        angle=np.arctan2(v-.42,(u-.5)*2.3)
+        table=np.hypot(v-.42,(u-.5)*2.3)
+        facet=np.floor(angle*4/pi+.31)
+        crack=bell((x-.15-.075*sin(v*8+.29*wash)-.008*speck)/.006)
+        sparks=ramp(wash+speck*.33,.15,.53)*.51+crack*.4
+        color*=(.96+.24*cos(facet*2.75)+.33*bell((table-.245)/.044))[...,None]
         mix(sparks,[.83,.97,1])
         mix(ramp(x,.1,.64),[.08,.13,.17])
         rough=.058
-        h+=.21*speck
+        h+=.11*speck-.21*crack
     else:
         rough={'pearl':.31,'stone':.34,'side':.32,'nail':.49,'scar':.19}.get(key,.47)
         steel=int(key in ('pearl','scar'))

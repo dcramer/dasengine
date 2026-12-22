@@ -6,7 +6,6 @@ def brow(p,t,a):
     d=abs(x)
     def stroke(u,v,w,h):
         return bell((d-u)/w)*bell((y-v)/h)
-    slope=y-.27*d
     ridge=12*stroke(0,1980,12,78)+16*stroke(36,2032+.28*d,45,19)
     ridge-=21*stroke(43,2001+.31*d,26,15)
     ridge+=10*stroke(64,1973+.24*d,22,18)
@@ -34,8 +33,8 @@ def mask():
           (104,2035,-60,44,23),(101,2091,4,29,16),(88,2127,45,1,1)],X,axis=Y,lip=4,res=(32,24))
     jewel('ear',b,(122,2037,-60),(0,1,.55),X,16,46)
     for i in range(3):
-        line('sinew','neck','skin',[(35+i*13,1754,-100+i*17,2),(42+i*14,1833,-123+i*18,8),
-            (57+i*10,1890,-157+i*24,9),(64+i*9,1959,-114+i*19,3)],8,res=(14,18))
+        line('sinew','neck','skin',[(35+i*13,1754,-100+i*17,2),(35+i*13,1833,-109+i*16,4),
+            (54+i*10,1890,-137+i*20,8),(64+i*9,1959,-114+i*19,3)],8,res=(14,18))
         line('occipital plait',b,'nail',[(61+i*15,2095,-31,11),(69+i*15,2050,69,16-i),
              (65+i*16,1994,124,14),(50+i*17,1897,129,13),(25+i*11,1831,108,7)],9,
              front=X,res=(16,26))
@@ -58,7 +57,7 @@ def trophies(o):
         b='sash0' if i<3 else 'sash1'
         circlet('link',b,'frame',p,F,10,2.8,Y)
         d=p+[3,-22,-6]
-        jewel('victory',b,d,(.13,-1,0),F,12,21,'pearl' if i<4 else 'brass')
+        jewel('victory',b,d,(.13,-1,0),F,14,23,'pearl' if i<4 else 'brass')
 
 def fauld(s):
     b='hips'
@@ -80,7 +79,7 @@ def bridle(o):
         chase(o,'frame',[(t,k*(.89+.39*cos(8*t)),w) for t,w in [
             (.04,1),(.16,9),(.31,12),(.45,8),(.63,10),(.78,6),(.97,1)]],res=(14,54))
     chase(o,'stone',[(.07,0,2),(.23,0,20),(.48,0,14),(.75,0,7),(.92,0,1)],res=(20,46))
-    jewel('bud','chest',(207,1811,-256),(.05,1,.28),F,33,85)
+    jewel('bud','chest',(207,1811,-256),(.05,1,.28),F,38,87)
 
 def emitter(f,pos,d):
     normal=unit(np.cross(X,d))
@@ -120,7 +119,7 @@ def fingers(hand,wrist,suffix):
     along=unit(V([.09,-1,-1]))
     out=unit(np.cross(X,along))
     for i in range(3):
-        p=wrist+along*(156-abs(1-i)*9)+out*((i-1)*51)
+        p=wrist+along*(157-abs(1-i)*10)+out*((i-1)*51)
         b=bone('finger'+str(i)+suffix,hand,p)
         tip=bone('curl'+str(i)+suffix,b,p+along*65-X*15)
         palm_detail(hand,b,tip,p,along,out)
@@ -129,7 +128,7 @@ def fingers(hand,wrist,suffix):
             (76,-62,18),(58,-81,17),(36,-78,13),(30,-74,1)]]
         line('finger',b,'skin',path,22,front=out,res=(24,36))
         lens('unguis',tip,'nail',p+along*55-X*94,(13,22,5),along,-X,(18,12))
-        line('extensor',hand,'skin',[(*(wrist+X*29),1),(*(p-along*59+X*40),9),(*(p+X*23),2)],5,front=out,res=(12,16))
+
     p=wrist+along*69-out*53
     b=bone('thumb'+suffix,hand,p)
     line('thumb',b,'skin',[(*(p+along*t+X*x+out*y),r) for t,x,y,r in [
@@ -200,7 +199,7 @@ def palm_detail(hand,b,tip,p,along,out):
             line('flexure',b,'skin',coords,2,front=along,res=(8,13))
     for i in (-1,1):
         line('tendon',hand,'skin',[( *(p+along*t+x*X+out*i*y),r) for t,x,y,r in [
-            (-108,44,5,2),(-72,52,7,6),(-44,45,9,5),(-15,33,11,2)]],
+            (-108,18,2,1),(-72,33,4,7),(-44,31,8,7),(-15,28,9,2)]],
             3,front=out,res=(12,14))
     # A very short folded sheath at the quick.
     line('quick',tip,'nail',[(*(p+along*t+x*X+out*y),r) for t,x,y,r in [
@@ -225,12 +224,12 @@ def orbit():
 def panel_border(o):
     for k in (-1,1):
         path=[(t,k*a,w) for t,a,w in [
-            (.005,0,2),(.08,.69,4),(.22,1.18,9),(.42,1.31,11),(.6,1.23,12),
-            (.79,1.08,10),(.91,.86,7),(.987,0,2)]]
-        chase(o,'frame',path,offset=2,res=(16,52),name='raised setting')
+            (.012,.1,1),(.08,.73,4),(.22,1.22,7),(.42,1.37,8),(.6,1.34,8),
+            (.79,1.26,7),(.91,.99,6),(.985,.17,1)]]
+        chase(o,'frame',path,offset=3,res=(16,66),name='raised setting')
         chase(o,'frame',[(t,k*a,w) for t,a,w in [
-            (.19,1.15,1),(.33,1.11,4),(.46,.95,5),(.54,.76,4),
-            (.62,.64,3),(.72,.67,1)]],offset=2,res=(12,36),name='tine')
+            (.21,1.2,.6),(.32,1.18,3),(.46,.97,5),(.56,.74,4),
+            (.67,.65,2.5),(.79,.69,.3)]],offset=1,res=(12,40),name='tine')
 
 def greave_detail(c,ankle,hock,knee):
     # Behind the bent knee the calf plate stands off a dark pleated stocking.

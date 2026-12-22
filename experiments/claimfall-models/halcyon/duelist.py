@@ -28,7 +28,7 @@ def trunk():
         path=[(.38,.85,.4),(.411,.76,3.2),(.46,.712,2),(.48,.65,2.7),(.53,.58,3.7),(.55,.57,2.1),(.62,.41,1.3),(.68,.365,.4)]
         chase(glass,'flute',[(t,u,w*1.8) for t,u,w in path],res=(14,48))
         chase(glass,'scar',path,offset=4.6,res=(14,48))
-        jewel('pride',b,(0,1596,-267),Y,F,59,136,'side')
+        jewel('pride',b,(0,1596,-267),Y,F,62,136,'side')
         jewel('keystone',b,(0,1628,237),Y,-F,68,161)
         jewel('clasp','hips',(0,1114,-198),Y,F,41,103)
     sweep('mantle',b,'brass',[(0,1370,130,1,1),(0,1510,159,215,45),(0,1670,173,301,73),
@@ -66,9 +66,9 @@ def shoulder(s):
         front=X,bow=.18,lip=9,res=(44,48))
     if not grey: bridle(vault)
     dome=sweep('pauldron',b,'brass',[(337,1540,-12,2,2),(405,1592,0,161,91),
-        (420,1680,2,214,142),(382,1798,14,201,151),(356,1880,33,145,116),
+        (420,1680,2,219,150),(388,1798,14,213,160),(356,1880,33,163,131),
         (332,1925,76,4,4)],front=X,axis=Y,bow=.19,lip=17,res=(60,34))
-    field(dome,.11,.988,1.54,'standard')
+    field(dome,.10,.99,1.73,'standard')
     if not grey:
         sweep('eave',b,'brass',[(350,1544,17,3,2),(473,1577,12,190,41),
               (537,1613,4,205,44),(586,1657,6,116,32),(615,1727,50,2,1)],
@@ -82,7 +82,7 @@ def field(o,start,end,span,name):
         count=24 if grey else n*4
         t=np.linspace(0,1,17 if grey else m*4+1)[:,None]
         a=np.arange(-count//2,count//2)[None,:]*(2*pi/count)
-        w=np.maximum(.012,sin(pi*t))**.66
+        w=np.maximum(.012,sin(pi*t))**.54
         u=span*w*sin(a)*scale
         v=(start+end)/2+(t-.5)*(end-start)*scale
         # Bilinear interpolation of the host, raised along the local normal.
@@ -143,7 +143,7 @@ def leg(s):
     thigh=sweep('cuisse',b,'brass',[(210,748,knee[2]+31,3,3),(235,844,-128-s*75,133,108),
         (209,994,-81-s*35,166,133),(184,1098,-40,142,113),(242,1199,0,79,68),(293,1272,35,1,1)],
         axis=Y,front=(.8,0,-1),lip=14,res=(48,34))
-    field(thigh,.10,.88,1.13,'pennant')
+    field(thigh,.08,.945,1.29,'pennant')
     if not grey: footwear(c,e,foot,knee,hock,ankle,s)
     if not grey: greave_detail(c,ankle,hock,knee)
     line('calf',c,'suit',[(*hock,82),(*(knee*.54+hock*.46),109),(*knee,91)],90)

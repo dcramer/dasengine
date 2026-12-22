@@ -42,3 +42,11 @@ At 40 m the two blades still separate. In black one arm crowds the crest at the 
 1. The curled fingers look like hooks without flexion folds. Model the pads, creases, tendons and quick of each nail.
 2. The inlay reads as a white shell across a whole shoulder and the toe is plain. Lay gold ribs over the edge of the enamel, frame the instep and split the toe with two bands. Bring the central setting into the team colour as a fifth field.
 3. The eyelids float on the face and the neck sinews end in front of the guard. Cut a deeper brow line, model the orbit down into the cheek and tuck the neck into the gorget.
+
+### Round 3
+
+The long crescent at each shoulder reads in the distant view. The frontal black shape still merges one elbow with its guard, and one of the light blades is foreshortened. The large areas of suit and metal remain distinct in grey. Beside the close painting the mouthless folded cheek, long crest and projecting wrist housing are clearer. The new toes have a distinctive leaf and a pointed cup. The rear calf now carries the curve from knee to heel. The lunge has both feet down, but one arm hides the other in exact profile. The weighted export puts the four toes within 0.15 mm of ground. The check verifies the light geometry on both blade joints and no hardware attached to either. The 460 × 320 lunge took 104 s.
+
+1. The raised border on the shoulder cuts into the white. Turning it so far inward also took coverage down to 13.4% overhead. Sample the paths on the surface at every row, move them toward the perimeter, broaden the panels over the high point and enlarge the shoulder domes.
+2. A tendon sticks out beside the curled fingers. Seat the paired tendons deeper and remove the exposed end. Turn the lunge camera past the blade to check the far arm.
+3. The cloth weave disappears and the gems look like smooth blue drops. Weave a coarser twill into the warp and add internal planes, cloud and fissures to the crystal finish.

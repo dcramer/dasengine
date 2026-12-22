@@ -147,7 +147,11 @@ def trace(o,t,u,offset=0):
     return sample(t,u)+n*offset
 
 def chase(o,key,points,r=5,offset=0,res=(12,22),name='wire'):
-    pts=[(*trace(o,t,a,offset),w) for t,a,w in points]
+    # Resample in surface coordinates before going into space. Otherwise
+    # the chord can disappear inside the curved panel halfway along a wire.
+    count=max(len(points),res[1]+1)
+    fit=curve(points,np.linspace(0,1,count))
+    pts=[(*trace(o,t,a,offset),max(.14,w)) for t,a,w in fit]
     p=V(pts)[:,:3]
     guide=np.eye(3)[np.argmin(abs(unit(p[-1]-p[0])))]
     return line(name,o['bone'],key,pts,r,front=guide,res=res)
