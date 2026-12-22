@@ -22,6 +22,12 @@ def montage(files,cols,w,path):
     out.save(path,quality=94)
 
 
+def lighting(n):
+    if n=="bunkhouse":
+        return "lamp 1.54,3.411,-2.916 1,.765,.443 8 3.2 lamp -1.54,3.411,-2.916 1,.765,.443 8 3.2"
+    return ""
+
+
 def review():
     ix=names.index(name)
     d,h,z=scale[ix]
@@ -30,10 +36,10 @@ def review():
     a,b=poses[ix].split()
     lines=[]
     for j,(az,el) in enumerate(((31,24),(0,4),(88,10),(-139,23),(-32,54),(180,5))):
-        lines.append(camera(out/f"v{j}.png",name,a,b,az,el,d,(0,h,z)))
-    near=[[(0,1.763,-.85),(-1.08,.87,-1.047),(.54,1.636,-.66)],[(4.173,2.85,-9.86),(-1.26,2.36,-.944),(0,11.841,-5.892)],[],[]][ix]
+        lines.append(camera(out/f"v{j}.png",name,a,b,az,el,d,(0,h,z),also=lighting(name)))
+    near=[[(0,1.763,-.85),(-1.08,.87,-1.047),(.54,1.636,-.66)],[(4.173,2.85,-9.86),(-1.26,2.36,-.944),(0,11.841,-5.892)],[(1.398,2.122,-2.772),(3.717,2.821,-3.568),(.71,.89,-3.552)],[]][ix]
     for j,point in enumerate(near):
-        lines.append(camera(out/f"detail{j}.png",name,a,b,13,8,.54,point))
+        lines.append(camera(out/f"detail{j}.png",name,a,b,13,8,.54,point,also=lighting(name)))
     for teamname in list(COLORS)[:4]:
         lines.append(camera(out/f"{teamname}.png",name,a,b,38,53,60,(0,h,z),team=teamname))
     render(lines,[pack(name)],760,640)

@@ -9,10 +9,10 @@ out=ROOT/name/mode
 frames=out/"frames"
 frames.mkdir(exist_ok=True,parents=True)
 draft=mode!="films"
-size=207 if draft else 328
+size=196 if draft else 312
 jobs=[]
 for clip,n in clips[ix].items():
-    count=8 if draft else min(36,n)
+    count=8 if draft else min(26,n)
     speed={"walk":1.08,"run":6,"carry":1.08}.get(clip,0)
     rows=[]
     for i in range(count+1):
@@ -27,10 +27,10 @@ for clip,n in clips[ix].items():
             if clip in ("launch","dock"):
                 h+=1.58
             file=frames/f"{clip}-{i:02}-{j}.png"
-            row.append(camera(file,name,clip,time,az,el,d*1.063,(0,h,z),also=index))
+            row.append(camera(file,name,clip,time,az,el,d*1.063,(0,h,z),ground=-.026 if ix==2 else 0,also=index))
         rows.append(row)
     jobs.append((clip,n,rows))
-os.environ.update(SETTLE="3" if draft else "5")
+os.environ.update(SETTLE="3" if draft else "4")
 render([l for _,_,rows in jobs for row in rows for l in row],[pack(name)],size,size)
 strips=[]
 for clip,n,rows in jobs:
