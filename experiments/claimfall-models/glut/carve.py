@@ -129,14 +129,20 @@ def skin(part, kind, strokes=(), vessels=()):
     if kind == 'hide':
         rgb = mix(rgb,(.103,.008,.061),tone*(.31+.39*grain))
         rgb = mix(rgb,(.025,.009,.008),ramp(y,75,12)*.65)
+    # Dark follicles and secondary capillaries bunch under thinner skin.
+    cluster = ramp(noise(at,15,21)+.42*grain,.61,1.13)
+    pores = ramp(speck,.66,.87)*cluster
+    branch = noise(at+grain[:,None]*2,[6,24,11],8)
+    capillary = ramp(branch,.69,.85)*cluster
+    rgb = mix(rgb,(.017,.002,.007),.71*pores+.42*capillary)
     rgb = mix(rgb,(.28,.009,.021),ramp(vein,0,1.6)*.7)
-    wet = .24+.15*grain+.11*stain+.055*wrinkle
+    wet = .22+.21*grain+.14*stain+.13*wrinkle+.084*capillary
     if kind in ('lip','velvet','heart'):
         wet *= .63
     if kind in ('lip','velvet'):
-        rgb = mix(rgb,(.074,.004,.012),grooves*.39+grain*.33)
+        rgb = mix(rgb,(.041,.002,.007),grooves*.65+grain*.42)
         rgb = mix(rgb,(.51,.129,.095),ramp(speck,.51,.98)*.28)
-        wet += .078*grain
+        wet += .13*grain+.05*stain
     rgb = mix(rgb,(.005,.001,.003),ramp(nostril,.08,.48))
     paint(part,rgb,wet)
 
@@ -161,6 +167,13 @@ def enamel(part, kind, p, t, a, length, width):
     rough = .32+.15*scuff-.13*stripe+.07*grain
     metal, glow = 0,0
     base = colour(kind)
+    # Localised abrasion and older healed cuts interrupt the growth rather
+    # than continuing around the opposite side of the same plate.
+    scar = 0.
+    for k in (.38,.44,.53):
+        slash = t-k-.23*u+.02*big+.008*scuff
+        taper = bell((v-.57+3*(k-.43))/.39)*ramp(u,.05,.46)
+        scar += (bell(slash/.006)-.46*bell((slash-.009)/.004))*taper
     if kind in ('shell','fin','thorn','crown'):
         # Peripheral fluting with a recessed trough and old amber growth at each keel.
         # Eroded longitudinal buttresses wrap a recessed wine-coloured field.
@@ -180,6 +193,11 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix((.018,.004,.016),(.228,.074,.033),edge)
         rgb = mix(rgb,(.024,.003,.021),track*.89+(.82-stripe)*.81+.64*fault)
         rgb = mix(rgb,(.53,.254,.101),ramp(edge+.2*grain,.75,1.29))
+        rim = ramp(layer+.038*scuff,.805,.87)*bell((layer-.89)/.067)
+        pits = ramp(scuff+.29*grain+.24*flutes,.946,1.12)
+        relief += .53*(grain-.5)-1.42*pits-2.55*scar+.72*rim
+        rgb = mix(rgb,(.32,.12,.046),.46*rim+.64*abs(scar))
+        rgb = mix(rgb,(.009,.003,.009),.86*pits+.32*scar)
         rough = .27+.12*scuff-.084*rib+.05*grain+.09*track-.07*margin
         if kind in ('fin','crown'):
             field = abs(u)-.76+.1*sin(t*10+u*4)+.22*(stripe-.5)
@@ -189,7 +207,9 @@ def enamel(part, kind, p, t, a, length, width):
             rgb = mix(rgb,membrane,seam)
             relief -= seam*3.2
     elif kind in ('horn','fang','talon'):
-        sharp = ramp(v,.42,.95)
+        sharp = ramp(v,.46,.94)
+        splits = bell((sin(12*a+big*1.2+.42*scuff)+.17)*17)*ramp(t,.28,.54)*ramp(t,.86,.67)
+        relief -= splits*.82
         fibres = (.5+.5*sin(angle*11+3*big+t*4))**4
         relief += amount*(1.7*fibres+.37*growth**3-1.2*chip-.67*nick)
         root = ramp(t+.19*flutes+.11*big,.76,.19)
@@ -200,7 +220,9 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb,(.113,.049,.021),.55*line)
         rgb = mix(rgb,(.251,.092,.025),ramp(fibres+.34*flutes+.25*root,.84,1.26)*.52)
         rgb = mix(rgb,(.122,.045,.018),.55*nick+.66*crack)
-        rough -= .07*sharp
+        rgb = mix(rgb,(.081,.017,.006),.81*splits+.39*scar)
+        rgb = mix(rgb,(.96,.72,.39),ramp(v+.08*scuff,.88,.98)*.82)
+        rough -= .09*sharp
     elif kind in ('iris','socket'):
         relief *= 0
         rough = .115+grain*.04
@@ -252,6 +274,8 @@ def sweep(name, rows, kind='hide', side=1, bone='', group='', shape='', resoluti
         v = np.where(v>0,v*(.70+.30*bell(u*5.5)),v*.34)
     if shape in ('blade','fin'):
         u = u*(1-.62*v)
+        if kind in ('talon','horn'):
+            u *= .82+.18*cos(a*4+.33*sin(t*6))
         if shape == 'fin':
             u *= .81+.19*cos(a*5+sin(5*t))
     if shape == 'scale':

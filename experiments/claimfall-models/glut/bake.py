@@ -64,7 +64,13 @@ def weights(x,y,z):
         chain(legs*rear,['femur','tibia','heel','pastern','pad'],
               [ramp(y-.38*(z+.085*s-.175),.36,.247),ramp(y,.249,.179),
                ramp(y,.163,.103),ramp(y,.102,.059)])
-    return values
+    # Limit the blend explicitly before glTF so all atlas seams share the same weights.
+    chosen = np.stack(list(values.values()))
+    strongest = np.argpartition(chosen,-4,axis=0)[-4:]
+    kept = np.zeros_like(chosen)
+    np.put_along_axis(kept,strongest,np.take_along_axis(chosen,strongest,axis=0),axis=0)
+    kept[kept<=.004] = 0
+    return dict(zip(values,kept/kept.sum(0)))
 
 
 def tail(x,y,z):
@@ -79,7 +85,7 @@ def atlas(key,p):
                          ['lift','front','muzzle','rear'],'trunk')
     if key in ['collar','ridge','brow','rump','saddle','bite','chin','eyes','cheek']:
         return np.full(len(p),key)
-    if key.startswith(('sickle','blade','vanes')):
+    if key.startswith(('sickle','blade','vanes','feet','skirt','guards')):
         return np.full(len(p),key)
     for prefix in ['feet','guards','lever']:
         if key.startswith(prefix):
@@ -93,7 +99,10 @@ def simplify(high, budget):
     ids, compact = np.unique(kept.ravel(),return_inverse=True)
     positions = p[ids]
     faces = compact.reshape(-1,3)
-    keys = atlas(high['skin'],positions[faces].mean(1))
+    key = high['skin']
+    if high.name.startswith('barb'):
+        key = 'skirt'+('.l' if positions[:,0].mean()<0 else '.r')
+    keys = atlas(key,positions[faces].mean(1))
     data = bpy.data.meshes.new('retopo')
     data.from_pydata(positions,[],faces)
     data.update()
@@ -146,7 +155,14 @@ def transfer(low,high,ao,pixels):
         b = np.cross(normal,t)*sign[i]
         slope = unit(np.column_stack([dot(high_n,t),dot(high_n,b),dot(normal,high_n).clip(.25,1)]))
         shade = dot(ao[faces[i]],w)
-        pixels[pixel,:3] = hit[:,3:6]*(.35+.65*shade[:,None])
+        # At the scale of a millimetre: dust lodges in hollows, oil sits
+        # proud. Keep the pattern attached to the skin across UV cuts.
+        fine = noise(p,.0016,36)
+        dust = ramp(noise(p,.009,27)+.38*fine,.76,1.11)
+        polish = ramp(high_n[:,1],-.4,.8)*ramp(shade,.58,.93)
+        patina = .77+.42*fine+dust*(.27*polish-.16)
+        pixels[pixel,:3] = hit[:,3:6]*((.32+.68*shade)*patina)[:,None]
+        hit[:,6] += .08*(fine-.5)+.12*dust-.04*polish
         pixels[pixel,3] = .12+.88*shade
         pixels[pixel,4:6] = hit[:,6:8]
         pixels[pixel,6:9] = slope*.5+.5
@@ -204,6 +220,12 @@ def export(budget):
     allocation = fixed+(budget-fixed*len(source))*np.array(costs)/sum(costs)
     low = [o for part,count in zip(source,allocation) for o in simplify(part,int(count))]
     log(len(low),'receivers',art._count(low),'triangles')
+    import check
+    art.OUT = str(output)
+    check.loose('nipper',low,[],budget,0)
+    body = np.vstack([buffers(o)[0] for o in low if o['skin']!='tail'])
+    print('Without tail',np.ptp(body[:,2]),'m, ridge',max(buffers(o)[0][:,1].max()
+        for o in low if o['skin']=='ridge'),'m, heights',body[:,1].min(),body[:,1].max())
     tree = sky_tree(low)
     occlusion = {o:openness(o.data,tree,.076) for o in low}
     log('Occlusion')

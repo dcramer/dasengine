@@ -24,3 +24,7 @@ Omit `sculpt` to reduce and rebake directly from `~/.local/share/claimfall-model
 
    The first compressed master was 13,093,248 triangles. The first pack held 338,914 at level 0, 22 surface skins plus eye glow, 365–1,671 px/m. Projection and GLB export took 210.5 s. Import took 96.1 s for 44.8 MB. Seven level-0 CPU shots (776 × 600 to 1,064 × 720) took 301 s in series under shared load. The material encoder switches to metal at 0.5, so the first sculpt's 0.18–0.39 metallic range all became dielectric. The later shell uses colour and roughness for the purple sheen.
 
+2. Inspected the seven pictures with the render, frontal painting and side battle picture. The darker, more separated vanes and the new gumline work better. The abrupt scythe sockets, broad plain haunches and rubbery exposed ends of the jaw stand out next. Added layers running from the scythe spine around the base of its cutter, a raised carpal spur, haunch armour and a tarsal blade. Made each jaw tip more tapered and enclosed its outer margin in a cuticle. Added local cuts, dust held by hollows, contrast at the skin pores and material detail at millimetre scale.
+
+   Round 2 used 338,707 triangles and 27 base skins plus eye glow. The visible part of each blade reached 1,762 and 1,815 px/m. Brow and ridge remained below 1,200 on exposed faces. Gave the smaller side laminae separate space in round 3. Both middle inspections used SMALL=1 (67% width and height, same camera) to save CPU time. Under load the second seven still took 341 s.
+
