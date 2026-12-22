@@ -52,9 +52,9 @@ fn main() -> Result<(), String> {
                 let turn = Quat::around(Vec3::Y, yaw);
                 let frames = (take.seconds() * 20.).round() as usize;
                 renderer.resize(960, 644);
-                let target = Vec3::new(if walk { 1.05 } else { 0. }, 3.35, 1.);
+                let target = Vec3::new(if walk { 1.26 } else { 0. }, 3.19, 1.);
                 let eye =
-                    target + Vec3::new(0., if walk { 0.48 } else { 2.69 }, if walk { 14.8 } else { 14.5 });
+                    target + Vec3::new(0., if walk { 0.48 } else { 2.69 }, if walk { 14.8 } else { 15.3 });
                 for frame in 0..frames {
                     let t = frame as f32 / 20.;
                     let pose = Pose::of_take(&rig, take, t);

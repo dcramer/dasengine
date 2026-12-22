@@ -26,7 +26,7 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
         worn = ramp(t, 0.34, 0.85) * ramp(v, -0.4, 0.64)
         relief += 9 * groove + 3 * fibre - 13 * channel + 4 * layer - (3 + 11 * worn) * chip
         rgb = mix(
-            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.45 * groove + 0.45 * fibre + 0.32 * layer + 0.63 * chip
+            rgb, (0.098, 0.044, 0.017), 0.71 * channel + 0.16 * groove + 0.27 * fibre + 0.32 * layer + 0.63 * chip
         )
         rgb = mix(rgb, (0.92, 0.723, 0.436), 0.73 * edge + 0.25 * worn)
         rough += 0.06 * layer - 0.107 * worn + 0.142 * chip
@@ -49,6 +49,30 @@ def age(part, kind, p, t, a, length, width, rgb, rough, relief):
             cut = mask * bell(d / 31) * ramp(v, 0.57, 0.91)
             relief -= seam * 15 + cut * 37
             rgb = mix(rgb, (0.039, 0.011, 0.007), 0.89 * seam + 0.34 * cut)
+        if part.name.startswith("tusk"):
+            # Broken rakes from repeated blows. The outside of the low
+            # bend bears a broad wound with paired ivory lips. Short,
+            # dark splits open from its termini along the axis of growth.
+            x, y, z = p.T
+            impact = ramp(abs(x), 2910, 3540) * ramp(y, 2180, 1520)
+            reach = bell((y - 1202 + (z + 5050) * 0.29) / 269)
+            score = z + 5000 - (y - 1250) * (0.45 + 0.2 * side) + 47 * (stain - 0.5) + 14 * (flake - 0.5) + 4 * split
+            gash = np.zeros_like(t)
+            lip = np.zeros_like(t)
+            for q, d, depth in [(-201, 6, 0.58), (-53, 9, 0.67), (0, 16, 1), (37, 4, 0.4), (194, 6, 0.49)]:
+                line = score - q + 0.0013 * q * (y - 1160)
+                gash += depth * bell(line / d)
+                lip += depth * bell((line - 1.22 * d) / (0.58 * d))
+            mask = impact * reach * ramp(flake + 0.59 * stain, 0.25, 0.69)
+            relief += (8 * lip - 17 * gash) * mask
+            rgb = mix(rgb, (0.056, 0.023, 0.014), 0.96 * mask * gash)
+            rgb = mix(rgb, (0.93, 0.75, 0.48), 0.71 * mask * lip)
+            rough += (0.13 * gash - 0.12 * lip) * mask
+            # The amber base of the outer wall is protected by shell.
+            # Colour wears away at the sharpened lip and last third.
+            sheath = ramp(t + 0.091 * stain + 0.023 * flake, 0.61, 0.26) * ramp(v, 0.69, -0.36)
+            rgb = mix(rgb, (0.118, 0.036, 0.014), 0.89 * sheath)
+            rgb = mix(rgb, (0.71, 0.535, 0.336), 0.33 * ramp(t, 0.22, 0.56) * ramp(v, -0.57, 0.26))
     else:
         ridge = (0.5 + 0.5 * sin(0.071 * path + 0.84 * sin(0.027 * path))) ** 6
         crest = (0.5 + 0.5 * sin(0.019 * path)) ** 3

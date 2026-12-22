@@ -25,6 +25,8 @@ def horn(name, rows, side, bone, sheet, kind="shell", shape="fin", web=(), step=
     length = np.linalg.norm(np.diff(np.array(rows)[:, :3], axis=0), axis=1).sum()
     breadth = np.max(np.array(rows)[:, 3:5])
     res = (max(25, int(min(811, length / step) * grade)), max(28, int(min(459, 5 * breadth / step) * grade)))
+    if name == "tusk":
+        res = (int(1632 * grade), int(640 * grade))
     part = sweep(name, rows, kind, side, bone, sheet, shape, res, webs=web)
     if name == "tusk":
         layer = part.data.attributes.new("length", "FLOAT", "POINT")
@@ -78,6 +80,24 @@ def hide(p, n, bone):
             d = (line - h) / w
             fold += (bell(d) - 0.46 * bell(0.51 * d + 1.2)) * ramp(mottled + 0.32 * grain, 0.16, 0.68)
         fold *= 0.12 + 0.88 * bend
+        # Bunch the skin against the lower edges of the greaves. Small
+        # scale islands grow on the sides of the flexures, fading below.
+        crimp = line + 16 * grain + 4 * pore - 83 * sin(0.008 * bulk + 0.005 * along)
+        for pos, width in [
+            (611, 13),
+            (647, 7),
+            (827, 12),
+            (891, 17),
+            (941, 11),
+            (1093, 8),
+            (1117, 9),
+            (1480, 14),
+            (1629, 8),
+        ]:
+            fold += 0.29 * bell((crimp - pos) / width) * ramp(mottled + 0.48 * grain, 0.24, 0.75)
+        scale = noise(p + 7 * mottled[:, None], [54, 29, 55], 73)
+        cord += 0.23 * ramp(scale, 0.36, 0.67) * ramp(y, 1554, 952)
+        blood += 0.82 * bell((scale - 0.38) / 0.065) * ramp(y, 1884, 950)
         for scale, r in [(-0.45, 81), (0.06, 115), (0.43, 57)]:
             u = along - 0.12 * (y - 1100) - scale * 880 + warp - 510 * bell((y - 2237) / 898)
             cord += bell(u / r) * ramp(y, 490, 1223) * ramp(y, 3204, 2378)
@@ -96,6 +116,17 @@ def hide(p, n, bone):
         bend = ramp(z, -4900, -3550)
         fold = sum(bell((z + 0.47 * y + warp - k) / 49) for k in [-2563, -2231, -1930, -1587, -1363]) * bend
         cord = bell((y - 3166 + 0.23 * (z + 4310) - 0.14 * X + warp) / 108)
+        # A sloping old gash across the right orbit pulls the skin taut.
+        near = ramp(z, -3600, -4500)
+        track = x - 694 + 0.6 * (y - 3230) + warp * 0.46
+        cut = bell(track / 14) + 0.57 * bell((track - 39) / 6)
+        fold += 0.37 * cut * near
+        cord += 0.41 * bell((track + 20) / 22) * near
+        blood += 0.94 * cut * near
+        # Each nostril sits in a raised cushion below the nasal keel.
+        nares = ((X - 381 + 0.43 * (y - 3173)) / 87) ** 2 + ((y - 3173) / 42) ** 2
+        fold += 1.23 * bell(nares) * near
+        cord += 0.64 * bell((nares - 1.51) / 0.85) * near
         scar = bell((X - 598 + 0.47 * (y - 3350) + warp) / 21) * ramp(z, -4320, -4630)
     skin_tension = 0.65 * cord + 0.45 * grain
     mud = ramp(y + 110 * mottled + 52 * grain, 1311, 278)
@@ -582,7 +613,7 @@ def skull():
         )
         bed = []
         for s, k in sides:
-            bed.append(lump([(*pt, 91, 64) for pt in line], s))
+            bed.append(lump([(*pt, 85, 56) for pt in line], s))
             for j, (x, y, z) in enumerate(spline(line, np.linspace(0.071, 0.966, 13))):
                 if (s, up, j) in [(1, -1, 7), (-1, 1, 10), (1, 1, 4)]:
                     continue
@@ -597,7 +628,7 @@ def skull():
                         [
                             (x, y - 26 * up, z, 45, 36),
                             (x, y + 5 * up, z, 1.36 * r, 1.36 * r),
-                            (x, y + up * 52, z, 0.83 * r, 0.77 * r),
+                            (x, y + up * (66 + 13 * age), z - 5, 0.95 * r, 0.91 * r),
                         ],
                         s,
                     )

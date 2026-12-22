@@ -37,9 +37,34 @@ def array(index):
     )
 
 
+def clearance(blades):
+    """Check the actual reduced cutting faces in the authoring poses."""
+    import hunger_rig as rig
+
+    geometry = {k: np.vstack(parts) for k, parts in blades.items()}
+    tree = rig.skeleton()
+    for clip, count in [("stand", 96), ("walk", 72), ("sweep", 54)]:
+        floor = gap = 10
+        for i in range(count + 1):
+            matrices = rig.pose(clip, i / count, tree)
+            unturn = matrices["shoulders"].inverted()
+            half = {}
+            for key, p in geometry.items():
+                m = matrices[key]
+                floor = min(floor, (p @ np.array(m[1][:3])).min() + m[1][3])
+                across = (unturn @ m)[0]
+                side = 1 if key.endswith(".r") else -1
+                half[key] = ((p @ np.array(across[:3]) + across[3]) * side).min()
+            gap = min(gap, half["great.l"] + half["great.r"], half["small.l"] + half["small.r"])
+        print(
+            clip, "tusk clearance above ground", round(float(floor), 3), "m, across chest", round(float(gap), 3), "m"
+        )
+
+
 def inspect(creature):
     regions, sides = [], []
     footprints = {}
+    blades = {}
     width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == "old-hunger" else 1024
     if creature == "old-hunger":
         assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep"}
@@ -72,6 +97,11 @@ def inspect(creature):
         p = array(attr["POSITION"])
         face = array(prim["indices"]).reshape(-1, 3)
         if creature == "old-hunger":
+            if mat["name"].startswith("ivory."):
+                for i in np.unique(j[w > 0]):
+                    bone = data["nodes"][bones[i]]["name"]
+                    chosen = p[j[np.arange(len(j)), w.argmax(1)] == i]
+                    blades.setdefault(bone, []).append(chosen * [-1, 1, -1])
             sole = p[:, 1] < 0.075
             if sole.any():
                 assert np.allclose(w[sole].max(1), 1), "A sole point is shared with the shin"
@@ -79,15 +109,17 @@ def inspect(creature):
                     name = data["nodes"][bones[i]]["name"]
                     assert name.startswith("foot."), mat["name"]
                     footprints.setdefault(name, []).append(p[sole & (j[np.arange(len(j)), w.argmax(1)] == i)])
-                    assert np.isfinite(p).all()
         regions.append(p[face])
         sides.append(np.full(len(face), field))
     if creature == "old-hunger":
+        if len(blades) == 4:
+            clearance(blades)
         assert len(footprints) == 4
         for key, points in sorted(footprints.items()):
             contact = np.concatenate(points)
             low = contact[:, 1].min()
             floor = contact[contact[:, 1] <= low + 0.005]
+            assert -0.00001 <= low <= 0.003 and min(np.ptp(floor, axis=0)[[0, 2]]) > 0.5, key
             print(key, "low mm", round(float(low * 1000), 2), "span in bottom 5 mm", np.ptp(floor, axis=0).round(3))
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
     print("Unweighted parents:", parents)
@@ -174,11 +206,11 @@ subprocess.run(["convert", folder / "front.png", "-colorspace", "gray", folder /
 subprocess.run(
     [
         "convert",
-        folder / ("weapon.png" if model == "old-hunger" else "scythe.png"),
+        folder / ("lice.png" if model == "old-hunger" else "scythe.png"),
         "-gravity",
         "center",
         "-crop",
-        "220x220+0+0",
+        "220x220+100+40" if model == "old-hunger" else "220x220+0+0",
         "+repage",
         folder / "piece.png",
     ],

@@ -45,7 +45,6 @@ def atlas(high, key, p, ids):
         "apron",
         "socket.",
         "knee.",
-        "toes.",
         "denticles.",
     ):
         if not key.startswith(prefix):
@@ -60,8 +59,10 @@ def atlas(high, key, p, ids):
             return solid(key[:-1] + ("rim" if key[-1] == "2" else ""))
         if prefix == "denticles.":
             return solid("burr" + key[-2:])
-        if prefix == "toes.":
-            return solid(key)
+    if key.startswith("hide.fore"):
+        return np.select(
+            [y < 0.68, y < 1.3, y < 1.92, y < 2.84], [key + "foot", key + "ankle", key + "shin", key + "bend"], key
+        )
     if key.startswith("hide."):
         return np.select([y < 0.68, y < 1.79], [key + "foot", key + "shin"], key)
     return solid(key)
