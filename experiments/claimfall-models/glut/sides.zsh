@@ -14,7 +14,7 @@ for crate in das_math das_render wgpu flate2; do
     paths+=(--extern "$crate=$files[1]")
 done
 rustc --edition 2024 "${paths[@]}" "$0:h/sides.rs" -o target/glut/sides
-dest=target/glut/nipper/${1:-review}
+dest=target/glut/${GLUT_MODEL:-nipper}/${1:-review}
 mkdir -p "$dest"
 target/glut/sides "$dest"
 convert "$dest/sides.png" -gravity center -crop 384x108+0+0 +repage "$dest/sides.png"

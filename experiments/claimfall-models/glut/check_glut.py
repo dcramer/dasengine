@@ -1,6 +1,7 @@
 """Check the exported material boundaries, rig and projected side area in Blender's Python."""
 
 import json
+import os
 from pathlib import Path
 import struct
 import subprocess
@@ -11,14 +12,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import np
 from _patina import triangles
 
-folder = Path("target/glut/nipper") / sys.argv[-1]
+model = os.environ.get("GLUT_MODEL", "nipper")
+folder = Path("target/glut") / model / sys.argv[-1]
 folder.mkdir(parents=True, exist_ok=True)
-with open("target/glut/nipper.glb", "rb") as file:
-    file.seek(12)
-    length, _ = struct.unpack("<II", file.read(8))
-    data = json.loads(file.read(length))
-    file.read(8)
-    blob = file.read()
+
+
+def read_glb(name):
+    with open(Path("target/glut") / (name + ".glb"), "rb") as file:
+        file.seek(12)
+        length, _ = struct.unpack("<II", file.read(8))
+        data = json.loads(file.read(length))
+        file.read(8)
+        return data, file.read()
 
 
 def array(index):
@@ -63,9 +68,10 @@ def coverage(faces, web, yaw, elevation):
     along = z * c - x * s
     up = y * np.cos(elevation) - along * np.sin(elevation)
     depth = y * np.sin(elevation) + along * np.cos(elevation)
-    width = 768
+    width = 864
     uv = np.stack((x * c + z * s, -up), axis=2)
-    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * 320 + width / 2
+    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * 285 + width / 2
+    assert uv.min() > 0 and uv.max() < width, "Reduce the scale to fit the whole silhouette."
     buffer = np.full((2, width**2), -np.inf)
     for pixels, i, w in triangles(uv, width):
         np.maximum.at(buffer, (web[i].astype(int), pixels), np.einsum("ij,ij->i", depth[i], w))
@@ -83,9 +89,19 @@ def coverage(faces, web, yaw, elevation):
     return np.where(visible, 0, 255).astype("u1").reshape(width, width)
 
 
+data, blob = read_glb(model)
 faces, web = inspect()
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
+if model == "needler":
+    data, blob = read_glb("nipper")
+    small, field = inspect()
+    neighbour = coverage(small, field, np.deg2rad(143), np.deg2rad(12))
+
+    def lowest(a):
+        return np.flatnonzero((a == 0).any(axis=1))[-1]
+
+    sheet = np.hstack([np.roll(neighbour, lowest(sheet) - lowest(neighbour), axis=0), sheet])
 subprocess.run(
     [
         "convert",
@@ -97,7 +113,7 @@ subprocess.run(
         "-trim",
         "+repage",
         "-resize",
-        "550x",
+        "780x" if model == "needler" else "550x",
         "-bordercolor",
         "white",
         "-border",
