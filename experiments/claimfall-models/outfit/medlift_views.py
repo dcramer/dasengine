@@ -41,6 +41,11 @@ def shot(label,a,dist,aim,up=20,spread=1.44,take=None,tint="blue",step=None,sun=
     print(label,round(monotonic()-start,2),flush=True)
 
 
+shot("scuffs",157,.5,(2.161,2.146,4.172),7,1.45,"open",step=1.8)
+shot("dust",27,.5,(.787,.589,-.513),-53)
+shot("chips",24,.5,(1.225,1.848,-6.693),15)
+shot("outlet",125,3.9,(4.99,1.391,1.73),-24,1.43,"hover",step=0)
+shot("runoff",86,3.45,(2.969,2.716,-2.581),12)
 shot("match",29,18.5,(0,2.49,-.67),12,1.18)
 shot("gauge",8,.5,(.365,3.168,-6.104),38,1.39)
 shot("glass",8,.5,(.347,3.296,-6.591),12,1.39)

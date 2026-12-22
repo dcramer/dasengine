@@ -82,6 +82,9 @@ def register(obj):
     # outward bevel faces so the tint stops at a broken metal lip.
     angled=(np.abs(normal).max(1)<.986)&(np.abs(normal).max(1)>.728)
     worn=(np.sin(31*x+11.2*z)+np.sin(45*y+19.1*x)>1.09)
+    if kind in ("foil","boom","rotor","cockpit","tub","mount","ramp"):
+        # A broad, oblique turbine or wing face is not a paint chip.
+        worn&=read(m.polygons,"area",1).ravel()<.00059
     set_uv(side&angled&worn,"nick")
     if kind in ("towers","gate","frame","service","spine"):
         set_uv(steel&broad&(axis!=1)&(span[:,1]>.58),"steelrain")
@@ -179,7 +182,9 @@ def surface(key):
         # the ring. Longer, fainter runs underneath the stabilisers.
         t=1-v if key=="exhaust" else v*.632
         streak=field(84,4)
-        ash=sat(1.67*t-.47+.77*(streak-.5)+.48*(fleck-.5))
+        if key=="exhaust":
+            rgb[:]=(.303,.297,.281)
+        ash=sat(1.51*t-.388+.435*(streak-.5)+.29*(fleck-.5))
         stain(ash,[.019,.016,.015])
         stain(sat(t-.473)*(1-ash),[.277,.158,.075])
         rough+=.271*ash
@@ -212,7 +217,7 @@ def surface(key):
             metal[:]=np.maximum(metal,pits)
             relief-=.31*pits
         else:
-            abrasion(near,.057+.16*sat(.57-v))
+            abrasion(near,.046+.119*sat(.57-v))
             heel=sat(1-v*2)*(.24+.76*field(34,9))
             stain(heel,[.113,.082,.059])
             rough+=.26*heel
@@ -263,6 +268,8 @@ def surface(key):
                 y=root-v
                 x=abs(u-at+.011*(b-.5)+.004*(c-.5)+.015*y)
                 mark=sat(1-x/(r*(1+.7*y)))**2*sat(1-y/(.3+.41*a))*sat(y*85)*(.18 if steel else .74)
+                if key.startswith("ivory"):
+                    mark*=.47 if i>1 else .93
                 stain(mark*(.49+.44*rain),[.065,.028,.009])
                 rough-=.157*mark
         abrasion(near,.031 if not steel else .014)

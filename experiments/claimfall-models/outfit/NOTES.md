@@ -418,3 +418,36 @@ The importer caps `most=` at 1,000,000. The hall field target before UV cuts is 
 - Art check on the revised assembly gives 0 loose of 4,705 pieces and 0% flat and empty. Unchanged contacts on the 13-step sweep. The 131 gate and 56 side approach samples cleared again. No open eye-level rays to the core from either entrance. All six takes give 1.000000 at every packed level on both shapes. See `muster-hall/edges.log` and `audit.log` in target/outfit.
 - The silhouette still shows the two stacks, fins and ramp beside the other four. In grey the dark central passage survives, though the rear towers still have large clean areas. The roof reads in all four colours at 60 m. The team field measured 18.65% on the high projection of the controls. The yellow gun rest and steel edges still identify the maker in the small crop. At half a metre the register, fan guard, hinge, tool rest and helmet hold up better than the counter scratches, which stretch along the rail. From 25 m the ladder, stair and lights help most. The roof and ramp give a clearer indication of scale than the front intakes, which still feel oversized. The lighter Medlift and darker hall have the same metal fittings and colour breaks. The overhanging pair of housings and bank of lights carry the resemblance to the reference. The stair, reel, pipe runs and public entrance give the building its own purpose.
 - See `maintenance.png`, `wear.png`, `inside.png` and `colours.png` in `target/outfit/muster-hall/`. The new closed maintenance leaves and roof ladder are scenery. The actual secondary entrance is still the open stair door. The coarse shape omits the new exterior service fittings.
+
+## Medlift after a shift
+
+Two paint passes on the same Ryzen AI MAX+ 395 with Blender 5.2.6. The first put scuffing on the boarding door and yellow guides, chips on the leading edges, dust behind belly ribs, carbon on the rotating outlet and a wash under the tail. The rescue livery stayed light. The engine pictures showed large triangular chips on the turbines and repeated long runs on the sides. On the second pass I limited the individual metal chips to small bevel faces, cut back the secondary rain streaks, softened the grime around the exhaust collar and narrowed the bright marks on the windscreen. The door still has the most obvious damage.
+
+**Glass.** The build reports “the material windscreen can be seen through a little. It gets holes instead, where it is less than half there.” In `tools/import/src/gltf.rs` a textured glTF BLEND material gets a 0.5 alpha cutoff. The game can set transparency on the whole item, which would include the cabin and hull. The importer and renderer need to preserve a per-material blend mode and draw the glass with partial transmission and view-dependent reflection over opaque seats and controls. Today the seat shows through cutouts. The bright bands and wiper arcs are fixed to the pane and break into dots close up. See `medlift/glass.png`.
+
+### Figures and checks
+
+- Compressed Medlift master 15,175,245 bytes. 987,628 control triangles, 15,408,320 evaluated, 977,797 GLB, 974,766 / 389,910 / 254,304 packed. 12.98 m wide × 6.58 high × 14.01 long. 22 bones, ten takes. Blender took 35 seconds and import 25.6 seconds. `target/outfit/medlift.pack` is 29,728,430 bytes.
+- 36 finishes including the cutout, with 97 maps of 1024 and three of 4 × 4. The importer reports 442–685 pixels/m on exposed ivory panels, 619–632 on livery, 631 on the door, 310–672 under the belly and 282 on the tail wash. The bearing has 797, the straps 1,774–1,785 and the ramp guide 2,041. Only the three livery materials take the side colour. The fixed surfaces rely on their maps where the keeps flag takes precedence over the overlay.
+- Art check reports 0 loose of 3,475 pieces and 0% flat and empty. The nine-position sweep finds the through-pin and the four strut sockets. The ramp tip finishes 0.19 mm above ground. No rider intersections reported at the eight stations. These are sampled fits with a posed Breaker.
+- Rechecked all five packs with the edge test. See `target/outfit/edges.log`. The largest solid ratio is 1.000003 during Medlift cruise. Hover is 1.000002, boarding 1.000001 and all other solid ratios round to 1.000000 on this ship. The extending healing beam deliberately reaches 30.262644 times its stowed length. The hall and walk shape peak at 1.000000.
+
+1. In the black line-up the wide nose, two drums and open tail distinguish the bus from below.
+2. In grey the light hull holds together over the dark cab, joints and nozzles. The roof has room to rest the eye.
+3. All four tints read at 60 m on the engine shells, fins and nose wings. The control projection has 18.67% side colour above, 10.79% below. The underside still loses colour in shadow.
+4. The hex recess and bright machined ring look like the yard hardware, though the small bearing crop could belong to another industrial vehicle.
+5. At half a metre the scratched yellow guide and door have much stronger material contrast than the soft dust under the hull. The glass is the weakest surface. Some scuffs repeat on the paired roof housings.
+6. In `muster-hall/yard.png` the pale bus stands out from the gunmetal vehicles while the intake lips, lamps and paint breaks go together.
+7. The broad front, high tail and swivelling engines still carry the resemblance in the supplied view. The work-bus interior, worn threshold and eight numbered seats are what sets this one apart.
+
+### Playback of the revised pair
+
+Rebuilt the family view, the 13 main films and the 16 paired views. I checked samples of all of them. In the walk the boot trail is clearer on the approach than at the turn past the open bypass. In the launch view the stair below the front service door stays down as the hall lifts. It is fixed to the frame. The leg motion is clearer from behind and the shutter lights need the close view. I saw no new stretched faces or jumps in the samples. In flight the scuffs turn with the engine shells. The gear movement and the hover are subtle in the wide views.
+
+Use the view commands above, then run these after building the yard renderer. The intake source is now separate from the combined wear sheet. See `wear.png`, `sweep.jpg` and `checks/` in both output folders. The tour is `target/outfit/muster-hall/walk.gif` and the approach and ramp sequence is `target/outfit/medlift/boarding.gif`.
+
+```sh
+sg render -c "taskset -c 8-15 python3 $A/films.py yard bus hall tour"
+taskset -c 8-15 python3 "$A/hall_sheets.py" bus
+taskset -c 8-15 "$T/review/out/release/yard" edges "$T"/{roughneck,breaker,anvil,medlift,muster-hall}.pack
+```

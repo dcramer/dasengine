@@ -177,6 +177,7 @@ if __name__=="__main__":
     if "fleet" in sys.argv:
         play("breaker",dict(stand=3,walk=1.6,shot=1.5,run=16/30),3.53,(0,1.1,0))
         play("anvil",dict(deploy=4,recoil=14/30,stow=4),14,(0,2.53,-1.04))
+    if "fleet" in sys.argv or "bus" in sys.argv:
         play("medlift",dict(hover=3,cruise=2,flight=1.8,land=1.8,open=1.8,close=1.8,
                             lift=1.5,lower=1.5,heal=2,board=4),20,(0,2.86,0))
         bus()
