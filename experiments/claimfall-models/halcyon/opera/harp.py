@@ -70,6 +70,12 @@ def pedestal():
             r = 35 - i * 7
             stud(B, "bisque", v * 1358 + Y * 1069 + x * (i - 1) * 108, r, r * 1.66, r)
 
+    # Recessed mark on the rear of the fixed bearing. It stays put as the harp turns.
+    p = Y * 1069 - F * 1389
+    coil(B, p, -F, 81, [(-45, 1), (-16, 1.19), (12, 1.12), (22, 1)], "cast", Y)
+    band("stamp", B, "wire", p - F * 23, 74, 5, 4, steps=44)
+    curl(B, "reed", p - F * 27, X * 62, Y * 58, 8, 1.35)
+
 
 def instrument():
     coil(H, V([0, 1410, 0]), Y, 921, [(-39, 1), (93, 1.17), (176, 1.13), (283, 0.86)], "cast", n=79)
@@ -144,6 +150,31 @@ def instrument():
         p = trace(post2, t, 0, 189 * (1 - 0.46 * t))
         lens("rose", H, "cast", p, (89, 157, 63))
         stud(H, "bisque", p + F * 48, 42, 86, 39)
+    # The post and the soundboard meet in a deep brass shoe on the turntable.
+    sweep(
+        "shoe",
+        H,
+        "cast",
+        [
+            (-1653, 1322, 0, 273, 199),
+            (-1362, 1498, 0, 418, 267),
+            (-828, 1658, 0, 581, 310),
+            (-205, 1624, 0, 409, 226),
+            (903, 1572, 0, 244, 128),
+        ],
+        Y,
+        axis=X,
+        lip=52,
+        res=(48, 43),
+    )
+    for i in range(7):
+        a = (i - 3) * pi / 6 + pi / 12
+        v = sin(a) * X + cos(a) * F
+        foot = Y * (314 + 47 * (i % 2)) + v * 1877
+        lever = Y * 620 + v * 1418
+        rod(B, "cast", [lever, foot + Y * 173 - v * 60, foot], 42, front=Y)
+        lens("pedal", B, "reed", foot, (131, 27, 121), res=(32, 15))
+        lens("key", B, "inlay", foot + Y * 26, (96, 19, 92), res=(32, 13))
     # Cast braces between tuning pins. The empty spaces are deliberate.
     for j in range(8):
         t = 0.046 + 0.116 * j
@@ -205,7 +236,7 @@ def strings():
 
 def pendant():
     # The pearl stands forward of the sounding plane.
-    centre = C + F * 598
+    centre = C + F * 1018
     lens("drop", "soul", "satin", centre, (805, 1098, 805), res=(84, 61))
     lens("drop", "fire", "shell", centre, (823, 1117, 824), res=(94, 69))
     for s in (-1, 1):
