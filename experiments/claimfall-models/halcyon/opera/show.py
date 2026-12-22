@@ -67,6 +67,11 @@ def lobby():
                 ]
             ]
         )
+    if actor:
+        for index, width_ in enumerate([0.87, 0.19]):
+            shots.append(view("guard" + str(index), 77, 26, width_, to=(0.55, 1.225, -0.405)))
+    else:
+        shots.append(view("pendant", -22, 8, 3.38, to=(-0.3, 7.91, -0.9)))
     for label, tint in [
         ("blue", blue),
         ("red", (0.96, 0.14, 0.11)),
