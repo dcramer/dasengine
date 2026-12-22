@@ -526,3 +526,14 @@ sg render -c "taskset -c 8-15 env SETTLE=6 python3 $A/drill_views.py"
 sg render -c "taskset -c 8-15 env SETTLE=7 python3 $A/range_drill.py"
 sg render -c "taskset -c 8-15 python3 $A/range_views.py roughneck breaker medlift muster-hall anvil"
 ```
+
+## First base
+
+Built on e8dbfb0 on the shared Ryzen AI MAX+ 395, Blender 5.2.6 and engine GPU renderer, cores 8–15. See `target/outfit/NAME/r0` for the outline, numbered folders for the detail passes, `films/` for four simultaneous views and `edges` for all packed levels. Ground lines are half a metre apart. I reviewed frames of each clip including side, rear and overhead. The review driver compares all compressed mip bytes in pack order against Roughneck, Breaker, Anvil, Medlift, Muster Hall and then this group in build order. The counts include light materials. Only the private folder under `~/.local/share/claimfall-models/first-base/` holds comparison pictures.
+
+### Rigger 63
+
+- 2.81 × 2.61 × 2.54 m in XYZ. 678,676 control, 10,579,936 evaluated, 677,396 packed. 17,935,756 bytes. 23 skins, 22 exact reuses, one new opaque windscreen reflection. Art check found 0 loose among 2,555 pieces and 0% flat and empty.
+- Outline beside the two soldiers showed twin towers and the long nippers, but the tools covered the feet and the intakes faced down. Widened the stance and tipped the intakes back. The first detail film caught a 188 mm penetration on landing and daylight in the torch. Raised the fall stop, lengthened the insert, added wear hardware to the exposed rear, suspension, grab and roof. On the second pass the cab stops 3.7 mm clear and the bit comes within 3.6 mm of the ground.
+- Seven checks. The two stacks and open claw separate it in black from both soldiers. In grey the window is dark and the two arm sleeves mid-light. All four colours read at 60 m, weakest in yellow. The screw flange reads as mine hardware on its own. At half a metre the cutter, visor and tally board hold up, though the reflection stays fixed and mud is heavy on the twin toes. The hub and hatch work matches the Breaker. The loader proportions recall the supplied pictures. The guarded pit lamp, rear lunch tin and zero-day sign belong here.
+- Seven takes. Idle, walk and carry at 1.08 m/s for the moving pair, run at 6, build, dig and fall. Loop dig twice per six-second job. The carry sample uses a small captive ore lump, stowed inside the body in other clips. It does not spawn a dropped game object. The walking soles stay level on the swing, the small torch is harder to see from overhead, and the fall still ends with feet planted. Sampled packed support drift below 0.001 mm at 120 Hz. Maximum packed edge ratio 1.000000.

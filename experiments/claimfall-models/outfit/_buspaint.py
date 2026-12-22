@@ -85,12 +85,24 @@ def coat(parts):
             uv=read(layer,"uv",2)
             uv[ix]=(uv[ix]/scale-np.array([HUB.z,HUB.y]))*.802+.5
             layer.foreach_set("uv",uv.ravel())
+        if obj["skin"]=="towers" and any(m.name.split(".")[0]=="windscreen" for m in mesh.materials):
+            ids=read(mesh.loops,"vertex_index",1,np.int32).ravel()
+            p=read(mesh.vertices,"co",3)[ids]
+            mask=[m.name.split(".")[0]=="windscreen" for m in mesh.materials]
+            ix=np.asarray(mask)[read(mesh.polygons,"material_index",1,np.int32).ravel()]
+            ix=np.repeat(ix,read(mesh.polygons,"loop_total",1,np.int32).ravel())
+            layer=mesh.uv_layers.active.data
+            uv=read(layer,"uv",2)
+            uv[ix]=(p[ix,:2]-(0,1.807))/(.441,.54)+.5
+            layer.foreach_set("uv",uv.ravel())
         _weather.register(obj)
         for i,mat in enumerate(mesh.materials):
             key=mat.name.split(".")[0]
             if key not in cache:
                 if key.startswith(("wash","ivory","tracks")) or key in ("nick","apronwear","slurry","rail","char","steelrain","exhaust","tailpipe","strike","sill","dustlight","dustalloy","guide","boarding"):
                     out=_weather.surface(key)
+                elif key=="windscreen":
+                    out=loader_glass()
                 elif key=="laminate":
                     out=glazing()
                 elif key in ("bulb","running","beam"):
@@ -213,3 +225,23 @@ def glazing():
     tree.links.new(tex.outputs["Alpha"],p.inputs["Alpha"])
     p.inputs["Roughness"].default_value=.05
     return mat
+
+def loader_glass():
+    """Solid smoked screen reflecting the sky, two overhead beams and the yard."""
+    w=art.SKIN
+    y,x=np.mgrid[:w,:w].astype(np.float32)/w
+    d=y+.12*x-.157*x*x
+    sky=1/(1+np.exp(-61*(d-.497+.031*np.sin(14*x))))
+    glint=x-.63*y+.144*y*y
+    light=.144*np.exp(-((glint-.14)/.068)**2)+.314*np.exp(-((glint-.036)/.009)**2)
+    rim=np.minimum.reduce([x,1-x,y,1-y])
+    a=(rim*9).clip(0,1)
+    color=np.array([.009,.014,.019])+sky[:,:,None]*[.025,.059,.097]
+    color+=light[:,:,None]*[.74,.9,.98]
+    grain=np.random.default_rng(63).random(x.shape)
+    dirt=np.exp(-rim*22)*grain
+    wipe=np.hypot(x-.019,y-.02)
+    lines=(.5+.5*np.cos(2115*wipe))**25*(.5+.5*np.sin(88*wipe))**7
+    color*=a[:,:,None]
+    color+=(.076*dirt+.023*lines)[:,:,None]
+    return finish("cab-reflection",color,.082+.32*dirt+.058*lines,0,.009*grain)

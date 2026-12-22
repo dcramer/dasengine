@@ -119,6 +119,36 @@ fn vec(s: &str) -> Vec3 {
 }
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args[0] == "skins" {
+        // Include every mip of colour, alloy, roughness and slopes, ignoring names.
+        let mut known = Vec::new();
+        for path in &args[1..] {
+            let mut names = Vec::new();
+            let mut pictures = std::collections::BTreeMap::new();
+            for part in Arriving::default().more(&read(path)?)? {
+                match part {
+                    Part::Contents(c) => names = c.skins,
+                    Part::Skin { skin, sizes } => {
+                        pictures.entry(skin).or_insert_with(std::collections::BTreeMap::new).extend(sizes);
+                    }
+                    _ => {}
+                }
+            }
+            let start = known.len();
+            let mut unique = std::collections::BTreeSet::new();
+            for (id, skin) in pictures {
+                if let Some(index) = known.iter().position(|p| p == &skin) {
+                    unique.insert(index);
+                } else {
+                    unique.insert(known.len());
+                    println!("new {} {}", id, names[id]);
+                    known.push(skin);
+                }
+            }
+            println!("{path} {} slots, {} unique, {} new", names.len(), unique.len(), known.len() - start);
+        }
+        return Ok(());
+    }
     if args[0] == "poses" {
         let parts = Arriving::default().more(&read(&args[1])?)?;
         for part in &parts {
