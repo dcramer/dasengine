@@ -99,7 +99,7 @@ def fencer(clip, i, n, p):
     for j, key in enumerate(["cape", "train1", "train2", "train3"]):
         pitch = -(3.6 if run else 2 if travel else 0) - 1.08 * sin(a - j * 0.83) - 2.5 * thrust
         if not j:
-            pitch += -lean - 6 * bow
+            pitch += -lean - 6 * bow + 28.2 * smooth((t - 0.61) / 0.32) * fall
         cloth = cloth @ pivot(p[key], pitch, "X") @ pivot(p[key], 2.8 * cos(a - j * 0.84), "Z")
         r[key] = cloth
     if clip == "fall":

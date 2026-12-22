@@ -136,6 +136,35 @@ def fan():
                 detail=scallop,
                 res=(24, 23),
             )
+        # The reverse shows the peacock eye and split spine of each rib.
+        eye = point(0.783, a) - F * 23
+        stem = V([sin(a), cos(a), 0.30])
+        across = V([cos(a), -sin(a), 0])
+        if j:
+            sweep(
+                "lining",
+                b,
+                "inlay",
+                [(*(eye + stem * v), w, 6) for v, w in [(-227, 0.3), (-132, 13), (-26, 37), (14, 31), (61, 0.7)]],
+                -F,
+                res=(20, 20),
+            )
+        for side in [-1, 1]:
+            rod(
+                b,
+                "reed",
+                [
+                    eye - stem * 125,
+                    eye - stem * 28 + across * side * 34,
+                    eye + stem * 13 + across * side * 25,
+                    eye + stem * 67,
+                ],
+                3,
+                m=19,
+                front=F,
+            )
+        stud(b, "cast", eye - F * 6, 19, 25, 8)
+        stud(b, "shell", eye - F * 14, 9, 12, 5)
         hem(o, "cast", 1.397, w=4)
         hem(o, "wire", -0.05, w=1.55)
         p = point(0.812, a) + F * 25
