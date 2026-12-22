@@ -25,3 +25,15 @@ taskset -c 8-11 env ROUND=3 DAS_ART_QUICK=1 DAS_ART_OUT="$PWD/$T" ~/.local/bin/b
 ```
 
 The stock Cycles bake spent 254 seconds just on the bib, so I interrupted it and built a local CPU baker. The normal art pipeline still assembles, checks, culls, reduces, unwraps, rigs and exports each asset. `_patina.py` replaces the texture pass for these scripts. It samples the fine surface nearest each UV sample, casts onto attached details, evaluates short-range occlusion at mesh vertices and paints the material recipes procedurally in metres. The high normals and the height field contribute to a tangent-space map. Each map is sampled at 2048² with two samples of boundary padding, filled with the art library and reduced in the engine. This baker uses its own response to the material parameters. In particular preview colour, deep dirt, grain and chipped edges can differ substantially. The engine pictures are authoritative.
+
+## Nipper · split jaw
+
+A 1.3 m sprinter, 0.8 m at the shoulders including bone points. The front load path runs from tall scapulae to broad fists with curling claws. High heels store the next stride. The two mandibles sweep outward from separate hinges and the muscle bellies bunch behind the cheek folds.
+
+1. Readable lunge, but the jaws read as two loose tentacles. Forearms were sausages, hocks featureless, feet blunt. Remeshed the insertions with the muscle volumes. Grew teeth from scalloped gums and spanned the jaw corners with folds.
+2. Orange ball in the throat, orderly picket teeth, no dorsal pattern. Broke up the opening with wet throat folds, varied the tooth profiles and breaks, added forked tongue, vascular branches, stripes and chipped bony knobs with soft collars.
+3. Saw a fine bridge between forearm and belly and unnaturally parallel bands over the throat. Shortened the rib and vein paths, varied the throat spacing and fitted the mesh and pivots to the full reach of the brief.
+
+The engine sheet, side and jaw pictures show **69,886 triangles**, 2 surface skins plus a third for glow (396 and 502 px/m on the surfaces), 20 bones, 3 rounds, about 10 min. Check found 0 loose of 243 and 0% flat and empty. The third source had about 708k triangles. The small creature ceiling of 70k limits how far this one can go beyond 64k.
+
+Still below the bar. The dark fissures can look marbled. Pigment, relief and branching capillaries suggest thinness without real light transport. The inside of the jaw is too uniformly red and smooth. The upper eyelid has a square end. The gaps around the tongue reveal too much daylight from some angles. The back feet read weakly in shadow. Joint pivots are present but skin sliding, saliva and cheek deformation are untested in motion.
