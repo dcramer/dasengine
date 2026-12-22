@@ -1,0 +1,24 @@
+#!/bin/zsh
+# From the repo root. "sculpt" regenerates the editable master.
+set -eu
+if [[ $(awk '/Cpus_allowed_list/ {print $2}' /proc/self/status) != 16-23 ]]; then
+    exec taskset -c 16-23 zsh "$0" "$@"
+fi
+export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 CARGO_BUILD_JOBS=8 PYTHONDONTWRITEBYTECODE=1
+A=experiments/claimfall-models/glut
+T=target/glut
+M=$HOME/.local/share/claimfall-models/nipper/nipper.blend
+mkdir -p $T/nipper
+if [[ ${1:-} == sculpt ]]; then
+    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/nipper.py"
+    shift
+fi
+count=${1:-340000}
+dirs=(${CARGO_HOME:-$HOME/.cargo}/registry/src/*/meshopt-0.7.0/vendor/src(N))
+if (( ! $#dirs )); then
+    echo 'Install the MIT meshoptimizer sources in the Cargo cache with cargo info meshopt@0.7.0'
+    exit 1
+fi
+g++ -std=c++17 -shared -fPIC -O3 -fopenmp "$A/project.cpp" "$dirs[1]/simplifier.cpp" -o "$T/project.so"
+blender -t 8 -b "$M" --python-exit-code 3 -P "$A/bake.py" -- "$count"
+cargo das import "$T/nipper.pack" most="$count" nipper="$T/nipper.glb"
