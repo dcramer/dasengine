@@ -5,8 +5,10 @@ if [[ $(awk '/Cpus_allowed_list/ {print $2}' /proc/self/status) != 16-23 ]]; the
     exec taskset -c 16-23 zsh "$0" "$@"
 fi
 dest=target/glut/nest/films
-HALL=film zsh "$0:h/sides.zsh" hall films
-for name in {breathe,chew,gate}-{front,above,rear} walk; do
+HALL=${1:-film} zsh "$0:h/sides.zsh" hall films
+movies=({breathe,chew,gate}-rear chew-crown chew-jaw gate-jaw)
+if [[ ${1:-film} != pickup ]]; then movies+=({breathe,chew,gate}-{front,above} walk); fi
+for name in $movies; do
     fps=15
     if [[ $name == walk ]]; then fps=24; fi
     ffmpeg -loglevel error -y -framerate $fps -i "$dest/$name-%03d.png" \

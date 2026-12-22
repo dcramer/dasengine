@@ -68,7 +68,8 @@ fn main() -> Result<(), String> {
             family.push((mesh, V(x, y, z), angle, p));
         }
     }
-    let movie = mode == "film";
+    let pickup = mode == "pickup";
+    let movie = mode == "film" || pickup;
     let mut shot = |label: &str,
                     eye: Vec3,
                     target: Vec3,
@@ -79,7 +80,7 @@ fn main() -> Result<(), String> {
      -> Result<(), String> {
         let turn = Quat::facing((target - eye).direction_or(-Vec3::Z), Vec3::Y);
         let mut scene = Scene::empty(Eye { turn, field_of_view: fov, at: eye.wide() });
-        scene.sky.sun = V(-0.47, 0.63, -0.62).direction_or(Vec3::Y);
+        scene.sky.sun = V(-0.47, 0.63, if eye.z > 20. { 0.62 } else { -0.62 }).direction_or(Vec3::Y);
         scene.items.push(Item {
             id: 1,
             at: -eye - Vec3::Y * 0.1,
@@ -136,7 +137,15 @@ fn main() -> Result<(), String> {
                 ("rear", V(13., 14., 32.), V(0., 4., 0.)),
                 ("above", V(0., 41., -3.), V(0., 3., 0.)),
                 ("front", V(-6., 7.5, -28.), V(0., 4.8, -6.)),
+                ("crown", V(1.1, 16.2, -4.4), V(0., 10.54, 0.)),
+                ("jaw", V(0., 2.4, -18.8), V(0., 2.76, -11.)),
             ] {
+                if (view == "crown" && take.name != "chew")
+                    || (view == "jaw" && take.name == "breathe")
+                    || (pickup && (view == "above" || view == "front"))
+                {
+                    continue;
+                }
                 for i in 0..(take.seconds() * 15.).round() as i32 {
                     shot(
                         &format!("{}-{view}-{i:03}", take.name),
@@ -149,6 +158,9 @@ fn main() -> Result<(), String> {
                     )?;
                 }
             }
+        }
+        if pickup {
+            return Ok(());
         }
         for i in 0..=288 {
             let t = i as f32 / 24.;

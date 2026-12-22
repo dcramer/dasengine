@@ -1,5 +1,7 @@
 # The Glut · nipper
 
+For the current packs see [movement and stretch tests](MOVEMENT.md) and [the Nest](NEST.md).
+
 See also [the needler](NEEDLER.md) for the coiled fighter and the shared build options, and [Old Hunger](OLD-HUNGER.md) for the giant walker including its charge. [Skimmer](SKIMMER.md) covers the flyer, wing checks and four-creature lineup.
 
 The final pictures are in `target/glut/nipper/8/` and the pack is at `target/glut/nipper.pack`. The driver runs from the repository root on Linux. It keeps Blender at eight threads and the entire build on logical CPUs 16–23. Workstation here is a Ryzen AI MAX+ 395 with 125 GiB of RAM and Blender 5.2.6. No game or browser measurements.
@@ -106,4 +108,4 @@ The single shared finish pass after the first six models is in `target/glut/nipp
 
 ## Travel revision
 
-The current nipper pack is 80.1 MB with 473,713 triangles at level zero and 37 joints. A one-second walk (0.56 m/s) and a 10-frame bound (9 m/s at 30 Hz) now come from `locomotion.py`. The bind pose remains available. The two-link solve drives the heels and wrists from the moving shoulders and hips. Foot transforms are stored relative to the travel bone. In the packed walk and run, contact probes at 120 Hz report zero drift to 0.001 mm while planted, with 81 and 203 mm of lift. See `target/glut/nipper/fast/` for the take sheets and `films/` beside it for the moving camera views. Use `GLUT_MODEL=nipper taskset -c 16-23 zsh "$A/motion.zsh" films`. All four creatures use the engine's imported pace and a tracking camera with ground stripes a metre apart. The PNGs give every 30 Hz frame before GIF quantisation.
+The current nipper pack is 80.2 MB with 473,713 triangles at level zero and 37 joints. A one-second walk (0.56 m/s) and a 10-frame bound (9 m/s at 30 Hz) now come from `locomotion.py`. The bind pose remains available. The two-link solve drives the heels and wrists from the moving shoulders and hips. Foot transforms are stored relative to the travel bone. In the packed walk and run, contact probes at 120 Hz report zero drift to 0.001 mm while planted, with 64 and 96.9 mm of lift. See `target/glut/nipper/films/` for the current sheets and tracking camera views. Use `GLUT_MODEL=nipper taskset -c 16-23 zsh "$A/motion.zsh" films`. All four creatures use the engine's imported pace and a tracking camera with ground stripes a metre apart. The PNGs give every 30 Hz frame before GIF quantisation.
