@@ -12,13 +12,14 @@ engine = Path(os.getenv("DAS_ENGINE_ROOT", "."))
 
 def render(args):
     cmd = [os.environ["DAS_SHOT"]] if os.getenv("DAS_SHOT") else ["cargo", "das", "shot"]
-    words = ["taskset", "-c", "24-29", *cmd, *args, "floor=0"]
+    words = ["taskset", "-c", "24-29", *cmd, *args, "floor=-18" if air else "floor=0"]
     subprocess.run(["sg", "render", "-c", shlex.join(words)], cwd=engine, check=True)
 
 
+air = sys.argv[1] == "kite"
 walker = sys.argv[1] == "strider"
 heavy = sys.argv[1] == "bulwark"
-model = sys.argv.pop(1) if walker or heavy else "duelist"
+model = sys.argv.pop(1) if walker or heavy or air else "duelist"
 folder = root / model / sys.argv[1]
 folder.mkdir(exist_ok=True, parents=True)
 os.environ.update(LP_NUM_THREADS="6", OMP_NUM_THREADS="6", CARGO_BUILD_JOBS="6", RAYON_NUM_THREADS="6")
@@ -42,10 +43,12 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None, take=None):
     def vector(p):
         return ",".join(f"{x:.7f}" for x in p)
 
-    dims = f"{int(size * ratio)}x{size}" if dist < 25 else "400x1080" if heavy else "128x848"
+    dims = (
+        f"{int(size * ratio)}x{size}" if dist < 25 else "540x1080" if air else "400x1080" if heavy else "128x848"
+    )
     print("Taking", name, flush=True)
     t = time.monotonic()
-    if not tint and (os.getenv("BLUE") or heavy) and name != "neutral":
+    if not tint and (os.getenv("BLUE") or heavy or air) and name != "neutral":
         tint = "0.16,0.4,0.85"
     render(
         [
@@ -68,7 +71,20 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None, take=None):
     print(name, round(time.monotonic() - t, 1), "seconds", flush=True)
 
 
-if heavy:
+if air:
+    view("front", 26, 39, 10.92, (0, 0, -0.61), 1.39, 46)
+    view("overhead", 0, 87, 11.42, (0, 0, 0), 1.16, 57)
+    view("back", 152, 20, 10.59, (0, 0, 0.16), 1.53)
+    view("side", 88, 7, 9.81, (0, 0, 0), 1.56)
+    view("below", 19, -61, 11.54, (0, 0, -0.43), 1.32, 14)
+    view("25m", 29, 42, 25, (0, 0, -0.45), 1, 47)
+    view("pilot", 31, 23, 0.5, (0, 0.826, -1.735), 1.31, 36)
+    view("root", 24, 67, 0.5, (1.44, 0.571, 0.244), 1.32, 48)
+    view("silk", 63, 32, 0.5, (4.29, -0.48, -1.513), 1.3, 49)
+    view("deck", 21, 43, 3.25, (0, 0.423, -1.683), 1.37, 52)
+    view("lift", 22, 8, 12.72, (0, -0.96, -0.39), 1.42, 36, take=("lift", 1))
+    view("spin", 32, 15, 13.27, (0, 0, -0.19), 1.4, 30, take=("hover", 0.31))
+elif heavy:
     view("front", 28, 18, 7.83, (0, 1.53, 0), 1.22)
     view("side", 90, 7, 6.51, (0, 1.72, 0), 1.2)
     view("back", 146, 21, 7.87, (0, 1.62, 0), 1.25)
@@ -128,7 +144,9 @@ else:
         view("lunge", -49, 15, 3.45, (0, 1.12, -0.87), 1.4)
 
 if "neutral" in sys.argv:
-    if heavy:
+    if air:
+        view("neutral", 26, 39, 10.92, (0, 0, -0.61), 1.39, 46)
+    elif heavy:
         view("neutral", 28, 18, 7.83, (0, 1.53, 0), 1.22)
     elif walker:
         view("neutral", 24, 19, 4.78, (0, 1.24, -0.11), 1.22)
@@ -140,10 +158,13 @@ for team, rgb in [
     ("teal", ".04,.83,.76"),
     ("yellow", "1,.85,.03"),
 ]:
-    if heavy and "distance" in sys.argv[2:]:
+    if (heavy or air) and "distance" in sys.argv[2:]:
         sys.argv.append(team + "-60m")
-        view(team + "-60m", 18, 48, 60, (0, 2, 0), 1.0, 47, rgb)
+        view(team + "-60m", 18, 48, 60, (0, 0 if air else 2, 0), 1.0, 47, rgb)
     if team in sys.argv[2:]:
+        if air:
+            view(team, 19, 55, 12.32, (0, 0, -0.48), 1.36, 51, rgb)
+            continue
         if heavy:
             view(team, 24, 33, 8.21, (0, 1.61, 0), 1.22, 39, rgb)
             continue
@@ -183,14 +204,17 @@ if "films" in sys.argv:
     # One image per stored moment, no second interpolation by the encoder.
     films = folder / "films"
     films.mkdir(exist_ok=True)
-    if heavy:
+    if air:
+        clips = {"hover": 60, "flight": 30, "lift": 60}
+        angle, el, distance, target = 26, 29, 14.56, (0, -0.64, -0.35)
+    elif heavy:
         clips = {"stand": 60, "walk": 60, "run": 18, "shot": 30}
         angle, el, distance, target = 54, 11, 7.26, (0, 1.63, 0)
     elif walker:
         clips = {"walk": 36, "run": 14, "straighten": 30}
         angle, el, distance, target = 35, 13, 5.58, (0, 1.33, -0.1)
     else:
-        clips = {"walk": 30, "run": 14}
+        clips = {"walk": 30, "run": 14, "charge": 14}
         angle, el, distance, target = 27, 13, 3.53, (0, 1.0, 0)
     for clip, count in clips.items():
         if os.getenv("CLIPS") and clip not in os.environ["CLIPS"].split(","):
@@ -202,14 +226,14 @@ if "films" in sys.argv:
             sys.argv.append(frame)
             view(
                 frame,
-                32 if clip in ("stand", "shot") else angle,
+                151 if clip == "charge" else 32 if clip in ("stand", "shot") else angle,
                 el,
                 distance,
                 target,
                 1.6,
                 34,
                 "0.16,0.4,0.85",
-                (clip, i / 30),
+                ("run" if clip == "charge" else clip, i / 30),
             )
         subprocess.run(
             [

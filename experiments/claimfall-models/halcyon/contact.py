@@ -102,12 +102,12 @@ def evaluate(name, take, bones, points, owner):
         height = p[:, :, 1].min(1)
         # The strider balances on a point. Report the motion at 4 mm
         # up the sloping blade separately from the floor contact.
-        if model=="strider":
-            vertices=feet[i]
-            y=vertices[:,1]-vertices[:,1].min()
-            tip=y[y<.004]<.00025
-            envelope=p
-            p=p[:,tip]
+        if model == "strider":
+            vertices = feet[i]
+            y = vertices[:, 1] - vertices[:, 1].min()
+            tip = y[y < 0.004] < 0.00025
+            envelope = p
+            p = p[:, tip]
         # Identify contact at stored frames, then include every interpolated
         # sample within those spans regardless of its distance off the floor.
         grounded = np.abs(height[::2]) < 0.0008
@@ -117,9 +117,9 @@ def evaluate(name, take, bones, points, owner):
         down = np.flatnonzero(mask)
         groups = np.split(down, np.flatnonzero(np.diff(down) > 1) + 1)
         drift = max(np.linalg.norm(p[g] - p[g[0]], axis=2).max() for g in groups if len(g))
-        if model=="strider":
-            roll=max(np.linalg.norm(envelope[g]-envelope[g[0]],axis=2).max() for g in groups if len(g))
-            print("4 mm envelope",round(1000*roll,3),"mm")
+        if model == "strider":
+            roll = max(np.linalg.norm(envelope[g] - envelope[g[0]], axis=2).max() for g in groups if len(g))
+            print("4 mm envelope", round(1000 * roll, 3), "mm")
         exact = max(np.linalg.norm(p[g[::2]] - p[g[0]], axis=2).max() for g in groups if len(g))
         print(
             name,
@@ -143,7 +143,18 @@ def evaluate(name, take, bones, points, owner):
 
 
 bones, takes, points, owner = unpack_model()
-assert {"walk", "run"} <= set(takes)
+if model == "kite":
+    assert set(takes) == {"hover", "flight", "lift"}
+    assert abs(takes["flight"][1] - 48) < 0.001
+    for clip, (frames, pace, rotations, shifts) in takes.items():
+        print(clip, frames, "samples", pace, "m/s")
+        for rot in rotations:
+            assert min(np.linalg.norm(rot[-1] - rot[0]), np.linalg.norm(rot[-1] + rot[0])) < 0.0003
+        for delta in shifts.values():
+            assert np.linalg.norm(delta[-1] - delta[0]) < 0.0003
+    takes = {}
+else:
+    assert {"walk", "run"} <= set(takes)
 if model == "bulwark":
     assert {"stand", "shot"} <= set(takes)
 if model == "strider":

@@ -95,8 +95,10 @@ def gesture(clip, skeleton, rest):
 
 def actions(rig, model, skeleton):
     from pace import charge, scuttle
+    from flight import soar
 
     motion, clips = {
+        "kite": (soar, [("hover", 60), ("flight", 30), ("lift", 60)]),
         "bulwark": (pose, [("stand", 60), ("walk", 60), ("shot", 30), ("run", 18)]),
         "duelist": (charge, [("walk", 30), ("run", 14)]),
         "strider": (scuttle, [("walk", 36), ("run", 14)]),

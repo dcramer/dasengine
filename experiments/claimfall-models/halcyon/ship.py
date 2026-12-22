@@ -12,7 +12,13 @@ import check
 
 def mount(obj, src, t, points):
     b = src["bone"]
-    if src.name.startswith(("train", "selvedge")):
+    if src.name.startswith("ribbon"):
+
+        def weights(x, y, z):
+            # Partition of unity even at the two ends of the silk.
+            a = np.minimum(5, t * 6)
+            return {"silk" + str(i) + b[-2:]: np.maximum(0, 1 - np.abs(a - i)) for i in range(6)}
+    elif src.name.startswith(("train", "selvedge")):
 
         def weights(x, y, z):
             a = ramp(y, 0.746, 0.936)
@@ -118,6 +124,25 @@ def sample(src, n, m):
             uv = uv * (5, 4) - (2, 2)
         else:
             uv *= (3, 3)
+    if "kite" in bpy.data.filepath and src.name.startswith(
+        (
+            "spindle",
+            "runner",
+            "flight",
+            "nose",
+            "pinion",
+            "nacelle",
+            "scabbard",
+            "spar",
+            "vane",
+            "fin",
+            "spine",
+            "quill",
+            "rail",
+            "band",
+        )
+    ):
+        uv = uv * (7, 6) - (3, 3)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -184,10 +209,12 @@ def convert(budget):
         mat = finish(
             key, continuous="satin" if name in ("bulwark", "kite") else name == "strider" and key == "side"
         )
-        if name in ("strider", "bulwark", "kite") and key in ("pewter", "steel", "frame", "temper", "silver"):
-            if key == "frame" and name != "strider":
-                finishes[key] = mat
-                continue
+        if (
+            name == "strider"
+            and key in ("pewter", "steel", "frame", "temper", "silver")
+            or name in ("bulwark", "kite")
+            and key in ("pewter", "steel")
+        ):
             art.up_close(mat, "worn")
         finishes[key] = mat
     for obj in low:
@@ -229,7 +256,7 @@ def convert(budget):
         track.mute = True
         for bone in rig.pose.bones:
             bone.matrix_basis.identity()
-    if name in ("duelist", "strider", "bulwark"):
+    if name in ("duelist", "strider", "bulwark", "kite"):
         from march import actions
 
         actions(rig, name, skeleton)

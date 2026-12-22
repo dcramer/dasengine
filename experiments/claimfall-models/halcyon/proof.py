@@ -15,7 +15,8 @@ from form import palette, out
 
 walker = "strider" in sys.argv
 heavy = "bulwark" in sys.argv
-model = "bulwark" if heavy else "strider" if walker else "duelist"
+air = "kite" in sys.argv
+model = "kite" if air else "bulwark" if heavy else "strider" if walker else "duelist"
 root = out / model / sys.argv[-1]
 root.mkdir(exist_ok=True, parents=True)
 with (out / f"{model}.glb").open("rb") as f:
@@ -50,7 +51,11 @@ def projection(az, el, distance, size):
         assert tint == (key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
         ink = np.array(list(bytes.fromhex(palette[key]))) / 255.0
         idx = read(prim["indices"]).reshape(-1, 3)
-        p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [0, 2 if heavy else 1.5 if walker else 1.1, -0.12]
+        p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [
+            0,
+            0 if air else 2 if heavy else 1.5 if walker else 1.1,
+            -0.12,
+        ]
         q = p @ basis.T
         px = size * 0.5 + (q[:, :2] * 1440 / (2 * np.tan(0.45))) / (distance - q[:, 2:])
         tri = px[idx]
@@ -97,7 +102,7 @@ def save(name, buf):
     )
 
 
-p, seen = projection(18, 48, 60, 176 if heavy else 112 if walker else 84)
+p, seen = projection(18, 48, 60, 320 if air else 176 if heavy else 112 if walker else 84)
 
 
 def side(rgb):
@@ -108,7 +113,7 @@ save(
     "60m.png",
     np.hstack([side(c) for c in ((0.19, 0.46, 1), (1, 0.14, 0.13), (0.11, 0.86, 0.78), (1, 0.91, 0.11))]),
 )
-p, seen = projection(25, 14, 24 if heavy else 15 if walker else 11, 440)
+p, seen = projection(22, -57, 41, 440) if air else projection(25, 14, 24 if heavy else 15 if walker else 11, 440)
 grey = (p[:, :, :3] @ [0.213, 0.715, 0.072])[:, :, None]
 save("values.png", np.repeat(np.hstack([1.0 - seen, np.where(seen, grey, 0.93)]), 3, axis=2))
 
@@ -186,7 +191,7 @@ def check_pose():
             print("Step" if walker else "Lunge", name, "lowest point", round(floor[name] * 1000, 2), "mm")
 
 
-if not heavy:
+if not (heavy or air):
     check_pose()
 
 
