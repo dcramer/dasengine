@@ -5,7 +5,8 @@ from subprocess import run
 import os
 import sys
 
-root = Path("target/glut")
+engine = Path(os.getenv("DAS_ENGINE_ROOT","."))
+root = Path("target/glut").resolve()
 folder = root/"nipper"/sys.argv[1]
 folder.mkdir(parents=True,exist_ok=True)
 os.environ.update(LP_NUM_THREADS="8",CARGO_BUILD_JOBS="8",OMP_NUM_THREADS="8")
@@ -18,6 +19,8 @@ stride = ("upper.l:23,0,-5;fore.l:-13,0,0;wrist.l:18,0,0;upper.r:-27,0,7;fore.r:
 def shot(label,angle,el,distance,aim,size='960x720',sun=34):
     if sys.argv[2:] and label not in sys.argv[2:]:
         return
+    if os.getenv('SMALL'):
+        size = 'x'.join(str(int(int(v)*.67)) for v in size.split('x'))
     az = 82
     yaw = az-180+angle
     c,s = cos(radians(yaw)),sin(radians(yaw))
@@ -32,8 +35,8 @@ def shot(label,angle,el,distance,aim,size='960x720',sun=34):
             'level=0','at='+vec(camera),'to='+vec(target),'size='+size,f'sun={sun}',
             'look=faded','bend='+pose,'name=glut-'+label]
     print(label,flush=True)
-    run(args,check=True)
-    src = Path(f'target/reports/glut-{label}.png')
+    run(args,cwd=engine,check=True)
+    src = engine/Path(f'target/reports/glut-{label}.png')
     dest = folder/(label+'.png')
     if label=='40m':
         run(['convert',src,'-gravity','center','-crop','160x110+0+0','+repage',dest],check=True)

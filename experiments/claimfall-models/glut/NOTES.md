@@ -20,3 +20,7 @@ Omit `sculpt` to reduce and rebake directly from `~/.local/share/claimfall-model
 
 ## Engine rounds
 
+1. The front, side and rear establish the two high scythes, low head, hocks and swept fin cluster. Compared with the private pictures, the three biggest faults were regular transverse bands over every hard surface, cut ends and plastic-looking lips above the teeth, and a wall of pink between the hooks and hips. Replaced the rings with irregular ribs and chipped laminae. Fused the upper gingiva and socket bulges, folded the lower eyelid into the face, recessed the nostrils and added broken folds to both jaws. Slimmed the vanes and limited the coloured field to the recessed parts. Also splayed the toes, ran extensors onto the knuckles and recovered space on buried UV islands.
+
+   The first compressed master was 13,093,248 triangles. The first pack held 338,914 at level 0, 22 surface skins plus eye glow, 365–1,671 px/m. Projection and GLB export took 210.5 s. Import took 96.1 s for 44.8 MB. Seven level-0 CPU shots (776 × 600 to 1,064 × 720) took 301 s in series under shared load. The material encoder switches to metal at 0.5, so the first sculpt's 0.18–0.39 metallic range all became dielectric. The later shell uses colour and roughness for the purple sheen.
+

@@ -7,6 +7,7 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from carve import *
+from layout import layout,density
 from _patina import triangles, blend, sky_tree, openness
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -78,7 +79,9 @@ def atlas(key,p):
                          ['lift','front','muzzle','rear'],'trunk')
     if key in ['collar','ridge','brow','rump','saddle','bite','chin','eyes','cheek']:
         return np.full(len(p),key)
-    for prefix in ['blade','feet','guards','sickle','lever','vanes']:
+    if key.startswith(('sickle','blade','vanes')):
+        return np.full(len(p),key)
+    for prefix in ['feet','guards','lever']:
         if key.startswith(prefix):
             return np.full(len(p),prefix)
     return np.full(len(p),'shoulders' if key!='tail' else 'tail')
@@ -110,6 +113,9 @@ def simplify(high, budget):
         yield low
 
 
+sources = {}
+
+
 def transfer(low,high,ao,pixels):
     verts,faces = buffers(low)
     loop = read(low.data.loop_triangles,'loops',3,np.int32)
@@ -119,11 +125,14 @@ def transfer(low,high,ao,pixels):
     du,dv = (uv[:,1]-uv[:,0]),(uv[:,2]-uv[:,0])
     sign = np.sign(du[:,0]*dv[:,1]-du[:,1]*dv[:,0])[:,None]
     along = unit(sign*((xyz[:,1]-xyz[:,0])*dv[:,1:]-(xyz[:,2]-xyz[:,0])*du[:,1:]))
-    pos,tri = buffers(high)
-    data = high.data
-    source = np.column_stack([read(data.vertices,'normal',3)]+[
-        read(data.attributes[name].data,'vector',3) for name in ['pigment','film']])
-    tree = lib.make(pos.ctypes.data,tri.ctypes.data,len(tri))
+    if high not in sources:
+        pos,tri = buffers(high)
+        data = high.data
+        source = np.column_stack([read(data.vertices,'normal',3)]+[
+            read(data.attributes[name].data,'vector',3) for name in ['pigment','film']])
+        tree = lib.make(pos.ctypes.data,tri.ctypes.data,len(tri))
+        sources[high] = (pos,tri,source,tree)
+    pos,tri,source,tree = sources[high]
     for pixel,i,w in triangles(uv,width):
         p = np.ascontiguousarray(blend(xyz[i],w))
         face = np.empty(len(p),np.int32)
@@ -142,7 +151,9 @@ def transfer(low,high,ao,pixels):
         pixels[pixel,4:6] = hit[:,6:8]
         pixels[pixel,6:9] = slope*.5+.5
         pixels[pixel,9:12] = hit[:,8:9]*[1,.155,.009]
-    lib.discard(tree)
+    if high["skin"] != "body":
+        lib.discard(tree)
+        del sources[high]
 
 
 def maps(name,pixels):
@@ -198,14 +209,19 @@ def export(budget):
     log('Occlusion')
     for key in sorted({o['skin'] for o in low}):
         subset = [o for o in low if o['skin']==key]
-        art._lay_out(subset)
+        layout(subset,occlusion)
+        log(key,"layout",density(subset,occlusion),"on exposed faces")
         pixels = np.zeros((width*width,12),np.float32)
         for o in subset:
             transfer(o,bpy.data.objects[o['high']],occlusion[o],pixels)
+        log(key,"projected")
         mat = maps(key,pixels)
         for o in subset:
             art._dress(o,mat)
         log(key,round((pixels[:,3]>0).mean(),3),'covered')
+    for _,_,_,tree in sources.values():
+        lib.discard(tree)
+    sources.clear()
     for part in source:
         bpy.data.objects.remove(part,do_unlink=True)
     model = art.join(low)

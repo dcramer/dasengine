@@ -87,7 +87,7 @@ def skin(part, kind, strokes=(), vessels=()):
     X = abs(x)
     mirrored = np.column_stack([X,y,z])
     muscle = sum(brush(mirrored, line) for line in strokes)
-    vein = sum(brush(at, line) for line in vessels)
+    vein = sum((brush(at, line) for line in vessels),np.zeros_like(x))
     stain, grain, speck = [noise(at, size, i) for i,size in enumerate([38,8.2,1.95])]
     warp = 2.6*grain+stain*6
     if kind == 'hide':
@@ -114,17 +114,30 @@ def skin(part, kind, strokes=(), vessels=()):
     wrinkle = joint*(.35+grain)*(.5-crease**3)
     pore = ramp(speck,.66,.92)
     relief = muscle+vein+wrinkle*1.85+(grain-.5)*1.38+(speck-.5)*.43-pore*.31
+    # Nasal pits bulge around the wet edge. Each is a depression in the same skin.
+    nose = (((X-43)+.49*(y-394))/9)**2+((y-394)/14)**2
+    nostril = np.exp(-nose)*ramp(z,-635,-669) if kind=='hide' else np.zeros_like(X)
+    relief += -14*nostril + 3.7*bell((nostril-.18)/.105)
+    if kind in ('lip','velvet'):
+        along = X-.68*z+.28*y+stain*8+grain*2
+        grooves = ramp(sin(along*.86+sin(y*.4)+sin(z*.3)),.23,.96)*(.26+grain)
+        relief += .42*speck-.86*grooves+1.4*(stain-.4)
     pos = at+normal*relief[:,None]
     data.vertices.foreach_set("co",np.ascontiguousarray(pos*.001,np.float32).ravel())
     data.update()
     rgb = colour(kind)*(.52+.62*stain+.6*grain+.16*speck+.36*wrinkle-.26*pore)[:,None]
     if kind == 'hide':
-        rgb = mix(rgb,(.145,.012,.086),tone*(.54+.5*grain))
+        rgb = mix(rgb,(.103,.008,.061),tone*(.31+.39*grain))
         rgb = mix(rgb,(.025,.009,.008),ramp(y,75,12)*.65)
     rgb = mix(rgb,(.28,.009,.021),ramp(vein,0,1.6)*.7)
     wet = .24+.15*grain+.11*stain+.055*wrinkle
     if kind in ('lip','velvet','heart'):
         wet *= .63
+    if kind in ('lip','velvet'):
+        rgb = mix(rgb,(.074,.004,.012),grooves*.39+grain*.33)
+        rgb = mix(rgb,(.51,.129,.095),ramp(speck,.51,.98)*.28)
+        wet += .078*grain
+    rgb = mix(rgb,(.005,.001,.003),ramp(nostril,.08,.48))
     paint(part,rgb,wet)
 
 
@@ -135,8 +148,8 @@ def enamel(part, kind, p, t, a, length, width):
     flutes = noise(np.column_stack([u,v,t]),[.059,.059,.19],13)
     stripe = .52*big+.26*scuff+.22*flutes
     end = ramp(t,.58,1)
-    angle = a+.13*sin(t*6+u*4)+.05*scuff
-    phase = length*t + 7*big + scuff + 2.6*sin(5*a+t*10)
+    angle = a+.18*sin(t*6+u*4)+.065*scuff+.14*(big-.5)
+    phase = length*(t+.07*u*u*sin(4*t)+.12*v+.035*sin(a*3+3*t)) + 11*big + 2*scuff + 2.6*sin(5*a+t*10)
     growth = sin(phase*.39)*.5+.5
     fine = sin(phase*1.8+grain)
     chip = ramp(scuff+.22*grain,.79,1.04)
@@ -150,27 +163,42 @@ def enamel(part, kind, p, t, a, length, width):
     base = colour(kind)
     if kind in ('shell','fin','thorn','crown'):
         # Peripheral fluting with a recessed trough and old amber growth at each keel.
-        rib = (.5+.5*cos(angle*8+sin(a*3)))**5
-        track = bell((abs(u)-.54+.18*sin(t*4)+.054*big)*19)
-        spine = bell(u*8)*ramp(v,0,1)
-        relief += 2.9*rib+2.3*spine-2*track+1.85*growth**5-.82*chip-1.6*nick
-        edge = (.2+.8*end)*(rib*.6+stripe*.75+growth*.25)+.5*chip+.1*spine
-        rgb = mix(base,(.26,.104,.047),edge)
-        rgb = mix(rgb,(.029,.006,.031),track*.93+(.78-stripe)*.76)
-        rgb = mix(rgb,(.58,.332,.147),ramp(edge+.14*grain,.96,1.47))
-        metal = .18+.21*(1-end)
+        # Eroded longitudinal buttresses wrap a recessed wine-coloured field.
+        # Coupled bends turn each line as it feeds into the hard leading rib.
+        wave = angle+.18*sin(3*angle+6*t)+.026*sin(a*6+t*29)
+        keel = bell(u*8)*ramp(v,0,1)
+        rib = (.5+.5*cos(wave*6+sin(a*3)))**5
+        track = bell((abs(u)-.55+.19*sin(t*4)+.065*big)*24)
+        layer = t+.128*abs(u)+.082*v+.113*cos(2*angle)+.03*big
+        margin = sum(bell((layer-x)/r) for x,r in [(.383,.023),(.669,.033),(.837,.02)])
+        fault = sum(bell((layer-x)/.009) for x in [.408,.706,.861])
+        margin *= ramp(stripe,.16,.68)
+        growth *= ramp(stripe,.38,.73)
+        relief += 4.9*rib+3.6*keel-2.5*track+.64*growth**4-2*chip-1.6*nick
+        relief += margin*(5-4*chip)-2*fault
+        edge = .28*stripe+(.27+.73*end)*(.63*rib+.54*stripe)+.35*margin+.15*keel+.37*chip
+        rgb = mix((.018,.004,.016),(.228,.074,.033),edge)
+        rgb = mix(rgb,(.024,.003,.021),track*.89+(.82-stripe)*.81+.64*fault)
+        rgb = mix(rgb,(.53,.254,.101),ramp(edge+.2*grain,.75,1.29))
+        rough = .27+.12*scuff-.084*rib+.05*grain+.09*track-.07*margin
         if kind in ('fin','crown'):
-            seam = ramp(abs(u),.44,.72)*ramp(t,.03,.26)*ramp(t,.81,.56)
-            seam *= ramp(stripe+growth*.19+v*.24,.34,.65)
-            rgb = mix(rgb,(.37,.009,.167),seam*.91)
-            relief -= seam*2.1
+            field = abs(u)-.76+.1*sin(t*10+u*4)+.22*(stripe-.5)
+            seam = ramp(field,-.032,.068)*ramp(t,.05,.32)*ramp(t,.79,.49)
+            seam *= 1-ramp(rib+.22*margin,.12,.56)
+            membrane = mix((.081,.003,.053),(.344,.012,.149),ramp(stripe,.31,.74))
+            rgb = mix(rgb,membrane,seam)
+            relief -= seam*3.2
     elif kind in ('horn','fang','talon'):
         sharp = ramp(v,.42,.95)
         fibres = (.5+.5*sin(angle*11+3*big+t*4))**4
-        relief += amount*(1.6*fibres+.5*growth**3-1.4*chip-1.05*nick)
-        root = ramp(t+.21*flutes+.09*big,.58,.17)
+        relief += amount*(1.7*fibres+.37*growth**3-1.2*chip-.67*nick)
+        root = ramp(t+.19*flutes+.11*big,.76,.19)
         rgb = mix(base,(.138,.035,.016),root)
-        rgb = mix(rgb,(.99,.78,.42),sharp*.42+end*.53)
+        rgb = mix(rgb,(.99,.78,.42),sharp*.53+end*.56)
+        line = bell((v-.78+.06*sin(11*t)+.056*big)*28)
+        relief -= line*1.25
+        rgb = mix(rgb,(.113,.049,.021),.55*line)
+        rgb = mix(rgb,(.251,.092,.025),ramp(fibres+.34*flutes+.25*root,.84,1.26)*.52)
         rgb = mix(rgb,(.122,.045,.018),.55*nick+.66*crack)
         rough -= .07*sharp
     elif kind in ('iris','socket'):
@@ -185,7 +213,7 @@ def enamel(part, kind, p, t, a, length, width):
         relief += growth**4*.7
         rgb = base*(.57+stripe)[:,None]
         rough *= .58
-    rgb *= (.49+.42*scuff+.28*grain+.36*flutes+.18*growth-.51*scratch-.42*crack)[:,None]
+    rgb *= (.49+.43*scuff+.29*grain+.36*flutes+.07*growth+.09*big-.52*scratch-.45*crack)[:,None]
     paint(part,rgb,rough,metal,glow)
     return relief*amount*ramp(t,0,.12)*ramp(t,1,.77)
 
@@ -225,7 +253,7 @@ def sweep(name, rows, kind='hide', side=1, bone='', group='', shape='', resoluti
     if shape in ('blade','fin'):
         u = u*(1-.62*v)
         if shape == 'fin':
-            u *= .87+.13*cos(a*6+sin(5*t))
+            u *= .81+.19*cos(a*5+sin(5*t))
     if shape == 'scale':
         u *= .68+.32*(side*u)
     if shape == 'eye':

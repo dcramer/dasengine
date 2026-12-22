@@ -72,6 +72,10 @@ def flesh():
         f = s*85
         lay('masseter',[(84,419,-398,50,65),(109,400,-490,47,63),(113,378,-551,32,30),
                         (89,372,-619,12,13)],s)
+        lay('fold',[(78,401,-651,3,5),(111,398,-617,16,14),(139,407,-572,18,14),
+                    (149,434,-533,15,23),(140,451,-506,3,3)],s)
+        lay('canthus',[(59,403,-673,7,9),(87,425,-632,23,19),
+                        (113,456,-576,26,24),(132,479,-534,15,20)],s)
         lay('triceps',[(129,594,-205,67,74),(195,493,-239,101,107),(226,385,-153+.27*f,74,72),
              (237,324,-106+.4*f,49,57),(249,276,-158+.61*f,51,63),
              (260,218,-229+.79*f,46,54),(272,134,-309+f,28,31),
@@ -85,13 +89,21 @@ def flesh():
              (254,89,362-f,25,26),(254,53,365-f,31,37)],s)
         lay('hamstring',[(128,548,397,43,62),(202,442,380,82,74),
                           (214,326,271-.5*f,57,58),(215,301,196-.61*f,21,29)],s)
+        lay('gastroc',[(196,475,431,31,27),(240,419,370-.19*f,66,61),
+                        (248,354,275-.49*f,41,46),(233,317,191-.61*f,18,21)],s)
+        lay('tarsal',[(239,258,320-f,31,36),(262,220,418-f,21,22),
+                       (268,159,378-f,10,14),(261,118,340-f,13,11)],s)
         lay('lifter',[(158,529,-230,64,60),(223,649,-232,73,78),(283,750,-180,52,52),
               (315,833,-114,35,40),(351,967,-39,27,33),(364,1022,-42,39,42),
               (375,1030,-90,31,37)],s,sickle_turn(s))
         for x,z in [(279,-349+f),(254,350-f)]:
+            lay('flexor',[(x,119,z+26,16,15),(x+21,87,z+28,22,19),
+                         (x+29,73,z+8,22,20),(x+12,63,z-14,13,14)],s)
             lay('cushion',[(x,58,z+47,20,25),(x,53,z+8,61,47),
                             (x,49,z-36,72,40),(x,45,z-65,38,22)],s)
             for j in (-1,0,1):
+                lay('extensor',[(x+7*j,98,z+31,9,12),(x+17*j,90,z+2,13,12),
+                    (x+37*j,87,z-29,13,11),(x+51*j,74,z-58,11,12)],s)
                 lay('knuckle',[(x+24*j,53,z+2,23,30),(x+43*j,57,z-26,28,36),
                      (x+53*j,46,z-59+7*abs(j),27,35),(x+57*j,41,z-86+7*abs(j),21,22)],s)
             veins.append([(s*(x+17),79,z+7,3,1),(s*(x+26),83,z-15,3,2),
@@ -136,8 +148,8 @@ def armour():
 def fins(s):
     for i,(z,y,h,lean,x) in enumerate([(-199,520,399,212,296),(-48,551,517+22*s,392,341),
                     (144,466,471,365,318),(287,430,317,306,351)]):
-        sweep('vane',[(129,y,z,43,46),(182,y+.16*h,z+.046*lean,52,84),
-             (216,y+.38*h,z+.167*lean,56,99),(242,y+.64*h,z+.362*lean,38,71),
+        sweep('vane',[(129,y,z,43,46),(182,y+.16*h,z+.046*lean,44,72),
+             (216,y+.38*h,z+.167*lean,44,81),(242,y+.64*h,z+.362*lean,27,53),
              (x*.895,y+.84*h,z+.625*lean,18,35),(x,y+h,z+lean,.6,1)],
              'fin',s,'thorax' if i<2 else 'pelvis','vanes'+str(i//2)+label(s),'fin',resolution=(260,160))
 
@@ -166,11 +178,11 @@ def stride(s):
     k,f = label(s),85*s
     for x,z,bone in [(279,-349+f,'palm'),(254,350-f,'pad')]:
         for j in (-1,0,1):
-            a,b = x+54*j,z+9*abs(j)
+            a,b = x+55*j,z+15*abs(j)-7+4*sin(s+j+z)
             sweep('claw',[(a,48,b-52,19,22),(a+3*j,56,b-88,24,31),
-                (a+8*j,46,b-126,18,24),(a+12*j,23,b-149,9,15),
-                (a+14*j,2,b-155,.8,1)],'talon',s,bone+k,'feet'+k,'blade')
-            sweep('quick',[(a,53,b-39,16,22),(a,58,b-66,28,28),(a+2*j,54,b-91,23,24),
+                (a+12*j,46,b-126,17,23),(a+18*j,23,b-149,9,15),
+                (a+19*j,2,b-155,.8,1)],'talon',s,bone+k,'feet'+k,'blade')
+            sweep('quick',[(a,53,b-39,16,22),(a,59,b-66,29,33),(a+2*j,59,b-87,27,33),
                            (a+3*j,52,b-109,5,5)],'thorn',s,bone+k,'feet'+k)
     sweep('bracer',[(232,314,-116+f*.4,36,48),(258,263,-166+f*.72,65,72),
              (277,206,-254+f*.85,63,69),(288,145,-322+f,40,51),(292,116,-357+f,14,31),
@@ -190,7 +202,8 @@ def face(s):
     # The lower forks have pleated gular skin on the inside and a growing edge over the chin.
     jaw = 'jaw'+k
     bones = [sweep('jaw',[(78,364,-442,38,47),(95,312,-501,52,53),
-                 (107,275,-594,40,40),(87,274,-659,36,31),(38,291,-697,14,17)],side=s)]
+                 (107,275,-594,40,40),(87,274,-659,32,31),(51,281,-692,22,21),
+                 (32,292,-701,11,13),(27,295,-702,3,3)],side=s)]
     for j in range(4):
         t = .25*j
         bones.append(sweep('pleat',[(88+t*24,374,-458-81*t,26,22),(93+t*26,326,-469-81*t,22,26),
@@ -206,7 +219,13 @@ def face(s):
                  (59,303,-670,17,16),(30,307,-686,13,13)] if up==1 else
                 [(94,365,-510,17,22),(100,360,-568,21,19),(76,357,-634,19,18),
                  (41,356,-669,17,16),(4,356,-683,12,14)])
-        sweep('gingiva',path,'velvet',s,bone,'bite')
+        gums = [sweep('mucosa',path,side=s)]
+        if up == 1:
+            gums.append(sweep('pocket',[(67,296,-661,17,21),(46,299,-677,18,18),
+                           (28,298,-687,15,16),(22,298,-690,5,7)],side=s))
+        else:
+            gums.append(sweep('arch',[(0,351,-680,15,14),(0,361,-666,24,16),
+                                       (0,370,-650,16,15)],side=s))
         roots = spline(path,np.linspace(.12,.965,10)+.026*up)
         for j,(x,y,z,w,h) in enumerate(roots):
             age = .5+.5*cos(j*10.66+up*4+s*.94)
@@ -215,10 +234,21 @@ def face(s):
             tip = .34
             if j == 4 and up==s:
                 l,r,tip = 19,8,4
-            x -= 7
+            x -= 5
+            y += up*(1+age*4)
+            # Short, swollen papillae grow into one scalloped gum.
+            gums.append(sweep('root',[(x,y-9*up,z,r*1.3,13),(x+3,y+6*up,z,r*1.63,12),
+                         (x+1,y+(11+4*age)*up,z,r*1.42,10),
+                         (x,y+(14+4*age)*up,z,r*.83,7)],side=s))
             sweep('incisor',[(x,y+up*6,z,r*.8,r),(x-1,y+up*15,z-1,r,r),
                   (x-4,y+up*l*.82,z+2,r*.62,r*.52),
                   (x-8,y+up*l,z+6,tip,tip)],'fang',s,bone,'bite')
+        if up==-1 and s<0:
+            arch.extend(gums)
+        else:
+            gum = art.merge(gums+(arch if up==-1 else []),voxel=.00082,soft=.0033,stuff=swatch('velvet'))
+            gum['skin'],gum['bone'] = 'bite',bone
+            skin(gum,'velvet')
     sweep('malar',[(107,405,-452,37,47),(145,360,-509,46,53),
           (177,309,-562,47,45),(185,299,-608,37,34),(197,293,-634,7,12)],'shell',s,'head','cheek')
     sweep('catch',[(153,343,-522,33,38),(183,296,-586,46,44),
@@ -229,17 +259,12 @@ def face(s):
                     (141,456,-517,11,18),(142,468,-485,1,2)],'socket')
     feature('lantern',[(96,409,-638,2,2),(116,413,-619,16,11),(134,430,-588,22,16),
                      (150,447,-558,14,11),(157,452,-542,1,1)],'iris')
-    feature('brow',[(63,409,-663,4,6),(104,433,-627,19,15),(138,459,-573,23,18),
-                    (153,486,-512,17,27),(165,503,-458,2,2)],'thorn')
-    feature('lid',[(78,405,-652,2,4),(109,401,-617,13,11),(139,410,-572,18,13),
-                    (149,436,-533,13,21),(140,451,-506,3,3)],'lip')
-    feature('nostril',[(32,386,-692,3,3),(43,396,-685,9,7),(49,407,-676,7,6),
-                         (53,411,-671,1,1)],'socket')
-
-
+    feature('brow',[(61,404,-669,1,3),(101,435,-630,16,13),(142,455,-576,22,26),
+                    (151,482,-523,25,30),(165,512,-455,7,14),(170,527,-436,1,1)],'thorn')
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.edit.use_global_undo = False
 flesh()
+arch = []
 for side in sides:
     skeleton(side)
     face(side)
@@ -251,8 +276,8 @@ parts = art._all()
 sculpt = sum(len(o.data.loops)-2*len(o.data.polygons) for o in parts)
 for part in parts:
     part.data.shade_smooth()
-    part.data.transform(art.ACROSS)
-bpy.context.scene['skeleton'] = json.dumps(joints)
+    part.data.transform(art.ACROSS @ art.Matrix.Diagonal((1.,1.,.964,1.)))
+bpy.context.scene['skeleton'] = json.dumps([(j,parent,[x,y,z*.964]) for j,parent,(x,y,z) in joints])
 print('Sculpt',sculpt,'triangles',len(parts),'parts')
 master.parent.mkdir(exist_ok=True,parents=True)
 bpy.ops.outliner.orphans_purge(do_recursive=True)
