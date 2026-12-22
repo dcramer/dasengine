@@ -1,0 +1,27 @@
+# Claimfall · A
+
+Original geometry and procedural materials, made here. The working axes are metres, Y up and the nose at negative Z.
+
+## Roughneck · shift 39
+
+The 1.9 m silhouette hangs from a pressure collar above a short breastplate. The tank sits close against the spine. Load goes through webbing to the waist. He catches the toe caps on grating, rubs the cuffs on rock and keeps the lamp together with tape.
+
+1. The first sheet read as a suited person, but the long unbroken arm and thigh contours, mitten ends, low belt cutting through the hip, unsupported shins and blank tank looked like a doll. Moved the belt, pinned and simulated cloth around the joints, split fingers, added joint seals, straps and a vented pack in rails.
+2. Open visor exposed a staring, bare head in a bright yellow void. The waist, pack sides, shins and boots had little to look at. Added shadowed fabric liner, scuff lines, lid and cheek adjustments, tool loop, cutters, spare lead, close-fitting repair patches with stitches, serials, sockets, heel cleats and pack plumbing.
+3. The scuffs looked too evenly combed, the canvas too light and the lid correction too small. Varied the two sides, darkened the waxed cloth and moved the upper lids. Moved the belt fittings onto the face sheet to share the texels. Check found 0 loose of 529 pieces and 0% flat and empty.
+
+The first engine render exposed an encoding mistake in the local baker. Fixed the linear-to-sRGB conversion and rebaked. Inspected the engine sheet, face, front and a bent-arm and leg pose. **149,363 triangles** in the pack, 6 skins at 433–726 px/m, 17 warden bones, 3 rounds, about 33 min including tooling. Source mesh in round 3 was about 646k triangles.
+
+Still below the bar. The visor suggests clarity with a dark perimeter and scratches across an open centre. It has no transparent refracting surface. The face is visible but shadowed, the lower lids and brows too sharp, the stare stiff. The forearm webbing stands proud, a few straps read as hoops and the pouches lack compressive folds. The lamp is unlit. Fabric and stitches lose definition below 1,000 px/m. The bent pose holds together, but weight blending is no substitute for sliding cloth or a tested animation.
+
+### Method and reproduction
+
+The machine is a Ryzen AI MAX+ 395 on Linux. Commands use logical CPUs 8–11, one job at a time, Blender 5.2.6 with four threads. Elapsed times include inspection, tooling and retries. Nothing downloaded. No changes under tools/art.
+
+The inspection sheets use six orthographic angles plus two perspective cameras 0.5 m from their targets. They show source geometry under Cycles lighting. The first two stages were successive edits. The checked-in scripts describe the last revision. To take fresh inspection pictures from the repository root, set `A=experiments/claimfall-models/a`, `T=target/contest/a`, create `$T` and run the following, substituting the script name.
+
+```sh
+taskset -c 8-11 env ROUND=3 DAS_ART_QUICK=1 DAS_ART_OUT="$PWD/$T" ~/.local/bin/blender -t 4 -b --factory-startup --python-exit-code 3 -P tools/art/blender/run.py -- "$A/roughneck.py"
+```
+
+The stock Cycles bake spent 254 seconds just on the bib, so I interrupted it and built a local CPU baker. The normal art pipeline still assembles, checks, culls, reduces, unwraps, rigs and exports each asset. `_patina.py` replaces the texture pass for these scripts. It samples the fine surface nearest each UV sample, casts onto attached details, evaluates short-range occlusion at mesh vertices and paints the material recipes procedurally in metres. The high normals and the height field contribute to a tangent-space map. Each map is sampled at 2048² with two samples of boundary padding, filled with the art library and reduced in the engine. This baker uses its own response to the material parameters. In particular preview colour, deep dirt, grain and chipped edges can differ substantially. The engine pictures are authoritative.
