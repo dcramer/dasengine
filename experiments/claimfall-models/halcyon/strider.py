@@ -68,7 +68,7 @@ def body():
         res=(60, 44),
     )
     eye = bone("eye", hood, (0, 1694, -718))
-    lens("iris", eye, "eye", (0, 1694, -761), (126, 76, 65), res=(48, 26))
+    lens("iris", eye, "beacon", (0, 1694, -769), (128, 72, 61), res=(48, 26))
     lance = bone("lance", b, (0, 1100, -275))
     d = unit(V([0, -0.375, -1]))
     root = V([0, 1100, -275])

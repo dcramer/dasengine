@@ -80,7 +80,7 @@ if walker:
     if "step" in sys.argv:
         view("step", 29, 7, 4.92, (0, 1.29, 0), 1.25)
     if "bearing" in sys.argv:
-        view("bearing", 5, 3, 0.5, (0.777, 1.394, -0.902), 1.23, 19)
+        view("bearing", -27, 3, 0.5, (0.744, 1.45, -0.92), 1.23, 19)
     if "knee" in sys.argv:
         view("knee", 38, 8, 0.5, (1.051, 1.435, -0.996), 1.21, 28)
 else:
@@ -111,3 +111,13 @@ for team, rgb in [
         view(team, 28, 21, 3.18, (-0.07, 1.07, -0.11), 1.13, 35, rgb)
 if "palm" in sys.argv[2:]:
     view("palm", -42, -14, 0.5, (0.62, 1.035, -0.348), 1.26, 21)
+
+if walker and "straighten" in sys.argv[2:]:
+    # In take mode shot supplies its own side and front cameras and
+    # places four copies in each quadrant, eight frames per angle.
+    subprocess.run([
+        "taskset","-c","24-29","cargo","das","shot",f"pack={root}/strider.pack",
+        "shape=strider","take=straighten","level=0","size=1280x640",
+        "look=faded","sun=32","name=halcyon-straighten",
+    ],cwd=engine,check=True)
+    (engine/"target/reports/halcyon-straighten.png").replace(folder/"straighten.png")

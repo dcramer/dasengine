@@ -44,7 +44,7 @@ def clockwork(b, hood, eye, lance, root, d, plume):
             X,
             res=(20, 38),
         )
-        sweep(
+        lid = sweep(
             "lid",
             hood,
             "steel",
@@ -60,6 +60,14 @@ def clockwork(b, hood, eye, lance, root, d, plume):
             lip=11,
             res=(34, 26),
         )
+        for a in (-0.68, -0.4):
+            chase(
+                lid,
+                "silver",
+                [(0.06, a * 0.4, 0.2), (0.22, a, 3.6), (0.39, a * 1.2, 2.1), (0.59, a * 0.7, 0.3)],
+                offset=1,
+                res=(14, 26),
+            )
         line(
             "lash",
             hood,
@@ -150,7 +158,66 @@ def clockwork(b, hood, eye, lance, root, d, plume):
     jewel("forehead", hood, (0, 2024, -725), (0, 0.88, 0.48), (0, 0.48, -0.88), 64, 151)
     lens("orbit", hood, "onyx", (0, 1699, -742), (168, 103, 76), res=(48, 24))
     lens("lens", eye, "crystal", (0, 1698, -774), (142, 85, 46), res=(44, 25))
-    lens("pupil", eye, "crystal", (0, 1693, -826), (24, 58, 10), res=(30, 20))
+    # Radial divisions are leaves under the outer race. The slit sits
+    # above the light so the entire optic can retract into the socket.
+    lens("pupil", eye, "onyx", (0, 1694, -828), (18, 48, 10), res=(36, 22))
+    lens("catchlight", eye, "silver", (-6, 1713, -837), (3, 14, 2), res=(16, 12))
+    for i in range(22):
+        a = i * 2 * pi / 22
+        line(
+            "iris leaf",
+            eye,
+            "steel",
+            [
+                (*(V([0, 1694, -799]) + V([w * cos(a + o), h * sin(a + o), z])), r)
+                for w, h, o, z, r in [
+                    (142, 83, 0.22, 21, 1),
+                    (125, 76, 0.135, -6, 9),
+                    (114, 66, 0.06, -17, 7),
+                    (86, 46, 0, -21, 1),
+                ]
+            ],
+            4,
+            F,
+            res=(12, 14),
+        )
+    for side in (-1, 1):
+        line(
+            "mandible",
+            hood,
+            "pewter",
+            [
+                (side * x, y, z, w, h)
+                for x, y, z, w, h in [
+                    (182, 1679, -712, 2, 2),
+                    (121, 1624, -750, 22, 35),
+                    (61, 1562, -754, 32, 34),
+                    (29, 1447, -699, 20, 24),
+                    (13, 1313, -575, 2, 2),
+                ]
+            ],
+            5,
+            F,
+            res=(24, 24),
+        )
+    sweep(
+        "stern",
+        b,
+        "pewter",
+        [
+            (0, 749, 213, 3, 2),
+            (0, 904, 349, 177, 82),
+            (0, 1039, 403, 223, 99),
+            (0, 1144, 357, 162, 83),
+            (0, 1292, 241, 18, 8),
+        ],
+        -F,
+        axis=Y,
+        bow=0.37,
+        lip=17,
+        res=(42, 30),
+    )
+    jewel("bearing cover", b, (0, 1015, 495), Y, -F, 70, 133)
     # Inset access plate behind the mantle, keyway under the latch.
     sweep(
         "hatch",
@@ -217,25 +284,27 @@ def clockwork(b, hood, eye, lance, root, d, plume):
         res=(18, 32),
     )
     for s in (-1, 1):
-        for i in range(10):
-            z = 429 + 55 * i
+        for i in range(13):
+            z = 486 + 41 * i
             t = (z - 400) / 720
-            y = 2819 + 157 * sin(pi * t * 0.746)
+            y = 2807 + 151 * sin(pi * t * 0.746)
+            reach = 0.71 + 0.4 * sin(t * pi)
             sweep(
                 "barb",
                 plume,
                 "pewter" if i % 3 == 0 else "steel",
                 [
-                    (s * x, y + v, z + k, w, h)
+                    (s * x * reach, y + v * reach, z + k * reach, w * reach, h)
                     for x, v, k, w, h in [
                         (3, -14, 0, 3, 3),
-                        (62, -19, 46, 32, 14),
-                        (113, -40, 118, 25, 11),
-                        (132, -69, 206, 2, 1),
+                        (62, 9, 51, 34, 11),
+                        (108, -18, 124, 29, 9),
+                        (128, -39, 201, 14, 6),
+                        (118, -42 + 24 * t, 249, 1, 1),
                     ]
                 ],
                 Y,
-                axis=(s * 0.6, -0.19, 1),
+                axis=(s * 0.42, -0.12, 1),
                 lip=4,
                 res=(20, 14),
             )

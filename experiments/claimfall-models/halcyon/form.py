@@ -19,7 +19,9 @@ X = V([1, 0, 0])
 density = 4
 grey = "grey" in sys.argv
 palette = {
-    "steel": "48617a",
+    "steel": "586d84",
+    "opal": "52a6c3",
+    "beacon": "61c9fb",
     "pewter": "abb4bf",
     "silver": "c4cbd5",
     "temper": "78859a",
@@ -363,4 +365,4 @@ def cut_stone(b, loc, axis, face, w, h):
         ]
     )
     # Winding of the longitudinal and angular tangents must point out.
-    grid("table", b, "crystal", pts[:, ::-1], 8, 4)
+    grid("table", b, "opal" if b == "hood" or b.startswith("knee.") else "crystal", pts[:, ::-1], 8, 4)

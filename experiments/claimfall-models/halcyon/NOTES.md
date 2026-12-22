@@ -140,3 +140,11 @@ The eye and narrow body read at 40 m and the black shape has the high arches. Th
 1. The front, side and back cut off the nearest point. Pull back and lower the aim, then turn the step to separate the legs.
 2. The side fields take 27.7% overhead. The hood has only 587 px/m on its largest metal part. Restore the broad pewter borders, turn the raised banks around a larger setting, repeat the die down the length and use the worn close material on metal.
 3. Spring loops stick out of the second link. Seat them over the bent centreline and reduce their radius. Bring the point to ground within a tenth of a millimetre.
+
+### Round 2
+
+The new side and rear pictures show the points on the ground. A rear leg is lost against the body in the small black front view. In grey the body, legs and weapon separate. The 60 m study gives 21.6% and all four sides read clearly. The fine joint is partly hidden by the near knee. The narrow foot, lance flutes and long pointed knee have the family curves. The reference uses broader changes of value at the face. The back of the chassis looks unfinished below the access hatch.
+
+1. The eye looks like a white disc behind a marble. Tint the light from the centre out and make a real mechanical aperture with overlapping leaves.
+2. The hood and knee stones lose almost all their colour on the dark facets. The crystal die for curved drops puts its darkest part across the cut table. Give the octagonal stones their own milk, veins and light at the girdle. Fit the missing rear plate.
+3. The plume teeth are straight and equally spaced. Curve and overlap them into a fan, with shorter vanes at the root and tip. Turn the 0.5 m joint camera past the knee shield.

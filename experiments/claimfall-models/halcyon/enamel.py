@@ -177,6 +177,25 @@ def paint(key):
             mix(bell((x - 0.06) / 0.24), [0.87, 1, 1])
         glow = color**1.8 * (0.94 + 0.11 * line + 0.15 * wash)[..., None]
         rough = 0.09
+    elif key == "beacon":
+        meridian = sin((u - 0.5) * 2 * pi)
+        radius = np.hypot(meridian, 2 * v - 1)
+        filament = sin(47 * np.arctan2(2 * v - 1, meridian) + 7 * radius + wash * 2)
+        color *= (0.52 + 0.34 * bell(radius / 0.56) + 0.08 * filament + 0.07 * speck)[..., None]
+        mix(0.68 * bell((radius - 0.48) / 0.048), [0.59, 0.94, 1])
+        mix(0.8 * bell(radius / 0.254), [0.84, 1, 1])
+        glow = color**2 * 0.92
+        rough = 0.115
+    elif key == "opal":
+        # The girdle unwraps around u. A milky table above the inclusions
+        # scatters the light to a different depth in each of eight facets.
+        facet = np.floor(8 * u)
+        flash = bell((v - 0.72 - 0.16 * sin(2 * pi * u) - 0.082 * wash) / 0.038)
+        vein = bell((v - 0.471 - 0.051 * wash - 0.062 * sin(7 * pi * u) - 0.023 * speck) / 0.009)
+        color *= (0.82 + 0.24 * cos(facet * 2.3) + 0.32 * wash + 0.16 * speck)[..., None]
+        mix(0.74 * flash + 0.59 * vein + 0.3 * ramp(v, 0.61, 0.92), [0.79, 0.94, 0.98])
+        rough = 0.069 + 0.04 * speck
+        h += 0.21 * vein + 0.067 * speck
     elif key == "crystal":
         # Eight planes turned against a milky inclusion.
         angle = np.arctan2(v - 0.42, (u - 0.5) * 2.3)
