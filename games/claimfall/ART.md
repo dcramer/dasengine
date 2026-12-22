@@ -80,7 +80,7 @@ The numbers are for the finest level, seen from close by. The engine makes the c
 | A vehicle, walker or small ship | 500,000 to 700,000 | 12 to 16 | 800, and `up_close` on large plates |
 | A huge ship, or a hall with its inside | 700,000 to 1,000,000 | 12, and `up_close` on every large side | 250, and sharp by its pattern |
 
-**Raised on 2026-12-21,** after the owner found the shapes far too low in polygons, for the second time. No battle has been measured with these numbers.
+**Raised on 2026-12-21,** after the owner found the shapes far too low in polygons, for the second time. Measured on 2026-12-22 with twelve finished models: [a battle of 270](../../experiments/claimfall-battle/README.md) holds 60 pictures a second on bare ground, outside the browser.
 
 **The sculpt that a model is baked from** has at least 5 million triangles for a body and 10 million for a vehicle. The tool and the packs set no limit of their own, `most=` has to be given.
 

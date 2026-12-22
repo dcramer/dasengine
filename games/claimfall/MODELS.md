@@ -39,20 +39,31 @@
 | **In the air** | Lens, Augur, Longbow, Sky Arch, High Observatory |
 | **The last word** | Cathedral, Paragon |
 
+## How a group goes
+
+The owner accepted the look of all three races on 2026-12-22. From here a race is made in portions of about four models, in the order of its groups.
+
+1. **Look first.** All pictures of a model, its line in [LOOKS](LOOKS.md), its size in `buildings.toml` or its size and speed in `UNITS.md` and `numbers.toml`, and the lessons in [STYLE](STYLE.md).
+2. **Outline in the engine,** beside the last accepted models of its race and a roughneck. It goes on when it is known small and black.
+3. **Full detail, two rounds or more.** Things as large as a hall three or more. A small thing may be quick, but not simple.
+4. **Movements.** Whoever walks: `idle`, a slow walk, a run at its `speed`, its attack or work, and `fall`. Flyers: hover, flight, attack, fall. Buildings: whatever they do all day, and their gate if they have one. No edge gets longer than twice its length at rest, and somebody looks at the films from the side, behind and above.
+5. **Halls one can enter** follow [the rules for halls](RULES.md#6-halls-from-inside): rooms, a gate, a second way in, works, and a coarse shape for walking and shooting, named `NAME-solid`.
+6. **Skins are scarcer than triangles.** The engine has room for 3,008 small pictures and 192 full ones, and the first fifteen wear about 570. Use the finishes that the race has already, unchanged to the last byte, wherever they look as good from half a metre. New pictures are for faces, weapons and what only this model has. Say how many are new.
+7. **The seven checks** of STYLE, one picture of the portion side by side beside the originals, and a line on each fault that is left.
+
+A portion comes back to the thread that leads, which sends models back or takes them over. The owner sees each group when it is whole.
+
 ## Where we are
 
 | Model | State | Since |
 |---|---|---|
-| Roughneck | Finished, with eight movements, waits for the owner | 2026-12-22 |
-| Nipper | Finished, waits for the owner | 2026-12-21 |
-| Duelist | Finished, waits for the owner | 2026-12-22 |
-| Anvil, Anvil planted | Finished, waits for the owner | 2026-12-22 |
-| Needler | Finished, skin repaired where it stretched in movement, waits for the owner | 2026-12-22 |
-| Strider | Finished, waits for the owner | 2026-12-22 |
-| Breaker, Old Hunger, Bulwark, Skimmer | Finished, wait for the owner | 2026-12-22 |
-| Medlift | Finished, waits for the owner. Its windscreen needs glass from the engine | 2026-12-22 |
-| Kite | Finished, with light and colour from below, waits for the owner | 2026-12-22 |
-| Muster Hall, Nest, Threshold | Finished in a second go, wait for the owner | 2026-12-22 |
+| Roughneck, Breaker, Anvil, Anvil planted, Medlift, Muster Hall | Accepted. The Medlift's windscreen waits for glass in the engine | 2026-12-22 |
+| Nipper, Needler, Old Hunger, Skimmer, Nest | Accepted | 2026-12-22 |
+| Duelist, Strider, Bulwark, Kite, Threshold | Accepted | 2026-12-22 |
+| Open Threshold | Finished as the state `open` of the Threshold, waits for the owner | 2026-12-22 |
+| Rigger, Site Office, Bunkhouse, Gas Rig | Begun | 2026-12-22 |
+| Nibbler, Drifter, Matron, Popper | Begun | 2026-12-22 |
+| Votive, Sanctum, Spindle, Still | Begun | 2026-12-22 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
