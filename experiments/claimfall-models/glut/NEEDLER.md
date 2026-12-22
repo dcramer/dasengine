@@ -58,3 +58,7 @@ On Linux on the Ryzen AI MAX+ 395, logical CPUs 16–23, Blender 5.2.6, software
 ## Where it falls short
 
 The inner hood has soft grey clouds where the light catches it, especially without tint. The contact scales lose fine grain at half a metre, and a few of their overlapping edges show short straight sections. The shoulder ranks are easiest to read in the open pose. Seen almost end on, their tips still bunch together. I would keep those limitations in mind when judging the close-ups alongside the head and blade.
+
+## Mouth and hood revision
+
+The single follow-up is in `target/glut/needler/rim/` and `rim-teal/`. Rebuilt the master and pack at 553,799 exported triangles. Brown abrasion follows the outward-facing gum margin. The inner gum keeps the wet film. On each hood rib, tapering vessels branch twice. The tissue gathers along the struts and the broad cloudy modulation has gone. Fine branches are much less distinct than folds in the engine. Reviewed eleven level-0 GPU views and two tint checks at floor zero.

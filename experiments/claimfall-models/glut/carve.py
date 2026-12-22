@@ -293,7 +293,13 @@ def skin(part, kind, strokes=(), vessels=()):
         blood = ramp(noise(at + 2 * grain[:, None], [19, 8, 22], 44) + 0.15 * speck, 0.26, 0.87)
         rgb = mix(rgb, (0.061, 0.003, 0.008), blood * 0.66)
         rgb = mix(rgb, (0.45, 0.162, 0.076), scar * 0.35)
-        wet += (0.12 if kind == "lip" else 0.027) * grain
+        # The outer margin dries to scuffed brown hide. Only the surface
+        # turned back towards the tongue keeps its vascular film.
+        facing = normal[:, 0] * np.sign(x) - normal[:, 2] * 0.79
+        rim = ramp(facing + 0.26 * grain, -0.44, 0.27)
+        bark = mix((0.024, 0.009, 0.006), (0.092, 0.039, 0.018), grain * stain + 0.18 * speck)
+        rgb = mix(rgb, bark * (1 - 0.52 * grooves[:, None]), rim)
+        wet = 0.166 + 0.049 * grain + rim * (0.215 + 0.076 * stain + 0.034 * grooves)
     rgb = mix(rgb, (0.005, 0.001, 0.003), ramp(nostril, 0.08, 0.48))
     paint(part, rgb, wet)
 
@@ -484,6 +490,7 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
         # tightens where it joins the seam, then falls away towards the rim.
         across = a * np.sign(centre)
         chord = t - 0.16 * across + 0.045 * across**2 + 0.015 * (mottling - 0.5)
+        vessel *= 0.15
         rib = np.zeros_like(t)
         shade = np.zeros_like(t)
         for root, span, width in [(0.21, 0.66, 0.037), (0.39, 0.92, 0.057), (0.59, 0.81, 0.048), (0.76, 0.59, 0.035)]:
@@ -491,7 +498,20 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
             d = (chord - root) / width
             rib += gather * (13.5 * bell(d) - 4.8 * bell((d + 1.2) * 1.9))
             shade += gather * bell((d + 1.08) * 1.6)
-            vessel += gather * 0.52 * bell((d + 0.94 + 0.17 * grain) * 6.5)
+            # Narrow roots travel alongside the struts and divide twice
+            # as they cross the elastic skin towards the outside.
+            run = (across + 0.8) / (span + 0.8)
+            reach = ramp(run, -0.03, 0.16) * ramp(run, 1, 0.7)
+            trunk = chord - root + 0.041 + 0.006 * sin(16 * run + root * 23)
+            vessel += reach * bell(trunk / (0.009 - 0.006 * run).clip(0.0028))
+            for fork, delta in [(0.26, -0.19), (0.43, 0.28), (0.65, -0.33)]:
+                advance = run - fork
+                taper = ramp(advance, 0, 0.04) * ramp(advance, 0.36, 0.19)
+                branch = trunk + delta * advance + 0.0025 * sin(47 * advance)
+                vessel += 0.85 * taper * bell(branch / (0.005 - 0.008 * advance).clip(0.002))
+                vessel += 0.57 * taper * ramp(advance, 0.1, 0.12) * bell((branch - 0.24 * (advance - 0.1)) / 0.0028)
+            pleat = bell((d + 1.42) * 1.1) * gather
+            rib += 3.9 * pleat * sin(73 * chord + 8 * d + 3 * across) + 1.32 * reach * bell(trunk / 0.009)
         tissue = tissue + outward * (rib * full)[:, None]
     p[at] = tissue + outward * offset[:, None]
     stretch = -6.2 + 7.6 * ramp(full, 0.05, 0.76) + 0.68 * vessel + 0.82 * (grain - 0.5) - 0.78 * relief[at] * trough
@@ -506,7 +526,8 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
         * ramp(full, 0.37, 0.98)
     )
     if atlas.startswith("hood"):
-        value *= 0.86 + 0.018 * rib - 0.22 * shade
+        value = 0.62 + 0.076 * grain + 0.021 * rib - 0.2 * shade + 0.1 * abs(across)
+        value *= (1 - 0.62 * vein) * ramp(full, 0.38, 0.86)
     paint(part, colour("membrane") * value[:, None], 0.128 + 0.065 * grain + 0.069 * vessel)
     part["skin"], part["bone"] = "web" + atlas, bone
 
