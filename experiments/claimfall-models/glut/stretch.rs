@@ -123,6 +123,30 @@ fn check(name: &str) -> Result<bool, String> {
                     describe(mark)
                 );
             }
+            if name == "needler-2" && level == 0 && clip.name == "shoot" {
+                let mut hooks = 0;
+                for (j, b) in rig_bones.iter().enumerate().filter(|(_, b)| b.name.starts_with("grip")) {
+                    let tip = pts
+                        .iter()
+                        .filter(|p| p.joints == [(j, 255)])
+                        .map(|p| p.at)
+                        .min_by(|a, b| a.y.total_cmp(&b.y))
+                        .ok_or("Missing anchor hook")?;
+                    let mut mark = None;
+                    let mut error = 0_f32;
+                    // First launch through the last spine clearing the lip.
+                    for frame in 15 * 4..=42 * 4 {
+                        let v = Pose::of_take(&rig, clip, frame as f32 / 120.).point(&rig, j, tip);
+                        error = error.max(v.distance(*mark.get_or_insert(v))).max(v.y.abs());
+                    }
+                    println!("  {} anchor error {:.5} mm", b.name, error * 1000.);
+                    if error > 0.002 {
+                        return Err("Hook moved during the volley. Check the brace interval.".into());
+                    }
+                    hooks += 1;
+                }
+                assert_eq!(hooks, 4);
+            }
             if name == "needler-2" && clip.pace > 0.0 {
                 let sole: Vec<_> = pts.iter().filter(|p| p.at.y.abs() < 0.000001).collect();
                 let mut planted = vec![None; sole.len()];

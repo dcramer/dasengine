@@ -157,6 +157,30 @@ fn main() -> Result<(), String> {
                     _ => None,
                 })
                 .ok_or("Missing level. Check stretch.log.")?;
+            if name == "needler-2" {
+                // Clumping moves the position independently of its two pedal
+                // influences. Recover the same travelling wave as the sculpt.
+                let first = bones.iter().position(|b| b.name == "pad0").ok_or("Missing pedal bones")?;
+                let last = bones.iter().position(|b| b.name == "pad24").ok_or("Missing pad24")?;
+                let dz = bones[first + 1].at.z - bones[first].at.z;
+                let mut rebound = 0;
+                for p in mesh.points.chunks_exact_mut(POINT_BYTES) {
+                    if !(first..=last).contains(&(p[32] as usize)) {
+                        continue;
+                    }
+                    let z = f32::from_le_bytes(p[8..12].try_into().unwrap());
+                    let u = ((z - bones[first].at.z) / dz).clamp(0., (last - first) as f32);
+                    let k = (u as usize).min(last - first - 1);
+                    let w = ((u - k as f32) * 255.).round() as u8;
+                    let key = [(first + k) as u8, (first + k + 1) as u8, 0, 0, 255 - w, w, 0, 0];
+                    if p[32..40] != key {
+                        p[32..40].copy_from_slice(&key);
+                        rebound += 1;
+                    }
+                }
+                println!("{name} L{wanted} {rebound} pedal weights rebound");
+                total += rebound;
+            }
             print!("{name} L{wanted} ");
             total += repair(mesh, &rig, &takes)?;
         }
