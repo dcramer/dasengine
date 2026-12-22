@@ -17,4 +17,4 @@ if [[ ${1:-} == study ]]; then
     shift
 fi
 blender -t 8 -b "$M" --python-exit-code 3 -P $A/nest_bake.py -- ${1:-970000}
-cargo das import $T/nest.pack most=1000000 nest=$T/nest.glb nest-hull=$T/nest-hull.glb nest-gate=$T/nest-gate.glb
+cargo das import $T/nest.pack most=1000000 nest=$T/nest.glb nest-hull=$T/nest-hull.glb

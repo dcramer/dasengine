@@ -1,205 +1,296 @@
 """Resample the sculpt's grids, retaining their growth directions and common finishes."""
+
 import sys
 from pathlib import Path
-sys.dont_write_bytecode=True
-sys.path.insert(0,str(Path(__file__).parent))
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
 import nest
-from nest import bpy,np,ramp,unit,radial,tau,cos,sin,X,Y,Z,art
-from carve import noise,bell,read
+from nest import bpy, np, ramp, unit, radial, tau, cos, sin, Y
+from carve import noise, bell, read
 from shared import png
 from glb import Model
-from mathutils import Vector,Quaternion
+from mathutils import Vector, Quaternion
 from collections import defaultdict
 
-out=Path("target/glut")
-flip=np.array([-1.,1.,-1.])
-pivot=dict(base=(0,0,0),lung=(0,0,0),pump=(0,5.3,7))
-for s in (-1,1):
-    pivot[f"valve{s}"]=(s*5,0,-10)
+out = Path("target/glut")
+flip = np.array([-1.0, 1.0, -1.0])
+pivot = dict(base=(0, 0, 0), lung=(0, 0, 0), pump=(0, 5.3, 7))
+stations = 16
+for s in (-1, 1):
+    pivot[f"valve{s}"] = (s * 5, 2.8, -10)
+    for i in range(1, stations + 1):
+        pivot[f"hinge{i}.{s}"] = (s * (4.11 + i * 4.89 / stations), 2.8, -10 + i * 3.31 / stations)
 for i in range(8):
-    pivot["crown"+str(i)]=radial((i+.5)*tau/8)*2.63+10.32*Y
+    pivot["crown" + str(i)] = radial((i + 0.5) * tau / 8) * 2.63 + 10.32 * Y
+
 
 def motion(model):
-    data=model.data
-    names=list(pivot)
-    points=np.array(list(pivot.values()))*flip
-    nodes=data["nodes"]
-    ids=list(range(1,len(names)+1))
-    matrices=np.tile(np.eye(4),(len(names),1,1))
-    matrices[:,3,:3]=-points
-    for name,p in zip(names,points):
-        nodes.append(dict(name=name,translation=p.tolist()))
-    nodes[1]["children"]=ids[1:]
-    nodes[0]["skin"]=0
+    data = model.data
+    names = list(pivot)
+    points = np.array(list(pivot.values())) * flip
+    nodes = data["nodes"]
+    ids = list(range(1, len(names) + 1))
+    matrices = np.tile(np.eye(4), (len(names), 1, 1))
+    matrices[:, 3, :3] = -points
+    for name, p in zip(names, points):
+        nodes.append(dict(name=name, translation=p.tolist()))
+    nodes[1]["children"] = ids[1:]
+    nodes[0]["skin"] = 0
     data["scenes"][0]["nodes"].append(1)
-    data["skins"]=[dict(joints=ids,inverseBindMatrices=model.channel(matrices,"MAT4"))]
-    data["animations"]=[]
-    for clip,duration in (("breathe",6),("chew",4),("gate",8)):
-        samples=int(duration*30)+1
-        t=np.linspace(0,1,samples)
-        times=model.channel(t*duration,"SCALAR")
-        samplers,channels=[],[]
-        def add(j,kind,values):
-            channels.append(dict(sampler=len(samplers),target=dict(node=j+1,path=kind)))
-            samplers.append(dict(input=times,output=model.channel(values,"VEC3" if kind=="translation" else "VEC4")))
-        rise=(1-cos(t*tau))*.5
-        for j,(name,p) in enumerate(zip(names,points)):
-            if name=="base": continue
-            v=np.zeros((samples,3))
-            if name=="lung": v[:,1]=.265*rise
-            elif name=="pump":
-                v[:,1]=.174*rise
-                v[:,2]=-.151*(.5-.5*cos(4*t*tau))**3
-            elif name.startswith("valve"):
-                s=1 if name.endswith("-1") else -1
-                if clip=="gate":
-                    v[:,0]=s*3.79*ramp(t,.05,.381)*ramp(t,.953,.596)
-                if clip=="chew":
-                    v[:,0]=s*.408*(1-cos(t*tau*2))*.5
-                    v[:,1]=.175*s*sin(t*tau*2)
-                v[:,2]=.17*rise
+    data["skins"] = [dict(joints=ids, inverseBindMatrices=model.channel(matrices, "MAT4"))]
+    data["animations"] = []
+    for clip, duration in (("breathe", 6), ("chew", 4), ("gate", 8)):
+        samples = int(duration * 30) + 1
+        t = np.linspace(0, 1, samples)
+        times = model.channel(t * duration, "SCALAR")
+        samplers, channels = [], []
+
+        def add(j, kind, values):
+            channels.append(dict(sampler=len(samplers), target=dict(node=j + 1, path=kind)))
+            samplers.append(
+                dict(input=times, output=model.channel(values, "VEC3" if kind == "translation" else "VEC4"))
+            )
+
+        rise = (1 - cos(t * tau)) * 0.5
+        for j, (name, p) in enumerate(zip(names, points)):
+            if name == "base":
+                continue
+            v = np.zeros((samples, 3))
+            if name == "lung":
+                v[:, 1] = 0.265 * rise
+            elif name == "pump":
+                v[:, 1] = 0.174 * rise
+                v[:, 2] = -0.151 * (0.5 - 0.5 * cos(4 * t * tau)) ** 3
+            elif name.startswith(("valve", "hinge")):
+                s = 1 if name.endswith("-1") else -1
+                if clip == "gate":
+                    v[:, 0] = s * 3.79 * ramp(t, 0.05, 0.381) * ramp(t, 0.953, 0.596)
+                if clip == "chew":
+                    v[:, 0] = s * 0.408 * (1 - cos(t * tau * 2)) * 0.5
+                    v[:, 1] = 0.175 * s * sin(t * tau * 2)
+                v[:, 2] = 0.17 * rise
+                if name.startswith("hinge"):
+                    v[:, 2] -= int(name[5:].split(".")[0]) / stations * 3.31 * abs(v[:, 0]) / 3.79
             else:
-                i=int(name[-1])
-                v[:,1]=.27*rise
-                axis=Vector(radial((i+.5)*tau/8+tau/4)*flip)
-                angles=(1-cos(t*tau*(2 if clip=="chew" else 1)))*(.175 if clip=="chew" else .047)
-                turns=[Quaternion(axis,float(a*(1+.21*(i%2)))) for a in angles]
-                add(j,"rotation",[[q.x,q.y,q.z,q.w] for q in turns])
-            add(j,"translation",p+v*flip)
-        data["animations"].append(dict(name=clip,samplers=samplers,channels=channels))
+                i = int(name[-1])
+                v[:, 1] = 0.27 * rise
+                axis = Vector(radial((i + 0.5) * tau / 8 + tau / 4) * flip)
+                angles = (1 - cos(t * tau * (2 if clip == "chew" else 1))) * (0.175 if clip == "chew" else 0.047)
+                turns = [Quaternion(axis, float(a * (1 + 0.21 * (i % 2)))) for a in angles]
+                add(j, "rotation", [[q.x, q.y, q.z, q.w] for q in turns])
+            add(j, "translation", p + v * flip)
+        data["animations"].append(dict(name=clip, samplers=samplers, channels=channels))
+
 
 def surface(key):
     # Periodic sampling on a torus keeps the normal and roughness continuous.
-    v,u=np.indices((1024,1024),dtype=np.float32).reshape(2,-1)*(tau/1024)
-    p=np.column_stack(((1.8+.78*cos(v))*cos(u),(1.8+.78*cos(v))*sin(u),.78*sin(v)))
-    c,g,s,d=(noise(p,scale,63+i)-.5 for i,scale in enumerate([.72,.19,.043,.012]))
-    base=(np.array(list(bytes.fromhex(nest.palette[key])))/255.)**2.2
-    vein=bell(12*sin(3*u+1.3*sin(v*2)+2.1*c+.53*g))
-    fracture=bell(13*sin(v*8+1.6*cos(4*u)+2.7*c+.47*g+.19*s))*ramp(g,-.21,.22)
-    pores=ramp(s+.7*d,.36,.64)
-    shade=1+.47*c+.32*g+.21*s+.19*d
-    height=.29*s+.21*d+.48*g
-    film=.47+.09*g+.14*c+.07*s
-    if key in ("armour","rib","floor","flange","talon","horn","tooth","mud"):
-        chip=ramp(s+.8*g+.48*c,.31,.69)
-        ring=bell(3.7*sin(v*4+cos(3*u)+1.1*c+.42*g))
-        shade+=.32*ring+.33*chip-.65*fracture-.39*pores
-        height+=.61*ring-.84*fracture-.53*chip-.46*pores
-        film+=.046-.11*ring-.05*chip
-        if key in ("horn","tooth","talon"):
-            shade*=.35+.81*ramp(v,.15,4.4)
-            film-=.12
-        elif key in ("floor","mud"):
-            film+=.1
+    v, u = np.indices((1024, 1024), dtype=np.float32).reshape(2, -1) * (tau / 1024)
+    p = np.column_stack(((1.8 + 0.78 * cos(v)) * cos(u), (1.8 + 0.78 * cos(v)) * sin(u), 0.78 * sin(v)))
+    c, g, s, d = (noise(p, scale, 63 + i) - 0.5 for i, scale in enumerate([0.72, 0.19, 0.043, 0.012]))
+    base = (np.array(list(bytes.fromhex(nest.palette[key]))) / 255.0) ** 2.2
+    vein = bell(12 * sin(3 * u + 1.3 * sin(v * 2) + 3.1 * c + 0.76 * g)) * (0.48 + 0.63 * ramp(c, -0.26, 0.27))
+    fracture = bell(13 * sin(v * 8 + 1.6 * cos(4 * u) + 2.7 * c + 0.47 * g + 0.19 * s)) * ramp(g, -0.21, 0.22)
+    pores = ramp(s + 0.7 * d, 0.36, 0.64)
+    shade = 1 + 0.47 * c + 0.32 * g + 0.21 * s + 0.19 * d
+    height = 0.58 * s + 0.47 * d + 0.78 * g
+    film = 0.47 + 0.09 * g + 0.14 * c + 0.07 * s
+    if key in ("armour", "rib", "floor", "flange", "talon", "horn", "tooth", "mud"):
+        chip = ramp(s + 0.8 * g + 0.48 * c, 0.31, 0.69)
+        ring = bell(3.7 * sin(v * 4 + cos(3 * u) + 1.1 * c + 0.42 * g))
+        shade += 0.49 * ring + 0.59 * chip - 0.79 * fracture - 0.64 * pores
+        height += 0.61 * ring - 0.84 * fracture - 0.53 * chip - 0.46 * pores
+        film += 0.046 - 0.11 * ring - 0.05 * chip
+        if key in ("horn", "tooth", "talon"):
+            if key != "talon":
+                shade *= 0.27 + 0.89 * ramp(v, 0.24, 4.6)
+            shade *= 1 + 0.13 * cos(v * 11 + 1.8 * cos(4 * u) + 1.6 * c) + 0.31 * c
+            height += 0.87 * bell(2.6 * sin(17 * v + 1.8 * cos(3 * u) + 1.8 * c))
+            film -= 0.12
+        elif key in ("floor", "mud"):
+            film += 0.1
     else:
-        fibres=bell(3.6*sin(17*u+2*sin(4*v)+5*c+1.2*g+.31*s))
-        shade+=.21*fibres-.43*vein-.38*pores
-        height+=.29*fibres+.68*vein-.56*pores
-        film-=.157+.12*vein-.053*fibres
-        if key=="side":
-            shade*=.46+.55*ramp(sin(v*.5),.08,.55)
-        if key=="lamp":
-            shade*=1.15+.42*sin(v/2)
-    h=height.reshape(1024,1024)
-    y,x=np.gradient(h)
-    n=unit(np.stack((-x,-y,np.full_like(x,.68)),-1))
-    albedo=shade[:,None].clip(.12,2.2)*base
-    maps=[png(albedo**(1/2.2)),png(n*.5+.5),png(np.column_stack((np.ones_like(g),film,g*0)))]
-    if key=="lamp":maps.append(png((albedo*np.array([1,.71,.22]))**(1/2.2)))
+        fibres = bell(3.6 * sin(17 * u + 2 * sin(4 * v) + 5 * c + 1.2 * g + 0.31 * s))
+        shade += 0.32 * fibres - 0.61 * vein - 0.66 * pores
+        height += 0.29 * fibres + 0.68 * vein - 0.56 * pores
+        film -= 0.157 + 0.12 * vein - 0.053 * fibres
+        if key == "side":
+            shade *= 0.18 + 0.78 * ramp(sin(v * 0.5), 0.08, 0.87)
+            shade *= 1 + 0.16 * cos(7 * u + 1.7 * c)
+            film += 0.053
+        if key == "lamp":
+            shade *= 0.92 + 0.48 * sin(v / 2)
+    if key == "lamp":
+        shade *= 0.73 + 0.23 * cos(2 * v + 0.37 * c) + 0.16 * g
+        film -= 0.086
+    if key == "egg":
+        freckles = ramp(g + 0.6 * s + 0.29 * d, 0.23, 0.52)
+        shade *= 1 - 0.65 * freckles
+        height += 0.5 * freckles
+        film -= 0.09
+    if key in ("armour", "rib", "flange"):
+        # Worn edges appear in broken groups between deep growth furrows.
+        ridges = bell(5 * sin(4 * v + 1.9 * c + 0.36 * g))
+        raised = ridges * ramp(c + g + 0.48 * s, -0.11, 0.47)
+        shade *= 0.75 + 0.25 * g + 1.84 * raised
+        film += 0.08 - 0.23 * raised
+        height += 0.57 * ridges
+    if key == "horn":
+        check = bell(14 * sin(22 * v + 4 * c + 1.1 * g + 0.43 * s)) * ramp(g + c, -0.13, 0.36)
+        shade *= 1 - 0.62 * check
+        height -= 1.21 * check
+    h = height.reshape(1024, 1024)
+    y, x = np.gradient(h)
+    n = unit(np.stack((-x, -y, np.full_like(x, 0.68)), -1))
+    albedo = shade[:, None].clip(0.12, 2.2) * base
+    maps = [png(albedo ** (1 / 2.2)), png(n * 0.5 + 0.5), png(np.column_stack((np.ones_like(g), film, g * 0)))]
+    if key == "lamp":
+        maps.append(png((albedo * np.array([1, 0.71, 0.22])) ** (1 / 2.2)))
     return maps
 
-def material(model,key):
-    data=model.data
-    cache=out/"nest"/"maps"
-    cache.mkdir(exist_ok=True,parents=True)
-    if not (cache/(key+"0")).exists() or (cache/(key+"0")).stat().st_mtime<Path(__file__).stat().st_mtime:
-        for i,b in enumerate(surface(key)):
-            (cache/(key+str(i))).write_bytes(b)
-    textures=[]
-    for i in range(4 if key=="lamp" else 3):
+
+def material(model, key):
+    data = model.data
+    cache = out / "nest" / "maps"
+    cache.mkdir(exist_ok=True, parents=True)
+    if not (cache / (key + "0")).exists() or (cache / (key + "0")).stat().st_mtime < Path(__file__).stat().st_mtime:
+        for i, b in enumerate(surface(key)):
+            (cache / (key + str(i))).write_bytes(b)
+    textures = []
+    for i in range(4 if key == "lamp" else 3):
         textures.append(dict(index=len(data["textures"])))
         data["textures"].append(dict(source=len(data["images"])))
-        data["images"].append(dict(bufferView=model.view((cache/(key+str(i))).read_bytes()),mimeType="image/png"))
-    mat=dict(name=key,pbrMetallicRoughness=dict(baseColorTexture=textures[0],metallicRoughnessTexture=textures[2]),normalTexture=textures[1],extras=dict(close="flesh") if key=="side" else dict(keeps=1))
-    if key=="lamp":
-        mat.update(emissiveTexture=textures[3],emissiveFactor=[1,1,1])
+        data["images"].append(
+            dict(bufferView=model.view((cache / (key + str(i))).read_bytes()), mimeType="image/png")
+        )
+    mat = dict(
+        name=key,
+        pbrMetallicRoughness=dict(baseColorTexture=textures[0], metallicRoughnessTexture=textures[2]),
+        normalTexture=textures[1],
+        extras=dict(close="flesh") if key == "side" else dict(keeps=1),
+    )
+    if key == "lamp":
+        mat.update(emissiveTexture=textures[3], emissiveFactor=[1, 1, 1])
     return mat
 
-def sample(part,rate,proxy):
-    n,m=part["grid"]
-    a,b=max(3,round(n*rate)),max(6,round(m*rate))
+
+def sample(part, rate, proxy):
+    n, m = part["grid"]
+    a, b = max(3, round(n * rate)), max(6, round(m * rate))
     if proxy:
-        a,b=(24,64) if part.name=="mantle" else ((4,40) if part.name=="sole" else (7,10))
-    p=read(part.data.vertices,"co",3).reshape(n+1,m+1,3)
-    p=p[np.rint(np.linspace(0,n,a+1)).astype(int)][:,np.rint(np.linspace(0,m,b+1)).astype(int)]
-    p=p[:,:,[0,2,1]]*np.array([-1.,1.,1.])
-    key=part.data.materials[0].name
-    d,e=np.gradient(p,axis=(0,1))
-    norm=np.cross(e,d)
-    norm[:,0]=norm[:,-1]=norm[:,0]+norm[:,-1]
-    norm=unit(norm)
-    tiny=(norm**2).sum(2)<.5
-    norm[tiny]=np.where(np.indices(tiny.shape)[0][:,:,None]<a/2,norm[1],norm[-2])[tiny]
-    f=nest.grid(a,b)[:,[0,1,2,2,3,0]].reshape(-1,3)
-    if part.name=="mantle":
-        norm=-norm
-        f=f[:,::-1]
-    name=part["moves"]
-    weight=ramp(p[:,:,1],.18,8.1) if name=="lung" else np.ones_like(tiny,float)
-    wt=np.stack((weight,1-weight,weight*0,weight*0),-1)
-    j=np.zeros_like(wt,dtype=np.uint8)
-    j[:,:,0]=list(pivot).index(name)
+        a, b = (24, 64) if part.name == "mantle" else ((4, 40) if part.name == "sole" else (7, 10))
+    p = read(part.data.vertices, "co", 3).reshape(n + 1, m + 1, 3)
+    p = p[np.rint(np.linspace(0, n, a + 1)).astype(int)][:, np.rint(np.linspace(0, m, b + 1)).astype(int)]
+    p = p[:, :, [0, 2, 1]] * np.array([-1.0, 1.0, 1.0])
+    key = part.data.materials[0].name
+    d, e = np.gradient(p, axis=(0, 1))
+    norm = np.cross(e, d)
+    norm[:, 0] = norm[:, -1] = norm[:, 0] + norm[:, -1]
+    norm = unit(norm)
+    tiny = (norm**2).sum(2) < 0.5
+    norm[tiny] = np.where(np.indices(tiny.shape)[0][:, :, None] < a / 2, norm[1], norm[-2])[tiny]
+    f = nest.grid(a, b)[:, [0, 1, 2, 2, 3, 0]].reshape(-1, 3)
+    if part.name == "mantle":
+        norm = -norm
+        f = f[:, ::-1]
+    name = part["moves"]
+    weight = ramp(p[:, :, 1], 0.18, 8.1) if name == "lung" else np.ones_like(tiny, float)
+    if name.startswith("valve") and part.name.split(".")[0] in ("valve", "hinge", "jaw"):
+        weight = 1 - ramp(abs(p[:, :, 0]), 4.11, 9.0)
+    if name == "lung" and np.ptp(p[:, :, 1]) < 1.25:
+        weight[:] = ramp(np.mean(p[:, :, 1]), 0.18, 8.1)
+    wt = np.stack((weight, 1 - weight, weight * 0, weight * 0), -1)
+    j = np.zeros_like(wt, dtype=np.uint8)
+    j[:, :, 0] = list(pivot).index(name)
+    if name.startswith("valve"):
+        # Byte weights over the full travel would jump by 13 mm. Interpolate
+        # only within the two adjacent stations of the retracting fold.
+        station = (1 - weight) * stations
+        lo = np.minimum(stations - 1, station.astype(int))
+        j[:, :, 0] += lo.astype(np.uint8)
+        j[:, :, 1] = j[:, :, 0] + 1
+        wt[:, :, 1] = station - lo
+        wt[:, :, 0] = 1 - wt[:, :, 1]
     # U winds around, V follows the growth rings. Count repeats by actual length.
-    along=np.linalg.norm(np.diff(p,axis=0),axis=2).sum(0).mean()
-    around=np.linalg.norm(np.diff(p,axis=1),axis=2).sum(1).max()
-    if key in ("tooth","horn","talon","side"): along=1
-    if part.name=="sole":
-        uv=p[:,:,[0,2]]/.82
+    along = np.linalg.norm(np.diff(p, axis=0), axis=2).sum(0).mean()
+    around = np.linalg.norm(np.diff(p, axis=1), axis=2).sum(1).max()
+    if key in ("tooth", "horn", "side"):
+        along = 1
+    if key == "side":
+        around = 3.1
+    if part.name == "sole":
+        uv = p[:, :, [0, 2]] / 0.82
     else:
-        v,u=np.indices(p.shape[:2],dtype=float)
-        uv=np.stack((u/b*max(1,round(around/1.18)),v/a*max(1,round(along/1.12))),-1)
-    attrs=[arr.reshape(-1,arr.shape[-1]) for arr in [p*flip,norm*flip,uv,j,wt]]
-    tri=attrs[0][f]
-    cross=np.cross(tri[:,1]-tri[:,0],tri[:,2]-tri[:,0])
-    f=f[(cross**2).sum(1)>1e-16]
-    return key,attrs,f
+        v, u = np.indices(p.shape[:2], dtype=float)
+        uv = np.stack((u / b * max(1, round(around / 1.18)), v / a * max(1, round(along / 1.12))), -1)
+    if key in ("horn", "tooth"):
+        uv[:, :, 1] = 0.006 + 0.987 * uv[:, :, 1]
+    attrs = [arr.reshape(-1, arr.shape[-1]) for arr in [p * flip, norm * flip, uv, j, wt]]
+    tri = attrs[0][f]
+    cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    f = f[(cross**2).sum(1) > 1e-16]
+    return key, attrs, f
 
-def export(parts,goal,kind):
-    proxy=kind!="nest"
-    model=Model.__new__(Model)
-    model.binary=bytearray()
-    prim=[]
-    data=model.data=dict(asset=dict(version="2.0"),buffers=[{}],bufferViews=[],accessors=[],nodes=[dict(mesh=0,name=kind)],meshes=[dict(primitives=prim)],scenes=[dict(nodes=[0])],scene=0,materials=[],images=[],textures=[])
-    if not proxy:motion(model)
-    groups=defaultdict(list)
-    total=sum(len(part.data.polygons)*2 for part in parts)
-    scale=min(1,np.sqrt(goal/total))
+
+def export(parts, goal, kind):
+    proxy = kind != "nest"
+    model = Model.__new__(Model)
+    model.binary = bytearray()
+    prim = []
+    data = model.data = dict(
+        asset=dict(version="2.0"),
+        buffers=[{}],
+        bufferViews=[],
+        accessors=[],
+        nodes=[dict(mesh=0, name=kind)],
+        meshes=[dict(primitives=prim)],
+        scenes=[dict(nodes=[0])],
+        scene=0,
+        materials=[],
+        images=[],
+        textures=[],
+    )
+    motion(model)
+    groups = defaultdict(list)
+    total = sum(len(part.data.polygons) * 2 for part in parts)
+    scale = min(1, np.sqrt(goal / total))
     for part in parts:
-        if proxy and not (part["solid"] if kind=="nest-hull" else part.name.startswith("valve")):continue
-        key,attrs,f=sample(part,scale,proxy)
-        groups["proxy" if proxy else key].append((attrs,f))
-    count=0
-    def accessor(arr,tag,code):
-        vals=dict(bufferView=model.view(arr.astype({5126:"<f4",5125:"<u4",5121:"u1"}[code]).tobytes()),componentType=code,count=len(arr),type=tag)
-        if tag=="VEC3":vals.update(min=arr.min(0).tolist(),max=arr.max(0).tolist())
+        if proxy and not (part["solid"] or part.name.startswith(("valve", "jaw", "brow."))):
+            continue
+        key, attrs, f = sample(part, scale, proxy)
+        groups["proxy" if proxy else key].append((attrs, f))
+    count = 0
+
+    def accessor(arr, tag, code):
+        vals = dict(
+            bufferView=model.view(arr.astype({5126: "<f4", 5125: "<u4", 5121: "u1"}[code]).tobytes()),
+            componentType=code,
+            count=len(arr),
+            type=tag,
+        )
+        if tag == "VEC3":
+            vals.update(min=arr.min(0).tolist(), max=arr.max(0).tolist())
         data["accessors"].append(vals)
-        return len(data["accessors"])-1
-    for key,group in groups.items():
-        at=len(data["materials"])
-        data["materials"].append(dict(name="proxy") if proxy else material(model,key))
-        p,n,uv,j,w=[np.concatenate(h) for h in zip(*(a for a,f in group))]
-        offset=np.cumsum([0]+[len(a[0]) for a,f in group])
-        f=np.vstack([faces+i for (_,faces),i in zip(group,offset)])
-        count+=len(f)
-        attr=dict(POSITION=accessor(p,"VEC3",5126),NORMAL=accessor(n,"VEC3",5126))
+        return len(data["accessors"]) - 1
+
+    for key, group in groups.items():
+        at = len(data["materials"])
+        data["materials"].append(dict(name="proxy") if proxy else material(model, key))
+        p, n, uv, j, w = [np.concatenate(h) for h in zip(*(a for a, f in group))]
+        offset = np.cumsum([0] + [len(a[0]) for a, f in group])
+        f = np.vstack([faces + i for (_, faces), i in zip(group, offset)])
+        count += len(f)
+        attr = dict(POSITION=accessor(p, "VEC3", 5126), NORMAL=accessor(n, "VEC3", 5126))
         if not proxy:
-            attr.update(TEXCOORD_0=accessor(uv,"VEC2",5126),JOINTS_0=accessor(j,"VEC4",5121),WEIGHTS_0=accessor(w,"VEC4",5126))
-        prim.append(dict(attributes=attr,indices=accessor(f.ravel(),"SCALAR",5125),material=at))
-    print(kind,count,"triangles",len(groups),"materials",flush=True)
-    model.save(out/(kind+".glb"))
+            attr.update(TEXCOORD_0=accessor(uv, "VEC2", 5126))
+        attr.update(JOINTS_0=accessor(j, "VEC4", 5121), WEIGHTS_0=accessor(w, "VEC4", 5126))
+        prim.append(dict(attributes=attr, indices=accessor(f.ravel(), "SCALAR", 5125), material=at))
+    print(kind, count, "triangles", len(groups), "materials", flush=True)
+    model.save(out / (kind + ".glb"))
 
-if __name__=="__main__":
-    goal=int(sys.argv[-1])
-    parts=nest.grow(1) if not bpy.data.filepath else sorted(bpy.context.scene.objects,key=lambda o:o.name)
-    for name in ("nest-hull","nest-gate","nest"):export(parts,goal,name)
 
+if __name__ == "__main__":
+    goal = int(sys.argv[-1])
+    parts = nest.grow(1) if not bpy.data.filepath else sorted(bpy.context.scene.objects, key=lambda o: o.name)
+    for name in ("nest-hull", "nest"):
+        export(parts, goal, name)

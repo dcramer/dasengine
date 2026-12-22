@@ -93,7 +93,7 @@ def inspect(creature):
     for prim in data["meshes"][0]["primitives"]:
         attr = prim["attributes"]
         mat = data["materials"][prim["material"]]
-        field = mat["name"].startswith("web")
+        field = mat["name"] == "side" if creature == "nest" else mat["name"].startswith("web")
         assert field == (not mat.get("extras", {}).get("keeps")), mat["name"]
         assert "normalTexture" in mat
         for name in ["POSITION", "NORMAL", "WEIGHTS_0", "TEXCOORD_0"]:
@@ -161,7 +161,7 @@ def coverage(faces, web, yaw, elevation):
     width = 864
     uv = np.stack((x * c + z * s, -up), axis=2)
     uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * (
-        51 if model in ("old-hunger", "skimmer") else 285
+        23 if model == "nest" else 51 if model in ("old-hunger", "skimmer") else 285
     ) + width / 2
     assert uv.min() > 0 and uv.max() < width, "Reduce the scale to fit the whole silhouette."
     buffer = np.full((2, width**2), -np.inf)
@@ -185,6 +185,18 @@ data, blob = read_glb(model)
 faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
+if model == "nest":
+    adjacent = []
+    for name in ("nipper", "needler", "old-hunger", "skimmer"):
+        data, blob = read_glb(name)
+        v, field = inspect(name)
+        silhouette = coverage(v, field, np.deg2rad(143), np.deg2rad(12))
+        keep = (silhouette == 0).any(0)
+        floor = np.flatnonzero((silhouette == 0).any(1))[-1]
+        adjacent.append(np.roll(silhouette[:, keep], 532 - floor, axis=0))
+    view = sheet[:, :864]
+    adjacent.append(np.roll(view, 532 - np.flatnonzero((view == 0).any(1))[-1], axis=0))
+    sheet = np.hstack([np.pad(a, ((0, 0), (14, 14)), constant_values=255) for a in adjacent])
 if model in ("needler", "old-hunger", "skimmer"):
     data, blob = read_glb("nipper")
     small, field = inspect("nipper")
@@ -226,7 +238,7 @@ subprocess.run(
         "+repage",
         "-resize",
         "1280x"
-        if model == "skimmer"
+        if model in ("skimmer", "nest")
         else "1056x"
         if model == "old-hunger"
         else "780x"
@@ -245,11 +257,20 @@ subprocess.run(["convert", folder / "front.png", "-colorspace", "gray", folder /
 subprocess.run(
     [
         "convert",
-        folder / ("lice.png" if model == "old-hunger" else "tail.png" if model == "skimmer" else "scythe.png"),
+        folder
+        / (
+            "outside.png"
+            if model == "nest"
+            else "lice.png"
+            if model == "old-hunger"
+            else "tail.png"
+            if model == "skimmer"
+            else "scythe.png"
+        ),
         "-gravity",
         "center",
         "-crop",
-        "220x220+100+40" if model == "old-hunger" else "220x220+0+0",
+        "220x220+100+40" if model == "old-hunger" else "240x240-220+30" if model == "nest" else "220x220+0+0",
         "+repage",
         folder / "piece.png",
     ],

@@ -11,8 +11,9 @@ struct Point {
 }
 
 fn check(name: &str) -> Result<bool, String> {
+    let (pack, selected) = if name == "nest-hull" { ("nest", 1) } else { (name, 0) };
     let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(File::open(format!("target/glut/{name}.pack")).map_err(|e| e.to_string())?)
+    flate2::read::GzDecoder::new(File::open(format!("target/glut/{pack}.pack")).map_err(|e| e.to_string())?)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
     let mut rig_bones = Vec::new();
@@ -21,9 +22,9 @@ fn check(name: &str) -> Result<bool, String> {
     let mut skins = Vec::new();
     for part in Arriving::default().more(&bytes)? {
         match part {
-            Part::Level { shape: 0, level, mesh } => meshes.push((level, mesh)),
-            Part::Bones { shape: 0, bones } => rig_bones = bones,
-            Part::Take { shape: 0, take } => clips.push(take),
+            Part::Level { shape, level, mesh } if shape == selected => meshes.push((level, mesh)),
+            Part::Bones { shape, bones } if shape == selected => rig_bones = bones,
+            Part::Take { shape, take } if shape == selected => clips.push(take),
             Part::Contents(c) => skins = c.skins,
             _ => {}
         }
@@ -130,6 +131,9 @@ fn main() -> Result<(), String> {
     let mut ok = true;
     for m in std::env::args().skip(1) {
         ok &= check(&m)?;
+        if m == "nest" {
+            ok &= check("nest-hull")?;
+        }
     }
     if !ok {
         return Err("Stretch above 2x. Check bind weights at the printed coordinates.".into());
