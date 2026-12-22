@@ -1,0 +1,258 @@
+//! Engine proof views and distance transitions for the first base.
+use das_math::{Quat, Vec3};
+use das_motion::{Pose, Rig};
+use das_render::{Body, Eye, Gpu, Item, Look, Pack, Renderer, Scene, wait};
+use std::{fs, io::Read as _};
+const V: fn(f32, f32, f32) -> Vec3 = Vec3::new;
+
+fn load(name: &str, r: &mut Renderer) -> Result<Pack, String> {
+    let folder = if name == "roughneck" { "outfit" } else { "glut" };
+    let path = format!("target/{folder}/{name}.pack");
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(fs::File::open(&path).map_err(|e| format!("{path} {e}"))?)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    let p = Pack::default();
+    p.ask_all();
+    p.more(&bytes)?;
+    while p.take_one(r)? {}
+    Ok(p)
+}
+
+fn main() -> Result<(), String> {
+    let args: Vec<_> = std::env::args().collect();
+    let (name, mode, folder) = (args[1].as_str(), args[2].as_str(), &args[3]);
+    let mut r = Renderer::new(wait(Gpu::without_screen())?, wgpu::TextureFormat::Rgba8UnormSrgb, 1260, 840);
+    r.wear(Some(Look::named("faded")?));
+    let pack = load(name, &mut r)?;
+    let kind = pack.kind(name).ok_or("Reimport this shape.")?;
+    let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
+    let rig = Rig::of(&clips.bones);
+    let (centre, d, mut close) = match name {
+        "nibbler" => (
+            V(0., 0.48, -0.06),
+            1.99,
+            [
+                (V(0.39, 0.62, -1.03), V(0.154, 0.49, -0.57)),
+                (V(-0.5, 0.28, -1.42), V(-0.36, 0.24, -0.94)),
+                (V(0.59, 1.25, 0.01), V(0.31, 0.81, 0.12)),
+            ],
+        ),
+        "drifter" => (
+            V(0., 4.7, 0.),
+            12.8,
+            [
+                (V(1., 3.93, -3.78), V(0.8, 3.9, -3.27)),
+                (V(4.06, 6., 0.1), V(3.53, 6., 0.1)),
+                (V(1.85, 1.12, -2.35), V(1.6, 1.14, -1.88)),
+            ],
+        ),
+        "matron" => (
+            V(0., 1.54, 0.12),
+            5.,
+            [
+                (V(0.54, 2.46, -1.65), V(0.25, 2.4, -1.19)),
+                (V(0.88, 1.29, -0.89), V(0.56, 1.18, -0.48)),
+                (V(1.71, 0.4, -1.53), V(1.42, 0.31, -1.09)),
+            ],
+        ),
+        "popper" => (
+            V(0., 0.5, 0.),
+            1.93,
+            [
+                (V(0.34, 0.39, -1.28), V(0.14, 0.34, -0.8)),
+                (V(1.02, 0.67, 0.02), V(0.51, 0.63, 0.02)),
+                (V(0.25, 1.4, 0.58), V(0.11, 0.91, 0.46)),
+            ],
+        ),
+        _ => {
+            let (y, d) = match name {
+                "nipper" => (0.5, 2.1),
+                "needler" => (1., 4.),
+                "old-hunger" => (3.5, 16.),
+                "nest" => (5., 39.),
+                _ => (0.0, 5.),
+            };
+            (V(0., y, 0.), d, [(Vec3::ZERO, Vec3::Y); 3])
+        }
+    };
+    let colors = [V(0.09, 0.46, 1.), V(1., 0.12, 0.08), V(0.03, 0.94, 0.82), V(1., 0.87, 0.02)];
+    let mut companions = vec![];
+    let mut at = Vec3::ZERO;
+    if mode == "outline" || mode == "group" {
+        let row = if mode == "group" {
+            at = V(0.16, 1.51, 5.2);
+            vec![
+                ("roughneck", -3.41, 0., -0.8, -0.36),
+                ("nipper", -1.28, 0., -1., 0.6),
+                ("nibbler", 0.63, 0., -1.66, -0.53),
+                ("popper", 2.17, 0., -0.97, -0.48),
+                ("matron", 4.38, 0., 1.43, 0.36),
+            ]
+        } else {
+            let x = if name == "drifter" { 4.5 } else { d * 0.49 + 0.71 };
+            vec![("roughneck", x, 0., 0., -0.2), ("nipper", -x, 0., 0., 0.52)]
+        };
+        for (n, x, y, z, a) in row {
+            let p = load(n, &mut r)?;
+            let mesh = p.mesh(n, 0.).ok_or("Missing companion")?;
+            companions.push((mesh, V(x, y, z), a, p));
+        }
+    }
+    let mut shot = |file: &str,
+                    eye: Vec3,
+                    target: Vec3,
+                    fov: f32,
+                    level: usize,
+                    colour: usize,
+                    take: &str,
+                    time: f32,
+                    family: bool|
+     -> Result<(), String> {
+        let movie = !take.is_empty();
+        let mut scene = Scene::empty(Eye {
+            at: eye.wide(),
+            turn: Quat::facing((target - eye).direction_or(-Vec3::Z), Vec3::Y),
+            field_of_view: fov,
+        });
+        scene.sky.sun = V(if eye.x > 0. { 0.6 } else { -0.6 }, 0.74, if eye.z > 0. { 0.49 } else { -0.49 })
+            .direction_or(Vec3::Y);
+        scene.items.push(Item {
+            id: 1,
+            at: -eye - Vec3::Y * 0.1,
+            size: V(500., 0.2, 500.),
+            color: V(0.21, 0.2, 0.17),
+            roughness: 0.88,
+            ..Item::default()
+        });
+        if movie {
+            let clip = clips.takes.iter().find(|a| a.name == take).unwrap();
+            let pose = Pose::of_take(&rig, clip, time);
+            scene.bones.extend(pose.bones(&rig).map(|(r, d)| das_render::bone(r, d)));
+            if clip.pace > 0.2 {
+                for j in 0..52 {
+                    scene.items.push(Item {
+                        id: 25 + j,
+                        at: V(0., 0., 10. - j as f32 + time * clip.pace) - eye,
+                        size: V(50., 0.002, 0.029),
+                        color: V(0.37, 0.38, 0.3),
+                        ..Item::default()
+                    });
+                }
+            }
+        }
+        scene.bodies.push(Body {
+            id: 2,
+            mesh: kind.levels[level].0,
+            at: at - eye,
+            tint: colors[colour],
+            bones: 0..scene.bones.len() as u32,
+            ..Body::default()
+        });
+        if family {
+            for (i, (mesh, p, a, _)) in companions.iter().enumerate() {
+                scene.bodies.push(Body {
+                    id: 3 + i as u64,
+                    mesh: *mesh,
+                    at: *p - eye,
+                    turn: Quat::around(Vec3::Y, *a),
+                    tint: if i == 0 { colors[3] } else { colors[2] },
+                    ..Body::default()
+                });
+            }
+        }
+        let size = if movie {
+            (576, 384)
+        } else if family {
+            (1740, 1080)
+        } else if file.starts_with("lod") {
+            (768, 576)
+        } else {
+            (1260, 840)
+        };
+        r.resize(size.0, size.1);
+        let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
+        fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
+    };
+    if mode == "film" {
+        for clip in &clips.takes {
+            let n = clip.moments - 1;
+            println!("{} {} {:0.4} m/s", clip.name, n, clip.pace);
+            for (view, dir) in [
+                ("side", V(0.98, 0.19, -0.18)),
+                ("above", V(0.02, 1., -0.09)),
+                ("rear", V(-0.32, 0.23, 0.95)),
+            ] {
+                let range = if clip.name == "burst" { d * 2.6 } else { d * 1.15 };
+                for i in 0..=n {
+                    shot(
+                        &format!("{}-{view}-{i:03}", clip.name),
+                        centre + dir * range,
+                        centre,
+                        0.95,
+                        0,
+                        2,
+                        &clip.name,
+                        i as f32 / 30.,
+                        false,
+                    )?;
+                }
+            }
+        }
+        return Ok(());
+    }
+    if mode == "group" {
+        return shot("first-base", V(-2.8, 3.66, -14.), V(0.4, 4.14, 0.6), 0.77, 0, 2, "", 0., true);
+    }
+    let dir = V(0.59, 0.34, -0.73).direction_or(Vec3::Y);
+    if mode == "levels" {
+        for (i, (_, distance)) in kind.levels.iter().enumerate().take(kind.levels.len() - 1) {
+            println!("L{i} -> L{} {:0.3} m", i + 1, distance);
+            for j in [0, 1] {
+                let far = distance * (0.999 + 0.002 * j as f32);
+                shot(&format!("lod{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, "", 0., false)?;
+            }
+        }
+        return Ok(());
+    }
+    if mode == "outline" {
+        let dist = if name == "drifter" { 14. } else { d * 1.12 + 1.94 };
+        let c = V(0., centre.y.max(0.85), 0.);
+        shot("scale", c + V(0.08, 0.25, -1.) * dist, c, 0.88, 0, 2, "", 0., true)?;
+    }
+    let matching = V(-0.55, 0.49, -0.79) * 1.13;
+    if mode == "compare" {
+        return shot("match", centre + matching * d, centre, 0.94, 0, 2, "", 0., false);
+    }
+    for (label, v) in [
+        ("front", dir),
+        ("side", V(1., 0.08, 0.)),
+        ("back", V(-0.56, 0.36, 0.78)),
+        ("match", matching),
+        ("low", V(0., -0.17, -1.)),
+    ] {
+        shot(label, centre + v * d, centre, 0.94, 0, 2, "", 0., false)?;
+    }
+    if mode == "outline" {
+        return Ok(());
+    }
+    for (i, (eye, target)) in close.iter_mut().enumerate() {
+        shot(&format!("detail{i}"), *eye, *target, 1., 0, 2, "", 0., false)?;
+    }
+    let level = kind.levels.iter().position(|(_, until)| *until >= 60.).unwrap_or(kind.levels.len() - 1);
+    for i in 0..4 {
+        shot(
+            &format!("side{i}"),
+            centre + V(-0.43, 0.8, -0.418) * 60.,
+            centre,
+            0.9,
+            level,
+            i,
+            "",
+            0.,
+            false,
+        )?;
+    }
+    let l = kind.levels.iter().position(|(_, until)| *until >= 40.).unwrap_or(kind.levels.len() - 1);
+    shot("forty", centre + dir * 40., centre, 0.9, l, 2, "", 0., false)
+}

@@ -293,8 +293,8 @@ def sample(part, rate, proxy):
     return key, attrs, f
 
 
-def export(parts, goal, kind):
-    proxy = kind != "nest"
+def export(parts, goal, kind, rig=motion, resample=sample, finish=material):
+    proxy = kind == "nest-hull"
     model = Model.__new__(Model)
     model.binary = bytearray()
     prim = []
@@ -311,14 +311,14 @@ def export(parts, goal, kind):
         images=[],
         textures=[],
     )
-    motion(model)
+    rig(model)
     groups = defaultdict(list)
     total = sum(len(part.data.polygons) * 2 for part in parts)
     scale = min(1, np.sqrt(goal / total))
     for part in parts:
         if proxy and not (part["solid"] or part.name.startswith(("valve", "jaw", "brow."))):
             continue
-        key, attrs, f = sample(part, scale, proxy)
+        key, attrs, f = resample(part, scale, proxy)
         groups["proxy" if proxy else key].append((attrs, f))
     count = 0
 
@@ -336,7 +336,7 @@ def export(parts, goal, kind):
 
     for key, group in groups.items():
         at = len(data["materials"])
-        data["materials"].append(dict(name="proxy") if proxy else material(model, key))
+        data["materials"].append(dict(name="proxy") if proxy else finish(model, key))
         p, n, uv, j, w = [np.concatenate(h) for h in zip(*(a for a, f in group))]
         offset = np.cumsum([0] + [len(a[0]) for a, f in group])
         f = np.vstack([faces + i for (_, faces), i in zip(group, offset)])
