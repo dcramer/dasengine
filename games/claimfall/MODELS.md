@@ -43,10 +43,20 @@
 
 | Model | State | Since |
 |---|---|---|
-| Roughneck | Being made | 2026-12-21 |
-| Nipper | Being made | 2026-12-21 |
-| Duelist | Being made | 2026-12-21 |
+| Roughneck | Finished, waits for the owner | 2026-12-21 |
+| Nipper | Finished, waits for the owner | 2026-12-21 |
+| Duelist | Finished, waits for the owner | 2026-12-21 |
 | Anvil | Outline done | 2026-12-21 |
 | Anvil planted | Outline done | 2026-12-21 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
+
+## What the finished ones weigh
+
+At the finest level, before anything is made lighter. No battle has been measured with them.
+
+| Model | Triangles | Skins of 1024 | Pack | What its maker still finds wrong |
+|---|---|---|---|---|
+| Roughneck | 784,000, and 149,000 for the rifle | 24 and 9 | 39 MB | A stiff face, boot scratches too straight, primer takes a little of the side's colour |
+| Nipper | 474,000 | 45 | 80 MB | Shoulder round and glossy, both hooks lie over each other from the side |
+| Duelist | 398,000 | 19 | 30 MB | Fingers too round, engraving soft close by, large fields too empty, blade wisps too solid |
