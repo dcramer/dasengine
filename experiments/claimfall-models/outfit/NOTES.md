@@ -86,3 +86,71 @@ taskset -c 8-15 cargo das import "$T/lighter.pack" most=1000000 \
 ```
 
 The production shapes are separate. The rifle origin is on the firing grip, the second grip 324 mm forward. `_miner.reach` uses the warden shoulder and elbow pivots to solve both arms. The inspection assembly rigidly mounts the gun to hips and uses the same suit geometry with real arm bends from `views.py`. The review-only parent lifts the soles above the preview ground plane.
+
+## Anvil
+
+The master is one crawler with one rig. The two shapes in the pack have different bind poses. On the road the three nested sections of each blasting rail run down the open centre of the turret between the two crew stations. The battery travels forwards through the mantlet before it can elevate. Both short barrels slide back on the same yoke and point up alongside it. No part changes size or disappears. Each truck swings about a vertical bearing on a moving saddle. The two outriggers unfold between the trucks. Their hinged pads level out as the tub drops 256 mm on the posts.
+
+### Inspections
+
+1. Against the two finished views the division into four pods and the low double gun already read. The rail tips merged in perspective, the roof and turret flanks were blank, and the swing cranks fouled the inner return. Changed the rails and framing, made the doors, hatches and roller tray, and moved the posts inboard. Eight engine pictures including the halfway pose and sprocket. The first pass was unpainted and the shot tinted the entire machine.
+2. The open stance and two rails now read very clearly. Three problems stood out beside the references. The tubes were long plain bars, there was very little side colour from above and the rear deck felt empty. Added guide keys, separate muzzle shoes, coloured door returns and the crew's stowage. The first arm close-up looked through a gap at the ram instead of at its bearing. Moved the camera to the post. Thirteen pictures including all three intermediate positions. Used 256-square working maps for this trial.
+3. With the taller shoes the split gun and the deployed stance are unmistakable. The guards now read as part of the pod instead of a flat lid, but they crossed the upper run. The rim mud looked like separate rocks and the ladder ran through the back of the hull. Hung the guards clear on small bridges, drew one tapered bank of mud against the lip, moved the ladder aft, and changed the washers and wear on the hatches. Shortened the ram stages so the nested tubes do not have to go through the mounting shafts. The worn door numbers have separate paintings left and right. Twelve views at 512, including recoil and the rear rack.
+
+4. The squat double gun and the deployed cross with its split barrel match the two stances in 02 and 01. The exposed wheels, yellow excavator legs, hose fittings, grease rings, diamond-cut doors and shift stencils belong to this quarry. The dark core and quiet roof hold in grey. Beside the roughneck the metal, small yellow accents and door paint belong together. The black driving silhouette loses the gap between the two guns at this angle. In the engine the two states separate clearly at 100 m. All four sides read at 60 m, with less colour on the driving machine because the turret hides the opposite fenders. The final art check found 0 loose of 7,683 pieces and 0% flat and empty.
+
+### Picture review
+
+About 69 minutes for this rework, including the shot changes, four review rounds and the renders. The 20 main level-zero engine shots in `target/outfit/anvil/` took 512 seconds total at 704 high on this machine. The ten distance checks are centre crops from 354 × 1440. The summary sheets combine those pictures without changing the materials. The black silhouettes are separate orthographic mesh projections. The roughneck comparisons are at different scales.
+
+- `drive.png`, `side.png`, `back.png`, `planted.png`, `planted-side.png`, `top.png`. The three steps are `stroke25.png`, `stroke50.png`, `stroke75.png` and the sheet is `movement.png`.
+- `wheel.png`, `arm.png`, `ram.png`, `mantlet.png`, `pivot.png`, `hatch.png`, `shoe.png` are half-metre inspections. See also `chair.png` for the deck rack and `recoil.png` for the short guns.
+- `grey.png`, `neutral.png`, `red.png`, `shapes.png`, `family.png`, `sides-60m.png`, `both-100m.png`.
+
+Weakest at half a metre is the inner crank. It is in deep shadow with too little staining at the swivel and some visible changes in the direction of the projected metal grain. The mud is now banked inside the sprocket lip but it breaks off stiffly. The shoes repeat their packed dirt and the small pin heads and tangs still have visible facets in places. The small hatch mark is sharper than the big sprayed 47. Dirt and primer on a tintable panel can take a trace of its side colour. Fresh metal in a chip keeps its own colour.
+
+### Field data
+
+Built with Blender 5.2.6 on the Ryzen AI MAX+ 395, cores 8–15. Compressed master `~/.local/share/claimfall-models/anvil/anvil.blend` (23,810,101 bytes). The 205 rigid meshes have 1,893,228 triangles before the live relief stack and 24,109,728 evaluated at render subdivision. Each pin shoe gets one level of simple subdivision, the rest two. The figure includes those subdivisions. The control meshes carry all hard detail. The viewport has subdivision turned down. The file stores base finishes, the animation, and the scripts as text. Field export drops the live modifiers, reduces those controls and builds its own metric normal, colour and roughness maps. The source displacement itself is not baked into the field meshes.
+
+`target/outfit/anvil.pack` is 79,798,302 bytes. Both shapes come from the same 984,758-triangle reduction of the master. The extra geometry above 700k protects the pin chains, spring seats, rolled channels and turret hardware. The importer made three levels for each in 81.1 seconds. Its upper limit on `most` is 1,000,000.
+
+| Shape | Width × height × depth | Triangles at levels 0 / 1 / 2 | Clips |
+| --- | --- | --- | --- |
+| anvil | 3.64 × 3.00 × 8.00 m | 976,442 / 390,575 / 237,866 | deploy 4 s, recoil 0.47 s |
+| anvil-planted | 6.94 × 7.70 × 10.14 m | 976,394 / 390,557 / 238,114 | stow 4 s |
+
+Each GLB has 34 materials sharing the same finishes across both poses. There are 29 sets of 1024-square images (87 pictures) and five flat 4 × 4 normal maps for fixed-factor materials. The nine areas of map space that accept team colour all have the brushed close-up overlay. The other 25 materials have keeps. Area-based import readings run from 889 px/m on the smoked liners to 2,124 on the hatch. Fenders give 980–987, turret doors 1,015, the upper returns 1,458, the sprocket dish 957 and the castings 1,675. The art check estimates coverage before the metric projections and flags several soft skins. Those estimates assume all the repeated links share one unique unwrap.
+
+### What was tested
+
+The 14-tooth sprockets and 34-link loops use the same chord pitch, including the last pin. Each truck, wheel, link, outrigger, ram stage and moving part of the gun has a rigid bone. There are 206 bones including base. Fittings move with the part they are mounted to. Springs and tread circulation have no independent driving animation here. The importer reports a walking speed for the spreading pods even though the base stays put.
+
+The master contact check uses triangle trees across separate bones at 0, 25, 50, 75 and 100 percent. Wheel contacts within a rigid truck are tested once. The remaining overlaps are deliberate seats, axle ends, guide pads and sliding receivers, including the feet on their shafts. No guard hits a link in the final check. This is a sample of control geometry, not continuous collision detection. No dynamic load test or arbitrary turret sweep. In the two GLBs the 206 joint centres agree within 0.002 mm comparing deployment with reverse stowing at those five times relative to their first key. Only the short barrels move in the recoil clip, by 156 mm.
+
+The small shot-tool changes let `floor=0` show the entire stance and `take=deploy time=2` pose a single level-zero shot at a chosen second, including a camera-facing root turn. Without an explicit time a take still gets the eight-view sheet. The three release tests for das_shot passed.
+
+### Rebuilding
+
+Use the 8-thread Blender wrapper from the roughneck build. The engine art tool caches by script content. On a fresh machine with a warm art cache, rebuild a missing master with the direct Blender invocation below, substituting `anvil.py` for `anvil_reduce.py` and omitting the count.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+mkdir -p "$T/anvil" "$T/lighter"
+printf '%s\n' '#!/bin/sh' 'exec "$HOME/.local/bin/blender" -t 8 "$@"' > "$T/blender"
+chmod +x "$T/blender"
+export DAS_BLENDER="$PWD/$T/blender" OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8
+taskset -c 8-15 cargo das art check "$A/anvil.py"
+taskset -c 8-15 cargo das art "$T/anvil.pack" most=1000000 pixels=6000 "$A/anvil.py"
+DAS_ART_OUT="$PWD/$T/anvil" OUTLINES=1 CAMERA=1 taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup \
+  -P tools/art/blender/run.py -- "$A/anvil_check.py"
+taskset -c 8-15 python3 "$A/anvil_views.py"
+
+DAS_ART_OUT="$PWD/$T/lighter" taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup \
+  -P tools/art/blender/run.py -- "$A/anvil_reduce.py" 700000
+taskset -c 8-15 cargo das import "$T/lighter-anvil.pack" most=1000000 pixels=6000 \
+  "$T/lighter/anvil.glb" "$T/lighter/anvil-planted.glb"
+```
+
+Reduction takes a target per shape. The third round used this path at 897,000 before the final mechanical changes. The two clips that move the gun are on the driving rig. In Blender unmute recoil and mute deploy to inspect recoil alone. The field script reuses the saved vertex groups. Keep the matching scripts with the master when changing the rig.
