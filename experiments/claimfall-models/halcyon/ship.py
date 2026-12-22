@@ -166,7 +166,24 @@ def sample(src, n, m):
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
     if Path(bpy.data.filepath).stem in ("threshold", *portion):
-        if src.name.startswith("table collet") and key == "aether":
+        if src.name.startswith("quartz"):
+            # Each face sees a different slice through the same stone.
+            idx = np.empty(len(data.loops), "i")
+            data.loops.foreach_get("vertex_index", idx)
+            count = m * n * 4
+            x, y, z = points[idx[:count]].T
+            band = np.arange(count) // 4 % n
+            a = (band + 0.5) * np.pi / 6
+            uv = uv.reshape(-1, 2)
+            # Oblique cuts keep successive veins from repeating up the spire.
+            across = x * np.cos(a) + z * np.sin(a)
+            angle = 0.38 + 0.31 * np.sin(2.4 * band)
+            angle *= np.where(band % 2 == 0, -1, 1)
+            c, s = np.cos(angle), np.sin(angle)
+            uv[:count, 0] = across * c + y * s * 0.82 + band * 0.177
+            uv[:count, 1] = y * c * 0.82 - across * s + band * 0.052
+            uv[:count] -= np.repeat(np.round(uv[:count].reshape(-1, 4, 2).mean(1) - 0.5), 4, axis=0)
+        elif src.name.startswith("table collet") and key == "aether":
             idx = np.empty(len(data.loops), "i")
             data.loops.foreach_get("vertex_index", idx)
             local = points[idx, :2]

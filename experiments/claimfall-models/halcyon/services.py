@@ -100,3 +100,24 @@ def sanctum(clip, i, n, p):
 
 
 services["sanctum"] = services["sanctum-solid"] = (sanctum, [("idle", 60), ("gate", 60), ("passage", 60)])
+
+
+def spindle(clip, i, n, p):
+    t = i / n
+    a = t * 2 * pi
+    dark = clip == "dark"
+    turn = 61 * ease(min(t, 1 - t) * 3) if clip == "visit" else 0
+    crystal = translated(y=0 if dark else -0.081 + 0.081 * cos(a)) @ pivot(
+        p["crystal"], 0 if dark else t * 360, "Y"
+    )
+    return {
+        "base": translated(),
+        "host": pivot(p["host"], turn, "Y"),
+        "crystal": crystal,
+        "glow": translated(y=-0.221 if dark else 0) @ pivot(p["glow"], -360 * t, "Y"),
+        "crown": crystal @ translated(y=-0.52 if dark else 0),
+        "root": crystal @ translated(y=0.28 if dark else 0),
+    }
+
+
+services["spindle"] = (spindle, [("idle", 120), ("visit", 75), ("dark", 30)])

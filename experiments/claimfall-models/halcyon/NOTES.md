@@ -20,6 +20,14 @@ The black outline has four clear returns from above. Two overlap in the gate vie
 
 On the same 241-station, 2.3 m fighter probes as the Threshold, clearance was 525 mm at the front route and 459 mm on the west route, against a 400 mm requirement. The solid gave 523 and 486 mm. Each of the two rays from the entrances to the works hit cover in both packs. These are samples. The ten-second walkthrough follows the front path at 1.7 m above the floor.
 
+## Spindle
+
+The black test has the raised flanking points and both ends of the upright crystal. The circular pool breaks the ground shadow. In the outline and r1 the stone had long streaks, the envelope ran to 4.097 m and the overhead field was only 7.8%. In r2 I reset the collets, cut in the blue returns, added a sundial rim and grew a milkier stone. The lower petals were blank, the new area was 23.7% and the little dark stones looked drilled into the enamel. In r3 I pulled the colour back, seated the dark stones on gold and cut four little steps into each foot. In r4 I corrected a duplicated flank, the crystal projection and the hot filaments which had curved away from their facet edges. The fractures lined up too regularly along the length. In r5 I turned the projection through a different angle at each arris.
+
+The twelve-sided double cut has a cold core. In `dark` both lit halves telescope under the girdle and the projected disc drops below ground. The four-petal host turns through 61° to a visitor and returns. Use `visit` facing the arrival direction and `idle` for the revolving stone. The pack supplies the poses. It cannot see visitors itself. The beam pool needs level ground and will show under a floating building. The grey view concentrates detail at the waist and keeps most of the gold and enamel still. The stepped claw settings belong with the Duelist. The comparison is taller and thinner than the study, especially beside the fighter. Up close the frost and fine splits have apparent depth from the emission layer. They do not have parallax. The seams in the inlay and foot are still plainer at the sides.
+
+The master has 8,188,604 triangles in 317 parts. The 14.6 MB pack has 463,292 triangles, six bones, eight levels, 14 skin slots and 22.2% tint area in the 60 m projection. The new mineral finish uses two slots including its emission. Largest crystal face 868 px/m, cold stone 907 and brass 1,857. The 34.5 s import gives levels five and six the same nominal boundary. Worst edge ratio 1 in every take.
+
 # Threshold, Kite and movement review
 
 The current pictures are in `target/halcyon/threshold/h10` and `target/halcyon/kite/k7`. The other three use `duelist/pace`, `strider/pace` and `bulwark/r8` under the same root. Films are in each directory's `films` folder. The numbers below supersede the earlier deliveries. Only scripts and notes are in source control.

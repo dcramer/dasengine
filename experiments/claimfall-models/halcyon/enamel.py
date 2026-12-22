@@ -36,7 +36,11 @@ def paint(key, continuous=False):
     steel = 0
     glow = None
     ao = 1
-    if key == "aether":
+    if key == "moon":
+        from mineral import veins
+
+        color, glow, rough, h = veins(u, v, cloud, grain)
+    elif key == "aether":
         # Darker refractive-looking centre with a luminous girdle.
         depth = cloud(7) + 0.43 * cloud(28)
         surf = bell((v - 0.52 - 0.113 * depth + 0.136 * cos(6 * pi * u)) / 0.189)
@@ -363,6 +367,8 @@ def finish(key, continuous=False):
     from hashlib import sha256
 
     source = Path(__file__).read_bytes() + str((palette[key], continuous)).encode()
+    if key == "moon":
+        source += Path(__file__).with_name("mineral.py").read_bytes()
     folder = out / "finishes"
     folder.mkdir(exist_ok=True)
     path = folder / (key + "-" + sha256(source).hexdigest()[:16] + ".blend")

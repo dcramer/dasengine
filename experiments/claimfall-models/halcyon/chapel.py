@@ -15,6 +15,7 @@ palette.update(
         "travertine": "c4af93",
         "runner": "45365f",
         "halo": "a6edff",
+        "moon": "71bfff",
         "lens": "72d6eb",
         "aether": "389dcb",
         "basalt": "525665",

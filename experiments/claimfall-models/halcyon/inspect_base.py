@@ -62,18 +62,29 @@ def pictures():
             view(col, 23, 48, 60, tint=tint)
         view("distance", -28, 20, 40)
         details = {
+            "spindle": [
+                ("cloud", 0, 3, (0, 9, -0.81)),
+                ("joint", 47, 12, (1.22, 4.5, -1.22)),
+                ("toe", 4, 0, (0, 2, -1.84)),
+                ("ring", 8, 34, (0.23, 0.08, -1.5)),
+            ],
             "votive": [
                 ("iris", -19, 6, (0, 0.916, -0.531)),
                 ("cap", -42, 42, (-0.26, 1.14, -0.129)),
                 ("bearing", 102, 20, (0.41, 0.89, 0)),
                 ("felt", 16, -32, (0, 0.688, -0.44)),
-            ]
+            ],
         }
         for label, a, e, to in details.get(name, []):
             view(label, a, e, 0.53, to=to)
         special = {"votive": [("float", 0.36), ("polish", 0.6), ("dig", 3), ("call", 0.78), ("fall", 1.72)]}
         for clip, t in special.get(name, []):
             view(clip, -58, 16, span * 1.84, clip, t, (0, 0.72, -0.48) if small else centre)
+        if name == "spindle":
+            view("dark", -37, 24, span * 1.38, "dark")
+            view("visit", -37, 24, span * 1.38, "visit", 0.94)
+            view("table", -29, 11, 4.6, to=(0, 9.5, 0))
+            view("base", 0, 12, 6, to=(0, 4.6, 0))
         if small:
             view("pad", 21, 2, 0.55, "polish", 0.57, (0, 0.68, -0.88))
     if name == "sanctum" and version != "outline":

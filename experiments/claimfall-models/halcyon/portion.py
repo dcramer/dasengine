@@ -14,7 +14,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.render.threads_mode = "FIXED"
 scene.render.threads = 6
-form.density = 1 if grey else 8 if model == "sanctum" else 5
+form.density = 1 if grey else 10 if model == "spindle" else 8 if model != "votive" else 5
 bone(B, None, (0, 0, 0))
 importlib.import_module(model).make()
 lo, hi = (
