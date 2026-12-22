@@ -88,6 +88,21 @@ def sample(src, n, m):
         uv *= (1, 2)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
+    if "rim" in src:
+        # The bimetallic return and the central blade share their vertices
+        # with the folded plate. No projection, separate wires or z fighting.
+        rim = src["rim"]
+        for name in ("onyx", rim):
+            data.materials.append(bpy.data.materials[name])
+        row, col = np.indices((m, n))
+        x = abs(col + 0.5 - n / 2) / (n / 4)
+        shadow = (x > 0.766) | (row == 0) | (row == m - 1)
+        rolled = ((x > 0.682) & (x < 0.766)) | (row == 1)
+        keel = abs(col + 0.5 - n / 2) < 1
+        ids = np.zeros(len(data.polygons), dtype="i")
+        ids[: n * m] = np.where(shadow, 1, np.where(rolled | keel, 2, 0)).ravel()
+        ids[n * m :] = 1
+        data.polygons.foreach_set("material_index", ids)
     obj["fabric"] = key
     obj["skin"] = key
     return obj
@@ -126,13 +141,16 @@ def convert(budget):
     print("Bounds", points.min(0), points.max(0))
     art.OUT = str(out)
     check.loose(name, low, [], budget, 0)
+    finishes = {}
     for key in sorted(mats):
         mat = finish(key, continuous=name == "strider" and key == "side")
         if name == "strider" and key in ("pewter", "steel", "frame", "temper", "silver"):
             art.up_close(mat, "worn")
-        for obj in low:
-            if obj["fabric"] == key:
-                obj.data.materials[0] = mat
+        finishes[key] = mat
+    for obj in low:
+        for i, slot in enumerate(list(obj.data.materials)):
+            key = obj["fabric"] if i == 0 else slot.name
+            obj.data.materials[i] = finishes[key]
     with bpy.context.temp_override(
         active_object=low[0], object=low[0], selected_editable_objects=low, selected_objects=low
     ):

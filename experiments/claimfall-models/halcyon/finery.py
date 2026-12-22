@@ -301,12 +301,12 @@ def fingers(hand, wrist, suffix):
             (*(p + along * t + X * x), r)
             for t, x, r in [
                 (-59, 6, 15),
-                (-14, 8, 23),
-                (9, 10, 24),
-                (31, 8, 15),
+                (-14, 8, 21),
+                (9, 12, 22),
+                (31, 11, 15),
                 (49, 8, 14),
-                (66, 0, 21),
-                (74, -32, 12),
+                (64, 1, 19),
+                (75, -32, 14),
                 (80, -59, 18),
                 (69, -76, 15),
                 (45, -84, 13),
@@ -314,8 +314,29 @@ def fingers(hand, wrist, suffix):
             ]
         ]
         line("finger", b, "skin", path, 22, front=out, res=(32, 44))
+        # Short lateral cords from the palm to the two knuckle heads.
+        for s in (1, -1):
+            line(
+                "extensor",
+                b,
+                "skin",
+                [
+                    (*(p + along * t + X * x + out * s * z), w)
+                    for t, x, z, w in [
+                        (-59, 39, 3, 2),
+                        (-29, 36, 9, 6),
+                        (0, 38, 10, 6),
+                        (23, 27, 11, 3),
+                        (46, 20, 10, 3),
+                        (64, 21, 9, 1),
+                    ]
+                ],
+                3,
+                out,
+                res=(12, 19),
+            )
         # Bony second joint and the long nail bed turning over the fingertip.
-        lens("joint head", tip, "skin", p + along * 68 + X * 2, (19, 20, 22), along, X, (20, 12))
+        lens("joint head", tip, "skin", p + along * 68 + X * 2, (17, 18, 21), along, X, (20, 12))
         sweep(
             "nail bed",
             tip,
@@ -571,7 +592,7 @@ def relief(glass):
 
 def palm_detail(hand, b, tip, p, along, out):
     # The radial pads broaden over the knuckles, with three transverse skin creases.
-    lens("knuckle", b, "skin", p + 12 * X, (24, 26, 30), along, X, (20, 14))
+    lens("knuckle", b, "skin", p + 12 * X, (21, 26, 30), along, X, (20, 14))
     # A narrow finger ring follows the proximal phalanx.
     if b.startswith("finger1"):
         circlet("ring", b, "flute", p + along * 32 + 8 * X, along, 23, 4, out)
@@ -595,7 +616,7 @@ def palm_detail(hand, b, tip, p, along, out):
             "skin",
             [
                 (*(p + along * t + x * X + out * i * y), r)
-                for t, x, y, r in [(-108, 26, 2, 1), (-72, 46, 4, 8), (-44, 42, 8, 7), (-15, 29, 9, 2)]
+                for t, x, y, r in [(-108, 26, 2, 1), (-72, 52, 4, 9), (-44, 45, 8, 8), (-15, 29, 9, 2)]
             ],
             3,
             front=out,

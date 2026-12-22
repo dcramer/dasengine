@@ -1,6 +1,23 @@
+# Halcyon armour revision
+
+Current duelist and strider pictures live under `target/halcyon/<model>/fields3/`. The blue frames under `before/` and `fields1/` through `fields3/` all use 0.16, 0.4, 0.85, level zero and floor zero. The matched pairs in `compare/` have the earlier pack on the left. See also `target/halcyon/fields.png`. The previous delivery records below document the earlier packs.
+
+| Model | Master triangles | Level 0 / 1 / 2 | 1024² slots including glow | Pack bytes | Largest enamel, px/m | Team area at 60 m |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Duelist | 8,555,496 | 514,688 / 205,874 / 82,348 | 19 + 3 | 31,666,050 | 1,505 | 16.7% |
+| Strider | 16,440,864 | 653,344 / 261,336 / 104,534 | 12 + 1 | 20,281,352 | 921 | 23.2% |
+
+There are 524 and 581 formed pieces. The masters are 95,733,466 and 205,719,680 bytes respectively. The duelist's face measures 2,473 px/m and its gold 1,466. The strider's pewter measures 830 and the eye 3,498. The tests still check the lunge, step, plume and tint flags. The tint follows only the light enamel. The folded seams, metal and lower stone or silver skirt stay fixed. Dust in the enamel takes tint. The underlying materials do not.
+
+1. The original blue sheets carry a single highlight around the whole dome. The silver filaments break and the fingers read round. Form three overlapping closed plates with dark backs, pitch them into an S, give the lower plate its own finish, use satin enamel with a rougher recess and square the finger pads. The first rebuild still has swollen lips, a buried frame and a projecting corner of the duelist's guard.
+2. Lower the lips and pull the guard back. Give the adjacent faces of the fold and rim the metal finish so there can be no gaps in the silver. That left a step in the taper visible in the hood close-up, too much of the duelist's colour covered at 12.2% overhead, and little contrast between the knuckles.
+3. Taper the section itself, narrow the metal, broaden the inlay and turn a pair of fine cuts against the fold. Add extensor cords and sharpen the finger joints. Rechecked both from front, rear, side, the six close angles and all team colours. The duelist remains below a fifth overhead. The lower finger joints are still regular and the dark engraving gets soft on the largest areas.
+
+Use the earlier commands with 515000 for the duelist and 655000 for the strider. For matching photographs set `SIZE=576 BLUE=1` on views.py. It now invokes shot through `sg render` with the floor at zero. The AMD graphics device worked with that group. The twelve original shots took 0.7–0.8 s each. Used the cached release shot with floor support after checking the same sources in the sibling checkout. The final imports took 20.7 and 17.6 s.
+
 # Halcyon duelist
 
-## Delivery
+## Earlier delivery
 
 The last focused review is in `target/halcyon/duelist/r7/`. Rounds 1–4 contain full sets and 5–6 include the unchanged details, distance views and lunge. Round 7 shows the revised jewellery in neutral, blue and red. The close hand, palm and chest are from before the final setting adjustment.
 
@@ -109,7 +126,7 @@ The sixth cached GLB export took 16.94 s and import took 28.5 s. With a cold fin
 
 # Halcyon strider
 
-## Delivery
+## Earlier delivery
 
 The pack contains one shape. The fifth set in `target/halcyon/strider/r5/` is the final review, including the side proofs, two views of the step and close socket and knee views.
 

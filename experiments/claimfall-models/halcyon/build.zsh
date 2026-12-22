@@ -7,10 +7,10 @@ export OMP_NUM_THREADS=6 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=6 CARGO_BUILD_JOB
 A=experiments/claimfall-models/halcyon
 T=$PWD/target/halcyon
 model=duelist
-default_count=440000
+default_count=515000
 if [[ ${1:-} == strider ]]; then
     model=strider
-    default_count=542000
+    default_count=655000
     shift
 fi
 M=$HOME/.local/share/claimfall-models/$model/$model.blend

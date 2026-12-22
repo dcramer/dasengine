@@ -146,6 +146,10 @@ def sweep(name, b, key, keys, front=F, axis=None, bow=0, lip=0, detail=None, res
     across = unit(np.cross(front, path))
     normal = np.cross(path, across)
     u, v = sin(a), cos(a)
+    if name in ("finger", "thumb", "joint head", "knuckle"):
+        # Squared phalanx and flatter palmar side.
+        c = (u**4 + v**4) ** (-0.25)
+        u, v = u * c, v * c
     d = v * h - bow * r * u * u
     if lip:
         f = abs(a)
@@ -235,133 +239,99 @@ def circlet(name, b, key, loc, axis, radius, r, front=F):
 
 
 def field(o, start, end, span, name, k=1):
-    # The panel and its seating follow the same turns, even over a double curvature.
-    for mat, scale in [("frame", 1), ("onyx", 0.956), ("side", 0.89)]:
-        if grey and mat != "side":
-            continue
-        n, m = (76, 42) if mat == "side" else (56, 34)
-        count = 24 if grey else n * density
-        t = np.linspace(0, 1, 17 if grey else m * density + 1)[:, None]
-        a = np.arange(-count // 2, count // 2)[None, :] * (2 * pi / count)
-        w = np.maximum(0.012, sin(pi * t)) ** 0.56 * (1.16 - 0.34 * t)
-        # Move the keel toward the forward-facing third of the dome.
-        # This map preserves both boundaries and never folds the backing.
-        bend = {"standard": 0.63, "pennant": 0.35, "carapace": 0.365, "shield": 0.27}[name]
-        u = span * w * (sin(a) - bend) / (1 - bend * sin(a)) * scale
-        v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
-        # Bilinear interpolation of the host, raised along the local normal.
-        data = o.data
-        rows, cols, *_ = o["grid"]
+    """A rolled surround, black rebate and three shingled leaves.
+    Every layer has a front, back and closed returns. Work in the host's
+    coordinates, so that neither the keel nor the edges float on a bend.
+    """
+    rows, cols, *_ = o["grid"]
 
-        def read(key):
-            p = np.empty(len(data.vertices) * 3, "f")
-            data.vertices.foreach_get(key, p)
-            p = p.reshape(rows, cols, 3) * [o["sign"], 1, 1]
-            i, j = v * (rows - 1), cols * (0.5 + u / (2 * pi))
-            r, c = i.astype(int), j.astype(int)
+    def lattice(attr):
+        a = np.empty(len(o.data.vertices) * 3, "f")
+        o.data.vertices.foreach_get(attr, a)
+        return a.reshape(rows, cols, 3) * [o["sign"], 1, 1]
 
-            def at(k):
-                return p[k, c] * (1 - j % 1)[..., None] + p[k, c + 1] * (j % 1)[..., None]
+    surface = lattice("co") * 1000
+    normal = lattice("normal")
+    steel = name in ("carapace", "shield")
+    shift = {"standard": -0.39, "pennant": -0.15, "carapace": -0.14, "shield": -0.08}.get(name, 0)
 
-            return at(r) * (1 - i % 1)[..., None] + at(r + 1) * (i % 1)[..., None]
+    # The two cusps run at different angles to the spine.
+    def plate(material, layer, n, m):
+        count = 32 if grey else n * density
+        r = np.linspace(0, 1, 12 if grey else m * density + 1)[:, None]
+        a = np.arange(-count // 2, count // 2)[None, :] * 2 * pi / count
+        x = sin(a)
+        if layer >= 2:
+            # Keep both metal boundaries on whole meridians throughout
+            # reduction. Narrow the actual sections at the upper point.
+            ratio = 0.72 - 0.54 * r if layer == 4 else 0.86 - 0.18 * r
+            x = x * (1 - (1 - ratio) * bell(x / 0.19))
+        face = ramp(cos(a), -0.20, 0.20)
+        lower = 0.139 + 0.111 * abs(x + 0.17) + 0.042 * x
+        upper = 0.511 + 0.215 * abs(x - 0.19) - 0.075 * x
+        lo, hi = [(0.01, 0.99), (0.034, 0.966), (0.052, lower + 0.023), (lower, upper + 0.023), (upper, 0.943)][
+            layer
+        ]
+        t = lo + r * (hi - lo)
+        # Align the sharp fold to a column in the mesh even after sampling.
+        bend = shift + 0.278 * sin(2 * pi * t - 0.53)
+        lateral = (x + bend) / (1 + bend * x)
+        width = np.maximum(0.02, sin(pi * t)) ** 0.58 * (1.13 - 0.29 * t)
+        span_scale = [1, 0.966, 0.894, 0.938, 0.929][layer]
+        u = span * width * lateral * span_scale
+        v = start + t * (end - start)
+        i, j = v * (rows - 1), cols * (0.5 + u / (2 * pi))
+        y, z = i.astype(int), j.astype(int)
 
-        # The lip returns onto the stepped outer bevel. An ebony
-        # backing is visible along the bevel, where the stone falls away.
-        front = ramp(cos(a), 0, 0.16)
-        if mat == "frame":
-            d = (
-                3
-                + 5 * w * cos(a)
-                + front
-                * (
-                    20 * bell((abs(sin(a)) - 0.95) / 0.085) * w
-                    + 16 * bell((t - 0.043) / 0.041)
-                    + 12 * bell((t - 0.944) / 0.04)
-                )
-            )
-        elif mat == "onyx":
-            d = 6 + 5 * w * cos(a) + 7 * w * front * bell((abs(sin(a)) - 0.94) / 0.092)
+        def read(data):
+            def row(y):
+                return data[y, z] * (1 - j % 1)[..., None] + data[y, z + 1] * (j % 1)[..., None]
+
+            return row(y) * (1 - i % 1)[..., None] + row(y + 1) * (i % 1)[..., None]
+
+        if layer == 0:
+            rim = ramp(abs(x), 0.857, 0.925) * ramp(abs(x), 1, 0.968)
+            rim = np.maximum(rim, ramp(abs(t - 0.5), 0.402, 0.462))
+            top = 8 + width * 28 * rim
+            base = -4
+        elif layer == 1:
+            top = 11 + width * (3 + 9 * ramp(abs(x), 0.86, 0.94))
+            base = 3
         else:
-            # A stepped edge, two pitched faces and a dropped outer facet.
-            x = sin(a) - 0.31 * sin(2 * pi * t - 0.65)
-            ridge = np.maximum(0, 1 - abs(x) * 1.15)
-            bevel = ramp(abs(sin(a)), 0.792, 0.875)
-            d = 7 + w * (
-                5 * cos(a)
-                + front * (10 + 31 * ridge - 12 * bevel - 15 * ramp(x, 0.32, 0.42) + 13 * ramp(x, 0.42, 0.72))
-            )
-        pts = read("co") * 1000 + read("normal") * (k * d)[..., None]
-        panel = grid(name, o["bone"], mat, pts, n, m)
+            # Drop beneath the next piece. Expose a dark shadow on the return
+            # followed by a narrow bright bevel, then the long satin face.
+            roll = ramp(r, 0.0, 0.065) if layer > 2 else ramp(r, 0, 0.23)
+            seat = ramp(r, 1, 0.805)
+            lip = 6 * ramp(r, 0.32, 0) * roll
+            ridge = 14 * np.maximum(0, 1 - abs(x) * 1.32) + 8 * bell(x / 0.086)
+            shoulder = 7 * ramp(abs(x), 0.68, 0.76) - 10 * ramp(abs(x), 0.77, 0.91)
+            fold = 6 * ramp(abs(x), 0.41, 0.50) - 5 * ramp(abs(x), 0.52, 0.62)
+            ridge += fold
+            top = 12 + width * (5 + (ridge + 9 + lip + shoulder) * seat * roll)
+            base = 10 + width * (2 + 4 * ramp(r, 0.31, 0))
+        d = base + (top - base) * face
+        pts = read(surface) + unit(read(normal)) * (k * d)[..., None]
+        obj = grid(name, o["bone"], material, pts, n, m)
+        if layer >= 2:
+            obj["rim"] = "silver" if steel else "frame"
+            obj["tier"] = layer
+        return obj
+
+    if not grey:
+        plate("frame", 0, 76, 40)
+        plate("onyx", 1, 56, 32)
+    plate("silver" if steel else "stone", 2, 72, 18)
+    mid = plate("side", 3, 96, 28)
+    plate("side", 4, 96, 30)
     if grey:
         return
-    # Chase along the enamel itself. A black return under the bright edge
-    # makes the physical height legible even with light flat on the panel.
-    path = [
-        (0.21, -1.39, 7),
-        (0.217, -0.82, 10),
-        (0.245, -0.37, 12),
-        (0.327, 0.17, 12),
-        (0.43, 0.285, 9),
-        (0.59, 0.04, 7),
-        (0.72, -0.21, 5),
-        (0.84, -0.27, 2.8),
-        (0.93, -0.16, 0.2),
-    ]
-    for mat, scale, height in [("onyx", 1.38, 0), ("frame", 1, 6)]:
-        chase(
-            panel, mat, [(t, a, w * k * scale) for t, a, w in path], offset=height * k, res=(16, 44), name="volute"
-        )
-    chase(
-        panel,
-        "flute",
-        [
-            (0.32, 0.75, 0.2),
-            (0.457, 0.62, 3 * k),
-            (0.60, 0.36, 2.4 * k),
-            (0.72, 0.094, 1.8 * k),
-            (0.82, -0.09, 0.25),
-        ],
-        res=(10, 32),
-    )
-    if name in ("carapace", "shield"):
-        # The second bank hooks round the underside of the raised jewel.
-        for a0, w0 in [(0.81, 1), (-0.59, -1)]:
-            chase(
-                panel,
-                "steel",
-                [
-                    (0.106, 0.05 * w0, 1),
-                    (0.206, a0 * 0.7, 6 * k),
-                    (0.412, a0, 7 * k),
-                    (0.551, a0 * 0.86, 5 * k),
-                    (0.72, a0 * 0.45, 3 * k),
-                    (0.849, 0.11 * w0, 0.5),
-                ],
-                offset=1,
-                res=(14, 36),
-            )
-            # Inset a fine second line that curls back into the dark edge.
-            chase(
-                panel,
-                "silver",
-                [
-                    (0.232, a0 * 0.78, 0.14),
-                    (0.355, a0 * 0.956, 1.7 * k),
-                    (0.504, a0 * 0.787, 2 * k),
-                    (0.65, a0 * 0.478, 1.3 * k),
-                    (0.738, a0 * 0.338, 0.14),
-                ],
-                offset=0.55 * k,
-                res=(10, 32),
-            )
-        k *= 1.43 if name == "carapace" else 1.27
-    # A lozenge set across the elbow of the S, with an octagonal crown.
-    t, a = 0.41, 0.26
-    loc = trace(panel, t, a, 9 * k)
-    face = unit(trace(panel, t, a, 10 * k) - loc)
-    axis = unit(trace(panel, t + 0.01, a) - trace(panel, t - 0.01, a))
-    jewel("collet", o["bone"], loc, axis, face, 48 * k, 76 * k, "flute")
-    cut_stone(o["bone"], loc + face * 23 * k, axis, face, 34 * k, 46 * k)
+    t, a = 0.541, 0
+    p = trace(mid, t, a, 6 * k)
+    face = unit(trace(mid, t, a, 9 * k) - p)
+    up = unit(trace(mid, t + 0.02, a) - trace(mid, t - 0.02, a))
+    size = k * (1.34 if steel else 0.87)
+    jewel("collet", o["bone"], p, up, face, 46 * size, 74 * size, "steel" if steel else "flute")
+    cut_stone(o["bone"], p + face * 23 * size, up, face, 30 * size, 43 * size)
 
 
 def cut_stone(b, loc, axis, face, w, h):

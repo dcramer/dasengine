@@ -93,7 +93,11 @@ def paint(key, continuous=False):
                 h += 1.12 * bell((radius - 0.86) / 0.28) - 1.53 * bell(radius / 0.62)
                 rough += 0.16 * bell(radius / 0.84)
                 color *= (1 - 0.14 * bell(radius / 0.81))[..., None]
-        rough = np.clip(rough, 0.076, 0.74)
+        if key != "mirror":
+            mix(sheltered * 0.82, [0.083, 0.058, 0.04])
+            rough = np.clip(rough + 0.089, 0.18, 0.71)
+        else:
+            rough = np.clip(rough, 0.076, 0.74)
     elif key in ("pewter", "steel", "silver", "temper"):
         # Two hand-burnished borders over brushed blue-black, with tiny
         # punch marks caught between the double line of the inner return.
@@ -215,18 +219,31 @@ def paint(key, continuous=False):
         if key in ("side", "stone"):
             line = bell((x - 0.309 - 0.044 * sin(v * 7)) / 0.004)
             if key == "side":
-                rim = 1 - (1 - ramp(x, 0.275, 0.479)) * ramp(v, 0, 0.09) * ramp(v, 1, 0.91)
+                # The cut and the shine run along the folded metal below the enamel.
+                lip = bell((x - 0.268) / 0.024) + 0.83 * bell((x - 0.014) / 0.012)
+                rim = ramp(x, 0.31, 0.46)
+                shade = 0.42 * rim + 0.46 * ramp(v, 0.83, 1)
                 if continuous:
-                    # The tall hood uses the full die twice end to end.
-                    # Only shade across the thickness of its return.
-                    rim = ramp(x, 0.269, 0.476)
-                    vein = bell((x - 0.235 - 0.019 * cos(2 * pi * v)) / 0.005)
-                    h += 0.4 * bell((x - 0.244 - 0.019 * cos(2 * pi * v)) / 0.008) - 0.77 * vein
-                    color *= (1 - 0.21 * vein)[..., None]
-                ao = 1 - 0.57 * rim
-                color *= (1 - 0.38 * rim)[..., None]
-                rough = 0.23 + 0.29 * rim
-                line = bell((x - 0.328) / 0.006)
+                    shade = 0.52 * rim
+                dust = ramp(v, 0.18, 0.025) * ramp(wash + 0.39 * speck, -0.27, 0.55)
+                score = sin(2 * pi * (84 * u + 7 * v + 0.37 * wash))
+                scratches = ramp(score, 0.92, 1) * ramp(speck + wash, 0.19, 0.54)
+                line = bell((x - 0.289) / 0.004) + 0.38 * bell((x - 0.321) / 0.003)
+                # Fine folded channels follow the shoulder of the ridge.
+                divide = x - 0.164 + 0.01 * cos(v * 2 * pi)
+                line += 0.93 * bell(divide / 0.005) + 0.62 * bell((divide - 0.021) / 0.0029)
+                line += 0.61 * bell((x - 0.052 - 0.005 * sin(v * 2 * pi)) / 0.0038)
+                h += 1.6 * bell((divide - 0.009) / 0.008) - 1.96 * line
+                ao = np.clip(1 - shade - 0.38 * line, 0.22, 1)
+                color *= (0.94 - shade + 0.115 * lip - 0.19 * dust + 0.055 * speck + 0.12 * scratches)[..., None]
+                rough = np.clip(
+                    0.432 + 0.068 * wash + 0.03 * speck + 0.029 * grain - 0.097 * lip + 0.064 * scratches,
+                    0.35,
+                    0.5,
+                )
+                rough += 0.15 * shade + 0.13 * dust
+                h += 0.64 * lip - 0.52 * scratches + 0.13 * dust + 0.24 * speck
+                steel = 0.15
             h += 0.74 * line
             color *= (1 - 0.27 * line)[..., None]
     dy, dx = np.gradient(h)
