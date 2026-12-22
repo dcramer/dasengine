@@ -50,29 +50,29 @@ def foot():
     t=samples(138)
     u=t[:,None]
     v=samples(78)[None,:]*tau
-    width=spline([[0,0],[.08,.314],[.24,.435],[.41,.462],[.64,.361],[.82,.248],[.966,.073],[1,0]],t)[:,1,None]
-    h=.42-.218*u+.03*sin(5*u)
+    width=.518*np.sqrt(4*u*(1-u))*(1.335-.884*u)
+    h=.345-.161*u+.03*sin(5*u)
     flank=abs(cos(v))**6
     r=1+.033*sin(83*u+sin(5*v)) *flank+.027*sin(12*u+3*v)
-    x=width*r*np.sign(cos(v))*abs(cos(v))**.71+.057*sin(6*u)
+    x=width*r*np.sign(cos(v))*abs(cos(v))**.71+.088*sin(6*u)-.071*u**3
     y=np.maximum(0,h*(.46+.59*sin(v))-.011*cos(v*4+11*u))
-    y=.086+(y-.086)*np.minimum(1,np.sqrt(14*u*(1-u)))
+    y=.068+(y-.068)*np.minimum(1,np.sqrt(23*u*(1-u)))
     z=start+pitch*(stations-1)*u+v*0
     p=np.stack((x,y,z),-1)
     patch("pedal sole","lip",p,"pad0")
     for s in [-1,1]:
-        for j in range(3):
+        for j in range(2):
             rows=[]
             for i in np.linspace(.023,.987,35):
-                c=trace(p,i,(.015+j*.049 if s>0 else .485-j*.049))
-                rows.append((c,(.058-.011*j)*sin(i*pi)**.57))
+                c=trace(p,i,(.031+j*.057 if s>0 else .469-j*.057))
+                rows.append((c,(.029-.01*j)*sin(i*pi)**.57*(.94+.17*sin(66*i))))
             cord("pad0",["cord","gut","crease"][j],rows,Y,"muscle",91,18)
         for j in range(27):
             t=.084+.031*j
             c=trace(p,t,.066 if s>0 else .434)
             a=trace(p,t+.017,.924 if s>0 else .576)
             d=trace(p,t+.03,.036 if s>0 else .464)
-            cord("pad0","gut",[(c,.006),(.33*c+.67*d+s*X*.009,.017),(.58*d+.42*a,.013),(a,.002)],Z,"muscle",16,10)
+            cord("pad0","gut",[(c,.006),(.33*c+.67*d+s*X*.021,.019),(.58*d+.42*a+s*X*.016,.014),(a,.002)],Z,"muscle",16,10)
     base=bone("bulb",(0,.26,.06))
     oval(base,"gut",(0,.362,.049),(.435,.272,.652),"muscle",42,54)
     for s in [-1,1]:
@@ -83,9 +83,16 @@ def foot():
             p=cord(k,"armour",[(a-s*X*.089,.065),(a,.129),(m,.126),(m+s*X*.111-Y*.073,.066)],Z,"scute",33,27)
             welt(k,p,.669,.012)
             pits(k,p,.621,.2,.014)
-            cord(k,"tooth",[(m,.057),(m+V((s*.094,-.036,.046*i)),.096),
-                (m+V((s*.172,-.131,.085*i)),.069),(m+V((s*.201,-.224,.086*i)),.037),
-                (m+V((s*.174,-.317,.05*i)),0)],Z,"blade",38,25)
+            claw=cord(k,"tooth",[(m,.057),(m+V((s*.094,-.036,.046*i)),.096),
+                (m+V((s*.172,-.131,.085*i)),.069),(m+V((s*.198,-.219,.076*i)),.037),
+                (m+V((s*.134,-.317,.009*i)),0)],Z,"blade",38,25)
+            welt(k,claw,.351,.009,"flange")
+            welt(k,claw,.391,.008,"talon")
+            for n in range(3):
+                c=trace(claw,.45+.083*n,.47)
+                spike(k,c,(-s*.053,-.039,.022),.019-.003*n,"horn",Y,Z)
+            for n in [-1,1]:
+                cord(k,"cord",[(a,.021),(.54*a+.46*m+Z*n*.121,.034),(m+Z*n*.118-Y*.012,.021),(m+s*X*.091+Z*n*.076-Y*.043,.007)],Y,"muscle",26,14)
             spike(k,m+V((s*.088,-.074,-i*.052)),(s*.059,-.183,-i*.085),.037,"talon",-X*s)
 
 def stem():
@@ -95,10 +102,10 @@ def stem():
         (0,1.263,-.059,.293,.296)],58,55,style="muscle")
     for j in range(6):
         t=j/5
-        y=.442+.136*j
+        y=.438+.137*j
         c=V((.019*sin(t*5),y,.045+.083*sin(t*pi)))
-        a=unit(Y+Z*(.41-.87*t))
-        h=.36-.12*sin(t*2.3)
+        a=unit(Y+Z*(.18-.419*t))
+        h=.355-.107*sin(t*2.3)
         def ring(k,lift,rs,style,c=c,a=a,h=h):
             return stroke(b,k,[(*(c+a*off),h*size,h*size*1.05) for off,size in zip(lift,rs)],26,55,style=style)
         p=ring("armour",[-.09,-.031,.039,.091],[.82,1.14,1.109,.879],"hull")
@@ -117,24 +124,31 @@ def cup():
     # muscular lining have distinct growth directions and roughness.
     def wall(k,rows,n):
         u=samples(n)[:,None]
-        v=samples(142)[None,:]*tau
+        v=samples(264 if k=="talon" else 169)[None,:]*tau
         height,r=spline(rows,u[:,0]).T
         r=r[:,None]*(1+.032*sin(3*v+.61)+.027*sin(13*v+u)+.009*sin(35*v+2*sin(7*v)))
         h=height[:,None]+.021*cos(5*v)+.03*sin(2*v)*u
         if k=="talon":
-            r+=.0063*cos(81*v+u*.48+sin(9*v))
-            h+=.005*cos(81*v+sin(9*v))
+            r+=.0031*cos(39*v+u*.48+sin(9*v))
+            h+=.003*cos(39*v+sin(9*v))
         q=C+A*h[:,:,None]+X*(cos(v)*r*1.14)[:,:,None]-B*(sin(v)*r)[:,:,None]
         patch("pitcher "+k,k,q,b)
         return q
     body=wall("side",[[-.836,.154],[-.704,.267],[-.521,.346],[-.332,.406],[-.19,.419],[-.065,.494],[0,.473]],48)
-    wall("talon",[[-.117,.443],[-.064,.493],[-.013,.504],[.039,.482],[.048,.439],[.019,.404],[-.076,.386]],24)
+    rim=wall("talon",[[-.117,.443],[-.064,.493],[-.013,.504],[.039,.482],[.048,.439],[.019,.404],[-.076,.386]],24)
     wall("lip",[[.004,.399],[-.096,.378],[-.246,.315],[-.423,.215],[-.538,.113],[-.61,0]],42)
+    for i in range(63):
+        v=i/63
+        q=ray(v*tau)
+        rows=[]
+        for u,w in [(.23,.001),(.367,.009),(.49,.014),(.64,.013),(.79,.008),(.91,.001)]:
+            rows.append((trace(rim,u,v+.003*cos(5*u+i*4)),w*(.76+.23*sin(i*4.51))))
+        cord(b,"cord" if i%4 else "lip",rows,np.cross(q,A),"muscle",16,10)
     for i in range(13):
         v=(i+.21)*tau/13
         d=ray(v)
         rows=[]
-        for u,w in [(0,.043),(.19,.088),(.48,.065),(.74,.051),(.892,.067),(.93,.026)]:
+        for u,w in [(0,.043),(.19,.069),(.48,.048),(.74,.032),(.892,.048),(.93,.026)]:
             rows.append((trace(body,u,v/tau-.031*(1-u))+d*.016,w))
         p=cord(b,"armour",rows,np.cross(d,A),"scute",37,20,.71)
         welt(b,p,.741,.009)
@@ -159,8 +173,8 @@ def cup():
         label=bone("lance"+str(i),c)
         h=.443+.178*sin(-v)+.053*sin(i*4)
         quill(label,c,d,h)
-        reserve=bone("reserve"+str(i),c-A*.334)
-        quill(reserve,c-A*.334,d,h*.957)
+        reserve=bone("reserve"+str(i),c-A*.372-d*.102)
+        quill(reserve,c-A*.372-d*.102,d,h*.957)
     for j in range(11):
         a=(j+.49)*pi/11
         d=ray(a)
@@ -178,16 +192,32 @@ def quill(b,c,d,h):
 def lid():
     b=bone("lid",H)
     # A cupped feeding plate, wider at its distal end than its hinge.
-    for k,dh,w,thick in [("armour",0,1,.088),("side",.058,.884,.052)]:
-        stroke(b,k,[(*(H+D*t+L*(dh+.083*t*t)),r*w,thick*g) for t,r,g in [
+    for k,dh,w,thick in [("armour",0,1,.088),("side",.064,.941,.055)]:
+        pad=stroke(b,k,[(*(H+D*t+L*(dh+.083*t*t)),r*w,thick*g) for t,r,g in [
             (-.09,.108,.61),(.061,.192,1),(.252,.37,.87),(.529,.486,.77),
             (.769,.426,.69),(.94,.287,.57),(1.061,.126,.53),(1.112,.003,0)]],57,49,style="web")
     for s in [-1,1]:
-        for j in range(6):
-            t=.23+j*.097
-            c=H+D*t+L*(.103+.079*t*t)
-            w=.31+.121*sin(j*.66)
-            cord(b,"cord",[(c,.011),(c+D*.037+s*X*w*.42,.019),(c+s*X*w*.79+D*.103-L*.013,.01),(c+s*X*w+D*.13-L*.032,.002)],Y,"muscle",27,12)
+        for j in range(4):
+            t=.146+.142*j+.032*s
+            def vein(start,length,width,shift,t=t,s=s):
+                rows=[]
+                for g in np.linspace(0,1,10):
+                    v=.25-s*(start+length*g)
+                    u=t+.174*g+.018*sin(7*g)+shift
+                    rows.append((trace(pad,u,v)-L*width*.34,width*(1-g**1.38)))
+                cord(b,"cord",rows,L,"muscle",27,12)
+            vein(.012,.192,.012,0)
+            vein(.067,.103,.0068,.048)
+        # The lid is a dinner plate. Traces of the last meal in its hollow.
+        if s>0:
+            for j in range(6):
+                c=trace(pad,.475+j*.037,.324+.018*cos(j*3))
+                oval(b,"crease",c,(.037,.008,.032),"muscle",12,12)
+                spike(b,c+L*.011,X*(.079-.006*j)+D*.034,.011,"tooth",D,Y)
+            cord(b,"larva",[(trace(pad,t,.321)+L*.018,.017) for t in np.linspace(.438,.667,8)],X,"grub",32,15)
+        for j in range(4):
+            c=H+D*(.131+j*.113)-L*.016
+            spike(b,c+X*s*(.19+j*.074),D*.206+s*X*.084-L*.078,.054,"armour",L,Y)
         cord(b,"talon",[(H+X*s*x+D*t+L*h,w) for t,x,h,w in [
             (-.08,.098,0,.047),(.137,.25,.044,.052),(.45,.457,.066,.046),
             (.697,.441,.087,.04),(.947,.281,.119,.044),(1.114,.022,.158,.013)]],Y,"blade",53,18)
@@ -248,5 +278,5 @@ def pose(clip,f,n,speed):
         travel=max(0,f-delay)*23 if shoot else 0
         feed=ramp(f,delay+.062,.80) if shoot else 0
         m["lance"+str(i)]=head@T(A*travel)
-        m["reserve"+str(i)]=head@T(A*feed*.345)
+        m["reserve"+str(i)]=head@T(A*feed*.372+ray(pi+(i+.49)*pi/blades)*feed*.102)
     return m

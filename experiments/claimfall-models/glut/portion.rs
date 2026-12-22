@@ -117,7 +117,7 @@ fn main() -> Result<(), String> {
         scene.bodies.push(Body {
             id: 2,
             mesh: kind.levels[level].0,
-            at: at - eye,
+            at: if family { at - eye } else { -eye },
             turn: Quat::around(
                 Vec3::Y,
                 if family && name == "needler-2" {
@@ -157,6 +157,40 @@ fn main() -> Result<(), String> {
         let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
         fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
     };
+    if mode == "preview" {
+        let mut ix = 0;
+        for (take, frames) in [
+            ("idle", [0., 0.25, 0.5, 0.75]),
+            ("crawl", [0., 0.067, 0.132, 0.197]),
+            ("shoot", [0.17, 0.33, 0.42, 0.57]),
+            ("shoot", [0.68, 0.73, 0.83, 0.92]),
+            ("burp", [0.2, 0.4, 0.5, 0.6]),
+            ("fall", [0.3, 0.5, 0.7, 0.95]),
+        ] {
+            let n = clips.takes.iter().find(|c| c.name == take).unwrap().moments - 1;
+            for f in frames {
+                let v = match take {
+                    "burp" => V(0.423, 0.76, -0.85),
+                    "fall" => V(-0.29, 0.29, -1.),
+                    "idle" => V(0.3, 0.42, -1.),
+                    _ => V(1., 0.134, -0.091),
+                };
+                shot(
+                    &format!("action-{ix:02}"),
+                    centre + v * d,
+                    centre,
+                    0.93,
+                    0,
+                    2,
+                    take,
+                    f * n as f32 / 30.,
+                    false,
+                )?;
+                ix += 1;
+            }
+        }
+        return Ok(());
+    }
     if mode == "film" {
         for clip in &clips.takes {
             let n = clip.moments - 1;
