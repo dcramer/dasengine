@@ -97,6 +97,12 @@ def weights(x, y, z):
     return dict(zip(values, kept / kept.sum(0)))
 
 
+def floor(x, y, z):
+    attach = ramp(z, -0.575, -0.458)
+    right = ramp(x, -0.067, 0.067)
+    return {"head": attach, "jaw.l": (1 - right) * (1 - attach), "jaw.r": right * (1 - attach)}
+
+
 def tail(x, y, z):
     bends = np.array([ramp(z, i - 0.075, i + 0.075) for i in [0.605, 0.774, 0.945, 1.144]])
     return {f"tail{i}": w for i, w in enumerate(-np.diff(bends, axis=0, prepend=1, append=0))}
@@ -139,8 +145,9 @@ def simplify(high, budget):
         low.data.shade_smooth()
         low.data.normals_split_custom_set_from_vertices(normals[ids].tolist())
         bone = high["bone"]
-        if bone in ("flex", "whip"):
-            art.hang(low, weights if bone == "flex" else tail)
+        deform = {"flex": weights, "whip": tail, "floor": floor}
+        if bone in deform:
+            art.hang(low, deform[bone])
         else:
             low.vertex_groups.new(name=bone).add(range(len(ids)), 1.0, "REPLACE")
         yield low

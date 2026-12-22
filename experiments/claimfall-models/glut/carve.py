@@ -14,9 +14,10 @@ from _patina import noise, read, unit, dot, mix
 master = Path.home() / ".local/share/claimfall-models/nipper/nipper.blend"
 palette = dict(
     hide="6e2a26",
+    taut="9c6455",
     velvet="641923",
     lip="46201d",
-    heart="421425",
+    heart="380e15",
     membrane="d9d9d9",
     shell="482731",
     fin="543135",
@@ -203,6 +204,11 @@ def skin(part, kind, strokes=(), vessels=()):
         seam = X + 0.96 * (y - 369) + 0.32 * (z + 674) + 2.1 * grain - 68
         cut = cheek * bell(seam / 2.2) * ramp(x, 0, 23)
         muscle += cheek * (0.71 * bell((seam - 4) / 2.8) - 1.7 * bell((y - 367 + warp) / 3.4)) - 2.4 * cut
+        # Pebbled keratin breaks up where the mobile cheek meets the
+        # hard ridge. Keep the lower skin at the tooth margin tight.
+        scales = ramp(y, 370, 407) * ramp(y, 466, 419) * ramp(z, -484, -629)
+        plates = ramp(noise(at + warp[:, None] * 0.29, [6, 4.1, 7.9], 23), 0.43, 0.71)
+        muscle += scales * (plates * 0.68 - 1.14 * bell((plates - 0.23) / 0.24))
         # Compression over ribs follows their changing rake.
         belly = ramp(y, 501, 343) * bell((z - 34) / 155) * ramp(X, 178, 123)
         ribs = sin(0.153 * (z + 0.26 * y + 0.09 * X) + 0.41 * stain)
@@ -249,10 +255,22 @@ def skin(part, kind, strokes=(), vessels=()):
     data.update()
     rgb = colour(kind) * (0.52 + 0.62 * stain + 0.6 * grain + 0.16 * speck + 0.36 * wrinkle - 0.26 * pore)[:, None]
     if kind == "hide":
-        rgb = mix(rgb, (0.342, 0.125, 0.086), ramp(stretch + 0.055 * muscle, 0.08, 1.25) * (0.38 + 0.39 * grain))
-        rgb = mix(rgb, (0.121, 0.007, 0.009), joint * (0.38 + 0.57 * stain))
-        rgb = mix(rgb, (0.026, 0.013, 0.009), ramp(y + stain * 48, 173, 66) * 0.86)
+        # Fat, fascia and old dried mud desaturate the blood colour.
+        # Stretch whitens only the cords. Oil collects between them.
+        hollow = ramp(-muscle - 3 * wrinkle + 3 * grain, -1.4, 4.3)
+        cord = ramp(stretch + 0.021 * muscle, 0.32, 1.49)
+        earth = noise(at + warp[:, None], [44, 27, 36], 51)
+        dirt = ramp(y + 52 * earth + 24 * grain, 241, 99)
+        rgb = colour("hide") * (0.57 + 0.31 * stain + 0.19 * grain + 0.10 * speck)[:, None]
+        rgb = mix(rgb, (0.094, 0.043, 0.023), 0.16 + 0.56 * ramp(earth + 0.18 * grain, 0.32, 0.91))
+        dry = ramp(stain + 0.32 * earth - 0.23 * joint, 0.49, 0.95)
+        rgb = mix(rgb, (0.094, 0.076, 0.063), dry * (0.21 + 0.37 * grain))
+        rgb = mix(rgb, colour("taut"), cord * (0.41 + 0.28 * grain))
+        rgb = mix(rgb, (0.085, 0.009, 0.009), joint * (0.31 + 0.32 * stain))
+        rgb = mix(rgb, (0.022, 0.005, 0.007), hollow * 0.64)
+        rgb = mix(rgb, (0.031, 0.022, 0.016), dirt * (0.54 + 0.39 * earth))
         rgb = mix(rgb, (0.32, 0.11, 0.07), cut * 0.58)
+        rgb = mix(rgb, (0.054, 0.014, 0.011), scales * plates * ramp(stain, 0.17, 0.83) * 0.66)
         mouth = ramp(z, -480, -585) * ramp(y, 397, 365)
         rgb = mix(rgb, (0.018, 0.004, 0.004), mouth * 0.88)
     # Dark follicles and secondary capillaries bunch under thinner skin.
@@ -263,6 +281,10 @@ def skin(part, kind, strokes=(), vessels=()):
     rgb = mix(rgb, (0.017, 0.002, 0.007), 0.71 * pores + 0.42 * capillary)
     rgb = mix(rgb, (0.048, 0.005, 0.012), ramp(vein, 0, 1.6) * 0.7)
     wet = 0.21 + 0.18 * grain + 0.11 * stain + 0.13 * wrinkle + 0.084 * capillary
+    if kind == "hide":
+        wet = (
+            0.305 + 0.084 * grain + 0.069 * dry + 0.083 * dirt - 0.148 * hollow - 0.064 * joint - 0.09 * nostril
+        ).clip(0.17, 0.5)
     if kind in ("lip", "velvet", "heart"):
         wet *= 0.63
     if kind in ("lip", "velvet"):
@@ -276,7 +298,7 @@ def skin(part, kind, strokes=(), vessels=()):
     paint(part, rgb, wet)
 
 
-def enamel(part, kind, p, t, a, length, width):
+def enamel(part, kind, p, t, a, length, width, impact=False):
     """Ring direction follows growth. Tension splits the rim along the fibre."""
     u, v = sin(a), cos(a)
     big, scuff, grain = [noise(p, size, j + 7) for j, size in enumerate([44, 11, 2.1])]
@@ -298,6 +320,16 @@ def enamel(part, kind, p, t, a, length, width):
     crack = bell((sin(angle * 7 + sin(t * 27) * 0.28 + scuff * 0.19) + 0.15) * 21) * ramp(
         big + scuff * 0.34, 0.65, 0.88
     )
+    if impact:
+        # Only the outer knuckle and the lip above the socket take direct
+        # blows. Leave the protected shaft and the underside largely intact.
+        side = np.sign(p[:, 0].mean())
+        contact = bell((t - 0.68 - 0.052 * side - 0.048 * u) / 0.103) * ramp(side * u, -0.12, 0.61)
+        contact += bell((t - 0.82 + 0.035 * side) / 0.059) * bell((v + 0.23) / 0.42)
+        contact += 0.47 * bell((t - 0.4 + 0.03 * side) / 0.054) * ramp(v, 0.19, 0.72)
+        contact = contact.clip(0, 1)
+        nick *= 0.17 + 0.83 * contact
+        chip *= 0.11 + 1.05 * contact
     amount = min(1, width / 31)
     relief = (
         0.28 * grain + 0.13 * fine + 0.39 * scuff + 0.38 * flutes - 0.32 * nick - 0.47 * scratch - 0.52 * crack - 0.54
@@ -339,6 +371,9 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb, (0.53, 0.254, 0.101), ramp(edge + 0.2 * grain, 0.75, 1.29))
         rim = ramp(layer + 0.038 * scuff, 0.805, 0.87) * bell((layer - 0.89) / 0.067)
         pits = ramp(scuff + 0.29 * grain + 0.24 * flutes, 0.946, 1.12)
+        if impact:
+            pits = contact * ramp(scuff + 0.25 * grain + 0.21 * flutes, 0.79, 1.044)
+            relief -= 1.43 * pits
         # A few isolated, golden mineral deposits under a translucent lip.
         spots = ramp(flutes + 0.26 * grain, 0.79, 1.12) * ramp(layer, 0.41, 0.56) * ramp(layer, 0.96, 0.69)
         rgb = mix(rgb, (0.51, 0.255, 0.078), spots * ramp(scuff, 0.32, 0.73))
@@ -347,6 +382,15 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb, (0.32, 0.12, 0.046), 0.46 * rim + 0.64 * abs(scar))
         rgb = mix(rgb, (0.009, 0.003, 0.009), 0.86 * pits + 0.32 * scar)
         rough = 0.27 + 0.12 * scuff - 0.084 * rib + 0.05 * grain + 0.09 * track - 0.07 * margin
+    elif kind == "heart":
+        # A central sulcus with gathered mucosa fanning back to the throat.
+        middle = bell(u * 9) * ramp(v, 0.2, 0.86)
+        folds = abs(u) + 0.35 * sin(3 * t) - 0.14 * big
+        fan = sum(bell((folds - k) / 0.042) for k in [0.41, 0.57, 0.71, 0.84, 1.02])
+        relief += 0.74 * grain + 2.56 * fan - 5.6 * middle + 0.76 * growth
+        rgb = mix(base, (0.104, 0.009, 0.012), (0.25 * fan + 0.27 * big) * ramp(v, -0.22, 0.64))
+        rgb *= (1 - 0.65 * middle)[:, None]
+        rough = 0.19 + 0.06 * grain
     elif kind in ("horn", "fang", "talon"):
         sharp = ramp(v, 0.46, 0.94)
         splits = (
@@ -373,8 +417,8 @@ def enamel(part, kind, p, t, a, length, width):
         rough -= 0.09 * sharp
         if kind == "fang":
             old = ramp(0.5 + 0.5 * sin(p[:, 2] * 0.117 + p[:, 0] * 0.084) + 0.33 * big, 0.24, 1.13)
-            rgb = mix(rgb, (0.225, 0.104, 0.032), old * ramp(t, 0.77, 0.18) * 0.59)
-            rgb = mix(rgb, (0.056, 0.012, 0.006), ramp(t + 0.19 * flutes, 0.53, 0.19) * 0.84)
+            rgb = mix(rgb, (0.225, 0.104, 0.032), old * ramp(t, 0.97, 0.23) * 0.76)
+            rgb = mix(rgb, (0.041, 0.012, 0.006), ramp(t + 0.10 * flutes, 0.61, 0.29) * 0.94)
             rough = 0.295 + 0.132 * grain - 0.076 * end
     else:
         relief += growth**4 * 0.7
@@ -408,10 +452,10 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
     grain = noise(tissue, 6, 23)
     flow = a + 0.085 * sin(t * 7 + centre) + 0.18 * (mottling - 0.5)
     # Branches taper away from a single feeder under the centre of each field.
-    vessel = bell(flow * 21)
-    for j, h in enumerate([0.11, 0.24, 0.29, 0.43, 0.48, 0.51, 0.69]):
+    vessel = bell(flow * (11 + 8 * t)) * ramp(t, 0.83, 0.34)
+    for j, h in enumerate([0.15, 0.31, 0.49]):
         branch = flow - (-1) ** j * (t - h) * (1.8 + sin(11 * h))
-        vessel += bell(branch * 41) * ramp(t, h, h + 0.06) * ramp(t, h + 0.38, h + 0.18)
+        vessel += bell(branch * (28 - 18 * abs(a))) * ramp(t, h, h + 0.06) * ramp(t, h + 0.38, h + 0.18)
     edge = (2 * t - 1) ** 2 + (flow + 0.19 * (t - 0.5)) ** 2 + 0.054 * (grain - 0.46)
     full = ramp(edge, 1.13, 0.46) * ramp(abs(a), 1, 0.85) * ramp(t, 0, 0.1) * ramp(t, 1, 0.87)
     # Cut a trough in the shell and roll the edge back into a soft ridge.
@@ -422,16 +466,16 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
     trough = ramp(full, 0.26, 0.8)
     offset = 3.8 * rim - (5.9 + relief[at] * 0.81) * trough
     p[at] = tissue + outward * offset[:, None]
-    stretch = -6.2 + 7.6 * ramp(full, 0.05, 0.76) + 1.34 * vessel + 1.6 * (grain - 0.5) - 0.78 * relief[at] * trough
+    stretch = -6.2 + 7.6 * ramp(full, 0.05, 0.76) + 0.68 * vessel + 0.82 * (grain - 0.5) - 0.78 * relief[at] * trough
     pos = tissue + outward * stretch[:, None]
     i = np.arange(len(at) - k)
     i = i[i % k < k - 1]
     part = mesh("web", pos, np.column_stack([i, i + k, i + k + 1, i + 1]), "membrane")
-    vein = np.maximum(vessel, 0.67 * bell(flow * 10)).clip(0, 1)
+    vein = vessel.clip(0, 1)
     value = (
-        (0.12 + 0.41 * mottling + 0.42 * grain + 0.17 * bell((flow - 0.22) * 3))
-        * (1 - 0.78 * vein)
-        * ramp(full, 0.39, 0.93)
+        (0.43 + 0.24 * mottling + 0.17 * grain + 0.15 * bell((flow - 0.22) * 3))
+        * (1 - 0.33 * vein)
+        * ramp(full, 0.37, 0.98)
     )
     paint(part, colour("membrane") * value[:, None], 0.128 + 0.065 * grain + 0.069 * vessel)
     part["skin"], part["bone"] = "web" + atlas, bone
@@ -490,7 +534,7 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     faces = quads.tolist() + [list(range(n)), list(range(m * n - 1, (m - 1) * n - 1, -1))]
     part = mesh(name, p, faces, kind)
     if group:
-        relief = enamel(part, kind, p, t, a, length, width)
+        relief = enamel(part, kind, p, t, a, length, width, bone.startswith("hook."))
         p += unit(radial) * relief[:, None]
         for web in webs:
             membrane(p, radial, m, n, relief, bone, *web)
@@ -500,7 +544,7 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     return part
 
 
-def tooth(at, s, up, bone, group, length, radius, bend, age, tip=0.3):
+def tooth(at, s, up, bone, group, length, radius, bend, age, tip=0.3, rake=0):
     """Grow one recurved tooth. Return its socket to fuse with the rest of the gum."""
     x, y, z = at
     r = radius
@@ -513,14 +557,16 @@ def tooth(at, s, up, bone, group, length, radius, bend, age, tip=0.3):
         ],
         side=s,
     )
+    # A fractured stump exposes a broad, oblique break.
+    edge = max(0.34 * r, tip * 1.13)
     sweep(
         "incisor",
         [
             (x, y - 4 * up, z, r * 0.68, r * 0.9),
-            (x, y + up * 8, z - 1, r, r * 1.08),
-            (x - 0.5, y + up * length * 0.49, z - 1, r * 0.71, r * 0.64),
-            (x - 0.64 * bend, y + up * length * 0.78, z + 2, r * 0.34, r * 0.29),
-            (x - 1.7 * bend, y + up * length, z + 7 + 4 * age, tip, tip),
+            (x, y + up * min(8, length * 0.27), z - 1, r, r * 1.08),
+            (x - 0.21 * bend, y + up * length * 0.49, z - 1 + 0.37 * rake, r * 0.71, r * 0.64),
+            (x - 0.64 * bend, y + up * length * 0.78, z + 2 + 0.69 * rake, edge, edge * 0.87),
+            (x - 1.7 * bend, y + up * length, z + 5 + 4 * age + rake, tip, tip),
         ],
         "fang",
         s,

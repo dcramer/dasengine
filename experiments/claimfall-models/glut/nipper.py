@@ -716,6 +716,29 @@ def stride(s):
     )
 
 
+def mouth_floor():
+    # The hyoid pulls the tongue back while the dentaries splay. The two
+    # outside margins disappear into their forks, leaving a split at the tip.
+    sweep(
+        "gular pouch",
+        [
+            (0, 276, -676, 6, 4),
+            (0, 279, -657, 48, 10),
+            (0, 276, -627, 76, 19),
+            (0, 283, -584, 91, 30),
+            (0, 303, -542, 90, 36),
+            (0, 330, -508, 87, 41),
+            (0, 351, -465, 68, 28),
+            (0, 357, -441, 32, 16),
+        ],
+        "heart",
+        1,
+        "floor",
+        "bite",
+        resolution=(210, 262),
+    )
+
+
 def face(s):
     k = label(s)
     # The lower forks have pleated gular skin on the inside and a growing edge over the chin.
@@ -830,18 +853,28 @@ def face(s):
         roots = spline(path, np.linspace(0.064, 0.956, 11) + up * 0.018)
         for j, (x, y, z, _, _) in enumerate(roots):
             age = 0.5 + 0.5 * cos(8.31 * j + up * 2.3 + s * 0.62)
-            # Let the two ranks interlock. The front needles are younger and
-            # shorter, with an old canine tucked outside them on either side.
-            canine = j in ((2, 6, 9) if up < 0 else (3, 7))
-            length = 24 + 22 * age + 20 * canine + 3 * sin(j * 4.3 + s)
-            r = 4.45 + 0.063 * length
+            # Different eruption sequences on each ramus. A pair of lost
+            # teeth leave open gaps. The stumps still have broad roots.
+            lengths = {
+                (-1, -1): [33, 22, 53, 39, 30, 47, 61, 25, 36, 58, 32],
+                (-1, 1): [38, 28, 46, 33, 22, 56, 36, 0, 60, 27, 45],
+                (1, -1): [26, 35, 24, 50, 16, 22, 0, 57, 31, 39, 23],
+                (1, 1): [31, 18, 32, 51, 40, 24, 20, 46, 28, 55, 21],
+            }
+            length = lengths[up, s][j]
+            if length == 0:
+                continue
+            broken = (up, s, j) in [(-1, -1, 7), (-1, 1, 4), (1, -1, 4), (1, 1, 6)]
+            r = 4.2 + 0.069 * length + 1.25 * age
             tip = 0.22
-            if j == 5 and up == s:
-                length, r, tip = 18, 6.8, 3.6
+            if broken:
+                r, tip = 7.6, 3.7
+            bend = 1.4 + 4.8 * sin(2.67 * j + 0.81 * s + 1.12 * up)
+            rake = 6.4 * cos(3.41 * j + up * 1.4 + 0.41 * s)
             x -= 1 if up < 0 else 7
             z += (0 if up < 0 else 8) * j / 10
             y += up * (age - 1) * 2
-            gums.append(tooth((x, y, z), s, up, bone, "bite", length, r, 1.7 + age * 3.5, age, tip))
+            gums.append(tooth((x, y, z), s, up, bone, "bite", length, r, bend, age, tip, rake))
         if up == -1 and s < 0:
             arch.extend(gums)
         else:
@@ -909,6 +942,7 @@ def face(s):
 bpy.ops.wm.read_factory_settings(use_empty=True)
 bpy.context.preferences.edit.use_global_undo = False
 flesh()
+mouth_floor()
 arch = []
 for side in sides:
     skeleton(side)
@@ -922,7 +956,7 @@ sculpt = sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in parts)
 # Flatten the anterior vault towards the nose. Apply the same taper to
 # teeth, eyes, lids, overlying horn and the part of the neck that carries it.
 for part in parts:
-    if part["bone"] == "head" or part["bone"].startswith("jaw.") or part.name == "anatomy":
+    if part["bone"] in ("head", "floor") or part["bone"].startswith("jaw.") or part.name == "anatomy":
         p = read(part.data.vertices, "co", 3)
         x, y, z = p.T
         nose = ramp(z, -0.355, -0.698) * ramp(y, 0.17, 0.255) * ramp(abs(x), 0.29, 0.24)
