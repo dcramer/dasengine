@@ -43,3 +43,38 @@ All changes are in this experiment. `old_hunger.py` fuses the rib cage, legs, sk
 The scripts split each blade along its growth coordinate and preserve continuous vertex normals across atlas cuts. `layout.py` gives exposed islands more space. Density below uses exposed UV area divided by corresponding surface area, square rooted and scaled by 1024. It is a sheet average over faces with priority above 0.82. It does not describe every texel on an object.
 
 The importer accepts `most` up to 1,000,000. `tools/import/src/gltf.rs` reports “one file can have 160 skins at most, and one with holes or glow counts twice”. Material numbers start at 64 and a new material must start below 223. With the glowing eyes earlier in the list there are 159 usable slots, including their extra layer. The baker checks the allocation before projection. Also, `keeps` takes precedence over a named `close` pattern in the importer. This model uses `keeps`, baked colour and normals and the renderer's default fine grain. No change to the engine, budgets or tests.
+
+## Final measurements
+
+The pack is `target/glut/old-hunger.pack`. The final stills are in `target/glut/old-hunger/5/` and the 20 fps films, individual frames and review sheets are in `target/glut/old-hunger/motion/`. The compressed master is 3,129,395,531 bytes, the GLB 526,863,240 bytes and the pack 243,527,900 bytes. The 995,000 triangle request leaves room for smooth large hooks, overlapping greaves and individual claws, teeth and parasites. Levels contain 994,014, 397,604, 159,040 and 97,542 triangles. Size is 8.45 m wide, 7.00 m high and 12.25 m long. The rig has 29 bones including the unweighted base.
+
+The 156 skins have colour, surface properties and projected normals, plus one eye emission map, for 469 embedded 1024-square images. They use 157 importer slots. Four neutral membrane materials take the side colour. Every other material uses `keeps`. The GLB checks cover those assignments, image sizes, weights, normal maps, finite attributes, clips and sole contact. Blender's art check found zero loose pieces, reported 0% flat and empty and flagged 14 soft skin estimates. Its density estimates include surfaces that are obscured.
+
+| Exposed region | Pixels per metre |
+| --- | ---: |
+| Eyes | 1,138 |
+| Teeth | 1,136–1,276 |
+| Face and brows | 414–500 |
+| Great and small blades | 351–790 and 399–706 |
+| Toe claws | 876–1,088 |
+| Greaves | 436–503 |
+| Fore and hind leg skin | 301–498 and 220–379 |
+| Knee armour | 191–235 |
+| Vault and membrane | 256–376 and 214–229 |
+| Parasites | 1,524–1,765 |
+| Wreckage | 428–1,090 |
+| Belly | 94 |
+
+All four foot pads touch zero. The bottom 5 mm spans at least 1.38 m across and 1.46 m fore to aft per foot. The walk moves 2.78 m per cycle at 1.15833 m/s. With travel restored, maximum planted drift across six sample points per foot was 0.482 mm in stand (3.2 s), 0.755 mm in walk (2.4 s), and 1.491 mm in sweep (1.8 s). Worst signed height during the sweep was −1.254 mm. Swing lifts the foot 415 mm. At 30 Hz in the authoring poses, the reduced tusk vertices stayed at least 297 mm above the ground. The minimum transverse gap between left and right blades of a pair was 114 mm in the sweep. These tests do not check every possible contact between overlapping plates.
+
+On the Ryzen AI MAX+ 395, Linux, logical CPUs 16–23, Blender 5.2.6 with eight threads, the full sculpt and save took 116.2 s. Reduction, projection and GLB export took 570.2 s. Import took 95.5 s wall time. The exporter warned about shared texture samplers. No size error at these settings. The 28 GPU shots through `sg render` took 74.5 s including the 1,616 × 960 take sheets. The three motion films took 34.0 s together. No browser or game performance claim.
+
+## Seven style checks
+
+1. **Black silhouettes.** The three shapes in `black.png` separate by height, the vault, the gap between heavy legs and the low returning blades. In exact profile the far blades tuck behind the near ones.
+2. **Grey.** The dark core reads under the raised shoulders. The face and blades carry most of the contrast. The horn retains broad quiet areas. The upper back is busier than the seven-tenths target.
+3. **Side colour.** Blue, red, teal and yellow separate overhead at 60 m in `sides.png`. Projected coverage from the matching overhead direction is 17.62%. It drops to 6–9% down near ground level. The sign, door and pauldron keep their paint.
+4. **Fragment.** The crop in `piece.png` has a hooked claw, dark chipped casing and wet red skin from one parasite. A crop taken from the middle of a large blade alone is less distinctive.
+5. **Half a metre.** `head.png`, `scar.png`, `bite.png`, `weapon.png`, `tip.png` and `under.png` show the eye, wound, tooth roots, impacts, cutting edge and the back of a greave. The cuts read better than before. Some of the outer ivory still looks like wood grain. The deepest leg folds, belly and upper plates are soft, and there are short straight edges at the lower lid and gum margins. This falls short of uniform half-metre detail.
+6. **Family.** In `family.png` the eye, shell, bone and raised neutral membranes sit beside the revised nipper and needler at actual scale. The plated shoulders have a heavier, drier finish.
+7. **Reference comparison.** The low head, hooked pairs, weight over the forelegs and lifted, spiked dome recall the private studies from 30 m. The folded dorsal fields, hooked parasites and debris belong to this animal. The bent signpost is now visible down to the plate that caught it. A broken window frame, torn door skin and a vented shoulder plate establish scale in `door.png`, `armour.png` and `player.png`. No reference imagery is in the build.
