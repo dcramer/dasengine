@@ -31,7 +31,7 @@ fn main() -> Result<(), String> {
     let (centre, d) = match name {
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
         "drifter" => (V(0., 4.7, 0.), 12.8),
-        "matron" => (V(0., 1.54, 0.12), 5.3),
+        "matron" => (V(0., 1.38, 0.12), 5.99),
         "popper" => (V(0., 0.5, 0.), 1.93),
         _ => {
             let (y, d) = match name {

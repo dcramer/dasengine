@@ -41,6 +41,34 @@ def maps(key):
         light = fire[:, None] * np.array([0.64, 0.137, 0.007])
         rough = 0.074 + 0.017 * g
         relief = 0.027 * g + 0.021 * s
+    elif key in ("ichor", "fizz"):
+        from nest_organs import tree_map
+
+        branches = tree_map(173 if key == "ichor" else 231)
+        sacs = sin(v * 0.5)
+        depth = ramp(sacs + 0.124 * c + 0.065 * g, 0.43, 0.987)
+        knots = ramp(g + 0.45 * c + 0.21 * s, 0.104, 0.464)
+        tone = 0.58 + 0.33 * c + 0.21 * g + 0.106 * s - 0.39 * branches
+        wall = np.array([0.118, 0.049, 0.013])
+        acid = np.array([0.356, 0.546, 0.039])
+        foam = np.zeros_like(g)
+        if key == "fizz":
+            rng = np.random.default_rng(128)
+            for i in range(27):
+                a, b, r = rng.uniform(0, tau), rng.uniform(1.79, 4.64), rng.uniform(0.026, 0.193)
+                h = 4 * sin((u - a) * 0.5) / r
+                k = (v - b) / r
+                radial = h * h + k * k
+                foam += (
+                    np.exp(-8 * (radial - 1) ** 2) * (0.271 + 0.27 * k)
+                    - 0.22 * ramp(radial, 0.89, 0.11)
+                    + 0.79 * np.exp(-21 * ((h + 0.31) ** 2 + (k - 0.52) ** 2))
+                )
+        depth = depth * (tone + 0.48 * foam - 0.227 * knots)
+        color = wall * tone[:, None] + acid * depth[:, None]
+        light = acid * (depth * (0.47 - 0.41 * branches) + 0.29 * foam)[:, None]
+        relief = 2.16 * branches + 1.02 * knots + 0.31 * g + 0.16 * s + 0.073 * d + 0.293 * foam
+        rough = 0.245 + 0.065 * g - 0.081 * branches - 0.06 * knots
     elif key == "meal":
         from nest_organs import tree_map
 
