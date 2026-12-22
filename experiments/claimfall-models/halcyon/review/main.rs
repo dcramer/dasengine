@@ -82,13 +82,22 @@ fn edges(mesh: &Packed, level: usize, rig: &Rig, takes: &[Take]) -> bool {
     valid
 }
 fn check(path: &str) -> Result<(), String> {
-    let parts = Arriving::default().more(&raw(path))?;
+    let mut file = Arriving::default();
+    let parts = file.more(&raw(path))?;
+    if !file.is_whole() {
+        return Err(format!("Incomplete pack {path}. Rebuild it with build.zsh."));
+    }
     let mut rig = None;
     let mut takes = vec![];
     let mut levels = vec![];
     for part in parts {
         match part {
-            Part::Contents(c) => println!("{path} {} skins {:?}", c.skins.len(), c.shapes),
+            Part::Contents(c) => {
+                if c.shapes.len() != 1 {
+                    return Err("Use a single-shape Halcyon pack for the edge test".into());
+                }
+                println!("{path} {} skins {:?}", c.skins.len(), c.shapes);
+            }
             Part::Bones { bones, .. } => rig = Some(Rig::of(&bones)),
             Part::Take { take, .. } => takes.push(take),
             Part::Level { mesh, level, .. } => levels.push((mesh, level)),
@@ -103,6 +112,9 @@ fn check(path: &str) -> Result<(), String> {
 }
 fn main() -> Result<(), String> {
     let a = env::args().collect::<Vec<_>>();
+    if a.len() < 3 {
+        return Err("Give edges and a pack, or pixel width, height and packs".into());
+    }
     if a[1] == "edges" {
         return check(&a[2]);
     }
@@ -110,6 +122,9 @@ fn main() -> Result<(), String> {
 }
 // One camera per line. The optional second model is a scale reference.
 fn render(args: &[String]) -> Result<(), String> {
+    if args.len() < 4 {
+        return Err("Give width, height and at least one pack".into());
+    }
     let mut renderer = Renderer::new(
         wait(Gpu::without_screen())?,
         wgpu::TextureFormat::Rgba8UnormSrgb,
@@ -153,7 +168,8 @@ fn render(args: &[String]) -> Result<(), String> {
             ..Item::default()
         });
         for (index, p) in packs.iter().enumerate() {
-            let name=p.names().into_iter().find(|key| key=="roughneck").unwrap_or_else(||p.names()[0].clone());
+            let name =
+                p.names().into_iter().find(|key| key == "roughneck").unwrap_or_else(|| p.names()[0].clone());
             let pos = Vec3::new(num(), num(), num());
             let yaw = num();
             let scale = num();
@@ -196,8 +212,13 @@ fn render(args: &[String]) -> Result<(), String> {
                 ..Light::default()
             });
         }
-        fs::write(path, renderer.draw_picture(&scene, if args[1] == "544" { 5 } else { 24 })?.to_png())
-            .map_err(|e| format!("{path} {e}"))?;
+        fs::write(
+            path,
+            renderer
+                .draw_picture(&scene, if args[1] == "544" || args[1] == "800" { 5 } else { 24 })?
+                .to_png(),
+        )
+        .map_err(|e| format!("{path} {e}"))?;
     }
     Ok(())
 }

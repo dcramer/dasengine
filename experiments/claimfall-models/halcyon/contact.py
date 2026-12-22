@@ -64,17 +64,19 @@ def unpack_model():
             owner = attrs[8]
             if model.startswith("threshold"):
                 global order
-                assert (attrs[12]==255).all()
-                count=number()
+                assert (attrs[12] == 255).all()
+                count = number()
                 # LEB128 differences from the first as-yet unused vertex.
-                raw=np.frombuffer(f.read(),"u1")
-                end=raw<128
-                starts=np.r_[0,np.where(end)[0][:-1]+1]
-                offset=np.arange(len(raw))-np.maximum.accumulate(np.where(np.r_[True,end[:-1]],np.arange(len(raw)),0))
-                diff=np.add.reduceat((raw&127).astype(int)<<(7*offset),starts)
-                assert len(diff)==count
-                order=(np.cumsum(diff==0)-(diff==0)-diff).reshape(-1,3)
-                assert order.min()>=0 and order.max()<len(points)
+                raw = np.frombuffer(f.read(), "u1")
+                end = raw < 128
+                starts = np.r_[0, np.where(end)[0][:-1] + 1]
+                offset = np.arange(len(raw)) - np.maximum.accumulate(
+                    np.where(np.r_[True, end[:-1]], np.arange(len(raw)), 0)
+                )
+                diff = np.add.reduceat((raw & 127).astype(int) << (7 * offset), starts)
+                assert len(diff) == count
+                order = (np.cumsum(diff == 0) - (diff == 0) - diff).reshape(-1, 3)
+                assert order.min() >= 0 and order.max() < len(points)
     return bones, takes, points, owner
 
 
@@ -219,5 +221,6 @@ def main():
         if name not in ("step", "lunge"):
             evaluate(name, take, bones, points, owner)
 
-if __name__=="__main__":
+
+if __name__ == "__main__":
     main()

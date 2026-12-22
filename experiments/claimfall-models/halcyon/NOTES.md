@@ -1,4 +1,114 @@
-# Halcyon in motion
+# Threshold, Kite and movement review
+
+The current pictures are in `target/halcyon/threshold/h6` and `target/halcyon/kite/k7`. The other three use `duelist/pace`, `strider/pace` and `bulwark/r8` under the same root. Films are in each directory's `films` folder. The numbers below supersede the earlier deliveries. Only scripts and notes are in source control.
+
+## Movement check on every pack
+
+I found a real failure in the strider's held step. On level zero at the plume, a 0.1373 mm edge grew to 0.2792 mm, or 2.033 times its rest length. Adjacent points at the bevel had different weights after quantisation. I finished the transition onto the pennon earlier, at 0.8 m along Z. This left the accepted sculpture and paint intact. The revised step peaks at 1.755 times rest. I kept the 2× rejection threshold.
+
+The review program opens each DAS1 level with das_asset. It visits the three sides of every triangle. Endpoints with 100% weight on the same rigid joint have ratio 1 by construction. For all other edges the test samples the engine's Pose at 60 Hz including the closing moment. It applies all four packed weights, measures the distance and checks against that particular edge at rest. This tests the packed mesh and the motion sampler, with samples between keys. A very short event between samples could escape it. The numbers are maxima over all levels.
+
+| Pack | Worst ratios by take |
+| --- | --- |
+| Duelist | walk 1.117329, run 1.377625, lunge 1.188928 |
+| Strider | straighten 1.521321, walk 1.210776, run 1.209783, step 1.755399 |
+| Bulwark | stand, walk, shot, run all 1 |
+| Kite | hover 1.533305, flight 1.206840, lift 1.533316 |
+| Threshold and threshold-solid | idle, passage, gate, open, open-gate all 1 |
+
+The engine preview uses das_render at level zero, the same pack loader and motion sample times as shot. The files without a suffix give the front view. Each movement also has a `-rear` and an `-above` MP4 and one contact sheet with all three angles. The 3-frame step and lunge are pose holds. The engine removes forward travel as usual. The rear charge keeps both blades in view. At the edge-on moment in hover the silk leads the rotation in the projected image. The diagonal pairs on the strider return to the same tips and I saw no stretched wedges in the rear or overhead samples. The separate scripts for ground contact and radial clearance still run on these packs.
+
+## Kite after review
+
+6. Swept a second set of leaves on the ventral face by rotating the surface coordinates half a turn. Widened the two strips outside them and rounded the overlap of the main plates. Cut back the dark returns, moved the shadow into the rebate and used the bulwark's light gold on the broad hull parts. From below the team area rose from 0.1% to 21.4% in the same projection. Blue and teal still fell too dark against the sky.
+7. Put a 0.34 emission factor on the underside enamel. With no separate glow image this takes the side's actual tint. Lifted the edge of the upper plates to clear the rebate. Compare `revision.png` and `fields.png`. A few short shadow marks still show near the lip at glancing angles. The underside keeps a dark outline across all four colours. The dorsal view is a little above the usual fifth, at 27.4% projected area. Below, at 41 m and −57°, it measures 21.6%.
+
+The Kite master is 317,113,322 bytes compressed, 435 parts and 23,710,068 triangles. At rest it spans 8.9999 m. The 18,488,129 byte pack has 15 skin slots and 937,772 / 375,108 / 188,716 triangles, reported errors 0 / 1.16 / 4.28 mm. Largest connected pieces measure 1,816 and 2,147 px/m for the two side finishes, 2,034 for brass, 2,204 for frame and 1,866 for silk. The sampled minimum clearance at the centre is 114.8 mm in hover and flight and 120.7 in lift. The four deliberately free couplings remain. Import took 27.3 s.
+
+## Threshold development
+
+Studied all six private views before the grey pass. I used the weight of the lower courses, opposing arcs and the difference between an upright and a horizontal light. The screen, jewelled hoops, stair carpet, open crown and chapel were formed here. No pictures were copied, traced, projected or read by the scripts. The six folders h1 through h6 contain whole-building, overhead, exterior and interior studies, including the half-metre cameras. The last four include a true-size Roughneck. In the first two the first shape in that pack was the rifle, so I selected the person by name for the remaining pictures.
+
+1. The grey Blender copy showed a box across the rear and too much lintel. Added the apse lights, carved the gate and turned the ribs into the ceiling. The first packed view lost the ring from above, the private entrance had sight of the works and the ceiling looked like a dark metallic lid.
+2. Pitched the ring towards the sky, cut light slots between the vault plates and screened the private stair. The narrowest find on the side route was 0.299 m, at the rear buttress. Stone came through the woven risers. The halo needed more contrast at the centre.
+3. Drew back the heel of the buttress, widened the passage round the screen, tucked the stone stair noses inside the carpet and added the outer crown. The two outside sightlines now stop at the screens. The heart still looked like a grid, the back was too flat and a new support extended 167 mm past the rear boundary.
+4. Cut the crystal with long distinct facets and cloudy light inside. Opened gaps between upper wall plates and brought the last metre of the buttresses in along a quadratic bend. The same-light picture exposed the inner rings revolving on the crystal axis. The rolled carpet in the open state also sat across the route.
+5. Put both inner hoops on the breathing carriage, racked the roll beside the aisle and fitted metal collars. Added a held-open passage take, small bosses on the shoulders and chasing down the horn. The route tests passed but the source texture coordinate check flagged the front carpet. Stone also remained soft under the camera.
+6. Re-centred the weave by whole periods per piece and laid separate flagstones, with joints beneath the gold grid. Chased two returns over the rear roof, added ferrules to the standards and small inset gems behind the counter. Repeated the route, sightline, tint and edge tests.
+
+## Seven checks
+
+1. In `lineup.png` the horn and clear centre around the suspended stone survive in black. The smaller opposing spur nearly disappears. From the strict west side the high horn hides the ring. The aircraft still has a clear hook below and its two tails read better against sky than ground.
+2. In grey the dark structure sits in the seams, the arch and the recess of the crown. The broad shoulder plates, stone and gold leave about seven tenths calm by eye. The ribbed ceiling is denser in the narrow space above the rail.
+3. `colours.png` contains level-zero engine crops from 60 m. The four side fields are the two roof leaves and the two horns. The GLB rest projection has 23.1% tint at 60 m, 21.1% at 51 m at the lower angle. Only the neutral enamel has tint enabled. Teal and blue read separately, and yellow still sits close to the gold.
+4. `fist.png` cuts out a cold drop with two gold banks from the altar rail. The tip and the convex return repeat the cut on the duelist's arm.
+5. `details.png`, `thread.png`, `rise.png` and `clasp.png` cover the half-metre checks on the operating parts, main face and neglected edges. At the rail the dark stones interrupt the cold inlay. There is a visible join between the carpet over the tread and riser, and some stair loops look stiff. The plate edge and the tips of small lamps lose some roundness. A few interior corners show stretched stone and the same grain recurs. The door and upper rear roof still have some broad uninterrupted gold.
+6. `family.png` and `family-high.png` put all five in one scene with the 1.9 m Roughneck at scale one, under one sun. The brass, layered enamel and shaded stone recesses are consistent with the three accepted ground models. The Kite and building use more cold light.
+7. The gate canopy takes the rising outline and high focus from the private studies. The single tall horn, separate jewelled hoops and the two-room procession distinguish this Threshold. The open state turns the crown flat, exposes a second ring and pulls the shoulders out.
+
+## Threshold numbers and use
+
+| Measure | Result |
+| --- | --- |
+| Master | `~/.local/share/claimfall-models/threshold/threshold.blend`, compressed 210,019,677 bytes, 23,000,704 triangles in 1,128 parts |
+| `target/halcyon/threshold.pack` | 21,026,842 bytes, 997,824 / 446,740 triangles, errors 0 / 15.36 mm, 13 bones |
+| Extent of level zero, width × depth × height | 20.000 × 15.999 × 16.000 m |
+| Skins | 19 slots including glow. 15 shared 1024² finishes including dedicated carpet, portal light and crystal |
+| Largest connected piece, px/m | Basalt 379, travertine 401, stone 1,062, frames 629, brass 367, steel 1,664, dark gold 655, beacon 951, carpet 544, floating crystal 341, enamel 604, rail stones 2,252, halo 1,788 |
+| Importer average, px/m | Basalt 754, travertine 1,307, stone 1,320, frame 4,073, brass 1,651, steel 3,103, carpet 4,700, floating crystal 402, enamel 907 |
+| `target/halcyon/threshold-solid.pack` | Named `threshold-solid`, 720 triangles, four bones, zero skins. Floor, stair flights, walls, supports, screens, cover, gate and moving target. |
+
+The largest sheets fall short of 1,500 px/m, particularly in the upper roof and interior backing. The art tool estimates even lower densities before the repeated maps. The scripts request the close brush on enamel and worn, concrete and cloth overlays on the other large surfaces. In this importer `keeps` takes priority over `close` in the same material slot, so only the team enamel can count on the engine overlay. I retained fixed colour for the other surfaces and used repeated images and separate courses. The checker reports 0% flat and empty and one loose arc of light at (1.94, 13.96, 0.84) in the suspended halo. That gap is intended.
+
+The first 995,724-triangle export failed with “a picture repeats more than 4 times across one triangle. Cut the triangle up”. I limited long end-cap spans and centred coordinates. The importer accepts `most` only through 1,000,000 per shape. The two hall shapes are in separate packs so a camera never draws the coarse one unless requested. Use the fine level for collision on the coarse shape. The experiment provides the geometry and motions. The game still needs to select the collision asset, handle gate access, and distinguish the works for damage.
+
+The ordinary take is `idle`. The carriage moves through the inner masks to expose and conceal light. The material emission is constant. `gate` opens the two independent leaves, holds and closes. `passage` keeps them parted through a full cycle. `open` is the separate upgraded state and `open-gate` operates its leaves. Each lasts 2 s. The runner is stowed below the floor in that state and a bound roll shows along the east aisle. The change of state does not animate the act of rolling the cloth. The coarse pack follows the gate and heart tracks only.
+
+The entrance spans 7.2 m between the jambs, with a slightly narrower curved return. Six 160 mm rises lead to a floor at 0.96 m. The private door behind the tall horn has a 1.6 × 2.4 m opening. The counter runs across the chancel with free floor before it. The stone piers serve as cover. The main hall has over 4 m headroom. There are lower edges near the walls and the deliberately low private entrance.
+
+`aisle.py` reads level zero and evaluates the hierarchy with the leaves parted at one second in both states. A BVH checks the distance to the nearest triangle at 241 stations on each path, at twelve heights from 0.56 to 1.90 m. The test allows a 0.4 m radius, up to a height of 2.3 m. The smallest measured distances were 0.439 m on the main walk, 0.480 m on the horn stair, 0.484 and 0.480 m in the unfolded state. The proxy gave 0.478 and 0.475 m in both states. Downward probes checked support against the smoothed stair route. Two sightlines at standing height from outside hit the chancel and west baffle before reaching the works. These samples do not guarantee every path or every outside shot. There was no navigation, multiplayer, combat or browser performance test.
+
+## Rebuild and review
+
+Measured on the shared AMD Ryzen AI MAX+ 395 with Radeon 8060S, cores 24–29, Blender 5.2.6 with six threads. The final hall import took 31.2 s. The single-picture tool loads one pack and one shape at a time. For the walk, scale shots and same-light group the small review program keeps all the requested packs on the engine renderer, with four local lamps at luminous fittings. The program uses the repository's existing crates and the same external libraries as das_shot. On this machine I linked existing release builds with rustc. The manifest allows a fresh build. The pictures run under sg render with the same affinity. Camera films use fewer settling frames than the stills and show some noise. The gallery uses ImageMagick and FFmpeg.
+
+`das-idle.png`, `das-gate.png`, `das-open.png` and `das-open-gate.png` are additional 960 × 720 das_shot checks without any local lights or scale figure. Expect a darker interior without placed lamps. The 9 s `films/walkthrough.mp4` uses a camera 1.7 m above the path, smoothing over the stair rises. It starts with the leaves closed and switches from gate to passage when the opening is clear. All 76 MP4s in the current folders decoded with FFmpeg.
+
+Run in zsh from the worktree root, one job at a time. Set ROUGHNECK to the production pack if it is outside this tree. The earlier k5 pictures are only needed for the before/after comparison.
+
+```zsh
+h=experiments/claimfall-models/halcyon
+t=target/halcyon
+export OMP_NUM_THREADS=6 OPENBLAS_NUM_THREADS=1 CARGO_BUILD_JOBS=6 RAYON_NUM_THREADS=6
+export ROUGHNECK=${ROUGHNECK:-$PWD/target/outfit/roughneck.pack}
+taskset -c 24-29 cargo build --release --manifest-path $h/review/Cargo.toml --target-dir $t/build
+taskset -c 24-29 cp $t/build/release/review $t/review
+taskset -c 24-29 zsh $h/build.zsh strider
+taskset -c 24-29 zsh $h/build.zsh kite sculpt
+taskset -c 24-29 zsh $h/build.zsh threshold sculpt
+taskset -c 24-29 zsh $h/solid.zsh
+for model in duelist strider bulwark kite threshold threshold-solid; do
+    taskset -c 24-29 $t/review edges $t/$model.pack >$t/$model-edges.log || exit 1
+    if [[ $model == threshold* ]]; then
+        for mode in gate wide; do
+            taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/aisle.py -- $mode $model
+        done
+    else
+        taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/contact.py -- $model
+    fi
+done
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/proof.py -- threshold h6
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/proof.py -- kite k7
+SIZE=720 taskset -c 24-29 python3 $h/views.py kite k7 front below under-blue under-teal under-red under-yellow wing root pilot back overhead side deck 25m fly spin lift silk iris cannon neutral distance blue red yellow teal tail
+taskset -c 24-29 python3 $h/films.py duelist strider bulwark kite threshold-solid
+taskset -c 24-29 python3 $h/hall_views.py h6
+taskset -c 24-29 python3 $h/hall_views.py h6 films focus set
+taskset -c 24-29 zsh $h/plates.zsh
+```
+
+Use the preceding ground delivery instructions for the two unchanged packs and earlier value studies on a fresh checkout. The Strider master is unchanged. Its revised pack is 20,284,394 bytes. The solid is 3,534 bytes. The compressed masters contain shaped geometry and skeleton data. The shipping script assigns the maps, armature and movements. The separate review binary reads those final packs.
+
+# Earlier Halcyon movement review
 
 **Contact test change.** The first test failed on the strider. It treated the lowest 4 mm of each angled blade as a flat foot. The final 1 mm drift limit applies to all vertices that actually come within 0.25 mm of the floor at any sampled time. The script also reports the original 4 mm region separately. It rocks up to 3.358 mm above the point.
 

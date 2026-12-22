@@ -330,9 +330,9 @@ def field(o, start, end, span, name, k=1):
             lo, hi = [(0.052, lower + 0.014), (lower, upper + 0.014), (upper, 0.943)][layer - 2]
         if aero and layer >= 2:
             # One rounded chevron, with a full overlap beneath the return.
-            lower = 0.115 + 0.084*x*x
-            upper = 0.48 + 0.176*sqrt(0.022 + (x-0.16)**2) - 0.052*x
-            lo, hi = [(0.052,lower+0.038),(lower,upper+0.041),(upper,0.954)][layer-2]
+            lower = 0.115 + 0.084 * x * x
+            upper = 0.48 + 0.176 * sqrt(0.022 + (x - 0.16) ** 2) - 0.052 * x
+            lo, hi = [(0.052, lower + 0.038), (lower, upper + 0.041), (upper, 0.954)][layer - 2]
         t = lo + r * (hi - lo)
         # Align the sharp fold to a column in the mesh even after sampling.
         bend = shift + 0.278 * sin(2 * pi * t - 0.53)
@@ -376,9 +376,9 @@ def field(o, start, end, span, name, k=1):
             base = 10 + width * (2 + 4 * ramp(r, 0.31, 0))
         if aero:
             if layer == 1:
-                top = 6 + width*3
+                top = 6 + width * 3
             if layer >= 2:
-                top += 10 + 6 * ramp(abs(x),0.64,0.91)
+                top += 10 + 6 * ramp(abs(x), 0.64, 0.91)
                 base = 7
         d = base + (top - base) * face
         pts = read(surface) + unit(read(normal)) * (k * d)[..., None]
