@@ -77,6 +77,14 @@ Rough goes from 0 (mirror) to 1 (chalk).
 | | Cloth | 0, 0.8 | Weave, woven pattern at the hem, heavy folds |
 | | Light as a thing: blades, shields | glow | A bright core, a thinner coloured rim, never solid and never a cartoon flame |
 
+### Large fields, learnt from the first six
+
+| Fault | Rule |
+|---|---|
+| A large field in the side's colour looks like a plastic toy | No field wider than 0.3 m is one smooth sheet. It has a step, a seam or a second layer, and its shine changes: worn where a hand or a branch passes, dull in the hollows, fine scratches one sees only in the light |
+| Dark steel swallows the shape from 20 m | The main colour covers more than the dark core. Black is for joints, gaps and rubber. In even light the shape must read without any side's colour |
+| Lips and gums in clean red look painted | Brown and dull at the rim, wet only inside |
+
 ## By kind
 
 | Kind | Look here |

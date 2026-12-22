@@ -76,9 +76,13 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
             .ok_or_else(|| format!("{name} has no bones to pose"))?;
         let take = match (&wish.take, wish.time) {
             (Some(label), Some(seconds)) => {
-                let take = moving
-                    .take(label)
-                    .ok_or_else(|| format!("{name} has no {label}. Choose a take from the pack"))?;
+                let take = moving.take(label).ok_or_else(|| {
+                    let names: Vec<_> = moving.takes.iter().map(|take| take.name.as_str()).collect();
+                    match names.is_empty() {
+                        true => format!("{name} has no movements. Leave out take="),
+                        false => format!("{name} has no {label}. Say take= one of {}", names.join(", ")),
+                    }
+                })?;
                 Some((&moving.takes[take], seconds))
             }
             _ => None,

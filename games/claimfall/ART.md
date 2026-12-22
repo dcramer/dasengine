@@ -137,5 +137,5 @@ All of it is text for `das_sound`, with recordings under CC0 as layers. Each uni
 
 ## What is missing on this machine
 
-- The right to use its graphics card (E16). Until then pictures are drawn by the processor: the same, but slow.
+- Its graphics card works since 2026-12-21. A session that began before that needs `sg render -c "cargo das shot …"`. One picture of the duelist takes 4 seconds there, and took 30 to 160 on the processor.
 - A way to see the game in a browser: `cargo das browser` only knows Chrome on Windows (E16). `cargo das shot` works without a browser.
