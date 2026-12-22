@@ -68,9 +68,9 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
 
 
 if walker:
-    view("front", 24, 13, 4.17, (0, 1.42, -0.11), 1.22)
-    view("side", 90, 6, 3.93, (0, 1.44, -0.16), 1.10)
-    view("back", 149, 13, 4.26, (0, 1.44, 0), 1.2)
+    view("front", 19, 13, 4.78, (0, 1.24, -0.11), 1.22)
+    view("side", 90, 6, 4.64, (0, 1.24, -0.16), 1.10)
+    view("back", 151, 13, 4.93, (0, 1.22, 0), 1.2)
     view("40m", 24, 29, 40, (0, 1.5, 0))
     view("eye", 11, 4, 0.5, (0, 1.704, -0.81), 1.32, 18)
     view("hood", 63, 21, 0.5, (0.596, 2.097, -0.25), 1.23, 33)
@@ -78,7 +78,7 @@ if walker:
     view("foot", 20, 8, 0.5, (1.19, 0.178, -1.143), 0.92, 24)
     view("plume", 72, 17, 0.5, (0.057, 2.875, 0.702), 1.43, 25)
     if "step" in sys.argv:
-        view("step", 52, 5, 4.61, (0, 1.52, 0), 1.25)
+        view("step", 29, 7, 4.92, (0, 1.29, 0), 1.25)
     if "bearing" in sys.argv:
         view("bearing", 5, 3, 0.5, (0.777, 1.394, -0.902), 1.23, 19)
     if "knee" in sys.argv:
@@ -106,7 +106,7 @@ for team, rgb in [
 ]:
     if team in sys.argv[2:]:
         if walker:
-            view(team, 22, 31, 4.5, (0, 1.38, -0.11), 1.13, 41, rgb)
+            view(team, 20, 31, 4.98, (0, 1.24, -0.11), 1.13, 41, rgb)
             continue
         view(team, 28, 21, 3.18, (-0.07, 1.07, -0.11), 1.13, 35, rgb)
 if "palm" in sys.argv[2:]:

@@ -103,7 +103,7 @@ def body():
             (0, 2578, 263, 66, 41),
             (0, 2750, 402, 87, 64),
             (0, 2887, 657, 95, 88),
-            (0, 2946, 905, 71, 52),
+            (0, 2936, 905, 71, 52),
             (0, 2930, 1172, 0.7, 0.7),
         ],
         Y,
@@ -136,7 +136,7 @@ def valves():
         bow=0.32,
         res=(80, 58),
     )
-    field(shell, 0.073, 0.959, 1.34, "carapace", 1.54)
+    field(shell, 0.127, 0.911, 1.066, "carapace", 1.54)
     if not grey:
         mantle(shell)
 
@@ -184,7 +184,7 @@ def leg(s, fore):
         [
             (*(toe + (knee - toe) * u + radial * k), w, h)
             for u, w, h, k in [
-                (0, 2, 2, 0),
+                (0, 0.28, 0.28, 0),
                 (0.113, 65, 65, 19),
                 (0.287, 97, 88, 53),
                 (0.52, 79, 91, 66),
@@ -210,7 +210,8 @@ def leg(s, fore):
                 (-104, 144, 224, 115),
                 (70, 102, 211, 104),
                 (282, 8, 105, 78),
-                (430, 22, 2, 2),
+                (382, -39, 46, 38),
+                (462, 36, 2, 2),
             ]
         ],
         radial,
@@ -219,7 +220,7 @@ def leg(s, fore):
         lip=16,
         res=(56, 42),
     )
-    field(cap, 0.064, 0.966, 1.24, "shield", 0.98)
+    field(cap, 0.083, 0.931, 1.13, "shield", 0.98)
     if not grey:
         gait(b, c, e, hip, elbow, knee, toe, radial, axle, tip, cap)
 
@@ -229,6 +230,7 @@ def make():
     scene = bpy.context.scene
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 6
+    form.density = 5
     body()
     for s in (1, -1):
         form.side = s

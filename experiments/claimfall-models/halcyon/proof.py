@@ -163,6 +163,25 @@ def check_pose():
             ys = transformed[(joints == i).any(1), 1]
             floor[names[i]] = min(floor.get(names[i], 10.0), ys.min())
     print("Weighted joints", len(used), "parents without direct bindings", sorted(set(names) - used))
+    if walker:
+        assert set(names)-used=={"base","stage"}, "Check the attachment of all moving parts."
+        for name in ("knee.fore.l","knee.aft.r"):
+            assert abs(floor[name]) < .001, f"Seat {name} on the ground."
+        for name in ("knee.fore.r","knee.aft.l"):
+            assert floor[name] > .2, f"Lift {name} clear in the step."
+        take=next(a for a in meta["animations"] if a["name"]=="straighten")
+        animated=set()
+        for channel in take["channels"]:
+            target=channel["target"]
+            name=nodes[target["node"]]["name"]
+            sampler=take["samplers"][channel["sampler"]]
+            samples=read(sampler["output"])
+            if np.max(abs(samples-samples[0]))<1.e-4:
+                continue
+            assert np.max(abs(samples[-1]-samples[0]))<1.e-4, f"Return {name} to rest."
+            animated.add((name,target["path"]))
+        print("After blink",sorted(animated))
+        assert animated=={("eye","translation"),("plume","rotation"),("pennon","rotation")}, "Check animation channels."
     for name in sorted(floor):
         if name.startswith(("inner", "outer", "foot", "blade", "sash", "knee", "pennon")):
             print("Step" if walker else "Lunge", name, "lowest point", round(floor[name] * 1000, 2), "mm")

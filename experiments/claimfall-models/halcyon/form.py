@@ -16,6 +16,7 @@ V = np.asarray
 Y = V([0, 1, 0])
 F = V([0, 0, -1])
 X = V([1, 0, 0])
+density = 4
 grey = "grey" in sys.argv
 palette = {
     "steel": "48617a",
@@ -131,7 +132,7 @@ def sweep(name, b, key, keys, front=F, axis=None, bow=0, lip=0, detail=None, res
     """Spine, half span, half thickness. Bow wraps the field around its wearer.
     The raised moulding and recessed channel follow the changing width."""
     n, m = res
-    scale = 0.6 if grey else 4
+    scale = 0.6 if grey else density
     cols = max(8, round(n * scale / 4) * 4)
     rows = max(6, int(m * scale)) + int(not loop)
     t = np.linspace(0, 1, rows, endpoint=not loop)
@@ -237,13 +238,13 @@ def field(o, start, end, span, name, k=1):
         if grey and mat != "side":
             continue
         n, m = (76, 42) if mat == "side" else (56, 34)
-        count = 24 if grey else n * 4
-        t = np.linspace(0, 1, 17 if grey else m * 4 + 1)[:, None]
+        count = 24 if grey else n * density
+        t = np.linspace(0, 1, 17 if grey else m * density + 1)[:, None]
         a = np.arange(-count // 2, count // 2)[None, :] * (2 * pi / count)
         w = np.maximum(0.012, sin(pi * t)) ** 0.56 * (1.16 - 0.34 * t)
         # Move the keel toward the forward-facing third of the dome.
         # This map preserves both boundaries and never folds the backing.
-        bend = {"standard": 0.63, "pennant": 0.35, "carapace": 0.49, "shield": 0.27}[name]
+        bend = {"standard": 0.63, "pennant": 0.35, "carapace": 0.365, "shield": 0.27}[name]
         u = span * w * (sin(a) - bend) / (1 - bend * sin(a)) * scale
         v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
         # Bilinear interpolation of the host, raised along the local normal.
@@ -320,6 +321,24 @@ def field(o, start, end, span, name, k=1):
         ],
         res=(10, 32),
     )
+    if name in ("carapace", "shield"):
+        # The second bank hooks round the underside of the raised jewel.
+        for a0, w0 in [(0.81, 1), (-0.59, -1)]:
+            chase(
+                panel,
+                "steel",
+                [
+                    (0.106, 0.05 * w0, 1),
+                    (0.206, a0 * 0.7, 6 * k),
+                    (0.412, a0, 7 * k),
+                    (0.551, a0 * 0.86, 5 * k),
+                    (0.72, a0 * 0.45, 3 * k),
+                    (0.849, 0.11 * w0, 0.5),
+                ],
+                offset=1,
+                res=(14, 36),
+            )
+        k *= 1.43 if name == "carapace" else 1.27
     # A lozenge set across the elbow of the S, with an octagonal crown.
     t, a = 0.41, 0.26
     loc = trace(panel, t, a, 9 * k)

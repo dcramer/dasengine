@@ -106,3 +106,37 @@ These changes take the finest level above the original 400k estimate. The struct
 Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.
 
 The last cached GLB export took 16.94 s and import took 28.5 s. With a cold finish cache the fifth export took 109.57 s. At 621 × 444 the final chest view took 79.6 s. The two 501 × 444 tint views took 19.0 s and 24.1 s. These timings include competing jobs and cannot be treated as a frame rate.
+
+# Halcyon strider
+
+## Rebuilding
+
+The dense master at `~/.local/share/claimfall-models/strider/strider.blend` contains the formed parts, named bindings, base colours and pivot tree. The exporter samples their section grids and applies the finishes, armature, weights and animation. Run these commands separately from the project root.
+
+```sh
+A=experiments/claimfall-models/halcyon
+T=target/halcyon
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/strider.py" -- grey
+taskset -c 24-29 zsh "$A/build.zsh" strider sculpt 495000
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/proof.py" -- strider review
+SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review
+SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review step bearing knee blue red teal yellow
+```
+
+For a different budget, leave out `sculpt` and replace the count. The argument is a target for whole cross sections. Keep the master grid order intact. As on the duelist, each finish has colour, surface response and slope maps created by the script. A fourth map supplies emission on the eye. The source pictures are only for looking at.
+
+## Reviews
+
+Each round compares the actual pack views at level zero with the private default and painted three-quarter views. The 0.5 m details are the eye, hood, lance, point of the front leg and plume. The two diagnostic sheets use the same projection method and colour order as for the duelist. The 40 m engine frame stays uncropped. The earlier duelist supplies the comparison for workmanship. No accepted neighbour set was available.
+
+### Grey
+
+The front, side, top, rear and oblique turns of a copy in Blender showed a heavy swept hood supported on four points. The front knees hid most of the back two. Spread the rear pair, increased their reach, kept the forward cant and gave the two valves a narrow opening for the face. There is one central lance. The feather projects beyond the two pointed returns.
+
+### Round 1
+
+The eye and narrow body read at 40 m and the black shape has the high arches. The dark chassis separates the otherwise pale plates in grey. The four side colours are distinct. The pointed drop and the split bank carry the duelist's hand onto blue steel. In the close pictures the single eye has a milky pupil and the lance carries a narrow clear insert. Under the vane the teeth look very regular. The hood is paler and the projecting lance longer than in the reference. At 470,924 triangles the first import took 28.2 s. The trial step lifted the near front and opposite back by 336 and 354 mm.
+
+1. The front, side and back cut off the nearest point. Pull back and lower the aim, then turn the step to separate the legs.
+2. The side fields take 27.7% overhead. The hood has only 587 px/m on its largest metal part. Restore the broad pewter borders, turn the raised banks around a larger setting, repeat the die down the length and use the worn close material on metal.
+3. Spring loops stick out of the second link. Seat them over the bent centreline and reduce their radius. Bring the point to ground within a tenth of a millimetre.

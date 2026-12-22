@@ -84,6 +84,8 @@ def sample(src, n, m):
         uv *= (2, 1.25)
     if src.name.startswith(("capsule", "keel")) and src["bone"] in ("hood", "body"):
         uv *= (2, 2)
+    if src.name.startswith(("valve", "carapace")):
+        uv *= (1, 2)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     obj["fabric"] = key
@@ -126,6 +128,8 @@ def convert(budget):
     check.loose(name, low, [], budget, 0)
     for key in sorted(mats):
         mat = finish(key)
+        if name == "strider" and key in ("pewter", "steel", "frame", "temper", "silver"):
+            art.up_close(mat, "worn")
         for obj in low:
             if obj["fabric"] == key:
                 obj.data.materials[0] = mat
@@ -139,6 +143,10 @@ def convert(budget):
         raise ValueError("Invalid faces. Check the sampled grid before exporting.")
     model.data.transform(art.ACROSS)
     rig = art._rig(name, model)
+    if name == "strider":
+        from pose import after_blink
+
+        after_blink(rig)
     art._select([model, rig], model)
     print("Writing", art._count([model]), "triangles", len(art.BONES), "bones", round(time.monotonic() - start, 2))
     bpy.ops.export_scene.gltf(

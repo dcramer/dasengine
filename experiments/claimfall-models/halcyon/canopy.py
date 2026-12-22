@@ -211,7 +211,7 @@ def clockwork(b, hood, eye, lance, root, d, plume):
         "rachis",
         plume,
         "silver",
-        [(0, 2656, 311, 21), (0, 2837, 446, 14), (0, 2975, 692, 11), (0, 2997, 876, 8), (0, 2933, 1166, 0.2)],
+        [(0, 2656, 311, 21), (0, 2837, 446, 14), (0, 2967, 692, 11), (0, 2988, 876, 8), (0, 2933, 1166, 0.2)],
         9,
         X,
         res=(18, 32),
@@ -220,7 +220,7 @@ def clockwork(b, hood, eye, lance, root, d, plume):
         for i in range(10):
             z = 429 + 55 * i
             t = (z - 400) / 720
-            y = 2819 + 177 * sin(pi * t * 0.746)
+            y = 2819 + 157 * sin(pi * t * 0.746)
             sweep(
                 "barb",
                 plume,
@@ -255,6 +255,11 @@ def mantle(shell):
         ]
         chase(shell, "steel", path, offset=4, res=(24, 52))
         chase(shell, "silver", [(t, a, w * 0.38) for t, a, w in path], offset=23, res=(14, 52))
+    # Narrowing tongue between the pearl field and the cold outer rail.
+    for sign in (-1, 1):
+        track = [(0.105, 0.36, 1), (0.27, 0.96, 27), (0.488, 1.136, 39), (0.664, 1.03, 25), (0.852, 0.46, 2)]
+        chase(shell, "pewter", [(t, sign * a, w) for t, a, w in track], offset=3, res=(20, 44))
+        chase(shell, "onyx", [(t, sign * (a - 0.09), w * 0.23) for t, a, w in track], offset=8, res=(14, 44))
     for i in range(5):
         t = 0.36 + i * 0.041
         path = [(t - 0.048, 1.811, 1), (t - 0.015, 1.665, 12), (t, 1.551, 16), (t + 0.011, 1.39, 1)]

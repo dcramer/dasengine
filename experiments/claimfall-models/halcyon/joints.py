@@ -77,7 +77,7 @@ def gait(b, c, e, hip, elbow, knee, toe, radial, axle, tip, cap):
                 res=(12, 18),
             )
         for t in (0.334, 0.393, 0.452):
-            circlet("hinge", link, "seal", start + path * t - outer * 23, path, 79, 8, axle)
+            circlet("hinge", link, "seal", start + path * t + outer * 22, path, 69, 8, axle)
     # Hardened contact faces run from a fine tip to a high inward point.
     axis = knee - toe
     for sign in (1, -1):
