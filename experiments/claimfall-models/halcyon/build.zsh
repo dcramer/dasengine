@@ -8,7 +8,11 @@ A=experiments/claimfall-models/halcyon
 T=$PWD/target/halcyon
 model=duelist
 default_count=515000
-if [[ ${1:-} == kite ]]; then
+if [[ ${1:-} == threshold ]]; then
+    model=threshold
+    default_count=998000
+    shift
+elif [[ ${1:-} == kite ]]; then
     model=kite
     default_count=940000
     shift

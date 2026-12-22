@@ -36,7 +36,47 @@ def paint(key, continuous=False):
     steel = 0
     glow = None
     ao = 1
-    if continuous == "satin" and key in ("steel", "pewter", "silver"):
+    if key=="aether":
+        # Darker refractive-looking centre with a luminous girdle.
+        depth=cloud(7)+.43*cloud(28)
+        surf=bell((v-.52-.041*depth)/.108)
+        fog=ramp(depth,.0,.56)
+        edge=abs(cos(2*pi*(6*u+3*v+depth*.36)))**20
+        mix(.43*surf+.71*fog+.18*edge,[.52,.97,1])
+        color*=(.71+.14*depth+.14*surf)[...,None]
+        h+=.11*speck+.64*fog+.48*edge
+        rough=.084+.1*fog
+        glow=color**2*(.32+.8*surf)[...,None]
+    elif key in ("halo","lens"):
+        # Internally lit crystal and fire at the focus.
+        cross=cos(2*pi*(3*u+v+.16*wash))
+        frost=bell((cross-.68)/.064)
+        mix(.19+.22*wash+.37*frost,[.86,1,1])
+        h+=.056*speck+.09*frost
+        glow=color**2*(.91 if key=="halo" else .37)
+        rough=.125
+    elif key in ("travertine","basalt"):
+        pits=ramp(-speck-.3*wash,.32,.54)
+        bed=cloud(5)+.5*cloud(23)+.13*sin(2*pi*(u*2+v*8+.45*wash))
+        color*=(1+.11*grain+.14*wash+.22*bed-.28*pits)[...,None]
+        rough=.69+.18*pits+.07*wash
+        h+=.07*grain+.18*speck-.84*pits
+    elif key=="runner":
+        # Figured weft. Alternating lozenges and paired curls at the hem.
+        cord=cos(pi*2*(u*289+v*5))
+        warp=sin(pi*2*(v*166-u*4))
+        scallop=.63+.15*cos(2*pi*v)
+        gold=bell((x-.944)/.012)+bell((x-.87)/.021)+bell((x-.438)/.009)
+        gold+=bell((x-scallop)/.017)+bell((x-(1.26-scallop))/.012)
+        petal=abs(sin(pi*(2*u+1.8*v))*sin(pi*(2*u-1.8*v)))
+        gold+=.4*bell((petal-.44)/.04)*ramp(x,.45,.21)
+        mix(ramp(x,.54,.43),[.32,.088,.16])
+        mix(gold,[.992,.79,.42])
+        color*=(1+.13*cord+.11*warp+.13*wash+.086*grain)[...,None]
+        rough=.78-.32*gold+.06*grain
+        steel=.27*np.minimum(1,gold)
+        h+=.24*cord+.29*warp+.54*gold
+    elif continuous == "satin" and key in ("steel", "pewter", "silver"):
         steel = 1
         color *= (1 + 0.074 * wash + 0.027 * speck + 0.019 * grain)[..., None]
         rough = 0.34 + 0.071 * wash + 0.027 * grain

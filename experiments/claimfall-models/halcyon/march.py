@@ -97,7 +97,10 @@ def actions(rig, model, skeleton):
     from pace import charge, scuttle
     from flight import soar
 
+    from ritual import ritual
     motion, clips = {
+        "threshold-solid":(ritual,[("idle",60),("gate",60),("open",60),("open-gate",60)]),
+        "threshold":(ritual,[("idle",60),("gate",60),("open",60),("open-gate",60)]),
         "kite": (soar, [("hover", 60), ("flight", 30), ("lift", 60)]),
         "bulwark": (pose, [("stand", 60), ("walk", 60), ("shot", 30), ("run", 18)]),
         "duelist": (charge, [("walk", 30), ("run", 14)]),

@@ -74,7 +74,7 @@ def sample(src, n, m):
     uv = np.stack([u[i.ravel()[:, None] + corners[:, 0]], v[j.ravel()[:, None] + corners[:, 1]]], -1)
     obj = mesh("low " + src.name, points * 1000, faces, key, 0 if loop else n)
     data = obj.data
-    if src.name.startswith("table"):
+    if src.name.startswith(("table","prism")):
         data.shade_flat()
     else:
         data.normals_split_custom_set_from_vertices(normal.tolist())
@@ -146,6 +146,25 @@ def sample(src, n, m):
         uv = uv * (7, 6) - (3, 3)
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
+    if "threshold" in bpy.data.filepath:
+        if "block" in src:
+            # Physical space mapping of each course. Keep floor and riser true.
+            indices=np.empty(len(data.loops),"i")
+            data.loops.foreach_get("vertex_index",indices)
+            pos=points[indices]
+            extent=np.ptp(points,axis=0)
+            axes=np.argsort(extent)[-2:]
+            if key=="runner":
+                axes=[0,1 if src.name.startswith("riser") else 2]
+            scale=np.minimum(2.1,3.85/extent[axes])
+            if key=="runner":scale[0]=1/extent[0]
+            uv=(pos[:,axes]-np.mean(points[:,axes],axis=0))*scale+.5
+            if key=="runner":
+                uv[:,0]=pos[:,0]/extent[0]+.5
+                # Continue the weave over the noses of the steps.
+                uv[:,1]=(.5+pos[:,2]+pos[:,1]+3.2)*.77
+        elif not src.name.startswith("table"):
+            uv=uv*(7,6)-(3,3)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -182,12 +201,15 @@ def convert(budget):
     start = time.monotonic()
     bpy.context.preferences.edit.use_global_undo = False
     art.BONES[:] = [(b, p, tuple(V(q) * 0.001)) for b, p, q in json.loads(bpy.context.scene["skeleton"])]
+    if name=="threshold":
+        import chapel
     src = list(bpy.context.scene.objects)
 
     def sizes(factor):
         return [
             (8, 4)
             if o.name.startswith("table")
+            else (12,5) if o.name.startswith("prism")
             else (max(8, round(o["grid"][2] * factor / 4) * 4), max(5, round(o["grid"][3] * factor)))
             for o in src
         ]
@@ -213,15 +235,20 @@ def convert(budget):
     finishes = {}
     for key in sorted(mats):
         mat = finish(
-            key, continuous="satin" if name in ("bulwark", "kite") else name == "strider" and key == "side"
+            key, continuous="satin" if name in ("bulwark", "kite", "threshold") else name == "strider" and key == "side"
         )
         if (
             name == "strider"
             and key in ("pewter", "steel", "frame", "temper", "silver")
-            or name in ("bulwark", "kite")
+            or name in ("bulwark", "kite", "threshold")
             and key in ("pewter", "steel")
         ):
             art.up_close(mat, "worn")
+        if name=="threshold":
+            if key=="side":
+                art.up_close(mat,"brushed")
+            if key in ("runner","stone","travertine","basalt","frame","brass","flute"):
+                art.up_close(mat,"cloth" if key=="runner" else "concrete" if key in ("stone","travertine","basalt") else "worn")
         finishes[key] = mat
         if key == "side" and name == "kite":
             # A small emission factor, without a separate glow map, uses the team tint.
@@ -275,7 +302,7 @@ def convert(budget):
         track.mute = True
         for bone in rig.pose.bones:
             bone.matrix_basis.identity()
-    if name in ("duelist", "strider", "bulwark", "kite"):
+    if name in ("duelist", "strider", "bulwark", "kite","threshold"):
         from march import actions
 
         actions(rig, name, skeleton)

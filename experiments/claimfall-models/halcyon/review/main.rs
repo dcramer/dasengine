@@ -153,7 +153,7 @@ fn render(args: &[String]) -> Result<(), String> {
             ..Item::default()
         });
         for (index, p) in packs.iter().enumerate() {
-            let name = p.names()[0].clone();
+            let name=p.names().into_iter().find(|key| key=="roughneck").unwrap_or_else(||p.names()[0].clone());
             let pos = Vec3::new(num(), num(), num());
             let yaw = num();
             let scale = num();

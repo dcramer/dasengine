@@ -62,6 +62,19 @@ def unpack_model():
             attrs = np.cumsum(np.frombuffer(f.read(count * 16), "u1").reshape(16, count), axis=1).astype("uint8")
 
             owner = attrs[8]
+            if model.startswith("threshold"):
+                global order
+                assert (attrs[12]==255).all()
+                count=number()
+                # LEB128 differences from the first as-yet unused vertex.
+                raw=np.frombuffer(f.read(),"u1")
+                end=raw<128
+                starts=np.r_[0,np.where(end)[0][:-1]+1]
+                offset=np.arange(len(raw))-np.maximum.accumulate(np.where(np.r_[True,end[:-1]],np.arange(len(raw)),0))
+                diff=np.add.reduceat((raw&127).astype(int)<<(7*offset),starts)
+                assert len(diff)==count
+                order=(np.cumsum(diff==0)-(diff==0)-diff).reshape(-1,3)
+                assert order.min()>=0 and order.max()<len(points)
     return bones, takes, points, owner
 
 
@@ -182,25 +195,29 @@ def sweep_check(clip, take, bones, points, owner):
     assert least > 0, "Move the folding wings clear of the fuselage."
 
 
-bones, takes, points, owner = unpack_model()
-if model == "kite":
-    assert set(takes) == {"hover", "flight", "lift"}
-    assert abs(takes["flight"][1] - 48) < 0.001
-    assert takes["lift"][1] == takes["hover"][1] == 0
-    for clip, (frames, pace, rotations, shifts) in takes.items():
-        print(clip, frames, "samples", pace, "m/s")
-        sweep_check(clip, takes[clip], bones, points, owner)
-        for rot in rotations:
-            assert min(np.linalg.norm(rot[-1] - rot[0]), np.linalg.norm(rot[-1] + rot[0])) < 0.0003
-        for delta in shifts.values():
-            assert np.linalg.norm(delta[-1] - delta[0]) < 0.0003
-    takes = {}
-else:
-    assert {"walk", "run"} <= set(takes)
-if model == "bulwark":
-    assert {"stand", "shot"} <= set(takes)
-if model == "strider":
-    assert "straighten" in takes
-for name, take in takes.items():
-    if name not in ("step", "lunge"):
-        evaluate(name, take, bones, points, owner)
+def main():
+    bones, takes, points, owner = unpack_model()
+    if model == "kite":
+        assert set(takes) == {"hover", "flight", "lift"}
+        assert abs(takes["flight"][1] - 48) < 0.001
+        assert takes["lift"][1] == takes["hover"][1] == 0
+        for clip, (frames, pace, rotations, shifts) in takes.items():
+            print(clip, frames, "samples", pace, "m/s")
+            sweep_check(clip, takes[clip], bones, points, owner)
+            for rot in rotations:
+                assert min(np.linalg.norm(rot[-1] - rot[0]), np.linalg.norm(rot[-1] + rot[0])) < 0.0003
+            for delta in shifts.values():
+                assert np.linalg.norm(delta[-1] - delta[0]) < 0.0003
+        takes = {}
+    else:
+        assert {"walk", "run"} <= set(takes)
+    if model == "bulwark":
+        assert {"stand", "shot"} <= set(takes)
+    if model == "strider":
+        assert "straighten" in takes
+    for name, take in takes.items():
+        if name not in ("step", "lunge"):
+            evaluate(name, take, bones, points, owner)
+
+if __name__=="__main__":
+    main()
