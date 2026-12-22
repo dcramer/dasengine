@@ -44,3 +44,18 @@ for name,series in poses.items():
                 error=max(error,np.max(abs(test-origin)))
                 contact=True
     print(name,"drift mm",round(error*1000,6),"low",low,"high",max(high.values()))
+
+if "leaf0" in groups:
+    # The three leaves slide in Y only. Separation in Z proves they can
+    # never scrape one another, even while passing through the same height.
+    leaves=[groups["leaf%d"%i] for i in range(3)]
+    for i,(a,b) in enumerate(zip(leaves,leaves[1:])):
+        print("leaf",i,"gap mm",round(float((b[:,2].min()-a[:,2].max())*1000),3))
+    for name in ("open","close"):
+        series=poses[name]
+        for i,leaf in enumerate(leaves):
+            matrices=np.array([q["leaf%d"%i] for q in series.values()])
+            assert np.allclose(matrices[:,:,:3],np.eye(3),atol=1e-5)
+            assert np.allclose(matrices[:,(0,2),3],0,atol=1e-5)
+            heights=matrices[:,1,3]+leaf[:,1].min()-.44
+            print(name,i,"above sill",heights[0],heights[-1])

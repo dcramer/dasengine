@@ -105,7 +105,7 @@ def coat(parts):
                     out=loader_glass()
                 elif key=="laminate":
                     out=glazing()
-                elif key in ("bulb","running","beam"):
+                elif key in ("bulb","running","beam","vapor","flare"):
                     out=glow(mat)
                 elif key in ("ochre","smoke"):
                     out=stockwear(mat,key)

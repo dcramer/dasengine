@@ -7,7 +7,7 @@ rows=[]
 for item in names if name=="all" else [name]:
     ref=folder/"claimfall-reference"/item
     original=next(ref.glob("0"+("2" if item=="gas-rig" else "1")+"-*"))
-    final=mode if name!="all" else {"bunkhouse":"r4","site-office":"r3"}.get(item,"r2")
+    final=mode if name!="all" else {"bunkhouse":"r4","site-office":"r3","gas-rig":"r4"}.get(item,"r2")
     sheet=Image.new("RGB",(1220,530),(20,22,24))
     for j,f in enumerate((original,ROOT/item/final/"v0.png")):
         img=Image.open(f).convert("RGB")

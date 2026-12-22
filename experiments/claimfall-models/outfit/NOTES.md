@@ -557,3 +557,51 @@ The outline beside the taller hall had too much side paint on the roof. After th
 The third pass left the side strips 20 mm inside the curb and some bolts unsupported. I inset the strips and brought the bolts together. On pass four the roof stops at 0.000 m. Minimum clearances are 32.96 mm laterally and 53.83 mm at the ends (`road_check.py`). 10 × 8 × 5 m. 617,668 control, 9,592,992 evaluated, 631,168 packed triangles, 16,884,856 bytes. 23 slots, 22 unique skins, zero new. No loose pieces of 2,483, 0% flat and empty, worst edge ratio 1.000000.
 
 Seven checks. In black this low box is less distinct than the others. In grey the brow holds up but the opening and side hub go very dark. Both fans show from above in all four colours, with yellow merging into the curb. The side hub could fit on the Muster Hall. Up close the 08, ladders and straps read, but blankets are stiff, grille rods thick and the mud repeats. The end cases repeat more obviously than on the Site Office. Compared with the supplied view this is squarer and lower, with a flat road over two real stacks of beds.
+
+### Gas Rig 19
+
+In outline beside the Muster Hall, the flare of the mouth and the high tanks made it easy to identify. The pipe missed one neck, the centre casting lacked a foot and the wisps looked like wires. The first detail pass added the pilot, notice, shutter guides, rear controls, gauges and a condensate bay behind the gate. The three door leaves have their own tracks. I caught six unsupported flange assemblies, excess width across the service lockers, a ladder hidden in the frame and too little depth between the gate leaves. On the second pass I put reducing collars under the flanges, recessed the lockers, moved the ladder to the rear walk, opened up the gate pocket, added shut-off wheels, a push-button station and a removable hood. A preflight check caught two more unsupported light strips inside the bay. I set them into the walls.
+
+This is a vent attachment with a loading bay. There is no playable hall. Run idle at the well and play open then close for a collection. In each take the pilot flutters beside the warning and the plume turns in the stack. Both use opaque emissive mesh. The review counts distinct pictures by their actual bytes, so a different lighting factor on the same flat normal costs no new image.
+
+The third pass added sliding shoes to the upper and lower leaves and recessed the handwheels. On the fourth I narrowed the foot and seated the bolt heads inside the footprint. The packed gap between pairs of leaves is 18.86 and 16.48 mm respectively, with 3.306 m clear above the sill when open. The two-second motion and its reverse use translation only. 12 × 12 × 11 m, 835,946 controls, 12,979,568 evaluated, 850,488 packed triangles. 21,794,191 bytes, 26 slots, 23 unique skins, zero new. 120 s in Blender and 213.3 s importing on a busy machine. No loose pieces of 3,593, 0% flat and empty, maximum edge ratio 1.000000.
+
+Seven checks. In black the stack and high separators are distinct beside the Muster Hall. In grey the centre holds up and the lamp bars lead to the gate. The three coloured roofs read at 60 m, although the pale green core competes with teal. The yellow gauge bezel reads like a part from the Anvil. At half a metre I like the sight glass, battered notice and recessed screws. The push buttons look too fresh. The tank crowns use the same steel and access covers as the rest of the yard. The private comparison shows the broad mouth and paired high cases, with a wider ramp and much larger forward tanks. The notice beside the burner is the best local touch. The plume looks too solid, especially from above. The effect is more like small gas jets than drifting vapour.
+
+The art checker estimates pixels per metre for whole unwrapped groups before the custom export. It warns about softness, particularly on buildings. The final import reports 1,093 pixels/m on rolled steel here and 533–677 on the large weathered team panels before the close overlay. The Bunkhouse roof is 692, its ground splash only 310. The Rigger windscreen is 1,904. The only new image across the four packs was that windscreen.
+### Rebuilding the first base
+
+Run from the worktree root. The wrapper is the same eight-thread launcher used above. `TARGET` controls the cage reduction before UV splitting and import. For the Office include the solid as a second script in the same pack. The shared review room needs Roughneck, Breaker and Muster Hall packs, and skin counting also needs Anvil and Medlift.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+export DAS_BLENDER="$PWD/$T/blender" OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1
+taskset -c 8-15 sh "$A/review.sh"
+Y=$T/review/out/release/yard
+for n in rigger site-office bunkhouse gas-rig
+do
+    export TARGET=855000
+    set -- "$A/$n.py"
+    if [ "$n" = site-office ]; then
+        export TARGET=821000
+        set -- "$@" "$A/site-office-solid.py"
+    fi
+    export CHECK="$PWD/$T/$n/review"
+    mkdir -p "$CHECK"
+    taskset -c 8-15 cargo das art check "$@"
+    taskset -c 8-15 cargo das art "$T/$n.pack" most=1000000 pixels=6000 "$@"
+    taskset -c 8-15 "$Y" edges "$T/$n.pack"
+    taskset -c 8-15 "$Y" poses "$T/$n.pack" "$CHECK" >"$CHECK/poses"
+    taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 -P "$A/claim_check.py"
+    sg render -c "taskset -c 8-15 python3 $A/claim_views.py $n review"
+    sg render -c "taskset -c 8-15 python3 $A/claim_films.py $n films"
+done
+sg render -c "taskset -c 8-15 python3 $A/office_views.py films"
+sg render -c "taskset -c 8-15 python3 $A/road.py"
+sg render -c "taskset -c 8-15 python3 $A/claim_yard.py"
+taskset -c 8-15 "$Y" skins "$T"/{roughneck,breaker,anvil,medlift,muster-hall,rigger,site-office,bunkhouse,gas-rig}.pack
+DAS_ART_OUT="$PWD/$T/lighter" taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 -P tools/art/blender/run.py -- "$A/claim_reduce.py" rigger 390000
+```
+
+The review commands run on the engine's renderer. For manual checks of the Bunkhouse set `CHECK` to the folder with its poses and run `road_check.py` in Blender like `claim_check.py`. For the Office run `office_check.py` with the art runner. Local comparison sheets need the private picture folder and are deliberately separate from the build.
