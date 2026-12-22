@@ -121,3 +121,29 @@ def spindle(clip, i, n, p):
 
 
 services["spindle"] = (spindle, [("idle", 120), ("visit", 75), ("dark", 30)])
+
+
+def still(clip, i, n, p):
+    t = i / n
+    a = t * 2 * pi
+    serve = clip == "serve"
+    slide = ease(min(t - 0.36, 0.97 - t) * 5.6) if serve else 0
+    flow = ease(min(t - 0.024, 0.354 - t) * 9) if serve else 0
+    r = {"base": translated(), "salver": translated(z=-0.471 * slide)}
+    opening = ease(min(t, 0.39 - t) * 11) if serve else 0
+    r["valve"] = pivot(p["valve"], 83 * opening, "Y")
+    for j in range(4):
+        r["pour" + str(j)] = translated(y=(0.093 + 0.073 * j) * (1 - flow))
+    for j, tag in enumerate([".l", ".r", ".high"]):
+        for layer in range(2):
+            key = "smoke" + str(layer) + tag
+            turn = (1 - 2 * layer) * 360 * t
+            r[key] = (
+                translated(y=-0.092 + 0.079 * cos(2 * a + j + layer))
+                @ pivot(p[key], turn, "Y")
+                @ pivot(p[key], 5 * sin(2 * a + layer + j), "Z")
+            )
+    return r
+
+
+services["still"] = (still, [("idle", 75), ("serve", 90)])

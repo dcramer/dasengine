@@ -28,6 +28,14 @@ The twelve-sided double cut has a cold core. In `dark` both lit halves telescope
 
 The master has 8,188,604 triangles in 317 parts. The 14.6 MB pack has 463,292 triangles, six bones, eight levels, 14 skin slots and 22.2% tint area in the 60 m projection. The new mineral finish uses two slots including its emission. Largest crystal face 868 px/m, cold stone 907 and brass 1,857. The 34.5 s import gives levels five and six the same nominal boundary. Worst edge ratio 1 in every take.
 
+## Still
+
+In black the two low chimneys flank a single high return. The grey pass beside the fighters had a good profile and a base that dipped 72 cm through the floor. In r1 I reshaped the belly and added the serving counter. The repeated hot facets made it look like a second Spindle, the vapour looked wiry, and the callipers added 58 mm on either side. In r2 I drew the feet in, made the fumes billow, changed the dome to the clear blue of the Sanctum works and put a light under the drink in each opaque cup. A slat was loose on one cheek. In r3 I bedded the combs, added a quarter-turn valve, gave the outer dishes a denser finish and dressed the underside flush.
+
+The dark ring under each lip takes the eye up the chimney in grey. The plain middle of the long retort separates two busier sets of openings. The stepped blue cheeks and little traceries on the toes belong with the Duelist. Like the study it sits low between the vents. The five footed glasses and running tap make it ours. At half a metre the curved glass reads as dark cut stone. For E18 all the cups, their contents and the dome are opaque. The fumes are pairs of turning sweeps. From the side they still look like cold fire, and from directly overhead they obscure the burner. The liquid level is fixed while the valve turns, the stream descends, and the salver slides forward 471 mm. The front edge of the salver reaches the edge of the foundation.
+
+The compressed master has 16,960,112 triangles and 379 parts. The 21.9 MB pack has 957,616 triangles, 13 bones, seven levels and 13 skin slots. In the 60 m projection 19.0% takes the side colour. Largest gold piece 1,392 px/m, enamel 1,297, glasses 1,665 and the large cloudy dome 370. It is intentionally soft but loses sharpness at very close range. Import took 70 s on the shared machine. All packed edges stay at ratio 1. I checked the 2.5 s idle and 3 s serve from front, side, rear and above and the action of the tap in a fifth view.
+
 # Threshold, Kite and movement review
 
 The current pictures are in `target/halcyon/threshold/h10` and `target/halcyon/kite/k7`. The other three use `duelist/pace`, `strider/pace` and `bulwark/r8` under the same root. Films are in each directory's `films` folder. The numbers below supersede the earlier deliveries. Only scripts and notes are in source control.

@@ -216,6 +216,16 @@ def sample(src, n, m):
             # Continue the weave over the noses of the steps.
             uv[:, 1] = (0.5 + pos[:, 2] + pos[:, 1] + 3.2) * 0.77
             uv[:, 1] -= np.round(uv[:, 1].mean() - 0.5)
+        elif src.name.startswith("retort"):
+            uv = uv * (4, 3) - (2, 1)
+        elif (
+            src.name.startswith(("cowl", "apron", "sleeve", "neck", "bowl"))
+            and Path(bpy.data.filepath).stem == "still"
+        ):
+            # Repeat the stock along the broad courses, respecting the short vertical return.
+            uv = uv.reshape(-1, 2) * [26, 5]
+            uv[: n * m * 4] -= np.repeat(np.round(uv[: n * m * 4].reshape(-1, 4, 2).mean(1) - 0.5), 4, axis=0)
+            uv[n * m * 4 :] = end_uv
         elif src.name.startswith("prism"):
             uv = uv * (2, 1)
         elif src.name.startswith("table"):

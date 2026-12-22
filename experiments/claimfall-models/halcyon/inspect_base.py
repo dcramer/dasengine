@@ -62,6 +62,13 @@ def pictures():
             view(col, 23, 48, 60, tint=tint)
         view("distance", -28, 20, 40)
         details = {
+            "still": [
+                ("glass", 0, 7, (0.286, 1.33, -5.35)),
+                ("tap", 21, 7, (0, 1.81, -5.2)),
+                ("mouth", 3, 21, (4.45, 5.35, -2.4)),
+                ("dome", 0, 16, (0, 3.5, -4.15)),
+                ("boss", 3, 0, (1.85, 5.5, -1.04)),
+            ],
             "spindle": [
                 ("cloud", 0, 3, (0, 9, -0.81)),
                 ("joint", 47, 12, (1.22, 4.5, -1.22)),
@@ -80,6 +87,10 @@ def pictures():
         special = {"votive": [("float", 0.36), ("polish", 0.6), ("dig", 3), ("call", 0.78), ("fall", 1.72)]}
         for clip, t in special.get(name, []):
             view(clip, -58, 16, span * 1.84, clip, t, (0, 0.72, -0.48) if small else centre)
+        if name == "still":
+            view("serve", 9, 11, 2.81, "serve", 1.84, (0, 1.48, -5.44))
+            view("pour", 16, 4, 0.966, "serve", 0.421, (0, 1.501, -5.26))
+            view("vent", -29, 28, 5.9, to=(-4.46, 5.6, -0.86))
         if name == "spindle":
             view("dark", -37, 24, span * 1.38, "dark")
             view("visit", -37, 24, span * 1.38, "visit", 0.94)
@@ -141,6 +152,13 @@ def movies(clips):
     paths = {}
     for clip, frames in clips:
         paths[clip] = []
+        if name == "still" and clip == "serve":
+            # The cups are 21 cm across and disappear in the wide views.
+            path = base / "service"
+            paths[clip].append(path)
+            for i in range(frames):
+                to = (0, 1.49, -5.4)
+                seq.append(still(path / f"{i:03}.png", clip, orbit(16, 11, 1.97, to), to, i / 30))
         for suffix, az, el in [("", -31, 21), ("-side", -77, 9), ("-rear", 151, 18), ("-above", 18, 73)]:
             path = base / (clip + suffix)
             paths[clip].append(path)
