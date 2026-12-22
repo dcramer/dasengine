@@ -26,7 +26,7 @@ def shot(label,a,dist,aim,up=20,spread=1.44,planted=False,tint="blue",step=None,
     w=354 if dist>=60 else int(h*spread)
     vec=lambda p:','.join("%.6f"%v for v in p)
     name="anvil-planted" if planted else "anvil"
-    cmd=["taskset","-c","8-15","cargo","das","shot","pack="+pack,"shape="+name,
+    cmd=["taskset","-c","8-15",os.getenv("DAS_SHOT","target/release/das_shot"),"pack="+pack,"shape="+name,
          "bend=base:0,%s,0"%yaw,"at="+vec(at),"to="+vec(to),"level=0",
          f"size={w}x{h}","floor=0","sun="+str(sun or min(66,max(24,up+14))),
          "look=faded","tint="+paints[tint],"name=pit-"+label]
@@ -41,6 +41,8 @@ def shot(label,a,dist,aim,up=20,spread=1.44,planted=False,tint="blue",step=None,
     print(label,round(monotonic()-start,2),flush=True)
 
 
+shot("plain20",42,20,(0,1.41,-.31),26,1,tint="neutral")
+shot("planted20",37,20,(0,2.63,-.81),26,1,True,"neutral")
 shot("drive",42,8.46,(0,1.28,-.42),23)
 shot("planted",24,13.58,(0,2.47,-.88),27,1.28,True)
 for i in (1,2,3):

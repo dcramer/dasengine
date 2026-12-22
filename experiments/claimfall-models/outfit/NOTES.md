@@ -109,18 +109,23 @@ About 69 minutes for this rework, including the shot changes, four review rounds
 
 Weakest at half a metre is the inner crank. It is in deep shadow with too little staining at the swivel and some visible changes in the direction of the projected metal grain. The mud is now banked inside the sprocket lip but it breaks off stiffly. The shoes repeat their packed dirt and the small pin heads and tangs still have visible facets in places. The small hatch mark is sharper than the big sprayed 47. Dirt and primer on a tintable panel can take a trace of its side colour. Fresh metal in a chip keeps its own colour.
 
+### Two steel reviews
+
+1. In the neutral pictures from 20 m the roof, barrels and sponsons merged. Used #6d7174 on the main surfaces with a matt protective coat and polished areas. The yellow trim is unchanged. Made separate inner arm maps with worn lips, grime below and oil under the pins. The first scratches were too regular.
+2. Broke up the scoring and reduced the large dark spots. The guns and turret now separate even in neutral. The lower arm stays in shade. Dirt on the post reads better than the clean hydraulic eye. See `steel.png` for the two states at 20 m before and after, and `arm.png` and `ram.png` for the revised close views. Rebuilt the pack and master and retook the pictures on the GPU. The field data below is for this revision.
+
 ### Field data
 
-Built with Blender 5.2.6 on the Ryzen AI MAX+ 395, cores 8–15. Compressed master `~/.local/share/claimfall-models/anvil/anvil.blend` (23,810,101 bytes). The 205 rigid meshes have 1,893,228 triangles before the live relief stack and 24,109,728 evaluated at render subdivision. Each pin shoe gets one level of simple subdivision, the rest two. The figure includes those subdivisions. The control meshes carry all hard detail. The viewport has subdivision turned down. The file stores base finishes, the animation, and the scripts as text. Field export drops the live modifiers, reduces those controls and builds its own metric normal, colour and roughness maps. The source displacement itself is not baked into the field meshes.
+Built with Blender 5.2.6 on the Ryzen AI MAX+ 395, cores 8–15. Compressed master `~/.local/share/claimfall-models/anvil/anvil.blend` (23,807,828 bytes). The 205 rigid meshes have 1,893,228 triangles before the live relief stack and 24,109,728 evaluated at render subdivision. Each pin shoe gets one level of simple subdivision, the rest two. The figure includes those subdivisions. The control meshes carry all hard detail. The viewport has subdivision turned down. The file stores base finishes, the animation, and the scripts as text. Field export drops the live modifiers, reduces those controls and builds its own metric normal, colour and roughness maps. The source displacement itself is not baked into the field meshes.
 
-`target/outfit/anvil.pack` is 79,798,302 bytes. Both shapes come from the same 984,758-triangle reduction of the master. The extra geometry above 700k protects the pin chains, spring seats, rolled channels and turret hardware. The importer made three levels for each in 81.1 seconds. Its upper limit on `most` is 1,000,000.
+`target/outfit/anvil.pack` is 82,329,059 bytes. Both shapes come from the same 984,758-triangle reduction of the master. The extra geometry above 700k protects the pin chains, spring seats, rolled channels and turret hardware. The importer made three levels for each in 65.3 seconds. Its upper limit on `most` is 1,000,000.
 
 | Shape | Width × height × depth | Triangles at levels 0 / 1 / 2 | Clips |
 | --- | --- | --- | --- |
-| anvil | 3.64 × 3.00 × 8.00 m | 976,442 / 390,575 / 237,866 | deploy 4 s, recoil 0.47 s |
-| anvil-planted | 6.94 × 7.70 × 10.14 m | 976,394 / 390,557 / 238,114 | stow 4 s |
+| anvil | 3.64 × 3.00 × 8.00 m | 976,442 / 390,576 / 236,800 | deploy 4 s, recoil 0.47 s |
+| anvil-planted | 6.94 × 7.70 × 10.14 m | 976,394 / 390,556 / 237,024 | stow 4 s |
 
-Each GLB has 34 materials sharing the same finishes across both poses. There are 29 sets of 1024-square images (87 pictures) and five flat 4 × 4 normal maps for fixed-factor materials. The nine areas of map space that accept team colour all have the brushed close-up overlay. The other 25 materials have keeps. Area-based import readings run from 889 px/m on the smoked liners to 2,124 on the hatch. Fenders give 980–987, turret doors 1,015, the upper returns 1,458, the sprocket dish 957 and the castings 1,675. The art check estimates coverage before the metric projections and flags several soft skins. Those estimates assume all the repeated links share one unique unwrap.
+Each GLB has 38 materials sharing the same finishes across both poses. There are 33 sets of 1024-square images (99 pictures) and five flat 4 × 4 normal maps for fixed-factor materials. The nine areas of map space that accept team colour all have the brushed close-up overlay. The other 29 materials have keeps. Area-based import readings run from 859 px/m on the arm maps to 2,124 on the hatch. Fenders give 980–987, turret doors 1,015, the upper returns 1,458, the sprocket dish 957 and the castings 1,675. The art check estimates coverage before the metric projections and flags several soft skins. Those estimates assume all the repeated links share one unique unwrap.
 
 ### What was tested
 

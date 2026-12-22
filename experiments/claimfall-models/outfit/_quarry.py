@@ -3,7 +3,8 @@ from _stroke import *
 from pathlib import Path
 
 MILL=Path.home()/".local/share/claimfall-models/anvil"
-cast=enamel("casting","5d6165",.51,1)
+deep=enamel("petrol","6d7174",.5,1)
+cast=enamel("casting","6d7174",.51,1)
 earth=enamel("silt","5a4230",.86)
 track=enamel("track","574e44",.58,1)
 stripe=enamel("warning","c98f1e")

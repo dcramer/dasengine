@@ -34,7 +34,39 @@ def pigment(mat,key):
             d=y-v+(u-x)*(angle+rng.uniform(-.06,.06))+.001*(c-.5)
             cuts=np.maximum(cuts,(1-abs(d)*456-abs(u-x)*rng.uniform(6,39)+.36*sand).clip(0,1))
         return cuts
-    if key.startswith(("flank","truck")):
+    if key.startswith("swing-"):
+        # The upper bearing weeps oil across the pin and the lower
+        # shoulder of the arm traps thrown shale.
+        rh=(v-.5)*.72
+        edge=np.minimum(abs(rh-.152),abs(rh+.151))
+        rub=np.exp(-edge*112)*(.22+c)*(.24+a)
+        soil=((-.03-rh)*4+.75*b+.53*c+.16*sand-.66).clip(0,1)
+        leak=np.exp(-abs(u-.234+.008*(c-.5))*10)*np.exp(-abs(rh-.122)*4)
+        leak*=np.maximum(0,1.18*runs+.63*b+.31*c-.37)
+        metal[:]=((rub-.34)*3).clip(0,1)
+        layer([.49,.49,.47],rub*.78)
+        layer([.155,.093,.048],soil*.94)
+        layer([.022,.017,.012],leak)
+        rough[:]=(.47+.34*soil-.25*leak-.19*rub+.129*(b-.5)).clip(.17,.84)
+        h+=soil*(.71*sand+.56*c)+.081*b
+        for k in range(17):
+            start=rng.uniform(.181,.54)
+            dx=u-start
+            line=rng.uniform(.306,.712)+dx*rng.uniform(-.37,.16)+.013*np.sin(dx*29+k)+.011*b+.005*c
+            score=(1-abs(v-line)*421-abs(dx)*rng.uniform(9,36)+.41*sand).clip(0,1)
+            score*=.25+.61*c
+            layer([.493,.468,.392],score)
+            h-=.58*score
+    elif key in ("casting","petrol","apron","forging","enamel","oil"):
+        # Zinc-rich matt shop coat on the weather faces. Polished edges,
+        # hardware, rams and the cuts through the film remain bare steel.
+        rub=((a*.84+b*.47+c*.28-1.064)*6).clip(0,1)
+        metal[:]=rub
+        layer([.311,.326,.332],rub*.44)
+        if key=="casting":
+            h+=.184*(c+.55*sand)
+        rough[:]=.46+.13*(a-.5)+.079*(sand-.5)-.108*rub
+    elif key.startswith(("flank","truck")):
         side=key.startswith("flank")
         x,y=abs(u-.5),abs(v-.5)
         edge=np.minimum(.448-x,.409-y)
@@ -112,8 +144,8 @@ def pigment(mat,key):
         soot=np.maximum(0,(.39-v)*2.86+.22*(b-.5)+.12*(c-.5))
         layer([.009,.008,.007],soot)
         rough+=.21*soot
-    elif key in ("casting","track","silt","pads","dipper","apron"):
-        grain=.2 if key=="casting" else .061
+    elif key in ("track","silt","pads","dipper"):
+        grain=.061
         h+=grain*(c+.57*sand)
         if key in ("silt","pads","track"):
             grit=((a+b*.66+c*.59+sand*.31-1.28)*1.86).clip(0,1)
@@ -166,6 +198,8 @@ def coat(parts):
         mesh=obj.data
         for i,mat in enumerate(mesh.materials):
             key=mat.name.split(".")[0]
+            if obj["skin"] in ("swing","crosshead") and key in ("casting","petrol","oil"):
+                key="swing-"+obj["bone"].split(".")[1]
             if key=="return":
                 key="truck-return"
             elif key.startswith(("livery","fleet")):
@@ -189,19 +223,23 @@ def coat(parts):
                     tree.links.new(tex.outputs[0],normal.inputs["Color"])
                     tree.links.new(normal.outputs[0],tree.nodes.get("Principled BSDF").inputs["Normal"])
                     stock[key]=art.keeps(mat)
-                elif key in ("lid","journal","grease","warning","flue","casting","track","silt","pads","dipper","apron"):
+                elif key.startswith("swing-") or key in ("petrol","oil","enamel","forging","lid","journal","grease","warning","flue","casting","track","silt","pads","dipper","apron"):
                     stock[key]=art.keeps(pigment(mat,key))
                 else:
                     stock[key]=art.keeps(tile(mat))
             mesh.materials[i]=stock[key]
-            if key.startswith(("flank","truck")) or key in ("lid","journal","flue","grease"):
+            if key.startswith(("flank","truck")) or key.startswith("swing-") or key in ("lid","journal","flue","grease"):
                 pick=read(mesh.polygons,"material_index",1,np.int32).ravel()==i
                 take=np.repeat(pick,read(mesh.polygons,"loop_total",1,np.int32).ravel())
                 ids=read(mesh.loops,"vertex_index",1,np.int32).ravel()[take]
                 p=read(mesh.vertices,"co",3)[ids]
                 uv=mesh.uv_layers.active.data
                 xy=read(uv,"uv",2)
-                if key=="lid":
+                if key.startswith("swing-"):
+                    offset=np.abs(p[:,2])-.944
+                    xy[take]=np.column_stack((.23+.798*offset+.72*(abs(p[:,0])-.803),
+                                               .5+(p[:,1]-.764)/.72))
+                elif key=="lid":
                     xy[take]=np.column_stack((.5+(abs(p[:,0])-1.038)/.473,.5+(p[:,2]-.634)/.452))
                 elif key=="journal":
                     xy[take]=np.column_stack((.5+(p[:,2]+1.65)/.672,.5+(p[:,1]-PIVOT[1])/.672))
