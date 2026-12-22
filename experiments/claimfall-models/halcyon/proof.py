@@ -203,6 +203,7 @@ def density():
         coords = prim["attributes"]
         pos = read(coords["POSITION"])
         uv = read(coords["TEXCOORD_0"])
+        assert np.max(np.abs(uv)) <= 4.0, f"Centre {key} repeats within DAS1 UV reach before shipping."
         index = read(prim["indices"]).reshape(-1, 3)
         # Join vertices split at a UV seam before finding connected pieces.
         _, group = np.unique(pos, axis=0, return_inverse=True)

@@ -10,7 +10,7 @@ model=duelist
 default_count=515000
 if [[ ${1:-} == bulwark ]]; then
     model=bulwark
-    default_count=770000
+    default_count=935000
     shift
 elif [[ ${1:-} == strider ]]; then
     model=strider

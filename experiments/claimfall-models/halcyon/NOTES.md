@@ -1,3 +1,66 @@
+# Bulwark
+
+## Review history
+
+The grey pass had the weight and spacing of the legs, but the round stone cap and the rounded feet made the shape soft. Squared the courses with a continuous superellipse, added a split pair of toes to each sole and spaced the rear stone layers. Reviewed the grey copy on all sides in Blender.
+
+Each numbered directory under `target/halcyon/bulwark/` holds a level-zero engine pass. The forward, side, rear and overhead views use blue. Also checked the bare enamel, 25 m, gun, face, lower leg, pivot, mantle and plinth at 0.5 m, and posed walk and fire frames. The flat studies use GLB vertices and tint flags. Compared against the private lineup and renderings, particularly 01, 02, 06 and 07.
+
+1. The gun shoulders roll over like drums, the heart is dark behind struts that pierce the sides and the fixing holes look like buttons. Pitch the mantlets upward at the tail, flatten their sides and break their fields at a sharper angle. Light the whole window and lift the bars. Sink the bolt seats between two different rings. Increase enamel sampling from 615 px/m and reframe the nearest foot in the front and rear photographs.
+2. The new overlap sticks up above the head at 4.038 m, the crest runs through two of the fixing rings, and the shin merges into the thigh from the front. Lower the vault and shorten the return on the enamel, move both pairs of sockets back and apart, and carry the light up from a wedge at the knee. Chase the shoe, add a latch and put cut vents on the plain spans of the barrels. Use a frontal view and a close three-quarter view of the knee to inspect the new assembly.
+3. The knee light breaks across a convex ridge, the blue enamel streaks like silk, and the discharge looks like a solid bead. Seat a continuous strip on the actual fin, replace the broadest enamel finish with a seamless brushed one that follows the folded plates, and split the shot into a white centre and six shorter blue streamers. The engine stores UV coordinates in ±4. Repeats to 6 in rounds two and three clipped the far part of those fields. Centre the repeats about the middle of the UV square and assert the actual exported range in proof.py.
+4. The fourth pass found one floating grille slat on the left, two coincident fins at each knee and fissures in the blue where the brush should just catch light. Extend the slats into the cowl, delete the duplicate fittings and reduce both width and contrast of the brushed lines. Also put a cut stone at the centre of the white optic and add a second depth of vanes and nested collars around the two gun lights.
+5. At rest the grille reads through the bars, the bright upper edge of each knee stays continuous, and the four sockets clear the crown. The standard eight-frame shot sheet misses the quick flash. See `blast.png` taken at 0.2 s. From the rear the white stone is very clean. The diagonal shadows on the lower abdomen can hide its engraving, and the cylinders of the guns overlap the mass of the chest in black. Kept the low, heavy body and the length of the slides.
+
+## Seven checks
+
+1. In `r5/lineup.png` the low span and bent legs separate it immediately from the strider and duelist. The two muzzles are much less distinct in the black projection than in `range.png`, the 25 m engine crop.
+2. In grey the shadows sit inside the joints, around the turntable and below the shell. The big armour planes dominate. By eye roughly seven tenths is calm. The barrel interiors and stone flutes are the busy areas.
+3. In `colours.png`, crops from four engine pictures at 60 m, all four teams read from the paired mantlets, apron and two forward greaves. Yellow is closest to old gold. At 18° azimuth and 48° elevation the projection of the five fields covers 19.4% of the visible model, down to 14.7% at the shallower diagnostic angle. Only the neutral enamel takes tint, including dust on its surface. The lower stone leaf, metal returns and dark seats keep their colour.
+4. `fist.png` cuts out the toe latch. There is the pointed drop again, with the milky inclusion, chased inner rim and two metals.
+5. Half a metre from the muzzle there is a second ring of vanes behind the first, a smaller pilot and rings inside the bore. The faceted pupil fits into the light at the prow. The overlooked places are the pin at the knee, the stepped foot and the recessed sockets on the empty landing. Some round edges on the small fittings still show facets. The same graver marks recur on the matching parts.
+6. `kin.png` compares the three at similar image heights for the finish, not to physical scale. The strider has darker steel, but the pitched fold and silver or gold return follow the same construction. I have no owner acceptance result for these models.
+7. The private pictures informed the relation of the high guns, luminous centre and low braced legs. The fluted plinth with four empty fixings, gridded heart, radial vanes, single deep bore on each side and paired toe latches are original. No private imagery is used by the scripts.
+
+## Numbers
+
+| Measurement | Bulwark |
+| --- | --- |
+| Master | `~/.local/share/claimfall-models/bulwark/bulwark.blend`, 239,346,147 bytes compressed, 21,024,060 triangles in 705 pieces |
+| At rest | 4.983 m across, 4.000 m high, 4.417 m fore to aft |
+| `target/halcyon/bulwark.pack` | 23,287,851 bytes, one shape, 934,652 / 373,860 / 156,158 triangles |
+| Rig | 20 bones including base, four chains of three, turret, two gun pivots and slides and a separate flash |
+| Skins | 12 shared 1024² finishes plus two emission layers |
+| Checks on the reduction | 0 loose of 705, 0% flat and empty |
+| Largest connected piece, px/m | Enamel 1,635, brass 1,413, dark gold 1,266, frame 1,191, stone 1,443, steel 1,369, crystal 2,591, eye finish 1,715 |
+| Importer average, px/m | Enamel 2,735, brass 1,916, dark gold 1,860, frame 2,293, stone 2,296, steel 1,622, crystal 4,008, eye finish 2,530 |
+
+The early art check estimates only 99 px/m for brass and 220 or so for enamel. That check uses aggregate area before assigning the repeated finish maps. The numbers above use actual exported UV area, with the range checked before reporting. The importer took 21.7 s. Single level-zero pictures took 0.7–1.4 s on the Radeon 8060S with the cached shot executable through sg render. No battle or browser load test.
+
+| Packed movement | Duration | Worst planted displacement | Contact |
+| --- | ---: | ---: | --- |
+| stand | 2 s | 0.166 mm | Both pairs down for all 121 samples |
+| walk | 2 s | 0.209 mm | Each down for 92 of 121, about 283 mm lift, 0.68 m/s |
+| shot | 1 s | 0.493 mm | All down for 61 samples, right gun recoils 397 mm |
+
+The check decodes the packed level-zero vertices, joint indices, delta-coded rotations and position tracks, evaluates the hierarchy at frames and half frames and measures each contact patch over contiguous grounded intervals. The deepest excursion below zero is 0.423 mm in the shot. This measures a flat plane with the encoded pace restored. It does not test path following on slopes.
+
+## Reproduce
+
+From this worktree on the shared Ryzen AI MAX+ 395, Blender 5.2.6, six threads. Use the cached binaries only when the sources match. With the default environment the scripts use this worktree's cargo das. Use a shell in the render group or one allowed to run sg render.
+
+```zsh
+h=experiments/claimfall-models/halcyon
+taskset -c 24-29 zsh $h/build.zsh bulwark sculpt 935000
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/contact.py
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/proof.py -- bulwark r5
+SIZE=768 taskset -c 24-29 python3 $h/views.py bulwark r5 front side back overhead 25m gun face foot joint plinth plate stride blast neutral helm hinge mantle stand walk shot blue red teal yellow distance
+SIZE=408 taskset -c 24-29 python3 $h/views.py bulwark r5 cycle
+taskset -c 24-29 zsh $h/sheets.zsh
+```
+
+Omit `sculpt` to resample the existing compressed master. The master stores the skeleton as joint names, parents and pivots on the scene. The reduction builds the armature and the three 30 Hz actions. The scripts use `most=` and `pixels=100000` on import. A raw `take=walk` gives the rotating walk sheet. The 16 fixed-angle `pace-*` photographs use the same take and times 0 to 1.875 s in eighths. The camera follows the machine. For world contact, restore the packed forward speed before judging slip.
+
 # Halcyon armour revision
 
 Current duelist and strider pictures live under `target/halcyon/<model>/fields3/`. The blue frames under `before/` and `fields1/` through `fields3/` all use 0.16, 0.4, 0.85, level zero and floor zero. The matched pairs in `compare/` have the earlier pack on the left. See also `target/halcyon/fields.png`. The previous delivery records below document the earlier packs.

@@ -167,10 +167,32 @@ def weapon(s):
     if s > 0:
         flash = bone("flash", slide, (1379, 3108, -2104))
         if not grey:
+            for i in range(6):
+                a = i * pi / 3
+                ray = X * cos(a) + Y * sin(a)
+                line(
+                    "streamer",
+                    flash,
+                    "beacon",
+                    [
+                        (*(V([1379, 3108, z]) + ray * r), w)
+                        for z, r, w in [
+                            (-1152, 57, 2),
+                            (-1298, 146, 18),
+                            (-1516, 180, 32),
+                            (-1783, 134, 14),
+                            (-1924, 113, 1),
+                        ]
+                    ],
+                    18,
+                    ray,
+                    axis=F,
+                    res=(14, 20),
+                )
             sweep(
                 "flare",
                 flash,
-                "beacon",
+                "eye",
                 [
                     (1379, 3108, z, w, w)
                     for z, w in [(-1201, 3), (-1493, 65), (-1673, 147), (-1860, 57), (-2112, 3)]

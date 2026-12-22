@@ -165,6 +165,36 @@ def paint(key, continuous=False):
         mix(loose * 0.42, [0.65, 0.553, 0.44])
         h += weave * 0.21 + gold * 0.6 + grain * 0.095
         rough = 0.82 - 0.24 * gold
+    elif key == "side" and continuous == "damask":
+        # The large blue leaves span several metres. A seamless brushed ground
+        # follows their S-folds. Keep all broad lines in the actual metalwork.
+        strand = 2 * pi * (3 * u + 0.15 * sin(2 * pi * v) + 0.052 * wash)
+        thread = 2 * pi * (2 * v + u + 0.48 * sin(strand) + 0.017 * speck)
+        vein = ramp(cos(thread), 0.987, 0.999) * ramp(wash + 0.25 * speck, -0.29, 0.42)
+        pair = ramp(cos(thread - 0.41), 0.992, 0.999) * ramp(wash, -0.19, 0.26)
+        score = sin(2 * pi * (153 * u + 13 * v + 0.45 * wash))
+        scratches = ramp(score, 0.93, 1) * ramp(speck + wash, 0.21, 0.46)
+        dust = ramp(wash + 0.24 * speck, 0.24, 0.6)
+        sand = sin(2 * pi * (214 * u - 4 * v + 0.12 * speck + 0.28 * wash))
+        color *= (
+            0.89
+            + 0.133 * wash
+            + 0.043 * speck
+            + 0.027 * grain
+            + 0.016 * sand
+            - 0.109 * vein
+            + 0.144 * pair
+            + 0.122 * scratches
+            - 0.116 * dust
+        )[..., None]
+        rough = np.clip(
+            0.431 + 0.076 * wash + 0.022 * grain + 0.102 * dust + 0.09 * vein - 0.124 * pair - 0.145 * scratches,
+            0.35,
+            0.5,
+        )
+        h += 0.092 * speck + 0.049 * sand - 0.76 * scratches - 0.48 * vein + 0.45 * pair
+        ao = 1 - 0.142 * vein - 0.095 * dust
+        steel = 0.16
     elif key in ("seal", "suit"):
         pleat = (0.5 + 0.5 * cos((v + 0.034 * cos(u * 22)) * pi * 49)) ** 3
         cord = sin(2 * pi * (u * 88 + v * 47)) * sin(2 * pi * (u * 88 - v * 47))

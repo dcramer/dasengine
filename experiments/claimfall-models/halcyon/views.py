@@ -79,6 +79,7 @@ if heavy:
     view("joint", 4, 6, 0.5, (1.26, 1.78, -1.59), 1.28, 18)
     view("plinth", 137, 34, 0.5, (0.425, 3.675, 1.163), 1.27, 42)
     view("plate", 37, 35, 0.5, (1.945, 3.601, -0.29), 1.24, 38)
+    view("mantle", 68, 33, 2.93, (1.71, 3.396, 0.28), 1.32)
     view("helm", 2, 11, 7.21, (0, 1.77, 0), 1.25)
     view("hinge", 67, 24, 1.9, (1.58, 1.74, -1.36), 1.22)
     view("stride", 66, 8, 7.4, (0, 1.77, 0), 1.3, take=("walk", 1.75))
@@ -133,6 +134,9 @@ for team, rgb in [
     ("teal", ".04,.83,.76"),
     ("yellow", "1,.85,.03"),
 ]:
+    if heavy and "distance" in sys.argv[2:]:
+        sys.argv.append(team + "-60m")
+        view(team + "-60m", 18, 48, 60, (0, 2, 0), 1.0, 47, rgb)
     if team in sys.argv[2:]:
         if heavy:
             view(team, 24, 33, 8.21, (0, 1.61, 0), 1.22, 39, rgb)
@@ -143,6 +147,13 @@ for team, rgb in [
         view(team, 28, 21, 3.18, (-0.07, 1.07, -0.11), 1.13, 35, rgb)
 if "palm" in sys.argv[2:]:
     view("palm", -42, -14, 0.5, (0.62, 1.035, -0.348), 1.26, 21)
+
+if heavy and "cycle" in sys.argv[2:]:
+    # Fixed camera in the walker's frame. Ground travel is measured by contact.py.
+    for i in range(16):
+        name = f"pace-{i:02}"
+        sys.argv.append(name)
+        view(name, 62, 9, 7.68, (0, 1.66, 0), 1.35, take=("walk", i / 8))
 
 for label in ["stand", "walk", "shot"] if heavy else ["straighten"] if walker else []:
     if label in sys.argv[2:]:

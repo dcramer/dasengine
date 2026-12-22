@@ -111,7 +111,13 @@ def sample(src, n, m):
         and src["bone"].split(".")[0] in ("gun", "slide", "turret", "hull", "shin")
         and "bulwark" in bpy.data.filepath
     ):
-        uv *= (3, 3) if key != "side" else (1, 6)
+        # DAS1 encodes both UV axes in [-4,4]. Account for the glTF V flip.
+        if key == "side":
+            uv = uv * (7, 3) - (3, 1)
+        elif key in ("flute", "brass", "stone"):
+            uv = uv * (5, 4) - (2, 2)
+        else:
+            uv *= (3, 3)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -172,7 +178,9 @@ def convert(budget):
     check.loose(name, low, [], budget, 0)
     finishes = {}
     for key in sorted(mats):
-        mat = finish(key, continuous=name in ("strider", "bulwark") and key == "side")
+        mat = finish(
+            key, continuous=("damask" if name == "bulwark" else name == "strider") if key == "side" else False
+        )
         if name in ("strider", "bulwark") and key in ("pewter", "steel", "frame", "temper", "silver"):
             art.up_close(mat, "worn")
         if name == "bulwark" and key in ("brass", "flute"):

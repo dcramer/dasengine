@@ -129,17 +129,17 @@ def shrine(b, t):
             )
         for i in range(5):
             y = 2410 + 156 * i
-            z = -1232 + max(0, i - 1) ** 1.53 * 38
+            z = -1261 + max(0, i - 1) ** 1.53 * 28
             line(
                 "slat",
                 t,
                 "steel",
                 [
-                    (72, y, z, 19),
-                    (228, y + 22, z + 27, 35),
-                    (347, y + 52, z + 62, 31),
-                    (508, y + 151, z + 184, 29),
-                    (563, y + 204, z + 307, 4),
+                    (12, y, z + 110, 23),
+                    (228, y + 22, z + 27, 41),
+                    (347, y + 52, z + 32, 39),
+                    (508, y + 151, z + 167, 26),
+                    (603, y + 219, z + 514, 24),
                 ],
                 15,
                 Y,
@@ -198,6 +198,8 @@ def shrine(b, t):
     jewel("eye surround", t, (0, 2895, -1211), (0, 0.94, 0.31), (0, 0.31, -0.94), 130, 246, "steel")
     lens("watch", t, "eye", (0, 2884, -1282), (65, 119, 38), (0, 1, 0.31), F, (34, 20))
 
+    cut_stone(t, V([0, 2886, -1318]), Y, unit(V([0, 0.3, -1])), 32, 68)
+
 
 def cannon(b, slide, pivot, shell, barrel):
     y = 3108
@@ -245,9 +247,31 @@ def cannon(b, slide, pivot, shell, barrel):
         circlet("crown", slide, key, bore + F * z, F, r, w, Y)
     lens("bore", slide, "onyx", bore - F * 96, (297, 24, 297), F, Y, (48, 16))
     lens("chamber", slide, "beacon", bore - F * 73, (148, 36, 148), F, Y, (44, 22))
+    circlet("crown", slide, "steel", bore - F * 39, F, 120, 10, Y)
+    circlet("crown", slide, "frame", bore - F * 27, F, 88, 6, Y)
     lens("pilot", slide, "eye", bore - F * 34, (78, 28, 78), F, Y, (32, 16))
     for i in range(8):
         a = 2 * pi * i / 8
+        spindle = X * cos(a + pi / 8) + Y * sin(a + pi / 8)
+        tangent = np.cross(F, spindle)
+        line(
+            "vane",
+            slide,
+            "flute",
+            [
+                (*(bore + F * z + spindle * r + tangent * x), w, h)
+                for z, r, x, w, h in [
+                    (-68, 146, 26, 2, 3),
+                    (-66, 176, 7, 14, 9),
+                    (-68, 224, -10, 23, 14),
+                    (-65, 263, -29, 4, 6),
+                ]
+            ],
+            16,
+            F,
+            axis=spindle,
+            res=(16, 16),
+        )
         face = X * cos(a) + Y * sin(a)
         line(
             "lands",
@@ -511,7 +535,7 @@ def strut(b, c, e, hip, knee, ankle, ray, axle, shank, foot, f):
     )
     jewel("crest", c, knee - ray * 166 + Y * 311, Y, -ray, 102, 279)
     # An exposed sliver of the bearing's energy cell at the knee.
-    sweep(
+    fin = sweep(
         "fin",
         c,
         "steel",
@@ -530,23 +554,21 @@ def strut(b, c, e, hip, knee, ankle, ray, axle, shank, foot, f):
         lip=15,
         res=(36, 26),
     )
-    sweep(
-        "cell",
-        c,
+    chase(
+        fin,
         "beacon",
-        [
-            (*(knee + ray * x + Y * y), w, h)
-            for x, y, w, h in [
-                (317, 143, 5, 6),
-                (311, 231, 65, 32),
-                (250, 373, 52, 24),
-                (150, 502, 31, 19),
-                (49, 591, 2, 4),
-            ]
-        ],
-        ray,
-        axis=Y,
-        res=(28, 21),
+        [(0.197, 0, 3), (0.336, 0, 54), (0.518, 0, 39), (0.731, 0, 21), (0.87, 0, 1)],
+        offset=3,
+        res=(28, 31),
+        name="cell",
     )
+    for sign in (-1, 1):
+        chase(
+            fin,
+            "frame",
+            [(0.17, 0, 2), (0.394, 0.64 * sign, 9), (0.57, 0.67 * sign, 7), (0.868, 0.1 * sign, 1)],
+            offset=3,
+            res=(12, 26),
+        )
     if f > 0:
         jewel("greave", c, trace(shank, 0.54, 0), knee - ankle, ray, 165, 421, "stone")
