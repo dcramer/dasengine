@@ -47,6 +47,10 @@ def box(part, key, p, d, b="base", *args, **kwargs):
         return
     if part == "paving":
         p, d = (0, 863, 1110), (13300, 194, 12520)
+    # Give each leaf a distinct meeting edge at every reduction level.
+    # Coincident corners on the centreline weld in the simplified mesh.
+    if part == "leaf":
+        d = (d[0] + 24, d[1], d[2])
     first = len(points)
     for x in (-1, 1):
         for y in (-1, 1):
