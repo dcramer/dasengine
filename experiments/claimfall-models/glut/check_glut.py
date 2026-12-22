@@ -64,6 +64,7 @@ def clearance(blades):
 def inspect(creature):
     regions, sides = [], []
     sails = []
+    mouth = {}
     footprints = {}
     blades = {}
     width = (
@@ -117,6 +118,14 @@ def inspect(creature):
                     footprints.setdefault(name, []).append(p[sole & (j[np.arange(len(j)), w.argmax(1)] == i)])
         if creature == "skimmer" and mat["name"].startswith(("sail", "web")):
             sails.append((p, j, w, face))
+        if creature == "skimmer" and mat["name"] in ("talons", "feathers"):
+            key = "head" if mat["name"] == "talons" else "jaw"
+            joint = [data["nodes"][b]["name"] for b in bones].index(key)
+            use = ((j == joint) & (w == 1)).any(axis=1)
+            chosen = face[use[face].all(axis=1)]
+            assert len(chosen)
+            ids, local = np.unique(chosen, return_inverse=True)
+            mouth[key] = (p[ids] * [-1, 1, -1], local.reshape(-1, 3))
         regions.append(p[face])
         sides.append(np.full(len(face), field))
     if creature == "old-hunger":
@@ -132,7 +141,7 @@ def inspect(creature):
     if creature == "skimmer":
         import flex
 
-        flex.inspect(sails, [data["nodes"][b]["name"] for b in bones])
+        flex.inspect(sails, [data["nodes"][b]["name"] for b in bones], mouth)
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
     print("Unweighted parents:", parents)
     if creature == "needler":

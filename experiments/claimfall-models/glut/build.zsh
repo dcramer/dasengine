@@ -27,7 +27,11 @@ else
     recreate=false
 fi
 default=475000
-if [[ $model == old-hunger ]]; then default=995000; fi
+case $model in
+    old-hunger) default=995000;;
+    needler) default=556000;;
+    skimmer) default=648000;;
+esac
 count=${1:-$default}
 if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
     echo 'Give a triangle count from 40 to 1000000, e.g. build.zsh 475000' >&2

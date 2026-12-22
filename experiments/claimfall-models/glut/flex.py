@@ -4,7 +4,11 @@ import numpy as np
 from flight import clips, skeleton, pose
 
 
-def inspect(sails, names):
+def inspect(sails, names, mouth):
+    from mathutils.bvhtree import BVHTree
+
+    fangs = BVHTree.FromPolygons(*mouth["head"], all_triangles=True)
+    feathers, vanes = mouth["jaw"]
     # Check coincident vertices across map cuts and UV seams, including
     # tiny triangles at bites. The two membrane faces share the perimeter.
     p, joints, weights, faces = [], [], [], []
@@ -13,7 +17,9 @@ def inspect(sails, names):
         p.append(points * [-1, 1, -1])
         joints.append(indices)
         weights.append(share)
-        faces.append(tri + start)
+        # GLB primitives can each have 16-bit indices. The combined
+        # vertex list can exceed 65535 even on a single pair of wings.
+        faces.append(tri.astype(np.int64) + start)
         start += len(points)
     p, joints, weights, faces = map(np.vstack, (p, joints, weights, faces))
     _, remap = np.unique(p, axis=0, return_inverse=True)
@@ -45,6 +51,10 @@ def inspect(sails, names):
         smallest = 1.0
         for i in range(frames + 1):
             moves = pose(name, i / frames, tree)
+            relative = np.array(moves["head"].inverted() @ moves["jaw"])
+            plume = feathers @ relative[:3, :3].T + relative[:3, 3]
+            fan = BVHTree.FromPolygons(plume, vanes, all_triangles=True)
+            assert not fangs.overlap(fan), f"Move the feathers clear of the fang in {name} at frame {i}"
             q = np.zeros_like(p)
             for key, use, w in parts:
                 m = np.array(moves[key])

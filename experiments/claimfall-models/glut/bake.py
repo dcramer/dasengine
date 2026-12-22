@@ -142,7 +142,7 @@ def sail_faces(shape, budget):
     # Decimating a closed 6 mm sheet can collapse the two layers into
     # each other. Sample the master at matching stations on both faces.
     m, n, s = shape
-    u = max(8, int(np.sqrt(budget * 1.7 / 4)) - 1)
+    u = max(8, int(np.sqrt(budget * 2.3 / 4)) - 1)
     v = max(8, int((budget / 4 + 1) / (u + 1)) - 1)
     grid = np.arange(m * n).reshape(m, n)
     a = grid[np.linspace(0, m - 1, u + 1).round().astype(int)][:, np.linspace(0, n - 1, v + 1).round().astype(int)]
@@ -177,7 +177,7 @@ def simplify(high, budget):
         m, n, _ = high["samples"]
         u = ((kept // n) % m).reshape(-1, 6).mean(1).repeat(2) / (m - 1) * 0.997
         v = (kept % n).reshape(-1, 6).mean(1).repeat(2) / (n - 1) * 0.995 + 0.005
-        keys = np.where((v >= 0.22) & (v <= 0.58) & (u >= 0.125) & (u <= 0.896), "web" + key[-2:], key)
+        keys = np.where((v >= 0.196) & (v <= 0.654) & (u >= 0.125) & (u <= 0.896), "web" + key[-2:], key)
     elif creature == "old-hunger":
         keys = hunger_uv.atlas(high, key, centres, kept)
     else:
@@ -332,8 +332,8 @@ def export(budget):
         if creature == "skimmer":
             key = part["skin"]
             if key.startswith("sail"):
-                weight *= 0.83
-            if key.startswith(("mask", "eyes", "teeth", "gum", "feathers", "launcher", "talons", "fingers")):
+                weight *= 1.07
+            if key.startswith(("mask", "eyes", "teeth", "gum", "feathers", "launcher", "talons", "fingers", "dart")):
                 weight *= 1.64
         costs.append(size ** (0.72 if creature == "old-hunger" else 0.84) * weight)
     # Even a very low importer ceiling still needs closed bake receivers.

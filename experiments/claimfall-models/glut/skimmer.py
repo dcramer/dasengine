@@ -120,7 +120,7 @@ def body():
                 shape="cross",
             )
         )
-    flesh("thorax", lumps, "body", "breast", 1.75)
+    flesh("thorax", lumps, "body", "breast", 1.48)
     for i in range(5):
         z = -635 + i * 284
         h = [2359, 2478, 2550, 2576, 2481][i]
@@ -190,6 +190,28 @@ def body():
                 "shell",
                 "fin",
             )
+    for s, k in sides:
+        # Small plates ride over the flight muscles between the root and keel.
+        for i in range(5):
+            for j in range(2):
+                z = -225 + 119 * i + 51 * j
+                x = 363 - j * 53 + (54 if i in (1, 2, 3) else 0)
+                y = 2077 - j * 92
+                horn(
+                    "axillary scute",
+                    [
+                        (x - 87, y - 63, z - 76, 32, 32),
+                        (x, y - 37, z - 46, 69, 48),
+                        (x + 41, y + 4, z + 5, 71, 39),
+                        (x + 53, y + 35, z + 76, 42, 26),
+                        (x + 82, y + 57, z + 122 + i * 9, 1, 1),
+                    ],
+                    s,
+                    "chest",
+                    "keel" + k,
+                    "shell",
+                    "fin",
+                )
     horn(
         "flag",
         [(0, 2481, 14, 98, 78), (0, 2672, 113, 127, 118), (0, 2841, 242, 56, 84), (0, 2986, 182, 1, 2)],
@@ -222,12 +244,13 @@ def span(u, v, s):
     p = (1 - v[:, None]) * lead + v[:, None] * back
     p[:, 1] += (sin(v * pi) * (137 + 66 * scallop - 68 * u) - 0.13 * v * scallop * 143) * ramp(u, 1, 0.82)
     p[:, 0] += (125 * sin(v * pi * 0.85) + 54 * v) * sin(u * pi) + 92 * v * sin(u * 4) * ramp(u, 1, 0.82)
+    p[:, 1] -= v * (150 + 94 * sin(pi * u)) * ramp(u, 1, 0.84)
     p[:, 0] *= s
     return p
 
 
 def wing(s, k):
-    m, n = int(1003 * grade), int(573 * grade)
+    m, n = int(1537 * grade), int(791 * grade)
     u = np.repeat(np.linspace(0, 0.997, m), n)
     v = np.tile(np.linspace(0.005, 1, n), m)
     # Shape the colour change along the mesh, with a gathered hem.
@@ -251,6 +274,16 @@ def wing(s, k):
     )
     margin = ramp(v, 0.69, 1) * ramp(u, 0.994, 0.92)
     p[:, 2] -= margin * (bites + 26 * grain + 11 * dust)
+    split = sum(
+        bell((u - c) / width) * d
+        for c, width, d in [
+            (0.599 + 0.02 * s, 0.0047, 144),
+            (0.58 + 0.02 * s, 0.006, 64),
+            (0.244 + 0.024 * s, 0.008, 125),
+        ]
+    )
+    p[:, 2] -= split * ramp(v, 0.78, 1)
+    p[:, 1] += 0.25 * split * margin
     flow = u + 0.053 * sin(4 * v + u * 4) + 0.011 * (stain - 0.5) + 0.003 * grain
     rib = bell(13 * sin(pi * 6 * u))
     pleat = sin(161 * u + 19 * v + 0.13 * grain) * ramp(abs(sin(pi * 6 * u)), 0.55, 0.06)
@@ -262,18 +295,24 @@ def wing(s, k):
             sign = (-1) ** (i + j)
             d = v - start
             run = ramp(d, 0, 0.044) * ramp(d, 0.38, 0.18)
-            branch = x + sign * (0.247 * d + 0.002 * sin(23 * d))
+            branch = x + sign * ((0.197 + 0.06 * sin(2 * j + i)) * d + 0.006 * sin(19 * d) + 0.003 * grain)
             veins += run * bell(branch / (0.0027 - 0.002 * d).clip(0.00083))
             veins += 0.77 * run * ramp(d, 0.081, 0.125) * bell((branch - sign * 0.19 * (d - 0.099)) / 0.0015)
+            veinlet = branch + sign * (0.315 * (d - 0.068) + 0.005 * sin(26 * d))
+            veins += 0.69 * run * ramp(d, 0.064, 0.089) * bell(veinlet / 0.00112)
     edge = bell((v - 0.98) / 0.027)
+    light = (0.5 - 0.5 * cos(12 * pi * u)) * ramp(v, 0.08, 0.47)
+    stress = sin(145 * u - 32 * v + 1.8 * stain + 0.31 * grain) * ramp(v, 0.48, 0.91)
+    p[:, 1] += 4.3 * stress
     p[:, 1] += rib * 17 + pleat * 4.8 + veins * 4.6 + edge * 7 + 5 * grain + 1.55 * dust + 21 * margin * sin(119 * u)
     band = field
-    inside = ramp(band, 0.193, 0.29) * ramp(band, 0.611, 0.51) * ramp(u, 0.080, 0.21) * ramp(u, 0.95, 0.83)
-    join = np.minimum(np.minimum(abs(band - 0.22), abs(band - 0.58)), np.minimum(abs(u - 0.125), abs(u - 0.896)))
+    inside = ramp(band, 0.158, 0.265) * ramp(band, 0.712, 0.581) * ramp(u, 0.080, 0.21) * ramp(u, 0.95, 0.83)
+    join = np.minimum(np.minimum(abs(band - 0.196), abs(band - 0.654)), np.minimum(abs(u - 0.125), abs(u - 0.896)))
     hem = bell(join / 0.042)
     p[:, 1] += 9 * hem + 4 * hem * sin(join * 203 + grain)
-    inlay = (band >= 0.22) & (band <= 0.58) & (u >= 0.125) & (u <= 0.896)
+    inlay = (band >= 0.196) & (band <= 0.654) & (u >= 0.125) & (u <= 0.896)
     tonal = 0.53 + 0.21 * stain + 0.19 * grain + 0.08 * dust + 0.16 * pleat
+    tonal *= 0.82 + 0.42 * light + 0.064 * stress + 0.15 * ramp(v, 0.53, 0.9)
     shade = (1 - 0.79 * veins.clip(0, 1) - 0.17 * rib - 0.51 * edge) * tonal * (1 - 0.77 * hem)
     red = mix((0.073, 0.011, 0.012), (0.367, 0.089, 0.052), 0.37 + 0.44 * stain + 0.19 * grain) * shade[:, None]
     grey = colour("membrane") * shade[:, None] * (0.58 + 0.53 * inside[:, None])
@@ -296,7 +335,9 @@ def wing(s, k):
     part["skin"], part["bone"] = "sail" + k, "wingline" + k
     part["samples"] = [m, n, s]
     paint(
-        part, np.vstack((pigment, pigment * 0.84)), np.tile(0.123 + 0.104 * grain + 0.125 * edge + 0.073 * veins, 2)
+        part,
+        np.vstack((pigment, pigment * (0.77 + 0.77 * light[:, None]))),
+        np.tile(0.104 + 0.139 * grain + 0.125 * edge + 0.073 * veins, 2),
     )
     for i in range(1, 6):
         u0 = i / 6
@@ -330,6 +371,21 @@ def wing(s, k):
         r = spline(rows, np.linspace(0, 1, 17))[:, 3:]
         rows = [(*pt, *w) for pt, w in zip(spline(elbows, np.linspace(j / 3, (j + 1) / 3, 17)), r)]
         horn("spar", rows, s, "wingline" + k, "arm" + k, "shell", "cross")
+    horn(
+        "wing spur",
+        [
+            (2774, 2796, 473, 31, 46),
+            (2920, 2889, 714, 55, 54),
+            (3015, 2963, 924, 35, 44),
+            (3084, 3061, 1102, 18, 27),
+            (3058, 3134, 1136, 1, 1),
+        ],
+        s,
+        "wingline" + k,
+        "fingers" + k,
+        "thorn",
+        "blade",
+    )
     horn(
         "thumb",
         [
@@ -368,7 +424,7 @@ def brane(u, v):
 
 
 def launcher():
-    flesh("whip", [sweep("sinew", tail)], "spine", "lash", 1.56)
+    flesh("whip", [sweep("sinew", tail)], "spine", "lash", 1.44)
     for j in range(1, 11):
         c = np.array(tail[j][:3])
         t = np.array(tail[j + 1][:3]) - np.array(tail[j - 1][:3])
@@ -399,6 +455,19 @@ def launcher():
                 x, y, z = c + t * u + out * r * h
                 rows.append((x + s * r * lateral, y, z, w * r * 0.72, w * r))
             horn("spiracle", rows, 1, "spine", "flank" + k, "thorn")
+            if 3 <= j <= 9:
+                # Smaller overlapping hooks break up the bare inside of the curl.
+                rows = []
+                for along, height, across, w in [
+                    (-92, -0.58, 0.17, 0.12),
+                    (-29, -0.84, 0.45, 0.26),
+                    (39, -0.87, 0.59, 0.22),
+                    (127, -0.73, 0.86, 0.13),
+                    (161, -0.39, 1.16, 0.01),
+                ]:
+                    x, y, z = c + t * along + out * r * height
+                    rows.append((x + s * r * across, y, z, w * r, w * r * 0.65))
+                horn("belly spur", rows, 1, "spine", "flank" + k, "shell", "fin")
     for s, k in sides:
         horn(
             "launch valve",
@@ -479,24 +548,33 @@ def launcher():
     )
     for i in range(4):
         a = i * pi / 2
-        horn(
+        blade = horn(
             "barb",
             [
                 (x + sin(a) * r, y + cos(a) * r, z, w, w * 1.25)
                 for x, y, z, r, w in [
                     (-51, 537, -577, 74, 42),
                     (-51, 611, -721, 89, 38),
-                    (-51, 678, -811, 74, 32),
-                    (-51, 786, -1075, 17, 1),
+                    (-51, 678, -811, 72, 42),
+                    (-51, 746, -966, 37, 24),
+                    (-51, 786, -1075, 1, 1),
                 ]
             ],
             1,
             "dart",
-            "talons",
+            "dart",
             "horn",
             "blade",
-            step=0.98,
+            step=0.76,
         )
+        p = read(blade.data.vertices, "co", 3) * 1000
+        pigment = blade.data.attributes["pigment"].data
+        rgb = read(pigment, "vector", 3)
+        crack = noise(p, 7.2, i)
+        old = ramp(p[:, 2] + 32 * crack, -921, -639)
+        ridge = bell((p[:, 2] + 784 - 37 * crack + 31 * i) / 3.4)
+        rgb = mix(rgb, (0.063, 0.025, 0.012), 0.84 * old + 0.54 * ridge)
+        pigment.foreach_set("vector", rgb.astype("f").ravel())
 
 
 def face():
@@ -674,23 +752,37 @@ def face():
     # A few bent flight feathers caught between the teeth.
     for j in range(3):
         rows = [
-            (151, 1856, -1048, 4, 5),
-            (193, 1907, -1184, 13, 6),
-            (201 + j * 53, 1882 - j * 34, -1322, 28, 6),
-            (209 + j * 64, 1773 - j * 41, -1491 + j * 41, 11, 5),
-            (184 + j * 73, 1691 - j * 44, -1495 + j * 52, 1, 1),
+            (81, 1851, -1048, 4, 5),
+            (86 + j * 9, 1912, -1184, 10, 5),
+            (29 + j * 55, 1870 - j * 21, -1322, 32, 3),
+            (-7 + j * 78, 1781 - j * 34, -1466 + j * 26, 32, 3),
+            (-59 + j * 96, 1676 - j * 38, -1502 + j * 34, 1, 1),
         ]
-        part = horn("feather", rows, -1, "jaw", "feathers", "fang", "", step=0.77)
+        # The vane splits along the barbs. A pale shaft runs down
+        # the middle of each convex face and disappears inside the jaw.
+        m, n = int(501 * grade), int(119 * grade)
+        part = sweep("feather", rows, "fang", -1, "jaw", "feathers", "", (m, n))
+        t = np.repeat(np.linspace(0, 1, m), n)
+        a = np.tile(np.arange(n) * 2 * pi / n, m)
         p = read(part.data.vertices, "co", 3) * 1000
-        x, y, z = p.T
-        fleck = noise(p, 3.1, j)
-        quill = bell((x + 201 + j * 53 + 0.094 * (z + 1322)) / 3)
-        bars = ramp(sin(0.119 * z + 0.07 * x + fleck), -0.4, 0.38)
-        rgb = mix(
-            (0.029, 0.029, 0.036), (0.54, 0.488, 0.389), 0.24 * bars + 0.72 * quill + 0.39 * ramp(z, -1330, -1420)
-        )
-        rgb = mix(rgb, (0.163, 0.012, 0.009), ramp(z, -1321, -1184))
+        center = spline(rows, t)[:, :3]
+        center[:, 0] *= -1
+        u = sin(a)
+        fibre = noise(p, [2.4, 3.2, 2.6], j)
+        along = t - 0.062 * abs(u) + fibre * 0.0014
+        cut = sum(bell((along - c - 0.019 * j) / 0.0056) for c in (0.495, 0.606, 0.643, 0.723, 0.839))
+        p -= (p - center) * (ramp(abs(u), 0.22, 0.91) * 0.73 * cut)[:, None]
+        part.data.vertices.foreach_set("co", (p * 0.001).astype("f").ravel())
+        part.data.update()
+        bars = ramp(sin(along * 31 + 2 * j), -0.59, 0.14)
+        down = 0.73 + 0.16 * fibre + 0.11 * cos(along * 448)
+        quill = bell(u / 0.093)
+        rgb = mix((0.018, 0.012, 0.009), (0.78, 0.696, 0.523), down * (0.53 * bars + 0.69 * quill + 0.14))
+        rgb = mix(rgb, (0.064, 0.009, 0.006), ramp(t, 0.56, 0.25))
         part.data.attributes["pigment"].data.foreach_set("vector", rgb.astype("f").ravel())
+        part.data.attributes["film"].data.foreach_set(
+            "vector", np.column_stack([0.61 - 0.14 * quill, 0 * t, 0 * t]).astype("f").ravel()
+        )
 
 
 def save():

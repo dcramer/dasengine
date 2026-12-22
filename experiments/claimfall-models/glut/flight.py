@@ -54,7 +54,7 @@ def skeleton():
                 (
                     "wing" + str(i) + k,
                     "chest" if not i else "wing" + str(i - 1) + k,
-                    (s * x, y - [0, 119, 163, 192, 182, 123][i], z),
+                    (s * x, y - [0, 209, 261, 283, 265, 183][i], z),
                 )
             )
     joints.append(("dart", "base", (-51, 589, -717)))
@@ -121,7 +121,8 @@ def pose(action, f, tree):
     for s, k in sides:
         turns["fork" + k] = tilt(0, -s * 0.51 * pulse(0.46, 0.9))
         for i in range(len(elbows) - 1):
-            bend = [0.56, 0.23, 0.27, 0.22, 0.19, 0.16][i] * sin(beat - 0.58 * i) + [
+            phase = beat + 0.051 * s * cos(beat - 0.31 * i)
+            bend = [0.604, 0.21, 0.212, 0.192, 0.172, 0.137][i] * sin(phase - 0.58 * i) + [
                 0.0,
                 -0.03,
                 -0.07,
@@ -130,10 +131,10 @@ def pose(action, f, tree):
                 0.0,
             ][i]
             if i >= 2:
-                bend -= 0.155 * max(0, cos(beat - 0.48 * i))
+                bend -= 0.129 * max(0, cos(phase - 0.48 * i))
             turns["wing" + str(i) + k] = tilt(
-                0.041 * cos(beat - 0.48 * i),
-                s * (-0.064 if fast else 0.012) * min(i, 1),
+                0.03 * cos(phase - 0.48 * i),
+                s * (-0.029 if fast else 0.012) * min(i, 1),
                 s * bend * (0.61 if fast else 1.0),
             )
     turns["clearance"] = tilt(0)
