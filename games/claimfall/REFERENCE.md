@@ -18,8 +18,8 @@ What we look at while we design, and how far we keep from it. **This page is for
 
 **Rules that follow:**
 
-1. No script, brief or prompt for a model, a sound or a line names the other game or its units. Say what the thing does and looks like.
-2. No picture of it is traced, and nothing is taken out of its files.
+1. No script, sound or line in the game names the other game or its units.
+2. Whoever makes a model looks at pictures of the old unit first: [where they are, and what they are not for](LOOKS.md#the-pictures). None is traced, and nothing is taken out of the old game's files.
 3. Whoever judges a model asks two things. *Which old unit is it a wink at?* If nobody can say, it goes back. *Could somebody take it for theirs?* If yes, it goes back too.
 
 ## Where the numbers come from

@@ -37,7 +37,7 @@ A model that fails one line goes back, whoever made it. There is no "good for no
 | 7 | **In the game**, with its sound, in the light of the map | Claude | A picture from the real browser |
 | 8 | **Verdict** in a list like Lowlight's [VISUALS](../lowlight/VISUALS.md) | You | Good, or what is left |
 
-Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It never gets the names of the reference: see [why](REFERENCE.md).
+Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It also gets [the pictures](LOOKS.md#the-pictures) of the old units, for style and stance.
 
 ## What each faction looks like
 
