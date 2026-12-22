@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import art, bpy, dot, mesh, noise, np, ramp, read, unit
 from layout import layout, density
+import needler_rig
 from _patina import triangles, blend, sky_tree, openness
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -25,6 +26,7 @@ reduce_mesh = lib.meshopt_simplify
 reduce_mesh.argtypes = [ptr, ptr, ct.c_size_t, ptr, ct.c_size_t, ct.c_size_t, ct.c_size_t, ct.c_float, ct.c_uint, ptr]
 reduce_mesh.restype = ct.c_size_t
 width = 1024
+creature = bpy.context.scene.get("creature", "nipper")
 
 
 def log(*args):
@@ -109,6 +111,23 @@ def tail(x, y, z):
 
 
 def atlas(key, p):
+    if creature == "needler":
+        if key == "body":
+            return needler_rig.atlas(p)
+        # Shared layouts on lower/exposed edges, independent wear on each
+        # visible face. The primary cutting edges and hood stay at full scale.
+        key = {
+            "pads": "underside",
+            "seam": "eyes",
+            "ribs.l": "ribs",
+            "ribs.r": "ribs",
+            "spine0": "spine1",
+            "tail2": "tail1",
+            "grip": "belly",
+            "shutter.r": "shutter.l",
+            "webventral": "websternum",
+        }.get(key, key)
+        return np.full(len(p), key)
     if key == "body":
         x, y, z = p.T
         return np.select(
@@ -145,7 +164,7 @@ def simplify(high, budget):
         low.data.shade_smooth()
         low.data.normals_split_custom_set_from_vertices(normals[ids].tolist())
         bone = high["bone"]
-        deform = {"flex": weights, "whip": tail, "floor": floor}
+        deform = {"flex": weights, "whip": tail, "floor": floor, "axial": needler_rig.weights}
         if bone in deform:
             art.hang(low, deform[bone])
         else:
@@ -249,7 +268,14 @@ def export(budget):
         part.data.update()
         part.hide_set(True)
         size = read(part.data.polygons, "area", 1).sum()
-        costs.append(size**0.84 * importance.get(part.data.materials[0].name, 1))
+        weight = importance.get(part.data.materials[0].name, 1)
+        if creature == "needler":
+            key = part["skin"]
+            if key.startswith(("tail", "spine", "pads", "ribs", "grip")):
+                weight *= 0.56 if key != "pads" else 0.24
+            if key.startswith(("hood", "rim", "blade", "socket", "webhood")):
+                weight *= 1.38
+        costs.append(size**0.84 * weight)
     # Even a very low importer ceiling still needs closed bake receivers.
     budget = max(budget, 80 * len(source))
     fixed = 80
@@ -259,17 +285,21 @@ def export(budget):
     import check
 
     art.OUT = str(output)
-    check.loose("nipper", low, [], budget, 0)
-    body = np.vstack([buffers(o)[0] for o in low if o["skin"] != "tail"])
-    print(
-        "Without tail",
-        np.ptp(body[:, 2]),
-        "m, ridge",
-        max(buffers(o)[0][:, 1].max() for o in low if o["skin"] == "ridge"),
-        "m, heights",
-        body[:, 1].min(),
-        body[:, 1].max(),
-    )
+    check.loose(creature, low, [], budget, 0)
+    if creature == "needler":
+        body = np.vstack([buffers(o)[0] for o in low])
+        print("Bounds", body.min(0), body.max(0), "m")
+    else:
+        body = np.vstack([buffers(o)[0] for o in low if o["skin"] != "tail"])
+        print(
+            "Without tail",
+            np.ptp(body[:, 2]),
+            "m, ridge",
+            max(buffers(o)[0][:, 1].max() for o in low if o["skin"] == "ridge"),
+            "m, heights",
+            body[:, 1].min(),
+            body[:, 1].max(),
+        )
     tree = sky_tree(low)
     occlusion = {o: openness(o.data, tree, 0.076) for o in low}
     log("Occlusion")
@@ -293,15 +323,15 @@ def export(budget):
     for part in source:
         bpy.data.objects.remove(part, do_unlink=True)
     model = art.join(low)
-    model.name = "nipper"
+    model.name = creature
     if model.data.validate(verbose=True):
         raise RuntimeError("The reduced geometry is invalid. Inspect the Blender validation report before exporting.")
     model.data.transform(art.ACROSS)
-    armature = art._rig("nipper", model)
+    armature = art._rig(creature, model)
     art._select([model, armature], model)
     log("Writing", art._count([model]), "triangles,", len(art.BONES), "bones")
     bpy.ops.export_scene.gltf(
-        filepath=str(output.resolve() / "nipper.glb"),
+        filepath=str(output.resolve() / f"{creature}.glb"),
         export_format="GLB",
         use_selection=True,
         export_apply=False,
@@ -313,4 +343,5 @@ def export(budget):
     log("Ready for import")
 
 
-export(int(sys.argv[-1]))
+if __name__ == "__main__":
+    export(int(sys.argv[-1]))

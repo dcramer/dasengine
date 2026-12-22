@@ -7,8 +7,13 @@ fi
 export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 CARGO_BUILD_JOBS=8 PYTHONDONTWRITEBYTECODE=1
 A=experiments/claimfall-models/glut
 T=target/glut
-M=$HOME/.local/share/claimfall-models/nipper/nipper.blend
-mkdir -p $T/nipper
+model=nipper
+if [[ ${1:-} == needler ]]; then
+    model=needler
+    shift
+fi
+M=$HOME/.local/share/claimfall-models/$model/$model.blend
+mkdir -p $T/$model
 if [[ ${1:-} == sculpt ]]; then
     recreate=true
     shift
@@ -21,9 +26,9 @@ if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
     exit 1
 fi
 if $recreate; then
-    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/nipper.py"
+    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/$model.py"
 elif [[ ! -s "$M" ]]; then
-    echo "No master at $M. Run zsh $A/build.zsh sculpt $count first." >&2
+    echo "No master at $M. Run zsh $A/build.zsh ${model:#nipper} sculpt $count first." >&2
     exit 1
 fi
 dirs=(${CARGO_HOME:-$HOME/.cargo}/registry/src/*/meshopt-0.7.0/vendor/src(N))
@@ -33,4 +38,4 @@ if (( ! $#dirs )); then
 fi
 g++ -std=c++17 -shared -fPIC -O3 -fopenmp "$A/project.cpp" "$dirs[1]/simplifier.cpp" -o "$T/project.so"
 blender -t 8 -b "$M" --python-exit-code 3 -P "$A/bake.py" -- "$count"
-cargo das import "$T/nipper.pack" most="$count" nipper="$T/nipper.glb"
+cargo das import "$T/$model.pack" most="$count" "$model=$T/$model.glb"

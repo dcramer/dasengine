@@ -5,18 +5,18 @@ from numpy import cos, sin, pi, sqrt
 from carve import mesh, paint, noise, ramp, mix, bell, spline
 
 
-def eye(sign):
+def eye(sign, at=(129, 427, -593), scale=1.0):
     # U runs forward under a raked upper lid. W faces forward and out.
     normal = np.array([0.78 * sign, 0.0, -0.626])
     ahead = np.array([0.626 * sign, 0, 0.78])
     vertical = np.array([0, 1, 0])
-    origin = np.array([129 * sign, 427, -593])
+    origin = np.array([at[0] * sign, *at[1:]])
     u = -0.953 * ahead - 0.303 * vertical
     v = 0.953 * vertical - 0.303 * ahead
     around = 152
 
     def surface(name, kind, x, y, z, closed=False):
-        p = origin + x[:, None] * u + y[:, None] * v + z[:, None] * normal
+        p = origin + scale * (x[:, None] * u + y[:, None] * v + z[:, None] * normal)
         i = np.arange(len(p) if closed else len(p) - around)
         j = i + 1 - (i % around == around - 1) * around
         quad = np.column_stack([i, i + around, j + around, j]) % len(p)

@@ -506,6 +506,24 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     u, v = sin(a), cos(a)
     w, h = np.repeat(data[:, 3:5].clip(0.12), n, axis=0).T
     origin = path
+    if shape == "valve":
+        # Each half of a hood keeps a straight biting edge and sweeps the
+        # outer margin back. The inner ridge rises above the stretched field.
+        up[:] = (0, 1, 0)
+        right[:] = (1, 0, 0)
+        outer = (1 + side * u) * 0.5
+        origin = np.repeat(path, n, axis=0)
+        origin[:, 2] += w * (0.83 * outer**2 - 0.17 * v)
+        origin[:, 1] += w * (0.42 * outer**2 + 0.095 * sin(4.7 * outer))
+        v = np.where(v > 0, v * (0.68 + 0.45 * bell((outer - 0.11) * 9)), v * 0.76)
+    if shape == "scute":
+        # Across the breast, each leading corner wraps back round a rib.
+        up[:] = (0, 0, -1)
+        right[:] = (1, 0, 0)
+        origin = np.repeat(path, n, axis=0)
+        origin[:, 2] += w * 0.49 * u * u
+        origin[:, 1] += w * 0.35 * abs(u) ** 1.7
+        v = np.where(v > 0, v * (0.84 + 0.16 * bell(u * 5)), v * 0.64)
     if shape == "mantle":
         # Broad, swept cheeks, a sharp median ridge, and a cupped underside.
         up[:] = (0, 1, 0)
