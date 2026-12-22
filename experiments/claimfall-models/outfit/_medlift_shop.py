@@ -7,12 +7,12 @@ from _foundry import bind,armature
 MASTER=Path.home()/".local/share/claimfall-models/medlift/medlift.blend"
 
 
-def save(name,parts,*unused):
+def save(name,parts,*unused,master=MASTER,rest=REST,animate=actions,proxy=False):
     scene=bpy.context.scene
     scene.render.threads_mode="FIXED"
     scene.render.threads=8
-    rig=armature(REST,"lift and landing")
-    actions(rig)
+    rig=armature(rest,name+" rig")
+    animate(rig)
     scene["shop"]=art._count(parts)
     print("ART controls",scene["shop"],flush=True)
     for obj in parts:
@@ -23,11 +23,11 @@ def save(name,parts,*unused):
                 obj.vertex_groups.new(name=tag).add(indices,1.,"REPLACE")
         else:
             obj.vertex_groups.new(name=obj["bone"]).add(range(len(obj.data.vertices)),1.,"REPLACE")
-    limit=int(os.getenv("TARGET","982000"))
-    if os.getenv("DRAFT"):
-        derive(limit,False)
+    limit=int(os.getenv("TARGET","945000"))
+    if proxy or os.getenv("DRAFT"):
+        derive(limit,False,master,proxy,name)
         return
-    MASTER.parent.mkdir(parents=True,exist_ok=True)
+    master.parent.mkdir(parents=True,exist_ok=True)
     for file in sorted(Path(__file__).parent.glob("*.py")):
         source=bpy.data.texts.new(file.name)
         source.write(file.read_text())
@@ -52,13 +52,13 @@ def save(name,parts,*unused):
     print("ART full",total,flush=True)
     scene["evaluated"]=total
     bpy.context.preferences.filepaths.save_version=0
-    bpy.ops.wm.save_as_mainfile(filepath=str(MASTER),compress=True,copy=True)
-    derive(limit)
+    bpy.ops.wm.save_as_mainfile(filepath=str(master),compress=True,copy=True)
+    derive(limit,master=master,name=name)
 
 
-def derive(limit,reload=True):
+def derive(limit,reload=True,master=MASTER,proxy=False,name="medlift"):
     if reload:
-        bpy.ops.wm.open_mainfile(filepath=str(MASTER),load_ui=False)
+        bpy.ops.wm.open_mainfile(filepath=str(master),load_ui=False)
     scene=bpy.context.scene
     rig=next(o for o in scene.objects if o.type=="ARMATURE")
     parts=[o for o in scene.objects if o.type=="MESH"]
@@ -66,7 +66,7 @@ def derive(limit,reload=True):
         obj.modifiers.clear()
         obj.parent=None
         obj.matrix_world=Matrix.Identity(4)
-    weights=[1.38 if o["skin"].startswith(("foil","rotor","cockpit","lens","ramp")) else 1 for o in parts]
+    weights=[1.38 if o["skin"].startswith(("foil","rotor","cockpit","lens","ramp","counter","works","turnstile","gate")) else 1 for o in parts]
     sizes=[art._count([o]) for o in parts]
     lo,hi=0,1
     for _ in range(26):
@@ -83,17 +83,18 @@ def derive(limit,reload=True):
             art._settle(obj)
             obj.data.validate()
     from _buspaint import coat
-    coat(parts)
+    if not proxy:
+        coat(parts)
     model=join(parts)
-    model.name="medlift"
+    model.name=name
     model.data.transform(art.ACROSS)
     model.data.validate()
     bind(model,rig)
     art._select([model,rig],model)
     Path(art.OUT).mkdir(parents=True,exist_ok=True)
-    bpy.ops.export_scene.gltf(filepath=str((Path(art.OUT)/"medlift.glb").resolve()),
+    bpy.ops.export_scene.gltf(filepath=str((Path(art.OUT)/(name+".glb")).resolve()),
           export_format='GLB',use_selection=True,export_apply=False,
           export_yup=True,export_image_format='AUTO',export_extras=True,
           export_animation_mode='NLA_TRACKS',export_force_sampling=True,
           export_frame_range=True,export_optimize_animation_size=True)
-    art.MADE.append(("medlift",art._count([model])))
+    art.MADE.append((name,art._count([model])))

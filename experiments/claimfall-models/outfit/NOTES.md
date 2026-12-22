@@ -305,3 +305,27 @@ Ryzen AI MAX+ 395, cores 8–15, Blender 5.2.6, GPU engine pictures. The compres
 About 32 minutes on the same machine for the bus, including pictures, films, fit and reduction tests. Final art check gave 0 loose of 3,454 pieces in 30 groups and 0% flat and empty. No seated-body contacts at any of the eight stations in the final master test. The ramp tip stopped 0.19 mm above the floor. The nine-position sweeps only found the hinge and strut seating contacts described above. The 650,000 test produced 683,254 triangles after cuts with all 22 joints and ten movements. I checked the reduced GLB data only. Pictures and films use the full pack.
 
 See `target/outfit/medlift/portrait.png`, `inside.png`, `inspection.png`, `motion.png` and the individual level-zero shots in that folder. `boarding.gif` shows the combined take. `swivel.gif`, `gear.gif` and `ramp-cycle.gif` reverse the outward frames for the return. `breathe.gif` shows hover and `ray.gif` shows healing. I checked sampled frames of all six. The landing and deployment GIFs hold their end positions briefly. `target/outfit/anvil/deploy.gif` uses 33 samples of deploy over four seconds from the revised steel pack. The Breaker films in `target/outfit/breaker/` are `sprint.gif`, `loop.gif` and `fire.gif`. The newer stills and `review.png` in the Anvil directory supersede the earlier steel sheets.
+
+## Medlift revision and Outfit edge audit
+
+Two passes on the same Ryzen AI MAX+ 395, GPU shots on cores 8–15. First, replaced cloud modulation with quiet off-white sprayed skins over bare edges and reduced alloy variation. The livery, lamp bodies and seals stay separate. The floor gets boot-shaped tread wear, the intake bearing has an oil map centred on the bolt circle and the rear exhaust collars are blackened. Added four belly lamps. In the first pictures the yellow sill got lost, the return paint was hard to see below the wings and the cab looked empty. Second, extended the colour, lowered the sill and added straps on the pilot chair. The dark underside still swallows some blue against the sky. Under-wing paint went from 4% to 10.8% of a bottom projection. Team area from above is 18.7%. See `medlift/below.png`, `belly.png`, `glass.png`, `aisle.png` and `family.png` under target/outfit.
+
+The two pairs of thin panes use a cutout with edge marks, wiper arcs and reflected bands. At 0.5 m the bands look too hard and can pick up tint. The glTF importer reports “the material windscreen can be seen through a little. It gets holes instead, where it is less than half there. For glass, set Item::clear in the game”. Body::clear affects the whole mesh. The pack needs per-material transmission with a clear reflection to show real glass and opaque cabin fittings together. The extra byte in the packed vertex also selects just one of holes, keeps and the close pattern. The exporter requests both keeps and the close overlay on fixed panels, but import gives keeps priority. On the livery the close pattern survives. The older overlay claims above describe authoring intent.
+
+987,628 control triangles, 15,408,320 evaluated, 977,797 GLB, 974,766 / 389,910 / 256,610 packed. 21,668,955 bytes. 0 loose of 3,475 pieces. No new hits on the eight seated suits or the gear sweep. The Medlift pictures and films have been replaced.
+
+### Check the packed motions
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+taskset -c 8-15 sh "$A/review.sh"
+taskset -c 8-15 "$T/review/out/release/yard" edges "$T"/{roughneck,breaker,anvil,medlift}.pack
+sg render -c "taskset -c 8-15 python3 $A/films.py fleet"
+```
+
+The standalone review program uses the repository's own asset reader, pose evaluation and renderer. Its manifest and build go in target. Every packed level, every triangle edge including shared edges, after import. A pair attached entirely to one bone has length ratio 1 by rigid motion for every time. All other pairs are measured at 120 Hz including end frames. This is a sampled check between keys. I inspected rear and overhead frames for all takes in the sheets `sweep.jpg` next to the paired films in each model's `checks/` folder. No pulled wedges.
+
+- Roughneck and rifle have rigid edges and no embedded takes.
+- Breaker stand, walk, run and shot each peak at 1.000000. Both Anvil forms including deploy, stow and recoil also give 1.000000.
+- Medlift hover 1.000002, cruise 1.000003, flight, land, open, close, lift, lower and board 1.000000. Heal peaks at 30.262644 on the light shaft between base and projector, intentionally extending from 0.19205 to 5.81205 m. Its solid parts remain at 1.000000. Full report in `target/outfit/edges.log`.

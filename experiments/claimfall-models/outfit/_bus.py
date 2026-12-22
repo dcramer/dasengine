@@ -3,9 +3,11 @@ from _airframe import *
 from _depot import sign
 from _quarry import crown,rim,channel,octagon,cap,handles,repeats,stripe
 
-roll=enamel("rolled","6d7174",.44,1)
+roll=enamel("porcelain","d5d2c6",.44)
+pane=enamel("laminate","718188",.05)
+carbon=enamel("soot","373737",.65)
 journal=enamel("journal","73797b",.46,1)
-cast=enamel("cast","73797b",.49,1)
+cast=enamel("undercoat","b9b9b2",.47)
 machine=enamel("machined","858788",.35,1)
 deck=enamel("walkway","434549",.55)
 graph=enamel("graphite","505457",.53)
@@ -72,11 +74,14 @@ def cab():
             pin((s*1.12,2.337,-6.126),(s*1.253,4.14,-4.693),.129,graph)
         hose([(0,2.487,-6.757),(0,3.429,-6.61),(0,3.761,-6.417)],.051,24,stuff=mid)
         case((0,2.824,-5.224),.817,.161,.638,cushion,.061,.052)
-        case((0,3.229,-4.977),.827,1.033,.171,band,.122,.052)
+        case((0,3.229,-4.977),.827,1.033,.171,graph,.122,.052)
         case((0,3.764,-5.024),.456,.316,.214,cushion,.085,.037)
         for s in SIDES:
             pin((s*.527,2.267,-5.238),(s*.527,2.92,-5.238),.066,mid)
             case((s*.527,2.934,-5.283),.174,.227,.694,dark)
+        for s in SIDES:
+            pin((s*.302,3.019,-5.079),(s*.141,3.676,-5.083),.036,ochre,16)
+        window()
         dashboard()
         chin()
         case((0,1.538,-6.938),1.978,.228,.124,stripe,.062,.026)
@@ -97,6 +102,8 @@ def foil(s):
               (5.961,2.08,.811,.255,-4.812,1.48),(6.204,1.368,.605,.195,-5.041,1.26)],team)
         wing([(5.974,2.171,.843,.279,-4.807,1.473),(6.21,1.867,.691,.214,-5.109,1.287),
               (6.31,1.617,.561,.189,-5.118,1.282)],graph)
+        wing([(4.205,2.845,.232,.089,-3.915,1.641),(4.824,2.846,.329,.099,-4.067,1.473),(5.218,2.552,.389,.12,-4.048,1.399),
+              (5.933,1.991,.308,.101,-4.797,1.177),(6.143,1.491,.29,.099,-5.06,1.081)],team)
         spar(s)
         hub((s*6.205,1.352,-5.949),F,.192,roll)
         tube(.116,.068,(s*6.205,1.352,-6.018),along="Z",sides=46,stuff=bright)
@@ -134,7 +141,7 @@ def engine(s,k):
             lathe(path+[path[0]],sides=96,round=.044,steps=4,stuff=roll)
             for z,r,thick,mat in [(-1.788,1.147,.252,cast),(-1.491,1.241,.145,graph),
                                   (-.65,1.162,.134,mid),(.69,1.243,.328,cast),
-                                  (1.307,1.081,.182,dark),(1.793,.925,.314,machine)]:
+                                  (1.307,1.081,.182,carbon),(1.793,.925,.314,machine)]:
                 tube(r,thick,(0,z,0),sides=84,hole=r-.164,round=.036,stuff=mat)
             tube(.763,.22,(0,-.813,0),sides=72,stuff=joint)
             tube(.802,.29,(0,1.242,0),sides=64,stuff=joint)
@@ -281,7 +288,7 @@ def gearbox():
               .066,(0,-1.528,0),along="Y",round=.012,stuff=roll)
         bolt((0,-1.955,1.055),D,.027)
         plate([(-.201,.835),(.2,.835),(.173,1.012),(-.177,1.012)],
-              .376,(0,1.691,0),along="Y",round=.035,steps=3,stuff=mid)
+              .376,(0,1.691,0),along="Y",round=.035,steps=3,stuff=carbon)
         bolt((0,1.733,1.012),B,.029)
     repeats(12,"Y",stator)
     tube(.697,.422,(0,1.539,0),hole=.586,sides=80,stuff=graph,round=.02)
@@ -312,7 +319,7 @@ def nacelle(s):
 
 
 def dashboard():
-    with move(T((0,2.873,-6.229)) @ turn(16,"X")):
+    with move(T((0,2.724,-6.15)) @ turn(-16,"X") @ turn(180,"Y")):
         case((0,0,0),1.634,.376,.374,graph,.097,.051)
         case((0,.099,-.181),1.458,.34,.075,mid,.068,.018)
         for x in (-.46,0,.46):
@@ -389,6 +396,9 @@ def undertray():
     for s in SIDES:
         crown((s*1.459,.818,0),[(-4.713,.298,.22,.085),(-3.858,.683,.464,.12),
               (2.715,.601,.385,.12),(3.918,.221,.147,.054)],roll,r=.043)
+        for z in (-2.696,1.967):
+            tube(.161,.129,(s*1.476,.589,z),sides=40,round=.021,stuff=graph)
+            tube(.112,.055,(s*1.476,.518,z),sides=40,round=.019,stuff=bright)
         for i in range(5):
             z=1.591*i-3.461
             case((s*1.474,.611,z),.728,.171,.147,mid)
@@ -505,6 +515,7 @@ def threshold():
     case((0,-.189,1.35),2.473,.079,2.124,graph,.024,.016)
     case((0,-.23,1.324),2.391,.088,2.133,roll,.033,.021)
     for s in SIDES:
+        case((s*1.509,-.176,1.353),.231,.084,2.291,ochre)
         case((s*1.316,-.212,1.261),.163,.155,2.061,mid,.047,.021)
         for z in (.502,1.12,2.066):
             case((s*1.315,-.28,z),.208,.057,.152,cast,.018,.011)
@@ -528,6 +539,7 @@ def threshold():
 
 
 def rear_wall():
+    case((0,.792,3.848),3.352,.202,.316,ochre,.053,.018)
     for s in SIDES:
         # Hinges sit on a through-pin. The knuckles on the gate are
         # interleaved with these two fixed castings.
@@ -667,3 +679,19 @@ def brow():
         hose([(s*1.571,2.767,-5.809),(s*1.491,2.91,-5.933),
               (s*1.52,3.087,-5.78),(s*1.679,3.433,-5.337),
               (s*1.812,3.473,-5.143),(s*1.863,3.38,-5.035)],.032,22,stuff=ochre)
+
+def window():
+    # Narrow centre mullion and two faceted sheets. The outside is
+    # projected into x/y so the wash marks follow the wiper travel.
+    for side in SIDES:
+        with skin("windshield"):
+            def pane_mesh(mesh):
+                def quad(points):
+                    vertices=[mesh.verts.new((x*side,y,z)) for x,y,z in points]
+                    mesh.faces.new(vertices if side<0 else vertices[::-1])
+                quad([(.024,2.674,-6.762),(.806,2.674,-6.687),
+                      (.526,3.745,-6.483),(.023,3.745,-6.534)])
+                quad([(.806,2.674,-6.687),(1.173,2.695,-5.959),
+                      (1.056,3.823,-5.689),(.526,3.745,-6.483)])
+            art._new(art._mesh(pane_mesh),pane,None)
+        pin((side*.792,2.652,-6.687),(side*.531,3.7,-6.477),.024,joint,20)

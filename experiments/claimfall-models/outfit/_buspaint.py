@@ -48,11 +48,16 @@ def coat(parts):
     art.SKIN=int(os.getenv("MAP_SIZE","1024"))
     cache={}
     for obj in parts:
-        polish(obj,("tempered","graphite","rolled","machined","cast"))
+        polish(obj,("tempered","graphite","rolled","machined","cast","porcelain","undercoat"))
         scale=1.78 if obj["skin"] in ("seats","cockpit","cabin","lens","ram","interior") else 1.09
         cut(obj,scale)
         unwrap_stock(obj,scale)
         mesh=obj.data
+        if obj["skin"]=="windshield":
+            ids=read(mesh.loops,"vertex_index",1,np.int32).ravel()
+            p=read(mesh.vertices,"co",3)[ids]
+            uv=np.column_stack((abs(p[:,0])*.801,(p[:,1]-2.6)*.79))
+            mesh.uv_layers.active.data.foreach_set("uv",uv.astype(np.float32).ravel())
         if obj["skin"]=="rotor":
             # Register the cast bearing face to the bolt circle. A single
             # pair of UV coordinates serves both swivel pods.
@@ -67,17 +72,19 @@ def coat(parts):
         for i,mat in enumerate(mesh.materials):
             key=mat.name.split(".")[0]
             if key not in cache:
-                if key in ("bulb","running","beam"):
+                if key=="laminate":
+                    out=glazing()
+                elif key in ("bulb","running","beam"):
                     out=glow(mat)
-                elif key in ("tempered","oil","graphite","ochre","strap","smoke"):
+                elif key in ("ochre","smoke"):
                     out=stockwear(mat,key)
-                elif key in ("rolled","cast","machined","livery","walkway","harness","journal"):
+                elif key in ("rolled","cast","machined","livery","walkway","harness","journal","porcelain","undercoat","soot","strap","graphite","oil","tempered"):
                     out=paint(mat,key)
                 elif key=="warning":
                     out=pigment(mat,key)
                 else:
                     out=tile(mat)
-                if key in ("rolled","tempered","livery","graphite","cast","walkway"):
+                if key in ("rolled","tempered","livery","graphite","cast","walkway","porcelain","undercoat"):
                     out=art.up_close(out,"brushed")
                 cache[key]=out if mat.get("side") else art.keeps(out)
             mesh.materials[i]=cache[key]
@@ -96,23 +103,30 @@ def paint(mat,key):
         return ((grid[j,i]*(1-t)+grid[j,(i+1)%n]*t)*(1-s)+
                 (grid[(j+1)%m,i]*(1-t)+grid[(j+1)%m,(i+1)%n]*t)*s).astype(np.float32)
     a,b,c=grit(5,5),grit(21,25),grit(147,136)
-    value=.841+.177*a+.093*b+.06*c+.036*grain
+    value=.961+.017*a+.013*b+.029*c+.016*grain
     depth=.026*grain+.048*c+.063*b
-    rough=.409+.105*(a-.5)+.092*(b-.5)+.027*grain
+    rough=mat["finish"]+.02*(a-.5)+.027*(b-.5)+.024*(grain-.5)
     metal=np.zeros_like(u)
     color=value[:,:,None]*np.asarray(mat["tint"],np.float32)
     if key=="walkway":
         rib=np.maximum(0,1-abs(((u+v)*18)%1-.5)*8)*np.maximum(0,1-abs(((u-v)*9)%1-.5)*3)
-        rough+=.132-rib*.159
+        rough-=rib*.159
         color+=.185*rib[:,:,None]
         depth+=rib*2.34
+        for x,y,sign in ((.28,.34,-1),(.71,.88,1)):
+            dx=u-x+.12*sign*(v-y)
+            d=np.maximum(abs(dx)/.092,abs(v-y)/.184)
+            scuff=(1.1-d+.43*(c-.5)+.22*(grain-.5)).clip(0,1)
+            scuff*=.44+.45*(np.sin(82*(v-y-.38*abs(dx)))>0)
+            color+=scuff[:,:,None]*[.028,.022,.014]
+            rough-=.17*scuff
         metal[:]=rib>.26
     elif key=="harness":
         twill=np.sin(2*np.pi*(v*113+u*21))**4*np.sin(2*np.pi*(u*103-v*9))**4
         depth+=.65*twill
         color*=.73+1.96*twill[:,:,None]
-        rough+=.31
-    elif key=="livery":
+        rough+=.016
+    elif key in ("livery","porcelain","undercoat"):
         # Broken curved hairlines in the clear coat. The exposed edges
         # and fasteners are separate, non-tinting metal faces.
         for i in range(13):
@@ -125,12 +139,48 @@ def paint(mat,key):
             rough[mask]=.211
             depth[mask]-=.38
             color[mask]*=1.23
-        rough+=.067*a-.062*b
-    else:
-        steelcoat(color,rough,metal,depth,"cast" if key=="journal" else key,a,b,c,grain,u,v)
+        rough+=.018*a-.021*b
+    elif key=="soot":
+        value=.15+.74*(v+.08*c)
+        color*=value[:,:,None]
+    elif key!="strap":
+        steelcoat(color,rough,metal,depth,"cast" if key=="journal" else key,
+                  .5+.12*(a-.5),.5+.16*(b-.5),.5+.31*(c-.5),grain,u,v)
         if key=="journal":
             x,y=(u-.5)/.802,(v-.5)/.802
             for j in range(8):
                 t=(j+.5)*np.pi/4
                 weep(color,rough,x-.491*np.cos(t),y-.491*np.sin(t),.067,b,grain)
     return finish(key,color,rough,metal,depth)
+
+def glazing():
+    # Thin cutout. Leave the wiped centre optically open, catching only
+    # the edge roll, circular scratches and a pair of narrow sky streaks.
+    w=art.SKIN
+    v,u=np.mgrid[:w,:w].astype(np.float32)/w
+    n=np.random.default_rng(79).random(u.shape)
+    radius=np.hypot(u-.58,v-.12)
+    mask=(v<.092)|(v>.872)|(u<.034)|(abs(u+.209*v-.704)<.013)
+    mask|=(abs(radius-.512)<.0021)&(n>.31)
+    mask|=(abs(radius-.523)<.0031)&(n>.59)
+    mask|=(abs(u-.71*v+.245)<.016)|(abs(u-.71*v+.211)<.004)
+    mask|=(abs(u-.71*v+.079)<.046)&(n<.29)
+    mask|=(abs(u-.71*v+.072)<.009)
+    mask|=(n<.10*np.exp(-v*8))
+    rgba=np.zeros((w,w,4),np.float32)
+    rgba[:,:,:3]=np.where((v>.54)[:,:,None],[.59,.685,.725],[.28,.385,.418])
+    rgba[:,:,3]=mask
+    img=bpy.data.images.new("laminate",w,w,alpha=True)
+    img.pixels.foreach_set(rgba.ravel())
+    img.update()
+    img.pack()
+    mat=bpy.data.materials.new("windscreen")
+    mat.use_nodes=True
+    tree=mat.node_tree
+    tex=tree.nodes.new("ShaderNodeTexImage")
+    tex.image=img
+    p=tree.nodes.get("Principled BSDF")
+    tree.links.new(tex.outputs["Color"],p.inputs["Base Color"])
+    tree.links.new(tex.outputs["Alpha"],p.inputs["Alpha"])
+    p.inputs["Roughness"].default_value=.05
+    return mat

@@ -75,15 +75,15 @@ def motion(name,t):
     return q
 
 
-def actions(rig):
+def actions(rig,rest=REST,clips=CLIPS,sample=motion):
     scene=bpy.context.scene
-    scene.frame_start,scene.frame_end=1,max(CLIPS.values())+1
+    scene.frame_start,scene.frame_end=1,max(clips.values())+1
     scene.render.fps=30
     tracks=[]
-    for name,n in CLIPS.items():
+    for name,n in clips.items():
         for i in range(n+1):
-            q=motion(name,i/n)
-            for label,(parent,m) in REST.items():
+            q=sample(name,i/n)
+            for label,(parent,m) in rest.items():
                 if label.startswith("seat") or label=="pilot":
                     continue
                 d=q[label]
