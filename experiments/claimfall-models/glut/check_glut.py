@@ -43,7 +43,7 @@ def clearance(blades):
 
     geometry = {k: np.vstack(parts) for k, parts in blades.items()}
     tree = rig.skeleton()
-    for clip, count in [("stand", 96), ("walk", 72), ("sweep", 54)]:
+    for clip, count in [("stand", 96), ("walk", 72), ("sweep", 54), ("charge", 24)]:
         floor = gap = 10
         for i in range(count + 1):
             matrices = rig.pose(clip, i / count, tree)
@@ -63,11 +63,12 @@ def clearance(blades):
 
 def inspect(creature):
     regions, sides = [], []
+    sails=[]
     footprints = {}
     blades = {}
-    width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == "old-hunger" else 1024
+    width = int(os.environ.get("GLUT_WIDTH", 1024)) if creature == model and model in ("old-hunger", "skimmer") else 1024
     if creature == "old-hunger":
-        assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep"}
+        assert {a["name"] for a in data["animations"]} == {"walk", "stand", "sweep", "charge"}
         assert [m["name"] for m in data["materials"] if "emissiveTexture" in m] == ["eyes"]
         for channel in data["skins"][0]["joints"]:
             if data["nodes"][channel]["name"].startswith("foot."):
@@ -77,6 +78,9 @@ def inspect(creature):
         assert image["mimeType"] == "image/png"
         assert struct.unpack_from(">II", blob, b.get("byteOffset", 0) + 16) == (width, width), image["name"]
     print(len(data["images"]), "embedded images at", width, "square")
+    if creature == "skimmer":
+        assert {a["name"] for a in data["animations"]} == {"hover", "flight", "throw"}
+        assert {m["name"] for m in data["materials"] if not m.get("extras", {}).get("keeps")} == {"web.l", "web.r"}
     if creature == "needler":
         fields = {m["name"] for m in data["materials"] if not m.get("extras", {}).get("keeps")}
         assert fields == {"webhood.l", "webhood.r", "webventral", "websternum"}, fields
@@ -109,6 +113,8 @@ def inspect(creature):
                     name = data["nodes"][bones[i]]["name"]
                     assert name.startswith("foot."), mat["name"]
                     footprints.setdefault(name, []).append(p[sole & (j[np.arange(len(j)), w.argmax(1)] == i)])
+        if creature=="skimmer" and mat["name"].startswith(("sail","web")):
+            sails.append((p,j,w,face))
         regions.append(p[face])
         sides.append(np.full(len(face), field))
     if creature == "old-hunger":
@@ -121,6 +127,9 @@ def inspect(creature):
             floor = contact[contact[:, 1] <= low + 0.005]
             assert -0.00001 <= low <= 0.003 and min(np.ptp(floor, axis=0)[[0, 2]]) > 0.5, key
             print(key, "low mm", round(float(low * 1000), 2), "span in bottom 5 mm", np.ptp(floor, axis=0).round(3))
+    if creature=="skimmer":
+        import flex
+        flex.inspect(sails,[data["nodes"][b]["name"] for b in bones])
     parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
     print("Unweighted parents:", parents)
     if creature == "needler":
@@ -139,7 +148,9 @@ def coverage(faces, web, yaw, elevation):
     depth = y * np.sin(elevation) + along * np.cos(elevation)
     width = 864
     uv = np.stack((x * c + z * s, -up), axis=2)
-    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * (51 if model == "old-hunger" else 285) + width / 2
+    uv = (uv - (uv.max((0, 1)) + uv.min((0, 1))) / 2) * (
+        51 if model in ("old-hunger", "skimmer") else 285
+    ) + width / 2
     assert uv.min() > 0 and uv.max() < width, "Reduce the scale to fit the whole silhouette."
     buffer = np.full((2, width**2), -np.inf)
     for pixels, i, w in triangles(uv, width):
@@ -162,7 +173,7 @@ data, blob = read_glb(model)
 faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
-if model in ("needler", "old-hunger"):
+if model in ("needler", "old-hunger", "skimmer"):
     data, blob = read_glb("nipper")
     small, field = inspect("nipper")
     neighbour = coverage(small, field, np.deg2rad(143), np.deg2rad(12))
@@ -174,13 +185,23 @@ if model in ("needler", "old-hunger"):
         c = np.flatnonzero((a == 0).any(axis=0))
         return a[:, max(0, c[0] - 38) : c[-1] + 39]
 
-    if model == "old-hunger":
+    if model in ("old-hunger", "skimmer"):
         data, blob = read_glb("needler")
         snake, field = inspect("needler")
         taller = coverage(snake, field, np.deg2rad(143), np.deg2rad(12))
         neighbour = np.hstack([crop(np.roll(neighbour, lowest(taller) - lowest(neighbour), axis=0)), crop(taller)])
-        sheet = np.hstack([crop(v) for v in np.hsplit(sheet, 3)])
-    sheet = np.hstack([np.roll(neighbour, lowest(sheet) - lowest(neighbour), axis=0), sheet])
+        if model == "skimmer":
+            data, blob = read_glb("old-hunger")
+            giant, field = inspect("old-hunger")
+            heavy = coverage(giant, field, np.deg2rad(143), np.deg2rad(12))
+            neighbour = np.hstack([crop(np.roll(neighbour, lowest(heavy) - lowest(neighbour), axis=0)), crop(heavy)])
+            below = coverage(faces, web, np.pi, np.deg2rad(-75))
+            sheet = np.hstack([sheet, below])
+        sheet = np.hstack([crop(v) for v in np.hsplit(sheet, 4 if model == "skimmer" else 3)])
+    line = max(lowest(neighbour), lowest(sheet))
+    sheet = np.hstack(
+        [np.roll(neighbour, line - lowest(neighbour), axis=0), np.roll(sheet, line - lowest(sheet), axis=0)]
+    )
 subprocess.run(
     [
         "convert",
@@ -192,7 +213,13 @@ subprocess.run(
         "-trim",
         "+repage",
         "-resize",
-        "1056x" if model == "old-hunger" else "780x" if model == "needler" else "550x",
+        "1280x"
+        if model == "skimmer"
+        else "1056x"
+        if model == "old-hunger"
+        else "780x"
+        if model == "needler"
+        else "550x",
         "-bordercolor",
         "white",
         "-border",
@@ -206,7 +233,7 @@ subprocess.run(["convert", folder / "front.png", "-colorspace", "gray", folder /
 subprocess.run(
     [
         "convert",
-        folder / ("lice.png" if model == "old-hunger" else "scythe.png"),
+        folder / ("lice.png" if model == "old-hunger" else "tail.png" if model == "skimmer" else "scythe.png"),
         "-gravity",
         "center",
         "-crop",

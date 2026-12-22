@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import art, bpy, dot, mesh, noise, np, ramp, read, unit
 from layout import layout, density
 import needler_rig
+import flight
 import hunger_rig
 import hunger_uv
 import os
@@ -137,18 +138,34 @@ def atlas(key, p):
     return np.full(len(p), key)
 
 
+def sail_faces(shape,budget):
+    # Decimating a closed 6 mm sheet can collapse the two layers into
+    # each other. Sample the master at matching stations on both faces.
+    m,n,s=shape
+    u=max(8,int(np.sqrt(budget*1.7/4))-1)
+    v=max(8,int((budget/4+1)/(u+1))-1)
+    grid=np.arange(m*n).reshape(m,n)
+    a=grid[np.linspace(0,m-1,u+1).round().astype(int)][:,np.linspace(0,n-1,v+1).round().astype(int)]
+    upper=np.stack([a[:-1,:-1],a[:-1,1:],a[1:,1:],a[1:,:-1]],2).reshape(-1,4)
+    edge=np.r_[a[0, :-1], a[:-1, -1], a[-1, :0:-1], a[:0:-1, 0]]
+    b=np.roll(edge,-1)
+    rim=np.stack([b,edge,edge+m*n,b+m*n],1)
+    quads=np.vstack((upper,upper[:,::-1]+m*n,rim))[:,::s]
+    return quads[:,[0,1,2,0,2,3]].reshape(-1,3)
+
+
 def simplify(high, budget):
     p, tris = buffers(high)
     if creature == "old-hunger" and "grain" in high.data.attributes:
         p -= read(high.data.attributes["grain"].data, "vector", 3)
-    kept = indices(p, tris, budget)
+    kept = sail_faces(high["samples"],budget) if "samples" in high else indices(p, tris, budget)
     ids, compact = np.unique(kept.ravel(), return_inverse=True)
     positions = p[ids]
     faces = compact.reshape(-1, 3)
     key = high["skin"]
     if high.name.startswith(("socket keel", "spine", "spur")) and key.startswith("sickle"):
         key = "armour" + key[-2:]
-    if high.name.startswith("barb"):
+    if creature != "skimmer" and high.name.startswith("barb"):
         key = "skirt" + (".l" if positions[:, 0].mean() < 0 else ".r")
     if creature == "needler":
         if high.name.startswith("catch"):
@@ -156,7 +173,12 @@ def simplify(high, budget):
         if high.name.startswith("wing of palate"):
             key = "wing"
     centres = positions[faces].mean(1)
-    if creature == "old-hunger":
+    if creature == "skimmer" and key.startswith("sail"):
+        m,n,_=high["samples"]
+        u=((kept//n)%m).mean(1)/(m-1)*.997
+        v=(kept%n).mean(1)/(n-1)*.995+.005
+        keys=np.where((v>=.25)&(v<=.55)&(u>=.125)&(u<=.896),"web"+key[-2:],key)
+    elif creature == "old-hunger":
         keys = hunger_uv.atlas(high, key, centres, kept)
     else:
         keys = atlas(key, centres)
@@ -180,6 +202,8 @@ def simplify(high, budget):
         deform = {"flex": weights, "whip": tail, "floor": floor, "axial": needler_rig.weights}
         if creature == "old-hunger" and bone.startswith(("barrel", "limb.", "skull")):
             art.hang(low, lambda x, y, z: hunger_rig.deform(bone, x, y, z))
+        elif creature == "skimmer" and bone.startswith(("body", "spine", "wingline")):
+            art.hang(low, lambda x, y, z: flight.deform(bone, x, y, z))
         elif bone in deform:
             art.hang(low, deform[bone])
         else:
@@ -224,6 +248,11 @@ def transfer(low, high, ao, pixels):
         shade = dot(ao[faces[i]], w)
         # At the scale of a millimetre: dust lodges in hollows, oil sits
         # proud. Keep the pattern attached to the skin across UV cuts.
+        if creature == "skimmer" and high["skin"].startswith("sail"):
+            if low["skin"].startswith("web"):
+                hit[:, 3:6] = hit[:, 3:4]
+            else:
+                hit[:, 4:6] = hit[:, 3:4] * [0.218, 0.168]
         fine = noise(p, 0.0016, 36)
         dust = ramp(noise(p, 0.009, 27) + 0.38 * fine, 0.76, 1.11)
         polish = ramp(high_n[:, 1], -0.4, 0.8) * ramp(shade, 0.58, 0.93)
@@ -300,6 +329,12 @@ def export(budget):
                 weight *= 1.38
         if creature == "old-hunger":
             weight *= hunger_uv.cost(part["skin"])
+        if creature == "skimmer":
+            key = part["skin"]
+            if key.startswith("sail"):
+                weight *= 0.83
+            if key.startswith(("mask", "eyes", "teeth", "gum", "feathers", "launcher", "talons", "fingers")):
+                weight *= 1.64
         costs.append(size ** (0.72 if creature == "old-hunger" else 0.84) * weight)
     # Even a very low importer ceiling still needs closed bake receivers.
     budget = max(budget, 80 * len(source))
@@ -311,7 +346,7 @@ def export(budget):
 
     art.OUT = str(output)
     check.loose(creature, low, [], budget, 0)
-    if creature in ("old-hunger", "needler"):
+    if creature in ("old-hunger", "needler", "skimmer"):
         body = np.vstack([buffers(o)[0] for o in low])
         print("Bounds", body.min(0), body.max(0), "m")
     else:
@@ -369,8 +404,8 @@ def export(budget):
         raise RuntimeError("The reduced geometry is invalid. Inspect the Blender validation report before exporting.")
     model.data.transform(art.ACROSS)
     armature = art._rig(creature, model)
-    if creature == "old-hunger":
-        hunger_rig.animate(armature)
+    if creature == "skimmer":
+        flight.bake(armature)
     art._select([model, armature], model)
     log("Writing", art._count([model]), "triangles,", len(art.BONES), "bones")
     bpy.ops.export_scene.gltf(
@@ -383,9 +418,15 @@ def export(budget):
         export_tangents=False,
         export_extras=True,
         **(
-            {"export_animation_mode": "NLA_TRACKS", "export_force_sampling": True} if creature == "old-hunger" else {}
+            {"export_animation_mode": "NLA_TRACKS", "export_force_sampling": True}
+            if creature=="skimmer"
+            else {}
         ),
     )
+    if creature in ("nipper", "needler","old-hunger"):
+        from locomotion import add
+
+        add(output / f"{creature}.glb", creature)
     log("Ready for import")
 
 

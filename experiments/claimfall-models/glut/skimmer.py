@@ -1,0 +1,645 @@
+"""Skimmer, millimetres in the engine frame. A vault with a trailing whip and two hands."""
+
+import json
+import os
+from pathlib import Path
+import sys
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from carve import (
+    art,
+    bpy,
+    mesh,
+    np,
+    read,
+    colour,
+    paint,
+    noise,
+    ramp,
+    mix,
+    bell,
+    swatch,
+    sweep,
+    spline,
+    skin,
+    tooth,
+    sin,
+    cos,
+    pi,
+)
+from flight import tail, elbows, sides, skeleton
+from orbit import eye
+
+grade = float(os.getenv("SKIMMER_SCALE", "1"))
+folder = Path("target/glut/skimmer")
+master = Path.home() / ".local/share/claimfall-models/skimmer/skimmer.blend" if grade == 1 else folder / "study.blend"
+
+
+def horn(name, rows, s, bone, atlas, kind="shell", shape="fin", step=1.56):
+    path = np.array(rows)
+    m = int(min(1050, np.linalg.norm(np.diff(path[:, :3], axis=0), axis=1).sum() / step) * grade)
+    n = int(min(580, 4.94 * path[:, 3:].max() / step) * grade)
+    return sweep(name, rows, kind, s, bone, atlas, shape, (max(22, m), max(n, 23)))
+
+
+def flesh(name, lumps, bone, atlas, voxel):
+    obj = art.merge(lumps, voxel=voxel * 0.001 / grade, soft=voxel * 0.0036, stuff=swatch("hide"))
+    obj.name = name
+    obj["skin"], obj["bone"] = atlas, bone
+    data = obj.data
+    points = read(data.vertices, "co", 3) * 1000
+    normals = read(data.vertices, "normal", 3)
+    rgb = np.empty_like(points)
+    film = np.empty(len(points), np.float32)
+    for start in range(0, len(points), 192000):
+        sl = slice(start, start + 192000)
+        p = points[sl]
+        x, y, z = p.T
+        stain, grain, pore = [noise(p, w, j + 9) for j, w in enumerate((69, 13, 2.48))]
+        bend = y + 0.27 * z if bone == "spine" else z + 0.29 * y
+        line = bend + 29 * sin(0.009 * x) + 12 * stain + 3 * grain
+        gather = ramp(stain + 0.51 * grain, 0.48, 1.01)
+        cord = bell((abs(x) - 183 + 63 * sin(0.009 * z) + 0.29 * (y - 2173) + 16 * stain) / 38)
+        fold = bell(sin(0.031 * line + 0.42 * sin(line * 0.014)) * 6) * gather
+        artery = bell((sin(0.034 * x + 0.81 * sin(0.012 * bend) + 2 * stain + 0.29 * grain)) * 11)
+        scale = bell((noise(p, [13, 24, 17], 87) - 0.52) * 17) * ramp(stain, 0.54, 0.74)
+        pit = ramp(pore, 0.67, 0.83)
+        relief = 13 * cord - 7 * fold + 3 * artery + 2.7 * grain - 0.91 * scale + 0.95 * pore - 0.76 * pit
+        shade = mix((0.047, 0.009, 0.007), colour("hide"), 0.63 * stain + 0.29 * grain)
+        shade = mix(shade, colour("taut"), 0.42 * cord + 0.12 * pore)
+        shade = mix(shade, (0.017, 0.003, 0.007), 0.67 * fold + 0.39 * artery + 0.37 * scale + 0.32 * pit)
+        rgb[sl] = shade
+        film[sl] = 0.259 + 0.14 * grain - 0.11 * fold + 0.05 * cord
+        p += normals[sl] * relief[:, None]
+    data.vertices.foreach_set("co", np.ascontiguousarray(points * 0.001).ravel())
+    data.update()
+    paint(obj, rgb, film)
+
+
+def body():
+    lumps = [
+        sweep(
+            "back",
+            [
+                (0, 2126, -1148, 125, 63),
+                (0, 2144, -956, 283, 147),
+                (0, 2179, -696, 339, 219),
+                (0, 2238, -357, 366, 301),
+                (0, 2228, 3, 427, 395),
+                (0, 2272, 386, 399, 349),
+                (0, 2167, 654, 255, 235),
+                (0, 2011, 839, 104, 99),
+            ],
+        )
+    ]
+    for s, k in sides:
+        lumps.append(
+            sweep(
+                "breast",
+                [
+                    (99, 2172, -484, 134, 129),
+                    (187, 2060, -191, 288, 234),
+                    (253, 2073, 82, 259, 235),
+                    (128, 2046, 459, 97, 87),
+                ],
+                side=s,
+            )
+        )
+        lumps.append(
+            sweep(
+                "socket",
+                [(176, 2261, -96, 223, 159), (359, 2215, -43, 261, 269), (573, 2323, 57, 147, 142)],
+                side=s,
+                shape="cross",
+            )
+        )
+    flesh("thorax", lumps, "body", "breast", 1.75)
+    for i in range(5):
+        z = -635 + i * 284
+        h = [2359, 2478, 2550, 2576, 2481][i]
+        bone = "head" if not i else "neck" if i == 1 else "chest"
+        horn(
+            "dorsal hood",
+            [
+                (0, h - 195, z - 299, 53, 84),
+                (0, h - 49, z - 132, 278, 173),
+                (0, h + 14, z + 51, 334, 149),
+                (0, h + 117, z + 278, 226, 99),
+                (0, h + 250, z + 402, 3, 5),
+            ],
+            1,
+            bone,
+            "dorsum",
+            "thorn",
+            "mantle",
+        )
+        for s, k in sides:
+            horn(
+                "ventral hook",
+                [
+                    (33, 1997, z, 71, 64),
+                    (139, 1901, z - 57, 108, 113),
+                    (289, 1967, z - 86, 111, 104),
+                    (398, 2078, z - 201, 49, 55),
+                    (379, 2139, z - 332, 1, 3),
+                ],
+                s,
+                bone,
+                "keel" + k,
+                shape="cross",
+            )
+    for s, k in sides:
+        for j in range(3):
+            z = -329 + j * 255
+            horn(
+                "shoulder shield",
+                [
+                    (186, 2186, z - 211, 89, 113),
+                    (315, 2365, z - 45, 171, 157),
+                    (397, 2529, z + 66, 119, 111),
+                    (531, 2701 - j * 75, z + 166, 54, 61),
+                    (526, 2788 - j * 76, z + 66, 2, 2),
+                ],
+                s,
+                "chest",
+                "mantle" + k,
+                "thorn",
+            )
+    horn(
+        "flag",
+        [(0, 2481, 14, 98, 78), (0, 2672, 113, 127, 118), (0, 2841, 242, 56, 84), (0, 2986, 182, 1, 2)],
+        1,
+        "chest",
+        "dorsum",
+        "thorn",
+        "blade",
+    )
+
+
+def span(u, v, s):
+    # A continuous chord from the thumb to the scalloped free edge.
+    lead = spline(elbows, u)
+    back = spline(
+        [
+            (324, 2115, 217),
+            (782, 2048, 1032),
+            (1347, 2131, 1383),
+            (1827, 2178, 1480),
+            (2318, 2116, 1517),
+            (2769, 2396, 1517),
+            (3027, 2979, 950),
+        ],
+        u,
+    )
+    t = u * 6
+    scallop = np.power(abs(sin(pi * t)), 0.58)
+    back[:, 2] -= scallop * (232 - 84 * u)
+    p = (1 - v[:, None]) * lead + v[:, None] * back
+    p[:, 1] += (sin(v * pi) * (137 + 66 * scallop - 68 * u) - 0.13 * v * scallop * 143) * ramp(u,1,0.82)
+    p[:, 0] *= s
+    return p
+
+
+def wing(s, k):
+    m, n = int(1003 * grade), int(573 * grade)
+    u = np.repeat(np.linspace(0, 0.997, m), n)
+    v = np.tile(np.linspace(0.005, 1, n), m)
+    # Shape the colour change along the mesh, with a gathered hem.
+    field=v.copy()
+    v = v - 0.135*sin(5 * u + 1.2)*sin(pi*v) + 0.04*sin(pi*u*6)*sin(pi*v)
+    p = span(u, v, s)
+    stain, grain, dust = [noise(p, w, j + 62) for j, w in enumerate((119, 22, 4.2))]
+    # Eaten into from the exposed edge, with a different pattern of
+    # old bites on each wing. The lip doubles back on itself at a break.
+    bites = sum(
+        bell((u - c - 0.007 * s) / w) * depth
+        for c, w, depth in [
+            (0.286, 0.009, 182),
+            (0.314, 0.003, 86),
+            (0.516, 0.013, 95),
+            (0.719, 0.007, 149),
+            (0.749, 0.008, 78),
+            (0.796, 0.004, 82),
+            (0.92, 0.003, 41),
+        ]
+    )
+    margin = ramp(v, 0.69, 1)*ramp(u,0.994,0.92)
+    p[:, 2] -= margin * (bites + 26 * grain + 11 * dust)
+    flow = u + 0.053 * sin(4 * v + u * 4) + 0.011 * (stain - 0.5) + 0.003 * grain
+    rib = bell(13 * sin(pi * 6 * u))
+    pleat = sin(161 * u + 19 * v + 0.13 * grain) * ramp(abs(sin(pi * 6 * u)), 0.55, 0.06)
+    veins = np.zeros_like(v)
+    for j in range(1, 6):
+        x = flow - j / 6
+        veins += bell(x / (0.0065 - 0.004 * v))
+        for i, start in enumerate([0.19, 0.38, 0.49, 0.69]):
+            sign = (-1) ** (i + j)
+            d = v - start
+            run = ramp(d, 0, 0.044) * ramp(d, 0.38, 0.18)
+            branch = x + sign * (0.247 * d + 0.002 * sin(23 * d))
+            veins += run * bell(branch / (0.0027 - 0.002 * d).clip(0.00083))
+            veins += 0.77 * run * ramp(d, 0.081, 0.125) * bell((branch - sign * 0.19 * (d - 0.099)) / 0.0015)
+    edge = bell((v - 0.98) / 0.027)
+    p[:, 1] += rib * 17 + pleat * 4.8 + veins * 4.6 + edge * 7 + 5 * grain + 1.55 * dust + 21 * margin * sin(119 * u)
+    band = field
+    inside = ramp(band, 0.225, 0.344) * ramp(band, 0.596, 0.46) * ramp(u, 0.080, 0.21) * ramp(u, 0.95, 0.83)
+    join = np.minimum(np.minimum(abs(band-0.25),abs(band-0.55)),np.minimum(abs(u-0.125),abs(u-0.896)))
+    hem=bell(join/0.042)
+    p[:,1]+= 9*hem+4*hem*sin(join*203+grain)
+    inlay=(band>=0.25)&(band<=0.55)&(u>=0.125)&(u<=0.896)
+    tonal = 0.53 + 0.21 * stain + 0.19 * grain + 0.08 * dust + 0.16 * pleat
+    shade = (1 - 0.79 * veins.clip(0, 1) - 0.17 * rib - 0.51 * edge) * tonal * (1-0.77*hem)
+    red = mix((0.073, 0.011, 0.012), (0.367, 0.089, 0.052), 0.37 + 0.44 * stain + 0.19 * grain) * shade[:, None]
+    grey = colour("membrane") * shade[:, None] * (0.58 + 0.53 * inside[:, None])
+    pigment = np.where(inlay[:,None], grey, red)
+    # Two faces joined at the perimeter. Both sides have the same bones.
+    thickness = 2.95 + 3 * veins + 4 * edge + 11 * brane(u, v)
+    top = p.copy()
+    bottom = p.copy()
+    top[:, 1] += thickness
+    bottom[:, 1] -= thickness
+    rows = np.arange((m - 1) * n)
+    i = rows[rows % n != n - 1]
+    upper = np.stack([i, i + 1, i + 1 + n, i + n], 1)
+    a = np.arange(m * n).reshape(m, n)
+    edge_ids = np.r_[a[0, :-1], a[:-1, -1], a[-1, :0:-1], a[:0:-1, 0]]
+    j = np.roll(edge_ids, -1)
+    rim = np.stack([j, edge_ids, edge_ids + m * n, j + m * n], 1)
+    faces = np.vstack((upper, upper[:, ::-1] + m * n, rim))
+    part = mesh("patagium", np.vstack((top, bottom)), faces[:, ::s], "membrane")
+    part["skin"], part["bone"] = "sail" + k, "wingline" + k
+    part["samples"] = [m,n,s]
+    paint(
+        part, np.vstack((pigment, pigment * 0.84)), np.tile(0.123 + 0.104 * grain + 0.125 * edge + 0.073 * veins, 2)
+    )
+    for i in range(1, 6):
+        u0 = i / 6
+        vv = np.linspace(0.002, 1, 14)
+        path = span(np.full(len(vv), u0), vv, s)
+        rows = [(x * s, y + 7, z, w, w * 0.86) for (x, y, z), w in zip(path, (68 - i * 6) * (1 - vv) ** 0.77 + 9)]
+        x, y, z, *_ = rows[-1]
+        rows.extend([(x + 34, y - 25, z + 67, 8, 11), (x + 53, y - 73, z + 95, 1, 2)])
+        horn("digit", rows, s, "wingline" + k, "fingers" + k, "thorn", "blade")
+    for j in range(3):
+        rows = [
+            (*pt, r, r * 0.83)
+            for pt, r in zip(elbows[2 * j : 2 * j + 3], [(169, 144, 122), (129, 111, 84), (87, 54, 8)][j])
+        ]
+        r=spline(rows,np.linspace(0,1,17))[:,3:]
+        rows=[(*pt,*w) for pt,w in zip(spline(elbows,np.linspace(j/3,(j+1)/3,17)),r)]
+        horn("spar", rows, s, "wingline" + k, "arm" + k, "shell", "cross")
+    horn(
+        "thumb",
+        [
+            (1178, 2608, -391, 63, 62),
+            (1264, 2644, -551, 83, 79),
+            (1311, 2591, -733, 49, 51),
+            (1306, 2468, -811, 24, 41),
+            (1274, 2399, -768, 1, 1),
+        ],
+        s,
+        "wingline" + k,
+        "talons",
+        "talon",
+        "blade",
+    )
+    for i in range(4):
+        x, y, z = elbows[i + 1]
+        horn(
+            "knuckle",
+            [
+                (x - 151, y - 61, z, 56, 84),
+                (x - 42, y + 24, z, 113 - i * 12, 119 - i * 9),
+                (x + 43, y + 96, z + 26, 77, 68),
+                (x + 146, y + 148, z + 114, 2, 3),
+            ],
+            s,
+            "wingline" + k,
+            "arm" + k,
+            "thorn",
+            shape="cross",
+        )
+
+
+def brane(u, v):
+    return ramp(v, 0.32, 0.03) * ramp(u, 0.61, 0.23)
+
+
+def launcher():
+    flesh("whip", [sweep("sinew", tail)], "spine", "lash", 1.56)
+    for j in range(1, 11):
+        c = np.array(tail[j][:3])
+        t = np.array(tail[j + 1][:3]) - np.array(tail[j - 1][:3])
+        t = t / np.linalg.norm(t)
+        out = np.cross(t, [1.0, 0.0, 0.0])
+        r = tail[j][3]
+
+        def at(u, h, w):
+            return (*(c + t * u + out * r * h), r * w, r * w * 0.48)
+
+        horn(
+            "dorsal crescent",
+            [at(-159, 0.51, 0.39), at(-82, 0.81, 0.91), at(37, 0.93, 0.86), at(135, 1.16, 0.53), at(229, 1.44, 0.01)],
+            1,
+            "spine",
+            "rings" + str(j // 6),
+            "shell",
+        )
+        for s, k in sides:
+            rows = []
+            for u, h, lateral, w in [
+                (-102, -0.51, 0.39, 0.23),
+                (-38, -0.41, 0.83, 0.36),
+                (55, -0.12, 1.01, 0.29),
+                (139, 0.19, 1.04, 0.16),
+                (189, 0.42, 0.91, 0.007),
+            ]:
+                x, y, z = c + t * u + out * r * h
+                rows.append((x + s * r * lateral, y, z, w * r * 0.72, w * r))
+            horn("spiracle", rows, 1, "spine", "flank" + k, "thorn")
+    for s, k in sides:
+        horn(
+            "launch valve",
+            [
+                (71 - 51 * s, 419, -139, 74, 99),
+                (131 - 51 * s, 457, -387, 117, 136),
+                (179 - 51 * s, 547, -626, 82, 97),
+                (124 - 51 * s, 642, -797, 44, 55),
+                (53 - 51 * s, 778, -854, 1, 2),
+            ],
+            s,
+            "fork" + k,
+            "launcher" + k,
+            "thorn",
+        )
+        horn(
+            "catch",
+            [
+                (129 - 51 * s, 491, -428, 66, 84),
+                (186 - 51 * s, 364, -571, 69, 77),
+                (179 - 51 * s, 221, -713, 35, 47),
+                (132 - 51 * s, 219, -857, 1, 2),
+            ],
+            s,
+            "fork" + k,
+            "talons",
+            "talon",
+            "blade",
+        )
+    horn(
+        "payload",
+        [
+            (-51, 489, -468, 51, 63),
+            (-51, 538, -594, 107, 97),
+            (-51, 589, -717, 93, 71),
+            (-51, 646, -793, 35, 36),
+            (-51, 666, -835, 4, 7),
+        ],
+        1,
+        "tail11",
+        "launcher.l",
+        "heart",
+        "",
+    )
+    for i in range(4):
+        a = i * pi / 2
+        horn(
+            "barb",
+            [
+                (x + sin(a) * r, y + cos(a) * r, z, w, w * 1.25)
+                for x, y, z, r, w in [
+                    (-51, 537, -577, 74, 42),
+                    (-51, 611, -721, 89, 38),
+                    (-51, 678, -811, 66, 23),
+                    (-51, 738, -958, 21, 1),
+                ]
+            ],
+            1,
+            "tail11",
+            "talons",
+            "horn",
+            "blade",
+            step=0.98,
+        )
+
+
+def face():
+    lumps = [
+        sweep(
+            "floor",
+            [
+                (0, 1768, -1161, 94, 52),
+                (0, 1764, -1073, 232, 71),
+                (0, 1817, -841, 254, 87),
+                (0, 1912, -649, 169, 129),
+                (0, 2013, -446, 87, 83),
+            ],
+        )
+    ]
+    for s, k in sides:
+        lumps.append(
+            sweep(
+                "hinge",
+                [
+                    (172, 1767, -1064, 54, 39),
+                    (213, 1791, -874, 71, 74),
+                    (247, 1910, -714, 107, 109),
+                    (226, 2068, -581, 112, 113),
+                ],
+                side=s,
+            )
+        )
+    flesh("jaw", lumps, "jaw", "floor", 1.19)
+    horn(
+        "gullet",
+        [(0, 1933, -567, 156, 123), (0, 1952, -674, 219, 151), (0, 1946, -811, 196, 128), (0, 1921, -852, 106, 79)],
+        1,
+        "head",
+        "throat",
+        "heart",
+        "",
+    )
+    for s, k in sides:
+        eye(s, (249, 2161, -976), 2.16)
+        horn(
+            "orbital arch",
+            [
+                (75, 2178, -1165, 12, 19),
+                (176, 2235, -1071, 51, 44),
+                (268, 2271, -953, 69, 54),
+                (335, 2318, -786, 74, 69),
+                (341, 2449, -621, 2, 2),
+            ],
+            s,
+            "head",
+            "mask" + k,
+            "shell",
+            step=1.12,
+        )
+        horn(
+            "cheek",
+            [
+                (179, 2082, -1056, 15, 44),
+                (287, 2075, -954, 47, 52),
+                (348, 2107, -749, 87, 121),
+                (426, 2206, -492, 1, 2),
+            ],
+            s,
+            "head",
+            "mask" + k,
+            "thorn",
+        )
+        horn(
+            "fang",
+            [
+                (296, 2056, -736, 31, 46),
+                (341, 1993, -938, 67, 68),
+                (343, 1871, -1154, 43, 58),
+                (296, 1811, -1323, 26, 37),
+                (241, 1812, -1427, 1, 1),
+            ],
+            s,
+            "head",
+            "talons",
+            "horn",
+            "blade",
+            step=1.06,
+        )
+        horn(
+            "chin hook",
+            [
+                (67, 1789, -1132, 27, 42),
+                (184, 1735, -1018, 66, 73),
+                (263, 1753, -819, 67, 81),
+                (282, 1858, -678, 39, 47),
+                (353, 2022, -516, 1, 3),
+            ],
+            s,
+            "jaw",
+            "floor",
+            "thorn",
+        )
+        for j in range(3):
+            horn(
+                "beard",
+                [
+                    (98 + j * 52, 1753, -1011 + j * 74, 31, 32),
+                    (132 + j * 56, 1663, -974 + j * 93, 43, 44),
+                    (152 + j * 59, 1567 + j * 31, -873 + j * 101, 1, 2),
+                ],
+                s,
+                "jaw",
+                "floor",
+                "thorn",
+            )
+    horn(
+        "brow keel",
+        [
+            (0, 2118, -1242, 12, 24),
+            (0, 2228, -1108, 139, 82),
+            (0, 2327, -892, 177, 116),
+            (0, 2461, -734, 92, 96),
+            (0, 2586, -813, 2, 3),
+        ],
+        1,
+        "head",
+        "brow",
+    )
+    for up, bone in [(-1, "head"), (1, "jaw")]:
+        line = (
+            [(0, 2059, -1161), (126, 2052, -1114), (205, 2047, -1031), (247, 2024, -917), (233, 1996, -763)]
+            if up < 0
+            else [(0, 1812, -1148), (123, 1817, -1114), (195, 1830, -1041), (221, 1861, -911), (215, 1912, -743)]
+        )
+        bed = [sweep("gum", [(x*side,y-3*up,z+11,16,14) for side,points in [(-1,line[:0:-1]),(1,line)] for x,y,z in points])]
+        for s, k in sides:
+
+            for j, p in enumerate(spline(line, np.linspace(0.037, 0.93, 15))):
+                if (s, j, up) in [(1, 6, 1), (-1, 8, -1)]:
+                    continue
+                age = 0.5 + 0.5 * sin(j * 2.71 + s * 0.77 + up)
+                length = 37 + 69 * age + 45 * (j in (4, 10))
+                p[2]+=11
+                bed.append(
+                    tooth(
+                        p,
+                        s,
+                        up,
+                        bone,
+                        "teeth",
+                        length,
+                        11 + 6 * age,
+                        5 + 3 * sin(j),
+                        age,
+                        tip=5 if j == 3 else 0.55,
+                        rake=13,
+                    )
+                )
+        obj = art.merge(bed, voxel=0.00103 / grade, soft=0.003, stuff=swatch("velvet"))
+        obj["skin"], obj["bone"] = "gum", bone
+        skin(obj, "velvet")
+    horn(
+        "tongue",
+        [(0, 1893, -688, 68, 41), (0, 1861, -822, 131, 66), (0, 1841, -1003, 124, 43), (0, 1861, -1132, 28, 8)],
+        1,
+        "jaw",
+        "throat",
+        "heart",
+        "",
+    )
+    # A few bent flight feathers caught between the teeth.
+    for j in range(3):
+        rows = [
+            (151, 1856, -1048, 4, 5),
+            (193, 1907, -1184, 13, 6),
+            (201 + j * 53, 1882 - j * 34, -1322, 28, 6),
+            (209 + j * 64, 1773 - j * 41, -1491 + j * 41, 11, 5),
+            (184 + j * 73, 1691 - j * 44, -1495 + j * 52, 1, 1),
+        ]
+        part = horn("feather", rows, -1, "jaw", "feathers", "fang", "", step=0.77)
+        p = read(part.data.vertices, "co", 3) * 1000
+        x, y, z = p.T
+        fleck = noise(p, 3.1, j)
+        quill = bell((x + 201 + j * 53 + 0.094 * (z + 1322)) / 3)
+        bars = ramp(sin(0.119 * z + 0.07 * x + fleck), -0.4, 0.38)
+        rgb = mix(
+            (0.029, 0.029, 0.036), (0.54, 0.488, 0.389), 0.24 * bars + 0.72 * quill + 0.39 * ramp(z, -1330, -1420)
+        )
+        rgb = mix(rgb, (0.163, 0.012, 0.009), ramp(z, -1321, -1184))
+        part.data.attributes["pigment"].data.foreach_set("vector", rgb.astype("f").ravel())
+
+
+def save():
+    parts = art._all()
+    for part in parts:
+        part.data.shade_smooth()
+        part.data.transform(art.ACROSS)
+    scene = bpy.context.scene
+    scene["creature"] = "skimmer"
+    scene["skeleton"] = json.dumps(skeleton())
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 8
+    print(
+        "Sculpt",
+        sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in parts),
+        "triangles",
+        len(parts),
+        "parts",
+        flush=True,
+    )
+    master.parent.mkdir(parents=True, exist_ok=True)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(master), compress=True)
+
+
+if __name__ == "__main__":
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.context.preferences.edit.use_global_undo = False
+    body()
+    launcher()
+    face()
+    for s, k in sides:
+        wing(s, k)
+    save()

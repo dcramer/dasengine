@@ -1,0 +1,50 @@
+"""Test the two skins on each sail across all authored keyframes."""
+import numpy as np
+from flight import clips, skeleton, pose
+
+
+def inspect(sails, names):
+    # Check coincident vertices across map cuts and UV seams, including
+    # tiny triangles at bites. The two membrane faces share the perimeter.
+    p,joints,weights,faces=[],[],[],[]
+    start=0
+    for points,indices,share,tri in sails:
+        p.append(points*[-1,1,-1])
+        joints.append(indices)
+        weights.append(share)
+        faces.append(tri+start)
+        start+=len(points)
+    p,joints,weights,faces=map(np.vstack,(p,joints,weights,faces))
+    _,remap=np.unique(p,axis=0,return_inverse=True)
+    remap=remap.ravel()
+    indices=remap[faces]
+    edges=np.vstack([indices[:,[i,(i+1)%3]] for i in range(3)])
+    edges,count=np.unique(np.sort(edges,axis=1),axis=0,return_counts=True)
+    print("Membrane edges",len(edges),"open",int(sum(count==1)))
+    assert not (count==1).any(), "Repair a hole in the reduced membrane"
+    table=np.zeros((len(p),len(names)),np.float32)
+    for i in range(weights.shape[1]):
+        table[np.arange(len(p)),joints[:,i]]+=weights[:,i]
+    # Equal skin weights make the two copies move together at all times.
+    first=np.zeros(remap.max()+1,int)
+    first[remap]=np.arange(len(p))
+    assert np.allclose(table,table[first[remap]],atol=1.e-5)
+    p=p[first]
+    table=table[first]
+    parts=[(key,w>0,w[w>0,None]) for key,w in zip(names,table.T) if w.max()>0]
+    def lengths(points):
+        return np.linalg.norm(points[edges[:,0]]-points[edges[:,1]],axis=1)
+    rest=lengths(p)
+    chosen=rest>.01
+    tree=[(a,b,np.asarray(c)*.001) for a,b,c in skeleton()]
+    for name,frames in clips:
+        worst=0.
+        for i in range(frames+1):
+            moves=pose(name,i/frames,tree)
+            q=np.zeros_like(p)
+            for key,use,w in parts:
+                m=np.array(moves[key])
+                q[use]+=w*(p[use]@m[:3,:3].T+m[:3,3])
+            worst=max(worst,np.max(lengths(q)[chosen]/rest[chosen]))
+        print(name,"longest relative stretch above 1 cm",round(float(worst),3))
+

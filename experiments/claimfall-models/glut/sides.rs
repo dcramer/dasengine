@@ -44,6 +44,7 @@ fn main() -> Result<(), String> {
                 "run" => 9.,
                 "slither" => 6.5,
                 "flight" => 35.,
+                "hover" | "throw" => 0.,
                 _ => take.pace,
             };
             if (take.pace - pace).abs() > 0.001 {

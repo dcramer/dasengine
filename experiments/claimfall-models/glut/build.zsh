@@ -8,13 +8,16 @@ export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 CARGO_BUILD_JOB
 A=experiments/claimfall-models/glut
 T=target/glut
 model=nipper
-if [[ ${1:-} == (needler|old-hunger) ]]; then
+if [[ ${1:-} == (needler|old-hunger|skimmer) ]]; then
     model=$1
     shift
 fi
 M=$HOME/.local/share/claimfall-models/$model/$model.blend
 mkdir -p $T/$model
 if [[ $model == old-hunger && ${HUNGER_SCALE:-1} != 1 ]]; then
+    M=$T/$model/study.blend
+fi
+if [[ $model == skimmer && ${SKIMMER_SCALE:-1} != 1 ]]; then
     M=$T/$model/study.blend
 fi
 if [[ ${1:-} == sculpt ]]; then

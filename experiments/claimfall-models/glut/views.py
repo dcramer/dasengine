@@ -53,10 +53,10 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34, extra=()):
         "cargo",
         "das",
         "shot",
-        f"pack={root}/{model}.pack",
+        "pack=" + os.getenv("GLUT_PACK", str(root / (model + ".pack"))),
         f"shape={model}",
         "level=0",
-        "floor=0",
+        "floor=-6" if model=="skimmer" else "floor=0",
         "at=" + vec(camera),
         "to=" + vec(target),
         "size=" + size,
@@ -103,9 +103,26 @@ if model == "old-hunger":
     shot("sign", -58, 12, 2.42, (-3.16, 5.25, -1.47), "880x784", 29)
     shot("lice", 96, 7, 0.61, (2.71, 1.06, -1.64), "834x720", 18)
     shot("armour", 103, -4, 0.5, (2.89, 1.99, -1.32), "800x680", 27)
-    for take in ["stand", "walk", "sweep"]:
+    for take in ["stand", "walk", "sweep", "charge"]:
         shot(take, 0, 0, 1, (0, 0, 0), "1616x960", 34, ["take=" + take, *teal])
     shot("strike", 19, 14, 15, (0, 3.34, -1.68), "1368x984", 32, ["take=sweep", "time=1.08", *teal])
+elif model == "skimmer":
+    teal = ["tint=0.03,0.94,0.82"]
+    shot("front", 28, 8, 5.83, (0, 1.76, 0), "1344x950", 34, teal)
+    shot("side", 83, 5, 5.17, (0, 1.68, 0), "1032x881")
+    shot("back", 153, 15, 5.98, (0, 1.8, 0), "1308x907")
+    shot("over", 23, 62, 6.6, (0, 1.88, 0), "1200x909", 45, teal)
+    shot("below", -19, -47, 6.55, (0, 1.79, 0), "1284x914", 59, teal)
+    shot("25m", 17, 22, 25, (0, 1.8, 0), "958x897", 37, teal)
+    shot("eye", 43, 2, 0.5, (0.265, 2.166, -1.035), "830x688", 22)
+    shot("mouth", -8, -2, 0.5, (0, 1.94, -1.1), "830x694", 19)
+    shot("tail", 34, 6, 0.5, (0.08, 0.51, -0.699), "812x670", 27)
+    shot("skin", 11, 62, 0.5, (1.93, 2.639, 0.203), "856x700", 40, teal)
+    shot("digit", 172, 8, 0.5, (2.32, 2.112, 1.49), "876x722", 24)
+    shot("backplate", 122, 25, 0.5, (0.3, 2.44, 0.473), "904x698", 33)
+    for take in ["hover", "flight", "throw"]:
+        t = {"hover": 0.18, "flight": 0.28, "throw": 0.86}[take]
+        shot(take, 27, 9, 6.56, (0, 1.64, 0), "1224x894", 26, ["take=" + take, "time=" + str(t), *teal])
 elif needler:
     shot("front", 26, 12, 3.06, (0, 1.064, -0.042), "994x968")
     shot("side", 90, 4, 3.11, (0, 1.073, -0.018), "1056x948")
@@ -115,6 +132,8 @@ elif needler:
     shot("foot", -56, 13, 0.5, (-0.521, 0.124, 0.265), "816x664", 23)
     shot("spine", 132, 28, 0.5, (0.33, 1.466, 0.236), "912x740")
     shot("hood", 12, 48, 0.5, (0.015, 1.834, -0.407), "864x740", 40)
+    for take in ["crawl", "slither"]:
+        shot(take, 0, 0, 1, (0, 0, 0), "1504x868", 32, ["take=" + take])
     shot("fire", 61, 14, 3.38, (0, 1.166, 0.131), "1080x960")
     shot("open", 117, 20, 1.54, (0.18, 1.48, 0.412), "1144x850")
     shot("40m", 43, 20, 40, (0, 1, 0.075), "256x1440")
@@ -126,5 +145,7 @@ else:
     shot("scythe", 76, 7, 0.5, (0.505, 0.846, -0.516), "928x776")
     shot("foot", -48, 14, 0.5, (-0.28, 0.132, -0.45), "776x600", 23)
     shot("spine", 148, 76, 0.5, (0, 0.757, -0.099), "896x680")
+    for take in ["walk", "run"]:
+        shot(take + "-sheet", 0, 0, 1, (0, 0, 0), "1504x868", 32, ["take=" + take])
     shot("run", 58, 12, 2.34, (0.028, 0.615, 0.114), "1120x768")
     shot("40m", 51, 19, 40, (0, 0.524, 0.144), "256x1440")
