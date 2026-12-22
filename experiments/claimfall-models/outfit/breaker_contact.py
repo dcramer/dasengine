@@ -99,20 +99,21 @@ def sole(frame,k):
     return [add(p,rotate(q,(0,-.143,z))) for z in (-.36,.16)]
 
 
-for rate in (1,4):
-    frames=[pose("walk",i/(30*rate)) for i in range(48*rate+1)]
-    for k in "lr":
-        points=[sole(m,k) for m in frames]
-        offsets=[]
-        for i in range(48*rate):
-            phase=(i+(24*rate if k=="l" else 0))%(48*rate)
-            if phase<28*rate:
-                for a,b in zip(points[i],points[i+1]):
-                    offsets.extend([math.dist(a,b),abs(a[1]),abs(b[1])])
-        low=min(p[1] for pair in points for p in pair)
-        print(30*rate,k,"max contact error mm",max(offsets)*1000,"lowest mm",low*1000)
-        assert max(offsets)<.002 and low>-.002
-print("root travel",math.dist(frames[0]["hips"][0],frames[-1]["hips"][0]))
+for clip,n,contact in (("walk",48,28),("run",16,4)):
+    for rate in (1,4):
+        frames=[pose(clip,i/(30*rate)) for i in range(n*rate+1)]
+        for k in "lr":
+            points=[sole(m,k) for m in frames]
+            offsets=[]
+            for i in range(n*rate):
+                phase=(i+(n*rate//2 if k=="l" else 0))%(n*rate)
+                if phase<contact*rate:
+                    for a,b in zip(points[i],points[i+1]):
+                        offsets.extend([math.dist(a,b),abs(a[1]),abs(b[1])])
+            low=min(p[1] for pair in points for p in pair)
+            print(clip,30*rate,k,"max contact error mm",max(offsets)*1000,"lowest mm",low*1000)
+            assert max(offsets)<.002 and low>-.002
+    print("root travel",math.dist(frames[0]["hips"][0],frames[-1]["hips"][0]))
 for i in (0,16,20,24,30):
     p=pose("shot",i/30)
     print("frame",i,"elbow-wrist",math.dist(p["fore.r"][0],p["hand.r"][0]))

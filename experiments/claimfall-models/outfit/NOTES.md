@@ -225,3 +225,16 @@ About 29 minutes for the Breaker including setup, checks and review on this mach
 7. The shoulders up by the head, doubled downward launchers and short backpack stacks pick up 01. The actual duct guards, drill shoes, split clamps and oil return come from the quarry. The ventilation drums dominate the side view more than the sloping armour in the pictures.
 
 See `walk.png` for the engine's take sheet, `gait.png` for eight moments from a single camera, `stroke.png` for firing positions, and `loop.gif` and `fire.gif` for playback. The plane is fixed under the in-place walk. These are engine frames, with no effects or weapon projectile.
+
+## Metal and movement revision
+
+This revision supersedes the two earlier field packs above. Rebuilt on the same Ryzen AI MAX+ 395 with Blender 5.2.6 on cores 8–15. Pictures are level zero from the GPU. The Roughneck remains unchanged.
+
+1. Reduced previews. The cast skin of the turret now picks up the sky and the pod and mantle separate at 20 m. The Breaker's slide had too hard a highlight and the head and elbow had similar shine. The jaw and mask held their darker recesses.
+2. Widened the highlight on the castings and sheets and kept it tight on the turned stock. Narrow rolled edges use bright steel. Dark oil sits by the hatch fittings, air connection and hinge dogs with a shorter brown wash below them. Some dark fittings in the shaded arms still disappear. The hatch trails are easier to see close by than the ones between the smaller parts.
+
+The Anvil pack is 87,314,995 bytes with 976,442 and 976,394 triangles as before. The Breaker pack is 41,522,240 bytes with 981,990 at level zero. Each shape uses one more 1024 set for polished edges. This pass took two rounds. The comparison is in `target/outfit/breaker/family.png`.
+
+The Breaker keeps the walk. Run travels 3.36 m in 16 frames at 30 Hz. Four frames on each sole and four in flight per step. The pelvis drops at impact. The shoulder pitch follows with a delay of about 46 ms. A first check showed the return rods catching the swinging boot and one inner rail entering the guard. Shifted the swing into the elbow and shortened the shoulder stroke. No contact with the drills at the 16 sampled run positions.
+
+The first run also dipped 13.5 mm between keys. Both foot bones now follow the pelvis directly and get the same IK targets as the leg solver. The 17 names are unchanged, the foot parenting differs from the Warden. That lets the ankle piston absorb the error of interpolating two separate joint arcs. The final walk and run give less than 0.001 mm stance error in the exported GLB at both 30 Hz and 120 Hz, before game compression. The importer reports 6.3 m/s. `breaker_contact.py` checks both clips. Use the view script with `sprint` for the GIF and `run0` through `run7` for fixed times.

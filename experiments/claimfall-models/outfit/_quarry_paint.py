@@ -1,3 +1,4 @@
+from _works import steelcoat, weep, polish
 """Paint the panels in their own local coordinates and tile the common metals
 in metres. A pair of adjacent doors share a press, not a wear pattern."""
 from _quarry import *
@@ -58,14 +59,7 @@ def pigment(mat,key):
             layer([.493,.468,.392],score)
             h-=.58*score
     elif key in ("casting","petrol","apron","forging","enamel","oil"):
-        # Zinc-rich matt shop coat on the weather faces. Polished edges,
-        # hardware, rams and the cuts through the film remain bare steel.
-        rub=((a*.84+b*.47+c*.28-1.064)*6).clip(0,1)
-        metal[:]=rub
-        layer([.311,.326,.332],rub*.44)
-        if key=="casting":
-            h+=.184*(c+.55*sand)
-        rough[:]=.46+.13*(a-.5)+.079*(sand-.5)-.108*rub
+        steelcoat(color,rough,metal,h,key,a,b,c,sand,u,v)
     elif key.startswith(("flank","truck")):
         side=key.startswith("flank")
         x,y=abs(u-.5),abs(v-.5)
@@ -98,6 +92,8 @@ def pigment(mat,key):
                ((.39-v)*1.7).clip(0,.5)*(.26+runs))*b
         layer([.06,.045,.026],grime)
         rough+=.24*grime
+        if side:
+            weep(color,rough,(x-.316)*1.17,(v-.5-np.sign(v-.5)*.273)*.76,.038,b,c)
     elif key in ("journal","lid"):
         # Scuffs by the swing handle, circular tool marks in the turned
         # bearing and a trail from the grease nipple below its centre.
@@ -113,6 +109,7 @@ def pigment(mat,key):
             scar=scratch(.12,29)*(.27+rubbed)
             grime=np.exp(-abs(bosses-.041)*33)*(.6+b)
             layer([.056,.035,.027],grime)
+            weep(color,rough,(abs(x)-.242)*.47,(y+.095)*.45,.021,runs,c)
         else:
             d=np.hypot(x,y)
             rim=abs(d-.365)
@@ -194,6 +191,7 @@ def coat(parts):
                     duplicate.name=base.name.split(".")[0]+"-left"
                     m.materials.append(duplicate)
             m.polygons.foreach_set("material_index",indices)
+        polish(obj,("apron","casting","petrol","forging","enamel"))
         unwrap_stock(obj,1.85 if obj["skin"] in ("drive","idler","mantlet","yoke","knuckle","swing","crosshead") else 1.052)
         mesh=obj.data
         for i,mat in enumerate(mesh.materials):

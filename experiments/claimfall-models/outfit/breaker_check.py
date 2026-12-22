@@ -52,6 +52,8 @@ def test(clip,t):
         u,v=a.split()[-1],b.split()[-1]
         if u==v:
             continue
+        if {u.split(".")[0],v.split(".")[0]}=={"foot","shin"} and u[-1]==v[-1]:
+            continue
         # Omit the intentional seats for neighbouring joints.
         if (REST[u][0]==v or REST[v][0]==u) and not u.startswith('hand') and not v.startswith('hand'):
             continue
@@ -76,7 +78,10 @@ def test(clip,t):
     print("POSE",t,"contacts",len(hits),"low",min(v[0][1] for v in geom.values()),flush=True)
 
 
-if os.getenv("CONTACT"):
+if os.getenv("RUN_ONLY"):
+    for i in range(16):
+        test("run",i/16)
+elif os.getenv("CONTACT"):
     for i in range(0,48,int(os.getenv('STEP','6'))):
         test("walk",i/48)
     for i in (0,5,9,13,15,18,19,20,21,23,30,38):

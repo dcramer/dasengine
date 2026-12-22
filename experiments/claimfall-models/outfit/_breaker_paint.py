@@ -1,4 +1,5 @@
 import os
+from _works import steelcoat, weep, polish
 from _paint import *
 
 
@@ -9,6 +10,7 @@ def coat(parts):
         mesh=obj.data
         press=obj["skin"].startswith("press-")
         if not press:
+            polish(obj,("tempered","graphite"))
             unwrap_stock(obj,2.56)
         else:
             mesh.uv_layers.active.name="UVMap"
@@ -118,6 +120,10 @@ def weather(mat,key,lo,width):
     fog=((.36-.55*y)+.36*b+.32*c+.21*stain-.42).clip(0,1)
     if foot:
         fog=(fog+.32*(1-y)+.41*dirt).clip(0,1)
+    base=np.ones_like(a)
+    if not side:
+        steelcoat(color,rough,base,h,"rolled",a,b,c,sand,u,v)
+        paint([.621,.641,.657],.72*rim)
     if drum:
         front=.5+s*(x-.5)
         if s>0:
@@ -134,6 +140,7 @@ def weather(mat,key,lo,width):
         v0=.798 if not foot else .36
         stripe=(abs(y-v0)<.087)&(abs(x-.5)<(.39 if not foot else .29))
         caution=np.where(((x*9.5-y*2.7*s)%1)<.417,.123,1)
+        base[stripe]=0
         paint(caution[:,:,None]*np.array([.586,.275,.013]),stripe*.95)
     if "bib" in key:
         paint([.638,.646,.609],stamp(.62-(x-.5)*15,(y-.686)*10.2,sand)*.87)
@@ -179,7 +186,14 @@ def weather(mat,key,lo,width):
     color*=np.where((y>1.015)[:,:,None],.67,1.)
     # The engine preserves metallic texels through side tinting. Include
     # the rusty primer in the exposed surface under the enamel.
-    metal=((damage>.145) if side else (metal>.435)).astype(np.float32)
+    metal=((damage>.145) if side else ((metal>.435)|(base>.5))).astype(np.float32)
+    if saddle:
+        for yy in (.185,.82):
+            weep(color,rough,(abs(x-.5)-.145)*.82,(y-yy)*.36,.021,b,sand)
+    if "bib" in key:
+        weep(color,rough,(x-.5)*.91,(y-.407)*.415,.104,b,c)
+    if "cell" in key:
+        weep(color,rough,(x-.5)*.733,(y-.245)*.54,.049,b,c)
     return finish(key,color,rough.clip(.285,.752),metal,h)
 
 
@@ -212,6 +226,8 @@ def stockwear(mat,key):
     depth=.024*grain+.043*c-.229*wipe-.12*oil
     metal=np.full_like(a,mat["alloy"])
     color=scale[:,:,None]*np.asarray(mat["tint"],np.float32)
+    if key in ("tempered","graphite","oil"):
+        steelcoat(color,rough,metal,depth,key,a,b,c,grain,u,v)
     if key.startswith("boot-"):
         # The projected stock repeats every 39 cm. On a vertical face v
         # is height from the ground. Clay collects under the bumper.
@@ -293,4 +309,6 @@ def chips(key):
     color+=rub[:,:,None]*np.array([.39,.341,.301])
     rough=.41+.13*b-.23*grease+.24*soot-.21*rub+.056*sand
     depth=.056*sand+.12*c+.12*streak-.32*rub
-    return finish(key,color,rough.clip(.24,.76),(hit>.082).astype(np.float32),depth)
+    weep(color,rough,(u%.25-.125)*.57,(.416-v)*.204,.016,b,c)
+    color*=1.99
+    return finish(key,color,(rough-.08).clip(.24,.76),1,depth)

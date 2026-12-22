@@ -77,6 +77,8 @@ shot("match",29,3.16,(0,1.132,-.043),12,other="roughneck")
 shot("truck",29,9.25,(0,1.42,-.43),12,1.2,other="anvil")
 for i in range(8):
     shot("stride"+str(i),76,3.39,(0,1.112,0),5,step=i*.2,clip="walk")
+for i in range(8):
+    shot("run"+str(i),62,3.63,(0,1.073,-.17),6,step=i*2/30,clip="run")
 if not sys.argv[1:] or "walk" in sys.argv:
     run(["taskset","-c","8-15",os.getenv("DAS_SHOT","target/release/das_shot"),"pack="+pack,
          "shape=breaker","level=0","take=walk","floor=0","sun=35","tint="+paints["blue"],
@@ -85,7 +87,7 @@ if not sys.argv[1:] or "walk" in sys.argv:
 
 # Optional motion studies. das_shot samples the actual pack. Convert only
 # for playback, preserving the duration of both takes to a centisecond.
-for label,clip,frames,duration,a in (("loop","walk",24,160,59),("fire","shot",24,150,53)):
+for label,clip,frames,duration,a in (("sprint","run",16,53,66),("loop","walk",24,160,59),("fire","shot",24,150,53)):
     if label not in sys.argv[1:]:
         continue
     cmd=["taskset","-c","8-15","convert","-loop","0"]
@@ -94,7 +96,7 @@ for label,clip,frames,duration,a in (("loop","walk",24,160,59),("fire","shot",24
     for i in range(frames):
         frame=label+"%02d"%i
         sys.argv.append(frame)
-        shot(frame,a,3.38,(0,1.117,-.071),8,1.19,step=i*duration/(100*frames),clip=clip)
+        shot(frame,a,3.55,(0,1.093,-.135),8,1.19,step=i/30 if clip=="run" else i*duration/(100*frames),clip=clip)
         path=folder/(frame+".png")
         (dest/path.name).replace(path)
         delay=round((i+1)*duration/frames)-round(i*duration/frames)
