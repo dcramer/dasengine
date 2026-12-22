@@ -51,8 +51,8 @@ fn main() -> Result<(), String> {
     let mut at = Vec3::ZERO;
     if mode == "outline" || mode == "group" {
         let row = if name == "needler-2" {
-            at = V(-1., 0., 0.);
-            vec![("needler", 1., 0., 0., -0.44)]
+            at = V(-1.15, 0., 0.);
+            vec![("needler", 1.15, 0., 0., 0.66)]
         } else if mode == "group" {
             at = V(0.16, 1.24, 5.68);
             vec![
@@ -121,7 +121,7 @@ fn main() -> Result<(), String> {
             turn: Quat::around(
                 Vec3::Y,
                 if family && name == "needler-2" {
-                    -0.44
+                    -0.74
                 } else if mode == "group" {
                     -0.51
                 } else {
@@ -277,7 +277,7 @@ fn main() -> Result<(), String> {
     }
     if mode == "group" {
         if name == "needler-2" {
-            return shot("old-new", V(0., 1.98, -4.44), V(0., 1.04, 0.12), 0.685, 0, 2, "", 0., true);
+            return shot("old-new", V(0., 2.53, -4.58), V(0., 1.06, 0.08), 0.685, 0, 2, "", 0., true);
         }
         return shot("first-base", V(-0.88, 4.94, -14.35), V(0.54, 4.19, 0.6), 0.77, 0, 2, "", 0., true);
     }

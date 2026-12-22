@@ -109,7 +109,39 @@ def foot():
         pits("pad0", p, 0.438, 0.12, 0.013)
     base = bone("bulb", (0, 0.26, 0.06))
     oval(base, "gut", (0, 0.362, 0.049), (0.435, 0.272, 0.652), "muscle", 42, 54)
+    # A stretched crop bridges the gills at the leading edge. Its scutes
+    # shingle forward above the foot, leaving the pumping centre exposed.
+    stroke(
+        base,
+        "side",
+        [
+            (0, 0.513, -0.204, 0.16, 0.061),
+            (0, 0.503, -0.342, 0.234, 0.078),
+            (0.007, 0.471, -0.461, 0.24, 0.083),
+            (0.022, 0.429, -0.558, 0.164, 0.047),
+            (0.021, 0.381, -0.653, 0.059, 0.028),
+        ],
+        42,
+        31,
+        style="web",
+    )
     for s in [-1, 1]:
+        for j in range(3):
+            c = V((s * (0.047 + 0.027 * j), 0.471 + 0.031 * j, -0.595 + 0.079 * j))
+            cord(
+                base,
+                "armour",
+                [
+                    (c, 0.012),
+                    (c + V((s * 0.097, 0.017, 0.032)), 0.039),
+                    (c + V((s * 0.18, -0.014, 0.089)), 0.059),
+                    (c + V((s * 0.219, -0.094, 0.148)), 0.024),
+                ],
+                Y,
+                "scute",
+                27,
+                19,
+            )
         # Wet mantle pulled over the hook roots. Tint the broad paired gills.
         p = cord(
             base,
@@ -117,8 +149,8 @@ def foot():
             [
                 (V((s * x, y, z)), r)
                 for x, y, z, r in [
-                    (0.164, 0.333, -0.585, 0.03),
-                    (0.26, 0.391, -0.394, 0.104),
+                    (0.164, 0.333, -0.585, 0.049),
+                    (0.26, 0.404, -0.394, 0.12),
                     (0.328, 0.419, -0.213, 0.134),
                     (0.372, 0.417, 0.014, 0.112),
                     (0.312, 0.365, 0.313, 0.115),
@@ -234,7 +266,7 @@ def stem():
     for j in range(5):
         t = j / 4
         y = 0.509 + 0.142 * j
-        c = V((0.019 * sin(t * 5), y, 0.045 + 0.083 * sin(t * pi)))
+        c = V((0.013 * sin(t * 5), y, 0.045 + 0.083 * sin(t * pi)))
         a = unit(Y + Z * (0.18 - 0.419 * t))
         h = 0.359 - 0.081 * sin(t * 2.3)
 
@@ -248,7 +280,7 @@ def stem():
                 style=style,
             )
 
-        p = ring("armour", [-0.074, -0.031, 0.039, 0.084], [0.874, 1.091, 1.076, 0.924], "hull")
+        p = ring("armour", [-0.074, -0.031, 0.039, 0.084], [0.874, 1.091, 1.076, 0.924], "knuckle")
         welt(b, p, 0.671, 0.017, "flange")
         pits(b, p, 0.54, 0.22 + j * 0.183, 0.011, 5)
         ring("lip", [0.039, 0.083, 0.124], [0.88, 1.042, 0.898], "muscle")
@@ -513,19 +545,30 @@ def lid():
                         u += h * (0.066 if diverge == 0.27 else -0.058)
                         v += s * 0.043 * h * h
                     q = trace(pad, u, v)
-                    r = 0.012 * scale * (1 - h**1.2)
-                    rows.append((q - L * r * 0.28, r))
+                    r = 0.011 * scale * (1 - h**1.2)
+                    rows.append((q - L * r * (0.52 + 0.31 * cos(g * 9 + j)), r))
                 cord(b, "lip" if j == 2 else "cord", rows, L, "muscle", 32, 12)
         # The lid is a dinner plate. Traces of the last meal in its hollow.
         if s > 0:
             for j in range(6):
                 c = trace(pad, 0.475 + j * 0.037, 0.324 + 0.018 * cos(j * 3))
                 oval(b, "crease", c, (0.037, 0.008, 0.032), "muscle", 12, 12)
-                spike(b, c + L * 0.011, X * (0.079 - 0.006 * j) + D * 0.034, 0.011, "tooth", D, Y)
+                spike(
+                    b,
+                    c + L * 0.011,
+                    X * (0.079 - 0.006 * j) + D * (0.016 + 0.02 * sin(j * 2.31)),
+                    0.011,
+                    "tooth",
+                    D,
+                    Y,
+                )
             cord(
                 b,
                 "larva",
-                [(trace(pad, t, 0.321) + L * 0.018, 0.017) for t in np.linspace(0.438, 0.667, 8)],
+                [
+                    (trace(pad, t, 0.321 + 0.009 * sin(t * 34)) + L * 0.014, 0.012)
+                    for t in np.linspace(0.438, 0.667, 8)
+                ],
                 X,
                 "grub",
                 32,
@@ -583,7 +626,7 @@ def lid():
         oval(b, "crease", q, (0.049, 0.01, 0.036), "muscle", 21, 15)
         for i in range(4):
             c = trace(pad, 0.413 + 0.047 * j + 0.012 * cos(i * 3), 0.357 + 0.021 * sin(j + i))
-            oval(b, "spit", c, (0.008, 0.006, 0.009), "smooth", 13, 12)
+            oval(b, "spit", c, (0.006, 0.004, 0.007), "smooth", 13, 12)
     for i in range(6):
         c = C - A * 0.451 + ray(tau * i / 6) * 0.04
         q = bone("froth" + str(i), c)
@@ -636,7 +679,16 @@ def pose(clip, f, n, speed):
     wind = (ramp(f, 0.018, 0.125) * ramp(f, 0.231, 0.152)) if shoot else 0
     recoil = kick * 0.037 * cos(15 * u)
     base = T(
-        (0.022 * sin(u), 0.018 * cos(u * 2) - 0.074 * brace + 0.028 * wind - 0.046 * gulp + 0.053 * belch, recoil)
+        (
+            0.022 * sin(u),
+            0.018 * cos(u * 2)
+            + (0.021 * sin(3 * u) if clip == "crawl" else 0)
+            - 0.074 * brace
+            + 0.028 * wind
+            - 0.046 * gulp
+            + 0.053 * belch,
+            recoil,
+        )
     ) @ turn("bulb", rot(0.034 * sin(u), 0, 0.049 * cos(u)))
     m["bulb"] = base
     for s in [-1, 1]:
