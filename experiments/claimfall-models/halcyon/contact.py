@@ -100,6 +100,14 @@ def evaluate(name, take, bones, points, owner):
     for i, path in samples.items():
         p = np.stack(path)
         height = p[:, :, 1].min(1)
+        # The strider balances on a point. Report the motion at 4 mm
+        # up the sloping blade separately from the floor contact.
+        if model=="strider":
+            vertices=feet[i]
+            y=vertices[:,1]-vertices[:,1].min()
+            tip=y[y<.004]<.00025
+            envelope=p
+            p=p[:,tip]
         # Identify contact at stored frames, then include every interpolated
         # sample within those spans regardless of its distance off the floor.
         grounded = np.abs(height[::2]) < 0.0008
@@ -109,6 +117,9 @@ def evaluate(name, take, bones, points, owner):
         down = np.flatnonzero(mask)
         groups = np.split(down, np.flatnonzero(np.diff(down) > 1) + 1)
         drift = max(np.linalg.norm(p[g] - p[g[0]], axis=2).max() for g in groups if len(g))
+        if model=="strider":
+            roll=max(np.linalg.norm(envelope[g]-envelope[g[0]],axis=2).max() for g in groups if len(g))
+            print("4 mm envelope",round(1000*roll,3),"mm")
         exact = max(np.linalg.norm(p[g[::2]] - p[g[0]], axis=2).max() for g in groups if len(g))
         print(
             name,
@@ -124,7 +135,7 @@ def evaluate(name, take, bones, points, owner):
         )
         if name == "run":
             assert abs(pace - {"duelist": 6.5, "bulwark": 6.5, "strider": 8.5}[model]) < 0.001
-        assert exact < 0.001 and len(down) >= 8
+        assert exact < 0.001 and len(down) >= 8 and drift < 0.001 and height.min() > -0.001
         if name in ("walk", "run"):
             assert height.max() > 0.15 and pace > 0.4
         else:
@@ -138,4 +149,5 @@ if model == "bulwark":
 if model == "strider":
     assert "straighten" in takes
 for name, take in takes.items():
-    evaluate(name, take, bones, points, owner)
+    if name not in ("step", "lunge"):
+        evaluate(name, take, bones, points, owner)

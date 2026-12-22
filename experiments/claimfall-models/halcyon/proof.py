@@ -114,34 +114,30 @@ save("values.png", np.repeat(np.hstack([1.0 - seen, np.where(seen, grey, 0.93)])
 
 
 def check_pose():
-    """Apply shot's global rotations to points using the GLB bind matrices and weights."""
-    from pose import stride, step
-
-    if walker:
-        stride = step
-    from mathutils import Matrix
+    """Evaluate the exported lunge or step from its first GLB sample."""
+    from mathutils import Matrix, Quaternion
 
     nodes = meta["nodes"]
     rig = meta["skins"][0]
     names = [nodes[i]["name"] for i in rig["joints"]]
     bind = read(rig["inverseBindMatrices"]).reshape(-1, 4, 4).transpose(0, 2, 1)
-    rest = np.linalg.inv(bind)[:, :3, 3] * [-1, 1, -1]
-    m = np.broadcast_to(np.eye(4), bind.shape).copy()
+    take = next(a for a in meta["animations"] if a["name"] == ("step" if walker else "lunge"))
+    pose = [node.copy() for node in nodes]
+    for ch in take["channels"]:
+        target = ch["target"]
+        pose[target["node"]][target["path"]] = read(take["samplers"][ch["sampler"]]["output"])[0]
+    parent = {child: i for i, node in enumerate(nodes) for child in node.get("children", [])}
 
-    def children(i):
-        yield i
-        for j in nodes[i].get("children", []):
-            yield from children(j)
+    def world(i):
+        node = pose[i]
+        x, y, z, w = node.get("rotation", (0, 0, 0, 1))
+        local = (
+            Matrix.Translation(node.get("translation", (0, 0, 0))) @ Quaternion((w, x, y, z)).to_matrix().to_4x4()
+        )
+        return world(parent[i]) @ local if i in parent else local
 
-    for word in stride.rstrip(";").split(";"):
-        name, turn = word.split(":")
-        j = names.index(name)
-        pivot = m[j, :3, :3] @ rest[j] + m[j, :3, 3]
-        chain = [rig["joints"].index(i) for i in children(rig["joints"][j])]
-        for axis, d in zip("XYZ", turn.split(",")):
-            rot = np.array(Matrix.Rotation(np.deg2rad(float(d)), 4, axis))
-            rot[:3, 3] = pivot - rot[:3, :3] @ pivot
-            m[chain] = rot @ m[chain]
+    flip = np.diag([-1, 1, -1, 1])
+    m = flip @ np.array([world(i) for i in rig["joints"]]) @ bind @ flip
     floor = {}
     used = set()
     for prim in meta["meshes"][0]["primitives"]:

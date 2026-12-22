@@ -14,7 +14,7 @@ def pivot(p, a, axis):
     return Matrix.Translation(p) @ Matrix.Rotation(radians(a), 4, axis) @ Matrix.Translation(-p)
 
 
-def solve(h, k, a, hh, aa):
+def solve(h, k, a, hh, aa, pole=None):
     # Intersect spheres about the hip and ankle, then pull the knee
     # towards the high side of the original leg plane.
     upper = (k - h).length
@@ -23,7 +23,7 @@ def solve(h, k, a, hh, aa):
     assert abs(upper - lower) < d < upper + lower, "Shorten the stride to keep the links in reach."
     axis = (aa - hh).normalized()
     u = (d * d + upper**2 - lower**2) / (2 * d)
-    pole = k - h
+    pole = k - h if pole is None else pole
     kk = hh + axis * u + (pole - axis * pole.dot(axis)).normalized() * (upper**2 - u**2) ** 0.5
 
     def link(p, q, new, other):
@@ -76,7 +76,24 @@ def pose(clip, frame, duration, rest):
     return transforms
 
 
-def actions(rig, model):
+def gesture(clip, skeleton, rest):
+    # Preserve the original inspection poses after separating foot controls.
+    from pose import step, stride
+
+    moves = {}
+    for item in (step if clip == "step" else stride).strip(";").split(";"):
+        name, angles = item.split(":")
+        moves[name] = [float(a) for a in angles.split(",")]
+    result = {None: Matrix.Identity(4)}
+    for name, parent, _ in skeleton:
+        m = result[parent]
+        for axis, angle in zip("XYZ", moves.get(name, ())):
+            m = pivot(m @ rest[name], angle, axis) @ m
+        result[name] = m
+    return result
+
+
+def actions(rig, model, skeleton):
     from pace import charge, scuttle
 
     motion, clips = {
@@ -89,11 +106,15 @@ def actions(rig, model):
     scene.render.fps = 30
     scene.frame_start, scene.frame_end = 1, 61
     basis = art.ACROSS
-    rest = {key: Vector(p) for key, _, p in art.BONES}
+    rest = {key: Vector(p) for key, _, p in skeleton}
+    if model in ("duelist", "strider"):
+        clips.append(("step" if model == "strider" else "lunge", 3))
     for clip, frames in clips:
         prev = {}
         for frame in range(frames + 1):
-            matrices = motion(clip, frame, frames, rest)
+            matrices = (
+                gesture(clip, skeleton, rest) if clip in ("step", "lunge") else motion(clip, frame, frames, rest)
+            )
             for key, parent, _ in art.BONES:
                 if key not in matrices:
                     matrices[key] = matrices[parent]

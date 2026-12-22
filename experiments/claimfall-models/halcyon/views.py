@@ -23,7 +23,6 @@ folder = root / model / sys.argv[1]
 folder.mkdir(exist_ok=True, parents=True)
 os.environ.update(LP_NUM_THREADS="6", OMP_NUM_THREADS="6", CARGO_BUILD_JOBS="6", RAYON_NUM_THREADS="6")
 size = int(os.getenv("SIZE", 384))
-from pose import stride, step
 
 
 def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None, take=None):
@@ -36,7 +35,9 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None, take=None):
     to = x * c + z * s, y, z * c - x * s
     a, e = radians(az), radians(el)
     at = tuple(t + dist * d for t, d in zip(to, (sin(a) * cos(e), sin(e), cos(a) * cos(e))))
-    pose = (step if name in ("step", "reverse") else stride if name == "lunge" else "") + f"base:0,{yaw},0"
+    pose = f"base:0,{yaw},0"
+    if name in ("step", "reverse", "lunge"):
+        take = ("lunge" if name == "lunge" else "step", 0)
 
     def vector(p):
         return ",".join(f"{x:.7f}" for x in p)
@@ -187,10 +188,10 @@ if "films" in sys.argv:
         angle, el, distance, target = 54, 11, 7.26, (0, 1.63, 0)
     elif walker:
         clips = {"walk": 36, "run": 14, "straighten": 30}
-        angle, el, distance, target = 59, 9, 5.24, (0, 1.33, -0.1)
+        angle, el, distance, target = 35, 13, 5.58, (0, 1.33, -0.1)
     else:
         clips = {"walk": 30, "run": 14}
-        angle, el, distance, target = 60, 9, 3.19, (0, 1.0, 0)
+        angle, el, distance, target = 27, 13, 3.53, (0, 1.0, 0)
     for clip, count in clips.items():
         if os.getenv("CLIPS") and clip not in os.environ["CLIPS"].split(","):
             continue

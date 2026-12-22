@@ -203,6 +203,17 @@ def convert(budget):
     if model.data.validate(verbose=True):
         raise ValueError("Invalid faces. Check the sampled grid before exporting.")
     model.data.transform(art.ACROSS)
+    # The engine interpolates local turns at 30 Hz. A contact driven by
+    # three turning links describes an arc between samples. Give each
+    # end effector a linear track relative to the moving base instead.
+    skeleton = art.BONES.copy()
+    for i, (joint, parent, p) in enumerate(skeleton):
+        if joint.startswith(("foot.", "sole.")):
+            art.BONES[i] = (joint, "base", p)
+        if name == "strider" and joint.startswith("knee."):
+            radial = unit(V(p) * [1, 0, 1])
+            toe = radial * (1.65 if "fore" in joint else 1.81)
+            art.BONES[i] = (joint, "base", tuple(toe))
     rig = art._rig(name, model)
     if name == "strider":
         from pose import after_blink
@@ -221,7 +232,7 @@ def convert(budget):
     if name in ("duelist", "strider", "bulwark"):
         from march import actions
 
-        actions(rig, name)
+        actions(rig, name, skeleton)
     art._select([model, rig], model)
     print("Writing", art._count([model]), "triangles", len(art.BONES), "bones", round(time.monotonic() - start, 2))
     bpy.ops.export_scene.gltf(

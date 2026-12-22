@@ -36,17 +36,19 @@ def charge(clip, frame, duration, rest):
         phase = (t + 0.5 * i) % 1
         z, lift, u = swing(phase, duty, distance)
         h, k, heel, foot = [rest[name + tag] for name in ("thigh", "shin", "heel", "foot")]
-        at = root @ translated(-0.07 * sign, lift * (0.389 if run else 0.17), z - foot.z)
+        at = root @ translated(-0.07 * sign, lift * (0.331 if run else 0.222), z - foot.z)
         # Fold the rear ankle beneath the hock on the recovery stroke.
         pitch = degrees(asin((0.056 - 0.32 * z) / 0.294)) - 27
         rear = at @ pivot(foot, pitch, "X")
-        pose["thigh" + tag], pose["shin" + tag] = solve(h, k, heel, hip @ h, rear @ heel)
+        pose["thigh" + tag], pose["shin" + tag] = solve(
+            h, k, heel, hip @ h, rear @ heel, Vector((0.13 * sign, 0, -1))
+        )
         pose["heel" + tag] = rear
         pose["foot" + tag] = at @ pivot(foot, -lift * (27 if run else 12), "X")
         arm = "arm" + tag
         fore = "fore" + tag
-        pose[arm] = chest @ pivot(rest[arm], (-31 + 11 * sign * sin(a)) if run else -6 - 19 * sign * cos(a), "X")
-        pose[fore] = pose[arm] @ pivot(rest[fore], -51 if run else 5 + 6 * sign * sin(a), "X")
+        pose[arm] = chest @ pivot(rest[arm], (-40 + 9 * sign * sin(a)) if run else -6 - 19 * sign * cos(a), "X")
+        pose[fore] = pose[arm] @ pivot(rest[fore], -59 if run else 5 + 6 * sign * sin(a), "X")
     prev = hip
     for j in range(3):
         key = f"sash{j}"
@@ -83,7 +85,7 @@ def scuttle(clip, frame, duration, rest):
         toe.y = 0
         toe = toe.normalized() * (1.65 if "fore" in tag else 1.81)
         target = root @ (toe + Vector((0, lift * (0.433 if run else 0.295), z)))
-        upper = body @ pivot(hip, -z * 34 * (1 if tag.endswith(".r") else -1), "Y")
+        upper = body @ pivot(hip, -z * 26 * (1 if tag.endswith(".r") else -1), "Y")
         pose["hip" + tag] = upper
         pose["elbow" + tag], pose["knee" + tag] = solve(elbow, knee, toe, upper @ elbow, target)
     return pose
