@@ -12,14 +12,17 @@ def face():
         p[...,2]+=f*(17*bell((x-49)/34)*bell((y-2058)/21)-26*bell(x/16)*bell((y-2031)/51)-13*bell((x-59)/31)*bell((y-2023)/25)-17*bell((y-2081-.16*x)/16))
     mask=sweep("mask",b,"bisque",[(0,1892,-98,8,10),(0,1917,-88,51,54),(0,1968,-62,83,75),(0,2020,-42,109,102),(0,2070,-31,117,103),(0,2130,-24,109,97),(0,2185,-21,62,54),(0,2200,-17,5,5)],axis=Y,detail=model,res=(108,76))
     for s,_ in pairs:
-        for key,r,z in [("cast",13,3),("stocking",10,8),("ember",4.5,12)]:
-            chase(mask,key,[(.482,.16*s,.8),(.524,.39*s,r),(.549,.643*s,r*.67),(.608,.936*s,.3)],offset=z,res=(18,26))
-        chase(mask,"reed",[(.55,.06*s,1),(.597,.29*s,5),(.614,.627*s,3.5),(.669,1.34*s,.4)],offset=1)
+        for key,r,z in [("cast",16,0),("stocking",13,5),("flame",3,17)]:
+            chase(mask,key,[(.48,.124*s,.15),(.513,.32*s,r*.864),(.541,.547*s,r),(.555,.78*s,r*.63),(.606,.973*s,.13)],offset=z,res=(24,44))
+        chase(mask,"reed",[(.55,.06*s,.12),(.597,.29*s,4),(.614,.627*s,2.5),(.669,1.34*s,.15)],offset=1)
         chase(mask,"wire",[(.036,.28*s,.51),(.265,s*.96,1.8),(.53,1.158*s,2.4),(.821,1.104*s,.31)],offset=.6)
         band("ear",b,"cast",(s*111,2030,3),45,7,7,axis=unit(X*s+.02*F),steps=43)
         stud(b,"shell",(s*120,2024,3),19,32,18)
     for path in [[(.92,.63),(.783,.69),(.699,.438),(.606,.472),(.522,.538),(.421,.441),(.37,.599),(.231,.51),(.123,.907)],[(.421,.441),(.387,.212),(.323,.147),(.256,-.222)],[(.7,.433),(.721,.137),(.691,.051),(.738,-.315)]]:
         chase(mask,"wire",[(t,a,1.93 if i else .7) for i,(t,a) in enumerate(path)],offset=.71,res=(12,38))
+        for j in range(3):
+            a=.346+j*.133
+            chase(mask,"reed",[(.47+j*.008,s*a,1.2),(.448,s*(a+.036),1.72),(.398+j*.022,s*(a-.067),.12)],offset=.71)
     return mask
 
 def fan():
@@ -33,6 +36,10 @@ def fan():
         for t,w in [(0,11),(.39,34),(.75,49),(.922,58),(.977,39),(1,3)]:
             pts.append((*point(t,a),w,8+9*t))
         o=sweep("fan rib",b,"satin",pts,F,bow=.21,lip=4,res=(32,26))
+        if abs(j)>2:
+            def scallop(xyz,t,u):
+                xyz[...,2]-=21*sin(t*pi)
+            sweep("feather",b,"inlay",[(*point(t,a),w,5) for t,w in [(.322,5),(.59,32),(.823,43),(.958,15),(.991,.4)]],F,bow=.08,detail=scallop,res=(24,23))
         hem(o,"cast",1.397,w=4)
         hem(o,"wire",-.05,w=1.55)
         p=point(.812,a)+F*25
@@ -42,6 +49,10 @@ def fan():
             rod(b,"cast",[p-side*8*s,p+axis*64+side*s*36,p+axis*124+side*s*23,p+axis*161],5,m=24,front=F)
         stud(b,"shell",p+axis*74,12,23,13)
         stud(b,"wire",p+axis*159,6)
+        if j%2==0:
+            for u in [-1,1]:
+                curl(b,"reed",p+axis*80+side*21*u,side*u*17,axis*33,4)
+        rod(b,"cast",[point(t,a)-F*19 for t in [.16,.55,.78,1]],4,m=23)
     for t in [.173,.54]:
         rod(b,"reed",[point(t,a)+F*20 for a in np.linspace(-1.24,1.24,31)],6,m=54,front=F)
 
@@ -51,19 +62,35 @@ def torso():
     for y,w,k in [(1840,91,"cast"),(1858,93,"reed"),(1873,88,"bisque"),(1894,83,"wire")]:
         band("ruff",b,k,(0,y,0),w,7,10,axis=Y,steps=52)
     # The waist of the soundboard cuts sharply back inside its two bouts.
-    o=sweep("belly",b,"satin",[(0,1230,0,83,68),(0,1300,0,167,112),(0,1390,-9,179,129),(0,1480,0,122,101),(0,1540,-9,128,119),(0,1640,-16,208,151),(0,1728,0,211,133),(0,1790,4,121,101),(0,1807,8,69,78)],lip=9,res=(76,66))
+    o=sweep("belly",b,"satin",[(0,1230,0,83,68),(0,1300,0,153,106),(0,1390,-9,157,113),(0,1480,0,117,90),(0,1540,-9,128,119),(0,1640,-16,208,151),(0,1728,0,211,133),(0,1790,4,121,101),(0,1807,8,69,78)],lip=9,res=(76,66))
     for s,_ in pairs:
         hem(o,"cast",s*1.31,.08,.96,11,3)
         hem(o,"wire",s*1.148,.071,.948,3.16,1)
         hem(o,"cord",s*2.06,.03,.972,9,2)
         # Scroll sound holes have an undercut bead and a dark throat.
-        hole=[(.693,.467),(.661,.637),(.622,.576),(.538,.53),(.437,.745),(.366,.732),(.333,.54),(.366,.456)]
-        for key,w,off in [("reed",13,1),("stocking",10,6)]:
-            chase(o,key,[(t,a*s,w if j not in [0,7] else w*1.42) for j,(t,a) in enumerate(hole)],offset=off,res=(16,44))
+        hole=[(.684,.54),(.702,.697),(.663,.703),(.627,.579),(.55,.542),(.411,.766),(.36,.71),(.333,.538),(.356,.459),(.378,.538)]
+        for key,w,off in [("reed",11,1),("stocking",9,5)]:
+            chase(o,key,[(t,a*s,w if j not in [0,9] else .13) for j,(t,a) in enumerate(hole)],offset=off,res=(16,54))
+        for t,a in [(.687,.529),(.373,.534)]:
+            p=trace(o,t,s*a,4)
+            stud(b,"wire",p,13,13,7)
+            stud(b,"stocking",p+F*5,9,9,5)
         for i in range(2):
-            chase(o,"wire",[(t,s*(.034+.067*i),1.61) for t in [.094,.23,.34,.44,.535,.62,.733,.89]],offset=11,res=(8,43))
+            x=s*(7+14*i)
+            rod(b,"wire",[(x,1281,-116),(x,1391,-147),(x,1536,-178),(x,1650,-186),(x,1730,-167)],1.68,m=31)
         leaf(b,"cast",V([0,1730,-146]),V([132*s,1759,-86]),Y,22,9)
-    rod(b,"reed",[(-49,1536,-139),(0,1539,-156),(49,1536,-139)],8)
+        for j in range(3):
+            t=j*.03
+            chase(o,"reed",[(.59,s*(.86+t),.25),(.689,s*(.78+2*t),3.45),(.769,s*(.611+3*t),2),(.803,s*(.281+4*t),.21)],offset=1)
+        # A pierced bridge with scroll feet and a pear-shaped heart cutout.
+        rod(b,"cast",[(52*s,1501,-131,8),(37*s,1514,-158,8),(47*s,1544,-170,6),(52*s,1563,-174,3),(23*s,1557,-174,4),(0,1560,-174,4)],8,front=F)
+        rod(b,"reed",[(0,1516,-166),(19*s,1538,-171),(13*s,1545,-171),(0,1538,-171)],3,front=F)
+        curl(b,"reed",V([s*31,1524,-172]),X*s*11,Y*17,3.5)
+        stud(b,"wire",(s*46,1502,-135),15,5,27)
+        for j in range(3):stud(b,"shell",(s*(9+7*j),1559,-178),2.28)
+    rod(b,"cast",[(0,1284,-110,12,13),(0,1332,-142,25,12),(0,1413,-147,38,14)],19)
+    for x in [-21,-7,7,21]:
+        stud(b,"wire",(x,1390,-158),5,7,4)
     flower(b,V([0,1724,-150]),"shell",33)
     lens("hips","hips","stocking",(0,1240,4),(167,137,128),res=(48,32))
     return o
@@ -72,9 +99,9 @@ def mantle():
     # Cut a bias hem, gather tightly under the left bight, release into long folds.
     def fold(p,t,a):
         f=sin(a)
-        p[...,2]+=((29+51*t)*sin(16*f+2*t+.44*sin(4*t))+11*sin(32*f+.5*t))*(.36+t*.64)
-        p[...,1]+=(f*122+31*cos(f*16))*t*t+39*f*(1-t)
-    o=sweep("opera half","cape","pile",[(-180,1787,99,112,35),(-269,1610,385,207,49),(-319,1320,588,253,33),(-419,908,682,328,29),(-521,568,778,383,19)],axis=Y,front=F,detail=fold,res=(192,62))
+        p[...,2]+=((29+51*t)*sin(14*f+2*t+.61*sin(4*t+f*4))+11*sin(32*f+.5*t))*(.36+t*.64)
+        p[...,1]+=(f*132+39*cos(f*16))*t*t+39*f*(1-t)
+    o=sweep("opera half","cape","pile",[(-180,1787,99,112,35),(-269,1610,385,207,49),(-319,1320,588,253,33),(-419,908,682,328,29),(-563,522,778,421,19)],axis=Y,front=F,detail=fold,res=(192,62))
     # The sweep runs downwards with a fixed up-axis section.
     o["inverted"]=True
     o.data.flip_normals()
@@ -110,7 +137,23 @@ def leg(s,tag):
     for t in [.089,.142,.884,.945]:rim(boot,"reed",t,4)
     shoe=sweep("silk toe",c,"cast",[(*(foot+V([0,y,z])),w,d) for y,z,w,d in [(4,61,26,19),(-19,23,50,62),(-41,-31,55,63),(-71,-107,62,41),(-86,-151,44,29),(-71,-212,3,6)]],Y,axis=F,lip=4,res=(48,36))
     leaf(c,"bisque",foot+Y*44,foot+F*192-Y*54,X,49,20)
-    lens("heel",c,"reed",foot+V([0,-83,28]),(32,32,37))
+    heel=foot+V([0,-115,28])
+    coil(c,heel,Y,36,[(0,1.04),(5,1.07),(9,.99),(17,.907),(34,.61),(58,.977),(77,1.06)],"cast")
+    for y,w in [(6,39),(21,31),(52,33)]:
+        band("welt",c,"wire",heel+Y*y,w,2,2,axis=Y,steps=31)
+    lens("sole",c,"cord",foot+V([0,-104,-114]),(62,11,61))
+    for i in [-1,1]:
+        rod(c,"reed",[heel+[i*29,11,18],heel+[i*17,41,25],heel+[i*35,88,41],heel+[i*21,133,5]],3.75)
+    flower(c,heel+V([0,82,40]),"shell",22)
+    # Plane the two bearing surfaces in the same finish pass.
+    for obj in objects:
+        if obj["bone"]!=c:continue
+        data=obj.data.vertices
+        coords=np.empty(3*len(data),"f")
+        data.foreach_get("co",coords)
+        coords[1::3]=np.maximum(0,coords[1::3])
+        data.foreach_set("co",coords)
+        obj.data.update()
     return shoe
 
 def arm(s,tag):
@@ -125,7 +168,12 @@ def arm(s,tag):
     v=unit(V([.644,-.526,-.81]) if lead else V([-.96,.31,-.376]))
     across=unit(np.cross(v,Y))
     for name,parent,point in [(b,"bodice",p),(f,b,e),(g,f,q),(sword,g,q)]:bone(name,parent,point)
-    lens("round",b,"cast",p,(109,107,104))
+    lens("round",b,"inlay",p,(116,111,118))
+    for j in range(-2,3):
+        a=j*.48
+        v=X*s*cos(a)+F*sin(a)
+        rod(b,"reed",[p+Y*111,p+v*77+Y*85,p+v*116+Y*21],4.1)
+        stud(b,"wire",p+v*81+Y*82,7)
     sleeve=sweep("puff",b,"inlay",[(*(p+t*(e-p)),w,w*.94) for t,w in [(-.09,65),(.11,118),(.34,113),(.64,69),(1,54)]],res=(52,28))
     for a in np.linspace(-pi,pi,9)[:-1]:
         chase(sleeve,"satin",[(.029,a,16),(.321,a+.153,9),(.711,a+.47,4),(.95,a+.39,.9)],res=(12,26))

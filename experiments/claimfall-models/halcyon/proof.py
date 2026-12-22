@@ -20,12 +20,16 @@ hall = "threshold" in sys.argv
 if hall:
     import chapel
 model = "threshold" if hall else "kite" if air else "bulwark" if heavy else "strider" if walker else "duelist"
-portion = sys.argv[-2] in ("votive", "sanctum", "spindle", "still")
+theatre = sys.argv[-2] in ("duelist-2","spindle-2")
+portion = theatre or sys.argv[-2] in ("votive", "sanctum", "spindle", "still")
 if portion:
     import chapel
 
     model = sys.argv[-2]
-    height, span = {"votive": (0.93, 1.2), "sanctum": (10, 37), "spindle": (6.5, 13), "still": (5.5, 15)}[model]
+    if theatre:
+        sys.path.insert(0, str(Path(__file__).parent/"opera"))
+        import kiln
+    height, span = {"duelist-2":(1.25,2.8), "spindle-2":(6.5,13), "votive": (0.93, 1.2), "sanctum": (10, 37), "spindle": (6.5, 13), "still": (5.5, 15)}[model]
 root = out / model / sys.argv[-1]
 root.mkdir(exist_ok=True, parents=True)
 with (out / f"{model}.glb").open("rb") as f:
@@ -58,7 +62,7 @@ def projection(az, el, distance, size):
         key = mat["name"].split()[-1].split(".")[0]
         tint = not mat.get("extras", {}).get("keeps")
         if sys.argv[-1] != "outline":
-            assert tint == (key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
+            assert tint == (key in kiln.tint if theatre else key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
         ink = np.array(list(bytes.fromhex(palette[key]))) / 255.0
         idx = read(prim["indices"]).reshape(-1, 3)
         p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [

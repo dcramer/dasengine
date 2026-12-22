@@ -18,8 +18,8 @@ def view(label,a,e,w,to=mid,clip='rest',t=0,dist=None,tint=blue,bodies=(origin,)
     sun=orbit(a-34,36,1,(0,0,0))
     return still(folder/(label+'.png'),clip,orbit(a,e,d,to),to,t,fov=2*atan(w/(2*d)),tint=tint,sun=sun,bodies=bodies)
 def plates():
-    views=[view('whole',-18,11,width*1.16),view('back',151,6,width*1.13),view('side',83,7,width*1.18),view('top',-22,60,width*1.19)]
-    centres=[('mask',-6,6,(.023,2.051,-.149)),('bridge',7,13,(.02,1.547,-.15)),('heel',145,9,(.236,.115,-.195))] if actor else [('crown',-11,12,(-1.36,11.64,-.37)),('sound',11,8,(.42,7,-.51)),('under',158,6,(-.75,1,.97))]
+    views=[view('whole',-5,10,width*1.34),view('back',151,6,width*1.37),view('side',83,7,width*1.37),view('top',-22,60,width*1.37)]
+    centres=[('mask',-6,6,(.023,2.051,-.149)),('bridge',7,13,(.02,1.547,-.15)),('heel',158,9,(.236,.072,-.168))] if actor else [('crown',-11,12,(-1.36,11.64,-.37)),('sound',11,8,(.42,7,-.51)),('under',158,6,(-.75,1,.97))]
     for key,a,e,to in centres:
         for j,w in enumerate((width,width/3,.19)):
             views.append(view(key+str(j),a,e,w,mid if not j else to))
