@@ -106,7 +106,9 @@ def atlas(key, p):
     if key == "body":
         x, y, z = p.T
         return np.select(
-            [y > 0.65, (y < 0.395) & (z < 0.032), z < -0.32, z > 0.135], ["lift", "front", "muzzle", "rear"], "trunk"
+            [y > 0.65, (y < 0.395) & (z < 0.032) & (x < 0), (y < 0.395) & (z < 0.032), z < -0.32, z > 0.135],
+            ["lift", "front.l", "front.r", "muzzle", "rear"],
+            "trunk",
         )
     return np.full(len(p), key)
 
@@ -233,7 +235,7 @@ def export(budget):
         (name, parent, tuple(np.array(at) * 0.001)) for name, parent, at in json.loads(bpy.context.scene["skeleton"])
     ]
     source = sorted(art._all(), key=lambda o: o.name)
-    importance = dict(fang=3.3, iris=3, socket=2, talon=1.65, horn=1.25, lip=1.45)
+    importance = dict(fang=4, iris=4, socket=3, talon=1.65, horn=1.25, lip=1.45, membrane=1.42)
     costs = []
     for part in source:
         part.data.transform(art.ACROSS.inverted())

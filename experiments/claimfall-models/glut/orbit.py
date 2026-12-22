@@ -38,16 +38,16 @@ def eye(sign):
     r = np.hypot(x - 4, y + 1)
     face = ramp(cos(polar), 0.15, 0.68)
     cornea = face * ramp(r, 17, 0)
-    obj, p = surface("cornea", "iris", x, y, 23 * cos(polar) + 2.3 * cornea)
+    obj, p = surface("cornea", "iris", x, y, 23 * cos(polar) + 3.35 * cornea)
     ray = np.arctan2(y + 1, x - 4)
     fibre = noise(np.column_stack((sin(ray), cos(ray), r)), [0.075, 0.075, 6], 14)
     iris = ramp(r + fibre * 1.3, 14.7, 12.4) * face
-    amber = mix((0.213, 0.042, 0.003), (0.94, 0.50, 0.085), fibre * 0.71 + 0.46 * bell((r - 8) / 4))
-    pupil = ramp(np.hypot((x - 4) / 2.7, (y + 1 + 0.22 * (x - 4)) / 11.0), 0.78, 1.17)
+    amber = mix((0.213, 0.042, 0.003), (0.98, 0.29, 0.04), fibre * 0.71 + 0.46 * bell((r - 8) / 4))
+    pupil = ramp(abs(x - 4) / 2.8 + ((y + 1 + 0.22 * (x - 4)) / 11.0) ** 2, 0.72, 1.17)
     pigment = mix((0.002, 0.0008, 0.001), amber, pupil)
     rgb = mix((0.014, 0.004, 0.005), pigment, iris)
     # Keep the halo at the edge of the pupil faint enough to read its shape.
-    paint(obj, rgb, 0.115 - 0.059 * cornea, 0, 0.052 * iris * pupil * (0.4 + fibre))
+    paint(obj, rgb, 0.163 - 0.061 * cornea, 0, 0.026 * iris * pupil * (0.4 + fibre))
 
     # A closed loop with a rolled inner edge, the soft pad and a deep return
     # into the cheek. The opening sits on the actual eyeball, tapering at the ducts.
@@ -71,7 +71,7 @@ def eye(sign):
     x = 30 * cos(a)
     y = sin(a) * (0.61 + 0.39 * abs(sin(a))) * (11.6 - 2 * upper) + 1.2 * cos(a * 2)
     z = 23 * sqrt(np.maximum(0.04, 1 - (x / 36) ** 2 - (y / 24) ** 2))
-    z += 2.3 * ramp(np.hypot(x - 4, y + 1), 17, 0)
+    z += 3.35 * ramp(np.hypot(x - 4, y + 1), 17, 0)
     obj, p = surface(
         "nictitating rim",
         "socket",

@@ -63,7 +63,7 @@ fn main() -> Result<(), String> {
             kinds: kinds.clone(),
             list: Arc::new(list),
         });
-        scene.sky.sun = Vec3::new(0.56, 0.66, 0.46).direction_or(Vec3::Y);
+        scene.sky.sun = Vec3::new(-0.41, 0.52, 0.74).direction_or(Vec3::Y);
         let picture = renderer.draw_picture(&scene, 40)?;
         fs::write(format!("{folder}/{name}.png"), picture.to_png())
             .map_err(|e| format!("{folder}: {e}. Create it first."))?;
