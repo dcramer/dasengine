@@ -132,3 +132,34 @@ def pipe_stack(x,y,z,r,h,mat=mill):
             pin((-.165*r,height,-1.063*r),(.165*r,height,-1.063*r),.042*r,steel)
         bank((0,h,0),U,.33*r,8)
         tube(.23*r,.203*r,(0,h+.08*r,0),sides=48,round=.013*r,stuff=vent)
+
+
+@contextmanager
+def section(label):
+    """Freeze independent fittings together, updating the scene once per batch."""
+    previous=set(art._all())
+    with skin(label):
+        yield
+    groups={}
+    for obj in art._all():
+        if obj not in previous:
+            groups.setdefault((obj["skin"],obj["bone"]),[]).append(obj)
+    graph=bpy.context.evaluated_depsgraph_get()
+    # Read every evaluated mesh before changing any of their inputs.
+    parts=[(o,bpy.data.meshes.new_from_object(o.evaluated_get(graph)))
+           for batch in groups.values() for o in batch]
+    for o,m in parts:
+        m.transform(o.matrix_world)
+        o.modifiers.clear()
+        o.data=m
+        o.matrix_world=I
+    bpy.context.view_layer.update()
+    for (kind,tag),batch in groups.items():
+        first=batch[0]
+        if len(batch)>1:
+            with bpy.context.temp_override(active_object=first,object=first,
+                     selected_editable_objects=batch,selected_objects=batch):
+                bpy.ops.object.join()
+        first.name=kind+" "+tag
+    if len(parts)>100:
+        print("ART section",label,len(parts),flush=True)

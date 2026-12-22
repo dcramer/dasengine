@@ -31,7 +31,7 @@ def review():
     lines=[]
     for j,(az,el) in enumerate(((31,24),(0,4),(88,10),(-139,23),(-32,54),(180,5))):
         lines.append(camera(out/f"v{j}.png",name,a,b,az,el,d,(0,h,z)))
-    near=[[(0,1.763,-.85),(-1.08,.87,-1.047),(.54,1.636,-.66)],[],[],[]][ix]
+    near=[[(0,1.763,-.85),(-1.08,.87,-1.047),(.54,1.636,-.66)],[(4.173,2.85,-9.86),(-1.26,2.36,-.944),(0,11.841,-5.892)],[],[]][ix]
     for j,point in enumerate(near):
         lines.append(camera(out/f"detail{j}.png",name,a,b,13,8,.54,point))
     for teamname in list(COLORS)[:4]:
