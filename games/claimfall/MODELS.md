@@ -43,13 +43,13 @@
 
 The owner accepted the look of all three races on 2026-12-22. From here a race is made in portions of about four models, in the order of its groups.
 
-1. **Look first.** All pictures of a model, its line in [LOOKS](LOOKS.md), its size in `buildings.toml` or its size and speed in `UNITS.md` and `numbers.toml`, and the lessons in [STYLE](STYLE.md).
+1. **Design first.** Its line in [LOOKS](LOOKS.md), pictures of the real things it is made from, its size in `buildings.toml` or its size and speed in `UNITS.md` and `numbers.toml`, and the lessons in [STYLE](STYLE.md).
 2. **Outline in the engine,** beside the last accepted models of its race and a roughneck. It goes on when it is known small and black.
 3. **Full detail, two rounds or more.** Things as large as a hall three or more. A small thing may be quick, but not simple.
 4. **Movements.** Whoever walks: `idle`, a slow walk, a run at its `speed`, its attack or work, and `fall`. Flyers: hover, flight, attack, fall. Buildings: whatever they do all day, and their gate if they have one. No edge gets longer than twice its length at rest, and somebody looks at the films from the side, behind and above.
 5. **Halls one can enter** follow [the rules for halls](RULES.md#6-halls-from-inside): rooms, a gate, a second way in, works, and a coarse shape for walking and shooting, named `NAME-solid`.
 6. **Skins are scarcer than triangles.** The engine has room for 3,008 small pictures and 192 full ones, and the first fifteen wear about 570. Use the finishes that the race has already, unchanged to the last byte, wherever they look as good from half a metre. New pictures are for faces, weapons and what only this model has. Say how many are new.
-7. **The seven checks** of STYLE, one picture of the portion side by side beside the originals, and a line on each fault that is left.
+7. **The seven checks** of STYLE, one picture of the portion side by side, whether each is [far enough](LOOKS.md#far-enough), and a line on each fault that is left.
 
 A portion comes back to the thread that leads, which sends models back or takes them over. The owner sees each group when it is whole.
 
@@ -64,7 +64,7 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Rigger, Site Office, Gas Rig, Nibbler, Drifter, Matron, Popper, Votive, Still | Finished, wait for the owner. Small faults are below | 2026-12-22 |
 | Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
 
-**Paused on 2026-12-22** for a restart of the machine. Nothing is being made. Next, before anything new:
+**On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. The owner chooses. All others wait, also those in this list:
 
 | Model | What has to change |
 |---|---|

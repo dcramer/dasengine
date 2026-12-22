@@ -1,10 +1,11 @@
 # How everything looks
 
-**Somebody who played the old game says within three seconds which unit this is a wink at. Looking twice, they see that it is a different one.** Both halves count. This is the owner's word of 2026-12-21, and it replaces the earlier rule that kept every outline away from the reference.
+**What a thing does is known at a glance. How it looks is ours.** The owner's word of 2026-12-22: more variety, and more detail for the Halcyon. It replaces the rule of the day before, that one should know the old unit within three seconds.
 
-- **Known by** is what a model must have, visible at 40 metres. If one is missing, the model goes back.
-- **Ours** is what makes it our own, and usually the joke. It must not hide what it is known by.
-- Which old unit is meant is in [the reference](REFERENCE.md). Whoever makes models works from this page **and from pictures of the old units**.
+- **Its job** is what a model must show at 40 metres: worker, line fighter, siege gun, swarm, healer, flyer, main hall. If one cannot tell, it goes back.
+- **Ours** comes first in the design, not last. The joke shapes the outline: it is large, and seen at 40 metres too.
+- The columns *Known by* below are from before and **say too much**. They name the kind of body. Whoever makes a model takes the job and the number of limbs from them, and designs the rest anew.
+- **Rows marked with ★ have a new design,** and that one counts. The others get theirs before their model is begun, or begun again.
 - Sizes are in [the units](UNITS.md), the bar and the budgets in [ART](ART.md).
 
 ## The pictures
@@ -19,7 +20,7 @@
 | **Never** | In git, in a pack, as a texture, as a backdrop to trace, in the game or on its page. Never sent on to anybody else |
 | **To get them again** | `overview/list.py` and `get.py` in that folder |
 
-Look at all pictures of a unit before its first grey form, and put ours beside them after each round. **Ask what makes it known at a glance, not where each plate sits.**
+**Since 2026-12-22 the pictures are for two things only:** how much detail and how good a finish a model of this kind has, and to see at the end that ours is **far enough** from them. A design starts from its line on this page and from pictures of real things. Nobody works from them beside the model any more.
 
 ## Where the line is
 
@@ -30,7 +31,20 @@ Look at all pictures of a unit before its first grey form, and put ours beside t
 | The same family of materials and light for each faction | Their symbols, letters, names, portraits, or the face of a known character |
 | The same way of moving and of changing form | A picture that could be taken for one of theirs in a shop or a film |
 
-**Two questions at every verdict:** *Which one is it a wink at?* Whoever is asked must know without help. *Is it theirs?* The answer must be no.
+### Far enough
+
+Beside the pictures at the end, a model has **at least four of these six** of its own. With three or fewer it goes back.
+
+| | Of its own |
+|---|---|
+| **Outline** | Small and black, nobody mistakes one for the other |
+| **Head or front** | Another head, face, cockpit or gate |
+| **The largest feature** | Shoulders, shell, tower, horn: another one, or in another place |
+| **Material** | Its main one is not theirs |
+| **Colours** | Its main colour and its glow are not theirs |
+| **What it is made from** | One sees which real things went into it, at 40 metres |
+
+Outline and head always have to be among the four.
 
 ## The three families
 
@@ -47,7 +61,8 @@ Look at all pictures of a unit before its first grey form, and put ours beside t
 |---|---|---|
 | **Rigger** | A squat one-person walker: two tall boxy shoulders beside a small glass front, thick short legs, a drill or torch for one arm and a claw for the other | A mine loader with a roof lamp, a lunch box and a sign "days without accident" |
 | **Loaner** | A bulky yellow robot on short legs, two round headlamps for eyes, a siren on top, **a big fork and scoop in front** | A screen on its chest shows adverts. The rent sticker is still on |
-| **Roughneck** | A person lost in massive powered armour: **two huge round shoulder plates**, a round helmet sunk between them with a wide bright visor, thick forearms and boots, a pack behind, a big square rifle held in both hands | Made from mining gear: hose couplings, a shift number, dented yellow under the side colour, a tired face when the visor is up |
+| **Roughneck** ★ | **A deep-shaft miner in a pressure suit.** One great riveted copper helmet with three round windows and a cage, set forward like a diver's. On the left shoulder a coiled air hose on a reel, on the right a flat tool rack. A lamp on a short mast. Quilted canvas shows between few, heavy plates. The gun is a rock drill with a drum below | Shift number, lunch box at the hip, a canary cage on the pack |
+| *Before* | A person lost in massive powered armour: **two huge round shoulder plates**, a round helmet sunk between them with a wide bright visor, thick forearms and boots, a pack behind, a big square rifle held in both hands | Made from mining gear: hose couplings, a shift number, dented yellow under the side colour, a tired face when the visor is up |
 | **Breaker** | Wider and heavier than a roughneck, almost no neck, a launcher built onto each forearm | Shoulders are halves of a ventilation drum, the launchers were rock drills |
 | **Skipjack** | Light armour, two large jet tubes on the back, a pistol in each hand, a mask | The jets are fire extinguishers. Kneepads worn through |
 | **Auditor** | Slim close suit, glowing goggles, a rifle as long as its owner | A tie under the collar plate, a clipboard on the thigh |
@@ -76,7 +91,8 @@ Look at all pictures of a unit before its first grey form, and put ours beside t
 | **Popper** | A small body almost lost under a shell with **swollen, glowing sacs** bulging out between its ribs. It rolls | Hiccups. The sac shows bubbles |
 | **Gritback** | A low, broad beetle on pointed legs, a dark thick shell, two blades raised at the front, acid in the mouth | Stones it ate stick out of the shell |
 | **Lobber** | A body high on four long pointed legs, **a burning bowl in a crown of horns** on its back | Holds its own mouth shut before it throws |
-| **Needler** | **The body of a snake, raised**, a broad bony hood behind a long jaw, two scythe arms, spines that open at the shoulders | The hood is a second, closed mouth |
+| **Needler** ★ | **A pitcher plant that hunts.** A thick stalk of rings on a crawling foot like a snail's, a deep ribbed funnel for a head with a lid that claps, and the spines stand in its throat like a rack of knives. No face and no eyes, only feelers round the rim. Four short hooks near the ground hold it when it shoots | It burps before it shoots. The lid is the plate it eats from |
+| *Before* | **The body of a snake, raised**, a broad bony hood behind a long jaw, two scythe arms, spines that open at the shoulders | The hood is a second, closed mouth |
 | **Underbite** | A wide, many-legged crawler, its back full of long spines, legs folded over it when dug in | A lower jaw like a shovel |
 | **Sower** | A heavy beast on long hooked legs under **a wide cap like a mushroom**, glowing bulbs on top, out of which things hop | The holes snore |
 | **Meddler** | A fat body like a louse under a ridged, spined back, many short legs, a soft glowing head with feelers | It wears the helmet of somebody it borrowed |
@@ -91,7 +107,8 @@ Look at all pictures of a unit before its first grey form, and put ours beside t
 | Unit | Known by | Ours |
 |---|---|---|
 | **Votive** | A small floating golden drone with a single eye and two short fins | Polishes whatever it passes |
-| **Duelist** | A tall warrior on legs with a second heel, broad gilded shoulders and a crest, **a blade of light at each forearm** | The breastplate is a mirror. A sash with won duels |
+| **Duelist** ★ | **A stage fencer.** Slim, long-legged, chest like a cello. A smooth porcelain mask in place of a face, a tall fan collar behind the head, half a cape on one side only. One long blade of light in the leading hand and a short one behind the back | Bows before it kills. Won duels are gold seams in the porcelain |
+| *Before* | A tall warrior on legs with a second heel, broad gilded shoulders and a crest, **a blade of light at each forearm** | The breastplate is a mirror. A sash with won duels |
 | **Strider** | **Four thin pointed legs under a tall, narrow, leaning body**, a single lance and an eye of light | A plume, which it straightens after a blink |
 | **Canopy** | A hovering golden cradle with **a ball of light in it** and curved fins around | The shields are folding screens with paintings |
 | **Echo** | A slim warrior with **a tall curved hood**, long cloth, and a glaive of light at the arm | Its shade stands in a better pose |
@@ -130,7 +147,8 @@ A building is known by its base first: Outfit halls stand on **feet and can lift
 | **Site Office** | A broad, round-cornered dome on stout feet, armoured ribs all around, a lit ramp for workers | A time clock at the door |
 | **Uplink Office** | The same with a large dish and masts | The dish is patched with a tray |
 | **Fortified Office** | The same, armoured all around, a twin turret on the roof | Sandbags in the windows |
-| **Bunkhouse** | A square block with fans on the roof, sinks until its roof is a floor | Bunk beds behind the window |
+| **Bunkhouse** ★ | **Sleeping containers stacked crosswise,** two below and one above, on a frame of jacks that lowers them into a pit until the top is a floor. Round windows, washing on a line, a satellite dish | Somebody's feet in a window |
+| *Before* | A square block with fans on the roof, sinks until its roof is a floor | Bunk beds behind the window |
 | **Gas Rig** | A central chimney with vapour, four stout tanks around it, a lit gate | "No smoking", beside the flame |
 | **Muster Hall** | Two tall blocks joined by a hall, on legs, vents on top, a big door | A turnstile |
 | **Fitting Shop** | A domed body on long splayed legs, hatches with yellow edges | Dummies wearing half a suit |
@@ -174,7 +192,8 @@ A building is known by its base first: Outfit halls stand on **feet and can lift
 | Building | Known by | Ours |
 |---|---|---|
 | **Sanctum** | A golden stepped body held by **four curved claws**, a crystal and a beam of light above | Steps nobody uses |
-| **Spindle** | **A tall blue crystal between golden petals**, a disc of light on the ground | It turns towards visitors |
+| **Spindle** ★ | **A standing harp of bronze** with strings of light and a pearl as large as a person hung in it. It turns, and the strings sound | It is out of tune when nobody looks |
+| *Before* | **A tall blue crystal between golden petals**, a disc of light on the ground | It turns towards visitors |
 | **Still** | A glass dome between golden chimneys that let vapour out | It serves the gas in glasses |
 | **Threshold** | **A ring of light over a heavy golden base**, one high horn at its side | A carpet |
 | **Open Threshold** | The same with the ring turned flat and spinning | The carpet is rolled up |

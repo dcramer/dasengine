@@ -19,7 +19,7 @@ The roughneck and the nipper set the level. Where this page and a model that the
 | **Light and dark first** | It can be known in grey. Dark core, middle armour, bright accents | Only colour holds it apart from the ground |
 | **One light** | Each unit has one kind of glow, at the weapon or the heart, less than 3% of what one sees | It is a Christmas tree |
 | **A story of use** | Wear says what it does each day. Never the same left and right, never spread by noise | Scratches everywhere |
-| **The joke comes second** | It is found at the second look and never changes the outline | One laughs before one is afraid |
+| **What it is made from shows** | A diver, a harp, an organ, a kitchen: the real thing behind it shapes the outline and is seen at 40 m | It could stand in any other game about space |
 
 ### The colour of the side
 
@@ -39,10 +39,33 @@ Someone who sees only a fist-sized piece must know the race.
 | **Order** | Bolted on, one side differs from the other | Grown, roughly the same on both sides, never exactly | The same on both sides, to the hair. Only scars and sashes differ |
 | **How parts meet** | Hinge, flange, bolts, hose | One grows out of the other, with a torn soft rim | They do not touch. A gap of light holds them |
 | **Edges** | Rolled or cut steel, 5 to 15 mm | Chipped horn, thin at the end | A thick, polished frame around every field |
-| **Rhythm of detail** | In groups: a grille, a hatch, three bolts, then nothing | Bands and ridges that get smaller towards the tip | One inlay in the middle of each calm plate |
+| **Rhythm of detail** | In groups: a grille, a hatch, three bolts, then nothing | Bands and ridges that get smaller towards the tip | Like music: a long line, a run of small ones, a long line. See [below](#the-halcyon-again) |
 | **Stance** | Planted, feet wide, knees bent | Crouched, about to jump | Upright, on toes, chest out |
 | **Movement** | Heavy, starts late, stops hard | Quick, in jerks, never still | Glides, then strikes at once |
 | **Sound of the hand** | A clank | A wet click | A ring |
+
+## The Halcyon, again
+
+**Decided on 2026-12-22,** after the owner found their detail too thin. The causes were ours: large smooth fields, one gold for everything, one stone in the middle of each plate. They are now **a theatre of vain immortals**: an opera house that goes to war.
+
+| | Before | Now |
+|---|---|---|
+| **Main** | Old gold everywhere | **Ivory porcelain and pale lacquer,** thin at the edges, with light through it. Cracks are mended with gold |
+| **Second** | Dark cloth | **Dark bronze, green in the hollows,** cast and pierced like lace |
+| **Gold** | Plates | Only thread, seams and rims: less than a tenth |
+| **Glow** | Ice blue | **Warm pearl,** from rose to amber, like footlights |
+| **The side's colour** | Smooth enamel | **Cloth and marquetry:** velvet, silk folds, inlaid wood under lacquer. Never a plain sheet |
+| **What it is made from** | Armour | Cello and harp, organ pipes, opera masks, fans, curtains, music stands, shells of the nautilus |
+
+**Detail in three sizes, everywhere.** Take a frame as wide as the model, one of a third, and one as wide as a hand. Each has something to look at that the one before did not show:
+
+| From | One sees |
+|---|---|
+| 40 m | Large curves, folds, openings through which one sees the sky |
+| 5 m | Relief: carved leaves, pierced screens, strings, tassels, buttons, hinges like jewellery |
+| 0.5 m | Engraving, glaze with fine cracks, the weave, tool marks in the bronze, a maker's seal |
+
+For the Halcyon the rule of *7, 2, 1* is **5, 3, 2**. Calm parts are calm in shape and never empty: glaze, grain or weave runs over them. Relief that is deeper than 3 mm is shape, not picture.
 
 ## Colours
 
