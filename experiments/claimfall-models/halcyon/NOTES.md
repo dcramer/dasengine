@@ -23,7 +23,7 @@ Texture density uses 1024 times the square root of UV area over surface area in 
 | Suit | 1,599 | 1,900 |
 | Mirror | 1,478 | 1,478 |
 | Old gold | 1,467 | 2,507 |
-| Frame | 1,492 | 5,645 |
+| Frame | 1,492 | 5,661 |
 | Enamel | 1,589 | 1,925 |
 | Cloth | 1,486 | 7,239 |
 | Blade core | 2,691 | 5,967 |

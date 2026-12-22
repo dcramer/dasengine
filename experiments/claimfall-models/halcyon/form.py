@@ -244,7 +244,7 @@ def field(o, start, end, span, name, k=1):
         # Move the keel toward the forward-facing third of the dome.
         # This map preserves both boundaries and never folds the backing.
         bend = {"standard": 0.63, "pennant": 0.35, "carapace": 0.49, "shield": 0.27}[name]
-        u = span * w * (sin(a)-bend)/(1-bend*sin(a)) * scale
+        u = span * w * (sin(a) - bend) / (1 - bend * sin(a)) * scale
         v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
         # Bilinear interpolation of the host, raised along the local normal.
         data = o.data

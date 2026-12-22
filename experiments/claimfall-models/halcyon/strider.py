@@ -7,6 +7,8 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import form
 from form import *
+from joints import bearing, gait
+from canopy import clockwork, mantle
 
 
 def body():
@@ -142,12 +144,12 @@ def valves():
 def leg(s, fore):
     # Local radial and bearing directions for this corner of the chassis.
     suffix = (".fore" if fore else ".aft") + (".r" if s > 0 else ".l")
-    radial = unit(V([1, 0, -0.94 if fore else 0.89]))
+    radial = unit(V([1, 0, -0.94 if fore else 0.696]))
     axle = np.cross(Y, radial)
     hip = radial * 314 + Y * 1002
     elbow = radial * 768 + Y * 851
-    knee = radial * 1168 + Y * (1452 if fore else 1545)
-    toe = radial * (1650 if fore else 1740)
+    knee = radial * (1168 if fore else 1300) + Y * (1452 if fore else 1545)
+    toe = radial * (1650 if fore else 1810)
     b = bone("hip" + suffix, "body", hip)
     c = bone("elbow" + suffix, b, elbow)
     e = bone("knee" + suffix, c, knee)

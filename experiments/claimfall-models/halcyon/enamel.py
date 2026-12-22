@@ -94,6 +94,39 @@ def paint(key):
                 rough += 0.16 * bell(radius / 0.84)
                 color *= (1 - 0.14 * bell(radius / 0.81))[..., None]
         rough = np.clip(rough, 0.076, 0.74)
+    elif key in ("pewter", "steel", "silver", "temper"):
+        # Two hand-burnished borders over brushed blue-black, with tiny
+        # punch marks caught between the double line of the inner return.
+        steel = 1
+        stroke = sin(2 * pi * (u * 237 + 0.21 * speck + 0.38 * wash + v * 2))
+        anneal = 0.54 + 0.32 * sin(v * 9 + u * 7 + wash) + 0.1 * wash
+        edge = x - (0.273 + 0.07 * sin(v * 2 * pi - 0.87) - 0.023 * cos(v * 11))
+        shoulder = bell((edge - 0.037) / 0.043)
+        arc = x - 0.155 * (sin(pi * v) ** 1.1) * (1.0 + 0.22 * sin(9 * v))
+        channel = bell(edge / 0.011) + 0.73 * bell((edge + 0.032) / 0.006)
+        channel += 0.86 * bell(arc / 0.006) * ramp(v, 0.07, 0.21) * ramp(v, 0.86, 0.71)
+        dent = bell((edge + 0.017) / 0.008) * ramp(cos(v * 2 * pi * 61), -0.14, 0.47)
+        comb = bell((arc + 0.012) / 0.0027) * ramp(v, 0.12, 0.37) * ramp(v, 0.86, 0.44)
+        flank = ramp(x, 0.5, 0.8)
+        color *= (1.07 + 0.13 * wash + 0.041 * speck + 0.02 * grain + 0.019 * stroke - 0.53 * flank)[..., None]
+        if key == "steel":
+            mix(0.32 * anneal, [0.225, 0.259, 0.39])
+        mix(shoulder * 0.55, [0.741, 0.818, 0.902])
+        mix(0.93 * channel + 0.63 * dent + 0.68 * comb, [0.048, 0.069, 0.104])
+        mix(0.9 * bell((edge - 0.017) / 0.006) + 0.66 * bell((arc - 0.009) / 0.004), [0.905, 0.932, 0.985])
+        h += 1.17 * shoulder - 3.1 * channel - 0.52 * dent - 0.92 * comb + 0.061 * speck + 0.038 * stroke
+        ao = np.clip(1 - 0.45 * channel - 0.52 * dent - 0.3 * flank, 0.18, 1)
+        rough = np.clip(
+            0.333 + 0.062 * wash + 0.039 * speck + 0.022 * grain + 0.31 * channel - 0.142 * shoulder, 0.137, 0.79
+        )
+        if key == "temper":
+            # The lower blade burnishes from contact at the point.
+            touch = ramp(v, 0.47, 0.01) * (1 - 0.24 * wash)
+            mix(0.73 * touch, [0.794, 0.82, 0.84])
+            rough *= 1 - 0.49 * touch
+            nicks = ramp(sin(53 * u + 130 * v + 0.61 * wash), 0.962, 1) * touch * ramp(speck, -0.01, 0.16)
+            h -= 1.42 * nicks
+            mix(nicks, [0.253, 0.28, 0.286])
     elif key in ("skin", "face"):
         # Staggered overlapping scales, close-set in the sockets, pale at the dry edge.
         y = v * (86 if key == "face" else 55) + 0.72 * wash + sin(36 * u)
