@@ -4,7 +4,7 @@ set -eu
 export MAGICK_THREAD_LIMIT=4
 cd target/halcyon
 k=kite/k7
-q=threshold/${1:-h9}
+q=threshold/${1:-h10}
 halcyon_board() {
     local destination=$1
     shift

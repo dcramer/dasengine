@@ -99,7 +99,7 @@ def crescent(s, tag):
         cut("voussoir", "brass", keys, F, b, 24, a, c)
         cut("beaded heel", "frame", keys, F, b, 7, a, a + 0.017, 1.027, 1.03)
         if i in (1, 3):
-            inset("horn field", keys, F, b, a + 0.009, c - 0.006, 0.64)
+            inset("horn field", keys, F, b, a + 0.009, c - 0.006, 0.73)
     for sign in (-1, 1):
         cut("horn arris", "frame", keys, F, b, 40, 0.03, 0.982, 0.066, 0.087, 0.61, 0.972 * sign)
         cut("horn spine", "frame", keys, F, b, 36, 0.22, 0.942, 0.084, 0.085, -0.696, 0.95 * sign)
@@ -111,7 +111,7 @@ def crescent(s, tag):
         cut("vent", "steel", keys, F, b, 6, a + 0.003, a + 0.014, 0.153, 0.029, 0.22, 1.032)
     cut("lateral field", "flute", keys, F, b, 24, 0.423, 0.681, 0.063, 0.537, 1, 0, ogive=True)
     cut("lateral frame", "frame", keys, F, b, 24, 0.433, 0.669, 0.057, 0.488, 1.025, 0, ogive=True)
-    cut("lateral enamel", "side", keys, F, b, 24, 0.442, 0.659, 0.042, 0.382, 1.052, 0, ogive=True)
+    cut("lateral enamel", "side", keys, F, b, 24, 0.442, 0.659, 0.042, 0.412, 1.052, 0, ogive=True)
     for i in range(10):
         a = 0.256 + 0.056 * i
         cut("inner light", "beacon", keys, F, b, 7, a, a + 0.047, 0.05, 0.55, -1, 0)
@@ -209,7 +209,7 @@ def courses(s):
             (0.316, 0.99, "brass"),
         ]:
             cut("return", key, body, X, steps=15, lo=a, hi=c)
-        inset("arcade", body, X, lo=0.351, hi=0.944, span=0.865, steps=21, key="brass" if i == 0 else "side")
+        inset("arcade", body, X, lo=0.351, hi=0.944, span=0.907, steps=21)
         for side in [-1, 1]:
             cut(
                 "arcade trim",
@@ -229,7 +229,7 @@ def courses(s):
         z = -3270 + 4100 * i
         tile = [(430, 6690, z, 1980, 376), (3640, 6730, z, 2000, 485), (6440, 6150, z, 1930, 506)]
         cut("roof course", "brass", tile, Y, steps=14)
-        inset("roof reserve", tile, Y, lo=0.12, hi=0.96, span=0.74)
+        inset("roof reserve", tile, Y, lo=0.12, hi=0.96, span=0.8)
     # The canted coping and stairs spring out from the central drum.
     slope = [
         (142, 6090, -5270, 110, 128),
@@ -293,6 +293,59 @@ def courses(s):
     ]
     cut("front coping", "brass", brow, steps=24)
     inset("coping inset", brow, F, span=0.78, steps=27)
+    # Shingled lower course. The broad front plates turn under the
+    # gallery and show a gold leading edge from the stair.
+    cut("visor rebate", "flute", brow, F, steps=18, lo=0.012, hi=0.402, span=1.022, depth=1.19)
+    cut("visor lip", "frame", brow, F, steps=16, lo=0.024, hi=0.386, span=1.038, depth=1.237)
+    cut("visor plate", "brass", brow, F, steps=16, lo=0.044, hi=0.357, depth=1.267)
+    for j in (-1, 1):
+        cut(
+            "incision",
+            "flute",
+            brow,
+            F,
+            steps=11,
+            lo=0.098,
+            hi=0.316,
+            span=0.051,
+            dx=j * 0.541,
+            dz=1.27,
+            depth=0.027,
+            ogive=True,
+        )
+        cut(
+            "bank",
+            "frame",
+            brow,
+            F,
+            steps=11,
+            lo=0.093,
+            hi=0.32,
+            span=0.023,
+            dx=j * 0.602,
+            dz=1.278,
+            depth=0.035,
+            ogive=True,
+        )
+    cut(
+        "clasp back", "steel", brow, F, steps=13, lo=0.059, hi=0.334, span=0.388, dz=1.285, depth=0.095, ogive=True
+    )
+    cut(
+        "clasp face", "frame", brow, F, steps=13, lo=0.068, hi=0.325, span=0.346, dz=1.342, depth=0.082, ogive=True
+    )
+    cut(
+        "inlaid stone",
+        "crystal",
+        brow,
+        F,
+        steps=13,
+        lo=0.093,
+        hi=0.306,
+        span=0.26,
+        dz=1.416,
+        depth=0.126,
+        ogive=True,
+    )
     # A sunk inlay, chased ridge and pierced plate over the bottom third.
     for key, span, dz in [("flute", 0.078, 1.118), ("frame", 0.041, 1.145)]:
         cut(
@@ -301,7 +354,7 @@ def courses(s):
             brow,
             F,
             steps=26,
-            lo=0.107,
+            lo=0.315,
             hi=0.712,
             span=span,
             depth=0.033,
@@ -459,13 +512,13 @@ def balcony():
                 res=(12, 9),
             )
             cut_stone(B, V([x, 5630, -6500]), Y, F, 86, 124)
-        for j in range(7):
-            x = s * (781 + j * 391)
+        for j in range(8):
+            x = s * (2.5 + j) * 391
             line(
                 "balcony arch",
                 B,
                 "frame",
-                [(x - 181, 6310, -6280, 22), (x, 6600, -6280, 36), (x + 181, 6310, -6280, 22)],
+                [(x - 195.5, 6290, -6280, 22), (x, 6750, -6280, 36), (x + 195.5, 6290, -6280, 22)],
                 26,
                 res=(8, 8),
             )
