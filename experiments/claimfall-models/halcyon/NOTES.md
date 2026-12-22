@@ -14,7 +14,7 @@ The current pictures are in `target/halcyon/duelist/r6/`. Rounds 1–4 are the f
 | Art library check on the reduction | 0 loose of 464 and 0% flat and empty |
 | Tint | Five neutral fields, 16.6% visible coverage at 60 m, 48° elevation and 18° azimuth in the diagnostic projection |
 
-Texture density uses 1024 times the square root of UV area over surface area in square metres. Each piece uses a full die, often shared with its opposite number. The importer averages all parts of a finish, so small fittings and individual threads can inflate the reading. The second column below measures the largest connected piece of the finish, joining UV splits at identical positions. The third column is the importer figure. These are area averages, including returns, rather than a guarantee for every direction.
+Texture density uses 1024 times the square root of UV area over surface area in square metres. Each piece uses a full die, often shared with its opposite number. The importer averages all parts of a finish, so small fittings and individual threads can inflate the reading. The second column below measures the largest connected piece of the finish, joining UV splits at identical positions. The third column is the importer figure. These area averages include returns. Density varies with direction.
 
 | Region | Largest piece, px/m | Importer, px/m |
 | --- | ---: | ---: |
@@ -87,7 +87,7 @@ Compared all nine engine pictures and the opposite lunge angle with the three-qu
 
 The project review highlighted the white shoulder and thigh shapes, gold, waist, trophies and fingers. The shoulders now rise to points. The enamel is set under a raised gold return over black backing. Its relief runs along a bent keel with two incised channels and a shaded perimeter. On the gold the material separates dark oxide, peened depressions, the faint double line around the leaves and polished crests. The belly now closes in chevrons over dark gussets with two narrow lights. The sash has deeper folds, an interlaced border, broken lower edge and five tokens. From the top they are a silver leaf, open ring with a stone, crossed blades, a moon and a twin pendant. The fingers narrow at the shafts and have knuckle pads, flexion creases, projecting claws, extensor tendons and a ring. The lower lids are shaped in the face.
 
-The fifth study includes the underside of the hand in `palm.png`. Viewed head on, the outer fingers still look quite round. The turned view shows the nails and the folds of the palm. The chest study exposed a problem with the repair disappearing below an arch. Moved the filled cut down across the calm part of the mirror. Measuring connected pieces also exposed the torso at 1,011 px/m. The suit now repeats across the torso. The sixth study verifies both changes.
+The fifth study includes the underside of the hand in `palm.png`. Viewed head on, the outer fingers still look quite round. The turned view shows the nails and the folds of the palm. The chest study exposed a problem with the repair disappearing below an arch. Moved the filled cut down across the calm part of the mirror. Measuring connected pieces also exposed the torso at 1,011 px/m. The suit now repeats across the torso. The sixth study verifies both changes. The top of the master measured 2.1997 m on reopening a copy in Blender. All 464 Blender meshes passed validation. Checked front, back, side, perspective and top again and closed the copy.
 
 ## Limits
 
