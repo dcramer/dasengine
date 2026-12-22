@@ -1,6 +1,6 @@
 from _runner import *
 
-with stage("nipper",1.11):
+with stage("nipper",1.12):
     runner()
 with stage("nipper-scale",1.9):
     runner()
