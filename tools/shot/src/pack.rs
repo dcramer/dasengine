@@ -45,7 +45,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
     let (size, middle) = (shape.high - shape.low, (shape.high + shape.low) * 0.5);
     let far = size.length();
     let alone = |mesh| CopyKind { levels: vec![(mesh, 1e6)], ..whole.clone() };
-    if let Some(take) = &wish.take {
+    if let (Some(take), None) = (&wish.take, wish.time) {
         return moments(&mut renderer, &pack, &name, take, wish);
     }
     let kinds: Arc<Vec<CopyKind>> = Arc::new(whole.levels.iter().map(|(mesh, _)| alone(*mesh)).collect());
@@ -69,12 +69,23 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
         views = vec![(vec![(level, Vec3::ZERO)], at.narrow(), wish.to.narrow())];
     }
     // Bodies bend, copies do not.
-    let bent = match &wish.bend {
-        Some(words) => {
-            let moving = pack.moving(&name).filter(|moving| !moving.bones.is_empty());
-            Some(bend(&moving.ok_or_else(|| format!("{name} has no bones to bend"))?.bones, words)?)
-        }
-        None => None,
+    let bent = if wish.take.is_some() || wish.bend.is_some() {
+        let moving = pack
+            .moving(&name)
+            .filter(|m| !m.bones.is_empty())
+            .ok_or_else(|| format!("{name} has no bones to pose"))?;
+        let take = match (&wish.take, wish.time) {
+            (Some(label), Some(seconds)) => {
+                let take = moving
+                    .take(label)
+                    .ok_or_else(|| format!("{name} has no {label}. Choose a take from the pack"))?;
+                Some((&moving.takes[take], seconds))
+            }
+            _ => None,
+        };
+        Some(bend(&moving.bones, wish.bend.as_deref().unwrap_or(""), take)?)
+    } else {
+        None
     };
     let mut pictures = Vec::new();
     for (list, eye, to) in views {
@@ -82,7 +93,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
         let mut scene = Scene::empty(Eye { turn, field_of_view: 0.9, at: eye.wide() });
         scene.items.push(Item {
             id: 1,
-            at: Vec3::Y * (shape.low.y + size.y * 0.04 - 0.1 * far) - eye,
+            at: Vec3::Y * (wish.floor.unwrap_or(shape.low.y + size.y * 0.04) - 0.1 * far) - eye,
             size: Vec3::new(400.0, 0.2, 400.0) * far,
             color: Vec3::new(0.36, 0.35, 0.30),
             roughness: 0.95,
@@ -123,9 +134,13 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
 }
 
 /// Turns bones by hand, as `arm.r:0,0,60;fore.r:20,0,0` says: around X, then Y, then Z, in degrees.
-fn bend(bones: &[Bone], words: &str) -> Result<Vec<das_render::Bone>, String> {
+fn bend(
+    bones: &[Bone],
+    words: &str,
+    take: Option<(&das_asset::Take, f32)>,
+) -> Result<Vec<das_render::Bone>, String> {
     let rig = Rig::of(bones);
-    let mut pose = Pose::rest(&rig);
+    let mut pose = take.map_or_else(|| Pose::rest(&rig), |(take, t)| Pose::of_take(&rig, take, t));
     for word in words.split(';').filter(|word| !word.trim().is_empty()) {
         let wrong = || format!("\"{word}\" should be a bone and how far it turns, such as arm.r:0,0,60");
         let (name, angles) = word.trim().split_once(':').ok_or_else(wrong)?;
@@ -209,14 +224,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_timed_slide_samples_between_frames() {
+        let bones = [Bone { name: "root".into(), parent: None, at: Vec3::ZERO }];
+        let take = das_asset::Take {
+            moments: 2,
+            shifts: vec![(0, vec![Vec3::ZERO, Vec3::X])],
+            ..Default::default()
+        };
+        let moved = bend(&bones, "", Some((&take, 0.5 / das_asset::PER_SECOND))).unwrap();
+        assert!((moved[0][0][3] - 0.5).abs() < 1e-5);
+    }
+
+    #[test]
     fn bones_turn_with_what_hangs_on_them_and_wrong_words_are_explained() {
         let bone = |name: &str, parent, at| Bone { name: name.to_owned(), parent, at };
         let bones = [bone("arm", None, Vec3::Y), bone("hand", Some(0), Vec3::new(1.0, 1.0, 0.0))];
-        let moved = bend(&bones, "arm:0,0,90").unwrap();
+        let moved = bend(&bones, "arm:0,0,90", None).unwrap();
         // The hand was to the side of the arm and is above it now.
         let [x, y, z] = moved[1].map(|row| row[0] * 1.0 + row[1] * 1.0 + row[3]);
         assert!((Vec3::new(x, y, z) - Vec3::new(0.0, 2.0, 0.0)).length() < 1e-5, "{x} {y} {z}");
-        assert!(bend(&bones, "leg:0,0,90").unwrap_err().contains("There are arm, hand"));
-        assert!(bend(&bones, "arm:90").unwrap_err().contains("such as"));
+        assert!(bend(&bones, "leg:0,0,90", None).unwrap_err().contains("There are arm, hand"));
+        assert!(bend(&bones, "arm:90", None).unwrap_err().contains("such as"));
     }
 }

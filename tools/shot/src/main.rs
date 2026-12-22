@@ -14,6 +14,7 @@
 //! cargo das shot pack=a.pack shape=lady at=0.3,1.7,-0.6 to=0,1.7,0 level=0   one picture of it from there
 //! cargo das shot pack=a.pack shape=lady bend="arm.r:0,0,55;arm.l:0,0,-55"   the same with bones turned around X, Y, Z
 //! cargo das shot pack=a.pack shape=lady tint=0.2,0.5,1   team tint in sRGB, channels from 0 to 1
+//! cargo das shot pack=a.pack shape=fox take=Run time=0.5 at=2,1,2 to=0,1,0 floor=0  one moment
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot model=a.model walk=4.5     how one with two legs walks: a whole stride. walk=3,90 goes to the right
 //! cargo das shot model=a.model walk=3 pack=a.pack shape=name arms=low    the same in its Blender model, with a gun held low, or arms=aim
@@ -75,7 +76,9 @@ struct Wish {
     materials: Option<String>,
     marks: bool,
     specks: Option<String>,
-    /// Seconds after specks started.
+    /// Height of the floor under an imported model.
+    floor: Option<f32>,
+    /// Seconds into a movement or a burst of specks.
     time: Option<f32>,
     /// The name of one in a pack.
     shape: Option<String>,
@@ -142,6 +145,7 @@ fn read_wish() -> Result<Wish, String> {
         marks: false,
         specks: None,
         time: None,
+        floor: None,
         shape: None,
         take: None,
         which: 1,
@@ -188,6 +192,15 @@ fn read_wish() -> Result<Wish, String> {
             Some(("plants", value)) => wish.plants = Some(value.to_owned()),
             Some(("marks", _)) => wish.marks = true,
             Some(("specks", value)) => wish.specks = Some(value.to_owned()),
+            Some(("floor", value)) => {
+                wish.floor = Some(
+                    value
+                        .parse::<f32>()
+                        .ok()
+                        .filter(|x| x.is_finite())
+                        .ok_or_else(|| format!("floor={value} needs a height in metres, like floor=0"))?,
+                );
+            }
             Some(("time", value)) => {
                 let time = value.parse().ok().filter(|time| (0.0..=60.0).contains(time));
                 wish.time =
@@ -219,7 +232,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, walk, fall, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, bend, tint, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, walk, fall, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, bend, tint, floor, sun, look, name and size"
                 ));
             }
         }
