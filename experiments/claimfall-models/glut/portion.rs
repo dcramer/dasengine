@@ -28,52 +28,20 @@ fn main() -> Result<(), String> {
     let kind = pack.kind(name).ok_or("Reimport this shape.")?;
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
-    let (centre, d, mut close) = match name {
-        "nibbler" => (
-            V(0., 0.48, -0.06),
-            1.99,
-            [
-                (V(0.39, 0.62, -1.03), V(0.154, 0.49, -0.57)),
-                (V(-0.5, 0.28, -1.42), V(-0.36, 0.24, -0.94)),
-                (V(0.59, 1.25, 0.01), V(0.31, 0.81, 0.12)),
-            ],
-        ),
-        "drifter" => (
-            V(0., 4.7, 0.),
-            12.8,
-            [
-                (V(1., 3.93, -3.78), V(0.8, 3.9, -3.27)),
-                (V(4.06, 6., 0.1), V(3.53, 6., 0.1)),
-                (V(1.85, 1.12, -2.35), V(1.6, 1.14, -1.88)),
-            ],
-        ),
-        "matron" => (
-            V(0., 1.54, 0.12),
-            5.,
-            [
-                (V(0.54, 2.46, -1.65), V(0.25, 2.4, -1.19)),
-                (V(0.88, 1.29, -0.89), V(0.56, 1.18, -0.48)),
-                (V(1.71, 0.4, -1.53), V(1.42, 0.31, -1.09)),
-            ],
-        ),
-        "popper" => (
-            V(0., 0.5, 0.),
-            1.93,
-            [
-                (V(0.34, 0.39, -1.28), V(0.14, 0.34, -0.8)),
-                (V(1.02, 0.67, 0.02), V(0.51, 0.63, 0.02)),
-                (V(0.25, 1.4, 0.58), V(0.11, 0.91, 0.46)),
-            ],
-        ),
+    let (centre, d) = match name {
+        "nibbler" => (V(0., 0.48, -0.06), 1.99),
+        "drifter" => (V(0., 4.7, 0.), 12.8),
+        "matron" => (V(0., 1.54, 0.12), 5.3),
+        "popper" => (V(0., 0.5, 0.), 1.93),
         _ => {
             let (y, d) = match name {
                 "nipper" => (0.5, 2.1),
                 "needler" => (1., 4.),
                 "old-hunger" => (3.5, 16.),
                 "nest" => (5., 39.),
-                _ => (0.0, 5.),
+                _ => (0., 5.),
             };
-            (V(0., y, 0.), d, [(Vec3::ZERO, Vec3::Y); 3])
+            (V(0., y, 0.), d)
         }
     };
     let colors = [V(0.09, 0.46, 1.), V(1., 0.12, 0.08), V(0.03, 0.94, 0.82), V(1., 0.87, 0.02)];
@@ -178,6 +146,47 @@ fn main() -> Result<(), String> {
         for clip in &clips.takes {
             let n = clip.moments - 1;
             println!("{} {} {:0.4} m/s", clip.name, n, clip.pace);
+            if name == "matron" && (clip.name == "walk" || clip.name == "run") {
+                let stance = if clip.name == "walk" { 28 } else { 8 };
+                for i in 0..4 {
+                    for side in ["l", "r"] {
+                        let label = format!("toe{i}.{side}");
+                        let joint = clips.bone(&label).ok_or_else(|| format!("No {label} in pack"))?;
+                        let ankle = clips.bones[joint].at;
+                        let offset = if (i + usize::from(side == "r")) % 2 == 1 { n / 2 } else { 0 };
+                        let mut first = None;
+                        let mut slip = 0_f32;
+                        let mut floor = 10_f32;
+                        for j in 0..=n * 4 {
+                            let t = j as f32 / 120.;
+                            let p = Pose::of_take(&rig, clip, t);
+                            let feet = [-0.12, 0.09].map(|dz| {
+                                p.point(&rig, joint, V(ankle.x, 0., ankle.z + dz)) - Vec3::Z * (t * clip.pace)
+                            });
+                            floor = floor.min(feet[0].y);
+                            if (j + offset * 4) % (n * 4) > stance * 4 {
+                                first = None;
+                                continue;
+                            }
+                            let start = first.get_or_insert(feet);
+                            for k in 0..2 {
+                                slip = slip.max(start[k].distance(feet[k])).max(feet[k].y.abs())
+                            }
+                        }
+                        println!(
+                            "{} {label} drift {:.4} mm, lowest {:.4} mm",
+                            clip.name,
+                            slip * 1000.,
+                            floor * 1000.
+                        );
+                        if slip > 0.002 || floor < -0.002 {
+                            return Err(format!(
+                                "{label} left its mark. Solve the ankle in the travel frame."
+                            ));
+                        }
+                    }
+                }
+            }
             for (view, dir) in [
                 ("side", V(0.98, 0.19, -0.18)),
                 ("above", V(0.02, 1., -0.09)),
@@ -236,8 +245,13 @@ fn main() -> Result<(), String> {
     if mode == "outline" {
         return Ok(());
     }
-    for (i, (eye, target)) in close.iter_mut().enumerate() {
-        shot(&format!("detail{i}"), *eye, *target, 1., 0, 2, "", 0., false)?;
+    let cameras = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
+    for (i, line) in cameras.lines().enumerate() {
+        let a: Vec<f32> = line.split_whitespace().map(|w| w.parse().unwrap()).collect();
+        shot(&format!("detail{i}"), V(a[0], a[1], a[2]), V(a[3], a[4], a[5]), 1., 0, 2, "", 0., false)?;
+    }
+    if mode == "close" {
+        return Ok(());
     }
     let level = kind.levels.iter().position(|(_, until)| *until >= 60.).unwrap_or(kind.levels.len() - 1);
     for i in 0..4 {

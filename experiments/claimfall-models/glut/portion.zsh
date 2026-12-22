@@ -13,7 +13,7 @@ mkdir -p $T/portion $dest
 view=$T/portion/view
 if [[ ! -x $view || $view -ot $A/portion.rs ]]; then zsh $A/sides.zsh portion; fi
 case $stage in
-    levels|group|film|review) ;;
+    levels|group|film|review|close) ;;
     *)
     src=--factory-startup
     if [[ $stage == reduce ]]; then src=$HOME/.local/share/claimfall-models/$n/$n.blend; fi
@@ -21,6 +21,9 @@ case $stage in
     cargo das import $T/$n.pack most=1000000 $n=$T/$n.glb
     ;;
 esac
+if [[ $stage != film && $stage != group && $stage != levels ]]; then
+    blender -b -t 8 --factory-startup --python-exit-code 3 -P $A/portion_check.py -- $n $dest
+fi
 sg render -c "taskset -c 16-23 $view $n $stage $dest"
 if [[ $stage == film ]]; then
     for f in $dest/*-side-000.png; do
@@ -40,5 +43,4 @@ elif [[ $stage != group ]]; then
         convert $dest/side[0-3].png -gravity center -crop 250x190+0+0 +repage +append $dest/tints.png
         convert $dest/forty.png -gravity center -crop 320x234+0+0 +repage $dest/range.png
     fi
-    blender -b -t 8 --factory-startup --python-exit-code 3 -P $A/portion_check.py -- $n $dest
 fi

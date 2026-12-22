@@ -28,6 +28,66 @@ def maps(key):
         light = color * np.array([0.96, 0.61, 0.33])
         rough = 0.16 + g * 0.07
         relief = 0.14 * g + 0.09 * s
+    elif key == "cornea":
+        x = sin(v * 0.5) * cos(u)
+        y = -cos(0.5 * v)
+        radial = np.hypot(x, y)
+        angle = np.arctan2(y, x)
+        spokes = sin(72 * angle + 2.1 * g + 1.55 * sin(7 * radial) + s)
+        pupil = ramp(abs(x) * 5.8 + abs(y) ** 2 * 2.3, 0.91, 1.03)
+        iris = pupil * ramp(radial, 0.841, 0.72) * ramp(sin(u), 0.04, 0.25)
+        fire = iris * (0.63 + 0.23 * spokes + 0.34 * g + 0.21 * s + 0.24 * y)
+        color = np.array([0.018, 0.008, 0.014]) + np.array([1.0, 0.32, 0.038]) * fire[:, None]
+        light = fire[:, None] * np.array([0.64, 0.137, 0.007])
+        rough = 0.074 + 0.017 * g
+        relief = 0.027 * g + 0.021 * s
+    elif key == "meal":
+        from nest_organs import tree_map
+
+        branches = tree_map(1371)
+        # Project a partly digested swimmer onto the curved flank. Depth
+        # softens the far ribs, while the shallow fins have sharp margins.
+        x = sin(u - 0.28) + 0.055 * c + 0.018 * g
+        y = (v / tau - 0.472) * 3.18 + 0.049 * g + 0.161 * c + 0.105 * cos(u)
+        spine = -0.024 + 0.163 * sin(4.24 * x + 0.28)
+
+        def shape(a, b, w, h, soft):
+            return ramp(((x - a) / w) ** 2 + ((y - b) / h) ** 2, 1 + soft, 1 - soft)
+
+        shadow = shape(0.409, 0.127, 0.218, 0.152, 0.71)
+        shadow *= 1 - 0.68 * shape(0.493, 0.134, 0.046, 0.046, 0.74)
+        shadow = np.maximum(
+            shadow, ramp(abs(y - spine), 0.084, 0.028) * ramp(x, -0.757, -0.555) * ramp(x, 0.34, 0.20)
+        )
+        for i in range(10):
+            t = 0.247 - 0.081 * i
+            bend = y - (-0.024 + 0.163 * sin(4.24 * t + 0.28))
+            length = (0.294 - 0.013 * i) * (0.91 + 0.28 * cos(i * 4.7))
+            rib = ramp(abs(x - t + 0.37 * bend**2 + 0.13 * bend), 0.047, 0.005) * ramp(abs(bend), length, 0.012)
+            shadow = np.maximum(shadow, rib)
+        for k in [-1, 1]:
+            tail = (
+                ramp(abs(y + 0.07 + k * (x + 0.557) * 0.96), 0.142, 0.026)
+                * ramp(x, -0.81, -0.72)
+                * ramp(x, -0.46, -0.667)
+            )
+            shadow = np.maximum(shadow, tail)
+        shade = 0.26 + 0.63 * ramp(sin(v * 0.5) + 0.15 * c, 0.51, 0.99) + 0.16 * g + 0.16 * c + 0.069 * s
+        depth = (1 - 0.83 * shadow) * (1 - 0.81 * branches)
+        window = ramp(shade, 0.49, 0.88)
+        color = (
+            np.array([0.31, 0.071, 0.039]) * (shade * depth)[:, None]
+            + np.array([0.14, 0.023, 0.032]) * window[:, None]
+        )
+        light = np.array([0.714, 0.173, 0.041]) * ((0.81 + 0.39 * c + 0.24 * g) * depth * window)[:, None]
+        relief = 0.4 * g + 0.22 * s + 0.08 * d + 2.23 * branches + 0.16 * sin(72 * u + 3 * c + 4 * g)
+        pockets = ramp(g + 0.45 * s + 0.23 * d, 0.19, 0.44)
+        marbling = ramp(s + 0.56 * d, 0.21, 0.51)
+        thin = ramp(sin(12 * u + 4 * c + v * 3) + g, 0.11, 0.99)
+        light *= (0.81 + 0.16 * thin - 0.24 * pockets - 0.27 * marbling)[:, None]
+        color *= (0.97 + 0.16 * thin - 0.31 * marbling + 0.29 * g + 0.18 * s)[:, None]
+        relief += 0.61 * s + 0.27 * d + 1.32 * pockets - 1.73 * marbling
+        rough = 0.238 - 0.083 * branches + 0.079 * g + 0.051 * c
     else:
         raise KeyError(key)
     y, x = np.gradient(relief.reshape(1024, 1024))

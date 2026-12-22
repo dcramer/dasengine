@@ -199,20 +199,39 @@ def eye(b, c, r, s):
     x = unit(X + s * Z * 0.52)
     oval(b, "socket", c, (1.53 * r, 1.27 * r, 1.34 * r), "", 20, 22)
     c = c + f * 0.68 * r
-    oval(b, "lens", c, (r, r * 0.87, r), "smooth")
-    for k, w, h, dep in [("ember", 0.75, 0.65, 0.83), ("socket", 0.165, 0.57, 1.425)]:
-        oval(b, k, c + f * r * dep, (r * w, r * h, r * w * 0.68), "smooth", 24, 24)
-    if not detail:
-        return
-    oval(
-        b, "lens", c + f * r * 1.49 + Y * r * 0.24 + x * r * 0.16, (r * 0.102, r * 0.115, r * 0.09), "smooth", 11, 10
-    )
+    if name == "nibbler":
+        oval(b, "lens", c, (r, r * 0.87, r), "smooth")
+        for k, w, h, dep in [("ember", 0.75, 0.65, 0.83), ("socket", 0.165, 0.57, 1.425)]:
+            oval(b, k, c + f * r * dep, (r * w, r * h, r * w * 0.68), "smooth", 24, 24)
+        if not detail:
+            return
+        oval(
+            b,
+            "lens",
+            c + f * r * 1.49 + Y * r * 0.24 + x * r * 0.16,
+            (r * 0.102, r * 0.115, r * 0.09),
+            "smooth",
+            11,
+            10,
+        )
+    else:
+        # A single continuous cornea. The iris, limbus and pupil lie below its reflection.
+        u = samples(54)[None, :] * tau
+        v = samples(38)[:, None] * pi
+        p = c + r * (
+            (sin(v) * cos(u))[:, :, None] * x + (sin(v) * sin(u))[:, :, None] * f - Y * (cos(v) * 0.85)[:, :, None]
+        )
+        patch("cornea", "cornea", p, b)
     for j in [-1, 1]:
         cord(
             b,
             "lip" if j < 0 else "talon",
             [
-                (c + r * (x * t + Y * (j * 0.76 * w + t * s * 0.17) + f * 0.37 * w), r * (0.08 + 0.21 * w))
+                (
+                    c
+                    + r * (x * t + Y * (j * 0.76 * w + t * s * 0.17) + f * (0.37 if name == "nibbler" else 0.58) * w),
+                    r * (0.08 + 0.21 * w),
+                )
                 for t, w in [(-1.4, 0), (-0.86, 0.66), (-0.15, 1), (0.56, 0.91), (1.04, 0.51), (1.46, 0)]
             ],
             Z,
@@ -337,8 +356,8 @@ def material(model, key):
     return mat
 
 
-local = dict(ember="f58d22", ore="5f999c")
-luminous = {"ember"}
+local = dict(cornea="e78122", ember="f58d22", ore="5f999c")
+luminous = {"ember", "cornea"}
 creature = importlib.import_module(name)
 nest.palette.update(local)
 bpy.context.preferences.edit.use_global_undo = False

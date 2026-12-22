@@ -77,3 +77,40 @@ subprocess.run(
     input=sheet.tobytes(),
     check=True,
 )
+
+# Hit the actual front surface along each sightline before placing the camera.
+from mathutils.bvhtree import BVHTree
+
+rays = {
+    "nibbler": [
+        ((0.154, 0.49, -0.57), (0.45, 0.23, -1)),
+        ((-0.36, 0.24, -0.89), (-0.29, 0.08, -1)),
+        ((0.31, 0.81, 0.12), (0.61, 1, -0.24)),
+    ],
+    "drifter": [
+        ((0.54, 3.79, -2.76), (0.49, 0.09, -1)),
+        ((3.26, 5.63, -1.11), (1, 0.13, -0.32)),
+        ((1.96, 1.27, -1.1), (0.58, 0.19, -1)),
+    ],
+    "matron": [
+        ((0.125, 2.26, -1.14), (0.41, 0.14, -1)),
+        ((0.44, 1.24, -0.809), (0.27, -0.14, -1)),
+        ((1.26, 0.22, -1.39), (0.63, 0.26, -1)),
+    ],
+    "popper": [
+        ((0.07, 0.36, -0.64), (0.22, 0.15, -1)),
+        ((0.423, 0.659, 0.128), (1, 0.32, 0.09)),
+        ((0.21, 0.84, -0.02), (0.07, 1, -0.26)),
+    ],
+}
+mesh = BVHTree.FromPolygons(f.reshape(-1, 3), np.arange(f.size // 3).reshape(-1, 3), all_triangles=True)
+with (dest / "cameras").open("w") as output:
+    for c, d in rays[name]:
+        d = d / np.linalg.norm(d)
+        point = mesh.ray_cast(c + d * 12, -d)[0]
+        if point is None:
+            point = c
+            print("Miss", c)
+        eye = np.array(point) + d * 0.5
+        print(*eye, *point, file=output)
+        print("camera", eye, mesh.ray_cast(eye, -d)[3])
