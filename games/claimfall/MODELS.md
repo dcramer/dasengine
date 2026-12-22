@@ -61,9 +61,21 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Nipper, Needler, Old Hunger, Skimmer, Nest | Accepted | 2026-12-22 |
 | Duelist, Strider, Bulwark, Kite, Threshold | Accepted | 2026-12-22 |
 | Open Threshold | Finished as the state `open` of the Threshold, waits for the owner | 2026-12-22 |
-| Rigger, Site Office, Bunkhouse, Gas Rig | Begun | 2026-12-22 |
-| Nibbler, Drifter, Matron, Popper | Begun | 2026-12-22 |
-| Votive, Sanctum, Spindle, Still | Begun | 2026-12-22 |
+| Rigger, Site Office, Gas Rig, Nibbler, Drifter, Matron, Popper, Votive, Still | Finished, wait for the owner. Small faults are below | 2026-12-22 |
+| Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
+
+**Paused on 2026-12-22** for a restart of the machine. Nothing is being made. Next, before anything new:
+
+| Model | What has to change |
+|---|---|
+| Bunkhouse | A plain box. It needs the low, sloped body on a broad foot plate, and the round fans standing up on the roof |
+| Sanctum | The roof is one large smooth tent. It needs heavy stepped plates that overlap, and the claws have to grip the body |
+| Spindle | Too slim. A wider crystal, and fewer, broader petals that hold it like a cup |
+| Site Office | Lighter steel, and lamps that are really lit at the ramp |
+| Drifter | The sacs look like a pumpkin. Darker, towards aubergine and wet, with the light from within |
+| Gas Rig, Still | Vapour is no part of a model: it looks like ice. Take it out and mark the place for the engine's smoke |
+
+Then the rest of the first base: Pillbox, Workshop, Double Shift, Fitting Shop. Siphon, Wallow, Churn, Bloat Pit, Needle Den, Lash, Mulch Bulb. Scriptorium, Reliquary, Vigil, Font.
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
@@ -87,4 +99,16 @@ At the finest level, before anything is made lighter. Twelve of them were measur
 | Skimmer | 643,000 | 32 | 74 MB | Arms softer than the face, no light through the wing |
 | Kite | 940,000 | 15 | 18 MB | Yellow as the side's colour comes close to the gold frames |
 | Nest | 965,000 | 34 | 64 MB | The side's colour covers an eighth from above and not a fifth, some teeth touch when it bites, the young in the eggs look alike |
+| Rigger | 677,000 | 23, one of them new | 18 MB | The visor's reflection stands still, the fall ends stiffly |
+| Site Office | 958,000 | 24, none new | 32 MB | Floors too clean, windows flat |
+| Bunkhouse | 631,000 | 23, none new | 17 MB | A plain outline |
+| Gas Rig | 850,000 | 26, none new | 22 MB | Vapour like ice |
+| Nibbler | 384,000 | 15, 3 new | 27 MB | Claws can overlap while it folds |
+| Drifter | 597,000 | 15, 4 new | 29 MB | The same supper in both sacs |
+| Matron | 919,000 | 18, 2 new | 35 MB | Arms overlap from the side |
+| Popper | 530,000 | 14, 2 new | 25 MB | Some bubbles look like pits, pieces sink into the ground when it bursts |
+| Votive | 578,000 | 17, none new | 17 MB | Its ray does not follow the ground |
+| Sanctum | 998,000 | 17, none new | 34 MB | Roof and crystal soft up close |
+| Spindle | 463,000 | 14, 2 new | 15 MB | Cracks in the crystal have no depth |
+| Still | 958,000 | 13, none new | 22 MB | Vapour like ice, glasses not clear |
 | Threshold | 983,000 | 19 | 34 MB | Some large walls soft up close, a little less of the side's colour than planned |
