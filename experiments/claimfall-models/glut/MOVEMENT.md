@@ -14,7 +14,7 @@ done
 
 ## Longest relative extension
 
-The stretch tool unpacks the shipped shapes, including generated detail levels and quantised weights. It tests each distinct triangle edge at all keys, halfway between keys and at the end (60 samples/s). Equal weights on both ends can only preserve or shorten an edge under a blend of rigid transforms. The program skins every other edge with the engine's interpolated pose, prints vertex numbers, bind coordinates, materials, joints and the worst tick for each level and exits with failure for anything over 2×. The combined results are in `target/glut/stretch.log`. All 64 combinations of shape, take and level passed. The check is sampled. It cannot rule out intersections, compression, or a maximum between samples.
+The stretch tool unpacks the shipped shapes, including generated detail levels and quantised weights. It tests each distinct triangle edge at all keys, halfway between keys and at the end (60 samples/s). Equal weights on both ends can only preserve or shorten an edge under a blend of rigid transforms. The program skins every other edge with the engine's interpolated pose, prints vertex numbers, bind coordinates, materials, joints and the worst tick for each level and exits with failure for anything over 2×. The combined results are in `target/glut/stretch.log`. All 61 combinations of shape, take and level passed. The importer generated four levels for the revised Nest hull, down from five on the original. The audit still checks every level in both shapes. The check is sampled. It cannot rule out intersections, compression, or a maximum between samples.
 
 | Take | Old L0 | New worst across levels | Rest → moved, mm | Tick / 60 |
 |---|---:|---:|---:|---:|
@@ -29,12 +29,12 @@ The stretch tool unpacks the shipped shapes, including generated detail levels a
 | Skimmer hover | 3.511 | 1.80181 | 0.389 → 0.701 | 18 |
 | Skimmer flight | 3.692 | 1.37344 | 0.389 → 0.534 | 12 |
 | Skimmer throw | 3.516 | 1.79824 | 0.389 → 0.699 | 14 |
-| Nest breathe | — | 1.23142 | 4.279 → 5.269 | 179 |
-| Nest chew | — | 1.23142 | 4.279 → 5.269 | 120 |
-| Nest gate | — | 1.61727 | 444.941 → 719.592 | 215 |
-| Nest hull breathe | — | 1.04922 | 1,578.802 → 1,656.516 | 180 |
-| Nest hull chew | — | 1.04922 | 1,578.802 → 1,656.516 | 120 |
-| Nest hull gate | — | 1.31327 | 134.335 → 176.417 | 185 |
+| Nest breathe | — | 1.83402 | 2.044 → 3.748 | 180 |
+| Nest chew | — | 1.83402 | 2.044 → 3.748 | 60 |
+| Nest gate | — | 1.83402 | 2.044 → 3.748 | 60 |
+| Nest hull breathe | — | 1.20154 | 718.794 → 863.660 | 60 |
+| Nest hull chew | — | 1.20154 | 718.794 → 863.660 | 60 |
+| Nest hull gate | — | 1.31116 | 430.273 → 564.157 | 191 |
 
 Stand peaked at L1, run tied L1 and L0, the visible gate peaked at L3 and all others peaked at L0. The L0 gate reached 1.58067× (22.475 to 35.525 mm). No exemptions. For the four mobile bodies I reused the reduced meshes and baked maps, recalculated their bindings with the source functions used by `build.zsh`, replaced the ground movement channels and reimported. Rebuild from the existing compressed masters with the usual scripts.
 
