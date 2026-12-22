@@ -1,120 +1,153 @@
 """Generate only the two theatrical trials. Run with the repository as cwd."""
+
 from pathlib import Path
-import sys,os,importlib,json
-sys.dont_write_bytecode=True
-here=Path(__file__).resolve().parent
-sys.path[:0]=[str(here),str(here.parent)]
+import sys, os, importlib, json
+
+sys.dont_write_bytecode = True
+here = Path(__file__).resolve().parent
+sys.path[:0] = [str(here), str(here.parent)]
 import form, kiln
 from form import *
 import ship
 from march import actions
 
-models={"duelist-2":"fencer","spindle-2":"harp"}
-def build(name,edition):
-    assert name in models
-    for o in list(bpy.data.objects):bpy.data.objects.remove(o,do_unlink=True)
-    bpy.ops.outliner.orphans_purge(do_recursive=True)
-    scene=bpy.context.scene
-    scene.render.threads_mode='FIXED'
-    scene.render.threads=6
-    bpy.context.preferences.edit.use_global_undo=False
-    bpy.context.preferences.filepaths.save_version=0
-    form.density=1 if not edition else 4 if edition<4 else 5
-    importlib.import_module(models[name]).make(edition)
-    scene["skeleton"]=json.dumps(rig)
-    scene["edition"]=edition
-    scene["performer"]=name
-    for o in objects:o.data.transform(art.ACROSS)
-    count=sum(len(o.data.loop_triangles) for o in objects)
-    filename=master.parents[1]/name/(name+f'-r{edition}.blend')
-    if edition:
-        bpy.ops.wm.save_as_mainfile(filepath=str(filename),copy=True,compress=True)
-        latest=filename.with_name(name+'.blend')
-        temp=latest.with_suffix('.next')
-        temp.unlink(missing_ok=True)
-        os.link(filename,temp)
-        temp.replace(latest)
-    return dict(master=count,parts=len(objects),bones=len(rig),file=str(filename))
+models = {"duelist-2": "fencer", "spindle-2": "harp"}
 
-def lay(obj,src,n,m):
+
+def build(name, edition):
+    assert name in models
+    for o in list(bpy.data.objects):
+        bpy.data.objects.remove(o, do_unlink=True)
+    bpy.ops.outliner.orphans_purge(do_recursive=True)
+    scene = bpy.context.scene
+    scene.render.threads_mode = "FIXED"
+    scene.render.threads = 6
+    bpy.context.preferences.edit.use_global_undo = False
+    bpy.context.preferences.filepaths.save_version = 0
+    form.density = 1 if not edition else 4 if edition < 4 else 5
+    importlib.import_module(models[name]).make(edition)
+    scene["skeleton"] = json.dumps(rig)
+    scene["edition"] = edition
+    scene["performer"] = name
+    for o in objects:
+        o.data.transform(art.ACROSS)
+    count = sum(len(o.data.loop_triangles) for o in objects)
+    filename = master.parents[1] / name / (name + f"-r{edition}.blend")
+    if edition:
+        bpy.ops.wm.save_as_mainfile(filepath=str(filename), copy=True, compress=True)
+        latest = filename.with_name(name + ".blend")
+        temp = latest.with_suffix(".next")
+        temp.unlink(missing_ok=True)
+        os.link(filename, temp)
+        temp.replace(latest)
+    return dict(master=count, parts=len(objects), bones=len(rig), file=str(filename))
+
+
+def lay(obj, src, n, m):
     # Integrate arc length along the cut, reset only by whole tile widths.
-    key=src["fabric"]
-    data=obj.data
-    a=np.empty(len(data.vertices)*3,'f')
-    data.vertices.foreach_get("co",a)
-    p=a.reshape(-1,n,3)
-    edge=lambda v:np.linalg.norm(v,axis=-1)
-    scale=kiln.stock[key][3]
-    length=np.r_[0,np.cumsum(edge(np.diff(p,axis=0)).mean(1))]/scale
-    widths=edge(np.roll(p,-1,axis=1)-p).mean(0)
-    u=np.r_[0,np.cumsum(widths)]/scale
+    key = src["fabric"]
+    data = obj.data
+    a = np.empty(len(data.vertices) * 3, "f")
+    data.vertices.foreach_get("co", a)
+    p = a.reshape(-1, n, 3)
+    edge = lambda v: np.linalg.norm(v, axis=-1)
+    scale = kiln.stock[key][3]
+    length = np.r_[0, np.cumsum(edge(np.diff(p, axis=0)).mean(1))] / scale
+    widths = edge(np.roll(p, -1, axis=1) - p).mean(0)
+    u = np.r_[0, np.cumsum(widths)] / scale
     # Leave the seam at the back. Avoid subpixel UV islands on threads.
-    u*=max(1,round(u[-1]))/max(u[-1],.0001)
-    j,i=np.indices((m,n))
-    corners=V([[0,0],[0,1],[1,1],[1,0]])
-    if src["sign"]==-1:corners=corners[::-1]
-    if src['grid'][-1]:length=np.append(length,length[-1]+edge(p[-1]-p[0]).mean()/scale)
-    uv=np.stack([u[i.ravel()[:,None]+corners[:,0]],length[j.ravel()[:,None]+corners[:,1]]],-1)
-    uv-=np.round(uv.mean(1,keepdims=True)-.5)
-    layer=data.uv_layers.active.data
-    buf=np.empty(len(layer)*2,"f")
-    layer.foreach_get("uv",buf)
-    buf[:uv.size]=uv.ravel()
-    assert np.max(abs(buf))<=4,(obj.name,np.max(abs(buf)))
-    layer.foreach_set("uv",buf)
-    if src["bone"]=="cape":
+    u *= max(1, round(u[-1])) / max(u[-1], 0.0001)
+    j, i = np.indices((m, n))
+    corners = V([[0, 0], [0, 1], [1, 1], [1, 0]])
+    if src["sign"] == -1:
+        corners = corners[::-1]
+    if src["grid"][-1]:
+        length = np.append(length, length[-1] + edge(p[-1] - p[0]).mean() / scale)
+    uv = np.stack([u[i.ravel()[:, None] + corners[:, 0]], length[j.ravel()[:, None] + corners[:, 1]]], -1)
+    uv -= np.round(uv.mean(1, keepdims=True) - 0.5)
+    layer = data.uv_layers.active.data
+    buf = np.empty(len(layer) * 2, "f")
+    layer.foreach_get("uv", buf)
+    buf[: uv.size] = uv.ravel()
+    assert np.max(abs(buf)) <= 4, (obj.name, np.max(abs(buf)))
+    layer.foreach_set("uv", buf)
+    if src["bone"] == "cape":
         obj.vertex_groups.clear()
-        def weights(x,y,z):
-            t=np.clip((1.812-y)*2.66,0,3)
-            return {b:np.maximum(0,1-abs(t-i)) for i,b in enumerate(["cape","train1","train2","train3"])}
-        art.hang(obj,weights)
+
+        def weights(x, y, z):
+            t = np.clip((1.812 - y) * 2.66, 0, 3)
+            return {b: np.maximum(0, 1 - abs(t - i)) for i, b in enumerate(["cape", "train1", "train2", "train3"])}
+
+        art.hang(obj, weights)
+
 
 def ship_trial(budget):
-    scene=bpy.context.scene
-    name=scene["performer"]
+    scene = bpy.context.scene
+    name = scene["performer"]
     assert name in models
-    src=[o for o in scene.objects if o.type=="MESH"]
-    art.BONES[:]=[(b,p,tuple(V(v)*.001)) for b,p,v in json.loads(scene["skeleton"])]
+    src = [o for o in scene.objects if o.type == "MESH"]
+    art.BONES[:] = [(b, p, tuple(V(v) * 0.001)) for b, p, v in json.loads(scene["skeleton"])]
+
     def sizes(k):
-        return [(max(8,4*round(o["grid"][2]*k/4)),max(5,round(o["grid"][3]*k))) for o in src]
-    a,b=.01,1.7
+        return [(max(8, 4 * round(o["grid"][2] * k / 4)), max(5, round(o["grid"][3] * k))) for o in src]
+
+    a, b = 0.01, 1.7
     for _ in range(18):
-        mid=(a+b)*.5
-        if sum(2*n*(m+1) for n,m in sizes(mid))<=budget:a=mid
-        else:b=mid
-    parts=[]
+        mid = (a + b) * 0.5
+        if sum(2 * n * (m + 1) for n, m in sizes(mid)) <= budget:
+            a = mid
+        else:
+            b = mid
+    parts = []
     from movement import support
-    pieces={}
-    for o,(n,m) in zip(src,sizes(a)):
+
+    pieces = {}
+    for o, (n, m) in zip(src, sizes(a)):
         o.data.transform(art.ACROSS.inverted())
         o.data.update()
-        if "inverted" in o:o["sign"]=-1
-        obj=ship.sample(o,n,m)
-        lay(obj,o,n,m)
-        if name=="duelist-2":
-            x=np.empty(len(obj.data.vertices)*3,"f")
-            obj.data.vertices.foreach_get("co",x)
-            pieces.setdefault(o["bone"],[]).append(x.reshape(-1,3))
+        if "inverted" in o:
+            o["sign"] = -1
+        obj = ship.sample(o, n, m)
+        lay(obj, o, n, m)
+        if name == "duelist-2":
+            x = np.empty(len(obj.data.vertices) * 3, "f")
+            obj.data.vertices.foreach_get("co", x)
+            pieces.setdefault(o["bone"], []).append(x.reshape(-1, 3))
         parts.append(obj)
-        bpy.data.objects.remove(o,do_unlink=True)
+        bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
-    finishes={k:kiln.finish(k) for k in sorted({o["fabric"] for o in parts})}
-    for o in parts:o.data.materials[0]=finishes[o["fabric"]]
-    with bpy.context.temp_override(active_object=parts[0],object=parts[0],selected_editable_objects=parts,selected_objects=parts):
+    finishes = {k: kiln.finish(k) for k in sorted({o["fabric"] for o in parts})}
+    for o in parts:
+        o.data.materials[0] = finishes[o["fabric"]]
+    with bpy.context.temp_override(
+        active_object=parts[0], object=parts[0], selected_editable_objects=parts, selected_objects=parts
+    ):
         bpy.ops.object.join()
-    body=parts[0]
-    body.name=name
+    body = parts[0]
+    body.name = name
     assert not body.data.validate()
     body.data.transform(art.ACROSS)
-    skeleton=art._rig(name,body)
+    skeleton = art._rig(name, body)
     from movement import score
-    support.update({b:np.vstack(arrays) for b,arrays in pieces.items()})
-    actions(skeleton,name,list(art.BONES),score[name])
-    art._select([body,skeleton],body)
-    bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),export_format="GLB",use_selection=True,export_apply=False,export_yup=True,export_image_format="AUTO",export_extras=True,export_animation_mode="NLA_TRACKS")
+
+    support.update({b: np.vstack(arrays) for b, arrays in pieces.items()})
+    actions(skeleton, name, list(art.BONES), score[name])
+    art._select([body, skeleton], body)
+    bpy.ops.export_scene.gltf(
+        filepath=str(out / (name + ".glb")),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=False,
+        export_yup=True,
+        export_image_format="AUTO",
+        export_extras=True,
+        export_animation_mode="NLA_TRACKS",
+    )
     skeleton.hide_set(True)
-    return dict(shipped=len(body.data.loop_triangles),cloths=list(finishes),file=name)
-if __name__=="__main__":
-    name,edition,cost=sys.argv[-3:]
-    print(build(name,int(edition)))
+    return dict(shipped=len(body.data.loop_triangles), cloths=list(finishes), file=name)
+
+
+if __name__ == "__main__":
+    name, edition, cost = sys.argv[-3:]
+    print(build(name, int(edition)))
     print(ship_trial(int(cost)))
