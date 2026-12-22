@@ -2,8 +2,8 @@
 
 use das_math::{DVec3, Quat, Vec3};
 use das_render::{
-    Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Look, Mesh, MeshPoint, Packed, Picture, RayShape,
-    Renderer, Scene, bone, material, wait,
+    Air, Body, Copied, Copies, CopyKind, Eye, Gpu, Item, Light, Look, Mesh, MeshPoint, Packed, Picture,
+    RayShape, Renderer, Scene, bone, material, wait,
 };
 use std::sync::Arc;
 
@@ -297,4 +297,32 @@ fn a_mirror_shows_copies_where_they_stand_and_in_their_tint() {
     };
     let found = red(&renderer.draw_film(&scene, 24, walk).unwrap());
     close(found, [pixel(-0.5), pixel(0.3), pixel(-0.7), pixel(0.1)]);
+}
+
+/// A ray only asks the lamps that are listed for the block of the world that it ends in. If a list lacks one, a wall in a mirror
+/// has a hard edge in its light.
+#[test]
+fn a_mirror_shows_the_light_of_a_lamp_to_its_end() {
+    let mut scene = mirror();
+    (scene.sky.strength, scene.sky.sun_strength) = (0.0, 0.0);
+    // Behind the eye, and as wide as all that the mirror shows.
+    scene.items.push(Item {
+        id: 2,
+        at: Vec3::new(0.0, 0.0, 6.1),
+        size: Vec3::new(20.0, 20.0, 0.2),
+        color: Vec3::new(0.8, 0.8, 0.8),
+        ..Item::default()
+    });
+    let color = Vec3::new(1.0, 1.0, 1.0);
+    let at = Vec3::new(-3.0, 0.0, 3.0);
+    scene.lights.push(Light { id: 1, at, reach: 12.0, strength: 30.0, color, ..Light::default() });
+    let picture = renderer().draw_picture(&scene, 16).unwrap();
+    let row: Vec<f32> =
+        (10..110).map(|x| (50..70).map(|y| f32::from(picture.pixel(x, y)[1])).sum::<f32>() / 20.0).collect();
+    let step = row.windows(2).map(|two| (two[0] - two[1]).abs()).fold(0.0, f32::max);
+    let least = row.iter().copied().fold(255.0, f32::min);
+    println!(
+        "the wall in the mirror: at least {least}, and at most {step} from one column to the next, of 255"
+    );
+    assert!(least > 8.0 && step < 8.0, "a lamp ends too early in the mirror: {row:?}");
 }

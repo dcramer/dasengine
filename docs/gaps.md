@@ -25,6 +25,8 @@ Started 2026-12-21. The order of work: find what keeps the engine from being sta
 | B4 | Models that arrive in parts | A pack arrives whole, with its finest pictures | The first picture needs only the coarse sizes, and the time to it is measured |
 | B5 | An animation set good enough for people | Clips, matching and planted feet work. There is no library of recorded people that we may ship | A person walks, turns, stops and climbs, and holds up in a film from close by |
 
+Tried and left out: [shadow rays to a few chosen lamps](../experiments/lamp-rays/README.md) (ReSTIR). Without ray tracing hardware they cost more than our shadow maps.
+
 ## C. Parts that only one game has used
 
 Our rule: a second sample uses it before it counts as done.

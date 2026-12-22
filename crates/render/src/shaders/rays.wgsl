@@ -305,12 +305,22 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
 // What comes from there: the light of lamps and the sun, light from all around, and its own.
 fn ray_light(s: RaySurface, at: vec3f, noise: f32) -> vec3f {
     var light = bounced(at, s.n, 0.35);
-    for (var i = 0u; i < u32(view.numbers.x); i++) {
-        let l = lamp_at(lamps[i], at);
-        let straight = dot(l.xyz, s.n);
-        if (l.w <= 0.0 || straight <= 0.0) { continue; }
-        light += lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2)
-            * on_floors(lamps[i], s.n, straight);
+    // Only those near it. To ask every lamp took more time than to follow the ray.
+    let block = block_of(at);
+    let count = min(u32(view.numbers.x), LAMP_WORDS * 32u);
+    for (var word = 0u; word * 32u < count; word++) {
+        var bits = 0xFFFFFFFFu;
+        if (block != 0xFFFFFFFFu) { bits = near_lamps[block * LAMP_WORDS + word]; }
+        while (bits != 0u) {
+            let i = word * 32u + firstTrailingBit(bits);
+            bits &= bits - 1u;
+            if (i >= count) { break; }
+            let l = lamp_at(lamps[i], at);
+            let straight = dot(l.xyz, s.n);
+            if (l.w <= 0.0 || straight <= 0.0) { continue; }
+            light += lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2)
+                * on_floors(lamps[i], s.n, straight);
+        }
     }
     let sunny = dot(s.n, view.sun.xyz);
     if (view.sun.w > 0.0 && sunny > 0.0) { light += sun_light(at) * sunny * sun_reaching(at, s.n, noise, 2); }

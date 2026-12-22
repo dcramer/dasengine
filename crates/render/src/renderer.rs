@@ -56,7 +56,8 @@ const ITEM_FLOATS: usize = 28;
 const VIEW_FLOATS: usize = 288;
 const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
-const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
+/// Lists of lamps for the cells of the view, and for the blocks of the world around it. See common.wgsl.
+const CELL_WORDS: u64 = (16 * 9 * 24 + 24 * 12 * 24) * 8;
 const AIR: [u32; 3] = [128, 72, 64];
 /// Sizes of the maps of the sky: how much gets through, light scattered often, the sky itself, and the far air.
 const THIN: [u32; 2] = [192, 48];
@@ -159,6 +160,7 @@ struct Pipelines {
     sea: RenderPipeline,
     stream: RenderPipeline,
     find_lamps: ComputePipeline,
+    find_lamps_around: ComputePipeline,
     light_faces: ComputePipeline,
     gather: ComputePipeline,
     forget: ComputePipeline,
@@ -813,7 +815,15 @@ impl Pipelines {
         let streams = kit::shader(device, "stream.wgsl", &[&paints_and_sea[..], &[streams]].concat());
         let seas = kit::shader(device, "sea.wgsl", &paints_and_sea);
         let paints = kit::shader(device, "paint.wgsl", &paints);
-        let cells = kit::shader(device, "cells.wgsl", &[common, include_str!("shaders/cells.wgsl")]);
+        let cells = include_str!("shaders/cells.wgsl");
+        #[cfg(fault = "mirrors_miss_lamps")]
+        let cells = &planted!(
+            cells,
+            "shaders/cells.wgsl",
+            "let reach = lamps[i].at.w;",
+            "let reach = lamps[i].at.w * 0.2;"
+        );
+        let cells = kit::shader(device, "cells.wgsl", &[common, cells]);
         let bounce = include_str!("shaders/bounce.wgsl");
         #[cfg(fault = "leaves_are_as_dark_as_stone")]
         let bounce =
@@ -1109,6 +1119,7 @@ impl Pipelines {
             }
             .make(device),
             find_lamps: compute(&cells, "find_lamps", &[&on.scene, &on.cells]),
+            find_lamps_around: compute(&cells, "find_lamps_around", &[&on.scene, &on.cells]),
             light_faces: compute(&bounce, "light_faces", &[&on.scene, &on.bounce]),
             gather: compute(&bounce, "gather", &[&on.scene, &on.bounce]),
             forget: compute(&bounce, "forget", &[&on.scene, &on.bounce]),
@@ -3052,6 +3063,8 @@ impl Renderer {
             pass.set_bind_group(1, &fixed.cells_group, &[]);
             pass.set_pipeline(&on.find_lamps);
             pass.dispatch_workgroups(4, 3, 6);
+            pass.set_pipeline(&on.find_lamps_around);
+            pass.dispatch_workgroups(6, 3, 6);
             pass.set_bind_group(1, &fixed.air_groups[now], &[]);
             pass.set_pipeline(&on.light_air);
             pass.dispatch_workgroups(AIR[0] / 8, AIR[1] / 8, AIR[2] / 4);

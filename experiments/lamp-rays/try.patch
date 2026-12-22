@@ -1,0 +1,185 @@
+diff --git a/crates/client/src/browser/mod.rs b/crates/client/src/browser/mod.rs
+index 5bcbd8d..580e8e1 100644
+--- a/crates/client/src/browser/mod.rs
++++ b/crates/client/src/browser/mod.rs
+@@ -493,6 +493,10 @@ impl<V: View> Player<V> {
+             ASKED => {
+                 let asked = message.get(1).as_string();
+                 let film = asked.as_ref().and_then(|asked| asked.strip_prefix("camera"));
++                if let Some(number) = film.and_then(|film| film.strip_prefix(" try ")) {
++                    das_render::TRY.store(number.trim().parse().unwrap_or(0), std::sync::atomic::Ordering::Relaxed);
++                    return;
++                }
+                 if let Some(film) = film.filter(|rest| rest.is_empty() || rest.starts_with(' ')) {
+                     match crate::Film::read(film, self.session.me) {
+                         Ok(film) => self.session.film = film,
+diff --git a/crates/render/src/lib.rs b/crates/render/src/lib.rs
+index 1af1cfe..cc0cb25 100644
+--- a/crates/render/src/lib.rs
++++ b/crates/render/src/lib.rs
+@@ -661,3 +661,5 @@ impl Scene {
+         }
+     }
+ }
++
++pub use renderer::TRY;
+diff --git a/crates/render/src/renderer.rs b/crates/render/src/renderer.rs
+index ac4c5fe..7e421bf 100644
+--- a/crates/render/src/renderer.rs
++++ b/crates/render/src/renderer.rs
+@@ -54,6 +54,7 @@ const SPLASHES: f32 = 9_000.0;
+ const MOST_LIGHTS: usize = 256;
+ const ITEM_FLOATS: usize = 28;
+ const VIEW_FLOATS: usize = 288;
++pub static TRY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+ const LOOK_FLOATS: usize = 28;
+ /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
+ const CELL_WORDS: u64 = 16 * 9 * 24 * 8;
+@@ -2054,7 +2055,8 @@ impl Renderer {
+ 
+     /// Works out light at a part of the full size, and stretches the result. For slower graphics cards.
+     pub fn set_scale(&mut self, scale: f32) {
+-        let scale = scale.clamp(0.4, 1.0);
++        let _ = scale;
++        let scale = 1.0f32;
+         if inner(self.size, scale) != inner(self.size, self.scale) {
+             self.scale = scale;
+             self.new_targets(self.has());
+@@ -2779,6 +2781,7 @@ impl Renderer {
+         if self.shows_gas {
+             clouds[19] = -1.0;
+         }
++        clouds[7] = TRY.load(std::sync::atomic::Ordering::Relaxed) as f32;
+         out.extend(clouds);
+         let (falls, moved) = (falling(scene), self.rain_moved.narrow());
+         out.extend([scene.rain.hard.clamp(0.0, 1.0), scene.rain.wet.clamp(0.0, 1.0), 0.0, 0.0]);
+diff --git a/crates/render/src/shaders/light.wgsl b/crates/render/src/shaders/light.wgsl
+index 9e1f328..d187f06 100644
+--- a/crates/render/src/shaders/light.wgsl
++++ b/crates/render/src/shaders/light.wgsl
+@@ -166,6 +166,27 @@ const SHOWS_BOUNCED = 3.0;
+ const SHOWS_MIRRORED = 4.0;
+ const SHOWS_AIR = 5.0;
+ 
++// One lamp of those near a point, more often the more light it could give. y: how many times it counts.
++struct Pick { lamp: u32, counts: f32 }
++fn picked(at: vec3f, n: vec3f, uv: vec2f, seed: f32) -> Pick {
++    var xi = seed; var sum = 0.0; var mine = 0.0; var best = 0u;
++    let first = cell_of(uv, dot(at, view.forward.xyz)) * LAMP_WORDS;
++    for (var word = 0u; word < LAMP_WORDS; word++) {
++        var bits = near_lamps[first + word];
++        while (bits != 0u) {
++            let i = word * 32u + firstTrailingBit(bits);
++            bits &= bits - 1u;
++            let l = lamp_at(lamps[i], at);
++            let p = bright(lamps[i].color.rgb) * l.w * max(dot(l.xyz, n), 0.0);
++            if (p <= 0.0) { continue; }
++            sum += p;
++            let part = p / sum;
++            if (xi < part) { best = i; mine = p; xi = xi / part; } else { xi = (xi - part) / max(1.0 - part, 1e-5); }
++        }
++    }
++    return Pick(best, select(0.0, sum / mine, mine > 0.0));
++}
++
+ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color_: vec3f, metal_: f32, roughness: f32, uv: vec2f, noise: f32, open: f32) -> vec3f {
+     let shows = view.ground.w;
+     let grey = shows == SHOWS_LAMPS || shows == SHOWS_BOUNCED;
+@@ -176,12 +197,18 @@ fn lit(at: vec3f, n: vec3f, plain_n: vec3f, color_: vec3f, metal_: f32, roughnes
+     let mirror = mix(vec3f(0.04), color, metal);
+     var light = vec3f(0.0);
+     let first = cell_of(uv, dot(at, view.forward.xyz)) * LAMP_WORDS;
++    let tries = view.cloud_look.w;
++    var only = Pick(0u, 1.0);
++    if (tries == 2.0) { only = picked(at, n, uv, noise); }
+     for (var word = 0u; word < LAMP_WORDS; word++) {
+         var bits = near_lamps[first + word];
++        if (tries == 1.0) { bits = 0u; }
++        if (tries == 2.0) { bits = select(0u, 1u << (only.lamp & 31u), only.counts > 0.0 && word == only.lamp / 32u); }
+         while (bits != 0u) {
+             let i = word * 32u + firstTrailingBit(bits);
+             bits &= bits - 1u;
+-            let lamp = lamps[i];
++            var lamp = lamps[i];
++            lamp.color = vec4f(lamp.color.rgb * only.counts, lamp.color.w);
+             let l = lamp_at(lamp, at);
+             let straight = dot(l.xyz, n);
+             if (l.w <= 0.0 || (straight <= -0.45 * f32(softness > 0.0) && thin.g <= 0.0)) { continue; }
+diff --git a/crates/render/src/shaders/rays.wgsl b/crates/render/src/shaders/rays.wgsl
+index 252b75c..57f552e 100644
+--- a/crates/render/src/shaders/rays.wgsl
++++ b/crates/render/src/shaders/rays.wgsl
+@@ -181,8 +181,9 @@ fn is_rough_ray() -> bool { return ray_soft.x > 0.06; }
+ // One loop and one list of what is still to do for both trees, and one place where things are looked at. A call for each
+ // tree and each side reads better, but every call puts all of this code into the program once more, and that made mirrors
+ // more than ten times as slow. After Aila and Laine, "Understanding the Efficiency of Ray Traversal on GPUs", 2009.
++var<private> ray_most: f32 = 1e30;
+ fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
+-    var best = RayHit(select(row(0u).y, ROUGH_REACH, is_rough_ray()), 0xFFFFFFFFu, 0u, vec3f(0.0));
++    var best = RayHit(min(select(row(0u).y, ROUGH_REACH, is_rough_ray()), ray_most), 0xFFFFFFFFu, 0u, vec3f(0.0));
+     let of_copies = RAY_NODES + RAY_COPIES * 4u;
+     let shift = row(1u).xyz;
+     let over = one_over(way);
+@@ -198,6 +199,7 @@ fn follow_ray(from_: vec3f, way: vec3f) -> RayHit {
+         deep = 1u;
+     }
+     for (var i = 0; i < 400; i++) {
++        if (ray_most < 1e29 && best.thing != 0xFFFFFFFFu) { break; }
+         let start = select(from_, from_ + shift, node >= of_copies);
+         var near = vec2f(1e30);
+         var next = vec2u(0u);
+@@ -305,11 +307,29 @@ fn ray_surface(hit: RayHit, from_: vec3f, way: vec3f) -> RaySurface {
+ // What comes from there: the light of lamps and the sun, light from all around, and its own.
+ fn ray_light(s: RaySurface, at: vec3f, noise: f32) -> vec3f {
+     var light = bounced(at, s.n, 0.35);
+-    for (var i = 0u; i < u32(view.numbers.x); i++) {
++    let tries = view.cloud_look.w;
++    var count = u32(view.numbers.x);
++    var begin = 0u;
++    var counts = 1.0;
++    if (tries == 5.0) { count = 0u; }
++    if (tries == 4.0) {
++        var xi = noise; var sum = 0.0; var mine = 0.0;
++        for (var i = 0u; i < count; i++) {
++            let l = lamp_at(lamps[i], at);
++            let p = bright(lamps[i].color.rgb) * l.w * max(dot(l.xyz, s.n), 0.0);
++            if (p <= 0.0) { continue; }
++            sum += p;
++            let part = p / sum;
++            if (xi < part) { begin = i; mine = p; xi = xi / part; } else { xi = (xi - part) / max(1.0 - part, 1e-5); }
++        }
++        counts = select(0.0, sum / mine, mine > 0.0);
++        count = begin + select(0u, 1u, mine > 0.0);
++    }
++    for (var i = begin; i < count; i++) {
+         let l = lamp_at(lamps[i], at);
+         let straight = dot(l.xyz, s.n);
+         if (l.w <= 0.0 || straight <= 0.0) { continue; }
+-        light += lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2)
++        light += counts * lamps[i].color.rgb * l.w * straight * lamp_reaching(lamps[i], at, s.n, noise, 2)
+             * on_floors(lamps[i], s.n, straight);
+     }
+     let sunny = dot(s.n, view.sun.xyz);
+diff --git a/crates/render/src/shaders/trace_mirrors.wgsl b/crates/render/src/shaders/trace_mirrors.wgsl
+index 1b4557e..5419b78 100644
+--- a/crates/render/src/shaders/trace_mirrors.wgsl
++++ b/crates/render/src/shaders/trace_mirrors.wgsl
+@@ -8,6 +8,18 @@ fn trace_mirrors(@builtin(position) screen: vec4f) -> @location(0) vec4f {
+     let size = vec2f(view.right.w, view.up.w);
+     let q = min(asked_of(vec2i(screen.xy), view.numbers.z), vec2i(size) - 1);
+     let note = textureLoad(noted, q, 0);
++    if (view.cloud_look.w == 3.0) {
++        // One shadow ray for one point of any four, to one lamp.
++        let p = place_of(q, size);
++        let facing = plain_facing(q, p, size);
++        let one = picked(p, facing, (vec2f(q) + 0.5) / size, grain(vec2f(q) + 0.5, view.numbers.z));
++        if (one.counts <= 0.0) { return vec4f(0.0); }
++        let to = lamps[one.lamp].at.xyz - p;
++        ray_most = length(to) - 0.1;
++        ray_soft = vec2f(0.0);
++        let hit = follow_ray(p + facing * 0.03, normalize(to));
++        return vec4f(vec3f(select(0.0, 1.0, hit.thing == 0xFFFFFFFFu)), 1.0);
++    }
+     if (note.a >= 0.0) { return vec4f(0.0); }
+     let at = place_of(q, size);
+     let n = normalize(note.rgb);

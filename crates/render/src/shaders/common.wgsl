@@ -113,6 +113,18 @@ const CELLS = vec3u(16u, 9u, 24u);
 const CELL_NEAR = 0.4;
 const CELL_FAR = 120.0;
 const LAMP_WORDS = 8u;
+// The world around the eye is cut into blocks too, for what a ray meets outside of the view. They follow the cells.
+const BLOCKS = vec3u(24u, 12u, 24u);
+const BLOCK = 4.0;             // metres
+const FIRST_BLOCK = 3456u;     // 16 * 9 * 24
+
+// Which block a point is in, or a very large number if it is further away than all of them.
+fn block_of(at: vec3f) -> u32 {
+    let block = floor(at / BLOCK) + vec3f(BLOCKS) * 0.5;
+    if (any(block < vec3f(0.0)) || any(block >= vec3f(BLOCKS))) { return 0xFFFFFFFFu; }
+    let b = vec3u(block);
+    return FIRST_BLOCK + (b.z * BLOCKS.y + b.y) * BLOCKS.x + b.x;
+}
 
 fn cell_depth(slice: f32) -> f32 {
     return select(CELL_NEAR * pow(CELL_FAR / CELL_NEAR, (slice - 1.0) / f32(CELLS.z - 1u)), 0.0, slice < 0.5);
