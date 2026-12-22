@@ -1,4 +1,111 @@
-# Bulwark
+# Halcyon in motion
+
+**Contact test change.** The first test failed on the strider. It treated the lowest 4 mm of each angled blade as a flat foot. The final 1 mm drift limit applies to all vertices that actually come within 0.25 mm of the floor at any sampled time. The script also reports the original 4 mm region separately. It rocks up to 3.358 mm above the point.
+
+Current ground pictures live in `target/halcyon/bulwark/r8`, `target/halcyon/duelist/pace` and `target/halcyon/strider/pace`. Each directory has a `films` folder with the packed takes rendered as MP4s. The previous bulwark design and the earlier packs are recorded further down. The latest figures supersede those.
+
+## Bulwark after review
+
+I went back to the first private lineup, especially 01-1, and compared the revised views directly against it. The front in black was the deciding test.
+
+1. Round 6. Lowered the chassis, narrowed the apron, moved the plinth under the back and raised the grille to fill a tall pointed cowl. Replaced the single long tube on each shoulder with a compact pair of sockets on a shared slide. Used a formed S groove with a raised bank, quiet gold and small rim chips. From half a metre the light still carried a distracting fan pattern, the metal on top of the stone looked streaked and the rear of the cowl was featureless.
+2. Round 7. Widened the yoke, put a cold counterweight between raised back plates, softened the grille and changed the landing to pitted stone. The gun mouths needed a smaller inner stop, the centre still ended too flat at the brow and the narrow groove in the thigh almost disappeared.
+3. Round 8. Six stops and a recessed ring inside the muzzle, a second horn above the eye and more depth to the cut. The new outline keeps three high points and open spaces beside the grille. The two short blocks are separate from the cowl in black. A block still hides most of the grille in strict profile. The narrow shield reduces coverage from a low viewpoint. The plinth reads best from the rear.
+
+The three rounds include level zero at 25 m, four directions, the gun housing and close views of the mount, foot, weapon, plate, face and plinth. The final overhead study measures 19.1% tint, versus 12.0% from a low angle. All four teams read, with yellow closest to the gold. Only the neutral enamel takes colour. At fist size the knee and toe share the duelist's pitched drop. I kept the original slim blades of light at the knees and the missing statue's sockets. No lines from the private art were traced or used in any map.
+
+| Model | Master | Triangles at levels 0 / 1 / 2 | Pack bytes | Skin slots | Largest enamel px/m |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Bulwark | 18,465,704 | 934,944 / 373,976 / 149,590 | 14,397,768 | 13 | 1,769 |
+| Duelist | 8,555,496 | 514,688 / 205,874 / 82,348 | 31,663,510 | 22 | 1,505 |
+| Strider | 16,440,864 | 653,344 / 261,336 / 104,534 | 20,291,902 | 13 | 921 |
+
+The bulwark master is 215,195,017 bytes, 585 parts, 4.851 × 4.000 × 3.542 m. The art check found zero loose parts. Largest pieces in pixels per metre include 1,672 for brass, 1,536 for darker gold, 1,290 for frames, 2,146 for stone and 707 for the large dark steel backing. That backing is softer than the outer plates. The duelist and strider reuse their accepted geometry and finishes.
+
+## Ground clips and contact
+
+The flat-ground test decodes level zero, turns, shifts and pace from DAS1, then runs the hierarchy at every stored frame and halfway in between. It puts the horizontal travel back before measuring movement within each planted interval. These are engine pictures with the root held at the centre of the camera, so watch the travel against the hull. The ground itself is static in this preview. Each movie is one cycle at 30 frames per second.
+
+| Model | Walk m/s | Run m/s | Run cycle | Peak foot lift on run | Worst walk / run contact motion |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Duelist | 1.24 | 6.50 | 14 frames | 228 mm | <0.001 / <0.001 mm |
+| Strider | 1.38 | 8.50 | 14 frames | 433 mm | 0.208 / 0.201 mm |
+| Bulwark | 0.68 | 6.50 | 18 frames | 402 mm | 0.001 / <0.001 mm |
+
+The end of the leg has an independent target relative to the base in the shipped rig. The hip and knee solve towards that target. Ordinary local interpolation gave the bulwark a 9.194 mm arc between samples on the run. The duelist's knee also flipped on one stroke. A fixed forward direction for the bend and linear tracks for the grounded feet resolved both. On the pointed strider the test searches the whole lower leg for vertices within 0.25 mm of the ground. It also reports motion of the lowest 4 mm of the sloping blade, which rocks as much as 3.358 mm on the walk and 2.855 mm on the run. No slope or battle test.
+
+The bulwark retains stand and shot, with a shorter 218 mm recoil. The strider retains straighten. The old global bends assume a different parent for the feet, so the duelist lunge and strider step are also available as held takes, with their original pose checked from the exported matrices. One blade can disappear behind the charging duelist in the forward view. The second charge camera shows both tips.
+
+## Kite process
+
+Started with the private five-picture set. The silhouette cues were the projecting central nose, the deep curve forward to each wingtip, twin trailing points and the narrow pilot's station. The grey master in Blender showed a good crescent and a clear nose from above, but a collision risk from the ends of the wing spars. Turned them farther out, shortened the forward guards and set the drives aft. The lifting mechanism is an original rotating collar with separated couplings, independent hinges, a collector in the belly and a pair of woven streamers. No projected or sampled artwork.
+
+For each pass see `target/halcyon/kite/k1/` through `k5/`. In addition to the four elevations, compare the below view, the 25 m view, the 0.5 m pilot, root and silk, plus the closer cockpit, hover and lifting poses. Camera lighting is from the visible side except below, where the dark body sits against the sky. Floor height is −18 m for the flyer. It is zero for the three ground models.
+
+1. The first silk crossed the 9 m span, the visor disappeared into a plain helmet and the importer reported the rotating or folding wings as 18.8 and 5.6 m/s of ground travel in hover and lift. Bring the silk in, give the pilot distinct cheek and brow plates, and put the suspended load's attachment point below the rotating parts on the translating base. The importer estimates pace from the lowest terminal joint when the root stays in place.
+2. Both idle paces read zero. The blade ends felt heavy with the side colour at 24.1%, the moving cloth was still 46 mm too far out on each side and the root fairing covered the bearings. Move the loose edge of each ribbon inboard, raise both bearings clear and give them deep steel seats. Separate the visor into two eyes and give the carrier a set of eight raised keys.
+3. A small disc hid a sector of the root light, the aft centre was a blunt steel end and the wings' projected radial envelope overlapped the centre by up to 338 mm during the fold. That last measurement is a conservative warning because it ignores azimuth. Raised the root, capped the aft end with two vanes and a small cold port, set the lens on a slide and moved the wings outwards while they cup the load. The carrier now has four intentionally separate couplings at the two gaps.
+4. In the fourth pass the clearance sample returned at least 99 mm at the hull. The dark blue cloth vanished against the floor, the crystal was still floating visually on a near-empty ring and the bevel added 11 mm to the overall span. Give the silk a light reversible weave with a narrow gold edge, put radial springs under the root retainers and dimension to the outermost return. Added small vanes beside the windscreen and a thin fringe to the jets. The wings now extend ahead of the full fold.
+
+5. Checked the final neutral master from the sides and rear in Blender. In the pack the silk now shows against the floor and the wing root light stays clear. At 25 m the two forward points and the raised cockpit carry the design. The pilot's guards are still quite plain. In profile the near streamer crosses the underside of the craft in projection. The two bright guns under the roots have little internal detail compared to the bulwark's bores.
+
+## Seven checks on the kite and revised bulwark
+
+1. See `kite/k5/lineup.png`. In black the kite has a hooked crescent with two short tails, a long centre and two fine trails. Beside it the walker has a central spike and two high masses. The strider's elbows are much lower. The kite briefly loses the crescent when the wings are edge on in the turn.
+2. In grey the dark structure sits mostly inside the bearings, under the cockpit and between the wings. The underside is much darker than the top. The long planes between the hinges and tips and the metal cheeks of the walker leave roughly seven tenths calm by eye.
+3. See the two `colours.png` sheets. From 60 m above, blue, red and teal are distinct. Yellow comes close to the frames. At 48° elevation the two wings and two engine covers give 22.7% tint coverage. It falls to 0.1% looking up at the kite at 41 m. From below the team is very difficult to identify. This happens during part of the hover too.
+4. In `kite/k5/fist.png` the cut stone, milk inside the facet, cold rim and gold claws tie the small part to the strider's eye. The bulwark's toe carries a smaller version of the pointed plates.
+5. At half a metre see `pilot.png`, `root.png`, `cannon.png`, `iris.png` and `silk.png`. The open saddle sits behind the crystal, the brow has an inset and the silk has separate warp and weft with two woven borders. The brightest emitter hides some of its surface. On the walker the grille is continuous between the bars and the stepped stops catch light. From very close the pale weathered stone still looks streaky and some of the socket bases look angular.
+6. In `kite/k5/kin.png` the four models share the cut of the enamel, the rising frame and small cold lights. Pictures are scaled for comparing the finish. The kite uses a quieter, less sharply engraved gold than the duelist.
+7. The private pictures guided the forward hook and balance around the pilot, and the raised grille and gun spacing on the walker. The kite's open saddle, sprung stone retainers, paired silk tails and descending collector and the walker's vacant landing give each a separate story. No private picture went into these studies or models.
+
+## Kite measurements and motion
+
+| Measurement | Result |
+| --- | --- |
+| Compressed master | `~/.local/share/claimfall-models/kite/kite.blend`, 287,238,906 bytes, 21,869,372 triangles in 417 pieces |
+| Rest dimensions | 8.999 m span, 2.109 m high, 8.300 m nose to tail |
+| `target/halcyon/kite.pack` | 18,028,453 bytes, 23 bones, 13 shared 1024² finishes plus two glow slots |
+| Triangles at levels 0 / 1 / 2 | 939,748 / 375,898 / 169,860 with reported deviations of 0 / 1.10 / 4.46 mm |
+| Largest connected piece, px/m | Enamel 1,777, brass 2,029, frame 2,179, steel 1,507, pewter 1,386, dark gold 1,156, crystal 1,114, eyes 1,976, suit 1,141, silk 1,862 |
+| Importer average, px/m | Enamel 3,049, brass 2,969, frame 5,009, steel 3,428, pewter 3,427, crystal 2,909, silk 1,862 |
+
+The early art check warns of soft brass at 118 px/m and enamel at 206 px/m. It estimates coverage before the repeating finishes. The table uses the actual exported UVs and checks the ±4 limit. Art reports 0% flat and empty and four loose pieces. These are the matching steel and light couplings at ±0.97 and ±1.00 m either side of the centre. I left the gaps open deliberately. Import took 31.5 s for the kite and 17.4 s for the bulwark. Individual engine pictures typically took 0.7–0.9 s.
+
+In `kite/k5/films`, hover turns the wings a full revolution in two seconds with the pilot upright. Flight banks over one second at 48 m/s. Lift opens the span, folds both wings down and lowers the lens, pauses and returns in two seconds. It shows the pose only. A beam effect and a carried unit belong in the game. Each silk strip has six links. The load anchor stays level below the root.
+
+The check reads every packed key including the closing key, verifies speed and loop closure, and compares wing vertices to the hull, pilot and engines in 25 mm slices along the spindle. The smallest sampled radial margin is 98.3 mm in hover and flight and 104.2 mm in lift. This skips the couplings and cloth and cannot rule out contact between samples. Decoded all 13 MP4s with FFmpeg at 640 × 400, 30 fps. These are camera previews. Browser and battle performance remain untested.
+
+## Building and viewing the current set
+
+The machine was the shared AMD Ryzen AI MAX+ 395 with Radeon 8060S. Blender 5.2.6 and build commands used cores 24–29 and six threads. The drawing script uses sg render with taskset on these same cores. An existing release das_shot and cached cargo das import were used after checking the engine sources against the rebased tree. The default scripts use cargo das in the current checkout. Animation films require the system FFmpeg. From the worktree root in zsh, run one job at a time.
+
+```zsh
+h=experiments/claimfall-models/halcyon
+taskset -c 24-29 zsh $h/build.zsh sculpt
+taskset -c 24-29 zsh $h/build.zsh strider sculpt
+taskset -c 24-29 zsh $h/build.zsh bulwark sculpt
+taskset -c 24-29 zsh $h/build.zsh kite sculpt
+for model in duelist strider bulwark kite; do
+    case $model in
+        duelist) rd=pace; args=(pace);;
+        strider) rd=pace; args=(strider pace);;
+        bulwark) rd=r8; args=(bulwark r8);;
+        kite) rd=k5; args=(kite k5);;
+    esac
+    taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/contact.py -- $model
+    taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P $h/proof.py -- $model $rd
+    BLUE=1 SIZE=624 taskset -c 24-29 python3 $h/views.py $args front
+    SIZE=400 taskset -c 24-29 python3 $h/views.py $args films
+done
+SIZE=624 taskset -c 24-29 python3 $h/views.py bulwark r8 front helm side back overhead 25m gun face foot joint plinth plate mantle hinge stride blast run blue red teal yellow distance
+SIZE=720 taskset -c 24-29 python3 $h/views.py kite k5 front side back overhead below 25m cannon pilot root deck silk lift spin neutral iris tail wing blue red teal yellow distance fly
+taskset -c 24-29 zsh $h/gallery.zsh
+```
+
+The gallery makes the before and after sheet when the previous bulwark r5 pictures are present. The private references are never read by any of the scripts. The source masters keep the formed shapes and pivots. The detailed finishes, final controls and takes are assigned during shipping. To resample a master omit `sculpt` and optionally supply a triangle budget as the last argument.
+
+# Earlier bulwark delivery
 
 ## Review history
 

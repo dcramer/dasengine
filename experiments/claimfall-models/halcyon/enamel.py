@@ -177,6 +177,19 @@ def paint(key, continuous=False):
         rough = 0.52 + 0.118 * wash + 0.067 * grain
         if key == "face":
             mix(0.62 * bell((x - 0.16) / 0.091) * bell((v - 0.46) / 0.057), [0.087, 0.075, 0.13])
+    elif key == "cloth" and continuous == "satin":
+        # Repeating two-sided silk with a shallow gold selvage.
+        edge = abs(cos(2 * pi * u))
+        warp = cos(2 * pi * (u * 123 + v * 2 + 0.24 * wash))
+        weft = sin(2 * pi * (185 * v - 48 * u + 0.17 * speck))
+        trim = bell((edge - 0.46) / 0.074) + bell((edge - 0.68 - 0.084 * sin(v * 2 * pi)) / 0.034)
+        color[:] = [0.654, 0.691, 0.776]
+        mix(ramp(edge, 0.82, 0.68), [0.197, 0.216, 0.344])
+        mix(trim, [0.979, 0.793, 0.473])
+        color *= (1 + 0.096 * weft + 0.11 * warp + 0.08 * wash + 0.031 * grain)[..., None]
+        rough = 0.48 - 0.18 * trim + 0.043 * speck
+        h += 0.177 * warp + 0.118 * weft + 0.54 * trim
+        steel = 0.17 + 0.33 * trim
     elif key == "cloth":
         band = v + 0.02 * sin(17 * u)
         jacquard = abs(sin(19 * pi * u))

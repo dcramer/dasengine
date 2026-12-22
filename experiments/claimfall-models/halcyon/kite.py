@@ -241,7 +241,7 @@ def wing(s):
             (3631, -271, -1412, 608, 95),
             (4113, -342, -2183, 387, 69),
             (4394, -369, -2878, 196, 42),
-            (4499, -377, -3317, 3, 1),
+            (4500, -377, -3317, 3, 1),
         ],
         Y,
         axis=X,
@@ -282,8 +282,15 @@ def make():
     scene.render.threads = 6
     form.density = 6
     keel()
+    # Set the total span at the outside of the curved return, including the bevel.
+    from mathutils import Matrix
+
+    span = max(max(abs(v[0]) for v in o.bound_box) for o in objects)
+    scale = 4.5 / span
     for o in objects:
-        o.data.transform(art.ACROSS)
+        o.data.transform(art.ACROSS @ Matrix.Diagonal((scale, 1, 1, 1)))
+    for key, parent, p in rig:
+        p[0] *= scale
     scene["skeleton"] = json.dumps(rig)
     print(
         "Master",

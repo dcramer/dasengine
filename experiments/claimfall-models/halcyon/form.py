@@ -360,7 +360,7 @@ def field(o, start, end, span, name, k=1):
             shoulder = 7 * ramp(abs(x), 0.68, 0.76) - 10 * ramp(abs(x), 0.77, 0.91)
             fold = 6 * ramp(abs(x), 0.41, 0.50) - 5 * ramp(abs(x), 0.52, 0.62)
             ridge += fold
-            if name in ("pauldron", "apron", "greave"):
+            if name in ("pauldron", "apron", "greave", "pinion", "nacelle"):
                 ridge += 12 * ramp(abs(x), 0.51, 0.43) + 15 * bell(x / 0.124)
                 lip *= 1.64
                 seat = ramp(r, 1, 0.84)
@@ -380,7 +380,7 @@ def field(o, start, end, span, name, k=1):
     plate("silver" if steel else "stone", 2, 72, 18)
     mid = plate("side", 3, 96, 28)
     upper = plate("side", 4, 96, 30)
-    if name == "pauldron" and not grey:
+    if name in ("pauldron", "pinion") and not grey:
         for sign in (-1, 1):
             # Two bright flutes sweep onto the outer bevel of the upper leaf.
             chase(

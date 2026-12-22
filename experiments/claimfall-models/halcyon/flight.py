@@ -10,6 +10,8 @@ def soar(clip, frame, duration, rest):
     fast = clip == "flight"
     # Settle into the lifting pose, hold it, then unwind for the loop.
     focus = min(1, min(t, 1 - t) / 0.36) if clip == "lift" else 0
+    open_wide = min(1, focus * 1.5)
+    open_wide = open_wide**2 * (3 - 2 * open_wide)
     focus = focus * focus * (3 - 2 * focus)
     root = translated(z=-48 * frame / 30 if fast else 0)
     craft = root @ translated(y=(0.042 if fast else 0.151) * sin(a))
@@ -24,12 +26,14 @@ def soar(clip, frame, duration, rest):
         "base": root,
         "heart": craft,
         "ring": rotor,
+        "collector": craft @ translated(y=-0.39 * focus),
         "helm": craft @ pivot(rest["helm"], 13 * sin(a) - 5 * focus, "Y") @ pivot(rest["helm"], -16 * focus, "X"),
     }
     for sign, tag in [(1, ".r"), (-1, ".l")]:
         wing = "wing" + tag
         m[wing] = (
             rotor
+            @ translated(sign * 0.56 * open_wide, -0.1 * focus)
             @ pivot(rest[wing], -sign * (56 * focus + 4 * sin(2 * a)), "Z")
             @ pivot(rest[wing], -15 * focus, "X")
         )

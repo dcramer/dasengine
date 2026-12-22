@@ -94,7 +94,7 @@ def evaluate(name, take, bones, points, owner):
             at.append(pos)
             if i in feet:
                 p = feet[i]
-                contact = p[p[:, 1] < p[:, 1].min() + 0.004]
+                contact = p if model == "strider" else p[p[:, 1] < p[:, 1].min() + 0.004]
                 world = (contact - rest) @ turn.T + pos - [0, 0, pace * frame / 30]
                 samples[i].append(world)
     for i, path in samples.items():
@@ -105,9 +105,12 @@ def evaluate(name, take, bones, points, owner):
         if model == "strider":
             vertices = feet[i]
             y = vertices[:, 1] - vertices[:, 1].min()
-            tip = y[y < 0.004] < 0.00025
-            envelope = p
+            envelope = p[:, y < 0.004]
+            # Include every vertex that can meet the ground, even if
+            # above the point at rest. Check the whole rotating blade.
+            tip = p[:, :, 1].min(axis=0) <= 0.00025
             p = p[:, tip]
+            assert tip.any()
         # Identify contact at stored frames, then include every interpolated
         # sample within those spans regardless of its distance off the floor.
         grounded = np.abs(height[::2]) < 0.0008
@@ -142,12 +145,51 @@ def evaluate(name, take, bones, points, owner):
             assert height.max() < 0.001
 
 
+def sweep_check(clip, take, bones, points, owner):
+    # Bound the rotating wings against the whole centre in 25 mm slices
+    # normal to the spindle. The envelope ignores azimuth deliberately.
+    frames, _, rotations, shifts = take
+    interior = [i for i, (key, _, _) in enumerate(bones) if key.startswith(("heart", "pilot", "helm", "engine"))]
+    outside = [i for i, (key, _, _) in enumerate(bones) if key.startswith("wing.")]
+    idx = [i for i, (key, _, _) in enumerate(bones) if key == "heart"][0]
+    parts = {i: points[owner == i] - bones[i][2] for i in interior + outside}
+    least = 100
+    for frame in range(frames):
+        at, rot = [], []
+        inner = np.full(440, -100.0)
+        outer = -inner
+        for i, (_, parent, rest) in enumerate(bones):
+            q = rotations[i]
+            turn = np.array(Quaternion(q[min(frame, len(q) - 1)]).normalized().to_matrix())
+            shift = shifts.get(i, [np.zeros(3)])
+            pos = rest + shift[min(frame, len(shift) - 1)]
+            if parent >= 0:
+                pos = at[parent] + rot[parent] @ (pos - bones[parent][2])
+                turn = rot[parent] @ turn
+            rot.append(turn)
+            at.append(pos)
+            if i not in parts:
+                continue
+            v = parts[i] @ (rot[idx].T @ turn).T + rot[idx].T @ (pos - at[idx])
+            bins = np.rint((v[:, 2] + 5) * 40).astype(int)
+            radius = np.hypot(v[:, 0], v[:, 1])
+            if i in interior:
+                np.maximum.at(inner, bins, radius)
+            else:
+                np.minimum.at(outer, bins, radius)
+        least = min(least, (outer - inner).min())
+    print(clip, "minimum sampled radial margin at the hull (mm)", round(least * 1000, 1))
+    assert least > 0, "Move the folding wings clear of the fuselage."
+
+
 bones, takes, points, owner = unpack_model()
 if model == "kite":
     assert set(takes) == {"hover", "flight", "lift"}
     assert abs(takes["flight"][1] - 48) < 0.001
+    assert takes["lift"][1] == takes["hover"][1] == 0
     for clip, (frames, pace, rotations, shifts) in takes.items():
         print(clip, frames, "samples", pace, "m/s")
+        sweep_check(clip, takes[clip], bones, points, owner)
         for rot in rotations:
             assert min(np.linalg.norm(rot[-1] - rot[0]), np.linalg.norm(rot[-1] + rot[0])) < 0.0003
         for delta in shifts.values():

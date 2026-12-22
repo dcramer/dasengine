@@ -143,6 +143,8 @@ def sample(src, n, m):
         )
     ):
         uv = uv * (7, 6) - (3, 3)
+    if src.name.startswith("ribbon"):
+        uv = uv * (1, 5) - (0, 2)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     if "rim" in src:
@@ -156,7 +158,7 @@ def sample(src, n, m):
         shadow = (x > 0.766) | (row == 0) | (row == m - 1)
         rolled = ((x > 0.682) & (x < 0.766)) | (row == 1)
         keel = abs(col + 0.5 - n / 2) < 1
-        if src.name.startswith(("pauldron", "apron", "greave")):
+        if src.name.startswith(("pauldron", "apron", "greave", "pinion", "nacelle")):
             shadow |= row == 1
             rolled |= (row == 2) | ((x > 0.64) & (x < 0.682))
         if "bulwark" in bpy.data.filepath or "kite" in bpy.data.filepath:
