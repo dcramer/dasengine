@@ -23,7 +23,7 @@ def fencer(clip,i,n,p):
     bow=smooth(min(t/.376,(1-t)/.401)) if clip=="bow" else 0
     fall=smooth(t/.81) if clip=="fall" else 0
     bob=cos(2*(a-pi*duty))
-    sink=(.165+.059*bob if run else .059+.026*bob) if travel else .019+.011*cos(a)
+    sink=(.165+.059*bob if run else .082+.026*bob) if travel else .019+.011*cos(a)
     hip=root@translated(.027*cos(a-pi*duty) if travel else .062*thrust,-sink-.301*thrust-.067*bow-.206*fall,.061*pull-.274*thrust)
     lean=-(24 if run else 4 if travel else 0)-bow*53-thrust*21+9*pull
     trunk=hip@pivot(p["bodice"],lean,"X")@pivot(p["bodice"],3*sin(a)+thrust*19,"Y")
