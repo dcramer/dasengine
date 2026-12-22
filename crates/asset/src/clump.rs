@@ -147,7 +147,7 @@ pub fn clump(corners: &[Corner], order: &[u32], side: f32) -> Clumped {
                     nearest[new as usize] = off;
                     out.corners[new as usize] = Corner { at, ..corner };
                 }
-                facing[new as usize] = facing[new as usize] + corner.facing;
+                facing[new as usize] += corner.facing;
                 goes[*i as usize] = new;
             }
             out.order.push(goes[*i as usize]);

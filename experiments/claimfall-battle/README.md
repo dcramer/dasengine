@@ -17,7 +17,7 @@ The slowest 5 of 100 pictures of the largest battle took 14.1 ms or more, and th
 
 ## What it found
 - **Simpler shapes stopped too early.** These models have thousands of bolts, plates and scales that touch nothing. Our simplifier keeps each of them, so it gave up at about 100,000 triangles, however far away. Now `das_asset::clump` goes on from there: all points in a small box become one. A nipper ends at 370 triangles.
-- **One does not see it.** 6 of 10,000 pixels of the largest battle differ visibly, 3 of 10,000 with 24 against 24. The first try showed dark linings through blue shoulders from afar. Now the outermost layer is kept.
+- **One does not see it.** In the largest battle 11 of 10,000 pixels changed by more than 24 of 255, and 6 of 10,000 with 24 against 24. The first try showed dark linings through blue shoulders from afar. Now the outermost layer is kept.
 - **Skins are the next limit.** Twelve kinds wear 466, and 192 fit in full. In the largest battle 25 were softer than they should be. At 67% width none were. All 54 kinds will wear far more.
 - **The middle distance still costs too much.** Between the last careful shape and the first simple one lies a large step, so from about 5 to 50 metres many bodies wear 80,000 to 150,000 triangles. Detail that changes in small pieces of a model (gap B2) would help there.
 
@@ -31,3 +31,5 @@ The slowest 5 of 100 pictures of the largest battle took 14.1 ms or more, and th
 The models are not in the repository. With their packs in a folder:
 
 `cd experiments/claimfall-battle && cargo build --release`, then from the top `target/release/claimfall-battle FOLDER target/reports`. The word `finest` at the end also measures everybody at full detail.
+
+`target/release/lineup` places finished models in one picture. It says how when it is called without words.

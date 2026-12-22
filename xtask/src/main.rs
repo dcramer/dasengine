@@ -348,12 +348,16 @@ fn users_of(root: &Path, changed: &[String]) -> Vec<String> {
     out.into_iter().collect()
 }
 
-/// The crate that a file of the project belongs to.
+/// The crate of the project's workspace that a file belongs to.
 fn crate_of(root: &Path, file: &str) -> Option<String> {
     let path = root.join(file);
     let folder = path.ancestors().skip(1).take_while(|folder| *folder != root);
     let manifest = folder.map(|folder| folder.join("Cargo.toml")).find(|file| file.exists())?;
     let text = std::fs::read_to_string(manifest).ok()?;
+    // An experiment with a workspace of its own is unknown to the rest, so nothing here can test it.
+    if text.lines().any(|line| line == "[workspace]") {
+        return None;
+    }
     let name = text.lines().find_map(|line| line.strip_prefix("name = "))?;
     Some(name.trim_matches('"').to_owned())
 }

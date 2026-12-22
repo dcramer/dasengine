@@ -59,7 +59,17 @@ fn crowd(count: usize, near: f32, far: f32, only: Option<usize>) -> Vec<One> {
         // Shuffled, so that a small crowd is mixed too.
         let mut pick = (out.len() * 37 + 11) % 100;
         let kind = only.unwrap_or_else(|| {
-            KINDS.iter().position(|k| if pick < k.4 { true } else { pick -= k.4; false }).unwrap()
+            KINDS
+                .iter()
+                .position(|k| {
+                    if pick < k.4 {
+                        true
+                    } else {
+                        pick -= k.4;
+                        false
+                    }
+                })
+                .unwrap()
         });
         let (_, _, wide, flies, _) = KINDS[kind];
         let away = (near * near + dice.next() * (far * far - near * near)).sqrt().max(near + wide);
@@ -77,7 +87,10 @@ fn crowd(count: usize, near: f32, far: f32, only: Option<usize>) -> Vec<One> {
 
 fn middle(times: &mut [f64], part: f64) -> f64 {
     times.sort_by(f64::total_cmp);
-    times.get(((times.len() as f64 * part) as usize).min(times.len().saturating_sub(1))).copied().unwrap_or(0.0)
+    times
+        .get(((times.len() as f64 * part) as usize).min(times.len().saturating_sub(1)))
+        .copied()
+        .unwrap_or(0.0)
 }
 
 fn main() -> Result<(), String> {
@@ -98,7 +111,8 @@ fn main() -> Result<(), String> {
         flate2::read::GzDecoder::new(packed).read_to_end(&mut bytes).map_err(|e| format!("{file}: {e}"))?;
         pack.more(&bytes)?;
         while pack.take_one(&mut renderer)? {}
-        let moving = pack.moving(name).ok_or_else(|| format!("{file} has no {name}, only {:?}", pack.names()))?;
+        let moving =
+            pack.moving(name).ok_or_else(|| format!("{file} has no {name}, only {:?}", pack.names()))?;
         let take = MOVES.iter().find_map(|t| moving.take(t));
         let levels = pack.kind(name).unwrap().levels.iter().map(|l| l.1).collect::<Vec<_>>();
         println!("{name}: moves {:?}, levels end at {levels:.0?} m", take.map(|t| &moving.takes[t].name));
@@ -116,7 +130,9 @@ fn main() -> Result<(), String> {
         view_formats: &[],
     });
     let view = target.create_view(&Default::default());
-    println!("\nscene | detail | scale | bodies | million triangles | card ms, middle and 95 of 100 | processor ms | skins worn, full, room, soft");
+    println!(
+        "\nscene | detail | scale | bodies | million triangles | card ms, middle and 95 of 100 | processor ms | skins worn, full, room, soft"
+    );
     let scenes = [
         ("empty", 0, 0.0, 1.0, None),
         ("eye-to-eye", 6, 2.0, 9.0, None),
@@ -163,7 +179,11 @@ fn main() -> Result<(), String> {
                     } else if detail == "before" {
                         let levels = model.pack.kind(model.name).ok_or("a model is missing")?.levels;
                         let last = BEFORE[one.kind] - 1;
-                        levels[..last].iter().find(|(_, until)| away <= *until).or(levels.get(last)).map(|(mesh, _)| *mesh)
+                        levels[..last]
+                            .iter()
+                            .find(|(_, until)| away <= *until)
+                            .or(levels.get(last))
+                            .map(|(mesh, _)| *mesh)
                     } else {
                         model.pack.mesh_after(model.name, away, one.mesh)
                     };
@@ -182,7 +202,11 @@ fn main() -> Result<(), String> {
                         mesh: one.mesh.ok_or("a mesh is missing")?,
                         at: one.at - eye,
                         turn: Quat::around(Vec3::Y, one.turn),
-                        tint: if number % 2 == 0 { Vec3::new(0.02, 0.13, 0.7) } else { Vec3::new(0.6, 0.03, 0.02) },
+                        tint: if number % 2 == 0 {
+                            Vec3::new(0.02, 0.13, 0.7)
+                        } else {
+                            Vec3::new(0.6, 0.03, 0.02)
+                        },
                         bones: first..scene.bones.len() as u32,
                         ..Body::default()
                     });
@@ -213,14 +237,22 @@ fn main() -> Result<(), String> {
                 middle(&mut all, 0.5),
                 middle(&mut all, 0.95),
                 middle(&mut cpu, 0.5),
-                skins.worn, skins.full, skins.room, skins.soft
+                skins.worn,
+                skins.full,
+                skins.room,
+                skins.soft
             );
-            let mut steps: Vec<_> = card.into_iter().map(|(step, mut ms)| (middle(&mut ms, 0.5), step)).collect();
+            let mut steps: Vec<_> =
+                card.into_iter().map(|(step, mut ms)| (middle(&mut ms, 0.5), step)).collect();
             steps.sort_by(|a, b| b.0.total_cmp(&a.0));
-            println!("    {}", steps.iter().take(8).map(|(ms, s)| format!("{s} {ms:.2}")).collect::<Vec<_>>().join(", "));
+            println!(
+                "    {}",
+                steps.iter().take(8).map(|(ms, s)| format!("{s} {ms:.2}")).collect::<Vec<_>>().join(", ")
+            );
             if scale == 1.0 && count > 0 {
                 let picture = renderer.draw_picture(&last, 16)?;
-                fs::write(format!("{out}/battle-{name}-{detail}.png"), picture.to_png()).map_err(|e| e.to_string())?;
+                fs::write(format!("{out}/battle-{name}-{detail}.png"), picture.to_png())
+                    .map_err(|e| e.to_string())?;
             }
         }
     }

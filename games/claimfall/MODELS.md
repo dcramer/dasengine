@@ -50,10 +50,9 @@
 | Needler | Finished, skin repaired where it stretched in movement, waits for the owner | 2026-12-22 |
 | Strider | Finished, waits for the owner | 2026-12-22 |
 | Breaker, Old Hunger, Bulwark, Skimmer | Finished, wait for the owner | 2026-12-22 |
-| Medlift | Finished with lighter paint, gets some dirt on it | 2026-12-22 |
+| Medlift | Finished, waits for the owner. Its windscreen needs glass from the engine | 2026-12-22 |
 | Kite | Finished, with light and colour from below, waits for the owner | 2026-12-22 |
-| Nest, Threshold | Finished in a second go, wait for the owner | 2026-12-22 |
-| Muster Hall | Finished once, its outside gets details that show how large it is | 2026-12-22 |
+| Muster Hall, Nest, Threshold | Finished in a second go, wait for the owner | 2026-12-22 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
@@ -72,8 +71,9 @@ At the finest level, before anything is made lighter. Twelve of them were measur
 | Breaker | 982,000 | 40 | 42 MB | The shoulder hides the helmet from the side, vents at the back shallow |
 | Old Hunger | 994,000 | 156 | 238 MB | Belly and upper legs soft up close. With shared skins it needs 37, and hide and ivory look worse |
 | Bulwark | 935,000 | 13 | 14 MB | Grille hidden from the side, stone streaky up close |
-| Medlift | 996,000 | 18 | 22 MB | No glass in the cockpit, blotches on the steel, beam too solid |
+| Medlift | 975,000 | 36 | 30 MB | The windscreen has holes in place of glass, some wear repeats |
+| Muster Hall | 973,000 | 38 | 37 MB | Air intakes at the front too large, floor soft up close |
 | Skimmer | 643,000 | 32 | 74 MB | Arms softer than the face, no light through the wing |
-| Kite | 940,000 | 15 | 18 MB | Some polish left from below |
+| Kite | 940,000 | 15 | 18 MB | Yellow as the side's colour comes close to the gold frames |
 | Nest | 965,000 | 34 | 64 MB | The side's colour covers an eighth from above and not a fifth, some teeth touch when it bites, the young in the eggs look alike |
 | Threshold | 983,000 | 19 | 34 MB | Some large walls soft up close, a little less of the side's colour than planned |

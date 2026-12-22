@@ -3,6 +3,7 @@ das_asset::Arriving::is_whole | fn is_whole(&self) -> bool
 das_asset::Arriving::more | fn more(&mut self, bytes: &[u8]) -> Result<Vec<Part>, String>
 das_asset::Arriving::more_sealed | fn more_sealed(&mut self, bytes: &[u8]) -> Result<Vec<Sealed>, String>
 das_asset::Bone | struct Bone { pub name: String, pub parent: Option<usize>, pub at: Vec3 }
+das_asset::Clumped | struct Clumped { pub corners: Vec<Corner>, pub order: Vec<u32>, pub error: f32 }
 das_asset::Contents | struct Contents { pub skins: Vec<String>, pub shapes: Vec<Outline> }
 das_asset::Corner | struct Corner { pub at: Vec3, pub facing: Vec3, pub uv: [f32; 2], pub paint: Paint }
 das_asset::FIRST_SKIN | const FIRST_SKIN: u8
@@ -42,6 +43,8 @@ das_asset::blocks::pack_color | fn pack_color(block: &Block) -> [u8; 16]
 das_asset::blocks::pack_pair | fn pack_pair(block: &[[u8; 2]; 16]) -> [u8; 16]
 das_asset::blocks::unpack_color | fn unpack_color(bytes: &[u8; 16]) -> Block
 das_asset::blocks::unpack_pair | fn unpack_pair(bytes: &[u8; 16]) -> [[u8; 2]; 16]
+das_asset::clump | fn clump(corners: &[Corner], order: &[u32], side: f32) -> Clumped
+das_asset::clump_to | fn clump_to(corners: &[Corner], order: &[u32], count: usize, most: f32) -> Option<Clumped>
 das_asset::extra | mod extra
 das_asset::extra::CLOSE | const CLOSE: u8
 das_asset::extra::CLOSE_ON_FINE | const CLOSE_ON_FINE: u8
