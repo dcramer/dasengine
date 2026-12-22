@@ -193,3 +193,17 @@ The black silhouette still loses one foot on the far side. In grey the stepped f
 1. There is an unnatural horizontal band across the team panel, especially in red. The edge shade repeats in the middle of the long hood. Keep the darker return along the real sides and remove that repeated end from the walker die.
 2. There are small corners in the gold race and one arc is shallow against the link. Increase samples along the two circular sections, extend the elbow cheek and raise the lip on it.
 3. The raised line around the field has very little middle detail in the close shot. Add a finer silver edge inside the dark cut, fading to a point. Reframe the rear step to give the feather breathing room.
+
+### Final check after round 4
+
+Repeated the full set after the changes. The enamel is continuous across the middle in neutral and in the four engine tints. In black the hood leans into the lance and the high knees carry the outline. The reference has a shorter projection below the eye. In grey the curved shoulder of the shell separates from the darker core. The front eye, single lance, raised returns on the inlays and drops belong with the duelist's gold work. The individual fittings are clearest on the close elbow. The outer lip now reads as a continuous circle. From behind, both lifted feet and the full plume fit in the picture. The joint checks still hold. The 539,000 triangle GLB export took 14.07 s and import took 23.4 s on the same shared machine as above. The front took 23.9 s at 546 × 448, the hood took 78.3 s at 551 × 448 and the lance took 62.2 s at 622 × 448.
+
+## Limits
+
+* The exact profile places a leg in front of much of the lance. In black from the front quarter the fourth foot can merge with the centre. The step needs two views to see all the contacts.
+* At half a metre the narrow silver edging breaks into short strokes where it crosses the relief. Fine engraving and wear disappear at distance. The feather vanes still look regular and their ends overlap near the socket. Several polished surfaces remain cleaner than the painted references.
+* The six fields are intentional, following the two shells and four knees of the brief. The checks cover the rest mesh, step pose and recovery. They do not establish a walking cycle, gameplay blink, collisions, frame rate or memory budget in battle.
+
+## Final verification
+
+On the same Linux Ryzen desktop the 1280 × 640 engine movement sheet took 136.9 s. In `straighten.png` the tip trails the base, swings above the rest line and settles again. Reopened a copy of each compressed master and checked perspective, front, side, top and back in Blender, then closed them. Blender found no invalid meshes among the duelist's 516 or the strider's 611. The tops were 2.19970 and 3.00002 m. The interactive tool returned a busy message for the strider validation, so the final mesh counts, finite vertex check and validation ran in command-line Blender on that copy in 2.74 s.
