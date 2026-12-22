@@ -19,7 +19,7 @@ def build(name,edition):
     scene.render.threads=6
     bpy.context.preferences.edit.use_global_undo=False
     bpy.context.preferences.filepaths.save_version=0
-    form.density=1 if not edition else 3 if edition<4 else 4
+    form.density=1 if not edition else 4 if edition<4 else 5
     importlib.import_module(models[name]).make(edition)
     scene["skeleton"]=json.dumps(rig)
     scene["edition"]=edition
@@ -83,11 +83,18 @@ def ship_trial(budget):
         if sum(2*n*(m+1) for n,m in sizes(mid))<=budget:a=mid
         else:b=mid
     parts=[]
+    from movement import support
+    pieces={}
     for o,(n,m) in zip(src,sizes(a)):
         o.data.transform(art.ACROSS.inverted())
         o.data.update()
+        if "inverted" in o:o["sign"]=-1
         obj=ship.sample(o,n,m)
         lay(obj,o,n,m)
+        if name=="duelist-2":
+            x=np.empty(len(obj.data.vertices)*3,"f")
+            obj.data.vertices.foreach_get("co",x)
+            pieces.setdefault(o["bone"],[]).append(x.reshape(-1,3))
         parts.append(obj)
         bpy.data.objects.remove(o,do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
@@ -101,6 +108,7 @@ def ship_trial(budget):
     body.data.transform(art.ACROSS)
     skeleton=art._rig(name,body)
     from movement import score
+    support.update({b:np.vstack(arrays) for b,arrays in pieces.items()})
     actions(skeleton,name,list(art.BONES),score[name])
     art._select([body,skeleton],body)
     bpy.ops.export_scene.gltf(filepath=str(out/(name+'.glb')),export_format="GLB",use_selection=True,export_apply=False,export_yup=True,export_image_format="AUTO",export_extras=True,export_animation_mode="NLA_TRACKS")
