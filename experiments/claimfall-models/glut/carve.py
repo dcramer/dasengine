@@ -524,6 +524,12 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
         origin[:, 2] += w * 0.49 * u * u
         origin[:, 1] += w * 0.35 * abs(u) ** 1.7
         v = np.where(v > 0, v * (0.84 + 0.16 * bell(u * 5)), v * 0.64)
+    if shape in ("gripping", "pad"):
+        # Edges curl towards adjoining belly treads and trail the spine.
+        origin = np.repeat(path, n, axis=0)
+        origin[:, 1] += (-0.55 if shape == "gripping" else 0.35) * w * u**2
+        origin[:, 2] += w * (0.43 * abs(u) ** 2 - 0.14 * v)
+        u = u * (1 - 0.14 * v) if shape == "gripping" else u
     if shape == "mantle":
         # Broad, swept cheeks, a sharp median ridge, and a cupped underside.
         up[:] = (0, 1, 0)

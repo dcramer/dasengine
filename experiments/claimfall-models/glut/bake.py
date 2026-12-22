@@ -118,7 +118,6 @@ def atlas(key, p):
         # visible face. The primary cutting edges and hood stay at full scale.
         key = {
             "pads": "underside",
-            "seam": "eyes",
             "ribs.l": "ribs",
             "ribs.r": "ribs",
             "spine0": "spine1",

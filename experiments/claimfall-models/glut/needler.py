@@ -189,18 +189,33 @@ def hide(p, n):
     muscle += belly * (5.6 * sin(rib) - 3 * bell((sin(rib) + 0.87) * 8))
     hollow = bell((y - 1052 - 56 * side) / 74) * ramp(X, 290, 411) * bell((z - 62 + 62 * side) / 108)
     throat = bell((z + 354) / 179) * ramp(y, 1510, 1359) * ramp(y, 1232, 1322)
-    waist = bell((y - 654) / 236)
+    waist = (bell((y - 482) / 59) + 0.61 * bell((y - 837) / 51)) * ramp(z, 153, 7)
     joint = hollow + throat + waist * 0.55
     fold = 0.0
-    for mask, across in [(hollow, y - 0.54 * z - 46 * side), (throat, z + 0.31 * y), (waist, y + 0.3 * z)]:
+    for mask, across in [
+        (hollow, y - 0.54 * z - 46 * side),
+        (throat, z + 0.31 * y),
+        (waist, y + 0.44 * z + 7 * stain),
+    ]:
         phase = across + 1.45 * warp + 6 * sin(X * 0.031 + z * 0.028)
         fold += mask * (bell(sin(0.131 * phase) * 3.9) + 0.75 * bell(sin(0.077 * phase + 1) * 4.5))
+    # Fan from the line of the spine to the outer tread. The long
+    # lateral flexors gather where turns are tightest.
+    low = ramp(y, 467, 238)
+    flanks = ramp(abs(n[:, 1]), 0.89, 0.19) * low
+    along = y + 0.052 * z + 0.023 * x + warp
+    cord = bell((along - 106) / 15) + 0.73 * bell((along - 152) / 19) + 0.42 * bell((along - 69) / 9)
+    muscle += flanks * (10 * cord - 4.7 * bell((along - 129) / 6))
+    pale += 0.74 * cord * flanks
+    blood += flanks * bell((along - 91 + 6 * sin(z * 0.025)) / 3.3)
     scales = ramp(y, 1340, 1445) * ramp(z, -442, -661)
     pore = ramp(pores, 0.66, 0.92)
     bumps = ramp(noise(p + warp[:, None] * 0.25, [6, 4, 8], 19), 0.39, 0.78)
     nasal = bell((X - 36 + 0.34 * (y - 1446)) / 9) * bell((y - 1447) / 15) * ramp(z, -788, -822)
     relief = muscle + 2 * blood - 2.62 * fold + 0.68 * scales * bumps + grain + 0.51 * pores - 0.47 * pore
     relief += -15 * nasal + 3.4 * bell((nasal - 0.19) / 0.11)
+    orbit = bell((X - 141) / 45) * bell((z + 699) / 57) * bell((y - 1464) / 27)
+    relief -= 17 * orbit
     dry = ramp(stain + 0.29 * grain - 0.25 * joint, 0.3, 0.91)
     rgb = mix(colour("hide"), (0.074, 0.041, 0.023), 0.11 + 0.58 * dry)
     rgb = mix(rgb, (0.083, 0.067, 0.058), dry * grain * 0.49)
@@ -227,7 +242,7 @@ def face():
             (0, 1380, -451, 87, 58),
             (0, 1308, -537, 108, 73),
             (0, 1276, -662, 96, 48),
-            (0, 1269, -762, 74, 37),
+            (0, 1276, -762, 74, 31),
             (0, 1289, -817, 42, 24),
             (0, 1303, -834, 7, 8),
         ],
@@ -318,13 +333,13 @@ def face():
         band["bone"], band["skin"] = bone, "bite"
         skin(band, "velvet")
     for s in sides:
-        eye(s, (126, 1468, -689), 1.09)
+        eye(s, (141, 1464, -699), 1.17)
         sweep(
             "orbital arch",
             [
                 (39, 1455, -821, 3, 4),
-                (96, 1484, -748, 16, 18),
-                (141, 1502, -673, 22, 24),
+                (108, 1489, -747, 18, 17),
+                (156, 1505, -672, 26, 25),
                 (171, 1534, -563, 26, 36),
                 (201, 1599, -454, 1, 2),
             ],
@@ -332,6 +347,20 @@ def face():
             s,
             "head",
             "eyes",
+        )
+        sweep(
+            "orbital floor",
+            [
+                (82, 1429, -758, 7, 8),
+                (124, 1433, -718, 16, 13),
+                (158, 1442, -667, 19, 15),
+                (177, 1453, -621, 11, 22),
+                (179, 1458, -588, 2, 4),
+            ],
+            "thorn",
+            s,
+            "head",
+            "cheek",
         )
         sweep(
             "cheek",
@@ -394,7 +423,7 @@ def face():
         )
     sweep(
         "keel",
-        [(0, 1260, -784, 32, 21), (0, 1239, -738, 58, 34), (0, 1239, -649, 69, 31), (0, 1262, -528, 18, 19)],
+        [(0, 1260, -823, 19, 12), (0, 1241, -775, 73, 47), (0, 1239, -649, 69, 31), (0, 1262, -528, 18, 19)],
         "thorn",
         1,
         "jaw",
@@ -406,7 +435,7 @@ def hood():
     # The longitudinal split is an occluded second bite. The lip is
     # continuous down to the nasal ridge. The two valves can hinge apart.
     line = [
-        (0, 1482, -812, 8, 17),
+        (0, 1492, -812, 8, 17),
         (0, 1528, -737, 59, 64),
         (0, 1614, -616, 115, 101),
         (0, 1741, -487, 164, 118),
@@ -429,7 +458,7 @@ def hood():
             "hood" + k,
             "valve",
             (447, 351),
-            webs=[("hood" + k, 0.12 * s, 1.46, 0.074, 0.942)],
+            webs=[("hood" + k, 0.09 * s, 1.28, 0.104, 0.91)],
         )
         sweep(
             "labrum",
@@ -456,8 +485,8 @@ def hood():
                 [
                     (23, y + 0.49 * h, z, 7, 8),
                     (14, y + 0.57 * h, z - 2, 7, 8),
-                    (6, y + 0.58 * h + age * 4, z + 1, 4, 5),
-                    (-3 + 4 * age, y + 0.55 * h + age * 6, z + 9, 0.4, 0.4),
+                    (6, y + 0.68 * h + age * 4, z + 1, 4, 5),
+                    (-3 + 4 * age, y + 0.68 * h + age * 6, z + 9, 0.4, 0.4),
                 ],
                 "fang",
                 s,
@@ -472,9 +501,9 @@ def hood():
                 (146, 1577, -592, 38, 36),
                 (259, 1711, -420, 53, 59),
                 (366, 1830, -266, 48, 73),
-                (417, 1926, -132, 35, 61),
-                (460, 2018, -60, 23, 42),
-                (475, 2102, -26, 1, 1),
+                (421, 1926, -132, 43, 67),
+                (478, 2021, -54, 31, 49),
+                (499, 2146, -38, 1, 1),
             ],
             "fin",
             s,
@@ -489,7 +518,7 @@ def hood():
                 (329, 1748, -281, 47, 52),
                 (414, 1787, -128, 37, 56),
                 (471, 1823, -30, 19, 37),
-                (503, 1884, 9, 1, 2),
+                (549, 1915, 41, 1, 2),
             ],
             "thorn",
             s,
@@ -623,9 +652,9 @@ def arm(s):
             (580, 1092, -485, 37, 57, 163, 100),
             (588, 1027, -615, 57, 83, 192, 146),
             (572, 902, -746, 47, 68, 209, 207),
-            (536, 745, -824, 33, 51, 196, 251),
+            (536, 745, -831, 33, 51, 196, 251),
             (480, 611, -861, 17, 33, 166, 272),
-            (415, 526, -833, 0.7, 0.9, 118, 291),
+            (385, 514, -787, 0.7, 0.9, 134, 312),
         ],
         "horn",
         hook,
@@ -664,11 +693,11 @@ def battery(s):
     gate = "gate" + k
     # Quills incline independently of the overhanging covers.
     for j in range(6):
-        x = 285 + j * 31
+        x = 268 + j * 39
         y = 1479 - 23 * j
         for row in range(2):
             z = 201 - 54 * row + 10 * sin(j + s)
-            reach = 281 + 56 * cos(1.6 * j + s) - 37 * row
+            reach = 309 + 47 * cos(1.6 * j + s) - 47 * row
             sweep(
                 "lance",
                 [
@@ -676,7 +705,7 @@ def battery(s):
                     (x, y, z, 26, 32),
                     (x + 34, y + 41 + row * 55, z - 92, 20, 25),
                     (x + 56, y + 69 + row * 58, z - 0.73 * reach, 11, 16),
-                    (x + 79, y + 86 + row * 46, z - reach, 0.45, 0.55),
+                    (x + 97 + 7 * j, y + 119 - 5 * j + row * 49, z - reach, 0.45, 0.55),
                 ],
                 "talon" if row == 0 else "horn",
                 s,
@@ -693,12 +722,30 @@ def battery(s):
             (395, 1361, 204, 73, 86),
             (460, 1311, 151, 24, 36),
         ],
-        "lip",
+        "heart",
         s,
         "barbs" + k,
         "rack" + k,
         "cross",
     )
+    for j in range(3):
+        x = 202 + 68 * j
+        sweep(
+            "rack buttress",
+            [
+                (x - 32, 1428 - 18 * j, 146, 23, 51),
+                (x, 1393 - 22 * j, 235, 42, 57),
+                (x + 37, 1378 - 24 * j, 285, 51, 43),
+                (x + 96, 1364 - 18 * j, 301, 27, 35),
+                (x + 139, 1371 - 14 * j, 339, 1, 1),
+            ],
+            "thorn",
+            s,
+            "barbs" + k,
+            "rack" + k,
+            "cross",
+            resolution=(123, 115),
+        )
     sweep(
         "lid",
         [
@@ -825,20 +872,20 @@ def armour():
 def tail():
     # The scutes wrap the smooth, weight-bearing belly. Downward edges
     # flatten against the substrate. Ridges taper with the vertebrae.
-    for j, t in enumerate(np.linspace(0.063, 0.935, 22)):
+    for j, t in enumerate(np.linspace(0.053, 0.952, 25)):
         (x, y, z, w, h), frame = station(t)
         b = "coil" + str(min(12, round(13 * t)))
 
         def local(p, d):
             return p @ frame + [x, y, z], d @ frame
 
-        length = 190 - 80 * t
+        length = 226 - 87 * t
         for dorsal in [False, True]:
-            height = h * (0.76 if dorsal else -0.81)
+            height = h * (0.64 if dorsal else -0.77)
             rows = [
                 (0, height * 0.84, -0.43 * length, 0.62 * w, 0.22 * h),
-                (0, height, -0.18 * length, w * 1.03, 0.49 * h),
-                (0, height * 0.97, 0.32 * length, 0.91 * w, 0.46 * h),
+                (0, height, -0.18 * length, w * 1.088, 0.55 * h),
+                (0, height * 0.97, 0.32 * length, 0.99 * w, 0.48 * h),
                 (0, height * 1.07, 0.63 * length, 0.46 * w, 0.32 * h),
                 (0, height * 1.13, 0.87 * length, 1, 1),
             ]
@@ -848,8 +895,8 @@ def tail():
                 "shell" if dorsal else "thorn",
                 1,
                 b,
-                "tail" + str(j // 8) if dorsal else "pads",
-                "fin" if dorsal else "",
+                "tail" + str(j // 9) if dorsal else "pads",
+                "gripping" if dorsal else "pad",
                 (108, 163),
                 turn=local,
             )

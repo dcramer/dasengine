@@ -1,5 +1,7 @@
 # The Glut · nipper
 
+See also [the needler](NEEDLER.md) for the coiled fighter and the shared build options.
+
 The final pictures are in `target/glut/nipper/8/` and the pack is at `target/glut/nipper.pack`. The driver runs from the repository root on Linux. It keeps Blender at eight threads and the entire build on logical CPUs 16–23. Workstation here is a Ryzen AI MAX+ 395 with 125 GiB of RAM and Blender 5.2.6. No game or browser measurements.
 
 ```sh
