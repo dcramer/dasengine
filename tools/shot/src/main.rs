@@ -13,6 +13,7 @@
 //! cargo das shot pack=a.pack shape=boulder  an imported model: from two sides, very close, and its levels
 //! cargo das shot pack=a.pack shape=lady at=0.3,1.7,-0.6 to=0,1.7,0 level=0   one picture of it from there
 //! cargo das shot pack=a.pack shape=lady bend="arm.r:0,0,55;arm.l:0,0,-55"   the same with bones turned around X, Y, Z
+//! cargo das shot pack=a.pack shape=lady tint=0.2,0.5,1   team tint in sRGB, channels from 0 to 1
 //! cargo das shot pack=a.pack shape=fox take=Run  eight moments of one of its movements
 //! cargo das shot model=a.model walk=4.5     how one with two legs walks: a whole stride. walk=3,90 goes to the right
 //! cargo das shot model=a.model walk=3 pack=a.pack shape=name arms=low    the same in its Blender model, with a gun held low, or arms=aim
@@ -86,6 +87,8 @@ struct Wish {
     level: u16,
     /// Which bones turn how far.
     bend: Option<String>,
+    /// The tint a game gives a body or a copy in an imported pack.
+    tint: Vec3,
     /// The time of day: how far the sun is over the horizon, in degrees.
     sun: f32,
     /// One of the engine's looks.
@@ -107,6 +110,14 @@ fn point(text: &str) -> Result<DVec3, String> {
         Some([x, y, z]) => Ok(DVec3::new(*x, *y, *z)),
         _ => Err(format!("\"{text}\" is not a point like 0,1.5,8")),
     }
+}
+
+fn pack_tint(text: &str) -> Result<Vec3, String> {
+    point(text)
+        .ok()
+        .filter(|v| [v.x, v.y, v.z].into_iter().all(|x| (0.0..=1.0).contains(&x)))
+        .map(|v| v.narrow())
+        .ok_or_else(|| format!("tint={text} needs three values from 0 to 1, like tint=0.2,0.5,1"))
 }
 
 fn read_wish() -> Result<Wish, String> {
@@ -136,6 +147,7 @@ fn read_wish() -> Result<Wish, String> {
         which: 1,
         level: 0,
         bend: None,
+        tint: Vec3::new(1.0, 1.0, 1.0),
         sun: 35.0,
         look: None,
     };
@@ -185,6 +197,7 @@ fn read_wish() -> Result<Wish, String> {
             Some(("pack", value)) => wish.pack = Some(value.to_owned()),
             Some(("shape", value)) => wish.shape = Some(value.to_owned()),
             Some(("take", value)) => wish.take = Some(value.to_owned()),
+            Some(("tint", value)) => wish.tint = pack_tint(value)?,
             Some(("bend", value)) => wish.bend = Some(value.to_owned()),
             Some(("level", value)) => {
                 wish.level =
@@ -206,7 +219,7 @@ fn read_wish() -> Result<Wish, String> {
             }
             Some((other, _)) => {
                 return Err(format!(
-                    "there is no {other}=. There is from, at, to, in, far, model, walk, fall, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, sun, look, name and size"
+                    "there is no {other}=. There is from, at, to, in, far, model, walk, fall, ground, dig, plants, which, level, pack, materials, marks, specks, time, shape, take, bend, tint, sun, look, name and size"
                 ));
             }
         }
@@ -369,4 +382,12 @@ fn draw_model(path: &str, wish: &Wish) -> Result<String, String> {
     }
     let four = <[Picture; 4]>::try_from(pictures).map_err(|_| "there should be four pictures")?;
     save(&Picture::sheet(&four), &wish.name)
+}
+
+#[test]
+fn a_pack_tint_has_three_channels_in_range() {
+    assert_eq!(pack_tint("0, 0.6,1").unwrap(), Vec3::new(0.0, 0.6, 1.0));
+    for text in ["1,1", "1,0,0,1", "1,1,-0.1", "1.1,0,0", "0,NaN,0"] {
+        assert!(pack_tint(text).is_err());
+    }
 }

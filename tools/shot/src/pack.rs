@@ -49,8 +49,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
         return moments(&mut renderer, &pack, &name, take, wish);
     }
     let kinds: Arc<Vec<CopyKind>> = Arc::new(whole.levels.iter().map(|(mesh, _)| alone(*mesh)).collect());
-    let white = Vec3::new(1.0, 1.0, 1.0);
-    let one = |level: u8, at: Vec3| Copied::new(level, at, Quat::NONE, 1.0, white);
+    let one = |level: u8, at: Vec3| Copied::new(level, at, Quat::NONE, 1.0, wish.tint);
     let step = size.x.max(size.z) * 1.15;
     let count = kinds.len() as u8;
     let row = (0..count)
@@ -98,6 +97,7 @@ pub fn draw(path: &str, wish: &Wish) -> Result<String, String> {
                     mesh: whole.levels[usize::from(level)].0,
                     at: at - eye,
                     bones: first..scene.bones.len() as u32,
+                    tint: wish.tint,
                     ..Body::default()
                 });
             }
@@ -192,6 +192,7 @@ fn moments(
                 at: Vec3::new((column as f32 - 1.5) * step, 0.0, 0.0) - eye,
                 turn,
                 bones: first..scene.bones.len() as u32,
+                tint: wish.tint,
                 ..Body::default()
             });
         }
