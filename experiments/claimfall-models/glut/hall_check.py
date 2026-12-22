@@ -14,6 +14,8 @@ def probe(name):
     glb = Model(Path("target/glut") / (name + ".glb"))
     pts = []
     faces = []
+    ends = []
+    names = []
     start = 0
     for prim in glb.data["meshes"][0]["primitives"]:
         p = glb.array(prim["attributes"]["POSITION"]) * np.array([-1.0, 1.0, -1.0])
@@ -22,6 +24,8 @@ def probe(name):
         f = np.frombuffer(glb.binary, "<u4", count=a["count"], offset=v["byteOffset"]).reshape(-1, 3)
         pts.append(p)
         faces.append(f + start)
+        ends.append((ends[-1] if ends else 0) + len(f))
+        names.append(glb.data["materials"][prim["material"]]["name"])
         start += len(p)
     p = np.vstack(pts)
     print(name, "bounds", p.min(0), p.max(0))
@@ -77,12 +81,27 @@ def probe(name):
     )
     if name == "nest":
         for start, direction in [
+            ((2.61, 0.627, -14.16), (0.27, -0.4, 0.70)),
+            ((4.27, 2.19, -12.65), (0, 0, 1)),
             ((4.11, 2.11, -12.511), (0, 0, 1)),
-            ((-1.46, 1.619, -1.835), (0, -0.1, 0.49)),
+            ((-1.46, 1.619, -1.795), (0, -0.1, 0.49)),
             ((-1.36, 0.615, -6.14), (0, -0.5, 0.01)),
-            ((0.22, 2.74, 4.72), (0, 0, 1)),
+            ((0.22, 2.74, 4.752), (0, 0, 1)),
         ]:
             print("Camera", start, "centre ray", hit(start, direction))
+        for sign in (-1, 1):
+            eye = np.array((5.6 * sign, 1.7, 5.44))
+            visible = 0
+            for x in np.linspace(-1.1, 1.1, 11):
+                for y in np.linspace(1.55, 3.85, 11):
+                    index = tree.ray_cast(eye, np.array((x, y, 6.79)) - eye)[2]
+                    if index is not None and names[np.searchsorted(ends, index, side="right")] in (
+                        "heart",
+                        "artery",
+                        "gut",
+                    ):
+                        visible += 1
+            print("Works from chamber entry", eye, visible, "of 121 rays reach cardiac tissue")
     for start in [(0, 1.7, -17), (0, 11.0, 0)]:
         # Aim at the front of the heart.
         way = np.array((0, 2.85, 4.81)) - start

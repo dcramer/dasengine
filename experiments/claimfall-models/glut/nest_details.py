@@ -1,6 +1,6 @@
 """Hooks, ventral scutes, vascular cords and the transition to mulch."""
 
-from nest import X, Y, Z, tau, pi, unit, np, rng, sin, cos, radial, ramp, stroke, loop, spline
+from nest import X, Y, Z, tau, pi, unit, np, rng, sin, cos, radial, ramp, stroke, loop
 
 
 def rim():

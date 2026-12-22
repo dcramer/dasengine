@@ -128,7 +128,16 @@ def inspect(creature):
             mouth[key] = (p[ids] * [-1, 1, -1], local.reshape(-1, 3))
         regions.append(p[face])
         pink = creature == "nest" and mat["name"] in {
-            "mantle", "cord", "gut", "bladder", "lip", "hide", "gristle", "lining", "nerve", "crease",
+            "mantle",
+            "cord",
+            "gut",
+            "bladder",
+            "lip",
+            "hide",
+            "gristle",
+            "lining",
+            "nerve",
+            "crease",
         }
         sides.append(np.full(len(face), 2 if pink else int(field)))
     if creature == "old-hunger":
@@ -192,7 +201,7 @@ faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
 if model == "nest":
-    for angle, elevation in [(75,34), (180,53), (161,10), (0,89)]:
+    for angle, elevation in [(75, 34), (180, 53), (161, 10), (0, 89)]:
         coverage(faces, web, np.radians(angle), np.radians(elevation))
     adjacent = []
     for name in ("nipper", "needler", "old-hunger", "skimmer"):

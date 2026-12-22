@@ -15,8 +15,15 @@ X = np.array((1.0, 0.0, 0.0))
 Z = np.array((0.0, 0.0, 1.0))
 quality = 1
 palette = dict(
-    mantle="984744",
-    cord="b9665a",
+    spit="d39e81",
+    larva="b38453",
+    iron="595154",
+    lens="a3bac6",
+    ochre="c88127",
+    artery="763042",
+    pock="93463a",
+    mantle="873c3c",
+    cord="a7584f",
     gut="773335",
     bladder="f8704f",
     armour="543327",
@@ -66,14 +73,17 @@ def patch(name, kind, p, bone="lung", solid=False, reverse=False):
     if bone.startswith("valve") and name in ("valve", "hinge", "jaw"):
         # The back of the valve withdraws into the wall in the open pose.
         p[:, :, 2] += 3.31 * ramp(abs(p[:, :, 0]), 4.11, 9.0)
-    if name in ("suspensor","light sac","gill","growth cuff"):
+    if name in ("suspensor", "light sac", "gill", "growth cuff"):
         # Lodge the outer membrane within the wall thickness, leaving a
         # continuous high vault on the inside.
-        radius=np.linalg.norm(p[:,:,[0,2]],axis=-1)
-        floor=np.interp(radius,[0,3,5.4,7.88,9.68,11.2,12.6],[8.8,8.2,6.65,5.43,4.48,2.82,-.09])
-        p[:,:,1]+=np.logaddexp(0,(floor-p[:,:,1])*12)/12
+        radius = np.linalg.norm(p[:, :, [0, 2]], axis=-1)
+        floor = np.interp(radius, [0, 3, 5.4, 7.88, 9.68, 11.2, 12.6], [8.8, 8.2, 6.65, 5.43, 4.48, 2.82, -0.09])
+        floor += ramp(-p[:, :, 2], 4, 9) * ramp(abs(p[:, :, 0]), 7, 4) * 1.13
+        p[:, :, 1] += np.logaddexp(0, (floor - p[:, :, 1]) * 12) / 12
     if name in ("mulch lobe", "mulch", "rhizome", "rootlet", "fray"):
         p[:, :, 1] *= 1 - 0.968 * ramp(-p[:, :, 2], 9.0, 11.0) * ramp(abs(p[:, :, 0]), 4.53, 3.15)
+    if name in ("barrel", "throat", "growth cuff"):
+        p[:, :, [0, 2]] = p[:, :, [0, 2]].clip(-14.99, 14.99)
     p[:, :, 1] = np.maximum(p[:, :, 1], -0.043)
     data = bpy.data.meshes.new(name)
     data.from_pydata(p.reshape(-1, 3), [], f)
@@ -88,6 +98,14 @@ def patch(name, kind, p, bone="lung", solid=False, reverse=False):
     part["grid"] = [int(n), int(m)]
     part["moves"] = bone
     part["solid"] = solid
+    if name == "atrium":
+        from nest_organs import coronaries
+
+        coronaries(p)
+    if name in ("barrel", "jaw"):
+        from nest_spoil import colony
+
+        colony(name, p, bone)
     return part
 
 
@@ -108,6 +126,8 @@ def stroke(name, kind, rows, n=21, m=14, bone="lung", solid=False, axis=X, form=
         power = 0.72 if form == "plate" else 0.58
         ca, sa = [np.sign(i) * abs(i) ** power for i in (ca, sa)]
         r += 0.063 * cos(6 * v + 1.2 * cos(u * 4)) + 0.093 * exp(-(((u - 0.78) / 0.065) ** 2))
+    if form == "grub":
+        r += 0.144 * cos(57 * u + 0.72 * sin(v * 2) + 0.46 * sin(7 * u))
     if form == "blade":
         r += (
             0.058 * cos(9 * v + u * 3)
@@ -117,9 +137,9 @@ def stroke(name, kind, rows, n=21, m=14, bone="lung", solid=False, axis=X, form=
     if form == "fold":
         r += 0.058 * cos(31 * u + 2 * sin(v * 2) + sin(6 * v - u * 7)) + 0.015 * sin(77 * u + v * 5)
     # Crosswise puckering breaks up the taut membrane at a root.
-    if kind in ("mantle","gut","cord","heart","bladder"):
-        r += .03*sin(8*v+sin(3*v+4*u)+7*u)+.016*cos(17*v+15*u+3*cos(4*v-u*6))
-        r += .011*sin(9*v-36*u+sin(7*v))
+    if kind in ("mantle", "gut", "cord", "heart", "bladder"):
+        r += 0.03 * sin(8 * v + sin(3 * v + 4 * u) + 7 * u) + 0.016 * cos(17 * v + 15 * u + 3 * cos(4 * v - u * 6))
+        r += 0.011 * sin(9 * v - 36 * u + sin(7 * v))
     if kind == "side":
         r += 0.044 * sin(21 * v + u * 3 + sin(5 * v)) * ramp(u, 0.46, 0.88) + 0.011 * sin(61 * v + 2 * sin(8 * v + u))
     if kind in ("hide", "lip", "lining", "gristle", "heart"):
@@ -184,8 +204,8 @@ def body():
             (6.61, 6.6),
             (4.45, 8.14),
             (3.14, 10.43),
-            (1.97, 10.93),
-            (1.37, 10.75),
+            (2.07, 10.61),
+            (1.37, 10.34),
             (1.29, 8.66),
             (2.77, 7.76),
             (5.4, 6.31),
@@ -214,11 +234,11 @@ def body():
     r += 0.12 * sin(28 * a + 3 * sin(17 * u)) + 0.048 * sin(48 * a - 16 * u) + 0.041 * cos(65 * a + 31 * u)
     # Tension fans up out of the soft mantle. Deep pleats divide at the base.
     exposed = ramp(u, 0.014, 0.116) * ramp(u, 0.474, 0.364) * (1 - opening * ramp(u, 0.33, 0.14))
-    w = 13*a + sin(23*u + 3*a)*0.62 + 0.7*sin(5*a) + u*6
-    pleat = 0.24*cos(w) - 0.31*exp(-5*(1+cos(2*w+0.85*sin(7*a+u*8))))
-    pleat += 0.095*sin(w*5+sin(8*a+u*16)) + 0.05*sin(w*9+sin(5*a-25*u))
-    r += pleat*exposed
-    y += (pleat + 0.19*cos(5*a+u*15))*exposed
+    w = 13 * a + sin(23 * u + 3 * a) * 0.62 + 0.7 * sin(5 * a) + u * 6
+    pleat = 0.24 * cos(w) - 0.31 * exp(-5 * (1 + cos(2 * w + 0.85 * sin(7 * a + u * 8))))
+    pleat += 0.095 * sin(w * 5 + sin(8 * a + u * 16)) + 0.05 * sin(w * 9 + sin(5 * a - 25 * u))
+    r += pleat * exposed
+    y += (pleat + 0.19 * cos(5 * a + u * 15)) * exposed
     r = np.minimum(r, 14.98)
     p = radial(a) * r[:, :, None] + Y * y[:, :, None]
     patch("mantle", "mantle", p, "lung", True, True)
@@ -324,9 +344,9 @@ def ribs():
                 for r, y, d, w in [
                     (2.81, 9.74, 0, 0.34),
                     (2.61, 10.61, 0.12, 0.71),
-                    (2.56, 11.24, 0.21, 0.51),
-                    (2.04, 11.7, 0.16, 0.19),
-                    (1.55, 11.957 - 0.24 * (j % 2), -0.13, 0),
+                    (2.67, 11.24, 0.21, 0.51),
+                    (2.39, 11.7, 0.16, 0.19),
+                    (1.85, 11.957 - 0.24 * (j % 2), -0.13, 0),
                 ]
             ],
             28,
@@ -516,6 +536,7 @@ def mouth():
 
 def nursery():
     from nest_organs import egg, pump
+
     # The rear wall is blind, with two passages around it to the works.
     for s in (-1, 1):
         stroke(
@@ -592,7 +613,7 @@ def nursery():
         bud("albumen", "crease", c, 0.47, 0.17, 0.49, "base")
         if i != 1:
             h = [0.92, 0, 0.65, 1.04, 0.51][i]
-            egg(c + Y * .18,h,i)
+            egg(c + Y * 0.18, h, i)
         for s in (-1, 1):
             stroke(
                 "clasp",
@@ -628,6 +649,9 @@ def grow(scale):
     rim()
     lips()
     organs()
+    from nest_spoil import spoil
+
+    spoil()
 
     # Gritty cords under the overhanging mulch, flattened by traffic at the gate.
     for i in range(120):
