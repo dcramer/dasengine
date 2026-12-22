@@ -1,0 +1,89 @@
+"""Geometric proofs of tint coverage. Run after sampling, in Blender's Python.
+Only the GLB's actual 'keeps' flags decide what takes colour. This is a value
+study with flat pigments and a single light, independent of the engine pictures."""
+import json
+import struct
+import sys
+import subprocess
+from pathlib import Path
+import numpy as np
+sys.dont_write_bytecode=True
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from form import palette,out
+
+root=out/'duelist'/sys.argv[-1]
+root.mkdir(exist_ok=True,parents=True)
+with (out/'duelist.glb').open('rb') as f:
+    f.seek(12)
+    length,kind=struct.unpack('<II',f.read(8))
+    meta=json.loads(f.read(length))
+    f.seek(8,1)
+    buf=f.read()
+
+def read(id):
+    a=meta['accessors'][id]
+    v=meta['bufferViews'][a['bufferView']]
+    w={'SCALAR':1,'VEC3':3,'VEC4':4}[a['type']]
+    dtype={5121:'u1',5123:'<u2',5125:'<u4',5126:'<f'}[a['componentType']]
+    return np.frombuffer(buf,dtype,count=w*a['count'],offset=v.get('byteOffset',0)+a.get('byteOffset',0)).reshape(-1,w)
+
+def projection(az,el,distance,size):
+    a,e=np.deg2rad([az,el])
+    c,s=np.cos(a),np.sin(a)
+    r,h=np.cos(e),np.sin(e)
+    basis=np.array([[c,0,s],[s*h,-r,-c*h],[s*r,h,-c*r]])
+    depth=np.full(size*size,-np.inf)
+    paper=np.zeros((size*size,4))
+    for prim in meta['meshes'][0]['primitives']:
+        mat=meta['materials'][prim['material']]
+        key=mat['name'].split()[-1]
+        tint=not mat.get('extras',{}).get('keeps')
+        assert tint==(key=='side'),f"Unexpected tint for {key}. Check art.keeps before export."
+        ink=np.array(list(bytes.fromhex(palette[key])))/255.
+        idx=read(prim['indices']).reshape(-1,3)
+        p=read(prim['attributes']['POSITION'])*[-1,1,-1]-[0,1.1,-.12]
+        q=p@basis.T
+        px=size*.5+(q[:,:2]*1440/(2*np.tan(.45)))/(distance-q[:,2:])
+        tri=px[idx]
+        lo=np.maximum(np.ceil(tri.min(1)).astype(int),0)
+        hi=np.minimum(np.floor(tri.max(1)).astype(int),size-1)
+        dx,dy=np.maximum(hi+1-lo,0).T
+        lengths=dx*dy
+        face=np.repeat(np.arange(len(idx)),lengths)
+        if not len(face): continue
+        offset=np.arange(len(face))-(np.cumsum(lengths)-lengths)[face]
+        ix=lo[face,0]+offset%dx[face]
+        iy=lo[face,1]+offset//dx[face]
+        a,b,c=tri[face].transpose(1,0,2)
+        x,y=(b-a).T
+        u,v=(c-a).T
+        det=x*v-y*u
+        s,t=ix-a[:,0],iy-a[:,1]
+        w1,w2=(s*v-t*u)/np.where(det==0,1,det),(x*t-y*s)/np.where(det==0,1,det)
+        ok=(det!=0)&(w1>=0)&(w2>=0)&(w1+w2<=1)
+        weights=np.stack([1-w1-w2,w1,w2],axis=1)[ok]
+        ids=idx[face[ok]]
+        z=(weights*q[ids,2]).sum(1)
+        pixel=(iy*size+ix)[ok]
+        np.maximum.at(depth,pixel,z)
+        wins=depth[pixel]==z
+        normal=read(prim['attributes']['NORMAL'])*[-1,1,-1]
+        lit=.54+.54*np.maximum(0,normal@np.array([.41,.65,-.64]))
+        shade=(lit[ids]*weights).sum(1)[wins]
+        paper[pixel[wins],:3]=shade[:,None]*ink
+        paper[pixel[wins],3]=tint
+    print('At',distance,'m side fields occupy',round(100*paper[:,3].sum()/np.isfinite(depth).sum(),1),'%')
+    return paper.reshape(size,size,4),np.isfinite(depth).reshape(size,size,1)
+
+def save(name,buf):
+    h,w=buf.shape[:2]
+    subprocess.run(['convert','-size',f'{w}x{h}','-depth','8','rgb:-',str(root/name)],check=True,
+        input=(np.clip(buf,0,1)*255).astype('u1').tobytes())
+
+p,seen=projection(18,48,60,84)
+def side(rgb):
+    return np.where(seen,p[:,:,:3]*np.where(p[:,:,3:]>0,rgb,1),.15)
+save('60m.png',np.hstack([side(c) for c in ((.19,.46,1),(1,.14,.13),(.11,.86,.78),(1,.91,.11))]))
+p,seen=projection(25,14,11,440)
+grey=(p[:,:,:3]@[.213,.715,.072])[:,:,None]
+save('values.png',np.repeat(np.hstack([1.-seen,np.where(seen,grey,.93)]),3,axis=2))

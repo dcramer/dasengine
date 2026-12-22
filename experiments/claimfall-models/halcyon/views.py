@@ -15,7 +15,7 @@ stride=('spine:15,0,0;chest:6,15,0;head:-14,-15,0;arm.r:47,0,-25;fore.r:1,-21,0;
 
 def view(name,angle,el,dist,aim,ratio=1,sun=32):
     if sys.argv[2:] and name not in sys.argv[2:]:return
-    az=79
+    az=70
     yaw=az-180+angle
     c,s=cos(radians(yaw)),sin(radians(yaw))
     x,y,z=aim
@@ -24,7 +24,7 @@ def view(name,angle,el,dist,aim,ratio=1,sun=32):
     at=tuple(t+dist*d for t,d in zip(to,(sin(a)*cos(e),sin(e),cos(a)*cos(e))))
     pose=(stride if name=='lunge' else '')+f'base:0,{yaw},0;base:180,0,0;stage:180,0,0'
     def vector(p):return ','.join(f'{x:.7f}' for x in p)
-    dims=f'{int(size*ratio)}x{size}' if dist<40 else '160x1080'
+    dims=f'{int(size*ratio)}x{size}' if dist<40 else '128x848'
     print('Taking',name,flush=True)
     t=time.monotonic()
     subprocess.run(['taskset','-c','24-29','cargo','das','shot',f'pack={root}/duelist.pack',
@@ -34,11 +34,11 @@ def view(name,angle,el,dist,aim,ratio=1,sun=32):
     path.replace(folder/(name+'.png'))
     print(name,round(time.monotonic()-t,1),'seconds',flush=True)
 
-view('front',24,10,2.93,(.06,1.09,-.10),1.1)
+view('front',24,10,3.05,(-.11,1.09,-.10),1.18)
 view('face',18,2,.5,(0,2.02,-.21),1,18)
 view('shoulder',57,26,.5,(.4,1.80,-.119),1.28)
-view('hand',45,-9,.5,(.73,1.06,-.343),1.4,19)
-view('side',90,6,2.76,(0,1.12,-.18),.9)
+view('hand',17,-11,.5,(.73,1.06,-.359),1.4,19)
+view('side',90,6,2.76,(0,1.12,-.25),1.06)
 view('back',145,11,2.95,(.09,1.09,-.11),1.1)
 view('foot',41,9,.5,(.337,.148,-.321),1.22,24)
 view('sash',-14,6,.5,(0,.848,-.25),.85)

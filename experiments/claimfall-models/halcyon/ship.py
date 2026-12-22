@@ -4,7 +4,7 @@ from pathlib import Path
 sys.dont_write_bytecode=True
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from form import *
-from enamel import paint
+from enamel import finish
 import check
 
 def mount(obj,src,t,points):
@@ -51,9 +51,14 @@ def sample(src,n,m):
         faces=faces[:,::-1]
         corners=corners[::-1]
     uv=np.stack([u[i.ravel()[:,None]+corners[:,0]],v[j.ravel()[:,None]+corners[:,1]]],-1)
-    obj=mesh('low '+src.name,points*1000,faces,key)
+    obj=mesh('low '+src.name,points*1000,faces,key,0 if loop else n)
     data=obj.data
     data.normals_split_custom_set_from_vertices(normal.tolist())
+    if not loop:
+        ends=np.array([l.vertex_index for l in list(data.loops)[faces.size:]])
+        angle=2*pi*(ends%n)/n
+        end_uv=np.stack([.5-.42*sin(angle),np.where(ends<n,.031,.969)+.026*cos(angle)],axis=-1)
+        uv=np.vstack([uv.reshape(-1,2),end_uv])
     data.uv_layers.new().data.foreach_set('uv',np.ascontiguousarray(uv,'f').ravel())
     mount(obj,src,np.repeat(v[:len(rr)],n),points)
     obj['fabric']=key
@@ -66,11 +71,11 @@ def convert(budget):
     art.BONES[:]=[(b,p,tuple(V(q)*.001)) for b,p,q in json.loads(bpy.context.scene['skeleton'])]
     src=list(bpy.context.scene.objects)
     def sizes(factor):
-        return [(max(8,round(o['grid'][2]*factor/2)*2),max(5,round(o['grid'][3]*factor))) for o in src]
+        return [(max(8,round(o['grid'][2]*factor/4)*4),max(5,round(o['grid'][3]*factor))) for o in src]
     lo,hi=0,2
     for _ in range(20):
         mid=(lo+hi)*.5
-        if sum(n*m*2 for n,m in sizes(mid))>budget: hi=mid
+        if sum(n*m*2+(0 if obj['grid'][4] else 2*n-4) for (n,m),obj in zip(sizes(mid),src))>budget: hi=mid
         else: lo=mid
     low=[]
     for o,(n,m) in zip(src,sizes(lo)):
@@ -84,7 +89,7 @@ def convert(budget):
     art.OUT=str(out)
     check.loose('duelist',low,[],budget,0)
     for key in sorted(mats):
-        mat=paint(key)
+        mat=finish(key)
         for obj in low:
             if obj['fabric']==key: obj.data.materials[0]=mat
     with bpy.context.temp_override(active_object=low[0],object=low[0],selected_editable_objects=low,selected_objects=low):

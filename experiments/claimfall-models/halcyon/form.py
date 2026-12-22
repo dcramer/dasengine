@@ -16,8 +16,8 @@ F=V([0,0,-1])
 X=V([1,0,0])
 grey='grey' in sys.argv
 palette={
-    'suit':'292b39','seal':'403e49','onyx':'201c25','brass':'a8823f','frame':'d2ae62',
-    'mirror':'c19c59','flute':'896133','stone':'d4c7ac','side':'ededed','blade':'aefaff',
+    'suit':'292b39','seal':'403e49','onyx':'201c25','brass':'c69c52','frame':'eac577',
+    'mirror':'deb76c','flute':'946b37','stone':'d4c7ac','side':'ededed','blade':'aefaff',
     'skin':'727993','face':'788599','pearl':'b9bcc4','cloth':'303753','eye':'6fd8ff',
     'nail':'46536a','crystal':'438298','rim':'248cff','scar':'ffe7ac'}
 mats={}
@@ -47,14 +47,27 @@ def bone(name,parent,pos):
     rig.append((name,parent,(V(pos)*[side,1,1]).tolist()))
     return name
 
-def mesh(name,coords,faces,key):
+def mesh(name,coords,faces,key,cap=0):
     data=bpy.data.meshes.new(name)
     data.vertices.add(len(coords))
     data.vertices.foreach_set('co',np.ascontiguousarray(coords*.001,'f').ravel())
+    # Close both ends. Fan triangulation would cut across the bowed sheet,
+    # so walk the opposing surfaces together, from the left edge to the right.
+    starts=np.arange(0,faces.size,faces.shape[1],dtype='i')
+    if cap:
+        sections=[]
+        for i in range(cap//4,cap//4+cap//2):
+            ids=list(dict.fromkeys([i,i+1,(cap//2-i-1)%cap,(cap//2-i)%cap]))
+            sections.append(ids)
+        ends=sections+[[k+len(coords)-cap for k in ids[::-1]] for ids in sections]
+        if faces[0,0]!=0:
+            ends=[ids[::-1] for ids in ends]
+        starts=np.r_[starts,faces.size+np.cumsum([0]+list(map(len,ends[:-1])))].astype('i')
+        faces=np.concatenate([faces.ravel(),np.array([k for ids in ends for k in ids])])
     data.loops.add(faces.size)
     data.loops.foreach_set('vertex_index',np.ascontiguousarray(faces,'i').ravel())
-    data.polygons.add(len(faces))
-    data.polygons.foreach_set('loop_start',np.arange(0,faces.size,faces.shape[1],dtype='i'))
+    data.polygons.add(len(starts))
+    data.polygons.foreach_set('loop_start',starts)
     data.update(calc_edges=True)
     data.shade_smooth()
     obj=bpy.data.objects.new(name,data)
@@ -78,7 +91,7 @@ def grid(name,b,key,pts,n,m,loop=False):
     faces=np.column_stack([i,i+cols,j+cols,j])%(rows*cols)
     if side<0:
         faces=faces[:,::-1]
-    obj=mesh(name,pts.reshape(-1,3)*[side,1,1],faces,key)
+    obj=mesh(name,pts.reshape(-1,3)*[side,1,1],faces,key,0 if loop else cols)
     obj['bone'],obj['fabric'],obj['sign']=b,key,side
     obj['grid']=[rows,cols,n,m,int(loop)]
     objects.append(obj)

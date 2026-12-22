@@ -34,7 +34,7 @@ def mask():
           (104,2035,-60,44,23),(101,2091,4,29,16),(88,2127,45,1,1)],X,axis=Y,lip=4,res=(32,24))
     jewel('ear',b,(122,2037,-60),(0,1,.55),X,16,46)
     for i in range(3):
-        line('sinew','neck','skin',[(38+i*13,1760,-144+i*17,2),(42+i*14,1833,-158+i*23,10),
+        line('sinew','neck','skin',[(38+i*13,1720,-144+i*17,2),(42+i*14,1833,-141+i*18,9),
             (57+i*10,1890,-157+i*24,9),(64+i*9,1959,-114+i*19,3)],8,res=(14,18))
         line('occipital plait',b,'nail',[(61+i*15,2095,-31,11),(69+i*15,2050,69,16-i),
              (65+i*16,1994,124,14),(50+i*17,1897,129,13),(25+i*11,1831,108,7)],9,
@@ -105,14 +105,14 @@ def flame(blade,pos,d):
     up=np.cross(d,normal)
     for k in (-1,1):
         line('edge',blade,'rim',[(*(pos+d*t+normal*k*r),w) for t,r,w in [
-            (0,26,5),(89,50,10),(426,35,5),(825,15,3),(989,0,.4)]],5,front=X,res=(12,36))
+            (0,26,4),(89,50,5),(426,35,3),(825,15,2),(989,0,.25)]],5,front=X,res=(12,36))
         for j in range(4):
-            lead=j*61
+            lead=j*42
             pts=[]
             for t in range(9):
-                off=(42+sin(t*.93+j)*14+sin(t*pi/8)*27)*(1-j*.037)
-                p=pos+(t*(35+5*j)+lead)*d+k*normal*off+up*(sin(j*5+t*1.2)*18)
-                pts.append((*p,1+3*sin(pi*t/8)))
+                off=(30+sin(t*.67+j)*9+sin(t*pi/8)*34)*(1-j*.048)
+                p=pos+(t*(35+5*j)+lead)*d+k*normal*off+up*(sin(j*5+t*.75)*11)
+                pts.append((*p,.16+(1.45 if j<2 else .68)*sin(pi*t/8)**1.3))
             line('corona',blade,'blade' if j==1 else 'rim',pts,3,X,res=(8,36))
 
 def fingers(hand,wrist,suffix):
@@ -128,7 +128,7 @@ def fingers(hand,wrist,suffix):
             (76,-62,18),(58,-81,17),(36,-78,13),(30,-74,1)]]
         line('finger',b,'skin',path,22,front=out,res=(24,36))
         lens('unguis',tip,'nail',p+along*55-X*94,(13,22,5),along,-X,(18,12))
-        line('extensor',hand,'skin',[(*(wrist+X*44),2),(*(p-along*59+X*53),9),(*(p+X*28),4)],5,front=out,res=(12,16))
+        line('extensor',hand,'skin',[(*(wrist+X*44),2),(*(p-along*59+X*53),9),(*(p+X*23),2)],5,front=out,res=(12,16))
     p=wrist+along*69-out*53
     b=bone('thumb'+suffix,hand,p)
     line('thumb',b,'skin',[(*(p+along*t+X*x+out*y),r) for t,x,y,r in [
@@ -164,3 +164,21 @@ def sleeves(b,f,elbow,wrist):
     jewel('pommel',f,(727,1358,-74),(-.32,1,.85),X,49,137,'stone')
     for i in range(2):
         circlet('cuff',f,'frame' if i==1 else 'onyx',wrist+unit(wrist-elbow)*(i*18+5),wrist-elbow,75-i*3,9,X)
+
+def gorget():
+    b='chest'
+    sweep('collar',b,'brass',[(0,1695,-183,3,1),(0,1752,-193,144,36),(0,1815,-157,179,36),
+        (0,1860,-124,128,17),(0,1873,-104,4,2)],axis=Y,bow=.65,lip=9,res=(48,24))
+    for i in range(3):
+        circlet('throat','neck','flute' if i==0 else 'frame',(0,1815+19*i,-40-6*i),(.0,1,-.23),118-7*i,10)
+    jewel('throat',b,(0,1788,-229),(.0,1,.43),F,29,72,'crystal')
+
+def relief(glass):
+    for k in (-1,1):
+        def scroll(key,path,r,ofs=1):
+            chase(glass,key,[(t,k*u,w*r) for t,u,w in path],offset=ofs,res=(14,38))
+        main=[(.152,.08,.12),(.223,.55,.56),(.298,.79,.85),(.42,.805,1),(.54,.73,.85),(.65,.58,.36),(.763,.5,.1)]
+        scroll('flute',main,20)
+        scroll('frame',main,12,10)
+        scroll('frame',[(.365,.81,.16),(.496,.73,.65),(.54,.57,.5),(.536,.49,.33),(.495,.47,.24),(.48,.52,.09)],9,2)
+        scroll('frame',[(.367,.08,.12),(.39,.25,.46),(.46,.34,.59),(.6,.31,.91),(.69,.23,.56),(.84,.36,.14)],12,1)

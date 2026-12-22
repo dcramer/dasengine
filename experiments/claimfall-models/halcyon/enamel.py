@@ -30,7 +30,7 @@ def paint(key):
     ao=1
     if key in ('brass','mirror','frame','flute'):
         steel=1
-        rough=.103 if key=='mirror' else .269 if key=='frame' else .334
+        rough=.103 if key=='mirror' else .269 if key=='frame' else .37
         # Flutes sweep from a pair of split leaves into a single pointed drop.
         reach=.296+.036*sin(8*v+.4)-.054*cos(2*pi*v)
         edge=x-reach
@@ -89,11 +89,11 @@ def paint(key):
         edge=abs(sin(u*pi*2))
         line=sin(102*u+7*sin(v*20)+wash*4)
         if key=='blade':
-            mix(ramp(edge,.62,.99),[.06,.48,1])
-            mix(ramp(edge,.71,.14),[.89,1,1])
+            mix(ramp(edge,.73,.99),[.055,.52,1])
+            mix(ramp(edge,.88,.41),[.94,1,1])
         if key=='eye':
             mix(bell((x-.06)/.24),[.87,1,1])
-        glow=color**2*(.7+.14*line+.18*wash)[...,None]
+        glow=color**1.8*(.94+.11*line+.15*wash)[...,None]
         rough=.09
     elif key=='crystal':
         sparks=ramp(wash+speck*.33,.15,.53)*.51
@@ -107,6 +107,14 @@ def paint(key):
         color*=(1+.097*wash+.035*grain+.025*speck)[...,None]
         if key in ('side','stone'):
             line=bell((x-.309-.044*sin(v*7))/.004)
+            if key=='side':
+                # Emboss a fine pair of leaves in the inlay itself.
+                stem=.183+.066*sin(5*v+.2)
+                line+=bell((x-stem)/.004)
+                line+=bell((x-stem-.026*sin(v*21))/.0025)*ramp(v,.14,.33)
+                line+=bell((x-.42)/.006)
+                h+=.53*bell((x-stem+.029)/.018)
+                color*= (1-.085*bell((x-stem)/.04))[...,None]
             h+=.74*line
             color*=(1-.27*line)[...,None]
     dy,dx=np.gradient(h)
@@ -126,3 +134,18 @@ def paint(key):
     mat.use_nodes=True
     mat=art._final(mat,mat.node_tree.nodes.new('ShaderNodeTexImage'),maps)
     return mat if key=='side' else art.keeps(mat)
+
+def finish(key):
+    """Cache packed images between geometric revisions."""
+    from hashlib import sha256
+    source=Path(__file__).read_bytes()+str(palette[key]).encode()
+    folder=out/'finishes'
+    folder.mkdir(exist_ok=True)
+    path=folder/(key+'-'+sha256(source).hexdigest()[:16]+'.blend')
+    if not path.exists():
+        mat=paint(key)
+        bpy.data.libraries.write(str(path),{mat})
+        return mat
+    with bpy.data.libraries.load(str(path)) as (src,dst):
+        dst.materials=src.materials
+    return dst.materials[0]

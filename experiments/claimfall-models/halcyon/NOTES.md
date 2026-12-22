@@ -1,0 +1,36 @@
+# Halcyon duelist
+
+## Working files
+
+The compressed master lives at `~/.local/share/claimfall-models/duelist/duelist.blend`. It stores the dense formed pieces, their grid order, the binding names and the joint tree. It displays base colours. The separate playable mesh has the armature, blended weights, engraving, scale relief, weave, finish and glow maps. Rebuild from the root of this checkout with Blender 5.2 on PATH. Use one command at a time.
+
+```sh
+A=experiments/claimfall-models/halcyon
+T=target/halcyon
+taskset -c 24-29 zsh "$A/build.zsh" sculpt 398000
+taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/proof.py" -- review
+SIZE=512 taskset -c 24-29 python3 "$A/views.py" review
+SIZE=512 taskset -c 24-29 python3 "$A/views.py" review lunge
+```
+
+Omit `sculpt` to take a different triangle budget from the saved master. The sampler keeps whole cross sections, interpolates no new positions and carries the master normals to them. Keep the grid order if editing by hand. The target is approximate. At very low counts the importer also simplifies. The script passes `most=` and `pixels=100000` explicitly. The pack, GLB, cached finishes and photographs stay under `target/halcyon/`. The pack contains the single shape `duelist`. Two independent blade bones carry the entire light including the filaments. The crystal wells, coils and claws remain on the forearms.
+
+The inlay is applied over its own gold setting with a dark reveal. Only the light enamel takes tint. Every other finish gets `das_art.keeps`, including the three luminous materials. The stock pack view in `tools/shot/src/pack.rs` uses a white multiplier and has no tint parameter. `proof.py` checks the exported flags on each primitive, then projects the exported triangles at 60 m from above with flat pigments and a simple light. Blue, red, teal and yellow appear left to right. These and the black and grey studies are diagnostic images. All other pictures are level-zero engine views with the light on the camera side. The floor in shot stands four percent of the bounds above the sole. Two half turns on stage and base lift the picture by 88 mm.
+
+## Reviews
+
+The first grey study went around, front, side, top and back in Blender. In the private frontal and side paintings the upper silhouette frames the face, the legs bend twice and the hands clear the blades. The study had these shapes but too little over the back and exposed sleeves at the heels. Moved the white fields onto the actual plate surfaces, flared the shoulder lips and built the back, hock bearings and vanes. The design uses split leaves, a swept stone quill, a single repaired cut and a row of five suspended trophies. No part of the private images enters the process.
+
+There is no earlier accepted Halcyon or completed set of neighbours for comparison. All rounds use the same seven questions from STYLE. In each directory the checks include the black outline, grey values, four colour proof, three whole turns, 40 m, face, shoulder, hand, foot and sash.
+
+### Round 1
+
+The shoulder arches and two weapons read at 40 m. The camera cropped one point in the large view. The narrow dark waist works in grey. At a fist's width the open arches carry the family better than the blank round field on the shoulder. The first 60 m colour study at 48° elevation gave 11.2% coverage. At the wrist the strands looked like cord. The five tokens can be counted and the crest sweeps clear of the head, though the tendons end abruptly. The three weakest areas and corrections were
+
+1. The smooth, dark bronze chest and unfinished throat. Bring the gold up, chase scrolls into the mirror and seat the neck on a rolled collar.
+2. Small side fields. Widen both pairs, add a double leaf engraving and move the camera to see the full tips.
+3. Thick edge filaments and the suit showing through the greave. Taper the light, recess the backing, close the ends of the sweeps and lower the crest from 2.215 m to 2.200 m.
+
+## Machine and tools
+
+Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.

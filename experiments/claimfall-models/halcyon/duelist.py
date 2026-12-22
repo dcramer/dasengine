@@ -23,6 +23,8 @@ def trunk():
         (0,1640,-195,320,78),(0,1733,-170,296,59),(0,1786,-148,210,30),(0,1810,-123,1,1)],
         axis=Y,bow=.47,lip=15,res=(76,42))
     if not grey:
+        gorget()
+        relief(glass)
         path=[(.21,-.47,.4),(.28,-.43,2.7),(.31,-.39,2),(.35,-.38,2.7),(.42,-.26,3.7),(.46,-.23,1.3),(.52,-.11,.3)]
         chase(glass,'flute',[(t,u,w*1.8) for t,u,w in path],res=(14,48))
         chase(glass,'scar',path,offset=2.1,res=(14,48))
@@ -50,11 +52,11 @@ def portrait():
         (0,1995,-143,90,103),(0,2050,-124,100,109),(0,2114,-103,88,92),
         (0,2160,-82,58,59),(0,2170,-70,1,1)],axis=Y,detail=brow,res=(116,84))
     crown=sweep('diadem',b,'brass',[(0,2030,-252,1,1),(0,2080,-202,86,36),(0,2130,-126,113,53),
-        (0,2156,-19,93,43),(0,2161,101,61,32),(0,2134,201,32,19),(0,2112,259,1,1)],
+        (0,2145,-19,93,43),(0,2148,101,61,32),(0,2134,201,32,19),(0,2112,259,1,1)],
         front=Y,bow=.53,lip=10,res=(56,38))
 
     if not grey:
-        chase(crown,'stone',[(.06,0,2),(.26,0,18),(.52,0,20),(.77,0,9),(.97,0,1)],offset=-4,res=(24,40))
+        chase(crown,'stone',[(.06,0,2),(.26,0,18),(.52,0,20),(.77,0,9),(.97,0,1)],offset=-8,res=(24,40))
         jewel('meridian',b,(0,2067,-247),(0,1,.5),F,17,44)
 def shoulder(s):
     b='chest'
@@ -66,7 +68,7 @@ def shoulder(s):
     dome=sweep('pauldron',b,'brass',[(337,1540,-12,2,2),(405,1592,0,161,91),
         (420,1680,2,214,142),(382,1798,14,201,151),(356,1880,33,145,116),
         (332,1925,76,4,4)],front=X,axis=Y,bow=.19,lip=17,res=(60,34))
-    field(dome,.18,.96,1.24,'standard')
+    field(dome,.11,.988,1.54,'standard')
     if not grey:
         sweep('eave',b,'brass',[(350,1544,17,3,2),(473,1577,12,190,41),
               (537,1613,4,205,44),(586,1657,6,116,32),(615,1727,50,2,1)],
@@ -74,7 +76,7 @@ def shoulder(s):
 
 def field(o,start,end,span,name):
     # The panel and its seating follow the same turns, even over a double curvature.
-    for mat,scale,h in [('frame',1,11),('onyx',.925,14),('side',.866,18)]:
+    for mat,scale,h in [('frame',1,11),('onyx',.963,14),('side',.92,19)]:
         if grey and mat!='side': continue
         n,m=48,32
         count=24 if grey else n*4
@@ -140,15 +142,15 @@ def leg(s):
     thigh=sweep('cuisse',b,'brass',[(210,748,knee[2]+31,3,3),(235,844,-128-s*75,133,108),
         (209,994,-81-s*35,166,133),(184,1098,-40,142,113),(242,1199,0,79,68),(293,1272,35,1,1)],
         axis=Y,front=(.8,0,-1),lip=14,res=(48,34))
-    field(thigh,.12,.85,.85,'pennant')
+    field(thigh,.10,.88,1.13,'pennant')
     if not grey: footwear(c,e,foot,knee,hock,ankle,s)
     line('calf',c,'suit',[(*hock,82),(*(knee*.54+hock*.46),109),(*knee,91)],90)
     sweep('poleyn',c,'brass',[(x+238,y,knee[2]+z,w,h) for x,y,z,w,h in [
         (17,527,0,2,1),(9,617,-69,103,64),(0,698,-89,139,86),(0,782,-81,96,59),
         (0,862,-68,1,1)]],axis=Y,lip=12,res=(44,28))
-    line('pastern',e,'suit',[(*ankle,69),(*hock,65)],79)
+    line('pastern',e,'suit',[(*ankle,55),(*hock,49)],79)
     sweep('greave',e,'brass',[(*ankle,109,99),(*(ankle*.79+hock*.21),124,109),
-        (*(ankle*.36+hock*.64),81,88),(*hock,98,90),(*(hock+[0,101,76]),1,1)],axis=Y,lip=12,res=(44,24))
+        (*(ankle*.36+hock*.64),86,99),(*hock,98,90),(*(hock+[0,101,76]),1,1)],axis=Y,lip=12,res=(44,24))
     lens('instep',foot,'flute',ankle+[0,-23,-33],(134,92,145))
     for i in (-1,1):
         toe=bone(('inner' if i<0 else 'outer')+suffix,foot,ankle+[57*i,-56,-91])
@@ -173,7 +175,7 @@ def make():
     for o in objects:
         o.data.transform(art.ACROSS)
     bpy.context.scene['skeleton']=json.dumps(rig)
-    print('Master',len(objects),'pieces',len(rig),'bones',sum(len(o.data.polygons)*2 for o in objects),'triangles')
+    print('Master',len(objects),'pieces',len(rig),'bones',sum(len(o.data.loop_triangles) for o in objects),'triangles')
     bpy.context.preferences.filepaths.save_version=0
     bpy.ops.wm.save_as_mainfile(filepath=str(out/'grey.blend' if grey else master),compress=True)
 
