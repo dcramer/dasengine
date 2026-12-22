@@ -51,3 +51,35 @@ Attachment locations are named joints in the pack. The script gives `driver`, `g
 Inspected both engine sheets plus the deck, raised gun, drive wheel and front jack. **296,519 triangles per form**, 12 skins per form, 28 joints, three rounds including both poses, about 20 min. Driving envelope 8.00 × 3.60 × 3.00 m (length × width × height). Deployed 8.00 × 4.21 × 3.82 m. Check found 0 loose of 2,216 and 0% flat and empty per form. Both meshes retain the eight named joints. The last inspection sources were about 426k triangles apiece.
 
 Still below the bar. Ten atlas estimates trigger softness warnings. Actual averages of 95–265 px/m miss 600 even though all twelve use the worn close-up overlay. Half a metre exposes facets on the wheel and blocky mud on the brace. Roof chips are too uniformly scattered. Some lettering and welds go soft, and a few equipment cases and the folded chair are too plain. The shot ground hides part of the planted pads and bottom tread. Tracks, springs and hoses have static detail only. Neither rolling nor clearance through the whole deployment arc is verified. Coarsest LOD error is high (373–388 mm).
+
+## Final pack and inspection
+
+Run from the repository root. The wrapper passes the four-thread limit through the art tool. The explicit import ceiling matters because the importer otherwise stops at 60k. Each script has its own contest limit.
+
+```sh
+A=experiments/claimfall-models/a
+T=target/contest/a
+mkdir -p "$T"
+printf '%s\n' '#!/bin/sh' 'exec "$HOME/.local/bin/blender" -t 4 "$@"' > "$T/blender"
+chmod +x "$T/blender"
+export DAS_BLENDER="$PWD/$T/blender" OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=1
+for model in roughneck nipper anvil; do
+    taskset -c 8-11 cargo das art check "$A/$model.py"
+done
+taskset -c 8-11 cargo das art "$T/models.pack" most=300000 pixels=2000 "$A/roughneck.py" "$A/nipper.py" "$A/anvil.py"
+for model in roughneck nipper anvil anvil-planted; do
+    taskset -c 8-11 cargo das shot "pack=$T/models.pack" "shape=$model" "name=contest-a-$model"
+    mv "target/reports/contest-a-$model.png" "$T/$model.png"
+done
+```
+
+The final file is `target/contest/a/models.pack` (58.2 MB). The same folder contains the engine sheets `roughneck.png`, `nipper.png`, `anvil.png`, `anvil-planted.png`. Under the same names with suffixes there are additional views.
+
+| Shape | Additional PNG suffixes |
+| --- | --- |
+| roughneck | -front, -face, -bend |
+| nipper | -side, -jaw |
+| anvil | -deck, -wheel |
+| anvil-planted | anvil-front.png, anvil-leg.png |
+
+The sheets and detail shots were taken with cargo das shot during each model's hand-in. Later builds reused those meshes. In the combined pack I also checked all four at 60 m, at 1,080 pixels high with level 2 on the small bodies and level 1 on the vehicles. `60m.png` is the strip of native-scale crops in that order. Tank stance reads clearly. The worker and crouching animal are distinguishable, though the split jaw is too small to resolve reliably. No game, browser or animation performance tests were run.
