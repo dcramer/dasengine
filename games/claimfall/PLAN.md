@@ -87,3 +87,4 @@ The rule says that a part needs a second game before it counts as done. This one
 | 3 | Where do models and Fab files live? | **A private store**, with only their list in git |
 | 4 | Is the first slice the Outfit against the Glut on foot? | **Yes** |
 | 5 | May the contest with Astra begin? | **Decided 2026-12-21: yes, and with extraordinarily high fidelity.** See [the bar](ART.md#the-bar). **Way A won,** see [the result](CONTEST.md#the-result) |
+| 6 | How do several GB of models reach a player? | **Open, on purpose.** Two ways named by the owner on 2026-12-21: a mode of the engine outside of the browser, with everything installed, or models that stream in when they are needed (B4 in [gaps](../../docs/gaps.md)). [The plan](../../docs/plan.md) says that a desktop version stays possible. **First we prove that we can make the models we want** |
