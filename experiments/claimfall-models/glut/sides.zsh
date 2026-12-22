@@ -8,7 +8,7 @@ export LP_NUM_THREADS=8
 root=${DAS_ENGINE_ROOT:-.}/target/release/build
 paths=()
 for dir in $root/*/*/out(N/); do paths+=(-L "dependency=$dir"); done
-for crate in das_math das_render wgpu flate2; do
+for crate in das_math das_motion das_render wgpu flate2; do
     files=($root/$crate/*/out/lib${crate}-*.rlib(Nom))
     (( $#files )) || { echo "Missing $crate. Run cargo das shot with mbx first." >&2; exit 1; }
     paths+=(--extern "$crate=$files[1]")
@@ -16,5 +16,8 @@ done
 rustc --edition 2024 "${paths[@]}" "$0:h/sides.rs" -o target/glut/sides
 dest=target/glut/${GLUT_MODEL:-nipper}/${1:-review}
 mkdir -p "$dest"
-target/glut/sides "$dest"
-convert "$dest/sides.png" -gravity center -crop 384x108+0+0 +repage "$dest/sides.png"
+sg render -c "taskset -c 16-23 target/glut/sides '$dest'"
+if [[ -n ${CONTACT_ONLY:-} ]]; then exit 0; fi
+crop=384x108
+if [[ ${GLUT_MODEL:-} == old-hunger ]]; then crop=1620x422; fi
+convert "$dest/sides.png" -gravity center -crop "${crop}+0+0" +repage "$dest/sides.png"

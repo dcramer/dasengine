@@ -8,12 +8,15 @@ export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8 CARGO_BUILD_JOB
 A=experiments/claimfall-models/glut
 T=target/glut
 model=nipper
-if [[ ${1:-} == needler ]]; then
-    model=needler
+if [[ ${1:-} == (needler|old-hunger) ]]; then
+    model=$1
     shift
 fi
 M=$HOME/.local/share/claimfall-models/$model/$model.blend
 mkdir -p $T/$model
+if [[ $model == old-hunger && ${HUNGER_SCALE:-1} != 1 ]]; then
+    M=$T/$model/study.blend
+fi
 if [[ ${1:-} == sculpt ]]; then
     recreate=true
     shift
@@ -26,7 +29,7 @@ if [[ $count != <-> ]] || (( count < 40 || count > 1000000 )); then
     exit 1
 fi
 if $recreate; then
-    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/$model.py"
+    blender -t 8 -b --factory-startup --python-exit-code 3 -P "$A/${model//-/_}.py"
 elif [[ ! -s "$M" ]]; then
     echo "No master at $M. Run zsh $A/build.zsh ${model:#nipper} sculpt $count first." >&2
     exit 1

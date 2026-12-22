@@ -1,5 +1,6 @@
 //! Show four tints through the game's instance shader at the natural level of detail.
 use das_math::{Quat, Vec3};
+use das_motion::{Pose, Rig};
 use das_render::{Copied, Copies, Eye, Gpu, Item, Look, Pack, Renderer, Scene, wait};
 use std::{fs, io::Read as _, sync::Arc};
 
@@ -7,6 +8,7 @@ fn main() -> Result<(), String> {
     let folder = std::env::args().nth(1).ok_or("Pass the picture directory after sides")?;
     let name = std::env::var("GLUT_MODEL").unwrap_or_else(|_| "nipper".into());
     let needler = name == "needler";
+    let hunger = name == "old-hunger";
     let mut renderer =
         Renderer::new(wait(Gpu::without_screen())?, wgpu::TextureFormat::Rgba8UnormSrgb, 384, 1440);
     renderer.wear(Some(Look::named("faded")?));
@@ -30,16 +32,78 @@ fn main() -> Result<(), String> {
         Vec3::new(0.03, 0.94, 0.82),
         Vec3::new(1.0, 0.87, 0.02),
     ];
-    let neighbour = if needler { Some(load("nipper", &mut renderer)?) } else { None };
+    if hunger {
+        let moving = pack.moving(&name).ok_or("Rebuild Old Hunger with its three movements.")?;
+        let rig = Rig::of(&moving.bones);
+        for action in ["stand", "walk", "sweep"] {
+            let take = &moving.takes[moving.take(action).ok_or(format!("Missing {action} on {name}"))?];
+            println!("{action} {} samples, {} s, {} m/s", take.moments, take.seconds(), take.pace);
+            for (leg, offset) in [("fore.r", 0.), ("hind.l", 0.25), ("fore.l", 0.5), ("hind.r", 0.75)] {
+                let bone = moving.bone(&format!("foot.{leg}")).ok_or(format!("Missing foot.{leg}"))?;
+                let ankle = moving.bones[bone].at;
+                let mut first = None;
+                let mut worst = 0_f32;
+                let mut high = 0_f32;
+                let mut low = 10_f32;
+                let mut count = 0;
+                // Check heel and toe four times per sample, in world space.
+                for j in 0..=(take.moments - 1) * 4 {
+                    let t = j as f32 / 120.;
+                    let pose = Pose::of_take(&rig, take, t);
+                    let points = [-0.91, 0.35].map(|z| {
+                        let spot = Vec3::new(ankle.x, 0., ankle.z + z);
+                        pose.point(&rig, bone, spot) - Vec3::Z * (t * take.pace)
+                    });
+                    high = high.max(points[0].y);
+                    low = low.min(points[0].y).min(points[1].y);
+                    let phase = (t / take.seconds() + offset).fract();
+                    if action == "walk" && phase > 2. / 3. + 1e-6 {
+                        first = None;
+                    } else {
+                        count += 1;
+                        let rest = first.get_or_insert(points);
+                        for i in 0..2 {
+                            worst = worst.max(points[i].distance(rest[i])).max(points[i].y.abs());
+                        }
+                    }
+                }
+                println!(
+                    "  {leg} {count} planted, drift {:.3} mm, low {:.3} mm, lift {:.1} mm",
+                    worst * 1000.,
+                    low * 1000.,
+                    high * 1000.
+                );
+            }
+        }
+        if std::env::var_os("CONTACT_ONLY").is_some() {
+            return Ok(());
+        }
+    }
+    let neighbour = if needler || hunger { Some(load("nipper", &mut renderer)?) } else { None };
+    let snake = if hunger { Some(load("needler", &mut renderer)?) } else { None };
     let mut kinds = vec![kind];
     if let Some(other) = &neighbour {
         kinds.push(other.kind("nipper").ok_or("The nipper pack needs rebuilding.")?);
     }
+    if let Some(other) = &snake {
+        kinds.push(other.kind("needler").ok_or("Rebuild needler.pack.")?);
+    }
     let kinds = Arc::new(kinds);
-    for i in 0..if needler { 3 } else { 2 } {
+    for i in 0..if needler || hunger { 3 } else { 2 } {
         let far = i == 0;
         let family = i == 2;
-        let (name, to, offset, yaw) = if far {
+        let (name, to, offset, yaw) = if hunger && far {
+            renderer.resize(1680, 1440);
+            ("sides", Vec3::new(0., 3.4, 0.), Vec3::new(0., 0.8, 0.6) * 60., 2.28)
+        } else if hunger {
+            renderer.resize(if family { 1840 } else { 1512 }, 1184);
+            (
+                if family { "family" } else { "teal" },
+                Vec3::new(0., 3.27, 0.7),
+                Vec3::new(0., 2.14, 15.8),
+                2.62,
+            )
+        } else if far {
             (
                 "sides",
                 Vec3::new(0.0, if needler { 1.0 } else { 0.5 }, 0.0),
@@ -75,9 +139,21 @@ fn main() -> Result<(), String> {
                 .into_iter()
                 .enumerate()
                 .map(|(i, tint)| {
-                    Copied::new(0, Vec3::X * ((i as f32 - 1.5) * 2.75), Quat::around(Vec3::Y, yaw), 1.0, tint)
+                    Copied::new(
+                        0,
+                        Vec3::X * ((i as f32 - 1.5) * if hunger { 13.7 } else { 2.75 }),
+                        Quat::around(Vec3::Y, yaw),
+                        1.0,
+                        tint,
+                    )
                 })
                 .collect()
+        } else if family && hunger {
+            vec![
+                Copied::new(0, Vec3::X * 2.4, Quat::around(Vec3::Y, 3.56), 1., tints[2]),
+                Copied::new(1, Vec3::new(-4.1, 0., 3.4), Quat::around(Vec3::Y, 3.49), 1., tints[2]),
+                Copied::new(2, Vec3::new(-6.1, 0., 3.4), Quat::around(Vec3::Y, 3.51), 1., tints[2]),
+            ]
         } else if family {
             vec![
                 Copied::new(1, -Vec3::X * 1.056, Quat::around(Vec3::Y, 2.56), 1., tints[2]),
@@ -90,7 +166,7 @@ fn main() -> Result<(), String> {
             id: 2,
             at: -eye,
             turn: Quat::NONE,
-            reach: 7.0,
+            reach: if hunger { 33. } else { 7.0 },
             kinds: kinds.clone(),
             list: Arc::new(list),
         });

@@ -4,6 +4,7 @@ from math import sin, cos, radians
 from pathlib import Path
 from subprocess import run
 import os
+import shlex
 import sys
 
 engine = Path(os.getenv("DAS_ENGINE_ROOT", "."))
@@ -28,7 +29,7 @@ recoil = (
 )
 
 
-def shot(label, angle, el, distance, aim, size="960x720", sun=34):
+def shot(label, angle, el, distance, aim, size="960x720", sun=34, extra=()):
     if sys.argv[2:] and label not in sys.argv[2:]:
         return
     if os.getenv("SMALL"):
@@ -37,12 +38,10 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
     yaw = az - 180 + angle
     c, s = cos(radians(yaw)), sin(radians(yaw))
     x, y, z = aim
-    target = x * c + z * s, y + (0.088 if needler else 0.0448), z * c - x * s
+    target = x * c + z * s, y, z * c - x * s
     a, e = radians(az), radians(el)
     camera = tuple(t + distance * v for t, v in zip(target, (sin(a) * cos(e), sin(e), cos(a) * cos(e))))
-    pose = (
-        stride if label == "run" else recoil if label in ("fire", "open") else ""
-    ) + f"base:0,{yaw},0;base:180,0,0;stage:180,0,0"
+    pose = (stride if label == "run" else recoil if label in ("fire", "open") else "") + f"base:0,{yaw},0"
 
     def vec(p):
         return ",".join(f"{v:.7f}" for v in p)
@@ -57,6 +56,7 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
         f"pack={root}/{model}.pack",
         f"shape={model}",
         "level=0",
+        "floor=0",
         "at=" + vec(camera),
         "to=" + vec(target),
         "size=" + size,
@@ -64,10 +64,11 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
         "look=faded",
         "bend=" + pose,
         "name=glut-" + label,
+        *extra,
         *([os.environ["GLUT_TINT"]] if os.environ.get("GLUT_TINT") else []),
     ]
     print(label, flush=True)
-    run(args, cwd=engine, check=True)
+    run(["sg", "render", "-c", shlex.join(args)], cwd=engine, check=True)
     src = engine / Path(f"target/reports/glut-{label}.png")
     dest = folder / (label + ".png")
     if label == "40m":
@@ -76,7 +77,25 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
         src.replace(dest)
 
 
-if needler:
+if model == "old-hunger":
+    teal = ["tint=0.03,0.94,0.82"]
+    shot("front", 32, 12, 14.7, (0, 3.25, -1.43), "1320x1000")
+    shot("low", -19, -9, 12.41, (0, 3.32, -1.75), "1392x960", 23, teal)
+    shot("side", 90, 5, 14.86, (0, 3.42, -1.52), "1424x900")
+    shot("back", 141, 21, 15.3, (0, 3.34, -1.31), "1184x865")
+    shot("over", 33, 53, 15.55, (0, 3.43, -1.38), "1256x1024", 44, teal)
+    shot("30m", 42, 24, 30, (0, 3.4, -1.46), "880x820", 35, teal)
+    shot("head", 34, 1, 0.5, (0.87, 3.44, -4.56), "840x708", 21)
+    shot("bite", 12, 0, 0.5, (0.2, 2.76, -4.86), "864x672", 19)
+    shot("weapon", 79, 12, 0.5, (3.81, 1.25, -5.01), "880x688", 24)
+    shot("foot", 32, 9, 0.5, (2.04, 0.39, -2.84), "872x680", 29)
+    shot("leg", 82, 3, 0.5, (2.62, 1.26, -1.46), "864x688", 22)
+    shot("spine", 118, 41, 0.5, (2.05, 5.57, 0.46), "816x624")
+    shot("player", 48, -25, 4.18, (2.07, 3.07, -2.19), "920x1008", 23)
+    for take in ["stand", "walk", "sweep"]:
+        shot(take, 0, 0, 1, (0, 0, 0), "1616x960", 34, ["take=" + take, *teal])
+    shot("strike", 19, 14, 15, (0, 3.34, -1.68), "1368x984", 32, ["take=sweep", "time=1.08", *teal])
+elif needler:
     shot("front", 26, 12, 3.06, (0, 1.064, -0.042), "994x968")
     shot("side", 90, 4, 3.11, (0, 1.073, -0.018), "1056x948")
     shot("back", 143, 16, 3.21, (0, 1.02, 0.042), "992x948")

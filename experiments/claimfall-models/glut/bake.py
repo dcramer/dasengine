@@ -11,6 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from carve import art, bpy, dot, mesh, noise, np, ramp, read, unit
 from layout import layout, density
 import needler_rig
+import hunger_rig
+import hunger_uv
+import os
 from _patina import triangles, blend, sky_tree, openness
 
 sys.stdout.reconfigure(line_buffering=True)
@@ -25,7 +28,7 @@ lib.sample.argtypes = [ptr, ct.c_int, ptr, ptr, ptr]
 reduce_mesh = lib.meshopt_simplify
 reduce_mesh.argtypes = [ptr, ptr, ct.c_size_t, ptr, ct.c_size_t, ct.c_size_t, ct.c_size_t, ct.c_float, ct.c_uint, ptr]
 reduce_mesh.restype = ct.c_size_t
-width = 1024
+width = int(os.getenv("GLUT_WIDTH", 1024))
 creature = bpy.context.scene.get("creature", "nipper")
 
 
@@ -150,7 +153,11 @@ def simplify(high, budget):
             key = "catches"
         if high.name.startswith("wing of palate"):
             key = "wing"
-    keys = atlas(key, positions[faces].mean(1))
+    centres = positions[faces].mean(1)
+    if creature == "old-hunger":
+        keys = hunger_uv.atlas(high, key, centres, kept)
+    else:
+        keys = atlas(key, centres)
     if creature == "needler" and key == "blade.r":
         # The inside claws are small enough to share with the long tip.
         keys = np.where(positions[faces, 1].mean(1) < 0.86, "catches", keys)
@@ -169,7 +176,9 @@ def simplify(high, budget):
         low.data.normals_split_custom_set_from_vertices(normals[ids].tolist())
         bone = high["bone"]
         deform = {"flex": weights, "whip": tail, "floor": floor, "axial": needler_rig.weights}
-        if bone in deform:
+        if creature == "old-hunger" and bone.startswith(("barrel", "limb.", "skull")):
+            art.hang(low, lambda x, y, z: hunger_rig.deform(bone, x, y, z))
+        elif bone in deform:
             art.hang(low, deform[bone])
         else:
             low.vertex_groups.new(name=bone).add(range(len(ids)), 1.0, "REPLACE")
@@ -223,7 +232,7 @@ def transfer(low, high, ao, pixels):
         pixels[pixel, 4:6] = hit[:, 6:8]
         pixels[pixel, 6:9] = slope * 0.5 + 0.5
         pixels[pixel, 9:12] = hit[:, 8:9] * [1, 0.155, 0.009]
-    if high["skin"] != "body":
+    if high["skin"] != "body" and creature != "old-hunger":
         lib.discard(tree)
         del sources[high]
 
@@ -279,7 +288,9 @@ def export(budget):
                 weight *= 0.79 if key != "pads" else 0.42
             if key.startswith(("hood", "rim", "blade", "socket", "webhood")):
                 weight *= 1.38
-        costs.append(size**0.84 * weight)
+        if creature == "old-hunger":
+            weight *= hunger_uv.cost(part["skin"])
+        costs.append(size ** (0.72 if creature == "old-hunger" else 0.84) * weight)
     # Even a very low importer ceiling still needs closed bake receivers.
     budget = max(budget, 80 * len(source))
     fixed = 80
@@ -290,7 +301,7 @@ def export(budget):
 
     art.OUT = str(output)
     check.loose(creature, low, [], budget, 0)
-    if creature == "needler":
+    if creature in ("old-hunger", "needler"):
         body = np.vstack([buffers(o)[0] for o in low])
         print("Bounds", body.min(0), body.max(0), "m")
     else:
@@ -304,18 +315,27 @@ def export(budget):
             body[:, 1].min(),
             body[:, 1].max(),
         )
+    uses = {o: 0 for o in source}
+    for o in low:
+        uses[bpy.data.objects[o["high"]]] += 1
     tree = sky_tree(low)
-    occlusion = {o: openness(o.data, tree, 0.076) for o in low}
+    occlusion = {o: openness(o.data, tree, 0.28 if creature == "old-hunger" else 0.076) for o in low}
     log("Occlusion")
     for key in sorted({o["skin"] for o in low}):
         subset = [o for o in low if o["skin"] == key]
         layout(subset, occlusion)
-        log(key, "layout", density(subset, occlusion), "on exposed faces")
+        log(key, "layout", round(density(subset, occlusion) * width / 1024), "on exposed faces")
         pixels = np.zeros((width * width, 12), np.float32)
         for o in subset:
-            transfer(o, bpy.data.objects[o["high"]], occlusion[o], pixels)
+            high = bpy.data.objects[o["high"]]
+            transfer(o, high, occlusion[o], pixels)
+            uses[high] -= 1
+            if not uses[high] and high in sources:
+                lib.discard(sources.pop(high)[-1])
         log(key, "projected")
         mat = maps(key, pixels)
+        if creature == "old-hunger" and key not in ("eyes", "salvage") and not key.startswith("web"):
+            mat["close"] = "flesh" if key.startswith(("hide", "muzzle", "belly", "face")) else "shell"
         if not key.startswith("web"):
             art.keeps(mat)
         for o in subset:
@@ -332,6 +352,8 @@ def export(budget):
         raise RuntimeError("The reduced geometry is invalid. Inspect the Blender validation report before exporting.")
     model.data.transform(art.ACROSS)
     armature = art._rig(creature, model)
+    if creature == "old-hunger":
+        hunger_rig.animate(armature)
     art._select([model, armature], model)
     log("Writing", art._count([model]), "triangles,", len(art.BONES), "bones")
     bpy.ops.export_scene.gltf(
@@ -343,6 +365,9 @@ def export(budget):
         export_image_format="AUTO",
         export_tangents=False,
         export_extras=True,
+        **(
+            {"export_animation_mode": "NLA_TRACKS", "export_force_sampling": True} if creature == "old-hunger" else {}
+        ),
     )
     log("Ready for import")
 
