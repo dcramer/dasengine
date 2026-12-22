@@ -1,6 +1,6 @@
 # The Glut · nipper
 
-For the current packs see [movement and stretch tests](MOVEMENT.md) and [the Nest](NEST.md).
+See [the next four Glut and current distance checks](FIRST-BASE.md) for the latest packs and the post-import weight correction. Earlier results are in [movement and stretch tests](MOVEMENT.md) and [the Nest](NEST.md).
 
 See also [the needler](NEEDLER.md) for the coiled fighter and the shared build options, and [Old Hunger](OLD-HUNGER.md) for the giant walker including its charge. [Skimmer](SKIMMER.md) covers the flyer, wing checks and four-creature lineup.
 

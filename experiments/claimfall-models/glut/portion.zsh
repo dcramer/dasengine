@@ -36,6 +36,7 @@ if [[ $stage == film ]]; then
     done
 elif [[ $stage == levels ]]; then
     montage $dest/lod*.png -tile 2 -geometry 384x288+1+1 $dest/steps.jpg
+    montage $dest/pose*.png -tile 2 -geometry 384x256+1+1 $dest/moving.jpg
 elif [[ $stage != group ]]; then
     convert $dest/front.png -colorspace Gray $dest/grey.png
     if [[ $stage != outline ]]; then

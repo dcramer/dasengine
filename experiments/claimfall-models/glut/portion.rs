@@ -39,7 +39,8 @@ fn main() -> Result<(), String> {
                 "needler" => (1., 4.),
                 "old-hunger" => (3.5, 16.),
                 "nest" => (5., 39.),
-                _ => (0., 5.),
+                "skimmer" => (1.7, 5.),
+                _ => return Err("Supply a Glut model name".into()),
             };
             (V(0., y, 0.), d)
         }
@@ -49,13 +50,13 @@ fn main() -> Result<(), String> {
     let mut at = Vec3::ZERO;
     if mode == "outline" || mode == "group" {
         let row = if mode == "group" {
-            at = V(0.16, 1.51, 5.2);
+            at = V(0.16, 1.24, 5.68);
             vec![
-                ("roughneck", -3.41, 0., -0.8, -0.36),
-                ("nipper", -1.28, 0., -1., 0.6),
-                ("nibbler", 0.63, 0., -1.66, -0.53),
-                ("popper", 2.17, 0., -0.97, -0.48),
-                ("matron", 4.38, 0., 1.43, 0.36),
+                ("roughneck", -4.52, 0., -0.65, -0.36),
+                ("nipper", -2.37, 0., -1., 0.6),
+                ("nibbler", -0.15, 0., -1.58, -0.49),
+                ("popper", 2.04, 0., -1.14, -0.48),
+                ("matron", 5.63, 0., 1.21, 0.53),
             ]
         } else {
             let x = if name == "drifter" { 4.5 } else { d * 0.49 + 0.71 };
@@ -113,6 +114,7 @@ fn main() -> Result<(), String> {
             id: 2,
             mesh: kind.levels[level].0,
             at: at - eye,
+            turn: Quat::around(Vec3::Y, if mode == "group" { -0.51 } else { 0. }),
             tint: colors[colour],
             bones: 0..scene.bones.len() as u32,
             ..Body::default()
@@ -227,7 +229,7 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
     if mode == "group" {
-        return shot("first-base", V(-2.8, 3.66, -14.), V(0.4, 4.14, 0.6), 0.77, 0, 2, "", 0., true);
+        return shot("first-base", V(-0.88, 4.94, -14.35), V(0.54, 4.19, 0.6), 0.77, 0, 2, "", 0., true);
     }
     let dir = V(0.59, 0.34, -0.73).direction_or(Vec3::Y);
     if mode == "levels" {
@@ -236,6 +238,19 @@ fn main() -> Result<(), String> {
             for j in [0, 1] {
                 let far = distance * (0.999 + 0.002 * j as f32);
                 shot(&format!("lod{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, "", 0., false)?;
+                let (take, time) = match name {
+                    "nipper" => ("run", 0.17),
+                    "needler" => ("slither", 0.4),
+                    "skimmer" => ("throw", 0.63),
+                    "old-hunger" => ("charge", 0.72),
+                    "nest" => ("gate", 3.07),
+                    "popper" => ("roll", 0.13),
+                    "matron" => ("run", 0.34),
+                    "drifter" => ("flight", 0.5),
+                    "nibbler" => ("float", 0.27),
+                    _ => unreachable!(),
+                };
+                shot(&format!("pose{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, take, time, false)?;
             }
         }
         return Ok(());

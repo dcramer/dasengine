@@ -13,10 +13,12 @@ for crate in das_asset das_math das_motion das_render wgpu flate2; do
     (( $#files )) || { echo "Missing $crate. Run cargo das shot with mbx first." >&2; exit 1; }
     paths+=(--extern "$crate=$files[1]")
 done
-if [[ ${1:-} == skins ]]; then
+if [[ ${1:-} == distant || ${1:-} == skins ]]; then
+    mkdir -p target/glut/portion
+    tool=$1
     shift
-    rustc -O --edition 2024 "${paths[@]}" "$0:h/skins.rs" -o target/glut/portion/skins
-    exec target/glut/portion/skins "$@"
+    rustc -O --edition 2024 "${paths[@]}" "$0:h/$tool.rs" -o target/glut/portion/$tool
+    exec target/glut/portion/$tool "$@"
 fi
 if [[ ${1:-} == portion ]]; then
     rustc --edition 2024 "${paths[@]}" "$0:h/portion.rs" -o target/glut/portion/view
