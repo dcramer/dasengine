@@ -47,12 +47,12 @@ fn main() -> Result<(), String> {
                 2.28,
             )
         } else if needler {
-            renderer.resize(if family { 1560 } else { 1056 }, 1056);
+            renderer.resize(if family { 1696 } else { 1136 }, 1056);
             (
                 if family { "family" } else { "teal" },
                 Vec3::new(0., 1.071, 0.),
-                Vec3::new(0., 0.823, 2.956),
-                2.56,
+                Vec3::new(0., if family { 0.75 } else { 0.61 }, 3.19),
+                if family { 3.22 } else { 3.56 },
             )
         } else {
             renderer.resize(1232, 960);
@@ -80,8 +80,8 @@ fn main() -> Result<(), String> {
                 .collect()
         } else if family {
             vec![
-                Copied::new(1, -Vec3::X * 0.948, Quat::around(Vec3::Y, yaw), 1., tints[2]),
-                Copied::new(0, Vec3::X * 0.887, Quat::around(Vec3::Y, yaw), 1., tints[2]),
+                Copied::new(1, -Vec3::X * 1.056, Quat::around(Vec3::Y, 2.56), 1., tints[2]),
+                Copied::new(0, Vec3::X * 1.118, Quat::around(Vec3::Y, yaw), 1., tints[2]),
             ]
         } else {
             vec![Copied::new(0, Vec3::ZERO, Quat::around(Vec3::Y, yaw), 1.0, tints[2])]
