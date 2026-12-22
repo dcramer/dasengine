@@ -1,5 +1,5 @@
-"""Measure contact between the mounted rifle and the rigid armour in the hold."""
-from _miner import CARRY,reach,SIDES
+"""Measure contact between the mounted rifle and the rigid armour in the first idle frame."""
+from _drill import movement
 from _forge import *
 from _paint import read
 
@@ -21,9 +21,10 @@ def tree(parts):
 
 def check(rifle,suit):
     gun=tree([(rifle.data,Matrix.Identity(4))])
-    unmount=CARRY.inverted()
-    def worn(name,transform):
-        return tree([(o.data,unmount @ transform) for o in suit if o["bone"]==name])
+    idle=movement("idle",0)
+    unmount=idle["base"].inverted()
+    def worn(name):
+        return tree([(o.data,unmount @ idle[name]) for o in suit if o["bone"]==name])
 
     def inspect(label,a,b):
         pairs=a[0].overlap(b[0])
@@ -33,12 +34,11 @@ def check(rifle,suit):
             print("rifle-local range (mm)",np.rint(p.min(0)*1000),np.rint(p.max(0)*1000))
         else:
             print()
-    body=worn("chest",Matrix.Identity(4))
+    body=worn("chest")
     inspect("receiver / chest",gun,body)
-    for s,side in [(-1,".l"),(1,".r")]:
-        _,_,_,pose,*_=reach(s)
-        fore=worn("fore"+side,pose)
-        hand=worn("hand"+side,pose)
+    for side in (".l",".r"):
+        fore=worn("fore"+side)
+        hand=worn("hand"+side)
         inspect("receiver / fore"+side,gun,fore)
         inspect("fore / chest"+side,fore,body)
         inspect("glove / grip"+side,gun,hand)

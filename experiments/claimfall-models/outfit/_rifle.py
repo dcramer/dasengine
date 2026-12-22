@@ -17,7 +17,7 @@ def sideplate(points,x,thick,mat,r=.004):
     return part
 
 
-def rifle():
+def rifle(powered=False):
     recoil()
     with group("breech"):
         sideplate([(-.59,.078),(-.57,.057),(-.351,.057),(-.277,.021),(-.104,.021),
@@ -105,13 +105,29 @@ def rifle():
             # Thumb trigger above the first knuckle.
             pin((-.031,-.009,z-.036),(.031,-.009,z-.036),.012,ochre)
         with move(Matrix.Translation((0,-.055,-.159)) @ Matrix.Rotation(-.107,4,"X")):
-            loft([(-.11,.053,.052),(-.053,.057,.057),(.063,.058,.056),(.107,.052,.05)],
-                 mid,4.2)
-            loft([(-.12,.053,.052),(-.11,.063,.06),(-.084,.062,.059)],dark,4.9)
-            for s in SIDES:
-                for z in (-.027,0,.027):
-                    pin((s*.055,-.078,z),(s*.055,.055,z),.006,dark,16)
-                bolt((s*.056,-.098,0),(s,0,0))
+            if powered:
+                # Captive hydraulic cassette. Nested stages keep it on the
+                # receiver even at full extension with both grips occupied.
+                pin((.067,.066,0),(.088,.066,0),.022,dark)
+                for i,name in enumerate(("base","slide1","slide2","magazine")):
+                    with bone(name):
+                        pin((.085,.078-i*.015,0),(.085,-.074-i*.015,0),.018-i*.003,steel if i else dark)
+                        pin((.085,-.066-i*.015,0),(.085,-.082-i*.015,0),.021-i*.003,ochre)
+                with bone("magazine"):
+                    pin((.045,-.101,0),(.085,-.101,0),.013,mid)
+                    loft([(-.112,.064,.061),(-.09,.063,.061)],ochre,4.1)
+            with bone("magazine" if powered else art.NOW["bone"]):
+                cassette()
+
+
+def cassette():
+    loft([(-.11,.053,.052),(-.053,.057,.057),(.063,.058,.056),(.107,.052,.05)],
+         mid,4.2)
+    loft([(-.12,.053,.052),(-.11,.063,.06),(-.084,.062,.059)],dark,4.9)
+    for s in SIDES:
+        for z in (-.027,0,.027):
+            pin((s*.055,-.078,z),(s*.055,.055,z),.006,dark,16)
+        bolt((s*.056,-.098,0),(s,0,0))
 
 
 def recoil():

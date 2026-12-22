@@ -119,6 +119,57 @@ fn vec(s: &str) -> Vec3 {
 }
 fn main() -> Result<(), String> {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args[0] == "poses" {
+        let parts = Arriving::default().more(&read(&args[1])?)?;
+        for part in &parts {
+            let Part::Bones { shape, bones } = part else { continue };
+            if let Some(dir) = args.get(2) {
+                for part in &parts {
+                    let Part::Level { shape: n, level, mesh } = part else { continue };
+                    if n != shape {
+                        continue;
+                    }
+                    // Packed vertices, followed by triangle indices.
+                    use std::io::Write;
+                    let name = format!("{dir}/mesh-{shape}-{level}");
+                    let mut file =
+                        std::io::BufWriter::new(std::fs::File::create(name).map_err(|e| e.to_string())?);
+                    writeln!(
+                        file,
+                        "{} {}",
+                        mesh.points.len(),
+                        bones.iter().map(|b| b.name.as_str()).collect::<Vec<_>>().join(" ")
+                    )
+                    .map_err(|e| e.to_string())?;
+                    file.write_all(&mesh.points).map_err(|e| e.to_string())?;
+                    for i in &mesh.order {
+                        file.write_all(&i.to_le_bytes()).map_err(|e| e.to_string())?;
+                    }
+                    file.flush().map_err(|e| e.to_string())?;
+                }
+            }
+            let rig = Rig::of(bones);
+            for part in &parts {
+                let Part::Take { shape: n, take } = part else { continue };
+                if shape != n {
+                    continue;
+                }
+                for i in 0..=4 * (take.moments - 1) {
+                    let pose = Pose::of_take(&rig, take, i as f32 / 120.);
+                    for (b, (q, s)) in bones.iter().zip(pose.bones(&rig)) {
+                        print!("{} {} {} {}", take.name, i, take.pace, b.name);
+                        for row in das_render::bone(q, s) {
+                            for v in row {
+                                print!(" {v}")
+                            }
+                        }
+                        println!();
+                    }
+                }
+            }
+        }
+        return Ok(());
+    }
     if args[0] == "edges" {
         for path in &args[1..] {
             edges(path)?
@@ -131,14 +182,37 @@ fn main() -> Result<(), String> {
         args[0].parse().unwrap(),
         args[1].parse().unwrap(),
     );
-    r.wear(Some(das_render::Look::named("faded")?));
+    let normal = das_render::Look::named("faded")?;
+    let outline =
+        das_render::Look { grain: 0., edge_amount: 0., corners: 0., glow: 0., sharpness: 0., ..normal };
+    let settle = std::env::var("SETTLE").ok().and_then(|s| s.parse().ok()).unwrap_or(40);
+    let mut masks = std::collections::BTreeMap::new();
     let mut packs = std::collections::BTreeMap::new();
     for path in &args[2..] {
         let p = Pack::default();
         p.ask_all();
-        p.more(&read(path)?)?;
+        let file = read(path)?;
+        p.more(&file)?;
+        if std::env::var_os("MASKS").is_some() {
+            let mut names = Vec::new();
+            for part in Arriving::default().more(&file)? {
+                match part {
+                    Part::Contents(c) => names = c.shapes.into_iter().map(|s| s.name).collect(),
+                    Part::Level { shape, level, mut mesh } => {
+                        for v in mesh.points.chunks_exact_mut(POINT_BYTES) {
+                            v[24..32].copy_from_slice(&[0, 0, 0, 255, 255, 255, 0, 0]);
+                        }
+                        masks.insert((names[shape].clone(), level), r.add_packed(&mesh));
+                    }
+                    _ => (),
+                }
+            }
+        }
         while p.take_one(&mut r)? {}
         for name in p.names() {
+            for (i, (_, d)) in p.kind(&name).unwrap().levels.iter().enumerate() {
+                println!("range {name} {i} {d}");
+            }
             packs.insert(name, p.clone());
         }
     }
@@ -153,14 +227,18 @@ fn main() -> Result<(), String> {
             field_of_view: f(4),
         });
         scene.sky.sun = vec(a[5]).direction_or(Vec3::Y);
-        scene.items.push(Item {
-            id: 1,
-            at: Vec3::Y * (f(3) - 0.1) - at,
-            size: Vec3::new(400., 0.2, 400.),
-            color: Vec3::new(0.36, 0.35, 0.30),
-            roughness: 0.95,
-            ..Default::default()
-        });
+        let black = a[6] == "black";
+        r.wear(Some(if black { outline } else { normal }));
+        if !black {
+            scene.items.push(Item {
+                id: 1,
+                at: Vec3::Y * (f(3) - 0.1) - at,
+                size: Vec3::new(400., 0.2, 400.),
+                color: Vec3::new(0.36, 0.35, 0.30),
+                roughness: 0.95,
+                ..Default::default()
+            });
+        }
         for (index, x) in a[7..].chunks_exact(5).enumerate() {
             let id = 10 + index as u64;
             if x[0] == "lamp" {
@@ -175,10 +253,22 @@ fn main() -> Result<(), String> {
                 });
                 continue;
             }
-            let p = &packs[x[0]];
+            if x[0] == "mark" {
+                scene.items.push(Item {
+                    id,
+                    at: vec(x[1]) - at,
+                    size: vec(x[2]),
+                    color: vec(x[3]),
+                    ..Default::default()
+                });
+                continue;
+            }
+            let (name, level) = x[0].split_once('@').unwrap_or((x[0], "0"));
+            let level = level.parse::<usize>().unwrap();
+            let p = &packs[name];
             let first = scene.bones.len() as u32;
             if x[1] != "-" {
-                let m = p.moving(x[0]).ok_or("missing rig")?;
+                let m = p.moving(name).ok_or("missing rig")?;
                 let take = &m.takes[m.take(x[1]).ok_or_else(|| format!("missing take {}", x[1]))?];
                 let rig = Rig::of(&m.bones);
                 let pose = Pose::of_take(&rig, take, x[2].parse().unwrap());
@@ -186,15 +276,19 @@ fn main() -> Result<(), String> {
             }
             scene.bodies.push(Body {
                 id,
-                mesh: p.kind(x[0]).unwrap().levels[0].0,
+                mesh: if black {
+                    masks[&(name.to_owned(), level)]
+                } else {
+                    p.kind(name).unwrap().levels[level].0
+                },
                 at: vec(x[3]) - at,
                 turn: Quat::around(Vec3::Y, x[4].parse::<f32>().unwrap().to_radians()),
-                tint: vec(a[6]),
+                tint: if black { Vec3::ZERO } else { vec(a[6]) },
                 bones: first..scene.bones.len() as u32,
                 ..Default::default()
             });
         }
-        let picture = r.draw_picture(&scene, 40)?;
+        let picture = r.draw_picture(&scene, settle)?;
         std::fs::write(a[0], picture.to_png()).map_err(|e| format!("{} {e}", a[0]))?;
     }
     Ok(())

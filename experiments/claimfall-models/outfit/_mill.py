@@ -63,7 +63,17 @@ def write(name,model,stage=False):
         art.BONES[:1] = [("stage","",(0,at[1]+.038,0)),(root,"stage",at)]
     model.name = name
     model.data.transform(art.ACROSS)
-    rig = art._rig(name,model)
+    if stage:
+        rig=art._rig(name,model)
+    else:
+        from _drill import REST,WEAPON,key
+        from _foundry import armature,bind
+        rest=WEAPON if name==GUN else REST
+        rig=armature(rest,name+" rig")
+        bind(model,rig)
+        key(rig,rest)
+        for track in rig.animation_data.nla_tracks:
+            track.name=track.name.split(".")[0]
     art._select([model,rig],model)
     # Collapsing thin closed shapes such as individual whiskers can put
     # two faces on the same three vertices. Run Blender's glTF validation
@@ -77,6 +87,8 @@ def write(name,model,stage=False):
     folder.mkdir(parents=True,exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str((folder/(name+".glb")).resolve()),
                               export_format="GLB",use_selection=True,export_apply=False,
+                              export_animation_mode="NLA_TRACKS",export_force_sampling=True,
+                              export_frame_range=True,export_optimize_animation_size=True,
                               export_yup=True,export_image_format="AUTO",export_extras=True)
     art.MADE.append((name,art._count([model])))
 
@@ -143,7 +155,8 @@ def export(suit,gun,review=True):
         bpy.data.objects.remove(o)
     gun_model = load(GUN,gun)
     mounted = copy(gun_model)
-    mounted.vertex_groups[0].name = "hips"
+    mounted.vertex_groups.clear()
+    mounted.vertex_groups.new(name="hips").add(range(len(mounted.data.vertices)),1,"REPLACE")
     mounted.data.transform(CARRY)
     model = load(SUIT,suit,gun_model)
     bones,ends = list(art.BONES),dict(art.ENDS)
@@ -155,4 +168,7 @@ def export(suit,gun,review=True):
         dressed = join([copy(model),mounted])
     write(SUIT,model)
     if review:
+        dressed.hide_viewport=dressed.hide_render=True
+        bpy.ops.wm.save_as_mainfile(filepath=str(HOME/"drill.blend"),compress=True,copy=True)
+        dressed.hide_viewport=dressed.hide_render=False
         write("carry",dressed,True)

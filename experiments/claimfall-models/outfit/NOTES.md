@@ -451,3 +451,78 @@ sg render -c "taskset -c 8-15 python3 $A/films.py yard bus hall tour"
 taskset -c 8-15 python3 "$A/hall_sheets.py" bus
 taskset -c 8-15 "$T/review/out/release/yard" edges "$T"/{roughneck,breaker,anvil,medlift,muster-hall}.pack
 ```
+
+## Roughneck on the move
+
+Use `target/outfit/roughneck.pack`. Play `roughneck` and `roughneck-rifle` at the **same origin, yaw, take and time**. The rifle already follows the wearer. Parenting it to a hand would apply that motion twice. Drive the wearer forward by the packed pace. The importer removes that travel from both shapes. The paired rig with NLA tracks is in `~/.local/share/claimfall-models/roughneck/drill.blend`, beside the two compressed modelling masters. This is an asset and playback test. Game code is unchanged.
+
+| Take | Seconds | What to look for |
+|---|---:|---|
+| idle | 4 | Two breaths over one slow transfer of weight |
+| walk | 1.2 | 1.35 m/s, 21 frames of support per boot in 36 |
+| run | 0.533 | 6.5 m/s, 3 in 16, lift the rear heel to clear the ground |
+| sprint | 0.467 | 8.775 m/s, 2 in 14, more forward lean and higher carry |
+| aim | 0.8 | Turn into the stock. Hold the end pose for standing aim |
+| fire | 0.1 | 47 mm rifle stroke first, then shoulder and hips |
+| reload | 1.2 | Roll the gun out. The magazine clears the well by travelling 285 mm down and 31 mm back on nested slides, then seats again |
+| fall | 1.5 | Buckle at the knees, land on the pack, rebound and settle |
+
+`numbers.toml` gives one speed, 6.5, and the 0.1 and 1.2 second weapon timings. I used that speed for the run per STYLE, chose the slow walk and used 135% from RULES §12 for the sprint. The reload uses the same captive magazine throughout. Both gloves follow a common carrier. The arm slides in its shoulder bearing and the shoulder cap trails the arm swing by about 62 ms. The 17 Warden names remain, with adjusted pivots and parenting, a root, a carrier and two independent shells. The gun has six bones including a ground marker so the fall does not give it a walking speed.
+
+### Five film rounds
+
+I examined successive front, side, rear and overhead frames from the engine. The first four sets are in `target/outfit/drill/r1` through `r4`, with reduced geometry and no finish bake. The fifth is in `target/outfit/roughneck/drill/`, in colour at level zero. The ground marks are 0.5 m apart.
+
+1. The muzzle left the frame, armour crossed at the shoulders, and greaves dipped 34 mm below the floor. The reload pulled a glove 1.53 mm off its grip.
+2. Widened the view, lowered the bearings, changed the socket and put both gloves on the carrier and the boots on the moving root. The shoulders cleared. The high knee still caught the hand, the bracer touched the chest and the sprint dipped 13.6 mm.
+3. Raised the carry, tucked the knee, lifted the heel and turned the torso 63 degrees into aim. The knee cleared. A bracer still brushed the armour and the shin dipped about 5 mm.
+4. Pushed the running carry forward, compressed the heel ram on roll and delayed the caps. The key poses cleared. From the side the landing needed to settle onto the pack. The standalone gun also picked up spurious travel during the fall.
+5. Adjusted the impact and added the gun's ground marker. Repeated the checks on the packed meshes between keys. The close view in `feed.gif` shows the full stroke. `cycle.gif` shows aim, five shots, reload, two more shots and lowering at real speed. `fire.gif` slows the shot to one sixth speed.
+
+**Weak points.** The run and sprint are similar in outline and ground contact in the sprint is very short. Aim is offset from the eye. Recoil is clearer in slow motion. The boots stay flat through the fall and the gun remains high over the body, so the landing still looks braced. The old combined `carry` export is only for the earlier static study. Its old forearm pose clips the revised bearings. The initial build log counted 62 and 41 triangle contacts there. I changed `_fit.py` to test the actual first idle frame and rechecked the reduction. Only the intended grip contacts remain in that test.
+
+### Measurements
+
+Shared Ryzen AI MAX+ 395 on cores 8–15, Blender 5.2.6, engine GPU playback. The suit has 1,218,240 control and 15,986,602 evaluated triangles. The rifle has 154,788 and 2,402,896. Art check found no loose parts among 4,479 suit and 445 rifle pieces, both 0% flat and empty. See `art.log` and `check.log` beside the films.
+
+- The engine supplied transforms at 120 Hz. Maximum planted displacement on the controls and finest packed mesh was 0.0004 mm, grip centre error 0.0107 mm. No floor penetration to 0.001 mm.
+- Tested both caps against chest and head at 120 Hz for all eight takes on all eight packed suit levels. All 64 sweeps cleared. At level zero also tested bracers against chest, receiver, caps and shins, gloves against shins, and receiver against chest and head at each 30 Hz key. These samples cover authored takes. Arbitrary blends between takes are untested.
+- Across all 15 suit and rifle levels every edge has both vertices rigidly bound to one bone. Maximum length ratio 1.000000 across all eight takes. Across all five packs the largest solid ratio was 1.000003. The Medlift's extending healing light still stretches beyond 2. See `target/outfit/edges.log`.
+
+### Level changes across the Outfit
+
+Rebuilt from the new Roughneck export and the other four accepted GLB sets with the importer on `633c3e0`. The Medlift windscreen is unchanged. Sizes in bytes under `target/outfit/` are 41,936,334 for roughneck.pack, 43,941,354 for breaker.pack, 95,228,201 for anvil.pack, 32,863,896 for medlift.pack and 41,815,718 for muster-hall.pack.
+
+I compared 49 pairs across 57 levels. See `target/outfit/range/NAME.jpg`. Each row shows both meshes at the same nominal level boundary in metres, first blue, then black. I forced each level in the engine to avoid the runtime hysteresis. The black view overrides the vertex colour in a separate display mesh and thresholds the result. The near views widen to fit. Distant shots use a centre crop from the equivalent of a 1440-line view at 0.9 rad vertical angle. The last value per shape in the raw `.ranges` files is the visibility limit.
+
+| Shape | Triangles first → last | Change distances in metres | What changes |
+|---|---:|---|---|
+| roughneck | 879,252 → 2,207 | 1.07, 4.92, 10.54, 34.19, 54.10, 84.18, 96.55 | Face and stack highlights shift first. The gap at the arm narrows. The exhaust holes and small marks go before the shoulder domes and long gun. |
+| roughneck-rifle | 153,646 → 627 | 0.90, 3.54, 12.89, 24.74, 46.19, 59.33 | The slots and sight lose glints. The muzzle and grips persist in black until the last few pixels. |
+| breaker | 981,990 → 3,905 | 1.66, 8.91, 34.65, 57.65, 97.10, 101.64 | Little change in the first two beyond the rim and fasteners. The lifting hoop closes and the drill ends merge with the fists. The two blue drums stay distinct. |
+| anvil | 976,442 → 843 | 9.84, 24.46, 64.58, 134.61, 182.11, 311.40, 416.88, 581.78 | The first pairs are very close. Bars on the pods disappear, track openings close, the short barrels merge into the turret. The last outline is a wedge. |
+| anvil-planted | 976,394 → 836 | 9.84, 24.43, 69.94, 137.42, 186.30, 328.42, 484.68, 558.05 | Wheel gaps and brace rods thin out and the split muzzle fills. The spread pods and raised gun keep it distinct from driving at the final change. |
+| medlift | 974,766 → 2,388 | 4.76, 12.65, 71.07, 172.62, 274.55, 523.37, 782.77 | The underside blue is weak even on the first pair. Fan vanes flatten, the discs change brightness and the tips lose paint. Both drums and the tail stay readable. |
+| muster-hall | 972,570 → 1,426 | 17.79, 87.46, 234.25, 484.48, 687.59, 1,206.82, 1,732.62 | Roof rails fade before the stacks. The light band on the ramp changes near 484 m and the nearest foot loses definition. Two blue patches and the stacks last longest. |
+| muster-hall-walk | 780 | none | Single level for the walk surface. |
+
+### Repeating the review
+
+Use the Blender wrapper described above. The remaining packs use the same `most=1000000 pixels=6000` options on `cargo das import` with each shape's GLB.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+D=$T/roughneck/drill
+Y=$T/review/out/release/yard
+mkdir -p "$D"
+taskset -c 8-15 cargo das art check "$A/roughneck.py"
+taskset -c 8-15 cargo das art "$T/roughneck.pack" most=1000000 pixels=6000 "$A/roughneck.py"
+taskset -c 8-15 sh "$A/review.sh"
+taskset -c 8-15 "$Y" edges "$T"/{roughneck,breaker,anvil,medlift,muster-hall}.pack >"$T/edges.log"
+taskset -c 8-15 "$Y" poses "$T/roughneck.pack" "$D" >"$D/pose"
+DAS_ART_OUT=$PWD/$D taskset -c 8-15 "$T/blender" -b --factory-startup --python-exit-code 3 -P tools/art/blender/run.py -- "$A/drill_check.py"
+sg render -c "taskset -c 8-15 env SETTLE=6 python3 $A/drill_views.py"
+sg render -c "taskset -c 8-15 env SETTLE=7 python3 $A/range_drill.py"
+sg render -c "taskset -c 8-15 python3 $A/range_views.py roughneck breaker medlift muster-hall anvil"
+```

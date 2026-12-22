@@ -88,8 +88,9 @@ def canopy(s):
         # A lock pin below the recovery eye.
         pin((s*.496,1.431,-.203),(s*.496,1.488,-.239),.044,mid)
         hub((s*.496,1.455,-.258),(0,-.4,-1),.046,ochre)
-        pin((s*.214,1.566,-.056),(s*.481,1.566,-.056),.148,joint)
-        ribs((s*.322,1.584,-.051),(s*.494,1.584,-.051),.166,6,dark)
+    with bone("chest"):
+        pin((s*.214,1.513,-.056),(s*.481,1.513,-.056),.117,joint)
+        ribs((s*.322,1.522,-.051),(s*.494,1.522,-.051),.121,6,dark)
 
 
 def life_support():
@@ -199,7 +200,8 @@ def trunk():
         breast()
         life_support()
         for side in SIDES:
-            canopy(side)
+            with bone("shell.r" if side>0 else "shell.l"):
+                canopy(side)
     helmet()
     foundation()
     with bone("spine"),group("belt"):
