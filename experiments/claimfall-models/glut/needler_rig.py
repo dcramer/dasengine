@@ -34,6 +34,17 @@ def station(t):
     return section[1], np.stack((right, top, tangent))
 
 
+def reach(p):
+    """Turn the advanced arm out and down about its elbow, coordinates in metres."""
+    pivot = np.array([0.458, 1.083, 0.024])
+    x, y, z = (p - pivot).T
+    pitch, yaw = np.radians([-8, -11])
+    c, s = np.cos(pitch), np.sin(pitch)
+    y, z = c * y - s * z, s * y + c * z
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.column_stack((c * x + s * z, y, c * z - s * x)) + pivot
+
+
 def skeleton():
     chain = [
         ("stage", "", (0, 44, 0)),
@@ -59,6 +70,9 @@ def skeleton():
                 ("hook" + k, "fore" + k, (s * 562, 1115 + 152 * s, -418 - 102 * s)),
             ]
         )
+    name, parent, at = chain[-1]
+    assert name == "hook.r"
+    chain[-1] = name, parent, (1000 * reach(np.array([at]) / 1000)[0]).tolist()
     return chain
 
 

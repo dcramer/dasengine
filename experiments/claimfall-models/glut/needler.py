@@ -26,7 +26,7 @@ from carve import (
     tooth,
     bundle,
 )
-from needler_rig import coil, sides, station, suffix, skeleton
+from needler_rig import coil, sides, station, suffix, skeleton, reach
 from orbit import eye
 
 master = Path.home() / ".local/share/claimfall-models/needler/needler.blend"
@@ -116,7 +116,7 @@ def anatomy():
         place(
             [
                 (233, 1451, -138, 47, 52),
-                (321, 1347, -107, 67, 66),
+                (321, 1347, -107, 63, 62),
                 (388, 1223, -50, 60, 78),
                 (420, 1101 + 47 * s, 4 - 64 * s, 22, 32),
             ],
@@ -232,6 +232,10 @@ def hide(p, n):
     rough = (0.31 + 0.086 * grain + 0.041 * dry + 0.063 * dirt - 0.094 * fold - 0.067 * joint - 0.08 * nasal).clip(
         0.16, 0.49
     )
+    # Exposed triceps dry first, while the cords running into the elbow stay wet.
+    triceps = ramp(X, 277, 382) * ramp(y, 1068, 1241) * ramp(y, 1486, 1304)
+    rough += triceps * (0.099 * dry + 0.04)
+    rgb = mix(rgb, (0.047, 0.022, 0.016), triceps * (0.24 + 0.38 * dry))
     return p + n * relief[:, None], rgb, rough
 
 
@@ -498,8 +502,8 @@ def hood():
             "wing of palate",
             [
                 (98, 1612, -624, 9, 14),
-                (165, 1729, -534, 21, 29),
-                (260, 1864, -406, 33, 43),
+                (165, 1736, -540, 22, 31),
+                (260, 1866, -410, 33, 43),
                 (338, 1966, -259, 36, 51),
                 (367, 2064, -167, 20, 32),
                 (365, 2144, -139, 1, 2),
@@ -746,6 +750,24 @@ def battery(s):
         "cross",
     )
     for j in range(3):
+        # The posterior lip of the opening is grown into the quill sac.
+        x = 179 + j * 62
+        sweep(
+            "quill collar",
+            [
+                (x - 71, 1487 - j * 23, 170, 31, 48),
+                (x - 13, 1481 - j * 23, 249, 54, 63),
+                (x + 38, 1450 - j * 21, 286, 51, 61),
+                (x + 96, 1442 - j * 26, 324, 23, 36),
+                (x + 129, 1461 - j * 22, 369, 1, 1),
+            ],
+            "shell",
+            s,
+            "barbs" + k,
+            "collar",
+            "fin",
+            (146, 180),
+        )
         x = 202 + 68 * j
         sweep(
             "rack buttress",
@@ -803,6 +825,23 @@ def battery(s):
 
 
 def armour():
+    for s in sides:
+        sweep(
+            "nuchal flange",
+            [
+                (71, 1653, -218, 44, 51),
+                (105, 1676, -94, 66, 82),
+                (127, 1656, 41, 79, 111),
+                (151, 1614, 164, 46, 80),
+                (107, 1589, 276, 1, 2),
+            ],
+            "shell",
+            s,
+            "chest",
+            "shutter" + suffix(s),
+            "fin",
+            (195, 208),
+        )
     # The chest scutes ride independently of the flexible ribs underneath.
     for j, (y, z, w, h) in enumerate(
         [
@@ -912,7 +951,7 @@ def tail():
                 "shell" if dorsal else "thorn",
                 1,
                 b,
-                "tail" + str(j // 9) if dorsal else "pads",
+                "tail" + str(int(np.searchsorted([4, 9, 15], j, side="right"))) if dorsal else "pads",
                 "gripping" if dorsal else "pad",
                 (108, 163),
                 turn=local,
@@ -923,7 +962,19 @@ def finish():
     # Recover ground contact on the grips and preserve the original scale.
     parts = art._all()
     for part in parts:
-        if part["bone"].startswith("coil"):
+        # The near arm must also clear the jaw and breast in projection.
+        bone = part["bone"]
+        if bone in ("fore.r", "hook.r", "axial"):
+            p = read(part.data.vertices, "co", 3)
+            if bone == "axial":
+                x, y, z = p.T
+                f = ramp(x, 0.328, 0.434) * ramp(y, 0.51, 0.79) * ramp(z, 0.055, -0.108)
+                take = f > 0
+                p[take] += f[take, None] * (reach(p[take]) - p[take])
+            else:
+                p = reach(p).astype(np.float32)
+            part.data.vertices.foreach_set("co", p.ravel())
+        if bone.startswith("coil"):
             p = read(part.data.vertices, "co", 3)
             y = p[:, 1]
             y[:] = np.where(y < 0.021, 0.001 + 0.02 * np.exp(np.minimum(0, (y - 0.021) / 0.02)), y)

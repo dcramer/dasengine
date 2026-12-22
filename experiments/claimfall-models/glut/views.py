@@ -23,8 +23,8 @@ stride = (
 
 recoil = (
     "lumbar:8,0,0;chest:12,-5,0;neck:-13,0,0;head:-6,0,0;jaw:-14,0,0;"
-    "upper.r:-31,-12,9;fore.r:-22,4,0;upper.l:-19,8,-12;fore.l:7,0,0;"
-    "gate.r:-22,13,68;gate.l:-22,-13,-68;barbs.r:6,-13,9;barbs.l:6,13,-9;"
+    "upper.r:-28,-6,7;fore.r:-12,4,0;upper.l:-12,8,-13;fore.l:8,0,0;"
+    "gate.r:-31,16,52;gate.l:-31,-16,-52;barbs.r:-20,-14,7;barbs.l:-20,14,-7;"
 )
 
 
@@ -41,7 +41,7 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
     a, e = radians(az), radians(el)
     camera = tuple(t + distance * v for t, v in zip(target, (sin(a) * cos(e), sin(e), cos(a) * cos(e))))
     pose = (
-        stride if label == "run" else recoil if label == "fire" else ""
+        stride if label == "run" else recoil if label in ("fire", "open") else ""
     ) + f"base:0,{yaw},0;base:180,0,0;stage:180,0,0"
 
     def vec(p):
@@ -77,15 +77,16 @@ def shot(label, angle, el, distance, aim, size="960x720", sun=34):
 
 
 if needler:
-    shot("front", 32, 12, 3.06, (0, 1.064, -0.042), "994x968")
+    shot("front", 26, 12, 3.06, (0, 1.064, -0.042), "994x968")
     shot("side", 90, 7, 3.11, (0, 1.073, -0.018), "1056x948")
     shot("back", 143, 16, 3.21, (0, 1.02, 0.042), "992x948")
     shot("head", 27, 3, 0.5, (0.058, 1.396, -0.751), "960x720", 18)
-    shot("scythe", 70, 4, 0.5, (0.59, 1.152, -0.854), "896x784", 26)
+    shot("scythe", 70, 4, 0.5, (0.728, 1.043, -0.792), "896x784", 26)
     shot("foot", -56, 13, 0.5, (-0.521, 0.124, 0.265), "816x664", 23)
     shot("spine", 132, 28, 0.5, (0.33, 1.466, 0.236), "912x740")
     shot("hood", 12, 48, 0.5, (0.015, 1.834, -0.407), "864x740", 40)
-    shot("fire", 51, 10, 3.38, (0, 1.166, 0.131), "1080x960")
+    shot("fire", 70, 13, 3.38, (0, 1.166, 0.131), "1080x960")
+    shot("open", 117, 20, 1.54, (0.18, 1.48, 0.412), "1144x850")
     shot("40m", 43, 20, 40, (0, 1, 0.075), "256x1440")
 else:
     shot("front", 29, 15, 2.02, (0.03, 0.505, 0.10), "1136x852")
