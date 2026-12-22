@@ -99,7 +99,10 @@ def actions(rig, model, skeleton):
     from ritual import ritual
 
     hall = (ritual, [(name, 60) for name in ("idle", "passage", "gate", "open", "open-gate")])
+    from services import services
+
     motion, clips = {
+        **services,
         "threshold-solid": hall,
         "threshold": hall,
         "kite": (soar, [("hover", 60), ("flight", 30), ("lift", 60)]),

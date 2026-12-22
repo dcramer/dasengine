@@ -1,0 +1,83 @@
+"""Local services of the first base. Matrices are world transforms in metres."""
+
+from math import sin, cos, pi
+
+if __name__ == "services" and "bpy" in __import__("sys").modules:
+    from march import translated, pivot
+
+
+def ease(t):
+    t = min(1, max(0, t))
+    return t * t * (3 - 2 * t)
+
+
+support = {}
+
+
+def votive(clip, i, n, p):
+    t = i / n
+    a = 2 * pi * t
+    run = clip == "float"
+    stroke = ease(min(t, 1 - t) * 5)
+    polish = stroke if clip == "polish" else 0
+    beam = stroke if clip in ("dig", "call") else 0
+    fall = t if clip == "fall" else 0
+    rock = 2 * sin(a)
+    root = translated(z=-6 * i / 30 if run else 0)
+    drop = min(1, (fall / 0.59) ** 2) - 0.132 * max(0, sin((fall - 0.59) * pi / 0.21)) * (fall > 0.59)
+    bob = 0.032 * sin(a) * (1 - fall)
+    body = (
+        root
+        @ translated(y=bob - 0.523 * drop)
+        @ pivot(p["heart"], rock + 72 * ease(fall / 0.72), "Z")
+        @ pivot(p["heart"], (-13 if run else -4 * beam) + 2 * sin(a), "X")
+    )
+    r = {
+        "base": root,
+        "heart": body,
+        "focus": body @ pivot(p["focus"], 15 * sin(a) * (1 - beam), "Y"),
+        "impeller": body @ pivot(p["impeller"], (1080 if run else 360) * t, "Z"),
+    }
+    for s, tag in [(-1, ".l"), (1, ".r")]:
+        key = "fin" + tag
+        r[key] = (
+            body
+            @ pivot(p[key], s * (6 * sin(a + 1) - 18 * beam + 24 * drop), "Z")
+            @ pivot(p[key], -38 if run else 0, "X")
+        )
+    r["summons"] = (
+        translated(0, -0.865 * beam, -1.39 * beam) @ pivot(p["summons"], 720 * t, "Y") if clip == "call" else body
+    )
+    for j in range(3):
+        key = "slide" + str(j)
+        r[key] = body @ translated(
+            0.014 * j * polish * cos(4 * a), 0.012 * j * polish * sin(4 * a), -0.135 * (j + 1) * polish
+        )
+    r["buff"] = (
+        body
+        @ translated(
+            0.043 * polish * cos(4 * a), 0.039 * polish * sin(4 * a), -0.405 * polish + 0.184 * (1 - polish)
+        )
+        @ pivot(p["buff"], -72 * (1 - polish), "X")
+        @ pivot(p["buff"], 1440 * t if clip == "polish" else 0, "Z")
+    )
+    for j in range(7):
+        key = "ray" + str(j)
+        ray = pivot(p[key], -27 + 2 * sin(a), "X")
+        ray = pivot(p[key], 24 * sin(a) if clip == "call" else 4 * sin(3 * a), "Y") @ ray
+        r[key] = body @ ray @ translated(z=-(0.29 + 0.168 * j) * beam)
+    if clip == "fall":
+        import numpy as np
+
+        # Evaluate support against actual heel and shell samples after roll.
+        floor = min((points @ np.asarray(r[key])[1, :3] + r[key][1][3]).min() for key, points in support.items())
+        delta = translated(y=(max(0, 0.53 * (1 - drop)) + 0.001 - floor) * ease(t / 0.55))
+        for key in r:
+            if key != "base":
+                r[key] = delta @ r[key]
+    return r
+
+
+services = {
+    "votive": (votive, [("idle", 60), ("float", 30), ("polish", 60), ("dig", 180), ("call", 45), ("fall", 54)])
+}

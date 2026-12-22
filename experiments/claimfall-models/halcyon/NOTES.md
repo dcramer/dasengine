@@ -1,3 +1,15 @@
+# First base, first four
+
+Scripts run from the worktree root on cores 24–29. Distances and quantities below use the packed highest level unless marked otherwise. New skin counts compare the entire compressed set of colour and slope mips, without the local slot number. The baseline is the five earlier Halcyon models in `target/halcyon`. Only the neutral side inlays take tint.
+
+## Votive
+
+The outline in the engine beside the Duelist and Roughneck lost a fin on the far side. I swept the tips forward and narrowed the span to 1.2003 m. In r1 the buff resembled a second eye, the bearing lacked a lock and the two work actions read alike. In r2 it folds under the chin. The glass eye has a segmented aperture, flutes punctuate the bearing and the building call lays a turning ring on the ground. I used the sampled underside of the rolled shell to find ground contact on the fall.
+
+The master has 5,779,384 triangles in 241 pieces. The pack has 577,712 triangles, 18 bones and 17 skin slots, all reused. Largest brass 2,029 px/m, side 2,426 and iris 1,936. The six takes are idle, float at a packed 6 m/s, polish, dig for six seconds, call for 1.5 s and fall. The engine strips the travel from float. Use the work takes stationary despite the importer’s speed estimates from the moving tools. Worst edge ratio 1 over six levels.
+
+In black the lip above the eye and the two cutting fins read best from the front. The dark middle is clear under two calm enamel fields, covering 22.7% at 60 m in the GLB projection. The off-axis pupil, folded gold ridge and cold cut bearing tie it to the Duelist. The nap on the polishing pad looks quite regular at half a metre. The beam sweeps past the call ring and can end just above the ground as the body bobs. It does not track terrain or a target in the asset.
+
 # Threshold, Kite and movement review
 
 The current pictures are in `target/halcyon/threshold/h10` and `target/halcyon/kite/k7`. The other three use `duelist/pace`, `strider/pace` and `bulwark/r8` under the same root. Films are in each directory's `films` folder. The numbers below supersede the earlier deliveries. Only scripts and notes are in source control.

@@ -20,6 +20,12 @@ hall = "threshold" in sys.argv
 if hall:
     import chapel
 model = "threshold" if hall else "kite" if air else "bulwark" if heavy else "strider" if walker else "duelist"
+portion = sys.argv[-2] in ("votive", "sanctum", "spindle", "still")
+if portion:
+    import chapel
+
+    model = sys.argv[-2]
+    height, span = {"votive": (0.93, 1.2), "sanctum": (10, 37), "spindle": (6.5, 13), "still": (5.5, 15)}[model]
 root = out / model / sys.argv[-1]
 root.mkdir(exist_ok=True, parents=True)
 with (out / f"{model}.glb").open("rb") as f:
@@ -49,15 +55,16 @@ def projection(az, el, distance, size):
     paper = np.zeros((size * size, 4))
     for prim in meta["meshes"][0]["primitives"]:
         mat = meta["materials"][prim["material"]]
-        key = mat["name"].split()[-1]
+        key = mat["name"].split()[-1].split(".")[0]
         tint = not mat.get("extras", {}).get("keeps")
-        assert tint == (key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
+        if sys.argv[-1] != "outline":
+            assert tint == (key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
         ink = np.array(list(bytes.fromhex(palette[key]))) / 255.0
         idx = read(prim["indices"]).reshape(-1, 3)
         p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [
             0,
-            6.7 if hall else 0 if air else 2 if heavy else 1.5 if walker else 1.1,
-            -0.12,
+            height if portion else 6.7 if hall else 0 if air else 2 if heavy else 1.5 if walker else 1.1,
+            0 if portion else -0.12,
         ]
         q = p @ basis.T
         px = size * 0.5 + (q[:, :2] * 1440 / (2 * np.tan(0.45))) / (distance - q[:, 2:])
@@ -105,7 +112,24 @@ def save(name, buf):
     )
 
 
-p, seen = projection(18, 48, 60, 660 if hall else 320 if air else 176 if heavy else 112 if walker else 84)
+p, seen = projection(
+    18,
+    48,
+    60,
+    1024
+    if portion and model == "sanctum"
+    else 530
+    if portion
+    else 660
+    if hall
+    else 320
+    if air
+    else 176
+    if heavy
+    else 112
+    if walker
+    else 84,
+)
 
 
 def side(rgb):
@@ -117,7 +141,9 @@ save(
     np.hstack([side(c) for c in ((0.19, 0.46, 1), (1, 0.14, 0.13), (0.11, 0.86, 0.78), (1, 0.91, 0.11))]),
 )
 p, seen = (
-    projection(25, 28, 51, 804)
+    projection(25, 28, span * 3, 768)
+    if portion
+    else projection(25, 28, 51, 804)
     if hall
     else projection(22, -57, 41, 440)
     if air
@@ -162,7 +188,7 @@ def check_pose():
         assert np.max(abs(weights.sum(1) - 1)) < 1.0e-5
         active = {names[j] for j in np.unique(joints[weights > 0])}
         used.update(active)
-        key = meta["materials"][prim["material"]]["name"].split()[-1]
+        key = meta["materials"][prim["material"]]["name"].split()[-1].split(".")[0]
         if not walker and key in ("rim", "blade"):
             assert active == {"blade.l", "blade.r"}, f"Split the light from the bracer on {key}."
         else:
@@ -200,7 +226,7 @@ def check_pose():
             print("Step" if walker else "Lunge", name, "lowest point", round(floor[name] * 1000, 2), "mm")
 
 
-if not (heavy or air or hall):
+if not (heavy or air or hall or portion):
     check_pose()
 
 
@@ -209,7 +235,7 @@ def density():
     and can make a material average much higher than the largest part gets.
     """
     for prim in meta["meshes"][0]["primitives"]:
-        key = meta["materials"][prim["material"]]["name"].split()[-1]
+        key = meta["materials"][prim["material"]]["name"].split()[-1].split(".")[0]
         coords = prim["attributes"]
         pos = read(coords["POSITION"])
         uv = read(coords["TEXCOORD_0"])

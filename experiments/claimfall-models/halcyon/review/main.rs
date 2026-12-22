@@ -139,6 +139,8 @@ fn render(args: &[String]) -> Result<(), String> {
         p.more(&raw(file))?;
         while p.take_one(&mut renderer)? {}
         assert!(p.is_whole());
+        let shape = p.kind(&p.names()[0]).unwrap();
+        println!("{file} thresholds {:?}", shape.levels.iter().map(|(_, d)| *d).collect::<Vec<_>>());
         packs.push(p);
     }
     for line in io::stdin().lines() {
@@ -146,6 +148,8 @@ fn render(args: &[String]) -> Result<(), String> {
         let mut words = line.split_whitespace();
         let path = words.next().unwrap();
         let take = words.next().unwrap();
+        let (take, level) = take.split_once('@').unwrap_or((take, "0"));
+        let level = level.parse::<usize>().map_err(|_| "Put a level number after @")?;
         let mut x = words.map(|s| s.parse::<f32>().unwrap());
         let mut num = || x.next().unwrap();
         let mut vector = || Vec3::new(num(), num(), num());
@@ -188,7 +192,7 @@ fn render(args: &[String]) -> Result<(), String> {
             scene.bones.extend(pose.bones(&rig).map(|(q, s)| das_render::bone(q, s)));
             scene.bodies.push(Body {
                 id: index as u64 + 10,
-                mesh: p.kind(&name).unwrap().levels[0].0,
+                mesh: p.kind(&name).unwrap().levels[if index == 0 { level } else { 0 }].0,
                 at: pos - eye,
                 turn: Quat::around(Vec3::Y, yaw.to_radians()),
                 scale: Vec3::new(scale, scale, scale),

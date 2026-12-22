@@ -9,6 +9,8 @@ from form import *
 from enamel import finish
 import check
 
+portion = ("votive", "sanctum", "spindle", "still")
+
 
 def mount(obj, src, t, points):
     b = src["bone"]
@@ -163,7 +165,7 @@ def sample(src, n, m):
         uv = uv * (7, 6) - (3, 3)
     if src.name.startswith("ribbon"):
         uv = uv * (1, 5) - (0, 2)
-    if "threshold" in bpy.data.filepath:
+    if Path(bpy.data.filepath).stem in ("threshold", *portion):
         if src.name.startswith("table collet") and key == "aether":
             idx = np.empty(len(data.loops), "i")
             data.loops.foreach_get("vertex_index", idx)
@@ -199,11 +201,21 @@ def sample(src, n, m):
             uv[:, 1] -= np.round(uv[:, 1].mean() - 0.5)
         elif src.name.startswith("prism"):
             uv = uv * (2, 1)
-        elif not src.name.startswith("table"):
+        elif src.name.startswith("table"):
+            pass
+        elif Path(bpy.data.filepath).stem == "votive":
+            if key in ("brass", "steel", "frame", "side"):
+                uv *= (2, 1.5)
+        else:
             uv = uv * (7, 6) - (3, 3)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
+    if Path(bpy.data.filepath).stem == "votive" and not grey:
+        from services import support
+
+        b = src["bone"]
+        support[b] = np.vstack((support.get(b, np.empty((0, 3))), points))
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
-    if "rim" in src:
+    if "rim" in src and not grey:
         # The bimetallic return and the central blade share their vertices
         # with the folded plate. No projection, separate wires or z fighting.
         rim = src["rim"]
@@ -237,7 +249,7 @@ def convert(budget):
     start = time.monotonic()
     bpy.context.preferences.edit.use_global_undo = False
     art.BONES[:] = [(b, p, tuple(V(q) * 0.001)) for b, p, q in json.loads(bpy.context.scene["skeleton"])]
-    if name == "threshold":
+    if name in ("threshold", *portion):
         import chapel
     src = list(bpy.context.scene.objects)
 
@@ -253,7 +265,7 @@ def convert(budget):
             for o in src
         ]
 
-    lo, hi = 0, 2
+    lo, hi = 0, 0.52 if grey else 2
     for _ in range(20):
         mid = (lo + hi) * 0.5
         if sum(n * m * 2 + (0 if obj["grid"][4] else 2 * n - 4) for (n, m), obj in zip(sizes(mid), src)) > budget:
@@ -273,22 +285,25 @@ def convert(budget):
     check.loose(name, low, [], budget, 0)
     finishes = {}
     for key in sorted(mats):
+        if grey:
+            finishes[key] = mats[key]
+            continue
         mat = finish(
             key,
             continuous="abbey"
-            if name == "threshold" and key in ("brass", "flute", "frame")
+            if name in ("threshold", *portion) and key in ("brass", "flute", "frame")
             else "satin"
-            if name in ("bulwark", "kite", "threshold")
+            if name in ("bulwark", "kite", "threshold", *portion)
             else name == "strider" and key == "side",
         )
         if (
             name == "strider"
             and key in ("pewter", "steel", "frame", "temper", "silver")
-            or name in ("bulwark", "kite", "threshold")
+            or name in ("bulwark", "kite", "threshold", *portion)
             and key in ("pewter", "steel")
         ):
             art.up_close(mat, "worn")
-        if name == "threshold":
+        if name in ("threshold", *portion):
             if key == "side":
                 art.up_close(mat, "brushed")
             if key in ("runner", "stone", "travertine", "basalt", "frame", "brass", "flute"):
@@ -357,7 +372,7 @@ def convert(budget):
         track.mute = True
         for bone in rig.pose.bones:
             bone.matrix_basis.identity()
-    if name in ("duelist", "strider", "bulwark", "kite", "threshold"):
+    if not grey and name in ("duelist", "strider", "bulwark", "kite", "threshold", *portion):
         from march import actions
 
         actions(rig, name, skeleton)
