@@ -174,7 +174,7 @@ Made as texts like all sounds of the engine (`cargo das hear`), later with recor
 | Abilities | 104 | The time before it works has a sound of its own. That is part of its answer |
 | Steps, engines, wings | 54 | Light, armoured, hull and huge can be told apart at 25, 40 and 70 m |
 | Buildings | 52 x 3 | Working, burning, falling |
-| Voices of bodies | 54 x 14 lines | Chosen, go, attack, hurt, dying, bought, three jokes |
+| Voices of bodies | 54 x 14 lines | Chosen, go, attack, hurt, dying, bought, three [jokes](JOKES.md#a-line-for-each-unit) |
 | Voice of the side | 3 x 60 lines | Alarms, studies, the count |
 | Interface | 30 | Quiet |
 | Music | 3 factions x 4 states | Calm, near, fight, last call. Moves from one to the other on the beat |
@@ -189,6 +189,7 @@ At most 32 sounds at once near an ear, the important ones first. Voices need peo
 | **View** | 70 to 110 degrees, shaking and blur off |
 | **Help** | Size of letters 80 to 160%, high contrast around bodies, three sets of colours for the sides, text for every voice with its direction, flashes softer, blood of the Glut in green or off |
 | **Hands** | All keys, press instead of hold, help with aiming for a gamepad |
+| **Jokes** | All, few, none. *None* leaves every piece of information |
 | **Sound** | Everything, music, voices, alarms, talk: each alone |
 | **Bots** | How much they talk, whether they come along by themselves |
 

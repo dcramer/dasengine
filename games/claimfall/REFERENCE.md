@@ -12,7 +12,9 @@ What we look at while we design, and how far we keep from it. **This page is for
 | The first costs, which will change | All voices, sounds, music and lines |
 | Three factions that play differently | World, story and map |
 
-**Decided by the owner on 2026-12-21:** creatures, machines and buildings should look somewhat like what they pay homage to. Before that, our briefs kept every outline away from it. This brings us closer to the other game, so the question to a lawyer matters more than before.
+**Decided by the owner on 2026-12-21:** creatures, machines and buildings should look somewhat like what they pay homage to. Replaced the next day, see below. Before that, our briefs kept every outline away from it. This brings us closer to the other game, so the question to a lawyer matters more than before.
+
+**Changed by the owner on 2026-12-22:** more variety in the looks, and jokes about the old game everywhere, so that ours is a comedy about it and no copy. What a unit does is known at a glance, how it looks is our own: [LOOKS](LOOKS.md#far-enough). What we laugh at: [JOKES](JOKES.md).
 
 **Why we stop there.** In the cases we found, Blizzard acted against fan projects because of a name or because they looked official: [FreeCraft in 2003](https://games.slashdot.org/story/03/06/21/1323249/freecraft-cease-and-desisted-by-blizzard?sdsrc=next) and a mod called [World of StarCraft in 2011](https://www.theregister.co.uk/2011/01/20/world_of_starcraft_mmo/), which went on [under another name](https://www.tomshardware.com/news/World-of-StarCraft-Starcraft-Universe-MMORPG-Ryan-Winzen-Ranking,12178.html). We found no current policy for fan games. Calling it a parody is a legal argument and not a permission. Ask a lawyer before the first public link. This page is not legal advice.
 
@@ -20,7 +22,7 @@ What we look at while we design, and how far we keep from it. **This page is for
 
 1. No script, sound or line in the game names the other game or its units.
 2. Whoever makes a model looks at pictures of the old unit first: [where they are, and what they are not for](LOOKS.md#the-pictures). None is traced, and nothing is taken out of the old game's files.
-3. Whoever judges a model asks two things. *Which old unit is it a wink at?* If nobody can say, it goes back. *Could somebody take it for theirs?* If yes, it goes back too.
+3. Whoever judges a model asks two things. *What does it do in a match?* If nobody can say, it goes back. *Is it [far enough](LOOKS.md#far-enough) from the old one?* If not, it goes back too.
 
 ## Where the numbers come from
 

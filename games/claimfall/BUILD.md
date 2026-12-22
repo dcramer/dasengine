@@ -1,6 +1,6 @@
 # What has to be built
 
-Everything between this design and the finished game: data, components, crates, parts, client, tools, tests, and 82 packages of work with what each one needs. Written 2026-12-21, from the design and from reading the engine's code. No sizes in days: nobody has built any of it, so we would be guessing.
+Everything between this design and the finished game: data, components, crates, parts, client, tools, tests, and 82 packages of work with what each one needs. Six more, J1 to J6, are in [the comedy](JOKES.md#how-it-is-built). Written 2026-12-21, from the design and from reading the engine's code. No sizes in days: nobody has built any of it, so we would be guessing.
 
 | | |
 |---|---|
@@ -299,6 +299,7 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 | 5.5 | Settings, help for eyes and ears, languages | 1.22 | A match can be played without sound, and without telling red from green |
 | 5.6 | Quality levels, distance, loading in the background | N2 | 60 pictures on an RTX 3060, first step after 20 s |
 | 5.7 | After the match, watching, trailer | 1.26 | |
+| J1 to J6 | [The comedy](JOKES.md#how-it-is-built). J1 and J2 come right after 1.22, so that every evening with people tests the jokes too | 1.22 | Two kinds of people laugh: who knows the old games, and who does not |
 
 ### Step 6: other people
 

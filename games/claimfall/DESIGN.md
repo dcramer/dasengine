@@ -14,7 +14,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 |---|---|---|
 | **Command & Conquer: Renegade** | Bases with buildings that each do something. A building that falls stays down. Bodies and vehicles bought with your own money. Harvesters worth hunting | Bases grow during the match. Its bases were complete from the start |
 | **Firestorm** (Totem Arts, 18 December 2026) | Up to 48 players. Better bodies as a match goes on. A way back for whoever is losing | There, points from outposts open tiers. Here a side builds its tree, so scouting tells you what is coming. Its bots [are not finished](https://totemarts.games/games/firestorm/). Ours have to be good from the first day |
-| **StarCraft II** | Three unlike factions, the shape of the whole tech tree, what each unit is good for, the first costs | Names, story and sounds are our own. Units and buildings are recognisable winks at theirs, and drawn anew: see [LOOKS](LOOKS.md) and [the reference](REFERENCE.md) |
+| **StarCraft II** | Three unlike factions, the shape of the whole tech tree, what each unit is good for, the first costs | Names, story, sounds and [looks](LOOKS.md) are our own. And we [laugh about it](JOKES.md): about its rules, its habits and its players. See [the reference](REFERENCE.md) |
 | **Natural Selection 2**, by way of [Lowlight](../lowlight/README.md) | A leader above, fighters below, both needing each other | An open world with vehicles and flyers, and an army of bots that both can lead |
 
 ## Decisions
@@ -187,7 +187,7 @@ They differ in how they build, come back and grow, not only in their guns.
 
 ## Tone
 
-It is an homage, and it is funny. The jokes are about work, hunger and pride, never about the player, and never in the way of reading a fight. A unit has at most three lines for one thing before it repeats, and all can be turned off.
+**It is a comedy about strategy games.** [JOKES](JOKES.md) has the whole plan: twelve running jokes that are small mechanics, a line for each unit, eggs on every map and in every hall. The three sides joke about work, hunger and pride, and all of them about the hand from above. Never about the player who is losing, and never in the way of reading a fight. A unit has at most three lines for one thing before it repeats, and all can be turned off.
 
 ## When it is good
 

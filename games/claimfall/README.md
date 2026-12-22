@@ -4,7 +4,7 @@
 
 A shooter inside a strategy game. Two sides of 24 fight over a mining claim with bases that one can walk through, workers that one can rob, an army of bots, and a whole tech tree. One player on each side leads from above. Everybody else is a unit in the army, from a rifleman to the crew of a ship.
 
-It is an homage to the great strategy games, in the manner of Command & Conquer: Renegade and Firestorm. One should know at a glance which old unit each of ours is a wink at. The names, the details and the jokes are our own.
+It is **a comedy about the great strategy games** and everybody who plays them, played in the manner of Command & Conquer: Renegade and Firestorm. In those games one is the hand from above. Here one is somebody it clicks on. Names, looks and jokes are our own.
 
 | | The Outfit | The Glut | The Halcyon |
 |---|---|---|---|
@@ -29,6 +29,7 @@ It is an homage to the great strategy games, in the manner of Command & Conquer:
 | Which keys, screens, alarms and sounds? | [SCREENS](SCREENS.md) |
 | Everything to implement, package by package | [BUILD](BUILD.md) |
 | In which order, with which marks and risks? | [PLAN](PLAN.md) |
+| What is funny about it, and where do the eggs hide? | [JOKES](JOKES.md) |
 | What is the art style, for all and for each race? | [STYLE](STYLE.md) |
 | What does each unit and building look like? | [LOOKS](LOOKS.md) |
 | Which models are there, in which order, and how far are we? | [MODELS](MODELS.md) |
