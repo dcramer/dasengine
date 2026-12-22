@@ -6,15 +6,23 @@
 
 GPT-6.3-Astra, by way of Codex, which is signed in on this machine. It makes models by writing Python for Blender, [as others report](https://starterloot.com/guides/how-to-use-astra-with-blender-for-3d-models-and-animation/). That is exactly what `cargo das art` takes: every model in Lowlight is such a script. So its work needs no new way into the engine, stays text in git, and can be changed later by anybody.
 
-We have not tried it yet. The first step is a contest, not a commitment:
+We have not tried it yet, so it begins with [a contest](CONTEST.md): the same three models, made in two ways.
 
-| | |
-|---|---|
-| **What** | A roughneck, a nipper and an Anvil |
-| **Who** | Astra with our helpers (`das_art`, `das_armour`, `das_insects`). Astra with plain Blender and glTF. Claude with our helpers |
-| **Same for all** | One brief, three rounds of corrections, the same light in the picture |
-| **You see** | Nine pictures without names, in a review page |
-| **We write down** | `cargo das art check`, triangles, skins, minutes and cost |
+## The bar
+
+**The owner's word, 2026-12-21: extraordinarily high fidelity, nothing blocky.** A model is finished when it stands beside one from a current big-budget game, in the same light and from half a metre, and nobody can say which had the smaller team.
+
+| | What that means | Fails when |
+|---|---|---|
+| **Form** | Sculpted or built at full detail first, millions of triangles where it helps, then baked onto the model that ships | One can name the box, tube or ball it was made from |
+| **Outline** | Round things are round from half a metre. Every hard edge has a bevel that catches light | A corner can be seen in a curve, or an edge is a line without width |
+| **Three sizes of detail** | Large forms, then parts and seams, then pores, stitches, scratches, casting marks | Any palm-sized spot has nothing in it |
+| **It would work** | Hinges have pins, hoses lead somewhere, plates leave room for the joint, muscles pull on bones | Something floats, or cuts through its neighbour when it moves |
+| **Materials** | At least five that answer light differently. Wear, dirt and wet where use would put them | Everything shines alike, or scratches are spread evenly |
+| **No copying** | Left and right differ in wear and in small things | It looks mirrored |
+| **In motion** | Cloth folds at the joint, skin slides, tracks and springs move | It bends like rubber |
+
+A model that fails one line goes back, whoever made it. There is no "good for now".
 
 ## The way of one model
 
@@ -60,16 +68,26 @@ And about 60 for the first map: cliffs, rocks, ore, vents, wrecks, signs. **225 
 
 ## Budgets
 
-| | Budget | Why |
-|---|---|---|
-| Full skins of a faction | 74: two for each unit, one and a half for each building, eight in the hands | The card holds 192 in full. Two factions make 148, and 44 stay for the map |
-| Triangles of a body like a person | 30,000 | The skitter has 34,000, the warden 64,000. Here 250 are about |
-| Of a vehicle or small ship | 45,000 | |
-| Of a huge one, or a hall with its inside | 90,000 | Seen from inside and from close by |
-| Pixels on a metre | 700 in the hand, 400 for bodies, 170 for buildings, with `up_close` | As in Lowlight |
-| Download of a faction | 60 MB, of which 3 MB before the first picture | Lowlight weighs 250 MB, and all of it in git |
+These are for the finest level, seen from close by. The engine makes the coarser ones itself and shows the one that is off by less than a pixel, so 250 bodies do not cost 250 times this.
 
-**Two things stand in the way,** and are in [gaps](../../docs/gaps.md): models arrive whole and not in parts (B4), and packs lie in a public repository that has more than a gigabyte already (E15). At Lowlight's weight for each model this game would add about 470 MB, and again for each time that a pack changes.
+| | Triangles | Skins of 1024 by 1024 | Pixels on a metre |
+|---|---|---|---|
+| In the hand, first person | 80,000 to 120,000 | 4 to 6 | 2,500 |
+| A person, or a creature like one | 100,000 to 150,000 | 4 to 6 | 1,000 |
+| A small creature | 40,000 to 70,000 | 2 to 3 | 1,000 |
+| A vehicle, walker or small ship | 180,000 to 300,000 | 8 to 12 | 600 |
+| A huge ship, or a hall with its inside | 300,000 to 500,000 | 12, and `up_close` on every large side | 250, and sharp by its pattern |
+
+For comparison: the finest model in the samples so far is Lowlight's warden, with 64,000. These are first values. The contest and the battle of [step 0](PLAN.md) say what a card can carry. **If something has to give, it is the number of different things in view, then how far away the finest level is kept, and never the model itself.**
+
+**What stands in the way,** in [gaps](../../docs/gaps.md):
+
+| Gap | Why it matters now |
+|---|---|
+| A6 | The card keeps 192 skins in full. Forty bodies near you would want about 200 |
+| B2 | A whole model changes its level at once. For a ship of 60 metres that is all or nothing |
+| B4 | A pack arrives whole. At an estimated 6 MB for each model this is 1.4 GB, so a match has to begin with coarse sizes |
+| E15 | None of that belongs into a public git repository |
 
 ## Free materials and models
 
@@ -113,5 +131,5 @@ All of it is text for `das_sound`, with recordings under CC0 as layers. Each uni
 
 ## What is missing on this machine
 
-- Blender 5.2, which `cargo das art` asks for. It is not installed.
+- The right to use its graphics card (E16). Until then pictures are drawn by the processor: the same, but slow.
 - A way to see the game in a browser: `cargo das browser` only knows Chrome on Windows (E16). `cargo das shot` works without a browser.

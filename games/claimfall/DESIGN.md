@@ -21,10 +21,10 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 
 | Question | Answer | Why |
 |---|---|---|
-| How many players? | **16 against 16.** 8 against 8 on small maps. Built and tested for 24 against 24 | With 8, too few people are left to show a tree with 18 units on each side. With 24, half of them wait for something to do in the first five minutes |
+| How many players? | **24 against 24,** 48 in all, as in Firestorm. The owner decided this on 2026-12-21 | Bots take every empty place, so a match is always full size |
 | How many sides in a match? | **Two.** Any two of the three factions, also the same twice | With three, two gang up on one. The code still counts sides from a list and never assumes two |
 | Who fills empty places? | Bots, always. One person can start a full match alone | A new game has empty servers |
-| Is there an AI army? | **Yes**, up to 75 bodies a side | Without it a tech tree has nothing to make, and nippers are no swarm |
+| Is there an AI army? | **Yes**, up to 67 bodies a side | Without it a tech tree has nothing to make, and nippers are no swarm |
 | Who leads? | One player, chosen by vote. The AI leads when nobody wants to | A side must never depend on one stranger |
 | First or third person? | First on foot, both for whatever is larger than a person | You cannot judge the width of a tank from inside it |
 | How long is a match? | 25 to 35 minutes, 45 at most | Long enough for the end of the tree to appear, in most matches |
@@ -80,25 +80,24 @@ Two things are dug up, as in the reference: **ore**, which is everywhere, and **
 
 Pay is about 70 a minute with one claim and 130 with three, and people who are busy make about as much again. A body costs its ore and one and a half times its vapour from [the tree](TREE.md): 338 for an Anvil, 600 for an Overtime, 850 for a Chairman.
 
-**Two purses, because one leader must not be able to starve 15 people, and 15 people must not be able to spend the side's next claim.** Players can give pay to the treasury or to each other.
+**Two purses, because one leader must not be able to starve 23 people, and 23 people must not be able to spend the side's next claim.** Players can give pay to the treasury or to each other.
 
 ### Supply
 
-- A side holds at most **120** supply, and has to build room for it, as in the reference.
+- A side holds at most **160** supply, and has to build room for it, as in the reference.
 - **The free body costs none.** Nobody ever waits for a Bunkhouse before they may play.
 - Bodies that people buy, workers and the AI army all share it. Eight Anvils in the hands of people are 24 supply that the leader does not have.
+- 160 is enough for 18 workers, about 60 supply in the hands of 24 people, and 80 for the army.
 
-**Why 120.** The engine promises 250 bodies in one world. They are spent like this:
+**Why no larger army.** The engine promises 250 bodies in one world. They are spent like this:
 
 | | Bodies |
 |---|---|
-| Players, 16 a side | 32 |
+| Players, 24 a side | 48 |
 | Workers, 18 a side | 36 |
-| AI army, 75 a side | 150 |
+| AI army, 67 a side | 134 |
 | What comes and goes, such as swifts and drips, 16 a side | 32 |
 | **Sum** | **250** |
-
-24 against 24 takes its 16 more bodies from the armies: 67 a side.
 
 ## Three ways to play
 
@@ -213,5 +212,5 @@ It is an homage, and it is funny. The jokes are about work, hunger and pride, ne
 1. A person who plays alone with bots starts a second match by themselves.
 2. In 100 matches of bots each pairing of factions is between 45 and 55%, and each of the 54 units is made in at least one of ten matches.
 3. The end of the tree appears in two of three matches, and decides fewer than half of those.
-4. 16 against 16 with full armies holds 60 pictures a second on an RTX 3060, and the server stays under 8 ms.
+4. 24 against 24 with full armies holds 60 pictures a second on an RTX 3060, and the server stays under 8 ms.
 5. Somebody who knows the old strategy games can say what a unit does from its outline alone.

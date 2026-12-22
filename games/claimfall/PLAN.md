@@ -10,17 +10,17 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 
 | Test | Pass mark | If it fails |
 |---|---|---|
-| **A battle outdoors.** 250 bodies on open land with hills, 32 of them connected players, 20 machines, everybody shooting | Slowest 1 in 100 steps under 8 ms. 60 pictures a second on the RTX 3080 Ti, and a written number for the AMD card in this machine | 50 bodies in each army, not 75. Then 12 against 12 |
+| **A battle outdoors.** 250 bodies on open land with hills, 48 of them connected players, 20 machines, everybody shooting | Slowest 1 in 100 steps under 8 ms. 60 pictures a second on the RTX 3080 Ti, and a written number for the AMD card in this machine | 40 bodies in each army, not 67. The 48 players stay |
 | **An order to 75 bodies,** three sizes, with walls that come and go | All walk within half a second. 2 ms at most | Squads walk as one body with places in it |
 | **A tank in a fight.** Driver and gunner, 100 ms of delay, armour by side | 99 of 100 shots hit what the shooter saw. No jump when it scrapes a wall | Machines are guessed only while nobody is near |
 | **Mulch** that spreads over hills and that rules can ask about | 40 bulbs, under 0.2 ms, looks grown and not painted | Rings around bulbs, without shape |
 | **A map from a text:** plateau, ramp, cliff, both halves the same | An agent makes Dry Quarry in one file, and a check says that both sides walk equally far | Land from noise with ramps of rock on top |
 
-**And to get ready:** Blender 5.2 here, `cargo das browser` for Chrome on Linux, the right to use the graphics card (`sudo usermod -aG render $USER`, then log in again), a store for packs outside of git, and the [art contest](ART.md#what-astra-is-here).
+**And to get ready:** `cargo das browser` for Chrome on Linux, the right to use the graphics card (`sudo usermod -aG render $USER`, then log in again), a store for packs outside of git, and the [art contest](ART.md#what-astra-is-here).
 
 ## Step 1: On foot
 
-*The Outfit against the Glut, 8 against 8, with grey and half-finished models.* Eleven units need nothing new from the engine, and most of them are in these two factions. Two factions from the first day also stop us from building everything for one.
+*The Outfit against the Glut, 24 against 24, most of them bots. Its nine units, their weapons and its buildings have finished models.* Grey forms are only for trying rules on the way there, and no step closes with one in it. Eleven units need nothing new from the engine, and most of them are in these two factions. Two factions from the first day also stop us from building everything for one.
 
 | In it | |
 |---|---|
@@ -37,7 +37,7 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 
 *The whole Outfit.* All vehicles, ships, second forms, calls, and its 31 steps of study. The table of pairs. Four openings.
 
-**Mark:** the Outfit against itself, 16 against 16, runs for 30 minutes at 60 pictures a second, and you can say what each vehicle is for after one evening.
+**Mark:** the Outfit against itself, 24 against 24, runs for 30 minutes at 60 pictures a second, and you can say what each vehicle is for after one evening.
 
 ## Step 3: The whole Glut
 
@@ -59,7 +59,7 @@ Two more maps, final models and sounds, the first ten minutes, the lesson for le
 
 ## Step 6: Other people
 
-Eight against eight with strangers, then sixteen, at real distances. Then a week without us touching it.
+Strangers at real distances, first a few among bots, then 48. Then a week without us touching it.
 
 **Mark:** what `docs/gaps.md` calls "what nobody has proven" is proven.
 
@@ -72,7 +72,7 @@ The rule says that a part needs a second game before it counts as done. This one
 | Risk | What we do |
 |---|---|
 | **Too much.** 54 units, 52 buildings, 225 models. Firestorm took volunteers [seven years](https://totemarts.games/games/firestorm/press/) | Steps that are games by themselves. After step 2 there is a game with one faction, even if nothing follows |
-| It is work to look at, and only you can say if it looks right | Judge outlines ten at a time. Final models only for what is fun already |
+| It is work to look at, and only you can say if it looks right | Judge outlines ten at a time. Outlines first, detail only once an outline is right |
 | Too many bodies for the server or for a card of the middle | Step 0. The army is a number, not a promise |
 | Two roles, one of them boring | People from above and below play the same evening, and say what bored them |
 | It looks like the other game after all | [The rules](REFERENCE.md), and the question at each verdict |
@@ -82,8 +82,8 @@ The rule says that a part needs a second game before it counts as done. This one
 
 | # | Question | We suggest |
 |---|---|---|
-| 1 | Our own names and looks, or closer to the other game? | **Our own.** The repository is public and under your name |
-| 2 | 16 against 16 as the main size? | **Yes**, tested for 24 |
+| 1 | Our own names and looks, or closer to the other game? | **Our own.** The repository is public and under your name. Not answered yet |
+| 2 | How large is a match? | **Decided 2026-12-21: as in Firestorm, 24 against 24** |
 | 3 | Where do models and Fab files live? | **A private store**, with only their list in git |
 | 4 | Is the first slice the Outfit against the Glut on foot? | **Yes** |
-| 5 | May the contest with Astra begin? It uses your Codex plan | **Yes, three models** |
+| 5 | May the contest with Astra begin? | **Decided 2026-12-21: yes, and with extraordinarily high fidelity.** See [the bar](ART.md#the-bar) |

@@ -13,14 +13,14 @@ Started 2026-12-21. The order of work: find what keeps the engine from being sta
 | A3 | On a slow card traced light goes off all at once, and mirrors and light change their look | Seen in Chrome on 2026-12-21, while another program used the card too | It gets cheaper in steps, and no step changes the light in a room by more than a few parts in a hundred |
 | A4 | Nothing fails when a live match flickers. Tests used still eyes and empty rooms | A1 was missed that way | A film of a match with bots is measured, lamps that turn or blink on purpose are left out, and too much fails |
 | A5 | Single pictures need more time on the processor than the 16.7 ms there are at 60 a second | Lowlight in Chrome. Without a bake beside it the slowest took 15 to 19, of which "prepare" was 10 to 15. Other programs used a quarter of the card | On a quiet machine the slowest of a minute stays under 16 |
-| A6 | Lowlight wears 207 skins and 192 fit in full. Up to 36 were softer than they should be | The numbers on the screen (F3) | The room for them follows the card's memory, and sizes stream one by one |
+| A6 | **Blocks Claimfall**, whose models wear four to twelve skins each. Lowlight wears 207 skins and 192 fit in full. Up to 36 were softer than they should be | The numbers on the screen (F3) | The room for them follows the card's memory, and sizes stream one by one |
 
 ## B. What other modern engines have and we do not
 
 | # | Gap | Now | Closed when |
 |---|---|---|---|
 | B1 | A sharp picture from fewer pixels, built up over time | Edges are steadied over time, but a smaller picture is only stretched | Half of the pixels look nearly like all of them, by a measure and by eye |
-| B2 | Detail that changes in small pieces of a model instead of the whole model | Two to five whole levels for each model. No clusters, though the plan asks for them | A test with a large model shows whether it is worth it in a browser. If not, that is written down |
+| B2 | Detail that changes in small pieces of a model instead of the whole model. **Claimfall needs the answer**: ships and halls with 300,000 to 500,000 triangles, where one stands at one end and sees the other | Two to five whole levels for each model. No clusters, though the plan asks for them | A test with a large model shows whether it is worth it in a browser. If not, that is written down |
 | B3 | Sound that is above, below or behind | Left and right, walls, doorways and echo. No filter for the shape of a head | It is there, can be turned off, and a test tells front from back |
 | B4 | Models that arrive in parts | A pack arrives whole, with its finest pictures | The first picture needs only the coarse sizes, and the time to it is measured |
 | B5 | An animation set good enough for people | Clips, matching and planted feet work. There is no library of recorded people that we may ship | A person walks, turns, stops and climbs, and holds up in a film from close by |
@@ -46,7 +46,7 @@ Most needed for a real game: `combat`, `items`, `sight`.
 
 ## E. What a large game of armies and bases needs
 
-Found on 2026-12-21 by reading the code against [the design of Claimfall](../games/claimfall/README.md): outdoors, 32 players and up to 200 bodies of the AI, vehicles, flyers, three factions. Nothing here was run. **Whoever hits a new limit adds a line on the same day,** with the way around it if there is one.
+Found on 2026-12-21 by reading the code against [the design of Claimfall](../games/claimfall/README.md): outdoors, 48 players and up to 200 bodies of the AI, vehicles, flyers, three factions. Nothing here was run. **Whoever hits a new limit adds a line on the same day,** with the way around it if there is one.
 
 | # | Gap | Now | Closed when | Where |
 |---|---|---|---|---|
@@ -64,7 +64,7 @@ Found on 2026-12-21 by reading the code against [the design of Claimfall](../gam
 | E12 | A tree of things to build and learn | Lowlight's holds 31 steps for all sides together, and it is full. One at a time, one effect each, and no step can ask for a building | 100 steps for each side, several at once, buildings as conditions, queues. Lowlight uses it too | A new part |
 | E13 | Bodies and buildings as texts | Weapons are. Bodies and buildings are lists in code, and each new one needs changes in about a dozen places of the client | One text and one model make a new unit that can be seen, heard and played | `crates/client`, `parts/figures` |
 | E14 | Bots for a whole war | Squads and leader are Lowlight's own, for two sides, rooms and three kinds of buildings | Squads are a part. A leader follows an opening from a text, for any number of sides | `parts/` |
-| E15 | Where models live | Lowlight's packs are 250 MB, in a public repository of more than 1 GB. Another game of this size would add about 470 MB, and again for each change | Packs come from a store by their content, and git holds only their list. Files that may not be public can lie there | `xtask` |
+| E15 | Where models live | Lowlight's packs are 250 MB, in a public repository of more than 1 GB. Claimfall would add an estimated 1.4 GB, and again for each change | Packs come from a store by their content, and git holds only their list. Files that may not be public can lie there | `xtask` |
 | E16 | Working on Linux | `cargo das browser` and `film` start Chrome and PowerShell of Windows, also on a Linux with Chrome and a graphics card. On the Linux machine with an AMD Radeon 8060S, `cargo das shot` and all tests of pictures draw with the processor, because the user is not in the group `render` | The same command works on both | `xtask` |
 
 This game would also be the second user of `combat`, `sight`, `calls`, `machines`, `machine_view` and `treks`, which closes most of C.
@@ -76,4 +76,4 @@ This game would also be the second user of `combat`, `sight`, `calls`, `machines
 4. C: a second use for `combat`, `items` and `sight`.
 5. B2 to B5, as the real game needs them.
 
-For Claimfall, before any of its rules: E5 first, because it can change the design. Then E16 and E15, then E1, E2, E3 and E7, which its first slice needs. A6 and B4 before its second faction. The rest in the order of [its plan](../games/claimfall/PLAN.md).
+For Claimfall, before any of its rules: E5 first, because it can change the design. Then E16 and E15, then E1, E2, E3 and E7, which its first slice needs. A6, B2 and B4 before its first finished set of models, because its fidelity rests on them. The rest in the order of [its plan](../games/claimfall/PLAN.md).

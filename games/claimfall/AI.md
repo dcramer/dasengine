@@ -7,7 +7,7 @@ The AI has four jobs: it **leads** a side when nobody wants to, moves the **squa
 1. **It plays the same game.** It knows only what its side has seen, pays the same prices, and sends the same wishes as a player. Only the level *Unfair* gets more ore, and says so.
 2. **It says why.** Every choice leaves a note, as `world.note` does in Lowlight. `cargo das ask` and the page `/why` show it. Players see the short form: *"Building a Flak Post: they have a Roost."*
 3. **It repeats.** Same seed, same match.
-4. **It has a budget:** 2 ms of the 8 ms that a step may take, for 150 bodies of the army and 32 players' stand-ins. Past that it thinks less often, farthest from people first.
+4. **It has a budget:** 2 ms of the 8 ms that a step may take, for 134 bodies of the army and up to 47 stand-ins for players. Past that it thinks less often, farthest from people first.
 5. **What it knows about the game is data.** Openings, plays and what a unit is good for are texts that reload while a match runs.
 
 ## 1. The leader
@@ -91,7 +91,7 @@ One small mind for all, and a text for each kind that says how it differs. `part
 
 How each of the 54 does it is in the column *The AI* of [the units](UNITS.md).
 
-**Getting there.** Groups share one field of ways for each size of body and target, instead of one search for each unit: an order to 75 bodies would otherwise need ten ticks and the budget of a whole step. Flyers go straight, over hills, around flak that they know of.
+**Getting there.** Groups share one field of ways for each size of body and target, instead of one search for each unit: an order to 67 bodies would otherwise need nine ticks and the budget of a whole step. Flyers go straight, over hills, around flak that they know of.
 
 **Workers** need no minds: dig, carry, back. They run to the next claim when shot at, and the leader brings them home.
 
