@@ -93,7 +93,7 @@ def gesture(clip, skeleton, rest):
     return result
 
 
-def actions(rig, model, skeleton):
+def actions(rig, model, skeleton, program=None):
     from pace import charge, scuttle
     from flight import soar
     from ritual import ritual
@@ -101,7 +101,7 @@ def actions(rig, model, skeleton):
     hall = (ritual, [(name, 60) for name in ("idle", "passage", "gate", "open", "open-gate")])
     from services import services
 
-    motion, clips = {
+    motion, clips = program or {
         **services,
         "threshold-solid": hall,
         "threshold": hall,
@@ -122,7 +122,7 @@ def actions(rig, model, skeleton):
         prev = {}
         for frame in range(frames + 1):
             matrices = (
-                gesture(clip, skeleton, rest) if clip in ("step", "lunge") else motion(clip, frame, frames, rest)
+                gesture(clip, skeleton, rest) if not program and clip in ("step", "lunge") else motion(clip, frame, frames, rest)
             )
             for key, parent, _ in art.BONES:
                 if key not in matrices:

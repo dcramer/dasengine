@@ -418,5 +418,6 @@ def convert(budget):
     print("Exported", round(time.monotonic() - start, 2))
 
 
-sys.stdout.reconfigure(line_buffering=True)
-convert(int(sys.argv[-1]))
+if __name__ == "__main__":
+    if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(line_buffering=True)
+    convert(int(sys.argv[-1]))
