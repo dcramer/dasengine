@@ -192,6 +192,32 @@ def material(model, key):
     return mat
 
 
+def cardiac_weights(weights, points, faces):
+    # Fine branches have sub-millimetre edges. A single weight step can move
+    # an endpoint 2 mm. Unify only the weights across edges that would see
+    # too much relative motion, keeping the vessel geometry intact.
+    p = points.reshape(-1, 3)
+    w = weights.reshape(-1, 4)[:, :3]
+    a, b = faces.ravel(), np.roll(faces, 1, axis=1).ravel()
+    lengths = np.linalg.norm(p[a] - p[b], axis=1)
+    group = np.arange(len(p))
+    # Differential travel at peak contraction, relative to the common lift.
+    travel = np.array([[0, 0, 0], [0.29, 0.19, 0.32], [-0.29, 0.19, 0.32]])
+    while True:
+        quantized = np.rint(w * 255)
+        quantized[np.arange(len(p)), w.argmax(1)] += 255 - quantized.sum(1)
+        delta = quantized @ travel / 255
+        excess = np.linalg.norm(delta[a] - delta[b], axis=1) > 0.83 * lengths
+        if not np.any(excess):
+            w[:] = quantized / 255
+            return
+        for i, j in zip(a[excess], b[excess]):
+            if group[i] != group[j]:
+                cluster = (group == group[i]) | (group == group[j])
+                group[cluster] = group[i]
+                w[cluster] = w[cluster].mean(0)
+
+
 def sample(part, rate, proxy):
     n, m = part["grid"]
     a, b = max(3, round(n * rate)), max(6, round(m * rate))
@@ -221,17 +247,11 @@ def sample(part, rate, proxy):
     j = np.zeros_like(wt, dtype=np.uint8)
     j[:, :, 0] = list(pivot).index(name)
     if name == "pump":
-        # At the tips of the coronary branches a single byte of difference
-        # moves adjacent vertices farther than their entire rest spacing.
-        # Bind each transverse section to its centreline and carry the
-        # last substantial ring's weights all the way to the tip.
-        q = p
-        if part.name.startswith("coronary"):
-            q = p[:, :-1].mean(1, keepdims=True)
-            q[-3:] = q[-4]
-        side = ramp(q[:, :, 0], -1.9, 1.9)
-        pulse = ramp(q[:, :, 1], 0.25, 2.1) * ramp(q[:, :, 1], 5.3, 3.69)
+        side = ramp(p[:, :, 0], -1.9, 1.9)
+        pulse = ramp(p[:, :, 1], 0.25, 2.1) * ramp(p[:, :, 1], 5.3, 3.69)
         wt[:, :, :3] = np.stack([1 - pulse, (1 - side) * pulse, side * pulse], -1)
+        if part.name.startswith("coronary"):
+            cardiac_weights(wt, p, f)
         j[:, :, 1] = list(pivot).index("left")
         j[:, :, 2] = list(pivot).index("right")
     if name.startswith("valve"):

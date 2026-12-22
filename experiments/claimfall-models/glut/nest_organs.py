@@ -232,11 +232,11 @@ def coronaries(p):
             r = width * (1 - f) ** 0.66 * (1 + 0.19 * sin(f * 18)) * min(1, 10 * f + 0.15)
             c = point(a, b)
             inset = unit(c - np.array([0.77 if right else -0.77, 3.05, 6.79]))
-            rows.append((*(c - inset * (r * 0.39 + 0.005)), r, r))
+            rows.append((*(c - inset * (r * 0.12 + 0.009 * cos(f * tau) - 0.006)), r, r))
             if not order and i in (3, 7, 9, 13):
                 artery(a, b, -0.121 if i % 3 else 0.114, du * 0.29, r * 0.54, 1, i)
         stroke(
-            "coronary", "artery" if order else "gut", rows, 23 if order else 38, 9 if order else 14, "pump", axis=Z
+            "coronary", "artery" if order else "gut", rows, 29 if order else 46, 9 if order else 14, "pump", axis=Z
         )
 
     for i in range(3):

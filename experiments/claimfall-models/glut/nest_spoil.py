@@ -88,7 +88,7 @@ def colony(name, p, bone):
         for t, u in [(0.38, 0.29), (0.26, 0.23), (0.59, 0.24), (0.71, 0.16)]:
             for i in range(10):
                 c = on(t + rng.normal(0, 0.025), u + rng.normal(0, 0.018))
-                size = rng.uniform(0.035, 0.077)
+                size = rng.uniform(0.019, 0.064)
                 bud(
                     "wart",
                     "pock" if i % 4 else "gut",
@@ -101,10 +101,12 @@ def colony(name, p, bone):
                     m=12,
                 )
                 if i % 3 == 0:
-                    loop("scab", "gut", c - Z * size * 0.3, X * size, Y * size * 0.93, 0.013, 17, 7, bone)
+                    bud("scab", "gut", c + Z * size * 0.57, size * 1.27, size * 1.3, size * 0.68, bone, n=9, m=12)
         for t, u in [(0.17, 0.264), (0.362, 0.209), (0.54, 0.269), (0.66, 0.25)]:
             c = on(t, u) - 0.036 * Z
             grub(c, Y - X * rng.uniform(-0.73, 0.34), -Z, rng.uniform(0.102, 0.19), bone)
+        if bone == "valve1":
+            grub(np.array([4.17, 2.13, -12.077]), Y - 0.33 * X, -Z, 0.158, bone)
     if name == "barrel":
         for t, u in [(0.56, 0.76), (0.44, 0.93), (0.47, 0.59)]:
             c = on(t, u)
@@ -124,7 +126,7 @@ def spoil():
             "base",
         )
     # The rim of a caved-in work helmet, 32 cm across, with lamp and harness.
-    c = np.array([2.73, 0.194, -13.44])
+    c = np.array([3.13, 0.194, -13.44])
     bud("feeding bed", "mud", c + X * 0.27 - Y * 0.17 - Z * 0.03, 0.82, 0.16, 0.39, "base", n=12, m=25)
     t = samples(26)[:, None]
     a = samples(47)[None, :] * tau
@@ -166,7 +168,7 @@ def spoil():
         axis=Z,
     )
     for i in range(5):
-        x = 2.99 + 0.105 * i
+        x = 3.39 + 0.105 * i
         stroke(
             "rib fragment",
             "tooth",
@@ -186,7 +188,7 @@ def spoil():
             axis=X,
             form="blade",
         )
-    for x, z in [(2.39, -13.79), (2.84, -13.88), (-3.91, -12.94)]:
+    for x, z in [(2.79, -13.79), (3.24, -13.88), (-3.91, -12.94)]:
         stroke(
             "long bone",
             "tooth",
@@ -208,4 +210,4 @@ def spoil():
             "base",
             axis=Y,
         )
-    grub(np.array([3.21, 0.4, -13.51]), X, Y, 0.16, "base")
+    grub(np.array([3.61, 0.4, -13.51]), X, Y, 0.16, "base")
