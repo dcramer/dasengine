@@ -18,6 +18,11 @@ def mount(obj, src, t, points):
             a = ramp(y, 0.746, 0.936)
             c = ramp(y, 0.705, 0.515)
             return {"sash0": a, "sash1": 1 - a - c, "sash2": c}
+    elif src.name.startswith(("plume", "barb", "rachis")):
+
+        def weights(x, y, z):
+            a = ramp(z, 0.557, 0.855)
+            return {"plume": 1 - a, "pennon": a}
     elif src.name.startswith("finger"):
 
         def weights(x, y, z):
@@ -77,6 +82,8 @@ def sample(src, n, m):
     # longitudinal seam inside the cuirass and the cut ends under armour.
     if src.name.startswith("corset"):
         uv *= (2, 1.25)
+    if src.name.startswith(("capsule", "keel")) and src["bone"] in ("hood", "body"):
+        uv *= (2, 2)
     data.uv_layers.new().data.foreach_set("uv", np.ascontiguousarray(uv, "f").ravel())
     mount(obj, src, np.repeat(v[: len(rr)], n), points)
     obj["fabric"] = key
@@ -85,6 +92,7 @@ def sample(src, n, m):
 
 
 def convert(budget):
+    name = Path(bpy.data.filepath).stem
     start = time.monotonic()
     bpy.context.preferences.edit.use_global_undo = False
     art.BONES[:] = [(b, p, tuple(V(q) * 0.001)) for b, p, q in json.loads(bpy.context.scene["skeleton"])]
@@ -115,7 +123,7 @@ def convert(budget):
     points = np.array([v.co[:] for o in low for v in o.data.vertices])
     print("Bounds", points.min(0), points.max(0))
     art.OUT = str(out)
-    check.loose("duelist", low, [], budget, 0)
+    check.loose(name, low, [], budget, 0)
     for key in sorted(mats):
         mat = finish(key)
         for obj in low:
@@ -126,15 +134,15 @@ def convert(budget):
     ):
         bpy.ops.object.join()
     model = low[0]
-    model.name = "duelist"
+    model.name = name
     if model.data.validate(verbose=True):
         raise ValueError("Invalid faces. Check the sampled grid before exporting.")
     model.data.transform(art.ACROSS)
-    rig = art._rig("duelist", model)
+    rig = art._rig(name, model)
     art._select([model, rig], model)
     print("Writing", art._count([model]), "triangles", len(art.BONES), "bones", round(time.monotonic() - start, 2))
     bpy.ops.export_scene.gltf(
-        filepath=str(out / "duelist.glb"),
+        filepath=str(out / f"{name}.glb"),
         export_format="GLB",
         use_selection=True,
         export_apply=False,

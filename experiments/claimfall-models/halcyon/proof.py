@@ -13,9 +13,11 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from form import palette, out
 
-root = out / "duelist" / sys.argv[-1]
+walker = "strider" in sys.argv
+model = "strider" if walker else "duelist"
+root = out / model / sys.argv[-1]
 root.mkdir(exist_ok=True, parents=True)
-with (out / "duelist.glb").open("rb") as f:
+with (out / f"{model}.glb").open("rb") as f:
     f.seek(12)
     length, kind = struct.unpack("<II", f.read(8))
     meta = json.loads(f.read(length))
@@ -47,7 +49,7 @@ def projection(az, el, distance, size):
         assert tint == (key == "side"), f"Unexpected tint for {key}. Check art.keeps before export."
         ink = np.array(list(bytes.fromhex(palette[key]))) / 255.0
         idx = read(prim["indices"]).reshape(-1, 3)
-        p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [0, 1.1, -0.12]
+        p = read(prim["attributes"]["POSITION"]) * [-1, 1, -1] - [0, 1.5 if walker else 1.1, -0.12]
         q = p @ basis.T
         px = size * 0.5 + (q[:, :2] * 1440 / (2 * np.tan(0.45))) / (distance - q[:, 2:])
         tri = px[idx]
@@ -94,7 +96,7 @@ def save(name, buf):
     )
 
 
-p, seen = projection(18, 48, 60, 84)
+p, seen = projection(18, 48, 60, 112 if walker else 84)
 
 
 def side(rgb):
@@ -105,14 +107,17 @@ save(
     "60m.png",
     np.hstack([side(c) for c in ((0.19, 0.46, 1), (1, 0.14, 0.13), (0.11, 0.86, 0.78), (1, 0.91, 0.11))]),
 )
-p, seen = projection(25, 14, 11, 440)
+p, seen = projection(25, 14, 15 if walker else 11, 440)
 grey = (p[:, :, :3] @ [0.213, 0.715, 0.072])[:, :, None]
 save("values.png", np.repeat(np.hstack([1.0 - seen, np.where(seen, grey, 0.93)]), 3, axis=2))
 
 
 def check_pose():
     """Apply shot's global rotations to points using the GLB bind matrices and weights."""
-    from pose import stride
+    from pose import stride, step
+
+    if walker:
+        stride = step
     from mathutils import Matrix
 
     nodes = meta["nodes"]
@@ -147,7 +152,7 @@ def check_pose():
         active = {names[j] for j in np.unique(joints[weights > 0])}
         used.update(active)
         key = meta["materials"][prim["material"]]["name"].split()[-1]
-        if key in ("rim", "blade"):
+        if not walker and key in ("rim", "blade"):
             assert active == {"blade.l", "blade.r"}, f"Split the light from the bracer on {key}."
         else:
             assert all(not name.startswith("blade.") for name in active), f"Hardware attached to blade on {key}."
@@ -159,8 +164,8 @@ def check_pose():
             floor[names[i]] = min(floor.get(names[i], 10.0), ys.min())
     print("Weighted joints", len(used), "parents without direct bindings", sorted(set(names) - used))
     for name in sorted(floor):
-        if name.startswith(("inner", "outer", "foot", "blade", "sash")):
-            print("Lunge", name, "lowest point", round(floor[name] * 1000, 2), "mm")
+        if name.startswith(("inner", "outer", "foot", "blade", "sash", "knee", "pennon")):
+            print("Step" if walker else "Lunge", name, "lowest point", round(floor[name] * 1000, 2), "mm")
 
 
 check_pose()

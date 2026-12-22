@@ -2,31 +2,31 @@
 
 ## Delivery
 
-The current pictures are in `target/halcyon/duelist/r6/`. Rounds 1–4 are the full reviews. Rounds 5 and 6 show the subsequent changes. The two team pictures are `blue.png` and `red.png`. The neutral view is `front.png`. The 40 m picture has the original framing. `chest.png` shows the reflected horizon and the single filled cut.
+The last focused review is in `target/halcyon/duelist/r7/`. Rounds 1–4 contain full sets and 5–6 include the unchanged details, distance views and lunge. Round 7 shows the revised jewellery in neutral, blue and red. The close hand, palm and chest are from before the final setting adjustment.
 
 | Measurement | Result |
 | --- | --- |
-| Dense master | 7,651,128 triangles, 464 formed pieces, 83,545,610 bytes compressed |
-| `target/halcyon/duelist.pack` | 30,177,428 bytes, one shape, 397,624 / 159,048 / 63,618 triangles |
-| Rest bounds, including blades | 2.517 × 2.1995 × 1.359 m |
+| Dense master | 8,081,608 triangles, 516 formed pieces, 88,286,822 bytes compressed |
+| `target/halcyon/duelist.pack` | 30,474,088 bytes, one shape, 430,984 / 172,392 / 69,326 triangles |
+| Rest bounds, including blades | 2.517 × 2.1997 × 1.359 m |
 | Skeleton | 44 bones, 42 with direct weights, two positioning parents |
 | Skins | 19 shared 1024² finishes and three glow layers, 22 slots |
-| Art library check on the reduction | 0 loose of 464 and 0% flat and empty |
-| Tint | Five neutral fields, 16.6% visible coverage at 60 m, 48° elevation and 18° azimuth in the diagnostic projection |
+| Art library check on the reduction | 0 loose of 516 and 0% flat and empty |
+| Tint | Five neutral fields, 14.5% visible coverage at 60 m, 48° elevation and 18° azimuth in the diagnostic projection |
 
 Texture density uses 1024 times the square root of UV area over surface area in square metres. Each piece uses a full die, often shared with its opposite number. The importer averages all parts of a finish, so small fittings and individual threads can inflate the reading. The second column below measures the largest connected piece of the finish, joining UV splits at identical positions. The third column is the importer figure. These area averages include returns. Density varies with direction.
 
 | Region | Largest piece, px/m | Importer, px/m |
 | --- | ---: | ---: |
 | Face | 2,473 | 2,473 |
-| Skin on neck and hands | 2,168 | 9,471 |
+| Skin on neck and hands | 2,168 | 9,744 |
 | Suit | 1,599 | 1,900 |
 | Mirror | 1,478 | 1,478 |
 | Old gold | 1,467 | 2,507 |
-| Frame | 1,496 | 5,582 |
-| Enamel | 1,620 | 1,969 |
-| Cloth | 1,490 | 7,258 |
-| Blade core | 2,691 | 4,527 |
+| Frame | 1,492 | 5,645 |
+| Enamel | 1,589 | 1,925 |
+| Cloth | 1,486 | 7,239 |
+| Blade core | 2,691 | 5,967 |
 
 ## Working files
 
@@ -35,7 +35,7 @@ The compressed master lives at `~/.local/share/claimfall-models/duelist/duelist.
 ```sh
 A=experiments/claimfall-models/halcyon
 T=target/halcyon
-taskset -c 24-29 zsh "$A/build.zsh" sculpt 398000
+taskset -c 24-29 zsh "$A/build.zsh" sculpt 440000
 taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/proof.py" -- review
 SIZE=512 taskset -c 24-29 python3 "$A/views.py" review
 SIZE=512 taskset -c 24-29 python3 "$A/views.py" review lunge
@@ -43,7 +43,7 @@ SIZE=512 taskset -c 24-29 python3 "$A/views.py" review lunge
 
 Omit `sculpt` to take a different triangle budget from the saved master. The sampler keeps whole cross sections, interpolates no new positions and carries the master normals to them. Keep the grid order if editing by hand. The target is approximate. At very low counts the importer also simplifies. The script passes `most=` and `pixels=100000` explicitly. The pack, GLB, cached finishes and photographs stay under `target/halcyon/`. The pack contains the single shape `duelist`. Two independent blade bones carry the entire light including the filaments. The crystal wells, coils and claws remain on the forearms.
 
-The inlay is applied over its own gold setting with a dark reveal. Only the light enamel takes tint. Every other finish gets `das_art.keeps`, including the three luminous materials. This branch's stock pack view in `tools/shot/src/pack.rs` uses a white multiplier and has no tint parameter. Blue and red use a copy of the shot binary from Outfit commit `4652e4d`, which adds that option. To repeat them here, run `DAS_TINT_SHOT="$T/das_shot_tint" SIZE=444 taskset -c 24-29 python3 "$A/views.py" review blue red`. When that change lands the environment variable can be dropped. `proof.py` checks the exported flags on each primitive, then projects the exported triangles at 60 m from above with flat pigments and a simple light. Blue, red, teal and yellow appear left to right. These and the black and grey studies are diagnostic images. All other pictures are level-zero engine views with the light on the camera side. The floor in shot stands four percent of the bounds above the sole. Two half turns on stage and base lift the picture by 88 mm.
+The inlay is applied over its own gold setting with a dark reveal. Only the light enamel takes tint. Every other finish gets `das_art.keeps`, including the three luminous materials. The rebased engine supports tint directly. For earlier builds `DAS_TINT_SHOT` selects a matching tint-enabled shot binary. `proof.py` checks the exported flags on each primitive, then projects the exported triangles at 60 m from above with flat pigments and a simple light. Blue, red, teal and yellow appear left to right. These and the black and grey studies are diagnostic images. All other pictures are level-zero engine views with the light on the camera side. The floor in shot stands four percent of the bounds above the sole. Two half turns on stage and base lift the picture by 88 mm.
 
 ## Reviews
 
@@ -88,6 +88,12 @@ Compared all nine engine pictures and the opposite lunge angle with the three-qu
 The project review highlighted the white shoulder and thigh shapes, gold, waist, trophies and fingers. The shoulders now rise to points. The enamel is set under a raised gold return over black backing. Its relief runs along a bent keel with two incised channels and a shaded perimeter. On the gold the material separates dark oxide, peened depressions, the faint double line around the leaves and polished crests. The belly now closes in chevrons over dark gussets with two narrow lights. The sash has deeper folds, an interlaced border, broken lower edge and five tokens. From the top they are a silver leaf, open ring with a stone, crossed blades, a moon and a twin pendant. The fingers narrow at the shafts and have knuckle pads, flexion creases, projecting claws, extensor tendons and a ring. The lower lids are shaped in the face.
 
 The fifth study includes the underside of the hand in `palm.png`. Viewed head on, the outer fingers still look quite round. The turned view shows the nails and the folds of the palm. The chest study exposed a problem with the repair disappearing below an arch. Moved the filled cut down across the calm part of the mirror. Measuring connected pieces also exposed the torso at 1,011 px/m. The suit now repeats across the torso. The sixth study verifies both changes. The top of the master measured 2.1997 m on reopening a copy in Blender. All 464 Blender meshes passed validation. Checked front, back, side, perspective and top again and closed the copy.
+
+### Round 7
+
+The short follow-up replaces the simulated cuts on four fields with a stepped return and pitched relief. The raised gold line runs on a darker bed into an eight-sided stone with a cut table. A first front shot showed the shoulder setting around the back of the arm. Moved the relief forward within the same fixed boundary and checked the shoulder, front and two tints again. The knuckle stands proud, the shafts narrow between joints, the nails wrap the last bend and the blade trails break into fine curls. The paired channel on brass has a deeper trough and a burnished bank. The last import took 23.8 s. The first chest shot took 108.2 s including over a minute waiting for compiler capacity. After the rebuild, the 522 × 408 shoulder took 16 s with the current engine.
+
+These changes take the finest level above the original 400k estimate. The structure is clearer in both side colours. The shoulder still has a broad area that reads as smooth and some daylight around its rolled edge. The stone can read black at a distance. The grooves show better on the wrist than the breast and some flexion folds remain too regular.
 
 ## Limits
 

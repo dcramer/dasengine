@@ -18,6 +18,10 @@ F = V([0, 0, -1])
 X = V([1, 0, 0])
 grey = "grey" in sys.argv
 palette = {
+    "steel": "48617a",
+    "pewter": "abb4bf",
+    "silver": "c4cbd5",
+    "temper": "78859a",
     "suit": "292b39",
     "seal": "403e49",
     "onyx": "201c25",
@@ -237,7 +241,10 @@ def field(o, start, end, span, name, k=1):
         t = np.linspace(0, 1, 17 if grey else m * 4 + 1)[:, None]
         a = np.arange(-count // 2, count // 2)[None, :] * (2 * pi / count)
         w = np.maximum(0.012, sin(pi * t)) ** 0.56 * (1.16 - 0.34 * t)
-        u = span * w * sin(a) * scale
+        # Move the keel toward the forward-facing third of the dome.
+        # This map preserves both boundaries and never folds the backing.
+        bend = {"standard": 0.63, "pennant": 0.35, "carapace": 0.49, "shield": 0.27}[name]
+        u = span * w * (sin(a)-bend)/(1-bend*sin(a)) * scale
         v = (start + end) / 2 + (t - 0.5) * (end - start) * scale
         # Bilinear interpolation of the host, raised along the local normal.
         data = o.data
@@ -278,7 +285,7 @@ def field(o, start, end, span, name, k=1):
             bevel = ramp(abs(sin(a)), 0.792, 0.875)
             d = 7 + w * (
                 5 * cos(a)
-                + front * (9 + 24 * ridge - 11 * bevel - 7 * ramp(x, 0.34, 0.41) + 6 * ramp(x, 0.41, 0.68))
+                + front * (10 + 31 * ridge - 12 * bevel - 15 * ramp(x, 0.32, 0.42) + 13 * ramp(x, 0.42, 0.72))
             )
         pts = read("co") * 1000 + read("normal") * (k * d)[..., None]
         panel = grid(name, o["bone"], mat, pts, n, m)
@@ -314,7 +321,7 @@ def field(o, start, end, span, name, k=1):
         res=(10, 32),
     )
     # A lozenge set across the elbow of the S, with an octagonal crown.
-    t, a = 0.39, 0.24
+    t, a = 0.41, 0.26
     loc = trace(panel, t, a, 9 * k)
     face = unit(trace(panel, t, a, 10 * k) - loc)
     axis = unit(trace(panel, t + 0.01, a) - trace(panel, t - 0.01, a))

@@ -9,3 +9,11 @@ stride = (
     "thigh.l:-33,0,0;shin.l:13,0,0;heel.l:-1,0,0;foot.l:21,0,0;"
     "sash0:-22,0,-13;sash1:-17,0,3;sash2:8,0,5;"
 )
+
+
+# Swing the right front point forward and the left rear one back.
+step = (
+    "hip.fore.r:10,0,9;elbow.fore.r:-6,0,7;knee.fore.r:12,0,-14;"
+    "hip.aft.l:-9,0,-11;elbow.aft.l:7,0,-3;knee.aft.l:-11,0,9;"
+    "hood:4,-8,0;eye:-4,8,0;plume:-17,0,0;pennon:-23,0,0;"
+)

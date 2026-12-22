@@ -6,10 +6,15 @@ fi
 export OMP_NUM_THREADS=6 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=6 CARGO_BUILD_JOBS=6 RAYON_NUM_THREADS=6
 A=experiments/claimfall-models/halcyon
 T=$PWD/target/halcyon
-M=$HOME/.local/share/claimfall-models/duelist/duelist.blend
-mkdir -p $T/duelist ${M:h}
+model=duelist
+if [[ ${1:-} == strider ]]; then
+    model=strider
+    shift
+fi
+M=$HOME/.local/share/claimfall-models/$model/$model.blend
+mkdir -p $T/$model ${M:h}
 if [[ ${1:-} == sculpt ]]; then
-    blender -t 6 -b --factory-startup --python-exit-code 1 -P $A/duelist.py
+    blender -t 6 -b --factory-startup --python-exit-code 1 -P $A/$model.py
     shift
 fi
 count=${1:-398000}
@@ -19,4 +24,4 @@ if [[ $count != <-> ]] || (( count<40 || count>1000000 )); then
 fi
 blender -t 6 -b "$M" --python-exit-code 1 -P $A/ship.py -- "$count"
 cd "${DAS_ENGINE_ROOT:-.}"
-cargo das import "$T/duelist.pack" most=$count pixels=100000 duelist="$T/duelist.glb"
+cargo das import "$T/$model.pack" most=$count pixels=100000 $model="$T/$model.glb"
