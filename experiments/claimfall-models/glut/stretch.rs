@@ -87,6 +87,42 @@ fn check(name: &str) -> Result<bool, String> {
             active.len()
         );
         for clip in &clips {
+            if name == "popper"
+                && level == 0
+                && matches!(clip.name.as_str(), "roll" | "curl" | "uncurl" | "fall" | "walk" | "idle")
+            {
+                let mut low = f32::MAX;
+                let mut high = f32::MIN;
+                let mut last = 0.;
+                let mut mark = 0;
+                // Check the packed support point at 120 Hz, including interpolated rotations.
+                for tick in 0..=(clip.moments - 1) * 4 {
+                    let pose = Pose::of_take(&rig, clip, tick as f32 / 120.);
+                    let (at, y) = pts
+                        .iter()
+                        .enumerate()
+                        .map(|(i, p)| {
+                            assert_eq!(p.joints.len(), 1);
+                            (i, pose.point(&rig, p.joints[0].0, p.at).y)
+                        })
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .unwrap();
+                    if y < low {
+                        low = y;
+                        mark = at;
+                    }
+                    high = high.max(y);
+                    last = y;
+                }
+                println!(
+                    "  {} floor min {:.3} max {:.3} end {:.3} mm lowest {}",
+                    clip.name,
+                    1000. * low,
+                    1000. * high,
+                    1000. * last,
+                    describe(mark)
+                );
+            }
             let mut worst = (1_f32, 0, 0, 0, 0.);
             let mut bad = vec![false; active.len()];
             for tick in 0..=(clip.moments - 1) * 2 {

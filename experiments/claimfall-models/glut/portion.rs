@@ -32,7 +32,7 @@ fn main() -> Result<(), String> {
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
         "drifter" => (V(0., 4.7, 0.), 12.8),
         "matron" => (V(0., 1.38, 0.12), 5.99),
-        "popper" => (V(0., 0.5, 0.), 1.93),
+        "popper" => (V(0., 0.5, 0.), 2.21),
         _ => {
             let (y, d) = match name {
                 "nipper" => (0.5, 2.1),
@@ -146,13 +146,29 @@ fn main() -> Result<(), String> {
         for clip in &clips.takes {
             let n = clip.moments - 1;
             println!("{} {} {:0.4} m/s", clip.name, n, clip.pace);
-            if name == "matron" && (clip.name == "walk" || clip.name == "run") {
-                let stance = if clip.name == "walk" { 28 } else { 8 };
-                for i in 0..4 {
+            if (name == "matron" && (clip.name == "walk" || clip.name == "run"))
+                || (name == "popper" && clip.name == "walk")
+            {
+                let stance = if name == "popper" {
+                    14
+                } else if clip.name == "walk" {
+                    28
+                } else {
+                    8
+                };
+                for i in 0..if name == "popper" { 2 } else { 4 } {
                     for side in ["l", "r"] {
                         let label = format!("toe{i}.{side}");
                         let joint = clips.bone(&label).ok_or_else(|| format!("No {label} in pack"))?;
-                        let ankle = clips.bones[joint].at;
+                        let ankle = if name == "popper" {
+                            V(
+                                if side == "r" { 0.579 } else { -0.579 },
+                                0.147,
+                                if i == 0 { -0.413 } else { 0.413 },
+                            )
+                        } else {
+                            clips.bones[joint].at
+                        };
                         let offset = if (i + usize::from(side == "r")) % 2 == 1 { n / 2 } else { 0 };
                         let mut first = None;
                         let mut slip = 0_f32;

@@ -265,6 +265,8 @@ def motion(model):
     labels = list(joints)
     flip = Matrix.Diagonal((-1.0, 1.0, -1.0, 1.0))
     points = V(list(joints.values())) * bake.flip
+    if hasattr(creature, "centres"):
+        points[2:] = creature.centres(labels[2:]) * bake.flip
     inv = np.tile(np.eye(4), (len(labels), 1, 1))
     inv[:, 3, :3] = -points
     for label, p in zip(labels, points):

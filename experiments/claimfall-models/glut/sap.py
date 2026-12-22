@@ -54,20 +54,20 @@ def maps(key):
         foam = np.zeros_like(g)
         if key == "fizz":
             rng = np.random.default_rng(128)
-            for i in range(27):
-                a, b, r = rng.uniform(0, tau), rng.uniform(1.79, 4.64), rng.uniform(0.026, 0.193)
-                h = 4 * sin((u - a) * 0.5) / r
+            for i in range(56):
+                a, b, r = rng.uniform(0, tau), rng.uniform(1.79, 4.64), rng.uniform(0.063, 0.256)
+                h = 3.36 * sin((u - a) * 0.5) / r
                 k = (v - b) / r
                 radial = h * h + k * k
                 foam += (
-                    np.exp(-8 * (radial - 1) ** 2) * (0.271 + 0.27 * k)
-                    - 0.22 * ramp(radial, 0.89, 0.11)
+                    np.exp(-8 * (radial - 1) ** 2) * (0.56 + 0.49 * k)
+                    - 0.48 * ramp(radial, 0.89, 0.11)
                     + 0.79 * np.exp(-21 * ((h + 0.31) ** 2 + (k - 0.52) ** 2))
                 )
         depth = depth * (tone + 0.48 * foam - 0.227 * knots)
         color = wall * tone[:, None] + acid * depth[:, None]
-        light = acid * (depth * (0.47 - 0.41 * branches) + 0.29 * foam)[:, None]
-        relief = 2.16 * branches + 1.02 * knots + 0.31 * g + 0.16 * s + 0.073 * d + 0.293 * foam
+        light = acid * (depth * (0.47 - 0.41 * branches) + 0.63 * foam)[:, None]
+        relief = 2.16 * branches + 1.02 * knots + 0.31 * g + 0.16 * s + 0.073 * d + 0.674 * foam
         rough = 0.245 + 0.065 * g - 0.081 * branches - 0.06 * knots
     elif key == "meal":
         from nest_organs import tree_map
