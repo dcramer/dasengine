@@ -45,11 +45,14 @@
 |---|---|---|
 | Roughneck | Finished, waits for the owner | 2026-12-21 |
 | Nipper | Finished, waits for the owner | 2026-12-21 |
-| Duelist | Finished, its large fields get one more pass | 2026-12-21 |
-| Anvil, Anvil planted | Finished, its steel gets lighter, waits for the owner | 2026-12-21 |
+| Duelist | Finished, waits for the owner | 2026-12-22 |
+| Anvil, Anvil planted | Finished, its steel looks like primer and gets one more pass | 2026-12-22 |
 | Needler | Finished, waits for the owner | 2026-12-21 |
-| Strider | Finished, its large fields get one more pass | 2026-12-21 |
-| Breaker, Old Hunger, Bulwark | Begun | 2026-12-21 |
+| Strider | Finished, waits for the owner | 2026-12-22 |
+| Breaker | Finished, its steel looks like primer and gets one more pass | 2026-12-22 |
+| Old Hunger | Finished, still needs to run at the game's speed | 2026-12-22 |
+| Bulwark | Goes back: gold like wood, body not close enough to what it winks at | 2026-12-22 |
+| Medlift, Skimmer, Kite | Begun | 2026-12-22 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
@@ -61,7 +64,10 @@ At the finest level, before anything is made lighter. No battle has been measure
 |---|---|---|---|---|
 | Roughneck | 784,000, and 149,000 for the rifle | 24 and 9 | 39 MB | A stiff face, boot scratches too straight, primer takes a little of the side's colour |
 | Nipper | 474,000 | 45 | 80 MB | Shoulder round and glossy, both hooks lie over each other from the side |
-| Duelist | 431,000 | 22 | 30 MB | Large fields still smooth, the side's colour on only a seventh of it, fingers round |
-| Anvil | 976,000 in each form | 29, shared by both | 80 MB for both | Inner arms too clean and dark, mud stiff, tracks do not run and springs do not work yet |
+| Duelist | 515,000 | 22 | 30 MB | Fingers a little round |
+| Anvil | 976,000 in each form | 29, shared by both | 82 MB for both | Steel flat and grey, mud stiff, tracks do not run and springs do not work yet |
 | Needler | 554,000 | 44 | 81 MB | Scales on the ground soft, hood cloudy, quill tips in bunches |
-| Strider | 539,000 | 14 | 20 MB | Silver lines break on curves, plume too regular, large fields too smooth |
+| Strider | 653,000 | 13 | 20 MB | Plume too regular, its largest fields softer than the others |
+| Breaker | 982,000 | 40 | 36 MB | Steel flat and grey, the shoulder hides the helmet from the side, vents at the back shallow |
+| Old Hunger | 994,000 | 156 | 244 MB | Belly and upper legs soft up close, some ivory like wood, shell a bit varnished |
+| Bulwark | 935,000 | 14 | 23 MB | Gold like wood, guns melt into the body from some sides, plinth too clean |

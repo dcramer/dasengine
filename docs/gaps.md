@@ -13,7 +13,7 @@ Started 2026-12-21. The order of work: find what keeps the engine from being sta
 | A3 | On a slow card traced light goes off all at once, and mirrors and light change their look | Seen in Chrome on 2026-12-21, while another program used the card too | It gets cheaper in steps, and no step changes the light in a room by more than a few parts in a hundred |
 | A4 | Nothing fails when a live match flickers. Tests used still eyes and empty rooms | A1 was missed that way | A film of a match with bots is measured, lamps that turn or blink on purpose are left out, and too much fails |
 | A5 | Single pictures need more time on the processor than the 16.7 ms there are at 60 a second | Lowlight in Chrome. Without a bake beside it the slowest took 15 to 19, of which "prepare" was 10 to 15. Other programs used a quarter of the card | On a quiet machine the slowest of a minute stays under 16 |
-| A6 | **Blocks Claimfall.** Its first models at full detail wear 29 and 39 skins of 1024 each, so five kinds of body fill the room. Lowlight wears 207 skins and 192 fit in full. Up to 36 were softer than they should be | The numbers on the screen (F3) | The room for them follows the card's memory, and sizes stream one by one |
+| A6 | **Blocks Claimfall.** Its first models at full detail wear 29 and 39 skins of 1024 each, so five kinds of body fill the room. Its largest creature, 7 m, wears 156 alone and is still soft in places. Lowlight wears 207 skins and 192 fit in full. Up to 36 were softer than they should be | The numbers on the screen (F3) | The room for them follows the card's memory, and sizes stream one by one |
 
 ## B. What other modern engines have and we do not
 

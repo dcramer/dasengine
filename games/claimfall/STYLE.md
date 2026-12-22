@@ -85,6 +85,15 @@ Rough goes from 0 (mirror) to 1 (chalk).
 | Dark steel swallows the shape from 20 m | The main colour covers more than the dark core. Black is for joints, gaps and rubber. In even light the shape must read without any side's colour |
 | Lips and gums in clean red look painted | Brown and dull at the rim, wet only inside |
 
+### Metal and movement, learnt from the first heavies
+
+| Fault | Rule |
+|---|---|
+| Steel in one light, even grey looks like a model kit in primer | Steel is metal: it mirrors a little, and its brightness changes over one plate. Bare and bright at the edges, dark and oily round bolts and hinges, brown streaks below them. Two or three kinds of steel on one model |
+| Dark veins in gold look like varnished wood | Gold has no grain and no black lines painted on it. Engraving is a groove in the shape, with one clean pattern, and the plate between is calm |
+| Cracks like veins in enamel look like skin | Enamel has chips at the rim and hair-fine scratches. Veins belong to the Glut |
+| A walk of 1 m/s, and the game moves it at 6 to 8 | Each body has a slow walk **and a run at its `speed` in `numbers.toml`**. Feet stay planted at both. The run is what players see |
+
 ## By kind
 
 | Kind | Look here |
