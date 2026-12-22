@@ -26,370 +26,6 @@ def course(b, key, y, z, w, d, h):
     )
 
 
-def shrine(b, t):
-    # A clipped rectilinear abacus, hollow mouldings and a worn landing.
-    for key, y, w, d, h in [
-        ("steel", 2101, 922, 724, 96),
-        ("stone", 2190, 887, 746, 149),
-        ("frame", 2321, 811, 698, 45),
-        ("flute", 3170, 773, 679, 114),
-        ("stone", 3275, 876, 731, 188),
-        ("onyx", 3450, 909, 748, 41),
-        ("frame", 3480, 950, 781, 57),
-        ("stone", 3522, 980, 812, 137),
-        ("pearl", 3652, 866, 715, 29),
-    ]:
-        course(t, key, y, 808, w, d, h)
-    for i in range(4):
-        circlet("rotor", b, ("steel", "frame", "onyx", "brass")[i], [0, 1898 + 81 * i, 0], Y, 756 - i * 21, 59)
-    sweep(
-        "hatch",
-        b,
-        "brass",
-        [
-            (0, 803, 821, 41, 39),
-            (0, 1130, 1176, 515, 124),
-            (0, 1491, 1205, 657, 165),
-            (0, 1789, 1134, 524, 124),
-            (0, 1961, 897, 132, 84),
-        ],
-        -F,
-        axis=Y,
-        lip=51,
-        bow=0.4,
-        res=(60, 32),
-    )
-    jewel("latch", b, (0, 1472, 1364), Y, -F, 123, 281)
-    # Keystone below the cap, flutes cut with diminishing radii.
-    jewel("seal", t, (0, 2860, 1384), Y, -F, 155, 375, "steel")
-    cut_stone(t, V([0, 2826, 1459]), Y, -F, 94, 138)
-    for s in (1, -1):
-        form.side = s
-        # The two fixing holes remember the missing statue.
-        for z, w, d in [(694, 112, 108), (1163, 166, 194)]:
-            p = V([425, 3683, z])
-            lens("socket", t, "onyx", p, (w, 14, d), Y, F, (38, 12))
-            circlet("socket collar", t, "flute", p, Y, w, 12)
-            circlet("socket collar", t, "pewter", p + Y * 11, Y, w * 0.67, 22)
-            for j in range(6):
-                a = j * pi / 3
-                lens(
-                    "rivet",
-                    t,
-                    "frame",
-                    p + V([cos(a) * w * 0.88, 13, sin(a) * w * 0.88]),
-                    (8, 7, 8),
-                    Y,
-                    F,
-                    (12, 8),
-                )
-        for i in range(4):
-            x = 256 + i * 105
-            sweep(
-                "reed",
-                t,
-                "flute",
-                [
-                    (x, 2377, 1439 - 11 * i, 4, 4),
-                    (x, 2588, 1404 - 10 * i, 42, 39),
-                    (x, 2957, 1349 - 9 * i, 35, 31),
-                    (x, 3198, 1392 - 7 * i, 12, 24),
-                ],
-                -F,
-                axis=Y,
-                lip=7,
-                res=(22, 20),
-            )
-        # Layered armour around the reliquary. Thin ribs veil the heart light.
-        cowl = sweep(
-            "cowl",
-            t,
-            "brass",
-            [
-                (54, 2161, -886, 5, 5),
-                (477, 2313, -816, 195, 153),
-                (657, 2706, -690, 204, 201),
-                (610, 3102, -573, 197, 220),
-                (357, 3527, -436, 141, 153),
-                (165, 3841, -140, 87, 96),
-                (67, 3958, 153, 4, 3),
-            ],
-            (0.72, 0, -1),
-            axis=Y,
-            bow=0.52,
-            lip=44,
-            res=(48, 44),
-        )
-        for i, mat in [(-1, "frame"), (1, "flute")]:
-            chase(
-                cowl,
-                mat,
-                [(0.09, 0, 1), (0.27, i * 0.68, 23), (0.52, i * 0.75, 31), (0.79, i * 0.43, 16), (0.943, 0.05, 1)],
-                res=(16, 35),
-            )
-        for i in range(5):
-            y = 2410 + 156 * i
-            z = -1261 + max(0, i - 1) ** 1.53 * 28
-            line(
-                "slat",
-                t,
-                "steel",
-                [
-                    (12, y, z + 110, 23),
-                    (228, y + 22, z + 27, 41),
-                    (347, y + 52, z + 32, 39),
-                    (508, y + 151, z + 167, 26),
-                    (603, y + 219, z + 514, 24),
-                ],
-                15,
-                Y,
-                res=(18, 23),
-            )
-        line(
-            "heart",
-            t,
-            "eye",
-            [
-                (150, 2394, -1138, 14),
-                (258, 2556, -1136, 62),
-                (321, 2721, -1108, 77),
-                (279, 2959, -1053, 61),
-                (193, 3234, -950, 15),
-            ],
-            30,
-            X,
-            res=(24, 25),
-        )
-        # Cheeks on the bow brace the front corners of the hull.
-        sweep(
-            "cheek",
-            b,
-            "brass",
-            [
-                (298, 849, -1102, 9, 6),
-                (668, 1087, -881, 184, 219),
-                (809, 1446, -687, 222, 229),
-                (724, 1786, -606, 195, 178),
-                (762, 2091, -519, 8, 3),
-            ],
-            (0.77, 0, -1),
-            axis=Y,
-            bow=0.33,
-            lip=47,
-            res=(46, 32),
-        )
-        for i in range(3):
-            line(
-                "feed",
-                b,
-                "steel",
-                [
-                    (672, 1446 + 96 * i, 916, 28),
-                    (935, 1353 + 96 * i, 513, 61),
-                    (1106, 1301 + 96 * i, 42, 74),
-                    (1076, 1444 + 96 * i, -426, 43),
-                    (729, 1550 + 96 * i, -698, 12),
-                ],
-                45,
-                front=Y,
-                res=(18, 20),
-            )
-    form.side = 1
-    jewel("eye surround", t, (0, 2895, -1211), (0, 0.94, 0.31), (0, 0.31, -0.94), 130, 246, "steel")
-    lens("watch", t, "eye", (0, 2884, -1282), (65, 119, 38), (0, 1, 0.31), F, (34, 20))
-
-    cut_stone(t, V([0, 2886, -1318]), Y, unit(V([0, 0.3, -1])), 32, 68)
-
-
-def cannon(b, slide, pivot, shell, barrel):
-    y = 3108
-    bore = V([1379, y, -2228])
-
-    def collar(key, station, r, s):
-        circlet("band", slide, key, [1379, 3060 + 48 * ramp(station, 1210, 2104), -station], F, r, s, Y)
-
-    for z, r in [(961, 439), (1084, 414), (1422, 382), (1483, 367), (1858, 354)]:
-        collar("steel", z, r, 34)
-        collar("frame", z + 25, r + 6, 12)
-    # Return inside the bore, leaving both the thickness and the rifling visible.
-    sweep(
-        "muzzle",
-        slide,
-        "brass",
-        [
-            (*(bore + F * z), r, r * 1.045)
-            for z, r in [
-                (-333, 329),
-                (-264, 408),
-                (-177, 443),
-                (-16, 439),
-                (31, 412),
-                (42, 357),
-                (31, 319),
-                (9, 282),
-                (-78, 279),
-                (-173, 284),
-                (-282, 292),
-                (-333, 329),
-            ]
-        ],
-        Y,
-        axis=F,
-        loop=True,
-        res=(72, 42),
-    )
-    for z, r, w, key in [
-        (19, 321, 19, "frame"),
-        (-7, 295, 14, "steel"),
-        (-51, 271, 13, "frame"),
-        (-78, 254, 12, "beacon"),
-    ]:
-        circlet("crown", slide, key, bore + F * z, F, r, w, Y)
-    lens("bore", slide, "onyx", bore - F * 96, (297, 24, 297), F, Y, (48, 16))
-    lens("chamber", slide, "beacon", bore - F * 73, (148, 36, 148), F, Y, (44, 22))
-    circlet("crown", slide, "steel", bore - F * 39, F, 120, 10, Y)
-    circlet("crown", slide, "frame", bore - F * 27, F, 88, 6, Y)
-    lens("pilot", slide, "eye", bore - F * 34, (78, 28, 78), F, Y, (32, 16))
-    for i in range(8):
-        a = 2 * pi * i / 8
-        spindle = X * cos(a + pi / 8) + Y * sin(a + pi / 8)
-        tangent = np.cross(F, spindle)
-        line(
-            "vane",
-            slide,
-            "flute",
-            [
-                (*(bore + F * z + spindle * r + tangent * x), w, h)
-                for z, r, x, w, h in [
-                    (-68, 146, 26, 2, 3),
-                    (-66, 176, 7, 14, 9),
-                    (-68, 224, -10, 23, 14),
-                    (-65, 263, -29, 4, 6),
-                ]
-            ],
-            16,
-            F,
-            axis=spindle,
-            res=(16, 16),
-        )
-        face = X * cos(a) + Y * sin(a)
-        line(
-            "lands",
-            slide,
-            "steel",
-            [
-                (*(bore + F * z + face * r), w)
-                for z, r, w in [(-85, 149, 6), (-59, 205, 19), (-37, 242, 13), (-42, 269, 8)]
-            ],
-            11,
-            F,
-            res=(12, 16),
-        )
-        if i % 2 == 0:
-            line(
-                "rib",
-                slide,
-                "brass",
-                [
-                    (*(bore + F * z + face * r), w, h)
-                    for z, r, w, h in [
-                        (-1302, 393, 18, 14),
-                        (-1050, 393, 104, 66),
-                        (-662, 352, 76, 47),
-                        (-424, 352, 58, 39),
-                        (-254, 371, 25, 13),
-                    ]
-                ],
-                40,
-                face,
-                axis=F,
-                lip=12,
-                bow=0.36,
-                res=(30, 24),
-            )
-        else:
-            line(
-                "flange",
-                slide,
-                "flute",
-                [
-                    (*(bore + F * z + face * r), w, h)
-                    for z, r, w, h in [
-                        (-374, 348, 19, 16),
-                        (-199, 429, 89, 45),
-                        (-83, 449, 74, 27),
-                        (23, 392, 24, 19),
-                    ]
-                ],
-                31,
-                face,
-                axis=F,
-                lip=17,
-                res=(24, 21),
-            )
-    # Relief cut into the sunken band behind each muzzle.
-    for i in range(8):
-        a = (i + 0.5) * pi / 4
-        face = X * cos(a) + Y * sin(a)
-        p = bore - F * 587 + face * 350
-        jewel("vent", slide, p, F, face, 74, 214, "steel")
-        lens("slot", slide, "onyx", p + face * 51, (34, 112, 10), F, face, (18, 12))
-    # The upper sleeve stays on the rotating joint as the barrel recoils.
-    for sign in (-1, 1):
-        face = unit(V([sign, -0.5, 0]))
-        sweep(
-            "breech",
-            b,
-            "brass",
-            [
-                (*(pivot + face * r - F * z), w, h)
-                for z, r, w, h in [
-                    (-1301, 451, 7, 4),
-                    (-985, 473, 121, 93),
-                    (-693, 504, 210, 136),
-                    (-335, 562, 229, 163),
-                    (253, 554, 173, 119),
-                    (818, 418, 7, 7),
-                ]
-            ],
-            face,
-            axis=-F,
-            lip=36,
-            bow=0.32,
-            res=(40, 35),
-        )
-    for i in range(3):
-        p = pivot + V([615 - 29 * i, -72, 37 + 134 * i])
-        line(
-            "exhaust",
-            b,
-            "onyx",
-            [
-                (*(p + V([x, y, z])), r)
-                for x, y, z, r in [(-112, -363, 119, 5), (49, -184, 54, 41), (86, 13, 0, 39), (55, 176, -81, 9)]
-            ],
-            30,
-            X,
-            res=(16, 18),
-        )
-    jewel("lock", b, (1242, 3052, 1241), Y, -F, 212, 381, "pewter")
-    cut_stone(b, V([1242, 3036, 1341]), Y, -F, 101, 159)
-    for sign in (1, -1):
-        chase(
-            shell,
-            "frame",
-            [
-                (0.036, 0.04, 2),
-                (0.25, sign * 1.22, 19),
-                (0.46, sign * 1.36, 34),
-                (0.75, sign * 1.19, 17),
-                (0.94, 0.1, 2),
-            ],
-            offset=7,
-            res=(20, 43),
-        )
-
-
 def hub(b, p, r, axle):
     for a in (axle, -axle):
         q = p + a * r * 0.85
@@ -572,3 +208,369 @@ def strut(b, c, e, hip, knee, ankle, ray, axle, shank, foot, f):
         )
     if f > 0:
         jewel("greave", c, trace(shank, 0.54, 0), knee - ankle, ray, 165, 421, "stone")
+
+
+def tower(b, t):
+    # Abacus, scotia and four empty fixing holes behind the pivot.
+    for key, y, w, d, h in [
+        ("flute", 1530, 853, 669, 115),
+        ("stone", 1618, 883, 667, 117),
+        ("stone", 1711, 714, 556, 302),
+        ("frame", 1974, 764, 602, 50),
+        ("stone", 2011, 841, 659, 135),
+        ("stone", 2143, 708, 557, 16),
+    ]:
+        course(t, key, y, 721, w, d, h)
+    for s in (1, -1):
+        form.side = s
+        for z in (707, 1048):
+            p = V([402, 2163, z])
+            lens("socket", t, "onyx", p, (113, 13, 126), Y, F, (28, 10))
+            circlet("rim", t, "flute", p, Y, 109, 14)
+            circlet("cup", t, "pewter", p + Y * 9, Y, 76, 17)
+        for i in range(3):
+            lens("reed", t, "flute", (206 + i * 111, 1868, 1272 - i * 6), (28, 143, 28), Y, F, (24, 18))
+    form.side = 1
+    # Paired returns flank a cold counterweight on the back.
+    sweep(
+        "dorsal",
+        t,
+        "steel",
+        [
+            (0, 1972, 346, 5, 6),
+            (0, 2236, 444, 221, 145),
+            (0, 2779, 517, 317, 156),
+            (0, 3383, 540, 194, 116),
+            (0, 3936, 593, 9, 11),
+        ],
+        -F,
+        axis=Y,
+        lip=38,
+        res=(54, 38),
+    )
+    jewel("keystone", t, (0, 2738, 664), Y, -F, 146, 449, "beacon")
+    for s in (-1, 1):
+        form.side = s
+        sweep(
+            "cowl",
+            t,
+            "frame",
+            [
+                (49, 2040, 371, 5, 6),
+                (263, 2346, 432, 97, 102),
+                (341, 2779, 473, 115, 96),
+                (212, 3326, 511, 94, 79),
+                (21, 3904, 572, 9, 6),
+            ],
+            -F,
+            axis=Y,
+            lip=16,
+            res=(36, 36),
+        )
+        for i in range(3):
+            line(
+                "vent",
+                b,
+                "steel",
+                [
+                    (756, 1461 + i * 79, 721, 9),
+                    (1063, 1347 + i * 79, 318, 45),
+                    (1124, 1336 + i * 79, -98, 51),
+                    (997, 1507 + i * 79, -555, 6),
+                ],
+                38,
+                front=Y,
+                res=(20, 28),
+            )
+    form.side = 1
+    jewel("hatch", b, (0, 1428, 1166), Y, -F, 343, 482, "steel")
+    jewel("key", b, (0, 1400, 1242), Y, -F, 164, 311, "crystal")
+    for j, key in enumerate(["flute", "frame", "beacon", "steel", "frame"]):
+        circlet("neck", t, key, (0, 1554 + j * 62, -339), Y, 436 - j * 15, 48)
+    sweep(
+        "vault",
+        t,
+        "brass",
+        [
+            (0, y, z, w, h)
+            for y, z, w, h in [
+                (1652, -303, 218, 267),
+                (1891, -244, 487, 469),
+                (2337, -101, 616, 593),
+                (2771, 31, 589, 542),
+                (3184, 148, 392, 422),
+                (3605, 297, 217, 289),
+                (3890, 465, 113, 149),
+                (4000, 611, 26, 24),
+            ]
+        ],
+        axis=Y,
+        lip=51,
+        res=(88, 55),
+    )
+    sweep(
+        "window",
+        t,
+        "beacon",
+        [
+            (0, y, z, w, h)
+            for y, z, w, h in [
+                (1745, -803, 138, 93),
+                (1941, -771, 387, 201),
+                (2315, -711, 492, 243),
+                (2674, -623, 442, 230),
+                (2977, -546, 352, 204),
+                (3387, -433, 194, 171),
+                (3650, -241, 38, 56),
+            ]
+        ],
+        axis=Y,
+        res=(68, 52),
+    )
+    sweep(
+        "spire",
+        t,
+        "frame",
+        [
+            (0, y, z, w, h)
+            for y, z, w, h in [
+                (1698, -931, 44, 32),
+                (2070, -982, 107, 67),
+                (2424, -949, 61, 47),
+                (2827, -827, 52, 42),
+                (3190, -714, 103, 66),
+                (3492, -616, 141, 85),
+                (3662, -451, 106, 97),
+                (3888, 56, 54, 82),
+                (3981, 459, 3, 3),
+            ]
+        ],
+        axis=Y,
+        lip=19,
+        res=(48, 52),
+    )
+    sweep(
+        "horn",
+        t,
+        "frame",
+        [
+            (0, 3335, -557, 2, 2),
+            (0, 3521, -532, 116, 113),
+            (0, 3761, -341, 126, 132),
+            (0, 3932, -95, 91, 102),
+            (0, 3998, 101, 5, 6),
+        ],
+        F,
+        axis=Y,
+        lip=23,
+        res=(42, 31),
+    )
+    jewel("brow", t, (0, 3456, -694), (0, 1, 0.34), F, 108, 232, "steel")
+    lens("watch", t, "eye", (0, 3454, -774), (62, 113, 27), (0, 1, 0.34), F, (36, 26))
+    for s in (1, -1):
+        form.side = s
+        sweep(
+            "cowl",
+            t,
+            "brass",
+            [
+                (x, y, z, w, h)
+                for x, y, z, w, h in [
+                    (82, 1701, -664, 9, 8),
+                    (412, 1917, -578, 133, 221),
+                    (548, 2308, -432, 162, 325),
+                    (488, 2698, -322, 155, 341),
+                    (333, 3177, -188, 121, 314),
+                    (239, 3483, -123, 111, 302),
+                    (156, 3699, 47, 74, 285),
+                    (35, 3966, 534, 4, 9),
+                ]
+            ],
+            (0.33, 0, -1),
+            axis=Y,
+            lip=33,
+            res=(60, 48),
+        )
+        for i, (y, z, w) in enumerate(
+            [
+                (1875, -966, 353),
+                (2078, -996, 466),
+                (2284, -981, 513),
+                (2491, -928, 503),
+                (2696, -879, 452),
+                (2896, -815, 392),
+                (3087, -749, 318),
+                (3279, -701, 258),
+            ]
+        ):
+            line(
+                "slat",
+                t,
+                "steel",
+                [
+                    (26, y, z + 25, 19),
+                    (w * 0.49, y + 13, z + 48, 27),
+                    (w * 0.81, y + 36, z + 106, 25),
+                    (w, y + 71, z + 194, 19),
+                    (w * 1.03, y + 107, z + 340, 9),
+                ],
+                21,
+                Y,
+                res=(16, 24),
+            )
+        line(
+            "yoke",
+            t,
+            "flute",
+            [(377, 2179, 161, 236), (756, 2394, 232, 145), (1042, 2596, 224, 139), (1371, 2805, 131, 215)],
+            160,
+            Y,
+            res=(40, 30),
+        )
+        for i in range(3):
+            circlet(
+                "power",
+                t,
+                ["frame", "beacon", "frame"][i],
+                (814 + 56 * i, 2434 + 42 * i, 225),
+                (0.8, 0.6, 0),
+                145,
+                24,
+                Y,
+            )
+    form.side = 1
+
+
+def batteries(s, tag):
+    pivot = V([1450, 2921, 0])
+    b = bone("gun" + tag, "turret", pivot)
+    slide = bone("slide" + tag, b, pivot + F * 625)
+    case = sweep(
+        "mantlet",
+        b,
+        "brass",
+        [
+            (1450, y, z, w, h)
+            for y, z, w, h in [
+                (2866, -885, 299, 411),
+                (2882, -742, 437, 566),
+                (2919, -509, 504, 632),
+                (2973, -65, 557, 653),
+                (2934, 374, 487, 589),
+                (2823, 743, 346, 411),
+                (2712, 964, 76, 47),
+            ]
+        ],
+        (0.92, 1, 0),
+        axis=-F,
+        lip=45,
+        res=(72, 48),
+    )
+    field(case, 0.031, 0.963, 1.49, "pauldron", 2.1)
+    # Curved shutters protect the carriage but leave the recoil slide clear.
+    for sign in (1, -1):
+        n = unit(V([sign, -0.33, 0]))
+        sweep(
+            "scabbard",
+            b,
+            "frame",
+            [
+                (*(pivot + n * r + V([0, y, z])), w, h)
+                for z, y, r, w, h in [
+                    (-1008, -31, 262, 3, 4),
+                    (-768, -66, 408, 152, 97),
+                    (-344, -81, 553, 222, 119),
+                    (105, -101, 574, 204, 99),
+                    (616, -83, 431, 104, 75),
+                    (871, -90, 159, 3, 4),
+                ]
+            ],
+            n,
+            axis=-F,
+            bow=0.32,
+            lip=27,
+            res=(40, 35),
+        )
+    for i in range(3):
+        line(
+            "intake",
+            b,
+            "steel",
+            [
+                (1876, 2493, 145 + 93 * i, 7),
+                (1961, 2670, 41 + 98 * i, 38),
+                (2019, 2839, -54 + 108 * i, 33),
+                (2005, 3039, -135 + 108 * i, 8),
+            ],
+            23,
+            X,
+            res=(22, 24),
+        )
+    jewel("lock", b, (1450, 2852, 916), Y, -F, 197, 342, "steel")
+    cut_stone(b, V([1450, 2866, 1045]), Y, -F, 105, 149)
+    for i in (-1, 1):
+        p = pivot + Y * (i * 293 - 35)
+        sweep(
+            "breach",
+            slide,
+            "flute",
+            [
+                (*(p + F * z), w, h)
+                for z, w, h in [
+                    (470, 265, 253),
+                    (781, 314, 298),
+                    (891, 303, 291),
+                    (941, 263, 240),
+                    (1106, 252, 223),
+                    (1184, 232, 219),
+                    (1222, 191, 175),
+                    (1176, 167, 148),
+                    (1104, 156, 130),
+                ]
+            ],
+            Y,
+            axis=F,
+            lip=24,
+            res=(60, 38),
+        )
+        for z, r, w, key in [
+            (923, 267, 22, "steel"),
+            (983, 253, 12, "frame"),
+            (1132, 233, 21, "frame"),
+            (1194, 173, 19, "steel"),
+            (1194, 136, 9, "frame"),
+        ]:
+            circlet("crown", slide, key, p + F * z, F, r, w, Y)
+        lens("pilot", slide, "beacon", p + F * 1183, (133, 48, 133), F, Y, (38, 23))
+        circlet("crown", slide, "flute", p + F * 1221, F, 76, 7, Y)
+        for j in range(6):
+            d = X * sin(j * pi / 3) + Y * cos(j * pi / 3)
+            lens("stop", slide, "frame", p + F * 1207 + d * 169, (11, 12, 23), F, d, (14, 9))
+        lens("iris", slide, "eye", p + F * 1223, (58, 16, 58), F, Y, (32, 14))
+    if s > 0:
+        flash = bone("flash", slide, p + F * 1183)
+        sweep(
+            "flare",
+            flash,
+            "eye",
+            [(*(p + F * z), w, w) for z, w in [(586, 2), (733, 81), (930, 64), (1142, 2)]],
+            Y,
+            axis=F,
+            res=(32, 26),
+        )
+        for i in range(6):
+            a = i * pi / 3
+            ray = X * cos(a) + Y * sin(a)
+            line(
+                "ray",
+                flash,
+                "beacon",
+                [
+                    (*(p + F * z + ray * d), w)
+                    for z, d, w in [(591, 36, 2), (752, 111, 22), (978, 73, 11), (1066, 37, 1)]
+                ],
+                14,
+                ray,
+                axis=F,
+                res=(16, 18),
+            )

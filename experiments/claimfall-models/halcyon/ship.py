@@ -134,6 +134,9 @@ def sample(src, n, m):
         if src.name.startswith(("pauldron", "apron", "greave")):
             shadow |= row == 1
             rolled |= (row == 2) | ((x > 0.64) & (x < 0.682))
+        if "bulwark" in bpy.data.filepath or "kite" in bpy.data.filepath:
+            chips = ((row * 73 + col * 19) % 101 < 9) & (x > 0.591) & (x < 0.65)
+            rolled |= chips
         ids = np.zeros(len(data.polygons), dtype="i")
         ids[: n * m] = np.where(shadow, 1, np.where(rolled | keel, 2, 0)).ravel()
         ids[n * m :] = 1
@@ -179,11 +182,12 @@ def convert(budget):
     finishes = {}
     for key in sorted(mats):
         mat = finish(
-            key, continuous=("damask" if name == "bulwark" else name == "strider") if key == "side" else False
+            key, continuous="satin" if name in ("bulwark", "kite") else name == "strider" and key == "side"
         )
-        if name in ("strider", "bulwark") and key in ("pewter", "steel", "frame", "temper", "silver"):
-            art.up_close(mat, "worn")
-        if name == "bulwark" and key in ("brass", "flute"):
+        if name in ("strider", "bulwark", "kite") and key in ("pewter", "steel", "frame", "temper", "silver"):
+            if key == "frame" and name != "strider":
+                finishes[key] = mat
+                continue
             art.up_close(mat, "worn")
         finishes[key] = mat
     for obj in low:
@@ -204,10 +208,20 @@ def convert(budget):
         from pose import after_blink
 
         after_blink(rig)
-    if name == "bulwark":
+        data = rig.animation_data
+        action = data.action
+        data.action = None
+        track = data.nla_tracks.new()
+        track.name = "straighten"
+        strip = track.strips.new("straighten", 1, action)
+        strip.action_slot = action.slots[0]
+        track.mute = True
+        for bone in rig.pose.bones:
+            bone.matrix_basis.identity()
+    if name in ("duelist", "strider", "bulwark"):
         from march import actions
 
-        actions(rig)
+        actions(rig, name)
     art._select([model, rig], model)
     print("Writing", art._count([model]), "triangles", len(art.BONES), "bones", round(time.monotonic() - start, 2))
     bpy.ops.export_scene.gltf(
@@ -218,7 +232,7 @@ def convert(budget):
         export_yup=True,
         export_image_format="AUTO",
         export_extras=True,
-        export_animation_mode="NLA_TRACKS" if name == "bulwark" else "ACTIONS",
+        export_animation_mode="NLA_TRACKS",
     )
     print("Exported", round(time.monotonic() - start, 2))
 

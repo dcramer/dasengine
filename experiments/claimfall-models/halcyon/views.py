@@ -73,18 +73,21 @@ if heavy:
     view("back", 146, 21, 7.87, (0, 1.62, 0), 1.25)
     view("overhead", 24, 53, 7.96, (0, 1.64, 0), 1.2, 51)
     view("25m", 25, 31, 25, (0, 2, 0))
-    view("gun", 21, 4, 0.5, (1.38, 3.106, -2.236), 1.24, 23)
-    view("face", 14, 12, 0.5, (0, 2.885, -1.25), 1.24, 29)
-    view("foot", 44, 6, 0.5, (2.27, 0.19, -1.956), 1.36, 23)
-    view("joint", 4, 6, 0.5, (1.26, 1.78, -1.59), 1.28, 18)
-    view("plinth", 137, 34, 0.5, (0.425, 3.675, 1.163), 1.27, 42)
-    view("plate", 37, 35, 0.5, (1.945, 3.601, -0.29), 1.24, 38)
-    view("mantle", 68, 33, 2.93, (1.71, 3.396, 0.28), 1.32)
+    view("gun", 21, 4, 0.5, (1.567, 3.179, -1.226), 1.24, 23)
+    view("face", 14, 12, 0.5, (0, 2.46, -0.934), 1.24, 29)
+    view("foot", 44, 6, 0.5, (1.9, 0.15, -1.613), 1.36, 23)
+    view("joint", 4, 6, 0.5, (1.056, 1.43, -1.321), 1.28, 18)
+    view("plinth", 137, 34, 0.5, (0.402, 2.164, 1.048), 1.27, 42)
+    view("plate", 37, 35, 0.5, (2.06, 3.333, -0.17), 1.24, 38)
+    view("mantle", 68, 33, 2.93, (1.69, 3.18, 0), 1.32)
     view("helm", 2, 11, 7.21, (0, 1.77, 0), 1.25)
-    view("hinge", 67, 24, 1.9, (1.58, 1.74, -1.36), 1.22)
+    view("hinge", 67, 24, 1.9, (1.35, 1.45, -1.15), 1.22)
+    view("run", 39, 10, 7.74, (0, 1.62, 0), 1.3, take=("run", 0.16))
     view("stride", 66, 8, 7.4, (0, 1.77, 0), 1.3, take=("walk", 1.75))
     view("blast", 41, 13, 8.11, (0, 1.64, -0.32), 1.29, take=("shot", 0.2))
 elif walker:
+    view("run", 54, 9, 5.88, (0, 1.26, -0.05), 1.45, take=("run", 0.12))
+    view("walking", 54, 9, 5.88, (0, 1.26, -0.05), 1.45, take=("walk", 0.2))
     if "valve" in sys.argv:
         view("valve", 78, 27, 1.88, (0.4, 2.07, -0.03), 1.24)
     view("front", 19, 13, 4.78, (0, 1.24, -0.11), 1.22)
@@ -105,6 +108,8 @@ elif walker:
     if "knee" in sys.argv:
         view("knee", 38, 8, 0.5, (1.051, 1.435, -0.996), 1.21, 28)
 else:
+    view("run", 57, 9, 3.68, (0, 0.97, 0.08), 1.5, take=("run", 0.12))
+    view("walking", 57, 9, 3.62, (0, 1.02, 0.08), 1.4, take=("walk", 0.3))
     if "thigh" in sys.argv:
         view("thigh", 40, 10, 0.5, (0.291, 0.952, -0.24), 1.28, 23)
     if "chest" in sys.argv[2:]:
@@ -171,3 +176,59 @@ for label in ["stand", "walk", "shot"] if heavy else ["straighten"] if walker el
             ]
         )
         (engine / f"target/reports/halcyon-{label}.png").replace(folder / (label + ".png"))
+
+if "films" in sys.argv:
+    # Camera rides with the root, just as shot's take preview does.
+    # One image per stored moment, no second interpolation by the encoder.
+    films = folder / "films"
+    films.mkdir(exist_ok=True)
+    if heavy:
+        clips = {"stand": 60, "walk": 60, "run": 18, "shot": 30}
+        angle, el, distance, target = 54, 11, 7.26, (0, 1.63, 0)
+    elif walker:
+        clips = {"walk": 36, "run": 14, "straighten": 30}
+        angle, el, distance, target = 59, 9, 5.24, (0, 1.33, -0.1)
+    else:
+        clips = {"walk": 30, "run": 14}
+        angle, el, distance, target = 60, 9, 3.19, (0, 1.0, 0)
+    for clip, count in clips.items():
+        if os.getenv("CLIPS") and clip not in os.environ["CLIPS"].split(","):
+            continue
+        folder = films / clip
+        folder.mkdir(exist_ok=True)
+        for i in range(count):
+            frame = f"{i:03}"
+            sys.argv.append(frame)
+            view(
+                frame,
+                32 if clip in ("stand", "shot") else angle,
+                el,
+                distance,
+                target,
+                1.6,
+                34,
+                "0.16,0.4,0.85",
+                (clip, i / 30),
+            )
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-loglevel",
+                "error",
+                "-y",
+                "-framerate",
+                "30",
+                "-i",
+                str(folder / "%03d.png"),
+                "-c:v",
+                "libx264",
+                "-threads",
+                "4",
+                "-crf",
+                "14",
+                "-pix_fmt",
+                "yuv420p",
+                str(films / (clip + ".mp4")),
+            ],
+            check=True,
+        )

@@ -36,7 +36,40 @@ def paint(key, continuous=False):
     steel = 0
     glow = None
     ao = 1
-    if key in ("brass", "mirror", "frame", "flute"):
+    if continuous == "satin" and key in ("steel", "pewter", "silver"):
+        steel = 1
+        color *= (1 + 0.074 * wash + 0.027 * speck + 0.019 * grain)[..., None]
+        rough = 0.34 + 0.071 * wash + 0.027 * grain
+        h = 0.012 * grain + 0.023 * speck
+    elif continuous == "satin" and key == "beacon":
+        # Milk behind the face, with light collecting round the rim.
+        edge = abs(sin(u * pi * 2))
+        color *= (0.82 + 0.12 * wash + 0.033 * speck)[..., None]
+        mix(0.38 * bell((edge - 0.74) / 0.18), [0.78, 0.98, 1])
+        glow = color**2 * 0.88
+        rough = 0.24
+    elif continuous == "satin" and key in ("brass", "flute", "frame", "stone", "side"):
+        if key == "stone":
+            pits = ramp(-speck - 0.28 * wash, 0.31, 0.55)
+            mix(0.49 + wash * 0.29, [0.57, 0.49, 0.39])
+            color *= (1 + 0.21 * wash + 0.064 * speck - 0.21 * pits + 0.029 * grain)[..., None]
+            rough = 0.63 + 0.11 * wash + 0.14 * pits
+            h += 0.13 * speck - 1.17 * pits
+        elif key == "side":
+            # Soft fired body. The rim chips are cut into the mesh at reduction.
+            scratch = ramp(cos(2 * pi * (185 * u + 34 * v + 0.12 * wash)), 0.992, 1) * ramp(
+                speck + wash, 0.19, 0.53
+            )
+            color *= (0.92 + 0.051 * wash + 0.014 * grain + 0.125 * scratch)[..., None]
+            rough = np.clip(0.442 + 0.071 * wash + 0.023 * grain - 0.097 * scratch, 0.35, 0.5)
+            h += 0.018 * speck - 0.46 * scratch
+            steel = 0.13
+        else:
+            steel = 1
+            color *= (1 + 0.014 * wash + 0.004 * grain)[..., None]
+            h = 0.003 * grain + 0.004 * speck
+            rough = {"brass": 0.349, "flute": 0.383, "frame": 0.241}[key] + 0.031 * wash + 0.013 * speck
+    elif key in ("brass", "mirror", "frame", "flute"):
         steel = 1
         rough = 0.086 if key == "mirror" else 0.269 if key == "frame" else 0.37
         # Flutes sweep from a pair of split leaves into a single pointed drop.
@@ -165,36 +198,6 @@ def paint(key, continuous=False):
         mix(loose * 0.42, [0.65, 0.553, 0.44])
         h += weave * 0.21 + gold * 0.6 + grain * 0.095
         rough = 0.82 - 0.24 * gold
-    elif key == "side" and continuous == "damask":
-        # The large blue leaves span several metres. A seamless brushed ground
-        # follows their S-folds. Keep all broad lines in the actual metalwork.
-        strand = 2 * pi * (3 * u + 0.15 * sin(2 * pi * v) + 0.052 * wash)
-        thread = 2 * pi * (2 * v + u + 0.48 * sin(strand) + 0.017 * speck)
-        vein = ramp(cos(thread), 0.987, 0.999) * ramp(wash + 0.25 * speck, -0.29, 0.42)
-        pair = ramp(cos(thread - 0.41), 0.992, 0.999) * ramp(wash, -0.19, 0.26)
-        score = sin(2 * pi * (153 * u + 13 * v + 0.45 * wash))
-        scratches = ramp(score, 0.93, 1) * ramp(speck + wash, 0.21, 0.46)
-        dust = ramp(wash + 0.24 * speck, 0.24, 0.6)
-        sand = sin(2 * pi * (214 * u - 4 * v + 0.12 * speck + 0.28 * wash))
-        color *= (
-            0.89
-            + 0.133 * wash
-            + 0.043 * speck
-            + 0.027 * grain
-            + 0.016 * sand
-            - 0.109 * vein
-            + 0.144 * pair
-            + 0.122 * scratches
-            - 0.116 * dust
-        )[..., None]
-        rough = np.clip(
-            0.431 + 0.076 * wash + 0.022 * grain + 0.102 * dust + 0.09 * vein - 0.124 * pair - 0.145 * scratches,
-            0.35,
-            0.5,
-        )
-        h += 0.092 * speck + 0.049 * sand - 0.76 * scratches - 0.48 * vein + 0.45 * pair
-        ao = 1 - 0.142 * vein - 0.095 * dust
-        steel = 0.16
     elif key in ("seal", "suit"):
         pleat = (0.5 + 0.5 * cos((v + 0.034 * cos(u * 22)) * pi * 49)) ** 3
         cord = sin(2 * pi * (u * 88 + v * 47)) * sin(2 * pi * (u * 88 - v * 47))

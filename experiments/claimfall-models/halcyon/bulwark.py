@@ -9,13 +9,13 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import form
 from form import *
-from reliquary import shrine, cannon, hub, strut
+from reliquary import strut, hub, tower, batteries
 
 
 def hull():
     bone("base", None, (0, 0, 0))
     b = bone("hull", "base", (0, 1450, 0))
-    t = bone("turret", b, (0, 2140, 16))
+    t = bone("turret", b, (0, 1690, 16))
     sweep(
         "basin",
         b,
@@ -51,158 +51,12 @@ def hull():
         res=(68, 44),
     )
     field(prow, 0.011, 0.851, 1.26, "apron", 2)
-    lens("drum", b, "steel", (0, 1970, 0), (704, 454, 789), res=(52, 28))
-    sweep(
-        "citadel",
-        t,
-        "brass",
-        [
-            (0, 2026, -219, 88, 102),
-            (0, 2270, -170, 637, 699),
-            (0, 2711, -166, 918, 847),
-            (0, 3120, -116, 897, 846),
-            (0, 3470, 42, 631, 609),
-            (0, 3823, 152, 398, 371),
-            (0, 3987, 175, 159, 152),
-        ],
-        axis=Y,
-        lip=74,
-        res=(80, 46),
-    )
-    sweep(
-        "window",
-        t,
-        "beacon",
-        [
-            (0, 2181, -921, 25, 42),
-            (0, 2428, -991, 383, 178),
-            (0, 2729, -942, 476, 238),
-            (0, 3109, -810, 407, 208),
-            (0, 3464, -612, 216, 196),
-            (0, 3831, -226, 28, 24),
-        ],
-        axis=Y,
-        lip=24,
-        res=(60, 46),
-    )
-    sweep(
-        "diadem",
-        t,
-        "frame",
-        [
-            (0, 2277, -1149, 2, 3),
-            (0, 2609, -1160, 97, 69),
-            (0, 2916, -1108, 154, 104),
-            (0, 3247, -894, 195, 133),
-            (0, 3576, -633, 132, 92),
-            (0, 3889, -218, 75, 52),
-            (0, 4000, 56, 28, 23),
-        ],
-        axis=Y,
-        bow=0.41,
-        lip=24,
-        res=(48, 36),
-    )
-    sweep(
-        "pedestal",
-        t,
-        "stone",
-        [
-            (0, 2013, 670, 321, 313),
-            (0, 2194, 763, 826, 658),
-            (0, 2596, 787, 687, 611),
-            (0, 3067, 776, 622, 524),
-            (0, 3421, 775, 829, 682),
-            (0, 3466, 775, 761, 604),
-        ],
-        axis=Y,
-        res=(72, 38),
-    )
-    if not grey:
-        shrine(b, t)
+    tower(b, t)
 
 
 def weapon(s):
     tag = ".r" if s > 0 else ".l"
-    pivot = V([1379, 3060, 24])
-    b = bone("gun" + tag, "turret", pivot)
-    slide = bone("slide" + tag, b, pivot + F * 883)
-    lens("arm", b, "flute", (856, 2901, -39), (464, 633, 491), X, Y, (36, 26))
-    shell = sweep(
-        "mantlet",
-        b,
-        "brass",
-        [
-            (1348, 2843, -1101, 204, 98),
-            (1404, 2892, -768, 539, 531),
-            (1436, 3037, -394, 609, 675),
-            (1398, 3102, 77, 653, 650),
-            (1330, 3125, 677, 574, 633),
-            (1202, 3175, 1112, 401, 462),
-            (1110, 3371, 1526, 34, 40),
-        ],
-        front=(0.99, 1, 0),
-        axis=-F,
-        lip=64,
-        res=(80, 52),
-    )
-    field(shell, 0.085, 0.951, 1.27, "pauldron", 2.55)
-    barrel = sweep(
-        "barrel",
-        slide,
-        "flute",
-        [
-            (1379, 3060, -421, 309, 301),
-            (1379, 3060, -905, 422, 439),
-            (1379, 3060, -1248, 383, 411),
-            (1379, 3076, -1660, 331, 353),
-            (1379, 3108, -1993, 357, 369),
-            (1379, 3108, -2126, 317, 335),
-        ],
-        Y,
-        axis=F,
-        lip=34,
-        res=(64, 42),
-    )
-    if s > 0:
-        flash = bone("flash", slide, (1379, 3108, -2104))
-        if not grey:
-            for i in range(6):
-                a = i * pi / 3
-                ray = X * cos(a) + Y * sin(a)
-                line(
-                    "streamer",
-                    flash,
-                    "beacon",
-                    [
-                        (*(V([1379, 3108, z]) + ray * r), w)
-                        for z, r, w in [
-                            (-1152, 57, 2),
-                            (-1298, 146, 18),
-                            (-1516, 180, 32),
-                            (-1783, 134, 14),
-                            (-1924, 113, 1),
-                        ]
-                    ],
-                    18,
-                    ray,
-                    axis=F,
-                    res=(14, 20),
-                )
-            sweep(
-                "flare",
-                flash,
-                "eye",
-                [
-                    (1379, 3108, z, w, w)
-                    for z, w in [(-1201, 3), (-1493, 65), (-1673, 147), (-1860, 57), (-2112, 3)]
-                ],
-                Y,
-                axis=F,
-                res=(36, 25),
-            )
-    if not grey:
-        cannon(b, slide, pivot, shell, barrel)
+    batteries(s, tag)
 
 
 def leg(s, f):
@@ -299,8 +153,22 @@ def make():
         weapon(s)
         for f in (-1, 1):
             leg(s, f)
+    # Lower chassis with a narrower shield under the high gun yoke.
+    from mathutils import Matrix
+
     for o in objects:
+        if o["bone"].startswith(("gun", "slide", "flash")):
+            o.data.transform(Matrix.Translation((0.117 * o["sign"], 0, 0)))
+        part = o["bone"].split(".")[0]
+        if part in ("thigh", "shin", "sole", "hull"):
+            x = 0.52 if o.name.startswith(("prow", "apron", "collet", "table")) and part == "hull" else 0.835
+            o.data.transform(Matrix.Diagonal((x, 0.804, 0.825, 1)))
         o.data.transform(art.ACROSS)
+    for key, parent, p in rig:
+        if key.startswith(("gun", "slide", "flash")):
+            p[0] += 117 if p[0] > 0 else -117
+        if key.split(".")[0] in ("thigh", "shin", "sole", "hull"):
+            p[:] = (V(p) * [0.835, 0.804, 0.825]).tolist()
     scene["skeleton"] = json.dumps(rig)
     print(
         "Master",

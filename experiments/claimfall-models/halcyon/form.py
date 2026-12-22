@@ -150,15 +150,47 @@ def sweep(name, b, key, keys, front=F, axis=None, bow=0, lip=0, detail=None, res
         # Squared phalanx and flatter palmar side.
         c = (u**4 + v**4) ** (-0.25)
         u, v = u * c, v * c
-    if name in ("pedestal", "cornice", "socket", "shoe", "mantlet", "breech", "sill", "basin"):
+    if name in ("breach", "pedestal", "cornice", "socket", "shoe", "mantlet", "breech", "sill", "basin"):
         # Rounded rectangular stone courses and chamfered armour.
-        power = 5 if name in ("pedestal", "cornice", "socket", "sill") else 5.6 if name == "mantlet" else 3.1
+        power = (
+            5
+            if name in ("pedestal", "cornice", "socket", "sill")
+            else 5.6
+            if name in ("breach", "mantlet")
+            else 3.1
+        )
         c = (abs(u) ** power + abs(v) ** power) ** (-1 / power)
         u, v = u * c, v * c
     d = v * h - bow * r * u * u
     if lip:
         f = abs(a)
         d += lip * (bell((f - 1.18) / 0.24) - 0.38 * bell((f - 0.865) / 0.10)) * np.minimum(1, r / (lip * 2))
+    if (
+        lip
+        and name
+        in (
+            "shank",
+            "thigh",
+            "vault",
+            "cowl",
+            "mantlet",
+            "nose",
+            "runner",
+            "spar",
+            "shoe",
+            "fin",
+            "prow",
+            "flight",
+            "scabbard",
+        )
+        and b.split(".")[0] in ("gun", "turret", "shin", "thigh", "sole", "hull", "wing", "heart", "engine")
+        and density >= 5
+    ):
+        # A single double-curved cut in each cheek. Keep its banks polished.
+        path_angle = 0.54 + 0.16 * sin(t * 2 * pi - 0.8)
+        width = np.minimum(1, r / 100) * sin(pi * t[:, None]) ** 0.55
+        g = abs(a) - path_angle[:, None]
+        d += np.minimum(lip * 0.58, 19) * width * (0.36 * bell((g - 0.108) / 0.081) - bell(g / 0.083))
     xyz = p[:, None] + (r * u)[..., None] * across[:, None] + d[..., None] * normal[:, None]
     if detail:
         detail(xyz, t[:, None], a)

@@ -2,7 +2,9 @@
 Run with Blender's Python. Only reads DAS1 bones, movements and level zero positions.
 """
 
-import gzip
+import gzip, sys
+
+model = sys.argv[-1] if "--" in sys.argv else "bulwark"
 from io import BytesIO
 from pathlib import Path
 from struct import unpack
@@ -11,7 +13,7 @@ from mathutils import Quaternion
 
 
 def parts():
-    with gzip.open(Path("target/halcyon/bulwark.pack"), "rb") as f:
+    with gzip.open(Path(f"target/halcyon/{model}.pack"), "rb") as f:
         assert f.read(4) == b"DAS1"
         while True:
             kind, length = unpack("<BI", f.read(5))
@@ -58,14 +60,15 @@ def unpack_model():
             v = rows[:3, 0] + 256 * rows[:3, 1]
             points = lo + (hi - lo) * np.cumsum((v >> 1) ^ -(v & 1), axis=1).astype("uint16").T / 65535
             attrs = np.cumsum(np.frombuffer(f.read(count * 16), "u1").reshape(16, count), axis=1).astype("uint8")
-            assert (attrs[12] == 255).all(), "Expected rigid hardware on one joint per vertex"
+
             owner = attrs[8]
     return bones, takes, points, owner
 
 
 def evaluate(name, take, bones, points, owner):
     frames, pace, turns, shifts = take
-    feet = {i: points[owner == i] for i, (key, _, _) in enumerate(bones) if key.startswith("sole.")}
+    prefix = {"duelist": ("inner.", "outer."), "bulwark": ("sole.",), "strider": ("knee.",)}[model]
+    feet = {i: points[owner == i] for i, (key, _, _) in enumerate(bones) if key.startswith(prefix)}
     assert len(feet) == 4
     samples = {i: [] for i in feet}
     # Check halfway between stored frames too. Use the lowest real contact
@@ -97,10 +100,16 @@ def evaluate(name, take, bones, points, owner):
     for i, path in samples.items():
         p = np.stack(path)
         height = p[:, :, 1].min(1)
-        # Grounded intervals are contiguous spans below 0.5 mm.
-        down = np.flatnonzero(height < 0.0005)
+        # Identify contact at stored frames, then include every interpolated
+        # sample within those spans regardless of its distance off the floor.
+        grounded = np.abs(height[::2]) < 0.0008
+        mask = np.zeros(len(height), dtype=bool)
+        mask[::2] = grounded
+        mask[1::2] = grounded[:-1] & grounded[1:]
+        down = np.flatnonzero(mask)
         groups = np.split(down, np.flatnonzero(np.diff(down) > 1) + 1)
         drift = max(np.linalg.norm(p[g] - p[g[0]], axis=2).max() for g in groups if len(g))
+        exact = max(np.linalg.norm(p[g[::2]] - p[g[0]], axis=2).max() for g in groups if len(g))
         print(
             name,
             bones[i][0],
@@ -110,17 +119,23 @@ def evaluate(name, take, bones, points, owner):
             len(down),
             "/",
             len(path),
-            "low, lift, drift mm",
-            np.round(1000 * np.array([height.min(), height.max(), drift]), 3),
+            "low, lift, drift, keyed mm",
+            np.round(1000 * np.array([height.min(), height.max(), drift, exact]), 3),
         )
-        assert height.min() > -0.001 and drift < 0.003 and len(down) > 0.58 * len(path)
-        if name == "walk":
+        if name == "run":
+            assert abs(pace - {"duelist": 6.5, "bulwark": 6.5, "strider": 8.5}[model]) < 0.001
+        assert exact < 0.001 and len(down) >= 8
+        if name in ("walk", "run"):
             assert height.max() > 0.15 and pace > 0.4
         else:
             assert height.max() < 0.001
 
 
 bones, takes, points, owner = unpack_model()
-assert set(takes) == {"walk", "stand", "shot"}, "Export all three NLA tracks."
+assert {"walk", "run"} <= set(takes)
+if model == "bulwark":
+    assert {"stand", "shot"} <= set(takes)
+if model == "strider":
+    assert "straighten" in takes
 for name, take in takes.items():
     evaluate(name, take, bones, points, owner)

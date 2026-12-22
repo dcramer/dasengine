@@ -1,4 +1,4 @@
-"""World-space two-link solve and three 30 Hz actions for the walker."""
+"""World-space two-link solve and 30 Hz actions for the Halcyon."""
 
 from math import pi, sin, cos, radians
 import bpy
@@ -34,14 +34,18 @@ def solve(h, k, a, hh, aa):
 
 
 def pose(clip, frame, duration, rest):
-    walking = clip == "walk"
+    running = clip == "run"
+    walking = clip in ("walk", "run")
     t = frame / duration
     a = 2 * pi * t
-    stride = 1.36 if walking else 0
+    stride = 6.5 * duration / 30 if running else 1.36 if walking else 0
     root = translated(z=-stride * t)
     recoil = max(0, 1 - abs(frame - 6) / (2 if frame < 6 else 14)) ** 2 if clip == "shot" else 0
     sway = 0.073 * sin(a) if walking else 0
     bob = 0.032 * cos(a * 4) if walking else 0.011 * sin(a)
+    if running:
+        bob = -0.054 - 0.061 * cos(2 * a - 1.72)
+        sway = 0.033 * sin(a)
     body = root @ translated(sway, bob - 0.059 * recoil, 0.088 * recoil)
     yaw = 2.4 * sin(a) if walking else 4.2 * sin(a) if clip == "stand" else -2 * recoil
     top = body @ pivot(rest["turret"], yaw, "Y") @ pivot(rest["turret"], 4 * recoil, "X")
@@ -50,9 +54,9 @@ def pose(clip, frame, duration, rest):
         gun = "gun" + side
         kick = recoil if side == ".r" else 0
         transforms[gun] = top @ pivot(rest[gun], 1.6 * sin(a) + 3 * kick, "X")
-        transforms["slide" + side] = transforms[gun] @ translated(z=0.397 * kick)
+        transforms["slide" + side] = transforms[gun] @ translated(z=0.218 * kick)
     transforms["flash"] = transforms["slide.r"] @ translated(
-        z=-1.13 * max(0, 1 - abs(frame - 6) / 2) if clip == "shot" else 0
+        z=-0.784 * max(0, 1 - abs(frame - 6) / 2) if clip == "shot" else 0
     )
     for i, tag in enumerate((".fore.r", ".aft.l", ".fore.l", ".aft.r")):
         h, k, ank = [rest[key + tag] for key in ("thigh", "shin", "sole")]
@@ -62,22 +66,37 @@ def pose(clip, frame, duration, rest):
         s = u**3 * (10 + u * (-15 + 6 * u))
         travel = stride * (phase - 0.375 - s)
         foot = root @ translated(y=0.286 * sin(pi * u) ** 2 if walking else 0, z=travel)
+        if running:
+            from pace import swing
+
+            z, lift, u = swing((t + (i // 2) * 0.5) % 1, 6 / duration, stride)
+            foot = root @ translated(y=0.402 * lift, z=z)
         transforms["thigh" + tag], transforms["shin" + tag] = solve(h, k, ank, body @ h, foot @ ank)
         transforms["sole" + tag] = foot
     return transforms
 
 
-def actions(rig):
+def actions(rig, model):
+    from pace import charge, scuttle
+
+    motion, clips = {
+        "bulwark": (pose, [("stand", 60), ("walk", 60), ("shot", 30), ("run", 18)]),
+        "duelist": (charge, [("walk", 30), ("run", 14)]),
+        "strider": (scuttle, [("walk", 36), ("run", 14)]),
+    }[model]
+
     scene = bpy.context.scene
     scene.render.fps = 30
     scene.frame_start, scene.frame_end = 1, 61
     basis = art.ACROSS
     rest = {key: Vector(p) for key, _, p in art.BONES}
-    for clip, frames in (("stand", 60), ("walk", 60), ("shot", 30)):
+    for clip, frames in clips:
         prev = {}
         for frame in range(frames + 1):
-            matrices = pose(clip, frame, frames, rest)
+            matrices = motion(clip, frame, frames, rest)
             for key, parent, _ in art.BONES:
+                if key not in matrices:
+                    matrices[key] = matrices[parent]
                 move = matrices[key]
                 if parent:
                     move = matrices[parent].inverted() @ move
