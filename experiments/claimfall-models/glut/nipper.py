@@ -6,6 +6,8 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import json
+from orbit import eye
+from carve import read, ramp
 from carve import art, bpy, cos, master, np, sin, skin, swatch, sweep, spline
 
 sides = (-1, 1)
@@ -100,6 +102,20 @@ def flesh():
     veins = []
     for s in sides:
         f = s * 85
+        # The tissue above the bite is part of the snout. Only a thin line of
+        # dark mucosa peeks out between enamel and the edge of the jaw.
+        lay(
+            "maxilla",
+            [
+                (91, 384, -523, 23, 22),
+                (102, 377, -582, 20, 21),
+                (81, 373, -632, 17, 18),
+                (48, 373, -672, 17, 15),
+                (12, 371, -688, 16, 13),
+                (0, 374, -686, 8, 11),
+            ],
+            s,
+        )
         lay(
             "masseter",
             [(84, 419, -398, 50, 65), (109, 400, -490, 47, 63), (113, 378, -551, 32, 30), (89, 372, -619, 12, 13)],
@@ -109,8 +125,8 @@ def flesh():
             "fold",
             [
                 (78, 401, -651, 3, 5),
-                (111, 398, -617, 16, 14),
-                (139, 407, -572, 18, 14),
+                (111, 395, -617, 12, 11),
+                (139, 404, -572, 15, 12),
                 (149, 434, -533, 15, 23),
                 (140, 451, -506, 3, 3),
             ],
@@ -337,7 +353,17 @@ def armour():
             # Bury the front of the brow behind the nasal bridge.
             rows[0] = (0, 407, -675, 15, 18)
             rows[1] = (0, 417, -648, 88, 68)
-        sweep("mantle", rows, "crown" if i == 0 else "shell", 1, bone, group, "mantle", resolution=(226, 302))
+        sweep(
+            "mantle",
+            rows,
+            "crown" if i == 0 else "shell",
+            1,
+            bone,
+            group,
+            "mantle",
+            resolution=(226, 302),
+            webs=[("crest", 0.54 * s, 0.452, 0.078, 0.64) for s in sides] if 0 < i < 5 else (),
+        )
         for s in sides:
             # A second, narrower lamina fans off each cheek of the shield.
             sweep(
@@ -420,6 +446,7 @@ def fins(s):
             "vanes" + str(i // 2) + label(s),
             "fin",
             resolution=(260, 160),
+            webs=[(label(s), 1.47 * s, 1.21, 0.081, 0.866), ("inner", -1.4 * s, 1.08, 0.2, 0.812)],
         )
 
 
@@ -669,6 +696,7 @@ def stride(s):
         "femur" + k,
         "thigh" + k,
         "scale",
+        webs=[("joint", 1.44 * s, 1.16, 0.038, 0.89)],
     )
     sweep(
         "elbow",
@@ -684,6 +712,7 @@ def stride(s):
         "upper" + k,
         "shoulder" + k,
         "fin",
+        webs=[("joint", 1.44 * s, 1.16, 0.038, 0.89)],
     )
 
 
@@ -697,11 +726,11 @@ def face(s):
             [
                 (78, 364, -442, 38, 47),
                 (95, 312, -501, 52, 53),
-                (107, 275, -594, 40, 40),
-                (87, 274, -659, 32, 31),
-                (51, 281, -692, 22, 21),
-                (29, 287, -701, 9, 11),
-                (19, 289, -700, 1, 1),
+                (103, 271, -594, 36, 30),
+                (78, 269, -655, 30, 27),
+                (43, 272, -682, 24, 25),
+                (19, 275, -691, 16, 22),
+                (8, 277, -691, 4, 16),
             ],
             side=s,
         )
@@ -754,9 +783,9 @@ def face(s):
         [
             (83, 246, -593, 13, 18),
             (109, 256, -647, 21, 31),
-            (80, 269, -684, 19, 20),
-            (54, 278, -699, 10, 13),
-            (35, 283, -710, 1, 1),
+            (72, 265, -680, 18, 25),
+            (38, 273, -694, 14, 19),
+            (6, 260, -705, 1, 1),
         ],
         "thorn",
         s,
@@ -780,69 +809,58 @@ def face(s):
     for up, bone in [(1, jaw), (-1, "head")]:
         path = (
             [
-                (83, 322, -504, 15, 15),
-                (97, 306, -565, 18, 16),
-                (89, 302, -626, 17, 17),
-                (59, 303, -670, 17, 16),
-                (30, 307, -686, 13, 13),
+                (86, 311, -510, 10, 7),
+                (96, 299, -566, 12, 7),
+                (85, 294, -629, 11, 8),
+                (53, 292, -670, 11, 7),
+                (10, 294, -692, 9, 5),
             ]
             if up == 1
             else [
-                (94, 365, -510, 17, 22),
-                (100, 360, -568, 21, 19),
-                (76, 357, -634, 19, 18),
-                (41, 356, -669, 15, 14),
-                (4, 356, -683, 11, 12),
+                (93, 366, -521, 11, 8),
+                (101, 361, -580, 12, 7),
+                (80, 359, -635, 11, 7),
+                (46, 360, -670, 10, 6),
+                (0, 360, -687, 9, 7),
             ]
         )
-        gums = [sweep("mucosa", path, side=s)]
-        if up == 1:
-            gums.append(
-                sweep(
-                    "pocket",
-                    [
-                        (67, 296, -661, 15, 17),
-                        (46, 299, -677, 15, 16),
-                        (28, 298, -687, 12, 12),
-                        (16, 298, -690, 2, 3),
-                    ],
-                    side=s,
-                )
-            )
-        else:
-            gums.append(
-                sweep("arch", [(0, 351, -680, 15, 14), (0, 361, -666, 24, 16), (0, 370, -650, 16, 15)], side=s)
-            )
-        roots = spline(path, np.linspace(0.12, 0.965, 10) + 0.026 * up)
-        for j, (x, y, z, w, h) in enumerate(roots):
-            age = 0.5 + 0.5 * cos(j * 10.66 + up * 4 + s * 0.94)
-            l = 24 + age * 13 + 12 * (j in (1, 6, 9))
-            r = 6.1 + l * 0.069
-            tip = 0.34
-            if j == 4 and up == s:
-                l, r, tip = 19, 8, 4
-            x -= 6
-            y += up * (age * 3)
-            # Short, swollen papillae grow into one scalloped gum.
+        gums = [sweep("periodontium", path, side=s)]
+        # Stagger the rows and turn their hooks inward. Broken and newly
+        # erupted teeth have different cross-sections as well as lengths.
+        roots = spline(path, np.linspace(0.064, 0.956, 11) + up * 0.018)
+        for j, (x, y, z, _, _) in enumerate(roots):
+            age = 0.5 + 0.5 * cos(8.31 * j + up * 2.3 + s * 0.62)
+            length = 29 + 23 * age + 15 * (j in ((2, 6, 9) if up < 0 else (3, 7)))
+            if j == 10 and up < 0:
+                length += 9
+            r = 5.4 + 0.074 * length
+            tip = 0.3
+            if j == 5 and up == s:
+                length, r, tip = 18, 6.8, 3.6
+            x -= 2 if up < 0 else 5
+            z += (1 if up < 0 else 5) * j / 10
+            y += up * (age - 1) * 2
+            # The sockets are confined to the inner edge, below the gum line.
             gums.append(
                 sweep(
                     "root",
                     [
-                        (x, y - 9 * up, z, r * 1.3, 13),
-                        (x + 3, y + 6 * up, z, r * 1.63, 12),
-                        (x + 1, y + (11 + 4 * age) * up, z, r * 1.42, 10),
-                        (x, y + (14 + 4 * age) * up, z, r * 0.83, 7),
+                        (x, y - 5 * up, z, r, 8),
+                        (x, y + 2 * up, z, r * 1.12, 9),
+                        (x, y + (5 + 3 * age) * up, z, r * 0.85, 7),
                     ],
                     side=s,
                 )
             )
+            bend = 1 + age * 5
             sweep(
                 "incisor",
                 [
-                    (x, y + up * 6, z, r * 0.8, r),
-                    (x - 1, y + up * 15, z - 1, r, r),
-                    (x - 4, y + up * l * 0.82, z + 2, r * 0.62, r * 0.52),
-                    (x - 8, y + up * l, z + 6, tip, tip),
+                    (x, y - 4 * up, z, r * 0.68, r * 0.9),
+                    (x, y + up * 8, z - 1, r, r * 1.08),
+                    (x - 1.4, y + up * length * 0.58, z - 2, r * 0.76, r * 0.71),
+                    (x - bend, y + up * length * 0.86, z + 2, r * 0.39, r * 0.41),
+                    (x - 1.7 * bend, y + up * length, z + 6 + 3 * age, tip, tip),
                 ],
                 "fang",
                 s,
@@ -852,7 +870,7 @@ def face(s):
         if up == -1 and s < 0:
             arch.extend(gums)
         else:
-            gum = art.merge(gums + (arch if up == -1 else []), voxel=0.00082, soft=0.0033, stuff=swatch("velvet"))
+            gum = art.merge(gums + (arch if up < 0 else []), voxel=0.00076, soft=0.0028, stuff=swatch("velvet"))
             gum["skin"], gum["bone"] = "bite", bone
             skin(gum, "velvet")
     sweep(
@@ -898,34 +916,13 @@ def face(s):
         ],
         "thorn",
     )
-    feature(
-        "orbit",
-        [
-            (84, 411, -650, 3, 4),
-            (108, 415, -620, 18, 19),
-            (135, 433, -570, 24, 28),
-            (141, 456, -517, 11, 18),
-            (142, 468, -485, 1, 2),
-        ],
-        "socket",
-    )
-    feature(
-        "lantern",
-        [
-            (96, 409, -638, 2, 2),
-            (116, 413, -619, 16, 11),
-            (134, 430, -588, 22, 16),
-            (150, 447, -558, 14, 11),
-            (157, 452, -542, 1, 1),
-        ],
-        "iris",
-    )
+    eye(s)
     feature(
         "brow",
         [
             (61, 404, -669, 1, 3),
-            (101, 435, -630, 16, 13),
-            (142, 455, -576, 22, 26),
+            (101, 438, -630, 15, 12),
+            (142, 464, -576, 22, 20),
             (151, 482, -523, 25, 30),
             (165, 512, -455, 7, 14),
             (170, 527, -436, 1, 1),
@@ -947,6 +944,18 @@ for side in sides:
 armour()
 parts = art._all()
 sculpt = sum(len(o.data.loops) - 2 * len(o.data.polygons) for o in parts)
+# Flatten the anterior vault towards the nose. Apply the same taper to
+# teeth, eyes, lids, overlying horn and the part of the neck that carries it.
+for part in parts:
+    if part["bone"] == "head" or part["bone"].startswith("jaw.") or part.name == "anatomy":
+        p = read(part.data.vertices, "co", 3)
+        x, y, z = p.T
+        nose = ramp(z, -0.355, -0.698) * ramp(y, 0.17, 0.255) * ramp(abs(x), 0.29, 0.24)
+        x *= 1 - 0.112 * nose
+        y -= nose * (0.011 + 0.18 * (y - 0.34))
+        y -= ramp(y, 0.461, 0.626) * ramp(z, -0.272, -0.50) * 0.038
+        part.data.vertices.foreach_set("co", p.ravel())
+        part.data.update()
 for part in parts:
     part.data.shade_smooth()
     part.data.transform(art.ACROSS @ art.Matrix.Diagonal((1.0, 1.0, 0.964, 1.0)))

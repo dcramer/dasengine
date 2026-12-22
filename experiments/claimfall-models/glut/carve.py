@@ -13,15 +13,15 @@ from _patina import noise, read, unit, dot, mix
 
 master = Path.home() / ".local/share/claimfall-models/nipper/nipper.blend"
 palette = dict(
-    hide="82382c",
-    velvet="aa3349",
-    lip="873329",
+    hide="6e2a26",
+    velvet="641923",
+    lip="46201d",
     heart="421425",
-    resin="732451",
+    membrane="d9d9d9",
     shell="482731",
     fin="543135",
     horn="ebba7b",
-    fang="ecd49e",
+    fang="d7c399",
     thorn="744134",
     iris="ff7614",
     socket="21141b",
@@ -93,6 +93,33 @@ def brush(p, path):
     return result
 
 
+def bundle(cross, reach, width, mask, grain, warp):
+    """A fan from the bony origin to a common tendon. Coordinates are local to each limb."""
+    span = ramp(reach, -0.09, 0.24) * ramp(reach, 1.06, 0.74) * mask
+    arch = np.clip(reach, 0, 1)
+    swell = sin(pi * arch).clip(0, 1) ** 1.4
+    radius = width * (0.34 + 0.66 * swell)
+    d = cross + warp * 0.59
+    bulk = np.zeros_like(d)
+    taut = np.zeros_like(d)
+    for centre, arc, size, height in [
+        (-0.86, 0.21, 0.29, 8),
+        (-0.32, -0.08, 0.38, 12),
+        (0.34, 0.205, 0.47, 16),
+        (0.93, 0.39, 0.21, 6),
+    ]:
+        offset = d - (centre + arc * (arch - 0.47)) * radius
+        band = size * radius
+        bulk += height * bell(offset / band) * (0.52 + 0.48 * swell)
+        groove = offset - band * 0.86
+        bulk -= 4.6 * bell(groove / (4 + 0.13 * band))
+        taut += bell((groove + 6) / (2.8 + 0.24 * band))
+    line = d + radius * (0.42 - 0.21 * arch) + 2.6 * grain
+    split = line - 77 * np.maximum(0, arch - 0.38)
+    vessel = (bell(line / 3.1) + 0.69 * bell(split / 2.3) * ramp(arch, 0.39, 0.46)) * span
+    return bulk * span, taut * span * (1 - 0.57 * swell), vessel
+
+
 def skin(part, kind, strokes=(), vessels=()):
     data = part.data
     at = read(data.vertices, "co", 3) * 1000
@@ -108,26 +135,62 @@ def skin(part, kind, strokes=(), vessels=()):
         # The inside of a flexure bunches up, the stretched side flattens.
         f = np.sign(x) * 85
         front = ramp(z, -90, 120)
-        high = ramp(y, 300, 460)
-        knees = bell((y - 290) / 56) * ramp(X, 120, 205)
-        hock = bell((y - 116) / 55)
-        knee_line = y + (z - f + 122) * 0.38 * (1 - front) - (z + f - 219) * front * 0.41
-        across = (1 - high) * knee_line + high * (z - 0.32 * y + X * 0.48)
-        joint = knees + 0.8 * hock + high * bell((z + 330) / 88)
+        knees = bell((y - 306) / 34) * ramp(X, 122, 206)
+        hock = bell((y - 116) / 23)
+        joint = knees + 0.86 * hock + 0.7 * bell((y - 551) / 31) * bell((z + 213) / 79) * ramp(X, 138, 205)
+        # Work in the frame of the moving skeleton. Avoid blending unrelated
+        # stroke phases across the abdomen and shoulder.
+        across = y + (z - f + 122) * 0.26 * (1 - front) - (z + f - 219) * front * 0.21
+        stretch = np.zeros_like(x)
+        for d, t, w, mask in [
+            (z + 220 + 0.76 * (y - 485) - 0.27 * (X - 254) - 0.29 * f, (y - 295) / 255, 94, ramp(X, 141, 205)),
+            (
+                z - 298 - 1.12 * (y - 417) + f * (0.19 + 0.003 * (444 - y)) + 0.31 * (X - 240),
+                (y - 268) / 247,
+                117,
+                ramp(X, 127, 191),
+            ),
+            (z + 234 - 0.43 * (y - 634) + 0.48 * (X - 249) + 0.19 * f, (y - 490) / 365, 72, ramp(X, 140, 221)),
+            (
+                X - 235 - 0.46 * (y - 645) + 0.32 * (z + 238),
+                (y - 515) / 366,
+                54,
+                bell((z + 233 - 0.38 * (y - 635)) / 84),
+            ),
+            (X - 278 + 0.15 * (y - 102), (y - 78) / 204, 30, ramp(z, -110, -198)),
+        ]:
+            add, taut, blood = bundle(d, t, w, mask, grain, warp)
+            muscle += add
+            stretch += taut
+            vein += 1.78 * blood
         # Compression over ribs follows their changing rake.
         belly = ramp(y, 501, 343) * bell((z - 34) / 155) * ramp(X, 178, 123)
         ribs = sin(0.153 * (z + 0.26 * y + 0.09 * X) + 0.41 * stain)
         muscle += belly * (ribs * 3 - 3 * bell((X - 19) / 9))
-        joint += belly * 0.36
-        tone = ramp(y + 0.15 * X + stain * 36, 375, 596)
+        # Creases stop at the stretched side of each joint.
+        across += 3.3 * warp + 5 * sin(z * 0.04 + X * 0.03)
+        fold = sum(
+            bell((across - level) / size)
+            for level, size in [
+                (102, 1.8),
+                (113, 3.2),
+                (129, 2),
+                (141, 1.5),
+                (288, 2.6),
+                (307, 2),
+                (319, 3.3),
+                (328, 1.8),
+                (342, 2),
+                (544, 2),
+                (561, 2.3),
+                (574, 3.1),
+            ]
+        )
+        wrinkle = -joint * fold * ramp(stain + 0.48 * grain, 0.31, 0.74)
     else:
-        joint = 0.6 + 0.75 * bell((z + 489) / 40)
-        across = z + X * 0.42 - y * 0.26
-        tone = 0.35
-    crease = sin(0.49 * across + warp + 1.3 * sin(y * 0.083)) * 0.5 + 0.5
-    wrinkle = joint * (0.35 + grain) * (0.5 - crease**3)
+        wrinkle = -0.36 * bell((z + 489) / 40) * ramp(grain, 0.44, 0.79)
     pore = ramp(speck, 0.66, 0.92)
-    relief = muscle + vein + wrinkle * 1.85 + (grain - 0.5) * 1.38 + (speck - 0.5) * 0.43 - pore * 0.31
+    relief = muscle + vein + wrinkle * 1.85 + (grain - 0.5) * 1.02 + (speck - 0.5) * 0.43 - pore * 0.31
     # Nasal pits bulge around the wet edge. Each is a depression in the same skin.
     nose = (((X - 43) + 0.49 * (y - 394)) / 9) ** 2 + ((y - 394) / 14) ** 2
     nostril = np.exp(-nose) * ramp(z, -635, -669) if kind == "hide" else np.zeros_like(X)
@@ -139,37 +202,35 @@ def skin(part, kind, strokes=(), vessels=()):
         scar = bell((X - 56 + 0.49 * (y - 321) + grain * 4) / 2.4) * ramp(z, -630, -672)
         relief -= 0.95 * scar
         relief += 0.42 * speck - 0.62 * grooves + 1.4 * (stain - 0.4)
+    if not np.isfinite(relief).all():
+        raise ValueError("Non-finite relief. Check stroke widths and endpoints before saving.")
     pos = at + normal * relief[:, None]
     data.vertices.foreach_set("co", np.ascontiguousarray(pos * 0.001, np.float32).ravel())
     data.update()
     rgb = colour(kind) * (0.52 + 0.62 * stain + 0.6 * grain + 0.16 * speck + 0.36 * wrinkle - 0.26 * pore)[:, None]
     if kind == "hide":
-        rgb = mix(rgb, (0.103, 0.008, 0.061), tone * (0.31 + 0.39 * grain))
-        rgb = mix(rgb, (0.025, 0.009, 0.008), ramp(y, 75, 12) * 0.65)
+        rgb = mix(rgb, (0.342, 0.125, 0.086), ramp(stretch + 0.055 * muscle, 0.08, 1.25) * (0.38 + 0.39 * grain))
+        rgb = mix(rgb, (0.136, 0.008, 0.009), joint * (0.38 + 0.57 * stain))
+        rgb = mix(rgb, (0.026, 0.013, 0.009), ramp(y + stain * 56, 169, 42) * 0.86)
+        mouth = ramp(z, -0.48e3, -585) * ramp(y, 397, 365)
+        rgb = mix(rgb, (0.018, 0.004, 0.004), mouth * 0.78)
     # Dark follicles and secondary capillaries bunch under thinner skin.
     cluster = ramp(noise(at, 15, 21) + 0.42 * grain, 0.61, 1.13)
     pores = ramp(speck, 0.66, 0.87) * cluster
     branch = noise(at + grain[:, None] * 2, [6, 24, 11], 8)
     capillary = ramp(branch, 0.69, 0.85) * cluster
-    if kind == "hide":
-        # Branching vessels and pigment along the flanks of the spine.
-        channel = z + 0.22 * y + 3 * grain + 9 * stain
-        cross = sin(0.078 * channel + 1.3 * sin(X * 0.078))
-        flank = ramp(y, 478, 680) * ramp(X, 28, 96) * ramp(X, 322, 215)
-        pulse = flank * ramp(cross, 0.31, 0.96)
-        rgb = mix(rgb, (0.334, 0.011, 0.137), pulse * ramp(branch, 0.15, 0.66))
     rgb = mix(rgb, (0.017, 0.002, 0.007), 0.71 * pores + 0.42 * capillary)
-    rgb = mix(rgb, (0.28, 0.009, 0.021), ramp(vein, 0, 1.6) * 0.7)
+    rgb = mix(rgb, (0.048, 0.005, 0.012), ramp(vein, 0, 1.6) * 0.7)
     wet = 0.22 + 0.21 * grain + 0.14 * stain + 0.13 * wrinkle + 0.084 * capillary
     if kind in ("lip", "velvet", "heart"):
         wet *= 0.63
     if kind in ("lip", "velvet"):
         rgb = mix(rgb, (0.041, 0.002, 0.007), grooves * 0.46 + grain * 0.46)
-        rgb = mix(rgb, (0.51, 0.129, 0.095), ramp(speck, 0.51, 0.98) * 0.28)
+        rgb = mix(rgb, (0.19, 0.04, 0.024), ramp(speck, 0.51, 0.98) * 0.28)
         blood = ramp(noise(at + 2 * grain[:, None], [19, 8, 22], 44) + 0.15 * speck, 0.26, 0.87)
-        rgb = mix(rgb, (0.106, 0.003, 0.021), blood * 0.66)
+        rgb = mix(rgb, (0.061, 0.003, 0.008), blood * 0.66)
         rgb = mix(rgb, (0.45, 0.162, 0.076), scar * 0.35)
-        wet += 0.13 * grain + 0.05 * stain
+        wet += (0.12 if kind == "lip" else 0.027) * grain
     rgb = mix(rgb, (0.005, 0.001, 0.003), ramp(nostril, 0.08, 0.48))
     paint(part, rgb, wet)
 
@@ -232,8 +293,8 @@ def enamel(part, kind, p, t, a, length, width):
             + 0.15 * keel
             + 0.37 * chip
         )
-        rgb = mix((0.018, 0.004, 0.016), (0.228, 0.074, 0.033), edge)
-        rgb = mix(rgb, (0.024, 0.003, 0.021), track * 0.89 + (0.82 - stripe) * 0.81 + 0.64 * fault)
+        rgb = mix((0.012, 0.006, 0.009), (0.158, 0.069, 0.035), edge)
+        rgb = mix(rgb, (0.035, 0.012, 0.028), track * 0.89 + (0.82 - stripe) * 0.81 + 0.64 * fault)
         rgb = mix(rgb, (0.53, 0.254, 0.101), ramp(edge + 0.2 * grain, 0.75, 1.29))
         rim = ramp(layer + 0.038 * scuff, 0.805, 0.87) * bell((layer - 0.89) / 0.067)
         pits = ramp(scuff + 0.29 * grain + 0.24 * flutes, 0.946, 1.12)
@@ -245,13 +306,6 @@ def enamel(part, kind, p, t, a, length, width):
         rgb = mix(rgb, (0.32, 0.12, 0.046), 0.46 * rim + 0.64 * abs(scar))
         rgb = mix(rgb, (0.009, 0.003, 0.009), 0.86 * pits + 0.32 * scar)
         rough = 0.27 + 0.12 * scuff - 0.084 * rib + 0.05 * grain + 0.09 * track - 0.07 * margin
-        if kind in ("fin", "crown"):
-            field = abs(u) - 0.76 + 0.1 * sin(t * 10 + u * 4) + 0.22 * (stripe - 0.5)
-            seam = ramp(field, -0.032, 0.068) * ramp(t, 0.05, 0.32) * ramp(t, 0.79, 0.49)
-            seam *= 1 - ramp(rib + 0.22 * margin, 0.12, 0.56)
-            membrane = mix((0.081, 0.003, 0.053), (0.344, 0.012, 0.149), ramp(stripe, 0.31, 0.74))
-            rgb = mix(rgb, membrane, seam)
-            relief -= seam * 3.2
     elif kind in ("horn", "fang", "talon"):
         sharp = ramp(v, 0.46, 0.94)
         splits = (
@@ -276,14 +330,6 @@ def enamel(part, kind, p, t, a, length, width):
         relief -= growth_ring * 0.63
         rgb = mix(rgb, (0.202, 0.085, 0.027), growth_ring * 0.37 + 0.24 * nick)
         rough -= 0.09 * sharp
-    elif kind in ("iris", "socket"):
-        relief *= 0
-        rough = 0.115 + grain * 0.04
-        rgb = base * (0.65 + 0.55 * flutes)[:, None]
-        if kind == "iris":
-            pupil = bell((t - 0.46 + 0.09 * v) / 0.055)
-            rgb = mix(rgb, (0.045, 0.009, 0.002), pupil)
-            glow = (0.38 + 0.52 * flutes) * (1 - pupil)
     else:
         relief += growth**4 * 0.7
         rgb = base * (0.57 + stripe)[:, None]
@@ -302,7 +348,37 @@ def enamel(part, kind, p, t, a, length, width):
     return relief * amount * ramp(t, 0, 0.12) * ramp(t, 1, 0.77)
 
 
-def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resolution=None, turn=None):
+def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
+    """Anelastic web following a horn section. Edges roll back underneath the hard carapace."""
+    rows = np.arange(int(m * start), int(m * stop))
+    steps = round(n * spread / (2 * pi))
+    columns = np.arange(-steps, steps + 1) + round(n * centre / (2 * pi))
+    at = (rows[:, None] * n + columns[None, :] % n).ravel()
+    k = len(columns)
+    t = np.repeat(np.linspace(0, 1, len(rows)), k)
+    a = np.tile(np.linspace(-1, 1, k), len(rows))
+    tissue = p[at]
+    mottling = noise(tissue, 23, 37)
+    grain = noise(tissue, 6, 23)
+    flow = a + 0.085 * sin(t * 7 + centre) + 0.18 * (mottling - 0.5)
+    # Branches taper away from a single feeder under the centre of each field.
+    vessel = bell(flow * 21)
+    for j, h in enumerate([0.11, 0.24, 0.29, 0.43, 0.48, 0.51, 0.69]):
+        branch = flow - (-1) ** j * (t - h) * (1.8 + sin(11 * h))
+        vessel += bell(branch * 41) * ramp(t, h, h + 0.06) * ramp(t, h + 0.38, h + 0.18)
+    edge = (2 * t - 1) ** 2 + (flow + 0.19 * (t - 0.5)) ** 2 + 0.14 * (grain - 0.46)
+    full = ramp(edge, 1, 0.34) * ramp(abs(a), 1, 0.81) * ramp(t, 0, 0.1) * ramp(t, 1, 0.85)
+    stretch = 11 * full - 5.5 + 0.91 * vessel - 0.67 * full * relief[at] + 0.93 * (grain - 0.5)
+    pos = tissue + unit(radial[at]) * stretch[:, None]
+    i = np.arange(len(at) - k)
+    i = i[i % k < k - 1]
+    part = mesh("web", pos, np.column_stack([i, i + k, i + k + 1, i + 1]), "membrane")
+    value = (0.18 + 0.62 * full + 0.23 * mottling + 0.12 * grain) * (1 - 0.48 * vessel)
+    paint(part, colour("membrane") * value[:, None], 0.128 + 0.065 * grain + 0.069 * vessel)
+    part["skin"], part["bone"] = "web" + atlas, bone
+
+
+def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resolution=None, turn=None, webs=()):
     """Sections follow the spine. Positive cosine points up for a spine running aft."""
     xyz = np.array(rows)[:, :3]
     length = np.linalg.norm(np.diff(xyz, axis=0), axis=1).sum()
@@ -360,4 +436,6 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
         part.data.vertices.foreach_set("co", np.ascontiguousarray(p * 0.001, np.float32).ravel())
         part.data.update()
         part["skin"], part["bone"] = group, bone
+        for web in webs:
+            membrane(p, radial, m, n, relief, bone, *web)
     return part

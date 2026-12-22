@@ -273,6 +273,8 @@ def export(budget):
             transfer(o, bpy.data.objects[o["high"]], occlusion[o], pixels)
         log(key, "projected")
         mat = maps(key, pixels)
+        if not key.startswith("web"):
+            art.keeps(mat)
         for o in subset:
             art._dress(o, mat)
         log(key, round((pixels[:, 3] > 0).mean(), 3), "covered")
