@@ -58,7 +58,7 @@ Somebody who knows these three can guess most of the rest.
 | A hall, attacked by 8 people without answer | 40 to 80 s from outside, 17 to 25 s at the works. The rules allow no less: 2.5% and 6% a second. Rifles and nippers need three times as long |
 | A great ship against a whole side | 20 to 40 s |
 
-**No single hit kills a body with full health that was worth more than 75,** except the Unseen's blow, and what one could see or hear for more than a second: a planted Anvil's shell, a clause, the circle of a picket, a longbow's line, a downpour's bolus, a ball of light. The script insists on it.
+**No single hit kills a body with full health that was worth more than 75,** except the Unseen's blow, and what one could see or hear for more than a second: a planted Anvil's shell, a clause, the circle of a picket, a longbow's line, a downpour's bolus, a ball of light. The script insists on it, also for hits in the back. Studies can change that: whoever is three levels ahead may.
 
 ## The script
 
@@ -138,7 +138,7 @@ Whoever is ahead should win more often, but not at minute 6. At minute 10, a sid
 |---|---|
 | A third claim | It has to be defended, 300 m from home. Haulers can be robbed |
 | Fallen buildings stay down | Rebuilding is 25% faster for whoever is behind. What was learned stays |
-| Lost pay for lost bodies | The free body is no joke: three charges bring down a Muster Hall. And anybody can take over a body of the army |
+| Lost pay for lost bodies | The free body is no joke: three charges bring down a Muster Hall. And one can come back in a body of the army |
 | Better bodies | Harm to a side that is ahead pays up to 60% more, from 1.3 times the worth on. The sum is in RULES, 3 |
 | Fear of attacking | From minute 35 on claims run dry, from 45 on halls fail |
 | Being shut in | Flying, digging or sending out, in each faction. No map has only one way out for people |
@@ -148,7 +148,7 @@ No hidden help: whatever holds against it stands in the rules and on the screen.
 ## People and the army
 
 - **The same weapons.** A bot of level Foreman hits with one shot in three. A good person hits with two in three, and picks better targets. So a person is worth two to three bots of the same body.
-- 24 people hold about 60 supply, the army up to 80 of what is left. So by body count the army is larger, by effect people are.
+- 24 people hold about 60 supply and never more than 70, the army up to 80 of what is left. That limit matters: with one claim, 24 purses together get about three times what the treasury does. So by body count the army is larger, by effect people are.
 - **If people decide too little:** the bots hit less, first. If too much: the band gets smaller.
 
 ## Fewer people

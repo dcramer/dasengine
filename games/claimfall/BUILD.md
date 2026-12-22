@@ -141,8 +141,8 @@ The word is what the engine calls it: *none* is for the server only, `nearby`, `
 | 3 | Moving, vehicles, ships, being thrown | 1.6 |
 | 4 | Fields, mulch | 0.2 |
 | 5 | Seeing: the sides, and 48 pairs of own eyes | 1.0 |
-| 6 | Shooting, flights, harm, states, dying | 0.8 |
-| 7 | Buildings, workers, queues, studies, money | 0.3 |
+| 6 | Shooting and flights, then queues, studies and buildings that are ready | 0.4 |
+| 7 | Harm, states, dying, workers, money | 0.7 |
 | 8 | Match, tasks, votes, pay | 0.1 |
 | 9 | Telling 48 browsers | 1.2 |
 | | Room for what we forgot | 0.6 |
@@ -191,7 +191,7 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 
 | # | Package | After | Done when |
 |---|---|---|---|
-| 0.1 | Test: battle outdoors with 250 bodies, 48 connections, 20 machines | - | The numbers stand in `experiments/`, and the size of the army is decided |
+| 0.1 | Test: battle outdoors with 250 bodies, 48 connections, 20 machines, 36 things that hang in the air, and 48 pairs of own eyes against 125 enemies | - | The numbers stand in `experiments/`, and the size of the army is decided |
 | 0.2 | Test: an order to 75 bodies on hills | - | All walk in 0.5 s, 2 ms |
 | 0.3 | Test: tank with driver and gunner at 100 ms | - | 99 of 100 hits are what the shooter saw |
 | 0.4 | Test: mulch from 40 bulbs | - | 0.2 ms |
@@ -224,10 +224,10 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 | 1.7 | Workers and claims | 0.8, D1 | 300 ore a minute from a full claim, within 3% |
 | 1.8 | Treasury, pay, purses, scrap | 1.7 | Each kind of pay is a test. No match makes money from nothing |
 | 1.9 | Supply and queues, grubs | 1.7 | RULES 4 and 7, also when a hall falls |
-| 1.10 | Placing, growing, mending, burning, falling | 1.7 | All reasons for red. No match in which a side has shut itself in |
+| 1.10 | Placing, growing, mending, burning, falling. Until 3.1 a circle of 40 m around each Nest counts as mulch | 1.7 | All reasons for red. No match in which a side has shut itself in |
 | 1.11 | Four halls from inside, charges, the most a hall may lose | 1.10 | Three people with a charge each bring down a Muster Hall that nobody defends. 24 at a wall need 40 s |
 | 1.12 | `trees`: what is open, studies, wishes | D3, 1.9 | Lowlight uses it too. TREE.md comes out of the data |
-| 1.13 | Coming back, buying, benches, taking over a bot | 1.9 | RULES 2. Nobody can turn a free body into money or supply |
+| 1.13 | Coming back, buying, benches, taking over a bot | 1.9 | RULES 2. Nobody can turn a free body into money or supply, and nobody gets to the front without the way |
 | 1.14 | Seeing: own eyes, and what the side knows by reach, height and grass (E9) | 0.8 | 250 bodies in 1 ms. Two worlds that differ in something unseen send the same. Nobody pops up in plain view at 150 ms |
 | 1.15 | `above`: view, choosing, orders, groups (E7) | 0.2 | Lowlight uses it too |
 | 1.16 | Leading: jobs, tasks, votes, bands | 1.15 | RULES 16 |

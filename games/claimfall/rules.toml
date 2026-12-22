@@ -11,7 +11,8 @@ halls_fail_percent_a_minute = 6    # In the first minute, and
 halls_fail_more_each_minute = 2    # so much more in each one after it. A full hall lasts 8 minutes
 halls_fail_fewer_claims_factor = 1.5
 last_call_most_seconds = 270       # With all pauses while a new hall grows
-halls_safe_minutes = 5             # Until then no first hall falls below half of its health, and its gate stays shut for enemies
+halls_safe_minutes = 5             # Until then no first main hall falls below half of its health, and its gate stays shut for enemies
+halls_safe_sinks_minutes = 2       # Then that half sinks to nothing in so long
 give_up_votes_percent = 70         # Of the people on a side, from minute 10 on
 
 [economy]
@@ -76,7 +77,8 @@ groups = 10
 
 [sight]
 own_eyes_metres = 250              # What a player's own eyes have a free line to, he sees. All else here is for the map, the army and the leader
-own_eyes_early_metres = 1.5        # Sent when only so much more to the side would show it, so that nobody pops up
+own_eyes_early_metres = 1.5        # At least. Sent when only so much more to the side would show it, so that nobody pops up
+own_eyes_early_seconds = 0.2       # Or the way that both can move in this time, if that is more
 map_after_seconds = 0.3            # In view of the side for so long before it is on the map
 remembered_seconds = 4             # The last place stays on the map
 hidden_shimmer_metres = 5
@@ -101,6 +103,7 @@ charge_damage = 2800               # At the works, after 25 s. The final number:
 charge_seconds = 25
 charge_lifted_seconds = 5
 mending_costs_percent = 25
+hall_mended_most_percent_a_second = 0.8  # However many weld. Half of it within 5 s of a hit
 apart_metres = 6                   # Between two buildings, so that every vehicle passes
 from_ore_metres = 12
 steepest = 0.12
@@ -118,6 +121,8 @@ shields_a_second = 12              # Percent of the whole for buildings: 3
 grubs_a_nest_each_seconds = 11
 grubs_a_nest_most = 3
 grubs_a_nest_most_with_matrons = 19
+eggs_for_people_each_seconds = 12  # At each Nest, not for the leader
+eggs_for_people_most = 4
 
 [moving]
 run_percent = 135                  # Without shooting. After 3 s without harm for the AI
@@ -139,7 +144,7 @@ beams = [60, 100, 130, 150, 20]
 siege = [100, 100, 100, 100, 80]
 armour_point_percent = 5
 armour_most_percent = 50
-head_percent = 150                 # Rounds only, persons only, not from the Auditor, whose shot is aimed there anyway
+head_percent = 150                 # Rounds only, persons only, only below 100 damage a shot
 back_of_a_hull_percent = 140
 side_of_a_hull_percent = 115
 friends_percent = 0                # But siege, storms and balls of light hurt friends by half
@@ -158,13 +163,19 @@ frozen_people_seconds = 5          # Bots 12
 [bodies]                           # 250 in the world, for the server. Whatever finds no room is not made, and says so
 players = 48
 workers_a_side = 18
-army_a_side = 67                   # Also companions, the free ones too. Without room one comes alone
-come_and_go_a_side = 16            # Swifts, seedlings, drips, turrets, shades, false friends
+army_a_side = 67                   # Also gawkers and companions
+free_companions_below = 45         # A free nipper brings one only while the army is smaller
+come_and_go_a_side = 16            # Pairs of swifts, seedlings, turrets, shades, false friends, Loaners. Kept from the moment their maker is made
+hang_there_a_side = 18             # Drifters. Beside the 250, like buildings
+taken_over_a_side = 6              # Bots of the army that people may play at once
+clauses_of_people_a_side = 6
 
 [friendly_harm]
 goes_back_above = 300              # In 3 minutes, only from shots at a place where a friend already was,
 goes_back_percent = 10             # and only if that is more than so much of all the harm one did
 
 [room_for_people]                  # Supply that the leader's orders leave free
+most_bought_a_side = 70            # And what bodies bought by people may hold, also after swapping
+most_bought_a_person = 8
 percent = 10
 most = 12                          # Never against workers

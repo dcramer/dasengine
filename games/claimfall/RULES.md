@@ -42,7 +42,7 @@ How each mechanic works, with its states and its edge cases, so that two people 
 - **Factions:** each side votes in the first 40 seconds of gathering. A tie is decided by the seed of the match. Both sides may take the same.
 - **Sides** are filled so that people and skill are even, friends together. Bots fill the rest. Nobody can choose the fuller side.
 - **At the start** each side has one main hall, 6 workers and 200 ore, and the Glut one drifter. That leaves 9 supply free, or 8 for the Glut. The free body is always open, also before a Muster Hall, Wallow or Threshold stands: people then come out of the main hall.
-- **The first 5 minutes** no first main hall falls below half of its health, and its gate stays shut for enemies. A rush can kill workers, break buildings and win the match that way, but not by 23 people hitting one wall. The hall shows it with a light that goes out at minute 5.
+- **The first main hall is safe at first.** Until minute 5 it does not fall below half of its health, and its gate stays shut for enemies. From 5 to 7 that floor sinks evenly to nothing. So a rush can kill workers and break other buildings, but nobody wins by 23 people at one wall. A light on the hall shows the floor.
 
 ### Last call
 
@@ -74,7 +74,7 @@ How each mechanic works, with its states and its edge cases, so that two people 
 | The Glut | Nipper with one companion | 5 s | Any Nest, Mouth or matron. **It never uses a grub** |
 | The Halcyon | Duelist | 14 s | Any Threshold, any main hall, an open lantern |
 
-- The companion counts in the army's 67 bodies. Without room there, the nipper comes alone.
+- A free nipper brings its companion only while the army has fewer than 45 bodies. Above that it comes alone.
 - The place is chosen on the map while waiting. The last choice stays until it is gone. Then the nearest to it counts.
 - A place under attack is shown in red, with the number of enemies near it. One may still choose it.
 - **Safe** for 2 s after coming out, or until one shoots, whatever comes first. Friends cannot stand in the door: they are pushed aside.
@@ -84,15 +84,22 @@ How each mechanic works, with its states and its edge cases, so that two people 
 **Buying a body**
 
 1. Within 12 m of the counter of the hall that makes the body, or on the screen after dying.
-2. It needs what the tree needs, pay, supply, and one of **four benches for people** in each hall. The benches run beside the leader's queue and never wait for it. The Glut needs a grub instead, and three are kept for people.
+2. It needs what the tree needs, pay, supply, and one of **four benches for people** in each hall. The benches run beside the leader's queue and never wait for it. An Open Threshold has them too, each with its own wait. The Glut has **eggs for people** instead: each Nest lays one every 12 s, up to 4, and the leader cannot use them.
 3. Pay and supply go at once. The body is made in its normal time, less what one waited anyway.
 4. Alive, one keeps playing the old body until the new one is ready. `H` swaps, from anywhere within 40 m of that hall, or by itself after dying. It waits 60 s at the gate, then a bot drives it to a safe place and waits for you there.
 5. The hall falls before it is done: pay and supply come back in full.
 6. **Selling back** at the counter: half of what was paid, by its health. Only bodies that were bought with pay.
 
-**What happens to the old body** when somebody swaps: a free one is gone. A bought one becomes a bot of the army and keeps its supply, if there is room. Else half of its price comes back. The leader cannot order it for 20 s, so that one can come back to it.
+**What happens to the old body** when somebody swaps: a free one is gone. A bought one becomes a bot of the army and keeps its supply, if there is room. Else it is sold for half. The leader cannot order it for 20 s, so that one can come back to it.
 
-**Playing a body of the army:** a person can take over any bot of the army of his side that the leader has not locked, by pressing `F` at it or on the screen after dying, once in 60 s. It costs nothing, and it stays the army's: whoever leaves it gives it back. So nobody without pay is ever left with only a rifle.
+**How much people may hold:** bodies that people bought take 70 supply of a side at most, and 8 for each person. Those that they swapped away and that fight on as bots still count for whoever bought them.
+
+**Playing a body of the army.** So that nobody without pay is left with only a rifle, a person can take over a bot of the army:
+
+- only instead of coming back, after the same wait, and only a bot within 40 m of a place where one could come back. So it saves no way
+- not a worker, not what only bots can play, not what the leader has locked. Six on a side at once
+- it stays the army's, with its supply. Whoever leaves it gives it back to its bot, and goes on in the free body from the screen after dying
+- it earns pay like any other, and cannot be sold
 
 **Dying in a bought body:** it is gone, with its supply. 30% of its price lies there as scrap for 40 s. Friends and enemies can pick it up. Next time one comes back in the free body and may buy again. Free bodies leave nothing.
 
@@ -150,8 +157,11 @@ A purse holds 2,000 at most. What is above is lost, and one is told so from 1,80
 |---|---|---|
 | Players | 24 | People and their stand-ins |
 | Workers | 18 | Those of the leader. A person as a rigger is a player |
-| Army | 67 | Also companions of nippers, free or bought |
-| What comes and goes | 16 | Swifts, seedlings, drips, turrets, shades, false friends |
+| Army | 67 | Also companions of nippers, and gawkers |
+| What comes and goes | 16 | Pairs of swifts, seedlings, turrets, shades, false friends, Loaners |
+| What hangs there | 18 | Drifters. They think nothing and seldom move, so they are counted beside the 250, like buildings. The first test has them in it |
+
+A unit that lives from what comes and goes **keeps its places from the moment it is made:** a cathedral 4, a sower 2. If they are not free, it cannot be made, and one is told why. So nobody pays for a ship without weapons.
 
 ## 5. Buildings
 
@@ -189,7 +199,7 @@ A purse holds 2,000 at most. What is above is lost, and one is told so from 1,80
 
 | Faction | How |
 |---|---|
-| The Outfit | Torches: 40 a second on buildings, 24 on machines, a quarter of the price from nothing to full, out of the treasury. If that is empty, half as fast and for nothing |
+| The Outfit | Torches: 40 a second on buildings, 24 on machines, a quarter of the price from nothing to full, out of the treasury. A hall gains 0.8% of its full health a second at most, however many weld, and half of that within 5 s of a hit. If that is empty, half as fast and for nothing |
 | The Glut | By itself, 3 a second on mulch, and matrons |
 | The Halcyon | Shields come back by themselves. Health never does |
 
@@ -219,7 +229,7 @@ Ten halls have an inside, and keep it when they grow into something larger. It i
 | **Works** | In the innermost room. The hall's own health, not a second one: whatever hits the works does three times to the hall what it would do from outside. Hit from outside by nothing |
 
 - Workers, vehicles and ships never go in. They come out of the gate or off the roof.
-- **No hall falls in a moment.** From outside it loses 2.5% of its full health a second at most, however many shoot, and 6% at the works. That is 40 s and 17 s. Charges, the Final Notice and the Golden handshake come on top.
+- **No hall falls in a moment.** From outside it loses 2.5% a second at most, however many shoot, and 6% at the works. That is counted from full health and shield together, and only once it is finished: a growing hall has no such help. That is 40 s and 17 s. Charges, the Final Notice and the Golden handshake come on top.
 - **A charge:** every person and creature on foot can carry one at a time, from the free body on, light and armoured ones. Hold `F` at the works for 4 s. After 25 s the hall loses 2,800, first of its shields. No armour, no factor. Three bring down a Muster Hall, four a main hall. One and the works on fire is enough for a damaged one.
 - **Lifting a charge:** any enemy of it holds `F` for 5 s. Two on the same charge need 3 s. Whoever put it there cannot take it back.
 - One each 60 s for a person, four in a hall at most.
@@ -229,9 +239,9 @@ Ten halls have an inside, and keep it when they grow into something larger. It i
 
 ## 7. Making bodies
 
-**The Outfit and the Halcyon: queues.** Five places in each hall for the leader. People have four benches of their own beside it, see 2. A Double Shift gives a second queue that makes only what needs no Workshop. An Open Threshold has no queue: it sends a body, and then waits for as long as the body would have taken.
+**The Outfit and the Halcyon: queues.** Five places in each hall for the leader. People have four benches of their own beside it, see 2. A Double Shift gives a second queue that makes only what needs no Workshop. An Open Threshold has no queue: it sends a body for the leader, and then waits for as long as the body would have taken. People's four benches there do the same, each for itself.
 
-**The Glut: grubs.** Each Nest gets one each 11 s, up to 3. Matrons add 3 at a time, up to 19. A grub becomes any body the tree has open, all at once if one can pay. Of every five grubs that come, one is kept for people who buy, until they have three. Coming back free never uses one. A grub that waits can be shot: 40 health.
+**The Glut: grubs.** Each Nest gets one each 11 s, up to 3. Matrons add 3 at a time, up to 19. A grub becomes any body the tree has open, all at once if one can pay. People do not use them: they have eggs of their own, see 2. A grub that waits can be shot: 40 health.
 
 **Rally.** Each hall has a point where bodies go. People do not have to.
 
@@ -254,7 +264,7 @@ Ten halls have an inside, and keep it when they grow into something larger. It i
 
 1. Damage of the weapon, with its levels of study.
 2. By kind of harm against class, from the table.
-3. **Where it hits:** head 150%, only rounds against persons, and not the Auditor's. Side of a hull 115%, back 140%, only for shells, beams and rounds. Works of a hall 300%.
+3. **Where it hits:** head 150%, only rounds against persons, and only from weapons with less than 100 damage a shot. Side of a hull 115%, back 140%, only for shells, beams and rounds. Works of a hall 300%.
 4. Less 5% for each point of armour, 50% at most. Shields have their own armour, from studies.
 5. Barrier, dome or riot plate.
 6. From the shield first. What is left goes to health, in the same hit.
@@ -302,7 +312,7 @@ Ten halls have an inside, and keep it when they grow into something larger. It i
 
 There are two kinds of seeing, and they must not be mixed up.
 
-**1. A person's own eyes.** Whatever he has a free line to within 250 m, he gets, at once, whatever it is and however high it stands. Nothing of the table below hides it, except grass, smoke and being hidden. The server sends it a little early, as soon as one step of 1.5 m to the side would show it, so that nobody pops up at a corner. Whoever is not in line is not sent, so a cheat gains one step.
+**1. A person's own eyes.** Whatever he has a free line to within 250 m, he gets, at once, whatever it is and however high it stands. Nothing of the table below hides it, except grass, smoke and being hidden. The server sends it a little early: as soon as the way that both can move in 0.2 s would show it, 1.5 m at least, 10 m for a fighter. So nobody pops up at a corner, and a cheat gains no more than that. Not every pair is asked in every tick: near ones each third, far ones each sixth.
 
 **2. What the side knows:** the map, the army, the leader's view, marks. It is what its people, its army and its buildings see by these rules:
 
@@ -383,10 +393,10 @@ There are two kinds of seeing, and they must not be mixed up.
 | Paragon | Helm; guns and slow dome; captain with Mass recall |
 | All others that one can play | One, who does everything |
 
-- **Empty seats** of a machine that a person drives: a bot serves the guns and hits one in four. Special abilities of an empty seat belong to whoever sits at the wheel, on the same keys. So one person alone can use everything, only never at once.
+- **Empty seats** of a machine that a person drives: the first gun and all special abilities belong to the wheel until somebody sits there. So one person alone can use everything, only never at once. Further guns of great ships are served by bots that hit one in four.
 - **Machines of the army** have bots in all seats. A person takes any of them with `F`, the bot makes room. The leader can lock a machine against that.
-- **Passengers** in Medlift, Lantern, drifter: 8 places. Light bodies take 1, armoured 2, hulls 4 to 8, huge ones do not fit. They cannot be hit, and see out.
-- **Breaking.** Below a quarter of its health a machine smokes. At nothing the crew is thrown out with 40% of their health, and lies there for 1 s. Passengers in a ship above 15 m get a parachute, a candle or a wing, and arrive with half. *The machine is gone, its people not.*
+- **Passengers** in Medlift, Lantern, drifter: 8 places. How many a body takes stands in the data (`takes`): light ones 1, armoured 2, Scorcher, Lasso and Bellringer 4, Anvil and Bulwark 8. Huge ones do not fit. They cannot be hit, and see out.
+- **Breaking.** Below a quarter of its health a machine smokes. At nothing the crew is thrown out in the free body of its side with 40% of its health, and lies there for 1 s. That goes for `crew = true` in the data: the Outfit's vehicles and ships. In all others nobody sits: one *is* the creature, the walker or the ship, and dies with it. Passengers in a ship above 15 m get a parachute, a candle or a wing, and arrive with half. *The machine is gone, its people not.* Passengers always get out.
 - **Stealing.** The Outfit's vehicles with nobody in them, person or bot, can be taken by an enemy on foot in 5 s, with a noisy horn. Its supply goes over with it. Without room for that it cannot be stolen. Creatures and the Halcyon's machines cannot be. `K` locks a machine for 20 s after one got out.
 - **Mending** in a fight: 24 a second, and one stands in the open for it.
 - **Flying:** ships keep their height above the land by themselves, one key goes up, one down. Fighters circle, dropships and great ships stand still. The ceiling is 60 m above the highest land. The edge of the map turns them round gently.
@@ -417,6 +427,8 @@ There are two kinds of seeing, and they must not be mixed up.
 - A building is fed by any one of them. **Dark:** makes and learns nothing, does not shoot, its queue stands still, shields do not fill. It wakes in 1 s. Halls stay open to walk through.
 - Bodies need no field.
 - Fields of both sides may overlap and do nothing to each other.
+
+**Clauses** set by people: two for each, six on a side. The leader can dig up any of them.
 
 **A flying Site Office, a drifter's slime, a lantern's field** hold no claim. Only a hall that stands does. A claim counts for the side whose hall is within 30 m. If both sides have one there, for neither.
 

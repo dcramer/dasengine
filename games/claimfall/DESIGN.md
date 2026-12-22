@@ -41,7 +41,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 ### Winning
 
 - **A side has lost when none of its Site Offices, Nests or Sanctums has stood for 90 seconds.** In those seconds it can raise another one anywhere. That is the way back, and it is a chase that everybody plays.
-- From minute 35 claims are nearly dry. From minute 45 all halls fail, faster on the side with fewer claims, as in Lowlight. For the first five minutes no main hall can be broken. So no match goes on for ever.
+- From minute 35 claims are nearly dry. From minute 45 all halls fail, faster on the side with fewer claims, as in Lowlight. For the first five minutes the first main hall of a side cannot be broken. So no match goes on for ever.
 - There are no points that decide a match. The board shows what people did, and nothing else.
 
 ## The maps
@@ -51,7 +51,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 Five are drawn and measured, in the manner of the great 1v1 maps: a home on a hill with one ramp, a second claim behind one door, and a third that is a real choice. **Dry Quarry**, above, is the first. All of them are in [MAPS](MAPS.md), with what each place is for.
 
 - From home to home it is a run of 76 to 138 seconds. **Walking back is the punishment for dying,** so places to come back matter, and the enemy hunts them.
-- High ground hides who is on it. Whoever stands below sees them only when they shoot, or with somebody above.
+- High ground hides who is on it. The map and the army below see them only when they shoot, or with somebody above. Your own eyes see whatever is in line.
 - Smoke, dust and tall grass hide people on foot. Each map has a tunnel for each side that no vehicle fits into.
 - Rocks block short cuts until somebody breaks them.
 
@@ -87,7 +87,7 @@ Pay is about 60 a minute with one claim and 110 with three, and people who are b
 | Players, 24 a side | 48 |
 | Workers, 18 a side | 36 |
 | AI army, 67 a side, with the companions of nippers | 134 |
-| What comes and goes, such as swifts and drips, 16 a side | 32 |
+| What comes and goes, such as swifts and turrets, 16 a side | 32 |
 | **Sum** | **250** |
 
 ## Three ways to play
@@ -102,7 +102,7 @@ Pay is about 60 a minute with one claim and 110 with three, and people who are b
 ### Crew
 
 - Large machines have seats. An Overtime has a driver and a gunner, a Chairman a helm, two gunners and a captain.
-- Alone you can use everything, but not at once. The AI takes the other guns, worse than a person. Anybody can also take over a machine of the army.
+- Alone you can use everything, but not at once. The AI takes the other guns, worse than a person. Whoever has no pay can come back in a body of the army.
 - Riding is a role as well: a Medlift is where its side comes back, wherever it is.
 
 ### Leader

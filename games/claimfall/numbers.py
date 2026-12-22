@@ -313,13 +313,14 @@ def faults():
             wrong += [f"numbers.toml: {k} comes from or needs {n}, which does not exist" for n in u["from"] + u["needs"] if n not in BUILT]
     # Nobody who cost pay dies from one hit that he was not warned of
     # The Unseen is the one exception. The others are heard or seen for more than a second before it lands
+    back = RULES["harm"]["back_of_a_hull_percent"] / 100
     warned = {"unseen", "bellringer", "clause", "popper", "anvil_planted", "picket_planted", "downpour", "longbow"}
     for a in ALL.values():
         for w in a["weapons"]:
             for b in ALL.values():
                 cheap = value(b) <= 75 or b["key"] in ("confluence", "popper", "clause")  # Made to die, or already dying
-                if a["key"] not in warned and not cheap and (w[0] == "both" or b["moves"] in ("tall", w[0])) and harm(w, b) >= b["health"] + b["shield"]:
-                    wrong.append(f"{a['key']} kills {b['key']} with one hit")
+                if a["key"] not in warned and not cheap and (w[0] == "both" or b["moves"] in ("tall", w[0])) and harm(w, b) * (back if b["class"] == "hull" and w[1] in ("shells", "beams", "rounds") else 1) >= b["health"] + b["shield"]:
+                    wrong.append(f"{a['key']} kills {b['key']} with one hit" + (", in the back" if b["class"] == "hull" else ""))
     wrong += [f"studies.toml: {k} opens an ability, and none in abilities.toml needs it" for k, s in studies.items() if s["effect"].startswith("Opens the") and k not in asked]
     for k, b in BUILT.items():
         wrong += [f"buildings.toml: {k} needs {n}, which does not exist" for n in b["needs"] if n not in BUILT and n not in studies]

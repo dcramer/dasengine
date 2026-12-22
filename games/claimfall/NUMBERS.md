@@ -60,7 +60,7 @@ Health and damage as in the game. A second line is the other form. *Loses to* is
 |---|---|---|---|---|---|---|---|
 | **Votive** | Light | 40 + 40 | 0 | 6 | 60 | Ground: blades, 10, 0.5 s, 2 m | - |
 | **Duelist** | Light | 255 + 125 | 1 | 6.5 | 70 | Ground: blades, 60, 0.45 s, 2.5 m | Scorcher, Stoker, Pilgrim |
-| **Strider** | Armoured | 140 + 140 | 1 | 8.5 | 90 | Both: shells, 215, 1.3 s, 55 m | Breaker, Bulwark, Nipper |
+| **Strider** | Armoured | 140 + 140 | 1 | 8.5 | 90 | Both: shells, 210, 1.27 s, 55 m | Breaker, Bulwark, Nipper |
 | **Canopy** | Light | 80 + 80 | 1 | 7 | 80 | Both: beams, 5.5, 0.1 s, 45 m | Roughneck |
 | **Echo** | Light | 155 + 155 | 1 | 7 | 80 | Ground: rounds, 160, 1.6 s, 38 m | Gritback, Breaker, Strider |
 | **Cantor** | Light | 90 + 90 | 0 | 6 | 90 | Ground: rounds, 29, 1.2 s, 50 m | Nipper, Auditor, Nipper (close by), Unseen (close by) |
@@ -68,7 +68,7 @@ Health and damage as in the game. A second line is the other form. *Loses to* is
 | **Confluence** | Armoured | 23 + 820 | 0 | 8 | 90 | Both: siege, 130, 1.4 s, 25 m, up to 4 | Bulwark |
 | **Witness** | Light | 150 + 110 | 0 | 20 | 130 | - | - |
 | **Lantern** | Hull | 390 + 490 | 0 | 28 | 100 | - | Kite, Turncoat |
-| **Bulwark** | Hull | 1300 + 650 | 1 | 6.5 | 90 | Ground: shells, 250, 1.05 s, 60 m | Nipper, Duelist, Nightshift |
+| **Bulwark** | Hull | 1300 + 650 | 1 | 6.5 | 90 | Ground: shells, 210, 0.88 s, 60 m | Nipper, Duelist, Nightshift |
 | **Pilgrim** | Huge | 1100 + 440 | 1 | 8 | 100 | Ground: fire, 95, 1.1 s, 75 m, up to 5 | Turncoat, Clinger |
 | **Bellringer** | Hull | 510 + 510 | 1 | 6.5 | 90 | Ground: siege, 670, 20 s, 90 m, up to 6 | Nipper |
 | **Kite** | Light | 500 + 250 | 0 | 48 | 110 | Air: rounds, 130, 0.55 s, 50 m | Strider, Needler, Roughneck |
@@ -94,8 +94,8 @@ One against one, each shot hits, no armour studies. The row shoots.
 | **Needler** | 0.3 | 1.7 | 3.4 | 9.6 | 30 | 0.4 | 1.6 | 1.0 | 38 | 1.6 | 1.7 | 27 | 29 |
 | **Old Hunger** | 0.0 | 2.4 | 4.0 | 10 | 24 | 0.0 | 2.4 | 1.6 | 30 | 2.4 | 2.4 | 30 | 23 |
 | **Duelist** | 0.5 | 2.7 | 4.0 | 11 | 25 | 0.5 | 2.7 | 1.8 | 32 | 2.7 | 2.7 | 31 | 24 |
-| **Strider** | 0.0 | 1.3 | 1.3 | 3.9 | 10 | 1.3 | 1.3 | 2.6 | 13 | 5.2 | 1.3 | 12 | 10 |
-| **Bulwark** | 0.0 | 1.1 | 1.1 | 2.1 | 7.4 | 0.0 | 1.1 | 2.1 | 9.5 | 3.2 | 1.1 | 8.4 | 7.4 |
+| **Strider** | 0.0 | 1.3 | 1.3 | 3.8 | 10 | 1.3 | 1.3 | 2.5 | 14 | 5.1 | 1.3 | 11 | 10 |
+| **Bulwark** | 0.0 | 0.9 | 0.9 | 2.6 | 7.0 | 0.9 | 0.9 | 1.8 | 9.7 | 3.5 | 0.9 | 7.9 | 7.0 |
 | **Pilgrim** | 0.0 | 6.6 | 11 | 29 | 77 | 0.0 | 6.6 | 2.2 | 97 | 3.3 | 6.6 | 79 | 75 |
 
 ## Seconds until a hall falls
@@ -209,6 +209,7 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Match | halls fail fewer claims factor | 1.5 |
 | Match | last call most seconds | 270 |
 | Match | halls safe minutes | 5 |
+| Match | halls safe sinks minutes | 2 |
 | Match | give up votes percent | 70 |
 | Economy | start ore | 200 |
 | Economy | start vapour | 0 |
@@ -262,6 +263,7 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Leading | groups | 10 |
 | Sight | own eyes metres | 250 |
 | Sight | own eyes early metres | 1.5 |
+| Sight | own eyes early seconds | 0.2 |
 | Sight | map after seconds | 0.3 |
 | Sight | remembered seconds | 4 |
 | Sight | hidden shimmer metres | 5 |
@@ -284,6 +286,7 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Buildings | charge seconds | 25 |
 | Buildings | charge lifted seconds | 5 |
 | Buildings | mending costs percent | 25 |
+| Buildings | hall mended most percent a second | 0.8 |
 | Buildings | apart metres | 6 |
 | Buildings | from ore metres | 12 |
 | Buildings | steepest | 0.12 |
@@ -299,6 +302,8 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Supports | grubs a nest each seconds | 11 |
 | Supports | grubs a nest most | 3 |
 | Supports | grubs a nest most with matrons | 19 |
+| Supports | eggs for people each seconds | 12 |
+| Supports | eggs for people most | 4 |
 | Moving | run percent | 135 |
 | Moving | crouch percent | 50 |
 | Moving | crouch spread percent | 60 |
@@ -330,8 +335,14 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Bodies | players | 48 |
 | Bodies | workers a side | 18 |
 | Bodies | army a side | 67 |
+| Bodies | free companions below | 45 |
 | Bodies | come and go a side | 16 |
+| Bodies | hang there a side | 18 |
+| Bodies | taken over a side | 6 |
+| Bodies | clauses of people a side | 6 |
 | Friendly_harm | goes back above | 300 |
 | Friendly_harm | goes back percent | 10 |
+| Room_for_people | most bought a side | 70 |
+| Room_for_people | most bought a person | 8 |
 | Room_for_people | percent | 10 |
 | Room_for_people | most | 12 |
