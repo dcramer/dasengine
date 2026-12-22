@@ -1,53 +1,54 @@
 # Every building. The price is what one pays at that moment, so a Deep Nest costs only what it adds to its Nest.
+# In the Glut the nibbler that becomes it comes on top, so TREE.md says 50 more. What grew out of another counts as that one too.
 # size: wide, deep, high, in metres. gives: supply. hall: has an inside with works. Checked by numbers.py.
 
 
 [outfit]
-site_office = { name = "Site Office", price = [400, 0], seconds = 105, health = 4500, shield = 0, armour = 1, size = [26, 26, 14], grows_from = "", needs = [], gives = 15, hall = true, weapons = [] }
-uplink_office = { name = "Uplink Office", price = [150, 0], seconds = 40, health = 4500, shield = 0, armour = 1, size = [26, 26, 24], grows_from = "site_office", needs = ["muster_hall"], gives = 15, hall = false, weapons = [] }
-fortified_office = { name = "Fortified Office", price = [150, 150], seconds = 55, health = 4500, shield = 0, armour = 2, size = [28, 28, 17], grows_from = "site_office", needs = ["fitting_shop"], gives = 15, hall = false, weapons = [["ground", "siege", 150, 2, 60, 2]] }
+site_office = { name = "Site Office", price = [400, 0], seconds = 105, health = 9000, shield = 0, armour = 1, size = [26, 26, 14], grows_from = "", needs = [], gives = 15, hall = true, weapons = [] }
+uplink_office = { name = "Uplink Office", price = [150, 0], seconds = 40, health = 9000, shield = 0, armour = 1, size = [26, 26, 24], grows_from = "site_office", needs = ["muster_hall"], gives = 15, hall = true, weapons = [] }
+fortified_office = { name = "Fortified Office", price = [150, 150], seconds = 55, health = 9000, shield = 0, armour = 2, size = [28, 28, 17], grows_from = "site_office", needs = ["fitting_shop"], gives = 15, hall = true, weapons = [["ground", "siege", 150, 2, 60, 2]] }
 bunkhouse = { name = "Bunkhouse", price = [100, 0], seconds = 30, health = 1200, shield = 0, armour = 1, size = [10, 8, 5], grows_from = "", needs = [], gives = 8, hall = false, weapons = [] }
 gas_rig = { name = "Gas Rig", price = [75, 0], seconds = 30, health = 1500, shield = 0, armour = 1, size = [12, 12, 11], grows_from = "", needs = [], gives = 0, hall = false, weapons = [] }
-muster_hall = { name = "Muster Hall", price = [150, 0], seconds = 70, health = 3000, shield = 0, armour = 1, size = [22, 18, 12], grows_from = "", needs = ["bunkhouse"], gives = 0, hall = true, weapons = [] }
+muster_hall = { name = "Muster Hall", price = [150, 0], seconds = 70, health = 6000, shield = 0, armour = 1, size = [22, 18, 12], grows_from = "", needs = ["bunkhouse"], gives = 0, hall = true, weapons = [] }
 fitting_shop = { name = "Fitting Shop", price = [125, 0], seconds = 40, health = 2550, shield = 0, armour = 1, size = [16, 14, 9], grows_from = "", needs = ["site_office"], gives = 0, hall = false, weapons = [] }
 pillbox = { name = "Pillbox", price = [100, 0], seconds = 45, health = 1200, shield = 0, armour = 1, size = [9, 9, 3], grows_from = "", needs = ["muster_hall"], gives = 0, hall = false, weapons = [] }
 flak_post = { name = "Flak Post", price = [100, 0], seconds = 25, health = 750, shield = 0, armour = 0, size = [5, 5, 7], grows_from = "", needs = ["fitting_shop"], gives = 0, hall = false, weapons = [["air", "shells", 60, 0.43, 85, 1]] }
 listening_mast = { name = "Listening Mast", price = [100, 50], seconds = 25, health = 600, shield = 0, armour = 0, size = [5, 5, 22], grows_from = "", needs = ["fitting_shop"], gives = 0, hall = false, weapons = [] }
 audit_bureau = { name = "Audit Bureau", price = [150, 50], seconds = 45, health = 3750, shield = 0, armour = 1, size = [14, 14, 11], grows_from = "", needs = ["muster_hall"], gives = 0, hall = false, weapons = [] }
-motor_works = { name = "Motor Works", price = [150, 100], seconds = 65, health = 3750, shield = 0, armour = 1, size = [26, 22, 13], grows_from = "", needs = ["muster_hall"], gives = 0, hall = true, weapons = [] }
+motor_works = { name = "Motor Works", price = [150, 100], seconds = 65, health = 7500, shield = 0, armour = 1, size = [26, 22, 13], grows_from = "", needs = ["muster_hall"], gives = 0, hall = true, weapons = [] }
 proving_shop = { name = "Proving Shop", price = [150, 50], seconds = 70, health = 2250, shield = 0, armour = 1, size = [16, 14, 9], grows_from = "", needs = ["motor_works"], gives = 0, hall = false, weapons = [] }
-lift_pad = { name = "Lift Pad", price = [150, 100], seconds = 55, health = 3900, shield = 0, armour = 1, size = [28, 24, 12], grows_from = "", needs = ["motor_works"], gives = 0, hall = true, weapons = [] }
+lift_pad = { name = "Lift Pad", price = [150, 100], seconds = 55, health = 7800, shield = 0, armour = 1, size = [28, 24, 12], grows_from = "", needs = ["motor_works"], gives = 0, hall = true, weapons = [] }
 reactor_hall = { name = "Reactor Hall", price = [150, 150], seconds = 70, health = 2250, shield = 0, armour = 1, size = [16, 16, 14], grows_from = "", needs = ["lift_pad"], gives = 0, hall = false, weapons = [] }
 workshop = { name = "Workshop", price = [50, 25], seconds = 25, health = 1200, shield = 0, armour = 1, size = [9, 9, 8], grows_from = "", needs = ["muster_hall"], gives = 0, hall = false, weapons = [] }
 double_shift = { name = "Double Shift", price = [50, 50], seconds = 55, health = 1200, shield = 0, armour = 1, size = [9, 9, 8], grows_from = "", needs = ["muster_hall"], gives = 0, hall = false, weapons = [] }
 
 [glut]
-nest = { name = "Nest", price = [325, 0], seconds = 105, health = 4500, shield = 0, armour = 1, size = [30, 30, 12], grows_from = "", needs = [], gives = 6, hall = true, weapons = [] }
-deep_nest = { name = "Deep Nest", price = [150, 100], seconds = 85, health = 6000, shield = 0, armour = 1, size = [32, 32, 17], grows_from = "nest", needs = ["wallow"], gives = 6, hall = false, weapons = [] }
-great_nest = { name = "Great Nest", price = [200, 150], seconds = 105, health = 7500, shield = 0, armour = 1, size = [34, 34, 25], grows_from = "deep_nest", needs = ["meddling_pit"], gives = 6, hall = false, weapons = [] }
-siphon = { name = "Siphon", price = [75, 0], seconds = 30, health = 1500, shield = 0, armour = 1, size = [12, 12, 9], grows_from = "", needs = [], gives = 0, hall = false, weapons = [] }
-wallow = { name = "Wallow", price = [250, 0], seconds = 70, health = 3000, shield = 0, armour = 1, size = [20, 20, 5], grows_from = "", needs = ["nest"], gives = 0, hall = true, weapons = [] }
-churn = { name = "Churn", price = [125, 0], seconds = 40, health = 2250, shield = 0, armour = 1, size = [14, 14, 8], grows_from = "", needs = ["nest"], gives = 0, hall = false, weapons = [] }
-lash = { name = "Lash", price = [150, 0], seconds = 55, health = 900, shield = 0, armour = 2, size = [5, 5, 8], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [["ground", "shells", 150, 1.4, 40, 1]] }
-puffer = { name = "Puffer", price = [125, 0], seconds = 30, health = 900, shield = 0, armour = 1, size = [5, 5, 5], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [["air", "siege", 90, 0.7, 80, 1]] }
-bloat_pit = { name = "Bloat Pit", price = [150, 50], seconds = 65, health = 2550, shield = 0, armour = 1, size = [14, 14, 6], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [] }
-grit_den = { name = "Grit Den", price = [200, 0], seconds = 60, health = 2550, shield = 0, armour = 1, size = [15, 15, 8], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [] }
-needle_den = { name = "Needle Den", price = [150, 100], seconds = 45, health = 2550, shield = 0, armour = 1, size = [15, 15, 9], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
-undercroft = { name = "Undercroft", price = [150, 150], seconds = 85, health = 2550, shield = 0, armour = 1, size = [15, 15, 6], grows_from = "", needs = ["needle_den"], gives = 0, hall = false, weapons = [] }
-meddling_pit = { name = "Meddling Pit", price = [150, 100], seconds = 55, health = 2550, shield = 0, armour = 1, size = [15, 15, 8], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
-gullet = { name = "Gullet", price = [200, 150], seconds = 55, health = 2550, shield = 0, armour = 1, size = [18, 18, 9], grows_from = "", needs = ["deep_nest"], gives = 0, hall = true, weapons = [] }
+nest = { name = "Nest", price = [275, 0], seconds = 105, health = 9000, shield = 0, armour = 1, size = [30, 30, 12], grows_from = "", needs = [], gives = 6, hall = true, weapons = [] }
+deep_nest = { name = "Deep Nest", price = [150, 100], seconds = 85, health = 12000, shield = 0, armour = 1, size = [32, 32, 17], grows_from = "nest", needs = ["wallow"], gives = 6, hall = true, weapons = [] }
+great_nest = { name = "Great Nest", price = [200, 150], seconds = 105, health = 15000, shield = 0, armour = 1, size = [34, 34, 25], grows_from = "deep_nest", needs = ["meddling_pit"], gives = 6, hall = true, weapons = [] }
+siphon = { name = "Siphon", price = [25, 0], seconds = 30, health = 1500, shield = 0, armour = 1, size = [12, 12, 9], grows_from = "", needs = [], gives = 0, hall = false, weapons = [] }
+wallow = { name = "Wallow", price = [200, 0], seconds = 70, health = 6000, shield = 0, armour = 1, size = [20, 20, 5], grows_from = "", needs = ["nest"], gives = 0, hall = true, weapons = [] }
+churn = { name = "Churn", price = [75, 0], seconds = 40, health = 2250, shield = 0, armour = 1, size = [14, 14, 8], grows_from = "", needs = ["nest"], gives = 0, hall = false, weapons = [] }
+lash = { name = "Lash", price = [100, 0], seconds = 55, health = 900, shield = 0, armour = 2, size = [5, 5, 8], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [["ground", "shells", 150, 1.4, 40, 1]] }
+puffer = { name = "Puffer", price = [75, 0], seconds = 30, health = 900, shield = 0, armour = 1, size = [5, 5, 5], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [["air", "siege", 90, 0.7, 80, 1]] }
+bloat_pit = { name = "Bloat Pit", price = [100, 50], seconds = 65, health = 2550, shield = 0, armour = 1, size = [14, 14, 6], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [] }
+grit_den = { name = "Grit Den", price = [150, 0], seconds = 60, health = 2550, shield = 0, armour = 1, size = [15, 15, 8], grows_from = "", needs = ["wallow"], gives = 0, hall = false, weapons = [] }
+needle_den = { name = "Needle Den", price = [100, 100], seconds = 45, health = 2550, shield = 0, armour = 1, size = [15, 15, 9], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
+undercroft = { name = "Undercroft", price = [100, 150], seconds = 85, health = 2550, shield = 0, armour = 1, size = [15, 15, 6], grows_from = "", needs = ["needle_den"], gives = 0, hall = false, weapons = [] }
+meddling_pit = { name = "Meddling Pit", price = [100, 100], seconds = 55, health = 2550, shield = 0, armour = 1, size = [15, 15, 8], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
+gullet = { name = "Gullet", price = [150, 150], seconds = 55, health = 2550, shield = 0, armour = 1, size = [18, 18, 9], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
 mouth = { name = "Mouth", price = [75, 75], seconds = 20, health = 900, shield = 0, armour = 1, size = [7, 7, 7], grows_from = "", needs = ["gullet"], gives = 0, hall = false, weapons = [] }
-roost = { name = "Roost", price = [250, 200], seconds = 105, health = 2550, shield = 0, armour = 1, size = [14, 14, 26], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
+roost = { name = "Roost", price = [200, 200], seconds = 105, health = 2550, shield = 0, armour = 1, size = [14, 14, 26], grows_from = "", needs = ["deep_nest"], gives = 0, hall = false, weapons = [] }
 high_roost = { name = "High Roost", price = [100, 150], seconds = 105, health = 3000, shield = 0, armour = 1, size = [14, 14, 34], grows_from = "roost", needs = ["great_nest"], gives = 0, hall = false, weapons = [] }
-hunger_pit = { name = "Hunger Pit", price = [200, 200], seconds = 70, health = 2550, shield = 0, armour = 1, size = [20, 20, 8], grows_from = "", needs = ["great_nest"], gives = 0, hall = false, weapons = [] }
+hunger_pit = { name = "Hunger Pit", price = [150, 200], seconds = 70, health = 2550, shield = 0, armour = 1, size = [20, 20, 8], grows_from = "", needs = ["great_nest"], gives = 0, hall = false, weapons = [] }
 mulch_bulb = { name = "Mulch Bulb", price = [0, 0], seconds = 15, health = 150, shield = 0, armour = 0, size = [2, 2, 1], grows_from = "", needs = [], gives = 0, hall = false, weapons = [] }
 
 [halcyon]
-sanctum = { name = "Sanctum", price = [400, 0], seconds = 105, health = 3000, shield = 3000, armour = 1, size = [28, 28, 22], grows_from = "", needs = [], gives = 15, hall = true, weapons = [] }
+sanctum = { name = "Sanctum", price = [400, 0], seconds = 105, health = 6000, shield = 6000, armour = 1, size = [28, 28, 22], grows_from = "", needs = [], gives = 15, hall = true, weapons = [] }
 spindle = { name = "Spindle", price = [100, 0], seconds = 25, health = 600, shield = 600, armour = 1, size = [4, 4, 13], grows_from = "", needs = [], gives = 8, hall = false, weapons = [] }
 still = { name = "Still", price = [75, 0], seconds = 30, health = 900, shield = 900, armour = 1, size = [12, 12, 12], grows_from = "", needs = [], gives = 0, hall = false, weapons = [] }
-threshold = { name = "Threshold", price = [150, 0], seconds = 70, health = 1500, shield = 1500, armour = 1, size = [20, 16, 16], grows_from = "", needs = ["spindle"], gives = 0, hall = true, weapons = [] }
-open_threshold = { name = "Open Threshold", price = [0, 0], seconds = 10, health = 1500, shield = 1500, armour = 1, size = [20, 16, 16], grows_from = "threshold", needs = ["open_thresholds"], gives = 0, hall = false, weapons = [] }
+threshold = { name = "Threshold", price = [150, 0], seconds = 70, health = 3000, shield = 3000, armour = 1, size = [20, 16, 16], grows_from = "", needs = ["spindle"], gives = 0, hall = true, weapons = [] }
+open_threshold = { name = "Open Threshold", price = [0, 0], seconds = 10, health = 3000, shield = 3000, armour = 1, size = [20, 16, 16], grows_from = "threshold", needs = ["open_thresholds"], gives = 0, hall = true, weapons = [] }
 reliquary = { name = "Reliquary", price = [150, 0], seconds = 50, health = 1200, shield = 1200, armour = 1, size = [14, 14, 10], grows_from = "", needs = ["spindle"], gives = 0, hall = false, weapons = [] }
 vigil = { name = "Vigil", price = [150, 0], seconds = 45, health = 450, shield = 450, armour = 1, size = [4, 4, 6], grows_from = "", needs = ["reliquary"], gives = 0, hall = false, weapons = [["both", "siege", 75, 0.9, 65, 1]] }
 font = { name = "Font", price = [100, 0], seconds = 45, health = 600, shield = 600, armour = 1, size = [5, 5, 5], grows_from = "", needs = ["scriptorium"], gives = 0, hall = false, weapons = [] }
@@ -55,7 +56,7 @@ scriptorium = { name = "Scriptorium", price = [150, 0], seconds = 55, health = 1
 conclave = { name = "Conclave", price = [150, 100], seconds = 55, health = 1500, shield = 1500, armour = 1, size = [15, 15, 13], grows_from = "", needs = ["scriptorium"], gives = 0, hall = false, weapons = [] }
 choir = { name = "Choir", price = [150, 200], seconds = 55, health = 1500, shield = 1500, armour = 1, size = [15, 15, 15], grows_from = "", needs = ["conclave"], gives = 0, hall = false, weapons = [] }
 blind_chapel = { name = "Blind Chapel", price = [150, 150], seconds = 105, health = 1500, shield = 1500, armour = 1, size = [13, 13, 13], grows_from = "", needs = ["conclave"], gives = 0, hall = false, weapons = [] }
-foundry = { name = "Foundry", price = [150, 100], seconds = 70, health = 1350, shield = 1350, armour = 1, size = [24, 20, 14], grows_from = "", needs = ["scriptorium"], gives = 0, hall = true, weapons = [] }
+foundry = { name = "Foundry", price = [150, 100], seconds = 70, health = 2700, shield = 2700, armour = 1, size = [24, 20, 14], grows_from = "", needs = ["scriptorium"], gives = 0, hall = true, weapons = [] }
 pattern_loft = { name = "Pattern Loft", price = [150, 150], seconds = 70, health = 1500, shield = 1500, armour = 1, size = [15, 15, 12], grows_from = "", needs = ["foundry"], gives = 0, hall = false, weapons = [] }
-sky_arch = { name = "Sky Arch", price = [150, 150], seconds = 65, health = 1800, shield = 1800, armour = 1, size = [26, 20, 24], grows_from = "", needs = ["scriptorium"], gives = 0, hall = true, weapons = [] }
+sky_arch = { name = "Sky Arch", price = [150, 150], seconds = 65, health = 3600, shield = 3600, armour = 1, size = [26, 20, 24], grows_from = "", needs = ["scriptorium"], gives = 0, hall = true, weapons = [] }
 high_observatory = { name = "High Observatory", price = [300, 200], seconds = 65, health = 1500, shield = 1500, armour = 1, size = [17, 17, 20], grows_from = "", needs = ["sky_arch"], gives = 0, hall = false, weapons = [] }

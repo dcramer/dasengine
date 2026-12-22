@@ -84,7 +84,7 @@ The script insists on those marked with a tick. A person looks after the rest.
 
 ### Every claim has the same bones
 
-Six veins and two vents in an arc of 30 m around the place of the hall. 25 m of air behind them. A place for three Pillboxes that see all veins. One way in that is wide, one that is not. A sign with its name, so that people can call it: *"They are at the Shelf"*.
+Four veins and one vent in an arc of 30 m around the place of the hall. 25 m of air behind them. A place for three Pillboxes that see all of it. One way in that is wide, one that is not. A sign with its name, so that people can call it: *"They are at the Shelf"*.
 
 ### Names
 

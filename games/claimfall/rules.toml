@@ -7,9 +7,11 @@ lobby_seconds = 60                 # Vote for the map and for who leads
 halls_gone_seconds = 90            # So long a side may live without a hall
 claims_dry_minutes = 35
 halls_fail_minutes = 45            # From here all halls lose health
-halls_fail_percent_a_minute = 4
+halls_fail_percent_a_minute = 6    # In the first minute, and
+halls_fail_more_each_minute = 2    # so much more in each one after it. A full hall lasts 8 minutes
 halls_fail_fewer_claims_factor = 1.5
-longest_minutes = 60               # Then the side with more hall health wins
+last_call_most_seconds = 270       # With all pauses while a new hall grows
+halls_safe_minutes = 5             # Until then no first hall falls below half of its health, and its gate stays shut for enemies
 give_up_votes_percent = 70         # Of the people on a side, from minute 10 on
 
 [economy]
@@ -47,7 +49,8 @@ for_holding_a_light = 100
 for_leading_each_minute = 60
 for_riding_as_gunner_percent = 50  # Of what the machine earns, beside the driver's whole share
 vapour_counts = 1.5                # A body costs its ore and so many times its vapour
-most = 2000
+most = 2000                        # What comes above it is lost. Pay never goes into the treasury
+tasks_most_a_minute = 60           # For all tasks of a leader together, out of the treasury
 to_a_friend_most_a_minute = 200
 
 [dying]
@@ -72,7 +75,9 @@ queue_most = 5
 groups = 10
 
 [sight]
-first_seen_seconds = 0.3           # In sight for so long before the server sends it
+own_eyes_metres = 250              # What a player's own eyes have a free line to, he sees. All else here is for the map, the army and the leader
+own_eyes_early_metres = 1.5        # Sent when only so much more to the side would show it, so that nobody pops up
+map_after_seconds = 0.3            # In view of the side for so long before it is on the map
 remembered_seconds = 4             # The last place stays on the map
 hidden_shimmer_metres = 5
 hidden_warning_metres = 10         # A sound
@@ -80,14 +85,19 @@ below_an_edge_metres = 2.5         # Whoever stands so much higher is not seen f
 shooting_shows_seconds = 2
 grass_metres = 12
 smoke_metres = 4
+watch_post_metres = 60
+watch_post_take_seconds = 5        # Standing within 8 m of it, with no enemy there
+listening_mast_metres = 150        # Marks what moves faster than a crouch, not what is hidden
 detector_metres = { flak_post = 70, puffer = 70, vigil = 65, gawker = 80, witness = 80, tinker = 70, scan = 22 }
 
 [buildings]
 burns_below_percent = 33
 burns_a_second_percent = 0.4
 begins_with_health_percent = 10
-works_harm_percent = 400
-charge_damage = 1400               # At the works, after 25 s. One each 60 s for one person
+works_harm_percent = 300           # Of what the same weapon does from outside
+hall_most_percent_a_second = 2.5   # No hall loses more in a second, however many shoot. So it lasts 40 s
+works_most_percent_a_second = 6    # Inside 17 s. Charges, the Final Notice and the handshake come on top
+charge_damage = 2800               # At the works, after 25 s. The final number: no table, no armour, no factor. One each 60 s for one person
 charge_seconds = 25
 charge_lifted_seconds = 5
 mending_costs_percent = 25
@@ -120,17 +130,41 @@ backwards_percent = 70
 band_supply = 12
 
 [harm]                             # Percent against light, armoured, hull, huge, building
-rounds = [100, 70, 35, 25, 10]
-shells = [45, 100, 100, 90, 60]
-blades = [100, 75, 50, 50, 40]
-fire = [130, 50, 30, 25, 40]
-bile = [100, 100, 80, 70, 70]
-beams = [60, 100, 130, 150, 60]
-siege = [100, 100, 100, 100, 120]
+rounds = [100, 70, 35, 25, 8]
+shells = [45, 100, 100, 90, 18]
+blades = [100, 75, 50, 50, 15]
+fire = [130, 50, 30, 25, 15]
+bile = [100, 100, 80, 70, 18]
+beams = [60, 100, 130, 150, 20]
+siege = [100, 100, 100, 100, 80]
 armour_point_percent = 5
 armour_most_percent = 50
-head_percent = 150                 # Rounds only, people on foot only
+head_percent = 150                 # Rounds only, persons only, not from the Auditor, whose shot is aimed there anyway
 back_of_a_hull_percent = 140
 side_of_a_hull_percent = 115
 friends_percent = 0                # But siege, storms and balls of light hurt friends by half
 friends_siege_percent = 50
+
+[guns]                             # For every weapon that shoots, in the hands of people and bots
+half_as_strong_at_percent = 150    # Of its reach. Full to its reach, then falling to half there, then nothing
+rounds_spread_degrees = 0.8        # Standing. Running twice, crouching and aiming 60%
+kick_degrees_a_shot = 0.05         # Adds up to 1.5, gone after 0.4 s
+aiming_speed_percent = 60
+
+[control]                          # Held, frozen, lifted, jammed, borrowed
+free_after_seconds = 6             # From all five, after any of them
+frozen_people_seconds = 5          # Bots 12
+
+[bodies]                           # 250 in the world, for the server. Whatever finds no room is not made, and says so
+players = 48
+workers_a_side = 18
+army_a_side = 67                   # Also companions, the free ones too. Without room one comes alone
+come_and_go_a_side = 16            # Swifts, seedlings, drips, turrets, shades, false friends
+
+[friendly_harm]
+goes_back_above = 300              # In 3 minutes, only from shots at a place where a friend already was,
+goes_back_percent = 10             # and only if that is more than so much of all the harm one did
+
+[room_for_people]                  # Supply that the leader's orders leave free
+percent = 10
+most = 12                          # Never against workers

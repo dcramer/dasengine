@@ -122,7 +122,7 @@ Everything that can be built, made and learned: 52 buildings, 54 units and 88 st
 | **Needle Den** | 150, 100 | 45 | Deep Nest | 850 | Needlers | Needlers |
 | **Undercroft** | 150, 150 | 85 | Needle Den | 850 | Needlers may sink into underbites | Underbites |
 | **Meddling Pit** | 150, 100 | 55 | Deep Nest | 850 | Meddlers and sowers. Needed for the Great Nest | Meddlers and sowers |
-| **Gullet** | 200, 150 | 55 | Deep Nest | 850 | One end of the tunnels. **Hall** | Every tunnel, and whoever is inside is spat out hurt |
+| **Gullet** | 200, 150 | 55 | Deep Nest | 850 | One end of the tunnels | Every tunnel, and whoever is inside is spat out hurt |
 | **Mouth** | 75, 75 | 20 | Gullet | 300 | The other end. Comes up wherever somebody of the Glut sees | That way out |
 | **Roost** | 250, 200 | 105 | Deep Nest | 850 | Skimmers and clingers, and levels for flyers | Skimmers and clingers |
 | **High Roost** | 350, 350 | 105 | Great Nest, Roost | 1000 | Grows from a Roost. Clingers may swell into downpours | Downpours |

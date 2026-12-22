@@ -55,19 +55,21 @@ Somebody who knows these three can guess most of the rest.
 | One person against a vehicle, alone | 15 s and more, and he should not win from the front |
 | Three people with the right weapon against a vehicle | 4 to 7 s |
 | The army, 20 against 20 | 20 to 40 s. Long enough to come and help |
-| A hall, attacked by 8 people without answer | 45 to 70 s from outside, 15 to 25 s from inside |
+| A hall, attacked by 8 people without answer | 40 to 80 s from outside, 17 to 25 s at the works. The rules allow no less: 2.5% and 6% a second. Rifles and nippers need three times as long |
 | A great ship against a whole side | 20 to 40 s |
 
-**No single hit kills a body with full health that costs pay,** except the Unseen's blow, a ball of light, an Auditor's shot at whoever is hurt already, and what one was warned of for 1.4 s and more. Free bodies die from shells.
+**No single hit kills a body with full health that was worth more than 75,** except the Unseen's blow, and what one could see or hear for more than a second: a planted Anvil's shell, a clause, the circle of a picket, a longbow's line, a downpour's bolus, a ball of light. The script insists on it.
 
 ## The script
 
 `python3 -I games/claimfall/numbers.py`, half a second. It
 
 - lets each of 48 kinds fight each other one for 1,500 of worth, 1,128 fights on open land. It knows reach, speed, backing away, splash, how many can bite one at a time, who hits whom, and how badly a bot aims
+- counts loading, and how long eight of a kind need for a hall
 - fails if one of 107 promises "this one loses to that one" is broken, or one of the promises from close by
-- fails if the files contradict each other: something needs what does not exist, an ability without an answer, a price in TREE that is not the one in the data
-- plays the money of 12 openings, second by second
+- fails if the files contradict each other: something needs what does not exist, an ability without an answer, two abilities on one key, a price in TREE that is not the one in the data
+- fails if one hit kills a body that it must not
+- plays the money of 14 openings, second by second. Two of them are for step 1 of the plan
 - writes [NUMBERS](NUMBERS.md) and [ABILITIES](ABILITIES.md)
 
 **What it does not know:** cover, height, abilities, skill, more than two kinds at once, people who run away. So a unit that lives from an ability (cantor, meddler, canopy, Auditor, Unseen) looks bad in it. That is no reason to make it stronger.
@@ -79,17 +81,17 @@ The same 107 fights under other conditions, 2026-12-21, on an AMD Ryzen AI Max+ 
 | Conditions | Broken | Which |
 |---|---|---|
 | 1,500 of worth, bots aim as usual | 0 | |
-| 600 of worth | 5 | Three against the Lens, breaker against Old Hunger, turncoat against longbow. So few cannot kill a great one in time |
-| 1,000 | 1 | Needler against Lens, just |
+| 600 of worth | 6 | Three against the Lens, breaker against Old Hunger, turncoat against longbow, roughneck against breaker. So few cannot kill a great one in time |
+| 1,000 | 3 | Two against the Lens, breaker against Old Hunger, all three nearly even |
 | 4,000 | 2 | Anvil against Scorcher, longbow against picket |
-| Everybody aims 40% worse | 3 | Breaker against Old Hunger most of all |
+| Everybody aims 40% worse | 4 | Breaker against Old Hunger most of all |
 | Everybody aims twice as well | 3 | Duelists against breakers and bulwarks: good shots stop them on the way |
 
 **What that tells us to watch first in real matches:** Lens in small numbers, Old Hunger against bad shots, duelists against good ones. For duelists the answer is there already: parry and Lunge, which the script does not know.
 
 ### The openings
 
-From [NUMBERS](NUMBERS.md): with nobody attacking, the second claim stands between minute 2 and 7:30, the last step of each opening between minute 7:40 and 11:20, and the first great ship at 12:37 at the earliest. An attack costs time, so in a match these come later. The match plan in DESIGN expects the end of the tree from minute 16. Two known weak spots:
+From [NUMBERS](NUMBERS.md): with nobody attacking, the second claim stands between minute 2 and 7:30, the last step of each opening between minute 8 and 12:35, and the first great ship at 12:37 at the earliest. An attack costs time, so in a match these come later. The match plan in DESIGN expects the end of the tree from minute 16. Two known weak spots:
 
 - **Flood** stops at 31 supply, because 67 nippers are 33 supply. The leader has to trade them in for larger ones from minute 8. If it does not, that opening loses every long match.
 - **Four Thresholds** and **Night work** get the second claim after minute 6:30. That is their risk, and they have to have done harm by then.
@@ -136,8 +138,8 @@ Whoever is ahead should win more often, but not at minute 6. At minute 10, a sid
 |---|---|
 | A third claim | It has to be defended, 300 m from home. Haulers can be robbed |
 | Fallen buildings stay down | Rebuilding is 25% faster for whoever is behind. What was learned stays |
-| Lost pay for lost bodies | The free body is no joke: 4 roughnecks with charges fell a hall |
-| Better bodies | Harm to a side that is ahead pays up to 60% more, from 1.3 times the worth on |
+| Lost pay for lost bodies | The free body is no joke: three charges bring down a Muster Hall. And anybody can take over a body of the army |
+| Better bodies | Harm to a side that is ahead pays up to 60% more, from 1.3 times the worth on. The sum is in RULES, 3 |
 | Fear of attacking | From minute 35 on claims run dry, from 45 on halls fail |
 | Being shut in | Flying, digging or sending out, in each faction. No map has only one way out for people |
 

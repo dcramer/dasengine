@@ -27,7 +27,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 | Is there an AI army? | **Yes**, up to 67 bodies a side | Without it a tech tree has nothing to make, and nippers are no swarm |
 | Who leads? | One player, chosen by vote. The AI leads when nobody wants to | A side must never depend on one stranger |
 | First or third person? | First on foot, both for whatever is larger than a person | You cannot judge the width of a tank from inside it |
-| How long is a match? | 25 to 35 minutes, 45 at most | Long enough for the end of the tree to appear, in most matches |
+| How long is a match? | 25 to 35 minutes. From minute 45 all halls fail, so none lasts longer than 58 | Long enough for the end of the tree to appear, in most matches |
 
 ## A match
 
@@ -41,7 +41,7 @@ The feeling we want: *you are one roughneck in somebody's strategy game. You see
 ### Winning
 
 - **A side has lost when none of its Site Offices, Nests or Sanctums has stood for 90 seconds.** In those seconds it can raise another one anywhere. That is the way back, and it is a chase that everybody plays.
-- From minute 35 claims are nearly dry. From minute 45 all halls slowly fail, first on the side with fewer claims, as in Lowlight. So no match goes on for ever.
+- From minute 35 claims are nearly dry. From minute 45 all halls fail, faster on the side with fewer claims, as in Lowlight. For the first five minutes no main hall can be broken. So no match goes on for ever.
 - There are no points that decide a match. The board shows what people did, and nothing else.
 
 ## The maps
@@ -71,7 +71,7 @@ Two things are dug up, as in the reference: **ore**, which is everywhere, and **
 
 Pay is about 60 a minute with one claim and 110 with three, and people who are busy make about as much again. A body costs its ore and one and a half times its vapour from [the tree](TREE.md): 338 for an Anvil, 600 for an Overtime, 850 for a Chairman.
 
-**Two purses, because one leader must not be able to starve 23 people, and 23 people must not be able to spend the side's next claim.** Players can give pay to the treasury or to each other.
+**Two purses, because one leader must not be able to starve 23 people, and 23 people must not be able to spend the side's next claim.** Players can give pay to each other, but never to the treasury.
 
 ### Supply
 
@@ -86,7 +86,7 @@ Pay is about 60 a minute with one claim and 110 with three, and people who are b
 |---|---|
 | Players, 24 a side | 48 |
 | Workers, 18 a side | 36 |
-| AI army, 67 a side | 134 |
+| AI army, 67 a side, with the companions of nippers | 134 |
 | What comes and goes, such as swifts and drips, 16 a side | 32 |
 | **Sum** | **250** |
 
@@ -102,7 +102,7 @@ Pay is about 60 a minute with one claim and 110 with three, and people who are b
 ### Crew
 
 - Large machines have seats. An Overtime has a driver and a gunner, a Chairman a helm, two gunners and a captain.
-- Alone you can drive and shoot with the main gun. The AI takes the other seats, but worse than a person.
+- Alone you can use everything, but not at once. The AI takes the other guns, worse than a person. Anybody can also take over a machine of the army.
 - Riding is a role as well: a Medlift is where its side comes back, wherever it is.
 
 ### Leader
@@ -120,29 +120,29 @@ Each weapon has one of seven kinds of harm, and each body one of four classes. B
 
 | Harm, in % | Light | Armoured | Hull | Huge | Building | Who |
 |---|---|---|---|---|---|---|
-| **Rounds** | 100 | 70 | 35 | 25 | 10 | Roughneck, Auditor, needler, echo, kite |
-| **Shells** | 45 | 100 | 100 | 90 | 60 | Breaker, Anvil, Nightshift, strider, bulwark |
-| **Blades** | 100 | 75 | 50 | 50 | 40 | Nipper, duelist, Unseen, Old Hunger |
-| **Fire** | 130 | 50 | 30 | 25 | 40 | Scorcher, stoker, popper, Pilgrim, Augur |
-| **Bile** | 100 | 100 | 80 | 70 | 70 | Gritback, lobber, underbite, skimmer, downpour |
-| **Beams** | 60 | 100 | 130 | 150 | 60 | Lens, clinger, canopy, longbow against ships |
-| **Siege** | 100 | 100 | 100 | 100 | 120 | Planted Anvil, Confluence, cathedral, Paragon, Final Notice |
+| **Rounds** | 100 | 70 | 35 | 25 | 8 | Roughneck, Auditor, needler, echo, kite |
+| **Shells** | 45 | 100 | 100 | 90 | 18 | Breaker, Anvil, Nightshift, strider, bulwark |
+| **Blades** | 100 | 75 | 50 | 50 | 15 | Nipper, duelist, Unseen, Old Hunger |
+| **Fire** | 130 | 50 | 30 | 25 | 15 | Scorcher, stoker, popper, Pilgrim, Augur |
+| **Bile** | 100 | 100 | 80 | 70 | 18 | Gritback, lobber, underbite, skimmer, downpour |
+| **Beams** | 60 | 100 | 130 | 150 | 20 | Lens, clinger, canopy, longbow against ships |
+| **Siege** | 100 | 100 | 100 | 100 | 80 | Planted Anvil, Confluence, cathedral, Paragon, Final Notice |
 
 - How long each lives against each is a table in [NUMBERS](NUMBERS.md#seconds-until-it-is-dead). Two rifles need one to two seconds, one person alone against a tank 15 and more.
 - **No single hit kills a body with full health that costs pay,** except what one was warned of, and the blow of an Unseen.
 - **A bot and a player have the same weapon.** Bots only hit with a part of their shots, about one in three. So harm never depends on who holds it.
-- Flyers can be hit by everybody who can shoot up. No flyer may hover over people on foot without an answer: each faction has one before the first flyer of an enemy can be there.
+- Flyers can be hit by everybody who can shoot up. No flyer may hover over people on foot without an answer: each faction has one before the first flyer of an enemy can be there. Nippers and duelists in the hands of people can at least throw something.
 
 ### Buildings
 
-- **Halls have an inside:** a gate, one or two rooms and, at the heart, the **works**. Harm there counts four times, and only there can you set a charge. This is what Renegade got right: a base is a place to break into. There are eleven halls. All other buildings are solid.
+- **Halls have an inside:** a gate, one or two rooms and, at the heart, the **works**. Harm there counts three times, and only there can you set a charge. This is what Renegade got right: a base is a place to break into. No hall falls faster than in 40 seconds from outside, however many shoot. There are ten halls. All other buildings are solid.
 - Whoever builds can mend, from any side of it. A building burns from a third of its health on, and then goes down by itself unless somebody mends it (the Outfit), stands on mulch (the Glut), or has shields left (the Halcyon).
 - **What falls stays down** until the leader pays again, and whatever it opened is shut. Bodies that live already stay.
 - Each has a warning, a siren and a mark on the map, so that a side can come home in time.
 
 ### Seeing
 
-- A side sees what its people, its army and its buildings see. The server sends nothing else.
+- You see whatever your own eyes have a free line to. The map, the army and the leader see what the side has found, by reach and height. The server sends nothing else.
 - Hidden bodies are a shimmer at 5 metres and nothing further away. A detector within its reach shows them to the whole side.
 - Marks and calls work as in Lowlight.
 
@@ -166,7 +166,7 @@ They differ in how they build, come back and grow, not only in their guns.
 
 **What only a shooter can do with them:**
 
-- **Grubs are shared.** When the leader makes 20 nippers, the next four players wait for an egg. The Glut has to talk about it.
+- **Grubs are shared.** When the leader makes 20 nippers, whoever wants to buy a needler waits. Three grubs are kept for people, and coming back as a nipper never needs one.
 - **Two make a Confluence.** Two players merge. One walks, one throws. If one leaves, it lasts ten more seconds.
 - **Growing in the field.** A player who is a nipper with a Bloat Pit behind them becomes a popper on the spot, a gritback a lobber, a needler an underbite. The cocoon can be broken.
 - **A planted Anvil** sees from above, over a map of where its shells land, and needs somebody ahead who sees for it.

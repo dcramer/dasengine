@@ -362,9 +362,9 @@ def draw(land, ways):
             mines = claim.get("ore")
             if mines:
                 turn = math.atan2(s * mines[1], s * mines[0])
-                for n in range(6):
-                    a = turn + (n - 2.5) * 0.3
-                    ring(x + math.cos(a) * 30, y + math.sin(a) * 30, 3.4 if not claim.get("rich") else 4.6, fill=(240, 220, 60, 255) if claim.get("rich") else (90, 190, 230, 255), outline=(0, 0, 0, 255))
+                for n in range(5):  # Four veins, and the vent at one end
+                    a = turn + (n - 2) * 0.36
+                    ring(x + math.cos(a) * 30, y + math.sin(a) * 30, 3.4 if not claim.get("rich") else 4.6, fill=(120, 230, 120, 255) if n == 4 else (240, 220, 60, 255) if claim.get("rich") else (90, 190, 230, 255), outline=(0, 0, 0, 255))
             d.text(at(x, y), str(i + 1), font=font(15 * k), fill=(0, 0, 0, 255), anchor="mm")
         for x, y in row.get("posts", []):
             ring(s * x, s * y, 9, outline=(255, 255, 255, 255), width=4)

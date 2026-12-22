@@ -35,6 +35,11 @@ def harm(weapon, unit):
     return weapon[2] * HARM[weapon[1]][CLASSES.index(unit["class"])] / 100 * (1 - POINT * unit["armour"])
 
 
+def pace(unit, weapon):
+    """Seconds from shot to shot, with loading spread over them."""
+    return weapon[3] + (unit["load"][1] / unit["load"][0] if unit.get("load") else 0)
+
+
 def weapon_for(unit, foe):
     fit = [w for w in unit["weapons"] if w[0] == "both" or foe["moves"] in ("tall", w[0])]
     return max(fit, key=lambda w: harm(w, foe) / w[3]) if fit else None
@@ -82,6 +87,7 @@ def fight(a, b, tell=None, begins=None):
             arm, foes = arms[i], life[1 - i]
             if not arm or gap > arm[4] or not foes:
                 continue
+            every = pace(kinds[i], arm)
             one = harm(arm, kinds[1 - i]) * hits(arm, kinds[1 - i]) * share[i]
             many = max(1, round(1 + (arm[5] - 1) * CROWD[kinds[1 - i]["class"]]))
             at, on = 0, 0
@@ -95,7 +101,7 @@ def fight(a, b, tell=None, begins=None):
                     break  # Nobody is left for this one, so it keeps its shot, and a popper its life
                 shots = 0
                 while wait[i][n] <= 0:
-                    wait[i][n] += arm[3]
+                    wait[i][n] += every
                     shots += 1
                 busy -= 1
                 while at < len(foes) - 1 and (done[1 - i][at] >= foes[at] or on >= most):
@@ -221,14 +227,17 @@ def opening(side, plan, minutes=25):
             if ready and ore >= cost[0] and vapour >= cost[1]:
                 ore, vapour = ore - cost[0], vapour - cost[1]
                 steps.pop(0)
+                if side == "glut" and (name == "claim" or name in BUILT and not row["grows_from"]):
+                    workers -= 1  # The nibbler becomes it
                 begun.append((second + seconds, name))
         if not steps and claims < 4 and claims + sum(n == "claim" for _, n in begun) < 1 + second // 420 and claims < 3:
             steps.append("claim")
         # More rigs as claims come, without asking
         rig = next(r for r in RIGS if BUILT[r]["side"] == side)
         coming = sum(name == rig for _, name in begun)
-        if rig not in steps and rigs + coming < claims and ore >= 75:
+        if rig not in steps and rigs + coming < claims and ore >= 75 and workers > 3:
             ore -= 75
+            workers -= side == "glut"
             begun.append((second + 30, rig))
         # What is left goes to the army, two in each hall that makes bodies
         places = makers * (4 if side == "glut" else 2) - sum(n != worker for _, n in making)
@@ -246,17 +255,10 @@ def opening(side, plan, minutes=25):
     return when, curve, steps, (round(ore + army_ore), round(vapour + army_vapour)), claims
 
 
-NEEDS = {
-    "breaker": ["workshop"], "medlift": ["lift_pad"], "scorcher": ["motor_works"], "anvil": ["motor_works", "workshop"], "nightshift": ["lift_pad", "workshop"],
-    "turncoat": ["lift_pad"], "overtime": ["proving_shop", "workshop"], "chairman": ["reactor_hall", "workshop"], "roughneck": ["muster_hall"],
-    "nipper": ["wallow"], "popper": ["bloat_pit"], "gritback": ["grit_den"], "needler": ["needle_den"], "lobber": ["grit_den"], "skimmer": ["roost"],
-    "clinger": ["roost"], "underbite": ["undercroft"], "duelist": ["threshold"], "strider": ["scriptorium"], "canopy": ["scriptorium"], "unseen": ["blind_chapel"],
-    "augur": ["sky_arch"], "lens": ["sky_arch"], "kite": ["sky_arch"], "bulwark": ["foundry"], "pilgrim": ["pattern_loft"], "cathedral": ["high_observatory"],
-}
-
-
 def possible(unit, stands):
-    return all(stands.get(n, 0) > 0 for n in NEEDS[unit])
+    row = ALL[unit]
+    grown = lambda need: stands.get(need, 0) > 0 or any(b["grows_from"] == need and grown(k) for k, b in BUILT.items())
+    return all(grown(n) for n in row["needs"]) and (not row["from"] or any(grown(n) for n in row["from"]))
 
 
 def openings():
@@ -292,6 +294,32 @@ def faults():
         if not a["answer"]:
             wrong.append(f"abilities.toml: {k} has no answer. Everything needs one")
     asked = {a["needs"] for a in skills.values()}
+    keys = {"self", "leader", "left", "hold left", "hold right", "Q", "E", "V", "F", "X", "hold F", "hold X"}
+    for k, a in skills.items():
+        for one in re.split(r", | \(", a["key"].replace(")", "")):
+            if one not in keys and not re.match(r"space|a dead player|a player who buys|or |captain|guns|helm|swifts", one):
+                wrong.append(f"abilities.toml: {k} lies on the key {one}, which SCREENS.md does not give to abilities")
+    taken = {}
+    for k, a in skills.items():
+        for w in a["who"]:
+            if a["key"] not in ("self", "leader"):
+                wrong += [f"abilities.toml: {k} and {taken[w, a['key']]} lie on the same key of {w}"] if (w, a["key"]) in taken else []
+                taken[w, a["key"]] = k
+    grows = {u["grows_from"] for u in ALL.values() if u.get("grows_from")}
+    if grows != set(skills["grow"]["who"]):
+        wrong.append(f"abilities.toml: grow is for {sorted(skills['grow']['who'])}, and numbers.toml says {sorted(grows)}")
+    for k, u in ALL.items():
+        if not u.get("form_of"):
+            wrong += [f"numbers.toml: {k} comes from or needs {n}, which does not exist" for n in u["from"] + u["needs"] if n not in BUILT]
+    # Nobody who cost pay dies from one hit that he was not warned of
+    # The Unseen is the one exception. The others are heard or seen for more than a second before it lands
+    warned = {"unseen", "bellringer", "clause", "popper", "anvil_planted", "picket_planted", "downpour", "longbow"}
+    for a in ALL.values():
+        for w in a["weapons"]:
+            for b in ALL.values():
+                cheap = value(b) <= 75 or b["key"] in ("confluence", "popper", "clause")  # Made to die, or already dying
+                if a["key"] not in warned and not cheap and (w[0] == "both" or b["moves"] in ("tall", w[0])) and harm(w, b) >= b["health"] + b["shield"]:
+                    wrong.append(f"{a['key']} kills {b['key']} with one hit")
     wrong += [f"studies.toml: {k} opens an ability, and none in abilities.toml needs it" for k, s in studies.items() if s["effect"].startswith("Opens the") and k not in asked]
     for k, b in BUILT.items():
         wrong += [f"buildings.toml: {k} needs {n}, which does not exist" for n in b["needs"] if n not in BUILT and n not in studies]
@@ -313,10 +341,11 @@ def faults():
     wrong += [f"TREE.md has no unit {n}" for n in names]
     whole = lambda b, i: b["price"][i] + (whole(BUILT[b["grows_from"]], i) if b["grows_from"] else 0)
     built = {b["name"]: b for b in BUILT.values()}
+    hatched = lambda b: b["side"] == "glut" and b["key"] not in ("mouth", "mulch_bulb")  # The nibbler that becomes it
     for name, price, seconds in re.findall(r"^\| \*\*([^*]+)\*\* \| (\d+, \d+) \| (\d+) \| [^|]*[A-Za-z-][^|]* \|", tree, re.M):
         b = built.pop(name, None)
-        if b and ([int(v) for v in price.split(", ")] != [whole(b, 0), whole(b, 1)] or int(seconds) != b["seconds"]):
-            wrong.append(f"TREE.md and buildings.toml differ about {name}: {price} against {whole(b, 0)}, {whole(b, 1)}")
+        if b and ([int(v) for v in price.split(", ")] != [whole(b, 0) + 50 * hatched(b), whole(b, 1)] or int(seconds) != b["seconds"]):
+            wrong.append(f"TREE.md and buildings.toml differ about {name}: {price} against {whole(b, 0) + 50 * hatched(b)}, {whole(b, 1)}")
     wrong += [f"TREE.md has no building {n}" for n in built]
     return wrong, skills, studies
 
@@ -327,7 +356,19 @@ def kills(a, b):
     if not arm:
         return None
     shots = math.ceil((b["health"] + b["shield"]) / harm(arm, b))
-    return (shots - 1) * arm[3]
+    return (shots - 1) * arm[3] + (a["load"][1] * ((shots - 1) // a["load"][0]) if a.get("load") else 0)
+
+
+def falls(a, hall, inside, many=8):
+    """Seconds in which so many of one kind bring down a hall, if nobody stops them. No hall falls faster than the rules allow."""
+    arms = [w for w in a["weapons"] if w[0] in ("ground", "both") and w[3] < 90]
+    if not arms:
+        return None
+    rows, life = RULES["buildings"], hall["health"] + hall["shield"]
+    second = max(w[2] * HARM[w[1]][4] / 100 * (1 - POINT * hall["armour"]) / pace(a, w) for w in arms) * many
+    if inside:
+        second *= rows["works_harm_percent"] / 100
+    return life / min(second, life * rows["works_most_percent_a_second" if inside else "hall_most_percent_a_second"] / 100)
 
 
 def book(keys, won, plans, skills, studies):
@@ -344,7 +385,8 @@ def book(keys, won, plans, skills, studies):
             arms = "<br>".join(f"{ {'ground': 'Ground', 'air': 'Air', 'both': 'Both'}[w[0]]}: {w[1]}, {w[2]:g}, " + ("once" if w[3] >= 90 else f"{w[3]:g} s") + f", {w[4]:g} m" + (f", up to {w[5]}" if w[5] > 1 else "") for w in u["weapons"]) or "-"
             best = ", ".join([ALL[o]["name"] for o in u["loses_to"]] + [ALL[o]["name"] + " (close by)" for o in u["loses_close_to"]]) or "-"
             health = f"{u['health']}" + (f" + {u['shield']}" if u["shield"] else "")
-            out.append(f"| **{u['name']}** | {u['class'].capitalize()} | {health} | {u['armour']} | {u['speed']:g} | {u['sight']} | {arms} | {best} |")
+            loads = f"<br>Loads after {u['load'][0]} shots, {u['load'][1]:g} s" if u.get("load") else ""
+            out.append(f"| **{u['name']}** | {u['class'].capitalize()} | {health} | {u['armour']} | {u['speed']:g} | {u['sight']} | {arms}{loads} | {best} |")
         out.append("")
     out += ["## Seconds until it is dead", "", "One against one, each shot hits, no armour studies. The row shoots.", ""]
     show = ["roughneck", "breaker", "scorcher", "anvil", "overtime", "nipper", "gritback", "needler", "old_hunger", "duelist", "strider", "bulwark", "pilgrim"]
@@ -352,6 +394,13 @@ def book(keys, won, plans, skills, studies):
     for a in show:
         cells = [kills(ALL[a], ALL[b]) for b in show]
         out.append(f"| **{ALL[a]['name']}** | " + " | ".join("-" if c is None else f"{c:.1f}" if c < 10 else f"{c:.0f}" for c in cells) + " |")
+    out += ["", "## Seconds until a hall falls", "", "Eight of one kind, each shot hits, nobody mends. A charge does 2,800 on top.", ""]
+    halls = ["muster_hall", "site_office", "nest", "sanctum"]
+    out += head("", *(f"{BUILT[h]['name']}, {where}" for h in halls for where in ("from outside", "at the works")))
+    for a in ("roughneck", "breaker", "anvil", "anvil_planted", "nipper", "gritback", "needler", "old_hunger", "duelist", "strider", "bulwark", "pilgrim"):
+        far = a in ("anvil", "anvil_planted", "old_hunger", "bulwark", "pilgrim")
+        cells = ["-" if inside and far else f"{falls(ALL[a], BUILT[h], inside):.0f}" for h in halls for inside in (False, True)]
+        out.append(f"| **{ALL[a]['name']}** | " + " | ".join(cells) + " |")
     out += ["", "## Buildings", ""] + head("Building", "Side", "Health", "Armour", "Wide, deep, high", "Supply", "Weapon")
     for b in BUILT.values():
         arms = "<br>".join(f"{w[0]}: {w[1]}, {w[2]:g}, {w[3]:g} s, {w[4]} m" for w in b["weapons"]) or "-"

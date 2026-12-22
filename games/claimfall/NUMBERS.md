@@ -12,10 +12,10 @@ Health and damage as in the game. A second line is the other form. *Loses to* is
 |---|---|---|---|---|---|---|---|
 | **Rigger** | Light | 90 | 0 | 6 | 60 | Ground: blades, 12, 0.5 s, 2.5 m | - |
 | **Loaner** | Light | 120 | 0 | 5 | 30 | - | - |
-| **Roughneck** | Light | 90 | 0 | 6.5 | 80 | Both: rounds, 7.5, 0.1 s, 45 m | Anvil planted, Scorcher, Pilgrim, Popper (close by) |
-| **Breaker** | Armoured | 295 | 1 | 6.3 | 80 | Ground: shells, 180, 1.1 s, 50 m | Nipper, Nightshift, Duelist, Roughneck |
-| **Skipjack** | Light | 150 | 0 | 9.5 | 90 | Ground: rounds, 14, 0.2 s, 35 m | Scorcher, Strider, Roughneck |
-| **Auditor** | Light | 225 | 0 | 6.5 | 110 | Both: rounds, 120, 1.5 s, 110 m | Scorcher, Nipper (close by), Unseen (close by) |
+| **Roughneck** | Light | 90 | 0 | 6.5 | 80 | Both: rounds, 7.5, 0.1 s, 45 m<br>Loads after 50 shots, 1.2 s | Anvil planted, Scorcher, Pilgrim, Popper (close by) |
+| **Breaker** | Armoured | 295 | 1 | 6.3 | 80 | Ground: shells, 195, 1.1 s, 50 m<br>Loads after 8 shots, 1.4 s | Nipper, Nightshift, Duelist, Roughneck |
+| **Skipjack** | Light | 170 | 0 | 9.5 | 90 | Ground: rounds, 14, 0.2 s, 35 m<br>Loads after 25 shots, 1 s | Scorcher, Strider, Roughneck |
+| **Auditor** | Light | 225 | 0 | 6.5 | 110 | Both: rounds, 120, 1.5 s, 110 m<br>Loads after 6 shots, 1.8 s | Scorcher, Nipper (close by), Unseen (close by) |
 | **Scorcher** | Hull | 300 | 0 | 17 | 80 | Ground: fire, 45, 1.7 s, 30 m, up to 3 | Breaker, Gritback, Anvil |
 | **Stoker** | Armoured | 400 | 0 | 7 | 70 | Ground: fire, 55, 1.4 s, 10 m, up to 4 | Anvil planted, Gritback, Breaker |
 | **Clause** | Light | 165 | 0 | 7 | 40 | Both: siege, 205, 29 s, 35 m, up to 3 | - |
@@ -44,10 +44,10 @@ Health and damage as in the game. A second line is the other form. *Loses to* is
 | **Popper** | Light | 90 | 0 | 12 | 60 | Ground: fire, 110, once, 3 m, up to 6 | Breaker, Gritback, Anvil planted |
 | **Gritback** | Armoured | 275 | 1 | 6.5 | 70 | Ground: bile, 125, 1.05 s, 35 m | Bulwark, Anvil planted, Nightshift, Breaker |
 | **Lobber** | Armoured | 285 | 1 | 7.5 | 80 | Ground: bile, 110, 0.8 s, 55 m | Nipper, Scorcher |
-| **Needler** | Light | 270 | 0 | 6.5 | 85 | Both: rounds, 30, 0.13 s, 50 m | Anvil planted, Pilgrim, Popper (close by) |
+| **Needler** | Light | 270 | 0 | 6.5 | 85 | Both: rounds, 32, 0.13 s, 50 m<br>Loads after 60 shots, 1 s | Anvil planted, Pilgrim, Popper (close by) |
 | **Underbite** | Armoured | 500 | 1 | 8 | 80 | Ground: bile, 150, 1.5 s, 75 m, up to 4 | Nightshift, Lens, Downpour |
 | **Sower** | Armoured | 410 | 1 | 6.5 | 80 | Ground: bile, 90, 1 s, 90 m | Scorcher, Nightshift |
-| **Meddler** | Armoured | 200 | 0 | 6.5 | 90 | - | Auditor |
+| **Meddler** | Armoured | 255 | 0 | 6.5 | 90 | - | Auditor |
 | **Skimmer** | Light | 450 | 0 | 35 | 100 | Both: bile, 45, 1.1 s, 30 m, up to 2 | Overtime, Confluence |
 | **Clinger** | Hull | 970 | 2 | 30 | 100 | Air: beams, 95, 1.3 s, 55 m | Strider, Needler |
 | **Downpour** | Huge | 1300 | 1 | 9 | 110 | Ground: bile, 200, 1.8 s, 95 m | Turncoat, Clinger, Longbow |
@@ -68,7 +68,7 @@ Health and damage as in the game. A second line is the other form. *Loses to* is
 | **Confluence** | Armoured | 23 + 820 | 0 | 8 | 90 | Both: siege, 130, 1.4 s, 25 m, up to 4 | Bulwark |
 | **Witness** | Light | 150 + 110 | 0 | 20 | 130 | - | - |
 | **Lantern** | Hull | 390 + 490 | 0 | 28 | 100 | - | Kite, Turncoat |
-| **Bulwark** | Hull | 1300 + 650 | 1 | 6.5 | 90 | Ground: shells, 310, 1.3 s, 60 m | Nipper, Duelist, Nightshift |
+| **Bulwark** | Hull | 1300 + 650 | 1 | 6.5 | 90 | Ground: shells, 250, 1.05 s, 60 m | Nipper, Duelist, Nightshift |
 | **Pilgrim** | Huge | 1100 + 440 | 1 | 8 | 100 | Ground: fire, 95, 1.1 s, 75 m, up to 5 | Turncoat, Clinger |
 | **Bellringer** | Hull | 510 + 510 | 1 | 6.5 | 90 | Ground: siege, 670, 20 s, 90 m, up to 6 | Nipper |
 | **Kite** | Light | 500 + 250 | 0 | 48 | 110 | Air: rounds, 130, 0.55 s, 50 m | Strider, Needler, Roughneck |
@@ -84,46 +84,65 @@ One against one, each shot hits, no armour studies. The row shoots.
 
 |  | Roughneck | Breaker | Scorcher | Anvil | Overtime | Nipper | Gritback | Needler | Old Hunger | Duelist | Strider | Bulwark | Pilgrim |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| **Roughneck** | 1.1 | 5.9 | 11 | 28 | 90 | 1.3 | 5.5 | 3.5 | 112 | 5.3 | 5.6 | 78 | 86 |
-| **Breaker** | 1.1 | 1.1 | 1.1 | 4.4 | 11 | 1.1 | 1.1 | 3.3 | 14 | 4.4 | 1.1 | 12 | 11 |
+| **Roughneck** | 1.1 | 7.1 | 14 | 34 | 110 | 1.3 | 6.7 | 3.5 | 139 | 6.5 | 6.8 | 96 | 107 |
+| **Breaker** | 1.1 | 1.1 | 1.1 | 3.3 | 11 | 1.1 | 1.1 | 3.3 | 15 | 4.4 | 1.1 | 12 | 11 |
 | **Scorcher** | 1.7 | 22 | 37 | 94 | 253 | 1.7 | 20 | 6.8 | 318 | 10 | 22 | 258 | 245 |
 | **Anvil** | 1.6 | 1.6 | 1.6 | 6.4 | 18 | 1.6 | 1.6 | 4.8 | 21 | 8.0 | 1.6 | 19 | 16 |
 | **Overtime** | 2.0 | 4.0 | 3.0 | 9.0 | 24 | 3.0 | 3.0 | 7.0 | 31 | 11 | 3.0 | 27 | 24 |
 | **Nipper** | 2.7 | 14 | 21 | 51 | 117 | 3.6 | 13 | 9.0 | 146 | 14 | 14 | 142 | 112 |
 | **Gritback** | 0.0 | 2.1 | 2.1 | 7.4 | 20 | 0.0 | 2.1 | 2.1 | 25 | 3.2 | 2.1 | 21 | 19 |
-| **Needler** | 0.3 | 1.8 | 3.6 | 9.2 | 29 | 0.4 | 1.7 | 1.0 | 37 | 1.7 | 1.8 | 25 | 28 |
+| **Needler** | 0.3 | 1.7 | 3.4 | 9.6 | 30 | 0.4 | 1.6 | 1.0 | 38 | 1.6 | 1.7 | 27 | 29 |
 | **Old Hunger** | 0.0 | 2.4 | 4.0 | 10 | 24 | 0.0 | 2.4 | 1.6 | 30 | 2.4 | 2.4 | 30 | 23 |
 | **Duelist** | 0.5 | 2.7 | 4.0 | 11 | 25 | 0.5 | 2.7 | 1.8 | 32 | 2.7 | 2.7 | 31 | 24 |
 | **Strider** | 0.0 | 1.3 | 1.3 | 3.9 | 10 | 1.3 | 1.3 | 2.6 | 13 | 5.2 | 1.3 | 12 | 10 |
-| **Bulwark** | 0.0 | 1.3 | 0.0 | 2.6 | 7.8 | 0.0 | 0.0 | 1.3 | 9.1 | 2.6 | 0.0 | 7.8 | 6.5 |
+| **Bulwark** | 0.0 | 1.1 | 1.1 | 2.1 | 7.4 | 0.0 | 1.1 | 2.1 | 9.5 | 3.2 | 1.1 | 8.4 | 7.4 |
 | **Pilgrim** | 0.0 | 6.6 | 11 | 29 | 77 | 0.0 | 6.6 | 2.2 | 97 | 3.3 | 6.6 | 79 | 75 |
+
+## Seconds until a hall falls
+
+Eight of one kind, each shot hits, nobody mends. A charge does 2,800 on top.
+
+|  | Muster Hall, from outside | Muster Hall, at the works | Site Office, from outside | Site Office, at the works | Nest, from outside | Nest, at the works | Sanctum, from outside | Sanctum, at the works |
+|---|---|---|---|---|---|---|---|---|
+| **Roughneck** | 163 | 54 | 245 | 82 | 245 | 82 | 326 | 109 |
+| **Breaker** | 40 | 17 | 43 | 17 | 43 | 17 | 57 | 19 |
+| **Anvil** | 41 | - | 62 | - | 62 | - | 83 | - |
+| **Anvil planted** | 40 | - | 40 | - | 40 | - | 41 | - |
+| **Nipper** | 182 | 61 | 273 | 91 | 273 | 91 | 364 | 121 |
+| **Gritback** | 40 | 17 | 55 | 18 | 55 | 18 | 74 | 25 |
+| **Needler** | 45 | 17 | 68 | 23 | 68 | 23 | 90 | 30 |
+| **Old Hunger** | 40 | - | 57 | - | 57 | - | 77 | - |
+| **Duelist** | 40 | 17 | 59 | 20 | 59 | 20 | 79 | 26 |
+| **Strider** | 40 | 17 | 40 | 17 | 40 | 17 | 53 | 18 |
+| **Bulwark** | 40 | - | 40 | - | 40 | - | 40 | - |
+| **Pilgrim** | 61 | - | 91 | - | 91 | - | 122 | - |
 
 ## Buildings
 
 | Building | Side | Health | Armour | Wide, deep, high | Supply | Weapon |
 |---|---|---|---|---|---|---|
-| **Site Office** | The Outfit | 4500 | 1 | 26, 26, 14 m | 15 | - |
-| **Uplink Office** | The Outfit | 4500 | 1 | 26, 26, 24 m | 15 | - |
-| **Fortified Office** | The Outfit | 4500 | 2 | 28, 28, 17 m | 15 | ground: siege, 150, 2 s, 60 m |
+| **Site Office** | The Outfit | 9000 | 1 | 26, 26, 14 m | 15 | - |
+| **Uplink Office** | The Outfit | 9000 | 1 | 26, 26, 24 m | 15 | - |
+| **Fortified Office** | The Outfit | 9000 | 2 | 28, 28, 17 m | 15 | ground: siege, 150, 2 s, 60 m |
 | **Bunkhouse** | The Outfit | 1200 | 1 | 10, 8, 5 m | 8 | - |
 | **Gas Rig** | The Outfit | 1500 | 1 | 12, 12, 11 m | - | - |
-| **Muster Hall** | The Outfit | 3000 | 1 | 22, 18, 12 m | - | - |
+| **Muster Hall** | The Outfit | 6000 | 1 | 22, 18, 12 m | - | - |
 | **Fitting Shop** | The Outfit | 2550 | 1 | 16, 14, 9 m | - | - |
 | **Pillbox** | The Outfit | 1200 | 1 | 9, 9, 3 m | - | - |
 | **Flak Post** | The Outfit | 750 | 0 | 5, 5, 7 m | - | air: shells, 60, 0.43 s, 85 m |
 | **Listening Mast** | The Outfit | 600 | 0 | 5, 5, 22 m | - | - |
 | **Audit Bureau** | The Outfit | 3750 | 1 | 14, 14, 11 m | - | - |
-| **Motor Works** | The Outfit | 3750 | 1 | 26, 22, 13 m | - | - |
+| **Motor Works** | The Outfit | 7500 | 1 | 26, 22, 13 m | - | - |
 | **Proving Shop** | The Outfit | 2250 | 1 | 16, 14, 9 m | - | - |
-| **Lift Pad** | The Outfit | 3900 | 1 | 28, 24, 12 m | - | - |
+| **Lift Pad** | The Outfit | 7800 | 1 | 28, 24, 12 m | - | - |
 | **Reactor Hall** | The Outfit | 2250 | 1 | 16, 16, 14 m | - | - |
 | **Workshop** | The Outfit | 1200 | 1 | 9, 9, 8 m | - | - |
 | **Double Shift** | The Outfit | 1200 | 1 | 9, 9, 8 m | - | - |
-| **Nest** | The Glut | 4500 | 1 | 30, 30, 12 m | 6 | - |
-| **Deep Nest** | The Glut | 6000 | 1 | 32, 32, 17 m | 6 | - |
-| **Great Nest** | The Glut | 7500 | 1 | 34, 34, 25 m | 6 | - |
+| **Nest** | The Glut | 9000 | 1 | 30, 30, 12 m | 6 | - |
+| **Deep Nest** | The Glut | 12000 | 1 | 32, 32, 17 m | 6 | - |
+| **Great Nest** | The Glut | 15000 | 1 | 34, 34, 25 m | 6 | - |
 | **Siphon** | The Glut | 1500 | 1 | 12, 12, 9 m | - | - |
-| **Wallow** | The Glut | 3000 | 1 | 20, 20, 5 m | - | - |
+| **Wallow** | The Glut | 6000 | 1 | 20, 20, 5 m | - | - |
 | **Churn** | The Glut | 2250 | 1 | 14, 14, 8 m | - | - |
 | **Lash** | The Glut | 900 | 2 | 5, 5, 8 m | - | ground: shells, 150, 1.4 s, 40 m |
 | **Puffer** | The Glut | 900 | 1 | 5, 5, 5 m | - | air: siege, 90, 0.7 s, 80 m |
@@ -138,11 +157,11 @@ One against one, each shot hits, no armour studies. The row shoots.
 | **High Roost** | The Glut | 3000 | 1 | 14, 14, 34 m | - | - |
 | **Hunger Pit** | The Glut | 2550 | 1 | 20, 20, 8 m | - | - |
 | **Mulch Bulb** | The Glut | 150 | 0 | 2, 2, 1 m | - | - |
-| **Sanctum** | The Halcyon | 3000 + 3000 | 1 | 28, 28, 22 m | 15 | - |
+| **Sanctum** | The Halcyon | 6000 + 6000 | 1 | 28, 28, 22 m | 15 | - |
 | **Spindle** | The Halcyon | 600 + 600 | 1 | 4, 4, 13 m | 8 | - |
 | **Still** | The Halcyon | 900 + 900 | 1 | 12, 12, 12 m | - | - |
-| **Threshold** | The Halcyon | 1500 + 1500 | 1 | 20, 16, 16 m | - | - |
-| **Open Threshold** | The Halcyon | 1500 + 1500 | 1 | 20, 16, 16 m | - | - |
+| **Threshold** | The Halcyon | 3000 + 3000 | 1 | 20, 16, 16 m | - | - |
+| **Open Threshold** | The Halcyon | 3000 + 3000 | 1 | 20, 16, 16 m | - | - |
 | **Reliquary** | The Halcyon | 1200 + 1200 | 1 | 14, 14, 10 m | - | - |
 | **Vigil** | The Halcyon | 450 + 450 | 1 | 4, 4, 6 m | - | both: siege, 75, 0.9 s, 65 m |
 | **Font** | The Halcyon | 600 + 600 | 1 | 5, 5, 5 m | - | - |
@@ -150,9 +169,9 @@ One against one, each shot hits, no armour studies. The row shoots.
 | **Conclave** | The Halcyon | 1500 + 1500 | 1 | 15, 15, 13 m | - | - |
 | **Choir** | The Halcyon | 1500 + 1500 | 1 | 15, 15, 15 m | - | - |
 | **Blind Chapel** | The Halcyon | 1500 + 1500 | 1 | 13, 13, 13 m | - | - |
-| **Foundry** | The Halcyon | 1350 + 1350 | 1 | 24, 20, 14 m | - | - |
+| **Foundry** | The Halcyon | 2700 + 2700 | 1 | 24, 20, 14 m | - | - |
 | **Pattern Loft** | The Halcyon | 1500 + 1500 | 1 | 15, 15, 12 m | - | - |
-| **Sky Arch** | The Halcyon | 1800 + 1800 | 1 | 26, 20, 24 m | - | - |
+| **Sky Arch** | The Halcyon | 3600 + 3600 | 1 | 26, 20, 24 m | - | - |
 | **High Observatory** | The Halcyon | 1500 + 1500 | 1 | 17, 17, 20 m | - | - |
 
 ## The openings of the AI against the clock
@@ -165,10 +184,12 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | **Rolling gate** | The Outfit | 5:33 | 10:05 | 11, 22, 46, 61 | Bunkhouse 0:30, Gas Rig 1:01, Muster Hall 1:40, Motor Works 3:13, Workshop 4:30, Fitting Shop 8:26, Lift Pad 9:27, Proving Shop 10:05 |
 | **Night work** | The Outfit | 6:57 | 11:19 | 11, 17, 43, 51 | Bunkhouse 0:30, Gas Rig 1:01, Muster Hall 1:40, Motor Works 3:13, Workshop 3:57, Lift Pad 4:10, Fitting Shop 7:16, Reactor Hall 11:19 |
 | **Fortress** | The Outfit | 3:14 | 11:04 | 7, 17, 50, 73 | Bunkhouse 0:30, Muster Hall 1:40, Gas Rig 2:17, Fitting Shop 3:09, Fortified Office 5:49, Workshop 6:02, Motor Works 6:33, Proving Shop 7:43, Lift Pad 8:13, Reactor Hall 11:04 |
-| **Flood** | The Glut | 3:54 | 7:41 | 7, 25.5, 31.5, 31 | Siphon 1:14, Wallow 1:19, Bloat Pit 4:04, Churn 6:32, Deep Nest 6:56, Needle Den 7:41 |
-| **Three nests** | The Glut | 2:09 | 9:30 | 0, 43, 75, 76 | Siphon 1:59, Wallow 2:24, Churn 4:45, Grit Den 4:52, Deep Nest 5:45, Needle Den 6:58, Meddling Pit 7:45, Great Nest 9:30 |
-| **Skimmers** | The Glut | 3:21 | 8:03 | 9, 26.5, 47.5, 72 | Siphon 0:54, Wallow 1:19, Deep Nest 4:41, Roost 7:16, Churn 8:03 |
-| **Undercroft** | The Glut | 3:14 | 10:35 | 4, 23, 54, 69 | Siphon 0:54, Wallow 1:19, Grit Den 3:29, Deep Nest 4:24, Needle Den 5:26, Churn 6:31, Undercroft 6:59, Meddling Pit 7:28, Great Nest 9:25, Hunger Pit 10:35 |
+| **On foot** | The Outfit | 3:49 | 5:49 | 6, 37, 55, 70 | Bunkhouse 0:30, Gas Rig 1:01, Muster Hall 1:40, Workshop 2:05, Double Shift 3:33, Fitting Shop 5:49 |
+| **Flood** | The Glut | 3:44 | 8:10 | 7, 24.5, 31, 31 | Siphon 1:04, Wallow 1:10, Bloat Pit 4:04, Churn 6:42, Deep Nest 7:25, Needle Den 8:10 |
+| **Three nests** | The Glut | 1:59 | 9:39 | 0, 38, 74, 75 | Siphon 1:39, Wallow 2:14, Churn 4:50, Grit Den 4:56, Deep Nest 6:00, Needle Den 7:14, Meddling Pit 7:54, Great Nest 9:39 |
+| **Skimmers** | The Glut | 3:19 | 9:38 | 7, 21, 33.5, 55.5 | Siphon 0:34, Wallow 1:10, Deep Nest 7:11, Roost 8:56, Churn 9:38 |
+| **Undercroft** | The Glut | 3:09 | 12:35 | 2, 22, 46, 60 | Siphon 0:34, Wallow 1:10, Grit Den 3:33, Deep Nest 6:26, Needle Den 7:11, Churn 8:20, Undercroft 8:58, Meddling Pit 9:20, Great Nest 11:25, Hunger Pit 12:35 |
+| **Wet feet** | The Glut | 3:19 | 8:09 | 6.5, 22, 47, 62.5 | Siphon 0:34, Wallow 1:10, Bloat Pit 4:13, Deep Nest 7:22, Needle Den 8:07, Churn 8:09 |
 | **Four Thresholds** | The Halcyon | 7:29 | 8:03 | 6, 18, 32, 54 | Spindle 0:25, Still 0:56, Threshold 1:35, Scriptorium 2:30, Conclave 8:03 |
 | **Blind Chapel** | The Halcyon | 5:55 | 10:07 | 8, 16, 40, 56 | Spindle 0:25, Still 0:56, Threshold 1:35, Scriptorium 2:30, Conclave 3:25, Blind Chapel 7:35, Foundry 10:07 |
 | **Sky Arch** | The Halcyon | 6:01 | 10:11 | 6, 17, 35, 48 | Spindle 0:25, Still 0:56, Threshold 1:35, Scriptorium 2:30, Sky Arch 3:41, Reliquary 10:08, High Observatory 10:11 |
@@ -183,9 +204,11 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Match | halls gone seconds | 90 |
 | Match | claims dry minutes | 35 |
 | Match | halls fail minutes | 45 |
-| Match | halls fail percent a minute | 4 |
+| Match | halls fail percent a minute | 6 |
+| Match | halls fail more each minute | 2 |
 | Match | halls fail fewer claims factor | 1.5 |
-| Match | longest minutes | 60 |
+| Match | last call most seconds | 270 |
+| Match | halls safe minutes | 5 |
 | Match | give up votes percent | 70 |
 | Economy | start ore | 200 |
 | Economy | start vapour | 0 |
@@ -220,6 +243,7 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Pay | for riding as gunner percent | 50 |
 | Pay | vapour counts | 1.5 |
 | Pay | most | 2000 |
+| Pay | tasks most a minute | 60 |
 | Pay | to a friend most a minute | 200 |
 | Dying | back seconds | roughneck 8, nipper 5, duelist 14 |
 | Dying | back far from home extra | 0 |
@@ -236,7 +260,9 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Leading | vote needs percent | 60 |
 | Leading | queue most | 5 |
 | Leading | groups | 10 |
-| Sight | first seen seconds | 0.3 |
+| Sight | own eyes metres | 250 |
+| Sight | own eyes early metres | 1.5 |
+| Sight | map after seconds | 0.3 |
 | Sight | remembered seconds | 4 |
 | Sight | hidden shimmer metres | 5 |
 | Sight | hidden warning metres | 10 |
@@ -244,12 +270,17 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Sight | shooting shows seconds | 2 |
 | Sight | grass metres | 12 |
 | Sight | smoke metres | 4 |
+| Sight | watch post metres | 60 |
+| Sight | watch post take seconds | 5 |
+| Sight | listening mast metres | 150 |
 | Sight | detector metres | flak post 70, puffer 70, vigil 65, gawker 80, witness 80, tinker 70, scan 22 |
 | Buildings | burns below percent | 33 |
 | Buildings | burns a second percent | 0.4 |
 | Buildings | begins with health percent | 10 |
-| Buildings | works harm percent | 400 |
-| Buildings | charge damage | 1400 |
+| Buildings | works harm percent | 300 |
+| Buildings | hall most percent a second | 2.5 |
+| Buildings | works most percent a second | 6 |
+| Buildings | charge damage | 2800 |
 | Buildings | charge seconds | 25 |
 | Buildings | charge lifted seconds | 5 |
 | Buildings | mending costs percent | 25 |
@@ -276,13 +307,13 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Moving | fall harm a metre | 8 |
 | Moving | backwards percent | 70 |
 | Moving | band supply | 12 |
-| Harm | rounds | 100, 70, 35, 25, 10 |
-| Harm | shells | 45, 100, 100, 90, 60 |
-| Harm | blades | 100, 75, 50, 50, 40 |
-| Harm | fire | 130, 50, 30, 25, 40 |
-| Harm | bile | 100, 100, 80, 70, 70 |
-| Harm | beams | 60, 100, 130, 150, 60 |
-| Harm | siege | 100, 100, 100, 100, 120 |
+| Harm | rounds | 100, 70, 35, 25, 8 |
+| Harm | shells | 45, 100, 100, 90, 18 |
+| Harm | blades | 100, 75, 50, 50, 15 |
+| Harm | fire | 130, 50, 30, 25, 15 |
+| Harm | bile | 100, 100, 80, 70, 18 |
+| Harm | beams | 60, 100, 130, 150, 20 |
+| Harm | siege | 100, 100, 100, 100, 80 |
 | Harm | armour point percent | 5 |
 | Harm | armour most percent | 50 |
 | Harm | head percent | 150 |
@@ -290,3 +321,17 @@ Played by the script, with nobody attacking. Losses and studies are guesses in i
 | Harm | side of a hull percent | 115 |
 | Harm | friends percent | 0 |
 | Harm | friends siege percent | 50 |
+| Guns | half as strong at percent | 150 |
+| Guns | rounds spread degrees | 0.8 |
+| Guns | kick degrees a shot | 0.05 |
+| Guns | aiming speed percent | 60 |
+| Control | free after seconds | 6 |
+| Control | frozen people seconds | 5 |
+| Bodies | players | 48 |
+| Bodies | workers a side | 18 |
+| Bodies | army a side | 67 |
+| Bodies | come and go a side | 16 |
+| Friendly_harm | goes back above | 300 |
+| Friendly_harm | goes back percent | 10 |
+| Room_for_people | percent | 10 |
+| Room_for_people | most | 12 |

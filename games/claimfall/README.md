@@ -39,5 +39,5 @@ The game will read these files itself. A number is changed there and nowhere els
 
 | File | Checked by |
 |---|---|
-| `numbers.toml`, `buildings.toml`, `studies.toml`, `abilities.toml`, `rules.toml`, `openings.toml` | `python3 -I games/claimfall/numbers.py`: 1,128 fights, 12 openings, and whether all files agree |
+| `numbers.toml`, `buildings.toml`, `studies.toml`, `abilities.toml`, `rules.toml`, `openings.toml` | `python3 -I games/claimfall/numbers.py`: 1,128 fights, 14 openings, and whether all files agree |
 | `maps.toml` | `python3 -I games/claimfall/maps.py`: walks, ramps, doors, lanes, claims. Draws each map |

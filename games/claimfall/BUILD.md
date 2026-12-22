@@ -24,13 +24,13 @@ The game reads the same files as the scripts. A price stands in one place.
 | `numbers.toml` | 54 units, and 3 second forms | Rules, AI, client (prices, texts), script |
 | `buildings.toml` | 52 buildings | The same |
 | `studies.toml` | 58 studies with 88 steps | The same. **The effect is a sentence today.** Package D3 turns each into `change = { who, what, by }` with the sentence made from it |
-| `abilities.toml` | 98 abilities and calls | The same. Each has a function in code with the same name. A test fails if one of both is missing |
+| `abilities.toml` | 104 abilities and calls | The same. Each has a function in code with the same name. A test fails if one of both is missing |
 | `rules.toml` | What holds for the whole game | Rules, AI, script |
-| `openings.toml` | 12 openings of the AI | AI, script |
+| `openings.toml` | 12 openings of the AI, and 2 for step 1 | AI, script |
 | `maps.toml` | 5 maps | The map builder, AI (names, claims, ways), script |
 | `pairs.toml` | Who beats whom, made by matches in the engine | AI, *"what beats it"* in the client. Not there yet |
 | `bodies/*.body` | For each unit: model, sizes for hits, where weapons sit, steps, sounds, how it dies | Client, and the server for sizes. Not there yet, gap E13 |
-| `halls/*.hall` | For each of the 11 halls: inside, gate, counter, works, second way in | Rules, client. Not there yet |
+| `halls/*.hall` | For each of the 10 halls: inside, gate, counter, works, second way in | Rules, client. Not there yet |
 | `minds/*.rules` | How each unit's mind differs | `das_behaviours`. Not there yet |
 | `words/en.toml` | All text on screens and of voices | Client. Not there yet |
 
@@ -84,14 +84,24 @@ The word is what the engine calls it: *none* is for the server only, `nearby`, `
 | `Carries` | ore, vapour, a charge | `nearby` |
 | `Mind` | what it wants, whom it remembers, seed | None |
 | `Report` | harm given by whom, for pay | None |
+| `Bought` | by whom, what was paid, locked until. Not on free bodies | Our side |
+| `Seats` | up to 4: who sits there, person or bot | `nearby` |
+| `Clip` | shots left, loaded at | `predicted` |
+| `Area` | storm, cloud, dome, wall of force, trap, circle, ring of bile: kind, reach, until, whose, health | `nearby`. Traps are `KeptSecret` for the others |
+| `Flight` | shell, bile, missile, ball: from, to, lands at, whose, who stood there when it was fired | `nearby` |
+| `Light` | from whom, on what, since | `nearby` |
+| `Summoned` | turret, seedling, drip, swift: whose, until | `nearby` |
 
 ### Buildings and land
 
 | Component | Fields | Who may know |
 |---|---|---|
 | `Building` | kind, part that is done, burning, dark, falling since | `nearby` |
-| `Works` | health of its own, charges | `nearby`, inside only |
-| `Queue` | five places: what, for whom, ready at | Our side |
+| `Works` | charges: whose, when. Its health is the hall's | `nearby`, inside only |
+| `Lost` | harm to a hall in this second, so that it stays under its most | None |
+| `Queue` | five places: what, ready at | Our side |
+| `Benches` | four: what, for whom, ready at | Our side |
+| `Post` | whose, taken since | `Everywhere` |
 | `Study` | what, ready at, waiting | Our side |
 | `Rally` | place | Our side |
 | `Grubs` | how many, next at | `nearby` as a picture, exact for our side |
@@ -130,7 +140,7 @@ The word is what the engine calls it: *none* is for the server only, `nearby`, `
 | 2 | Minds: 134 bodies, up to 47 stand-ins, leaders, squads, ways | 2.0 |
 | 3 | Moving, vehicles, ships, being thrown | 1.6 |
 | 4 | Fields, mulch | 0.2 |
-| 5 | Seeing | 1.0 |
+| 5 | Seeing: the sides, and 48 pairs of own eyes | 1.0 |
 | 6 | Shooting, flights, harm, states, dying | 0.8 |
 | 7 | Buildings, workers, queues, studies, money | 0.3 |
 | 8 | Match, tasks, votes, pay | 0.1 |
@@ -209,26 +219,26 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 | 1.2 | Sides, filling with bots, joining, leaving, rejoining | 1.1 | Each row of RULES 18 is a test |
 | 1.3 | Walking, running, crouching, climbing, falling | 0.8 | All of RULES 12 on Dry Quarry |
 | 1.4 | Harm, classes, armour, splash | D2 | Order of the sum as in RULES 9 |
-| 1.5 | Weapons of 9 units | 1.4 | Seconds until dead as in NUMBERS, within 5% |
+| 1.5 | Weapons of 10 units, with loading and spread | 1.4 | Seconds until dead as in NUMBERS, within 5% |
 | 1.6 | `states`: shields, slowed, held | 1.4 | RULES 10 and 12, and no body stopped twice in a row |
 | 1.7 | Workers and claims | 0.8, D1 | 300 ore a minute from a full claim, within 3% |
 | 1.8 | Treasury, pay, purses, scrap | 1.7 | Each kind of pay is a test. No match makes money from nothing |
 | 1.9 | Supply and queues, grubs | 1.7 | RULES 4 and 7, also when a hall falls |
 | 1.10 | Placing, growing, mending, burning, falling | 1.7 | All reasons for red. No match in which a side has shut itself in |
-| 1.11 | Four halls from inside, charges | 1.10 | One person alone brings down a Muster Hall that nobody defends, in 90 s |
+| 1.11 | Four halls from inside, charges, the most a hall may lose | 1.10 | Three people with a charge each bring down a Muster Hall that nobody defends. 24 at a wall need 40 s |
 | 1.12 | `trees`: what is open, studies, wishes | D3, 1.9 | Lowlight uses it too. TREE.md comes out of the data |
-| 1.13 | Coming back, buying, gates | 1.9 | RULES 2 |
-| 1.14 | Seeing: reach, high ground, grass, last seen (E9) | 0.8 | 250 bodies in 1 ms. Two worlds that differ in something unseen send the same |
+| 1.13 | Coming back, buying, benches, taking over a bot | 1.9 | RULES 2. Nobody can turn a free body into money or supply |
+| 1.14 | Seeing: own eyes, and what the side knows by reach, height and grass (E9) | 0.8 | 250 bodies in 1 ms. Two worlds that differ in something unseen send the same. Nobody pops up in plain view at 150 ms |
 | 1.15 | `above`: view, choosing, orders, groups (E7) | 0.2 | Lowlight uses it too |
 | 1.16 | Leading: jobs, tasks, votes, bands | 1.15 | RULES 16 |
 | 1.17 | `flows` (E2) | 0.2 | An order to 75 bodies |
-| 1.18 | Minds of 9 units | 1.5 | None stands about for more than 3% of its time |
+| 1.18 | Minds of 10 units | 1.5 | None stands about for more than 3% of its time |
 | 1.19 | `squads`: Hold, Strike, Raid, Fall back (E14) | 1.17 | Lowlight uses it too |
 | 1.20 | AI leader: workers, buildings, one opening each | 1.12 | Openings within 15% of the times in NUMBERS |
 | 1.21 | Stand-ins for players | 1.13, 1.18 | One person and 47 bots play a match to its end |
 | 1.22 | Screens on foot, shop, tree, coming back | 1.12, 1.13 | Somebody who has never played buys a body without asking |
 | 1.23 | Alarms, marks, calls | 1.22 | The table of alarms |
-| 1.24 | 9 bodies, 18 buildings, with finished models | 0.7 | The owner says yes to each |
+| 1.24 | 10 bodies, 16 buildings, with finished models | 0.7 | The owner says yes to each |
 | 1.25 | Dry Quarry, passes 2 to 5 | 0.8 | No line above 180 m, no way without cover |
 | 1.26 | What a match writes down, and playing it again | 1.1 | The same seed gives the same end, on another machine as well |
 
@@ -307,10 +317,10 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 |---|---|---|
 | Bodies, and second forms | 54 and 6 | [ART](ART.md) |
 | Buildings, each standing, growing, burning, as a ruin | 52 | The last three from one model with cuts |
-| Insides of halls | 11 | |
+| Insides of halls | 10 | |
 | Props for five maps | 60 | |
 | Small things: loads, charges, pods, weapons in the hand | 48 | |
-| Pictures of cards | 54 + 52 + 58 + 98 | Bodies and buildings from their models, by script. Studies and abilities drawn, 156 |
+| Pictures of cards | 54 + 52 + 58 + 104 | Bodies and buildings from their models, by script. Studies and abilities drawn, 162 |
 | Effects | about 120 | Each ability before, during and after |
 | Sounds | [SCREENS](SCREENS.md#sound) | |
 
@@ -324,7 +334,7 @@ Each one can be done by one agent, ends with a test, and leaves the game running
 | **Planted faults** | At least one for each crate, as everywhere here | With its package |
 | **Same input, same result** | A match of 5 minutes, twice, also on another machine | Each night |
 | **Secrets** | Two worlds that differ in one hidden thing send the same bytes to the enemy | With 1.14, 2.9, 4.5 |
-| **Money** | What came in is what is there and what was spent | In each match of bots |
+| **Money** | What came in is what is there and what was spent. Bots try 30 ways of making money out of nothing | In each match of bots |
 | **Nobody is stuck** | No body tries to walk for 10 s without moving | In each match of bots |
 | **Matches** | 100 for each pairing. Length, chance, use of units | Each night from 2.13 on |
 | **Speed** | The tick, the pictures, the line | On a quiet machine, before each step ends |

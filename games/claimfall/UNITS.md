@@ -4,6 +4,7 @@ What each one is like to play, what the AI does with it, and what beats it. Cost
 
 - **You** is how a person plays it. "AI only" means that no person can: it is too small, too dull or too many.
 - **Needs** names what the engine lacks for it, by the numbers in [gaps](../../docs/gaps.md), section E. Those that say *nothing* could be made today.
+- Who sits where in a large machine is in [the rules](RULES.md#13-vehicles-ships-crews).
 - Sizes are heights for what stands, and lengths for what drives or flies. They are smaller than in the story, so that a map of 900 metres holds them.
 
 ## The Outfit

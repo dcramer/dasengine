@@ -20,15 +20,15 @@ Five small tests in `experiments/`, side by side with the art contest. They can 
 
 ## Step 1: On foot
 
-*The Outfit against the Glut, 24 against 24, most of them bots. Its nine units, their weapons and its buildings have finished models.* Grey forms are only for trying rules on the way there, and no step closes with one in it. Eleven units need nothing new from the engine, and most of them are in these two factions. Two factions from the first day also stop us from building everything for one.
+*The Outfit against the Glut, 24 against 24, most of them bots. Its ten units, their weapons and its sixteen buildings have finished models.* Grey forms are only for trying rules on the way there, and no step closes with one in it. Eleven units need nothing new from the engine, and most of them are in these two factions. The drifter is the exception: it hangs above its Nest until flyers exist. Two factions from the first day also stop us from building everything for one.
 
 | In it | |
 |---|---|
-| Units | Rigger, roughneck, breaker, skipjack. Nibbler, matron without mulch, nipper, popper, needler |
-| Buildings | Site Office, Bunkhouse, Muster Hall with its inside, Workshop, Fitting Shop, Pillbox, Gas Rig. Nest, Deep Nest, Wallow, Siphon, Bloat Pit, Needle Den, Lash |
+| Units | Rigger, roughneck, breaker, skipjack. Nibbler, drifter that only hangs there, matron without mulch, nipper, popper, needler |
+| Buildings | Site Office, Bunkhouse, Muster Hall with its inside, Workshop, Double Shift, Fitting Shop, Pillbox, Gas Rig. Nest, Deep Nest, Wallow, Siphon, Churn, Bloat Pit, Needle Den, Lash |
 | Rules | Workers that carry, both purses, supply, building, falling, winning |
 | Leading | View from above, selection, queues, the four jobs, votes |
-| AI | One opening each, Hold, Strike, Raid, Fall back, stand-ins |
+| AI | One opening each, *On foot* and *Wet feet*, Hold, Strike, Raid, Fall back, stand-ins |
 | Map | Dry Quarry |
 
 **Mark:** you play three matches with bots, one of them from above, and want a fourth. Ten matches of bots end by themselves. *If it is not fun here, tanks will not save it.*

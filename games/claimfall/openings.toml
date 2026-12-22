@@ -8,12 +8,14 @@ two_gates = { name = "Two gates", steps = ["bunkhouse", "muster_hall", "gas_rig"
 rolling_gate = { name = "Rolling gate", steps = ["bunkhouse", "muster_hall", "gas_rig", "motor_works", "claim", "workshop", "motor_works", "bunkhouse", "fitting_shop", "lift_pad", "proving_shop"], likes = { scorcher = 3, anvil = 3, roughneck = 4 }, leave = "seen: roost, sky_arch" }
 night_work = { name = "Night work", steps = ["bunkhouse", "muster_hall", "gas_rig", "motor_works", "lift_pad", "workshop", "claim", "fitting_shop", "bunkhouse", "reactor_hall"], likes = { nightshift = 3, roughneck = 4, turncoat = 2 }, leave = "seen: gawker, puffer, vigil twice" }
 fortress = { name = "Fortress", steps = ["bunkhouse", "muster_hall", "claim", "gas_rig", "fitting_shop", "fortified_office", "motor_works", "workshop", "proving_shop", "lift_pad", "claim", "reactor_hall"], likes = { anvil = 3, overtime = 2, roughneck = 3, chairman = 1 }, leave = "claims lost: 1" }
+on_foot = { name = "On foot", step = 1, steps = ["bunkhouse", "muster_hall", "gas_rig", "workshop", "claim", "double_shift", "muster_hall", "fitting_shop"], likes = { roughneck = 5, breaker = 2, skipjack = 1 }, leave = "never. For step 1 of the plan, when no Motor Works exists yet" }
 
 [glut]
 flood = { name = "Flood", steps = ["wallow", "drifter", "siphon", "claim", "bloat_pit", "drifter", "deep_nest", "churn", "needle_den"], likes = { nipper = 8, popper = 3 }, leave = "seen: scorcher three times" }
 three_nests = { name = "Three nests", steps = ["claim", "wallow", "siphon", "drifter", "claim", "grit_den", "churn", "deep_nest", "needle_den", "meddling_pit", "great_nest"], likes = { gritback = 4, needler = 3, lobber = 2 }, leave = "attacked before minute 5" }
 roost_first = { name = "Skimmers", steps = ["wallow", "siphon", "claim", "drifter", "deep_nest", "roost", "drifter", "claim", "churn"], likes = { skimmer = 4, nipper = 4, clinger = 1 }, leave = "seen: overtime, confluence" }
 undercroft = { name = "Undercroft", steps = ["wallow", "siphon", "claim", "drifter", "grit_den", "deep_nest", "needle_den", "undercroft", "churn", "meddling_pit", "great_nest", "hunger_pit"], likes = { underbite = 3, gritback = 3, needler = 2 }, leave = "seen: nightshift, lens" }
+wet_feet = { name = "Wet feet", step = 1, steps = ["wallow", "siphon", "claim", "drifter", "bloat_pit", "deep_nest", "needle_den", "churn"], likes = { nipper = 5, needler = 3, popper = 1 }, leave = "never. For step 1 of the plan" }
 
 [halcyon]
 four_thresholds = { name = "Four Thresholds", steps = ["spindle", "threshold", "still", "scriptorium", "threshold", "spindle", "threshold", "threshold", "claim", "conclave"], likes = { duelist = 4, strider = 3, canopy = 1 }, leave = "minute 10" }

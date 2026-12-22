@@ -18,12 +18,15 @@ All can be changed. Chrome with mouse and keyboard first, a gamepad later for pe
 | **Mouse** | Look | The turret | Nose | Pointer |
 | **Left** | Shoot | Main gun | Guns | Choose, draw a box |
 | **Right** | Aim, or the second weapon | Aim closer | Second weapon | Do what fits: go, attack, mend, dig |
-| **Shift** | Run | Faster, if it can | Burners | Add to the row of orders |
+| **Shift** | Run | - | - | Add to the row of orders |
 | **C** | Crouch | Handbrake | Down | - |
 | **Space** | Jump. Twice: jets | Brake | Up | Jump to the last alarm |
 | **Q E V** | Three abilities | The same | The same | Abilities of what is chosen |
-| **X** | Second form, dig in | Plant | Land and walk | The same for all chosen |
-| **F** | Use, carry, get in. Hold: charge, merge, grow, light | Get out. Hold: horn | Get out, on land. Hold: open the door | Attack on the way |
+| **X** | Second form, dig in. Hold: grow, merge, the light | Plant | Land and walk | The same for all chosen |
+| **H** | Swap to the body one has bought | The same | The same | - |
+| **K** | - | Lock it when getting out | The same | Lock a machine against people |
+| **Y N** | Yes, no: to a vote, a recall, a question | The same | The same | The same |
+| **F** | Use, carry, get in, take over, sit down to lead. Hold: charge | Get out. Hold: horn | Get out, on land. Hold: open the door | Attack on the way |
 | **R** | Load | Load | Load | Set the point where new bodies go |
 | **1 to 5** | Weapons and tools | Seats | Seats | Groups, up to 0. With Shift: make one |
 | **B** | Buy, near a counter | - | - | Build |
@@ -51,13 +54,13 @@ All can be changed. Chrome with mouse and keyboard first, a gamepad later for pe
 
 
 
- health 90  shield 0                 rifle 38 | 160
+ health 90  shield 0                 rifle 38
  Q grenade ready  E pep shot 6 s     pay 415   supply 71/96
 ```
 
 | Thing | When |
 |---|---|
-| Health, shield, rounds | Always. Large and red below a third |
+| Health, shield, shots until loading | Always. Large and red below a third |
 | Abilities | Always, small: ready, or seconds |
 | Pay | Always. What came is shown next to it for 2 s with its reason |
 | Supply | Only within 40 m of a counter, and while buying |
@@ -168,7 +171,7 @@ Made as texts like all sounds of the engine (`cargo das hear`), later with recor
 | Group | How many | What it must do |
 |---|---|---|
 | Weapons | 48 + 12 of buildings | Near, far and through walls are three different sounds. The faction can be heard |
-| Abilities | 98 | The time before it works has a sound of its own. That is part of its answer |
+| Abilities | 104 | The time before it works has a sound of its own. That is part of its answer |
 | Steps, engines, wings | 54 | Light, armoured, hull and huge can be told apart at 25, 40 and 70 m |
 | Buildings | 52 x 3 | Working, burning, falling |
 | Voices of bodies | 54 x 14 lines | Chosen, go, attack, hurt, dying, bought, three jokes |
