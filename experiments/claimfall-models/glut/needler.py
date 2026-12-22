@@ -26,7 +26,7 @@ from carve import (
     tooth,
     bundle,
 )
-from needler_rig import coil, sides, station, suffix, skeleton, reach
+from needler_rig import coil, sides, station, suffix, skeleton, reach, low_guard
 from orbit import eye
 
 master = Path.home() / ".local/share/claimfall-models/needler/needler.blend"
@@ -501,8 +501,8 @@ def hood():
         sweep(
             "wing of palate",
             [
-                (98, 1612, -624, 9, 14),
-                (165, 1736, -540, 22, 31),
+                (98, 1609, -622, 4, 6),
+                (165, 1743, -546, 23, 33),
                 (260, 1866, -410, 33, 43),
                 (338, 1966, -259, 36, 51),
                 (367, 2064, -167, 20, 32),
@@ -719,6 +719,24 @@ def battery(s):
         for row in range(2):
             z = 201 - 54 * row + 10 * sin(j + s)
             reach = 355 + 57 * cos(1.6 * j + s) - 63 * row
+            # Paired soft follicles sit proud of the quill sac, so that
+            # the roots are still seated when the lid has folded away.
+            sweep(
+                "follicle",
+                [
+                    (x - 83, y - 67, z + 61, 19, 29),
+                    (x - 35, y - 28, z + 37, 31, 41),
+                    (x, y, z, 33, 38),
+                    (x + 18, y + 20 + 27 * row, z - 45, 30, 34),
+                    (x + 26, y + 32 + 42 * row, z - 69, 16, 18),
+                ],
+                "heart",
+                s,
+                "barbs" + k,
+                "collar",
+                "cross",
+                (96, 103),
+            )
             sweep(
                 "lance",
                 [
@@ -726,7 +744,7 @@ def battery(s):
                     (x, y, z, 26, 32),
                     (x + 34, y + 41 + row * 55, z - 92, 20, 25),
                     (x + 56, y + 69 + row * 58, z - 0.73 * reach, 11, 16),
-                    (x + 80 + 10 * j, y + 119 - 5 * j + row * 49, z - reach, 0.45, 0.55),
+                    (x + 73 + 11 * j, y + 126 - 7 * j + row * 59, z - reach, 0.45, 0.55),
                 ],
                 "talon" if row == 0 else "horn",
                 s,
@@ -964,15 +982,19 @@ def finish():
     for part in parts:
         # The near arm must also clear the jaw and breast in projection.
         bone = part["bone"]
-        if bone in ("fore.r", "hook.r", "axial"):
+        if bone in ("fore.r", "hook.r", "fore.l", "hook.l", "axial"):
             p = read(part.data.vertices, "co", 3)
             if bone == "axial":
                 x, y, z = p.T
                 f = ramp(x, 0.328, 0.434) * ramp(y, 0.51, 0.79) * ramp(z, 0.055, -0.108)
                 take = f > 0
                 p[take] += f[take, None] * (reach(p[take]) - p[take])
+                f = ramp(-x, 0.337, 0.452) * ramp(y, 0.44, 0.79) * ramp(z, 0.159, 0.061)
+                take = f > 0
+                p[take] += f[take, None] * (low_guard(p[take]) - p[take])
             else:
-                p = reach(p).astype(np.float32)
+                turn = reach if bone.endswith(".r") else low_guard
+                p = turn(p).astype(np.float32)
             part.data.vertices.foreach_set("co", p.ravel())
         if bone.startswith("coil"):
             p = read(part.data.vertices, "co", 3)

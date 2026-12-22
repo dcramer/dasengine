@@ -45,6 +45,12 @@ def reach(p):
     return np.column_stack((c * x + s * z, y, c * z - s * x)) + pivot
 
 
+def low_guard(p):
+    """Drop the second wrist, retaining the curl of the cutter."""
+    follow = ramp(p[:, 2], 0.154, -0.279)
+    return p + follow[:, None] * np.array([-0.052, -0.189, -0.035])
+
+
 def skeleton():
     chain = [
         ("stage", "", (0, 44, 0)),
@@ -70,9 +76,10 @@ def skeleton():
                 ("hook" + k, "fore" + k, (s * 562, 1115 + 152 * s, -418 - 102 * s)),
             ]
         )
-    name, parent, at = chain[-1]
-    assert name == "hook.r"
-    chain[-1] = name, parent, (1000 * reach(np.array([at]) / 1000)[0]).tolist()
+    for i, (name, parent, at) in enumerate(chain):
+        turn = {"hook.r": reach, "hook.l": low_guard}.get(name)
+        if turn:
+            chain[i] = name, parent, (1000 * turn(np.array([at]) / 1000)[0]).tolist()
     return chain
 
 

@@ -298,7 +298,7 @@ def skin(part, kind, strokes=(), vessels=()):
     paint(part, rgb, wet)
 
 
-def enamel(part, kind, p, t, a, length, width, impact=False):
+def enamel(part, kind, p, t, a, length, width, impact=False, tread=False):
     """Ring direction follows growth. Tension splits the rim along the fibre."""
     u, v = sin(a), cos(a)
     big, scuff, grain = [noise(p, size, j + 7) for j, size in enumerate([44, 11, 2.1])]
@@ -382,6 +382,20 @@ def enamel(part, kind, p, t, a, length, width, impact=False):
         rgb = mix(rgb, (0.32, 0.12, 0.046), 0.46 * rim + 0.64 * abs(scar))
         rgb = mix(rgb, (0.009, 0.003, 0.009), 0.86 * pits + 0.32 * scar)
         rough = 0.27 + 0.12 * scuff - 0.084 * rib + 0.05 * grain + 0.09 * track - 0.07 * margin
+        if tread:
+            # Flakes lift where the outside of the bend drags through grit.
+            # The deepest paired scores run in the direction of travel.
+            height = p[:, 1]
+            contact = ramp(height, 173, 47) * ramp(abs(u), 0.49, 0.98)
+            drag = contact * ramp(0.48 * big + scuff, 0.51, 0.96)
+            lip = t + 0.13 * v + 0.031 * flutes + 0.045 * big
+            seam = bell((lip - 0.59) * 32) + 0.53 * bell((lip - 0.654) * 54)
+            notch = v + 0.19 * t + 0.023 * scuff
+            score = (bell((notch - 0.28) * 34) + 0.61 * bell((notch - 0.39) * 45)) * drag
+            relief += contact * (2.6 * seam - 3 * chip) - 2.1 * score
+            rgb = mix(rgb, (0.19, 0.083, 0.035), 0.69 * drag * (grain + seam))
+            rgb = mix(rgb, (0.016, 0.009, 0.007), 0.91 * score + 0.64 * ramp(height, 74, 23))
+            rough += 0.097 * contact - 0.11 * drag
     elif kind == "heart":
         # A central sulcus with gathered mucosa fanning back to the throat.
         middle = bell(u * 9) * ramp(v, 0.2, 0.86)
@@ -577,7 +591,7 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     faces = quads.tolist() + [list(range(n)), list(range(m * n - 1, (m - 1) * n - 1, -1))]
     part = mesh(name, p, faces, kind)
     if group:
-        relief = enamel(part, kind, p, t, a, length, width, bone.startswith("hook."))
+        relief = enamel(part, kind, p, t, a, length, width, bone.startswith("hook."), shape in ("gripping", "pad"))
         p += unit(radial) * relief[:, None]
         for web in webs:
             membrane(p, radial, m, n, relief, bone, *web)

@@ -30,15 +30,24 @@ def array(index):
     a = data["accessors"][index]
     b = data["bufferViews"][a["bufferView"]]
     kind = {5121: "u1", 5123: "<u2", 5125: "<u4", 5126: "<f4"}[a["componentType"]]
-    size = {"SCALAR": 1, "VEC3": 3, "VEC4": 4}[a["type"]]
+    size = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}[a["type"]]
     assert "byteStride" not in b
     return np.frombuffer(blob, kind, a["count"] * size, b.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(
         -1, size
     )
 
 
-def inspect():
+def inspect(creature):
     regions, sides = [], []
+    for image in data["images"]:
+        b = data["bufferViews"][image["bufferView"]]
+        assert image["mimeType"] == "image/png"
+        assert struct.unpack_from(">II", blob, b.get("byteOffset", 0) + 16) == (1024, 1024), image["name"]
+    print(len(data["images"]), "embedded images at 1024 square")
+    if creature == "needler":
+        fields = {m["name"] for m in data["materials"] if not m.get("extras", {}).get("keeps")}
+        assert fields == {"webhood.l", "webhood.r", "webventral", "websternum"}, fields
+        assert [m["name"] for m in data["materials"] if "emissiveTexture" in m] == ["eyes"]
     bones = data["skins"][0]["joints"]
     used = set()
     for prim in data["meshes"][0]["primitives"]:
@@ -47,7 +56,7 @@ def inspect():
         field = mat["name"].startswith("web")
         assert field == (not mat.get("extras", {}).get("keeps")), mat["name"]
         assert "normalTexture" in mat
-        for name in ["POSITION", "NORMAL", "WEIGHTS_0"]:
+        for name in ["POSITION", "NORMAL", "WEIGHTS_0", "TEXCOORD_0"]:
             assert np.isfinite(array(attr[name])).all(), (mat["name"], name)
         w, j = array(attr["WEIGHTS_0"]), array(attr["JOINTS_0"])
         assert w.min() >= 0 and np.allclose(w.sum(1), 1) and j.max() < len(bones)
@@ -56,7 +65,11 @@ def inspect():
         face = array(prim["indices"]).reshape(-1, 3)
         regions.append(p[face])
         sides.append(np.full(len(face), field))
-    print("Unweighted parents:", [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used])
+    parents = [data["nodes"][b]["name"] for i, b in enumerate(bones) if i not in used]
+    print("Unweighted parents:", parents)
+    if creature == "needler":
+        assert set(parents) == {"stage", "base"}
+        assert sum(data["nodes"][b]["name"].startswith("coil") for b in bones) >= 8
     print("Weighted joints:", len(used), "surfaces:", len(regions), "triangles:", sum(map(len, regions)))
     return np.concatenate(regions) * [-1, 1, -1], np.concatenate(sides)
 
@@ -90,12 +103,12 @@ def coverage(faces, web, yaw, elevation):
 
 
 data, blob = read_glb(model)
-faces, web = inspect()
+faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
 if model == "needler":
     data, blob = read_glb("nipper")
-    small, field = inspect()
+    small, field = inspect("nipper")
     neighbour = coverage(small, field, np.deg2rad(143), np.deg2rad(12))
 
     def lowest(a):
