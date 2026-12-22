@@ -29,7 +29,9 @@ It is an homage to the great strategy games, in the manner of Command & Conquer:
 | Which keys, screens, alarms and sounds? | [SCREENS](SCREENS.md) |
 | Everything to implement, package by package | [BUILD](BUILD.md) |
 | In which order, with which marks and risks? | [PLAN](PLAN.md) |
+| What is the art style, for all and for each race? | [STYLE](STYLE.md) |
 | What does each unit and building look like? | [LOOKS](LOOKS.md) |
+| Which models are there, in which order, and how far are we? | [MODELS](MODELS.md) |
 | How do we make models with Astra? | [ART](ART.md), [CONTEST](CONTEST.md) |
 | What do we look at, and how far do we keep from it? | [REFERENCE](REFERENCE.md) |
 | What can the engine not do yet? | [Gaps](../../docs/gaps.md), section E |

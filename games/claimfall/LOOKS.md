@@ -13,7 +13,7 @@
 
 | | |
 |---|---|
-| **Where** | `~/.local/share/claimfall-reference/`, one folder for each of our names, such as `nipper/`. All at a glance in `overview/`, sources in `INDEX.md` |
+| **Where** | `~/.local/share/claimfall-reference/`, one folder for each of our names, such as `nipper/`. All at a glance in `overview/`, the best of each race in `overview/style-…`, sources in `INDEX.md` |
 | **From** | The [StarCraft Wiki](https://starcraft.fandom.com/) by its interface for programs. The pictures belong to Blizzard or their makers |
 | **For** | Style, stance, proportions, how materials answer light, how forms change |
 | **Never** | In git, in a pack, as a texture, as a backdrop to trace, in the game or on its page. Never sent on to anybody else |
@@ -191,5 +191,7 @@ A building is known by its base first: Outfit halls stand on **feet and can lift
 | **High Observatory** | A round tower that carries a globe drawn in lines of light, rings at its sides | The stars are arranged better than the real ones |
 
 ## The order
+
+All of them, by race and group: [MODELS](MODELS.md). What they have in common: [STYLE](STYLE.md).
 
 Outlines come first, in grey, next to a person, and are checked among agents. The owner sees models with their full detail. [The three models of the contest](CONTEST.md) are redone after this page before any other is begun.

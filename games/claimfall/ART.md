@@ -37,19 +37,15 @@ A model that fails one line goes back, whoever made it. There is no "good for no
 | 7 | **In the game**, with its sound, in the light of the map | Claude | A picture from the real browser |
 | 8 | **Verdict** on finished models, in a list like Lowlight's [VISUALS](../lowlight/VISUALS.md) | You | Good, or what is left |
 
-Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It also gets [the pictures](LOOKS.md#the-pictures) of the old units, for style and stance.
+Each family of models gets one thread for Astra, so that it remembers what the others look like. It gets the brief, [STYLE](STYLE.md), [LOOKS](LOOKS.md), the guide [Making models](../../docs/guides/making-models.md) and two finished scripts to read. It also gets [the pictures](LOOKS.md#the-pictures) of the old units, for style and stance.
 
 ## What each faction looks like
 
+[STYLE](STYLE.md) says it for all models: shapes, colours, materials, how detail is spread, and the check for each model. [LOOKS](LOOKS.md) says it for each single one, [MODELS](MODELS.md) in which order they are made. Damage is the one thing that is only here:
+
 | | The Outfit | The Glut | The Halcyon |
 |---|---|---|---|
-| **Outline** | Thick armour, huge shoulders, wider than high, things bolted on | Low, hunched, blades and claws | Tall, proud, curved, balanced on points |
-| **Materials** | Chipped yellow paint, bare steel, rubber, canvas | Dark horny shell over wet skin, bone, thin glowing sacs | Gilded plates, dark cloth, crystal, pale stone |
-| **Light** | Warm work lamps, hazard strips | From inside, through skin | Thin cold lines, always in one plane |
 | **Damage** | Panels come off, sparks, tape over holes | Tears and drips, then closes | Cracks of light |
-| **Side colour** | Painted panels | Stripes on the back | The lines of light |
-
-What each single one must be known by, and how far we go, is in [LOOKS](LOOKS.md). Three rules for reading a fight: each unit has one outline that no other has, the part that shoots is the brightest, and the side colour covers a fifth of a body.
 
 ## How many
 
@@ -96,7 +92,7 @@ For comparison: the finest model in the samples so far is Lowlight's warden, wit
 |---|---|
 | A6 | The card keeps 192 skins in full. Forty bodies near you would want about 200 |
 | B2 | A whole model changes its level at once. For a ship of 60 metres that is all or nothing |
-| B4 | A pack arrives whole. The contest's four shapes took 58 MB, about 15 MB each and with fewer triangles than now, so 225 models are more than 3 GB, and a match has to begin with coarse sizes |
+| B4 | A pack arrives whole. The first roughneck at full detail takes 47 MB with its rifle, the nipper 74 MB with 39 skins. 111 units and buildings like that are 5 to 8 GB, so a match has to begin with coarse sizes |
 | E15 | None of that belongs into a public git repository |
 
 ## Free materials and models
