@@ -17,8 +17,20 @@ mod trust;
 use std::{
     path::{Path, PathBuf},
     process::{Command, ExitCode},
+    sync::OnceLock,
     time::Instant,
 };
+
+/// Cargo, by way of Mr Boxington where it is installed: <https://mr-boxington.jdx.dev>. It keeps what was compiled once for
+/// every other copy of the project. It leaves alone what is built with a planted fault.
+pub fn builder() -> Command {
+    static NAME: OnceLock<&str> = OnceLock::new();
+    let there = || Command::new("mbx").arg("--version").output().is_ok_and(|output| output.status.success());
+    let mut command = Command::new(NAME.get_or_init(|| if there() { "mbx" } else { "cargo" }));
+    // No words about how much time it saved between ours.
+    command.env("MBX_SAVINGS", "off");
+    command
+}
 
 /// Every problem says what is wrong and how to fix it.
 pub type Problems = Vec<String>;
@@ -262,7 +274,7 @@ fn budgets() -> Option<bool> {
     for _ in 0..12 {
         let before = busy();
         if before < 0.2 {
-            let output = Command::new("cargo").args(args).current_dir(root()).output().expect("cargo runs");
+            let output = builder().args(args).current_dir(root()).output().expect("cargo runs");
             if output.status.success() {
                 println!("ok      budgets");
                 return Some(true);
@@ -352,12 +364,8 @@ fn cargo(name: &str, args: &[&str], fix: &str) -> bool {
 
 fn cargo_with(settings: &[(&str, &str)], name: &str, args: &[&str], fix: &str) -> bool {
     let start = Instant::now();
-    let output = Command::new("cargo")
-        .envs(settings.iter().copied())
-        .args(args)
-        .current_dir(root())
-        .output()
-        .expect("cargo runs");
+    let output =
+        builder().envs(settings.iter().copied()).args(args).current_dir(root()).output().expect("cargo runs");
     if output.status.success() {
         println!("ok      {name} ({:.1} s)", start.elapsed().as_secs_f32());
         return true;

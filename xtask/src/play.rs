@@ -67,7 +67,7 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
         return Err(format!("there is no game called {game}. There is: {}", games.join(", ")));
     }
     let tool = bindgen(root)?;
-    let cargo = |arguments: &[&str]| run(Command::new("cargo").args(arguments).current_dir(root));
+    let cargo = |arguments: &[&str]| run(crate::builder().args(arguments).current_dir(root));
     cargo(&["build", "-q", "--release", "-p", &format!("{game}_server")])?;
     let client = format!("{game}_client");
     cargo(&["build", "-q", "--release", "-p", &client, "--target", "wasm32-unknown-unknown"])?;
@@ -145,28 +145,28 @@ pub fn shot(root: &Path, port: u16, words: &[String]) -> Result<(), String> {
     if !words.iter().any(from_file) {
         command(port, "world")?;
     }
-    let mut run = Command::new("cargo");
+    let mut run = crate::builder();
     run.args(["run", "-q", "--release", "-p", "das_shot", "--"]).args(words).current_dir(root);
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
 /// Turns models from other programs into one file for a game.
 pub fn import(root: &Path, words: &[String]) -> Result<(), String> {
-    let mut run = Command::new("cargo");
+    let mut run = crate::builder();
     run.args(["run", "-q", "--release", "-p", "das_import", "--"]).args(words).current_dir(root);
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
 /// Makes a page to listen to sounds, and pictures of them.
 pub fn hear(root: &Path, words: &[String]) -> Result<(), String> {
-    let mut run = Command::new("cargo");
+    let mut run = crate::builder();
     run.args(["run", "-q", "--release", "-p", "das_hear", "--"]).args(words).current_dir(root);
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
 /// Makes models with Blender.
 pub fn art(root: &Path, words: &[String]) -> Result<(), String> {
-    let mut run = Command::new("cargo");
+    let mut run = crate::builder();
     run.args(["run", "-q", "--release", "-p", "das_art", "--"]).args(words).current_dir(root);
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }

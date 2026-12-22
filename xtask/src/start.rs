@@ -1,7 +1,7 @@
 //! Starts a new game as a copy of a sample, the smallest one unless somebody asks for another. The samples are played by
 //! every check, so the copy works.
 
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
 
 /// What can be copied, and what one gets. Their names must not be part of any other word in them.
 const FROM: [(&str, &str); 2] = [
@@ -34,7 +34,7 @@ pub fn new_game(root: &Path, name: &str, like: &str) -> Result<(), String> {
     copy(&from, &to, &|text| text.replace(like, name).replace(&as_type(like), &as_type(name)))?;
     // Another name puts the lines that name it in another order.
     let packages = ["shared", "server", "client"].map(|part| format!("{name}_{part}"));
-    let mut tidy = Command::new("cargo");
+    let mut tidy = crate::builder();
     tidy.arg("fmt").args(packages.iter().flat_map(|package| ["-p", package])).current_dir(root);
     if !tidy.status().is_ok_and(|status| status.success()) {
         println!("Run cargo fmt --all, because its files could not be tidied up here");

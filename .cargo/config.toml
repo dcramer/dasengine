@@ -1,3 +1,8 @@
 [alias]
 xtask = "run --quiet --package xtask --"
 das = "run --quiet --package xtask --"
+
+[build]
+# Its usual place, said aloud. Otherwise mbx moves the folder into its cache and clears it out by age, and ours also holds
+# reports and reviews.
+target-dir = "target"

@@ -26,6 +26,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Format | `cargo fmt --all` |
 
 - Never use every core: somebody works on this machine. Checks keep to 4 by themselves. Start builds, tests and games with `taskset -c 0-3`, one at a time.
+- `cargo das` builds with [mbx](https://mr-boxington.jdx.dev) if it is installed, a cache for all copies of the project. For the same by hand, write `mbx test …` in place of `cargo test …`.
 - If downloads fail, add `--offline`. The connection on this machine comes and goes.
 
 ## Where things go
