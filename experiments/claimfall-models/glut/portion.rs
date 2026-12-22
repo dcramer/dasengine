@@ -29,6 +29,7 @@ fn main() -> Result<(), String> {
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
     let (centre, d) = match name {
+        "needler-2" => (V(0., 1.06, 0.04), 3.63),
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
         "drifter" => (V(0., 4.7, 0.), 12.8),
         "matron" => (V(0., 1.38, 0.12), 5.99),
@@ -49,7 +50,10 @@ fn main() -> Result<(), String> {
     let mut companions = vec![];
     let mut at = Vec3::ZERO;
     if mode == "outline" || mode == "group" {
-        let row = if mode == "group" {
+        let row = if name == "needler-2" {
+            at = V(-1., 0., 0.);
+            vec![("needler", 1., 0., 0., -0.44)]
+        } else if mode == "group" {
             at = V(0.16, 1.24, 5.68);
             vec![
                 ("roughneck", -4.52, 0., -0.65, -0.36),
@@ -114,7 +118,16 @@ fn main() -> Result<(), String> {
             id: 2,
             mesh: kind.levels[level].0,
             at: at - eye,
-            turn: Quat::around(Vec3::Y, if mode == "group" { -0.51 } else { 0. }),
+            turn: Quat::around(
+                Vec3::Y,
+                if family && name == "needler-2" {
+                    -0.44
+                } else if mode == "group" {
+                    -0.51
+                } else {
+                    0.
+                },
+            ),
             tint: colors[colour],
             bones: 0..scene.bones.len() as u32,
             ..Body::default()
@@ -126,7 +139,7 @@ fn main() -> Result<(), String> {
                     mesh: *mesh,
                     at: *p - eye,
                     turn: Quat::around(Vec3::Y, *a),
-                    tint: if i == 0 { colors[3] } else { colors[2] },
+                    tint: if i == 0 && name != "needler-2" { colors[3] } else { colors[2] },
                     ..Body::default()
                 });
             }
@@ -229,6 +242,9 @@ fn main() -> Result<(), String> {
         return Ok(());
     }
     if mode == "group" {
+        if name == "needler-2" {
+            return shot("old-new", V(0., 1.98, -4.44), V(0., 1.04, 0.12), 0.685, 0, 2, "", 0., true);
+        }
         return shot("first-base", V(-0.88, 4.94, -14.35), V(0.54, 4.19, 0.6), 0.77, 0, 2, "", 0., true);
     }
     let dir = V(0.59, 0.34, -0.73).direction_or(Vec3::Y);
@@ -240,6 +256,7 @@ fn main() -> Result<(), String> {
                 shot(&format!("lod{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, "", 0., false)?;
                 let (take, time) = match name {
                     "nipper" => ("run", 0.17),
+                    "needler-2" => ("crawl", 0.32),
                     "needler" => ("slither", 0.4),
                     "skimmer" => ("throw", 0.63),
                     "old-hunger" => ("charge", 0.72),

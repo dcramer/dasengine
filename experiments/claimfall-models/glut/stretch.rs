@@ -123,6 +123,43 @@ fn check(name: &str) -> Result<bool, String> {
                     describe(mark)
                 );
             }
+            if name == "needler-2" && clip.pace > 0.0 {
+                let sole: Vec<_> = pts.iter().filter(|p| p.at.y.abs() < 0.000001).collect();
+                let mut planted = vec![None; sole.len()];
+                let mut slip = 0.0_f32;
+                let mut count = usize::MAX;
+                let mut held = 0;
+                for tick in 0..=(clip.moments - 1) * 4 {
+                    let t = tick as f32 / 120.;
+                    let pose = Pose::of_take(&rig, clip, t);
+                    let mut touching = 0;
+                    for (i, p) in sole.iter().enumerate() {
+                        let v =
+                            p.joints.iter().fold(Vec3::ZERO, |v, &(j, w)| {
+                                v + pose.point(&rig, j, p.at) * (w as f32 / 255.)
+                            }) - Vec3::Z * (t * clip.pace);
+                        if v.y.abs() < 0.000001 {
+                            touching += 1;
+                            if planted[i].is_some() {
+                                held += 1;
+                            }
+                            slip = slip.max(v.distance(*planted[i].get_or_insert(v)));
+                        } else {
+                            planted[i] = None;
+                        }
+                    }
+                    count = count.min(touching);
+                }
+                println!(
+                    "  L{level} {} min {count}/{} contacts, {held} held, {:.5} mm drift",
+                    clip.name,
+                    sole.len(),
+                    slip * 1000.
+                );
+                if count == 0 || held == 0 || slip > 0.002 {
+                    return Err("Pedal wave lost purchase. Check ground contacts and travel.".into());
+                }
+            }
             let mut worst = (1_f32, 0, 0, 0, 0.);
             let mut bad = vec![false; active.len()];
             for tick in 0..=(clip.moments - 1) * 2 {

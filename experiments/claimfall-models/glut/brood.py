@@ -308,6 +308,8 @@ def motion(model):
 def sample(part, rate, proxy):
     key, attrs, f = bake.sample(part, rate, proxy)
     p, n, uv, j, w = attrs
+    if hasattr(creature, "weights"):
+        creature.weights(part["moves"], p * bake.flip, j, w)
     if part.get("facets"):
         attrs = [a[f.ravel()] for a in attrs]
         f = np.arange(len(f) * 3).reshape(-1, 3)
@@ -365,7 +367,10 @@ nest.palette.update(local)
 bpy.context.preferences.edit.use_global_undo = False
 nest.quality = creature.quality if stage == "master" else 1
 if stage != "reduce":
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    if __name__ == "__main__":
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+    elif bpy.context.scene.objects:
+        raise RuntimeError("Build in a new empty Blender scene.")
     creature.grow()
     parts = list(bpy.context.scene.objects)
     if stage == "master":
