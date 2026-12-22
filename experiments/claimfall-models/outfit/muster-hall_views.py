@@ -15,6 +15,13 @@ def view(label,a,el,dist,aim,take="open",t=2.5,room=False,tint="blue",extra=""):
     lines.append(camera(out/(label+".png"),name,take,t,a,el,dist,aim,
                         -17 if el<0 else 0,tint,fill+" "+extra))
 
+view("step",9,7,5.16,(-5.095,1.97,-6.56))
+view("landing",148,6,9.41,(3.316,5.325,7.978))
+view("impact",9,13,.5,(8.347,3.347,-7.582))
+view("roof",35,21,5.594,(4.088,8.39,-3.399))
+view("wear",41,9,.5,(7.809,6.475,-7.49))
+view("fan",156,4,.5,(-2.435,2.42,8.856))
+view("boots",5,69,3.48,(-.505,1.108,-1.466),room=True)
 view("front",35,28,34.1,(0,5.36,-.12),extra="roughneck - 0 -2,0,-9.36 0")
 view("small",18,13,25,(0,3.851,-.22))
 view("street",5,8,23,(0,5.31,-2),room=True,extra="roughneck - 0 -2,0,-9.41 0")

@@ -151,9 +151,10 @@ def block(s):
               (-3.199,3.241,2.361,.582,0,.631),(-.97,3.241,2.361,.582,0,.631),
               (-.492,3.44,2.894,.571),(6.477,3.52,3.83,.714),(7.811,3.193,2.501,.498)],vent,r=.104)
         low(x,5.461,-6.219,3.522,.51,2.152,mid,.531,.069)
-        low(x,5.387,-6.388,3.741,.297,2.07,led,.561,.034)
-        crown((x,7.221,0),[(-7.427,2.992,2.781,.45),(-6.596,4.356,3.33,.654),
-              (-3.639,4.499,3.11,.61,0,.189),(2.914,4.299,3.132,.518,0,.188),(4.03,4.045,2.711,.53)],team,r=.121)
+        low(x,5.387,-6.388,3.741,.297,2.07,graph,.561,.034)
+        from _access import fairing,radiator
+        fairing(s)
+        radiator(s)
         crown((s*6.39,8.306,0),[(-7.311,1.29,1.006,.291),(-6.73,2.17,1.059,.343),
               (-2.696,2.18,.929,.318),(3.811,2.131,1.026,.31)],mill,r=.068)
         slab(x,7.513,-7.392,1.268,2.011,.389,graph,.27,.074)
@@ -187,7 +188,7 @@ def spine():
               (2.033,3.396,1.716,.375,0,8.157),(4.226,2.766,.49,.128,0,7.873)],graph,r=.092)
         lightwell()
         belly()
-        slab(0,5.914,-6.91,3.723,.274,.187,led,.127,.046)
+        slab(0,5.914,-6.91,3.723,.274,.187,graph,.127,.046)
         for s in SIDES:
             slab(s*4.073,6.851,.67,2.15,1.092,13.624,vent,.236,.07)
             slab(s*3.993,3.182,-6.263,.771,4.523,.468,graph,.179,.064)
@@ -304,7 +305,11 @@ def build(simple=False):
                         with bone("pad."+tag):
                             proxy(s*9.04,.316,j*6.29,2.771,.632,2.741,mid)
         else:
+            from _access import scaffold,store
             spine()
+            with group('service'):
+                scaffold()
+                store()
             for s,k in SIDES_NAMED:
                 block(s)
                 engine(s)
@@ -349,7 +354,7 @@ def flanks(s):
         y=8.699+j*.866
         tube(.289,.66,(s*2.283,y,6.093),along="Z",sides=44,stuff=graph)
         tube(.191,.077,(s*2.283,y,5.763),along="Z",sides=40,stuff=team)
-    low(x,3.523,-6.679,3.642,.364,1.418,ochre,.488,.047)
+    low(x,3.523,-6.679,3.642,.364,1.123,graph,.488,.047)
     for j in SIDES:
         slab(x+j*1.223,5.382,-7.377,.081,.476,.196,mid)
     with move(T((x,7.419,-7.576))):
@@ -406,6 +411,8 @@ def first_shift():
 
 
 def suit():
+    from _access import issue_suit
+    issue_suit()
     harness()
     # Unoccupied half-shells hanging on a drying yoke.
     pin((0,.194,0),(0,1.211,0),.111,mid)
@@ -415,12 +422,12 @@ def suit():
         ball((.491,.524,.51),(0,.844,0),sides=36,stuff=cast)
         ball((.396,.179,.208),(0,.847,-.176),sides=32,stuff=visor)
         for j in SIDES:
-            ball((.417,.434,.519),(j*.408,.46,0),sides=32,stuff=ochre)
+            ball((.371,.401,.463),(j*.408,.46,0),sides=32,stuff=dark)
             pin((j*.418,.437,0),(j*.489,-.219,-.079),.128,mid)
             pin((.173*j,-.128,0),(.207*j,-.967,-.034),.162,vent)
             tube(.184,.396,(.207*j,-.797,-.034),sides=28,round=.04,stuff=mill)
             slab(.207*j,-1.108,-.077,.339,.218,.522,graph)
-        hub((0,.233,-.224),F,.151,cast)
+        tube(.122,.377,(0,.241,-.225),along='Z',sides=32,stuff=cast)
 
 
 def shift_board():
@@ -468,8 +475,8 @@ def lightwell():
         x=-4.809+i*2.405
         slab(x,3.517,8.349,2.239,4.536,.266,mill,.265,.044)
         slab(x,3.316,8.497,1.969,3.661,.159,vent,.199,.056)
-        for j in range(6):
-            slab(x,2.142+.379*j,8.576,1.817,.26,.326,cast)
+        from _access import rear
+        rear(i,x)
         for s in SIDES:
             bolt((x+.913*s,5.464,8.486),B,.079)
     for s in SIDES:

@@ -3,6 +3,7 @@ import os
 from _paint import *
 from _works import polish,steelcoat,weep
 from _airframe import HUB
+import _weather
 from _breaker_paint import stockwear
 from _quarry_paint import pigment
 
@@ -35,7 +36,10 @@ def cut(obj,scale):
     bm.from_mesh(m)
     for i,normal in enumerate(np.eye(3)):
         start,end=p[:,i].min(),p[:,i].max()
-        for at in np.arange(start+span,end-.0001,span):
+        planes=np.arange(start+span,end-.0001,span)
+        if obj["skin"]=="frame":
+            planes=np.union1d(planes,((-2.22,2.22),(),(1.15,))[i])
+        for at in planes:
             bmesh.ops.bisect_plane(bm,geom=bm.verts[:]+bm.edges[:]+bm.faces[:],
                 plane_co=normal*at,plane_no=normal,dist=.000001)
     bm.normal_update()
@@ -81,10 +85,13 @@ def coat(parts):
             uv=read(layer,"uv",2)
             uv[ix]=(uv[ix]/scale-np.array([HUB.z,HUB.y]))*.802+.5
             layer.foreach_set("uv",uv.ravel())
+        _weather.register(obj)
         for i,mat in enumerate(mesh.materials):
             key=mat.name.split(".")[0]
             if key not in cache:
-                if key=="laminate":
+                if key.startswith(("wash","ivory","tracks")) or key in ("nick","apronwear","slurry","rail","char","steelrain","exhaust","tailpipe","strike","sill","dustlight","dustalloy","guide","boarding"):
+                    out=_weather.surface(key)
+                elif key=="laminate":
                     out=glazing()
                 elif key in ("bulb","running","beam"):
                     out=glow(mat)
@@ -96,7 +103,7 @@ def coat(parts):
                     out=pigment(mat,key)
                 else:
                     out=tile(mat)
-                if key in ("rolled","tempered","livery","graphite","cast","walkway","porcelain","undercoat"):
+                if key.startswith(("wash","ivory")) or key in ("rolled","tempered","livery","graphite","cast","walkway","porcelain","undercoat"):
                     out=art.up_close(out,"brushed")
                 cache[key]=out if mat.get("side") else art.keeps(out)
             mesh.materials[i]=cache[key]

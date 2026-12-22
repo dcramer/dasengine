@@ -37,6 +37,8 @@ def make(out,labels,num,width,height,title,sub,white=False):
 
 ImageOps.grayscale(load('neutral')).save(folder/'grey.png')
 load('issue').crop((327,74,671,418)).save(folder/'detail.png')
+make('maintenance',['street|Street entrance with Roughneck','step|Sealed service door','landing|Rear ladder and fan bays','roof|Roof walk'],2,646,426,'HALL 17    /    MAINTENANCE','Street and roof    /    Level zero')
+make('wear',['impact|Damaged bumper','wear|Intake','fan|Return air','boots|Lane to the counter','desk|Counter rail','visor|Drying rack'],3,474,329,'HALL 17    /    AFTER SHIFT','Details at 0.50 m    /    Floor at 3.48 m')
 make('portrait',['front|Gate and air intakes','above|From 60 m','back|Cooling stacks','below|In flight'],2,665,439,'OUTFIT    /    MUSTER HALL    17','22 × 18 × 12 m    /    Level zero')
 make('inside',['door|Issue counter from the ramp','lockers|Suit lockers','bypass|Open bypass','works|Reactor past the screen'],2,646,427,'OUTFIT    /    MUSTER HALL    17','Interior    /    From the gate to the works')
 make('inspection',['issue|Rifle and rest','spinner|Turnstile','visor|Suit','book|Register','press-detail|Breastplate','grate|Stack'],3,474,355,'MUSTER HALL    /    0.50 m','Engine views    /    Level zero')
