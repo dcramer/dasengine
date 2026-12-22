@@ -43,7 +43,7 @@
 
 | Model | State | Since |
 |---|---|---|
-| Roughneck | Finished, waits for the owner | 2026-12-21 |
+| Roughneck | Finished, with eight movements, waits for the owner | 2026-12-22 |
 | Nipper | Finished, waits for the owner | 2026-12-21 |
 | Duelist | Finished, waits for the owner | 2026-12-22 |
 | Anvil, Anvil planted | Finished, waits for the owner | 2026-12-22 |
@@ -62,7 +62,7 @@ At the finest level, before anything is made lighter. Twelve of them were measur
 
 | Model | Triangles | Skins of 1024 | Pack | What its maker still finds wrong |
 |---|---|---|---|---|
-| Roughneck | 784,000, and 149,000 for the rifle | 24 and 9 | 39 MB | A stiff face, boot scratches too straight, primer takes a little of the side's colour |
+| Roughneck | 879,000, and 154,000 for the rifle | 24 and 9 | 42 MB | Run and sprint look alike, he falls too stiffly, a stiff face, boot scratches too straight, primer takes a little of the side's colour |
 | Nipper | 474,000 | 45 | 80 MB | Shoulder round and glossy, both hooks lie over each other from the side |
 | Duelist | 515,000 | 22 | 30 MB | Fingers a little round |
 | Anvil | 976,000 in each form | 29, shared by both | 87 MB for both | Mud stiff, tracks do not run and springs do not work yet |
