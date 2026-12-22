@@ -116,3 +116,43 @@ def lens(name,b,key,at,r,axis=Y,front=F,res=(26,14)):
     a,c,d=r
     keys=[(*(V(at)+unit(V(axis))*c*sin(q)),a*cos(q),d*cos(q)) for q in np.linspace(-pi/2,pi/2,9)]
     return sweep(name,b,key,keys,front,axis,res=res)
+
+def trace(o,t,u,offset=0):
+    """Seat chased work on the actual surface. Coordinates are length fraction and azimuth."""
+    rows,cols,*_=o['grid']
+    data=np.empty(len(o.data.vertices)*3,'f')
+    o.data.vertices.foreach_get('co',data)
+    p=data.reshape(rows,cols,3)*[o['sign']*1000,1000,1000]
+    def sample(t,u):
+        a=np.clip(t*(rows-1),0,rows-1.00001)
+        b=(u/(2*pi)+.5)*cols
+        i,j=int(a),int(b)%cols
+        def mix(i):
+            return p[i,j]*(1-b%1)+p[i,(j+1)%cols]*(b%1)
+        return mix(i)*(1-a%1)+mix(i+1)*(a%1)
+    n=unit(np.cross(sample(t+.002,u)-sample(t-.002,u),sample(t,u+.02)-sample(t,u-.02)))
+    return sample(t,u)+n*offset
+
+def chase(o,key,points,r=5,offset=0,res=(12,22),name='wire'):
+    pts=[(*trace(o,t,a,offset),w) for t,a,w in points]
+    p=V(pts)[:,:3]
+    guide=np.eye(3)[np.argmin(abs(unit(p[-1]-p[0])))]
+    return line(name,o['bone'],key,pts,r,front=guide,res=res)
+
+def jewel(name,b,loc,long,front,w,h,key='crystal'):
+    along=unit(V(long))
+    face=unit(V(front))
+    def drop(key,k,height,depth):
+        a=V(loc)+depth*face
+        sweep(name,b,key,[(*(a+c*h*along),max(.2,k*x*w),max(.2,height*x*w))
+              for c,x in [(-1,0),(-.63,.72),(-.15,1),(.4,.65),(1,0)]],face,axis=along,res=(24,14))
+    drop('frame',1,.41,0)
+    drop('onyx',.83,.36,w*.16)
+    drop(key,.7,.49,w*.24)
+
+def circlet(name,b,key,loc,axis,radius,r,front=F):
+    z=unit(V(axis))
+    x=unit(np.cross(front,z))
+    y=np.cross(z,x)
+    p=[(*np.round(V(loc)+radius*(cos(q)*x+sin(q)*y),4),r,r) for q in np.linspace(0,2*pi,17)]
+    sweep(name,b,key,p,z,res=(10,32),loop=True)
