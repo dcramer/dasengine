@@ -9,7 +9,13 @@ name, version = sys.argv[1:3]
 folder = out / name / version
 file = out / (name + ".pack")
 rough = Path(os.environ.get("ROUGHNECK", out.parent / "outfit/roughneck.pack"))
-span, mid = {"votive": (1.5, 1), "sanctum": (36, 9), "spindle": (14, 6.4), "still": (16, 5.3)}[name]
+span, mid = {
+    "votive": (1.5, 1),
+    "sanctum-solid": (36, 9),
+    "sanctum": (36, 9),
+    "spindle": (14, 6.4),
+    "still": (16, 5.3),
+}[name]
 centre = (0, mid, 0)
 small = name == "votive"
 lamps = []
@@ -70,6 +76,35 @@ def pictures():
             view(clip, -58, 16, span * 1.84, clip, t, (0, 0.72, -0.48) if small else centre)
         if small:
             view("pad", 21, 2, 0.55, "polish", 0.57, (0, 0.68, -0.88))
+    if name == "sanctum" and version != "outline":
+        for label, eye, to in [
+            ("approach", (1, 2.5, -20), (0, 3, -9)),
+            ("stairs", (0.4, 9.5, -13), (0, 9, -8)),
+            ("west", (-15, 2, -3.4), (-8, 1.7, -3.4)),
+            ("hall", (0, 1.794, -9.89), (0, 2.81, 0)),
+            ("desk", (-2.4, 1.79, -3.8), (0.3, 2, 0.1)),
+            ("court", (-4.65, 1.79, -1.95), (-4.66, 2.4, 2.46)),
+            ("works", (-3.6, 1.79, 3.61), (0, 3.16, 5.93)),
+            ("wall", (-8.26, 1.93, -1.89), (-8.76, 1.93, -1.89)),
+            ("teller", (0.37, 0.715, -1.771), (0.37, 0.715, -1.271)),
+            ("rise", (0.62, 0.604, -2.05), (0.62, 0.104, -1.96)),
+            ("door", (-1.18, 1.41, -10.34), (-1.18, 1.41, -9.84)),
+            ("crest", (-10.7, 9, -12.1), (-10.38, 8.92, -11.78)),
+            ("beam", (-4.6, 17, -6), (0, 17, 0)),
+        ]:
+            seq.append(
+                still(
+                    folder / (label + ".png"),
+                    "idle" if label == "door" else "passage",
+                    eye,
+                    to,
+                    0.5,
+                    lamps=lamps,
+                    fov=1.19,
+                    sun=(-0.64, 0.76, -0.65),
+                )
+            )
+        view("25m", -21, 21, 25, "passage", to=(0, 8, 0), fov=1.47)
     run([file], seq, (1024, 704))
     x = 1.62 if small else {"sanctum": 7.5, "still": 3.8, "spindle": 3}[name]
     z = 0 if small else {"sanctum": -13, "still": -6, "spindle": -2}[name]
@@ -112,10 +147,41 @@ def movies(clips):
         sheet(sum([encode(path, frames) for path in paths[clip]], []), base / (clip + ".png"))
 
 
+def walkthrough():
+    from route import court, follow
+
+    path = folder / "films" / "walkthrough"
+    seq = []
+    count = 300
+    for i in range(count):
+        t = max(0, min(1, (i - 30) / (count - 57)))
+        x, y, z = follow(court, t)
+        z -= 3.5 * max(0, 1 - i / 30)
+        a, _, b = follow(court, t + 0.15)
+        k = min(1, max(0, (t - 0.69) * 4))
+        k = k * k * (3 - 2 * k)
+        to = (a * (1 - k), 2.21 + k * 0.97, b * (1 - k) + 5.93 * k)
+        seq.append(
+            still(
+                path / f"{i:03}.png",
+                "passage" if i >= 30 else "gate",
+                (x, y + 1.7, z),
+                to,
+                (i % 60) / 30,
+                fov=1.28,
+                lamps=lamps,
+            )
+        )
+    run([file], seq, (800, 496))
+    sheet(encode(path, count), path.with_suffix(".png"))
+
+
 if __name__ == "__main__":
     if "films" in sys.argv:
         from services import services
 
         movies(services[name][1])
+        if name == "sanctum":
+            walkthrough()
     else:
         pictures()

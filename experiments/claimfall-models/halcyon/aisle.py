@@ -56,6 +56,13 @@ if sys.argv[-1] == "threshold":
         print(key, "swept clearance bound", round(margin, 4), "m")
         assert margin > 0, "Horn meets the swept cylinder. Open the return or widen its socket."
 tree = BVHTree.FromPolygons(p.tolist(), contact.order.tolist(), all_triangles=True)
+sight = [(-6.9, 2.72, 3.9), (0, 2.72, -5.9)]
+target = Vector((1.86, 3.12, 4.91))
+if sys.argv[-1].startswith("sanctum"):
+    from route import court as nave, west as side
+
+    sight = [(-10.5, 1.79, -3.4), (0, 1.79, -11.5)]
+    target = Vector((0, 3.18, 5.93))
 for path in (nave, side):
     worst = 10.0
     worst_floor = 0.0
@@ -64,9 +71,11 @@ for path in (nave, side):
         # A 2.3 m fighter at 0.4 m radius.
         foot = tree.ray_cast((x, y + 0.3, z), (0, -1, 0), 1)[0]
         if foot is None:
-            assert z < -7.94 or x < -9.94, (x, y, z)
-            continue
-        worst_floor = max(worst_floor, abs(foot.y - y))
+            assert x < -9.64 if sys.argv[-1].startswith("sanctum") else (z < -7.94 or x < -9.94), (x, y, z)
+            if not sys.argv[-1].startswith("sanctum"):
+                continue
+        else:
+            worst_floor = max(worst_floor, abs(foot.y - y))
         for height in np.linspace(0.56, 1.90, 12):
             pt = (x, y + height, z)
             loc, n, index, d = tree.find_nearest(pt)
@@ -76,8 +85,8 @@ for path in (nave, side):
     print(
         "Smallest radial clearance", round(worst, 4), "m at", where, "largest ground change", round(worst_floor, 4)
     )
-for xyz in [(-6.9, 2.72, 3.9), (0, 2.72, -5.9)]:
+for xyz in sight:
     v = Vector(xyz)
-    impact = tree.ray_cast(v, (Vector((1.86, 3.12, 4.91)) - v).normalized())[0]
-    assert impact is not None and (impact - Vector((1.86, 3.12, 4.91))).length > 1.4
+    impact = tree.ray_cast(v, (target - v).normalized())[0]
+    assert impact is not None and (impact - target).length > 1.4
     print("Shot from", xyz, "intercepted at", impact)

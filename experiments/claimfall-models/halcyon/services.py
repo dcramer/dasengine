@@ -81,3 +81,22 @@ def votive(clip, i, n, p):
 services = {
     "votive": (votive, [("idle", 60), ("float", 30), ("polish", 60), ("dig", 180), ("call", 45), ("fall", 54)])
 }
+
+
+def sanctum(clip, i, n, p):
+    t = i / n
+    a = 2 * pi * t
+    doors = 1 if clip == "passage" else ease(min(t, 1 - t) * 3) if clip == "gate" else 0
+    r = {"base": translated(), "works": translated(y=0.113 * sin(a)) @ pivot(p["works"], 360 * t, "Y")}
+    for s, tag in [(-1, ".l"), (1, ".r")]:
+        r["leaf" + tag] = translated(x=s * 4.14 * doors)
+    if "star" in p:
+        r.update(
+            star=translated(y=0.163 * sin(a)) @ pivot(p["star"], -360 * t, "Y"),
+            orbit=pivot(p["orbit"], 360 * t, "Y"),
+            shaft=pivot(p["shaft"], 720 * t, "Y"),
+        )
+    return r
+
+
+services["sanctum"] = services["sanctum-solid"] = (sanctum, [("idle", 60), ("gate", 60), ("passage", 60)])

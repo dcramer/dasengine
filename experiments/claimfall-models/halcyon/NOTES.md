@@ -10,6 +10,16 @@ The master has 5,779,384 triangles in 241 pieces. The pack has 577,712 triangles
 
 In black the lip above the eye and the two cutting fins read best from the front. The dark middle is clear under two calm enamel fields, covering 22.7% at 60 m in the GLB projection. The off-axis pupil, folded gold ridge and cold cut bearing tie it to the Duelist. The nap on the polishing pad looks quite regular at half a metre. The beam sweeps past the call ring and can end just above the ground as the body bobs. It does not track terrain or a target in the asset.
 
+## Sanctum
+
+The rough outline lost its rear claws against the stepped roof. In r1 I raised them outside the roof, split the two rooms at a tall screen and faced the court walls with courses no wider than two metres. The new shoulders blocked the west portal, the stairs passed through a cornice and team coverage was 17%. In r2 I opened the correct bay, lifted all four ceremonial stairways and added ribs at the corners. The west opening was a blank rectangle and at 23.3% the side fields ran very wide. In r3 I crowned that entrance, chased the shields, tightened the fields and finished the claw caps.
+
+The 22,776,640 triangle master yields 997,856 triangles, seven bones and 17 slots. The packed width and depth round to 28.005 m, the light reaches 22.001 m and the lowest bevel sinks 25 mm into the ground. I left this seating allowance. The summit and the works turn independently. The two leaves slide out over a covered pocket. Use `idle`, `gate` and `passage` as stationary takes. The threshold speed inferred by the importer for the sideward leaf travel does not describe movement of the building. The 504 triangle `sanctum-solid` follows the leaves and the works and omits the suspended crown. All seven art levels and the solid have worst edge ratio 1.
+
+The black outline has four clear returns from above. Two overlap in the gate view. In grey, light stair flights alternate with calm beaten fields and a dark band under each cornice. The framed inlays occupy 19.5% of the 60 m projection. Travertine reaches 1,888 px/m on the largest piece, enamel 1,623. The backing basalt still has a large section at 629, gold 764 and the great suspended stone 248. The cut settings at half a metre echo the Threshold rail. The roof reads as a stepped pyramid with four gold hooks. The dead-end stairs and the court distinguish it. Seen edge-on the beam looks thin.
+
+On the same 241-station, 2.3 m fighter probes as the Threshold, clearance was 525 mm at the front route and 459 mm on the west route, against a 400 mm requirement. The solid gave 523 and 486 mm. Each of the two rays from the entrances to the works hit cover in both packs. These are samples. The ten-second walkthrough follows the front path at 1.7 m above the floor.
+
 # Threshold, Kite and movement review
 
 The current pictures are in `target/halcyon/threshold/h10` and `target/halcyon/kite/k7`. The other three use `duelist/pace`, `strider/pace` and `bulwark/r8` under the same root. Films are in each directory's `films` folder. The numbers below supersede the earlier deliveries. Only scripts and notes are in source control.
