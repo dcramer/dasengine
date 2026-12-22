@@ -8,7 +8,7 @@ def bearing(j, loc, r, axle):
     # stay with the moving part whilst the sleeve turns within it.
     for sign in (1, -1):
         axis = sign * axle
-        p = loc + axis * r * 0.68
+        p = loc + axis * r * (0.87 if j.startswith("knee") else 0.68)
         sweep(
             "ferrule",
             j,
@@ -118,6 +118,26 @@ def gait(b, c, e, hip, elbow, knee, toe, radial, axle, tip, cap):
                 offset=1,
                 res=(12, 29),
             )
+        # Fine scalloped scars, longer on the leading contact face.
+        if sign == 1:
+            phase = 0.07 if e.endswith(".r") else -0.18
+            for i in range(4):
+                t = 0.127 + 0.019 * i
+                a = phase + 0.34 * sin(4.7 * i)
+                chase(
+                    blade,
+                    "onyx",
+                    [(t - 0.054, a - 0.43, 0.15), (t, a, 1.37), (t + 0.051, a + 0.24, 0.21)],
+                    offset=0.25,
+                    res=(8, 11),
+                )
+                chase(
+                    blade,
+                    "silver",
+                    [(t - 0.038, a - 0.38, 0.19), (t + 0.006, a, 1.03), (t + 0.04, a + 0.21, 0.11)],
+                    offset=0.61,
+                    res=(8, 11),
+                )
         # Two rails pass inside the fork and vanish under the knee.
         chase(
             tip,

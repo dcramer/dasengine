@@ -162,6 +162,21 @@ def clockwork(b, hood, eye, lance, root, d, plume):
     # above the light so the entire optic can retract into the socket.
     lens("pupil", eye, "onyx", (0, 1694, -828), (18, 48, 10), res=(36, 22))
     lens("catchlight", eye, "silver", (-6, 1713, -837), (3, 14, 2), res=(16, 12))
+    for key, w, h, z, r in [
+        ("onyx", 119, 65, -806, 13),
+        ("pewter", 114, 62, -815, 6),
+        ("frame", 108, 57, -817, 2.6),
+    ]:
+        line(
+            "iris ring",
+            eye,
+            key,
+            [(w * cos(a), 1694 + h * sin(a), z) for a in np.linspace(0, 2 * pi, 33)],
+            r,
+            F,
+            loop=True,
+            res=(14, 60),
+        )
     for i in range(22):
         a = i * 2 * pi / 22
         line(
@@ -171,10 +186,10 @@ def clockwork(b, hood, eye, lance, root, d, plume):
             [
                 (*(V([0, 1694, -799]) + V([w * cos(a + o), h * sin(a + o), z])), r)
                 for w, h, o, z, r in [
-                    (142, 83, 0.22, 21, 1),
-                    (125, 76, 0.135, -6, 9),
-                    (114, 66, 0.06, -17, 7),
-                    (86, 46, 0, -21, 1),
+                    (148, 80, 0.29, 20, 1),
+                    (132, 73, 0.21, -1, 7),
+                    (125, 68, 0.094, -10, 6),
+                    (115, 60, 0, -13, 2),
                 ]
             ],
             4,
@@ -273,6 +288,29 @@ def clockwork(b, hood, eye, lance, root, d, plume):
             res=(12, 30),
         )
         jewel("fork", lance, root + face * 128 + d * 563, d, face, 32, 169, "crystal")
+        for side in (-1, 1):
+            chase(
+                shell,
+                "pewter",
+                [
+                    (0.16, 0.19 * side, 0.3),
+                    (0.28, 0.64 * side, 4),
+                    (0.45, 0.83 * side, 6),
+                    (0.63, 0.73 * side, 5),
+                    (0.77, 0.29 * side, 1.6),
+                    (0.873, 0.14 * side, 0.15),
+                ],
+                offset=1,
+                res=(14, 30),
+            )
+            for i in range(3):
+                t = 0.19 + i * 0.045
+                chase(
+                    shell,
+                    "onyx",
+                    [(t, 0.77 * side, 1), (t + 0.03, 0.61 * side, 3), (t + 0.04, 0.32 * side, 0.3)],
+                    res=(10, 10),
+                )
     # Quill and overlaid vanes bend together using rest Z along the feather.
     line(
         "rachis",

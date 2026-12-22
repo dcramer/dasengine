@@ -105,7 +105,7 @@ These changes take the finest level above the original 400k estimate. The struct
 
 Shared AMD Ryzen AI MAX+ 395 desktop, Linux, Blender 5.2.6, six threads on CPUs 24–29. The graphics device was unavailable to this account. The first 397,940 triangle GLB export took 37.65 s. Import took 19.6 s for 30.2 MB. The 422 × 384 front took 36.4 s and 160 × 1080 distant view took 53.4 s. The compiler queue reported 97 requests and over one minute waiting for foldhash. Used `DAS_ENGINE_ROOT` pointing to the cached cde16ea checkout after comparing engine, tools, parts, xtask and lockfile with this branch. Inputs, outputs and script paths stay in this worktree. No engine changes. Blender reported multiple image nodes for a shared sampler during glTF export. The maps use the same sampling settings. A first attempt at closing the section ends duplicated faces across the centre. Correcting the paired edge indices fixed the topology.
 
-The last cached GLB export took 16.94 s and import took 28.5 s. With a cold finish cache the fifth export took 109.57 s. At 621 × 444 the final chest view took 79.6 s. The two 501 × 444 tint views took 19.0 s and 24.1 s. These timings include competing jobs and cannot be treated as a frame rate.
+The sixth cached GLB export took 16.94 s and import took 28.5 s. With a cold finish cache the fifth export took 109.57 s. At 621 × 444 the sixth chest view took 79.6 s. The two 501 × 444 tint views took 19.0 s and 24.1 s. These timings include competing jobs and cannot be treated as a frame rate.
 
 # Halcyon strider
 
@@ -117,10 +117,10 @@ The dense master at `~/.local/share/claimfall-models/strider/strider.blend` cont
 A=experiments/claimfall-models/halcyon
 T=target/halcyon
 taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/strider.py" -- grey
-taskset -c 24-29 zsh "$A/build.zsh" strider sculpt 495000
+taskset -c 24-29 zsh "$A/build.zsh" strider sculpt 530000
 taskset -c 24-29 blender -t 6 -b --factory-startup --python-exit-code 1 -P "$A/proof.py" -- strider review
 SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review
-SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review step bearing knee blue red teal yellow
+SIZE=432 taskset -c 24-29 python3 "$A/views.py" strider review step reverse bearing knee blue red teal yellow straighten
 ```
 
 For a different budget, leave out `sculpt` and replace the count. The argument is a target for whole cross sections. Keep the master grid order intact. As on the duelist, each finish has colour, surface response and slope maps created by the script. A fourth map supplies emission on the eye. The source pictures are only for looking at.
@@ -148,3 +148,11 @@ The new side and rear pictures show the points on the ground. A rear leg is lost
 1. The eye looks like a white disc behind a marble. Tint the light from the centre out and make a real mechanical aperture with overlapping leaves.
 2. The hood and knee stones lose almost all their colour on the dark facets. The crystal die for curved drops puts its darkest part across the cut table. Give the octagonal stones their own milk, veins and light at the girdle. Fit the missing rear plate.
 3. The plume teeth are straight and equally spaced. Curve and overlap them into a fan, with shorter vanes at the root and tip. Turn the 0.5 m joint camera past the knee shield.
+
+### Round 3
+
+The two high points at the knee still stand clear of the heavy swept hood in black. The silver on dark steel separates them in grey. Team fields occupy 21.5% from above. The new opals pick up light in the turn, the back has a clasp below the hatch and the plume rises clearly in the step. It is more feather-like from the side and still quite regular underneath. The aperture draws attention but looks fiercer than the small light under the reference hood. The thick lance holds its shape at distance. Compared to the duelist the family resemblance is strongest in the pointed field around the cut stone.
+
+1. The edges of the aperture look like teeth. Tuck them under a continuous ellipse with an inset bright frame.
+2. The knee shield covers the axle. Open the back of the shield and extend the bearing cheeks. Photograph an elbow socket as well. Move around the step to see the other raised point.
+3. The contact blade is clean at the tip and the lance is too smooth. Cut short scuffs into the leading face of each foot and chase a second pair of edges and three recesses into the lance.

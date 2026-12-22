@@ -28,7 +28,7 @@ def view(name, angle, el, dist, aim, ratio=1, sun=32, tint=None):
     a, e = radians(az), radians(el)
     at = tuple(t + dist * d for t, d in zip(to, (sin(a) * cos(e), sin(e), cos(a) * cos(e))))
     pose = (
-        step if name == "step" else stride if name == "lunge" else ""
+        step if name in ("step", "reverse") else stride if name == "lunge" else ""
     ) + f"base:0,{yaw},0;base:180,0,0;stage:180,0,0"
 
     def vector(p):
@@ -79,8 +79,10 @@ if walker:
     view("plume", 72, 17, 0.5, (0.057, 2.875, 0.702), 1.43, 25)
     if "step" in sys.argv:
         view("step", 29, 7, 4.92, (0, 1.29, 0), 1.25)
+    if "reverse" in sys.argv:
+        view("reverse", 133, 6, 4.82, (0, 1.31, 0), 1.2)
     if "bearing" in sys.argv:
-        view("bearing", -27, 3, 0.5, (0.744, 1.45, -0.92), 1.23, 19)
+        view("bearing", -44, 3, 0.5, (0.475, 0.851, -0.614), 1.23, 19)
     if "knee" in sys.argv:
         view("knee", 38, 8, 0.5, (1.051, 1.435, -0.996), 1.21, 28)
 else:
@@ -115,9 +117,24 @@ if "palm" in sys.argv[2:]:
 if walker and "straighten" in sys.argv[2:]:
     # In take mode shot supplies its own side and front cameras and
     # places four copies in each quadrant, eight frames per angle.
-    subprocess.run([
-        "taskset","-c","24-29","cargo","das","shot",f"pack={root}/strider.pack",
-        "shape=strider","take=straighten","level=0","size=1280x640",
-        "look=faded","sun=32","name=halcyon-straighten",
-    ],cwd=engine,check=True)
-    (engine/"target/reports/halcyon-straighten.png").replace(folder/"straighten.png")
+    subprocess.run(
+        [
+            "taskset",
+            "-c",
+            "24-29",
+            "cargo",
+            "das",
+            "shot",
+            f"pack={root}/strider.pack",
+            "shape=strider",
+            "take=straighten",
+            "level=0",
+            "size=1280x640",
+            "look=faded",
+            "sun=32",
+            "name=halcyon-straighten",
+        ],
+        cwd=engine,
+        check=True,
+    )
+    (engine / "target/reports/halcyon-straighten.png").replace(folder / "straighten.png")
