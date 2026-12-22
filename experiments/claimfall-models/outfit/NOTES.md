@@ -238,3 +238,70 @@ The Anvil pack is 87,314,995 bytes with 976,442 and 976,394 triangles as before.
 The Breaker keeps the walk. Run travels 3.36 m in 16 frames at 30 Hz. Four frames on each sole and four in flight per step. The pelvis drops at impact. The shoulder pitch follows with a delay of about 46 ms. A first check showed the return rods catching the swinging boot and one inner rail entering the guard. Shifted the swing into the elbow and shortened the shoulder stroke. No contact with the drills at the 16 sampled run positions.
 
 The first run also dipped 13.5 mm between keys. Both foot bones now follow the pelvis directly and get the same IK targets as the leg solver. The 17 names are unchanged, the foot parenting differs from the Warden. That lets the ankle piston absorb the error of interpolating two separate joint arcs. The final walk and run give less than 0.001 mm stance error in the exported GLB at both 30 Hz and 120 Hz, before game compression. The importer reports 6.3 m/s. `breaker_contact.py` checks both clips. Use the view script with `sprint` for the GIF and `run0` through `run7` for fixed times.
+
+## Medlift • works bus 18
+
+### Build and replay
+
+From the worktree root with Blender 5.2.6. My local `DAS_BLENDER` wrapper runs `~/.local/bin/blender -t 8 "$@"`. The numbered view rounds use the same sources, with a smaller field cut and texture size for the first four. The `das_shot` binary is the release build. `medlift_views.py` accepts individual view names.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+export DAS_BLENDER="$PWD/$T/blender" OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1
+taskset -c 8-15 cargo das art check "$A/medlift.py"
+taskset -c 8-15 cargo das art "$T/medlift.pack" most=1000000 pixels=6000 "$A/medlift.py"
+sg render -c "taskset -c 8-15 env SIZE=868 python3 $A/medlift_views.py"
+sg render -c "taskset -c 8-15 env SIZE=456 python3 $A/medlift_views.py swivel ramp-cycle gear breathe boarding ray"
+export DAS_ART_OUT="$PWD/$T/medlift"
+taskset -c 8-15 env RIDERS=1 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 \
+  -P tools/art/blender/run.py -- "$A/medlift_check.py"
+taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 \
+  -P tools/art/blender/run.py -- "$A/medlift_reduce.py" 650000
+```
+
+The last command makes a lighter GLB from the saved master. The number is an approximate target for the control meshes before splitting the largest polygons for UV repetition. Use the same command with `medlift.py` and no number to regenerate the master on an art cache hit. The fitting test with RIDERS needs the Breaker master beside the Medlift folder.
+
+### Engine rounds
+
+Each pass included the 25 m view, the shadow against the sky and half-metre inspections. All five private references informed the proportions, engine orientation and read against the sky. No part of those pictures is in the asset.
+
+1. 287,630 triangles. The broad front, pods and split tail read like 01. Too much overlap underneath from that angle, a plain belly and an empty pilot station. Lowered the sky camera, added keel panels, cockpit controls, auxiliary compressors and recessed stators. Reconnected handholds, pilot armrests and intake collars.
+2. 542,182. The warm exhausts and fork show up as in 02 and 03, with a much heavier boarding end. The cowling, wing roots and gear needed work. The first seated-suit test caught the wing roots in the front pair and the door at the back. Moved the roots out and rows forward, reset the seat pans and retracted the harnesses. Moved the gear stop clear of the keel.
+3. 608,708. The downward wings and fat central mass hold at 25 m. From 04 the beam should read as light. A solid pole, undressed gate and loose rings and instruments were the worst. Split the beam into converging rays with a moving focus, fitted crash rails and hinges and reworked the intake, gauges and seat welds.
+4. 820,486. The banks of seats, ramp and latches held up. The paired intakes were less legible than 01. The front bulkhead was bare, the underside rails went 28 mm into the ground and the new shoe brackets touched the deck. Added demister intakes and a first-response cabinet, shortened the rails and reset the gear. Checked the four sides and four boarding frames in the Blender extension on a copy of this master, then closed it.
+5. 995,366. The front sweep and twin exhausts survive as a black silhouette. Against 03 the gap between the booms closes too soon. The half-metre seat belt was flat, the hub lacked oil at the bolts and the gate number was reversed. Recut the inlay and added woven webbing and a dedicated bearing finish. Narrowing the cabinet kick plate missed the actual source of two boot contacts. Recessed the low hinges and moved them higher.
+6. 995,586. Closest to 01 in flight, with the fork and twin outlets of 03 visible against the sky. The latches and oily bolt seats catch the light at 0.5 m. A darker core through the cockpit would help. Still short of the reference in the gap between the booms, the brilliance of the exhausts and the softness of the healing light. The unclipped rear shot confirms the number reads 18.
+
+### Fit and movement
+
+The heads of the seat bones are at x = ±1.853, y = 1.81 m. Seat pitch is 2.13 m. The whole articulated Breaker control mesh in the fitting pose measures 2.089 m across. This gives 41 mm between neighbouring suits and about 1.90 m clear between the opposing toe tips. The boarding gap is 2.92 m inside the guide strips. The deck is 1.218 m above ground. The ramp swings a little under 113 degrees from vertical. There is no simulated rider, seatbelt fastening or walkable collision hull in this art pack. Those need game code and the rider's own seated take. The fit test treats riders already in their seats and says nothing about turning a fully loaded suit in a crowded aisle.
+
+The control mesh audit samples nine positions per fan, leg and ramp stroke against the fixed body. It ignores the drive mounts, light shaft and contacts between moving pieces. The hinge barrels bed into the sill and the top strut castings into the deck. The other parts must clear. It cannot rule out contact between samples or while blending actions.
+
+The importer sees the lowest landing shoes as walking feet. It reports 0.6 m/s on gear and tilt takes with no forward translation. Play those by time. Cruise has actual forward travel of 56 m in two seconds, which import removes for playback in place at 28 m/s. Hover uses a 3 s loop with 93 mm of vertical travel each way. Board uses 4 s to swing the pods, drop the feet, settle and open up. Open and close are 1.8 s each. Lift and lower are 1.5 s each. Heal is a 2 s extension and return. The hot strands and terminal rings are emissive geometry with a fixed reach, so the game would need to aim and scale the effect to a patient. The cab is open between the mullions. Transparency in the engine is per item, so I left the aperture open to show the controls and pilot seat.
+
+
+### Measurements
+
+Ryzen AI MAX+ 395, cores 8–15, Blender 5.2.6, GPU engine pictures. The compressed master is `~/.local/share/claimfall-models/medlift/medlift.blend`, 14,964,741 bytes. 979,188 triangles in the control meshes, 15,278,880 evaluated at render settings, including two live SIMPLE subdivision levels and fine displacement. Render levels stay on and viewport subdivision is off. The master stores the rig, source scripts and base materials. The exporter builds fresh PBR maps on the control geometry. High-frequency master displacement does not get baked into these.
+
+39 s for the final Blender pass, 20.6 s for import. The 998,528-triangle GLB produced `target/outfit/medlift.pack` at 22,232,318 bytes, with 995,586 / 398,234 / 248,586 triangles. The count keeps the turned compressor housings, separate vanes, instrument bezels and eight complete seat assemblies. Rest dimensions are 14.01 m long, 12.98 m wide and 6.58 m tall. 22 bones including eight seat markers and the pilot, ten takes.
+
+21 materials. 18 sets of three 1024-square maps shared across the whole bus and three 4 × 4 normals for the lights. The importer gives 797 px/m at the cast bearing, 1,076 on side paint, 1,115–1,281 on the big metal and tread fields and 1,785 on the belts. A brushed close-up overlay covers the sheet, deck, castings and paint. Art check assumes one square per construction group before the finish pass and flags soft groups. The numbers above are after the actual UV mapping. The first large tiled faces failed import with `a picture repeats more than 4 times across one triangle. Cut the triangle up`. The local finish script now splits long faces on a grid at 3.94 repeats. No changes to tools/art.
+
+### Seven checks
+
+1. `outline.png` shows both views beside the two suits and the Anvil. The wing leading edges and separated engines give direction. The tail aperture is distinctive in plan and becomes a slit under perspective.
+2. `grey.png` keeps the intake throats and cabin dark. The central deck, wing sheets and nacelle sides stay quiet. The ribs and vents crowd the area above the pilot. At near-vertical sun the spine reflects enough light to lose some of its shape.
+3. `colours.png` contains native 60 m crops. Blue, red, teal and yellow read. The two wing fields and two pods dominate. Only the grey-white livery takes tint. All other materials carry `keeps`. The clear-coat scuffs still take tint. The bearing oil, bare hardware and seals stay fixed. The control-mesh projection gives 18.2% side colour from above at 44 degrees and 4.0% directly below.
+4. `detail.png` isolates a recessed hex and concentric steel lips. These say mine machinery, but a crop of the webbing alone could be from any bus.
+5. `inspection.png` covers the inlet, swivel, harness, shoe, cockpit and ramp at half a metre. The plain gauge and rubber sole are the weakest. Wear repeats on the long members and the cab still needs glazing.
+6. `family.png` compares finishes with Roughneck, Breaker and Anvil in the same light, vehicles reduced to fit. The alloys and yellow hardware belong together. The bus has less grime on the travelling surfaces and less yellow than the two suits.
+7. The swept front, two rotating pods, low screen and joined booms carry the recognition. The boarding end, brake shoes, numbered webbing seats, quarry warning plate and demister arrangement belong to this airframe. The central body is deeper and more rectangular to clear the armoured passengers.
+
+### Verification and playback
+
+About 32 minutes on the same machine for the bus, including pictures, films, fit and reduction tests. Final art check gave 0 loose of 3,454 pieces in 30 groups and 0% flat and empty. No seated-body contacts at any of the eight stations in the final master test. The ramp tip stopped 0.19 mm above the floor. The nine-position sweeps only found the hinge and strut seating contacts described above. The 650,000 test produced 683,254 triangles after cuts with all 22 joints and ten movements. I checked the reduced GLB data only. Pictures and films use the full pack.
+
+See `target/outfit/medlift/portrait.png`, `inside.png`, `inspection.png`, `motion.png` and the individual level-zero shots in that folder. `boarding.gif` shows the combined take. `swivel.gif`, `gear.gif` and `ramp-cycle.gif` reverse the outward frames for the return. `breathe.gif` shows hover and `ray.gif` shows healing. I checked sampled frames of all six. The landing and deployment GIFs hold their end positions briefly. `target/outfit/anvil/deploy.gif` uses 33 samples of deploy over four seconds from the revised steel pack. The Breaker films in `target/outfit/breaker/` are `sprint.gif`, `loop.gif` and `fire.gif`. The newer stills and `review.png` in the Anvil directory supersede the earlier steel sheets.
