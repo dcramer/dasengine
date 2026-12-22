@@ -122,9 +122,8 @@ def atlas(key, p):
             "ribs.r": "ribs",
             "spine0": "spine1",
             "tail2": "tail1",
-            "grip": "belly",
+            "grip": "spine1",
             "shutter.r": "shutter.l",
-            "webventral": "websternum",
         }.get(key, key)
         return np.full(len(p), key)
     if key == "body":
@@ -148,6 +147,11 @@ def simplify(high, budget):
         key = "armour" + key[-2:]
     if high.name.startswith("barb"):
         key = "skirt" + (".l" if positions[:, 0].mean() < 0 else ".r")
+    if creature == "needler":
+        if high.name.startswith("catch"):
+            key = "catches"
+        if high.name.startswith("wing of palate"):
+            key = "wing"
     keys = atlas(key, positions[faces].mean(1))
     data = bpy.data.meshes.new("retopo")
     data.from_pydata(positions, [], faces)
@@ -271,7 +275,7 @@ def export(budget):
         if creature == "needler":
             key = part["skin"]
             if key.startswith(("tail", "spine", "pads", "ribs", "grip")):
-                weight *= 0.56 if key != "pads" else 0.24
+                weight *= 0.71 if key != "pads" else 0.39
             if key.startswith(("hood", "rim", "blade", "socket", "webhood")):
                 weight *= 1.38
         costs.append(size**0.84 * weight)

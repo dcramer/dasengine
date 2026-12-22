@@ -465,6 +465,20 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
     rim = bell((full - 0.32) / 0.17)
     trough = ramp(full, 0.26, 0.8)
     offset = 3.8 * rim - (5.9 + relief[at] * 0.81) * trough
+    if atlas.startswith("hood"):
+        # The web is draped over the buttresses of the palate. Each fan
+        # tightens where it joins the seam, then falls away towards the rim.
+        across = a * np.sign(centre)
+        chord = t - 0.16 * across + 0.045 * across**2 + 0.015 * (mottling - 0.5)
+        rib = np.zeros_like(t)
+        shade = np.zeros_like(t)
+        for root, span, width in [(0.21, 0.66, 0.037), (0.39, 0.92, 0.057), (0.59, 0.81, 0.048), (0.76, 0.59, 0.035)]:
+            gather = ramp(across, -0.9, -0.37) * ramp(across, span, 0.08)
+            d = (chord - root) / width
+            rib += gather * (13.5 * bell(d) - 4.8 * bell((d + 1.2) * 1.9))
+            shade += gather * bell((d + 1.08) * 1.6)
+            vessel += gather * 0.52 * bell((d + 0.94 + 0.17 * grain) * 6.5)
+        tissue = tissue + outward * (rib * full)[:, None]
     p[at] = tissue + outward * offset[:, None]
     stretch = -6.2 + 7.6 * ramp(full, 0.05, 0.76) + 0.68 * vessel + 0.82 * (grain - 0.5) - 0.78 * relief[at] * trough
     pos = tissue + outward * stretch[:, None]
@@ -477,6 +491,8 @@ def membrane(p, radial, m, n, relief, bone, atlas, centre, spread, start, stop):
         * (1 - 0.33 * vein)
         * ramp(full, 0.37, 0.98)
     )
+    if atlas.startswith("hood"):
+        value *= 0.86 + 0.018 * rib - 0.22 * shade
     paint(part, colour("membrane") * value[:, None], 0.128 + 0.065 * grain + 0.069 * vessel)
     part["skin"], part["bone"] = "web" + atlas, bone
 
@@ -498,7 +514,7 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     path = data[:, :3]
     path[:, 0] *= side
     tangent = unit(np.gradient(path, axis=0))
-    pole = (1.0, 0, 0) if shape != "cross" else (0, 1.0, 0)
+    pole = (1.0, 0, 0) if shape not in ("coil", "cross") else (0, 1.0, 0)
     up = unit(np.cross(tangent, pole))
     right = np.cross(up, tangent)
     t = np.repeat(line, n)
@@ -506,6 +522,9 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     u, v = sin(a), cos(a)
     w, h = np.repeat(data[:, 3:5].clip(0.12), n, axis=0).T
     origin = path
+    if shape == "coil":
+        # With the vertical pole the first section axis is height.
+        w, h = h, w
     if shape == "valve":
         # Each half of a hood keeps a straight biting edge and sweeps the
         # outer margin back. The inner ridge rises above the stretched field.
@@ -527,7 +546,7 @@ def sweep(name, rows, kind="hide", side=1, bone="", group="", shape="", resoluti
     if shape in ("gripping", "pad"):
         # Edges curl towards adjoining belly treads and trail the spine.
         origin = np.repeat(path, n, axis=0)
-        origin[:, 1] += (-0.55 if shape == "gripping" else 0.35) * w * u**2
+        origin[:, 1] += (-0.48 if shape == "gripping" else 0.37) * w * u**2
         origin[:, 2] += w * (0.43 * abs(u) ** 2 - 0.14 * v)
         u = u * (1 - 0.14 * v) if shape == "gripping" else u
     if shape == "mantle":
