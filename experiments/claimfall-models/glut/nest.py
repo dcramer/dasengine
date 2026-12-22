@@ -15,6 +15,10 @@ X = np.array((1.0, 0.0, 0.0))
 Z = np.array((0.0, 0.0, 1.0))
 quality = 1
 palette = dict(
+    mantle="984744",
+    cord="b9665a",
+    gut="773335",
+    bladder="f8704f",
     armour="543327",
     horn="b59367",
     hide="732e2a",
@@ -158,26 +162,26 @@ def loop(name, kind, c, a, b, radius, n=48, m=10, bone="lung", wave=0.038):
 def body():
     # The profile turns through the roof into the chamber, back out at the sill.
     # Start the low sectors higher to cut the open gate through both surfaces.
-    u = samples(110)[:, None]
-    a = (samples(260)[None, :] - 0.5) * tau
+    u = samples(137)[:, None]
+    a = (samples(327)[None, :] - 0.5) * tau
     opening = ramp(abs(a), 0.64, 0.39)
     r, y = spline(
         [
             (14.8, -0.055),
             (13.9, 0.29),
             (12.66, 1.67),
-            (11.38, 4.64),
-            (9.52, 6.18),
-            (6.9, 7.46),
-            (4.34, 9.04),
-            (2.86, 10.31),
-            (1.75, 10.65),
-            (1.36, 10.12),
+            (11.33, 3.76),
+            (9.6, 5.25),
+            (6.61, 6.6),
+            (4.45, 8.14),
+            (3.09, 10.91),
+            (1.91, 11.42),
+            (1.37, 10.75),
             (1.29, 8.66),
-            (2.77, 7.98),
-            (5.4, 7.28),
-            (7.88, 5.99),
-            (9.68, 4.92),
+            (2.77, 7.76),
+            (5.4, 6.31),
+            (7.88, 5.09),
+            (9.68, 4.25),
             (10.65, 3.1),
             (10.99, 0.12),
             (12.0, -0.13),
@@ -199,9 +203,16 @@ def body():
         + 0.36 * fold * ramp(r[:, None], 1.4, 8) * ramp(r[:, None], 15.2, 13.4)
     )
     r += 0.12 * sin(28 * a + 3 * sin(17 * u)) + 0.048 * sin(48 * a - 16 * u) + 0.041 * cos(65 * a + 31 * u)
+    # Tension fans up out of the soft mantle. Deep pleats divide at the base.
+    exposed = ramp(u, 0.014, 0.116) * ramp(u, 0.474, 0.364) * (1 - opening * ramp(u, 0.33, 0.14))
+    w = 13*a + sin(23*u + 3*a)*0.62 + 0.7*sin(5*a) + u*6
+    pleat = 0.24*cos(w) - 0.31*exp(-5*(1+cos(2*w+0.85*sin(7*a+u*8))))
+    pleat += 0.095*sin(w*5+sin(8*a+u*16)) + 0.05*sin(w*9+sin(5*a-25*u))
+    r += pleat*exposed
+    y += (pleat + 0.19*cos(5*a+u*15))*exposed
     r = np.minimum(r, 14.98)
     p = radial(a) * r[:, :, None] + Y * y[:, :, None]
-    patch("mantle", "hide", p, "lung", True, True)
+    patch("mantle", "mantle", p, "lung", True, True)
     # Level bearing layer under the ridged walking surfaces.
     t = samples(40)[:, None]
     a = tau * samples(160)[None, :]
@@ -271,95 +282,6 @@ def ribs():
         def place(r, y, d=0):
             return f * r + Y * y + b * d
 
-        # Outer fans spiral forward into the crown. The central panes admit light.
-        spine = [
-            (2.3, 10.18),
-            (4.3, 8.95),
-            (6.7, 7.53),
-            (9.1, 6.5),
-            (10.98, 4.76),
-            (12.17, 2.54),
-            (13.4, 0.91),
-            (14.77, 0.04),
-        ]
-
-        def at(t):
-            r, y = spline(spine, np.atleast_1d(t))[0]
-            return place(r, y, 0.23 * sin(8 * t + a))
-
-        stroke(
-            "buttress",
-            "flange",
-            [
-                (*at(i / 7), w, h)
-                for i, (w, h) in enumerate(
-                    [
-                        (0.62, 0.47),
-                        (1, 0.75),
-                        (1.32, 0.89),
-                        (1.5, 0.94),
-                        (1.66, 1.12),
-                        (1.72, 1.25),
-                        (1.6, 0.91),
-                        (0, 0),
-                    ]
-                )
-            ],
-            42,
-            26,
-            "lung",
-            False,
-            b,
-            "fold",
-        )
-        for i in range(7):
-            t = 0.044 + i * 0.123
-            w = 0.77 + 1.14 * sin(pi * t * 0.9)
-            side = j in (0, 2, 5, 7) and i in (0, 1, 2, 3, 4, 5)
-            if side:
-                w *= 1.16 if i < 5 else 0.84
-            rows = []
-            for u, scale, h in [
-                (-0.102, 0, 0),
-                (-0.041, 0.84, 0.58),
-                (0.009, 1, 0.96),
-                (0.061, 0.94, 1),
-                (0.072, 0.87, 0.78),
-                (0.078, 0.66, 0.45),
-                (0.098, 0, 0),
-            ]:
-                c = at(max(0, t + u)) + 0.26 * (Y + f * 0.58)
-                rows.append((*c, w * scale, h * (0.70 + 0.43 * sin(pi * t))))
-            stroke("scute", "side" if side else "armour", rows, 23, 30, "lung", False, b, "plate")
-        if j in (0, 3, 4, 7, 1, 6):
-            q = 1 if j < 4 else -1
-            # Thick implanted socket, long recurved tip.
-            off = -0.58 * q if j in (0, 7) else 0.25 * q
-            length = rng.uniform(0.93, 1.06)
-            rows = [
-                (*place(r, y * length, off + s * q), w, h)
-                for r, y, s, w, h in [
-                    (11.7, 0.34, 0, 0.4, 0.5),
-                    (12.41, 1.44, 0, 1.16, 1.25),
-                    (13.0, 2.56, 0, 1.03, 1.14),
-                    (14.11, 4.56, 0.13, 0.94, 0.88),
-                    (14.16, 6.88, 0.23, 0.64, 0.61),
-                    (13.54, 8.04, 0, 0.35, 0.31),
-                    (12.42, 8.99, -0.36, 0, 0),
-                ]
-            ]
-            stroke("crook", "horn", rows, 56, 29, "lung", False, b, "blade")
-            stroke(
-                "socket",
-                "talon",
-                rows[:3] + [(*place(13.19, 3.15, off), 1.06, 1.09), (*place(13.18, 3.46, off), 0.61, 0.81)],
-                25,
-                28,
-                "lung",
-                False,
-                b,
-                "plate",
-            )
         # Arterial vault inside. The lower ends bear against the walking surface.
         if j not in (0, 7):
             stroke(
@@ -372,7 +294,7 @@ def ribs():
                         (9.58, 0.7, 0.08, 1.11, 1.23),
                         (9.85, 2.66, 0.1, 0.63, 0.88),
                         (9.02, 4.51, 0.23, 0.89, 0.95),
-                        (6.4, 6.56, 0.07, 0.72, 0.58),
+                        (6.4, 6.0, 0.07, 0.72, 0.58),
                         (3.25, 7.92, 0, 0.46, 0.46),
                         (1.45, 8.48, 0, 0.11, 0.21),
                     ]
@@ -385,26 +307,6 @@ def ribs():
                 "fold",
             )
         # Chewing ring around the air shaft.
-        stroke(
-            "crown",
-            "armour",
-            [
-                (*place(r, y, d), w, w * 0.86)
-                for r, y, d, w in [
-                    (3.48, 8.35, 0, 0.42),
-                    (3.21, 9.61, 0.18, 1.02),
-                    (2.54, 10.48, 0.2, 0.77),
-                    (2.01, 10.86, 0.23, 0.32),
-                    (1.87, 11.0, 0.24, 0),
-                ]
-            ],
-            24,
-            18,
-            "lung",
-            False,
-            b,
-            "plate",
-        )
         stroke(
             "gnasher",
             "tooth",
@@ -425,16 +327,6 @@ def ribs():
             b,
             "blade",
         )
-    for j in range(1, 8):
-        a = j * tau / 8
-        b = radial(a + pi / 2)
-        f = radial(a)
-        for d, r, y, size in [(0, 8.34, 7.07, 1.0), (-0.93, 9.68, 6.26, 0.41), (0.62, 9.86, 6.04, 0.23)]:
-            c = f * r + b * d + Y * y
-            bud("luminous bursa", "lining", c, size * 1.49, size * 1.19, size * 1.93, axis=b)
-            c = c + 0.58 * size * (Y + f)
-            loop("lid", "lip", c, b * size, unit(Y - f) * size * 1.18, 0.19 * size)
-            bud("ocellus", "lamp", c, size, 0.76 * size, size, "lung", b)
 
 
 def mouth():
@@ -783,15 +675,17 @@ def grow(scale):
     bpy.context.preferences.edit.use_global_undo = False
     body()
     ribs()
+    rng.bit_generator.state = np.random.default_rng(100).bit_generator.state
     mouth()
     nursery()
-    from nest_details import crown, rim, lips, organs, vents
+    from nest_details import rim, lips, organs
+    from nest_lung import lung
 
-    crown()
+    lung()
     rim()
     lips()
     organs()
-    vents()
+
     # Gritty cords under the overhanging mulch, flattened by traffic at the gate.
     for i in range(120):
         a = tau * i / 120

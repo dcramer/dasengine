@@ -127,7 +127,10 @@ def inspect(creature):
             ids, local = np.unique(chosen, return_inverse=True)
             mouth[key] = (p[ids] * [-1, 1, -1], local.reshape(-1, 3))
         regions.append(p[face])
-        sides.append(np.full(len(face), field))
+        pink = creature == "nest" and mat["name"] in {
+            "mantle", "cord", "gut", "bladder", "lip", "hide", "gristle", "lining", "nerve", "crease",
+        }
+        sides.append(np.full(len(face), 2 if pink else int(field)))
     if creature == "old-hunger":
         if len(blades) == 4:
             clearance(blades)
@@ -164,11 +167,14 @@ def coverage(faces, web, yaw, elevation):
         23 if model == "nest" else 51 if model in ("old-hunger", "skimmer") else 285
     ) + width / 2
     assert uv.min() > 0 and uv.max() < width, "Reduce the scale to fit the whole silhouette."
-    buffer = np.full((2, width**2), -np.inf)
+    buffer = np.full((3, width**2), -np.inf)
     for pixels, i, w in triangles(uv, width):
         np.maximum.at(buffer, (web[i].astype(int), pixels), np.einsum("ij,ij->i", depth[i], w))
     visible = np.isfinite(buffer).any(axis=0)
-    fraction = (buffer[1] > buffer[0]).sum() / visible.sum()
+    materials = buffer[:, visible].argmax(axis=0)
+    fraction = np.mean(materials == 1)
+    if np.any(materials == 2):
+        print("Pink flesh", round(np.mean(materials == 2) * 100, 2), "%")
     print(
         "Yaw",
         round(np.degrees(yaw)),
@@ -186,6 +192,8 @@ faces, web = inspect(model)
 coverage(faces, web, 2.28, np.arcsin(0.8))
 sheet = np.hstack([coverage(faces, web, np.deg2rad(angle), np.deg2rad(12)) for angle in [143, 90, 32]])
 if model == "nest":
+    for angle, elevation in [(75,34), (180,53), (161,10), (0,89)]:
+        coverage(faces, web, np.radians(angle), np.radians(elevation))
     adjacent = []
     for name in ("nipper", "needler", "old-hunger", "skimmer"):
         data, blob = read_glb(name)

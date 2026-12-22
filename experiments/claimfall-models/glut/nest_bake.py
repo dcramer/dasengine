@@ -118,9 +118,9 @@ def surface(key):
             shade *= 0.18 + 0.78 * ramp(sin(v * 0.5), 0.08, 0.87)
             shade *= 1 + 0.16 * cos(7 * u + 1.7 * c)
             film += 0.053
-        if key == "lamp":
+        if key in ("lamp","bladder"):
             shade *= 0.92 + 0.48 * sin(v / 2)
-    if key == "lamp":
+    if key in ("lamp","bladder"):
         shade *= 0.73 + 0.23 * cos(2 * v + 0.37 * c) + 0.16 * g
         film -= 0.086
     if key == "egg":
@@ -144,7 +144,7 @@ def surface(key):
     n = unit(np.stack((-x, -y, np.full_like(x, 0.68)), -1))
     albedo = shade[:, None].clip(0.12, 2.2) * base
     maps = [png(albedo ** (1 / 2.2)), png(n * 0.5 + 0.5), png(np.column_stack((np.ones_like(g), film, g * 0)))]
-    if key == "lamp":
+    if key in ("lamp","bladder"):
         maps.append(png((albedo * np.array([1, 0.71, 0.22])) ** (1 / 2.2)))
     return maps
 
@@ -157,7 +157,7 @@ def material(model, key):
         for i, b in enumerate(surface(key)):
             (cache / (key + str(i))).write_bytes(b)
     textures = []
-    for i in range(4 if key == "lamp" else 3):
+    for i in range(4 if key in ("lamp","bladder") else 3):
         textures.append(dict(index=len(data["textures"])))
         data["textures"].append(dict(source=len(data["images"])))
         data["images"].append(
@@ -169,7 +169,7 @@ def material(model, key):
         normalTexture=textures[1],
         extras=dict(close="flesh") if key == "side" else dict(keeps=1),
     )
-    if key == "lamp":
+    if key in ("lamp","bladder"):
         mat.update(emissiveTexture=textures[3], emissiveFactor=[1, 1, 1])
     return mat
 
