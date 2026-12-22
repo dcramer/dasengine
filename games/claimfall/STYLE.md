@@ -92,6 +92,8 @@ Rough goes from 0 (mirror) to 1 (chalk).
 | Steel in one light, even grey looks like a model kit in primer | Steel is metal: it mirrors a little, and its brightness changes over one plate. Bare and bright at the edges, dark and oily round bolts and hinges, brown streaks below them. Two or three kinds of steel on one model |
 | Dark veins in gold look like varnished wood | Gold has no grain and no black lines painted on it. Engraving is a groove in the shape, with one clean pattern, and the plate between is calm |
 | Cracks like veins in enamel look like skin | Enamel has chips at the rim and hair-fine scratches. Veins belong to the Glut |
+| Skin stretches between two parts that only touch at rest | In every movement, no edge gets longer than twice its length at rest, and somebody looks at the film from behind and above too |
+| Cloudy blotches on steel look like camouflage | Dirt has a cause: it runs down, gathers in corners and below bolts |
 | A walk of 1 m/s, and the game moves it at 6 to 8 | Each body has a slow walk **and a run at its `speed` in `numbers.toml`**. Feet stay planted at both. The run is what players see |
 
 ## By kind

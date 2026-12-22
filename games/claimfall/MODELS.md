@@ -46,13 +46,13 @@
 | Roughneck | Finished, waits for the owner | 2026-12-21 |
 | Nipper | Finished, waits for the owner | 2026-12-21 |
 | Duelist | Finished, waits for the owner | 2026-12-22 |
-| Anvil, Anvil planted | Finished, its steel looks like primer and gets one more pass | 2026-12-22 |
-| Needler | Finished, waits for the owner | 2026-12-21 |
+| Anvil, Anvil planted | Finished, waits for the owner | 2026-12-22 |
+| Needler | Finished, but its skin sticks to the tail when it moves. Goes back | 2026-12-22 |
 | Strider | Finished, waits for the owner | 2026-12-22 |
-| Breaker | Finished, its steel looks like primer and gets one more pass | 2026-12-22 |
-| Old Hunger | Finished, still needs to run at the game's speed | 2026-12-22 |
-| Bulwark | Goes back: gold like wood, body not close enough to what it winks at | 2026-12-22 |
-| Medlift, Skimmer, Kite | Begun | 2026-12-22 |
+| Breaker, Old Hunger, Bulwark, Skimmer | Finished, wait for the owner | 2026-12-22 |
+| Medlift | Finished, gets glass and calmer, lighter paint | 2026-12-22 |
+| Kite | Finished, gets light and colour from below | 2026-12-22 |
+| Muster Hall, Nest, Threshold | Begun | 2026-12-22 |
 
 No line means not begun. *Accepted* is a word only the owner writes.
 
@@ -65,9 +65,12 @@ At the finest level, before anything is made lighter. No battle has been measure
 | Roughneck | 784,000, and 149,000 for the rifle | 24 and 9 | 39 MB | A stiff face, boot scratches too straight, primer takes a little of the side's colour |
 | Nipper | 474,000 | 45 | 80 MB | Shoulder round and glossy, both hooks lie over each other from the side |
 | Duelist | 515,000 | 22 | 30 MB | Fingers a little round |
-| Anvil | 976,000 in each form | 29, shared by both | 82 MB for both | Steel flat and grey, mud stiff, tracks do not run and springs do not work yet |
+| Anvil | 976,000 in each form | 29, shared by both | 87 MB for both | Mud stiff, tracks do not run and springs do not work yet |
 | Needler | 554,000 | 44 | 81 MB | Scales on the ground soft, hood cloudy, quill tips in bunches |
 | Strider | 653,000 | 13 | 20 MB | Plume too regular, its largest fields softer than the others |
-| Breaker | 982,000 | 40 | 36 MB | Steel flat and grey, the shoulder hides the helmet from the side, vents at the back shallow |
-| Old Hunger | 994,000 | 156 | 244 MB | Belly and upper legs soft up close, some ivory like wood, shell a bit varnished |
-| Bulwark | 935,000 | 14 | 23 MB | Gold like wood, guns melt into the body from some sides, plinth too clean |
+| Breaker | 982,000 | 40 | 42 MB | The shoulder hides the helmet from the side, vents at the back shallow |
+| Old Hunger | 994,000 | 156 | 238 MB | Belly and upper legs soft up close. With shared skins it needs 37, and hide and ivory look worse |
+| Bulwark | 935,000 | 13 | 14 MB | Grille hidden from the side, stone streaky up close |
+| Medlift | 996,000 | 18 | 22 MB | No glass in the cockpit, blotches on the steel, beam too solid |
+| Skimmer | 643,000 | 32 | 74 MB | Arms softer than the face, no light through the wing |
+| Kite | 940,000 | 15 | 18 MB | Dark from below, the side's colour is lost there |
