@@ -159,3 +159,69 @@ taskset -c 8-15 cargo das import "$T/lighter-anvil.pack" most=1000000 pixels=600
 ```
 
 Reduction takes a target per shape. The third round used this path at 897,000 before the final mechanical changes. The two clips that move the gun are on the driving rig. In Blender unmute recoil and mute deploy to inspect recoil alone. The field script reuses the saved vertex groups. Keep the matching scripts with the master when changing the rig.
+
+## Breaker
+
+The 2.3 m pressure suit uses the warden's 17 joint names with new centres. The chest carries both halves of an old air duct. The outboard impellers are static behind the guards. The elbow drives the rock drill casing, with the hand joint on its sliding bit. The operator is behind sealed smoked glass with external optical pickups. There is no face mesh inside.
+
+### Engine reviews
+
+Each pass used level zero, a floor at zero, a 20 m crop and half-metre close views, against the private pictures. The numbered folders are studies. Only the last pack is for use.
+
+1. In 01 the pack and hanging bores are clear even small. My first pair of sockets looked like blunt bottles, the ankles were light and the power pack disappeared. Cut separate carbide shoes, built knee locks and enlarged the vents and tanks.
+2. Against 02 the bores and deep elbows read. The visor was a dead slot, the duct looked like a smooth toy and the ankle had no working return. Added a camera pair, lift rings and split guards, a heel jack and flexible return lines.
+3. In 03 the mask and the arm machines take the eye. Here the shell stencil was blurred, the shoes looked new and the solid housing obstructed the slide. Split the UVs over the largest pressings, added machined surfaces and bored the receiver through.
+4. Against 01 the stacks finally cleared the drums, but overshot height by 12 cm. The inner rails touched the advancing knee and the front collar met the packing at peak recoil. Lowered the pack, opened the shoulder during the step and relieved the stop.
+5. 01 and 02 both have clear air between the tips and the legs. At 2.30 m the knees cleared but the left return touched the duct, the right tip clipped the oil rod and the bit still needed a dirty edge. Lowered the elbows, shifted the rods under the saddle and gave the tips their own worn metal maps. A follow-up contact test caught the back of the raised saddle against the guard, so I shortened its trailing edge and reduced muzzle rise.
+6. The wide stance and sealed head are close to 01. In the close views a blue strip came through each access lid, the boots were too clean and the bare chest coupling got lost against its plate. Put a gasket bed under the doors, packed clay around the boot edges, added bumper hinges and picked out the air fitting in yellow.
+7. Against 01 at 20 m the two low bores, short visor and wide upper mass read together. At 0.5 m the new hatch beds clear the covers. The rear tank louvers are shallow, the heel return ends abruptly and the sight still reads more as a machine than as a person behind glass.
+
+### Rebuild
+
+From the repository root with the 8-thread Blender wrapper described above, and with DRAFT, MAP_SIZE and TARGET unset for delivery.
+
+```sh
+A=experiments/claimfall-models/outfit
+T=target/outfit
+export DAS_BLENDER="$PWD/$T/blender"
+export OMP_NUM_THREADS=8 OPENBLAS_NUM_THREADS=1 LP_NUM_THREADS=8
+taskset -c 8-15 cargo das art check "$A/breaker.py"
+taskset -c 8-15 cargo das art "$T/breaker.pack" most=1000000 pixels=6000 "$A/breaker.py"
+sg render -c "SIZE=944 taskset -c 8-15 python3 $A/breaker_views.py"
+sg render -c "SIZE=432 taskset -c 8-15 python3 $A/breaker_views.py loop fire"
+export DAS_ART_OUT="$PWD/$T/breaker"
+CONTACT=1 STEP=2 taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 \
+  -P tools/art/blender/run.py -- "$A/breaker_check.py"
+export DAS_ART_OUT="$PWD/$T/reduction"
+taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 \
+  -P tools/art/blender/run.py -- "$A/breaker_reduce.py" 650000
+taskset -c 8-15 python3 "$A/breaker_contact.py" "$DAS_ART_OUT/breaker.glb"
+```
+
+`breaker_reduce.py` takes an approximate triangle target, limited to the control geometry. A separate 650,000 test produced a 649,960-triangle GLB with all 17 joints, three actions and matching foot positions. I checked its data only. All pictures below use the full field pack. The direct Blender invocation with `breaker.py` instead and no count regenerates the master if the art cache already has a GLB. The shot script accepts view names as arguments. The walk contact script reads a GLB, including the forward travel which the importer factors out for the game. In Blender mute stand and unmute walk or shot to view another track.
+
+### Measurements
+
+On the AMD Ryzen AI MAX+ 395 with cores 8–15 and Blender 5.2.6, the final control meshes have 1,043,016 triangles and 16,329,120 evaluated at render settings. The compressed master in `~/.local/share/claimfall-models/breaker/breaker.blend` is 19,004,125 bytes. The surface count includes two live simple subdivisions and fine displacement. The shop file carries the rig, source texts, panel coordinates and base colours. The field model uses the control forms with a separate procedural colour, roughness, metal and normal pass. It does not project the high-frequency master displacement. The controls already hold the louvers, bit inserts, gas filters and hose fittings.
+
+The final Blender pass took 36 s and import took 33.5 s. The 982,000 target keeps the socket radii, rolled lips, fan guards, lamp grille and eight separate shoes on each chuck. The GLB has 981,990 triangles. `target/outfit/breaker.pack` is 36,366,327 bytes with 981,990 / 392,796 / 157,118 triangles over three levels. Rest bounds are 2.09 × 2.30 × 1.34 m. No engine changes. Art check reported zero loose of 2,382 pieces (12 mm tolerance), 32 grouped parts, 0% flat and empty.
+
+The GLB has 40 sets of three 1024-square maps plus two 4 × 4 normals for the lights. Eleven materials make the four side fields including the rolled returns. The other 31 carry `keeps`. The importer reports 1,865–4,050 pixels a metre, 1,968–2,042 on the duct shells and 2,620 on the jaws. These are area averages using the final UVs. Art check runs before that mapping and assumes a single unwrap for all stock in each group.
+
+Stand is 3 s. Walk is 1.60 s over 1.36 m, or 0.85 m/s. The soles use a 28-frame contact phase on a 48-frame loop. In the GLB the heel and toe samples move less than 0.001 mm step to step in stance at 30 Hz. Including interpolated samples at 120 Hz, worst movement or vertical error was 0.322 mm, including 0.321 mm below the floor. This measures source keys and interpolation, without the engine's animation compression. Play the in-place take at the matching forward speed. Shot is 1.50 s with the right slide shortening from 362 mm to 248 mm by frame 20.
+
+The mesh contact check sampled the master at 24 positions through walk and 12 through shot. No hits between the moving drills and the knees, guards or sliding hardware. It skips parts on the same bone and adjoining joint seats except the slide. Overlaps remain inside the helmet collar and at the thigh and waist. This check does not cover every instant or arbitrary blends between actions.
+
+### Seven checks
+
+About 29 minutes for the Breaker including setup, checks and review on this machine. Final pictures in `target/outfit/breaker/`. The sheets collect engine shots. The black silhouettes come from projecting our own meshes. I also opened a copy of the third master in the Blender extension and checked it from four angles and through the walk, then closed it.
+
+1. `outline.png` separates the wide twin drums and hanging tools from the Roughneck's single long gun. At this angle the nearer tool partly merges into the leg. In pure profile one barrel hides the other.
+2. `grey.png` retains the deep elbow and waist gaps. The steel reads even without tint. Broad uninterrupted areas are on the legs, chest and upper covers. The helmet gets crowded where the inboard lip of the drum meets the air line.
+3. `colours.png` shows four unscaled 60 m crops. All four read. Yellow is closest to the fittings. The 32° three-quarter projection of the control surfaces gave 19.89% team area, 1.86% yellow fittings and 0.04% luminous surfaces. That excludes texture-only hazard stripes and chips. On both shades in `field.png` exposed metal and primer stay largely independent of tint. The engine uses the metallic bit to exempt both, so the primer is more reflective than a real undercoat. Faint dirt blended into the paint, the stencil and filtered boundaries still take some tint.
+4. `detail.png` is a crop through the outboard hub. The cut socket, nested rings, yellow flange and clamp identify the Outfit. The casting could carry more grease at the joint.
+5. `inspection.png` covers the optics, bore, bit, shoulder, impeller and heel at half a metre. The heel and hidden side of the pack are weakest. The heel hose sinks into the boot, the rear vanes almost disappear and the controls inside the rim use repeating metal finishes. The optical pickups and lamp are the only light colour. The face stays hidden.
+6. `family.png` uses the same light, with both suits at the same camera distance. The steel is closer to the revised Anvil than to the Roughneck's darker core. Both suits share the shift stencil, cast hubs, air fittings and seams.
+7. The shoulders up by the head, doubled downward launchers and short backpack stacks pick up 01. The actual duct guards, drill shoes, split clamps and oil return come from the quarry. The ventilation drums dominate the side view more than the sloping armour in the pictures.
+
+See `walk.png` for the engine's take sheet, `gait.png` for eight moments from a single camera, `stroke.png` for firing positions, and `loop.gif` and `fire.gif` for playback. The plane is fixed under the in-place walk. These are engine frames, with no effects or weapon projectile.
