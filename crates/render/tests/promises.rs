@@ -1764,3 +1764,69 @@ fn a_giant_of_gas_has_curls_and_no_seam() {
     println!("steps from column to column: {all:?}");
     assert!(all.iter().all(|step| *step < mean * 4 + 80), "there is a seam: {all:?}");
 }
+
+/// Behind a wall stands a bright lamp, and nearer to the eye hang many weak ones. There was once room for the shadows of 40
+/// lamps. The 41st shone through the wall.
+#[test]
+fn a_wall_stops_a_lamp_however_many_there_are() {
+    let white = Vec3::new(1.0, 1.0, 1.0);
+    let floor = |others: u64| {
+        let slab = |at, size| Item { at, size, color: white * 0.6, ..Item::default() };
+        let mut scene = scene(vec![
+            slab(Vec3::new(0.0, -1.5, -5.0), Vec3::new(30.0, 0.2, 30.0)),
+            slab(Vec3::new(4.0, 1.0, -5.0), Vec3::new(0.3, 5.0, 30.0)),
+        ]);
+        (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength) = (0.0, 0.0, 0.0);
+        (scene.look.darkest, scene.look.brightest, scene.look.grain) = (1.0, 1.0, 0.0);
+        let lamp =
+            |id, at, reach, strength| Light { id, at, reach, strength, color: white, ..Light::default() };
+        scene.lights.push(lamp(1, Vec3::new(7.0, 1.5, -6.0), 14.0, 200.0));
+        let near = |i: u64| lamp(10 + i, Vec3::new(-1.0, 0.0, -0.01 * i as f32), 16.0, 1e-4);
+        scene.lights.extend((0..others).map(near));
+        let picture = draw(&[scene]).remove(0);
+        let all = (50..90).flat_map(|y| (20..110).map(move |x| (x, y)));
+        all.map(|(x, y)| picture.pixel(x, y).iter().take(3).map(|part| f32::from(*part)).sum::<f32>())
+            .sum::<f32>()
+            / 10800.0
+    };
+    let lit = [0, 60, 230].map(floor);
+    println!("the floor before the wall, with 0, 60 and 230 other lamps: {lit:.1?} of 255");
+    assert!(lit.iter().all(|light| *light < 1.5), "a lamp shines through a wall: {lit:?}");
+}
+
+/// When the card is too slow, pictures get smaller by themselves, and larger again later. Everything that is smoothed over many
+/// pictures once started anew then, and people saw the light flicker.
+#[test]
+fn light_does_not_flicker_when_the_picture_gets_another_size() {
+    let mut scene = room(0.0);
+    scene.look.grain = 0.0;
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 320, 180);
+    // The size changes at picture 60, from the first scale to the second.
+    let mut film = |scales: [f32; 2], last: u32| {
+        let resize = |i: u32, _: &mut Scene, renderer: &mut Renderer| {
+            renderer.set_scale(scales[usize::from(i >= 60)]);
+        };
+        renderer.draw_changing(&scene, last, resize).unwrap()
+    };
+    // Blocks of 16 by 16, so that only light counts and not how sharp an edge is.
+    let blocks = |picture: &Picture| -> Vec<f32> {
+        let block = |x: u32, y: u32| {
+            let all = (0..256).map(|i| picture.pixel(x * 16 + i % 16, y * 16 + i / 16));
+            all.map(|p| p.iter().take(3).map(|part| f32::from(*part)).sum::<f32>()).sum::<f32>() / 768.0
+        };
+        let (across, down) = (picture.width / 16, picture.height / 16);
+        (0..down).flat_map(|y| (0..across).map(move |x| (x, y))).map(|(x, y)| block(x, y)).collect()
+    };
+    let most = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
+    let mut jumps = Vec::new();
+    for last in [60, 61, 63] {
+        let calm = blocks(&film([0.87, 0.87], last));
+        jumps.push(most(&blocks(&film([0.87, 0.75], last)), &calm));
+    }
+    let settled = most(&blocks(&film([0.75, 0.75], 63)), &blocks(&film([0.87, 0.87], 63)));
+    println!(
+        "the most that any part changes, 1, 2 and 4 pictures after a new size: {jumps:.2?} of 255. Always small: {settled:.2}"
+    );
+    assert!(jumps.iter().all(|jump| *jump < 4.0), "light flickers: {jumps:?}");
+}

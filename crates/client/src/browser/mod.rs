@@ -818,10 +818,16 @@ impl<V: View> Player<V> {
         let slowest = PARTS.iter().zip(self.slowest.1);
         let slowest: Vec<_> = slowest.map(|(name, took)| format!("{name} {:.1}", took * 1000.0)).collect();
         let slowest = slowest.join(", ");
+        let lamps = self.screen.as_mut().map(|screen| screen.renderer.count_lamps()).unwrap_or_default();
+        let [asked, places, lost] = lamps;
         let skins = self.screen.as_ref().map(|screen| screen.renderer.count_skins()).unwrap_or_default();
         let skins = format!(
-            "{} skins, {} of {} pictures in full, {} softer than they should be",
-            skins.worn, skins.full, skins.room, skins.soft
+            "{asked} lamps ask for shadows, {} of them stay dark because they are too many, {lost} lost their place\n{} skins, {} of {} pictures in full, {} softer than they should be",
+            asked.saturating_sub(places),
+            skins.worn,
+            skins.full,
+            skins.room,
+            skins.soft
         );
         self.slowest = Default::default();
         let words = format!(

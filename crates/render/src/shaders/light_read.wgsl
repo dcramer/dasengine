@@ -2,6 +2,7 @@
 
 const TILE = 256.0;
 const TILES = 16.0;
+const FINE_LAMPS = 40.0;
 const LAMP_NEAR = 0.05;
 
 // Which of the six maps of a lamp a direction falls in, and where.
@@ -17,15 +18,19 @@ fn cube_face(d: vec3f) -> vec4f {
 
 fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 {
     if (lamp.color.w < 0.0) { return 1.0; }
-    let d = at + n * 0.035 - lamp.at.xyz;
     // See `Aim` and `Lamps::plan` in lamps.rs.
     let narrow = lamp.aim.w > 0.0;
     var face = vec4f(0.0);
-    var side = TILE;
+    // The first ones have large maps, and all others small ones beside those. See `corner_of` in lamps.rs.
+    let small = lamp.color.w - FINE_LAMPS;
+    let tile = select(TILE, TILE * 0.5, small >= 0.0);
+    var side = tile;
+    // Off the surface by about a pixel of the map.
+    let d = at + n * select(0.035, 0.06, small >= 0.0) - lamp.at.xyz;
     if (narrow) {
         let right = normalize(cross(lamp.aim.xyz, select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), abs(lamp.aim.y) > 0.9)));
         face = vec4f(0.0, vec2f(dot(d, right), dot(d, cross(right, lamp.aim.xyz))) / lamp.aim.w, dot(d, lamp.aim.xyz));
-        side = TILE * 2.0;
+        side = tile * 2.0;
     } else {
         face = cube_face(d);
     }
@@ -33,8 +38,10 @@ fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 
     if (depth < LAMP_NEAR * 2.0) { return 1.0; }
     let far = lamp.at.w;
     let z = (far - far * LAMP_NEAR / depth) / (far - LAMP_NEAR) - 0.0006 / depth;
-    let slot = vec2f(lamp.color.w % 5.0, floor(lamp.color.w / 5.0)) * vec2f(3.0, 2.0);
-    let corner = (slot + vec2f(face.x % 3.0, floor(face.x / 3.0))) * TILE;
+    let number = select(lamp.color.w, small, small >= 0.0);
+    let across = select(5.0, 10.0, small >= 0.0);
+    let slot = vec2f(number % across, floor(number / across)) * vec2f(3.0, 2.0);
+    let corner = (slot + vec2f(face.x % 3.0, floor(face.x / 3.0))) * tile + vec2f(select(0.0, TILE * TILES, small >= 0.0), 0.0);
     let middle = (vec2f(face.y, -face.z) / depth * 0.5 + 0.5) * side;
     // Lamps are not points, so shadows are softer further away from what casts them. A fixed softness is close.
     var lit = 0.0;
@@ -42,7 +49,7 @@ fn lamp_reaching(lamp: Lamp, at: vec3f, n: vec3f, noise: f32, taps: i32) -> f32 
         let around = (f32(i) + noise) * 2.39996323;
         let out = sqrt((f32(i) + 0.5) / f32(taps)) * 2.2;
         let p = clamp(middle + vec2f(cos(around), sin(around)) * out, vec2f(0.75), vec2f(side - 0.75));
-        lit += textureSampleCompareLevel(lamp_maps, compare, (corner + p) / (TILE * TILES), z);
+        lit += textureSampleCompareLevel(lamp_maps, compare, (corner + p) / (TILE * TILES * vec2f(2.0, 1.0)), z);
     }
     return lit / f32(taps);
 }

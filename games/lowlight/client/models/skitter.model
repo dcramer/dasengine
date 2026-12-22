@@ -23,8 +23,8 @@ both bone back3 in back2 at 0.50 0.28 0.60
 
 # Trunk under the plates.
 limb body skin from 0 0.42 -0.20 to 0 0.42 0.14 thick 0.115 0.13
-limb rear skin from 0 0.43 0.16 to 0 0.50 0.50 thick 0.125 0.06 blend 0.10
-limb rear skin from 0 0.50 0.50 to 0 0.62 0.68 thick 0.055 0.012 blend 0.05
+limb rear skin from 0 0.43 0.16 to 0 0.515 0.47 thick 0.125 0.045 blend 0.10
+limb rear skin from 0 0.52 0.48 to 0 0.645 0.645 thick 0.036 0.012 blend 0.05
 
 # Plates, one behind the other.
 ball body back at 0 0.50 -0.10 size 0.27 0.16 0.27 blend 0.012

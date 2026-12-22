@@ -62,6 +62,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | How to build a game, step by step | `docs/guides/README.md` |
 | Goals, layers, order of work | `docs/plan.md` |
 | What exists and what is missing | `docs/status.md` |
+| What to close before a real game | `docs/gaps.md` |
 | How the first milestone went | `docs/milestone-0.md` |
 | What each system must be like | `docs/components.md` |
 | What games must follow after a change | `docs/changes.md` |

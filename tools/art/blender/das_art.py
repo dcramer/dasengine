@@ -677,6 +677,13 @@ def rough_up(thing, high, size, seed=0, levels=0, detail=6, kind="noise"):
     return thing
 
 
+def matters(thing, times=6):
+    """Keeps more triangles for this part than for the others: a face, or what stands before the player's eyes. Without it, all
+    parts get as coarse as each other, and a face shows that first."""
+    thing["matters"] = float(times)
+    return thing
+
+
 def join(things):
     """Several parts as one, each with its own material."""
     for thing in things:
@@ -1393,7 +1400,7 @@ def _spend(low, triangles):
         for i, steps in enumerate(ladders):
             if now[i] + 1 < len(steps):
                 before, after = steps[now[i]], steps[now[i] + 1]
-                cost = (after[1] ** 2 - before[1] ** 2) * max(low[i].dimensions) / (before[0] - after[0]) + after[1] * 1e-9
+                cost = (after[1] ** 2 - before[1] ** 2) * max(low[i].dimensions) * low[i].get("matters", 1.0) / (before[0] - after[0]) + after[1] * 1e-9
                 if best is None or cost < best:
                     best, which = cost, i
         if which is None:

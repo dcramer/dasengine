@@ -7,6 +7,7 @@
 //! surfaces, mirrors, glass, smoke and sparks, steady edges, glow, brightness and colour. Each step is timed. See
 //! [`Renderer::times`].
 
+mod carry;
 mod copies;
 mod gas;
 mod gpu;

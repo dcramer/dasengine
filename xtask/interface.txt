@@ -1583,8 +1583,10 @@ das_render::Renderer::add_packed | fn add_packed(&mut self, mesh: &Packed) -> Me
 das_render::Renderer::add_skin | fn add_skin(&mut self, holes: bool) -> Result<SkinNumber, String>
 das_render::Renderer::ask_for_pipelines | fn ask_for_pipelines(gpu: &Gpu, format: wgpu::TextureFormat, detail: Detail)
 das_render::Renderer::count_hidden | fn count_hidden(&self) -> [[u32; 2]; 2]
+das_render::Renderer::count_lamps | fn count_lamps(&mut self) -> [usize; 3]
 das_render::Renderer::count_skins | fn count_skins(&self) -> crate::SkinCount
 das_render::Renderer::draw | fn draw(&mut self, scene: &Scene, target: &TextureView)
+das_render::Renderer::draw_changing | fn draw_changing(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene, &mut Self)) -> Result<Picture, String>
 das_render::Renderer::draw_film | fn draw_film(&mut self, scene: &Scene, settle: u32, mut change: impl FnMut(u32, &mut Scene)) -> Result<Picture, String>
 das_render::Renderer::draw_picture | fn draw_picture(&mut self, scene: &Scene, settle: u32) -> Result<Picture, String>
 das_render::Renderer::fill_skin | fn fill_skin(&mut self, material: (SkinNumber, bool), number: usize, size: &das_asset::Size)

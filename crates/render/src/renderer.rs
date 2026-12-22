@@ -378,6 +378,7 @@ pub struct Renderer {
     scene_group: BindGroup,
     /// The clouds of a giant of gas in the sky, once there has been one.
     gas: Option<crate::gas::Gas>,
+    carry: Option<crate::carry::Carry>,
     /// Its map takes the place of the one for the shadows of clouds, because a shader may only read 16.
     shows_gas: bool,
     puff_group: BindGroup,
@@ -1342,7 +1343,7 @@ impl Fixed {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
-        let lamp_maps = Shape::flat(wide, wide, DEPTH).view(device, "lamp maps");
+        let lamp_maps = Shape::flat(wide * 2, wide, DEPTH).view(device, "lamp maps");
         let cells_view = cells.create_view(&Default::default());
         let (compare_slot, smooth_slot) =
             (wgpu::BindingResource::Sampler(&compare), wgpu::BindingResource::Sampler(&smooth));
@@ -1806,6 +1807,7 @@ impl Renderer {
             targets,
             scene_group: scene_group(device, &layouts, &fixed, None, [&items, &bones, &maps, &lights]),
             gas: None,
+            carry: None,
             shows_gas: false,
             marks_group: group(device, &layouts.puffs, &[(0, marks.buffer.as_entire_binding())]),
             specks: Specks::default(),
@@ -1975,6 +1977,12 @@ impl Renderer {
         self.fixed.skins.keep_at_most(pictures);
     }
 
+    /// How many lamps ask for shadows, for how many there is room, and how often one has lost its place since the last call.
+    /// Those without a place are dark, and the last ones before them are dim.
+    pub fn count_lamps(&mut self) -> [usize; 3] {
+        [self.lamps.asked, crate::lamps::MOST, std::mem::take(&mut self.lamps.lost) as usize]
+    }
+
     pub fn count_skins(&self) -> crate::SkinCount {
         self.fixed.skins.how_many()
     }
@@ -2031,7 +2039,9 @@ impl Renderer {
         let size = (width.max(1), height.max(1));
         if size != self.size {
             self.size = size;
-            self.new_targets();
+            self.new_targets(self.has());
+            // It shows more at its sides, or less.
+            self.since_cut = 0;
         }
     }
 
@@ -2047,7 +2057,7 @@ impl Renderer {
         let scale = scale.clamp(0.4, 1.0);
         if inner(self.size, scale) != inner(self.size, self.scale) {
             self.scale = scale;
-            self.new_targets();
+            self.new_targets(self.has());
         }
     }
 
@@ -2146,12 +2156,33 @@ impl Renderer {
         self.scale
     }
 
-    fn new_targets(&mut self) {
+    /// Whether there is room for a sea and for clouds.
+    fn has(&self) -> (bool, bool) {
+        (self.targets.behind.is_some(), self.targets.clouds.is_some())
+    }
+
+    /// The same view goes on, in another size or with room for a sea or clouds.
+    fn new_targets(&mut self, with: (bool, bool)) {
         let size = inner(self.size, self.scale);
-        let with = (self.targets.behind.is_some(), self.targets.clouds.is_some());
-        self.targets = Targets::new(&self.gpu.device, &self.layouts, &self.fixed, size, with);
+        let new = Targets::new(&self.gpu.device, &self.layouts, &self.fixed, size, with);
+        let old = std::mem::replace(&mut self.targets, new);
         self.hidden.fit(&self.gpu.device, &self.targets.depth, size);
-        self.since_cut = 0;
+        if cfg!(fault = "a_new_size_is_a_cut") {
+            self.since_cut = 0;
+            return;
+        }
+        let new = &self.targets;
+        let mut all = Vec::new();
+        for i in 0..2 {
+            all.push((LIGHT, &old.steady[i], &new.steady[i]));
+            all.push((LIGHT, &old.smooth_mirrors[i], &new.smooth_mirrors[i]));
+            if let (Some(old), Some(new)) = (&old.clouds, &new.clouds) {
+                all.extend([(LIGHT, &old.light[i], &new.light[i]), (PAIR, &old.far[i], &new.far[i])]);
+            }
+        }
+        let carry =
+            self.carry.get_or_insert_with(|| crate::carry::Carry::new(&self.gpu.device, &[LIGHT, PAIR]));
+        carry.take(&self.gpu, &self.fixed.smooth, &all);
     }
 
     /// How many milliseconds the graphics card needed for each step of recent pictures. "everything" is all of
@@ -2189,13 +2220,14 @@ impl Renderer {
             self.since_cut = 1;
         }
         let clouds = scene.atmosphere.is_some_and(|air| air.clouds.is_some());
-        let has = (self.targets.behind.is_some(), self.targets.clouds.is_some());
+        let has = self.has();
         let with = (has.0 || scene.sea.is_some(), has.1 || clouds);
         if has != with {
-            let size = inner(self.size, self.scale);
-            self.targets = Targets::new(&self.gpu.device, &self.layouts, &self.fixed, size, with);
-            self.hidden.fit(&self.gpu.device, &self.targets.depth, size);
-            self.since_cut = 1;
+            self.new_targets(with);
+            // Clouds have nothing from before yet.
+            if has.1 != with.1 {
+                self.since_cut = 1;
+            }
         }
         self.take_meshes(scene);
         let plan = self.prepare(scene);
@@ -2383,8 +2415,9 @@ impl Renderer {
         }
 
         let mut packed = Vec::with_capacity(lights.len() * 20);
-        for (light, place) in lights.iter().zip(&places) {
-            let (at, color, way) = (light.at, light.color * light.strength, light.way.direction_or(-Vec3::Y));
+        for ((light, place), shows) in lights.iter().zip(&places).zip(&self.lamps.shows) {
+            let (at, color, way) =
+                (light.at, light.color * (light.strength * shows), light.way.direction_or(-Vec3::Y));
             let edge = if light.cone > std::f32::consts::PI { -2.0 } else { cos(light.cone) };
             packed.extend([at.x, at.y, at.z, light.reach]);
             packed.extend([color.x, color.y, color.z, place.map_or(-1.0, |held| held.slot as f32)]);
@@ -3236,6 +3269,17 @@ impl Renderer {
         settle: u32,
         mut change: impl FnMut(u32, &mut Scene),
     ) -> Result<Picture, String> {
+        self.draw_changing(scene, settle, |i, scene, _| change(i, scene))
+    }
+
+    /// As [`Self::draw_film`], and the renderer itself can change too, such as the size of its pictures.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn draw_changing(
+        &mut self,
+        scene: &Scene,
+        settle: u32,
+        mut change: impl FnMut(u32, &mut Scene, &mut Self),
+    ) -> Result<Picture, String> {
         let (width, height) = self.size;
         let target = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
             label: Some("picture"),
@@ -3254,7 +3298,7 @@ impl Renderer {
         scene.seconds = 0.0;
         for i in 0..=settle {
             scene.seconds += 0.25;
-            change(i, &mut scene);
+            change(i, &mut scene, self);
             self.draw(&scene, &view);
             self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
         }
@@ -3334,7 +3378,13 @@ fn important(lights: &[Light]) -> Vec<Light> {
     if lights.len() > MOST_LIGHTS {
         let far = |light: &Light| light.at.length() - light.reach;
         lights.sort_by(|a, b| far(a).total_cmp(&far(b)));
+        // The last ones are nearly out, so that nobody sees one come or go.
+        let edge = far(&lights[MOST_LIGHTS]);
         lights.truncate(MOST_LIGHTS);
+        lights.iter_mut().for_each(|light| {
+            let far = light.at.length() - light.reach;
+            light.strength *= ((edge - far) / 6.0).clamp(0.0, 1.0);
+        });
     }
     lights
 }
