@@ -51,7 +51,7 @@ def mask():
         p[...,2]+=1.9*sin(21*a+13*t)*sin(37*t-4*a)
     sweep("mask",H,"paper",[(0,1627,-74,34,51),(0,1653,-66,79,89),(0,1700,-45,99,99),(0,1758,-28,126,119),(0,1850,-21,125,110),(0,1921,9,88,92)],F,detail=detail,res=(76,49))
     sweep("nose",H,"paper",[(0,1718,-147,21,10),(0,1727,-161,26,36),(0,1742,-174,19,37),(0,1794,-136,12,15)],res=(28,18))
-    wire(H,"ink",[(-32,1687,-145),(-9,1682,-155),(0,1685,-157),(11,1682,-155),(32,1687,-145)],3)
+    wire(H,"ink",[(-32,1687,-154),(-9,1682,-165),(0,1685,-166),(11,1682,-165),(32,1687,-154)],3)
     wire(H,"petrol",[(-38,1801,-158),(0,1809,-156),(38,1801,-158)],9)
     for s,tag in pairs:
         c=V([s*62,1792,-142])
@@ -75,13 +75,13 @@ def cloth():
         wire(B,"cord",[V(p[:3])+F*(p[3]-2) for p in path],5,m=31,front=X)
     # A squared off cardboard vest, cut under the arms.
     def blank(t,u,back=False):
-        w=171+59*sin(t*pi*.87)+12*sin(t*5*pi)-50*t**9
-        return flat(w*u,1216+355*t+u**2*(36*(1-t)-57*t), (1 if back else -1)*(172+46*sin(t*pi)-60*u*u)+(-28 if not back else -52))
+        w=182+44*sin(t*pi*.87)-18*t**9+1.5*sin(t*86)
+        return flat(w*u,1216+336*t+u**2*(23*(1-t)-26*t), (1 if back else -1)*(172+46*sin(t*pi)-60*u*u)+(-28 if not back else -52))
     for rear,k in [(False,"spray"),(True,"kraft")]:
         cut(B,k,lambda t,u:blank(t,u,rear),12,84,42)
         for u in (-1,1):
             wire(B,"kraft",[blank(t,u,rear) for t in np.linspace(0,1,25)],5,m=38)
-        for t in [0,1]:
+        for t in ([0,1] if rear else [0]):
             wire(B,"kraft",[blank(t,u,rear) for u in np.linspace(-1,1,21)],5,m=46)
     from wardrobe import dress
     dress(blank)
@@ -121,7 +121,7 @@ def legs(s,tag):
     a=bone("leg"+tag,A,h)
     b=bone("shin"+tag,a,knee)
     c=bone("tin"+tag,"root",f)
-    for joint,p,q,r in [(a,h,knee,103),(b,knee,f,74)]:
+    for joint,p,q,r in [(a,h,knee,87),(b,knee,f,74)]:
         pts=[(*(p+(q-p)*t),r*w,r*w*.92) for t,w in [(-.08,.77),(.09,1),(.36,.96),(.58,1.04),(.83,.81),(.92,.86),(1.09,.66)]]
         sweep("underwear",joint,"longjohn",pts,lip=7,res=(36,24))
     lens("patella",b,"longjohn",knee,(81,88,86))
@@ -138,22 +138,14 @@ def legs(s,tag):
     for y,r in [(7,103),(17,103),(142,106),(158,110),(170,107)]:
         hoop(c,"zinc",p+Y*y,r,4)
     wire(c,"zinc",[p+V([106*cos(t),122-97*sin(t),-76*sin(t)]) for t in np.linspace(0,pi,27)],3.6,m=49,front=F)
+    from wardrobe import can
+    can(c,p,s)
     for dx in [-1,1]:stud(c,"ink",p+V([dx*105,123,0]),7,14,14)
     path=[(0,-148,23,14),(0,-132,61,26),(0,-69,73,32),(0,38,68,37),(0,111,54,30),(0,122,41,22)]
     for k,y,scl in [("rubber",199,.78),("gown",233,1.15)]:
         sweep("shoe",c,k,[(*(p+V([0,y,z])),w,d*scl) for x,z,w,d in path],Y,-F,res=(36,28))
     for j in range(3):
         wire(c,"cord",[p+V([x,256+13*cos(x/35),-64+j*25+x*.17]) for x in np.linspace(-55,55,7)],4)
-    if s>0:
-        hoop(c,"paint",p+Y*156,111,4)
-        for j in range(8):
-            a=-.82+.198*j
-            d=F*cos(a)+X*sin(a)
-            h=36+89*(.5+.5*cos(17*j))
-            q=p+Y*(156-h)+d*106
-            wire(c,"paint",[p+Y*156+d*111,p+Y*141+d*109,q],5,n=12)
-            stud(c,"paint",q,7,10,6)
-
 def arm(s,tag):
     a=bone("arm"+tag,B,(s*232,1519,-16))
     e=V([s*351,1244,43])
@@ -193,7 +185,7 @@ def arm(s,tag):
             angle=np.linspace(-pi,pi,40*k,endpoint=False)[None,:]
             u=j*pi/2+sin(angle)*.804
             out=cos(u)[...,None]*across+sin(u)[...,None]*side
-            grid("phosphor",name,"live",p+(148+894*t)[...,None]*d+(28+1.1*cos(angle))[...,None]*out,40,23)
+            grid("phosphor",name,"live",p+(148+894*t)[...,None]*d+(28-1.1*cos(angle))[...,None]*out,40,23)
 
     # Moulded fibre egg flats worn as epaulettes.
     for j in range(3):
@@ -205,7 +197,7 @@ def arm(s,tag):
     return p-d*185
 
 def battery():
-    p=V([237,1117,31])
+    p=V([246,1117,-54])
     block(A,"rubber",p,(79,96,112))
     block(A,"ink",p+Y*86,(85,21,117))
     for s,tag in pairs:
@@ -223,6 +215,8 @@ def make(edition):
     cloth()
     curtain()
     battery()
+    from wardrobe import extras
+    extras()
     for s,tag in pairs:
         legs(s,tag)
         end=arm(s,tag)

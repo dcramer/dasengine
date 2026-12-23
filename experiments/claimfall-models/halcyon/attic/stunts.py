@@ -21,7 +21,7 @@ def cable(p,q,s):
     v=V([.58*s,-1,.115])
     v=unit(v-d*np.dot(v,d))
     length=np.linalg.norm(q-p)
-    slack=.411 if s>0 else .776
+    slack=.3335 if s>0 else .776
     lo,hi=.001,3.12
     for _ in range(17):
         t=(lo+hi)*.5
@@ -32,12 +32,12 @@ def cable(p,q,s):
     return (p+q)*.5+span*(d*sin(a[:,None])+v*(cos(a[:,None])-cos(t)))
 
 def flex(s,tag,end):
-    p=([258,1251,-50] if s>0 else [-167,1180,25])
+    p=([267,1251,-135] if s>0 else [-167,1180,25])
     line=cable(V(p)*.001,end*.001,s)*1000
     for key,pt in zip(names(tag),line):bone(key,"hips",pt)
     wire(names(tag)[0],"scarlet" if s>0 else "rubber",line,5.7,n=16,m=84,front=F)
     if s<0:
-        wire("hips","rubber",[(258,1251,112),(174,1216,148),(15,1194,178),(-115,1186,118),p],6,m=31,front=Y)
+        wire("hips","rubber",[(267,1251,27),(174,1216,148),(15,1194,178),(-115,1186,118),p],6,m=31,front=Y)
 
 def hang(obj,src,n,m):
     b=src["bone"]
@@ -101,6 +101,7 @@ def act(clip,i,n,p):
         dest=axis.lerp(Vector((.16,.033,-1) if not j else (-.86,.14,-.19)),thrust).lerp(Vector((.59,.84,-.54)),catch)
         dest=dest.lerp(Vector((s*.83,.019,-.73)),bow)
         dest=dest.lerp(Vector((.18,-.591,-.87) if not j else (-.14,.726,-.61)),faint)
+        if j:dest=dest.lerp(Vector((.53,.06,-.93)),smooth(drop*2))
         dest=dest+Vector((0,.068*sin(a+j),reach*.6))
         hand=aim(Matrix.Translation(target-w),target,axis,dest.normalized())
         r["fist"+tag]=hand
@@ -136,10 +137,10 @@ def act(clip,i,n,p):
         spin=smooth((t-.595)/.405)
         c=p["shade"]
         centre=r["head"]@c
-        centre.x-=.32*q
-        centre.z-=.418*spin
+        centre.x-=.521*q
+        centre.z+=.43*spin
         orient=r["head"].to_quaternion().slerp(Matrix.Rotation(1.19,4,"Z").to_quaternion(),q)
-        hat=Matrix.Translation(centre)@orient.to_matrix().to_4x4()@pivot(Vector((0,0,0)),-104*spin,"Y")@Matrix.Translation(-c)
+        hat=Matrix.Translation(centre)@orient.to_matrix().to_4x4()@pivot(Vector((0,0,0)),108*spin,"Y")@Matrix.Translation(-c)
         floor=(support["shade"]@np.array(hat[1])[:3]).min()+hat[1][3]
         r["shade"]=translated(y=max(-floor,-q*floor)+.062*sin(2*pi*spin)**2)@hat
     return r
