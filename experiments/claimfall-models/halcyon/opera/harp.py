@@ -139,13 +139,17 @@ def instrument():
     ]
     post2 = sweep("resonator", H, "satin", path, F, lip=84, res=(54, 71))
     for a in (0, pi):
-        chase(
-            post2,
-            "inlay",
-            [(t, a, 222 * (1 - 0.48 * t)) for t in np.linspace(0.077, 0.957, 21)],
-            offset=-18,
-            res=(39, 79),
-        )
+        # Pair the timbers across a narrow strip of porcelain under the studs.
+        for sign in [-1, 1]:
+            centre = lambda t: a + sign * (0.301 + 0.047 * sin(t * 11))
+            half = lambda t: 0.126 * sin(pi * t) ** 0.41
+            panel(post2, centre, half, 0.062, 0.938)
+            for bank in [-1, 1]:
+                row = [
+                    (*trace(post2, t, centre(t) + bank * half(t), 18), 10, 10)
+                    for t in np.linspace(0.062, 0.938, 62)
+                ]
+                rod(H, "wire" if bank < 0 else "cast", row, n=10, m=84, front=F)
         for s in [-1, 1]:
             chase(
                 post2,
@@ -154,18 +158,14 @@ def instrument():
                 offset=21,
                 res=(18, 84),
             )
-            chase(
-                post2,
-                "wire",
-                [(t, a + 0.466 * s, 17) for t in np.linspace(0.05, 0.982, 17)],
-                offset=17,
-                res=(12, 84),
-            )
-    for i in range(3):
-        rim(post2, "cast", 0.116 + i * 0.03, 31)
+    for t in [0.113, 0.163]:
+        path = [trace(post2, t, a, 36) for a in np.linspace(0, 2 * pi, 59)]
+        rod(H, "cast", path, w=36, n=16, m=72, front=Y)
+        rod(H, "reed", [p + Y * 25 for p in path], w=16, n=12, m=72, front=Y)
     for i in range(8):
         t = 0.24 + i * 0.071
-        p = trace(post2, t, 0, 189 * (1 - 0.46 * t))
+        p = trace(post2, t, 0, 61)
+        stud(H, "cast", p - F * 38, 59, 109, 72)
         lens("rose", H, "cast", p, (89, 157, 63))
         stud(H, "bisque", p + F * 48, 42, 86, 39)
     # The post and the soundboard meet in a deep brass shoe on the turntable.
@@ -420,16 +420,20 @@ def gallery(post, box):
             stud(H, "wire", p + X * side * 69, 11, 38, 14)
     for a in [0, pi]:
         for s in [-1, 1]:
-            chase(
-                post,
-                "inlay",
-                [
-                    (t, a + s * 0.69, w)
-                    for t, w in [(0.295, 13), (0.353, 119), (0.431, 167), (0.519, 154), (0.602, 96), (0.761, 9)]
-                ],
-                offset=37,
-                res=(25, 78),
-            )
+
+            def centre(t):
+                return a + s * (0.91 + 0.18 * sin(6 * pi * t))
+
+            def half(t):
+                return 0.491 * sin(pi * (t - 0.279) / 0.50) ** 0.54 + 0.048
+
+            panel(post, centre, half, 0.282, 0.777)
+            for bank in [-1, 1]:
+                path = [
+                    (*trace(post, t, centre(t) + bank * half(t), 16), 12, 12)
+                    for t in np.linspace(0.282, 0.777, 93)
+                ]
+                rod(H, "reed", path, n=12, m=107, front=F)
     # Open lattice over the bearing race instead of a solid skirt.
     for j in range(15):
         a = j * 2 * pi / 15
@@ -522,10 +526,10 @@ def orchestra(post, box):
             t = 0.316 + 0.021 * j
             a = 0.883 * d
             start = trace(post, t, a)
-            p = trace(post, t, a, 114)
+            p = trace(post, t, a, 49)
             rod(H, "cast", [start, p, p + F * 93], 38, m=12, front=Y)
             leaf(H, "cast", p - Y * 193, p + Y * 210, X, 61, 44)
-            stud(H, "bisque", p + F * 104, 38, 63, 41)
+            stud(H, "bisque", p + F * 96, 38, 63, 41)
     coil(
         "soul",
         centre - Y * 1132,
@@ -544,14 +548,14 @@ def orchestra(post, box):
         flower(H, p, "oxide", 57 - 16 * j / 10)
 
 
-def panel(body, spine, width):
+def panel(body, spine, width, low=0.05, high=0.964):
     """Lay a closed, thick veneer directly about the outside of the curved belly."""
     rows, cols, *_ = body["grid"]
     coords = np.empty(3 * rows * cols, "f")
     body.data.vertices.foreach_get("co", coords)
     field = coords.reshape(rows, cols, 3) * 1000
-    n, m = 36, 102
-    t = np.linspace(0.05, 0.964, m * form.density + 1)[:, None]
+    n, m = 24, 104
+    t = np.linspace(low, high, m * form.density + 1)[:, None]
     u = np.linspace(-pi, pi, n * form.density, endpoint=False)[None, :]
     theta = spine(t) + width(t) * sin(u)
 

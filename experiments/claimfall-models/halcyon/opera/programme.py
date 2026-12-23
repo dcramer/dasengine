@@ -10,7 +10,7 @@ from reel import encode, out
 dest = out / "opera"
 casts = {
     "duelist-2": ("r5", ["mask", "bridge", "heel"], "idle walk run bow lunge fall"),
-    "spindle-2": ("r4", ["crown", "sound", "under"], "lit dark"),
+    "spindle-2": ("r5", ["crown", "sound", "under"], "lit dark"),
 }
 font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 
