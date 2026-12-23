@@ -284,6 +284,7 @@ def armour(saved):
         )
 
     repair.lower(saved)
+    repair.upholstery(saved)
     for sign, ext in [(1, ""), (-1, ".001")]:
         form.side = sign
         for k in ["greave"]:
@@ -368,14 +369,16 @@ def curtain():
     u = sin(a)
     bottom = ramp(t, 0.86, 1)[:, None]
     wear = 7 * sin(24 * u) + 3 * sin(77 * u) + 29 * bell((u + 0.34) / 0.067) + 14 * bell((u - 0.714) / 0.05)
+    wear+=93*bell((u+.76)/.094)+79*bell((u-.21)/.102)+41*bell((u+.18)/.049)+28*sin(12*u+.6)
     p[..., 1] += bottom * wear
+    p[..., 2]+=ramp(t,.31,.409)[:,None]*bell((t[:,None]-.46)/.133)*32
     p[..., 0] += sin(7 * t[:, None] + 3 * u) * 18 * ramp(t, 0.365, 0.888)[:, None]
     p[..., 2] += sin(3 * u + 11 * t[:, None]) * 44 * ramp(t, 0.456, 0.883)[:, None]
     o = grid("curtain", b, "pile", p, n, m)
     for s in [-1, 1]:
         for a, w in [(1.51, 4), (1.27, 1.8)]:
             hem(o, "reed", s * a, w=w)
-    for t in [0.009, 0.024, 0.968, 0.992]:
+    for t in [0.009,0.024,0.978]:
         rim(o, "reed", t, 2, -1.57, 1.57, 84)
     for a in np.linspace(-1.16, 1.16, 7):
         p = trace(o, 0.24, a, 10)
@@ -385,47 +388,12 @@ def curtain():
         a = -1.25 + i * 0.248
         chase(o, "reed", [(0.944, a - 0.12, 1), (0.925, a, 2.3), (0.944, a + 0.12, 1)], offset=1.2)
         stud(b, "wire", trace(o, 0.938, a, 2), 3)
-    # Loose threads in two small worn areas, with the binding re-sewn.
-    for ai in [-0.35, 0.812]:
-        for j in range(13):
-            a = ai + (j - 6) * 0.016
-            end = trace(o, 1, a)
-            rod(
-                b,
-                "cord" if j % 3 else "pile",
-                [end, end - Y * 5 + X * 2, end - Y * (9 + 6 * cos(17 * j)) + F * (2 + j * 0.4)],
-                1.14,
-                n=8,
-                m=8,
-                front=X,
-            )
-    for t, a in [(0.073, -0.249), (0.68, 0.46), (0.881, -0.655)]:
-        for i in range(13):
-            dt = (i - 6) * 0.0027 + 0.00057 * sin(4 * i)
-            chase(
-                o,
-                "cord" if i % 3 else "wire",
-                [
-                    (t + dt, a - 0.18 - 0.026 * cos(4 * i), 1.65),
-                    (t + dt + 0.002, a, 1.67),
-                    (t + dt, a + 0.14 + 0.021 * sin(7 * i), 1.6),
-                ],
-                offset=1,
-                res=(8, 11),
-            )
-        for i in range(9):
-            da = (i - 4) * 0.035
-            chase(
-                o,
-                "satin",
-                [
-                    (t - 0.021 + 0.003 * sin(3 * i), a + da, 1),
-                    (t, a + da + 0.02, 1.1),
-                    (t + 0.018 + 0.0024 * cos(2 * i), a + da, 1),
-                ],
-                offset=1.65,
-                res=(8, 10),
-            )
+    cloth=repair.Drapery(o,[-1,-.617,-.175,.368,.718,1],[
+        (.087,-.175,.017,.139,True),(.579,.718,.019,.072,False),
+        (.683,.368,.019,.122,True),(.837,-.175,.033,.147,False),
+        (.883,-.617,.023,.096,True),(.766,-.617,.014,.051,False),
+        (.902,.368,.018,.116,False),(.705,.718,.011,.05,False)])
+    cloth.mend()
 
 
 def make(edition):

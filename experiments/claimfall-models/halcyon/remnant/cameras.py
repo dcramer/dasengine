@@ -46,6 +46,10 @@ def fitting():
         add("far" + name, a, e, 40, 38.64)
         add("ten" + name, a, e, 10, 6.4)
     for name, a, e, p in [
+        ("grasp",48,4,(.645,1.051,-.297)),
+        ("darn",161,9,(-.284,1.248,.314)),
+        ("border",170,9,(-.433,.628,.448)),
+        ("belt",180,5,(.025,1.105,.167)),
         ("lattice",15,6,(.185,1.626,-.187)),
         ("chair",-20,15,(-.228,1.137,-.201)),
         ("shards",38,12,(.254,1.043,-.222)),
@@ -87,6 +91,7 @@ def fitting():
     run([pack], sets, (720, 720))
     board("fitting", ["front", "side", "back", "above", "attack", "run", "bow", "fall"], 4, 440)
     board("hands", "axle face gold cut straps seam rings yoke".split(), 4, 418)
+    board("finish","grasp darn border belt".split(),4,420)
     board("wear","lattice chair shards rivet sole moths quilt torn".split(),4,420)
     board("ten",["ten"+name for name,*_ in sides],4,462)
     board("distance", ["far" + name for name, *_ in sides], 4, 380)

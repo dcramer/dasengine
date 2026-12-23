@@ -70,6 +70,24 @@ def paint(key):
         mix(.19*rings+.16*haze,[.94,.603,.287])
         mix(.37*bell((rings+.914)/.087)+.089*grain,[.12,.073,.056])
         h+=.141*rings+.061*pit
+    if key in ("faded","quilting"):
+        twill=sin(tau*(u*165-v*27))*cos(tau*(147*v+u*17))
+        if key=="quilting":
+            x=u*4+v*3
+            y=u*4-v*3
+            welt=np.minimum(abs(sin(pi*x)),abs(sin(pi*y)))
+            groove=bell(welt/.179)
+            stitch=groove*ramp(cos(tau*24*u),.11,.63)
+            mix(.65*groove+.161*pit,[.093,.044,.057])
+            mix(.58*stitch+.14*haze,[.81,.543,.35])
+            h+=.123*twill-1.37*groove+.81*stitch
+            r+=.089*haze
+        else:
+            sun=sin(tau*(2*u+.048*haze+.01*pit))
+            shade=.795+.117*sun+.106*twill+.047*grain+.068*haze
+            color*=shade[...,None]
+            h+=.19*twill+.078*pit+.094*grain
+            r+=.096*haze-.163*sun
     maps={}
     dy,dx=np.gradient(h)
     for name,data in [("color",color),("stuff",np.stack(np.broadcast_arrays(ao,r,m,u)[:3],-1)),

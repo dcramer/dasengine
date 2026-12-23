@@ -108,3 +108,26 @@ def lower(saved):
     skirt()
     cabinet()
     Surface(saved["strider","shield.003"]).plug(.651,.598,.154,.227)
+
+def upholstery(saved):
+    for side,name in [(1,"haunch"),(-1,"haunch.001")]:
+        form.side=side
+        padded(Surface(saved["duelist",name]))
+    form.side=1
+    # The back of the waistband rises over the hip straps.
+    b="hips"
+    o=sweep("seat",b,"quilting",[(0,963,82,115,33),(0,1042,111,209,77),(0,1112,93,195,71),(0,1192,74,158,54)],-F,Y,bow=.49,res=(68,32))
+    s=Surface(o)
+    for i in range(2):
+        t=.54+i*.267
+        s.sheet("girdle","cord",lambda v,u:(t+.176*(v-.5),3.44*(u-.5)),10,10,(60,12))
+        for a in [-1,-.62,-.279,.28,.62,1]:s.pin(t,a,11,5)
+        for j in [-1,1]:
+            q=np.linspace(t-.084,t+.084,11)
+            s.path("rubbed",q,j*.167,14,5)
+            s.path("rubbed",q[0 if j<0 else -1],np.linspace(-.174,.174,10),14,5)
+    for j in range(9):
+        u=-1.28+j*.321
+        s.path("rubbed",np.linspace(.08,.439,16),u,3,2.34)
+    s=Surface(saved["duelist","train"])
+    for a in np.linspace(-1.45,1.45,15):tuft("sash2",s.at(0,a),-Y,"cord",3,1.53)

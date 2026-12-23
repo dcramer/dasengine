@@ -52,3 +52,7 @@ nice -n 10 taskset -c 24-29 python3 -B $h/show.py 6
 ```
 
 The film uses four views at 30 Hz. The pack carries ground speed separately so the tracking views keep the root in frame. The contacts test adds that travel back to the toe positions before measuring drift. The pack edge test covers all detail levels at 60 Hz. The ground test checks level zero with the quantised weights at the same rate.
+
+## Wear pass 1, fitting 7
+
+The accepted pack was copied intact to `target/halcyon/duelist-3-clean.pack` and checked against fitting 6. At 10 m the open breast and unmatched knees read, and in black the right toe is visibly smaller. The four tints cover 20.9% in the overhead proof. The upper thigh is still too clean, the three sewn patches look laid on top, and the back of the trousers ends in a bare joint. The original rear shoulder trim has been removed. The gilded shatter is clearer on the knee than on the enamel. All seven levels passed with a peak of 1.404.
