@@ -22,13 +22,13 @@ def fitting():
         add(name,a,e,5,2.98)
         add("far"+name,a,e,40,38.64)
     for name,a,e,p in [
-        ("axle",42,17,(.445,1.845,-.074)),("face",13,4,(0,2.045,-.202)),
-        ("gold",16,12,(.151,1.601,-.215)),("cut",-45,13,(-.302,.39,.152)),
-        ("straps",-56,18,(-.714,1.312,-.129)),("seam",164,9,(-.443,1.068,.394)),
+        ("axle",42,17,(.326,1.809,-.186)),("face",13,4,(0,2.045,-.202)),
+        ("gold",16,12,(.151,1.601,-.215)),("cut",-45,13,(-.298,.35,.227)),
+        ("straps",-56,18,(-.714,1.312,-.129)),("seam",164,9,(-.58,.829,.431)),
         ("rings",-21,18,(-.337,1.847,-.114)),("yoke",153,7,(.276,1.756,.164))]:
-        add(name,a,e,.5,.368,p)
-    for clip,sec in [("attack",.18),("run",.23),("bow",1.01),("fall",1.28),("idle",.96)]:
-        add(clip,47,12,5,3.41,(0,.715,-.276) if clip=="fall" else (0,1.12,-.294),clip,sec)
+        add(name,a,e,.5,.368,p,take="rest@0")
+    for clip,sec in [("attack",.18),("run",.23),("bow",1.01),("fall",1.28),("idle",1.14)]:
+        add(clip,-29 if clip=="idle" else 47,12,5,3.41,(0,.715,-.276) if clip=="fall" else (0,1.12,-.294),clip,sec)
     for tag,tint in [("blue",blue),("red",(.94,.083,.12)),("teal",(.08,.79,.66)),("yellow",(1,.85,.018))]:
         add(tag,21,48,60,2.87,tint=tint)
     run([pack],sets,(720,720))
@@ -36,4 +36,14 @@ def fitting():
     board("hands","axle face gold cut straps seam rings yoke".split(),4,418)
     board("distance",["far"+name for name,*_ in sides],4,380)
     board("teams","blue red teal yellow".split(),4,556)
-if __name__=="__main__":fitting()
+
+
+
+def lineage():
+    to=(0,1.112,-.19)
+    run([out/(k+".pack") for k in ("duelist","duelist-3","duelist-2")],
+        [still(folder/"lineage.png","rest",orbit(2,9,8.87,to),to,fov=.347,
+            sun=(.38,.73,-.76),bodies=((2.93,0,0,0,1),origin,(-2.93,0,0,0,1)))],(2760,964))
+if __name__=="__main__":
+    if "lineage" in sys.argv:lineage()
+    else:fitting()

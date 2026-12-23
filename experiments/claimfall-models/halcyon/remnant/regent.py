@@ -28,10 +28,10 @@ def move(clip,i,n,p):
     else:
         stab=hit+parry
         root=translated()
-        hip=translated(.075*(hit-parry),-.158*stab-.043*bow-.55*fall,-.221*stab+.066*bow-.132*fall)
-        lean=-17*stab-42*bow-47*tuck+6*sin(fall*pi)+1.4*sin(a)
+        hip=translated(.075*(hit-parry),-.158*stab-.043*bow-.626*fall,-.221*stab+.066*bow-.132*fall)
+        lean=-17*stab-42*bow-29*tuck+6*sin(fall*pi)+1.4*sin(a)
         spine=hip@pivot(p["spine"],lean,"X")
-        chest=spine@pivot(p["chest"],25*(hit-parry)+9*tidy+5*tuck,"Y")
+        chest=spine@pivot(p["chest"],-17*tuck,"X")@pivot(p["chest"],25*(hit-parry)+9*tidy+5*tuck,"Y")
         r=dict(stage=root,base=root,hips=hip,spine=spine,chest=chest,neck=chest@pivot(p["neck"],10*stab-13*bow-20*tuck-8*tidy,"X")@pivot(p["neck"],-20*(hit-parry)+14*tidy,"Y"))
         for j,s in enumerate([".r",".l"]):
             sign=1-2*j
@@ -40,26 +40,36 @@ def move(clip,i,n,p):
             r["thigh"+s],r["shin"+s]=solve(h,k,heel,leg,heel)
             r["heel"+s]=r["foot"+s]=root
             strike,guard=(hit,parry) if not j else (parry,hit)
-            arm=chest@pivot(p["arm"+s],73*strike-8*guard-4*bow+25*tuck,"X")@pivot(p["arm"+s],sign*(17*bow+22*tuck+7*guard),"Z")
-            fore=arm@pivot(p["fore"+s],-33*strike+36*guard+44*tuck+7*bow,"X")@pivot(p["fore"+s],sign*15*strike,"Y")
+            arm=chest@pivot(p["arm"+s],73*strike-8*guard-4*bow+13*tuck,"X")@pivot(p["arm"+s],sign*(17*bow+7*tuck+7*guard),"Z")
+            fore=arm@pivot(p["fore"+s],-33*strike+36*guard+29*tuck+7*bow,"X")@pivot(p["fore"+s],sign*15*strike,"Y")
             if j and tidy>0:
                 hand=p["hand.l"]
-                target=hand.lerp(Vector((-.488-.059*pull,1.454-.119*pull,-.327)),tidy)
-                arm,fore=solve(p["arm.l"],p["fore.l"],hand,p["arm.l"],target,Vector((-.4,-1,.7)))
+                target=hand.lerp(Vector((-.432-.096*pull,1.454-.073*pull,-.385)),tidy)
+                arm,fore=solve(p["arm.l"],p["fore.l"],hand,p["arm.l"],target,Vector((-.4,-1,.7)).lerp(Vector((-.68,-1,.11)),tidy))
                 arm,fore=chest@arm,chest@fore
-                r["hand.l"]=fore@pivot(hand,tidy*38,"Y")
-                for finger in range(3):
-                    key="curl"+str(finger)+s
-                    r[key]=r["hand.l"]@pivot(p[key],-29*pull,"Z")
+                # Take hold of the velvet from the outside. Keep the closed
+                # finger joints together and rotate the wrist around its grip.
+                r["hand.l"]=translated(*(fore@hand-hand))@pivot(hand,tidy*184,"X")@pivot(hand,-tidy*16,"Y")
             r["arm"+s]=arm
             r["fore"+s]=fore
         r["sash0"]=hip@pivot(p["sash0"],-63*fall+9*stab,"X")
-    tail=r["chest"]@pivot(p["cape"],-11*pull+6*tidy,"Z")
+    tail=r["chest"]@pivot(p["cape"],-9*pull+7*tidy,"Z")
     r["cape"]=tail
     for j in range(1,4):
         key="train"+str(j)
-        tail=tail@pivot(p[key],(9 if run else 3)*sin(a-.71*j)-8*run+10*bow-15*tuck,"X")
+        tail=tail@pivot(p[key],(3 if run else 2)*sin(a-.71*j)-3*run+4*bow-3*tuck,"X")
         r[key]=tail
     return r
 
 score={"duelist-3":(move,[("idle",72),("walk",30),("run",14),("attack",27),("bow",60),("fall",42)])}
+
+def hang(obj,o):
+    # The front tab cannot follow the long train through the arm.
+    from form import art, np
+    if o["bone"]!="cape":return
+    def weights(x,y,z):
+        a=np.clip((1.79-y)*2.5,0,3)
+        a=np.where(z<.025,0,a)
+        return {b:np.maximum(0,1-abs(a-j)) for j,b in enumerate(("cape","train1","train2","train3"))}
+    obj.vertex_groups.clear()
+    art.hang(obj,weights)

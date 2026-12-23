@@ -121,6 +121,8 @@ def ship_trial(budget):
     assert name in models
     workshop = name == "tubes"
     kit = importlib.import_module("stock") if workshop else kiln
+    if name == "duelist-3":
+        import defence as kit
     (out / ("tubes" if workshop else "opera")).mkdir(parents=True, exist_ok=True)
     src = [o for o in scene.objects if o.type == "MESH"]
     art.BONES[:] = [(b, p, tuple(V(v) * 0.001)) for b, p, v in json.loads(scene["skeleton"])]
@@ -155,6 +157,8 @@ def ship_trial(budget):
             n, m = min(cols, n), min(rows - 1 + loop, m)
         obj = ship.sample(o, n, m)
         lay(obj, o, n, m, kit)
+        if name == "duelist-3":
+            program.hang(obj, o)
         if workshop:
             program.hang(obj, o, n, m)
         if name in ("duelist-2", "duelist-3") or workshop:

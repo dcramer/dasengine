@@ -28,7 +28,10 @@ if portion:
     model = sys.argv[-2]
     if theatre:
         sys.path.insert(0, str(Path(__file__).parent / "opera"))
-        if model == "tubes":
+        if model == "duelist-3":
+            sys.path.insert(0, str(Path(__file__).parent / "remnant"))
+            import defence as kiln
+        elif model == "tubes":
             sys.path.insert(0, str(Path(__file__).parent / "attic"))
             import stock as kiln
         else:

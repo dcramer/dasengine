@@ -225,7 +225,7 @@ def main():
     if model == "strider":
         assert "straighten" in takes
     for name, take in takes.items():
-        if name not in ("step", "lunge") and (model not in ("duelist-2", "tubes", "duelist-3") or name in ("walk", "run")):
+        if name not in ("step", "lunge") and (model not in ("duelist-2", "tubes") or name in ("walk", "run")):
             evaluate(name, take, bones, points, owner)
 
 

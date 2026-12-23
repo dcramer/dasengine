@@ -1,10 +1,11 @@
 """The last regiment. Dimensions of additions are in millimetres."""
+import defence
 from heir import *
 
 finishes=dict(brass="cast",frame="reed",flute="oxide",stone="satin",mirror="bisque",
     scar="wire",suit="stocking",seal="cord",cloth="pile",onyx="stocking",pearl="nacre",
     crystal="shell",blade="flame",rim="ember",eye="flame",skin="cord",nail="reed",
-    side="inlay",steel="oxide",opal="nacre",pewter="cast",silver="reed")
+    side="side",steel="oxide",opal="nacre",pewter="cast",silver="reed")
 
 def collect():
     saved={}
@@ -28,6 +29,8 @@ def collect():
                 if model=="duelist":
                     if shape in ("greave","poleyn","toe","talon"):key="bisque"
                     if shape=="mantle":key="satin"
+                    if f=="cloth":key="cord"
+                    if b=="fore.l" and shape=="pommel":continue
                     if b=="blade.l":
                         c=V([-773,1172,-252])
                         p=c+.626*(p-c)
@@ -57,7 +60,7 @@ def coronet(saved):
     mask=saved["duelist-2","mask"]
     # Close the two older seams on the cheek with an odd piece of glaze.
     bounds=[(.256,-.222,.51),(.323,.147,.563),(.387,.212,.535),(.421,.441,.441)]
-    inset(mask,bounds,"shell",1.62,1.45)
+    inset(mask,bounds,"celadon",1.62,1.45)
     chase(mask,"wire",[(.256,-.222,1.6),(.238,.18,1.65),(.256,.53,1.8)],offset=1.42)
 
 def inset(o,bounds,mat,h,w):
@@ -134,11 +137,30 @@ def armour(saved):
             for a in np.arange(-1.6,1.65,.31):
                 stud(o["bone"],"cast",trace(o,.918,a,1),6)
             o=get("cannon.001")
-            for t in [.342,.574]:
-                for dt in np.linspace(-.039,.039,5):rim(o,"cord",t+dt,7)
-                for dt in [-.041,.041]:rim(o,"reed",t+dt,3)
-                for a in np.linspace(-1.1,.85,7):
-                    stud("fore.l","reed",trace(o,t,a,8),4)
+            for t in [.31,.535]:
+                # Double-thickness leather, turned edge and tongue buckle.
+                angles=np.linspace(-pi,pi,81)
+                rows=[]
+                for a in angles[:-1]:
+                    face=lambda q: trace(o,q,a,10+22*bell(a/.52)*ramp(t,.28,.5))
+                    pos=face(t)
+                    w=unit(face(t+.012)-face(t-.012))
+                    normal=unit(trace(o,t,a,5)-trace(o,t,a))
+                    u=np.linspace(-pi,pi,20*form.density,endpoint=False)
+                    r=(abs(sin(u))**5+abs(cos(u))**5)**(-.2)
+                    rows.append(pos+r[:,None]*(-w*22*sin(u[:,None])+normal*9*cos(u[:,None])))
+                grid("belt","fore.l","cord",V(rows),20,80,True)
+                for j in [-1,1]:
+                    path=[row[int(len(row)*(.25 if j>0 else .75))] for row in rows]
+                    rod("fore.l","reed",path+[path[0]],2.7,m=84,front=Y)
+                corner=lambda v,a:trace(o,t+v,a,23+22*bell(a/.52)*ramp(t,.28,.5))
+                for j in [-1,1]:
+                    rod("fore.l","reed",[corner(v,.785+j*.203) for v in [-.073,0,.073]],6)
+                    rod("fore.l","reed",[corner(j*.064,a) for a in [.58,.784,.989]],5)
+                    stud("fore.l","wire",corner(j*.062,.58),7)
+                rod("fore.l","wire",[corner(0,a) for a in [.545,.77,1.013]],4)
+                for a in np.arange(-1.26,.39,.185):
+                    stud("fore.l","reed",corner(0,a),5)
     form.side=1
 
 def curtain():
@@ -153,7 +175,7 @@ def curtain():
         p[...,1]+=ripple*14*bell((t-.30)/.098)
     control=[
       (-423,1429,-139,136,6),(-377,1624,-195,171,8),(-322,1808,-165,173,8),
-      (-317,1870,-7,155,8),(-316,1810,157,181,8),(-336,1613,237,220,8),
+      (-317,1870,-7,155,8),(-316,1810,184,181,8),(-336,1613,286,220,8),
       (-341,1417,291,235,8),(-339,1228,349,251,8),(-401,1006,372,253,8),
       (-430,797,418,253,7),(-448,594,469,276,6)]
     n,m=128,104
@@ -172,7 +194,11 @@ def curtain():
         p=trace(o,.24,a,10)
         circlet("ring",b,"reed",p,Y,33,5)
         stud(b,"cast",p+F*30,9,13,7)
-    for t,a in [(.104,-.249),(.68,.46),(.881,-.655)]:
+    for i in range(11):
+        a=-1.25+i*.248
+        chase(o,"reed",[(.944,a-.12,1),(.925,a,2.3),(.944,a+.12,1)],offset=1.2)
+        stud(b,"wire",trace(o,.938,a,2),3)
+    for t,a in [(.073,-.249),(.68,.46),(.881,-.655)]:
         for i in range(13):
             dt=(i-6)*.0027
             chase(o,"cord" if i%3 else "wire",[(t+dt,a-.18,1.65),(t+dt+.002,a,1.67),(t+dt,a+.14,1.6)],offset=1,res=(8,11))

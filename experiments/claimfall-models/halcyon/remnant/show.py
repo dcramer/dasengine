@@ -9,13 +9,13 @@ def films(draft):
     for key,n in takes.items():
         for suffix,a,e in views:
             for i in (range(0,n,max(n//4,1)) if draft else range(n)):
-                d=3.38 if suffix!="-above" else 4.11
+                d=2.94 if suffix!="-above" else 4.11
                 to=(0,1.14,-.19)
                 if key=="attack":to=(0,1.18,-.68)
                 if key=="fall":
-                    k=min(1,max(0,(i-21)/27))
-                    to=(-.41*k,1.13-.33*k,-.276)
-                    d+=k*.72
+                    k=min(1,max(0,(i-5)/24))
+                    to=(0,1.13-.36*k,-.31)
+                    d-=k*.24
                 frames.append(still(base/(key+suffix)/f"{i:03}.png",key,orbit(a,e,d,to),to,i/30,sun=orbit(a-31,37,1,(0,0,0))))
     run([pack],frames)
     for key,n in takes.items():
