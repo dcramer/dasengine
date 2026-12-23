@@ -4,7 +4,7 @@ from _shaft_tool import drill_detail,grip
 from _shaft_rescue import *
 from _shaft_finish import furnace
 
-ROUND=int(os.getenv("ROUND","4"))
+ROUND=int(os.getenv("ROUND","5"))
 
 
 def bell_hat():
@@ -33,7 +33,7 @@ def bell_hat():
 def jacket():
     with part("chest","towers"):
         loft([(1.006,.238,.183,.044),(1.191,.252,.213,.034),(1.39,.35,.258,-.033),
-              (1.527,.323,.25,-.061),(1.604,.249,.194,-.081)],canvas,2.45,64,.035)
+              (1.527,.323,.25,-.061),(1.604,.249,.194,-.081)],cushion,2.45,64,.035)
         crown((0,1.364,-.247),[(-.132,.312,.219,.059),(-.052,.573,.338,.079),
               (.098,.594,.42,.087)],team,r=.031)
         low(0,1.454,.307,.621,.756,.309,graph,.078,.038)
@@ -53,7 +53,7 @@ def jacket():
         if ROUND<3:
             slab(0,1.466,.538,.305,.392,.189,vent)
     with part("hips","gear"):
-        ball((.55,.377,.414),(0,1.005,.047),sides=64,stuff=canvas)
+        ball((.55,.377,.414),(0,1.005,.047),sides=64,stuff=cushion)
         low(0,1.075,.038,.601,.12,.454,joint,.121,.027)
         if ROUND<3:
             slab(.322,.972,.107,.21,.194,.292,ochre,.041,.021)
@@ -65,8 +65,8 @@ def limbs(s,k):
             if b in ("arm","leg") and ROUND>=2:
                 padded(length,r,b)
             else:
-                tube(r,length,(0,-length/2,0),sides=56,round=.054,steps=5,stuff=canvas)
-            ball((2*r,2.07*r,2*r),sides=48,stuff=canvas if b in ("leg","arm") else joint)
+                tube(r,length,(0,-length/2,0),sides=56,round=.054,steps=5,stuff=cushion)
+            ball((2*r,2.07*r,2*r),sides=48,stuff=cushion if b in ("leg","arm") else joint)
             if b in ("fore","shin"):
                 lathe([(r*.67,-length+.01),(r*1.07,-length+.027),(r*1.14,-length+.098),
                        (r*1.24,-.16),(r*1.119,-.114),(r*.73,-.105)],

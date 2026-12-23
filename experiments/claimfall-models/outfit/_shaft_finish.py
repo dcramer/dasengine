@@ -27,11 +27,11 @@ def porthole(face):
             light-=.074*np.exp(-((x-a)/.168)**2-((y-brow)/.033)**2)
             light+=.064*spot(a,-.089,.143,.101)
             lid=y-.083+s*.016+1.32*(x-a)**2
-            light+= .068*np.exp(-((x-a)/.113)**4-(lid/.018)**2)
+            light+=.068*np.exp(-((x-a)/.113)**4-(lid/.018)**2)
             light-=.098*spot(a+.019,.076-s*.016,.044,.038)
-            light+=.163*spot(a+.04,.084-s*.016,.008,.009)
+            light+=.108*spot(a+.04,.084-s*.016,.008,.009)
             light-=.026*np.exp(-((x-a)/.131)**4-((y+.014+s*.014-1.24*(x-a)**2)/.021)**2)
-            light-=.047*spot( .068*s-.034,-.16,.041,.026)
+            light-=.047*spot(.068*s-.034,-.16,.041,.026)
         light+=.099*spot(.003,-.084,.068,.151)
         light-=.056*spot(-.115,-.052,.064,.144)
         light+=.033*spot(-.03,-.367,.161,.039)-.057*spot(-.03,-.32,.193,.021)
@@ -45,7 +45,7 @@ def porthole(face):
     val=.075*pane+.021*soft(v*4)+.144*spot(-.542,.312,.075,.089)
     val+=.026*np.exp(-((v+.348)/.027)**2)*soft((x-.32)*6)
     rng=np.random.default_rng(82)
-    rough=.205+.011*rng.random(radius.shape)
+    rough=.249+.011*rng.random(radius.shape)
     for _ in range(54):
         a,b=rng.uniform(-1,1,2)
         u=x-a
@@ -76,10 +76,22 @@ def sheet(mat):
                 (table[(j+1)%n,i]*(1-f)+table[(j+1)%n,(i+1)%n]*f)*g)
     a,b=cloud(13),cloud(89)
     if name=="duck":
-        weave=np.sin((u*156+v*8)*np.pi)**4*np.sin((v*153+u*7)*np.pi)**4
-        tone=.767+.121*a+.079*b+.121*grit+.219*weave
-        h=.19*weave+.063*b+.049*grit
-        return finish(name,tone[:,:,None]*mat["tint"],.762+.126*grit,0,h)
+        # Unrolled cloth. Match both bias seams to the sculpt, then pull
+        # the thread taut across the troughs at about 5 mm per stitch.
+        bias=v*3.94+.039*np.sin(10*np.pi*u+v*7)
+        seam=np.zeros_like(grit)
+        thread=np.zeros_like(grit)
+        for s in (-1,1):
+            x=(bias+s*7*u+.5)%1-.5
+            holes=np.clip(1-abs(x)*21,0,1)
+            spaced=(.5+.5*np.sin(2*np.pi*(26*bias-42*s*u)))**.4
+            thread+=np.clip(1-abs(x)*89,0,1)*spaced
+            seam+=holes
+        weave=np.sin((u*219+v*24)*np.pi)**4*np.sin((v*117+u*31)*np.pi)**4
+        wear=np.clip((v-.72)*2.2+.14*(b-.5),0,1)
+        tone=.71+.136*a+.128*b+.18*grit+.391*weave-.41*seam+.79*thread-.53*wear
+        h=.32*weave+.101*b+.052*grit-.41*seam+.69*thread
+        return finish(name,tone.clip(.16,1.72)[:,:,None]*mat["tint"],.797+.123*grit,0,h)
     # Small overlapping hammer marks, vert-de-gris, narrow drawn scratches.
     h=.025*grit+.154*cloud(36)+.057*b
     rough=.325+.091*a+.035*grit
@@ -108,6 +120,25 @@ def furnace(head):
         return original(mat)
     def unwrap(obj,scale):
         mapping(obj,scale)
+        if obj["skin"]=="sleeves" and obj["bone"][:-1] in ("arm","leg"):
+            from _shaft_motion import BIND
+            m=obj.data
+            layer=m.uv_layers.active.data
+            uv=read(layer,"uv",2)
+            ids=read(m.loops,"vertex_index",1,np.int32).ravel()
+            p=read(m.vertices,"co",3)[ids]
+            q=np.asarray(BIND[obj["bone"]].inverted())
+            x,y,z=(p@q[:3,:3].T+q[:3,3]).T
+            ix=np.array([mat.name.split(".")[0]=="duck" for mat in m.materials])
+            count=read(m.polygons,"loop_total",1,np.int32).ravel()
+            mask=np.repeat(ix[read(m.polygons,"material_index",1,np.int32).ravel()],count)
+            u=np.arctan2(z,x)/(2*np.pi)
+            starts=read(m.polygons,"loop_start",1,np.int32).ravel()
+            across=np.repeat(np.maximum.reduceat(u,starts)-np.minimum.reduceat(u,starts)>.5,count)
+            u[across&(u<0)]+=1
+            length=.487 if obj["bone"].startswith("leg") else .392
+            uv[mask]=np.column_stack((u[mask],(.029-y[mask])/(length+.036)))
+            layer.foreach_set("uv",uv.ravel())
         if obj["skin"]=="tread":
             m=obj.data
             layer=m.uv_layers.active.data

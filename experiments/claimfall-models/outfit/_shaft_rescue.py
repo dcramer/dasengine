@@ -10,7 +10,7 @@ def canary():
         for r,h in ((.143,.022),(.135,.067),(.135,.276),(.072,.328)):
             tube(r,.011,(0,h,0),hole=r-.009,sides=80,round=.003,stuff=trimring)
         for j in range(14):
-            with face(0,0,0,(j+.5)*360/14):
+            with face(0,0,0,(j+.27)*360/14):
                 hose([(0,.018,-.128),(0,.212,-.128),(0,.263,-.123),
                       (0,.311,-.089),(0,.341,-.021)],.0044,16,stuff=trimring,smooth=6)
         tube(.046,.029,(0,.339,0),sides=36,round=.006,stuff=mid)
@@ -22,12 +22,12 @@ def canary():
         ball((.131,.102,.087),(0,.164,0),turn=(0,0,21),sides=40,stuff=feather)
         ball(.084,(.039,.21,-.002),sides=40,stuff=feather)
         for s in SIDES:
-            ball(.012,(.059,.221,.032*s),sides=20,stuff=joint)
+            ball(.012,(.059,.221,.034*s),sides=20,stuff=joint)
             ball((.098,.058,.023),(-.015,.16,s*.036),turn=(0,0,24),sides=36,stuff=feather)
             for j in range(3):
                 pin((-.061,.131+.009*j,.034*s),(-.013,.166+.005*j,.045*s),
                     .0031,trimring,12)
-        crown((.065,.211,0),[(0,.033,.023,.006),(.036,.006,.005,.002)],trimring,"X",.001)
+        crown((.065,.211,-.007),[(0,.033,.023,.006),(.044,.006,.005,.002)],ochre,"X",.001)
         crown((-.044,.147,0),[(-.065,.042,.014,.005,0,-.031),(0,.028,.021,.005)],feather,"X",.002)
 
 
@@ -237,7 +237,7 @@ def service_kit():
                 pin((s*.114,-.051+.029*i,.034),(s*.124,-.051+.029*i,.106),.011,vent,20)
         with part("leg"+k,"sleeves"):
             for j in range(3):
-                tube(.139-.006*j,.023,(0,-.405-.028*j,0),sides=64,
+                tube(.144-.003*j,.023,(0,-.405-.028*j,0),sides=64,
                      hole=.091,round=.006,stuff=joint if j!=1 else vent)
             for i in range(5):
                 with face(0,-.295,0,24*i-48):
@@ -258,8 +258,8 @@ def service_kit():
                 for a in SIDES:
                     pin((a*.051,.053,0),(a*.051,-.053,0),.008,steel,20)
         with part("arm"+k,"sleeves"):
-            tube(.141,.023,(0,-.308,0),sides=64,hole=.12,round=.006,stuff=cushion)
-            tube(.15,.017,(0,-.276,0),sides=64,hole=.118,round=.005,stuff=mid)
+            tube(.14,.023,(0,-.308,0),sides=64,hole=.12,round=.006,stuff=cushion)
+            tube(.147,.017,(0,-.276,0),sides=64,hole=.118,round=.005,stuff=mid)
             with face(.145*s,-.181,0,-90*s):
                 slab(0,0,0,.129,.127,.031,vent,.039,.008)
                 slab(0,0,-.019,.103,.101,.017,team,.027,.004)

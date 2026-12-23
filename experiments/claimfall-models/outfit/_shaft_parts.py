@@ -14,12 +14,12 @@ def padded(length,r,b):
     # fabric toward the cuffs. Mesh ridges and puckers survive at grazing angles.
     def sew(mesh):
         rows=[]
-        for j in range(81):
-            t=j/80
+        for j in range(101):
+            t=j/100
             y=.029-t*(length+.036)
             row=[]
-            for i in range(128):
-                u=i/128
+            for i in range(168):
+                u=i/168
                 a=u*tau
                 bias=t*3.94+.039*sin(5*a+t*7)
                 p=sin(pi*(bias+u*7))**2
@@ -29,6 +29,13 @@ def padded(length,r,b):
                 width=1+.131*sin(1.25*pi*t)-.134*t
                 rad=r*width+.0127*pocket-.0042*(1-p*q)**8+crease
                 rad*=1-.106*ramp(t,.85,1)
+                # The binding compresses the loft, so the hard rings never
+                # disappear behind rising diamonds at a bent knee or elbow.
+                bands=((.288,.033,.155),(.432,.046,.116)) if b=="leg" else (
+                       (.276,.014,.137),(.308,.018,.128))
+                for height,half,inner in bands:
+                    influence=1-ramp(abs(y+height),half,half+.021)
+                    rad-=max(0,rad-inner)*influence
                 row.append(mesh.verts.new((rad*cos(a),y,rad*sin(a))))
             rows.append(row)
         for s,m in ((0,1),(-1,-1)):

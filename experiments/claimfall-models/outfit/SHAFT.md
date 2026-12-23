@@ -17,3 +17,33 @@ A separate trial. No change to the old miner, his rifle or any existing finish. 
 ## Round 4
 
 826,606 control, 12,985,968 evaluated, 815,172 packed. 0 loose of 2,501. The pack skids and drill now settle within 1 mm of ground. I moved the two boards back, reversed the crank, shifted the grips, opened the hands and adjusted the ankle roll. I could see the outline and eye of the bird from the back. The beak is obscured. The working end of the drill and its flutes look good. The close view down the bit caught puffs of cloth emerging through two cuff bands. The textile is too even and the opaque eyes pick up too much light at some angles. One more pass on the material and the seats of the bands.
+
+## Round 5
+
+I compressed the quilt under the bands, aligned stitching with the diamond seams and subdued the face behind the centre port. I checked four detail views at 0.545 m and the grips, knees and cuffs from the working side. I can now follow the cuff edge all the way across the visible sleeve. The transition into hard metal still feels abrupt. The diamonds are regular and the cage can hide the beak of the little bird. Both bird and face are fixed. The windows use a painted reflection on opaque glass.
+
+In the black comparison the lamp and open reel flank a high bell. The flat rack nearly disappears head on. From above I aimed for a fifth of the visible area in side colour, mainly the lid of the pack, reel, arms and chest. At 40 m the pack lid carries the colour best in all four tints. In grey the lamp, copper rim, hose and turned hub separate well. See `r5/compare.jpg` for both suits, new at left, `teams.jpg` for the overhead check and `inspect.jpg` for the extra details and poses.
+
+### Build and movement checks
+
+* 879,406 control triangles, 13,828,208 evaluated on the master, 867,972 in the pack at level zero. Seven levels down to 5,750. 1.60 m wide, 2.26 m high including the mast, 1.83 m deep with the drill. 22 bones. 26,595,880 bytes. Blender took 181 s and import took 51.7 s.
+* 29 skin slots at 1024, 28 distinct by packed mip data. Five new against the other nine Outfit packs, for copper, red brass, front glass, side glass and canvas. The build reports 1,060 pixels/m for copper, 1,352 for canvas, 3,100 and 4,713 for the windows, 2,340–3,453 for the weathered side panels.
+* Art check found zero loose pieces of 2,501 and 0% flat and empty. The packed edge check reports a maximum ratio of 1.000000 over eight takes and seven levels. At 120 Hz the largest sampled drift during a foot plant was 0.00028 mm. These checks do not rule out every possible contact between parts.
+* Four cameras per take in `films/`. I used 1.35 m/s for walk, 6.5 for run and the previous 1.35 multiplier for sprint at 8.775. The sprint tips the body forward and raises the bit. The shoulders stay fairly rigid under the air gear. The captive drum lowers, indexes and reseats. See `mechanism.gif` for three 0.10 s shots and the reload at quarter speed. The hands open in the fall. The drum finishes 0.13 mm above ground, the pack 0.80 mm. The pack props the miner up at the end.
+
+### Rebuild
+
+From the repository root, with the local Blender wrapper that invokes Blender 5.2.6 with `-t 8`, and the original Roughneck pack available for comparison.
+
+```sh
+A=experiments/claimfall-models/outfit
+export PYTHONDONTWRITEBYTECODE=1 ROUND=5 TARGET=932000 MAP_SIZE=1024
+export DAS_BLENDER="$PWD/target/outfit/blender"
+nice -n 10 taskset -c 8-15 cargo das art check "$A/roughneck-2.py"
+nice -n 10 taskset -c 8-15 cargo das art target/outfit/roughneck-2.pack most=1000000 pixels=9000 "$A/roughneck-2.py"
+nice -n 10 taskset -c 8-15 sh "$A/review.sh"
+sg render -c "nice -n 10 taskset -c 8-15 python3 $A/shaft_views.py r5"
+sg render -c "nice -n 10 taskset -c 8-15 python3 $A/shaft_probe.py r5"
+sg render -c "nice -n 10 taskset -c 8-15 python3 $A/shaft_views.py films motion"
+sg render -c "nice -n 10 taskset -c 8-15 python3 $A/shaft_actions.py films"
+```
