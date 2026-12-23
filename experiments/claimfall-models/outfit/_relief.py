@@ -5,6 +5,7 @@ import _drill as gait
 from _shaft_motion import BIND
 from _shaft_parts import bronze,trimring
 from _relief_paint import brush,bark,hide,plant,young,ochresign,coatings
+import _field_repairs as shop
 from math import exp
 import numpy as np
 
@@ -29,6 +30,15 @@ def movement(name,t):
         for b in q:
             if b not in ("root","base","ground","hips") and not b.startswith(("foot","leg","shin")):
                 q[b]=tilt @ q[b]
+        # Let the support hand fall clear of the forward grip before
+        # the forearm swings out. Keep both rigid parts on the same elbow.
+        elbow=q["chest"].inverted() @ q["fore.l"] @ gait.ARMS[".l"][1]
+        open_hand=gait.ease(t,.153,.322)
+        swing=gait.ease(t,.233,.77)-.037*gait.arc(t,.77,.823,.83,.95)
+        move_arm=q["chest"] @ about(elbow,turn(113*swing,"Y") @
+                 turn(-24*open_hand+22*swing,"X")) @ q["chest"].inverted()
+        for key in ("fore.l","hand.l"):
+            q[key]=move_arm @ q[key]
     # Turn on the adapter, with less nod than the smaller helmet permits.
     d=q["chest"].inverted() @ q["head"]
     a=d.to_euler("YXZ")
@@ -48,6 +58,8 @@ def movement(name,t):
 
 def stock():
     # Read the pre-reduction control meshes, retaining their original pivots.
+    oldcoat=enamel("recoat","b4aa9a",.52)
+    oldcoat["side"]=True
     for file in ("roughneck","roughneck-rifle","roughneck-2"):
         name="roughneck" if file.endswith("rifle") else file
         with bpy.data.libraries.load(str(HOME/name/(file+".blend"))) as (src,out):
@@ -82,6 +94,9 @@ def stock():
             obj.matrix_world=frame
             if k.startswith(("press-shoulder","press-bib","press-shin")):
                 obj["skin"]="ram"
+                for i,m in enumerate(obj.data.materials):
+                    if m.name.split(".")[0]=="livery":
+                        obj.data.materials[i]=oldcoat
             bpy.context.scene.collection.objects.link(obj)
     bpy.context.view_layer.update()
 
@@ -184,6 +199,8 @@ def pump():
             t=.9+i*.172
             with axis(point(t),point(t+.036)-point(t-.036)):
                 ring(.034,.0035,sides=36,stuff=vent)
+        from _relief_wear import hose_fix
+        hose_fix(point)
         pin((.181,.205,.322),(.164,.19,.36),.056,trimring)
         for s in SIDES:
             hose([(.121*s,.054,-.153),(.118*s,.108,-.19),
@@ -233,7 +250,16 @@ def spade():
         with face(.139,.134,-.744):
             tube(.044,.212,along="Z",sides=64,stuff=vent)
             lamp(0,0,-.105,.056)
-            for z in (-.049,.064):
+            # The muzzle end lost its webbing. Draw four turns of sash
+            # cord over the lamp and through a D staple on the receiver.
+            for i in range(4):
+                z=-.064+.011*i
+                shop.twist([(-.076,-.033,z),(-.025,-.046,z),(.013,-.046,z),
+                            (.041,-.026,z),(.048,0,z),(.038,.029,z),(.009,.047,z),
+                            (-.035,.044,z),(-.076,.027,z)],.006,.024)
+            shop.twist([(.038,.028,-.072),(.049,.016,-.057),(.042,.026,-.038),
+                        (.029,.041,-.022)],.007,.022)
+            for z in (.064,):
                 tube(.049,.028,(0,0,z),"Z",sides=60,stuff=strap)
                 slab(-.038,0,z,.059,.081,.032,strap,.009,.004)
                 bolt((.049,0,z),(1,0,0),.007)
@@ -262,12 +288,12 @@ def repairs():
                     hose([(x1+.00031,y1,z1-.00165) for x1,y1,z1 in path],.00091,8,stuff=stencil,smooth=3)
     with fitting("shell.r","ram"):
         # The shear cut is closed with a straight welded return.
-        with face(.463,1.474,-.254):
-            slab(0,0,.047,.221,.076,.062,vent,.013,.007)
-            slab(0,0,.006,.244,.043,.025,mid,.004,.004)
-            seam([(-.114,.016,-.007),(.11,.016,-.007)],.004,F)
+        with face(.417,1.474,-.254):
+            slab(0,0,.047,.14,.076,.062,vent,.013,.007)
+            slab(0,0,.006,.144,.043,.025,mid,.004,.004)
+            seam([(-.067,.016,-.007),(.064,.016,-.007)],.004,F)
             for s in SIDES:
-                bolt((s*.089,-.002,-.006),F,.011)
+                bolt((s*.051,-.002,-.006),F,.011)
     _,e,rest,_,_=gait.ARMS[".l"]
     with fitting("fore.l","ram"),move(T(e) @ art._facing(rest)):
         h=rest.length
@@ -298,7 +324,7 @@ def repairs():
                     tube(.0278,.018,hole=.024,sides=36,round=.001,stuff=strap)
             for s in SIDES:
                 pin((-.036,s*.082,-.003),(.036,s*.082,-.003),.009,trimring,16)
-        for z in (-.049,.064):
+        for z in (.064,):
             with face(.139,.134,-.744+z):
                 slab(.044,-.006,0,.021,.052,.045,mid,.005,.003)
                 pin((.057,-.021,0),(.057,.021,0),.008,steel,16)

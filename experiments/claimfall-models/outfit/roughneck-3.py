@@ -1,6 +1,6 @@
 """Relief watch. A colliery turnout marker takes the place of a lost shell."""
 from _relief import *
-from _relief_wear import old_plate,pipe_gouges,scratch
+from _relief_wear import old_plate,pipe_gouges,sleeve
 
 
 def marker(x,v,d=0):
@@ -15,38 +15,54 @@ def marker(x,v,d=0):
         a=pi/2
         y,z=.364,-.185+v-.42108
     fold=max(0,-x-.676)
+    # The outboard corner caught against a door. The broken-down fold
+    # runs through the aluminium, lettering and all coats of overpaint.
+    curl=max(0,(-x-.555)-v*.87)
+    z-=1.7*curl*curl
+    y+=.41*curl*curl
     return (x,1.452+y+d*sin(a)+.116*(x+.54)-1.06*fold,z-d*cos(a)+.39*fold)
 
 
-def abrasions():
-    # Gouging around anchor bolts, then longer gouges where rock struck
-    # the turn of the fold and pulled the old reflective facing off.
-    import random
-    rng=random.Random(275)
+def abrasions(sheets):
     def point(x,y,d):
         return marker(x,y,.02058+d)
-    for j,(x,t,dx,dy,w) in enumerate([(-.689,.328,.064,.055,.005),
-            (-.642,.224,.018,.018,.0018),(-.385,.24,.027,.004,.0021),
-            (-.626,.096,.013,.008,.0034),(-.638,.695,.061,.01,.0026),
-            (-.573,.317,.064,.013,.0021),(-.423,.446,.018,.046,.0015),
-            (-.396,.694,.016,-.013,.0024),(-.721,.183,.046,.011,.0031)]):
-        for i in range(7):
-            span=rng.uniform(.1,1)
-            a=x+rng.uniform(-.007,.012)
-            b=t+rng.uniform(-.011,.012)
-            scratch(point,(a,b),(dx*span,dy*span+rng.uniform(-.004,.004)),
-                    w*rng.uniform(.31,1.05),17*j+i)
+    # Back the two oblique perforations with offcuts on the unpainted side.
+    # The third bore still has the old washer print but no bolt.
+    holes=[(-.593,.262,.021,1.13),(-.483,.223,.015,.8),(-.384,.248,.011,1)]
+    shop.punch(sheets,[(marker(x,t,.008),r,aspect) for x,t,r,aspect in holes])
+    for j,(x,t,r,aspect) in enumerate(holes):
+        with face(*marker(x,t,-.011)),move(turn(6.6,"Z")):
+            if j<2:
+                slab(0,0,.005,r*3.7,r*3.4,.012,mid,.008,.002)
+                for s in SIDES:
+                    seam([(-1.5*r,1.5*r*s,.011),(1.5*r,1.5*r*s,.011)],.0033,B)
+            else:
+                tube(.021,.004,(0,0,-.031),"Z",hole=r,sides=48,stuff=dark)
+        for i,m in enumerate((shop.under,shop.oxide,shop.rubbed)):
+            def rim(u,v):
+                a=tau*u
+                d=r-.0004+v*(.012-.0034*i)*(.94+.13*cos(11*a)+.12*sin(22*a))
+                return point(x+d*cos(a),t+aspect*d*sin(a),.00042+i*.00061)
+            surface("strike",80,2,rim,m,.00068)
+    for i,(x,t,dx,dy,w) in enumerate([(-.694,.323,.109,.057,.021),
+            (-.634,.229,.035,.048,.007),(-.589,.243,.069,-.04,.006),
+            (-.633,.091,.028,.012,.011),(-.638,.695,.073,.019,.014),
+            (-.573,.317,.073,.016,.005),(-.423,.446,.018,.046,.005),
+            (-.396,.694,.026,-.024,.007),(-.732,.176,.051,.03,.013),
+            (-.679,.34,.063,.036,.005),(-.441,.107,.058,-.019,.009)]):
+        shop.rub(point,(x,t),(x+dx,t+dy),w,i)
 
 
 def shield():
     with fitting("shell.l","ram"):
+        sheets=[]
         def panel(border,height,depth,m):
             def point(u,v):
                 t=v*(.779-border*2)+border
                 taper=max(.094-t,0,t-.673)
                 x=-.78+border+taper+u*(.492-2*(border+taper))
                 return marker(x,t,height)
-            surface("turnout",47,76,point,m,depth)
+            sheets.append(surface("turnout",47,76,point,m,depth))
         panel(0,0,.016,mid)
         panel(.007,.009,.006,ochresign)
         panel(.025,.013,.004,dark)
@@ -58,19 +74,21 @@ def shield():
             x=-.658+.295*u+limit(t)+.012*sin(t*8)
             x+=.0007*sin(v*85+u)*abs(2*u-1)**3
             return marker(x,t,.0199)
-        surface("brush",18,164,stripes,brush,.00076)
+        sheets.append(surface("brush",28,164,stripes,brush,.00076))
         for i in range(17):
             def end(u,v):
                 t=.134+.482*v+.032*sin(i*1.74)+.018*cos(i*3.52)*v
                 x=-.673+.012*sin(t*8)+.0012*i+.0012*u+limit(t)+.001*sin(30*t+12*i)
                 return marker(x,t,.02034)
             surface("bristle",1,88,end,brush,.00051)
-        abrasions()
+        abrasions(sheets)
         for x in (-.384,-.642):
             pipe([(x,1.517,-.144),(x,1.567,-.258),(x,1.706,-.258),
                   (x,1.79,-.17),(x,1.79,.133),(x,1.545,.137)],.024,.048,16,vent)
             pin((x,1.559,.135),(x,1.559,-.241),.025,steel)
             for t in (.092,.248,.493,.716):
+                if x==-.384 and t==.248:
+                    continue
                 p=V(marker(x,t,.019))
                 n=V(marker(x,t,.019))-V(marker(x,t,-.03))
                 pin(p,p-n*1.8,.025,vent,24)
@@ -144,6 +162,7 @@ def assemble():
     seedling()
     pipe_arm()
     pipe_gouges()
+    sleeve()
     spade()
     repairs()
 

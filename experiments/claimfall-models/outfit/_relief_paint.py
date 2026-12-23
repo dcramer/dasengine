@@ -60,14 +60,36 @@ def wear(mat):
 
 @contextmanager
 def coatings(frame):
-    original=stock.tile
-    def assign(mat):
-        if mat.name.split(".")[0] in ("brushcoat","reflector","agave","bud","hickory","hideoil"):
-            return wear(mat)
-        return original(mat)
-    try:
-        stock.tile=assign
-        with furnace(frame):
+    from _shaft_finish import porthole
+    from _field_repairs import daylight,weathered
+    from mathutils import Matrix
+    with furnace(frame):
+        original=stock.tile
+        mapping=stock.unwrap_stock
+        def assign(mat):
+            k=mat.name.split(".")[0]
+            if k in ("brushcoat","reflector","agave","bud","hickory","hideoil"):
+                return wear(mat)
+            if k=="pitglass":
+                return porthole(True,anti_glare=True)
+            if k in ("recoat","hammered"):
+                return weathered(mat,k=="hammered")
+            return original(mat)
+        def unwrap(obj,scale):
+            mapping(obj,scale)
+            if obj["bone"]=="head":
+                daylight(obj,frame,-.334,.696,"hammered")
+            elif obj["bone"]=="shell.r":
+                daylight(obj,Matrix.Translation((.439,0,-.043)),1.37,.482,"recoat")
+            elif obj["bone"]=="chest":
+                daylight(obj,Matrix.Identity(4),1.156,.572,"recoat")
+            elif obj["bone"].startswith("shin"):
+                x=.251 if obj["bone"].endswith("r") else -.251
+                daylight(obj,Matrix.Translation((x,0,-.05)),.022,.635,"recoat")
+        try:
+            stock.tile=assign
+            stock.unwrap_stock=unwrap
             yield
-    finally:
-        stock.tile=original
+        finally:
+            stock.tile=original
+            stock.unwrap_stock=mapping

@@ -5,7 +5,7 @@ import numpy as np
 from _paint import finish,read,art
 
 
-def porthole(face):
+def porthole(face,anti_glare=False):
     w=art.SKIN
     y,x=(np.mgrid[:w,:w].astype(np.float32)/w-.5)*2
     radius=x*x+y*y
@@ -36,6 +36,15 @@ def porthole(face):
         light-=.056*spot(-.115,-.052,.064,.144)
         light+=.033*spot(-.03,-.367,.161,.039)-.057*spot(-.03,-.32,.193,.021)
         light-=.024*spot(-.02,-.454,.38,.211)
+        if anti_glare:
+            # Keep the folded lids visible through the shaded window.
+            for s in (-1,1):
+                a=.219*s-.07
+                lid=y-.083+s*.016+1.32*(x-a)**2
+                light+=.116*np.exp(-((x-a)/.118)**4-(lid/.024)**2)
+                light-=.193*spot(a+.019,.076-s*.016,.041,.039)
+                light+=.3*spot(a+.038,.083-s*.016,.009,.011)
+            light*=1.53
         col+=(light*f).clip(0,1)[:,:,None]*[.669,.342,.181]
     # Windows on the opposite winding tower, reflected in convex glass.
     v=y+.169*x-.212*radius
@@ -53,9 +62,13 @@ def porthole(face):
         cut=soft(1-2*(u/l)**2-610*abs(y-b+u*rng.uniform(-2,2)+1.81*u*u))
         rough+=cut*.249
         val+=cut*.158
+    if anti_glare:
+        mask=soft((.62-radius)*5)
+        rough+=.496*mask+.081
+        val*=1-.91*mask
     col+=val[:,:,None]*[.51,.787,.952]
     col*=np.clip((1.093-radius)*2,.31,1)[:,:,None]
-    return finish("deep-glass" if face else "bullseye",col,rough,.24,-8*radius)
+    return finish("deep-glass" if face else "bullseye",col,rough,.04 if anti_glare else .24,-8*radius)
 
 
 def sheet(mat):

@@ -22,7 +22,7 @@ def sheet(files,w,h,n,key):
 def views():
     os.environ["MASKS"]="1"
     lines=[]
-    size=1000 if sys.argv[1] in ("r4","final") else 680
+    size=1000
     near=[(-6,4,(0,1.79,-.448)),(-21,16,(-.565,1.637,-.325)),
           (25,16,(.478,1.216,-.45)),(151,14,(.041,1.612,.354)),
           (-81,1,(-.542,1.082,-.257)),(26,15,(0,1.539,-.399))]
@@ -48,7 +48,32 @@ def views():
                                  (-12,13,(-.562,1.574,-.47)),(151,10,(.146,1.754,.238)),
                                  (5,21,(.09,1.881,-.384)),(103,9,(.369,1.175,-.326))]):
             lines.append(camera(out/f"p{i}.png",name,"idle",0,a,e,.5,at))
+    close=[(15,2,(.258,.463,-.226)),(46,18,(.394,.112,-.096)),
+           (41,3,(.523,1.374,-.157)),(-163,26,(-.189,1.752,.132)),
+           (-38,16,(-.689,1.029,-.612)),(26,11,(.544,1.589,-.229)),
+           (0,-1,(0,1.818,-.462)),(-24,39,(.022,1.958,-.39)),
+           (-8,14,(-.548,1.659,-.31))]
+    for i,(a,e,at) in enumerate(close):
+        lines.append(camera(out/f"repair{i}.png",name,"idle",0,a,e,.502,at))
+    for j,t in enumerate((.22,.33,.43,.56,.78,1)):
+        lines.append(camera(out/f"release{j}.png",name,"fall",1.5*t,5,57,3.1,(0,.81,.356)))
     render(lines,[pack],size,size)
+    sheet([f"repair{i}.png" for i in range(len(close))],414,414,3,"repairs")
+    sheet([f"release{j}.png" for j in range(6)],330,330,3,"release")
+    # Both packs export the same shape name, so draw them in separate runs.
+    for key,source in (("clean",ROOT/(name+"-clean.pack")),("worn",pack)):
+        render([camera(out/f"{key}{i}.png",name,"idle",0,a,el,d,(0,1.014,-.099))
+                for i,(a,el,d) in enumerate(((12,9,2.93),(8,8,10),(27,58,2.97)))],
+               [source],size,size)
+    for i,label in enumerate(("before-after","ten","overhead")):
+        paths=[]
+        for key in ("clean","worn"):
+            file=out/f"{key}{i}.png"
+            if i==1:
+                Image.open(file).crop((361,361,639,639)).save(file)
+            paths.append(file.name)
+        n=278 if i==1 else 860
+        sheet(paths,n,n,2,label)
     if size>=1000:
         sheet([f"p{i}.png" for i in range(6)],361,361,3,"detail")
         for label,s in (("medium",221),("farther",85),("swap",273)):

@@ -77,7 +77,12 @@ for name,series in frames.items():
         contact_time={"walk":84,"run":12,"sprint":8}.get(name,n)
         here=None
         for i,q in series.items():
-            grip=max(grip,np.abs(project(tips,rel(q[hand],q["carrier"]))-local).max())
+            delta=project(tips,rel(q[hand],q["carrier"]))-local
+            if name=="fall" and suffix==".l" and i>26:
+                if i==n:
+                    print("support hand displacement at landing, m",np.linalg.norm(delta.mean(0)))
+            else:
+                grip=max(grip,np.abs(delta).max())
             if (i+(n//2 if suffix==".l" else 0))%n>contact_time:
                 here=None
                 continue
@@ -106,6 +111,10 @@ for name,series in frames.items():
         continue
     pairs=[("carrier","head"),("carrier","chest"),("fore.l","chest"),("fore.l","carrier")]
     pairs.extend(("shell"+k,b) for k in (".r",".l") for b in ("head","fore"+k))
+    if name=="fall":
+        pairs.extend([("hand.l","chest"),("hand.l","shell.l"),("fore.l","leg.l")])
+        print("hand vs rifle during release",[(i,contact("hand.l","carrier",series[i]))
+                                               for i in range(24,90,4)])
     for a,b in pairs:
         worst=max((contact(a,b,q),i) for i,q in series.items() if i%int(os.getenv("STEP","16"))==0 or i==n)
         if worst[0]:
