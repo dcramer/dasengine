@@ -5,3 +5,7 @@ Third Roughneck. Left behind. The files in each rN under `target/outfit/roughnec
 ## Round 1
 
 The stance, squared rifle and bell work together in black. At 40 m the left plate makes a distinct high corner. About 19% of the overhead view takes the tint, including the leg paint. At 5 m the plate looks like an ordinary replacement marked R 17. It needs the face of a road sign and visible welded brackets. At half a metre the wear breaks into square islands, the seal hides under the helmet and too little of the air circuit shows. No tally yet.
+
+## Round 2
+
+The oversize arrow and bright painted elbow separate the left side at 5 m, the black silhouette has a broken shoulder line, and the overhead red to blue difference is 21%. From the rear at 40 m most colour hides. At 0.5 m the brush edge has saw teeth, the tally strokes look inked and the right end crowds its bolt. The pump is 8.9 mm below ground on landing. In the two-camera motion sheet the magazine cycles and the sign trails the arm, but I lost the muzzle in the aiming view.

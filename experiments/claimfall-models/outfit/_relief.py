@@ -4,7 +4,7 @@ from _metal import seam,ribs,dark,deep
 import _drill as gait
 from _shaft_motion import BIND
 from _shaft_parts import bronze,trimring
-from _shaft_finish import furnace
+from _relief_paint import brush,bark,hide,plant,young,ochresign,coatings
 from math import exp
 import numpy as np
 
@@ -22,6 +22,13 @@ for key in ("slide1","slide2","magazine"):
 def movement(name,t):
     q=gait.movement(name,t)
     q["base"]=q["root"]
+    if name=="fall":
+        # The pump is deeper than the original exchanger. Land on it with
+        # a little flex at the waist, leaving the leg and foot solution alone.
+        tilt=about(q["hips"] @ gait.H,turn(-8.55*gait.ease(t,.41,.708),"X"))
+        for b in q:
+            if b not in ("root","base","ground","hips") and not b.startswith(("foot","leg","shin")):
+                q[b]=tilt @ q[b]
     # Turn on the adapter, with less nod than the smaller helmet permits.
     d=q["chest"].inverted() @ q["head"]
     a=d.to_euler("YXZ")
@@ -74,7 +81,7 @@ def stock():
             obj.vertex_groups.clear()
             obj.matrix_world=frame
             if k.startswith(("press-shoulder","press-bib","press-shin")):
-                obj["skin"]="mount"
+                obj["skin"]="ram"
             bpy.context.scene.collection.objects.link(obj)
     bpy.context.view_layer.update()
 
@@ -106,15 +113,20 @@ def text_stamp(text,at,size,mat=stencil):
 
 
 def adapters():
-    leather=enamel("hideoil","7c4529",.56)
+    leather=hide
     with fitting("chest"),face(0,1.644,-.198):
-        for y,r,d,h,m in ((-.008,.283,.052,.2,vent),(.026,.284,.023,.2,mid),
+        for y,r,d,h,m in ((-.023,.265,.031,.2,vent),(.025,.289,.021,.2,mid),
+                           (.002,.269,.026,.211,leather),
                            (.041,.231,.019,.182,trimring),(.062,.223,.042,.179,leather),
                            (.081,.227,.014,.185,bronze)):
             tube(r,d,(0,y,0),hole=h,sides=104,round=.005,steps=3,stuff=m)
         for i in range(18):
             with move(turn(20*i,"Y")):
                 bolt((0,.039,-.256),U,.014)
+        for i in range(14):
+            with move(turn(360*i/14,"Y")):
+                slab(0,.002,-.269,.032,.051,.023,trimring,.006,.003)
+                bolt((0,.001,-.281),F,.008)
         for y in (.049,.072):
             ring(.222,.003,(0,y,0),sides=96,stuff=strap)
     with fitting("head"),face(.131,1.987,-.314,13,5):
@@ -136,11 +148,20 @@ def pump():
         hub((0,-.02,-.202),F,.113,ochre,10)
         ribs((.056,.131,-.072),(.056,.263,-.072),.084,9,mid)
         tube(.09,.041,(.056,.265,-.072),sides=64,stuff=vent)
-        conduit([(.056,.266,-.072),(.056,.326,-.065),(.009,.368,.067),(.003,.361,.218)],.034)
+        # The line terminates on the stationary half of the swivel.
+        conduit([(.056,.266,-.072),(.056,.341,-.06),(.158,.366,.022),
+                 (.216,.352,.144),(.221,.303,.256),(.184,.21,.325)],.034)
+        pin((.181,.205,.322),(.164,.19,.36),.056,trimring)
         for s in SIDES:
             hose([(.121*s,.054,-.153),(.118*s,.108,-.19),
                   (.057*s,.17,-.164),(.042,.176,-.101)],.016,16,stuff=copper)
     with fitting("chest"):
+        # Split hose from the delivery valve up to the rotating seal.
+        with face(-.194,1.511,-.345,-19):
+            tube(.049,.08,along="Z",sides=56,stuff=vent)
+            tube(.053,.029,(0,0,-.036),"Z",sides=56,stuff=trimring)
+        conduit([(-.173,1.509,-.368),(-.234,1.461,-.39),(-.302,1.479,-.307),
+                 (-.282,1.558,-.227),(-.224,1.628,-.203)],.026)
         pin((-.216,1.52,-.061),(-.469,1.516,-.067),.114,joint)
         ribs((-.294,1.524,-.061),(-.47,1.521,-.067),.127,6,dark)
 
@@ -164,7 +185,7 @@ def pipe_arm():
 
 
 def spade():
-    wood=enamel("hickory","a26535",.54)
+    wood=bark
     with fitting("carrier","ram"):
         pin((0,.149,.171),(0,.149,.321),.032,wood)
         for z in (.226,.292):
@@ -183,3 +204,60 @@ def spade():
                 tube(.049,.028,(0,0,z),"Z",sides=60,stuff=strap)
                 slab(-.038,0,z,.059,.081,.032,strap,.009,.004)
                 bolt((.049,0,z),(1,0,0),.007)
+
+
+def repairs():
+    with fitting("chest","ram"):
+        with face(-.023,1.487,-.377,-3,-2):
+            slab(0,0,0,.157,.139,.029,vent,.016,.005)
+            slab(0,0,-.016,.148,.127,.01,team,.012,.002)
+            for s in SIDES:
+                for k in SIDES:
+                    bolt((s*.062,k*.051,-.022),F,.0056)
+            for j in range(8):
+                x=.047-(j%3)*.046
+                y=.033-(j//3)*.034
+                for i in range(5 if j!=7 else 3):
+                    dx=.00093*sin(i*42+j)
+                    if i==4:
+                        a,b=(x+.004,y-.011),(x-.035,y+.011)
+                    else:
+                        u=x-.009*i+dx
+                        a,b=(u+.002,y+.012+dx),(u-.001,y-.011)
+                    path=[(*a,-.021),((a[0]+b[0])/2+dx,y,-.021),(*b,-.021)]
+                    hose(path,.00165,8,stuff=dark,smooth=3)
+                    hose([(x1+.00052,y1,z1-.001) for x1,y1,z1 in path],.00089,8,stuff=steel,smooth=3)
+    with fitting("shell.r","ram"):
+        # The shear cut is closed with a straight welded return.
+        with face(.463,1.474,-.254):
+            slab(0,0,.047,.221,.076,.062,vent,.013,.007)
+            slab(0,0,.006,.244,.043,.025,mid,.004,.004)
+            seam([(-.114,.016,-.007),(.11,.016,-.007)],.004,F)
+            for s in SIDES:
+                bolt((s*.089,-.002,-.006),F,.011)
+    _,e,rest,_,_=gait.ARMS[".l"]
+    with fitting("fore.l","ram"),move(T(e) @ art._facing(rest)):
+        h=rest.length
+        def stroke(u,v):
+            a=u*tau
+            y=.19+(h-.303)*v+.006*sin(a*3)+.0018*sin(71*a)
+            return (.1489*sin(a),y,-.1489*cos(a))
+        surface("band",202,9,stroke,brush,.0009)
+        for y in (.186,h-.114):
+            tube(.151,.008,(0,y,0),hole=.14,sides=80,stuff=copper)
+        for i in range(4):
+            with move(turn(90*i+23,"Y")):
+                with face(0,h*.52,-.152):
+                    slab(0,0,0,.112,.061,.009,vent,.007,.002)
+                    text_stamp("D 8",(0,0,-.006),.019)
+                    for s in SIDES:
+                        bolt((s*.046,0,-.006),F,.006)
+    with fitting("carrier","ram"):
+        for y in (-.063,.063):
+            pin((0,.149+y-.007,.449),(0,.149+y+.007,.449),.028,strap)
+        for z in (-.049,.064):
+            with face(.139,.134,-.744+z):
+                slab(.044,-.006,0,.021,.052,.045,mid,.005,.003)
+                pin((.057,-.021,0),(.057,.021,0),.008,steel,16)
+                for i in range(5):
+                    pin((.045,-.004+.007*i,.009),(.054,-.004+.007*i,.009),.0022,vent,12)

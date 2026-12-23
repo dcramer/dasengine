@@ -3,7 +3,6 @@ import os
 from pathlib import Path
 from collections import defaultdict
 import numpy as np
-from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 root=Path(os.environ["CHECK"])
@@ -85,6 +84,23 @@ for name,series in frames.items():
             drift=max(drift,np.abs(points-here).max())
     print(name,pace[name],"drift mm",round(float(drift*1000),5),"grip mm",round(float(grip*1000),5),
           "min mm",{k:round(float(v*1000),3) for k,v in low.items()},flush=True)
+    if name=="fall":
+        # Solve the pump landing about the seated pelvis. Use the deepest
+        # point anywhere in the assembly, including fittings on the back.
+        last=series[n]
+        body=project(groups["chest"][0],last["chest"])
+        hip=project(np.asarray([[0,.948,.097]],dtype="f"),last["hips"])[0]
+        delta=body-hip
+        a,b=-.21,.21
+        for _ in range(24):
+            mid=(a+b)/2
+            if np.min(delta[:,1]*np.cos(mid)-delta[:,2]*np.sin(mid)+hip[1])>.00075:
+                a=mid
+            else:
+                b=mid
+        print("pitch adjustment degrees",np.degrees(a),flush=True)
+    if not int(os.getenv("STEP","16")):
+        continue
     pairs=[("carrier","head"),("carrier","chest"),("fore.l","chest"),("fore.l","carrier")]
     pairs.extend(("shell"+k,b) for k in (".r",".l") for b in ("head","fore"+k))
     for a,b in pairs:
