@@ -36,7 +36,33 @@ def views():
         lines.append(line.replace(COLORS["blue"],"black").replace(f"h{i}.png",f"b{i}.png"))
     for k in teams:
         lines.append(camera(out/f"{k}.png",name,"idle",0,26,60,2.97,(0,1.014,-.099),team=k))
+    if size>=1000:
+        # One constant camera for every tint at each range.
+        for tint in teams:
+            for j,(a,e) in enumerate(angles[:4]):
+                for d,label in ((5,"medium"),(40,"farther")):
+                    lines.append(camera(out/f"{label}-{tint}-{j}.png",name,"idle",0,a,e,d,(0,1.014,-.099),team=tint))
+            for j,(a,e,at) in enumerate([near[1],near[4],near[3],(-18,67,(-.554,1.821,-.11))]):
+                lines.append(camera(out/f"swap-{tint}-{j}.png",name,"idle",0,a,e,.502,at,team=tint))
+        for i,(a,e,at) in enumerate([(50,4,(.49,1.588,-.261)),(-60,4,(-.666,1.528,-.137)),
+                                 (-12,13,(-.562,1.574,-.47)),(151,10,(.146,1.754,.238)),
+                                 (5,21,(.09,1.881,-.384)),(103,9,(.369,1.175,-.326))]):
+            lines.append(camera(out/f"p{i}.png",name,"idle",0,a,e,.5,at))
     render(lines,[pack],size,size)
+    if size>=1000:
+        sheet([f"p{i}.png" for i in range(6)],361,361,3,"detail")
+        for label,s in (("medium",221),("farther",85),("swap",273)):
+            paths=[]
+            for tint in teams:
+                for i in range(4):
+                    p=out/f"{label}-{tint}-{i}.png"
+                    if label=="farther":
+                        image=Image.open(p)
+                        p=out/("crop-"+p.name)
+                        x=size//2
+                        image.crop((x-42,x-42,x+43,x+43)).save(p)
+                    paths.append(p.name)
+            sheet(paths,s,s,4,label)
     for i in range(len(angles)):
         p=out/f"b{i}.png"
         Image.open(p).convert("L").point(lambda v:255 if v>59 else 0).save(p)

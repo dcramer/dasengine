@@ -17,6 +17,28 @@ def marker(x,v,d=0):
     return (x,1.452+y+d*sin(a)+.116*(x+.54)-1.06*fold,z-d*cos(a)+.39*fold)
 
 
+def abrasions():
+    # Anchor paint loss to fasteners, the high edge and collisions on the fold.
+    import random
+    rng=random.Random(275)
+    for x,t,reach,w,angle in [(-.714,.365,.068,.0031,.57),(-.642,.224,.019,.0011,.37),
+            (-.385,.242,.022,.0018,.08),(-.626,.096,.013,.0034,-.32),
+            (-.638,.702,.042,.003,.28),(-.572,.319,.032,.0016,-.11),
+            (-.412,.446,.022,.0011,.34),(-.396,.703,.016,.0026,-.31)]:
+        for k in range(4):
+            ox=x+rng.uniform(-.006,.006)
+            ot=t+rng.uniform(-.013,.013)
+            span=reach*rng.uniform(.43,1.1)
+            width=w*rng.uniform(.48,1.83)
+            for j,m in enumerate((copper,steel)):
+                def flake(u,v):
+                    xx=ox+(u-.5)*span
+                    dy=width*(v-.5)*(2.4-j)*(.76+.33*sin(26*u+ox*35)+.21*cos(54*u))
+                    y=ot+dy*(.1+sin(pi*u))+.0014*sin(9*u)+angle*(xx-ox)
+                    return marker(xx,y,.0208+j*.00047+.000042*k)
+                surface("score",18,1,flake,m,.00031)
+
+
 def shield():
     with fitting("shell.l","ram"):
         def panel(border,height,depth,m):
@@ -30,18 +52,21 @@ def shield():
         panel(.007,.009,.006,ochresign)
         panel(.025,.013,.004,dark)
         panel(.038,.016,.004,ochresign)
+        def limit(t):
+            return .0031*sin(t*78)+.0022*sin(t*41)
         def stripes(u,v):
-            t=.044+.685*v+.008*sin(38*u)+.004*sin(123*u)
-            x=-.645+.314*u+.054*sin(v*3.14)-.061*(1-v)**4+.005*sin(91*v)
-            x+=.005*sin(v*348+u)*abs(2*u-1)**3
-            return marker(x,t,.0196)
-        surface("brush",28,183,stripes,brush,.0011)
-        for i in range(11):
+            t=.066+.631*v+.003*sin(23*u)+.001*sin(54*u)
+            x=-.658+.295*u+limit(t)+.012*sin(t*8)
+            x+=.0007*sin(v*85+u)*abs(2*u-1)**3
+            return marker(x,t,.0199)
+        surface("brush",18,164,stripes,brush,.00076)
+        for i in range(17):
             def end(u,v):
-                t=.147+.54*v+.058*sin(i*1.74)
-                x=-.664+.054*sin(v*3.14)+.0023*i+.0015*u+.0026*sin(37*v+i)
-                return marker(x,t,.0202)
-            surface("bristle",1,53,end,brush,.00082)
+                t=.134+.482*v+.032*sin(i*1.74)+.018*cos(i*3.52)*v
+                x=-.673+.012*sin(t*8)+.0012*i+.0012*u+limit(t)+.001*sin(30*t+12*i)
+                return marker(x,t,.02034)
+            surface("bristle",1,88,end,brush,.00051)
+        abrasions()
         for x in (-.384,-.642):
             pipe([(x,1.517,-.144),(x,1.567,-.258),(x,1.706,-.258),
                   (x,1.79,-.17),(x,1.79,.133),(x,1.545,.137)],.024,.048,16,vent)
@@ -71,9 +96,13 @@ def shield():
             for x in (-.619,-.407):
                 bolt((x,1.604,z+.017),B,.012)
         slab(-.539,1.647,.143,.267,.17,.046,vent,.031,.006)
-        grille(-.537,1.648,.165,.237,.148,4,mid)
+        for x in (-.618,-.425):
+            pin((x,1.659,.111),(x,1.736,.132),.029,mid)
+            seam([(x-.018,1.672,.159),(x+.021,1.672,.159)],.0035,B)
         with face(-.539,1.646,.181,180):
-            grille(0,0,0,.239,.155,5,mid)
+            grille(0,0,0,.239,.155,5,team)
+            for j in range(4):
+                slab(0,.041-.027*j,-.067,.16,.007,.009,mid,.002,.002)
 
 
 def seedling():
@@ -86,15 +115,21 @@ def seedling():
         for y in (.002,.029,.085,.121):
             ring(.064,.0037,(0,y,0),sides=64,stuff=mid)
         tube(.068,.034,(0,.047,0),hole=.06,sides=56,stuff=ochre)
+        # Tin is captured against a mounting tongue by a copper saddle.
+        slab(0,.034,.065,.043,.123,.014,vent,.009,.004)
+        for s in SIDES:
+            pin((s*.038,.053,.059),(0,.052,.071),.009,trimring)
+            bolt((s*.015,.052,.075),B,.009)
         for j in range(17):
             f=j/17
             def leaf(u,v):
-                a=j*2.4+.45*v
-                r=.083*(1-f)*v
+                a=j*2.4+(.28+.367*sin(j*7.18))*v
+                r=(.09+.019*cos(7*j))*(1-f)*v
                 w=(u-.5)*(.028+.023*(1-f))*(sin(pi*v)+.001)**.63
-                y=.094+(.131+.061*f)*v-(1-f)*.082*v**3+.005*abs(2*u-1)
+                y=.094+(.131+.061*f)*v-(1-f)*.082*v**3+.009*abs(2*u-1)+.008*(2*u-1)*sin(j+6*v)
                 return (r*cos(a)-w*sin(a),y,r*sin(a)+w*cos(a))
-            surface("new growth",8,19,leaf,lime if j>11 else jade,.0027)
+            surface("new growth",12,26,leaf,lime if j>11 else jade,.0027)
+            hose([V(leaf(.5,i/21))+V((0,.0012,0)) for i in range(20)],.00125,8,stuff=lime,smooth=2)
 
 
 def assemble():

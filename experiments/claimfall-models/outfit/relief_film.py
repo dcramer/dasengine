@@ -26,8 +26,8 @@ for k,n in clips.items():
         dist=2.99
         if k in ("aim","fire","reload"):
             angles=((-34,8),(43,8))
-            at=(0,1.36,-.46)
-            dist=2.209
+            at=(0,1.30,-.63)
+            dist=2.78
         if k=="fall":
             angles=((7,26),(-82,8))
             at=(0,.951,.471)

@@ -25,7 +25,7 @@ def movement(name,t):
     if name=="fall":
         # The pump is deeper than the original exchanger. Land on it with
         # a little flex at the waist, leaving the leg and foot solution alone.
-        tilt=about(q["hips"] @ gait.H,turn(-8.55*gait.ease(t,.41,.708),"X"))
+        tilt=about(q["hips"] @ gait.H,turn(-9.96*gait.ease(t,.41,.708),"X"))
         for b in q:
             if b not in ("root","base","ground","hips") and not b.startswith(("foot","leg","shin")):
                 q[b]=tilt @ q[b]
@@ -148,9 +148,36 @@ def pump():
         hub((0,-.02,-.202),F,.113,ochre,10)
         ribs((.056,.131,-.072),(.056,.263,-.072),.084,9,mid)
         tube(.09,.041,(.056,.265,-.072),sides=64,stuff=vent)
+        for i in range(8):
+            with face(0,-.02,-.17),move(turn(i*45+12,"Z")):
+                pin((0,.101,-.018),(0,.134,-.018),.015,vent,20)
+                bolt((0,.129,-.034),F,.008)
+        for y in (.147,-.189):
+            slab(0,y,-.132,.283,.044,.068,team,.014,.006)
+            seam([(-.108,y-.02,-.162),(.108,y-.02,-.162)],.003,F)
+        for s in SIDES:
+            with face(.21*s,-.01,.043,-s*90):
+                slab(0,0,0,.145,.271,.043,mid,.038,.011)
+                slab(0,0,-.023,.119,.246,.013,team,.031,.005)
+                for j in range(7):
+                    slab(0,.069-j*.023,-.033,.081,.012,.009,vent,.004,.003)
+                for y in (-.102,.102):
+                    bolt((0,y,-.033),F,.009)
         # The line terminates on the stationary half of the swivel.
-        conduit([(.056,.266,-.072),(.056,.341,-.06),(.158,.366,.022),
-                 (.216,.352,.144),(.221,.303,.256),(.184,.21,.325)],.034)
+        knots=[V(a) for a in ((.056,.266,-.072),(.056,.341,-.06),(.158,.366,.022),
+                 (.228,.352,.144),(.252,.303,.256),(.184,.21,.325))]
+        def point(t):
+            j=int(t)
+            v=t-j
+            a,b=knots[j:j+2]
+            u=.5*(b-knots[max(0,j-1)])
+            w=.5*(knots[min(5,j+2)]-a)
+            return a+(b-a)*v*v*(3-2*v)+u*v*(1-v)**2-w*v*v*(1-v)
+        conduit([point(i/8) for i in range(40)]+[knots[-1]],.034)
+        for i in range(22):
+            t=.9+i*.172
+            with axis(point(t),point(t+.036)-point(t-.036)):
+                ring(.034,.0035,sides=36,stuff=vent)
         pin((.181,.205,.322),(.164,.19,.36),.056,trimring)
         for s in SIDES:
             hose([(.121*s,.054,-.153),(.118*s,.108,-.19),
@@ -215,18 +242,18 @@ def repairs():
                 for k in SIDES:
                     bolt((s*.062,k*.051,-.022),F,.0056)
             for j in range(8):
-                x=.047-(j%3)*.046
-                y=.033-(j//3)*.034
+                x=.049-(j%3)*.042
+                y=.031-(j//3)*.032+.002*sin(j*14)
                 for i in range(5 if j!=7 else 3):
-                    dx=.00093*sin(i*42+j)
+                    dx=.0013*sin(i*42+j*1.4)
                     if i==4:
-                        a,b=(x+.004,y-.011),(x-.035,y+.011)
+                        a,b=(x+.004,y-.011),(x-.031,y+.011)
                     else:
-                        u=x-.009*i+dx
+                        u=x-.008*i+dx
                         a,b=(u+.002,y+.012+dx),(u-.001,y-.011)
                     path=[(*a,-.021),((a[0]+b[0])/2+dx,y,-.021),(*b,-.021)]
-                    hose(path,.00165,8,stuff=dark,smooth=3)
-                    hose([(x1+.00052,y1,z1-.001) for x1,y1,z1 in path],.00089,8,stuff=steel,smooth=3)
+                    hose(path,.00134,8,stuff=dark,smooth=3)
+                    hose([(x1+.00031,y1,z1-.00128) for x1,y1,z1 in path],.00101,8,stuff=steel,smooth=3)
     with fitting("shell.r","ram"):
         # The shear cut is closed with a straight welded return.
         with face(.463,1.474,-.254):
@@ -243,9 +270,12 @@ def repairs():
             y=.19+(h-.303)*v+.006*sin(a*3)+.0018*sin(71*a)
             return (.1489*sin(a),y,-.1489*cos(a))
         surface("band",202,9,stroke,brush,.0009)
+        for i in range(12):
+            a=tau*i/12
+            pin((.128*cos(a),.066,.128*sin(a)),(.128*cos(a),.014,.128*sin(a)),.011,mid,12)
         for y in (.186,h-.114):
             tube(.151,.008,(0,y,0),hole=.14,sides=80,stuff=copper)
-        for i in range(4):
+        for i in (1,3):
             with move(turn(90*i+23,"Y")):
                 with face(0,h*.52,-.152):
                     slab(0,0,0,.112,.061,.009,vent,.007,.002)
@@ -255,6 +285,13 @@ def repairs():
     with fitting("carrier","ram"):
         for y in (-.063,.063):
             pin((0,.149+y-.007,.449),(0,.149+y+.007,.449),.028,strap)
+        with face(0,.149,.449):
+            # A black twill winding over the palm area of the scoop.
+            for i in range(6):
+                with face(0,(i-2.5)*.017,0,0,-8):
+                    tube(.0278,.018,hole=.024,sides=36,round=.001,stuff=strap)
+            for s in SIDES:
+                pin((-.036,s*.082,-.003),(.036,s*.082,-.003),.009,trimring,16)
         for z in (-.049,.064):
             with face(.139,.134,-.744+z):
                 slab(.044,-.006,0,.021,.052,.045,mid,.005,.003)
