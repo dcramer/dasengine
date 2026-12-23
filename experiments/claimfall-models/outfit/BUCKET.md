@@ -13,3 +13,5 @@ The new mesh and eye line read, even with the front light. The shine on the buck
 ## Round 3
 
 The half-metre view caught reversed lettering on every label. The painted bib fixes the chest but the top flaps have their paint underneath. At 40 m front and rear read, and the hanger gives the rear outline a hook. In the motion sheet the left hand pulls the cord behind the motor. The landing put the cooler 105 mm through the ground, the blower 25 mm through it and the heels 27 mm above. The first planted-foot and edge checks pass.
+
+Trial put aside at round 3 when the film prop theme was cancelled. The unresolved faults above remain in that pack.
