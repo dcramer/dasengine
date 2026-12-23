@@ -15,3 +15,32 @@ The crest and cut-down greave now read from behind. The shield still has a large
 ## Fitting 4
 
 The wrist now tugs the front tab into position and the arm clears more of the train in the run. The side projects to 20%. The knee, both lights and the cloth clear the floor. At level 5 the twist at the chest stretched one edge just over the limit, to 2.001747 at frame 19.5. On a cold build Blender renamed the head wires because the first donor had already supplied other wires. That lost the three old gold seams in the close shot. A fifth build will load all three donor sets into separate caches before assembly and check those seams by name. The run camera also trims a toe as the foot comes forward.
+
+## Rebuilding
+
+Use Blender 5.2 in a clean scratch scene from the repository root with six threads, nice 10, affinity 24–29. The original compressed masters must be installed at `~/.local/share/claimfall-models/{duelist,strider,duelist-2}/`, each named for its folder. Loading a stored copy of the third master skips the extraction and forming steps. Use a disposable copy since export consumes the working geometry.
+
+```python
+import sys
+from pathlib import Path
+sys.path.insert(0, str(Path("experiments/claimfall-models/halcyon/remnant").resolve()))
+import trial
+trial.master()  # omit if starting from the formed master
+trial.export(997000)
+```
+
+With the release importer and the Halcyon review helper from the parent notes, run the following in order. The picture scripts invoke `sg render` for the engine. Use `trial.verify()` in Blender after importing the pack.
+
+```zsh
+h=experiments/claimfall-models/halcyon/remnant
+nice -n 10 taskset -c 24-29 zsh $h/round.zsh 6
+nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 6 lineage
+nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 6 gallery
+nice -n 10 taskset -c 24-29 python3 -B $h/show.py 6
+```
+
+The film uses four views at 30 Hz. The pack carries ground speed separately so the tracking views keep the root in frame. The contacts test adds that travel back to the toe positions before measuring drift. The pack edge test covers all detail levels at 60 Hz. The ground test checks level zero with the quantised weights at the same rate.
+
+## Fitting 5
+
+The gold seams returned in the mask close-up and the three staples are visible from above. The shield reads first in black, the crescent of blue beside it reads from behind. Restoring those meshes changed the coarse simplification. At level 6 a 6.1 mm edge across the hidden waist stretched to 20.5 mm in the fall. The two folded ends of the undersuit will now slide under one another at each hinge, inside the shell.

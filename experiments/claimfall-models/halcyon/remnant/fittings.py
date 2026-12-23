@@ -48,6 +48,23 @@ def collect():
                 p = a[name].astype(float)
                 key = finishes.get(f, f)
                 shape = name.split(".")[0]
+                if shape == "corset":
+                    # Three telescoping bands. Return their ends under the
+                    # next band so the seam stays covered in a deep bow.
+                    y = p[:, 0, 1]
+                    for joint, low, high in [("hips", 900, 1320), ("spine", 1170, 1540), ("chest", 1360, 1900)]:
+                        band = p[(y >= low) & (y <= high)].copy()
+                        at = band[:, 0, 1]
+                        if joint == "spine":
+                            fold = ramp(at, 1240, 1170) + ramp(at, 1450, 1540)
+                        elif joint == "hips":
+                            fold = ramp(at, 1235, 1320)
+                        else:
+                            fold = ramp(at, 1450, 1360)
+                        band[:, :, [0, 2]] *= (1 - 0.32 * fold)[:, None, None]
+                        new = grid("doublet", joint, key, band, 52, round(len(band) * 42 / len(p)))
+                        new["salvage"] = model + "/" + name
+                    continue
                 if model == "duelist-2":
                     if name.startswith("wire") and f in ("flame", "cast", "stocking"):
                         continue
