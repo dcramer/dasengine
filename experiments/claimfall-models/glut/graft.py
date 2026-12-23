@@ -6,9 +6,11 @@ from pathlib import Path
 
 import numpy as np
 from numpy import cos, pi, sin
+from PIL import Image
 from scipy.interpolate import CubicSpline
 from scipy.spatial.transform import Rotation
 from stray_finish import stock
+from wear_maps import sheet, tile_uv
 
 tint = {"side"}
 
@@ -176,7 +178,17 @@ def material(model, k):
     }
 
 
-def save(model, budget):
+def save(model, budget, atlases=()):
+    tiles = {}
+    for group in atlases:
+        for i, k in enumerate(group):
+            tiles[k] = (group[0] + "-sheet", i)
+        for channel in range(3):
+            folder = target / "finish"
+            sheet([Image.open(folder / f"{k}{channel}.png") for k in group]).save(
+                folder / f"{group[0]}-sheet{channel}.png", compress_level=1
+            )
+
     data = model.data
     prim = data["meshes"][0]["primitives"]
     kept = sum(data["accessors"][p["indices"]]["count"] // 3 for p in prim)
@@ -221,7 +233,12 @@ def save(model, budget):
             joints[:, 0] = list(bones).index(b)
             weights = np.zeros_like(joints, "f")
             weights[:, 0] = 1
-            groups[k].append(
+            if k in tiles:
+                key, slot = tiles[k]
+                st = tile_uv(st / uv, slot)
+            else:
+                key = k
+            groups[key].append(
                 (p * flip, n.reshape(-1, 3) * flip, st, joints, weights, tri)
             )
     (target / "grids.json").write_text(
@@ -229,7 +246,7 @@ def save(model, budget):
             {
                 "parts": meta,
                 "bones": {k: p.tolist() for k, p in bones.items()},
-                "palette": {k: stock[k][0] for k in groups},
+                "palette": {k: stock[k][0] for k in {row[1] for row in meta}},
             }
         )
     )
