@@ -63,6 +63,7 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Open Threshold | Finished as the state `open` of the Threshold, waits for the owner | 2026-12-22 |
 | Rigger, Site Office, Gas Rig, Nibbler, Drifter, Matron, Popper, Votive, Still | Finished, wait for the owner. Small faults are below | 2026-12-22 |
 | Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
+| **The trials: Roughneck 2, Needler 2, Duelist 2, Spindle 2** | Finished, wait for the owner, who chooses between old and new | 2026-12-22 |
 
 **On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. The owner chooses. All others wait, also those in this list:
 
@@ -111,4 +112,8 @@ At the finest level, before anything is made lighter. Twelve of them were measur
 | Sanctum | 998,000 | 17, none new | 34 MB | Roof and crystal soft up close |
 | Spindle | 463,000 | 14, 2 new | 15 MB | Cracks in the crystal have no depth |
 | Still | 958,000 | 13, none new | 22 MB | Vapour like ice, glasses not clear |
+| Roughneck 2 | 868,000 | 28, 5 new | 27 MB | Quilt too regular, stiff in the shoulders |
+| Needler 2 | 968,000 | 13, none new | 33 MB | Ribs and vessels too regular, one sees no reloading from above |
+| Duelist 2 | 988,000 | 16, all new: the kit of the race | 27 MB | The side's colour is 17% from above, falls a little stiffly |
+| Spindle 2 | 975,000 | 13, 2 new | 22 MB | The side's colour is 15% from above, strings vanish from the edge |
 | Threshold | 983,000 | 19 | 34 MB | Some large walls soft up close, a little less of the side's colour than planned |
