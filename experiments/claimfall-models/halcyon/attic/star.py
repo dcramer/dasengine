@@ -190,10 +190,10 @@ def arm(s,tag):
             name=bone("gas"+str(j),g,p)
             k=form.density
             t=np.linspace(0,1,23*k+1)[:,None]
-            a=np.linspace(-pi,pi,40*k,endpoint=False)[None,:]
-            u=j*pi/2+sin(a)*.804
+            angle=np.linspace(-pi,pi,40*k,endpoint=False)[None,:]
+            u=j*pi/2+sin(angle)*.804
             out=cos(u)[...,None]*across+sin(u)[...,None]*side
-            grid("phosphor",name,"live",p+(148+894*t)[...,None]*d+(28+1.1*cos(a))[...,None]*out,40,23)
+            grid("phosphor",name,"live",p+(148+894*t)[...,None]*d+(28+1.1*cos(angle))[...,None]*out,40,23)
 
     # Moulded fibre egg flats worn as epaulettes.
     for j in range(3):
