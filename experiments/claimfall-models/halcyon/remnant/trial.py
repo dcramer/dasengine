@@ -2,7 +2,6 @@
 
 import sys
 import runpy
-import io
 import contextlib
 from pathlib import Path
 
@@ -32,11 +31,9 @@ def verify(edition=9):
             ("proof.log", [(here.parent / "proof.py", [f"r{edition}"]), (here.parent / "contact.py", [])]),
             ("floor.log", [(here / "clearance.py", [])]),
         ]:
-            output = io.StringIO()
-            with contextlib.redirect_stdout(output):
+            with (folder / file).open("w") as output, contextlib.redirect_stdout(output):
                 for path, args in checks:
                     sys.argv = ["blender", "--", name, *args]
                     runpy.run_path(str(path), run_name="__main__")
-            (folder / file).write_text(output.getvalue())
     finally:
         sys.argv = old

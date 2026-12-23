@@ -127,7 +127,7 @@ def compare():
                 "rest",
                 orbit(0, 9, 10, to),
                 to,
-                fov=0.288,
+                fov=0.306,
                 sun=(0.47 if not yaw else -0.47, 0.69, -0.8),
                 bodies=((1.36, 0, 0, yaw, 1), (-1.36, 0, 0, yaw, 1)),
             )

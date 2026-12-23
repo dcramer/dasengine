@@ -44,7 +44,7 @@ def move(clip, i, n, p):
         root = translated()
         hip = translated(
             0.075 * (hit - parry),
-            -0.158 * stab - 0.043 * bow - 0.4658 * fall,
+            -0.158 * stab - 0.043 * bow - 0.4824 * fall,
             -0.221 * stab + 0.066 * bow - 0.132 * fall,
         )
         lean = -17 * stab - 26 * bow - 29 * tuck + 6 * sin(fall * pi) + 1.4 * sin(a)
@@ -114,8 +114,8 @@ def move(clip, i, n, p):
             phase = ease((t - 0.19 - 0.089 * j) / 0.45)
             tail = (
                 tail
-                @ pivot(p[key], (6 + 1.54 * j) * sin(pi * phase) + 5 * phase, "X")
-                @ pivot(p[key], (6 * j - 11) * sin(pi * phase) + j * 2 * phase, "Y")
+                @ pivot(p[key], (5 + 0.68 * j) * sin(pi * phase) + 4 * phase, "X")
+                @ pivot(p[key], (4 * j - 8) * sin(pi * phase) + j * 1.3 * phase, "Y")
             )
         r[key] = tail
     return r
