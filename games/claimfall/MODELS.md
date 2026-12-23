@@ -64,7 +64,8 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Rigger, Site Office, Gas Rig, Nibbler, Drifter, Matron, Popper, Votive, Still | Finished, wait for the owner. Small faults are below | 2026-12-22 |
 | Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
 | **The trials: Roughneck 2, Needler 2, Duelist 2, Spindle 2** | Accepted. They replace the first four | 2026-12-22 |
-| **Left behind: Roughneck 3, Nipper 2, Duelist 3** | Finished. **Accepted by the owner, with more wear,** which is under way | 2026-12-22 |
+| **Left behind: Roughneck 3, Nipper 2, Duelist 3** | Accepted by the owner, with more wear, which they have now. The Roughneck gets one more round on his paint | 2026-12-22 |
+| Rigger, Breaker, Bunkhouse, Site Office, Nibbler, Popper, Matron, Nest, Votive, Strider, Spindle, Sanctum | Under way again, as the [first group](LEFT-BEHIND.md#first-group) | 2026-12-22 |
 | bucket, pantomime, tubes | Put aside unfinished with their theme | 2026-12-22 |
 
 **On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. **The owner chose the new ones,** and [Patched](PATCHED.md) as the theme. That page says for each finished model whether it stays (4), is rebuilt (10) or is made anew (15, counting second forms). The owner then did not accept that page. [No budget](NO-BUDGET.md) after it was not accepted either. The theme is now [Left behind](LEFT-BEHIND.md). Its first three, Roughneck, Nipper and Duelist, come before anything else. The faults below still count for what is rebuilt:
@@ -118,7 +119,7 @@ At the finest level, before anything is made lighter. Twelve of them were measur
 | Needler 2 | 968,000 | 13, none new | 33 MB | Ribs and vessels too regular, one sees no reloading from above |
 | Duelist 2 | 988,000 | 16, all new: the kit of the race | 27 MB | The side's colour is 17% from above, falls a little stiffly |
 | Spindle 2 | 975,000 | 13, 2 new | 22 MB | The side's colour is 15% from above, strings vanish from the edge |
-| Roughneck 3 | 986,000 | 32, 10 new | 31 MB | Reflection hides the eyes, some scratches too sharp, the plant is stiff, the rifle stays across the chest in the fall |
-| Nipper 2 | 955,000 | 56, 20 new | 102 MB | The shaft is short from the front, shoulder plates crowd while it scratches |
-| Duelist 3 | 989,000 | 19, 1 new | 29 MB | The curtain swings too evenly, coarse stitches, a metal tip shows through it at the back |
+| Roughneck 3 | 990,000 | 38, 10 new | 37 MB | Paint chips look stuck on, the pump and the rear greaves look too new |
+| Nipper 2 | 823,000 | 41 | 79 MB | Coils of wire too regular, the notch in the fin is angular up close |
+| Duelist 3 | 962,000 | 25, 6 new | 38 MB | Darning thread heavy up close, the hand passes through the curtain a little in idle |
 | Threshold | 983,000 | 19 | 34 MB | Some large walls soft up close, a little less of the side's colour than planned |
