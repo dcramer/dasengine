@@ -13,7 +13,7 @@ import stage
 name = "duelist-3"
 
 
-def master(edition=4):
+def master(edition=5):
     return stage.build(name, edition)
 
 
@@ -22,7 +22,7 @@ def export(budget=997000):
     return stage.ship_trial(budget)
 
 
-def verify(edition=4):
+def verify(edition=5):
     """After round.zsh, read the new GLB and pack in the same session."""
     folder = Path("target/halcyon") / name / f"r{edition}"
     old = sys.argv

@@ -13,10 +13,11 @@ def films(draft):
     for key, n in takes.items():
         for suffix, a, e in views:
             for i in range(0, n, max(n // 4, 1)) if draft else range(n):
-                d = 2.94 if suffix != "-above" else 4.11
+                d = 3.17 if suffix != "-above" else 4.11
                 to = (0, 1.14, -0.19)
                 if key == "run":
-                    to = (0, 1.1, 0.36)
+                    to = (0, .988, 0.10)
+                    d += .38
                 if key == "attack":
                     to = (0, 1.18, -0.52)
                 if key == "fall":

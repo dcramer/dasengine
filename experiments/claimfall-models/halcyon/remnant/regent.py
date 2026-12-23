@@ -48,11 +48,11 @@ def move(clip, i, n, p):
             -0.221 * stab + 0.066 * bow - 0.132 * fall,
         )
         lean = -17 * stab - 26 * bow - 29 * tuck + 6 * sin(fall * pi) + 1.4 * sin(a)
-        spine = hip @ pivot(p["spine"], lean, "X")
+        spine = hip @ pivot(p["spine"], lean, "X") @ pivot(p["spine"], 9 * (hit - parry), "Y")
         chest = (
             spine
             @ pivot(p["chest"], -17 * tuck - 13 * bow, "X")
-            @ pivot(p["chest"], 25 * (hit - parry) + 9 * tidy + 5 * tuck, "Y")
+            @ pivot(p["chest"], 16 * (hit - parry) + 9 * tidy + 5 * tuck, "Y")
         )
         r = dict(
             stage=root,

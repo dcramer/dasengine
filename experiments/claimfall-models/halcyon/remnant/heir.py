@@ -48,7 +48,7 @@ def keep(model, name, b):
 
 def extract(model):
     path = master.parents[1] / model / (model + ".blend")
-    file = out / "duelist-3" / (model + "-lattice.npz")
+    file = out / "duelist-3" / (model + "-lattice-v2.npz")
     file.parent.mkdir(exist_ok=True, parents=True)
     if not file.exists() or file.stat().st_mtime < max(path.stat().st_mtime, Path(__file__).stat().st_mtime):
         with bpy.data.libraries.load(str(path)) as (src, dst):

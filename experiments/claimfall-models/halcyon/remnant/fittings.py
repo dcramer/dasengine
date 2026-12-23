@@ -31,7 +31,15 @@ finishes = dict(
 
 def collect():
     saved = {}
-    for model in ["duelist", "strider", "duelist-2"]:
+    # Read *all* source scenes before adding objects. Otherwise Blender
+    # renames the second master's gold joints to avoid the first one's wires.
+    models = ["duelist", "strider", "duelist-2"]
+    for model in models:
+        with extract(model) as archive:
+            if model == "duelist-2":
+                seams = {n for n, b, f, *_ in json.loads(str(archive["meta"]))[0] if f == "wire"}
+                assert seams == {"wire.010", "wire.014", "wire.018"}, "Reload the mask in an empty scene."
+    for model in models:
         with extract(model) as a:
             parts, skeleton = json.loads(str(a["meta"]))
             if model == "duelist":
