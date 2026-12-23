@@ -19,6 +19,7 @@ def collect():
                 key=finishes.get(f,f)
                 shape=name.split('.')[0]
                 if model=="duelist-2":
+                    if name.startswith("wire") and f in ("flame","cast","stocking"): continue
                     key=f
                     p[:,:,2]-=80
                 if model=="strider":
@@ -30,7 +31,7 @@ def collect():
                     if shape in ("greave","poleyn","toe","talon"):key="bisque"
                     if shape=="mantle":key="satin"
                     if f=="cloth":key="cord"
-                    if b=="fore.l" and shape=="pommel":continue
+                    if b=="fore.l" and shape in ("pommel","breath"):continue
                     if b=="blade.l":
                         c=V([-773,1172,-252])
                         p=c+.626*(p-c)
@@ -58,6 +59,10 @@ def coronet(saved):
         circlet("cramp",b,"wire",[0,2168-.27*z,z],unit([0,-.37,1]),38,3,Y)
     sweep("restored",b,"bisque",[(0,2133,108,28,32),(0,2114,156,27,27),(0,2097,213,11,9),(0,2097,228,1,1)],Y,res=(28,21))
     mask=saved["duelist-2","mask"]
+    for j in [-1,1]:
+        # Nest the light deep in the black bezel and taper the ends into it.
+        for mat,w,d in [("reed",12,1),("stocking",10.1,3.4),("flame",3.21,11)]:
+            chase(mask,mat,[(.471,.108*j,.21),(.498,.321*j,.61*w),(.523,.57*j,w),(.55,.808*j,.71*w),(.59,1.01*j,.2)],offset=d,res=(20,57))
     # Close the two older seams on the cheek with an odd piece of glaze.
     bounds=[(.256,-.222,.51),(.323,.147,.563),(.387,.212,.535),(.421,.441,.441)]
     inset(mask,bounds,"celadon",1.62,1.45)
@@ -70,7 +75,7 @@ def inset(o,bounds,mat,h,w):
     r,c,*_=o["grid"]
     buf=np.empty((r,c,3),'f')
     o.data.vertices.foreach_get('co',buf.ravel())
-    buf*=1000
+    buf*=[o["sign"]*1000,1000,1000]
     t,a,b=curve(bounds,np.linspace(0,1,rows)).T
     u=np.linspace(-pi,pi,cols,endpoint=False)
     i=(r-1)*t[:,None]
@@ -123,19 +128,28 @@ def damage(o,positions):
 def armour(saved):
     get=lambda k:saved["duelist",k]
     damage(get("looking glass"),[(.575,1.195,.084),(.334,-1.19,.042),(.719,-1.17,.061)])
+    def chip(o,v,u,dt,da):
+        # A bevel exposing the bronze bed. The return on the sound edge is gilded.
+        k=[(v-dt,u-.07*da,u),(v-.24*dt,u-.75*da,u+.41*da),
+           (v+.08*dt,u-.69*da,u+.8*da),(v+.44*dt,u-.36*da,u+.61*da),(v+dt,u+.55*da,u+.62*da)]
+        inset(o,k,"cast",.37,2.11)
+        chase(o,"wire",[(t,a,2.06) for t,a,_ in k],offset=2,res=(12,25))
+        chase(o,"wire",[(v-.16*dt,u-.69*da,1.63),(v-.24*dt,u-1.1*da,1.4),(v+.22*dt,u-1.34*da,1.1),(v+.31*dt,u-1.76*da,.26)],offset=.91,res=(12,27))
+    chip(get("looking glass"),.64,.693,.081,.181)
     for sign,ext in [(1,""),(-1,".001")]:
         form.side=sign
         for k in ["poleyn","greave"]:
             o=get(k+ext)
             damage(o,[(.41,1.09,.095),(.61,-1.22,.073)])
+            if (k=="poleyn")==(sign==1):chip(o,.616,.748,.106,.206)
             for a in [-1,1]:
                 hem(o,"reed",1.42*a,w=4)
         if sign<0:
             o=get("greave.001")
-            for t,r,key in [(1,8,"reed"),(.94,5,"cast"),(.88,2,"wire")]:
+            for t,r,key in [(1,8,"reed"),(.867,7,"cast"),(.805,3,"wire")]:
                 rim(o,key,t,r)
             for a in np.arange(-1.6,1.65,.31):
-                stud(o["bone"],"cast",trace(o,.918,a,1),6)
+                stud(o["bone"],"cast",trace(o,.844,a,7),7)
             o=get("cannon.001")
             for t in [.31,.535]:
                 # Double-thickness leather, turned edge and tongue buckle.
@@ -214,3 +228,28 @@ def make(edition):
     brackets()
     armour(saved)
     curtain()
+    relic(saved)
+
+def relic(saved):
+    plate=saved["strider","knee shield"]
+    for s in [-1,1]:
+        # Old screw holes with a fitted bronze gallery fixed to the flange.
+        hem(plate,"cast",s*1.31,.135,.856,w=6,offset=3)
+        hem(plate,"reed",s*1.39,.135,.856,w=2.4,offset=3)
+        for t in [.215,.264,.313,.629,.684,.739]:
+            p=trace(plate,t,s*1.34,6)
+            stud("chest","reed",p,9)
+            stud("chest","oxide",trace(plate,t,s*1.34,12),5)
+    for key in ("shield.003","shield.004"):
+        o=saved["strider",key]
+        for a in [-1,1]:
+            chase(o,"cast",[(.166,1.06*a,.4),(.324,.916*a,3.4),(.522,1.02*a,3.4),(.825,.946*a,1.3)],offset=1.84,res=(12,50))
+    # Cap the reverse of the mask below the broken crest.
+    o=saved["duelist-2","lining"]
+    for s in [-1,1]:
+        for j in range(4):
+            t=.211+j*.094
+            chase(o,"oxide",[(t+.08,s*1.59,.3),(t,s*2.1,6.7),(t+.056,s*2.83,9),(t+.128,s*3.143,3)],offset=3)
+            chase(o,"reed",[(t+.08,s*1.59,.3),(t,s*2.1,2.7),(t+.056,s*2.83,3),(t+.128,s*3.143,1)],offset=9)
+    for t in [.35,.457,.555,.652]:
+        stud("head","wire",trace(o,t,pi,9),5)

@@ -3,3 +3,7 @@
 ## Fitting 1
 
 At 40 m the tilted knee shield and two unequal lights survive in outline. All four sides read well in colour, a little too strongly at 24.2% viewed from 48° above. The back of the mantle shows through the curtain. The diamonds on the thighs still belong to the previous costume. The replacement shard is pink like a lip and the straps look like loose coils at half a metre. The pointing wrist misses the hem. Contact passed but the finger and front hem stretched in motion and the low detail torso stretched in the fall. The worst edge on the idle was 11.65 times its length.
+
+## Fitting 2
+
+The outline still shows the fallen machine's shield. The satin fields read clearly in blue, red, yellow and teal at 20.0% overhead. The cheek is visibly a different glaze. The front hem follows the hand. The new buckles are visible from the outside but the projecting slots on the old emitter interrupt the second belt. The break in the shins and the cut line on the left are hard to find. The lit eye slits are lifting off the mask near the temples. The one remaining edge over the limit is in the waist at level 6 during the bow, 2.103. The knees and blade go through the floor by about 15 cm in the fall.
