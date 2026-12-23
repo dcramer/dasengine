@@ -46,3 +46,9 @@ runpy.run_path("experiments/claimfall-models/glut/stray_master.py")["save"]()
 ```
 
 The compressed sculpt carries the bind coordinates and the new packed finishes. The five animated takes and the byte weights are built at export. In an empty Blender session run `study()` from that script to export the approved grey outline to the trial folder. Then use `nice -n 10 taskset -c 16-23 zsh $A/stray-review.zsh history` for the matching cameras.
+
+## Review files
+
+Under `target/glut/nipper-2/` the fifth pass is in `5/`. See `5/quarter.png`, `5/back.png`, `5/graft.png`, `5/close.jpg`, `5/teams.jpg` and `history.jpg`. The last uses the approved grey outline with engine tint, then the accepted model, then this trial at the same scale, camera and light. `movements.mp4` is 334 frames at 30 Hz with side, detail, rear and overhead views. The second camera shows the paw against the collar and looks along the gap between the two weapons for the strike. The pick stays raised off the floor on the folded arm in the last pose.
+
+The transition sheets in `levels/` straddle 1.219, 4.527, 13.803, 29.603, 49.339, 79.020, 97.011 and 113.269 m, standing and running. No obvious jumps in the body at those distances in this render. At the last transitions the whole unit is only a few pixels tall. The sheets cannot establish the state of the tiny joints there, hence the separate packed mesh checks.

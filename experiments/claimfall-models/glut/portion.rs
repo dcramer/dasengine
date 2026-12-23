@@ -244,6 +244,30 @@ fn main() -> Result<(), String> {
         }
         return Ok(());
     }
+    if mode == "insert" && name == "nipper-2" {
+        for clip in &clips.takes {
+            let (target, direction, range) = match clip.name.as_str() {
+                "idle" => (V(0.22, 0.39, -0.314), V(0.96, -0.134, -0.428), 1.03),
+                "attack" => (V(0., 0.677, -0.36), V(0.15, 0.188, -1.), 2.29),
+                "fall" => (V(0., 0.58, -0.17), V(-0.58, 0.33, -1.), 2.31),
+                _ => (V(0., 0.338, -0.14), V(0.67, 0.03, -1.), 1.55),
+            };
+            for i in 0..clip.moments {
+                shot(
+                    &format!("{}-insert-{i:03}", clip.name),
+                    target + direction.direction_or(Vec3::Z) * range,
+                    target,
+                    0.94,
+                    0,
+                    2,
+                    &clip.name,
+                    i as f32 / 30.,
+                    false,
+                )?;
+            }
+        }
+        return Ok(());
+    }
     if mode == "film" {
         for clip in &clips.takes {
             let n = clip.moments - 1;
