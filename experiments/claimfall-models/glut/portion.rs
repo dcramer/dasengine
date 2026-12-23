@@ -28,7 +28,7 @@ fn main() -> Result<(), String> {
     let (name, mode, folder) = (args[1].as_str(), args[2].as_str(), &args[3]);
     let mut r = Renderer::new(wait(Gpu::without_screen())?, wgpu::TextureFormat::Rgba8UnormSrgb, 1260, 840);
     r.wear(Some(Look::named("faded")?));
-    let pack = load(name, &mut r)?;
+    let pack = load(if mode == "clean" { "nipper-2-clean" } else { name }, &mut r)?;
     let kind = pack.kind(name).ok_or("Reimport this shape.")?;
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
@@ -166,10 +166,13 @@ fn main() -> Result<(), String> {
     if mode == "history" {
         return shot(name, V(-1.185, 1.225, -2.027), V(0., 0.634, -0.018), 0.89, 0, 2, "", 0., false);
     }
-    if matches!(name, "pantomime" | "nipper-2") && mode == "frames" {
+    if matches!(name, "pantomime" | "nipper-2") && matches!(mode, "frames" | "clean") {
         let rays = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
         for line in rays.lines() {
             let (label, rest) = line.split_once(' ').unwrap();
+            if mode == "clean" && !matches!(label, "snout" | "wear" | "quarter" | "side" | "ten1") {
+                continue;
+            }
             let p = rest.split_whitespace().map(|a| a.parse::<f32>().unwrap()).collect::<Vec<_>>();
             let range = p[6];
             let level = if range > 20. {
@@ -188,6 +191,24 @@ fn main() -> Result<(), String> {
                 0.,
                 false,
             )?;
+        }
+        if mode == "clean" {
+            return Ok(());
+        }
+        if name == "nipper-2" {
+            for (i, frame) in [26, 40, 47, 62].into_iter().enumerate() {
+                shot(
+                    &format!("scratch{i}"),
+                    V(1.06, 0.365, -0.652),
+                    V(0.237, 0.388, -0.208),
+                    0.90,
+                    0,
+                    2,
+                    "idle",
+                    frame as f32 / 30.,
+                    false,
+                )?;
+            }
         }
         for (clip, frames) in [
             ("idle", [0.32, 0.49, 0.64, 0.74]),

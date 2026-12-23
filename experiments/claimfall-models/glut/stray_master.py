@@ -14,6 +14,7 @@ def save():
         raise RuntimeError("Open a copy called source.blend in the trial folder.")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from stray_body import edit, remove
+    from wear import dry
 
     bpy.context.preferences.edit.use_global_undo = False
     for o in list(bpy.context.scene.objects):
@@ -35,6 +36,12 @@ def save():
         o.data.vertices.foreach_set(
             "co", (v[:, [0, 2, 1]] * [-1, 1, 1]).astype("f").ravel()
         )
+        film = o.data.attributes.get("film")
+        if film:
+            values = np.empty(3 * len(o.data.vertices), dtype="f")
+            film.data.foreach_get("vector", values)
+            values[::3] = dry(values[::3], 0.72 if key.startswith("web") else 1.0)
+            film.data.foreach_set("vector", values)
         o.data.update()
     bpy.ops.outliner.orphans_purge(do_recursive=True)
     source = Path("target/glut/nipper-2").resolve()

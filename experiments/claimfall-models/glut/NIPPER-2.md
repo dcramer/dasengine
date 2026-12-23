@@ -52,3 +52,9 @@ The compressed sculpt carries the bind coordinates and the new packed finishes. 
 Under `target/glut/nipper-2/` the fifth pass is in `5/`. See `5/quarter.png`, `5/back.png`, `5/graft.png`, `5/close.jpg`, `5/teams.jpg` and `history.jpg`. The last uses the approved grey outline with engine tint, then the accepted model, then this trial at the same scale, camera and light. `movements.mp4` is 334 frames at 30 Hz with side, detail, rear and overhead views. The second camera shows the paw against the collar and looks along the gap between the two weapons for the strike. The pick stays raised off the floor on the folded arm in the last pose.
 
 The transition sheets in `levels/` straddle 1.219, 4.527, 13.803, 29.603, 49.339, 79.020, 97.011 and 113.269 m, standing and running. No obvious jumps in the body at those distances in this render. At the last transitions the whole unit is only a few pixels tall. The sheets cannot establish the state of the tiny joints there, hence the separate packed mesh checks.
+
+## After 25 years
+
+The accepted version through round 5 is preserved in `target/glut/nipper-2-clean.pack` (SHA-256 `f4aa590867cf50529888865ff9e1b6ad50218218fe6a1fc5da4d4562a9b1944a`) and a separate clean master. The builds below supersede it in place.
+
+6. The first worn pass is 805,036 triangles, 41 skins and 78,384,331 bytes. At 10 m the pick now reads from the front and the broken side of the fan is clear. The new camera on the paw shows clearance under the shortened plates. The shelf of shell is duller and the eye and mouth still catch light. At 0.5 m the raised double scar looks like a band around the leg, the opposite ear folds back on itself and the bite in the tail has a lifted rim. The outward carry also raised the pick's strike to 251 mm. The side field covers 19.82% overhead. All 45 edge checks passed at 60 Hz.

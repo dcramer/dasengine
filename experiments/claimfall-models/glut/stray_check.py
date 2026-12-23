@@ -119,9 +119,10 @@ with (dest / "cameras").open("w") as f:
     for i, d in enumerate(directions):
         shot(["front", "side", "back", "top"][i], d, 2.46)
         shot("far" + str(i), d, 40)
+        shot("ten" + str(i), d, 10)
         t = [
             (-0.091, 0.437, -0.669),
-            (0.55, 1.15, -0.808),
+            (0.79, 1.13, -0.724),
             (-0.184, 0.592, 0.266),
             (0.092, 0.66, 0.15),
         ][i]
@@ -136,3 +137,12 @@ with (dest / "cameras").open("w") as f:
     shot("collar", [0.847, -0.18, -1], 0.5, (0.128, 0.386, -0.491), surface=True)
     shot("weapon", [1, 0.2, -0.38], 0.5, (0.409, 1.073, -0.259), surface=True)
     shot("pick", [1, 0.156, -0.49], 0.828, (0.471, 1.089, -0.612))
+
+    shot("snout", [0, 0.154, -1], 2.51)
+    shot("wear", [0.967, 0.278, -0.72], 2.54)
+    shot("flank", [1, 0.092, 0.234], 0.5, (0.27, 0.439, 0.253), surface=True)
+    shot("tailbite", [0.46, 0.52, 1], 0.5, (0.057, 0.408, 0.657), surface=True)
+    shot("ear", [-1, 0.27, -0.15], 0.5, (-0.38, 0.966, 0.189), surface=True)
+    shot("ragged", [1, 0.26, 0.09], 0.5, (0.277, 0.758, 0.251), surface=True)
+    shot("toes", [0.69, 0.419, -1], 0.5, (0.31, 0.05, -0.34), surface=True)
+    shot("binding", [0.76, 0.36, 0.25], 0.5, (0.58, 1.1, -0.402), surface=True)

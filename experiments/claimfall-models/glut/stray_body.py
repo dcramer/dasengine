@@ -1,6 +1,7 @@
 """Shared edit to the master and its existing baked reduction."""
 
 import numpy as np
+from wear import contract, ease, fracture, notch
 
 remove = {
     "eyes",
@@ -13,11 +14,6 @@ remove = {
     "armour.r",
     "saddle",
 }
-
-
-def ease(x, a, b):
-    f = np.clip((x - a) / (b - a), 0, 1)
-    return f * f * (3 - 2 * f)
 
 
 def edit(k, p):
@@ -46,21 +42,59 @@ def edit(k, p):
                 0.034 * np.exp(-abs((y - 0.621) / 0.024))
                 + 0.019 * np.exp(-abs((y - 0.686) / 0.013))
             )
-    if k in ("vanes0.r", "vanes1.r", "web.r", "webinner"):
-        cut = ease(y, 0.76, 0.858) * ease(x, 0.13, 0.19) * ease(z, 0.041, 0.144)
-        y -= (
-            cut
-            * np.maximum(
-                0,
-                y
-                - (
-                    0.838
-                    + 0.011 * np.sin(104 * z)
-                    + 0.008 * np.cos(227 * z)
-                    + 0.051 * ease(z, 0.24, 0.306)
-                ),
-            )
-            * 0.91
+    if k.startswith(("vanes", "web.")) or k == "webinner":
+        # Sheared at the base of the long right vane, between its neighbours.
+        broken = (
+            (x > 0.11)
+            & (z > -0.104 + 0.63 * (y - 0.83))
+            & (z < 0.172 + 1.16 * (y - 0.84))
+            & (y > 0.677)
+        )
+        if k.startswith("vanes1"):
+            broken[:] = False
+        q = p[broken]
+        h = q[:, 2] - 0.059 - 0.81 * (q[:, 1] - 0.814)
+        cut = (
+            0.013 * np.sin(136 * h)
+            + 0.006 * np.cos(333 * h)
+            - notch(h - 0.035, 0.048, 0.084, 0.13)
+        )
+        fracture(q, [0.256, 0.793, 0.039], [0.33, 1, 0.89], cut)
+        p[broken] += (q-p[broken])*ease(y[broken],.70,.81)[:,None]
+        # Taken from behind, a tooth catches the aft edge and pulls it apart.
+        w = y - 0.823 + 0.11 * (z - 0.37)
+        z -= (
+            notch(w, 0.058, 0.112, -0.15) * ease(z, 0.185, 0.382) * ease(x, 0.13, 0.237)
+        )
+        # Splayed ear with a second much older, rounded tear.
+        left = ease(-x, 0.14, 0.201) * ease(y, 0.73, 0.92)
+        x -= 0.081 * left * ease(z, -0.071, 0.039)
+        z += (
+            left
+            * notch(y - 0.936 - 0.11 * (z - 0.1), 0.063, 0.118, 0.23)
+            * ease(z, 0.25, 0.063)
+        )
+    if k == "tail":
+        # Four opposing tooth prints across the dorsolateral surface.
+        track = z - 0.652 + 0.31 * (x - 0.054)
+        bite = notch(track, 0.053, 0.038) + notch(track - 0.053, 0.021, 0.014)
+        y -= bite * ease(y + 0.92 * (z - 0.65), 0.35, 0.454)
+        x -= 0.69 * bite * ease(x - 0.29 * (z - 0.65), 0.023, 0.086)
+    if k in ("feet.r", "front.r", "body"):
+        # The outer right toenail is gone. Only the quick remains.
+        toe = ease(x, 0.303, 0.32) * ease(-z, 0.309, 0.35) * ease(y, 0.126, 0.076)
+        z += toe * 0.83 * np.maximum(0, -z - 0.33)
+        y += toe * 0.73 * np.maximum(0, 0.049 - y)
+    if k in ("thigh.r", "webjoint", "body", "rear", "skirt.r", "vanes1.r"):
+        shift, sink = contract(y - 0.455 + 0.55 * (z - 0.231), 0.042, 0.026)
+        a = ease(x, 0.199, 0.286) * ease(z, 0.062, 0.141) * ease(z, 0.475, 0.376)
+        x += a * sink
+        y += a * shift
+    if k in ("thigh.l", "webjoint", "guards.l"):
+        z += (
+            notch(y - 0.391, 0.041, 0.046, 0.1)
+            * ease(-x, 0.191, 0.272)
+            * ease(z, 0.325, 0.187)
         )
     if k.startswith("shoulder") or k == "body" or k in ("trunk", "front.l", "front.r"):
         pin = (

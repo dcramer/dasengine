@@ -34,3 +34,13 @@ montage near?.png detail?.png -tile 4x2 -geometry 360x240+1+1 distance.jpg
 montage team?.png -tile 2x2 -geometry 680x453+1+1 -quality 95 teams.jpg
 montage face.png collar.png weapon.png pick.png -tile 2x2 -geometry 568x379+1+1 details.jpg
 montage pose-*.png -tile 4x5 -geometry 302x201+1+1 poses.jpg
+montage ten?.png -tile 2x2 -gravity center -crop 470x300+0+0 -geometry +1+1 -quality 96 ten.jpg
+montage ear.png ragged.png flank.png tailbite.png toes.png binding.png -tile 2x3 -geometry 568x379+1+1 -quality 96 damage.jpg
+cd - >/dev/null
+mkdir -p $D/$r/clean
+cp $D/$r/cameras $D/$r/clean/
+sg render -c "taskset -c 16-23 target/glut/portion/view nipper-2 clean $D/$r/clean"
+cd $D/$r
+for camera in snout wear quarter side; do
+    montage clean/$camera.png $camera.png -tile 2x1 -geometry 920x614+1+1 -quality 96 $camera-pair.jpg
+done

@@ -26,6 +26,8 @@ from graft import (
 from numpy import cos, pi, sin
 from stray_body import edit, remove
 from stray_rig import rig
+from wear import binding, fray, notch, scar
+from wear_maps import weather
 
 
 def plate(b, k, p, q, w, h, axis=X, detail=18):
@@ -77,7 +79,7 @@ def peg(b, c, d, r=0.009):
 def pick():
     b = "hook.r"
     base = bones[b]
-    tip = V([0.565, 1.183, -0.814])
+    tip = V([0.804, 1.163, -0.737])
     d = unit(tip - base)
     x = unit(np.cross(Y, d))
     h = np.cross(d, x)
@@ -108,8 +110,47 @@ def pick():
         0.825,
         0.013,
     )
-    for j in range(4):
-        t = 0.589 + 0.032 * j
+    # A longitudinal split arrested with wire. The grain peels towards the socket.
+    for i in [-1, 1]:
+        out = i * x
+        for j in range(3 if i < 0 else 1):
+            a = p(0.27 + 0.041 * j) + out * 0.041 + h * (0.016 * j - 0.012)
+            cord(
+                b,
+                "horn",
+                [
+                    a - 0.008 * out,
+                    a + 0.083 * d,
+                    a + 0.152 * d - 0.004 * out,
+                    a + 0.187 * d - 0.014 * out,
+                ],
+                [0.001, 0.004, 0.002, 0.0003],
+                21,
+                6,
+                h,
+            )
+            loft(
+                b,
+                "brand" if j == 0 else "ash",
+                [
+                    (*(a + d * t + out * r), w, w * 0.42)
+                    for t, r, w in [
+                        (0, -0.012, 0.001),
+                        (0.066, 0.001, 0.005),
+                        (0.128, 0.008, 0.004),
+                        (0.155 + 0.013 * j, 0.017 + 0.006 * j, 0.0006),
+                    ]
+                ],
+                19,
+                8,
+                h,
+                0.6,
+                0.053,
+            )
+    binding(cord, b, p(0.292), 0.011 * d, x * 0.044, h * 0.051, 5, 0.0049)
+    binding(cord, b, p(0.479), 0.014 * d, x * 0.043, h * 0.053, 4, 0.0054)
+    for j in range(3):
+        t = 0.62 + 0.032 * j
         ring(b, "hide", p(t), x * 0.044, h * 0.053, 0.009, 34, 8)
     for t in [0.72, 0.874]:
         ring(b, "rivets", p(t), x * 0.048, h * 0.054, 0.006, 36, 7)
@@ -120,11 +161,28 @@ def pick():
         return center + h * v - d * (0.77 * v * v + 0.058 * v) + x * 0.031 * v
 
     def blade(k, rows):
-        loft(b, k, [(*point(t), a, r) for t, a, r in rows], 29, 28, x, 0.449, 0.011)
+        steel = loft(
+            b, k, [(*point(t), a, r) for t, a, r in rows], 42, 45, x, 0.625, 0.011
+        )
+        q = steel - center
+        u, v = q @ x, q @ h
+        if rows[-1][0] > 0.24:
+            # Adze end battered against rock. Rounded corners and two lost chips.
+            dent = (
+                0.031 * mix(abs(u), 0.054, 0.095)
+                + notch(u + 0.023, 0.024, 0.027)
+                + notch(u + 0.052, 0.01, 0.016)
+            )
+            steel -= h * (dent * mix(v, 0.212, 0.262))[:, :, None]
+        elif rows[0][0] < -0.3:
+            steel += (
+                h * (notch(v + 0.295, 0.022, 0.016) * mix(u, 0.0, 0.015))[:, :, None]
+            )
 
     blade(
         "iron",
         [
+            (-0.412, 0.014, 0.016),
             (-0.343, 0.019, 0.02),
             (-0.278, 0.026, 0.029),
             (-0.144, 0.034, 0.043),
@@ -140,12 +198,11 @@ def pick():
         [
             (-0.50, 0.0007, 0.0009),
             (-0.467, 0.006, 0.007),
-            (-0.411, 0.015, 0.015),
-            (-0.336, 0.022, 0.024),
+            (-0.408, 0.015, 0.017),
         ],
     )
     blade(
-        "edge",
+        "iron",
         [
             (0.205, 0.073, 0.028),
             (0.24, 0.089, 0.017),
@@ -161,13 +218,12 @@ def pick():
                 (-0.491, 0.002),
                 (-0.444, 0.011),
                 (-0.394, 0.016),
-                (-0.346, 0.021),
-                (-0.268, 0.026),
+                (-0.382, 0.015),
             ]
         ]
-        cord(b, "brand", path, [0.0004, 0.0028, 0.0032, 0.0021, 0.0003], 24, 7, d)
-        for j in range(13):
-            t = -0.443 + 0.0117 * j
+        cord(b, "brand", path, [0.0004, 0.0028, 0.0021, 0.0003], 24, 7, d)
+        for j in range(6):
+            t = -0.46 + 0.0081 * j
             q = point(t) + x * side * (0.01 + 0.00131 * j)
             cord(
                 b,
@@ -622,7 +678,63 @@ def helmet():
             0.074,
         )
     # A pressed brim, rolled bead and a folded bracket with an empty recess.
-    oval(b, "ochre", (0, 0.537, -0.601), (0.169, 0.013, 0.116), 25, 53, 0.766, 0.023)
+    brim = oval(
+        b, "ochre", (0, 0.537, -0.601), (0.169, 0.013, 0.116), 36, 103, 0.766, 0.023
+    )
+    x, y, z = brim.transpose(2, 0, 1)
+    cut = notch(x - 0.111, 0.061, 0.089, 0.175) + notch(x - 0.078, 0.013, 0.029)
+    z += cut * mix(-z, 0.58, 0.671)
+    y -= 0.021 * mix(x, 0.103, 0.159) * mix(-z, 0.595, 0.649)
+    # Split bends up from the broken brim and heals against the crown.
+    line = V(
+        [
+            [0.072, 0.539, -0.683],
+            [0.086, 0.546, -0.656],
+            [0.083, 0.553, -0.636],
+            [0.098, 0.564, -0.622],
+            [0.087, 0.591, -0.607],
+            [0.066, 0.611, -0.604],
+            [0.078, 0.629, -0.566],
+            [0.042, 0.65, -0.536],
+        ]
+    )
+    cord(
+        b,
+        "black",
+        line,
+        [0.005, 0.009, 0.009, 0.014, 0.01, 0.007, 0.005, 0.0005],
+        50,
+        11,
+        X,
+        0.087,
+    )
+    cord(
+        b,
+        "horn",
+        line + V([0.005, 0.002, -0.003]),
+        [0.001, 0.006, 0.011, 0.018, 0.014, 0.008, 0.004, 0.0004],
+        47,
+        15,
+        X,
+        0.132,
+    )
+    for j in [2, 4, 5]:
+        q = line[j]
+        cord(
+            b,
+            "horn",
+            [
+                q + 0.018 * Z - 0.042 * Y,
+                q,
+                q + 0.012 * Y - 0.011 * Z,
+                q + 0.019 * Y - 0.032 * X - 0.013 * Z,
+            ],
+            [0.007, 0.013, 0.008, 0.0006],
+            16,
+            11,
+            X,
+            0.101,
+        )
     for s in [-1, 1]:
         cord(
             b,
@@ -760,6 +872,39 @@ def neckband():
             6,
             d,
         )
+    # Round replacement buckle over the old line of punctures.
+    a = neck(0.896, 0.002, 0.014)
+    up = unit(0.64 * X + 0.77 * Y)
+    out = unit(0.77 * X - 0.64 * Y)
+    ring(b, "repair", a, up * 0.028, 0.047 * Z, 0.007, 39, 10)
+    cord(b, "iron", [a - 0.034 * up, a + 0.032 * up], 0.005, 10, 9, Z)
+    cord(
+        b,
+        "repair",
+        [a, a + 0.021 * Z + 0.009 * out, a + 0.048 * Z + 0.004 * out],
+        0.0045,
+        12,
+        9,
+        up,
+    )
+    fray(
+        cord,
+        b,
+        lambda t: neck(0.939 + 0.06 * t, -0.044, 0.004),
+        -0.039 * Z - 0.023 * Y,
+        X,
+        0.012,
+        12,
+    )
+    fray(
+        cord,
+        b,
+        lambda t: neck(0.871 + 0.035 * t, 0.042, 0.003),
+        0.031 * Z + 0.024 * Y,
+        out,
+        0.009,
+        9,
+    )
     # Slack at the unused end of the band.
     cord(b, "rivets", [p - 0.04 * Z, p + 0.018 * Z, p + 0.024 * Y], 0.003, 9, 6, X)
 
@@ -768,7 +913,7 @@ def shell():
     b = "thorax"
     # Short overlapping scapulae flatten the exposed shoulder.
     for s in [-1, 1]:
-        for j in range(3):
+        for j in [0, 1, 2] if s < 0 else [0, 1.47]:
             c = V([s * (0.227 + 0.014 * j), 0.406 + 0.049 * j, -0.172 - 0.037 * j])
             loft(
                 "upper" + (".l" if s < 0 else ".r"),
@@ -779,8 +924,8 @@ def shell():
                         (-0.044, 0.057, -0.091, 0.006, 0.012),
                         (0.014, 0.022, -0.04, 0.047, 0.073),
                         (0.036, 0.016, 0.023, 0.038, 0.061),
-                        (0.042, 0.041, 0.093, 0.019, 0.039),
-                        (0.047, 0.064, 0.144, 0.001, 0.001),
+                        (0.042, 0.041, 0.093 if s < 0 else 0.065, 0.019, 0.032),
+                        (0.047, 0.064, 0.144 if s < 0 else 0.094, 0.001, 0.001),
                     ]
                 ],
                 24,
@@ -818,7 +963,7 @@ def shell():
                 c + 0.021 * s * X + 0.017 * Y,
                 c + 0.035 * s * X + 0.141 * Y + 0.046 * Z,
             ],
-            [0.064, 0.087, 0.021],
+            [0.067, 0.096, 0.029],
             27,
             31,
             X,
@@ -930,23 +1075,138 @@ def shell():
                 Z,
                 0.07,
             )
-        for j in range(3):
-            c = V([0.298 * s, 0.496, 0.256 + 0.019 * j])
-            cord(
-                "femur" + (".l" if s < 0 else ".r"),
-                "healed",
+
+
+def wounds():
+    # The bite has drawn the regrown edges of the greave up and inward.
+    path = (
+        V(
+            [
+                [x, 455 - 0.55 * (z - 231), z]
+                for x, z in [
+                    (228, 148),
+                    (267, 175),
+                    (294, 201),
+                    (311, 227),
+                    (317, 253),
+                    (320, 279),
+                    (311, 305),
+                    (298, 331),
+                    (281, 357),
+                    (271, 383),
+                    (252, 409),
+                ]
+            ]
+        )
+        * 0.001
+    )
+    scar(cord, "femur.r", path, 0.0125, [0, 0.91, 0.44], [1, 0, 0])
+    for j in [2, 5, 7]:
+        c = path[j]
+        cord(
+            "femur.r",
+            "horn",
+            [
+                c - 0.061 * X + 0.081 * Y,
+                c - 0.014 * X + 0.047 * Y,
+                c + 0.009 * X + 0.026 * Y,
+                c + 0.006 * X + 0.014 * Y - 0.025 * Z,
+            ],
+            [0.005, 0.02, 0.014, 0.001],
+            17,
+            11,
+            Z,
+            0.101,
+        )
+    scar(
+        cord,
+        "tail1",
+        V(
+            [
+                [0.002, 0.466, 0.609],
+                [0.034, 0.458, 0.622],
+                [0.06, 0.442, 0.627],
+                [0.074, 0.417, 0.639],
+                [0.062, 0.388, 0.657],
+                [0.071, 0.359, 0.678],
+            ]
+        ),
+        0.007,
+        Z,
+        X,
+    )
+    # Narrowed trunk, tendons pulled across the four ribs that show between the legs.
+    for s in [-1, 1]:
+        for j, z in enumerate([-0.038, 0.013, 0.06, 0.098]):
+            x = 0.212 - 0.012 * abs(j - 1.4)
+            y = 0.468 - 0.018 * j
+            q = V([s * x, y, z])
+            loft(
+                "thorax",
+                "horn" if j == 0 else "chin",
                 [
-                    c - 0.055 * s * X + 0.029 * Y,
-                    c,
-                    c + 0.017 * s * X - 0.051 * Y + 0.027 * Z,
-                    c - 0.044 * s * X - 0.136 * Y + 0.061 * Z,
+                    (*(q + V([s * u, v, w])), a, r)
+                    for u, v, w, a, r in [
+                        (-0.056, 0.136, -0.062, 0.005, 0.01),
+                        (0.001, 0.054, -0.033, 0.032, 0.022),
+                        (0.028, 0.009, 0, 0.03, 0.024),
+                        (0.024, -0.047, 0.028, 0.024, 0.017),
+                        (-0.033, -0.099, 0.042, 0.017, 0.011),
+                        (-0.112, -0.134, 0.077, 0.002, 0.004),
+                    ]
                 ],
-                [0.001, 0.005, 0.004, 0.0004],
-                18,
-                9,
+                26,
+                16,
                 Z,
-                0.084,
+                0.882,
+                0.049,
             )
+            if j != 0:
+                cord(
+                    "thorax",
+                    "side",
+                    [
+                        q - 0.023 * s * X + 0.102 * Y - 0.068 * Z,
+                        q + 0.045 * Y - 0.046 * Z,
+                        q + 0.018 * s * X - 0.028 * Z,
+                        q + 0.01 * s * X - 0.054 * Y + 0.005 * Z,
+                        q - 0.06 * s * X - 0.117 * Y + 0.021 * Z,
+                    ],
+                    [0.006, 0.026, 0.024, 0.017, 0.001],
+                    21,
+                    12,
+                    X,
+                    0.031,
+                )
+    # The split at the elbow follows the grain, with a shorter new plate curling over it.
+    c = V([-0.293, 0.424, -0.218])
+    for i in [-1, 1]:
+        a = c + Z * 0.015 * i
+        cord(
+            "upper.l",
+            "healed",
+            [
+                a + 0.034 * X + 0.055 * Y,
+                a,
+                a - 0.014 * X - 0.052 * Y + 0.042 * Z,
+                a - 0.019 * X - 0.064 * Y + 0.058 * Z,
+            ],
+            [0.001, 0.007, 0.01, 0.0005],
+            24,
+            9,
+            Z,
+            0.094,
+        )
+    oval(
+        "palm.r",
+        "healed",
+        (0.337, 0.052, -0.343),
+        (0.022, 0.023, 0.014),
+        13,
+        19,
+        0.78,
+        0.086,
+    )
 
 
 def body(model):
@@ -978,9 +1238,26 @@ def body(model):
 if __name__ == "__main__":
     model = Model(Path("target/glut/nipper.glb"))
     body(model)
+    weather(
+        model,
+        [
+            ("flange.l", "flange.r", "skirt.l", "skirt.r"),
+            ("lever.r", "lever.l", "collar", "rump"),
+        ],
+        sheltered={"muzzle"},
+    )
     rig(model)
     head()
     neckband()
     pick()
     shell()
-    save(model, int(sys.argv[1]))
+    wounds()
+    save(
+        model,
+        int(sys.argv[1]),
+        [
+            ("nose", "socket", "amber", "glint"),
+            ("brand", "rivets", "edge", "black"),
+            ("bone", "gum", "healed", "flesh"),
+        ],
+    )

@@ -7,20 +7,20 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 
 stock = {
-    "iron": ("595962", 0.285, 0.53),
+    "iron": ("595962", 0.285, 0.629),
     "edge": ("c9c4b7", 0.174, 0.29),
-    "ash": ("94502a", 0.388, 0.54),
+    "ash": ("774228", 0.388, 0.64),
     "hide": ("472723", 0.272, 0.57),
-    "ochre": ("cf7d26", 0.32, 0.49),
+    "ochre": ("bc752e", 0.32, 0.654),
     "repair": ("485662", 0.268, 0.49),
     "rivets": ("908576", 0.117, 0.463),
     "brand": ("d4c99c", 0.16, 0.72),
-    "healed": ("9b5845", 0.17, 0.57),
-    "flesh": ("702e2a", 0.26, 0.458),
-    "chin": ("351d20", 0.272, 0.54),
-    "nose": ("251b20", 0.172, 0.398),
-    "horn": ("422529", 0.302, 0.566),
-    "bone": ("dfbd8e", 0.198, 0.46),
+    "healed": ("9b5845", 0.17, 0.659),
+    "flesh": ("702e2a", 0.26, 0.39),
+    "chin": ("351d20", 0.272, 0.63),
+    "nose": ("251b20", 0.172, 0.57),
+    "horn": ("523431", 0.302, 0.732),
+    "bone": ("dfbd8e", 0.198, 0.54),
     "gum": ("803731", 0.179, 0.346),
     "socket": ("140c13", 0.15, 0.325),
     "amber": ("eb8121", 0.124, 0.249),
@@ -65,7 +65,7 @@ def generate(k):
         for _ in range(155):
             x, y = rng.integers(1024, size=2)
             length = rng.exponential(55)
-            t = rng.uniform(0, T) if k != "edge" else rng.normal(0.52, 0.114)
+            t = rng.normal(1.43 if k in ("iron", "ochre") else 0.52, 0.137)
             draw.line(
                 (x, y, x + length * np.cos(t), y + length * np.sin(t)),
                 int(rng.integers(60, 251)),
@@ -109,6 +109,11 @@ def generate(k):
         shade += 0.092 * layer - 0.37 * crack
         if k == "horn":
             tint("713f2d", np.clip(0.4 * a + 0.21 * g, 0, 1))
+            # Fine scuffing follows the direction of shell growth.
+            grain = gaussian_filter(h, (21, 0.52), mode="wrap")
+            scuff = np.clip((grain - 0.29) * 3.4, 0, 1) * np.clip(a + 0.21 * g, 0, 1)
+            level -= scuff * 0.47
+            tint("c0926a", scuff * 0.78)
     else:
         wrinkle = np.exp(
             -np.square(4 * np.sin(T * 7 * v + 0.36 * g + 1.7 * a + 0.11 * h))
