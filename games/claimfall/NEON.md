@@ -2,7 +2,7 @@
 
 *Written as a blunt comedy pass over [NO-BUDGET.md](NO-BUDGET.md), [JOKES.md](JOKES.md), and the ghost of [PATCHED.md](PATCHED.md).*
 
-**State: a proposal by Gemini Neon, which the owner asked for. Nothing is renamed yet.** The first names under [No budget](NO-BUDGET.md) were descriptions. These are better, and we would take them with these changes:
+**State: a proposal by Gemini Neon, which the owner asked for. The owner did not accept it, and nothing is renamed.** The first names under [No budget](NO-BUDGET.md) were descriptions. These are better, and we would take them with these changes:
 
 | Neon's | Instead | Why |
 |---|---|---|

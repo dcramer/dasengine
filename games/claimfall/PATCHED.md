@@ -2,7 +2,7 @@
 
 **The same war has been running for 25 years. The sequel never came, and every balance patch has left a mark on somebody.** The owner chose this theme on 2026-12-22, and all new designs with it.
 
-**State: not accepted.** The owner read the names on 2026-12-22 and was not convinced. The theme is now [No budget](NO-BUDGET.md). **Do not build or rename anything after this page.** Until the new names are accepted, the data and the other pages keep the old names, which stand in the second column here.
+**State: not accepted.** The owner read the names on 2026-12-22 and was not convinced. [No budget](NO-BUDGET.md) after it was not accepted either. **Do not build or rename anything after this page.** Until the new names are accepted, the data and the other pages keep the old names, which stand in the second column here.
 
 ## How a patch looks
 

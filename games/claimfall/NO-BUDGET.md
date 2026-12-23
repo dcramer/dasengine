@@ -1,5 +1,7 @@
 # No budget: the theme
 
+**State: not accepted.** On 2026-12-22 the owner read it with [Neon's names](NEON.md) and found it mostly bad, with a few good ideas. Its three trial props are stopped. Do not build or rename anything after this page.
+
 **A tiny studio promised the greatest space strategy game ever made. The money went into the trailer. This is what it could still afford.** The idea is the owner's, of 2026-12-22, and they accepted the look the same day. **The names are open:** the first ones were descriptions and no names.
 
 It replaces [Patched](PATCHED.md). What each thing does, costs and beats stays as it is in [the tree](TREE.md) and [the units](UNITS.md).
