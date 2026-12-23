@@ -50,14 +50,18 @@ def views():
             lines.append(camera(out/f"p{i}.png",name,"idle",0,a,e,.5,at))
     close=[(15,2,(.258,.463,-.226)),(46,18,(.394,.112,-.096)),
            (41,3,(.523,1.374,-.157)),(-163,26,(-.189,1.752,.132)),
-           (-38,16,(-.689,1.029,-.612)),(26,11,(.544,1.589,-.229)),
+           (-38,16,(-.585,1.201,-.809)),(26,11,(.544,1.589,-.229)),
            (0,-1,(0,1.818,-.462)),(-24,39,(.022,1.958,-.39)),
-           (-8,14,(-.548,1.659,-.31))]
+           (-8,14,(-.548,1.659,-.31)),(-48,3,(-.393,.913,-.51)),
+           (-30,68,(-.445,1.26,-.597)),(73,23,(.412,.143,-.025))]
     for i,(a,e,at) in enumerate(close):
         lines.append(camera(out/f"repair{i}.png",name,"idle",0,a,e,.502,at))
     for j,t in enumerate((.22,.33,.43,.56,.78,1)):
         lines.append(camera(out/f"release{j}.png",name,"fall",1.5*t,5,57,3.1,(0,.81,.356)))
+    for j,t in enumerate((.073,.181,.223,.268)):
+        lines.append(camera(out/f"glove{j}.png",name,"fall",1.5*t,12,-8,.685,(-.217,.854,-.572)))
     render(lines,[pack],size,size)
+    sheet([f"glove{j}.png" for j in range(4)],392,392,4,"grip")
     sheet([f"repair{i}.png" for i in range(len(close))],414,414,3,"repairs")
     sheet([f"release{j}.png" for j in range(6)],330,330,3,"release")
     # Both packs export the same shape name, so draw them in separate runs.

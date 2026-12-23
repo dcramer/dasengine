@@ -1,4 +1,4 @@
-"""Finishes confined to the replacement parts. Maps in physical shop units."""
+"""Weathering the inherited suit and brush coating its fitted replacements."""
 from _shaft_finish import furnace,finish,art,stock
 from _metal import enamel
 from contextlib import contextmanager
@@ -72,8 +72,11 @@ def coatings(frame):
                 return wear(mat)
             if k=="pitglass":
                 return porthole(True,anti_glare=True)
-            if k in ("recoat","hammered"):
-                return weathered(mat,k=="hammered")
+            if k=="hammered":
+                return weathered(mat,(-.334,.696,(.177,-.146),
+                                 ((0,.205),(1.274,.139),(-1.274,.139))))
+            if k=="recoat":
+                return weathered(mat)
             return original(mat)
         def unwrap(obj,scale):
             mapping(obj,scale)

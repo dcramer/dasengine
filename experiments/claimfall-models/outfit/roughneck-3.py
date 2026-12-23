@@ -1,6 +1,6 @@
 """Relief watch. A colliery turnout marker takes the place of a lost shell."""
 from _relief import *
-from _relief_wear import old_plate,pipe_gouges,sleeve
+from _relief_wear import old_plate,pipe_gouges,sleeve,patina,shroud
 
 
 def marker(x,v,d=0):
@@ -157,6 +157,8 @@ def seedling():
 def assemble():
     stock()
     old_plate()
+    shroud()
+    patina()
     adapters()
     shield()
     pump()

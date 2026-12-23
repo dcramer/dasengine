@@ -36,7 +36,7 @@ def pressed():
             # Make clearance behind the knee cap for the compressed liner.
             def clearance(p):
                 x,y,z=p.T
-                z+=.046*np.clip((y-.315)/.06,0,1)*np.clip((-z-.096)/.052,0,1)
+                z+=.046*np.clip((y-.287)/.063,0,1)*np.clip((-z-.096)/.052,0,1)
             shop.form(o,leg_frame(k),clearance)
         if k.startswith("shin") and skin=="ram":
             s=-1 if k.endswith("l") else 1
@@ -72,11 +72,11 @@ def torn_knee(k,plate):
             return face(x,y,.007+.001*sin(96*x))
         surface("crack stop",38,10,band,mid,.011)
         for s in SIDES:
-            seam([band(.5+s*.42,i/8) for i in range(9)],.0047,F)
-            seam([band(.5+s*(.24+i*.02),int(s>0)) for i in range(9)],.004,F)
+            seam([band(.5+s*.483,i/8)+V(F)*.005 for i in range(9)],.0052,F)
+            seam([band(.5+s*(.24+i*.02),int(s>0))+V(F)*.005 for i in range(9)],.0044,F)
             pin(band(.5+s*.306,.5),face(s*.051,.452+.33*s*.051,.017),.009,shop.rubbed,16)
         for i in (0,1):
-            seam([band(.393+.014*j,i) for j in range(15)],.0037,F)
+            seam([band(.393+.014*j,i)+V(F)*.005 for j in range(15)],.0037,F)
 
 
 def old_plate():
@@ -104,8 +104,8 @@ def old_plate():
         frame=leg_frame("shin"+k)
         with fitting("shin"+k,"ram"),move(frame):
             point=shop.projection(parts["shin"+k],frame)
-            for j,(x,y,dx,dy,r) in enumerate([(-.113,.429,.167,.009*s,.032 if s<0 else .017),
-                    (-.087,.439,.069,.004,.006),(.061,.462,.051,.016,.013),
+            for j,(x,y,dx,dy,r) in enumerate([(-.113,.429 if s<0 else .402,.167,.009*s,.028 if s<0 else .013),
+                    (-.082,.438,.052,.009,.004),(.061,.462,.051,.016,.013),(-.029,.499,.081,.008,.009 if s<0 else .003),
                     (-.087,.167,.159,-.028,.019),(-.117,.196,.061,-.028,.007),
                     (.074,.333,.034,-.08,.014)]):
                 shop.rub(point,(x*s,y),(s*(x+dx),y+dy),r,s*2+j)
@@ -113,7 +113,7 @@ def old_plate():
         with fitting("foot"+k,"ram"),move(shoe(s)):
             toe_point=shop.projection(toe,shoe(s))
             for i,(x,y,l) in enumerate([(-.114,.123,.12),(-.063,.149,.087),(.041,.114,.053)]):
-                shop.rub(toe_point,(x*s,y),(s*(x+l),y+.008),.012-i*.003,i,(dark,shop.rubbed))
+                shop.rub(toe_point,(x*s,y),(s*(x+l),y+.008),(.009-i*.002)*(1 if s>0 else .48),i,(shop.scuff,shop.rubbed))
             if s>0:
                 # Two runs follow the drainage channels between tread bars.
                 for z in (-.224,-.17):
@@ -163,7 +163,8 @@ def pipe_gouges():
             r=.1495+d
             return (r*sin(a),y,-r*cos(a))
         for i,(x,y,length,r) in enumerate([(.04,.245,.172,.022),(.077,.224,.123,.006),
-                   (.502,.252,.15,.018),(.518,.247,.132,.006),(.48,.209,.061,.009),(.392,.206,.131,.012),(.477,.243,.094,.016),(.752,.236,.158,.026),
+                   (.502,.252,.15,.018),(.48,.209,.061,.009),(.392,.206,.131,.012),
+                   (.53,.292,.086,.006),(.752,.236,.158,.026),
                    (.736,.257,.108,.005),(.341,.262,.062,.008)]):
             shop.rub(cast_point,(x,y),(x+length,y-.031),r,i)
         for y in (.083,rest.length-.076):
@@ -171,3 +172,40 @@ def pipe_gouges():
                 with move(turn(j*60+9,"Y")):
                     tube(.009,.011,(0,y,-.161),"Z",sides=14,stuff=steel)
                     tube(.004,.005,(0,y,-.166),"Z",sides=6,stuff=dark)
+
+def shroud():
+    # Brush the same recognition band over the top cover as on the drill
+    # pipe. Follow the actual shroud, including its longitudinal crown.
+    frame=turn(90,"X")
+    part=max((o for o in art._all() if o["skin"].startswith("press-barrel")),
+             key=lambda o:max(v.co.y for v in o.data.vertices))
+    point=shop.projection(part,frame)
+    with fitting("carrier","ram"),move(frame):
+        lines=[]
+        for i in range(99):
+            x=(i-49)*.00175
+            h=.0018*sin(374*x)+.0009*cos(783*x)+.009*sin(33*x)
+            a=-.726+.144*x+h
+            b=-.513+.144*x+.49*h+.002*sin(859*x)
+            lines.append(((x,a),(x,b),.0011))
+        shop.strip("recognition",point,lines,brush,.0014,26)
+        def top(x,z,h):
+            return point(x,z,.002+h)
+        for x,z,w,l in ((.073,-.71,.009,.15),(.065,-.688,.004,.081),
+                        (-.057,-.65,.008,.105),(-.036,-.544,.002,.041)):
+            shop.rub(top,(x,z),(x-.014,z+l),w,z*9)
+
+
+def patina():
+    # Pocket of carbonate where the wiping rag cannot reach under the lip.
+    green=enamel("carbonate","437467",.77,.19)
+    with fitting("head","ram"),move(BELL):
+        for a,r in ((0,.193),(73,.124),(-73,.124)):
+            with face(0,.022,0,a):
+                for start,span in ((.17,1.06),(1.74,.95),(3.32,.72),(4.5,1.12)):
+                    def fillet(u,v):
+                        t=start+span*u
+                        width=.002+(.011+.002*sin(131*t)+.002*cos(49*t))*sin(pi*u)**.61
+                        rad=r*1.089+.0006*sin(77*t)+.001
+                        return rad*cos(t),rad*sin(t),-.337+width*v
+                    surface("oxide seam",64,3,fillet,green,.0026)

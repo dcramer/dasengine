@@ -1,5 +1,7 @@
 # Relief watch
 
+The final repair passes and pack measurements are under [Twenty-five years in service](#twenty-five-years-in-service). Rounds 1–4 cover the accepted clean suit.
+
 Third Roughneck. Left behind. The files in each rN under `target/outfit/roughneck-3/` are GPU pictures of the pack. The range sheets use 5 m and crops from 40 m. Close views use 0.502 m from the aim point. In the three-way comparison the first design is left, the second centre and this one right.
 
 ## Round 1
@@ -32,14 +34,14 @@ The pack is 30,622,288 bytes. Of 33 skin slots, 32 are distinct by mip data, 10 
 
 ### Rebuild
 
-Use the first two masters in `~/.local/share/claimfall-models/`, including the first rifle. The two earlier packs are read only for the comparison. The existing local Blender launcher runs the installed executable with `-t 8`. The art script writes the new master. The separate `relief_reduce.py` accepts a triangle count after its script name in the Blender art runner for another field reduction.
+Use the first two masters in `~/.local/share/claimfall-models/`, including the first rifle. Keep the accepted third pack at `target/outfit/roughneck-3-clean.pack` for the comparison. The earlier packs are read only. The existing local Blender launcher runs the installed executable with `-t 8`. The art script writes the new master. The separate `relief_reduce.py` accepts a triangle count after its script name in the Blender art runner for another field reduction.
 
 ```sh
 A=experiments/claimfall-models/outfit
 D=target/outfit/roughneck-3
 Y=target/outfit/review/out/release/yard
-export CHECK="$PWD/$D/r4" STEP=12
-export DAS_BLENDER="$PWD/target/outfit/blender" MAP_SIZE=1024 TARGET=991000
+export CHECK="$PWD/$D/w3" STEP=12
+export DAS_BLENDER="$PWD/target/outfit/blender" MAP_SIZE=1024 TARGET=996000
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=8
 mkdir -p "$CHECK"
 nice -n 10 taskset -c 8-15 sh "$A/review.sh"
@@ -48,7 +50,7 @@ nice -n 10 taskset -c 8-15 cargo das art check "$A/roughneck-3.py"
 nice -n 10 taskset -c 8-15 "$Y" edges "$D.pack"
 nice -n 10 taskset -c 8-15 "$Y" poses "$D.pack" "$CHECK" > "$CHECK/poses"
 nice -n 10 taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-code 3 -P "$A/relief_check.py"
-sg render -c "nice -n 10 taskset -c 8-15 python3 $A/relief_views.py r4"
+sg render -c "nice -n 10 taskset -c 8-15 python3 $A/relief_views.py w3"
 sg render -c "nice -n 10 taskset -c 8-15 python3 $A/relief_film.py films"
 ```
 
@@ -85,3 +87,59 @@ follows a path with laid wire or cord. `daylight` registers the lower and upper
 exposure heights for `weathered`. Keep undercoat and metal on their own fixed
 materials. The placements and movement belong to the wearer in `_relief_wear.py`,
 `roughneck-3.py` and `_relief.py`.
+
+### Wear pass 2
+
+The hand now opens at the thumb and the row of knuckles, pulls clear and
+swings wide. Both the thigh and gun cleared the pipe in the sampled fall, but
+the pipe stopped about 26 mm above ground. The mended bellows, worn toe, wire
+and stitching showed at 0.5 m. The pale scrapes were still too reflective on
+the damaged shoulder. The liner stayed behind the knee this time. In the four
+tints the marker and shoulder still read from the front and the upper quarter,
+with the yellow weakest over the old sign. The overhead estimate fell to
+17.6%. I chose to brush the top cover of the rifle with the same paint pot as
+the sleeve for the last round. The full control mesh for this pass is in
+`w2.blend`.
+
+### Wear pass 3, final
+
+In `target/outfit/roughneck-3/w3/before-after.jpg` and `ten.jpg` the ground
+shoulder corner, exposed metal, welded knee strap, dinged boots and the band on
+the rifle carry the change. The forearm casing, front and top views keep the
+side colour visible. I measured 19.7% overhead by the red/blue difference
+method above. The boots and shoulder stay distinct in black. At 40 m I can
+identify the unit and sign silhouette but lose individual repairs. In the
+half-metre views I can pick out the two backed bores, missing bolt, rope on
+the tool lamp, air hose sleeve, wire twists, fraying and the stitches on the
+bellows. The new visor leaves the eyes in view under the frontal light.
+
+The weakest area is the rear. The pump and the backs of the greaves look
+younger than the rest of the suit. The big paint chips still have quite
+distinct boundaries up close and the wire partly sinks into the toe cap.
+Yellow over ochre still has less contrast than the other three tints. The
+glass has a fixed face and reflection. The four fingers of the support glove
+open together, with a separate thumb. The palm intersects the grip while it
+holds the rifle and clears it by 0.30 s in the fall.
+
+The final master is `~/.local/share/claimfall-models/roughneck-3/roughneck-3.blend`
+and matches `w3.blend`. It has 1,541,604 control triangles and 24,235,136
+evaluated triangles. Blender took 56 seconds and the importer 57.9 seconds.
+The pack `target/outfit/roughneck-3.pack` is 36,799,120 bytes. Its seven levels
+are 990,476 / 396,190 / 194,512 / 77,227 / 30,642 / 12,026 / 4,721 triangles.
+Of 39 slots, 38 skins are distinct and 10 new when compared by mip data with
+the three earlier packs. The importer measured 1,083 pixels per metre on the
+repainted armour, 1,746 on the brush coat, 1,058 on the bell, 4,157 on the
+front window and about 1,700 on the exposed layers.
+
+Art check reported zero loose pieces out of 3,848 and 0% flat and empty.
+All 56 movement and level combinations had an edge ratio of 1.000000. At
+120 Hz maximum sampled planted foot drift was 0.00029 mm and held palm
+drift was 0.01025 mm. The sole minima were 0.008 mm below grade after
+packing. The pump landed 0.73 mm above grade and the released forearm came
+within 1.77 mm. The pipe cleared the thigh and rifle in the release samples.
+The collision checks cover selected pairs and times only.
+
+I checked the two-camera contact sheet, the close release sequence and decoded
+frames of the 487-frame, 30 fps film at `target/outfit/roughneck-3/films/roughneck-3.mp4`.
+It covers all eight takes with the original speeds. The two new glove bones
+bring the total to 27. The previous reel is under `clean-films/`.

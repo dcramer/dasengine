@@ -11,10 +11,10 @@ from _paint import read
 
 oxide=enamel("leadground","744e34",.68,.21)
 under=enamel("zincground","89806c",.66,.32)
-rubbed=enamel("groundsteel","afa993",.49,.75)
+rubbed=enamel("groundsteel","a8a596",.57,.68)
+scuff=enamel("wornmetal","726d63",.59,.72)
 hemp=enamel("hemp","b49360",.79)
 canvas=enamel("waxedduck","635342",.81)
-
 
 
 def form(obj,frame,fn):
@@ -118,7 +118,7 @@ def strip(name,point,stations,mat,depth=.00065,across=3):
     return obj
 
 
-def rub(point,a,b,r,phase=0,coats=(oxide,under,mid,rubbed),bow=.06):
+def rub(point,a,b,r,phase=0,coats=(oxide,under,scuff,rubbed),bow=.06):
     """Directional delamination. Outline the contact, then break through in its
     centre. Nested, low-pass profiles keep the primer attached to the steel."""
     d=V(b)-V(a)
@@ -128,11 +128,11 @@ def rub(point,a,b,r,phase=0,coats=(oxide,under,mid,rubbed),bow=.06):
     layers=[[] for m in coats]
     for j in range(steps+1):
         t=j/steps
-        s=t*length*131+phase
+        s=t*length*111+phase
         axis=V(a)+d*t+normal*(bow*length*sin(pi*t)+r*(.083*sin(s)+.044*cos(1.79*s)))
         shape=.009+sin(t*pi)**.54
-        left=shape*r*(.82+.23*cos(.67*s)+.145*sin(1.57*s)+.08*cos(5*s)+.065*sin(10*s))
-        right=shape*r*(.76+.19*sin(.49*s)+.21*cos(1.31*s)+.07*sin(5.2*s)+.073*cos(9*s))
+        left=shape*r*(.82+.23*cos(.67*s)+.145*sin(1.57*s)+.051*cos(4*s)+.026*sin(9*s))
+        right=shape*r*(.76+.19*sin(.49*s)+.21*cos(1.31*s)+.049*sin(4.2*s)+.033*cos(8*s))
         for k,layer in enumerate(layers):
             # The previous coat survives on one side of the chip. The
             # skid polished only a few high points in the direction of travel.
@@ -140,8 +140,8 @@ def rub(point,a,b,r,phase=0,coats=(oxide,under,mid,rubbed),bow=.06):
             l=1-.057*k-.21*f*(.5+.5*sin(s*1.04))
             w=1-.042*k-.13*f*(.5+.5*cos(s*1.86))
             if k==len(layers)-1 and k>1:
-                l*=.34+.29*cos(s*.44)
-                w*=.58+.35*cos(s*.62)
+                l*=.18+.13*cos(s*.44)
+                w*=.48+.29*cos(s*.62)
             layer.append((axis-normal*left*l,axis+normal*right*w,.00051+.00029*k))
     for path,m in zip(layers,coats):
         strip("contact",point,path,m,.00029,max(1,int(r/.004)))
@@ -240,7 +240,7 @@ def daylight(obj,frame,base,span,material):
     uv.foreach_set("uv",a.ravel())
 
 
-def weathered(mat,copper=False):
+def weathered(mat,bell=None):
     """Old paint shaded below a lip or verdigris at the riveted seams."""
     from _paint import finish
     w=art.SKIN
@@ -251,25 +251,27 @@ def weathered(mat,copper=False):
     fleck=stripe(91,43)*stripe(132,-99)+.4*stripe(37,-61)+grit
     mod=.005*stripe(13,3)+.003*stripe(41,13)+.002*fleck
     h=.035*fleck+.03*grit
-    if copper:
+    if bell is not None:
         # Seam heights and the three window radii use the original bell's
         # fitting coordinates. Water carries oxide down from each rivet row.
-        v=y*.696-.334
+        base,span,seams,windows=bell
+        v=y*span+base
         a=tau*(x-.5)
         patina=0
-        for edge in (.177,-.146):
+        for edge in seams:
             delta=v-edge+mod
             patina+=np.exp(-abs(delta)*44)*(1+.6*np.maximum(0,np.cos(32*a)))
-        for centre,r in ((0,.182),(1.274,.119),(-1.274,.119)):
+        for centre,r in windows:
             dist=np.hypot(.315*(a-centre),v-.022)-r
             patina+=np.exp(-abs(dist+mod)*51)
-        oxide=np.clip(patina*(.525+.143*fleck+.121*stripe(19,4))-.084,0,.79)
-        rgb=(1-oxide[:,:,None])*[.39,.135,.057]+oxide[:,:,None]*[.042,.167,.138]
-        return finish("aged copper",rgb,.531+.026*fleck+.226*oxide,.75-.47*oxide,h+.22*oxide)
+        oxide=np.clip(patina*(.731+.17*fleck+.19*stripe(19,4))-.093,0,.86)
+        rgb=(1-oxide[:,:,None])*[.342,.115,.047]+oxide[:,:,None]*[.044,.204,.17]
+        return finish("aged copper",rgb,.608+.026*fleck+.226*oxide,.75-.47*oxide,h+.22*oxide)
     fade=np.clip((y+.54*mod-.37)*1.97,0,1)
     brush=stripe(8,183)*stripe(19,251)
     # Broken border of an older, darker coat. Top chalks in the sun.
     overlap=np.clip(126*(.45-y+.04*stripe(6,1)+.017*stripe(13,3)+mod),0,1)
-    value=.489+.451*fade-.17*overlap+.026*fleck+.068*brush*overlap
+    scumble=.023*stripe(12,26)*stripe(24,-21)+.021*stripe(62,81)
+    value=.532+.406*fade-.144*overlap+.028*fleck+.068*brush*overlap+scumble
     rgb=value[:,:,None]*[1,.978,.927]
     return finish("recoat",rgb,.524+.139*fade-.073*overlap+.024*grit,0,h+.072*brush*overlap)

@@ -29,7 +29,7 @@ for k,n in clips.items():
             at=(0,1.30,-.63)
             dist=2.78
         if k=="fall":
-            angles=((7,26),(-82,8))
+            angles=((6,49),(-82,9))
             at=(0,.951,.471)
             dist=3.73
         for j,(a,e) in enumerate(angles):

@@ -84,7 +84,7 @@ def movement(name,t):
         elbow=q["chest"].inverted() @ q["fore.l"] @ gait.ARMS[".l"][1]
         open_hand=gait.ease(t,.173,.323)
         swing=.28*gait.ease(t,.173,.382)+.72*gait.ease(t,.365,.768)-.058*gait.arc(t,.77,.823,.83,.95)
-        move_arm=q["chest"] @ about(elbow,turn(130*swing,"Y") @
+        move_arm=q["chest"] @ about(elbow,turn(132.68*swing,"Y") @
                  turn(-8*open_hand+9*swing,"X")) @ q["chest"].inverted()
         for key in ("fore.l","hand.l"):
             q[key]=move_arm @ q[key]
@@ -313,10 +313,9 @@ def spade():
                             (-.035,.044,z),(-.076,.027,z)],.006,.024)
             shop.twist([(.038,.028,-.072),(.049,.016,-.057),(.042,.026,-.038),
                         (.029,.041,-.022)],.007,.022)
-            for z in (.064,):
-                tube(.049,.028,(0,0,z),"Z",sides=60,stuff=strap)
-                slab(-.038,0,z,.059,.081,.032,strap,.009,.004)
-                bolt((.049,0,z),(1,0,0),.007)
+            tube(.049,.028,(0,0,.064),"Z",sides=60,stuff=strap)
+            slab(-.038,0,.064,.059,.081,.032,strap,.009,.004)
+            bolt((.049,0,.064),(1,0,0),.007)
 
 
 def repairs():
@@ -378,9 +377,8 @@ def repairs():
                     tube(.0278,.018,hole=.024,sides=36,round=.001,stuff=strap)
             for s in SIDES:
                 pin((-.036,s*.082,-.003),(.036,s*.082,-.003),.009,trimring,16)
-        for z in (.064,):
-            with face(.139,.134,-.744+z):
-                slab(.044,-.006,0,.021,.052,.045,mid,.005,.003)
-                pin((.057,-.021,0),(.057,.021,0),.008,steel,16)
-                for i in range(5):
-                    pin((.045,-.004+.007*i,.009),(.054,-.004+.007*i,.009),.0022,vent,12)
+        with face(.139,.134,-.68):
+            slab(.044,-.006,0,.021,.052,.045,mid,.005,.003)
+            pin((.057,-.021,0),(.057,.021,0),.008,steel,16)
+            for i in range(5):
+                pin((.045,-.004+.007*i,.009),(.054,-.004+.007*i,.009),.0022,vent,12)
