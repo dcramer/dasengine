@@ -1,0 +1,190 @@
+"""The last regiment. Dimensions of additions are in millimetres."""
+from heir import *
+
+finishes=dict(brass="cast",frame="reed",flute="oxide",stone="satin",mirror="bisque",
+    scar="wire",suit="stocking",seal="cord",cloth="pile",onyx="stocking",pearl="nacre",
+    crystal="shell",blade="flame",rim="ember",eye="flame",skin="cord",nail="reed",
+    side="inlay",steel="oxide",opal="nacre",pewter="cast",silver="reed")
+
+def collect():
+    saved={}
+    for model in ["duelist","strider","duelist-2"]:
+        with extract(model) as a:
+            parts,skeleton=json.loads(str(a["meta"]))
+            if model=="duelist":
+                rig.extend((b,"base" if b.startswith("foot.") else parent,p) for b,parent,p in skeleton)
+            for name,b,f,sign,res,flags in parts:
+                p=a[name].astype(float)
+                key=finishes.get(f,f)
+                shape=name.split('.')[0]
+                if model=="duelist-2":
+                    key=f
+                    p[:,:,2]-=80
+                if model=="strider":
+                    b="chest"
+                    turn=Matrix.Rotation(radians(31),3,"Z")@Matrix.Rotation(radians(10),3,"Y")
+                    p=(p-[851,1452,-800])@V(turn).T+[474,1783,3]
+                    if shape=="shield" and f=="side":key="oxide"
+                if model=="duelist":
+                    if shape in ("greave","poleyn","toe","talon"):key="bisque"
+                    if shape=="mantle":key="satin"
+                    if b=="blade.l":
+                        c=V([-773,1172,-252])
+                        p=c+.626*(p-c)
+                        key="shell" if f=="blade" else "reed"
+                    if b=="fore.l" and shape in ("talon","coil","torch","cannon"):key="oxide" if f!="frame" else "cast"
+                    if shape=="greave" and sign<0:
+                        p=p[:round(.79*len(p))]
+                        p[:,:,1]+=ramp(np.linspace(0,1,len(p)),0,1)[:,None]*9
+                form.side=sign
+                o=grid(name,b,key,p*[sign,1,1],*res)
+                for k,v in flags.items():o[k]=v
+                o["salvage"]=model+"/"+name
+                saved[model,name]=o
+    form.side=1
+    return saved
+
+def coronet(saved):
+    b="head"
+    # Short remnant of a ridge. The broken end is held by a pair of cleats.
+    sweep("nape",b,"cast",[(0,2142,-84,14,8),(0,2165,-16,37,32),(0,2155,57,45,41),(0,2123,143,30,37),(0,2112,161,23,22)],Y,res=(36,35),lip=5)
+    for j in [-1,1]:
+        rod(b,"reed",[(j*16,2187,-47,2),(j*28,2186,12,5),(j*30,2172,73,4),(j*18,2132,157,1)],4)
+        stud(b,"wire",[32*j,2140,114],6)
+    for z in [92,105]:
+        circlet("cramp",b,"wire",[0,2168-.27*z,z],unit([0,-.37,1]),38,3,Y)
+    sweep("restored",b,"bisque",[(0,2133,108,28,32),(0,2114,156,27,27),(0,2097,213,11,9),(0,2097,228,1,1)],Y,res=(28,21))
+    mask=saved["duelist-2","mask"]
+    # Close the two older seams on the cheek with an odd piece of glaze.
+    bounds=[(.256,-.222,.51),(.323,.147,.563),(.387,.212,.535),(.421,.441,.441)]
+    inset(mask,bounds,"shell",1.62,1.45)
+    chase(mask,"wire",[(.256,-.222,1.6),(.238,.18,1.65),(.256,.53,1.8)],offset=1.42)
+
+def inset(o,bounds,mat,h,w):
+    # Sample both faces directly from the damaged plate.
+    n,m=40,28
+    rows,cols=m*form.density+1,n*form.density
+    r,c,*_=o["grid"]
+    buf=np.empty((r,c,3),'f')
+    o.data.vertices.foreach_get('co',buf.ravel())
+    buf*=1000
+    t,a,b=curve(bounds,np.linspace(0,1,rows)).T
+    u=np.linspace(-pi,pi,cols,endpoint=False)
+    i=(r-1)*t[:,None]
+    j=c*(.5+(a[:,None]+(b-a)[:,None]*(.5+.5*sin(u)))/(2*pi))
+    def sample(i,j):
+        x,y=np.floor(i).astype(int),np.floor(j).astype(int)
+        def row(k):
+            return buf[k,y%c]+(j-y)[...,None]*(buf[k,(y+1)%c]-buf[k,y%c])
+        return row(x)+(i-x)[...,None]*(row(x+1)-row(x))
+    normal=unit(np.cross(sample(i+.1,j)-sample(i-.1,j),sample(i,j+.1)-sample(i,j-.1)))
+    grid("odd glaze",o["bone"],mat,sample(i,j)+normal*(h+w*cos(u))[:,None],n,m)
+
+def brackets():
+    b="chest"
+    for s in [-1,1]:
+        # Two cheeks carrying the former axle into the front and rear shell.
+        z=s*146
+        o=sweep("yoke",b,"cast",[(165,1620,z,27,23),(235,1747,z,63,32),(285,1822,z,52,28),(383,1851,z,36,22),(487,1804,z*.68,34,30)],s*-F,lip=11,res=(40,40))
+        for a in [-1,1]:
+            hem(o,"reed",a*.86,w=4)
+        hem(o,"oxide",0,w=10)
+        for t in [.22,.38,.59,.77,.91]:
+            stud(b,"wire",trace(o,t,0,11),6)
+        rod(b,"reed",[(221,1693,z),(287,1647,z),(324,1677,z),(345,1767,z),(395,1846,z)],16)
+        curl(b,"cast",V([299,1726,z]),X*43,Y*54,11)
+        for y in [1653,1765]:
+            p=V([232,y,z*1.22])
+            coil(b,p,-s*F,23,[(-29,1),(0,1),(3,.76),(11,.78)],"reed",Y)
+            stud(b,"wire",p-s*F*12,10)
+    rod(b,"cast",[(334,1808,-149),(300,1827,0),(334,1808,149)],33)
+    for z in [-108,108]:
+        circlet("hook",b,"reed",[318,1817,z],F,34,6,Y)
+
+def damage(o,positions):
+    r,c,*_=o["grid"]
+    p=np.empty((r,c,3),'f')
+    o.data.vertices.foreach_get("co",p.ravel())
+    p*=1000
+    t=np.linspace(0,1,r)[:,None]
+    a=np.linspace(-pi,pi,c,endpoint=False)[None,:]
+    for j,(v,u,w) in enumerate(positions):
+        # Split the lip with angular, uneven breaks. A lining shows in the cut.
+        d=(abs((t-v)/w)+abs((a-u)/.25)+.126*sin(65*a+158*t))
+        sink=ramp(d,1.17,.47)
+        p+=sink[...,None]*(p.mean(1)[:,None,:]-p)*.12
+    o.data.vertices.foreach_set("co",np.ascontiguousarray(p*.001,'f').ravel())
+    for j,(v,u,w) in enumerate(positions):
+        chase(o,"wire" if not j else "cast",[(v-w,u,1),(v-.34*w,u-.153,2.3),(v,u-.2,2.9),(v+.51*w,u-.117,1.7),(v+w,u,.6)],offset=1.25,res=(12,26))
+
+def armour(saved):
+    get=lambda k:saved["duelist",k]
+    damage(get("looking glass"),[(.575,1.195,.084),(.334,-1.19,.042),(.719,-1.17,.061)])
+    for sign,ext in [(1,""),(-1,".001")]:
+        form.side=sign
+        for k in ["poleyn","greave"]:
+            o=get(k+ext)
+            damage(o,[(.41,1.09,.095),(.61,-1.22,.073)])
+            for a in [-1,1]:
+                hem(o,"reed",1.42*a,w=4)
+        if sign<0:
+            o=get("greave.001")
+            for t,r,key in [(1,8,"reed"),(.94,5,"cast"),(.88,2,"wire")]:
+                rim(o,key,t,r)
+            for a in np.arange(-1.6,1.65,.31):
+                stud(o["bone"],"cast",trace(o,.918,a,1),6)
+            o=get("cannon.001")
+            for t in [.342,.574]:
+                for dt in np.linspace(-.039,.039,5):rim(o,"cord",t+dt,7)
+                for dt in [-.041,.041]:rim(o,"reed",t+dt,3)
+                for a in np.linspace(-1.1,.85,7):
+                    stud("fore.l","reed",trace(o,t,a,8),4)
+    form.side=1
+
+def curtain():
+    b=bone("cape","chest",[-299,1810,4])
+    for j in range(1,4):bone("train"+str(j),"cape" if j==1 else "train"+str(j-1),[-374,1812-376*j,263+57*j])
+    # From the short front corner, over the shoulder, to the long back corner.
+    def folds(p,t,a):
+        u=sin(a)
+        p[...,1]+=(u*.5+.24*sin(u*6))*150*(bell(t/.17)+bell((t-1)/.13))
+        ripple=sin(14*u+2*t)+.26*sin(28*u+4*t+.3)
+        p[...,2]+=ripple*23*np.tanh(11*(t-.30))
+        p[...,1]+=ripple*14*bell((t-.30)/.098)
+    control=[
+      (-423,1429,-139,136,6),(-377,1624,-195,171,8),(-322,1808,-165,173,8),
+      (-317,1870,-7,155,8),(-316,1810,157,181,8),(-336,1613,237,220,8),
+      (-341,1417,291,235,8),(-339,1228,349,251,8),(-401,1006,372,253,8),
+      (-430,797,418,253,7),(-448,594,469,276,6)]
+    n,m=128,104
+    t=np.linspace(0,1,m*form.density+1)
+    a=np.linspace(-pi,pi,n*form.density,endpoint=False)[None,:]
+    rows=curve(control,t)
+    normal=unit(np.cross(np.gradient(rows[:,:3],axis=0),X))
+    p=rows[:,None,:3]+(rows[:,3:4]*sin(a))[...,None]*X+(rows[:,4:5]*cos(a))[...,None]*normal[:,None]
+    folds(p,t[:,None],a)
+    o=grid("curtain",b,"pile",p,n,m)
+    for s in [-1,1]:
+        for a,w in [(1.51,4),(1.27,1.8)]:hem(o,"reed",s*a,w=w)
+    for t in [.009,.024,.968,.992]:
+        rim(o,"reed",t,2,-1.57,1.57,84)
+    for a in np.linspace(-1.16,1.16,7):
+        p=trace(o,.24,a,10)
+        circlet("ring",b,"reed",p,Y,33,5)
+        stud(b,"cast",p+F*30,9,13,7)
+    for t,a in [(.104,-.249),(.68,.46),(.881,-.655)]:
+        for i in range(13):
+            dt=(i-6)*.0027
+            chase(o,"cord" if i%3 else "wire",[(t+dt,a-.18,1.65),(t+dt+.002,a,1.67),(t+dt,a+.14,1.6)],offset=1,res=(8,11))
+        for i in range(9):
+            da=(i-4)*.035
+            chase(o,"satin",[(t-.021,a+da,1),(t,a+da+.02,1.1),(t+.018,a+da,1)],offset=1.65,res=(8,10))
+
+def make(edition):
+    saved=collect()
+    coronet(saved)
+    for i in range(4):
+        coil("neck",V([0,1859+i*14,-47-i*6]),Y,117-i*3,[(-9,.93),(-6,1),(3,1),(8,.93)],"oxide" if i%2 else "cast",n=48)
+    brackets()
+    armour(saved)
+    curtain()

@@ -11,7 +11,7 @@ from form import *
 import ship
 from march import actions
 
-models = {"tubes": "star", "duelist-2": "fencer", "spindle-2": "harp"}
+models = {"duelist-3": "fittings", "tubes": "star", "duelist-2": "fencer", "spindle-2": "harp"}
 
 
 def build(name, edition):
@@ -136,7 +136,9 @@ def ship_trial(budget):
         else:
             b = mid
     parts = []
-    if workshop:
+    if name == "duelist-3":
+        import regent as program
+    elif workshop:
         import stunts as program
     else:
         import movement as program
@@ -148,11 +150,14 @@ def ship_trial(budget):
         o.data.update()
         if "inverted" in o:
             o["sign"] = -1
+        if name == "duelist-3":
+            rows, cols, _, _, loop = o["grid"]
+            n, m = min(cols, n), min(rows - 1 + loop, m)
         obj = ship.sample(o, n, m)
         lay(obj, o, n, m, kit)
         if workshop:
             program.hang(obj, o, n, m)
-        if name == "duelist-2" or workshop:
+        if name in ("duelist-2", "duelist-3") or workshop:
             x = np.empty(len(obj.data.vertices) * 3, "f")
             obj.data.vertices.foreach_get("co", x)
             pieces.setdefault(o["bone"], []).append(x.reshape(-1, 3))
