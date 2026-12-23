@@ -29,6 +29,7 @@ fn main() -> Result<(), String> {
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
     let (centre, d) = match name {
+        "pantomime" => (V(0., 3.29, -1.04), 12.9),
         "needler-2" => (V(0., 1.06, 0.04), 3.63),
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
         "drifter" => (V(0., 4.7, 0.), 12.8),
@@ -157,6 +158,49 @@ fn main() -> Result<(), String> {
         let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
         fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
     };
+    if name == "pantomime" && mode == "frames" {
+        let rays = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
+        for line in rays.lines() {
+            let (label, rest) = line.split_once(' ').unwrap();
+            let p = rest.split_whitespace().map(|a| a.parse::<f32>().unwrap()).collect::<Vec<_>>();
+            let range = p[6];
+            let level = if range > 20. {
+                kind.levels.iter().position(|(_, u)| *u >= range).unwrap_or(kind.levels.len() - 1)
+            } else {
+                0
+            };
+            shot(
+                label,
+                V(p[0], p[1], p[2]),
+                V(p[3], p[4], p[5]),
+                0.927,
+                level,
+                p[7] as usize,
+                "",
+                0.,
+                false,
+            )?;
+        }
+        for (clip, frames) in [
+            ("idle", [0.32, 0.49, 0.64, 0.74]),
+            ("walk", [0.02, 0.19, 0.46, 0.68]),
+            ("run", [0., 0.125, 0.25, 0.375]),
+            ("attack", [0., 0.28, 0.48, 0.65]),
+            ("fall", [0.18, 0.44, 0.7, 0.98]),
+        ] {
+            for (i, t) in frames.into_iter().enumerate() {
+                let dir = match clip {
+                    "attack" => V(0.26, 0.65, -0.9),
+                    "idle" => V(0.85, 0.16, -0.64),
+                    _ => V(1., 0.17, -0.18),
+                };
+                let time =
+                    (clips.takes.iter().find(|c| c.name == clip).unwrap().moments - 1) as f32 * t / 30.;
+                shot(&format!("pose-{clip}-{i}"), centre + dir * d, centre, 0.98, 0, 2, clip, time, false)?;
+            }
+        }
+        return Ok(());
+    }
     if mode == "preview" {
         let mut ix = 0;
         for (take, frames) in [
@@ -290,6 +334,7 @@ fn main() -> Result<(), String> {
                 shot(&format!("lod{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, "", 0., false)?;
                 let (take, time) = match name {
                     "nipper" => ("run", 0.17),
+                    "pantomime" => ("run", 0.21),
                     "needler-2" => ("crawl", 0.32),
                     "needler" => ("slither", 0.4),
                     "skimmer" => ("throw", 0.63),
