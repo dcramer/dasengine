@@ -6,9 +6,9 @@ CLIPS=dict(idle=108,walk=36,run=16,sprint=14,aim=24,fire=3,reload=36,fall=48)
 PACE=dict(walk=(1.35,21,.123),run=(6.5,4,.301),sprint=(8.775,3,.378))
 H=V((0,.984,.05))
 GLASS=V((0,1.817,-.202))
-GUN=V((.341,1.238,-.505))
+GUN=V((.341,1.244,-.547))
 DRUM=V((0,-.092,-.245))
-GRIPS={"r":V((0,0,0)),"l":V((-.067,-.008,-.495))}
+GRIPS={"r":V((0,-.051,.012)),"l":V((-.089,-.075,-.446))}
 BONES={"base":"","hips":"base","chest":"hips","head":"chest","drill":"base",
        "ram":"drill","feed":"drill","drum":"feed"}
 for s,k in SIDES_NAMED:
@@ -30,7 +30,7 @@ def links(q,first,second,a,b,pole,u,v):
 
 
 def ankle(t,name,s,fall):
-    p=V((s*.238,.132,.064+s*.073))
+    p=V((s*.276,.132,.064+s*.073))
     if name in PACE:
         speed,stance,height=PACE[name]
         n=CLIPS[name]
@@ -65,7 +65,7 @@ def pose(name,t):
     fall=ramp(t,.125,.742) if name=="fall" else 0
     fold=bell(t,0,.31,.744) if name=="fall" else 0
     bounce=bell(t,.742,.805,.96) if name=="fall" else 0
-    release=ramp(t,.167,.513) if name=="fall" else 0
+    release=ramp(t,.145,.523) if name=="fall" else 0
     drop=.016+.009*breath+.043*aim+.012*impact
     lean=1.24*breath-4*aim+2.2*impact
     sway=.036*idle
@@ -80,19 +80,19 @@ def pose(name,t):
     q={"base":T((0,0,-PACE[name][0]*CLIPS[name]*t/30)) if moving else I}
     hip=T((sway,-drop+.026*impact,.026*impact))
     if name=="fall":
-        hip=T((0,-.016-.644*fall-.212*fold+.046*bounce,.284*fall))
+        hip=T((0,-.016-.6335*fall-.212*fold+.046*bounce,.284*fall))
         lean=53*fall-21*fold-4*bounce
     q["hips"]=hip @ about(H,turn(.25*twist,"Y") @ turn(32*fall,"X"))
     body=hip @ about(H,turn(twist,"Y") @ turn(lean,"X") @ turn(roll,"Z"))
     q["chest"]=body
-    q["head"]=body @ T(GLASS) @ turn(23*aim+5*idle,"Y") @ turn(4*aim-6*load-.57*lean-8*fall,"X")
+    q["head"]=body @ T(GLASS) @ turn(18*aim+4*idle,"Y") @ turn(4*aim-6*load-.47*lean-8*fall,"X")
     wave=sin(w-.61) if moving else .48*breath
-    grip=GUN.lerp(V((.327,1.391,-.386)),aim)
+    grip=GUN.lerp(V((.342,1.366,-.425)),aim)
     grip+=V((.015*wave,.018*wave+.093*load,.043*kick-.021*load))
     yaw=63-20*aim
     pitch=-12*(1-aim)+4*kick+3.4*wave
     if fast:
-        grip+=V((0,.104 if dash else .09,-.124 if dash else -.072))
+        grip+=V((0,.116 if dash else .102,-.087 if dash else -.038))
         yaw=86 if dash else 62
         pitch=21+5*wave if dash else -7+6*wave
     held=T(grip) @ turn(yaw,"Y") @ turn(pitch,"X") @ turn(25*load,"Z")
@@ -101,7 +101,7 @@ def pose(name,t):
         # Lose the tool before the pack hits. It rolls onto the drum.
         f=ramp(t,.167,.601)
         bump=bell(t,.601,.671,.796)
-        p=drill.translation.lerp(V((.793,.249,-1.133)),f)
+        p=drill.translation.lerp(V((.793,.24813,-1.133)),f)
         p.y+=.196*bell(t,.163,.313,.591)+.085*bump
         drill=T(p) @ drill.to_quaternion().slerp(turn(107,"Y").to_quaternion(),f).to_matrix().to_4x4()
     feed=ramp(t,.17,.416)*(1-ramp(t,.584,.794)) if name=="reload" else 0
@@ -115,12 +115,13 @@ def pose(name,t):
         links(q,"leg"+k,"shin"+k,q["hips"] @ (H+V((s*.143,0,0))),
               foot.translation,(s*.21,0,-1),.487,.496)
         hand=held @ T(GRIPS[k])
-        wrist=hand @ V((s*.093,0,.025))
+        offset=V(((.106 if s>0 else -.142),-.004,.092))
+        wrist=hand @ offset
         if name=="fall":
-            wrist=wrist.lerp(V((s*.624,.947,.017+s*.183)),release)
-            hand=T(wrist) @ turn(42*s*release,"X") @ turn(yaw*(1-release),"Y") @ T((-s*.093,0,-.025))
+            wrist=wrist.lerp(V((s*.713,.902,.092+s*.127)),release)
+            hand=T(wrist) @ turn(42*s*release,"X") @ turn(yaw*(1-release),"Y") @ T(-offset)
         q["hand"+k]=body @ hand
-        q["digits"+k]=body @ hand @ about((.076*s,0,.011),turn(-s*61*release,"Y"))
+        q["digits"+k]=body @ hand @ about((.076*s,0,.011),turn(s*76*release,"Y"))
         links(q,"arm"+k,"fore"+k,V((s*.337,1.491,.011)),wrist,
               (s*1.23,-.81,.47),.392,.414)
         for b in ("arm","fore"):

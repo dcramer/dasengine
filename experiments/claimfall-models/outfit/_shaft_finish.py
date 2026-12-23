@@ -101,11 +101,24 @@ def furnace(head):
     original=stock.tile
     mapping=stock.unwrap_stock
     def assign(mat):
+        if mat.name.split(".")[0]=="siskin":
+            return stock.glow(mat)
         if mat.name.split(".")[0] in ("hammered","duck","pitglass","sideglass"):
             return sheet(mat)
         return original(mat)
     def unwrap(obj,scale):
         mapping(obj,scale)
+        if obj["skin"]=="tread":
+            m=obj.data
+            layer=m.uv_layers.active.data
+            uv=read(layer,"uv",2)
+            ids=read(m.loops,"vertex_index",1,np.int32).ravel()
+            p=read(m.vertices,"co",3)[ids]
+            ix=np.array([mat.name.split(".")[0]=="slurry" for mat in m.materials])
+            mask=np.repeat(ix[read(m.polygons,"material_index",1,np.int32).ravel()],
+                           read(m.polygons,"loop_total",1,np.int32).ravel())
+            uv[mask]=np.column_stack((p[mask,2]*1.62+p[mask,0]*.967,.133+9*p[mask,1]))
+            layer.foreach_set("uv",uv.ravel())
         if obj["skin"]!="helmet":
             return
         m=obj.data

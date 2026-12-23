@@ -1,14 +1,16 @@
 """Self-rescuer, cage, lunch pail and weighted boots of the deep crew."""
 from _shaft_parts import *
+sole=enamel("slurry","5c5147",.61)
+feather=enamel("siskin","ffcb42",.73,0,.21)
 
 
 def canary():
     with part("chest","cockpit"),face(0,1.298,.548,180):
         tube(.14,.056,sides=80,round=.009,stuff=vent)
-        for r,h in ((.143,.022),(.135,.067),(.135,.242),(.072,.328)):
+        for r,h in ((.143,.022),(.135,.067),(.135,.276),(.072,.328)):
             tube(r,.011,(0,h,0),hole=r-.009,sides=80,round=.003,stuff=trimring)
-        for j in range(18):
-            with face(0,0,0,j*20):
+        for j in range(14):
+            with face(0,0,0,(j+.5)*360/14):
                 hose([(0,.018,-.128),(0,.212,-.128),(0,.263,-.123),
                       (0,.311,-.089),(0,.341,-.021)],.0044,16,stuff=trimring,smooth=6)
         tube(.046,.029,(0,.339,0),sides=36,round=.006,stuff=mid)
@@ -17,16 +19,16 @@ def canary():
         for s in SIDES:
             pin((s*.018,.09,0),(s*.018,.137,.005),.0047,copper,16)
             pin((s*.018,.092,-.019),(s*.018,.091,.019),.0042,trimring,16)
-        ball((.131,.102,.087),(0,.164,0),turn=(0,0,21),sides=40,stuff=ochre)
-        ball(.084,(.039,.21,-.002),sides=40,stuff=ochre)
+        ball((.131,.102,.087),(0,.164,0),turn=(0,0,21),sides=40,stuff=feather)
+        ball(.084,(.039,.21,-.002),sides=40,stuff=feather)
         for s in SIDES:
             ball(.012,(.059,.221,.032*s),sides=20,stuff=joint)
-            ball((.098,.058,.023),(-.015,.16,s*.036),turn=(0,0,24),sides=36,stuff=ochre)
+            ball((.098,.058,.023),(-.015,.16,s*.036),turn=(0,0,24),sides=36,stuff=feather)
             for j in range(3):
                 pin((-.061,.131+.009*j,.034*s),(-.013,.166+.005*j,.045*s),
                     .0031,trimring,12)
         crown((.065,.211,0),[(0,.033,.023,.006),(.036,.006,.005,.002)],trimring,"X",.001)
-        crown((-.044,.147,0),[(-.065,.042,.014,.005,0,-.031),(0,.028,.021,.005)],ochre,"X",.002)
+        crown((-.044,.147,0),[(-.065,.042,.014,.005,0,-.031),(0,.028,.021,.005)],feather,"X",.002)
 
 
 def air_supply():
@@ -158,3 +160,132 @@ def footwear(s,k):
             slab(0,0,0,.141,.202,.067,graph,.021,.011)
             slab(0,.066,-.034,.143,.096,.035,vent,.02,.009)
             cap((0,.047,-.056),F,.016)
+
+
+def service_kit():
+    # Air yoke and a protected pressure dial near the wearer's right hand.
+    with part("chest","service"):
+        slab(.372,1.581,.177,.201,.159,.286,vent,.04,.015)
+        pin((.297,1.55,.218),(.514,1.564,.196),.054,mill)
+        hub((.507,1.564,.196),(1,0,0),.085,bronze,6)
+        conduit([(.279,1.553,-.345),(.398,1.555,-.307),(.47,1.539,-.21),
+                 (.514,1.526,.052),(.477,1.559,.152)],.027)
+        conduit([(.512,1.546,.233),(.491,1.526,.356),(.423,1.484,.421),
+                 (.362,1.478,.437),(.297,1.474,.412)],.021)
+        for a in (-1,1):
+            with face(a*.24,1.561,-.407,-a*39):
+                tube(.051,.075,(0,0,.013),"Z",round=.007,sides=48,stuff=bronze)
+                bank((0,0,-.028),F,.058,6)
+                tube(.037,.014,(0,0,-.031),"Z",sides=48,stuff=joint)
+                for j in range(4):
+                    strip(0,-.021+j*.014,-.041,.056,.006,.009,steel,.002)
+        with face(.505,1.756,-.127):
+            pin((.072,0,.044),(.072,.007,-.006),.034,vent)
+        for i in range(7):
+            with face(.46,1.659,-.12):
+                x=-.13+.048*i
+                bolt((x,.031,-.018),F,.008)
+        with face(.584,1.732,.122,-90):
+            slab(0,0,0,.427,.102,.052,vent,.02,.008)
+            strip(0,0,-.029,.296,.062,.013,graph,.007)
+            legend("SHAFT 3",0,0,-.036,.031)
+            for a in SIDES:
+                bolt((a*.178,0,-.031),F,.012)
+    with part("chest","spine"),move(REEL):
+        for j in range(20):
+            with move(turn(18*j,"Z")):
+                cap((0,.259,-.151),F,.007)
+        pin((-.148,-.026,-.226),(-.148,-.026,-.267),.02,steel)
+        for j in range(4):
+            tube(.025,.006,(-.148,-.026,-.203-.013*j),"Z",sides=36,stuff=vent)
+    with part("head","helmet"):
+        # Sectioned top guard bridging the handle stud to the bonnet seam.
+        for a in (0,90,180,270):
+            with face(0,0,0,a):
+                hose([(0,.296,.049),(0,.288,.117),(0,.247,.217),(0,.189,.272)],
+                     .009,24,stuff=bronze)
+        with face(0,.071,.311,180):
+            slab(0,0,0,.165,.091,.036,bronze,.019,.005)
+            strip(0,0,-.019,.137,.066,.009,graph,.006)
+            legend("82",0,0,-.024,.039)
+    with part("hips","cockpit"),face(.454,.948,.127,-90):
+        for x in (-.107,.108):
+            pin((x,-.048,.016),(x,.034,.016),.009,mid)
+        for a in SIDES:
+            for b in SIDES:
+                bolt((a*.079,b*.026,.003),F,.005)
+    with part("drill","ram"):
+        for s in SIDES:
+            # Magazine depth marks and sprung catch.
+            with face(.113*s,.119,-.234,-90*s):
+                for a in SIDES:
+                    pin((a*.192,-.036,-.009),(a*.192,.048,-.009),.007,piston,20)
+                for i in range(9):
+                    x=(i-4)*.029
+                    strip(x,-.055,-.021,.014,.013 if i%2 else .02,.008,steel,.003)
+        bank((0,.082,-.757),F,.123,10)
+    with part("drum","ram"):
+        for s in SIDES:
+            with axis((.139*s,0,0),(s,0,0)):
+                def snub():
+                    strip(0,.002,.063,.018,.017,.022,ochre,.003)
+                repeats(12,"Y",snub)
+    for s,k in SIDES_NAMED:
+        with part("hand"+k,"cockpit"):
+            ball((.117,.141,.115),(.102*s,-.009,.079),sides=40,stuff=cushion)
+            for i in range(4):
+                pin((s*.114,-.051+.029*i,.034),(s*.124,-.051+.029*i,.106),.011,vent,20)
+        with part("leg"+k,"sleeves"):
+            for j in range(3):
+                tube(.139-.006*j,.023,(0,-.405-.028*j,0),sides=64,
+                     hole=.091,round=.006,stuff=joint if j!=1 else vent)
+            for i in range(5):
+                with face(0,-.295,0,24*i-48):
+                    cap((0,0,-.166),F,.01)
+            with face(s*.169,-.229,.006,-90*s):
+                for a in SIDES:
+                    bolt((a*.039,-.054,-.027),F,.009)
+        with part("fore"+k,"ram"):
+            with face(s*.102,-.019,.008,-90*s):
+                tube(.091,.041,along="Z",sides=56,round=.007,stuff=graph)
+                hub((0,0,-.023),F,.077,mid,6)
+            for j in range(4):
+                tube(.112+.006*j,.021,(0,-.046-.021*j,0),sides=56,
+                     hole=.089,round=.005,stuff=joint)
+            for y in (-.129,-.296):
+                tube(.145,.028,(0,y,0),hole=.125,sides=64,round=.006,stuff=vent)
+            with face(s*.152,-.231,0,-90*s):
+                for a in SIDES:
+                    pin((a*.051,.053,0),(a*.051,-.053,0),.008,steel,20)
+        with part("arm"+k,"sleeves"):
+            tube(.141,.023,(0,-.308,0),sides=64,hole=.12,round=.006,stuff=cushion)
+            tube(.15,.017,(0,-.276,0),sides=64,hole=.118,round=.005,stuff=mid)
+            with face(.145*s,-.181,0,-90*s):
+                slab(0,0,0,.129,.127,.031,vent,.039,.008)
+                slab(0,0,-.019,.103,.101,.017,team,.027,.004)
+                for a in SIDES:
+                    cap((0,.039*a,-.029),F,.007)
+        with part("shin"+k,"gearbox"):
+            for y,r in ((-.178,.164),(-.373,.152)):
+                for j in range(8):
+                    with face(0,y,0,45*j+22.5):
+                        cap((0,0,-r+.004),F,.011)
+            with face(.14*s,-.25,0,-90*s):
+                slab(0,-.016,0,.141,.159,.041,vent,.028,.009)
+                for i in range(4):
+                    strip(0,.024-.027*i,-.021,.093,.014,.012,mid,.005)
+            for a in SIDES:
+                pin((a*.086,-.117,-.163),(a*.086,.024,-.163),.009,graph,24)
+            with face(0,-.274,-.185):
+                strip(0,0,0,.082,.068,.009,vent,.008)
+                legend(k.upper(),0,0,-.005,.039)
+        with part("foot"+k,"tread"):
+            for j in SIDES:
+                with face(.143*j,-.056,-.029,-90*j):
+                    slab(0,0,0,.216,.06,.024,vent,.009,.004)
+                    for a in SIDES:
+                        bolt((a*.077,0,-.012),F,.01)
+            for j in range(4):
+                strip((j-1.5)*.029,.004,-.338,.016,.034,.009,graph,.004)
+            for j in range(5):
+                low(0,-.112,.143-j*.088,.232,.035,.046,joint,.011,.004)

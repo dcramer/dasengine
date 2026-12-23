@@ -13,3 +13,7 @@ A separate trial. No change to the old miner, his rifle or any existing finish. 
 ## Round 3
 
 684,514 control, 10,776,304 evaluated, 677,850 packed. No loose pieces of 1,868. The bit, drum, gloves, heavy boots and shift lettering now read. On the landing the gun comes free and the fingers open. The bottom of the pack still passes about 10 mm below grade. From the left, the reel crank crowds the side window. The canary is dark against the inside of its cage. The elbows and knees are too smooth between quilted sleeves and metal boots. Next pass gives clearance around the bell, opens the sightline to the bird, finishes the bearings and adds wear where the tools and boots hit.
+
+## Round 4
+
+826,606 control, 12,985,968 evaluated, 815,172 packed. 0 loose of 2,501. The pack skids and drill now settle within 1 mm of ground. I moved the two boards back, reversed the crank, shifted the grips, opened the hands and adjusted the ankle roll. I could see the outline and eye of the bird from the back. The beak is obscured. The working end of the drill and its flutes look good. The close view down the bit caught puffs of cloth emerging through two cuff bands. The textile is too even and the opaque eyes pick up too much light at some angles. One more pass on the material and the seats of the bands.
