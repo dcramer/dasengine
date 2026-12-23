@@ -77,9 +77,9 @@ with (dest/'cameras').open('w') as f:
         t=hit(t,d) if surface else np.array(t)
         print(name,*(t+r*d),*t,r,side,file=f)
     for i,d in enumerate(directions):
-        shot(['front','side','back','top'][i],d,12.96)
+        shot(['front','side','back','top'][i],d,14.89)
         shot('far'+str(i),d,40)
-        t=[(.8,5.99,-3.22),(1.35,3.98,-.78),(.0,3.42,2.94),(0,4.76,1.13)][i]
+        t=[(.885,5.78,-3.22),(1.36,3.74,-.57),(.0,3.42,2.94),(0,4.76,1.13)][i]
         for s,r in [('near',5),('detail',.5)]:shot(s+str(i),d,r,t,surface=True)
         shot('team'+str(i),[.51,1,-.45],14,side=i)
     shot('face',[.39,.12,-1],5.6,(0,5.02,-2.98))

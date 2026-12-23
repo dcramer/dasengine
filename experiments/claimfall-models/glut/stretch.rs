@@ -87,6 +87,58 @@ fn check(name: &str) -> Result<bool, String> {
             active.len()
         );
         for clip in &clips {
+            if name == "pantomime" {
+                let mut shoes = 0;
+                let run = clip.name == "run";
+                let frames = clip.moments - 1;
+                let stance = if run { 9 } else { 23 };
+                for (j, bone) in rig_bones.iter().enumerate().filter(|(_, b)| b.name.starts_with("shoe")) {
+                    let sole =
+                        pts.iter().filter(|p| p.joints == [(j, 255)]).map(|p| p.at).collect::<Vec<_>>();
+                    let low = sole.iter().map(|a| a.y).reduce(f32::min).ok_or("Trainer missing")?;
+                    let contact = sole.iter().copied().filter(|p| p.y < low + 0.015).collect::<Vec<_>>();
+                    let toe = contact.iter().min_by(|p, q| p.z.total_cmp(&q.z)).unwrap();
+                    let heel = contact.iter().max_by(|p, q| p.z.total_cmp(&q.z)).unwrap();
+                    let delay = if bone.name.starts_with("shoe0") {
+                        0
+                    } else if run {
+                        8
+                    } else {
+                        14
+                    };
+                    let phase = delay + if bone.name.contains('-') { frames / 2 } else { 0 };
+                    let mut reference = None;
+                    let mut worst = 0_f32;
+                    let mut floor = f32::MAX;
+                    for tick in 0..=4 * frames {
+                        let t = tick as f32 / 120.;
+                        let pose = Pose::of_take(&rig, clip, t);
+                        let sites = [*toe, *heel].map(|v| pose.point(&rig, j, v) - Vec3::Z * t * clip.pace);
+                        floor = floor.min(sites[0].y).min(sites[1].y);
+                        if clip.pace > 0. && (tick + 4 * (2 * frames - phase)) % (frames * 4) > stance * 4 {
+                            reference = None;
+                        } else {
+                            let start = reference.get_or_insert(sites);
+                            for i in 0..2 {
+                                worst = worst.max(start[i].distance(sites[i]));
+                            }
+                        }
+                    }
+                    println!(
+                        "  L{level} {} {} slip {:.5} mm, low {:.4} mm, rest {:.4} mm",
+                        clip.name,
+                        bone.name,
+                        worst * 1000.,
+                        floor * 1000.,
+                        low * 1000.
+                    );
+                    if worst > 0.002 || floor < -0.002 || (level == 0 && low.abs() > 0.002) {
+                        return Err("Trainer missed its mark. Check the sole plane, pace and phase.".into());
+                    }
+                    shoes += 1;
+                }
+                assert_eq!(shoes, 4);
+            }
             if name == "popper"
                 && level == 0
                 && matches!(clip.name.as_str(), "roll" | "curl" | "uncurl" | "fall" | "walk" | "idle")

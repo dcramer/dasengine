@@ -41,6 +41,8 @@ def cloth(b,k,p,uv=None,loop=True):
         a=np.linalg.norm(np.diff(p,axis=0),axis=-1).sum(0).mean()/stock[k][1]
         c=np.linalg.norm(np.diff(p,axis=1),axis=-1).sum(1).max()/stock[k][1]
         uv=(max(1,round(c)) if loop else c,a)
+    if b.startswith('shoe'):
+        p[:,:,1]=np.maximum(0,p[:,:,1]-.009)
     parts.append((b,k,p.astype('f'),uv,loop))
     return p
 
