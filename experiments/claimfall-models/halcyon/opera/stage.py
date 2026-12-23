@@ -80,7 +80,7 @@ def lay(obj, src, n, m):
             xx = unit(local[n // 4] - local[3 * n // 4])
             yy = unit(np.cross(np.cross(xx, local[0] - local[n // 2]), xx))
             mapped = local @ V([xx, yy]).T / scale
-            target[pick] = mapped[ids[pick] % n] * min(1, 3.8 / max(0.0001, abs(mapped).max()))
+            target[pick] = mapped[ids[pick] % n] * min(1, 1.93 / max(0.0001, abs(mapped).max()))
     assert np.max(abs(buf)) <= 4, (obj.name, np.max(abs(buf)))
     layer.foreach_set("uv", buf)
     if src["bone"] == "cape":
