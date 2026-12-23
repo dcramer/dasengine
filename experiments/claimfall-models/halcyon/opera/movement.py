@@ -127,7 +127,7 @@ def concert(clip, i, n, p):
     host = pivot(p["concert"], (9 * sin(a) if dark else -360 * t), "Y")
     soul = host @ pivot(p["soul"], (1 if dark else 3.9) * sin(a * 2), "Z")
     light = translated(y=-13.35 if dark else 0)
-    r = {"stand": translated(), "concert": host, "soul": soul, "fire": light @ soul, "beam": light @ host}
+    r = {"still": translated(), "concert": host, "soul": soul, "fire": light @ soul, "beam": light @ host}
     # Strum ripples from low strings to high, with a late false note at the back.
     for j in range(15):
         at = "note" + str(j)

@@ -2,7 +2,7 @@
 
 from motifs import *
 
-B = "stand"
+B = "still"
 H = "concert"
 C = V([-332, 7910, -155])
 
@@ -75,6 +75,12 @@ def pedestal():
     coil(B, p, -F, 81, [(-45, 1), (-16, 1.19), (12, 1.12), (22, 1)], "cast", Y)
     band("stamp", B, "wire", p - F * 23, 74, 5, 4, steps=44)
     curl(B, "reed", p - F * 27, X * 62, Y * 58, 8, 1.35)
+    for j in range(11):
+        a = j * 0.485 + 0.143
+        d = X * cos(a) + Y * sin(a)
+        r = 36 + a * 4.2
+        stud(B, "wire", p - F * 28 + d * r, 5.3, 5.3, 4)
+        rod(B, "oxide", [p - F * 23 + d * (r - 3), p - F * 24 + d * 70], 2, m=7)
 
 
 def instrument():
@@ -191,6 +197,25 @@ def instrument():
         curl(H, "reed", centre, X * 307, Y * 325, 53, 1.61)
         coil(H, centre, F, 112, [(-99, 1), (10, 0.9), (39, 1.23), (85, 1), (118, 0.83)], "cast", Y)
         stud(H, "bisque", centre + F * 116, 79, 79, 36)
+    for face in (F, -F):
+        p = V([-1548, 11670, 0]) + face * 477
+        band("frame", H, "reed", p, 85, 11, 9, steps=39)
+        band("lip", H, "wire", p + face * 12, 64, 3, 4, steps=36)
+        for k in range(9):
+            a = k * pi * 2 / 9
+            stem = X * sin(a) + Y * cos(a)
+            side = X * cos(a) - Y * sin(a)
+            rod(
+                H,
+                "cast",
+                [p + stem * 71, p + stem * 51 + side * 12 + face * 17, p + stem * 21 + face * 26],
+                4,
+                m=11,
+                front=face,
+            )
+            stud(H, "reed", p + stem * 72 + face * 8, 6)
+        stud(H, "oxide", p + face * 26, 28, 28, 11)
+        stud(H, "shell", p + face * 36, 14, 14, 6)
     tip = V([-1309, 12999, 0])
     for side in [-1, 1]:
         rod(
@@ -219,6 +244,14 @@ def strings():
         for end in [p, q]:
             coil(H, end, F, 61, [(-120, 1.24), (-43, 1.04), (52, 0.93), (81, 1.1), (116, 0.87)], "reed", Y, n=23)
             stud(H, "bisque", end + F * 122, 47, 47, 26)
+        ring = q + F * 137
+        band("gear", H, "cast", ring, 45, 6, 7, steps=32)
+        for j2 in [0, 1, 2]:
+            a = 2 * pi * j2 / 3
+            r = sin(a) * X + cos(a) * Y
+            stud(H, "wire", ring + r * 41 + F * 6, 5.2)
+        coil(H, ring, F, 17, [(-5, 1.2), (8, 1.0), (16, 0.81), (22, 1)], "oxide", Y, n=12)
+        rod(H, "wire", [ring + F * 22 - X * 11, ring + F * 22 + X * 11], 2.5, m=6)
         for i in range(3):
             band("winding", H, "wire", p + Y * (89 + i * 26), 23, 11, 10, axis=Y, steps=19)
         hot = bone("hot" + str(j), "beam", p)
@@ -273,3 +306,100 @@ def make(edition):
     post, box = instrument()
     strings()
     pendant()
+    gallery(post, box)
+
+
+def gallery(post, box):
+    # The sounding holes are intervals between cast, bowed ribs, widest at the bottom.
+    for face in [-1, 1]:
+        direction = F * face
+        rail = [
+            (-1379, 1989, -face * 187, 83),
+            (-1233, 2635, -face * 686, 97),
+            (-1272, 4237, -face * 801, 64),
+            (-1461, 5811, -face * 572, 49),
+            (-1451, 8414, -face * 287, 34),
+            (-1406, 9631, -face * 119, 18),
+        ]
+        rod(H, "cast", rail, 58, m=67, n=22, front=X)
+        rod(H, "wire", [V(p[:3]) + direction * p[3] for p in rail], 11, m=64, front=X)
+        for j in range(4):
+            t = 0.123 + j * 0.0187
+            p = trace(post, t, 0 if face == 1 else pi, 12)
+            h = 490 - 70 * j
+            d = direction * (501 - 100 * j)
+            rod(
+                H,
+                "reed",
+                [p - Y * h * 0.82, p + d * 0.73 - Y * h * 0.4, p + d, p + d * 0.52 + Y * 0.67 * h, p + Y * h],
+                32,
+                m=33,
+                front=X,
+            )
+            curl(H, "cast", p + 0.298 * d, Y * h * 0.604, d * 0.5, 32, 1.25)
+        leaf(H, "inlay", V([-1309, 2220, 0]) + direction * 288, V([-1322, 5500, 0]) + direction * 597, X, 198, 86)
+        leaf(H, "satin", V([-1271, 2229, 0]) + direction * 288, V([-1218, 3751, 0]) + direction * 766, X, 109, 54)
+        # Pin block to the shepherd's crook across the top.
+        rod(H, "cast", [peg(1), V([1314, 11467, -face * 84]), V([1490, 11650, 0])], 110, m=23, front=Y)
+        # The pendant hangs off a bifurcated bridge.
+        rod(
+            H,
+            "reed",
+            [peg(0.325 + 0.193 * face), V([-332 + face * 390, 9669, -1072]), C + F * 1018 + Y * 1340],
+            29,
+            m=32,
+            front=Y,
+        )
+    for side in [-1, 1]:
+        a = side * 1.59
+        chase(
+            box,
+            "inlay",
+            [(t, a + 0.24 * sin(t * 9), 246 * sin(pi * t) ** 0.73 + 12) for t in np.linspace(0.035, 0.98, 32)],
+            offset=11,
+            res=(36, 90),
+        )
+        for d in [-1, 1]:
+            chase(
+                box,
+                "cast",
+                [
+                    (t, a + 0.24 * sin(t * 9) + d * (0.15 + 0.482 * sin(pi * t)), 32)
+                    for t in np.linspace(0.035, 0.98, 32)
+                ],
+                offset=26,
+                res=(14, 92),
+            )
+    for a in [0, pi]:
+        for s in [-1, 1]:
+            chase(
+                post,
+                "inlay",
+                [
+                    (t, a + s * 0.69, w)
+                    for t, w in [(0.295, 13), (0.353, 119), (0.431, 167), (0.519, 154), (0.602, 96), (0.761, 9)]
+                ],
+                offset=37,
+                res=(25, 78),
+            )
+    # Open lattice over the bearing race instead of a solid skirt.
+    for j in range(15):
+        a = j * 2 * pi / 15
+        v = sin(a) * X + cos(a) * F
+        tangent = cos(a) * X - sin(a) * F
+        p = Y * 924 + v * 1321
+        for s in [-1, 1]:
+            rod(
+                B,
+                "cast",
+                [
+                    p,
+                    p + v * 106 + tangent * 134 * s + Y * 121,
+                    p + v * 86 + tangent * 95 * s + Y * 242,
+                    p + Y * 324 - v * 96,
+                ],
+                18,
+                m=21,
+                front=v,
+            )
+        stud(B, "inlay", p + v * 86 + Y * 143, 69, 133, 64)
