@@ -6,7 +6,7 @@ from _shaft_motion import BIND
 from _shaft_parts import bronze,trimring
 from _relief_paint import brush,bark,hide,plant,young,ochresign,coatings
 import _field_repairs as shop
-from math import exp
+import bmesh
 import numpy as np
 
 strap=enamel("strap","4e3227",.62)
@@ -18,6 +18,55 @@ REST["base"]=("root",I)
 REST["head"]=("neck",T(CENTRE))
 for key in ("slide1","slide2","magazine"):
     REST[key]=("carrier",gait.WEAPON[key][1])
+
+
+# The original glove is a single object, with separate shells for each
+# knuckle. Group the intact shells by their centre in handle coordinates.
+_,_,_,POSE,GRASP=gait.ARMS[".l"]
+PALM=POSE.inverted() @ GRASP
+PIVOTS={"fingers.l":(.046,-.059,-.073),"thumb.l":(-.059,-.088,-.071)}
+for key,at in PIVOTS.items():
+    REST[key]=("hand.l",T(PALM @ V(at)))
+
+
+def split_glove(obj):
+    bm=bmesh.new()
+    bm.from_mesh(obj.data)
+    inv=PALM.inverted()
+    for v in bm.verts:
+        v.tag=False
+    for v in bm.verts:
+        if v.tag:
+            continue
+        queue=[v]
+        v.tag=True
+        for p in queue:
+            for edge in p.link_edges:
+                w=edge.other_vert(p)
+                if not w.tag:
+                    w.tag=True
+                    queue.append(w)
+        c=inv @ (sum((p.co for p in queue),V())/len(queue))
+        part=1 if c.x>.038 and c.z>-.081 else 2 if c.x<-.046 and c.z>-.055 else 0
+        for p in queue:
+            p.index=part
+    group=[p.index for p in bm.verts]
+    for i,key in enumerate(("hand.l",*PIVOTS)):
+        copy=bm.copy()
+        bmesh.ops.delete(copy,geom=[v for v,n in zip(copy.verts,group) if n!=i],context="VERTS")
+        mesh=bpy.data.meshes.new(key)
+        for m in obj.data.materials:
+            mesh.materials.append(m)
+        copy.to_mesh(mesh)
+        copy.free()
+        assert mesh.polygons
+        if i:
+            separate=bpy.data.objects.new(key,mesh)
+            separate["das"],separate["skin"],separate["bone"]=1,"ram",key
+            bpy.context.scene.collection.objects.link(separate)
+        else:
+            obj.data=mesh
+    bm.free()
 
 
 def movement(name,t):
@@ -33,12 +82,15 @@ def movement(name,t):
         # Let the support hand fall clear of the forward grip before
         # the forearm swings out. Keep both rigid parts on the same elbow.
         elbow=q["chest"].inverted() @ q["fore.l"] @ gait.ARMS[".l"][1]
-        open_hand=gait.ease(t,.153,.322)
-        swing=gait.ease(t,.233,.77)-.037*gait.arc(t,.77,.823,.83,.95)
-        move_arm=q["chest"] @ about(elbow,turn(113*swing,"Y") @
-                 turn(-24*open_hand+22*swing,"X")) @ q["chest"].inverted()
+        open_hand=gait.ease(t,.173,.323)
+        swing=.28*gait.ease(t,.173,.382)+.72*gait.ease(t,.365,.768)-.058*gait.arc(t,.77,.823,.83,.95)
+        move_arm=q["chest"] @ about(elbow,turn(130*swing,"Y") @
+                 turn(-8*open_hand+9*swing,"X")) @ q["chest"].inverted()
         for key in ("fore.l","hand.l"):
             q[key]=move_arm @ q[key]
+    spread=gait.ease(t,.077,.19)-.46*gait.ease(t,.702,.929) if name=="fall" else 0
+    for key,deg in (("fingers.l",68),("thumb.l",-43)):
+        q[key]=q["hand.l"] @ PALM @ about(V(PIVOTS[key]),turn(deg*spread,"Y")) @ PALM.inverted()
     # Turn on the adapter, with less nod than the smaller helmet permits.
     d=q["chest"].inverted() @ q["head"]
     a=d.to_euler("YXZ")
@@ -72,6 +124,8 @@ def stock():
             if file=="roughneck":
                 if b in ("head","neck","shell.l","fore.l") or k in ("compressor","press-pack"):
                     continue
+                if b=="hand.l":
+                    split_glove(obj)
                 if b=="shell.r":
                     def recut(p):
                         # Plane off the lower sweep for wrist clearance.

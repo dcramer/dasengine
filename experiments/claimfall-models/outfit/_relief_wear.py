@@ -32,6 +32,12 @@ def pressed():
                 y+=np.clip(1-y/.061,0,1)*wear*(.021*heel+(.016 if s>0 else .007)*toe)
                 shop.beat(p,(.083*s,.139,-.262),(.111,.061,.074),(-.004*s,-.009,.014))
             shop.form(o,shoe(s),tread)
+        if k.startswith("shin") and skin.startswith("leg"):
+            # Make clearance behind the knee cap for the compressed liner.
+            def clearance(p):
+                x,y,z=p.T
+                z+=.046*np.clip((y-.315)/.06,0,1)*np.clip((-z-.096)/.052,0,1)
+            shop.form(o,leg_frame(k),clearance)
         if k.startswith("shin") and skin=="ram":
             s=-1 if k.endswith("l") else 1
             def dent(p):
@@ -78,9 +84,9 @@ def old_plate():
     parts={o["bone"]:o for o in art._all() if o["skin"]=="ram"}
     torn_knee("shin.r",parts["shin.r"])
     areas={
-        "shell.r":[(.338,1.563,.128,-.07,.016),(.43,1.642,.112,-.044,.028),
+        "shell.r":[(.338,1.563,.128,-.07,.016),(.421,1.644,.128,-.05,.032),
                    (.423,1.649,.086,-.035,.004),(.45,1.62,.052,-.022,.005),
-                   (.362,1.685,.096,-.041,.007),(.477,1.552,.082,-.023,.022)],
+                   (.362,1.685,.096,-.041,.007),(.391,1.734,.119,-.046,.018),(.477,1.552,.082,-.023,.022)],
         "chest":[(.235,1.49,-.068,-.114,.018),(-.22,1.47,.112,-.107,.013),
                  (.091,1.319,-.138,-.041,.018),(.189,1.377,-.073,-.041,.006)]}
     for k,marks in areas.items():
@@ -92,30 +98,34 @@ def old_plate():
     crown=T((0,1.8,0)) @ turn(90,"X")
     with fitting("shell.r","ram"),move(crown):
         top=shop.projection(parts["shell.r"],crown)
-        for x,z,r in ((.378,-.159,.024),(.495,.023,.017),(.481,.037,.006)):
+        for x,z,r in ((.378,-.159,.024),(.493,-.11,.024),(.495,.023,.017),(.481,.037,.006)):
             shop.rub(top,(x,z),(x+.039,z+.126),r,x*11)
     for s,k in gait.SIDED:
         frame=leg_frame("shin"+k)
         with fitting("shin"+k,"ram"),move(frame):
             point=shop.projection(parts["shin"+k],frame)
-            for j,(x,y,dx,dy,r) in enumerate([(-.113,.408,.167,.003*s,.029 if s<0 else .017),
-                    (-.087,.429,.069,.004,.006),(.061,.462,.051,.016,.013),
+            for j,(x,y,dx,dy,r) in enumerate([(-.113,.429,.167,.009*s,.032 if s<0 else .017),
+                    (-.087,.439,.069,.004,.006),(.061,.462,.051,.016,.013),
                     (-.087,.167,.159,-.028,.019),(-.117,.196,.061,-.028,.007),
                     (.074,.333,.034,-.08,.014)]):
                 shop.rub(point,(x*s,y),(s*(x+dx),y+dy),r,s*2+j)
+        toe=next(o for o in art._all() if o["bone"]=="foot"+k and o["skin"].startswith("press-toe"))
         with fitting("foot"+k,"ram"),move(shoe(s)):
+            toe_point=shop.projection(toe,shoe(s))
+            for i,(x,y,l) in enumerate([(-.114,.123,.12),(-.063,.149,.087),(.041,.114,.053)]):
+                shop.rub(toe_point,(x*s,y),(s*(x+l),y+.008),.012-i*.003,i,(dark,shop.rubbed))
             if s>0:
                 # Two runs follow the drainage channels between tread bars.
                 for z in (-.224,-.17):
                     for j in (-1,1):
-                        y=.189 if z<-.2 else .216
+                        y=.206 if z<-.2 else .223
                         def loop(a):
-                            return (.15*math.copysign(abs(sin(a))**.54,sin(a)),
-                                .022+(y-.022)*(.5+.5*math.copysign(abs(cos(a))**.61,cos(a))),
+                            return (.152*math.copysign(abs(sin(a))**.51,sin(a)),
+                                .019+(y-.019)*(.5+.5*math.copysign(abs(cos(a))**.76,cos(a))),
                                 z+j*.004+.004*sin(3*a+j))
-                        hose([loop(i*tau/52) for i in range(53)],.004,12,stuff=steel,smooth=2)
+                        hose([loop(i*tau/52) for i in range(53)],.0047,12,stuff=shop.rubbed,smooth=2)
                 shop.twist([(.14,.138,-.227),(.153,.115,-.204),(.152,.11,-.166),
-                            (.147,.104,-.129)],.006,.022,steel,2)
+                            (.147,.104,-.129)],.008,.023,shop.rubbed,2)
 
 
 def hose_fix(point):
@@ -135,14 +145,14 @@ def sleeve():
     a,e,_,_,_=gait.ARMS[".r"]
     with fitting("arm.r","ram"),move(T(a) @ art._facing(e-a)):
         def patch(x,y,h):
-            t=x/.124+.28
-            r=.124+h
-            return (r*sin(t),.616*(e-a).length+y,-r*cos(t))
-        shop.darn(patch,.128,.079,.011)
+            t=x/.124+5.38
+            r=.126+h
+            return (r*sin(t),.613*(e-a).length+y,-r*cos(t))
+        shop.darn(patch,.145,.072,.011)
     for s,k in gait.SIDED:
         _,e,rest,_,_=gait.ARMS[k]
         with fitting("fore"+k,"ram"),move(T(e) @ art._facing(rest)):
-            shop.fray(.127 if s<0 else .108,rest.length-.024,.031,2.8 if s>0 else 1.1,.56)
+            shop.fray(.128 if s<0 else .111,rest.length-.024,.031,2.8 if s>0 else 3.62,.56)
 
 
 def pipe_gouges():
@@ -153,7 +163,7 @@ def pipe_gouges():
             r=.1495+d
             return (r*sin(a),y,-r*cos(a))
         for i,(x,y,length,r) in enumerate([(.04,.245,.172,.022),(.077,.224,.123,.006),
-                   (.392,.206,.131,.012),(.477,.243,.094,.016),(.752,.236,.158,.026),
+                   (.502,.252,.15,.018),(.518,.247,.132,.006),(.48,.209,.061,.009),(.392,.206,.131,.012),(.477,.243,.094,.016),(.752,.236,.158,.026),
                    (.736,.257,.108,.005),(.341,.262,.062,.008)]):
             shop.rub(cast_point,(x,y),(x+length,y-.031),r,i)
         for y in (.083,rest.length-.076):

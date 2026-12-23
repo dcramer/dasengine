@@ -28,7 +28,7 @@ def abrasions(sheets):
         return marker(x,y,.02058+d)
     # Back the two oblique perforations with offcuts on the unpainted side.
     # The third bore still has the old washer print but no bolt.
-    holes=[(-.593,.262,.021,1.13),(-.483,.223,.015,.8),(-.384,.248,.011,1)]
+    holes=[(-.578,.241,.019,1.13),(-.477,.247,.014,.8),(-.384,.248,.011,1)]
     shop.punch(sheets,[(marker(x,t,.008),r,aspect) for x,t,r,aspect in holes])
     for j,(x,t,r,aspect) in enumerate(holes):
         with face(*marker(x,t,-.011)),move(turn(6.6,"Z")):
@@ -38,17 +38,18 @@ def abrasions(sheets):
                     seam([(-1.5*r,1.5*r*s,.011),(1.5*r,1.5*r*s,.011)],.0033,B)
             else:
                 tube(.021,.004,(0,0,-.031),"Z",hole=r,sides=48,stuff=dark)
-        for i,m in enumerate((shop.under,shop.oxide,shop.rubbed)):
+        for i,m in enumerate((shop.oxide,shop.under,shop.rubbed)):
             def rim(u,v):
                 a=tau*u
-                d=r-.0004+v*(.012-.0034*i)*(.94+.13*cos(11*a)+.12*sin(22*a))
+                d=r-.0004+v*(.009-.0016*i)*(.89+.23*cos(4*a)+.16*sin(11*a+j)
+                       +.12*sin(27*a)+.16*cos(2*a+j)+.081*sin(19*a+i))
                 return point(x+d*cos(a),t+aspect*d*sin(a),.00042+i*.00061)
-            surface("strike",80,2,rim,m,.00068)
+            surface("strike",112,2,rim,m,.00068)
     for i,(x,t,dx,dy,w) in enumerate([(-.694,.323,.109,.057,.021),
-            (-.634,.229,.035,.048,.007),(-.589,.243,.069,-.04,.006),
+            (-.634,.224,.026,.019,.007),(-.562,.268,.067,.025,.004),
             (-.633,.091,.028,.012,.011),(-.638,.695,.073,.019,.014),
-            (-.573,.317,.073,.016,.005),(-.423,.446,.018,.046,.005),
-            (-.396,.694,.026,-.024,.007),(-.732,.176,.051,.03,.013),
+            (-.573,.317,.073,.016,.005),(-.624,.637,.144,.027,.017),(-.615,.631,.105,.021,.004),(-.423,.446,.018,.046,.005),
+            (-.414,.694,.043,-.024,.013),(-.732,.176,.051,.03,.013),
             (-.679,.34,.063,.036,.005),(-.441,.107,.058,-.019,.009)]):
         shop.rub(point,(x,t),(x+dx,t+dy),w,i)
 

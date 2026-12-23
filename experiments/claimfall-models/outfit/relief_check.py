@@ -78,7 +78,7 @@ for name,series in frames.items():
         here=None
         for i,q in series.items():
             delta=project(tips,rel(q[hand],q["carrier"]))-local
-            if name=="fall" and suffix==".l" and i>26:
+            if name=="fall" and suffix==".l" and i>28:
                 if i==n:
                     print("support hand displacement at landing, m",np.linalg.norm(delta.mean(0)))
             else:
@@ -113,8 +113,15 @@ for name,series in frames.items():
     pairs.extend(("shell"+k,b) for k in (".r",".l") for b in ("head","fore"+k))
     if name=="fall":
         pairs.extend([("hand.l","chest"),("hand.l","shell.l"),("fore.l","leg.l")])
-        print("hand vs rifle during release",[(i,contact("hand.l","carrier",series[i]))
-                                               for i in range(24,90,4)])
+        for piece in ("hand.l","thumb.l","fingers.l"):
+            if piece not in groups:
+                continue
+            touching=[(i,contact(piece,"carrier",series[i])) for i in range(12,64,2)]
+            print(piece,"vs rifle during release",[(i,n) for i,n in touching if n])
+        for a,b in [("fore.l","leg.l"),("fore.l","carrier"),("hand.l","leg.l")]:
+            hits=[i for i in range(28,101,2) if contact(a,b,series[i])]
+            if hits:
+                print(a,b,"touch during release",hits)
     for a,b in pairs:
         worst=max((contact(a,b,q),i) for i,q in series.items() if i%int(os.getenv("STEP","16"))==0 or i==n)
         if worst[0]:

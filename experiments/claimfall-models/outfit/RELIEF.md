@@ -51,3 +51,37 @@ nice -n 10 taskset -c 8-15 "$DAS_BLENDER" -b --factory-startup --python-exit-cod
 sg render -c "nice -n 10 taskset -c 8-15 python3 $A/relief_views.py r4"
 sg render -c "nice -n 10 taskset -c 8-15 python3 $A/relief_film.py films"
 ```
+
+## Twenty-five years in service
+
+The owner chose the third design. I kept its accepted pack as
+`target/outfit/roughneck-3-clean.pack` before rebuilding, with the corresponding
+master still at `~/.local/share/claimfall-models/roughneck-3/r4.blend`. The
+measurements above describe that version. For the work below I used the same
+GPU review driver, shared Ryzen AI MAX+ 395 and Blender 5.2.6. Each wN directory
+has a separate comparison from the same camera, with clean on the left.
+
+### Wear pass 1
+
+At 10 m I could see the missing shoulder corner, repaired knee and two dark
+holes. At 40 m it still read as the infantryman. The face came through even
+under the direct highlight. From above the side colour covered 18.1%. At 0.5 m
+the primer outlined each scrape too neatly. A scrape bridged one hole, the
+copper stretched over the window boss, and the dark liner came up through the
+dented knee. During the fall the support fist stayed shut and the forearm hit
+the thigh on the way out. I saved this attempt separately as `w1.blend`.
+
+### Reusing the repair tools
+
+`_field_repairs.py` takes local fitting coordinates in metres. `form` changes an
+assembly in a chosen frame. Run the same `beat` calls on the shell and anything
+fixed to it, then `grind` the damaged corner before fitting the new edge. Use
+`punch` on the stacked sheets before joining, with the shop Z axis down the
+bore. Fit the backing on the inner face. `projection` gives a contact surface
+for `rub` and `strip` on a pressing. Supply actual paths in the plane of the
+pressing, such as a tool's travel across a lip. `darn` accepts a curved surface
+in patch coordinates, `fray` works around a cylindrical cuff, and `twist`
+follows a path with laid wire or cord. `daylight` registers the lower and upper
+exposure heights for `weathered`. Keep undercoat and metal on their own fixed
+materials. The placements and movement belong to the wearer in `_relief_wear.py`,
+`roughneck-3.py` and `_relief.py`.

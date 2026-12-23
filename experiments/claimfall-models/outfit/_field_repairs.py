@@ -9,12 +9,12 @@ from mathutils.bvhtree import BVHTree
 from _metal import *
 from _paint import read
 
-oxide=enamel("leadground","874e33",.68,.21)
-under=enamel("zincground","a89770",.66,.32)
-rubbed=enamel("groundsteel","b9b5a9",.42,.82)
+oxide=enamel("leadground","744e34",.68,.21)
+under=enamel("zincground","89806c",.66,.32)
+rubbed=enamel("groundsteel","afa993",.49,.75)
 hemp=enamel("hemp","b49360",.79)
 canvas=enamel("waxedduck","635342",.81)
-verdigris=enamel("carbonate","468477",.78,.21)
+
 
 
 def form(obj,frame,fn):
@@ -124,21 +124,27 @@ def rub(point,a,b,r,phase=0,coats=(oxide,under,mid,rubbed),bow=.06):
     d=V(b)-V(a)
     length=d.length
     normal=V((-d.y,d.x)).normalized()
-    steps=max(9,int(length/.002))
+    steps=max(11,int(length/.00153))
     layers=[[] for m in coats]
     for j in range(steps+1):
         t=j/steps
-        s=t*length*195+phase
-        axis=V(a)+d*t+normal*(bow*length*sin(pi*t)+r*(.09*sin(s)+.036*cos(3.1*s)))
-        shape=.02+sin(t*pi)**.65
-        left=shape*r*(.86+.18*cos(.73*s)+.14*sin(2*s)+.09*cos(5*s))
-        right=shape*r*(.79+.21*sin(.82*s)+.11*cos(2.6*s)+.07*sin(6*s))
+        s=t*length*131+phase
+        axis=V(a)+d*t+normal*(bow*length*sin(pi*t)+r*(.083*sin(s)+.044*cos(1.79*s)))
+        shape=.009+sin(t*pi)**.54
+        left=shape*r*(.82+.23*cos(.67*s)+.145*sin(1.57*s)+.08*cos(5*s)+.065*sin(10*s))
+        right=shape*r*(.76+.19*sin(.49*s)+.21*cos(1.31*s)+.07*sin(5.2*s)+.073*cos(9*s))
         for k,layer in enumerate(layers):
+            # The previous coat survives on one side of the chip. The
+            # skid polished only a few high points in the direction of travel.
             f=k/max(1,len(layers)-1)
-            w=(1-f*.59)*(1-f*.57*(.5+.5*cos(s*1.21)))
-            layer.append((axis-normal*left*w,axis+normal*right*w,.00057+.00041*k))
+            l=1-.057*k-.21*f*(.5+.5*sin(s*1.04))
+            w=1-.042*k-.13*f*(.5+.5*cos(s*1.86))
+            if k==len(layers)-1 and k>1:
+                l*=.34+.29*cos(s*.44)
+                w*=.58+.35*cos(s*.62)
+            layer.append((axis-normal*left*l,axis+normal*right*w,.00051+.00029*k))
     for path,m in zip(layers,coats):
-        strip("contact",point,path,m,.00043,max(1,int(r/.004)))
+        strip("contact",point,path,m,.00029,max(1,int(r/.004)))
 
 
 def twist(path,r,lay,mat=hemp,cores=3):
@@ -219,6 +225,10 @@ def daylight(obj,frame,base,span,material):
     transform=np.asarray(frame.inverted())
     x,y,z=(p@transform[:3,:3].T+transform[:3,3]).T
     u=np.arctan2(x,-z)/tau+.5
+    if material=="hammered":
+        # Blend in a slant projection on the deep cylindrical window bosses.
+        # Longitude alone projects a radial line through their entire depth.
+        y=y+.36*np.maximum(0,np.hypot(x,z)-.308)
     start=read(m.polygons,"loop_start",1,np.int32).ravel()
     count=read(m.polygons,"loop_total",1,np.int32).ravel()
     ix=np.repeat(keys[read(m.polygons,"material_index",1,np.int32).ravel()]==material,count)
@@ -239,7 +249,7 @@ def weathered(mat,copper=False):
     def stripe(n,m):
         return np.sin(tau*(x*n+y*m))
     fleck=stripe(91,43)*stripe(132,-99)+.4*stripe(37,-61)+grit
-    mod=.007*stripe(13,3)+.004*stripe(41,13)+.005*fleck
+    mod=.005*stripe(13,3)+.003*stripe(41,13)+.002*fleck
     h=.035*fleck+.03*grit
     if copper:
         # Seam heights and the three window radii use the original bell's
@@ -250,16 +260,16 @@ def weathered(mat,copper=False):
         for edge in (.177,-.146):
             delta=v-edge+mod
             patina+=np.exp(-abs(delta)*44)*(1+.6*np.maximum(0,np.cos(32*a)))
-        for centre,r in ((0,.222),(1.274,.143),(-1.274,.143)):
+        for centre,r in ((0,.182),(1.274,.119),(-1.274,.119)):
             dist=np.hypot(.315*(a-centre),v-.022)-r
             patina+=np.exp(-abs(dist+mod)*51)
-        oxide=np.clip(patina*(.83+.52*fleck)-.103,0,.93)
-        rgb=(1-oxide[:,:,None])*[.39,.135,.057]+oxide[:,:,None]*[.06,.238,.183]
-        return finish("aged copper",rgb,.531+.026*fleck+.226*oxide,.823-.69*oxide,h+.22*oxide)
-    fade=np.clip((y+.54*mod-.29)*1.58,0,1)
+        oxide=np.clip(patina*(.525+.143*fleck+.121*stripe(19,4))-.084,0,.79)
+        rgb=(1-oxide[:,:,None])*[.39,.135,.057]+oxide[:,:,None]*[.042,.167,.138]
+        return finish("aged copper",rgb,.531+.026*fleck+.226*oxide,.75-.47*oxide,h+.22*oxide)
+    fade=np.clip((y+.54*mod-.37)*1.97,0,1)
     brush=stripe(8,183)*stripe(19,251)
     # Broken border of an older, darker coat. Top chalks in the sun.
     overlap=np.clip(126*(.45-y+.04*stripe(6,1)+.017*stripe(13,3)+mod),0,1)
-    value=.539+.308*fade-.172*overlap+.026*fleck+.068*brush*overlap
+    value=.489+.451*fade-.17*overlap+.026*fleck+.068*brush*overlap
     rgb=value[:,:,None]*[1,.978,.927]
     return finish("recoat",rgb,.524+.139*fade-.073*overlap+.024*grit,0,h+.072*brush*overlap)
