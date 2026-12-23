@@ -29,6 +29,7 @@ fn main() -> Result<(), String> {
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
     let (centre, d) = match name {
+        "nipper-2" => (V(0., 0.657, 0.015), 2.46),
         "pantomime" => (V(0., 3.29, -1.04), 12.9),
         "needler-2" => (V(0., 1.06, 0.04), 3.63),
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
@@ -158,7 +159,7 @@ fn main() -> Result<(), String> {
         let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
         fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
     };
-    if name == "pantomime" && mode == "frames" {
+    if matches!(name, "pantomime" | "nipper-2") && mode == "frames" {
         let rays = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
         for line in rays.lines() {
             let (label, rest) = line.split_once(' ').unwrap();
@@ -333,7 +334,7 @@ fn main() -> Result<(), String> {
                 let far = distance * (0.999 + 0.002 * j as f32);
                 shot(&format!("lod{i}-{j}"), centre + dir * far, centre, 0.90, i + j, 2, "", 0., false)?;
                 let (take, time) = match name {
-                    "nipper" => ("run", 0.17),
+                    "nipper" | "nipper-2" => ("run", 0.17),
                     "pantomime" => ("run", 0.21),
                     "needler-2" => ("crawl", 0.32),
                     "needler" => ("slither", 0.4),
