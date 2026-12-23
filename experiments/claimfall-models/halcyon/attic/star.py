@@ -83,6 +83,8 @@ def cloth():
             wire(B,"kraft",[blank(t,u,rear) for t in np.linspace(0,1,25)],5,m=38)
         for t in [0,1]:
             wire(B,"kraft",[blank(t,u,rear) for u in np.linspace(-1,1,21)],5,m=46)
+    from wardrobe import dress
+    dress(blank)
     # Belt and two-handled cup.
     sweep("sash",A,"rubber",[(0,1131,0,189,155),(0,1155,0,197,156),(0,1204,0,192,157),(0,1216,0,187,154)],res=(48,13))
     p=V([0,1152,-199])
@@ -125,7 +127,7 @@ def legs(s,tag):
     lens("patella",b,"longjohn",knee,(81,88,86))
     def shin(t,u):
         p=f+(knee-f)*(.14+.824*np.asarray(t)[...,None])
-        return p+flat((76+19*t)*u,30*t*(1-u**2),-84+48*u**2-13*t)
+        return p+flat((76+19*t)*u,30*t*(1-u**2),-91+46*u**2-24*t)
     cut(b,"spray",shin,11,n=56)
     for t in [.139,.826]:
         p=f+(knee-f)*(.14+.824*np.asarray(t)[...,None])
@@ -179,7 +181,20 @@ def arm(s,tag):
     for i in [-1,1]:
         q=p+d*1077+across*i*12
         wire(g,"trim",[q,q+d*17],4)
-    turned(g,"live",p,[(147,25),(154,27),(1037,27),(1043,24)],d,Y,40)
+    turned(g,"glass",p,[(147,25),(154,26),(1037,26),(1043,24)],d,Y,40)
+    if s<0:
+        turned(g,"live",p,[(149,26),(156,28),(1036,28),(1042,26)],d,Y,44)
+    else:
+        # Four thin luminous leaves withdraw just under the frosted glass.
+        for j in range(4):
+            name=bone("gas"+str(j),g,p)
+            k=form.density
+            t=np.linspace(0,1,23*k+1)[:,None]
+            a=np.linspace(-pi,pi,40*k,endpoint=False)[None,:]
+            u=j*pi/2+sin(a)*.804
+            out=cos(u)[...,None]*across+sin(u)[...,None]*side
+            grid("phosphor",name,"live",p+(148+894*t)[...,None]*d+(28+1.1*cos(a))[...,None]*out,40,23)
+
     # Moulded fibre egg flats worn as epaulettes.
     for j in range(3):
         for i in [-1,1]:
@@ -190,11 +205,11 @@ def arm(s,tag):
     return p-d*185
 
 def battery():
-    p=V([0,1153,196])
-    block(A,"rubber",p,(159,96,84))
-    block(A,"ink",p+Y*86,(168,21,94))
+    p=V([237,1117,31])
+    block(A,"rubber",p,(79,96,112))
+    block(A,"ink",p+Y*86,(85,21,117))
     for s,tag in pairs:
-        q=p+V([s*129,128,23])
+        q=p+V([21,128,-s*81])
         turned(A,"zinc",q,[(-21,16),(16,16)])
         hoop(A,"scarlet" if s>0 else "rubber",q+Y*7,18,8)
 
@@ -210,4 +225,6 @@ def make(edition):
     battery()
     for s,tag in pairs:
         legs(s,tag)
-        arm(s,tag)
+        end=arm(s,tag)
+        from stunts import flex
+        flex(s,tag,end)
