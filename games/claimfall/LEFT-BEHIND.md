@@ -29,14 +29,16 @@ Each unit has **one or two large swaps** that one sees at 40 metres, and small m
 1. **A swap has a reason.** The old part broke, and this one was there. One can say what it was before.
 2. **It works.** It was fitted by somebody who needed it the next morning. No heap of junk, no prop, nothing that is only a gag.
 3. **Parts wander.** A plate of one unit turns up on another, also across the sides. After a while one knows them.
-4. **Not all the same.** Some lost a part, some got a better one, a few are still spotless and very proud of it.
-5. **Tattered, not dirty.** Frayed edges, patched holes, worn paint, a strap in place of a hinge.
-6. **They mean it.** Heroic stance, serious face. The joke is that nobody is watching.
+4. **A limb or weapon is only replaced by a limb or weapon,** of another machine, another unit or an older one. Never by a hand tool or a household thing. The owner on the Nipper's pickaxe: *"kind of dumb"*.
+5. **Nobody repairs the Glut.** A limb that was lost is a healed stump, or it grew back wrong: shorter, crooked, split. What they found is only worn, stuck in them or grown over.
+6. **Not all the same.** Some lost a part, some got a better one, a few are still spotless and very proud of it.
+7. **Tattered, not dirty.** Frayed edges, patched holes, worn paint, a strap in place of a hinge.
+8. **They mean it.** Heroic stance, serious face. The joke is that nobody is watching.
 
 | | The Outfit | The Glut | The Halcyon |
 |---|---|---|---|
 | **Believes** | The relief ship comes any day now | Nothing. The voice in its head went quiet, and it became a stray | That it was never forgotten: *"We chose to stay"* |
-| **Mends with** | Mining and diving gear, road signs, pipe clamps, parts of other vehicles | Whatever it ate or found grows into it: helmets, tools, a collar | Gold in the cracks, curtains, furniture, plates of fallen friends |
+| **Mends with** | Mining and diving gear, road signs, pipe clamps, parts of other vehicles | Nothing. It heals, and grows round what it wears: helmets, plates, chain, a collar | Gold in the cracks, curtains, furniture, plates of fallen friends |
 | **Small signs** | Days scratched into the armour, a plant, washing | A name on a tin tag, moss, a nest | Every patch is the best patch that can be had |
 
 **Running joke:** the radio. *"Your war is important to us. Please hold."*
@@ -50,7 +52,7 @@ One for each side, before anything else is made. The owner judges them.
 | Unit | What stays known | Swapped |
 |---|---|---|
 | **Roughneck** | A broad fighter in heavy powered armour with a large rifle in both hands | **The helmet is a copper diving helmet.** One shoulder is an old armour plate, the other a bent road sign. Days are scratched on the chest |
-| **Nipper** | A low, fast runner on clawed legs, blades that hook forward from the shoulders | **One blade is a pickaxe that grew into the stump. Half a miner's helmet sits on its skull like a shell.** A collar with a tin tag |
+| **Nipper** | A low, fast runner on clawed legs, blades that hook forward from the shoulders | **One blade snapped and healed into a short, jagged hook, half as long as the other. Half a miner's helmet sits on its skull like a shell.** A collar with a tin tag |
 | **Duelist** | A tall, proud close fighter with a blade of light at each arm | **A porcelain mask mended with gold. One shoulder is the leg plate of a fallen Strider, the other is gone, and a curtain hangs over it.** One blade burns weaker than the other |
 
 **Accepted by the owner on 2026-12-22, with the wish for more wear.** So:
@@ -86,12 +88,12 @@ Four things lie on this planet, and one finds them in everything:
 | **Breaker** | The head is a welder's mask in a riveted collar. One launcher is the old one, the other a mortar made from drill pipe. The breastplate is a hatch of the supply ship, handle and all |
 | **Bunkhouse** | A slice of the supply ship's cabin on jacks, round windows, bunks inside. It still sinks into the ground |
 | **Site Office** | A third of the round hall burnt out and was closed with hull plates and containers. On the roof stands a lookout with a landing light that never goes off, for the relief ship. One foot is a stack of sleepers |
-| **Nibbler** | One claw is a coal shovel that grew in. A blunt head with feelers like a mole's. The cracked shell is held by a loop of wire rope |
-| **Popper** | The shell burst once too often and is held by a chain that sank into it. A pressure gauge from the mine grew in between two sacs |
-| **Matron** | One of the long arms ends in a crane hook. One leg is the porcelain leg of a Strider. She carries the grubs in a miner's basket. Half of the crown is gone |
+| **Nibbler** | One claw grew back far too large and scarred. A blunt head with feelers like a mole's. The cracked shell is held by a loop of wire rope that sank in |
+| **Popper** | The shell burst once too often. A chain sank into it and holds it together |
+| **Matron** | One of the long arms ends in a healed stump with a small second claw. One leg grew back thinner and shorter, so she stands askew. Half of the crown is gone. The grubs sit in a fold of her skin, with mine netting grown into its rim |
 | **Nest** | One of the horns is the steel beam of a pithead, overgrown. A mine gate serves as a rib, and lamps that still burn are grown into the wall |
-| **Votive** | One fin is the arm of a candlestick. The eye is a ground lens with a crack mended in gold |
-| **Strider** | One of the four legs is dark turned wood with a gold ferrule. The narrow body lost its side plate, and a darned cloth covers the lattice |
+| **Votive** | One fin comes from an older, smaller one, in darker bronze on a neat bracket. The eye is a ground lens with a crack mended in gold |
+| **Strider** | One of the four legs comes from an older Strider: heavier, darker, a little too short, on a carved extension. The narrow body lost its side plate, and a darned cloth covers the lattice |
 | **Spindle** | The tall crystal broke. Its pieces hang on wires in a bronze frame, with a pearl in the gap. One petal is still the old one |
 | **Sanctum** | One of the four claws that hold the body is a scaffold of carved columns. The dome is half porcelain, half a stretched curtain |
 
@@ -103,10 +105,10 @@ Four things lie on this planet, and one finds them in everything:
 | **Medlift** | One engine is the old one, the other comes from the supply ship and is a size larger. The nose is a flat windscreen that was never made for it |
 | **Muster Hall** | One of the two tall blocks is gone. In its place stands the ship's cargo bay, and its ramp is the gate |
 | **Gas Rig** | The chimney is an engine nozzle of the ship, upside down. One of the four tanks is a diving bell |
-| **Needler** | One of the two arms was lost and is a harpoon now. The hood is torn on one side and closed with a dish from a mast. The head has a ribbed throat full of spines instead of a long jaw |
-| **Drifter** | One of its sacs is sewn up with parachute cloth. Nets and ropes hang from it, with things in them that it was told to carry long ago. A broad, sleepy head |
-| **Old Hunger** | One of the four tusks is the arm of an excavator with its bucket. Moss and a nest on its back, a blunt, heavy brow like a bison's |
-| **Skimmer** | One wing is patched with sailcloth between its fingers. The tail ends in a harpoon. A vulture's neck and beak |
+| **Needler** | One of the two arms is a stump. The hood is torn on one side, and a dish from a mast is stuck in the gap and grown over. The head has a ribbed throat full of spines instead of a long jaw |
+| **Drifter** | A parachute caught on it years ago and grew in along one sac. Nets and ropes hang from it, with things in them that it was told to carry long ago. A broad, sleepy head |
+| **Old Hunger** | One of the four tusks broke off halfway and was worn blunt. A hull plate of the supply ship is stuck between its shells. Moss and a nest on its back, a blunt, heavy brow like a bison's |
+| **Skimmer** | One wing is torn between two fingers and healed with holes. A cable is wound round the tail and grew in. A vulture's neck and beak |
 | **Bulwark** | One of the two guns is older, longer and of dark bronze. The front is a carved mask with a mended cheek, and half of its plinth is wood |
 | **Kite** | One wing is porcelain, the other bare ribs with velvet stretched over them |
 | **Threshold** | The ring broke and is closed with a brace of another curve. One of the statues beside the gate is missing, and its niche holds a vase |
