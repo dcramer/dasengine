@@ -3,38 +3,7 @@ from _hardware import *
 from _bucket_motion import part,REST,CLIPS,motion
 
 
-def tin(a,y):
-    r=.155-.136*y+.002*sin(7*a+4*y)
-    return (r*sin(a),y,-r*cos(a))
-
-
-def helmet():
-    with part("pail","lens"):
-        # Tin snips leave unequal lips.
-        for b,t in ((-.177,-.028),(.029,.157)):
-            grid("tin",144,18,lambda u,v:tin(tau*u,b+(t-b)*v),zinc,True,.002)
-        grid("cheeks",120,8,lambda u,v:tin(.805+(tau-1.61)*u,-.029+v*.059),zinc,depth=.002)
-        for i in (-1,1):
-            hose([tin(a*.05,i*.029) for a in range(-16,17)],.006,12,stuff=tape,smooth=2)
-            pin(tin(.802*i,-.03),tin(.802*i,.03),.006,tape)
-            ball((.025,.033,.033),(i*.175,-.114,0),stuff=zinc)
-        for y,r,h in ((-.174,.18,.016),(.153,.136,.011),(-.09,.168,.009),(.108,.14,.009)):
-            tube(r+.005,h,(0,y,0),hole=r-.006,sides=128,round=h*.41,steps=4,stuff=zinc)
-        tube(.134,.009,(0,.15,0),sides=112,stuff=zinc)
-        tube(.117,.009,(0,.155,0),hole=.109,sides=112,stuff=zinc)
-        hose([(-.185*cos(i*pi/36),-.114-.113*sin(i*pi/36),-.146*sin(i*pi/36))
-              for i in range(37)],.0044,16,stuff=steel,smooth=3)
-        pin((-.052,-.226,-.145),(.052,-.226,-.145),.013,strap)
-        tube(.069,.018,(0,-.096,-.166),"Z",hole=.056,sides=80,stuff=steel)
-        ball((.12,.12,.112),(0,-.096,-.166),stuff=black,sides=48)
-    with part("head","actor"):
-        ball((.271,.318,.247),(0,-.016,-.018),stuff=ink,sides=64)
-        for s in SIDES:
-            x=s*.036
-            ball((.044,.018,.015),(x,0,-.135),stuff=cream)
-            ball((.017,.018,.009),(x+.003,0,-.141),stuff=black)
-            pin((x-.024,.012+.007*s,-.134),(x+.024,.012-.007*s,-.13),.007,strap)
-        tube(.097,.22,(0,-.17,.016),stuff=black)
+from _bucket_hat import helmet
 
 
 def carton():
@@ -42,14 +11,14 @@ def carton():
         for s in SIDES:
             slab(0,1.285,s*.168,.551,.47,.008,paper,.006,.001)
             slab(s*.271,1.169,0,.009,.24,.333,paper,.006,.001)
-            with face(0,1.515,.171*s,0,-s*98):
-                slab(0,-.101,0,.534,.207,.008,poster,.004,.001)
-            with face(s*.267,1.517,0),move(turn(s*54,"Z")):
+            with face(0,1.515,.171*s,0,s*89):
+                slab(0,-.065,0,.534,.131,.008,poster,.004,.001)
+            with face(s*.226,1.504,0),move(turn(s*36,"Z")):
                 slab(0,-.071,0,.008,.14,.327,paper,.004,.001)
             slab(0,1.11,s*.174,.534,.086,.001,poster,.005,.0003)
             cushion_pad(s)
-            slab(0,1.35,s*.251,.544,.047,.009,strap,.01,.002)
-            slab(s*.274,1.35,0,.012,.048,.498,strap,.004,.002)
+            slab(0,1.35,s*.263,.544,.047,.009,strap,.01,.002)
+            slab(s*.274,1.35,0,.012,.048,.533,strap,.004,.002)
         loft([(1,.161,.102),(1.22,.197,.148),(1.469,.25,.143),(1.56,.191,.114)],shirt)
         with face(.01,1.248,.351):
             loft([(-.202,.175,.101),(-.187,.184,.107),(.175,.204,.122)],cream,7,88)
@@ -68,19 +37,41 @@ def clothes(s,k):
             mat=pants if b in ("shin","leg") else shirt
             def point(u,v):
                 a=tau*u
-                rad=r*(1.09-.21*v)+.009*sin(24*v+2*sin(2*a+v*4))+.004*sin(53*v-3*cos(a))
+                rad=r*(1.033-.164*v+.053*sin(a*5+3*v))
+                for j in range(5):
+                    axis=.15+.189*j+.067*sin(2*a+1.71*j)+.05*sin(a-j)
+                    pull=.5+.5*cos(a*2+2.72*j)
+                    rad+=pull*(.012*exp(-((v-axis)/.052)**2)-.008*exp(-((v-axis-.065)/.027)**2))
+                rad+=.0031*sin(45*v-3*cos(a)+5*sin(3*a))
+                if b=="shin":
+                    rad*=1-.27*ramp(v,.382,.54)
                 return (rad*cos(a),-v*h,rad*sin(a))
             grid("sleeve",64,60,point,mat,True,cap=True)
             ball((r*2,r*2,r*2),stuff=mat)
             if b=="shin":
-                grid("bottle",64,30,lambda a,v:(.117*sin((a-.5)*2.87),
-                    -.133+.241*v,-.016-.117*cos((a-.5)*2.87)),pop,depth=.004)
-                for y in (-.088,.056):
-                    tube(.12,.022,(0,y,0),hole=.112,sides=64,stuff=duct)
+                def bottle(a,v):
+                    angle=(a-.5)*3.48
+                    rad=.112+.004*sin(v*17*pi)-.013*ramp(v,.87,1)
+                    return (rad*sin(angle),-.137+.248*v+.004*sin(16*a+v),-.013-rad*cos(angle))
+                grid("bottle",80,74,bottle,pop,depth=.002)
+                for y in (-.082,.06):
+                    tube(.132,.032,(0,y,-.006),hole=.109,sides=64,stuff=duct)
+                hose([bottle(a/40,0) for a in range(41)],.0032,12,stuff=pop,smooth=2)
+                tube(.092,.22,(0,-.404,0),sides=64,round=.011,stuff=black)
                 tube(.108,.224,(0,-.371,0),sides=64,round=.01,stuff=rubber if s>0 else black)
                 tube(.119,.032,(0,-.259,0),sides=72,stuff=gold if s>0 else rubber)
     with part("hand"+k,"glove"):
-        ball((.162,.196,.132),(s*.014,0,.018),stuff=mitt,sides=48)
+        def glove(u,v):
+            a=tau*u
+            t=pi*(v-.5)*.992
+            x=.086*cos(a)*cos(t)**.56
+            y=.094*sin(t)
+            z=.071*sin(a)*cos(t)**.58
+            puff=.006*(sin(pi*(x+y)*22)**2*sin(pi*(x-y)*22)**2)**.45
+            return (s*.014+x+puff*cos(a),y,.018+z+puff*sin(a))
+        grid("quilt",88,64,glove,mitt,True,cap=True)
+        hose([glove(0,i/28) for i in range(29)]+[glove(.5,1-i/28) for i in range(29)],
+             .0034,12,stuff=edge,smooth=2)
         ball((.082,.116,.079),(-s*.056,.022,.028),stuff=mitt)
     with part("foot"+k,"boot"):
         m=rubber if s>0 else black
@@ -108,13 +99,14 @@ def blower():
             slab(0,.046,0,.08,.092,.126,paper,.004,.002)
             tube(.043,.146,(0,.108,0),"Z",hole=.034,sides=50,stuff=paper)
         for s in SIDES:
-            for i in range(8):
-                with face(s*.109,-.029,-.173),move(turn(i*45,"X")):
-                    slab(0,.077,0,.01,.062,.019,black,.007,.004)
+            for i in range(16):
+                with face(s*.12,-.029,-.173),move(turn(i*22.5,"X")):
+                    slab(0,.062,0,.01,.045,.012,black,.007,.004)
     with part("starter","handle"):
         pin((0,-.05,0),(0,.05,0),.015,black)
-    with part("cord","line"):
-        pin(O,(.251,-.181,.107),.003,strap)
+    for j in range(5):
+        with part("cord"+str(j),"line"):
+            pin(O,(.051,-.0368,.0217),.003,edge,16)
 
 
 def costume():

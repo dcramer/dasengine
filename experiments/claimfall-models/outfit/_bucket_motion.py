@@ -7,7 +7,9 @@ GUN=V((.244,1.17,-.391))
 GRIPS={"r":V((0,0,.032)),"l":V((-.015,-.067,-.414))}
 START=V((-.117,.003,-.185))
 BONES={"base":"","hips":"base","chest":"hips","head":"chest","pail":"head",
-       "blower":"base","cord":"blower","starter":"blower"}
+       "blower":"base","starter":"blower"}
+for j in range(5):
+    BONES["cord"+str(j)]="blower"
 for s,k in SIDES_NAMED:
     BONES.update({"leg"+k:"hips","shin"+k:"leg"+k,"foot"+k:"base",
                   "arm"+k:"chest","fore"+k:"arm"+k,"hand"+k:"base"})
@@ -58,8 +60,8 @@ def pose(name,t):
     q["pail"]=head @ T((0,-.029*slip+.005*wave,0)) @ turn(-9*slip+2*wave,"X") @ turn(-3+3*wave+4*fall,"Z")
     grip=GUN.lerp(V((.275,1.415,-.316)),aim)
     grip+=V((.015*wave,.018*wave+.095*load,.043*kick-.031*load))
-    yaw=66-23*aim
-    pitch=13*(1-aim)+5*kick+2.8*wave-13*load
+    yaw=70-27*aim
+    pitch=7*(1-aim)+5*kick+2.8*wave-7*load
     if fast:
         grip+=V((.014,.051,-.018))
         yaw=77 if dash else 64
@@ -76,7 +78,8 @@ def pose(name,t):
     draw=V((-.251,.181,-.107))*tug
     q["blower"]=blower
     q["starter"]=blower @ T(START+draw)
-    q["cord"]=q["starter"]
+    for j in range(5):
+        q["cord"+str(j)]=blower @ T(START+draw*(1-j/5))
     for s,k in SIDES_NAMED:
         foot=ankle(t,name,s,fall)
         q["foot"+k]=foot
