@@ -44,7 +44,16 @@ def fitting():
     for name, a, e in sides:
         add(name, a, e, 5, 2.98)
         add("far" + name, a, e, 40, 38.64)
+        add("ten" + name, a, e, 10, 6.4)
     for name, a, e, p in [
+        ("lattice",15,6,(.185,1.626,-.187)),
+        ("chair",-20,15,(-.228,1.137,-.201)),
+        ("shards",38,12,(.254,1.043,-.222)),
+        ("rivet",45,27,(.545,1.975,-.172)),
+        ("sole",21,17,(.355,.103,-.325)),
+        ("moths",156,6,(-.404,.818,.416)),
+        ("quilt",156,3,(.182,.931,.055)),
+        ("torn",9,3,(0,.424,-.282)),
         ("crest", 148, 4, (0, 2.071, 0.062)),
         ("knee", 29, 11, (0.262, 0.748, -0.385)),
         ("axle", 4, 9, (0.282, 1.785, -0.136)),
@@ -78,6 +87,8 @@ def fitting():
     run([pack], sets, (720, 720))
     board("fitting", ["front", "side", "back", "above", "attack", "run", "bow", "fall"], 4, 440)
     board("hands", "axle face gold cut straps seam rings yoke".split(), 4, 418)
+    board("wear","lattice chair shards rivet sole moths quilt torn".split(),4,420)
+    board("ten",["ten"+name for name,*_ in sides],4,462)
     board("distance", ["far" + name for name, *_ in sides], 4, 380)
     board("teams", "blue red teal yellow".split(), 4, 556)
 
@@ -101,6 +112,14 @@ def lineage():
     )
 
 
+def compare():
+    to=(0,1.105,-.15)
+    run([out/"duelist-3-clean.pack",pack],[
+        still(folder/("clean-"+label+".png"),"rest",orbit(0,9,10,to),to,fov=.288,
+            sun=(.47 if not yaw else -.47,.69,-.8),bodies=((1.36,0,0,yaw,1),(-1.36,0,0,yaw,1)))
+        for label,yaw in [("tattered",0),("rear",160)]],(2150,1100))
+
+
 def gallery():
     # Match the middle and far-away views with a set of level zero portraits.
     add("three-quarter", 26, 11, 5, 2.711, (0.057, 1.089, -0.197))
@@ -116,7 +135,9 @@ def gallery():
 
 
 if __name__ == "__main__":
-    if "lineage" in sys.argv:
+    if "compare" in sys.argv:
+        compare()
+    elif "lineage" in sys.argv:
         lineage()
     elif "gallery" in sys.argv:
         gallery()

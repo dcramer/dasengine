@@ -1,6 +1,6 @@
 """The last regiment. Dimensions of additions are in millimetres."""
 
-import defence
+import defence, repair
 from heir import *
 
 finishes = dict(
@@ -77,6 +77,7 @@ def collect():
                     if shape == "shield" and f == "side":
                         key = "oxide"
                 if model == "duelist":
+                    if not repair.retain(shape,name,b):continue
                     if shape in ("greave", "poleyn", "toe", "talon"):
                         key = "bisque"
                     if shape == "mantle":
@@ -94,6 +95,7 @@ def collect():
                     if shape == "greave" and sign < 0:
                         p = p[: round(0.79 * len(p))]
                         p[:, :, 1] += ramp(np.linspace(0, 1, len(p)), 0, 1)[:, None] * 9
+                    p,key=repair.distort(shape,name,b,p,key)
                 form.side = sign
                 o = grid(name, b, key, p * [sign, 1, 1], *res)
                 for k, v in flags.items():
@@ -255,7 +257,7 @@ def damage(o, positions):
 
 def armour(saved):
     get = lambda k: saved["duelist", k]
-    damage(get("looking glass"), [(0.575, 1.195, 0.084), (0.334, -1.19, 0.042), (0.719, -1.17, 0.061)])
+    repair.breast(get("looking glass"))
 
     def chip(o, v, u, dt, da):
         # A bevel exposing the bronze bed. The return on the sound edge is gilded.
@@ -281,13 +283,13 @@ def armour(saved):
             res=(12, 27),
         )
 
-    chip(get("looking glass"), 0.64, 0.693, 0.081, 0.181)
+    repair.lower(saved)
     for sign, ext in [(1, ""), (-1, ".001")]:
         form.side = sign
-        for k in ["poleyn", "greave"]:
+        for k in ["greave"]:
             o = get(k + ext)
             damage(o, [(0.41, 1.09, 0.095), (0.61, -1.22, 0.073)])
-            if (k == "poleyn") == (sign == 1):
+            if sign == -1:
                 chip(o, 0.616, 0.748, 0.106, 0.206)
             for a in [-1, 1]:
                 hem(o, "reed", 1.42 * a, w=4)

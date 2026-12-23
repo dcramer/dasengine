@@ -1,0 +1,110 @@
+"""Alterations for the last Duelist."""
+from wear import *
+
+def retain(shape,name,b):
+    if b=="chest" and (name in {f"wire.{i:03}" for i in range(4,10)} or name=="scapular.001"):return False
+    if b=="thigh.l" and shape!="haunch":return False
+    if name=="hip wing.001" or shape=="knee":return False
+    if b=="thigh.r" and shape in ("collet","table"):return False
+    if b=="outer.r" and shape!="toe":return False
+    if shape in ("fray","selvedge"):return False
+    return True
+
+def distort(shape,name,b,p,key):
+    if shape=="looking glass":
+        # The original backing remains inside the shell.
+        key="oxide"
+    if shape in ("poleyn","greave","toe"):key="old"
+    if shape=="poleyn":key="oxide"
+    if b=="outer.r":
+        p[:,:,0]=390+(p[:,:,0]-390)*.78
+        p[:,:,1]*=.81
+        p[:,:,2]=-212+(p[:,:,2]+212)*.812
+        key="stocking"
+    if name=="pennant.003":key="cast"
+    if b.startswith("hand") or b.startswith("finger"):
+        if key=="cord":key="stocking"
+    if shape in ("hip wing","vambrace","cuff","vow","knuckle") and key in ("reed","oxide","cast"):key="rubbed"
+    if shape=="train":
+        x=np.linspace(-pi,pi,p.shape[1],endpoint=False)
+        u=sin(x)
+        tears=37+44*sin(4*u)+21*sin(16*u)+83*bell((u-.14)/.094)+48*bell((u+.51)/.08)+8*sin(51*u)
+        p[:,:,1]+=ramp(np.linspace(0,1,len(p)),.39,0)[:,None]*tears
+    return p,key
+
+def breast(host):
+    s=Surface(host)
+    p=s.points.copy()
+    p[:,:,2]=p[:,:,2]*.702+4
+    p[:,:,0]*=.943
+    host.data.vertices.foreach_set("co",np.ascontiguousarray(p*.001,"f").ravel())
+    # A missing bite above the right ribs. Two differently pitched bars interlock underneath.
+    line_t=[0,.216,.245,.297,.326,.357,.421,.463,.534,.579,.634,.682,.733,1]
+    line_a=[1.57,1.56,1.23,1.09,.71,.755,.375,.414,.298,.542,.597,1.06,1.55,1.56]
+    edge=lambda t:np.interp(t,line_t,line_a)
+    s.sheet("breast shell","bisque",lambda t,u:(t,-1.57+u*(1.57+edge(t))),0,16,(112,92))
+    t=np.linspace(.211,.765,88)
+    s.path("wire",t,edge(t),-4,4.2,guide=F)
+    for j in [-1,1]:
+        for i in range(-4,6):
+            q=np.linspace(.183,.786,54)
+            a=.7+.239*i+j*(q-.49)*1.83
+            ok=(a>.17)&(a<1.39)
+            if ok.sum()<6:continue
+            s.path("rubbed" if j>0 else "cast",q[ok],a[ok],-29+j*5,6.5,guide=F)
+    for a in [1.38,1.47]:
+        s.path("cast",t,a,-24,10,guide=F)
+    for t0 in [.33,.455,.59,.67]:
+        s.pin(t0,1.39,-19,6)
+
+def cabinet():
+    # A curved chair splat with a pierced centre, foot scrolls and turned finials.
+    b="hips"
+    for j in [-1,1]:
+        pts=[(-244+j*12,1004,-212,12),(-244+j*85,1089,-204,19),
+             (-236+j*108,1144,-187,21),(-217+j*62,1206,-152,14),(-205+j*95,1269,-116,18)]
+        o=rod(b,"walnut",pts,18,20,36,F)
+        for side in [-1,1]:hem(o,"rubbed",side*.79,w=2.7)
+        for y in (1029,1190):
+            p=V([-238+j*(39 if y<1100 else 67),y,-216 if y<1100 else -166])
+            curl(b,"walnut",p,35*X*j,Y*34,9)
+        stud(b,"rubbed",pts[-1][:3],20,29,20)
+        leaf(b,"rubbed",V([-244,1018,-219]),V([-219+j*59,1177,-174]),X*j,19,11)
+    for y,z,w in [(1216,-151,77),(1241,-135,87),(1254,-125,94)]:
+        rod(b,"walnut" if y!=1241 else "rubbed",[(-209-w,y,z),(-209,y+8,z-10),(-209+w,y,z)],11,16,18,F)
+    stud(b,"wire",[-209,1246,-155],11)
+    for j in [-1,1]:
+        rod(b,"cast",[(-212+j*92,1244,-125),(-199+j*90,1216,-71),(-154+j*73,1175,4)],12)
+
+def skirt():
+    b="thigh.l"
+    # The hem was pinned diagonally under the borrowed chair back.
+    def tuck(p,t,a):
+        u=sin(a)
+        p[:,:,1]+=(89*u+18*sin(7*u)+9*sin(24*u))*ramp(t,.34,0)
+        p[:,:,2]+=(19*sin(13*u+t*2)+6*sin(23*u-t*2))*ramp(t,1,.7)
+    o=sweep("wrap",b,"pile",[(-256,719,-242,153,6),(-238,826,-202,177,9),
+        (-225,986,-202,194,10),(-203,1125,-167,173,9),(-180,1210,-111,131,7)],axis=Y,bow=.74,detail=tuck,res=(120,66))
+    for a in [-1.43,1.43]:hem(o,"cord",a,w=4)
+    for t in [.029,.052]:rim(o,"reed",t,2,-1.57,1.57,68)
+
+def lower(saved):
+    get=lambda n:saved["duelist",n]
+    Surface(get("pennant.003")).mend("side",.01,.998,1.435,9,13,7)
+    Surface(get("poleyn")).mend("old",.07,.943,1.63,9,16,6)
+    form.side=-1
+    o=get("poleyn.001")
+    for t in [.371,.535,.699]:
+        s=Surface(o)
+        s.sheet("knee scales","cast" if t!=.535 else "rubbed",
+            lambda v,u:(t+.167*(v-.5)+.083*(2*u-1)**2,(2*u-1)*1.48),12,15,(60,14))
+        for a in [-.944,.944]:s.pin(t+.036,a,12,7)
+    form.side=1
+    o=get("toe.001")
+    for t in [.235,.356,.464,.716]:
+        rim(o,"cord",t,7,-1.49,1.49,38)
+    for a in [-.85,.85]:
+        hem(o,"rubbed",a,.194,.762,3)
+    skirt()
+    cabinet()
+    Surface(saved["strider","shield.003"]).plug(.651,.598,.154,.227)
