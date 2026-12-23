@@ -6,6 +6,7 @@
 - **Ours** comes first in the design, not last. The joke shapes the outline: it is large, and seen at 40 metres too.
 - The columns *Known by* below are from before and **say too much**. They name the kind of body. Whoever makes a model takes the job and the number of limbs from them, and designs the rest anew.
 - **Rows marked with ★ have a new design,** and that one counts. The others get theirs before their model is begun, or begun again.
+- **The theme is [Patched](PATCHED.md)** since 2026-12-22. Its designs replace the rows below, also those with ★, as soon as the owner has read them.
 - What is funny about each, in lines and eggs, is in [the comedy](JOKES.md). A model and its lines tell the same joke.
 - Sizes are in [the units](UNITS.md), the bar and the budgets in [ART](ART.md).
 

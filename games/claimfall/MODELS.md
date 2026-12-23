@@ -63,9 +63,9 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Open Threshold | Finished as the state `open` of the Threshold, waits for the owner | 2026-12-22 |
 | Rigger, Site Office, Gas Rig, Nibbler, Drifter, Matron, Popper, Votive, Still | Finished, wait for the owner. Small faults are below | 2026-12-22 |
 | Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
-| **The trials: Roughneck 2, Needler 2, Duelist 2, Spindle 2** | Finished, wait for the owner, who chooses between old and new | 2026-12-22 |
+| **The trials: Roughneck 2, Needler 2, Duelist 2, Spindle 2** | Accepted. They replace the first four | 2026-12-22 |
 
-**On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. The owner chooses. All others wait, also those in this list:
+**On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. **The owner chose the new ones,** and [Patched](PATCHED.md) as the theme. That page says for each finished model whether it stays (4), is rebuilt (10) or is made anew (15, counting second forms). Nothing is begun before the owner has read its names. The faults below still count for what is rebuilt:
 
 | Model | What has to change |
 |---|---|
