@@ -124,7 +124,9 @@ fn check(name: &str) -> Result<bool, String> {
                     lowest_pick.1
                 );
             }
-            if name == "nipper-2" && clip.pace > 0. && matches!(clip.name.as_str(), "run" | "walk") {
+            if name == "nipper-2" && matches!(clip.name.as_str(), "run" | "walk" | "idle" | "attack") {
+                let planted = matches!(clip.name.as_str(), "idle" | "attack");
+                assert_eq!(planted, clip.pace == 0.);
                 let run = clip.name == "run";
                 let last = clip.moments - 1;
                 let hold = if run { 1 } else { 16 };
@@ -162,10 +164,15 @@ fn check(name: &str) -> Result<bool, String> {
                         let sites =
                             [low, furthest].map(|v| pose.point(&rig, j, v) - Vec3::Z * (time * clip.pace));
                         y = y.min(sites[0].y);
-                        if (tick + 4 * (offset + shift)) % (last * 4) <= hold * 4 {
+                        let phase = tick as f32 / (4 * last) as f32;
+                        let scratching =
+                            clip.name == "idle" && bone.name == "pad.r" && (0.14..0.854).contains(&phase);
+                        if (planted && !scratching)
+                            || (!planted && (tick + 4 * (offset + shift)) % (last * 4) <= hold * 4)
+                        {
                             let start = mark.get_or_insert(sites);
                             for k in 0..2 {
-                                worst = worst.max(sites[k].distance(start[k]));
+                                worst = worst.max(sites[k].distance(start[k])).max(sites[0].y.abs());
                             }
                             samples += 1;
                         } else {

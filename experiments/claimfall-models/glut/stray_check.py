@@ -1,92 +1,138 @@
 """Fit inspection cameras to the exported stray and measure visible side fields."""
-from pathlib import Path
+
 import sys
+from pathlib import Path
+
 import numpy as np
-from PIL import Image
 from glb import Model
+from PIL import Image
 
-
-dest=Path('target/glut/nipper-2')/sys.argv[1]
-model=Model(dest.parent.with_suffix('.glb'))
-data=model.data
-faces=[]
-keys=[]
-for p in data['meshes'][0]['primitives']:
-    pos=model.array(p['attributes']['POSITION'])*np.array([-1,1,-1],'f')
-    acc=data['accessors'][p['indices']]
-    ix=np.frombuffer(model.binary,'<u4' if acc['componentType']==5125 else '<u2',acc['count'],data['bufferViews'][acc['bufferView']]['byteOffset']).reshape(-1,3)
+dest = Path("target/glut/nipper-2") / sys.argv[1]
+model = Model(dest.parent.with_suffix(".glb"))
+data = model.data
+faces = []
+keys = []
+for p in data["meshes"][0]["primitives"]:
+    pos = model.array(p["attributes"]["POSITION"]) * np.array([-1, 1, -1], "f")
+    acc = data["accessors"][p["indices"]]
+    ix = np.frombuffer(
+        model.binary,
+        "<u4" if acc["componentType"] == 5125 else "<u2",
+        acc["count"],
+        data["bufferViews"][acc["bufferView"]]["byteOffset"],
+    ).reshape(-1, 3)
     faces.append(pos[ix])
-    mat=data['materials'][p['material']]
-    use=mat['name'].startswith('web') or mat['name']=='side'
-    assert use==('keeps' not in mat.get('extras',{}))
-    keys.append(np.full(len(ix),use))
-faces=np.concatenate(faces)
-keys=np.concatenate(keys)
-print('bounds',faces.min((0,1)),faces.max((0,1)))
-def unit(x):return np.array(x)/np.linalg.norm(x)
+    mat = data["materials"][p["material"]]
+    use = mat["name"].startswith("web") or mat["name"] == "side"
+    assert use == ("keeps" not in mat.get("extras", {}))
+    keys.append(np.full(len(ix), use))
+faces = np.concatenate(faces)
+keys = np.concatenate(keys)
+print("bounds", faces.min((0, 1)), faces.max((0, 1)))
+
+
+def unit(x):
+    return np.array(x) / np.linalg.norm(x)
+
+
 def project(d):
-    h=unit(np.cross([0,1,0],d))
-    return (faces.reshape(-1,3)@np.stack([h,np.cross(h,d),d],1).astype("f")).reshape(-1,3,3)
+    h = unit(np.cross([0, 1, 0], d))
+    return (
+        faces.reshape(-1, 3) @ np.stack([h, np.cross(h, d), d], 1).astype("f")
+    ).reshape(-1, 3, 3)
+
+
 def view(d):
-    p=project(unit(d))
-    uv=p[:,:,:2]
-    uv-=uv.min((0,1))
-    n=332
-    uv*=(n-2)/uv.max()
-    z=np.full((2,n*n),-np.inf)
-    for start in range(0,len(p),48000):
-        sub=uv[start:start+48000]
-        low=sub.min(1).astype(int)
-        size=sub.max(1).astype(int)+1-low
-        count=size.prod(1)
-        index=np.repeat(np.arange(len(sub)),count)
-        off=np.arange(len(index))-(np.cumsum(count)-count)[index]
-        x=low[index,0]+off%size[index,0]
-        y=low[index,1]+off//size[index,0]
-        a,b,c=p[start+index].transpose(1,0,2)
-        b=b-a
-        c=c-a
-        det=b[:,0]*c[:,1]-c[:,0]*b[:,1]
-        r=x+.5-a[:,0]
-        s=y+.5-a[:,1]
-        det[det==0]=np.nan
-        u=(r*c[:,1]-s*c[:,0])/det
-        v=(s*b[:,0]-r*b[:,1])/det
-        yes=(u>=0)&(v>=0)&(u+v<=1)
-        np.maximum.at(z,(keys[start+index[yes]].astype(int),(y*n+x)[yes]),(a[:,2]+u*b[:,2]+v*c[:,2])[yes])
-    mask=np.isfinite(z).any(0)
-    print('tint',d,round(100*(z[1]>z[0]).sum()/mask.sum(),2))
-    return np.where(mask,0,255).astype('u1').reshape(n,n)
-directions=[[-.452,.19,-1],[1,.062,-.07],[-.56,.28,1],[.021,1,-.31]]
-Image.fromarray(np.hstack([view(d) for d in directions])).resize((784,196)).save(dest/'black.png')
-def hit(t,d):
-    tri=project(d)
-    h=unit(np.cross([0,1,0],d))
-    tri-=np.array([h@t,np.cross(h,d)@t,d@t],dtype='f')
-    xy=tri[:,:,:2]
-    sel=((xy.min(1)<=0)&(xy.max(1)>=0)).all(1)
-    a,b,c=tri[sel].transpose(1,0,2)
-    b-=a
-    c-=a
-    det=b[:,0]*c[:,1]-c[:,0]*b[:,1]
-    det[det==0]=np.nan
-    u=(-a[:,0]*c[:,1]+a[:,1]*c[:,0])/det
-    v=(-a[:,1]*b[:,0]+a[:,0]*b[:,1])/det
-    return t+max((a[:,2]+u*b[:,2]+v*c[:,2])[(u>=0)&(v>=0)&(u+v<=1)])*d
-with (dest/'cameras').open('w') as f:
-    def shot(name,d,r,t=(0,.657,.015),side=2,surface=False):
-        d=unit(d)
-        t=hit(t,d) if surface else np.array(t)
-        print(name,*(t+r*d),*t,r,side,file=f)
-    for i,d in enumerate(directions):
-        shot(['front','side','back','top'][i],d,2.46)
-        shot('far'+str(i),d,40)
-        t=[(-.091,.437,-.669),(.55,1.15,-.808),(-.184,.592,.266),(.092,.66,.15)][i]
-        for s,r in [('near',5),('detail',.5)]:shot(s+str(i),d,r,t,surface=True)
-        shot('team'+str(i),[.51,1,-.45],2.66,side=i)
-    shot('hero',[.281,.295,-1],2.36,(0,.668,-.06))
-    shot('profile',[-1,.11,-.21],2.381)
-    shot('face',[.85,.226,-1],.5,(.117,.484,-.602),surface=True)
-    shot('collar',[.847,-.18,-1],.5,(.128,.386,-.491),surface=True)
-    shot('weapon',[1,.2,-.38],.5,(.409,1.073,-.259),surface=True)
-    shot('pick',[1,.156,-.49],.828,(.471,1.089,-.612))
+    p = project(unit(d))
+    uv = p[:, :, :2]
+    uv -= uv.min((0, 1))
+    n = 332
+    uv *= (n - 2) / uv.max()
+    z = np.full((2, n * n), -np.inf)
+    for start in range(0, len(p), 48000):
+        sub = uv[start : start + 48000]
+        low = sub.min(1).astype(int)
+        size = sub.max(1).astype(int) + 1 - low
+        count = size.prod(1)
+        index = np.repeat(np.arange(len(sub)), count)
+        off = np.arange(len(index)) - (np.cumsum(count) - count)[index]
+        x = low[index, 0] + off % size[index, 0]
+        y = low[index, 1] + off // size[index, 0]
+        a, b, c = p[start + index].transpose(1, 0, 2)
+        b = b - a
+        c = c - a
+        det = b[:, 0] * c[:, 1] - c[:, 0] * b[:, 1]
+        r = x + 0.5 - a[:, 0]
+        s = y + 0.5 - a[:, 1]
+        det[det == 0] = np.nan
+        u = (r * c[:, 1] - s * c[:, 0]) / det
+        v = (s * b[:, 0] - r * b[:, 1]) / det
+        yes = (u >= 0) & (v >= 0) & (u + v <= 1)
+        np.maximum.at(
+            z,
+            (keys[start + index[yes]].astype(int), (y * n + x)[yes]),
+            (a[:, 2] + u * b[:, 2] + v * c[:, 2])[yes],
+        )
+    mask = np.isfinite(z).any(0)
+    print("tint", d, round(100 * (z[1] > z[0]).sum() / mask.sum(), 2))
+    return np.where(mask, 0, 255).astype("u1").reshape(n, n)
+
+
+directions = [
+    [-0.452, 0.19, -1],
+    [1, 0.062, -0.07],
+    [-0.56, 0.28, 1],
+    [0.021, 1, -0.31],
+]
+Image.fromarray(np.hstack([view(d) for d in directions])).resize((784, 196)).save(
+    dest / "black.png"
+)
+
+
+def hit(t, d):
+    tri = project(d)
+    h = unit(np.cross([0, 1, 0], d))
+    tri -= np.array([h @ t, np.cross(h, d) @ t, d @ t], dtype="f")
+    xy = tri[:, :, :2]
+    sel = ((xy.min(1) <= 0) & (xy.max(1) >= 0)).all(1)
+    a, b, c = tri[sel].transpose(1, 0, 2)
+    b -= a
+    c -= a
+    det = b[:, 0] * c[:, 1] - c[:, 0] * b[:, 1]
+    det[det == 0] = np.nan
+    u = (-a[:, 0] * c[:, 1] + a[:, 1] * c[:, 0]) / det
+    v = (-a[:, 1] * b[:, 0] + a[:, 0] * b[:, 1]) / det
+    return (
+        t
+        + max((a[:, 2] + u * b[:, 2] + v * c[:, 2])[(u >= 0) & (v >= 0) & (u + v <= 1)])
+        * d
+    )
+
+
+with (dest / "cameras").open("w") as f:
+
+    def shot(name, d, r, t=(0, 0.657, 0.015), side=2, surface=False):
+        d = unit(d)
+        t = hit(t, d) if surface else np.array(t)
+        print(name, *(t + r * d), *t, r, side, file=f)
+
+    for i, d in enumerate(directions):
+        shot(["front", "side", "back", "top"][i], d, 2.46)
+        shot("far" + str(i), d, 40)
+        t = [
+            (-0.091, 0.437, -0.669),
+            (0.55, 1.15, -0.808),
+            (-0.184, 0.592, 0.266),
+            (0.092, 0.66, 0.15),
+        ][i]
+        for s, r in [("near", 5), ("detail", 0.5)]:
+            shot(s + str(i), d, r, t, surface=True)
+        shot("team" + str(i), [0.51, 1, -0.45], 2.66, side=i)
+    shot("hero", [0.281, 0.295, -1], 2.36, (0, 0.668, -0.06))
+    shot("quarter", [-0.32, 0.348, -1], 2.36, (-0.03, 0.676, -0.061))
+    shot("graft", [1, 0.088, -0.196], 0.5, (0.427, 1.089, -0.357), surface=True)
+    shot("profile", [-1, 0.11, -0.21], 2.381)
+    shot("face", [0.85, 0.226, -1], 0.5, (0.117, 0.484, -0.602), surface=True)
+    shot("collar", [0.847, -0.18, -1], 0.5, (0.128, 0.386, -0.491), surface=True)
+    shot("weapon", [1, 0.2, -0.38], 0.5, (0.409, 1.073, -0.259), surface=True)
+    shot("pick", [1, 0.156, -0.49], 0.828, (0.471, 1.089, -0.612))

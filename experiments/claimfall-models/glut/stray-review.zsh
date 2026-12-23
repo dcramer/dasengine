@@ -7,8 +7,18 @@ fi
 if (( $(ps -o ni= -p $$) < 10 )); then
     exec nice -n 10 zsh "$0" "$@"
 fi
-cd target/glut/nipper-2
-r=${1:-4}
+D=target/glut/nipper-2
+if [[ ${1:-} == history ]]; then
+    mkdir -p $D/history
+    cargo das import $D/study.pack most=70000 nipper-study=$D/nipper.glb
+    for n in nipper-study nipper nipper-2; do
+        sg render -c "taskset -c 16-23 target/glut/portion/view $n history $D/history"
+    done
+    montage $D/history/{nipper-study,nipper,nipper-2}.png -tile 3x1 -geometry 830x554+2+2 -background '#181817' -quality 96 $D/history.jpg
+    exit
+fi
+cd $D
+r=${1:-5}
 montage $r/face.png $r/weapon.png $r/detail1.png -tile 3x1 -geometry 720x480+2+2 -background '#1c1714' -quality 95 $r/close.jpg
 cd films
 : > takes.txt
