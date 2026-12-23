@@ -1,5 +1,7 @@
 # The comedy
 
+**The theme is [Second choice](SECOND-CHOICE.md) since 2026-12-22.** What this page says about the Halcyon as a theatre is gone through again before voices are written.
+
 **Claimfall is a comedy about the great strategy games, and about everybody who plays them.** The owner's word of 2026-12-22: jokes and Easter eggs everywhere, so that it is a comedy and no copy. Every line here is a first draft. The ones nobody laughs at in the first test go.
 
 ## What we laugh at
