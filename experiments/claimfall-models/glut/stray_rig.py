@@ -19,9 +19,9 @@ def frame(name,i,n):
     drop=-.015*brace-.243*fall-.014*scratch
     m={k:np.eye(4) for k in bones}
     m['pelvis']=at('pelvis',rot(.016*sin(w)+.058*scratch,0,-.146*scratch-.69*fall),V([-.051*scratch-.045*fall,drop,-.049*brace]))
-    m['thorax']=at('thorax',rot(-.146*brace-.14*fall,.025*sin(w)+.195*scratch,-.35*fall),parent=m['pelvis'])
-    m['neck']=at('neck',rot(-.061*brace+.145*scratch,.11*scratch,.19*scratch),parent=m['thorax'])
-    m['head']=at('head',rot(.049*cos(w*2)+.067*scratch+.086*rub,.076*sin(w)-.69*scratch,-.18*scratch+.056*rub),parent=m['neck'])
+    m['thorax']=at('thorax',rot(-.146*brace-.14*fall,.025*sin(w)-.309*scratch,-.35*fall),parent=m['pelvis'])
+    m['neck']=at('neck',rot(-.061*brace+.145*scratch,-.217*scratch,.19*scratch),parent=m['thorax'])
+    m['head']=at('head',rot(.049*cos(w*2)+.067*scratch+.086*rub,.076*sin(w)-.425*scratch,-.18*scratch+.056*rub),parent=m['neck'])
     for j in range(5):
         k='tail'+str(j)
         m[k]=at(k,rot(-.08*sin(2*w-.47*j)-.09*fall,.118*cos(w-j*.72)+.103*curl),parent=m['pelvis' if j==0 else 'tail'+str(j-1)])
@@ -33,9 +33,9 @@ def frame(name,i,n):
         beat=(.49 if s<0 else .736)
         draw=mix(f,0,beat-.236)*mix(f,beat,beat-.211) if hit else 0
         bite=mix(f,beat-.23,beat)*mix(f,1,beat+.04) if hit else 0
-        m[lift]=at(lift,rot(.044*cos(w+s)-.24*bite+.155*draw+.74*fall,0,s*.15*scratch),parent=m['thorax'])
-        m[hook]=at(hook,rot(.051*cos(2*w+s)+.325*draw-(.53 if s<0 else 1.036)*bite+.21*fall,s*.12*bite),parent=m[lift])
-        m[tip]=at(tip,rot(.105*draw-.211*bite),parent=m[hook])
+        m[lift]=at(lift,rot(.044*cos(w+s)-.357*bite+.155*draw+.74*fall,0,s*.15*scratch),parent=m['thorax'])
+        m[hook]=at(hook,rot(.051*cos(2*w+s)+.325*draw-(.165 if s<0 else .636)*bite+.21*fall,s*.12*bite),parent=m[lift])
+        m[tip]=at(tip,rot(.105*draw+.112*bite),parent=m[hook])
         # Toe controls are children of the stage. Move the knee around the
         # planted point, then let one hind leg swing up to the collar.
         for front,chain in [(True,['upper','fore','wrist','palm']),(False,['femur','tibia','heel','pastern','pad'])]:

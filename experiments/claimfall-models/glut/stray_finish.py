@@ -59,6 +59,8 @@ def generate(k):
         film-=.16*scratch
         level-=.236*scratch+.206*pit
         if k=='edge':
+            # Burnished, with fine streaks of pale silicate still in the grinding marks.
+            metal[:]=np.clip(.45+.081*g+.14*h+.073*a,0,1)
             grain=gaussian_filter(b,(6,.28))
             level+=grain*.28
             shade+=.19*grain

@@ -87,6 +87,43 @@ fn check(name: &str) -> Result<bool, String> {
             active.len()
         );
         for clip in &clips {
+            if name == "nipper-2" && level == 0 {
+                let mut low = (f32::MAX, 0, 0);
+                let mut lowest_pick = (f32::MAX, 0);
+                let mut lowest_blade = (f32::MAX, 0);
+                let pick = rig_bones.iter().position(|b| b.name == "hook.r").unwrap();
+                let blade = rig_bones.iter().position(|b| b.name == "knife.l").unwrap();
+                for frame in 0..clip.moments {
+                    let pose = Pose::of_take(&rig, clip, frame as f32 / 30.);
+                    for (i, p) in pts.iter().enumerate() {
+                        let y = p
+                            .joints
+                            .iter()
+                            .map(|&(j, w)| pose.point(&rig, j, p.at).y * (w as f32 / 255.))
+                            .sum::<f32>();
+                        if y < low.0 {
+                            low = (y, frame, i);
+                        }
+                        if p.joints[0].0 == pick && y < lowest_pick.0 {
+                            lowest_pick = (y, frame);
+                        }
+                        if p.joints[0].0 == blade && y < lowest_blade.0 {
+                            lowest_blade = (y, frame);
+                        }
+                    }
+                }
+                println!(
+                    "  {} lowest {:.2} mm at {}, {}. Blade {:.3} m on {}, pick {:.3} m on {}",
+                    clip.name,
+                    low.0 * 1000.,
+                    low.1,
+                    describe(low.2),
+                    lowest_blade.0,
+                    lowest_blade.1,
+                    lowest_pick.0,
+                    lowest_pick.1
+                );
+            }
             if name == "nipper-2" && clip.pace > 0. && matches!(clip.name.as_str(), "run" | "walk") {
                 let run = clip.name == "run";
                 let last = clip.moments - 1;

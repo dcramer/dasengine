@@ -1,5 +1,5 @@
 //! Repair large gradients in the byte weights left by the distant-level clumper.
-//! Only touch levels identified by stretch.rs. Keep all geometry and all motions.
+//! Repair only the requested levels. The stray also needs contact-plane and fall pace corrections.
 use das_asset::{Arriving, POINT_BYTES, Packed, Part, Take};
 use das_math::Vec3;
 use das_motion::{Pose, Rig};

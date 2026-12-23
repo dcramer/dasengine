@@ -81,9 +81,11 @@ with (dest/'cameras').open('w') as f:
     for i,d in enumerate(directions):
         shot(['front','side','back','top'][i],d,2.46)
         shot('far'+str(i),d,40)
-        t=[(-.095,.467,-.648),(.522,1.108,-.817),(-.184,.592,.266),(.092,.66,.15)][i]
+        t=[(-.091,.437,-.669),(.55,1.15,-.808),(-.184,.592,.266),(.092,.66,.15)][i]
         for s,r in [('near',5),('detail',.5)]:shot(s+str(i),d,r,t,surface=True)
         shot('team'+str(i),[.51,1,-.45],2.66,side=i)
+    shot('hero',[.281,.295,-1],2.36,(0,.668,-.06))
+    shot('profile',[-1,.11,-.21],2.381)
     shot('face',[.85,.226,-1],.5,(.117,.484,-.602),surface=True)
     shot('collar',[.847,-.18,-1],.5,(.128,.386,-.491),surface=True)
     shot('weapon',[1,.2,-.38],.5,(.409,1.073,-.259),surface=True)
