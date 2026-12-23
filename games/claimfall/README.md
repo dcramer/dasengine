@@ -29,7 +29,7 @@ It is **a comedy about the great strategy games** and everybody who plays them, 
 | Which keys, screens, alarms and sounds? | [SCREENS](SCREENS.md) |
 | Everything to implement, package by package | [BUILD](BUILD.md) |
 | In which order, with which marks and risks? | [PLAN](PLAN.md) |
-| What is the theme, and how do units show it? | [SECOND-CHOICE](SECOND-CHOICE.md) |
+| What is the theme, and how do units show it? | [REJECTS](REJECTS.md) |
 | What is funny about it, and where do the eggs hide? | [JOKES](JOKES.md) |
 | What is the art style, for all and for each race? | [STYLE](STYLE.md) |
 | What does each unit and building look like? | [LOOKS](LOOKS.md) |

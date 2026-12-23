@@ -1,6 +1,15 @@
-# Second choice: the theme
+# Rejects and has-beens: the theme
 
-**The famous war got the heroes. This one got everybody's second choice.** Same jobs, same machines, same stakes, but whoever does it is a little dishevelled, a little past it, and completely serious. The owner's idea of 2026-12-22, *"B Tier Actors"*, and their word after we thought it through: *"i think im good w/ that theme"*
+**The famous war got the heroes. This one got the rejects and the has-beens.** Same jobs, same machines, same stakes, but whoever does it is a little dishevelled, a little past it, and completely serious. The owner's idea of 2026-12-22, *"B Tier Actors"*, and their word after we thought it through: *"i think im good w/ that theme"*
+
+**The owner describes them as *the rejects* and *the has-beens*,** and so do we, in the game, on its page and when we talk about it.
+
+| | Who | How one tells |
+|---|---|---|
+| **Rejects** | Never made it: too short, too slow, too nervous, failed the test | They try too hard. Gear in the wrong size, one step too many |
+| **Has-beens** | Were great once, a long time ago | They do it the way it used to be done. Old medals, stiff knees, the same story again |
+
+It is what others call them. **They would never say it themselves,** and nobody on the field finds it funny.
 
 It replaces [Left behind](LEFT-BEHIND.md). What stays of that page is listed [below](#what-stays-of-left-behind).
 
@@ -10,13 +19,13 @@ It replaces [Left behind](LEFT-BEHIND.md). What stays of that page is listed [be
 - **The joke is how they carry themselves:** stance, movement, voice, and gear that was made for somebody else. Nothing is bolted on to be funny.
 - **They think that they are good.** Each one does its best and believes that it looks magnificent. A joke about somebody who gave up is only sad.
 - **Buildings and machines are played straight,** old and worn. The people in them and the creatures are the funny part.
-- **A few are really good,** and tired of all the others. Without them nobody would see that the rest is second choice.
+- **A few are really good,** and tired of all the others. Without them nobody would see what is wrong with the rest.
 - **The names stay:** Roughneck, Nipper, Duelist, Anvil. No puns and no descriptions.
 - **The radio** tells of glorious victories in the war that matters. *"Your war is important to us. Please hold."*
 
 | | The Outfit | The Glut | The Halcyon |
 |---|---|---|---|
-| **Second choice, because** | It took whoever signed | The runts of every litter | The stand-ins of a very old house |
+| **Mostly** | Rejects: it took whoever signed | Rejects: the runts of every litter | Has-beens: a very old house, long past its best |
 | **Believes** | That the training was enough | That it is terrifying | That everybody is watching |
 | **Dishevelled how** | Armour in the wrong size, shirt out, straps undone | Mangy, overbite, one ear down, a cold | Perfect from the front. Patched, pinned and tucked in wrongly at the back |
 | **Tries to hide it by** | Standing up straight | Snarling louder | Dignity |
@@ -69,14 +78,14 @@ What one sees at 40 metres comes first. *No change* means that the ability stays
 | **Matron** | Mother of four hundred | Heavy lids, walks as at the end of a long night. One grown grub refuses to get off her back | No change |
 | **Needler** | Dangerous, and short-sighted | Rears up terribly, then stretches the neck and squints to see who it is | No change |
 | **Drifter** | Asleep | Snores. Wakes when it is hit, looks insulted | No change |
-| **Old Hunger** | Enormous, and afraid of small things | Lifts its feet over each nipper. Closes its eyes when it charges, which is why it runs straight | No change |
+| **Old Hunger** | A has-been: once the terror of worlds, now afraid of small things | Lifts its feet over each nipper. Closes its eyes when it charges, which is why it runs straight | No change |
 | **Underbite** | **Really good.** Patience itself | Digs in without a sound, waits, never misses. Looks at the nippers as one looks at children in a restaurant | No change |
 
 ### The Halcyon
 
 | Unit | Who | What one sees and hears | Ability |
 |---|---|---|---|
-| **Duelist** | Nine hundred years of rehearsal | Tall, porcelain mask, two blades. From behind: the robe is tucked into the belt, over patched long johns | Take a bow |
+| **Duelist** | Was the best, six hundred years ago | Tall, porcelain mask, two blades. From behind: the robe is tucked into the belt, over patched long johns | Take a bow |
 | **Votive** | A butler in a mine | Wipes each piece of ore before it takes it along | No change |
 | **Strider** | Always arrives, never as planned | Blinks, stands with its back to the audience, and turns round slowly as if it had wanted that | No change. The aim does not turn with it |
 | **Bulwark** | A guard of honour that falls asleep standing | The head sinks. The first hard hit wakes it with a start, and up goes the barrier | No change: the barrier has always come up at the first hard hit |

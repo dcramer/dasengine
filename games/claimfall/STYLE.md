@@ -2,7 +2,7 @@
 
 How all models get to look like one game. [LOOKS](LOOKS.md) says what each single one is. This page says what all of them have in common, and what sets the three races apart. [ART](ART.md) has the bar and the way of work, [MODELS](MODELS.md) the order.
 
-**Since 2026-12-22 [Second choice](SECOND-CHOICE.md#how-it-looks) says how it looks.** Where that page and this one disagree, that one counts.
+**Since 2026-12-22 [Rejects and has-beens](REJECTS.md#how-it-looks) says how it looks.** Where that page and this one disagree, that one counts.
 
 **In one sentence: heroic shapes, real materials.** The proportions are larger than life and known at a glance. The surfaces are those of a film: steel is steel, skin is wet, paint has thickness.
 

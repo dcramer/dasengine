@@ -1,6 +1,6 @@
 # Left behind: the theme before
 
-**Replaced on 2026-12-22 by [Second choice](SECOND-CHOICE.md),** which says what stays of this page. The two groups below were stopped and are not made this way.
+**Replaced on 2026-12-22 by [Rejects and has-beens](REJECTS.md),** which says what stays of this page. The two groups below were stopped and are not made this way.
 
 **The great war ended years ago, and nobody told this planet.** Three armies were forgotten here. The supply ships stopped coming, so they mend what they have with what lies around, and go on fighting. The owner chose this on 2026-12-22.
 
