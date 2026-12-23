@@ -95,6 +95,7 @@ def frame(name, i, n):
                 - (0.165 if s < 0 else 0.636) * bite
                 + 0.21 * fall,
                 s * 0.12 * bite,
+                -0.163 * bite if s > 0 else 0,
             ),
             parent=m[lift],
         )

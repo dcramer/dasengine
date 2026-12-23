@@ -25,9 +25,10 @@ from graft import (
 )
 from numpy import cos, pi, sin
 from stray_body import edit, remove
+from stray_body import wounds as healed_mask
 from stray_rig import rig
-from wear import binding, fray, notch, scar
-from wear_maps import weather
+from wear import binding, fray, notch
+from wear_maps import transfer, weather
 
 
 def plate(b, k, p, q, w, h, axis=X, detail=18):
@@ -79,7 +80,7 @@ def peg(b, c, d, r=0.009):
 def pick():
     b = "hook.r"
     base = bones[b]
-    tip = V([0.804, 1.163, -0.737])
+    tip = V([0.768, 1.168, -0.748])
     d = unit(tip - base)
     x = unit(np.cross(Y, d))
     h = np.cross(d, x)
@@ -682,7 +683,7 @@ def helmet():
         b, "ochre", (0, 0.537, -0.601), (0.169, 0.013, 0.116), 36, 103, 0.766, 0.023
     )
     x, y, z = brim.transpose(2, 0, 1)
-    cut = notch(x - 0.111, 0.061, 0.089, 0.175) + notch(x - 0.078, 0.013, 0.029)
+    cut = notch(x - 0.117, 0.07, 0.113, 0.175) + notch(x - 0.079, 0.017, 0.048)
     z += cut * mix(-z, 0.58, 0.671)
     y -= 0.021 * mix(x, 0.103, 0.159) * mix(-z, 0.595, 0.649)
     # Split bends up from the broken brim and heals against the crown.
@@ -1078,67 +1079,48 @@ def shell():
 
 
 def wounds():
-    # The bite has drawn the regrown edges of the greave up and inward.
-    path = (
-        V(
+    # Pull the broken scutes towards the diagonal furrow on the thigh.
+    for i, c in enumerate(
+        [V([0.291, 0.474, 0.201]), V([0.306, 0.424, 0.283]), V([0.285, 0.39, 0.345])]
+    ):
+        across = Y + 0.5 * Z
+        cord(
+            "femur.r",
+            "healed",
             [
-                [x, 455 - 0.55 * (z - 231), z]
-                for x, z in [
-                    (228, 148),
-                    (267, 175),
-                    (294, 201),
-                    (311, 227),
-                    (317, 253),
-                    (320, 279),
-                    (311, 305),
-                    (298, 331),
-                    (281, 357),
-                    (271, 383),
-                    (252, 409),
-                ]
-            ]
+                c - 0.028 * X - 0.051 * across,
+                c + 0.005 * X - 0.018 * across,
+                c,
+                c + 0.009 * X + 0.016 * across,
+                c - 0.034 * X + 0.049 * across,
+            ],
+            [0.001, 0.006, 0.003, 0.006, 0.0004],
+            19,
+            10,
+            Z,
+            0.113,
         )
-        * 0.001
-    )
-    scar(cord, "femur.r", path, 0.0125, [0, 0.91, 0.44], [1, 0, 0])
-    for j in [2, 5, 7]:
-        c = path[j]
+        if i == 1:
+            continue
         cord(
             "femur.r",
             "horn",
             [
-                c - 0.061 * X + 0.081 * Y,
-                c - 0.014 * X + 0.047 * Y,
-                c + 0.009 * X + 0.026 * Y,
-                c + 0.006 * X + 0.014 * Y - 0.025 * Z,
+                c - 0.069 * X + 0.077 * Y,
+                c - 0.009 * X + 0.043 * Y,
+                c + 0.009 * X + 0.023 * Y,
+                c - 0.031 * X + 0.014 * Y - 0.025 * Z,
             ],
-            [0.005, 0.02, 0.014, 0.001],
+            [0.005, 0.017, 0.012, 0.001],
             17,
             11,
             Z,
-            0.101,
+            0.087,
         )
-    scar(
-        cord,
-        "tail1",
-        V(
-            [
-                [0.002, 0.466, 0.609],
-                [0.034, 0.458, 0.622],
-                [0.06, 0.442, 0.627],
-                [0.074, 0.417, 0.639],
-                [0.062, 0.388, 0.657],
-                [0.071, 0.359, 0.678],
-            ]
-        ),
-        0.007,
-        Z,
-        X,
-    )
     # Narrowed trunk, tendons pulled across the four ribs that show between the legs.
     for s in [-1, 1]:
         for j, z in enumerate([-0.038, 0.013, 0.06, 0.098]):
-            x = 0.212 - 0.012 * abs(j - 1.4)
+            x = 0.246 - 0.012 * abs(j - 1.4)
             y = 0.468 - 0.018 * j
             q = V([s * x, y, z])
             loft(
@@ -1221,7 +1203,17 @@ def body(model):
             continue
         pos = model.array(p["attributes"]["POSITION"])
         v = pos * [-1, 1, -1]
+        del pos
+        if healed_mask(k, v) is not None:
+            transfer(
+                model,
+                p,
+                v,
+                lambda q, key=k: healed_mask(key, q),
+                (71, 65, 57) if k.startswith("web") else (193, 119, 83),
+            )
         edit(k, v)
+        pos = model.array(p["attributes"]["POSITION"])
         pos[:] = v * [-1, 1, -1]
         a = data["accessors"][p["attributes"]["POSITION"]]
         a.update(min=pos.min(0).tolist(), max=pos.max(0).tolist())

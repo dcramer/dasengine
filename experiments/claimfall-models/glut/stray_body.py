@@ -60,22 +60,22 @@ def edit(k, p):
             - notch(h - 0.035, 0.048, 0.084, 0.13)
         )
         fracture(q, [0.256, 0.793, 0.039], [0.33, 1, 0.89], cut)
-        p[broken] += (q-p[broken])*ease(y[broken],.70,.81)[:,None]
+        p[broken] += (q - p[broken]) * ease(y[broken], 0.70, 0.81)[:, None]
         # Taken from behind, a tooth catches the aft edge and pulls it apart.
         w = y - 0.823 + 0.11 * (z - 0.37)
         z -= (
-            notch(w, 0.058, 0.112, -0.15) * ease(z, 0.185, 0.382) * ease(x, 0.13, 0.237)
+            notch(w, 0.068, 0.071, -0.15) * ease(z, 0.185, 0.382) * ease(x, 0.13, 0.237)
         )
         # Splayed ear with a second much older, rounded tear.
         left = ease(-x, 0.14, 0.201) * ease(y, 0.73, 0.92)
-        x -= 0.081 * left * ease(z, -0.071, 0.039)
+        x -= 0.057 * left * ease(z, -0.071, 0.039)
         z += (
             left
-            * notch(y - 0.936 - 0.11 * (z - 0.1), 0.063, 0.118, 0.23)
+            * notch(y - 0.936 - 0.11 * (z - 0.1), 0.069, 0.079, 0.23)
             * ease(z, 0.25, 0.063)
         )
     if k == "tail":
-        # Four opposing tooth prints across the dorsolateral surface.
+        # Opposing tooth prints across the dorsolateral surface.
         track = z - 0.652 + 0.31 * (x - 0.054)
         bite = notch(track, 0.053, 0.038) + notch(track - 0.053, 0.021, 0.014)
         y -= bite * ease(y + 0.92 * (z - 0.65), 0.35, 0.454)
@@ -86,9 +86,11 @@ def edit(k, p):
         z += toe * 0.83 * np.maximum(0, -z - 0.33)
         y += toe * 0.73 * np.maximum(0, 0.049 - y)
     if k in ("thigh.r", "webjoint", "body", "rear", "skirt.r", "vanes1.r"):
-        shift, sink = contract(y - 0.455 + 0.55 * (z - 0.231), 0.042, 0.026)
-        a = ease(x, 0.199, 0.286) * ease(z, 0.062, 0.141) * ease(z, 0.475, 0.376)
-        x += a * sink
+        d, a = seam(p)
+        shift, sink = contract(d, 0.048, 0.018)
+        rim = 0.009 * np.exp(-np.square((abs(d) - 0.012) / 0.009))
+        ruck = 0.007 * np.exp(-np.square(d / 0.04)) * np.cos(188 * z - 58 * d)
+        x += a * (sink + rim + ruck)
         y += a * shift
     if k in ("thigh.l", "webjoint", "guards.l"):
         z += (
@@ -105,3 +107,51 @@ def edit(k, p):
             * ease(z, -0.35, -0.27)
         )
         x *= 1 - 0.113 * pin
+
+
+def seam(p):
+    x, y, z = p.T
+    # Tension drags the middle of the cut forward. Smaller puckers follow the stitch line.
+    d = (
+        y
+        - 0.455
+        + 0.55 * (z - 0.231)
+        + 0.012 * np.sin(26 * z)
+        + 0.002 * np.sin(147 * z)
+    )
+    a = ease(x, 0.199, 0.276) * ease(z, 0.081, 0.181) * ease(z, 0.465, 0.356)
+    return d, a
+
+
+def wounds(k, p):
+    x, y, z = p.T
+    if k in ("webjoint", "thigh.r", "rear", "body", "skirt.r"):
+        d, a = seam(p)
+        line = np.exp(-((d / (0.011 + 0.004 * np.cos(78 * z))) ** 2))
+        puckers = np.exp(-(((d - 0.004) / 0.028) ** 2)) * np.exp(
+            -np.square(3.4 * np.sin(z * 91 - d * 36))
+        )
+        return a * (
+            0.74 * line + 0.43 * puckers + 0.22 * np.exp(-np.square(d / 0.03))
+        ).clip(0, 1)
+    if k == "tail":
+        d = z - 0.652 + 0.31 * (x - 0.054)
+        return (ease(x, 0.019, 0.069) + ease(y + 0.92 * (z - 0.65), 0.37, 0.46)).clip(
+            0, 1
+        ) * (
+            0.77 * np.exp(-np.square(d / 0.02))
+            + 0.67 * np.exp(-np.square((d - 0.052) / 0.01))
+        )
+    if k in ("vanes0.l", "web.l", "webinner", "vanes1.r", "web.r"):
+        ear = (
+            ease(-x, 0.14, 0.201)
+            * ease(z, 0.244, 0.104)
+            * np.exp(-np.square((y - 0.937 - 0.11 * (z - 0.1)) / 0.048))
+        )
+        aft = (
+            ease(x, 0.124, 0.213)
+            * ease(z, 0.225, 0.377)
+            * np.exp(-np.square((y - 0.823 + 0.11 * (z - 0.37)) / 0.05))
+        )
+        return 0.73 * (ear + aft)
+    return None

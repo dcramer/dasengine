@@ -1,11 +1,13 @@
 """Small synthetic probes for the shared sculpt tools. No pack or Blender needed."""
 
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from PIL import Image
 from wear import binding, contract, dry, fracture, notch, scar
-from wear_maps import sheet, tile_uv
+from wear_maps import sheet, tile_uv, transfer
 
 
 class TestWear(unittest.TestCase):
@@ -38,6 +40,40 @@ class TestWear(unittest.TestCase):
         self.assertGreater(paths[1][3, 2], 0)
         binding(draw, "arm", x, 0.01 * z, 0.1 * x, 0.1 * y, 4, 0.002)
         np.testing.assert_allclose(paths[-4][-1] - paths[-4][0], 0.04 * z, atol=1e-9)
+
+    def test_healing_follows_both_sides_of_uv_seam(self):
+        # Two neighbouring triangles occupy separate halves of a chart.
+        points = np.array(
+            [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]]
+        )
+        uv = np.array(
+            [[0.1, 0.1], [0.4, 0.1], [0.1, 0.9], [0.9, 0.1], [0.6, 0.9], [0.9, 0.9]]
+        )
+        model = SimpleNamespace(
+            data={
+                "accessors": [{"componentType": 5123, "count": 6, "bufferView": 0}],
+                "bufferViews": [{"byteOffset": 0}],
+                "materials": [{}],
+            },
+            binary=np.arange(6, dtype="<u2").tobytes(),
+            array=lambda i: uv,
+        )
+        primitive = {"attributes": {"TEXCOORD_0": 0}, "material": 0, "indices": 0}
+
+        def mask(p):
+            return np.clip((p[:, 1] - 0.25) * 3, 0, 1)
+
+        with (
+            patch("wear_maps.maps", return_value=[0]),
+            patch("wear_maps.image", return_value=Image.new("RGB", (100, 100))),
+            patch("wear_maps.replace") as write,
+        ):
+            transfer(model, primitive, points, mask, (200, 60, 40))
+        out = np.array(write.call_args.args[2])
+        self.assertEqual(out[70, 13, 0], 144)
+        self.assertEqual(out[70, 85, 0], 144)
+        self.assertFalse(out[15].any())
+        self.assertFalse(out[:, 50].any())
 
     def test_gutter_and_film(self):
         colours = [(15, 45, 60), (48, 3, 0), (2, 8, 81), (17, 91, 28)]

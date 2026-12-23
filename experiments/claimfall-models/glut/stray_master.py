@@ -13,7 +13,7 @@ def save():
     if Path(bpy.data.filepath).resolve() != dest.with_name("source.blend"):
         raise RuntimeError("Open a copy called source.blend in the trial folder.")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    from stray_body import edit, remove
+    from stray_body import edit, remove, wounds
     from wear import dry
 
     bpy.context.preferences.edit.use_global_undo = False
@@ -32,6 +32,19 @@ def save():
         p = np.empty(3 * len(o.data.vertices), dtype="f")
         o.data.vertices.foreach_get("co", p)
         v = p.reshape(-1, 3)[:, [0, 2, 1]] * [-1, 1, 1]
+        mark = wounds(key, v)
+        pigment = o.data.attributes.get("pigment")
+        if mark is not None and pigment:
+            raw = np.empty(3 * len(v), dtype="f")
+            pigment.data.foreach_get("vector", raw)
+            rgb = raw.reshape(-1, 3)
+            tint = np.array([71, 65, 57] if key.startswith("web") else [193, 119, 83])
+            colour = np.maximum(rgb, 0) ** (1 / 2.2)
+            shade = 0.72 + colour.mean(axis=1, keepdims=True) * 255 / 335.0
+            rgb[:] = (
+                (1 - mark[:, None]) * colour + mark[:, None] * shade * tint / 255
+            ) ** 2.2
+            pigment.data.foreach_set("vector", raw)
         edit(key, v)
         o.data.vertices.foreach_set(
             "co", (v[:, [0, 2, 1]] * [-1, 1, 1]).astype("f").ravel()
