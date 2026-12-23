@@ -16,10 +16,15 @@ models = {"duelist-2": "fencer", "spindle-2": "harp"}
 
 def build(name, edition):
     assert name in models
-    for o in list(bpy.data.objects):
+    scene = bpy.context.scene
+    if scene.get("performer") not in models and any(o.type == "MESH" for o in scene.objects):
+        raise ValueError("Use an empty scratch scene for the theatre trials.")
+    objects.clear()
+    mats.clear()
+    rig.clear()
+    for o in list(scene.objects):
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
-    scene = bpy.context.scene
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 6
     bpy.context.preferences.edit.use_global_undo = False
@@ -34,7 +39,11 @@ def build(name, edition):
     count = sum(len(o.data.loop_triangles) for o in objects)
     filename = master.parents[1] / name / (name + f"-r{edition}.blend")
     if edition:
-        bpy.ops.wm.save_as_mainfile(filepath=str(filename), copy=True, compress=True)
+        filename.parent.mkdir(exist_ok=True, parents=True)
+        # Save into a new inode so a restart cannot damage the previous master.
+        saving = filename.with_suffix(".writing.blend")
+        bpy.ops.wm.save_as_mainfile(filepath=str(saving), copy=True, compress=True)
+        saving.replace(filename)
         latest = filename.with_name(name + ".blend")
         temp = latest.with_suffix(".next")
         temp.unlink(missing_ok=True)
@@ -107,6 +116,7 @@ def ship_trial(budget):
     scene = bpy.context.scene
     name = scene["performer"]
     assert name in models
+    (out / "opera").mkdir(parents=True, exist_ok=True)
     src = [o for o in scene.objects if o.type == "MESH"]
     art.BONES[:] = [(b, p, tuple(V(v) * 0.001)) for b, p, v in json.loads(scene["skeleton"])]
 
@@ -152,6 +162,7 @@ def ship_trial(budget):
     skeleton = art._rig(name, body)
     from movement import score
 
+    support.clear()
     support.update({b: np.vstack(arrays) for b, arrays in pieces.items()})
     actions(skeleton, name, list(art.BONES), score[name])
     art._select([body, skeleton], body)

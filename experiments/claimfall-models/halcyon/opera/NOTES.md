@@ -70,3 +70,20 @@ python3 $h/levels.py duelist strider bulwark kite threshold votive sanctum spind
 ```
 
 The comparison requires the existing Claimfall packs in the same target directory. In Blender Python run the parent `proof.py` with arguments `-- NAME r5` and `contact.py` with `-- duelist-2`. The colour proof counts the pixels of visible faces with no keeps flag in a projection with flat pigments. Density uses UV area over the largest connected piece for each finish. The edge test reads the compressed pack and checks every level at 60 Hz. The four-angle sheets sample each movie at eighths. The viewing reel repeats the shorter takes at normal speed. The tracking film follows the long strings during the turn.
+
+## Final checks
+
+Recorded on the shared AMD Ryzen AI Max+ 395 machine, nice 10, CPUs 24–29. Release imports took 29.9 s and 51.7 s respectively. Times depend on other work on the machine. The saved masters reopened as local, finite meshes. Each part had a valid bone name, the expected grid size and passed Blender mesh validation. Both packs have eleven levels and no edge exceeding twice its rest length. Skin counts include emission slots and compare all mip bytes against the nine earlier Halcyon packs, then against each other.
+
+| Trial | Formed triangles | Parts | Level 0 triangles | Pack | Slots | New | Worst edge |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Duelist 2 | 14,189,724 | 834 | 987,604 | 27.3 MB | 16 | 16 | 1.3481 |
+| Spindle 2 | 17,782,340 | 1,046 | 975,180 | 21.7 MB | 13 | 2 | 1.3093 |
+
+The Spindle is 3.93 × 3.93 m on the ground and 13.00 m tall. Its 35 joints include the isolated lights. Lit turns once in 4.8 s, dark rocks through nine degrees each way over 3 s. The two new slots carry the pearl material and emission. Its largest piece reads at 1,807 px/m, the cast bronze at 1,892 and the veneer at 1,764. The pearl and bracket remain legible in silhouette and the sky shows between the pillar and the sounding board. In grey the cast frame carries the light diagonal. In the overhead swatches the crown, foot and soundbox carry the side. The rear stamp through the bearing grille, the radial crown and the rosette around the tuning key give different readings at hand scale. All six comparisons change from the first Spindle, with an asymmetrical arch, a string bank in front, a suspended pearl, bronze, warm emission and the construction of a concert instrument. The curves, ivory, wire and fitted leaves belong beside the fencer.
+
+### Limits
+
+- The Duelist stands about 2.2 m to the mask, 2.47 m to the fan tips. The sleeves still read as puffs. The forward guard has open-ended prongs and some are visibly blunt from very close. The cape and the short blade overlap in projection and use keyed motion without collision simulation. The fall is a staged pitch forward. The importer estimates 0.2 m/s for the fall from the movement of a limb. Use it as a stationary one-shot.
+- The harp turns edge-on twice per cycle. At those angles the strings nearly disappear and the soundbox carries the silhouette. The nacre colour is baked and cannot shift with the viewer like true iridescence. Its repeat is visible across the pearl. The dark take parks the luminous copies below the floor. Switch takes directly on a solid floor, as a cross-fade would draw light through the plinth. The late note is visible motion only. No audio or gameplay triggers are included.
+- Coverage at 60 m reads 16.9% and 15.0%, both short of a fifth. At 39 m the harp reads 15.2%. The four side colours remain distinct. The harp's last two level boundaries coincide at about 798 m. The close frames and films deliberately force level zero.

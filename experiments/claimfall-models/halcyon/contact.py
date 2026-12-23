@@ -82,7 +82,12 @@ def unpack_model():
 
 def evaluate(name, take, bones, points, owner):
     frames, pace, turns, shifts = take
-    prefix = {"duelist-2":("slipper.",), "duelist": ("inner.", "outer."), "bulwark": ("sole.",), "strider": ("knee.",)}[model]
+    prefix = {
+        "duelist-2": ("slipper.",),
+        "duelist": ("inner.", "outer."),
+        "bulwark": ("sole.",),
+        "strider": ("knee.",),
+    }[model]
     feet = {i: points[owner == i] for i, (key, _, _) in enumerate(bones) if key.startswith(prefix)}
     assert len(feet) == (2 if model == "duelist-2" else 4)
     samples = {i: [] for i in feet}
@@ -152,7 +157,7 @@ def evaluate(name, take, bones, points, owner):
             np.round(1000 * np.array([height.min(), height.max(), drift, exact]), 3),
         )
         if name == "run":
-            assert abs(pace - {"duelist-2":6.5, "duelist": 6.5, "bulwark": 6.5, "strider": 8.5}[model]) < 0.001
+            assert abs(pace - {"duelist-2": 6.5, "duelist": 6.5, "bulwark": 6.5, "strider": 8.5}[model]) < 0.001
         assert exact < 0.001 and len(down) >= 8 and drift < 0.001 and height.min() > -0.001
         if name in ("walk", "run"):
             assert height.max() > 0.15 and pace > 0.4
@@ -218,7 +223,7 @@ def main():
     if model == "strider":
         assert "straighten" in takes
     for name, take in takes.items():
-        if name not in ("step", "lunge") and (model!="duelist-2" or name in ("walk","run")):
+        if name not in ("step", "lunge") and (model != "duelist-2" or name in ("walk", "run")):
             evaluate(name, take, bones, points, owner)
 
 

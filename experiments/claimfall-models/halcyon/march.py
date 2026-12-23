@@ -101,15 +101,18 @@ def actions(rig, model, skeleton, program=None):
     hall = (ritual, [(name, 60) for name in ("idle", "passage", "gate", "open", "open-gate")])
     from services import services
 
-    motion, clips = program or {
-        **services,
-        "threshold-solid": hall,
-        "threshold": hall,
-        "kite": (soar, [("hover", 60), ("flight", 30), ("lift", 60)]),
-        "bulwark": (pose, [("stand", 60), ("walk", 60), ("shot", 30), ("run", 18)]),
-        "duelist": (charge, [("walk", 30), ("run", 14)]),
-        "strider": (scuttle, [("walk", 36), ("run", 14)]),
-    }[model]
+    motion, clips = (
+        program
+        or {
+            **services,
+            "threshold-solid": hall,
+            "threshold": hall,
+            "kite": (soar, [("hover", 60), ("flight", 30), ("lift", 60)]),
+            "bulwark": (pose, [("stand", 60), ("walk", 60), ("shot", 30), ("run", 18)]),
+            "duelist": (charge, [("walk", 30), ("run", 14)]),
+            "strider": (scuttle, [("walk", 36), ("run", 14)]),
+        }[model]
+    )
 
     scene = bpy.context.scene
     scene.render.fps = 30
@@ -122,7 +125,9 @@ def actions(rig, model, skeleton, program=None):
         prev = {}
         for frame in range(frames + 1):
             matrices = (
-                gesture(clip, skeleton, rest) if not program and clip in ("step", "lunge") else motion(clip, frame, frames, rest)
+                gesture(clip, skeleton, rest)
+                if not program and clip in ("step", "lunge")
+                else motion(clip, frame, frames, rest)
             )
             for key, parent, _ in art.BONES:
                 if key not in matrices:

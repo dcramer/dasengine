@@ -419,5 +419,6 @@ def convert(budget):
 
 
 if __name__ == "__main__":
-    if hasattr(sys.stdout,"reconfigure"):sys.stdout.reconfigure(line_buffering=True)
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)
     convert(int(sys.argv[-1]))

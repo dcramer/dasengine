@@ -12,8 +12,11 @@ mkdir -p $d
 export PYTHONDONTWRITEBYTECODE=1 OPENBLAS_NUM_THREADS=1 RAYON_NUM_THREADS=6 LP_NUM_THREADS=6 OMP_NUM_THREADS=6
 if [[ ${3:-} != photos ]]; then
    target/release/das_import $d/$n.pack most=1000000 pixels=100000 "$n=$t/$n.glb" >$d/import.log
-   cp $d/$n.pack $t/$n.pack
    tail -11 $d/import.log
-   $t/review edges $t/$n.pack >$d/edges.log || grep -E '>2 [1-9]' $d/edges.log |head -6
+   if ! $t/review edges $d/$n.pack >$d/edges.log; then
+       grep -E '>2 [1-9]' $d/edges.log | head -6
+       exit 1
+   fi
+   cp $d/$n.pack $t/$n.pack
 fi
 python3 $h/opera/boxes.py $n $2
