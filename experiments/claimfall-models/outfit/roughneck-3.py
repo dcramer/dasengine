@@ -1,5 +1,6 @@
 """Relief watch. A colliery turnout marker takes the place of a lost shell."""
 from _relief import *
+from _relief_wear import old_plate,pipe_gouges,scratch
 
 
 def marker(x,v,d=0):
@@ -18,25 +19,23 @@ def marker(x,v,d=0):
 
 
 def abrasions():
-    # Anchor paint loss to fasteners, the high edge and collisions on the fold.
+    # Gouging around anchor bolts, then longer gouges where rock struck
+    # the turn of the fold and pulled the old reflective facing off.
     import random
     rng=random.Random(275)
-    for x,t,reach,w,angle in [(-.714,.365,.068,.0031,.57),(-.642,.224,.019,.0011,.37),
-            (-.385,.242,.022,.0018,.08),(-.626,.096,.013,.0034,-.32),
-            (-.638,.702,.042,.003,.28),(-.572,.319,.032,.0016,-.11),
-            (-.412,.446,.022,.0011,.34),(-.396,.703,.016,.0026,-.31)]:
-        for k in range(4):
-            ox=x+rng.uniform(-.006,.006)
-            ot=t+rng.uniform(-.013,.013)
-            span=reach*rng.uniform(.43,1.1)
-            width=w*rng.uniform(.48,1.83)
-            for j,m in enumerate((copper,steel)):
-                def flake(u,v):
-                    xx=ox+(u-.5)*span
-                    dy=width*(v-.5)*(2.4-j)*(.76+.33*sin(26*u+ox*35)+.21*cos(54*u))
-                    y=ot+dy*(.1+sin(pi*u))+.0014*sin(9*u)+angle*(xx-ox)
-                    return marker(xx,y,.0208+j*.00047+.000042*k)
-                surface("score",18,1,flake,m,.00031)
+    def point(x,y,d):
+        return marker(x,y,.02058+d)
+    for j,(x,t,dx,dy,w) in enumerate([(-.689,.328,.064,.055,.005),
+            (-.642,.224,.018,.018,.0018),(-.385,.24,.027,.004,.0021),
+            (-.626,.096,.013,.008,.0034),(-.638,.695,.061,.01,.0026),
+            (-.573,.317,.064,.013,.0021),(-.423,.446,.018,.046,.0015),
+            (-.396,.694,.016,-.013,.0024),(-.721,.183,.046,.011,.0031)]):
+        for i in range(7):
+            span=rng.uniform(.1,1)
+            a=x+rng.uniform(-.007,.012)
+            b=t+rng.uniform(-.011,.012)
+            scratch(point,(a,b),(dx*span,dy*span+rng.uniform(-.004,.004)),
+                    w*rng.uniform(.31,1.05),17*j+i)
 
 
 def shield():
@@ -92,6 +91,10 @@ def shield():
             surface("fork",26,4,flash,stencil,.0016)
         for z in (-.146,.091):
             slab(-.509,1.591,z,.311,.136,.028,vent,.016,.004)
+            for x in (-.611,-.412):
+                pin((x,1.637,z),(x,1.772,z),.017,vent,24)
+                slab(x,1.757,z,.063,.049,.071,mid,.009,.004)
+                bolt((x,1.755,z+.037),B,.011)
             seam([(-.634,1.624,z+.015),(-.389,1.624,z+.015)],.005,B)
             for x in (-.619,-.407):
                 bolt((x,1.604,z+.017),B,.012)
@@ -134,11 +137,13 @@ def seedling():
 
 def assemble():
     stock()
+    old_plate()
     adapters()
     shield()
     pump()
     seedling()
     pipe_arm()
+    pipe_gouges()
     spade()
     repairs()
 

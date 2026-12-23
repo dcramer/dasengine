@@ -56,6 +56,9 @@ def contact(a,b,q):
 
 
 reference=frames["idle"][0]
+bind=np.vstack([project(p,reference[k]) for k,(p,f) in groups.items()])
+print("standing span with lamp and rifle",np.ptp(bind,axis=0),flush=True)
+
 for name,series in frames.items():
     low={}
     grip=drift=0

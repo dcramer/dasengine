@@ -163,6 +163,12 @@ def pump():
                     slab(0,.069-j*.023,-.033,.081,.012,.009,vent,.004,.003)
                 for y in (-.102,.102):
                     bolt((0,y,-.033),F,.009)
+        # Hold-downs transfer the load into rails behind the pump.
+        for s in SIDES:
+            with face(.188*s,-.054,-.15):
+                slab(0,.016,0,.041,.091,.063,vent,.011,.005)
+                for y in (-.011,.036):
+                    bolt((0,y,-.033),F,.009)
         # The line terminates on the stationary half of the swivel.
         knots=[V(a) for a in ((.056,.266,-.072),(.056,.341,-.06),(.158,.366,.022),
                  (.228,.352,.144),(.252,.303,.256),(.184,.21,.325))]
@@ -253,7 +259,7 @@ def repairs():
                         a,b=(u+.002,y+.012+dx),(u-.001,y-.011)
                     path=[(*a,-.021),((a[0]+b[0])/2+dx,y,-.021),(*b,-.021)]
                     hose(path,.00134,8,stuff=dark,smooth=3)
-                    hose([(x1+.00031,y1,z1-.00128) for x1,y1,z1 in path],.00101,8,stuff=steel,smooth=3)
+                    hose([(x1+.00031,y1,z1-.00165) for x1,y1,z1 in path],.00091,8,stuff=stencil,smooth=3)
     with fitting("shell.r","ram"):
         # The shear cut is closed with a straight welded return.
         with face(.463,1.474,-.254):
