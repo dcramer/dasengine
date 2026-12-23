@@ -65,7 +65,7 @@ A portion comes back to the thread that leads, which sends models back or takes 
 | Bunkhouse, Sanctum, Spindle | Finished once, go back: see below | 2026-12-22 |
 | **The trials: Roughneck 2, Needler 2, Duelist 2, Spindle 2** | Accepted. They replace the first four | 2026-12-22 |
 
-**On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. **The owner chose the new ones,** and [Patched](PATCHED.md) as the theme. That page says for each finished model whether it stays (4), is rebuilt (10) or is made anew (15, counting second forms). Nothing is begun before the owner has read its names. The faults below still count for what is rebuilt:
+**On 2026-12-22 the owner asked for more variety, and more detail for the Halcyon.** [LOOKS](LOOKS.md#far-enough) and [STYLE](STYLE.md#the-halcyon-again) say what that means. Before anything else is made or redone, four trials show it: **Roughneck, Needler, Duelist and Spindle**, each beside the one from before. **The owner chose the new ones,** and [Patched](PATCHED.md) as the theme. That page says for each finished model whether it stays (4), is rebuilt (10) or is made anew (15, counting second forms). The owner then did not accept that page. The theme is now [No budget](NO-BUDGET.md), for which nearly every model is made anew. Only its three trials are begun: bucket, pantomime and tubes. The faults below still count for what is rebuilt:
 
 | Model | What has to change |
 |---|---|
