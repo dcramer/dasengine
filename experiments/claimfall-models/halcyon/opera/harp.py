@@ -270,8 +270,8 @@ def strings():
 def pendant():
     # The pearl stands forward of the sounding plane.
     centre = C + F * 1018
-    lens("drop", "soul", "satin", centre, (805, 1098, 805), res=(84, 61))
-    lens("drop", "fire", "shell", centre, (823, 1117, 824), res=(94, 69))
+    lens("drop", "soul", "satin", centre, (805, 972, 782), res=(84, 61))
+    lens("drop", "fire", "nacre", centre, (825, 994, 797), res=(94, 69))
     for s in (-1, 1):
         path = [
             centre + V([s * x, y, z])
@@ -285,13 +285,13 @@ def pendant():
             leaf(
                 "soul",
                 "satin",
-                centre + V([0, 1134, 0]),
-                centre + V([s * 718 * sin(a), 740 + 236 * cos(a), -636 * sin(a)]),
+                centre + V([0, 1032, 0]),
+                centre + V([s * 718 * sin(a), 680 + 184 * cos(a), -636 * sin(a)]),
                 unit(X * cos(a) - s * Y * sin(a)),
                 96,
                 52,
             )
-    rod("soul", "reed", [centre + Y * 1143, centre + Y * 1410, peg(0.325)], 44, front=X)
+    rod("soul", "reed", [centre + Y * 950, centre + Y * 1410, peg(0.325)], 44, front=X)
     stud("soul", "cast", centre - Y * 1320, 99, 165, 77)
     stud("fire", "flame", centre - Y * 1510, 53, 123, 49)
 
@@ -307,6 +307,7 @@ def make(edition):
     strings()
     pendant()
     gallery(post, box)
+    orchestra(post, box)
 
 
 def gallery(post, box):
@@ -403,3 +404,91 @@ def gallery(post, box):
                 front=v,
             )
         stud(B, "inlay", p + v * 86 + Y * 143, 69, 133, 64)
+
+
+def orchestra(post, box):
+    # Raking buttress from the rotating shoe to the back of the soundboard.
+    for d in [-1, 1]:
+        path = [
+            (-1177, 1509, 443 * d, 132),
+            (-368, 1749, 702 * d, 116),
+            (779, 1877, 685 * d, 81),
+            (1162, 2438, 498 * d, 75),
+            (1003, 3179, 446 * d, 67),
+            (578, 3810, 323 * d, 92),
+            (301, 4349, 249 * d, 83),
+        ]
+        rod(H, "cast", path, m=64, n=24, front=F)
+        rod(H, "wire", [V(p[:3]) - F * d * p[3] for p in path], 13, m=64, front=F)
+        curl(H, "reed", V([589, 2581, d * 503]), X * 559, Y * 614, 67, 1.22)
+        leaf(H, "bisque", V([-967, 1530, d * 452]), V([1033, 2124, d * 633]), Y, 98, 91)
+        for i in range(3):
+            p = V([441, 2565, d * 498])
+            a = 2.095 * i
+            leaf(H, "inlay", p, p + 231 * (X * cos(a) + Y * sin(a)), Y * cos(a) - X * sin(a), 66, 49)
+        stud(H, "satin", p, 97, 97, 112)
+        # Side galleries leave open air between the pierced rib and the belly.
+        rails = [
+            (714, 3989, 169 * d, 37),
+            (843, 4881, 791 * d, 55),
+            (989, 6238, 928 * d, 68),
+            (1227, 7941, 682 * d, 44),
+            (1384, 9257, 641 * d, 38),
+            (1483, 10509, 157 * d, 22),
+        ]
+        rod(H, "cast", rails, 51, m=64, front=X, n=22)
+        for j in range(3):
+            start = V(rails[j + 1][:3])
+            end = V(rails[j + 2][:3])
+            root = (start + end) * 0.5 + F * d * (334 - 49 * j)
+            rod(H, "reed", [start, root, end], 37, front=X, m=35)
+            curl(H, "cast", root - F * d * 109, F * d * 228, Y * 363, 28, 1.21)
+            stud(H, "bisque", root, 67, 115, 91)
+        # Pierced basket of alternating slender spoons around the lower hemisphere.
+        centre = C + F * 1018
+        for j in range(5):
+            ang = d * (0.21 + 0.417 * j)
+            key = "cast" if j % 2 else "reed"
+            reach = 1.03 + 0.36 * sin(j * 1.87)
+
+            def at(t, a):
+                r = sin(a) * X + cos(a) * F
+                return centre + 853 * sin(t) * r - Y * 1054 * cos(t)
+
+            ribbon = []
+            for t in np.linspace(0.04, 1, 13):
+                a = ang + d * 0.23 * sin(1.42 * pi * t)
+                w = 12 + 42 * sin(t * pi) ** 2
+                ribbon.append((*at(t * reach, a), w))
+            rod("soul", key, ribbon, front=Y, m=37, n=14)
+            tip = V(ribbon[-1][:3])
+            stud("soul", "bisque", tip, 31, 48, 32)
+            if j % 2:
+                branch = []
+                for t in np.linspace(0.36, 0.98, 9):
+                    a = ang + d * (0.23 * sin(1.42 * pi * t) + 0.21 * sin((t - 0.36) * pi / 0.62))
+                    branch.append(at(t * reach, a))
+                rod("soul", "wire", branch, 14, m=21, front=Y)
+        # Connection from the tip to the last tuning key.
+        rod(H, "reed", [peg(0.928), V([985, 11452, d * 222]), V([1156, 11900, 0])], 46, m=24, front=X)
+        for j in range(4):
+            t = 0.36 + 0.057 * j
+            a = 0.883 * d
+            p = trace(post, t, a, 188)
+            leaf(H, "cast", p - Y * 254, p + Y * 339, X, 81, 46)
+            stud(H, "bisque", p + F * 104, 38, 63, 41)
+    coil(
+        "soul",
+        centre - Y * 1132,
+        Y,
+        182,
+        [(-196, 0.38), (-45, 0.903), (17, 1.1), (54, 0.989), (138, 1.44), (205, 1.51)],
+        "cast",
+    )
+    for y, r in [(1090, 183), (1190, 161)]:
+        band("thread", "soul", "wire", centre - Y * y, r, 14, 16, axis=Y, steps=46)
+    # Cut small scallops into the arched white ridge above the pins.
+    for j in range(10):
+        t = 0.444 + 0.0271 * j
+        p = trace(post, t, 0, 75)
+        flower(H, p, "oxide", 73 - 16 * j / 10)

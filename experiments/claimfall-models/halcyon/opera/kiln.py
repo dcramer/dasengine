@@ -15,6 +15,7 @@ stock = {
     "cord": ("634047", 0.49, 0.096, 0.21),
     "pile": ("eee9e6", 0.638, 0.02, 0.39),
     "inlay": ("efece6", 0.318, 0.08, 0.44),
+    "nacre": ("fff4d8", 0.185, 0.27, 1.25),
     "shell": ("ffdabc", 0.168, 0.236, 0.64),
     "ember": ("ff986c", 0.18, 0.11, 0.42),
     "flame": ("ffefcd", 0.108, 0.02, 0.32),
@@ -120,6 +121,16 @@ def paint(key):
             mix(0.18 + 0.166 * sin(tau * (u + v * 3 + 0.366 * fog)), [0.689, 0.713, 0.847])
             h += 0.022 * sin(wave * 34)
         glow = (color**2) * ({"shell": 0.207, "ember": 0.568, "flame": 0.98}[key] + 0.046 * fog)[..., None]
+    if key == "nacre":
+        # Large cloudy orient and tiny contour lines from successive depositions.
+        depth = noise(3) + 0.31 * noise(8) + 0.068 * noise(23) + 0.018 * noise(69)
+        edge = sin(tau * (14 * depth + 0.17 * fleck))
+        mix(0.39 * ramp(depth, -0.26, 0.33), [1.0, 0.674, 0.624])
+        mix(0.52 * ramp(-depth, 0.01, 0.38), [0.627, 0.83, 1.0])
+        mix(0.22 * bell((depth - 0.161) / 0.061), [0.75, 0.907, 0.863])
+        h = 0.015 * edge + 0.04 * fleck + 0.13 * fog
+        r += 0.041 * edge + 0.09 * fog
+        glow = color**2 * (0.56 + 0.124 * depth)[..., None]
     dy, dx = np.gradient(h)
     maps = {}
     for name, data in [
