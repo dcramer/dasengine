@@ -28,7 +28,7 @@ fn main() -> Result<(), String> {
     let (name, mode, folder) = (args[1].as_str(), args[2].as_str(), &args[3]);
     let mut r = Renderer::new(wait(Gpu::without_screen())?, wgpu::TextureFormat::Rgba8UnormSrgb, 1260, 840);
     r.wear(Some(Look::named("faded")?));
-    let pack = load(if mode == "clean" { "nipper-2-clean" } else { name }, &mut r)?;
+    let pack = load(if matches!(mode, "clean" | "clean-history") { "nipper-2-clean" } else { name }, &mut r)?;
     let kind = pack.kind(name).ok_or("Reimport this shape.")?;
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
@@ -163,14 +163,24 @@ fn main() -> Result<(), String> {
         let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
         fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
     };
-    if mode == "history" {
-        return shot(name, V(-1.185, 1.225, -2.027), V(0., 0.634, -0.018), 0.89, 0, 2, "", 0., false);
+    if matches!(mode, "history" | "clean-history") {
+        return shot(
+            if mode == "clean-history" { "nipper-2-clean" } else { name },
+            V(-1.185, 1.225, -2.027),
+            V(0., 0.634, -0.018),
+            0.89,
+            0,
+            2,
+            "",
+            0.,
+            false,
+        );
     }
     if matches!(name, "pantomime" | "nipper-2") && matches!(mode, "frames" | "clean") {
         let rays = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
         for line in rays.lines() {
             let (label, rest) = line.split_once(' ').unwrap();
-            if mode == "clean" && !matches!(label, "snout" | "wear" | "quarter" | "side" | "ten1") {
+            if mode == "clean" && !matches!(label, "snout" | "wear" | "quarter" | "side" | "ten1" | "cross") {
                 continue;
             }
             let p = rest.split_whitespace().map(|a| a.parse::<f32>().unwrap()).collect::<Vec<_>>();

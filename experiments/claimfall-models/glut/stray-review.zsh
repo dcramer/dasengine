@@ -8,6 +8,9 @@ if (( $(ps -o ni= -p $$) < 10 )); then
     exec nice -n 10 zsh "$0" "$@"
 fi
 D=target/glut/nipper-2
+if [[ ! -x target/glut/portion/view || target/glut/portion/view -ot $0:h/portion.rs ]]; then
+    zsh $0:h/sides.zsh portion
+fi
 if [[ ${1:-} == history ]]; then
     mkdir -p $D/history
     cargo das import $D/study.pack most=70000 nipper-study=$D/nipper.glb
@@ -15,16 +18,15 @@ if [[ ${1:-} == history ]]; then
         sg render -c "taskset -c 16-23 target/glut/portion/view $n history $D/history"
     done
     montage $D/history/{nipper-study,nipper,nipper-2}.png -tile 3x1 -geometry 830x554+2+2 -background '#181817' -quality 96 $D/history.jpg
+    sg render -c "taskset -c 16-23 target/glut/portion/view nipper-2 clean-history $D/history"
+    montage $D/history/{nipper,nipper-2-clean,nipper-2}.png -tile 3x1 -geometry 830x554+2+2 -background '#181817' -quality 96 $D/lineage.jpg
     exit
-fi
-if [[ ! -x target/glut/portion/view || target/glut/portion/view -ot $0:h/portion.rs ]]; then
-    zsh $0:h/sides.zsh portion
 fi
 if [[ ! -e $D/films/fall-insert-042.png || $D/films/fall-insert-042.png -ot $D.pack || $D/films/fall-insert-042.png -ot target/glut/portion/view ]]; then
     sg render -c "taskset -c 16-23 target/glut/portion/view nipper-2 insert $D/films"
 fi
 cd $D
-r=${1:-5}
+r=${1:-8}
 montage $r/face.png $r/weapon.png $r/detail1.png -tile 3x1 -geometry 720x480+2+2 -background '#1c1714' -quality 95 $r/close.jpg
 cd films
 : > takes.txt

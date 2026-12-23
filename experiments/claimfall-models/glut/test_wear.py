@@ -11,6 +11,17 @@ from wear_maps import sheet, tile_uv, transfer
 
 
 class TestWear(unittest.TestCase):
+    def test_cut_after_loft_reaches_export(self):
+        import graft
+
+        with (
+            patch.object(graft, "parts", []),
+            patch.object(graft, "bones", {"hat": None}),
+        ):
+            brim = graft.oval("hat", "ochre", (0, 0, 0), (0.16, 0.013, 0.116))
+            brim[:, :, 2] += 0.04
+            np.testing.assert_array_equal(graft.parts[0][2], brim)
+
     def test_tooth_marks(self):
         offsets = np.array([-0.1, -0.025, 0, 0.025, 0.1])
         lip = notch(offsets, 0.05, 0.04, skew=0.19)

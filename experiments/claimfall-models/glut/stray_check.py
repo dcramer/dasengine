@@ -146,3 +146,7 @@ with (dest / "cameras").open("w") as f:
     shot("ragged", [1, 0.26, 0.09], 0.5, (0.277, 0.758, 0.251), surface=True)
     shot("toes", [0.69, 0.419, -1], 0.5, (0.31, 0.05, -0.34), surface=True)
     shot("binding", [0.76, 0.36, 0.25], 0.5, (0.58, 1.1, -0.402), surface=True)
+
+    shot("impact", [-1, 0.43, -0.21], 0.5, (-0.514, 0.966, -0.398), surface=True)
+    shot("lid", [0.484, 0.54, -1], 0.5, (0.078, 0.565, -0.618), surface=True)
+    shot("cross", [-0.793, 0.264, -0.805], 2.63, (0, 0.663, -0.04))

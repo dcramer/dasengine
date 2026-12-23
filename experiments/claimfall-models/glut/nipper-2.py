@@ -684,8 +684,27 @@ def helmet():
     )
     x, y, z = brim.transpose(2, 0, 1)
     cut = notch(x - 0.117, 0.07, 0.113, 0.175) + notch(x - 0.079, 0.017, 0.048)
-    z += cut * mix(-z, 0.58, 0.671)
+    # Clip the corner back towards the temple without doubling the underside.
+    z += np.maximum(0, -z - 0.554) * np.minimum(0.88, cut / 0.128)
+    x -= np.maximum(0, x - 0.105) * 0.71 * mix(-z, 0.552, 0.637)
     y -= 0.021 * mix(x, 0.103, 0.159) * mix(-z, 0.595, 0.649)
+    # Exposed dark laminate along the split where the brim was torn away.
+    cord(
+        b,
+        "iron",
+        [
+            (0.058, 0.536, -0.691),
+            (0.069, 0.536, -0.672),
+            (0.075, 0.54, -0.638),
+            (0.089, 0.536, -0.618),
+            (0.118, 0.534, -0.582),
+        ],
+        [0.001, 0.003, 0.005, 0.004, 0.0006],
+        24,
+        10,
+        X,
+        0.143,
+    )
     # Split bends up from the broken brim and heals against the crown.
     line = V(
         [
@@ -828,6 +847,8 @@ def neckband():
     for s in [-1, 1]:
         cord(b, "hide", neck(np.linspace(0, 1, 68), s * 0.045), 0.0063, 94, 9, Z)
         for j in range(48):
+            if (s < 0 and j in [45, 46]) or (s > 0 and j in [42, 43]):
+                continue
             c = np.linspace(j / 48, (j + 0.62) / 48, 3)
             cord(b, "brand", neck(c, s * 0.034, 0.0017), 0.0015, 4, 6, Z)
     for j in range(6):
@@ -874,10 +895,10 @@ def neckband():
             d,
         )
     # Round replacement buckle over the old line of punctures.
-    a = neck(0.896, 0.002, 0.014)
+    a = neck(0.897, 0.002, 0.019)
     up = unit(0.64 * X + 0.77 * Y)
     out = unit(0.77 * X - 0.64 * Y)
-    ring(b, "repair", a, up * 0.028, 0.047 * Z, 0.007, 39, 10)
+    ring(b, "repair", a, up * 0.028, 0.047 * Z, 0.0085, 39, 10)
     cord(b, "iron", [a - 0.034 * up, a + 0.032 * up], 0.005, 10, 9, Z)
     cord(
         b,
@@ -891,8 +912,8 @@ def neckband():
     fray(
         cord,
         b,
-        lambda t: neck(0.939 + 0.06 * t, -0.044, 0.004),
-        -0.039 * Z - 0.023 * Y,
+        lambda t: neck(0.938 + 0.057 * t, -0.044, 0.008),
+        -0.051 * Z - 0.027 * Y + 0.024 * X,
         X,
         0.012,
         12,
@@ -900,8 +921,8 @@ def neckband():
     fray(
         cord,
         b,
-        lambda t: neck(0.871 + 0.035 * t, 0.042, 0.003),
-        0.031 * Z + 0.024 * Y,
+        lambda t: neck(0.877 + 0.041 * t, 0.042, 0.005),
+        0.047 * Z - 0.034 * Y + 0.022 * X,
         out,
         0.009,
         9,
@@ -1120,7 +1141,7 @@ def wounds():
     # Narrowed trunk, tendons pulled across the four ribs that show between the legs.
     for s in [-1, 1]:
         for j, z in enumerate([-0.038, 0.013, 0.06, 0.098]):
-            x = 0.246 - 0.012 * abs(j - 1.4)
+            x = 0.241 - 0.012 * abs(j - 1.4)
             y = 0.468 - 0.018 * j
             q = V([s * x, y, z])
             loft(

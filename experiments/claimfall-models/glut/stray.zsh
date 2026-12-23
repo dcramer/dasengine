@@ -14,7 +14,7 @@ py=(uv run --offline --no-project --with numpy --with pillow --with scipy python
 if [[ $mode == build ]]; then
     if [[ ! -x $D/import || $D/import -ot $A/stock.rs || $D/import -ot tools/import/src/lib.rs ]]; then zsh $A/stock.zsh; fi
     $py $A/stray_finish.py
-    $py $A/nipper-2.py ${3:-935000} |tee $D/$r.shape
+    $py $A/nipper-2.py ${3:-828000} |tee $D/$r.shape
     $D/import $D.pack most=1000000 nipper-2=$D.glb >$D/$r.log 2>&1 || { tail -18 $D/$r.log; exit 1; }
     tail -17 $D/$r.log
 fi
@@ -41,6 +41,10 @@ mkdir -p $D/$r/clean
 cp $D/$r/cameras $D/$r/clean/
 sg render -c "taskset -c 16-23 target/glut/portion/view nipper-2 clean $D/$r/clean"
 cd $D/$r
-for camera in snout wear quarter side; do
+for camera in snout wear quarter side cross; do
     montage clean/$camera.png $camera.png -tile 2x1 -geometry 920x614+1+1 -quality 96 $camera-pair.jpg
 done
+
+montage clean/ten1.png ten1.png -gravity center -crop 392x278+0+0 -tile 2x1 -geometry +1+1 -quality 97 ten-pair.jpg
+montage scratch?.png -tile 2x2 -geometry 508x338+1+1 -quality 96 scratch.jpg
+montage side-pair.jpg snout-pair.jpg -tile 1x2 -geometry +0+1 -quality 97 comparison.jpg

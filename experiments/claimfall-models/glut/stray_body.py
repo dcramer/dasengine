@@ -37,6 +37,12 @@ def edit(k, p):
     if k in ("blade.l", "sickle.l", "armour.l"):
         # Remove two bites from the cutting edge.
         y -= 0.093 * ease(-z, 0.152, 0.62)
+        # The blow that glanced off the surviving hook spalled the outer plate first.
+        if k in ("armour.l", "sickle.l"):
+            line = z + 0.398 + 0.29 * (y - 0.99)
+            y -= (
+                notch(line, 0.047, 0.055, -0.12) + notch(line - 0.057, 0.014, 0.021)
+            ) * ease(y, 0.888, 0.992)
         if k == "blade.l":
             z += ease(-z, 0.586, 0.632) * (
                 0.034 * np.exp(-abs((y - 0.621) / 0.024))
@@ -141,6 +147,25 @@ def wounds(k, p):
         ) * (
             0.77 * np.exp(-np.square(d / 0.02))
             + 0.67 * np.exp(-np.square((d - 0.052) / 0.01))
+        )
+    if k in ("armour.l", "sickle.l"):
+        d = z + 0.398 + 0.29 * (y - 1.06)
+        band = ease(y, 0.952, 1.063)
+        chip = np.exp(-np.square(d / 0.037))
+        rub = sum(
+            np.exp(-np.square((d - offset - 0.003 * np.sin(y * 138)) / 0.0036))
+            for offset in [-0.034, -0.022, 0.046, 0.058, 0.065]
+        )
+        return band * (0.76 * chip + 0.55 * rub).clip(0, 1)
+    if k in ("shoulder.l", "shoulder.r", "guards.r"):
+        s = 1 if k.endswith(".r") else -1
+        envelope = (
+            ease(abs(x), 0.243, 0.313) * ease(y, 0.267, 0.371) * ease(y, 0.49, 0.401)
+        )
+        drag = y - 0.377 + 0.48 * (z + 0.122 - 0.049 * s) + 0.003 * np.sin(154 * z)
+        return envelope * sum(
+            0.68 * np.exp(-np.square((drag - j) / 0.005))
+            for j in ([-0.026, -0.014, 0.021] if s < 0 else [0.031, 0.053])
         )
     if k in ("vanes0.l", "web.l", "webinner", "vanes1.r", "web.r"):
         ear = (

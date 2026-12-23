@@ -12,7 +12,7 @@ def frame(name, i, n):
     f = i / n
     w = f * tau
     idle = name == "idle"
-    scratch = mix(f, 0.14, 0.34) * mix(f, 0.854, 0.673) if idle else 0
+    scratch = mix(f, 16 / 108, 0.34) * mix(f, 92 / 108, 0.673) if idle else 0
     rub = sin(11 * w) * scratch
     fall = mix(f, 0.115, 0.78) if name == "fall" else 0
     curl = mix(f, 0.11, 0.45) * mix(f, 0.824, 0.49) if name == "fall" else 0
@@ -121,7 +121,7 @@ def frame(name, i, n):
             if fall:
                 ankle[0] += s * 0.178 * fall
                 ankle[2] += (-0.125 if front else 0.121) * fall
-                ankle[1] += fall * (0.052 if front else -0.031)
+                ankle[1] += fall * (0.052 if front else -0.029)
                 endrot = rot(0.28 * fall, 0, s * 0.393 * fall)
             ab, bc = bones[b] - bones[a], bones[c] - bones[b]
             line = ankle - hip
