@@ -20,7 +20,7 @@ hall = "threshold" in sys.argv
 if hall:
     import chapel
 model = "threshold" if hall else "kite" if air else "bulwark" if heavy else "strider" if walker else "duelist"
-theatre = sys.argv[-2] in ("duelist-2", "spindle-2")
+theatre = sys.argv[-2] in ("tubes", "duelist-2", "spindle-2")
 portion = theatre or sys.argv[-2] in ("votive", "sanctum", "spindle", "still")
 if portion:
     import chapel
@@ -28,8 +28,13 @@ if portion:
     model = sys.argv[-2]
     if theatre:
         sys.path.insert(0, str(Path(__file__).parent / "opera"))
-        import kiln
+        if model == "tubes":
+            sys.path.insert(0, str(Path(__file__).parent / "attic"))
+            import stock as kiln
+        else:
+            import kiln
     height, span = {
+        "tubes": (1.10, 2.72),
         "duelist-2": (1.25, 2.8),
         "spindle-2": (6.5, 13),
         "votive": (0.93, 1.2),

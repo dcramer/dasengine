@@ -1,4 +1,4 @@
-"""Generate only the two theatrical trials. Run with the repository as cwd."""
+"""Form and sample theatrical trials. Run with the repository as cwd."""
 
 from pathlib import Path
 import sys, os, importlib, json
@@ -11,7 +11,7 @@ from form import *
 import ship
 from march import actions
 
-models = {"duelist-2": "fencer", "spindle-2": "harp"}
+models = {"tubes": "star", "duelist-2": "fencer", "spindle-2": "harp"}
 
 
 def build(name, edition):
@@ -19,6 +19,7 @@ def build(name, edition):
     scene = bpy.context.scene
     if scene.get("performer") not in models and any(o.type == "MESH" for o in scene.objects):
         raise ValueError("Use an empty scratch scene for the theatre trials.")
+    scene["performer"] = name
     objects.clear()
     mats.clear()
     rig.clear()
@@ -30,6 +31,8 @@ def build(name, edition):
     bpy.context.preferences.edit.use_global_undo = False
     bpy.context.preferences.filepaths.save_version = 0
     form.density = 1 if not edition else 4 if edition < 4 else 5
+    if name == "tubes":
+        form.density = 1 if not edition else 3 if edition < 4 else 4
     importlib.import_module(models[name]).make(edition)
     scene["skeleton"] = json.dumps(rig)
     scene["edition"] = edition
@@ -52,7 +55,7 @@ def build(name, edition):
     return dict(master=count, parts=len(objects), bones=len(rig), file=str(filename))
 
 
-def lay(obj, src, n, m):
+def lay(obj, src, n, m, kit=kiln):
     # Integrate arc length along the cut, reset only by whole tile widths.
     key = src["fabric"]
     data = obj.data
@@ -60,7 +63,7 @@ def lay(obj, src, n, m):
     data.vertices.foreach_get("co", a)
     p = a.reshape(-1, n, 3)
     edge = lambda v: np.linalg.norm(v, axis=-1)
-    scale = kiln.stock[key][3]
+    scale = kit.stock[key][3]
     length = np.r_[0, np.cumsum(edge(np.diff(p, axis=0)).mean(1))] / scale
     widths = edge(np.roll(p, -1, axis=1) - p).mean(0)
     u = np.r_[0, np.cumsum(widths)] / scale
@@ -78,7 +81,7 @@ def lay(obj, src, n, m):
     buf = np.empty(len(layer) * 2, "f")
     layer.foreach_get("uv", buf)
     buf[: uv.size] = uv.ravel()
-    if src["bone"] in ("still", "concert") and not src["grid"][-1]:
+    if (kit is not kiln or src["bone"] in ("still", "concert")) and not src["grid"][-1]:
         # Project each cut end in its own plane, with the same scale as the shank.
         ends = np.empty(len(layer), "i")
         data.loops.foreach_get("vertex_index", ends)
@@ -116,7 +119,9 @@ def ship_trial(budget):
     scene = bpy.context.scene
     name = scene["performer"]
     assert name in models
-    (out / "opera").mkdir(parents=True, exist_ok=True)
+    workshop = name == "tubes"
+    kit = importlib.import_module("stock") if workshop else kiln
+    (out / ("tubes" if workshop else "opera")).mkdir(parents=True, exist_ok=True)
     src = [o for o in scene.objects if o.type == "MESH"]
     art.BONES[:] = [(b, p, tuple(V(v) * 0.001)) for b, p, v in json.loads(scene["skeleton"])]
 
@@ -131,7 +136,11 @@ def ship_trial(budget):
         else:
             b = mid
     parts = []
-    from movement import support
+    if workshop:
+        import stunts as program
+    else:
+        import movement as program
+    support = program.support
 
     pieces = {}
     for o, (n, m) in zip(src, sizes(a)):
@@ -140,15 +149,17 @@ def ship_trial(budget):
         if "inverted" in o:
             o["sign"] = -1
         obj = ship.sample(o, n, m)
-        lay(obj, o, n, m)
-        if name == "duelist-2":
+        lay(obj, o, n, m, kit)
+        if workshop:
+            program.hang(obj, o, n, m)
+        if name == "duelist-2" or workshop:
             x = np.empty(len(obj.data.vertices) * 3, "f")
             obj.data.vertices.foreach_get("co", x)
             pieces.setdefault(o["bone"], []).append(x.reshape(-1, 3))
         parts.append(obj)
         bpy.data.objects.remove(o, do_unlink=True)
     bpy.ops.outliner.orphans_purge(do_recursive=True)
-    finishes = {k: kiln.finish(k) for k in sorted({o["fabric"] for o in parts})}
+    finishes = {k: kit.finish(k) for k in sorted({o["fabric"] for o in parts})}
     for o in parts:
         o.data.materials[0] = finishes[o["fabric"]]
     with bpy.context.temp_override(
@@ -160,7 +171,7 @@ def ship_trial(budget):
     assert not body.data.validate()
     body.data.transform(art.ACROSS)
     skeleton = art._rig(name, body)
-    from movement import score
+    score = program.score
 
     support.clear()
     support.update({b: np.vstack(arrays) for b, arrays in pieces.items()})
