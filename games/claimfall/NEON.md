@@ -2,6 +2,17 @@
 
 *Written as a blunt comedy pass over [NO-BUDGET.md](NO-BUDGET.md), [JOKES.md](JOKES.md), and the ghost of [PATCHED.md](PATCHED.md).*
 
+**State: a proposal by Gemini Neon, which the owner asked for. Nothing is renamed yet.** The first names under [No budget](NO-BUDGET.md) were descriptions. These are better, and we would take them with these changes:
+
+| Neon's | Instead | Why |
+|---|---|---|
+| Vaporwar, the title | **Stretch Goal**, or keep Claimfall | [Another shooter in the making](https://doneoutofspite.itch.io/vaporwar) has that name. We found no game called Stretch Goal. Neither was looked up in a register of trademarks |
+| Overscope Studios | Open | There is a developer called Over-Scoped Games |
+| Basecamp (Site Office) | **The Trailer** | It is what a film crew works in, and what the money was spent on. Basecamp is also a known product |
+| Grip (Rigger) | **Gofer** | *Key Grip* is another unit, and two grips are one too many in a fight. A gofer goes for ore |
+| Swatch (Nibbler) | **Thimble** | A known brand of watches |
+| Dye Pack (Popper) | **Glitter** | It bursts, it is everywhere, and nobody ever gets rid of it |
+
 ---
 
 ## 1. Honest Diagnosis of the Plan
