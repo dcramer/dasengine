@@ -9,3 +9,7 @@ The silhouette separates the pail and long barrel, though the pipe vanishes end-
 ## Round 2
 
 The new mesh and eye line read, even with the front light. The shine on the bucket is too patchy. The front cushion hides the box, a shoulder comes through the top and the blue is mostly out of sight head on. The bottle halves still read as tubes. The cooler, engine and boots look like plain mouldings at half a metre. The long pipe carries the outline at 40 m.
+
+## Round 3
+
+The half-metre view caught reversed lettering on every label. The painted bib fixes the chest but the top flaps have their paint underneath. At 40 m front and rear read, and the hanger gives the rear outline a hook. In the motion sheet the left hand pulls the cord behind the motor. The landing put the cooler 105 mm through the ground, the blower 25 mm through it and the heels 27 mm above. The first planted-foot and edge checks pass.

@@ -6,29 +6,7 @@ from _bucket_motion import part,REST,CLIPS,motion
 from _bucket_hat import helmet
 
 
-def carton():
-    with part("chest","carton"):
-        for s in SIDES:
-            slab(0,1.285,s*.168,.551,.47,.008,paper,.006,.001)
-            slab(s*.271,1.169,0,.009,.24,.333,paper,.006,.001)
-            with face(0,1.515,.171*s,0,s*89):
-                slab(0,-.065,0,.534,.131,.008,poster,.004,.001)
-            with face(s*.226,1.504,0),move(turn(s*36,"Z")):
-                slab(0,-.071,0,.008,.14,.327,paper,.004,.001)
-            slab(0,1.11,s*.174,.534,.086,.001,poster,.005,.0003)
-            cushion_pad(s)
-            slab(0,1.35,s*.263,.544,.047,.009,strap,.01,.002)
-            slab(s*.274,1.35,0,.012,.048,.533,strap,.004,.002)
-        loft([(1,.161,.102),(1.22,.197,.148),(1.469,.25,.143),(1.56,.191,.114)],shirt)
-        with face(.01,1.248,.351):
-            loft([(-.202,.175,.101),(-.187,.184,.107),(.175,.204,.122)],cream,7,88)
-            low(0,.211,0,.428,.09,.267,lid,.038,.013)
-            low(0,.174,0,.42,.016,.265,black,.039,.004)
-            for s in SIDES:
-                slab(s*.137,0,.115,.034,.406,.013,strap,.006,.002)
-            hose([(-.091,.212,.121),(-.155,.47,.075),(-.134,.513,.087),(.133,.506,.086),
-                  (.137,.484,.073),(-.004,.362,.081),(.014,.298,.08),(.051,.311,.08)],
-                 .004,12,stuff=steel)
+from _bucket_props import carton,motor
 
 
 def clothes(s,k):
@@ -48,6 +26,11 @@ def clothes(s,k):
                 return (rad*cos(a),-v*h,rad*sin(a))
             grid("sleeve",64,60,point,mat,True,cap=True)
             ball((r*2,r*2,r*2),stuff=mat)
+            if b=="fore":
+                tube(.085,.109,(0,-.309,0),sides=54,round=.014,stuff=mitt)
+                tube(.089,.022,(0,-.262,0),sides=54,round=.009,stuff=edge)
+                hose([(0,-.276,.074),(.007,-.232,.106),(-.011,-.214,.089),
+                      (-.019,-.253,.072)],.0055,12,stuff=mitt)
             if b=="shin":
                 def bottle(a,v):
                     angle=(a-.5)*3.48
@@ -57,6 +40,12 @@ def clothes(s,k):
                 for y in (-.082,.06):
                     tube(.132,.032,(0,y,-.006),hole=.109,sides=64,stuff=duct)
                 hose([bottle(a/40,0) for a in range(41)],.0032,12,stuff=pop,smooth=2)
+                with face(.002,-.01,-.136,0,0),move(turn(4*s,"Z")):
+                    slab(0,0,0,.113,.081,.014,cream,.011,.002)
+                    sign("POP",(0,0,-.008),.027,shell)
+                for y in (-.082,.06):
+                    with face(.047*s,y,-.129,-21*s):
+                        gaffer(.056,.029)
                 tube(.092,.22,(0,-.404,0),sides=64,round=.011,stuff=black)
                 tube(.108,.224,(0,-.371,0),sides=64,round=.01,stuff=rubber if s>0 else black)
                 tube(.119,.032,(0,-.259,0),sides=72,stuff=gold if s>0 else rubber)
@@ -75,13 +64,22 @@ def clothes(s,k):
         ball((.082,.116,.079),(-s*.056,.022,.028),stuff=mitt)
     with part("foot"+k,"boot"):
         m=rubber if s>0 else black
-        low(0,-.11,-.062,.192,.044,.416,black,.074,.014)
+        low(0,-.095,-.062,.195,.032,.416,black,.069,.011)
+        for j in range(11):
+            low(0,-.118,-.238+.035*j,.178-.029*max(0,abs(j-5)-3),
+                .028,.027,black,.009,.004)
+        low(0,-.067,-.061,.202,.018,.418,m,.069,.006)
+        for j in range(3):
+            hose([(-.088,-.046,-.169+j*.019),(-.06,.002,-.151+j*.021),
+                  (0,.018+j*.008,-.149+j*.021),(.06,.002,-.151+j*.021),
+                  (.088,-.046,-.169+j*.019)],.006,12,stuff=m)
         loft([(-.096,.097,.199,-.063),(-.057,.1,.203,-.061),(-.018,.095,.189,-.061),
               (.023,.091,.131,-.012),(.096,.086,.098)],m,2.91,64,.014)
 
 
 def blower():
     with part("blower","motorhouse"):
+        motor()
         for r,d,m in ((.162,.176,shell),(.128,.213,black),(.096,.238,shell)):
             tube(r,d,(0,-.029,-.173),"X",sides=84,round=.016,steps=6,stuff=m)
         pin((0,-.113,.032),(0,.086,.032),.024,black)

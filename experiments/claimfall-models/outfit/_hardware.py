@@ -76,7 +76,7 @@ def cushion_pad(side):
 
 def spangle(x,y,rng):
     # Zinc crystals grow until their neighbours meet.
-    n=49
+    n=79
     table=rng.random((n,n,3),dtype=np.float32)
     a=x*n
     b=y*n
@@ -115,9 +115,9 @@ def swatch(mat):
     value=1+.076*grain+.053*cloud(31,31)
     if key=="zinc":
         flakes=spangle(x+.002*cloud(123,123),y,rng)
-        value+=.242*flakes+.114*cloud(27,25)
+        value+=.127*flakes+.114*cloud(27,25)
         h+=.132*flakes
-        r+=.19*flakes
+        r+=.091*flakes
     if key in ("kraft","fibre","gouache"):
         fibre=cloud(130,850)
         value+=.206*fibre+.077*cloud(9,9)+.033*np.sin(tau*63*x)
@@ -129,6 +129,23 @@ def swatch(mat):
     if key in ("flannel","brocade","twill","potholder"):
         h+=.21*np.sin(tau*260*x)*np.cos(tau*230*y)
         value+=h+.155*grain
+    if key=="flannel":
+        value*=.95+.079*np.cos(84*pi*x)
+        for coord in (x,y):
+            value*=1-.346*((coord*6)%.999<.25)-.22*((coord*12)%.999<.051)
+    if key=="brocade":
+        a=(x+y)*tau*5
+        b=(x-y)*tau*5
+        value+=.22*np.cos(a)*np.cos(b)+.25*(np.abs(np.sin(a)+np.cos(b))<.2)
+    if key=="potholder":
+        u=(x*32)%1-.5
+        v=(y*32)%1-.5
+        cream=np.clip((.044-u*u-v*v)*70,0,1)
+        tint=tint+cream[:,:,None]*[.31,.485,.218]
+    if key in ("clothback","repair"):
+        a=np.cos(208*tau*x)*np.sin(182*tau*y)
+        h+=.159*a+.25*cloud(29,123)
+        value+=.099*a
     return finish("shop-"+key,np.minimum(value[:,:,None]*tint,1),r,z,h)
 
 
