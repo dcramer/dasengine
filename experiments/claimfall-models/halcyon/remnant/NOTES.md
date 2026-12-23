@@ -38,17 +38,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path("experiments/claimfall-models/halcyon/remnant").resolve()))
 import trial
 trial.master()  # omit if starting from the formed master
-trial.export(997000)
+trial.export(998000)
 ```
 
 With the release importer and the Halcyon review helper from the parent notes, run the following in order. The picture scripts invoke `sg render` for the engine. Use `trial.verify()` in Blender after importing the pack.
 
 ```zsh
 h=experiments/claimfall-models/halcyon/remnant
-nice -n 10 taskset -c 24-29 zsh $h/round.zsh 6
-nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 6 lineage
-nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 6 gallery
-nice -n 10 taskset -c 24-29 python3 -B $h/show.py 6
+nice -n 10 taskset -c 24-29 zsh $h/round.zsh 9
+nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 9 lineage
+nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 9 compare
+nice -n 10 taskset -c 24-29 python3 -B $h/cameras.py 9 gallery
+nice -n 10 taskset -c 24-29 python3 -B $h/show.py 9
 ```
 
 The film uses four views at 30 Hz. The pack carries ground speed separately so the tracking views keep the root in frame. The contacts test adds that travel back to the toe positions before measuring drift. The pack edge test covers all detail levels at 60 Hz. The ground test checks level zero with the quantised weights at the same rate.
@@ -56,3 +57,7 @@ The film uses four views at 30 Hz. The pack carries ground speed separately so t
 ## Wear pass 1, fitting 7
 
 The accepted pack was copied intact to `target/halcyon/duelist-3-clean.pack` and checked against fitting 6. At 10 m the open breast and unmatched knees read, and in black the right toe is visibly smaller. The four tints cover 20.9% in the overhead proof. The upper thigh is still too clean, the three sewn patches look laid on top, and the back of the trousers ends in a bare joint. The original rear shoulder trim has been removed. The gilded shatter is clearer on the knee than on the enamel. All seven levels passed with a peak of 1.404.
+
+## Wear pass 2, fitting 8
+
+Back and sides now have laced and strapped quilting. Real openings interrupt the silhouette at the hem and the upper repairs have visible warp and weft going through the return. At 10 m the breast reads too much like parallel bars. The upper strap buckle intersects the lining at the waist. The exposed foot still comes to the same point as the other toes. From 48 degrees above, 21.2% takes tint. The figure is distinct in all four colours and the mask keeps a clean bright centre. The movement test peaked at 1.664 in the falling hem.

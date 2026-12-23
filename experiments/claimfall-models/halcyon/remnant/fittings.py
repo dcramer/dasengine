@@ -77,7 +77,8 @@ def collect():
                     if shape == "shield" and f == "side":
                         key = "oxide"
                 if model == "duelist":
-                    if not repair.retain(shape,name,b):continue
+                    if not repair.retain(shape, name, b):
+                        continue
                     if shape in ("greave", "poleyn", "toe", "talon"):
                         key = "bisque"
                     if shape == "mantle":
@@ -95,7 +96,7 @@ def collect():
                     if shape == "greave" and sign < 0:
                         p = p[: round(0.79 * len(p))]
                         p[:, :, 1] += ramp(np.linspace(0, 1, len(p)), 0, 1)[:, None] * 9
-                    p,key=repair.distort(shape,name,b,p,key)
+                    p, key = repair.distort(shape, name, b, p, key)
                 form.side = sign
                 o = grid(name, b, key, p * [sign, 1, 1], *res)
                 for k, v in flags.items():
@@ -369,16 +370,21 @@ def curtain():
     u = sin(a)
     bottom = ramp(t, 0.86, 1)[:, None]
     wear = 7 * sin(24 * u) + 3 * sin(77 * u) + 29 * bell((u + 0.34) / 0.067) + 14 * bell((u - 0.714) / 0.05)
-    wear+=93*bell((u+.76)/.094)+79*bell((u-.21)/.102)+41*bell((u+.18)/.049)+28*sin(12*u+.6)
+    wear += (
+        93 * bell((u + 0.76) / 0.094)
+        + 79 * bell((u - 0.21) / 0.102)
+        + 41 * bell((u + 0.18) / 0.049)
+        + 28 * sin(12 * u + 0.6)
+    )
     p[..., 1] += bottom * wear
-    p[..., 2]+=ramp(t,.31,.409)[:,None]*bell((t[:,None]-.46)/.133)*32
+    p[..., 2] += ramp(t, 0.31, 0.409)[:, None] * bell((t[:, None] - 0.46) / 0.133) * 32
     p[..., 0] += sin(7 * t[:, None] + 3 * u) * 18 * ramp(t, 0.365, 0.888)[:, None]
     p[..., 2] += sin(3 * u + 11 * t[:, None]) * 44 * ramp(t, 0.456, 0.883)[:, None]
     o = grid("curtain", b, "pile", p, n, m)
     for s in [-1, 1]:
         for a, w in [(1.51, 4), (1.27, 1.8)]:
             hem(o, "reed", s * a, w=w)
-    for t in [0.009,0.024,0.978]:
+    for t in [0.009, 0.024, 0.978]:
         rim(o, "reed", t, 2, -1.57, 1.57, 84)
     for a in np.linspace(-1.16, 1.16, 7):
         p = trace(o, 0.24, a, 10)
@@ -388,11 +394,20 @@ def curtain():
         a = -1.25 + i * 0.248
         chase(o, "reed", [(0.944, a - 0.12, 1), (0.925, a, 2.3), (0.944, a + 0.12, 1)], offset=1.2)
         stud(b, "wire", trace(o, 0.938, a, 2), 3)
-    cloth=repair.Drapery(o,[-1,-.617,-.175,.368,.718,1],[
-        (.087,-.175,.017,.139,True),(.579,.718,.019,.072,False),
-        (.683,.368,.019,.122,True),(.837,-.175,.033,.147,False),
-        (.883,-.617,.023,.096,True),(.766,-.617,.014,.051,False),
-        (.902,.368,.018,.116,False),(.705,.718,.011,.05,False)])
+    cloth = repair.Drapery(
+        o,
+        [-1, -0.617, -0.175, 0.368, 0.718, 1],
+        [
+            (0.087, -0.175, 0.017, 0.139, True),
+            (0.579, 0.718, 0.019, 0.072, False),
+            (0.683, 0.368, 0.019, 0.122, True),
+            (0.837, -0.175, 0.033, 0.147, False),
+            (0.883, -0.617, 0.023, 0.096, True),
+            (0.766, -0.617, 0.014, 0.051, False),
+            (0.902, 0.368, 0.018, 0.116, False),
+            (0.705, 0.718, 0.011, 0.05, False),
+        ],
+    )
     cloth.mend()
 
 

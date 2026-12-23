@@ -3,13 +3,16 @@
 import kiln, enamel, weather
 from form import *
 
-tint = {"side", "pile", "faded"}
-stock = dict(kiln.stock, **weather.stock, side=("ededed", 0.396, 0.08, 0.419), celadon=("9ebeb6", 0.244, 0.024, 0.24))
+tint = {"side", "pile", "faded", "enamel"}
+stock = dict(
+    kiln.stock, **weather.stock, side=("ededed", 0.396, 0.08, 0.419), celadon=("9ebeb6", 0.244, 0.024, 0.24)
+)
 palette.update({k: v[0] for k, v in stock.items()})
 
 
 def finish(key):
-    if key in weather.stock:return weather.finish(key)
+    if key in weather.stock:
+        return weather.finish(key)
     if key == "side":
         return enamel.finish("side", "satin")
     if key != "celadon":

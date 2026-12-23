@@ -46,18 +46,18 @@ def fitting():
         add("far" + name, a, e, 40, 38.64)
         add("ten" + name, a, e, 10, 6.4)
     for name, a, e, p in [
-        ("grasp",48,4,(.645,1.051,-.297)),
-        ("darn",161,9,(-.284,1.248,.314)),
-        ("border",170,9,(-.433,.628,.448)),
-        ("belt",180,5,(.025,1.105,.167)),
-        ("lattice",15,6,(.185,1.626,-.187)),
-        ("chair",-20,15,(-.228,1.137,-.201)),
-        ("shards",38,12,(.254,1.043,-.222)),
-        ("rivet",45,27,(.545,1.975,-.172)),
-        ("sole",21,17,(.355,.103,-.325)),
-        ("moths",156,6,(-.404,.818,.416)),
-        ("quilt",156,3,(.182,.931,.055)),
-        ("torn",9,3,(0,.424,-.282)),
+        ("grasp", 48, 4, (0.645, 1.051, -0.297)),
+        ("darn", 161, 9, (-0.284, 1.248, 0.314)),
+        ("border", 170, 9, (-0.433, 0.628, 0.448)),
+        ("belt", 180, 5, (0.025, 1.105, 0.167)),
+        ("lattice", 15, 6, (0.185, 1.626, -0.187)),
+        ("chair", -20, 15, (-0.228, 1.137, -0.201)),
+        ("shards", 38, 12, (0.254, 1.043, -0.222)),
+        ("rivet", 52, 34, (0.646, 1.961, -0.128)),
+        ("sole", 21, 17, (0.355, 0.103, -0.325)),
+        ("moths", 156, 6, (-0.404, 0.818, 0.416)),
+        ("quilt", 156, 3, (0.182, 0.931, 0.055)),
+        ("torn", 9, 3, (0, 0.424, -0.282)),
         ("crest", 148, 4, (0, 2.071, 0.062)),
         ("knee", 29, 11, (0.262, 0.748, -0.385)),
         ("axle", 4, 9, (0.282, 1.785, -0.136)),
@@ -91,9 +91,9 @@ def fitting():
     run([pack], sets, (720, 720))
     board("fitting", ["front", "side", "back", "above", "attack", "run", "bow", "fall"], 4, 440)
     board("hands", "axle face gold cut straps seam rings yoke".split(), 4, 418)
-    board("finish","grasp darn border belt".split(),4,420)
-    board("wear","lattice chair shards rivet sole moths quilt torn".split(),4,420)
-    board("ten",["ten"+name for name,*_ in sides],4,462)
+    board("finish", "grasp darn border belt".split(), 4, 420)
+    board("wear", "lattice chair shards rivet sole moths quilt torn".split(), 4, 420)
+    board("ten", ["ten" + name for name, *_ in sides], 4, 462)
     board("distance", ["far" + name for name, *_ in sides], 4, 380)
     board("teams", "blue red teal yellow".split(), 4, 556)
 
@@ -118,11 +118,23 @@ def lineage():
 
 
 def compare():
-    to=(0,1.105,-.15)
-    run([out/"duelist-3-clean.pack",pack],[
-        still(folder/("clean-"+label+".png"),"rest",orbit(0,9,10,to),to,fov=.288,
-            sun=(.47 if not yaw else -.47,.69,-.8),bodies=((1.36,0,0,yaw,1),(-1.36,0,0,yaw,1)))
-        for label,yaw in [("tattered",0),("rear",160)]],(2150,1100))
+    to = (0, 1.105, -0.15)
+    run(
+        [out / "duelist-3-clean.pack", pack],
+        [
+            still(
+                folder / ("clean-" + label + ".png"),
+                "rest",
+                orbit(0, 9, 10, to),
+                to,
+                fov=0.288,
+                sun=(0.47 if not yaw else -0.47, 0.69, -0.8),
+                bodies=((1.36, 0, 0, yaw, 1), (-1.36, 0, 0, yaw, 1)),
+            )
+            for label, yaw in [("tattered", 0), ("rear", 160)]
+        ],
+        (2150, 1100),
+    )
 
 
 def gallery():
@@ -132,7 +144,7 @@ def gallery():
     add("mended", 9, 5, 0.5, 0.382, (0, 2.043, -0.184))
     add("mount", 167, 11, 0.5, 0.626, (0.392, 1.791, 0.159))
     add("salvage", 13, 12, 0.5, 0.657, (0.396, 1.764, -0.163))
-    add("darning", 161, 6, 0.5, 0.232, (-0.582, 0.817, 0.444))
+    add("darning", 161, 6, 0.5, 0.232, (-0.284, 1.248, 0.314))
     add("buckle", -58, 21, 0.5, 0.428, (-0.706, 1.322, -0.103))
     add("old-light", -33, 14, 5, 2.76, (-0.07, 1.099, -0.207))
     run([pack], sets, (1360, 1360))

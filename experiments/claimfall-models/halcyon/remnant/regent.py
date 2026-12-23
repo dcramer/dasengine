@@ -108,11 +108,15 @@ def move(clip, i, n, p):
     for j in range(1, 4):
         key = "train" + str(j)
         tail = tail @ pivot(p[key], (3 if run else 2) * sin(a - 0.71 * j) - 3 * run + 4 * bow + 3 * tuck, "X")
-        if clip=="fall":
+        if clip == "fall":
             # The ringed edge catches first. The lower folds overtake it,
             # twist out and drop back under their own weight.
-            phase=ease((t-.19-.089*j)/.45)
-            tail=tail@pivot(p[key],(7+3*j)*sin(pi*phase)-3*phase,"X")@pivot(p[key],(6*j-11)*sin(pi*phase)+j*2*phase,"Y")
+            phase = ease((t - 0.19 - 0.089 * j) / 0.45)
+            tail = (
+                tail
+                @ pivot(p[key], (6 + 1.54 * j) * sin(pi * phase) + 5 * phase, "X")
+                @ pivot(p[key], (6 * j - 11) * sin(pi * phase) + j * 2 * phase, "Y")
+            )
         r[key] = tail
     return r
 
