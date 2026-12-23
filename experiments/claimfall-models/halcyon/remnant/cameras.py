@@ -90,7 +90,7 @@ def lineage():
             still(
                 folder / "lineage.png",
                 "rest",
-                orbit(2, 9, 8.87, to),
+                orbit(2, 9, 9.48, to),
                 to,
                 fov=0.347,
                 sun=(0.38, 0.73, -0.76),
@@ -104,7 +104,7 @@ def lineage():
 def gallery():
     # Match the middle and far-away views with a set of level zero portraits.
     add("three-quarter", 26, 11, 5, 2.711, (0.057, 1.089, -0.197))
-    add("rear", 153, 10, 5, 2.71, (0.04, 1.082, -0.105))
+    add("rear", 153, 10, 5, 2.71, (0.174, 1.082, -0.105))
     add("mended", 9, 5, 0.5, 0.382, (0, 2.043, -0.184))
     add("mount", 167, 11, 0.5, 0.626, (0.392, 1.791, 0.159))
     add("salvage", 13, 12, 0.5, 0.657, (0.396, 1.764, -0.163))

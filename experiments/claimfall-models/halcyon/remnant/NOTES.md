@@ -16,6 +16,18 @@ The crest and cut-down greave now read from behind. The shield still has a large
 
 The wrist now tugs the front tab into position and the arm clears more of the train in the run. The side projects to 20%. The knee, both lights and the cloth clear the floor. At level 5 the twist at the chest stretched one edge just over the limit, to 2.001747 at frame 19.5. On a cold build Blender renamed the head wires because the first donor had already supplied other wires. That lost the three old gold seams in the close shot. A fifth build will load all three donor sets into separate caches before assembly and check those seams by name. The run camera also trims a toe as the foot comes forward.
 
+## Fitting 5
+
+The gold seams returned in the mask close-up and the three staples are visible from above. The shield reads first in black, the crescent of blue beside it reads from behind. Restoring those meshes changed the coarse simplification. At level 6 a 6.1 mm edge across the hidden waist stretched to 20.5 mm in the fall. The two folded ends of the undersuit will now slide under one another at each hinge, inside the shell.
+
+## Fitting 6
+
+The split undersuit held through the bow, the kneel and both attacks. From 40 m the missing shoulder and tilted shield break the symmetry of the original. The side view behind the shield hides part of the face. From behind, a small metal tip still shows through the top of the curtain. The stitches are coarser than the weave and the folds swing together in the fall. The short emitter is easiest to read from outside the arm. The hand and front tab overlap during the idle pull. There is no simulated contact between cloth and fingers.
+
+Measured on the shared Ryzen AI Max+ 395 with Radeon 8060S under Linux, cores 24–29. The compressed master contains 13,046,804 triangles in 832 parts. The pack measures 2.34 × 2.20 × 1.42 m including the lights. The release import took 32.5 s for 29.5 MB. Levels run from 988,700 through 395,480, 158,192, 87,288, 34,639, 13,666, 5,428 to 2,102 triangles. There are 15 finishes with 19 unique packed skins, 18 matching earlier packs byte for byte. The celadon repair adds one. The largest patches of ivory, cast bronze, enamel and velvet measure 3,822, 3,193, 2,657 and 2,602 px/m respectively. Only velvet and enamel accept tint, covering 20.1% in the elevated 60 m test.
+
+The 48 bones carry idle, walk at 1.24 m/s, run at 6.5 m/s, attack with two strokes per 0.9 s, bow and fall to a knee in 1.4 s. All 48 combinations of take and level passed the 60 Hz edge test. Peak stretch was 1.322214 at level 3 in the run. Planted drift rounded to 0.000 mm. The right knee finished 0.8 mm clear and the blade stayed at least 55 mm clear in the fall. The four-view H.264 film has 402 frames at 30 fps. The comparison uses one engine camera, with the first Duelist on the left, this one in the middle and the second on the right. All earlier packs and the three donor masters passed their original SHA-256 checks.
+
 ## Rebuilding
 
 Use Blender 5.2 in a clean scratch scene from the repository root with six threads, nice 10, affinity 24–29. The original compressed masters must be installed at `~/.local/share/claimfall-models/{duelist,strider,duelist-2}/`, each named for its folder. Loading a stored copy of the third master skips the extraction and forming steps. Use a disposable copy since export consumes the working geometry.
@@ -40,7 +52,3 @@ nice -n 10 taskset -c 24-29 python3 -B $h/show.py 6
 ```
 
 The film uses four views at 30 Hz. The pack carries ground speed separately so the tracking views keep the root in frame. The contacts test adds that travel back to the toe positions before measuring drift. The pack edge test covers all detail levels at 60 Hz. The ground test checks level zero with the quantised weights at the same rate.
-
-## Fitting 5
-
-The gold seams returned in the mask close-up and the three staples are visible from above. The shield reads first in black, the crescent of blue beside it reads from behind. Restoring those meshes changed the coarse simplification. At level 6 a 6.1 mm edge across the hidden waist stretched to 20.5 mm in the fall. The two folded ends of the undersuit will now slide under one another at each hinge, inside the shell.
