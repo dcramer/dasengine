@@ -50,6 +50,28 @@ def show():
             sheet(samples, base / (clip + ".png"))
 
 
+def strings():
+    # Ride with the turntable to isolate the modes of the longer strings.
+    path = folder / "films" / "strings"
+    frames = []
+    for i in range(144):
+        a = i * 360 / 144
+        to = orbit(a - 57, 0, 0.623, (0, 5.856, 0))
+        frames.append(
+            still(
+                path / f"{i:03}.png",
+                "lit",
+                orbit(a - 4, 6, 3.25, to),
+                to,
+                i / 30,
+                fov=0.549,
+                sun=orbit(a + 18, 26, 1, (0, 0, 0)),
+            )
+        )
+    run([pack], frames, (800, 464))
+    sheet(encode(path, 144), path.with_suffix(".png"))
+
+
 def lobby():
     scale = 3.76 if actor else 14.31
     shots = [view("gallery", -7, 13, scale * 1.12), view("40m", 25, 21, 40, dist=40)]
@@ -120,3 +142,5 @@ if __name__ == "__main__":
         lobby()
     if "rehearse" in sys.argv or "films" in sys.argv:
         show()
+    if "strings" in sys.argv and not actor:
+        strings()

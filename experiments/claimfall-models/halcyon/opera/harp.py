@@ -75,12 +75,21 @@ def pedestal():
     coil(B, p, -F, 81, [(-45, 1), (-16, 1.19), (12, 1.12), (22, 1)], "cast", Y)
     band("stamp", B, "wire", p - F * 23, 74, 5, 4, steps=44)
     curl(B, "reed", p - F * 27, X * 62, Y * 58, 8, 1.35)
+    for j in range(9):
+        a = j * 0.698
+        r = cos(a) * X + sin(a) * Y
+        s = cos(a) * Y - sin(a) * X
+        rod(B, "reed", [p - F * 26 + r * 78, p - F * 22 + r * 89 + s * 11, p - F * 17 + r * 101 + s * 13], 3, m=12)
+        stud(B, "bisque", p - F * 20 + r * 95 + s * 9, 5)
     for j in range(11):
         a = j * 0.485 + 0.143
         d = X * cos(a) + Y * sin(a)
         r = 36 + a * 4.2
         stud(B, "wire", p - F * 28 + d * r, 5.3, 5.3, 4)
         rod(B, "oxide", [p - F * 23 + d * (r - 3), p - F * 24 + d * 70], 2, m=7)
+        c = p - F * 28 + d * r
+        rod(B, "cast", [c - F * 4 - X * 3, c - F * 4 + X * 3], 1, m=5)
+    flower(B, p - F * 41, "oxide", 16)
 
 
 def instrument():
@@ -112,8 +121,11 @@ def instrument():
             offset=-2,
             res=(26, 122),
         )
-    for i in range(4):
-        rim(post, "reed", 0.254 + i * 0.017, 24)
+    for i in range(3):
+        t = 0.244 + i * 0.016
+        p = trace(post, t, 0, 87)
+        stud(H, "cast", p, 57, 88, 37)
+        stud(H, "bisque", p + F * 29, 28, 48, 21)
     # A curved resonating box with an ivory rim and a book-matched veneer lid.
     path = [
         (-1430, 1242, 0, 231, 416),
@@ -150,7 +162,7 @@ def instrument():
                 res=(12, 84),
             )
     for i in range(3):
-        rim(post2, "cast", 0.116 + i * 0.03, 35)
+        rim(post2, "cast", 0.116 + i * 0.03, 31)
     for i in range(8):
         t = 0.24 + i * 0.071
         p = trace(post2, t, 0, 189 * (1 - 0.46 * t))
@@ -214,6 +226,23 @@ def instrument():
                 front=face,
             )
             stud(H, "reed", p + stem * 72 + face * 8, 6)
+            u = p + stem * 45 + face * 20
+            rod(
+                H,
+                "wire",
+                [
+                    u - side * 4,
+                    u + side * 8 + stem * 6,
+                    u + side * 19 + stem * 2,
+                    u + side * 20 - stem * 4,
+                    u + side * 16 - stem * 7,
+                ],
+                1.84,
+                m=15,
+                front=face,
+            )
+            stud(H, "reed", u + side * 16 - stem * 7, 2.7)
+            stud(H, "wire", p + stem * 20 + face * 36, 2.1)
         stud(H, "oxide", p + face * 26, 28, 28, 11)
         stud(H, "shell", p + face * 36, 14, 14, 6)
     tip = V([-1309, 12999, 0])
@@ -231,8 +260,8 @@ def instrument():
         )
     leaf(H, "inlay", V([-1418, 12437, 0]), tip - Y * 83, X, 120, 52)
     for j in range(5):
-        t = j * 0.246
-        rod(H, "cast", [peg(t), peg(t) + Y * 314 - F * 105, peg(t) + Y * (799 - 308 * t) - F * 292], 57, front=X)
+        t = j * 0.208
+        rod(H, "cast", [peg(t), peg(t) + Y * 314 - F * 105, peg(t) + Y * (791 - 180 * t) - F * 292], 57, front=X)
     return post, post2
 
 
@@ -252,6 +281,22 @@ def strings():
             stud(H, "wire", ring + r * 41 + F * 6, 5.2)
         coil(H, ring, F, 17, [(-5, 1.2), (8, 1.0), (16, 0.81), (22, 1)], "oxide", Y, n=12)
         rod(H, "wire", [ring + F * 22 - X * 11, ring + F * 22 + X * 11], 2.5, m=6)
+        if 4 <= j <= 9:
+            band("drum", H, "reed", ring + F * 14, 18, 2.88, 4, steps=24)
+            for k in range(6):
+                a = pi * (k + 0.5) / 3
+                d = sin(a) * X + cos(a) * Y
+                side = cos(a) * X - sin(a) * Y
+                pos = ring + d * 27 + F * 11
+                rod(
+                    H,
+                    "cast",
+                    [pos - d * 9, pos + side * 7, pos + d * 13, pos - side * 7, pos - d * 9],
+                    1.92,
+                    m=17,
+                    front=F,
+                )
+                stud(H, "reed", pos, 3.53)
         for i in range(3):
             band("winding", H, "wire", p + Y * (89 + i * 26), 23, 11, 10, axis=Y, steps=19)
         hot = bone("hot" + str(j), "beam", p)
@@ -281,7 +326,6 @@ def pendant():
         rod("soul", "wire", [v + F * 44 for v in path], 9, front=F, m=42)
         for i in range(4):
             a = 0.26 + i * 0.233
-            r = V([s * sin(a), cos(a), 0])
             leaf(
                 "soul",
                 "satin",
@@ -353,24 +397,27 @@ def gallery(post, box):
         )
     for side in [-1, 1]:
         a = side * 1.59
-        chase(
-            box,
-            "inlay",
-            [(t, a + 0.24 * sin(t * 9), 246 * sin(pi * t) ** 0.73 + 12) for t in np.linspace(0.035, 0.98, 32)],
-            offset=11,
-            res=(36, 90),
-        )
+
+        def spine(t):
+            return a + 0.106 * sin(t * 9)
+
+        def width(t):
+            return 0.365 * sin(pi * t) ** 1.5 + 0.019
+
+        panel(box, spine, width)
         for d in [-1, 1]:
-            chase(
-                box,
-                "cast",
-                [
-                    (t, a + 0.24 * sin(t * 9) + d * (0.15 + 0.482 * sin(pi * t)), 32)
-                    for t in np.linspace(0.035, 0.98, 32)
-                ],
-                offset=26,
-                res=(14, 92),
-            )
+            for key, off, w in [("cast", 0.02, 20), ("wire", -0.032, 7)]:
+                path = [
+                    (*trace(box, t, spine(t) + d * (width(t) + off), 20), w, w)
+                    for t in np.linspace(0.05, 0.964, 78)
+                ]
+                rod(H, key, path, m=104, n=13, front=X)
+        for j in range(6):
+            t = 0.28 + j * 0.102
+            p = trace(box, t, spine(t), 51)
+            stud(H, "cast", p, 49, 134, 78)
+            stud(H, "satin", p + X * side * 46, 31, 99, 45)
+            stud(H, "wire", p + X * side * 69, 11, 38, 14)
     for a in [0, pi]:
         for s in [-1, 1]:
             chase(
@@ -472,10 +519,12 @@ def orchestra(post, box):
         # Connection from the tip to the last tuning key.
         rod(H, "reed", [peg(0.928), V([985, 11452, d * 222]), V([1156, 11900, 0])], 46, m=24, front=X)
         for j in range(4):
-            t = 0.36 + 0.057 * j
+            t = 0.316 + 0.021 * j
             a = 0.883 * d
-            p = trace(post, t, a, 188)
-            leaf(H, "cast", p - Y * 254, p + Y * 339, X, 81, 46)
+            start = trace(post, t, a)
+            p = trace(post, t, a, 114)
+            rod(H, "cast", [start, p, p + F * 93], 38, m=12, front=Y)
+            leaf(H, "cast", p - Y * 193, p + Y * 210, X, 61, 44)
             stud(H, "bisque", p + F * 104, 38, 63, 41)
     coil(
         "soul",
@@ -489,6 +538,38 @@ def orchestra(post, box):
         band("thread", "soul", "wire", centre - Y * y, r, 14, 16, axis=Y, steps=46)
     # Cut small scallops into the arched white ridge above the pins.
     for j in range(10):
-        t = 0.444 + 0.0271 * j
+        t = 0.482 + 0.0271 * j
         p = trace(post, t, 0, 75)
-        flower(H, p, "oxide", 73 - 16 * j / 10)
+        stud(H, "cast", p - F * 55, 42, 49, 67)
+        flower(H, p, "oxide", 57 - 16 * j / 10)
+
+
+def panel(body, spine, width):
+    """Lay a closed, thick veneer directly about the outside of the curved belly."""
+    rows, cols, *_ = body["grid"]
+    coords = np.empty(3 * rows * cols, "f")
+    body.data.vertices.foreach_get("co", coords)
+    field = coords.reshape(rows, cols, 3) * 1000
+    n, m = 36, 102
+    t = np.linspace(0.05, 0.964, m * form.density + 1)[:, None]
+    u = np.linspace(-pi, pi, n * form.density, endpoint=False)[None, :]
+    theta = spine(t) + width(t) * sin(u)
+
+    def follow(t, a):
+        x = t * (rows - 1)
+        y = cols * (a / (pi * 2) + 0.5)
+        i, j = x.astype(int), y.astype(int)
+
+        def blend(i):
+            return field[i, j % cols] * (1 - y % 1)[..., None] + field[i, (j + 1) % cols] * (y % 1)[..., None]
+
+        return blend(i) * (1 - x % 1)[..., None] + blend(i + 1) * (x % 1)[..., None]
+
+    normal = unit(
+        np.cross(
+            follow(t + 0.001, theta) - follow(t - 0.001, theta),
+            follow(t, theta + 0.017) - follow(t, theta - 0.017),
+        )
+    )
+    relief = 13 + cos(u) * (18 + 9 * bell(u / 0.29))
+    grid("veneer", H, "inlay", follow(t, theta) + normal * relief[..., None], n, m)

@@ -132,9 +132,8 @@ def concert(clip, i, n, p):
     for j in range(15):
         at = "note" + str(j)
         phase = (t - 0.018 * j) % 1
-        offkey = j == 4 and not dark
-        if offkey:
-            phase = (phase - 0.151) % 1
+        if j == 4 and not dark:
+            phase -= 0.135 * smooth((-cos(a) - 0.05) / 0.92)
         beat = sin(2 * pi * phase * (3 + j % 5)) * sin(pi * phase) ** 2
         bend = translated(x=(0.008 if dark else 0.053) * beat, z=(0.015 if dark else 0.121) * beat * cos(a + j))
         r[at] = host @ bend
