@@ -53,6 +53,67 @@ One for each side, before anything else is made. The owner judges them.
 | **Nipper** | A low, fast runner on clawed legs, blades that hook forward from the shoulders | **One blade is a pickaxe that grew into the stump. Half a miner's helmet sits on its skull like a shell.** A collar with a tin tag |
 | **Duelist** | A tall, proud close fighter with a blade of light at each arm | **A porcelain mask mended with gold. One shoulder is the leg plate of a fallen Strider, the other is gone, and a curtain hangs over it.** One blade burns weaker than the other |
 
+**Accepted by the owner on 2026-12-22, with the wish for more wear.** So:
+
+### How worn
+
+- **It is seen at 10 metres,** and not only up close. Something is missing, bent, torn or a different colour on every model.
+- **Shape before paint.** A dent, a broken corner, a frayed hem, a strap over a crack. Scratches alone make a thing look new and scratched.
+- **Every mark has a cause and a direction.** Left differs from right, and there are calm places between.
+- **Each side wears out in its own way.** The Outfit gets bent and repainted. The Glut scars and dries out. The Halcyon breaks, is put together with gold, and turns its good side to the front.
+- Old marks are cold and clean at the edge. Damage from the match smokes, glows and sparks, so nobody mistakes one for the other.
+
+## Where the parts come from
+
+Four things lie on this planet, and one finds them in everything:
+
+| Source | Mostly with | How one knows it |
+|---|---|---|
+| **The last supply ship.** It came down hard, and there was no other | The Outfit | Pale grey hull with one faded broad stripe, round windows, rows of flush rivets |
+| **The old mine** that was here before the war | The Outfit, the Glut | Yellow, drill pipe, lamps, wire rope, pickaxes |
+| **The summer palace** that the Halcyon never finished | The Halcyon | Dark carved wood, curtains, porcelain, a few very good chairs |
+| **The fallen,** of all three sides | Everybody | A plate, a leg or a blade that one knows from another unit |
+
+## The finished models, again
+
+24 of the 29 that exist, beside the first three. Two of the others are second forms and go with their model. What stays known is the job, the body and the stance. Bodies, rooms and movements are used again where they serve.
+
+### First group
+
+| Unit | Swapped, and what is our own |
+|---|---|
+| **Rigger** | One of the two tall shoulders is a boiler from the mine, the other a low rack of batteries. The cab is the windscreen of a lorry with one wiper. One leg comes from a larger loader, so it limps a little when it stands |
+| **Breaker** | The head is a welder's mask in a riveted collar. One launcher is the old one, the other a mortar made from drill pipe. The breastplate is a hatch of the supply ship, handle and all |
+| **Bunkhouse** | A slice of the supply ship's cabin on jacks, round windows, bunks inside. It still sinks into the ground |
+| **Site Office** | A third of the round hall burnt out and was closed with hull plates and containers. On the roof stands a lookout with a landing light that never goes off, for the relief ship. One foot is a stack of sleepers |
+| **Nibbler** | One claw is a coal shovel that grew in. A blunt head with feelers like a mole's. The cracked shell is held by a loop of wire rope |
+| **Popper** | The shell burst once too often and is held by a chain that sank into it. A pressure gauge from the mine grew in between two sacs |
+| **Matron** | One of the long arms ends in a crane hook. One leg is the porcelain leg of a Strider. She carries the grubs in a miner's basket. Half of the crown is gone |
+| **Nest** | One of the horns is the steel beam of a pithead, overgrown. A mine gate serves as a rib, and lamps that still burn are grown into the wall |
+| **Votive** | One fin is the arm of a candlestick. The eye is a ground lens with a crack mended in gold |
+| **Strider** | One of the four legs is dark turned wood with a gold ferrule. The narrow body lost its side plate, and a darned cloth covers the lattice |
+| **Spindle** | The tall crystal broke. Its pieces hang on wires in a bronze frame, with a pearl in the gap. One petal is still the old one |
+| **Sanctum** | One of the four claws that hold the body is a scaffold of carved columns. The dome is half porcelain, half a stretched curtain |
+
+### Second group
+
+| Unit | Swapped, and what is our own |
+|---|---|
+| **Anvil** | One of the four track pods is an axle with lorry wheels. The long gun is sleeved with drill pipe and clamps, and the turret has a front of its own, cut from the ship's bow |
+| **Medlift** | One engine is the old one, the other comes from the supply ship and is a size larger. The nose is a flat windscreen that was never made for it |
+| **Muster Hall** | One of the two tall blocks is gone. In its place stands the ship's cargo bay, and its ramp is the gate |
+| **Gas Rig** | The chimney is an engine nozzle of the ship, upside down. One of the four tanks is a diving bell |
+| **Needler** | One of the two arms was lost and is a harpoon now. The hood is torn on one side and closed with a dish from a mast. The head has a ribbed throat full of spines instead of a long jaw |
+| **Drifter** | One of its sacs is sewn up with parachute cloth. Nets and ropes hang from it, with things in them that it was told to carry long ago. A broad, sleepy head |
+| **Old Hunger** | One of the four tusks is the arm of an excavator with its bucket. Moss and a nest on its back, a blunt, heavy brow like a bison's |
+| **Skimmer** | One wing is patched with sailcloth between its fingers. The tail ends in a harpoon. A vulture's neck and beak |
+| **Bulwark** | One of the two guns is older, longer and of dark bronze. The front is a carved mask with a mended cheek, and half of its plinth is wood |
+| **Kite** | One wing is porcelain, the other bare ribs with velvet stretched over them |
+| **Threshold** | The ring broke and is closed with a brace of another curve. One of the statues beside the gate is missing, and its niche holds a vase |
+| **Still** | The glass dome was put together from pieces with lead between them, like a church window. One chimney is a tall porcelain vase without a bottom |
+
+The other units and buildings get their rows here before their models are begun, a group at a time.
+
 ## What was tried before
 
 [Patched](PATCHED.md), and [No budget](NO-BUDGET.md) with [Neon's names](NEON.md). Both made every name a joke, and neither was accepted.
