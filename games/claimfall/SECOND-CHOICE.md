@@ -63,7 +63,7 @@ What one sees at 40 metres comes first. *No change* means that the ability stays
 
 | Unit | Who | What one sees and hears | Ability |
 |---|---|---|---|
-| **Nipper** | The runts, in fours | Mangy, overbite, one fin that never stands up. Snarls, then sneezes | The late one |
+| **Nipper** | The runts, in fours | Lean and low, two scythes arched over the head, leathery skin with pale patches, overbite, one fin that never stands up. Snarls, then sneezes. No dog: no fur, paws or ears | The late one |
 | **Nibbler** | A collector | Carries a shiny stone that is not ore, hides it when somebody looks | No change |
 | **Popper** | Frightened of everything | Holds its breath. The cheeks get rounder the nearer the enemy is, which is also the warning | No change |
 | **Matron** | Mother of four hundred | Heavy lids, walks as at the end of a long night. One grown grub refuses to get off her back | No change |
@@ -118,7 +118,7 @@ This does not change: one knows the job and the kind of body within five seconds
 
 ## In which order
 
-1. Concept pictures of Roughneck, Nipper, Duelist and Anvil. The owner judges the look.
+1. Concept pictures of Roughneck, Nipper, Duelist and Anvil. **The owner said yes to the look on 2026-12-22,** with a Nipper closer to a swarm creature than to a dog.
 2. **One** model in that style, the Roughneck, in a real landscape and moving. The owner judges again.
 3. One each for the Glut and the Halcyon.
 4. Then in groups of four to six, each with its pictures first.
