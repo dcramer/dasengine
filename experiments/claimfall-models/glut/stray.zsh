@@ -20,7 +20,10 @@ if [[ $mode == build ]]; then
 fi
 if [[ $mode != render ]]; then
     $py $A/stray_check.py $r |tee $D/$r.measure
-    zsh $A/sides.zsh stretch nipper-2 > $D/$r.stretch || grep -E '[1-9][0-9]* over$' $D/$r.stretch
+    levels=$(awk '/triangles,/{print n+0; n++}' $D/$r.log|paste -sd, -)
+    zsh $A/sides.zsh distant nipper-2:$levels > $D/$r.weights
+    zsh $A/sides.zsh stretch nipper-2 > $D/$r.stretch
+    awk '/over$/ {if ($4+0>max) {max=$4+0; line=$0}} END{print line}' $D/$r.stretch
 fi
 if [[ ! -x target/glut/portion/view || target/glut/portion/view -ot $A/portion.rs ]]; then zsh $A/sides.zsh portion; fi
 sg render -c "taskset -c 16-23 target/glut/portion/view nipper-2 frames $D/$r"

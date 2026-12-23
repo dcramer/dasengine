@@ -7,7 +7,11 @@ const V: fn(f32, f32, f32) -> Vec3 = Vec3::new;
 
 fn load(name: &str, r: &mut Renderer) -> Result<Pack, String> {
     let folder = if name == "roughneck" { "outfit" } else { "glut" };
-    let path = format!("target/{folder}/{name}.pack");
+    let path = if name == "nipper-study" {
+        "target/glut/nipper-2/study.pack".to_string()
+    } else {
+        format!("target/{folder}/{name}.pack")
+    };
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(fs::File::open(&path).map_err(|e| format!("{path} {e}"))?)
         .read_to_end(&mut bytes)
@@ -29,7 +33,7 @@ fn main() -> Result<(), String> {
     let clips = pack.moving(name).ok_or("Add a rig to this model.")?;
     let rig = Rig::of(&clips.bones);
     let (centre, d) = match name {
-        "nipper-2" => (V(0., 0.657, 0.015), 2.46),
+        "nipper-2" | "nipper-study" => (V(0., 0.657, 0.015), 2.46),
         "pantomime" => (V(0., 3.29, -1.04), 12.9),
         "needler-2" => (V(0., 1.06, 0.04), 3.63),
         "nibbler" => (V(0., 0.48, -0.06), 1.99),
@@ -159,6 +163,9 @@ fn main() -> Result<(), String> {
         let pic = r.draw_picture(&scene, if movie { 3 } else { 22 })?;
         fs::write(format!("{folder}/{file}.png"), pic.to_png()).map_err(|e| e.to_string())
     };
+    if mode == "history" {
+        return shot(name, V(-1.185, 1.225, -2.027), V(0., 0.634, -0.018), 0.89, 0, 2, "", 0., false);
+    }
     if matches!(name, "pantomime" | "nipper-2") && mode == "frames" {
         let rays = fs::read_to_string(format!("{folder}/cameras")).map_err(|e| e.to_string())?;
         for line in rays.lines() {
@@ -186,11 +193,12 @@ fn main() -> Result<(), String> {
             ("idle", [0.32, 0.49, 0.64, 0.74]),
             ("walk", [0.02, 0.19, 0.46, 0.68]),
             ("run", [0., 0.125, 0.25, 0.375]),
-            ("attack", [0., 0.28, 0.48, 0.65]),
+            ("attack", [0., 0.28, 0.50, if name == "nipper-2" { 0.72 } else { 0.65 }]),
             ("fall", [0.18, 0.44, 0.7, 0.98]),
         ] {
             for (i, t) in frames.into_iter().enumerate() {
                 let dir = match clip {
+                    "attack" if name == "nipper-2" => V(0.89, 0.19, -0.42),
                     "attack" => V(0.26, 0.65, -0.9),
                     "idle" => V(0.85, 0.16, -0.64),
                     _ => V(1., 0.17, -0.18),

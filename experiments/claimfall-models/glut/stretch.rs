@@ -87,6 +87,68 @@ fn check(name: &str) -> Result<bool, String> {
             active.len()
         );
         for clip in &clips {
+            if name == "nipper-2" && clip.pace > 0. && matches!(clip.name.as_str(), "run" | "walk") {
+                let run = clip.name == "run";
+                let last = clip.moments - 1;
+                let hold = if run { 1 } else { 16 };
+                let mut feet = 0;
+                for (j, bone) in rig_bones
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.name.starts_with("palm.") || b.name.starts_with("pad."))
+                {
+                    let front = bone.name.starts_with("palm.");
+                    let left = bone.name.ends_with(".l");
+                    let offset = if run {
+                        if front { 0 } else { 5 }
+                    } else if front {
+                        0
+                    } else {
+                        8
+                    };
+                    let shift = if left { if run { 1 } else { 15 } } else { 0 };
+                    let foot =
+                        pts.iter().filter(|v| v.joints == [(j, 255)]).map(|p| p.at).collect::<Vec<_>>();
+                    if foot.is_empty() {
+                        println!("  L{level} {} no separate toes", bone.name);
+                        continue;
+                    }
+                    let low = foot.iter().copied().min_by(|p, q| p.y.total_cmp(&q.y)).unwrap();
+                    let furthest = foot.iter().copied().min_by(|p, q| p.z.total_cmp(&q.z)).unwrap();
+                    let mut mark = None;
+                    let mut worst = 0_f32;
+                    let mut samples = 0;
+                    let mut y = f32::MAX;
+                    for tick in 0..=4 * last {
+                        let time = tick as f32 / 120.;
+                        let pose = Pose::of_take(&rig, clip, time);
+                        let sites =
+                            [low, furthest].map(|v| pose.point(&rig, j, v) - Vec3::Z * (time * clip.pace));
+                        y = y.min(sites[0].y);
+                        if (tick + 4 * (offset + shift)) % (last * 4) <= hold * 4 {
+                            let start = mark.get_or_insert(sites);
+                            for k in 0..2 {
+                                worst = worst.max(sites[k].distance(start[k]));
+                            }
+                            samples += 1;
+                        } else {
+                            mark = None;
+                        }
+                    }
+                    println!(
+                        "  L{level} {} {} slip {:.5} mm, floor {:.4} mm, {samples} contacts",
+                        clip.name,
+                        bone.name,
+                        worst * 1000.,
+                        y * 1000.
+                    );
+                    if worst > 0.002 || y.abs() > 0.002 || samples < 4 {
+                        return Err("Drifting paw. Check root translation and stance".into());
+                    }
+                    feet += 1;
+                }
+                assert_eq!(feet, 4);
+            }
             if name == "pantomime" {
                 let mut shoes = 0;
                 let run = clip.name == "run";

@@ -11,7 +11,7 @@ use std::{
 
 type Weights = [u8; 8];
 
-fn towards(a: Weights, b: Weights) -> Weights {
+fn towards(a: Weights, b: Weights, stray: bool) -> Weights {
     let mut scores = BTreeMap::new();
     for (bones, scale) in [(a, 3), (b, 1)] {
         for i in 0..4 {
@@ -21,6 +21,18 @@ fn towards(a: Weights, b: Weights) -> Weights {
         }
     }
     let mut top = scores.into_iter().collect::<Vec<_>>();
+    // Use the same four bones at both ends of the updated edge. Otherwise
+    // tiny fourth influences may alternate between two different joints.
+    if stray && top.len() > 4 {
+        top.sort_by_key(|(id, _)| {
+            let total = [a, b]
+                .iter()
+                .map(|w| (0..4).filter(|&j| w[j] == *id).map(|j| w[j + 4] as u32).sum::<u32>())
+                .sum::<u32>();
+            std::cmp::Reverse(total)
+        });
+        top.truncate(4);
+    }
     top.sort_by_key(|&(_, w)| std::cmp::Reverse(w));
     top.truncate(4);
     let total = top.iter().map(|(_, w)| *w).sum::<u32>();
@@ -35,7 +47,7 @@ fn towards(a: Weights, b: Weights) -> Weights {
     out
 }
 
-fn repair(mesh: &mut Packed, rig: &Rig, takes: &[Take]) -> Result<usize, String> {
+fn repair(mesh: &mut Packed, rig: &Rig, takes: &[Take], stray: bool) -> Result<usize, String> {
     // All copies across a UV seam get exactly the same correction.
     let mut groups = BTreeMap::new();
     let mut weights = vec![];
@@ -64,7 +76,7 @@ fn repair(mesh: &mut Packed, rig: &Rig, takes: &[Take]) -> Result<usize, String>
     edges.dedup();
     let mut moved = at.clone();
     let mut change = vec![true; at.len()];
-    for pass in 0..260 {
+    for pass in 0..(if stray { 520 } else { 64 }) {
         let mut used = vec![false; at.len()];
         let test: Vec<_> = edges
             .iter()
@@ -74,7 +86,20 @@ fn repair(mesh: &mut Packed, rig: &Rig, takes: &[Take]) -> Result<usize, String>
                 }
                 used[a] = true;
                 used[b] = true;
-                Some((a, b, at[a].distance(at[b]) * 1.985))
+                Some((
+                    a,
+                    b,
+                    at[a].distance(at[b])
+                        * (if !stray {
+                            1.985
+                        } else if pass < 99 {
+                            1.93
+                        } else if pass < 280 {
+                            1.961
+                        } else {
+                            1.992
+                        }),
+                ))
             })
             .collect();
         let active = (0..at.len()).filter(|&i| used[i]).collect::<Vec<_>>();
@@ -93,17 +118,39 @@ fn repair(mesh: &mut Packed, rig: &Rig, takes: &[Take]) -> Result<usize, String>
                 }
             }
         }
-        if pass%20==19 {println!("pass {pass}, {} over",bad.iter().filter(|v| **v).count());}
         change.fill(false);
         for (flag, (a, b, _)) in bad.into_iter().zip(test) {
             if !flag {
                 continue;
             }
             let (u, v) = (weights[a], weights[b]);
-            weights[a] = towards(u, v);
-            weights[b] = towards(v, u);
+            weights[a] = towards(u, v, stray);
+            weights[b] = towards(v, u, stray);
+            if stray && weights[a] == u && weights[b] == v {
+                // Resolve a one-byte tie with identical influences at the seam.
+                weights[b] = u;
+            }
             change[a] = true;
             change[b] = true;
+        }
+        if stray && pass > 26 && pass % 14 == 0 && change.contains(&true) {
+            // Byte rounding can trap a pair in an oscillation. Redistribute
+            // that gradient over its neighbouring ring, staying on the mesh.
+            for _ in 0..2 {
+                let affected = change.clone();
+                for &(a, b) in &edges {
+                    if !affected[a] && !affected[b] {
+                        continue;
+                    }
+                    let (u, v) = (weights[a], weights[b]);
+                    if u != v {
+                        weights[a] = towards(u, v, stray);
+                        weights[b] = towards(v, u, stray);
+                        change[a] = true;
+                        change[b] = true;
+                    }
+                }
+            }
         }
         if !change.contains(&true) {
             let mut count = 0;
@@ -153,10 +200,10 @@ fn main() -> Result<(), String> {
         if name == "nipper-2" {
             // Feet slide apart in a collapse. The inferred travel is spurious.
             for p in &mut parts {
-                if let Part::Take {take,..}=p {
-                    if take.name=="fall" && take.pace!=0. {
-                        take.pace=0.;
-                        total+=1;
+                if let Part::Take { take, .. } = p {
+                    if take.name == "fall" && take.pace != 0. {
+                        take.pace = 0.;
+                        total += 1;
                     }
                 }
             }
@@ -169,6 +216,90 @@ fn main() -> Result<(), String> {
                     _ => None,
                 })
                 .ok_or("Missing level. Check stretch.log.")?;
+            if name == "nipper-2" {
+                // Re-establish the toe plane lost when small claws collapse.
+                // Leave the ankles alone and apply the same taper across seams.
+                for (id, _) in bones
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, b)| b.name.starts_with("pad.") || b.name.starts_with("palm."))
+                {
+                    let floor = mesh
+                        .points
+                        .chunks_exact(POINT_BYTES)
+                        .filter(|p| p[32] as usize == id && p[36] == 255)
+                        .map(|p| f32::from_le_bytes(p[4..8].try_into().unwrap()))
+                        .reduce(f32::min)
+                        .ok_or("Missing claws")?;
+                    if floor.abs() > 1e-6 {
+                        for p in mesh
+                            .points
+                            .chunks_exact_mut(POINT_BYTES)
+                            .filter(|p| p[32] as usize == id && p[36] == 255)
+                        {
+                            let y = f32::from_le_bytes(p[4..8].try_into().unwrap());
+                            let shifted = y - floor * (1. - (y - floor) / 0.091).clamp(0., 1.);
+                            p[4..8].copy_from_slice(&shifted.to_le_bytes());
+                        }
+                        total += 1;
+                    }
+                }
+                let pelvis = bones.iter().position(|b| b.name == "pelvis").unwrap();
+                let thigh =
+                    ["femur.l", "femur.r"].map(|key| bones.iter().position(|b| b.name == key).unwrap());
+                for v in mesh.points.chunks_exact_mut(POINT_BYTES) {
+                    let f = |i| f32::from_le_bytes(v[i..i + 4].try_into().unwrap());
+                    let (x, y, z) = (f(0), f(4), f(8));
+                    // Only the continuous anatomy has mixed leg weights.
+                    if y < 0.21 || z < 0. || v[36] == 255 {
+                        continue;
+                    }
+                    let mut ww = [0_u16; 256];
+                    let mut altered = false;
+                    for i in 0..4 {
+                        let b = v[32 + i] as usize;
+                        let w = v[36 + i] as u16;
+                        let key = &bones[b].name;
+                        if key.starts_with("tibia.") || key.starts_with("femur.") || key.starts_with("heel.")
+                        {
+                            // Unload the fused rump above the diagonal of
+                            // the knee. The proximal leg rides the femur.
+                            let knee = if key.starts_with("femur.") {
+                                0.
+                            } else {
+                                1. - ((y - 0.21) / 0.108).clamp(0., 1.)
+                            };
+                            let center = ((0.172 - x.abs()) / 0.117).max((z - 0.318) / 0.172).clamp(0., 1.)
+                                * ((y - 0.21) / 0.091).clamp(0., 1.);
+                            let fixed = (w as f32 * center).round() as u16;
+                            let lower = ((w - fixed) as f32 * knee).round() as u16;
+                            ww[pelvis] += fixed;
+                            ww[thigh[usize::from(x > 0.)]] += w - fixed - lower;
+                            ww[b] += lower;
+                            altered |= w != lower;
+                        } else {
+                            ww[b] += w;
+                        }
+                    }
+                    if !altered {
+                        continue;
+                    }
+                    let mut list = (0..bones.len()).filter(|&i| ww[i] > 0).collect::<Vec<_>>();
+                    list.sort_by_key(|&i| std::cmp::Reverse(ww[i]));
+                    let mut key = [0u8; 8];
+                    let mut left = 255;
+                    for (i, j) in list.into_iter().take(4).enumerate() {
+                        key[i] = j as u8;
+                        key[4 + i] = ww[j] as u8;
+                        left -= key[4 + i];
+                    }
+                    key[4] += left;
+                    if key != v[32..40] {
+                        v[32..40].copy_from_slice(&key);
+                        total += 1;
+                    }
+                }
+            }
             if name == "needler-2" {
                 // Clumping moves the position independently of its two pedal
                 // influences. Recover the same travelling wave as the sculpt.
@@ -194,7 +325,7 @@ fn main() -> Result<(), String> {
                 total += rebound;
             }
             print!("{name} L{wanted} ");
-            total += repair(mesh, &rig, &takes)?;
+            total += repair(mesh, &rig, &takes, name == "nipper-2")?;
         }
         if total > 0 {
             let tmp = format!("{path}.pending");

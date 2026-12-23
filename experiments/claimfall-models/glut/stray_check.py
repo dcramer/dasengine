@@ -57,7 +57,7 @@ def view(d):
     mask=np.isfinite(z).any(0)
     print('tint',d,round(100*(z[1]>z[0]).sum()/mask.sum(),2))
     return np.where(mask,0,255).astype('u1').reshape(n,n)
-directions=[[.71,.29,-1],[1,.062,-.07],[-.56,.28,1],[.021,1,-.31]]
+directions=[[-.452,.19,-1],[1,.062,-.07],[-.56,.28,1],[.021,1,-.31]]
 Image.fromarray(np.hstack([view(d) for d in directions])).resize((784,196)).save(dest/'black.png')
 def hit(t,d):
     tri=project(d)
@@ -81,7 +81,7 @@ with (dest/'cameras').open('w') as f:
     for i,d in enumerate(directions):
         shot(['front','side','back','top'][i],d,2.46)
         shot('far'+str(i),d,40)
-        t=[(.075,.467,-.648),(.44,1.189,-.748),(-.184,.592,.266),(.092,.66,.15)][i]
+        t=[(-.095,.467,-.648),(.522,1.108,-.817),(-.184,.592,.266),(.092,.66,.15)][i]
         for s,r in [('near',5),('detail',.5)]:shot(s+str(i),d,r,t,surface=True)
         shot('team'+str(i),[.51,1,-.45],2.66,side=i)
     shot('face',[.85,.226,-1],.5,(.117,.484,-.602),surface=True)

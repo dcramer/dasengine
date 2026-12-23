@@ -22,7 +22,7 @@ def peg(b,c,d,r=.009):
 def pick():
     b='hook.r'
     base=bones[b]
-    tip=V([.52,1.193,-.788])
+    tip=V([.565,1.183,-.814])
     d=unit(tip-base)
     x=unit(np.cross(Y,d))
     h=np.cross(d,x)
@@ -34,14 +34,22 @@ def pick():
     for t in [.72,.874]:
         ring(b,'rivets',p(t),x*.048,h*.054,.006,36,7)
     # The poll and the cutting head have one tapered eye around the haft.
-    center=p(.801)
+    center=p(.818)
     def point(v):
         return center+h*v-d*(.77*v*v+.058*v)+x*.031*v
     def blade(k,rows):
         loft(b,k,[(*point(t),a,r) for t,a,r in rows],29,28,x,.449,.011)
-    blade('iron',[(-.411,.013,.014),(-.278,.026,.029),(-.144,.034,.043),(-.076,.063,.066),(0,.078,.088),(.072,.064,.062),(.145,.047,.036),(.23,.082,.021)])
-    blade('edge',[(-.50,.0007,.0009),(-.467,.006,.007),(-.411,.015,.015),(-.371,.019,.021)])
+    blade('iron',[(-.343,.019,.02),(-.278,.026,.029),(-.144,.034,.043),(-.076,.063,.066),(0,.078,.088),(.072,.064,.062),(.145,.047,.036),(.23,.082,.021)])
+    blade('edge',[(-.50,.0007,.0009),(-.467,.006,.007),(-.411,.015,.015),(-.336,.022,.024)])
     blade('edge',[(.205,.073,.028),(.24,.089,.017),(.265,.097,.006),(.268,.092,.001)])
+    for side in [-1,1]:
+        # Hammer-polished flats and grind marks at the toe.
+        path=[point(t)+x*side*r for t,r in [(-.491,.002),(-.444,.011),(-.394,.016),(-.346,.021),(-.268,.026)]]
+        cord(b,'brand',path,[.0004,.0028,.0032,.0021,.0003],24,7,d)
+        for j in range(13):
+            t=-.443+.0117*j
+            q=point(t)+x*side*(.01+.00131*j)
+            cord(b,'edge',[q+.009*d,q,q-.009*d+.004*h],[.00017,.00086,.00023],5,6,x)
     for s in [-1,1]:
         peg(b,center+x*s*.077,x*s,.017)
         cord(b,'rivets',[point(t)+x*s*a for t,a in [(-.313,.023),(-.183,.029),(-.105,.047),(-.047,.067)]],[.001,.004,.005,.001],17,8)
@@ -63,14 +71,14 @@ def pick():
 def head():
     b='head'
     # Narrow stop and long muzzle. The lower mandible closes inside the cheek arch.
-    loft(b,'chin',[(0,.455,-.321,.061,.047),(0,.461,-.4,.138,.131),(0,.46,-.516,.166,.139),(0,.433,-.612,.113,.102),(0,.397,-.712,.087,.066),(0,.381,-.802,.078,.053),(0,.387,-.853,.057,.04),(0,.38,-.884,.005,.003)],86,57,X,.88,.029)
+    loft(b,'chin',[(0,.455,-.321,.061,.047),(0,.461,-.4,.138,.131),(0,.46,-.516,.166,.139),(0,.433,-.612,.113,.102),(0,.398,-.712,.092,.073),(0,.388,-.802,.079,.058),(0,.387,-.853,.057,.04),(0,.38,-.884,.005,.003)],86,57,X,.88,.029)
     loft(b,'socket',[(0,.36,-.48,.082,.026),(0,.325,-.573,.112,.071),(0,.312,-.68,.084,.059),(0,.306,-.795,.062,.042),(0,.317,-.841,.003,.007)],42,34)
     jaw='jaw.l'
     loft(jaw,'horn',[(0,.383,-.431,.048,.026),(0,.335,-.521,.112,.071),(0,.279,-.617,.094,.045),(0,.257,-.735,.071,.047),(0,.267,-.81,.065,.035),(0,.286,-.845,.003,.003)],48,37,X,.828,.064)
-    oval(b,'nose',(0,.398,-.853),(.077,.051,.049),31,44,.761,.031)
+    oval(b,'nose',(0,.398,-.853),(.067,.043,.05),33,47,.832,.029)
     for s in [-1,1]:
         a=V([.037*s,.404,-.888])
-        oval(b,'socket',a,(.022,.015,.012),15,23)
+        oval(b,'socket',a,(.023,.014,.015),15,23)
         cord(b,'chin',[a-X*.022*s,a+.019*Y-.007*Z,a+.028*s*X+.002*Y+.004*Z,a+.015*s*X-.011*Y],[.005,.009,.008,.001],22,10,Z)
         for i in range(4):
             a=V([s*.127,.373+i*.026,-.469])
@@ -78,7 +86,7 @@ def head():
         for upper in [True,False]:
             p=b if upper else jaw
             def row(t):
-                return V([s*(.107-.049*t),(.365-.036*t if upper else .295-.01*sin(t*pi)),-.552-.277*t])
+                return V([s*(.107-.049*t),(.37-.05*t+.016*sin(1.44*pi*t) if upper else .302-.035*sin(t*pi)),-.552-.277*t])
             cord(p,'gum',[row(t) for t in np.linspace(0,1,10)],np.linspace(.019,.011,10),41,18,Y,.053)
             cord(p,'chin',[row(t)+(.016*Y if upper else -.012*Y)+.007*s*X for t in np.linspace(0,1,11)],np.linspace(.019,.008,11),40,14,Y,.073)
             for i in range(12):
@@ -86,12 +94,18 @@ def head():
                 t=(i+.12+.39*upper)/12
                 c=row(t)
                 fang=i==(8 if upper else 10)
-                length=.081 if fang else rng.uniform(.023,.048)*(1-.21*t)
+                length=.075 if fang else rng.uniform(.023,.052)*(1-.21*t)
                 h=Y*length*(-1 if upper else 1)
                 r=.016 if fang else rng.uniform(.0067,.012)
                 d=.013*Z+.004*s*X
                 cord(p,'bone',[c-.084*h,c+.193*h,c+.647*h+.28*d,c+h+d],[r*.77,r,r*.48,.00037],16,12,X,.036)
         eye(s)
+        for j in range(3):
+            start=V([.083*s,.413+.013*j,-.75+.019*j])
+            cord(b,'healed',[start-.016*s*X,start,start+.013*s*X+.017*Y+.04*Z,start+.014*s*X+.035*Y+.08*Z],[.0006,.002,.003,.0008],17,8,Y)
+        for j in range(11):
+            c=V([s*(.076+.008*cos(j*1.52)),.367+.027*(j%3)/3,-.805+j*.009])
+            oval(b,'nose',c,(.0033,.0039,.0037),6,8)
     helmet()
 
 def eye(s):
@@ -101,12 +115,12 @@ def eye(s):
     h=np.cross(d,a)
     p=V([.113*s,.489,-.598])
     basis=[a,h,d]
-    oval(b,'socket',p,(.052,.039,.027),19,33,basis=basis)
-    oval(b,'amber',p+.018*d,(.029,.023,.014),20,34,basis=basis)
+    oval(b,'socket',p,(.052,.033,.027),19,33,basis=basis)
+    oval(b,'amber',p+.018*d,(.027,.019,.014),20,34,basis=basis)
     oval(b,'socket',p+.029*d,(.0065,.021,.005),18,26,basis=basis)
     oval(b,'glint',p+.033*d+.01*h-.009*a,(.0036,.0037,.002),9,12)
     for j in [1,-1]:
-        pts=[p+a*(.063*t)+h*(j*.029*(1-t*t)-s*.017*t)+d*(.016-.015*t**2) for t in np.linspace(-1,1,11)]
+        pts=[p+a*(.063*t)+h*(j*.029*(1-t*t)-s*.024*t)+d*(.016-.015*t**2) for t in np.linspace(-1,1,11)]
         cord(b,'flesh',pts,[.004,.009,.011,.01,.012,.012,.012,.011,.012,.009,.003],30,12,d,.052)
         if j==1:
             cord(b,'horn',[q+.026*h for q in pts],[.005,.029,.028,.032,.029,.022,.023,.019,.015,.009,.003],31,17,d,.077)
@@ -120,7 +134,7 @@ def helmet():
         arc=u*(1.408+.152*sin(q)-.247*cos(q)+.039*sin(11*q)+.023*sin(23*q))
         return np.stack(np.broadcast_arrays(.182*cos(q)*sin(arc),.504+.161*cos(arc),-.48+.186*sin(q)*sin(arc)),-1)
     u,v=steps(42)[:,None],steps(96)[None,:]
-    cloth(b,'ochre',form(u,1-v))
+    cloth(b,'ochre',form(u,v))
     angles=np.linspace(0,1,90)
     cord(b,'iron',form(1,angles),.008,135,9,Y,.026)
     # A pressed brim, rolled bead and a folded bracket with an empty recess.
@@ -146,7 +160,7 @@ def neckband():
     b='neck'
     def neck(t,u=0,extra=0):
         q=tau*t
-        return np.stack(np.broadcast_arrays((.169+extra)*cos(q),.438+(.146+extra)*sin(q)+.253*u,-.426-.044*sin(q)+u),-1)
+        return np.stack(np.broadcast_arrays((.188+extra)*cos(q),.438+(.157+extra)*sin(q)+.253*u,-.439-.044*sin(q)+u),-1)
     u=(steps(24)[:,None]-.5)*.092
     v=steps(83)[None,:]
     cloth(b,'hide',neck(v,u))
@@ -187,12 +201,26 @@ def shell():
             c=V([s*(.227+.014*j),.406+.049*j,-.172-.037*j])
             loft('upper'+('.l' if s<0 else '.r'),'horn',[(*(c+V([s*x,y,z])),r,w) for x,y,z,r,w in [(-.044,.057,-.091,.006,.012),(.014,.022,-.04,.047,.073),(.036,.016,.023,.038,.061),(.042,.041,.093,.019,.039),(.047,.064,.144,.001,.001)]],24,21,X,.69,.091)
     # Salvaged dorsal plate on the exposed saddle.
+    def vault(u,v):
+        x=v*(.154+.019*sin(u*pi))*(1-.19*mix(u,.77,1))
+        z=.034+.219*u+.021*(1-v**2)
+        y=.786-.081*u-.122*v**2+.006*cos(v*14)+.009*sin(9*u)
+        return np.stack(np.broadcast_arrays(x,y,z),-1)
+    u,v=steps(41)[:,None],steps(52)[None,:]*2-1
+    cloth(b,'repair',vault(u,-v),loop=False)
+    cloth(b,'black',vault(u,v)-Y*.016,loop=False)
     for s in [-1,1]:
-        plate(b,'repair',V([.023*s,.716,.036]),V([.175*s,.603,.239]),.109,.023,unit(X+.72*Y*s),29)
+        z=np.linspace(0,1,23)
+        cord(b,'iron',vault(z,s)-Y*.008,.014,45,10,X)
+        cord(b,'rivets',vault((s+1)/2,z*2-1)-Y*.007,.009,43,10,Z)
+        cord(b,'iron',vault(z,s*.19),.007,25,10,X)
         for j in range(4):
-            c=V([s*(.036+j*.044),.708-j*.031,.059+j*.054])
-            peg(b,c+Y*.022,Y,.012)
-            cord(b,'healed',[c+.096*s*X-.124*Y,c+.066*s*X-.024*Y,c+.045*s*X+.022*Y,c+.019*s*X+.015*Y],[.013,.017,.009,.001],21,12,Z,.114)
+            q=(j+.45)/4
+            c=vault(q,s*.753)
+            peg(b,c,unit(Y+s*X),.008)
+            p=vault(q,s)
+            cord(b,'healed',[p+.028*s*X-.094*Y,p+.011*s*X-.033*Y,p+Y*.007,p-.024*s*X+.047*Y,p-.052*s*X+.047*Y],[.014,.024,.018,.009,.0006],19,11,Z,.087)
+            cord(b,'horn',[p+.015*s*X-.064*Y+.015*Z,p+.018*s*X+.008*Z,p-.036*s*X+.047*Y+.015*Z],[.02,.014,.001],19,11,Z,.07)
         for j in range(3):
             c=V([.298*s,.496,.256+.019*j])
             cord('femur'+('.l' if s<0 else '.r'),'healed',[c-.055*s*X+.029*Y,c,c+.017*s*X-.051*Y+.027*Z,c-.044*s*X-.136*Y+.061*Z],[.001,.005,.004,.0004],18,9,Z,.084)
