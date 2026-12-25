@@ -2,14 +2,16 @@ das_asset::Arriving | struct Arriving { }
 das_asset::Arriving::is_whole | fn is_whole(&self) -> bool
 das_asset::Arriving::more | fn more(&mut self, bytes: &[u8]) -> Result<Vec<Part>, String>
 das_asset::Arriving::more_sealed | fn more_sealed(&mut self, bytes: &[u8]) -> Result<Vec<Sealed>, String>
+das_asset::Arriving::piece | fn piece(&self, bytes: &[u8]) -> Result<Sealed, String>
 das_asset::Bone | struct Bone { pub name: String, pub parent: Option<usize>, pub at: Vec3 }
 das_asset::Clumped | struct Clumped { pub corners: Vec<Corner>, pub order: Vec<u32>, pub error: f32 }
 das_asset::Contents | struct Contents { pub skins: Vec<String>, pub shapes: Vec<Outline> }
 das_asset::Corner | struct Corner { pub at: Vec3, pub facing: Vec3, pub uv: [f32; 2], pub paint: Paint }
 das_asset::FIRST_SKIN | const FIRST_SKIN: u8
+das_asset::Later | struct Later { pub name: u64, pub pieces: Vec<Piece> }
 das_asset::Level | struct Level { pub first: u32, pub count: u32, pub off: f32 }
 das_asset::MOST_BONES | const MOST_BONES: usize
-das_asset::Of | enum Of { Contents, Skin(usize), Level { shape: usize, level: usize }, Bones(usize), Take(usize) }
+das_asset::Of | enum Of { Contents, Skin(usize), Level {, shape: usize, level: usize, Bones(usize), Take(usize), Later }
 das_asset::Outline | struct Outline { pub name: String, pub low: Vec3, pub high: Vec3, pub errors: Vec<f32> }
 das_asset::PER_SECOND | const PER_SECOND: f32
 das_asset::POINT_BYTES | const POINT_BYTES: usize
@@ -17,9 +19,10 @@ das_asset::Packed | struct Packed { pub points: Vec<u8>, pub order: Vec<u32>, pu
 das_asset::Packed::has_holes | fn has_holes(&self) -> bool
 das_asset::Packed::with_levels | fn with_levels(mut self) -> Self
 das_asset::Paint | struct Paint { pub color: [u8; 4], pub stuff: [u8; 4], pub bones: [u8; 4], pub weights: [u8; 4] }
-das_asset::Part | enum Part { Contents(Contents), Skin {, skin: usize, sizes: Vec<(usize, Size)>, Level {, shape: usize, level: usize, mesh: Packed, Bones {, shape: usize, bones: Vec<Bone>, Take {, shape: usize, take: Take }
+das_asset::Part | enum Part { Contents(Contents), Skin {, skin: usize, sizes: Vec<(usize, Size)>, Level {, shape: usize, level: usize, mesh: Packed, Bones {, shape: usize, bones: Vec<Bone>, Take {, shape: usize, take: Take, Later(Later) }
 das_asset::Picture | struct Picture { pub width: usize, pub height: usize, pub pixels: Vec<[u8; 4]> }
 das_asset::Pictures | struct Pictures<'a> { pub color: Option<&'a Picture>, pub slope: Option<&'a Picture>, pub rough: Option<&'a Picture>, pub open: Option<&'a Picture>, pub glow: Option<&'a Picture>, pub holes: Option<f32> }
+das_asset::Piece | struct Piece { pub of: Of, pub finest: usize, pub at: usize, pub length: usize }
 das_asset::SIZES | const SIZES: usize
 das_asset::SKIN | const SKIN: usize
 das_asset::Sealed | struct Sealed { pub of: Of }
@@ -34,6 +37,7 @@ das_asset::Take::seconds | fn seconds(&self) -> f32
 das_asset::Take::shift | fn shift(&self, bone: usize, seconds: f32) -> Vec3
 das_asset::Take::turn | fn turn(&self, bone: usize, seconds: f32) -> Quat
 das_asset::UV_REACH | const UV_REACH: f32
+das_asset::apart | fn apart(file: &[u8], squeeze: impl Fn(&[u8]) -> Vec<u8>) -> Result<(Vec<u8>, Vec<u8>, u64), String>
 das_asset::blocks | mod blocks
 das_asset::blocks::Alike | struct Alike { }
 das_asset::blocks::Alike::color | fn color(&mut self, block: &Block) -> [u8; 16]
@@ -298,6 +302,11 @@ das_client::browser::Hooks::find | fn find(document: &Document) -> Fallible<Self
 das_client::browser::Hooks::said | fn said(&self, text: &str) -> String
 das_client::browser::Hooks::set | fn set(&self, name: &str, value: &str)
 das_client::browser::Hooks::speak | fn speak(&self, words: Option<Words>)
+das_client::browser::Packs | struct Packs { }
+das_client::browser::Packs::are_there | fn are_there(&self) -> bool
+das_client::browser::Packs::fetch | fn fetch(wanted: Vec<(String, Pack)>) -> Self
+das_client::browser::Packs::finer_parts | fn finer_parts(&self) -> [f64; 2]
+das_client::browser::Packs::take_some | fn take_some(&self, renderer: &mut Renderer, allowance: &mut Allowance) -> bool
 das_client::browser::Pipe | struct Pipe { pub arrived: Arrived }
 das_client::browser::Pipe::close | fn close(&self)
 das_client::browser::Pipe::name | fn name(&self) -> &'static str
@@ -317,13 +326,11 @@ das_client::browser::Speaker::room | fn room(&mut self, mix: &[f32])
 das_client::browser::Speaker::volume | fn volume(&mut self, volume: f32)
 das_client::browser::Speaker::wake | fn wake(&mut self) -> Fallible
 das_client::browser::all_at_once | async fn all_at_once(make: impl FnOnce(), tell: impl Fn(f32) + 'static) -> Fallible<JsValue>
-das_client::browser::fetch | fn fetch(name: String, pack: Pack) -> Pack
 das_client::browser::fetch_clips | fn fetch_clips(name: String, then: impl FnOnce(Clips) + 'static)
 das_client::browser::help | fn help<V: View>()
 das_client::browser::helper | fn helper()
 das_client::browser::page | fn page()
 das_client::browser::render_thread | fn render_thread<V: View>()
-das_client::browser::take_some | fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) -> bool
 das_client::scene | fn scene<V: View>(view: &mut V, session: &Session<V::Game>, now: f64, page: &mut Page) -> Option<Scene>
 das_client::still | fn still(world: &World, camera: &Camera) -> Scene
 das_client::texts_of | fn texts_of(html: &str) -> Vec<&str>
@@ -1524,6 +1531,7 @@ das_render::CopyKind | struct CopyKind { pub levels: Vec<(MeshId, f32)>, pub rea
 das_render::Detail | enum Detail { Quick, Full }
 das_render::Dry | struct Dry { pub middle: Vec3, pub turn: Quat, pub half: Vec3 }
 das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: DVec3 }
+das_render::Finer | enum Finer { Here, Lies(usize), Comes, No }
 das_render::GROUND | const GROUND: u8
 das_render::GROUND_REPEATS | const GROUND_REPEATS: f64
 das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3, pub bands: f32, pub rings: f32 }
@@ -1561,18 +1569,25 @@ das_render::Number::write | fn write(self, metal: &mut u8, material: &mut u8)
 das_render::Pack | struct Pack(Rc<RefCell<Inside>>)
 das_render::Pack::ask | fn ask(&self, name: &str)
 das_render::Pack::ask_all | fn ask_all(&self)
+das_render::Pack::brought | fn brought(&self, number: usize, bytes: &[u8]) -> Result<(), String>
+das_render::Pack::fetches | fn fetches(&self, number: usize)
+das_render::Pack::finer | fn finer(&self, card: &mut impl Card, material: (SkinNumber, bool), there: usize) -> Finer
 das_render::Pack::has_waiting | fn has_waiting(&self) -> bool
 das_render::Pack::is_whole | fn is_whole(&self) -> bool
 das_render::Pack::kind | fn kind(&self, name: &str) -> Option<CopyKind>
+das_render::Pack::lies_later | fn lies_later(&self) -> usize
 das_render::Pack::mesh | fn mesh(&self, name: &str, far: f32) -> Option<MeshId>
 das_render::Pack::mesh_after | fn mesh_after(&self, name: &str, far: f32, before: Option<MeshId>) -> Option<MeshId>
+das_render::Pack::missed | fn missed(&self, number: usize)
 das_render::Pack::more | fn more(&self, bytes: &[u8]) -> Result<(), String>
 das_render::Pack::moving | fn moving(&self, name: &str) -> Option<Rc<Moving>>
 das_render::Pack::names | fn names(&self) -> Vec<String>
 das_render::Pack::outline | fn outline(&self, name: &str) -> Option<Outline>
+das_render::Pack::piece | fn piece(&self, number: usize) -> Option<(u64, Piece)>
 das_render::Pack::sharpen | fn sharpen(&self, card: &mut impl Card, material: (SkinNumber, bool), there: usize) -> Result<bool, String>
 das_render::Pack::take_one | fn take_one(&self, card: &mut impl Card) -> Result<bool, String>
 das_render::Pack::version | fn version(&self) -> usize
+das_render::Pack::wished | fn wished(&self) -> Vec<usize>
 das_render::Picture | struct Picture { pub width: u32, pub height: u32, pub pixels: Vec<u8> }
 das_render::Picture::pixel | fn pixel(&self, x: u32, y: u32) -> [u8; 3]
 das_render::Picture::sheet | fn sheet(four: &[Self; 4]) -> Self
