@@ -38,10 +38,9 @@ struct View {
     rain_moved: vec4f,           // how far it has fallen so far, less many times 1024 metres
     sky_turn: vec4f,             // how the stars are turned
     globe: vec4f,                // towards a world in the sky. w: the sine of half its angle, or 0 if there is none
-    globe_color: vec4f,          // w: from land and seas to bands
+    globe_color: vec4f,
     globe_air: vec4f,            // w: how much less haze there is outside of walls and glass
     sky_moved: vec4f,            // turns what is in the sky now to where it was in the last picture
-    globe_rings: vec4f,          // the axis of the world in the sky. w: how dense its rings are, or 0
 }
 
 // Where something in the sky was in the last picture. Stars and worlds move when the sky turns, and clouds do not.

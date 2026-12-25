@@ -126,14 +126,10 @@ impl Rules for LowlightRules {
             sun_strength: 5.0,
             stars: 1.0,
             spin: Vec3::new(0.0, 0.4, 0.0),
-            // Below the plane of its rings, which are then seen from the side that the sun shines on.
             globe: Vec3::new(-0.80, -0.24, 0.62),
             globe_size: 27.0,
-            // Saturn. The ice that the station ran into came out of its rings.
             globe_color: Vec3::new(0.70, 0.56, 0.36),
             globe_air: Vec3::new(0.85, 0.72, 0.48),
-            globe_bands: 1.0,
-            globe_rings: 1.0,
             sky_strength: 0.010,
             above: Vec3::new(0.3, 0.45, 0.6),
             horizon: Vec3::new(0.3, 0.4, 0.5),

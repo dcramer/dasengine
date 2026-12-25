@@ -1665,8 +1665,6 @@ fn what_is_in_a_turning_sky_stays_sharp() {
             size: 0.7,
             color: Vec3::new(0.6, 0.6, 0.6),
             air: Vec3::new(0.2, 0.3, 0.5),
-            bands: 0.0,
-            rings: 0.0,
         });
     };
     let mut still = scene(Vec::new());
@@ -1695,14 +1693,8 @@ fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
             ..Item::default()
         }]);
         (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength, scene.sky.sun) = (0.0, 0.0, 3.0, sun);
-        scene.sky.globe = Some(Globe {
-            way,
-            size: 0.3,
-            color: Vec3::new(0.6, 0.5, 0.4),
-            air: Vec3::new(0.4, 0.6, 1.0),
-            bands: 1.0,
-            rings: 0.0,
-        });
+        scene.sky.globe =
+            Some(Globe { way, size: 0.3, color: Vec3::new(0.6, 0.5, 0.4), air: Vec3::new(0.4, 0.6, 1.0) });
         (scene.look.darkest, scene.look.brightest) = (0.5, 0.5);
         scene
     };
@@ -1710,7 +1702,12 @@ fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
     let sun = Vec3::new(1.0, 0.6, 0.2);
     let pictures = draw(&[look(sun, ahead), look(sun, sun)]);
     let light = |i: usize, x: u32, y: u32| pictures[i].pixel(x, y).map(i32::from).iter().take(3).sum::<i32>();
-    let (day, night) = (light(0, 91, 36), light(0, 69, 38));
+    // It has land, seas and clouds, so one point alone says little.
+    let around = |x: u32, y: u32| {
+        let all = (x - 4..=x + 4).flat_map(|x| (y - 4..=y + 4).map(move |y| (x, y)));
+        all.map(|(x, y)| light(0, x, y)).sum::<i32>() / 81
+    };
+    let (day, night) = (around(94, 28), around(66, 28));
     let (lit, hidden) = (light(0, 80, 80), light(1, 80, 80));
     println!(
         "its day {day}, its night {night}; the floor in the sun {lit}, and when the globe is before the sun {hidden}"
@@ -1719,54 +1716,6 @@ fn a_globe_hangs_in_the_sky_and_hides_the_sun() {
     assert!(lit > 100 && hidden < lit / 4, "a globe before the sun takes its light away");
 }
 
-#[test]
-fn a_giant_of_gas_has_curls_and_no_seam() {
-    let world = |turn: f32, pictures: u32| {
-        let mut scene = scene(Vec::new());
-        (scene.sky.strength, scene.sky.stars, scene.sky.sun_strength) = (0.0, 0.0, 3.0);
-        (scene.sky.sun, scene.sky.turn) = (Vec3::new(0.0, 0.1, 1.0), Quat::around(Vec3::Y, turn));
-        let (color, air) = (Vec3::new(0.7, 0.56, 0.36), Vec3::ZERO);
-        scene.sky.globe = Some(Globe { way: -Vec3::Z, size: 0.38, color, air, bands: 1.0, rings: 0.0 });
-        (scene.look.darkest, scene.look.brightest, scene.look.grain) = (0.5, 0.5, 0.0);
-        let gpu = wait(Gpu::without_screen()).expect("a software renderer is enough");
-        let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
-        renderer.draw_film(&scene, pictures, |_, _| {}).unwrap()
-    };
-    let light = |picture: &Picture, x: u32, y: u32| {
-        picture.pixel(x, y).iter().take(3).map(|part| i32::from(*part)).sum::<i32>()
-    };
-    let (wide, tall) = (160_u32, 90_u32);
-    // The first picture does not wait for the map, and shows something all the same.
-    let first = world(0.0, 1);
-    assert!(light(&first, wide / 2, tall / 2) > 60, "nothing is there before the map is");
-    // Along a line around the world, bands alone are nearly even, and curls are not.
-    let uneven = |picture: &Picture| {
-        let rows = (0..20).map(|row| tall / 2 - 20 + row * 2);
-        rows.map(|y| {
-            (wide / 2 - 20..wide / 2 + 20)
-                .map(|x| (light(picture, x + 1, y) - light(picture, x, y)).abs())
-                .sum::<i32>()
-        })
-        .sum::<i32>()
-    };
-    let done = world(0.0, 24);
-    println!("uneven: {} at first, {} with the map", uneven(&first), uneven(&done));
-    assert!(uneven(&done) > uneven(&first) * 5 / 4, "no curls: {} {}", uneven(&first), uneven(&done));
-    // Where the map's two ends meet, neighbours are no more different than elsewhere.
-    let steps = |picture: &Picture, x: u32| {
-        (tall / 2 - 20..tall / 2 + 20)
-            .map(|y| (light(picture, x + 1, y) - light(picture, x, y)).abs())
-            .sum::<i32>()
-    };
-    let seam = world(std::f32::consts::FRAC_PI_2, 24);
-    let all: Vec<i32> = (wide / 2 - 16..wide / 2 + 16).map(|x| steps(&seam, x)).collect();
-    let mean = all.iter().sum::<i32>() / all.len() as i32;
-    println!("steps from column to column: {all:?}");
-    assert!(all.iter().all(|step| *step < mean * 4 + 80), "there is a seam: {all:?}");
-}
-
-/// Behind a wall stands a bright lamp, and nearer to the eye hang many weak ones. There was once room for the shadows of 40
-/// lamps. The 41st shone through the wall.
 #[test]
 fn a_wall_stops_a_lamp_however_many_there_are() {
     let white = Vec3::new(1.0, 1.0, 1.0);

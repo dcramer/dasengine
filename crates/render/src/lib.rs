@@ -9,7 +9,6 @@
 
 mod carry;
 mod copies;
-mod gas;
 mod gpu;
 mod hidden;
 mod keep_up;
@@ -246,11 +245,6 @@ pub struct Globe {
     pub color: Vec3,
     /// The colour of the air at its edge.
     pub air: Vec3,
-    /// From 0 for land and seas to 1 for the bands of a giant of gas.
-    pub bands: f32,
-    /// How dense its rings of ice are, from 0 for none to 1. They lie around its axis, which is that of the stars: see
-    /// [`Sky::turn`].
-    pub rings: f32,
 }
 
 impl Globe {

@@ -191,77 +191,6 @@ fn land_at(q: vec3f) -> Ground {
     return Ground(mix(ground, mix(water, vec3f(0.62, 0.72, 0.80), ice), sea), sea * (1.0 - ice));
 }
 
-// A giant of gas, from the map that gas.wgsl makes. `facing` is how straight one looks at it.
-fn gas_at(q: vec3f, facing: f32) -> vec3f {
-    if (view.cloud_map.w >= 0.0) { return plain_gas(q); }
-    let uv = vec2f(atan2(q.z, q.x) / (2.0 * PI), asin(clamp(q.y, -1.0, 1.0)) / PI) + 0.5;
-    // How many points of the map are in one of the picture.
-    let pixel = length(view.up.xyz) * 2.0 / view.up.w / view.globe.w;
-    let many = f32(textureDimensions(cloud_map).y) / PI * pixel / sqrt(max(facing, 0.05));
-    let there = textureSampleLevel(cloud_map, around_again, uv, log2(max(many, 1.0))).rgb;
-    // Closer than the map is fine, small wisps go on.
-    let fine = (rough(q * vec3f(160.0, 420.0, 160.0) + there * 9.0, 3) - 0.5) * smoothstep(1.2, 0.4, many);
-    return there * there * 2.0 * (1.0 + 0.30 * fine);
-}
-
-// While the map is being made: bands that shear along each other.
-fn plain_gas(q: vec3f) -> vec3f {
-    let slow = rough(q * 3.0 + 7.0, 3);
-    let curl = vec3f(rough(q * vec3f(5.0, 11.0, 5.0) + 13.0, 4), 0.0, rough(q * vec3f(5.0, 11.0, 5.0) + 47.0, 4)) - 0.5;
-    let y = q.y + (slow - 0.5) * 0.09 + curl.x * 0.055;
-    let band = cloudy(vec3f(2.0, y * 13.0, 5.0));
-    let thin = cloudy(vec3f(9.0, y * 41.0, 3.0));
-    let streak = rough(vec3f(q.x * 5.0, y * 38.0, q.z * 5.0) + curl * 3.0, 4);
-    let base = view.globe_color.rgb * mix(0.40, 1.42, band) * mix(0.82, 1.14, thin) * mix(0.72, 1.24, streak);
-    return mix(base, vec3f(bright(base)) * vec3f(1.12, 0.95, 0.80), 0.55 * smoothstep(0.35, 0.7, streak));
-}
-
-// How much of the light the rings of a world stop, so many of its radii from its middle: wide bands of ice, thin gaps
-// where moons have swept it clean, and thousands of fine ringlets.
-fn ringed(far: f32) -> f32 {
-    // In radii of the world.
-    let pixel = length(view.up.xyz) * 2.0 / view.up.w / view.globe.w;
-    if (far < 1.22 || far > 2.32) { return 0.0; }
-    let inner = smoothstep(1.24, 1.52, far) * 0.42;
-    let wide = smoothstep(1.52, 1.56, far) * smoothstep(1.96, 1.94, far);
-    let outer = smoothstep(2.03, 2.05, far) * smoothstep(2.27, 2.25, far) * 0.62;
-    let gap = 1.0 - 0.85 * smoothstep(0.008, 0.003, abs(far - 2.215));
-    // Ringlets at every size, but none finer than the picture can show.
-    let coarse = cloudy(vec3f(far * 23.0, 3.0, 7.0));
-    let grain = rough(vec3f(far * 70.0, 3.0, 7.0), 4);
-    let fine = mix(0.5, cloudy(vec3f(far * 620.0, 1.0, 2.0)), smoothstep(0.0016, 0.0004, pixel));
-    let moons = smoothstep(0.004, 0.009, abs(far - 1.655)) * smoothstep(0.003, 0.007, abs(far - 1.83));
-    return clamp(max(inner * (1.0 - wide), wide) + outer, 0.0, 1.0) * gap * mix(0.25, 1.0, moons)
-        * mix(0.62, 1.0, coarse) * mix(0.35, 1.0, smoothstep(0.30, 0.64, grain)) * mix(0.70, 1.0, fine) * view.globe_rings.w;
-}
-
-// The rings where one looks: their light, how much they hide, and how far away they are.
-struct Rings { light: vec3f, hides: f32, along: f32 }
-
-fn rings_at(direction: vec3f) -> Rings {
-    let axis = view.globe_rings.xyz;
-    let wide = view.globe.w;
-    let slant = dot(direction, axis);
-    let along = dot(view.globe.xyz, axis) / select(slant, 1e-5, abs(slant) < 1e-5);
-    if (along <= 0.0) { return Rings(vec3f(0.0), 0.0, 1e9); }
-    let p = (direction * along - view.globe.xyz) / wide;
-    let far = length(p);
-    let thick = ringed(far);
-    // Seen from the side, one looks through more of it.
-    let hides = 1.0 - pow(1.0 - min(thick, 0.97), clamp(0.35 / max(abs(slant), 0.05), 0.8, 4.0));
-    let sun = view.sun.xyz;
-    let ahead = dot(p, sun);
-    // The world's shadow lies across them.
-    let shade = select(smoothstep(0.96, 1.03, length(p - sun * ahead)), 1.0, ahead > 0.0);
-    // The side that the sun shines on is bright. On the other one, light only seeps through where they are thin.
-    let same = dot(axis, sun) * slant < 0.0;
-    let lit = select(0.30 * (1.0 - thick), 0.95, same) * mix(0.55, 1.0, abs(dot(axis, sun)));
-    // Dusty bands lie between those of clean ice.
-    let dusty = rough(vec3f(far * 17.0, 9.0, 4.0), 3);
-    let tint = mix(vec3f(0.62, 0.48, 0.35), vec3f(1.0, 0.91, 0.78), smoothstep(1.35, 1.7, far) * mix(0.45, 1.0, smoothstep(0.35, 0.6, dusty)));
-    return Rings(tint * lit * shade * view.sun_color.rgb * 1.35, hides, along);
-}
-
 // A world in the sky. The last number is how much it hides what is behind it.
 fn globe_at(direction: vec3f) -> vec4f {
     let wide = view.globe.w;
@@ -289,27 +218,15 @@ fn globe_at(direction: vec3f) -> vec4f {
     // The night comes over it red.
     let light = max(towards, 0.0) * mix(vec3f(1.0, 0.45, 0.22), vec3f(1.0), smoothstep(0.0, 0.26, towards))
         + vec3f(1.0, 0.36, 0.15) * 0.05 * smoothstep(-0.09, 0.02, towards) * smoothstep(0.14, 0.02, towards);
-    let gassy = view.globe_color.w;
-    var lit = vec3f(0.0);
-    if (gassy < 1.0) {
-        let ground = land_at(q);
-        let clouds = covered(q);
-        // Clouds hang above it, so their shadows fall beside them.
-        let shade = covered(normalize(q + turned(back, sun - n * towards) * 0.012));
-        let mirror = max(dot(reflect(direction, n), sun), 0.0);
-        let glint = ground.sea * (pow(mirror, 26.0) * 0.16 + pow(mirror, 240.0) * 0.9);
-        let tinted = ground.color * (0.55 + view.globe_color.rgb);
-        lit = (tinted * (1.0 - 0.62 * shade) + glint * (1.0 - shade)) * light;
-        lit = mix(lit, vec3f(0.86, 0.89, 0.93) * mix(0.72, 1.0, clouds) * light, clouds * 0.94);
-    }
-    if (gassy > 0.0) { lit = mix(lit, gas_at(q, facing) * light, gassy); }
-    if (view.globe_rings.w > 0.0) {
-        // Its rings throw thin lines of shadow on it.
-        let axis = view.globe_rings.xyz;
-        let climb = dot(sun, axis);
-        let along_sun = -dot(n, axis) / select(climb, 1e-4, abs(climb) < 1e-4);
-        if (along_sun > 0.0) { lit *= 1.0 - 0.85 * ringed(length(n + sun * along_sun)); }
-    }
+    let ground = land_at(q);
+    let clouds = covered(q);
+    // Clouds hang above it, so their shadows fall beside them.
+    let shade = covered(normalize(q + turned(back, sun - n * towards) * 0.012));
+    let mirror = max(dot(reflect(direction, n), sun), 0.0);
+    let glint = ground.sea * (pow(mirror, 26.0) * 0.16 + pow(mirror, 240.0) * 0.9);
+    let tinted = ground.color * (0.55 + view.globe_color.rgb);
+    var lit = (tinted * (1.0 - 0.62 * shade) + glint * (1.0 - shade)) * light;
+    lit = mix(lit, vec3f(0.86, 0.89, 0.93) * mix(0.72, 1.0, clouds) * light, clouds * 0.94);
     // One looks through more of its air towards the edge.
     let through = pow(1.0 - facing, 2.6);
     let sunny = smoothstep(-0.18, 0.5, towards);
@@ -330,18 +247,8 @@ fn paint_sky(p: Behind) -> Painted {
     var clear = 1.0;
     if (view.globe.w > 0.0 && !has_air()) {
         let world = globe_at(direction);
-        if (view.globe_rings.w > 0.0) {
-            // Half of the rings are behind the world, and the other half before it.
-            let rings = rings_at(direction);
-            let ahead = dot(direction, view.globe.xyz);
-            let behind = world.a > 0.0 && rings.along > ahead;
-            let hides = select(rings.hides, 0.0, behind);
-            color = (color * (1.0 - world.a) + world.rgb) * (1.0 - hides) + rings.light * hides;
-            clear = (1.0 - world.a) * (1.0 - hides);
-        } else {
-            color = color * (1.0 - world.a) + world.rgb;
-            clear = 1.0 - world.a;
-        }
+        color = color * (1.0 - world.a) + world.rgb;
+        clear = 1.0 - world.a;
     }
     // Stars, where the sky itself is dark.
     let dark = clear * (1.0 - clamp(bright(color) * 12.0, 0.0, 1.0));

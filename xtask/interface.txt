@@ -676,7 +676,7 @@ das_game::Game::prepare | fn prepare(_world: &mut World)
 das_game::Game::register | fn register(world: &mut World)
 das_game::Lamp | struct Lamp: nearby { color: Vec3, strength: f32, reach: f32, cone: f32, flicker: f32, swing: f32, cable: f32, turns: f32 }
 das_game::Shape | struct Shape: nearby { size: Vec3, middle: Vec3, rounding: f32, color: Vec3, roughness: f32, metal: f32, glow: f32, lines: f32, material: u32, clear: f32 }
-das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, spin: Vec3, globe: Vec3, globe_size: f32, globe_color: Vec3, globe_air: Vec3, globe_bands: f32, globe_rings: f32, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_outside: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
+das_game::Surroundings | struct Surroundings: nearby { sun: Vec3, sun_color: Vec3, sun_strength: f32, sky_strength: f32, stars: f32, spin: Vec3, globe: Vec3, globe_size: f32, globe_color: Vec3, globe_air: Vec3, above: Vec3, horizon: Vec3, ground: Vec3, haze: f32, haze_low: f32, haze_outside: f32, haze_color: Vec3, air: f32, clouds: f32, rain: f32, wind: Vec3, darkest: f32, brightest: f32, adapts: f32 }
 das_game::new_world | fn new_world<G: Game>() -> World
 das_game::read_input | fn read_input<I: Component + Copy>(bytes: &[u8]) -> Result<I, String>
 das_game::seconds_per_tick | fn seconds_per_tick<G: Game>() -> f32
@@ -1534,7 +1534,7 @@ das_render::Eye | struct Eye { pub turn: Quat, pub field_of_view: f32, pub at: D
 das_render::Finer | enum Finer { Here, Lies(usize), Comes, No }
 das_render::GROUND | const GROUND: u8
 das_render::GROUND_REPEATS | const GROUND_REPEATS: f64
-das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3, pub bands: f32, pub rings: f32 }
+das_render::Globe | struct Globe { pub way: Vec3, pub size: f32, pub color: Vec3, pub air: Vec3 }
 das_render::Globe::lets_by | fn lets_by(&self, sun: Vec3) -> f32
 das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
 das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
