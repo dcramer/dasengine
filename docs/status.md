@@ -1,6 +1,6 @@
 # Where we are
 
-Updated 2026-12-20. This page says what exists, how it was checked, and what is missing. The [plan](plan.md) says where it goes. [Gaps](gaps.md) says what to close before a real game is built.
+Updated 2026-12-20. This page says what exists, how it was checked, and what is missing. The [roadmap](roadmap.md) says what comes next, the [plan](plan.md) where it all goes, and [gaps](gaps.md) what is not good enough yet.
 
 **Nothing is Trusted yet.** Every crate is still `draft`, because outside players and a second game studio have not used any of it. "Works" below means: tests pass, planted bugs are caught, and it was looked at in Chrome on Windows with an RTX 3080 Ti.
 

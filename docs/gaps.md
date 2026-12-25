@@ -1,6 +1,6 @@
 # Gaps to close before a real game
 
-Started 2026-12-21. The order of work: find what keeps the engine from being state of the art, close it, then design a real game. [Status](status.md) says what exists. This page says what is not good enough yet, how we know, and when it counts as closed.
+Started 2026-12-21. [Status](status.md) says what exists. This page says what is not good enough yet, how we know, and when it counts as closed. The [roadmap](roadmap.md) says what comes next. Claimfall, which many rows name, is parked since 2026-12-24.
 
 **Rule for flaws:** say first whose they are. An engine flaw is shown without any game's code, fixed in `crates/` or `parts/`, and gets a test. What only a sample does wrong is fixed in the sample.
 
@@ -52,18 +52,18 @@ Found on 2026-12-21 by reading the code against [the design of Claimfall](../gam
 
 | # | Gap | Now | Closed when | Where |
 |---|---|---|---|---|
-| E1 | Weapons against vehicles, and fights on open land | No sample uses `combat` with `machines` or with `ground`. `blast` finds no machine. `Hurt` says neither where nor from which side. Only bodies are wound back for fair shots, so a vehicle is judged where it is now. No homing shots. Shots are told to 90 m, explosions to 140 m | A tank with armour by side is hit fairly at 100 ms of delay, on hills, and a second game uses it | `parts/combat`, `crates/physics` |
+| E1 | Weapons against vehicles, and fights on open land | No sample uses `combat` with `machines` or with `ground`. `blast` finds no machine. `Hurt` says neither where nor from which side. Straight shots are judged by what the shooter saw, for whatever has the layer `BODY`. A vehicle in one piece can have it, a machine built of cells is judged where it is now. No test does it with something that drives. No homing shots. Shots are told to 90 m, explosions to 140 m | A tank with armour by side is hit fairly at 100 ms of delay, on hills, and a second game uses it | `parts/combat`, `crates/physics` |
 | E2 | Ways for hundreds, and for wide bodies | At most 8 ways over land are looked for in a tick. The rough map does not know how wide a body is. No shared way for a group, no formation. New buildings are only noticed within 30 m | An order to 75 bodies of three sizes takes 2 ms at most, and all walk within half a second | `parts/treks`, `parts/paths` |
 | E3 | Maps that somebody drew | [Five maps are written as text and measured](../games/claimfall/MAPS.md), and the engine cannot read them. Land comes from noise, with one round flat layer. No plateau, ramp, cliff line, mirror or marked place | A map for two equal sides is one text, and a check compares their walks | `parts/ground`, `xtask` |
 | E4 | Vehicles as a kit | Wheels work, on machines built of cells. Seats and flight are code of Farreach. No tracks, no hovering, no turret that is guessed in the browser. A guess stops as soon as the machine touches something | A tank with driver and gunner, and scraping a wall does not make it jump | `parts/`, `crates/forces` |
 | E5 | Proof of a battle outdoors | All numbers for crowds are from indoors | 250 bodies and 20 machines on hills, the slowest 1 in 100 steps under 8 ms, 60 pictures a second | `experiments/`, then wherever it is slow |
 | E6 | Flyers that the AI steers | None. `birds` are scenery | Fighters, dropships and slow giants fly around hills and each other | A new part |
-| E7 | A view from above on real land | Only in Lowlight, and there the pointer meets a flat floor at height 0. One order reaches one body in each tick. No groups, queues or attack on the way | A part that Lowlight uses too, on hills, with one order for 75 bodies | A new part |
+| E7 | A view from above on real land | Only in Lowlight, and there the pointer meets a flat floor at height 0. One order reaches one body in each tick. No groups, queues or attack on the way | A part that a second sample uses too, on hills, with one order for 75 bodies | A new part |
 | E8 | Walkers of 10 to 16 m that are solid | Feet are planted for the picture only. The server knows one shape | One can shoot a leg and walk between them | `parts/`, `crates/motion` |
 | E9 | Seeing outdoors | One range for all, 60 m unless a game says otherwise. No height, no detectors, no map of what was seen. Not measured outdoors | High ground hides, each kind sees as far as it should, 250 against 250 in 2 ms | `parts/sight` |
 | E10 | A surface that spreads and that rules can ask about | Lowlight's nest is a picture. `fire` spreads on the server | 40 sources on hills in 0.2 ms, and "is this spot covered?" is one question | A new part |
 | E11 | States: shields that fill, hidden, dug in, changed form, loaded | Lowlight has a cocoon of its own. `KeptSecret` can hide a thing. Nothing else | Each is a component, and the browser of the enemy never learns what it must not | `parts/` |
-| E12 | A tree of things to build and learn | Lowlight's holds 31 steps for all sides together, and it is full. One at a time, one effect each, and no step can ask for a building | 100 steps for each side, several at once, buildings as conditions, queues. Lowlight uses it too | A new part |
+| E12 | A tree of things to build and learn | Lowlight's holds 31 steps for all sides together, and it is full. One at a time, one effect each, and no step can ask for a building | 100 steps for each side, several at once, buildings as conditions, queues. A second sample uses it too | A new part |
 | E13 | Bodies and buildings as texts | Weapons are. Bodies and buildings are lists in code, and each new one needs changes in about a dozen places of the client | One text and one model make a new unit that can be seen, heard and played | `crates/client`, `parts/figures` |
 | E14 | Bots for a whole war | Squads and leader are Lowlight's own, for two sides, rooms and three kinds of buildings | Squads are a part. A leader follows an opening from a text, for any number of sides | `parts/` |
 | E15 | Where models live | Lowlight's packs are 250 MB, in a public repository of more than 1 GB. Claimfall would add 5 to 8 GB, by the 47 and 74 MB that its first two models at full detail took, and again for each change | Packs come from a store by their content, and git holds only their list. Files that may not be public can lie there | `xtask` |
@@ -75,10 +75,5 @@ Found on 2026-12-21 by reading the code against [the design of Claimfall](../gam
 This game would also be the second user of `combat`, `sight`, `calls`, `machines`, `machine_view` and `treks`, which closes most of C.
 
 ## Order
-1. A1 to A4: what flickers, and a check that keeps it away.
-2. A5 and A6: every picture in time, every surface sharp.
-3. B1: it also gives slow cards the room that A3 needs.
-4. C: a second use for `combat`, `items` and `sight`.
-5. B2 to B5, as the real game needs them.
 
-For Claimfall, before any of its rules: E5 first, because it can change the design. Then E15, then E1, E2, E3 and E7, which its first slice needs. A6 and B2 before its first finished set of models, because its fidelity rests on them. The rest in the order of [its plan](../games/claimfall/PLAN.md).
+The [roadmap](roadmap.md) says which gaps come next. A gap that is not on it waits until a game needs it closed.

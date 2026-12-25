@@ -44,7 +44,7 @@ cargo das help              # everything else
 | `parts/` | Ready-made parts that some games need |
 | `games/` | The samples |
 | `tools/`, `xtask/` | `cargo das` and what it uses |
-| `docs/` | [Guides](docs/guides/README.md), [plan](docs/plan.md), [status](docs/status.md) and research |
+| `docs/` | [Guides](docs/guides/README.md), [roadmap](docs/roadmap.md), [plan](docs/plan.md), [status](docs/status.md) and research |
 
 Before you change something, read [AGENTS.md](AGENTS.md). It is for people too. `cargo das check` runs everything that a change needs.
 

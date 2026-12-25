@@ -158,7 +158,9 @@ A rough simulation held 500 players, 200 of them in one room, in about 4 ms on o
 
 **Second sample: a ship and a small planet.** Players build onto a small ship. One flies it from a smooth 1 km planet into space while others walk inside. They land and dig. It grows in stages: a moving room (M1), a ship you can build on (M3), the planet (M4). It keeps the engine from bending around one indoor game. Neither one defines the engine. It does not prove huge machines or a variety of planets.
 
-## Order of work
+## Milestones
+
+**What comes next is in the [roadmap](roadmap.md), and only there.** This is the order in which the engine was begun. 0 to 4 are built, though no outside players have judged them. 5 and 6 are open. [Status](status.md#by-milestone) says what each one lacks.
 
 Each part ends with something you can open and judge. **Main always opens as a playable link.**
 
@@ -179,7 +181,7 @@ Each part ends with something you can open and judge. **Main always opens as a p
 | **5** | Accounts, match-finding, updates without downtime, privacy, costs | A week of real players at a known cost |
 | **6** | Templates, stable interfaces, full documentation | An outside person and an outside agent build something without our help |
 
-**Not planned yet:** a general editor, visual scripting, a marketplace, consoles, phones, browsers other than Chrome, or VR. **Built since:** one universe shared by several servers, see [the guide](guides/run-a-server.md).
+**Built since:** one universe shared by several servers, see [the guide](guides/run-a-server.md).
 
 ## Defaults we have chosen
 
@@ -212,4 +214,4 @@ Each part ends with something you can open and judge. **Main always opens as a p
 
 ## Read next
 
-[Status](status.md) · [Milestone 0](milestone-0.md) · [Target games](target-games.md) · [Fundamentals](fundamentals.md) · [Cutting edge](frontier.md) · [Components](components.md) · [How agents work](agent-workflow.md) · [Words](words.md) · [Research](research/README.md)
+[Roadmap](roadmap.md) · [Status](status.md) · [Milestone 0](milestone-0.md) · [Target games](target-games.md) · [Fundamentals](fundamentals.md) · [Cutting edge](frontier.md) · [Components](components.md) · [How agents work](agent-workflow.md) · [Words](words.md) · [Research](research/README.md)
