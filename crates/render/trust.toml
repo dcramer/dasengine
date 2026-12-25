@@ -13,7 +13,7 @@ correct = ["a_mirror_shows_the_light_of_a_lamp_to_its_end", "a_wall_stops_a_lamp
 survives_bad_input = ["text_says_what_is_wrong_with_it", "too_many_push_out_the_oldest_and_kinds_make_room", "strange_times_choose_something_sound", "odd_scenes_still_draw", "very_bright_light_is_white_and_not_black"]
 explains_itself = []
 budget = ["a_crowd_costs_no_more_than_it_may_and_every_lamp_gets_its_turn", "a_lamp_where_nothing_moves_costs_nothing"]
-bends = ["a_scene_that_does_not_fit_is_not_sent_again_and_again", "what_comes_near_takes_the_place_of_what_is_far", "a_slow_card_gets_smaller_pictures_and_keeps_up", "a_heavy_moment_passes_and_the_full_picture_comes_back", "one_slow_second_is_not_enough", "a_level_is_kept_around_the_place_where_it_ends", "only_a_card_that_cannot_keep_up_does_without_rays", "odd_scenes_still_draw", "an_imported_model_is_there_before_its_pictures_are"]
+bends = ["a_scene_that_does_not_fit_is_not_sent_again_and_again", "what_comes_near_takes_the_place_of_what_is_far", "a_slow_card_gets_smaller_pictures_and_keeps_up", "a_heavy_moment_passes_and_the_full_picture_comes_back", "one_slow_second_is_not_enough", "a_level_is_kept_around_the_place_where_it_ends", "only_a_card_that_cannot_keep_up_does_without_rays", "odd_scenes_still_draw", "an_imported_model_is_there_before_its_pictures_are", "a_fine_level_is_fetched_when_somebody_comes_near", "copies_and_tools_get_every_level", "finer_sizes_are_fetched_one_after_the_other"]
 private_inside = ["compiler"]
 
 [does_not_apply]

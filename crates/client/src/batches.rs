@@ -38,7 +38,7 @@ pub fn batches(mut wishes: Vec<Wish>, count: usize) -> Vec<Batch> {
             let fits = |wish: &Wish| {
                 wish.file == batch.0[0].file
                     && (wish.at == to || wish.at + wish.length == from)
-                    && to - from + wish.length <= MOST
+                    && (to - from + wish.length <= MOST || cfg!(fault = "everything_is_fetched_at_once"))
             };
             let Some(next) = wishes.iter().position(fits) else { break };
             let next = wishes.remove(next);

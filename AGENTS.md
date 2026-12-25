@@ -9,7 +9,7 @@ A general 3D game engine for the web, in Rust. Games are built on top of it.
 | Play a sample at localhost:7000. What you save comes into it | `cargo das play rooms` |
 | Ask or change the running game | `cargo das look`, `edit`, `time`. `cargo das help` lists them |
 | See it without a browser | `cargo das shot e12` |
-| Test it in Windows Chrome | `cargo das browser rooms <name>` |
+| Test it in Chrome, of Windows or of a Linux | `cargo das browser rooms <name>` |
 | Play it with keys, take pictures | `cargo das browser rooms <name> '' '' 'click; down KeyW; wait 2; shot a'` |
 | Look at a model, a ground, a plant | `cargo das shot model=…`, `ground=…`, `plants=…`, `pack=…` |
 | Make models with Blender | `cargo das art look a.py`, `cargo das art check a.py`, then `cargo das art a.pack a.py` |

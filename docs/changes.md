@@ -7,6 +7,14 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-24
+
+- Imported models arrive in two parts. `cargo das play`, `browser` and `release` take each `.pack` apart into a small file and a `.later`, from which a page fetches finer levels and pictures when somebody is near. The files in `client/assets` stay as they are. Nothing to do for a game that uses `das_client`. What stands before a server, such as a proxy, has to let the `Range` header through.
+- `das_render::Pack::mesh` and `mesh_after` give a coarser or finer level until the right one has arrived, and `kind` makes all levels come. `Pack::finer`, `wished`, `piece`, `fetches`, `brought`, `missed` and `lies_later` are new, and `das_render::Finer`. Only who fetches a taken-apart file without `das_client` needs them.
+- `das_asset::apart`, `das_asset::Later`, `das_asset::Piece` and `das_asset::Arriving::piece` are new. `das_asset::Part` and `das_asset::Of` have `Later`, so code that lists all kinds of parts needs one line more.
+- `das_client::browser::take_some` is gone from what games see. Nothing to do.
+- `cargo das browser` and `film` play in Chrome on Linux too, and `net=50,40` in the query puts a line of 50 Mbit/s and 40 ms before the server. Nothing to do.
+
 ## 2026-12-22
 
 - Models with thousands of loose parts now get simple shapes for far away too. Before, their coarsest shape still had about 100,000 triangles. `das_asset::clump` and `das_asset::clump_to` are new and make them. Nothing to do, but packs from before go on as they were: import the models again to profit. A battle of 270 detailed bodies went from 24.2 to 13.0 ms, see `experiments/claimfall-battle`.

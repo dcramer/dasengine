@@ -39,6 +39,10 @@ It builds, starts a server, plays the steps, and writes `target/reports/<name>*.
 
 Put quotes around `''` for what you leave out.
 
+On one computer everything arrives at once. `net=50,40` in the query puts a line of 50 Mbit/s and 40 ms there and back before the server, to see what players see while models arrive. The numbers say how many megabytes were fetched. `reload` as the first step leaves out the shaders, which the browser then has already.
+
+On Linux it needs Chrome and the right to use the graphics card, and says so if one is missing.
+
 ## While it runs
 
 - `cargo das help` lists what a running game answers. `DAS_PORT` picks which one.
