@@ -203,8 +203,11 @@ impl Packs {
             self.asked.set(self.asked.get() + to - from);
             let (asking, gone) = (self.asking.clone(), self.gone.clone());
             spawn_local(async move {
-                if !bring(&name, &pack, &batch).await {
-                    gone.borrow_mut().insert(file);
+                // Others for the same file may be under way, and once is enough to say it.
+                if !bring(&name, &pack, &batch).await && gone.borrow_mut().insert(file) {
+                    complain(&format!(
+                        "The finer models in {name} are gone from the server, because the game was built again. Load the page again to see them."
+                    ));
                 }
                 asking.set(asking.get() - 1);
             });
@@ -219,12 +222,7 @@ async fn bring(name: &str, pack: &Pack, batch: &Batch) -> bool {
     loop {
         match cut(name, pack, &mut left).await {
             Ok(true) => return true,
-            Ok(false) => {
-                complain(&format!(
-                    "The finer models in {name} are gone from the server, because the game was built again. Load the page again to see them."
-                ));
-                return false;
-            }
+            Ok(false) => return false,
             Err(problem) => {
                 console::warn_2(&failed(format!("asking again in {rest} s")), &problem);
                 if super::pause(rest * 1000).await.is_err() {
