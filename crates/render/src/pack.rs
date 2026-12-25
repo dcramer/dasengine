@@ -2,8 +2,8 @@
 
 use crate::{CopyKind, MeshId, Renderer, RoughPart, SkinNumber, rays::ENOUGH, skins::SMALL};
 use das_asset::{
-    Arriving, Bone, Contents, FIRST_SKIN, Of, Outline, POINT_BYTES, Packed, Part, SIZES, Sealed, Size, Take,
-    blocks, extra,
+    Arriving, Bone, Contents, FIRST_SKIN, Later, Of, Outline, POINT_BYTES, Packed, Part, Piece, SIZES,
+    Sealed, Size, Take, blocks, extra,
 };
 use das_math::Vec3;
 use std::{
@@ -47,7 +47,41 @@ struct Inside {
     /// For every shape the skins that it wears, or none, with the sum of the colours of their points and how many they are.
     worn: Vec<BTreeMap<Option<usize>, (Vec3, f32)>>,
     parts: usize,
+    /// What lies in a second file, and how far each piece of it is on its way to us.
+    later: Later,
+    lies: Vec<Lies>,
+    /// Which piece each level of a shape is.
+    level_pieces: BTreeMap<(usize, usize), usize>,
+    /// Which pieces each skin has.
+    skin_pieces: Vec<Vec<usize>>,
+    /// Pieces of skins that have arrived and that the card has not taken, the oldest first.
+    spare: VecDeque<usize>,
 }
+
+/// How far a piece is on its way.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lies {
+    There,
+    Wished,
+    Coming,
+    Here,
+}
+
+/// What is known about the next finer size of a skin. See [`Pack::finer`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Finer {
+    /// [`Pack::sharpen`] can hand it to the card.
+    Here,
+    /// Somebody has to fetch this piece.
+    Lies(usize),
+    /// It is on its way.
+    Comes,
+    /// There is none, or no room for it, or the skin is from another file.
+    No,
+}
+
+/// So many finer sizes of skins may wait for the card. Whoever turns around at once no longer needs what was asked for.
+const SPARE: usize = 48;
 
 /// The bones of a shape and its movements, for `das_motion`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -179,6 +213,44 @@ impl Inside {
         if count > 0.0 && !cfg!(fault = "imported_models_send_grey_light") { sum / count } else { unknown }
     }
 
+    /// Takes note of what is in the second file.
+    fn list(&mut self, later: Later) {
+        self.lies = vec![Lies::There; later.pieces.len()];
+        for (number, piece) in later.pieces.iter().enumerate() {
+            match piece.of {
+                Of::Level { shape, level } => drop(self.level_pieces.insert((shape, level), number)),
+                Of::Skin(skin) => self.skin_pieces[skin].push(number),
+                _ => {}
+            }
+        }
+        self.later = later;
+        if self.all_asked {
+            (0..self.contents.shapes.len()).for_each(|shape| self.wish_all(shape));
+        }
+    }
+
+    /// This level should be fetched, unless it is here or comes already.
+    fn wish(&mut self, shape: usize, level: usize) {
+        if let Some(number) = self.level_pieces.get(&(shape, level))
+            && self.lies[*number] == Lies::There
+            && !self.left_out.contains(&shape)
+        {
+            self.lies[*number] = Lies::Wished;
+        }
+    }
+
+    fn wish_all(&mut self, shape: usize) {
+        (0..self.contents.shapes[shape].errors.len()).for_each(|level| self.wish(shape, level));
+    }
+
+    /// The finest size of a skin below `there` that comes next, and which piece it is if it has to be fetched.
+    fn next_finer(&self, skin: usize, there: usize) -> Option<(usize, Option<usize>)> {
+        let here = self.fine[skin].iter().map(|(finest, _)| (*finest, None));
+        let far = self.skin_pieces[skin].iter().filter(|number| self.lies[**number] != Lies::Here);
+        let far = far.map(|number| (self.later.pieces[*number].finest, Some(*number)));
+        here.chain(far).filter(|(finest, _)| *finest < there).max_by_key(|(finest, _)| *finest)
+    }
+
     fn is_asked(&self, shape: usize) -> bool {
         self.all_asked
             || cfg!(fault = "every_shape_takes_room")
@@ -260,6 +332,21 @@ const MATERIAL: usize = 31;
 const COLOR: usize = 24;
 const MORE: usize = 27;
 
+/// A level that is here, and from where to where it is the right one.
+#[derive(Clone, Copy)]
+struct Near {
+    mesh: MeshId,
+    from: f32,
+    until: f32,
+}
+
+/// The level for a distance, from fine to coarse. If the right one is not here yet, a finer one is better than a coarser.
+fn best(levels: &[Near], far: f32) -> Option<MeshId> {
+    let next = levels.iter().position(|level| far <= level.until).unwrap_or(levels.len().checked_sub(1)?);
+    let finer = next.checked_sub(1).filter(|_| far < levels[next].from);
+    Some(levels[finer.unwrap_or(next)].mesh)
+}
+
 impl Pack {
     /// Asks for a shape before it is needed, so that it is there when it is. [`mesh`](Self::mesh) and
     /// [`kind`](Self::kind) do that too.
@@ -273,6 +360,7 @@ impl Pack {
         inside.all_asked = true;
         let held = inside.shapes_held.iter_mut().flat_map(std::mem::take);
         inside.waiting.extend(held);
+        (0..inside.contents.shapes.len()).for_each(|shape| inside.wish_all(shape));
     }
 
     /// More of its file has arrived.
@@ -311,8 +399,10 @@ impl Pack {
                 inside.moving = vec![Rc::default(); contents.shapes.len()];
                 inside.means = vec![None; contents.skins.len()];
                 inside.worn = vec![BTreeMap::new(); contents.shapes.len()];
+                inside.skin_pieces = vec![Vec::new(); contents.skins.len()];
                 inside.contents = contents;
             }
+            Part::Later(later) => inside.list(later),
             Part::Bones { shape, bones } => Rc::make_mut(&mut inside.moving[shape]).bones = bones,
             Part::Take { shape, take } => Rc::make_mut(&mut inside.moving[shape]).takes.push(take),
             Part::Skin { skin, sizes } => {
@@ -364,24 +454,103 @@ impl Pack {
         material: (SkinNumber, bool),
         there: usize,
     ) -> Result<bool, String> {
-        let inside = &*self.0.borrow();
-        let Some(skin) = inside.worn_as.get(&material) else { return Ok(false) };
-        let finer = inside.fine[*skin].iter().filter(|(finest, _)| *finest < there);
-        let Some((_, part)) = finer.max_by_key(|(finest, _)| *finest) else {
-            if inside.arriving.is_whole() && inside.waiting.is_empty() {
-                card.has_all_of_skin(material);
-            }
-            return Ok(false);
-        };
-        if !card.takes_full_skin(material) {
+        if self.finer(card, material, there) != Finer::Here {
             return Ok(false);
         }
-        let Part::Skin { mut sizes, .. } = part.open()? else { return Ok(false) };
+        let inside = &mut *self.0.borrow_mut();
+        let Some(skin) = inside.worn_as.get(&material).copied() else { return Ok(false) };
+        let here = inside.fine[skin].iter().enumerate().filter(|(_, (finest, _))| *finest < there);
+        let Some((at, _)) = here.max_by_key(|(_, (finest, _))| *finest) else { return Ok(false) };
+        let (finest, part) = &inside.fine[skin][at];
+        let (finest, part) = (*finest, part.open()?);
+        let own = inside.skin_pieces[skin].iter().find(|own| inside.later.pieces[**own].finest == finest);
+        if let Some(number) = own.copied() {
+            // The browser keeps what it fetched on the disk, so nothing needs to be in memory twice.
+            inside.lies[number] = Lies::There;
+            inside.fine[skin].remove(at);
+            inside.spare.retain(|spare| *spare != number);
+        }
+        let Part::Skin { mut sizes, .. } = part else { return Ok(false) };
         sizes.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
         for (number, size) in sizes.iter().filter(|(number, _)| *number < there) {
             card.fill_skin(material, *number, size);
         }
         Ok(true)
+    }
+
+    /// Where the next finer size of a skin is, if the card has room for it. `there` is the finest that the card has. Tells the
+    /// card if there is none.
+    pub fn finer(&self, card: &mut impl Card, material: (SkinNumber, bool), there: usize) -> Finer {
+        let inside = &*self.0.borrow();
+        let Some(skin) = inside.worn_as.get(&material) else { return Finer::No };
+        let next = inside.next_finer(*skin, there);
+        if next.is_none() && inside.arriving.is_whole() && inside.waiting.is_empty() {
+            card.has_all_of_skin(material);
+        }
+        match next {
+            _ if !card.takes_full_skin(material) => Finer::No,
+            None => Finer::No,
+            Some((_, None)) => Finer::Here,
+            Some((_, Some(number))) if inside.lies[number] == Lies::Coming => Finer::Comes,
+            Some((_, Some(number))) => Finer::Lies(number),
+        }
+    }
+
+    /// The levels of shapes that somebody has to fetch: pieces of the second file.
+    pub fn wished(&self) -> Vec<usize> {
+        let lies = &self.0.borrow().lies;
+        (0..lies.len()).filter(|number| lies[*number] == Lies::Wished).collect()
+    }
+
+    /// The name of the second file, and where in it a piece is.
+    pub fn piece(&self, number: usize) -> Option<(u64, Piece)> {
+        let later = &self.0.borrow().later;
+        Some((later.name, *later.pieces.get(number)?))
+    }
+
+    /// How many bytes the second file has.
+    pub fn lies_later(&self) -> usize {
+        self.0.borrow().later.pieces.iter().map(|piece| piece.length).sum()
+    }
+
+    /// Somebody fetches this piece now. Either [`brought`](Self::brought) or [`missed`](Self::missed) has to follow.
+    pub fn fetches(&self, number: usize) {
+        if let Some(lies) = self.0.borrow_mut().lies.get_mut(number) {
+            *lies = Lies::Coming;
+        }
+    }
+
+    /// A piece is here, no longer squeezed.
+    pub fn brought(&self, number: usize, bytes: &[u8]) -> Result<(), String> {
+        let inside = &mut *self.0.borrow_mut();
+        let part = inside.arriving.piece(bytes)?;
+        let Some(piece) = inside.later.pieces.get(number).copied().filter(|piece| piece.of == part.of) else {
+            return Err(format!("piece {number} of a file of models is something else. Load the page again"));
+        };
+        inside.lies[number] = Lies::Here;
+        let Of::Skin(skin) = piece.of else {
+            inside.waiting.push_front(part);
+            return Ok(());
+        };
+        inside.fine[skin].push((piece.finest, part));
+        inside.spare.push_back(number);
+        if inside.spare.len() > SPARE
+            && let Some(old) = inside.spare.pop_front()
+            && let Piece { of: Of::Skin(skin), finest, .. } = inside.later.pieces[old]
+        {
+            inside.fine[skin].retain(|(other, _)| *other != finest);
+            inside.lies[old] = Lies::There;
+        }
+        Ok(())
+    }
+
+    /// A piece did not arrive. If somebody still needs it, it is wished for again.
+    pub fn missed(&self, number: usize) {
+        let inside = &mut *self.0.borrow_mut();
+        if let Some(piece) = inside.later.pieces.get(number) {
+            let is_level = matches!(piece.of, Of::Level { .. });
+            inside.lies[number] = if is_level { Lies::Wished } else { Lies::There };
+        }
     }
 
     /// Whether nothing of its file is missing.
@@ -410,12 +579,14 @@ impl Pack {
         self.0.borrow().parts
     }
 
-    /// Copies of a shape, for [`Copies`](crate::Copies). Asking for it makes it come. `None` until its coarsest level is there. Ask again when
-    /// [`version`](Self::version) changes.
+    /// Copies of a shape, for [`Copies`](crate::Copies). Asking for it makes all of its levels come, because some copy may be near.
+    /// `None` until its coarsest level is there. Ask again when [`version`](Self::version) changes.
     pub fn kind(&self, name: &str) -> Option<CopyKind> {
         self.ask(name);
+        let number = self.number(name)?;
+        self.0.borrow_mut().wish_all(number);
         let inside = self.0.borrow();
-        let number = inside.contents.shapes.iter().position(|shape| shape.name == name)?;
+
         let (shape, levels) = (&inside.contents.shapes[number], &inside.levels[number]);
         let far = |v: Vec3| v.abs();
         let reach = far(shape.low).max(far(shape.high)).length();
@@ -437,23 +608,49 @@ impl Pack {
         (!out.is_empty()).then_some(CopyKind { levels: out, reach, casts: true, sways: 0.0, rough })
     }
 
+    fn number(&self, name: &str) -> Option<usize> {
+        self.0.borrow().contents.shapes.iter().position(|shape| shape.name == name)
+    }
+
     /// The same for something that was `before` in the picture before. It keeps that level until it is a good deal nearer or
     /// further away, or whoever stands just where one level ends would change back and forth all the time.
     pub fn mesh_after(&self, name: &str, far: f32, before: Option<MeshId>) -> Option<MeshId> {
-        let levels = self.kind(name)?.levels;
-        let kept = before.and_then(|before| levels.iter().position(|(mesh, _)| *mesh == before));
+        let levels = self.near(name, far)?;
+        let kept = before.and_then(|before| levels.iter().find(|level| level.mesh == before));
         if let Some(kept) = kept.filter(|_| !cfg!(fault = "levels_change_back_and_forth")) {
-            let from = kept.checked_sub(1).map_or(0.0, |finer| levels[finer].1);
-            if far >= from * KEEPS.0 && (far <= levels[kept].1 * KEEPS.1 || kept + 1 == levels.len()) {
+            let is_last = levels.last().is_some_and(|last| last.mesh == kept.mesh);
+            if far >= kept.from * KEEPS.0 && (far <= kept.until * KEEPS.1 || is_last) {
                 return before;
             }
         }
-        levels.iter().find(|(_, until)| far <= *until).or(levels.last()).map(|(mesh, _)| *mesh)
+        best(&levels, far)
     }
 
-    /// The level for something at a distance, for [`Body`](crate::Body).
+    /// The level for something at a distance, for [`Body`](crate::Body). If that is not here yet, it makes it come, and this is
+    /// another one.
     pub fn mesh(&self, name: &str, far: f32) -> Option<MeshId> {
-        let levels = self.kind(name)?.levels;
-        levels.iter().find(|(_, until)| far <= *until).or(levels.last()).map(|(mesh, _)| *mesh)
+        best(&self.near(name, far)?, far)
+    }
+
+    /// The levels that are here, after it was made sure that the one for this distance comes.
+    fn near(&self, name: &str, far: f32) -> Option<Vec<Near>> {
+        self.ask(name);
+        let number = self.number(name)?;
+        let inside = &mut *self.0.borrow_mut();
+        // Each is good until the error of the next can no longer be seen.
+        let errors = &inside.contents.shapes[number].errors;
+        let until = |level: usize| errors.get(level + 1).map_or(f32::INFINITY, |off| off / OFF);
+        let from = |level: usize| if level == 0 { 0.0 } else { errors[level] / OFF };
+        let here = inside.levels[number].iter().enumerate();
+        let here = here.filter_map(|(level, mesh)| {
+            Some(Near { mesh: (*mesh)?, from: from(level), until: until(level) })
+        });
+        let here: Vec<_> = here.collect();
+        let level = (0..errors.len()).find(|level| far <= until(*level));
+        #[cfg(not(fault = "nobody_fetches_fine_levels"))]
+        if let Some(level) = level {
+            inside.wish(number, level);
+        }
+        (!here.is_empty()).then_some(here)
     }
 }

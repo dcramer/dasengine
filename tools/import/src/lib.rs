@@ -24,8 +24,11 @@
 mod bones;
 mod clips;
 mod gltf;
+mod pieces;
 mod share;
 mod solid;
+
+pub use pieces::pieces;
 
 use das_asset::{
     Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Part, SIZES, SKIN, Simplifier, clump_to,

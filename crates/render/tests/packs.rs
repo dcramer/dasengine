@@ -2,7 +2,7 @@
 
 use das_asset::{Contents, FIRST_SKIN, Outline, POINT_BYTES, Packed, Paint, Part, extra, put_point, write};
 use das_math::Vec3;
-use das_render::{Card, MeshId, NoCard, Pack, SkinNumber};
+use das_render::{Card, Finer, MeshId, NoCard, Pack, SkinNumber};
 
 /// A ray does not look at a hundred thousand triangles, so in a mirror a fine model is one of its coarser levels.
 #[test]
@@ -259,4 +259,144 @@ fn a_level_is_kept_around_the_place_where_it_ends() {
         before = pack.mesh_after("statue", far, before);
         assert_eq!(before, pack.mesh("statue", far), "at {far} m");
     }
+}
+
+/// A file whose finer parts lie in another one: a statue with three levels and a skin of 1024 points. Its pieces come back
+/// opened.
+fn taken_apart() -> (Pack, Vec<Vec<u8>>) {
+    let one = Vec3::new(1.0, 1.0, 1.0);
+    let outline = Outline { name: "statue".to_owned(), low: -one, high: one, errors: vec![0.0, 0.004, 0.02] };
+    let paint = Paint { stuff: [255, 0, 0, FIRST_SKIN], color: [255; 4], ..Paint::default() };
+    let mut points = Vec::new();
+    for at in [Vec3::ZERO, Vec3::X, Vec3::Y] {
+        put_point(&mut points, at, Vec3::Z, [0.0, 0.0], &paint);
+    }
+    let level = |level: usize| {
+        let order = [0, 1, 2].repeat(40_000 >> (level * 3));
+        Part::Level { shape: 0, level, mesh: Packed { points: points.clone(), order, ..Packed::default() } }
+    };
+    let skin = |number: usize| {
+        let bytes = (1024 >> number) * (1024 >> number);
+        let size = das_asset::Size { color: vec![number as u8; bytes], slope: vec![0; bytes] };
+        Part::Skin { skin: 0, sizes: vec![(number, size)] }
+    };
+    let mut parts =
+        vec![Part::Contents(Contents { skins: vec!["marble".to_owned()], shapes: vec![outline] })];
+    parts.extend((3..9).rev().map(skin));
+    parts.extend([level(2), level(1), level(0)]);
+    parts.extend((0..3).rev().map(skin));
+    let (first, second, _) = das_asset::apart(&write(&parts), <[u8]>::to_vec).unwrap();
+    let pack = Pack::default();
+    pack.more(&first).unwrap();
+    pack.take_one(&mut NoCard::default()).unwrap();
+    pack.take_one(&mut NoCard::default()).unwrap();
+    let mut pieces = Vec::new();
+    while let Some((_, piece)) = pack.piece(pieces.len()) {
+        pieces.push(second[piece.at..][..piece.length].to_vec());
+    }
+    (pack, pieces)
+}
+
+/// Has room or not, and remembers which sizes it was given.
+#[derive(Default)]
+struct Sizes(Vec<usize>, bool, u32);
+
+impl Card for Sizes {
+    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
+        Ok(SkinNumber::new(0))
+    }
+    fn fill_skin(&mut self, _: (SkinNumber, bool), number: usize, _: &das_asset::Size) {
+        self.0.push(number);
+    }
+    fn takes_full_skin(&self, _: (SkinNumber, bool)) -> bool {
+        !self.1
+    }
+    fn add_packed(&mut self, _: &Packed) -> MeshId {
+        self.2 += 1;
+        MeshId(self.2 - 1)
+    }
+}
+
+fn take_all(pack: &Pack, card: &mut Sizes) {
+    while pack.take_one(card).unwrap() {}
+}
+
+/// Whoever is far away needs no fine shape, and until one has come there is a coarse one.
+#[test]
+fn a_fine_level_is_fetched_when_somebody_comes_near() {
+    let (pack, pieces) = taken_apart();
+    let mut card = Sizes::default();
+    assert!(pack.wished().is_empty(), "nobody asked for anything");
+    // The first level is good for 6 metres and the second for 30.
+    assert!(pack.mesh("statue", 50.0).is_none());
+    take_all(&pack, &mut card);
+    let coarse = pack.mesh("statue", 50.0).unwrap();
+    assert!(pack.is_whole() && pack.wished().is_empty(), "{:?}", pack.wished());
+    // Both are fetched, one after the other. What does not arrive is wished for again.
+    assert_eq!(pack.mesh("statue", 1.0), Some(coarse));
+    let [finest] = pack.wished()[..] else { panic!("{:?}", pack.wished()) };
+    pack.fetches(finest);
+    assert_eq!((pack.mesh("statue", 1.0), pack.wished()), (Some(coarse), vec![]));
+    pack.missed(finest);
+    assert_eq!(pack.wished(), [finest]);
+    pack.fetches(finest);
+    let version = pack.version();
+    pack.brought(finest, &pieces[finest]).unwrap();
+    take_all(&pack, &mut card);
+    let fine = pack.mesh("statue", 1.0).unwrap();
+    assert!(fine != coarse && pack.version() > version && pack.wished().is_empty());
+    // Too fine is better than too coarse, while the right one is on its way.
+    assert_eq!(pack.mesh_after("statue", 15.0, Some(fine)), Some(fine));
+    let [middle] = pack.wished()[..] else { panic!("{:?}", pack.wished()) };
+    pack.brought(middle, &pieces[middle]).unwrap();
+    take_all(&pack, &mut card);
+    let right = pack.mesh_after("statue", 15.0, Some(fine)).unwrap();
+    assert!(right != fine && right != coarse);
+    assert_eq!(pack.mesh_after("statue", 50.0, Some(right)), Some(coarse));
+    assert!(pack.brought(middle, &pieces[finest]).unwrap_err().contains("something else"));
+}
+
+/// Copies stand near and far at the same time, and tools look at everything.
+#[test]
+fn copies_and_tools_get_every_level() {
+    let (pack, _) = taken_apart();
+    pack.kind("statue");
+    assert_eq!(pack.wished().len(), 2);
+    let (pack, _) = taken_apart();
+    pack.ask_all();
+    assert_eq!(pack.wished().len(), 2);
+}
+
+/// One size after the other, and only while there is room. Without the one before it, a size would lie over nothing.
+#[test]
+fn finer_sizes_are_fetched_one_after_the_other() {
+    let (pack, pieces) = taken_apart();
+    let mut card = Sizes::default();
+    pack.ask("statue");
+    take_all(&pack, &mut card);
+    assert_eq!(card.0, [8, 7, 6, 5, 4, 3], "the small ones are there at once");
+    let skin = (SkinNumber::new(0), false);
+    card.0.clear();
+    card.1 = true;
+    assert_eq!(pack.finer(&mut card, skin, 3), Finer::No, "there is no room");
+    card.1 = false;
+    // Also after the card had to throw them out: then they are fetched again, from the disk of the browser.
+    for _ in 0..2 {
+        for there in [3, 2, 1] {
+            let Finer::Lies(piece) = pack.finer(&mut card, skin, there) else { panic!("finer than {there}") };
+            pack.fetches(piece);
+            assert_eq!(pack.finer(&mut card, skin, there), Finer::Comes);
+            assert!(!pack.sharpen(&mut card, skin, there).unwrap());
+            pack.brought(piece, &pieces[piece]).unwrap();
+            assert_eq!(pack.finer(&mut card, skin, there), Finer::Here);
+            assert!(pack.sharpen(&mut card, skin, there).unwrap());
+        }
+        assert_eq!(std::mem::take(&mut card.0), [2, 1, 0]);
+        assert_eq!(pack.finer(&mut card, skin, 0), Finer::No);
+    }
+    // A piece of something else is refused, and says what to do.
+    let Finer::Lies(piece) = pack.finer(&mut card, skin, 3) else { panic!("finer than 3") };
+    let other = pieces.iter().find(|other| pack.piece(piece).unwrap().1.length != other.len()).unwrap();
+    let problem = pack.brought(piece, &other[..other.len() - 1]).unwrap_err();
+    assert!(problem.contains("Import it again"), "{problem}");
 }

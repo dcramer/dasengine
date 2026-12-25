@@ -14,6 +14,8 @@ const END: u8 = 9;
 const FURTHEST: f32 = 1e5;
 /// No file says that something is longer than this.
 const LONGEST: usize = 64 << 20;
+/// Skins have this size, which is 128 by 128, and all smaller ones in the start of a file that was taken apart.
+const AT_ONCE: usize = 3;
 
 /// What is known before anything can be drawn.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -30,6 +32,24 @@ pub struct Outline {
     pub high: Vec3,
     /// For each level from fine to coarse, how far its surface is from the finest one, in metres.
     pub errors: Vec<f32>,
+}
+
+/// What is left out of the start of a file, and lies in a second one from which each piece can be fetched alone. See [`apart`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Later {
+    /// Changes whenever the second file does, and is part of its name.
+    pub name: u64,
+    pub pieces: Vec<Piece>,
+}
+
+/// Where a part lies in the second file. It is squeezed by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub of: Of,
+    /// The finest size in it, if it is of a skin.
+    pub finest: usize,
+    pub at: usize,
+    pub length: usize,
 }
 
 /// The material number of a file's first skin. Smaller ones are surfaces that every game has.
@@ -59,6 +79,7 @@ pub enum Part {
         shape: usize,
         take: Take,
     },
+    Later(Later),
 }
 
 /// The most bones of one shape, because a point names them with one byte.
@@ -191,6 +212,10 @@ pub fn write(parts: &[Part]) -> Vec<u8> {
                 put_take(&mut out, take);
                 4
             }
+            Part::Later(later) => {
+                put_later(&mut out, later);
+                5
+            }
         };
         file.0.push(kind);
         file.u32(out.0.len());
@@ -199,6 +224,86 @@ pub fn write(parts: &[Part]) -> Vec<u8> {
     file.0.push(END);
     file.u32(0);
     file.0
+}
+
+fn put_later(out: &mut Out, later: &Later) {
+    out.u32(later.name as u32 as usize);
+    out.u32((later.name >> 32) as usize);
+    out.u32(later.pieces.len());
+    for piece in &later.pieces {
+        let (kind, first, second) = match piece.of {
+            Of::Level { shape, level } => (2, shape, level),
+            Of::Skin(skin) => (1, skin, piece.finest),
+            other => unreachable!("{other:?} is always in the start"),
+        };
+        [kind, first, second, piece.length].into_iter().for_each(|number| out.u32(number));
+    }
+}
+
+fn take_later(input: &mut In) -> Result<Later, String> {
+    let name = input.u32()? as u64 | (input.u32()? as u64) << 32;
+    let mut at = 0;
+    let pieces = (0..input.count(16)?).map(|_| {
+        let (kind, first, second, length) = (input.u32()?, input.u32()?, input.u32()?, input.u32()?);
+        let (of, finest) = match kind {
+            1 => (Of::Skin(first), known(second, SIZES)?),
+            2 => (Of::Level { shape: first, level: second }, 0),
+            _ => return Err(format!("a piece of kind {kind} cannot come later")),
+        };
+        if length > LONGEST {
+            return Err("a piece of it is too long".to_owned());
+        }
+        at += length;
+        Ok(Piece { of, finest, at: at - length, length })
+    });
+    Ok(Later { name, pieces: pieces.collect::<Result<_, String>>()? })
+}
+
+/// A part with less than this is in the start in any case. To ask for it alone would take longer than to send it.
+const TINY: usize = 8 << 10;
+
+/// Takes a file apart. The first of the two that come back is a file like any other, but it has only what is needed to show
+/// everything coarsely, and a list of what is in the second. There every part is made smaller with `squeeze` by itself, so
+/// that a browser can fetch the few that it needs: most of a file are the finest sizes of skins that nobody is close to.
+/// The number is the [`Later::name`] of the second.
+pub fn apart(file: &[u8], squeeze: impl Fn(&[u8]) -> Vec<u8>) -> Result<(Vec<u8>, Vec<u8>, u64), String> {
+    let mut arriving = Arriving::default();
+    let parts = arriving.more_sealed(file)?;
+    if !arriving.is_whole() {
+        return Err(damaged("it ends too early".to_owned()));
+    }
+    let shapes = &arriving.contents.shapes;
+    let (mut first, mut rest, mut second, mut later) = (Vec::new(), Vec::new(), Vec::new(), Later::default());
+    for part in parts {
+        let (comes_later, finest) = match part.of {
+            Of::Later => return Err("this file was taken apart already".to_owned()),
+            Of::Level { shape, level } => (level + 1 < shapes[shape].errors.len(), 0),
+            Of::Skin(_) => {
+                let finest = part.finest()?;
+                (finest < AT_ONCE, finest)
+            }
+            Of::Contents | Of::Bones(_) | Of::Take(_) => (false, 0),
+        };
+        let record = part.record();
+        if comes_later && part.bytes() > TINY {
+            let piece = squeeze(&record);
+            later.pieces.push(Piece { of: part.of, finest, at: second.len(), length: piece.len() });
+            second.extend(piece);
+        } else if part.of == Of::Contents {
+            first.extend(record);
+        } else {
+            rest.extend(record);
+        }
+    }
+    // A name for the second file that is another one for every other content: FNV-1a.
+    let mix = |sum: u64, byte: &u8| (sum ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3);
+    later.name = second.iter().fold(0xcbf2_9ce4_8422_2325, mix);
+    let name = later.name;
+    let list = write(&[Part::Later(later)]);
+    // Without its own beginning and end.
+    let list = &list[FIRST.len()..list.len() - 5];
+    let end = [END, 0, 0, 0, 0];
+    Ok(([&FIRST[..], &first, list, &rest, &end].concat(), second, name))
 }
 
 /// Points one number after another instead of point by point, and only how each differs from the last. That way the
@@ -398,12 +503,56 @@ pub struct Sealed {
 pub enum Of {
     Contents,
     Skin(usize),
-    Level { shape: usize, level: usize },
+    Level {
+        shape: usize,
+        level: usize,
+    },
     Bones(usize),
     Take(usize),
+    /// The list of what is not in this file.
+    Later,
 }
 
 impl Sealed {
+    /// As it is in a file.
+    fn record(&self) -> Vec<u8> {
+        let mut numbers = Out(Vec::new());
+        let kind = match self.of {
+            Of::Contents => 0,
+            Of::Skin(skin) => {
+                numbers.u32(skin);
+                1
+            }
+            Of::Level { shape, level } => {
+                numbers.u32(shape);
+                numbers.u32(level);
+                2
+            }
+            Of::Bones(shape) => {
+                numbers.u32(shape);
+                3
+            }
+            Of::Take(shape) => {
+                numbers.u32(shape);
+                4
+            }
+            Of::Later => 5,
+        };
+        let mut out = Out(vec![kind]);
+        out.u32(numbers.0.len() + self.bytes.len());
+        out.0.extend(numbers.0);
+        out.0.extend(&self.bytes);
+        out.0
+    }
+
+    /// The finest size in a part of a skin.
+    fn finest(&self) -> Result<usize, String> {
+        match self.open()? {
+            Part::Skin { sizes, .. } => Ok(sizes.iter().map(|(number, _)| *number).min().unwrap_or(SIZES)),
+            _ => Ok(SIZES),
+        }
+    }
+
     /// How much room it takes while it waits.
     pub fn bytes(&self) -> usize {
         self.bytes.len()
@@ -472,12 +621,16 @@ impl Arriving {
             let part = self.seal(kind, input.take(length)?).map_err(damaged)?;
             // What comes later is checked against these.
             match part.of {
-                Of::Contents | Of::Bones(_) => match part.open()? {
+                Of::Contents | Of::Bones(_) | Of::Later => match part.open()? {
                     Part::Contents(contents) => {
                         self.bones = vec![0; contents.shapes.len()];
                         self.contents = contents;
                     }
                     Part::Bones { shape, bones } => self.bones[shape] = bones.len(),
+                    Part::Later(later) => {
+                        #[cfg(not(fault = "what_comes_later_is_believed"))]
+                        later.pieces.iter().try_for_each(|piece| self.has(piece.of)).map_err(damaged)?;
+                    }
                     _ => {}
                 },
                 _ => {}
@@ -501,6 +654,29 @@ impl Arriving {
         self.ended
     }
 
+    /// Whether the file has what a piece belongs to.
+    fn has(&self, of: Of) -> Result<(), String> {
+        let shapes = &self.contents.shapes;
+        match of {
+            Of::Skin(skin) => known(skin, self.contents.skins.len()).map(drop),
+            Of::Level { shape, level } => {
+                known(level, shapes[known(shape, shapes.len())?].errors.len()).map(drop)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// A piece that was fetched alone, no longer squeezed. See [`Later`].
+    pub fn piece(&self, bytes: &[u8]) -> Result<Sealed, String> {
+        let mut input = In(bytes);
+        let mut read = || {
+            let (kind, length) = (input.take(1)?[0], input.u32()?);
+            let part = self.seal(kind, input.take(length)?)?;
+            if input.0.is_empty() { Ok(part) } else { Err("a piece of it is too long".to_owned()) }
+        };
+        read().map_err(damaged)
+    }
+
     /// Finds out what a part belongs to, and whether that is there.
     fn seal(&self, kind: u8, bytes: &[u8]) -> Result<Sealed, String> {
         let mut input = In(bytes);
@@ -514,6 +690,7 @@ impl Arriving {
             }
             3 => Of::Bones(known(input.u32()?, shapes.len())?),
             4 => Of::Take(known(input.u32()?, shapes.len())?),
+            5 => Of::Later,
             _ => return Err(format!("this version knows no part of kind {kind}")),
         };
         let bones = match of {
@@ -574,6 +751,7 @@ impl Sealed {
             }
             Of::Bones(shape) => Part::Bones { shape, bones: take_bones(&mut input)? },
             Of::Take(shape) => Part::Take { shape, take: take_take(&mut input, self.bones)? },
+            Of::Later => Part::Later(take_later(&mut input)?),
         };
         if input.0.is_empty() { Ok(part) } else { Err("a part of it has something left over".to_owned()) }
     }

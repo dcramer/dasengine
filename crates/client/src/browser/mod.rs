@@ -20,9 +20,10 @@ use crate::{
     scene,
 };
 use das_net::Key;
-use das_render::{Detail, Eye, Gpu, KeepUp, MeshId, Pack, Renderer};
+use das_render::{Detail, Eye, Gpu, KeepUp, MeshId, Renderer};
 use helpers::Helpers;
 use js_sys::{Array, Float32Array};
+use packs::Packs;
 use pipe::{Goal, Pipe};
 use std::{
     cell::{Cell, RefCell},
@@ -157,7 +158,7 @@ struct Player<V: View> {
     page: Page,
     helpers: Helpers,
     pace: Pace,
-    packs: Vec<Pack>,
+    packs: Packs,
     /// What the page knows of these already.
     told: (bool, [f32; 4], bool),
     session: Session<V::Game>,
@@ -214,7 +215,7 @@ pub fn render_thread<V: View>() {
         page: Page::default(),
         helpers: Helpers::default(),
         pace: Pace::default(),
-        packs: Vec::new(),
+        packs: Packs::default(),
         told: (false, [-1.0; 4], false),
         session: Session::new(),
         controls: Controls::default(),
@@ -297,7 +298,7 @@ fn begin<V: View>(player: &Rc<RefCell<Player<V>>>) -> Fallible<Ready> {
     view.start(&mut models, page).map_err(failed)?;
     controls.keys = Keys::new(V::actions()).map_err(failed)?;
     let Models { unfinished, even, materials, packs: wanted, .. } = models;
-    *packs = wanted.into_iter().map(|(name, pack)| packs::fetch(name, pack)).collect();
+    *packs = Packs::fetch(wanted);
     let cores = scope().navigator().hardware_concurrency() as usize;
     let sounds = std::mem::take(&mut page.sounds);
     *helpers = Helpers::start(unfinished, even, sounds, page.clips.take(), materials.added(), cores)?;
@@ -689,7 +690,7 @@ impl<V: View> Player<V> {
                 let hidden = !self.curtain.is_open();
                 let mut allowance = Allowance::after_picture(start * 1000.0, now() * 1000.0, period, hidden);
                 self.helpers.deliver(&mut screen.renderer, &mut self.view, &mut allowance);
-                let sharper = packs::take_some(&self.packs, &mut screen.renderer, &mut allowance);
+                let sharper = self.packs.take_some(&mut screen.renderer, &mut allowance);
                 self.helpers.take_unshaped(&mut screen.renderer);
                 let queue = &screen.renderer.gpu().queue;
                 queue.present(picture);
@@ -700,8 +701,7 @@ impl<V: View> Player<V> {
                     });
                     loading("Bringing in the details", 0.92);
                 }
-                let there = |pack: &das_render::Pack| pack.is_whole() && !pack.has_waiting();
-                let whole = self.best && self.helpers.is_idle() && self.packs.iter().all(there) && !sharper;
+                let whole = self.best && self.helpers.is_idle() && self.packs.are_there() && !sharper;
                 if self.curtain.after_picture(now(), whole) {
                     tell_page(&Array::of3(&VALUES.into(), &"loading".into(), &"done".into()));
                 }
@@ -821,8 +821,9 @@ impl<V: View> Player<V> {
         let lamps = self.screen.as_mut().map(|screen| screen.renderer.count_lamps()).unwrap_or_default();
         let [asked, places, lost] = lamps;
         let skins = self.screen.as_ref().map(|screen| screen.renderer.count_skins()).unwrap_or_default();
+        let [finer, all] = self.packs.finer_parts();
         let skins = format!(
-            "{asked} lamps ask for shadows, {} of them stay dark because they are too many, {lost} lost their place\n{} skins, {} of {} pictures in full, {} softer than they should be",
+            "{asked} lamps ask for shadows, {} of them stay dark because they are too many, {lost} lost their place\n{} skins, {} of {} pictures in full, {} softer than they should be\n{finer:.1} of {all:.1} MB of finer models and pictures fetched",
             asked.saturating_sub(places),
             skins.worn,
             skins.full,

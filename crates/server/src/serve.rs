@@ -2,7 +2,7 @@
 
 use crate::Skill;
 use crate::{
-    files::{Files, Found},
+    files::{Cut, Files, Found},
     hall::{Hall, Way},
     host::{Goodbyes, Host, Rules},
     link::{Link, OtherEnd, link},
@@ -720,6 +720,8 @@ struct Request {
     /// The browser's own copy of the file. See [`Files::find`].
     known: Option<String>,
     unpacks: bool,
+    /// Which bytes of the file the browser wants. See [`Files::cut`].
+    cut: Option<String>,
 }
 
 fn read_request(stream: &mut BufReader<TcpStream>) -> io::Result<Request> {
@@ -765,6 +767,7 @@ fn read_request(stream: &mut BufReader<TcpStream>) -> io::Result<Request> {
         neighbour: find("X-Das-Neighbour"),
         known: find("If-None-Match"),
         unpacks: find("Accept-Encoding").is_some_and(|ways| ways.contains("gzip")),
+        cut: find("Range"),
     })
 }
 
@@ -893,6 +896,13 @@ fn visit(stream: TcpStream, settings: &Settings, files: &Files, worlds: &Arc<Wor
             let old = settings.tools && !request.page.is_empty() && !files.is_of(&request.page);
             return play(reader, &key, &request.invitation, worlds, old);
         }
+        if Files::comes_in_cuts(&request.path) {
+            answer_cut(
+                reader.get_mut(),
+                files.cut(&request.path, request.cut.as_deref().unwrap_or_default()),
+            )?;
+            continue;
+        }
         match files.find(&request.path, request.known.as_deref(), request.unpacks) {
             Some(found) => answer_file(reader.get_mut(), &found)?,
             None => answer(reader.get_mut(), "404 Not Found", "text/plain", b"There is no such file")?,
@@ -928,6 +938,38 @@ fn answer_file(stream: &mut TcpStream, found: &Found) -> io::Result<()> {
     match &found.body {
         Some(body) => send(stream, "200 OK", found.kind, &more, body),
         None => send(stream, "304 Not Modified", found.kind, &more, b""),
+    }
+}
+
+/// Some bytes of a file with finer parts of models.
+fn answer_cut(stream: &mut TcpStream, cut: Option<Result<Cut, u64>>) -> io::Result<()> {
+    const KIND: &str = "application/octet-stream";
+    match cut {
+        Some(Ok(cut)) => {
+            let last = cut.at + (cut.bytes.len() as u64).saturating_sub(1);
+            // Another content has another name, so the browser never has to ask again.
+            let more = format!(
+                "Cache-Control: public, max-age=31536000, immutable\r\nContent-Range: bytes {}-{last}/{}\r\n",
+                cut.at, cut.whole
+            );
+            send(stream, "206 Partial Content", KIND, &more, &cut.bytes)
+        }
+        Some(Err(whole)) => {
+            let more = format!("Cache-Control: no-store\r\nContent-Range: bytes */{whole}\r\n");
+            send(
+                stream,
+                "416 Range Not Satisfiable",
+                "text/plain",
+                &more,
+                b"Ask for bytes=FROM-TO inside of it",
+            )
+        }
+        None => answer(
+            stream,
+            "404 Not Found",
+            "text/plain",
+            b"There is no such file. If the game was just built again, load the page again",
+        ),
     }
 }
 

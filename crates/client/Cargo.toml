@@ -8,6 +8,7 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+das_asset.workspace = true
 das_entity.workspace = true
 das_game.workspace = true
 das_math.workspace = true
@@ -35,7 +36,6 @@ web-sys = { workspace = true, features = [
 ] }
 
 [dev-dependencies]
-das_asset.workspace = true
 das_server.workspace = true
 
 [lints]

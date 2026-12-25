@@ -1,7 +1,7 @@
 //! What comes out of the importer, for models that are written here so that everything about them is known.
 
 use das_asset::{Arriving, Bone, FIRST_SKIN, POINT_BYTES, Packed, Part, SIZES, Take, blocks};
-use das_import::import;
+use das_import::{import, pieces};
 use das_math::{Quat, Random, Vec3};
 use std::{fs, io::Read as _, path::PathBuf};
 
@@ -470,4 +470,53 @@ fn one_lands_on_an_imported_model_where_one_sees_it() {
     assert!((high - seen.high).length() < 0.01, "{high:?} is not {:?}", seen.high);
     let error = import(&[pack, "solid=out.txt".to_owned(), format!("wall={model}")]).unwrap_err();
     assert!(error.contains(".solids"), "{error}");
+}
+
+/// What a browser gets first is small, and the rest is made once and again only when the models change.
+#[test]
+fn a_page_gets_its_models_in_pieces() {
+    let folder = folder("pieces");
+    let web = folder.join("web");
+    let _ = fs::remove_dir_all(&web);
+    fs::create_dir_all(&web).unwrap();
+    let pack = folder.join("things.pack");
+    let make = |color| {
+        let model = folder.join("board.glb");
+        fs::write(&model, square_in("\"translation\":[0,0,0]", "", color)).unwrap();
+        import(&[pack.display().to_string(), model.display().to_string()]).unwrap();
+    };
+    let words = [web.display().to_string(), pack.display().to_string()];
+    let names = || {
+        let all = fs::read_dir(&web).unwrap().flatten();
+        let mut all: Vec<_> = all.map(|entry| entry.file_name().into_string().unwrap()).collect();
+        all.sort();
+        all
+    };
+    make([200, 40, 30]);
+    pieces(&words).unwrap();
+    let first = names();
+    assert_eq!(first.len(), 3, "{first:?}");
+    let mut plain = Vec::new();
+    flate2::read::GzDecoder::new(&fs::read(web.join("things.pack")).unwrap()[..])
+        .read_to_end(&mut plain)
+        .unwrap();
+    let parts = Arriving::default().more(&plain).unwrap();
+    let Part::Later(later) = &parts[1] else { panic!("the list should follow the contents") };
+    let file = web.join(format!("things.{:016x}.later", later.name));
+    assert_eq!(
+        fs::metadata(&file).unwrap().len(),
+        later.pieces.iter().map(|piece| piece.length as u64).sum::<u64>()
+    );
+    // It stays as it is, until the models change.
+    let age = |path: &std::path::Path| fs::metadata(path).unwrap().modified().unwrap();
+    let before = age(&file);
+    pieces(&words).unwrap();
+    assert_eq!((names(), age(&file)), (first.clone(), before));
+    make([20, 40, 230]);
+    pieces(&words).unwrap();
+    let second = names();
+    assert!(second.len() == 3 && second != first, "{first:?} and then {second:?}");
+    // And goes with them.
+    pieces(&words[..1]).unwrap();
+    assert!(names().is_empty(), "{:?}", names());
 }

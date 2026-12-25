@@ -3,7 +3,7 @@
 use flate2::{Compression, write::GzEncoder};
 use std::{
     collections::BTreeMap,
-    io::Write,
+    io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     time::UNIX_EPOCH,
@@ -24,6 +24,20 @@ pub struct Found {
     pub packed: bool,
 }
 
+/// Some of the bytes of a file.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Cut {
+    pub at: u64,
+    pub bytes: Vec<u8>,
+    /// How long the whole file is.
+    pub whole: u64,
+}
+
+/// The ending of files with the finer parts of models. Their name changes whenever what is in them does.
+const LATER: &str = ".later";
+/// At most so much at once, so that nobody fills our memory with one short question. A page asks for a megabyte or two.
+const MOST_AT_ONCE: u64 = 64 << 20;
+
 type Kept = (String, Arc<Vec<u8>>);
 
 pub struct Files {
@@ -43,14 +57,43 @@ impl Files {
         page.is_ok_and(|page| page.contains(&format!("content=\"{version}\"")))
     }
 
+    /// The name of a file in the folder, if a path may lead to one. Plain names only, so that none can climb out of it.
+    fn name(path: &str) -> Option<&str> {
+        let name = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
+        let plain = |c: char| c.is_ascii_alphanumeric() || "._-/".contains(c);
+        let hides = |part: &str| part.is_empty() || part.starts_with('.');
+        (name.chars().all(plain) && !name.split('/').any(hides)).then_some(name)
+    }
+
+    /// Whether a path is that of a file with the finer parts of models. A browser fetches [`cut`](Self::cut)s of it.
+    pub fn comes_in_cuts(path: &str) -> bool {
+        path.ends_with(LATER)
+    }
+
+    /// Some bytes of a file with the finer parts of models. `asked` is what the browser wants, such as `bytes=100-299`, where
+    /// both ends count. The error is how long the file is, if that lies outside of it.
+    pub fn cut(&self, path: &str, asked: &str) -> Option<Result<Cut, u64>> {
+        let name = Self::name(path).filter(|name| name.ends_with(LATER))?;
+        let mut file = std::fs::File::open(self.folder.join(name)).ok()?;
+        let about = file.metadata().ok().filter(std::fs::Metadata::is_file)?;
+        let whole = about.len();
+        let number = |text: &str| text.trim().parse::<u64>().ok();
+        let ends = asked.trim().strip_prefix("bytes=").and_then(|ends| ends.split_once('-'));
+        let ends = ends.and_then(|(from, to)| Some((number(from)?, number(to)?)));
+        let good = |(from, to): &(u64, u64)| from <= to && *from < whole && to - from < MOST_AT_ONCE;
+        #[cfg(fault = "a_cut_may_be_anything")]
+        let good = |_: &(u64, u64)| good(&(0, 0));
+        let Some((at, to)) = ends.filter(good) else { return Some(Err(whole)) };
+        let to = to.min(whole - 1);
+        let mut bytes = Vec::new();
+        file.seek(SeekFrom::Start(at)).ok()?;
+        file.take((to + 1).saturating_sub(at)).read_to_end(&mut bytes).ok()?;
+        Some(Ok(Cut { at, bytes, whole }))
+    }
+
     /// `known` is the tag of the file that the browser kept from its last visit. `unpacks` says that it knows gzip.
     pub fn find(&self, path: &str, known: Option<&str>, unpacks: bool) -> Option<Found> {
-        let name = if path == "/" { "index.html" } else { path.strip_prefix('/')? };
-        // Plain names only, so that no path can climb out of the folder.
-        let plain = |c: char| c.is_ascii_alphanumeric() || "._-/".contains(c);
-        if !name.chars().all(plain) || name.split('/').any(|part| part.is_empty() || part.starts_with('.')) {
-            return None;
-        }
+        let name = Self::name(path)?;
         // Models and programs shrink to a third or less. Pictures do not.
         let (kind, shrinks) = match name.rsplit('.').next()? {
             "html" => ("text/html; charset=utf-8", true),
@@ -99,7 +142,6 @@ impl Files {
 mod tests {
     use super::*;
     use flate2::read::GzDecoder;
-    use std::io::Read;
 
     fn folder(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("das-files-{name}-{}", std::process::id()));
@@ -129,6 +171,44 @@ mod tests {
         assert_ne!(new.tag, first.tag);
         let new = files.find("/client.wasm", Some(&first.tag), true).unwrap();
         assert!(new.packed && new.body.unwrap() != body, "the packed form is of the old file");
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn a_browser_gets_the_bytes_it_asks_for_and_no_others() {
+        let folder = folder("cuts");
+        let bytes: Vec<u8> = (0..1000_u32).map(|i| (i * 7 % 251) as u8).collect();
+        std::fs::write(folder.join("rocks.12.later"), &bytes).unwrap();
+        std::fs::write(folder.join("index.html"), &bytes).unwrap();
+        let files = Files::new(&folder);
+        let cut = |asked: &str| files.cut("/rocks.12.later", asked).unwrap();
+        for (from, to) in [(0, 0), (0, 999), (100, 299), (999, 999)] {
+            let found = cut(&format!("bytes={from}-{to}")).unwrap();
+            assert_eq!((found.at, found.whole), (from as u64, 1000));
+            assert!(found.bytes == bytes[from..=to], "{from} to {to}");
+        }
+        // It ends where the file does.
+        assert!(cut("bytes=900-5000").unwrap().bytes == bytes[900..]);
+        let most = u64::MAX;
+        for bad in [
+            "",
+            "bytes=",
+            "bytes=5",
+            "bytes=-5",
+            "bytes=9-3",
+            "bytes=1000-1001",
+            "bytes=0-1,4-5",
+            "lines=0-1",
+        ]
+        .map(str::to_owned)
+        .into_iter()
+        .chain([format!("bytes=0-{most}"), format!("bytes={most}-{most}")])
+        {
+            assert_eq!(cut(&bad), Err(1000), "\"{bad}\"");
+        }
+        assert_eq!(files.cut("/rocks.13.later", "bytes=0-1"), None, "that one is gone");
+        assert_eq!(files.cut("/index.html", "bytes=0-1"), None);
+        assert_eq!(files.cut("/../rocks.12.later", "bytes=0-1"), None);
         std::fs::remove_dir_all(folder).unwrap();
     }
 

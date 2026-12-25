@@ -1,9 +1,9 @@
 //! What games may rely on when they bring in models from other programs.
 
 use das_asset::{
-    Arriving, Bone, Contents, Corner, FIRST_SKIN, Outline, POINT_BYTES, Packed, Paint, Part, Picture,
-    Pictures, SIZES, Sealed, Simplifier, Size, Take, blocks, holes_and_glow, put_point, skin, small_turn,
-    tidy, write,
+    Arriving, Bone, Contents, Corner, FIRST_SKIN, Later, Of, Outline, POINT_BYTES, Packed, Paint, Part,
+    Picture, Pictures, Piece, SIZES, SKIN, Sealed, Simplifier, Size, Take, apart, blocks, holes_and_glow,
+    put_point, skin, small_turn, tidy, write,
 };
 use das_math::{Quat, Random, Vec3, cos, sin};
 use std::{collections::HashMap, f32::consts::TAU};
@@ -450,6 +450,84 @@ fn coarse_parts_can_be_used_before_the_rest_is_there() {
     let found = arriving.more(&file[..file.len() / 2]).unwrap();
     assert!(found.iter().any(|part| matches!(part, Part::Level { .. })), "the shape should be there already");
     assert!(!arriving.is_whole());
+}
+
+/// A file with two levels and skins up to 1024 points wide, as models really have.
+fn a_large_file() -> Vec<Part> {
+    let (mut parts, _) = a_file(&mut Random::new(5));
+    let Part::Contents(contents) = &mut parts[0] else { panic!("the contents come first") };
+    contents.shapes[0].errors = vec![0.0, 0.01];
+    let Part::Level { mesh, .. } = &mut parts[3] else { panic!("the shape should be here") };
+    let coarse = Packed { order: mesh.order[..30].to_vec(), ..mesh.clone() };
+    // Small parts are not worth a question of their own.
+    mesh.order = mesh.order.repeat(30);
+    parts.insert(3, Part::Level { shape: 0, level: 1, mesh: coarse });
+    for number in (0..3).rev() {
+        let bytes = (SKIN >> number).pow(2);
+        let size = Size { color: vec![number as u8; bytes], slope: vec![7; bytes] };
+        parts.push(Part::Skin { skin: 0, sizes: vec![(number, size)] });
+    }
+    parts
+}
+
+#[test]
+fn a_file_taken_apart_is_coarse_at_once_and_nothing_is_lost() {
+    let parts = a_large_file();
+    // Turned around in place of squeezed, so that a piece that was not opened again cannot be read.
+    let turned = |bytes: &[u8]| bytes.iter().rev().copied().collect::<Vec<u8>>();
+    let (first, second, sum) = apart(&write(&parts), turned).unwrap();
+    assert!(first.len() * 10 < second.len(), "{} bytes at once and {} later", first.len(), second.len());
+    let mut arriving = Arriving::default();
+    let mut found = arriving.more(&first).unwrap();
+    assert!(arriving.is_whole());
+    let Part::Later(later) = found.remove(1) else { panic!("the list should follow the contents") };
+    let has = |part: &Part| match part {
+        Part::Skin { sizes, .. } => sizes.iter().all(|(number, _)| *number >= 3),
+        Part::Level { level, .. } => *level == 1,
+        _ => true,
+    };
+    assert!(found.iter().all(has) && found.len() == parts.iter().filter(|part| has(part)).count());
+    // Each piece alone, and the last one first.
+    for piece in later.pieces.iter().rev() {
+        let sealed = arriving.piece(&turned(&second[piece.at..][..piece.length])).unwrap();
+        assert_eq!(sealed.of, piece.of);
+        let part = sealed.open().unwrap();
+        if let Part::Skin { sizes, .. } = &part {
+            assert_eq!(sizes[0].0, piece.finest);
+        }
+        found.push(part);
+    }
+    assert_eq!(found.len(), parts.len());
+    assert!(parts.iter().all(|part| found.iter().any(|found| same(found, part))));
+    // Its name says what is in it.
+    let mut other = parts.clone();
+    let Some(Part::Skin { sizes, .. }) = other.last_mut() else { panic!("the finest size comes last") };
+    sizes[0].1.color[5] ^= 1;
+    assert_eq!(sum, later.name);
+    assert_ne!(apart(&write(&other), turned).unwrap().2, sum);
+}
+
+#[test]
+fn a_piece_that_belongs_to_nothing_is_refused() {
+    let parts = a_large_file();
+    let (first, second, _) = apart(&write(&parts), <[u8]>::to_vec).unwrap();
+    let mut arriving = Arriving::default();
+    let Part::Later(later) = arriving.more(&first).unwrap().swap_remove(1) else { panic!("no list") };
+    let piece = later.pieces[0];
+    let bytes = &second[piece.at..][..piece.length];
+    assert!(arriving.piece(bytes).is_ok());
+    for bad in [&bytes[..bytes.len() - 1], &second[..piece.length + 1], &second[1..], &[]] {
+        let problem = arriving.piece(bad).unwrap_err();
+        assert!(problem.contains("Import it again"), "\"{problem}\" does not say what to do");
+    }
+    // A list of pieces for a skin and a level that the file does not have.
+    for of in [Of::Skin(9), Of::Level { shape: 0, level: 9 }, Of::Level { shape: 3, level: 0 }] {
+        let list = Part::Later(Later { name: 1, pieces: vec![Piece { of, ..piece }] });
+        let problem = Arriving::default().more(&write(&[parts[0].clone(), list])).unwrap_err();
+        assert!(problem.contains("Import it again"), "\"{problem}\" does not say what to do");
+    }
+    assert!(apart(&first, <[u8]>::to_vec).unwrap_err().contains("already"));
+    assert!(apart(&second, <[u8]>::to_vec).is_err());
 }
 
 #[test]

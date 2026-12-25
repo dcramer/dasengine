@@ -1,19 +1,28 @@
 //! Files of imported models, which arrive while the game is already running.
 
 use super::{Fallible, complain, failed, now, scope};
-use crate::allowance::Allowance;
-use das_render::{Pack, Renderer};
+use crate::{
+    allowance::Allowance,
+    batches::{Batch, Wish, batches},
+};
+use das_asset::Piece;
+use das_render::{Finer, Pack, Renderer};
 use das_sound::Clips;
-use js_sys::{Reflect, Uint8Array};
-use wasm_bindgen::{JsCast, JsValue};
+use js_sys::{Array, Function, Object, Reflect, Uint8Array};
+use std::{
+    cell::{Cell, RefCell},
+    collections::BTreeSet,
+    rc::Rc,
+};
+use wasm_bindgen::{JsCast, JsValue, prelude::wasm_bindgen};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{ReadableStreamDefaultReader, Response, console};
+use web_sys::{ReadableStreamDefaultReader, RequestInit, Response, console};
 
 /// How often a broken download starts again.
 const TRIES: u32 = 4;
 
 /// Starts to load a file from the server.
-pub fn fetch(name: String, pack: Pack) -> Pack {
+fn fetch(name: String, pack: Pack) -> Pack {
     let to = pack.clone();
     spawn_local(async move {
         let mut done = 0;
@@ -94,42 +103,184 @@ async fn load_clips(name: &str) -> Result<Clips, JsValue> {
 
 /// About as much as one part of a file has.
 const PART: usize = 1 << 20;
+/// So many questions for finer parts are on their way at the same time. More would hold up what the game itself sends.
+const AT_ONCE: usize = 4;
+/// The seconds before a question is asked again, which double with each failure up to the second.
+const RESTS: (i32, i32) = (1, 16);
 
-/// Hands parts to the graphics card after a picture, as many as are allowed, so that a large file never holds one up.
-/// Returns whether skins of what is near got sharper, so that more of that may follow.
-pub fn take_some(packs: &[Pack], renderer: &mut Renderer, allowance: &mut Allowance) -> bool {
-    allowance.next_kind();
-    for pack in packs.iter().filter(|pack| pack.has_waiting()) {
-        while allowance.allows(now() * 1000.0, PART) {
-            match pack.take_one(renderer) {
-                Ok(false) => break,
-                Ok(true) => {}
-                Err(problem) => {
-                    complain(&problem);
-                    return false;
-                }
+/// All files of imported models of a game.
+#[derive(Default)]
+pub struct Packs {
+    all: Vec<(String, Pack)>,
+    /// Files whose finer parts are gone from the server.
+    gone: Rc<RefCell<BTreeSet<usize>>>,
+    /// How many questions for finer parts are on their way.
+    asking: Rc<Cell<usize>>,
+    /// The bytes of finer parts that were asked for so far, squeezed.
+    asked: Cell<usize>,
+}
+
+impl Packs {
+    /// Starts to load them from the server.
+    pub fn fetch(wanted: Vec<(String, Pack)>) -> Self {
+        let all = wanted.into_iter().map(|(name, pack)| (name.clone(), fetch(name, pack))).collect();
+        Self { all, ..Self::default() }
+    }
+
+    /// The megabytes of finer parts that were asked for so far, and how many there are, squeezed.
+    pub fn finer_parts(&self) -> [f64; 2] {
+        let all = self.all.iter().map(|(_, pack)| pack.lies_later()).sum::<usize>();
+        [self.asked.get(), all].map(|bytes| bytes as f64 / 1e6)
+    }
+
+    /// Whether all that is needed now has arrived and is on the graphics card.
+    pub fn are_there(&self) -> bool {
+        self.asking.get() == 0 && self.all.iter().all(|(_, pack)| pack.is_whole() && !pack.has_waiting())
+    }
+
+    /// Hands parts to the graphics card after a picture, as many as are allowed, so that a large file never holds one up.
+    /// Fetches what is missing for the next ones. Returns whether skins of what is near got sharper, so that more of that
+    /// may follow.
+    pub fn take_some(&self, renderer: &mut Renderer, allowance: &mut Allowance) -> bool {
+        match self.try_take_some(renderer, allowance) {
+            Ok(sharper) => sharper,
+            Err(problem) => {
+                complain(&problem);
+                false
             }
         }
     }
-    // Then the finest sizes of what is near, and most of all of what looks worst.
-    let mut sharper = false;
-    for (material, there) in renderer.wanted_skins() {
-        for pack in packs {
-            if !allowance.allows(now() * 1000.0, PART) {
-                return true;
-            }
-            match pack.sharpen(renderer, material, there) {
-                Ok(false) => {}
-                Ok(true) => {
-                    sharper = true;
-                    break;
+
+    fn try_take_some(&self, renderer: &mut Renderer, allowance: &mut Allowance) -> Result<bool, String> {
+        allowance.next_kind();
+        for (_, pack) in self.all.iter().filter(|(_, pack)| pack.has_waiting()) {
+            while allowance.allows(now() * 1000.0, PART) && pack.take_one(renderer)? {}
+        }
+        // Then the finest sizes of what is near, and most of all of what looks worst. Shapes come before them.
+        let shapes = self.all.iter().enumerate();
+        let shapes =
+            shapes.flat_map(|(file, (_, pack))| pack.wished().into_iter().map(move |one| (file, one)));
+        let mut wishes: Vec<(usize, usize)> = shapes.collect();
+        let (mut sharper, mut may) = (false, true);
+        for (material, there) in renderer.wanted_skins() {
+            for (file, (_, pack)) in self.all.iter().enumerate() {
+                match pack.finer(renderer, material, there) {
+                    Finer::No => continue,
+                    Finer::Comes => {}
+                    Finer::Lies(piece) => wishes.push((file, piece)),
+                    Finer::Here => {
+                        may = may && allowance.allows(now() * 1000.0, PART);
+                        sharper = true;
+                        if may {
+                            pack.sharpen(renderer, material, there)?;
+                        }
+                    }
                 }
-                Err(problem) => {
-                    complain(&problem);
+                break;
+            }
+        }
+        self.ask_for(wishes);
+        Ok(sharper)
+    }
+
+    /// Fetches some of these pieces, each with the number of its file. The first are the most urgent.
+    fn ask_for(&self, wishes: Vec<(usize, usize)>) {
+        let free = AT_ONCE.saturating_sub(self.asking.get());
+        if free == 0 || wishes.is_empty() {
+            return;
+        }
+        let wishes = wishes.into_iter().filter(|(file, _)| !self.gone.borrow().contains(file));
+        let wishes = wishes.filter_map(|(file, piece)| {
+            let (_, Piece { at, length, .. }) = self.all[file].1.piece(piece)?;
+            Some(Wish { file, piece, at, length })
+        });
+        for batch in batches(wishes.collect(), free) {
+            let file = batch.0[0].file;
+            let (name, pack) = self.all[file].clone();
+            batch.0.iter().for_each(|wish| pack.fetches(wish.piece));
+            self.asking.set(self.asking.get() + 1);
+            let (from, to) = batch.ends();
+            self.asked.set(self.asked.get() + to - from);
+            let (asking, gone) = (self.asking.clone(), self.gone.clone());
+            spawn_local(async move {
+                if !bring(&name, &pack, &batch).await {
+                    gone.borrow_mut().insert(file);
+                }
+                asking.set(asking.get() - 1);
+            });
+        }
+    }
+}
+
+/// Fetches pieces that lie side by side, and tries again until they are here. Returns false if they are gone for good.
+async fn bring(name: &str, pack: &Pack, batch: &Batch) -> bool {
+    let mut rest = RESTS.0;
+    let mut left = &batch.0[..];
+    loop {
+        match cut(name, pack, &mut left).await {
+            Ok(true) => return true,
+            Ok(false) => {
+                complain(&format!(
+                    "The finer models in {name} are gone from the server, because the game was built again. Load the page again to see them."
+                ));
+                return false;
+            }
+            Err(problem) => {
+                console::warn_2(&failed(format!("asking again in {rest} s")), &problem);
+                if super::pause(rest * 1000).await.is_err() {
                     return false;
                 }
+                rest = (rest * 2).min(RESTS.1);
             }
         }
     }
-    sharper
+}
+
+/// `left` are the pieces that have not arrived. False means that the server no longer has the file.
+async fn cut(name: &str, pack: &Pack, left: &mut &[Wish]) -> Result<bool, JsValue> {
+    let (from, to) = Batch(left.to_vec()).ends();
+    let Some((sum, _)) = left.first().and_then(|wish| pack.piece(wish.piece)) else { return Ok(true) };
+    let path = format!("/{name}.{sum:016x}.later");
+    let (options, heads) = (RequestInit::new(), Object::new());
+    Reflect::set(&heads, &"Range".into(), &format!("bytes={from}-{}", to - 1).into())?;
+    options.set_headers(&heads);
+    let answer: Response =
+        JsFuture::from(scope().fetch_with_str_and_init(&path, &options)).await?.dyn_into()?;
+    if answer.status() == 404 {
+        return Ok(false);
+    }
+    if answer.status() != 206 {
+        return Err(failed(format!(
+            "{path}: the server answered {} and not 206. Whatever stands before it has to let the Range header through",
+            answer.status()
+        )));
+    }
+    let bytes = Uint8Array::new(&JsFuture::from(answer.array_buffer()?).await?);
+    if bytes.length() as usize != to - from {
+        return Err(failed(format!("{path}: {} bytes came and not {}", bytes.length(), to - from)));
+    }
+    while let [first, rest @ ..] = *left {
+        let start = first.at - from;
+        let plain = unpacked(&bytes.subarray(start as u32, (start + first.length) as u32)).await?;
+        pack.brought(first.piece, &plain).map_err(|problem| failed(format!("{path}: {problem}")))?;
+        *left = rest;
+    }
+    Ok(true)
+}
+
+/// The browser does this on another thread, so that no picture waits for it.
+async fn unpacked(bytes: &Uint8Array) -> Result<Vec<u8>, JsValue> {
+    let packed = web_sys::Blob::new_with_u8_array_sequence(&Array::of1(bytes))?.stream();
+    let through: Function = Reflect::get(&packed, &"pipeThrough".into())?.dyn_into()?;
+    let plain = through.call1(&packed, &DecompressionStream::new("gzip")?.into())?;
+    let answer = Response::new_with_opt_readable_stream(Some(&plain.dyn_into()?))?;
+    Ok(Uint8Array::new(&JsFuture::from(answer.array_buffer()?).await?).to_vec())
+}
+
+#[wasm_bindgen]
+extern "C" {
+    /// The one in `web_sys` is only there with a flag for the compiler, although Chrome has it since 2020.
+    type DecompressionStream;
+    #[wasm_bindgen(constructor, catch)]
+    fn new(format: &str) -> Result<DecompressionStream, JsValue>;
 }

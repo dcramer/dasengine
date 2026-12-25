@@ -34,7 +34,7 @@ pub use gpu::Gpu;
 pub use keep_up::KeepUp;
 pub use look::{Look, Shows, standard as standard_looks};
 pub use mesh::{GROUND, GROUND_REPEATS, MeshId};
-pub use pack::{Card, Moving, NoCard, Pack};
+pub use pack::{Card, Finer, Moving, NoCard, Pack};
 pub use picture::{Picture, wait};
 pub use rays::Shape as RayShape;
 pub use renderer::{Detail, Renderer, Unshaped};

@@ -11,6 +11,7 @@ mod play;
 mod quotes;
 mod review;
 mod shaders;
+mod slow;
 mod start;
 mod tasks;
 mod trust;

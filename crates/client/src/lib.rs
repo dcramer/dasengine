@@ -9,6 +9,8 @@
 mod age;
 #[cfg(any(target_arch = "wasm32", test))]
 mod allowance;
+#[cfg(any(target_arch = "wasm32", test))]
+mod batches;
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
 mod bursts;

@@ -1,5 +1,6 @@
 //! Builds a game for the browser, runs its server, and tests it in a real browser without a window.
 
+use crate::slow::Slow;
 use std::{
     collections::{BTreeMap, BTreeSet},
     ffi::{OsStr, OsString},
@@ -93,9 +94,12 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
         .args(["--target", "web", "--no-typescript", "--out-name", "client", "--out-dir"])
         .arg(&web)
         .arg(code))?;
+    let packs = bring_assets(root, game, &web)?;
     let mut version = DefaultHasher::new();
-    for file in ["client_bg.wasm", "client.js"] {
-        fs::read(web.join(file)).map_err(|error| format!("{file}: {error}"))?.hash(&mut version);
+    // An open page with older models would ask for pieces that are gone.
+    let made = ["client_bg.wasm", "client.js"].map(str::to_owned).into_iter().chain(packs);
+    for file in made {
+        fs::read(web.join(&file)).map_err(|error| format!("{file}: {error}"))?.hash(&mut version);
     }
     let own = fs::read_to_string(root.join("games").join(game).join("client/page/page.html"));
     let own = own.unwrap_or_default();
@@ -108,20 +112,36 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
         let text = text.replace("GAME", game).replace("BUILD", &version).replace("<!--PAGE-->", &own);
         fs::write(web.join(name), text).map_err(|error| error.to_string())?;
     }
-    // Imported models and recordings. Old ones go, so that a file that was renamed is missed at once.
-    let packs = |folder: PathBuf| {
+    Ok((root.join(format!("target/release/{game}_server")), web))
+}
+
+/// Imported models and recordings. Old ones go, so that a file that was renamed is missed at once. Models are taken apart,
+/// so that a browser can fetch the fine parts alone. Returns the names of the files that every page loads whole.
+fn bring_assets(root: &Path, game: &str, web: &Path) -> Result<Vec<String>, String> {
+    let all = |folder: &Path, end: &str| {
         let all = fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path());
-        all.filter(|path| path.extension().is_some_and(|end| end == "pack" || end == "clips"))
-            .collect::<Vec<_>>()
+        let mut all: Vec<_> = all.filter(|path| path.extension().is_some_and(|is| is == end)).collect();
+        all.sort();
+        all
     };
-    for old in packs(web.clone()) {
+    let from = root.join("games").join(game).join("client/assets");
+    for old in all(web, "clips") {
         fs::remove_file(old).map_err(|error| error.to_string())?;
     }
-    for pack in packs(root.join("games").join(game).join("client/assets")) {
-        let to = web.join(pack.file_name().unwrap_or_default());
-        fs::copy(&pack, to).map_err(|error| format!("{}: {error}", pack.display()))?;
+    for clips in all(&from, "clips") {
+        let to = web.join(clips.file_name().unwrap_or_default());
+        fs::copy(&clips, to).map_err(|error| format!("{}: {error}", clips.display()))?;
     }
-    Ok((root.join(format!("target/release/{game}_server")), web))
+    let packs = all(&from, "pack");
+    if !packs.is_empty() || !all(web, "pack").is_empty() {
+        run(crate::builder()
+            .args(["run", "-q", "--release", "-p", "das_import", "--", "pieces"])
+            .arg(web)
+            .args(&packs)
+            .current_dir(root))?;
+    }
+    let name = |path: &PathBuf| path.file_name().map(|name| name.to_string_lossy().into_owned());
+    Ok(packs.iter().filter_map(name).collect())
 }
 
 /// Where a browser on this computer reaches us by UDP. Windows passes `localhost` on to Linux for TCP only, but it can reach
@@ -361,7 +381,8 @@ pub fn release(root: &Path, game: &str) -> Result<(), String> {
     let mut bytes = 0;
     for entry in fs::read_dir(&web).map_err(|error| explain(&web, error))?.flatten() {
         let from = entry.path();
-        if from.is_file() {
+        // Those with a dot in front are only notes for the next build.
+        if from.is_file() && !entry.file_name().to_string_lossy().starts_with('.') {
             bytes += fs::copy(&from, pages.join(entry.file_name())).map_err(|error| explain(&from, error))?;
         }
     }
@@ -841,7 +862,11 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     // Not Edge: it signs in to the Windows user's account by itself, also in an empty profile.
     let program = std::env::var("DAS_BROWSER").unwrap_or(program);
     let flags = std::env::var("DAS_BROWSER_FLAGS").unwrap_or_default();
-    let at = format!("http://localhost:{port}");
+    let to = match Slow::from_query(query)? {
+        Some(slow) => slow.stand_before(port)?,
+        None => port,
+    };
+    let at = format!("http://localhost:{to}");
     let browser = Command::new(&program)
         .args([
             "--headless=new",
@@ -874,7 +899,7 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     }
     let start = Instant::now();
     while !(text.exists() && picture.exists()) {
-        if start.elapsed() > Duration::from_secs(40) {
+        if start.elapsed() > Duration::from_secs(60) {
             return Err(format!("the page sent no report. Its console says:\n{}", console(&log)));
         }
         thread::sleep(Duration::from_millis(200));

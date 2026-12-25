@@ -13,7 +13,9 @@ mod skin;
 mod take;
 
 pub use clump::{Clumped, clump, clump_to};
-pub use file::{Arriving, Contents, FIRST_SKIN, MOST_BONES, Of, Outline, Part, Sealed, write};
+pub use file::{
+    Arriving, Contents, FIRST_SKIN, Later, MOST_BONES, Of, Outline, Part, Piece, Sealed, apart, write,
+};
 pub use levels::Level;
 pub use mesh::{Corner, POINT_BYTES, Packed, Paint, UV_REACH, extra, put_point};
 pub use simplify::{Simplifier, tidy};
