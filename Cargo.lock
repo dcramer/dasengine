@@ -3197,6 +3197,7 @@ dependencies = [
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "base64",
  "das_math",
  "serde",
  "serde_json",

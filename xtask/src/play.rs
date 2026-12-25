@@ -25,8 +25,23 @@ fn first_picture(told: &str) -> Option<f64> {
 }
 
 const PAGE: [&str; 3] = ["index.html", "worker.js", "helper.js"];
-const CHROME: &str = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
+/// Chrome of the Windows around us, which has the graphics card there.
+const WINDOWS_CHROME: &str = "/mnt/c/Program Files/Google/Chrome/Application/chrome.exe";
+/// Where Chrome is on a Linux of its own.
+const LINUX_CHROME: [&str; 2] = ["/opt/google/chrome/chrome", "/usr/bin/google-chrome"];
+/// What lets Chrome on Linux draw with the graphics card, also without a window. WebGPU is still behind a flag there.
+const LINUX_FLAGS: [&str; 4] = [
+    "--enable-unsafe-webgpu",
+    "--enable-features=Vulkan,WebGPU",
+    "--use-angle=vulkan",
+    "--ignore-gpu-blocklist",
+];
 const POWERSHELL: &str = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe";
+
+/// Whether this Linux runs inside of Windows.
+fn in_windows() -> bool {
+    fs::read_to_string("/proc/version").is_ok_and(|text| text.contains("microsoft"))
+}
 
 fn run(command: &mut Command) -> Result<(), String> {
     let status =
@@ -113,14 +128,13 @@ fn build(root: &Path, game: &str) -> Result<(PathBuf, PathBuf), String> {
 /// the address that Linux has inside of this computer.
 fn quick_at() -> IpAddr {
     let home = IpAddr::from(Ipv4Addr::LOCALHOST);
-    let windows = fs::read_to_string("/proc/version").is_ok_and(|text| text.contains("microsoft"));
     // This sends nothing. It only asks which of our addresses would be used to go out.
     let ours = || {
         let socket = UdpSocket::bind("0.0.0.0:0").ok()?;
         socket.connect("192.0.2.1:9").ok()?;
         Some(socket.local_addr().ok()?.ip())
     };
-    if windows { ours().unwrap_or(home) } else { home }
+    if in_windows() { ours().unwrap_or(home) } else { home }
 }
 
 fn serve(server: &Path, web: &Path, port: u16, reports: &Path, more: &[&OsStr]) -> Result<Child, String> {
@@ -171,35 +185,51 @@ pub fn art(root: &Path, words: &[String]) -> Result<(), String> {
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
-/// Sends a command to the running game and prints the answer.
-pub fn command(port: u16, words: &str) -> Result<(), String> {
+/// Asks a server on this computer, and returns what it says.
+fn talk(port: u16, head: &str, words: &str) -> std::io::Result<String> {
     use std::io::{Read, Write};
-    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).map_err(|_| {
-        format!("no game is running on port {port}. Start one with: cargo das play rooms {port}")
-    })?;
-    let head = format!(
-        "POST /command HTTP/1.1\r\nHost: localhost\r\nX-Das-Tool: 1\r\nContent-Length: {}\r\n\r\n",
-        words.len()
-    );
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port))?;
+    let long = words.len();
+    let head = format!("{head}\r\nHost: localhost\r\nContent-Length: {long}\r\n\r\n");
+    stream.write_all(head.as_bytes())?;
+    stream.write_all(words.as_bytes())?;
     let mut answer = Vec::new();
     let mut byte = [0];
-    let mut talk = || -> std::io::Result<Vec<u8>> {
-        stream.write_all(head.as_bytes())?;
-        stream.write_all(words.as_bytes())?;
-        while !answer.ends_with(b"\r\n\r\n") {
-            stream.read_exact(&mut byte)?;
-            answer.push(byte[0]);
+    while !answer.ends_with(b"\r\n\r\n") {
+        stream.read_exact(&mut byte)?;
+        answer.push(byte[0]);
+    }
+    let head = String::from_utf8_lossy(&answer).into_owned();
+    let length = head.lines().find_map(|line| {
+        let (name, long) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("content-length").then(|| long.trim().parse().ok())?
+    });
+    let mut body = vec![0; length.unwrap_or(0)];
+    stream.read_exact(&mut body)?;
+    Ok(String::from_utf8_lossy(&body).into_owned())
+}
+
+/// What a program on this computer answers under a path.
+pub fn get(port: u16, path: &str) -> Result<String, String> {
+    talk(port, &format!("GET {path} HTTP/1.1"), "").map_err(|error| format!("port {port}{path}: {error}"))
+}
+
+/// Sends a command to the running game, and returns the answer.
+pub fn ask(port: u16, words: &str) -> Result<String, String> {
+    talk(port, "POST /command HTTP/1.1\r\nX-Das-Tool: 1", words).map_err(|error| {
+        if error.kind() == std::io::ErrorKind::ConnectionRefused {
+            format!("no game is running on port {port}. Start one with: cargo das play rooms {port}")
+        } else {
+            format!("the game did not answer: {error}")
         }
-        let head = String::from_utf8_lossy(&answer).into_owned();
-        let length = head.lines().find_map(|line| line.strip_prefix("Content-Length: ")?.trim().parse().ok());
-        let mut body = vec![0; length.unwrap_or(0)];
-        stream.read_exact(&mut body)?;
-        Ok(body)
-    };
-    let body = talk().map_err(|error| format!("the game did not answer: {error}"))?;
-    let text = String::from_utf8_lossy(&body).into_owned();
+    })
+}
+
+/// Sends a command to the running game and prints the answer.
+pub fn command(port: u16, words: &str) -> Result<(), String> {
+    let text = ask(port, words)?;
     // The reader may have seen enough, as `head` does. That is no reason to stop with an error.
-    let _ = writeln!(std::io::stdout(), "{text}");
+    let _ = std::io::Write::write_fmt(&mut std::io::stdout(), format_args!("{text}\n"));
     if text.starts_with("FAILED") { Err("see above".to_owned()) } else { Ok(()) }
 }
 
@@ -420,6 +450,9 @@ struct Running {
 
 /// Stops a hidden browser. No other has a profile of this name, so that of the person at this computer is safe.
 fn stop_browser(profile: &str) {
+    if !in_windows() {
+        return stop_linux_browser(&std::env::temp_dir().join(profile));
+    }
     let script = format!(
         "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -ne 'powershell.exe' -and $_.CommandLine -like '*{profile}*' }} | \
          ForEach-Object {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }}; Start-Sleep 1; \
@@ -431,6 +464,38 @@ fn stop_browser(profile: &str) {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
+}
+
+/// Whether what a process was started with is a browser with this profile.
+fn browses(words: &[u8], profile: &Path) -> bool {
+    let own = format!("--user-data-dir={}", profile.display());
+    words.split(|byte| *byte == 0).any(|word| word == own.as_bytes())
+}
+
+fn stop_linux_browser(profile: &Path) {
+    let ours = || {
+        let all = fs::read_dir("/proc").into_iter().flatten().flatten();
+        all.filter(|process| browses(&fs::read(process.path().join("cmdline")).unwrap_or_default(), profile))
+            .map(|process| process.file_name())
+            .collect::<Vec<_>>()
+    };
+    // First kindly, so that it takes its other processes along.
+    for how in ["-TERM", "-KILL"] {
+        let start = Instant::now();
+        let left = ours();
+        if !left.is_empty() {
+            let _ = Command::new("kill").arg(how).args(left).stderr(Stdio::null()).status();
+        }
+        while !ours().is_empty() && start.elapsed() < Duration::from_secs(3) {
+            thread::sleep(Duration::from_millis(50));
+        }
+    }
+    // Its last helpers may still write there while they end.
+    let start = Instant::now();
+    while profile.exists() && start.elapsed() < Duration::from_secs(3) {
+        let _ = fs::remove_dir_all(profile);
+        thread::sleep(Duration::from_millis(100));
+    }
 }
 
 /// Whether what a process was started with is a server of `port` on this computer, from the folder `built`.
@@ -464,6 +529,10 @@ pub fn watch(root: &Path, [tool, profile, port]: [&str; 3]) -> Result<(), String
 
 /// Says so when another program keeps the graphics card busy, because then no time that it takes means anything.
 fn tell_if_busy() {
+    // Cards of AMD on Linux say so in a file.
+    let amd = fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().find_map(|card| {
+        fs::read_to_string(card.path().join("device/gpu_busy_percent")).ok()?.trim().parse::<u32>().ok()
+    });
     let tool = ["nvidia-smi", "/usr/lib/wsl/lib/nvidia-smi"].into_iter().find_map(|tool| {
         Command::new(tool)
             .args(["--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"])
@@ -473,7 +542,8 @@ fn tell_if_busy() {
             .filter(|told| told.status.success())
     });
     let busy = tool
-        .and_then(|told| String::from_utf8_lossy(&told.stdout).lines().next()?.trim().parse::<u32>().ok());
+        .and_then(|told| String::from_utf8_lossy(&told.stdout).lines().next()?.trim().parse::<u32>().ok())
+        .or(amd);
     if let Some(busy) = busy.filter(|busy| *busy > 15) {
         println!(
             "BUSY CARD: other programs use {busy}% of the graphics card already, so do not trust how long pictures take. \
@@ -498,28 +568,29 @@ impl Drop for Running {
 }
 
 /// Plays with keys and the mouse, and brings back pictures of the whole page.
-fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), String> {
-    let here = Command::new("wslpath").args(["-u", folder]).output().map_err(|error| error.to_string())?;
-    let here = PathBuf::from(String::from_utf8_lossy(&here.stdout).trim());
+fn drive(folder: &str, at: &str, reports: &Path, name: &str, steps: &str) -> Result<(), String> {
+    let here = if in_windows() {
+        let here =
+            Command::new("wslpath").args(["-u", folder]).output().map_err(|error| error.to_string())?;
+        PathBuf::from(String::from_utf8_lossy(&here.stdout).trim())
+    } else {
+        PathBuf::from(folder)
+    };
     let start = Instant::now();
     // The browser makes this folder when it starts.
     while !here.exists() && start.elapsed() < Duration::from_secs(20) {
         thread::sleep(Duration::from_millis(100));
     }
-    fs::write(here.join("drive.ps1"), include_str!("drive.ps1")).map_err(|error| error.to_string())?;
     let steps = if steps.is_empty() { "shot page" } else { steps };
     for script in steps.split(';').filter_map(|step| step.trim().strip_prefix("script ")).map(str::trim) {
         let name = Path::new(script).file_name().ok_or("script needs the path of a file")?;
         fs::copy(script, here.join(name)).map_err(|error| format!("script {script}: {error}"))?;
     }
-    let output = Command::new(POWERSHELL)
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
-        .arg(format!("{folder}\\drive.ps1"))
-        .args([folder, steps])
-        .current_dir("/mnt/c")
-        .output()
-        .map_err(|error| format!("cannot run PowerShell, which plays: {error}"))?;
-    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let (said, played) = if in_windows() {
+        drive_windows(folder, &here, steps)?
+    } else {
+        crate::drive::play(&here, at, steps)
+    };
     said.lines().filter_map(|line| line.strip_prefix("told ")).for_each(|told| println!("{told}"));
     for file in said.lines().filter_map(|line| line.strip_prefix("busy ")) {
         let text = fs::read_to_string(here.join(file.trim())).map_err(|error| error.to_string())?;
@@ -573,10 +644,59 @@ fn drive(folder: &str, reports: &Path, name: &str, steps: &str) -> Result<(), St
     if !heard.is_empty() {
         hear(root, &heard)?;
     }
-    if output.status.success() {
+    played.map_err(|problem| format!("the player got stuck: {problem}"))
+}
+
+/// Only a program of Windows reaches the browser there. Returns what it did, and why it stopped if it got stuck.
+fn drive_windows(folder: &str, here: &Path, steps: &str) -> Result<(String, Result<(), String>), String> {
+    fs::write(here.join("drive.ps1"), crate::drive::for_windows()).map_err(|error| error.to_string())?;
+    let output = Command::new(POWERSHELL)
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(format!("{folder}\\drive.ps1"))
+        .args([folder, steps])
+        .current_dir("/mnt/c")
+        .output()
+        .map_err(|error| format!("cannot run PowerShell, which plays: {error}"))?;
+    let said = String::from_utf8_lossy(&output.stdout).into_owned();
+    let problem = String::from_utf8_lossy(&output.stderr).trim().to_owned();
+    Ok((said, if output.status.success() { Ok(()) } else { Err(problem) }))
+}
+
+/// Without this right Chrome draws on the processor, and a game takes seconds for each picture.
+fn may_draw() -> Result<(), String> {
+    let cards = fs::read_dir("/dev/dri").into_iter().flatten().flatten().map(|card| card.path());
+    let cards: Vec<PathBuf> = cards.filter(|card| card.to_string_lossy().contains("/renderD")).collect();
+    if cards.is_empty() {
+        println!(
+            "NO CARD: this computer has no graphics card that Linux knows, so pictures will take very long"
+        );
         return Ok(());
     }
-    Err(format!("the player got stuck: {}", String::from_utf8_lossy(&output.stderr).trim()))
+    if cards.iter().any(|card| fs::File::options().read(true).write(true).open(card).is_ok()) {
+        return Ok(());
+    }
+    Err("this user may not use the graphics card. Run: sudo usermod -aG render $USER, and log in again. Until then \
+         this works in a shell from: sg render"
+        .to_owned())
+}
+
+/// The browser to play in, a folder for its profile, and what it has to be told on this system.
+fn chrome(profile: &str) -> Result<(String, String, &'static [&'static str]), String> {
+    if in_windows() {
+        let temp = Command::new(POWERSHELL)
+            .args(["-NoProfile", "-Command", "[IO.Path]::GetTempPath()"])
+            .current_dir("/mnt/c")
+            .output()
+            .map_err(|error| {
+                format!("cannot run PowerShell, which finds a folder for the browser: {error}")
+            })?;
+        let folder = format!("{}{profile}", String::from_utf8_lossy(&temp.stdout).trim());
+        return Ok((WINDOWS_CHROME.to_owned(), folder, &[]));
+    }
+    may_draw()?;
+    let program = LINUX_CHROME.into_iter().find(|path| Path::new(path).exists()).unwrap_or(LINUX_CHROME[0]);
+    let folder = std::env::temp_dir().join(profile);
+    Ok((program.to_owned(), folder.display().to_string(), &LINUX_FLAGS))
 }
 
 /// What a browser's profile says that a thread of the page was busy with, the most first. `None` if it only waited.
@@ -676,11 +796,12 @@ pub fn film(root: &Path, file: &str) -> Result<(), String> {
     browser(root, game, name, ["", "", &steps])
 }
 
-/// Plays a game for a few seconds in Windows Chrome with no window. Leaves a picture and the numbers.
+/// Plays a game for a few seconds in Chrome with no window, that of Windows if this Linux runs inside of it. Leaves a
+/// picture and the numbers.
 /// With `DAS_PORT` it visits a running game instead of starting one, so that two players can meet.
 /// `query` goes after the address, such as `hold=KeyW`.
 /// `first` is a command for the running game, such as one that makes a crowd.
-/// `steps` are what a player does then, such as `click; down KeyW; wait 2; look 300 0; shot hall`. See drive.ps1.
+/// `steps` are what a player does then, such as `click; down KeyW; wait 2; look 300 0; shot hall`. See drive.rs.
 pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str; 3]) -> Result<(), String> {
     let (server, web) = build(root, game)?;
     let reports = root.join("target/reports");
@@ -715,16 +836,12 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
         }
         command(port, first)?;
     }
-    let temp = Command::new(POWERSHELL)
-        .args(["-NoProfile", "-Command", "[IO.Path]::GetTempPath()"])
-        .current_dir("/mnt/c")
-        .output()
-        .map_err(|error| format!("cannot run PowerShell, which finds a folder for the browser: {error}"))?;
-    let folder = format!("{}{profile}", String::from_utf8_lossy(&temp.stdout).trim());
+    let (program, folder, needs) = chrome(&profile)?;
     // Another browser that is built like Chrome, and what else to tell it: to see how a game does on a poor card.
     // Not Edge: it signs in to the Windows user's account by itself, also in an empty profile.
-    let program = std::env::var("DAS_BROWSER").unwrap_or_else(|_| CHROME.to_owned());
+    let program = std::env::var("DAS_BROWSER").unwrap_or(program);
     let flags = std::env::var("DAS_BROWSER_FLAGS").unwrap_or_default();
+    let at = format!("http://localhost:{port}");
     let browser = Command::new(&program)
         .args([
             "--headless=new",
@@ -735,16 +852,17 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
             "--window-size=1600,900",
             // Someone may be sitting at this computer.
             "--mute-audio",
-            // For drive.ps1. It may record this page without anybody there to allow it.
+            // For the steps. It may record this page without anybody there to allow it.
             "--remote-debugging-port=0",
             "--auto-accept-this-tab-capture",
             // Otherwise the card's times are rounded to a tenth of a millisecond.
             "--disable-dawn-features=timestamp_quantization",
             &format!("--user-data-dir={folder}"),
         ])
+        .args(needs)
         .args(flags.split_whitespace())
-        .arg(format!("http://localhost:{port}/?report={name}&{query}"))
-        .current_dir("/mnt/c")
+        .arg(format!("{at}/?report={name}&{query}"))
+        .current_dir(if in_windows() { "/mnt/c" } else { "/" })
         .stdout(Stdio::null())
         .stderr(fs::File::create(&log).map_err(|error| error.to_string())?)
         .spawn()
@@ -752,7 +870,7 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
     running.browser = Some((browser, profile));
     let early = steps.trim_start().starts_with("early");
     if early {
-        drive(&folder, &reports, name, steps)?;
+        drive(&folder, &at, &reports, name, steps)?;
     }
     let start = Instant::now();
     while !(text.exists() && picture.exists()) {
@@ -770,7 +888,7 @@ pub fn browser(root: &Path, game: &str, name: &str, [query, first, steps]: [&str
              {SLOW_START} s at most. If the computer was not busy, look at what the quick shaders do: Detail in das_render"
         );
     }
-    let driven = if early { Ok(()) } else { drive(&folder, &reports, name, steps) };
+    let driven = if early { Ok(()) } else { drive(&folder, &at, &reports, name, steps) };
     let console = console(&log);
     if let Some(at) = console.find("gave up traced light") {
         let line: String = console[at..].chars().take_while(|c| !"\"\n".contains(*c)).collect();
@@ -804,6 +922,15 @@ mod tests {
         assert!(!serves(&words("/a/target/release/x_server", "127.0.0.1:7000"), own, "23000"));
         assert!(!serves(&words("/b/target/release/x_server", "127.0.0.1:23000"), own, "23000"));
         assert!(!serves(b"", own, "23000"));
+    }
+
+    #[test]
+    fn only_its_own_browser_is_stopped() {
+        let words = b"/opt/google/chrome/chrome\0--headless=new\0--user-data-dir=/tmp/das-look-12\0http://localhost:1/";
+        assert!(browses(words, Path::new("/tmp/das-look-12")));
+        assert!(!browses(words, Path::new("/tmp/das-look-1")));
+        assert!(!browses(b"xtask\0watch-browser\x0012\0das-look-12\0", Path::new("/tmp/das-look-12")));
+        assert!(!browses(b"", Path::new("/tmp/das-look-12")));
     }
 
     #[test]

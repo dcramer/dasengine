@@ -62,6 +62,8 @@ das_try = { path = "crates/try" }
 libm = "0.2.16"
 # Public domain. A world on disk is no place for our own first try.
 rusqlite = { version = "0.44.0", default-features = false, features = ["bundled"] }
+# Pictures from Chrome come in it. Our tree has it anyway. MIT or Apache.
+base64 = "0.23.1"
 flate2 = "1.1.11"
 quinn = { version = "0.11.12", default-features = false, features = ["runtime-tokio", "rustls-ring"] }
 rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }

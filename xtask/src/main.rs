@@ -1,6 +1,7 @@
 //! The engine's one command-line program. Run `cargo das` for the list.
 
 mod disk;
+mod drive;
 mod faults;
 mod feel;
 mod interface;
