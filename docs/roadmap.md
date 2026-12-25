@@ -4,19 +4,21 @@ Updated 2026-12-24. This is the only list that says what comes next. [Status](st
 
 **Where we are.** Milestones 0 to 4 of the plan are built and work in the samples. A real game is being built on the engine now, outdoors, with people on foot, vehicles and a commander. What it needs next decides the order here. It was Lowlight and Claimfall before: Lowlight was a demo and is finished, and Claimfall is parked.
 
-**How something gets onto this list:**
-- The game needs it, and a second, very different game would want it too. Everything else is a rule of the game and stays in `games/`.
-- It says when it is done, in something one can measure or see.
-- It is done when a second sample uses it. The old samples are good for that, also when nobody works on them otherwise.
+**What belongs in the engine:** core capabilities, and nothing else. Before anything is built here, ask:
+- Would a game of a very different kind want it exactly as it is? If one has to imagine that game, the answer is no.
+- Is it a capability, or a rule? "A thing can float" is a capability. "A submarine is hidden" is a rule, and rules stay in `games/`.
+- When in doubt it begins in the game. It moves when a second game asks for it, and then only the piece that both need.
+
+It is done when a second sample uses it, and when one can measure or see what the table says.
 
 ## Next, in this order
 
-| | What | There already | Done when | Gaps |
-|---|---|---|---|---|
-| 1 | **A commander's view over real land.** Look from above, select, give orders | Lowlight has one of its own, for a flat floor, and an order reaches one body in each tick | It is a part. The pointer meets hills, roofs and vehicles. One order moves 75 bodies of three sizes, takes the server 2 ms at most, and all of them walk within half a second | E7, E2 |
-| 2 | **Fair hits on moving vehicles** | Straight shots are judged by what the shooter saw, and that holds for whatever has the layer `BODY`. No test does it with a vehicle that drives | At 100 ms of delay, a tank that drives over hills is hit where the shooter saw it. `Hurt` says where and from which side, so that no game has to work out armour by itself. A shot can home in on its target | E1 |
-| 3 | **Flying** | Wings, drag and thin air work for ships that players build. Seats and controls are code of Farreach. The computer steers no flyers, and flocks of birds are scenery | Somebody flies a helicopter in their browser without corrections in open air. The computer flies one around hills, houses and other flyers | E4, E6 |
-| 4 | **Water** | People swim, loose things float, and there are coasts and waterfalls | A boat with a crew floats, turns and lands people on a beach, and its driver's browser guesses it. Something dives, and those above do not learn where it is | E4, E11 |
+| | What the game needs | The engine gets | Stays in the game | The engine's piece is done when | Gaps |
+|---|---|---|---|---|---|
+| 1 | **A commander's view over real land** | What a pointer meets on hills, roofs and vehicles, seen from above. Ways for many bodies of different widths at once | Selecting, orders and their kinds, groups, the commander's seat, what a commander may see | The pointer meets what is drawn there. 75 bodies of three sizes get their ways in 2 ms at most, and all walk within half a second | E7, E2 |
+| 2 | **Fair hits on moving vehicles** | A hit says where it was and from which side. Straight shots are judged by what the shooter saw already, for whatever has the layer `BODY`, but no test does it with a vehicle that drives | Armour, what hurts what, shots that home in | At 100 ms of delay, a vehicle that drives over hills is hit where the shooter saw it, and on the side they saw | E1 |
+| 3 | **Flying** | A vehicle in one piece that flies and that its pilot's browser guesses. Ways through the air around hills and houses. Wings, drag and thin air are there, for ships that players build | Which flyers there are, how they handle, weapons, what shoots them down, how the computer fights with them | Nothing to correct in open air. Flyers of the computer touch no hill, no house and not each other | E4, E6 |
+| 4 | **Water** | A vehicle in one piece that floats, turns and carries people, and that its driver's browser guesses. Loose things float already | Kinds of boats, landing, diving and who may know of it | It lies level with a crew, goes up a beach and stops there, and there is nothing to correct on open water | E4 |
 
 ## Beside it, small and soon
 
@@ -33,9 +35,7 @@ These wait for a reason, and the reason is in the table. Doing them sooner is a 
 |---|---|---|
 | Room for textures that follows the card's memory | The numbers on the screen (F3) show models that are too soft | A6 |
 | A store for models outside of git | Finished models replace the placeholders | E15 |
-| High ground that hides, and a map of what was seen | The commander should not see everything | E9 |
-| A tree of things to build and learn, for each side | There is more to build than fits into one menu | E12 |
-| One text and one model make a new unit | Adding a unit takes longer than designing it | E13 |
+| Sight that hills block, measured outdoors. The map of what a side has seen stays in the game | Somebody should not see everything | E9 |
 | A picture as sharp from fewer pixels, and light that gets cheaper in steps | It runs too slowly on a card of a typical player | B1, A3 |
 
 ## Before strangers play it
@@ -48,6 +48,7 @@ These wait for a reason, and the reason is in the table. Doing them sooner is a 
 
 ## Not now
 
+- Trees of things to learn, units and buildings as texts, bots that lead a war (E12 to E14). They are written down as gaps, but they are one kind of game. They stay there until a second one asks.
 - More parts for one game only. Conversations, cutscenes, residents and the like stay as they are until a second game asks ([gaps](gaps.md), section C).
 - Templates and interfaces that never change again, which is milestone 6. First a real game has to show which ones are right.
 - A general editor, visual scripting, a marketplace, consoles, phones, browsers other than Chrome, and VR.

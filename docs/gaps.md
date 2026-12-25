@@ -58,7 +58,7 @@ Found on 2026-12-21 by reading the code against [the design of Claimfall](../gam
 | E4 | Vehicles as a kit | Wheels work, on machines built of cells. Seats and flight are code of Farreach. No tracks, no hovering, no turret that is guessed in the browser. A guess stops as soon as the machine touches something | A tank with driver and gunner, and scraping a wall does not make it jump | `parts/`, `crates/forces` |
 | E5 | Proof of a battle outdoors | All numbers for crowds are from indoors | 250 bodies and 20 machines on hills, the slowest 1 in 100 steps under 8 ms, 60 pictures a second | `experiments/`, then wherever it is slow |
 | E6 | Flyers that the AI steers | None. `birds` are scenery | Fighters, dropships and slow giants fly around hills and each other | A new part |
-| E7 | A view from above on real land | Only in Lowlight, and there the pointer meets a flat floor at height 0. One order reaches one body in each tick. No groups, queues or attack on the way | A part that a second sample uses too, on hills, with one order for 75 bodies | A new part |
+| E7 | A view from above on real land | Only in Lowlight, and there the pointer meets a flat floor at height 0. One order reaches one body in each tick. No groups, queues or attack on the way | The pointer meets hills and roofs, and 75 bodies get their ways at once (E2). Selecting and orders stay in the game until a second one asks | `crates/physics`, `parts/treks` |
 | E8 | Walkers of 10 to 16 m that are solid | Feet are planted for the picture only. The server knows one shape | One can shoot a leg and walk between them | `parts/`, `crates/motion` |
 | E9 | Seeing outdoors | One range for all, 60 m unless a game says otherwise. No height, no detectors, no map of what was seen. Not measured outdoors | High ground hides, each kind sees as far as it should, 250 against 250 in 2 ms | `parts/sight` |
 | E10 | A surface that spreads and that rules can ask about | Lowlight's nest is a picture. `fire` spreads on the server | 40 sources on hills in 0.2 ms, and "is this spot covered?" is one question | A new part |
@@ -76,4 +76,4 @@ This game would also be the second user of `combat`, `sight`, `calls`, `machines
 
 ## Order
 
-The [roadmap](roadmap.md) says which gaps come next. A gap that is not on it waits until a game needs it closed.
+The [roadmap](roadmap.md) says which gaps come next, and which piece of each belongs in the engine. Where a row here asks for more than that, the roadmap counts. A gap that is not on it waits until a game needs it closed.
