@@ -1,13 +1,12 @@
 //! What games can use of the engine, written down. Nothing of it changes or goes without a line in `docs/changes.md`
 //! that says what to do. It reads the source as rustfmt leaves it, which is enough for a list and is no compiler.
 
-use crate::{Problems, links};
+use crate::{Problems, links, since};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write as _,
     fs,
     path::Path,
-    process::Command,
 };
 
 const LIST: &str = "xtask/interface.txt";
@@ -34,15 +33,12 @@ pub fn check(root: &Path) -> Problems {
     {
         return vec![format!("cannot write {LIST}: {error}")];
     }
-    let git = |args: &[&str]| {
-        let output = Command::new("git").args(args).current_dir(root).output().ok();
-        output
-            .filter(|output| output.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
-    };
-    // Compared with the last commit, so that one line is enough for one change.
-    let Some(before) = git(&["show", &format!("HEAD:{LIST}")]) else { return Problems::new() };
-    let old_notes = git(&["show", &format!("HEAD:{CHANGES}")]).unwrap_or_default();
+    // Compared with what games can have: the main branch. One line is enough for all that is done to a name before it gets
+    // there, and committing a change does not hide it.
+    let base = since::base(root).unwrap_or_else(|| "HEAD".to_owned());
+    let then = |file: &str| since::git(root, &["show", &format!("{base}:{file}")]);
+    let Some(before) = then(LIST) else { return Problems::new() };
+    let old_notes = then(CHANGES).unwrap_or_default();
     let old_notes: BTreeSet<&str> = old_notes.lines().collect();
     let notes = fs::read_to_string(root.join(CHANGES)).unwrap_or_default();
     let new_notes: String = notes.lines().filter(|line| !old_notes.contains(line)).collect();

@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-24
 
+- `cargo das check quick` tests what changed since the last check that passed here, whether it was committed or not. Where none has passed yet, it compares with main. Before, a commit hid a change from it. The list of what games can use is now compared with main too. Nothing to do, but the first run on a long branch tests a lot, and may name changes that nobody wrote down here.
 - Imported models arrive in two parts. `cargo das play`, `browser` and `release` take each `.pack` apart into a small file and a `.later`, from which a page fetches finer levels and pictures when somebody is near. The files in `client/assets` stay as they are. Nothing to do for a game that uses `das_client`. What stands before a server, such as a proxy, has to let the `Range` header through.
 - `das_render::Pack::mesh` and `mesh_after` give a coarser or finer level until the right one has arrived, and `kind` makes all levels come. `Pack::finer`, `wished`, `piece`, `fetches`, `brought`, `missed` and `lies_later` are new, and `das_render::Finer`. Only who fetches a taken-apart file without `das_client` needs them.
 - `das_asset::apart`, `das_asset::Later`, `das_asset::Piece` and `das_asset::Arriving::piece` are new. `das_asset::Part` and `das_asset::Of` have `Later`, so code that lists all kinds of parts needs one line more.

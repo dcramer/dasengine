@@ -11,6 +11,7 @@ mod play;
 mod quotes;
 mod review;
 mod shaders;
+mod since;
 mod slow;
 mod start;
 mod tasks;
@@ -71,7 +72,7 @@ cargo das browser rooms name '' '' 'click; down KeyW; wait 2; look 300 0; shot h
                                         with DAS_PORT=7000 it visits the game that runs there, for a second player
 cargo das check                         everything a change needs: rules, lints, tests, budgets
 cargo das check speed                   only the budgets: how fast everything is. The machine must be quiet
-cargo das check quick                   the same, but only tests of crates that changed and of what uses them, and no budgets
+cargo das check quick                   the same, but only tests of what changed since the last check that passed, committed or not, and of what uses it, and no budgets
 cargo das review faster_ships            a page where a person judges a change: pictures, proof, and room for an answer.
                                         before: take the pictures before you change anything. said: what they answered
 cargo das tasks                         small fixed tasks for agents, with hidden tests. prove: is each one fair?
@@ -186,6 +187,8 @@ fn check(quick: bool) -> bool {
     passed &= report("shaders", shaders::check(&root));
     passed &= report("code in guides", quotes::check(&root));
     passed &= report("interfaces", interface::check(&root));
+    // Before the tests, so that what somebody saves meanwhile counts as changed the next time.
+    let state = since::State::now(&root);
     passed &= cargo("format", &["fmt", "--all", "--check"], "run: cargo fmt --all");
     passed &= cargo(
         "lints",
@@ -217,16 +220,24 @@ fn check(quick: bool) -> bool {
             // Fast builds let numbers run over in silence. The full check would find that, but much later.
             ("CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS", "true"),
         ];
-        let changed = changed(&root);
+        let (files, since) = state.changed(&root);
+        let changed: std::collections::BTreeSet<_> =
+            files.iter().filter_map(|file| crate_of(&root, file)).collect();
+        let changed: Vec<_> = changed.into_iter().collect();
         let mut args = vec!["test", "--quiet", "--release", "--no-fail-fast"];
         args.extend(changed.iter().flat_map(|name| ["-p", name.as_str()]));
-        println!("        changed: {}", changed.join(", "));
+        let names =
+            if changed.is_empty() { "no crate, so no tests run".to_owned() } else { changed.join(", ") };
+        println!("        changed {since}: {names}");
         // What uses them can break without a change of its own.
         let users = users_of(&root, &changed);
         args.extend(users.iter().flat_map(|name| ["-p", name.as_str()]));
         println!("        and what is built on them: {}", users.join(", "));
         passed &=
             changed.is_empty() || cargo_with(&few, "tests of these", &args, "see the failing test above");
+        if passed {
+            state.passed(&root);
+        }
         println!(
             "{}",
             if passed {
@@ -244,6 +255,9 @@ fn check(quick: bool) -> bool {
         &["test", "--quiet", "--workspace", "--no-fail-fast"],
         "see the failing test above",
     );
+    if passed {
+        state.passed(&root);
+    }
     let measured = budgets();
     passed &= measured != Some(false);
     passed &= report("disk use", disk::check(&root));
@@ -319,15 +333,6 @@ fn report(name: &str, problems: Problems) -> bool {
         println!("FAILED  {name}: {problem}");
     }
     problems.is_empty()
-}
-
-/// The crates with files that are not committed yet.
-fn changed(root: &Path) -> Vec<String> {
-    let args = ["status", "--porcelain", "--untracked-files=all", "--no-renames"];
-    let output = Command::new("git").args(args).current_dir(root).output().expect("git runs");
-    let text = String::from_utf8_lossy(&output.stdout).into_owned();
-    let names = text.lines().filter_map(|line| crate_of(root, line.get(3..)?.trim_matches('"')));
-    names.collect::<std::collections::BTreeSet<_>>().into_iter().collect()
 }
 
 /// The crates and parts, but not the games, that use one of these directly.
