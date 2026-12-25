@@ -26,6 +26,9 @@ It is done when a second sample uses it, and when one can measure or see what th
 |---|---|---|
 | **The first start on Linux.** It takes 26 s until the first picture in Rooms, on a Radeon 8060S. More cores do not help, so one step holds up the others | It is known which step it is, and the picture is there within 9 s | E16 |
 | **Vehicles that come round a corner** may look coarse for a moment, because models arrive in pieces. Nobody has measured it | Nobody notices at 50 Mbit/s | B4 |
+| **Presses that come a little early.** A jump just before landing and a shot just before the weapon is ready are forgotten | Both count if they came up to about 0.1 s early, and older ones do not. The browser guesses the same as the server. Tests just inside and just outside of that time | A7 |
+| **Less motion for those who asked their system for it.** Nothing in the engine reads that setting | It decides how much the camera shakes on a first visit, and the player can still change it | A8 |
+| **A short skill for how a game feels.** None of the six covers it. One sentence for what the game wants to feel like, response before effects, one number at a time, `watch` to measure, and then what a person should try. Our own words, one page, not a copy of [Second Nature](https://secondnature.sunilpai.dev/), where the idea is from | A person approved it, and the [agent tasks](../tasks/README.md) are solved no worse with it | |
 
 ## When the game gets there
 
