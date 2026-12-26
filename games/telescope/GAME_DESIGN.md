@@ -6,7 +6,7 @@ You walk through the house turning off light-polluting lamps, choose your equipm
 
 ## Core Principles
 
-1. **Real steps, friendly hands.** Every step matches what a real observer does, in the real order, taking seconds rather than twenty minutes.
+1. **Hands-on tactile simulation ("Car Mechanic Simulator" for astronomy).** You physically perform every real step yourself in the real order — carrying parts out of the shed, levelling tripod legs against a real liquid bubble level, tightening all four under-mount lock screws one by one, sliding individual counterweights along the rod while testing real torque balance, removing dust caps, aligning by watch compass and latitude scale, centring Polaris with fine bolts, clipping on a Bahtinov focus mask, and screwing filters into eyepieces. Each step takes seconds rather than twenty minutes, with zero menus replacing physical work.
 2. **The sky is honest.** Stars, planets, lunar phase/libration, deep-sky objects, and twilight sit where they really are for the site (`40.015° N, 105.2705° W`) and date. Every optical view (`1×`, red dot, bullseye, `8×50` finder, polar scope, every eyepiece) shares the exact physical optical axis and true angular magnification.
 3. **Mistakes are physical.** Nothing pops up a "wrong" dialog. Skip counterweights and the tube flops over; brush a tripod and polar alignment shifts; leave the dust cap on and the view is black; leave porch lights on and faint stars and nebulae vanish.
 4. **Realistic visual fidelity — no stylized cartoon look.** The yard, patio, shed, workbench, house, and furniture use **real scanned PBR surfaces** (albedo, normal, and roughness maps from `telescope-simulator`) and detailed Blender/glTF meshes — never Dasengine's built-in stylized procedural box materials (`PAVING`, `WOOD`, `BRICK`, `GRASS`). Lighting is readable yet genuinely nocturnal, lit by real moonlight, house lamps, and shed white/red fixtures.
@@ -42,11 +42,16 @@ All telescope equipment lives in the walk-in shed east of the patio (`x ∈ [6.0
   - **Polaris finder chart**: generated from the real star catalogue with Polaris circled and pointer stars marked.
   - **`RED LIGHTS ONLY`** poster beside the doorway.
 
-### 3. The House (Walkable Interior & Light Switches)
-Five walkable rooms north of the raised cedar back deck: **living room, kitchen, bedroom, bathroom, and den**.
-- Real scanned furniture (`sofa_02`, armchairs, coffee table, desk lamp, potted plants, books, clock, stool) and detailed Blender kitchen (`kitchen.glb`) and bathroom (`bath.glb`) fittings with working doors, drawers, taps, oven, fridge, and blinds/curtains.
-- **Every room light has a physical switch** (porch lights, patio string lights, living room, kitchen, den, bedroom, bathroom). Leaving white lights on adds directly to sky brightness (`night_light`) and degrades dark adaptation.
-- Interactive house toys & Easter eggs (rocket lift & musical chimes on the den workbench, cuckoo clock, record player, garden gnome, rubber duck, moon rock, glowing ceiling stars, sit in chairs).
+### 3. The House (Walkable Interior, Light Switches, Toys & Secrets)
+Five walkable rooms north of the raised cedar back deck: **living room, kitchen, bedroom, bathroom, and den** (you start indoors so turning off house lights is naturally part of the setup).
+- **Detailed Blender fittings & scanned props**: `kitchen.glb` (77k tris, 30 moving parts: shaker cabinets, drawers, fridge/freezer with food inside, 5-knob gas stove & oven with racks, recessed undermount steel sink & gooseneck tap, stone island + stools, kettle, toaster lever, chopping board, oranges) and `bath.glb` (32k tris, 9 moving parts: curved tub & wall taps, vanity drawers & vessel basin, toilet seat/lid/flush, towel rail), working bathroom mirror, plus 16 scanned props (`sofa_02`, armchairs, coffee table, desk lamp, potted plants, books, bedside clock, stool, binoculars, moon rock, garden gnome, rubber duck, throw pillows).
+- **Working light switches & blinds**: physical switches for **porch lights**, **patio string lights**, **living room**, **kitchen**, **den**, **bedroom**, and **bathroom** — plus pull-down kitchen blind and room curtains (closing the kitchen blind lets you leave the kitchen light on without spoiling the yard!). Every active unshielded white light feeds directly into `night_light` and resets dark adaptation.
+- **18 interactive house toys & 4 hidden secrets** (spatial audio + animation, zero lesson credit, pure charm):
+  - **Living room**: working record player (original music + gradual slowdown coast-to-stop), jingling keys, desk bell, record cabinet, scarf, wall art, sit on sofa/chairs, glowing ceiling stars.
+  - **Kitchen**: coffee grinder, ticking kitchen timer, biscuit tin (secret: look closely inside!), game-time cuckoo clock (secret: call the cuckoo 3 times!), fridge notes, spice shelf.
+  - **Bedroom**: snow globe (shake), Saturn music box (wind), rocking robot, hinged Titan wall picture above blanket chest (secret: swing it open!), game-time bedside clock, draped quilt, sit/lie on bed.
+  - **Bathroom**: wind-up tugboat, squeaky whale, rubber duck, flickable toothbrushes in cup.
+  - **Den**: workbench with **5 playable musical chimes & model rocket lift** (secret: play chimes **3, 1, 4, 2** from left matching the colour score on the rail to launch the rocket!), **telegraph** (secret: tap 3 times quickly and wait for a reply!), Newton's cradle, spinning globe, desktop computer, desk lamp.
 
 ## Equipment Catalogue (All 33 Blender Models)
 
@@ -78,12 +83,12 @@ Five walkable rooms north of the raised cedar back deck: **living room, kitchen,
 - **Live advancing night**: Starts at dusk, progresses through astronomical twilight to full dark and dawn (`12×` clock on foot, `6×` working at mount/tracking, `1×` hand-guiding). Selectable season/Moon nights plus live current night.
 - **Unified brightness model (`night_light`)**: Combines starlight, suburban glow (Bortle 4, `SQM ~21.1`), Krisciunas & Schaefer lunar scatter, twilight, and every active house/shed white lamp into one SQM figure driving sky color, limiting magnitude, Milky Way visibility, nebula contrast, and yard illumination.
 - **Dark adaptation**: White light (lit rooms, white shed light, white headlamp, porch/string lights) resets dark adaptation; stars fade back in over ~60 seconds with no artificial screen blur/fog. Red light preserves night vision.
-- **Catalogue & deep sky**:
-  - 45,310 bright HYG/Tycho stars + full Tycho-2 sky tiles (`~2.2M` stars) + Gaia faint fields around 82 targets.
+- **Catalogue & deep sky (115 Field Guide targets)**:
+  - 45,310 bright HYG/Tycho stars + full Tycho-2 sky tiles (`~2.2M` stars) + 82 Gaia faint fields around crowded clusters and targets (unresolved glow fades cleanly as aperture resolves individual stars).
   - NASA Milky Way panorama & toggleable constellation lines (`N`).
-  - Realistic bright-star dynamic range (bright stars pop cleanly without giant glowing balls; Airy/seeing shimmer at high power; defocus rings when out of focus; Bahtinov 3-spike diffraction pattern).
-  - Detailed Moon (NASA LRO color/slope/shadow maps, true angular size, live libration & phase, earthshine matching sky glow), planets (Jupiter with bands & Galilean moons/shadows, Saturn with rings & moons, Mars, Venus, Uranus, Neptune), Comet NEOWISE (July 2020), satellites/meteors.
-  - 65+ Messier & NGC nebulae, galaxies, and clusters from real survey maps.
+  - Realistic bright-star dynamic range (bright stars pop cleanly without giant glowing balls; Airy/seeing shimmer at high power; defocus rings when out of focus; Bahtinov 3-spike diffraction pattern; 4 orbital double stars — Castor, Porrima, Achird, 61 Cygni — plus Trapezium resolving at 100×+).
+  - Detailed Moon (NASA LRO color/slope/shadow maps, true angular size, live libration & phase, lunar eclipses, earthshine matching sky glow), planets (Jupiter with bands, drifting Red Spot, Galilean moons & transit shadows; Saturn with rings & 5 moons; Mars, Venus, Uranus, Neptune), zodiacal light, 5 variable stars, Comet NEOWISE (July 2020), satellites/aeroplanes/meteors.
+  - **115 deep-sky & solar-system Field Guide targets** backed by 65+ calibrated Pan-STARRS/survey nebula & galaxy maps (`M1`–`M109`, M42/M43, Horsehead, Flame, North America, both Veil halves, Rosette, Helix, Leo Triplet, 8 Virgo galaxies, NGC 253/891/4565, etc.).
 
 ## Handling, Controls & Lessons
 
@@ -93,4 +98,12 @@ Five walkable rooms north of the raised cedar back deck: **living room, kitchen,
   2. *Small telescope on a tripod* (Larkspur 80 + Alt-Az: diagonal, finder alignment, tracking Saturn by hand)
   3. *A mount that follows the stars* (Equatorial mount: level, weights, balance, lock screws, rough + polar alignment, GoTo)
   4. *Clusters and nebulae* (Lights out, dark adaptation, UHC filter, deep-sky observing)
-  5. *Free play* (Any gear, any date, 32-target logbook)
+  5. *Free play* (Any gear, any date, 115-target logbook)
+
+## Future Expansion & Architectural Readiness
+
+Once the backyard baseline (realistic PBR world + shed + house, real audio, interactive highlights, full sky, all 33 gear models + 134 hand clips, hands-on mechanical setup, and Field Guide) is rock-solid, the game will expand significantly in scope. Every core system is designed cleanly to support:
+
+- **Multiple Observing Locations / Sites**: Data-driven site definitions (`latitude`, `longitude`, `elevation`, `Bortle` light-pollution class, local horizon silhouette, local scenery/weather/ambience) — starting with the suburban Boulder backyard (Bortle 4) and expanding to dark-sky mountain overlooks, desert star parties, coastal/southern-hemisphere sites, and urban balconies.
+- **Quests, Skill Progression & Gear Unlocks**: Structured observing quests, skill advancement (setup mastery, manual star-hopping, polar alignment precision, collimation, challenging deep-sky catches), and earning/unlocking new telescopes, mounts, eyepieces, filters, and accessories rather than starting with everything at once.
+- **Later Additions**: Solar observing (with real solar filter safety), astrophotography (camera, guiding, stacking), dew/cloud/weather systems, and multiplayer star parties on Dasengine's authoritative server.
