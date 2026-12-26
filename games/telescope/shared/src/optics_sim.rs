@@ -1,0 +1,685 @@
+//! Beyond-parity optical and mechanical observatory physics for Telescope Simulator.
+//!
+//! Pure deterministic Rust built on `das_entity` and `das_math` (zero `HashMap`, zero platform
+//! transcendentals, zero threads or clocks). Covers seven coupled observing systems:
+//! 1. Finder scope alignment thumbscrews, impact knock disturbance, and optical-axis offset.
+//! 2. Newtonian primary mirror collimation (`Big Tub 8`) and off-axis coma blur.
+//! 3. Two-axis Vixen DEC saddle balance, 4 under-mount lock screws, loose-screw slip, tripod
+//!    bump perturbation, and 3D German-equatorial tripod-leg clash detection.
+//! 4. Threaded eyepiece filters (ND25 Moon filter and UHC OIII/H-beta nebula filter).
+//! 5. Thermal mirror cooldown from the warm shed and outdoor objective/secondary dew buildup.
+//! 6. Airmass-dependent Kolmogorov atmospheric seeing combined with tube thermal currents.
+//! 7. Equatorial GoTo hand controller with polar-error pointing realism and shortest-arc slewing.
+
+use das_entity::{World, component};
+use das_math::{Quat, Random, Vec3, cos, exp, powf, sin, sin_cos};
+use std::f32::consts::{PI, TAU};
+
+pub const DEG: f32 = PI / 180.0;
+pub const ARCMIN_RAD: f32 = DEG / 60.0;
+pub const RAD_TO_ARCMIN: f32 = (180.0 / PI) * 60.0;
+pub const GRAVITY_M_S2: f32 = 9.81;
+
+/// Tube and eyepiece part kinds matching `items.rs`.
+pub const TUBE_BIG_TUB_8: u32 = 1;
+pub const TUBE_LARKSPUR_80: u32 = 10;
+pub const EYEPIECE_32: u32 = 3;
+pub const EYEPIECE_9: u32 = 4;
+
+// ---- 1. Finder scope alignment constants -------------------------------------------------------
+/// Initial finder misalignment when newly fitted (`0.75°` = `45'` combined 3-4-5 offset).
+pub const INIT_FINDER_ERR_DEG: f32 = 0.75;
+pub const INIT_FINDER_X_RAD: f32 = 0.60 * DEG;
+pub const INIT_FINDER_Y_RAD: f32 = -0.45 * DEG;
+pub const FINDER_ALIGN_TOLERANCE_ARCMIN: f32 = 4.0;
+pub const FINDER_MAX_OFFSET_RAD: f32 = 4.0 * DEG;
+pub const FINDER_COARSE_STEP_RAD: f32 = 6.0 * ARCMIN_RAD;
+pub const FINDER_FINE_STEP_RAD: f32 = 1.0 * ARCMIN_RAD;
+
+// ---- 2. Newtonian primary mirror collimation constants -----------------------------------------
+pub const COLLIM_TOLERANCE_ARCMIN: f32 = 0.8;
+pub const COLLIM_MAX_ARCMIN: f32 = 25.0;
+pub const COLLIM_COARSE_STEP_ARCMIN: f32 = 1.5;
+pub const COLLIM_FINE_STEP_ARCMIN: f32 = 0.2;
+const COLLIM_COMA_ARCSEC_PER_ARCMIN: f32 = 0.65;
+const COLLIM_DEFOCUS_QUAD_ARCSEC: f32 = 0.04;
+
+// ---- 3. DEC saddle balance, lock screws, bump & tripod clash constants -------------------------
+pub const DEC_SLIDE_MIN_M: f32 = -0.08;
+pub const DEC_SLIDE_MAX_M: f32 = 0.08;
+pub const DEC_SLIDE_FINE_SCALE: f32 = 0.2;
+pub const DEC_BALANCE_TOLERANCE_NM: f32 = 0.18;
+const LARKSPUR_MASS_KG: f32 = 3.2;
+const LARKSPUR_CG_M: f32 = 0.035;
+const BIG_TUB_MASS_KG: f32 = 9.5;
+const BIG_TUB_CG_M: f32 = -0.020;
+const FINDER_MASS_KG: f32 = 0.48;
+const BARLOW_MASS_KG: f32 = 0.16;
+const EYEPIECE_MASS_KG: f32 = 0.14;
+const BAHTINOV_MASS_KG: f32 = 0.22;
+
+pub const LOCK_SCREWS_TOTAL: u8 = 4;
+pub const TRIPOD_BUMP_THRESHOLD_MPS: f32 = 0.6;
+pub const POLAR_BUMP_MAX_DEG: f32 = 10.0;
+
+// ---- 4. Eyepiece optical filter constants ------------------------------------------------------
+pub const FILTER_NONE: u8 = 0;
+pub const FILTER_MOON: u8 = 1;
+pub const FILTER_UHC: u8 = 2;
+
+// ---- 5 & 6. Thermal cooldown, dew & atmospheric seeing constants -------------------------------
+/// Warm shed excess temperature above cold Colorado night air (`+6.5°C`), `tau = 180 s`.
+pub const SHED_WARM_DELTA_C: f32 = 6.5;
+pub const THERMAL_TAU_S: f32 = 180.0;
+pub const THERMAL_WARMUP_TAU_S: f32 = 240.0;
+pub const THERMAL_SEEING_ARCSEC_PER_C: f32 = 0.28;
+pub const DEW_BUILDUP_RATE_PER_S: f32 = 1.0 / 7200.0;
+pub const DEW_CLEAR_CAPPED_RATE_PER_S: f32 = 1.0 / 600.0;
+pub const DEW_CLEAR_INDOORS_RATE_PER_S: f32 = 1.0 / 120.0;
+pub const ZENITH_SEEING_ARCSEC: f32 = 0.9;
+pub const AIRMASS_MIN_SIN_ALT: f32 = 0.12;
+const KOLMOGOROV_EXPONENT: f32 = 0.56;
+
+// ---- 7. GoTo hand controller constants ---------------------------------------------------------
+pub const GOTO_SLEW_RATE_DEG_S: f32 = 8.0;
+pub const GOTO_SLEW_RATE_RAD_S: f32 = GOTO_SLEW_RATE_DEG_S * DEG;
+pub const GOTO_ARRIVE_TOL_RAD: f32 = 1e-4;
+pub const GOTO_MIN_ALT_RAD: f32 = -4.0 * DEG;
+pub const GOTO_MAX_ALT_RAD: f32 = 89.5 * DEG;
+
+component! {
+    /// Replicated optical and mechanical observatory state for a telescope rig.
+    /// Fixed-size `f32`/`u8`/`bool` layout with zero internal or trailing padding.
+    pub struct RigOptics: nearby {
+        finder_x_rad: f32 = INIT_FINDER_X_RAD,
+        finder_y_rad: f32 = INIT_FINDER_Y_RAD,
+        collim_x_arcmin: f32 = 0.0,
+        collim_y_arcmin: f32 = 0.0,
+        dec_slide_m: f32 = 0.0,
+        mirror_delta_c: f32 = SHED_WARM_DELTA_C,
+        dew_fraction: f32 = 0.0,
+        goto_target_az: f32 = 0.0,
+        goto_target_alt: f32 = 0.0,
+        polar_bump_az_deg: f32 = 0.0,
+        polar_bump_alt_deg: f32 = 0.0,
+        lock_screws: u8 = 0,
+        filter_32: u8 = FILTER_NONE,
+        filter_9: u8 = FILTER_NONE,
+        goto_plugged: bool = false,
+        goto_active: bool = false,
+        cap_on: bool = true,
+        indoors: bool = true,
+        spare: u8 = 0,
+    }
+}
+
+/// Optical transmission and contrast properties for a threaded eyepiece filter.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FilterEffect {
+    pub moon_transmission: f32,
+    pub star_transmission: f32,
+    pub sky_glow_transmission: f32,
+    pub nebula_contrast_boost: f32,
+    pub tint: Vec3,
+}
+
+/// Register the `RigOptics` component with a `World`.
+pub fn register(world: &mut World) {
+    world.register::<RigOptics>();
+}
+
+/// True for Newtonian reflectors (`Big Tub 8`) whose primary mirror requires collimation.
+pub const fn is_newtonian(tube_kind: u32) -> bool {
+    tube_kind == TUBE_BIG_TUB_8
+}
+
+/// Optical transmission and emission-nebula contrast profile for a filter code.
+pub const fn filter_effect(filter: u8) -> FilterEffect {
+    match filter {
+        FILTER_MOON => FilterEffect {
+            moon_transmission: 0.25,
+            star_transmission: 0.25,
+            sky_glow_transmission: 0.25,
+            nebula_contrast_boost: 1.0,
+            tint: Vec3::new(0.95, 0.97, 1.0),
+        },
+        FILTER_UHC => FilterEffect {
+            moon_transmission: 0.35,
+            star_transmission: 0.55,
+            sky_glow_transmission: 0.22,
+            nebula_contrast_boost: 2.6,
+            tint: Vec3::new(0.76, 1.0, 0.96),
+        },
+        _ => FilterEffect {
+            moon_transmission: 1.0,
+            star_transmission: 1.0,
+            sky_glow_transmission: 1.0,
+            nebula_contrast_boost: 1.0,
+            tint: Vec3::new(1.0, 1.0, 1.0),
+        },
+    }
+}
+
+/// Drawtube focal-plane shift in millimetres introduced by a threaded glass filter.
+pub const fn filter_focus_shift_mm(filter: u8) -> f32 {
+    if filter == FILTER_MOON || filter == FILTER_UHC { 0.15 } else { 0.0 }
+}
+
+/// Plane-parallel atmospheric airmass `1 / sin(alt).max(0.12)` (`1.0` at zenith, `8.33` at horizon).
+pub fn airmass(altitude_rad: f32) -> f32 {
+    1.0 / sin(altitude_rad.clamp(0.0, PI * 0.5)).max(AIRMASS_MIN_SIN_ALT)
+}
+
+/// Combined atmospheric + tube thermal-current seeing FWHM in arcseconds.
+/// Crisp `0.9"` near zenith once equilibrated, worsening toward `~2.8"` low near the horizon.
+pub fn seeing_arcsec(altitude_rad: f32, mirror_delta_c: f32) -> f32 {
+    let atm = ZENITH_SEEING_ARCSEC * powf(airmass(altitude_rad), KOLMOGOROV_EXPONENT);
+    let thermal = mirror_delta_c.abs() * THERMAL_SEEING_ARCSEC_PER_C;
+    (atm * atm + thermal * thermal).sqrt()
+}
+
+/// Shortest signed angular difference `to - from` wrapped into `(-π, π]`.
+pub fn shortest_angle_diff(from_rad: f32, to_rad: f32) -> f32 {
+    (to_rad - from_rad + PI).rem_euclid(TAU) - PI
+}
+
+/// Clamps a 2D vector `(x, y)` inside a disc of radius `limit`.
+fn clamp_disc(x: &mut f32, y: &mut f32, limit: f32) {
+    let r = (*x * *x + *y * *y).sqrt();
+    if r > limit {
+        let s = limit / r;
+        *x *= s;
+        *y *= s;
+    }
+}
+
+/// Shortest Euclidean distance between two 3D line segments `[p1, q1]` and `[p2, q2]`.
+fn segment_distance(p1: Vec3, q1: Vec3, p2: Vec3, q2: Vec3) -> f32 {
+    let (d1, d2, r) = (q1 - p1, q2 - p2, p1 - p2);
+    let (a, e, f) = (d1.dot(d1), d2.dot(d2), d2.dot(r));
+    if a <= 1e-12 && e <= 1e-12 {
+        return r.length();
+    }
+    let (s, t) = if a <= 1e-12 {
+        (0.0, (f / e).clamp(0.0, 1.0))
+    } else {
+        let c = d1.dot(r);
+        if e <= 1e-12 {
+            ((-c / a).clamp(0.0, 1.0), 0.0)
+        } else {
+            let b = d1.dot(d2);
+            let denom = a * e - b * b;
+            let mut s = if denom > 1e-9 { ((b * f - c * e) / denom).clamp(0.0, 1.0) } else { 0.0 };
+            let mut t = (b * s + f) / e;
+            if t < 0.0 {
+                t = 0.0;
+                s = (-c / a).clamp(0.0, 1.0);
+            } else if t > 1.0 {
+                t = 1.0;
+                s = ((b - c) / a).clamp(0.0, 1.0);
+            }
+            (s, t)
+        }
+    };
+    ((p1 + d1 * s) - (p2 + d2 * t)).length()
+}
+
+/// Detects whether aiming a German equatorial mount at `(az_rad, alt_rad)` without a meridian flip
+/// would physically collide the rear optical tube with the central tripod pier or one of the 3
+/// splayed steel tripod legs (North `0°`, ESE `120°`, WSW `240°`).
+pub fn check_tripod_clash(az_rad: f32, alt_rad: f32, is_equatorial: bool) -> bool {
+    if !is_equatorial {
+        return alt_rad < -15.0 * DEG;
+    }
+    if alt_rad < -8.0 * DEG {
+        return true;
+    }
+    let (sin_az, cos_az) = sin_cos(az_rad);
+    let (sin_alt, cos_alt) = sin_cos(alt_rad.clamp(-PI * 0.5, PI * 0.5));
+    let dir = Vec3::new(sin_az * cos_alt, sin_alt, -cos_az * cos_alt);
+
+    let saddle = Vec3::new(0.0, 1.18, -0.06);
+    let tube_front = saddle + dir * 0.40;
+    let tube_rear = saddle - dir * 0.52;
+    let tube_r = 0.075;
+    if tube_rear.y < 0.06 || tube_front.y < 0.06 {
+        return true;
+    }
+    if segment_distance(tube_front, tube_rear, Vec3::new(0.0, 0.92, 0.0), Vec3::ZERO) < tube_r + 0.045 {
+        return true;
+    }
+    for i in 0..3 {
+        let (ls, lc) = sin_cos((i as f32) * (TAU / 3.0));
+        let top = Vec3::new(0.09 * ls, 0.88, -0.09 * lc);
+        let foot = Vec3::new(0.56 * ls, 0.0, -0.56 * lc);
+        if segment_distance(tube_front, tube_rear, top, foot) < tube_r + 0.032 {
+            return true;
+        }
+    }
+    false
+}
+
+/// `(total_mass_kg, base_moment_kg_m)` at `dec_slide_m == 0` (`+` front-heavy, `-` eyepiece-heavy).
+fn dec_mass_and_moment(
+    tube_kind: u32,
+    has_finder: bool,
+    has_barlow: bool,
+    has_eyepiece: bool,
+    has_bahtinov: bool,
+) -> (f32, f32) {
+    let (tube_mass, tube_cg, finder_arm, barlow_arm, ep_arm, ep_shift, mask_arm) = if is_newtonian(tube_kind)
+    {
+        (BIG_TUB_MASS_KG, BIG_TUB_CG_M, 0.36, 0.44, 0.44, 0.06, 0.58)
+    } else {
+        (LARKSPUR_MASS_KG, LARKSPUR_CG_M, -0.22, -0.38, -0.38, -0.06, 0.39)
+    };
+    let mut mass = tube_mass;
+    let mut moment = tube_mass * tube_cg;
+    if has_finder {
+        mass += FINDER_MASS_KG;
+        moment += FINDER_MASS_KG * finder_arm;
+    }
+    if has_barlow {
+        mass += BARLOW_MASS_KG;
+        moment += BARLOW_MASS_KG * barlow_arm;
+    }
+    if has_eyepiece {
+        mass += EYEPIECE_MASS_KG;
+        moment += EYEPIECE_MASS_KG * if has_barlow { ep_arm + ep_shift } else { ep_arm };
+    }
+    if has_bahtinov {
+        mass += BAHTINOV_MASS_KG;
+        moment += BAHTINOV_MASS_KG * mask_arm;
+    }
+    (mass, moment)
+}
+
+impl RigOptics {
+    /// Fully equilibrated, aligned, locked outdoor observatory baseline.
+    pub fn equilibrated() -> Self {
+        Self {
+            finder_x_rad: 0.0,
+            finder_y_rad: 0.0,
+            mirror_delta_c: 0.0,
+            lock_screws: LOCK_SCREWS_TOTAL,
+            cap_on: false,
+            indoors: false,
+            ..Self::default()
+        }
+    }
+
+    // ---- 1. Finder scope alignment -------------------------------------------------------------
+
+    /// Sets a realistic initial `0.75°` off-axis misalignment when clipping on a finder scope.
+    pub fn fit_finder(&mut self, seed: u64) {
+        let mut rng = Random::new(seed);
+        let (s, c) = sin_cos(rng.between(0.0, TAU));
+        let err = INIT_FINDER_ERR_DEG * DEG;
+        self.finder_x_rad = c * err;
+        self.finder_y_rad = s * err;
+    }
+
+    /// Disturbs finder alignment after a hard knock or drop (`severity` in `0.0..=2.0`).
+    pub fn knock_finder(&mut self, seed: u64, severity: f32) {
+        let sev = severity.clamp(0.0, 2.0);
+        if sev <= 0.0 {
+            return;
+        }
+        let mut rng = Random::new(seed);
+        let (s, c) = sin_cos(rng.between(0.0, TAU));
+        let kick = (0.35 + 0.85 * rng.unit()) * sev * DEG;
+        self.finder_x_rad += c * kick;
+        self.finder_y_rad += s * kick;
+        clamp_disc(&mut self.finder_x_rad, &mut self.finder_y_rad, FINDER_MAX_OFFSET_RAD);
+    }
+
+    /// Turns the finder bracket thumbscrews smoothly (`fine` for precision centering).
+    pub fn adjust_finder(&mut self, dx: f32, dy: f32, fine: bool) {
+        let step = if fine { FINDER_FINE_STEP_RAD } else { FINDER_COARSE_STEP_RAD };
+        self.finder_x_rad += dx * step;
+        self.finder_y_rad += dy * step;
+        clamp_disc(&mut self.finder_x_rad, &mut self.finder_y_rad, FINDER_MAX_OFFSET_RAD);
+    }
+
+    pub fn finder_error_rad(&self) -> f32 {
+        (self.finder_x_rad * self.finder_x_rad + self.finder_y_rad * self.finder_y_rad).sqrt()
+    }
+
+    pub fn finder_error_arcmin(&self) -> f32 {
+        self.finder_error_rad() * RAD_TO_ARCMIN
+    }
+
+    /// True when the finder optical axis sits within `< 4.0'` of the main telescope axis.
+    pub fn is_finder_aligned(&self) -> bool {
+        self.finder_error_arcmin() < FINDER_ALIGN_TOLERANCE_ARCMIN
+    }
+
+    /// Applies `(finder_x_rad, finder_y_rad)` misalignment to the main tube rotation.
+    pub fn apply_finder_offset(&self, tube_turn: Quat) -> Quat {
+        let local = Quat::around(Vec3::Y, -self.finder_x_rad) * Quat::around(Vec3::X, self.finder_y_rad);
+        (tube_turn * local).normalized()
+    }
+
+    // ---- 2. Newtonian primary mirror collimation -----------------------------------------------
+
+    /// Disturbs `Big Tub 8`'s primary mirror alignment from a drop or bump.
+    pub fn knock_collimation(&mut self, seed: u64, severity: f32) {
+        let sev = severity.clamp(0.0, 2.0);
+        if sev <= 0.0 {
+            return;
+        }
+        let mut rng = Random::new(seed);
+        let (s, c) = sin_cos(rng.between(0.0, TAU));
+        let kick = (4.5 + 8.5 * rng.unit()) * sev;
+        self.collim_x_arcmin += c * kick;
+        self.collim_y_arcmin += s * kick;
+        clamp_disc(&mut self.collim_x_arcmin, &mut self.collim_y_arcmin, COLLIM_MAX_ARCMIN);
+    }
+
+    /// Adjusts primary mirror collimation screws (holding `R + WASD` at the eyepiece).
+    pub fn adjust_collimation(&mut self, dx: f32, dy: f32, fine: bool) {
+        let step = if fine { COLLIM_FINE_STEP_ARCMIN } else { COLLIM_COARSE_STEP_ARCMIN };
+        self.collim_x_arcmin += dx * step;
+        self.collim_y_arcmin += dy * step;
+        clamp_disc(&mut self.collim_x_arcmin, &mut self.collim_y_arcmin, COLLIM_MAX_ARCMIN);
+    }
+
+    pub fn collim_error_arcmin(&self) -> f32 {
+        (self.collim_x_arcmin * self.collim_x_arcmin + self.collim_y_arcmin * self.collim_y_arcmin).sqrt()
+    }
+
+    /// True when the Newtonian primary mirror is within the `< 0.8'` diffraction-limited zone.
+    pub fn is_collimated(&self) -> bool {
+        self.collim_error_arcmin() < COLLIM_TOLERANCE_ARCMIN
+    }
+
+    /// Off-axis coma and asymmetric defocus blur in arcseconds. Only affects Newtonian reflectors
+    /// (`TUBE_BIG_TUB_8`); ED refractors (`TUBE_LARKSPUR_80`) are factory-collimated (`0.0"`).
+    pub fn collimation_blur_arcsec(&self, tube_kind: u32) -> f32 {
+        if !is_newtonian(tube_kind) {
+            return 0.0;
+        }
+        let excess = (self.collim_error_arcmin() - COLLIM_TOLERANCE_ARCMIN).max(0.0);
+        if excess <= 0.0 {
+            return 0.0;
+        }
+        excess * COLLIM_COMA_ARCSEC_PER_ARCMIN + excess * excess * COLLIM_DEFOCUS_QUAD_ARCSEC
+    }
+
+    /// Normalized `[-1, 1]` secondary-shadow offset for defocused star-test collimation rendering.
+    pub fn collimation_donut_offset(&self, tube_kind: u32) -> (f32, f32) {
+        if !is_newtonian(tube_kind) {
+            return (0.0, 0.0);
+        }
+        (
+            (self.collim_x_arcmin / COLLIM_MAX_ARCMIN).clamp(-1.0, 1.0),
+            (self.collim_y_arcmin / COLLIM_MAX_ARCMIN).clamp(-1.0, 1.0),
+        )
+    }
+
+    // ---- 3. DEC saddle balance, lock screws & tripod bump --------------------------------------
+
+    /// Front-vs-back torque around the declination saddle in `N·m` (`> 0` front-heavy,
+    /// `< 0` eyepiece-heavy for refractors).
+    pub fn dec_torque_nm(
+        &self,
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+    ) -> f32 {
+        let (mass, moment) =
+            dec_mass_and_moment(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov);
+        (moment + mass * self.dec_slide_m) * GRAVITY_M_S2
+    }
+
+    /// Exact Vixen dovetail slide position in `-0.08..=0.08` m that zeroes DEC torque.
+    pub fn ideal_dec_slide_m(
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+    ) -> f32 {
+        let (mass, moment) =
+            dec_mass_and_moment(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov);
+        (-moment / mass.max(0.01)).clamp(DEC_SLIDE_MIN_M, DEC_SLIDE_MAX_M)
+    }
+
+    /// Slides the tube forward (`+`) or backward (`-`) in the Vixen dovetail clamp.
+    pub fn slide_saddle(&mut self, delta_m: f32, fine: bool) -> f32 {
+        let scale = if fine { DEC_SLIDE_FINE_SCALE } else { 1.0 };
+        self.dec_slide_m = (self.dec_slide_m + delta_m * scale).clamp(DEC_SLIDE_MIN_M, DEC_SLIDE_MAX_M);
+        self.dec_slide_m
+    }
+
+    /// True when DEC saddle torque imbalance is within `±0.18 N·m`.
+    pub fn is_dec_balanced(
+        &self,
+        tube_kind: u32,
+        has_finder: bool,
+        has_barlow: bool,
+        has_eyepiece: bool,
+        has_bahtinov: bool,
+    ) -> bool {
+        self.dec_torque_nm(tube_kind, has_finder, has_barlow, has_eyepiece, has_bahtinov).abs()
+            <= DEC_BALANCE_TOLERANCE_NM
+    }
+
+    pub fn tighten_screw(&mut self) -> u8 {
+        self.lock_screws = (self.lock_screws + 1).min(LOCK_SCREWS_TOTAL);
+        self.lock_screws
+    }
+
+    pub fn loosen_screw(&mut self) -> u8 {
+        self.lock_screws = self.lock_screws.saturating_sub(1);
+        self.lock_screws
+    }
+
+    pub fn screws_tight(&self) -> u8 {
+        self.lock_screws.min(LOCK_SCREWS_TOTAL)
+    }
+
+    pub fn are_screws_tight(&self) -> bool {
+        self.screws_tight() == LOCK_SCREWS_TOTAL
+    }
+
+    /// Applies mount-head slip `(d_az_deg, d_alt_deg)` when a tube is loaded with loose screws.
+    pub fn apply_loose_screw_slip(&mut self, seed: u64) -> (f32, f32) {
+        if self.are_screws_tight() {
+            return (0.0, 0.0);
+        }
+        let loose_frac = f32::from(LOCK_SCREWS_TOTAL - self.screws_tight()) / f32::from(LOCK_SCREWS_TOTAL);
+        let mut rng = Random::new(seed);
+        let d_az = (if rng.chance(0.5) { 1.0 } else { -1.0 }) * (1.2 + 2.4 * rng.unit()) * loose_frac;
+        let d_alt = (if rng.chance(0.5) { 1.0 } else { -1.0 }) * (0.6 + 1.4 * rng.unit()) * loose_frac;
+        self.add_polar_bump(d_az, d_alt);
+        self.goto_active = false;
+        (d_az, d_alt)
+    }
+
+    /// Perturbs polar alignment `(d_az_deg, d_alt_deg)` when a player walks into the tripod.
+    pub fn apply_tripod_bump(&mut self, impulse_mps: f32) -> (f32, f32) {
+        if impulse_mps < TRIPOD_BUMP_THRESHOLD_MPS {
+            return (0.0, 0.0);
+        }
+        let excess = (impulse_mps - TRIPOD_BUMP_THRESHOLD_MPS).min(4.0);
+        let d_az = 0.22 * excess + 0.08 * excess * excess;
+        let d_alt = -(0.11 * excess + 0.03 * excess * excess);
+        self.add_polar_bump(d_az, d_alt);
+        if impulse_mps >= 1.0 {
+            self.goto_active = false;
+        }
+        (d_az, d_alt)
+    }
+
+    fn add_polar_bump(&mut self, d_az_deg: f32, d_alt_deg: f32) {
+        self.polar_bump_az_deg =
+            (self.polar_bump_az_deg + d_az_deg).clamp(-POLAR_BUMP_MAX_DEG, POLAR_BUMP_MAX_DEG);
+        self.polar_bump_alt_deg =
+            (self.polar_bump_alt_deg + d_alt_deg).clamp(-POLAR_BUMP_MAX_DEG, POLAR_BUMP_MAX_DEG);
+    }
+
+    pub fn polar_bump_error_deg(&self) -> f32 {
+        (self.polar_bump_az_deg * self.polar_bump_az_deg + self.polar_bump_alt_deg * self.polar_bump_alt_deg)
+            .sqrt()
+    }
+
+    pub fn clear_polar_bump(&mut self) {
+        self.polar_bump_az_deg = 0.0;
+        self.polar_bump_alt_deg = 0.0;
+    }
+
+    // ---- 4. Eyepiece optical filters -----------------------------------------------------------
+
+    /// Threads `filter` into `eyepiece_kind` (`EYEPIECE_32` or `EYEPIECE_9`). Each physical filter
+    /// stays on its eyepiece across swaps and automatically unthreads from the other eyepiece.
+    pub fn set_filter(&mut self, eyepiece_kind: u32, filter: u8) -> bool {
+        if filter > FILTER_UHC {
+            return false;
+        }
+        match eyepiece_kind {
+            EYEPIECE_32 => {
+                if filter != FILTER_NONE && self.filter_9 == filter {
+                    self.filter_9 = FILTER_NONE;
+                }
+                self.filter_32 = filter;
+                true
+            }
+            EYEPIECE_9 => {
+                if filter != FILTER_NONE && self.filter_32 == filter {
+                    self.filter_32 = FILTER_NONE;
+                }
+                self.filter_9 = filter;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub fn filter_for(&self, eyepiece_kind: u32) -> u8 {
+        match eyepiece_kind {
+            EYEPIECE_32 => self.filter_32,
+            EYEPIECE_9 => self.filter_9,
+            _ => FILTER_NONE,
+        }
+    }
+
+    pub fn active_filter_effect(&self, eyepiece_kind: u32) -> FilterEffect {
+        filter_effect(self.filter_for(eyepiece_kind))
+    }
+
+    // ---- 5 & 6. Thermal cooldown, dew buildup & seeing -----------------------------------------
+
+    /// Tube-current seeing shimmer in arcseconds caused by `mirror_delta_c`.
+    pub fn thermal_seeing_arcsec(&self) -> f32 {
+        self.mirror_delta_c.abs() * THERMAL_SEEING_ARCSEC_PER_C
+    }
+
+    /// Multiplicative image contrast factor in `0.35..=1.0` degraded by optical dew haze.
+    pub fn dew_contrast_factor(&self) -> f32 {
+        1.0 - 0.65 * self.dew_fraction.clamp(0.0, 1.0)
+    }
+
+    /// Advances mirror thermal equilibration and objective/secondary dew state by `dt` seconds.
+    pub fn tick_environment(&mut self, dt: f32, outdoors: bool, cap_on: bool) {
+        if dt <= 0.0 {
+            return;
+        }
+        self.indoors = !outdoors;
+        self.cap_on = cap_on;
+        if outdoors {
+            self.mirror_delta_c *= exp(-dt / THERMAL_TAU_S);
+            if self.mirror_delta_c.abs() < 1e-6 {
+                self.mirror_delta_c = 0.0;
+            }
+        } else {
+            let decay = exp(-dt / THERMAL_WARMUP_TAU_S);
+            self.mirror_delta_c = SHED_WARM_DELTA_C - (SHED_WARM_DELTA_C - self.mirror_delta_c) * decay;
+        }
+        let dew_delta = if outdoors && !cap_on {
+            let cool = 1.0 - 0.5 * (self.mirror_delta_c / SHED_WARM_DELTA_C).clamp(0.0, 1.0);
+            DEW_BUILDUP_RATE_PER_S * cool * dt
+        } else if !outdoors {
+            -DEW_CLEAR_INDOORS_RATE_PER_S * dt
+        } else {
+            -DEW_CLEAR_CAPPED_RATE_PER_S * dt
+        };
+        self.dew_fraction = (self.dew_fraction + dew_delta).clamp(0.0, 1.0);
+    }
+
+    /// Total optical blur FWHM in arcseconds combining seeing, thermal currents, and coma.
+    pub fn total_seeing_arcsec(&self, altitude_rad: f32, tube_kind: u32) -> f32 {
+        let see = seeing_arcsec(altitude_rad, self.mirror_delta_c);
+        let col = self.collimation_blur_arcsec(tube_kind);
+        (see * see + col * col).sqrt()
+    }
+
+    // ---- 7. Equatorial GoTo hand controller ----------------------------------------------------
+
+    pub fn plug_goto(&mut self, plugged: bool) {
+        self.goto_plugged = plugged;
+        if !plugged {
+            self.goto_active = false;
+        }
+    }
+
+    /// Starts a GoTo slew toward `(target_az, target_alt)` with pointing offset proportional
+    /// to `polar_error_deg`. Returns `false` if the controller is not plugged in.
+    pub fn start_slew(&mut self, target_az: f32, target_alt: f32, polar_error_deg: f32, seed: u64) -> bool {
+        if !self.goto_plugged {
+            return false;
+        }
+        let err_rad = polar_error_deg.abs() * DEG;
+        let (off_az, off_alt) = if err_rad <= 1e-6 {
+            (0.0, 0.0)
+        } else {
+            let mut rng = Random::new(seed);
+            let (s, c) = sin_cos(rng.between(0.0, TAU));
+            let mag = err_rad * rng.between(0.45, 0.85);
+            ((mag * c) / cos(target_alt).max(0.15), mag * s)
+        };
+        self.goto_target_az = (target_az + off_az).rem_euclid(TAU);
+        self.goto_target_alt = (target_alt + off_alt).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
+        self.goto_active = true;
+        true
+    }
+
+    pub fn cancel_slew(&mut self) {
+        self.goto_active = false;
+    }
+
+    /// Advances an active GoTo slew by `dt` seconds at `8°/s` along the shortest azimuth arc.
+    pub fn step_slew(&mut self, current_az: f32, current_alt: f32, dt: f32) -> (f32, f32, bool) {
+        let az = current_az.rem_euclid(TAU);
+        if !self.goto_active || !self.goto_plugged || dt <= 0.0 {
+            return (az, current_alt, false);
+        }
+        let d_az = shortest_angle_diff(az, self.goto_target_az);
+        let d_alt = self.goto_target_alt - current_alt;
+        let dist = (d_az * d_az + d_alt * d_alt).sqrt();
+        let max_step = GOTO_SLEW_RATE_RAD_S * dt;
+        if dist <= max_step || dist <= GOTO_ARRIVE_TOL_RAD {
+            self.goto_active = false;
+            return (self.goto_target_az, self.goto_target_alt, true);
+        }
+        let frac = max_step / dist;
+        let new_az = (az + d_az * frac).rem_euclid(TAU);
+        let new_alt = (current_alt + d_alt * frac).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
+        (new_az, new_alt, false)
+    }
+
+    /// Concise observatory optics status readout for the HUD or Field Guide.
+    pub fn optics_status(&self, tube_kind: u32, altitude_rad: f32) -> String {
+        let see = self.total_seeing_arcsec(altitude_rad, tube_kind);
+        let finder = if self.is_finder_aligned() { "Finder ✓" } else { "Finder off" };
+        let mirror =
+            if !is_newtonian(tube_kind) || self.is_collimated() { "Optics ✓" } else { "Collimate mirror" };
+        format!(
+            "{finder} · {mirror} · Seeing {see:.1}\" · ΔT {:+.1}°C · Dew {:.0}%",
+            self.mirror_delta_c,
+            self.dew_fraction * 100.0
+        )
+    }
+}
