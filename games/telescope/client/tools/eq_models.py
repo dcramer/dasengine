@@ -1,0 +1,542 @@
+# /// script
+# dependencies = ["pillow==11.3.0"]
+# ///
+"""Build the equatorial kit. From the repository root, with OUT a scratch directory:
+
+    uv run games/telescope/client/tools/eq_models.py "$OUT"
+    cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 "$OUT"/{tripod,eq_head,cw5,larkspur80}.gltf
+
+Dimensions are in mm in the game's frame until export. North and the objective
+are along -Z. The weight slides along local Y. Put the head at Y=920 and
+put the weight at CROSS - DEC*d (110 <= d <= 382) relative to the head.
+Park the tube at CROSS + DEC*184. Rotate both parts about X by 40 degrees.
+"""
+import json
+from math import cos, radians, sin, sqrt, tau
+from pathlib import Path
+from random import Random
+import struct
+import sys
+
+from PIL import Image, ImageDraw, ImageFont
+
+
+class V(tuple):
+    def __new__(cls, x, y, z):
+        return tuple.__new__(cls, (x, y, z))
+
+    def __add__(self, other):
+        return V(*(a+b for a, b in zip(self, other)))
+
+    def __sub__(self, other):
+        return V(*(a-b for a, b in zip(self, other)))
+
+    def __mul__(self, k):
+        return V(*(a*k for a in self))
+
+    def __neg__(self):
+        return self * -1
+
+    def cross(self, other):
+        x, y, z = self
+        a, b, c = other
+        return V(y*c-z*b, z*a-x*c, x*b-y*a)
+
+    def length(self):
+        return sqrt(sum(a*a for a in self))
+
+    def unit(self):
+        return self * (1/self.length())
+
+
+O, X, Y, Z = V(0, 0, 0), V(1, 0, 0), V(0, 1, 0), V(0, 0, 1)
+
+# sRGB, roughness, metallic factor. All finishes on one object share
+# a single colour / normal / metallic-roughness atlas.
+finishes = {
+    "cast": ("414752", .52, .39),
+    "iron": ("30333a", .79, .26),
+    "black": ("303540", .33, .66),
+    "rubber": ("23252a", .78, 0),
+    "flock": ("10141c", .96, 0),
+    "steel": ("c2cad1", .29, .91),
+    "nickel": ("939da7", .34, .86),
+    "gold": ("e4b967", .28, .84),
+    "blue": ("172f54", .27, .53),
+    "green": ("258060", .34, .58),
+    "pearl": ("f6f5ef", .21, .16),
+    "level": ("99dc35", .16, .06),
+    "bubble": ("edffad", .1, .08),
+    "index": ("ec6136", .4, .2),
+    "latitude": ("ffffff", .38, .46),
+    "scale": ("ffffff", .39, .38),
+    "stencil": ("ffffff", .79, .26),
+    "label": ("ffffff", .23, .16),
+    "glass": ("ffffff", .085, .43),
+}
+
+
+def atlas(folder, name):
+    rgb, normal, orm = [Image.new("RGB", (512, 512), color)
+                        for color in ["white", (128, 128, 255), (255, 255, 255)]]
+    rng = Random(704)
+    # Two repeatable patches. Longitudinal brushed grain on the tubing,
+    # pebbled powder coat on the castings. Keep a gutter around each.
+    for x in range(128):
+        streak = rng.randrange(-10, 11)
+        for y in range(128):
+            grain = rng.randrange(-4, 5) + streak
+            fleck = rng.randrange(-20, 21)
+            for i, tone, dx, dy in [
+                (x, grain, streak, 0),
+                (x+128, fleck, rng.randrange(-17, 18), rng.randrange(-17, 18)),
+            ]:
+                rgb.putpixel((i, y), (234+tone,)*3)
+                normal.putpixel((i, y), (128+dx, 128+dy, 254))
+                orm.putpixel((i, y), (255, 229-tone, 255))
+    draw = ImageDraw.Draw(rgb)
+
+    def text(x, y, words, size, ink):
+        draw.text((x, y), words, fill=ink, font=ImageFont.load_default(size), anchor="mm")
+
+    if name == "eq_head":
+        # Fixed latitude scale around the altitude pivot. The red pointer
+        # lines up with the 40-degree mark in the parked position.
+        draw.rectangle((364, 0, 511, 147), "#292e37")
+        for degree in range(0, 91, 5):
+            a = radians(degree-40)
+            tick = 58 if degree % 10 else 55
+            draw.line([(438+r*sin(a), 74+r*cos(a)) for r in (65, tick)], "#e7e5da", 2)
+            if degree % 20 == 0:
+                text(438+46*sin(a), 74+46*cos(a), str(degree), 10, "#e7e5da")
+        draw.polygon([(434, 111), (442, 111), (438, 116)], "#ff592a")
+        # Separate hour and declination circles, each with a labelled
+        # half-turn on each row so the ticks stay fine in the pack.
+        for j in range(4):
+            y = 152 + j*84
+            draw.rectangle((0, y, 511, y+76), "#d7d9d7")
+            for i in range(121):
+                x = 16+4*i
+                length = 29 if i % 10 == 0 else 20 if i % 5 == 0 else 12
+                draw.line((x, y, x, y+length), "#1b2530", 2)
+                if i % 10 == 0:
+                    mark = (12*j+i//10) % 24 if j < 2 else abs(90-15*(i//10))
+                    text(x, y+48, str(mark), 21, "#202831")
+    elif name == "larkspur80":
+        draw.rectangle((0, 144, 511, 311), "#f6f5ef")
+        text(278, 208, "L A R K S P U R", 43, "#172f54")
+        draw.line((98, 242, 457, 242), "#bf9443", 3)
+        text(278, 266, "80 ED     /     600 mm     f/7.5", 24, "#283f63")
+        draw.polygon([(57, 186), (64, 220), (88, 228), (64, 236),
+                      (57, 270), (50, 236), (26, 228), (50, 220)], "#b58a39")
+        # Radial interference colour on a shallow convex element.
+        for y in range(320, 512):
+            for x in range(192):
+                r = min(1, ((x-96)**2+(y-416)**2)/88**2)
+                rgb.putpixel((x, y), (15+int(25*r*r), 43+int(69*sin(3*r)),
+                                      80+int(35*sin(4*r))))
+    elif name == "cw5":
+        for y in range(144, 368):
+            for x in range(512):
+                fleck = rng.randrange(-4, 5)
+                rgb.putpixel((x, y), (44+fleck, 47+fleck, 53+fleck))
+                normal.putpixel((x, y), (rng.randrange(111, 146), rng.randrange(111, 146), 254))
+        text(256, 260, "5 kg", 100, "#dfded3")
+    for suffix, image in zip(("color", "normal", "orm"), (rgb, normal, orm)):
+        image.save(folder / f"{name}_{suffix}.png")
+
+
+def uv(mat, u, v):
+    if mat in ("steel", "nickel"):
+        return (8+112*u, 8+112*v)
+    if mat in ("iron", "cast"):
+        return (136+112*u, 8+112*v)
+    return (272+64*u, 24+64*v)
+
+
+class Model:
+    def __init__(self):
+        self.faces = {}
+
+    def face(self, mat, points, normals=None, coords=None):
+        if normals is None:
+            a, b, c = points[:3]
+            normals = [(b-a).cross(c-a).unit()]*len(points)
+        if coords is None:
+            coords = [uv(mat, u, v) for u, v in [(0, 1), (1, 1), (1, 0), (0, 0)]]
+        vertices = list(zip(points, normals, coords))
+        for j in range(2, len(vertices)):
+            self.faces.setdefault(mat, []).extend([vertices[0], vertices[j-1], vertices[j]])
+
+    def turn(self, p, axis, profile, sides=32, radial=None, flutes=0):
+        """Revolve (radius, height, finish from previous station) pairs.
+        Winding runs up the outside and down the bore. No stacked end plates.
+        """
+        if radial is None:
+            radial = (Y if abs(axis[0]) > .9 else X)
+            radial = axis.cross(radial).cross(axis).unit()
+        across = axis.cross(radial)
+        spoke = [radial*cos(tau*i/sides) + across*sin(tau*i/sides) for i in range(sides)]
+        for prev, (r, h, profile_mat) in zip(profile, profile[1:]):
+            old, start = prev[:2]
+            dr, dh = r-old, h-start
+            # Stretch the grain along tubing but keep cast textures roughly
+            # square. End each repetition exactly at a meridian.
+            repeats = 1
+            if dh and not dr and profile_mat in ("cast", "iron", "stencil"):
+                repeats = max(n for n in (1, 2, 4, 8) if sides % n == 0 and n <= max(1, tau*r/abs(dh)))
+            for i in range(sides):
+                mat = profile_mat
+                if mat == "label" and not 11 <= i % 32 < 21:
+                    mat = "pearl"
+                if mat == "stencil" and not 24 <= i < 40:
+                    mat = "iron"
+
+                points, normals, coords = [], [], []
+                for j, radius, z, t in [(i, old, start, 0), (i+1, old, start, 0),
+                                        (i+1, r, h, 1), (i, r, h, 1)]:
+                    if not radius and j != i:
+                        continue
+                    ray = spoke[j % sides]
+                    bump = flutes if j % 2 and radius else 0
+                    points.append(p + axis*z + ray*(radius+bump))
+                    normal = axis + ray*(radius/160) if mat == "glass" else ray*dh-axis*dr
+                    normals.append(normal.unit())
+                    u = j/sides
+                    if mat == "latitude":
+                        coord = (438+2.35*radius*sin(tau*u), 74+2.35*radius*cos(tau*u))
+                    elif mat == "scale":
+                        row = (2 if axis == DEC else 0) + 2*i//sides
+                        coord = (16+480*(2*u-2*i//sides), 155+84*row+69*(1-t))
+                    elif mat == "glass":
+                        coord = (96+2.2*radius*cos(tau*u), 416-2.2*radius*sin(tau*u))
+                    elif mat == "label":
+                        # Read along the tube, upright on both flanks.
+                        side = 2*i//sides
+                        coord = (16+480*(t if side == 1 else 1-t),
+                                 228-960*(u-.25-side*.5)*(-1)**side)
+                    elif mat == "stencil":
+                        coord = (8+496*(u-.375)*4, 175+176*(1-t))
+                    elif dh == 0:
+                        f = .48*radius/max(old, r)
+                        coord = uv(mat, .5+f*cos(tau*u), .5-f*sin(tau*u))
+                    else:
+                        coord = uv(mat, u*repeats-i*repeats//sides, 1-t)
+                    coords.append(coord)
+                self.face(mat, points, None if flutes else normals, coords)
+
+    def drum(self, p, axis, lo, hi, radius, mat, sides=24, bevel=1, flutes=0):
+        section = [(0, lo), (radius-bevel, lo, mat), (radius, lo+bevel, mat),
+                   (radius, hi-bevel, mat), (radius-bevel, hi, mat), (0, hi, mat)]
+        self.turn(p, axis, section, sides, flutes=flutes)
+
+    def knob(self, p, axis, radius, length, mat="black", flutes=1):
+        self.drum(p, axis, 0, length, radius-flutes, mat, 40, 1.3, flutes)
+        self.drum(p, axis, length, length+1.6, radius*.62, "rubber", 20, .45)
+
+    def prism(self, p, a, b, path, depth, mat, bevel=1):
+        """Extrude a convex section with mitred bevels at both ends."""
+        axis = a.cross(b)
+        ring = [p + a*x + b*y for x, y in path]
+        inside = []
+        for i, q in enumerate(ring):
+            left, right = (ring[i-1]-q).unit(), (ring[(i+1) % len(ring)]-q).unit()
+            inside.append(q + (left+right)*(bevel/left.cross(right).length()))
+        front = [q+axis*(depth/2) for q in inside]
+        back = [q-axis*(depth/2) for q in inside]
+        self.face(mat, front, coords=[uv(mat, .5, .5)]*len(path))
+        self.face(mat, back[::-1], coords=[uv(mat, .5, .5)]*len(path))
+        for i in range(len(path)):
+            a0, a1 = ring[i-1], ring[i]
+            d = axis*(depth/2-bevel)
+            self.face(mat, [a0-d, a1-d, a1+d, a0+d])
+            self.face(mat, [a0+d, a1+d, front[i], front[i-1]])
+            self.face(mat, [back[i-1], back[i], a1-d, a0-d])
+
+    def box(self, p, a, b, w, h, depth, mat, bevel=1):
+        x, y = w/2, h/2
+        self.prism(p, a, b, [(-x, -y), (x, -y), (x, y), (-x, y)], depth, mat, bevel)
+
+    def export(self, folder, name):
+        atlas(folder, name)
+        buf = bytearray()
+        views, accessors, materials, primitives = [], [], [], []
+
+        def attribute(rows, kind):
+            start = len(buf)
+            for row in rows:
+                buf.extend(struct.pack("<" + "f"*len(row), *row))
+            views.append(dict(buffer=0, byteOffset=start, byteLength=len(buf)-start))
+            accessors.append(dict(bufferView=len(views)-1, componentType=5126, count=len(rows),
+                                  type=kind, min=list(map(min, zip(*rows))), max=list(map(max, zip(*rows)))))
+            return len(accessors)-1
+
+        for mat, vertices in self.faces.items():
+            color, rough, metal = finishes[mat]
+            pbr = dict(baseColorFactor=[(c/255)**2.2 for c in bytes.fromhex(color)]+[1],
+                       metallicFactor=metal, roughnessFactor=rough,
+                       baseColorTexture=dict(index=0), metallicRoughnessTexture=dict(index=2))
+            materials.append(dict(name=mat, pbrMetallicRoughness=pbr, normalTexture=dict(index=1)))
+            # Undo the importer's half turn from glTF forward to engine forward.
+            pos = [(-x/1000, y/1000, -z/1000) for (x, y, z), _, _ in vertices]
+            normals = [(-x, y, -z) for _, (x, y, z), _ in vertices]
+            tex = [(u/512, v/512) for _, _, (u, v) in vertices]
+            attrs = dict(POSITION=attribute(pos, "VEC3"), NORMAL=attribute(normals, "VEC3"),
+                         TEXCOORD_0=attribute(tex, "VEC2"))
+            primitives.append(dict(material=len(materials)-1, attributes=attrs))
+        (folder / f"{name}.bin").write_bytes(buf)
+        gltf = dict(asset=dict(version="2.0"), scene=0, scenes=[dict(nodes=[0])],
+                    nodes=[dict(mesh=0, name=name)], meshes=[dict(primitives=primitives)],
+                    buffers=[dict(uri=name+".bin", byteLength=len(buf))],
+                    bufferViews=views, accessors=accessors, materials=materials,
+                    images=[dict(uri=f"{name}_{s}.png") for s in ("color", "normal", "orm")],
+                    textures=[dict(source=i) for i in range(3)])
+        (folder / f"{name}.gltf").write_text(json.dumps(gltf))
+
+
+def tray(m, out, across):
+    # Each third is a fan between a clipped triangle and a through-hole.
+    # Walk the perimeter in order so both skins meet the same bore wall.
+    corners = [(0, 0), (51, -51*sqrt(3)), (177, -19),
+               (185, -12), (185, 12), (177, 19), (51, 51*sqrt(3))]
+    center = Y*581 + out*102
+    rim, hole = [], []
+    steps = 8
+    for (x0, y0), (x, y) in zip(corners, corners[1:]+corners[:1]):
+        for j in range(steps):
+            p = out*(x0+(x-x0)*j/steps) + across*(y0+(y-y0)*j/steps) + Y*581
+            rim.append(p)
+            hole.append(center + (p-center).unit()*16.25)
+    d = Y*3
+    for i, q in enumerate(rim):
+        p, h, k = rim[i-1], hole[i-1], hole[i]
+        a, b = (h-center).unit(), (k-center).unit()
+        outer, inner = h+a*2.4, k+b*2.4
+        lip = Y*5
+        top = [p+d, q+d, inner+d, outer+d]
+        m.face("cast", top, coords=[uv("cast", .5+x/390, .5+z/390) for x, _, z in top])
+        m.face("black", [p-d, h-d, k-d, q-d])
+        m.face("black", [k-d, h-d, h+lip, k+lip], [-b, -a, -a, -b])
+        m.face("nickel", [outer+lip, inner+lip, k+lip, h+lip])
+        m.face("black", [outer+d, inner+d, inner+lip, outer+lip], [a, b, b, a])
+        if steps < i <= len(rim)-steps:
+            m.face("black", [p-d, q-d, q+d, p+d])
+
+
+def tripod(m):
+    # The centre bolt pulls the spreader against all three legs.
+    m.turn(O, Y, [(0, 562), (17, 562, "black"), (17, 576, "black"), (24, 576, "cast"),
+                  (24, 588, "cast"), (22, 590, "cast"), (6, 590, "black"),
+                  (6, 869, "steel"), (28, 869, "black"), (53, 875, "cast"),
+                  (78, 897, "cast"), (78, 912, "cast"), (75, 915, "black"),
+                  (65, 915, "black"), (65, 920, "nickel"), (0, 920, "nickel")])
+    m.knob(Y*562, -Y, 23, 21)
+    for i in range(3):
+        a = i*tau/3
+        out = V(sin(a), 0, cos(a))
+        across = Y.cross(out)
+        tray(m, out, across)
+        foot = out*430
+        m.turn(foot, Y, [(0, 0), (21, 0, "rubber"), (24, 3, "rubber"),
+                         (24, 8, "rubber"), (22, 9, "rubber"), (24, 11, "rubber"),
+                         (24, 15, "rubber"), (22, 21, "rubber"), (17, 25, "rubber"),
+                         (0, 25, "rubber")], 24)
+        bottom, hinge = foot+Y*17, out*83+Y*876
+        leg = (hinge-bottom).unit()
+        m.turn(bottom, leg, [(0, -2), (18, -2, "black"), (20, 4, "rubber"),
+                             (20, 32, "rubber"), (18, 36, "rubber"), (16, 36, "black"),
+                             (16, 322, "steel"), (23, 322, "black"), (26, 326, "cast"),
+                             (26, 365, "cast"), (24, 369, "black"), (22, 369, "black"),
+                             (22, 842, "steel"), (25, 842, "black"), (26, 845, "black"),
+                             (26, 887, "cast"), (20, 905, "cast"), (0, 905, "cast")], 28)
+        clamp = bottom + leg*346
+        normal = across.cross(leg)
+        m.drum(clamp, normal, 17, 39, 11, "black", 16)
+        m.knob(clamp+normal*39, normal, 15, 19)
+        m.drum(hinge, across, -29, 29, 23, "cast")
+        for side in [-1, 1]:
+            # Clevis ears, axle washers and hex heads.
+            m.prism(hinge+across*(side*29), out, Y,
+                    [(-44, 5), (-8, -18), (13, -16), (21, -4), (16, 35), (-41, 35)],
+                    12, "cast", 2.5)
+            axis = across*side
+            m.drum(hinge, axis, 35, 38, 14, "nickel", 20, .7)
+            m.drum(hinge, axis, 38, 45, 10, "steel", 6)
+        # Raised ribs along the edges act as lips on the tray.
+        for side in [-1, 1]:
+            start = out*51 + across*(side*51*sqrt(3))
+            end = out*177 + across*(side*19)
+            along = (end-start).unit()
+            m.box((start+end)*.5 + Y*587, along, Y, (end-start).length()-5, 8, 5, "black")
+
+    # Bull's-eye vial sunk below the protective bezel, clear of the mount.
+    vial = Z*(-89)
+    m.turn(vial, Y, [(0, 896), (13, 896, "cast"), (16, 899, "cast"),
+                     (16, 917, "cast"), (14, 919, "black"), (11, 919, "black"),
+                     (11, 916, "nickel"), (6.2, 916, "level"), (5.4, 916, "black"),
+                     (4, 916, "level"), (3.5, 916.6, "bubble"), (0, 917, "bubble")])
+
+
+def cw5(m):
+    # Symmetric recessed faces, chamfered bore entrances and a raised boss.
+    m.turn(O, Y, [(10, -22), (12, -24, "nickel"), (24, -24, "iron"),
+                  (27, -21, "iron"), (61, -21, "iron"), (64, -24, "iron"),
+                  (68, -24, "iron"), (71, -22, "iron"), (72.5, -18, "iron"),
+                  (72.5, 18, "stencil"), (71, 22, "iron"), (68, 24, "iron"),
+                  (64, 24, "iron"), (61, 21, "iron"), (27, 21, "iron"),
+                  (24, 24, "iron"), (12, 24, "iron"), (10, 22, "nickel"),
+                  (10, -22, "black")], 64)
+    m.drum(O, X, 68, 77, 12, "iron", 24, 2)
+    m.drum(O, X, 77, 83, 9, "gold", 6)
+    m.drum(O, X, 83, 96, 5, "gold", 20)
+    m.knob(X*96, X, 17, 19, flutes=1.3)
+    m.drum(O, X, 116.6, 119, 7, "gold", 24, .6)
+
+
+# Polar axis points at the north celestial pole. The declination axis is
+# perpendicular, with its positive end under the dovetail.
+RA = V(0, sin(radians(40)), -cos(radians(40)))
+DEC = RA.cross(-X)
+PIVOT = Y*153
+CROSS = PIVOT + RA*121
+
+
+def eq_head(m):
+    m.turn(O, Y, [(0, 0), (61, 0, "black"), (63, 2, "black"), (63, 10, "black"),
+                  (61, 12, "nickel"), (61, 15, "nickel"), (65, 15, "cast"),
+                  (65, 33, "cast"), (62, 36, "cast"), (0, 36, "cast")], 40)
+    # Splayed altitude cheeks leave a slot for the RA cradle to tilt.
+    m.prism(O, Z, Y, [(-62, 28), (61, 28), (59, 50), (19, 127), (-33, 112)],
+            58, "cast", 4)
+    for sign in [-1, 1]:
+        side = X*sign
+        m.prism(side*47, Y, Z, [(27, -43), (143, -32), (168, -19), (176, 1),
+                                (163, 25), (39, 45), (27, 39)], 17, "cast", 3)
+        m.turn(PIVOT, side, [(0, 50), (27, 50, "black"), (29, 52, "cast"),
+                             (29, 58, "cast"), (28, 60, "nickel"),
+                             (14, 60, "latitude"), (0, 60, "black")], 48, -Y)
+        m.drum(PIVOT, side, 60, 63, 15, "nickel", 24, .8)
+        m.drum(PIVOT, side, 63, 70, 12, "black", 6)
+        # Opposed altitude jacks and the two tangent screws for azimuth.
+        alt = Y*54 + Z*(sign*49)
+        m.box(alt, X, Y, 36, 44, 24, "cast", 3)
+        m.drum(alt, Z*sign, 11, 29, 5, "steel", 16)
+        m.knob(alt+Z*(sign*29), Z*sign, 12, 18)
+        az = Y*21 - Z*45
+        m.drum(az, side, 30, 56, 8, "cast", 16)
+        m.drum(az, side, 56, 68, 4, "nickel", 12)
+        m.knob(az+side*68, side, 11, 17)
+    # Rear polar finder cap, RA circle, clutch and main bearing casting.
+    m.turn(PIVOT, RA, [(0, -105), (18, -105, "rubber"), (23, -101, "rubber"),
+                       (23, -85, "rubber"), (21, -83, "black"), (27, -83, "black"),
+                       (31, -79, "black"), (31, -73, "black"), (37, -73, "nickel"),
+                       (37, -57, "scale"), (38, -57, "black"), (41, -54, "black"),
+                       (41, -40, "black"), (44, -35, "cast"), (44, 44, "cast"),
+                       (47, 51, "cast"), (47, 67, "cast"), (45, 69, "black"),
+                       (41, 69, "black"), (41, 75, "nickel"), (38, 79, "black"),
+                       (38, 102, "black"), (0, 102, "black")], 48)
+    m.box(PIVOT-RA*49+DEC*41, X, RA, 2.5, 11, 3, "index", .5)
+    # One section runs from the toe saver to the saddle. The exposed
+    # straight portion of the 18 mm shaft is exactly 320 mm.
+    m.turn(CROSS, DEC, [(0, -421), (12, -421, "black"), (16, -418, "black"),
+                        (16, -408, "black"), (14, -406, "black"), (9, -406, "black"),
+                        (9, -86, "steel"), (21, -86, "black"), (25, -82, "black"),
+                        (25, -69, "black"), (36, -69, "black"), (42, -63, "cast"),
+                        (42, 32, "cast"), (46, 36, "cast"), (46, 48, "cast"),
+                        (43, 51, "black"), (40, 51, "nickel"), (40, 67, "scale"),
+                        (42, 67, "black"), (42, 78, "black"), (37, 82, "black"),
+                        (37, 94, "cast"), (0, 94, "cast")], 48)
+    m.box(CROSS+DEC*43+X*46, RA, DEC, 3, 10, 3, "index", .6)
+    for p, axis in [(PIVOT+RA*58, X), (CROSS-DEC*21, -X)]:
+        m.drum(p, axis, 36, 54, 11, "black", 16)
+        m.knob(p+axis*54, axis, 13, 14)
+    # Vixen saddle bed at +104. The jaws overhang a 44 mm channel.
+    m.box(CROSS+DEC*98, X, DEC, 84, 12, 108, "black", 2)
+    for side in [-1, 1]:
+        path = [(22, 104), (40, 104), (40, 119), (36, 123), (17, 123)]
+        if side == -1:
+            path = [(-x, y) for x, y in path[::-1]]
+        m.prism(CROSS, X, DEC, path, 103, "black", 1.5)
+    for shift in [-31, 31]:
+        p = CROSS + DEC*113 + RA*shift
+        m.drum(p, X, 18.5, 26, 4, "gold", 16)
+        m.drum(p, X, 39, 54, 4.5, "steel", 16)
+        m.knob(p+X*54, X, 13, 21)
+        m.drum(p, X, 76.6, 79, 6, "gold", 16, .5)
+
+
+def larkspur80(m):
+    # The white 96 x 560 tube continues inside the sliding dew shield.
+    # Follow the shield back down its flocked interior to the lens cell.
+    m.turn(O, Z, [(0, -280), (48, -280, "pearl"), (48, -77, "pearl"),
+                  (48, 77, "label"), (48, 280, "pearl"), (0, 280, "black")], 64, -Y)
+    m.turn(O, -Z, [(49, 166), (54, 166, "black"), (56, 168, "blue"),
+                   (56, 175, "blue"), (56, 177, "gold"), (56, 185, "blue"),
+                   (55, 186, "pearl"), (55, 329, "pearl"), (56, 330, "blue"),
+                   (56, 336, "blue"), (56, 338, "gold"), (56, 342, "blue"),
+                   (54, 344, "blue"), (51, 344, "black"), (50, 343, "black"),
+                   (50, 296, "flock"), (47, 296, "flock"), (47, 299, "black"),
+                   (45, 301, "black"), (40, 301, "black"), (40, 296, "flock"),
+                   (32, 297.8, "glass"), (24, 299.2, "glass"), (16, 300.2, "glass"),
+                   (8, 300.8, "glass"), (0, 301, "glass")], 64)
+    m.turn(O, Z, [(49, -166), (49, -275, "black"), (48, -275, "black")], 48)
+    # Saddle contact at Y=-80. Each ring has a hinge, catch, captive
+    # thumb nut and two socket heads on its mounting foot.
+    m.prism(O, X, Y, [(-21.5, -80), (21.5, -80), (16, -60), (-16, -60)],
+            260, "green", 2)
+    m.box(-Y*58, X, Y, 30, 4, 248, "black", .8)
+    for z in [-91, 91]:
+        p = Z*z
+        m.turn(p, Z, [(47.9, -10), (52.5, -10, "black"), (54, -8.5, "black"),
+                      (54, 8.5, "black"), (52.5, 10, "black"), (47.9, 10, "black"),
+                      (47.9, -10, "rubber")], 64)
+        m.box(p-Y*52, X, Y, 26, 8, 24, "black", 1.5)
+        m.drum(p-X*54, Z, -13, 13, 5, "black", 16)
+        m.drum(p-X*54, Z, 13, 15, 3, "nickel", 12, .5)
+        for side in [-1, 1]:
+            m.box(p+X*57+Y*(side*5), X, Y, 14, 8, 16, "black")
+            m.drum(p+X*(side*10), -Y, 80, 83, 4, "black", 6, .5)
+        m.drum(p+X*59, Y, -12, 12, 3, "nickel", 12)
+        m.knob(p+X*59+Y*11, Y, 8, 9, flutes=.6)
+
+    # Rotator and reducer, Crayford body, polished drawtube and visual back.
+    m.turn(O, Z, [(0, 280), (48, 280, "blue"), (48, 288, "blue"), (48, 290, "gold"),
+                  (48, 295, "blue"), (42, 301, "black"), (38, 301, "black"),
+                  (38, 315, "black"), (36, 317, "black"), (36, 346, "black"),
+                  (33, 349, "black"), (27, 349, "black"), (27, 369, "nickel"),
+                  (31, 369, "black"), (32, 371, "black"), (32, 378, "black"),
+                  (31, 379, "black"), (19, 379, "black"), (19, 390, "steel"),
+                  (0, 390, "black")], 40)
+    m.drum(Z*309, Y, 36, 45, 3, "nickel", 12)
+    m.knob(Z*309+Y*45, Y, 7.5, 9, flutes=.6)
+    p = Z*329 - Y*33
+    m.box(p, Y, Z, 20, 34, 72, "black", 3)
+    for side in [-1, 1]:
+        axle = X*side
+        m.drum(p, axle, 36, 50, 7, "nickel", 16)
+        m.drum(p, axle, 50, 54, 14, "black")
+        m.knob(p+axle*54, axle, 19, 17, flutes=1.1)
+    m.drum(p, X, 72.6, 77, 7, "black")
+    m.knob(p+X*77, X, 12, 14, "gold", .85)
+    m.drum(Z*375, Y, 30, 43, 3, "steel", 12)
+    m.knob(Z*375+Y*43, Y, 7, 7, flutes=.6)
+
+    # The 45-degree mirror housing turns into an open 1.25 inch socket.
+    p = Z*414
+    m.prism(p, Y, Z, [(-21, -26), (22, -26), (22, 22), (12, 22), (-21, -11)],
+            42, "black", 2)
+    m.turn(p, Y, [(0, 22), (21, 22, "black"), (23, 24, "black"),
+                  (23, 47, "black"), (23, 49, "gold"), (23, 54, "black"),
+                  (22, 55, "black"), (16.5, 55, "black"), (15.875, 54, "nickel"),
+                  (15.875, 26, "flock"), (0, 26, "flock")])
+    m.drum(p+Y*39, X, 22, 31, 3, "gold", 12)
+    m.knob(p+Y*39+X*31, X, 7, 9, flutes=.6)
+
+
+if __name__ == "__main__":
+    out = Path(sys.argv[1])
+    out.mkdir(exist_ok=True, parents=True)
+    for build in (tripod, eq_head, cw5, larkspur80):
+        model = Model()
+        build(model)
+        model.export(out, build.__name__)
