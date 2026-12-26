@@ -7,7 +7,10 @@ use das_place::{Place, Spot};
 use telescope_shared::{
     house_state::DoorLeaf,
     sky::{BODIES, observation, to_world},
-    yard::{FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, SHED_EYEPIECE_9, TASK, door_solid, layout},
+    yard::{
+        FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, SHED_EYEPIECE_9, TASK, door_solid, house_prop_solids,
+        layout,
+    },
 };
 
 const TUBES: [Vec3; 2] = [Vec3::new(8.6, 2.49, -1.45), Vec3::new(8.6, 2.49, 0.05)];
@@ -62,14 +65,14 @@ const ZONES: [Zone; 7] = [
         cone: 96.,
     },
     Zone {
-        bulbs: &[Vec3::new(3.4, 2.84, -15.9), Vec3::new(2.86, 1.5, -17.42)],
+        bulbs: &[Vec3::new(3.4, 2.84, -15.9), Vec3::new(2.889, 1.789, -17.33)],
         color: Vec3::new(1., 0.84, 0.653),
         strength: 3.4,
         reach: 5.,
         cone: 115.,
     },
     Zone {
-        bulbs: &[Vec3::new(-7.5, 1.4, -14.9), Vec3::new(-7.5, 1.4, -17.1)],
+        bulbs: &[Vec3::new(-7.55, 1.4, -14.9), Vec3::new(-7.55, 1.4, -17.1)],
         color: Vec3::new(1., 0.744, 0.516),
         strength: 3.8,
         reach: 5.,
@@ -161,7 +164,7 @@ fn architecture(world: &mut World) -> Entity {
         light,
     ));
     let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
-    for solid in layout() {
+    for solid in layout().into_iter().chain(house_prop_solids()) {
         let spot = Spot { turn: solid.turn, ..at(solid.middle) };
         world.spawn((spot, Collider { size: solid.size, form: solid.form, ..Collider::default() }));
     }
@@ -217,6 +220,7 @@ mod tests {
         let mut actual: Vec<_> = world.view::<(&Spot, &Collider)>().map(|(_, pair)| pair).collect();
         for solid in layout()
             .into_iter()
+            .chain(house_prop_solids())
             .chain(INITIAL_DOORS.into_iter().enumerate().map(|(i, open)| door_solid(i, open)))
         {
             let found = actual
@@ -265,6 +269,7 @@ mod tests {
         // leaf, onto the axes of the full 1.90 m clear opening.
         for solid in layout()
             .into_iter()
+            .chain(house_prop_solids())
             .chain(INITIAL_DOORS.into_iter().enumerate().map(|(i, open)| door_solid(i, open)))
         {
             let half = (solid.turn.right().abs() * solid.size.x

@@ -259,7 +259,7 @@ def turned(e, mat, at, profile, sides=32):
 
 
 def scans(data, out):
-    # Art above the sofa and console, cropped from the same sky as outside.
+    # Art above the sofa and side table, cropped from the same sky as outside.
     art = Image.new("RGB", (1024, 1024))
     for top, file in [(0, "milkyway"), (512, "moon-color")]:
         img = Image.open(data/(file+".webp")).convert("RGB")
@@ -1203,7 +1203,9 @@ def window(a, b, low, high, z, sign):
     with solid(((a+b)/2, (high+low)/2, z), Y, pi if sign < 0 else 0) as e:
         for t in SIGNS:
             board(e, "cream", (t*w/2, 0, 0), (.091, h, .247), .005)
-            board(e, "cream", (0, t*h/2, 0), (w+.24, .087, .266), .006)
+            # The kitchen tap rises just inside the sill.
+            depth = .214 if a == 2.15 and t < 0 else .266
+            board(e, "cream", (0, t*h/2, 0), (w+.24, .087, depth), .006)
         board(e, "pane", ZERO, (w-.08, h-.08, .007))
         board(e, "cream", ZERO, (.036, h-.076, .048), .003)
         board(e, "cream", ZERO, (w-.076, .035, .042), .003)
@@ -1235,7 +1237,8 @@ def shell():
     block("ivory", (-.8, 3.115, -14), (14.4, .07, 8))
 
     def wall(a, b, lo, hi, z, outside, front, back):
-        # Both skins and the baseboards belong to the same solid.
+        # Split partial baseboards from the wall so their collision stops
+        # at the cabinets too.
         depth = .16 if outside else .12
         with solid(((a+b)/2, (lo+hi)/2, z)) as e:
             width, height = b-a, hi-lo
@@ -1248,8 +1251,12 @@ def shell():
                             board(e, mat, (0, (l+h-lo-hi)/2, side*.089),
                                   (width-.004, h-l-.002, .022), 0, X, -side*.097)
                 elif lo == .36:
-                    board(e, "cream", (0, .059-height/2, side*(depth/2+.009)),
-                          (width-.004, .118, .022), .003)
+                    if outside and mat == "celadon":
+                        if a < 1.75:
+                            block("cream", ((a+1.75)/2, .419, z-.089), (1.75-a-.004, .118, .022), .003)
+                    else:
+                        board(e, "cream", (0, .059-height/2, side*(depth/2+.009)),
+                              (width-.004, .118, .022), .003)
 
     # Openings are cuts through both faces, never a backdrop behind the glazing.
     for z, side, runs in [
@@ -1285,7 +1292,15 @@ def shell():
         with solid((x, 1.72, (a+b)/2)) as e:
             for t, mat in zip(SIGNS, (left, right)):
                 board(e, mat, (t*d/2, 0, 0), (d, 2.72, b-a))
-                if mat != "clapboard":
+                if mat == "clapboard" or (x == 6.32 and mat == "celadon"):
+                    continue
+                if mat == "tile":
+                    # Cut the trim around the vanity and cistern.
+                    lo, hi = (-16.12, -15.08) if t > 0 else (-16.106, -15.694)
+                    for start, end in ((a, lo), (hi, b)):
+                        block("cream", (x+t*(d+.009), .418, (start+end)/2),
+                              (.021, .114, end-start-.05), .003)
+                else:
                     board(e, "cream", (t*(d+.009), -1.302, 0), (.021, .114, b-a-.05), .003)
     block("cream", (1.2, 2.91, -11.43), (.154, .34, 2.54), .005)
     for i, (x, z, side) in enumerate([(.22, -10.16, -1), (.36, -10.16, -1), (.08, -10.16, -1),
@@ -1384,26 +1399,10 @@ def table(x, z, w, d, top):
             board(e, "iron", (s*(w/2-.055), (top-.4)/2, t*(d/2-.055)), (.035, top-.394, .035))
 
 
-def seating(x, z, count, angle):
-    w = .62*count
-    fabric = "teal" if count > 1 else "rust"
-    with solid((x, .36, z), Y, angle) as e:
-        for s, t in product(SIGNS, repeat=2):
-            board(e, "walnut", (s*w/2, .073, t*.34), (.064, .146, .064), .009)
-        board(e, fabric, (0, .224, 0), (w+.24, .18, .84), .045)
-        for s in SIGNS:
-            board(e, fabric, (s*(w/2+.06), .438, -.02), (.14, .42, .855), .057)
-        for i in range(count):
-            u = (i-(count-1)/2)*.62
-            board(e, fabric, (u, .39, .092), (.614, .176, .689), .063)
-            board(e, fabric, (u, .616, -.318), (.618, .548, .208), .085, X, -.17)
-        board(e, "ochre", (-w/2+.194, .62, -.127), (.385, .36, .159), .072, Z, .21)
-
-
 def rug(x, z, w, d, color):
     # Clear the finished floor and leave 2 mm between the woven borders
     # to allow for quantization without raising the pile above 19 mm.
-    with solid((x, .3632, z)) as e:
+    with solid((x, .3625, z)) as e:
         board(e, color, (0, .0035, 0), (w, .007, d), .002)
         for i, mat in enumerate(("flax", "teal", "ochre", color)):
             board(e, mat, (0, .0078+i*.002, 0), (w-.09-i*.055, .0024, d-.09-i*.055))
@@ -1450,80 +1449,16 @@ def bookshelf(x, z, angle, width):
 
 
 def rooms():
-    rug(-5.6, -12.1, 2.9, 1.9, "rust")
-    seating(-5.6, -13.42, 3, 0)
-    seating(-7, -11.05, 1, 2.3)
-    table(-5.6, -12.2, 1.2, .6, .7505)
-    with solid((-5.6, .75, -12.2)) as e:
-        board(e, "navy", (-.15, .008, .05), (.21, .016, .28), .004, Y, .35)
-        turned(e, "porcelain", (.32, 0, .1), [(0, .034), (.09, .042), (.09, .037), (.015, .032)])
+    # Keep the coffee table rug inside the scanned sofa and armchair feet.
+    rug(-5.6, -12.1, 1.90, 1.62, "rust")
     table(.45, -13.75, 1.1, .34, 1.1805)
     lamp(-7.25, -13.35, .36, 1.98, "living")
     lamp(.15, -13.66, 1.18, 1.5, "living")
     bookshelf(-1.96, -13.77, 0, 1.05)
     picture(-5.6, 2.12, -13.92, 1.75, .56)
     picture(.45, 2.2, -13.92, .62, .62, True)
-    picture(-2.625, 2, -10.18, .82, .82, True, pi)
 
-    # Island and L-shaped run of cupboards. The shelf is on the east
-    # wall, more than two metres from the nearest window treatment.
-    for x, z, w, yaw, n in [(3.7, -12.5, 1.5, 0, 3), (4, -10.48, 4.44, pi, 7),
-                            (5.92, -11.88, 2.12, -pi/2, 4)]:
-        depth = .76 if n == 3 else .629
-        with solid((x, .36, z), Y, yaw) as e:
-            board(e, "walnut", (0, .084, 0), (w-.116, .168, depth-.13))
-            board(e, "navy", (0, .48, 0), (w-.036, .772, depth-.084), .009)
-            board(e, "stone", (0, .884, 0), (w, .052, depth), .01)
-            for j in range(n):
-                q = (j+.5-n/2)*(w-.04)/n
-                board(e, "paint" if n == 3 else "navy", (q, .482, depth/2-.034),
-                      ((w-.04)/n-.008, .742, .027), .007)
-                board(e, "brass", (q, .736, depth/2-.013), (.139, .016, .031), .006)
-    # Rolled sink rim beneath the window, swan-neck tap and ribbed drainboard.
-    with solid((2.9, 1.27, -10.49)) as e:
-        board(e, "steel", (0, .004, 0), (1.047, .012, .44), .004)
-        board(e, "iron", (-.204, .01, 0), (.534, .008, .367), .003)
-        board(e, "mirror", (-.204, .014, 0), (.492, .006, .331), .002)
-        drum(e, "iron", (-.204, .018, .04), .035, .004)
-        for j in range(7):
-            board(e, "steel", (.125+j*.057, .011, 0), (.017, .009, .318), .004)
-        drum(e, "steel", (-.204, .091, .212), .017, .186)
-        for j in range(12):
-            a = pi*(j+.5)/12
-            board(e, "steel", (-.204, .181+.096*sin(a), .116+.096*cos(a)),
-                  (.027, .034, .027), .009, X, -a)
-        drum(e, "steel", (-.204, .166, .02), .018, .041)
-    with solid((5.92, 1.27, -12.36)) as e:
-        board(e, "glass", (0, .008, 0), (.523, .019, .79), .006)
-        for t, r in zip(SIGNS, (.104, .084)):
-            for s in SIGNS:
-                p = (.115*s, .018, .161*t)
-                drum(e, "steel", p, r, .005, sides=24)
-                drum(e, "iron", add(p, (0, .003, 0)), r-.006, .004, sides=24)
-    for x in (3.3, 4.1):
-        with solid((x, .36, -13.12)) as e:
-            turned(e, "iron", ZERO, [(0, .148), (.028, .139), (.067, .029), (.632, .022)], 16)
-            turned(e, "oak", ZERO, [(.627, .14), (.666, .154), (.681, .14)], 24)
-
-    with solid((6.04, 2.185, -11.9)) as e:
-        for i in range(4):
-            z = (i-1.5)*.518
-            board(e, "oak", (0, 0, z), (.381, .75, .512), .008)
-            drum(e, "iron", (-.2, -.31, z+.184), .015, .038, X)
-    with solid((6.154, 1.542, -11.345)) as e:
-        board(e, "oak", ZERO, (.136, .017, .54))
-        for j in range(4):
-            z = (j-1.5)*.123
-            h = .118+.026*sin(2*j)
-            drum(e, "porcelain" if j%2 else "clay", (0, .008+h/2, z), .046, h)
-            drum(e, "walnut", (0, .016+h, z), .047, .019)
-    with solid((5.85, .36, -13.45)) as e:
-        board(e, "steel", (.035, .925, 0), (.675, 1.85, .884), .032)
-        for y, h in ((.32, .596), (1.23, 1.206)):
-            board(e, "steel", (-.334, y, 0), (.084, h, .872), .023)
-            board(e, "iron", (-.395, y, .349), (.058, h*.64, .029), .009)
-        board(e, "cream", (-.379, 1.32, -.15), (.009, .217, .16), 0, X, -.12)
-        drum(e, "scarlet", (-.388, 1.4, -.15), .02, .012, X)
+    # The imported kitchen carries the toys at 1.27 m. Keep its pendant lights.
     for x in (3.25, 4.15):
         with solid((x, 2.24, -12.5)) as e:
             drum(e, "iron", (0, .521, 0), .005, .638, sides=8)
@@ -1534,28 +1469,29 @@ def rooms():
     with solid((-6.74, .36, -16)) as e:
         board(e, "walnut", (-1.04, .55, 0), (.06, 1.1, 1.72), .015)
         board(e, "walnut", (0, .22, 0), (2.05, .22, 1.66), .015)
-        board(e, "flax", (0, .42, 0), (1.98, .2, 1.58), .064)
+        # The lowest pillow seam is at 0.87745 m after packing.
+        board(e, "flax", (0, .4185, 0), (1.98, .197, 1.58), .064)
         for s in SIGNS:
-            board(e, "flax", (-.72, .61, s*.4), (.42, .15, .66), .069, Z, -.35)
             for t in SIGNS:
                 drum(e, "walnut", (.88*t, .061, .73*s), .046, .122)
-        board(e, "flax", (-.34, .542, 0), (.212, .116, 1.699), .053, Z, .02)
+        # Start the folded quilt beyond the scanned pillows (x <= -7.147).
+        board(e, "flax", (-.28, .542, 0), (.212, .116, 1.699), .053, Z, .02)
 
         def stitch(i, j):
-            x, z = i*1.43/32-.715, j*2.2/48-1.1
+            x, z = i*1.37/32-.685, j*2.2/48-1.1
             fold = sin(23*x+z*2.7)+.6*sin(41*x+z)
             drape = max(0, abs(z)-.757)
             y = .633+.016*abs(sin(13*x+z*.4)*sin(14*z))+.007*fold-hypot(drape, .07)
-            return (x+.324, y, z+(1 if z >= 0 else -1)*(tanh(9*drape)*(.096+.009*fold)-drape))
+            return (x+.354, y, z+(1 if z >= 0 else -1)*(tanh(9*drape)*(.096+.009*fold)-drape))
         for i, j in product(range(32), range(48)):
             pts = [stitch(i+a, j+b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
             face(e, "quilt", pts, (0, 1, 0), [(p[X]*2, p[Z]*2) for p in pts])
     for z in (-14.9, -17.1):
-        with solid((-7.55, .62, z)) as e:
-            board(e, "oak", ZERO, (.42, .52, .46), .01)
+        with solid((-7.55, .61925, z)) as e:
+            board(e, "oak", ZERO, (.42, .5185, .46), .01)
             drum(e, "brass", (.216, .09, 0), .012, .027, X)
-        lamp(-7.5, z, .88, 1.4, "bed")
-    picture(-7.82, 2.16, -16, 1.81, .6, False, pi/2)
+        # Leave the front corner of the nightstand for the alarm clock.
+        lamp(-7.55, z, .8785, 1.4, "bed")
     with solid((-2.52, .36, -16.5)) as e:
         board(e, "walnut", (0, .43, 0), (.46, .86, 1.36), .008)
         for i, t in product(range(3), SIGNS):
@@ -1565,54 +1501,38 @@ def rooms():
         drum(e, "walnut", ZERO, .36, .035, X, 40)
         drum(e, "mirror", (-.018, 0, 0), .335, .009, X, 40)
 
-    # Bath with a recessed basin and open tub.
-    with solid((-1.855, .36, -15.6)) as e:
-        board(e, "oak", (0, .38, 0), (.487, .76, 1.02), .01)
-        board(e, "stone", (0, .77, 0), (.54, .045, 1.06), .008)
-        turned(e, "porcelain", ZERO, [(.79, .16), (.89, .212), (.89, .196), (.806, .136)])
-        drum(e, "steel", (-.205, .896, 0), .018, .21)
-        drum(e, "steel", (-.155, .989, 0), .014, .126, X)
-    with solid((-2.12, 1.79, -15.6)) as e:
-        board(e, "steel", ZERO, (.031, .76, .86), .008)
-        board(e, "mirror", (.016, 0, 0), (.009, .72, .82))
+    # The mirror and plumbing come with house_props.
     for z in (-15.85, -15.35):
         with solid((-1.95, 2.28, z)) as e:
             drum(e, "brass", (-.114, 0, 0), .027, .163, X)
             turned(e, "lamp_bath", ZERO, [(-.062, .036), (0, .072), (.062, .036)], 16)
-    with solid((-.7, .36, -17.44)) as e:
-        board(e, "porcelain", (0, .09, 0), (2.8, .18, .732), .046)
-        for t in SIGNS:
-            board(e, "porcelain", (0, .303, .316*t), (2.776, .554, .117), .041)
-            board(e, "porcelain", (1.315*t, .309, 0), (.162, .539, .585), .043)
-        for i in range(4):
-            h = [.191, .129, .17, .074][i]
-            drum(e, "teal" if i%2 else "clay", (-1.16+.088*i, .579+h/2, -.318), .031, h)
-            drum(e, "steel", (-1.16+.088*i, .592+h, -.318), .019, .029)
-    rug(-.7, -16.55, .95, .55, "flax")
+    # Put the rug at the vanity. The tub already has a striped mat.
+    rug(-1., -15.6, .95, .55, "flax")
 
     rug(3.4, -15.7, 2.5, 1.8, "quilt")
-    table(3.5, -17.46, 1.66, .7, 1.1205)
+    table(3.5, -17.46, 1.66, .7, 1.12)
     with solid((3.55, 1.12, -17.6)) as e:
         board(e, "iron", (0, .008, 0), (.24, .016, .17), .006)
         drum(e, "iron", (0, .078, 0), .014, .14)
         board(e, "rubber", (0, .294, 0), (.62, .38, .03), .008)
         board(e, "glass", (0, .294, .016), (.596, .348, .006))
     block("rubber", (3.55, 1.128, -17.3), (.43, .016, .13), .004)
-    with solid((2.86, 1.12, -17.42)) as e:
-        drum(e, "iron", (0, .014, -.096), .089, .028)
-        board(e, "brass", (0, .226, -.115), (.016, .452, .018), 0, X, -.19)
-        drum(e, "iron", (0, .446, -.076), .013, .18, Z)
-        turned(e, "iron", ZERO, [(.385, .082), (.465, .042)])
-        drum(e, "lamp_den", (0, .369, 0), .046, .038)
+    # Keep the switchable diffuser just under the imported lamp's bulb.
+    with solid((2.889, 1.789, -17.33)) as e:
+        drum(e, "lamp_den", ZERO, .026, .012)
     with solid((3.4, 2.84, -15.9)) as e:
         drum(e, "brass", (0, .186, 0), .177, .108)
         turned(e, "lamp_den", ZERO, [(0, .099), (.076, .218), (.14, .213)])
+    # Tall east and south shelves clear the new low west bookcase.
     bookshelf(6.06, -16.4, -pi/2, 2.12)
     bookshelf(4, -14.24, pi, 1.72)
-    seating(5.4, -14.95, 1, -2.39)
 
 
 def toys():
+    # Resume the original seed-41 stream at the first toy. Room edits must
+    # not re-roll the toys' wood grain, garden plants or fire pit.
+    rng.seed(41)
+    rng.getrandbits(15749 * 32)
     with solid((-2.61, .36, -10.445)) as e:
         for t in SIGNS:
             for d in SIGNS:
