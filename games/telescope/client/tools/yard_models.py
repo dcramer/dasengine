@@ -1,6 +1,6 @@
 """Bake the yard, in metres and Y up, from telescope-simulator 9ea996b.
 
-From the engine root, with Pillow (WebP, FreeType), DejaVu Sans, URW Z003 Medium Italic and Node:
+From the engine root, with Pillow (WebP, FreeType), DejaVu Sans and Node:
   taskset -c 0-3 npm install --prefix "$OUT" meshoptimizer@1.1.1
   NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 games/telescope/client/tools/yard_models.py "$REF" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
@@ -525,6 +525,59 @@ decoder.ready.then(() => {
 PINS = ((1240, 88, "bluecap"), (1392, 124, "scarlet"))
 
 
+# Pen paths in tenths of a capital, y=10 at the baseline. A slash lifts
+# the nib. Keep the retraces (especially on m, n and p) in writing order.
+HAND = {
+    "A": "0,10 3,1 4,0 7,10 / 1,6 6,6",
+    "B": "1,0 1,10 / 0,1 4,0 6,1 6,3 4,5 1,5 5,5 7,7 6,9 3,10 0,10",
+    "J": "1,1 7,0 / 5,1 5,8 4,10 2,10 0,8",
+    "L": "1,0 0,9 1,10 6,9",
+    "M": "0,10 1,0 4,6 8,0 9,10",
+    "N": "0,10 0,0 7,10 7,0",
+    "P": "0,0 0,10 / 0,1 3,0 6,1 6,3 4,5 0,5",
+    "S": "6,1 4,0 1,1 0,3 2,5 5,6 6,8 4,10 1,10 0,9",
+    "T": "0,1 8,0 / 4,1 4,10",
+    "a": "5,5 4,4 2,4 0,7 0,9 2,10 4,8 5,4 5,9 6,10",
+    "b": "0,0 0,10 1,6 3,4 5,5 5,8 3,10 1,10",
+    "c": "5,5 4,4 2,4 0,6 0,9 2,10 5,9",
+    "d": "5,5 3,4 1,5 0,8 1,10 3,10 5,7 6,0 5,10",
+    "e": "0,7 3,7 5,6 4,4 2,4 0,6 0,9 2,10 5,9",
+    "g": "5,5 3,4 1,5 0,8 1,10 4,9 5,4 5,12 4,14 1,14 0,13",
+    "h": "1,0 0,10 1,6 3,4 5,5 5,10",
+    "i": "1,4 1,10 / 1,1 1,1",
+    "k": "0,0 0,10 / 5,4 0,8 / 2,7 5,10",
+    "l": "1,0 0,8 1,10",
+    "m": "0,4 0,10 1,6 3,4 4,5 4,10 5,6 7,4 8,5 9,10",
+    "n": "0,4 0,10 1,6 3,4 5,5 5,10",
+    "o": "4,4 2,4 0,6 0,9 2,10 4,9 5,6 4,4 3,4",
+    "p": "0,4 0,14 0,7 2,4 4,4 5,6 4,9 1,10",
+    "r": "0,4 0,10 1,6 3,4 4,4",
+    "s": "5,4 2,4 0,5 1,7 4,8 4,9 2,10 0,10",
+    "t": "2,1 2,8 3,10 5,9 / 0,5 5,4",
+    "u": "0,4 0,9 2,10 4,8 5,4 5,10",
+    "v": "0,4 2,10 6,4",
+    "w": "0,4 2,10 4,6 6,10 9,4",
+    "x": "0,4 5,10 / 5,4 0,10",
+    "0": "4,0 2,1 0,5 0,8 2,10 4,10 6,7 6,2 5,0 3,0",
+    "1": "0,3 3,0 3,10",
+    "2": "0,2 2,0 5,0 6,2 5,4 0,10 7,9",
+    "3": "0,1 4,0 6,1 5,3 2,5 5,5 6,7 5,9 2,10 0,9",
+    "4": "4,0 0,7 7,7 / 5,3 5,10",
+    "5": "6,0 1,0 0,5 3,4 5,5 6,7 5,9 2,10 0,9",
+    "6": "5,0 2,2 0,6 0,9 2,10 5,9 6,7 5,5 3,5 0,7",
+    "7": "0,1 7,0 2,10 / 2,5 6,5",
+    "8": "4,5 1,3 1,1 3,0 5,0 6,2 5,4 1,6 0,8 2,10 5,10 6,8 5,6 3,5",
+    "9": "5,2 4,0 2,0 0,2 0,5 2,6 5,4 6,1 4,10",
+    "°": "2,0 0,1 0,3 2,3 3,1 2,0",
+    "+": "0,6 6,6 / 3,3 3,9",
+    "=": "0,5 6,5 / 0,8 6,8",
+    "⁄": "0,11 5,0",
+    "!": "1,0 0,7 / 0,10 0,10",
+    "'": "1,0 0,2",
+    ".": "0,10 0,10",
+}
+
+
 def marker_board(out):
     pen = Random(81)
     sheet = Image.new("RGB", (1536, 1024), "#f3f5f1")
@@ -537,58 +590,96 @@ def marker_board(out):
     draw = ImageDraw.Draw(sheet, "RGBA")
     black, blue, green, red = "#17202b", "#1048ad", "#007453", "#c22138"
 
-    def write(words, x, y, ink, size=46, slope=-.018):
-        # Z003 caps are ~0.67 em. One pixel on this board is 0.92 mm.
-        # Ink each glyph at double resolution about its own baseline.
-        font = ImageFont.truetype("Z003-MediumItalic.otf", 2*size)
+    def stroke(points, ink, width=3.6):
+        # Round the hand's changes of direction, then drag a slightly
+        # flattened felt tip along the path at 4x texture resolution.
+        for _ in range(2):
+            points = [points[0]] + [((1-t)*x+t*u, (1-t)*y+t*v)
+                                    for (x, y), (u, v) in pairwise(points)
+                                    for t in (.17, .83)] + [points[-1]]
+        (left, right), (top, bottom) = extent(points)
+        left, top = int(left)-6, int(top)-6
+        size = ceil(right-left)+6, ceil(bottom-top)+6
+        mask = Image.new("L", tuple(4*s for s in size))
+        nib = ImageDraw.Draw(mask)
+        phase = pen.random()*tau
+        distance = 0
+        for (x, y), (u, v) in pairwise(points):
+            length = hypot(u-x, v-y)
+            count = max(1, ceil(length*3))
+            for i in range(count+1):
+                t = i/count
+                a, b = 4*(x-left+t*(u-x)), 4*(y-top+t*(v-y))
+                pressure = sin(phase+(distance+length*t)*.24)
+                r = width*(2+.18*pressure)
+                density = round(225+17*pressure+pen.uniform(-9, 9))
+                nib.ellipse((a-r, b-.83*r, a+r, b+.83*r), density)
+            distance += length
+        sheet.paste(ink, (left, top), mask.resize(size, Image.Resampling.LANCZOS))
+
+    def write(words, x, y, ink, height=32, slope=-.018):
         for i, c in enumerate(words):
-            glyph = Image.new("L", (4*size, 3*size))
-            baseline = 2*size
-            ImageDraw.Draw(glyph).text((size, baseline), c, font=font, anchor="ls",
-                                       fill=pen.randint(212, 255), stroke_width=1)
-            slant = pen.uniform(-.07, .09)
-            glyph = glyph.transform(glyph.size, Image.Transform.AFFINE,
-                                    (1, slant, -slant*baseline, 0, 1, 0), Image.Resampling.BICUBIC)
-            # Dry streaks in the nib follow the downstroke.
-            dry = ImageDraw.Draw(glyph)
-            for _ in range(pen.randrange(1, 5)):
-                u, v = pen.randrange(size, 3*size), pen.randrange(size, baseline)
-                dry.line((u, v, u-6, v+15), 0, pen.choice((1, 2)))
-            glyph = glyph.resize((size*2, size*3//2), Image.Resampling.LANCZOS)
-            wobble = 1.9*sin(i*.79)+pen.uniform(-1.3, 1.3)
-            sheet.paste(ink, (round(x-size/2), round(y+wobble-size)), glyph)
-            x += font.getlength(c)/2 + pen.uniform(.1, 1.9)
-            y += slope*font.getlength(c)/2
+            if c == " ":
+                step = height*.44
+            else:
+                sx, sy = (height*pen.uniform(.09, .108) for _ in range(2))
+                slant = pen.uniform(-.04, .20)
+                base = y+height*(.058*sin(i*.8)+pen.uniform(-.048, .048))
+                width = height*pen.uniform(.105, .127)
+                span = 0
+                for path in HAND[c].split("/"):
+                    points = []
+                    for p in path.split():
+                        u, v = map(int, p.split(","))
+                        span = max(span, u)
+                        points.append((x+sx*(u+(10-v)*slant+pen.uniform(-.31, .31)),
+                                       base+sy*(v-10+pen.uniform(-.31, .31))))
+                    stroke(points, ink, width)
+                step = sx*span+height*pen.uniform(.19, .28)
+                if c.isdigit():
+                    step += height*.115
+            x += step
+            y += slope*step
+        return x
 
-    def stroke(points, ink, width=3):
-        for p, q in pairwise(points):
-            draw.line((p, q), ink, width)
-            draw.point(q, ink)
-
-    write("Tonight's Plan — 40°N", 96, 123, blue, 53)
-    stroke([(91, 142), (282, 136), (443, 136), (586, 128)], blue)
-    for y, scope, end, wide, short in ((248, "Big Tub 8", 310, "37.5x", "133x"),
-                                       (524, "Larkspur 80", 381, "18.8x", "67x")):
-        write(scope, 115, y, black)
-        stroke([(109, y+17), (182, y+16), (end, y+13)], green)
+    end = write("Tonight's Plan", 96, 132, blue, 43)
+    stroke([(91, 159), (225, 153), (end-25, 148), (end+9, 141)], blue)
+    stroke([(111, 165), (189, 161), (260, 158)], blue, 2.6)
+    stroke([(end+29, 110), (end+83, 107), (end+105, 111)], blue)
+    stroke([(end+88, 99), (end+105, 111), (end+84, 118)], blue)
+    x = end+144
+    end = write("40° N", x, 124, black, 37)
+    stroke([((x+end)/2+(.5*(end-x)+25)*cos(i*.28), 104+44*sin(i*.28)-6*cos(i*.28)
+             +pen.uniform(-3, 3)) for i in range(-7, 18)], red)
+    for y, scope, wide, short in ((256, "Big Tub 8", "37.5x", "133x"),
+                                   (532, "Larkspur 80", "18.8x", "67x")):
+        end = write(scope, 115, y, black, 36)
+        stroke([(109, y+23), (182, y+21), (end, y+13)], green)
         write("32mm = "+wide, 139, y+83, blue)
-        write("9mm = "+short, 471, y+77, blue)
+        write("9mm = "+short, 510, y+77, blue)
     stroke([(375, 359), (390, 394), (436, 398)], red)
     stroke([(422, 386), (439, 398), (421, 409)], red)
-    write("+2x = 75 / 266x", 453, 405, red)
+    write("+2x = 75 ⁄ 266x", 453, 405, red, 29)
     for i, target in enumerate(("Moon", "Jupiter + 4 moons", "M31", "M42", "Saturn")):
         x, y = 916+pen.randrange(-3, 4), 330+78*i
-        stroke([(x-2, y-24), (x+26, y-26), (x+24, y), (x, y+1), (x, y-26)], blue)
+        corners = [(x-2, y-24), (x+26, y-26), (x+24, y), (x, y+1), (x, y-26)]
+        stroke([(u+pen.uniform(-2, 2), v+pen.uniform(-2, 2)) for u, v in corners], blue)
         if i < 2:
-            stroke([(x+3, y-15), (x+14, y-4), (x+35+i*5, y-37)], green, 5)
+            stroke([(x+3, y-15+i*4), (x+14, y-4), (x+35+i*5, y-37)], green, 5)
         write(target, x+48, y, black)
-    write("Bahtinov", 191, 826, green, 41)
-    stroke([(382, 807), (413, 816), (449, 810)], green)
+    end = write("Bahtinov", 163, 826, green, 30)
+    stroke([(end+12, 807), (413, 816), (449, 810)], green)
     stroke([(432, 802), (453, 810), (431, 824)], green)
     for dx, dy, ink in [(62, 29, black), (65, -28, black), (76, -2, red)]:
         stroke([(550-dx, 809-dy), (550, 809), (550+dx, 809+dy)], ink)
     draw.ellipse((545, 804, 555, 814), red)
-    write("center spike!", 656, 819, red, 38, -.056)
+    write("center spike!", 656, 819, red, 28, -.056)
+    # A quick sketch of Saturn and a couple of nib tests in the margin.
+    stroke([(1201+43*cos(i*.34), 651+42*sin(i*.34)) for i in range(21)], blue, 3)
+    stroke([(1201+86*cos(i*.22), 652+13*sin(i*.22)-31*cos(i*.22))
+            for i in range(-5, 20)], blue, 3)
+    stroke([(1320, 902), (1351, 880), (1330, 906), (1361, 885), (1348, 903), (1372, 894)], green)
+    stroke([(1335, 921), (1366, 911), (1391, 908)], green, 2.6)
 
     for (x, y, _), color, lines, lean in zip(PINS, ("#ffe678", "#ffa18a"),
                                              (("charge", "AAs"), ("dew", "strap!")), (-8, 7)):
@@ -597,7 +688,7 @@ def marker_board(out):
         draw.polygon([(u+3, v+6) for u, v in note], (52, 46, 25, 40))
         draw.polygon(note, color)
         for j, line in enumerate(lines):
-            write(line, x-43-lean, y+47+j*39, black, 32, lean/62)
+            write(line, x-43-lean, y+47+j*39, black, 20, lean/62)
     # Skins are 1024 square. Overlap the source crops by 512 pixels
     # for matching mip borders, mapping only the outer 768 of each.
     for start, name in ((0, "enamel"), (512, "targets")):
@@ -607,6 +698,14 @@ def marker_board(out):
 BAY_LABELS = ("DOB BASE", "TRIPOD / EQ", "HEAVY MOUNT",
               "HERON 150", "BURROW 127", "MERIDIAN 8", "MERIDIAN 14",
               "FILTERS", "ADAPTERS", "EYEPIECES")
+
+
+TRAY_SIZES = ("32mm", "25mm", "18mm", "12mm", "9mm", "6mm", "2″", "1¼″")
+
+
+def size_tag(index):
+    x, y = 528+index%4*60, 460+index//4*22
+    return x+1, y+1, x+59, y+21
 
 
 def bay_tag(name):
@@ -766,8 +865,9 @@ def lettering(out, data):
     for x, y in product(range(534, 768, 12), range(270, 456, 12)):
         draw.ellipse((x-2, y-1, x+2, y+3), "#e2ad76")
         draw.ellipse((x-2, y-2, x+2, y+2), "#43291e")
-    for i, slots in enumerate(("01–03", "04–06")):
-        label(588+i*120, 481, slots, 23, paper, "mm", mono=True)
+    for i, size in enumerate(TRAY_SIZES):
+        x, y, _, _ = size_tag(i)
+        label(x+29, y+10, size, 15, paper, "mm")
     draw.rectangle((776, 264, 1015, 503), "#242a30")
     draw.rounded_rectangle((781, 269, 1010, 498), 9, "#30353b", "#737578", 2)
     for y in range(277, 492, 6):
@@ -1228,6 +1328,46 @@ def workbench():
                        (308+175*i, 700, 467+175*i, 740))
 
 
+def accessory_tray(emit, row, name):
+    # Tray coordinates: +Y out of the foam, +Z towards the front rail.
+    def tray(mat, vertices, uv):
+        emit(mat, [rotate(p, X, radians(50)) for p in vertices], uv)
+
+    def label(mat, vertices, uv):
+        tray(mat, [(x, y, -z) for x, z, y in vertices], uv)
+
+    board(tray, "well", (0, -.018, 0), (1.376, .008, .14))
+    board(tray, "steel", (0, .004, -.067), (1.38, .039, .006), .001)
+    board(tray, "walnut", (0, .004, .053), (1.38, .039, .034), .002)
+    board(tray, "lacquer", (-.574, .004, -.014), (.212, .037, .100), .003)
+    board(tray, "steel", (.678, .004, -.014), (.012, .039, .100), .002)
+    print_face(label, "labels", (-.574, .014, .024), .193, .033, bay_tag(name))
+    for side in SIGNS:
+        drum(tray, "brass", (-.574+side*.071, .024, .053), .007, .003, sides=12)
+
+    # Sample from a corner so the four corners of every cell survive.
+    angles = [pi/4+j*tau/20 for j in range(20)]
+    circle = [(cos(a), sin(a)) for a in angles]
+    square = [(u/max(abs(u), abs(v)), v/max(abs(u), abs(v))) for u, v in circle]
+    for i in range(6):
+        x = -.373+i*.19
+        size = i if row == 0 else 6+i//3
+        print_face(label, "labels", (x, -.053, .025), .074, .026, size_tag(size))
+        radius = .043-i*.002 if row == 0 else (.042 if i < 3 else .032)
+        # Connect the rectangular foam cell to concentric rings. The
+        # open bore terminates on the dark backing 35 mm below the lip.
+        def ring(y, r):
+            return [(x+r*u, y, -.014+r*v) for u, v in circle]
+
+        border = [(x+.095*u, .021, -.014+.05*v) for u, v in square]
+        rings = [border, ring(.021, radius), ring(.017, radius-.004),
+                 ring(.008, radius-.004), ring(.008, radius-.011), ring(-.014, radius-.011)]
+        for mat, (outer, inner) in zip(("foam", "foam", "well", "foam", "well"), pairwise(rings)):
+            for j in range(len(angles)):
+                quad = [outer[j-1], inner[j-1], inner[j], outer[j]]
+                tray(mat, quad, [(u/.27, (v+h)/.27) for u, h, v in quad])
+
+
 def storage():
     # The EQ head rests on the shaft tip. Keep the entire 180 mm
     # collision box clear between the padded cheeks of the parking jig.
@@ -1240,17 +1380,13 @@ def storage():
     for x, z, w, d in ((10.43, .45, .311, .311), (10.5, .93, .34, .174)):
         block("rubber", (x, .85775, z), (w, .0025, d))
 
-    # Three stackable six-slot cassettes between the old drawer banks.
+    # Step the trays out under the apron towards the aisle, leaving
+    # a clear sight line over each front rail to the row below it.
     for row, name in enumerate(("EYEPIECES", "ADAPTERS", "FILTERS")):
-        with solid((10.524, .2605+row*.123, -.70), Y, -pi/2) as e:
-            board(e, "lacquer", (0, .0615, 0), (1.38, .123, .658), .009)
-            for index, side in enumerate(SIGNS):
-                board(e, "walnut", (side*.34, .061, .337), (.665, .102, .016), .004)
-                print_face(e, "labels", (side*.34-.051, .061, .346), .254, .044, bay_tag(name))
-                u = 528+index*120
-                print_face(e, "labels", (side*.34+.127, .061, .346), .10, .036, (u, 462, u+120, 500))
-                for dx in SIGNS:
-                    drum(e, "brass", (side*.34+dx*.233, .061, .359), .018, .028, Z, 12)
+        with solid((10.00+row*.04, .329+row*.137, -.70), Y, -pi/2) as e:
+            depth = .853-row*.04
+            board(e, "lacquer", (0, 0, -depth/2-.023), (1.354, .137, depth-.046), .005)
+            accessory_tray(e, row, name)
 
     # Floor-level channels are open at the aisle end. The middle one's
     # front pocket is reserved for the live 5 kg weight, including its knob.
@@ -1709,7 +1845,7 @@ def toys():
         board(e, "rubber", (0, .006, -.164), (.019, .014, .033), .003)
         drum(e, "brass", (0, -.005, -.165), .001, .009, sides=8)
 
-    with solid((.44, 1.18, -13.75)) as e:
+    with solid((.44, 1.18, -13.75), batch_name="bell_shell") as e:
         drum(e, "iron", (0, .008, 0), .068, .016)
         turned(e, "brass", ZERO, [(.019, .059), (.04, .057), (.055, .049), (.066, .032), (.07, .01)])
     with moving("toy_bell") as e:

@@ -8,9 +8,21 @@ use telescope_shared::{
     yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, TASK, TOYS},
 };
 
-const BATCHES: [&str; 13] = [
-    "grounds", "joinery", "notes", "white", "red", "stool", "gnome", "pane", "plate", "horizon", "interior",
-    "planting", "headlamp",
+const BATCHES: [&str; 14] = [
+    "grounds",
+    "joinery",
+    "notes",
+    "white",
+    "red",
+    "stool",
+    "gnome",
+    "pane",
+    "plate",
+    "horizon",
+    "interior",
+    "planting",
+    "headlamp",
+    "bell_shell",
 ];
 const FIXTURES: [&str; 7] =
     ["lamp_porch", "lamp_strings", "lamp_living", "lamp_kitchen", "lamp_den", "lamp_bed", "lamp_bath"];
@@ -19,6 +31,8 @@ const PLATES: [&str; 7] =
 const DOOR_GLASS: [&str; 2] = ["back_door_l_pane", "back_door_r_pane"];
 const SHED: u8 = 7;
 const SWITCH_RIM: Vec3 = Vec3::new(1., 0.85, 0.45);
+// The rim pass adds linear light. Bias it towards cyan against warm brass.
+const TOY_RIM: Vec3 = Vec3::new(0.12, 1.55, 2.4);
 const DIGITS: [&str; 10] =
     ["digit0", "digit1", "digit2", "digit3", "digit4", "digit5", "digit6", "digit7", "digit8", "digit9"];
 
@@ -111,6 +125,10 @@ impl Yard {
         self.highlight_toy = highlight_toy;
     }
 
+    fn toy_rim(&self, index: usize) -> Vec3 {
+        if self.highlight_toy == Some(index) { TOY_RIM } else { Vec3::ZERO }
+    }
+
     pub fn draw(&mut self, scene: &mut Scene) {
         let eye = scene.eye.at.narrow();
         // The game sets a default lamp width before this pass. A group of
@@ -144,11 +162,13 @@ impl Yard {
                 turn: IMPORT,
                 casts: !matches!(name, "horizon" | "white" | "red" | "notes" | "pane"),
                 clear: if name == "pane" { 0.94 } else { 0. },
-                highlight: rim(match name {
-                    "plate" => self.highlight_switch == Some(SHED),
-                    "headlamp" => self.highlight_headlamp,
-                    _ => false,
-                }),
+                highlight: match name {
+                    "plate" => rim(self.highlight_switch == Some(SHED)),
+                    "headlamp" => rim(self.highlight_headlamp),
+                    // Only the striker moves. One colour joins both silhouettes.
+                    "bell_shell" => self.toy_rim(1),
+                    _ => Vec3::ZERO,
+                },
                 glow: if lit { 1. } else { 0. },
                 ..Body::default()
             });
@@ -233,7 +253,7 @@ impl Yard {
                     mesh,
                     at: toy.pivot + offset - eye,
                     turn: Quat::around(axis, angle) * IMPORT,
-                    highlight: rim(self.highlight_toy == Some(i)),
+                    highlight: self.toy_rim(i),
                     ..Body::default()
                 });
             }
@@ -247,7 +267,7 @@ impl Yard {
                 turn: Quat::around(Vec3::Y, -0.64 * swing)
                     * Quat::around(Vec3::X, 0.1 * sin(PI * swing))
                     * IMPORT,
-                highlight: rim(self.highlight_toy == Some(0)),
+                highlight: self.toy_rim(0),
                 ..Body::default()
             });
         }
@@ -395,11 +415,12 @@ mod tests {
             for i in 0..7 {
                 assert_eq!(body("fixture", i).glow > 0., i == target);
                 assert_eq!(body("fixture", i).mesh, yard.pack.mesh(FIXTURES[i], 0.).unwrap());
-                for tag in ["plate", "door", "toy"] {
+                for tag in ["plate", "door"] {
                     assert_eq!(body(tag, i).highlight, rim(i == target));
                 }
                 assert_eq!(body("door", i).at, DOORS[i].hinge - eye.at.narrow());
                 assert_eq!(body("door", i).turn, door_solid(i, amount).turn * IMPORT);
+                assert_eq!(body("toy", i).highlight, if i == target { TOY_RIM } else { Vec3::ZERO });
                 assert_eq!(body("toy", i).mesh, yard.pack.mesh(TOYS[i].mesh, 0.).unwrap());
             }
             for i in [2, 3] {
@@ -407,7 +428,12 @@ mod tests {
                 assert_eq!(body("glazing", i).at, body("door", i).at);
                 assert!(body("glazing", i).clear > 0.);
             }
-            assert_eq!(body("tonearm", 0).highlight, rim(target == 0));
+            assert_eq!(body("tonearm", 0).highlight, body("toy", 0).highlight);
+            let shell = yard.pack.mesh("bell_shell", 0.).unwrap();
+            let bell = scene.bodies.iter().find(|b| b.mesh == shell).unwrap();
+            assert_eq!(bell.highlight, body("toy", 1).highlight);
+            assert_eq!(bell.at, -eye.at.narrow());
+            assert_eq!(body("toy", 1).at, TOYS[1].pivot - Vec3::Y * (0.014 * amount) - eye.at.narrow());
             assert_eq!(body("toy", 5).turn, Quat::around(Vec3::X, -1.8 * amount) * IMPORT);
             assert_eq!(body("toy", 6).at, TOYS[6].pivot + Vec3::Z * (0.152 * amount) - eye.at.narrow());
         }
@@ -440,7 +466,7 @@ mod tests {
                 let centre = IMPORT.turn((outline.low + outline.high) * 0.5);
                 assert!(centre.distance(SHED_HEADLAMP) < 0.002, "lamp off hook at {centre:?}");
             }
-            if matches!(name, "headlamp" | "interior" | "notes") || name.contains("_door") {
+            if matches!(name, "headlamp" | "interior" | "notes" | "bell_shell") || name.contains("_door") {
                 assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {name}");
             }
             if name == "horizon" {
