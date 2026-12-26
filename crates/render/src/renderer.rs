@@ -2227,16 +2227,16 @@ impl Renderer {
     pub fn draw(&mut self, scene: &Scene, target: &TextureView) {
         self.picture += 1;
         self.since_cut += 1;
-        let cut = |(before, _): &(crate::Eye, Matrix)| {
-            let eye = scene.eye;
+        let eye = scene.eye;
+        let teleported = self.eye_before.as_ref().is_none_or(|(before, _)| before.at.distance(eye.at) > CUT);
+        let changed_view = |(before, _): &(crate::Eye, Matrix)| {
             #[cfg(fault = "a_stationary_camera_keeps_the_old_view")]
-            let eye = crate::Eye { at: eye.at, ..*before };
-            before.at.distance(eye.at) > CUT
-                || eye.field_of_view > 1.5 * before.field_of_view
+            let eye = *before;
+            eye.field_of_view > 1.5 * before.field_of_view
                 || before.field_of_view > 1.5 * eye.field_of_view
                 || before.turn.angle_to(eye.turn) > std::f32::consts::FRAC_PI_2
         };
-        if self.eye_before.as_ref().is_some_and(cut) {
+        if teleported || self.eye_before.as_ref().is_some_and(changed_view) {
             self.since_cut = 1;
         }
         let clouds = scene.atmosphere.is_some_and(|air| air.clouds.is_some());
@@ -2250,13 +2250,13 @@ impl Renderer {
             }
         }
         self.take_meshes(scene);
-        let plan = self.prepare(scene);
+        let plan = self.prepare(scene, teleported);
         self.prepared_at = self.clock.map_or(0.0, |clock| clock());
         self.paint(&plan, target);
     }
 
     /// Writes everything the graphics card has to know.
-    fn prepare(&mut self, scene: &Scene) -> Plan {
+    fn prepare(&mut self, scene: &Scene, teleported: bool) -> Plan {
         let things = self.pack_things(scene);
         let lights: Vec<Light> = important(&scene.lights);
         let is_there = |mesh: MeshId| find(&self.models, &self.made, mesh).is_some();
@@ -2452,7 +2452,10 @@ impl Renderer {
             packed.extend([aim.way.x, aim.way.y, aim.way.z, aim.wide]);
         }
         let shift = self.eye_before.map_or(Vec3::ZERO, |(before, _)| (scene.eye.at - before.at).narrow());
-        let (table, specks) = self.specks.plan(&scene.jets, scene.seconds, shift, self.since_cut <= 1);
+        // A new view discards picture history, but specks stay in the world.
+        #[cfg(fault = "a_zoom_clears_live_specks")]
+        let teleported = teleported || self.since_cut <= 1;
+        let (table, specks) = self.specks.plan(&scene.jets, scene.seconds, shift, teleported);
         if specks.alive > 0 {
             self.gpu.queue.write_buffer(&self.fixed.speck_table, 0, kit::bytes(&table));
         }

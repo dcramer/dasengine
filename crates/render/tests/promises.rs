@@ -3,9 +3,9 @@
 use das_asset as skins;
 use das_math::{DVec3, Quat, Vec3, cos, sin};
 use das_render::{
-    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Globe, Gpu, Item, Light, Look,
+    Air, Atmosphere, Body, Clouds, Copied, Copies, CopyKind, Eye, GROUND, Globe, Gpu, Item, Jet, Light, Look,
     Mesh, MeshId, MeshPoint, Pack, Packed, Picture, Puff, Rain, Renderer, Rough, RoughPart, Scene, Sea,
-    named, wait,
+    SpeckKind, named, wait,
 };
 use std::sync::Arc;
 
@@ -102,6 +102,49 @@ fn a_sharp_zoom_or_turn_starts_with_a_fresh_picture() {
             .unwrap();
         assert!(switched == fresh, "history survived the cut from field {field} and turn {turn:?}");
     }
+}
+
+#[test]
+fn specks_survive_a_zoom_or_turn_but_not_a_teleport() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    let mut view = scene(Vec::new());
+    view.sky.strength = 0.0;
+    view.sky.sun_strength = 0.0;
+    view.sky.stars = 0.0;
+    view.look.adapts = 0.0;
+    view.jets.push(Jet {
+        id: 1,
+        kind: Arc::new(SpeckKind {
+            burst: 1.0,
+            speed: [0.0; 2],
+            size: [0.3; 2],
+            color: [RED; 2],
+            glow: [1.0; 2],
+            ..SpeckKind::default()
+        }),
+        at: -Vec3::Z * 4.0,
+        way: Vec3::Y,
+        moves: Vec3::ZERO,
+        pull: Vec3::ZERO,
+        power: 1.0,
+    });
+    // Only the original speck can light up the centre after the source is gone.
+    let mut visible = |eye| {
+        let picture = renderer
+            .draw_film(&view, 1, |i, scene| {
+                if i == 1 {
+                    scene.jets.clear();
+                    scene.eye = eye;
+                }
+            })
+            .unwrap();
+        is_red(picture.pixel(80, 45))
+    };
+    assert!(visible(Eye { field_of_view: 0.25, ..view.eye }));
+    assert!(visible(Eye { turn: Quat::around(Vec3::Z, std::f32::consts::PI), ..view.eye }));
+    // Jump straight back so any surviving speck would still be centred.
+    assert!(!visible(Eye { at: DVec3::Z * 16.0, ..view.eye }));
 }
 
 #[test]
