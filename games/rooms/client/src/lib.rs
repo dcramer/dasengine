@@ -35,6 +35,7 @@ pub struct RoomsView {
     yard: Pack,
     follow: Follow,
     from_behind: bool,
+    refocus: f32,
     /// Shows whoever does the most, while somebody only watches.
     director: Option<Director>,
     shown_at: f64,
@@ -49,6 +50,7 @@ pub struct RoomsView {
 /// Nobody hears steps from further away, in metres.
 const STEPS: f32 = 25.0;
 const WIND: u32 = 1;
+const REFOCUS_SECONDS: f32 = 0.18;
 
 /// Everybody else, for a camera that watches. Nobody fights here, so it is about who moves.
 fn others(session: &Session<Rooms>, now: f64) -> Vec<Seen> {
@@ -192,6 +194,7 @@ impl View for RoomsView {
         if controls.struck.contains("view") {
             self.from_behind = !self.from_behind;
             self.follow.cut();
+            self.refocus = REFOCUS_SECONDS;
         }
         if controls.struck.contains("watch") {
             self.director = if self.director.is_some() { None } else { Some(Director::default()) };
@@ -235,6 +238,14 @@ impl View for RoomsView {
             if let Some(director) = &mut self.director {
                 director.step(&session.world, &others(session, now), self.seconds);
             }
+        }
+        // The lens settles after switching between the player's eyes and the camera behind them.
+        if self.refocus > 0.0 {
+            if self.director.is_none() && session.film.is_none() {
+                let left = self.refocus / REFOCUS_SECONDS;
+                scene.look.blur = scene.look.blur.max(0.004 * left * left);
+            }
+            self.refocus -= self.seconds;
         }
         self.people(session, &eye, now, scene);
         self.hear(session, &eye, now, page);

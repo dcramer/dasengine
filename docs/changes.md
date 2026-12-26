@@ -7,6 +7,11 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-26
+
+- `das_render::Look` has a new `blur` field. Add `blur: 0.0` if you list every field. The value sets the radius of a disc of light at every distance, from 0 to 0.05 of the picture height. A file of looks takes the same number, as in `blur 0.01`.
+- `das_render::Item` and `das_render::Body` now show `highlight` only along the visible outline. The face keeps its material colour. No code change is needed.
+
 ## 2026-12-25
 
 - `das_asset::Packed::coplanar_overlaps` returns a `das_asset::Overlap` for each pair of triangles that may flicker. No game changes are needed. Check an existing model with `cargo das art check a.pack`.

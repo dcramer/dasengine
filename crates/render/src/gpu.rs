@@ -54,7 +54,8 @@ impl Gpu {
     }
 }
 
-const MOST_STEPS: usize = 32;
+// Leave room for every lens pass, including the reductions for a large blur.
+const MOST_STEPS: usize = 64;
 
 type Times = Arc<Mutex<BTreeMap<&'static str, Vec<f64>>>>;
 

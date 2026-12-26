@@ -86,7 +86,7 @@ pub struct Item {
     pub roughness: f32,
     pub metal: f32,
     pub glow: f32,
-    /// Linear RGB light added at the rim and faintly across the face. Zero leaves the surface alone.
+    /// Linear RGB light added along the visible silhouette. Zero leaves the surface alone.
     pub highlight: Vec3,
     /// Lines every this many metres, to see sizes. 0 for none.
     pub lines: f32,

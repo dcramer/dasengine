@@ -149,6 +149,55 @@ fn trace(p: Full) -> @location(0) vec4f {
     return vec4f(sum / total, 1.0);
 }
 
+// Draw only on the inside of the visible outline. Touching parts with the same highlight
+// share one silhouette, whatever their normals or distances.
+@group(1) @binding(9) var silhouettes: texture_2d<f32>;
+
+@fragment
+fn rim(p: Full) -> @location(0) vec4f {
+    let q = vec2i(p.screen.xy);
+    let color = textureLoad(picture, q, 0);
+    let own = textureLoad(silhouettes, q, 0);
+    if (own.a > 0.0) {
+        let limit = vec2i(textureDimensions(silhouettes)) - 1;
+        for (var i = 0; i < 4; i++) {
+            let corner = vec2i(i & 1, i >> 1) * 2 - 1;
+            let side = vec2i(corner.x + corner.y, corner.x - corner.y);
+            let a = textureLoad(silhouettes, clamp(q + corner, vec2i(0), limit), 0);
+            let b = textureLoad(silhouettes, clamp(q + side, vec2i(0), limit), 0);
+            if (any(a != own) || any(b != own)) {
+                return vec4f(color.rgb + own.rgb, 1.0);
+            }
+        }
+    }
+    return color;
+}
+
+// For a large disc, average neighbouring pixels first. Otherwise individual bright
+// points can slip between samples or leave a pattern of sharp copies.
+@fragment
+fn halve(p: Full) -> @location(0) vec4f {
+    return textureSampleLevel(picture, smooth_, p.uv, 0.0);
+}
+
+@fragment
+fn blur(p: Full) -> @location(0) vec4f {
+    let radius = look.lens.w * vec2f(view.up.w / view.right.w, 1.0);
+    // Four rings of equal width. Their areas are in the ratio 1:3:5:7, so
+    // 4, 12, 20 and 28 samples at the middle of each ring have equal weight.
+    var sum = vec3f(0.0);
+    for (var ring = 0; ring < 4; ring++) {
+        let count = 4 + 8 * ring;
+        let r = (f32(ring) + 0.5) * 0.25;
+        for (var i = 0; i < count; i++) {
+            let angle = (f32(i) + 0.5) * (2.0 * PI / f32(count));
+            let uv = p.uv + radius * r * vec2f(cos(angle), sin(angle));
+            sum += textureSampleLevel(picture, smooth_, uv, 0.0).rgb;
+        }
+    }
+    return vec4f(sum / 64.0, 1.0);
+}
+
 // ---- how bright each part is ----
 
 // A block over the picture: across, down, and from dark to bright. Each piece holds the mean of what is there and has

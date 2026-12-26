@@ -146,6 +146,8 @@ struct Pipelines {
     wipe: RenderPipeline,
     paint: [RenderPipeline; 3],
     clear: [RenderPipeline; 2],
+    silhouettes: [RenderPipeline; 2],
+    clear_silhouettes: [RenderPipeline; 2],
     sky: RenderPipeline,
     puffs: RenderPipeline,
     smoke_shadow: RenderPipeline,
@@ -186,6 +188,9 @@ struct Pipelines {
     focus: RenderPipeline,
     find_fastest: RenderPipeline,
     trace: RenderPipeline,
+    rim: RenderPipeline,
+    halve: RenderPipeline,
+    blur: RenderPipeline,
     develop: RenderPipeline,
 }
 
@@ -222,6 +227,8 @@ struct Layouts {
     focus: BindGroupLayout,
     find_fastest: BindGroupLayout,
     trace: BindGroupLayout,
+    rim: BindGroupLayout,
+    blur: BindGroupLayout,
     develop: BindGroupLayout,
 }
 
@@ -252,8 +259,11 @@ struct Targets {
     move_specks: BindGroup,
     steady_groups: [BindGroup; 2],
     glow_groups: [BindGroup; 2],
-    /// From each of the two, from what a lens made of it, and from what a shutter did.
-    develop_groups: [BindGroup; 4],
+    /// The two steady pictures, focus and motion, then the outlined and blurred pictures.
+    rim_groups: [BindGroup; 4],
+    blur_groups: [BindGroup; 5],
+    smaller: Vec<BindGroup>,
+    develop_groups: [BindGroup; 6],
     lens: [TextureView; 2],
     fastest: TextureView,
     focus_groups: [BindGroup; 2],
@@ -622,6 +632,8 @@ impl Layouts {
                 paint,
                 &[(0, Depth), (1, Picture), (2, Picture), (3, Picture), (5, Uniform)],
             ),
+            rim: make("rim", paint, &[(1, Picture), (9, Picture)]),
+            blur: make("blur", paint, &[(1, Picture), (4, Smooth), (5, Uniform)]),
             develop: make(
                 "develop",
                 paint,
@@ -635,8 +647,6 @@ impl Pipelines {
     fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat, detail: Detail) -> Self {
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
-        #[cfg(fault = "highlights_have_no_rim")]
-        let shape = &planted!(shape, "shaders/shape.wgsl", "0.006 + 1.35 * pow(grazing, 5.4)", "0.006");
         #[cfg(fault = "tints_colour_bare_metal")]
         let shape =
             &planted!(shape, "shaders/shape.wgsl", "if (is_metal) { out.tint /=", "if (false) { out.tint /=");
@@ -857,6 +867,8 @@ impl Pipelines {
         #[cfg(fault = "bright_parts_burn_out")]
         let finish = &planted!(finish, "shaders/finish.wgsl", "clamp(steps, -2.5, 2.0)", "0.0");
         let lens = include_str!("shaders/lens.wgsl");
+        #[cfg(fault = "highlights_have_no_rim")]
+        let lens = &planted!(lens, "shaders/lens.wgsl", "color.rgb + own.rgb", "color.rgb");
         #[cfg(fault = "everything_is_in_focus")]
         let lens = &planted!(lens, "shaders/lens.wgsl", "look.lens.y * (1.0", "0.0 * (1.0");
         #[cfg(fault = "what_moves_stays_sharp")]
@@ -930,6 +942,12 @@ impl Pipelines {
         let paint = |vertex, points: &[_]| {
             let groups = [&on.scene, &on.materials, &on.light];
             solid(vertex, points, &paints, Some("paint"), &groups, &[(LIGHT, NO_BLEND); 3], same)
+        };
+        let silhouettes = |depth| {
+            let mask = |vertex, points: &[_]| {
+                solid(vertex, points, &shapes, Some("silhouette"), &[&on.scene], &[(LIGHT, NO_BLEND)], depth)
+            };
+            [mask("box_point", &boxes), mask("model_point", &models)]
         };
         let (with_skins, without) = ([&on.scene, &on.materials], [&on.scene]);
         let shadow = |vertex, fragment: Option<&'static str>, points: &[_]| {
@@ -1018,6 +1036,8 @@ impl Pipelines {
             .make(device),
             paint: [paint("box_point", &boxes), paint("model_point", &models), paint("copy_point", &copies)],
             clear: [clear("box_point", &boxes), clear("model_point", &models)],
+            silhouettes: silhouettes(same),
+            clear_silhouettes: silhouettes(Some((wgpu::CompareFunction::Greater, false))),
             sky: Paint {
                 code: &paints,
                 vertex: "cover",
@@ -1183,6 +1203,9 @@ impl Pipelines {
             find_levels: compute(&lens, "find_levels", &[&on.scene, &on.find_levels]),
             smooth_levels: compute(&lens, "smooth_levels", &[&on.scene, &on.smooth_levels]),
             focus: through_lens("focus", &on.focus, LIGHT),
+            rim: through_lens("rim", &on.rim, LIGHT),
+            halve: through_lens("halve", &on.blur, LIGHT),
+            blur: through_lens("blur", &on.blur, LIGHT),
             find_fastest: through_lens("find_fastest", &on.find_fastest, PAIR),
             trace: through_lens("trace", &on.trace, LIGHT),
             develop: full("develop", &on.develop, format, NO_BLEND),
@@ -1631,6 +1654,10 @@ impl Targets {
             group(device, &on.develop, &things)
         };
         let settings = || fixed.look.as_entire_binding();
+        // After the shutter the original light and both mirror inputs are free for reuse.
+        let rim_group = |from| group(device, &on.rim, &[(1, seen(from)), (9, seen(&mirrors[0]))]);
+        let blur_group =
+            |from| group(device, &on.blur, &[(1, seen(from)), (4, smooth.clone()), (5, settings())]);
         let focus_group =
             |from| group(device, &on.focus, &[(0, seen(&depth)), (1, seen(from)), (5, settings())]);
         let trace_group = |from| {
@@ -1647,7 +1674,11 @@ impl Targets {
             smooth_mirrors_groups: [smooth_mirrors_group(0), smooth_mirrors_group(1)],
             add_mirrors_groups: [add_mirrors_group(0), add_mirrors_group(1)],
             glow_groups: [from(&steady[0]), from(&steady[1])],
-            develop_groups: [&steady[0], &steady[1], &lens[0], &lens[1]].map(develop_group),
+            rim_groups: [&steady[0], &steady[1], &lens[0], &lens[1]].map(rim_group),
+            blur_groups: [&steady[0], &steady[1], &lens[0], &lens[1], &light].map(blur_group),
+            smaller: std::iter::once(&half_mirrors).chain(&glow[1..]).map(blur_group).collect(),
+            develop_groups: [&steady[0], &steady[1], &lens[0], &lens[1], &light, &mirrors[1]]
+                .map(develop_group),
             focus_groups: [focus_group(&steady[0]), focus_group(&steady[1])],
             find_fastest: group(
                 device,
@@ -1729,6 +1760,10 @@ struct Plan {
     asks: bool,
     /// What can be seen through, the furthest first.
     clear_runs: Vec<Run>,
+    silhouettes: Vec<Run>,
+    clear_silhouettes: Vec<Run>,
+    /// How many times to halve the picture before sampling the disc, if requested.
+    blur: Option<usize>,
     lamp_runs: Vec<LampRun>,
     /// For each layer of the maps from the sun. The last one is from above, for rain.
     sun_runs: Vec<(usize, Vec<Run>)>,
@@ -2374,6 +2409,17 @@ impl Renderer {
         let far = |i: &u32| things[*i as usize].at.length_squared();
         clear.sort_by(|a, b| far(b).total_cmp(&far(a)));
         let kind = kinds(None);
+        let highlighted = |&i: &u32| {
+            let i = i as usize;
+            let color = match scene.items.get(i) {
+                Some(item) => item.highlight,
+                None => scene.bodies[i - scene.items.len()].highlight,
+            };
+            color != Vec3::ZERO
+        };
+        let silhouettes = gathered(&mut which, solid.into_iter().filter(highlighted), 0, kind);
+        let glass = clear.iter().copied().filter(highlighted);
+        let clear_silhouettes = in_order(&mut which, glass.map(|i| (kind(i), i)), 0);
         let clear_runs = in_order(&mut which, clear.into_iter().map(|i| (kind(i), i)), 0);
         let mut maps: Vec<Matrix> = Vec::new();
         let mut sun_runs = Vec::new();
@@ -2508,11 +2554,25 @@ impl Renderer {
         let air = scene.atmosphere.map(|air| Some(air.stamp(scene.sky.ground)));
         let air = air.map(|stamp| std::mem::replace(&mut self.air_before, stamp) != stamp);
         let look = self.look_of(scene);
+        let blur = (look.blur > 0.0001).then(|| {
+            let mut radius = look.blur.min(0.05) * height as f32;
+            let mut halves = 0;
+            while radius > 6.0 && halves < GLOW_STEPS {
+                radius *= 0.5;
+                halves += 1;
+            }
+            halves
+        });
+        #[cfg(fault = "blur_is_ignored")]
+        let blur = blur.filter(|_| false);
         Plan {
             runs,
             asked_runs,
             asks,
             clear_runs,
+            silhouettes,
+            clear_silhouettes,
+            blur,
             lamp_runs,
             sun_runs,
             copies,
@@ -2840,7 +2900,7 @@ impl Renderer {
             look.focus.max(NEAR),
             look.soft / 1000.0,
             look.trace,
-            0.0,
+            look.blur.clamp(0.0, 0.05),
         ]
     }
 
@@ -3239,6 +3299,39 @@ impl Renderer {
                 pass.draw(0..3, 0..1);
             });
             newest = 3;
+        }
+        // Keep highlights out of reflections, exposure, glow and the next picture's history.
+        if !plan.silhouettes.is_empty() || !plan.clear_silhouettes.is_empty() {
+            let depth = Some(depth_ops(&targets.depth, None));
+            paint!("silhouettes", &[attachment(&mirrors[0], CLEAR)], depth, pass => {
+                self.draw_runs(&mut pass, &plan.silhouettes, &on.silhouettes);
+                self.draw_runs(&mut pass, &plan.clear_silhouettes, &on.clear_silhouettes);
+            });
+            paint!("rim", &[attachment(&targets.light, ANY)], None, pass => {
+                pass.set_pipeline(&on.rim);
+                pass.set_bind_group(1, &targets.rim_groups[newest], &[]);
+                pass.draw(0..3, 0..1);
+            });
+            newest = 4;
+        }
+        if let Some(halves) = plan.blur {
+            let mut from = &targets.blur_groups[newest];
+            // Only the final glow (level zero) is still needed.
+            let smaller = std::iter::once(&targets.half_mirrors).chain(&targets.glow[1..]);
+            for (to, next) in smaller.zip(&targets.smaller).take(halves) {
+                paint!("blur", &[attachment(to, ANY)], None, pass => {
+                    pass.set_pipeline(&on.halve);
+                    pass.set_bind_group(1, from, &[]);
+                    pass.draw(0..3, 0..1);
+                });
+                from = next;
+            }
+            paint!("blur", &[attachment(&mirrors[1], ANY)], None, pass => {
+                pass.set_pipeline(&on.blur);
+                pass.set_bind_group(1, from, &[]);
+                pass.draw(0..3, 0..1);
+            });
+            newest = 5;
         }
         paint!("develop", &[attachment(target, ANY)], None, pass => {
             pass.set_pipeline(&on.develop);

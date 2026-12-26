@@ -1549,7 +1549,7 @@ das_render::KeepUp::scale | fn scale(&self) -> f32
 das_render::KeepUp::second | fn second(&mut self, card: f64, room: f64) -> f32
 das_render::KeepUp::second_without_clock | fn second_without_clock(&mut self, gap: f64, work: f64, room: f64) -> f32
 das_render::Light | struct Light { pub id: u64, pub at: Vec3, pub color: Vec3, pub strength: f32, pub reach: f32, pub way: Vec3, pub cone: f32, pub shadows: bool, pub air: f32, pub lens: f32, pub size: f32, pub even: f32 }
-das_render::Look | struct Look { pub shows: Shows, pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32 }
+das_render::Look | struct Look { pub shows: Shows, pub darkest: f32, pub brightest: f32, pub adapts: f32, pub even: f32, pub contrast: f32, pub warm: f32, pub tint: Vec3, pub dark: Vec3, pub bright: Vec3, pub saturation: f32, pub edge: Vec3, pub edge_amount: f32, pub glow: f32, pub corners: f32, pub grain: f32, pub sharpness: f32, pub trace: f32, pub focus: f32, pub soft: f32, pub blur: f32 }
 das_render::Look::between | fn between(&self, other: &Self, part: f32) -> Self
 das_render::Look::named | fn named(name: &str) -> Result<Self, String>
 das_render::Look::put_on | fn put_on(&mut self, look: &Self)

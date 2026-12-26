@@ -56,8 +56,9 @@ fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
     ];
     let mut lit = plain.clone();
     lit.items[0].highlight = Vec3::new(0.85, 0.72, 0.45);
-    lit.bodies[0].highlight = RED;
-    lit.bodies[1].highlight = GREEN;
+    // Keep primary colours below the shoulder of the tone curve, where they turn white.
+    lit.bodies[0].highlight = RED * 0.17;
+    lit.bodies[1].highlight = GREEN * 0.17;
     let mut off = lit.clone();
     off.items[0].highlight = Vec3::ZERO;
     for body in &mut off.bodies {
@@ -70,24 +71,124 @@ fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
     let pictures = draw(&[plain.clone(), lit.clone(), off, behind_wall(plain), behind_wall(lit)]);
     assert_eq!(pictures[0], pictures[2], "turning the highlight off should restore the whole picture");
     assert_eq!(pictures[3], pictures[4], "the wall should hide every highlighted pixel");
-    let gain = |x, channel: usize| {
-        i16::from(pictures[1].pixel(x, 45)[channel]) - i16::from(pictures[0].pixel(x, 45)[channel])
+    let gain = |x, y, channel: usize| {
+        i16::from(pictures[1].pixel(x, y)[channel]) - i16::from(pictures[0].pixel(x, y)[channel])
     };
     // With this field of view the ball extends about 21 pixels either side of centre.
-    let (face, inside, rim) = (gain(80, 0), gain(95, 0), gain(99, 0));
+    let (face, inside, rim) = (gain(80, 45, 0), gain(95, 45, 0), gain(99, 45, 0));
     println!("red gained {face} at the centre, {inside} three quarters out and {rim} at the rim");
-    println!(
-        "static gains ({}, {}), skinned gains ({}, {})",
-        gain(39, 0),
-        gain(39, 1),
-        gain(121, 0),
-        gain(121, 1)
-    );
-    assert!((1..=4).contains(&face), "the face should gain only a little colour");
-    assert!(inside <= face + 4, "keep the glow close to the edge");
+    assert_eq!(face, 0, "the face should keep its colour");
+    assert_eq!(inside, 0, "keep the glow close to the edge");
     assert!(rim > face + 50, "the rim should stand out against the face");
-    assert!(gain(39, 0) > 30 && gain(39, 1) < 10, "the static body should gain red");
-    assert!(gain(121, 1) > 30 && gain(121, 0) < 10, "the skinned body should gain green");
+    for (x, channel) in [(39, 0), (121, 1)] {
+        assert_eq!(pictures[0].pixel(x, 45), pictures[1].pixel(x, 45));
+        let y = (30..60).max_by_key(|&y| gain(x, y, channel)).unwrap();
+        let (own, other) = (gain(x, y, channel), gain(x, y, 1 - channel));
+        println!("rim at {x}, {y} gained {own} in its own channel and {other} in the other");
+        assert!(own > 30 && other < 10, "each mesh should keep its own rim colour");
+    }
+}
+
+#[test]
+fn a_slanting_panel_keeps_its_colour_up_to_the_outline() {
+    let mesh = MeshId::made(1);
+    let mut plain = scene(Vec::new());
+    plain.meshes.push((mesh, Some(Arc::new(square(Vec3::new(0.45, 0.28, 0.16))))));
+    plain.bodies.push(Body {
+        mesh,
+        at: -Vec3::Z * 2.0,
+        turn: Quat::around(Vec3::Y, 1.25),
+        scale: Vec3::new(2.0, 1.5, 1.0),
+        ..Body::default()
+    });
+    plain.sky.sun_strength = 0.0;
+    plain.look.grain = 0.0;
+    let mut lit = plain.clone();
+    lit.bodies[0].highlight = Vec3::new(0.85, 0.72, 0.45);
+    let covered = |mut scene: Scene| {
+        scene.items.push(Item { at: -Vec3::Z * 0.7, size: Vec3::new(2.0, 1.0, 0.1), ..Item::default() });
+        scene
+    };
+    let glass = |mut scene: Scene| {
+        scene.bodies[0].clear = 0.7;
+        scene
+    };
+    let pictures = draw(&[
+        plain.clone(),
+        lit.clone(),
+        covered(plain.clone()),
+        covered(lit.clone()),
+        glass(plain),
+        glass(lit),
+    ]);
+    assert_eq!(pictures[2], pictures[3], "a wall should hide the entire outline");
+    let luma = |[r, g, b]: [u8; 3]| 0.2126 * f32::from(r) + 0.7152 * f32::from(g) + 0.0722 * f32::from(b);
+    for (before, after) in [(&pictures[0], &pictures[1]), (&pictures[4], &pictures[5])] {
+        let gain = |x, y| luma(after.pixel(x, y)) - luma(before.pixel(x, y));
+        let interior = (60..85).flat_map(|x| (30..60).map(move |y| gain(x, y).abs())).fold(0.0, f32::max);
+        let edge = (40..60).map(|x| gain(x, 45)).fold(0.0, f32::max);
+        let width = (40..60).filter(|&x| gain(x, 45) > 2.0).count();
+        println!(
+            "oblique panel: largest interior luma change {interior:.2}, edge gain {edge:.2} over {width} pixels"
+        );
+        assert!(interior <= 1.0, "the flat face must retain its shading");
+        assert!(edge > 70.0 && width == 2, "only two pixels inside the silhouette should light up");
+    }
+}
+
+#[test]
+fn blur_softens_a_sharp_edge_at_every_distance() {
+    let mesh = MeshId::made(1);
+    let mut plain = scene(Vec::new());
+    plain.sky.strength = 0.0;
+    plain.sky.sun_strength = 0.0;
+    plain.look =
+        Look { adapts: 0.0, grain: 0.0, corners: 0.0, sharpness: 0.0, glow: 0.0, trace: 0.0, ..plain.look };
+    plain.items.push(Item {
+        at: -Vec3::Z * 24.0,
+        size: Vec3::new(60.0, 32.0, 0.1),
+        color: Vec3::new(0.8, 0.8, 0.8),
+        glow: 1.0,
+        ..Item::default()
+    });
+    plain.meshes.push((mesh, Some(Arc::new(square(Vec3::ZERO)))));
+    for (side, distance) in [(-1.0, 2.0), (1.0, 20.0)] {
+        plain.bodies.push(Body {
+            mesh,
+            at: Vec3::new(side * 0.5, 0.0, -1.0) * distance,
+            scale: Vec3::new(0.5, 0.5, 1.0) * distance,
+            ..Body::default()
+        });
+    }
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 320, 180);
+    let mut draw = |blur| {
+        plain.look.blur = blur;
+        renderer.draw_picture(&plain, 3).unwrap()
+    };
+    let sharp = draw(0.0);
+    let soft = draw(0.05);
+    assert_eq!(sharp, draw(0.0001), "a negligible blur should leave no trace");
+    let white = sharp.pixel(160, 90)[1];
+    assert!(white.abs_diff(soft.pixel(160, 90)[1]) <= 1, "a uniformly lit area must stay as bright");
+    for x in [78, 242] {
+        assert!(white > 150 && sharp.pixel(x, 90)[1] < 10);
+        let width = |picture: &Picture, horizontal| {
+            (20..65)
+                .filter(|&i| {
+                    let [_, green, _] =
+                        if horizontal { picture.pixel(x + i, 90) } else { picture.pixel(x, 90 + i) };
+                    (white / 10..white - white / 10).contains(&green)
+                })
+                .count()
+        };
+        let widths = |p| [width(p, true), width(p, false)];
+        let (before, after) = (widths(&sharp), widths(&soft));
+        println!("10–90% edge widths at x={x}, across and down: {before:?} sharp, {after:?} blurred");
+        assert!(before.into_iter().all(|w| w <= 2));
+        assert!(after.into_iter().all(|w| (8..=15).contains(&w)));
+        assert!(after[0].abs_diff(after[1]) <= 1, "a point should spread into a circle");
+    }
 }
 
 #[test]

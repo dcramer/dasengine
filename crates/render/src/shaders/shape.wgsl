@@ -21,13 +21,10 @@ struct Point {
     @location(11) @interpolate(flat) highlight: vec3f,
 }
 
-// Follow the shape's normal so that bumps in the material do not break up the rim.
-fn highlighted(light: vec3f, p: Point, n: vec3f) -> vec3f {
-    if (any(p.highlight > vec3f(0.0))) {
-        let grazing = 1.0 - clamp(dot(n, -normalize(p.at)), 0.0, 1.0);
-        return light + p.highlight * (0.006 + 1.35 * pow(grazing, 5.4));
-    }
-    return light;
+// Only highlighted shapes, tested against the depth of what was actually drawn.
+@fragment
+fn silhouette(p: Point) -> @location(0) vec4f {
+    return vec4f(p.highlight, 1.0);
 }
 
 // Two levels of one model share many flat sides. Where both are just as deep, painting could not tell which of them has a

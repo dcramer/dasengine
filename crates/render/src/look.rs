@@ -39,6 +39,9 @@ pub struct Look {
     /// How large a point far behind that gets, in thousandths of the picture's height. 0 keeps everything sharp. A
     /// portrait has about 12.
     pub soft: f32,
+    /// Radius of the disc a point of light makes at every distance, as a fraction of picture height.
+    /// From 0 to 0.05. Values up to 0.0001 skip the pass.
+    pub blur: f32,
 }
 
 /// What a [`Look`] shows of the light. In a file of looks: `shows heat`.
@@ -92,11 +95,12 @@ impl Default for Look {
             trace: 0.3,
             focus: 5.0,
             soft: 0.0,
+            blur: 0.0,
         }
     }
 }
 
-const KEYS: &str = "even, contrast, warm, tint, dark, bright, colour, glow, corners, grain, sharp, trace, focus, soft and shows";
+const KEYS: &str = "even, contrast, warm, tint, dark, bright, colour, glow, corners, grain, sharp, trace, focus, soft, blur and shows";
 
 impl Look {
     /// Takes the look with this name from the engine's own, and keeps what belongs to the scene: how bright it is, what
@@ -133,6 +137,7 @@ impl Look {
             edge_amount: self.edge_amount,
             focus: self.focus,
             soft: self.soft.max(look.soft),
+            blur: self.blur.max(look.blur),
             ..*look
         };
     }
@@ -162,6 +167,7 @@ impl Look {
             trace: mix(self.trace, other.trace),
             focus: mix(self.focus, other.focus),
             soft: mix(self.soft, other.soft),
+            blur: mix(self.blur, other.blur),
         }
     }
 
@@ -235,6 +241,7 @@ impl Look {
             "trace" => self.trace = one(0.0, 1.0)?,
             "focus" => self.focus = one(0.05, 100_000.0)?,
             "soft" => self.soft = one(0.0, 20.0)?,
+            "blur" => self.blur = one(0.0, 0.05)?,
             "shows" => {
                 let found = SHOWS.iter().find(|(name, _)| words == [*name]);
                 let names = || SHOWS.map(|(name, _)| name).join(", ");
@@ -263,12 +270,15 @@ mod tests {
         assert!(standard().len() >= 8);
         assert!(Look::named("flim").unwrap_err().contains("plain, film"));
         let looks =
-            Look::read("look a # first\n warm 0.5\n\nlook b like a\n colour 0\n dark 1 0.5 0.25").unwrap();
+            Look::read("look a # first\n warm 0.5\n blur 0.02\n\nlook b like a\n colour 0\n dark 1 0.5 0.25")
+                .unwrap();
         assert_eq!((looks[1].1.warm, looks[1].1.saturation), (0.5, 0.0));
+        assert_eq!(looks[1].1.blur, 0.02);
         assert_eq!(looks[1].1.dark, Vec3::new(1.0, 0.5, 0.25));
         for (text, says) in [
             ("warm 1", "line 1: first comes a line with look"),
             ("look a\nwram 1", "line 2: \"wram\" is nothing known. There is even"),
+            ("look a\nblur 0.06", "from 0 to 0.05"),
             ("look a\nwarm 7", "from -1 to 1"),
             ("look a\ntint 1 1", "red, green and blue"),
             ("look a\nlook a", "two looks called \"a\""),
@@ -281,10 +291,11 @@ mod tests {
 
     #[test]
     fn a_look_keeps_what_belongs_to_the_scene() {
-        let mut look = Look { darkest: 0.7, focus: 3.0, edge_amount: 0.4, ..Look::default() };
+        let mut look = Look { darkest: 0.7, focus: 3.0, blur: 0.02, edge_amount: 0.4, ..Look::default() };
         look.wear("grey");
         assert_eq!((look.darkest, look.focus, look.edge_amount, look.saturation), (0.7, 3.0, 0.4, 0.0));
         let half = Look::default().between(&look, 0.5);
+        assert_eq!(half.blur, 0.01);
         assert!((half.saturation - Look::default().saturation / 2.0).abs() < 1e-6);
     }
 }
