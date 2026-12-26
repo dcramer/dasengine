@@ -24,7 +24,20 @@ GLSL and Three.js scene graphs need replacing. Use the engine's native scene and
 
 ## First observation results
 
-The Blender exports arrived during the port. The sample now uses the five selected equipment groups, 95 generated collision boxes and the 42-joint arms with 14 clips. Dasengine can play the skin directly. Retargeting with `das_motion::fit` takes an explicit bone map. No automatic Unreal mannequin mapping was verified. Doubling the clip time base before the engine's 30 Hz resampling and compensating on playback kept all 60 Hz contact keys. The worst measured wrist discrepancy at the 16 contact samples was 0.023 mm. That checks import fidelity. The authored tube grip still braces the top of the barrel.
+The Blender exports arrived during the port. The sample now uses five equipment groups, 95 generated collision boxes and 42-joint arms with 14 clips. Dasengine plays the skin directly. Retargeting with `das_motion::fit` takes an explicit bone map. No automatic Unreal mannequin mapping was verified.
+
+### Carry and contact
+
+The character walks to a mark and faces the work. The server times the action from the same table as the animation. The eyes follow the lift and the arms move as a single rig. There is no procedural bending of individual joints. Two padded supports leave 120 mm under the end rings for the palms. Both rings lift over the stops before the step back.
+
+The import doubles the clip time base before the engine's 30 Hz resampling and compensates on playback. This keeps all 60 Hz contact keys. Two early exports matched the wrist positions while still looking wrong. The first rested both palms on top. The second had a 124.94° forearm twist in a single frame. Both now fail regression tests.
+
+- With the corrected clips, the largest joint step across all 14 takes was 7.36° or less. The worst wrist error at 16 contacts was 0.021 mm. At 94 load-bearing keys both hands had skin within 0.40 mm of the underside of the barrel.
+- In a separate import check, match each of the 32,080 finest packed mesh vertices to its nearest rest position in the Blender glTF. Pose both meshes with their own skin weights, before gameplay transforms. Across 822 frames of the 12 handling clips the largest difference was 0.274 mm or less. Both meshes use up to four influences per vertex. This compares exported geometry with the engine, not rendered lighting.
+
+### Light and sky
+
+Eight shadowed sources include a split shed diffuser, shielded work lights, light from the house and two broad sources for moonlight and skylight. The lunar source follows the computed direction from the pad. This local approximation avoids the renderer's second, oversized solar disc. The yard uses reflected light, glass panes, shadows from the skinned arms, low haze, HDR adaptation and the engine's foliage pass. The magnified views disable adaptation and local haze. The star model already accounts for extinction.
 
 For light sources, the engine gained a round additive point profile. It is also used for welding in Lowlight. The catalogue supplies 125,707 records, culled by horizon, magnitude, lunar occultation and view. The number drawn at once is smaller and varies with the view. The sky data and models are local. The one-date lunar surface still approximates earthshine and light from the foreground sky.
 
