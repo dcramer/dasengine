@@ -1,0 +1,196 @@
+//! Decode through the same incremental Pack API as the browser, then check
+//! the complete geometry of the copies that the game actually submits.
+#[path = "../src/foliage.rs"]
+mod foliage;
+
+use das_asset::{POINT_BYTES, Size};
+use das_client::Models;
+use das_math::{Quat, Vec3, atan2, sin};
+use das_render::{Card, Copies, Eye, MeshId, Packed, Scene, SkinNumber};
+use foliage::Foliage;
+use std::{io::Read, sync::Arc};
+use telescope_shared::BEARING;
+
+const FILE: &[u8] = include_bytes!("../assets/foliage.pack");
+const NAMES: [&str; 8] =
+    ["oak_tall", "maple_wide", "pine_spruce", "pine_slim", "bush_a", "bush_b", "grass_short", "grass_lush"];
+
+#[derive(Default)]
+struct Meshes {
+    skins: usize,
+    meshes: Vec<Packed>,
+}
+
+impl Card for Meshes {
+    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
+        let number = SkinNumber::new(self.skins);
+        self.skins += 1;
+        Ok(number)
+    }
+
+    fn fill_skin(&mut self, _: (SkinNumber, bool), _: usize, size: &Size) {
+        assert!(!size.color.is_empty() && !size.slope.is_empty());
+    }
+
+    fn add_packed(&mut self, mesh: &Packed) -> MeshId {
+        let id = MeshId(self.meshes.len() as u32);
+        self.meshes.push(mesh.clone());
+        id
+    }
+}
+
+fn garden() -> (Meshes, Copies) {
+    let mut garden = Foliage::default();
+    let mut load = |_: &Packed| unreachable!();
+    let mut models = Models::finished(&mut load);
+    garden.load(&mut models);
+    let eye = Eye { at: BEARING.wide(), turn: Quat::NONE, field_of_view: 1. };
+    let mut scene = Scene::empty(eye);
+    garden.draw(&mut scene);
+    assert!(scene.copies.is_empty());
+
+    let pack = models.pack("foliage");
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(FILE).read_to_end(&mut bytes).unwrap();
+    pack.more(&bytes).unwrap();
+    let mut card = Meshes::default();
+    assert!(pack.take_one(&mut card).unwrap());
+    garden.draw(&mut scene);
+    while pack.take_one(&mut card).unwrap() {}
+    assert!(pack.is_whole());
+    assert_eq!(pack.names(), NAMES);
+    scene.copies.clear();
+    garden.draw(&mut scene);
+    let copies = scene.copies.pop().unwrap();
+    assert_eq!(copies.at, -BEARING);
+    assert_eq!(copies.turn, Quat::NONE);
+    assert_eq!(copies.kinds.len(), NAMES.len());
+    for (name, kind) in NAMES.iter().zip(copies.kinds.iter()) {
+        assert_eq!(kind.sways, 0.15);
+        assert_eq!(Some(kind.levels[0].0), pack.mesh(name, 0.));
+    }
+    garden.draw(&mut scene);
+    assert!(Arc::ptr_eq(&scene.copies[0].list, &copies.list));
+    assert!(Arc::ptr_eq(&scene.copies[0].kinds, &copies.kinds));
+    (card, copies)
+}
+
+#[test]
+fn eight_textured_wind_weighted_meshes() {
+    assert!(FILE.len() < 4_000_000);
+    let (card, copies) = garden();
+    assert!(card.skins > 0);
+    for (i, kind) in copies.kinds.iter().enumerate() {
+        let (id, _) = kind.levels[0];
+        let mesh = &card.meshes[id.0 as usize];
+        let triangles = mesh.order.len() / 3;
+        let points = mesh.points.as_chunks::<POINT_BYTES>().0;
+        assert!(points.iter().all(|p| p[31] >= das_asset::FIRST_SKIN));
+        assert!(points.iter().any(|p| p[36] == 0));
+        assert!(points.iter().any(|p| p[36] > 0));
+        assert!(mesh.order.iter().all(|&idx| (idx as usize) < points.len()));
+        match i {
+            0..=3 => assert!((1500..=3000).contains(&triangles)),
+            4..=5 => assert!((500..=2200).contains(&triangles)),
+            _ => {
+                assert_eq!(triangles, if i == 6 { 80 } else { 88 });
+                assert!(!kind.casts && kind.levels.last().unwrap().1 <= 13.);
+            }
+        }
+    }
+}
+
+// A vertical cylinder contains even triangles crossing the edge of an
+// exclusion zone, which checking just their vertices could miss.
+fn clear_ground(at: Vec3, radius: f32) {
+    let avoids = |x: f32, z: f32, w: f32, d: f32| {
+        assert!(
+            (at.x - x).abs() > w + radius || (at.z - z).abs() > d + radius,
+            "plant at {at:?} reaches ({x}, {z})"
+        );
+    };
+    avoids(0., 0., 2.35, 2.35);
+    avoids(8.6, -0.7, 2.8, 2.7);
+    avoids(-0.8, -12.2, 7.4, 6.);
+    for (x, z) in [(3.37, -0.67), (4.11, -0.73), (4.85, -0.67), (5.59, -0.73)] {
+        avoids(x, z, 0.337, 0.498);
+    }
+    for i in 0..8 {
+        avoids(-0.1 * i as f32, -2.74 - 0.735 * i as f32, 0.463, 0.332);
+    }
+}
+
+fn clear_sky(at: Vec3, radius: f32, high: f32) {
+    let horizontal = (at - BEARING).along_plane(Vec3::Y);
+    let distance = horizontal.length();
+    let azimuth = atan2(horizontal.x, -horizontal.z).to_degrees().rem_euclid(360.);
+    let gap = (azimuth - 215.).abs() - 10.;
+    let highest = atan2(high - BEARING.y, distance - radius).to_degrees();
+    assert!(
+        highest < 10. || (gap > 0. && distance * sin(gap.min(90.).to_radians()) > radius),
+        "plant at {at:?} blocks lunar window"
+    );
+    let mast = Vec3::new(-250., 62., 560.) - BEARING;
+    let ray = mast.along_plane(Vec3::Y);
+    let direction = ray.direction().unwrap();
+    let along = horizontal.dot(direction);
+    let across = horizontal.cross(direction).length();
+    assert!(
+        along + radius < 0. || across > radius || high < BEARING.y + (along - radius) * mast.y / ray.length(),
+        "plant at {at:?} blocks mast"
+    );
+}
+
+#[test]
+fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
+    let (card, copies) = garden();
+    let mut counts = [0; 8];
+    let mut rings = [0; 2];
+    let mut paths = [0; 2];
+    for copy in copies.list.iter() {
+        let i = usize::from(copy.kind());
+        counts[i] += 1;
+        assert!(copy.at.length() <= copies.reach);
+        if i < 4 {
+            match copy.at.length() {
+                14.0..=26.0 => rings[0] += 1,
+                28.0..=42.0 => rings[1] += 1,
+                _ => panic!("tree outside both rings at {:?}", copy.at),
+            }
+        } else if i >= 6 {
+            assert!(copy.at.x.abs() <= 12.3 && copy.at.z.abs() <= 12.3);
+            if (3.1..5.78).contains(&copy.at.x) && (copy.at.z + 0.7).abs() < 0.9 {
+                paths[0] += 1;
+            }
+            if (-6.18..-2.4).contains(&copy.at.z) && (copy.at.x + 0.2).abs() < 1. {
+                paths[1] += 1;
+            }
+        }
+        let turn = copy.turn();
+        let mut radius = 0_f32;
+        let mut high = 0_f32;
+        for &(mesh, _) in &copies.kinds[i].levels {
+            for point in card.meshes[mesh.0 as usize].points.as_chunks::<POINT_BYTES>().0 {
+                let position = Vec3::from_array(std::array::from_fn(|k| {
+                    f32::from_le_bytes(point[4 * k..4 * k + 4].try_into().unwrap())
+                }));
+                let local = turn.turn(position * copy.size);
+                radius = radius.max(local.along_plane(Vec3::Y).length());
+                high = high.max(copy.at.y + local.y);
+            }
+        }
+        // Include the default breeze. Grass tips have at most 42% bend.
+        let sway = copy.size * if i >= 6 { 0.006 } else { 0.014 };
+        clear_ground(copy.at, radius + sway);
+        clear_sky(copy.at, radius + sway, high + sway);
+    }
+    let blades = counts[6] * 20 + counts[7] * 22;
+    println!("{counts:?} instances, {rings:?} trees by ring, {blades} blades");
+    assert!(counts.iter().all(|&n| n > 0));
+    assert!(paths.iter().all(|&n| n >= 40), "tufts beside the two paths {paths:?}");
+    assert_eq!(copies.list, garden().1.list);
+    assert!(rings.iter().all(|&n| n >= 18));
+    assert!((45..=55).contains(&(rings[0] + rings[1])));
+    assert!((2500..=4500).contains(&(counts[6] + counts[7])));
+    assert!((60000..=100000).contains(&blades));
+}
