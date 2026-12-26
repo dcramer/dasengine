@@ -100,10 +100,17 @@ Five walkable rooms north of the raised cedar back deck: **living room, kitchen,
   4. *Clusters and nebulae* (Lights out, dark adaptation, UHC filter, deep-sky observing)
   5. *Free play* (Any gear, any date, 115-target logbook)
 
+## Current Focus: High-Bar Sandbox Baseline
+
+Right now the priority is **depth and polish on a focused set of key components** (acting as a sandbox to test and perfect every core mechanic) rather than rushing every single telescope and eyepiece in at once:
+1. **Visual & audio bar**: realistic scanned PBR world (no cartoon procedural boxes), high-detail walk-in shed, clean patio (no grill), real recorded soundscape, crisp interactive highlights/rim glows.
+2. **Living sky**: moving night (dusk → dark → dawn), vivid stars, Milky Way, constellations, planets + rings, detailed Moon, and real deep-sky targets.
+3. **Key hands-on mechanics**: prove out the core tactile loop deeply on a small set of representative gear first (manual Dobsonian + one tripod/equatorial setup, focus/Bahtinov, balance, polar alignment, free drop/pick-up, shed & house lights) before rolling out the full catalogue.
+
 ## Future Expansion & Architectural Readiness
 
-Once the backyard baseline (realistic PBR world + shed + house, real audio, interactive highlights, full sky, all 33 gear models + 134 hand clips, hands-on mechanical setup, and Field Guide) is rock-solid, the game will expand significantly in scope. Every core system is designed cleanly to support:
+Once the sandbox baseline feels genuinely great, the game expands into a full progression simulator. Every core system is designed cleanly to support:
 
-- **Multiple Observing Locations / Sites**: Data-driven site definitions (`latitude`, `longitude`, `elevation`, `Bortle` light-pollution class, local horizon silhouette, local scenery/weather/ambience) — starting with the suburban Boulder backyard (Bortle 4) and expanding to dark-sky mountain overlooks, desert star parties, coastal/southern-hemisphere sites, and urban balconies.
-- **Quests, Skill Progression & Gear Unlocks**: Structured observing quests, skill advancement (setup mastery, manual star-hopping, polar alignment precision, collimation, challenging deep-sky catches), and earning/unlocking new telescopes, mounts, eyepieces, filters, and accessories rather than starting with everything at once.
-- **Later Additions**: Solar observing (with real solar filter safety), astrophotography (camera, guiding, stacking), dew/cloud/weather systems, and multiplayer star parties on Dasengine's authoritative server.
+- **Starter Gear, Astronomy Club & Economy**: Start with a humble/shitty starter telescope, join a local astronomy club that gives observing tasks/quests (`X, Y, Z`) to earn better equipment or money, and optionally weave in lighthearted daytime money-making jobs (classic simulator style — e.g., working a silly daytime shift to buy your next mount or camera) alongside a gear shop.
+- **Multiple Observing Locations / Sites**: Data-driven site definitions (`latitude`, `longitude`, `elevation`, `Bortle` light-pollution class, local horizon silhouette, local scenery/weather/ambience) — starting with the suburban Boulder backyard (Bortle 4) and expanding to dark-sky mountain overlooks, desert star parties, and southern-hemisphere sites.
+- **Advanced Gear & Astrophotography**: Electronic/smart telescopes, cameras, guiding, image stacking, solar observing (with real solar filter safety), dew/cloud/weather systems, and multiplayer star parties on Dasengine's authoritative server.

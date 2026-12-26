@@ -26,15 +26,16 @@ Directly addresses playtest feedback: realistic scanned PBR look (no cartoon pro
   - Crisp bright-star dynamic range (constellations & Polaris pop naturally without giant glowing balls), NASA Milky Way dome, toggleable constellation lines (`N`), Jupiter/Saturn+rings/Mars discs, dynamic Moon matching sky luminance, expanded full-sky Tycho-2 tile coverage.
 - [ ] **2E — Integration & Playtest Pass**: Wire 2A+2B+2C+2D together (move finder/eyepiece into shed workbench case, hook up 3-way shed switch, interactive highlights, real audio, live night sky), independent review, Chrome `1728×1050 DPR 2` check, push to `main`, reload Tailscale.
 
-## Wave 3 — Full Equipment, 134-Clip Hands, Focus & Free Handling
-- [ ] Import all 33 Blender gear models (`fa67487` / `c6be09c`) and full 134-clip underhand arm rig (`89e5399` / `65e3440`) + dedicated socket-fitting poses where needed.
+## Wave 3 — Key Tactile Mechanics & Second Setup (Focused Sandbox Depth)
+Focus deeply on proving out the core hands-on components on a couple of key setups first (Big Tub 8 Dobsonian + one equatorial tripod setup with 2–3 eyepieces/finders) before scaling to all 33 models:
+- [ ] Core Rust physics & Field Guide modules (`specs.rs`, `rig_sim.rs`, `lessons.rs`, `guide.rs` — already in progress with Neon 3A & 3B).
 - [ ] Free pickup/drop (`Q`), reverse-order disassembly, carry rules (two-hand heavy vs one-hand small), crouch (`C`), right-click inspect zoom.
-- [ ] Real focusing (scroll wheel coarse/fine, defocus star rings, Bahtinov mask 3-spike diffraction).
-- [ ] Eyepiece & finder swapping (all 6 eyepieces, 2× Barlow, diagonal, Moon/UHC filters, Red Dot & Bullseye with scroll brightness).
-- [ ] Second mount & full mechanical setup: Tripod + Alt-Az + German EQ + Heavy EQ, bubble level, 4 hand lock screws, counterweights & torque/balance physics, tube flops/knocks/collimation, polar scope & alignment, GoTo hand controller, watch/compass, headlamp, red flashlight, green laser (`T`).
+- [ ] Real focusing (scroll wheel coarse/fine, defocus star rings, Bahtinov mask 3-spike diffraction) & eyepiece/finder swapping (e.g., 32 mm + 9 mm eyepieces, 8×50 + Red Dot finder).
+- [ ] One full equatorial setup (Tripod + EQ head + counterweights + tube) with bubble level, 4 hand lock screws, torque/balance & flops, polar scope & alignment, watch/compass, headlamp & red flashlight.
 
-## Wave 4 — Walkable House Interior, Deep-Sky Survey, Lessons & Field Guide
-- [ ] Walkable 5-room house interior: import `kitchen.glb`, `bath.glb`, and all 16 furniture/prop GLBs (`sofa_02`, chairs, tables, lamps, plants, gnome, duck, moon rock, clock, books) with scanned PBR walls/floors/ceilings & full collider audit.
-- [ ] Working house light switches (porch, strings, living, kitchen, den, bedroom, bathroom) coupled to `night_light` & dark adaptation, plus blinds/curtains, doors, and interactive toys/Easter eggs.
-- [ ] Deep-sky atlas: all 65+ Messier/NGC nebulae & galaxies (`public/data/deep/`) + 82 Gaia faint fields + double-star orbits + meteors/satellites + Comet NEOWISE.
-- [ ] Pocket Field Guide (`Tab`): all 5 guided lessons, real-time target list grouped by altitude/type, 32-target observation logbook, gear notes, and night/season/Moon selector.
+## Wave 4 — Walkable House Interior, Deep-Sky Objects & Field Guide UI
+- [ ] Walkable 5-room house interior (`kitchen.glb`, `bath.glb`, scanned furniture/props) with working light switches coupled to `night_light` & dark adaptation, blinds/curtains, doors, and interactive toys/secrets.
+- [ ] Deep-sky atlas (calibrated Messier/NGC nebula & galaxy maps + Gaia faint fields) and in-game Field Guide (`Tab`) + logbook.
+
+## Wave 5 — Full Catalogue, Club Quests, Economy & Multiple Sites
+- [ ] Remaining telescopes/mounts/accessories from the 33-model library, electronic/smart telescopes, astrophotography, starter scope → astronomy club quests → daytime jobs / gear shop economy, and multiple observing locations.
