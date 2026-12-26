@@ -1,4 +1,4 @@
-//! Static collision and lighting for the shared yard.
+//! Architectural collision, hinged leaves and lighting for the shared yard.
 use das_entity::{Entity, World};
 use das_game::{Lamp, Surroundings};
 use das_math::{Quat, Vec3};
@@ -6,7 +6,7 @@ use das_physics::Collider;
 use das_place::{Place, Spot};
 use telescope_shared::{
     sky::{BODIES, observation, to_world},
-    yard::{FESTOONS, PORCH, TASK, layout},
+    yard::{FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, TASK, door_solid, layout},
 };
 
 const TUBES: [Vec3; 2] = [Vec3::new(8.6, 2.49, -1.45), Vec3::new(8.6, 2.49, 0.05)];
@@ -31,7 +31,84 @@ pub fn set_shed_mode(world: &mut World, mode: u32) {
     });
 }
 
+const FIRE: Vec3 = Vec3::new(-5.24, 0.34, -0.91);
+
+struct Zone {
+    bulbs: &'static [Vec3],
+    color: Vec3,
+    strength: f32,
+    reach: f32,
+    cone: f32,
+}
+
+// Order follows shared::yard::SWITCHES. Pair the two sources in each room
+// so the lamp shades and their pools of light always switch together.
+const ZONES: [Zone; 7] = [
+    Zone { bulbs: &[PORCH], color: Vec3::new(1., 0.63, 0.36), strength: 5.9, reach: 8., cone: 113. },
+    Zone { bulbs: &FESTOONS, color: Vec3::new(1., 0.55, 0.28), strength: 4.7, reach: 11., cone: 105. },
+    Zone {
+        bulbs: &[Vec3::new(-7.25, 1.98, -13.35), Vec3::new(0.15, 1.5, -13.66)],
+        color: Vec3::new(1., 0.786, 0.553),
+        strength: 5.6,
+        reach: 6.,
+        cone: 360.,
+    },
+    Zone {
+        bulbs: &[Vec3::new(3.25, 2.24, -12.5), Vec3::new(4.15, 2.24, -12.5)],
+        color: Vec3::new(1., 0.879, 0.729),
+        strength: 5.4,
+        reach: 5.,
+        cone: 96.,
+    },
+    Zone {
+        bulbs: &[Vec3::new(3.4, 2.84, -15.9), Vec3::new(2.86, 1.5, -17.42)],
+        color: Vec3::new(1., 0.84, 0.653),
+        strength: 3.4,
+        reach: 5.,
+        cone: 115.,
+    },
+    Zone {
+        bulbs: &[Vec3::new(-7.5, 1.4, -14.9), Vec3::new(-7.5, 1.4, -17.1)],
+        color: Vec3::new(1., 0.744, 0.516),
+        strength: 3.8,
+        reach: 5.,
+        cone: 360.,
+    },
+    Zone {
+        bulbs: &[Vec3::new(-1.95, 2.28, -15.85), Vec3::new(-1.95, 2.28, -15.35)],
+        color: Vec3::new(1., 0.941, 0.866),
+        strength: 2.5,
+        reach: 3.8,
+        cone: 360.,
+    },
+];
+
+pub fn set_lights(world: &mut World, mask: u32) {
+    world.each::<(&mut Lamp, &Spot)>(|_, (mut lamp, spot)| {
+        for (i, zone) in ZONES.iter().enumerate() {
+            if zone.bulbs.contains(&spot.at.narrow()) {
+                lamp.strength = if mask & (1 << i) != 0 { zone.strength } else { 0. };
+                break;
+            }
+        }
+    });
+}
+
 pub fn build(world: &mut World) -> Entity {
+    let place = architecture(world);
+    doors(world, place, INITIAL_DOORS);
+    place
+}
+
+fn doors(world: &mut World, place: Entity, open: [f32; 7]) -> [Entity; 7] {
+    std::array::from_fn(|i| {
+        let solid = door_solid(i, open[i]);
+        let spot = Spot { turn: solid.turn, at: solid.middle.wide(), place };
+        world.spawn((spot, Collider { size: solid.size, form: solid.form, ..Collider::default() }))
+    })
+}
+
+fn architecture(world: &mut World) -> Entity {
     let night = observation();
     let moon = to_world(BODIES[0].0);
     let light = Surroundings {
@@ -71,21 +148,23 @@ pub fn build(world: &mut World) -> Entity {
     // Aim down from the aisle side, clear of the raised lid. The other
     // strip washes the rest of the workshop without lighting the rafters.
     let red = Vec3::new(1., 0.043, 0.019);
-    lamp(TASK, Vec3::new(10.32, 0.951, -1.94) - TASK, 74., red, 0., 4.);
+    lamp(TASK, SHED_EYEPIECE - TASK, 68., red, 0., 4.);
     lamp(STRIPS[1], Vec3::new(0., -1.55, 1.8), 94., red, 0., 6.);
 
-    // Treat the pair of lanterns as one broad source and group the
-    // festoons by side. The eastern run lights the walk to the shed.
-    lamp(PORCH, -Vec3::Y, 113., Vec3::new(1., 0.63, 0.36), 5.9, 8.);
-    for p in FESTOONS {
-        lamp(p, -Vec3::Y, 105., Vec3::new(1., 0.55, 0.28), 4.7, 11.);
+    for zone in &ZONES {
+        for &bulb in zone.bulbs {
+            lamp(bulb, -Vec3::Y, zone.cone, zone.color, 0., zone.reach);
+        }
     }
+    lamp(FIRE, -Vec3::Y, 160., Vec3::new(1., 0.19, 0.043), 0.33, 2.1);
 
     // Put the whole playable volume inside the constant part of beam().
     // The distance stays within network relevance, even at the far fence.
     // Scale power with distance squared. Diffuse fill comes from the sky.
+    // Lift shadow detail on the unlit southern lawn without changing the sky.
     let distance = 100.;
-    lamp(moon * distance, -moon, 55., light.sun_color, 11.3 * distance * distance * night.moonlight, 380.);
+    lamp(moon * distance, -moon, 55., light.sun_color, 12.4 * distance * distance * night.moonlight, 380.);
+    set_lights(world, 0x7f);
     set_shed_mode(world, 2);
     place
 }
@@ -106,7 +185,10 @@ mod tests {
         let mut world = new_world::<Telescope>();
         let place = build(&mut world);
         let mut actual: Vec<_> = world.view::<(&Spot, &Collider)>().map(|(_, pair)| pair).collect();
-        for solid in layout() {
+        for solid in layout()
+            .into_iter()
+            .chain(INITIAL_DOORS.into_iter().enumerate().map(|(i, open)| door_solid(i, open)))
+        {
             let found = actual
                 .iter()
                 .position(|(spot, collider)| {
@@ -151,7 +233,10 @@ mod tests {
         // At sub-millimetre distances conservative sweeps can report
         // grazing contact. Project every volume, including each tilted
         // leaf, onto the axes of the full 1.90 m clear opening.
-        for solid in layout() {
+        for solid in layout()
+            .into_iter()
+            .chain(INITIAL_DOORS.into_iter().enumerate().map(|(i, open)| door_solid(i, open)))
+        {
             let half = (solid.turn.right().abs() * solid.size.x
                 + solid.turn.up().abs() * solid.size.y
                 + solid.turn.forward().abs() * solid.size.z)
@@ -189,6 +274,112 @@ mod tests {
             }
             let feet = world.get_or_default::<Spot>(who).at.narrow();
             assert!(feet.z < -7.5 && (feet.y - 0.36).abs() < 0.01, "stopped at {feet:?}");
+        }
+    }
+
+    #[test]
+    fn walk_through_every_interior_door() {
+        use crate::TelescopeRules;
+        use das_movement::{Wish, walk};
+        use das_server::{Account, Rules};
+
+        for x in [-3.2, -0.7, 2.] {
+            let mut world = new_world::<Telescope>();
+            let place = build(&mut world);
+            let who = TelescopeRules::join(&mut world, Account::GUEST);
+            world.insert(who, Spot { at: Vec3::new(x, 0.36, -12.).wide(), place, ..Spot::default() });
+            for _ in 0..82 {
+                walk(&mut world, who, &Wish { ahead: 1., ..Wish::default() }, 1. / 60.);
+            }
+            let feet = world.get_or_default::<Spot>(who).at.narrow();
+            assert!(feet.z < -15.25 && (feet.y - 0.36).abs() < 0.01, "stopped at {feet:?}");
+        }
+    }
+
+    #[test]
+    fn every_switch_plate_is_reachable_from_its_room() {
+        use telescope_shared::yard::SWITCHES;
+        let mut world = new_world::<Telescope>();
+        let place = build(&mut world);
+        let space = world.refresh::<Space>();
+        for switch in SWITCHES {
+            let start = Spot { at: (switch.pos + switch.normal * 0.5).wide(), place, ..Spot::default() };
+            let hit = space.ray(&world, &start, -switch.normal, What::layers(layer::SOLID)).unwrap();
+            assert!((0.48..0.5).contains(&hit.part), "{} switch obstructed", switch.name);
+        }
+    }
+
+    #[test]
+    fn independent_light_zones() {
+        let mut world = new_world::<Telescope>();
+        build(&mut world);
+        for bit in 0..7 {
+            set_lights(&mut world, 1 << bit);
+            for (i, zone) in ZONES.iter().enumerate() {
+                for p in zone.bulbs {
+                    let (_, (_, lamp)) =
+                        world.view::<(&Spot, &Lamp)>().find(|(_, (spot, _))| spot.at == p.wide()).unwrap();
+                    assert_eq!(lamp.strength, if bit == i { zone.strength } else { 0. });
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn walk_from_living_room_across_deck_and_stones_into_shed() {
+        use crate::TelescopeRules;
+        use das_movement::{Wish, walk};
+        use das_server::{Account, Rules};
+        use telescope_shared::yard::SHED_BASE;
+
+        let mut world = new_world::<Telescope>();
+        let place = architecture(&mut world);
+        let leaves = doors(&mut world, place, INITIAL_DOORS);
+        let space = world.refresh::<Space>();
+        let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
+        let what = What::layers(layer::SOLID);
+        let start = at(Vec3::new(-1.2, 1.4, -11.));
+        assert!(space.ray(&world, &start, Vec3::Z * 2., what).is_some());
+        assert!(
+            space
+                .touching(
+                    &world,
+                    Form::block(Vec3::new(0.75, 1., 0.75)),
+                    &at(SHED_BASE + Vec3::Y * 0.51),
+                    0.,
+                    what
+                )
+                .is_empty()
+        );
+        for i in [2, 3] {
+            let leaf = door_solid(i, 1.);
+            world.insert(leaves[i], Spot { turn: leaf.turn, ..at(leaf.middle) });
+        }
+        let who = TelescopeRules::join(&mut world, Account::GUEST);
+        world.refresh::<Space>();
+        world.insert(who, at(Vec3::new(-1.8, 0.36, -12.)));
+        for (x, z, y) in [
+            (-1., -10.9, 0.36),
+            (-1., -9., 0.36),
+            (-1., -6.65, 0.36),
+            (-0.64, -5.5, 0.02),
+            (0., -2.74, 0.02),
+            (0., -0.7, 0.035),
+            (3.37, -0.7, 0.02),
+            (5.59, -0.7, 0.02),
+            (8., -0.7, 0.045),
+        ] {
+            for _ in 0..120 {
+                let feet = world.get_or_default::<Spot>(who).at.narrow();
+                let delta = Vec3::new(x - feet.x, 0., z - feet.z);
+                if delta.length() < 0.07 {
+                    break;
+                }
+                let dir = delta.direction().unwrap();
+                walk(&mut world, who, &Wish { right: dir.x, ahead: -dir.z, ..Wish::default() }, 1. / 60.);
+            }
+            let feet = world.get_or_default::<Spot>(who).at.narrow();
+            assert!(feet.distance(Vec3::new(x, y, z)) < 0.09, "stopped at {feet:?} heading for {x}, {z}");
         }
     }
 
@@ -231,7 +422,7 @@ mod tests {
     fn shed_modes_and_uniform_lunar_beam_across_the_fence() {
         let mut world = new_world::<Telescope>();
         build(&mut world);
-        assert_eq!(world.view::<&Lamp>().count(), 8);
+        assert_eq!(world.view::<&Lamp>().count(), 19);
         for mode in [2, 0, 1] {
             set_shed_mode(&mut world, mode);
             let mut moons = 0;
@@ -262,6 +453,11 @@ mod tests {
                             );
                         }
                     }
+                } else if at == FIRE {
+                    assert_eq!(lamp.strength, 0.33);
+                } else if let Some(room) = ZONES[2..].iter().find(|zone| zone.bulbs.contains(&at)) {
+                    assert_eq!(lamp.color, room.color);
+                    assert_eq!(lamp.strength, room.strength);
                 } else {
                     assert!(at == PORCH || FESTOONS.contains(&at), "unexpected local lamp at {at:?}");
                     assert!(lamp.strength > 0.);
