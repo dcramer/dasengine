@@ -9,7 +9,7 @@ use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::{Place, Spot};
 use std::f32::consts::PI;
-use telescope_shared::{house_state, house_state::*, items, items::*, sky::Optic};
+use telescope_shared::{eq_sim, house_state, house_state::*, items, items::*, sky::Optic};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -775,4 +775,58 @@ fn direct_part_targeting_offers_grab_on_tube_and_observe_on_optics() {
     let ep_actions = inspect_actions(&world, player);
     assert_eq!(ep_actions.primary, Some(ItemAction::Observe(tube)));
     assert_eq!(ep_actions.secondary, Some(ItemAction::Remove(e32)));
+}
+
+#[test]
+fn eq_part_targeting_and_surface_placement_reset_eq_setup() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let tripod = gear[PART_TRIPOD as usize];
+    let eq_head = gear[PART_EQ_HEAD as usize];
+    let cw5 = gear[PART_CW5 as usize];
+
+    // Tripod placed on backyard grass initializes tilted grass EqSetup.
+    let grass_at = Vec3::new(3.6, 0.0, 1.4);
+    assert!(pick_up(&mut world, player, tripod));
+    assert!(place_base(&mut world, player, tripod, grass_at, 0.0));
+    let eq_grass = eq_setup(&world).expect("EqSetup attached on tripod");
+    assert!(!eq_grass.is_level());
+    assert!((eq_grass.level_x_deg - eq_sim::GRASS_INIT_LEVEL_X_DEG).abs() < 1e-5);
+    assert!((eq_grass.level_z_deg - eq_sim::GRASS_INIT_LEVEL_Z_DEG).abs() < 1e-5);
+
+    // Aiming at bare placed tripod offers LevelTripod (E) and Remove (X).
+    world.refresh::<Space>();
+    look_at(&mut world, place, player, grass_at + Vec3::new(1.1, 0.0, 0.0), grass_at + Vec3::Y * 0.45);
+    let tripod_bare = inspect_actions(&world, player);
+    assert_eq!(tripod_bare.primary, Some(ItemAction::LevelTripod(tripod)));
+    assert_eq!(tripod_bare.secondary, Some(ItemAction::Remove(tripod)));
+
+    // Fit EQ head + CW5: aiming at head -> PolarAlign, aiming at cw5 -> BalanceEq + Remove.
+    assert!(pick_up(&mut world, player, eq_head));
+    assert!(fit_item(&mut world, player, eq_head, tripod));
+    assert!(pick_up(&mut world, player, cw5));
+    assert!(fit_item(&mut world, player, cw5, eq_head));
+    world.refresh::<Space>();
+
+    let head_at = world.get::<Spot>(eq_head).unwrap().at.narrow();
+    look_at(&mut world, place, player, grass_at + Vec3::new(1.1, 0.0, 0.0), head_at + Vec3::Y * 0.13);
+    let head_actions = inspect_actions(&world, player);
+    assert_eq!(head_actions.primary, Some(ItemAction::PolarAlign(eq_head)));
+    assert_eq!(head_actions.secondary, None);
+
+    let cw5_at = world.get::<Spot>(cw5).unwrap().at.narrow();
+    look_at(&mut world, place, player, grass_at + Vec3::new(1.1, 0.0, 0.0), cw5_at);
+    let cw_actions = inspect_actions(&world, player);
+    assert_eq!(cw_actions.primary, Some(ItemAction::BalanceEq(cw5)));
+    assert_eq!(cw_actions.secondary, Some(ItemAction::Remove(cw5)));
+
+    // Disassemble and re-place tripod on stone patio -> resets to patio level!
+    assert!(remove_item(&mut world, player, cw5));
+    assert!(put_home(&mut world, player, cw5));
+    assert!(remove_item(&mut world, player, eq_head));
+    assert!(put_home(&mut world, player, eq_head));
+    assert!(remove_item(&mut world, player, tripod));
+    assert!(place_base(&mut world, player, tripod, Vec3::new(1.0, 0.035, 0.5), 0.0));
+    let eq_patio = eq_setup(&world).expect("EqSetup attached on tripod");
+    assert!(eq_patio.is_level());
+    assert!((eq_patio.level_x_deg - eq_sim::PATIO_INIT_LEVEL_X_DEG).abs() < 1e-5);
 }

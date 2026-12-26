@@ -15,9 +15,12 @@ use das_movement::{Legs, Walker, eyes, eyes_after};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
 use std::collections::VecDeque;
+use std::f32::consts::TAU;
 use telescope_shared::{
-    Aim, BEARING, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP, Input,
-    LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_GRAB, WIDE, WorldTarget,
+    Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
+    Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_BALANCE,
+    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB, WIDE, WorldTarget,
+    eq_sim::EqSetup,
     guide,
     house_state::{
         DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
@@ -35,6 +38,8 @@ use telescope_shared::{
 
 const YARD_FOV: f32 = 1.0;
 const INSPECT_ZOOM_FOV: f32 = 0.46;
+const POLAR_SCOPE_FIELD: f32 = 6.0 * DEG;
+const POLAR_SCOPE_FOV: f32 = 7.2 * DEG;
 
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead or aim up", keys: &["KeyW", "ArrowUp"] },
@@ -45,6 +50,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "zoom", says: "Inspect zoom", keys: &["Mouse2", "MouseRight"] },
     Action { name: "use", says: "Use / pick up / fit", keys: &["KeyE"] },
     Action { name: "remove", says: "Take off / disassemble", keys: &["KeyX"] },
+    Action { name: "clutch", says: "Lock / unlock EQ clutches", keys: &["KeyR"] },
     Action { name: "wide", says: "Sight along the tube", keys: &["KeyV"] },
     Action { name: "leave", says: "Drop item / exit view", keys: &["KeyQ"] },
     Action { name: "fine", says: "Fine aim / microfocus", keys: &["ShiftLeft", "ShiftRight"] },
@@ -149,8 +155,9 @@ fn remove_phrase(kind: u32) -> String {
         PART_EYEPIECE_9 => "X take out 9 mm eyepiece".to_owned(),
         PART_BARLOW_2X => "X take out 2× Barlow lens".to_owned(),
         PART_BAHTINOV => "X take off Bahtinov focus mask".to_owned(),
-        PART_EQ_HEAD => "X lift equatorial mount off tripod".to_owned(),
-        PART_CW5 => "X slide off 5 kg counterweight".to_owned(),
+        PART_TRIPOD => "X pick up tripod".to_owned(),
+        PART_EQ_HEAD => "X take off EQ head".to_owned(),
+        PART_CW5 => "X take off 5 kg counterweight".to_owned(),
         PART_LARKSPUR_80 => "X lift Larkspur 80 off mount".to_owned(),
         _ => format!("X pick up {}", short_name(kind)),
     }
@@ -237,6 +244,24 @@ fn format_prompt(
                         return format!("E grab & aim telescope · {}", remove_phrase(kind_of(sub)));
                     }
                     return "E grab & aim telescope".to_owned();
+                }
+                ItemAction::LevelTripod(_) => {
+                    if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        return format!("E level tripod · {}", remove_phrase(kind_of(sub)));
+                    }
+                    return "E level tripod".to_owned();
+                }
+                ItemAction::BalanceEq(_) => {
+                    if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        return format!("E slide counterweight (balance) · {}", remove_phrase(kind_of(sub)));
+                    }
+                    return "E slide counterweight (balance)".to_owned();
+                }
+                ItemAction::PolarAlign(_) => {
+                    if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        return format!("E polar scope / clutches · {}", remove_phrase(kind_of(sub)));
+                    }
+                    return "E polar scope / clutches".to_owned();
                 }
                 ItemAction::Observe(_) => {
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
@@ -393,7 +418,7 @@ impl View for TelescopeView {
             self.watch_open = !self.watch_open;
         }
         if controls.struck.contains("headlamp")
-            && (view == 0 || view == VIEW_GRAB)
+            && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
             && !field_tools.headlamp_owned
         {
             self.toast_text = "Pick up the headlamp from the shed hook first".to_owned();
@@ -410,7 +435,7 @@ impl View for TelescopeView {
         };
         self.left += controls.turn().0 * gain;
         self.up += controls.turn().1 * gain;
-        if view == 2 && controls.wheel != 0.0 {
+        if (view == 2 || view == VIEW_EQ_BALANCE) && controls.wheel != 0.0 {
             self.focus += controls.wheel * 0.5;
         }
     }
@@ -432,6 +457,7 @@ impl View for TelescopeView {
                 ("wide", WIDE),
                 ("fine", FINE),
                 ("remove", REMOVE),
+                ("clutch", CLUTCH),
                 ("headlamp", HEADLAMP),
                 ("laser", LASER),
                 ("guide", GUIDE),
@@ -451,6 +477,38 @@ impl View for TelescopeView {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
             let spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
             return Some(Camera { spot, field_of_view: self.yard_fov() });
+        }
+        if aim.view == VIEW_EQ_LEVEL || aim.view == VIEW_EQ_BALANCE {
+            let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
+            let base_eye = eyes(&body, world.get::<Walker>(me)?, &legs);
+            let focus_at = if aim.view == VIEW_EQ_LEVEL {
+                items::find_kind(world, PART_TRIPOD)
+                    .and_then(|e| world.get::<Spot>(e))
+                    .map(|s| s.at.narrow() + Vec3::Y * items::TRIPOD_TOP_HEIGHT)
+            } else {
+                items::find_kind(world, PART_CW5).and_then(|e| world.get::<Spot>(e)).map(|s| s.at.narrow())
+            };
+            let turn = if let Some(target_at) = focus_at {
+                let look_vec = target_at - base_eye.at.narrow();
+                let horiz = look_vec.along_plane(Vec3::Y).length();
+                let pitch = atan2(look_vec.y, horiz).clamp(-1.45, 1.45);
+                let yaw = if horiz > 1e-3 { atan2(-look_vec.x, -look_vec.z) } else { 0.0 };
+                (Quat::around(Vec3::Y, yaw) * Quat::around(Vec3::X, pitch)).normalized()
+            } else {
+                base_eye.turn
+            };
+            let spot = Spot { at: base_eye.at, turn, place: body.place };
+            return Some(Camera { spot, field_of_view: YARD_FOV });
+        }
+        if aim.view == VIEW_EQ_POLAR {
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let axis = eq.polar_axis();
+            let head_at = items::find_kind(world, PART_EQ_HEAD)
+                .and_then(|e| world.get::<Spot>(e))
+                .map_or_else(|| body.at.narrow() + Vec3::Y * 1.1, |s| s.at.narrow());
+            let at = head_at + Vec3::Y * 0.16 + axis * 0.65;
+            let spot = Spot { at: at.wide(), turn: Quat::facing(axis, Vec3::Y), place: body.place };
+            return Some(Camera { spot, field_of_view: POLAR_SCOPE_FOV });
         }
         if aim.view == VIEW_GRAB {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
@@ -490,7 +548,8 @@ impl View for TelescopeView {
             TargetInfo::default()
         };
 
-        let outside_view = aim.view == 0 || aim.view == VIEW_GRAB;
+        let outside_view = matches!(aim.view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE);
+        let in_polar_scope = aim.view == VIEW_EQ_POLAR;
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
         scene.look.glow = 0.025;
@@ -663,16 +722,28 @@ impl View for TelescopeView {
             scene.puffs.clear();
             scene.lights.clear();
         } else {
+            let star_optic = if in_polar_scope { Optic::Finder } else { optic };
             let bahtinov_error = aim.has_bahtinov().then(|| aim.focus_mm - items::best_focus_mm(ep_kind));
-            self.catalogue.draw_full(scene, optic, &sky, self.constellations, defocus, bahtinov_error);
+            self.catalogue.draw_full(scene, star_optic, &sky, self.constellations, defocus, bahtinov_error);
         }
 
         page.free_mouse(self.guide_open);
         page.show("dot", aim.view == 0 && !self.guide_open);
         page.show("sight", aim.view == 3);
-        page.show("finder", optic == Optic::Finder);
-        page.show("stop", optic != Optic::Eye);
-        if optic != Optic::Eye {
+        page.show("finder", optic == Optic::Finder && !in_polar_scope);
+        page.show("stop", optic != Optic::Eye || in_polar_scope);
+        page.show("bubble_level", aim.view == VIEW_EQ_LEVEL);
+        page.show("polar_scope", in_polar_scope);
+        if in_polar_scope {
+            let diameter = 100.0 * tan(POLAR_SCOPE_FIELD / 2.0) / tan(POLAR_SCOPE_FOV / 2.0);
+            page.set("diameter", format!("{diameter:.4}vh"));
+            scene.look.contrast = 1.0;
+            scene.look.adapts = 0.0;
+            scene.look.even = 0.0;
+            scene.look.corners = 0.0;
+            scene.look.sharpness = 0.0;
+            scene.sky.strength *= 0.22;
+        } else if optic != Optic::Eye {
             let diameter = 100.0 * tan(optic.field() / 2.0) / tan(optic.fov() / 2.0);
             page.set("diameter", format!("{diameter:.4}vh"));
             scene.look.contrast = 1.0;
@@ -900,6 +971,108 @@ impl View for TelescopeView {
             page.list("targets", rows.into_iter().map(|(_, _, row)| row));
         }
 
+        if aim.view == VIEW_EQ_LEVEL {
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let (bx, bz) = eq.bubble_offset();
+            page.set("bubble_x", format!("{:.2}px", bx * 74.0));
+            page.set("bubble_z", format!("{:.2}px", -bz * 74.0));
+            page.set("bubble_ok", if eq.is_level() { "ok" } else { "" });
+            let tilt = eq.tilt_deg();
+            let status = if eq.is_level() {
+                format!("Level ✓ ({tilt:.2}°)")
+            } else {
+                format!("Tilt {tilt:.1}° (x {:+.1}°, z {:+.1}°)", eq.level_x_deg, eq.level_z_deg)
+            };
+            page.set("bubble_readout", &status);
+            page.set("prompt", "");
+            page.show("prompt_low", false);
+            page.show("prompt_top", false);
+            page.set("hint", format!("Tripod Level · {status} · WASD adjust legs · Shift fine · Q exit"));
+            return;
+        }
+
+        if aim.view == VIEW_EQ_BALANCE {
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let larkspur = items::find_kind(world, PART_LARKSPUR_80)
+                .filter(|&e| world.get::<GearItem>(e).is_some_and(|g| g.state == STATE_FITTED));
+            let tube_mass_kg = larkspur.map_or(0.0, |t| items::tube_total_mass_kg(world, t));
+            let cw_count = items::find_kind(world, PART_EQ_HEAD)
+                .map_or(1, |h| u32::from(items::fitted_cw5(world, h).is_some()));
+            let nm = eq.ra_imbalance_nm(tube_mass_kg, cw_count);
+            let balanced = eq.is_balanced(tube_mass_kg, cw_count);
+            let clutch_hint = if eq.clutches_locked() {
+                "Clutches locked · R unlock to test sag"
+            } else {
+                "Clutches unlocked · R lock clutches"
+            };
+            let balance_msg = if larkspur.is_none() {
+                format!("Counterweight at {:.1} cm (mount Larkspur 80 to balance)", eq.cw_pos * 100.0)
+            } else if balanced {
+                if eq.clutches_locked() {
+                    format!("Balanced ✓ ({:.2} N·m) · Clutches locked ✓", nm.abs())
+                } else {
+                    format!("Balanced ✓ ({:.2} N·m) · press R to lock clutches", nm.abs())
+                }
+            } else if nm > 0.0 {
+                format!("{nm:+.2} N·m tube-heavy — slide counterweight out (S) · {clutch_hint}")
+            } else {
+                format!("{nm:+.2} N·m counterweight-heavy — slide counterweight in (W) · {clutch_hint}")
+            };
+            page.set("prompt", "");
+            page.show("prompt_low", false);
+            page.show("prompt_top", false);
+            page.set(
+                "hint",
+                format!(
+                    "EQ Balance ({:.1} cm) · {balance_msg} · W/S or Scroll slide · Shift fine · R clutches · Q exit",
+                    eq.cw_pos * 100.0
+                ),
+            );
+            return;
+        }
+
+        if in_polar_scope {
+            let eq_zenith = sky.to_equatorial(Vec3::Y);
+            let lst_rad = atan2(eq_zenith.y, eq_zenith.x).rem_euclid(TAU);
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let (px_deg, py_deg) = eq.polaris_reticle_offset(lst_rad);
+            let (tx_deg, ty_deg) = EqSetup::polaris_ring_target(lst_rad);
+            let scale = 100.0 / 3.0;
+            let mut px = px_deg * scale;
+            let mut py = -py_deg * scale;
+            let pr = (px * px + py * py).sqrt();
+            if pr > 94.0 {
+                px *= 94.0 / pr;
+                py *= 94.0 / pr;
+            }
+            let tx = tx_deg * scale;
+            let ty = -ty_deg * scale;
+            page.set("polar_x", format!("{px:.2}px"));
+            page.set("polar_y", format!("{py:.2}px"));
+            page.set("polar_tx", format!("{tx:.2}px"));
+            page.set("polar_ty", format!("{ty:.2}px"));
+            page.set("polar_ok", if eq.is_polar_aligned() { "ok" } else { "" });
+            let err = eq.polar_error_deg();
+            let drift = eq.tracking_drift_magnitude();
+            let clutch_label = if eq.clutches_locked() { "Clutches locked ✓" } else { "Clutches unlocked" };
+            let readout = if eq.is_polar_aligned() {
+                format!("Polar error {err:.2}° ✓ · Drift {drift:.1}\"/min · {clutch_label}")
+            } else {
+                format!("Polar error {err:.2}° (aim < 0.15°) · Drift {drift:.1}\"/min · {clutch_label}")
+            };
+            page.set("polar_readout", &readout);
+            page.set("prompt", "");
+            page.show("prompt_low", false);
+            page.show("prompt_top", false);
+            page.set(
+                "hint",
+                format!("Polar Scope · {readout} · WASD az/alt bolts · Shift fine · R clutches · Q exit"),
+            );
+            return;
+        }
+
         if aim.view == VIEW_GRAB {
             let mut live_aim = aim;
             live_aim.nudge(-self.left, self.up);
@@ -912,10 +1085,16 @@ impl View for TelescopeView {
             page.set("prompt", "");
             page.show("prompt_low", false);
             page.show("prompt_top", false);
-            page.set(
-                "hint",
-                "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release",
-            );
+            let hint = if aim.is_larkspur() {
+                let clutch = if aim.is_tracking() { "Clutches locked" } else { "Clutches unlocked" };
+                format!(
+                    "Grabbing Larkspur 80 · {clutch} · WASD/Mouse aim · Shift fine · R clutches · E eyepiece · V sight · T laser · Q release"
+                )
+            } else {
+                "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
+                    .to_owned()
+            };
+            page.set("hint", hint);
             return;
         }
 
@@ -925,7 +1104,13 @@ impl View for TelescopeView {
             page.show("prompt_top", false);
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
-            let track_tag = if aim.is_tracking() { " · EQ tracking" } else { "" };
+            let track_tag = if aim.is_tracking() {
+                " · EQ tracking"
+            } else if aim.is_larkspur() {
+                " · clutches unlocked (R lock)"
+            } else {
+                ""
+            };
             let hint = if cap_blocked {
                 "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
                     .to_owned()

@@ -11,7 +11,10 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, STAND_EYES, VIEW_GRAB, guide,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, STAND_EYES, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR,
+    VIEW_GRAB,
+    eq_sim::{self, EqSetup},
+    guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
         LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
@@ -1738,5 +1741,316 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
     assert!(
         (restored_fov - 1.0).abs() < 0.02,
         "releasing Mouse2 must restore FOV to 1.0 rad, got {restored_fov}"
+    );
+}
+
+#[test]
+fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    let eq_host = |g: &Game| items::eq_setup(&g.host.world).expect("EqSetup missing");
+    let eq_client = |g: &Game| items::eq_setup(g.seats[0].world()).expect("replicated EqSetup missing");
+
+    // 1. Carry Steel tripod onto uneven backyard grass (outside ±2.3 m stone patio) and set down.
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
+    walk_to(&mut game, Vec3::new(3.6, 0.02, 2.5));
+    press_e_at(&mut game, Vec3::new(3.6, 0.0, 1.3), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+    assert!(!eq_sim::is_on_patio(tripod_at), "expected tripod on grass, got {tripod_at:?}");
+    let eq0 = eq_host(&game);
+    assert!((eq0.level_x_deg - eq_sim::GRASS_INIT_LEVEL_X_DEG).abs() < 1e-4);
+    assert!((eq0.level_z_deg - eq_sim::GRASS_INIT_LEVEL_Z_DEG).abs() < 1e-4);
+    assert!(!eq0.is_level());
+    assert_eq!(game.seats[0].page.value("bubble_level"), "");
+    assert_eq!(game.seats[0].page.value("polar_scope"), "");
+
+    // 2. Fit EQ head, 5 kg counterweight, Larkspur 80, and 32 mm eyepiece on the grass tripod.
+    walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+
+    walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+
+    walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+
+    walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_to(&mut game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(&mut game, Vec3::new(4.5, 0.02, 0.2));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, saddle_at, "insert 32 mm eyepiece");
+
+    // 3. Level the tripod via VIEW_EQ_LEVEL using WASD + Shift until is_level() == true!
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "E level tripod");
+    assert_eq!(aim(&game).view, VIEW_EQ_LEVEL);
+    assert_eq!(game.seats[0].page.value("bubble_level"), "1");
+    assert_eq!(game.seats[0].page.value("polar_scope"), "");
+
+    for _ in 0..80 {
+        let eq = eq_host(&game);
+        if eq.is_level() && eq.tilt_deg() < 0.25 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if eq.level_x_deg > 0.10 {
+            keys.push("KeyW");
+        } else if eq.level_x_deg < -0.10 {
+            keys.push("KeyS");
+        }
+        if eq.level_z_deg < -0.10 {
+            keys.push("KeyD");
+        } else if eq.level_z_deg > 0.10 {
+            keys.push("KeyA");
+        }
+        if eq.tilt_deg() < 0.7 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+
+    assert!(eq_host(&game).is_level(), "tripod should be level, tilt={}", eq_host(&game).tilt_deg());
+    assert!(eq_client(&game).is_level(), "replicated EqSetup must reflect level");
+    assert_eq!(game.seats[0].page.value("bubble_ok"), "ok");
+    assert!(game.seats[0].page.value("hint").contains("Level ✓"));
+
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+    assert_eq!(game.seats[0].page.value("bubble_level"), "");
+
+    // 4. Enter VIEW_EQ_BALANCE on fitted 5 kg counterweight, unlock clutches (R), observe sag,
+    //    then slide counterweight to balanced and re-lock clutches (R)!
+    let cw5_at = gear_state(&game, PART_CW5).1.at.narrow();
+    press_e_at(&mut game, cw5_at, "E slide counterweight (balance)");
+    assert_eq!(aim(&game).view, VIEW_EQ_BALANCE);
+
+    let larkspur_e = gear_entity(&game, PART_LARKSPUR_80);
+    let tube_mass_kg = items::tube_total_mass_kg(&game.host.world, larkspur_e);
+    assert!(!eq_host(&game).is_balanced(tube_mass_kg, 1), "default cw_pos should start tube-heavy");
+
+    let cw_mesh_at = |g: &Game| {
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("equipment", 11))
+            .expect("cw5 mesh missing")
+            .at
+    };
+    let cw_pos_before = eq_host(&game).cw_pos;
+    let cw_mesh_before = cw_mesh_at(&game);
+    let alt_before_sag = gear_state(&game, PART_LARKSPUR_80).0.alt;
+
+    // Press R to unlock clutches -> unbalanced tube-heavy mount visibly sags under gravity!
+    game.seats[0].press("KeyR");
+    game.steps(50);
+    assert!(!eq_host(&game).clutches_locked(), "KeyR must unlock clutches");
+    assert!(
+        eq_host(&game).ra_angle_rad > 0.15,
+        "unlocked tube-heavy mount must sag in RA: ra_angle_rad={}",
+        eq_host(&game).ra_angle_rad
+    );
+    let alt_after_sag = gear_state(&game, PART_LARKSPUR_80).0.alt;
+    assert!(
+        alt_after_sag < alt_before_sag - 5.0 * DEG,
+        "unlocked tube-heavy Larkspur 80 must visibly drop in altitude: {alt_before_sag} -> {alt_after_sag}"
+    );
+
+    // Slide counterweight OUT with KeyS (fine with Shift when close) until balanced!
+    for _ in 0..80 {
+        let eq = eq_host(&game);
+        let nm = eq.ra_imbalance_nm(tube_mass_kg, 1);
+        if eq.is_balanced(tube_mass_kg, 1) && nm.abs() < 0.18 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if nm > 0.0 {
+            keys.push("KeyS");
+        } else {
+            keys.push("KeyW");
+        }
+        if nm.abs() < 0.6 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+
+    assert!(
+        eq_host(&game).is_balanced(tube_mass_kg, 1),
+        "expected balanced EQ rig, got imbalance={:.3} N·m",
+        eq_host(&game).ra_imbalance_nm(tube_mass_kg, 1)
+    );
+    assert!(eq_host(&game).cw_pos > cw_pos_before + 0.02);
+    let cw_mesh_after = cw_mesh_at(&game);
+    assert!(
+        cw_mesh_after.distance(cw_mesh_before) > 0.02,
+        "cw5 mesh must visibly slide along shaft: before={cw_mesh_before:?}, after={cw_mesh_after:?}"
+    );
+    assert!(
+        game.seats[0].page.value("hint").contains("Balanced ✓"),
+        "expected Balanced ✓ in hint, got {:?}",
+        game.seats[0].page.value("hint")
+    );
+
+    // Press R to lock clutches -> engages sidereal tracking!
+    game.seats[0].press("KeyR");
+    game.steps(10);
+    assert!(eq_host(&game).clutches_locked());
+    assert!(eq_host(&game).is_tracking_engaged());
+
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 5. Enter VIEW_EQ_POLAR on fitted EQ head and polar-align until polar_error_deg() < 0.15°!
+    let unaligned_err = eq_host(&game).polar_error_deg();
+    let unaligned_drift = eq_host(&game).tracking_drift_magnitude();
+    assert!(unaligned_err > 3.0, "expected >3° initial polar error, got {unaligned_err:.2}°");
+    assert!(unaligned_drift > 30.0, "expected >30\"/min unaligned drift, got {unaligned_drift:.1}");
+
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "E polar scope / clutches");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    assert_eq!(game.seats[0].page.value("polar_scope"), "1");
+    assert_eq!(game.seats[0].page.value("bubble_level"), "");
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().eye.field_of_view < 0.15,
+        "polar scope must use narrow FOV"
+    );
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
+        "polar scope must render north-sky stars"
+    );
+
+    for _ in 0..180 {
+        let eq = eq_host(&game);
+        if eq.polar_error_deg() < 0.06 {
+            break;
+        }
+        // Steer using the actual polar-scope reticle offset (just as a player does through #polar-scope).
+        let (px, py) = eq.polaris_reticle_offset(0.0);
+        let (tx, ty) = EqSetup::polaris_ring_target(0.0);
+        let dx = px - tx;
+        let dy = py - ty;
+        let mut keys = Vec::new();
+        if dx < -0.025 {
+            keys.push("KeyA");
+        } else if dx > 0.025 {
+            keys.push("KeyD");
+        }
+        if dy < -0.025 {
+            keys.push("KeyS");
+        } else if dy > 0.025 {
+            keys.push("KeyW");
+        }
+        if eq.polar_error_deg() < 0.6 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+
+    let aligned_err = eq_host(&game).polar_error_deg();
+    let aligned_drift = eq_host(&game).tracking_drift_magnitude();
+    assert!(
+        aligned_err < eq_sim::POLAR_ALIGN_TOLERANCE_DEG,
+        "expected polar error < 0.15°, got {aligned_err:.3}°"
+    );
+    assert!(eq_host(&game).is_polar_aligned());
+    assert!(aligned_drift < 2.5, "expected near-zero tracking drift, got {aligned_drift:.2}\"/min");
+    assert_eq!(game.seats[0].page.value("polar_ok"), "ok");
+
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+    assert_eq!(game.seats[0].page.value("polar_scope"), "");
+
+    // 6. Observe through Larkspur 80's 32 mm eyepiece: slew away from the pole toward east/south,
+    //    and verify near-zero live tracking drift when clutches are locked vs full Earth rotation
+    //    drift when unlocked via KeyR!
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    press_e_at(&mut game, e32_at, "E look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).is_tracking());
+
+    // Slew ~75° away from NCP via 1× sight so Earth's sidereal rotation moves stars briskly.
+    walk(&mut game, "KeyV", 6);
+    walk(&mut game, "KeyD", 120);
+    walk(&mut game, "KeyV", 6);
+    assert_eq!(aim(&game).view, 2);
+
+    let sep_arcsec = |a: Vec3, b: Vec3| -> f32 { atan2(a.cross(b).length(), a.dot(b)) / DEG * 3600.0 };
+
+    let dir_locked0 = aim(&game).tube().forward();
+    let t_locked0 = lights(&game).elapsed;
+    game.steps(180); // 3 seconds of live sidereal tracking
+    let dt_locked = f64::from(lights(&game).elapsed - t_locked0);
+    let expected_locked =
+        das_math::Quat::around(EqSetup::true_ncp(), -(dt_locked * telescope_shared::sky::SIDEREAL) as f32)
+            .turn(dir_locked0);
+    let sep_locked_arcsec = sep_arcsec(aim(&game).tube().forward(), expected_locked);
+    assert!(
+        sep_locked_arcsec < 1.0,
+        "polar-aligned EQ tracking must keep target locked near-zero drift: {sep_locked_arcsec:.3}\""
+    );
+
+    // Unlock clutches right inside eyepiece with KeyR -> tracking disengages and sky drifts!
+    game.seats[0].press("KeyR");
+    game.steps(14);
+    assert!(!aim(&game).is_tracking());
+    assert!(!eq_host(&game).clutches_locked());
+
+    let dir_unlocked0 = aim(&game).tube().forward();
+    let t_unlocked0 = lights(&game).elapsed;
+    game.steps(180); // 3 seconds undriven -> ~30-45" of Earth rotation!
+    let dt_unlocked = f64::from(lights(&game).elapsed - t_unlocked0);
+    let expected_unlocked =
+        das_math::Quat::around(EqSetup::true_ncp(), -(dt_unlocked * telescope_shared::sky::SIDEREAL) as f32)
+            .turn(dir_unlocked0);
+    let sep_unlocked_arcsec = sep_arcsec(aim(&game).tube().forward(), expected_unlocked);
+    assert!(
+        sep_unlocked_arcsec > 20.0,
+        "unlocked EQ mount must drift with Earth rotation: {sep_unlocked_arcsec:.2}\""
     );
 }

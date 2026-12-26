@@ -2,6 +2,7 @@
 
 #[allow(clippy::excessive_precision)]
 mod epoch;
+pub mod eq_sim;
 pub mod gear;
 pub mod guide;
 pub mod handling;
@@ -86,6 +87,12 @@ pub const AIM_FROM_GRAB: u32 = 64;
 
 /// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
 pub const VIEW_GRAB: u32 = 4;
+/// `Aim::view` value when leveling the steel tripod using the circular spirit bubble.
+pub const VIEW_EQ_LEVEL: u32 = 5;
+/// `Aim::view` value when sliding the 5 kg counterweight along the EQ shaft to balance RA torque.
+pub const VIEW_EQ_BALANCE: u32 = 6;
+/// `Aim::view` value when looking through the illuminated polar scope to polar-align the EQ mount.
+pub const VIEW_EQ_POLAR: u32 = 7;
 
 pub const STAND_EYES: f32 = 1.65;
 pub const CROUCH_EYES: f32 = 1.02;
@@ -103,6 +110,7 @@ pub const HEADLAMP: u32 = 32;
 pub const LASER: u32 = 64;
 pub const GUIDE: u32 = 128;
 pub const CROUCH: u32 = 1 << 8;
+pub const CLUTCH: u32 = 1 << 9;
 
 /// Authoritative Field Guide / observing-tool command packed into `Input::command`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -151,6 +159,18 @@ impl GuideCommand {
 pub struct IssuedCommand {
     pub player: Entity,
     pub command: GuideCommand,
+}
+
+/// Tick-scoped setup control input emitted by `Telescope::act` while in an EQ setup mode.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EqSetupInput {
+    pub player: Entity,
+    pub view: u32,
+    pub right: f32,
+    pub ahead: f32,
+    pub wheel: f32,
+    pub fine: bool,
+    pub seconds: f32,
 }
 
 impl Aim {
@@ -202,6 +222,10 @@ impl Aim {
 
     pub const fn is_grabbing(self) -> bool {
         self.view == VIEW_GRAB
+    }
+
+    pub const fn is_eq_setup(self) -> bool {
+        matches!(self.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_POLAR)
     }
 
     pub fn tube(self) -> Quat {
@@ -496,6 +520,7 @@ impl Game for Telescope {
     fn register(world: &mut World) {
         das_physics::register(world);
         das_movement::register(world);
+        eq_sim::register(world);
         items::register(world);
         house_state::register(world);
         tools::register(world);
@@ -535,6 +560,20 @@ impl Game for Telescope {
                 ..Wish::default()
             };
             walk(world, player, &wish, seconds);
+        } else if aim.is_eq_setup() {
+            world.tell(EqSetupInput {
+                player,
+                view: aim.view,
+                right: input.right,
+                ahead: input.ahead,
+                wheel: input.focus_delta,
+                fine: aim.held & FINE != 0,
+                seconds,
+            });
+            if aim.pressed & LEAVE != 0 {
+                aim.flags &= !AIM_FROM_GRAB;
+                aim.view = 0;
+            }
         } else {
             let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
             let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };

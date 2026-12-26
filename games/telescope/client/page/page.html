@@ -31,6 +31,53 @@
     background:#140304e8; color:#e64538; border-color:#a8241c66; box-shadow:0 3px 12px #0008
   }
 
+  /* Equatorial mount tactile setup overlays (red night-vision safe) */
+  #bubble-level {
+    position:fixed; left:50%; top:46%; transform:translate(-50%,-50%);
+    display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none
+  }
+  #bubble-level svg {
+    width:184px; height:184px; border-radius:50%;
+    background:radial-gradient(circle, #180506d8 0%, #0d0304ec 78%, #070202f5 100%);
+    box-shadow:0 6px 24px #000a, inset 0 0 12px #ff3b2824
+  }
+  #bubble-level .level-ring { fill:none; stroke:#c7382b88; stroke-width:1.4 }
+  #bubble-level .level-axis { stroke:#a82c2255; stroke-width:1 }
+  #bubble-level .level-bullseye { fill:none; stroke:#ef4d3ecc; stroke-width:2 }
+  #bubble-level .level-bubble { transform:translate(var(--bx, 0px), var(--bz, 0px)) }
+  #bubble-level .level-bubble circle { fill:#ff6b5255; stroke:#ff6b52ee; stroke-width:2.2 }
+  #bubble-level[data-is="ok"] .level-bullseye { stroke:#6be888ee; stroke-width:2.4 }
+  #bubble-level[data-is="ok"] .level-bubble circle { fill:#6be88844; stroke:#6be888ff }
+  #bubble-level .eq-badge, #polar-scope .eq-badge {
+    padding:5px 14px; border-radius:18px; font:600 13px/1.4 system-ui,sans-serif;
+    font-variant-numeric:tabular-nums; color:#f46858;
+    background:#140304e6; border:1px solid #b52b2066; box-shadow:0 2px 10px #0008
+  }
+  #bubble-level[data-is="ok"] .eq-badge, #polar-scope[data-is="ok"] .eq-badge {
+    color:#8ef0a4; border-color:#52c76e88
+  }
+
+  #polar-scope {
+    position:fixed; inset:0; pointer-events:none
+  }
+  #polar-scope svg {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:var(--diameter); height:var(--diameter); overflow:visible
+  }
+  #polar-scope .polar-wire { stroke:#e83e30aa; stroke-width:0.65; fill:none }
+  #polar-scope .polar-ring { stroke:#f04c3dcc; stroke-width:0.9; fill:none }
+  #polar-scope .polar-tick { stroke:#f04c3dcc; stroke-width:0.8 }
+  #polar-scope .polar-target { transform:translate(var(--tx, 0px), var(--ty, 0px)) }
+  #polar-scope .polar-target circle { fill:none; stroke:#ff6452ee; stroke-width:1.1 }
+  #polar-scope[data-is="ok"] .polar-target circle { stroke:#74ee92ff; stroke-width:1.4 }
+  #polar-scope .polar-star { transform:translate(var(--px, 0px), var(--py, 0px)) }
+  #polar-scope .polar-star .halo { fill:#ff9b7044 }
+  #polar-scope .polar-star .core { fill:#fff1d6 }
+  #polar-scope[data-is="ok"] .polar-star .halo { fill:#74ee9255 }
+  #polar-scope .eq-badge {
+    position:fixed; top:20px; left:50%; transform:translateX(-50%)
+  }
+
   /* Field Guide & Logbook overlay */
   .guide {
     position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
@@ -110,6 +157,45 @@
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
   <div class="reticle" data-show="finder"></div>
+  <div id="polar-scope" data-show="polar_scope" data-mark="polar_ok" data-style="--px:polar_x;--py:polar_y;--tx:polar_tx;--ty:polar_ty">
+    <svg viewBox="-100 -100 200 200" aria-hidden="true">
+      <line class="polar-wire" x1="-98" y1="0" x2="-28" y2="0"/>
+      <line class="polar-wire" x1="28" y1="0" x2="98" y2="0"/>
+      <line class="polar-wire" x1="0" y1="-98" x2="0" y2="-28"/>
+      <line class="polar-wire" x1="0" y1="28" x2="0" y2="98"/>
+      <line class="polar-wire" x1="-5" y1="0" x2="5" y2="0"/>
+      <line class="polar-wire" x1="0" y1="-5" x2="0" y2="5"/>
+      <circle class="polar-ring" cx="0" cy="0" r="22"/>
+      <circle class="polar-wire" cx="0" cy="0" r="66"/>
+      <line class="polar-tick" x1="0" y1="-25" x2="0" y2="-19"/>
+      <line class="polar-tick" x1="25" y1="0" x2="19" y2="0"/>
+      <line class="polar-tick" x1="0" y1="25" x2="0" y2="19"/>
+      <line class="polar-tick" x1="-25" y1="0" x2="-19" y2="0"/>
+      <g class="polar-target">
+        <circle cx="0" cy="0" r="4.8"/>
+      </g>
+      <g class="polar-star">
+        <circle class="halo" cx="0" cy="0" r="5.2"/>
+        <circle class="core" cx="0" cy="0" r="2.1"/>
+      </g>
+    </svg>
+    <div class="eq-badge" data-text="polar_readout"></div>
+  </div>
+</div>
+<div id="bubble-level" data-show="bubble_level" data-mark="bubble_ok" data-style="--bx:bubble_x;--bz:bubble_z">
+  <svg viewBox="-100 -100 200 200" aria-hidden="true">
+    <circle class="level-ring" cx="0" cy="0" r="92"/>
+    <circle class="level-ring" cx="0" cy="0" r="82"/>
+    <circle class="level-ring" cx="0" cy="0" r="50"/>
+    <circle class="level-ring" cx="0" cy="0" r="26"/>
+    <line class="level-axis" x1="-80" y1="0" x2="80" y2="0"/>
+    <line class="level-axis" x1="0" y1="-80" x2="0" y2="80"/>
+    <circle class="level-bullseye" cx="0" cy="0" r="12"/>
+    <g class="level-bubble">
+      <circle cx="0" cy="0" r="10"/>
+    </g>
+  </svg>
+  <div class="eq-badge" data-text="bubble_readout"></div>
 </div>
 <div data-show="dot">
   <div class="scope dot" data-show="sight="></div>

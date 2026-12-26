@@ -2,6 +2,7 @@
 //! rocker base, arbitrary pickup/drop order, reverse disassembly, put-back,
 //! and real focuser travel.
 
+use crate::eq_sim::{self, EqSetup};
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, SLEEPS_AFTER, step as step_forces, wake};
 use das_math::{Quat, Vec3, atan2, sin_cos};
@@ -273,6 +274,14 @@ pub fn eq_cw5_offset() -> Vec3 {
     eq_cross() - eq_dec_axis() * 0.250
 }
 
+/// Counterweight offset along `eq_head`'s shaft (`110..=382 mm` for `cw_pos` in `0.05..=0.30 m`).
+pub fn eq_cw5_offset_at(cw_pos_m: f32) -> Vec3 {
+    let t =
+        ((cw_pos_m - eq_sim::CW_MIN_POS_M) / (eq_sim::CW_MAX_POS_M - eq_sim::CW_MIN_POS_M)).clamp(0.0, 1.0);
+    let d = 0.110 + t * (0.382 - 0.110);
+    eq_cross() - eq_dec_axis() * d
+}
+
 /// Vixen dovetail saddle position on `eq_head` (`+184 mm` along DEC).
 pub fn eq_saddle_offset() -> Vec3 {
     eq_cross() + eq_dec_axis() * 0.184
@@ -342,6 +351,9 @@ pub enum ItemAction {
     Fit { item: Entity, parent: Entity },
     Observe(Entity),
     GrabTube(Entity),
+    LevelTripod(Entity),
+    BalanceEq(Entity),
+    PolarAlign(Entity),
     ToggleCap(Entity),
     Remove(Entity),
     Drop(Entity),
@@ -357,6 +369,7 @@ pub struct ActionSet {
 
 pub fn register(world: &mut World) {
     das_forces::register(world);
+    eq_sim::register(world);
     world.register::<GearItem>();
 }
 
@@ -396,7 +409,11 @@ pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
             spare: if part.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 },
             ..GearItem::default()
         };
-        world.spawn((spot, collider_for(part, true), mass_for(part), sleeping(), item))
+        let e = world.spawn((spot, collider_for(part, true), mass_for(part), sleeping(), item));
+        if part.kind == PART_TRIPOD {
+            world.insert(e, EqSetup::on_patio());
+        }
+        e
     })
 }
 
@@ -459,6 +476,23 @@ pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
 
 pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
     fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_LARKSPUR_80).map(|(e, _)| e)
+}
+
+/// Canonical entity owning the replicated `EqSetup` component (`PART_TRIPOD`).
+pub fn eq_setup_entity(world: &World) -> Option<Entity> {
+    world.only::<EqSetup>()
+}
+
+/// Current replicated equatorial setup state, if spawned.
+pub fn eq_setup(world: &World) -> Option<EqSetup> {
+    eq_setup_entity(world).and_then(|e| world.get::<EqSetup>(e).copied())
+}
+
+/// Total optical tube assembly mass in kg (bare tube + any fitted eyepieces, Barlow, finder, mask).
+pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
+    let base = world.get::<GearItem>(tube).map_or(eq_sim::LARKSPUR_MASS_KG, |g| spec(g.kind).mass_kg);
+    let acc: f32 = fitted_children(world, tube).into_iter().map(|(_, g)| spec(g.kind).mass_kg).sum();
+    base + acc
 }
 
 pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
@@ -802,29 +836,15 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
                     }
                 }
-                PART_TRIPOD => match fitted_eq_head(world, entity) {
-                    Some(head) => {
-                        let tube = fitted_larkspur(world, head).filter(|&t| can_grab(world, t));
-                        (tube.map(ItemAction::GrabTube), None)
-                    }
-                    None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
-                },
-                PART_EQ_HEAD => {
-                    let children = fitted_children(world, entity);
-                    if children.is_empty() {
-                        (None, Some(ItemAction::Remove(entity)))
-                    } else {
-                        let tube = fitted_larkspur(world, entity).filter(|&t| can_grab(world, t));
-                        (tube.map(ItemAction::GrabTube), None)
-                    }
-                }
-                PART_CW5 => {
-                    let tube = (!item.parent.is_none())
-                        .then(|| fitted_larkspur(world, item.parent))
-                        .flatten()
-                        .filter(|&t| can_grab(world, t));
-                    (tube.map(ItemAction::GrabTube), Some(ItemAction::Remove(entity)))
-                }
+                PART_TRIPOD => (
+                    Some(ItemAction::LevelTripod(entity)),
+                    fitted_eq_head(world, entity).is_none().then_some(ItemAction::Remove(entity)),
+                ),
+                PART_EQ_HEAD => (
+                    Some(ItemAction::PolarAlign(entity)),
+                    fitted_children(world, entity).is_empty().then_some(ItemAction::Remove(entity)),
+                ),
+                PART_CW5 => (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity))),
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 => (
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
@@ -919,12 +939,20 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     if gear.state == STATE_CARRIED || blocked_by_children {
         return false;
     }
+    let was_fitted_larkspur = gear.kind == PART_LARKSPUR_80 && gear.state == STATE_FITTED;
     gear.state = STATE_CARRIED;
     gear.holder = player;
     gear.parent = Entity::NONE;
     world.insert(item, gear);
     world.insert(item, collider_for(spec(gear.kind), false));
     world.insert(item, sleeping());
+    if was_fitted_larkspur
+        && let Some(eq_e) = eq_setup_entity(world)
+        && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+    {
+        eq.set_saddle_locked(false);
+        eq.ra_vel_rad_s = 0.0;
+    }
     if let Some(spot) = carry_spot(world, player, gear.kind) {
         world.insert(item, spot);
     }
@@ -967,6 +995,9 @@ pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw
     world.insert(item, Spot { at: at.wide(), turn: Quat::around(Vec3::Y, -gear.az), place });
     world.insert(item, collider_for(spec(gear.kind), true));
     world.insert(item, sleeping());
+    if gear.kind == PART_TRIPOD {
+        world.insert(item, EqSetup::placed_at(at));
+    }
     true
 }
 
@@ -992,12 +1023,23 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         world.insert(parent, parent_gear);
         world.insert(parent, Spot { turn: Quat::around(Vec3::Y, -parent_gear.az), ..parent_spot });
         world.insert(parent, sleeping());
+        if gear.kind == PART_EQ_HEAD {
+            world.insert(parent, EqSetup::placed_at(parent_spot.at.narrow()));
+        }
     }
     if gear.kind == PART_BIG_TUB_8 {
         gear.az = parent_gear.az;
     } else if gear.kind == PART_LARKSPUR_80 {
         gear.az = 0.0;
         gear.alt = EQ_LATITUDE;
+        if let Some(eq_e) = eq_setup_entity(world)
+            && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+        {
+            eq.set_saddle_locked(true);
+            eq.lock_clutches();
+            eq.ra_angle_rad = 0.0;
+            eq.ra_vel_rad_s = 0.0;
+        }
     } else if is_eyepiece(gear.kind) {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
     }
@@ -1065,6 +1107,9 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::Drop(item) => drop_item(world, player, item),
         ItemAction::Observe(tube) => can_observe(world, tube),
         ItemAction::GrabTube(tube) => can_grab(world, tube),
+        ItemAction::LevelTripod(item) | ItemAction::BalanceEq(item) | ItemAction::PolarAlign(item) => {
+            world.get::<GearItem>(item).is_some_and(|g| g.state == STATE_FITTED)
+        }
     }
 }
 
@@ -1102,7 +1147,8 @@ pub fn sync_fitted_transforms(world: &mut World) {
     }
 
     // 3. CW5 and Larkspur80 on EQHead.
-    let cw5_off = eq_cw5_offset();
+    let cw_pos = eq_setup(world).map_or(eq_sim::CW_DEFAULT_POS_M, |e| e.cw_pos);
+    let cw5_off = eq_cw5_offset_at(cw_pos);
     let saddle_off = eq_saddle_offset();
     let park_turn = eq_park_turn();
     for (child, _, item) in all_gear(world) {

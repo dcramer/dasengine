@@ -14,7 +14,7 @@ use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
 use telescope_shared::{
-    TargetInfo, Telescope, WorldTarget,
+    TargetInfo, Telescope, WorldTarget, eq_sim,
     gear::{IMPORT, Joint},
     items::{
         self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
@@ -384,13 +384,59 @@ impl Gear {
             _ => None,
         });
 
+        let eq_state = items::eq_setup(&session.world);
+        let eq_tilt = eq_state.map_or(Quat::NONE, |eq| {
+            (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
+                * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
+            .normalized()
+        });
+        let eq_ra_rot = eq_state.map_or(Quat::NONE, |eq| Quat::around(items::eq_ra_axis(), eq.ra_angle_rad));
+        let eq_cw_pos = eq_state.map_or(eq_sim::CW_DEFAULT_POS_M, |eq| eq.cw_pos);
+        let eq_polar_az =
+            eq_state.map_or(Quat::NONE, |eq| Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG));
+
+        let fitted_eq_head_vis = gear
+            .iter()
+            .find(|(_, _, g)| g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && !g.parent.is_none())
+            .map(|(head_e, head_spot, head_item)| {
+                let tripod_at = session
+                    .world
+                    .get::<Spot>(head_item.parent)
+                    .map_or(head_spot.at.narrow() - Vec3::Y * items::TRIPOD_TOP_HEIGHT, |s| s.at.narrow());
+                let at = tripod_at + eq_tilt.turn(Vec3::Y * items::TRIPOD_TOP_HEIGHT);
+                let turn = (eq_tilt * eq_polar_az).normalized();
+                (*head_e, Joint { at, turn })
+            });
+
+        let fitted_larkspur_vis = fitted_eq_head_vis.and_then(|(head_e, head_j)| {
+            gear.iter()
+                .find(|(e, _, g)| {
+                    g.kind == PART_LARKSPUR_80
+                        && g.state == STATE_FITTED
+                        && g.parent == head_e
+                        && carry_pose.as_ref().is_none_or(|cp| cp.entity != *e)
+                })
+                .map(|(tube_e, spot, _)| {
+                    let saddle_local =
+                        items::eq_cross() + eq_ra_rot.turn(items::eq_saddle_offset() - items::eq_cross());
+                    let at = head_j.at + head_j.turn.turn(saddle_local);
+                    let turn =
+                        grab_tube.filter(|(ge, _, _)| *ge == *tube_e).map_or(spot.turn, |(_, _, gt)| gt);
+                    (*tube_e, PART_LARKSPUR_80, Joint { at, turn })
+                })
+        });
+
         let grabbed_info = grab_tube.and_then(|(tube_e, grab_az, grab_turn)| {
             gear.iter().find(|(e, _, _)| *e == tube_e).map(|(_, spot, item)| {
-                (tube_e, item.kind, item.parent, grab_az, Joint { at: spot.at.narrow(), turn: grab_turn })
+                let at = fitted_larkspur_vis
+                    .filter(|(le, _, _)| *le == tube_e)
+                    .map_or(spot.at.narrow(), |(_, _, lj)| lj.at);
+                (tube_e, item.kind, item.parent, grab_az, Joint { at, turn: grab_turn })
             })
         });
         let attached_tube_bearing = carried_tube_bearing
-            .or_else(|| grabbed_info.map(|(tube_e, tube_kind, _, _, tube_j)| (tube_e, tube_kind, tube_j)));
+            .or_else(|| grabbed_info.map(|(tube_e, tube_kind, _, _, tube_j)| (tube_e, tube_kind, tube_j)))
+            .or(fitted_larkspur_vis);
 
         const AMBER: Vec3 = Vec3::new(1.0, 0.86, 0.52);
         const BLUE: Vec3 = Vec3::new(0.62, 0.82, 1.0);
@@ -399,6 +445,9 @@ impl Gear {
             match (target.primary, target.secondary) {
                 (Some(WorldTarget::Item(ItemAction::PickUp(e))), _) if e == entity => AMBER,
                 (Some(WorldTarget::Item(ItemAction::Fit { parent, .. })), _) if parent == entity => AMBER,
+                (Some(WorldTarget::Item(ItemAction::LevelTripod(e))), _) if e == entity => BLUE,
+                (Some(WorldTarget::Item(ItemAction::BalanceEq(e))), _) if e == entity => BLUE,
+                (Some(WorldTarget::Item(ItemAction::PolarAlign(e))), _) if e == entity => BLUE,
                 (Some(WorldTarget::Item(ItemAction::GrabTube(tube))), Some(ItemAction::Remove(sub))) => {
                     if sub == entity { if sub == tube { BLUE } else { AMBER } } else { Vec3::ZERO }
                 }
@@ -642,14 +691,42 @@ impl Gear {
                         PART_CW5 => ("cw5", 11),
                         _ => ("larkspur80", 12),
                     };
+                    let pose = if is_mine || item.state != STATE_FITTED {
+                        base_joint
+                    } else {
+                        match item.kind {
+                            PART_TRIPOD => {
+                                Joint { at: base_joint.at, turn: (eq_tilt * base_joint.turn).normalized() }
+                            }
+                            PART_EQ_HEAD => fitted_eq_head_vis
+                                .filter(|(he, _)| *he == entity)
+                                .map_or(base_joint, |(_, j)| j),
+                            PART_CW5 => fitted_eq_head_vis.filter(|(he, _)| *he == item.parent).map_or(
+                                base_joint,
+                                |(_, head_j)| {
+                                    let cw_local = items::eq_cross()
+                                        + eq_ra_rot
+                                            .turn(items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross());
+                                    Joint {
+                                        at: head_j.at + head_j.turn.turn(cw_local),
+                                        turn: (head_j.turn * eq_ra_rot * items::eq_park_turn()).normalized(),
+                                    }
+                                },
+                            ),
+                            PART_LARKSPUR_80 => fitted_larkspur_vis
+                                .filter(|(le, _, _)| *le == entity)
+                                .map_or(base_joint, |(_, _, j)| j),
+                            _ => base_joint,
+                        }
+                    };
                     // `eq_models.py` pre-inverts X and Z before glTF export, so meshes
                     // in `eq_gear.pack` are already in engine world orientation (no IMPORT).
                     if let Some(mesh) = self.eq_parts.mesh(mesh_name, 0.) {
                         scene.bodies.push(Body {
                             id: named("equipment", body_id),
                             mesh,
-                            at: base_joint.at - eye.at,
-                            turn: base_joint.turn,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
                             highlight,
                             ..Body::default()
                         });
