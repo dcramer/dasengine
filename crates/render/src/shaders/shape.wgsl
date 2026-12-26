@@ -25,7 +25,7 @@ struct Point {
 fn highlighted(light: vec3f, p: Point, n: vec3f) -> vec3f {
     if (any(p.highlight > vec3f(0.0))) {
         let grazing = 1.0 - clamp(dot(n, -normalize(p.at)), 0.0, 1.0);
-        return light + p.highlight * (0.12 + pow(grazing, 2.6));
+        return light + p.highlight * (0.02 + 1.15 * pow(grazing, 4.2));
     }
     return light;
 }

@@ -48,9 +48,11 @@ fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
     let mesh = MeshId::made(1);
     plain.meshes.push((mesh, Some(Arc::new(square(DARK)))));
     plain.bones.push([[1.0, 0.0, 0.0, 0.75], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]);
+    // See both squares at a grazing angle so that each shows its own rim colour.
+    let turn = Quat::around(Vec3::X, 1.1);
     plain.bodies = vec![
-        Body { mesh, at: Vec3::new(-1.0, 0.0, -2.0), ..Body::default() },
-        Body { mesh, at: Vec3::new(0.25, 0.0, -2.0), bones: 0..1, ..Body::default() },
+        Body { mesh, turn, at: Vec3::new(-1.0, 0.0, -2.0), ..Body::default() },
+        Body { mesh, turn, at: Vec3::new(0.25, 0.0, -2.0), bones: 0..1, ..Body::default() },
     ];
     let mut lit = plain.clone();
     lit.items[0].highlight = Vec3::new(0.85, 0.72, 0.45);
@@ -72,8 +74,11 @@ fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
         i16::from(pictures[1].pixel(x, 45)[channel]) - i16::from(pictures[0].pixel(x, 45)[channel])
     };
     // With this field of view the ball extends about 21 pixels either side of centre.
-    let (face, rim) = (gain(80, 0), gain(99, 0));
-    assert!(face > 10 && rim > face + 20, "red gained {face} at the centre and {rim} at the rim");
+    let (face, inside, rim) = (gain(80, 0), gain(95, 0), gain(99, 0));
+    println!("red gained {face} at the centre, {inside} three quarters out and {rim} at the rim");
+    assert!((1..=15).contains(&face), "the face should gain only a little colour");
+    assert!(inside <= face + 12, "keep the glow close to the edge");
+    assert!(rim > face + 50, "the rim should stand out against the face");
     assert!(gain(39, 0) > 30 && gain(39, 1) < 10, "the static body should gain red");
     assert!(gain(121, 1) > 30 && gain(121, 0) < 10, "the skinned body should gain green");
 }
