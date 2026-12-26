@@ -5,7 +5,7 @@ use telescope_shared::sky::*;
 #[test]
 fn jpl_horizons_for_the_yard() {
     // Index 1 of horizons.json, degrees in J2000. Mercury has no fixture.
-    let want = [
+    let want: [(usize,f64,f64,f32);7] = [
         (0, 281.506736, -25.543259, 5.0),
         (2, 173.639247, 4.178299, 20.0),
         (3, 17.847191, 4.920896, 20.0),
@@ -15,7 +15,7 @@ fn jpl_horizons_for_the_yard() {
         (7, 349.641185, -5.665662, 20.0),
     ];
     for (i, ra, dec, tolerance) in want {
-        let delta = BODIES[i].0 - equatorial(ra * DEG, dec * DEG);
+        let delta = BODIES[i].0 - equatorial(ra.to_radians() as f32, dec.to_radians() as f32);
         let arcsec = delta.length() / DEG * 3600.0;
         assert!(arcsec < tolerance, "body {i} off by {arcsec} arcsec");
     }

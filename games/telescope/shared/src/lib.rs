@@ -15,8 +15,8 @@ use std::f32::consts::TAU;
 
 pub const BEARING: Vec3 = Vec3::new(0.0, 0.79, -0.7);
 pub const TUBE: Vec3 = Vec3::new(10.43, 0.98, -0.7);
-pub const FINDER: Vec3 = Vec3::new(1.45, 1.0, -1.68);
-pub const EYEPIECE: Vec3 = Vec3::new(1.45, 0.98, -1.33);
+pub const FINDER: Vec3 = Vec3::new(0.53, 1.0, -2.06);
+pub const EYEPIECE: Vec3 = Vec3::new(1.04, 0.98, -2.06);
 
 component! {
     pub struct Input {

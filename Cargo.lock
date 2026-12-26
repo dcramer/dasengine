@@ -2444,6 +2444,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "telescope_client"
+version = "0.0.0"
+dependencies = [
+ "das_client",
+ "das_entity",
+ "das_math",
+ "das_movement",
+ "das_place",
+ "das_plants",
+ "das_render",
+ "das_try",
+ "telescope_server",
+ "telescope_shared",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "telescope_server"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+ "das_server",
+ "telescope_shared",
+]
+
+[[package]]
+name = "telescope_shared"
+version = "0.0.0"
+dependencies = [
+ "das_entity",
+ "das_game",
+ "das_math",
+ "das_movement",
+ "das_physics",
+ "das_place",
+]
+
+[[package]]
 name = "termcolor"
 version = "1.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

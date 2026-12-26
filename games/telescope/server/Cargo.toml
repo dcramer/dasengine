@@ -1,0 +1,21 @@
+[package]
+name = "telescope_server"
+description = "Telescope: Everything only the server knows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+telescope_shared = { path = "../shared" }
+das_entity.workspace = true
+das_game.workspace = true
+das_math.workspace = true
+das_movement.workspace = true
+das_physics.workspace = true
+das_place.workspace = true
+das_server.workspace = true
+
+[lints]
+workspace = true
