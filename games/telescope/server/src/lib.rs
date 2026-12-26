@@ -247,6 +247,7 @@ fn reset_session(world: &mut World) {
 
 impl Rules for TelescopeRules {
     type Game = Telescope;
+    const PAUSE_WHEN_EMPTY: bool = true;
 
     fn start(world: &mut World) {
         let _ = star_cache();
