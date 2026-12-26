@@ -21,6 +21,9 @@ pub struct Gear {
     carry_time: f32,
 }
 
+// hands.py stretches the 60 Hz source onto the importer's 30 Hz grid.
+const RATE: f32 = 2.0;
+
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -142,6 +145,7 @@ impl Gear {
         let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
         let play = |name: &str, time: f32, looped: bool| {
             let take = &data.takes[data.take(name)?];
+            let time = time * RATE;
             let sec = if looped { time % take.seconds() } else { time };
             Some(Pose::of_take(skeleton, take, sec))
         };
@@ -168,5 +172,67 @@ impl Gear {
             bones: first..scene.bones.len() as u32,
             ..Body::default()
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use das_asset::{Arriving, Part};
+
+    #[test]
+    fn the_imported_wrists_meet_the_authored_grips() {
+        use std::io::Read;
+        let mut file = Vec::new();
+        flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..])
+            .read_to_end(&mut file)
+            .unwrap();
+        let parts = Arriving::default().more(&file).unwrap();
+        let bones = parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Bones { bones, .. } => Some(bones),
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(bones.len(), 42);
+        let skeleton = Skeleton::of(bones);
+        let mut worst = 0.0_f32;
+        for (i, (name, keys)) in CLIPS.iter().enumerate() {
+            let take = parts
+                .iter()
+                .find_map(|p| match p {
+                    Part::Take { take, .. } if take.name == *name => Some(take),
+                    _ => None,
+                })
+                .unwrap();
+            let length = keys.last().unwrap()[0];
+            let frame = match i % 4 {
+                0 => length,
+                3 => length / 2.,
+                _ => 0.,
+            };
+            let pose = Pose::of_take(&skeleton, take, RATE * frame / 60.);
+            let joint = sample(keys, frame);
+            let check = |hand: &str, wrist: Vec3| {
+                let n = bones.iter().position(|b| b.name == hand).unwrap();
+                let actual = IMPORT.turn(pose.at[n]);
+                let expected = joint.at + joint.turn.turn(wrist);
+                let gap = actual.distance(expected);
+                println!("{name} {hand} off by {:.3} mm", gap * 1000.);
+                gap
+            };
+            // Prop-local contact frames from the independent actions.json wrist data.
+            let wrist = match i / 4 {
+                0 => {
+                    worst = worst.max(check("LHand", Vec3::new(-0.153865, 0.190716, -0.146217)));
+                    Vec3::new(-0.154426, 0.190335, 0.136361)
+                }
+                1 => Vec3::new(0.089871, 0.101328, 0.051762),
+                _ => Vec3::new(0.082307, 0.048926, 0.054219),
+            };
+            worst = worst.max(check("RHand", wrist));
+        }
+        assert!(worst < 0.0001, "wrist error {worst} m");
     }
 }

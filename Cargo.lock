@@ -2447,6 +2447,7 @@ dependencies = [
 name = "telescope_client"
 version = "0.0.0"
 dependencies = [
+ "das_asset",
  "das_client",
  "das_entity",
  "das_math",
@@ -2456,6 +2457,7 @@ dependencies = [
  "das_plants",
  "das_render",
  "das_try",
+ "flate2",
  "telescope_server",
  "telescope_shared",
  "wasm-bindgen",
