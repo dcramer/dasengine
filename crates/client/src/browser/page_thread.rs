@@ -139,34 +139,45 @@ impl Front {
         listen(&self.worker.clone(), "error", move |_: Event| self.say(STOPPED));
     }
 
+    // The worker posts one batch before drawing. Chrome can present the OffscreenCanvas
+    // independently of the next DOM paint, so either can miss a refresh. Apply the whole
+    // batch in this message handler without waiting for another animation frame.
+    fn values(&self, list: &Array) -> Fallible {
+        for i in (1..list.length()).step_by(2) {
+            let name = list.get(i).as_string().unwrap_or_default();
+            let value = list.get(i + 1).as_string().unwrap_or_default();
+            self.hooks.set(&name, &value);
+            match name.as_str() {
+                "invitation" => {
+                    self.invitation.replace(value);
+                }
+                "keys-wait" => self.waits.set(!value.is_empty()),
+                "keys-kept" => {
+                    if let Ok(store) = self.store() {
+                        let _ = store.set_item(KEYS, &value);
+                    }
+                }
+                // So that a tool can find this player in the running game.
+                "me" => {
+                    if let Some(page) = self.document.document_element() {
+                        page.set_attribute("data-me", &value)?;
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
     fn hear(&self, list: &Array) -> Fallible {
+        let kind = list.get(0).as_f64().unwrap_or_default() as u8;
+        if kind == VALUES {
+            return self.values(list);
+        }
         let numbers = || list.get(1).unchecked_into::<Float32Array>().to_vec();
         let mut speaker = self.speaker.borrow_mut();
         speaker.listen();
-        match list.get(0).as_f64().unwrap_or_default() as u8 {
-            VALUES => {
-                for i in (1..list.length()).step_by(2) {
-                    let text = |i| list.get(i).as_string().unwrap_or_default();
-                    self.hooks.set(&text(i), &text(i + 1));
-                    if text(i) == "invitation" {
-                        self.invitation.replace(text(i + 1));
-                    }
-                    if text(i) == "keys-wait" {
-                        self.waits.set(!text(i + 1).is_empty());
-                    }
-                    if text(i) == "keys-kept"
-                        && let Ok(store) = self.store()
-                    {
-                        let _ = store.set_item(KEYS, &text(i + 1));
-                    }
-                    // So that a tool can find this player in the running game.
-                    if text(i) == "me"
-                        && let Some(page) = self.document.document_element()
-                    {
-                        page.set_attribute("data-me", &text(i + 1))?;
-                    }
-                }
-            }
+        match kind {
             // For whoever watches. Nobody does unless a tool made this list.
             TRACE => {
                 let watched = js_sys::Reflect::get(&self.window, &"dasTrace".into())?;
