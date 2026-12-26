@@ -6,6 +6,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "reach.dob",
         #[cfg(test)]
         contact: 49.0,
+        palm: [0.011, 0.000626, 0.162],
         right: [-0.13812, -1e-05, 0.161999],
         left: Some([-0.138119, -1e-05, -0.156]),
         keys: &[
@@ -65,6 +66,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "take.dob",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.011, 0.000626, 0.162],
         right: [-0.13812, -1e-05, 0.161999],
         left: Some([-0.138119, -1e-05, -0.156]),
         keys: &[
@@ -105,6 +107,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "carry.dob",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.011, 0.000626, 0.162],
         right: [-0.13812, -1e-05, 0.162],
         left: Some([-0.13812, -1e-05, -0.156]),
         keys: &[
@@ -149,6 +152,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "put.dob",
         #[cfg(test)]
         contact: 26.0,
+        palm: [0.011, 0.000626, 0.162],
         right: [-0.13812, -1.1e-05, 0.162],
         left: Some([-0.13812, -1e-05, -0.156]),
         keys: &[
@@ -234,6 +238,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "reach.finder850",
         #[cfg(test)]
         contact: 40.0,
+        palm: [0.011789, 0.0, 0.016521],
         right: [0.073, -0.004278, 0.073],
         left: None,
         keys: &[
@@ -284,6 +289,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "take.finder850",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.011789, 0.0, 0.016521],
         right: [0.073, -0.004278, 0.073],
         left: None,
         keys: &[
@@ -318,6 +324,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "carry.finder850",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.011789, 0.0, 0.016521],
         right: [0.073, -0.004277, 0.073],
         left: None,
         keys: &[
@@ -362,6 +369,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "put.finder850",
         #[cfg(test)]
         contact: 20.0,
+        palm: [0.011789, 0.0, 0.016521],
         right: [0.073, -0.004278, 0.073],
         left: None,
         keys: &[
@@ -432,6 +440,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "reach.e32",
         #[cfg(test)]
         contact: 40.0,
+        palm: [0.01344, -0.0265, 0.006692],
         right: [0.068, -0.031356, 0.078],
         left: None,
         keys: &[
@@ -482,6 +491,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "take.e32",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.01344, -0.0265, 0.006692],
         right: [0.068, -0.031356, 0.078],
         left: None,
         keys: &[
@@ -516,6 +526,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "carry.e32",
         #[cfg(test)]
         contact: 0.0,
+        palm: [0.01344, -0.0265, 0.006692],
         right: [0.068, -0.031357, 0.078],
         left: None,
         keys: &[
@@ -560,6 +571,7 @@ pub const CLIPS: [Clip; 12] = [
         name: "put.e32",
         #[cfg(test)]
         contact: 20.0,
+        palm: [0.01344, -0.0265, 0.006692],
         right: [0.068, -0.031356, 0.078],
         left: None,
         keys: &[

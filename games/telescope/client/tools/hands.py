@@ -58,6 +58,7 @@ def write_keys(out):
         grips = action['grips']
         left = 'Some(' + coordinates(grips['L']['wrist']) + ')' if 'L' in grips else 'None'
         print(f'Clip {{ name: "{name}", #[cfg(test)] contact: {float(action["frame"])},', file=out)
+        print(f'palm: {coordinates(grips["R"]["point"])},', file=out)
         print(f'right: {coordinates(grips["R"]["wrist"])}, left: {left}, keys: &[', file=out)
         for row in action['propKeys']:
             print(coordinates(row), ',', file=out)

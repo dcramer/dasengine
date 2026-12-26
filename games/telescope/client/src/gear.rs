@@ -30,6 +30,7 @@ pub struct Clip {
     pub keys: &'static [[f32; 8]],
     #[cfg(test)]
     pub contact: f32,
+    pub palm: [f32; 3],
     pub right: [f32; 3],
     pub left: Option<[f32; 3]>,
 }
@@ -126,11 +127,28 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
         _ => engaged,
     };
     let relative = if clip.left.is_some() { part.turn * key.turn.inverse() } else { carry.turn };
-    // For the two one-handed parts preserve the artist's wrist anchor while
-    // the barrel changes inclination. Keep the sleeve facing the work.
+    // The shoe and the lower eyepiece barrel must enter their sockets.
+    // Shift the entire pose to support the exposed end before insertion.
     let wrist = Vec3::from_array(clip.right);
+    let (source, dest) = if stage == 3 && i != 0 {
+        let palm = Vec3::from_array(clip.palm);
+        // Palm positions in each part's frame. Round the edge of the
+        // bracket or collar as the part rotates from carry to working angle.
+        let (end, around) = if i == 1 {
+            (Vec3::new(-0.063, 0.054, -0.084), Vec3::new(-0.010, -0.033, -0.014))
+        } else {
+            // Let the thumb pass the lip as the eyepiece is released.
+            let clear = smooth((at - seat - 5.) / 6.) * smooth((seat + 18. - at) / 7.);
+            let end = Vec3::new(0.0454, 0.058, 0.0049) + Vec3::new(0.0111, 0.0066, 0.0076) * clear;
+            (end, Vec3::new(0.0166, -0.0277, -0.0076))
+        };
+        let u = smooth(t / 0.58);
+        (palm, palm.blend(end, u) + around * (4. * u * (1. - u)))
+    } else {
+        (wrist, wrist)
+    };
     let hand = Joint {
-        at: part.at + part.turn.turn(wrist) - relative.turn(key.at + key.turn.turn(wrist)),
+        at: part.at + part.turn.turn(dest) - relative.turn(key.at + key.turn.turn(source)),
         turn: relative,
     };
     let lean = (part.at - eye.at - eye.turn.turn(key.at)).shortened_to(0.42) * (contact * engaged);
@@ -262,9 +280,12 @@ mod tests {
 
     // Evaluate the actual weights used by shape.wgsl, including the twist
     // joints. Matching wrist anchors alone also passes a palms-down pose.
-    fn support(points: &[u8], skeleton: &Skeleton, pose: &Pose, tube: Joint) -> [f32; 2] {
-        let mut nearest = [f32::INFINITY; 2];
-        for vertex in points.as_chunks::<POINT_BYTES>().0 {
+    fn skinned<'a>(
+        points: &'a [u8],
+        skeleton: &'a Skeleton,
+        pose: &'a Pose,
+    ) -> impl Iterator<Item = Vec3> + 'a {
+        points.as_chunks::<POINT_BYTES>().0.iter().map(|vertex| {
             let read = |i| f32::from_le_bytes(vertex[i..i + 4].try_into().unwrap());
             let rest = Vec3::new(read(0), read(4), read(8));
             let mut skin = Vec3::ZERO;
@@ -275,7 +296,14 @@ mod tests {
                     skin += pose.point(skeleton, bone, rest) * (f32::from(weight) / 255.);
                 }
             }
-            let p = tube.turn.inverse().turn(IMPORT.turn(skin) - tube.at);
+            IMPORT.turn(skin)
+        })
+    }
+
+    fn support(points: &[u8], skeleton: &Skeleton, pose: &Pose, tube: Joint) -> [f32; 2] {
+        let mut nearest = [f32::INFINITY; 2];
+        for point in skinned(points, skeleton, pose) {
+            let p = tube.turn.inverse().turn(point - tube.at);
             // Only count support under the lower arc, on opposite sides of
             // the bearings. The blue tube is 236 mm in diameter.
             if (0.085..0.38).contains(&p.z.abs()) && p.y < 0.04 {
@@ -294,6 +322,83 @@ mod tests {
             .read_to_end(&mut file)
             .unwrap();
         Arriving::default().more(&file).unwrap()
+    }
+
+    #[test]
+    fn the_arms_clear_the_main_tube_when_fitting_the_optics() {
+        use telescope_shared::BEARING;
+        let parts = arms();
+        let bones = parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Bones { bones, .. } => Some(bones),
+                _ => None,
+            })
+            .unwrap();
+        let points = parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Level { level: 0, mesh, .. } => Some(&mesh.points),
+                _ => None,
+            })
+            .unwrap();
+        let skeleton = Skeleton::of(bones);
+        let mut worst = 1.0_f32;
+        for fitted in [1, 2] {
+            let rig = Rig { fitted, phase: FIT, ..Rig::default() };
+            let side = if fitted == 1 { Vec3::X } else { -Vec3::X };
+            let (approach, _, _) = rig.stance(BEARING + side);
+            let (feet, _, _) = rig.stance(approach);
+            let (_, facing, pitch) = rig.stance(feet);
+            assert!(feet.distance(rig.stance(feet).0) < 0.001);
+            let eye = Joint {
+                at: feet.along_plane(Vec3::Y) + Vec3::Y * 1.685,
+                turn: Quat::facing(facing, Vec3::Y) * Quat::around(Vec3::X, pitch),
+            };
+            let tube = rig.assembled()[0];
+            let mut gap = 1.0_f32;
+            let mut closest = 1.0_f32;
+            for at in 0..=rig.duration() {
+                let g = gesture(eye, rig, at as f32, 0.);
+                let take = parts
+                    .iter()
+                    .find_map(|p| match p {
+                        Part::Take { take, .. } if take.name == g.clip => Some(take),
+                        _ => None,
+                    })
+                    .unwrap();
+                let pose = Pose::of_take(&skeleton, take, RATE * g.seconds);
+                let mut nearest = 1.0_f32;
+                let mut shell = 1.0_f32;
+                for p in skinned(points, &skeleton, &pose) {
+                    let vertex = g.hands.at + g.hands.turn.turn(p);
+                    let pos = g.part.turn.inverse().turn(vertex - g.part.at);
+                    // Finite cylinders around the optical barrels. This leaves
+                    // the shoe, thumbscrews and focuser out of the test.
+                    let edge = if fitted == 1 {
+                        (Vec3::new(pos.x, pos.y - 0.073, 0.).length() - 0.027).max(pos.z.abs() - 0.112)
+                    } else {
+                        (Vec3::new(pos.x, 0., pos.z).length() - 0.0197)
+                            .max(pos.y - 0.058)
+                            .max(-0.0265 - pos.y)
+                    };
+                    shell = shell.min(edge);
+                    let local = tube.turn.inverse().turn(vertex - BEARING);
+                    if local.z.abs() < 0.58 {
+                        nearest = nearest.min(local.along_plane(Vec3::Z).length() - 0.118);
+                    }
+                }
+                if at == rig.timing().seat {
+                    assert!(shell.abs() < 0.004, "{} hand off the optic by {shell} m", g.clip);
+                }
+                closest = closest.min(shell);
+                gap = gap.min(nearest);
+            }
+            println!("part {fitted}, tube clearance {gap:.5} m, barrel clearance {closest:.5} m");
+            assert!(closest >= -0.003, "check the palm path around the optic, gap {closest} m");
+            worst = worst.min(gap);
+        }
+        assert!(worst >= 0., "hands enter the tube by {} m", -worst);
     }
 
     #[test]
