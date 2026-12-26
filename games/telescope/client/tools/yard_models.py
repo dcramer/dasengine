@@ -1406,9 +1406,11 @@ def rug(x, z, w, d, color):
         board(e, color, (0, .0035, 0), (w, .007, d), .002)
         for i, mat in enumerate(("flax", "teal", "ochre", color)):
             board(e, mat, (0, .0078+i*.002, 0), (w-.09-i*.055, .0024, d-.09-i*.055))
+        # Leave at least 40 mm between the centres of the 37 mm diamonds.
+        steps = min(10, int(.44*w/.04))
         for s in SIGNS:
-            for i in range(21):
-                board(e, "flax", ((i-10)*w*.044, .012, s*(d/2-.086)), (.026, .006, .026), 0, Y, pi/4)
+            for i in range(-steps, steps+1):
+                board(e, "flax", (i*w*.44/steps, .012, s*(d/2-.086)), (.026, .006, .026), 0, Y, pi/4)
 
 
 def picture(x, y, z, w, h, moon=False, angle=0):
@@ -1506,8 +1508,8 @@ def rooms():
         with solid((-1.95, 2.28, z)) as e:
             drum(e, "brass", (-.114, 0, 0), .027, .163, X)
             turned(e, "lamp_bath", ZERO, [(-.062, .036), (0, .072), (.062, .036)], 16)
-    # Put the rug at the vanity. The tub already has a striped mat.
-    rug(-1., -15.6, .95, .55, "flax")
+    # Run the rug along the vanity, clear of the doorway and striped tub mat.
+    rug(-1.31, -15.6, .50, .95, "flax")
 
     rug(3.4, -15.7, 2.5, 1.8, "quilt")
     table(3.5, -17.46, 1.66, .7, 1.12)
