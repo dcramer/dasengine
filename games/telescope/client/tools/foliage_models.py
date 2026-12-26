@@ -146,14 +146,14 @@ def turf_tile():
     cover = np.zeros_like(u)
     light = np.zeros_like(u)
     dry = np.zeros_like(u)
-    # Two strips let adjacent blades differ without another mesh.
+    # A cool, upright strip and a more sun-dried, swept one share the card.
     for strip in range(2):
         x = u*2-strip
         for i in range(21):
             central = i == 20
             top = 1. if central else roll.uniform(.34, .74)
             root = .5 if central else roll.uniform(.13, .87)
-            drift = 0 if central else roll.uniform(-.21, .21)
+            drift = 0 if central else roll.uniform(-.23, .16) + strip*.10
             width = .034 if central else roll.uniform(.013, .029)
             t = v/top
             across = (x - root - drift*t*t)/width
@@ -161,7 +161,10 @@ def turf_tile():
             cover[hit] = 1
             light[hit] = (roll.uniform(.85, 1.11)*(.61+.49*t[hit])
                           + .07*np.cos(across[hit]*pi))
-            dry[hit] = roll.random()**4
+            dry[hit] = roll.random()**(6-4*strip)
+    # Keep partial coverage in the smaller mip levels from averaging with
+    # black outside the blades. Only the mask should fade with distance.
+    light[cover == 0] = .78
     return material("turf", (122+49*dry, 159+17*dry, 102-16*dry),
                     light+.02*grain, light*.28, .78, cover)
 
@@ -390,15 +393,16 @@ def shrub(low):
 def grass(lush):
     plant = Plant("grass" if lush else "turf")
     for i in range(22 if lush else 20):
-        # Scatter roots over a patch. Adjacent blades share a little lean,
-        # independent of their distance from the centre.
-        root = radial(i*2.4+vary(-.34, .34))*((i+.5)/22)**.5
-        root *= vary(.071, .099) if lush else vary(.247, .30)
+        # An irregular fan reads as a short sweep when neighbouring copies
+        # share a heading. Let a few stems break away from the prevailing lean.
+        root = radial(i*2.4+vary(-.65, .65))*((i+.5)/22)**.5
+        root *= vary(.068, .098) if lush else vary(.238, .315)
+        root.x *= .76
         root -= up*.012
         a = vary(0, tau)
         length = vary(.061, .145) if lush else vary(.041, .069)
-        wind = radial(1.2+root.x*15)*.23
-        bend = (radial(a)*vary(.19, .72)+wind)*length
+        wind = radial(pi/2+root.x*4.6+vary(-.35, .35))*vary(.21, .49)
+        bend = (radial(a)*vary(.18, .67)+wind)*length
         # Keep the broad part low. The buried triangle anchors a wide base
         # at ground level and the longer triangle tapers into the breeze.
         mid = root + up*length*.32 + bend*.11
@@ -414,11 +418,12 @@ def grass(lush):
             s = (i%2+.5)/2
             half = .249
             mid = root + up*length*.49 + bend*.21
-            # Keep the entire card inside the clearance cylinder.
-            extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
-            if extent > .27:
-                for p in (root, mid, tip, across):
-                    p.xy *= .27/extent
+        # Keep every card inside its clearance cylinder, including long tips.
+        radius = .132 if lush else .27
+        extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
+        if extent > radius:
+            for p in (root, mid, tip, across):
+                p.xy *= radius/extent
         left, right = mid-across, mid+across
         plant.face(0, [root, right, left], [(s, 0), (s+half, .42), (s-half, .42)])
         plant.face(0, [left, right, tip], [(s-half, .42), (s+half, .42), (s, 1)])
@@ -512,6 +517,13 @@ def export(obj):
     mesh.to_mesh(obj.data)
     mesh.free()
     obj.data.update()
+    if obj.name == "grass_short":
+        # The two faces represent the same translucent blades. Bias both
+        # toward the lawn normal so backlit cards don't read as black dots.
+        obj.data.normals_split_custom_set([
+            Vector((n.x*.24, n.y*.24, 1)).normalized()
+            for n in (corner.vector for corner in obj.data.corner_normals)
+        ])
     path = out / (obj.name+".gltf")
     obj.select_set(True)
     bpy.context.view_layer.objects.active = obj

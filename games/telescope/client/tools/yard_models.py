@@ -74,7 +74,7 @@ materials.update({
     "beacon": (None, (1, .06, .04), .36, 0, 1.7),
     "ridge": (None, (.017, .027, .044), 1, 0, 0),
     "skyprint": ("skyprint", (1, 1, 1), .68, 0, 0),
-    "enamel": ("paper", (1, 1, 1), .23, 0, 0),
+    "enamel": ("paper", (1, 1, 1), .38, 0, 0),
     "bluecap": (None, (.013, .09, .54), .28, 0, 0),
     "butter": (None, (.73, .32, .053), .57, 0, 0),
     "lacquer": (None, (.04, .17, .18), .39, .12, 0),
@@ -532,7 +532,7 @@ def marker_board(atlas):
         "5": "701014345476581909", "k": "2019 6427 3669",
         "3": "01206072345576693909", "2": "022051627435091969",
         "m": "0409 07344449 47848489", "=": "0464 0767",
-        "7": "00715429 1555", "x": "1469 6409",
+        "7": "00715429 1555", "1": "133029 0959", "x": "1469 6409",
         "P": "1009 105061634515", "o": "543414061839586654",
         "l": "201929", "a": "645424061939576469",
         "r": "1409 173454", "s": "6434141626574819",
@@ -588,19 +588,20 @@ def marker_board(atlas):
         x, y = pen.randrange(1910), pen.randrange(1350)
         draw.arc((x-200, y, x+pen.randrange(250, 740), y+pen.randrange(27, 184)),
                  15, 161, (82, 109, 153, pen.randrange(3, 13)), pen.randrange(3, 23))
-    write("32mm = 37x", 205, 408, 8, (232, 236, 232))
+    write("32mm = 37.5x", 205, 408, 8, (232, 236, 232))
     black, blue, red = (29, 34, 40), (20, 68, 153), (182, 34, 36)
-    write("Big Tub 8 - 9.5kg", 46, 131, 7.4, black, -.045)
-    stroke([(40, 161), (216, 154), (398, 155), (427, 151)], blue, 3)
-    write("32mm = 37x", 108, 279, 8.9, blue, -.14)
-    write("Polaris", 54, 447, 9, black, -.07)
-    stroke([(527, 403), (582, 394), (635, 397)], black, 5)
-    stroke([(612, 376), (642, 398), (609, 416)], black, 5)
-    write("40° N", 699, 425, 6.75, blue)
-    stroke([(829+154*cos(t*.1)+2*sin(t*.47), 393+77*sin(t*.1)-12*cos(t*.1)-t*.08)
+    write("Big Tub 8 - 9.5kg", 49, 122, 6.9, black, -.045)
+    stroke([(40, 155), (212, 148), (372, 149), (404, 145)], blue, 3)
+    write("32mm = 37.5x", 90, 249, 8.1, blue, -.13)
+    write("9mm = 133x", 170, 349, 7.9, blue, -.16)
+    write("Polaris", 54, 473, 8.8, black, -.07)
+    stroke([(527, 441), (582, 432), (635, 435)], black, 5)
+    stroke([(612, 414), (642, 436), (609, 454)], black, 5)
+    write("40° N", 699, 467, 6.75, blue)
+    stroke([(829+154*cos(t*.1)+2*sin(t*.47), 435+77*sin(t*.1)-12*cos(t*.1)-t*.08)
             for t in range(-5, 63)], red, 3.4)
-    write("RED LIGHTS!", 117, 614, 9.1, red, -.23)
-    stroke([(115, 638), (326, 630), (522, 615), (857, 606)], red, 3.1)
+    write("RED LIGHTS!", 117, 621, 8.9, red, -.23)
+    stroke([(115, 642), (326, 636), (522, 625), (921, 618)], red, 3.1)
     atlas.paste(sheet.resize((1024, 680), Image.Resampling.LANCZOS))
 
 
@@ -944,11 +945,11 @@ def channel(at, length, angle=0):
 
 def tools():
     # Sewn head strap over the brass hook, tilt bracket and concentric bezel.
-    with solid((6.107, 1.68, 1.11)) as e:
+    with solid((6.107, 1.68, 1.11), batch_name="headlamp") as e:
         for s in SIGNS:
             board(e, "rubber", (0, -.095, s*.033), (.032+s*.001, .214, .008), .003, X, -s*.31)
-            board(e, "wine", (.015, -.095, s*.033), (.005+s*.0014, .214, .004), 0, X, -s*.31)
-        board(e, "rubber", (0, .004, 0), (.036, .011, .036))
+            board(e, "wine", (.015, -.095, s*.033), (.005+s*.0014, .201, .004), 0, X, -s*.31)
+        board(e, "rubber", (.001, .004, 0), (.038, .011, .036))
         board(e, "rubber", (.015, -.216, 0), (.046, .06, .14), .013)
         for x, r, mat in ((.042, .03, "wine"), (.052, .026, "iron"), (.06, .022, "steel"), (.066, .017, "glass")):
             drum(e, mat, (x, -.216, 0), r, .012, X)

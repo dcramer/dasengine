@@ -88,6 +88,7 @@ fn eight_textured_wind_weighted_meshes() {
         let (id, _) = kind.levels[0];
         let mesh = &card.meshes[id.0 as usize];
         let triangles = mesh.order.len() / 3;
+        assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {}", NAMES[i]);
         println!("{} {triangles} triangles", NAMES[i]);
         let points = mesh.points.as_chunks::<POINT_BYTES>().0;
         assert!(points.iter().all(|p| p[31] >= das_asset::FIRST_SKIN));
@@ -204,6 +205,7 @@ fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
                 _ => panic!("tree outside both rings at {:?}", copy.at),
             }
         } else if i >= 6 {
+            assert!((0.60..=1.35).contains(&copy.size));
             assert!(copy.at.x.abs() <= 12.3 && (-10.75..=13.8).contains(&copy.at.z));
             if copy.at.z > 13.2 && i == 7 {
                 southern_edge += 1;
@@ -254,4 +256,23 @@ fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
     assert!((4500..=6000).contains(&copies.list.len()));
     assert!((2500..=4500).contains(&(counts[6] + counts[7])));
     assert!((60000..=100000).contains(&blades));
+}
+
+// Sample equal areas of open turf, away from the deliberately dense borders.
+// Compare quartiles so one stray gap or tuft can't disguise uniform spacing.
+#[test]
+fn southern_lawn_has_sweeps_of_dense_and_sparse_grass() {
+    let (_, copies) = garden();
+    let mut patches = [0; 24];
+    for plant in copies.list.iter().filter(|plant| plant.kind() >= 6) {
+        let at = plant.at;
+        if (-8.0..8.0).contains(&at.x) && (4.0..10.0).contains(&at.z) {
+            let col = ((at.x + 8.) / 2.) as usize;
+            let row = ((at.z - 4.) / 2.) as usize;
+            patches[row * 8 + col] += 1;
+        }
+    }
+    patches.sort_unstable();
+    println!("tufts per four square metres {patches:?}");
+    assert!(patches[18] * 2 > patches[6] * 3, "too even across the lawn: {patches:?}");
 }

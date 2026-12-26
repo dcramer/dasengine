@@ -8,9 +8,9 @@ use telescope_shared::{
     yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, TASK, TOYS},
 };
 
-const BATCHES: [&str; 12] = [
+const BATCHES: [&str; 13] = [
     "grounds", "joinery", "notes", "white", "red", "stool", "gnome", "pane", "plate", "horizon", "interior",
-    "planting",
+    "planting", "headlamp",
 ];
 const FIXTURES: [&str; 7] =
     ["lamp_porch", "lamp_strings", "lamp_living", "lamp_kitchen", "lamp_den", "lamp_bed", "lamp_bath"];
@@ -30,6 +30,8 @@ pub struct Yard {
     pack: Pack,
     mode: u32,
     minutes: u32,
+    headlamp_on_hook: bool,
+    highlight_headlamp: bool,
     highlight_switch: Option<u8>,
     lights: u32,
     doors: [f32; 7],
@@ -46,6 +48,8 @@ impl Default for Yard {
             pack: Pack::default(),
             mode: 2,
             minutes: 9 * 60 + 34,
+            headlamp_on_hook: true,
+            highlight_headlamp: false,
             highlight_switch: None,
             lights: 0x7f,
             doors: INITIAL_DOORS,
@@ -65,6 +69,13 @@ impl Yard {
     /// Mirror the server switch. 0 is off, 1 red, 2 white.
     pub fn set_shed_mode(&mut self, mode: u32) {
         self.mode = mode;
+    }
+
+    /// The hook stays in the joinery when the player takes the lamp.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_headlamp(&mut self, on_hook: bool, highlight: bool) {
+        self.headlamp_on_hook = on_hook;
+        self.highlight_headlamp = highlight;
     }
 
     /// Minutes until astronomical dawn from the simulated night clock.
@@ -116,6 +127,9 @@ impl Yard {
             }
         }
         for (i, name) in BATCHES.into_iter().enumerate() {
+            if name == "headlamp" && !self.headlamp_on_hook {
+                continue;
+            }
             // These meshes span the yard. Use the best available level even
             // when the player is a long way from the origin.
             let Some(mesh) = self.pack.mesh(name, 0.) else { continue };
@@ -131,7 +145,11 @@ impl Yard {
                 turn: IMPORT,
                 casts: !matches!(name, "horizon" | "white" | "red" | "notes" | "pane"),
                 clear: if name == "pane" { 0.94 } else { 0. },
-                highlight: rim(name == "plate" && self.highlight_switch == Some(SHED)),
+                highlight: rim(match name {
+                    "plate" => self.highlight_switch == Some(SHED),
+                    "headlamp" => self.highlight_headlamp,
+                    _ => false,
+                }),
                 glow: if lit { 1. } else { 0. },
                 ..Body::default()
             });
@@ -257,7 +275,7 @@ mod tests {
     use das_physics::form;
     use das_render::{Eye, Light, MeshId, NoCard};
     use std::io::Read;
-    use telescope_shared::yard::{door_solid, layout};
+    use telescope_shared::yard::{SHED_HEADLAMP, door_solid, layout};
 
     #[test]
     fn compact_eyepiece_fits_the_envelope_used_for_both_wells() {
@@ -337,6 +355,27 @@ mod tests {
     }
 
     #[test]
+    fn taking_the_headlamp_leaves_the_hook_and_joinery_alone() {
+        let mut yard = Yard::default();
+        yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
+        yard.pack.more(&unpack()).unwrap();
+        let mut card = NoCard::default();
+        while yard.pack.take_one(&mut card).unwrap() {}
+        let lamp = yard.pack.mesh("headlamp", 0.).unwrap();
+        let joinery = yard.pack.mesh("joinery", 0.).unwrap();
+        let eye = Eye { at: Vec3::new(7., 1.65, 1.11).wide(), turn: Quat::NONE, field_of_view: 1. };
+        for (on_hook, highlight) in [(true, true), (false, true), (false, false), (true, false)] {
+            yard.set_headlamp(on_hook, highlight);
+            let mut scene = Scene::empty(eye);
+            yard.draw(&mut scene);
+            let hanging = scene.bodies.iter().find(|b| b.mesh == lamp);
+            assert_eq!(hanging.map(|b| b.highlight), on_hook.then_some(rim(highlight)));
+            let wall = scene.bodies.iter().find(|b| b.mesh == joinery).unwrap();
+            assert_eq!(wall.highlight, Vec3::ZERO);
+        }
+    }
+
+    #[test]
     fn plate_glow_and_moving_parts_follow_server_poses() {
         let mut yard = Yard::default();
         yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
@@ -398,7 +437,11 @@ mod tests {
             let cell = (outline.high - outline.low) / 65535.;
             let eps = cell.length() * 0.5 + 0.00001;
             let name = outline.name.as_str();
-            if matches!(name, "interior" | "shed_door_l" | "shed_door_r") {
+            if name == "headlamp" {
+                let centre = IMPORT.turn((outline.low + outline.high) * 0.5);
+                assert!(centre.distance(SHED_HEADLAMP) < 0.002, "lamp off hook at {centre:?}");
+            }
+            if matches!(name, "headlamp" | "interior") || name.contains("_door") {
                 assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {name}");
             }
             if name == "horizon" {

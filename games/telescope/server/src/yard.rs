@@ -24,7 +24,7 @@ pub fn set_shed_mode(world: &mut World, mode: u32) {
             lamp.strength = if mode != 1 {
                 0.
             } else if at == TASK {
-                6.4
+                7.0
             } else {
                 1.65
             };
@@ -176,7 +176,9 @@ fn architecture(world: &mut World) -> Entity {
     // strip washes the rest of the workshop without lighting the rafters.
     let red = Vec3::new(1., 0.043, 0.019);
     let eyepieces = (SHED_EYEPIECE + SHED_EYEPIECE_9) * 0.5;
-    lamp(TASK, eyepieces - TASK, 56., red, 0., 4.);
+    // A slightly warmer core picks out the chrome rings against the dark
+    // foam. Keep the broad strip and the rest of the shed deep red.
+    lamp(TASK, eyepieces - TASK, 56., Vec3::new(1., 0.065, 0.032), 0., 4.);
     lamp(STRIPS[1], Vec3::new(0., -1.55, 1.8), 94., red, 0., 6.);
 
     for zone in &ZONES {

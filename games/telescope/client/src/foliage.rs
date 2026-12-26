@@ -197,28 +197,42 @@ fn growth(x: f32, z: f32) -> f32 {
     row(z) * (1. - v) + row(z + 1) * v
 }
 
-fn turf(x: f32, z: f32) -> (f32, f32) {
-    let meadow = growth(x * 0.32, z * 0.32);
-    let detail = growth(x * 1.72 + 8., z * 1.72);
-    (0.6 * meadow + 0.4 * detail, detail)
+struct Turf {
+    density: f32,
+    dry: f32,
+    lean: f32,
+}
+
+fn turf(x: f32, z: f32) -> Turf {
+    // Rotate the smaller octaves across the broad swath. Bend its contours
+    // with the same field that turns clusters of stems along the ground.
+    let sweep = growth(x * 0.24 + 9., z * 0.24);
+    let meadow = growth(x * 0.16 + sweep, z * 0.21);
+    let clumps = growth(x * 0.36 - z * 0.27, z * 0.36 + x * 0.27 + 16.);
+    let fine = growth(x * 1.25 + 8., z * 1.25);
+    let density = (0.5 * meadow + 0.34 * clumps + 0.16 * fine - 0.25) * 2.;
+    Turf {
+        density: density.clamp(0., 1.),
+        dry: 0.65 * (1. - meadow) + 0.35 * fine,
+        lean: TAU * (0.74 * sweep + 0.26 * clumps),
+    }
 }
 
 fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
     let woody = list.len();
-    let mut tuft = |random: &mut Random, x: f32, z: f32, border: bool| {
+    let mut tuft = |random: &mut Random, x: f32, z: f32, patch: Turf, border: bool| {
         if x.abs() > 12.3 || !(-10.75..=13.8).contains(&z) {
             return;
         }
         let at = Vec3::new(x, 0., z);
-        let (green, detail) = turf(x, z);
         let fence = x.abs() > 11.7 || !(-10.1..=13.2).contains(&z);
         let shrub = list[..woody].iter().any(|p| p.kind() >= 4 && p.at.distance(at) < p.size + 0.22);
         let edge = border || fence || shrub;
-        let lush = edge && random.chance(0.18 + 0.69 * detail);
+        let lush = edge && random.chance(0.25 + 0.58 * patch.density);
         let scale = if lush {
-            random.between(0.61, 1.04) + green * 0.19
+            random.between(0.60, 1.06) + patch.density * 0.25
         } else {
-            random.between(0.82, 1.21) + green * 0.24
+            random.between(0.73, 1.13) + patch.density * 0.22
         };
         let radius = if lush { 0.14 } else { 0.278 };
         if paving.iter().any(|area| area.clearance(at) <= scale * radius) {
@@ -228,24 +242,32 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         // Both radii include the card corners and the default breeze.
         let room = (12.45 - x.abs()).min(13.95 - z).min(z + 10.85);
         let scale = scale.min(room / radius);
-        let yaw = Quat::around(Vec3::Y, green * TAU + random.between(-2.45, 2.45));
-        let tint = Vec3::new(1. - green * 0.12, 0.88 + green * 0.12, random.between(0.88, 1.));
+        if scale < 0.60 {
+            return;
+        }
+        let yaw = Quat::around(Vec3::Y, -patch.lean + random.between(-1.08, 1.08));
+        let olive = Vec3::new(0.78, 0.98, 1.);
+        let straw = Vec3::new(1., 0.91, 0.68);
+        let tint = olive.blend(straw, (patch.dry + random.between(-0.12, 0.12)).clamp(0., 1.));
         list.push(Copied::new(if lush { 7 } else { 6 }, at, yaw, scale, tint));
     };
-    // A low interlocking sward, with looser groups of satellite patches
-    // in deeper growth and around the player spawn and observing area.
-    for i in 0..68 {
-        for j in 0..68 {
-            let x = -12.3 + 0.362 * (i as f32 + random.between(0.13, 0.87));
-            let z = -10.75 + 0.362 * (j as f32 + random.between(0.13, 0.87));
-            let density = turf(x, z).0;
-            let near = (1. - ((x - 1.4) * (x - 1.4) + (z + 0.7) * (z + 0.7)) / 55.).max(0.);
-            tuft(random, x, z, false);
-            if random.chance(density * density * 0.49 + near * 0.62) {
-                let offset = direction(random.between(0., TAU)) * random.between(0.12, 0.32);
-                tuft(random, x + offset.x, z + offset.z, false);
+    // Free scatter leaves openings between swaths. In deeper growth,
+    // carry the patch along the prevailing lean in short, uneven runs.
+    for _ in 0..3100 {
+        let x = random.between(-12.3, 12.3);
+        let z = random.between(-10.75, 13.8);
+        let patch = turf(x, z);
+        let near = (1. - ((x - 1.4) * (x - 1.4) + (z + 0.7) * (z + 0.7)) / 55.).max(0.);
+        let spread = patch.density * 0.89 + near * 0.35;
+        for side in [-1., 1.] {
+            if random.chance((spread * spread + 0.08).min(1.)) {
+                let offset =
+                    direction(patch.lean + random.between(-0.7, 0.7)) * (side * random.between(0.16, 0.41));
+                let (u, v) = (x + offset.x, z + offset.z);
+                tuft(random, u, v, turf(u, v), false);
             }
         }
+        tuft(random, x, z, patch, false);
     }
     // Follow both axes of the curb, shed, deck and individual stones.
     for area in paving {
@@ -259,7 +281,8 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
                     let along = random.between(-width, width);
                     let across = side * (depth + random.between(0.13, 0.44));
                     let (dx, dz) = if along_x { (along, across) } else { (across, along) };
-                    tuft(random, area.x + dx, area.z + dz, true);
+                    let (x, z) = (area.x + dx, area.z + dz);
+                    tuft(random, x, z, turf(x, z), true);
                 }
             }
         }

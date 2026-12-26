@@ -15,6 +15,7 @@ pub const SHED_FINDER: Vec3 = Vec3::new(10.32, INSERT + 0.044, -2.14);
 pub const SHED_EYEPIECE: Vec3 = Vec3::new(10.32, INSERT + 0.026, -1.73);
 /// First of three equal wells along the far side of the one-metre insert.
 pub const SHED_EYEPIECE_9: Vec3 = Vec3::new(10.685, INSERT + 0.026, -2.45 + 1. / 6.);
+pub const SHED_HEADLAMP: Vec3 = Vec3::new(6.135, 1.562, 1.11);
 pub const SHED_SWITCH: Vec3 = Vec3::new(6.09, 1.32, 0.55);
 
 /// World positions shared by server lamps and their client source widths.
