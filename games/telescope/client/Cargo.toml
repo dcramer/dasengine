@@ -16,7 +16,6 @@ das_motion.workspace = true
 das_movement.workspace = true
 das_place.workspace = true
 das_physics.workspace = true
-das_plants.workspace = true
 das_render.workspace = true
 
 [target."cfg(target_arch = \"wasm32\")".dependencies]

@@ -78,6 +78,14 @@ fn footprints() -> Vec<Footprint> {
         Footprint { x: 0., z: 0., half_x: 2.35, half_z: 2.35 },
         Footprint { x: 8.6, z: -0.7, half_x: 2.8, half_z: 2.7 },
         Footprint { x: -0.8, z: -12.2, half_x: 7.4, half_z: 6. },
+        // Raised cedar deck front steps, fire pit, raised garden bed, pots & gnome.
+        Footprint { x: -1.0, z: -6.225, half_x: 1.65, half_z: 0.22 },
+        Footprint { x: -5.24, z: -0.91, half_x: 0.72, half_z: 0.72 },
+        Footprint { x: -10.54, z: -6.18, half_x: 0.68, half_z: 1.68 },
+        Footprint { x: -3.46, z: -6.04, half_x: 0.30, half_z: 0.26 },
+        Footprint { x: -2.94, z: -5.87, half_x: 0.16, half_z: 0.14 },
+        Footprint { x: 0.99, z: -5.99, half_x: 0.38, half_z: 0.31 },
+        Footprint { x: 3.74, z: -6.04, half_x: 0.26, half_z: 0.26 },
     ];
     // Include the small rotations in yard_models.py in each stone's envelope.
     for i in 0..4 {
@@ -88,12 +96,12 @@ fn footprints() -> Vec<Footprint> {
             half_z: 0.499,
         });
     }
-    for i in 0..8 {
+    for i in 0..5 {
         paving.push(Footprint {
-            x: -0.1 * i as f32,
+            x: -0.16 * i as f32,
             z: -2.74 - 0.735 * i as f32,
-            half_x: 0.464,
-            half_z: 0.332,
+            half_x: 0.47,
+            half_z: 0.335,
         });
     }
     paving
@@ -208,7 +216,7 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
             let (width, depth) =
                 if along_x { (area.half_x, area.half_z) } else { (area.half_z, area.half_x) };
             for side in [-1., 1.] {
-                for _ in 0..(width * 26.) as usize {
+                for _ in 0..(width * 22.) as usize {
                     let along = random.between(-width, width);
                     let across = side * (depth + random.between(0.11, 0.35));
                     let (dx, dz) = if along_x { (along, across) } else { (across, along) };

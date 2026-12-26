@@ -62,12 +62,14 @@ fn steps_follow_the_ground_underfoot() {
         (4.7, -0.7, Stone, "step_stone"),
         (4.7, 0.3, Grass, "step_grass"),
         (0.0, -2.74, Stone, "step_stone"),
-        (-0.7, -7.885, Stone, "step_stone"),
+        (-0.64, -5.68, Stone, "step_stone"),
         (-1.5, -2.95, Grass, "step_grass"),
         (6.0, -0.7, Concrete, "step_concrete"),
         (11.2, 1.8, Concrete, "step_concrete"),
         (8.6, -3.21, Grass, "step_grass"),
-        (-0.8, -9.15, Deck, "step_deck"),
+        (-0.8, -7.2, Deck, "step_deck"),
+        (-1.0, -6.22, Deck, "step_deck"),
+        (-7.0, -8.5, Grass, "step_grass"),
         (-0.8, -12.0, Wood, "step_wood"),
     ] {
         let pos = Vec3::new(x, 1.65, z);

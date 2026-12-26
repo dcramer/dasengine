@@ -2455,7 +2455,6 @@ dependencies = [
  "das_movement",
  "das_physics",
  "das_place",
- "das_plants",
  "das_render",
  "das_try",
  "flate2",

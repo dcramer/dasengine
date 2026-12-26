@@ -1,6 +1,7 @@
 //! Telescope Simulator. A single projection for the yard and all three views along the tube.
 mod audio;
 mod catalogue;
+mod foliage;
 mod gear;
 mod grips;
 mod yard;
@@ -33,6 +34,7 @@ pub struct TelescopeView {
     left: f32,
     up: f32,
     catalogue: catalogue::Catalogue,
+    foliage: foliage::Foliage,
     yard: yard::Yard,
     gear: gear::Gear,
     audio: audio::Soundscape,
@@ -56,6 +58,7 @@ impl View for TelescopeView {
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.catalogue.load(models);
+        self.foliage.load(models);
         self.yard.load(models);
         self.gear.load(models);
         self.audio.start(page)
@@ -144,6 +147,7 @@ impl View for TelescopeView {
         self.yard.set_countdown(until_dawn);
         self.yard.set_highlight(target == Some(Use::SwitchShed));
         self.yard.draw(scene);
+        self.foliage.draw(scene);
         self.catalogue.draw_at(scene, optic, &sky, self.constellations);
         page.show("dot", optic == Optic::Eye);
         page.show("sight", aim.view == 3);

@@ -29,23 +29,23 @@ pub fn surface_at(pos: Vec3) -> Surface {
     if (6.0..=11.2).contains(&x) && (-3.2..=1.8).contains(&z) {
         return Surface::Concrete;
     }
-    if (-8.0..=6.4).contains(&x) {
-        if (-18.0..-10.0).contains(&z) {
-            return Surface::Wood;
-        }
-        if (-10.0..=-8.3).contains(&z) {
-            return Surface::Deck;
-        }
+    if (-8.0..=6.4).contains(&x) && (-18.0..-10.0).contains(&z) {
+        return Surface::Wood;
+    }
+    let deck = (-6.0..=4.4).contains(&x) && (-10.0..=-6.4).contains(&z);
+    let steps = (-2.6..=0.6).contains(&x) && (-6.4..=-6.05).contains(&z);
+    if deck || steps {
+        return Surface::Deck;
     }
     let patio = x.abs() <= 2.3 && z.abs() <= 2.3;
-    // Four stepping stones east from the patio to the shed, and eight north to the deck.
+    // Four stepping stones east from the patio to the shed, and five north to the deck.
     let shed_stones = (0..4).any(|i| {
         let cx = 3.37 + 0.74 * i as f32;
         let cz = if i % 2 == 0 { -0.67 } else { -0.73 };
         (x - cx).abs() <= 0.325 && (z - cz).abs() <= 0.49
     });
-    let deck_stones = (0..8).any(|i| {
-        let cx = -0.1 * i as f32;
+    let deck_stones = (0..5).any(|i| {
+        let cx = -0.16 * i as f32;
         let cz = -2.74 - 0.735 * i as f32;
         (x - cx).abs() <= 0.445 && (z - cz).abs() <= 0.305
     });
