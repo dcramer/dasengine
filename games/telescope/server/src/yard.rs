@@ -4,17 +4,37 @@ use das_game::{Lamp, Surroundings};
 use das_math::{Quat, Vec3};
 use das_physics::Collider;
 use das_place::{Place, Spot};
-use telescope_shared::sky::{BODIES, observation, to_world};
+use telescope_shared::{
+    sky::{BODIES, observation, to_world},
+    yard::layout,
+};
+
+const TUBES: [Vec3; 2] = [Vec3::new(8.6, 2.49, -1.45), Vec3::new(8.6, 2.49, 0.05)];
+const STRIPS: [Vec3; 2] = [Vec3::new(10.85, 2.38, -0.7), Vec3::new(8.6, 2.38, -2.91)];
+
+/// Update the actual lamps when the switch changes. The client mirrors the
+/// same mode on the diffusers. Keep both sets fixed to their own fixtures.
+pub fn set_shed_mode(world: &mut World, mode: u32) {
+    world.each::<(&mut Lamp, &Spot)>(|_, (mut lamp, spot)| {
+        let at = spot.at.narrow();
+        if TUBES.contains(&at) {
+            lamp.strength = if mode == 2 { 5.6 } else { 0. };
+        } else if STRIPS.contains(&at) {
+            lamp.strength = if mode == 1 { 1.35 } else { 0. };
+        }
+    });
+}
 
 pub fn build(world: &mut World) -> Entity {
     let night = observation();
+    let moon = to_world(BODIES[0].0);
     let light = Surroundings {
-        above: Vec3::new(0.055, 0.10, 0.21),
+        above: Vec3::new(0.067, 0.115, 0.215),
         horizon: Vec3::new(0.24, 0.28, 0.41),
         ground: Vec3::new(0.09, 0.11, 0.16),
-        sky_strength: 0.23 * night.total / 130.0,
-        // The built-in sun disc is much wider than the Moon. Use only the sky and local lamps.
-        sun: to_world(BODIES[0].0),
+        sky_strength: 0.34 * night.total / 130.0,
+        // A nonzero sun also paints a second, oversize disc over the lunar mesh.
+        sun: moon,
         sun_strength: 0.0,
         sun_color: Vec3::new(0.66, 0.78, 1.0),
         stars: 0.0,
@@ -31,31 +51,31 @@ pub fn build(world: &mut World) -> Entity {
         light,
     ));
     let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
-    for solid in telescope_shared::yard::layout() {
-        let (center, size) = solid.bounds();
-        world.spawn((at(center), Collider { size, ..Collider::default() }));
+    for solid in layout() {
+        let spot = Spot { turn: solid.turn, ..at(solid.middle) };
+        world.spawn((spot, Collider { size: solid.size, form: solid.form, ..Collider::default() }));
     }
-    let mut lamp = |p: Vec3, way: Vec3, cone, color: Vec3, strength, reach| {
+    let mut lamp = |p: Vec3, way: Vec3, cone, color, strength, reach| {
         let spot = Spot { turn: Quat::facing(way, Vec3::Y), ..at(p) };
         world.spawn((spot, Lamp { color, strength, reach, cone, ..Lamp::default() }));
     };
-    // Two pools under the long diffuser. The hood on the outside lamp
-    // cuts off the beam above the sliding doors.
-    let warm = Vec3::new(1.0, 0.67, 0.38);
-    for z in [-1.32, -0.08] {
-        lamp(Vec3::new(9.0, 2.43, z), -Vec3::Y, 107., warm, 4.6, 6.0);
+    for p in TUBES {
+        lamp(p, -Vec3::Y, 112., Vec3::new(1., 0.84, 0.69), 0., 6.5);
     }
-    lamp(Vec3::new(5.69, 2.16, -0.7), -Vec3::Y, 102., Vec3::new(1., 0.48, 0.18), 4.0, 6.);
-    lamp(Vec3::new(0.78, 1.38, -2.13), Vec3::new(0., -1., 0.5), 96., Vec3::new(1., 0.11, 0.04), 1.8, 3.);
-    lamp(Vec3::new(-0.75, 2.33, -9.08), -Vec3::Y, 106., warm, 5., 8.);
-    lamp(Vec3::new(-3.05, 1.76, -9.76), Vec3::Z, 89., Vec3::new(1., 0.47, 0.20), 3.6, 7.);
+    for p in STRIPS {
+        lamp(p, Vec3::new(8.6, 1., -0.7) - p, 105., Vec3::new(1., 0.045, 0.012), 0., 5.);
+    }
+    for x in [-1.88, 0.38] {
+        lamp(Vec3::new(x, 2.22, -9.62), -Vec3::Y, 111., Vec3::new(1., 0.60, 0.32), 2.9, 7.);
+    }
+    lamp(Vec3::new(-0.75, 2.33, -8.34), -Vec3::Y, 113., Vec3::new(1., 0.48, 0.21), 1.9, 6.);
 
-    // Aim through the opening above the fence, inside the ring of trees.
-    // A narrow shadow map resolves the equipment on the pad. The higher,
-    // broader source gives skylight on the shaded side of the tube.
-    let moon = to_world(BODIES[0].0);
-    lamp(moon * 14.0, -moon, 55., Vec3::new(0.65, 0.79, 1.), 4800. * night.moonlight, 36.);
-    lamp(Vec3::new(-3.4, 5.8, -1.1), -Vec3::Y, 92., Vec3::new(0.52, 0.71, 1.), 20., 14.);
+    // Put the whole playable volume inside the constant part of beam().
+    // The distance stays within network relevance, even at the far fence.
+    // Scale power with distance squared. Diffuse fill comes from the sky.
+    let distance = 100.;
+    lamp(moon * distance, -moon, 48., light.sun_color, 12. * distance * distance * night.moonlight, 230.);
+    set_shed_mode(world, 2);
     place
 }
 
@@ -63,63 +83,144 @@ pub fn build(world: &mut World) -> Entity {
 mod tests {
     use super::*;
     use das_game::new_world;
-    use das_physics::{Form, Space, What, form, layer};
-    use telescope_shared::{EYEPIECE, FINDER, TUBE, Telescope, yard::layout};
+    use das_math::cos;
+    use das_physics::{Form, Space, What, layer};
+    use telescope_shared::{
+        TUBE, Telescope,
+        yard::{RING_OFFSET, RING_RADIUS, SHED_EYEPIECE, SHED_FINDER, SHED_SWITCH, SUPPORT},
+    };
 
     #[test]
-    fn every_piece_including_trim_fits_a_solid() {
+    fn every_exported_volume_has_its_own_exact_collider() {
         let mut world = new_world::<Telescope>();
         let place = build(&mut world);
-        for piece in layout().into_iter().flat_map(|solid| solid.pieces) {
-            let covered = world.view::<(&Spot, &Collider)>().any(|(_, (spot, collider))| {
-                if spot.place != place || collider.form != form::BOX || collider.layers & layer::SOLID == 0 {
-                    return false;
-                }
-                (0..8).all(|corner| {
-                    let sign = |bit| if corner & bit == 0 { -0.5 } else { 0.5 };
-                    let offset = piece.size.each_times(Vec3::new(sign(1), sign(2), sign(4)));
-                    let point = piece.at + piece.turn.turn(offset);
-                    let local = spot.turn.inverse().turn(point - spot.at.narrow()) - collider.middle;
-                    let excess = local.abs() - collider.size * 0.5;
-                    excess.x < 1e-5 && excess.y < 1e-5 && excess.z < 1e-5
+        let mut actual: Vec<_> = world.view::<(&Spot, &Collider)>().map(|(_, pair)| pair).collect();
+        for solid in layout() {
+            let found = actual
+                .iter()
+                .position(|(spot, collider)| {
+                    spot.place == place
+                        && spot.at == solid.middle.wide()
+                        && spot.turn == solid.turn
+                        && collider.middle == Vec3::ZERO
+                        && collider.size == solid.size
+                        && collider.form == solid.form
+                        && collider.layers == layer::SOLID
                 })
-            });
-            assert!(covered, "uncovered yard piece at {:?}", piece.at);
+                .unwrap_or_else(|| panic!("missing or oversized yard volume at {:?}", solid.middle));
+            actual.swap_remove(found);
         }
+        assert!(actual.is_empty(), "unexpected solid in yard");
     }
 
     #[test]
-    fn clear_doorway_separate_lid_and_supported_parts() {
+    fn clear_pad_doorway_and_carry_route() {
         let mut world = new_world::<Telescope>();
         let place = build(&mut world);
         let space = world.refresh::<Space>();
         let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
         let what = What::layers(layer::SOLID);
+        let pad = Form::block(Vec3::new(4.6, 10., 4.6));
+        assert!(space.touching(&world, pad, &at(Vec3::Y * 5.04), 0., what).is_empty());
+        for (x, z, y) in [(0., 0., 0.035), (8.6, -0.7, 0.045), (-0.75, -9., 0.12)] {
+            let hit = space.ray(&world, &at(Vec3::new(x, 1., z)), -Vec3::Y, what).unwrap();
+            assert!((1. - hit.part - y).abs() < 1e-5);
+        }
         let through = |width| {
             let door = Form::block(Vec3::new(0.2, 2.02, width));
             space.sweep(&world, door, &at(Vec3::new(4.8, 1.065, -0.7)), Vec3::X * 3.0, what)
         };
+        // At sub-millimetre distances conservative sweeps can report
+        // grazing contact. Project every volume, including each tilted
+        // leaf, onto the axes of the full 1.90 m clear opening.
+        for solid in layout() {
+            let half = (solid.turn.right().abs() * solid.size.x
+                + solid.turn.up().abs() * solid.size.y
+                + solid.turn.forward().abs() * solid.size.z)
+                * 0.5;
+            let lo = solid.middle - half;
+            let hi = solid.middle + half;
+            if hi.x > 4.7 && lo.x < 7.9 && hi.y > 0.04501 && lo.y < 2.07999 {
+                assert!(hi.z <= -1.64999 || lo.z >= 0.24999, "blocked opening at {:?}", solid.middle);
+            }
+        }
+        for s in [-1., 1.] {
+            let hit = space.ray(&world, &at(Vec3::new(6., 1., -0.7)), Vec3::Z * s, what).unwrap();
+            assert!((hit.part - 0.95).abs() < 1e-5);
+        }
         assert!(through(1.89).is_none());
-        assert!(through(1.91).is_some());
+        assert!(through(1.901).is_some());
         let carry = Form::capsule(0.86, 1.8);
-        let route = at(Vec3::new(2.8, 0.96, -0.7));
-        assert!(space.sweep(&world, carry, &route, Vec3::X * 6.3, what).is_none());
+        let route = at(Vec3::new(2.1, 0.96, -0.7));
+        assert!(space.sweep(&world, carry, &route, Vec3::X * 7., what).is_none());
+    }
 
-        use telescope_shared::yard::{RING_OFFSET, RING_RADIUS};
+    #[test]
+    fn supported_parts_have_a_clear_approach_and_lift() {
+        let mut world = new_world::<Telescope>();
+        let place = build(&mut world);
+        let space = world.refresh::<Space>();
+        let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
+        let what = What::layers(layer::SOLID);
         let end = Vec3::Z * RING_OFFSET;
-        for (target, radius) in
-            [(TUBE - end, RING_RADIUS), (TUBE + end, RING_RADIUS), (FINDER, 0.044), (EYEPIECE, 0.026)]
-        {
+        for (target, radius) in [
+            (TUBE - end, RING_RADIUS),
+            (TUBE + end, RING_RADIUS),
+            (SHED_FINDER, 0.044),
+            (SHED_EYEPIECE, 0.026),
+        ] {
             let from = target + Vec3::Y * 0.5;
             let hit = space.ray(&world, &at(from), -Vec3::Y, what).unwrap();
             assert!((hit.part - 0.5 - radius).abs() < 0.0001, "support at {target:?}");
+            let eye = Vec3::new(9.61, 1.7, target.z);
+            assert!(space.ray(&world, &at(eye), target - eye, what).is_none(), "reach {target:?}");
+            let grip = at(target + Vec3::Y * 0.04);
+            assert!(space.sweep(&world, Form::ball(0.05), &grip, Vec3::Y * 0.32, what).is_none());
         }
+        let top = space.ray(&world, &at(TUBE), -Vec3::Y, what).unwrap();
+        assert!((top.part - RING_RADIUS - SUPPORT).abs() < 1e-5);
         for side in [-1., 1.] {
             let below = at(TUBE + Vec3::new(-0.35, -0.18, side * 0.21));
             let hand = Form::block(Vec3::new(0.12, 0.11, 0.16));
             assert!(space.sweep(&world, hand, &below, Vec3::X * 0.4, what).is_none());
         }
-        let lid = at(FINDER + Vec3::Y * 0.2);
-        assert!(space.sweep(&world, Form::ball(0.04), &lid, -Vec3::Z * 0.25, what).is_some());
+        let lid = at(SHED_FINDER + Vec3::Y * 0.2);
+        assert!(space.sweep(&world, Form::ball(0.04), &lid, Vec3::X * 0.7, what).is_some());
+        let switch = space.ray(&world, &at(SHED_SWITCH + Vec3::X), -Vec3::X * 2., what).unwrap();
+        assert!((1. - 2. * switch.part).abs() < 1e-5);
+    }
+
+    #[test]
+    fn shed_modes_and_uniform_lunar_beam_across_the_fence() {
+        let mut world = new_world::<Telescope>();
+        build(&mut world);
+        assert!(world.view::<&Lamp>().count() <= 8);
+        for mode in [2, 0, 1] {
+            set_shed_mode(&mut world, mode);
+            let mut moons = 0;
+            for (_, (spot, lamp)) in world.view::<(&Spot, &Lamp)>() {
+                let at = spot.at.narrow();
+                if TUBES.contains(&at) {
+                    assert_eq!(lamp.strength > 0., mode == 2);
+                } else if STRIPS.contains(&at) {
+                    assert_eq!(lamp.strength > 0., mode == 1);
+                } else if lamp.reach > 12. {
+                    moons += 1;
+                    for x in [-13., 13.] {
+                        for z in [-11., 15.] {
+                            let to = Vec3::new(x, 0., z) - at;
+                            assert!(to.length() < lamp.reach);
+                            assert!(
+                                to.direction().unwrap().dot(spot.turn.forward())
+                                    > cos(lamp.cone.to_radians()) + 0.12
+                            );
+                        }
+                    }
+                } else {
+                    assert!(at.z < -8., "unexpected local lamp near the patio at {at:?}");
+                }
+            }
+            assert_eq!(moons, 1);
+        }
     }
 }
