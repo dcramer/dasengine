@@ -77,7 +77,7 @@ impl View for TelescopeView {
             let (left, up) = if working { (0., 0.) } else { (self.left, self.up) };
             let mut eye = eyes_after(&body, world.get::<Walker>(me)?, world.get::<Legs>(me)?, left, up);
             if working {
-                gear::lean(&mut eye, *rig);
+                gear::lean(&mut eye, *rig, session, now);
             }
             eye
         } else {
@@ -107,6 +107,9 @@ impl View for TelescopeView {
             let diameter = 100.0 * tan(optic.field() / 2.0) / tan(optic.fov() / 2.0);
             page.set("diameter", format!("{diameter:.4}vh"));
             scene.look.adapts = 0.0;
+            scene.look.even = 0.0;
+            scene.look.corners = 0.0;
+            scene.look.sharpness = 0.0;
             scene.sky.strength *= 0.22;
         }
         page.keep_playing(1, "wind", Heard::default());

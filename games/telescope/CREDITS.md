@@ -1,6 +1,6 @@
 # Telescope Simulator
 
-Telescope Simulator  
+Telescope Simulator
 Copyright 2026 David Cramer
 
 Code and tests adapted from [Telescope Simulator](https://github.com/dcramer/telescope-simulator/tree/ba17116), under the [Apache License 2.0](../../LICENSE). Changes include the Rust port, a single observing epoch, an offline lunar bake and a smaller set of star tiles. See the original [NOTICE](https://github.com/dcramer/telescope-simulator/blob/ba17116/NOTICE) and [credits](https://github.com/dcramer/telescope-simulator/blob/ba17116/CREDITS.md).

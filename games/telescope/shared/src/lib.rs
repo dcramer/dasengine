@@ -11,7 +11,7 @@ use das_entity::{Entity, World, component};
 use das_game::Game;
 use das_math::{Quat, Vec3, cos};
 use das_movement::{Legs, Walker, Wish, eyes, walk};
-use das_physics::{Space, What, layer};
+use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use sky::{DEG, Optic, pointing};
 use std::f32::consts::TAU;
@@ -120,8 +120,23 @@ impl Rig {
         }
         let ignore = if action == Action::Lift { gear::PART << self.fitted } else { gear::MOUNT };
         let what = What::layers(layer::SOLID).without(ignore);
-        if world.derived_before::<Space>()?.ray(world, &eye, delta, what).is_some() {
+        let space = world.derived_before::<Space>()?;
+        if space.ray(world, &eye, delta, what).is_some() {
             return None;
+        }
+        // Seeing over the case from behind does not mean we can walk
+        // through its lid to reach a clip's starting mark.
+        if action == Action::Lift {
+            let body = *world.get::<Spot>(player)?;
+            let feet = body.at.narrow();
+            let travel = (self.stance(feet).0 - feet).along_plane(Vec3::Y);
+            let middle = Spot { at: body.at + (Vec3::Y * 0.96).wide(), ..body };
+            if space
+                .sweep(world, Form::capsule(0.35, 1.68), &middle, travel, What::layers(layer::SOLID))
+                .is_some()
+            {
+                return None;
+            }
         }
         Some(action)
     }

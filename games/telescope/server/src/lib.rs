@@ -55,7 +55,7 @@ impl Rules for TelescopeRules {
                     change(&mut rig, next);
                 }
                 // A wall or another player blocked the stance. Give control back.
-                APPROACH | OFFER if rig.frame >= 120 => {
+                APPROACH | OFFER if rig.frame >= 300 => {
                     if rig.phase == APPROACH {
                         rig.carrier = Entity::NONE;
                         change(&mut rig, FREE);
@@ -69,7 +69,7 @@ impl Rules for TelescopeRules {
                     }
                     change(&mut rig, CARRY);
                 }
-                FIT if rig.frame >= rig.duration() => {
+                FIT if rig.frame >= 2 * rig.duration() => {
                     world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.7;
                     rig.carrier = Entity::NONE;
                     rig.fitted += 1;

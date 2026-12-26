@@ -37,7 +37,11 @@ fn use_at(game: &mut Game, at: Vec3, what: &str) {
     let prompt = game.seats[0].page.value("prompt");
     assert!(prompt.contains(what), "expected {what}, saw {prompt} from {:?}", game.seats[0].spot());
     walk(game, "KeyE", 15);
-    game.steps(115);
+    game.until("finish the approach and play the clip", 360, |g| {
+        let world = &g.host.world;
+        !world.get_or_default::<Rig>(world.only::<Rig>().unwrap()).busy()
+    });
+    game.steps(12);
 }
 
 fn lift() -> Game {
@@ -68,6 +72,8 @@ fn from_the_shed_to_the_same_patch_of_sky() {
     use_at(&mut game, BEARING, "attach");
     use_at(&mut game, EYEPIECE, "pick up the 32");
     use_at(&mut game, BEARING, "insert");
+    let observer = game.seats[0].spot().at;
+    assert!(observer.x < -0.8, "approach the focuser from the far side {observer:?}");
     use_at(&mut game, BEARING, "look through");
     let me = game.seats[0].session.me;
     let aim = |g: &Game| g.seats[0].world().get_or_default::<Aim>(me);
@@ -94,4 +100,28 @@ fn from_the_shed_to_the_same_patch_of_sky() {
     let rig = world.get_or_default::<Rig>(world.only::<Rig>().unwrap());
     assert_eq!(rig.fitted, 3);
     assert!(rig.observer.is_none());
+}
+
+#[test]
+fn approach_the_doorway_off_centre_and_keep_the_tube_clear() {
+    let mut game = lift();
+    walk(&mut game, "KeyD", 7);
+    let side = game.seats[0].spot().at.z;
+    assert!(side > -0.55, "off centre at {side}");
+    face(&mut game, Vec3::new(0., 1., side as f32));
+    walk(&mut game, "KeyW", 155);
+    let outside = game.seats[0].spot().at;
+    assert!(outside.x < 4.25 && (outside.z + 0.7).abs() < 0.045, "{outside:?}");
+}
+
+#[test]
+fn standing_behind_the_shed_wall_does_not_offer_the_tube() {
+    let mut game = Game::new(1);
+    game.steps(60);
+    walk(&mut game, "KeyD", 43);
+    walk(&mut game, "KeyW", 220);
+    face(&mut game, TUBE);
+    let blocked = game.seats[0].spot().at;
+    assert!(blocked.x < 6.0 && blocked.x > 4.9, "{blocked:?}");
+    assert_eq!(game.seats[0].page.value("prompt"), "");
 }

@@ -37,9 +37,12 @@ pub fn build(world: &mut World) -> Entity {
     };
     lamp(Vec3::new(9.0, 2.38, -0.7), Vec3::new(1.0, 0.72, 0.42), 12.0, 5.8);
     lamp(Vec3::new(5.66, 2.22, -0.7), Vec3::new(1.0, 0.48, 0.18), 3.5, 5.5);
-    lamp(Vec3::new(0.77, 1.48, -2.19), Vec3::new(1.0, 0.17, 0.065), 0.62, 3.25);
-    // Keep the proxy inside the distant trees. The stock sun also draws an oversized daylight disc.
-    lamp(to_world(BODIES[0].0) * 16.0, Vec3::new(0.62, 0.74, 1.0), 2400.0 * night.moonlight, 40.0);
+    lamp(Vec3::new(0.77, 1.48, -2.19), Vec3::new(1.0, 0.17, 0.065), 1.3, 3.25);
+    // Cool skylight on the pad, warm spill from the porch. Keep the lunar light
+    // far enough away that it does not make a bright pool on the grass.
+    lamp(Vec3::new(2.1, 3.6, -0.1), Vec3::new(0.60, 0.75, 1.0), 8.0, 8.0);
+    lamp(Vec3::new(-0.75, 2.34, -9.08), Vec3::new(1.0, 0.56, 0.24), 4.2, 7.0);
+    lamp(to_world(BODIES[0].0) * 32.0, Vec3::new(0.60, 0.74, 1.0), 14000.0 * night.moonlight, 80.0);
     place
 }
 

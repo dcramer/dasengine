@@ -4,6 +4,7 @@ use das_client::{Models, Session};
 use das_math::{Quat, Vec3, asin};
 use das_motion::{Pose, Rig as Skeleton};
 use das_movement::{Legs, Walker, eyes};
+use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
 use telescope_shared::{
@@ -51,10 +52,16 @@ struct Gesture {
     lean: Vec3,
 }
 
-fn gesture(eye: Joint, rig: Rig, carry_time: f32) -> Gesture {
+// Interpolate the authored motion between the server's 20 Hz updates.
+fn frame(session: &Session<Telescope>, now: f64, rig: Rig) -> f32 {
+    let elapsed = (session.time(now) * 60. - f64::from(session.world.tick)).clamp(0., 5.);
+    (rig.frame as f32 + elapsed as f32).min(2. * rig.duration() as f32)
+}
+
+fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let i = rig.fitted as usize;
     let length = rig.duration() as f32;
-    let at = rig.frame as f32;
+    let at = if rig.phase == FIT { at * 0.5 } else { at };
     let (stage, frame, contact) = match rig.phase {
         LIFT if at < length => (0, at, smooth(at / length)),
         LIFT => (1, at - length, 1. - smooth((at - length) / length)),
@@ -65,8 +72,8 @@ fn gesture(eye: Joint, rig: Rig, carry_time: f32) -> Gesture {
     let key = sample(keys, frame);
     // Tuck the tube in towards the chest and let the gaze lift independently.
     let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
-    let carry =
-        Joint { at: eye.at, turn: eye.turn * Quat::around(Vec3::X, pitch.clamp(-0.65, 0.04) - pitch) };
+    let low = if i == 0 { -0.65 } else { -0.46 };
+    let carry = Joint { at: eye.at, turn: eye.turn * Quat::around(Vec3::X, pitch.clamp(low, 0.04) - pitch) };
     let tuck = if i == 0 { Vec3::new(0., -0.038, 0.14) } else { Vec3::ZERO };
     let held = carry.child(key.at + tuck, key.turn);
     let target = if stage == 3 { rig.assembled()[i] } else { rig.resting()[i] };
@@ -77,23 +84,43 @@ fn gesture(eye: Joint, rig: Rig, carry_time: f32) -> Gesture {
         // Raise the long end clear of the bench before drawing it back.
         part.at.y += 0.15 * contact * (1. - contact);
     } else if stage == 3 {
-        // The barrel enters along the port's local -Y.
+        // Make the last part of the stroke straight down into the
+        // bearings, shoe or port. Clear the rocker before lowering the tube.
+        let length = [0.34, 0.14, 0.09][i];
         let approach = if i == 0 { Vec3::Y } else { target.turn.up() };
-        part.at += approach * (0.32 * contact * (1. - contact));
+        let above = Joint { at: target.at + approach * length, ..target };
+        part = held.blend(above, smooth(contact / 0.64)).blend(target, smooth((contact - 0.64) / 0.36));
+        if i == 0 {
+            part.at.y += 0.24 * contact * (1. - contact);
+        }
     }
     let engaged = if stage == 3 { 1. - smooth(2. * at / length - 1.) } else { 1. };
     let grip = if stage == 0 { contact } else { engaged };
     let relative = if i == 0 { part.turn * key.turn.inverse() } else { carry.turn };
-    let hand = Joint { at: part.at - relative.turn(key.at), turn: relative };
+    // For the two one-handed parts preserve the artist's wrist anchor while
+    // the barrel changes inclination. Keep the sleeve facing the work.
+    let wrist = match i {
+        1 => Vec3::new(0.089871, 0.101328, 0.051762),
+        2 => Vec3::new(0.082307, 0.048926, 0.054219),
+        _ => Vec3::ZERO,
+    };
+    let hand = Joint {
+        at: part.at + part.turn.turn(wrist) - relative.turn(key.at + key.turn.turn(wrist)),
+        turn: relative,
+    };
     let lean = (part.at - eye.at - eye.turn.turn(key.at)).shortened_to(0.42) * (contact * engaged);
     let hands = Joint { at: eye.at + lean, turn: eye.turn }.blend(hand, grip);
     Gesture { clip, seconds: frame / 60., hands, part, lean }
 }
 
-pub fn lean(spot: &mut Spot, rig: Rig) {
+pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
     if matches!(rig.phase, LIFT | FIT) {
         let eye = Joint { at: spot.at.narrow(), turn: spot.turn };
-        spot.at += gesture(eye, rig, 0.).lean.wide();
+        let lean = gesture(eye, rig, frame(session, now, rig), 0.).lean;
+        let world = &session.world;
+        let Some(space) = world.derived_before::<Space>() else { return };
+        let hit = space.sweep(world, Form::ball(0.08), spot, lean, What::layers(layer::SOLID));
+        spot.at += (lean * hit.map_or(1., |hit| hit.part)).wide();
     }
 }
 
@@ -115,7 +142,7 @@ impl Gear {
         let mut action = None;
         if rig.phase >= LIFT {
             let viewer = rig.carrier == session.me;
-            let frame = if viewer && rig.phase == CARRY {
+            let view = if viewer && rig.phase == CARRY {
                 eye
             } else {
                 let body = session.shown(rig.carrier, now).unwrap_or_default();
@@ -123,7 +150,7 @@ impl Gear {
                 let spot = eyes(&body, &w, &Legs::default());
                 Joint { at: spot.at.narrow(), turn: spot.turn }
             };
-            let motion = gesture(frame, rig, self.carry_time);
+            let motion = gesture(view, rig, frame(session, now, rig), self.carry_time);
             parts[rig.fitted as usize] = motion.part;
             if viewer {
                 action = Some(motion);
@@ -234,5 +261,54 @@ mod tests {
             worst = worst.max(check("RHand", wrist));
         }
         assert!(worst < 0.0001, "wrist error {worst} m");
+    }
+}
+
+#[cfg(test)]
+mod clearance {
+    use super::*;
+    use das_physics::Shapes;
+    use telescope_shared::sky::DEG;
+
+    #[test]
+    fn the_turning_clearance_contains_the_carried_mesh_at_every_pitch() {
+        let shapes = Shapes::read(include_str!("../../shared/gear.solids")).unwrap();
+        for (i, (radius, low, high)) in CARRY_BOUNDS.into_iter().enumerate() {
+            let (lo, hi) = shapes.bounds(NAMES[i]).unwrap();
+            let rig = Rig { phase: CARRY, fitted: i as u32, ..Rig::default() };
+            for pitch in -89..=89 {
+                let eye = Joint { at: Vec3::Y * 1.65, turn: Quat::around(Vec3::X, pitch as f32 * DEG) };
+                for key in CLIPS[4 * i + 2].1 {
+                    let part = gesture(eye, rig, 0., key[0] / 60.).part;
+                    for corner in 0..8 {
+                        let pick = |bit, l, h| if corner & bit == 0 { l } else { h };
+                        let p = Vec3::new(pick(1, lo.x, hi.x), pick(2, lo.y, hi.y), pick(4, lo.z, hi.z));
+                        let pos = part.at + part.turn.turn(IMPORT.turn(p));
+                        assert!(
+                            pos.along_plane(Vec3::Y).length() < radius && (low..high).contains(&pos.y),
+                            "{} at {pitch}° escapes at {pos:?}",
+                            NAMES[i]
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn each_part_finishes_its_stroke_along_the_attachment_axis() {
+        for i in 0..3 {
+            let rig = Rig { phase: FIT, fitted: i as u32, ..Rig::default() };
+            let contact = rig.duration() as f32;
+            let socket = rig.assembled()[i];
+            let up = if i == 0 { Vec3::Y } else { socket.turn.up() };
+            let at = |frame| gesture(Joint::default(), rig, frame, 0.).part;
+            let gap = at(contact * 0.75).at - socket.at;
+            assert!(gap.dot(up) > 0. && gap.along_plane(up).length() < 1e-6);
+            for frame in [contact, contact * 1.5, contact * 2.] {
+                assert!(at(frame).at.distance(socket.at) < 1e-6);
+                assert!(at(frame).turn.forward().distance(socket.turn.forward()) < 1e-6);
+            }
+        }
     }
 }
