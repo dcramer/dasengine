@@ -636,7 +636,7 @@ impl Pipelines {
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
         #[cfg(fault = "highlights_have_no_rim")]
-        let shape = &planted!(shape, "shaders/shape.wgsl", "0.02 + 1.15 * pow(grazing, 4.2)", "0.02");
+        let shape = &planted!(shape, "shaders/shape.wgsl", "0.006 + 1.35 * pow(grazing, 5.4)", "0.006");
         #[cfg(fault = "tints_colour_bare_metal")]
         let shape =
             &planted!(shape, "shaders/shape.wgsl", "if (is_metal) { out.tint /=", "if (false) { out.tint /=");

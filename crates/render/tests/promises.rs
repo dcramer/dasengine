@@ -76,8 +76,15 @@ fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
     // With this field of view the ball extends about 21 pixels either side of centre.
     let (face, inside, rim) = (gain(80, 0), gain(95, 0), gain(99, 0));
     println!("red gained {face} at the centre, {inside} three quarters out and {rim} at the rim");
-    assert!((1..=15).contains(&face), "the face should gain only a little colour");
-    assert!(inside <= face + 12, "keep the glow close to the edge");
+    println!(
+        "static gains ({}, {}), skinned gains ({}, {})",
+        gain(39, 0),
+        gain(39, 1),
+        gain(121, 0),
+        gain(121, 1)
+    );
+    assert!((1..=4).contains(&face), "the face should gain only a little colour");
+    assert!(inside <= face + 4, "keep the glow close to the edge");
     assert!(rim > face + 50, "the rim should stand out against the face");
     assert!(gain(39, 0) > 30 && gain(39, 1) < 10, "the static body should gain red");
     assert!(gain(121, 1) > 30 && gain(121, 0) < 10, "the skinned body should gain green");
