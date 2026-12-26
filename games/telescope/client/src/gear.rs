@@ -28,6 +28,7 @@ const RATE: f32 = 2.0;
 pub struct Clip {
     pub name: &'static str,
     pub keys: &'static [[f32; 8]],
+    #[cfg(test)]
     pub contact: f32,
     pub right: [f32; 3],
     pub left: Option<[f32; 3]>,
@@ -70,28 +71,22 @@ struct Gesture {
 // Interpolate the authored motion between the server's 20 Hz updates.
 fn frame(session: &Session<Telescope>, now: f64, rig: Rig) -> f32 {
     let elapsed = (session.time(now) * 60. - f64::from(session.world.tick)).clamp(0., 5.);
-    (rig.frame as f32 + elapsed as f32).min(2. * rig.duration() as f32)
+    (rig.frame as f32 + elapsed as f32).min(rig.duration() as f32)
 }
 
 fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let i = rig.fitted as usize;
-    let length = rig.duration() as f32;
-    let at = if rig.phase == FIT { at * 0.5 } else { at };
-    let (stage, ticks, contact) = match rig.phase {
-        LIFT if at < length => (0, at, smooth(at / length)),
-        LIFT => (1, at - length, 1. - smooth((at - length) / length)),
-        FIT => (3, at, smooth(2. * at / length)),
+    let time = rig.timing();
+    let reach = time.reach as f32;
+    let seat = time.seat as f32;
+    let (stage, frame, t) = match rig.phase {
+        LIFT if at < reach => (0, at, at / reach),
+        LIFT => (1, at - reach, (at - reach) / time.take as f32),
+        FIT => (3, at, at / seat),
         _ => (2, carry_time * 60., 0.),
     };
+    let contact = if stage == 1 { 1. - smooth(t) } else { smooth(t) };
     let clip = &CLIPS[4 * i + stage];
-    let t = ticks / length;
-    let frame = match stage {
-        0 => clip.contact * t,
-        2 => ticks,
-        3 if t <= 0.5 => clip.contact * 2. * t,
-        3 => clip.contact + (clip.end() - clip.contact) * (2. * t - 1.),
-        _ => t * clip.end(),
-    };
     let key = sample(clip.keys, frame);
     // Tuck the tube in towards the chest and let the gaze lift independently.
     let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
@@ -115,13 +110,13 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
         let travel = [0.34, 0.14, 0.09][i];
         let approach = if i == 0 { Vec3::Y } else { target.turn.up() };
         let above = Joint { at: target.at + approach * travel, ..target };
-        let t = 2. * ticks / length;
         part = held.blend(above, smooth(t / 0.58)).blend(target, smooth((t - 0.58) / 0.42));
         if i == 0 {
             part.at.y += 0.24 * contact * (1. - contact);
         }
     }
-    let engaged = if stage == 3 { 1. - smooth(2. * at / length - 1.) } else { 1. };
+    let release = (at - seat) / (time.put - time.seat) as f32;
+    let engaged = if stage == 3 { 1. - smooth(release) } else { 1. };
     let grip = if stage == 0 { contact } else { engaged };
     let relative = if clip.left.is_some() { part.turn * key.turn.inverse() } else { carry.turn };
     // For the two one-handed parts preserve the artist's wrist anchor while
@@ -135,7 +130,7 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let hands = Joint { at: eye.at + lean, turn: eye.turn }.blend(hand, grip);
     let idle = match stage {
         0 => 1. - smooth(t * 5.),
-        3 => smooth((t - 0.8) * 5.),
+        3 => smooth((release - 0.8) * 5.),
         _ => 0.,
     };
     Gesture { clip: clip.name, seconds: frame / 60., hands, part, lean, idle }
@@ -240,7 +235,34 @@ impl Gear {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use das_asset::{Arriving, Part};
+    use das_asset::{Arriving, POINT_BYTES, Part};
+
+    // Evaluate the actual weights used by shape.wgsl, including the twist
+    // joints. Matching wrist anchors alone also passes a palms-down pose.
+    fn support(points: &[u8], skeleton: &Skeleton, pose: &Pose, tube: Joint) -> [f32; 2] {
+        let mut nearest = [f32::INFINITY; 2];
+        for vertex in points.as_chunks::<POINT_BYTES>().0 {
+            let read = |i| f32::from_le_bytes(vertex[i..i + 4].try_into().unwrap());
+            let rest = Vec3::new(read(0), read(4), read(8));
+            let mut skin = Vec3::ZERO;
+            for i in 0..4 {
+                let weight = vertex[36 + i];
+                if weight > 0 {
+                    let bone = usize::from(vertex[32 + i]);
+                    skin += pose.point(skeleton, bone, rest) * (f32::from(weight) / 255.);
+                }
+            }
+            let p = tube.turn.inverse().turn(IMPORT.turn(skin) - tube.at);
+            // Only count support under the lower arc, on opposite sides of
+            // the bearings. The blue tube is 236 mm in diameter.
+            if (0.085..0.38).contains(&p.z.abs()) && p.y < 0.04 {
+                let side = usize::from(p.z > 0.);
+                let r = Vec3::new(p.x, p.y - 0.118, 0.).length();
+                nearest[side] = nearest[side].min(r - 0.118);
+            }
+        }
+        nearest
+    }
 
     #[test]
     fn the_imported_wrists_meet_the_authored_grips() {
@@ -259,6 +281,13 @@ mod tests {
             .unwrap();
         assert_eq!(bones.len(), 42);
         let skeleton = Skeleton::of(bones);
+        let skin = parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Level { level: 0, mesh, .. } => Some(&mesh.points),
+                _ => None,
+            })
+            .unwrap();
         let mut worst = 0.0_f32;
         for clip in &CLIPS {
             let name = clip.name;
@@ -285,6 +314,26 @@ mod tests {
                 worst = worst.max(check("LHand", Vec3::from_array(left)));
             }
             worst = worst.max(check("RHand", Vec3::from_array(clip.right)));
+            if name.ends_with(".dob") {
+                assert!(clip.left.is_some());
+                for key in clip.keys {
+                    let holding = match name {
+                        "reach.dob" => key[0] >= frame,
+                        "put.dob" => key[0] <= frame,
+                        _ => true,
+                    };
+                    if holding {
+                        let pose = Pose::of_take(&skeleton, take, RATE * key[0] / 60.);
+                        let gaps = support(skin, &skeleton, &pose, sample(clip.keys, key[0]));
+                        println!("{name} frame {} clearance {gaps:?}", key[0]);
+                        assert!(
+                            gaps.iter().all(|gap| (-0.005..0.005).contains(gap)),
+                            "{name} at {} needs two hands under the tube, gaps {gaps:?} m",
+                            key[0]
+                        );
+                    }
+                }
+            }
         }
         assert!(worst < 0.0001, "wrist error {worst} m");
     }
@@ -300,13 +349,13 @@ mod clearance {
     fn lift_the_rings_above_the_stops_before_pulling_back() {
         use telescope_shared::{TUBE, yard::RING_OFFSET};
         let rig = Rig { phase: LIFT, ..Rig::default() };
-        let ticks = rig.duration();
+        let time = rig.timing();
         let eye = Joint {
             at: Vec3::new(9.61, 1.695, TUBE.z),
             turn: Quat::around(Vec3::Y, -90. * DEG) * Quat::around(Vec3::X, -0.41),
         };
-        for tick in 0..=ticks {
-            let part = gesture(eye, rig, (ticks + tick) as f32, 0.).part;
+        for tick in 0..=time.take {
+            let part = gesture(eye, rig, (time.reach + tick) as f32, 0.).part;
             for side in [-1., 1.] {
                 let offset = Vec3::new(0., 0.118, side * RING_OFFSET);
                 let ring = part.at + part.turn.turn(offset);
@@ -347,13 +396,13 @@ mod clearance {
     fn each_part_finishes_its_stroke_along_the_attachment_axis() {
         for i in 0..3 {
             let rig = Rig { phase: FIT, fitted: i as u32, ..Rig::default() };
-            let contact = rig.duration() as f32;
+            let contact = rig.timing().seat as f32;
             let socket = rig.assembled()[i];
             let up = if i == 0 { Vec3::Y } else { socket.turn.up() };
             let at = |frame| gesture(Joint::default(), rig, frame, 0.).part;
             let gap = at(contact * 0.75).at - socket.at;
             assert!(gap.dot(up) > 0. && gap.along_plane(up).length() < 1e-6);
-            for frame in [contact, contact * 1.5, contact * 2.] {
+            for frame in [contact, contact * 1.5, rig.duration() as f32] {
                 assert!(at(frame).at.distance(socket.at) < 1e-6);
                 assert!(at(frame).turn.forward().distance(socket.turn.forward()) < 1e-6);
             }

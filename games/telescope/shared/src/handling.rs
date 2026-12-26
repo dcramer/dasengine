@@ -16,17 +16,28 @@ pub const FIT: u32 = 5;
 // Bounds of the complete turn at carry height. Feet still use the normal capsule.
 pub const CARRY_BOUNDS: [(f32, f32, f32); 3] = [(0.91, 0.79, 1.76), (0.65, 1.05, 1.78), (0.53, 1.05, 1.78)];
 
+#[derive(Clone, Copy)]
+pub struct Timing {
+    pub reach: u32,
+    pub take: u32,
+    pub seat: u32,
+    pub put: u32,
+}
+
 impl Rig {
+    pub fn timing(self) -> Timing {
+        crate::timing::TIMING[self.fitted as usize]
+    }
+
     pub fn busy(self) -> bool {
         !matches!(self.phase, FREE | CARRY)
     }
     pub fn in_hand(self) -> bool {
-        self.phase >= CARRY || (self.phase == LIFT && self.frame >= self.duration())
+        self.phase >= CARRY || (self.phase == LIFT && self.frame >= self.timing().reach)
     }
-    /// Ticks on either side of contact. Allow time to lift the heavy
-    /// tube vertically and move the body before carrying its weight.
     pub fn duration(self) -> u32 {
-        if self.fitted == 0 { 48 } else { 18 }
+        let timing = self.timing();
+        if self.phase == FIT { timing.put } else { timing.reach + timing.take }
     }
     /// Where to stand for contact. Step back from the bench as the tube comes up.
     pub fn stance(self, feet: Vec3) -> (Vec3, Vec3, f32) {
@@ -59,7 +70,8 @@ impl Rig {
             let facing = (socket - feet).along_plane(Vec3::Y).direction_or(-Vec3::X);
             (goal, facing, if self.fitted == 0 { -0.53 } else { -0.67 })
         } else if self.fitted == 0 {
-            let stepping_back = self.phase == LIFT && self.frame >= self.duration() * 5 / 4;
+            let stepping_back =
+                self.phase == LIFT && self.frame >= self.timing().reach + self.timing().take / 4;
             let x = if stepping_back { 9.07 } else { 9.61 };
             (Vec3::new(x, 0.0, TUBE.z), Vec3::X, -0.41)
         } else {

@@ -63,13 +63,13 @@ impl Rules for TelescopeRules {
                         change(&mut rig, CARRY);
                     }
                 }
-                LIFT if rig.frame >= 2 * rig.duration() => {
+                LIFT if rig.frame >= rig.duration() => {
                     if rig.fitted == 0 {
                         world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.0;
                     }
                     change(&mut rig, CARRY);
                 }
-                FIT if rig.frame >= 2 * rig.duration() => {
+                FIT if rig.frame >= rig.duration() => {
                     world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.7;
                     rig.carrier = Entity::NONE;
                     rig.fitted += 1;
