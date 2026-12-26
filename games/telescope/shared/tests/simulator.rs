@@ -1,0 +1,551 @@
+//! Deterministic integration tests for free-form physical gear (`das_forces`),
+//! shed-start rocker base, reverse disassembly & put-back, real focuser travel,
+//! multi-switch light pollution & dark adaptation, 7 interactive doors, and 7 toys.
+
+#[path = "../src/house_state.rs"]
+mod house_state;
+#[path = "../src/items.rs"]
+mod items;
+
+use das_entity::{Entity, World};
+use das_forces::{Mass, Moving, step as step_forces};
+use das_math::{Quat, Vec3, atan2};
+use das_movement::{Legs, Walker, eyes};
+use das_physics::{Collider, Space, form, layer};
+use das_place::{Place, Spot};
+use house_state::*;
+use items::*;
+use std::f32::consts::PI;
+
+const DT: f32 = 1.0 / 60.0;
+
+fn setup_yard_world() -> (World, Entity, [Entity; PART_COUNT], Entity) {
+    let mut world = World::new();
+    world.tick = 1;
+    world.register::<Spot>();
+    world.register::<Place>();
+    das_physics::register(&mut world);
+    das_movement::register(&mut world);
+    items::register(&mut world);
+    house_state::register(&mut world);
+
+    let place =
+        world.spawn((Spot::default(), Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() }));
+    for solid in telescope_shared::yard::layout() {
+        world.spawn((
+            Spot { at: solid.middle.wide(), turn: solid.turn, place },
+            Collider { size: solid.size, form: solid.form, ..Collider::default() },
+        ));
+    }
+
+    let gear = spawn_gear(&mut world, place);
+    let player = world.spawn((
+        Spot { at: PLAYER_SPAWN.wide(), turn: Quat::around(Vec3::Y, PLAYER_SPAWN_YAW), place },
+        Walker::default(),
+        Legs { walk: 2.7, step: 0.15, ..Legs::default() },
+        Collider {
+            size: Vec3::new(0.7, 1.8, 0.7),
+            middle: Vec3::Y * 0.9,
+            form: form::CAPSULE,
+            layers: layer::BODY,
+        },
+    ));
+    world.refresh::<Space>();
+    (world, place, gear, player)
+}
+
+/// Stand `player` at `feet` looking directly at `target` (updating Spot yaw and Walker pitch).
+fn look_at(world: &mut World, place: Entity, player: Entity, feet: Vec3, target: Vec3) {
+    let legs = world.get_or_default::<Legs>(player);
+    let eye_pos = feet + Vec3::Y * legs.eyes;
+    let delta = target - eye_pos;
+    let flat = delta.along_plane(Vec3::Y);
+    let yaw = atan2(-flat.x, -flat.z);
+    let horiz = flat.length().max(1e-5);
+    let pitch = atan2(delta.y, horiz).clamp(-1.45, 1.45);
+    world.insert(player, Spot { at: feet.wide(), turn: Quat::around(Vec3::Y, yaw), place });
+    if let Some(mut walker) = world.get_mut::<Walker>(player) {
+        walker.pitch = pitch;
+        walker.velocity = Vec3::ZERO;
+    }
+    let eye = eyes(
+        world.get::<Spot>(player).unwrap(),
+        world.get::<Walker>(player).unwrap(),
+        world.get::<Legs>(player).unwrap(),
+    );
+    let dir = delta.direction_or(-Vec3::Z);
+    assert!(eye.turn.forward().dot(dir) > 0.999, "aim mismatch");
+}
+
+#[test]
+fn all_five_gear_parts_spawn_in_the_shed_including_dob_base() {
+    let (world, _, gear, _) = setup_yard_world();
+    let expected = [
+        (PART_DOB_BASE, 11.0, Vec3::new(7.40, 0.045, -1.65)),
+        (PART_BIG_TUB_8, 9.5, Vec3::new(10.43, 1.098, -0.7)),
+        (PART_FINDER_850, 0.48, Vec3::new(10.32, 0.995, -2.14)),
+        (PART_EYEPIECE_32, 0.14, Vec3::new(10.32, 0.977, -1.73)),
+        (PART_EYEPIECE_9, 0.12, Vec3::new(10.62, 0.977, -1.95)),
+    ];
+    for (idx, (kind, mass_kg, home)) in expected.into_iter().enumerate() {
+        let entity = gear[idx];
+        let item = *world.get::<GearItem>(entity).expect("GearItem missing");
+        let spot = *world.get::<Spot>(entity).expect("Spot missing");
+        let mass = *world.get::<Mass>(entity).expect("Mass missing");
+        let moving = *world.get::<Moving>(entity).expect("Moving missing");
+        assert!(world.has::<Collider>(entity));
+        assert_eq!(find_kind(&world, kind), Some(entity));
+        assert!(!spec(kind).id.is_empty() && !spec(kind).name.is_empty());
+        assert_eq!(item.kind, kind);
+        assert_eq!(item.state, STATE_HOME);
+        assert_eq!(item.holder, Entity::NONE);
+        assert_eq!(item.parent, Entity::NONE);
+        assert!(spot.at.narrow().distance(home) < 1e-5, "part {kind} at {:?}", spot.at);
+        assert!((mass.kilograms - mass_kg).abs() < 1e-5);
+        assert!((mass.friction - 0.65).abs() < 1e-5);
+        assert!((mass.bounce - 0.05).abs() < 1e-5);
+        assert!(moving.is_asleep());
+    }
+    // Verify DobBase is NOT pre-placed on the patio!
+    let base_at = world.get::<Spot>(gear[PART_DOB_BASE as usize]).unwrap().at.narrow();
+    assert!(base_at.x > 6.0 && base_at.distance(Vec3::new(0.0, 0.035, -0.7)) > 5.0);
+}
+
+#[test]
+fn pick_up_eyepiece_first_and_drop_with_das_forces_physics() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+
+    // Stand in front of the hard case inside the shed and aim at the 32 mm eyepiece FIRST,
+    // while DobBase and BigTub8 are still untouched at their shed homes.
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.73), spec(PART_EYEPIECE_32).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(e32)));
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(e32)));
+    assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_CARRIED);
+    assert_eq!(world.get::<GearItem>(base).unwrap().state, STATE_HOME);
+    assert_eq!(world.get::<GearItem>(tube).unwrap().state, STATE_HOME);
+
+    // Walk out to the stone patio and press Q (Drop).
+    look_at(&mut world, place, player, Vec3::new(0.0, 0.035, 0.5), Vec3::new(0.0, 1.35, -1.5));
+    assert_eq!(drop_action(&world, player), Some(ItemAction::Drop(e32)));
+    assert!(apply_action(&mut world, player, ItemAction::Drop(e32)));
+    assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_LOOSE);
+
+    let start_y = world.get::<Spot>(e32).unwrap().at.y as f32;
+    assert!(start_y > 1.0, "dropped eyepiece should start at hand height, got {start_y}");
+
+    // Step das_forces::step() directly for 180 ticks (3 seconds).
+    for _ in 0..180 {
+        world.tick += 1;
+        world.refresh::<Space>();
+        step_forces(&mut world, DT);
+    }
+
+    let end_spot = *world.get::<Spot>(e32).unwrap();
+    let end_moving = *world.get::<Moving>(e32).unwrap();
+    let end_y = end_spot.at.y as f32;
+    // Patio top surface is y = 0.035; eyepiece half-height is 0.026 (or radius 0.020 if tipped).
+    assert!(
+        end_y > 0.045 && end_y < 0.10,
+        "eyepiece should collide with patio and rest on it, got y={end_y}"
+    );
+    assert!(
+        end_moving.is_asleep() && end_moving.velocity.length() < 1e-4,
+        "eyepiece should settle cleanly to rest: vel={:?}, still_for={}",
+        end_moving.velocity,
+        end_moving.still_for
+    );
+
+    // Untouched shed items must remain exactly in place.
+    assert!(world.get::<Spot>(base).unwrap().at.narrow().distance(spec(PART_DOB_BASE).home_at) < 1e-5);
+    assert!(world.get::<Spot>(tube).unwrap().at.narrow().distance(spec(PART_BIG_TUB_8).home_at) < 1e-5);
+
+    // Player can walk over and pick up the loose eyepiece right off the ground!
+    let loose_pos = end_spot.at.narrow();
+    look_at(&mut world, place, player, Vec3::new(loose_pos.x, 0.035, loose_pos.z + 0.9), loose_pos);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(e32)));
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(e32)));
+    assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_CARRIED);
+}
+
+#[test]
+fn full_free_form_assembly_eyepiece_swap_disassembly_and_put_back() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let finder = gear[PART_FINDER_850 as usize];
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+    let e9 = gear[PART_EYEPIECE_9 as usize];
+
+    // 1. Pick up DobBase from inside the shed.
+    let base_center = spec(PART_DOB_BASE).home_at + spec(PART_DOB_BASE).middle;
+    look_at(&mut world, place, player, Vec3::new(7.40, 0.045, -0.45), base_center);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(base)));
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(base)));
+
+    // 2. Carry to a custom spot on the stone patio and place upright.
+    let custom_spot = Vec3::new(-1.2, 0.035, 0.8);
+    look_at(&mut world, place, player, Vec3::new(-1.2, 0.035, 2.0), custom_spot);
+    world.refresh::<Space>();
+    let place_act = target_action(&world, player).expect("should offer PlaceBase on flat patio");
+    match place_act {
+        ItemAction::PlaceBase { item, at, .. } => {
+            assert_eq!(item, base);
+            assert!(at.distance(custom_spot) < 0.05, "placed at {at:?}, expected near {custom_spot:?}");
+        }
+        other => panic!("expected PlaceBase, got {other:?}"),
+    }
+    assert!(apply_action(&mut world, player, place_act));
+    let placed_base_at = world.get::<Spot>(base).unwrap().at.narrow();
+    assert_eq!(world.get::<GearItem>(base).unwrap().state, STATE_FITTED);
+
+    // 3. Pick up BigTub8 from shed cradles and fit onto our custom-placed DobBase.
+    look_at(&mut world, place, player, Vec3::new(9.2, 0.045, -0.7), spec(PART_BIG_TUB_8).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(tube)));
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(tube)));
+
+    look_at(
+        &mut world,
+        place,
+        player,
+        placed_base_at + Vec3::new(0.0, 0.0, 1.2),
+        placed_base_at + Vec3::Y * 0.35,
+    );
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::Fit { item: tube, parent: base }));
+    assert!(apply_action(&mut world, player, ItemAction::Fit { item: tube, parent: base }));
+    assert_eq!(world.get::<GearItem>(tube).unwrap().parent, base);
+    // Tube bearing sits exactly 0.705 m above our custom base position!
+    let tube_at = world.get::<Spot>(tube).unwrap().at.narrow();
+    assert!((tube_at - (placed_base_at + Vec3::Y * BEARING_HEIGHT)).length() < 1e-5);
+
+    // Cannot pick up DobBase while BigTub8 is mounted on it.
+    look_at(
+        &mut world,
+        place,
+        player,
+        placed_base_at + Vec3::new(0.0, 0.0, 1.1),
+        placed_base_at + Vec3::Y * 0.2,
+    );
+    assert_eq!(secondary_action(&world, player), None);
+    assert!(!pick_up(&mut world, player, base));
+
+    // 4. Pick up Finder850 and fit onto BigTub8.
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -2.14), spec(PART_FINDER_850).home_at);
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(finder)));
+    look_at(&mut world, place, player, placed_base_at + Vec3::new(0.0, 0.0, 1.2), tube_at);
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::Fit { item: finder, parent: tube }));
+    assert!(apply_action(&mut world, player, ItemAction::Fit { item: finder, parent: tube }));
+    assert!(can_observe(&world, tube));
+
+    // 5. Pick up Eyepiece32 and fit onto BigTub8 (starts slightly defocused!).
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.73), spec(PART_EYEPIECE_32).home_at);
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(e32)));
+    look_at(&mut world, place, player, placed_base_at + Vec3::new(0.0, 0.0, 1.2), tube_at);
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::Fit { item: e32, parent: tube }));
+    assert!(apply_action(&mut world, player, ItemAction::Fit { item: e32, parent: tube }));
+    assert!(defocus_arcsec(PART_EYEPIECE_32, world.get::<GearItem>(e32).unwrap().focus_mm) > 10.0);
+
+    // Primary E on assembled telescope offers Observe(tube); secondary X on eyepiece offers Remove(e32).
+    let e32_at = world.get::<Spot>(e32).unwrap().at.narrow();
+    look_at(&mut world, place, player, e32_at + Vec3::new(0.6, -0.5, 0.6), e32_at);
+    world.refresh::<Space>();
+    let actions = inspect_actions(&world, player);
+    assert_eq!(actions.primary, Some(ItemAction::Observe(tube)));
+    assert_eq!(actions.secondary, Some(ItemAction::Remove(e32)));
+
+    // 6. Swap 32 mm -> 9 mm via X disassemble + PutHome + PickUp(e9) + Fit(e9).
+    assert!(apply_action(&mut world, player, ItemAction::Remove(e32)));
+    assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_CARRIED);
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.73), spec(PART_EYEPIECE_32).home_at);
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::PutHome(e32)));
+    assert!(apply_action(&mut world, player, ItemAction::PutHome(e32)));
+    assert_eq!(world.get::<GearItem>(e32).unwrap().state, STATE_HOME);
+
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.95), spec(PART_EYEPIECE_9).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(e9)));
+    assert!(apply_action(&mut world, player, ItemAction::PickUp(e9)));
+    look_at(&mut world, place, player, placed_base_at + Vec3::new(0.0, 0.0, 1.2), tube_at);
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::Fit { item: e9, parent: tube }));
+    assert!(apply_action(&mut world, player, ItemAction::Fit { item: e9, parent: tube }));
+    assert_eq!(fitted_eyepiece(&world, tube), Some(e9));
+    assert_eq!(eyepiece_focal_mm(PART_EYEPIECE_32), Some(32.0));
+    assert_eq!(eyepiece_focal_mm(PART_EYEPIECE_9), Some(9.0));
+    assert_eq!(eyepiece_focal_mm(PART_FINDER_850), None);
+    assert!((magnification(PART_EYEPIECE_32) - 37.5).abs() < 1e-4);
+    assert!((magnification(PART_EYEPIECE_9) - 133.33333).abs() < 1e-3);
+
+    // 7. Full reverse disassembly & put-back of EVERY part into its shed home!
+    let e9_at = world.get::<Spot>(e9).unwrap().at.narrow();
+    look_at(&mut world, place, player, e9_at + Vec3::new(0.6, -0.5, 0.6), e9_at);
+    assert_eq!(secondary_action(&world, player), Some(ItemAction::Remove(e9)));
+    assert!(apply_action(&mut world, player, ItemAction::Remove(e9)));
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.95), spec(PART_EYEPIECE_9).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PutHome(e9)));
+    assert!(apply_action(&mut world, player, ItemAction::PutHome(e9)));
+
+    let finder_at = world.get::<Spot>(finder).unwrap().at.narrow();
+    look_at(&mut world, place, player, finder_at + Vec3::new(-0.6, -0.4, 0.6), finder_at);
+    assert_eq!(secondary_action(&world, player), Some(ItemAction::Remove(finder)));
+    assert!(apply_action(&mut world, player, ItemAction::Remove(finder)));
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -2.14), spec(PART_FINDER_850).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PutHome(finder)));
+    assert!(apply_action(&mut world, player, ItemAction::PutHome(finder)));
+
+    look_at(&mut world, place, player, placed_base_at + Vec3::new(0.0, 0.0, 1.2), tube_at);
+    assert_eq!(secondary_action(&world, player), Some(ItemAction::Remove(tube)));
+    assert!(apply_action(&mut world, player, ItemAction::Remove(tube)));
+    look_at(&mut world, place, player, Vec3::new(9.2, 0.045, -0.7), spec(PART_BIG_TUB_8).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PutHome(tube)));
+    assert!(apply_action(&mut world, player, ItemAction::PutHome(tube)));
+
+    // Now the rocker base is bare: both E and X lift it so we can put it back in the shed.
+    look_at(
+        &mut world,
+        place,
+        player,
+        placed_base_at + Vec3::new(0.0, 0.0, 1.1),
+        placed_base_at + Vec3::Y * 0.35,
+    );
+    let base_actions = inspect_actions(&world, player);
+    assert_eq!(base_actions.primary, Some(ItemAction::PickUp(base)));
+    assert_eq!(base_actions.secondary, Some(ItemAction::Remove(base)));
+    assert!(apply_action(&mut world, player, ItemAction::Remove(base)));
+    look_at(&mut world, place, player, Vec3::new(7.40, 0.045, -0.45), spec(PART_DOB_BASE).home_at);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PutHome(base)));
+    assert!(apply_action(&mut world, player, ItemAction::PutHome(base)));
+
+    for entity in gear {
+        let item = *world.get::<GearItem>(entity).unwrap();
+        let at = world.get::<Spot>(entity).unwrap().at.narrow();
+        assert_eq!(item.state, STATE_HOME);
+        assert_eq!(item.parent, Entity::NONE);
+        assert_eq!(item.holder, Entity::NONE);
+        assert!(at.distance(spec(item.kind).home_at) < 1e-5);
+    }
+}
+
+#[test]
+fn step_gear_rides_accessories_with_lifted_tube_and_rescues_fallen_items() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+
+    // Assemble base + tube + eyepiece, then lift tube with eyepiece still attached.
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(pick_up(&mut world, player, tube));
+    assert!(fit_item(&mut world, player, tube, base));
+    assert!(pick_up(&mut world, player, e32));
+    assert!(fit_item(&mut world, player, e32, tube));
+
+    assert!(remove_item(&mut world, player, tube));
+    look_at(&mut world, place, player, Vec3::new(2.0, 0.035, 2.0), Vec3::new(2.0, 1.5, 0.0));
+    for _ in 0..10 {
+        world.tick += 1;
+        step_gear(&mut world, DT);
+    }
+    let tube_at = world.get::<Spot>(tube).unwrap().at.narrow();
+    let e32_at = world.get::<Spot>(e32).unwrap().at.narrow();
+    assert!(e32_at.distance(tube_at) < 0.6, "eyepiece should ride along with lifted tube");
+
+    // Rescue check: if a loose item falls below y = -1.0, step_gear returns it to shed home.
+    let e9 = gear[PART_EYEPIECE_9 as usize];
+    world.get_mut::<GearItem>(e9).unwrap().state = STATE_LOOSE;
+    world.insert(e9, Spot { at: Vec3::new(0.0, -2.5, 0.0).wide(), turn: Quat::NONE, place });
+    step_gear(&mut world, DT);
+    assert_eq!(world.get::<GearItem>(e9).unwrap().state, STATE_HOME);
+    assert!(world.get::<Spot>(e9).unwrap().at.narrow().distance(spec(PART_EYEPIECE_9).home_at) < 1e-5);
+}
+
+#[test]
+fn real_focuser_travel_and_symmetric_defocus_arcsec() {
+    for (kind, best) in [(PART_EYEPIECE_32, 24.0), (PART_EYEPIECE_9, 19.0)] {
+        assert!((best_focus_mm(kind) - best).abs() < 1e-6);
+        assert!(defocus_arcsec(kind, best) < 1e-6);
+        for offset in [0.5, 2.0, 6.0] {
+            let plus = defocus_arcsec(kind, best + offset);
+            let minus = defocus_arcsec(kind, best - offset);
+            assert!(plus > 0.0);
+            assert!((plus - minus).abs() < 1e-4, "defocus must be symmetric: {plus} vs {minus}");
+        }
+        assert!(defocus_arcsec(kind, best + 4.0) > defocus_arcsec(kind, best + 1.0));
+    }
+
+    let mut item = GearItem { kind: PART_EYEPIECE_9, focus_mm: 22.5, ..GearItem::default() };
+    adjust_focus(&mut item, -3.5, false);
+    assert!((item.focus_mm - 19.0).abs() < 1e-5);
+    assert!(defocus_arcsec(item.kind, item.focus_mm) < 1e-5);
+
+    // Fine microfocuser moves at 1/5 coarse speed and respects 0..=50 mm travel stops.
+    adjust_focus(&mut item, 1.0, true);
+    assert!((item.focus_mm - 19.2).abs() < 1e-5);
+    adjust_focus(&mut item, 100.0, false);
+    assert_eq!(item.focus_mm, FOCUS_MAX_MM);
+    adjust_focus(&mut item, -200.0, false);
+    assert_eq!(item.focus_mm, FOCUS_MIN_MM);
+}
+
+#[test]
+fn multi_switch_light_pollution_shed_door_spill_and_dark_adaptation() {
+    let mut lights = HouseLights::default();
+    assert_eq!(lights.mask, LIGHT_ALL);
+    assert_eq!(lights.shed_mode, SHED_WHITE);
+    assert!((lights.adapt - 0.15).abs() < 1e-6);
+    assert_eq!(PLAYER_SPAWN, Vec3::new(-1.8, 0.36, -12.0));
+
+    // All lights on + open shed doors -> stray > 1.0 (1.05 + 0.25 = 1.30).
+    assert_eq!(SWITCHES.len(), 9);
+    assert_eq!(SWITCHES.iter().fold(0u32, |acc, s| acc | s.bit), LIGHT_ALL);
+    assert!(SWITCHES.iter().all(|s| !s.label.is_empty() && s.normal.length() > 0.9 && s.at.y > 1.0));
+    let open_stray = lights.stray_lamps(false);
+    assert!(open_stray > 1.0, "expected >1.0 with all lights on, got {open_stray}");
+    assert!((open_stray - 1.30).abs() < 1e-5);
+
+    // Turn off all 7 house/yard switches, leaving only shed white light on.
+    for bit in [LIGHT_PORCH, LIGHT_STRINGS, LIGHT_LIVING, LIGHT_KITCHEN, LIGHT_DEN, LIGHT_BED, LIGHT_BATH] {
+        lights.toggle_light(bit);
+    }
+    assert_eq!(lights.mask, 0);
+    let shed_open_spill = lights.stray_lamps(false);
+    let shed_closed_spill = lights.stray_lamps(true);
+    assert!((shed_open_spill - 0.25).abs() < 1e-5);
+    assert!((shed_closed_spill - 0.04).abs() < 1e-5);
+    assert!(
+        shed_closed_spill < shed_open_spill * 0.20,
+        "closing both shed doors must cut white spill by >80%: {shed_closed_spill} vs {shed_open_spill}"
+    );
+
+    // Switch shed to red -> 0.0 stray light!
+    lights.cycle_shed_mode();
+    assert_eq!(lights.shed_mode, SHED_RED);
+    assert_eq!(lights.stray_lamps(false), 0.0);
+
+    // Verify exposure in each zone.
+    let all_on = HouseLights::default();
+    assert_eq!(all_on.white_exposure_at(PLAYER_SPAWN, false), 1.0); // lit living room
+    assert_eq!(all_on.white_exposure_at(Vec3::new(-1.0, 0.36, -8.0), false), 0.85); // deck w/ porch
+    assert_eq!(all_on.white_exposure_at(Vec3::new(0.0, 0.035, 0.0), false), 0.45); // yard w/ festoons
+    assert_eq!(all_on.white_exposure_at(Vec3::new(8.5, 0.045, -0.7), false), 1.0); // shed white
+    assert_eq!(lights.white_exposure_at(Vec3::new(8.5, 0.045, -0.7), false), 0.0); // shed red
+    assert_eq!(lights.white_exposure_at(Vec3::new(0.0, 0.035, 0.0), false), 0.0); // dark yard
+
+    // Dark adaptation recovers smoothly over ~60 s in dark yard / red shed to 1.0.
+    lights.adapt = 0.15;
+    for _ in 0..3600 {
+        lights.tick_adaptation(Vec3::new(8.5, 0.045, -0.7), false, DT);
+    }
+    assert!((lights.adapt - 1.0).abs() < 1e-5, "expected full dark adaptation, got {}", lights.adapt);
+
+    // Walking back into a brightly lit living room rapidly bleaches night vision.
+    lights.set_light(LIGHT_LIVING, true);
+    for _ in 0..180 {
+        lights.tick_adaptation(PLAYER_SPAWN, false, DT);
+    }
+    assert!(lights.adapt < 0.20, "white room light must degrade adaptation rapidly, got {}", lights.adapt);
+}
+
+#[test]
+fn all_seven_doors_animate_smoothly_and_shed_closed_requires_both() {
+    let mut doors = HouseDoors::default();
+    assert_eq!(DOORS.len(), DOOR_COUNT);
+    assert!(DOORS.iter().enumerate().all(|(i, d)| d.index == i
+        && !d.name.is_empty()
+        && d.width > 0.5
+        && d.swing_rad.abs() > 1.0
+        && d.hinge.y >= 0.0));
+    assert_eq!(doors.open_array(), [1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]);
+    assert!(!doors.shed_closed());
+
+    // Closing only ONE shed door is not enough to seal shed white spill.
+    doors.set_door(DOOR_SHED_L, false);
+    for _ in 0..60 {
+        doors.tick(DT);
+    }
+    assert_eq!(doors.open_at(DOOR_SHED_L), 0.0);
+    assert_eq!(doors.open_at(DOOR_SHED_R), 1.0);
+    assert!(!doors.shed_closed());
+
+    // Closing the second shed door seals it.
+    doors.toggle_door(DOOR_SHED_R);
+    for _ in 0..60 {
+        doors.tick(DT);
+    }
+    assert!(doors.shed_closed());
+
+    // Toggle all 7 doors and verify smooth monotonic motion to their opposite endpoints.
+    let initial = doors.open_array();
+    for i in 0..DOOR_COUNT {
+        doors.toggle_door(i);
+    }
+    // Mid-animation check (~0.15 s at 2.6 / s -> ~0.39 progress).
+    for _ in 0..9 {
+        doors.tick(DT);
+    }
+    for (i, start) in initial.into_iter().enumerate() {
+        let mid = doors.open_at(i);
+        assert!(mid > 0.1 && mid < 0.9, "door {i} should be mid-swing, got {mid} (from {start})");
+    }
+    for _ in 0..40 {
+        doors.tick(DT);
+    }
+    for (i, start) in initial.into_iter().enumerate() {
+        let end = doors.open_at(i);
+        let expected = if start > 0.5 { 0.0 } else { 1.0 };
+        assert!((end - expected).abs() < 1e-5, "door {i} expected {expected}, got {end}");
+    }
+}
+
+#[test]
+fn all_seven_easter_egg_toys_animate_deterministically() {
+    let mut a = HouseToys::default();
+    let mut b = HouseToys::default();
+    assert_eq!(TOYS.len(), TOY_COUNT);
+    assert!(TOYS.iter().enumerate().all(|(i, t)| t.index == i && !t.name.is_empty() && t.at.z < -10.0));
+
+    for i in 0..TOY_COUNT {
+        a.trigger_toy(i);
+        b.trigger_toy(i);
+    }
+    assert!(a.vinyl_playing);
+    assert!(a.tin_open);
+    assert_eq!(a.bell_t, BELL_DURATION);
+    assert_eq!(a.keys_t, KEYS_DURATION);
+    assert_eq!(a.mill_t, MILL_DURATION);
+    assert_eq!(a.timer_t, TIMER_DURATION);
+    assert_eq!(a.cuckoo_t, CUCKOO_DURATION);
+
+    // Step 0.5 s: vinyl spins, tonearm reaches 1.0, biscuit tin opens, bell finished, others active.
+    for _ in 0..30 {
+        a.tick(DT);
+        b.tick(DT);
+    }
+    assert_eq!(a, b, "toy simulation must be bit-for-bit deterministic");
+    assert!((a.tonearm - 1.0).abs() < 1e-5);
+    assert!(a.vinyl_angle > 1.0 && a.vinyl_angle < PI);
+    assert!(a.tin_lid > 0.95);
+    assert_eq!(a.bell_t, 0.0);
+    assert!(a.keys_t > 1.4 && a.mill_t > 0.6 && a.timer_t > 4.7 && a.cuckoo_t > 1.0);
+
+    // Stop vinyl and close biscuit tin; run 6 seconds until all impulse timers finish.
+    a.trigger_toy(TOY_VINYL);
+    a.trigger_toy(TOY_TIN);
+    for _ in 0..360 {
+        a.tick(DT);
+    }
+    assert!(!a.vinyl_playing);
+    assert_eq!(a.tonearm, 0.0);
+    assert!(!a.tin_open);
+    assert!(a.tin_lid < 1e-3);
+    assert_eq!(a.keys_t, 0.0);
+    assert_eq!(a.mill_t, 0.0);
+    assert_eq!(a.timer_t, 0.0);
+    assert_eq!(a.cuckoo_t, 0.0);
+}
