@@ -762,6 +762,13 @@ fn shed_headlamp_take_cycle_beam_dark_adaptation_and_hang_back() {
     let red = headlamp_beam(&game).expect("red headlamp beam missing from scene.lights");
     assert!(red.color.x > 0.9 && red.color.y < 0.1 && red.color.z < 0.1);
     assert!((red.strength - 2.8).abs() < 1e-4 && (red.reach - 6.5).abs() < 1e-4);
+    let red_eye = game.seats[0].scene.as_ref().unwrap().eye;
+    let expected_red_at = red_eye.turn.up() * 0.09 + red_eye.turn.forward() * 0.06;
+    assert!(
+        red.at.distance(expected_red_at) < 1e-3 && red.at.length() > 0.05,
+        "red headlamp must be offset onto forehead: at={:?}, expected={expected_red_at:?}",
+        red.at
+    );
 
     let adapt_before_red = lights(&game).adapt;
     // Recover ~20 s in red light so eyes adapt well above white headlamp's 0.235 equilibrium.
@@ -781,6 +788,13 @@ fn shed_headlamp_take_cycle_beam_dark_adaptation_and_hang_back() {
     let white = headlamp_beam(&game).expect("white headlamp beam missing from scene.lights");
     assert!(white.color.x > 0.9 && white.color.y > 0.9 && white.color.z > 0.9);
     assert!((white.strength - 5.2).abs() < 1e-4 && (white.reach - 11.0).abs() < 1e-4);
+    let white_eye = game.seats[0].scene.as_ref().unwrap().eye;
+    let expected_white_at = white_eye.turn.up() * 0.09 + white_eye.turn.forward() * 0.06;
+    assert!(
+        white.at.distance(expected_white_at) < 1e-3 && white.at.length() > 0.05,
+        "white headlamp must be offset onto forehead: at={:?}, expected={expected_white_at:?}",
+        white.at
+    );
 
     let adapt_before_white = lights(&game).adapt;
     game.steps(120);
@@ -866,7 +880,7 @@ fn green_laser_pointer_aims_at_selected_target_and_watch_strip_toggles() {
     game.seats[0].press("KeyV");
     game.steps(4);
     assert_eq!(game.seats[0].page.value("watch"), "1");
-    let readout = game.seats[0].page.value("watch_text");
+    let readout = game.seats[0].page.value("watch_text").to_owned();
     assert!(
         readout.contains("MDT")
             && readout.contains("Facing")
@@ -874,6 +888,18 @@ fn green_laser_pointer_aims_at_selected_target_and_watch_strip_toggles() {
             && readout.contains("Eyes")
             && readout.contains("Logged 0/36"),
         "unexpected pocket watch readout: {readout}"
+    );
+    // Advancing night clock dynamically updates the live watch readout!
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("wait 60".to_owned());
+    game.steps(10);
+    game.seats[0].press("Escape");
+    game.steps(6);
+    let readout_later = game.seats[0].page.value("watch_text");
+    assert!(
+        readout_later.contains("21:") && readout_later != readout,
+        "watch strip must reflect live advancing clock: before={readout:?}, after={readout_later:?}"
     );
     game.seats[0].press("KeyV");
     game.steps(4);
@@ -1498,7 +1524,6 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
         "unexpected tube prompt: {prompt}"
     );
 
-    let standing_eye = game.seats[0].spot().at.narrow() + Vec3::Y * STAND_EYES;
     game.seats[0].press("KeyE");
     game.steps(12);
     assert_eq!(aim(&game).view, VIEW_GRAB);
@@ -1507,13 +1532,19 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
         "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
     );
 
-    // Yard camera stays at the player's standing spot with field_of_view == 1.0 and physical tube rendered!
+    // VIEW_GRAB uses yard FOV == 1.0, frames behind-and-beside the tube above 1.05 m, and keeps the tube inside the frustum!
     let grab_scene = game.seats[0].scene.as_ref().unwrap();
     assert_eq!(grab_scene.eye.field_of_view, 1.0);
     assert!(
-        grab_scene.eye.at.narrow().distance(standing_eye) < 0.05,
-        "VIEW_GRAB must keep standing yard camera: eye={:?}, expected={standing_eye:?}",
-        grab_scene.eye.at.narrow()
+        grab_scene.eye.at.y as f32 >= 1.05,
+        "VIEW_GRAB camera must stay safely above ground: {:?}",
+        grab_scene.eye.at
+    );
+    assert_point_in_frustum(&grab_scene.eye, bearing, "BigTub8 pivot in VIEW_GRAB");
+    assert_point_in_frustum(
+        &grab_scene.eye,
+        bearing + aim(&game).tube().forward() * 0.58,
+        "BigTub8 upper barrel tip in VIEW_GRAB",
     );
     assert!(
         grab_scene.bodies.iter().any(|b| b.id == named("equipment", 0)),
@@ -2053,4 +2084,185 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
         sep_unlocked_arcsec > 20.0,
         "unlocked EQ mount must drift with Earth rotation: {sep_unlocked_arcsec:.2}\""
     );
+}
+
+fn assert_point_in_frustum(eye: &das_render::Eye, world_point: Vec3, label: &str) {
+    let rel = world_point - eye.at.narrow();
+    let cx = eye.turn.right().dot(rel);
+    let cy = eye.turn.up().dot(rel);
+    let cz = eye.turn.forward().dot(rel);
+    let tan_half_v = das_math::tan(eye.field_of_view * 0.5);
+    assert!(cz > 0.25, "{label} must sit in front of the grab camera: cz={cz:.3}, rel={rel:?}");
+    let ndc_y = cy / (cz * tan_half_v);
+    let ndc_x_square = cx / (cz * tan_half_v);
+    assert!(
+        ndc_y.abs() < 0.90,
+        "{label} projected outside vertical FOV: ndc_y={ndc_y:.3}, cz={cz:.3}, eye={:?}, pt={world_point:?}",
+        eye.at.narrow()
+    );
+    assert!(
+        ndc_x_square.abs() < 0.90,
+        "{label} projected outside horizontal FOV: ndc_x={ndc_x_square:.3}, cz={cz:.3}, eye={:?}, pt={world_point:?}",
+        eye.at.narrow()
+    );
+}
+
+fn slew_grab_to_alt_deg(game: &mut Game, target_deg: f32) {
+    for _ in 0..140 {
+        let cur_deg = aim(game).alt / DEG;
+        if (cur_deg - target_deg).abs() < 1.5 {
+            break;
+        }
+        let key = if cur_deg < target_deg { "KeyW" } else { "KeyS" };
+        game.seats[0].hold(&[key]);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    let reached = aim(game).alt / DEG;
+    assert!(
+        (reached - target_deg).abs() < 2.5,
+        "expected grab altitude near {target_deg}°, reached {reached:.2}°"
+    );
+}
+
+#[test]
+fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Assemble Dobsonian at (0.0, 0.035, -0.7) and stand beside it at (1.02, 0.039, -0.66).
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Dobsonian rocker base");
+    let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.02, 0.039, -0.66));
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.02, 0.039, -0.66));
+    press_e_at(&mut game, dob_pivot, "attach 8×50 finder");
+
+    // Stand beside the Dobsonian at Critic #5's reported spot (1.02, 0.039, -0.66) and enter VIEW_GRAB.
+    walk_to(&mut game, Vec3::new(1.02, 0.039, -0.66));
+    let stood = game.seats[0].spot().at.narrow();
+    assert!(
+        (stood - Vec3::new(1.02, 0.039, -0.66)).along_plane(Vec3::Y).length() < 0.25,
+        "expected standing beside Dob near (1.02, 0.039, -0.66), got {stood:?}"
+    );
+    press_e_at(&mut game, dob_pivot, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+
+    // Turn on green laser and verify BOTH pivot and upper barrel tip sit strictly inside the frustum at 15° and 75°.
+    game.seats[0].press("KeyT");
+    game.steps(10);
+    assert!(field_tools(&game).laser_on);
+
+    for target_alt in [15.0_f32, 75.0_f32] {
+        slew_grab_to_alt_deg(&mut game, target_alt);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let tube_dir = aim(&game).tube().forward();
+        let tip = dob_pivot + tube_dir * 0.58;
+        assert!(scene.eye.at.y as f32 >= 1.05, "Dob grab eye too low at {target_alt}°: {:?}", scene.eye.at);
+        assert_point_in_frustum(&scene.eye, dob_pivot, &format!("BigTub8 pivot at {target_alt}°"));
+        assert_point_in_frustum(&scene.eye, tip, &format!("BigTub8 barrel tip at {target_alt}°"));
+        assert!(
+            scene.bodies.iter().any(|b| b.id == named("equipment", 0)),
+            "BigTub8 barrel mesh missing at {target_alt}°"
+        );
+        let laser_tip = scene.eye.at.narrow()
+            + scene
+                .puffs
+                .iter()
+                .find(|p| p.kind == PuffKind::Spark && p.color.y > 0.9 && p.color.x < 0.25)
+                .expect("green laser missing in Dob VIEW_GRAB")
+                .at;
+        assert_point_in_frustum(&scene.eye, laser_tip, &format!("BigTub8 laser start at {target_alt}°"));
+    }
+
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 2. Assemble Larkspur 80 on the Equatorial mount and verify VIEW_GRAB framing at 15° and 75°.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-1.1, 0.035, 1.8));
+    press_e_at(&mut game, Vec3::new(-1.1, 0.035, 0.6), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    let larkspur_pivot = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+
+    press_e_at(&mut game, larkspur_pivot, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert!(aim(&game).is_larkspur());
+
+    for target_alt in [15.0_f32, 75.0_f32] {
+        slew_grab_to_alt_deg(&mut game, target_alt);
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let tube_dir = aim(&game).tube().forward();
+        let tip = larkspur_pivot + tube_dir * 0.35;
+        assert!(
+            scene.eye.at.y as f32 >= 1.05,
+            "Larkspur grab eye too low at {target_alt}°: {:?}",
+            scene.eye.at
+        );
+        assert_point_in_frustum(&scene.eye, larkspur_pivot, &format!("Larkspur pivot at {target_alt}°"));
+        assert_point_in_frustum(&scene.eye, tip, &format!("Larkspur barrel tip at {target_alt}°"));
+        assert!(
+            scene.bodies.iter().any(|b| b.id == named("equipment", 12)),
+            "Larkspur 80 barrel mesh missing at {target_alt}°"
+        );
+    }
+}
+
+#[test]
+fn page_html_has_crimson_guide_scrollbar_and_favicon() {
+    let html = include_str!("../page/page.html");
+    assert!(html.contains(r#"<link rel="icon" href="data:,">"#));
+    assert!(html.contains(r#"id="guide""#));
+    assert!(html.contains("scrollbar-color:#6b1a1a #120405"));
+    assert!(html.contains("scrollbar-width:thin"));
+    assert!(html.contains("::-webkit-scrollbar-thumb"));
 }

@@ -12,6 +12,7 @@ use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
 use das_math::{Quat, Vec3, atan2, exp, powf, tan};
 use das_movement::{Legs, Walker, eyes, eyes_after};
+use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
 use std::collections::VecDeque;
@@ -98,6 +99,7 @@ pub struct TelescopeView {
     before: f64,
     last_focus_sound: f64,
     crouch_t: f32,
+    grab_t: f32,
     zoom_t: f32,
     zoom_held: bool,
     doors_smooth: Option<[f32; 7]>,
@@ -317,18 +319,113 @@ fn bearing_for_observer(world: &World) -> Vec3 {
         .filter(|e| !e.is_none())
         .or_else(|| items::find_kind(world, PART_BIG_TUB_8));
     if let Some(tube_e) = tube {
-        if let Some(tube_gear) = world.get::<GearItem>(tube_e)
-            && tube_gear.kind == PART_BIG_TUB_8
-            && !tube_gear.parent.is_none()
-            && let Some(base_spot) = world.get::<Spot>(tube_gear.parent)
-        {
-            return base_spot.at.narrow() + Vec3::Y * items::BEARING_HEIGHT;
+        if let Some(tube_gear) = world.get::<GearItem>(tube_e) {
+            if tube_gear.kind == PART_BIG_TUB_8
+                && !tube_gear.parent.is_none()
+                && let Some(base_spot) = world.get::<Spot>(tube_gear.parent)
+            {
+                return base_spot.at.narrow() + Vec3::Y * items::BEARING_HEIGHT;
+            }
+            if tube_gear.kind == PART_LARKSPUR_80
+                && !tube_gear.parent.is_none()
+                && let Some(head_gear) = world.get::<GearItem>(tube_gear.parent)
+                && !head_gear.parent.is_none()
+                && let Some(tripod_spot) = world.get::<Spot>(head_gear.parent)
+            {
+                let eq = items::eq_setup(world);
+                let eq_tilt = eq.map_or(Quat::NONE, |e| {
+                    (Quat::around(Vec3::X, e.level_x_deg * DEG) * Quat::around(Vec3::Z, e.level_z_deg * DEG))
+                        .normalized()
+                });
+                let eq_polar_az = eq.map_or(Quat::NONE, |e| Quat::around(Vec3::Y, -e.polar_az_err_deg * DEG));
+                let eq_ra_rot = eq.map_or(Quat::NONE, |e| Quat::around(items::eq_ra_axis(), e.ra_angle_rad));
+                let head_at = tripod_spot.at.narrow() + eq_tilt.turn(Vec3::Y * items::TRIPOD_TOP_HEIGHT);
+                let head_turn = (eq_tilt * eq_polar_az).normalized();
+                let saddle_local =
+                    items::eq_cross() + eq_ra_rot.turn(items::eq_saddle_offset() - items::eq_cross());
+                return head_at + head_turn.turn(saddle_local);
+            }
         }
         if let Some(spot) = world.get::<Spot>(tube_e) {
             return spot.at.narrow();
         }
     }
     BEARING
+}
+
+/// Clamp a camera or forehead light offset against solid world geometry so it never clips through a wall.
+fn clamp_offset_against_solids(
+    world: &World,
+    place: Entity,
+    anchor: Vec3,
+    desired_offset: Vec3,
+    margin: f32,
+    what: What,
+) -> Vec3 {
+    let len = desired_offset.length();
+    if len <= 1e-4 {
+        return Vec3::ZERO;
+    }
+    let Some(space) = world.derived_before::<Space>() else {
+        return desired_offset;
+    };
+    let dir = desired_offset / len;
+    let probe = dir * (len + margin);
+    let from = Spot { at: anchor.wide(), turn: Quat::NONE, place };
+    if let Some(hit) = space.ray(world, &from, probe, what) {
+        let safe = (hit.part * (len + margin) - margin).clamp(0.0, len);
+        dir * safe
+    } else {
+        desired_offset
+    }
+}
+
+/// Behind-and-beside camera framing for `VIEW_GRAB` so the tube pivot, upper barrel tip,
+/// finder, and green laser beam remain prominently visible across low and high altitudes
+/// for both `BigTub8` (Dobsonian) and `Larkspur 80` (EQ refractor).
+fn grab_camera_pose(world: &World, me: Entity, place: Entity, ground_y: f32, aim: Aim) -> (Vec3, Quat) {
+    let tube_pos = bearing_for_observer(world);
+    let tube_dir = aim.tube().forward();
+    let az_turn = Quat::around(Vec3::Y, -aim.az);
+    let horiz_fwd = az_turn.forward();
+    let horiz_right = az_turn.right();
+
+    // Smoothly step slightly further back and lower eye height slightly at steep altitudes
+    // so both the tube pivot and upper barrel tip stay cleanly inside the frustum.
+    let high_t = ((aim.alt / DEG - 20.0) / 55.0).clamp(0.0, 1.0);
+    let back_dist = 0.85 + 0.40 * high_t;
+    let side_offset = 0.36;
+    let eye_y = (tube_pos.y + 0.35 - 0.18 * high_t).max(ground_y + 1.05);
+
+    let raw_cam = tube_pos - horiz_fwd * back_dist + horiz_right * side_offset;
+    let desired_cam = Vec3::new(raw_cam.x, eye_y, raw_cam.z);
+    let anchor = tube_pos + Vec3::Y * 0.18;
+    let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(me);
+    let cam_pos =
+        anchor + clamp_offset_against_solids(world, place, anchor, desired_cam - anchor, 0.18, what);
+
+    let tip_len = if aim.is_larkspur() { 0.35 } else { 0.58 };
+    let tip_pos = tube_pos + tube_dir * tip_len;
+    let look_vec = (tube_pos + tube_dir * 2.5) - cam_pos;
+    let look_horiz = look_vec.along_plane(Vec3::Y).length();
+    let cam_yaw = if look_horiz > 1e-3 { atan2(-look_vec.x, -look_vec.z) } else { -aim.az };
+    let raw_pitch = atan2(look_vec.y, look_horiz);
+
+    let to_pivot = tube_pos - cam_pos;
+    let pivot_pitch = atan2(to_pivot.y, to_pivot.along_plane(Vec3::Y).length());
+    let to_tip = tip_pos - cam_pos;
+    let tip_pitch = atan2(to_tip.y, to_tip.along_plane(Vec3::Y).length());
+
+    let max_pitch = pivot_pitch + 0.38;
+    let min_pitch = tip_pitch - 0.35;
+    let cam_pitch = if min_pitch <= max_pitch {
+        (raw_pitch - 0.06).clamp(min_pitch, max_pitch)
+    } else {
+        0.5 * (pivot_pitch + tip_pitch)
+    }
+    .clamp(-1.35, 1.35);
+    let cam_turn = (Quat::around(Vec3::Y, cam_yaw) * Quat::around(Vec3::X, cam_pitch)).normalized();
+    (cam_pos, cam_turn)
 }
 
 impl View for TelescopeView {
@@ -514,14 +611,12 @@ impl View for TelescopeView {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
             let base_eye = eyes(&body, world.get::<Walker>(me)?, &legs);
             aim.nudge(-self.left, self.up);
-            let tube_dir = aim.tube().forward();
-            let bearing = bearing_for_observer(world);
-            let look_vec = (bearing + tube_dir * 6.0) - base_eye.at.narrow();
-            let horiz = look_vec.along_plane(Vec3::Y).length();
-            let pitch = atan2(look_vec.y, horiz).clamp(-1.45, 1.45);
-            let yaw = if horiz > 1e-3 { atan2(-look_vec.x, -look_vec.z) } else { -aim.az };
-            let turn = (Quat::around(Vec3::Y, yaw) * Quat::around(Vec3::X, pitch)).normalized();
-            let spot = Spot { at: base_eye.at, turn, place: body.place };
+            let (grab_pos, grab_turn) = grab_camera_pose(world, me, body.place, body.at.y as f32, aim);
+            let t = self.grab_t.clamp(0.0, 1.0);
+            let eased = t * t * (3.0 - 2.0 * t);
+            let at = base_eye.at.narrow().blend(grab_pos, eased);
+            let turn = base_eye.turn.blend(grab_turn, eased);
+            let spot = Spot { at: at.wide(), turn, place: body.place };
             return Some(Camera { spot, field_of_view: YARD_FOV });
         }
         aim.nudge(-self.left, self.up);
@@ -605,6 +700,16 @@ impl View for TelescopeView {
             self.crouch_t -= crouch_step;
         }
 
+        // Smooth 60 FPS VIEW_GRAB camera transition into behind-the-tube framing.
+        if aim.view == VIEW_GRAB {
+            const GRAB_TRANSITION_S: f32 = 0.12;
+            self.grab_t = (self.grab_t + dt / GRAB_TRANSITION_S).min(1.0);
+        } else if aim.view == 0 {
+            self.grab_t = 0.0;
+        } else {
+            self.grab_t = 1.0;
+        }
+
         // Smooth 60 FPS Right-Click inspect zoom transition (1.0 rad <-> 0.46 rad).
         let zoom_target = if aim.view == 0 && !self.guide_open && self.zoom_held { 1.0 } else { 0.0 };
         let zoom_alpha = 1.0 - exp(-dt * 14.0);
@@ -634,16 +739,26 @@ impl View for TelescopeView {
         self.house_props.draw(scene);
         self.foliage.draw(scene);
 
-        // Wearable shed headlamp beam (eye-relative real spotlight).
+        // Wearable shed headlamp beam (forehead-offset spotlight clamped against walls).
         if field_tools.headlamp_owned && field_tools.headlamp_mode != tools::HEADLAMP_OFF && outside_view {
             let (color, strength, reach, cone_deg) = if field_tools.headlamp_mode == tools::HEADLAMP_RED {
                 (Vec3::new(1.0, 0.05, 0.02), 2.8, 6.5, 58.0)
             } else {
                 (Vec3::new(0.95, 0.96, 1.0), 5.2, 11.0, 52.0)
             };
+            let place = world.get_or_default::<Spot>(me).place;
+            let desired_forehead = scene.eye.turn.up() * 0.09 + scene.eye.turn.forward() * 0.06;
+            let headlamp_at = clamp_offset_against_solids(
+                world,
+                place,
+                scene.eye.at.narrow(),
+                desired_forehead,
+                0.03,
+                What::layers(layer::SOLID).but(me),
+            );
             scene.lights.push(Light {
                 id: named("headlamp_beam", 0),
-                at: Vec3::ZERO,
+                at: headlamp_at,
                 color,
                 strength,
                 reach,
@@ -671,7 +786,8 @@ impl View for TelescopeView {
                     (scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12, target_dir)
                 } else {
                     let bearing = bearing_for_observer(world);
-                    ((bearing - scene.eye.at.narrow()) + tube_dir * 0.55, tube_dir)
+                    let tip_len = if aim.is_larkspur() { 0.34 } else { 0.55 };
+                    ((bearing - scene.eye.at.narrow()) + tube_dir * tip_len, tube_dir)
                 }
             } else {
                 let origin = scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12;

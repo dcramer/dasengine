@@ -1,3 +1,5 @@
+<link rel="icon" href="data:,">
+<script>if(document.head&&document.currentScript&&document.currentScript.previousElementSibling)document.head.appendChild(document.currentScript.previousElementSibling);</script>
 <style>
   [hidden] { display:none !important }
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
@@ -118,6 +120,12 @@
   .targets-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px }
   .targets-head .count { font-size:13px; font-weight:600; color:#f0cf85; font-variant-numeric:tabular-nums }
   .target-list { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:4px }
+  #guide, #guide .target-list { scrollbar-color:#6b1a1a #120405; scrollbar-width:thin }
+  #guide::-webkit-scrollbar, #guide .target-list::-webkit-scrollbar { width:8px; height:8px }
+  #guide::-webkit-scrollbar-track, #guide .target-list::-webkit-scrollbar-track { background:#120405; border-radius:4px }
+  #guide::-webkit-scrollbar-thumb, #guide .target-list::-webkit-scrollbar-thumb { background:#6b1a1a; border-radius:4px; border:1px solid #2a0809 }
+  #guide::-webkit-scrollbar-thumb:hover, #guide .target-list::-webkit-scrollbar-thumb:hover { background:#8c2424 }
+  #guide::-webkit-scrollbar-corner, #guide .target-list::-webkit-scrollbar-corner { background:#120405 }
   .target-row {
     width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px;
     text-align:left; padding:8px 11px; border-radius:8px;
@@ -207,7 +215,7 @@
 <div class="scope prompt prompt-top" data-show="prompt_top"><span data-text="prompt"></span></div>
 <div class="hint" data-text="hint"></div>
 
-<section class="guide" data-show="guide" data-mark="guide_theme" aria-label="Field Guide">
+<section id="guide" class="guide" data-show="guide" data-mark="guide_theme" aria-label="Field Guide">
   <header class="guide-head">
     <div>
       <h1>Boulder Field Guide</h1>
