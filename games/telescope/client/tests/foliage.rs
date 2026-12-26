@@ -75,6 +75,10 @@ fn garden() -> (Meshes, Copies) {
     (card, copies)
 }
 
+fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
+    Vec3::from_array(std::array::from_fn(|k| f32::from_le_bytes(point[4 * k..4 * k + 4].try_into().unwrap())))
+}
+
 #[test]
 fn eight_textured_wind_weighted_meshes() {
     assert!(FILE.len() < 4_000_000);
@@ -84,11 +88,33 @@ fn eight_textured_wind_weighted_meshes() {
         let (id, _) = kind.levels[0];
         let mesh = &card.meshes[id.0 as usize];
         let triangles = mesh.order.len() / 3;
+        println!("{} {triangles} triangles", NAMES[i]);
         let points = mesh.points.as_chunks::<POINT_BYTES>().0;
         assert!(points.iter().all(|p| p[31] >= das_asset::FIRST_SKIN));
         assert!(points.iter().any(|p| p[36] == 0));
         assert!(points.iter().any(|p| p[36] > 0));
         assert!(mesh.order.iter().all(|&idx| (idx as usize) < points.len()));
+        if matches!(i, 0 | 1 | 4 | 5) {
+            // Both leaf layers may occupy one atlas. Count the masked
+            // triangles on every fork, including both sides of each card.
+            let masked = mesh
+                .order
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|face| {
+                    face.iter().all(|&index| points[index as usize][27] == das_asset::extra::HOLES)
+                })
+                .count();
+            let (heads, flat) = if i < 2 { (18, 3) } else { (8, 5) };
+            assert_eq!(masked, heads * 3 * (flat * 4 + 2 * 8));
+        }
+        if i == 6 {
+            let turf = points.iter().map(position);
+            assert!(mesh.has_holes());
+            assert!(turf.clone().all(|p| p.y <= 0.06));
+            assert!(turf.filter(|p| p.y < 0. && p.length() > 0.12).count() >= 8);
+        }
         match i {
             0..=3 => assert!((1500..=3000).contains(&triangles)),
             4..=5 => assert!((500..=2200).contains(&triangles)),
@@ -110,16 +136,32 @@ fn clear_ground(at: Vec3, radius: f32) {
         );
     };
     avoids(0., 0., 2.35, 2.35);
-    avoids(8.6, -0.7, 2.8, 2.7);
-    avoids(-0.8, -12.2, 7.4, 6.);
+    avoids(8.6, -0.7, 2.95, 2.88);
+    avoids(-0.8, -12.3, 7.55, 6.1);
     avoids(-1.0, -6.225, 1.65, 0.22);
     avoids(-5.24, -0.91, 0.72, 0.72);
     avoids(-10.54, -6.18, 0.68, 1.68);
-    for (x, z) in [(3.37, -0.67), (4.11, -0.73), (4.85, -0.67), (5.59, -0.73)] {
-        avoids(x, z, 0.337, 0.498);
+    avoids(-2.94, -5.87, 0.16, 0.14);
+    for (x, z, radius) in [(-3.48, -6.02, 0.209), (0.98, -5.96, 0.251), (3.71, -6.04, 0.18)] {
+        avoids(x, z, radius, radius);
+    }
+    for (x, z) in [(3.37, -0.733572), (4.11, -0.715624), (4.85, -0.735311), (5.59, -0.68202)] {
+        avoids(x, z, 0.357, 0.499);
     }
     for i in 0..5 {
-        avoids(-0.16 * i as f32, -2.74 - 0.735 * i as f32, 0.469, 0.334);
+        avoids(-0.16 * i as f32, -2.74 - 0.735 * i as f32, 0.488, 0.335);
+    }
+}
+
+// Project the pitched, 18 cm thick boards in yard_models.py onto the
+// ground. Excluding the footprint at every height covers the walls too.
+fn clear_neighbour_roofs(at: Vec3, radius: f32) {
+    let eave = 1.88 + 2.085 * das_math::cos(0.37) + 0.09 * sin(0.37);
+    for (x, z, w, d) in [(-17., 6., eave, 4.5), (22., -1., eave, 4.5), (7., 19., 4.5, eave)] {
+        assert!(
+            (at.x - x).abs() > w + radius || (at.z - z).abs() > d + radius,
+            "tree at {at:?} with radius {radius} reaches neighbour roof at ({x}, {z})"
+        );
     }
 }
 
@@ -150,6 +192,7 @@ fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
     let mut counts = [0; 8];
     let mut rings = [0; 2];
     let mut paths = [0; 2];
+    let mut southern_edge = 0;
     for copy in copies.list.iter() {
         let i = usize::from(copy.kind());
         counts[i] += 1;
@@ -161,7 +204,10 @@ fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
                 _ => panic!("tree outside both rings at {:?}", copy.at),
             }
         } else if i >= 6 {
-            assert!(copy.at.x.abs() <= 12.3 && copy.at.z.abs() <= 12.3);
+            assert!(copy.at.x.abs() <= 12.3 && (-10.75..=13.8).contains(&copy.at.z));
+            if copy.at.z > 13.2 && i == 7 {
+                southern_edge += 1;
+            }
             if (3.1..5.78).contains(&copy.at.x) && (copy.at.z + 0.7).abs() < 0.9 {
                 paths[0] += 1;
             }
@@ -174,26 +220,38 @@ fn both_rings_and_lawn_leave_the_paving_and_sky_clear() {
         let mut high = 0_f32;
         for &(mesh, _) in &copies.kinds[i].levels {
             for point in card.meshes[mesh.0 as usize].points.as_chunks::<POINT_BYTES>().0 {
-                let position = Vec3::from_array(std::array::from_fn(|k| {
-                    f32::from_le_bytes(point[4 * k..4 * k + 4].try_into().unwrap())
-                }));
-                let local = turn.turn(position * copy.size);
+                let local = turn.turn(position(point) * copy.size);
                 radius = radius.max(local.along_plane(Vec3::Y).length());
                 high = high.max(copy.at.y + local.y);
             }
         }
-        // Include the default breeze. Grass tips have at most 42% bend.
-        let sway = copy.size * if i >= 6 { 0.006 } else { 0.014 };
+        // Trees get the shader's maximum possible displacement, even
+        // in a storm. The default breeze bends grass tips by at most 42%.
+        let sway = copy.size
+            * match i {
+                0..=3 => 0.16,
+                4..=5 => 0.014,
+                _ => 0.006,
+            };
+        if i < 4 {
+            clear_neighbour_roofs(copy.at, radius + sway);
+        } else if i >= 6 {
+            assert!(copy.at.z + radius + sway < 13.95);
+            assert!(copy.at.z - radius - sway > -10.85);
+            assert!(copy.at.x.abs() + radius + sway < 12.45);
+        }
         clear_ground(copy.at, radius + sway);
         clear_sky(copy.at, radius + sway, high + sway);
     }
     let blades = counts[6] * 20 + counts[7] * 22;
     println!("{counts:?} instances, {rings:?} trees by ring, {blades} blades");
+    assert!(southern_edge > 20, "only {southern_edge} lush patches at the south fence");
     assert!(counts.iter().all(|&n| n > 0));
     assert!(paths.iter().all(|&n| n >= 40), "tufts beside the two paths {paths:?}");
     assert_eq!(copies.list, garden().1.list);
     assert!(rings.iter().all(|&n| n >= 18));
     assert!((45..=55).contains(&(rings[0] + rings[1])));
+    assert!((4500..=6000).contains(&copies.list.len()));
     assert!((2500..=4500).contains(&(counts[6] + counts[7])));
     assert!((60000..=100000).contains(&blades));
 }

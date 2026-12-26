@@ -1,14 +1,14 @@
 """Backyard plant nursery. Blender 5.2, metres, Z up until glTF export.
 
 From the repository root, with OUT set to a scratch directory:
-  taskset -c 4-7 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" preview
-  taskset -c 4-7 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" export
-  taskset -c 4-7 cargo das import games/telescope/client/assets/foliage.pack pixels=125 "$OUT"/{oak_tall,maple_wide,pine_spruce,pine_slim,bush_a,bush_b,grass_short,grass_lush}.gltf
+  taskset -c 0-3 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" preview
+  taskset -c 0-3 blender -b --factory-startup -t 4 --python-exit-code 1 -P games/telescope/client/tools/foliage_models.py -- "$OUT" export
+  taskset -c 0-3 cargo das import games/telescope/client/assets/foliage.pack pixels=125 "$OUT"/{oak_tall,maple_wide,pine_spruce,pine_slim,bush_a,bush_b,grass_short,grass_lush}.gltf
 
 All relief, leaf sprays and bark are drawn here using Blender's bundled NumPy.
 """
 import json
-from math import cos, pi, sin, sqrt, tau
+from math import cos, pi, sin, tau
 from pathlib import Path
 from random import Random
 import sys
@@ -33,8 +33,8 @@ grain = np.random.default_rng(199).normal(0, 1, (N, N))
 
 
 def foliage_tile(needle, fringe):
-    """Overlapping leaves on the inside, forked sprays at the silhouette."""
-    roll = Random(827 + needle)
+    """Only fir skirts tile. Each broadleaf texture is a single forked twig."""
+    roll = Random(827 + needle + 10*(not fringe and not needle))
     height = np.zeros_like(u)
     light = np.zeros_like(u) + (0.8 if fringe else 0.38)
     cover = np.zeros_like(u)
@@ -50,13 +50,15 @@ def foliage_tile(needle, fringe):
         across = abs(b*dx - a*dy)/width
         fold = 1 - across - (2*along-1)**2
         hit = fold > 0
+        if not needle:
+            hit &= (xx >= 0) & (xx < N) & (yy >= 0) & (yy < N)
         p = yy[hit] % N, xx[hit] % N
         ridge = across[hit] < .10
         cover[p] = 1
         light[p] = tone * (.75 + .35*along[hit] + .25*fold[hit] + .12*ridge)
         height[p] = tone * .45 + fold[hit]*.78 + .25*ridge
 
-    if fringe:
+    if needle and fringe:
         stroke(.5, -.02, pi/2, .96, .012, .6)
         for side in [-1, 1]:
             for j in range(6):
@@ -64,20 +66,34 @@ def foliage_tile(needle, fringe):
                 angle = pi/2 + side*roll.uniform(.62, 1.17)
                 length = (.40 - .23*y)*roll.uniform(.83, 1.03)
                 stroke(.5, y, angle, length, .009, .68)
-                count = 23 if needle else 9
+                count = 23
                 for k in range(count):
                     t = length*(k+.5)/count
                     tilt = angle + (-1)**k * roll.uniform(.46, 1.14)
                     stroke(.5+t*cos(angle), y+t*sin(angle), tilt,
-                           roll.uniform(.081, .155), .014 if needle else .043, roll.uniform(.65, 1.5))
-        stroke(.5, .82, pi/2, .17, .018 if needle else .043, 1.22)
-    else:
-        for _ in range(45 if needle else 54):
+                           roll.uniform(.081, .155), .014, roll.uniform(.65, 1.5))
+        stroke(.5, .82, pi/2, .17, .018, 1.22)
+    elif needle:
+        for _ in range(45):
             x, y, a = roll.random(), roll.random(), roll.random()*tau
-            for k in range(20 if needle else 7):
-                t = k*.009 if needle else k*.023
+            for k in range(20):
+                t = k*.009
                 stroke(x+t*cos(a), y+t*sin(a), a+(-1)**k*roll.uniform(.3, 1.1),
-                       roll.uniform(.07, .15), .012 if needle else .041, roll.uniform(.47, 1.19))
+                       roll.uniform(.07, .15), .012, roll.uniform(.47, 1.19))
+    else:
+        stroke(.5, -.04, pi/2, .99, .014, .5)
+        for side in [-1, 1]:
+            for j in range(6):
+                y = .05 + j*.132 + roll.uniform(-.025, .025)
+                a = pi/2 + side*roll.uniform(.68, 1.29)
+                length = (.39 - .21*y)*roll.uniform(.87, 1.04)
+                stroke(.5, y, a, length, .009, .61)
+                for k in range(7):
+                    t = length*(k+.35)/7
+                    tilt = a + (-1)**k * roll.uniform(.51, 1.29)
+                    stroke(.5+t*cos(a), y+t*sin(a), tilt, roll.uniform(.077, .144),
+                           roll.uniform(.024, .046), roll.uniform(.66, 1.28)+.18*y)
+        stroke(.5, .82, pi/2, .17, .047, 1.25)
 
     return light, height, cover
 
@@ -123,23 +139,51 @@ def material(name, rgb, light, height, roughness, alpha=None):
     return mat
 
 
+def turf_tile():
+    """One bent blade per triangle pair, with fine thatch at its foot."""
+    roll = Random(413)
+    cover = np.zeros_like(u)
+    light = np.zeros_like(u)
+    dry = np.zeros_like(u)
+    # Two strips let adjacent blades differ without another mesh.
+    for strip in range(2):
+        x = u*2-strip
+        for i in range(21):
+            central = i == 20
+            top = 1. if central else roll.uniform(.34, .74)
+            root = .5 if central else roll.uniform(.13, .87)
+            drift = 0 if central else roll.uniform(-.21, .21)
+            width = .034 if central else roll.uniform(.013, .029)
+            t = v/top
+            across = (x - root - drift*t*t)/width
+            hit = (t < 1) & (abs(across) < np.maximum(1-t, 0)**.6)
+            cover[hit] = 1
+            light[hit] = (roll.uniform(.85, 1.11)*(.47+.59*t[hit])
+                          + .07*np.cos(across[hit]*pi))
+            dry[hit] = roll.random()**4
+    return material("turf", (93+56*dry, 139+17*dry, 74-9*dry),
+                    light+.02*grain, light*.28, .78, cover)
+
+
 def skins():
     warp = u + .013*np.sin(tau*(4*u+v)) + .006*np.sin(tau*(13*u-3*v))
     furrow = abs(np.sin(tau*(9*warp+.24*np.sin(tau*2*v))))**.42
     ridges = furrow + .13*np.sin(tau*(38*warp+v)) + .085*grain
-    bark = material("fissures", (112, 86, 65), .26+.84*ridges, 1.7*ridges, .88)
-    blade = material("blade", (127, 150, 81), .33+.72*v+.06*np.cos(19*u)+.025*grain,
+    bark = material("bark", (112, 86, 65), .26+.84*ridges, 1.7*ridges, .88)
+    # Sample narrow strips from cool new growth through straw-coloured ends.
+    dry = u**3
+    blade = material("blade", (91+99*dry, 142+24*dry, 80-12*dry),
+                     .46+.61*v+.045*np.cos(19*u)+.02*grain,
                      .3*np.sin(tau*u*6)+.02*grain, .69)
-    result = {"grass": [blade]}
+    result = {"grass": [blade], "turf": [turf_tile()]}
     for key, rgb, needle in (("oak", (78, 111, 59), False), ("maple", (106, 121, 57), False),
                              ("fir", (55, 94, 75), True), ("holly", (81, 125, 68), False),
                              ("privet", (108, 135, 65), False)):
         layers = [bark]
-        for fringe in [False, True]:
-            light, relief, cover = foliage_tile(needle, fringe)
-            layers.append(material(key + ("_spray" if fringe else "_heart"), rgb,
-                                   light*(1.04 if fringe else 1) + .03*grain, relief, .73,
-                                   cover))
+        inner = ("_heart", 1.) if needle else ("_shade", .74)
+        for suffix, tone in [inner, ("_spray", 1.04)]:
+            light, relief, cover = foliage_tile(needle, suffix == "_spray")
+            layers.append(material(key + suffix, rgb, light*tone + .03*grain, relief, .73, cover))
         result[key] = layers
     return result
 
@@ -207,43 +251,46 @@ class Plant:
                 distance = stop
             last = ring
 
-    def spray(self, base, shoot, across):
-        # Start well inside the solid crown. The cutout has its stem at u=.5.
+    def spray(self, base, shoot, across, layer=2, arch=None):
+        # The stem follows the centreline of the cutout, including the bend.
         tip = base + shoot
-        self.face(2, [base-across, base+across, tip+across, tip-across],
-                  [(0, 0), (1, 0), (1, 1), (0, 1)])
+        if arch is None:
+            self.face(layer, [base-across, base+across, tip+across, tip-across],
+                      [(0, 0), (1, 0), (1, 1), (0, 1)])
+        else:
+            mid = base + shoot*.5 + arch
+            edge = across*.84
+            self.face(layer, [base-edge, base+edge, mid+across, mid-across],
+                      [(0, 0), (1, 0), (1, .5), (0, .5)])
+            self.face(layer, [mid-across, mid+across, tip+edge, tip-edge],
+                      [(0, .5), (1, .5), (1, 1), (0, 1)])
 
-    def crown(self, center, width, depth, count):
-        # Staggered, fluted whorls around the end of a real woody shoot.
+    def crown(self, center, width, depth, bush=False):
+        # Each branch splits again. Lower leaves start partway up the wood,
+        # and the longer, lighter sprays arch out from the final joint.
         phase = vary(0, tau)
-        sides = 9
-        bottom = center - up*depth
-        top = center + up*depth
-        for level, (z, r) in enumerate([(-.61, .74), (0, 1), (.63, .81)]):
-            ring = []
-            for i in range(sides):
-                a = phase + (i+.45*level)*tau/sides
-                p = center + radial(a)*width*r*vary(.81, 1.21) + up*(depth*(z+vary(-.22, .22)))
-                ring.append(p)
-            for i in range(sides):
-                l, h = i*2/sides, (i+1)*2/sides
-                if level == 0:
-                    self.face(1, [bottom, ring[i], ring[i-1]], [((l+h)/2, 0), (h, .3), (l, .3)])
-                else:
-                    t = .3*level
-                    self.face(1, [last[i-1], last[i], ring[i], ring[i-1]],
-                              [(l, t), (h, t), (h, t+.3), (l, t+.3)])
-                if level == 2:
-                    self.face(1, [ring[i-1], ring[i], top], [(l, .9), (h, .9), ((l+h)/2, 1.2)])
-            last = ring
-        for i in range(count):
-            a = phase + 2.4*i
-            z = 1.85*(i+vary(.18, .82))/count - .90
-            ray = radial(a)*(width*sqrt(1-z*z)) + up*(depth*z)
+        for j in range(3):
+            a = phase + j*tau/3 + vary(-.39, .39)
+            ray = radial(a)
             side = radial(a+pi/2)
-            bank = vary(-1.15, 1.15)
-            edge = side*cos(bank) + side.cross(ray.normalized())*sin(bank)
-            self.spray(center+ray*.55, ray*vary(.63, .85), edge*width*.56)
+            lift = vary(.37, .61) if j == 2 else vary(-.23, .33)
+            elbow = center + (ray*.24+side*vary(-.18, .18))*width + up*(lift*.36*depth)
+            bud = center + ray*(width*vary(.41, .66)) + up*(lift*depth)
+            self.limb([center, elbow, bud], [width*r for r in (.028, .018, .006)], 4 if bush else 3)
+            for k in range(7 if bush else 5):
+                outer = k >= 2
+                base = bud if outer else elbow
+                angle = a + 2.4*k + vary(-.44, .44)
+                z = vary(-.84, .32) if k%2 == 0 else vary(.26, .98)
+                shoot = (radial(angle)*.78 + ray*.33)*width + up*(depth*z)
+                shoot *= vary(.75, 1.12)
+                if not bush:
+                    shoot *= min(1, 1.58/shoot.length)
+                across = radial(angle+pi/2)
+                bank = vary(-1.21, 1.21)
+                edge = across*cos(bank) + across.cross(shoot.normalized())*sin(bank)
+                arch = up*(depth*vary(.10, .24)) if k in (2, 3) else None
+                self.spray(base, shoot, edge*(width*vary(.41, .65)), 2 if outer else 1, arch)
 
 
 def hardwood(wide):
@@ -266,16 +313,15 @@ def hardwood(wide):
         fork = root + ray*(1.68 if wide else 1.15) + up*vary(1, 1.48)
         end = ray*(3.14 if wide else 2.44) + up*(4.3+i*.41 if wide else 5.1+i*.59)
         plant.limb([root, root+ray*.63+up*.48, fork, end], [.231, .19, .14, .05], 7)
-        plant.crown(end, 1.47, 1.25 if wide else 1.58, 14)
+        plant.crown(end, 1.40, 1.21 if wide else 1.53)
         for sign in [-1, 1]:
             bud = end*.72 + fork*.28 + side*sign*vary(1.06, 1.65) + up*vary(-.8, .91)
             plant.limb([fork, fork.lerp(bud, .6)+ray*.23, bud], [.107, .07, .022], 5)
-            plant.crown(bud, vary(1.18, 1.58), vary(1.06, 1.49), 15)
-    plant.crown(trunk[-2], 2.24, 1.83, 6)
+            plant.crown(bud, vary(1.12, 1.49), vary(1.06, 1.42))
     for j in range(3):
         end = trunk[-1]+radial(j*2.09)*1.03+up*vary(-.22, .44)
         plant.limb([trunk[-1], end], [.084, .03], 5)
-        plant.crown(end, 1.67, 1.45, 16)
+        plant.crown(end, 1.61, 1.47)
     return plant.finish("maple_wide" if wide else "oak_tall", 8.1 if wide else 9.7)
 
 
@@ -334,44 +380,70 @@ def shrub(low):
     for j in range(8):
         ray = radial(j*2.4)
         foot = ray*.084-up*.04
-        head = ray*vary(.23, .46)+up*vary(.28, .47) if j < 6 else up*.62+ray*.17
+        head = ray*vary(.23, .46)+up*vary(.19, .44) if j < 6 else up*.62+ray*.17
         plant.limb([foot, head*.58-up*.07, head], [.034, .022, .01], 5)
-        plant.crown(head, vary(.31, .42), vary(.28, .42), 39)
+        plant.crown(head, vary(.29, .38), vary(.23, .36), bush=True)
     return plant.finish("bush_b" if low else "bush_a", .81 if low else 1.22)
 
 
 def grass(lush):
-    plant = Plant("grass")
+    plant = Plant("grass" if lush else "turf")
     for i in range(22 if lush else 20):
-        a = i*2.4+vary(-.35, .35)
-        ray = radial(a)
-        spread = vary(.006, .058)
-        root = ray*spread-up*.012
-        length = vary(.079, .128) * (1.18-spread*5)
-        bend = ray*(spread*.64+vary(.007, .031))
-        mid = root+up*length*.55+bend*.19
-        across = radial(a+pi/2+vary(-1.1, 1.1))*vary(.0032, .0058)
-        tip = root+up*length+bend
-        s = vary(.12, .88)
-        # Two curved segments, with a reverse face for backface culling.
+        # Scatter roots over a patch. Adjacent blades share a little lean,
+        # independent of their distance from the centre.
+        root = radial(i*2.4+vary(-.34, .34))*((i+.5)/22)**.5
+        root *= vary(.071, .099) if lush else vary(.247, .30)
+        root -= up*.012
+        a = vary(0, tau)
+        length = vary(.061, .145) if lush else vary(.041, .069)
+        wind = radial(1.2+root.x*15)*.23
+        bend = (radial(a)*vary(.19, .72)+wind)*length
+        # Keep the broad part low. The buried triangle anchors a wide base
+        # at ground level and the longer triangle tapers into the breeze.
+        mid = root + up*length*.32 + bend*.11
+        across = radial(a+pi/2+vary(-.84, .84))*vary(.0044, .0069)
+        tip = root + up*length + bend
+        s = vary(.06, .97)
+        if lush:
+            half = .025
+        else:
+            # The cutout narrows above the thatch. Its widest point
+            # follows the bend, and the bottom triangle sinks into soil.
+            across *= 9
+            s = (i%2+.5)/2
+            half = .249
+            mid = root + up*length*.49 + bend*.21
+            # Keep the entire card inside the clearance cylinder.
+            extent = max(p.xy.length for p in (root, mid+across, mid-across, tip))
+            if extent > .27:
+                for p in (root, mid, tip, across):
+                    p.xy *= .27/extent
         left, right = mid-across, mid+across
-        plant.face(0, [root, right, left], [(s, .03), (s+.07, .52), (s-.07, .52)])
-        plant.face(0, [left, right, tip], [(s-.07, .52), (s+.07, .52), (s, .97)])
-    return plant.finish("grass_lush" if lush else "grass_short", .134 if lush else .082)
+        plant.face(0, [root, right, left], [(s, 0), (s+half, .42), (s-half, .42)])
+        plant.face(0, [left, right, tip], [(s-half, .42), (s+half, .42), (s, 1)])
+    return plant.finish("grass_lush" if lush else "grass_short", .128 if lush else .058)
 
 
-plants = [hardwood(False), hardwood(True), evergreen(False), evergreen(True),
-          shrub(False), shrub(True), grass(False), grass(True)]
+# Preserve the original conifer stream independently of broadleaf edits.
+for _ in range(4820):
+    rng.random()
+firs = [evergreen(False), evergreen(True)]
+rng.seed(2917)
+plants = [hardwood(False), hardwood(True), *firs, shrub(False), shrub(True), grass(False), grass(True)]
 
 
 def preview():
     scene.render.engine = 'CYCLES'
-    scene.cycles.samples = 6
+    scene.render.threads_mode = 'FIXED'
+    scene.render.threads = 4
+    scene.cycles.samples = 4
+    scene.cycles.transparent_max_bounces = 32
+    scene.render.resolution_percentage = 100
     scene.cycles.max_bounces = 2
     scene.cycles.use_denoising = True
-    scene.world.color = (.42, .49, .72)
+    scene.world.color = (.19, .24, .49)
     bpy.ops.object.light_add(type='SUN', rotation=(.83, -.42, -.42))
-    bpy.context.object.data.energy = 2.1
+    bpy.context.object.data.energy = 1.65
     bpy.context.object.data.color = (1, .78, .51)
     bpy.ops.object.camera_add()
     cam = scene.camera = bpy.context.object
@@ -387,27 +459,36 @@ def preview():
     split = nodes.new("ShaderNodeSeparateXYZ")
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].color = (2.6, 1.15, .63, 1)
-    ramp.color_ramp.elements[1].color = (.19, .32, .87, 1)
-    ramp.color_ramp.elements.new(.52).color = (.96, .88, 1.2, 1)
+    ramp.color_ramp.elements[1].color = (.045, .082, .36, 1)
+    ramp.color_ramp.elements.new(.52).color = (.47, .45, .86, 1)
     emit = nodes.new("ShaderNodeEmission")
     links.new(coords.outputs["Generated"], split.inputs[0])
     links.new(split.outputs[1], ramp.inputs[0])
     links.new(ramp.outputs[0], emit.inputs[0])
     links.new(emit.outputs[0], nodes.get("Material Output").inputs[0])
+    bpy.ops.mesh.primitive_plane_add(size=3)
+    soil = bpy.context.object
+    lawn = bpy.data.materials.new("Lawn")
+    lawn.use_nodes = True
+    lawn.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = (.063, .115, .041, 1)
+    soil.data.materials.append(lawn)
     for obj in plants:
         obj.hide_render = True
-    for name, group, span, centers, tilt in [
-            ("trees", plants[:4], 32, [-11, -.45, 8.6, 14], 0),
-            ("shrubs", plants[4:6], 4.6, [-1.15, 1.15], .09),
-            ("blades", plants[6:], .72, [-.18, .18], .24)]:
-        cam.location = (0, -8, span*.157+8*sin(tilt)/cos(tilt))
+    for name, group, span, centers, tilt, aspect in [
+            ("trees", plants[:2], 21, [-5.3, 5], 0, .51),
+            ("firs", plants[2:4], 12, [-3, 3], 0, .94),
+            ("shrubs", plants[4:6], 4.6, [-1.15, 1.15], .09, .37),
+            ("blades", plants[6:], .88, [-.19, .25], .43, .41)]:
+        soil.hide_render = name != "blades"
+        focus = .064 if name == "blades" else span*aspect*.46
+        cam.location = (0, -8, focus+8*sin(tilt)/cos(tilt))
         cam.rotation_euler = (pi/2-tilt, 0, 0)
         cam.data.ortho_scale = span
-        sky.location.z = span*.157-18*sin(tilt)/cos(tilt)
-        sky.scale.y = span*.46
+        sky.location.z = focus-18*sin(tilt)/cos(tilt)
+        sky.scale.y = span*aspect*1.1
         scene.render.resolution_x = 1792 if name == "trees" else 1080
-        scene.render.resolution_y = int(scene.render.resolution_x*.41)
-        for view in range(2):
+        scene.render.resolution_y = int(scene.render.resolution_x*aspect)
+        for view in range(1 if name == "firs" else 2):
             for obj, x in zip(group, centers):
                 obj.location.x = x
                 obj.rotation_euler.z = view*1.63
@@ -423,7 +504,8 @@ def export(obj):
     # identical to the count drawn. Only sprays and blades are thin.
     mesh = bmesh.new()
     mesh.from_mesh(obj.data)
-    thin = [face for face in mesh.faces if face.material_index == 2 or obj.name.startswith("grass")]
+    thin = [face for face in mesh.faces
+            if obj.data.materials[face.material_index].name.endswith(("_spray", "_shade", "blade", "turf"))]
     backs = bmesh.ops.duplicate(mesh, geom=thin)["geom"]
     bmesh.ops.reverse_faces(mesh, faces=[f for f in backs if isinstance(f, bmesh.types.BMFace)])
     mesh.to_mesh(obj.data)
@@ -440,7 +522,7 @@ def export(obj):
         name = mat["name"]
         assert "normalTexture" in mat and "metallicRoughnessTexture" in mat["pbrMetallicRoughness"]
         mat["doubleSided"] = False
-        if name.endswith(("_heart", "_spray")):
+        if name.endswith(("_heart", "_spray", "_shade", "turf")):
             mat.update(alphaMode="MASK", alphaCutoff=.5)
 
     # CopyPoint interprets the first two weights as bend and phase. Write

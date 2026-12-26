@@ -1,6 +1,6 @@
 //! The garden is static in yard space. Only the streamed mesh levels change.
 use das_client::Models;
-use das_math::{Quat, Random, Vec3, sin, sin_cos};
+use das_math::{Quat, Random, Vec3, sin_cos};
 use das_render::{Copied, Copies, Pack, Scene, named};
 use std::{f32::consts::TAU, sync::Arc};
 use telescope_shared::BEARING;
@@ -76,32 +76,32 @@ impl Footprint {
 fn footprints() -> Vec<Footprint> {
     let mut paving = vec![
         Footprint { x: 0., z: 0., half_x: 2.35, half_z: 2.35 },
-        Footprint { x: 8.6, z: -0.7, half_x: 2.8, half_z: 2.7 },
-        Footprint { x: -0.8, z: -12.2, half_x: 7.4, half_z: 6. },
+        Footprint { x: 8.6, z: -0.7, half_x: 2.95, half_z: 2.88 },
+        Footprint { x: -0.8, z: -12.3, half_x: 7.55, half_z: 6.1 },
+        // horizon() rotates the west and east houses a quarter turn.
+        // Each sloping roof reaches 1.88 + 2.085 cos(.37) + .09 sin(.37).
+        Footprint { x: -17., z: 6., half_x: 3.86, half_z: 4.5 },
+        Footprint { x: 22., z: -1., half_x: 3.86, half_z: 4.5 },
+        Footprint { x: 7., z: 19., half_x: 4.5, half_z: 3.86 },
         // Raised cedar deck front steps, fire pit, raised garden bed, pots & gnome.
         Footprint { x: -1.0, z: -6.225, half_x: 1.65, half_z: 0.22 },
         Footprint { x: -5.24, z: -0.91, half_x: 0.72, half_z: 0.72 },
         Footprint { x: -10.54, z: -6.18, half_x: 0.68, half_z: 1.68 },
-        Footprint { x: -3.46, z: -6.04, half_x: 0.30, half_z: 0.26 },
+        Footprint { x: -3.48, z: -6.02, half_x: 0.30, half_z: 0.26 },
         Footprint { x: -2.94, z: -5.87, half_x: 0.16, half_z: 0.14 },
-        Footprint { x: 0.99, z: -5.99, half_x: 0.38, half_z: 0.31 },
-        Footprint { x: 3.74, z: -6.04, half_x: 0.26, half_z: 0.26 },
+        Footprint { x: 0.98, z: -5.96, half_x: 0.38, half_z: 0.31 },
+        Footprint { x: 3.71, z: -6.04, half_x: 0.26, half_z: 0.26 },
     ];
     // Include the small rotations in yard_models.py in each stone's envelope.
-    for i in 0..4 {
-        paving.push(Footprint {
-            x: 3.37 + 0.74 * i as f32,
-            z: if i % 2 == 0 { -0.67 } else { -0.73 },
-            half_x: 0.338,
-            half_z: 0.499,
-        });
+    for (i, z) in [-0.734, -0.716, -0.735, -0.682].into_iter().enumerate() {
+        paving.push(Footprint { x: 3.37 + 0.74 * i as f32, z, half_x: 0.36, half_z: 0.5 });
     }
     for i in 0..5 {
         paving.push(Footprint {
             x: -0.16 * i as f32,
             z: -2.74 - 0.735 * i as f32,
-            half_x: 0.47,
-            half_z: 0.335,
+            half_x: 0.49,
+            half_z: 0.336,
         });
     }
     paving
@@ -126,7 +126,8 @@ fn trees(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
             let kind = random.below(4) as u8;
             let at = direction(random.between(0., TAU)) * random.between(near, far);
             let scale = random.between(0.76, 1.26);
-            let radius = ([4.8, 5.3, 2.85, 2.27][kind as usize] + 0.68) * scale;
+            // Full card corners plus lean (10.62 * .055) and maximum wind (.16).
+            let radius = ([5.16, 5.58, 2.85, 2.27][kind as usize] + 0.75) * scale;
             let offset = at - BEARING;
             if (east.cross(offset).y <= radius && west.cross(offset).y >= -radius)
                 || (at.x.abs() < 13.6 && (-11.8..15.2).contains(&at.z))
@@ -165,7 +166,7 @@ fn shrubs(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         for _ in 0..8 {
             let at = Vec3::new(x + random.between(-1.65, 1.65), 0., z + random.between(-1.2, 1.2));
             let scale = random.between(0.53, 1.13);
-            let radius = scale * 1.06;
+            let radius = scale * 1.09;
             if at.x.abs() + radius > 12.5
                 || at.z + radius > 12.6
                 || at.z - radius < -10.9
@@ -181,32 +182,68 @@ fn shrubs(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
     }
 }
 
+// Smoothly interpolate four seeded values so nearby patches share growth,
+// colour and lean without repeating a wave across the yard.
+fn growth(x: f32, z: f32) -> f32 {
+    let smooth = |t: f32| t * t * (3. - 2. * t);
+    let u = smooth(x - x.floor());
+    let v = smooth(z - z.floor());
+    let row = |z: i32| {
+        let value = |x: i32| Random::for_each_of(591, x as u64, z as u64).unit();
+        let x = x.floor() as i32;
+        value(x) * (1. - u) + value(x + 1) * u
+    };
+    let z = z.floor() as i32;
+    row(z) * (1. - v) + row(z + 1) * v
+}
+
+fn turf(x: f32, z: f32) -> (f32, f32) {
+    let meadow = growth(x * 0.32, z * 0.32);
+    let detail = growth(x * 1.72 + 8., z * 1.72);
+    (0.6 * meadow + 0.4 * detail, detail)
+}
+
 fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
+    let woody = list.len();
     let mut tuft = |random: &mut Random, x: f32, z: f32, border: bool| {
-        let at = Vec3::new(x, 0., z);
-        let scale = random.between(0.67, 1.19);
-        if x.abs() > 12.3
-            || !(-10.75..=12.3).contains(&z)
-            || paving.iter().any(|area| area.clearance(at) < scale * 0.13)
-        {
+        if x.abs() > 12.3 || !(-10.75..=13.8).contains(&z) {
             return;
         }
-        let yaw = Quat::around(Vec3::Y, random.between(0., TAU));
-        let kind = if random.chance(if border { 0.59 } else { 0.23 }) { 7 } else { 6 };
-        let tint = Vec3::new(random.between(0.71, 0.98), random.between(0.81, 1.), random.between(0.74, 1.));
-        list.push(Copied::new(kind, at, yaw, scale, tint));
+        let at = Vec3::new(x, 0., z);
+        let (green, detail) = turf(x, z);
+        let fence = x.abs() > 11.7 || !(-10.1..=13.2).contains(&z);
+        let shrub = list[..woody].iter().any(|p| p.kind() >= 4 && p.at.distance(at) < p.size + 0.22);
+        let edge = border || fence || shrub;
+        let lush = edge && random.chance(0.18 + 0.69 * detail);
+        let scale = if lush {
+            random.between(0.61, 1.04) + green * 0.19
+        } else {
+            random.between(0.82, 1.21) + green * 0.24
+        };
+        let radius = if lush { 0.14 } else { 0.278 };
+        if paving.iter().any(|area| area.clearance(at) <= scale * radius) {
+            return;
+        }
+        // Smaller patches fill the strip just inside the fence posts.
+        // Both radii include the card corners and the default breeze.
+        let room = (12.45 - x.abs()).min(13.95 - z).min(z + 10.85);
+        let scale = scale.min(room / radius);
+        let yaw = Quat::around(Vec3::Y, green * TAU + random.between(-2.45, 2.45));
+        let tint = Vec3::new(0.98 - green * 0.19, 0.79 + green * 0.19, random.between(0.78, 1.));
+        list.push(Copied::new(if lush { 7 } else { 6 }, at, yaw, scale, tint));
     };
-    // Jittered cells under two broad waves of differing periods. Thicken
-    // the grass at the player's feet and along the fence.
-    for i in 0..88 {
-        for j in 0..83 {
-            let x = -12.3 + 0.28 * (i as f32 + random.unit());
-            let z = -10.75 + 0.28 * (j as f32 + random.unit());
-            let patch = sin(x * 1.1 + sin(z * 1.53)) * sin(0.86 * z - x * 0.4);
-            let near = x * x + z * z < 38.;
-            let fence = x.abs() > 11.5 || !(-10.0..=11.6).contains(&z);
-            if near || fence || random.chance(0.47 + 0.4 * patch) {
-                tuft(random, x, z, near || fence);
+    // A low interlocking sward, with looser groups of satellite patches
+    // in deeper growth and around the player spawn and observing area.
+    for i in 0..68 {
+        for j in 0..68 {
+            let x = -12.3 + 0.362 * (i as f32 + random.between(0.13, 0.87));
+            let z = -10.75 + 0.362 * (j as f32 + random.between(0.13, 0.87));
+            let density = turf(x, z).0;
+            let near = (1. - ((x - 1.4) * (x - 1.4) + (z + 0.7) * (z + 0.7)) / 55.).max(0.);
+            tuft(random, x, z, false);
+            if random.chance(density * density * 0.49 + near * 0.62) {
+                let offset = direction(random.between(0., TAU)) * random.between(0.12, 0.32);
+                tuft(random, x + offset.x, z + offset.z, false);
             }
         }
     }
@@ -215,10 +252,12 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         for along_x in [true, false] {
             let (width, depth) =
                 if along_x { (area.half_x, area.half_z) } else { (area.half_z, area.half_x) };
+            // Neighbouring stones reject many more candidates than long curbs.
+            let rate = if width < 0.55 { 39. } else { 10. };
             for side in [-1., 1.] {
-                for _ in 0..(width * 22.) as usize {
+                for _ in 0..(width * rate) as usize {
                     let along = random.between(-width, width);
-                    let across = side * (depth + random.between(0.11, 0.35));
+                    let across = side * (depth + random.between(0.13, 0.44));
                     let (dx, dz) = if along_x { (along, across) } else { (across, along) };
                     tuft(random, area.x + dx, area.z + dz, true);
                 }
@@ -229,7 +268,7 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
 
 fn plant() -> Copies {
     let paving = footprints();
-    let mut list = Vec::with_capacity(4500);
+    let mut list = Vec::with_capacity(4600);
     trees(&mut Random::new(372), &paving, &mut list);
     shrubs(&mut Random::new(741), &paving, &mut list);
     lawn(&mut Random::new(184), &paving, &mut list);
