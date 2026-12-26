@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim,
+    Aim, guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
         LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
@@ -20,9 +20,11 @@ use telescope_shared::{
         self, BEARING_HEIGHT, GearItem, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_EYEPIECE_32,
         PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
-    sky::{DEG, Optic},
+    sky::{DEG, Optic, SkyState, angles},
+    tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
     yard::{
-        DOORS as YARD_DOORS, SHED_BASE, SHED_SWITCH, SWITCHES as YARD_SWITCHES, TOYS as YARD_TOYS, door_solid,
+        DOORS as YARD_DOORS, SHED_BASE, SHED_HEADLAMP, SHED_SWITCH, SWITCHES as YARD_SWITCHES,
+        TOYS as YARD_TOYS, door_solid,
     },
 };
 
@@ -150,6 +152,11 @@ fn doors(game: &Game) -> HouseDoors {
 fn toys(game: &Game) -> HouseToys {
     let w = &game.host.world;
     w.get_or_default::<HouseToys>(w.only::<HouseToys>().unwrap())
+}
+
+fn field_tools(game: &Game) -> FieldTools {
+    let w = &game.host.world;
+    w.get_or_default::<FieldTools>(w.only::<FieldTools>().unwrap())
 }
 
 fn aim(game: &Game) -> Aim {
@@ -678,4 +685,309 @@ fn step_away_from_a_tube_slewed_across_the_observer() {
     let after = game.host.world.get_or_default::<Spot>(me);
     assert!(body_clear(&game, after), "observer must step away to a clear stance: {after:?}");
     let _ = YARD_DOORS;
+}
+
+#[test]
+fn shed_headlamp_take_cycle_beam_dark_adaptation_and_hang_back() {
+    let mut game = Game::new(1);
+    game.steps(30);
+
+    // Pressing L before owning the headlamp shows a helpful toast and keeps the headlamp off.
+    game.seats[0].press("KeyL");
+    game.steps(6);
+    assert!(!field_tools(&game).headlamp_owned);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_OFF);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("shed hook"),
+        "expected headlamp pickup hint toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // Walk out to the shed and switch the shed light to red so white light comes only from the headlamp.
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.0, 0.045, 0.75));
+    press_e_at(&mut game, SHED_SWITCH, "switch shed light to red");
+    assert_eq!(lights(&game).shed_mode, SHED_RED);
+
+    // Take the wearable headlamp off the shed wall hook.
+    press_e_at(&mut game, SHED_HEADLAMP, "E take headlamp");
+    assert!(field_tools(&game).headlamp_owned);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_OFF);
+    assert!(game.seats[0].page.heard().contains_key("lift_small"));
+    assert_eq!(game.seats[0].page.value("prompt"), "E hang headlamp back up");
+
+    let headlamp_beam = |g: &Game| {
+        g.seats[0].scene.as_ref().unwrap().lights.iter().find(|l| l.id == named("headlamp_beam", 0)).copied()
+    };
+    assert!(headlamp_beam(&game).is_none());
+
+    // Cycle L -> red mode: emits red spotlight and preserves / recovers dark adaptation!
+    game.seats[0].press("KeyL");
+    game.steps(12);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_RED);
+    assert!(game.seats[0].page.heard().contains_key("switch_on"));
+    let red = headlamp_beam(&game).expect("red headlamp beam missing from scene.lights");
+    assert!(red.color.x > 0.9 && red.color.y < 0.1 && red.color.z < 0.1);
+    assert!((red.strength - 2.8).abs() < 1e-4 && (red.reach - 6.5).abs() < 1e-4);
+
+    let adapt_before_red = lights(&game).adapt;
+    // Recover ~20 s in red light so eyes adapt well above white headlamp's 0.235 equilibrium.
+    game.steps(1200);
+    let adapt_after_red = lights(&game).adapt;
+    assert!(
+        adapt_after_red > adapt_before_red + 0.25 && adapt_after_red > 0.45,
+        "red headlamp must allow dark adaptation recovery: {adapt_before_red} -> {adapt_after_red}"
+    );
+
+    // Cycle L -> white mode: emits cool-white spotlight, adds stray light, and bleaches dark adaptation!
+    game.seats[0].press("KeyL");
+    game.steps(12);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_WHITE);
+    assert!(field_tools(&game).headlamp_white_exposure() > 0.8);
+    assert!(field_tools(&game).headlamp_stray() > 0.1);
+    let white = headlamp_beam(&game).expect("white headlamp beam missing from scene.lights");
+    assert!(white.color.x > 0.9 && white.color.y > 0.9 && white.color.z > 0.9);
+    assert!((white.strength - 5.2).abs() < 1e-4 && (white.reach - 11.0).abs() < 1e-4);
+
+    let adapt_before_white = lights(&game).adapt;
+    game.steps(120);
+    let adapt_after_white = lights(&game).adapt;
+    assert!(
+        adapt_after_white < adapt_before_white - 0.15,
+        "white headlamp must bleach dark adaptation: {adapt_before_white} -> {adapt_after_white}"
+    );
+
+    // Cycle L -> off: beam disappears.
+    game.seats[0].press("KeyL");
+    game.steps(12);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_OFF);
+    assert!(headlamp_beam(&game).is_none());
+
+    // Hang the headlamp back on the shed wall hook.
+    press_e_at(&mut game, SHED_HEADLAMP, "E hang headlamp back up");
+    assert!(!field_tools(&game).headlamp_owned);
+    assert_eq!(field_tools(&game).headlamp_mode, HEADLAMP_OFF);
+    assert!(game.seats[0].page.heard().contains_key("fit_small"));
+    assert_eq!(game.seats[0].page.value("prompt"), "E take headlamp");
+}
+
+#[test]
+fn green_laser_pointer_aims_at_selected_target_and_watch_strip_toggles() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+
+    let green_sparks = |g: &Game| {
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .puffs
+            .iter()
+            .filter(|p| p.kind == PuffKind::Spark && p.color.y > 0.9 && p.color.x < 0.25 && p.color.z < 0.45)
+            .copied()
+            .collect::<Vec<_>>()
+    };
+
+    // Toggle laser on foot with KeyT (no target selected -> follows gaze).
+    assert!(green_sparks(&game).is_empty());
+    game.seats[0].press("KeyT");
+    game.steps(12);
+    assert!(field_tools(&game).laser_on);
+    let free_beam = green_sparks(&game);
+    assert!(free_beam.len() >= 10, "expected green laser spark segments, got {}", free_beam.len());
+    game.seats[0].press("KeyT");
+    game.steps(12);
+    assert!(!field_tools(&game).laser_on);
+    assert!(green_sparks(&game).is_empty());
+
+    // Open Field Guide (Tab), select M31 Andromeda Galaxy, and click "Point laser at target".
+    let (m31_idx, m31_spec) = guide::find_target("M31").expect("M31 in Field Guide");
+    game.seats[0].press("Tab");
+    game.steps(8);
+    assert_eq!(game.seats[0].page.value("guide"), "1");
+    game.seats[0].controls.asked.push(format!("target {m31_idx}"));
+    game.steps(10);
+    assert_eq!(field_tools(&game).selected_index(), Some(m31_idx));
+    assert_eq!(game.seats[0].page.value("target_name"), "Andromeda Galaxy");
+
+    game.seats[0].controls.asked.push("laser".to_owned());
+    game.steps(12);
+    assert_eq!(game.seats[0].page.value("guide"), "");
+    assert!(field_tools(&game).laser_on);
+
+    let l = lights(&game);
+    let d = doors(&game);
+    let sky = SkyState::at(f64::from(l.elapsed), l.stray_lamps(d.shed_closed()), l.adapt);
+    let m31_dir = guide::target_direction(m31_spec, &sky);
+    let targeted_beam = green_sparks(&game);
+    assert!(targeted_beam.len() >= 10);
+    let beam_dir = targeted_beam[0].way.direction().expect("non-zero laser segment");
+    assert!(
+        beam_dir.dot(m31_dir) > 0.999,
+        "laser beam must point straight at M31: beam={beam_dir:?}, m31={m31_dir:?}"
+    );
+
+    // Pocket watch & compass strip toggles cleanly on foot with V.
+    assert_eq!(game.seats[0].page.value("watch"), "");
+    game.seats[0].press("KeyV");
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("watch"), "1");
+    let readout = game.seats[0].page.value("watch_text");
+    assert!(
+        readout.contains("MDT")
+            && readout.contains("Facing")
+            && readout.contains("SQM")
+            && readout.contains("Eyes")
+            && readout.contains("Logged 0/36"),
+        "unexpected pocket watch readout: {readout}"
+    );
+    game.seats[0].press("KeyV");
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("watch"), "");
+}
+
+#[test]
+fn field_guide_time_skip_advances_night_and_raises_m42_orion() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+
+    let (_, m42) = guide::find_target("M42").expect("M42 in Field Guide");
+    let elapsed_start = lights(&game).elapsed;
+    let sky_start = SkyState::at(f64::from(elapsed_start), 0.0, 1.0);
+    let (alt_start, _) = guide::alt_az_deg(guide::target_direction(m42, &sky_start));
+    assert!(alt_start < 0.0, "M42 should start below horizon, got {alt_start:.2}°");
+
+    // Open Field Guide with Tab and click +3 hours ("wait 180").
+    game.seats[0].press("Tab");
+    game.steps(8);
+    assert_eq!(game.seats[0].page.value("guide"), "1");
+    assert_eq!(game.seats[0].page.value("targets").lines().count(), 36);
+    let clock_before = game.seats[0].page.value("guide_clock").to_owned();
+
+    game.seats[0].controls.asked.push("wait 180".to_owned());
+    game.steps(12);
+
+    let elapsed_after = lights(&game).elapsed;
+    assert!(
+        elapsed_after - elapsed_start >= 10_800.0,
+        "wait 180 must advance clock by 3 hours: {elapsed_start} -> {elapsed_after}"
+    );
+    let clock_after = game.seats[0].page.value("guide_clock").to_owned();
+    assert_ne!(clock_before, clock_after);
+    assert!(clock_after.contains("23:"), "expected 23:xx MDT after +3h, got {clock_after}");
+
+    let sky_after = SkyState::at(f64::from(elapsed_after), 0.0, 1.0);
+    let (alt_after, _) = guide::alt_az_deg(guide::target_direction(m42, &sky_after));
+    assert!(alt_after > 0.0, "M42 Orion must rise above the horizon after +3h, got {alt_after:.2}°");
+
+    let m42_row = game.seats[0]
+        .page
+        .value("targets")
+        .lines()
+        .find(|line| line.starts_with("M42"))
+        .expect("M42 row missing from Field Guide targets list");
+    assert!(
+        !m42_row.contains("below horizon") && m42_row.contains("° up"),
+        "expected M42 row to show risen altitude, got {m42_row}"
+    );
+
+    // Escape closes the Field Guide cleanly.
+    game.seats[0].press("Escape");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("guide"), "");
+}
+
+#[test]
+fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble DobBase + BigTub8 + Eyepiece32 (no finder, so E enters 32 mm eyepiece directly while defocused!).
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+
+    // Turn laser on before entering the telescope and verify entering turns it off automatically.
+    game.seats[0].press("KeyT");
+    game.steps(10);
+    assert!(field_tools(&game).laser_on);
+
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+    assert!(!field_tools(&game).laser_on, "laser must turn off automatically when observing");
+
+    // Sight along the tube (1×) to center the Moon, then switch back to the defocused 32 mm eyepiece.
+    walk(&mut game, "KeyV", 6);
+    assert_eq!(aim(&game).optic(), Optic::Eye);
+    let (moon_idx, moon_spec) = guide::find_target("Moon").expect("Moon in Field Guide");
+    for _ in 0..24 {
+        let l = lights(&game);
+        let sky = SkyState::at(f64::from(l.elapsed), 0.0, 1.0);
+        let moon_dir = guide::target_direction(moon_spec, &sky);
+        let (target_az, target_alt) = angles(moon_dir);
+        let cur = aim(&game);
+        let d_az = (target_az - cur.az + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        let d_alt = target_alt - cur.alt;
+        if d_az.abs() < 0.001 && d_alt.abs() < 0.001 {
+            break;
+        }
+        // In 1× sight, nudge(-look_left, look_up) has sign +1 and power 1.
+        let look_left = -d_az * das_math::cos(cur.alt).max(0.1);
+        let look_up = d_alt;
+        game.seats[0].turn(look_left.clamp(-0.25, 0.25), look_up.clamp(-0.25, 0.25));
+        game.steps(6);
+    }
+    // Return to 32 mm eyepiece (still defocused at 27.5 mm).
+    walk(&mut game, "KeyV", 6);
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+
+    // While defocused (27.5 mm -> defocus > 12 arcsec), Moon must NOT auto-log yet!
+    game.steps(10);
+    assert!(
+        !field_tools(&game).is_logged(moon_idx),
+        "Moon must not auto-log while eyepiece is badly defocused (focus={})",
+        aim(&game).focus_mm
+    );
+
+    // Rack the focuser 7 notches inward to sharp focus (24.0 mm) -> Moon auto-logs + toast fires!
+    for _ in 0..7 {
+        game.seats[0].controls.wheel = -1.0;
+        game.steps(3);
+    }
+    game.steps(12);
+    assert!(
+        field_tools(&game).is_logged(moon_idx),
+        "focused Moon in eyepiece must auto-log in FieldTools::logged_mask()"
+    );
+    assert_eq!(field_tools(&game).logged_count(), 1);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("Logged: Moon (1/36)"),
+        "expected auto-log toast for Moon, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
 }

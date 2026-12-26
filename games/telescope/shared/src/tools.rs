@@ -20,7 +20,7 @@ pub const HEADLAMP_WHITE_EXPOSURE: f32 = 0.90;
 pub const HEADLAMP_WHITE_STRAY: f32 = 0.18;
 
 /// World position of the shed wall hook beside the shed light switch where the headlamp hangs.
-pub const SHED_HEADLAMP_HOOK: Vec3 = Vec3::new(6.10, 1.50, 0.86);
+pub const SHED_HEADLAMP_HOOK: Vec3 = crate::yard::SHED_HEADLAMP;
 
 /// Preset time-skip jumps (in minutes) offered in the Field Guide: 15 min, 1 hr, 3 hr.
 pub const WAIT_MINUTES: [u32; 3] = [15, 60, 180];

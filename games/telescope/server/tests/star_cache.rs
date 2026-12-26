@@ -1,13 +1,4 @@
-#[path = "../src/star_cache.rs"]
-mod star_cache;
-
 use das_math::{Vec3, asin, sin_cos};
-use star_cache::{
-    ATTRIBUTION, CacheConfig, CacheManifest, CurlFetcher, ENV_CACHE_DIR, ENV_FETCH_CATALOGUES,
-    FORMAT_VERSION, FetchError, Fetcher, GaiaRelease, MAGIC, MANIFEST_FILENAME, PACK_FILENAME, PackedStar,
-    SourceKind, StarCache, build_gaia_band_adql, build_gaia_cone_adql, cell_key, gaia_bp_rp_to_bv,
-    source_flags,
-};
 use std::f32::consts::PI;
 use std::f64::consts::PI as PI_F64;
 use std::fs;
@@ -16,6 +7,12 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use telescope_server::star_cache::{
+    ATTRIBUTION, CacheConfig, CacheManifest, CurlFetcher, ENV_CACHE_DIR, ENV_FETCH_CATALOGUES,
+    FORMAT_VERSION, FetchError, Fetcher, GaiaRelease, MAGIC, MANIFEST_FILENAME, PACK_FILENAME, PackedStar,
+    SourceKind, StarCache, build_gaia_band_adql, build_gaia_cone_adql, cell_key, gaia_bp_rp_to_bv,
+    source_flags,
+};
 
 const DEG_F32: f32 = PI / 180.0;
 const ARCSEC_PER_RAD: f32 = (180.0 / PI) * 3600.0;

@@ -72,7 +72,6 @@ impl Yard {
     }
 
     /// The hook stays in the joinery when the player takes the lamp.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub fn set_headlamp(&mut self, on_hook: bool, highlight: bool) {
         self.headlamp_on_hook = on_hook;
         self.highlight_headlamp = highlight;

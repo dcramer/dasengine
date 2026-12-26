@@ -148,6 +148,8 @@ fn handling_and_switch_helpers_play_the_matching_foley() {
     }
     sound.on_optic_switch(&mut page);
     assert!(page.heard().contains_key("optic_switch"));
+    sound.on_log(&mut page);
+    assert!(page.heard().contains_key("optic_switch"));
     for (open, name) in [(true, "door_open"), (false, "door_close")] {
         sound.on_door(&mut page, open);
         assert!(page.heard().contains_key(name));

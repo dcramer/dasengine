@@ -9,21 +9,25 @@ mod yard;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::{Vec3, tan};
+use das_math::{Vec3, powf, tan};
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
-use das_render::{Pack, Scene};
+use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
+use std::collections::VecDeque;
 use telescope_shared::{
-    Aim, BEARING, FINE, Input, LEAVE, Observing, REMOVE, TargetInfo, Telescope, USE, WIDE, WorldTarget,
+    Aim, BEARING, FINE, GUIDE, GuideCommand, HEADLAMP, Input, LASER, LEAVE, Observing, REMOVE, TargetInfo,
+    Telescope, USE, WIDE, WorldTarget, guide,
     house_state::{
-        DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SWITCHES, TOY_COUNT,
+        DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
+        TOY_COUNT,
     },
     inspect_target,
     items::{
         self, GearItem, ItemAction, PART_BIG_TUB_8, PART_COUNT, PART_DOB_BASE, PART_EYEPIECE_9,
         PART_EYEPIECE_32, PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
-    sky::{Optic, SkyState},
+    sky::{self, DEG, Optic, SkyState},
+    tools::{self, FieldTools},
 };
 
 const ACTIONS: &[Action] = &[
@@ -39,6 +43,9 @@ const ACTIONS: &[Action] = &[
     Action { name: "chart", says: "Constellation lines", keys: &["KeyN"] },
     Action { name: "focus_in", says: "Focus in", keys: &["BracketLeft"] },
     Action { name: "focus_out", says: "Focus out", keys: &["BracketRight"] },
+    Action { name: "headlamp", says: "Headlamp (red / white / off)", keys: &["KeyL"] },
+    Action { name: "laser", says: "Green laser pointer", keys: &["KeyT"] },
+    Action { name: "guide", says: "Field Guide & logbook", keys: &["Tab"] },
 ];
 
 #[derive(Clone, Copy)]
@@ -50,6 +57,10 @@ struct PreviousAudio {
     focus_mm: f32,
     gear_states: [u32; PART_COUNT],
     toys: HouseToys,
+    headlamp_owned: bool,
+    headlamp_mode: u32,
+    laser_on: bool,
+    logged_mask: u64,
 }
 
 #[derive(Default)]
@@ -63,6 +74,11 @@ pub struct TelescopeView {
     gear: gear::Gear,
     audio: audio::Soundscape,
     constellations: bool,
+    guide_open: bool,
+    watch_open: bool,
+    commands: VecDeque<GuideCommand>,
+    toast_text: String,
+    toast_timer: f32,
     before: f64,
     last_focus_sound: f64,
     previous: Option<PreviousAudio>,
@@ -108,6 +124,7 @@ fn format_prompt(
     lights: HouseLights,
     doors: &HouseDoors,
     toys: &HouseToys,
+    tools: FieldTools,
     target: TargetInfo,
 ) -> String {
     let kind_of = |e: Entity| world.get::<GearItem>(e).map_or(PART_DOB_BASE, |g| g.kind);
@@ -156,6 +173,13 @@ fn format_prompt(
                     _ => "E trigger the cuckoo clock",
                 };
                 return text.to_owned();
+            }
+            WorldTarget::Headlamp => {
+                return if tools.headlamp_owned {
+                    "E hang headlamp back up".to_owned()
+                } else {
+                    "E take headlamp".to_owned()
+                };
             }
             WorldTarget::Item(action) => match action {
                 ItemAction::PickUp(e) => {
@@ -239,10 +263,79 @@ impl View for TelescopeView {
     }
 
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
+        let view = world.get_or_default::<Aim>(me).view;
+        let field_tools = world
+            .only::<FieldTools>()
+            .and_then(|root| world.get::<FieldTools>(root))
+            .copied()
+            .unwrap_or_default();
+
+        if controls.struck.contains("guide") {
+            self.guide_open = !self.guide_open;
+            self.commands.push_back(GuideCommand::SetGuideOpen(self.guide_open));
+        }
+        if controls.struck.contains("Escape") && self.guide_open {
+            self.guide_open = false;
+            self.commands.push_back(GuideCommand::SetGuideOpen(false));
+        }
+
+        for asked in &controls.asked {
+            match asked.as_str() {
+                "close" => {
+                    if self.guide_open {
+                        self.guide_open = false;
+                        self.commands.push_back(GuideCommand::SetGuideOpen(false));
+                    }
+                }
+                "laser" => {
+                    self.commands.push_back(GuideCommand::EnableLaser);
+                    if self.guide_open {
+                        self.guide_open = false;
+                        self.commands.push_back(GuideCommand::SetGuideOpen(false));
+                    }
+                }
+                "clear-target" => {
+                    self.commands.push_back(GuideCommand::ClearTarget);
+                }
+                _ => {
+                    if let Some((verb, arg)) = asked.split_once(' ') {
+                        match verb {
+                            "target" => {
+                                if let Ok(idx) = arg.parse::<usize>()
+                                    && idx < guide::TARGETS.len()
+                                {
+                                    self.commands.push_back(GuideCommand::SelectTarget(idx));
+                                }
+                            }
+                            "wait" => {
+                                if let Ok(mins) = arg.parse::<u32>()
+                                    && mins > 0
+                                {
+                                    self.commands.push_back(GuideCommand::WaitMinutes(mins.min(900)));
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+
+        if self.guide_open {
+            return;
+        }
+
         if controls.struck.contains("chart") {
             self.constellations = !self.constellations;
         }
-        let view = world.get_or_default::<Aim>(me).view;
+        if controls.struck.contains("wide") && view == 0 {
+            self.watch_open = !self.watch_open;
+        }
+        if controls.struck.contains("headlamp") && view == 0 && !field_tools.headlamp_owned {
+            self.toast_text = "Pick up the headlamp from the shed hook first".to_owned();
+            self.toast_timer = 2.5;
+        }
+
         let gain = if controls.is_down("fine") && view != 0 { 0.16 } else { 1.0 };
         self.left += controls.turn().0 * gain;
         self.up += controls.turn().1 * gain;
@@ -252,6 +345,10 @@ impl View for TelescopeView {
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
+        let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
+        if self.guide_open {
+            return Input { command, ..Input::default() };
+        }
         let key_focus = controls.axis("focus_out", "focus_in") * 0.25;
         Input {
             right: controls.axis("right", "left"),
@@ -264,8 +361,12 @@ impl View for TelescopeView {
                 ("wide", WIDE),
                 ("fine", FINE),
                 ("remove", REMOVE),
+                ("headlamp", HEADLAMP),
+                ("laser", LASER),
+                ("guide", GUIDE),
             ]),
             focus_delta: std::mem::take(&mut self.focus) + key_focus,
+            command,
         }
     }
 
@@ -291,9 +392,11 @@ impl View for TelescopeView {
         let lights = world.get_or_default::<HouseLights>(root);
         let doors = world.get_or_default::<HouseDoors>(root);
         let toys = world.get_or_default::<HouseToys>(root);
+        let field_tools = world.get_or_default::<FieldTools>(root);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
-        let target = if aim.view == 0 { inspect_target(world, me) } else { TargetInfo::default() };
+        let target =
+            if aim.view == 0 && !self.guide_open { inspect_target(world, me) } else { TargetInfo::default() };
 
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
@@ -318,7 +421,7 @@ impl View for TelescopeView {
             scene.look.darkest = 0.05;
         }
 
-        let lamps = lights.stray_lamps(doors.shed_closed());
+        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
         let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
 
@@ -334,15 +437,68 @@ impl View for TelescopeView {
             Some(WorldTarget::Toy(idx)) => Some(idx),
             _ => None,
         };
+        let highlight_headlamp = matches!(target.primary, Some(WorldTarget::Headlamp));
 
         self.yard.set_lights(lights.mask);
         self.yard.set_shed_mode(lights.shed_mode);
+        self.yard.set_headlamp(!field_tools.headlamp_owned, highlight_headlamp);
         self.yard.set_countdown(until_dawn);
         self.yard.set_highlight_switch(highlight_switch);
         self.yard.set_doors(doors.open_array(), highlight_door);
         self.yard.set_toys(toys.poses(), highlight_toy);
         self.yard.draw(scene);
         self.foliage.draw(scene);
+
+        // Wearable shed headlamp beam (eye-relative real spotlight).
+        if field_tools.headlamp_owned && field_tools.headlamp_mode != tools::HEADLAMP_OFF && aim.view == 0 {
+            let (color, strength, reach, cone_deg) = if field_tools.headlamp_mode == tools::HEADLAMP_RED {
+                (Vec3::new(1.0, 0.05, 0.02), 2.8, 6.5, 58.0)
+            } else {
+                (Vec3::new(0.95, 0.96, 1.0), 5.2, 11.0, 52.0)
+            };
+            scene.lights.push(Light {
+                id: named("headlamp_beam", 0),
+                at: Vec3::ZERO,
+                color,
+                strength,
+                reach,
+                way: scene.eye.turn.forward(),
+                cone: cone_deg * DEG,
+                shadows: false,
+                air: 0.0,
+                lens: 0.65,
+                size: 0.04,
+                even: 0.8,
+            });
+        }
+
+        // Green 532 nm astronomy laser pointer beam on foot.
+        if field_tools.laser_on && aim.view == 0 {
+            let origin = scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12;
+            let dir = field_tools.laser_direction(scene.eye.turn.forward(), &sky);
+            const SEGMENTS: usize = 16;
+            const MIN_DIST: f32 = 0.35;
+            const MAX_DIST: f32 = 95.0;
+            for i in 0..SEGMENTS {
+                let t0 = i as f32 / SEGMENTS as f32;
+                let t1 = (i + 1) as f32 / SEGMENTS as f32;
+                let d0 = MIN_DIST + (MAX_DIST - MIN_DIST) * (t0 * t0);
+                let d1 = MIN_DIST + (MAX_DIST - MIN_DIST) * (t1 * t1);
+                let mid = 0.5 * (d0 + d1);
+                let len = d1 - d0;
+                let fade = powf((1.0 - 0.5 * (t0 + t1)).max(0.0), 1.35);
+                scene.puffs.push(Puff {
+                    kind: PuffKind::Spark,
+                    at: origin + dir * mid,
+                    way: dir * (len * 1.03),
+                    size: 0.0045 + mid * 0.00055,
+                    color: Vec3::new(0.12, 1.0, 0.32),
+                    alpha: (0.25 + 0.65 * fade).clamp(0.15, 0.95),
+                    glow: 1.8 * fade + 0.25,
+                    ..Puff::default()
+                });
+            }
+        }
 
         let ep_kind = if aim.eyepiece == PART_EYEPIECE_9 { PART_EYEPIECE_9 } else { PART_EYEPIECE_32 };
         let defocus = if aim.view == 2 { items::defocus_arcsec(ep_kind, aim.focus_mm) } else { 0.0 };
@@ -354,7 +510,8 @@ impl View for TelescopeView {
         };
         self.catalogue.draw_at(scene, optic, &sky, self.constellations, defocus);
 
-        page.show("dot", optic == Optic::Eye);
+        page.free_mouse(self.guide_open);
+        page.show("dot", optic == Optic::Eye && !self.guide_open);
         page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder);
         page.show("stop", optic != Optic::Eye);
@@ -404,6 +561,34 @@ impl View for TelescopeView {
                 self.audio.on_focus(page);
                 self.last_focus_sound = now;
             }
+            if !prev.headlamp_owned && field_tools.headlamp_owned {
+                self.audio.on_lift(page, false);
+            } else if prev.headlamp_owned && !field_tools.headlamp_owned {
+                self.audio.on_fit(page, false);
+            } else if prev.headlamp_owned
+                && field_tools.headlamp_owned
+                && prev.headlamp_mode != field_tools.headlamp_mode
+            {
+                self.audio.on_switch(page, field_tools.headlamp_mode != tools::HEADLAMP_OFF, false);
+            }
+            if prev.laser_on != field_tools.laser_on {
+                self.audio.on_switch(page, field_tools.laser_on, false);
+            }
+            let newly_logged = field_tools.logged_mask() & !prev.logged_mask;
+            if newly_logged != 0 {
+                let idx = newly_logged.trailing_zeros() as usize;
+                if let Some(spec) = guide::TARGETS.get(idx) {
+                    let count = field_tools.logged_count();
+                    let total = guide::TARGETS.len();
+                    self.toast_text = if spec.id == spec.name {
+                        format!("Logged: {} ({count}/{total})", spec.name)
+                    } else {
+                        format!("Logged: {} — {} ({count}/{total})", spec.id, spec.name)
+                    };
+                    self.toast_timer = 4.0;
+                    self.audio.on_log(page);
+                }
+            }
             for kind in 0..PART_COUNT {
                 let before = prev.gear_states[kind];
                 let after = gear_states[kind];
@@ -440,7 +625,115 @@ impl View for TelescopeView {
             focus_mm: aim.focus_mm,
             gear_states,
             toys,
+            headlamp_owned: field_tools.headlamp_owned,
+            headlamp_mode: field_tools.headlamp_mode,
+            laser_on: field_tools.laser_on,
+            logged_mask: field_tools.logged_mask(),
         });
+
+        // Update theme, toasts, pocket watch, and Field Guide overlay.
+        let white_headlamp = field_tools.headlamp_owned && field_tools.headlamp_mode == tools::HEADLAMP_WHITE;
+        page.set("guide_theme", if lamps < 0.2 && !white_headlamp { "red" } else { "night" });
+
+        if self.toast_timer > 0.0 {
+            self.toast_timer = (self.toast_timer - dt).max(0.0);
+        }
+        let show_toast = self.toast_timer > 0.0 && !self.toast_text.is_empty();
+        page.show("toast", show_toast);
+        page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
+
+        let lit_count = lights.mask.count_ones() + u32::from(lights.shed_mode == SHED_WHITE);
+        let show_watch = self.watch_open && aim.view == 0 && !self.guide_open;
+        page.show("watch", show_watch);
+        if show_watch {
+            let (az_rad, _) = sky::angles(scene.eye.turn.forward());
+            let readout =
+                tools::watch_readout(lights.elapsed, -az_rad, sky.night.sqm, lights.adapt, lit_count);
+            page.set(
+                "watch_text",
+                format!("{readout} · Logged {}/{}", field_tools.logged_count(), guide::TARGETS.len()),
+            );
+        }
+
+        page.show("guide", self.guide_open);
+        if self.guide_open {
+            page.set(
+                "guide_clock",
+                format!("Oct 21–22, 2020 · {}", guide::simulated_clock_text(lights.elapsed)),
+            );
+            page.set("guide_sqm", format!("SQM {:.1}", sky.night.sqm));
+            page.set(
+                "guide_limit",
+                format!(
+                    "Mag {:.1} eye · {:.1} at 37.5×",
+                    sky.night.faintest,
+                    Optic::Plossl.limit(&sky.night)
+                ),
+            );
+            page.set("guide_adapt", format!("{}%", (lights.adapt.clamp(0.0, 1.0) * 100.0).round() as u32));
+            let lights_label = match lit_count {
+                0 => "All lights off".to_owned(),
+                1 => "1 light still on".to_owned(),
+                n => format!("{n} lights still on"),
+            };
+            page.set("guide_lights", lights_label);
+            page.show("guide_lights_hint", lit_count > 0);
+            page.set(
+                "guide_gear",
+                format!(
+                    "Headlamp: {} · Laser: {}",
+                    field_tools.headlamp_label(),
+                    if field_tools.laser_on { "on" } else { "off" }
+                ),
+            );
+            page.set(
+                "guide_logged",
+                format!("{} / {} logged", field_tools.logged_count(), guide::TARGETS.len()),
+            );
+
+            if let Some(spec) = field_tools.selected_spec() {
+                let dir = guide::target_direction(spec, &sky);
+                let (alt_deg, az_deg) = guide::alt_az_deg(dir);
+                page.show("has_target", true);
+                page.set("target_name", spec.name);
+                page.set("target_sub", spec.subtitle);
+                page.set("target_where", guide::where_text(az_deg, alt_deg));
+                page.set("target_power", format!("Best power: {}", spec.best_power));
+                page.set("target_see", spec.see);
+                page.show("target_can_laser", aim.view == 0);
+            } else {
+                page.show("has_target", false);
+            }
+
+            let mut rows: Vec<(f32, usize, [String; 5])> = guide::TARGETS
+                .iter()
+                .enumerate()
+                .map(|(idx, spec)| {
+                    let dir = guide::target_direction(spec, &sky);
+                    let (alt_deg, az_deg) = guide::alt_az_deg(dir);
+                    let name = if spec.id == spec.name {
+                        spec.name.to_owned()
+                    } else {
+                        format!("{} · {}", spec.id, spec.name)
+                    };
+                    let meta = format!("{} · {}", spec.kind.label(), guide::where_text(az_deg, alt_deg));
+                    let badge = if field_tools.is_logged(idx) { "✓".to_owned() } else { String::new() };
+                    let action = format!("target {idx}");
+                    let mark = if field_tools.selected_index() == Some(idx) {
+                        "selected"
+                    } else if field_tools.is_logged(idx) {
+                        "logged"
+                    } else if alt_deg <= 0.0 {
+                        "down"
+                    } else {
+                        ""
+                    };
+                    (alt_deg, idx, [name, meta, badge, action, mark.to_owned()])
+                })
+                .collect();
+            rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+            page.list("targets", rows.into_iter().map(|(_, _, row)| row));
+        }
 
         if aim.view != 0 {
             page.set("prompt", "");
@@ -448,16 +741,19 @@ impl View for TelescopeView {
             page.show("prompt_top", false);
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let hint = match optic {
-                Optic::Eye => "1× · WASD aim · Shift fine · E optic · N lines · Q exit".to_owned(),
+                Optic::Eye => {
+                    "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
+                }
                 Optic::Finder => {
-                    "8×50 · WASD aim · Shift fine · E eyepiece · V sight · N lines · Q exit".to_owned()
+                    "8×50 · WASD aim · Shift fine · E eyepiece · V sight · Tab guide · N lines · Q exit"
+                        .to_owned()
                 }
                 Optic::Plossl => format!(
-                    "32 mm (37.5×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · N lines · Q exit",
+                    "32 mm (37.5×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · Tab guide · N lines · Q exit",
                     aim.focus_mm
                 ),
                 Optic::Plossl9 => format!(
-                    "9 mm (133×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · N lines · Q exit",
+                    "9 mm (133×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · Tab guide · N lines · Q exit",
                     aim.focus_mm
                 ),
             };
@@ -466,12 +762,15 @@ impl View for TelescopeView {
         }
 
         self.gear.draw_items(session, now, dt, scene, target);
-        let prompt = format_prompt(world, lights, &doors, &toys, target);
+        let prompt = format_prompt(world, lights, &doors, &toys, field_tools, target);
         let top_prompt = walker.pitch < -0.30;
-        page.show("prompt_low", !prompt.is_empty() && !top_prompt);
-        page.show("prompt_top", !prompt.is_empty() && top_prompt);
-        page.set("prompt", prompt);
-        page.set("hint", "WASD walk · Mouse look · E use · X remove · Q drop · N sky lines");
+        page.show("prompt_low", !self.guide_open && !prompt.is_empty() && !top_prompt);
+        page.show("prompt_top", !self.guide_open && !prompt.is_empty() && top_prompt);
+        page.set("prompt", if self.guide_open { String::new() } else { prompt });
+        page.set(
+            "hint",
+            "WASD walk · E use · X remove · Q drop · L lamp · T laser · V watch · Tab guide · N lines",
+        );
     }
 }
 

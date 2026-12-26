@@ -161,6 +161,10 @@ impl Soundscape {
         page.play("optic_switch", Heard::default());
     }
 
+    pub fn on_log(&self, page: &mut Page) {
+        page.play("optic_switch", Heard { loud: 0.65, pitch: 1.35, ..Heard::default() });
+    }
+
     pub fn on_door(&self, page: &mut Page, open: bool) {
         page.play(if open { "door_open" } else { "door_close" }, Heard::default());
     }

@@ -1,4 +1,5 @@
 <style>
+  [hidden] { display:none !important }
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
   .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh #000c }
   /* Centre the wires on the viewport independently of the fractional stop size. */
@@ -8,7 +9,7 @@
   .reticle::after { top:calc(50% - .5px); left:0; right:0; height:1px }
   .dot { border-radius:50%; width:3px; height:3px; background:#fff; box-shadow:0 0 2px #000 }
   .sight { box-sizing:border-box; border:1px solid #fff9; border-radius:50%; width:12px; height:12px }
-  .prompt,.hint { color:#f6f1e6; font:14px/1.5 system-ui,sans-serif; pointer-events:none }
+  .prompt,.hint,.watch,.toast { color:#f6f1e6; font:14px/1.5 system-ui,sans-serif; pointer-events:none }
   .prompt {
     top:auto; bottom:64px; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px); box-sizing:border-box;
     padding:7px 16px; font-weight:500; text-align:center; background:#0a101ad9; backdrop-filter:blur(8px);
@@ -17,6 +18,94 @@
   .prompt-top { top:24px; bottom:auto }
   .prompt kbd { display:inline-block; margin:0 2px; padding:0 5px; border:1px solid #f5e8cb99; border-radius:4px; background:#fff1d514; font:600 13px/18px system-ui,sans-serif }
   .hint { position:fixed; bottom:16px; left:20px; right:20px; font-size:13px; color:#e4e1d9; text-shadow:0 1px 2px #000,0 0 4px #050814; white-space:pre-wrap }
+
+  /* Pocket watch & compass strip + auto-logging toast */
+  .watch, .toast {
+    position:fixed; left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 32px);
+    box-sizing:border-box; padding:6px 16px; border-radius:20px; backdrop-filter:blur(8px);
+    background:#0a101ae0; border:1px solid #ede7d738; box-shadow:0 3px 12px #0006; font-variant-numeric:tabular-nums
+  }
+  .watch { top:18px; font-size:13px; letter-spacing:0.01em }
+  .toast { top:58px; font-size:14px; font-weight:600; color:#f7e4b4; border-color:#e8be6a66 }
+  .watch[data-is="red"], .toast[data-is="red"] {
+    background:#140304e8; color:#e64538; border-color:#a8241c66; box-shadow:0 3px 12px #0008
+  }
+
+  /* Field Guide & Logbook overlay */
+  .guide {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(920px, 94vw); max-height:min(760px, 84vh);
+    display:flex; flex-direction:column; box-sizing:border-box;
+    padding:20px 24px; border-radius:14px; pointer-events:auto;
+    font:14px/1.45 system-ui,sans-serif; color:#f4efe2;
+    background:#0a101aeb; backdrop-filter:blur(12px);
+    border:1px solid #ede7d733; box-shadow:0 18px 48px #000a
+  }
+  .guide[hidden] { display:none }
+  .guide-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding-bottom:12px; border-bottom:1px solid #ffffff1c }
+  .guide-head h1 { margin:0; font-size:19px; font-weight:600; letter-spacing:0.01em }
+  .guide-head .clock { font-size:13px; opacity:0.82; font-variant-numeric:tabular-nums }
+  .guide-cols { display:grid; grid-template-columns:minmax(270px, 0.95fr) minmax(300px, 1.15fr); gap:20px; margin-top:14px; min-height:0; flex:1 }
+  .guide-left, .guide-right { display:flex; flex-direction:column; gap:12px; min-height:0 }
+  .guide h2 { margin:0; font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:0.08em; opacity:0.72 }
+  .guide-box { padding:12px 14px; border-radius:10px; background:#ffffff08; border:1px solid #ffffff14; display:flex; flex-direction:column; gap:6px }
+  .guide-stats { display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; font-size:13px; font-variant-numeric:tabular-nums }
+  .guide-stats .wide { grid-column:1 / -1 }
+  .guide-note { font-size:12px; opacity:0.84; color:#f0cf85 }
+  .guide-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+  .guide button {
+    font:inherit; font-size:13px; font-weight:500; color:inherit; cursor:pointer;
+    padding:6px 12px; border-radius:8px; background:#ffffff12; border:1px solid #ffffff26;
+    transition:background 0.12s ease, border-color 0.12s ease
+  }
+  .guide button:hover, .guide button:focus-visible { background:#ffffff22; border-color:#f0cf8599; outline:none }
+  .guide .btn-accent { background:#e8be6a24; border-color:#e8be6a77; color:#fae1a2 }
+  .guide .btn-accent:hover { background:#e8be6a38 }
+  .target-card h3 { margin:0; font-size:16px; font-weight:600 }
+  .target-card .sub { font-size:12px; opacity:0.74 }
+  .target-card .where { font-size:13px; font-weight:500; color:#f0cf85; font-variant-numeric:tabular-nums }
+  .target-card .see { margin:2px 0 4px; font-size:13px; opacity:0.92; line-height:1.45 }
+  .guide-keys { font-size:12px; opacity:0.78; line-height:1.65 }
+  .guide-keys kbd { display:inline-block; padding:0 5px; margin:0 2px; border-radius:4px; border:1px solid #ffffff38; background:#ffffff10; font:600 11px/17px system-ui,sans-serif }
+
+  .targets-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px }
+  .targets-head .count { font-size:13px; font-weight:600; color:#f0cf85; font-variant-numeric:tabular-nums }
+  .target-list { flex:1; min-height:0; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:4px }
+  .target-row {
+    width:100%; display:flex; align-items:center; justify-content:space-between; gap:10px;
+    text-align:left; padding:8px 11px; border-radius:8px;
+    background:#ffffff08; border:1px solid #ffffff12
+  }
+  .target-row .target-main { display:flex; flex-direction:column; gap:1px; min-width:0 }
+  .target-row b { font-size:13.5px; font-weight:600 }
+  .target-row small { font-size:12px; opacity:0.74; font-variant-numeric:tabular-nums }
+  .target-row .badge { font-size:15px; font-weight:700; color:#7ee08f; flex-shrink:0 }
+  .target-row[data-is="selected"] { background:#e8be6a24; border-color:#e8be6aaa }
+  .target-row[data-is="logged"] { border-color:#7ee08f44 }
+  .target-row[data-is="down"] { opacity:0.54 }
+
+  /* Automatic dark-adapted red-light night mode (zero blue/white emission) */
+  .guide[data-is="red"] {
+    color:#e4473a; background:#120304f0; border-color:#9e241b66; box-shadow:0 18px 48px #000c
+  }
+  .guide[data-is="red"] .guide-head { border-bottom-color:#9e241b55 }
+  .guide[data-is="red"] .guide-box { background:#3a070733; border-color:#9e241b44 }
+  .guide[data-is="red"] .guide-note,
+  .guide[data-is="red"] .target-card .where,
+  .guide[data-is="red"] .targets-head .count { color:#ff5c4a }
+  .guide[data-is="red"] button { background:#450a0a66; border-color:#b52b2066; color:#eb5344 }
+  .guide[data-is="red"] button:hover,
+  .guide[data-is="red"] button:focus-visible { background:#63101088; border-color:#ff5c4aaa }
+  .guide[data-is="red"] .btn-accent { background:#6e121288; border-color:#e84838aa; color:#ff6b59 }
+  .guide[data-is="red"] .guide-keys kbd { border-color:#b52b2077; background:#450a0a66 }
+  .guide[data-is="red"] .target-row { background:#33060644; border-color:#8f1f1744 }
+  .guide[data-is="red"] .target-row[data-is="selected"] { background:#6e121288; border-color:#ff5c4acc }
+  .guide[data-is="red"] .target-row[data-is="logged"] { border-color:#cc3a2d88 }
+  .guide[data-is="red"] .target-row .badge { color:#ff6452 }
+
+  @media (max-width: 720px) {
+    .guide-cols { grid-template-columns:1fr }
+  }
 </style>
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
@@ -26,6 +115,82 @@
   <div class="scope dot" data-show="sight="></div>
   <div class="scope sight" data-show="sight"></div>
 </div>
+<div class="watch" data-show="watch" data-mark="guide_theme"><span data-text="watch_text"></span></div>
+<div class="toast" data-show="toast" data-mark="guide_theme"><span data-text="toast_text"></span></div>
 <div class="scope prompt" data-show="prompt_low"><span data-text="prompt"></span></div>
 <div class="scope prompt prompt-top" data-show="prompt_top"><span data-text="prompt"></span></div>
 <div class="hint" data-text="hint"></div>
+
+<section class="guide" data-show="guide" data-mark="guide_theme" aria-label="Field Guide">
+  <header class="guide-head">
+    <div>
+      <h1>Boulder Field Guide</h1>
+      <div class="clock" data-text="guide_clock"></div>
+    </div>
+    <button data-do="close">Close (Tab / Esc)</button>
+  </header>
+  <div class="guide-cols">
+    <div class="guide-left">
+      <div class="guide-box">
+        <h2>Tonight's Sky</h2>
+        <div class="guide-stats">
+          <strong data-text="guide_sqm"></strong>
+          <span>Eyes <strong data-text="guide_adapt"></strong></span>
+          <span class="wide" data-text="guide_limit"></span>
+          <span class="wide" data-text="guide_lights"></span>
+          <span class="wide" data-text="guide_gear"></span>
+        </div>
+        <div class="guide-note" data-show="guide_lights_hint">Turn off remaining lights for darker skies</div>
+      </div>
+
+      <div class="guide-box">
+        <h2>Advance Night</h2>
+        <div class="guide-row">
+          <button data-do="wait 15">+15 min</button>
+          <button data-do="wait 60">+1 hour</button>
+          <button data-do="wait 180">+3 hours</button>
+        </div>
+      </div>
+
+      <div class="guide-box target-card" data-show="has_target">
+        <h2>Selected Target</h2>
+        <h3 data-text="target_name"></h3>
+        <div class="sub" data-text="target_sub"></div>
+        <div class="where" data-text="target_where"></div>
+        <div class="sub" data-text="target_power"></div>
+        <p class="see" data-text="target_see"></p>
+        <div class="guide-row">
+          <button class="btn-accent" data-show="target_can_laser" data-do="laser">Point laser at target</button>
+          <button data-do="clear-target">Clear</button>
+        </div>
+      </div>
+
+      <div class="guide-box guide-keys">
+        <h2>Controls</h2>
+        <div>
+          <kbd>E</kbd> use · <kbd>X</kbd> take off · <kbd>Q</kbd> drop · <kbd>Scroll</kbd> focus ·
+          <kbd>L</kbd> headlamp · <kbd>T</kbd> laser · <kbd>V</kbd> watch / sight ·
+          <kbd>N</kbd> constellations · <kbd>Tab</kbd> Field Guide
+        </div>
+      </div>
+    </div>
+
+    <div class="guide-right">
+      <div class="targets-head">
+        <h2>Tonight's Targets</h2>
+        <span class="count" data-text="guide_logged"></span>
+      </div>
+      <div class="target-list" data-list="targets">
+        <template>
+          <button class="target-row" data-field-do="3" data-field-mark="4">
+            <div class="target-main">
+              <b data-field="0"></b>
+              <small data-field="1"></small>
+            </div>
+            <span class="badge" data-field="2"></span>
+          </button>
+        </template>
+      </div>
+    </div>
+  </div>
+</section>

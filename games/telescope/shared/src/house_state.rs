@@ -339,8 +339,20 @@ impl HouseLights {
 
     /// White light rapidly degrades `adapt` toward `1.0 - 0.85 * exposure`; dark/red light recovers to `1.0` over ~60 s.
     pub fn tick_adaptation(&mut self, pos: Vec3, shed_doors_closed: bool, dt: f32) {
+        self.tick_adaptation_with_extra(pos, shed_doors_closed, 0.0, dt);
+    }
+
+    /// Same as [`Self::tick_adaptation`], incorporating additional white-light exposure (e.g. wearable white headlamp).
+    pub fn tick_adaptation_with_extra(
+        &mut self,
+        pos: Vec3,
+        shed_doors_closed: bool,
+        extra_exposure: f32,
+        dt: f32,
+    ) {
         let dt = dt.max(0.0);
-        let exposure = self.white_exposure_at(pos, shed_doors_closed).clamp(0.0, 1.0);
+        let exposure =
+            self.white_exposure_at(pos, shed_doors_closed).max(extra_exposure.max(0.0)).clamp(0.0, 1.0);
         let target = (1.0 - 0.85 * exposure).clamp(0.0, 1.0);
         if self.adapt > target {
             let alpha = 1.0 - exp(-dt * ADAPT_BLEACH_RATE);

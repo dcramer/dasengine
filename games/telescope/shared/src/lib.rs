@@ -3,11 +3,13 @@
 #[allow(clippy::excessive_precision)]
 mod epoch;
 pub mod gear;
+pub mod guide;
 pub mod handling;
 pub mod house_state;
 pub mod items;
 pub mod sky;
 mod timing;
+pub mod tools;
 pub mod yard;
 
 use das_entity::{Entity, World, component};
@@ -33,6 +35,7 @@ component! {
         look_up: f32 = 0.0,
         buttons: u32 = 0,
         focus_delta: f32 = 0.0,
+        command: u32 = 0,
     }
 
     /// The current observer, or the player walking with the next part.
@@ -77,6 +80,58 @@ pub const LEAVE: u32 = 2;
 pub const WIDE: u32 = 4;
 pub const FINE: u32 = 8;
 pub const REMOVE: u32 = 16;
+pub const HEADLAMP: u32 = 32;
+pub const LASER: u32 = 64;
+pub const GUIDE: u32 = 128;
+
+/// Authoritative Field Guide / observing-tool command packed into `Input::command`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuideCommand {
+    None,
+    SelectTarget(usize),
+    ClearTarget,
+    WaitMinutes(u32),
+    EnableLaser,
+    SetGuideOpen(bool),
+}
+
+impl GuideCommand {
+    pub const fn pack(self) -> u32 {
+        match self {
+            Self::None => 0,
+            Self::SelectTarget(idx) if idx < guide::TARGETS.len() => (idx as u32) + 1,
+            Self::SelectTarget(_) => 0,
+            Self::ClearTarget => 65,
+            Self::EnableLaser => 66,
+            Self::SetGuideOpen(false) => 67,
+            Self::SetGuideOpen(true) => 68,
+            Self::WaitMinutes(mins) if mins > 0 && mins <= 900 => 100 + mins,
+            Self::WaitMinutes(_) => 0,
+        }
+    }
+
+    pub const fn from_packed(raw: u32) -> Self {
+        match raw {
+            1..=64 => {
+                let idx = (raw - 1) as usize;
+                if idx < guide::TARGETS.len() { Self::SelectTarget(idx) } else { Self::None }
+            }
+            65 => Self::ClearTarget,
+            66 => Self::EnableLaser,
+            67 => Self::SetGuideOpen(false),
+            68 => Self::SetGuideOpen(true),
+            101..=1000 => Self::WaitMinutes(raw - 100),
+            _ => Self::None,
+        }
+    }
+}
+
+/// Tick-scoped event emitted by `Telescope::act` for `TelescopeRules::tick` to execute.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IssuedCommand {
+    pub player: Entity,
+    pub command: GuideCommand,
+}
 
 impl Aim {
     pub fn optic(self) -> Optic {
@@ -111,6 +166,8 @@ pub enum WorldTarget {
     Door(usize),
     /// `0..7` = `yard::TOYS`.
     Toy(usize),
+    /// Wearable headlamp hook on the shed west wall (`yard::SHED_HEADLAMP`).
+    Headlamp,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -182,6 +239,28 @@ fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
         consider_switch(&mut best_small, i as u8, sw.pos, sw.normal);
     }
     consider_switch(&mut best_small, house_state::SHED_SWITCH_INDEX, yard::SHED_SWITCH, Vec3::X);
+
+    // Shed wall-hook headlamp (stand inside shed facing the west wall).
+    {
+        let pos = yard::SHED_HEADLAMP;
+        let normal = Vec3::X;
+        let delta = pos - origin;
+        let along = delta.dot(ray);
+        if (origin - pos).dot(normal) > 0.0 && along > 0.0 && delta.length() <= 2.20 {
+            let radius = 0.18 + 0.055 * along;
+            let perp = (delta - ray * along).length();
+            // Clear past the headlamp's own static wall box (front face at x ≈ 6.179).
+            let clear_to = (pos + normal * 0.07) - origin;
+            if perp <= radius && space.ray(world, &eye, clear_to, what).is_none() {
+                let norm = perp / radius;
+                if best_small
+                    .is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba))
+                {
+                    best_small = Some((norm, along, WorldTarget::Headlamp));
+                }
+            }
+        }
+    }
 
     for (i, toy) in yard::TOYS.iter().enumerate() {
         let center = toy.pos.blend(toy.pivot, 0.5);
@@ -364,6 +443,7 @@ impl Game for Telescope {
         das_movement::register(world);
         items::register(world);
         house_state::register(world);
+        tools::register(world);
         world.register::<Observing>();
         world.register::<Rig>();
         world.register::<SkyClock>();
@@ -375,6 +455,10 @@ impl Game for Telescope {
     }
 
     fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {
+        let command = GuideCommand::from_packed(input.command);
+        if command != GuideCommand::None {
+            world.tell(IssuedCommand { player, command });
+        }
         let mut aim = world.get_or_default::<Aim>(player);
         aim.pressed = input.buttons & !aim.held;
         aim.held = input.buttons;

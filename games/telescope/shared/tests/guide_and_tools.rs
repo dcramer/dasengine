@@ -1,16 +1,13 @@
 //! Verification suite for the 36-target Field Guide, auto-logbook, and personal observing tools.
 
-use telescope_shared::sky;
-
-#[path = "../src/guide.rs"]
-mod guide;
-#[path = "../src/tools.rs"]
-mod tools;
-
 use das_entity::World;
 use das_math::{Quat, Vec3};
-use sky::{DEG, Optic, SkyState};
 use std::collections::HashSet;
+use telescope_shared::{
+    guide,
+    sky::{DEG, Optic, SkyState},
+    tools,
+};
 
 #[test]
 fn catalog_has_36_unique_valid_targets_with_expected_category_counts() {

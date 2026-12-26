@@ -1,5 +1,6 @@
 //! Walk-in house, light-pollution & dark-adaptation loop, 7 dynamic doors,
 //! 7 toys, and free-form `das_forces` physical telescope gear.
+pub mod star_cache;
 mod yard;
 
 use das_entity::{Entity, World};
@@ -8,15 +9,55 @@ use das_movement::{Legs, Walker};
 use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
+use std::sync::OnceLock;
 use telescope_shared::{
-    Aim, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget,
+    Aim, GuideCommand, HEADLAMP, IssuedCommand, LASER, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget,
+    guide,
     house_state::{
         HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
     },
     inspect_target,
     items::{self, GearItem, ItemAction},
-    sky::DEG,
+    sky::{DEG, SkyState},
+    tools::{self, FieldTools},
 };
+
+static STAR_CACHE: OnceLock<Option<star_cache::StarCache>> = OnceLock::new();
+
+/// Initialize the optional deep star catalogue cache at most once per server process.
+/// Never blocks or fails when offline or when `TELESCOPE_FETCH_CATALOGUES` is unset.
+pub fn star_cache() -> Option<&'static star_cache::StarCache> {
+    STAR_CACHE
+        .get_or_init(|| {
+            let config = star_cache::CacheConfig::from_env();
+            match star_cache::StarCache::open_or_fetch(&config) {
+                Ok(Some(cache)) => {
+                    let gaia = cache.gaia_release().map_or("HYG-only", star_cache::GaiaRelease::label);
+                    eprintln!(
+                        "[telescope] loaded cached star pack: {} stars ({gaia}, <= mag {:.1}) from {}",
+                        cache.star_count(),
+                        cache.max_mag(),
+                        config.pack_path().display(),
+                    );
+                    Some(cache)
+                }
+                Ok(None) => {
+                    eprintln!(
+                        "[telescope] running on bundled offline HYG+Tycho-2+Gaia baseline (set {}=1 to cache deeper Gaia stars)",
+                        star_cache::ENV_FETCH_CATALOGUES,
+                    );
+                    None
+                }
+                Err(err) => {
+                    eprintln!(
+                        "[telescope] optional star cache unavailable ({err}); continuing with bundled offline baseline"
+                    );
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
 
 pub struct TelescopeRules;
 
@@ -79,6 +120,7 @@ impl Rules for TelescopeRules {
     type Game = Telescope;
 
     fn start(world: &mut World) {
+        let _ = star_cache();
         let place = yard::build(world);
         let root = Spot { at: Vec3::ZERO.wide(), place, ..Spot::default() };
         world.spawn((
@@ -87,6 +129,7 @@ impl Rules for TelescopeRules {
             HouseDoors::default(),
             HouseToys::default(),
             Observing::default(),
+            FieldTools::default(),
         ));
         items::spawn_gear(world, place);
         world.refresh::<Space>();
@@ -111,17 +154,37 @@ impl Rules for TelescopeRules {
         let mut doors = world.get_or_default::<HouseDoors>(root);
         let mut toys = world.get_or_default::<HouseToys>(root);
         let mut obs = world.get_or_default::<Observing>(root);
+        let mut field_tools = world.get_or_default::<FieldTools>(root);
 
         let prev_mask = lights.mask;
         let prev_shed_mode = lights.shed_mode;
+
+        // Process authoritative Field Guide commands emitted during `Telescope::act`.
+        let mut issued = world.hear::<IssuedCommand>();
+        issued.sort_by_key(|c| c.player);
+        for IssuedCommand { command, .. } in issued {
+            match command {
+                GuideCommand::None => {}
+                GuideCommand::SelectTarget(idx) => field_tools.select_target(Some(idx)),
+                GuideCommand::ClearTarget => field_tools.select_target(None),
+                GuideCommand::WaitMinutes(mins) => tools::advance_night(&mut lights.elapsed, mins),
+                GuideCommand::EnableLaser => {
+                    if obs.player.is_none() {
+                        field_tools.laser_on = true;
+                    }
+                }
+                GuideCommand::SetGuideOpen(open) => field_tools.guide_open = open,
+            }
+        }
 
         doors.tick(seconds);
         yard::update_doors(world, doors.open_array());
         toys.tick(seconds);
         world.refresh::<Space>();
 
-        // Update active optical observation.
+        // Update active optical observation and auto-log focused targets.
         if !obs.player.is_none() {
+            field_tools.laser_on = false;
             if let Some(aim) = world.get::<Aim>(obs.player).copied() {
                 if let Some(mut tube_gear) = world.get_mut::<GearItem>(obs.tube) {
                     tube_gear.az = aim.az;
@@ -134,6 +197,21 @@ impl Rules for TelescopeRules {
                     ep_gear.focus_mm = aim.focus_mm;
                 }
                 items::sync_fitted_transforms(world);
+                if guide::is_magnified_optic(aim.optic()) {
+                    let defocus = if aim.view == 2 {
+                        let ep_kind = if aim.eyepiece == items::PART_EYEPIECE_9 {
+                            items::PART_EYEPIECE_9
+                        } else {
+                            items::PART_EYEPIECE_32
+                        };
+                        items::defocus_arcsec(ep_kind, aim.focus_mm)
+                    } else {
+                        0.0
+                    };
+                    let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                    let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
+                    let _ = field_tools.check_and_log(aim.tube().forward(), defocus, &sky);
+                }
                 if aim.view == 0 {
                     if step_away(world, obs.player, obs.tube) {
                         obs.player = Entity::NONE;
@@ -164,6 +242,13 @@ impl Rules for TelescopeRules {
                 legs.walk = if carrying_heavy { 2.0 } else { 2.7 };
             }
 
+            if aim.pressed & HEADLAMP != 0 {
+                field_tools.cycle_headlamp();
+            }
+            if aim.pressed & LASER != 0 {
+                field_tools.toggle_laser();
+            }
+
             if aim.pressed & LEAVE != 0 {
                 if let Some(held) = items::carried_item(world, player) {
                     items::drop_item(world, player, held);
@@ -189,10 +274,14 @@ impl Rules for TelescopeRules {
                     Some(WorldTarget::Toy(idx)) => {
                         toys.trigger_toy(idx);
                     }
+                    Some(WorldTarget::Headlamp) => {
+                        field_tools.toggle_headlamp_owned();
+                    }
                     Some(WorldTarget::Item(ItemAction::Observe(tube))) => {
                         if obs.player.is_none() && items::can_observe(world, tube) {
                             obs.player = player;
                             obs.tube = tube;
+                            field_tools.laser_on = false;
                             if let Some(mut walker) = world.get_mut::<Walker>(player) {
                                 walker.velocity = Vec3::ZERO;
                             }
@@ -223,7 +312,7 @@ impl Rules for TelescopeRules {
         // Advance das_forces rigid-body physics for dropped items, carry tracking, and fitted sync.
         items::step_gear(world, seconds);
 
-        // Advance night clock and dark adaptation.
+        // Advance night clock and dark adaptation (including white headlamp exposure).
         lights.elapsed += if !obs.player.is_none() { 1.0 } else { 12.0 } * seconds;
         let player_pos = if !obs.player.is_none() {
             world.get::<Spot>(obs.player).map(|s| s.at.narrow())
@@ -234,7 +323,12 @@ impl Rules for TelescopeRules {
             first.first().map(|(_, p)| *p)
         };
         if let Some(pos) = player_pos {
-            lights.tick_adaptation(pos, doors.shed_closed(), seconds);
+            lights.tick_adaptation_with_extra(
+                pos,
+                doors.shed_closed(),
+                field_tools.headlamp_white_exposure(),
+                seconds,
+            );
         }
 
         if lights.mask != prev_mask {
@@ -248,6 +342,7 @@ impl Rules for TelescopeRules {
         world.insert(root, doors);
         world.insert(root, toys);
         world.insert(root, obs);
+        world.insert(root, field_tools);
     }
 
     fn leave(world: &mut World, player: Entity) {
