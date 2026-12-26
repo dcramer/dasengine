@@ -51,7 +51,10 @@ fn field_accessories() {
             }
         }
     }
-    assert!(!textured.is_empty() && textured.iter().all(|&ok| ok), "missing colour or normal map {textured:?}");
+    assert!(
+        !textured.is_empty() && textured.iter().all(|&ok| ok),
+        "missing colour or normal map {textured:?}"
+    );
 
     let mut levels: Vec<_> = kit.shapes.iter().map(|shape| vec![false; shape.errors.len()]).collect();
     for part in &parts {
@@ -81,9 +84,31 @@ fn field_accessories() {
             println!("{name}  {min:?} to {max:?} m, {} triangles", mesh.order.len() / 3);
             assert!(min.distance(Vec3::from_array(low) * 0.001) < 1e-6, "{name} minimum {min:?}");
             assert!(max.distance(Vec3::from_array(high) * 0.001) < 1e-6, "{name} maximum {max:?}");
+            if name == "pad_cradle" {
+                // Both lips must meet every facet of the 44 mm steel tube.
+                for y in [-0.014, 0.014] {
+                    for j in 0..28 {
+                        let (sin, cos) = das_math::sin_cos(std::f32::consts::TAU * j as f32 / 28.);
+                        let lip = Vec3::new(0.022 * cos, y, -0.022 * sin);
+                        assert!(points.iter().any(|p| position(p).distance(lip) < 0.000003), "{lip:?}");
+                    }
+                }
+            }
             let overlaps = mesh.coplanar_overlaps();
             assert!(overlaps.is_empty(), "{name} has {} overlapping pairs", overlaps.len());
         }
     }
     assert!(levels.iter().all(|list| !list.is_empty() && list.iter().all(|&got| got)));
+}
+
+#[test]
+#[ignore = "rebuilds the art with uv and cargo das import"]
+fn accessories_rebuild_byte_for_byte() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let status = std::process::Command::new("uv")
+        .current_dir(root)
+        .args(["run", "games/telescope/client/tools/accessories_models.py", "--check"])
+        .status()
+        .expect("install uv to rebuild the field accessories");
+    assert!(status.success(), "check the accessory generator output for differences");
 }

@@ -5,6 +5,7 @@
 
 Use the equatorial kit's millimetre frame, PBR finishes, atlas and glTF
 exporter (including the half turn about Y). Only the pack is kept.
+Pass --check to compare a temporary rebuild to the checked-in pack.
 """
 import json
 from math import cos, exp, hypot, radians, sin, tau
@@ -525,4 +526,7 @@ if __name__ == "__main__":
             model = Model()
             build(model)
             files.append(export(model, Path(folder), build.__name__))
-        subprocess.run(["cargo", "das", "import", str(pack), "pixels=38000", *files], check=True)
+        output = Path(folder) / pack.name if "--check" in sys.argv else pack
+        subprocess.run(["cargo", "das", "import", str(output), "pixels=38000", *files], check=True)
+        if output != pack and output.read_bytes() != pack.read_bytes():
+            sys.exit(f"{pack} differs from this build. Run {__file__} without --check to regenerate it.")

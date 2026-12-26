@@ -44,6 +44,7 @@ pub struct Gear {
     lift: ArmLift,
     cap: CapMotion,
     watch: Watch,
+    torch_lift: f32,
     dresser_glass: Option<das_render::MeshId>,
 }
 
@@ -688,6 +689,101 @@ impl Watch {
         let palm = Quat::facing(pose.at[joint("LFinger2")] - goal, -turn.turn(thumb));
         pose.turn(rig, wrist, Quat::NONE.blend(desired * palm.inverse(), amount));
     }
+
+    // The 19:27 segments in arms.pack are rigid on the last forearm
+    // twist joint. Centre and axes measured on that mesh in bind space.
+    fn face(pose: &Pose, rig: &Skeleton, arms: &Moving, root: Joint) -> Joint {
+        let wrist = arms.bone("LForeTwist1").unwrap();
+        let centre = Vec3::new(-0.567655, 1.034487, -0.073112);
+        let normal = Vec3::new(-0.6843, 0.7149, -0.1437);
+        let top = Vec3::new(-0.3619, -0.1618, 0.9181);
+        let at = pose.point(rig, wrist, centre + normal * 0.0004);
+        root.child(IMPORT.turn(at), IMPORT * pose.turn[wrist] * Quat::facing(-normal, top))
+    }
+
+    fn display(scene: &mut Scene, pack: &Pack, face: Joint, elapsed: f32) {
+        let (Some(dial), Some(bar), Some(dot)) =
+            (pack.mesh("watch_dial", 0.), pack.mesh("watch_seg", 0.), pack.mesh("watch_dot", 0.))
+        else {
+            return;
+        };
+        let mut draw = |id, mesh, at: Vec3, turn| {
+            let part = face.child(at * 0.001, turn);
+            scene.bodies.push(Body {
+                id: named("watch", id),
+                mesh,
+                at: part.at,
+                turn: part.turn,
+                casts: false,
+                ..Body::default()
+            });
+        };
+        draw(0, dial, Vec3::ZERO, Quat::NONE);
+        draw(1, dot, Vec3::new(0., 1.75, 0.15), Quat::NONE);
+        draw(2, dot, Vec3::new(0., -1.75, 0.15), Quat::NONE);
+
+        // A through G, clockwise from the top, with the centre last.
+        const MASKS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
+        const BARS: [(f32, f32); 7] =
+            [(0., 2.), (1., 1.), (1., -1.), (0., -2.), (-1., -1.), (-1., 1.), (0., 0.)];
+        let minutes =
+            (telescope_shared::guide::EPOCH_MINUTE_MDT as u32 + (elapsed.max(0.) / 60.) as u32) % (24 * 60);
+        let digits = [minutes / 600, minutes / 60 % 10, minutes % 60 / 10, minutes % 10];
+        let vertical = Quat::around(Vec3::Z, FRAC_PI_2);
+        for (i, digit) in digits.into_iter().enumerate() {
+            let x = [-10.2, -3.8, 3.8, 10.2][i];
+            for (j, (dx, dy)) in BARS.into_iter().enumerate() {
+                if MASKS[digit as usize] & (1 << j) != 0 {
+                    let at = Vec3::new(x + dx * 2.25, dy * 2.25, 0.15);
+                    draw(3 + (7 * i + j) as u64, bar, at, if dx == 0. { Quat::NONE } else { vertical });
+                }
+            }
+        }
+    }
+}
+
+// The first leg in eq_models.py runs from the +Z foot to the hinge.
+// Match its X meridian so the clamp and tube share all 28 facets.
+fn pad_cradle(tripod: Joint) -> Joint {
+    let foot = Vec3::new(0., 0.017, 0.430);
+    let hinge = Vec3::new(0., 0.876, 0.083);
+    let axis = (hinge - foot).direction_or(Vec3::Y);
+    tripod.child(foot + axis * 0.735, Quat::from_axes(Vec3::X, axis, Vec3::X.cross(axis)))
+}
+
+// Work in camera space. The hand and barrel travel together, even on
+// reversal, with the tucked end of the stroke entirely below the view.
+fn grip_torch(pose: &mut Pose, rig: &Skeleton, arms: &Moving, amount: f32) -> Option<Vec3> {
+    let centre = Vec3::new(0.17, -0.34, -0.245).blend(Vec3::new(0.145, -0.122, -0.36), amount);
+    let joint = |name| arms.bone(name).unwrap();
+    let wrist = joint("RHand");
+    let elbow = joint("RForearm");
+    let clip = &CLIPS[10]; // carry.e32, its cylinder runs along local Y
+    let key = sample(clip.keys, 0.);
+    let curl = Pose::of_take(rig, &arms.takes[arms.take(clip.name)?], 0.);
+    let grip = Quat::around(Vec3::Z, -1.55) * Quat::around(Vec3::X, -FRAC_PI_2);
+    let turn = IMPORT * grip * key.turn.inverse() * IMPORT;
+    let barrel = Vec3::new(0.0062, 0.003, -0.0015);
+    let goal = IMPORT.turn(centre + grip.turn(Vec3::from_array(clip.right) - barrel));
+    pose.reach(rig, [joint("RUpperArm"), elbow], rig.rest[wrist], goal, Vec3::new(-0.55, -1., 0.));
+    pose.face(rig, wrist, turn * curl.turn[wrist], PI);
+
+    // Close the 40 mm eyepiece grip onto the narrower 23 mm handle.
+    // The thumb opposes the index, the little finger clears the tail cap.
+    let axis = IMPORT.turn(-Vec3::Z);
+    let thumb = joint("RFinger0");
+    for (i, bend) in [-0.187, 0.194, 0.226, 0.22, -0.34].into_iter().enumerate() {
+        let base = thumb + 3 * i;
+        for (j, &rotation) in curl.turn[base..base + 3].iter().enumerate() {
+            pose.face(rig, base + j, turn * rotation, PI);
+        }
+        pose.turn(rig, base, Quat::around(axis, bend));
+        if i != 0 {
+            pose.turn(rig, base + 1, Quat::around(axis, if i == 4 { 0.35 } else { 0.31 }));
+            pose.turn(rig, base + 2, Quat::around(axis, 0.13));
+        }
+    }
+    Some(centre)
 }
 
 impl Gear {
@@ -886,6 +982,7 @@ impl Gear {
             })
         });
         let mut bearings = BTreeMap::new();
+        let mut cradle = None;
         let finder_at = Vec3::new(-0.0179326, 0.1256525, -0.33);
         let finder_turn = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971888 }.normalized();
         let eye_at = Vec3::new(0.17417, -0.1243415, -0.43);
@@ -1141,6 +1238,14 @@ impl Gear {
                     if item.kind == PART_LARKSPUR_80 {
                         bearings.insert(entity, (item.kind, pose));
                     }
+                    if item.kind == PART_TRIPOD
+                        && optics.goto_plugged
+                        && gear.iter().any(|(_, _, g)| {
+                            g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && g.parent == entity
+                        })
+                    {
+                        cradle = Some(pad_cradle(pose));
+                    }
                     // `eq_models.py` pre-inverts X and Z before glTF export, so meshes
                     // in `eq_gear.pack` are already in engine world orientation (no IMPORT).
                     if let Some(mesh) = self.eq_parts.mesh(mesh_name, 0.) {
@@ -1158,7 +1263,7 @@ impl Gear {
             }
         }
 
-        // Render the 5 bespoke field accessories (shed trays, plugged EQ GoTo pad, active red torch).
+        // Field accessories in the shed and on the mount.
         if let Some(mesh) = self.accessories.mesh("red_dot", 0.) {
             scene.bodies.push(Body {
                 id: named("accessory", 0),
@@ -1188,46 +1293,50 @@ impl Gear {
                 ..Body::default()
             });
         }
+        let pad = if let Some(clamp) = cradle {
+            if let Some(mesh) = self.accessories.mesh("pad_cradle", 0.) {
+                scene.bodies.push(Body {
+                    id: named("accessory", 5),
+                    mesh,
+                    at: clamp.at - eye.at,
+                    turn: clamp.turn,
+                    ..Body::default()
+                });
+            }
+            clamp.child(Vec3::Z * 0.072, Quat::NONE)
+        } else {
+            Joint { at: Vec3::new(10.48, 0.8695, 0.12), turn: Quat::around(Vec3::X, -FRAC_PI_2) }
+        };
         if let Some(mesh) = self.accessories.mesh("hand_pad", 0.) {
-            let (pad_at, pad_turn) = if optics.goto_plugged
-                && let Some((_, head_j)) = fitted_eq_head_vis
-            {
-                (
-                    head_j.at + head_j.turn.turn(Vec3::new(0.16, -0.14, 0.06)),
-                    (head_j.turn * Quat::around(Vec3::Y, 0.45)).normalized(),
-                )
-            } else {
-                (Vec3::new(10.48, 0.8695, 0.12), Quat::around(Vec3::X, -FRAC_PI_2))
-            };
             scene.bodies.push(Body {
                 id: named("accessory", 3),
                 mesh,
-                at: pad_at - eye.at,
-                turn: pad_turn,
-                ..Body::default()
-            });
-        }
-        if let Some(mesh) = self.accessories.mesh("flashlight", 0.) {
-            let (torch_at, torch_turn, casts) = if tools_flashlight(&field_tools) && carried.is_none() {
-                (
-                    eye.at + eye.turn.right() * 0.18 - eye.turn.up() * 0.16 + eye.turn.forward() * 0.24,
-                    eye.turn,
-                    false,
-                )
-            } else {
-                (Vec3::new(10.22, 0.8735, -0.02), Quat::around(Vec3::Y, 0.35), true)
-            };
-            scene.bodies.push(Body {
-                id: named("accessory", 4),
-                mesh,
-                at: torch_at - eye.at,
-                turn: torch_turn,
-                casts,
+                at: pad.at - eye.at,
+                turn: pad.turn,
                 ..Body::default()
             });
         }
 
-        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose);
+        // Wait for the previous grip to retract before borrowing the hand.
+        self.torch_lift = if carry_pose.is_some() {
+            0.
+        } else {
+            let step = if tools_flashlight(&field_tools) { dt } else { -dt };
+            (self.torch_lift + step / 0.20).clamp(0., 1.)
+        };
+        if self.torch_lift == 0.
+            && let Some(mesh) = self.accessories.mesh("flashlight", 0.)
+        {
+            scene.bodies.push(Body {
+                id: named("accessory", 4),
+                mesh,
+                at: Vec3::new(10.22, 0.8735, -0.02) - eye.at,
+                turn: Quat::around(Vec3::Y, 0.35),
+                ..Body::default()
+            });
+        }
+
+        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, lights.elapsed);
         self.draw_players(session, now, dt, scene, sleeves.as_ref());
     }
 
@@ -1238,11 +1347,13 @@ impl Gear {
         now: f64,
         dt: f32,
         carry_pose: Option<CarryPose>,
+        elapsed: f32,
     ) -> Option<Sleeves> {
         let raised = smooth(self.lift.elapsed / ARM_TRAVEL);
         let two = carry_pose.as_ref().is_some_and(|cp| items::spec(cp.kind).two_handed);
         self.watch.update(!two, dt);
-        let weight = [raised, if two { raised } else { smooth(self.watch.progress) }];
+        let weight =
+            [raised.max(smooth(self.torch_lift)), if two { raised } else { smooth(self.watch.progress) }];
         let mesh = self.arms.mesh("arms", 0.)?;
         let data = self.arms.moving("arms").filter(|data| !data.bones.is_empty())?;
         let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
@@ -1263,12 +1374,30 @@ impl Gear {
             {
                 pose.blend(&walk, self.walking);
             }
+            if self.torch_lift > 0.
+                && let Some(mesh) = self.accessories.mesh("flashlight", 0.)
+                && let Some(at) = grip_torch(&mut pose, skeleton, &data, smooth(self.torch_lift))
+            {
+                scene.bodies.push(Body {
+                    id: named("accessory", 4),
+                    mesh,
+                    at: eye.turn.turn(at),
+                    turn: eye.turn,
+                    casts: false,
+                    ..Body::default()
+                });
+            }
             (pose, eye)
         };
         if self.watch.progress > 0. && !two {
             let turn = root.turn * IMPORT;
             let camera = Joint { at: turn.inverse().turn(eye.at - root.at), turn: turn.inverse() * eye.turn };
             self.watch.read(&mut pose, skeleton, &data, camera);
+            if self.watch.progress > 0.01 {
+                let relative = Joint { at: root.at - eye.at, turn: root.turn };
+                let face = Watch::face(&pose, skeleton, &data, relative);
+                Watch::display(scene, &self.accessories, face, elapsed);
+            }
         }
         let first = scene.bones.len() as u32;
         scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
@@ -1531,25 +1660,238 @@ mod tests {
         }
     }
 
-    #[test]
-    fn watch_eases_in_camera_space_and_yields_to_heavy_loads() {
+    fn field_gear() -> Gear {
+        use std::io::Read;
         let mut gear = Gear::default();
         gear.load(&mut Models::finished(&mut |_| unreachable!()));
         let mut card = das_render::NoCard::default();
-        let mut bytes = Vec::new();
-        use std::io::Read;
-        flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..])
-            .read_to_end(&mut bytes)
+        for (pack, file) in [
+            (&gear.arms, &include_bytes!("../assets/arms.pack")[..]),
+            (&gear.accessories, &include_bytes!("../assets/accessories.pack")[..]),
+            (&gear.eq_parts, &include_bytes!("../assets/eq_gear.pack")[..]),
+        ] {
+            let mut bytes = Vec::new();
+            flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
+            pack.more(&bytes).unwrap();
+            while pack.take_one(&mut card).unwrap() {}
+        }
+        gear
+    }
+
+    fn field_scene(gear: &mut Gear, session: &Session<Telescope>, dt: f32) -> Scene {
+        let mut scene = Scene::empty(das_render::Eye {
+            at: Vec3::new(2., 1.65, -5.).wide(),
+            turn: Quat::around(Vec3::X, -0.7),
+            field_of_view: 1.,
+        });
+        gear.draw_items(session, 0., dt, &mut scene, TargetInfo::default(), None);
+        scene
+    }
+
+    fn body(scene: &Scene, id: u64) -> &Body {
+        scene.bodies.iter().find(|b| b.id == id).unwrap()
+    }
+
+    fn on_arm(scene: &Scene, joint: usize, rest: Vec3) -> Vec3 {
+        let arm = body(scene, named("sleeves", 0));
+        let matrix = scene.bones[arm.bones.start as usize + joint];
+        let point = Vec3::from_array(matrix.map(|[x, y, z, w]| Vec3::new(x, y, z).dot(rest) + w));
+        arm.at + arm.turn.turn(point)
+    }
+
+    #[test]
+    fn wrist_leds_follow_the_case_and_the_replicated_clock() {
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(), HouseLights::default()));
+        let mut gear = field_gear();
+        gear.set_watch_raised(true);
+        let arms = gear.arms.moving("arms").unwrap();
+        let wrist = arms.bone("LForeTwist1").unwrap();
+        for _ in 0..30 {
+            let scene = field_scene(&mut gear, &session, TRANSFER / 30.);
+            let face = body(&scene, named("watch", 0));
+            // Bind positions of the outer corners of the original 1 and 7.
+            for (rest, x, y) in [
+                (Vec3::new(-0.561035, 1.040771, -0.073370), -8.37, -3.65),
+                (Vec3::new(-0.576806, 1.025482, -0.074332), 12.37, 3.65),
+            ] {
+                let p = face.turn.inverse().turn(on_arm(&scene, wrist, rest) - face.at) * 1000.;
+                assert!(p.distance(Vec3::new(x, y, -0.4)) < 0.025, "dial registration {p:?}");
+            }
+        }
+
+        // Read back the illuminated strokes by position, independently of IDs.
+        let bar = gear.accessories.mesh("watch_seg", 0.).unwrap();
+        for (elapsed, expected) in [
+            (0., ["abdeg", "abcdef", "bc", "acdfg"]), // 20:15
+            (59.99, ["abdeg", "abcdef", "bc", "acdfg"]),
+            (840., ["abdeg", "abcdef", "abdeg", "abcdfg"]), // 20:29
+            (5280., ["abdeg", "bc", "bcfg", "abcdg"]),      // 21:43
+            (5580., ["abdeg", "bc", "bcfg", "abcdefg"]),    // 21:48
+            (13500., ["abcdef"; 4]),                        // midnight
+        ] {
+            session.world.get_mut::<HouseLights>(session.me).unwrap().elapsed = elapsed;
+            let scene = field_scene(&mut gear, &session, 0.016);
+            let face = body(&scene, named("watch", 0));
+            assert!(face.turn.right().dot(scene.eye.turn.right()) > 0.9);
+            assert!(face.turn.up().dot(scene.eye.turn.up()) > 0.9);
+            let mut strokes = [const { String::new() }; 4];
+            for b in scene.bodies.iter().filter(|b| b.mesh == bar) {
+                let p = face.turn.inverse().turn(b.at - face.at) * 1000.;
+                let i = [-7., 0., 7.].partition_point(|&edge| p.x > edge);
+                let x = p.x - [-10.2, -3.8, 3.8, 10.2][i];
+                let horizontal = b.turn.right().dot(face.turn.right()) > 0.99;
+                let letter = match (horizontal, (x / 2.25).round() as i32, (p.y / 2.25).round() as i32) {
+                    (true, 0, 2) => 'a',
+                    (false, 1, 1) => 'b',
+                    (false, 1, -1) => 'c',
+                    (true, 0, -2) => 'd',
+                    (false, -1, -1) => 'e',
+                    (false, -1, 1) => 'f',
+                    (true, 0, 0) => 'g',
+                    _ => panic!("misplaced LED at {p:?}"),
+                };
+                assert!((p.z - 0.15).abs() < 0.001 && !b.casts);
+                strokes[i].push(letter);
+            }
+            assert_eq!(strokes, expected, "elapsed {elapsed}");
+        }
+    }
+
+    #[test]
+    fn torch_rises_in_the_right_grip_then_yields_to_gear() {
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(), FieldTools::default()));
+        let mut gear = field_gear();
+        let arms = gear.arms.moving("arms").unwrap();
+        let toggle = |s: &mut Session<Telescope>, on| {
+            telescope_shared::set_tools_flashlight(&mut s.world.get_mut::<FieldTools>(s.me).unwrap(), on);
+        };
+        let torch = named("accessory", 4);
+        let mut grip = None;
+        toggle(&mut session, true);
+        for i in 1..=12 {
+            let scene = field_scene(&mut gear, &session, 1. / 60.);
+            let light = body(&scene, torch);
+            assert!(!light.casts && light.turn == scene.eye.turn);
+            let joint = |name| {
+                let j = arms.bone(name).unwrap();
+                light.turn.inverse().turn(on_arm(&scene, j, arms.bones[j].at) - light.at)
+            };
+            let wrist = joint("RHand");
+            assert!(wrist.distance(*grip.get_or_insert(wrist)) < 0.00001);
+            assert!(joint("RFinger02").x > 0. && joint("RFinger12").x < 0.);
+            let centre = light.turn.inverse().turn(light.at);
+            assert!((centre.y - (-0.34 + 0.218 * smooth(i as f32 / 12.))).abs() < 0.00001);
+            if i == 12 {
+                for name in ["RFinger1", "RFinger22", "RFinger42"] {
+                    let p = centre + joint(name);
+                    assert!(p.x > 0. && p.y < 0. && p.y > 0.546 * p.z, "{name} outside frame {p:?}");
+                }
+            }
+        }
+        toggle(&mut session, false);
+        let half = field_scene(&mut gear, &session, 0.10);
+        assert!((body(&half, torch).at.dot(half.eye.turn.up()) + 0.231).abs() < 0.00001);
+        toggle(&mut session, true);
+        field_scene(&mut gear, &session, 0.10);
+        session.world.spawn((
+            Spot::default(),
+            GearItem {
+                kind: PART_EYEPIECE_32,
+                state: STATE_CARRIED,
+                holder: session.me,
+                ..GearItem::default()
+            },
+        ));
+        assert!(body(&field_scene(&mut gear, &session, 0.016), torch).casts);
+        assert_eq!(gear.torch_lift, 0.);
+    }
+
+    #[test]
+    fn skinned_fingers_touch_the_flashlight_and_the_shoulder_stays_out_of_view() {
+        let gear = field_gear();
+        let data = gear.arms.moving("arms").unwrap();
+        let rig = Skeleton::of(&data.bones);
+        let idle = &data.takes[data.take("idle").unwrap()];
+        let shoulder = data.bone("RUpTwist").unwrap();
+        let thumb = data.bone("RFinger0").unwrap();
+        let points = arms()
+            .into_iter()
+            .find_map(|p| match p {
+                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                _ => None,
+            })
             .unwrap();
-        gear.arms.more(&bytes).unwrap();
-        while gear.arms.take_one(&mut card).unwrap() {}
+        let mut margin = f32::INFINITY;
+        let mut worst = [0.; 5];
+        for frame in 0..=12 {
+            let mut pose = Pose::of_take(&rig, idle, frame as f32 / 60.);
+            let centre = grip_torch(&mut pose, &rig, &data, smooth(frame as f32 / 12.)).unwrap();
+            let mut gaps = [f32::INFINITY; 5];
+            for (vertex, p) in points.chunks_exact(POINT_BYTES).zip(skinned(&points, &rig, &pose)) {
+                let bone = usize::from(vertex[32]);
+                if bone == shoulder {
+                    margin = margin.min(p.y.abs() + 0.547 * p.z);
+                }
+                let q = (p - centre) * 1000.;
+                if (thumb..thumb + 15).contains(&bone) && (-35.0..50.).contains(&q.z) {
+                    let finger = (bone - thumb) / 3;
+                    let radius = if q.z > 39. { 12.3 } else { 11.5 };
+                    let gap = Vec3::new(q.x, q.y, 0.).length() - radius;
+                    gaps[finger] = gaps[finger].min(gap);
+                }
+            }
+            for (i, gap) in gaps.into_iter().enumerate() {
+                worst[i] = f32::max(worst[i], gap.abs());
+            }
+        }
+        println!("torch shoulder margin {:.2} mm, worst finger gaps {worst:.3?} mm", margin * 1000.);
+        assert!(margin > 0.);
+        assert!(worst.iter().all(|&gap| gap < 1.));
+    }
+
+    #[test]
+    fn controller_clamps_to_the_rendered_leg_during_transfer() {
+        use telescope_shared::optics_sim::RigOptics;
+        let mut session = Session::new();
+        session.me = session
+            .world
+            .spawn((Walker::default(), RigOptics { goto_plugged: true, ..RigOptics::default() }));
+        let items = items::spawn_gear(&mut session.world, Entity::NONE);
+        let base = items[PART_TRIPOD as usize];
+        let head = items[PART_EQ_HEAD as usize];
+        let mut gear = field_gear();
+        field_scene(&mut gear, &session, 0.);
+        session.world.get_mut::<GearItem>(base).unwrap().state = STATE_FITTED;
+        session.world.get_mut::<eq_sim::EqSetup>(base).unwrap().level_z_deg = 3.;
+        let mut eq = session.world.get_mut::<GearItem>(head).unwrap();
+        eq.parent = base;
+        eq.state = STATE_FITTED;
+        for dt in [0., 0.1, 0.2] {
+            let scene = field_scene(&mut gear, &session, dt);
+            let tripod = body(&scene, named("equipment", 9));
+            let clamp = body(&scene, named("accessory", 5));
+            let pad = body(&scene, named("accessory", 3));
+            let foot = tripod.at + tripod.turn.turn(Vec3::new(0., 0.017, 0.430));
+            let hinge = tripod.at + tripod.turn.turn(Vec3::new(0., 0.876, 0.083));
+            assert!(foot.distance(clamp.at - clamp.turn.up() * 0.735) < 0.00001);
+            assert!((hinge - clamp.at).cross(clamp.turn.up()).length() < 0.00001);
+            assert!(pad.at.distance(clamp.at - clamp.turn.forward() * 0.072) < 0.00001);
+            assert_eq!(pad.turn, clamp.turn);
+        }
+    }
+
+    #[test]
+    fn watch_eases_in_camera_space_and_yields_to_heavy_loads() {
+        let mut gear = field_gear();
         let data = gear.arms.moving("arms").unwrap();
         let eye = Joint { at: Vec3::Y, turn: Quat::around(Vec3::X, -0.9) };
         let mut scene =
             Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
         let sample = |gear: &mut Gear, scene: &mut Scene, kind: Option<u32>| {
             let carry = kind.map(|k| CarryPose::new(eye, k, 0.));
-            let sleeves = gear.draw_sleeves(scene, eye, 0., 0.11, carry).unwrap();
+            let sleeves = gear.draw_sleeves(scene, eye, 0., 0.11, carry, 0.).unwrap();
             ["LHand", "RHand"].map(|name| {
                 let at = sleeves.pose.at[data.bone(name).unwrap()];
                 let wrist = sleeves.root.child(IMPORT.turn(at), Quat::NONE);
