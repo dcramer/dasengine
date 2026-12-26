@@ -152,8 +152,8 @@ impl Catalogue {
             if depth <= 0.0
                 || (optic != Optic::Eye && depth < edge)
                 || star.dir.dot(up).abs() > depth * (slope * 1.01)
-                // No canvas size here. Keep a one percent border even at 2.5:1.
-                || star.dir.dot(right).abs() > depth * (slope * 1.01 * 2.5)
+                // No canvas size here. Allow for 32:9 screens and a border for stars at the edge.
+                || star.dir.dot(right).abs() > depth * (slope * 1.01 * 3.6)
             {
                 return;
             }
@@ -212,7 +212,7 @@ mod tests {
                     let local = turn.inverse().turn(star.dir);
                     let visible = if optic == Optic::Eye {
                         let height = -local.z * tan(optic.fov() / 2.0) * 1.01;
-                        local.y.abs() <= height && local.x.abs() <= 2.5 * height
+                        local.y.abs() <= height && local.x.abs() <= 3.6 * height
                     } else {
                         -local.z >= cos(0.51 * optic.field())
                     };
