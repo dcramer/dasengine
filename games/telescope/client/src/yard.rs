@@ -95,12 +95,23 @@ fn surface(finish: Finish) -> Item {
         Steel => (BRUSHED, [0.59, 0.63, 0.65], 0.37, 0.72, 0.004, 0.0),
         Rubber => (RUBBER, [0.09, 0.11, 0.13], 0.82, 0.0, 0.012, 0.0),
         Foam => (CLOTH, [0.23, 0.25, 0.26], 0.95, 0.0, 0.008, 0.0),
-        Pane => (PLAIN, [0.17, 0.29, 0.38], 0.13, 0.0, 0.0, 0.23),
+        Pane => (PLAIN, [0.15, 0.23, 0.34], 0.08, 0.0, 0.0, 0.0),
+        Curtain => (CLOTH, [0.96, 0.56, 0.27], 0.88, 0.0, 0.0, 0.85),
         Amber => (PLAIN, [1.0, 0.61, 0.28], 0.36, 0.0, 0.0, 4.0),
         Strip => (PLAIN, [0.84, 0.76, 0.60], 0.38, 0.0, 0.0, 2.0),
         Red => (PLAIN, [1.0, 0.13, 0.05], 0.38, 0.0, 0.0, 1.8),
     };
-    Item { material, color: Vec3::from_array(color), roughness, metal, rounding, glow, ..Item::default() }
+    let clear = if matches!(finish, Pane) { 0.64 } else { 0. };
+    Item {
+        material,
+        color: Vec3::from_array(color),
+        roughness,
+        metal,
+        rounding,
+        glow,
+        clear,
+        ..Item::default()
+    }
 }
 
 /// One unit triangular prism shared by the shed and house, ridge along X.

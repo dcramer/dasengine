@@ -26,6 +26,7 @@ pub enum Finish {
     Rubber,
     Foam,
     Pane,
+    Curtain,
     Amber,
     Strip,
     Red,
@@ -273,7 +274,10 @@ impl Yard {
             sash.add(Teal, [x, 1.72, -9.90], [1.80, 1.4, 0.045]);
             for dx in [-0.44, 0.44] {
                 for dy in [-0.34, 0.34] {
-                    sash.add(Pane, [x + dx, 1.72 + dy, -9.87], [0.805, 0.595, 0.035]);
+                    if x == -3.05 {
+                        sash.add(Curtain, [x + dx, 1.72 + dy, -9.874], [0.805, 0.595, 0.005]);
+                    }
+                    sash.add(Pane, [x + dx, 1.72 + dy, -9.862], [0.805, 0.595, 0.012]);
                 }
             }
             sash.add(Cream, [x, 1.72, -9.86], [0.056, 1.36, 0.065]);
@@ -288,6 +292,8 @@ impl Yard {
         door.add(Brass, [-0.18, 1.1, -9.795], [0.083, 0.23, 0.12]);
         let canopy = self.solid(Slate, [-0.75, 2.67, -9.4], [2.45, 0.13, 1.28]);
         canopy.add(Cream, [-0.75, 2.58, -8.79], [2.47, 0.13, 0.10]);
+        canopy.add(Iron, [-0.75, 2.56, -9.08], [0.34, 0.095, 0.34]);
+        canopy.add(Amber, [-0.75, 2.47, -9.08], [0.26, 0.09, 0.26]);
         for x in [-1.81, 0.31] {
             let post = self.solid(Cream, [x, 1.38, -8.92], [0.14, 2.52, 0.14]);
             post.add(Stone, [x, 0.34, -8.92], [0.23, 0.44, 0.23]);

@@ -201,7 +201,6 @@ impl Gear {
             mesh,
             at: root.at - eye.at,
             turn: root.turn * IMPORT,
-            casts: false,
             bones: first..scene.bones.len() as u32,
             ..Body::default()
         });

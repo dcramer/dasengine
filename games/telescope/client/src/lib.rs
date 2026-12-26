@@ -98,6 +98,26 @@ impl View for TelescopeView {
         scene.look.grain = 0.0;
         scene.look.glow = 0.025;
         scene.look.corners = 0.16;
+        if aim.view == 0 {
+            // Keep detail in the hand and rocker shadows when facing a lit doorway.
+            scene.look.contrast = 1.04;
+            scene.look.even = 0.25;
+            scene.look.glow = 0.045;
+            for light in &mut scene.lights {
+                if light.reach > 12. {
+                    // Far lights stand in for moon and sky. Scattering around
+                    // these local sources would draw an extra moon in the air.
+                    light.air = 0.;
+                } else {
+                    light.size = 0.12;
+                }
+            }
+        } else {
+            // The celestial catalogue already accounts for extinction.
+            scene.air.haze = 0.;
+            scene.look.adapts = 0.5;
+            scene.look.darkest = 0.05;
+        }
         self.yard.draw(scene);
         self.catalogue.draw(scene, optic);
         page.show("dot", optic == Optic::Eye);
