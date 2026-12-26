@@ -346,6 +346,12 @@ impl View for TelescopeView {
 
         let ep_kind = if aim.eyepiece == PART_EYEPIECE_9 { PART_EYEPIECE_9 } else { PART_EYEPIECE_32 };
         let defocus = if aim.view == 2 { items::defocus_arcsec(ep_kind, aim.focus_mm) } else { 0.0 };
+        scene.look.blur = if aim.view == 2 && defocus > 0.5 {
+            let fov_arcsec = optic.fov() * (180.0 / std::f32::consts::PI) * 3600.0;
+            (0.5 * defocus / fov_arcsec.max(1.0)).clamp(0.0, 0.045)
+        } else {
+            0.0
+        };
         self.catalogue.draw_at(scene, optic, &sky, self.constellations, defocus);
 
         page.show("dot", optic == Optic::Eye);
@@ -438,6 +444,8 @@ impl View for TelescopeView {
 
         if aim.view != 0 {
             page.set("prompt", "");
+            page.show("prompt_low", false);
+            page.show("prompt_top", false);
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let hint = match optic {
                 Optic::Eye => "1× · WASD aim · Shift fine · E optic · N lines · Q exit".to_owned(),
@@ -445,7 +453,7 @@ impl View for TelescopeView {
                     "8×50 · WASD aim · Shift fine · E eyepiece · V sight · N lines · Q exit".to_owned()
                 }
                 Optic::Plossl => format!(
-                    "32 mm (37×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · N lines · Q exit",
+                    "32 mm (37.5×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · N lines · Q exit",
                     aim.focus_mm
                 ),
                 Optic::Plossl9 => format!(
@@ -458,7 +466,11 @@ impl View for TelescopeView {
         }
 
         self.gear.draw_items(session, now, dt, scene, target);
-        page.set("prompt", format_prompt(world, lights, &doors, &toys, target));
+        let prompt = format_prompt(world, lights, &doors, &toys, target);
+        let top_prompt = walker.pitch < -0.30;
+        page.show("prompt_low", !prompt.is_empty() && !top_prompt);
+        page.show("prompt_top", !prompt.is_empty() && top_prompt);
+        page.set("prompt", prompt);
         page.set("hint", "WASD walk · Mouse look · E use · X remove · Q drop · N sky lines");
     }
 }

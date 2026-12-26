@@ -17,7 +17,7 @@ use telescope_shared::{
     gear::{IMPORT, Joint},
     items::{
         self, GearItem, ItemAction, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_EYEPIECE_32,
-        PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME,
+        PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_LOOSE,
     },
 };
 
@@ -384,13 +384,16 @@ impl Gear {
         let eye_turn = Quat { x: 0.0, y: 0.0, z: -0.8891106, w: 0.4576925 }.normalized();
 
         for &(entity, spot, item) in &gear {
-            let highlight = highlight_for(entity);
+            let mut highlight = highlight_for(entity);
             let is_mine = carry_pose.as_ref().is_some_and(|cp| cp.entity == entity);
             let base_joint = if is_mine {
                 carry_pose.as_ref().unwrap().part
             } else {
                 Joint { at: spot.at.narrow(), turn: spot.turn }
             };
+            if highlight == Vec3::ZERO && item.state == STATE_LOOSE && base_joint.at.distance(eye.at) <= 3.5 {
+                highlight = Vec3::new(0.45, 0.36, 0.20);
+            }
 
             match item.kind {
                 PART_DOB_BASE => {
@@ -469,19 +472,15 @@ impl Gear {
                         && item.parent == tube_e
                     {
                         tube_j.child(eye_at + eye_turn.up() * ((item.focus_mm - 25.0) * 0.001), eye_turn)
-                    } else if is_9 && item.state == STATE_HOME {
-                        Joint { at: base_joint.at - Vec3::Y * 0.004, turn: base_joint.turn }
                     } else {
                         base_joint
                     };
-                    if let Some(mesh) = self.parts.mesh("e32", 0.) {
+                    if let Some(mesh) = self.parts.mesh(if is_9 { "e9" } else { "e32" }, 0.) {
                         scene.bodies.push(Body {
                             id: named("equipment", if is_9 { 5 } else { 2 }),
                             mesh,
                             at: pose.at - eye.at,
                             turn: pose.turn * IMPORT,
-                            scale: if is_9 { Vec3::new(0.82, 0.82, 0.82) } else { Vec3::new(1.0, 1.0, 1.0) },
-                            tint: if is_9 { Vec3::new(0.82, 0.88, 1.0) } else { Vec3::new(1.0, 1.0, 1.0) },
                             highlight,
                             ..Body::default()
                         });

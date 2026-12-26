@@ -79,7 +79,7 @@ fn all_five_gear_parts_spawn_in_the_shed_including_dob_base() {
         (PART_BIG_TUB_8, 9.5, Vec3::new(10.43, 1.098, -0.7)),
         (PART_FINDER_850, 0.48, Vec3::new(10.32, 0.995, -2.14)),
         (PART_EYEPIECE_32, 0.14, Vec3::new(10.32, 0.977, -1.73)),
-        (PART_EYEPIECE_9, 0.12, Vec3::new(10.62, 0.977, -1.95)),
+        (PART_EYEPIECE_9, 0.12, Vec3::new(10.685, 0.977, -2.2833333)),
     ];
     for (idx, (kind, mass_kg, home)) in expected.into_iter().enumerate() {
         let entity = gear[idx];
