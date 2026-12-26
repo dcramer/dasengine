@@ -389,7 +389,8 @@ impl Gear {
             let base_joint = if is_mine {
                 carry_pose.as_ref().unwrap().part
             } else {
-                Joint { at: spot.at.narrow(), turn: spot.turn }
+                let shown = session.shown(entity, now).unwrap_or(spot);
+                Joint { at: shown.at.narrow(), turn: shown.turn }
             };
             if highlight == Vec3::ZERO && item.state == STATE_LOOSE {
                 let dist = base_joint.at.distance(eye.at);

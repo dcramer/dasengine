@@ -133,13 +133,13 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
     ),
     make_part(
         (PART_EYEPIECE_32, "e32", "32 mm Plössl eyepiece"),
-        [0.14, 1.2, 0.16, 24.0],
+        [0.14, 0.05, 0.16, 24.0],
         (form::CYLINDER, false),
         [[0.040, 0.052, 0.040], [10.32, 0.977, -1.73], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_9, "e9", "9 mm planetary eyepiece"),
-        [0.12, 1.2, 0.16, 19.0],
+        [0.12, 0.05, 0.16, 19.0],
         (form::CYLINDER, false),
         [[0.042, 0.052, 0.042], [10.685, 0.977, -2.2833333], [0.22, -0.18, -0.46]],
     ),

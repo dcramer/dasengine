@@ -9,7 +9,7 @@ mod yard;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::{Vec3, powf, tan};
+use das_math::{Vec3, exp, powf, tan};
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
@@ -81,6 +81,7 @@ pub struct TelescopeView {
     toast_timer: f32,
     before: f64,
     last_focus_sound: f64,
+    doors_smooth: Option<[f32; 7]>,
     previous: Option<PreviousAudio>,
 }
 
@@ -439,12 +440,25 @@ impl View for TelescopeView {
         };
         let highlight_headlamp = matches!(target.primary, Some(WorldTarget::Headlamp));
 
+        let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
+        self.before = now;
+
+        let raw_doors = doors.open_array();
+        let door_smooth = self.doors_smooth.get_or_insert(raw_doors);
+        let door_alpha = 1.0 - exp(-dt * 16.0);
+        let mut eased_doors = [0.0_f32; 7];
+        for i in 0..7 {
+            door_smooth[i] += (raw_doors[i] - door_smooth[i]) * door_alpha;
+            let t = door_smooth[i].clamp(0.0, 1.0);
+            eased_doors[i] = t * t * (3.0 - 2.0 * t);
+        }
+
         self.yard.set_lights(lights.mask);
         self.yard.set_shed_mode(lights.shed_mode);
         self.yard.set_headlamp(!field_tools.headlamp_owned, highlight_headlamp);
         self.yard.set_countdown(until_dawn);
         self.yard.set_highlight_switch(highlight_switch);
-        self.yard.set_doors(doors.open_array(), highlight_door);
+        self.yard.set_doors(eased_doors, highlight_door);
         self.yard.set_toys(toys.poses(), highlight_toy);
         self.yard.draw(scene);
         self.foliage.draw(scene);
@@ -528,8 +542,6 @@ impl View for TelescopeView {
             page.set("diameter", "");
         }
 
-        let dt = (now - self.before).clamp(0.0, 0.1) as f32;
-        self.before = now;
         let body_pos = world.get_or_default::<Spot>(me).at.narrow();
         let walker = world.get_or_default::<Walker>(me);
         let speed = if aim.view == 0 { walker.velocity.along_plane(Vec3::Y).length() } else { 0.0 };
@@ -745,15 +757,15 @@ impl View for TelescopeView {
                     "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
                 }
                 Optic::Finder => {
-                    "8×50 · WASD aim · Shift fine · E eyepiece · V sight · Tab guide · N lines · Q exit"
+                    "8×50 · inverted · WASD aim · Shift fine · E eyepiece · V upright sight · Tab guide · N lines · Q exit"
                         .to_owned()
                 }
                 Optic::Plossl => format!(
-                    "32 mm (37.5×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · Tab guide · N lines · Q exit",
+                    "32 mm (37.5×) · inverted · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
                     aim.focus_mm
                 ),
                 Optic::Plossl9 => format!(
-                    "9 mm (133×) · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V sight · Tab guide · N lines · Q exit",
+                    "9 mm (133×) · inverted · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
                     aim.focus_mm
                 ),
             };
