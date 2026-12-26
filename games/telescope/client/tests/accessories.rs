@@ -1,4 +1,4 @@
-//! The five field pieces in their packed, Y-up attachment frames.
+//! The field pieces in their packed, Y-up attachment frames.
 use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Part, SKIN, UV_REACH, blocks};
 use das_math::Vec3;
 use flate2::read::GzDecoder;
@@ -8,12 +8,16 @@ const FILE: &[u8] = include_bytes!("../assets/accessories.pack");
 
 // In millimetres. The finder rests on its shoe. The torch has a longer
 // nose (-Z) than tail, with the middle of its knurled grip at the origin.
-const BOUNDS: [(&str, [f32; 3], [f32; 3]); 5] = [
+const BOUNDS: [(&str, [f32; 3], [f32; 3]); 9] = [
     ("red_dot", [-22., 0., -57.5], [22., 70., 57.5]),
     ("moon_filter", [-15.85, -5.5, -15.85], [15.85, 5.5, 15.85]),
     ("uhc_filter", [-15.85, -5.5, -15.85], [15.85, 5.5, 15.85]),
     ("hand_pad", [-39., -87.5, -13.], [39., 87.5, 13.]),
     ("flashlight", [-17., -17., -84.], [17., 17., 54.]),
+    ("watch_dial", [-13.8, -6.3, -0.6], [13.8, 6.3, 0.]),
+    ("watch_seg", [-2.1, -0.58, 0.], [2.1, 0.58, 0.]),
+    ("watch_dot", [-0.71, -0.71, 0.], [0.71, 0.71, 0.]),
+    ("pad_cradle", [-45.9, -72.5, -28.], [45.9, 34.5, 85.]),
 ];
 
 fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
@@ -47,7 +51,7 @@ fn field_accessories() {
             }
         }
     }
-    assert!(!textured.is_empty() && textured.iter().all(|&ok| ok), "missing colour or normal map");
+    assert!(!textured.is_empty() && textured.iter().all(|&ok| ok), "missing colour or normal map {textured:?}");
 
     let mut levels: Vec<_> = kit.shapes.iter().map(|shape| vec![false; shape.errors.len()]).collect();
     for part in &parts {
@@ -60,6 +64,10 @@ fn field_accessories() {
         assert!(mesh.order.iter().all(|&i| (i as usize) < points.len()), "{name}");
         for p in points {
             assert!(position(p).is_finite(), "{name}");
+            if matches!(name, "watch_seg" | "watch_dot") {
+                assert_eq!(&p[24..27], &[255, 56, 32], "{name} colour");
+                assert_eq!(p[30], 32, "{name} emission");
+            }
             let norm = |i: usize| f32::from(i16::from_le_bytes([p[i], p[i + 1]])) / 32767.;
             let normal = Vec3::new(norm(12), norm(14), norm(16));
             assert!((normal.length() - 1.).abs() < 0.0001, "{name} normal {normal:?}");

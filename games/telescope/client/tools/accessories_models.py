@@ -29,11 +29,13 @@ finishes.update({
     "optic": ("ffffff", .095, .39),
     "emitter": ("ffffff", .13, .28),
     "led": ("ff2011", .15, .22),
+    "sapphire": ("20090e", .58, .08),
+    "segment": ("ff3820", .44, 0),
     "wine": ("b21c30", .27, .74),
     "sea": ("20c9c2", .26, .68),
     "check": ("ffffff", .56, .41),
 })
-LIGHT = {"lcd": .72, "key": .24, "led": .94, "emitter": .33}
+LIGHT = {"lcd": .72, "key": .24, "led": .94, "emitter": .33, "segment": 1.0}
 
 
 def words(draw, x, y, text, size, color):
@@ -145,7 +147,7 @@ def export(model, folder, name):
     maps = {}
     for channel in ("color", "normal", "orm"):
         image = Image.open(folder / f"{name}_{channel}.png").convert("RGB")
-        grain = image.crop((0, 0, 256, 128)).resize((128, 64))
+        grain = image.crop((0, 0, 256, 128)).resize((64, 32) if name.startswith("watch_") else (128, 64))
         image.paste(grain.resize((256, 128), Image.Resampling.NEAREST))
         maps[channel] = image
 
@@ -153,7 +155,7 @@ def export(model, folder, name):
     draw = ImageDraw.Draw(color)
     if name == "hand_pad":
         paint_controller(draw)
-    else:
+    elif name in ("red_dot", "flashlight", "moon_filter", "uhc_filter"):
         paint_lens(color, name)
         if name.endswith("_filter"):
             paint_filter(color, name == "moon_filter")
@@ -414,6 +416,56 @@ def controller(m):
                             (0, 97.5, "flock")], 24)
 
 
+def watch_dial(m):
+    # Keep the original minute track, whose innermost ticks start at
+    # radius 14.8. Sink the skirt through the old raised segments.
+    panel(m, O, X, Y, [(27.6, 12.6, 3.5, -.6, None),
+                       (27.6, 12.6, 3.5, -.18, "black"),
+                       (27.24, 12.24, 3.32, 0, "wine")], "sapphire")
+
+
+def watch_seg(m):
+    # Mitred ends leave a dark diagonal cut even at three-way junctions.
+    path = [(-2.1, 0), (-1.52, -.58), (1.52, -.58),
+            (2.1, 0), (1.52, .58), (-1.52, .58)]
+    m.face("segment", [X*x + Y*y for x, y in path],
+           coords=[(300+10*x, 48-10*y) for x, y in path])
+
+
+def watch_dot(m):
+    disk(m, O, Z, X, .71, 12, (300, 48), 12, "segment")
+
+
+def pad_cradle(m):
+    # Local Y runs up the 28-sided upper tube. Terminate the annuli
+    # directly on its facets, without a coincident inner cylinder.
+    m.turn(O, Y, [(22, -14), (24, -14, "rubber"), (27, -14, "black"),
+                  (28, -13, "edge"), (28, 13, "black"), (27, 14, "edge"),
+                  (24, 14, "black"), (22, 14, "rubber")], 28)
+    m.turn(O, X, [(7, 26), (7, 31, "cast"), (4, 31, "nickel"),
+                  (4, 34, "steel"), (10, 34, "black")], 32)
+    knurl(m, O, X, 34, 44, 10.8, .8, 16, "black")
+    m.turn(O, X, [(10, 44), (9, 45, "edge"), (6, 45, "black"),
+                  (5.5, 44.5, "rubber"), (0, 44.5, "rubber")], 32)
+    # Flared bracket and rubber-lined back. The pad centre is 72 mm
+    # out, resting on its two lower rubber feet at 72 - 13.
+    m.prism(O, Y, Z, [(-20, 56), (-11, 26), (11, 26), (20, 56)], 19, "black", 1.5)
+    panel(m, -Y*13, X, Y, [(81, 92, 7, 54, None), (84, 95, 8, 55.5, "edge"),
+                           (84, 95, 8, 58, "black"), (82, 93, 7, 59, "rubber")],
+          "rubber", back="black")
+    for side in (-1, 1):
+        # Retaining lips clear both the keypad and the display. Leave a
+        # slot between the two bottom shelves for the RJ12 boot.
+        m.box(V(side*41.5, -21, 69), X, Y, 5, 72, 28, "black", 1.1)
+        m.box(V(side*37, -22, 82.5), X, Y, 12, 66, 5, "black", 1.1)
+        m.box(V(side*20, -70, 69), X, Y, 20, 5, 24, "black", 1)
+        m.box(V(side*20, -62, 55), X, Y, 17, 16, 5.5, "black", .8)
+        for y in (-41, 0):
+            m.turn(V(0, y, 67), X*side, [(4, 43), (4, 45.4, "black"),
+                                         (3.5, 45.9, "edge"), (1.7, 45.9, "nickel"),
+                                         (1.7, 45.3, "flock"), (0, 45.3, "black")], 16)
+
+
 def red_dot(m):
     # Dovetail, slim tapered web and sight rail. The eye is at +Z.
     m.prism(Y*4, X, Y, [(-14, -4), (14, -4), (10, 4), (-10, 4)], 70, "black", .8)
@@ -468,7 +520,8 @@ if __name__ == "__main__":
     pack = Path(__file__).resolve().parents[1] / "assets/accessories.pack"
     with TemporaryDirectory() as folder:
         files = []
-        for build in (red_dot, moon_filter, uhc_filter, hand_pad, flashlight):
+        for build in (red_dot, moon_filter, uhc_filter, hand_pad, flashlight,
+                      watch_dial, watch_seg, watch_dot, pad_cradle):
             model = Model()
             build(model)
             files.append(export(model, Path(folder), build.__name__))
