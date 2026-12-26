@@ -25,7 +25,7 @@ use telescope_shared::{
     guide,
     house_state::{
         DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
-        TOY_COUNT,
+        TOY_COUNT, Zone, zone_at,
     },
     inspect_target_from_eye,
     items::{
@@ -79,7 +79,58 @@ struct PreviousAudio {
     logged_mask: u64,
 }
 
-#[derive(Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum GuideTab {
+    #[default]
+    Sky,
+    Gear,
+    Nights,
+    Keys,
+}
+
+impl GuideTab {
+    const fn id(self) -> &'static str {
+        match self {
+            Self::Sky => "sky",
+            Self::Gear => "gear",
+            Self::Nights => "nights",
+            Self::Keys => "keys",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum TitleMode {
+    #[default]
+    Free,
+    Dob,
+    Eq,
+}
+
+impl TitleMode {
+    const fn description(self) -> &'static str {
+        match self {
+            Self::Free => {
+                "Explore the house, turn off lights, assemble any telescope, and log 36 real targets at your own pace."
+            }
+            Self::Dob => {
+                "Carry the 8-inch Dobsonian base, Big Tub 8, 8×50 finder, and 32 mm eyepiece out to the patio for first light."
+            }
+            Self::Eq => {
+                "Level the steel tripod, balance the 5 kg counterweight, polar-align on Polaris, and track with the Larkspur 80."
+            }
+        }
+    }
+
+    const fn start_toast(self) -> Option<&'static str> {
+        match self {
+            Self::Free => None,
+            Self::Dob => Some("First Night: head out to the shed for the Dobsonian base & Big Tub 8"),
+            Self::Eq => Some("Equatorial Setup: carry the steel tripod, EQ head & Larkspur 80 from the shed"),
+        }
+    }
+}
+
 pub struct TelescopeView {
     left: f32,
     up: f32,
@@ -91,7 +142,11 @@ pub struct TelescopeView {
     gear: gear::Gear,
     audio: audio::Soundscape,
     constellations: bool,
+    title_open: bool,
+    has_started: bool,
+    title_mode: TitleMode,
     guide_open: bool,
+    guide_tab: GuideTab,
     watch_open: bool,
     commands: VecDeque<GuideCommand>,
     toast_text: String,
@@ -106,6 +161,40 @@ pub struct TelescopeView {
     previous: Option<PreviousAudio>,
 }
 
+impl Default for TelescopeView {
+    fn default() -> Self {
+        Self {
+            left: 0.0,
+            up: 0.0,
+            focus: 0.0,
+            catalogue: catalogue::Catalogue::default(),
+            foliage: foliage::Foliage::default(),
+            yard: yard::Yard::default(),
+            house_props: house_props::HouseProps::default(),
+            gear: gear::Gear::default(),
+            audio: audio::Soundscape::default(),
+            constellations: false,
+            title_open: cfg!(target_arch = "wasm32"),
+            has_started: !cfg!(target_arch = "wasm32"),
+            title_mode: TitleMode::Free,
+            guide_open: false,
+            guide_tab: GuideTab::Sky,
+            watch_open: false,
+            commands: VecDeque::new(),
+            toast_text: String::new(),
+            toast_timer: 0.0,
+            before: 0.0,
+            last_focus_sound: 0.0,
+            crouch_t: 0.0,
+            grab_t: 0.0,
+            zoom_t: 0.0,
+            zoom_held: false,
+            doors_smooth: None,
+            previous: None,
+        }
+    }
+}
+
 impl TelescopeView {
     pub fn gear_pack(&self) -> Pack {
         self.gear.pack()
@@ -113,6 +202,14 @@ impl TelescopeView {
 
     pub fn eq_gear_pack(&self) -> Pack {
         self.gear.eq_pack()
+    }
+
+    pub fn set_title_open(&mut self, open: bool) {
+        self.title_open = open;
+    }
+
+    pub fn is_mouse_free(&self) -> bool {
+        self.title_open || self.guide_open
     }
 
     fn eye_height(&self) -> f32 {
@@ -149,6 +246,52 @@ fn fit_verb(kind: u32) -> &'static str {
     }
 }
 
+fn capitalize_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => format!("{}{}", c.to_uppercase(), chars.as_str()),
+        None => String::new(),
+    }
+}
+
+fn bortle_class(sqm: f32) -> u8 {
+    if sqm >= 21.99 {
+        1
+    } else if sqm >= 21.89 {
+        2
+    } else if sqm >= 21.69 {
+        3
+    } else if sqm >= 20.49 {
+        4
+    } else if sqm >= 19.50 {
+        5
+    } else if sqm >= 18.94 {
+        6
+    } else if sqm >= 18.38 {
+        7
+    } else if sqm >= 17.80 {
+        8
+    } else {
+        9
+    }
+}
+
+fn remove_verb(kind: u32) -> String {
+    match kind {
+        PART_BIG_TUB_8 => "Lift Big Tub 8 off base".to_owned(),
+        PART_FINDER_850 => "Take off 8×50 finder".to_owned(),
+        PART_EYEPIECE_32 => "Take out 32 mm eyepiece".to_owned(),
+        PART_EYEPIECE_9 => "Take out 9 mm eyepiece".to_owned(),
+        PART_BARLOW_2X => "Take out 2× Barlow lens".to_owned(),
+        PART_BAHTINOV => "Take off Bahtinov focus mask".to_owned(),
+        PART_TRIPOD => "Pick up tripod".to_owned(),
+        PART_EQ_HEAD => "Take off EQ head".to_owned(),
+        PART_CW5 => "Take off 5 kg counterweight".to_owned(),
+        PART_LARKSPUR_80 => "Lift Larkspur 80 off mount".to_owned(),
+        _ => format!("Pick up {}", short_name(kind)),
+    }
+}
+
 fn remove_phrase(kind: u32) -> String {
     match kind {
         PART_BIG_TUB_8 => "X lift Big Tub 8 off base".to_owned(),
@@ -165,140 +308,516 @@ fn remove_phrase(kind: u32) -> String {
     }
 }
 
-fn format_prompt(
+#[derive(Default)]
+struct PromptParts {
+    flat: String,
+    key: String,
+    verb: String,
+    sec_key: String,
+    sec_verb: String,
+    drop_verb: String,
+}
+
+impl PromptParts {
+    fn is_empty(&self) -> bool {
+        self.key.is_empty() && self.verb.is_empty()
+    }
+}
+
+fn build_prompt(
     world: &World,
     lights: HouseLights,
     doors: &HouseDoors,
     toys: &HouseToys,
     tools: FieldTools,
     target: TargetInfo,
-) -> String {
+) -> PromptParts {
     let kind_of = |e: Entity| world.get::<GearItem>(e).map_or(PART_DOB_BASE, |g| g.kind);
+    let drop_tag = if target.drop.is_some() { "Drop".to_owned() } else { String::new() };
 
     if let Some(primary) = target.primary {
         match primary {
             WorldTarget::Switch(idx) => {
                 if idx == SHED_SWITCH_INDEX {
-                    return match lights.shed_mode {
-                        2 => "E switch shed light to red".to_owned(),
-                        1 => "E turn shed light off".to_owned(),
-                        _ => "E turn shed light on".to_owned(),
+                    let (flat, verb) = match lights.shed_mode {
+                        2 => ("E switch shed light to red", "Switch shed light to red"),
+                        1 => ("E turn shed light off", "Turn shed light off"),
+                        _ => ("E turn shed light on", "Turn shed light on"),
+                    };
+                    return PromptParts {
+                        flat: flat.to_owned(),
+                        key: "E".to_owned(),
+                        verb: verb.to_owned(),
+                        drop_verb: drop_tag,
+                        ..PromptParts::default()
                     };
                 }
                 if let Some(sw) = SWITCHES.get(idx as usize) {
                     let verb = if lights.is_on(sw.bit) { "turn off" } else { "turn on" };
-                    return format!("E {verb} {}", sw.label);
+                    return PromptParts {
+                        flat: format!("E {verb} {}", sw.label),
+                        key: "E".to_owned(),
+                        verb: format!("{} {}", capitalize_first(verb), sw.label),
+                        drop_verb: drop_tag,
+                        ..PromptParts::default()
+                    };
                 }
             }
             WorldTarget::Door(idx) => {
                 if let Some(door) = HOUSE_DOORS.get(idx) {
                     let verb = if doors.is_target_open(idx) { "close" } else { "open" };
-                    return format!("E {verb} {}", door.name);
+                    return PromptParts {
+                        flat: format!("E {verb} {}", door.name),
+                        key: "E".to_owned(),
+                        verb: format!("{} {}", capitalize_first(verb), door.name),
+                        drop_verb: drop_tag,
+                        ..PromptParts::default()
+                    };
                 }
             }
             WorldTarget::Toy(idx) => {
-                let text = match idx {
+                let (flat, verb) = match idx {
                     0 => {
                         if toys.vinyl_playing {
-                            "E stop the record"
+                            ("E stop the record", "Stop the record")
                         } else {
-                            "E play the record"
+                            ("E play the record", "Play the record")
                         }
                     }
-                    1 => "E ring the bell",
-                    2 => "E jingle the keys",
-                    3 => "E grind the coffee mill",
-                    4 => "E wind the kitchen timer",
+                    1 => ("E ring the bell", "Ring the bell"),
+                    2 => ("E jingle the keys", "Jingle the keys"),
+                    3 => ("E grind the coffee mill", "Grind the coffee mill"),
+                    4 => ("E wind the kitchen timer", "Wind the kitchen timer"),
                     5 => {
                         if toys.tin_open {
-                            "E close the biscuit tin"
+                            ("E close the biscuit tin", "Close the biscuit tin")
                         } else {
-                            "E open the biscuit tin"
+                            ("E open the biscuit tin", "Open the biscuit tin")
                         }
                     }
-                    _ => "E trigger the cuckoo clock",
+                    _ => ("E trigger the cuckoo clock", "Trigger the cuckoo clock"),
                 };
-                return text.to_owned();
+                return PromptParts {
+                    flat: flat.to_owned(),
+                    key: "E".to_owned(),
+                    verb: verb.to_owned(),
+                    ..PromptParts::default()
+                };
             }
             WorldTarget::Headlamp => {
-                return if tools.headlamp_owned {
-                    "E hang headlamp back up".to_owned()
+                let (flat, verb) = if tools.headlamp_owned {
+                    ("E hang headlamp back up", "Hang headlamp back up")
                 } else {
-                    "E take headlamp".to_owned()
+                    ("E take headlamp", "Take headlamp")
+                };
+                return PromptParts {
+                    flat: flat.to_owned(),
+                    key: "E".to_owned(),
+                    verb: verb.to_owned(),
+                    ..PromptParts::default()
                 };
             }
             WorldTarget::Item(action) => match action {
                 ItemAction::PickUp(e) => {
-                    return format!("E pick up {}", short_name(kind_of(e)));
+                    let name = short_name(kind_of(e));
+                    return PromptParts {
+                        flat: format!("E pick up {name}"),
+                        key: "E".to_owned(),
+                        verb: format!("Pick up {name}"),
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::PutHome(e) => {
-                    return format!("E put {} back · Q drop", short_name(kind_of(e)));
+                    let name = short_name(kind_of(e));
+                    return PromptParts {
+                        flat: format!("E put {name} back · Q drop"),
+                        key: "E".to_owned(),
+                        verb: format!("Put {name} back"),
+                        drop_verb: "Drop".to_owned(),
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::PlaceBase { item, .. } => {
-                    return format!("E set down {} · Q drop", short_name(kind_of(item)));
+                    let name = short_name(kind_of(item));
+                    return PromptParts {
+                        flat: format!("E set down {name} · Q drop"),
+                        key: "E".to_owned(),
+                        verb: format!("Set down {name}"),
+                        drop_verb: "Drop".to_owned(),
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::Fit { item, .. } => {
                     let kind = kind_of(item);
-                    return format!("E {} {} · Q drop", fit_verb(kind), short_name(kind));
+                    let verb = fit_verb(kind);
+                    let name = short_name(kind);
+                    return PromptParts {
+                        flat: format!("E {verb} {name} · Q drop"),
+                        key: "E".to_owned(),
+                        verb: format!("{} {name}", capitalize_first(verb)),
+                        drop_verb: "Drop".to_owned(),
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::GrabTube(_) => {
-                    if let Some(ItemAction::Remove(sub)) = target.secondary {
-                        return format!("E grab & aim telescope · {}", remove_phrase(kind_of(sub)));
-                    }
-                    return "E grab & aim telescope".to_owned();
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (
+                            format!("E grab & aim telescope · {}", remove_phrase(k)),
+                            "X".to_owned(),
+                            remove_verb(k),
+                        )
+                    } else {
+                        ("E grab & aim telescope".to_owned(), String::new(), String::new())
+                    };
+                    return PromptParts {
+                        flat,
+                        key: "E".to_owned(),
+                        verb: "Grab & aim telescope".to_owned(),
+                        sec_key,
+                        sec_verb,
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::LevelTripod(_) => {
-                    if let Some(ItemAction::Remove(sub)) = target.secondary {
-                        return format!("E level tripod · {}", remove_phrase(kind_of(sub)));
-                    }
-                    return "E level tripod".to_owned();
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (format!("E level tripod · {}", remove_phrase(k)), "X".to_owned(), remove_verb(k))
+                    } else {
+                        ("E level tripod".to_owned(), String::new(), String::new())
+                    };
+                    return PromptParts {
+                        flat,
+                        key: "E".to_owned(),
+                        verb: "Level tripod".to_owned(),
+                        sec_key,
+                        sec_verb,
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::BalanceEq(_) => {
-                    if let Some(ItemAction::Remove(sub)) = target.secondary {
-                        return format!("E slide counterweight (balance) · {}", remove_phrase(kind_of(sub)));
-                    }
-                    return "E slide counterweight (balance)".to_owned();
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (
+                            format!("E slide counterweight (balance) · {}", remove_phrase(k)),
+                            "X".to_owned(),
+                            remove_verb(k),
+                        )
+                    } else {
+                        ("E slide counterweight (balance)".to_owned(), String::new(), String::new())
+                    };
+                    return PromptParts {
+                        flat,
+                        key: "E".to_owned(),
+                        verb: "Slide counterweight (balance)".to_owned(),
+                        sec_key,
+                        sec_verb,
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::PolarAlign(_) => {
-                    if let Some(ItemAction::Remove(sub)) = target.secondary {
-                        return format!("E polar scope / clutches · {}", remove_phrase(kind_of(sub)));
-                    }
-                    return "E polar scope / clutches".to_owned();
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (
+                            format!("E polar scope / clutches · {}", remove_phrase(k)),
+                            "X".to_owned(),
+                            remove_verb(k),
+                        )
+                    } else {
+                        ("E polar scope / clutches".to_owned(), String::new(), String::new())
+                    };
+                    return PromptParts {
+                        flat,
+                        key: "E".to_owned(),
+                        verb: "Polar scope / clutches".to_owned(),
+                        sec_key,
+                        sec_verb,
+                        ..PromptParts::default()
+                    };
                 }
                 ItemAction::Observe(_) => {
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let sub_kind = kind_of(sub);
-                        let verb = if items::is_eyepiece(sub_kind) || sub_kind == PART_BARLOW_2X {
-                            "E look through eyepiece"
-                        } else if sub_kind == PART_FINDER_850 {
-                            "E look through 8×50 finder"
-                        } else {
-                            "E look through telescope"
+                        let (flat_verb, ui_verb) =
+                            if items::is_eyepiece(sub_kind) || sub_kind == PART_BARLOW_2X {
+                                ("E look through eyepiece", "Look through eyepiece")
+                            } else if sub_kind == PART_FINDER_850 {
+                                ("E look through 8×50 finder", "Look through 8×50 finder")
+                            } else {
+                                ("E look through telescope", "Look through telescope")
+                            };
+                        return PromptParts {
+                            flat: format!("{flat_verb} · {}", remove_phrase(sub_kind)),
+                            key: "E".to_owned(),
+                            verb: ui_verb.to_owned(),
+                            sec_key: "X".to_owned(),
+                            sec_verb: remove_verb(sub_kind),
+                            ..PromptParts::default()
                         };
-                        return format!("{verb} · {}", remove_phrase(sub_kind));
                     }
-                    return "E look through telescope".to_owned();
-                }
-                ItemAction::ToggleCap(tube) => {
-                    return if items::tube_cap_on(world, tube) {
-                        "E take off dust cap".to_owned()
-                    } else {
-                        "E put on dust cap".to_owned()
+                    return PromptParts {
+                        flat: "E look through telescope".to_owned(),
+                        key: "E".to_owned(),
+                        verb: "Look through telescope".to_owned(),
+                        ..PromptParts::default()
                     };
                 }
-                ItemAction::Remove(e) => return remove_phrase(kind_of(e)),
-                ItemAction::Drop(e) => return format!("Q drop {}", short_name(kind_of(e))),
+                ItemAction::ToggleCap(tube) => {
+                    let (flat, verb) = if items::tube_cap_on(world, tube) {
+                        ("E take off dust cap", "Take off dust cap")
+                    } else {
+                        ("E put on dust cap", "Put on dust cap")
+                    };
+                    return PromptParts {
+                        flat: flat.to_owned(),
+                        key: "E".to_owned(),
+                        verb: verb.to_owned(),
+                        ..PromptParts::default()
+                    };
+                }
+                ItemAction::Remove(e) => {
+                    let k = kind_of(e);
+                    return PromptParts {
+                        flat: remove_phrase(k),
+                        key: "X".to_owned(),
+                        verb: remove_verb(k),
+                        ..PromptParts::default()
+                    };
+                }
+                ItemAction::Drop(e) => {
+                    let name = short_name(kind_of(e));
+                    return PromptParts {
+                        flat: format!("Q drop {name}"),
+                        key: "Q".to_owned(),
+                        verb: format!("Drop {name}"),
+                        ..PromptParts::default()
+                    };
+                }
             },
         }
     }
 
     if let Some(ItemAction::Remove(sub)) = target.secondary {
-        return remove_phrase(kind_of(sub));
+        let k = kind_of(sub);
+        return PromptParts {
+            flat: remove_phrase(k),
+            key: "X".to_owned(),
+            verb: remove_verb(k),
+            ..PromptParts::default()
+        };
     }
     if let Some(ItemAction::Drop(held)) = target.drop {
-        return format!("Q drop {}", short_name(kind_of(held)));
+        let name = short_name(kind_of(held));
+        return PromptParts {
+            flat: format!("Q drop {name}"),
+            key: "Q".to_owned(),
+            verb: format!("Drop {name}"),
+            ..PromptParts::default()
+        };
     }
-    String::new()
+    PromptParts::default()
+}
+
+fn apply_prompt(page: &mut Page, parts: Option<&PromptParts>, top: bool) {
+    if let Some(p) = parts.filter(|p| !p.is_empty()) {
+        let has_sec = !p.sec_key.is_empty() && !p.sec_verb.is_empty();
+        let has_drop = !p.drop_verb.is_empty();
+        page.set("prompt", p.flat.as_str());
+        page.set("prompt_key", p.key.as_str());
+        page.set("prompt_verb", p.verb.as_str());
+        page.set("prompt_sec_key", p.sec_key.as_str());
+        page.set("prompt_sec_verb", p.sec_verb.as_str());
+        page.set("prompt_drop_verb", p.drop_verb.as_str());
+        page.show("prompt_has_sec", has_sec);
+        page.show("prompt_has_drop", has_drop);
+        page.show("prompt_has_both", has_sec && has_drop);
+        page.show("prompt_has_more", has_sec || has_drop);
+        page.show("prompt_show", true);
+        page.show("prompt_low", !top);
+        page.show("prompt_top", top);
+        page.set("prompt_pos", if top { "top" } else { "" });
+    } else {
+        page.set("prompt", "");
+        page.set("prompt_key", "");
+        page.set("prompt_verb", "");
+        page.set("prompt_sec_key", "");
+        page.set("prompt_sec_verb", "");
+        page.set("prompt_drop_verb", "");
+        page.show("prompt_has_sec", false);
+        page.show("prompt_has_drop", false);
+        page.show("prompt_has_both", false);
+        page.show("prompt_has_more", false);
+        page.show("prompt_show", false);
+        page.show("prompt_low", false);
+        page.show("prompt_top", false);
+        page.set("prompt_pos", "");
+    }
+}
+
+fn set_corner_hints(page: &mut Page, show: bool, hints: &[(&str, &str)]) {
+    page.show("corner_show", show && !hints.is_empty());
+    if show {
+        page.list("corner_hints", hints.iter().map(|&(k, label)| [k.to_owned(), label.to_owned()]));
+    }
+}
+
+fn set_note(page: &mut Page, text: &str, kind: &str) {
+    page.show("note_show", !text.is_empty());
+    page.set("note_text", text);
+    page.set("note_kind", kind);
+}
+
+fn populate_gear_tab(page: &mut Page, world: &World, aim: Aim, sky: &SkyState) {
+    let dob = items::find_kind(world, PART_BIG_TUB_8);
+    let lark = items::find_kind(world, PART_LARKSPUR_80);
+    let is_fitted = |e: Option<Entity>| {
+        e.is_some_and(|ent| world.get::<GearItem>(ent).is_some_and(|g| g.state == STATE_FITTED))
+    };
+
+    let use_larkspur = if aim.view != 0 && !aim.is_eq_setup() {
+        aim.is_larkspur()
+    } else if is_fitted(lark) {
+        let lark_has_ep = lark.is_some_and(|e| items::fitted_eyepiece(world, e).is_some());
+        let dob_fitted = is_fitted(dob);
+        lark_has_ep || !dob_fitted
+    } else {
+        false
+    };
+
+    let active_tube = if use_larkspur { lark } else { dob };
+    let tube_fitted = is_fitted(active_tube);
+    let fitted_ep = active_tube
+        .and_then(|t| items::fitted_eyepiece(world, t))
+        .and_then(|e| world.get::<GearItem>(e))
+        .map(|g| g.kind);
+    let has_barlow = active_tube.is_some_and(|t| items::fitted_barlow(world, t).is_some());
+    let has_finder = active_tube.is_some_and(|t| items::fitted_finder(world, t).is_some());
+    let has_bahtinov = active_tube.is_some_and(|t| items::fitted_bahtinov(world, t).is_some());
+    let cap_on = !use_larkspur && active_tube.is_some_and(|t| items::tube_cap_on(world, t));
+
+    let ep_kind = fitted_ep.unwrap_or(PART_EYEPIECE_32);
+    let is_9mm = ep_kind == PART_EYEPIECE_9;
+    let optic = match (use_larkspur, is_9mm, has_barlow) {
+        (false, false, false) => Optic::Plossl,
+        (false, true, false) => Optic::Plossl9,
+        (false, false, true) => Optic::PlosslBarlow,
+        (false, true, true) => Optic::Plossl9Barlow,
+        (true, false, false) => Optic::Larkspur32,
+        (true, true, false) => Optic::Larkspur9,
+        (true, false, true) => Optic::Larkspur32Barlow,
+        (true, true, true) => Optic::Larkspur9Barlow,
+    };
+
+    let (scope_name, aperture_mm, focal_mm, specs) = if use_larkspur {
+        ("Larkspur 80", 80.0_f32, 600.0_f32, "80 mm f/7.5 ED Refractor · 600 mm FL")
+    } else {
+        ("Big Tub 8", 203.0_f32, 1200.0_f32, "203 mm f/5.9 Dobsonian · 1200 mm FL")
+    };
+    let ep_fl = if is_9mm { 9.0_f32 } else { 32.0_f32 };
+    let power = optic.power();
+    let fov_deg = optic.field() / DEG;
+    let moons_wide = fov_deg / 0.52;
+    let exit_pupil = aperture_mm / power;
+    let limit_mag = optic.limit(&sky.night);
+
+    page.set("gear_scope_tag", if tube_fitted { "Mounted" } else { "In shed" });
+    page.set("gear_scope_name", scope_name);
+    page.set("gear_scope_specs", specs);
+    if has_barlow {
+        page.set("gear_power_formula", format!("{power:.1}× = {:.0} mm × 2 ÷ {:.0} mm", focal_mm, ep_fl));
+    } else {
+        page.set("gear_power_formula", format!("{power:.1}× = {:.0} mm ÷ {:.0} mm", focal_mm, ep_fl));
+    }
+    let ep_label = match fitted_ep {
+        Some(PART_EYEPIECE_9) => "9 mm Planetary (60° AFOV)",
+        Some(_) => "32 mm Plössl (50° AFOV)",
+        None => "None fitted (showing 32 mm ref.)",
+    };
+    page.set("gear_eyepiece", ep_label);
+    page.set("gear_fov", format!("{fov_deg:.2}° ({moons_wide:.1} Moons wide)"));
+    page.set("gear_exit_pupil", format!("{exit_pupil:.1} mm"));
+    page.set("gear_limit", format!("Mag {limit_mag:.1}"));
+
+    let mut acc = Vec::new();
+    if has_finder {
+        acc.push("8×50 finder");
+    }
+    if has_barlow {
+        acc.push("2× Barlow");
+    }
+    if has_bahtinov {
+        acc.push("Bahtinov mask");
+    }
+    if !use_larkspur {
+        acc.push(if cap_on { "Dust cap ON" } else { "Dust cap off" });
+    }
+    page.set(
+        "gear_accessories",
+        if acc.is_empty() { "Standard optical train".to_owned() } else { acc.join(" · ") },
+    );
+
+    // Live Equatorial Mount status
+    let tripod_fitted = is_fitted(items::find_kind(world, PART_TRIPOD));
+    let head_fitted = is_fitted(items::find_kind(world, PART_EQ_HEAD));
+    if let Some(eq) = items::eq_setup(world)
+        && tripod_fitted
+    {
+        let tilt = eq.tilt_deg();
+        let level_text = if eq.is_level() {
+            format!("Level ✓ ({tilt:.2}°)")
+        } else {
+            format!("Tilt {tilt:.1}° (press E on tripod)")
+        };
+        page.set("eq_status_level", level_text);
+
+        if head_fitted {
+            let lark_fitted = lark.filter(|&e| is_fitted(Some(e)));
+            let tube_mass_kg = lark_fitted.map_or(0.0, |t| items::tube_total_mass_kg(world, t));
+            let cw_count = items::find_kind(world, PART_EQ_HEAD)
+                .map_or(0, |h| u32::from(items::fitted_cw5(world, h).is_some()));
+            let nm = eq.ra_imbalance_nm(tube_mass_kg, cw_count);
+            let balance_text = if lark_fitted.is_none() {
+                format!("CW {:.1} cm (mount Larkspur 80)", eq.cw_pos * 100.0)
+            } else if eq.is_balanced(tube_mass_kg, cw_count) {
+                format!("Balanced ✓ ({:.2} N·m)", nm.abs())
+            } else if nm > 0.0 {
+                format!("{nm:+.2} N·m tube-heavy")
+            } else {
+                format!("{nm:+.2} N·m counterweight-heavy")
+            };
+            page.set("eq_status_balance", balance_text);
+            page.set(
+                "eq_status_clutches",
+                if eq.clutches_locked() { "Locked (sidereal tracking)" } else { "Unlocked (free slew)" },
+            );
+            let err = eq.polar_error_deg();
+            let drift = eq.tracking_drift_magnitude();
+            let polar_text = if eq.is_polar_aligned() {
+                format!("{err:.2}° ✓ · drift {drift:.1}\"/min")
+            } else {
+                format!("{err:.2}° · drift {drift:.1}\"/min")
+            };
+            page.set("eq_status_polar", polar_text);
+        } else {
+            page.set("eq_status_balance", "Fit EQ head on tripod");
+            page.set("eq_status_clutches", "—");
+            page.set("eq_status_polar", "—");
+        }
+    } else {
+        page.set("eq_status_level", "Tripod in shed");
+        page.set("eq_status_balance", "—");
+        page.set("eq_status_clutches", "—");
+        page.set("eq_status_polar", "—");
+    }
+}
+
+fn populate_nights_tab(page: &mut Page, sky: &SkyState, until_dawn: u32) {
+    let (moon_alt, moon_az) = guide::alt_az_deg(sky.moon);
+    let lit_pct = (sky.phase.clamp(0.0, 1.0) * 100.0).round() as u32;
+    page.set("night_moon", format!("{lit_pct}% lit · {}", guide::where_text(moon_az, moon_alt)));
+    let hrs = until_dawn / 60;
+    let mins = until_dawn % 60;
+    page.set("night_dawn", format!("{hrs} h {mins:02} m remaining"));
 }
 
 fn gear_states_array(world: &World) -> [u32; PART_COUNT] {
@@ -452,6 +971,43 @@ impl View for TelescopeView {
             .copied()
             .unwrap_or_default();
 
+        if self.title_open {
+            for asked in &controls.asked {
+                match asked.as_str() {
+                    "start_game" => {
+                        self.title_open = false;
+                        self.has_started = true;
+                        if let Some(msg) = self.title_mode.start_toast() {
+                            self.toast_text = msg.to_owned();
+                            self.toast_timer = 4.5;
+                        }
+                    }
+                    "restart_world" | "wait_0" | "wait 0" => {
+                        self.title_open = false;
+                        self.has_started = true;
+                        self.guide_open = false;
+                        self.watch_open = false;
+                        self.constellations = false;
+                        self.commands.push_back(GuideCommand::WaitMinutes(0));
+                    }
+                    "mode_free" => self.title_mode = TitleMode::Free,
+                    "mode_dob" => self.title_mode = TitleMode::Dob,
+                    "mode_eq" => self.title_mode = TitleMode::Eq,
+                    _ => {}
+                }
+            }
+            if controls.struck.contains("Enter") || controls.struck.contains("Space") {
+                self.title_open = false;
+                self.has_started = true;
+                if let Some(msg) = self.title_mode.start_toast() {
+                    self.toast_text = msg.to_owned();
+                    self.toast_timer = 4.5;
+                }
+            }
+            self.zoom_held = false;
+            return;
+        }
+
         if controls.struck.contains("guide") {
             self.guide_open = !self.guide_open;
             self.commands.push_back(GuideCommand::SetGuideOpen(self.guide_open));
@@ -463,22 +1019,43 @@ impl View for TelescopeView {
 
         for asked in &controls.asked {
             match asked.as_str() {
-                "close" => {
+                "close" | "close_guide" => {
                     if self.guide_open {
                         self.guide_open = false;
                         self.commands.push_back(GuideCommand::SetGuideOpen(false));
                     }
                 }
-                "laser" => {
+                "back_to_title" => {
+                    if self.guide_open {
+                        self.guide_open = false;
+                        self.commands.push_back(GuideCommand::SetGuideOpen(false));
+                    }
+                    self.title_open = true;
+                }
+                "start_game" => self.title_open = false,
+                "mode_free" => self.title_mode = TitleMode::Free,
+                "mode_dob" => self.title_mode = TitleMode::Dob,
+                "mode_eq" => self.title_mode = TitleMode::Eq,
+                "laser" | "laser_target" => {
                     self.commands.push_back(GuideCommand::EnableLaser);
                     if self.guide_open {
                         self.guide_open = false;
                         self.commands.push_back(GuideCommand::SetGuideOpen(false));
                     }
                 }
-                "clear-target" => {
+                "clear-target" | "clear_target" => {
                     self.commands.push_back(GuideCommand::ClearTarget);
                 }
+                "restart_world" | "wait_0" => {
+                    self.commands.push_back(GuideCommand::WaitMinutes(0));
+                }
+                "wait_15" => self.commands.push_back(GuideCommand::WaitMinutes(15)),
+                "wait_60" => self.commands.push_back(GuideCommand::WaitMinutes(60)),
+                "wait_180" => self.commands.push_back(GuideCommand::WaitMinutes(180)),
+                "tab_sky" => self.guide_tab = GuideTab::Sky,
+                "tab_gear" => self.guide_tab = GuideTab::Gear,
+                "tab_nights" => self.guide_tab = GuideTab::Nights,
+                "tab_keys" => self.guide_tab = GuideTab::Keys,
                 _ => {
                     if let Some((verb, arg)) = asked.split_once(' ') {
                         match verb {
@@ -490,9 +1067,7 @@ impl View for TelescopeView {
                                 }
                             }
                             "wait" => {
-                                if let Ok(mins) = arg.parse::<u32>()
-                                    && mins > 0
-                                {
+                                if let Ok(mins) = arg.parse::<u32>() {
                                     self.commands.push_back(GuideCommand::WaitMinutes(mins.min(900)));
                                 }
                             }
@@ -539,7 +1114,7 @@ impl View for TelescopeView {
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
-        if self.guide_open {
+        if self.title_open || self.guide_open {
             return Input { command, ..Input::default() };
         }
         let key_focus = controls.axis("focus_out", "focus_in") * 0.25;
@@ -636,7 +1211,7 @@ impl View for TelescopeView {
         let field_tools = world.get_or_default::<FieldTools>(root);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
-        let target = if aim.view == 0 && !self.guide_open {
+        let target = if aim.view == 0 && !self.guide_open && !self.title_open {
             let place = world.get_or_default::<Spot>(me).place;
             inspect_target_from_eye(world, me, Spot { at: scene.eye.at, turn: scene.eye.turn, place })
         } else {
@@ -774,7 +1349,7 @@ impl View for TelescopeView {
 
         // Green 532 nm astronomy laser pointer beam on foot or while grabbing the tube.
         if field_tools.laser_on && outside_view {
-            let (origin, dir) = if aim.view == VIEW_GRAB {
+            let (origin, dir, min_dist) = if aim.view == VIEW_GRAB {
                 let mut live_aim = aim;
                 live_aim.nudge(-self.left, self.up);
                 let tube_dir = live_aim.tube().forward();
@@ -783,25 +1358,24 @@ impl View for TelescopeView {
                     .map(|spec| guide::target_direction(spec, &sky))
                     .filter(|d| d.y > 0.03);
                 if let Some(target_dir) = target_above {
-                    (scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12, target_dir)
+                    (scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12, target_dir, 0.35_f32)
                 } else {
                     let bearing = bearing_for_observer(world);
                     let tip_len = if aim.is_larkspur() { 0.34 } else { 0.55 };
-                    ((bearing - scene.eye.at.narrow()) + tube_dir * tip_len, tube_dir)
+                    ((bearing - scene.eye.at.narrow()) + tube_dir * tip_len, tube_dir, 0.02_f32)
                 }
             } else {
                 let origin = scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12;
                 let dir = field_tools.laser_direction(scene.eye.turn.forward(), &sky);
-                (origin, dir)
+                (origin, dir, 0.35_f32)
             };
             const SEGMENTS: usize = 16;
-            const MIN_DIST: f32 = 0.35;
             const MAX_DIST: f32 = 95.0;
             for i in 0..SEGMENTS {
                 let t0 = i as f32 / SEGMENTS as f32;
                 let t1 = (i + 1) as f32 / SEGMENTS as f32;
-                let d0 = MIN_DIST + (MAX_DIST - MIN_DIST) * (t0 * t0);
-                let d1 = MIN_DIST + (MAX_DIST - MIN_DIST) * (t1 * t1);
+                let d0 = min_dist + (MAX_DIST - min_dist) * (t0 * t0);
+                let d1 = min_dist + (MAX_DIST - min_dist) * (t1 * t1);
                 let mid = 0.5 * (d0 + d1);
                 let len = d1 - d0;
                 let fade = powf((1.0 - 0.5 * (t0 + t1)).max(0.0), 1.35);
@@ -843,8 +1417,16 @@ impl View for TelescopeView {
             self.catalogue.draw_full(scene, star_optic, &sky, self.constellations, defocus, bahtinov_error);
         }
 
-        page.free_mouse(self.guide_open);
-        page.show("dot", aim.view == 0 && !self.guide_open);
+        let menu_open = self.title_open || self.guide_open;
+        page.free_mouse(menu_open);
+        page.show("title", self.title_open);
+        page.set("title_start_label", if self.has_started { "Resume" } else { "Start" });
+        page.set("mode_free_mark", if self.title_mode == TitleMode::Free { "active" } else { "" });
+        page.set("mode_dob_mark", if self.title_mode == TitleMode::Dob { "active" } else { "" });
+        page.set("mode_eq_mark", if self.title_mode == TitleMode::Eq { "active" } else { "" });
+        page.set("title_mode_desc", self.title_mode.description());
+
+        page.show("dot", aim.view == 0 && !menu_open);
         page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder && !in_polar_scope);
         page.show("stop", optic != Optic::Eye || in_polar_scope);
@@ -983,19 +1565,30 @@ impl View for TelescopeView {
             logged_mask: field_tools.logged_mask(),
         });
 
-        // Update theme, toasts, pocket watch, and Field Guide overlay.
+        // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
+        // interactive aiming dot, toasts, pocket watch, and two-page Field Guide notebook.
+        let red_headlamp = field_tools.headlamp_owned && field_tools.headlamp_mode == tools::HEADLAMP_RED;
         let white_headlamp = field_tools.headlamp_owned && field_tools.headlamp_mode == tools::HEADLAMP_WHITE;
-        page.set("guide_theme", if lamps < 0.2 && !white_headlamp { "red" } else { "night" });
+        let local_exposure = lights.white_exposure_at(body_pos, doors.shed_closed());
+        let is_red_mode = !white_headlamp
+            && (red_headlamp
+                || (local_exposure < 0.2
+                    && matches!(zone_at(body_pos), Zone::Yard | Zone::Deck | Zone::Shed))
+                || lamps < 0.2);
+        page.set("guide_theme", if is_red_mode { "red" } else { "night" });
+
+        let dot_hot = aim.view == 0 && !menu_open && (target.primary.is_some() || target.secondary.is_some());
+        page.set("dot_hot", if dot_hot { "hot" } else { "" });
 
         if self.toast_timer > 0.0 {
             self.toast_timer = (self.toast_timer - dt).max(0.0);
         }
-        let show_toast = self.toast_timer > 0.0 && !self.toast_text.is_empty();
+        let show_toast = !self.title_open && self.toast_timer > 0.0 && !self.toast_text.is_empty();
         page.show("toast", show_toast);
         page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
 
         let lit_count = lights.mask.count_ones() + u32::from(lights.shed_mode == SHED_WHITE);
-        let show_watch = self.watch_open && aim.view == 0 && !self.guide_open;
+        let show_watch = self.watch_open && aim.view == 0 && !menu_open;
         page.show("watch", show_watch);
         if show_watch {
             let (az_rad, _) = sky::angles(scene.eye.turn.forward());
@@ -1008,12 +1601,21 @@ impl View for TelescopeView {
         }
 
         page.show("guide", self.guide_open);
+        page.set("guide_tab", self.guide_tab.id());
+        page.set("tab_sky_mark", if self.guide_tab == GuideTab::Sky { "active" } else { "" });
+        page.set("tab_gear_mark", if self.guide_tab == GuideTab::Gear { "active" } else { "" });
+        page.set("tab_nights_mark", if self.guide_tab == GuideTab::Nights { "active" } else { "" });
+        page.set("tab_keys_mark", if self.guide_tab == GuideTab::Keys { "active" } else { "" });
+
         if self.guide_open {
             page.set(
                 "guide_clock",
                 format!("Oct 21–22, 2020 · {}", guide::simulated_clock_text(lights.elapsed)),
             );
-            page.set("guide_sqm", format!("SQM {:.1}", sky.night.sqm));
+            page.set(
+                "guide_sqm",
+                format!("Bortle {} · SQM {:.1}", bortle_class(sky.night.sqm), sky.night.sqm),
+            );
             page.set(
                 "guide_limit",
                 format!(
@@ -1025,8 +1627,8 @@ impl View for TelescopeView {
             page.set("guide_adapt", format!("{}%", (lights.adapt.clamp(0.0, 1.0) * 100.0).round() as u32));
             let lights_label = match lit_count {
                 0 => "All lights off".to_owned(),
-                1 => "1 light still on".to_owned(),
-                n => format!("{n} lights still on"),
+                1 => "1 unshielded light still on".to_owned(),
+                n => format!("{n} unshielded lights still on"),
             };
             page.set("guide_lights", lights_label);
             page.show("guide_lights_hint", lit_count > 0);
@@ -1040,7 +1642,7 @@ impl View for TelescopeView {
             );
             page.set(
                 "guide_logged",
-                format!("{} / {} logged", field_tools.logged_count(), guide::TARGETS.len()),
+                format!("{} of {} logged", field_tools.logged_count(), guide::TARGETS.len()),
             );
 
             if let Some(spec) = field_tools.selected_spec() {
@@ -1057,7 +1659,7 @@ impl View for TelescopeView {
                 page.show("has_target", false);
             }
 
-            let mut rows: Vec<(f32, usize, [String; 5])> = guide::TARGETS
+            let mut rows: Vec<(f32, usize, [String; 6])> = guide::TARGETS
                 .iter()
                 .enumerate()
                 .map(|(idx, spec)| {
@@ -1068,7 +1670,8 @@ impl View for TelescopeView {
                     } else {
                         format!("{} · {}", spec.id, spec.name)
                     };
-                    let meta = format!("{} · {}", spec.kind.label(), guide::where_text(az_deg, alt_deg));
+                    let kind = spec.kind.label().to_owned();
+                    let where_col = guide::where_text(az_deg, alt_deg);
                     let badge = if field_tools.is_logged(idx) { "✓".to_owned() } else { String::new() };
                     let action = format!("target {idx}");
                     let mark = if field_tools.selected_index() == Some(idx) {
@@ -1080,11 +1683,14 @@ impl View for TelescopeView {
                     } else {
                         ""
                     };
-                    (alt_deg, idx, [name, meta, badge, action, mark.to_owned()])
+                    (alt_deg, idx, [name, kind, where_col, badge, action, mark.to_owned()])
                 })
                 .collect();
             rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
             page.list("targets", rows.into_iter().map(|(_, _, row)| row));
+
+            populate_gear_tab(page, world, aim, &sky);
+            populate_nights_tab(page, &sky, until_dawn);
         }
 
         if aim.view == VIEW_EQ_LEVEL {
@@ -1101,9 +1707,13 @@ impl View for TelescopeView {
                 format!("Tilt {tilt:.1}° (x {:+.1}°, z {:+.1}°)", eq.level_x_deg, eq.level_z_deg)
             };
             page.set("bubble_readout", &status);
-            page.set("prompt", "");
-            page.show("prompt_low", false);
-            page.show("prompt_top", false);
+            apply_prompt(page, None, false);
+            set_note(page, "", "");
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[("WASD", "Adjust legs"), ("Shift", "Fine trim"), ("Q", "Exit")],
+            );
             page.set("hint", format!("Tripod Level · {status} · WASD adjust legs · Shift fine · Q exit"));
             return;
         }
@@ -1136,9 +1746,24 @@ impl View for TelescopeView {
             } else {
                 format!("{nm:+.2} N·m counterweight-heavy — slide counterweight in (W) · {clutch_hint}")
             };
-            page.set("prompt", "");
-            page.show("prompt_low", false);
-            page.show("prompt_top", false);
+            apply_prompt(page, None, false);
+            let balance_note = format!("EQ Balance ({:.1} cm) · {balance_msg}", eq.cw_pos * 100.0);
+            set_note(
+                page,
+                if menu_open { "" } else { &balance_note },
+                if balanced && larkspur.is_some() { "ok" } else { "" },
+            );
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[
+                    ("W / S", "Slide counterweight"),
+                    ("Scroll", "Slide counterweight"),
+                    ("Shift", "Fine slide"),
+                    ("R", if eq.clutches_locked() { "Unlock clutches" } else { "Lock clutches" }),
+                    ("Q", "Exit"),
+                ],
+            );
             page.set(
                 "hint",
                 format!(
@@ -1179,9 +1804,18 @@ impl View for TelescopeView {
                 format!("Polar error {err:.2}° (aim < 0.15°) · Drift {drift:.1}\"/min · {clutch_label}")
             };
             page.set("polar_readout", &readout);
-            page.set("prompt", "");
-            page.show("prompt_low", false);
-            page.show("prompt_top", false);
+            apply_prompt(page, None, false);
+            set_note(page, "", "");
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[
+                    ("WASD", "Az / Alt bolts"),
+                    ("Shift", "Fine adjust"),
+                    ("R", if eq.clutches_locked() { "Unlock clutches" } else { "Lock clutches" }),
+                    ("Q", "Exit"),
+                ],
+            );
             page.set(
                 "hint",
                 format!("Polar Scope · {readout} · WASD az/alt bolts · Shift fine · R clutches · Q exit"),
@@ -1198,9 +1832,28 @@ impl View for TelescopeView {
                 .filter(|obs| obs.player == me && !obs.tube.is_none())
                 .map(|obs| (obs.tube, live_aim.az, live_aim.tube()));
             self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), grab_tube);
-            page.set("prompt", "");
-            page.show("prompt_low", false);
-            page.show("prompt_top", false);
+            apply_prompt(page, None, false);
+            let alt_deg = (live_aim.alt / DEG).round() as i32;
+            let az_deg = ((live_aim.az / DEG).rem_euclid(360.0).round() as i32) % 360;
+            let note = if aim.is_larkspur() {
+                let clutch = if aim.is_tracking() { "Clutches locked" } else { "Clutches unlocked" };
+                format!("Larkspur 80 · {clutch} · Alt {alt_deg}° · Az {az_deg}°")
+            } else {
+                format!("Big Tub 8 · Rough aim · Alt {alt_deg}° · Az {az_deg}°")
+            };
+            set_note(page, if menu_open { "" } else { &note }, "");
+            let mut hints = vec![
+                ("WASD", "Rough aim"),
+                ("Shift", "Fine aim"),
+                ("E", if aim.is_larkspur() { "Eyepiece" } else { "Finder / Eyepiece" }),
+                ("V", "1× sight"),
+                ("T", if field_tools.laser_on { "Laser (on)" } else { "Laser" }),
+            ];
+            if aim.is_larkspur() {
+                hints.push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));
+            }
+            hints.push(("Q", "Release"));
+            set_corner_hints(page, !menu_open, &hints);
             let hint = if aim.is_larkspur() {
                 let clutch = if aim.is_tracking() { "Clutches locked" } else { "Clutches unlocked" };
                 format!(
@@ -1215,9 +1868,7 @@ impl View for TelescopeView {
         }
 
         if aim.view != 0 {
-            page.set("prompt", "");
-            page.show("prompt_low", false);
-            page.show("prompt_top", false);
+            apply_prompt(page, None, false);
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
             let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
             let track_tag = if aim.is_tracking() {
@@ -1227,6 +1878,82 @@ impl View for TelescopeView {
             } else {
                 ""
             };
+            let note = if cap_blocked {
+                "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
+                    .to_owned()
+            } else {
+                match optic {
+                    Optic::Eye => "1× Sight along tube".to_owned(),
+                    Optic::Finder => "8×50 Finder · 7.0° field · inverted".to_owned(),
+                    Optic::Plossl => format!(
+                        "32 mm (37.5×) · 1.33° field · {:.1} mm ({focus_status}){mask_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Plossl9 => format!(
+                        "9 mm (133×) · 0.45° field · {:.1} mm ({focus_status}){mask_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::PlosslBarlow => format!(
+                        "32 mm + 2× Barlow (75×) · 0.67° field · {:.1} mm ({focus_status}){mask_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Plossl9Barlow => format!(
+                        "9 mm + 2× Barlow (266×) · 0.22° field · {:.1} mm ({focus_status}){mask_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur32 => format!(
+                        "Larkspur 80 · 32 mm (18.8×) · 2.67° field · {:.1} mm ({focus_status}){track_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur9 => format!(
+                        "Larkspur 80 · 9 mm (66.7×) · 0.90° field · {:.1} mm ({focus_status}){track_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur32Barlow => format!(
+                        "Larkspur 80 · 32 mm + 2× Barlow (37.5×) · 1.33° field · {:.1} mm ({focus_status}){track_tag}",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur9Barlow => format!(
+                        "Larkspur 80 · 9 mm + 2× Barlow (133×) · 0.45° field · {:.1} mm ({focus_status}){track_tag}",
+                        aim.focus_mm
+                    ),
+                }
+            };
+            let note_kind = if cap_blocked {
+                "warn"
+            } else if aim.view == 2 && defocus <= 1.5 {
+                "ok"
+            } else {
+                ""
+            };
+            set_note(page, if menu_open { "" } else { &note }, note_kind);
+
+            if cap_blocked {
+                set_corner_hints(page, !menu_open, &[("Q", "Exit & remove dust cap")]);
+            } else {
+                let mut hints = vec![("WASD", "Aim"), ("Shift", "Fine aim")];
+                if aim.view == 2 {
+                    hints.push(("Scroll", "Focus"));
+                    if aim.has_finder != 0 {
+                        hints.push(("E", "8×50 finder"));
+                    }
+                    hints.push(("V", "1× sight"));
+                } else if optic == Optic::Finder {
+                    hints.push(("E", "Eyepiece"));
+                    hints.push(("V", "1× sight"));
+                } else {
+                    hints.push(("E", "Optic"));
+                    hints.push(("V", "Return"));
+                }
+                if aim.is_larkspur() {
+                    hints.push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));
+                }
+                hints.push(("Tab", "Field Guide"));
+                hints.push(("N", if self.constellations { "Constellations (on)" } else { "Constellations" }));
+                hints.push(("Q", "Exit"));
+                set_corner_hints(page, !menu_open, &hints);
+            }
+
             let hint = if cap_blocked {
                 "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
                     .to_owned()
@@ -1278,11 +2005,40 @@ impl View for TelescopeView {
         }
 
         self.gear.draw_items(session, now, dt, scene, target, None);
-        let prompt = format_prompt(world, lights, &doors, &toys, field_tools, target);
+        let parts = build_prompt(world, lights, &doors, &toys, field_tools, target);
         let top_prompt = walker.pitch < -0.30;
-        page.show("prompt_low", !self.guide_open && !prompt.is_empty() && !top_prompt);
-        page.show("prompt_top", !self.guide_open && !prompt.is_empty() && top_prompt);
-        page.set("prompt", if self.guide_open { String::new() } else { prompt });
+        apply_prompt(page, (!menu_open).then_some(&parts), top_prompt);
+        set_note(page, "", "");
+
+        let lamp_label = match (field_tools.headlamp_owned, field_tools.headlamp_mode) {
+            (true, tools::HEADLAMP_RED) => "Headlamp (red)",
+            (true, tools::HEADLAMP_WHITE) => "Headlamp (white)",
+            _ => "Headlamp",
+        };
+        let laser_label = if field_tools.laser_on { "Laser (on)" } else { "Laser" };
+        let crouch_label = if aim.is_crouched() { "Stand" } else { "Crouch" };
+        let const_label = if self.constellations { "Constellations (on)" } else { "Constellations" };
+        let carrying = target.drop.is_some();
+        if carrying {
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[("Q", "Drop"), ("Tab", "Field Guide"), ("L", lamp_label), ("C", crouch_label)],
+            );
+        } else {
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[
+                    ("Tab", "Field Guide"),
+                    ("L", lamp_label),
+                    ("T", laser_label),
+                    ("V", if self.watch_open { "Hide watch" } else { "Watch" }),
+                    ("C", crouch_label),
+                    ("N", const_label),
+                ],
+            );
+        }
         page.set(
             "hint",
             "WASD walk · C crouch · RMB zoom · E use · X remove · Q drop · L lamp · T laser · V watch · Tab guide · N lines",

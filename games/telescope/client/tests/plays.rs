@@ -2258,11 +2258,228 @@ fn view_grab_frames_dobsonian_and_larkspur_across_low_and_high_altitudes() {
 }
 
 #[test]
-fn page_html_has_crimson_guide_scrollbar_and_favicon() {
+fn page_html_has_saturn_favicon_notebook_tabs_and_crimson_scrollbar() {
     let html = include_str!("../page/page.html");
-    assert!(html.contains(r#"<link rel="icon" href="data:,">"#));
+    assert!(html.contains(r#"<link rel="icon" href="data:image/svg+xml,"#));
     assert!(html.contains(r#"id="guide""#));
-    assert!(html.contains("scrollbar-color:#6b1a1a #120405"));
+    assert!(html.contains(r#"class="spread""#));
+    assert!(html.contains("background-size:24px 24px"));
+    for tab_id in ["tab_sky", "tab_gear", "tab_nights", "tab_keys"] {
+        assert!(html.contains(tab_id), "missing notebook tab {tab_id}");
+    }
+    assert!(html.contains(r#"id="prompt""#));
+    assert!(html.contains(r#"id="corner""#));
+    assert!(html.contains(r#"id="dot""#));
+    assert!(html.contains(r#"id="title""#));
+    assert!(html.contains(r#"id="title-start""#));
+    assert!(html.contains(r#"id="title-restart""#));
+    assert!(html.contains("Restart World"));
+    assert!(html.contains(r#"id="back_to_title""#));
+    assert!(html.contains(r#"id="new_night_reset""#));
+    assert!(html.contains("scrollbar-color:#6b1a1a #190302"));
     assert!(html.contains("scrollbar-width:thin"));
     assert!(html.contains("::-webkit-scrollbar-thumb"));
+}
+
+#[test]
+fn hud_keycap_prompts_dot_hot_notebook_tabs_red_mode_and_steep_grab_laser() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+
+    // 1. Inside the brightly lit living room: warm cream ("night") theme, corner hints visible,
+    //    and aiming at an actionable switch populates structured prompt keycap fields + dot_hot!
+    assert_eq!(game.seats[0].page.value("guide_theme"), "night");
+    assert_eq!(game.seats[0].page.value("corner_show"), "1");
+    assert!(game.seats[0].page.value("corner_hints").contains("Tab\tField Guide"));
+
+    walk_to(&mut game, Vec3::new(0.22, 0.36, -11.1));
+    face(&mut game, YARD_SWITCHES[1].pos);
+    assert_eq!(game.seats[0].page.value("prompt_show"), "1");
+    assert_eq!(game.seats[0].page.value("prompt_key"), "E");
+    assert_eq!(game.seats[0].page.value("prompt_verb"), "Turn off string lights");
+    assert_eq!(game.seats[0].page.value("dot_hot"), "hot");
+
+    // Looking up at empty ceiling clears structured prompt fields and dot_hot.
+    face(&mut game, Vec3::new(0.22, 2.9, -11.1));
+    assert_eq!(game.seats[0].page.value("prompt_show"), "");
+    assert_eq!(game.seats[0].page.value("prompt_key"), "");
+    assert_eq!(game.seats[0].page.value("prompt_verb"), "");
+    assert_eq!(game.seats[0].page.value("dot_hot"), "");
+
+    // 2. Turn off string lights & porch lights and walk outside into dark skies -> red-light mode!
+    press_e_at(&mut game, YARD_SWITCHES[0].pos, "turn off porch lights");
+    press_e_at(&mut game, YARD_SWITCHES[1].pos, "turn off string lights");
+    exit_house_to_patio(&mut game);
+    assert_eq!(
+        game.seats[0].page.value("guide_theme"),
+        "red",
+        "outdoors in dark skies must activate red-light night-vision theme"
+    );
+
+    // 3. Open Field Guide notebook and switch across all 4 vertical index tabs: Sky -> Gear -> Nights -> Keys.
+    game.seats[0].press("Tab");
+    game.steps(8);
+    assert_eq!(game.seats[0].page.value("guide"), "1");
+    assert_eq!(game.seats[0].page.value("corner_show"), "");
+    assert_eq!(game.seats[0].page.value("guide_tab"), "sky");
+    assert_eq!(game.seats[0].page.value("tab_sky_mark"), "active");
+    assert_eq!(game.seats[0].page.value("tab_gear_mark"), "");
+    assert!(game.seats[0].page.value("guide_sqm").contains("Bortle"));
+    assert!(game.seats[0].page.value("guide_logged").contains("of 36 logged"));
+
+    for (cmd, expected_tab, active_mark) in [
+        ("tab_gear", "gear", "tab_gear_mark"),
+        ("tab_nights", "nights", "tab_nights_mark"),
+        ("tab_keys", "keys", "tab_keys_mark"),
+        ("tab_sky", "sky", "tab_sky_mark"),
+    ] {
+        game.seats[0].controls.asked.push(cmd.to_owned());
+        game.steps(4);
+        assert_eq!(game.seats[0].page.value("guide_tab"), expected_tab);
+        assert_eq!(game.seats[0].page.value(active_mark), "active");
+    }
+
+    // Verify Gear tab populates live optics formula & EQ mount status, and Nights tab populates dusk/moon.
+    assert!(
+        game.seats[0].page.value("gear_power_formula").contains("37.5× = 1200 mm ÷ 32 mm"),
+        "unexpected gear_power_formula: {}",
+        game.seats[0].page.value("gear_power_formula")
+    );
+    assert!(game.seats[0].page.value("gear_fov").contains("Moons wide"));
+    assert!(!game.seats[0].page.value("eq_status_level").is_empty());
+    assert!(!game.seats[0].page.value("night_moon").is_empty());
+
+    game.seats[0].controls.asked.push("close_guide".to_owned());
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("guide"), "");
+
+    // 4. Assemble DobBase + BigTub8 on patio, verify secondary [X] prompt keycap row,
+    //    enter VIEW_GRAB at 1.18 rad (~67.6°) elevation, and verify green laser starts within <= 0.05 m of barrel tip!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, -0.7), "set down Dobsonian rocker base");
+    let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    face(&mut game, dob_pivot);
+    assert_eq!(game.seats[0].page.value("prompt_key"), "E");
+    assert_eq!(game.seats[0].page.value("prompt_verb"), "Grab & aim telescope");
+    assert_eq!(game.seats[0].page.value("prompt_sec_key"), "X");
+    assert_eq!(game.seats[0].page.value("prompt_sec_verb"), "Lift Big Tub 8 off base");
+    assert_eq!(game.seats[0].page.value("prompt_has_more"), "1");
+    assert_eq!(game.seats[0].page.value("dot_hot"), "hot");
+
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert_eq!(game.seats[0].page.value("dot_hot"), "");
+    assert_eq!(game.seats[0].page.value("note_show"), "1");
+
+    game.seats[0].press("KeyT");
+    game.steps(10);
+    assert!(field_tools(&game).laser_on);
+
+    slew_grab_to_alt_deg(&mut game, 1.18 / DEG);
+    let scene = game.seats[0].scene.as_ref().unwrap();
+    let first_laser = scene
+        .puffs
+        .iter()
+        .find(|p| p.kind == PuffKind::Spark && p.color.y > 0.9 && p.color.x < 0.25)
+        .expect("green laser spark missing in steep VIEW_GRAB");
+    let seg_start = scene.eye.at.narrow() + first_laser.at - first_laser.way * 0.5;
+    let tube_dir = aim(&game).tube().forward();
+    let barrel_tip = dob_pivot + tube_dir * 0.55;
+    let aperture_tip = dob_pivot + tube_dir * 0.58;
+    let dist_barrel = seg_start.distance(barrel_tip);
+    let dist_aperture = seg_start.distance(aperture_tip);
+    assert!(
+        dist_barrel <= 0.05 && dist_aperture <= 0.05,
+        "VIEW_GRAB laser must start within <= 0.05 m of barrel tip at 1.18 rad: dist_barrel={dist_barrel:.4} m, dist_aperture={dist_aperture:.4} m"
+    );
+}
+
+#[test]
+fn start_menu_title_screen_mode_picker_dismissal_and_back_to_title() {
+    let mut game = Game::new(1);
+    game.steps(20);
+
+    // 1. Explicitly open Start Menu (#title): title shows, mouse is freed, HUD dot/corner/prompt hide.
+    game.seats[0].view.set_title_open(true);
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("title"), "1");
+    assert!(game.seats[0].view.is_mouse_free());
+    assert_eq!(game.seats[0].page.value("dot"), "");
+    assert_eq!(game.seats[0].page.value("corner_show"), "");
+    assert_eq!(game.seats[0].page.value("prompt_show"), "");
+    assert_eq!(game.seats[0].page.value("mode_free_mark"), "active");
+
+    // Movement input is blocked while on the Start Menu.
+    let before_pos = game.seats[0].spot().at.narrow();
+    walk(&mut game, "KeyW", 20);
+    assert!(
+        game.seats[0].spot().at.narrow().distance(before_pos) < 1e-3,
+        "player must not walk while Start Menu is open"
+    );
+
+    // 2. Switch modes cleanly on the Start Menu and verify descriptions & active marks update.
+    game.seats[0].controls.asked.push("mode_dob".to_owned());
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("mode_dob_mark"), "active");
+    assert_eq!(game.seats[0].page.value("mode_free_mark"), "");
+    assert!(game.seats[0].page.value("title_mode_desc").contains("Big Tub 8"));
+
+    game.seats[0].controls.asked.push("mode_eq".to_owned());
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("mode_eq_mark"), "active");
+    assert!(game.seats[0].page.value("title_mode_desc").contains("Larkspur 80"));
+
+    // 3. Clicking Start ("start_game") hides #title, locks pointer (!is_mouse_free), and restores HUD!
+    game.seats[0].controls.asked.push("start_game".to_owned());
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("title"), "");
+    assert!(!game.seats[0].view.is_mouse_free());
+    assert_eq!(game.seats[0].page.value("dot"), "1");
+    assert_eq!(game.seats[0].page.value("corner_show"), "1");
+
+    // 4. Open Field Guide -> Keys tab -> "Back to title" returns cleanly to #title, and Enter dismisses it!
+    game.seats[0].press("Tab");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("guide"), "1");
+    game.seats[0].controls.asked.push("tab_keys".to_owned());
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("guide_tab"), "keys");
+
+    game.seats[0].controls.asked.push("back_to_title".to_owned());
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("guide"), "");
+    assert_eq!(game.seats[0].page.value("title"), "1");
+    assert!(game.seats[0].view.is_mouse_free());
+    assert_eq!(game.seats[0].page.value("dot"), "");
+
+    game.seats[0].press("Enter");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("title"), "");
+    assert!(!game.seats[0].view.is_mouse_free());
+    assert_eq!(game.seats[0].page.value("dot"), "1");
+
+    // 5. Re-open title and trigger "Restart World" ("restart_world") -> dismisses #title cleanly.
+    game.seats[0].view.set_title_open(true);
+    game.steps(4);
+    assert_eq!(game.seats[0].page.value("title"), "1");
+    assert_eq!(game.seats[0].page.value("title_start_label"), "Resume");
+    game.seats[0].controls.asked.push("restart_world".to_owned());
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("title"), "");
+    assert!(!game.seats[0].view.is_mouse_free());
 }
