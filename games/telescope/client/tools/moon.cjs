@@ -1,0 +1,76 @@
+// Bake the reference bodies.ts lunar shader in the tangent plane of the
+// observer. A unit disc lets the game set the angular size independently.
+const {execFileSync} = require('node:child_process');
+const fs = require('node:fs');
+
+module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, radians}) => {
+    const dir = local(moon.dir);
+    const right = unit(cross(dir, [0,1,0]));
+    const up = cross(right, dir);
+    const inDisc = v => {
+        const w = local(vec(v));
+        return unit([dot(w,right), dot(w,up), -dot(w,dir)]);
+    };
+    const geo = name => A.GeoVector(name, time, true);
+    const sun = inDisc(Object.fromEntries(['x','y','z'].map(k => [k,geo('Sun')[k]-geo('Moon')[k]])));
+    const axis = A.RotationAxis('Moon', time.AddDays(-moon.dist/173.1446));
+    const pole = inDisc(axis.north);
+    const node = unit(cross(inDisc({x:0,y:0,z:1}),pole));
+    const angle = axis.spin * radians;
+    const prime = node.map((x,i) => x*Math.cos(angle)+cross(pole,node)[i]*Math.sin(angle));
+    const east = cross(pole,prime);
+
+    function map(name) {
+        const path = reference+'/public/data/moon-'+name+'.webp';
+        const [w,h] = execFileSync('identify',['-ping','-format','%w %h',path]).toString().split(' ').map(Number);
+        const data = execFileSync('convert',[path,'-depth','8','gray:-'],{maxBuffer:w*h+1024});
+        return (u,v) => data[Math.min(h-1,Math.floor((1-v)*h))*w + Math.min(w-1,Math.floor(u*w))]/255;
+    }
+    const [color, sx, sy, shade] = ['color','slope-x','slope-y','shade'].map(map);
+    const slope = s => (2*s-1)*Math.abs(2*s-1)*0.8;
+    const n = 1024;
+    const pixels = Buffer.alloc(n*n);
+    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+        const x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
+        const z = Math.sqrt(1-x*x-y*y);
+        if (!(z>0)) continue;
+        const p = [x,y,z];
+        const u = Math.atan2(dot(p,east), dot(p,prime))/(200*radians)+0.5;
+        const v = Math.asin(dot(p,pole))/Math.PI+0.5;
+        const e = unit(cross(pole,p)), north = cross(p,e);
+        const normal = unit(sub(p,e.map((a,k) => 1.2*(slope(sx(u,v))*a+slope(sy(u,v))*north[k]))));
+        const mu = Math.max(dot(normal,sun),0);
+        const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
+        const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
+        const lit = (0.55*1.15*mu+0.45*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
+        const albedo = color(u,v)**1.18;
+        pixels[j*n+i] = Math.round(255*Math.min(1,Math.sqrt(albedo*(lit+0.006)*1.3)));
+    }
+    execFileSync('convert',['-size',n+'x'+n,'-depth','8','gray:-','moon.png'],{input:pixels});
+
+    const count=192, points=[[0,0,0]], indices=[];
+    for (let i=0;i<count;i++) {
+        const a=2*Math.PI*i/count;
+        points.push([Math.cos(a),Math.sin(a),0]);
+        indices.push(0,i+1,(i+1)%count+1);
+    }
+    const arrays = [new Float32Array(points.flat()),new Float32Array(points.flatMap(() => [0,0,1])),
+        new Float32Array(points.flatMap(([x,y])=>[(x+1)/2,(1-y)/2])),new Uint16Array(indices)];
+    const data = Buffer.concat(arrays.map(a => Buffer.from(a.buffer)));
+    const bufferViews = [];
+    let offset=0;
+    for (const a of arrays) {
+        bufferViews.push({buffer:0, byteOffset:offset, byteLength:a.byteLength});
+        offset+=a.byteLength;
+    }
+    fs.writeFileSync('moon.bin',data);
+    fs.writeFileSync('moon.gltf',JSON.stringify({
+        asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
+        buffers:[{uri:'moon.bin',byteLength:data.length}],bufferViews,
+        accessors:['VEC3','VEC3','VEC2','SCALAR'].map((type,i)=>({type,bufferView:i,componentType:i===3?5123:5126,
+            count:i===3?indices.length:points.length,...(i===0?{min:[-1,-1,0],max:[1,1,0]}:{})})),
+        images:[{uri:'moon.png'}],textures:[{source:0}],
+        materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0},emissiveFactor:[1,1,1]}],
+        meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
+    }));
+};

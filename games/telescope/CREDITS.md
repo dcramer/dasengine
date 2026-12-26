@@ -1,0 +1,18 @@
+# Telescope Simulator
+
+Telescope Simulator  
+Copyright 2026 David Cramer
+
+Code and tests adapted from [Telescope Simulator](https://github.com/dcramer/telescope-simulator/tree/ba17116), under the [Apache License 2.0](../../LICENSE). Changes include the Rust port, a single observing epoch, an offline lunar bake and a smaller set of star tiles. See the original [NOTICE](https://github.com/dcramer/telescope-simulator/blob/ba17116/NOTICE) and [credits](https://github.com/dcramer/telescope-simulator/blob/ba17116/CREDITS.md).
+
+| Included material | Source and terms |
+|---|---|
+| Bright stars in `client/data/stars.bin` | [HYG Database v4.1](https://github.com/astronexus/HYG-Database), David Nash. The HYG data remain [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The reference converted the coordinates, magnitudes and colour indices. This sample copies the binary unchanged. |
+| Fainter stars in that file and `client/data/sky` | [Tycho-2 Catalogue](https://heasarc.gsfc.nasa.gov/W3Browse/all/tycho2.html), Høg et al. 2000, ESA Hipparcos satellite via NASA HEASARC. Free to use with credit. Tiles copied unchanged. |
+| `client/assets/moon.pack` | Derived from NASA Scientific Visualization Studio's [CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), LRO colour and terrain, public domain. Rendered for this date using the reference's colour, slope and shadow maps. |
+| Test positions in `shared/tests/observation.rs` | [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/), NASA/JPL, public domain. |
+| Basis and body data in `shared/src/epoch.rs` | Computed offline with [Astronomy Engine](https://github.com/cosinekitty/astronomy) 2.1.19 by Don Cross (MIT), the reference's ephemeris library. No runtime dependency. |
+
+## Regeneration
+
+From this directory, pass the reference checkout to `node client/tools/night.cjs /path/to/reference`. It needs astronomy-engine 2.1.19 on Node's module path and ImageMagick 6 for WebP decoding and PNG encoding. Run `cargo fmt -p telescope_shared`, then from the repository root run `taskset -c 0-3 cargo das import games/telescope/client/assets/moon.pack moon=games/telescope/moon.gltf`. Discard the intermediate moon.gltf, moon.png and moon.bin. The catalogue builders remain in the reference's tools/build-data.mjs and tools/build-sky.py.

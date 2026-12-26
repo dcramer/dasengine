@@ -1,0 +1,162 @@
+//! The backyard has one shared instrument. Only movement and a player's own pointing are predicted.
+
+#[allow(clippy::excessive_precision)]
+mod epoch;
+pub mod sky;
+
+use das_entity::{Entity, World, component};
+use das_game::Game;
+use das_math::{Quat, Vec3, cos};
+use das_movement::{Legs, Walker, Wish, eyes, walk};
+use das_physics::{Space, What, layer};
+use das_place::Spot;
+use sky::{DEG, Optic, pointing};
+use std::f32::consts::TAU;
+
+pub const BEARING: Vec3 = Vec3::new(0.0, 0.79, -0.7);
+pub const TUBE: Vec3 = Vec3::new(10.43, 0.98, -0.7);
+pub const FINDER: Vec3 = Vec3::new(1.45, 1.0, -1.68);
+pub const EYEPIECE: Vec3 = Vec3::new(1.45, 0.98, -1.33);
+
+component! {
+    pub struct Input {
+        right: f32 = 0.0,
+        ahead: f32 = 0.0,
+        look_left: f32 = 0.0,
+        look_up: f32 = 0.0,
+        buttons: u32 = 0,
+    }
+
+    /// The current observer, or the player walking with the next part.
+    pub struct Rig: nearby {
+        carrier: Entity = Entity::NONE,
+        observer: Entity = Entity::NONE,
+        fitted: u32 = 0,
+        az: f32 = 213.0 * DEG,
+        alt: f32 = 17.0 * DEG,
+        spare: u32 = 0,
+    }
+
+    pub struct Aim: nearby predicted {
+        az: f32 = 0.0,
+        alt: f32 = 0.0,
+        view: u32 = 0,
+        pressed: u32 = 0,
+        held: u32 = 0,
+    }
+}
+
+pub const USE: u32 = 1;
+pub const LEAVE: u32 = 2;
+pub const WIDE: u32 = 4;
+pub const FINE: u32 = 8;
+
+impl Aim {
+    pub fn optic(self) -> Optic {
+        match self.view {
+            1 => Optic::Finder,
+            2 => Optic::Plossl,
+            _ => Optic::Eye,
+        }
+    }
+
+    pub fn tube(self) -> Quat {
+        pointing(self.az, self.alt)
+    }
+
+    /// Move the centre towards the indicated part of the image. Both magnifying optics invert.
+    pub fn nudge(&mut self, right: f32, up: f32) {
+        let optic = self.optic();
+        let sign = if optic == Optic::Eye { 1.0 } else { -1.0 };
+        let gain = sign / optic.power();
+        self.az = (self.az + right * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
+        self.alt = (self.alt + up * gain).clamp(-4.0 * DEG, 90.0 * DEG);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    Lift,
+    Fit,
+    Observe,
+}
+
+impl Rig {
+    pub fn next(self) -> Vec3 {
+        match self.fitted {
+            0 => TUBE,
+            1 => FINDER,
+            2 => EYEPIECE,
+            _ => BEARING,
+        }
+    }
+
+    /// Identical on the page and on the server. Only offer the next legal part.
+    pub fn action(self, world: &World, player: Entity) -> Option<Action> {
+        if self.observer != Entity::NONE || (self.carrier != Entity::NONE && self.carrier != player) {
+            return None;
+        }
+        let eye = eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?);
+        let (action, at, radius) = if self.fitted == 3 {
+            (Action::Observe, BEARING, 0.52)
+        } else if self.carrier == player {
+            (Action::Fit, BEARING, 0.52)
+        } else {
+            (Action::Lift, self.next(), if self.fitted == 0 { 0.37 } else { 0.19 })
+        };
+        let delta = at - eye.at.narrow();
+        let ray = eye.turn.forward();
+        let along = delta.dot(ray);
+        if along <= 0.0 || delta.length() > 2.15 || (delta - ray * along).length() > radius + 0.055 * along {
+            return None;
+        }
+        let base = world.only::<Rig>()?;
+        let hit = world.derived_before::<Space>()?.ray(world, &eye, delta, What::layers(layer::SOLID));
+        if hit.is_some_and(|h| h.entity != base || action == Action::Lift) {
+            return None;
+        }
+        Some(action)
+    }
+}
+
+pub struct Telescope;
+impl Game for Telescope {
+    const NAME: &'static str = "Telescope Simulator";
+    type Input = Input;
+
+    fn register(world: &mut World) {
+        das_physics::register(world);
+        das_movement::register(world);
+        world.register::<Rig>();
+        world.register::<Aim>();
+    }
+
+    fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {
+        let mut aim = world.get_or_default::<Aim>(player);
+        aim.pressed = input.buttons & !aim.held;
+        aim.held = input.buttons;
+        if aim.view == 0 {
+            let wish = Wish {
+                right: input.right,
+                ahead: input.ahead,
+                look_left: input.look_left,
+                look_up: input.look_up,
+                ..Wish::default()
+            };
+            walk(world, player, &wish, seconds);
+        } else {
+            let step = seconds * if aim.held & FINE != 0 { 3.0 * DEG } else { 36.0 * DEG };
+            aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+            if aim.pressed & WIDE != 0 {
+                aim.view = if aim.view == 3 { 1 } else { 3 };
+            }
+            if aim.pressed & USE != 0 {
+                aim.view = if aim.view == 1 { 2 } else { 1 };
+            }
+            if aim.pressed & LEAVE != 0 {
+                aim.view = 0;
+            }
+        }
+        world.insert(player, aim);
+    }
+}
