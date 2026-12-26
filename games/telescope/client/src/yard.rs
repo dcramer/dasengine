@@ -32,7 +32,7 @@ const DOOR_GLASS: [&str; 2] = ["back_door_l_pane", "back_door_r_pane"];
 const SHED: u8 = 7;
 const SWITCH_RIM: Vec3 = Vec3::new(1., 0.85, 0.45);
 // The rim pass adds linear light. Bias it towards cyan against warm brass.
-const TOY_RIM: Vec3 = Vec3::new(0.12, 1.55, 2.4);
+const TOY_RIM: Vec3 = Vec3::new(0.22, 4.8, 7.2);
 const DIGITS: [&str; 10] =
     ["digit0", "digit1", "digit2", "digit3", "digit4", "digit5", "digit6", "digit7", "digit8", "digit9"];
 
