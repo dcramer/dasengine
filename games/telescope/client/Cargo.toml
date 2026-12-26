@@ -12,6 +12,7 @@ telescope_shared = { path = "../shared" }
 das_client.workspace = true
 das_entity.workspace = true
 das_math.workspace = true
+das_motion.workspace = true
 das_movement.workspace = true
 das_place.workspace = true
 das_plants.workspace = true

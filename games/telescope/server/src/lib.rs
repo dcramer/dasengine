@@ -7,7 +7,7 @@ use das_movement::{Legs, Walker};
 use das_physics::{Collider, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
-use telescope_shared::{Action, Aim, BEARING, Rig, Telescope, USE, sky::DEG};
+use telescope_shared::{Action, Aim, BEARING, Rig, Telescope, USE, handling::*, sky::DEG};
 
 pub struct TelescopeRules;
 
@@ -17,16 +17,7 @@ impl Rules for TelescopeRules {
     fn start(world: &mut World) {
         let place = yard::build(world);
         let spot = Spot { at: BEARING.wide(), place, ..Spot::default() };
-        world.spawn((
-            spot,
-            Rig::default(),
-            Collider {
-                size: Vec3::new(0.66, 0.82, 0.66),
-                middle: Vec3::new(0.0, -0.35, 0.0),
-                form: form::CYLINDER,
-                ..Collider::default()
-            },
-        ));
+        world.spawn((spot, Rig::default()));
     }
 
     fn join(world: &mut World, _: Account) -> Entity {
@@ -52,6 +43,40 @@ impl Rules for TelescopeRules {
             if aim.view == 0 {
                 rig.observer = Entity::NONE;
             }
+        } else if rig.busy() {
+            let change = |rig: &mut Rig, phase| {
+                rig.phase = phase;
+                rig.frame = 0;
+            };
+            rig.frame += 1;
+            match rig.phase {
+                APPROACH | OFFER if rig.approach(world).1 => {
+                    let next = if rig.phase == APPROACH { LIFT } else { FIT };
+                    change(&mut rig, next);
+                }
+                // A wall or another player blocked the stance. Give control back.
+                APPROACH | OFFER if rig.frame >= 120 => {
+                    if rig.phase == APPROACH {
+                        rig.carrier = Entity::NONE;
+                        change(&mut rig, FREE);
+                    } else {
+                        change(&mut rig, CARRY);
+                    }
+                }
+                LIFT if rig.frame >= 2 * rig.duration() => {
+                    if rig.fitted == 0 {
+                        world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.0;
+                    }
+                    change(&mut rig, CARRY);
+                }
+                FIT if rig.frame >= rig.duration() => {
+                    world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.7;
+                    rig.carrier = Entity::NONE;
+                    rig.fitted += 1;
+                    change(&mut rig, FREE);
+                }
+                _ => {}
+            }
         } else {
             let choice = world
                 .view::<&Aim>()
@@ -61,21 +86,10 @@ impl Rules for TelescopeRules {
                 match action {
                     Action::Lift => {
                         rig.carrier = player;
-                        // The swept walker has room to turn, even through the open shed doors.
-                        // The tube spans 1.16 m across the chest, at most 0.62 m ahead.
-                        let mut legs = world.get_mut::<Legs>(player).unwrap();
-                        legs.radius = if rig.fitted == 0 { 0.86 } else { 0.52 };
-                        legs.walk = if rig.fitted == 0 { 2.0 } else { 2.7 };
+                        rig.phase = APPROACH;
                     }
                     Action::Fit => {
-                        rig.carrier = Entity::NONE;
-                        rig.fitted += 1;
-                        let mut legs = world.get_mut::<Legs>(player).unwrap();
-                        legs.radius = Legs::default().radius;
-                        legs.walk = 2.7;
-                        let mut solid = world.get_mut::<Collider>(base).unwrap();
-                        solid.middle = Vec3::ZERO;
-                        solid.size = Vec3::new(1.26, 1.52, 1.26);
+                        rig.phase = OFFER;
                     }
                     Action::Observe => {
                         rig.observer = player;
@@ -95,6 +109,8 @@ impl Rules for TelescopeRules {
             let mut rig = world.get_mut::<Rig>(base).unwrap();
             if rig.carrier == player {
                 rig.carrier = Entity::NONE;
+                rig.phase = FREE;
+                rig.frame = 0;
             }
             if rig.observer == player {
                 rig.observer = Entity::NONE;

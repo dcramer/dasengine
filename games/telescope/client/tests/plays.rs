@@ -37,6 +37,7 @@ fn use_at(game: &mut Game, at: Vec3, what: &str) {
     let prompt = game.seats[0].page.value("prompt");
     assert!(prompt.contains(what), "expected {what}, saw {prompt} from {:?}", game.seats[0].spot());
     walk(game, "KeyE", 15);
+    game.steps(115);
 }
 
 fn lift() -> Game {

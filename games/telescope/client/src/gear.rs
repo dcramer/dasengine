@@ -1,81 +1,172 @@
-//! Temporary primitives for the four parts, pending the authored meshes.
-use das_client::Session;
-use das_math::{Quat, Vec3};
-use das_render::{Item, Scene, material, named};
+//! Skin and props use one sample time. Move the entire authored pose into the working frame.
+use crate::grips::CLIPS;
+use das_client::{Models, Session};
+use das_math::{Quat, Vec3, asin};
+use das_motion::{Pose, Rig as Skeleton};
+use das_movement::{Legs, Walker, eyes};
+use das_place::Spot;
+use das_render::{Body, Pack, Scene, bone, named};
 use telescope_shared::{
-    BEARING, EYEPIECE, FINDER, Rig, TUBE, Telescope,
-    sky::{DEG, pointing},
+    Rig, Telescope,
+    gear::{IMPORT, Joint, NAMES},
+    handling::*,
 };
 
-pub fn draw(session: &Session<Telescope>, now: f64, scene: &mut Scene, rig: Rig) {
-    let eye = scene.eye.at.narrow();
-    let mut number = 0;
-    let mut piece = |at: Vec3, turn: Quat, [w, h, d]: [f32; 3], rounding, color, metal| {
-        number += 1;
-        scene.items.push(Item {
-            id: named("stand-ins", number),
-            at: at - eye,
-            turn,
-            size: Vec3::new(w, h, d),
-            rounding,
-            color,
-            metal,
-            roughness: 0.34,
-            material: material::BRUSHED,
-            ..Item::default()
+#[derive(Default)]
+pub struct Gear {
+    parts: Pack,
+    arms: Pack,
+    skeleton: Option<Skeleton>,
+    walking: f32,
+    carry_time: f32,
+}
+
+fn smooth(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+/// Frame, position, quaternion XYZW in the artist's eye space.
+fn sample(keys: &[[f32; 8]], frame: f32) -> Joint {
+    let read = |[_, x, y, z, i, j, k, w]: [f32; 8]| Joint {
+        at: Vec3::new(x, y, z),
+        turn: Quat { x: i, y: j, z: k, w }.normalized(),
+    };
+    for [a, b] in keys.array_windows() {
+        if frame <= b[0] {
+            return read(*a).blend(read(*b), (frame - a[0]) / (b[0] - a[0]));
+        }
+    }
+    read(keys[keys.len() - 1])
+}
+
+struct Gesture {
+    clip: &'static str,
+    seconds: f32,
+    hands: Joint,
+    part: Joint,
+    lean: Vec3,
+}
+
+fn gesture(eye: Joint, rig: Rig, carry_time: f32) -> Gesture {
+    let i = rig.fitted as usize;
+    let length = rig.duration() as f32;
+    let at = rig.frame as f32;
+    let (stage, frame, contact) = match rig.phase {
+        LIFT if at < length => (0, at, smooth(at / length)),
+        LIFT => (1, at - length, 1. - smooth((at - length) / length)),
+        FIT => (3, at, smooth(2. * at / length)),
+        _ => (2, carry_time * 60., 0.),
+    };
+    let (clip, keys) = CLIPS[4 * i + stage];
+    let key = sample(keys, frame);
+    // Tuck the tube in towards the chest and let the gaze lift independently.
+    let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
+    let carry =
+        Joint { at: eye.at, turn: eye.turn * Quat::around(Vec3::X, pitch.clamp(-0.65, 0.04) - pitch) };
+    let tuck = if i == 0 { Vec3::new(0., -0.038, 0.14) } else { Vec3::ZERO };
+    let held = carry.child(key.at + tuck, key.turn);
+    let target = if stage == 3 { rig.assembled()[i] } else { rig.resting()[i] };
+    let mut part = held.blend(target, contact);
+    if stage == 0 {
+        part = target;
+    } else if stage == 1 {
+        // Raise the long end clear of the bench before drawing it back.
+        part.at.y += 0.15 * contact * (1. - contact);
+    } else if stage == 3 {
+        // The barrel enters along the port's local -Y.
+        let approach = if i == 0 { Vec3::Y } else { target.turn.up() };
+        part.at += approach * (0.32 * contact * (1. - contact));
+    }
+    let engaged = if stage == 3 { 1. - smooth(2. * at / length - 1.) } else { 1. };
+    let grip = if stage == 0 { contact } else { engaged };
+    let relative = if i == 0 { part.turn * key.turn.inverse() } else { carry.turn };
+    let hand = Joint { at: part.at - relative.turn(key.at), turn: relative };
+    let lean = (part.at - eye.at - eye.turn.turn(key.at)).shortened_to(0.42) * (contact * engaged);
+    let hands = Joint { at: eye.at + lean, turn: eye.turn }.blend(hand, grip);
+    Gesture { clip, seconds: frame / 60., hands, part, lean }
+}
+
+pub fn lean(spot: &mut Spot, rig: Rig) {
+    if matches!(rig.phase, LIFT | FIT) {
+        let eye = Joint { at: spot.at.narrow(), turn: spot.turn };
+        spot.at += gesture(eye, rig, 0.).lean.wide();
+    }
+}
+
+impl Gear {
+    pub fn load(&mut self, models: &mut Models) {
+        self.parts = models.pack("gear");
+        self.parts.ask_all();
+        self.arms = models.pack("arms");
+        self.arms.ask("arms");
+    }
+
+    pub fn draw(&mut self, session: &Session<Telescope>, now: f64, dt: f32, scene: &mut Scene, rig: Rig) {
+        let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
+        let walker = session.world.get_or_default::<Walker>(session.me);
+        self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
+        self.carry_time =
+            if matches!(rig.phase, CARRY | OFFER) { (self.carry_time + dt) % (136. / 60.) } else { 0. };
+        let mut parts = rig.resting();
+        let mut action = None;
+        if rig.phase >= LIFT {
+            let viewer = rig.carrier == session.me;
+            let frame = if viewer && rig.phase == CARRY {
+                eye
+            } else {
+                let body = session.shown(rig.carrier, now).unwrap_or_default();
+                let w = session.world.get_or_default::<Walker>(rig.carrier);
+                let spot = eyes(&body, &w, &Legs::default());
+                Joint { at: spot.at.narrow(), turn: spot.turn }
+            };
+            let motion = gesture(frame, rig, self.carry_time);
+            parts[rig.fitted as usize] = motion.part;
+            if viewer {
+                action = Some(motion);
+            }
+        }
+        for (i, part) in parts.into_iter().enumerate() {
+            if let Some(mesh) = self.parts.mesh(NAMES[i], 0.) {
+                scene.bodies.push(Body {
+                    id: named("equipment", i as u64),
+                    mesh,
+                    at: part.at - eye.at,
+                    turn: part.turn * IMPORT,
+                    ..Body::default()
+                });
+            }
+        }
+        let Some(mesh) = self.arms.mesh("arms", 0.) else { return };
+        let Some(data) = self.arms.moving("arms").filter(|data| !data.bones.is_empty()) else { return };
+        let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
+        let play = |name: &str, time: f32, looped: bool| {
+            let take = &data.takes[data.take(name)?];
+            let sec = if looped { time % take.seconds() } else { time };
+            Some(Pose::of_take(skeleton, take, sec))
+        };
+        let (pose, root) = if let Some(g) = action {
+            let Some(pose) = play(g.clip, g.seconds, false) else { return };
+            (pose, g.hands)
+        } else {
+            let Some(mut pose) = play("idle", now as f32, true) else { return };
+            if self.walking > 0.001
+                && let Some(walk) = play("walk", now as f32, true)
+            {
+                pose.blend(&walk, self.walking);
+            }
+            (pose, eye)
+        };
+        let first = scene.bones.len() as u32;
+        scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
+        scene.bodies.push(Body {
+            id: named("sleeves", 0),
+            mesh,
+            at: root.at - eye.at,
+            turn: root.turn * IMPORT,
+            casts: false,
+            bones: first..scene.bones.len() as u32,
+            ..Body::default()
         });
-    };
-    let black = Vec3::new(0.105, 0.125, 0.15);
-    let white = Vec3::new(0.88, 0.88, 0.82);
-    let brass = Vec3::new(0.95, 0.58, 0.2);
-    let base = Quat::around(Vec3::Y, -rig.az);
-    let tube = pointing(rig.az, rig.alt);
-    let upright = Quat::NONE;
-    let across = Quat::around(Vec3::Y, 90.0 * DEG);
-    let held = |i| rig.fitted == i && !rig.carrier.is_none();
-    let hand = |distance: f32| {
-        let body = session.shown(rig.carrier, now).unwrap_or_default();
-        let pitch = session.world.get_or_default::<das_movement::Walker>(rig.carrier).pitch;
-        let height = 1.32 + 0.56 * pitch.clamp(-0.9, 0.0);
-        let center = body.at.narrow() + body.turn.turn(Vec3::new(0.0, height, -distance));
-        (center, body.turn * across)
-    };
-    piece(BEARING - Vec3::Y * 0.66, base, [0.63, 0.17, 0.63], 0.07, black, 0.3);
-    piece(BEARING - Vec3::Y * 0.55, base, [0.54, 0.07, 0.54], 0.03, white, 0.1);
-    for s in [-1.0, 1.0] {
-        let at = BEARING + base.right() * (0.183 * s);
-        piece(at - Vec3::Y * 0.24, base, [0.058, 0.64, 0.36], 0.025, white, 0.1);
-        piece(at, base * across, [0.175, 0.175, 0.095], 0.045, black, 0.5);
-        piece(at + base.right() * (0.05 * s), base * across, [0.073, 0.073, 0.044], 0.02, brass, 0.55);
     }
-    let (at, q) = if held(0) {
-        hand(0.46)
-    } else if rig.fitted == 0 {
-        (TUBE, upright)
-    } else {
-        (BEARING, tube)
-    };
-    piece(at, q, [0.236, 0.236, 1.16], 0.116, white, 0.18);
-    for s in [-1.0, 1.0] {
-        piece(at + q.forward() * (0.515 * s), q, [0.247, 0.247, 0.128], 0.063, black, 0.3);
-        piece(at + q.forward() * (0.43 * s), q, [0.24, 0.24, 0.035], 0.015, brass, 0.48);
-    }
-    let (at, q) = if held(1) {
-        hand(0.39)
-    } else if rig.fitted <= 1 {
-        (FINDER, across)
-    } else {
-        (BEARING + tube.up() * 0.16 + tube.forward() * 0.33, tube)
-    };
-    piece(at, q, [0.08, 0.08, 0.23], 0.038, white, 0.18);
-    piece(at + q.forward() * 0.098, q, [0.088, 0.088, 0.066], 0.032, black, 0.4);
-    let (at, q) = if held(2) {
-        hand(0.39)
-    } else if rig.fitted <= 2 {
-        (EYEPIECE, across)
-    } else {
-        (BEARING + tube.right() * 0.146 + tube.forward() * 0.39, tube * across)
-    };
-    piece(at, q, [0.05, 0.05, 0.10], 0.024, black, 0.5);
-    piece(at + q.forward() * 0.023, q, [0.052, 0.052, 0.034], 0.016, brass, 0.6);
 }

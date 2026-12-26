@@ -2450,6 +2450,7 @@ dependencies = [
  "das_client",
  "das_entity",
  "das_math",
+ "das_motion",
  "das_movement",
  "das_place",
  "das_plants",

@@ -5,7 +5,7 @@ use telescope_shared::sky::*;
 #[test]
 fn jpl_horizons_for_the_yard() {
     // Index 1 of horizons.json, degrees in J2000. Mercury has no fixture.
-    let want: [(usize,f64,f64,f32);7] = [
+    let want: [(usize, f64, f64, f32); 7] = [
         (0, 281.506736, -25.543259, 5.0),
         (2, 173.639247, 4.178299, 20.0),
         (3, 17.847191, 4.920896, 20.0),

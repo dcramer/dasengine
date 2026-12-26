@@ -16,3 +16,15 @@ Code and tests adapted from [Telescope Simulator](https://github.com/dcramer/tel
 ## Regeneration
 
 From this directory, pass the reference checkout to `node client/tools/night.cjs /path/to/reference`. It needs astronomy-engine 2.1.19 on Node's module path and ImageMagick 6 for WebP decoding and PNG encoding. Run `cargo fmt -p telescope_shared`, then from the repository root run `taskset -c 0-3 cargo das import games/telescope/client/assets/moon.pack moon=games/telescope/moon.gltf`. Discard the intermediate moon.gltf, moon.png and moon.bin. The catalogue builders remain in the reference's tools/build-data.mjs and tools/build-sky.py.
+
+## Equipment and hands
+
+- The [Blender equipment](https://github.com/dcramer/telescope-simulator/tree/c6be09c472560771eb3ab891c743f92a5e7c1ec3/tools/gear) is original to Telescope Simulator (Apache-2.0). The lettering was made with Liberation Sans Bold (SIL OFL 1.1). Manufacturer photographs and manuals were visual references only. The sample extracts five moving groups with their original attachment frames and generates collision boxes from them.
+- The first-person arms adapt Microsoft [Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) Male_Adult_04, including mesh, skeleton, colour and normal maps. Copyright 2020 Microsoft, [MIT licence](ROCKETBOX-LICENSE.md). Rig changes, cuffs, watch, nails, clips and prop keys by Telescope Simulator (Apache-2.0). This sample selects the idle, walking and three parts' handling clips from the matching Blender export and action table.
+
+In a scratch directory, run `python3 path/to/client/tools/gear.py path/to/tools/gear/plain` and `python3 path/to/client/tools/hands.py path/to/tools/hands` with the two supplied Blender exports. Copy the generated grips.rs to client/src and format it. From the engine root with `OUT` set to that scratch directory, run the following.
+
+```sh
+taskset -c 0-3 cargo das import games/telescope/client/assets/gear.pack solid=games/telescope/shared/gear.solids boxes=32 "$OUT"/{dobBase,dobBase_ra,dob,finder850,e32}.glb
+taskset -c 0-3 cargo das import games/telescope/client/assets/arms.pack arms="$OUT/arms.glb"
+```

@@ -2,6 +2,8 @@
 
 #[allow(clippy::excessive_precision)]
 mod epoch;
+pub mod gear;
+pub mod handling;
 pub mod sky;
 pub mod yard;
 
@@ -14,7 +16,7 @@ use das_place::Spot;
 use sky::{DEG, Optic, pointing};
 use std::f32::consts::TAU;
 
-pub const BEARING: Vec3 = Vec3::new(0.0, 0.79, -0.7);
+pub const BEARING: Vec3 = Vec3::new(0.0, 0.740, -0.7);
 pub const TUBE: Vec3 = Vec3::new(10.43, 0.98, -0.7);
 pub const FINDER: Vec3 = Vec3::new(0.53, 1.0, -2.06);
 pub const EYEPIECE: Vec3 = Vec3::new(1.04, 0.98, -2.06);
@@ -35,6 +37,8 @@ component! {
         fitted: u32 = 0,
         az: f32 = 213.0 * DEG,
         alt: f32 = 17.0 * DEG,
+        phase: u32 = 0,
+        frame: u32 = 0,
         spare: u32 = 0,
     }
 
@@ -94,7 +98,10 @@ impl Rig {
 
     /// Identical on the page and on the server. Only offer the next legal part.
     pub fn action(self, world: &World, player: Entity) -> Option<Action> {
-        if self.observer != Entity::NONE || (self.carrier != Entity::NONE && self.carrier != player) {
+        if self.busy()
+            || self.observer != Entity::NONE
+            || (self.carrier != Entity::NONE && self.carrier != player)
+        {
             return None;
         }
         let eye = eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?);
@@ -111,9 +118,9 @@ impl Rig {
         if along <= 0.0 || delta.length() > 2.15 || (delta - ray * along).length() > radius + 0.055 * along {
             return None;
         }
-        let base = world.only::<Rig>()?;
-        let hit = world.derived_before::<Space>()?.ray(world, &eye, delta, What::layers(layer::SOLID));
-        if hit.is_some_and(|h| h.entity != base || action == Action::Lift) {
+        let ignore = if action == Action::Lift { gear::PART << self.fitted } else { gear::MOUNT };
+        let what = What::layers(layer::SOLID).without(ignore);
+        if world.derived_before::<Space>()?.ray(world, &eye, delta, what).is_some() {
             return None;
         }
         Some(action)
@@ -132,6 +139,10 @@ impl Game for Telescope {
         world.register::<Aim>();
     }
 
+    fn prepare(world: &mut World) {
+        gear::prepare(world);
+    }
+
     fn act(world: &mut World, player: Entity, input: &Input, seconds: f32) {
         let mut aim = world.get_or_default::<Aim>(player);
         aim.pressed = input.buttons & !aim.held;
@@ -144,7 +155,20 @@ impl Game for Telescope {
                 look_up: input.look_up,
                 ..Wish::default()
             };
-            walk(world, player, &wish, seconds);
+            let handling = world
+                .only::<Rig>()
+                .and_then(|base| world.get::<Rig>(base).copied())
+                .filter(|rig| rig.carrier == player);
+            if let Some(rig) = handling {
+                let before = world.get_or_default::<Spot>(player);
+                let wish = if rig.busy() { rig.approach(world).0 } else { wish };
+                walk(world, player, &wish, seconds);
+                if matches!(rig.phase, handling::CARRY | handling::OFFER) {
+                    rig.protect(world, player, before, seconds);
+                }
+            } else {
+                walk(world, player, &wish, seconds);
+            }
         } else {
             let step = seconds * if aim.held & FINE != 0 { 3.0 * DEG } else { 36.0 * DEG };
             aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);

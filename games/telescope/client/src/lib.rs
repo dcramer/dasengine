@@ -1,6 +1,7 @@
 //! Telescope Simulator. A single projection for the yard and all three views along the tube.
 mod catalogue;
 mod gear;
+mod grips;
 mod yard;
 
 use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
@@ -30,6 +31,7 @@ pub struct TelescopeView {
     up: f32,
     catalogue: catalogue::Catalogue,
     yard: yard::Yard,
+    gear: gear::Gear,
     before: f64,
     walked: f32,
 }
@@ -43,6 +45,7 @@ impl View for TelescopeView {
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.catalogue.load(models);
+        self.gear.load(models);
         page.load_sounds(include_str!("../sounds/telescope.sounds"))
     }
 
@@ -69,7 +72,14 @@ impl View for TelescopeView {
         let mut aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
         let spot = if aim.view == 0 {
-            eyes_after(&body, world.get::<Walker>(me)?, world.get::<Legs>(me)?, self.left, self.up)
+            let rig = world.get::<Rig>(world.only::<Rig>()?)?;
+            let working = rig.carrier == me && rig.busy();
+            let (left, up) = if working { (0., 0.) } else { (self.left, self.up) };
+            let mut eye = eyes_after(&body, world.get::<Walker>(me)?, world.get::<Legs>(me)?, left, up);
+            if working {
+                gear::lean(&mut eye, *rig);
+            }
+            eye
         } else {
             aim.nudge(-self.left, self.up);
             let tube = aim.tube();
@@ -118,7 +128,7 @@ impl View for TelescopeView {
             );
             return;
         }
-        gear::draw(session, now, scene, rig);
+        self.gear.draw(session, now, dt, scene, rig);
         let walker = world.get_or_default::<Walker>(me);
         if walker.air_time < 0.1 {
             self.walked += walker.velocity.length() * dt;
@@ -141,7 +151,9 @@ impl View for TelescopeView {
             None => "",
         };
         page.set("prompt", prompt);
-        let hint = if rig.carrier == me {
+        let hint = if rig.carrier == me && rig.busy() {
+            ""
+        } else if rig.carrier == me {
             "WASD walk   ·   Fit to the mount on the patio"
         } else if !rig.carrier.is_none() || !rig.observer.is_none() {
             "WASD walk   ·   Telescope in use"
