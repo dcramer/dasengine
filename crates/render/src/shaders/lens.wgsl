@@ -183,17 +183,15 @@ fn halve(p: Full) -> @location(0) vec4f {
 @fragment
 fn blur(p: Full) -> @location(0) vec4f {
     let radius = look.lens.w * vec2f(view.up.w / view.right.w, 1.0);
-    // Four rings of equal width. Their areas are in the ratio 1:3:5:7, so
-    // 4, 12, 20 and 28 samples at the middle of each ring have equal weight.
+    // Vogel disc with equal area per sample. Interleaved gradient noise
+    // rotates the spiral per pixel, keeping the pattern stable across frames.
+    let rotation = fract(52.9829189 * fract(dot(p.screen.xy, vec2f(0.06711056, 0.00583715)))) * (2.0 * PI);
     var sum = vec3f(0.0);
-    for (var ring = 0; ring < 4; ring++) {
-        let count = 4 + 8 * ring;
-        let r = (f32(ring) + 0.5) * 0.25;
-        for (var i = 0; i < count; i++) {
-            let angle = (f32(i) + 0.5) * (2.0 * PI / f32(count));
-            let uv = p.uv + radius * r * vec2f(cos(angle), sin(angle));
-            sum += textureSampleLevel(picture, smooth_, uv, 0.0).rgb;
-        }
+    for (var i = 0; i < 64; i++) {
+        let r = sqrt((f32(i) + 0.5) / 64.0);
+        let angle = rotation + f32(i) * 2.39996323;
+        let uv = p.uv + radius * r * vec2f(cos(angle), sin(angle));
+        sum += textureSampleLevel(picture, smooth_, uv, 0.0).rgb;
     }
     return vec4f(sum / 64.0, 1.0);
 }
