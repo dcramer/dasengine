@@ -64,3 +64,177 @@ function writeMotion() {
     fs.writeFileSync(file,out);
 }
 writeMotion();
+
+const out = name => path.join(client,'data',name);
+function catalogue() {
+    const figures = fs.readFileSync(path.join(source,'constellations.json'));
+    fs.writeFileSync(out('constellations.json'),figures);
+    // Compile the polylines to degree pairs so wasm doesn't need a JSON parser.
+    const segments = [];
+    for (const figure of JSON.parse(figures)) for (const line of figure.lines) {
+        for (let i=1; i<line.length; i++) segments.push(...line[i-1],...line[i]);
+    }
+    fs.writeFileSync(out('lines.bin'), Buffer.from(new Float32Array(segments).buffer));
+
+    // Cells of side 1/50 on the unit sphere. Store the smaller two components
+    // to ~1 arcsec within the cell. The largest follows from the unit length.
+    const cells = new Map();
+    let count = 0;
+    for (let band=3; band<18; band++) {
+        const across = Math.round(36*Math.cos((band*10-85)*rad));
+        for (let col=0; col<across; col++) {
+            const rows = fs.readFileSync(path.join(source,'sky',band+'-'+col+'.bin'));
+            for (let i=0; i<rows.length; i+=6) {
+                const part = j => (rows.readUInt16LE(i+j)+0.5)/65536;
+                const dec = (band+part(2))*10-90;
+                if (dec < -51) continue; // includes precession and refraction below the geometric horizon
+                const ra = (col+part(0))*2*Math.PI/across;
+                const r = 50*Math.cos(dec*rad);
+                const p = [r*Math.cos(ra),r*Math.sin(ra),50*Math.sin(dec*rad)];
+                const cell = p.map(Math.floor);
+                const key = cell.join(',');
+                let group = cells.get(key);
+                if (!group) {
+                    const abs = cell.map(x => Math.abs(x+0.5));
+                    group = {cell, axis:abs.indexOf(Math.max(...abs)), stars:[]};
+                    cells.set(key,group);
+                }
+                const offset = k => Math.floor(4096*(p[k]-cell[k]));
+                const a = offset((group.axis+1)%3), b = offset((group.axis+2)%3);
+                const mag = Math.round(rows[i+4]*31/252);
+                const color = Math.round(rows[i+5]*7/255);
+                group.stars.push(((mag<<27) | (color<<24) | (a<<12) | b) >>> 0);
+                count++;
+            }
+        }
+    }
+    const data = Buffer.alloc(6*cells.size + 4*count);
+    let pos = 0;
+    for (const {cell,axis,stars} of cells.values()) {
+        for (const v of cell) data.writeInt8(v,pos++);
+        data[pos++] = axis;
+        pos = data.writeUInt16LE(stars.length,pos);
+        for (const v of stars.sort((x,y)=>x-y)) pos = data.writeUInt32LE(v,pos);
+    }
+    fs.writeFileSync(out('sky_tiles.bin'),data);
+    console.log(count,'faint stars in',cells.size,'cells,',data.length,'bytes and',segments.length/4,'lines');
+}
+catalogue();
+
+const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sky-'));
+const file = name => path.join(dir,name);
+const models = [];
+function model(name, vertices, normals, uv, indices) {
+    const arrays = [new Float32Array(vertices.flat()),new Float32Array(normals.flat()),
+        new Float32Array(uv.flat()),new Uint16Array(indices)];
+    let offset = 0;
+    const views = arrays.map(a => {
+        const view = {buffer:0,byteOffset:offset,byteLength:a.byteLength};
+        offset += a.byteLength;
+        return view;
+    });
+    const bounds = fn => [0,1,2].map(i => fn(...vertices.map(p=>p[i])));
+    fs.writeFileSync(file(name+'.bin'), Buffer.concat(arrays.map(a=>Buffer.from(a.buffer))));
+    fs.writeFileSync(file(name+'.gltf'),JSON.stringify({
+        asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
+        buffers:[{uri:name+'.bin',byteLength:offset}],bufferViews:views,
+        accessors:['VEC3','VEC3','VEC2','SCALAR'].map((type,i)=>({type,bufferView:i,componentType:i===3?5123:5126,
+            count:i===3?indices.length:vertices.length,...(i===0?{min:bounds(Math.min),max:bounds(Math.max)}:{})})),
+        images:[{uri:name+'.png'}],textures:[{source:0}],
+        materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0},emissiveFactor:[1,1,1]}],
+        meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
+    }));
+    models.push(name+'='+file(name+'.gltf'));
+}
+
+const convert = (args,input) => execFileSync('convert',args,{input,maxBuffer:32*1024*1024});
+const webp = name => path.join(source,name+'.webp');
+function dome() {
+    // NASA's panorama is already equatorial. As in sky.ts, RA increases
+    // leftward from the centre and the north pole is at the top of the image.
+    convert([webp('milkyway'),'-resize','1024x1024!','-modulate','100,34,100',file('milkyway.png')]);
+    const vertices=[], uv=[], indices=[];
+    const n = 96, m = n/2;
+    for (let j=0;j<=m;j++) for (let i=0;i<=n;i++) {
+        const u=i/n, v=j/m, ra=(1-2*u)*Math.PI, dec=(0.5-v)*Math.PI;
+        // Undo the engine importer's half turn around Y.
+        vertices.push([-Math.cos(ra)*Math.cos(dec),Math.sin(ra)*Math.cos(dec),-Math.sin(dec)]);
+        uv.push([u,v]);
+        if (i===n || j===m) continue;
+        const a=j*(n+1)+i, b=a+n+1;
+        if (j>0) indices.push(a,b,a+1);
+        if (j<m-1) indices.push(a+1,b,b+1);
+    }
+    model('milkyway',vertices,vertices.map(p=>scale(p,-1)),uv,indices);
+}
+dome();
+
+// Unit discs in the skyBasis of bodies.ts. The observer is along +Z, +Y
+// points to celestial north. Project the oblate planet along the line of sight.
+function planet(id, flattening) {
+    const name = bodies[id], key = name.toLowerCase();
+    const eq = A.Equator(name,epoch,site,false,false);
+    const d = unit(vec(eq.vec)), west = unit(cross(d,[0,0,1])), north = cross(west,d);
+    const local = p => [dot(p,west),dot(p,north),-dot(p,d)];
+    const axis = A.RotationAxis(name,epoch.AddDays(-eq.dist/173.1446));
+    const pole = local(vec(axis.north));
+    const node = unit(cross(local([0,0,1]),pole));
+    const spin = axis.spin*rad;
+    const prime = sub(scale(node,Math.cos(spin)),scale(cross(pole,node),-Math.sin(spin)));
+    const east = cross(pole,prime);
+    const sun = local(unit(sub(vec(A.GeoVector('Sun',epoch,true)),vec(A.GeoVector(name,epoch,true)))));
+    const stretch = p => sub(p,scale(pole,-dot(p,pole)*flattening/(1-flattening)));
+    const sight = stretch([0,0,1]);
+    const days = epoch.ut;
+    const spot = -(339+8*(2000+days/365.25-2020.58)/0.34+241.65+0.266*days)*rad;
+    const image = webp(key);
+    const [w,h] = execFileSync('identify',['-format','%w %h',image]).toString().split(' ').map(Number);
+    const map = convert([image,'-depth','8','rgb:-']);
+    const n = 256, pixels=Buffer.alloc(n*n*3);
+    const limb = p => 1/Math.sqrt(dot(p,p)-dot(p,sight)**2/dot(sight,sight));
+    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
+        let p = stretch([(2*i+1)/n-1,1-(2*j+1)/n,0]);
+        p = scale(p,Math.min(1,0.9999*limb(p)));
+        const a = dot(sight,sight), b = dot(p,sight);
+        const z = (Math.sqrt(b*b+a*(1-dot(p,p)))-b)/a;
+        const surface = sub(p,scale(sight,-z));
+        const lon = Math.atan2(dot(surface,east),dot(surface,prime));
+        const u = id===4 ? (lon-spot)/(2*Math.PI)+0.3643 : lon/(2*Math.PI)+0.5;
+        const v = 0.5-Math.asin(dot(surface,pole))/Math.PI;
+        const index = 3*(Math.min(h-1,Math.floor(v*h))*w+Math.floor((u-Math.floor(u))*w));
+        const light = Math.max(0,dot(unit(stretch(surface)),sun))**0.35;
+        for (let k=0;k<3;k++) pixels[(j*n+i)*3+k] = Math.round(map[index+k]*light);
+    }
+    convert(['-size',n+'x'+n,'-depth','8','rgb:-',file(key+'.png')],pixels);
+    const vertices=[[0,0,0]], indices=[], count=128;
+    for (let i=0;i<count;i++) {
+        const angle=2*Math.PI*i/count, p=[Math.cos(angle),Math.sin(angle),0];
+        vertices.push(scale(p,limb(stretch(p))));
+        indices.push(0,i+1,(i+1)%count+1);
+    }
+    model(key,vertices,vertices.map(()=>[0,0,1]),vertices.map(([x,y])=>[(1+x)/2,(1-y)/2]),indices);
+    if (id===5) rings(pole);
+}
+
+function rings(pole) {
+    convert([webp('ring'),'-background','black','-alpha','remove','-resize','512x16!',file('rings.png')]);
+    const x = unit(cross(pole,[0,0,1])), y = cross(pole,x);
+    const vertices=[], uv=[], indices=[];
+    for (let i=0;i<=160;i++) {
+        const a = i*Math.PI/80;
+        const p = sub(scale(x,Math.cos(a)),scale(y,-Math.sin(a)));
+        vertices.push(scale(p,1.236),scale(p,2.327));
+        uv.push([0,0.5],[1,0.5]);
+        if (i<160) {
+            const j=2*i;
+            indices.push(j,j+1,j+2,j+2,j+1,j+3);
+        }
+    }
+    model('rings',vertices,vertices.map(()=>pole),uv,indices);
+}
+planet(3,0);
+planet(4,0.0649);
+planet(5,0.098);
+execFileSync('cargo',['das','import',path.join(client,'assets/sky.pack'),'pixels=130','pixels.milkyway=1024',...models],{stdio:'inherit'});
+fs.rmSync(dir,{recursive:true});
+execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);

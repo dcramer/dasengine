@@ -1,27 +1,62 @@
-//! Decoders from stars.ts. One immutable list of refracted, extinguished directions for all views.
+//! J2000 catalogue. Only the camera and the visible stars move each frame.
 use das_client::Models;
 use das_math::{Quat, Vec3, acos, cos, exp, powf, tan};
-use das_render::{Body, Pack, Puff, PuffKind, Scene, named};
+use das_render::{Body, Eye, Pack, Puff, PuffKind, Scene, named};
 use std::collections::BTreeMap;
-use telescope_shared::sky::{BODIES, DEG, Night, Optic, equatorial, moon_radius, observation, to_world};
+use telescope_shared::sky::{AXES, DEG, Optic, SkyState, equatorial};
 
+#[derive(Clone, Copy)]
 struct Star {
-    dir: Vec3,
+    eq: Vec3,
     magnitude: f32,
-    color: Vec3,
+    bv: f32,
+}
+
+#[derive(Default)]
+struct Cell {
+    bright: Vec<usize>,
+    axis: usize,
+    // Faint stars stay packed in wasm memory, brightest first within each cell.
+    faint: &'static [[u8; 4]],
 }
 
 #[derive(Default)]
 pub struct Catalogue {
-    night: Option<Night>,
-    stars: Vec<Star>,
-    cells: BTreeMap<[i32; 3], Vec<usize>>,
+    epoch_light: f32,
+    bright: Vec<Star>,
+    cells: BTreeMap<[i32; 3], Cell>,
+    lines: Vec<[Vec3; 2]>,
     moon: Pack,
+    sky: Pack,
 }
 
-// Cubes on the unit sphere avoid seams at north and singularities at the zenith.
 fn cell(coordinate: f32) -> i32 {
-    (coordinate / 0.03).floor() as i32
+    (coordinate * 50.).floor() as i32
+}
+
+impl Cell {
+    fn stars(&self, key: [i32; 3], faintest: f32) -> impl Iterator<Item = Star> {
+        // sky_assets.cjs stores two 12-bit offsets. Recover the third coordinate
+        // on the signed hemisphere furthest from its equator.
+        let k = self.axis;
+        let i = (k + 1) % 3;
+        let j = (k + 2) % 3;
+        let sign = if key[k] < 0 { -1. } else { 1. };
+        let coordinate =
+            move |axis: usize, bits: u32| (key[axis] as f32 + ((bits & 4095) as f32 + 0.5) / 4096.) / 50.;
+        self.faint.iter().map(|&b| u32::from_le_bytes(b)).map_while(move |bits| {
+            let magnitude = 8. + (bits >> 27) as f32 * (4.2 / 31.);
+            if magnitude >= faintest {
+                return None;
+            }
+            let mut p = [0.; 3];
+            p[i] = coordinate(i, bits >> 12);
+            p[j] = coordinate(j, bits);
+            p[k] = sign * (1. - p[i] * p[i] - p[j] * p[j]).sqrt();
+            let bv = ((bits >> 24) & 7) as f32 * (3. / 7.) - 0.5;
+            Some(Star { eq: Vec3::new(p[0], p[1], p[2]), magnitude, bv })
+        })
+    }
 }
 
 fn color(index: f32) -> Vec3 {
@@ -43,135 +78,312 @@ fn color(index: f32) -> Vec3 {
     table[7].1
 }
 
-impl Catalogue {
-    pub fn load(&mut self, models: &mut Models) {
-        self.moon = models.pack("moon");
-        self.moon.ask("moon");
-        self.stars.clear();
-        self.cells.clear();
-        let night = observation();
-        let moon = BODIES[0].0;
-        let mut put = |eq: Vec3, mag: f32, bv: f32| {
-            let dir = to_world(eq);
-            let dot = eq.dot(moon);
-            if dir.y <= 0.0 || dot > cos(moon_radius()) {
-                return;
-            }
-            let air = 1.0 / (dir.y + 0.05 * exp(-11.0 * dir.y));
-            let wash = (night.moonlight * 2.0).min(1.0) * 2.2 * exp(-4.0 * acos(dot.clamp(-1.0, 1.0)));
-            let magnitude = mag + 0.17 * (air.min(20.0) - 1.0) + wash;
-            self.stars.push(Star { dir, magnitude, color: color(bv) });
-        };
-        for &[a, b, c, d, e, f, g, h] in include_bytes!("../data/stars.bin").as_chunks::<8>().0 {
-            let a = u32::from_le_bytes([a, b, c, d]);
-            let b = u32::from_le_bytes([e, f, g, h]);
-            let ra = (a >> 10) as f32 / 4194304.0 * 360.0;
-            let dec = (b >> 10) as f32 / 4194304.0 * 180.0 - 90.0;
-            put(
-                equatorial(ra * DEG, dec * DEG),
-                (a & 1023) as f32 / 50.0 - 2.0,
-                (b & 1023) as f32 / 300.0 - 0.5,
-            );
-        }
-        // Nine Tycho tiles covering the Moon's neighbourhood, down to roughly magnitude 12.
-        macro_rules! tiles {
-            ($($band:literal-$col:literal),*)=>{[$(($band as f32,$col as f32,
-                &include_bytes!(concat!("../data/sky/",stringify!($band),"-",stringify!($col),".bin"))[..])),*]};
-        }
-        for (band, col, data) in
-            tiles!(5 - 21, 5 - 22, 5 - 23, 6 - 24, 6 - 25, 6 - 26, 7 - 26, 7 - 27, 7 - 28)
-        {
-            let width = 360.0 / (36.0 * cos((band * 10.0 - 85.0) * DEG)).round();
-            for &[a, b, c, d, m, ci] in data.as_chunks::<6>().0 {
-                let part = |x, y| (f32::from(u16::from_le_bytes([x, y])) + 0.5) / 65536.0;
-                let ra = (col + part(a, b)) * width;
-                let dec = (band + part(c, d)) * 10.0 - 90.0;
-                put(equatorial(ra * DEG, dec * DEG), 8.0 + f32::from(m) / 60.0, f32::from(ci) / 85.0 - 0.5);
-            }
-        }
-        for (&(dir, mag), bv) in BODIES[1..].iter().zip([0.9, 0.65, 1.45, 0.85, 1.0, 0.1, 0.0]) {
-            put(dir, mag, bv);
-        }
-        self.night = Some(night);
-        self.stars.sort_by(|a, b| a.magnitude.total_cmp(&b.magnitude));
-        for (i, star) in self.stars.iter().enumerate() {
-            self.cells.entry(star.dir.to_array().map(cell)).or_default().push(i);
+// The angular sizes are independent of screen resolution. This is the design
+// height used for point spread and for deciding when a disc is resolvable.
+const HEIGHT: f32 = 1050.;
+const DISTANCE: f32 = 120.;
+// At 1600 m the largest refraction is < 0.6 degrees. Include rounding of
+// catalogue coordinates and the dot product at the field stop as well.
+const MARGIN: f32 = 0.012;
+
+struct Field {
+    optic: Optic,
+    forward: Vec3,
+    right: Vec3,
+    up: Vec3,
+    slope: f32,
+    edge: f32,
+}
+
+impl Field {
+    fn new(eye: Eye, optic: Optic) -> Self {
+        Self {
+            optic,
+            forward: eye.turn.forward(),
+            right: eye.turn.right(),
+            up: eye.turn.up(),
+            slope: tan(eye.field_of_view * 0.5),
+            edge: cos(optic.field() * 0.51),
         }
     }
 
-    fn candidates(&self, optic: Optic, forward: Vec3, faintest: f32, mut visit: impl FnMut(&Star)) {
-        // The naked eye needs only the bright end of the whole catalogue.
-        if optic == Optic::Eye {
-            self.stars.iter().take_while(|s| s.magnitude < faintest).for_each(visit);
+    // A conservative test in catalogue space saves refracting the entire field.
+    fn equatorial(&self, sky: &SkyState) -> Self {
+        Self {
+            forward: sky.to_equatorial(self.forward),
+            up: sky.to_equatorial(self.up),
+            right: sky.to_equatorial(self.right),
+            edge: cos(self.optic.field() * 0.51 + MARGIN),
+            ..*self
+        }
+    }
+
+    fn contains(&self, dir: Vec3, margin: f32) -> bool {
+        let depth = dir.dot(self.forward);
+        if self.optic != Optic::Eye {
+            return depth >= self.edge;
+        }
+        let height = (depth + margin) * self.slope * 1.01;
+        // Include 32:9 screens and a border for points straddling the edge.
+        depth + margin > 0.
+            && dir.dot(self.up).abs() <= height + margin
+            && dir.dot(self.right).abs() <= height * 3.6 + margin
+    }
+
+    fn point(&self, scene: &mut Scene, dir: Vec3, bv: f32, stops: f32) {
+        let flux = powf(10., 0.4 * stops);
+        let fade = ((flux - 0.5) / 1.7).clamp(0., 1.);
+        let visible = fade * fade * (3. - 2. * fade);
+        // Point's half-maximum width is only 0.316 of the sprite diameter.
+        // Roll off the core gradually so Vega still outranks Polaris.
+        let (diameter, peak) = if self.optic == Optic::Eye {
+            let intensity = 0.33 * powf(flux, 0.89);
+            (2.65 + 0.39 * stops.clamp(0., 6.), intensity / (1. + intensity / 38.))
+        } else {
+            (2.5 + 0.26 * stops.clamp(0., 6.), (0.25 * powf(flux, 0.66)).min(5.))
+        };
+        let tint = color(bv);
+        // The brightest cores approach white after tone mapping. Retain the
+        // catalogue colour in their shoulders.
+        let tint = if self.optic == Optic::Eye {
+            tint.blend(tint.each_times(tint), (stops / 6.).clamp(0., 1.))
+        } else {
+            tint
+        };
+        let at = dir * 80.;
+        scene.puffs.push(Puff {
+            kind: PuffKind::Point,
+            at,
+            size: diameter * at.dot(self.forward) * self.slope / HEIGHT,
+            color: tint,
+            glow: visible * peak,
+            ..Puff::default()
+        });
+    }
+}
+
+fn extinction(height: f32) -> f32 {
+    let air = 1. / (height + 0.05 * exp(-11. * height));
+    0.17 * (air.min(20.) - 1.)
+}
+
+impl Catalogue {
+    pub fn load(&mut self, models: &mut Models) {
+        self.epoch_light = SkyState::epoch().night.total;
+        self.moon = models.pack("moon");
+        self.moon.ask("moon");
+        self.sky = models.pack("sky");
+        for name in ["milkyway", "jupiter", "saturn", "rings", "mars"] {
+            self.sky.ask(name);
+        }
+        self.lines = include_bytes!("../data/lines.bin")
+            .as_chunks::<16>()
+            .0
+            .iter()
+            .map(|row| {
+                let [a, b, c, d] = row.as_chunks::<4>().0.first_chunk::<4>().unwrap().map(f32::from_le_bytes);
+                [equatorial(a * DEG, b * DEG), equatorial(c * DEG, d * DEG)]
+            })
+            .collect();
+        self.bright.clear();
+        self.cells.clear();
+        let mut bytes = &include_bytes!("../data/sky_tiles.bin")[..];
+        while let Some((&[x, y, z, axis, lo, hi], rest)) = bytes.split_first_chunk::<6>() {
+            let (rows, tail) = rest.split_at(usize::from(u16::from_le_bytes([lo, hi])) * 4);
+            let key = [x, y, z].map(|v| i32::from(v as i8));
+            self.cells
+                .insert(key, Cell { axis: usize::from(axis), faint: rows.as_chunks().0, ..Cell::default() });
+            bytes = tail;
+        }
+        for &[a, b, c, d, e, f, g, h] in include_bytes!("../data/stars.bin").as_chunks::<8>().0 {
+            let a = u32::from_le_bytes([a, b, c, d]);
+            let b = u32::from_le_bytes([e, f, g, h]);
+            let ra = (a >> 10) as f32 / 4194304. * 360.;
+            let dec = (b >> 10) as f32 / 4194304. * 180. - 90.;
+            self.bright.push(Star {
+                eq: equatorial(ra * DEG, dec * DEG),
+                magnitude: (a & 1023) as f32 / 50. - 2.,
+                bv: (b & 1023) as f32 / 300. - 0.5,
+            });
+        }
+        self.bright.sort_by(|a, b| a.magnitude.total_cmp(&b.magnitude));
+        for (i, star) in self.bright.iter().enumerate() {
+            self.cells.entry(star.eq.to_array().map(cell)).or_default().bright.push(i);
+        }
+    }
+
+    fn candidates(&self, field: &Field, faintest: f32, mut visit: impl FnMut(Star)) {
+        if field.optic == Optic::Eye {
+            self.bright.iter().copied().take_while(|s| s.magnitude < faintest).for_each(visit);
             return;
         }
-        // Each coordinate difference is at most the chord, which is shorter than the
-        // angle in radians. Allow for rounding at the padded field stop.
-        let radius = optic.field() * 0.52;
+        let radius = field.optic.field() * 0.51 + MARGIN;
         let range = |v| cell(v - radius)..=cell(v + radius);
-        let z = range(forward.z);
-        for x in range(forward.x) {
-            for y in range(forward.y) {
+        let z = range(field.forward.z);
+        for x in range(field.forward.x) {
+            for y in range(field.forward.y) {
                 let row = [x, y, *z.start()]..=[x, y, *z.end()];
-                for (_, indices) in self.cells.range(row) {
-                    let stars = indices.iter().map(|&i| &self.stars[i]);
-                    stars.take_while(|s| s.magnitude < faintest).for_each(&mut visit);
+                for (&key, group) in self.cells.range(row) {
+                    let bright = group.bright.iter().map(|&i| self.bright[i]);
+                    bright.take_while(|s| s.magnitude < faintest).for_each(&mut visit);
+                    group.stars(key, faintest).for_each(&mut visit);
                 }
             }
         }
     }
 
     pub fn draw(&self, scene: &mut Scene, optic: Optic) {
-        let Some(night) = &self.night else { return };
-        let eye = scene.eye;
-        let moon = to_world(BODIES[0].0);
-        // Eye-relative distances put the yard in front without giving the sky any parallax.
-        let distance = 120.0;
-        let radius = distance * tan(moon_radius());
-        if let Some(mesh) = self.moon.mesh("moon", 0.0) {
+        self.draw_at(scene, optic, &SkyState::epoch(), false);
+    }
+
+    /// Use the server's night clock and eye adaptation for all views. The chart
+    /// toggle only overlays the reference figures, leaving star selection alone.
+    pub fn draw_at(&self, scene: &mut Scene, optic: Optic, sky: &SkyState, show_constellations: bool) {
+        if self.bright.is_empty() {
+            return;
+        }
+        let field = Field::new(scene.eye, optic);
+        let eq = field.equatorial(sky);
+        let limit = optic.limit(&sky.night);
+        let limb = cos(sky.radius(0));
+        let wash = (sky.night.moonlight * 2.).min(1.) * 2.2;
+        self.background(scene, sky, optic);
+        self.bodies(scene, sky, &field, limit);
+        self.candidates(&eq, limit + 0.75, |star| {
+            if !eq.contains(star.eq, MARGIN) {
+                return;
+            }
+            let dir = sky.to_world(star.eq);
+            let dot = dir.dot(sky.moon);
+            if dir.y <= 0. || dot > limb || !field.contains(dir, 0.) {
+                return;
+            }
+            let glare = if wash > 0. { wash * exp(-4. * acos(dot.clamp(-1., 1.))) } else { 0. };
+            let stops = limit - star.magnitude - extinction(dir.y) - glare;
+            if stops > -0.75 {
+                field.point(scene, dir, star.bv, stops);
+            }
+        });
+        if show_constellations {
+            self.figures(scene, sky, &field);
+        }
+    }
+
+    fn background(&self, scene: &mut Scene, sky: &SkyState, optic: Optic) {
+        // Preserve the yard's epoch lighting scale, compress the much brighter twilight.
+        scene.sky.strength *= powf(sky.night.total / self.epoch_light, 0.42);
+        let darkness = ((sky.night.sqm - 19.35) / 1.65).clamp(0., 1.) * sky.adapt;
+        if darkness > 0.
+            && let Some(mesh) = self.sky.mesh("milkyway", 0.)
+        {
+            let [x, y, z] = sky.axes;
+            scene.bodies.push(Body {
+                id: named("milky way", 0),
+                mesh,
+                turn: Quat::from_axes(x, y, z),
+                scale: Vec3::new(160., 160., 160.),
+                // The clear pass adds emission over the yard's horizon gradient.
+                clear: 1.,
+                casts: false,
+                tint: Vec3::new(0.9, 0.95, 1.),
+                glow: darkness * if optic == Optic::Eye { 0.155 } else { 0.034 },
+                ..Body::default()
+            });
+        }
+    }
+
+    fn bodies(&self, scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32) {
+        if sky.moon.y > -sky.radius(0)
+            && let Some(mesh) = self.moon.mesh("moon", 0.)
+        {
+            let r = DISTANCE * tan(sky.radius(0));
+            // The lunar map was baked with the yard zenith up at the epoch.
+            let [x, y, z] = sky.axes;
+            let up = x * AXES[0].y + y * AXES[1].y + z * AXES[2].y;
+            let gain = if field.optic == Optic::Eye { 2. } else { 0.48 };
             scene.bodies.push(Body {
                 id: named("lunar disc", 0),
                 mesh,
-                at: moon * distance,
-                // The importer turns glTF +Z to the engine model’s forward (-Z).
-                turn: Quat::facing(-moon, Vec3::Y),
-                scale: Vec3::new(radius, radius, radius),
-                glow: if optic == Optic::Eye { 2.0 } else { 0.48 },
+                at: sky.moon * DISTANCE,
+                turn: Quat::facing(-sky.moon, up),
+                scale: Vec3::new(r, r, r),
+                glow: gain * (0.85 + sky.night.moonlight * 3.),
                 casts: false,
                 ..Body::default()
             });
         }
-        let forward = eye.turn.forward();
-        let limit = optic.limit(night);
-        let slope = tan(eye.field_of_view / 2.0);
-        let edge = cos(optic.field() * 0.51);
-        let up = eye.turn.up();
-        let right = eye.turn.right();
-        self.candidates(optic, forward, limit + 0.75, |star| {
-            let depth = star.dir.dot(forward);
-            if depth <= 0.0
-                || (optic != Optic::Eye && depth < edge)
-                || star.dir.dot(up).abs() > depth * (slope * 1.01)
-                // No canvas size here. Allow for 32:9 screens and a border for stars at the edge.
-                || star.dir.dot(right).abs() > depth * (slope * 1.01 * 3.6)
-            {
-                return;
+        for (i, bv) in [0.9, 0.65, 1.45, 0.85, 1., 0.1, 0.].into_iter().enumerate() {
+            let index = i + 1;
+            let (dir, mag) = sky.body(index);
+            if dir.y <= 0. || !field.contains(dir, 0.) || dir.dot(sky.moon) > cos(sky.radius(0)) {
+                continue;
             }
-            // Set the width in fractions of the picture height. More flux changes brightness first.
-            let flux = powf(10.0, 0.4 * (limit - star.magnitude));
-            let stops = (limit - star.magnitude).clamp(0.0, 6.0);
-            let diameter = (2.5 + 0.26 * stops) / 1050.0;
-            let fade = ((flux - 0.5) / 1.7).clamp(0.0, 1.0);
-            let visible = fade * fade * (3.0 - 2.0 * fade);
+            let stops = limit - mag - extinction(dir.y);
+            if stops <= -0.75 {
+                continue;
+            }
+            let radius = tan(sky.radius(index));
+            let pixels = radius * HEIGHT / field.slope;
+            if field.optic != Optic::Eye && pixels >= 1.25 {
+                let name = ["mars", "jupiter", "saturn"][index - 3];
+                if let Some(mesh) = self.sky.mesh(name, 0.) {
+                    let r = radius * DISTANCE;
+                    let disc = Body {
+                        id: named(name, 0),
+                        mesh,
+                        at: dir * DISTANCE,
+                        turn: Quat::facing(-dir, sky.axes[2]),
+                        scale: Vec3::new(r, r, r),
+                        glow: 2.2 * powf(10., -0.4 * extinction(dir.y)),
+                        casts: false,
+                        ..Body::default()
+                    };
+                    if index == 5
+                        && let Some(mesh) = self.sky.mesh("rings", 0.)
+                    {
+                        scene.bodies.push(Body {
+                            id: named("rings", 0),
+                            mesh,
+                            glow: disc.glow * 2.,
+                            ..disc.clone()
+                        });
+                    }
+                    scene.bodies.push(disc);
+                    continue;
+                }
+            }
+            field.point(scene, dir, bv, stops);
+        }
+    }
+
+    fn figures(&self, scene: &mut Scene, sky: &SkyState, field: &Field) {
+        for &[a, b] in &self.lines {
+            let (mut a, mut b) = (sky.to_world(a), sky.to_world(b));
+            if a.y <= 0. && b.y <= 0. {
+                continue;
+            }
+            if a.y < 0. {
+                a = a.blend(b, -a.y / (b.y - a.y));
+            }
+            if b.y < 0. {
+                b = b.blend(a, -b.y / (a.y - b.y));
+            }
+            let gap = (0.012 / a.distance(b)).min(0.3);
+            let at = (a + b) * 45.;
+            let depth = at.dot(field.forward);
+            if depth <= 0. {
+                continue;
+            }
             scene.puffs.push(Puff {
-                kind: PuffKind::Point,
-                at: star.dir * 80.0,
-                size: diameter * 80.0 * depth * slope,
-                color: star.color,
-                glow: visible * (0.25 * powf(flux, 0.66)).min(4.0),
+                kind: PuffKind::Spark,
+                at,
+                way: (b - a) * (90. * (1. - 2. * gap)),
+                size: depth * field.slope * 2.4 / HEIGHT,
+                color: Vec3::new(0.32, 0.56, 1.),
+                glow: 0.135,
                 ..Puff::default()
             });
-        });
+        }
     }
 }
 
@@ -179,76 +391,140 @@ impl Catalogue {
 mod tests {
     use super::*;
     use das_math::atan2;
-    use das_render::{Eye, MeshId};
-    use telescope_shared::sky::pointing;
+    use das_render::{MeshId, NoCard};
+    use std::io::Read;
+    use telescope_shared::sky::{BODIES, moon_radius, pointing};
+
+    fn load() -> Catalogue {
+        let mut catalogue = Catalogue::default();
+        catalogue.load(&mut Models::finished(&mut |_| MeshId::made(0)));
+        catalogue
+    }
+
+    fn view(tube: Quat, optic: Optic) -> Scene {
+        Scene::empty(Eye { at: Vec3::ZERO.wide(), turn: optic.turn(tube), field_of_view: optic.fov() })
+    }
+
+    fn all(catalogue: &Catalogue) -> impl Iterator<Item = Star> {
+        catalogue
+            .bright
+            .iter()
+            .copied()
+            .chain(catalogue.cells.iter().flat_map(|(&key, cell)| cell.stars(key, f32::INFINITY)))
+    }
 
     #[test]
     fn indexed_views_match_a_full_scan_of_the_sky() {
-        let mut catalogue = Catalogue::default();
-        catalogue.load(&mut Models::finished(&mut |_| MeshId::made(0)));
-        let night = observation();
-        let moon = Quat::facing(to_world(BODIES[0].0), Vec3::Y);
+        let catalogue = load();
         let key = |at: Vec3| at.to_array().map(f32::to_bits);
-        for tube in [
-            moon,
-            pointing(213.0 * DEG, 17.0 * DEG),
-            pointing(359.98 * DEG, 89.95 * DEG),
-            pointing(0.02 * DEG, 40.0 * DEG),
-            pointing(90.0 * DEG, -4.0 * DEG),
-        ] {
-            for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
-                let turn = optic.turn(tube);
-                let mut scene = Scene::empty(Eye { at: Vec3::ZERO.wide(), turn, field_of_view: optic.fov() });
-                catalogue.draw(&mut scene, optic);
-                let mut actual: Vec<_> = scene.puffs.iter().map(|p| key(p.at)).collect();
-
-                // Scan every direction, including the border for points straddling the edge.
-                let mut expected = Vec::new();
-                let faintest = optic.limit(&night) + 0.75;
-                for star in &catalogue.stars {
-                    if star.magnitude >= faintest {
-                        continue;
-                    }
-                    let local = turn.inverse().turn(star.dir);
-                    let visible = if optic == Optic::Eye {
-                        let height = -local.z * tan(optic.fov() / 2.0) * 1.01;
-                        local.y.abs() <= height && local.x.abs() <= 3.6 * height
-                    } else {
-                        -local.z >= cos(0.51 * optic.field())
-                    };
-                    if visible {
-                        expected.push(key(star.dir * 80.0));
-                    }
+        for hours in [0., 1., 6.] {
+            let sky = SkyState::at(hours * 3600., 0., 1.);
+            // Refract every star first, without cell bounds or an equatorial
+            // field cut. Keep only stars that clear the horizon and lunar disc.
+            let limb = cos(sky.radius(0));
+            let wash = (sky.night.moonlight * 2.).min(1.) * 2.2;
+            let mut visible = Vec::new();
+            for star in all(&catalogue) {
+                let dir = sky.to_world(star.eq);
+                let dot = dir.dot(sky.moon);
+                if dir.y > 0. && dot <= limb {
+                    visible.push((
+                        dir,
+                        star.magnitude,
+                        extinction(dir.y),
+                        wash * exp(-4. * acos(dot.clamp(-1., 1.))),
+                    ));
                 }
-                actual.sort_unstable();
-                expected.sort_unstable();
-                assert_eq!(actual, expected, "{optic:?} at {tube:?}");
+            }
+            // No meshes have arrived in this test. Planets must fall back to points.
+            for index in 1..BODIES.len() {
+                let (dir, mag) = sky.body(index);
+                if dir.y > 0. && dir.dot(sky.moon) <= limb {
+                    visible.push((dir, mag, extinction(dir.y), 0.));
+                }
+            }
+            for tube in [
+                Quat::facing(sky.moon, Vec3::Y),
+                pointing(213.0 * DEG, 17.0 * DEG),
+                pointing(359.98 * DEG, 89.95 * DEG),
+                pointing(0.02 * DEG, 40.0 * DEG),
+                pointing(90.0 * DEG, -4.0 * DEG),
+                pointing(315. * DEG, 0.1 * DEG),
+            ] {
+                for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+                    let mut scene = view(tube, optic);
+                    catalogue.draw_at(&mut scene, optic, &sky, false);
+                    let mut actual: Vec<_> = scene.puffs.iter().map(|p| key(p.at)).collect();
+                    let mut expected = Vec::new();
+                    let turn = scene.eye.turn;
+                    let limit = optic.limit(&sky.night);
+                    let slope = tan(optic.fov() / 2.) * 1.01;
+                    let edge = cos(0.51 * optic.field());
+                    for &(dir, mag, air, glare) in &visible {
+                        if limit - mag - air - glare <= -0.75 {
+                            continue;
+                        }
+                        let depth = turn.forward().dot(dir);
+                        let inside = if optic == Optic::Eye {
+                            let height = depth * slope;
+                            dir.dot(turn.up()).abs() <= height && dir.dot(turn.right()).abs() <= 3.6 * height
+                        } else {
+                            depth >= edge
+                        };
+                        if inside {
+                            expected.push(key(dir * 80.));
+                        }
+                    }
+                    actual.sort_unstable();
+                    expected.sort_unstable();
+                    assert_eq!(actual, expected, "{optic:?} at {tube:?} after {hours}h");
+                }
             }
         }
     }
 
     #[test]
+    fn faint_stars_across_the_observable_sky() {
+        let catalogue = load();
+        assert_eq!(catalogue.bright.len(), 45310);
+        assert_eq!(all(&catalogue).count(), 1_900_814);
+        for (name, ra, dec) in [
+            ("Moon", 281.51, -25.54),
+            ("Vega", 279.23, 38.78),
+            ("Polaris", 37.95, 89.264),
+            ("Orion", 83.82, -5.39),
+            ("M31", 10.68, 41.27),
+            ("Southern horizon", 0., -49.9),
+        ] {
+            let target = equatorial(ra * DEG, dec * DEG);
+            let edge = cos(Optic::Plossl.field() / 2.);
+            let count = all(&catalogue).filter(|s| s.magnitude > 8.5 && s.eq.dot(target) > edge).count();
+            assert!(count > 10, "{name} only has {count} faint stars");
+        }
+    }
+
+    #[test]
     fn local_tiles_cover_the_whole_finder_while_approaching_the_moon() {
-        let mut catalogue = Catalogue::default();
-        catalogue.load(&mut Models::finished(&mut |_| MeshId::made(0)));
-        let moon = to_world(BODIES[0].0);
+        let catalogue = load();
+        let sky = SkyState::epoch();
+        let moon = sky.moon;
         let axis = Quat::facing(moon, Vec3::Y);
         let mut around = [0; 16];
-        for star in &catalogue.stars {
-            let d = star.dir.distance(moon);
+        for star in all(&catalogue) {
+            if star.eq.distance(BODIES[0].0) > 8. * DEG {
+                continue;
+            }
+            let dir = sky.to_world(star.eq);
+            let d = dir.distance(moon);
             if star.magnitude > 8.5 && d > 5. * DEG && d < 6. * DEG {
-                let v = axis.inverse().turn(star.dir);
+                let v = axis.inverse().turn(dir);
                 let angle = atan2(v.y, v.x) / DEG;
                 around[((angle + 180.) / 22.5) as usize % 16] += 1;
             }
         }
         assert!(around.iter().all(|&n| n > 5), "empty faint-star sector {around:?}");
         for optic in [Optic::Finder, Optic::Plossl] {
-            let mut scene = Scene::empty(Eye {
-                turn: optic.turn(axis),
-                field_of_view: optic.fov(),
-                at: Vec3::ZERO.wide(),
-            });
+            let mut scene = view(axis, optic);
             catalogue.draw(&mut scene, optic);
             assert!(!scene.puffs.is_empty());
             for p in scene.puffs {
@@ -259,5 +535,102 @@ mod tests {
                 assert!(p.at.direction().unwrap().distance(moon) >= moon_radius() - 0.0001);
             }
         }
+    }
+
+    #[test]
+    fn eye_points_keep_brightness_and_colour_separate_from_diameter() {
+        let mut scene = view(Quat::NONE, Optic::Eye);
+        let field = Field::new(scene.eye, Optic::Eye);
+        for (stops, bv) in [(6., 0.), (4., 1.5), (1., 0.), (0., 0.)] {
+            field.point(&mut scene, -Vec3::Z, bv, stops);
+        }
+        let p = &scene.puffs;
+        assert!(p[0].glow > 2. * p[1].glow && p[1].glow > 5. * p[2].glow && p[2].glow > p[3].glow);
+        assert!(p[0].color.z > p[0].color.x && p[1].color.x > p[1].color.z);
+        assert!(p[0].size * HEIGHT / (80. * field.slope) < 5.);
+    }
+
+    fn pack_bytes() -> Vec<u8> {
+        let mut plain = Vec::new();
+        flate2::read::GzDecoder::new(&include_bytes!("../assets/sky.pack")[..])
+            .read_to_end(&mut plain)
+            .unwrap();
+        plain
+    }
+
+    #[test]
+    fn milky_way_uvs_are_equatorial_and_face_inward_after_import() {
+        use das_asset::{Arriving, POINT_BYTES, Part, UV_REACH};
+        let parts = Arriving::default().more(&pack_bytes()).unwrap();
+        let Some(Part::Contents(contents)) = parts.first() else { panic!("missing sky pack directory") };
+        let mesh = parts
+            .iter()
+            .find_map(|part| match part {
+                Part::Level { shape, level: 0, mesh } if contents.shapes[*shape].name == "milkyway" => {
+                    Some(mesh)
+                }
+                _ => None,
+            })
+            .unwrap();
+        let mut positions = Vec::new();
+        for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
+            let f = |i: usize| f32::from_le_bytes(point[i..i + 4].try_into().unwrap());
+            let uv = |i: usize| f32::from(i16::from_le_bytes([point[i], point[i + 1]])) * UV_REACH / 32767.;
+            let p = Vec3::new(f(0), f(4), f(8));
+            let expected = equatorial((0.5 - uv(20)) * 360. * DEG, (0.5 - uv(22)) * 180. * DEG);
+            assert!(p.distance(expected) < 0.001);
+            positions.push(p);
+        }
+        for &[i, j, k] in mesh.order.as_chunks::<3>().0 {
+            let [a, b, c] = [i, j, k].map(|n| positions[n as usize]);
+            assert!((b - a).cross(c - a).dot(a) < 0.);
+        }
+    }
+
+    #[test]
+    fn the_pack_resolves_planets_and_rotates_the_dome_and_figures() {
+        let catalogue = load();
+        catalogue.sky.more(&pack_bytes()).unwrap();
+        let mut card = NoCard::default();
+        while catalogue.sky.take_one(&mut card).unwrap() {}
+        assert!(catalogue.sky.is_whole());
+        let sky = SkyState::epoch();
+        for (i, name, arcsec) in [(3, "mars", 21.57), (4, "jupiter", 38.01), (5, "saturn", 16.61)] {
+            let dir = sky.body(i).0;
+            let axis = Quat::facing(dir, Vec3::Y);
+            for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+                let mut scene = view(axis, optic);
+                catalogue.draw_at(&mut scene, optic, &sky, false);
+                let body = |name| scene.bodies.iter().find(|b| b.id == named(name, 0));
+                let resolved = optic == Optic::Plossl || (optic == Optic::Finder && i == 4);
+                assert_eq!(body(name).is_some(), resolved);
+                assert_eq!(body("rings").is_some(), resolved && i == 5);
+                assert_eq!(scene.puffs.iter().any(|p| p.at.distance(dir * 80.) < 0.0001), !resolved);
+                if let Some(disc) = body(name) {
+                    let diameter = 2. * atan2(disc.scale.x, disc.at.length()) / DEG * 3600.;
+                    assert!((diameter - arcsec).abs() < 0.02, "{name} {diameter}");
+                    assert!(disc.turn.forward().distance(-dir) < 1e-6);
+                    assert!(disc.turn.up().dot(sky.axes[2]) > 0.9);
+                }
+            }
+        }
+        let rings = catalogue.sky.outline("rings").unwrap();
+        assert!(rings.high.z > 2. && rings.low.z < -2.);
+        assert!((rings.high.x - 2.31).abs() < 0.02 && (rings.high.y - 0.93).abs() < 0.02);
+        let mut glow = Vec::new();
+        for (hours, lamps) in [(5., 0.), (0., 0.), (5., 1.), (-2., 0.)] {
+            let sky = SkyState::at(hours * 3600., lamps, 1.);
+            let mut scene = view(pointing(0., 0.9), Optic::Eye);
+            catalogue.draw_at(&mut scene, Optic::Eye, &sky, true);
+            assert!(scene.puffs.iter().any(|p| p.kind == PuffKind::Spark));
+            let dome = scene.bodies.iter().find(|b| b.id == named("milky way", 0));
+            if let Some(b) = dome {
+                assert_eq!(b.at, Vec3::ZERO);
+                assert!(b.turn.turn(Vec3::X).distance(sky.axes[0]) < 1e-6);
+                assert!(b.turn.turn(Vec3::Z).distance(sky.axes[2]) < 1e-6);
+            }
+            glow.push(dome.map_or(0., |b| b.glow));
+        }
+        assert!(glow[0] > glow[1] && glow[1] > glow[2] && glow[3] == 0., "{glow:?}");
     }
 }
