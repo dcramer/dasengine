@@ -10,32 +10,28 @@ Every wave is built by parallel Astra (`gpt-6.3-astra`) subthreads, independentl
 - [x] Spatial 3D-cell star indexing (99.1% fewer Plössl candidates) & `Optic::limit` pupil bounds
 - [x] Smooth `Rig::protect` lateral sliding, azimuth-relative fitting stances, safe `Q` slew exit, minimalist HUD
 
-## Wave 2 — Visual Fidelity, Audio, High-Detail Shed, Highlights & Real Sky (In Progress)
-Directly addresses playtest feedback: realistic scanned PBR look (no cartoon procedural boxes), kill the random patio "grill", bring back the high-detail walk-in shed, real recorded audio, glowing interactive item highlights, and a vivid moving night sky.
+## Wave 2 — Visual Fidelity, Audio, High-Detail Shed, Highlights & Real Sky (Done on `main` @ `4fb5f8f`)
+- [x] **2A — Engine Interactive Highlight / Rim Glow** (`crates/render` + `games/rooms` 2nd user)
+- [x] **2B — Real Recorded Audio Soundscape** (`telescope.clips`, 68 CC0/CC-BY-SA recordings, 5 surface footsteps, night ambience, foley)
+- [x] **2C — Kill Patio Grill + Scanned PBR Yard, Patio & High-Detail Walk-In Shed** (`yard.pack`, open hard case, 3-way switch, stool, countdown clock)
+- [x] **2D — Dynamic Simulated Night Sky** (`SkyState::at`, 1.9M Tycho-2/HYG stars, NASA Milky Way dome, 743 constellation lines, Jupiter/Saturn+rings/Mars)
+- [x] **2E — End-to-End Integration** (RTX 5090 visual audit #1: 6.5/10 -> drove Wave 2.5 overhaul)
 
-- [ ] **2A — Engine Interactive Highlight / Rim Glow** (`crates/render` + `games/rooms` 2nd user)
-  - `highlight: Vec3` on `Body` and `Item`, depth-tested Fresnel rim glow + subtle lift occluded by hands/walls, promise test, planted fault, `trust.toml` / `interface.txt` / `noticed.txt` / `docs/changes.md`.
-- [ ] **2B — Real Recorded Audio Soundscape** (`telescope.clips`, `telescope.sounds`, `audio.rs`, `AUDIO_CREDITS.md`)
-  - Import all real CC0/CC-BY-SA recordings (`fx.mp3` surface footsteps & foley, `crickets`, `crickets2`, `leaves`, `gusts`, `owl`, `far`, `fridge`, `room`, `tube`) via `cargo das import`.
-  - Wire surface-aware footsteps, layered night ambience, and tactile handling/switch foley.
-- [ ] **2C — Kill Patio Grill + Scanned PBR Yard, Patio & High-Detail Walk-In Shed** (`yard.pack`, `yard_models.py`, `yard.rs`)
-  - Replace procedural `Item` boxes with scanned PBR glTF meshes (`pave`, `slab`, `deck`, `oak`, `walnut`, `roof`, `stone`, `soil`, `plaster` albedo/normal/roughness maps).
-  - Clean patio (no grill box, no moonlight lawn spotlight circle); detailed walk-in shed with open hard case on workbench, 3-way off/red/white light switch + overhead white tubes + red wall strips, whiteboard (`40° N`), Polaris chart, `RED LIGHTS ONLY` poster, countdown clock, switch shelf/hook, overhead shelf + tins, metal stool (`metal_stool_02.glb`), crates, realistic fence/deck/house exterior, distant hills & radio mast.
-- [ ] **2D — Dynamic Simulated Night Sky** (`sky.rs`, `catalogue.rs`, `sky.pack`, star tiles)
-  - Live advancing night clock (dusk → dark → dawn, real-time sidereal rotation, refraction, live `night_light` & dark adaptation).
-  - Crisp bright-star dynamic range (constellations & Polaris pop naturally without giant glowing balls), NASA Milky Way dome, toggleable constellation lines (`N`), Jupiter/Saturn+rings/Mars discs, dynamic Moon matching sky luminance, expanded full-sky Tycho-2 tile coverage.
-- [ ] **2E — Integration & Playtest Pass**: Wire 2A+2B+2C+2D together (move finder/eyepiece into shed workbench case, hook up 3-way shed switch, interactive highlights, real audio, live night sky), independent review, Chrome `1728×1050 DPR 2` check, push to `main`, reload Tailscale.
+## Wave 2.5 — Environment & Sky Realism Overhaul (Done on `main` @ `189484a`)
+- [x] **2.5A** — Refined grazing rim highlight & streamlined DOM sync
+- [x] **2.5B** — Connected Blender trees, bushes & 90k 3D grass blades (`foliage.pack`), zero detached canopies
+- [x] **2.5C** — Rebuilt house exterior, 36 cm raised cedar deck, 45 festoon bulbs, fire pit, Adirondack chairs, terracotta pots, gnome, matte stepping stones, sealed shed eaves, contoured charcoal foam & workshop props
+- [x] **2.5D** — Sky occlusion behind horizon hills, earthshine Moon, Jupiter's 4 Galilean moons, deep-red pulsing mast beacon, open-centre 16 px finder reticle, carry inertia (RTX 5090 visual audit #2: 7.7/10)
 
-## Wave 3 — Key Tactile Mechanics & Second Setup (Focused Sandbox Depth)
-Focus deeply on proving out the core hands-on components on a couple of key setups first (Big Tub 8 Dobsonian + one equatorial tripod setup with 2–3 eyepieces/finders) before scaling to all 33 models:
-- [ ] Core Rust physics & Field Guide modules (`specs.rs`, `rig_sim.rs`, `lessons.rs`, `guide.rs` — already in progress with Neon 3A & 3B).
-- [ ] Free pickup/drop (`Q`), reverse-order disassembly, carry rules (two-hand heavy vs one-hand small), crouch (`C`), right-click inspect zoom.
-- [ ] Real focusing (scroll wheel coarse/fine, defocus star rings, Bahtinov mask 3-spike diffraction) & eyepiece/finder swapping (e.g., 32 mm + 9 mm eyepieces, 8×50 + Red Dot finder).
-- [ ] One full equatorial setup (Tripod + EQ head + counterweights + tube) with bubble level, 4 hand lock screws, torque/balance & flops, polar scope & alignment, watch/compass, headlamp & red flashlight.
+## Wave 3 & 3.5 — Free-Form Physics Simulator, Walk-In House, Doors, Toys, Focus & Polish (Done on `main`)
+- [x] **Engine Diagnostics & Rendering (`3A`, `3.5A`)** — Deterministic coplanar overlap (Z-fighting) check in `das_asset` / `cargo das art check`, true 2 px depth-tested screen-space silhouette outline (0.00 interior panel washout), full-scene 64-sample circular optical `Look::blur` in `crates/render` (2nd user: `games/rooms`)
+- [x] **Free-Form `das_forces` Physics Gear (`3D`, `3E`)** — Shed-start Dobsonian rocker base, pick up ANY gear in ANY order, drop anywhere (`Q`) with real gravity/bounce/sleep, place base anywhere flat, reverse disassembly (`X`) & put-back (`E`), real scroll-wheel/`[ ]` focuser blurring stars + Moon + Jupiter + Saturn together, genuine `e9` 9 mm planetary eyepiece (133×) + `32 mm` Plössl (37.5×) in labelled foam wells
+- [x] **Walk-In 5-Room House, Light Pollution & Easter Eggs (`3C`, `3E`)** — Spawn inside living room with all 7 house/yard lights + shed white light ON, 7 interactive hinged doors (shed, glazed back doors, bed/bath/den), unified `night_light` & 60 s dark-adaptation simulation, 7 interactive house Easter egg toys (vinyl turntable, brass bell, keys, coffee grinder, timer, biscuit tin with gnome hat, cuckoo clock), hand-drawn dry-erase whiteboard, natural moonlit lawn, airy broadleaf trees clearing all neighbour roofs, zero jamb/rug Z-fighting (RTX 5090 visual audit #4: **8.6/10**, Optics **9.3/10**, 55 FPS @ `3456×2100`)
 
-## Wave 4 — Walkable House Interior, Deep-Sky Objects & Field Guide UI
-- [ ] Walkable 5-room house interior (`kitchen.glb`, `bath.glb`, scanned furniture/props) with working light switches coupled to `night_light` & dark adaptation, blinds/curtains, doors, and interactive toys/secrets.
-- [ ] Deep-sky atlas (calibrated Messier/NGC nebula & galaxy maps + Gaia faint fields) and in-game Field Guide (`Tab`) + logbook.
+## Wave 4 — Deep-Sky Atlas, Optional Gaia DR4 + HYG Cache, Field Guide UI & Equatorial Setup
+- [ ] Optional one-time cached server download of **Gaia DR4 (ESA/Gaia/DPAC) + HYG** deep star tiles (mag 12–18+) with bundled offline HYG+Tycho-2 fallback
+- [ ] In-game Field Guide (`Tab`) & pocket watch (`V`) UI wired to `specs.rs`, `rig_sim.rs`, `guide.rs`, `lessons.rs` (core Rust modules ready on Neon 3A/3B branches `3c878a7` / `6b2dfe7`)
+- [ ] Deep-sky atlas (calibrated Messier/NGC nebula & galaxy maps) + Bahtinov focus mask + Equatorial tripod setup (leveling, counterweights, balance, 4 lock screws, polar scope)
 
 ## Wave 5 — Full Catalogue, Club Quests, Economy & Multiple Sites
 - [ ] Remaining telescopes/mounts/accessories from the 33-model library, electronic/smart telescopes, astrophotography, starter scope → astronomy club quests → daytime jobs / gear shop economy, and multiple observing locations.

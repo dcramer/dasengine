@@ -123,7 +123,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (PART_BIG_TUB_8, "dob", "Big Tub 8 optical tube"),
         [9.5, 0.08, 0.38, 24.0],
         (form::BOX, true),
-        [[0.24, 0.24, 1.16], [10.43, 1.098, -0.7], [0.0, -0.22, -0.82]],
+        [[0.26, 0.26, 1.16], [10.43, 1.098, -0.7], [0.0, -0.22, -0.82]],
     ),
     make_part(
         (PART_FINDER_850, "finder850", "8x50 finder scope"),
@@ -719,7 +719,10 @@ pub fn sync_fitted_transforms(world: &mut World) {
             acc,
             Spot { at, turn: (tube_spot.turn * local_turn).normalized(), place: tube_spot.place },
         );
-        let solid = tube_gear.state != STATE_CARRIED;
+        // Accessories only act as solid world colliders while their parent tube is seated
+        // on the base; when the tube is carried or loose under das_forces, keeping them solid
+        // makes the tube collide endlessly against its own mounted accessories.
+        let solid = tube_gear.state == STATE_FITTED;
         if world.get::<Collider>(acc).is_none_or(|c| (c.layers & layer::SOLID != 0) != solid) {
             world.insert(acc, collider_for(spec(item.kind), solid));
         }

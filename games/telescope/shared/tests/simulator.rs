@@ -548,3 +548,43 @@ fn all_seven_easter_egg_toys_animate_deterministically() {
     assert_eq!(a.timer_t, 0.0);
     assert_eq!(a.cuckoo_t, 0.0);
 }
+
+#[test]
+fn dropped_assembled_tube_with_finder_and_eyepiece_settles_and_sleeps() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let [base, tube, finder, ep32, _] = gear;
+
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, Vec3::new(0.0, 0.0, 0.0), 0.0));
+    assert!(pick_up(&mut world, player, tube));
+    assert!(fit_item(&mut world, player, tube, base));
+    assert!(pick_up(&mut world, player, finder));
+    assert!(fit_item(&mut world, player, finder, tube));
+    assert!(pick_up(&mut world, player, ep32));
+    assert!(fit_item(&mut world, player, ep32, tube));
+
+    // Lift tube with both accessories attached, then drop it onto the flat ground.
+    assert!(remove_item(&mut world, player, tube));
+    look_at(&mut world, place, player, Vec3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 1.2, -3.0));
+    assert!(drop_item(&mut world, player, tube));
+    assert_eq!(world.get::<GearItem>(tube).unwrap().state, STATE_LOOSE);
+    assert_eq!(world.get::<GearItem>(finder).unwrap().state, STATE_FITTED);
+    assert_eq!(world.get::<GearItem>(ep32).unwrap().state, STATE_FITTED);
+
+    for _ in 0..240 {
+        step_gear(&mut world, DT);
+    }
+    let settled_at = world.get::<Spot>(tube).unwrap().at.narrow();
+    let settled_vel = world.get::<Moving>(tube).unwrap().velocity;
+    let ep_at = world.get::<Spot>(ep32).unwrap().at.narrow();
+    assert!(settled_vel.length() < 0.02, "tube failed to settle: vel={settled_vel:?}");
+    assert!(ep_at.y >= 0.0, "attached eyepiece clipped below ground: {ep_at:?}");
+
+    // Verify zero persistent drift over another 5 seconds with no input.
+    for _ in 0..300 {
+        step_gear(&mut world, DT);
+    }
+    let later_at = world.get::<Spot>(tube).unwrap().at.narrow();
+    let drift = (later_at - settled_at).along_plane(Vec3::Y).length();
+    assert!(drift < 0.01, "dropped assembled tube drifted {drift:.4} m after settling");
+}

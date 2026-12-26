@@ -391,8 +391,12 @@ impl Gear {
             } else {
                 Joint { at: spot.at.narrow(), turn: spot.turn }
             };
-            if highlight == Vec3::ZERO && item.state == STATE_LOOSE && base_joint.at.distance(eye.at) <= 3.5 {
-                highlight = Vec3::new(0.45, 0.36, 0.20);
+            if highlight == Vec3::ZERO && item.state == STATE_LOOSE {
+                let dist = base_joint.at.distance(eye.at);
+                let fade = ((3.8 - dist) / 1.3).clamp(0.0, 1.0);
+                if fade > 0.0 {
+                    highlight = Vec3::new(0.45, 0.36, 0.20) * fade;
+                }
             }
 
             match item.kind {
@@ -466,7 +470,14 @@ impl Gear {
                 PART_EYEPIECE_32 | PART_EYEPIECE_9 => {
                     let is_9 = item.kind == PART_EYEPIECE_9;
                     let pose = if is_mine {
-                        base_joint
+                        if is_9 {
+                            Joint {
+                                at: base_joint.at,
+                                turn: (base_joint.turn * Quat::around(Vec3::Y, -1.1)).normalized(),
+                            }
+                        } else {
+                            base_joint
+                        }
                     } else if item.state == STATE_FITTED
                         && let Some((tube_e, tube_j)) = carried_tube_bearing
                         && item.parent == tube_e
