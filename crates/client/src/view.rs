@@ -195,6 +195,7 @@ fn item(entity: Entity, shape: &Shape, at: Vec3, turn: Quat) -> Item {
         roughness: shape.roughness,
         metal: shape.metal,
         glow: shape.glow,
+        highlight: Vec3::ZERO,
         lines: shape.lines,
         material: shape.material,
         clear: shape.clear,
