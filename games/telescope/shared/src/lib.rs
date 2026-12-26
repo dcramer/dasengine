@@ -8,7 +8,9 @@ pub mod guide;
 pub mod handling;
 pub mod house_state;
 pub mod items;
+pub mod lessons;
 pub mod sky;
+pub mod sky_events;
 mod timing;
 pub mod tools;
 pub mod yard;
@@ -133,7 +135,7 @@ impl GuideCommand {
             Self::EnableLaser => 66,
             Self::SetGuideOpen(false) => 67,
             Self::SetGuideOpen(true) => 68,
-            Self::WaitMinutes(mins) if mins > 0 && mins <= 900 => 100 + mins,
+            Self::WaitMinutes(mins) if mins <= 900 => 100 + mins,
             Self::WaitMinutes(_) => 0,
         }
     }
@@ -148,7 +150,7 @@ impl GuideCommand {
             66 => Self::EnableLaser,
             67 => Self::SetGuideOpen(false),
             68 => Self::SetGuideOpen(true),
-            101..=1000 => Self::WaitMinutes(raw - 100),
+            100..=1000 => Self::WaitMinutes(raw - 100),
             _ => Self::None,
         }
     }
