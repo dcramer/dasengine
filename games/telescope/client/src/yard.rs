@@ -1,18 +1,20 @@
-//! Scanned architecture and fittings. The plants keep their wind-weighted instance pass.
+//! Scanned architecture, garden fittings and the distant skyline.
 use das_client::Models;
-use das_math::{Quat, Random, Vec3};
-use das_plants::{Kind, Plant, Size};
-use das_render::{Body, Copied, Copies, CopyKind, Item, MeshId, Pack, Scene, named};
-use std::sync::Arc;
-use telescope_shared::gear::IMPORT;
+use das_math::Vec3;
+use das_render::{Body, Item, Pack, Scene, named};
+use telescope_shared::{
+    gear::IMPORT,
+    yard::{FESTOONS, PORCH, TASK},
+};
 
-const BATCHES: [&str; 7] = ["grounds", "joinery", "notes", "white", "red", "stool", "horizon"];
+const BATCHES: [&str; 10] =
+    ["grounds", "joinery", "notes", "white", "red", "stool", "gnome", "pane", "plate", "horizon"];
+const SWITCH_RIM: Vec3 = Vec3::new(1., 0.85, 0.45);
 const DIGITS: [&str; 10] =
     ["digit0", "digit1", "digit2", "digit3", "digit4", "digit5", "digit6", "digit7", "digit8", "digit9"];
 
 pub struct Yard {
     pack: Pack,
-    trees: Option<Copies>,
     mode: u32,
     minutes: u32,
     highlight_switch: bool,
@@ -22,7 +24,7 @@ impl Default for Yard {
     fn default() -> Self {
         // At the initial epoch (02:15 UTC) the Sun reaches -18 degrees
         // on the way up at 11:48:49 UTC. Round up to the next minute.
-        Self { pack: Pack::default(), trees: None, mode: 2, minutes: 9 * 60 + 34, highlight_switch: false }
+        Self { pack: Pack::default(), mode: 2, minutes: 9 * 60 + 34, highlight_switch: false }
     }
 }
 
@@ -47,70 +49,19 @@ impl Yard {
         self.highlight_switch = highlight;
     }
 
-    fn build(&mut self, scene: &mut Scene) {
-        let mut random = Random::new(9);
-        // Plant meshes carry twig coordinates and wind weights in the
-        // instance format. The ordinary model pass draws the whole leaf card.
-        let mut kinds = Vec::new();
-        for (i, kind) in [Kind::Tree, Kind::Pine, Kind::Tree, Kind::Bush].into_iter().enumerate() {
-            let plant = Plant { kind, leaf: 0.24, leaves: Vec3::new(0.16, 0.25, 0.17), ..Plant::default() };
-            let size = if i == 3 { Size { tall: 0.82, trunk: 0.03 } } else { Size { tall: 8., trunk: 0.22 } };
-            let shape = plant.grow(size, i as u32, 1);
-            let mesh = MeshId::made(i as u32);
-            let packed = Arc::new(shape.pack());
-            kinds.push(CopyKind {
-                levels: vec![(mesh, 180.)],
-                reach: packed.reach,
-                casts: true,
-                sways: 0.3,
-                ..CopyKind::default()
-            });
-            scene.meshes.push((mesh, Some(packed)));
-        }
-        let mut list = Vec::new();
-        for i in 0..68 {
-            let side = random.between(-23.0, 23.0);
-            let far = random.between(18.0, 30.0);
-            let at = match i % 4 {
-                0 => Vec3::new(side, 0.0, far),
-                1 => Vec3::new(side, 0.0, -far),
-                2 => Vec3::new(far, 0.0, side),
-                _ => Vec3::new(-far, 0.0, side),
-            };
-            // Keep the alignment beacon visible along the mast's bearing.
-            if at.z > 0. && (at.x + at.z * 250. / 560.).abs() < 3. {
-                continue;
-            }
-            // Leave a gap in the south-west above the observing pad.
-            let height =
-                if at.z > 0.0 && at.x < 0.0 { random.between(0.35, 0.62) } else { random.between(0.6, 1.5) };
-            let turn = Quat::around(Vec3::Y, random.between(0.0, std::f32::consts::TAU));
-            list.push(Copied::new(i % 3, at, turn, height, Vec3::new(1., 1., 1.)));
-        }
-        for side in [-1., 1.] {
-            for i in 0..10 {
-                let at = Vec3::new(side * 11.96, 0.02, 2.96 + 0.84 * i as f32);
-                let turn = Quat::around(Vec3::Y, random.between(0., std::f32::consts::TAU));
-                list.push(Copied::new(3, at, turn, random.between(0.7, 1.2), Vec3::new(0.8, 0.9, 0.8)));
-            }
-        }
-        self.trees = Some(Copies {
-            id: named("treeline", 0),
-            at: Vec3::ZERO,
-            turn: Quat::NONE,
-            reach: 40.,
-            kinds: Arc::new(kinds),
-            list: Arc::new(list),
-        });
-    }
-
     pub fn draw(&mut self, scene: &mut Scene) {
-        if self.trees.is_none() {
-            self.build(scene);
-        }
         let eye = scene.eye.at.narrow();
-        if let Some(trees) = &self.trees {
-            scene.copies.push(Copies { at: -eye, ..trees.clone() });
+        // The game sets a default lamp width before this pass. A group of
+        // nearby bulbs lights a much wider area than a single spot.
+        for lamp in &mut scene.lights {
+            let near = |p: Vec3| (p - eye - lamp.at).length() < 0.01;
+            if FESTOONS.into_iter().any(near) {
+                lamp.size = 1.15;
+            } else if near(PORCH) {
+                lamp.size = 0.72;
+            } else if near(TASK) {
+                lamp.size = 0.44;
+            }
         }
         for (i, name) in BATCHES.into_iter().enumerate() {
             // These meshes span the yard. Use the best available level even
@@ -126,9 +77,24 @@ impl Yard {
                 mesh,
                 at: -eye,
                 turn: IMPORT,
-                casts: !matches!(name, "horizon" | "white" | "red" | "notes"),
+                casts: !matches!(name, "horizon" | "white" | "red" | "notes" | "pane"),
+                clear: if name == "pane" { 0.94 } else { 0. },
+                highlight: if name == "plate" && self.highlight_switch { SWITCH_RIM } else { Vec3::ZERO },
                 glow: if lit { 1. } else { 0. },
                 ..Body::default()
+            });
+        }
+        if self.highlight_switch {
+            // A narrow lip behind the bevel keeps the rim readable head-on.
+            scene.items.push(Item {
+                id: named("switch", 0),
+                at: telescope_shared::yard::SHED_SWITCH - eye - Vec3::X * 0.021,
+                size: Vec3::new(0.009, 0.183, 0.113),
+                rounding: 0.004,
+                color: Vec3::new(1., 0.79, 0.42),
+                glow: 0.55,
+                highlight: SWITCH_RIM,
+                ..Item::default()
             });
         }
         let (h, m) = (self.minutes / 60, self.minutes % 60);
@@ -144,18 +110,6 @@ impl Yard {
                 });
             }
         }
-        if self.highlight_switch {
-            scene.items.push(Item {
-                id: named("switch", 0),
-                at: Vec3::new(6.070, 1.32, 0.55) - eye,
-                size: Vec3::new(0.012, 0.176, 0.106),
-                rounding: 0.004,
-                color: Vec3::new(0.72, 0.68, 0.56),
-                roughness: 0.56,
-                highlight: Vec3::new(0.95, 0.78, 0.42),
-                ..Item::default()
-            });
-        }
     }
 }
 
@@ -163,12 +117,14 @@ impl Yard {
 mod tests {
     use super::*;
     use das_asset::{Arriving, POINT_BYTES, Part};
+    use das_math::Quat;
     use das_physics::form;
-    use das_render::{Eye, NoCard};
+    use das_render::{Eye, Light, MeshId, NoCard};
     use std::io::Read;
     use telescope_shared::yard::layout;
 
     fn unpack() -> Vec<u8> {
+        assert!(include_bytes!("../assets/yard.pack").len() < 10_000_000);
         let mut file = Vec::new();
         flate2::read::GzDecoder::new(&include_bytes!("../assets/yard.pack")[..])
             .read_to_end(&mut file)
@@ -182,23 +138,36 @@ mod tests {
         yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
         let eye = Eye { at: Vec3::new(2.8, 1.65, -0.7).wide(), turn: Quat::NONE, field_of_view: 1. };
         let mut waiting = Scene::empty(eye);
+        for p in [FESTOONS[0], FESTOONS[1], PORCH, TASK] {
+            waiting.lights.push(Light { at: p - eye.at.narrow(), ..Light::default() });
+        }
         yard.draw(&mut waiting);
-        assert!(waiting.bodies.is_empty() && !waiting.copies.is_empty());
+        assert!(waiting.lights.iter().all(|light| light.size >= 0.44));
+        assert!(waiting.bodies.is_empty() && waiting.copies.is_empty());
         let mut card = NoCard::default();
         yard.pack.more(&unpack()).unwrap();
         while yard.pack.take_one(&mut card).unwrap() {}
-        assert_eq!(card.skins, 12);
+        assert_eq!(card.skins, 15);
         for mode in 0..=2 {
             yard.set_shed_mode(mode);
+            yard.set_highlight(mode == 1);
             yard.set_countdown(67);
             let mut scene = Scene::empty(eye);
             yard.draw(&mut scene);
-            assert!(scene.items.is_empty());
+            assert_eq!(scene.items.len(), usize::from(mode == 1));
+            if mode == 1 {
+                assert_eq!(scene.items[0].highlight, SWITCH_RIM);
+            }
             assert_eq!(scene.bodies.len(), BATCHES.len() + 4);
             for (body, name) in scene.bodies.iter().zip(BATCHES) {
                 assert_eq!(body.at, -eye.at.narrow());
                 assert_eq!(body.turn, IMPORT);
                 assert_eq!(body.mesh, yard.pack.mesh(name, 0.).unwrap());
+                assert_eq!(
+                    body.highlight,
+                    if mode == 1 && name == "plate" { Vec3::new(1., 0.85, 0.45) } else { Vec3::ZERO }
+                );
+                assert_eq!(body.clear > 0., name == "pane");
                 match name {
                     "white" => assert_eq!(body.glow > 0., mode == 2),
                     "red" => assert_eq!(body.glow > 0., mode == 1),
@@ -228,7 +197,21 @@ mod tests {
             let cell = (outline.high - outline.low) / 65535.;
             let eps = cell.length() * 0.5 + 0.00001;
             let name = outline.name.as_str();
-            if name == "horizon" || DIGITS.contains(&name) {
+            if name == "horizon" {
+                // The whole ridge lies inside the sky even from the far fence.
+                let mut ridge = 0;
+                for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
+                    let coord = |i| f32::from_le_bytes(point[i..i + 4].try_into().unwrap());
+                    let radius = coord(0).hypot(coord(8));
+                    if radius > 80. {
+                        assert!((85.0..=95.0).contains(&radius));
+                        ridge += 1;
+                    }
+                }
+                assert!(ridge >= 512);
+                continue;
+            }
+            if DIGITS.contains(&name) {
                 continue;
             }
             seen += 1;

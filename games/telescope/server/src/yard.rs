@@ -6,11 +6,11 @@ use das_physics::Collider;
 use das_place::{Place, Spot};
 use telescope_shared::{
     sky::{BODIES, observation, to_world},
-    yard::layout,
+    yard::{FESTOONS, PORCH, TASK, layout},
 };
 
 const TUBES: [Vec3; 2] = [Vec3::new(8.6, 2.49, -1.45), Vec3::new(8.6, 2.49, 0.05)];
-const STRIPS: [Vec3; 2] = [Vec3::new(10.85, 2.38, -0.7), Vec3::new(8.6, 2.38, -2.91)];
+const STRIPS: [Vec3; 2] = [TASK, Vec3::new(8.6, 2.38, -2.91)];
 
 /// Update the actual lamps when the switch changes. The client mirrors the
 /// same mode on the diffusers. Keep both sets fixed to their own fixtures.
@@ -20,7 +20,13 @@ pub fn set_shed_mode(world: &mut World, mode: u32) {
         if TUBES.contains(&at) {
             lamp.strength = if mode == 2 { 5.6 } else { 0. };
         } else if STRIPS.contains(&at) {
-            lamp.strength = if mode == 1 { 1.35 } else { 0. };
+            lamp.strength = if mode != 1 {
+                0.
+            } else if at == TASK {
+                5.8
+            } else {
+                1.65
+            };
         }
     });
 }
@@ -62,19 +68,24 @@ pub fn build(world: &mut World) -> Entity {
     for p in TUBES {
         lamp(p, -Vec3::Y, 112., Vec3::new(1., 0.84, 0.69), 0., 6.5);
     }
-    for p in STRIPS {
-        lamp(p, Vec3::new(8.6, 1., -0.7) - p, 105., Vec3::new(1., 0.045, 0.012), 0., 5.);
+    // Aim down from the aisle side, clear of the raised lid. The other
+    // strip washes the rest of the workshop without lighting the rafters.
+    let red = Vec3::new(1., 0.043, 0.019);
+    lamp(TASK, Vec3::new(10.32, 0.951, -1.94) - TASK, 74., red, 0., 4.);
+    lamp(STRIPS[1], Vec3::new(0., -1.55, 1.8), 94., red, 0., 6.);
+
+    // Treat the pair of lanterns as one broad source and group the
+    // festoons by side. The eastern run lights the walk to the shed.
+    lamp(PORCH, -Vec3::Y, 113., Vec3::new(1., 0.63, 0.36), 5.9, 8.);
+    for p in FESTOONS {
+        lamp(p, -Vec3::Y, 105., Vec3::new(1., 0.55, 0.28), 4.7, 11.);
     }
-    for x in [-1.88, 0.38] {
-        lamp(Vec3::new(x, 2.22, -9.62), -Vec3::Y, 111., Vec3::new(1., 0.60, 0.32), 2.9, 7.);
-    }
-    lamp(Vec3::new(-0.75, 2.33, -8.34), -Vec3::Y, 113., Vec3::new(1., 0.48, 0.21), 1.9, 6.);
 
     // Put the whole playable volume inside the constant part of beam().
     // The distance stays within network relevance, even at the far fence.
     // Scale power with distance squared. Diffuse fill comes from the sky.
     let distance = 100.;
-    lamp(moon * distance, -moon, 48., light.sun_color, 12. * distance * distance * night.moonlight, 230.);
+    lamp(moon * distance, -moon, 55., light.sun_color, 11.3 * distance * distance * night.moonlight, 380.);
     set_shed_mode(world, 2);
     place
 }
@@ -122,7 +133,14 @@ mod tests {
         let what = What::layers(layer::SOLID);
         let pad = Form::block(Vec3::new(4.6, 10., 4.6));
         assert!(space.touching(&world, pad, &at(Vec3::Y * 5.04), 0., what).is_empty());
-        for (x, z, y) in [(0., 0., 0.035), (8.6, -0.7, 0.045), (-0.75, -9., 0.12)] {
+        for (x, z, y) in [
+            (0., 0., 0.035),
+            (8.6, -0.7, 0.045),
+            (-0.75, -9., 0.36),
+            (-1., -6.2, 0.18),
+            (0.52, -6.22, 0.18),
+            (-2.52, -6.22, 0.18),
+        ] {
             let hit = space.ray(&world, &at(Vec3::new(x, 1., z)), -Vec3::Y, what).unwrap();
             assert!((1. - hit.part - y).abs() < 1e-5);
         }
@@ -153,6 +171,25 @@ mod tests {
         let carry = Form::capsule(0.86, 1.8);
         let route = at(Vec3::new(2.1, 0.96, -0.7));
         assert!(space.sweep(&world, carry, &route, Vec3::X * 7., what).is_none());
+    }
+
+    #[test]
+    fn walk_from_the_path_up_both_risers_without_jumping() {
+        use crate::TelescopeRules;
+        use das_movement::{Wish, walk};
+        use das_server::{Account, Rules};
+
+        for x in [-2., -0.65, 0.] {
+            let mut world = new_world::<Telescope>();
+            let place = build(&mut world);
+            let who = TelescopeRules::join(&mut world, Account::GUEST);
+            world.insert(who, Spot { at: Vec3::new(x, 0.03, -4.5).wide(), place, ..Spot::default() });
+            for _ in 0..100 {
+                walk(&mut world, who, &Wish { ahead: 1., ..Wish::default() }, 1. / 60.);
+            }
+            let feet = world.get_or_default::<Spot>(who).at.narrow();
+            assert!(feet.z < -7.5 && (feet.y - 0.36).abs() < 0.01, "stopped at {feet:?}");
+        }
     }
 
     #[test]
@@ -194,12 +231,21 @@ mod tests {
     fn shed_modes_and_uniform_lunar_beam_across_the_fence() {
         let mut world = new_world::<Telescope>();
         build(&mut world);
-        assert!(world.view::<&Lamp>().count() <= 8);
+        assert_eq!(world.view::<&Lamp>().count(), 8);
         for mode in [2, 0, 1] {
             set_shed_mode(&mut world, mode);
             let mut moons = 0;
+            let mut fixtures = Vec::new();
             for (_, (spot, lamp)) in world.view::<(&Spot, &Lamp)>() {
                 let at = spot.at.narrow();
+                fixtures.push(at);
+                if at == TASK {
+                    for target in [SHED_FINDER, SHED_EYEPIECE] {
+                        let ray = target - at;
+                        assert!(ray.length() < lamp.reach);
+                        assert!(ray.direction().unwrap().dot(spot.turn.forward()) > 0.91);
+                    }
+                }
                 if TUBES.contains(&at) {
                     assert_eq!(lamp.strength > 0., mode == 2);
                 } else if STRIPS.contains(&at) {
@@ -217,10 +263,16 @@ mod tests {
                         }
                     }
                 } else {
-                    assert!(at.z < -8., "unexpected local lamp near the patio at {at:?}");
+                    assert!(at == PORCH || FESTOONS.contains(&at), "unexpected local lamp at {at:?}");
+                    assert!(lamp.strength > 0.);
+                    assert!(at.x.abs().max(at.z.abs()) > 2.35);
+                    assert!(spot.turn.forward().y < -0.99);
                 }
             }
             assert_eq!(moons, 1);
+            for p in TUBES.into_iter().chain(STRIPS).chain(FESTOONS).chain([PORCH]) {
+                assert!(fixtures.contains(&p));
+            }
         }
     }
 }
