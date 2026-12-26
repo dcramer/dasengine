@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-26
 
+- `das_server::Rules::PAUSE_WHEN_EMPTY` (default `false`) pauses simulation ticks while no players are connected, waking immediately when someone joins or a `cargo das` tool runs. `das_server::Host::has_connections` reports whether anyone is connected, joining, leaving, or arriving. No game changes are needed.
 - `das_render::Look` has a new `blur` field. Add `blur: 0.0` if you list every field. The value sets the radius of a disc of light at every distance, from 0 to 0.05 of the picture height. A file of looks takes the same number, as in `blur 0.01`.
 - `das_render::Item` and `das_render::Body` now show `highlight` only along the visible outline. The face keeps its material colour. No code change is needed.
 

@@ -1764,6 +1764,7 @@ das_server::Host::connect_with | fn connect_with(&mut self, link: Link, skill: S
 das_server::Host::from_kept | fn from_kept(whole: &Whole, version: u32) -> Result<Self, String>
 das_server::Host::go_back | fn go_back(&mut self, tick: u32) -> Result<(), String>
 das_server::Host::goodbyes | fn goodbyes(&mut self) -> Goodbyes
+das_server::Host::has_connections | fn has_connections(&self) -> bool
 das_server::Host::hear_busy | fn hear_busy(&mut self, name: u64, percent: u8)
 das_server::Host::learned | fn learned(&mut self) -> Vec<(Account, Option<Skill>)>
 das_server::Host::named | fn named(here: u64) -> Self
@@ -1806,6 +1807,7 @@ das_server::Route | struct Route { to: u64, last: u64, sent: u32, came: u32, set
 das_server::Rules | trait Rules: 'static
 das_server::Rules::Game | type Game: Game
 das_server::Rules::MOST_PLAYERS | const MOST_PLAYERS: usize
+das_server::Rules::PAUSE_WHEN_EMPTY | const PAUSE_WHEN_EMPTY: bool
 das_server::Rules::REACH | const REACH: f32
 das_server::Rules::VERSION | const VERSION: u32
 das_server::Rules::answer | fn answer(_world: &World, _words: &[String]) -> Result<String, String>

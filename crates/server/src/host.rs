@@ -23,6 +23,10 @@ pub trait Rules: 'static {
     /// your game before you allow more.
     const MOST_PLAYERS: usize = 250;
 
+    /// Whether this world pauses simulation ticks while no players are connected.
+    /// Incoming connections and `cargo das` inspection commands still work immediately.
+    const PAUSE_WHEN_EMPTY: bool = false;
+
     /// Fills the empty world.
     fn start(world: &mut World);
 
@@ -583,6 +587,17 @@ impl<R: Rules> Host<R> {
 
     pub fn players(&self) -> impl Iterator<Item = Entity> + '_ {
         self.seats.iter().map(|seat| seat.player)
+    }
+
+    /// Whether anyone is connected, joining, leaving, or arriving from a neighbour.
+    pub fn has_connections(&self) -> bool {
+        !self.seats.is_empty()
+            || !self.waiting.is_empty()
+            || !self.returning.is_empty()
+            || !self.travellers.is_empty()
+            || !self.expected.is_empty()
+            || !self.left.is_empty()
+            || !self.outside.is_empty()
     }
 
     /// What each player was last sent.

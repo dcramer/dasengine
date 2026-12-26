@@ -84,6 +84,7 @@ fn color(random: &mut Random) -> Vec3 {
 
 impl Rules for RoomsRules {
     type Game = Rooms;
+    const PAUSE_WHEN_EMPTY: bool = true;
 
     fn start(world: &mut World) {
         let earth = Place { gravity: Vec3::new(0.0, -9.81, 0.0), ..Place::default() };

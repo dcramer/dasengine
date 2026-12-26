@@ -9,7 +9,7 @@ use crate::{
     neighbours::{self, MOST_BYTES, Neighbour, Parcel, Silence, bring, is_there, same},
     quick::{Asked, Door, Listener, Quick},
     stop,
-    tools::Tools,
+    tools::{Pace, Tools},
     travel::{Answer, Here},
     update,
 };
@@ -414,6 +414,35 @@ enum Arrival {
     Command(String, Sender<String>),
 }
 
+/// Whether this world should advance a simulation tick right now.
+fn should_step<R: Rules>(host: &Host<R>, pace: &Pace) -> bool {
+    if pace.steps > 0 {
+        return true;
+    }
+    if pace.paused {
+        return false;
+    }
+    #[cfg(fault = "empty_world_keeps_ticking")]
+    {
+        let _ = host;
+        true
+    }
+    #[cfg(not(fault = "empty_world_keeps_ticking"))]
+    {
+        !R::PAUSE_WHEN_EMPTY || host.has_connections()
+    }
+}
+
+/// Advances one simulation tick when the world is due to run.
+fn step_if_due<R: Rules>(host: &mut Host<R>, tools: &mut Tools) -> bool {
+    if !should_step(host, &tools.pace) {
+        return false;
+    }
+    tools.pace.steps = tools.pace.steps.saturating_sub(1);
+    host.step();
+    true
+}
+
 fn run<R: Rules>(
     (host, keeper): (Host<R>, Option<Keeper>),
     number: u32,
@@ -444,6 +473,7 @@ fn run<R: Rules>(
     // Ticks that are being written, and how many writes that takes. Until then nobody hears what happened in them.
     let mut writing: VecDeque<(u64, u32)> = VecDeque::new();
     let mut safe = if keeper.is_some() { 0 } else { u32::MAX };
+    let mut pending: Option<Arrival> = None;
     while !stop::is_wanted() {
         if seconds() - asked_at > 0.25 {
             asked_at = seconds();
@@ -459,7 +489,7 @@ fn run<R: Rules>(
                 break;
             }
         }
-        for arrival in arrivals.try_iter() {
+        for arrival in pending.take().into_iter().chain(arrivals.try_iter()) {
             match arrival {
                 Arrival::Player(link, skill, ticket) => host.connect_with(link, skill, ticket),
                 Arrival::Parcel(from, parcel, answer) => {
@@ -480,7 +510,7 @@ fn run<R: Rules>(
                     if let Some((name, bytes)) = tools.to_save.take() {
                         words += &save(folder, &name, &bytes);
                     }
-                    if tools.is_watching() {
+                    if tools.is_watching() && should_step(&host, &tools.pace) {
                         waiting.push((words, answer));
                     } else {
                         let _ = answer.send(words);
@@ -490,9 +520,8 @@ fn run<R: Rules>(
                 }
             }
         }
-        if !tools.pace.paused || tools.pace.steps > 0 {
-            tools.pace.steps = tools.pace.steps.saturating_sub(1);
-            host.step();
+        let stepped = step_if_due(&mut host, &mut tools);
+        if stepped {
             let busy = host.busy();
             if !worlds.neighbours.is_empty() && busy.abs_diff(worlds.busy.load(Ordering::Relaxed)) >= 5 {
                 worlds.busy.store(busy, Ordering::Relaxed);
@@ -542,13 +571,30 @@ fn run<R: Rules>(
         for (to, courier) in &mut couriers {
             courier.look(&host, to.name, safe);
         }
-        next += f64::from(seconds_per_tick::<R::Game>()) / tools.pace.speed;
-        let now = seconds();
-        if next > now {
-            thread::sleep(Duration::from_secs_f64(next - now));
-        } else if now - next > 0.25 {
-            // Too far behind to catch up. Slower is better than ever later.
-            next = now;
+        if stop::is_wanted() {
+            break;
+        }
+        if stepped || !R::PAUSE_WHEN_EMPTY || host.has_connections() || tools.pace.paused {
+            next += f64::from(seconds_per_tick::<R::Game>()) / tools.pace.speed;
+            let now = seconds();
+            if next > now {
+                thread::sleep(Duration::from_secs_f64(next - now));
+            } else if now - next > 0.25 {
+                // Too far behind to catch up. Slower is better than ever later.
+                next = now;
+            }
+        } else {
+            let wait = if writing.is_empty() && goodbyes.is_empty() {
+                Duration::from_millis(100)
+            } else {
+                Duration::from_millis(16)
+            };
+            match arrivals.recv_timeout(wait) {
+                Ok(first) => pending = Some(first),
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => thread::sleep(wait),
+            }
+            next = seconds();
         }
     }
     host.say_goodbye();
@@ -1238,4 +1284,144 @@ fn only_our_own_page_is_let_in() {
         assert!(!known(Some(other)), "{other}");
     }
     assert!(!known(None), "a program that is not a browser");
+}
+
+#[cfg(test)]
+mod pause_when_empty {
+    use super::*;
+    use das_entity::{Entity, World, component};
+    use das_game::{Game, new_world};
+    use das_net::protocol;
+    use das_place::Spot;
+
+    component! {
+        pub struct IdleInput { spare: u32 = 0 }
+        pub struct Counter { ticks: u32 = 0, left: u32 = 0 }
+    }
+
+    struct IdleGame;
+    impl Game for IdleGame {
+        const NAME: &'static str = "IdleGame";
+        type Input = IdleInput;
+        fn register(_: &mut World) {}
+        fn act(_: &mut World, _: Entity, _: &IdleInput, _: f32) {}
+    }
+
+    struct AlwaysOnRules;
+    impl Rules for AlwaysOnRules {
+        type Game = IdleGame;
+        fn start(_: &mut World) {}
+        fn join(world: &mut World, _: Account) -> Entity {
+            world.spawn(Spot::default())
+        }
+        fn tick(_: &mut World, _: f32) {}
+    }
+
+    struct QuietRules;
+    impl Rules for QuietRules {
+        type Game = IdleGame;
+        const PAUSE_WHEN_EMPTY: bool = true;
+
+        fn start(world: &mut World) {
+            world.spawn(Counter::default());
+        }
+
+        fn join(world: &mut World, _: Account) -> Entity {
+            world.spawn(Spot::default())
+        }
+
+        fn leave(world: &mut World, player: Entity) {
+            world.each::<&mut Counter>(|_, mut counter| counter.left += 1);
+            world.despawn(player);
+        }
+
+        fn tick(world: &mut World, _: f32) {
+            world.each::<&mut Counter>(|_, mut counter| counter.ticks += 1);
+        }
+    }
+
+    fn counts(host: &Host<QuietRules>) -> Counter {
+        let entity = host.world.only::<Counter>().expect("counter entity");
+        *host.world.get::<Counter>(entity).unwrap()
+    }
+
+    #[test]
+    fn an_empty_world_pauses_until_somebody_joins() {
+        // Default Rules::PAUSE_WHEN_EMPTY stays false for backward compatibility.
+        const { assert!(!AlwaysOnRules::PAUSE_WHEN_EMPTY) };
+        let mut always_on = Host::<AlwaysOnRules>::new();
+        let always_start = always_on.world.tick;
+        let mut always_tools = Tools::default();
+        for _ in 0..10 {
+            assert!(step_if_due(&mut always_on, &mut always_tools));
+        }
+        assert_eq!(always_on.world.tick, always_start + 10);
+
+        // With PAUSE_WHEN_EMPTY = true, zero connections means zero ticks and zero drift.
+        let mut host = Host::<QuietRules>::new();
+        let start = host.world.tick;
+        let mut tools = Tools::default();
+        assert!(!host.has_connections());
+        for _ in 0..20 {
+            assert!(!step_if_due(&mut host, &mut tools));
+        }
+        assert_eq!(host.world.tick, start);
+        assert_eq!(counts(&host).ticks, 0);
+
+        // Tools commands (`look`, `time step`, `edit`) still work while empty.
+        assert!(tools.command(&mut host, "look").starts_with(&format!("tick {start}:")));
+        assert!(tools.command(&mut host, "time step 2").contains("running 2 more ticks"));
+        let ran = (0..5).filter(|_| step_if_due(&mut host, &mut tools)).count();
+        assert_eq!(ran, 2);
+        assert_eq!(host.world.tick, start + 2);
+        assert_eq!(counts(&host).ticks, 2);
+        assert!(tools.command(&mut host, "time run").contains("running"));
+        for _ in 0..10 {
+            assert!(!step_if_due(&mut host, &mut tools));
+        }
+        assert_eq!(host.world.tick, start + 2);
+        assert!(tools.command(&mut host, "edit e1 Counter.left=0").starts_with("ok"));
+        assert!(!should_step(&host, &tools.pace));
+
+        // A newly connected player wakes the world immediately on the very next iteration.
+        let proto = protocol(&new_world::<IdleGame>());
+        let (server, end) = link();
+        host.connect(server);
+        assert!(host.has_connections());
+        assert!(should_step(&host, &tools.pace));
+        end.to.send(FromPlayer::Hello { protocol: proto, key: [1; 16] }.to_bytes()).unwrap();
+        for _ in 0..10 {
+            assert!(step_if_due(&mut host, &mut tools));
+        }
+        assert_eq!(host.world.tick, start + 12);
+        assert_eq!(counts(&host).ticks, 12);
+        assert_eq!(host.players().count(), 1);
+        let first_reply = end.from.try_recv().expect("player receives welcome");
+        assert!(matches!(ToPlayer::from_bytes(&first_reply), Ok(ToPlayer::Welcome { .. })));
+
+        // Disconnecting runs leave() cleanly on one tick, then freezes with zero drift.
+        drop(end);
+        assert!(host.has_connections());
+        assert!(step_if_due(&mut host, &mut tools));
+        assert_eq!(host.world.tick, start + 13);
+        assert_eq!(host.players().count(), 0);
+        assert_eq!(counts(&host).left, 1);
+        assert!(!host.has_connections());
+        for _ in 0..30 {
+            assert!(!step_if_due(&mut host, &mut tools));
+        }
+        assert_eq!(host.world.tick, start + 13);
+        assert_eq!(counts(&host).ticks, 13);
+
+        // A connection that drops before saying hello is cleaned up and pauses again.
+        let (server, end) = link();
+        host.connect(server);
+        assert!(host.has_connections());
+        drop(end);
+        assert!(step_if_due(&mut host, &mut tools));
+        assert_eq!(host.world.tick, start + 14);
+        assert!(!host.has_connections());
+        assert!(!step_if_due(&mut host, &mut tools));
+        assert_eq!(host.world.tick, start + 14);
+    }
 }
