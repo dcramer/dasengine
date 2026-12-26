@@ -146,6 +146,7 @@ impl View for TelescopeView {
         self.yard.draw(scene);
         self.catalogue.draw_at(scene, optic, &sky, self.constellations);
         page.show("dot", optic == Optic::Eye);
+        page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder);
         page.show("stop", optic != Optic::Eye);
         if optic != Optic::Eye {

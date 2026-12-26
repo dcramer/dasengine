@@ -194,3 +194,37 @@ fn white_light_brightens_the_sky_and_recovery_restores_fainter_stars() {
         assert_eq!(optic.limit(&at(0., 2.)), optic.limit(&dark));
     }
 }
+
+#[test]
+fn galilean_orbits_follow_light_time_corrected_j2000_samples() {
+    // Direct Astronomy Engine Equator + JupiterMoons samples at the Boulder site.
+    for (hours, coordinates) in [
+        (
+            0.,
+            [
+                (291.133764, -22.463936),
+                (291.105500, -22.468604),
+                (291.160254, -22.461117),
+                (291.009615, -22.483115),
+            ],
+        ),
+        (
+            2.,
+            [
+                (291.152060, -22.461372),
+                (291.118563, -22.466891),
+                (291.176641, -22.458731),
+                (291.020832, -22.481648),
+            ],
+        ),
+    ] {
+        let sky = SkyState::at(hours * 3600., 0., 1.);
+        for (i, (dir, mag)) in sky.galilean().into_iter().enumerate() {
+            let (ra, dec): (f64, f64) = coordinates[i];
+            let expected = sky.to_world(equatorial(ra.to_radians() as f32, dec.to_radians() as f32));
+            let error = dir.distance(expected) * 3600. / DEG;
+            assert!(error < 0.15, "satellite {i} off by {error} arcsec at +{hours}h");
+            assert_eq!(mag, [5., 5.3, 4.6, 5.7][i]);
+        }
+    }
+}

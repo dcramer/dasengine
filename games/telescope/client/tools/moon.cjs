@@ -29,7 +29,9 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     const [color, sx, sy, shade] = ['color','slope-x','slope-y','shade'].map(map);
     const slope = s => (2*s-1)*Math.abs(2*s-1)*0.8;
     const n = 1024;
-    const pixels = Buffer.alloc(n*n);
+    const pixels = Buffer.alloc(n*n*3);
+    // Cool foreground scatter plus a weaker albedo-dependent earthshine.
+    const scatter = [0.044, 0.057, 0.081];
     for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
         // Extend the limb into the outer texels. The disc geometry clips it.
         let x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
@@ -47,9 +49,14 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
         const lit = (0.55*1.15*mu+0.45*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
         const albedo = color(u,v)**1.18;
-        pixels[j*n+i] = Math.round(255*Math.min(1,Math.sqrt(albedo*(lit+0.012)*1.3+0.012)));
+        const sunlight = albedo*lit*1.3;
+        const shadow = 1/(1+sunlight*40);
+        for (let k=0;k<3;k++) {
+            const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
+            pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(sunlight+fill)));
+        }
     }
-    execFileSync('convert',['-size',n+'x'+n,'-depth','8','gray:-','moon.png'],{input:pixels});
+    execFileSync('convert',['-size',n+'x'+n,'-depth','8','rgb:-','moon.png'],{input:pixels});
 
     const count=192, points=[[0,0,0]], indices=[];
     for (let i=0;i<count;i++) {

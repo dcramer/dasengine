@@ -61,6 +61,19 @@ function writeMotion() {
         const d = A.Equator(bodies[i],epoch,site,false,false).dist;
         return Math.asin(radii[i]/(d*149597870.7)).toPrecision(10);
     }).join(', ')+'];\n';
+    // Astronomy Engine returns Jupiter-relative J2000 state vectors at emission.
+    // The quadrature coefficient is velocity divided by mean angular speed.
+    const jupiter = A.Equator('Jupiter',epoch,site,false,false);
+    const moons = A.JupiterMoons(epoch.AddDays(-jupiter.dist/173.1446));
+    out += '// Jupiter-relative J2000 cosine and sine terms (AU), period (days), visual magnitude.\n';
+    out += 'pub const GALILEAN: [(Vec3, Vec3, f32, f32); 4] = [\n';
+    for (const [name,period,mag] of [['Io',1.76914,5],['Europa',3.55118,5.3],
+                                      ['Ganymede',7.15455,4.6],['Callisto',16.689,5.7]]) {
+        const m = moons[name.toLowerCase()];
+        const sine = scale([m.vx,m.vy,m.vz],period/(2*Math.PI));
+        out += '    // '+name+'\n    ('+rust(vec(m))+', '+rust(sine)+', '+period+', '+mag.toFixed(1)+'),\n';
+    }
+    out += '];\n';
     fs.writeFileSync(file,out);
 }
 writeMotion();
@@ -152,7 +165,10 @@ const webp = name => path.join(source,name+'.webp');
 function dome() {
     // NASA's panorama is already equatorial. As in sky.ts, RA increases
     // leftward from the centre and the north pole is at the top of the image.
-    convert([webp('milkyway'),'-resize','1024x1024!','-modulate','100,34,100',file('milkyway.png')]);
+    convert([webp('milkyway'),'-resize','1024x1024!','-modulate','100,34,100',
+        // Steepen the middle of the panorama around the dust-lane level,
+        // rolling off highlights instead of clipping the bright central bulge.
+        '-sigmoidal-contrast','5x32%',file('milkyway.png')]);
     const vertices=[], uv=[], indices=[];
     const n = 96, m = n/2;
     for (let j=0;j<=m;j++) for (let i=0;i<=n;i++) {

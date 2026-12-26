@@ -1,12 +1,13 @@
 //! Skin and props use one sample time. Move the entire authored pose into the working frame.
 use crate::grips::CLIPS;
 use das_client::{Models, Session};
-use das_math::{Quat, Vec3, asin};
+use das_math::{Quat, Vec3, asin, cos, exp, sin};
 use das_motion::{Pose, Rig as Skeleton};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
+use std::f32::consts::{PI, TAU};
 use telescope_shared::{
     Action, Rig, Telescope,
     gear::{IMPORT, Joint, NAMES},
@@ -20,6 +21,47 @@ pub struct Gear {
     skeleton: Option<Skeleton>,
     walking: f32,
     carry_time: f32,
+    carry: CarryMotion,
+}
+
+#[derive(Default)]
+struct CarryMotion {
+    stride: f32,
+    previous: Option<Quat>,
+    shift: Vec3,
+    yaw: f32,
+    pitch: f32,
+}
+
+impl CarryMotion {
+    // Move the working frame of both hands and the load together. The usual
+    // pitch limits in gesture still apply, and yaw preserves the turning radius.
+    fn update(&mut self, eye: Joint, walker: Walker, heavy: bool, dt: f32) -> Joint {
+        let velocity = walker.velocity.along_plane(Vec3::Y);
+        let speed = velocity.length();
+        let weight = if heavy { 1. } else { 0.4 };
+        let follow = 1. - exp(-dt * if heavy { 10. } else { 16. });
+        let mut shift = Vec3::ZERO;
+        if walker.air_time < 0.1 && speed > 0.4 {
+            // Same step length and cadence as the footfalls. Transfer weight
+            // once per stride, dipping on each foot strike.
+            self.stride = (self.stride + PI * (speed * 1.35).min(2.6) * dt) % TAU;
+            let sway = eye.turn.right() * (0.009 * sin(self.stride));
+            let dip = Vec3::Y * (0.009 * cos(2. * self.stride));
+            shift = (sway - dip) * (speed / 2.).min(1.) - velocity.shortened_to(2.) * 0.003;
+        }
+        self.shift = self.shift.blend(shift * weight, follow);
+        let last = self.previous.replace(eye.turn).unwrap_or(eye.turn);
+        let rate = 1. / dt.max(0.001);
+        let yaw = last.right().cross(eye.turn.right()).y * rate;
+        let pitch = (eye.turn.forward().y - last.forward().y) * rate;
+        self.yaw += (weight * (-0.014 * yaw).clamp(-0.032, 0.032) - self.yaw) * follow;
+        self.pitch += (weight * (-0.012 * pitch).clamp(-0.014, 0.014) - self.pitch) * follow;
+        Joint {
+            at: eye.at + self.shift,
+            turn: Quat::around(Vec3::Y, self.yaw) * eye.turn * Quat::around(Vec3::X, self.pitch),
+        }
+    }
 }
 
 // hands.py stretches the 60 Hz source onto the importer's 30 Hz grid.
@@ -38,6 +80,19 @@ pub struct Clip {
 impl Clip {
     fn end(&self) -> f32 {
         self.keys.last().unwrap()[0]
+    }
+
+    // The compressed skeleton and prop keys round independently. Translate
+    // the skin root by the mean wrist residual at contact. Fade out beyond
+    // import precision so an authored reach or release stays free.
+    fn registration(&self, key: Joint, pose: &Pose, bone: impl Fn(&str) -> Option<usize>) -> Vec3 {
+        let error = |name, wrist| {
+            let expected = key.at + key.turn.turn(Vec3::from_array(wrist));
+            bone(name).map_or(Vec3::ZERO, |i| expected - IMPORT.turn(pose.at[i]))
+        };
+        let right = error("RHand", self.right);
+        let shift = self.left.map_or(right, |left| (right + error("LHand", left)) * 0.5);
+        shift * (1. - smooth((shift.length() - 0.000025) / 0.000075))
     }
 }
 
@@ -61,12 +116,19 @@ fn sample(keys: &[[f32; 8]], frame: f32) -> Joint {
 }
 
 struct Gesture {
-    clip: &'static str,
+    clip: &'static Clip,
+    key: Joint,
     seconds: f32,
     idle: f32,
     hands: Joint,
     part: Joint,
     lean: Vec3,
+}
+
+impl Gesture {
+    fn root(&self, pose: &Pose, bone: impl Fn(&str) -> Option<usize>) -> Joint {
+        self.hands.child(self.clip.registration(self.key, pose, bone), Quat::NONE)
+    }
 }
 
 // Interpolate the authored motion between the server's 20 Hz updates.
@@ -158,7 +220,7 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
         3 => smooth((release - 0.8) * 5.),
         _ => 0.,
     };
-    Gesture { clip: clip.name, seconds: frame / 60., hands, part, lean, idle }
+    Gesture { clip, key, seconds: frame / 60., hands, part, lean, idle }
 }
 
 pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
@@ -217,12 +279,15 @@ impl Gear {
         } else {
             0.
         };
+        if rig.phase != CARRY || rig.carrier != session.me {
+            self.carry = CarryMotion::default();
+        }
         let mut parts = rig.resting();
         let mut action = None;
         if rig.phase >= LIFT {
             let viewer = rig.carrier == session.me;
             let view = if viewer && rig.phase == CARRY {
-                eye
+                self.carry.update(eye, walker, rig.fitted == 0, dt)
             } else {
                 let body = session.shown(rig.carrier, now).unwrap_or_default();
                 let w = session.world.get_or_default::<Walker>(rig.carrier);
@@ -238,11 +303,11 @@ impl Gear {
         for (i, part) in parts.into_iter().enumerate() {
             if let Some(mesh) = self.parts.mesh(NAMES[i], 0.) {
                 let highlight = match target {
-                    Some(Action::Lift) if i == rig.fitted as usize => Vec3::new(0.95, 0.78, 0.42),
+                    Some(Action::Lift) if i == rig.fitted as usize => Vec3::new(1.0, 0.86, 0.52),
                     Some(Action::Fit)
                         if (rig.fitted == 0 && (i == 3 || i == 4)) || (rig.fitted > 0 && i == 0) =>
                     {
-                        Vec3::new(0.95, 0.78, 0.42)
+                        Vec3::new(1.0, 0.86, 0.52)
                     }
                     Some(Action::Observe) if i <= 2 => Vec3::new(0.62, 0.82, 1.0),
                     _ => Vec3::ZERO,
@@ -267,13 +332,14 @@ impl Gear {
             Some(Pose::of_take(skeleton, take, sec))
         };
         let (pose, root) = if let Some(g) = action {
-            let Some(mut pose) = play(g.clip, g.seconds, false) else { return };
+            let Some(mut pose) = play(g.clip.name, g.seconds, false) else { return };
             if g.idle > 0.
                 && let Some(idle) = play("idle", now as f32, true)
             {
                 pose.blend(&idle, g.idle);
             }
-            (pose, g.hands)
+            let root = g.root(&pose, |name| data.bone(name));
+            (pose, root)
         } else {
             let Some(mut pose) = play("idle", now as f32, true) else { return };
             if self.walking > 0.001
@@ -386,15 +452,16 @@ mod tests {
                 let take = parts
                     .iter()
                     .find_map(|p| match p {
-                        Part::Take { take, .. } if take.name == g.clip => Some(take),
+                        Part::Take { take, .. } if take.name == g.clip.name => Some(take),
                         _ => None,
                     })
                     .unwrap();
                 let pose = Pose::of_take(&skeleton, take, RATE * g.seconds);
+                let root = g.root(&pose, |name| bones.iter().position(|b| b.name == name));
                 let mut nearest = 1.0_f32;
                 let mut shell = 1.0_f32;
                 for p in skinned(points, &skeleton, &pose) {
-                    let vertex = g.hands.at + g.hands.turn.turn(p);
+                    let vertex = root.at + root.turn.turn(p);
                     let pos = g.part.turn.inverse().turn(vertex - g.part.at);
                     // Finite cylinders around the optical barrels. This leaves
                     // the shoe, thumbscrews and focuser out of the test.
@@ -412,7 +479,7 @@ mod tests {
                     }
                 }
                 if at == rig.timing().seat {
-                    assert!(shell.abs() < 0.004, "{} hand off the optic by {shell} m", g.clip);
+                    assert!(shell.abs() < 0.004, "{} hand off the optic by {shell} m", g.clip.name);
                 }
                 closest = closest.min(shell);
                 gap = gap.min(nearest);
@@ -422,6 +489,68 @@ mod tests {
             worst = worst.min(gap);
         }
         assert!(worst >= 0., "hands enter the tube by {} m", -worst);
+    }
+
+    #[test]
+    fn load_lags_turns_and_settles_without_slipping_in_the_hands() {
+        let parts = arms();
+        let bones = parts
+            .iter()
+            .find_map(|part| match part {
+                Part::Bones { bones, .. } => Some(bones),
+                _ => None,
+            })
+            .unwrap();
+        let skeleton = Skeleton::of(bones);
+        for fitted in 0..3 {
+            let rig = Rig { fitted, phase: CARRY, ..Rig::default() };
+            let clip = &CLIPS[4 * fitted as usize + 2];
+            let take = parts
+                .iter()
+                .find_map(|part| match part {
+                    Part::Take { take, .. } if take.name == clip.name => Some(take),
+                    _ => None,
+                })
+                .unwrap();
+            let bone = |name: &str| bones.iter().position(|b| b.name == name);
+            let mut motion = CarryMotion::default();
+            let mut eye = Joint { at: Vec3::new(9., 1.65, -1.), ..Joint::default() };
+            let mut peak = 0_f32;
+            let mut worst = 0_f32;
+            let mut lag = 0_f32;
+            for frame in 0..180 {
+                let t = frame as f32 / 60.;
+                eye.turn = Quat::around(Vec3::Y, t.min(2.)) * Quat::around(Vec3::X, -0.3);
+                let velocity = if frame < 120 { -Vec3::Z * 2. } else { Vec3::ZERO };
+                let view =
+                    motion.update(eye, Walker { velocity, ..Walker::default() }, fitted == 0, 1. / 60.);
+                let seconds = t % (clip.end() / 60.);
+                let g = gesture(view, rig, 0., seconds);
+                let pose = Pose::of_take(&skeleton, take, RATE * g.seconds);
+                let root = g.root(&pose, bone);
+                for (name, wrist) in [("RHand", Some(clip.right)), ("LHand", clip.left)] {
+                    let Some(wrist) = wrist else { continue };
+                    let hand = root.at + root.turn.turn(IMPORT.turn(pose.at[bone(name).unwrap()]));
+                    let load = g.part.at + g.part.turn.turn(Vec3::from_array(wrist));
+                    worst = worst.max(hand.distance(load));
+                }
+                peak = peak.max(view.at.distance(eye.at));
+                lag = lag.max(-motion.yaw);
+            }
+            println!(
+                "part {fitted} peak shift {:.3} mm, lag {:.3} degrees, grip drift {:.6} mm",
+                peak * 1000.,
+                lag.to_degrees(),
+                worst * 1000.
+            );
+            assert!(worst < 0.000021);
+            assert!(motion.shift.length() < 1e-6 && motion.yaw.abs() < 1e-6);
+            if fitted == 0 {
+                assert!(peak > 0.007 && lag > 0.013);
+            } else {
+                assert!(peak > 0.002 && peak < 0.007 && lag > 0.004 && lag < 0.006);
+            }
+        }
     }
 
     #[test]
@@ -492,12 +621,19 @@ mod tests {
             let frame = clip.contact;
             let pose = Pose::of_take(&skeleton, take, RATE * frame / 60.);
             let joint = sample(clip.keys, frame);
+            let shift = clip.registration(joint, &pose, |name| bones.iter().position(|b| b.name == name));
             let check = |hand: &str, wrist: Vec3| {
                 let n = bones.iter().position(|b| b.name == hand).unwrap();
                 let actual = IMPORT.turn(pose.at[n]);
                 let expected = joint.at + joint.turn.turn(wrist);
                 let gap = actual.distance(expected);
-                println!("{name} {hand} off by {:.3} mm", gap * 1000.);
+                let registered = (actual + shift).distance(expected);
+                println!(
+                    "{name} {hand} off by {:.6} mm, registered {:.6} mm",
+                    gap * 1000.,
+                    registered * 1000.
+                );
+                assert!(registered < 0.000021, "{name} {hand} misses its grip by {registered} m");
                 gap
             };
             // Prop-local contact frames from the independent actions.json wrist data.
@@ -515,7 +651,10 @@ mod tests {
                     };
                     if holding {
                         let pose = Pose::of_take(&skeleton, take, RATE * key[0] / 60.);
-                        let gaps = support(skin, &skeleton, &pose, sample(clip.keys, key[0]));
+                        let joint = sample(clip.keys, key[0]);
+                        let shift =
+                            clip.registration(joint, &pose, |name| bones.iter().position(|b| b.name == name));
+                        let gaps = support(skin, &skeleton, &pose, Joint { at: joint.at - shift, ..joint });
                         println!("{name} frame {} clearance {gaps:?}", key[0]);
                         assert!(
                             gaps.iter().all(|gap| (-0.005..0.005).contains(gap)),
@@ -564,6 +703,7 @@ mod clearance {
         for (i, (radius, low, high)) in CARRY_BOUNDS.into_iter().enumerate() {
             let (lo, hi) = shapes.bounds(NAMES[i]).unwrap();
             let rig = Rig { phase: CARRY, fitted: i as u32, ..Rig::default() };
+            let mut clearance = f32::INFINITY;
             for pitch in -89..=89 {
                 let eye = Joint { at: Vec3::Y * 1.65, turn: Quat::around(Vec3::X, pitch as f32 * DEG) };
                 for key in CLIPS[4 * i + 2].keys {
@@ -572,6 +712,10 @@ mod clearance {
                         let pick = |bit, l, h| if corner & bit == 0 { l } else { h };
                         let p = Vec3::new(pick(1, lo.x, hi.x), pick(2, lo.y, hi.y), pick(4, lo.z, hi.z));
                         let pos = part.at + part.turn.turn(IMPORT.turn(p));
+                        clearance = clearance
+                            .min(radius - pos.along_plane(Vec3::Y).length())
+                            .min(pos.y - low)
+                            .min(high - pos.y);
                         assert!(
                             pos.along_plane(Vec3::Y).length() < radius && (low..high).contains(&pos.y),
                             "{} at {pitch}° escapes at {pos:?}",
@@ -580,6 +724,10 @@ mod clearance {
                     }
                 }
             }
+            // Any yaw and clamped pitch, plus the full 9 mm sway and 6 mm
+            // velocity offset in the same direction (vertical dip is smaller).
+            println!("{} minimum spare clearance {:.3} mm", NAMES[i], clearance * 1000.);
+            assert!(clearance > 0.015);
         }
     }
 

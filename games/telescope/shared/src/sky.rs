@@ -1,6 +1,6 @@
 //! Reference ephem.ts, orbits.ts, light.ts and optics.ts, for the Boulder observing night.
 pub use crate::epoch::{AXES, BODIES};
-use crate::epoch::{DISTANCE_AU, MOTION, OBSERVER_AU, PHASE, PHASE_CHANGE, POLE, RADII, SUN};
+use crate::epoch::{DISTANCE_AU, GALILEAN, MOTION, OBSERVER_AU, PHASE, PHASE_CHANGE, POLE, RADII, SUN};
 use das_math::{Quat, Vec3, acos, asin, atan2, cos, exp, ln, powf, sin, sin_cos, tan};
 use std::f32::consts::{LN_10, PI, TAU};
 
@@ -33,6 +33,7 @@ pub struct SkyState {
     pub phase: f32,
     pub night: Night,
     pub adapt: f32,
+    days: f32,
     positions: [Vec3; 8],
     distances: [f32; 8],
 }
@@ -72,7 +73,7 @@ impl SkyState {
         let mut night = night_light(angles(sun).1, angles(moon).1, phase, lamps.max(0.));
         let adapt = adapt.clamp(0., 1.);
         night.faintest -= 2.5 * (1. - adapt);
-        Self { axes, sun, moon, phase, night, adapt, positions, distances }
+        Self { axes, sun, moon, phase, night, adapt, days, positions, distances }
     }
 
     pub fn to_world(&self, eq: Vec3) -> Vec3 {
@@ -87,6 +88,17 @@ impl SkyState {
     /// Apparent world direction and visual magnitude, in BODIES order.
     pub fn body(&self, index: usize) -> (Vec3, f32) {
         (self.to_world(self.positions[index]), BODIES[index].1)
+    }
+
+    /// Apparent directions and magnitudes of Io, Europa, Ganymede and Callisto.
+    /// Advance each orbit relative to the moving planet before applying refraction.
+    pub fn galilean(&self) -> [(Vec3, f32); 4] {
+        let jupiter = self.positions[4] * (self.distances[4] * MOTION[4].0);
+        GALILEAN.map(|(position, quadrature, period, magnitude)| {
+            let (s, c) = sin_cos(TAU * self.days / period);
+            let relative = position * c + quadrature * s;
+            (self.to_world((jupiter + relative).direction_or(self.positions[4])), magnitude)
+        })
     }
 
     /// Angular radius for the resolved bodies, in radians.
