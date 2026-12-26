@@ -8,7 +8,7 @@ use das_figures::{Act, Build, Figures, Now};
 use das_game::{Shape, material};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{EasedSteps, Legs, Walker, eyes_after};
-use das_physics::{Space, What, layer};
+use das_physics::{Collider, Space, What, layer};
 use das_place::{Place, Spot, seen_from};
 use das_render::{Body, Pack, Scene};
 use rooms_shared::{Guest, Input, Rock, Rooms, button};
@@ -142,6 +142,19 @@ impl RoomsView {
     }
 }
 
+/// Mark the sliding panel ahead while there is still time to see it before it opens.
+fn highlight_door(world: &World, me: Entity, eye: &Spot, scene: &mut Scene) {
+    let Some(space) = world.derived_before::<Space>() else { return };
+    let what = What::layers(layer::SOLID | layer::BODY).but(me);
+    if let Some(hit) = space.ray(world, eye, eye.turn.forward() * 6.0, what)
+        && let Some(solid) = world.get::<Collider>(hit.entity)
+        && solid.layers & layer::DOOR != 0
+        && let Some(panel) = scene.items.iter_mut().find(|item| item.id == hit.entity.to_bits())
+    {
+        panel.highlight = Vec3::new(0.85, 0.72, 0.45);
+    }
+}
+
 /// The sound of a step on what something is made of.
 fn step_on(made_of: Option<u32>) -> &'static str {
     match made_of {
@@ -225,6 +238,9 @@ impl View for RoomsView {
         }
         self.people(session, &eye, now, scene);
         self.hear(session, &eye, now, page);
+        if self.director.is_none() && session.film.is_none() {
+            highlight_door(&session.world, session.me, &eye, scene);
+        }
         // It arrives while people play already.
         let rocks = session.seen::<Rock>(&eye, now).filter_map(|(id, rock, at, turn)| {
             let mesh = self.yard.mesh("rock", at.length() / rock.size)?;
@@ -237,3 +253,29 @@ impl View for RoomsView {
 
 #[cfg(target_arch = "wasm32")]
 das_client::play!(RoomsView);
+
+#[test]
+fn only_a_door_in_reach_and_in_sight_lights_up() {
+    use das_render::{Eye, Item};
+
+    let mut world = World::new();
+    world.register::<Spot>();
+    world.register::<Place>();
+    das_physics::register(&mut world);
+    let place = world.spawn((Spot::default(), Place::default()));
+    let at = |z| Spot { at: DVec3::Z * z, place, ..Spot::default() };
+    let panel = Collider { layers: layer::SOLID | layer::DOOR, ..Collider::default() };
+    let door = world.spawn((at(0.0), panel));
+    world.refresh::<Space>();
+    let highlight = |world: &World, z| {
+        let mut scene = Scene::empty(Eye { turn: Quat::NONE, field_of_view: 1.2, at: at(z).at });
+        scene.items.push(Item { id: door.to_bits(), ..Item::default() });
+        highlight_door(world, Entity::NONE, &at(z), &mut scene);
+        scene.items[0].highlight
+    };
+    assert_ne!(highlight(&world, 4.0), Vec3::ZERO);
+    assert_eq!(highlight(&world, 8.0), Vec3::ZERO, "the door is too far away");
+    world.spawn((at(2.0), Collider::default()));
+    world.refresh::<Space>();
+    assert_eq!(highlight(&world, 4.0), Vec3::ZERO, "a wall is in the way");
+}

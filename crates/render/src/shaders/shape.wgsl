@@ -18,6 +18,16 @@ struct Point {
     @location(8) before: vec3f,
     @location(9) @interpolate(flat) kinds: vec4u,   // ground: its surfaces, and how much there is of each. A skin: the tint of its body
     @location(10) mix: vec4f,
+    @location(11) @interpolate(flat) highlight: vec3f,
+}
+
+// Follow the shape's normal so that bumps in the material do not break up the rim.
+fn highlighted(light: vec3f, p: Point, n: vec3f) -> vec3f {
+    if (any(p.highlight > vec3f(0.0))) {
+        let grazing = 1.0 - clamp(dot(n, -normalize(p.at)), 0.0, 1.0);
+        return light + p.highlight * (0.12 + pow(grazing, 2.6));
+    }
+    return light;
 }
 
 // Two levels of one model share many flat sides. Where both are just as deep, painting could not tell which of them has a
@@ -70,6 +80,7 @@ fn finished(item: Item, inside: vec3f, facing: vec3f, moved: vec3f, moved_facing
     out.color = color;
     out.stuff = stuff;
     out.lines = item.extra.y;
+    out.highlight = item.highlight.rgb;
     out.steady = (view.to_screen_steady * vec4f(at, 1.0)).xyw;
     let before = item.before.xyz + turned(item.turn_before, moved_before);
     out.before = (view.to_screen_before * vec4f(before, 1.0)).xyw;

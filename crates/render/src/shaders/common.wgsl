@@ -56,6 +56,7 @@ struct Item {
     extra: vec4f,                // glow, lines, material, first bone
     before: vec4f,               // where it was. w: first bone then
     turn_before: vec4f,
+    highlight: vec4f,            // linear RGB, w unused
 }
 
 struct Lamp {

@@ -1512,7 +1512,7 @@ das_plants::Size | struct Size { pub tall: f32, pub trunk: f32 }
 das_render::Air | struct Air { pub color: Vec3, pub haze: f32, pub low: f32, pub outside: f32 }
 das_render::Atmosphere | struct Atmosphere { pub middle: Vec3, pub radius: f32, pub height: f32, pub high: f32, pub thick: Vec3, pub dust: f32, pub dust_color: Vec3, pub clouds: Option<Clouds> }
 das_render::Atmosphere::earth | fn earth(radius: f32, high: f32) -> Self
-das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub casts: bool, pub clear: f32, pub hidden: bool, pub fades: f32, pub bones: Range<u32> }
+das_render::Body | struct Body { pub id: u64, pub mesh: MeshId, pub at: Vec3, pub turn: Quat, pub scale: Vec3, pub tint: Vec3, pub glow: f32, pub highlight: Vec3, pub casts: bool, pub clear: f32, pub hidden: bool, pub fades: f32, pub bones: Range<u32> }
 das_render::Bone | type Bone = [[f32; 4]; 3]
 das_render::Card | trait Card
 das_render::Card::add_packed | fn add_packed(&mut self, mesh: &Packed) -> MeshId
@@ -1539,7 +1539,7 @@ das_render::Globe::lets_by | fn lets_by(&self, sun: Vec3) -> f32
 das_render::Gpu | struct Gpu { pub device: wgpu::Device, pub queue: wgpu::Queue, pub slow: bool }
 das_render::Gpu::open | async fn open(instance: &wgpu::Instance, surface: Option<&wgpu::Surface<'static>>) -> Result<(Self, wgpu::Adapter), String>
 das_render::Gpu::without_screen | async fn without_screen() -> Result<Self, String>
-das_render::Item | struct Item { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub rounding: f32, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub lines: f32, pub material: u32, pub clear: f32 }
+das_render::Item | struct Item { pub id: u64, pub at: Vec3, pub turn: Quat, pub size: Vec3, pub rounding: f32, pub color: Vec3, pub roughness: f32, pub metal: f32, pub glow: f32, pub highlight: Vec3, pub lines: f32, pub material: u32, pub clear: f32 }
 das_render::Jet | struct Jet { pub id: u64, pub kind: Arc<SpeckKind>, pub at: Vec3, pub way: Vec3, pub moves: Vec3, pub pull: Vec3, pub power: f32 }
 das_render::KeepUp | struct KeepUp { }
 das_render::KeepUp::needs_quick | fn needs_quick(&self) -> bool

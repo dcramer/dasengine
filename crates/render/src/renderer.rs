@@ -52,7 +52,7 @@ const RAIN_REACHES: f32 = 30.0;
 const DROPS: f32 = 30_000.0;
 const SPLASHES: f32 = 9_000.0;
 const MOST_LIGHTS: usize = 256;
-const ITEM_FLOATS: usize = 28;
+const ITEM_FLOATS: usize = 32;
 const VIEW_FLOATS: usize = 284;
 const LOOK_FLOATS: usize = 28;
 /// Cells that the view is cut into, and the words of lamps in each. The same as in common.wgsl.
@@ -635,6 +635,8 @@ impl Pipelines {
     fn new(device: &wgpu::Device, on: &Layouts, format: wgpu::TextureFormat, detail: Detail) -> Self {
         let common = include_str!("shaders/common.wgsl");
         let shape = include_str!("shaders/shape.wgsl");
+        #[cfg(fault = "highlights_have_no_rim")]
+        let shape = &planted!(shape, "shaders/shape.wgsl", "0.12 + pow(grazing, 2.6)", "0.12");
         #[cfg(fault = "tints_colour_bare_metal")]
         let shape =
             &planted!(shape, "shaders/shape.wgsl", "if (is_metal) { out.tint /=", "if (false) { out.tint /=");
@@ -2588,6 +2590,8 @@ impl Renderer {
             packed.extend([item.glow, lines, item.material as f32, -1.0]);
             let t = turn_before;
             packed.extend([before.x, before.y, before.z, -1.0, t.x, t.y, t.z, t.w]);
+            let h = item.highlight;
+            packed.extend([h.x, h.y, h.z, 0.0]);
             let looks = [item.glow, item.rounding, color.x, color.y, color.z].map(f32::to_bits);
             let looks = looks.into_iter().fold(1, |sum, part| stirred(sum, u64::from(part)));
             let stamp = [place_stamp(eye + at.wide()), place_stamp(size.wide()), turn_stamp(q), looks];
@@ -2617,6 +2621,8 @@ impl Renderer {
             packed.extend([body.glow, -body.clear.clamp(0.0, 1.0), body.fades.clamp(-1.0, 1.0), first]);
             let t = turn_before;
             packed.extend([before.x, before.y, before.z, bones_before, t.x, t.y, t.z, t.w]);
+            let h = body.highlight;
+            packed.extend([h.x, h.y, h.z, 0.0]);
             let mesh = find(&self.models, &self.made, body.mesh);
             let own = mesh.map_or(0, |mesh| u64::from(mesh.version));
             let bent = if has_bones { u64::from(picture) } else { 0 };
@@ -2630,7 +2636,9 @@ impl Renderer {
             packed.extend([at.x, at.y, at.z, 0.0, q.x, q.y, q.z, q.w]);
             packed.extend([1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 0.0, -1.0]);
             packed.extend([before.x, before.y, before.z, -1.0, t.x, t.y, t.z, t.w]);
+            packed.extend([0.0; 4]);
         }
+        debug_assert_eq!(packed.len(), count * ITEM_FLOATS);
         // Next time, this picture's bones are the first in the list.
         for was in self.was.values_mut().filter(|was| was.picture == picture && was.bones >= 0.0) {
             was.bones -= shift as f32;

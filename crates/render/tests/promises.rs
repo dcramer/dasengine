@@ -37,6 +37,48 @@ fn is_red([r, g, b]: [u8; 3]) -> bool {
 }
 
 #[test]
+fn a_highlighted_thing_glows_at_its_edges_and_stays_behind_walls() {
+    // A round item between two copies of one mesh. The right one is moved by a bone.
+    let mut plain = scene(vec![ball(-Vec3::Z * 2.0, DARK)]);
+    plain.sky.strength = 0.0;
+    plain.sky.sun_strength = 0.0;
+    plain.look.adapts = 0.0;
+    plain.look.grain = 0.0;
+    plain.look.glow = 0.0;
+    let mesh = MeshId::made(1);
+    plain.meshes.push((mesh, Some(Arc::new(square(DARK)))));
+    plain.bones.push([[1.0, 0.0, 0.0, 0.75], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]);
+    plain.bodies = vec![
+        Body { mesh, at: Vec3::new(-1.0, 0.0, -2.0), ..Body::default() },
+        Body { mesh, at: Vec3::new(0.25, 0.0, -2.0), bones: 0..1, ..Body::default() },
+    ];
+    let mut lit = plain.clone();
+    lit.items[0].highlight = Vec3::new(0.85, 0.72, 0.45);
+    lit.bodies[0].highlight = RED;
+    lit.bodies[1].highlight = GREEN;
+    let mut off = lit.clone();
+    off.items[0].highlight = Vec3::ZERO;
+    for body in &mut off.bodies {
+        body.highlight = Vec3::ZERO;
+    }
+    let behind_wall = |mut scene: Scene| {
+        scene.items.push(Item { at: -Vec3::Z, size: Vec3::new(2.0, 1.0, 0.1), ..Item::default() });
+        scene
+    };
+    let pictures = draw(&[plain.clone(), lit.clone(), off, behind_wall(plain), behind_wall(lit)]);
+    assert_eq!(pictures[0], pictures[2], "turning the highlight off should restore the whole picture");
+    assert_eq!(pictures[3], pictures[4], "the wall should hide every highlighted pixel");
+    let gain = |x, channel: usize| {
+        i16::from(pictures[1].pixel(x, 45)[channel]) - i16::from(pictures[0].pixel(x, 45)[channel])
+    };
+    // With this field of view the ball extends about 21 pixels either side of centre.
+    let (face, rim) = (gain(80, 0), gain(99, 0));
+    assert!(face > 10 && rim > face + 20, "red gained {face} at the centre and {rim} at the rim");
+    assert!(gain(39, 0) > 30 && gain(39, 1) < 10, "the static body should gain red");
+    assert!(gain(121, 1) > 30 && gain(121, 0) < 10, "the skinned body should gain green");
+}
+
+#[test]
 fn a_point_of_light_is_round_and_a_wall_hides_it() {
     let light = Puff {
         kind: das_render::PuffKind::Point,

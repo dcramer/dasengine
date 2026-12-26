@@ -86,6 +86,8 @@ pub struct Item {
     pub roughness: f32,
     pub metal: f32,
     pub glow: f32,
+    /// Linear RGB light added at the rim and faintly across the face. Zero leaves the surface alone.
+    pub highlight: Vec3,
     /// Lines every this many metres, to see sizes. 0 for none.
     pub lines: f32,
     /// See [`material`].
@@ -107,6 +109,7 @@ impl Default for Item {
             roughness: 0.6,
             metal: 0.0,
             glow: 0.0,
+            highlight: Vec3::ZERO,
             lines: 0.0,
             material: 0,
             clear: 0.0,
@@ -127,6 +130,8 @@ pub struct Body {
     pub tint: Vec3,
     /// How much of the model's own glow shows. 1 for all.
     pub glow: f32,
+    /// As in [`Item::highlight`], independent of the model's tint and glow.
+    pub highlight: Vec3,
     /// Throws shadows. What only its own player sees should not.
     pub casts: bool,
     /// As in [`Item::clear`], for all of the model.
@@ -151,6 +156,7 @@ impl Default for Body {
             scale: one,
             tint: one,
             glow: 1.0,
+            highlight: Vec3::ZERO,
             casts: true,
             clear: 0.0,
             hidden: false,

@@ -75,6 +75,7 @@ fn paint(p: Point) -> Painted {
         light += color * through * sun_light(p.at) * sun_reaching(p.at, plain_n * select(1.0, -1.0, kind == LEAF), noise, 4) * open;
     }
     light += select(color, glow.rgb, p.stuff.w >= f32(SKIN) && glow_known) * p.stuff.z;
+    light = highlighted(light, p, plain_n);
     // What is mirrored gets through the same air, but the light of the air itself counts once.
     let own_air = through_air(vec3f(0.0), uv, far);
     let through = through_air(vec3f(1.0), uv, far) - own_air;
@@ -94,7 +95,8 @@ fn paint_clear(p: Point) -> @location(0) vec4f {
     let color = p.color * s.tint;
     // Only a rough pane scatters light. What a smooth one keeps is lost in it, but for a trace of dust.
     let dust = color * (1.0 + p.lines) * mix(0.1, 1.0, smoothstep(0.05, 0.5, s.roughness));
-    let light = lit(p.at, s.n, plain_n, dust, 0.0, s.roughness, uv, grain(p.screen.xy, view.numbers.z), 1.0) + color * p.stuff.z;
+    var light = lit(p.at, s.n, plain_n, dust, 0.0, s.roughness, uv, grain(p.screen.xy, view.numbers.z), 1.0) + color * p.stuff.z;
+    light = highlighted(light, p, plain_n);
     let slice = sqrt(clamp(far / AIR_REACH, 0.0, 1.0));
     let there = textureSampleLevel(air, smooth_, vec3f(uv, slice), 0.0);
     return vec4f(min(light * there.a + there.rgb * hides, vec3f(1000.0)), hides);
