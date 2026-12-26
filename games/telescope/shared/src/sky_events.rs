@@ -158,18 +158,63 @@ fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Time in seconds until the start of the next scheduled ISS pass, plus whether that pass
-/// is the high-power Lunar Transit (`true`) or the early-evening high pass (`false`).
+/// Time in seconds until the next scheduled ISS highlight, plus whether that event
+/// is the high-power Lunar Transit (`true`, counting down to `ISS_PASS_2_PEAK_S`)
+/// or the early-evening overhead pass (`false`, counting down to `ISS_PASS_1_START_S`).
 pub fn next_pass_in_s(elapsed: f64) -> Option<(f64, bool)> {
     if !elapsed.is_finite() {
         return None;
     }
     if elapsed < ISS_PASS_1_START_S {
         Some((ISS_PASS_1_START_S - elapsed, false))
-    } else if elapsed < ISS_PASS_2_START_S {
-        Some((ISS_PASS_2_START_S - elapsed, true))
+    } else if elapsed < ISS_PASS_2_PEAK_S {
+        Some((ISS_PASS_2_PEAK_S - elapsed, true))
     } else {
         None
+    }
+}
+
+/// Live Field Guide countdown / status phase for the two scheduled evening ISS passes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum IssCountdown {
+    /// Before Pass 1 rises (`elapsed < 240 s`): seconds remaining until Pass 1 rise.
+    BeforePass1(f64),
+    /// During Pass 1 overhead (`240..=540 s`).
+    Pass1Overhead,
+    /// Between Pass 1 and Pass 2 rise (`540 < elapsed < 2520 s`): seconds until exact lunar transit (`2670 s`).
+    BeforeLunarTransitRise(f64),
+    /// Pass 2 has risen (`2520 <= elapsed < 2668.5 s`): seconds until exact lunar transit crossing (`2670 s`).
+    LunarTransitApproaching(f64),
+    /// Within `±1.5 s` of exact lunar disc crossing (`2668.5..=2671.5 s`).
+    LunarTransitNow,
+    /// After crossing the Moon until Pass 2 sets (`2671.5 < elapsed <= 2820 s`).
+    LunarTransitDescending,
+    /// No further scheduled ISS passes tonight (`elapsed > 2820 s` or non-finite).
+    Done,
+}
+
+/// Exact ISS status and lunar-transit countdown phase at `elapsed` seconds from epoch.
+///
+/// For Pass 2, counts down strictly to `ISS_PASS_2_PEAK_S` (`2670 s`), keeping the countdown
+/// live after the station rises at `2520 s` until the actual crossing across the lunar disc.
+pub fn next_iss_countdown(elapsed: f64) -> IssCountdown {
+    if !elapsed.is_finite() {
+        return IssCountdown::Done;
+    }
+    if elapsed < ISS_PASS_1_START_S {
+        IssCountdown::BeforePass1(ISS_PASS_1_START_S - elapsed)
+    } else if elapsed <= ISS_PASS_1_END_S {
+        IssCountdown::Pass1Overhead
+    } else if elapsed < ISS_PASS_2_START_S {
+        IssCountdown::BeforeLunarTransitRise(ISS_PASS_2_PEAK_S - elapsed)
+    } else if (elapsed - ISS_PASS_2_PEAK_S).abs() <= 1.5 {
+        IssCountdown::LunarTransitNow
+    } else if elapsed < ISS_PASS_2_PEAK_S {
+        IssCountdown::LunarTransitApproaching(ISS_PASS_2_PEAK_S - elapsed)
+    } else if elapsed <= ISS_PASS_2_END_S {
+        IssCountdown::LunarTransitDescending
+    } else {
+        IssCountdown::Done
     }
 }
 

@@ -25,7 +25,10 @@ use telescope_shared::{
         PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
-    optics_sim::{self, FILTER_MOON, FILTER_NONE, FILTER_UHC, LOCK_SCREWS_TOTAL, RigOptics},
+    optics_sim::{
+        self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
+        GOTO_SLEWING, LOCK_SCREWS_TOTAL, RigOptics,
+    },
     sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
     tools_flashlight, tools_lesson, tools_moonless,
@@ -2362,10 +2365,15 @@ fn page_html_has_saturn_favicon_notebook_tabs_and_crimson_scrollbar() {
     assert!(html.contains(r#"id="new_night_reset""#));
     assert!(html.contains(r#"id="top-hud""#));
     assert!(!html.contains(r#"class="polar-star""#), "fake CSS polar-star dot must be removed");
-    assert!(html.contains("--paper:#cf4b36"));
-    assert!(html.contains("--ink:#120101"));
-    assert!(html.contains("--soft:#2e0704"));
-    assert!(html.contains("--sel:#b53a27"));
+    assert!(html.contains("--paper:#100202"));
+    assert!(html.contains("--grid:rgba(170, 36, 28, 0.12)"));
+    assert!(html.contains("--ink:#ff836e"));
+    assert!(html.contains("--soft:#eb6652"));
+    assert!(html.contains("--sel:#1d0404"));
+    assert!(html.contains("grid-template-columns:192px 1fr"));
+    assert!(html.contains("white-space:nowrap"));
+    assert!(html.contains(".toast[data-is=\"warn\"]"));
+    assert!(html.contains("#polar-scope .eq-badge {\n    position:fixed; bottom:20px;"));
     assert!(html.contains("filter_moon"));
     assert!(html.contains("filter_uhc"));
     assert!(html.contains("toggle_goto"));
@@ -2941,4 +2949,184 @@ fn beyond_parity_wave7_full_observatory_integration() {
         moved_az / DEG,
         moved_alt / DEG
     );
+}
+
+#[test]
+fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Assemble Steel tripod + EQ head + 4 tight lock screws + Larkspur 80 on the patio.
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+
+    for n in 1..=LOCK_SCREWS_TOTAL {
+        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
+    }
+    assert!(rig_optics(&game).are_screws_tight());
+
+    // Polar-align via VIEW_EQ_POLAR so GoTo slews accurately to exact target coordinates.
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "E polar scope / clutches");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    for _ in 0..220 {
+        let eq = items::eq_setup(&game.host.world).expect("EqSetup missing");
+        if eq.polar_az_err_deg.abs() < 0.12 && eq.polar_alt_err_deg.abs() < 0.12 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if eq.polar_az_err_deg > 0.08 {
+            keys.push("KeyA");
+        } else if eq.polar_az_err_deg < -0.08 {
+            keys.push("KeyD");
+        }
+        if eq.polar_alt_err_deg > 0.08 {
+            keys.push("KeyS");
+        } else if eq.polar_alt_err_deg < -0.08 {
+            keys.push("KeyW");
+        }
+        if eq.polar_error_deg() < 2.2 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+    assert!(
+        items::eq_setup(&game.host.world).unwrap().polar_error_deg() < 0.5,
+        "EQ mount must be closely polar-aligned before accurate GoTo test"
+    );
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+
+    // Plug in the GoTo hand controller.
+    let (m33_idx, _) = guide::find_target("M33").expect("M33 exists");
+    let (m31_idx, _) = guide::find_target("M31").expect("M31 exists");
+    let (m57_idx, _) = guide::find_target("M57").expect("M57 exists");
+
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("toggle_goto".to_owned());
+    game.steps(8);
+    assert!(rig_optics(&game).goto_plugged);
+
+    // 2. Clean GoTo arrival: slew to M33 (unobstructed eastern target) and wait for arrival.
+    game.seats[0].controls.asked.push(format!("target {m33_idx}"));
+    game.steps(6);
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    game.seats[0].press("KeyG");
+    game.steps(10);
+    assert!(rig_optics(&game).goto_active);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
+
+    game.until("GoTo slew arrives cleanly at M33", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(6);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+    assert_eq!(game.seats[0].page.value("toast_text"), "GoTo slew arrived");
+    assert_eq!(game.seats[0].page.value("toast_kind"), "");
+
+    // 3. Slew cleanly from M33 to M31 (~16° hop, unobstructed).
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push(format!("target {m31_idx}"));
+    game.steps(6);
+    game.seats[0].press("Escape");
+    game.steps(6);
+    game.seats[0].press("KeyG");
+    game.steps(10);
+    assert!(rig_optics(&game).goto_active);
+    game.until("GoTo slew arrives cleanly at M31", 600, |g| !rig_optics(g).goto_active);
+    game.steps(6);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+
+    // 4. Mid-slew tripod-leg obstruction: slew from M31 (az ~71°, alt ~52°) toward M57 (az ~268°, alt ~61°).
+    //    Both endpoints are clear, but the shortest arc sweeps into the northern tripod leg!
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push(format!("target {m57_idx}"));
+    game.steps(6);
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    game.seats[0].press("KeyG");
+    game.steps(10);
+    assert!(rig_optics(&game).goto_active, "slew toward clear target M57 must start active");
+    assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
+
+    game.until("GoTo slew halts on tripod leg obstruction", 1200, |g| !rig_optics(g).goto_active);
+    game.steps(6);
+    assert_eq!(
+        rig_optics(&game).goto_status,
+        GOTO_OBSTRUCTED,
+        "mid-slew tripod leg clash must set GOTO_OBSTRUCTED, not GOTO_ARRIVED"
+    );
+    let obstruct_toast = game.seats[0].page.value("toast_text").to_owned();
+    assert!(
+        obstruct_toast.contains("GoTo halted — tripod leg obstruction!"),
+        "expected tripod leg obstruction warning toast, got {obstruct_toast:?}"
+    );
+    assert!(
+        !obstruct_toast.contains("arrived"),
+        "obstructed halt must never report arrival: {obstruct_toast:?}"
+    );
+    assert_eq!(game.seats[0].page.value("toast_kind"), "warn");
+    assert!(game.seats[0].page.heard().contains_key("thud_soft"));
+
+    // 5. Manual cancel: start slewing back to M33 and unplug GoTo mid-slew -> GOTO_ABORTED + cancel toast.
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push(format!("target {m33_idx}"));
+    game.until("client receives M33 selection", 30, |g| {
+        g.seats[0]
+            .world()
+            .only::<FieldTools>()
+            .and_then(|r| g.seats[0].world().get::<FieldTools>(r))
+            .is_some_and(|ft| ft.selected_index() == Some(m33_idx))
+    });
+    game.seats[0].controls.asked.push("slew_goto".to_owned());
+    game.until("client sees active GoTo slew to M33", 30, |g| {
+        items::rig_optics(g.seats[0].world()).is_some_and(|o| o.goto_active)
+    });
+    assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("toggle_goto".to_owned());
+    game.until("client receives GoTo cancel", 30, |g| {
+        items::rig_optics(g.seats[0].world()).is_some_and(|o| !o.goto_active && o.goto_status == GOTO_ABORTED)
+    });
+    game.steps(4);
+    assert!(!rig_optics(&game).goto_active);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_ABORTED);
+    assert_eq!(game.seats[0].page.value("toast_text"), "GoTo slew cancelled");
 }

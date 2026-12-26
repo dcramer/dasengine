@@ -9,9 +9,9 @@ mod sky_events;
 
 use sky_events::{
     ISS_ORBITAL_PERIOD_S, ISS_PASS_1_END_S, ISS_PASS_1_PEAK_S, ISS_PASS_1_START_S, ISS_PASS_2_END_S,
-    ISS_PASS_2_PEAK_S, ISS_PASS_2_START_S, ORIONID_RADIANT_DEC_DEG, ORIONID_RADIANT_RA_DEG, active_aircraft,
-    active_meteors, active_satellites, angular_separation, comet_state, iss_pass, next_pass_in_s,
-    orionid_radiant,
+    ISS_PASS_2_PEAK_S, ISS_PASS_2_START_S, IssCountdown, ORIONID_RADIANT_DEC_DEG, ORIONID_RADIANT_RA_DEG,
+    active_aircraft, active_meteors, active_satellites, angular_separation, comet_state, iss_pass,
+    next_iss_countdown, next_pass_in_s, orionid_radiant,
 };
 
 fn assert_unit(v: Vec3, label: &str) {
@@ -30,9 +30,24 @@ fn iss_pass_1_peaks_high_bright_and_fades_into_earths_shadow() {
     assert!(iss_pass(f64::NAN, &epoch_sky).is_none());
 
     assert_eq!(next_pass_in_s(0.0), Some((ISS_PASS_1_START_S, false)));
-    assert_eq!(next_pass_in_s(600.0), Some((ISS_PASS_2_START_S - 600.0, true)));
+    assert_eq!(next_pass_in_s(600.0), Some((ISS_PASS_2_PEAK_S - 600.0, true)));
+    assert_eq!(next_pass_in_s(2510.0), Some((160.0, true)));
+    assert_eq!(next_pass_in_s(2660.0), Some((10.0, true)));
+    assert_eq!(next_pass_in_s(ISS_PASS_2_PEAK_S), None);
     assert_eq!(next_pass_in_s(3000.0), None);
     assert_eq!(next_pass_in_s(f64::NAN), None);
+
+    assert_eq!(next_iss_countdown(0.0), IssCountdown::BeforePass1(240.0));
+    assert_eq!(next_iss_countdown(390.0), IssCountdown::Pass1Overhead);
+    assert_eq!(next_iss_countdown(2510.0), IssCountdown::BeforeLunarTransitRise(160.0));
+    assert_eq!(next_iss_countdown(2520.0), IssCountdown::LunarTransitApproaching(150.0));
+    assert_eq!(next_iss_countdown(2660.0), IssCountdown::LunarTransitApproaching(10.0));
+    assert_eq!(next_iss_countdown(2669.0), IssCountdown::LunarTransitNow);
+    assert_eq!(next_iss_countdown(ISS_PASS_2_PEAK_S), IssCountdown::LunarTransitNow);
+    assert_eq!(next_iss_countdown(2671.5), IssCountdown::LunarTransitNow);
+    assert_eq!(next_iss_countdown(2680.0), IssCountdown::LunarTransitDescending);
+    assert_eq!(next_iss_countdown(2821.0), IssCountdown::Done);
+    assert_eq!(next_iss_countdown(f64::NAN), IssCountdown::Done);
 
     let peak_sky = SkyState::at(ISS_PASS_1_PEAK_S, 0.0, 1.0);
     let peak = iss_pass(ISS_PASS_1_PEAK_S, &peak_sky).expect("ISS Pass 1 must be active at peak");

@@ -16,7 +16,6 @@ use das_physics::{Space, What, layer};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
 use std::collections::VecDeque;
-use std::f32::consts::TAU;
 use telescope_shared::{
     Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
     Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_BALANCE,
@@ -34,9 +33,12 @@ use telescope_shared::{
         PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::{self, LessonKind},
-    optics_sim::{self, FILTER_MOON, FILTER_NONE, FILTER_UHC, LOCK_SCREWS_TOTAL, RigOptics},
-    sky::{self, DEG, Optic, SkyState, angles, night_light},
-    sky_events,
+    optics_sim::{
+        self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
+        LOCK_SCREWS_TOTAL, RigOptics,
+    },
+    sky::{self, DEG, Optic, SkyState, angles, equatorial, night_light},
+    sky_events::{self, IssCountdown},
     tools::{self, FieldTools},
     tools_flashlight, tools_lesson, tools_moonless,
 };
@@ -45,6 +47,22 @@ const YARD_FOV: f32 = 1.0;
 const INSPECT_ZOOM_FOV: f32 = 0.46;
 const POLAR_SCOPE_FIELD: f32 = 6.0 * DEG;
 const POLAR_SCOPE_FOV: f32 = 7.2 * DEG;
+/// Polaris's exact J2000 coordinates matching `client/data/stars.bin` (α UMi, mag 1.96).
+const POLARIS_J2000_RA_RAD: f32 = 37.946_262 * DEG;
+const POLARIS_J2000_DEC_RAD: f32 = 89.264_045 * DEG;
+
+/// Exact SVG reticle target coordinates `(tx, ty)` in `viewBox="-100 -100 200 200"` user units
+/// where Polaris lands at `0.00°` polar alignment error, matching `SkyState`'s 2020 precession,
+/// 1600 m atmospheric refraction, and perspective tangent projection identically.
+pub fn polar_scope_target_svg(sky: &SkyState) -> (f32, f32) {
+    let cam = Quat::facing(EqSetup::true_ncp(), Vec3::Y);
+    let polaris_world = sky.to_world(equatorial(POLARIS_J2000_RA_RAD, POLARIS_J2000_DEC_RAD));
+    let cx = polaris_world.dot(cam.right());
+    let cy = polaris_world.dot(cam.up());
+    let cz = polaris_world.dot(cam.forward()).max(1e-4);
+    let tan_half_field = tan(POLAR_SCOPE_FIELD * 0.5);
+    (100.0 * (cx / cz) / tan_half_field, -100.0 * (cy / cz) / tan_half_field)
+}
 
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead or aim up", keys: &["KeyW", "ArrowUp"] },
@@ -87,6 +105,7 @@ struct PreviousAudio {
     lock_screws: u8,
     polar_bump_err: f32,
     goto_active: bool,
+    goto_status: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -168,6 +187,7 @@ pub struct TelescopeView {
     watch_open: bool,
     commands: VecDeque<GuideCommand>,
     toast_text: String,
+    toast_kind: &'static str,
     toast_timer: f32,
     before: f64,
     last_focus_sound: f64,
@@ -200,6 +220,7 @@ impl Default for TelescopeView {
             watch_open: false,
             commands: VecDeque::new(),
             toast_text: String::new(),
+            toast_kind: "",
             toast_timer: 0.0,
             before: 0.0,
             last_focus_sound: 0.0,
@@ -240,6 +261,12 @@ impl TelescopeView {
 
     fn yard_fov(&self) -> f32 {
         YARD_FOV + (INSPECT_ZOOM_FOV - YARD_FOV) * self.zoom_t
+    }
+
+    fn set_toast(&mut self, text: impl Into<String>, duration_s: f32, kind: &'static str) {
+        self.toast_text = text.into();
+        self.toast_kind = kind;
+        self.toast_timer = duration_s;
     }
 }
 
@@ -843,6 +870,8 @@ fn populate_gear_tab(
         "Unplugged (resting on shed bench)".to_owned()
     } else if optics.goto_active {
         "Slewing at 8°/s…".to_owned()
+    } else if optics.goto_status == GOTO_OBSTRUCTED {
+        "Halted — tripod leg obstruction! Slew manually around leg or meridian-flip".to_owned()
     } else if !lark_ready {
         "Plugged · mount Larkspur 80 on EQ head to slew".to_owned()
     } else if let Some(spec) = field_tools.selected_spec() {
@@ -1111,8 +1140,7 @@ impl View for TelescopeView {
                         self.has_started = true;
                         self.commands.push_back(GuideCommand::SetLesson(self.title_mode.as_u32()));
                         if let Some(msg) = self.title_mode.start_toast() {
-                            self.toast_text = msg.to_owned();
-                            self.toast_timer = 4.5;
+                            self.set_toast(msg, 4.5, "");
                         }
                     }
                     "restart_world" | "wait_0" | "wait 0" => {
@@ -1144,8 +1172,7 @@ impl View for TelescopeView {
                 self.has_started = true;
                 self.commands.push_back(GuideCommand::SetLesson(self.title_mode.as_u32()));
                 if let Some(msg) = self.title_mode.start_toast() {
-                    self.toast_text = msg.to_owned();
-                    self.toast_timer = 4.5;
+                    self.set_toast(msg, 4.5, "");
                 }
             }
             self.zoom_held = false;
@@ -1195,19 +1222,16 @@ impl View for TelescopeView {
                 "toggle_goto" => self.commands.push_back(GuideCommand::ToggleGoto),
                 "slew_goto" => {
                     if !optics.goto_plugged {
-                        self.toast_text = "Plug in the GoTo hand controller first".to_owned();
-                        self.toast_timer = 3.0;
+                        self.set_toast("Plug in the GoTo hand controller first", 3.0, "");
                     } else if let Some(spec) = field_tools.selected_spec() {
                         self.commands.push_back(GuideCommand::SlewGoto);
-                        self.toast_text = format!("GoTo slewing to {}…", spec.name);
-                        self.toast_timer = 3.0;
+                        self.set_toast(format!("GoTo slewing to {}…", spec.name), 3.0, "");
                         if self.guide_open {
                             self.guide_open = false;
                             self.commands.push_back(GuideCommand::SetGuideOpen(false));
                         }
                     } else {
-                        self.toast_text = "Select a target on the Sky tab first".to_owned();
-                        self.toast_timer = 3.0;
+                        self.set_toast("Select a target on the Sky tab first", 3.0, "");
                     }
                 }
                 "night_oct21" => self.commands.push_back(GuideCommand::SetMoonless(false)),
@@ -1277,23 +1301,19 @@ impl View for TelescopeView {
         }
         if controls.struck.contains("goto") {
             if !optics.goto_plugged {
-                self.toast_text = "Plug in the GoTo hand controller in Field Guide → Gear first".to_owned();
-                self.toast_timer = 3.0;
+                self.set_toast("Plug in the GoTo hand controller in Field Guide → Gear first", 3.0, "");
             } else if let Some(spec) = field_tools.selected_spec() {
                 self.commands.push_back(GuideCommand::SlewGoto);
-                self.toast_text = format!("GoTo slewing to {}…", spec.name);
-                self.toast_timer = 3.0;
+                self.set_toast(format!("GoTo slewing to {}…", spec.name), 3.0, "");
             } else {
-                self.toast_text = "Select a target in Field Guide (Tab) before pressing G".to_owned();
-                self.toast_timer = 3.0;
+                self.set_toast("Select a target in Field Guide (Tab) before pressing G", 3.0, "");
             }
         }
         if controls.struck.contains("headlamp")
             && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
             && !field_tools.headlamp_owned
         {
-            self.toast_text = "Pick up the headlamp from the shed hook first".to_owned();
-            self.toast_timer = 2.5;
+            self.set_toast("Pick up the headlamp from the shed hook first", 2.5, "");
         }
 
         self.zoom_held = view == 0 && controls.is_down("zoom");
@@ -1778,13 +1798,12 @@ impl View for TelescopeView {
             if optics.lock_screws > prev.lock_screws {
                 self.audio.on_fit(page, false);
                 if optics.are_screws_tight() {
-                    self.toast_text = "All 4 EQ lock screws tight — ready for polar alignment".to_owned();
-                    self.toast_timer = 3.0;
+                    self.set_toast("All 4 EQ lock screws tight — ready for polar alignment", 3.0, "");
                 }
             }
             let bump_err = optics.polar_bump_error_deg();
             if bump_err > prev.polar_bump_err + 0.05 {
-                self.toast_text = if !optics.are_screws_tight() {
+                let msg = if !optics.are_screws_tight() {
                     format!(
                         "Loose EQ lock screws ({}/{LOCK_SCREWS_TOTAL})! Mount slipped — tighten screws on EQ head",
                         optics.screws_tight()
@@ -1792,12 +1811,35 @@ impl View for TelescopeView {
                 } else {
                     "Bumped tripod! Re-check polar alignment".to_owned()
                 };
-                self.toast_timer = 4.0;
+                self.set_toast(msg, 4.0, "warn");
             }
             if prev.goto_active && !optics.goto_active {
-                self.audio.on_switch(page, true, false);
-                self.toast_text = "GoTo slew arrived".to_owned();
-                self.toast_timer = 2.5;
+                match optics.goto_status {
+                    GOTO_ARRIVED => {
+                        self.audio.on_switch(page, true, false);
+                        self.set_toast("GoTo slew arrived", 2.5, "");
+                    }
+                    GOTO_OBSTRUCTED => {
+                        self.audio.on_drop(page, false);
+                        self.set_toast(
+                            "GoTo halted — tripod leg obstruction! Slew manually around the leg or meridian-flip",
+                            4.5,
+                            "warn",
+                        );
+                    }
+                    GOTO_ABORTED => {
+                        self.audio.on_switch(page, false, false);
+                        self.set_toast("GoTo slew cancelled", 2.0, "");
+                    }
+                    _ => {}
+                }
+            } else if optics.goto_status == GOTO_OBSTRUCTED && prev.goto_status != GOTO_OBSTRUCTED {
+                self.audio.on_drop(page, false);
+                self.set_toast(
+                    "GoTo halted — tripod leg obstruction! Slew manually around the leg or meridian-flip",
+                    4.5,
+                    "warn",
+                );
             }
             let newly_logged = field_tools.logged_mask() & !prev.logged_mask;
             if newly_logged != 0 {
@@ -1805,12 +1847,12 @@ impl View for TelescopeView {
                 if let Some(spec) = guide::TARGETS.get(idx) {
                     let count = field_tools.logged_count();
                     let total = guide::TARGETS.len();
-                    self.toast_text = if spec.id == spec.name {
+                    let msg = if spec.id == spec.name {
                         format!("Logged: {} ({count}/{total})", spec.name)
                     } else {
                         format!("Logged: {} — {} ({count}/{total})", spec.id, spec.name)
                     };
-                    self.toast_timer = 4.0;
+                    self.set_toast(msg, 4.0, "");
                     self.audio.on_log(page);
                 }
             }
@@ -1859,6 +1901,7 @@ impl View for TelescopeView {
             lock_screws: optics.lock_screws,
             polar_bump_err: optics.polar_bump_error_deg(),
             goto_active: optics.goto_active,
+            goto_status: optics.goto_status,
         });
 
         // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
@@ -1882,6 +1925,7 @@ impl View for TelescopeView {
         let show_toast = !self.title_open && self.toast_timer > 0.0 && !self.toast_text.is_empty();
         page.show("toast", show_toast);
         page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
+        page.set("toast_kind", if show_toast { self.toast_kind } else { "" });
 
         let mut display_sky = sky;
         if moonless {
@@ -1950,35 +1994,48 @@ impl View for TelescopeView {
 
             // Live ISS pass / lunar transit notice on the Left Page
             let elapsed_f64 = f64::from(lights.elapsed);
-            if let Some(iss) = sky_events::iss_pass(elapsed_f64, &sky) {
-                page.show("iss_notice_show", true);
-                page.set("iss_notice_kind", "live");
-                if iss.in_lunar_transit {
-                    page.set("iss_notice", "ISS Lunar Transit NOW — look through the eyepiece at the Moon!");
-                } else {
-                    page.set("iss_notice", format!("ISS overhead NOW (mag {:+.1}) — look up!", iss.mag));
-                }
-            } else if let Some((secs, is_lunar)) = sky_events::next_pass_in_s(elapsed_f64) {
+            let format_mm_ss = |secs: f64| {
                 let total_s = secs.ceil().max(0.0) as u32;
-                let mins = total_s / 60;
-                let rem = total_s % 60;
-                page.show("iss_notice_show", true);
-                page.set("iss_notice_kind", "");
-                if is_lunar {
+                format!("{}:{:02}", total_s / 60, total_s % 60)
+            };
+            page.show("iss_notice_show", true);
+            match sky_events::next_iss_countdown(elapsed_f64) {
+                IssCountdown::BeforePass1(secs) => {
+                    page.set("iss_notice_kind", "");
                     page.set(
                         "iss_notice",
-                        format!("ISS Lunar Transit in {mins}m {rem:02}s — aim at the Moon!"),
-                    );
-                } else {
-                    page.set(
-                        "iss_notice",
-                        format!("Next ISS pass in {mins}m {rem:02}s (WSW → ENE, mag -3.2)"),
+                        format!("Next ISS pass in {} (WSW → ENE, mag -3.2)", format_mm_ss(secs)),
                     );
                 }
-            } else {
-                page.show("iss_notice_show", true);
-                page.set("iss_notice_kind", "");
-                page.set("iss_notice", "Orionid meteors & Comet ATLAS active tonight");
+                IssCountdown::Pass1Overhead => {
+                    page.set("iss_notice_kind", "live");
+                    let mag_tag = sky_events::iss_pass(elapsed_f64, &sky)
+                        .map_or_else(String::new, |s| format!(" · mag {:+.1}", s.mag));
+                    page.set("iss_notice", format!("ISS overhead now! (Pass 1{mag_tag})"));
+                }
+                IssCountdown::BeforeLunarTransitRise(secs) => {
+                    page.set("iss_notice_kind", "");
+                    page.set(
+                        "iss_notice",
+                        format!("ISS lunar transit in {} (rises 2m30s earlier)", format_mm_ss(secs)),
+                    );
+                }
+                IssCountdown::LunarTransitApproaching(secs) => {
+                    page.set("iss_notice_kind", "live");
+                    page.set("iss_notice", format!("ISS risen — Lunar transit in {}!", format_mm_ss(secs)));
+                }
+                IssCountdown::LunarTransitNow => {
+                    page.set("iss_notice_kind", "live");
+                    page.set("iss_notice", "ISS TRANSITING MOON NOW!");
+                }
+                IssCountdown::LunarTransitDescending => {
+                    page.set("iss_notice_kind", "live");
+                    page.set("iss_notice", "ISS descending after lunar transit");
+                }
+                IssCountdown::Done => {
+                    page.set("iss_notice_kind", "");
+                    page.set("iss_notice", "Orionid meteors & Comet ATLAS active tonight");
+                }
             }
 
             // Live Guided Lesson checklist on the Left Page
@@ -2174,13 +2231,8 @@ impl View for TelescopeView {
         }
 
         if in_polar_scope {
-            let eq_zenith = sky.to_equatorial(Vec3::Y);
-            let lst_rad = atan2(eq_zenith.y, eq_zenith.x).rem_euclid(TAU);
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
-            let (tx_deg, ty_deg) = EqSetup::polaris_ring_target(lst_rad);
-            let scale = 100.0 / 3.0;
-            let tx = tx_deg * scale;
-            let ty = -ty_deg * scale;
+            let (tx, ty) = polar_scope_target_svg(&sky);
             page.set("polar_tx", format!("{tx:.2}px"));
             page.set("polar_ty", format!("{ty:.2}px"));
             page.set("polar_ok", if eq.is_polar_aligned() { "ok" } else { "" });
@@ -2493,3 +2545,81 @@ impl View for TelescopeView {
 
 #[cfg(target_arch = "wasm32")]
 das_client::play!(TelescopeView);
+
+#[cfg(test)]
+mod polar_calibration_tests {
+    use super::*;
+    use das_math::DVec3;
+    use das_render::{Eye, MeshId, PuffKind, Scene};
+
+    #[test]
+    fn polar_scope_reticle_matches_rendered_polaris_within_subpixel_across_lst() {
+        let mut next_mesh = 0u32;
+        let mut load = |_: &das_render::Packed| {
+            next_mesh += 1;
+            MeshId::made(next_mesh)
+        };
+        let mut models = Models::finished(&mut load);
+        let mut cat = catalogue::Catalogue::default();
+        cat.load(&mut models);
+
+        let viewport_h = 1050.0_f32;
+        let tan_half_fov = tan(POLAR_SCOPE_FOV * 0.5);
+        let tan_half_field = tan(POLAR_SCOPE_FIELD * 0.5);
+        let svg_half_px = (viewport_h * 0.5) * (tan_half_field / tan_half_fov);
+
+        let mut eq = EqSetup::on_patio();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.0;
+        eq.polar_alt_err_deg = 0.0;
+        assert!(eq.polar_error_deg() < 1e-4);
+
+        let cam_turn = Quat::facing(eq.polar_axis(), Vec3::Y);
+
+        // Sweep across 8 LST phases spanning a full 24-hour sidereal rotation
+        // (preserving dark night sky brightness during daytime hours so Polaris stays visible).
+        let dark_night = SkyState::epoch().night;
+        for hour in [0.0_f64, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0, 21.0] {
+            let elapsed = hour * 3600.0;
+            let mut sky = SkyState::at(elapsed, 0.0, 1.0);
+            if hour > 9.0 {
+                sky.night = dark_night;
+            }
+            let mut scene =
+                Scene::empty(Eye { at: DVec3::ZERO, turn: cam_turn, field_of_view: POLAR_SCOPE_FOV });
+
+            cat.draw_extended(
+                &mut scene,
+                Optic::Finder,
+                &sky,
+                elapsed,
+                false,
+                catalogue::SkyRenderParams::default(),
+            );
+
+            let polaris_puff = scene
+                .puffs
+                .iter()
+                .filter(|p| p.kind == PuffKind::Point)
+                .max_by(|a, b| a.glow.total_cmp(&b.glow))
+                .expect("Polaris star puff must be rendered inside polar scope");
+
+            let cx = polaris_puff.at.dot(cam_turn.right());
+            let cy = polaris_puff.at.dot(cam_turn.up());
+            let cz = polaris_puff.at.dot(cam_turn.forward());
+            let star_css_x = (cx / (cz * tan_half_fov)) * (viewport_h * 0.5);
+            let star_css_y = -(cy / (cz * tan_half_fov)) * (viewport_h * 0.5);
+
+            let (tx, ty) = polar_scope_target_svg(&sky);
+            let reticle_css_x = (tx / 100.0) * svg_half_px;
+            let reticle_css_y = (ty / 100.0) * svg_half_px;
+
+            let err_css_px = (star_css_x - reticle_css_x).hypot(star_css_y - reticle_css_y);
+            assert!(
+                err_css_px < 1.0,
+                "Polaris reticle mismatch at +{hour:.0}h LST: star=({star_css_x:.2}, {star_css_y:.2}) vs reticle=({reticle_css_x:.2}, {reticle_css_y:.2}), err={err_css_px:.3} CSS px"
+            );
+        }
+    }
+}

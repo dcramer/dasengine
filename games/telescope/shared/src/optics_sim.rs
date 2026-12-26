@@ -81,6 +81,12 @@ pub const AIRMASS_MIN_SIN_ALT: f32 = 0.12;
 const KOLMOGOROV_EXPONENT: f32 = 0.56;
 
 // ---- 7. GoTo hand controller constants ---------------------------------------------------------
+pub const GOTO_IDLE: u8 = 0;
+pub const GOTO_SLEWING: u8 = 1;
+pub const GOTO_ARRIVED: u8 = 2;
+pub const GOTO_OBSTRUCTED: u8 = 3;
+pub const GOTO_ABORTED: u8 = 4;
+
 pub const GOTO_SLEW_RATE_DEG_S: f32 = 8.0;
 pub const GOTO_SLEW_RATE_RAD_S: f32 = GOTO_SLEW_RATE_DEG_S * DEG;
 pub const GOTO_ARRIVE_TOL_RAD: f32 = 1e-4;
@@ -89,7 +95,7 @@ pub const GOTO_MAX_ALT_RAD: f32 = 89.5 * DEG;
 
 component! {
     /// Replicated optical and mechanical observatory state for a telescope rig.
-    /// Fixed-size `f32`/`u8`/`bool` layout with zero internal or trailing padding.
+    /// Fixed-size `f32`/`u8`/`bool`/`u16` layout with zero internal or trailing padding.
     pub struct RigOptics: nearby {
         finder_x_rad: f32 = INIT_FINDER_X_RAD,
         finder_y_rad: f32 = INIT_FINDER_Y_RAD,
@@ -105,11 +111,14 @@ component! {
         lock_screws: u8 = 0,
         filter_32: u8 = FILTER_NONE,
         filter_9: u8 = FILTER_NONE,
+        goto_status: u8 = GOTO_IDLE,
         goto_plugged: bool = false,
         goto_active: bool = false,
         cap_on: bool = true,
         indoors: bool = true,
         spare: u8 = 0,
+        spare_a: u8 = 0,
+        spare_b: u16 = 0,
     }
 }
 
@@ -495,6 +504,9 @@ impl RigOptics {
         let d_az = (if rng.chance(0.5) { 1.0 } else { -1.0 }) * (1.2 + 2.4 * rng.unit()) * loose_frac;
         let d_alt = (if rng.chance(0.5) { 1.0 } else { -1.0 }) * (0.6 + 1.4 * rng.unit()) * loose_frac;
         self.add_polar_bump(d_az, d_alt);
+        if self.goto_active {
+            self.goto_status = GOTO_ABORTED;
+        }
         self.goto_active = false;
         (d_az, d_alt)
     }
@@ -509,6 +521,9 @@ impl RigOptics {
         let d_alt = -(0.11 * excess + 0.03 * excess * excess);
         self.add_polar_bump(d_az, d_alt);
         if impulse_mps >= 1.0 {
+            if self.goto_active {
+                self.goto_status = GOTO_ABORTED;
+            }
             self.goto_active = false;
         }
         (d_az, d_alt)
@@ -621,6 +636,7 @@ impl RigOptics {
     pub fn plug_goto(&mut self, plugged: bool) {
         self.goto_plugged = plugged;
         if !plugged {
+            self.goto_status = if self.goto_active { GOTO_ABORTED } else { GOTO_IDLE };
             self.goto_active = false;
         }
     }
@@ -643,11 +659,19 @@ impl RigOptics {
         self.goto_target_az = (target_az + off_az).rem_euclid(TAU);
         self.goto_target_alt = (target_alt + off_alt).clamp(GOTO_MIN_ALT_RAD, GOTO_MAX_ALT_RAD);
         self.goto_active = true;
+        self.goto_status = GOTO_SLEWING;
         true
     }
 
     pub fn cancel_slew(&mut self) {
         self.goto_active = false;
+        self.goto_status = GOTO_ABORTED;
+    }
+
+    /// Halts an active (or blocked) GoTo slew due to a German-equatorial tripod-leg obstruction.
+    pub fn halt_goto_obstructed(&mut self) {
+        self.goto_active = false;
+        self.goto_status = GOTO_OBSTRUCTED;
     }
 
     /// Advances an active GoTo slew by `dt` seconds at `8°/s` along the shortest azimuth arc.
@@ -662,6 +686,7 @@ impl RigOptics {
         let max_step = GOTO_SLEW_RATE_RAD_S * dt;
         if dist <= max_step || dist <= GOTO_ARRIVE_TOL_RAD {
             self.goto_active = false;
+            self.goto_status = GOTO_ARRIVED;
             return (self.goto_target_az, self.goto_target_alt, true);
         }
         let frac = max_step / dist;

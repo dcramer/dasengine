@@ -8,10 +8,11 @@ use das_entity::{Audience, Component, World, read_component, write_component};
 use das_math::{Quat, Vec3, acos, cos, exp};
 use optics_sim::{
     COLLIM_TOLERANCE_ARCMIN, DEC_BALANCE_TOLERANCE_NM, DEC_SLIDE_MAX_M, DEC_SLIDE_MIN_M, DEG, EYEPIECE_9,
-    EYEPIECE_32, FILTER_MOON, FILTER_NONE, FILTER_UHC, FINDER_ALIGN_TOLERANCE_ARCMIN, GOTO_SLEW_RATE_DEG_S,
-    INIT_FINDER_ERR_DEG, LOCK_SCREWS_TOTAL, RigOptics, SHED_WARM_DELTA_C, THERMAL_TAU_S, TUBE_BIG_TUB_8,
-    TUBE_LARKSPUR_80, airmass, check_tripod_clash, filter_effect, filter_focus_shift_mm, register,
-    seeing_arcsec, shortest_angle_diff,
+    EYEPIECE_32, FILTER_MOON, FILTER_NONE, FILTER_UHC, FINDER_ALIGN_TOLERANCE_ARCMIN, GOTO_ABORTED,
+    GOTO_ARRIVED, GOTO_IDLE, GOTO_OBSTRUCTED, GOTO_SLEW_RATE_DEG_S, GOTO_SLEWING, INIT_FINDER_ERR_DEG,
+    LOCK_SCREWS_TOTAL, RigOptics, SHED_WARM_DELTA_C, THERMAL_TAU_S, TUBE_BIG_TUB_8, TUBE_LARKSPUR_80,
+    airmass, check_tripod_clash, filter_effect, filter_focus_shift_mm, register, seeing_arcsec,
+    shortest_angle_diff,
 };
 use std::f32::consts::TAU;
 
@@ -302,9 +303,12 @@ fn goto_hand_controller_slews_shortest_arc_with_polar_error_realism() {
     assert!(miss_deg > 1.5, "poor polar alignment should miss 9 mm FOV (>1.5°), got {miss_deg:.2}°");
 
     // Cancel and start with exact polar alignment (0.0°): nails target dead-center across 0°/360° seam.
+    assert_eq!(opt.goto_status, GOTO_SLEWING);
     opt.cancel_slew();
     assert!(!opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_ABORTED);
     assert!(opt.start_slew(target_az, target_alt, 0.0, 12345));
+    assert_eq!(opt.goto_status, GOTO_SLEWING);
     assert!(shortest_angle_diff(opt.goto_target_az, target_az).abs() < 1e-6);
     assert!((opt.goto_target_alt - target_alt).abs() < 1e-6);
 
@@ -313,6 +317,7 @@ fn goto_hand_controller_slews_shortest_arc_with_polar_error_realism() {
     let mut alt = 45.0 * DEG;
     let (az1, alt1, arrived1) = opt.step_slew(az, alt, 1.0);
     assert!(!arrived1);
+    assert_eq!(opt.goto_status, GOTO_SLEWING);
     assert!((az1 / DEG - (350.0 + GOTO_SLEW_RATE_DEG_S)).abs() < 1e-3, "got {:.2}°", az1 / DEG);
     assert!((alt1 - alt).abs() < 1e-5);
     az = az1;
@@ -326,15 +331,30 @@ fn goto_hand_controller_slews_shortest_arc_with_polar_error_realism() {
     let (az3, alt3, arrived3) = opt.step_slew(az2, alt, 0.55);
     assert!(arrived3);
     assert!(!opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_ARRIVED);
     assert!(shortest_angle_diff(az3, target_az).abs() < 1e-5);
     assert!((alt3 - target_alt).abs() < 1e-5);
     assert!((0.0..TAU).contains(&az3));
 
-    // Unplugging cancels an active slew cleanly.
+    // Halting on a tripod-leg obstruction transitions strictly to GOTO_OBSTRUCTED (not GOTO_ARRIVED).
+    assert!(opt.start_slew(180.0 * DEG, 78.0 * DEG, 0.0, 5));
+    assert!(opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_SLEWING);
+    opt.halt_goto_obstructed();
+    assert!(!opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_OBSTRUCTED);
+    assert_ne!(opt.goto_status, GOTO_ARRIVED);
+
+    // Unplugging cancels an active slew cleanly to GOTO_ABORTED, and unplugging while idle resets to GOTO_IDLE.
     assert!(opt.start_slew(120.0 * DEG, 30.0 * DEG, 0.05, 7));
     assert!(opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_SLEWING);
     opt.plug_goto(false);
     assert!(!opt.goto_active);
+    assert_eq!(opt.goto_status, GOTO_ABORTED);
+    opt.plug_goto(true);
+    opt.plug_goto(false);
+    assert_eq!(opt.goto_status, GOTO_IDLE);
 }
 
 #[test]

@@ -380,14 +380,23 @@ impl Rules for TelescopeRules {
                         let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
                         let dir = guide::target_direction(spec, &sky);
                         let (target_az, target_alt) = sky::angles(dir);
-                        if target_alt > 0.0 && !optics_sim::check_tripod_clash(target_az, target_alt, true) {
-                            let polar_err = items::eq_setup(world).map_or(3.8, |e| e.polar_error_deg());
-                            if let Some(eq_e) = items::eq_setup_entity(world)
-                                && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
-                            {
-                                eq.lock_clutches();
+                        if target_alt > 0.0 {
+                            if optics_sim::check_tripod_clash(target_az, target_alt, true) {
+                                optics.halt_goto_obstructed();
+                            } else {
+                                let polar_err = items::eq_setup(world).map_or(3.8, |e| e.polar_error_deg());
+                                if let Some(eq_e) = items::eq_setup_entity(world)
+                                    && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+                                {
+                                    eq.lock_clutches();
+                                }
+                                optics.start_slew(
+                                    target_az,
+                                    target_alt,
+                                    polar_err,
+                                    u64::from(world.tick.max(1)),
+                                );
                             }
-                            optics.start_slew(target_az, target_alt, polar_err, u64::from(world.tick.max(1)));
                         }
                     }
                 }
@@ -524,9 +533,16 @@ impl Rules for TelescopeRules {
                             aim_mut.alt = aim.alt;
                         }
                     }
-                    if is_larkspur && aim.view != 0 && aim.view != VIEW_GRAB {
+                    if is_larkspur && aim.view != 0 {
                         let prev_gear = world.get_or_default::<GearItem>(obs.tube);
-                        if optics_sim::check_tripod_clash(aim.az, aim.alt, true)
+                        if optics.goto_active
+                            && (optics_sim::shortest_angle_diff(prev_gear.az, aim.az).abs() > 1e-5
+                                || (aim.alt - prev_gear.alt).abs() > 1e-5)
+                        {
+                            optics.cancel_slew();
+                        }
+                        if aim.view != VIEW_GRAB
+                            && optics_sim::check_tripod_clash(aim.az, aim.alt, true)
                             && !optics_sim::check_tripod_clash(prev_gear.az, prev_gear.alt, true)
                         {
                             aim.az = prev_gear.az;
@@ -611,7 +627,7 @@ impl Rules for TelescopeRules {
                 } else {
                     let (next_az, next_alt, _) = optics.step_slew(tube_gear.az, tube_gear.alt, seconds);
                     if optics_sim::check_tripod_clash(next_az, next_alt, true) {
-                        optics.cancel_slew();
+                        optics.halt_goto_obstructed();
                     } else {
                         if let Some(mut tg) = world.get_mut::<GearItem>(larkspur) {
                             tg.az = next_az;

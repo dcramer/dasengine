@@ -23,16 +23,16 @@
     color:var(--hud)
   }
   #hud[data-is="red"], #guide[data-is="red"] {
-    --hud:#f28c74;
-    --hud2:#df7d66;
-    --hudink:#1e0906;
-    --shade:#050202b3;
-    --paper:#cf4b36;
-    --grid:#b83d29;
-    --ink:#120101;
-    --soft:#2e0704;
-    --mark:#120101;
-    --sel:#b53a27;
+    --hud:#ff8a75;
+    --hud2:#eb6652;
+    --hudink:#100202;
+    --shade:#050202cc;
+    --paper:#100202;
+    --grid:rgba(170, 36, 28, 0.12);
+    --ink:#ff836e;
+    --soft:#eb6652;
+    --mark:#ff9c8a;
+    --sel:#1d0404;
     --cover:#190302
   }
 
@@ -149,6 +149,12 @@
   }
   .watch { font-size:13px; letter-spacing:0.01em }
   .toast { font-size:14px; font-weight:600; border-color:color-mix(in srgb, var(--hud) 48%, transparent) }
+  .toast[data-is="warn"] {
+    background:#260606f2; color:#ffb4a6; border-color:#ff6b52cc
+  }
+  #hud[data-is="red"] .toast[data-is="warn"] {
+    background:#200404f5; color:#ffb4a6; border-color:#ff7a66dd
+  }
 
   /* Equatorial mount tactile setup overlays (red night-vision safe) */
   #bubble-level {
@@ -169,8 +175,8 @@
   #bubble-level[data-is="ok"] .level-bubble circle { fill:#6be88844; stroke:#6be888ff }
   #bubble-level .eq-badge, #polar-scope .eq-badge {
     padding:5px 14px; border-radius:8px; font:600 13px/1.4 system-ui,sans-serif;
-    font-variant-numeric:tabular-nums; color:#f46858;
-    background:#140304e6; border:1px solid #b52b2066; box-shadow:0 2px 10px #0008
+    font-variant-numeric:tabular-nums; color:#ff836e;
+    background:#140304eb; border:1px solid #b52b2088; box-shadow:0 2px 10px #0008
   }
   #bubble-level[data-is="ok"] .eq-badge, #polar-scope[data-is="ok"] .eq-badge {
     color:#8ef0a4; border-color:#52c76e88
@@ -187,7 +193,11 @@
   #polar-scope .polar-target { transform:translate(var(--tx, 0px), var(--ty, 0px)) }
   #polar-scope .polar-target circle { fill:none; stroke:#ff6452ee; stroke-width:1.1 }
   #polar-scope[data-is="ok"] .polar-target circle { stroke:#74ee92ff; stroke-width:1.4 }
-  #polar-scope .eq-badge { position:fixed; top:20px; left:50%; transform:translateX(-50%) }
+  #polar-scope .eq-badge {
+    position:fixed; bottom:20px; left:50%; transform:translateX(-50%);
+    width:max-content; max-width:calc(100vw - 240px); box-sizing:border-box;
+    text-align:center; z-index:11
+  }
 
   /* Physical Two-Page Graph-Paper Field Guide Notebook */
   #guide {
@@ -249,6 +259,15 @@
   #guide .tab[data-is="active"] {
     background:var(--paper); color:var(--mark); font-weight:700;
     box-shadow:5px 4px 14px #0006; transform:translateX(2px)
+  }
+  #guide[data-is="red"] .tab {
+    background:#180303; color:#e86450; border-color:#7c261d
+  }
+  #guide[data-is="red"] .tab:hover, #guide[data-is="red"] .tab:focus-visible {
+    background:var(--paper); color:var(--ink)
+  }
+  #guide[data-is="red"] .tab[data-is="active"] {
+    background:var(--paper); color:var(--mark)
   }
 
   /* Notebook interior typography, rules, cards & buttons */
@@ -335,6 +354,7 @@
   }
   #guide .lesson-row .l-mark { font-weight:800; color:var(--mark); text-align:center }
   #guide .lesson-row[data-is="done"] { opacity:0.72 }
+  #guide[data-is="red"] .lesson-row[data-is="done"] { opacity:1; color:var(--soft) }
   #guide .lesson-row[data-is="done"] .l-text { text-decoration:line-through }
   #guide .lesson-row[data-is="active"] {
     background:var(--sel); font-weight:600; border-left:2px solid var(--mark)
@@ -411,6 +431,8 @@
     background:color-mix(in srgb, var(--sel) 42%, transparent)
   }
   #guide .target-row[data-is="down"] { opacity:0.5 }
+  #guide[data-is="red"] .target-row[data-is="down"] { opacity:1; color:var(--soft) }
+  #guide[data-is="red"] .target-row[data-is="down"] b { font-weight:500 }
 
   /* Gear & Nights notebook cards */
   #guide .nb-card {
@@ -438,11 +460,11 @@
   }
   #guide .key-group { display:flex; flex-direction:column; gap:5px }
   #guide .key-dl {
-    margin:0; display:grid; grid-template-columns:140px 1fr;
+    margin:0; display:grid; grid-template-columns:192px 1fr;
     gap:6px 14px; align-items:baseline; font-size:12.5px
   }
   #guide .key-dl dt {
-    margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px
+    margin:0; display:flex; flex-wrap:nowrap; white-space:nowrap; align-items:center; gap:4px
   }
   #guide .key-dl dd { margin:0; color:var(--soft) }
   #guide .key-dl kbd {
@@ -452,7 +474,7 @@
     font:700 11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   }
   #guide[data-is="red"] .key-dl kbd {
-    background:color-mix(in srgb, var(--paper) 82%, #000 18%)
+    background:#200505; color:#ff9c8a; border-color:#963428
   }
 
   /* Start Menu / Title Screen overlay (live 3D moonlit scene behind it) */
@@ -594,12 +616,12 @@
       <line class="polar-wire" x1="0" y1="28" x2="0" y2="98"/>
       <line class="polar-wire" x1="-5" y1="0" x2="5" y2="0"/>
       <line class="polar-wire" x1="0" y1="-5" x2="0" y2="5"/>
-      <circle class="polar-ring" cx="0" cy="0" r="22"/>
+      <circle class="polar-ring" cx="0" cy="0" r="21.6"/>
       <circle class="polar-wire" cx="0" cy="0" r="66"/>
-      <line class="polar-tick" x1="0" y1="-25" x2="0" y2="-19"/>
-      <line class="polar-tick" x1="25" y1="0" x2="19" y2="0"/>
-      <line class="polar-tick" x1="0" y1="25" x2="0" y2="19"/>
-      <line class="polar-tick" x1="-25" y1="0" x2="-19" y2="0"/>
+      <line class="polar-tick" x1="0" y1="-24.6" x2="0" y2="-18.6"/>
+      <line class="polar-tick" x1="24.6" y1="0" x2="18.6" y2="0"/>
+      <line class="polar-tick" x1="0" y1="24.6" x2="0" y2="18.6"/>
+      <line class="polar-tick" x1="-24.6" y1="0" x2="-18.6" y2="0"/>
       <g class="polar-target">
         <circle cx="0" cy="0" r="4.8"/>
       </g>
@@ -632,7 +654,7 @@
 
   <div id="top-hud">
     <div class="watch" data-show="watch" data-mark="guide_theme"><span data-text="watch_text"></span></div>
-    <div class="toast" data-show="toast" data-mark="guide_theme"><span data-text="toast_text"></span></div>
+    <div class="toast" data-show="toast" data-mark="toast_kind"><span data-text="toast_text"></span></div>
     <div id="prompt-top" data-show="prompt_top">
       <div class="main">
         <kbd data-text="prompt_key"></kbd>
