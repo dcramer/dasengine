@@ -1,6 +1,6 @@
 """Bake the yard, in metres and Y up, from telescope-simulator 9ea996b.
 
-From the engine root, with Pillow (WebP, FreeType), DejaVu Sans and Node:
+From the engine root, with Pillow (WebP, FreeType), DejaVu Sans, URW Z003 Medium Italic and Node:
   taskset -c 0-3 npm install --prefix "$OUT" meshoptimizer@1.1.1
   NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 games/telescope/client/tools/yard_models.py "$REF" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
@@ -21,11 +21,11 @@ from collections import defaultdict
 from contextlib import contextmanager
 from io import BytesIO
 from itertools import pairwise, product
-from math import atan2, ceil, cos, cosh, hypot, pi, radians, sin, tanh, tau
+from math import asin, atan2, ceil, cos, cosh, hypot, pi, radians, sin, tanh, tau
 from pathlib import Path
 from random import Random
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 CLIENT = Path(__file__).resolve().parents[1]
 SIGNS = (-1, 1)
@@ -74,7 +74,8 @@ materials.update({
     "beacon": (None, (1, .06, .04), .36, 0, 1.7),
     "ridge": (None, (.017, .027, .044), 1, 0, 0),
     "skyprint": ("skyprint", (1, 1, 1), .68, 0, 0),
-    "enamel": ("paper", (1, 1, 1), .38, 0, 0),
+    "enamel": ("enamel", (1, 1, 1), .42, 0, 0),
+    "targets": ("targets", (1, 1, 1), .42, 0, 0),
     "bluecap": (None, (.013, .09, .54), .28, 0, 0),
     "butter": (None, (.73, .32, .053), .57, 0, 0),
     "lacquer": (None, (.04, .17, .18), .39, .12, 0),
@@ -140,7 +141,7 @@ def solid(origin=ZERO, axis=Y, angle=0, form="BOX", batch_name=None):
             batch = "horizon"
         elif material in ("white", "red", "plate", "pane"):
             batch = material
-        elif texture in ("paper", "chart", "labels", "skyprint"):
+        elif texture in ("paper", "chart", "labels", "skyprint", "enamel", "targets"):
             batch = "notes"
         elif texture in ("cloth", "floor", "tile", "check"):
             batch = "interior"
@@ -520,89 +521,114 @@ decoder.ready.then(() => {
     (out/f"{name}.gltf").write_text(json.dumps(doc))
 
 
-def marker_board(atlas):
-    # Each pair is a pen coordinate on a nine-unit cap height. A space
-    # lifts the pen. Lowercase descenders use a..c for 10..12.
-    paths = {
-        "B": "1009 1060717334 346478596909", "i": "2419 2120",
-        "g": "6434140618395764594b2c0b", "T": "0070 4039",
-        "u": "04182948576569", "b": "1019 16345476684919",
-        "8": "445372502001132457685919071534", "-": "0565",
-        "9": "6556270511205162755929", ".": "1819",
-        "5": "701014345476581909", "k": "2019 6427 3669",
-        "3": "01206072345576693909", "2": "022051627435091969",
-        "m": "0409 07344449 47848489", "=": "0464 0767",
-        "7": "00715429 1555", "1": "133029 0959", "x": "1469 6409",
-        "P": "1009 105061634515", "o": "543414061839586654",
-        "l": "201929", "a": "645424061939576469",
-        "r": "1409 173454", "s": "6434141626574819",
-        "4": "400676 5159", "0": "60401103182959667160",
-        "°": "301102334230", "N": "09106970",
-        "R": "1009 1050726415 3469", "E": "70100969 1545",
-        "D": "1009 105073765909", "L": "100969",
-        "I": "1050 3029 0959", "G": "715021031739696545",
-        "H": "1009 7069 1564", "S": "714010022365774909",
-        "!": "2016 1918",
-    }
+# Magnet centres on the 1536 x 1024 enamel, shared by paper and hardware.
+PINS = ((1240, 88, "bluecap"), (1392, 124, "scarlet"))
+
+
+def marker_board(out):
     pen = Random(81)
-    sheet = Image.new("RGB", (2048, 1360), "#f3f4ed")
+    sheet = Image.new("RGB", (1536, 1024), "#f3f5f1")
+    dry = ImageDraw.Draw(sheet, "RGBA")
+    for _ in range(84):
+        x, y = pen.randrange(1500), pen.randrange(1024)
+        dry.arc((x-260, y-98, x+pen.randrange(180, 510), y+92),
+                14, 159, (77, 108, 152, pen.randrange(3, 11)), pen.randrange(3, 24))
+    sheet = sheet.filter(ImageFilter.GaussianBlur(5))
     draw = ImageDraw.Draw(sheet, "RGBA")
+    black, blue, green, red = "#17202b", "#1048ad", "#007453", "#c22138"
 
-    def stroke(points, ink, width):
-        # Round the corners without losing the direction of the downstrokes.
-        arc = [points[0]]
-        for a, b, c in zip(points, points[1:], points[2:]):
-            for t in (.0, .25, .5, .75, 1.):
-                arc.append(tuple(y+.22*((x-y)*(1-t)**2+(z-y)*t*t) for x, y, z in zip(a, b, c)))
-        arc.append(points[-1])
-        for offset, opacity in ((-.12, 156), (.17, 190)):
-            line = [(2*(x+offset*width+pen.uniform(-.52, .52)), 2*(y+pen.uniform(-.46, .46))) for x, y in arc]
-            for a, b in pairwise(line):
-                direction = atan2(b[1]-a[1], b[0]-a[0])
-                r = width*(.62+.31*abs(sin(direction-.41)))*pen.uniform(.91, 1.08)
-                draw.line([a, b], (*ink, opacity), max(1, round(2*r)))
-                draw.ellipse((a[0]-r, a[1]-r, a[0]+r, a[1]+r), (*ink, opacity))
-            for x, y in (line[0], line[-1]):
-                draw.ellipse((x-width, y-width, x+width, y+width), (*ink, 204))
+    def write(words, x, y, ink, size=46, slope=-.018):
+        # Z003 caps are ~0.67 em. One pixel on this board is 0.92 mm.
+        # Ink each glyph at double resolution about its own baseline.
+        font = ImageFont.truetype("Z003-MediumItalic.otf", 2*size)
+        for i, c in enumerate(words):
+            glyph = Image.new("L", (4*size, 3*size))
+            baseline = 2*size
+            ImageDraw.Draw(glyph).text((size, baseline), c, font=font, anchor="ls",
+                                       fill=pen.randint(212, 255), stroke_width=1)
+            slant = pen.uniform(-.07, .09)
+            glyph = glyph.transform(glyph.size, Image.Transform.AFFINE,
+                                    (1, slant, -slant*baseline, 0, 1, 0), Image.Resampling.BICUBIC)
+            # Dry streaks in the nib follow the downstroke.
+            dry = ImageDraw.Draw(glyph)
+            for _ in range(pen.randrange(1, 5)):
+                u, v = pen.randrange(size, 3*size), pen.randrange(size, baseline)
+                dry.line((u, v, u-6, v+15), 0, pen.choice((1, 2)))
+            glyph = glyph.resize((size*2, size*3//2), Image.Resampling.LANCZOS)
+            wobble = 1.9*sin(i*.79)+pen.uniform(-1.3, 1.3)
+            sheet.paste(ink, (round(x-size/2), round(y+wobble-size)), glyph)
+            x += font.getlength(c)/2 + pen.uniform(.1, 1.9)
+            y += slope*font.getlength(c)/2
 
-    def write(text, x, y, scale, ink, tilt=0):
-        for i, letter in enumerate(text):
-            if letter == " ":
-                x += 4*scale
-                continue
-            height = scale*pen.uniform(.89, 1.07)
-            drift = scale*(.52*sin(i*.76)+pen.uniform(-.3, .3)+i*tilt)
-            skew = pen.uniform(.04, .21)
-            width = 0
-            for path in paths[letter].split():
-                pts = []
-                for u, v in zip(path[::2], path[1::2]):
-                    a, b = int(u), int(v, 16)
-                    width = max(a, width)
-                    pts.append((x+scale*(a+skew*(9-b)+pen.uniform(-.23, .23)),
-                                y+drift+(b-9)*height))
-                stroke(pts, ink, scale*.61)
-            x += (width+pen.uniform(2.18, 3.53))*scale
+    def stroke(points, ink, width=3):
+        for p, q in pairwise(points):
+            draw.line((p, q), ink, width)
+            draw.point(q, ink)
 
-    for _ in range(130):
-        x, y = pen.randrange(1910), pen.randrange(1350)
-        draw.arc((x-200, y, x+pen.randrange(250, 740), y+pen.randrange(27, 184)),
-                 15, 161, (82, 109, 153, pen.randrange(3, 13)), pen.randrange(3, 23))
-    write("32mm = 37.5x", 205, 408, 8, (232, 236, 232))
-    black, blue, red = (29, 34, 40), (20, 68, 153), (182, 34, 36)
-    write("Big Tub 8 - 9.5kg", 49, 122, 6.9, black, -.045)
-    stroke([(40, 155), (212, 148), (372, 149), (404, 145)], blue, 3)
-    write("32mm = 37.5x", 90, 249, 8.1, blue, -.13)
-    write("9mm = 133x", 170, 349, 7.9, blue, -.16)
-    write("Polaris", 54, 473, 8.8, black, -.07)
-    stroke([(527, 441), (582, 432), (635, 435)], black, 5)
-    stroke([(612, 414), (642, 436), (609, 454)], black, 5)
-    write("40° N", 699, 467, 6.75, blue)
-    stroke([(829+154*cos(t*.1)+2*sin(t*.47), 435+77*sin(t*.1)-12*cos(t*.1)-t*.08)
-            for t in range(-5, 63)], red, 3.4)
-    write("RED LIGHTS!", 117, 621, 8.9, red, -.23)
-    stroke([(115, 642), (326, 636), (522, 625), (921, 618)], red, 3.1)
-    atlas.paste(sheet.resize((1024, 680), Image.Resampling.LANCZOS))
+    write("Tonight's Plan — 40°N", 96, 123, blue, 53)
+    stroke([(91, 142), (282, 136), (443, 136), (586, 128)], blue)
+    for y, scope, end, wide, short in ((248, "Big Tub 8", 310, "37.5x", "133x"),
+                                       (524, "Larkspur 80", 381, "18.8x", "67x")):
+        write(scope, 115, y, black)
+        stroke([(109, y+17), (182, y+16), (end, y+13)], green)
+        write("32mm = "+wide, 139, y+83, blue)
+        write("9mm = "+short, 471, y+77, blue)
+    stroke([(375, 359), (390, 394), (436, 398)], red)
+    stroke([(422, 386), (439, 398), (421, 409)], red)
+    write("+2x = 75 / 266x", 453, 405, red)
+    for i, target in enumerate(("Moon", "Jupiter + 4 moons", "M31", "M42", "Saturn")):
+        x, y = 916+pen.randrange(-3, 4), 330+78*i
+        stroke([(x-2, y-24), (x+26, y-26), (x+24, y), (x, y+1), (x, y-26)], blue)
+        if i < 2:
+            stroke([(x+3, y-15), (x+14, y-4), (x+35+i*5, y-37)], green, 5)
+        write(target, x+48, y, black)
+    write("Bahtinov", 191, 826, green, 41)
+    stroke([(382, 807), (413, 816), (449, 810)], green)
+    stroke([(432, 802), (453, 810), (431, 824)], green)
+    for dx, dy, ink in [(62, 29, black), (65, -28, black), (76, -2, red)]:
+        stroke([(550-dx, 809-dy), (550, 809), (550+dx, 809+dy)], ink)
+    draw.ellipse((545, 804, 555, 814), red)
+    write("center spike!", 656, 819, red, 38, -.056)
+
+    for (x, y, _), color, lines, lean in zip(PINS, ("#ffe678", "#ffa18a"),
+                                             (("charge", "AAs"), ("dew", "strap!")), (-8, 7)):
+        note = [(x-62, y-16-lean), (x+63, y-16+lean), (x+63-2*lean, y+109+lean),
+                (x-62-2*lean, y+109-lean)]
+        draw.polygon([(u+3, v+6) for u, v in note], (52, 46, 25, 40))
+        draw.polygon(note, color)
+        for j, line in enumerate(lines):
+            write(line, x-43-lean, y+47+j*39, black, 32, lean/62)
+    # Skins are 1024 square. Overlap the source crops by 512 pixels
+    # for matching mip borders, mapping only the outer 768 of each.
+    for start, name in ((0, "enamel"), (512, "targets")):
+        sheet.crop((start, 0, start+1024, 1024)).save(out/(name+".png"))
+
+
+BAY_LABELS = ("DOB BASE", "TRIPOD / EQ", "HEAVY MOUNT",
+              "HERON 150", "BURROW 127", "MERIDIAN 8", "MERIDIAN 14",
+              "FILTERS", "ADAPTERS", "EYEPIECES")
+
+
+def bay_tag(name):
+    i = BAY_LABELS.index(name)
+    x, y = 528+i%2*248, 8+i//2*48
+    return x+2, y+2, x+238, y+42
+
+
+def lunar_disc(data, radius):
+    # Orthographic near side. The reference crops 1820 columns off
+    # each end of the 8192 x 4096 NASA longitude/latitude map.
+    source = Image.open(data/"moon-color.webp").convert("L")
+    source = source.resize((1138, 1024), Image.Resampling.LANCZOS)
+    grey = source.point(lambda v: (v-106)*2.25+76).load()
+    disc = Image.new("L", (radius*2, radius*2), 15)
+    for j in range(radius*2):
+        lat = asin((radius-j-.5)/radius)
+        width = radius*cos(lat)
+        for i in range(ceil(radius-width-.5), int(radius+width+.5)):
+            lon = asin((i+.5-radius)/width)
+            disc.putpixel((i, j), grey[int(569+lon*1024/pi), int(512-lat*1024/pi)])
+    return disc
 
 
 def lettering(out, data):
@@ -613,7 +639,41 @@ def lettering(out, data):
     blue, red, paper = "#143556", "#ac3024", "#f2f2e8"
     atlas = Image.new("RGB", (1024, 1024), paper)
     draw = ImageDraw.Draw(atlas)
-    marker_board(atlas)
+    marker_board(out)
+
+    # The Moon and Messier prints share the old board's space above the clock.
+    draw.rectangle((0, 0, 639, 639), "#0f0f0f")
+    label(320, 42, "LUNAR OBSERVING MAP", 35, paper, "mm")
+    label(320, 84, "M A R I A    /    C R A T E R S", 18, "#bbbbbb", "mm")
+    radius = 209
+    atlas.paste(lunar_disc(data, radius), (320-radius, 339-radius))
+    for name, lon, lat, tx, ty in [
+        ("Copernicus", -20.08, 9.62, 26, 158), ("Tycho", -11.36, -43.31, 29, 480),
+        ("Clavius", -14.4, -58.8, 94, 586), ("Mare Tranquillitatis", 31.4, 8.5, 612, 139),
+    ]:
+        x = 320+radius*cos(radians(lat))*sin(radians(lon))
+        y = 339-radius*sin(radians(lat))
+        for ink, width in (("#111111", 5), (paper, 2)):
+            draw.line([(x, y), ((tx+x)/2, ty+17), (tx, ty+17)], ink, width)
+            draw.ellipse((x-9, y-9, x+9, y+9), outline=ink, width=width)
+        label(tx, ty, name, 20, paper, "lm" if tx < 320 else "rm")
+    label(606, 597, "N ↑    E →", 19, paper, "rm")
+    draw.rectangle((656, 0, 1023, 88), blue)
+    label(840, 33, "MESSIER", 37, paper, "mm")
+    label(840, 68, "DEEP-SKY CHECKLIST", 20, "#ffd078", "mm")
+    for i, (season, *targets) in enumerate([
+        ("SPRING", "M51   Whirlpool", "M81   Bode’s Galaxy", "M104 Sombrero"),
+        ("SUMMER", "M13   Hercules Cluster", "M57   Ring Nebula", "M8     Lagoon Nebula"),
+        ("AUTUMN", "M31   Andromeda", "M33   Triangulum", "M15   Pegasus Cluster"),
+        ("WINTER", "M42   Orion Nebula", "M45   Pleiades", "M1     Crab Nebula"),
+    ]):
+        y = 115+i*131
+        label(686, y, season, 22, red)
+        draw.line((812, y, 992, y), "#ca9f55", 3)
+        for j, name in enumerate(targets):
+            v = y+(j+1)*29
+            draw.rectangle((690, v-8, 706, v+8), outline=blue, width=2)
+            label(725, v, name, 21, blue, bold=False)
 
     draw.rectangle((0, 690, 256, 1023), fill="#17161a")
     draw.rectangle((13, 702, 243, 1009), fill="#ed4631")
@@ -672,40 +732,46 @@ def lettering(out, data):
     # Separate small prints share a high-resolution atlas with the case labels.
     sheet = Image.new("RGB", (1024, 1024), "#14161a")
     draw = ImageDraw.Draw(sheet)
-    label(256, 40, "Finding Polaris", 36, paper, "mm")
-    def sketch(uv):
-        u, v = uv
-        return (int(253+(u-512)*.57), int(255+(v-485)*.5))
+    draw.rectangle((0, 0, 511, 503), "#f5e9cc")
+    label(256, 40, "TELESCOPE OPTICS", 35, blue, "mm")
+    draw.line((25, 74, 486, 74), blue, 3)
+    cyan = "#167974"
+    for y, system in ((210, "NEWTONIAN"), (405, "REFRACTOR")):
+        label(281, y-86, system, 23, blue)
+        for sign in SIGNS:
+            draw.line((89, y+sign*54, 458, y+sign*54), blue, 8)
+            draw.polygon([(62, y+sign*40), (45, y+sign*40-6), (45, y+sign*40+6)], red)
+    # The secondary folds the converging rays out through the focuser.
+    draw.line((154, 156, 190, 156), "#f5e9cc", 11)
+    draw.arc((196, 95, 452, 325), -26, 26, cyan, 11)
+    draw.line((153, 191, 191, 229), blue, 8)
+    for sign in SIGNS:
+        offset = sign*40
+        draw.line([(28, 210+offset), (439, 210+offset),
+                   (172+sign*11, 210+sign*11), (172, 108)], red, 3)
+        draw.line([(28, 405+offset), (94, 405+offset), (424, 405)], red, 3)
+    draw.ellipse((82, 350, 106, 460), outline=cyan, width=6)
+    draw.rectangle((150, 98, 194, 109), blue)
+    draw.rectangle((428, 385, 452, 425), blue)
+    label(465, 292, "Primary mirror", 18, cyan, "rm")
+    label(45, 480, "Objective lens", 18, cyan)
+    label(465, 480, "Eyepiece", 18, blue, "rm")
 
-    for constellation in constellations:
-        if constellation["id"] in ("UMa", "UMi"):
-            for line in constellation["lines"]:
-                for a, b in pairwise(line):
-                    if min(a[1], b[1]) < 40:
-                        continue
-
-                    pair = [sketch(project(*p)) for p in (a, b)]
-                    draw.line(pair, "#8ca9c9", 2)
-                    for u, v in pair:
-                        draw.ellipse((u-4, v-4, u+4, v+4), paper)
-    u, v = sketch(names["Polaris"])
-    draw.line([sketch(names[n]) for n in ("Merak", "Dubhe", "Polaris")], "#e69554", 3)
-    draw.ellipse((u-12, v-12, u+12, v+12), outline=paper, width=3)
-    label(u+22, v, "POLARIS", 20, paper)
-    label(256, 481, "Merak   →   Dubhe   × 5", 25, "#e69554", "mm")
-    draw.rectangle((512, 0, 1023, 511), paper)
-    label(768, 45, "POLAR SCOPE", 32, blue, "mm")
-    for r in (3, 118, 135, 186):
-        draw.ellipse((768-r, 275-r, 768+r, 275+r), outline=blue, width=3)
-    for i in range(60):
-        a = tau*i/60
-
-        def tick(r, a=a):
-            return (768+r*sin(a), 275-r*cos(a))
-        draw.line((*tick(118), *tick(143 if i%5 else 154)), blue, 3)
-        if not i%15:
-            label(*tick(168), str(i//5 or 12), 24, blue, "mm")
-    draw.ellipse((846, 172, 864, 190), outline=red, width=4)
+    for i, name in enumerate(BAY_LABELS):
+        x, y = 528+i%2*248, 8+i//2*48
+        draw.rectangle((x, y, x+239, y+43), "#292e34" if i < 3 else blue)
+        label(x+120, y+22, name, 23, "#f6d693", "mm")
+    # Perforated hardboard and a moulded rubber tread with an inset rim.
+    draw.rectangle((528, 264, 767, 455), "#b98251")
+    for x, y in product(range(534, 768, 12), range(270, 456, 12)):
+        draw.ellipse((x-2, y-1, x+2, y+3), "#e2ad76")
+        draw.ellipse((x-2, y-2, x+2, y+2), "#43291e")
+    for i, slots in enumerate(("01–03", "04–06")):
+        label(588+i*120, 481, slots, 23, paper, "mm", mono=True)
+    draw.rectangle((776, 264, 1015, 503), "#242a30")
+    draw.rounded_rectangle((781, 269, 1010, 498), 9, "#30353b", "#737578", 2)
+    for y in range(277, 492, 6):
+        draw.line((789, y, 1002, y), "#42474b", 2)
     for i, text in enumerate(("8×50 FINDER", "32mm PLÖSSL", "9mm", "2× BARLOW", "FILTERS",
                              "OPTICAL CLOTH", "LENS CLEANER", "1¼″ ADAPTER", "COLLIMATOR", "T-RING")):
         x, y = i%2*512, 512+i//2*100
@@ -729,24 +795,31 @@ def print_face(emit, mat, centre, width, height, rect=(2, 2, 1022, 1022), east=F
 def references():
     with solid((7.75, 1.62, -3.025)) as e:
         board(e, "steel", ZERO, (1.45, .98, .032), .006)
-        print_face(e, "enamel", (0, 0, .017), 1.41, .94, (3, 3, 1021, 680))
+        for i, mat in enumerate(("enamel", "targets")):
+            u = i*256
+            print_face(e, mat, ((i-.5)*.705, 0, .017), .705, .94, (u, 0, u+768, 1024))
+        for x, y, cap in PINS:
+            centre = ((x-768)*1.41/1536, (512-y)*.94/1024, .021)
+            drum(e, "iron", centre, .014, .008, Z)
+            drum(e, cap, add(centre, (0, 0, .005)), .012, .004, Z)
     with solid((7.75, 1.115, -2.99)) as e:
         board(e, "steel", ZERO, (.72, .015, .07), .003)
-        for i, cap in enumerate(("scarlet", "bluecap", "rubber")):
-            x = -.265 + i*.157
-            drum(e, "cream", (x, .016, 0), .008, .107, X, 10)
-            drum(e, cap, (x+.063, .016, 0), .009, .021, X, 10)
-        board(e, "rubber", (.236, .014, 0), (.136, .014, .052), .005)
-        board(e, "navy", (.236, .028, 0), (.14, .022, .056), .007)
+        for i, cap in enumerate(("scarlet", "bluecap", "rubber", "lacquer")):
+            x = -.29 + i*.139
+            drum(e, "cream", (x, .018, 0), .008, .109, X, 10)
+            drum(e, cap, (x+.063, .018, 0), .0105, .021, X, 10)
+        board(e, "rubber", (.278, .014, 0), (.136, .014, .052), .005)
+        board(e, "navy", (.278, .028, 0), (.14, .022, .056), .007)
     with solid((9.37, 1.58, -3.03)) as e:
         board(e, "walnut", ZERO, (1.12, 1.12, .026), .005)
         print_face(e, "chart", (0, 0, .014), 1.074, 1.074)
-    for i, (x, y, size) in enumerate(((10.43, 1.93, .69), (10.25, 1.31, .372))):
-        with solid((x, y, -2.997), Z, .026 if i else -.015) as e:
-            board(e, "kraft", ZERO, (size, size, .009))
-            print_face(e, "labels", (0, 0, .0055), size, size, (4+512*i, 4, 508+512*i, 508))
-            for s in SIGNS:
-                drum(e, "wine", (s*(size/2-.024), size/2-.021, .012), .009, .017, Z, 12)
+    # +Z is to the right as you look east. Keep both frames below the
+    # light channel and clear of the shelf and open hard case.
+    for z, w, h, rect in ((-.36, 1.04, 1.04, (3, 3, 637, 637)),
+                          (.635, .572, .99, (659, 3, 1021, 637))):
+        with solid((11.047, 1.762, z), Y, -pi/2) as e:
+            board(e, "walnut", ZERO, (w+.044, h+.044, .026), .005)
+            print_face(e, "paper", (0, 0, .014), w, h, rect)
     with solid((6.071, 1.62, -2.11), X, -.042) as e:
         board(e, "iron", ZERO, (.008, .53, .41))
         print_face(e, "paper", (.005, 0, 0), .4, .52, (3, 694, 253, 1020), True)
@@ -874,7 +947,16 @@ def roof(x, y, z, length, run, rise, shed):
 
 
 def shed():
-    block("slab", (8.6, .005, -.7), (5.2, .08, 5), .006)
+    # Print the labels first, then the mats, then the slab. trim_contacts
+    # cuts the earlier faces out of the later ones, leaving one flush plane.
+    with solid((8.6, .005, -.7)) as e:
+        for x, z, sign, name in ((7.40, -1.65, 1, "DOB BASE"), (8.55, .95, -1, "TRIPOD / EQ"),
+                                 (8.55, -1.65, 1, "HEAVY MOUNT")):
+            def up(mat, vertices, uv):
+                e(mat, [(x-8.6+sign*u, .04, z+.7-sign*v) for u, v, _ in vertices], uv)
+            print_face(up, "labels", (0, -.431, 0), .48, .08, bay_tag(name))
+            print_face(up, "labels", ZERO, 1.02, 1.045, (777, 265, 1015, 503))
+        board(e, "slab", ZERO, (5.2, .08, 5), .006)
     block("deck", (11.17, 1.35, -.7), (.06, 2.7, 5))
     for i in range(6):
         block("oak", (11.1, 1.37, -3.08+i*.95), (.08, 2.65, .053), .003)
@@ -936,10 +1018,10 @@ def shed():
 
 def channel(at, length, angle=0):
     with solid(at, Y, angle) as e:
-        board(e, "steel", ZERO, (length, .028, .064), .005)
+        board(e, "steel", ZERO, (length-.038, .028, .064), .005)
         for s in SIGNS:
-            board(e, "steel", (0, -.019, s*.027), (length, .023, .009), .003)
-            board(e, "iron", (s*(length/2-.016), -.012, 0), (.033, .052, .068), .005)
+            board(e, "steel", (0, -.019, s*.027), (length-.038, .023, .009), .003)
+            board(e, "iron", (s*(length/2-.016), -.012, 0), (.033, .056, .068), .005)
         board(e, "red", (0, -.025, 0), (length-.063, .024, .044), .01)
 
 
@@ -1029,13 +1111,13 @@ def insert():
               [(u, v), (u, h), (w, h), (w, v)])
     pocket(0, 10.32, -2.14, 10.09, 10.45, -2.45, -1.922, .053, .131)
     pocket(1, 10.32, -1.73, 10.09, 10.45, -1.922, -1.45, .043, 0)
-    for i, r in enumerate((.036, .047, .066)):
+    for i, r in enumerate((.043, .047, .066)):
         a = -2.45+i/3
         pocket(i+2, 10.685, a+1/6, 10.45, 10.805, a, a+1/3, r, 0)
 
 
 def shelf():
-    for i, (z, w, h) in enumerate(((-2.09, .255, .212), (-1.807, .235, .154), (-.451, .267, .196))):
+    for i, (z, w, h) in enumerate(((-2.65, .255, .212), (-2.334, .235, .154), (-2.027, .267, .196))):
         with solid((10.9, 1.675, z), Y, rng.uniform(-.14, .14)) as e:
             board(e, "kraft", (0, h/2, 0), (.216, h, w), .003)
             board(e, "kraft", (0, h, 0), (.223, .034, w+.01), .004)
@@ -1045,21 +1127,21 @@ def shelf():
                 e(mat, [(-v, y, u) for u, y, v in vertices], uv)
             print_face(front, "labels", (0, h*.52, .109), .201, .039, tag(7+i))
     # Ribbed squeeze blower with a long tapered nozzle.
-    with solid((10.852, 1.675, -1.462), form="CYLINDER") as e:
+    with solid((10.852, 1.675, -1.747), form="CYLINDER") as e:
         turned(e, "wine", ZERO, [(0, .035), (.021, .056), (.065, .067), (.108, .056), (.149, .021)])
         turned(e, "rubber", ZERO, [(.139, .022), (.168, .021), (.252, .006)])
         for j in range(4):
             drum(e, "rubber", (0, .05+j*.012, 0), .068, .004, sides=32)
-    for i, z in enumerate((-1.208, -.851, .532)):
+    for i, z in enumerate((-1.529, -1.317, -1.104)):
         h, r = (.222, .058) if i == 1 else (.137, .089)
         with solid((10.885, 1.675, z), form="CYLINDER") as e:
-            drum(e, "glass" if i == 1 else "steel", (0, h/2, 0), r, h, sides=48)
+            drum(e, "glass" if i == 1 else "steel", (0, h/2+.003, 0), r, h-.006, sides=48)
             if i == 1:
                 turned(e, "cream", ZERO, [(h-.001, .057), (h+.024, .028), (h+.068, .028)])
                 drum(e, "wine", (0, h+.075, 0), .024, .019, sides=32)
             else:
                 drum(e, "paint", (0, h-.008, 0), r+.004, .023, sides=48)
-            drum(e, "iron", (0, .007, 0), r+.004, .013, sides=48)
+            drum(e, "iron", (0, .0065, 0), r+.004, .013, sides=48)
             # Wrap the label around the aisle-facing arc.
             a, b, c, d = [v/1024 for v in tag(6 if i == 1 else 5)]
             for j in range(14):
@@ -1068,13 +1150,18 @@ def shelf():
                     return (-(r+.001)*cos(angle), h*.52+(.5-s)*r*.46, (r+.001)*sin(angle))
                 uv = [(j/14, 0), (j/14, 1), ((j+1)/14, 1), ((j+1)/14, 0)]
                 e("labels", [corner(*v) for v in uv], [(a+(c-a)*t, b+(d-b)*s) for t, s in uv])
-    with solid((10.883, 1.675, .057)) as e:
+    # Move the shelf's heater lead to the south wall.
+    heater_lead()
+
+
+def heater_lead():
+    with solid((6.70, 1.683, 1.622), X, -pi/2) as e:
         for j in range(5):
             for i in range(24):
                 a = i*pi/12
                 board(e, "rubber", rotate((0, .006+j*.011, .098), Y, a), (.027, .012, .012), .004, Y, a)
         for s in SIGNS:
-            board(e, "wine", (s*.098, .028, 0), (.019, .061, .025), .003)
+            board(e, "wine", (s*.098, .028, 0), (.021, .061, .034), .003)
         board(e, "iron", (-.109, .012, .087), (.032, .024, .08), .004)
         board(e, "steel", (-.109, .012, .137), (.017, .008, .024))
 
@@ -1109,7 +1196,7 @@ def workbench():
         board(e, "rubber", (0, .034, 0), (.778, .068, 1.05), .01)
         board(e, "steel", (0, .066, 0), (.784, .009, 1.056), .002)
         for s in SIGNS:
-            board(e, "iron", (-.4, .042, s*.34), (.032, .059, .089), .004)
+            board(e, "iron", (-.4, .042, s*.34), (.032, .052, .089), .004)
             board(e, "steel", (-.419, .049, s*.34), (.01, .041, .048), .002)
             board(e, "iron", (-.4, .036, s*.115), (.044, .032, .026))
         drum(e, "rubber", (-.421, .036, 0), .015, .247, Z)
@@ -1123,15 +1210,8 @@ def workbench():
         for i in range(19):
             board(e, "foam", (-.047, .36, (i-9)*.05), (.015, .62, .036), .007)
     insert()
-    for i, z in enumerate((-1.29, -.997, -.68, -.32)):
-        r = .113 if i < 2 else .144
-        with solid((10.364, .26, z), form="CYLINDER") as e:
-            turned(e, "iron", ZERO, [(0, r-.01), (.008, r), (.064, r), (.077, r-.01), (.077, .019), (.013, .019)], 48)
-            drum(e, "rubber", (0, .012, 0), .018, .007)
-            for j in (0, 1):
-                drum(e, "steel", (0, .019+.033*j, 0), r+.001, .003, sides=48)
-    block("deck", (10.90, 1.66, -.7), (.31, .032, 3.2), .004)
-    for z in (-2.1, -.7, .7):
+    block("deck", (10.90, 1.66, -1.902), (.31, .032, 1.868), .004)
+    for z in (-2.71, -1.918, -1.07):
         block("iron", (10.973, 1.624, z), (.166, .042, .032))
     shelf()
     for i in range(4):
@@ -1146,6 +1226,111 @@ def workbench():
             board(e, "iron", (0, .332, .328), (.168, .05, .011), .004)
             print_face(e, "paper", (0, .167, .326), .256, .066,
                        (308+175*i, 700, 467+175*i, 740))
+
+
+def storage():
+    # The EQ head rests on the shaft tip. Keep the entire 180 mm
+    # collision box clear between the padded cheeks of the parking jig.
+    for side in SIGNS:
+        with solid((8.35+side*.101, .045, -1.896)) as e:
+            board(e, "walnut", (0, .073, 0), (.014, .146, .15), .003)
+            board(e, "rubber", (-side*.008, .119, 0), (.004, .05, .144), .001)
+    # The mask's three clips and the dovetail screw heads are both 2.5 mm
+    # off the bare worktop. Leave the opposite end open for the hard case.
+    for x, z, w, d in ((10.43, .45, .311, .311), (10.5, .93, .34, .174)):
+        block("rubber", (x, .85775, z), (w, .0025, d))
+
+    # Three stackable six-slot cassettes between the old drawer banks.
+    for row, name in enumerate(("EYEPIECES", "ADAPTERS", "FILTERS")):
+        with solid((10.524, .2605+row*.123, -.70), Y, -pi/2) as e:
+            board(e, "lacquer", (0, .0615, 0), (1.38, .123, .658), .009)
+            for index, side in enumerate(SIGNS):
+                board(e, "walnut", (side*.34, .061, .337), (.665, .102, .016), .004)
+                print_face(e, "labels", (side*.34-.051, .061, .346), .254, .044, bay_tag(name))
+                u = 528+index*120
+                print_face(e, "labels", (side*.34+.127, .061, .346), .10, .036, (u, 462, u+120, 500))
+                for dx in SIGNS:
+                    drum(e, "brass", (side*.34+dx*.233, .061, .359), .018, .028, Z, 12)
+
+    # Floor-level channels are open at the aisle end. The middle one's
+    # front pocket is reserved for the live 5 kg weight, including its knob.
+    for x in (9.055, 9.385, 9.715, 10.045):
+        block("oak", (x, .083, 1.089), (.028, .076, .822), .005)
+    block("walnut", (9.55, .095, 1.52), (1.02, .10, .04), .005)
+    for x, z, r in ((9.22, .85, .113), (9.22, 1.26, .144), (9.55, 1.26, .144), (9.88, 1.26, .113)):
+        with solid((x, .045, z), form="CYLINDER") as e:
+            turned(e, "iron", ZERO, [(0, r-.01), (.008, r), (.064, r), (.077, r-.01),
+                                     (.077, .019), (.013, .019)], 48)
+            drum(e, "rubber", (0, .012, 0), .018, .007)
+            for j in (0, 1):
+                drum(e, "steel", (0, .019+.033*j, 0), r+.003, .003, sides=48)
+
+    # Pair of standards per rack, with independently spaced, padded
+    # outriggers. Depth follows tube diameter, keeping the short pair
+    # behind the tripod. Each shelf leaves the space between arms open.
+    # Bridge the studs with two continuous cleats for the standards.
+    for y in (1.235, 2.348):
+        block("cedar", (9., y, 1.645), (2.62, .082, .03), .003)
+    for x, span, shelves in [
+        (8.055, .46, (("HERON 150", .274), ("BURROW 127", .251))),
+        (9.546, .79, (("MERIDIAN 8", .332), ("MERIDIAN 14", .516))),
+    ]:
+        for side in SIGNS:
+            block("walnut", (x+side*span/2, 1.794, 1.62), (.077, 1.246, .02), .005)
+        for row, (name, depth) in enumerate(shelves):
+            y = 1.257+row*.563
+            with solid((x, y, 1.612), Y, pi) as e:
+                board(e, "paint", ZERO, (span-.077, .084, .041), .004)
+                print_face(e, "labels", (0, 0, .022), .316, .054, bay_tag(name))
+            for side in SIGNS:
+                with solid((x+side*span/2, y, 1.61), Y, pi) as e:
+                    board(e, "oak", (0, 0, depth/2), (.07, .078, depth), .005)
+                    board(e, "rubber", (0, .048, depth/2), (.066, .018, depth-.012), .003)
+                    for at in (.028, depth-.028):
+                        board(e, "walnut", (0, .09, at), (.064, .066, .042), .004)
+                        board(e, "rubber", (0, .127, at), (.066, .013, .046), .003)
+                    drum(e, "brass", (0, 0, depth+.003), .012, .006, Z, 12)
+
+
+def pegboard():
+    for x in (10.49, 10.88):
+        block("cedar", (x, 1.801, 1.70), (.04, .474, .08))
+    with solid((10.686, 1.801, 1.646), Y, pi) as e:
+        board(e, "walnut", ZERO, (.676, .665, .028), .006)
+        print_face(e, "labels", (0, 0, .015), .636, .625, (3, 3, 509, 501))
+    with solid((6.862, 1.693, 1.65), Y, pi) as e:
+        board(e, "oak", ZERO, (1.012, .817, .02), .004)
+        print_face(e, "labels", (0, 0, .011), .96, .768, (528, 264, 768, 456))
+        for side in SIGNS:
+            board(e, "walnut", (side*.492, 0, .017), (.024, .803, .028), .004)
+            board(e, "walnut", (0, side*.396, .017), (.96, .024, .028), .004)
+
+    # One peg behind each tool, including the coiled heater lead.
+    for x, y, reach in [(6.483, 1.829, .058), (6.70, 1.768, .08), (6.927, 1.827, .099),
+                        (7.158, 1.816, .064), (7.081, 1.616, .045)]:
+        with solid((x, y, 1.639)) as e:
+            drum(e, "brass", (0, 0, -reach/2), .006, reach, Z, 12)
+            drum(e, "brass", (0, 0, -reach), .009, .009, Z, 12)
+    with solid((6.483, 1.687, 1.599)) as e:
+        board(e, "rust", (0, .104, 0), (.028, .08, .012), .004)
+        board(e, "wine", ZERO, (.156, .207, .059), .022)
+        board(e, "scarlet", (0, .031, -.031), (.148, .101, .014), .006)
+        drum(e, "brass", (0, -.006, -.041), .009, .007, Z, 12)
+    with solid((6.927, 1.629, 1.566), form="CYLINDER") as e:
+        turned(e, "bluecap", ZERO, [(0, .019), (.019, .044), (.057, .057), (.099, .043), (.138, .013)])
+        turned(e, "rubber", ZERO, [(.137, .014), (.16, .012), (.25, .004)])
+        drum(e, "butter", (0, .151, 0), .018, .009)
+    with solid((7.158, 1.779, 1.602)) as e:
+        board(e, "butter", ZERO, (.151, .042, .029), .006)
+        for i in range(7):
+            x, h = .06-i*.02, .067+.011*i
+            board(e, "steel", (x, .032-h/2, 0), (.006, h, .007), .001)
+            board(e, "steel", (x, .035, -.018), (.006, .006, .043), .001)
+    # Folded microfiber with offset hems.
+    with solid((7.081, 1.49, 1.614), Z, .065) as e:
+        for i in range(3):
+            board(e, "teal", (.009*i, .012*i, -.006*i), (.23, .224, .007), .002)
+            board(e, "flax", (.009*i, .012*i-.103, -.006*i-.004), (.223, .005, .002))
 
 
 def leaves():
@@ -1809,6 +1994,19 @@ def horizon():
                     drum(e, "iron", (-31.25+s*.106, y, 70+t*.106), .014, .22, sides=8)
 
 
+def remap_skins(mesh, indices):
+    # DAS1 put_mesh stores point byte 31 (stuff[3]) as a delta column
+    # after 9 u16 columns and 7 u8 columns. First 64 are built-in.
+    count, = struct.unpack_from("<I", mesh, 8)
+    start = 8+4+24+(9*2+7)*count
+    old = previous = 0
+    for i in range(start, start+count):
+        old = (old+mesh[i]) % 256
+        current = old if old < 64 else 64+indices[old-64]
+        mesh[i] = (current-previous) % 256
+        previous = current
+
+
 def finest_only(path):
     """Retain the exact surfaces requested at distance zero by Yard::draw.
 
@@ -1820,6 +2018,7 @@ def finest_only(path):
     source = BytesIO(gzip.decompress(path.read_bytes()))
     header = source.read(4)
     assert header == b"DAS1", "Asset format changed. Update the yard level filter."
+    oak_chains = defaultdict(list)
     output = bytearray(header)
     while True:
         kind, size = struct.unpack("<BI", source.read(5))
@@ -1830,11 +2029,19 @@ def finest_only(path):
             def number():
                 return struct.unpack("<I", manifest.read(4))[0]
 
-            for _ in range(number()):
-                manifest.read(number())  # skin name
+            # Both doors use the joinery's oak. Share those exact mip
+            # chains, preserving the adjacent room/glow pair and all
+            # vertex tints. This frees two skins for full-resolution ink.
+            names = [manifest.read(number()) for _ in range(number())]
+            oak = names.index(b"joinery cedar")
+            doors = {names.index(b"shed_door_l paint"), names.index(b"shed_door_r paint")}
+            kept = [i for i in range(len(names)) if i not in doors]
+            indices = [kept.index(oak if i in doors else i) for i in range(len(names))]
+            trimmed = bytearray(struct.pack("<I", len(kept)))
+            for i in kept:
+                trimmed.extend(struct.pack("<I", len(names[i]))+names[i])
+            start = manifest.tell()
             shapes = number()
-            start = 0
-            trimmed = bytearray()
             for _ in range(shapes):
                 manifest.read(number()+24)  # name and two bounds
                 stop = manifest.tell()
@@ -1846,12 +2053,24 @@ def finest_only(path):
                 start = manifest.tell()
             assert not manifest.read(), "Unexpected yard manifest fields. Check das_asset."
             data = trimmed
-        elif kind == 2 and struct.unpack_from("<I", data, 4)[0] != 0:
-            continue
+        elif kind == 1:
+            index, = struct.unpack_from("<I", data)
+            if index == oak or index in doors:
+                oak_chains[index].append(data[4:])
+            if index in doors:
+                continue
+            data = struct.pack("<I", indices[index])+data[4:]
+        elif kind == 2:
+            if struct.unpack_from("<I", data, 4)[0] != 0:
+                continue
+            data = bytearray(data)
+            remap_skins(data, indices)
         output.extend(struct.pack("<BI", kind, len(data)))
         output.extend(data)
         if kind == 9:
             break
+    assert oak_chains[oak] and all(oak_chains[i] == oak_chains[oak] for i in doors), (
+        "Door scans differ from the frame. Match the oak and pixel density before sharing.")
     return gzip.compress(output, compresslevel=9, mtime=0)
 
 
@@ -1900,11 +2119,15 @@ if __name__ == "__main__":
             solids.append(build.__name__.capitalize())
         build()
     leaves()
+    solids.append("Modular storage")
+    storage()
+    pegboard()
     solids.append("Workshop stool")
     prop(public, output, "metal_stool_02", "stool", 7.16, .045, 1.04)
     solids.append("Garden gnome")
     prop(public, output, "garden_gnome", "gnome", -2.94, 0, -5.87, .72)
     # Trim underside contacts on the fittings, preserving continuous floors and signs.
+    batches = {"notes": batches.pop("notes"), **batches}
     batches["joinery"] = batches.pop("joinery")
     print("Removed overlapping areas from", trim_contacts(batches), "faces")
     assert trim_contacts(batches) == 0, "Coplanar overlap remains. Separate the touching faces before exporting."

@@ -454,6 +454,50 @@ mod tests {
     }
 
     #[test]
+    fn modular_bays_support_the_kit_and_leave_room_to_lift_it() {
+        use telescope_shared::items::{
+            PART_BAHTINOV, PART_BARLOW_2X, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9,
+            PART_LARKSPUR_80, PART_TRIPOD, spec,
+        };
+
+        let mut world = new_world::<Telescope>();
+        let place = build(&mut world);
+        let space = world.refresh::<Space>();
+        let at = |p: Vec3| Spot { at: p.wide(), place, ..Spot::default() };
+        let what = What::layers(layer::SOLID);
+        // Heights from the home origin to the actual contact surface.
+        for (kind, drop) in [
+            (PART_DOB_BASE, 0.),
+            (PART_TRIPOD, 0.),
+            (PART_EQ_HEAD, 0.1),
+            (PART_CW5, 0.024),
+            (PART_LARKSPUR_80, 0.083),
+            (PART_BAHTINOV, 0.013),
+            (PART_BARLOW_2X, 0.026),
+            (PART_EYEPIECE_9, 0.026),
+        ] {
+            let part = spec(kind);
+            let home = part.home_at;
+            // The shaft tip is 36 cm north of the EQ head's flange.
+            let foot = if kind == PART_EQ_HEAD { home - Vec3::Z * 0.36 } else { home };
+            let origin = at(foot + Vec3::Y * 0.32);
+            let hit = space.ray(&world, &origin, -Vec3::Y, what).unwrap();
+            assert!((hit.part - 0.32 - drop).abs() < 1e-5, "support under {}", part.name);
+            // The mask and Barlow colliders extend below the visible
+            // clips and barrel. Clear the support by at least 1 mm.
+            let mut centre = home + part.home_turn.turn(part.middle);
+            centre.y = centre.y.max(home.y - drop + part.size.y * 0.5 + 0.001);
+            let mut start = at(centre);
+            start.turn = part.home_turn;
+            let shape = Form::of(&Collider { size: part.size, form: part.form, ..Collider::default() });
+            assert!(space.sweep(&world, shape, &start, Vec3::Y * 0.32, what).is_none(), "lift {}", part.name);
+        }
+        let shaft = at(spec(PART_EQ_HEAD).home_at - Vec3::Z * 0.244);
+        let clearance = Form::block(Vec3::new(0.04, 0.198, 0.26));
+        assert!(space.sweep(&world, clearance, &shaft, Vec3::Y * 0.32, what).is_none());
+    }
+
+    #[test]
     fn shed_modes_and_uniform_lunar_beam_across_the_fence() {
         let mut world = new_world::<Telescope>();
         build(&mut world);

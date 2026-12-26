@@ -440,7 +440,7 @@ mod tests {
                 let centre = IMPORT.turn((outline.low + outline.high) * 0.5);
                 assert!(centre.distance(SHED_HEADLAMP) < 0.002, "lamp off hook at {centre:?}");
             }
-            if matches!(name, "headlamp" | "interior") || name.contains("_door") {
+            if matches!(name, "headlamp" | "interior" | "notes") || name.contains("_door") {
                 assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {name}");
             }
             if name == "horizon" {
