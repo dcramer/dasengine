@@ -25,7 +25,7 @@ missing = keep.difference(a['name'] for a in scene['animations'])
 if missing:
     raise SystemExit(f"Re-export the full Blender scene. Missing clips {sorted(missing)}")
 # The engine samples glTF at 30 Hz. Double the time base so that contact on
-# odd frames (e.g. frame 9 of put.e32) survives import. Play at twice the rate.
+# odd frames (e.g. frame 49 of reach.dob) survives import. Play at twice the rate.
 times = {s['input'] for a in scene['animations'] for s in a['samplers']}
 data = bytearray(data)
 for index in sorted(times):
@@ -65,7 +65,7 @@ def write_keys(out):
     print('];', file=out)
 
 
-# Keep the two generated files together and never write in the export folder.
+# Stage the pack, timing and prop keys together and never write in the export folder.
 with tempfile.TemporaryDirectory() as scratch:
     glb, keys, pack, times = (Path(scratch) / f for f in ['arms.glb', 'grips.rs', 'arms.pack', 'timing.rs'])
     glb.write_bytes(struct.pack('<4sII', b'glTF', 2, 12+len(payload)) + payload)

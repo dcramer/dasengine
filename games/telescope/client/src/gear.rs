@@ -287,14 +287,54 @@ mod tests {
         nearest
     }
 
-    #[test]
-    fn the_imported_wrists_meet_the_authored_grips() {
+    fn arms() -> Vec<Part> {
         use std::io::Read;
         let mut file = Vec::new();
         flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..])
             .read_to_end(&mut file)
             .unwrap();
-        let parts = Arriving::default().more(&file).unwrap();
+        Arriving::default().more(&file).unwrap()
+    }
+
+    #[test]
+    fn no_joint_flips_between_consecutive_frames() {
+        let parts = arms();
+        let bones = parts
+            .iter()
+            .find_map(|p| match p {
+                Part::Bones { bones, .. } => Some(bones),
+                _ => None,
+            })
+            .unwrap();
+        let skeleton = Skeleton::of(bones);
+        let mut count = 0;
+        let mut worst = (0., "", "", 0);
+        for part in &parts {
+            let Part::Take { take, .. } = part else { continue };
+            count += 1;
+            let mut previous = Pose::of_take(&skeleton, take, 0.);
+            for frame in 1..=(take.seconds() * 60. / RATE).round() as u32 {
+                let pose = Pose::of_take(&skeleton, take, RATE * frame as f32 / 60.);
+                for (i, bone) in bones.iter().enumerate() {
+                    let degrees = previous.turn[i].angle_to(pose.turn[i]).to_degrees();
+                    if degrees > worst.0 {
+                        worst = (degrees, take.name.as_str(), bone.name.as_str(), frame);
+                    }
+                }
+                previous = pose;
+            }
+        }
+        assert_eq!(count, 14);
+        println!("largest joint step in degrees {worst:?}");
+        // Even the fastest part of a reach is far below a quarter turn
+        // in one frame. A discontinuity on a twist bone can leave the
+        // wrist anchor in exactly the right place.
+        assert!(worst.0 < 20., "check the source twist curves at {worst:?}");
+    }
+
+    #[test]
+    fn the_imported_wrists_meet_the_authored_grips() {
+        let parts = arms();
         let bones = parts
             .iter()
             .find_map(|p| match p {
