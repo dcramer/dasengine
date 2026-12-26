@@ -1,9 +1,102 @@
-# A foot in grass: blades that rustle, and soft earth.
-sound step vary 0.12
-air for 0.13 loud 0.16 from 2300 rough 0.9
-air at 0.05 for 0.10 loud 0.08 from 3600 rough 0.9
-struck for 0.10 loud 0.22 stuff wood size 0.9 hard 0.05
+# Each recording with a numbered suffix is a separate take.
+sound step_grass vary 0.045
+recorded step_grass loud 0.21
 
-sound wind loop
-air for 12 loud 0.09 from 240 rough 0.75
-air for 12 loud 0.025 from 900 rough 0.6
+sound step_stone vary 0.04
+recorded step_stone loud 0.30
+
+sound step_concrete vary 0.045
+recorded step_concrete loud 0.31
+
+sound step_wood vary 0.04
+recorded step_wood loud 0.30
+
+sound step_deck vary 0.04
+recorded step_deck loud 0.34
+
+# Independently looping beds. Keep the insect chorus behind the wind.
+sound crickets loop
+recorded crickets loud 0.042 low 7800
+
+sound crickets2 loop
+recorded crickets2 loud 0.023 low 7200
+
+sound leaves loop
+recorded leaves loud 0.032
+
+sound gusts loop
+recorded gusts loud 0.024
+
+sound room loop
+recorded room loud 0.016
+
+sound fridge loop
+recorded fridge loud 0.009
+
+sound tube_hum loop
+recorded tube_hum loud 0.012
+
+sound owl
+says A distant owl hoots
+recorded owl loud 0.04
+
+sound dog vary 0.025
+says A dog barks in the distance
+recorded dog loud 0.045
+
+# Undo the 21/24 kHz packing in tools/audio.py.
+sound car
+says A car passes in the distance
+recorded car loud 0.052 speed 0.875
+
+sound train
+says A distant train sounds its horn
+recorded train loud 0.04 speed 0.875
+
+# Grip before movement, contact before the clamp seats.
+sound lift_heavy vary 0.03
+recorded grip loud 0.19
+recorded metal_big loud 0.125 at 0.095 speed 0.91
+
+sound fit_heavy vary 0.025
+recorded thud_wood loud 0.24
+recorded metal_big loud 0.20 at 0.038 speed 0.94
+recorded knob loud 0.10 at 0.26
+
+sound lift_small vary 0.035
+recorded foam loud 0.15
+recorded glass loud 0.052 at 0.105
+
+sound fit_small vary 0.035
+recorded click loud 0.17
+recorded metal_small loud 0.068 at 0.025
+recorded latch loud 0.105 at 0.09
+
+sound optic_switch vary 0.03
+recorded knob loud 0.09 speed 1.15
+recorded click loud 0.10 at 0.075
+
+sound switch_on vary 0.02
+recorded switch_on loud 0.21
+
+sound switch_off vary 0.02
+recorded switch_off loud 0.21
+
+sound switch_big vary 0.02
+recorded switch_big loud 0.24
+
+sound door_open vary 0.02
+recorded door_open loud 0.34
+
+sound door_close vary 0.02
+recorded door_close loud 0.36
+recorded thud_wood loud 0.12 at 0.22 low 600
+
+sound knob vary 0.035
+recorded knob loud 0.14
+
+sound rattle vary 0.05
+recorded rattle loud 0.13
+
+sound thud_soft vary 0.05
+recorded thud_soft loud 0.18
