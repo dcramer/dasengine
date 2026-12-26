@@ -20,6 +20,9 @@ use telescope_shared::{
         PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32,
         PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
+    optics_sim::{FILTER_MOON, FILTER_UHC},
+    tools::FieldTools,
+    tools_flashlight,
 };
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
@@ -28,6 +31,7 @@ use telescope_shared::{Rig, gear::NAMES, handling::*};
 pub struct Gear {
     parts: Pack,
     eq_parts: Pack,
+    accessories: Pack,
     body: Pack,
     body_rig: Option<Skeleton>,
     players: BTreeMap<Entity, Player>,
@@ -687,7 +691,6 @@ impl Watch {
 }
 
 impl Gear {
-    #[allow(dead_code)] // The view controls this independently of the load.
     pub fn set_watch_raised(&mut self, raised: bool) {
         self.watch.raised = raised;
     }
@@ -697,6 +700,8 @@ impl Gear {
         self.parts.ask_all();
         self.eq_parts = models.pack("eq_gear");
         self.eq_parts.ask_all();
+        self.accessories = models.pack("accessories");
+        self.accessories.ask_all();
         self.body = models.pack("body");
         self.body.ask("body");
         self.arms = models.pack("arms");
@@ -709,6 +714,10 @@ impl Gear {
 
     pub fn eq_pack(&self) -> Pack {
         self.eq_parts.clone()
+    }
+
+    pub fn accessories_pack(&self) -> Pack {
+        self.accessories.clone()
     }
 
     fn draw_players(
@@ -825,6 +834,12 @@ impl Gear {
             None
         };
 
+        let optics = items::rig_optics(&session.world).unwrap_or_default();
+        let field_tools = session
+            .world
+            .only::<FieldTools>()
+            .map(|e| session.world.get_or_default::<FieldTools>(e))
+            .unwrap_or_default();
         let eq_state = items::eq_setup(&session.world);
         let eq_tilt = eq_state.map_or(Quat::NONE, |eq| {
             (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
@@ -855,9 +870,9 @@ impl Gear {
                 .map(|(tube_e, spot, _)| {
                     let saddle_local =
                         items::eq_cross() + eq_ra_rot.turn(items::eq_saddle_offset() - items::eq_cross());
-                    let at = head_j.at + head_j.turn.turn(saddle_local);
                     let turn =
                         grab_tube.filter(|(ge, _, _)| *ge == *tube_e).map_or(spot.turn, |(_, _, gt)| gt);
+                    let at = head_j.at + head_j.turn.turn(saddle_local) + turn.forward() * optics.dec_slide_m;
                     (*tube_e, PART_LARKSPUR_80, Joint { at, turn })
                 })
         });
@@ -1141,6 +1156,75 @@ impl Gear {
                 }
                 _ => {}
             }
+        }
+
+        // Render the 5 bespoke field accessories (shed trays, plugged EQ GoTo pad, active red torch).
+        if let Some(mesh) = self.accessories.mesh("red_dot", 0.) {
+            scene.bodies.push(Body {
+                id: named("accessory", 0),
+                mesh,
+                at: Vec3::new(10.22, 0.8565, 0.14) - eye.at,
+                turn: Quat::around(Vec3::Y, FRAC_PI_2),
+                ..Body::default()
+            });
+        }
+        let moon_in_tray = optics.filter_32 != FILTER_MOON && optics.filter_9 != FILTER_MOON;
+        if moon_in_tray && let Some(mesh) = self.accessories.mesh("moon_filter", 0.) {
+            scene.bodies.push(Body {
+                id: named("accessory", 1),
+                mesh,
+                at: Vec3::new(10.66, 0.9565, -1.617) - eye.at,
+                turn: Quat::NONE,
+                ..Body::default()
+            });
+        }
+        let uhc_in_tray = optics.filter_32 != FILTER_UHC && optics.filter_9 != FILTER_UHC;
+        if uhc_in_tray && let Some(mesh) = self.accessories.mesh("uhc_filter", 0.) {
+            scene.bodies.push(Body {
+                id: named("accessory", 2),
+                mesh,
+                at: Vec3::new(10.705, 0.9565, -1.617) - eye.at,
+                turn: Quat::NONE,
+                ..Body::default()
+            });
+        }
+        if let Some(mesh) = self.accessories.mesh("hand_pad", 0.) {
+            let (pad_at, pad_turn) = if optics.goto_plugged
+                && let Some((_, head_j)) = fitted_eq_head_vis
+            {
+                (
+                    head_j.at + head_j.turn.turn(Vec3::new(0.16, -0.14, 0.06)),
+                    (head_j.turn * Quat::around(Vec3::Y, 0.45)).normalized(),
+                )
+            } else {
+                (Vec3::new(10.48, 0.8695, 0.12), Quat::around(Vec3::X, -FRAC_PI_2))
+            };
+            scene.bodies.push(Body {
+                id: named("accessory", 3),
+                mesh,
+                at: pad_at - eye.at,
+                turn: pad_turn,
+                ..Body::default()
+            });
+        }
+        if let Some(mesh) = self.accessories.mesh("flashlight", 0.) {
+            let (torch_at, torch_turn, casts) = if tools_flashlight(&field_tools) && carried.is_none() {
+                (
+                    eye.at + eye.turn.right() * 0.18 - eye.turn.up() * 0.16 + eye.turn.forward() * 0.24,
+                    eye.turn,
+                    false,
+                )
+            } else {
+                (Vec3::new(10.22, 0.8735, -0.02), Quat::around(Vec3::Y, 0.35), true)
+            };
+            scene.bodies.push(Body {
+                id: named("accessory", 4),
+                mesh,
+                at: torch_at - eye.at,
+                turn: torch_turn,
+                casts,
+                ..Body::default()
+            });
         }
 
         let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose);

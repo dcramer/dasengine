@@ -963,3 +963,64 @@ fn reset_all_gear_restores_all_eleven_parts_caps_focus_and_eq_setup() {
     }
     assert_eq!(eq_setup(&world), Some(eq_sim::EqSetup::on_patio()));
 }
+
+#[test]
+fn guide_command_wave7_variants_pack_to_unique_nonzero_tags_and_field_tools_flags_roundtrip() {
+    use std::collections::BTreeSet;
+    use telescope_shared::{
+        GuideCommand, lessons::LessonKind, optics_sim, set_tools_flashlight, set_tools_lesson,
+        set_tools_moonless, tools::FieldTools, tools_flashlight, tools_lesson, tools_moonless,
+    };
+
+    assert_eq!(GuideCommand::None.pack(), 0);
+    assert_eq!(GuideCommand::WaitMinutes(0).pack(), 100);
+    assert_eq!(GuideCommand::from_packed(100), GuideCommand::WaitMinutes(0));
+
+    let variants = [
+        GuideCommand::SelectTarget(0),
+        GuideCommand::SelectTarget(35),
+        GuideCommand::ClearTarget,
+        GuideCommand::EnableLaser,
+        GuideCommand::SetGuideOpen(false),
+        GuideCommand::SetGuideOpen(true),
+        GuideCommand::SetFilter(optics_sim::FILTER_NONE),
+        GuideCommand::SetFilter(optics_sim::FILTER_MOON),
+        GuideCommand::SetFilter(optics_sim::FILTER_UHC),
+        GuideCommand::ToggleGoto,
+        GuideCommand::SlewGoto,
+        GuideCommand::ToggleFlashlight,
+        GuideCommand::SetMoonless(false),
+        GuideCommand::SetMoonless(true),
+        GuideCommand::SetLesson(0),
+        GuideCommand::SetLesson(1),
+        GuideCommand::SetLesson(2),
+        GuideCommand::WaitMinutes(0),
+        GuideCommand::WaitMinutes(15),
+        GuideCommand::WaitMinutes(60),
+    ];
+    let mut tags = BTreeSet::new();
+    for cmd in variants {
+        let raw = cmd.pack();
+        assert_ne!(raw, 0, "{cmd:?} must pack to a non-zero wire tag");
+        assert!(tags.insert(raw), "duplicate wire tag {raw} for {cmd:?}");
+        assert_eq!(GuideCommand::from_packed(raw), cmd, "round-trip mismatch for {cmd:?}");
+    }
+
+    let mut ft = FieldTools::default();
+    assert!(!tools_flashlight(&ft));
+    assert!(!tools_moonless(&ft));
+    assert_eq!(tools_lesson(&ft), LessonKind::FreePlay);
+
+    set_tools_flashlight(&mut ft, true);
+    set_tools_moonless(&mut ft, true);
+    set_tools_lesson(&mut ft, LessonKind::EquatorialLarkspur);
+    assert!(tools_flashlight(&ft));
+    assert!(tools_moonless(&ft));
+    assert_eq!(tools_lesson(&ft), LessonKind::EquatorialLarkspur);
+
+    set_tools_flashlight(&mut ft, false);
+    set_tools_lesson(&mut ft, LessonKind::FirstNightDob);
+    assert!(!tools_flashlight(&ft));
+    assert!(tools_moonless(&ft));
+    assert_eq!(tools_lesson(&ft), LessonKind::FirstNightDob);
+}

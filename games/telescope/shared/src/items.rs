@@ -3,6 +3,7 @@
 //! and real focuser travel.
 
 use crate::eq_sim::{self, EqSetup};
+use crate::optics_sim::RigOptics;
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
 use das_math::{Quat, Vec3, atan2, sin_cos};
@@ -489,6 +490,16 @@ pub fn eq_setup(world: &World) -> Option<EqSetup> {
     eq_setup_entity(world).and_then(|e| world.get::<EqSetup>(e).copied())
 }
 
+/// Canonical entity owning the replicated `RigOptics` component (server root entity), if spawned.
+pub fn rig_optics_entity(world: &World) -> Option<Entity> {
+    world.only::<RigOptics>()
+}
+
+/// Current replicated optical/mechanical state, if spawned.
+pub fn rig_optics(world: &World) -> Option<RigOptics> {
+    rig_optics_entity(world).and_then(|e| world.get::<RigOptics>(e).copied())
+}
+
 /// Total optical tube assembly mass in kg (bare tube + any fitted eyepieces, Barlow, finder, mask).
 pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
     let base = world.get::<GearItem>(tube).map_or(eq_sim::LARKSPUR_MASS_KG, |g| spec(g.kind).mass_kg);
@@ -939,6 +950,9 @@ pub fn reset_all_gear(world: &mut World) {
             world.insert(entity, EqSetup::on_patio());
         }
     }
+    if let Some(opt_e) = rig_optics_entity(world) {
+        world.insert(opt_e, RigOptics::default());
+    }
     sync_fitted_transforms(world);
 }
 
@@ -1047,9 +1061,38 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     }
     if gear.kind == PART_BIG_TUB_8 {
         gear.az = parent_gear.az;
+    } else if gear.kind == PART_EQ_HEAD {
+        if let Some(eq_e) = eq_setup_entity(world)
+            && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+        {
+            eq.set_rough_unaligned();
+        }
+        if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+        {
+            optics.lock_screws = 0;
+            optics.clear_polar_bump();
+            optics.cancel_slew();
+        }
+    } else if gear.kind == PART_FINDER_850 {
+        let seed = u64::from(world.tick.max(1));
+        if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+        {
+            optics.fit_finder(seed);
+        }
     } else if gear.kind == PART_LARKSPUR_80 {
         gear.az = 0.0;
         gear.alt = EQ_LATITUDE;
+        let seed = u64::from(world.tick.max(1));
+        let loose_slip = if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+            && !optics.are_screws_tight()
+        {
+            Some(optics.apply_loose_screw_slip(seed))
+        } else {
+            None
+        };
         if let Some(eq_e) = eq_setup_entity(world)
             && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
         {
@@ -1057,6 +1100,9 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             eq.lock_clutches();
             eq.ra_angle_rad = 0.0;
             eq.ra_vel_rad_s = 0.0;
+            if let Some((d_az, d_alt)) = loose_slip {
+                eq.adjust_polar_deg(d_az, d_alt);
+            }
         }
     } else if is_eyepiece(gear.kind) {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
@@ -1145,6 +1191,20 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     world.insert(item, mass);
     world.insert(item, Moving { velocity, spin, still_for: 0.0, ..Moving::default() });
     wake(world, item);
+    if let Some(opt_e) = rig_optics_entity(world) {
+        let seed = u64::from(world.tick.max(1));
+        let has_finder = gear.kind == PART_BIG_TUB_8 && fitted_finder(world, item).is_some();
+        if let Some(mut optics) = world.get_mut::<RigOptics>(opt_e) {
+            if gear.kind == PART_FINDER_850 {
+                optics.knock_finder(seed ^ 0xF1AD, 1.0);
+            } else if gear.kind == PART_BIG_TUB_8 {
+                optics.knock_collimation(seed ^ 0xC011, 1.0);
+                if has_finder {
+                    optics.knock_finder(seed ^ 0xF1AD, 0.85);
+                }
+            }
+        }
+    }
     sync_fitted_transforms(world);
     true
 }
@@ -1201,6 +1261,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
 
     // 3. CW5 and Larkspur80 on EQHead.
     let cw_pos = eq_setup(world).map_or(eq_sim::CW_DEFAULT_POS_M, |e| e.cw_pos);
+    let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
     let cw5_off = eq_cw5_offset_at(cw_pos);
     let saddle_off = eq_saddle_offset();
     let park_turn = eq_park_turn();
@@ -1219,8 +1280,9 @@ pub fn sync_fitted_transforms(world: &mut World) {
                 Spot { at, turn: (head_spot.turn * park_turn).normalized(), place: head_spot.place },
             );
         } else {
-            let at = head_spot.at + head_spot.turn.turn(saddle_off).wide();
-            world.insert(child, Spot { at, turn: pointing(item.az, item.alt), place: head_spot.place });
+            let turn = pointing(item.az, item.alt);
+            let at = head_spot.at + (head_spot.turn.turn(saddle_off) + turn.forward() * dec_slide_m).wide();
+            world.insert(child, Spot { at, turn, place: head_spot.place });
         }
     }
 

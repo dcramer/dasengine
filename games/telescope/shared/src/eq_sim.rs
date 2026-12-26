@@ -57,10 +57,15 @@ const MAX_SUBSTEP_S: f32 = 0.02;
 /// Initial polar offsets when setting up the mount (~`3.8°` combined error when leveled).
 pub const INIT_POLAR_AZ_ERR_DEG: f32 = 3.8;
 pub const INIT_POLAR_ALT_ERR_DEG: f32 = 2.4;
+/// Realistic unaligned rough polar offsets when first seating the EQ head on the tripod.
+#[allow(dead_code)]
+pub const ROUGH_POLAR_AZ_ERR_DEG: f32 = 42.0;
+#[allow(dead_code)]
+pub const ROUGH_POLAR_ALT_ERR_DEG: f32 = 9.0;
 /// Polar alignment threshold (`< 0.15°` keeps targets dead-center for 10+ minutes).
 pub const POLAR_ALIGN_TOLERANCE_DEG: f32 = 0.15;
-pub const POLAR_AZ_LIMIT_DEG: f32 = 14.0;
-pub const POLAR_ALT_LIMIT_DEG: f32 = 15.0;
+pub const POLAR_AZ_LIMIT_DEG: f32 = 90.0;
+pub const POLAR_ALT_LIMIT_DEG: f32 = 30.0;
 pub const POLAR_COARSE_STEP_DEG: f32 = 0.5;
 pub const POLAR_FINE_STEP_DEG: f32 = 0.05;
 /// Polaris's real separation from the North Celestial Pole (`0.66°`) and J2000 RA (`37.9546°`).
@@ -316,13 +321,25 @@ impl EqSetup {
         self.polar_error_deg() < POLAR_ALIGN_TOLERANCE_DEG
     }
 
+    /// Sets realistic rough unaligned offsets (`az = 42°`, `alt = 9°`) when first mounting the EQ head.
+    #[allow(dead_code)]
+    pub fn set_rough_unaligned(&mut self) {
+        self.polar_az_err_deg = ROUGH_POLAR_AZ_ERR_DEG;
+        self.polar_alt_err_deg = ROUGH_POLAR_ALT_ERR_DEG;
+    }
+
+    /// Directly adjusts polar azimuth and altitude error in degrees, clamped to mechanical bolt limits.
+    pub fn adjust_polar_deg(&mut self, d_az_deg: f32, d_alt_deg: f32) {
+        self.polar_az_err_deg =
+            (self.polar_az_err_deg + d_az_deg).clamp(-POLAR_AZ_LIMIT_DEG, POLAR_AZ_LIMIT_DEG);
+        self.polar_alt_err_deg =
+            (self.polar_alt_err_deg + d_alt_deg).clamp(-POLAR_ALT_LIMIT_DEG, POLAR_ALT_LIMIT_DEG);
+    }
+
     /// Turns polar azimuth knobs and latitude altitude bolts (`fine` for precision).
     pub fn adjust_polar(&mut self, d_az: f32, d_alt: f32, fine: bool) {
         let step = if fine { POLAR_FINE_STEP_DEG } else { POLAR_COARSE_STEP_DEG };
-        self.polar_az_err_deg =
-            (self.polar_az_err_deg + d_az * step).clamp(-POLAR_AZ_LIMIT_DEG, POLAR_AZ_LIMIT_DEG);
-        self.polar_alt_err_deg =
-            (self.polar_alt_err_deg + d_alt * step).clamp(-POLAR_ALT_LIMIT_DEG, POLAR_ALT_LIMIT_DEG);
+        self.adjust_polar_deg(d_az * step, d_alt * step);
     }
 
     /// Target position `(x_deg, y_deg)` of Polaris on the polar scope's `0.66°` hour-angle circle

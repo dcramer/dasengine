@@ -9,6 +9,7 @@ pub mod handling;
 pub mod house_state;
 pub mod items;
 pub mod lessons;
+pub mod optics_sim;
 pub mod sky;
 pub mod sky_events;
 mod timing;
@@ -114,6 +115,45 @@ pub const GUIDE: u32 = 128;
 pub const CROUCH: u32 = 1 << 8;
 pub const CLUTCH: u32 = 1 << 9;
 
+/// Bit flags packed into `tools::FieldTools::spare` for authoritative replicated session options.
+pub const TOOLS_FLASHLIGHT: u8 = 1 << 0;
+pub const TOOLS_MOONLESS: u8 = 1 << 1;
+pub const TOOLS_LESSON_SHIFT: u8 = 2;
+pub const TOOLS_LESSON_MASK: u8 = 0b11 << TOOLS_LESSON_SHIFT;
+
+pub const fn tools_flashlight(ft: &tools::FieldTools) -> bool {
+    (ft.spare & TOOLS_FLASHLIGHT) != 0
+}
+
+pub fn set_tools_flashlight(ft: &mut tools::FieldTools, on: bool) {
+    if on {
+        ft.spare |= TOOLS_FLASHLIGHT;
+    } else {
+        ft.spare &= !TOOLS_FLASHLIGHT;
+    }
+}
+
+pub const fn tools_moonless(ft: &tools::FieldTools) -> bool {
+    (ft.spare & TOOLS_MOONLESS) != 0
+}
+
+pub fn set_tools_moonless(ft: &mut tools::FieldTools, moonless: bool) {
+    if moonless {
+        ft.spare |= TOOLS_MOONLESS;
+    } else {
+        ft.spare &= !TOOLS_MOONLESS;
+    }
+}
+
+pub const fn tools_lesson(ft: &tools::FieldTools) -> lessons::LessonKind {
+    lessons::LessonKind::from_u32(((ft.spare & TOOLS_LESSON_MASK) >> TOOLS_LESSON_SHIFT) as u32)
+}
+
+pub fn set_tools_lesson(ft: &mut tools::FieldTools, kind: lessons::LessonKind) {
+    let bits = ((kind.as_u32() & 0b11) as u8) << TOOLS_LESSON_SHIFT;
+    ft.spare = (ft.spare & !TOOLS_LESSON_MASK) | bits;
+}
+
 /// Authoritative Field Guide / observing-tool command packed into `Input::command`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuideCommand {
@@ -123,6 +163,12 @@ pub enum GuideCommand {
     WaitMinutes(u32),
     EnableLaser,
     SetGuideOpen(bool),
+    SetFilter(u8),
+    ToggleGoto,
+    SlewGoto,
+    ToggleFlashlight,
+    SetMoonless(bool),
+    SetLesson(u32),
 }
 
 impl GuideCommand {
@@ -135,6 +181,15 @@ impl GuideCommand {
             Self::EnableLaser => 66,
             Self::SetGuideOpen(false) => 67,
             Self::SetGuideOpen(true) => 68,
+            Self::SetFilter(filter) if filter <= optics_sim::FILTER_UHC => 70 + filter as u32,
+            Self::SetFilter(_) => 0,
+            Self::ToggleGoto => 73,
+            Self::SlewGoto => 74,
+            Self::ToggleFlashlight => 75,
+            Self::SetMoonless(false) => 76,
+            Self::SetMoonless(true) => 77,
+            Self::SetLesson(kind) if kind <= 2 => 80 + kind,
+            Self::SetLesson(_) => 0,
             Self::WaitMinutes(mins) if mins <= 900 => 100 + mins,
             Self::WaitMinutes(_) => 0,
         }
@@ -150,6 +205,13 @@ impl GuideCommand {
             66 => Self::EnableLaser,
             67 => Self::SetGuideOpen(false),
             68 => Self::SetGuideOpen(true),
+            70..=72 => Self::SetFilter((raw - 70) as u8),
+            73 => Self::ToggleGoto,
+            74 => Self::SlewGoto,
+            75 => Self::ToggleFlashlight,
+            76 => Self::SetMoonless(false),
+            77 => Self::SetMoonless(true),
+            80..=82 => Self::SetLesson(raw - 80),
             100..=1000 => Self::WaitMinutes(raw - 100),
             _ => Self::None,
         }
@@ -171,6 +233,17 @@ pub struct EqSetupInput {
     pub right: f32,
     pub ahead: f32,
     pub wheel: f32,
+    pub fine: bool,
+    pub seconds: f32,
+}
+
+/// Tick-scoped optical screw adjustment input emitted when holding `R + WASD` in finder or Newtonian eyepiece.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct OpticsAdjustInput {
+    pub player: Entity,
+    pub view: u32,
+    pub right: f32,
+    pub ahead: f32,
     pub fine: bool,
     pub seconds: f32,
 }
@@ -523,6 +596,7 @@ impl Game for Telescope {
         das_physics::register(world);
         das_movement::register(world);
         eq_sim::register(world);
+        optics_sim::register(world);
         items::register(world);
         house_state::register(world);
         tools::register(world);
@@ -577,9 +651,22 @@ impl Game for Telescope {
                 aim.view = 0;
             }
         } else {
-            let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
-            let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
-            aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+            let adjusting_optics =
+                (aim.held & CLUTCH != 0) && (aim.view == 1 || (aim.view == 2 && !aim.is_larkspur()));
+            if adjusting_optics {
+                world.tell(OpticsAdjustInput {
+                    player,
+                    view: aim.view,
+                    right: input.right,
+                    ahead: input.ahead,
+                    fine: aim.held & FINE != 0,
+                    seconds,
+                });
+            } else {
+                let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
+                let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
+                aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+            }
             if aim.view == 2 && input.focus_delta != 0.0 {
                 let scale = if aim.held & FINE != 0 { 0.2 } else { 1.0 };
                 aim.focus_mm = (aim.focus_mm + input.focus_delta * scale)

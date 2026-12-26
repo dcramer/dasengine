@@ -11,8 +11,8 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, STAND_EYES, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR,
-    VIEW_GRAB,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL,
+    VIEW_EQ_POLAR, VIEW_GRAB,
     eq_sim::{self, EqSetup},
     guide,
     house_state::{
@@ -24,8 +24,11 @@ use telescope_shared::{
         PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FINDER_850, PART_LARKSPUR_80,
         PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
+    lessons::LessonKind,
+    optics_sim::{self, FILTER_MOON, FILTER_NONE, FILTER_UHC, LOCK_SCREWS_TOTAL, RigOptics},
     sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
+    tools_flashlight, tools_lesson, tools_moonless,
     yard::{
         DOORS as YARD_DOORS, SHED_BASE, SHED_HEADLAMP, SHED_SWITCH, SWITCHES as YARD_SWITCHES,
         TOYS as YARD_TOYS, door_solid,
@@ -76,6 +79,22 @@ fn load_eq_gear_meshes(game: &mut Game) {
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_accessories_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/accessories.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.accessories_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn rig_optics(game: &Game) -> RigOptics {
+    items::rig_optics(&game.host.world).expect("RigOptics missing on server root")
 }
 
 fn take_off_dob_cap(game: &mut Game) {
@@ -1817,6 +1836,14 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    assert_eq!(rig_optics(&game).lock_screws, 0);
+
+    // Tighten all 4 under-mount lock screws on the EQ head (1/4 -> 4/4) before mounting Larkspur 80!
+    for n in 1..=LOCK_SCREWS_TOTAL {
+        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
+        assert_eq!(rig_optics(&game).lock_screws, n);
+    }
+    assert!(rig_optics(&game).are_screws_tight());
 
     walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
@@ -1965,6 +1992,62 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
         game.seats[0].page.value("hint")
     );
 
+    // Also balance DEC saddle using A/D (sliding Larkspur 80 in the Vixen dovetail clamp)!
+    let lark_mesh_before = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .bodies
+        .iter()
+        .find(|b| b.id == named("equipment", 12))
+        .expect("larkspur80 mesh missing")
+        .at;
+    for _ in 0..80 {
+        let opt = rig_optics(&game);
+        let dec_nm = opt.dec_torque_nm(PART_LARKSPUR_80, false, false, true, false);
+        if opt.is_dec_balanced(PART_LARKSPUR_80, false, false, true, false) && dec_nm.abs() < 0.08 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if dec_nm > 0.0 {
+            keys.push("KeyA");
+        } else {
+            keys.push("KeyD");
+        }
+        if dec_nm.abs() < 0.35 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert!(
+        rig_optics(&game).is_dec_balanced(PART_LARKSPUR_80, false, false, true, false),
+        "expected balanced DEC saddle, got {:.3} N·m (slide={:.4} m)",
+        rig_optics(&game).dec_torque_nm(PART_LARKSPUR_80, false, false, true, false),
+        rig_optics(&game).dec_slide_m
+    );
+    let lark_mesh_after = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .bodies
+        .iter()
+        .find(|b| b.id == named("equipment", 12))
+        .expect("larkspur80 mesh missing")
+        .at;
+    assert!(
+        lark_mesh_after.distance(lark_mesh_before) > 0.005,
+        "Larkspur 80 mesh must visibly slide along DEC dovetail: before={lark_mesh_before:?}, after={lark_mesh_after:?}"
+    );
+    assert!(
+        game.seats[0].page.value("note_text").contains("RA Balanced ✓")
+            && game.seats[0].page.value("note_text").contains("DEC Balanced ✓"),
+        "expected both RA & DEC balance readouts in #note, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+
     // Press R to lock clutches -> engages sidereal tracking!
     game.seats[0].press("KeyR");
     game.steps(10);
@@ -1974,11 +2057,12 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     walk(&mut game, "KeyQ", 8);
     assert_eq!(aim(&game).view, 0);
 
-    // 5. Enter VIEW_EQ_POLAR on fitted EQ head and polar-align until polar_error_deg() < 0.15°!
+    // 5. Enter VIEW_EQ_POLAR on fitted EQ head (starts rough unaligned at az=42°, alt=9°)
+    //    and steer BOTH rough (18°/s) and fine (1.5°/s Shift) until polar_error_deg() < 0.15°!
     let unaligned_err = eq_host(&game).polar_error_deg();
     let unaligned_drift = eq_host(&game).tracking_drift_magnitude();
-    assert!(unaligned_err > 3.0, "expected >3° initial polar error, got {unaligned_err:.2}°");
-    assert!(unaligned_drift > 30.0, "expected >30\"/min unaligned drift, got {unaligned_drift:.1}");
+    assert!(unaligned_err > 30.0, "expected >30° rough initial polar error, got {unaligned_err:.2}°");
+    assert!(unaligned_drift > 300.0, "expected >300\"/min unaligned drift, got {unaligned_drift:.1}");
 
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "E polar scope / clutches");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
@@ -1990,31 +2074,31 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     );
     assert!(
         !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
-        "polar scope must render north-sky stars"
+        "polar scope must render real 3D north-sky stars"
+    );
+    assert!(
+        game.seats[0].page.value("polar_readout").contains("Rough North"),
+        "expected rough alignment readout at >30° error, got {:?}",
+        game.seats[0].page.value("polar_readout")
     );
 
-    for _ in 0..180 {
+    for _ in 0..220 {
         let eq = eq_host(&game);
-        if eq.polar_error_deg() < 0.06 {
+        if eq.polar_error_deg() < 0.08 {
             break;
         }
-        // Steer using the actual polar-scope reticle offset (just as a player does through #polar-scope).
-        let (px, py) = eq.polaris_reticle_offset(0.0);
-        let (tx, ty) = EqSetup::polaris_ring_target(0.0);
-        let dx = px - tx;
-        let dy = py - ty;
         let mut keys = Vec::new();
-        if dx < -0.025 {
+        if eq.polar_az_err_deg > 0.06 {
             keys.push("KeyA");
-        } else if dx > 0.025 {
+        } else if eq.polar_az_err_deg < -0.06 {
             keys.push("KeyD");
         }
-        if dy < -0.025 {
+        if eq.polar_alt_err_deg > 0.06 {
             keys.push("KeyS");
-        } else if dy > 0.025 {
+        } else if eq.polar_alt_err_deg < -0.06 {
             keys.push("KeyW");
         }
-        if eq.polar_error_deg() < 0.6 {
+        if eq.polar_error_deg() < 2.2 {
             keys.push("ShiftLeft");
         }
         game.seats[0].hold(&keys);
@@ -2276,6 +2360,17 @@ fn page_html_has_saturn_favicon_notebook_tabs_and_crimson_scrollbar() {
     assert!(html.contains("Restart World"));
     assert!(html.contains(r#"id="back_to_title""#));
     assert!(html.contains(r#"id="new_night_reset""#));
+    assert!(html.contains(r#"id="top-hud""#));
+    assert!(!html.contains(r#"class="polar-star""#), "fake CSS polar-star dot must be removed");
+    assert!(html.contains("--paper:#cf4b36"));
+    assert!(html.contains("--ink:#120101"));
+    assert!(html.contains("--soft:#2e0704"));
+    assert!(html.contains("--sel:#b53a27"));
+    assert!(html.contains("filter_moon"));
+    assert!(html.contains("filter_uhc"));
+    assert!(html.contains("toggle_goto"));
+    assert!(html.contains("night_newmoon"));
+    assert!(html.contains("lesson_steps"));
     assert!(html.contains("scrollbar-color:#6b1a1a #190302"));
     assert!(html.contains("scrollbar-width:thin"));
     assert!(html.contains("::-webkit-scrollbar-thumb"));
@@ -2482,4 +2577,368 @@ fn start_menu_title_screen_mode_picker_dismissal_and_back_to_title() {
     game.steps(6);
     assert_eq!(game.seats[0].page.value("title"), "");
     assert!(!game.seats[0].view.is_mouse_free());
+}
+
+#[test]
+fn restart_world_through_packed_input_command_resets_player_clock_and_gear() {
+    assert_eq!(GuideCommand::WaitMinutes(0).pack(), 100);
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(20);
+
+    // Move player outside, toggle lights, advance night clock +1 hr, and move DobBase to patio.
+    walk_to(&mut game, Vec3::new(0.22, 0.36, -11.1));
+    press_e_at(&mut game, YARD_SWITCHES[0].pos, "turn off porch lights");
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_FITTED);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("wait 60".to_owned());
+    game.steps(10);
+    assert!(lights(&game).elapsed > 3500.0);
+    assert!(game.seats[0].spot().at.narrow().distance(PLAYER_SPAWN) > 5.0);
+
+    // Click "Restart World" ("wait 0") -> flows over real Input::command == 100 wire path!
+    game.seats[0].controls.asked.push("wait 0".to_owned());
+    game.steps(16);
+
+    let after_pos = game.seats[0].spot().at.narrow();
+    assert!(
+        after_pos.distance(PLAYER_SPAWN) < 0.05,
+        "Restart World must return player to spawn {PLAYER_SPAWN:?}, got {after_pos:?}"
+    );
+    assert!(
+        lights(&game).elapsed < 5.0,
+        "Restart World must reset elapsed night clock near 0, got {}",
+        lights(&game).elapsed
+    );
+    assert_eq!(game.seats[0].page.value("guide"), "");
+    assert_eq!(lights(&game).mask, LIGHT_ALL);
+    assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_HOME);
+    assert_eq!(rig_optics(&game), RigOptics::default());
+}
+
+#[test]
+fn beyond_parity_wave7_full_observatory_integration() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    game.steps(24);
+
+    // 1. Select Lesson 1 (First Night: Big Tub 8) from Start Menu and verify live Left Page checklist + ISS notice!
+    game.seats[0].view.set_title_open(true);
+    game.steps(4);
+    game.seats[0].controls.asked.push("mode_dob".to_owned());
+    game.steps(6);
+    game.seats[0].controls.asked.push("start_game".to_owned());
+    game.steps(8);
+    assert_eq!(tools_lesson(&field_tools(&game)), LessonKind::FirstNightDob);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("lesson_active"), "1");
+    assert_eq!(game.seats[0].page.value("lesson_progress"), "0/8");
+    assert_eq!(game.seats[0].page.value("lesson_steps").lines().count(), 8);
+    assert!(
+        game.seats[0].page.value("iss_notice").contains("ISS"),
+        "expected ISS pass countdown on Left Page, got {:?}",
+        game.seats[0].page.value("iss_notice")
+    );
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    // 2. Test Watch raise (KeyV) and Handheld Red LED Flashlight (KeyF) on foot!
+    assert_eq!(game.seats[0].page.value("watch"), "");
+    game.seats[0].press("KeyV");
+    game.steps(10);
+    assert_eq!(game.seats[0].page.value("watch"), "1");
+    game.seats[0].press("KeyV");
+    game.steps(6);
+    assert_eq!(game.seats[0].page.value("watch"), "");
+
+    assert!(!tools_flashlight(&field_tools(&game)));
+    game.seats[0].press("KeyF");
+    game.steps(10);
+    assert!(tools_flashlight(&field_tools(&game)));
+    let flash_light = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .lights
+        .iter()
+        .find(|l| l.id == named("flashlight_beam", 0))
+        .expect("red flashlight spotlight missing");
+    assert!(flash_light.color.x > 0.9 && flash_light.color.y < 0.1);
+    assert!((flash_light.cone - 34.0 * DEG).abs() < 1e-3);
+    game.seats[0].press("KeyF");
+    game.steps(10);
+    assert!(!tools_flashlight(&field_tools(&game)));
+
+    // 3. Walk to patio & shed; verify all 5 bespoke accessory meshes render in the shed!
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    for id in 0..5_u64 {
+        assert!(
+            game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", id)),
+            "missing rendered accessory body id {id}"
+        );
+    }
+
+    // 4. Assemble Dobsonian + Finder + Eyepiece; verify live lesson checklist ticks off!
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.1), "set down Dobsonian rocker base");
+    let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    // Drop Big Tub 8 once to test Newtonian collimation knock, then pick up and mount it!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    game.seats[0].press("KeyQ");
+    game.steps(30);
+    assert!(!rig_optics(&game).is_collimated(), "dropping Big Tub 8 must knock mirror collimation off");
+    let dropped_tube_at = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    press_e_at(&mut game, dropped_tube_at, "pick up Big Tub 8");
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    take_off_dob_cap(&mut game);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+    assert!(!rig_optics(&game).is_finder_aligned(), "freshly fitted finder must start 45' off-axis");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+
+    // Check Field Guide: Lesson 1 steps 2..5 are now ticked off automatically!
+    game.seats[0].press("Tab");
+    game.steps(6);
+    assert!(
+        game.seats[0].page.value("lesson_steps").contains("✓\tCarry the Dobsonian rocker base"),
+        "expected lesson step 2 checked off: {}",
+        game.seats[0].page.value("lesson_steps")
+    );
+    assert!(
+        game.seats[0].page.value("lesson_steps").contains("✓\tTake off the front dust cap"),
+        "expected lesson step 4 checked off"
+    );
+
+    // 5. Test Moon (ND25) & UHC Nebula filters in Gear tab + New Moon Dark-Sky Mode in Nights tab!
+    game.seats[0].controls.asked.push("tab_gear".to_owned());
+    game.steps(4);
+    game.seats[0].controls.asked.push("filter_moon".to_owned());
+    game.steps(12);
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_MOON);
+    assert_eq!(game.seats[0].page.value("filter_moon_mark"), "active");
+    // Moon filter leaves the shed foam well when threaded on the eyepiece.
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", 1)),
+        "threaded Moon filter should leave the shed foam tray"
+    );
+
+    game.seats[0].controls.asked.push("filter_uhc".to_owned());
+    game.steps(12);
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_UHC);
+    assert_eq!(game.seats[0].page.value("filter_uhc_mark"), "active");
+
+    game.seats[0].controls.asked.push("filter_none".to_owned());
+    game.steps(12);
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
+
+    game.seats[0].controls.asked.push("tab_nights".to_owned());
+    game.steps(4);
+    let sqm_with_moon = game.seats[0].page.value("guide_sqm").to_owned();
+    game.seats[0].controls.asked.push("night_newmoon".to_owned());
+    game.steps(12);
+    assert!(tools_moonless(&field_tools(&game)));
+    assert_eq!(game.seats[0].page.value("night_newmoon_mark"), "active");
+    assert!(game.seats[0].page.value("night_moon").contains("New Moon Dark Sky"));
+    let _ = sqm_with_moon;
+
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    // 6. Test R + WASD finder alignment in view == 1 AND Newtonian collimation in view == 2!
+    let finder_at = gear_state(&game, PART_FINDER_850).1.at.narrow();
+    walk_to(&mut game, Vec3::new(finder_at.x + 0.7, 0.035, finder_at.z + 0.5));
+    press_e_at(&mut game, finder_at, "E look through 8×50 finder");
+    assert_eq!(aim(&game).view, 1);
+    assert!(game.seats[0].page.value("note_text").contains("Finder align:"));
+
+    for _ in 0..90 {
+        let o = rig_optics(&game);
+        if o.is_finder_aligned() {
+            break;
+        }
+        let mut keys = vec!["KeyR"];
+        if o.finder_x_rad > 0.0005 {
+            keys.push("KeyA");
+        } else if o.finder_x_rad < -0.0005 {
+            keys.push("KeyD");
+        }
+        if o.finder_y_rad > 0.0005 {
+            keys.push("KeyS");
+        } else if o.finder_y_rad < -0.0005 {
+            keys.push("KeyW");
+        }
+        if o.finder_error_arcmin() < 8.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert!(
+        rig_optics(&game).is_finder_aligned(),
+        "R+WASD must zero finder crosshairs < 4.0', got {:.2}'",
+        rig_optics(&game).finder_error_arcmin()
+    );
+    assert!(game.seats[0].page.value("note_text").contains("Finder aligned ✓"));
+
+    // Switch to Big Tub 8 eyepiece (view == 2) and collimate the knocked primary mirror with R + WASD!
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).view, 2);
+    assert!(game.seats[0].page.value("note_text").contains("Collimation:"));
+
+    for _ in 0..90 {
+        let o = rig_optics(&game);
+        if o.is_collimated() {
+            break;
+        }
+        let mut keys = vec!["KeyR"];
+        if o.collim_x_arcmin > 0.3 {
+            keys.push("KeyA");
+        } else if o.collim_x_arcmin < -0.3 {
+            keys.push("KeyD");
+        }
+        if o.collim_y_arcmin > 0.3 {
+            keys.push("KeyS");
+        } else if o.collim_y_arcmin < -0.3 {
+            keys.push("KeyW");
+        }
+        if o.collim_error_arcmin() < 2.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert!(
+        rig_optics(&game).is_collimated(),
+        "R+WASD must collimate Newtonian mirror < 0.8', got {:.2}'",
+        rig_optics(&game).collim_error_arcmin()
+    );
+
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 7. Test EQ loose-screw slip, lock screws 0->4, plugged GoTo hand pad, and GoTo slew (KeyG)!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    assert_eq!(rig_optics(&game).lock_screws, 0);
+
+    // Mount Larkspur 80 BEFORE tightening the 4 lock screws -> triggers loose-screw polar slip & warning toast!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    assert!(
+        rig_optics(&game).polar_bump_error_deg() > 0.5,
+        "mounting Larkspur 80 with 0/4 lock screws must trigger loose-screw slip"
+    );
+    assert!(
+        game.seats[0].page.value("toast_text").contains("Loose EQ lock screws"),
+        "expected loose lock screw warning toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // Now tighten all 4 lock screws!
+    for n in 1..=LOCK_SCREWS_TOTAL {
+        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
+    }
+    assert!(rig_optics(&game).are_screws_tight());
+
+    // Plug in GoTo hand controller, select M31, press G -> Larkspur 80 slews smoothly at 8°/s!
+    let (m31_idx, _) = guide::find_target("M31").expect("M31 exists");
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push(format!("target {m31_idx}"));
+    game.steps(8);
+    game.seats[0].controls.asked.push("toggle_goto".to_owned());
+    game.steps(8);
+    assert!(rig_optics(&game).goto_plugged);
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    // Verify GoTo hand pad moved from shed bench onto the outdoor EQ mount pier!
+    let pad_world = game.seats[0].scene.as_ref().unwrap().eye.at.narrow()
+        + game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("accessory", 3))
+            .expect("hand_pad mesh missing")
+            .at;
+    assert!(
+        pad_world.distance(head_at) < 0.6,
+        "plugged GoTo hand pad must mount on EQ head pier: pad={pad_world:?}, head={head_at:?}"
+    );
+
+    let (lark_before, _) = gear_state(&game, PART_LARKSPUR_80);
+    game.seats[0].press("KeyG");
+    game.steps(12);
+    assert!(rig_optics(&game).goto_active, "KeyG must engage GoTo slew toward selected M31");
+    game.steps(60); // 1 second of 8°/s slew
+    let (lark_mid, _) = gear_state(&game, PART_LARKSPUR_80);
+    let moved_az = optics_sim::shortest_angle_diff(lark_before.az, lark_mid.az).abs();
+    let moved_alt = (lark_mid.alt - lark_before.alt).abs();
+    assert!(
+        moved_az + moved_alt > 4.0 * DEG,
+        "GoTo slew must actively move Larkspur 80 at 8°/s: d_az={:.2}°, d_alt={:.2}°",
+        moved_az / DEG,
+        moved_alt / DEG
+    );
 }

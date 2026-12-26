@@ -23,16 +23,16 @@
     color:var(--hud)
   }
   #hud[data-is="red"], #guide[data-is="red"] {
-    --hud:#ed826a;
-    --hud2:#d97560;
-    --hudink:#210d09;
-    --shade:#05020299;
-    --paper:#b8341f;
-    --grid:#a32a17;
-    --ink:#140202;
-    --soft:#330806;
-    --mark:#140202;
-    --sel:#9c2715;
+    --hud:#f28c74;
+    --hud2:#df7d66;
+    --hudink:#1e0906;
+    --shade:#050202b3;
+    --paper:#cf4b36;
+    --grid:#b83d29;
+    --ink:#120101;
+    --soft:#2e0704;
+    --mark:#120101;
+    --sel:#b53a27;
     --cover:#190302
   }
 
@@ -53,38 +53,45 @@
   #dot[data-is="hot"] { width:6px; height:6px; opacity:1 }
   .sight { box-sizing:border-box; border:1px solid color-mix(in srgb, var(--hud) 72%, transparent); border-radius:50%; width:12px; height:12px }
 
-  /* Structured <kbd> interaction prompt */
-  #prompt {
-    position:fixed; left:50%; bottom:64px; transform:translateX(-50%);
+  /* Shared top-center vertical stack (Watch + Toast + Top Prompt) so zero overlap ever occurs */
+  #top-hud {
+    position:fixed; top:16px; left:50%; transform:translateX(-50%);
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+    width:max-content; max-width:calc(100vw - 32px);
+    pointer-events:none; z-index:12
+  }
+
+  /* Structured <kbd> interaction prompt (bottom default + top slot inside #top-hud) */
+  #prompt, #prompt-top {
     display:flex; flex-direction:column; align-items:center; gap:8px;
     width:max-content; max-width:calc(100vw - 32px); pointer-events:none;
     color:var(--hud); font:500 17px/1.3 system-ui,-apple-system,sans-serif; z-index:12
   }
-  #prompt[data-is="top"] { top:24px; bottom:auto }
-  #prompt .main {
+  #prompt { position:fixed; left:50%; bottom:64px; transform:translateX(-50%) }
+  #prompt .main, #prompt-top .main {
     display:inline-flex; align-items:center; gap:10px;
     padding:7px 14px; border-radius:8px;
     background:var(--shade); font-size:17px; letter-spacing:0.005em;
     box-shadow:0 4px 18px #0006; backdrop-filter:blur(8px)
   }
-  #prompt .main kbd {
+  #prompt .main kbd, #prompt-top .main kbd {
     display:inline-flex; align-items:center; justify-content:center;
     min-width:24px; height:24px; padding:0 6px; box-sizing:border-box;
     border:1px solid transparent; border-radius:5px;
     color:var(--hudink); background:var(--hud);
     font:700 13px/1 system-ui,-apple-system,sans-serif
   }
-  #prompt .more {
+  #prompt .more, #prompt-top .more {
     position:relative; display:inline-flex; align-items:center; gap:8px;
     padding:4px 10px; font-size:13.5px; color:var(--hud2); isolation:isolate
   }
-  #prompt .more::before {
+  #prompt .more::before, #prompt-top .more::before {
     content:""; position:absolute; inset:-2px -6px; border-radius:999px;
     background:var(--shade); filter:blur(9px); opacity:0.85; z-index:-1
   }
-  #prompt .more-item { display:inline-flex; align-items:center; gap:6px }
-  #prompt .more-sep { opacity:0.55 }
-  #prompt .more kbd {
+  #prompt .more-item, #prompt-top .more-item { display:inline-flex; align-items:center; gap:6px }
+  #prompt .more-sep, #prompt-top .more-sep { opacity:0.55 }
+  #prompt .more kbd, #prompt-top .more kbd {
     display:inline-flex; align-items:center; justify-content:center;
     min-width:20px; height:20px; padding:0 5px; box-sizing:border-box;
     border:1px solid color-mix(in srgb, var(--hud) 62%, transparent); border-radius:4px;
@@ -131,18 +138,17 @@
   .note[data-is="warn"] { border-color:#f0885a99; color:#ffd6a8 }
   #hud[data-is="red"] .note[data-is="warn"] { border-color:#ff6b52aa; color:#ff9680 }
 
-  /* Pocket watch & compass strip + auto-logging toast */
+  /* Pocket watch & compass strip + auto-logging toast (flex items inside #top-hud) */
   .watch, .toast {
-    position:fixed; left:50%; transform:translateX(-50%);
     width:max-content; max-width:calc(100vw - 32px); box-sizing:border-box;
     padding:6px 16px; border-radius:8px; backdrop-filter:blur(8px);
     background:var(--shade); color:var(--hud);
     border:1px solid color-mix(in srgb, var(--hud) 26%, transparent);
     box-shadow:0 4px 14px #0006; font-variant-numeric:tabular-nums;
-    pointer-events:none; z-index:12
+    pointer-events:none; text-align:center
   }
-  .watch { top:18px; font-size:13px; letter-spacing:0.01em }
-  .toast { top:58px; font-size:14px; font-weight:600; border-color:color-mix(in srgb, var(--hud) 48%, transparent) }
+  .watch { font-size:13px; letter-spacing:0.01em }
+  .toast { font-size:14px; font-weight:600; border-color:color-mix(in srgb, var(--hud) 48%, transparent) }
 
   /* Equatorial mount tactile setup overlays (red night-vision safe) */
   #bubble-level {
@@ -181,10 +187,6 @@
   #polar-scope .polar-target { transform:translate(var(--tx, 0px), var(--ty, 0px)) }
   #polar-scope .polar-target circle { fill:none; stroke:#ff6452ee; stroke-width:1.1 }
   #polar-scope[data-is="ok"] .polar-target circle { stroke:#74ee92ff; stroke-width:1.4 }
-  #polar-scope .polar-star { transform:translate(var(--px, 0px), var(--py, 0px)) }
-  #polar-scope .polar-star .halo { fill:#ff9b7044 }
-  #polar-scope .polar-star .core { fill:#fff1d6 }
-  #polar-scope[data-is="ok"] .polar-star .halo { fill:#74ee9255 }
   #polar-scope .eq-badge { position:fixed; top:20px; left:50%; transform:translateX(-50%) }
 
   /* Physical Two-Page Graph-Paper Field Guide Notebook */
@@ -305,9 +307,46 @@
     background:color-mix(in srgb, var(--mark) 10%, transparent)
   }
   #guide .nb-btn.accent:hover { background:color-mix(in srgb, var(--mark) 18%, transparent) }
+  #guide .nb-btn[data-is="active"] {
+    background:var(--ink); color:var(--paper); border-color:var(--ink); font-weight:700
+  }
   #guide .nb-close {
     flex-shrink:0; font-size:12px; padding:4px 9px
   }
+
+  /* Left-page ISS pass notice & guided lesson checklist */
+  #guide .iss-banner {
+    padding:6px 10px; border-radius:4px; font-size:12.5px; font-weight:600;
+    color:var(--ink); background:color-mix(in srgb, var(--sel) 65%, transparent);
+    border-left:3px solid var(--mark); font-variant-numeric:tabular-nums
+  }
+  #guide .iss-banner[data-is="live"] {
+    background:color-mix(in srgb, var(--mark) 18%, var(--paper)); color:var(--ink); font-weight:700
+  }
+  #guide .lesson-head {
+    display:flex; align-items:baseline; justify-content:space-between; gap:8px
+  }
+  #guide .lesson-list {
+    display:flex; flex-direction:column; gap:3px; margin:0; padding:0; list-style:none
+  }
+  #guide .lesson-row {
+    display:grid; grid-template-columns:16px 1fr; gap:6px; align-items:baseline;
+    padding:3px 6px; border-radius:3px; font-size:12.5px; line-height:1.35; color:var(--ink)
+  }
+  #guide .lesson-row .l-mark { font-weight:800; color:var(--mark); text-align:center }
+  #guide .lesson-row[data-is="done"] { opacity:0.72 }
+  #guide .lesson-row[data-is="done"] .l-text { text-decoration:line-through }
+  #guide .lesson-row[data-is="active"] {
+    background:var(--sel); font-weight:600; border-left:2px solid var(--mark)
+  }
+  #guide .lesson-tip {
+    padding:7px 9px; border-radius:4px; font-size:12px; line-height:1.4;
+    background:color-mix(in srgb, var(--sel) 58%, transparent);
+    border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
+    display:flex; flex-direction:column; gap:3px
+  }
+  #guide .lesson-tip strong { color:var(--ink) }
+  #guide .lesson-tip span { color:var(--soft) }
 
   /* Left-page target observing card */
   #guide .target-card {
@@ -391,16 +430,23 @@
   #guide .kv-k { color:var(--soft); font-weight:600 }
   #guide .kv-v { color:var(--ink) }
 
-  /* Keys tab: structured <dl><dt><kbd> reference */
+  /* Keys tab: structured <dl><dt><kbd> reference with sticky footer */
+  #guide .tab-pane-keys { overflow:hidden }
+  #guide .keys-body {
+    flex:1; min-height:0; overflow-y:auto; padding-right:4px;
+    display:flex; flex-direction:column; gap:10px
+  }
   #guide .key-group { display:flex; flex-direction:column; gap:5px }
   #guide .key-dl {
-    margin:0; display:grid; grid-template-columns:118px 1fr;
-    gap:4px 10px; align-items:baseline; font-size:12.5px
+    margin:0; display:grid; grid-template-columns:140px 1fr;
+    gap:6px 14px; align-items:baseline; font-size:12.5px
   }
-  #guide .key-dl dt { margin:0; white-space:nowrap }
+  #guide .key-dl dt {
+    margin:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px
+  }
   #guide .key-dl dd { margin:0; color:var(--soft) }
   #guide .key-dl kbd {
-    display:inline-block; min-width:20px; padding:1px 5px; text-align:center;
+    display:inline-block; min-width:20px; padding:1px 6px; text-align:center;
     border-radius:4px; border:1px solid color-mix(in srgb, var(--ink) 32%, transparent);
     background:color-mix(in srgb, var(--paper) 62%, #fff 38%); color:var(--ink);
     font:700 11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
@@ -438,7 +484,7 @@
   }
   #title .mode-tab {
     cursor:pointer; padding:8px 2px 10px; border:none; border-bottom:2px solid transparent;
-    margin-bottom:-1px; background:transparent; color:#eadfcb99;
+    margin-bottom:-1px; background:transparent; color:#f5ebd9d9;
     font:600 13.5px/1.2 system-ui,-apple-system,sans-serif; letter-spacing:0.01em;
     transition:color 120ms ease, border-color 120ms ease
   }
@@ -475,7 +521,7 @@
     background:rgba(255,244,223,0.14); border-color:var(--cream); outline:none
   }
   #title .title-hint {
-    font-size:12.5px; color:#eadfcb99; text-shadow:0 1px 8px #000a
+    font-size:12.5px; color:#f0e4cecc; text-shadow:0 1px 8px #000a
   }
   #title .title-hint kbd {
     display:inline-block; padding:1px 5px; margin:0 2px; border-radius:4px;
@@ -483,45 +529,52 @@
     font:600 11px/1.3 system-ui,-apple-system,sans-serif
   }
 
-  /* Keys tab footer buttons */
+  /* Keys tab sticky footer buttons */
   #guide .keys-footer {
-    margin-top:auto; padding-top:10px;
+    flex-shrink:0; padding-top:10px;
     border-top:1px solid color-mix(in srgb, var(--ink) 20%, transparent);
     display:flex; flex-wrap:wrap; gap:8px; align-items:center
   }
 
   /* Notebook scrollbars (thin paper default + dark red in night-vision mode) */
-  #guide .page, #guide .tab-pane, #guide .target-list {
+  #guide .page, #guide .tab-pane, #guide .target-list, #guide .keys-body {
     scrollbar-width:thin;
     scrollbar-color:color-mix(in srgb, var(--ink) 38%, transparent) transparent
   }
   #guide[data-is="red"] .page,
   #guide[data-is="red"] .tab-pane,
-  #guide[data-is="red"] .target-list {
+  #guide[data-is="red"] .target-list,
+  #guide[data-is="red"] .keys-body {
     scrollbar-color:#6b1a1a #190302
   }
   #guide .page::-webkit-scrollbar,
   #guide .tab-pane::-webkit-scrollbar,
-  #guide .target-list::-webkit-scrollbar { width:7px; height:7px }
+  #guide .target-list::-webkit-scrollbar,
+  #guide .keys-body::-webkit-scrollbar { width:7px; height:7px }
   #guide .page::-webkit-scrollbar-track,
   #guide .tab-pane::-webkit-scrollbar-track,
-  #guide .target-list::-webkit-scrollbar-track { background:transparent; border-radius:4px }
+  #guide .target-list::-webkit-scrollbar-track,
+  #guide .keys-body::-webkit-scrollbar-track { background:transparent; border-radius:4px }
   #guide .page::-webkit-scrollbar-thumb,
   #guide .tab-pane::-webkit-scrollbar-thumb,
-  #guide .target-list::-webkit-scrollbar-thumb {
+  #guide .target-list::-webkit-scrollbar-thumb,
+  #guide .keys-body::-webkit-scrollbar-thumb {
     background:color-mix(in srgb, var(--ink) 34%, transparent); border-radius:4px
   }
   #guide[data-is="red"] .page::-webkit-scrollbar-track,
   #guide[data-is="red"] .tab-pane::-webkit-scrollbar-track,
-  #guide[data-is="red"] .target-list::-webkit-scrollbar-track { background:#190302 }
+  #guide[data-is="red"] .target-list::-webkit-scrollbar-track,
+  #guide[data-is="red"] .keys-body::-webkit-scrollbar-track { background:#190302 }
   #guide[data-is="red"] .page::-webkit-scrollbar-thumb,
   #guide[data-is="red"] .tab-pane::-webkit-scrollbar-thumb,
-  #guide[data-is="red"] .target-list::-webkit-scrollbar-thumb {
+  #guide[data-is="red"] .target-list::-webkit-scrollbar-thumb,
+  #guide[data-is="red"] .keys-body::-webkit-scrollbar-thumb {
     background:#6b1a1a; border:1px solid #2a0809
   }
   #guide[data-is="red"] .page::-webkit-scrollbar-thumb:hover,
   #guide[data-is="red"] .tab-pane::-webkit-scrollbar-thumb:hover,
-  #guide[data-is="red"] .target-list::-webkit-scrollbar-thumb:hover { background:#8c2424 }
+  #guide[data-is="red"] .target-list::-webkit-scrollbar-thumb:hover,
+  #guide[data-is="red"] .keys-body::-webkit-scrollbar-thumb:hover { background:#8c2424 }
 
   @media (max-width: 780px) {
     #guide .spread { grid-template-columns:1fr }
@@ -533,7 +586,7 @@
 <div data-show="stop" data-style="--diameter:diameter">
   <div class="scope stop"></div>
   <div class="reticle" data-show="finder"></div>
-  <div id="polar-scope" data-show="polar_scope" data-mark="polar_ok" data-style="--px:polar_x;--py:polar_y;--tx:polar_tx;--ty:polar_ty">
+  <div id="polar-scope" data-show="polar_scope" data-mark="polar_ok" data-style="--tx:polar_tx;--ty:polar_ty">
     <svg viewBox="-100 -100 200 200" aria-hidden="true">
       <line class="polar-wire" x1="-98" y1="0" x2="-28" y2="0"/>
       <line class="polar-wire" x1="28" y1="0" x2="98" y2="0"/>
@@ -549,10 +602,6 @@
       <line class="polar-tick" x1="-25" y1="0" x2="-19" y2="0"/>
       <g class="polar-target">
         <circle cx="0" cy="0" r="4.8"/>
-      </g>
-      <g class="polar-star">
-        <circle class="halo" cx="0" cy="0" r="5.2"/>
-        <circle class="core" cx="0" cy="0" r="2.1"/>
       </g>
     </svg>
     <div class="eq-badge" data-text="polar_readout"></div>
@@ -581,10 +630,29 @@
     <div class="scope sight" data-show="sight"></div>
   </div>
 
-  <div class="watch" data-show="watch" data-mark="guide_theme"><span data-text="watch_text"></span></div>
-  <div class="toast" data-show="toast" data-mark="guide_theme"><span data-text="toast_text"></span></div>
+  <div id="top-hud">
+    <div class="watch" data-show="watch" data-mark="guide_theme"><span data-text="watch_text"></span></div>
+    <div class="toast" data-show="toast" data-mark="guide_theme"><span data-text="toast_text"></span></div>
+    <div id="prompt-top" data-show="prompt_top">
+      <div class="main">
+        <kbd data-text="prompt_key"></kbd>
+        <span data-text="prompt_verb"></span>
+      </div>
+      <div class="more" data-show="prompt_has_more">
+        <span class="more-item" data-show="prompt_has_sec">
+          <kbd data-text="prompt_sec_key"></kbd>
+          <span data-text="prompt_sec_verb"></span>
+        </span>
+        <span class="more-sep" data-show="prompt_has_both">·</span>
+        <span class="more-item" data-show="prompt_has_drop">
+          <kbd>Q</kbd>
+          <span data-text="prompt_drop_verb"></span>
+        </span>
+      </div>
+    </div>
+  </div>
 
-  <div id="prompt" data-show="prompt_show" data-mark="prompt_pos">
+  <div id="prompt" data-show="prompt_low" data-mark="prompt_pos">
     <div class="main">
       <kbd data-text="prompt_key"></kbd>
       <span data-text="prompt_verb"></span>
@@ -648,6 +716,31 @@
             <strong class="mono mark" data-text="guide_logged"></strong>
           </div>
 
+          <div class="iss-banner" data-show="iss_notice_show" data-mark="iss_notice_kind" data-text="iss_notice"></div>
+
+          <div class="section" data-show="lesson_active">
+            <div class="lesson-head">
+              <h2 data-text="lesson_title"></h2>
+              <strong class="mono mark" data-text="lesson_progress"></strong>
+            </div>
+            <ul class="lesson-list" data-list="lesson_steps">
+              <template>
+                <li class="lesson-row" data-field-mark="2">
+                  <span class="l-mark" data-field="0"></span>
+                  <span class="l-text" data-field="1"></span>
+                </li>
+              </template>
+            </ul>
+            <div class="lesson-tip" data-show="lesson_has_active">
+              <strong data-text="lesson_how"></strong>
+              <span data-text="lesson_why"></span>
+            </div>
+            <div class="lesson-tip" data-show="lesson_complete">
+              <strong>Lesson complete ✓</strong>
+              <span>Try the other telescope rig or hunt all 36 targets on the Sky tab.</span>
+            </div>
+          </div>
+
           <div class="section" data-show="has_target">
             <h2>Selected Target</h2>
             <div class="target-card">
@@ -690,7 +783,7 @@
             </div>
           </div>
 
-          <!-- Tab 2: Gear (Live Optics & EQ Mount Card) -->
+          <!-- Tab 2: Gear (Live Optics, Filters, GoTo & EQ Mount Card) -->
           <div class="tab-pane" data-show="guide_tab=gear">
             <div class="pane-head">
               <h2>Optics &amp; Mount</h2>
@@ -712,6 +805,31 @@
                 <span class="kv-v mono" data-text="gear_limit"></span>
                 <span class="kv-k">Fitted</span>
                 <span class="kv-v" data-text="gear_accessories"></span>
+                <span class="kv-k">Finder Align</span>
+                <span class="kv-v mono" data-text="gear_finder_align"></span>
+                <span class="kv-k">Collimation</span>
+                <span class="kv-v mono" data-text="gear_collimation"></span>
+                <span class="kv-k">Seeing / Dew</span>
+                <span class="kv-v mono" data-text="gear_seeing"></span>
+              </div>
+            </div>
+
+            <div class="nb-card">
+              <h2>Eyepiece Filters</h2>
+              <div class="soft" data-text="gear_filter_eyepiece"></div>
+              <div class="btn-row">
+                <button id="filter_none" class="nb-btn" data-do="filter_none" data-mark="filter_none_mark">No Filter</button>
+                <button id="filter_moon" class="nb-btn" data-do="filter_moon" data-mark="filter_moon_mark">Moon Filter (ND25)</button>
+                <button id="filter_uhc" class="nb-btn" data-do="filter_uhc" data-mark="filter_uhc_mark">UHC Nebula Filter</button>
+              </div>
+            </div>
+
+            <div class="nb-card">
+              <h2>GoTo Hand Controller</h2>
+              <div class="soft" data-text="goto_status"></div>
+              <div class="btn-row">
+                <button id="toggle_goto" class="nb-btn" data-do="toggle_goto" data-mark="goto_plug_mark" data-text="goto_plug_label">Plug GoTo Hand Controller</button>
+                <button id="slew_goto" class="nb-btn accent" data-show="goto_can_slew" data-do="slew_goto">Slew GoTo to Selected Target (G)</button>
               </div>
             </div>
 
@@ -720,8 +838,12 @@
               <div class="kv-list">
                 <span class="kv-k">Tripod Level</span>
                 <span class="kv-v mono" data-text="eq_status_level"></span>
+                <span class="kv-k">Lock Screws</span>
+                <span class="kv-v mono" data-text="eq_status_screws"></span>
                 <span class="kv-k">RA Balance</span>
                 <span class="kv-v mono" data-text="eq_status_balance"></span>
+                <span class="kv-k">DEC Balance</span>
+                <span class="kv-v mono" data-text="eq_status_dec"></span>
                 <span class="kv-k">Clutches</span>
                 <span class="kv-v" data-text="eq_status_clutches"></span>
                 <span class="kv-k">Polar Error</span>
@@ -730,11 +852,20 @@
             </div>
           </div>
 
-          <!-- Tab 3: Nights (Boulder Site & Time Controls) -->
+          <!-- Tab 3: Nights (Boulder Site, Dark-Sky Mode & Time Controls) -->
           <div class="tab-pane" data-show="guide_tab=nights">
             <div class="pane-head">
               <h2>Observing Night</h2>
               <span class="mono soft">40.0° N · 105.3° W</span>
+            </div>
+
+            <div class="nb-card">
+              <h2>Sky Mode</h2>
+              <div class="soft">Switch between the historic October 21 half-moon night and a moonless New Moon dark sky for faint nebulae.</div>
+              <div class="btn-row">
+                <button id="night_oct21" class="nb-btn" data-do="night_oct21" data-mark="night_oct21_mark">Oct 21 — Orionids &amp; Half Moon</button>
+                <button id="night_newmoon" class="nb-btn" data-do="night_newmoon" data-mark="night_newmoon_mark">New Moon Dark Sky (Bortle 4, SQM 21.1)</button>
+              </div>
             </div>
 
             <div class="nb-card">
@@ -755,7 +886,7 @@
 
             <div class="nb-card">
               <h2>Advance Night</h2>
-              <div class="soft">Jump ahead for rising winter nebulae, moonset, or Galilean moon transits.</div>
+              <div class="soft">Jump ahead for rising winter nebulae, moonset, ISS lunar transit, or Galilean moon transits.</div>
               <div class="btn-row">
                 <button id="wait_15" class="nb-btn" data-do="wait 15">+15 min</button>
                 <button id="wait_60" class="nb-btn" data-do="wait 60">+1 hr</button>
@@ -765,61 +896,66 @@
             </div>
           </div>
 
-          <!-- Tab 4: Keys (Structured Controls Reference) -->
-          <div class="tab-pane" data-show="guide_tab=keys">
+          <!-- Tab 4: Keys (Structured Controls Reference with Sticky Footer) -->
+          <div class="tab-pane tab-pane-keys" data-show="guide_tab=keys">
             <div class="pane-head">
               <h2>Controls</h2>
               <span class="soft">Keyboard &amp; Mouse</span>
             </div>
 
-            <div class="key-group">
-              <h2>On Foot</h2>
-              <dl class="key-dl">
-                <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk around house, yard &amp; shed</dd>
-                <dt><kbd>C</kbd></dt><dd>Crouch / stand</dd>
-                <dt><kbd>RMB</kbd></dt><dd>Hold for inspect zoom</dd>
-                <dt><kbd>E</kbd></dt><dd>Pick up, fit, flip switch, open door</dd>
-                <dt><kbd>X</kbd></dt><dd>Take off or disassemble fitted gear</dd>
-                <dt><kbd>Q</kbd></dt><dd>Drop carried item</dd>
-                <dt><kbd>L</kbd></dt><dd>Cycle headlamp (red / white / off)</dd>
-                <dt><kbd>T</kbd></dt><dd>Toggle green astronomy laser</dd>
-                <dt><kbd>V</kbd></dt><dd>Toggle pocket watch &amp; compass</dd>
-                <dt><kbd>N</kbd></dt><dd>Toggle constellation lines</dd>
-                <dt><kbd>Tab</kbd></dt><dd>Open / close Field Guide</dd>
-              </dl>
-            </div>
+            <div class="keys-body">
+              <div class="key-group">
+                <h2>On Foot</h2>
+                <dl class="key-dl">
+                  <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>Walk around house, yard &amp; shed</dd>
+                  <dt><kbd>C</kbd></dt><dd>Crouch / stand</dd>
+                  <dt><kbd>RMB</kbd></dt><dd>Hold for inspect zoom</dd>
+                  <dt><kbd>E</kbd></dt><dd>Pick up, fit, tighten screw, flip switch, open door</dd>
+                  <dt><kbd>X</kbd></dt><dd>Take off or disassemble fitted gear</dd>
+                  <dt><kbd>Q</kbd></dt><dd>Drop carried item</dd>
+                  <dt><kbd>L</kbd></dt><dd>Cycle headlamp (red / white / off)</dd>
+                  <dt><kbd>F</kbd></dt><dd>Toggle handheld red LED flashlight</dd>
+                  <dt><kbd>T</kbd></dt><dd>Toggle green astronomy laser</dd>
+                  <dt><kbd>G</kbd></dt><dd>GoTo slew to selected target (when plugged in)</dd>
+                  <dt><kbd>V</kbd></dt><dd>Raise wrist watch &amp; compass readout</dd>
+                  <dt><kbd>N</kbd></dt><dd>Toggle constellation lines</dd>
+                  <dt><kbd>Tab</kbd></dt><dd>Open / close Field Guide</dd>
+                </dl>
+              </div>
 
-            <div class="key-group">
-              <h2>Rough Aim (Grab Tube)</h2>
-              <dl class="key-dl">
-                <dt><kbd>WASD</kbd> / <kbd>Mouse</kbd></dt><dd>Slew optical tube by hand</dd>
-                <dt><kbd>Shift</kbd></dt><dd>Fine aim (6× slower)</dd>
-                <dt><kbd>E</kbd></dt><dd>Step into finder / eyepiece</dd>
-                <dt><kbd>V</kbd></dt><dd>1× sight along the tube</dd>
-                <dt><kbd>T</kbd></dt><dd>Aim green laser along barrel</dd>
-                <dt><kbd>Q</kbd></dt><dd>Release tube</dd>
-              </dl>
-            </div>
+              <div class="key-group">
+                <h2>Rough Aim (Grab Tube)</h2>
+                <dl class="key-dl">
+                  <dt><kbd>WASD</kbd> / <kbd>Mouse</kbd></dt><dd>Slew optical tube by hand</dd>
+                  <dt><kbd>Shift</kbd></dt><dd>Fine aim (6× slower)</dd>
+                  <dt><kbd>E</kbd></dt><dd>Step into finder / eyepiece</dd>
+                  <dt><kbd>V</kbd></dt><dd>1× sight along the tube</dd>
+                  <dt><kbd>T</kbd></dt><dd>Aim green laser along barrel</dd>
+                  <dt><kbd>Q</kbd></dt><dd>Release tube</dd>
+                </dl>
+              </div>
 
-            <div class="key-group">
-              <h2>Eyepiece &amp; Finder</h2>
-              <dl class="key-dl">
-                <dt><kbd>Scroll</kbd> / <kbd>[</kbd><kbd>]</kbd></dt><dd>Rack focuser in / out</dd>
-                <dt><kbd>E</kbd></dt><dd>Switch between 8×50 finder &amp; eyepiece</dd>
-                <dt><kbd>V</kbd></dt><dd>Toggle 1× upright sight</dd>
-                <dt><kbd>R</kbd></dt><dd>Lock / unlock EQ clutches</dd>
-                <dt><kbd>Q</kbd></dt><dd>Step away from telescope</dd>
-              </dl>
-            </div>
+              <div class="key-group">
+                <h2>Eyepiece &amp; Finder</h2>
+                <dl class="key-dl">
+                  <dt><kbd>Scroll</kbd> / <kbd>[</kbd><kbd>]</kbd></dt><dd>Rack focuser in / out</dd>
+                  <dt><kbd>E</kbd></dt><dd>Switch between 8×50 finder &amp; eyepiece</dd>
+                  <dt><kbd>R</kbd> + <kbd>WASD</kbd></dt><dd>Align finder crosshairs / collimate Big Tub 8</dd>
+                  <dt><kbd>V</kbd></dt><dd>Toggle 1× upright sight</dd>
+                  <dt><kbd>R</kbd></dt><dd>Lock / unlock EQ clutches (Larkspur 80)</dd>
+                  <dt><kbd>Q</kbd></dt><dd>Step away from telescope</dd>
+                </dl>
+              </div>
 
-            <div class="key-group">
-              <h2>Equatorial Setup</h2>
-              <dl class="key-dl">
-                <dt><kbd>E</kbd> on tripod</dt><dd>Level tripod bubble (<kbd>WASD</kbd>)</dd>
-                <dt><kbd>E</kbd> on weight</dt><dd>Slide counterweight (<kbd>W</kbd>/<kbd>S</kbd> or <kbd>Scroll</kbd>)</dd>
-                <dt><kbd>E</kbd> on EQ head</dt><dd>Polar scope (<kbd>WASD</kbd> az/alt bolts)</dd>
-                <dt><kbd>R</kbd> / <kbd>Shift</kbd></dt><dd>Toggle clutches / fine adjustment</dd>
-              </dl>
+              <div class="key-group">
+                <h2>Equatorial Setup</h2>
+                <dl class="key-dl">
+                  <dt><kbd>E</kbd> on tripod</dt><dd>Level tripod bubble (<kbd>WASD</kbd>)</dd>
+                  <dt><kbd>E</kbd> on weight</dt><dd>RA counterweight (<kbd>W</kbd><kbd>S</kbd>) &amp; DEC tube slide (<kbd>A</kbd><kbd>D</kbd>)</dd>
+                  <dt><kbd>E</kbd> on EQ head</dt><dd>Tighten 4 lock screws, then polar scope (<kbd>WASD</kbd>)</dd>
+                  <dt><kbd>R</kbd> / <kbd>Shift</kbd></dt><dd>Toggle clutches / fine adjustment</dd>
+                </dl>
+              </div>
             </div>
 
             <div class="keys-footer">

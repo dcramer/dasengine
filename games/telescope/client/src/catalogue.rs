@@ -4,7 +4,9 @@ use das_math::{Quat, Vec3, acos, cos, exp, ln, powf, sin_cos, tan};
 use das_render::{Body, Eye, Item, Pack, Puff, PuffKind, Scene, named};
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
-use telescope_shared::sky::{AXES, DEG, Optic, SIDEREAL, SkyState, angles, equatorial, night_light};
+#[cfg(test)]
+use telescope_shared::sky::SIDEREAL;
+use telescope_shared::sky::{AXES, DEG, Optic, SkyState, angles, equatorial, night_light};
 use telescope_shared::sky_events;
 
 const ARCSEC: f32 = DEG / 3600.;
@@ -594,6 +596,7 @@ impl Catalogue {
     }
 
     /// Full sky draw including optional Bahtinov 3-spike diffraction rendering on bright stars.
+    #[cfg(test)]
     pub fn draw_full(
         &self,
         scene: &mut Scene,
