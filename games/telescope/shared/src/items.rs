@@ -1081,10 +1081,37 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         return false;
     }
     let Some(eye) = player_eye(world, player) else { return false };
+    // Setting down a ground mount (tripod or Dobsonian base) with Q places it
+    // cleanly upright on the ground instead of tossing/bouncing it forward.
+    if is_ground_mount(gear.kind)
+        && let Some((at, yaw)) = find_ground_placement(world, &eye, player, gear.kind)
+    {
+        return place_base(world, player, item, at, yaw);
+    }
     let part = spec(gear.kind);
     let forward = eye.turn.forward();
     let flat = forward.along_plane(Vec3::Y).direction_or(-Vec3::Z);
-    let desired = eye.at.narrow() + forward * if part.two_handed { 0.85 } else { 0.58 } - Vec3::Y * 0.22;
+    let desired = if part.two_handed {
+        // Set heavy two-handed equipment down gently near floor level right ahead.
+        let probe_at = eye.at.narrow() + flat * 0.85;
+        let floor_y = world
+            .derived_before::<Space>()
+            .and_then(|space| {
+                let above = Spot { at: (probe_at + Vec3::Y * 0.4).wide(), ..eye };
+                space
+                    .ray(
+                        world,
+                        &above,
+                        -Vec3::Y * 2.4,
+                        What::layers(layer::SOLID).without(LAYER_GEAR).but(player),
+                    )
+                    .map(|hit| (probe_at.y + 0.4) - 2.4 * hit.part)
+            })
+            .unwrap_or(eye.at.narrow().y - 1.55);
+        Vec3::new(probe_at.x, floor_y + 0.04, probe_at.z)
+    } else {
+        eye.at.narrow() + forward * 0.58 - Vec3::Y * 0.22
+    };
     let release = world
         .derived_before::<Space>()
         .and_then(|space| {
@@ -1095,8 +1122,12 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         })
         .unwrap_or(desired);
     let walker_vel = world.get::<Walker>(player).map_or(Vec3::ZERO, |w| w.velocity);
-    let velocity = walker_vel + flat * if part.two_handed { 0.35 } else { 0.45 } + Vec3::new(0.0, -0.25, 0.0);
-    let spin = if part.two_handed { Vec3::ZERO } else { Vec3::new(0.18, 0.10, 0.14) };
+    let (velocity, spin) = if part.two_handed {
+        // Heavy gear settles smoothly where set down instead of bouncing forward.
+        (Vec3::new(0.0, -0.05, 0.0), Vec3::ZERO)
+    } else {
+        (walker_vel + flat * 0.35 + Vec3::new(0.0, -0.20, 0.0), Vec3::new(0.18, 0.10, 0.14))
+    };
 
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
@@ -1107,7 +1138,11 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         Spot { at: release.wide(), turn: Quat::around(Vec3::Y, atan2(-flat.x, -flat.z)), place: eye.place },
     );
     world.insert(item, collider_for(part, true));
-    world.insert(item, mass_for(part));
+    let mut mass = mass_for(part);
+    if part.two_handed {
+        mass.bounce = 0.01;
+    }
+    world.insert(item, mass);
     world.insert(item, Moving { velocity, spin, still_for: 0.0, ..Moving::default() });
     wake(world, item);
     sync_fitted_transforms(world);
