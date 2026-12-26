@@ -127,7 +127,10 @@ impl Rig {
         let offset = (Vec3::Y * ((low + high) * 0.5)).wide();
         let start = Spot { at: before.at + offset, ..before };
         let space = world.derived::<Space>();
-        let what = What::layers(layer::SOLID | layer::BODY).but(player);
+        // Other walkers only see the carrier's capsule. Use the same distance
+        // here so entering the tube's turning radius cannot shove the carrier.
+        let solids = What::layers(layer::SOLID);
+        let body = What::layers(layer::SOLID | layer::BODY).but(player);
         let mut velocity = (after.at - before.at).narrow() / seconds;
         let intended = velocity;
         // Guide the ends through the jambs when walking straight through.
@@ -143,7 +146,7 @@ impl Rig {
         {
             velocity.z = (dz * 8.).clamp(-1., 1.);
         }
-        let near = space.near(world, &start, envelope.reach() + velocity.length() * seconds + SKIN, what);
+        let near = space.near(world, &start, envelope.reach() + velocity.length() * seconds + SKIN, solids);
         let slid = near.slide(envelope, Quat::NONE, start.at, velocity, seconds);
         velocity = slid.velocity;
         after.at.x = slid.at.x;
@@ -169,8 +172,8 @@ impl Rig {
         }
         let middle = Spot { at: after.at + offset, ..after };
         let torso = Spot { at: after.at + (Vec3::Y * 0.9).wide(), ..after };
-        if !space.touching(world, envelope, &middle, 0., what).is_empty()
-            || !space.touching(world, Form::capsule(0.35, 1.8), &torso, 0., what).is_empty()
+        if !space.touching(world, envelope, &middle, 0., solids).is_empty()
+            || !space.touching(world, Form::capsule(0.35, 1.8), &torso, 0., body).is_empty()
         {
             after.at = before.at;
             velocity = Vec3::ZERO;
@@ -267,15 +270,44 @@ mod tests {
     }
 
     #[test]
+    fn a_nearby_player_neither_shoves_the_carrier_nor_stops_a_step_away() {
+        let mut world = new_world::<Telescope>();
+        let place = world.spawn((Spot::default(), Place::default()));
+        let feet = Spot { place, ..Spot::default() };
+        let body = Collider {
+            size: Vec3::new(0.7, 1.8, 0.7),
+            middle: Vec3::Y * 0.9,
+            form: form::CAPSULE,
+            layers: layer::BODY,
+        };
+        let player = world.spawn((feet, Walker::default(), body));
+        world.spawn((Spot { at: (Vec3::X * 0.85).wide(), ..feet }, body));
+        let rig = Rig { phase: CARRY, carrier: player, ..Rig::default() };
+        rig.protect(&mut world, player, feet, 1. / 60.);
+        assert_eq!(world.get_or_default::<Spot>(player).at, feet.at);
+
+        // A wall leaves 9 cm behind the tube, enough for a normal step away.
+        world.spawn((Spot { at: Vec3::new(-1.5, 1., 0.).wide(), ..feet }, Collider::default()));
+        world.refresh::<Space>();
+        let step = Vec3::X * -0.03;
+        let velocity = step * 60.;
+        world.get_mut::<Walker>(player).unwrap().velocity = velocity;
+        world.insert(player, Spot { at: feet.at + step.wide(), ..feet });
+        rig.protect(&mut world, player, feet, 1. / 60.);
+        assert!(world.get_or_default::<Spot>(player).at.distance(feet.at + step.wide()) < 1e-6);
+        assert_eq!(world.get_or_default::<Walker>(player).velocity, velocity);
+    }
+
+    #[test]
     fn skim_the_edges_of_the_carry_band_without_losing_sideways_motion() {
-        for (height, layers) in [(0.291, layer::SOLID), (2.259, layer::SOLID), (1.2, layer::BODY)] {
+        for height in [0.291, 2.259] {
             let mut world = new_world::<Telescope>();
             let place = world.spawn((Spot::default(), Place::default()));
             let feet = Spot { place, ..Spot::default() };
             let player = world.spawn((feet, Walker::default()));
             // The top or bottom catches just one millimetre of the tube's turn.
             let obstacle = Spot { at: Vec3::new(1.5, height, 0.).wide(), ..feet };
-            world.spawn((obstacle, Collider { layers, size: Vec3::new(1., 1., 4.), ..Collider::default() }));
+            world.spawn((obstacle, Collider { size: Vec3::new(1., 1., 4.), ..Collider::default() }));
             let rig = Rig { phase: CARRY, carrier: player, ..Rig::default() };
             for tick in 0..40 {
                 // Start one tick already 5 mm inside the rim. A vertical
