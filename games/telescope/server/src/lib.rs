@@ -4,12 +4,56 @@ mod yard;
 use das_entity::{Entity, World};
 use das_math::{DVec3, Quat, Vec3};
 use das_movement::{Legs, Walker};
-use das_physics::{Collider, form, layer};
+use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
-use telescope_shared::{Action, Aim, BEARING, Rig, Telescope, USE, handling::*, sky::DEG};
+use telescope_shared::{Action, Aim, BEARING, Rig, Telescope, USE, gear, handling::*, sky::DEG};
 
 pub struct TelescopeRules;
+
+fn step_away(world: &mut World, rig: Rig) -> bool {
+    // Q and a final slew can share a tick. Rebuild the boxes at the new pointing.
+    gear::prepare(world);
+    let space = world.refresh::<Space>();
+    let feet = world.get_or_default::<Spot>(rig.observer);
+    let what = What::layers(layer::SOLID | layer::BODY).but(rig.observer);
+    let clear = |spot: Spot| {
+        let middle = Spot { at: spot.at + (Vec3::Y * 0.9).wide(), ..spot };
+        space.touching(world, Form::capsule(0.35, 1.8), &middle, 0., what).is_empty()
+    };
+    if clear(feet) {
+        return true;
+    }
+
+    // Try the focuser side first, then the rest of the pad if it is crowded.
+    let [tube, _, _, base, ..] = rig.assembled();
+    let centre = base.at + Vec3::Y * SKIN;
+    let right = tube.turn.right().along_plane(Vec3::Y);
+    let mut choices = Vec::new();
+    for angle in -18_i32..18 {
+        let direction = Quat::around(Vec3::Y, angle as f32 * 10. * DEG).turn(right);
+        for ring in 6..=20 {
+            let at = centre + direction * (ring as f32 * 0.1);
+            // The pad is 4.6 m square. Keep the entire footprint on it.
+            if at.x.abs().max(at.z.abs()) <= 2.30 - 0.35 {
+                let distance = (at - feet.at.narrow()).length_squared();
+                choices.push((
+                    angle.abs() >= 9,
+                    distance,
+                    Spot { at: at.wide(), turn: Quat::facing(-direction, Vec3::Y), ..feet },
+                ));
+            }
+        }
+    }
+    choices.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
+    for (_, _, spot) in choices {
+        if clear(spot) {
+            world.insert(rig.observer, spot);
+            return true;
+        }
+    }
+    false
+}
 
 impl Rules for TelescopeRules {
     type Game = Telescope;
@@ -41,7 +85,13 @@ impl Rules for TelescopeRules {
             rig.az = aim.az;
             rig.alt = aim.alt;
             if aim.view == 0 {
-                rig.observer = Entity::NONE;
+                world.insert(base, rig);
+                if step_away(world, rig) {
+                    rig.observer = Entity::NONE;
+                } else {
+                    // No safe exit yet. Stay at the finder until someone moves.
+                    world.get_mut::<Aim>(rig.observer).unwrap().view = 1;
+                }
             }
         } else if rig.busy() {
             let change = |rig: &mut Rig, phase| {
@@ -93,6 +143,7 @@ impl Rules for TelescopeRules {
                     }
                     Action::Observe => {
                         rig.observer = player;
+                        world.get_mut::<Walker>(player).unwrap().velocity = Vec3::ZERO;
                         let mut aim = world.get_mut::<Aim>(player).unwrap();
                         aim.view = 1;
                         aim.az = rig.az;

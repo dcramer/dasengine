@@ -1,9 +1,9 @@
 //! Approach using ordinary walker sweeps. The server starts a clip only once the feet and gaze agree.
-use crate::{BEARING, Rig, TUBE};
+use crate::{BEARING, EYEPIECE, FINDER, Rig, TUBE, sky::DEG};
 use das_entity::{Entity, World};
 use das_math::{Quat, Vec3, atan2, sin_cos};
 use das_movement::{Legs, Walker, Wish};
-use das_physics::{Collider, Form, Space, What, form, layer};
+use das_physics::{Collider, Form, Placed, SKIN, Space, What, form, gap, layer};
 use das_place::Spot;
 
 pub const FREE: u32 = 0;
@@ -41,32 +41,40 @@ impl Rig {
     }
     /// Where to stand for contact. Step back from the bench as the tube comes up.
     pub fn stance(self, feet: Vec3) -> (Vec3, Vec3, f32) {
+        self.route(feet, None)
+    }
+
+    fn route(self, feet: Vec3, obstruction: Option<Vec3>) -> (Vec3, Vec3, f32) {
         if self.phase >= OFFER {
-            // Walk around the open side of the pad. The focuser points out on
-            // the far side of the tube. Never pass a hand through it to get there.
-            let radial = (feet - BEARING).along_plane(Vec3::Y);
-            let mut angle = atan2(radial.z, radial.x);
-            if angle < -std::f32::consts::FRAC_PI_2 {
-                angle += std::f32::consts::TAU;
-            }
+            let parts = self.assembled();
+            // Rotate the authored 213° marks by the change in tube yaw only.
+            // This keeps the clip coordinates exact at the original bearing,
+            // and the feet level even when the tube points straight up.
+            let yaw = Quat::around(Vec3::Y, 213. * DEG - self.az);
             let work = match self.fitted {
-                0 => -self.assembled()[0].turn.right(),
-                1 => Vec3::new(0.69, 0.0, 0.49),
-                _ => Vec3::new(-0.91, 0.0, -0.24),
+                0 => parts[0].turn.right() * -0.86,
+                1 => yaw.turn(Vec3::new(0.69, 0., 0.49)),
+                _ => yaw.turn(Vec3::new(-0.91, 0., -0.24)),
             };
-            let mut target = atan2(work.z, work.x);
-            if target < 0.0 {
-                target += std::f32::consts::TAU;
-            }
-            let gap = target - angle;
+            let radial = (feet - BEARING).along_plane(Vec3::Y);
+            // Signed shortest arc in XZ, including across the atan2 cut.
+            let arc = |to: Vec3| atan2(to.cross(radial).y, radial.dot(to));
+            let gap = arc(work);
             let next = if gap.abs() > 0.52 {
-                let (z, x) = sin_cos(angle + gap.signum() * 0.48);
+                // Take the longer arc only if the short one crosses the case.
+                let blocked = obstruction.is_some_and(|at| {
+                    let to_case = arc(at - BEARING);
+                    to_case.signum() == gap.signum() && to_case.abs() < gap.abs()
+                });
+                let angle = atan2(radial.z, radial.x);
+                let step = if blocked { -0.48 } else { 0.48 };
+                let (z, x) = sin_cos(angle + gap.signum() * step);
                 Vec3::new(x, 0., z) * 1.10
             } else {
-                work * if self.fitted == 0 { 0.86 } else { 1.0 }
+                work
             };
             let goal = BEARING + next;
-            let socket = self.assembled()[self.fitted as usize].at;
+            let socket = parts[self.fitted as usize].at;
             let facing = (socket - feet).along_plane(Vec3::Y).direction_or(-Vec3::X);
             (goal, facing, if self.fitted == 0 { -0.53 } else { -0.67 })
         } else if self.fitted == 0 {
@@ -83,7 +91,8 @@ impl Rig {
     pub fn approach(self, world: &World) -> (Wish, bool) {
         let body = world.get_or_default::<Spot>(self.carrier);
         let feet = body.at.narrow();
-        let (goal, facing, pitch) = self.stance(feet);
+        let case = (FINDER + EYEPIECE) * 0.5;
+        let (goal, facing, pitch) = self.route(feet, Some(case));
         let walk = world.get_or_default::<Legs>(self.carrier).walk;
         let gap = (goal - feet).along_plane(Vec3::Y);
         let local = body.turn.inverse().turn(facing);
@@ -118,8 +127,7 @@ impl Rig {
         let offset = (Vec3::Y * ((low + high) * 0.5)).wide();
         let start = Spot { at: before.at + offset, ..before };
         let space = world.derived::<Space>();
-        let what = What::layers(layer::SOLID);
-        let near = space.near(world, &start, 1.4, what);
+        let what = What::layers(layer::SOLID | layer::BODY).but(player);
         let mut velocity = (after.at - before.at).narrow() / seconds;
         let intended = velocity;
         // Guide the ends through the jambs when walking straight through.
@@ -135,24 +143,154 @@ impl Rig {
         {
             velocity.z = (dz * 8.).clamp(-1., 1.);
         }
-        let mut slid = near.slide(envelope, Quat::NONE, start.at, velocity, seconds);
-        if !slid.bumps.is_empty() || velocity.z != intended.z {
-            after.at.x = slid.at.x;
-            after.at.z = slid.at.z;
-            let middle = Spot { at: after.at + offset, ..after };
-            let torso = Spot { at: after.at + (Vec3::Y * 0.9).wide(), ..after };
-            let body = What::layers(layer::SOLID | layer::BODY).but(player);
-            if !space.touching(world, envelope, &middle, 0., what).is_empty()
-                || !space.touching(world, Form::capsule(0.35, 1.8), &torso, -0.001, body).is_empty()
-            {
-                after.at = before.at;
-                slid.velocity = Vec3::ZERO;
+        let near = space.near(world, &start, envelope.reach() + velocity.length() * seconds + SKIN, what);
+        let slid = near.slide(envelope, Quat::NONE, start.at, velocity, seconds);
+        velocity = slid.velocity;
+        after.at.x = slid.at.x;
+        after.at.z = slid.at.z;
+
+        // Only the walker can change height. If slide escaped over a lip or under
+        // a shelf, measure sideways clearance from the cylinder axis at the real
+        // height. Push out along that normal, keeping the tangential velocity.
+        if (slid.at.y - after.at.y - offset.y).abs() > 1e-6 {
+            let axis = Form::capsule(0.0001, high - low);
+            for (_, thing) in near.things() {
+                let at = (after.at + offset - near.origin()).narrow();
+                let carried = Placed { at, form: envelope, turn: Quat::NONE };
+                if gap(&carried, thing).distance > 0. {
+                    continue;
+                }
+                let side = gap(&Placed { form: axis, ..carried }, thing);
+                if let Some(normal) = side.normal.along_plane(Vec3::Y).direction() {
+                    after.at += (normal * (radius + SKIN - side.distance)).wide();
+                    velocity -= normal * velocity.dot(normal).min(0.);
+                }
             }
-            world.insert(player, after);
-            if let Some(mut walker) = world.get_mut::<Walker>(player) {
-                walker.velocity.x = slid.velocity.x;
-                walker.velocity.z = slid.velocity.z;
+        }
+        let middle = Spot { at: after.at + offset, ..after };
+        let torso = Spot { at: after.at + (Vec3::Y * 0.9).wide(), ..after };
+        if !space.touching(world, envelope, &middle, 0., what).is_empty()
+            || !space.touching(world, Form::capsule(0.35, 1.8), &torso, 0., what).is_empty()
+        {
+            after.at = before.at;
+            velocity = Vec3::ZERO;
+        }
+        world.insert(player, after);
+        if velocity != intended
+            && let Some(mut walker) = world.get_mut::<Walker>(player)
+        {
+            walker.velocity.x = velocity.x;
+            walker.velocity.z = velocity.z;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Telescope;
+    use das_game::new_world;
+    use das_place::Place;
+
+    #[test]
+    fn working_marks_turn_with_the_tube_from_every_approach() {
+        for az in [0., 90., 213., 315.] {
+            let original = Rig::default().assembled()[0].turn.right();
+            for (fitted, mark) in [
+                (0, -Rig::default().assembled()[0].turn.right() * 0.86),
+                (1, Vec3::new(0.69, 0., 0.49)),
+                (2, Vec3::new(-0.91, 0., -0.24)),
+            ] {
+                let rig = Rig { az: az * DEG, fitted, phase: OFFER, ..Rig::default() };
+                let right = rig.assembled()[0].turn.right();
+                let work =
+                    right * mark.dot(original) + Vec3::Y.cross(right) * mark.dot(Vec3::Y.cross(original));
+                if az == 213. {
+                    assert_eq!(rig.stance(BEARING + mark).0, BEARING + mark);
+                }
+                for degree in 0..360 {
+                    let (z, x) = sin_cos(degree as f32 * DEG);
+                    let mut radial = Vec3::new(x, 0., z) * 1.4;
+                    let error = |r: Vec3| atan2(work.cross(r).y.abs(), work.dot(r));
+                    // Even from directly opposite, six 0.48 rad steps and a final reach suffice.
+                    for _ in 0..7 {
+                        let next = rig.stance(BEARING + radial).0 - BEARING;
+                        if next.distance(work) < 1e-6 {
+                            assert!(error(radial) <= 0.521);
+                            break;
+                        }
+                        assert!((next.length() - 1.10).abs() < 1e-6);
+                        assert!(
+                            (error(radial) - error(next) - 0.48).abs() < 1e-5,
+                            "az {az}, fitted {fitted}, approach {degree}"
+                        );
+                        radial = next;
+                    }
+                    assert!(rig.stance(BEARING + radial).0.distance(BEARING + work) < 1e-6);
+
+                    // With the case in the way the route can be longer, but
+                    // it must reach the same mark within one revolution.
+                    let case = (FINDER + EYEPIECE) * 0.5;
+                    let mut at = BEARING + Vec3::new(x, 0., z) * 1.4;
+                    for _ in 0..14 {
+                        at = rig.route(at, Some(case)).0;
+                    }
+                    assert!(at.distance(BEARING + work) < 1e-6);
+                }
             }
+        }
+    }
+
+    #[test]
+    fn keep_the_legs_clear_below_the_carry_band() {
+        for layers in [layer::SOLID, layer::BODY] {
+            let mut world = new_world::<Telescope>();
+            let place = world.spawn((Spot::default(), Place::default()));
+            let before = Spot { place, ..Spot::default() };
+            let after = Spot { at: (Vec3::X * 0.03).wide(), ..before };
+            let player = world.spawn((after, Walker::default()));
+            // The capsule would overlap by half a millimetre. The carry cylinder misses.
+            let obstacle = Spot { at: Vec3::new(0.4795, 0.35, 0.).wide(), ..before };
+            world.spawn((
+                obstacle,
+                Collider { layers, size: Vec3::new(0.2, 0.2, 0.2), ..Collider::default() },
+            ));
+            let rig = Rig { phase: CARRY, carrier: player, ..Rig::default() };
+            rig.protect(&mut world, player, before, 1. / 60.);
+            let feet = world.get_or_default::<Spot>(player);
+            let torso = Spot { at: feet.at + (Vec3::Y * 0.9).wide(), ..feet };
+            let space = world.derived::<Space>();
+            assert!(
+                space.touching(&world, Form::capsule(0.35, 1.8), &torso, 0., What::layers(layers)).is_empty()
+            );
+        }
+    }
+
+    #[test]
+    fn skim_the_edges_of_the_carry_band_without_losing_sideways_motion() {
+        for (height, layers) in [(0.291, layer::SOLID), (2.259, layer::SOLID), (1.2, layer::BODY)] {
+            let mut world = new_world::<Telescope>();
+            let place = world.spawn((Spot::default(), Place::default()));
+            let feet = Spot { place, ..Spot::default() };
+            let player = world.spawn((feet, Walker::default()));
+            // The top or bottom catches just one millimetre of the tube's turn.
+            let obstacle = Spot { at: Vec3::new(1.5, height, 0.).wide(), ..feet };
+            world.spawn((obstacle, Collider { layers, size: Vec3::new(1., 1., 4.), ..Collider::default() }));
+            let rig = Rig { phase: CARRY, carrier: player, ..Rig::default() };
+            for tick in 0..40 {
+                // Start one tick already 5 mm inside the rim. A vertical
+                // push-out alone would leave the hands stuck there.
+                if tick == 20 {
+                    world.get_mut::<Spot>(player).unwrap().at.x = 0.095;
+                }
+                let before = world.get_or_default::<Spot>(player);
+                let step = Vec3::new(0.02, 0., 0.02);
+                world.insert(player, Spot { at: before.at + step.wide(), ..before });
+                rig.protect(&mut world, player, before, 1. / 60.);
+                let at = world.get_or_default::<Spot>(player).at;
+                assert!(at.x < 0.09 && at.y == 0. && at.z - before.at.z > 0.019, "{at:?}");
+            }
+            assert!(world.get_or_default::<Spot>(player).at.x > 0.08);
         }
     }
 }

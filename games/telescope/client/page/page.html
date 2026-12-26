@@ -1,16 +1,21 @@
 <style>
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
-  .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh 0 #000c; }
-  .reticle { position:relative; width:100%; height:100%; border-radius:50%; overflow:hidden }
+  .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh #000c }
+  /* Centre the wires on the viewport independently of the fractional stop size. */
+  .reticle { position:fixed; inset:0; clip-path:circle(calc(var(--diameter) / 2) at center); pointer-events:none }
   .reticle::before,.reticle::after { content:""; position:absolute; background:#e44a37ac }
   .reticle::before { left:calc(50% - .5px); top:0; bottom:0; width:1px }
   .reticle::after { top:calc(50% - .5px); left:0; right:0; height:1px }
   .dot { border-radius:50%; width:3px; height:3px; background:#fff; box-shadow:0 0 2px #000 }
-  .prompt,.hint { color:#fff7e7; font:14px system-ui,sans-serif; text-shadow:0 1px 3px #000,0 1px 6px #000; pointer-events:none }
-  .prompt { margin-top:32px; white-space:nowrap }
-  .hint { position:fixed; bottom:17px; left:21px; font-size:13px; opacity:.84; white-space:pre-wrap }
+  .prompt,.hint { color:#f6f1e6; font:14px/1.5 system-ui,sans-serif; pointer-events:none }
+  .prompt { margin-top:38px; padding:6px 12px; white-space:nowrap; background:#0a101ad9; border:1px solid #ede7d729; border-radius:7px }
+  .prompt kbd { display:inline-block; margin:0 2px; padding:0 5px; border:1px solid #f5e8cb99; border-radius:4px; background:#fff1d514; font:600 13px/18px system-ui,sans-serif }
+  .hint { position:fixed; bottom:16px; left:20px; right:20px; font-size:13px; color:#e4e1d9; text-shadow:0 1px 2px #000,0 0 4px #050814; white-space:pre-wrap }
 </style>
-<div class="scope stop" data-show="stop" data-style="--diameter:diameter"><div class="reticle" data-show="finder"></div></div>
+<div data-show="stop" data-style="--diameter:diameter">
+  <div class="scope stop"></div>
+  <div class="reticle" data-show="finder"></div>
+</div>
 <div class="scope dot" data-show="dot"></div>
-<div class="scope prompt" data-text="prompt"></div>
+<div class="scope prompt" data-show="prompt">Press <kbd>E</kbd> to <span data-text="prompt"></span></div>
 <div class="hint" data-text="hint"></div>

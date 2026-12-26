@@ -128,11 +128,14 @@ impl View for TelescopeView {
         if optic != Optic::Eye {
             let diameter = 100.0 * tan(optic.field() / 2.0) / tan(optic.fov() / 2.0);
             page.set("diameter", format!("{diameter:.4}vh"));
+            scene.look.contrast = 1.0;
             scene.look.adapts = 0.0;
             scene.look.even = 0.0;
             scene.look.corners = 0.0;
             scene.look.sharpness = 0.0;
             scene.sky.strength *= 0.22;
+        } else {
+            page.set("diameter", "");
         }
         page.keep_playing(1, "wind", Heard::default());
         let dt = (now - self.before).clamp(0.0, 0.1) as f32;
@@ -142,13 +145,9 @@ impl View for TelescopeView {
             page.set(
                 "hint",
                 match optic {
-                    Optic::Eye => "1×   ·   WASD aim    E finder    Q step away",
-                    Optic::Finder => {
-                        "8×50   ·   WASD aim    Shift fine    E eyepiece    V sight    Q step away"
-                    }
-                    Optic::Plossl => {
-                        "32 mm   ·   WASD aim    Shift fine    E finder    V sight    Q step away"
-                    }
+                    Optic::Eye => "1×   ·   WASD aim   Shift fine   E finder   Q exit",
+                    Optic::Finder => "8×50   ·   WASD aim   Shift fine   E eyepiece   V sight   Q exit",
+                    Optic::Plossl => "32 mm   ·   WASD aim   Shift fine   E finder   V sight   Q exit",
                 },
             );
             return;
@@ -163,33 +162,19 @@ impl View for TelescopeView {
             page.play("step", Heard::default());
         }
         let prompt = match rig.action(world, me) {
-            Some(Use::Observe) => "Press E to look through the finder",
-            Some(Use::Lift) => [
-                "Press E to lift the Big Tub 8",
-                "Press E to pick up the 8×50 finder",
-                "Press E to pick up the 32 mm eyepiece",
-            ][rig.fitted as usize],
-            Some(Use::Fit) => {
-                ["Press E to fit the tube", "Press E to attach the finder", "Press E to insert the eyepiece"]
+            Some(Use::Observe) => "look through the finder",
+            Some(Use::Lift) => {
+                ["lift the Big Tub 8", "pick up the 8×50 finder", "pick up the 32 mm eyepiece"]
                     [rig.fitted as usize]
+            }
+            Some(Use::Fit) => {
+                ["fit the tube", "attach the finder", "insert the eyepiece"][rig.fitted as usize]
             }
             None => "",
         };
         page.set("prompt", prompt);
-        let hint = if rig.carrier == me && rig.busy() {
-            ""
-        } else if rig.carrier == me {
-            "WASD walk   ·   Fit to the mount on the patio"
-        } else if !rig.carrier.is_none() || !rig.observer.is_none() {
-            "WASD walk   ·   Telescope in use"
-        } else {
-            match rig.fitted {
-                0 => "WASD walk   ·   Mouse look   ·   Tube in the shed",
-                1 => "WASD walk   ·   Finder in the red-lit case",
-                2 => "WASD walk   ·   Eyepiece in the red-lit case",
-                _ => "WASD walk   ·   E use telescope",
-            }
-        };
+        let hint =
+            if rig.carrier == me && rig.busy() { "" } else { "WASD walk   ·   Mouse look   ·   E use" };
         page.set("hint", hint);
     }
 }
