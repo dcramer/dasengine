@@ -9,6 +9,7 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 
 ## 2026-12-25
 
+- `das_asset::Packed::coplanar_overlaps` returns a `das_asset::Overlap` for each pair of triangles that may flicker. No game changes are needed. Check an existing model with `cargo das art check a.pack`.
 - `das_render::Body` and `das_render::Item` have a new `highlight` colour in linear RGB. It brightens the edges and adds a little light across the face. If you list every field, add `highlight: Vec3::ZERO` to keep the old look. This is the default.
 - `das_render::PuffKind` has a new `Point` for a round light with a soft edge. Code that lists every kind needs one more arm. The welding arc in `das_effects` uses it.
 

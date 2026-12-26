@@ -186,9 +186,17 @@ pub fn shot(root: &Path, port: u16, words: &[String]) -> Result<(), String> {
 
 /// Turns models from other programs into one file for a game.
 pub fn import(root: &Path, words: &[String]) -> Result<(), String> {
-    let mut run = crate::builder();
-    run.args(["run", "-q", "--release", "-p", "das_import", "--"]).args(words).current_dir(root);
-    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+    make_assets(root, "das_import", words)
+}
+
+fn make_assets(root: &Path, tool: &str, words: &[String]) -> Result<(), String> {
+    run(crate::builder().args(["run", "-q", "--release", "-p", tool, "--"]).args(words).current_dir(root))?;
+    if let Some(pack) = words.first().filter(|word| word.ends_with(".pack"))
+        && let Err(why) = check_pack(root, pack, true)
+    {
+        eprintln!("warning: {why}. Check the imported model with cargo das art check {pack}");
+    }
+    Ok(())
 }
 
 /// Makes a page to listen to sounds, and pictures of them.
@@ -198,11 +206,24 @@ pub fn hear(root: &Path, words: &[String]) -> Result<(), String> {
     if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
 }
 
+fn check_pack(root: &Path, pack: &str, brief: bool) -> Result<(), String> {
+    let mut command = crate::builder();
+    command.args(["run", "-q", "--release", "-p", "das_asset", "--example", "check_pack", "--", pack]);
+    if brief {
+        command.arg("--brief");
+    }
+    run(command.current_dir(root))
+}
+
 /// Makes models with Blender.
 pub fn art(root: &Path, words: &[String]) -> Result<(), String> {
-    let mut run = crate::builder();
-    run.args(["run", "-q", "--release", "-p", "das_art", "--"]).args(words).current_dir(root);
-    if run.status().is_ok_and(|status| status.success()) { Ok(()) } else { Err("see above".to_owned()) }
+    if let [check, pack] = words
+        && check == "check"
+        && pack.ends_with(".pack")
+    {
+        return check_pack(root, pack, false);
+    }
+    make_assets(root, "das_art", words)
 }
 
 /// Asks a server on this computer, and returns what it says.

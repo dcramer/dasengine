@@ -8,6 +8,7 @@ mod clump;
 mod file;
 mod levels;
 mod mesh;
+mod overlap;
 mod simplify;
 mod skin;
 mod take;
@@ -18,6 +19,7 @@ pub use file::{
 };
 pub use levels::Level;
 pub use mesh::{Corner, POINT_BYTES, Packed, Paint, UV_REACH, extra, put_point};
+pub use overlap::Overlap;
 pub use simplify::{Simplifier, tidy};
 pub use skin::{Picture, Pictures, SIZES, SKIN, Size, holes_and_glow, skin};
 pub use take::{Bone, PER_SECOND, Take, small_turn};

@@ -57,6 +57,7 @@ cargo das import a.pack b/model.gltf     bring in models and pictures from other
 cargo das import a.clips 'source=who, CC0' step_1=a.wav   the same for recordings
 cargo das art a.pack art/crate.py         make models with Blender from short scripts, and put them into a file
 cargo das art look art/crate.py          only two pictures of it, in a fraction of the time
+cargo das art check a.pack               find overlapping faces that can cause Z-fighting
 cargo das art check art/crate.py         which parts hang in the air, which sides are plain, and what will be soft
 cargo das hear a.sounds [name]          a page to listen to sounds, and a picture of each for agents
 cargo das shot materials=all    draw every material in layers, or only some: materials=hull,mossy

@@ -13,9 +13,11 @@ das_asset::Level | struct Level { pub first: u32, pub count: u32, pub off: f32 }
 das_asset::MOST_BONES | const MOST_BONES: usize
 das_asset::Of | enum Of { Contents, Skin(usize), Level {, shape: usize, level: usize, Bones(usize), Take(usize), Later }
 das_asset::Outline | struct Outline { pub name: String, pub low: Vec3, pub high: Vec3, pub errors: Vec<f32> }
+das_asset::Overlap | struct Overlap { pub triangles: [usize; 2], pub at: Vec3, pub area: f32 }
 das_asset::PER_SECOND | const PER_SECOND: f32
 das_asset::POINT_BYTES | const POINT_BYTES: usize
 das_asset::Packed | struct Packed { pub points: Vec<u8>, pub order: Vec<u32>, pub reach: f32, pub levels: Vec<Level>, pub facts: Vec<u8> }
+das_asset::Packed::coplanar_overlaps | fn coplanar_overlaps(&self) -> Vec<Overlap>
 das_asset::Packed::has_holes | fn has_holes(&self) -> bool
 das_asset::Packed::with_levels | fn with_levels(mut self) -> Self
 das_asset::Paint | struct Paint { pub color: [u8; 4], pub stuff: [u8; 4], pub bones: [u8; 4], pub weights: [u8; 4] }

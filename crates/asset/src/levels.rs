@@ -21,7 +21,7 @@ const FEWEST: usize = 40;
 /// How much of its size a shape may be off at the coarsest level.
 const COARSEST: f32 = 0.08;
 
-fn corner(point: &[u8; POINT_BYTES]) -> Corner {
+pub(crate) fn corner(point: &[u8; POINT_BYTES]) -> Corner {
     let part = |i: usize| f32::from_le_bytes([point[i], point[i + 1], point[i + 2], point[i + 3]]);
     let four = |i: usize| [point[i], point[i + 1], point[i + 2], point[i + 3]];
     let mut paint = Paint { color: four(24), stuff: four(28), bones: four(32), weights: four(36) };
