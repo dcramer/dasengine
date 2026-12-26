@@ -180,40 +180,9 @@ fn gable(at: [f32; 3], size: [f32; 3], north: bool) -> Solid {
     Solid { form: form::WEDGE, ..tilted(at, size, Vec3::Y, if north { PI } else { 0. }) }
 }
 
-/// Walking volumes for house_props.pack in client house_props::room_colliders
-/// order. Only yard.pack geometry belongs in the generated layout below.
-pub fn house_prop_solids() -> Vec<Solid> {
-    // Floor footprints in the same world frame as the GLBs, plus top height.
-    let obstacle = |x0: f32, x1: f32, z0: f32, z1: f32, top: f32| Solid {
-        middle: Vec3::new((x0 + x1) * 0.5, (0.36 + top) * 0.5, (z0 + z1) * 0.5),
-        size: Vec3::new(x1 - x0, top - 0.36, z1 - z0),
-        ..Solid::default()
-    };
-    vec![
-        // Sofa, armchair, coffee table and planter.
-        obstacle(-6.612, -4.587, -13.916, -12.999, 1.198),
-        obstacle(-7.49, -6.56, -11.51, -10.57, 1.333),
-        obstacle(-6.201, -4.998, -12.5, -11.9, 0.768),
-        obstacle(-3.77, -3.39, -10.88, -10.5, 0.81),
-        // Counter, range, refrigerator, island and two stools.
-        obstacle(1.75, 6.238, -10.8, -10.162, 1.27),
-        obstacle(5.57, 6.238, -12.975, -10.8, 1.32),
-        obstacle(5.47, 6.238, -13.91, -12.975, 2.28),
-        obstacle(3., 4.4, -12.84, -12.16, 1.27),
-        obstacle(3.13, 3.47, -13.29, -12.95, 1.05),
-        obstacle(3.93, 4.27, -13.29, -12.95, 1.05),
-        // Bedroom planter.
-        obstacle(-3.415, -2.965, -17.595, -17.145, 0.68),
-        // Tub, vanity and toilet.
-        obstacle(-2.12, 0.715, -17.81, -17.07, 0.94),
-        obstacle(-2.139, -1.599, -16.12, -15.08, 1.312),
-        obstacle(0.04, 0.735, -16.106, -15.694, 1.145),
-        // Reading chair, low bookcase and planter.
-        obstacle(4.93, 5.85, -15.43, -14.47, 1.471),
-        obstacle(0.885, 1.205, -17.11, -16.09, 1.475),
-        obstacle(1.637, 2.083, -17.603, -17.157, 0.68),
-    ]
-}
+#[path = "house_props.rs"]
+mod house_props;
+pub use house_props::house_prop_solids;
 
 /// Regenerate this list and yard.pack together with client/tools/yard_models.py.
 pub fn layout() -> Vec<Solid> {
@@ -603,33 +572,22 @@ pub fn layout() -> Vec<Solid> {
         tilted([5.101607, 3.023104, 1.427679], [0.588407, 0.205457, 0.074182], Vec3::Y, -1.473971),
         // Rooms
         block([-5.6, 0.37, -12.1], [1.9, 0.015, 1.62]),
-        block([0.45, 0.76875, -13.75], [1.1, 0.8235, 0.34]),
         block([-7.25, 1.24705, -13.35], [0.46, 1.7741, 0.46]),
         block([0.15, 1.39159, -13.66], [0.308, 0.42318, 0.308]),
-        block([-1.96, 1.36, -13.77], [1.05, 2.0, 0.313]),
         block([-5.6, 2.12, -13.91825], [1.824, 0.634, 0.0385]),
         block([0.45, 2.2, -13.91825], [0.694, 0.694, 0.0385]),
         block([3.25, 2.669, -12.5], [0.27, 0.822, 0.27]),
         block([4.15, 2.669, -12.5], [0.27, 0.822, 0.27]),
         block([-5.5, 0.37, -16.0], [2.6, 0.015, 2.6]),
-        block([-6.7555, 0.91, -15.99995], [2.109, 1.1, 1.733459]),
-        block([-7.54025, 0.61925, -14.9], [0.4395, 0.5185, 0.46]),
         block([-7.55, 1.19084, -14.9], [0.308, 0.62468, 0.308]),
-        block([-7.54025, 0.61925, -17.1], [0.4395, 0.5185, 0.46]),
         block([-7.55, 1.19084, -17.1], [0.308, 0.62468, 0.308]),
-        block([-2.5365, 0.79, -16.5], [0.493, 0.86, 1.36]),
         block([-2.2875, 1.78, -16.5], [0.04, 0.72, 0.72]),
         block([-2.01175, 2.28, -15.85], [0.2675, 0.124, 0.144]),
         block([-2.01175, 2.28, -15.35], [0.2675, 0.124, 0.144]),
         block([-1.31, 0.37, -15.6], [0.5, 0.015, 0.95]),
         block([3.4, 0.37, -15.7], [2.5, 0.015, 1.8]),
-        block([3.5, 0.7385, -17.46], [1.66, 0.763, 0.7]),
-        block([3.55, 1.362, -17.6], [0.62, 0.484, 0.17]),
-        block([3.55, 1.128, -17.3], [0.43, 0.016, 0.13]),
         block([2.889, 1.789, -17.33], [0.052, 0.012, 0.052]),
         block([3.4, 2.96, -15.9], [0.436, 0.24, 0.436]),
-        tilted([6.06, 1.36, -16.4], [2.12, 2.0, 0.313], Vec3::Y, -FRAC_PI_2),
-        tilted([4.0, 1.36, -14.24], [1.72, 2.0, 0.313], Vec3::Y, PI),
         // Toys
         block([-2.61, 0.7305, -10.445], [0.99, 0.741, 0.46]),
         block([0.44, 1.215, -13.75], [0.136, 0.07, 0.136]),
@@ -712,7 +670,7 @@ mod tests {
     fn house_props_clear_the_yard_and_support_the_kitchen_toys() {
         let yard = layout();
         let props = house_prop_solids();
-        assert_eq!(props.len(), 17);
+        assert_eq!(props.len(), 30);
         for (i, prop) in props.iter().enumerate() {
             for other in yard.iter().chain(&props[..i]) {
                 let half = (other.turn.right().abs() * other.size.x

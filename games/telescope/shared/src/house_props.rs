@@ -3,6 +3,7 @@
 use das_math::Vec3;
 use das_physics::Solid;
 
+#[allow(clippy::approx_constant)]
 pub fn house_prop_solids() -> Vec<Solid> {
     // Floor footprints in the same world frame as the GLBs, plus top height.
     let obstacle = |x0: f32, x1: f32, z0: f32, z1: f32, top: f32| Solid {

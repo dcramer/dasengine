@@ -1637,11 +1637,10 @@ def bookshelf(x, z, angle, width):
 
 def rooms():
     # Keep the coffee table rug inside the scanned sofa and armchair feet.
+    # Console table, sofa, armchairs, coffee table and living bookshelf live in house_props.pack.
     rug(-5.6, -12.1, 1.90, 1.62, "rust")
-    table(.45, -13.75, 1.1, .34, 1.1805)
     lamp(-7.25, -13.35, .36, 1.98, "living")
     lamp(.15, -13.66, 1.18, 1.5, "living")
-    bookshelf(-1.96, -13.77, 0, 1.05)
     picture(-5.6, 2.12, -13.92, 1.75, .56)
     picture(.45, 2.2, -13.92, .62, .62, True)
 
@@ -1652,38 +1651,11 @@ def rooms():
             turned(e, "brass", ZERO, [(.09, .135), (.16, .12), (.23, .05), (.246, .019)])
             turned(e, "lamp_kitchen", ZERO, [(.018, .02), (.057, .061), (.1, .057)], 16)
 
+    # Bed, nightstands and dresser live in house_props.pack; keep the rug, lamps and mirror.
     rug(-5.5, -16, 2.6, 2.6, "flax")
-    with solid((-6.74, .36, -16)) as e:
-        board(e, "walnut", (-1.04, .55, 0), (.06, 1.1, 1.72), .015)
-        board(e, "walnut", (0, .22, 0), (2.05, .22, 1.66), .015)
-        # The lowest pillow seam is at 0.87745 m after packing.
-        board(e, "flax", (0, .4185, 0), (1.98, .197, 1.58), .064)
-        for s in SIGNS:
-            for t in SIGNS:
-                drum(e, "walnut", (.88*t, .061, .73*s), .046, .122)
-        # Start the folded quilt beyond the scanned pillows (x <= -7.147).
-        board(e, "flax", (-.28, .542, 0), (.212, .116, 1.699), .053, Z, .02)
-
-        def stitch(i, j):
-            x, z = i*1.37/32-.685, j*2.2/48-1.1
-            fold = sin(23*x+z*2.7)+.6*sin(41*x+z)
-            drape = max(0, abs(z)-.757)
-            y = .633+.016*abs(sin(13*x+z*.4)*sin(14*z))+.007*fold-hypot(drape, .07)
-            return (x+.354, y, z+(1 if z >= 0 else -1)*(tanh(9*drape)*(.096+.009*fold)-drape))
-        for i, j in product(range(32), range(48)):
-            pts = [stitch(i+a, j+b) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
-            face(e, "quilt", pts, (0, 1, 0), [(p[X]*2, p[Z]*2) for p in pts])
     for z in (-14.9, -17.1):
-        with solid((-7.55, .61925, z)) as e:
-            board(e, "oak", ZERO, (.42, .5185, .46), .01)
-            drum(e, "brass", (.216, .09, 0), .012, .027, X)
         # Leave the front corner of the nightstand for the alarm clock.
         lamp(-7.55, z, .8785, 1.4, "bed")
-    with solid((-2.52, .36, -16.5)) as e:
-        board(e, "walnut", (0, .43, 0), (.46, .86, 1.36), .008)
-        for i, t in product(range(3), SIGNS):
-            board(e, "oak", (-.237, .18+i*.26, .33*t), (.017, .24, .62), .004)
-            drum(e, "brass", (-.253, .18+i*.26, .33*t), .01, .12, Z)
     with solid((-2.285, 1.78, -16.5)) as e:
         drum(e, "walnut", ZERO, .36, .035, X, 40)
         drum(e, "mirror", (-.018, 0, 0), .335, .009, X, 40)
@@ -1696,23 +1668,14 @@ def rooms():
     # Run the rug along the vanity, clear of the doorway and striped tub mat.
     rug(-1.31, -15.6, .50, .95, "flax")
 
+    # Desk, laptop, chair and bookshelves live in house_props.pack; keep the rug and light diffusers.
     rug(3.4, -15.7, 2.5, 1.8, "quilt")
-    table(3.5, -17.46, 1.66, .7, 1.12)
-    with solid((3.55, 1.12, -17.6)) as e:
-        board(e, "iron", (0, .008, 0), (.24, .016, .17), .006)
-        drum(e, "iron", (0, .078, 0), .014, .14)
-        board(e, "rubber", (0, .294, 0), (.62, .38, .03), .008)
-        board(e, "glass", (0, .294, .016), (.596, .348, .006))
-    block("rubber", (3.55, 1.128, -17.3), (.43, .016, .13), .004)
     # Keep the switchable diffuser just under the imported lamp's bulb.
     with solid((2.889, 1.789, -17.33)) as e:
         drum(e, "lamp_den", ZERO, .026, .012)
     with solid((3.4, 2.84, -15.9)) as e:
         drum(e, "brass", (0, .186, 0), .177, .108)
         turned(e, "lamp_den", ZERO, [(0, .099), (.076, .218), (.14, .213)])
-    # Tall east and south shelves clear the new low west bookcase.
-    bookshelf(6.06, -16.4, -pi/2, 2.12)
-    bookshelf(4, -14.24, pi, 1.72)
 
 
 def toys():
