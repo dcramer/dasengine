@@ -117,7 +117,14 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     }
     let release = (at - seat) / (time.put - time.seat) as f32;
     let engaged = if stage == 3 { 1. - smooth(release) } else { 1. };
-    let grip = if stage == 0 { contact } else { engaged };
+    // Match the working frame before the palms slide under the barrel,
+    // and keep it until both thumbs have come clear on the way out.
+    let grip = match stage {
+        0 if i == 0 => smooth(t / 0.52),
+        3 if i == 0 => 1. - smooth((release - 0.48) / 0.52),
+        0 => contact,
+        _ => engaged,
+    };
     let relative = if clip.left.is_some() { part.turn * key.turn.inverse() } else { carry.turn };
     // For the two one-handed parts preserve the artist's wrist anchor while
     // the barrel changes inclination. Keep the sleeve facing the work.
@@ -139,11 +146,27 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
 pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
     if matches!(rig.phase, LIFT | FIT) {
         let eye = Joint { at: spot.at.narrow(), turn: spot.turn };
-        let lean = gesture(eye, rig, frame(session, now, rig), 0.).lean;
+        let at = frame(session, now, rig);
+        let lean = gesture(eye, rig, at, 0.).lean;
         let world = &session.world;
         let Some(space) = world.derived_before::<Space>() else { return };
         let hit = space.sweep(world, Form::ball(0.08), spot, lean, What::layers(layer::SOLID));
         spot.at += (lean * hit.map_or(1., |hit| hit.part)).wide();
+        if rig.fitted == 0 {
+            // Follow the work with the eyes alone. The player's body and the
+            // original two-handed animation keep the same working frame.
+            let time = rig.timing();
+            let (target, into, away) = if rig.phase == LIFT {
+                (telescope_shared::TUBE, time.reach, time.take)
+            } else {
+                (telescope_shared::BEARING, time.seat, time.put - time.seat)
+            };
+            let amount = smooth(at / (into as f32 * 0.76))
+                * smooth((rig.duration() as f32 - at) / (away as f32 * 0.8));
+            let aim = (target - spot.at.narrow()).direction_or(spot.turn.forward());
+            let pitch = asin(aim.y.clamp(-1., 1.)) - asin(spot.turn.forward().y.clamp(-1., 1.));
+            spot.turn = spot.turn * Quat::around(Vec3::X, pitch * amount);
+        }
     }
 }
 

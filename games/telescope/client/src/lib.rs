@@ -100,7 +100,7 @@ impl View for TelescopeView {
         scene.look.corners = 0.16;
         if aim.view == 0 {
             // Keep detail in the hand and rocker shadows when facing a lit doorway.
-            scene.look.contrast = 1.04;
+            scene.look.contrast = 1.07;
             scene.look.even = 0.25;
             scene.look.glow = 0.045;
             for light in &mut scene.lights {
@@ -108,6 +108,8 @@ impl View for TelescopeView {
                     // Far lights stand in for moon and sky. Scattering around
                     // these local sources would draw an extra moon in the air.
                     light.air = 0.;
+                    // Bound near-field falloff for the two broad sky sources.
+                    light.size = light.reach * 0.24;
                 } else {
                     light.size = 0.12;
                 }

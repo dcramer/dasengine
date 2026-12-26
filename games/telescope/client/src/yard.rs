@@ -1,7 +1,9 @@
 //! Static finishes and the treeline beyond the playable yard.
 use das_math::{Quat, Random, Vec3};
 use das_plants::{Kind, Plant, Size};
-use das_render::{Body, Item, Mesh, MeshId, MeshPoint, Packed, Scene, material, named};
+use das_render::{
+    Body, Copied, Copies, CopyKind, Item, Mesh, MeshId, MeshPoint, Packed, Scene, material, named,
+};
 use std::sync::Arc;
 use telescope_shared::yard::{Finish, layout};
 
@@ -9,16 +11,30 @@ use telescope_shared::yard::{Finish, layout};
 pub struct Yard {
     items: Vec<Item>,
     bodies: Vec<Body>,
+    trees: Option<Copies>,
 }
 
 impl Yard {
     fn build(&mut self, scene: &mut Scene) {
         let mut random = Random::new(9);
+        // Plant meshes carry twig coordinates and wind weights in the
+        // instance format. The ordinary model pass draws the whole leaf card.
+        let mut kinds = Vec::new();
         for (i, kind) in [Kind::Tree, Kind::Pine, Kind::Tree].into_iter().enumerate() {
             let plant = Plant { kind, leaf: 0.24, leaves: Vec3::new(0.16, 0.25, 0.17), ..Plant::default() };
             let shape = plant.grow(Size { tall: 8.0, trunk: 0.22 }, i as u32, 1);
-            scene.meshes.push((MeshId::made(i as u32), Some(Arc::new(shape.pack()))));
+            let mesh = MeshId::made(i as u32);
+            let packed = Arc::new(shape.pack());
+            kinds.push(CopyKind {
+                levels: vec![(mesh, 180.)],
+                reach: packed.reach,
+                casts: true,
+                sways: 0.3,
+                ..CopyKind::default()
+            });
+            scene.meshes.push((mesh, Some(packed)));
         }
+        let mut list = Vec::new();
         for i in 0..68 {
             let side = random.between(-23.0, 23.0);
             let far = random.between(18.0, 30.0);
@@ -31,15 +47,17 @@ impl Yard {
             // Leave a gap in the south-west above the observing pad.
             let height =
                 if at.z > 0.0 && at.x < 0.0 { random.between(0.35, 0.62) } else { random.between(0.6, 1.5) };
-            self.bodies.push(Body {
-                id: named("treeline", i),
-                mesh: MeshId::made((i % 3) as u32),
-                at,
-                turn: Quat::around(Vec3::Y, random.between(0.0, std::f32::consts::TAU)),
-                scale: Vec3::new(height, height, height),
-                ..Body::default()
-            });
+            let turn = Quat::around(Vec3::Y, random.between(0.0, std::f32::consts::TAU));
+            list.push(Copied::new(i % 3, at, turn, height, Vec3::new(1., 1., 1.)));
         }
+        self.trees = Some(Copies {
+            id: named("treeline", 0),
+            at: Vec3::ZERO,
+            turn: Quat::NONE,
+            reach: 40.,
+            kinds: Arc::new(kinds),
+            list: Arc::new(list),
+        });
         let gable = MeshId::made(3);
         scene.meshes.push((gable, Some(Arc::new(loft()))));
         for piece in layout().into_iter().flat_map(|solid| solid.pieces) {
@@ -69,6 +87,9 @@ impl Yard {
             self.build(scene);
         }
         let eye = scene.eye.at.narrow();
+        if let Some(trees) = &self.trees {
+            scene.copies.push(Copies { at: -eye, ..trees.clone() });
+        }
         scene.items.extend(self.items.iter().map(|item| Item { at: item.at - eye, ..*item }));
         scene.bodies.extend(self.bodies.iter().map(|body| Body { at: body.at - eye, ..body.clone() }));
     }
@@ -80,7 +101,7 @@ fn surface(finish: Finish) -> Item {
     use Finish::*;
     use material::*;
     let (material, color, roughness, metal, rounding, glow) = match finish {
-        Grass => (GRASS, [0.24, 0.38, 0.24], 0.93, 0.0, 0.0, 0.0),
+        Grass => (GRASS, [0.19, 0.26, 0.21], 0.93, 0.0, 0.0, 0.0),
         Stone => (CONCRETE, [0.57, 0.55, 0.50], 0.86, 0.0, 0.0, 0.0),
         Flagstone => (PAVING, [0.49, 0.51, 0.54], 0.78, 0.0, 0.0, 0.0),
         Brick => (BRICK, [0.53, 0.33, 0.27], 0.88, 0.0, 0.0, 0.0),
