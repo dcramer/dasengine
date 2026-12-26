@@ -26,6 +26,48 @@ fn point(vertex: &[u8; POINT_BYTES]) -> Vec3 {
 }
 
 #[test]
+fn mirror_fallback_keeps_the_face_cuffs_and_every_digit() {
+    let parts = Arriving::default().more(&unpack(FILE)).unwrap();
+    let bones = parts
+        .iter()
+        .find_map(|part| match part {
+            Part::Bones { bones, .. } => Some(bones),
+            _ => None,
+        })
+        .unwrap();
+    let mut levels = Vec::new();
+    for part in &parts {
+        let Part::Level { mesh, level, .. } = part else { continue };
+        let triangles = mesh.order.len() / 3;
+        levels.push((*level, triangles));
+        // Mirror rays use the dominant joint of the first vertex of each
+        // triangle. Count actual surfaces rather than unused rig entries.
+        let mut count = vec![0; bones.len()];
+        let points = mesh.points.as_chunks::<POINT_BYTES>().0;
+        for triangle in mesh.order.as_chunks::<3>().0 {
+            let v = points[triangle[0] as usize];
+            let i = (0..4).max_by_key(|&i| (v[36 + i], 4 - i)).unwrap();
+            count[usize::from(v[32 + i])] += 1;
+        }
+        for (bone, n) in bones.iter().zip(count) {
+            let name = &bone.name;
+            let minimum = if name.ends_with("Head") {
+                1000
+            } else if name.ends_with("Hand") || name.ends_with("ForeTwist1") {
+                80
+            } else if name.contains("Finger") {
+                4
+            } else {
+                continue;
+            };
+            assert!(n >= minimum, "level {level} {name} has only {n} triangles");
+        }
+    }
+    println!("body levels {levels:?}");
+    assert!(matches!(levels.as_slice(), [(1, 10_000..=12_000), (0, 25_000..)]));
+}
+
+#[test]
 fn rocketbox_skin_and_recordings() {
     assert!(FILE.len() <= 4_000_000);
     let parts = Arriving::default().more(&unpack(FILE)).unwrap();
@@ -188,6 +230,83 @@ fn each_eye_sees_the_other_player_and_only_its_own_sleeves() {
                 for (a, b) in actual.iter().flatten().zip(expected.iter().flatten()) {
                     assert!((a - b).abs() < 1e-4, "wrong {clip} pose for {id}");
                 }
+            }
+        }
+    }
+}
+
+#[test]
+fn reflected_wrists_follow_the_grip_through_pitch_and_stride() {
+    use telescope_shared::items::{self, GearItem, STATE_CARRIED, STATE_HOME};
+
+    let mut game = Play::<TelescopeView, TelescopeRules>::new(1);
+    game.steps(120);
+    let session = &mut game.seats[0].session;
+    let me = session.me;
+    let mut view = TelescopeView::default();
+    let mut page = Page::default();
+    let mut card = NoCard::default();
+    let mut load = |_: &das_render::Packed| unreachable!();
+    let mut models = Models::finished(&mut load);
+    view.start(&mut models, &mut page).unwrap();
+    for (name, file) in [("body", FILE), ("arms", &include_bytes!("../assets/arms.pack")[..])] {
+        let pack = models.pack(name);
+        pack.more(&unpack(file)).unwrap();
+        while pack.take_one(&mut card).unwrap() {}
+    }
+    let body = models.pack("body").moving("body").unwrap();
+    let arms = models.pack("arms").moving("arms").unwrap();
+    for side in ["L", "R"] {
+        let first = arms.bone(&format!("{side}UpperArm")).unwrap();
+        let other = body.bone(&format!("Bip01_{side}UpperArm")).unwrap();
+        for i in 0..20 {
+            assert_eq!(body.bones[other + i].name, format!("Bip01_{}", arms.bones[first + i].name));
+        }
+    }
+    let mut now = 2.1;
+    for spec in items::PARTS {
+        session.world.each::<&mut GearItem>(|_, mut g| {
+            if g.kind == spec.kind {
+                g.state = STATE_CARRIED;
+                g.holder = me;
+            } else {
+                g.state = STATE_HOME;
+                g.holder = das_entity::Entity::NONE;
+            }
+        });
+        for pitch in [0., -0.85] {
+            {
+                let mut walker = session.world.get_mut::<Walker>(me).unwrap();
+                walker.pitch = pitch;
+                walker.velocity = Vec3::Z * 1.5;
+            }
+            let mut draw = || {
+                now += 0.08;
+                scene(&mut view, session, now, &mut page).unwrap()
+            };
+            for _ in 0..3 {
+                draw();
+            }
+            let picture = draw();
+            let joint = |id, bone: &das_render::Moving, name: &str| {
+                let part = picture.bodies.iter().find(|b| b.id == id).unwrap();
+                let i = bone.bone(name).unwrap();
+                let rest = bone.bones[i].at;
+                let matrix = picture.bones[part.bones.start as usize + i];
+                let p = Vec3::from_array(matrix.map(|[x, y, z, w]| Vec3::new(x, y, z).dot(rest) + w));
+                part.at + part.turn.turn(p)
+            };
+            for side in ["R", "L"] {
+                if side == "L" && !spec.two_handed {
+                    continue;
+                }
+                let reflected = joint(me.to_bits(), &body, &format!("Bip01_{side}Hand"));
+                let held = joint(named("sleeves", 0), &arms, &format!("{side}Hand"));
+                assert!(
+                    reflected.distance(held) < 0.001,
+                    "{} {side} at {pitch}: {reflected:?} vs {held:?}",
+                    spec.id
+                );
             }
         }
     }

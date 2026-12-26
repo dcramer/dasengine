@@ -2,18 +2,19 @@
 use crate::grips::{CAP_RIM, CLIPS, MASK_RIM};
 use das_client::{Models, Session};
 use das_entity::Entity;
-use das_math::{Quat, Vec3, asin, atan2, cos, exp, sin};
+use das_math::{Quat, Vec3, asin, cos, exp, sin};
 use das_motion::{Player, Pose, Rig as Skeleton};
 use das_movement::{Legs, Walker};
 #[cfg(test)]
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
-use das_render::{Body, Pack, Scene, bone, named};
+use das_render::{Body, Item, Light, Moving, Pack, Scene, bone, named};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use telescope_shared::{
     CROUCH_EYES, STAND_EYES, TargetInfo, Telescope, WorldTarget, eq_sim,
     gear::{IMPORT, Joint},
+    house_state::{HouseLights, LIGHT_BED},
     items::{
         self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
         PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32,
@@ -38,6 +39,8 @@ pub struct Gear {
     meshes: BTreeMap<(Entity, u64), MeshMotion>,
     lift: ArmLift,
     cap: CapMotion,
+    watch: Watch,
+    dresser_glass: Option<das_render::MeshId>,
 }
 
 const TRANSFER: f32 = 0.22;
@@ -153,6 +156,7 @@ impl CapMotion {
     }
 }
 
+const MOUNT_GRIP: Vec3 = Vec3::new(0., -0.218, -0.49);
 const RIM_TUCK: Vec3 = Vec3::new(0.09, 0.035, -0.04);
 
 struct CarryPose {
@@ -167,7 +171,7 @@ struct CarryPose {
 impl CarryPose {
     fn new(view: Joint, kind: u32, seconds: f32) -> Self {
         let clip_idx = match kind {
-            PART_DOB_BASE | PART_BIG_TUB_8 | PART_TRIPOD | PART_EQ_HEAD | PART_LARKSPUR_80 => 0,
+            PART_BIG_TUB_8 | PART_LARKSPUR_80 => 0,
             PART_FINDER_850 => 1,
             _ => 2,
         };
@@ -176,19 +180,18 @@ impl CarryPose {
         let key = sample(clip.keys, seconds * 60.);
         let pitch = asin(view.turn.forward().y.clamp(-1., 1.));
         let (hands, part) = if matches!(kind, PART_DOB_BASE | PART_TRIPOD | PART_EQ_HEAD) {
-            let flat = view.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
-            let turn = Quat::around(Vec3::Y, atan2(-flat.x, -flat.z));
-            let low = if kind == PART_DOB_BASE { -0.40 } else { -0.58 };
-            let tilted = turn * Quat::around(Vec3::X, pitch.clamp(low, 0.08));
-            let offset = match kind {
-                PART_TRIPOD => Vec3::new(0., -0.82, -0.82),
-                PART_EQ_HEAD => Vec3::new(0., -0.47, -0.72),
-                _ => Vec3::new(0., -0.74, -0.78),
+            let tilt = pitch.clamp(-0.58, 0.04).min(pitch + 0.48);
+            let hands = view.child(Vec3::ZERO, Quat::around(Vec3::X, tilt - pitch));
+            // Rotate the open tripod so two legs come towards the carrier.
+            // Keep the working point fixed as the feet swing below the hands.
+            let (grip, turn) = match kind {
+                PART_TRIPOD => (Vec3::new(0., 0.714, -0.074), Quat::around(Vec3::Y, PI)),
+                // Wrap the two near edges of the rocker cheeks above the
+                // crosspiece. The floor plate is well beyond arm's reach.
+                PART_DOB_BASE => (Vec3::new(0., 0.49, 0.142), Quat::NONE),
+                _ => (Vec3::new(0., 0.087, 0.), Quat::NONE),
             };
-            let part = Joint { at: view.at + tilted.turn(offset), turn };
-            // Support the underside of the 35 mm high plate between its feet.
-            let grip = if kind == PART_DOB_BASE { Vec3::new(0., 0.0325, 0.145) } else { Vec3::ZERO };
-            let hands = Joint { at: part.at + turn.turn(grip - key.at), turn };
+            let part = hands.child(MOUNT_GRIP - turn.turn(grip), turn);
             (hands, part)
         } else {
             // Let the working frame follow a steep downward gaze far enough
@@ -202,29 +205,80 @@ impl CarryPose {
                 _ => Vec3::ZERO,
             };
             let hands = Joint { at: view.at + turn.turn(tuck), turn };
-            (hands, hands.child(key.at, key.turn))
+            // This tube's origin is on its axis. The Dob key is on the
+            // supporting palm, so lift the refractor by its barrel radius.
+            let mut part = hands.child(key.at, key.turn);
+            if kind == PART_LARKSPUR_80 {
+                part.at += part.turn.up() * 0.048;
+            }
+            (hands, part)
         };
         Self { kind, clip, key, seconds, hands, part }
     }
 
     fn root(&self, pose: &mut Pose, skeleton: &Skeleton, bone: impl Fn(&str) -> Option<usize>) -> Joint {
+        if matches!(self.kind, PART_DOB_BASE | PART_EQ_HEAD | PART_TRIPOD) {
+            self.grip_mount(pose, skeleton, bone);
+            return self.hands;
+        }
         let shift = self.clip.registration(self.key, pose, &bone);
-        // Move whole chains so the elbow, twist joints and cuff stay stitched.
-        let mut adjust = |arm, by| {
-            if let Some(i) = bone(arm) {
-                pose.shift(skeleton, i, IMPORT.turn(by));
-            }
-        };
-        match self.kind {
-            PART_DOB_BASE => {
-                adjust("LUpperArm", -Vec3::X * 0.016);
-                adjust("RUpperArm", Vec3::X * 0.016);
-            }
-            // Only the right hand comes forward to hold the disk.
-            PART_BAHTINOV => adjust("LUpperArm", -RIM_TUCK),
-            _ => {}
+        // Only the right hand comes forward to hold the disk.
+        if self.kind == PART_BAHTINOV
+            && let Some(i) = bone("LUpperArm")
+        {
+            pose.shift(skeleton, i, IMPORT.turn(-RIM_TUCK));
         }
         self.hands.child(shift, Quat::NONE)
+    }
+
+    fn grip_mount(&self, pose: &mut Pose, rig: &Skeleton, bone: impl Fn(&str) -> Option<usize>) {
+        // Reuse the curled hand around a 40 mm barrel. Align the barrel axis
+        // to the steel leg, or open the knuckles for the wider altitude cheek.
+        let tripod = self.kind == PART_TRIPOD;
+        let axis = if tripod { Vec3::new(-0.350, 1., -0.202) } else { Vec3::Y };
+        let grip = if self.kind == PART_DOB_BASE {
+            Quat::around(Vec3::Y, -1.50)
+        } else {
+            Quat::between(Vec3::Y, axis.direction_or(Vec3::Y))
+        };
+        let centre = MOUNT_GRIP
+            + Vec3::X
+                * match self.kind {
+                    PART_TRIPOD => 0.129,
+                    PART_DOB_BASE => 0.157,
+                    _ => 0.039,
+                };
+        let wrist = bone("RHand").unwrap();
+        let goal = IMPORT.turn(centre + grip.turn(Vec3::from_array(self.clip.right)));
+        let rotation = IMPORT * grip * self.key.turn.inverse() * IMPORT;
+        let desired = rotation * pose.turn[wrist];
+        pose.reach(
+            rig,
+            [bone("RUpperArm").unwrap(), bone("RForearm").unwrap()],
+            rig.rest[wrist],
+            goal,
+            Vec3::new(-0.5, -1., 0.),
+        );
+        pose.face(rig, wrist, desired, PI);
+        if self.kind != PART_TRIPOD {
+            for finger in ["RFinger1", "RFinger2", "RFinger3", "RFinger4"] {
+                let knuckle = bone(finger).unwrap();
+                let spread = if self.kind == PART_DOB_BASE { -0.16 } else { -0.42 };
+                pose.turn(rig, knuckle, Quat::around(Vec3::Y, spread));
+                if self.kind == PART_DOB_BASE {
+                    pose.turn(rig, knuckle + 1, Quat::around(Vec3::Y, -0.37));
+                }
+            }
+        }
+        // The two scanned chains have symmetric rest frames including twists.
+        let left = bone("LUpperArm").unwrap();
+        let right = bone("RUpperArm").unwrap();
+        for i in 0..right - left {
+            let v = pose.at[right + i];
+            let q = pose.turn[right + i];
+            pose.at[left + i] = Vec3::new(-v.x, v.y, v.z);
+            pose.turn[left + i] = Quat { x: q.x, y: -q.y, z: -q.z, w: q.w };
+        }
     }
 
     fn lower(&mut self, eye: Joint, raised: f32) {
@@ -476,7 +530,168 @@ pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
     }
 }
 
+// The view arms and Rocketbox have the same fingers in different bind poses.
+// Match the palm plane and curl each finger onto its recorded knuckles.
+struct Sleeves {
+    pose: Pose,
+    root: Joint,
+    weight: [f32; 2],
+}
+
+impl Sleeves {
+    fn follow(&self, pose: &mut Pose, rig: &Skeleton, body: &Moving, arms: &Moving, player: Joint) {
+        let turn = player.turn.inverse() * self.root.turn * IMPORT;
+        let offset = player.turn.inverse().turn(self.root.at - player.at);
+        for (side, weight, sign) in [("R", self.weight[0], 1.), ("L", self.weight[1], -1.)] {
+            if weight <= 0. {
+                continue;
+            }
+            // Both rigs store the same chains in order from upper arm to
+            // little fingertip. Their offsets differ because of the torso.
+            let upper = body.bone(&format!("Bip01_{side}UpperArm")).unwrap();
+            let arm = arms.bone(&format!("{side}UpperArm")).unwrap();
+            let target = |i: usize| offset + turn.turn(self.pose.at[arm + (i - upper)]);
+            let mut raised = pose.clone();
+            let elbow = upper + 1;
+            let wrist = upper + 4;
+            let goal = target(wrist);
+            let bend = Vec3::new(sign * 0.45, -1., 0.4);
+            raised.reach(rig, [upper, elbow], rig.rest[wrist], goal, bend);
+            // The camera can reach beyond the recording while crouched.
+            // Share any residual down the sleeve, keeping the palm on the load.
+            let delta = goal - raised.at[wrist];
+            raised.shift(rig, elbow, delta * 0.5);
+            raised.shift(rig, elbow + 1, delta * 0.25);
+            raised.shift(rig, elbow + 2, delta * 0.5);
+            raised.shift(rig, wrist, delta * 0.5);
+            let finger = |n: usize| wrist + 1 + n * 3;
+            let palm = |point: &dyn Fn(usize) -> Vec3| {
+                Quat::facing(point(finger(2)) - point(wrist), point(finger(1)) - point(finger(4)))
+            };
+            let rotation = palm(&target) * palm(&|i| raised.at[i]).inverse();
+            raised.turn(rig, wrist, rotation);
+            for digit in 0..5 {
+                for i in finger(digit)..finger(digit) + 2 {
+                    let from = raised.at[i + 1] - raised.at[i];
+                    let to = target(i + 1) - target(i);
+                    raised.turn(rig, i, Quat::between(from.direction_or(Vec3::Y), to.direction_or(Vec3::Y)));
+                }
+            }
+            pose.blend(&raised, weight);
+        }
+    }
+}
+
+// A polished front surface inside the existing steel frame, and soft light
+// returned by the bedroom mirror from the two lamps behind the player.
+fn mirrors(scene: &mut Scene, lights: HouseLights, glass: &mut Option<das_render::MeshId>) {
+    use das_render::{Mesh, MeshId, MeshPoint, Packed};
+    const SILVER: Vec3 = Vec3::new(0.90, 0.92, 0.94);
+    let eye = scene.eye.at.narrow();
+    let bath = Vec3::new(-2.1, 1.79, -15.6) - eye;
+    if bath.length() < 4. {
+        scene.items.push(Item {
+            id: named("vanity_glass", 0),
+            at: bath,
+            size: Vec3::new(0.002, 0.714, 0.814),
+            color: SILVER,
+            roughness: 0.05,
+            metal: 1.,
+            ..Item::default()
+        });
+    }
+    let dresser = Vec3::new(-2.31, 1.78, -16.5) - eye;
+    if dresser.length() >= 5. || dresser.x <= 0. {
+        return;
+    }
+    // Match the forty-sided walnut frame. A separate flat optical surface
+    // keeps the reflection sharp without changing the rest of the furniture.
+    let mesh = *glass.get_or_insert_with(|| {
+        let id = MeshId::made(0);
+        let mut disc = Mesh::default();
+        for i in 0..40 {
+            let angle = TAU * i as f32 / 40.;
+            disc.points.push(MeshPoint {
+                at: Vec3::new(0., cos(angle), -sin(angle)) * 0.334,
+                facing: -Vec3::X,
+                color: SILVER,
+                roughness: 0.05,
+                metal: 1.,
+                ..MeshPoint::default()
+            });
+            if i >= 2 {
+                disc.order.extend([0, i - 1, i]);
+            }
+        }
+        scene.meshes.push((id, Some(Packed::from(&disc).into())));
+        id
+    });
+    scene.bodies.push(Body {
+        id: named("dresser_glass", 0),
+        at: dresser,
+        mesh,
+        casts: false,
+        ..Body::default()
+    });
+    if lights.is_on(LIGHT_BED) {
+        scene.lights.push(Light {
+            id: named("dresser_bounce", 0),
+            at: dresser + Vec3::new(-0.05, 0.30, 0.),
+            way: -Vec3::X,
+            cone: 1.4,
+            reach: 2.4,
+            color: Vec3::new(1., 0.85, 0.70),
+            strength: 1.3,
+            size: 0.34,
+            air: 0.,
+            shadows: false,
+            ..Light::default()
+        });
+    }
+}
+
+#[derive(Default)]
+struct Watch {
+    raised: bool,
+    progress: f32,
+}
+
+impl Watch {
+    fn update(&mut self, free: bool, dt: f32) {
+        let step = if free && self.raised { dt } else { -dt };
+        self.progress = (self.progress + step / TRANSFER).clamp(0., 1.);
+    }
+
+    fn read(&self, pose: &mut Pose, rig: &Skeleton, arms: &Moving, camera: Joint) {
+        let joint = |name| arms.bone(name).unwrap();
+        let elbow = joint("LForearm");
+        let wrist = joint("LHand");
+        let across = (pose.at[wrist] - pose.at[elbow]).direction_or(Vec3::X);
+        let thumb = pose.at[joint("LFinger1")] - pose.at[joint("LFinger4")];
+        let frame = Quat::facing(across, -thumb);
+        let target = camera.child(Vec3::new(-0.038, -0.046, -0.306), Quat::around(Vec3::Z, 0.32));
+        let amount = smooth(self.progress);
+        let desired = target.turn * Quat::facing(Vec3::X, Vec3::Y);
+        let turn = Quat::NONE.blend(desired * frame.inverse(), amount);
+        let goal = pose.at[wrist].blend(target.at, amount);
+        let shoulder = joint("LUpperArm");
+        let upper = pose.at[elbow] - pose.at[shoulder];
+        let to_elbow = goal - turn.turn(pose.at[wrist] - pose.at[elbow]) - pose.at[shoulder];
+        let swing = Quat::between(upper.direction_or(Vec3::Y), to_elbow.direction_or(Vec3::Y));
+        pose.turn(rig, shoulder, swing);
+        pose.turn(rig, elbow, turn * swing.inverse());
+        pose.shift(rig, shoulder, goal - pose.at[wrist]);
+        let palm = Quat::facing(pose.at[joint("LFinger2")] - goal, -turn.turn(thumb));
+        pose.turn(rig, wrist, Quat::NONE.blend(desired * palm.inverse(), amount));
+    }
+}
+
 impl Gear {
+    #[allow(dead_code)] // The view controls this independently of the load.
+    pub fn set_watch_raised(&mut self, raised: bool) {
+        self.watch.raised = raised;
+    }
+
     pub fn load(&mut self, models: &mut Models) {
         self.parts = models.pack("gear");
         self.parts.ask_all();
@@ -496,7 +711,14 @@ impl Gear {
         self.eq_parts.clone()
     }
 
-    fn draw_players(&mut self, session: &Session<Telescope>, now: f64, dt: f32, scene: &mut Scene) {
+    fn draw_players(
+        &mut self,
+        session: &Session<Telescope>,
+        now: f64,
+        dt: f32,
+        scene: &mut Scene,
+        sleeves: Option<&Sleeves>,
+    ) {
         let Some(data) = self.body.moving("body") else { return };
         // Takes stream after the coarsest mesh. Never draw the bind pose.
         let [Some(idle), Some(walk), Some(run), Some(crouch)] =
@@ -509,7 +731,7 @@ impl Gear {
         for (entity, (walker, legs)) in session.world.view::<(&Walker, &Legs)>() {
             let Some(spot) = session.shown(entity, now) else { continue };
             let at = (spot.at - scene.eye.at).narrow();
-            let Some(mesh) = self.body.mesh("body", at.length()) else { continue };
+            let Some(mesh) = self.body.mesh("body", 0.) else { continue };
             let player = self.players.entry(entity).or_default();
             let speed = walker.velocity.along_plane(spot.turn.up()).length();
             if speed > 0.12 {
@@ -532,6 +754,12 @@ impl Gear {
                 let take = &data.takes[crouch];
                 let time = now.rem_euclid(f64::from(take.seconds())) as f32;
                 pose.blend(&Pose::of_take(rig, take, time), low);
+            }
+            if entity == session.me
+                && let Some(sleeves) = sleeves
+                && let Some(arms) = self.arms.moving("arms")
+            {
+                sleeves.follow(&mut pose, rig, &data, &arms, Joint { at: spot.at.narrow(), turn: spot.turn });
             }
             let first = scene.bones.len() as u32;
             scene.bones.extend(pose.bones(rig).map(|(turn, shift)| bone(turn, shift)));
@@ -557,7 +785,12 @@ impl Gear {
         target: TargetInfo,
         grab_tube: Option<(Entity, f32, Quat)>,
     ) {
-        self.draw_players(session, now, dt, scene);
+        let lights = session
+            .world
+            .only::<HouseLights>()
+            .map(|e| session.world.get_or_default::<HouseLights>(e))
+            .unwrap_or_default();
+        mirrors(scene, lights, &mut self.dresser_glass);
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
@@ -910,8 +1143,24 @@ impl Gear {
             }
         }
 
-        let Some(mesh) = self.arms.mesh("arms", 0.) else { return };
-        let Some(data) = self.arms.moving("arms").filter(|data| !data.bones.is_empty()) else { return };
+        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose);
+        self.draw_players(session, now, dt, scene, sleeves.as_ref());
+    }
+
+    fn draw_sleeves(
+        &mut self,
+        scene: &mut Scene,
+        eye: Joint,
+        now: f64,
+        dt: f32,
+        carry_pose: Option<CarryPose>,
+    ) -> Option<Sleeves> {
+        let raised = smooth(self.lift.elapsed / ARM_TRAVEL);
+        let two = carry_pose.as_ref().is_some_and(|cp| items::spec(cp.kind).two_handed);
+        self.watch.update(!two, dt);
+        let weight = [raised, if two { raised } else { smooth(self.watch.progress) }];
+        let mesh = self.arms.mesh("arms", 0.)?;
+        let data = self.arms.moving("arms").filter(|data| !data.bones.is_empty())?;
         let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
         let play = |name: &str, time: f32, looped: bool| {
             let take = &data.takes[data.take(name)?];
@@ -919,12 +1168,12 @@ impl Gear {
             let sec = if looped { time % take.seconds() } else { time };
             Some(Pose::of_take(skeleton, take, sec))
         };
-        let (pose, root) = if let Some(cp) = carry_pose {
-            let Some(mut pose) = play(cp.clip.name, cp.seconds, true) else { return };
+        let (mut pose, root) = if let Some(cp) = carry_pose {
+            let mut pose = play(cp.clip.name, cp.seconds, true)?;
             let root = cp.root(&mut pose, skeleton, |name| data.bone(name));
             (pose, root)
         } else {
-            let Some(mut pose) = play("idle", now as f32, true) else { return };
+            let mut pose = play("idle", now as f32, true)?;
             if self.walking > 0.001
                 && let Some(walk) = play("walk", now as f32, true)
             {
@@ -932,6 +1181,11 @@ impl Gear {
             }
             (pose, eye)
         };
+        if self.watch.progress > 0. && !two {
+            let turn = root.turn * IMPORT;
+            let camera = Joint { at: turn.inverse().turn(eye.at - root.at), turn: turn.inverse() * eye.turn };
+            self.watch.read(&mut pose, skeleton, &data, camera);
+        }
         let first = scene.bones.len() as u32;
         scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
         scene.bodies.push(Body {
@@ -943,6 +1197,7 @@ impl Gear {
             bones: first..scene.bones.len() as u32,
             ..Body::default()
         });
+        Some(Sleeves { pose, root, weight })
     }
 
     #[cfg(test)]
@@ -1173,6 +1428,112 @@ mod tests {
             assert_eq!(lift.update(item, 0.09), Some((PART_EYEPIECE_9, expected)));
         }
         assert_eq!(lift.update(None, 0.09), None);
+    }
+
+    #[test]
+    fn bedroom_fill_follows_the_switch_and_reuses_the_glass() {
+        let eye = das_render::Eye {
+            at: Vec3::new(-3.13, 2.014, -16.5).wide(),
+            turn: Quat::around(Vec3::Y, -FRAC_PI_2),
+            field_of_view: 1.,
+        };
+        let mut glass = None;
+        for (frame, mask) in [LIGHT_BED, 0, LIGHT_BED].into_iter().enumerate() {
+            let mut scene = Scene::empty(eye);
+            mirrors(&mut scene, HouseLights { mask, ..HouseLights::default() }, &mut glass);
+            assert_eq!(scene.meshes.len(), usize::from(frame == 0));
+            assert_eq!(scene.bodies[0].mesh, glass.unwrap());
+            assert_eq!(scene.lights.len(), usize::from(mask == LIGHT_BED));
+        }
+    }
+
+    #[test]
+    fn watch_eases_in_camera_space_and_yields_to_heavy_loads() {
+        let mut gear = Gear::default();
+        gear.load(&mut Models::finished(&mut |_| unreachable!()));
+        let mut card = das_render::NoCard::default();
+        let mut bytes = Vec::new();
+        use std::io::Read;
+        flate2::read::GzDecoder::new(&include_bytes!("../assets/arms.pack")[..])
+            .read_to_end(&mut bytes)
+            .unwrap();
+        gear.arms.more(&bytes).unwrap();
+        while gear.arms.take_one(&mut card).unwrap() {}
+        let data = gear.arms.moving("arms").unwrap();
+        let eye = Joint { at: Vec3::Y, turn: Quat::around(Vec3::X, -0.9) };
+        let mut scene =
+            Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
+        let sample = |gear: &mut Gear, scene: &mut Scene, kind: Option<u32>| {
+            let carry = kind.map(|k| CarryPose::new(eye, k, 0.));
+            let sleeves = gear.draw_sleeves(scene, eye, 0., 0.11, carry).unwrap();
+            ["LHand", "RHand"].map(|name| {
+                let at = sleeves.pose.at[data.bone(name).unwrap()];
+                let wrist = sleeves.root.child(IMPORT.turn(at), Quat::NONE);
+                eye.turn.inverse().turn(wrist.at - eye.at)
+            })
+        };
+        let part = Some(PART_EYEPIECE_32);
+        let [down, right] = sample(&mut gear, &mut scene, part);
+        gear.set_watch_raised(true);
+        let [half, _] = sample(&mut gear, &mut scene, part);
+        let [up, holding] = sample(&mut gear, &mut scene, part);
+        assert!(half.distance(down.blend(up, 0.5)) < 0.001);
+        assert!(up.distance(Vec3::new(-0.038, -0.046, -0.306)) < 0.001);
+        assert!(holding.distance(right) < 0.001);
+        assert!(sample(&mut gear, &mut scene, None)[0].distance(up) < 0.001);
+        for _ in 0..2 {
+            let [left, right] = sample(&mut gear, &mut scene, Some(PART_TRIPOD));
+            assert!(left.distance(Vec3::new(-right.x, right.y, right.z)) < 0.001);
+        }
+        assert_eq!(gear.watch.progress, 0.);
+    }
+
+    #[test]
+    fn both_palms_close_on_the_mount_at_level_and_downward_pitch() {
+        let parts = arms();
+        let bones = parts
+            .iter()
+            .find_map(|part| match part {
+                Part::Bones { bones, .. } => Some(bones),
+                _ => None,
+            })
+            .unwrap();
+        let rig = Skeleton::of(bones);
+        let bone = |name: &str| bones.iter().position(|b| b.name == name);
+        for kind in [PART_TRIPOD, PART_EQ_HEAD] {
+            for pitch in [0., -0.87, -1.3] {
+                let eye = Joint { turn: Quat::around(Vec3::X, pitch), ..Joint::default() };
+                let carry = CarryPose::new(eye, kind, 0.6);
+                let take = parts
+                    .iter()
+                    .find_map(|part| match part {
+                        Part::Take { take, .. } if take.name == carry.clip.name => Some(take),
+                        _ => None,
+                    })
+                    .unwrap();
+                let mut pose = Pose::of_take(&rig, take, carry.seconds * RATE);
+                let root = carry.root(&mut pose, &rig, bone);
+                for (side, sign) in [("R", 1.), ("L", -1.)] {
+                    let at = |digit| {
+                        let point = pose.at[bone(&format!("{side}Finger{digit}")).unwrap()];
+                        let world = root.at + root.turn.turn(IMPORT.turn(point));
+                        carry.part.turn.inverse().turn(world - carry.part.at)
+                    };
+                    let centre = if kind == PART_TRIPOD {
+                        Vec3::new(-sign * 0.129, 0.714, -0.074)
+                    } else {
+                        Vec3::new(sign * 0.047, 0.087, 0.)
+                    };
+                    let thumb = at("02") - centre;
+                    let index = at("12") - centre;
+                    assert!(
+                        thumb.length() < 0.076 && index.length() < 0.076,
+                        "{kind} {side} {pitch}: {thumb:?} {index:?}"
+                    );
+                    assert!(thumb.z * index.z < 0., "thumb and finger must straddle the grip");
+                }
+            }
+        }
     }
 
     #[test]

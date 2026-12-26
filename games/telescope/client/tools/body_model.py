@@ -6,6 +6,7 @@
 taskset -c 0-3 uv run --no-project body_model.py /tmp/telescope-ref/public/data
 Inputs from telescope-simulator 9ea996b3. See src/game/body.ts and tools/build-moves.py.
 """
+import gzip
 import json
 from dataclasses import dataclass
 from io import BytesIO
@@ -153,6 +154,12 @@ def animate(source, folder, scene, rig, soles):
         turns = {n: Rotation.from_quat(frames[:, 3+4*i:7+4*i]) for i, n in enumerate(moves['bones'])}
         turns['Head'] = Rotation.identity(count)  # look straight along the player's yaw
         if name == 'idle':
+            # The take swivels the neck under the fixed gaze. A mirror skins
+            # a whole triangle on one joint, so that counter-rotation opens
+            # cracks below the beard. Let the collar and neck sway together
+            # with the moving spine, preserving the first frame's orientation.
+            for bone in ('Spine2', 'Neck'):
+                turns[bone] = Rotation.from_quat(np.tile(turns[bone][0].as_quat(), (count, 1)))
             idle = {n: turn[0] for n, turn in turns.items()}
         at = {'Pelvis': frames[:, :3] / 10000}
         for n, turn in turns.items():
@@ -260,6 +267,39 @@ def tuck(points, uv, bones, weights, joints, rest):
         points[sleeve] -= offset[sleeve] * taper[sleeve, None]
 
 
+def mirror_levels(pack):
+    """Keep only the close skin and its 40% reduction for rays.
+
+    Pack::take_one registers the first level below 3000 triangles for mirrors,
+    or the last available one. The former loses the fingertips and cuffs.
+    40% of 29,500 stays under the ray renderer's 12,000 triangle ceiling.
+    """
+    data = gzip.decompress(pack.read_bytes())
+    assert data.startswith(b'DAS1')
+    out = bytearray(data[:4])
+    pos = 4
+    while pos < len(data):
+        kind, length = struct.unpack_from('<BI', data, pos)
+        pos += 5
+        part = data[pos:pos+length]
+        pos += length
+        if kind == 0:
+            # Contents ends in the one shape's array of level errors.
+            skins, = struct.unpack_from('<I', part)
+            at = 4
+            for _ in range(skins):
+                at += 4 + struct.unpack_from('<I', part, at)[0]
+            assert struct.unpack_from('<II4s', part, at) == (1, 4, b'body')
+            at += 12 + 24  # shape count, name and bounds
+            assert struct.unpack_from('<I', part, at)[0] >= 2
+            part = part[:at] + struct.pack('<I', 2) + part[at+4:at+12]
+        elif kind == 2 and struct.unpack_from('<I', part, 4)[0] >= 2:
+            continue
+        out.extend(struct.pack('<BI', kind, len(part)))
+        out.extend(part)
+    pack.write_bytes(gzip.compress(out, mtime=0))
+
+
 if __name__ == '__main__':
     if len(sys.argv) != 2:
         sys.exit('Pass the telescope-simulator public/data directory containing body.glb and moves.*')
@@ -267,8 +307,9 @@ if __name__ == '__main__':
         folder = Path(scratch)
         convert(Path(sys.argv[1]), folder)
         pack = folder / 'body.pack'
-        subprocess.run(['cargo', 'das', 'import', pack, f'size={SIZE}', 'pixels=1000', f'body={folder}/body.gltf'],
+        subprocess.run(['cargo', 'das', 'import', pack, f'size={SIZE}', 'pixels=1000', 'most=29500', f'body={folder}/body.gltf'],
                        cwd=CLIENT.parents[2], check=True)
+        mirror_levels(pack)
         if pack.stat().st_size > 4_000_000:
             sys.exit(f'{pack.stat().st_size} bytes exceeds 4 MB. Reduce texture density with pixels=.')
         shutil.copyfile(pack, CLIENT / 'assets' / pack.name)
