@@ -11,8 +11,9 @@ use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use std::sync::OnceLock;
 use telescope_shared::{
-    AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_LARKSPUR, AIM_TRACKING, Aim, GuideCommand, HEADLAMP,
-    IssuedCommand, LASER, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget, guide,
+    AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_CROUCHED, AIM_LARKSPUR, AIM_TRACKING, Aim, CROUCH_EYES,
+    CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, GuideCommand, HEADLAMP, IssuedCommand, LASER,
+    LEAVE, Observing, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope, USE, VIEW_GRAB, WorldTarget, guide,
     house_state::{
         HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
     },
@@ -122,6 +123,54 @@ fn step_away(world: &mut World, observer: Entity, tube: Entity) -> bool {
     false
 }
 
+fn enter_tube_session(
+    world: &mut World,
+    obs: &mut Observing,
+    field_tools: &mut FieldTools,
+    player: Entity,
+    tube: Entity,
+    initial_view: u32,
+) {
+    obs.player = player;
+    obs.tube = tube;
+    if initial_view != VIEW_GRAB {
+        field_tools.laser_on = false;
+    }
+    if let Some(mut walker) = world.get_mut::<Walker>(player) {
+        walker.velocity = Vec3::ZERO;
+    }
+    let tube_gear = world.get_or_default::<GearItem>(tube);
+    let has_finder = items::fitted_finder(world, tube).is_some();
+    let ep = items::fitted_eyepiece(world, tube);
+    let ep_kind = ep.and_then(|e| world.get::<GearItem>(e)).map_or(0, |g| g.kind);
+    let focus_mm = ep.and_then(|e| world.get::<GearItem>(e)).map_or(24.0, |g| g.focus_mm);
+    let mut flags = 0_u32;
+    if items::fitted_barlow(world, tube).is_some() {
+        flags |= AIM_BARLOW;
+    }
+    if tube_gear.kind == items::PART_LARKSPUR_80 {
+        flags |= AIM_LARKSPUR;
+    }
+    if items::cap_on(&tube_gear) {
+        flags |= AIM_CAP_ON;
+    }
+    if items::fitted_bahtinov(world, tube).is_some() {
+        flags |= AIM_BAHTINOV;
+    }
+    if items::eq_is_balanced(world, tube) {
+        flags |= AIM_TRACKING;
+    }
+    if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
+        aim_mut.az = tube_gear.az;
+        aim_mut.alt = tube_gear.alt;
+        aim_mut.has_finder = u32::from(has_finder);
+        aim_mut.eyepiece = ep_kind;
+        aim_mut.focus_mm = focus_mm;
+        aim_mut.flags = flags | (aim_mut.flags & AIM_CROUCHED);
+        aim_mut.view = initial_view;
+    }
+}
+
 impl Rules for TelescopeRules {
     type Game = Telescope;
 
@@ -175,7 +224,9 @@ impl Rules for TelescopeRules {
                 GuideCommand::ClearTarget => field_tools.select_target(None),
                 GuideCommand::WaitMinutes(mins) => tools::advance_night(&mut lights.elapsed, mins),
                 GuideCommand::EnableLaser => {
-                    if obs.player.is_none() {
+                    let can_laser = obs.player.is_none()
+                        || world.get::<Aim>(obs.player).is_some_and(|a| a.view == VIEW_GRAB);
+                    if can_laser {
                         field_tools.laser_on = true;
                     }
                 }
@@ -188,11 +239,13 @@ impl Rules for TelescopeRules {
         toys.tick(seconds);
         world.refresh::<Space>();
 
-        // Update active optical observation, equatorial sidereal tracking, and auto-log focused targets.
+        // Update active optical observation / grab-aiming, equatorial sidereal tracking, and auto-log focused targets.
         if !obs.player.is_none() {
-            field_tools.laser_on = false;
             if let Some(mut aim) = world.get::<Aim>(obs.player).copied() {
-                if aim.view != 0 && items::eq_is_balanced(world, obs.tube) {
+                if aim.view != 0 && aim.view != VIEW_GRAB {
+                    field_tools.laser_on = false;
+                }
+                if aim.view != 0 && aim.view != VIEW_GRAB && items::eq_is_balanced(world, obs.tube) {
                     let (s, c) = sin_cos(40.015 * DEG);
                     let pole = Vec3::new(0.0, s, -c);
                     let angle = (f64::from(seconds) * sky::SIDEREAL) as f32;
@@ -238,7 +291,13 @@ impl Rules for TelescopeRules {
                         obs.player = Entity::NONE;
                         obs.tube = Entity::NONE;
                     } else if let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player) {
-                        aim_mut.view = if aim.has_finder != 0 { 1 } else { 2 };
+                        aim_mut.view = if aim.has_finder != 0 {
+                            1
+                        } else if aim.eyepiece != 0 {
+                            2
+                        } else {
+                            VIEW_GRAB
+                        };
                     }
                 }
             } else {
@@ -253,14 +312,51 @@ impl Rules for TelescopeRules {
 
         for player in players {
             let aim = world.get_or_default::<Aim>(player);
-            if aim.view != 0 {
-                continue;
-            }
+            let crouched = aim.is_crouched();
             let carrying_heavy = items::carried_item(world, player)
                 .and_then(|e| world.get::<GearItem>(e))
                 .is_some_and(|g| items::spec(g.kind).two_handed);
-            if let Some(mut legs) = world.get_mut::<Legs>(player) {
-                legs.walk = if carrying_heavy { 2.0 } else { 2.7 };
+            let new_h = if let Some(mut legs) = world.get_mut::<Legs>(player) {
+                let target_eyes = if crouched { CROUCH_EYES } else { STAND_EYES };
+                let step_eyes = ((STAND_EYES - CROUCH_EYES) / CROUCH_TRANSITION_S) * seconds;
+                if (legs.eyes - target_eyes).abs() <= step_eyes {
+                    legs.eyes = target_eyes;
+                } else if legs.eyes > target_eyes {
+                    legs.eyes -= step_eyes;
+                } else {
+                    legs.eyes += step_eyes;
+                }
+                let frac = ((STAND_EYES - legs.eyes) / (STAND_EYES - CROUCH_EYES)).clamp(0.0, 1.0);
+                legs.height = STAND_HEIGHT + (CROUCH_HEIGHT - STAND_HEIGHT) * frac;
+                legs.walk = if crouched {
+                    CROUCH_WALK_SPEED
+                } else if carrying_heavy {
+                    2.0
+                } else {
+                    2.7
+                };
+                Some(legs.height)
+            } else {
+                None
+            };
+            if let Some(new_h) = new_h
+                && let Some(mut col) = world.get_mut::<Collider>(player)
+            {
+                col.size.y = new_h;
+                col.middle.y = new_h * 0.5;
+            }
+
+            if aim.view == VIEW_GRAB {
+                if aim.pressed & HEADLAMP != 0 {
+                    field_tools.cycle_headlamp();
+                }
+                if aim.pressed & LASER != 0 {
+                    field_tools.toggle_laser();
+                }
+                continue;
+            }
+            if aim.view != 0 {
+                continue;
             }
 
             if aim.pressed & HEADLAMP != 0 {
@@ -298,45 +394,50 @@ impl Rules for TelescopeRules {
                     Some(WorldTarget::Headlamp) => {
                         field_tools.toggle_headlamp_owned();
                     }
+                    Some(WorldTarget::Item(ItemAction::GrabTube(tube))) => {
+                        if obs.player.is_none() && items::can_grab(world, tube) {
+                            enter_tube_session(world, &mut obs, &mut field_tools, player, tube, VIEW_GRAB);
+                        }
+                    }
                     Some(WorldTarget::Item(ItemAction::Observe(tube))) => {
                         if obs.player.is_none() && items::can_observe(world, tube) {
-                            obs.player = player;
-                            obs.tube = tube;
-                            field_tools.laser_on = false;
-                            if let Some(mut walker) = world.get_mut::<Walker>(player) {
-                                walker.velocity = Vec3::ZERO;
-                            }
-                            let tube_gear = world.get_or_default::<GearItem>(tube);
                             let has_finder = items::fitted_finder(world, tube).is_some();
-                            let ep = items::fitted_eyepiece(world, tube);
-                            let ep_kind = ep.and_then(|e| world.get::<GearItem>(e)).map_or(0, |g| g.kind);
-                            let focus_mm =
-                                ep.and_then(|e| world.get::<GearItem>(e)).map_or(24.0, |g| g.focus_mm);
-                            let mut flags = 0_u32;
-                            if items::fitted_barlow(world, tube).is_some() {
-                                flags |= AIM_BARLOW;
-                            }
-                            if tube_gear.kind == items::PART_LARKSPUR_80 {
-                                flags |= AIM_LARKSPUR;
-                            }
-                            if items::cap_on(&tube_gear) {
-                                flags |= AIM_CAP_ON;
-                            }
-                            if items::fitted_bahtinov(world, tube).is_some() {
-                                flags |= AIM_BAHTINOV;
-                            }
-                            if items::eq_is_balanced(world, tube) {
-                                flags |= AIM_TRACKING;
-                            }
-                            if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
-                                aim_mut.az = tube_gear.az;
-                                aim_mut.alt = tube_gear.alt;
-                                aim_mut.has_finder = u32::from(has_finder);
-                                aim_mut.eyepiece = ep_kind;
-                                aim_mut.focus_mm = focus_mm;
-                                aim_mut.flags = flags;
-                                aim_mut.view = if has_finder { 1 } else { 2 };
-                            }
+                            let has_ep = items::fitted_eyepiece(world, tube).is_some();
+                            let initial_view = match target.secondary {
+                                Some(ItemAction::Remove(sub)) => {
+                                    match world.get::<GearItem>(sub).map(|g| g.kind) {
+                                        Some(k) if items::is_eyepiece(k) || k == items::PART_BARLOW_2X => {
+                                            if has_ep {
+                                                2
+                                            } else {
+                                                1
+                                            }
+                                        }
+                                        Some(items::PART_FINDER_850) => {
+                                            if has_finder {
+                                                1
+                                            } else {
+                                                2
+                                            }
+                                        }
+                                        _ => {
+                                            if has_finder {
+                                                1
+                                            } else {
+                                                2
+                                            }
+                                        }
+                                    }
+                                }
+                                _ => {
+                                    if has_finder {
+                                        1
+                                    } else {
+                                        2
+                                    }
+                                }
+                            };
+                            enter_tube_session(world, &mut obs, &mut field_tools, player, tube, initial_view);
                         }
                     }
                     Some(WorldTarget::Item(action)) => {

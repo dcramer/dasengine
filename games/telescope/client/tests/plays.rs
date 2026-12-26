@@ -2,7 +2,7 @@
 use das_forces::Moving;
 use das_game::Lamp;
 use das_math::{Vec3, atan2};
-use das_movement::Walker;
+use das_movement::{Legs, Walker};
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Card, MeshId, Packed, PuffKind, SkinNumber, named};
@@ -11,7 +11,7 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, guide,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, STAND_EYES, VIEW_GRAB, guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
         LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
@@ -393,8 +393,10 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     take_off_dob_cap(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // 6. Observe through assembled telescope at our custom placed base position!
-    press_e_at(&mut game, bearing, "look through telescope");
+    // 6. Grab assembled telescope at our custom placed base position, then press E into finder!
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Finder);
     let axis = aim(&game).tube().forward();
     let expected_eye = (bearing + axis * 0.59).wide();
@@ -491,7 +493,8 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_FITTED);
 
     // Observe at 133× through 9 mm planetary eyepiece and focus to 19.0 mm!
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Plossl9);
     assert!(game.seats[0].page.value("hint").contains("9 mm (133×)"));
@@ -695,9 +698,10 @@ fn step_away_from_a_tube_slewed_across_the_observer() {
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, bearing, "attach 8×50 finder");
 
-    // Stand close beside the base, observe, slew tube 100°, then press Q to step away safely.
+    // Stand close beside the base, grab & enter finder, slew tube 100°, then press Q to step away safely.
     walk_to(&mut game, base_at + Vec3::new(0.72, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     let me = game.host.world.only::<Aim>().unwrap();
     let az = aim(&game).az;
     walk(&mut game, "KeyV", 8);
@@ -958,12 +962,15 @@ fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
     take_off_dob_cap(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Turn laser on before entering the telescope and verify entering turns it off automatically.
+    // Turn laser on before grabbing the tube: laser stays usable in VIEW_GRAB, then turns off when observing.
     game.seats[0].press("KeyT");
     game.steps(10);
     assert!(field_tools(&game).laser_on);
 
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert!(field_tools(&game).laser_on, "laser should stay usable while grabbing tube");
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Plossl);
     assert!(!field_tools(&game).laser_on, "laser must turn off automatically when observing");
 
@@ -1065,7 +1072,8 @@ fn dust_cap_blocks_eyepiece_until_removed_at_front_aperture() {
     );
 
     // 8×50 finder still shows stars even while dust cap is ON!
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Finder);
     assert!(
         !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
@@ -1092,7 +1100,8 @@ fn dust_cap_blocks_eyepiece_until_removed_at_front_aperture() {
         "dob_cap body must disappear once taken off"
     );
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     walk(&mut game, "KeyE", 8);
     let open_scene = game.seats[0].scene.as_ref().unwrap();
     assert!(open_scene.sky.strength > 0.0);
@@ -1141,7 +1150,8 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
 
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::PlosslBarlow);
     assert!((aim(&game).optic().power() - 75.0).abs() < 1e-4);
     assert!(game.seats[0].page.value("hint").contains("32 mm + 2× Barlow (75×)"));
@@ -1161,7 +1171,8 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
 
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
     assert!((aim(&game).optic().power() - (2400.0 / 9.0)).abs() < 1e-3);
     assert!(game.seats[0].page.value("hint").contains("9 mm + 2× Barlow (266×)"));
@@ -1208,7 +1219,8 @@ fn bahtinov_mask_emits_three_spike_diffraction_centering_at_exact_focus() {
     assert_eq!(gear_state(&game, PART_BAHTINOV).0.state, STATE_FITTED);
 
     // Observe through 32 mm eyepiece and slew via 1× sight directly onto bright Vega!
-    press_e_at(&mut game, bearing, "look through telescope");
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     assert!(game.seats[0].page.value("hint").contains("Bahtinov mask"));
     walk(&mut game, "KeyV", 6);
     let vega_eq = equatorial(279.235 * DEG, 38.784 * DEG);
@@ -1339,7 +1351,8 @@ fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop()
     }
 
     // 6. Observe wide-field (18.8×, 2.67° upright) with EQ sidereal tracking!
-    press_e_at(&mut game, saddle_at, "look through telescope");
+    press_e_at(&mut game, saddle_at, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Larkspur32);
     assert!((aim(&game).optic().power() - 18.75).abs() < 1e-4);
     assert!((aim(&game).optic().field() / DEG - (50.0 / 18.75)).abs() < 1e-3);
@@ -1432,4 +1445,298 @@ fn highlight_strictly_matches_actionable_selection_with_no_loose_proximity_glow(
     game.seats[0].press("KeyE");
     game.steps(12);
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
+}
+
+#[test]
+fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 on the patio and remove dust cap.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    take_off_dob_cap(&mut game);
+
+    // Stand beside BigTub8 and aim at the main optical tube body -> "E grab & aim telescope".
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    face(&mut game, bearing);
+    let prompt = game.seats[0].page.value("prompt");
+    assert!(
+        prompt.contains("E grab & aim telescope") && prompt.contains("X lift Big Tub 8 off base"),
+        "unexpected tube prompt: {prompt}"
+    );
+
+    let standing_eye = game.seats[0].spot().at.narrow() + Vec3::Y * STAND_EYES;
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+    assert_eq!(
+        game.seats[0].page.value("hint"),
+        "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
+    );
+
+    // Yard camera stays at the player's standing spot with field_of_view == 1.0 and physical tube rendered!
+    let grab_scene = game.seats[0].scene.as_ref().unwrap();
+    assert_eq!(grab_scene.eye.field_of_view, 1.0);
+    assert!(
+        grab_scene.eye.at.narrow().distance(standing_eye) < 0.05,
+        "VIEW_GRAB must keep standing yard camera: eye={:?}, expected={standing_eye:?}",
+        grab_scene.eye.at.narrow()
+    );
+    assert!(
+        grab_scene.bodies.iter().any(|b| b.id == named("equipment", 0)),
+        "Big Tub 8 physical tube must remain visible while grabbing it"
+    );
+
+    // Steering with WASD and mouse visibly slews tube.az and tube.alt!
+    let wrap_delta = |a: f32, b: f32| {
+        (b - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
+    };
+    let (tube_before, _) = gear_state(&game, PART_BIG_TUB_8);
+    walk(&mut game, "KeyD", 20);
+    walk(&mut game, "KeyW", 20);
+    let (tube_after_wasd, _) = gear_state(&game, PART_BIG_TUB_8);
+    let d_az_wasd = wrap_delta(tube_before.az, tube_after_wasd.az);
+    let d_alt_wasd = tube_after_wasd.alt - tube_before.alt;
+    assert!(d_az_wasd > 5.0 * DEG, "KeyD must slew tube az: {d_az_wasd}");
+    assert!(d_alt_wasd > 5.0 * DEG, "KeyW must slew tube alt: {d_alt_wasd}");
+
+    // Fine Shift slews at 6°/s vs 36°/s (6× ratio).
+    let az_before_fine = gear_state(&game, PART_BIG_TUB_8).0.az;
+    hold(&mut game, &["KeyD", "ShiftLeft"], 20);
+    let d_az_fine = wrap_delta(az_before_fine, gear_state(&game, PART_BIG_TUB_8).0.az);
+    assert!(
+        d_az_fine > 0.0 && (d_az_wasd / d_az_fine - 6.0).abs() < 0.6,
+        "Shift fine in VIEW_GRAB should be ~6× slower: normal={d_az_wasd}, fine={d_az_fine}"
+    );
+
+    // Mouse steering also slews the grabbed tube.
+    let (az_mouse0, alt_mouse0) = {
+        let g = gear_state(&game, PART_BIG_TUB_8).0;
+        (g.az, g.alt)
+    };
+    game.seats[0].turn(-0.18, 0.12);
+    game.steps(8);
+    let (az_mouse1, alt_mouse1) = {
+        let g = gear_state(&game, PART_BIG_TUB_8).0;
+        (g.az, g.alt)
+    };
+    assert!(wrap_delta(az_mouse0, az_mouse1) > 0.08, "mouse right must slew tube az");
+    assert!(alt_mouse1 - alt_mouse0 > 0.06, "mouse up must slew tube alt");
+
+    // Green laser pointer (T) works while in VIEW_GRAB!
+    game.seats[0].press("KeyT");
+    game.steps(10);
+    assert!(field_tools(&game).laser_on);
+    let has_green_laser = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .puffs
+        .iter()
+        .any(|p| p.kind == PuffKind::Spark && p.color.y > 0.9 && p.color.x < 0.25);
+    assert!(has_green_laser, "green laser beam must render while in VIEW_GRAB");
+
+    // Pressing V toggles 1× sight along the tube and back to VIEW_GRAB!
+    walk(&mut game, "KeyV", 8);
+    assert_eq!(aim(&game).view, 3);
+    walk(&mut game, "KeyV", 8);
+    assert_eq!(aim(&game).view, VIEW_GRAB);
+
+    // Pressing E transitions seamlessly from VIEW_GRAB -> 8×50 finder (and turns laser off)!
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    assert!(!field_tools(&game).laser_on);
+
+    // Pressing Q releases cleanly back to walking!
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+}
+
+#[test]
+fn direct_part_specific_targeting_enters_eyepiece_or_finder_directly() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 on the patio and take off dust cap.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    take_off_dob_cap(&mut game);
+
+    // 1. Aim directly at fitted 32 mm eyepiece -> "E look through eyepiece" enters aim.view == 2 immediately!
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
+    face(&mut game, e32_at);
+    let ep_prompt = game.seats[0].page.value("prompt");
+    assert!(
+        ep_prompt.contains("E look through eyepiece") && ep_prompt.contains("X take out 32 mm eyepiece"),
+        "unexpected eyepiece prompt: {ep_prompt}"
+    );
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, 2, "aiming at fitted eyepiece must enter aim.view == 2 directly");
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 2. Aim directly at fitted 8×50 finder -> "E look through 8×50 finder" enters aim.view == 1 immediately!
+    let finder_at = gear_state(&game, PART_FINDER_850).1.at.narrow();
+    walk_to(&mut game, Vec3::new(finder_at.x + 0.7, 0.035, finder_at.z + 0.5));
+    face(&mut game, finder_at);
+    let finder_prompt = game.seats[0].page.value("prompt");
+    assert!(
+        finder_prompt.contains("E look through 8×50 finder")
+            && finder_prompt.contains("X take off 8×50 finder"),
+        "unexpected finder prompt: {finder_prompt}"
+    );
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(aim(&game).view, 1, "aiming at fitted finder must enter aim.view == 1 directly");
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+}
+
+#[test]
+fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+
+    let me = game.host.world.only::<Aim>().unwrap();
+    let legs_host = |g: &Game| *g.host.world.get::<Legs>(me).unwrap();
+    let legs_client = |g: &Game| {
+        let seat = &g.seats[0];
+        *seat.world().get::<Legs>(seat.session.me).unwrap()
+    };
+
+    // 1. Standing baseline: Legs::eyes == 1.65 m, yard FOV == 1.0 rad.
+    assert!((legs_host(&game).eyes - STAND_EYES).abs() < 1e-4);
+    assert!((game.seats[0].scene.as_ref().unwrap().eye.field_of_view - 1.0).abs() < 1e-4);
+    let stand_eye_y = game.seats[0].scene.as_ref().unwrap().eye.at.y as f32;
+
+    // Press C to crouch -> Legs::eyes drops smoothly to ~1.02 m and walk slows to 1.5 m/s!
+    game.seats[0].press("KeyC");
+    game.steps(20);
+    assert!(
+        (legs_host(&game).eyes - CROUCH_EYES).abs() < 0.01,
+        "server Legs::eyes should drop to ~1.02 m, got {}",
+        legs_host(&game).eyes
+    );
+    assert!(
+        (legs_client(&game).eyes - CROUCH_EYES).abs() < 0.01,
+        "client Legs::eyes should replicate ~1.02 m, got {}",
+        legs_client(&game).eyes
+    );
+    assert!((legs_host(&game).walk - CROUCH_WALK_SPEED).abs() < 1e-4);
+    let crouch_eye_y = game.seats[0].scene.as_ref().unwrap().eye.at.y as f32;
+    assert!(
+        (stand_eye_y - crouch_eye_y - (STAND_EYES - CROUCH_EYES)).abs() < 0.03,
+        "camera eye height must drop with crouch: {stand_eye_y} -> {crouch_eye_y}"
+    );
+
+    // Press C again to stand -> Legs::eyes returns smoothly to 1.65 m!
+    game.seats[0].press("KeyC");
+    game.steps(20);
+    assert!(
+        (legs_host(&game).eyes - STAND_EYES).abs() < 0.01,
+        "server Legs::eyes should return to 1.65 m, got {}",
+        legs_host(&game).eyes
+    );
+    assert!((legs_host(&game).walk - 2.7).abs() < 1e-4);
+
+    // 2. Right-Click Inspect Zoom: holding Mouse2 zooms FOV from 1.0 rad -> ~0.46 rad and scales mouse turn!
+    let yaw_of = |g: &Game| {
+        let f = g.seats[0].spot().turn.forward();
+        atan2(-f.x, -f.z)
+    };
+    let yaw0 = yaw_of(&game);
+    game.seats[0].turn(0.20, 0.0);
+    game.steps(6);
+    let normal_turn = (yaw_of(&game) - yaw0 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+
+    game.seats[0].hold(&["Mouse2"]);
+    game.steps(35);
+    let zoomed_fov = game.seats[0].scene.as_ref().unwrap().eye.field_of_view;
+    assert!((zoomed_fov - 0.46).abs() < 0.02, "holding Mouse2 must zoom FOV to ~0.46 rad, got {zoomed_fov}");
+
+    let yaw1 = yaw_of(&game);
+    game.seats[0].turn(0.20, 0.0);
+    game.steps(6);
+    let zoomed_turn = (yaw_of(&game) - yaw1 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+        - std::f32::consts::PI;
+    let ratio = zoomed_turn / normal_turn;
+    assert!(
+        (ratio - 0.46).abs() < 0.06,
+        "mouse sensitivity must scale proportionally with zoom FOV: normal={normal_turn}, zoomed={zoomed_turn}, ratio={ratio}"
+    );
+
+    // Releasing Mouse2 smoothly returns FOV to 1.0 rad.
+    game.seats[0].hold(&[]);
+    game.steps(35);
+    let restored_fov = game.seats[0].scene.as_ref().unwrap().eye.field_of_view;
+    assert!(
+        (restored_fov - 1.0).abs() < 0.02,
+        "releasing Mouse2 must restore FOV to 1.0 rad, got {restored_fov}"
+    );
 }

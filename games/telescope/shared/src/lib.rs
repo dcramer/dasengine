@@ -81,6 +81,18 @@ pub const AIM_LARKSPUR: u32 = 2;
 pub const AIM_CAP_ON: u32 = 4;
 pub const AIM_BAHTINOV: u32 = 8;
 pub const AIM_TRACKING: u32 = 16;
+pub const AIM_CROUCHED: u32 = 32;
+pub const AIM_FROM_GRAB: u32 = 64;
+
+/// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
+pub const VIEW_GRAB: u32 = 4;
+
+pub const STAND_EYES: f32 = 1.65;
+pub const CROUCH_EYES: f32 = 1.02;
+pub const STAND_HEIGHT: f32 = 1.80;
+pub const CROUCH_HEIGHT: f32 = 1.12;
+pub const CROUCH_TRANSITION_S: f32 = 0.15;
+pub const CROUCH_WALK_SPEED: f32 = 1.5;
 
 pub const USE: u32 = 1;
 pub const LEAVE: u32 = 2;
@@ -90,6 +102,7 @@ pub const REMOVE: u32 = 16;
 pub const HEADLAMP: u32 = 32;
 pub const LASER: u32 = 64;
 pub const GUIDE: u32 = 128;
+pub const CROUCH: u32 = 1 << 8;
 
 /// Authoritative Field Guide / observing-tool command packed into `Input::command`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -181,6 +194,14 @@ impl Aim {
 
     pub const fn is_tracking(self) -> bool {
         (self.flags & AIM_TRACKING) != 0
+    }
+
+    pub const fn is_crouched(self) -> bool {
+        (self.flags & AIM_CROUCHED) != 0
+    }
+
+    pub const fn is_grabbing(self) -> bool {
+        self.view == VIEW_GRAB
     }
 
     pub fn tube(self) -> Quat {
@@ -453,6 +474,20 @@ impl Rig {
     }
 }
 
+/// Returns `true` when there is room above the player's feet to stand up to full height (`1.80 m`).
+pub fn has_head_clearance(world: &mut World, player: Entity) -> bool {
+    let (Some(spot), Some(legs)) = (world.get::<Spot>(player).copied(), world.get::<Legs>(player).copied())
+    else {
+        return true;
+    };
+    let space = world.derived::<Space>();
+    let lift = 0.08;
+    let check_h = STAND_HEIGHT - lift;
+    let middle = Spot { at: spot.at + (spot.turn.up() * (lift + check_h * 0.5)).wide(), ..spot };
+    let form = Form::capsule((legs.radius - 0.01).max(0.1), check_h);
+    space.touching(world, form, &middle, 0.0, What::layers(layer::SOLID).but(player)).is_empty()
+}
+
 pub struct Telescope;
 impl Game for Telescope {
     const NAME: &'static str = "Telescope Simulator";
@@ -482,6 +517,15 @@ impl Game for Telescope {
         let mut aim = world.get_or_default::<Aim>(player);
         aim.pressed = input.buttons & !aim.held;
         aim.held = input.buttons;
+        if (aim.view == 0 || aim.view == VIEW_GRAB) && aim.pressed & CROUCH != 0 {
+            if aim.is_crouched() {
+                if has_head_clearance(world, player) {
+                    aim.flags &= !AIM_CROUCHED;
+                }
+            } else {
+                aim.flags |= AIM_CROUCHED;
+            }
+        }
         if aim.view == 0 {
             let wish = Wish {
                 right: input.right,
@@ -492,7 +536,8 @@ impl Game for Telescope {
             };
             walk(world, player, &wish, seconds);
         } else {
-            let step = seconds * if aim.held & FINE != 0 { 3.0 * DEG } else { 36.0 * DEG };
+            let fine_rate = if aim.view == VIEW_GRAB { 6.0 * DEG } else { 3.0 * DEG };
+            let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
             aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
             if aim.view == 2 && input.focus_delta != 0.0 {
                 let scale = if aim.held & FINE != 0 { 0.2 } else { 1.0 };
@@ -500,10 +545,29 @@ impl Game for Telescope {
                     .clamp(items::FOCUS_MIN_MM, items::FOCUS_MAX_MM);
             }
             if aim.pressed & WIDE != 0 {
-                let fallback = if aim.has_finder != 0 { 1 } else { 2 };
-                aim.view = if aim.view == 3 { fallback } else { 3 };
+                if aim.view == 3 {
+                    let from_grab = (aim.flags & AIM_FROM_GRAB) != 0;
+                    aim.flags &= !AIM_FROM_GRAB;
+                    aim.view = if from_grab {
+                        VIEW_GRAB
+                    } else if aim.has_finder != 0 {
+                        1
+                    } else if aim.eyepiece != 0 {
+                        2
+                    } else {
+                        VIEW_GRAB
+                    };
+                } else {
+                    if aim.view == VIEW_GRAB {
+                        aim.flags |= AIM_FROM_GRAB;
+                    } else {
+                        aim.flags &= !AIM_FROM_GRAB;
+                    }
+                    aim.view = 3;
+                }
             }
             if aim.pressed & USE != 0 {
+                aim.flags &= !AIM_FROM_GRAB;
                 aim.view = match aim.view {
                     1 => {
                         if aim.eyepiece != 0 {
@@ -519,16 +583,28 @@ impl Game for Telescope {
                             3
                         }
                     }
+                    VIEW_GRAB => {
+                        if aim.has_finder != 0 {
+                            1
+                        } else if aim.eyepiece != 0 {
+                            2
+                        } else {
+                            3
+                        }
+                    }
                     _ => {
                         if aim.has_finder != 0 {
                             1
-                        } else {
+                        } else if aim.eyepiece != 0 {
                             2
+                        } else {
+                            VIEW_GRAB
                         }
                     }
                 };
             }
             if aim.pressed & LEAVE != 0 {
+                aim.flags &= !AIM_FROM_GRAB;
                 aim.view = 0;
             }
         }

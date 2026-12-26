@@ -294,6 +294,7 @@ impl Gear {
         dt: f32,
         scene: &mut Scene,
         target: TargetInfo,
+        grab_tube: Option<(Entity, f32, Quat)>,
     ) {
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
@@ -383,6 +384,14 @@ impl Gear {
             _ => None,
         });
 
+        let grabbed_info = grab_tube.and_then(|(tube_e, grab_az, grab_turn)| {
+            gear.iter().find(|(e, _, _)| *e == tube_e).map(|(_, spot, item)| {
+                (tube_e, item.kind, item.parent, grab_az, Joint { at: spot.at.narrow(), turn: grab_turn })
+            })
+        });
+        let attached_tube_bearing = carried_tube_bearing
+            .or_else(|| grabbed_info.map(|(tube_e, tube_kind, _, _, tube_j)| (tube_e, tube_kind, tube_j)));
+
         const AMBER: Vec3 = Vec3::new(1.0, 0.86, 0.52);
         const BLUE: Vec3 = Vec3::new(0.62, 0.82, 1.0);
         // Strictly 1-to-1 with actual interaction: only highlight an entity if `E` or `X` acts on it.
@@ -390,6 +399,10 @@ impl Gear {
             match (target.primary, target.secondary) {
                 (Some(WorldTarget::Item(ItemAction::PickUp(e))), _) if e == entity => AMBER,
                 (Some(WorldTarget::Item(ItemAction::Fit { parent, .. })), _) if parent == entity => AMBER,
+                (Some(WorldTarget::Item(ItemAction::GrabTube(tube))), Some(ItemAction::Remove(sub))) => {
+                    if sub == entity { if sub == tube { BLUE } else { AMBER } } else { Vec3::ZERO }
+                }
+                (Some(WorldTarget::Item(ItemAction::GrabTube(tube))), None) if tube == entity => BLUE,
                 (Some(WorldTarget::Item(ItemAction::Observe(tube))), Some(ItemAction::Remove(sub))) => {
                     if sub == entity { if sub == tube { BLUE } else { AMBER } } else { Vec3::ZERO }
                 }
@@ -411,6 +424,15 @@ impl Gear {
             let is_mine = carry_pose.as_ref().is_some_and(|cp| cp.entity == entity);
             let target_joint = if is_mine {
                 carry_pose.as_ref().unwrap().part
+            } else if let Some((tube_e, _, _, _, tube_j)) = grabbed_info
+                && entity == tube_e
+            {
+                tube_j
+            } else if let Some((_, PART_BIG_TUB_8, tube_parent, grab_az, _)) = grabbed_info
+                && entity == tube_parent
+                && item.kind == PART_DOB_BASE
+            {
+                Joint { at: spot.at.narrow(), turn: Quat::around(Vec3::Y, -grab_az) }
             } else if item.state == STATE_LOOSE {
                 let shown = session.shown(entity, now).unwrap_or(spot);
                 Joint { at: shown.at.narrow(), turn: shown.turn }
@@ -498,7 +520,7 @@ impl Gear {
                     let pose = if is_mine {
                         base_joint
                     } else if item.state == STATE_FITTED
-                        && let Some((tube_e, PART_BIG_TUB_8, tube_j)) = carried_tube_bearing
+                        && let Some((tube_e, PART_BIG_TUB_8, tube_j)) = attached_tube_bearing
                         && item.parent == tube_e
                     {
                         tube_j.child(finder_at, finder_turn)
@@ -533,7 +555,7 @@ impl Gear {
                             base_joint
                         }
                     } else if item.state == STATE_FITTED
-                        && let Some((tube_e, tube_kind, tube_j)) = carried_tube_bearing
+                        && let Some((tube_e, tube_kind, tube_j)) = attached_tube_bearing
                         && item.parent == tube_e
                     {
                         let has_barlow = items::fitted_barlow(&session.world, tube_e).is_some();
@@ -562,7 +584,7 @@ impl Gear {
                     let pose = if is_mine {
                         base_joint
                     } else if item.state == STATE_FITTED
-                        && let Some((tube_e, tube_kind, tube_j)) = carried_tube_bearing
+                        && let Some((tube_e, tube_kind, tube_j)) = attached_tube_bearing
                         && item.parent == tube_e
                     {
                         let ep_focus = items::fitted_eyepiece(&session.world, tube_e)

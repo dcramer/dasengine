@@ -729,3 +729,50 @@ fn tight_obb_selection_rejects_off_aim_and_out_of_reach_targets() {
     look_at(&mut world, place, player, Vec3::new(7.40, 0.045, -1.73), home);
     assert_eq!(target_action(&world, player), None);
 }
+
+#[test]
+fn direct_part_targeting_offers_grab_on_tube_and_observe_on_optics() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let finder = gear[PART_FINDER_850 as usize];
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(pick_up(&mut world, player, tube));
+    assert!(fit_item(&mut world, player, tube, base));
+    world.refresh::<Space>();
+
+    // Even before fitting finder/eyepiece, aiming at fitted BigTub8 offers GrabTube(tube)!
+    let tube_at = world.get::<Spot>(tube).unwrap().at.narrow();
+    assert!(can_grab(&world, tube));
+    look_at(&mut world, place, player, Vec3::new(1.0, 0.035, 0.0), tube_at);
+    let bare_actions = inspect_actions(&world, player);
+    assert_eq!(bare_actions.primary, Some(ItemAction::GrabTube(tube)));
+    assert_eq!(bare_actions.secondary, Some(ItemAction::Remove(tube)));
+
+    // Fit finder + eyepiece, then verify aiming at tube -> GrabTube, finder -> Observe, eyepiece -> Observe!
+    assert!(pick_up(&mut world, player, finder));
+    assert!(fit_item(&mut world, player, finder, tube));
+    assert!(pick_up(&mut world, player, e32));
+    assert!(fit_item(&mut world, player, e32, tube));
+    world.refresh::<Space>();
+
+    look_at(&mut world, place, player, Vec3::new(1.0, 0.035, 0.0), tube_at);
+    let tube_actions = inspect_actions(&world, player);
+    assert_eq!(tube_actions.primary, Some(ItemAction::GrabTube(tube)));
+    assert_eq!(tube_actions.secondary, Some(ItemAction::Remove(tube)));
+
+    let finder_at = world.get::<Spot>(finder).unwrap().at.narrow();
+    look_at(&mut world, place, player, finder_at + Vec3::new(0.6, -0.3, 0.5), finder_at);
+    let finder_actions = inspect_actions(&world, player);
+    assert_eq!(finder_actions.primary, Some(ItemAction::Observe(tube)));
+    assert_eq!(finder_actions.secondary, Some(ItemAction::Remove(finder)));
+
+    let e32_at = world.get::<Spot>(e32).unwrap().at.narrow();
+    look_at(&mut world, place, player, e32_at + Vec3::new(0.6, -0.5, 0.6), e32_at);
+    let ep_actions = inspect_actions(&world, player);
+    assert_eq!(ep_actions.primary, Some(ItemAction::Observe(tube)));
+    assert_eq!(ep_actions.secondary, Some(ItemAction::Remove(e32)));
+}

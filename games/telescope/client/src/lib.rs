@@ -10,14 +10,15 @@ mod yard;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::{Vec3, exp, powf, tan};
-use das_movement::{Legs, Walker, eyes_after};
+use das_math::{Quat, Vec3, atan2, exp, powf, tan};
+use das_movement::{Legs, Walker, eyes, eyes_after};
 use das_place::Spot;
 use das_render::{Light, Pack, Puff, PuffKind, Scene, named};
 use std::collections::VecDeque;
 use telescope_shared::{
-    Aim, BEARING, FINE, GUIDE, GuideCommand, HEADLAMP, Input, LASER, LEAVE, Observing, REMOVE, TargetInfo,
-    Telescope, USE, WIDE, WorldTarget, guide,
+    Aim, BEARING, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP, Input,
+    LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_GRAB, WIDE, WorldTarget,
+    guide,
     house_state::{
         DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
         TOY_COUNT,
@@ -32,11 +33,16 @@ use telescope_shared::{
     tools::{self, FieldTools},
 };
 
+const YARD_FOV: f32 = 1.0;
+const INSPECT_ZOOM_FOV: f32 = 0.46;
+
 const ACTIONS: &[Action] = &[
     Action { name: "ahead", says: "Walk ahead or aim up", keys: &["KeyW", "ArrowUp"] },
     Action { name: "back", says: "Walk back or aim down", keys: &["KeyS", "ArrowDown"] },
     Action { name: "left", says: "Go left", keys: &["KeyA", "ArrowLeft"] },
     Action { name: "right", says: "Go right", keys: &["KeyD", "ArrowRight"] },
+    Action { name: "crouch", says: "Crouch / stand", keys: &["KeyC"] },
+    Action { name: "zoom", says: "Inspect zoom", keys: &["Mouse2", "MouseRight"] },
     Action { name: "use", says: "Use / pick up / fit", keys: &["KeyE"] },
     Action { name: "remove", says: "Take off / disassemble", keys: &["KeyX"] },
     Action { name: "wide", says: "Sight along the tube", keys: &["KeyV"] },
@@ -85,6 +91,9 @@ pub struct TelescopeView {
     toast_timer: f32,
     before: f64,
     last_focus_sound: f64,
+    crouch_t: f32,
+    zoom_t: f32,
+    zoom_held: bool,
     doors_smooth: Option<[f32; 7]>,
     previous: Option<PreviousAudio>,
 }
@@ -96,6 +105,14 @@ impl TelescopeView {
 
     pub fn eq_gear_pack(&self) -> Pack {
         self.gear.eq_pack()
+    }
+
+    fn eye_height(&self) -> f32 {
+        STAND_EYES + (CROUCH_EYES - STAND_EYES) * self.crouch_t
+    }
+
+    fn yard_fov(&self) -> f32 {
+        YARD_FOV + (INSPECT_ZOOM_FOV - YARD_FOV) * self.zoom_t
     }
 }
 
@@ -215,9 +232,23 @@ fn format_prompt(
                     let kind = kind_of(item);
                     return format!("E {} {} · Q drop", fit_verb(kind), short_name(kind));
                 }
+                ItemAction::GrabTube(_) => {
+                    if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        return format!("E grab & aim telescope · {}", remove_phrase(kind_of(sub)));
+                    }
+                    return "E grab & aim telescope".to_owned();
+                }
                 ItemAction::Observe(_) => {
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
-                        return format!("E look through telescope · {}", remove_phrase(kind_of(sub)));
+                        let sub_kind = kind_of(sub);
+                        let verb = if items::is_eyepiece(sub_kind) || sub_kind == PART_BARLOW_2X {
+                            "E look through eyepiece"
+                        } else if sub_kind == PART_FINDER_850 {
+                            "E look through 8×50 finder"
+                        } else {
+                            "E look through telescope"
+                        };
+                        return format!("{verb} · {}", remove_phrase(sub_kind));
                     }
                     return "E look through telescope".to_owned();
                 }
@@ -351,6 +382,7 @@ impl View for TelescopeView {
         }
 
         if self.guide_open {
+            self.zoom_held = false;
             return;
         }
 
@@ -360,12 +392,22 @@ impl View for TelescopeView {
         if controls.struck.contains("wide") && view == 0 {
             self.watch_open = !self.watch_open;
         }
-        if controls.struck.contains("headlamp") && view == 0 && !field_tools.headlamp_owned {
+        if controls.struck.contains("headlamp")
+            && (view == 0 || view == VIEW_GRAB)
+            && !field_tools.headlamp_owned
+        {
             self.toast_text = "Pick up the headlamp from the shed hook first".to_owned();
             self.toast_timer = 2.5;
         }
 
-        let gain = if controls.is_down("fine") && view != 0 { 0.16 } else { 1.0 };
+        self.zoom_held = view == 0 && controls.is_down("zoom");
+        let gain = if view == 0 {
+            self.yard_fov() / YARD_FOV
+        } else if controls.is_down("fine") {
+            0.16
+        } else {
+            1.0
+        };
         self.left += controls.turn().0 * gain;
         self.up += controls.turn().1 * gain;
         if view == 2 && controls.wheel != 0.0 {
@@ -393,6 +435,7 @@ impl View for TelescopeView {
                 ("headlamp", HEADLAMP),
                 ("laser", LASER),
                 ("guide", GUIDE),
+                ("crouch", CROUCH),
             ]),
             focus_delta: std::mem::take(&mut self.focus) + key_focus,
             command,
@@ -404,14 +447,30 @@ impl View for TelescopeView {
         let body = session.shown(me, now)?;
         let mut aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
-        let spot = if aim.view == 0 {
-            eyes_after(&body, world.get::<Walker>(me)?, world.get::<Legs>(me)?, self.left, self.up)
-        } else {
+        if aim.view == 0 {
+            let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
+            let spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
+            return Some(Camera { spot, field_of_view: self.yard_fov() });
+        }
+        if aim.view == VIEW_GRAB {
+            let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
+            let base_eye = eyes(&body, world.get::<Walker>(me)?, &legs);
             aim.nudge(-self.left, self.up);
-            let tube = aim.tube();
+            let tube_dir = aim.tube().forward();
             let bearing = bearing_for_observer(world);
-            Spot { at: (bearing + tube.forward() * 0.59).wide(), turn: optic.turn(tube), place: body.place }
-        };
+            let look_vec = (bearing + tube_dir * 6.0) - base_eye.at.narrow();
+            let horiz = look_vec.along_plane(Vec3::Y).length();
+            let pitch = atan2(look_vec.y, horiz).clamp(-1.45, 1.45);
+            let yaw = if horiz > 1e-3 { atan2(-look_vec.x, -look_vec.z) } else { -aim.az };
+            let turn = (Quat::around(Vec3::Y, yaw) * Quat::around(Vec3::X, pitch)).normalized();
+            let spot = Spot { at: base_eye.at, turn, place: body.place };
+            return Some(Camera { spot, field_of_view: YARD_FOV });
+        }
+        aim.nudge(-self.left, self.up);
+        let tube = aim.tube();
+        let bearing = bearing_for_observer(world);
+        let spot =
+            Spot { at: (bearing + tube.forward() * 0.59).wide(), turn: optic.turn(tube), place: body.place };
         Some(Camera { spot, field_of_view: optic.fov() })
     }
 
@@ -431,11 +490,12 @@ impl View for TelescopeView {
             TargetInfo::default()
         };
 
+        let outside_view = aim.view == 0 || aim.view == VIEW_GRAB;
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
         scene.look.glow = 0.025;
         scene.look.corners = 0.16;
-        if aim.view == 0 {
+        if outside_view {
             // Keep detail in the hand and rocker shadows when facing a lit doorway.
             scene.look.contrast = 1.07;
             scene.look.even = 0.25;
@@ -475,6 +535,25 @@ impl View for TelescopeView {
         let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
         self.before = now;
 
+        // Smooth 60 FPS crouch eye-height interpolation (matches server 0.15 s transition).
+        let crouch_target = if aim.is_crouched() { 1.0 } else { 0.0 };
+        let crouch_step = dt / CROUCH_TRANSITION_S;
+        if (self.crouch_t - crouch_target).abs() <= crouch_step {
+            self.crouch_t = crouch_target;
+        } else if self.crouch_t < crouch_target {
+            self.crouch_t += crouch_step;
+        } else {
+            self.crouch_t -= crouch_step;
+        }
+
+        // Smooth 60 FPS Right-Click inspect zoom transition (1.0 rad <-> 0.46 rad).
+        let zoom_target = if aim.view == 0 && !self.guide_open && self.zoom_held { 1.0 } else { 0.0 };
+        let zoom_alpha = 1.0 - exp(-dt * 14.0);
+        self.zoom_t += (zoom_target - self.zoom_t) * zoom_alpha;
+        if (self.zoom_t - zoom_target).abs() < 1e-4 {
+            self.zoom_t = zoom_target;
+        }
+
         let raw_doors = doors.open_array();
         let door_smooth = self.doors_smooth.get_or_insert(raw_doors);
         let door_alpha = 1.0 - exp(-dt * 16.0);
@@ -497,7 +576,7 @@ impl View for TelescopeView {
         self.foliage.draw(scene);
 
         // Wearable shed headlamp beam (eye-relative real spotlight).
-        if field_tools.headlamp_owned && field_tools.headlamp_mode != tools::HEADLAMP_OFF && aim.view == 0 {
+        if field_tools.headlamp_owned && field_tools.headlamp_mode != tools::HEADLAMP_OFF && outside_view {
             let (color, strength, reach, cone_deg) = if field_tools.headlamp_mode == tools::HEADLAMP_RED {
                 (Vec3::new(1.0, 0.05, 0.02), 2.8, 6.5, 58.0)
             } else {
@@ -519,10 +598,27 @@ impl View for TelescopeView {
             });
         }
 
-        // Green 532 nm astronomy laser pointer beam on foot.
-        if field_tools.laser_on && aim.view == 0 {
-            let origin = scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12;
-            let dir = field_tools.laser_direction(scene.eye.turn.forward(), &sky);
+        // Green 532 nm astronomy laser pointer beam on foot or while grabbing the tube.
+        if field_tools.laser_on && outside_view {
+            let (origin, dir) = if aim.view == VIEW_GRAB {
+                let mut live_aim = aim;
+                live_aim.nudge(-self.left, self.up);
+                let tube_dir = live_aim.tube().forward();
+                let target_above = field_tools
+                    .selected_spec()
+                    .map(|spec| guide::target_direction(spec, &sky))
+                    .filter(|d| d.y > 0.03);
+                if let Some(target_dir) = target_above {
+                    (scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12, target_dir)
+                } else {
+                    let bearing = bearing_for_observer(world);
+                    ((bearing - scene.eye.at.narrow()) + tube_dir * 0.55, tube_dir)
+                }
+            } else {
+                let origin = scene.eye.turn.right() * 0.14 - scene.eye.turn.up() * 0.12;
+                let dir = field_tools.laser_direction(scene.eye.turn.forward(), &sky);
+                (origin, dir)
+            };
             const SEGMENTS: usize = 16;
             const MIN_DIST: f32 = 0.35;
             const MAX_DIST: f32 = 95.0;
@@ -572,7 +668,7 @@ impl View for TelescopeView {
         }
 
         page.free_mouse(self.guide_open);
-        page.show("dot", optic == Optic::Eye && !self.guide_open);
+        page.show("dot", aim.view == 0 && !self.guide_open);
         page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder);
         page.show("stop", optic != Optic::Eye);
@@ -769,7 +865,7 @@ impl View for TelescopeView {
                 page.set("target_where", guide::where_text(az_deg, alt_deg));
                 page.set("target_power", format!("Best power: {}", spec.best_power));
                 page.set("target_see", spec.see);
-                page.show("target_can_laser", aim.view == 0);
+                page.show("target_can_laser", outside_view);
             } else {
                 page.show("has_target", false);
             }
@@ -802,6 +898,25 @@ impl View for TelescopeView {
                 .collect();
             rows.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
             page.list("targets", rows.into_iter().map(|(_, _, row)| row));
+        }
+
+        if aim.view == VIEW_GRAB {
+            let mut live_aim = aim;
+            live_aim.nudge(-self.left, self.up);
+            let grab_tube = world
+                .only::<Observing>()
+                .and_then(|r| world.get::<Observing>(r))
+                .filter(|obs| obs.player == me && !obs.tube.is_none())
+                .map(|obs| (obs.tube, live_aim.az, live_aim.tube()));
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), grab_tube);
+            page.set("prompt", "");
+            page.show("prompt_low", false);
+            page.show("prompt_top", false);
+            page.set(
+                "hint",
+                "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release",
+            );
+            return;
         }
 
         if aim.view != 0 {
@@ -861,7 +976,7 @@ impl View for TelescopeView {
             return;
         }
 
-        self.gear.draw_items(session, now, dt, scene, target);
+        self.gear.draw_items(session, now, dt, scene, target, None);
         let prompt = format_prompt(world, lights, &doors, &toys, field_tools, target);
         let top_prompt = walker.pitch < -0.30;
         page.show("prompt_low", !self.guide_open && !prompt.is_empty() && !top_prompt);
@@ -869,7 +984,7 @@ impl View for TelescopeView {
         page.set("prompt", if self.guide_open { String::new() } else { prompt });
         page.set(
             "hint",
-            "WASD walk · E use · X remove · Q drop · L lamp · T laser · V watch · Tab guide · N lines",
+            "WASD walk · C crouch · RMB zoom · E use · X remove · Q drop · L lamp · T laser · V watch · Tab guide · N lines",
         );
     }
 }

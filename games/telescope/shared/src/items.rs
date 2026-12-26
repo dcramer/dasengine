@@ -341,6 +341,7 @@ pub enum ItemAction {
     PlaceBase { item: Entity, at: Vec3, yaw: f32 },
     Fit { item: Entity, parent: Entity },
     Observe(Entity),
+    GrabTube(Entity),
     ToggleCap(Entity),
     Remove(Entity),
     Drop(Entity),
@@ -466,6 +467,11 @@ pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
         && item.state == STATE_FITTED
         && !item.parent.is_none()
         && fitted_cw5(world, item.parent).is_some()
+}
+
+pub fn can_grab(world: &World, tube: Entity) -> bool {
+    let Some(item) = world.get::<GearItem>(tube) else { return false };
+    is_tube(item.kind) && item.state == STATE_FITTED && !item.parent.is_none()
 }
 
 pub fn can_observe(world: &World, tube: Entity) -> bool {
@@ -792,14 +798,14 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         })
                         .map(|(e, _, _)| *e);
                     match tube {
-                        Some(tube) => (can_observe(world, tube).then_some(ItemAction::Observe(tube)), None),
+                        Some(tube) => (can_grab(world, tube).then_some(ItemAction::GrabTube(tube)), None),
                         None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
                     }
                 }
                 PART_TRIPOD => match fitted_eq_head(world, entity) {
                     Some(head) => {
-                        let tube = fitted_larkspur(world, head).filter(|&t| can_observe(world, t));
-                        (tube.map(ItemAction::Observe), None)
+                        let tube = fitted_larkspur(world, head).filter(|&t| can_grab(world, t));
+                        (tube.map(ItemAction::GrabTube), None)
                     }
                     None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
                 },
@@ -808,24 +814,43 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     if children.is_empty() {
                         (None, Some(ItemAction::Remove(entity)))
                     } else {
-                        let tube = fitted_larkspur(world, entity).filter(|&t| can_observe(world, t));
-                        (tube.map(ItemAction::Observe), None)
+                        let tube = fitted_larkspur(world, entity).filter(|&t| can_grab(world, t));
+                        (tube.map(ItemAction::GrabTube), None)
                     }
                 }
                 PART_CW5 => {
                     let tube = (!item.parent.is_none())
                         .then(|| fitted_larkspur(world, item.parent))
                         .flatten()
-                        .filter(|&t| can_observe(world, t));
-                    (tube.map(ItemAction::Observe), Some(ItemAction::Remove(entity)))
+                        .filter(|&t| can_grab(world, t));
+                    (tube.map(ItemAction::GrabTube), Some(ItemAction::Remove(entity)))
                 }
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 => (
-                    can_observe(world, entity).then_some(ItemAction::Observe(entity)),
+                    can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
                 ),
-                PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 | PART_BARLOW_2X | PART_BAHTINOV => (
+                PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 => (
                     (!item.parent.is_none() && can_observe(world, item.parent))
                         .then_some(ItemAction::Observe(item.parent)),
+                    Some(ItemAction::Remove(entity)),
+                ),
+                PART_BARLOW_2X => {
+                    let primary = if !item.parent.is_none() {
+                        if fitted_eyepiece(world, item.parent).is_some() && can_observe(world, item.parent) {
+                            Some(ItemAction::Observe(item.parent))
+                        } else if can_grab(world, item.parent) {
+                            Some(ItemAction::GrabTube(item.parent))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    (primary, Some(ItemAction::Remove(entity)))
+                }
+                PART_BAHTINOV => (
+                    (!item.parent.is_none() && can_grab(world, item.parent))
+                        .then_some(ItemAction::GrabTube(item.parent)),
                     Some(ItemAction::Remove(entity)),
                 ),
                 _ => (None, None),
@@ -1039,6 +1064,7 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::Remove(item) => remove_item(world, player, item),
         ItemAction::Drop(item) => drop_item(world, player, item),
         ItemAction::Observe(tube) => can_observe(world, tube),
+        ItemAction::GrabTube(tube) => can_grab(world, tube),
     }
 }
 
