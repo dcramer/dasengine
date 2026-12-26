@@ -259,6 +259,22 @@ mod tests {
     use std::io::Read;
     use telescope_shared::yard::{door_solid, layout};
 
+    #[test]
+    fn compact_eyepiece_fits_the_envelope_used_for_both_wells() {
+        let mut file = Vec::new();
+        flate2::read::GzDecoder::new(&include_bytes!("../assets/gear.pack")[..])
+            .read_to_end(&mut file)
+            .unwrap();
+        let parts = Arriving::default().more(&file).unwrap();
+        let Part::Contents(gear) = &parts[0] else { panic!("missing gear manifest") };
+        let shape = |name| gear.shapes.iter().find(|s| s.name == name).unwrap();
+        let (short, long) = (shape("e9"), shape("e32"));
+        assert!((short.low.y - long.low.y).abs() < 1e-6);
+        assert!(short.low.x > long.low.x && short.low.z > long.low.z);
+        assert!(short.high.x < long.high.x && short.high.z < long.high.z);
+        assert!((short.high.y - long.high.y * 0.8).abs() < 0.0001);
+    }
+
     fn unpack() -> Vec<u8> {
         assert!(include_bytes!("../assets/yard.pack").len() < 10_000_000);
         let mut file = Vec::new();

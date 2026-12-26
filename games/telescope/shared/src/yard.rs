@@ -13,6 +13,8 @@ pub const SUPPORT: f32 = 0.12;
 const INSERT: f32 = crate::TUBE.y - RING_RADIUS - SUPPORT + 0.0705 + 0.024;
 pub const SHED_FINDER: Vec3 = Vec3::new(10.32, INSERT + 0.044, -2.14);
 pub const SHED_EYEPIECE: Vec3 = Vec3::new(10.32, INSERT + 0.026, -1.73);
+/// First of three equal wells along the far side of the one-metre insert.
+pub const SHED_EYEPIECE_9: Vec3 = Vec3::new(10.685, INSERT + 0.026, -2.45 + 1. / 6.);
 pub const SHED_SWITCH: Vec3 = Vec3::new(6.09, 1.32, 0.55);
 
 /// World positions shared by server lamps and their client source widths.
@@ -642,10 +644,16 @@ mod tests {
     use das_physics::Shapes;
 
     #[test]
-    fn both_imported_optics_fit_in_the_foam_at_the_pickup_heights() {
+    fn imported_optics_fit_in_the_foam_at_the_pickup_heights() {
         let gear = Shapes::read(include_str!("../gear.solids")).unwrap();
         let yard = layout();
-        for (name, target, radius) in [(NAMES[1], SHED_FINDER, 0.044), (NAMES[2], SHED_EYEPIECE, 0.026)] {
+        // gear.solids contains the rig's five parts. The larger e32 envelope
+        // also encloses e9, checked against both meshes in the client.
+        for (name, target, radius) in [
+            (NAMES[1], SHED_FINDER, 0.044),
+            (NAMES[2], SHED_EYEPIECE, 0.026),
+            (NAMES[2], SHED_EYEPIECE_9, 0.026),
+        ] {
             let floor = target.y - radius;
             assert!((floor - 0.951).abs() < 1e-6);
             let (low, high) = gear.bounds(name).unwrap();
