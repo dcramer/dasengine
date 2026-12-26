@@ -133,3 +133,64 @@ fn nudges_wrap_at_north_and_stop_at_the_mount_limits() {
     aim.nudge(0.0, 100.0 * DEG);
     assert_eq!(aim.alt, 90.0 * DEG);
 }
+
+#[test]
+fn sidereal_motion_is_westward_and_leaves_the_pole_fixed() {
+    let start = SkyState::epoch();
+    assert_eq!(start.axes, AXES);
+    assert_eq!(start.body(0).0, to_world(BODIES[0].0));
+    let pole = Vec3::new(0., das_math::sin(40.015 * DEG), -das_math::cos(40.015 * DEG));
+    let meridian = pole.cross(Vec3::X).direction_or(Vec3::Y);
+    let east = start.to_equatorial(Vec3::X);
+    for hours in [1., 6.] {
+        let sky = SkyState::at(hours * 3600., 0., 1.);
+        let [x, y, z] = sky.axes;
+        assert!((x.cross(y).dot(z) - 1.).abs() < 1e-6);
+        assert!(sky.to_equatorial(pole).distance(start.to_equatorial(pole)) < 1e-6);
+        assert!(sky.to_world(equatorial(37.95 * DEG, 89.264 * DEG)).distance(pole) < DEG);
+        let way = x * east.x + y * east.y + z * east.z;
+        let west = das_math::atan2(-way.dot(meridian), way.x);
+        assert!((west / DEG - hours as f32 * 15.041069).abs() < 0.0001);
+    }
+}
+
+#[test]
+fn motion_from_dusk_to_dawn_includes_lunar_parallax() {
+    // Independent topocentric Astronomy Engine samples at 40.015 N, 105.2705 W.
+    for (hours, xyz, phase) in [
+        (-2., [0.16648287, -0.8864062, -0.4321515], 0.33831936),
+        (1., [0.18746972, -0.8831012, -0.43032077], 0.35138115),
+        (11., [0.29598925, -0.857903, -0.42022276], 0.39524275),
+    ] {
+        let sky = SkyState::at(hours * 3600., 0., 1.);
+        let [x, y, z] = xyz;
+        let reference = sky.to_world(Vec3::new(x, y, z).direction().unwrap());
+        assert!(sky.moon.distance(reference) < 5.0 * DEG / 3600., "{hours} hours");
+        assert!((sky.phase - phase).abs() < 0.00001);
+    }
+    let midnight = SkyState::at(4. * 3600., 0., 1.);
+    assert!(midnight.sun.y < -0.5 && midnight.moon.y < 0.);
+    for hours in [-2., 11.] {
+        let twilight = SkyState::at(hours * 3600., 0., 1.);
+        assert!(twilight.night.sqm < midnight.night.sqm - 2.);
+    }
+}
+
+#[test]
+fn white_light_brightens_the_sky_and_recovery_restores_fainter_stars() {
+    let at = |lamps, adapt| SkyState::at(4. * 3600., lamps, adapt).night;
+    let dark = at(0., 1.);
+    for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+        let mut last = at(1., 0.);
+        for i in 1..=60 {
+            let t = i as f32 / 60.;
+            let next = at(1. - t, t);
+            assert!(next.sqm > last.sqm);
+            assert!((0.01..0.15).contains(&(optic.limit(&next) - optic.limit(&last))));
+            assert_eq!(at(0., t).sqm, dark.sqm);
+            last = next;
+        }
+        assert!(optic.limit(&dark) > optic.limit(&at(1., 1.)));
+        assert_eq!(optic.limit(&at(0., 2.)), optic.limit(&dark));
+    }
+}

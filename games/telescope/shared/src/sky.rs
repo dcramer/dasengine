@@ -1,6 +1,6 @@
-//! Reference ephem.ts, orbits.ts, light.ts and optics.ts, restricted to the first observation.
+//! Reference ephem.ts, orbits.ts, light.ts and optics.ts, for the Boulder observing night.
 pub use crate::epoch::{AXES, BODIES};
-use crate::epoch::{DISTANCE_AU, SUN};
+use crate::epoch::{DISTANCE_AU, MOTION, OBSERVER_AU, PHASE, PHASE_CHANGE, POLE, RADII, SUN};
 use das_math::{Quat, Vec3, acos, asin, atan2, cos, exp, ln, powf, sin, sin_cos, tan};
 use std::f32::consts::{LN_10, PI, TAU};
 
@@ -19,7 +19,91 @@ pub fn refraction(alt: f32, metres: f32) -> f32 {
 /// The same rotation and refraction for every star, every body and every instrument.
 /// North is -Z. The original horizontal frame was north, west, up.
 pub fn to_world(d: Vec3) -> Vec3 {
-    let w = AXES[0] * d.x + AXES[1] * d.y + AXES[2] * d.z;
+    SkyState::epoch().to_world(d)
+}
+
+pub const SIDEREAL: f64 = 1.00273790935 * std::f64::consts::TAU / 86400.0;
+
+/// A snapshot of the night of 21–22 October 2020. Directions in the yard are east, up, south.
+#[derive(Clone, Copy, Debug)]
+pub struct SkyState {
+    pub axes: [Vec3; 3],
+    pub sun: Vec3,
+    pub moon: Vec3,
+    pub phase: f32,
+    pub night: Night,
+    pub adapt: f32,
+    positions: [Vec3; 8],
+    distances: [f32; 8],
+}
+
+impl SkyState {
+    pub fn epoch() -> Self {
+        Self::at(0.0, 0.0, 1.0)
+    }
+
+    /// Seconds from 02:15 UTC, negative at dusk. The caller supplies the eye's
+    /// recovery from white light (0 to 1) separately from the sky's lamp glow.
+    pub fn at(elapsed_seconds: f64, lamps: f32, adapt: f32) -> Self {
+        let days = (elapsed_seconds / 86400.0) as f32;
+        let angle = (elapsed_seconds * SIDEREAL) as f32;
+        // Retain the original rounded-site zero point (40 N, 105.2 W) for the
+        // Horizons fixtures. Rotate around local true north at 40.015 N.
+        let (s, c) = sin_cos(40.015 * DEG);
+        let rotation = Quat::around(Vec3::new(0., s, -c), -angle);
+        let axes = AXES.map(|a| rotation.turn(a));
+        // The site at 105.2705 W moves east in J2000. This daily parallax
+        // matters especially for the Moon, even within an hour.
+        let shift = Quat::around(POLE, angle).turn(OBSERVER_AU) - OBSERVER_AU;
+        let relative = |i: usize, dir: Vec3| {
+            let (au, [a, b, c]) = MOTION[i];
+            dir + (((c * days + b) * days + a) * days - shift) / au
+        };
+        let mut distances = [1.; 8];
+        let positions = std::array::from_fn(|i| {
+            let p = relative(i, BODIES[i].0);
+            distances[i] = p.length();
+            if days == 0. { p } else { p / distances[i] }
+        });
+        let sun = refract(rotate(axes, relative(8, SUN).direction_or(SUN)));
+        let moon = refract(rotate(axes, positions[0]));
+        let [a, b, c] = PHASE_CHANGE.to_array();
+        let phase = (PHASE + days * (a + days * (b + days * c))).clamp(0., 1.);
+        let mut night = night_light(angles(sun).1, angles(moon).1, phase, lamps.max(0.));
+        let adapt = adapt.clamp(0., 1.);
+        night.faintest -= 2.5 * (1. - adapt);
+        Self { axes, sun, moon, phase, night, adapt, positions, distances }
+    }
+
+    pub fn to_world(&self, eq: Vec3) -> Vec3 {
+        refract(rotate(self.axes, eq))
+    }
+
+    /// Inverse of the rigid part of the sky transform, for view axes.
+    pub fn to_equatorial(&self, world: Vec3) -> Vec3 {
+        Vec3::new(self.axes[0].dot(world), self.axes[1].dot(world), self.axes[2].dot(world))
+    }
+
+    /// Apparent world direction and visual magnitude, in BODIES order.
+    pub fn body(&self, index: usize) -> (Vec3, f32) {
+        (self.to_world(self.positions[index]), BODIES[index].1)
+    }
+
+    /// Angular radius for the resolved bodies, in radians.
+    pub fn radius(&self, index: usize) -> f32 {
+        match index {
+            0 => asin(1737.4 / (DISTANCE_AU * self.distances[0] * 149_597_870.0)),
+            3..=5 => RADII[index - 3] / self.distances[index],
+            _ => 0.,
+        }
+    }
+}
+
+fn rotate(axes: [Vec3; 3], d: Vec3) -> Vec3 {
+    axes[0] * d.x + axes[1] * d.y + axes[2] * d.z
+}
+
+fn refract(w: Vec3) -> Vec3 {
     let up = Vec3::Y - w * w.y;
     if up.length() < 1e-3 {
         return w;
@@ -91,7 +175,8 @@ fn limiting_magnitude(sky: &Night, aperture: f32, power: f32) -> f32 {
     let bonus = (0.35 * ln((power / 30.0).max(1.0)) / LN_10).min(0.5);
     let optical = 2.3 + 5.0 * ln(effective) / LN_10 + bonus;
     let background = sky.sqm - 5.0 * ln(exit.min(7.0) / 7.0) / LN_10;
-    optical.min(faintest(background) + 5.0 * ln(effective / 7.0) / LN_10 - 0.4)
+    let adaptation_loss = faintest(sky.sqm) - sky.faintest;
+    optical.min(faintest(background) + 5.0 * ln(effective / 7.0) / LN_10 - 0.4) - adaptation_loss
 }
 
 #[test]
@@ -102,6 +187,7 @@ fn extra_aperture_and_power_stop_helping_at_the_pupil_and_optical_limits() {
     assert!((limit - 12.8).abs() < 1e-5, "{limit}");
 }
 
+#[derive(Clone, Copy, Debug)]
 pub struct Night {
     pub total: f32,
     pub sqm: f32,
@@ -110,7 +196,7 @@ pub struct Night {
 }
 
 pub fn observation() -> Night {
-    night_light(angles(to_world(SUN)).1, angles(to_world(BODIES[0].0)).1, crate::epoch::PHASE, 0.0)
+    SkyState::epoch().night
 }
 
 fn nanolamberts(sqm: f32) -> f32 {
