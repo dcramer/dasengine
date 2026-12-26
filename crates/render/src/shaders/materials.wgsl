@@ -219,7 +219,7 @@ fn made(p: vec2f, which: u32) -> Made {
             let wave = 0.5 + 0.5 * sin((bent.y * 9.0 + bent.x * 2.0) * 2.0 * PI);
             let small = 0.5 + 0.5 * sin((bent.y * 31.0 - bent.x * 5.0) * 2.0 * PI);
             let grains = stones(p, 128, 103u);
-            m.height = 0.4 + pow(wave, 1.6) * 0.16 + small * 0.03 * cloud + (cloud - 0.5) * 0.2 - grains.x * 0.03;
+            m.height = 0.4 + pow(max(wave, 0.0), 1.6) * 0.16 + small * 0.03 * cloud + (cloud - 0.5) * 0.2 - grains.x * 0.03;
             m.tint = vec3f(0.86 + wave * 0.12 + (cloud - 0.5) * 0.2) * (0.93 + grains.z * 0.14);
             m.rough = 0.08 + (fine - 0.5) * 0.1;
             m.dirt = 0.72 + wave * 0.28;

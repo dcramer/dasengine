@@ -123,6 +123,11 @@ impl Shape {
         if self.filled {
             usage |= TextureUsages::COPY_DST;
         }
+        // Tests can inspect the light before tone mapping and conversion to bytes.
+        #[cfg(test)]
+        if self.format == LIGHT {
+            usage |= TextureUsages::COPY_SRC;
+        }
         device.create_texture(&wgpu::TextureDescriptor {
             label: Some(label),
             size: wgpu::Extent3d {

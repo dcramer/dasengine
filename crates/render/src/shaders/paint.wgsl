@@ -214,7 +214,7 @@ fn globe_at(direction: vec3f) -> vec4f {
     let back = vec4f(-view.sky_turn.xyz, view.sky_turn.w);
     let q = turned(back, n);
     let towards = dot(n, sun);
-    let facing = max(dot(n, -direction), 0.0);
+    let facing = clamp(dot(n, -direction), 0.0, 1.0);
     // The night comes over it red.
     let light = max(towards, 0.0) * mix(vec3f(1.0, 0.45, 0.22), vec3f(1.0), smoothstep(0.0, 0.26, towards))
         + vec3f(1.0, 0.36, 0.15) * 0.05 * smoothstep(-0.09, 0.02, towards) * smoothstep(0.14, 0.02, towards);
@@ -394,7 +394,7 @@ fn burning(q: vec3f, tall: f32, seconds: f32, seed: f32) -> f32 {
     let big = p * vec3f(0.95, 0.55, 0.95) + vec3f(seed, seed - run * 0.62, -seed);
     let bend = (vec2f(swirl(big), swirl(big + 31.7)) - 0.5) * (0.25 + 1.75 * h);
     let at = vec3f(p.x + bend.x, p.y, p.z + bend.y);
-    let wide = (0.74 + 0.16 * sin(seed * 5.0)) * pow(1.0 - h, 0.62) * smoothstep(-0.05, 0.12, h);
+    let wide = (0.74 + 0.16 * sin(seed * 5.0)) * pow(max(1.0 - h, 0.0), 0.62) * smoothstep(-0.05, 0.12, h);
     let sheets = swirl(at * vec3f(2.5, 1.05, 2.5) + vec3f(-seed, -run * 1.15, seed)) - 0.5;
     let threads = swirl(at * vec3f(5.6, 2.3, 5.6) + vec3f(seed, -run * 2.1, 0.0)) - 0.5;
     let edge = wide - length(at.xz) + sheets * (0.55 + 1.25 * h) + threads * (0.22 + 0.55 * h);

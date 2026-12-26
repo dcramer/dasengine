@@ -31,7 +31,10 @@ var<private> thin: vec3f = vec3f(0.0);
 fn reflected(n: vec3f, v: vec3f, l: vec3f, color: vec3f, mirror: vec3f, metal: f32, roughness: f32) -> vec3f {
     let nl = max(dot(n, l), 0.0);
     if (nl <= 0.0) { return vec3f(0.0); }
-    let h = normalize(v + l);
+    let hl = v + l;
+    let hl2 = dot(hl, hl);
+    if (hl2 < 1e-8) { return vec3f(0.0); }
+    let h = hl * inverseSqrt(hl2);
     let nv = max(dot(n, v), 1e-3);
     let nh = max(dot(n, h), 0.0);
     let a = max(roughness * roughness, 0.004);
@@ -39,7 +42,10 @@ fn reflected(n: vec3f, v: vec3f, l: vec3f, color: vec3f, mirror: vec3f, metal: f
     let d = nh * nh * (a2 - 1.0) + 1.0;
     let spread = a2 / (PI * d * d);
     let hidden = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
-    let edge = mirror + (1.0 - mirror) * pow(1.0 - max(dot(v, h), 0.0), 5.0);
+    // With a lamp at the eye, rounding can make 1 - dot(v, h) negative.
+    let fresnel = clamp(1.0 - dot(v, h), 0.0, 1.0);
+    let f2 = fresnel * fresnel;
+    let edge = mirror + (1.0 - mirror) * (f2 * f2 * fresnel);
     let soft = color * (1.0 - metal) * (1.0 - edge);
     return (soft + min(edge * spread * hidden * PI, vec3f(60.0)) * shine) * nl;
 }

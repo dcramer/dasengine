@@ -196,8 +196,9 @@ fn paint_sea(p: Behind) -> @location(0) vec4f {
             let shines = water_glow(at, up, sun, 0.0);
             if (dot(out, out) > 0.0) {
                 // Everything above is seen through a round window, and the rest of the surface is a mirror.
-                let c = max(dot(out, -n), 0.0);
-                let mirror = 0.02 + 0.98 * pow(1.0 - c, 5.0);
+                let fresnel = clamp(1.0 - dot(out, -n), 0.0, 1.0);
+                let f2 = fresnel * fresnel;
+                let mirror = 0.02 + 0.98 * (f2 * f2 * fresnel);
                 let off = vec2f(dot(n + up, normalize(view.right.xyz)), -dot(n + up, normalize(view.up.xyz))) * 0.12;
                 let there = textureSampleLevel(behind, smooth_, clamp(uv + off, vec2f(0.001), vec2f(0.999)), 0.0).rgb;
                 color = mix(there, shines, mirror);

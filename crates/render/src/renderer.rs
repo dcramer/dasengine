@@ -3396,10 +3396,17 @@ impl Renderer {
             self.draw(&scene, &view);
             self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
         }
-        let row = (width * 4).next_multiple_of(256);
+        let pixels = self.read_pixels(&target, 4)?;
+        Ok(Picture { width, height, pixels })
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_pixels(&self, target: &wgpu::Texture, bytes_per_pixel: u32) -> Result<Vec<u8>, String> {
+        let row_bytes = target.width() * bytes_per_pixel;
+        let row = row_bytes.next_multiple_of(256);
         let copy = self.gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("picture"),
-            size: u64::from(row * height),
+            size: u64::from(row * target.height()),
             usage: BufferUsages::COPY_DST | BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
@@ -3412,8 +3419,11 @@ impl Renderer {
         copy.slice(..).map_async(wgpu::MapMode::Read, |_| {});
         self.gpu.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|error| error.to_string())?;
         let data = copy.slice(..).get_mapped_range().map_err(|error| error.to_string())?;
-        let pixels = data.chunks(row as usize).flat_map(|line| line[..width as usize * 4].to_vec()).collect();
-        Ok(Picture { width, height, pixels })
+        let mut pixels = Vec::with_capacity((row_bytes * target.height()) as usize);
+        for line in data.chunks_exact(row as usize) {
+            pixels.extend_from_slice(&line[..row_bytes as usize]);
+        }
+        Ok(pixels)
     }
 }
 
@@ -3635,4 +3645,75 @@ fn scene_group(device: &wgpu::Device, on: &Layouts, fixed: &Fixed, buffers: [&Gr
         (13, wgpu::BindingResource::Sampler(&fixed.again)),
     ];
     group(device, &on.scene, &things)
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+#[test]
+fn a_beam_at_the_eye_lights_a_wall_without_speckles() {
+    use crate::{Eye, Item, Look, Shows, wait};
+
+    let eye = Eye { at: DVec3::ZERO, turn: Quat::NONE, field_of_view: 1.0 };
+    let mut scene = Scene::empty(eye);
+    scene.sky.sun_strength = 0.0;
+    scene.look = Look {
+        shows: Shows::Lamps,
+        adapts: 0.0,
+        even: 0.0,
+        glow: 0.0,
+        grain: 0.0,
+        corners: 0.0,
+        contrast: 1.0,
+        ..Look::default()
+    };
+    scene.items.push(Item {
+        at: -Vec3::Z * 6.1,
+        size: Vec3::new(20.0, 20.0, 0.2),
+        roughness: 0.7,
+        ..Item::default()
+    });
+    // With the beam exactly at the eye, dot(v, h) can round above one anywhere on the wall.
+    scene.lights.push(Light {
+        at: eye.at.narrow(),
+        way: eye.turn.forward(),
+        cone: 0.7,
+        strength: 45.0,
+        reach: 40.0,
+        air: 0.0,
+        shadows: false,
+        ..Light::default()
+    });
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let (gpu, adapter) = wait(Gpu::open(&instance, None)).unwrap();
+    println!("drawing on {}", adapter.get_info().name);
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 320, 180);
+    let picture = renderer.draw_picture(&scene, 0).unwrap();
+    let light = renderer.read_pixels(renderer.targets.light.texture(), 8).unwrap();
+    // Positive binary16 values sort by their bits. Below 1.0 excludes infinities, NaNs and blown highlights.
+    for (i, pixel) in light.as_chunks::<8>().0.iter().enumerate() {
+        for &channel in pixel[..6].as_chunks::<2>().0 {
+            let bits = u16::from_le_bytes(channel);
+            assert!(bits < 0x3c00, "unexpected wall light at pixel {i}: {bits:#06x}");
+        }
+    }
+
+    let (w, h) = (picture.width, picture.height);
+    let center = picture.pixel(w / 2, h / 2)[1];
+    assert!(center > 140 && picture.pixel(0, 0)[1] < 10, "the beam should light the middle of the wall");
+    let (mut peak, mut jump) = (0, 0);
+    for y in 0..h {
+        for x in 0..w {
+            let rgb = picture.pixel(x, y);
+            peak = peak.max(rgb[0]).max(rgb[1]).max(rgb[2]);
+            for ny in y.saturating_sub(1)..=(y + 1).min(h - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(w - 1) {
+                    for (here, near) in rgb.into_iter().zip(picture.pixel(nx, ny)) {
+                        jump = jump.max(here.abs_diff(near));
+                    }
+                }
+            }
+        }
+    }
+    println!("wall centre {center}, peak {peak}, largest step in a 3 by 3 neighbourhood {jump}");
+    assert!(peak < 215, "a white speckle reached {peak}");
+    assert!(jump < 16, "a speckle differs from its neighbour by {jump}");
 }
