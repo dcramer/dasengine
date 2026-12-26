@@ -55,6 +55,7 @@ impl HouseProps {
 /// Walking obstacles for the replacement furniture. The yard still owns
 /// the desk, bed, nightstands and walls. Small objects share their support.
 /// Keep the sink run, range, fridge and island separate to leave both aisles open.
+#[allow(dead_code)]
 pub fn room_colliders() -> Vec<Solid> {
     // Floor footprints in the same world frame as the GLBs, plus top height.
     let obstacle = |x0: f32, x1: f32, z0: f32, z1: f32, top: f32| Solid {

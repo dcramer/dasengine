@@ -5,6 +5,7 @@ mod catalogue;
 mod foliage;
 mod gear;
 mod grips;
+mod house_props;
 mod yard;
 
 use das_client::{Action, Camera, Controls, Models, Page, Session, View};
@@ -21,10 +22,11 @@ use telescope_shared::{
         DOORS as HOUSE_DOORS, HouseDoors, HouseLights, HouseToys, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES,
         TOY_COUNT,
     },
-    inspect_target,
+    inspect_target_from_eye,
     items::{
-        self, GearItem, ItemAction, PART_BIG_TUB_8, PART_COUNT, PART_DOB_BASE, PART_EYEPIECE_9,
-        PART_EYEPIECE_32, PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        self, GearItem, ItemAction, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_COUNT, PART_CW5,
+        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FINDER_850, PART_LARKSPUR_80,
+        PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     sky::{self, DEG, Optic, SkyState},
     tools::{self, FieldTools},
@@ -56,6 +58,7 @@ struct PreviousAudio {
     view: u32,
     focus_mm: f32,
     gear_states: [u32; PART_COUNT],
+    dob_cap_on: bool,
     toys: HouseToys,
     headlamp_owned: bool,
     headlamp_mode: u32,
@@ -71,6 +74,7 @@ pub struct TelescopeView {
     catalogue: catalogue::Catalogue,
     foliage: foliage::Foliage,
     yard: yard::Yard,
+    house_props: house_props::HouseProps,
     gear: gear::Gear,
     audio: audio::Soundscape,
     constellations: bool,
@@ -89,6 +93,10 @@ impl TelescopeView {
     pub fn gear_pack(&self) -> Pack {
         self.gear.pack()
     }
+
+    pub fn eq_gear_pack(&self) -> Pack {
+        self.gear.eq_pack()
+    }
 }
 
 fn short_name(kind: u32) -> &'static str {
@@ -98,14 +106,20 @@ fn short_name(kind: u32) -> &'static str {
         PART_FINDER_850 => "8×50 finder",
         PART_EYEPIECE_32 => "32 mm eyepiece",
         PART_EYEPIECE_9 => "9 mm eyepiece",
+        PART_BARLOW_2X => "2× Barlow lens",
+        PART_BAHTINOV => "Bahtinov focus mask",
+        PART_TRIPOD => "Steel tripod",
+        PART_EQ_HEAD => "Equatorial mount head",
+        PART_CW5 => "5 kg counterweight",
+        PART_LARKSPUR_80 => "Larkspur 80",
         _ => "equipment",
     }
 }
 
 fn fit_verb(kind: u32) -> &'static str {
     match kind {
-        PART_BIG_TUB_8 => "fit",
-        PART_FINDER_850 => "attach",
+        PART_BIG_TUB_8 | PART_EQ_HEAD | PART_LARKSPUR_80 => "fit",
+        PART_FINDER_850 | PART_BAHTINOV | PART_CW5 => "attach",
         _ => "insert",
     }
 }
@@ -116,6 +130,11 @@ fn remove_phrase(kind: u32) -> String {
         PART_FINDER_850 => "X take off 8×50 finder".to_owned(),
         PART_EYEPIECE_32 => "X take out 32 mm eyepiece".to_owned(),
         PART_EYEPIECE_9 => "X take out 9 mm eyepiece".to_owned(),
+        PART_BARLOW_2X => "X take out 2× Barlow lens".to_owned(),
+        PART_BAHTINOV => "X take off Bahtinov focus mask".to_owned(),
+        PART_EQ_HEAD => "X lift equatorial mount off tripod".to_owned(),
+        PART_CW5 => "X slide off 5 kg counterweight".to_owned(),
+        PART_LARKSPUR_80 => "X lift Larkspur 80 off mount".to_owned(),
         _ => format!("X pick up {}", short_name(kind)),
     }
 }
@@ -202,6 +221,13 @@ fn format_prompt(
                     }
                     return "E look through telescope".to_owned();
                 }
+                ItemAction::ToggleCap(tube) => {
+                    return if items::tube_cap_on(world, tube) {
+                        "E take off dust cap".to_owned()
+                    } else {
+                        "E put on dust cap".to_owned()
+                    };
+                }
                 ItemAction::Remove(e) => return remove_phrase(kind_of(e)),
                 ItemAction::Drop(e) => return format!("Q drop {}", short_name(kind_of(e))),
             },
@@ -236,6 +262,7 @@ fn bearing_for_observer(world: &World) -> Vec3 {
         .or_else(|| items::find_kind(world, PART_BIG_TUB_8));
     if let Some(tube_e) = tube {
         if let Some(tube_gear) = world.get::<GearItem>(tube_e)
+            && tube_gear.kind == PART_BIG_TUB_8
             && !tube_gear.parent.is_none()
             && let Some(base_spot) = world.get::<Spot>(tube_gear.parent)
         {
@@ -259,6 +286,7 @@ impl View for TelescopeView {
         self.catalogue.load(models);
         self.foliage.load(models);
         self.yard.load(models);
+        self.house_props.load(models);
         self.gear.load(models);
         self.audio.start(page)
     }
@@ -396,8 +424,12 @@ impl View for TelescopeView {
         let field_tools = world.get_or_default::<FieldTools>(root);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
-        let target =
-            if aim.view == 0 && !self.guide_open { inspect_target(world, me) } else { TargetInfo::default() };
+        let target = if aim.view == 0 && !self.guide_open {
+            let place = world.get_or_default::<Spot>(me).place;
+            inspect_target_from_eye(world, me, Spot { at: scene.eye.at, turn: scene.eye.turn, place })
+        } else {
+            TargetInfo::default()
+        };
 
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
@@ -461,6 +493,7 @@ impl View for TelescopeView {
         self.yard.set_doors(eased_doors, highlight_door);
         self.yard.set_toys(toys.poses(), highlight_toy);
         self.yard.draw(scene);
+        self.house_props.draw(scene);
         self.foliage.draw(scene);
 
         // Wearable shed headlamp beam (eye-relative real spotlight).
@@ -514,15 +547,29 @@ impl View for TelescopeView {
             }
         }
 
+        let tube_kind = if aim.is_larkspur() { PART_LARKSPUR_80 } else { PART_BIG_TUB_8 };
         let ep_kind = if aim.eyepiece == PART_EYEPIECE_9 { PART_EYEPIECE_9 } else { PART_EYEPIECE_32 };
-        let defocus = if aim.view == 2 { items::defocus_arcsec(ep_kind, aim.focus_mm) } else { 0.0 };
-        scene.look.blur = if aim.view == 2 && defocus > 0.5 {
+        let cap_blocked = aim.cap_blocked();
+        let defocus = if aim.view == 2 && !cap_blocked {
+            items::tube_defocus_arcsec(tube_kind, ep_kind, aim.focus_mm)
+        } else {
+            0.0
+        };
+        scene.look.blur = if aim.view == 2 && !cap_blocked && defocus > 0.5 {
             let fov_arcsec = optic.fov() * (180.0 / std::f32::consts::PI) * 3600.0;
             (0.5 * defocus / fov_arcsec.max(1.0)).clamp(0.0, 0.045)
         } else {
             0.0
         };
-        self.catalogue.draw_at(scene, optic, &sky, self.constellations, defocus);
+        if cap_blocked {
+            scene.sky.strength = 0.0;
+            scene.bodies.clear();
+            scene.puffs.clear();
+            scene.lights.clear();
+        } else {
+            let bahtinov_error = aim.has_bahtinov().then(|| aim.focus_mm - items::best_focus_mm(ep_kind));
+            self.catalogue.draw_full(scene, optic, &sky, self.constellations, defocus, bahtinov_error);
+        }
 
         page.free_mouse(self.guide_open);
         page.show("dot", optic == Optic::Eye && !self.guide_open);
@@ -549,6 +596,8 @@ impl View for TelescopeView {
         self.audio.update(page, body_pos, speed, grounded, lights.shed_mode == 2, dt);
 
         let gear_states = gear_states_array(world);
+        let dob_cap_on =
+            items::find_kind(world, PART_BIG_TUB_8).is_some_and(|e| items::tube_cap_on(world, e));
         if let Some(prev) = self.previous {
             let flipped_lights = prev.lights_mask ^ lights.mask;
             if flipped_lights != 0 {
@@ -557,6 +606,13 @@ impl View for TelescopeView {
             }
             if lights.shed_mode != prev.shed_mode {
                 self.audio.on_switch(page, lights.shed_mode != 0, true);
+            }
+            if dob_cap_on != prev.dob_cap_on {
+                if dob_cap_on {
+                    self.audio.on_fit(page, false);
+                } else {
+                    self.audio.on_lift(page, false);
+                }
             }
             let flipped_doors = prev.door_bits ^ doors.target_bits;
             if flipped_doors != 0 {
@@ -636,6 +692,7 @@ impl View for TelescopeView {
             view: aim.view,
             focus_mm: aim.focus_mm,
             gear_states,
+            dob_cap_on,
             toys,
             headlamp_owned: field_tools.headlamp_owned,
             headlamp_mode: field_tools.headlamp_mode,
@@ -752,22 +809,53 @@ impl View for TelescopeView {
             page.show("prompt_low", false);
             page.show("prompt_top", false);
             let focus_status = if defocus <= 1.5 { "in focus" } else { "out of focus" };
-            let hint = match optic {
-                Optic::Eye => {
-                    "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
+            let mask_tag = if aim.has_bahtinov() { " · Bahtinov mask" } else { "" };
+            let track_tag = if aim.is_tracking() { " · EQ tracking" } else { "" };
+            let hint = if cap_blocked {
+                "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
+                    .to_owned()
+            } else {
+                match optic {
+                    Optic::Eye => {
+                        "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
+                    }
+                    Optic::Finder => {
+                        "8×50 · inverted · WASD aim · Shift fine · E eyepiece · V upright sight · Tab guide · N lines · Q exit"
+                            .to_owned()
+                    }
+                    Optic::Plossl => format!(
+                        "32 mm (37.5×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Plossl9 => format!(
+                        "9 mm (133×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::PlosslBarlow => format!(
+                        "32 mm + 2× Barlow (75×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Plossl9Barlow => format!(
+                        "9 mm + 2× Barlow (266×) · inverted{mask_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur32 => format!(
+                        "Larkspur 80 · 32 mm (18.8×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur9 => format!(
+                        "Larkspur 80 · 9 mm (66.7×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur32Barlow => format!(
+                        "Larkspur 80 · 32 mm + 2× Barlow (37.5×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
+                    Optic::Larkspur9Barlow => format!(
+                        "Larkspur 80 · 9 mm + 2× Barlow (133×) · upright{track_tag} · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · V 1× sight · Tab guide · N lines · Q exit",
+                        aim.focus_mm
+                    ),
                 }
-                Optic::Finder => {
-                    "8×50 · inverted · WASD aim · Shift fine · E eyepiece · V upright sight · Tab guide · N lines · Q exit"
-                        .to_owned()
-                }
-                Optic::Plossl => format!(
-                    "32 mm (37.5×) · inverted · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
-                    aim.focus_mm
-                ),
-                Optic::Plossl9 => format!(
-                    "9 mm (133×) · inverted · {:.1} mm ({focus_status}) · Scroll/[ ] focus · WASD aim · Shift fine · E finder · V upright sight · Tab guide · N lines · Q exit",
-                    aim.focus_mm
-                ),
             };
             page.set("hint", hint);
             return;

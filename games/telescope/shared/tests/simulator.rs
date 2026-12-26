@@ -6,10 +6,10 @@ use das_entity::{Entity, World};
 use das_forces::{Mass, Moving, step as step_forces};
 use das_math::{Quat, Vec3, atan2};
 use das_movement::{Legs, Walker, eyes};
-use das_physics::{Collider, Space, form, layer};
+use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::{Place, Spot};
 use std::f32::consts::PI;
-use telescope_shared::{house_state, house_state::*, items, items::*};
+use telescope_shared::{house_state, house_state::*, items, items::*, sky::Optic};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -72,7 +72,7 @@ fn look_at(world: &mut World, place: Entity, player: Entity, feet: Vec3, target:
 }
 
 #[test]
-fn all_five_gear_parts_spawn_in_the_shed_including_dob_base() {
+fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
     let (world, _, gear, _) = setup_yard_world();
     let expected = [
         (PART_DOB_BASE, 11.0, Vec3::new(7.40, 0.045, -1.65)),
@@ -80,6 +80,12 @@ fn all_five_gear_parts_spawn_in_the_shed_including_dob_base() {
         (PART_FINDER_850, 0.48, Vec3::new(10.32, 0.995, -2.14)),
         (PART_EYEPIECE_32, 0.14, Vec3::new(10.32, 0.977, -1.73)),
         (PART_EYEPIECE_9, 0.12, Vec3::new(10.685, 0.977, -2.2833333)),
+        (PART_BARLOW_2X, 0.16, Vec3::new(10.685, 0.977, -1.95)),
+        (PART_BAHTINOV, 0.22, Vec3::new(10.43, 0.872, 0.45)),
+        (PART_TRIPOD, 6.8, Vec3::new(8.55, 0.045, 0.95)),
+        (PART_EQ_HEAD, 7.5, Vec3::new(8.35, 0.145, -1.85)),
+        (PART_CW5, 5.0, Vec3::new(9.55, 0.069, 0.85)),
+        (PART_LARKSPUR_80, 3.2, Vec3::new(10.50, 0.942, 0.93)),
     ];
     for (idx, (kind, mass_kg, home)) in expected.into_iter().enumerate() {
         let entity = gear[idx];
@@ -94,15 +100,33 @@ fn all_five_gear_parts_spawn_in_the_shed_including_dob_base() {
         assert_eq!(item.state, STATE_HOME);
         assert_eq!(item.holder, Entity::NONE);
         assert_eq!(item.parent, Entity::NONE);
+        assert_eq!(cap_on(&item), kind == PART_BIG_TUB_8, "only BigTub8 starts with dust cap on");
         assert!(spot.at.narrow().distance(home) < 1e-5, "part {kind} at {:?}", spot.at);
         assert!((mass.kilograms - mass_kg).abs() < 1e-5);
         assert!((mass.friction - 0.65).abs() < 1e-5);
         assert!((mass.bounce - 0.05).abs() < 1e-5);
         assert!(moving.is_asleep());
     }
-    // Verify DobBase is NOT pre-placed on the patio!
+    // Verify DobBase and Tripod are NOT pre-placed on the patio!
     let base_at = world.get::<Spot>(gear[PART_DOB_BASE as usize]).unwrap().at.narrow();
     assert!(base_at.x > 6.0 && base_at.distance(Vec3::new(0.0, 0.035, -0.7)) > 5.0);
+
+    // Verify all newly added floor/bench items clear static shed colliders and other gear!
+    let space = world.derived_before::<Space>().unwrap();
+    for kind in [PART_BAHTINOV, PART_TRIPOD, PART_EQ_HEAD, PART_CW5, PART_LARKSPUR_80] {
+        let entity = gear[kind as usize];
+        let spot = *world.get::<Spot>(entity).unwrap();
+        let col = *world.get::<Collider>(entity).unwrap();
+        let check = Spot { at: spot.at + (col.middle + Vec3::Y * 0.02).wide(), ..spot };
+        let shrunk = Form::of(&Collider {
+            size: col.size - Vec3::new(0.02, 0.02, 0.02),
+            middle: Vec3::ZERO,
+            form: col.form,
+            ..Collider::default()
+        });
+        let hits = space.touching(&world, shrunk, &check, 0.0, What::layers(layer::SOLID).but(entity));
+        assert!(hits.is_empty(), "spawned part {kind} overlaps static/gear colliders: {hits:?}");
+    }
 }
 
 #[test]
@@ -215,12 +239,12 @@ fn full_free_form_assembly_eyepiece_swap_disassembly_and_put_back() {
     let tube_at = world.get::<Spot>(tube).unwrap().at.narrow();
     assert!((tube_at - (placed_base_at + Vec3::Y * BEARING_HEIGHT)).length() < 1e-5);
 
-    // Cannot pick up DobBase while BigTub8 is mounted on it.
+    // Cannot pick up DobBase while BigTub8 is mounted on it (aim directly at side of rocker base).
     look_at(
         &mut world,
         place,
         player,
-        placed_base_at + Vec3::new(0.0, 0.0, 1.1),
+        placed_base_at + Vec3::new(1.1, 0.0, 0.0),
         placed_base_at + Vec3::Y * 0.2,
     );
     assert_eq!(secondary_action(&world, player), None);
@@ -552,7 +576,10 @@ fn all_seven_easter_egg_toys_animate_deterministically() {
 #[test]
 fn dropped_assembled_tube_with_finder_and_eyepiece_settles_and_sleeps() {
     let (mut world, place, gear, player) = setup_yard_world();
-    let [base, tube, finder, ep32, _] = gear;
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let finder = gear[PART_FINDER_850 as usize];
+    let ep32 = gear[PART_EYEPIECE_32 as usize];
 
     assert!(pick_up(&mut world, player, base));
     assert!(place_base(&mut world, player, base, Vec3::new(0.0, 0.0, 0.0), 0.0));
@@ -587,4 +614,118 @@ fn dropped_assembled_tube_with_finder_and_eyepiece_settles_and_sleeps() {
     let later_at = world.get::<Spot>(tube).unwrap().at.narrow();
     let drift = (later_at - settled_at).along_plane(Vec3::Y).length();
     assert!(drift < 0.01, "dropped assembled tube drifted {drift:.4} m after settling");
+}
+
+#[test]
+fn dust_cap_barlow_bahtinov_and_equatorial_kit_assembly_and_physics() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+    let barlow = gear[PART_BARLOW_2X as usize];
+    let bahtinov = gear[PART_BAHTINOV as usize];
+    let tripod = gear[PART_TRIPOD as usize];
+    let eq_head = gear[PART_EQ_HEAD as usize];
+    let cw5 = gear[PART_CW5 as usize];
+    let larkspur = gear[PART_LARKSPUR_80 as usize];
+
+    // 1. Dust cap starts ON; Bahtinov cannot mount while cap is ON; toggle cap at front aperture!
+    assert!(tube_cap_on(&world, tube));
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(pick_up(&mut world, player, tube));
+    assert!(fit_item(&mut world, player, tube, base));
+
+    assert!(pick_up(&mut world, player, bahtinov));
+    assert!(!fit_item(&mut world, player, bahtinov, tube), "Bahtinov cannot fit over closed dust cap");
+    assert!(put_home(&mut world, player, bahtinov));
+
+    let mouth = front_aperture(world.get::<Spot>(tube).unwrap());
+    look_at(&mut world, place, player, mouth + Vec3::new(0.8, -0.4, 0.0), mouth);
+    world.refresh::<Space>();
+    assert_eq!(target_action(&world, player), Some(ItemAction::ToggleCap(tube)));
+    assert!(apply_action(&mut world, player, ItemAction::ToggleCap(tube)));
+    assert!(!tube_cap_on(&world, tube));
+
+    // Once dust cap is off, Bahtinov mounts cleanly and blocks putting cap back on.
+    assert!(pick_up(&mut world, player, bahtinov));
+    assert!(fit_item(&mut world, player, bahtinov, tube));
+    assert!(!toggle_cap(&mut world, tube), "cannot put dust cap on while Bahtinov is mounted");
+
+    // 2. Fit Barlow2x BEFORE eyepiece, then eyepiece; verify optical magnification & FOV!
+    assert!(pick_up(&mut world, player, barlow));
+    assert!(fit_item(&mut world, player, barlow, tube));
+    assert!(pick_up(&mut world, player, e32));
+    assert!(fit_item(&mut world, player, e32, tube));
+    assert_eq!(fitted_barlow(&world, tube), Some(barlow));
+    assert_eq!(fitted_eyepiece(&world, tube), Some(e32));
+    assert!((tube_magnification(PART_BIG_TUB_8, PART_EYEPIECE_32, true) - 75.0).abs() < 1e-4);
+    assert!((tube_magnification(PART_BIG_TUB_8, PART_EYEPIECE_9, true) - (2400.0 / 9.0)).abs() < 1e-3);
+    assert!((Optic::PlosslBarlow.field() - Optic::Plossl.field() * 0.5).abs() < 1e-6);
+    assert!((Optic::Plossl9Barlow.field() - Optic::Plossl9.field() * 0.5).abs() < 1e-6);
+
+    // 3. Assemble complete Equatorial kit: Tripod -> EQHead -> CW5 -> Larkspur80 -> Eyepiece32!
+    assert!(remove_item(&mut world, player, e32));
+    assert!(put_home(&mut world, player, e32));
+
+    assert!(pick_up(&mut world, player, tripod));
+    let eq_patio = Vec3::new(1.2, 0.035, 0.8);
+    assert!(place_base(&mut world, player, tripod, eq_patio, 0.0));
+    assert_eq!(world.get::<GearItem>(tripod).unwrap().state, STATE_FITTED);
+
+    assert!(pick_up(&mut world, player, eq_head));
+    assert!(fit_item(&mut world, player, eq_head, tripod));
+    let head_at = world.get::<Spot>(eq_head).unwrap().at.narrow();
+    assert!(head_at.distance(eq_patio + Vec3::Y * TRIPOD_TOP_HEIGHT) < 1e-4);
+    assert!(!pick_up(&mut world, player, tripod), "cannot lift tripod while EQ head is mounted");
+
+    assert!(pick_up(&mut world, player, cw5));
+    assert!(fit_item(&mut world, player, cw5, eq_head));
+    assert!(pick_up(&mut world, player, larkspur));
+    assert!(fit_item(&mut world, player, larkspur, eq_head));
+    assert!(eq_is_balanced(&world, larkspur));
+    assert!(!can_observe(&world, larkspur), "Larkspur 80 needs an eyepiece to observe");
+
+    assert!(pick_up(&mut world, player, e32));
+    assert!(fit_item(&mut world, player, e32, larkspur));
+    assert!(can_observe(&world, larkspur));
+    assert!((Optic::Larkspur32.power() - 18.75).abs() < 1e-4);
+    assert!((Optic::Larkspur9.power() - (600.0 / 9.0)).abs() < 1e-3);
+    assert!(!Optic::Larkspur32.is_inverted());
+
+    // Drop Larkspur 80 onto patio and verify zero persistent physics drift!
+    assert!(remove_item(&mut world, player, larkspur));
+    look_at(&mut world, place, player, Vec3::new(0.0, 0.035, 1.5), Vec3::new(0.0, 1.2, -1.0));
+    assert!(drop_item(&mut world, player, larkspur));
+    for _ in 0..240 {
+        step_gear(&mut world, DT);
+    }
+    let settled = world.get::<Spot>(larkspur).unwrap().at.narrow();
+    for _ in 0..240 {
+        step_gear(&mut world, DT);
+    }
+    let later = world.get::<Spot>(larkspur).unwrap().at.narrow();
+    assert!(
+        (later - settled).along_plane(Vec3::Y).length() < 0.01,
+        "dropped Larkspur 80 drifted after settling"
+    );
+}
+
+#[test]
+fn tight_obb_selection_rejects_off_aim_and_out_of_reach_targets() {
+    let (mut world, place, gear, player) = setup_yard_world();
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+    let home = spec(PART_EYEPIECE_32).home_at;
+
+    // Directly aimed within reach -> PickUp(e32).
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.73), home);
+    assert_eq!(target_action(&world, player), Some(ItemAction::PickUp(e32)));
+
+    // Aimed 18 cm off to the side -> rejected!
+    look_at(&mut world, place, player, Vec3::new(9.45, 0.045, -1.73), home + Vec3::new(0.0, 0.18, 0.0));
+    assert_eq!(target_action(&world, player), None);
+
+    // Out of reach (> 2.5 m) -> rejected!
+    look_at(&mut world, place, player, Vec3::new(7.40, 0.045, -1.73), home);
+    assert_eq!(target_action(&world, player), None);
 }

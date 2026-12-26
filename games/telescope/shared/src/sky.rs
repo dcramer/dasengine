@@ -142,15 +142,44 @@ pub enum Optic {
     Finder,
     Plossl,
     Plossl9,
+    PlosslBarlow,
+    Plossl9Barlow,
+    Larkspur32,
+    Larkspur9,
+    Larkspur32Barlow,
+    Larkspur9Barlow,
 }
 
 impl Optic {
+    pub const fn is_eyepiece(self) -> bool {
+        !matches!(self, Self::Eye | Self::Finder)
+    }
+
+    pub const fn is_inverted(self) -> bool {
+        matches!(self, Self::Finder | Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow)
+    }
+
+    pub const fn aperture_mm(self) -> f32 {
+        match self {
+            Self::Eye => 7.0,
+            Self::Finder => 50.0,
+            Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow => 203.0,
+            Self::Larkspur32 | Self::Larkspur9 | Self::Larkspur32Barlow | Self::Larkspur9Barlow => 80.0,
+        }
+    }
+
     pub fn power(self) -> f32 {
         match self {
             Self::Eye => 1.0,
             Self::Finder => 8.0,
             Self::Plossl => 1200.0 / 32.0,
             Self::Plossl9 => 1200.0 / 9.0,
+            Self::PlosslBarlow => 2400.0 / 32.0,
+            Self::Plossl9Barlow => 2400.0 / 9.0,
+            Self::Larkspur32 => 600.0 / 32.0,
+            Self::Larkspur9 => 600.0 / 9.0,
+            Self::Larkspur32Barlow => 1200.0 / 32.0,
+            Self::Larkspur9Barlow => 1200.0 / 9.0,
         }
     }
 
@@ -159,8 +188,12 @@ impl Optic {
         match self {
             Self::Eye => 62.0 * DEG,
             Self::Finder => 7.0 * DEG,
-            Self::Plossl => 50.0 * DEG / self.power(),
-            Self::Plossl9 => 60.0 * DEG / self.power(),
+            Self::Plossl | Self::PlosslBarlow | Self::Larkspur32 | Self::Larkspur32Barlow => {
+                50.0 * DEG / self.power()
+            }
+            Self::Plossl9 | Self::Plossl9Barlow | Self::Larkspur9 | Self::Larkspur9Barlow => {
+                60.0 * DEG / self.power()
+            }
         }
     }
 
@@ -169,17 +202,15 @@ impl Optic {
     }
 
     pub fn turn(self, tube: Quat) -> Quat {
-        // Both the straight-through 8×50 and the Newtonian invert the image.
-        if self == Self::Eye { tube } else { tube * Quat { x: 0., y: 0., z: 1., w: 0. } }
+        // Straight-through 8×50 and Newtonian views invert; 1× sight and refractor diagonal stay upright.
+        if self.is_inverted() { tube * Quat { x: 0., y: 0., z: 1., w: 0. } } else { tube }
     }
 
     pub fn limit(self, sky: &Night) -> f32 {
-        let aperture = match self {
-            Self::Eye => return sky.faintest,
-            Self::Finder => 50.0,
-            Self::Plossl | Self::Plossl9 => 203.0,
-        };
-        limiting_magnitude(sky, aperture, self.power())
+        if self == Self::Eye {
+            return sky.faintest;
+        }
+        limiting_magnitude(sky, self.aperture_mm(), self.power())
     }
 }
 

@@ -4,21 +4,21 @@ pub mod star_cache;
 mod yard;
 
 use das_entity::{Entity, World};
-use das_math::{Quat, Vec3};
+use das_math::{Quat, Vec3, sin_cos};
 use das_movement::{Legs, Walker};
 use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use std::sync::OnceLock;
 use telescope_shared::{
-    Aim, GuideCommand, HEADLAMP, IssuedCommand, LASER, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget,
-    guide,
+    AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_LARKSPUR, AIM_TRACKING, Aim, GuideCommand, HEADLAMP,
+    IssuedCommand, LASER, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget, guide,
     house_state::{
         HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
     },
     inspect_target,
     items::{self, GearItem, ItemAction},
-    sky::{DEG, SkyState},
+    sky::{self, DEG, SkyState},
     tools::{self, FieldTools},
 };
 
@@ -75,10 +75,16 @@ fn step_away(world: &mut World, observer: Entity, tube: Entity) -> bool {
     }
 
     let Some(tube_spot) = world.get::<Spot>(tube).copied() else { return true };
+    let mut mount_root = tube;
+    for _ in 0..4 {
+        let Some(g) = world.get::<GearItem>(mount_root) else { break };
+        if g.parent.is_none() {
+            break;
+        }
+        mount_root = g.parent;
+    }
     let base_at = world
-        .get::<GearItem>(tube)
-        .filter(|g| !g.parent.is_none())
-        .and_then(|g| world.get::<Spot>(g.parent))
+        .get::<Spot>(mount_root)
         .map_or_else(|| tube_spot.at.narrow() - Vec3::Y * items::BEARING_HEIGHT, |s| s.at.narrow());
     let centre = base_at + Vec3::Y * SKIN;
     let right = tube_spot.turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
@@ -182,10 +188,23 @@ impl Rules for TelescopeRules {
         toys.tick(seconds);
         world.refresh::<Space>();
 
-        // Update active optical observation and auto-log focused targets.
+        // Update active optical observation, equatorial sidereal tracking, and auto-log focused targets.
         if !obs.player.is_none() {
             field_tools.laser_on = false;
-            if let Some(aim) = world.get::<Aim>(obs.player).copied() {
+            if let Some(mut aim) = world.get::<Aim>(obs.player).copied() {
+                if aim.view != 0 && items::eq_is_balanced(world, obs.tube) {
+                    let (s, c) = sin_cos(40.015 * DEG);
+                    let pole = Vec3::new(0.0, s, -c);
+                    let angle = (f64::from(seconds) * sky::SIDEREAL) as f32;
+                    let tracked = Quat::around(pole, -angle).turn(aim.tube().forward());
+                    let (new_az, new_alt) = sky::angles(tracked);
+                    aim.az = new_az;
+                    aim.alt = new_alt.clamp(-4.0 * DEG, 90.0 * DEG);
+                    if let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player) {
+                        aim_mut.az = aim.az;
+                        aim_mut.alt = aim.alt;
+                    }
+                }
                 if let Some(mut tube_gear) = world.get_mut::<GearItem>(obs.tube) {
                     tube_gear.az = aim.az;
                     tube_gear.alt = aim.alt;
@@ -197,14 +216,16 @@ impl Rules for TelescopeRules {
                     ep_gear.focus_mm = aim.focus_mm;
                 }
                 items::sync_fitted_transforms(world);
-                if guide::is_magnified_optic(aim.optic()) {
+                if guide::is_magnified_optic(aim.optic()) && !aim.cap_blocked() {
                     let defocus = if aim.view == 2 {
+                        let tube_kind =
+                            if aim.is_larkspur() { items::PART_LARKSPUR_80 } else { items::PART_BIG_TUB_8 };
                         let ep_kind = if aim.eyepiece == items::PART_EYEPIECE_9 {
                             items::PART_EYEPIECE_9
                         } else {
                             items::PART_EYEPIECE_32
                         };
-                        items::defocus_arcsec(ep_kind, aim.focus_mm)
+                        items::tube_defocus_arcsec(tube_kind, ep_kind, aim.focus_mm)
                     } else {
                         0.0
                     };
@@ -291,12 +312,29 @@ impl Rules for TelescopeRules {
                             let ep_kind = ep.and_then(|e| world.get::<GearItem>(e)).map_or(0, |g| g.kind);
                             let focus_mm =
                                 ep.and_then(|e| world.get::<GearItem>(e)).map_or(24.0, |g| g.focus_mm);
+                            let mut flags = 0_u32;
+                            if items::fitted_barlow(world, tube).is_some() {
+                                flags |= AIM_BARLOW;
+                            }
+                            if tube_gear.kind == items::PART_LARKSPUR_80 {
+                                flags |= AIM_LARKSPUR;
+                            }
+                            if items::cap_on(&tube_gear) {
+                                flags |= AIM_CAP_ON;
+                            }
+                            if items::fitted_bahtinov(world, tube).is_some() {
+                                flags |= AIM_BAHTINOV;
+                            }
+                            if items::eq_is_balanced(world, tube) {
+                                flags |= AIM_TRACKING;
+                            }
                             if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
                                 aim_mut.az = tube_gear.az;
                                 aim_mut.alt = tube_gear.alt;
                                 aim_mut.has_finder = u32::from(has_finder);
                                 aim_mut.eyepiece = ep_kind;
                                 aim_mut.focus_mm = focus_mm;
+                                aim_mut.flags = flags;
                                 aim_mut.view = if has_finder { 1 } else { 2 };
                             }
                         }

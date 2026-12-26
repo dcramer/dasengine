@@ -72,8 +72,15 @@ component! {
         eyepiece: u32 = 0,
         has_finder: u32 = 0,
         focus_mm: f32 = 24.0,
+        flags: u32 = 0,
     }
 }
+
+pub const AIM_BARLOW: u32 = 1;
+pub const AIM_LARKSPUR: u32 = 2;
+pub const AIM_CAP_ON: u32 = 4;
+pub const AIM_BAHTINOV: u32 = 8;
+pub const AIM_TRACKING: u32 = 16;
 
 pub const USE: u32 = 1;
 pub const LEAVE: u32 = 2;
@@ -137,20 +144,53 @@ impl Aim {
     pub fn optic(self) -> Optic {
         match self.view {
             1 => Optic::Finder,
-            2 if self.eyepiece == items::PART_EYEPIECE_9 => Optic::Plossl9,
-            2 => Optic::Plossl,
+            2 => {
+                let is_9 = self.eyepiece == items::PART_EYEPIECE_9;
+                let barlow = (self.flags & AIM_BARLOW) != 0;
+                let larkspur = (self.flags & AIM_LARKSPUR) != 0;
+                match (larkspur, is_9, barlow) {
+                    (false, false, false) => Optic::Plossl,
+                    (false, true, false) => Optic::Plossl9,
+                    (false, false, true) => Optic::PlosslBarlow,
+                    (false, true, true) => Optic::Plossl9Barlow,
+                    (true, false, false) => Optic::Larkspur32,
+                    (true, true, false) => Optic::Larkspur9,
+                    (true, false, true) => Optic::Larkspur32Barlow,
+                    (true, true, true) => Optic::Larkspur9Barlow,
+                }
+            }
             _ => Optic::Eye,
         }
+    }
+
+    pub const fn has_barlow(self) -> bool {
+        (self.flags & AIM_BARLOW) != 0
+    }
+
+    pub const fn is_larkspur(self) -> bool {
+        (self.flags & AIM_LARKSPUR) != 0
+    }
+
+    pub const fn cap_blocked(self) -> bool {
+        self.view == 2 && (self.flags & AIM_CAP_ON) != 0
+    }
+
+    pub const fn has_bahtinov(self) -> bool {
+        self.view == 2 && (self.flags & AIM_BAHTINOV) != 0
+    }
+
+    pub const fn is_tracking(self) -> bool {
+        (self.flags & AIM_TRACKING) != 0
     }
 
     pub fn tube(self) -> Quat {
         pointing(self.az, self.alt)
     }
 
-    /// Move the centre towards the indicated part of the image. Both magnifying optics invert.
+    /// Move the centre towards the indicated part of the image. Inverted optics reverse steering.
     pub fn nudge(&mut self, right: f32, up: f32) {
         let optic = self.optic();
-        let sign = if optic == Optic::Eye { 1.0 } else { -1.0 };
+        let sign = if optic.is_inverted() { -1.0 } else { 1.0 };
         let gain = sign / optic.power();
         self.az = (self.az + right * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
         self.alt = (self.alt + up * gain).clamp(-4.0 * DEG, 90.0 * DEG);
@@ -178,61 +218,37 @@ pub struct TargetInfo {
 }
 
 fn ray_obb(origin: Vec3, dir: Vec3, solid: &Solid, pad: f32) -> Option<f32> {
-    let inv = solid.turn.inverse();
-    let o = inv.turn(origin - solid.middle);
-    let d = inv.turn(dir);
-    let half = solid.size * 0.5 + Vec3::new(pad, pad, pad);
-    let mut tmin = 0.0_f32;
-    let mut tmax = 2.4_f32;
-    for axis in 0..3 {
-        let (oa, da, ha) = (o.to_array()[axis], d.to_array()[axis], half.to_array()[axis]);
-        if da.abs() < 1e-6 {
-            if oa.abs() > ha {
-                return None;
-            }
-        } else {
-            let mut t1 = (-ha - oa) / da;
-            let mut t2 = (ha - oa) / da;
-            if t1 > t2 {
-                std::mem::swap(&mut t1, &mut t2);
-            }
-            tmin = tmin.max(t1);
-            tmax = tmax.min(t2);
-            if tmin > tmax {
-                return None;
-            }
-        }
-    }
-    (tmin >= 0.0 && tmax > 0.0).then_some(if tmin > 0.0 { tmin } else { tmax })
+    items::ray_obb(origin, dir, solid.middle, solid.turn, solid.size, pad, 2.4)
 }
 
-fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
-    let eye = eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?);
+fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(WorldTarget, f32)> {
     let origin = eye.at.narrow();
     let ray = eye.turn.forward();
     let space = world.derived_before::<Space>()?;
     let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(player);
 
-    let mut best_small: Option<(f32, f32, WorldTarget)> = None;
-    let consider_switch = |best: &mut Option<(f32, f32, WorldTarget)>, index: u8, pos: Vec3, normal: Vec3| {
-        let delta = pos - origin;
-        let along = delta.dot(ray);
-        if (origin - pos).dot(normal) <= 0.0 || along <= 0.0 || delta.length() > 2.15 {
+    let mut best_small: Option<(f32, WorldTarget)> = None;
+    let consider = |best: &mut Option<(f32, WorldTarget)>, along: f32, target: WorldTarget| {
+        if best.is_none_or(|(ba, _)| along < ba) {
+            *best = Some((along, target));
+        }
+    };
+
+    // Light switches: actual wall plate (~82 x 129 mm) + small 25 mm ergonomics pad.
+    let consider_switch = |best: &mut Option<(f32, WorldTarget)>, index: u8, pos: Vec3, normal: Vec3| {
+        if (origin - pos).dot(normal) <= 0.0 {
             return;
         }
-        let radius = 0.14 + 0.05 * along;
-        let perp = (delta - ray * along).length();
-        if perp > radius {
+        let size =
+            if normal.x.abs() > 0.5 { Vec3::new(0.03, 0.172, 0.102) } else { Vec3::new(0.082, 0.129, 0.03) };
+        let Some(along) = items::ray_obb(origin, ray, pos, Quat::NONE, size, 0.03, 2.15) else {
             return;
-        }
+        };
         let clear_to = (pos + normal * 0.03) - origin;
         if space.ray(world, &eye, clear_to, what).is_some() {
             return;
         }
-        let norm = perp / radius;
-        if best.is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba)) {
-            *best = Some((norm, along, WorldTarget::Switch(index)));
-        }
+        consider(best, along, WorldTarget::Switch(index));
     };
 
     for (i, sw) in yard::SWITCHES.iter().enumerate() {
@@ -244,44 +260,37 @@ fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
     {
         let pos = yard::SHED_HEADLAMP;
         let normal = Vec3::X;
-        let delta = pos - origin;
-        let along = delta.dot(ray);
-        if (origin - pos).dot(normal) > 0.0 && along > 0.0 && delta.length() <= 2.20 {
-            let radius = 0.18 + 0.055 * along;
-            let perp = (delta - ray * along).length();
-            // Clear past the headlamp's own static wall box (front face at x ≈ 6.179).
+        if (origin - pos).dot(normal) > 0.0
+            && let Some(along) =
+                items::ray_obb(origin, ray, pos, Quat::NONE, Vec3::new(0.09, 0.255, 0.14), 0.035, 2.20)
+        {
             let clear_to = (pos + normal * 0.07) - origin;
-            if perp <= radius && space.ray(world, &eye, clear_to, what).is_none() {
-                let norm = perp / radius;
-                if best_small
-                    .is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba))
-                {
-                    best_small = Some((norm, along, WorldTarget::Headlamp));
-                }
+            if space.ray(world, &eye, clear_to, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Headlamp);
             }
         }
     }
 
+    // House toys: tight OBB around each toy's actual bounds.
+    const TOY_SIZES: [Vec3; 7] = [
+        Vec3::new(0.45, 0.14, 0.36),
+        Vec3::new(0.14, 0.10, 0.14),
+        Vec3::new(0.12, 0.14, 0.24),
+        Vec3::new(0.16, 0.26, 0.18),
+        Vec3::new(0.12, 0.08, 0.12),
+        Vec3::new(0.26, 0.14, 0.26),
+        Vec3::new(0.48, 0.65, 0.28),
+    ];
     for (i, toy) in yard::TOYS.iter().enumerate() {
         let center = toy.pos.blend(toy.pivot, 0.5);
-        let delta = center - origin;
-        let along = delta.dot(ray);
-        if along <= 0.0 || delta.length() > 2.25 {
+        let Some(along) = items::ray_obb(origin, ray, center, Quat::NONE, TOY_SIZES[i], 0.035, 2.25) else {
+            continue;
+        };
+        let clear = (along - 0.08).max(0.0);
+        if clear > 0.05 && space.ray(world, &eye, ray * clear, what).is_some() {
             continue;
         }
-        let radius = 0.22 + 0.055 * along;
-        let perp = (delta - ray * along).length();
-        if perp > radius {
-            continue;
-        }
-        if space.ray(world, &eye, delta * 0.78, what).is_some() {
-            continue;
-        }
-        let norm = perp / radius;
-        if best_small.is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba))
-        {
-            best_small = Some((norm, along, WorldTarget::Toy(i)));
-        }
+        consider(&mut best_small, along, WorldTarget::Toy(i));
     }
 
     let doors = world.only::<house_state::HouseDoors>().and_then(|e| world.get::<house_state::HouseDoors>(e));
@@ -289,7 +298,7 @@ fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
     for i in 0..house_state::DOOR_COUNT {
         let open = doors.map_or(yard::INITIAL_DOORS[i], |d| d.open_at(i));
         let solid = yard::door_solid(i, open);
-        let Some(t) = ray_obb(origin, ray, &solid, 0.04) else { continue };
+        let Some(t) = ray_obb(origin, ray, &solid, 0.025) else { continue };
         if t > 0.14 && space.ray(world, &eye, ray * (t - 0.10), what).is_some() {
             continue;
         }
@@ -299,23 +308,24 @@ fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
     }
 
     match (best_small, best_door) {
-        (Some((_, sa, st)), Some((dt, door))) => {
-            if dt + 0.25 < sa {
+        (Some((sa, st)), Some((dt, door))) => {
+            if dt + 0.10 < sa {
                 Some((door, dt))
             } else {
                 Some((st, sa))
             }
         }
-        (Some((_, sa, st)), None) => Some((st, sa)),
+        (Some((sa, st)), None) => Some((st, sa)),
         (None, Some((dt, door))) => Some((door, dt)),
         (None, None) => None,
     }
 }
 
-/// Deterministic unified interaction query shared by server and client.
-pub fn inspect_target(world: &World, player: Entity) -> TargetInfo {
-    let (gear_set, gear_dist) = items::inspect_actions_with_distance(world, player);
-    let house = inspect_house(world, player);
+/// Deterministic unified interaction query using an explicit `eye` pose (`scene.eye` on client,
+/// `eyes(...)` on server) so selection highlight, prompt, and `E`/`X` execution stay strictly 1-to-1.
+pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> TargetInfo {
+    let (gear_set, gear_dist) = items::inspect_actions_from_eye(world, player, eye);
+    let house = inspect_house_from_eye(world, player, eye);
 
     if gear_set.drop.is_some() {
         let primary = match gear_set.primary {
@@ -339,7 +349,7 @@ pub fn inspect_target(world: &World, player: Entity) -> TargetInfo {
 
     let gear_has_any = gear_set.primary.is_some() || gear_set.secondary.is_some();
     match (gear_has_any.then_some(gear_dist.unwrap_or(f32::INFINITY)), house) {
-        (Some(gd), Some((ht, hd))) if hd + 0.08 < gd => {
+        (Some(gd), Some((ht, hd))) if hd + 0.06 < gd => {
             TargetInfo { primary: Some(ht), secondary: None, drop: None }
         }
         (Some(_), _) => TargetInfo {
@@ -350,6 +360,16 @@ pub fn inspect_target(world: &World, player: Entity) -> TargetInfo {
         (None, Some((ht, _))) => TargetInfo { primary: Some(ht), secondary: None, drop: None },
         (None, None) => TargetInfo::default(),
     }
+}
+
+/// Deterministic unified interaction query shared by server and client.
+pub fn inspect_target(world: &World, player: Entity) -> TargetInfo {
+    let (Some(spot), Some(walker), Some(legs)) =
+        (world.get::<Spot>(player), world.get::<Walker>(player), world.get::<Legs>(player))
+    else {
+        return TargetInfo::default();
+    };
+    inspect_target_from_eye(world, player, eyes(spot, walker, legs))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

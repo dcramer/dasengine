@@ -17,10 +17,11 @@ use telescope_shared::{
         LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
     },
     items::{
-        self, BEARING_HEIGHT, GearItem, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_EYEPIECE_32,
-        PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        self, BEARING_HEIGHT, GearItem, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5,
+        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FINDER_850, PART_LARKSPUR_80,
+        PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
-    sky::{DEG, Optic, SkyState, angles},
+    sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
     yard::{
         DOORS as YARD_DOORS, SHED_BASE, SHED_HEADLAMP, SHED_SWITCH, SWITCHES as YARD_SWITCHES,
@@ -60,6 +61,27 @@ fn load_gear_meshes(game: &mut Game) {
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_eq_gear_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/eq_gear.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.eq_gear_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn take_off_dob_cap(game: &mut Game) {
+    let (_, tube_spot) = gear_state(game, PART_BIG_TUB_8);
+    let mouth = items::front_aperture(&tube_spot);
+    let stand = Vec3::new(mouth.x + 0.9, 0.035, mouth.z + 0.4);
+    walk_to(game, stand);
+    press_e_at(game, mouth, "take off dust cap");
+    assert!(!items::cap_on(&gear_state(game, PART_BIG_TUB_8).0));
 }
 
 fn hold(game: &mut Game, keys: &[&str], ticks: u32) {
@@ -360,7 +382,7 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     press_e_at(&mut game, bearing, "attach 8×50 finder");
     assert_eq!(gear_state(&game, PART_FINDER_850).0.state, STATE_FITTED);
 
-    // 5. Pick up 32 mm eyepiece and insert into Big Tub 8.
+    // 5. Pick up 32 mm eyepiece and insert into Big Tub 8, then remove front dust cap!
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
@@ -368,6 +390,8 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_FITTED);
+    take_off_dob_cap(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
     // 6. Observe through assembled telescope at our custom placed base position!
     press_e_at(&mut game, bearing, "look through telescope");
@@ -930,6 +954,8 @@ fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    take_off_dob_cap(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Turn laser on before entering the telescope and verify entering turns it off automatically.
     game.seats[0].press("KeyT");
@@ -990,4 +1016,418 @@ fn focusing_on_moon_in_eyepiece_auto_logs_and_shows_toast() {
         "expected auto-log toast for Moon, got {:?}",
         game.seats[0].page.value("toast_text")
     );
+}
+
+#[test]
+fn dust_cap_blocks_eyepiece_until_removed_at_front_aperture() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble DobBase + BigTub8 + Finder850 + Eyepiece32 leaving dust cap ON.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+
+    // Verify dob_cap mesh is rendered while cap is ON.
+    assert!(items::cap_on(&gear_state(&game, PART_BIG_TUB_8).0));
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("equipment", 6)),
+        "expected dob_cap body to render while cap is ON"
+    );
+
+    // 8×50 finder still shows stars even while dust cap is ON!
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
+        "8×50 finder must still see stars with main dust cap ON"
+    );
+
+    // Switching to 32 mm eyepiece with cap ON shows pitch-black view and dust cap prompt!
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+    let cap_scene = game.seats[0].scene.as_ref().unwrap();
+    assert_eq!(cap_scene.sky.strength, 0.0, "eyepiece sky must be pitch-black with dust cap ON");
+    assert!(cap_scene.puffs.is_empty(), "no stars may render with dust cap ON");
+    assert!(cap_scene.bodies.is_empty(), "no celestial bodies may render with dust cap ON");
+    assert_eq!(
+        game.seats[0].page.value("hint"),
+        "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
+    );
+
+    // Exit, take off dust cap at front aperture, and verify eyepiece now reveals stars!
+    walk(&mut game, "KeyQ", 8);
+    take_off_dob_cap(&mut game);
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("equipment", 6)),
+        "dob_cap body must disappear once taken off"
+    );
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "look through telescope");
+    walk(&mut game, "KeyE", 8);
+    let open_scene = game.seats[0].scene.as_ref().unwrap();
+    assert!(open_scene.sky.strength > 0.0);
+    assert!(!open_scene.puffs.is_empty(), "removing dust cap must reveal stars in eyepiece");
+}
+
+#[test]
+fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Place DobBase + BigTub8 and take off dust cap.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    take_off_dob_cap(&mut game);
+
+    // Pick up 2× Barlow from shed foam case and insert into Big Tub 8 BEFORE eyepiece.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 2× Barlow lens");
+    assert_eq!(gear_state(&game, PART_BARLOW_2X).0.state, STATE_FITTED);
+
+    // Insert 32 mm eyepiece -> 75×!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::PlosslBarlow);
+    assert!((aim(&game).optic().power() - 75.0).abs() < 1e-4);
+    assert!(game.seats[0].page.value("hint").contains("32 mm + 2× Barlow (75×)"));
+    assert_eq!(game.seats[0].scene.as_ref().unwrap().eye.field_of_view, Optic::PlosslBarlow.fov());
+
+    // Swap 32 mm -> 9 mm while keeping Barlow fitted -> 266×!
+    walk(&mut game, "KeyQ", 8);
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
+    press_x_at(&mut game, e32_at, "X take out 32 mm eyepiece");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::Plossl9Barlow);
+    assert!((aim(&game).optic().power() - (2400.0 / 9.0)).abs() < 1e-3);
+    assert!(game.seats[0].page.value("hint").contains("9 mm + 2× Barlow (266×)"));
+}
+
+#[test]
+fn bahtinov_mask_emits_three_spike_diffraction_centering_at_exact_focus() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Assemble DobBase + BigTub8 + Eyepiece32, remove dust cap, snap Bahtinov onto front mouth!
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    take_off_dob_cap(&mut game);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.45));
+    press_e_at(&mut game, items::spec(PART_BAHTINOV).home_at, "pick up Bahtinov focus mask");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach Bahtinov focus mask");
+    assert_eq!(gear_state(&game, PART_BAHTINOV).0.state, STATE_FITTED);
+
+    // Observe through 32 mm eyepiece and slew via 1× sight directly onto bright Vega!
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert!(game.seats[0].page.value("hint").contains("Bahtinov mask"));
+    walk(&mut game, "KeyV", 6);
+    let vega_eq = equatorial(279.235 * DEG, 38.784 * DEG);
+    for _ in 0..28 {
+        let l = lights(&game);
+        let sky = SkyState::at(f64::from(l.elapsed), 0.0, 1.0);
+        let vega_dir = sky.to_world(vega_eq);
+        let (target_az, target_alt) = angles(vega_dir);
+        let cur = aim(&game);
+        let d_az = (target_az - cur.az + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        let d_alt = target_alt - cur.alt;
+        if d_az.abs() < 0.001 && d_alt.abs() < 0.001 {
+            break;
+        }
+        let look_left = -d_az * das_math::cos(cur.alt).max(0.1);
+        game.seats[0].turn(look_left.clamp(-0.25, 0.25), d_alt.clamp(-0.25, 0.25));
+        game.steps(6);
+    }
+    walk(&mut game, "KeyV", 6);
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+
+    let vega_pos = |g: &Game| {
+        let l = lights(g);
+        let sky = SkyState::at(f64::from(l.elapsed), 0.0, 1.0);
+        sky.to_world(vega_eq) * 115.0
+    };
+    let spikes = |g: &Game| {
+        let vp = vega_pos(g);
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .puffs
+            .iter()
+            .filter(|p| p.kind == PuffKind::Spark)
+            .map(|p| p.at.distance(vp))
+            .collect::<Vec<_>>()
+    };
+
+    // While defocused (27.5 mm): 3 spikes total, 2 centered on Vega and 1 central spike displaced!
+    let mut defocused = spikes(&game);
+    defocused.sort_by(f32::total_cmp);
+    assert_eq!(defocused.len(), 3, "expected 3 Bahtinov diffraction spikes on Vega, got {defocused:?}");
+    assert!(defocused[0] < 0.01 && defocused[1] < 0.01, "X-spikes must intersect Vega: {defocused:?}");
+    assert!(defocused[2] > 0.05, "central spike must slide off-center when defocused: {defocused:?}");
+
+    // Rack focuser 7 notches inward to exact 24.0 mm focus: all 3 spikes snap dead-center!
+    for _ in 0..7 {
+        game.seats[0].controls.wheel = -1.0;
+        game.steps(3);
+    }
+    assert!((aim(&game).focus_mm - 24.0).abs() < 0.05);
+    let centered = spikes(&game);
+    assert_eq!(centered.len(), 3);
+    assert!(
+        centered.iter().all(|&d| d < 0.01),
+        "all 3 Bahtinov spikes must snap dead-center at exact focus: {centered:?}"
+    );
+}
+
+#[test]
+fn equatorial_tripod_head_cw5_larkspur80_assembly_widefield_observing_and_drop() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Pick up Steel tripod from shed floor and set down on the stone patio.
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.8, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.8, 0.035, 0.0), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+    assert_eq!(gear_state(&game, PART_TRIPOD).0.state, STATE_FITTED);
+
+    // 2. Pick up Equatorial mount head and fit onto tripod.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    assert_eq!(gear_state(&game, PART_EQ_HEAD).0.state, STATE_FITTED);
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+
+    // 3. Pick up 5 kg counterweight and attach onto EQ head shaft.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    assert_eq!(gear_state(&game, PART_CW5).0.state, STATE_FITTED);
+
+    // 4. Pick up Larkspur 80 mm ED refractor from south workbench and fit onto EQ head saddle.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    assert_eq!(gear_state(&game, PART_LARKSPUR_80).0.state, STATE_FITTED);
+    let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+
+    // 5. Insert 32 mm eyepiece into Larkspur 80 diagonal!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, saddle_at, "insert 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_FITTED);
+
+    // Verify all 4 EQ meshes render in the scene.
+    for id in [9, 10, 11, 12] {
+        assert!(
+            game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("equipment", id)),
+            "missing rendered EQ equipment body id {id}"
+        );
+    }
+
+    // 6. Observe wide-field (18.8×, 2.67° upright) with EQ sidereal tracking!
+    press_e_at(&mut game, saddle_at, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::Larkspur32);
+    assert!((aim(&game).optic().power() - 18.75).abs() < 1e-4);
+    assert!((aim(&game).optic().field() / DEG - (50.0 / 18.75)).abs() < 1e-3);
+    let hint = game.seats[0].page.value("hint");
+    assert!(
+        hint.contains("Larkspur 80 · 32 mm (18.8×)")
+            && hint.contains("upright")
+            && hint.contains("EQ tracking"),
+        "unexpected Larkspur 80 hint: {hint}"
+    );
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
+        "expected wide-field stars in Larkspur 80"
+    );
+
+    // 7. Exit, lift Larkspur 80 off mount, drop via Q, and confirm zero drift after settling!
+    walk(&mut game, "KeyQ", 8);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_x_at(&mut game, saddle_at, "X lift Larkspur 80 off mount");
+    assert_eq!(gear_state(&game, PART_LARKSPUR_80).0.state, STATE_CARRIED);
+    walk_to(&mut game, Vec3::new(-0.5, 0.035, 1.0));
+    face(&mut game, Vec3::new(-0.5, 1.2, -1.0));
+    game.seats[0].press("KeyQ");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_LARKSPUR_80).0.state, STATE_LOOSE);
+    game.steps(180);
+    let settled = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+    game.steps(180);
+    let later = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+    assert!(
+        (later - settled).along_plane(Vec3::Y).length() < 0.01,
+        "dropped Larkspur 80 drifted after settling: {settled:?} -> {later:?}"
+    );
+}
+
+#[test]
+fn highlight_strictly_matches_actionable_selection_with_no_loose_proximity_glow() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Pick up 32 mm eyepiece and drop it on the patio.
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 0.4));
+    face(&mut game, Vec3::new(0.0, 1.2, -1.2));
+    game.seats[0].press("KeyQ");
+    game.steps(180);
+    let loose_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+
+    let highlighted_bodies = |g: &Game| {
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .filter(|b| b.highlight != Vec3::ZERO)
+            .map(|b| b.id)
+            .collect::<Vec<_>>()
+    };
+
+    // 1. Out of reach (~3.0 m away) looking straight at loose eyepiece: ZERO highlight and NO prompt!
+    walk_to(&mut game, Vec3::new(loose_at.x, 0.035, loose_at.z + 3.0));
+    face(&mut game, loose_at);
+    assert_eq!(game.seats[0].page.value("prompt"), "");
+    assert!(
+        highlighted_bodies(&game).is_empty(),
+        "out-of-reach loose item must have ZERO highlight: {:?}",
+        highlighted_bodies(&game)
+    );
+
+    // 2. Within reach (0.8 m away) but aimed 30 cm off to the side: ZERO highlight and NO prompt!
+    walk_to(&mut game, Vec3::new(loose_at.x, 0.035, loose_at.z + 0.8));
+    face(&mut game, loose_at + Vec3::new(0.30, 0.0, 0.0));
+    assert_eq!(game.seats[0].page.value("prompt"), "");
+    assert!(
+        highlighted_bodies(&game).is_empty(),
+        "off-aim loose item must have ZERO highlight: {:?}",
+        highlighted_bodies(&game)
+    );
+
+    // 3. Aimed directly at the loose eyepiece within reach: ONLY e32 highlights AND prompt matches AND E picks it up!
+    face(&mut game, loose_at);
+    assert_eq!(game.seats[0].page.value("prompt"), "E pick up 32 mm eyepiece");
+    assert_eq!(highlighted_bodies(&game), vec![named("equipment", 2)]);
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
 }

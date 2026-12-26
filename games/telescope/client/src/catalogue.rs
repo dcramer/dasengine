@@ -1,10 +1,9 @@
 //! J2000 catalogue. Only the camera and the visible stars move each frame.
 use das_client::Models;
-use das_math::{Quat, Vec3, acos, cos, exp, powf, tan};
+use das_math::{Quat, Vec3, acos, cos, exp, powf, sin_cos, tan};
 use das_render::{Body, Eye, Pack, Puff, PuffKind, Scene, named};
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
-use telescope_shared::items::BIG_TUB_APERTURE_MM;
 use telescope_shared::sky::{AXES, DEG, Optic, SkyState, equatorial};
 
 #[derive(Clone, Copy)]
@@ -265,7 +264,7 @@ impl Field {
         } else {
             (2.5 + 0.26 * stops.clamp(0., 6.), (0.25 * powf(flux, 0.66)).min(5.))
         };
-        if matches!(self.optic, Optic::Plossl | Optic::Plossl9) && self.defocus_arcsec > 1.5 {
+        if self.optic.is_eyepiece() && self.defocus_arcsec > 1.5 {
             let blur_rad = (self.defocus_arcsec / 3600.) * DEG;
             let blur_px = (blur_rad / (2. * self.slope)) * HEIGHT;
             // Measure the spread in units of the sharp disc. Keep the
@@ -356,7 +355,7 @@ impl Catalogue {
         let radius = field.optic.field() * 0.51 + MARGIN;
         let mut nearby = Vec::new();
         let members = trapezium();
-        let resolved = matches!(field.optic, Optic::Plossl | Optic::Plossl9);
+        let resolved = field.optic.is_eyepiece();
         let orion = resolved && field.forward.distance(members[0].eq) < radius + DEG / 60.;
         if orion {
             members.iter().copied().filter(|s| s.magnitude < faintest).for_each(&mut visit);
@@ -399,6 +398,7 @@ impl Catalogue {
 
     /// Use the server's night clock and eye adaptation for all views. The chart
     /// toggle only overlays the reference figures, leaving star selection alone.
+    #[cfg(test)]
     pub fn draw_at(
         &self,
         scene: &mut Scene,
@@ -406,6 +406,19 @@ impl Catalogue {
         sky: &SkyState,
         show_constellations: bool,
         defocus_arcsec: f32,
+    ) {
+        self.draw_full(scene, optic, sky, show_constellations, defocus_arcsec, None);
+    }
+
+    /// Full sky draw including optional Bahtinov 3-spike diffraction rendering on bright stars.
+    pub fn draw_full(
+        &self,
+        scene: &mut Scene,
+        optic: Optic,
+        sky: &SkyState,
+        show_constellations: bool,
+        defocus_arcsec: f32,
+        bahtinov_error_mm: Option<f32>,
     ) {
         if self.bright.is_empty() {
             return;
@@ -431,13 +444,20 @@ impl Catalogue {
             let glare = if wash > 0. { wash * exp(-4. * acos(dot.clamp(-1., 1.))) } else { 0. };
             let stops = limit - star.magnitude - extinction(dir.y) - glare;
             if stops > -0.75 {
-                let mut point = field.point(dir * STAR_DISTANCE, star.bv, stops);
+                let star_pos = dir * STAR_DISTANCE;
+                let mut point = field.point(star_pos, star.bv, stops);
                 // Lift secondary stars without changing size or limiting magnitude.
                 if optic == Optic::Eye {
                     let taper = ((star.magnitude - 2.).min(5.5 - star.magnitude) * 2.).clamp(0., 1.);
                     point.glow *= 1. + 0.22 * taper;
                 }
                 scene.puffs.push(point);
+                if let Some(error_mm) = bahtinov_error_mm
+                    && optic.is_eyepiece()
+                    && star.magnitude < 3.0
+                {
+                    bahtinov_spikes(scene, &field, dir, star_pos, star.magnitude, star.bv, error_mm);
+                }
             }
         });
         if show_constellations {
@@ -503,7 +523,7 @@ impl Catalogue {
         let (view, depth) = if field.optic == Optic::Eye {
             (0.3 + 0.7 * sky.adapt, 0.2)
         } else {
-            let aperture = if field.optic == Optic::Finder { 50. } else { BIG_TUB_APERTURE_MM };
+            let aperture = field.optic.aperture_mm();
             let pupil = aperture / field.optic.power();
             let brightness = 1.25 * powf(pupil.min(7.) / 5., 1.35) * (5. / pupil).sqrt().max(1.);
             let depth = (0.25 + (aperture - 80.) / 500. - 0.4 * (1. - sky.adapt)).clamp(0., 1.);
@@ -657,6 +677,59 @@ impl Catalogue {
             });
         }
     }
+}
+
+/// Emit 3 crisp Bahtinov diffraction spikes on bright stars: two fixed X-spikes at ±20°
+/// plus a central horizontal spike that slides off-center proportionally to `error_mm`.
+fn bahtinov_spikes(
+    scene: &mut Scene,
+    field: &Field,
+    dir: Vec3,
+    star_pos: Vec3,
+    magnitude: f32,
+    bv: f32,
+    error_mm: f32,
+) {
+    let depth = star_pos.dot(field.forward);
+    if depth <= 0.0 {
+        return;
+    }
+    let right = (field.right - dir * field.right.dot(dir)).direction_or(field.right);
+    let up = right.cross(dir).direction_or(field.up);
+    let px = depth * field.slope / HEIGHT;
+    let brightness = ((3.0 - magnitude) / 3.0).clamp(0.15, 1.0);
+    let half_len_px = 42.0 + 78.0 * brightness;
+    let len = 2.0 * half_len_px * px;
+    let width = (1.8 + 1.0 * brightness) * px;
+    let white = Vec3::new(1., 1., 1.);
+    let tint = color(bv).blend(white, 0.2);
+    let (s20, c20) = sin_cos(20.0 * DEG);
+
+    for sign in [1.0_f32, -1.0] {
+        let axis = right * c20 + up * (sign * s20);
+        scene.puffs.push(Puff {
+            kind: PuffKind::Spark,
+            at: star_pos,
+            way: axis * len,
+            size: width,
+            color: tint,
+            alpha: 0.72,
+            glow: 0.45 + 0.85 * brightness,
+            ..Puff::default()
+        });
+    }
+
+    let shift_px = (error_mm * 14.0).clamp(-half_len_px * 0.75, half_len_px * 0.75);
+    scene.puffs.push(Puff {
+        kind: PuffKind::Spark,
+        at: star_pos + up * (shift_px * px),
+        way: right * (len * 1.08),
+        size: width * 1.1,
+        color: tint.blend(white, 0.25),
+        alpha: 0.85,
+        glow: 0.60 + 1.0 * brightness,
+        ..Puff::default()
+    });
 }
 
 #[cfg(test)]

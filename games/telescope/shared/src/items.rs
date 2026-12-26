@@ -4,7 +4,7 @@
 
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, SLEEPS_AFTER, step as step_forces, wake};
-use das_math::{Quat, Vec3, atan2};
+use das_math::{Quat, Vec3, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::Spot;
@@ -18,7 +18,16 @@ pub const PART_BIG_TUB_8: u32 = 1;
 pub const PART_FINDER_850: u32 = 2;
 pub const PART_EYEPIECE_32: u32 = 3;
 pub const PART_EYEPIECE_9: u32 = 4;
-pub const PART_COUNT: usize = 5;
+pub const PART_BARLOW_2X: u32 = 5;
+pub const PART_BAHTINOV: u32 = 6;
+pub const PART_TRIPOD: u32 = 7;
+pub const PART_EQ_HEAD: u32 = 8;
+pub const PART_CW5: u32 = 9;
+pub const PART_LARKSPUR_80: u32 = 10;
+pub const PART_COUNT: usize = 11;
+
+/// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
+pub const CAP_ON: u32 = 1;
 
 /// Resting neatly in its shed home slot, cradle, or floor spot.
 pub const STATE_HOME: u32 = 0;
@@ -37,6 +46,11 @@ pub const BIG_TUB_APERTURE_MM: f32 = 203.0;
 pub const BIG_TUB_FOCAL_MM: f32 = 1200.0;
 pub const BIG_TUB_F_RATIO: f32 = BIG_TUB_FOCAL_MM / BIG_TUB_APERTURE_MM;
 
+/// Larkspur 80 mm ED apochromatic refractor specs (f/7.5).
+pub const LARKSPUR_APERTURE_MM: f32 = 80.0;
+pub const LARKSPUR_FOCAL_MM: f32 = 600.0;
+pub const LARKSPUR_F_RATIO: f32 = LARKSPUR_FOCAL_MM / LARKSPUR_APERTURE_MM;
+
 /// Real focuser drawtube travel limits, in millimetres.
 pub const FOCUS_MIN_MM: f32 = 0.0;
 pub const FOCUS_MAX_MM: f32 = 50.0;
@@ -45,6 +59,14 @@ pub const INITIAL_DEFOCUS_MM: f32 = 3.5;
 
 /// Bearing height above the bottom of the Dobsonian rocker base (metres).
 pub const BEARING_HEIGHT: f32 = 0.705;
+/// Mounting plateau height above the feet of the steel tripod (metres).
+pub const TRIPOD_TOP_HEIGHT: f32 = 0.920;
+/// Polar axis elevation for Boulder, Colorado (40° N).
+pub const EQ_LATITUDE: f32 = 40.0 * DEG;
+/// Axial offset added to an eyepiece seated in the 2× Barlow socket (metres).
+pub const BARLOW_STACK_OFFSET: f32 = 0.060;
+/// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
+pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
 pub const INTERACT_REACH: f32 = 2.4;
 pub const PLACE_REACH: f32 = 3.2;
 
@@ -85,13 +107,14 @@ pub struct PartSpec {
     pub best_focus_mm: f32,
 }
 
-const fn make_part(
+const fn make_part_turned(
     meta: (u32, &'static str, &'static str),
     phys: [f32; 4],
     shape: (u32, bool),
-    vecs: [[f32; 3]; 3],
+    vecs: [[f32; 3]; 4],
+    home_turn: Quat,
 ) -> PartSpec {
-    let [size, home, carry] = vecs;
+    let [size, middle, home, carry] = vecs;
     PartSpec {
         kind: meta.0,
         id: meta.1,
@@ -102,9 +125,9 @@ const fn make_part(
         drag: phys[1],
         form: shape.0,
         size: Vec3::new(size[0], size[1], size[2]),
-        middle: Vec3::new(0.0, if meta.0 == PART_DOB_BASE { BEARING_HEIGHT * 0.5 } else { 0.0 }, 0.0),
+        middle: Vec3::new(middle[0], middle[1], middle[2]),
         home_at: Vec3::new(home[0], home[1], home[2]),
-        home_turn: Quat::NONE,
+        home_turn,
         carry_offset: Vec3::new(carry[0], carry[1], carry[2]),
         pick_radius: phys[2],
         two_handed: shape.1,
@@ -112,36 +135,92 @@ const fn make_part(
     }
 }
 
+const fn make_part(
+    meta: (u32, &'static str, &'static str),
+    phys: [f32; 4],
+    shape: (u32, bool),
+    vecs: [[f32; 3]; 4],
+) -> PartSpec {
+    make_part_turned(meta, phys, shape, vecs, Quat::NONE)
+}
+
 pub const PARTS: [PartSpec; PART_COUNT] = [
     make_part(
         (PART_DOB_BASE, "dobBase", "Dobsonian rocker base"),
         [11.0, 0.08, 0.42, 24.0],
         (form::CYLINDER, true),
-        [[0.516, BEARING_HEIGHT, 0.516], [7.40, 0.045, -1.65], [0.0, -0.45, -0.82]],
+        [
+            [0.516, BEARING_HEIGHT, 0.516],
+            [0.0, BEARING_HEIGHT * 0.5, 0.0],
+            [7.40, 0.045, -1.65],
+            [0.0, -0.45, -0.82],
+        ],
     ),
     make_part(
         (PART_BIG_TUB_8, "dob", "Big Tub 8 optical tube"),
         [9.5, 0.08, 0.38, 24.0],
         (form::BOX, true),
-        [[0.26, 0.26, 1.16], [10.43, 1.098, -0.7], [0.0, -0.22, -0.82]],
+        [[0.26, 0.26, 1.16], [0.0, 0.0, 0.0], [10.43, 1.098, -0.7], [0.0, -0.22, -0.82]],
     ),
     make_part(
         (PART_FINDER_850, "finder850", "8x50 finder scope"),
         [0.48, 0.12, 0.20, 24.0],
         (form::BOX, false),
-        [[0.086, 0.088, 0.24], [10.32, 0.995, -2.14], [0.24, -0.20, -0.52]],
+        [[0.086, 0.088, 0.24], [0.0, 0.0, 0.0], [10.32, 0.995, -2.14], [0.24, -0.20, -0.52]],
     ),
     make_part(
         (PART_EYEPIECE_32, "e32", "32 mm Plössl eyepiece"),
         [0.14, 0.05, 0.16, 24.0],
         (form::CYLINDER, false),
-        [[0.040, 0.052, 0.040], [10.32, 0.977, -1.73], [0.22, -0.18, -0.46]],
+        [[0.040, 0.052, 0.040], [0.0, 0.0, 0.0], [10.32, 0.977, -1.73], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_9, "e9", "9 mm planetary eyepiece"),
         [0.12, 0.05, 0.16, 19.0],
         (form::CYLINDER, false),
-        [[0.042, 0.052, 0.042], [10.685, 0.977, -2.2833333], [0.22, -0.18, -0.46]],
+        [[0.042, 0.052, 0.042], [0.0, 0.0, 0.0], [10.685, 0.977, -2.2833333], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_BARLOW_2X, "barlow2x", "2× Barlow lens"),
+        [0.16, 0.05, 0.16, 24.0],
+        (form::CYLINDER, false),
+        [[0.042, 0.095, 0.042], [0.0, 0.0125, 0.0], [10.685, 0.977, -1.95], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_BAHTINOV, "bahtinov", "Bahtinov focus mask"),
+        [0.22, 0.08, 0.22, 24.0],
+        (form::CYLINDER, false),
+        [[0.248, 0.028, 0.248], [0.0, 0.0, 0.0], [10.43, 0.872, 0.45], [0.22, -0.18, -0.48]],
+    ),
+    make_part(
+        (PART_TRIPOD, "tripod", "Steel tripod"),
+        [6.8, 0.08, 0.44, 24.0],
+        (form::CYLINDER, true),
+        [
+            [0.76, TRIPOD_TOP_HEIGHT, 0.76],
+            [0.0, TRIPOD_TOP_HEIGHT * 0.5, 0.0],
+            [8.55, 0.045, 0.95],
+            [0.0, -0.52, -0.84],
+        ],
+    ),
+    make_part(
+        (PART_EQ_HEAD, "eq_head", "Equatorial mount head"),
+        [7.5, 0.08, 0.30, 24.0],
+        (form::BOX, true),
+        [[0.18, 0.45, 0.46], [0.0, 0.128, -0.138], [8.35, 0.145, -1.85], [0.0, -0.32, -0.78]],
+    ),
+    make_part(
+        (PART_CW5, "cw5", "5 kg counterweight"),
+        [5.0, 0.08, 0.20, 24.0],
+        (form::CYLINDER, false),
+        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.55, 0.069, 0.85], [0.22, -0.22, -0.48]],
+    ),
+    make_part_turned(
+        (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm ED refractor"),
+        [3.2, 0.08, 0.34, 24.0],
+        (form::BOX, true),
+        [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.50, 0.942, 0.93], [0.0, -0.22, -0.78]],
+        Quat { x: 0.0, y: std::f32::consts::FRAC_1_SQRT_2, z: 0.0, w: std::f32::consts::FRAC_1_SQRT_2 },
     ),
 ];
 
@@ -149,8 +228,57 @@ pub fn spec(kind: u32) -> &'static PartSpec {
     &PARTS[(kind as usize).min(PART_COUNT - 1)]
 }
 
-pub fn is_eyepiece(kind: u32) -> bool {
+pub const fn is_eyepiece(kind: u32) -> bool {
     kind == PART_EYEPIECE_32 || kind == PART_EYEPIECE_9
+}
+
+pub const fn is_tube(kind: u32) -> bool {
+    kind == PART_BIG_TUB_8 || kind == PART_LARKSPUR_80
+}
+
+pub const fn is_ground_mount(kind: u32) -> bool {
+    kind == PART_DOB_BASE || kind == PART_TRIPOD
+}
+
+pub const fn cap_on(item: &GearItem) -> bool {
+    item.kind == PART_BIG_TUB_8 && (item.spare & CAP_ON) != 0
+}
+
+pub fn tube_cap_on(world: &World, tube: Entity) -> bool {
+    world.get::<GearItem>(tube).is_some_and(cap_on)
+}
+
+/// World position of `BigTub8`'s front aperture mouth (0.58 m ahead of the side bearing).
+pub fn front_aperture(spot: &Spot) -> Vec3 {
+    spot.at.narrow() + spot.turn.forward() * 0.58
+}
+
+pub fn eq_ra_axis() -> Vec3 {
+    let (s, c) = sin_cos(EQ_LATITUDE);
+    Vec3::new(0.0, s, -c)
+}
+
+pub fn eq_dec_axis() -> Vec3 {
+    let (s, c) = sin_cos(EQ_LATITUDE);
+    Vec3::new(0.0, c, s)
+}
+
+pub fn eq_cross() -> Vec3 {
+    Vec3::new(0.0, 0.153, 0.0) + eq_ra_axis() * 0.121
+}
+
+/// Counterweight position on `eq_head`'s shaft (`d = 250 mm`, centre of `110..=382 mm`).
+pub fn eq_cw5_offset() -> Vec3 {
+    eq_cross() - eq_dec_axis() * 0.250
+}
+
+/// Vixen dovetail saddle position on `eq_head` (`+184 mm` along DEC).
+pub fn eq_saddle_offset() -> Vec3 {
+    eq_cross() + eq_dec_axis() * 0.184
+}
+
+pub fn eq_park_turn() -> Quat {
+    Quat::around(Vec3::X, EQ_LATITUDE)
 }
 
 pub fn eyepiece_focal_mm(kind: u32) -> Option<f32> {
@@ -161,14 +289,20 @@ pub fn eyepiece_focal_mm(kind: u32) -> Option<f32> {
     }
 }
 
-/// Optical magnification on Big Tub 8 (37.5x for 32 mm, 133.3x for 9 mm, 8x for finder).
+/// Optical magnification on Big Tub 8 (37.5× for 32 mm, 133.3× for 9 mm, 8× for finder).
 pub fn magnification(kind: u32) -> f32 {
-    match kind {
-        PART_FINDER_850 => 8.0,
-        PART_EYEPIECE_32 => BIG_TUB_FOCAL_MM / 32.0,
-        PART_EYEPIECE_9 => BIG_TUB_FOCAL_MM / 9.0,
-        _ => 1.0,
+    tube_magnification(PART_BIG_TUB_8, kind, false)
+}
+
+/// Optical magnification for any tube + optic + optional 2× Barlow combination.
+pub fn tube_magnification(tube_kind: u32, optic_kind: u32, has_barlow: bool) -> f32 {
+    if optic_kind == PART_FINDER_850 {
+        return 8.0;
     }
+    let Some(ep_fl) = eyepiece_focal_mm(optic_kind) else { return 1.0 };
+    let focal = if tube_kind == PART_LARKSPUR_80 { LARKSPUR_FOCAL_MM } else { BIG_TUB_FOCAL_MM };
+    let factor = if has_barlow { 2.0 } else { 1.0 };
+    (focal * factor) / ep_fl
 }
 
 /// Optimal focal plane drawtube position in millimetres for `kind`.
@@ -178,8 +312,18 @@ pub fn best_focus_mm(kind: u32) -> f32 {
 
 /// Angular blur diameter in arcseconds from drawtube defocus on Big Tub 8 (f/5.91).
 pub fn defocus_arcsec(kind: u32, focus_mm: f32) -> f32 {
-    let disc_mm = (focus_mm - best_focus_mm(kind)).abs() / BIG_TUB_F_RATIO;
-    (disc_mm / BIG_TUB_FOCAL_MM) * RAD_TO_ARCSEC
+    tube_defocus_arcsec(PART_BIG_TUB_8, kind, focus_mm)
+}
+
+/// Angular blur diameter in arcseconds from drawtube defocus on `tube_kind`.
+pub fn tube_defocus_arcsec(tube_kind: u32, kind: u32, focus_mm: f32) -> f32 {
+    let (focal, f_ratio) = if tube_kind == PART_LARKSPUR_80 {
+        (LARKSPUR_FOCAL_MM, LARKSPUR_F_RATIO)
+    } else {
+        (BIG_TUB_FOCAL_MM, BIG_TUB_F_RATIO)
+    };
+    let disc_mm = (focus_mm - best_focus_mm(kind)).abs() / f_ratio;
+    (disc_mm / focal) * RAD_TO_ARCSEC
 }
 
 /// Rack the focuser drawtube by `delta_mm` (1:5 microfocuser when `fine` is true).
@@ -196,6 +340,7 @@ pub enum ItemAction {
     PlaceBase { item: Entity, at: Vec3, yaw: f32 },
     Fit { item: Entity, parent: Entity },
     Observe(Entity),
+    ToggleCap(Entity),
     Remove(Entity),
     Drop(Entity),
 }
@@ -237,7 +382,7 @@ fn sleeping() -> Moving {
     Moving { still_for: SLEEPS_AFTER, ..Moving::default() }
 }
 
-/// Spawn all 5 independent gear entities at their shed home positions.
+/// Spawn all 11 independent gear entities at their shed home positions.
 pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
     std::array::from_fn(|index| {
         let part = &PARTS[index];
@@ -246,6 +391,7 @@ pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
             kind: part.kind,
             state: STATE_HOME,
             focus_mm: part.best_focus_mm,
+            spare: if part.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 },
             ..GearItem::default()
         };
         world.spawn((spot, collider_for(part, true), mass_for(part), sleeping(), item))
@@ -293,12 +439,44 @@ pub fn fitted_finder(world: &World, tube: Entity) -> Option<Entity> {
     fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_FINDER_850).map(|(e, _)| e)
 }
 
-pub fn can_observe(world: &World, tube: Entity) -> bool {
+pub fn fitted_barlow(world: &World, tube: Entity) -> Option<Entity> {
+    fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_BARLOW_2X).map(|(e, _)| e)
+}
+
+pub fn fitted_bahtinov(world: &World, tube: Entity) -> Option<Entity> {
+    fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_BAHTINOV).map(|(e, _)| e)
+}
+
+pub fn fitted_eq_head(world: &World, tripod: Entity) -> Option<Entity> {
+    fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_EQ_HEAD).map(|(e, _)| e)
+}
+
+pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
+    fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_CW5).map(|(e, _)| e)
+}
+
+pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
+    fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_LARKSPUR_80).map(|(e, _)| e)
+}
+
+pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
     let Some(item) = world.get::<GearItem>(tube) else { return false };
-    item.kind == PART_BIG_TUB_8
+    item.kind == PART_LARKSPUR_80
         && item.state == STATE_FITTED
         && !item.parent.is_none()
-        && (fitted_finder(world, tube).is_some() || fitted_eyepiece(world, tube).is_some())
+        && fitted_cw5(world, item.parent).is_some()
+}
+
+pub fn can_observe(world: &World, tube: Entity) -> bool {
+    let Some(item) = world.get::<GearItem>(tube) else { return false };
+    if item.state != STATE_FITTED || item.parent.is_none() {
+        return false;
+    }
+    match item.kind {
+        PART_BIG_TUB_8 => fitted_finder(world, tube).is_some() || fitted_eyepiece(world, tube).is_some(),
+        PART_LARKSPUR_80 => fitted_eyepiece(world, tube).is_some(),
+        _ => false,
+    }
 }
 
 fn item_center(spot: &Spot, kind: u32) -> Vec3 {
@@ -309,24 +487,73 @@ fn player_eye(world: &World, player: Entity) -> Option<Spot> {
     Some(eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?))
 }
 
-fn line_clear(world: &World, eye: &Spot, target: Vec3, player: Entity) -> bool {
+/// Ray vs oriented bounding box intersection up to `max_dist`, returning entry distance `t`.
+pub fn ray_obb(
+    origin: Vec3,
+    dir: Vec3,
+    middle: Vec3,
+    turn: Quat,
+    size: Vec3,
+    pad: f32,
+    max_dist: f32,
+) -> Option<f32> {
+    let inv = turn.inverse();
+    let o = inv.turn(origin - middle);
+    let d = inv.turn(dir);
+    let half = size * 0.5 + Vec3::new(pad, pad, pad);
+    let mut tmin = 0.0_f32;
+    let mut tmax = max_dist;
+    for axis in 0..3 {
+        let (oa, da, ha) = (o.to_array()[axis], d.to_array()[axis], half.to_array()[axis]);
+        if da.abs() < 1e-6 {
+            if oa.abs() > ha {
+                return None;
+            }
+        } else {
+            let mut t1 = (-ha - oa) / da;
+            let mut t2 = (ha - oa) / da;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    (tmax > 0.0 && tmin <= max_dist).then_some(tmin.max(0.0))
+}
+
+fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
     let Some(space) = world.derived_before::<Space>() else { return true };
-    let delta = target - eye.at.narrow();
-    delta.length_squared() < 1e-6
+    let clear = (dist - 0.04).max(0.0);
+    clear < 1e-4
         || space
-            .ray(world, eye, delta * 0.94, What::layers(layer::SOLID).without(LAYER_GEAR).but(player))
+            .ray(
+                world,
+                eye,
+                eye.turn.forward() * clear,
+                What::layers(layer::SOLID).without(LAYER_GEAR).but(player),
+            )
             .is_none()
 }
 
-fn aim_score(eye: &Spot, point: Vec3, radius: f32, reach: f32) -> Option<(f32, f32)> {
-    let ray = eye.turn.forward();
-    let delta = point - eye.at.narrow();
-    let along = delta.dot(ray);
-    if along <= 0.0 || delta.length() > reach {
-        return None;
+fn gear_pad(kind: u32) -> f32 {
+    if is_eyepiece(kind) || kind == PART_BARLOW_2X {
+        0.020
+    } else if spec(kind).two_handed {
+        0.025
+    } else {
+        0.035
     }
-    let perp = (delta - ray * along).length();
-    (perp <= radius + 0.055 * along).then_some((perp, along))
+}
+
+fn is_small_accessory(kind: u32) -> bool {
+    matches!(
+        kind,
+        PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 | PART_BARLOW_2X | PART_BAHTINOV | PART_CW5
+    )
 }
 
 fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, parent: &GearItem) -> bool {
@@ -342,15 +569,35 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && fitted_finder(world, entity).is_none()
         }
         PART_EYEPIECE_32 | PART_EYEPIECE_9 => {
+            is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_eyepiece(world, entity).is_none()
+        }
+        PART_BARLOW_2X => {
+            is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_barlow(world, entity).is_none()
+        }
+        PART_BAHTINOV => {
             parent.kind == PART_BIG_TUB_8
                 && parent.state == STATE_FITTED
-                && fitted_eyepiece(world, entity).is_none()
+                && !cap_on(parent)
+                && fitted_bahtinov(world, entity).is_none()
+        }
+        PART_EQ_HEAD => {
+            parent.kind == PART_TRIPOD
+                && (parent.state == STATE_FITTED || (parent.state == STATE_LOOSE && spot.turn.up().y >= 0.85))
+                && !has_child_of_kind(world, entity, PART_EQ_HEAD)
+        }
+        PART_CW5 => {
+            parent.kind == PART_EQ_HEAD && parent.state == STATE_FITTED && fitted_cw5(world, entity).is_none()
+        }
+        PART_LARKSPUR_80 => {
+            parent.kind == PART_EQ_HEAD
+                && parent.state == STATE_FITTED
+                && fitted_larkspur(world, entity).is_none()
         }
         _ => false,
     }
 }
 
-fn find_ground_placement(world: &World, eye: &Spot, player: Entity) -> Option<(Vec3, f32)> {
+fn find_ground_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -> Option<(Vec3, f32)> {
     let space = world.derived_before::<Space>()?;
     let ray = eye.turn.forward();
     let what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
@@ -362,12 +609,9 @@ fn find_ground_placement(world: &World, eye: &Spot, player: Entity) -> Option<(V
     if !(-0.05..=0.55).contains(&at.y) {
         return None;
     }
-    let base = spec(PART_DOB_BASE);
-    let check_spot = Spot {
-        at: (at + Vec3::Y * (BEARING_HEIGHT * 0.5 + 0.04)).wide(),
-        turn: Quat::NONE,
-        place: eye.place,
-    };
+    let base = spec(kind);
+    let check_spot =
+        Spot { at: (at + Vec3::Y * (base.size.y * 0.5 + 0.04)).wide(), turn: Quat::NONE, place: eye.place };
     let clearance = Form::of(&Collider {
         size: Vec3::new(base.size.x * 0.9, base.size.y - 0.06, base.size.z * 0.9),
         form: form::CYLINDER,
@@ -380,10 +624,12 @@ fn find_ground_placement(world: &World, eye: &Spot, player: Entity) -> Option<(V
     Some((at, atan2(-flat.x, -flat.z)))
 }
 
-/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`,
-/// along with the distance along the player's aim ray to the targeted gear item if any.
-pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSet, Option<f32>) {
-    let Some(eye) = player_eye(world, player) else { return (ActionSet::default(), None) };
+/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`
+/// from an explicit `eye` pose (`scene.eye` on client, `eyes(...)` on server), along with the
+/// exact ray hit distance to the targeted gear item if any.
+pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (ActionSet, Option<f32>) {
+    let origin = eye.at.narrow();
+    let ray = eye.turn.forward();
     let gear = all_gear(world);
 
     if let Some(held) = carried_item(world, player) {
@@ -393,39 +639,50 @@ pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSe
         let held_spec = spec(held_item.kind);
         let drop = Some(ItemAction::Drop(held));
 
-        if let Some((_, along)) =
-            aim_score(&eye, held_spec.home_at, held_spec.pick_radius.max(0.30), INTERACT_REACH)
-            && line_clear(world, &eye, held_spec.home_at, player)
+        let home_center = held_spec.home_at + held_spec.home_turn.turn(held_spec.middle);
+        if let Some(along) =
+            ray_obb(origin, ray, home_center, held_spec.home_turn, held_spec.size, 0.05, INTERACT_REACH)
+            && ray_clear(world, &eye, along, player)
         {
             return (
                 ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop },
                 Some(along),
             );
         }
-        let mut best_fit: Option<(f32, f32, Entity)> = None;
+        let mut best_fit: Option<(f32, Entity)> = None;
         for (entity, spot, item) in &gear {
             if *entity == held || !can_fit_onto(world, held_item.kind, *entity, spot, item) {
                 continue;
             }
             let center = item_center(spot, item.kind);
-            if let Some((perp, along)) =
-                aim_score(&eye, center, spec(item.kind).pick_radius.max(0.45), INTERACT_REACH)
-                && line_clear(world, &eye, center, player)
-                && best_fit.is_none_or(|(best, _, _)| perp < best)
+            if let Some(along) =
+                ray_obb(origin, ray, center, spot.turn, spec(item.kind).size, 0.04, INTERACT_REACH)
+                && ray_clear(world, &eye, along, player)
+                && best_fit.is_none_or(|(best_t, _)| along < best_t)
             {
-                best_fit = Some((perp, along, *entity));
+                best_fit = Some((along, *entity));
+            }
+            if held_item.kind == PART_BAHTINOV && item.kind == PART_BIG_TUB_8 {
+                let mouth = front_aperture(spot);
+                if let Some(along) =
+                    ray_obb(origin, ray, mouth, spot.turn, Vec3::new(0.26, 0.26, 0.06), 0.04, INTERACT_REACH)
+                    && ray_clear(world, &eye, along, player)
+                    && best_fit.is_none_or(|(best_t, _)| along < best_t)
+                {
+                    best_fit = Some((along, *entity));
+                }
             }
         }
-        if let Some((_, along, parent)) = best_fit {
+        if let Some((along, parent)) = best_fit {
             return (
                 ActionSet { primary: Some(ItemAction::Fit { item: held, parent }), secondary: None, drop },
                 Some(along),
             );
         }
-        if held_item.kind == PART_DOB_BASE
-            && let Some((at, yaw)) = find_ground_placement(world, &eye, player)
+        if is_ground_mount(held_item.kind)
+            && let Some((at, yaw)) = find_ground_placement(world, &eye, player, held_item.kind)
         {
-            let along = (at - eye.at.narrow()).length();
+            let along = (at - origin).length();
             return (
                 ActionSet {
                     primary: Some(ItemAction::PlaceBase { item: held, at, yaw }),
@@ -438,25 +695,75 @@ pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSe
         return (ActionSet { primary: None, secondary: None, drop }, None);
     }
 
-    let mut best: Option<(f32, f32, Entity, GearItem)> = None;
+    #[derive(Clone, Copy)]
+    enum Pick {
+        Item(Entity, GearItem),
+        Cap(Entity),
+    }
+
+    let mut best: Option<(f32, f32, bool, Pick)> = None;
+    let consider =
+        |best: &mut Option<(f32, f32, bool, Pick)>, along: f32, perp: f32, fine: bool, pick: Pick| {
+            let wins = match *best {
+                None => true,
+                Some((bt, bp, bfine, _)) => {
+                    if fine && !bfine && along <= bt + 0.14 {
+                        true
+                    } else if !fine && bfine && bt <= along + 0.14 {
+                        false
+                    } else if fine && bfine && (along - bt).abs() <= 0.10 {
+                        perp < bp
+                    } else {
+                        along < bt
+                    }
+                }
+            };
+            if wins {
+                *best = Some((along, perp, fine, pick));
+            }
+        };
+
     for (entity, spot, item) in &gear {
         if item.state == STATE_CARRIED {
             continue;
         }
         let center = item_center(spot, item.kind);
-        let radius = spec(item.kind).pick_radius;
-        if let Some((perp, along)) = aim_score(&eye, center, radius, INTERACT_REACH)
-            && line_clear(world, &eye, center, player)
+        let pad = gear_pad(item.kind);
+        if let Some(along) =
+            ray_obb(origin, ray, center, spot.turn, spec(item.kind).size, pad, INTERACT_REACH)
+            && ray_clear(world, &eye, along, player)
         {
-            let norm = perp / (radius + 0.055 * along);
-            if best.is_none_or(|(bn, ba, _, _)| {
-                (norm - bn).abs() > 0.05 && norm < bn || ((norm - bn).abs() <= 0.05 && along < ba)
-            }) {
-                best = Some((norm, along, *entity, *item));
+            let delta = center - origin;
+            let perp = (delta - ray * delta.dot(ray)).length();
+            consider(&mut best, along, perp, is_small_accessory(item.kind), Pick::Item(*entity, *item));
+        }
+        if item.kind == PART_BIG_TUB_8 && fitted_bahtinov(world, *entity).is_none() {
+            let cap_pos = front_aperture(spot);
+            if let Some(along) = ray_obb(
+                origin,
+                ray,
+                cap_pos,
+                spot.turn,
+                Vec3::new(0.256, 0.256, 0.048),
+                0.025,
+                INTERACT_REACH,
+            ) && ray_clear(world, &eye, along, player)
+            {
+                let delta = cap_pos - origin;
+                let perp = (delta - ray * delta.dot(ray)).length();
+                consider(&mut best, along, perp, true, Pick::Cap(*entity));
             }
         }
     }
-    let Some((_, along, entity, item)) = best else { return (ActionSet::default(), None) };
+    let Some((along, _, _, pick)) = best else { return (ActionSet::default(), None) };
+
+    let Pick::Item(entity, item) = pick else {
+        let Pick::Cap(tube) = pick else { unreachable!() };
+        return (
+            ActionSet { primary: Some(ItemAction::ToggleCap(tube)), secondary: None, drop: None },
+            Some(along),
+        );
+    };
 
     let set = match item.state {
         STATE_HOME | STATE_LOOSE => {
@@ -476,11 +783,34 @@ pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSe
                         None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
                     }
                 }
-                PART_BIG_TUB_8 => (
+                PART_TRIPOD => match fitted_eq_head(world, entity) {
+                    Some(head) => {
+                        let tube = fitted_larkspur(world, head).filter(|&t| can_observe(world, t));
+                        (tube.map(ItemAction::Observe), None)
+                    }
+                    None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
+                },
+                PART_EQ_HEAD => {
+                    let children = fitted_children(world, entity);
+                    if children.is_empty() {
+                        (None, Some(ItemAction::Remove(entity)))
+                    } else {
+                        let tube = fitted_larkspur(world, entity).filter(|&t| can_observe(world, t));
+                        (tube.map(ItemAction::Observe), None)
+                    }
+                }
+                PART_CW5 => {
+                    let tube = (!item.parent.is_none())
+                        .then(|| fitted_larkspur(world, item.parent))
+                        .flatten()
+                        .filter(|&t| can_observe(world, t));
+                    (tube.map(ItemAction::Observe), Some(ItemAction::Remove(entity)))
+                }
+                PART_BIG_TUB_8 | PART_LARKSPUR_80 => (
                     can_observe(world, entity).then_some(ItemAction::Observe(entity)),
                     Some(ItemAction::Remove(entity)),
                 ),
-                PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 => (
+                PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 | PART_BARLOW_2X | PART_BAHTINOV => (
                     (!item.parent.is_none() && can_observe(world, item.parent))
                         .then_some(ItemAction::Observe(item.parent)),
                     Some(ItemAction::Remove(entity)),
@@ -492,6 +822,13 @@ pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSe
         _ => ActionSet::default(),
     };
     (set, Some(along))
+}
+
+/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`,
+/// along with the distance along the player's aim ray to the targeted gear item if any.
+pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSet, Option<f32>) {
+    let Some(eye) = player_eye(world, player) else { return (ActionSet::default(), None) };
+    inspect_actions_from_eye(world, player, eye)
 }
 
 /// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`.
@@ -534,11 +871,14 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
         return false;
     }
     let Some(mut gear) = world.get::<GearItem>(item).copied() else { return false };
-    if gear.state == STATE_CARRIED
-        || (gear.state == STATE_FITTED
-            && gear.kind == PART_DOB_BASE
-            && has_child_of_kind(world, item, PART_BIG_TUB_8))
-    {
+    let blocked_by_children = gear.state == STATE_FITTED
+        && match gear.kind {
+            PART_DOB_BASE => has_child_of_kind(world, item, PART_BIG_TUB_8),
+            PART_TRIPOD => has_child_of_kind(world, item, PART_EQ_HEAD),
+            PART_EQ_HEAD => !fitted_children(world, item).is_empty(),
+            _ => false,
+        };
+    if gear.state == STATE_CARRIED || blocked_by_children {
         return false;
     }
     gear.state = STATE_CARRIED;
@@ -551,6 +891,16 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
         world.insert(item, spot);
     }
     sync_fitted_transforms(world);
+    true
+}
+
+pub fn toggle_cap(world: &mut World, tube: Entity) -> bool {
+    let Some(mut gear) = world.get::<GearItem>(tube).copied() else { return false };
+    if gear.kind != PART_BIG_TUB_8 || gear.state == STATE_CARRIED || fitted_bahtinov(world, tube).is_some() {
+        return false;
+    }
+    gear.spare ^= CAP_ON;
+    world.insert(tube, gear);
     true
 }
 
@@ -567,7 +917,7 @@ pub fn put_home(world: &mut World, player: Entity, item: Entity) -> bool {
 
 pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw: f32) -> bool {
     let Some(mut gear) = world.get::<GearItem>(item).copied() else { return false };
-    if gear.kind != PART_DOB_BASE || gear.state != STATE_CARRIED || gear.holder != player {
+    if !is_ground_mount(gear.kind) || gear.state != STATE_CARRIED || gear.holder != player {
         return false;
     }
     let Some(place) = world.get::<Spot>(item).map(|s| s.place) else { return false };
@@ -577,7 +927,7 @@ pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw
     gear.az = (-yaw).rem_euclid(TAU);
     world.insert(item, gear);
     world.insert(item, Spot { at: at.wide(), turn: Quat::around(Vec3::Y, -gear.az), place });
-    world.insert(item, collider_for(spec(PART_DOB_BASE), true));
+    world.insert(item, collider_for(spec(gear.kind), true));
     world.insert(item, sleeping());
     true
 }
@@ -596,7 +946,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     {
         return false;
     }
-    if gear.kind == PART_BIG_TUB_8 && parent_gear.state == STATE_LOOSE {
+    if (gear.kind == PART_BIG_TUB_8 || gear.kind == PART_EQ_HEAD) && parent_gear.state == STATE_LOOSE {
         let fwd = parent_spot.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
         parent_gear.state = STATE_FITTED;
         parent_gear.parent = Entity::NONE;
@@ -607,6 +957,9 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     }
     if gear.kind == PART_BIG_TUB_8 {
         gear.az = parent_gear.az;
+    } else if gear.kind == PART_LARKSPUR_80 {
+        gear.az = 0.0;
+        gear.alt = EQ_LATITUDE;
     } else if is_eyepiece(gear.kind) {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
     }
@@ -645,7 +998,7 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
         .unwrap_or(desired);
     let walker_vel = world.get::<Walker>(player).map_or(Vec3::ZERO, |w| w.velocity);
     let velocity = walker_vel + flat * if part.two_handed { 0.35 } else { 0.45 } + Vec3::new(0.0, -0.25, 0.0);
-    let spin = if part.two_handed { Vec3::ZERO } else { Vec3::new(0.25, 0.15, 0.20) };
+    let spin = if part.two_handed { Vec3::ZERO } else { Vec3::new(0.18, 0.10, 0.14) };
 
     gear.state = STATE_LOOSE;
     gear.holder = Entity::NONE;
@@ -669,6 +1022,7 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::PutHome(item) => put_home(world, player, item),
         ItemAction::PlaceBase { item, at, yaw } => place_base(world, player, item, at, yaw),
         ItemAction::Fit { item, parent } => fit_item(world, player, item, parent),
+        ItemAction::ToggleCap(tube) => toggle_cap(world, tube),
         ItemAction::Remove(item) => remove_item(world, player, item),
         ItemAction::Drop(item) => drop_item(world, player, item),
         ItemAction::Observe(tube) => can_observe(world, tube),
@@ -681,6 +1035,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
     let eye_at = Vec3::new(0.17417, -0.1243415, -0.43);
     let eye_turn = Quat { x: 0.0, y: 0.0, z: -0.8891106, w: 0.4576925 }.normalized();
 
+    // 1. BigTub8 on DobBase.
     for (tube, _, item) in all_gear(world) {
         if item.kind != PART_BIG_TUB_8 || item.state != STATE_FITTED || item.parent.is_none() {
             continue;
@@ -697,8 +1052,46 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(tube, Spot { at: bearing, turn: pointing(item.az, item.alt), place: base_spot.place });
     }
 
+    // 2. EQHead on Tripod (polar-aligned facing true north).
+    for (head, _, item) in all_gear(world) {
+        if item.kind != PART_EQ_HEAD || item.state != STATE_FITTED || item.parent.is_none() {
+            continue;
+        }
+        let Some(tripod_spot) = world.get::<Spot>(item.parent).copied() else { continue };
+        let top = tripod_spot.at + (Vec3::Y * TRIPOD_TOP_HEIGHT).wide();
+        world.insert(head, Spot { at: top, turn: Quat::NONE, place: tripod_spot.place });
+    }
+
+    // 3. CW5 and Larkspur80 on EQHead.
+    let cw5_off = eq_cw5_offset();
+    let saddle_off = eq_saddle_offset();
+    let park_turn = eq_park_turn();
+    for (child, _, item) in all_gear(world) {
+        if !(item.kind == PART_CW5 || item.kind == PART_LARKSPUR_80)
+            || item.state != STATE_FITTED
+            || item.parent.is_none()
+        {
+            continue;
+        }
+        let Some(head_spot) = world.get::<Spot>(item.parent).copied() else { continue };
+        if item.kind == PART_CW5 {
+            let at = head_spot.at + head_spot.turn.turn(cw5_off).wide();
+            world.insert(
+                child,
+                Spot { at, turn: (head_spot.turn * park_turn).normalized(), place: head_spot.place },
+            );
+        } else {
+            let at = head_spot.at + head_spot.turn.turn(saddle_off).wide();
+            world.insert(child, Spot { at, turn: pointing(item.az, item.alt), place: head_spot.place });
+        }
+    }
+
+    // 4. Optical accessories on BigTub8 or Larkspur80.
     for (acc, _, item) in all_gear(world) {
-        if !(item.kind == PART_FINDER_850 || is_eyepiece(item.kind))
+        if !(item.kind == PART_FINDER_850
+            || item.kind == PART_BARLOW_2X
+            || item.kind == PART_BAHTINOV
+            || is_eyepiece(item.kind))
             || item.state != STATE_FITTED
             || item.parent.is_none()
         {
@@ -709,10 +1102,30 @@ pub fn sync_fitted_transforms(world: &mut World) {
         else {
             continue;
         };
-        let (local_at, local_turn) = if item.kind == PART_FINDER_850 {
-            (finder_at, finder_turn)
-        } else {
-            (eye_at + eye_turn.up() * ((item.focus_mm - 25.0) * 0.001), eye_turn)
+        let ep_focus = fitted_eyepiece(world, item.parent)
+            .and_then(|e| world.get::<GearItem>(e))
+            .map_or(25.0, |g| g.focus_mm);
+        let has_barlow = fitted_barlow(world, item.parent).is_some();
+        let (local_at, local_turn) = match item.kind {
+            PART_FINDER_850 => (finder_at, finder_turn),
+            PART_BAHTINOV => (Vec3::new(0.0, 0.0, -0.575), Quat::NONE),
+            PART_BARLOW_2X => {
+                let travel = (ep_focus - 25.0) * 0.001;
+                if tube_gear.kind == PART_LARKSPUR_80 {
+                    (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
+                } else {
+                    (eye_at + eye_turn.up() * travel, eye_turn)
+                }
+            }
+            _ => {
+                let stack = if has_barlow { BARLOW_STACK_OFFSET } else { 0.0 };
+                let travel = (item.focus_mm - 25.0) * 0.001 + stack;
+                if tube_gear.kind == PART_LARKSPUR_80 {
+                    (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
+                } else {
+                    (eye_at + eye_turn.up() * travel, eye_turn)
+                }
+            }
         };
         let at = tube_spot.at + tube_spot.turn.turn(local_at).wide();
         world.insert(
