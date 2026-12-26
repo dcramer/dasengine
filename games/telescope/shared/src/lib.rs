@@ -218,7 +218,7 @@ pub struct TargetInfo {
 }
 
 fn ray_obb(origin: Vec3, dir: Vec3, solid: &Solid, pad: f32) -> Option<f32> {
-    items::ray_obb(origin, dir, solid.middle, solid.turn, solid.size, pad, 2.4)
+    items::ray_obb(origin, dir, solid.middle, solid.turn, solid.size, pad, 1.85)
 }
 
 fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(WorldTarget, f32)> {
@@ -241,7 +241,7 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         }
         let size =
             if normal.x.abs() > 0.5 { Vec3::new(0.03, 0.172, 0.102) } else { Vec3::new(0.082, 0.129, 0.03) };
-        let Some(along) = items::ray_obb(origin, ray, pos, Quat::NONE, size, 0.03, 2.15) else {
+        let Some(along) = items::ray_obb(origin, ray, pos, Quat::NONE, size, 0.03, 1.65) else {
             return;
         };
         let clear_to = (pos + normal * 0.03) - origin;
@@ -262,7 +262,7 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
         let normal = Vec3::X;
         if (origin - pos).dot(normal) > 0.0
             && let Some(along) =
-                items::ray_obb(origin, ray, pos, Quat::NONE, Vec3::new(0.09, 0.255, 0.14), 0.035, 2.20)
+                items::ray_obb(origin, ray, pos, Quat::NONE, Vec3::new(0.09, 0.255, 0.14), 0.035, 1.65)
         {
             let clear_to = (pos + normal * 0.07) - origin;
             if space.ray(world, &eye, clear_to, what).is_none() {
@@ -283,7 +283,7 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
     ];
     for (i, toy) in yard::TOYS.iter().enumerate() {
         let center = toy.pos.blend(toy.pivot, 0.5);
-        let Some(along) = items::ray_obb(origin, ray, center, Quat::NONE, TOY_SIZES[i], 0.035, 2.25) else {
+        let Some(along) = items::ray_obb(origin, ray, center, Quat::NONE, TOY_SIZES[i], 0.035, 1.65) else {
             continue;
         };
         let clear = (along - 0.08).max(0.0);

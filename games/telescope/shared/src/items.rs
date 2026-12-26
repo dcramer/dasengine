@@ -67,8 +67,9 @@ pub const EQ_LATITUDE: f32 = 40.0 * DEG;
 pub const BARLOW_STACK_OFFSET: f32 = 0.060;
 /// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
 pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
-pub const INTERACT_REACH: f32 = 2.4;
-pub const PLACE_REACH: f32 = 3.2;
+pub const INTERACT_REACH: f32 = 2.05;
+pub const MAX_HORIZ_REACH: f32 = 1.65;
+pub const PLACE_REACH: f32 = 2.25;
 
 component! {
     /// One independent physical telescope part.
@@ -522,7 +523,9 @@ pub fn ray_obb(
             }
         }
     }
-    (tmax > 0.0 && tmin <= max_dist).then_some(tmin.max(0.0))
+    let hit_t = (tmax > 0.0 && tmin <= max_dist).then_some(tmin.max(0.0))?;
+    let horiz = (dir * hit_t).along_plane(Vec3::Y).length();
+    (horiz <= MAX_HORIZ_REACH).then_some(hit_t)
 }
 
 fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
@@ -600,8 +603,8 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
 fn find_ground_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -> Option<(Vec3, f32)> {
     let space = world.derived_before::<Space>()?;
     let ray = eye.turn.forward();
-    let what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
-    let hit = space.ray(world, eye, ray * PLACE_REACH, what)?;
+    let ray_what = What::layers(layer::SOLID).without(LAYER_GEAR).but(player);
+    let hit = space.ray(world, eye, ray * PLACE_REACH, ray_what)?;
     if hit.normal.y < 0.95 {
         return None;
     }
@@ -609,15 +612,25 @@ fn find_ground_placement(world: &World, eye: &Spot, player: Entity, kind: u32) -
     if !(-0.05..=0.55).contains(&at.y) {
         return None;
     }
+    // Keep the placed mount clear of the player's own feet and within arm's reach.
+    let horiz = (at - eye.at.narrow()).along_plane(Vec3::Y).length();
+    if !(0.72..=1.65).contains(&horiz) {
+        return None;
+    }
     let base = spec(kind);
     let check_spot =
         Spot { at: (at + Vec3::Y * (base.size.y * 0.5 + 0.04)).wide(), turn: Quat::NONE, place: eye.place };
     let clearance = Form::of(&Collider {
-        size: Vec3::new(base.size.x * 0.9, base.size.y - 0.06, base.size.z * 0.9),
+        size: Vec3::new(base.size.x * 0.95, base.size.y - 0.06, base.size.z * 0.95),
         form: form::CYLINDER,
         ..Collider::default()
     });
-    if !space.touching(world, clearance, &check_spot, 0.0, what).is_empty() {
+    let held = carried_item(world, player);
+    let clear_what = match held {
+        Some(e) => What::layers(layer::SOLID | layer::BODY).but(e),
+        None => What::layers(layer::SOLID | layer::BODY),
+    };
+    if !space.touching(world, clearance, &check_spot, 0.0, clear_what).is_empty() {
         return None;
     }
     let flat = ray.along_plane(Vec3::Y).direction_or(-Vec3::Z);

@@ -482,6 +482,7 @@ fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
     assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
 
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
     assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_CARRIED);
     walk_shed_to_patio(&mut game);
@@ -1154,6 +1155,7 @@ fn barlow_2x_doubles_magnification_on_32mm_and_9mm_eyepieces() {
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -2.15));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));

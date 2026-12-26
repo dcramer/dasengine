@@ -9,6 +9,7 @@ use das_movement::Walker;
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
+use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
@@ -18,7 +19,7 @@ use telescope_shared::{
     items::{
         self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
         PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32,
-        PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME,
+        PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
 };
 
@@ -31,6 +32,8 @@ pub struct Gear {
     walking: f32,
     carry_time: f32,
     carry: CarryMotion,
+    last_state: BTreeMap<Entity, (u32, Joint)>,
+    tweens: BTreeMap<Entity, (Joint, f32, f32)>,
 }
 
 #[derive(Default)]
@@ -406,12 +409,32 @@ impl Gear {
         for &(entity, spot, item) in &gear {
             let highlight = highlight_for(entity);
             let is_mine = carry_pose.as_ref().is_some_and(|cp| cp.entity == entity);
-            let base_joint = if is_mine {
+            let target_joint = if is_mine {
                 carry_pose.as_ref().unwrap().part
-            } else {
+            } else if item.state == STATE_LOOSE {
                 let shown = session.shown(entity, now).unwrap_or(spot);
                 Joint { at: shown.at.narrow(), turn: shown.turn }
+            } else {
+                Joint { at: spot.at.narrow(), turn: spot.turn }
             };
+            if let Some(&(prev_state, prev_joint)) = self.last_state.get(&entity)
+                && prev_state != item.state
+            {
+                let duration = if item.state == STATE_LOOSE { 0.09 } else { 0.22 };
+                self.tweens.insert(entity, (prev_joint, 0.0, duration));
+            }
+            let base_joint = if let Some((start, elapsed, duration)) = self.tweens.get_mut(&entity) {
+                *elapsed += dt;
+                let t = (*elapsed / *duration).clamp(0.0, 1.0);
+                let blended = start.blend(target_joint, smooth(t));
+                if t >= 1.0 {
+                    self.tweens.remove(&entity);
+                }
+                blended
+            } else {
+                target_joint
+            };
+            self.last_state.insert(entity, (item.state, base_joint));
 
             match item.kind {
                 PART_DOB_BASE => {
