@@ -64,6 +64,47 @@ fn a_point_of_light_is_round_and_a_wall_hides_it() {
 }
 
 #[test]
+fn a_sharp_zoom_or_turn_starts_with_a_fresh_picture() {
+    let gpu = wait(Gpu::without_screen()).unwrap();
+    let mut renderer = Renderer::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb, 160, 90);
+    // A point against the sky has sharp detail without any settling indirect light.
+    let mut view = scene(Vec::new());
+    view.puffs.push(Puff {
+        kind: das_render::PuffKind::Point,
+        at: Vec3::new(0.15, 0.1, -8.0),
+        size: 0.5,
+        glow: 1.5,
+        color: RED,
+        ..Puff::default()
+    });
+    view.sky.sun_strength = 0.0;
+    view.sky.stars = 0.0;
+    view.look.grain = 0.0;
+    view.sky.strength = 0.1;
+    view.eye.field_of_view = 0.6;
+    // draw_picture calls forget. Take this reference before the eye has seen any light.
+    let fresh = renderer.draw_picture(&view, 0).unwrap();
+    let flip = Quat::around(Vec3::Z, std::f32::consts::PI);
+    for (field, turn) in [(1.2, Quat::NONE), (0.1, Quat::NONE), (0.6, flip)] {
+        // A bright sky before the cut would leave the new picture underexposed.
+        let switched = renderer
+            .draw_film(&view, 3, |i, scene| {
+                scene.seconds = 0.25 - f64::from(3 - i) / 60.0;
+                if i < 3 {
+                    scene.eye.field_of_view = field;
+                    scene.eye.turn = turn;
+                    scene.sky.strength = 4.0;
+                } else {
+                    scene.eye = view.eye;
+                    scene.sky = view.sky;
+                }
+            })
+            .unwrap();
+        assert!(switched == fresh, "history survived the cut from field {field} and turn {turn:?}");
+    }
+}
+
+#[test]
 fn things_are_where_they_should_be() {
     let turned = |turn| Scene {
         eye: Eye { turn, ..scene(Vec::new()).eye },

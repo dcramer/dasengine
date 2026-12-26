@@ -734,6 +734,13 @@ impl Pipelines {
         let rays = &planted!(rays, "shaders/rays.wgsl", "what.y + (what.w >> 8u) * 5u", "what.y + 5u * 900u");
         let paints = [common, sky_math, sky_read, shape, lights, light_read, bounce_read];
         let paint = include_str!("shaders/paint.wgsl");
+        #[cfg(fault = "points_of_light_are_oval")]
+        let paint = &planted!(
+            paint,
+            "shaders/paint.wgsl",
+            "exp2(-10.0 * r * r)",
+            "exp2(-10.0 * (r * r + 3.0 * p.uv.x * p.uv.x))"
+        );
         #[cfg(fault = "lamps_light_smoke_through_walls")]
         let paint = &planted!(
             paint,
@@ -2220,8 +2227,16 @@ impl Renderer {
     pub fn draw(&mut self, scene: &Scene, target: &TextureView) {
         self.picture += 1;
         self.since_cut += 1;
-        let far = |(before, _): &(crate::Eye, Matrix)| before.at.distance(scene.eye.at) > CUT;
-        if self.eye_before.as_ref().is_some_and(far) {
+        let cut = |(before, _): &(crate::Eye, Matrix)| {
+            let eye = scene.eye;
+            #[cfg(fault = "a_stationary_camera_keeps_the_old_view")]
+            let eye = crate::Eye { at: eye.at, ..*before };
+            before.at.distance(eye.at) > CUT
+                || eye.field_of_view > 1.5 * before.field_of_view
+                || before.field_of_view > 1.5 * eye.field_of_view
+                || before.turn.angle_to(eye.turn) > std::f32::consts::FRAC_PI_2
+        };
+        if self.eye_before.as_ref().is_some_and(cut) {
             self.since_cut = 1;
         }
         let clouds = scene.atmosphere.is_some_and(|air| air.clouds.is_some());
@@ -2698,7 +2713,8 @@ impl Renderer {
         suns: &[Matrix; SKY_MAPS],
     ) -> Vec<f32> {
         let (eye, sky) = (&scene.eye, &scene.sky);
-        let i = self.picture % 16 + 1;
+        // Start the subpixel sequence with the first sample of the new view.
+        let i = self.since_cut % 16 + 1;
         let jitter = ((halton(i, 2) * 2.0 - 1.0) / width as f32, (halton(i, 3) * 2.0 - 1.0) / height as f32);
         let steady = view_matrix(eye, wide, tall, (0.0, 0.0));
         let (eye_before, before) = self.eye_before.unwrap_or((*eye, steady));
