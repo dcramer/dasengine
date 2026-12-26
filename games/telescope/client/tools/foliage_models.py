@@ -21,7 +21,8 @@ import numpy as np
 folder, mode = sys.argv[sys.argv.index("--") + 1:]
 out = Path(folder).resolve()
 out.mkdir(exist_ok=True, parents=True)
-bpy.ops.wm.read_factory_settings(use_empty=True)
+if bpy.context.scene.objects:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 scene.world = bpy.data.worlds.new("Dusk")
 up = Vector((0, 0, 1))
@@ -158,10 +159,10 @@ def turf_tile():
             across = (x - root - drift*t*t)/width
             hit = (t < 1) & (abs(across) < np.maximum(1-t, 0)**.6)
             cover[hit] = 1
-            light[hit] = (roll.uniform(.85, 1.11)*(.47+.59*t[hit])
+            light[hit] = (roll.uniform(.85, 1.11)*(.61+.49*t[hit])
                           + .07*np.cos(across[hit]*pi))
             dry[hit] = roll.random()**4
-    return material("turf", (93+56*dry, 139+17*dry, 74-9*dry),
+    return material("turf", (122+49*dry, 159+17*dry, 102-16*dry),
                     light+.02*grain, light*.28, .78, cover)
 
 
@@ -172,8 +173,8 @@ def skins():
     bark = material("bark", (112, 86, 65), .26+.84*ridges, 1.7*ridges, .88)
     # Sample narrow strips from cool new growth through straw-coloured ends.
     dry = u**3
-    blade = material("blade", (91+99*dry, 142+24*dry, 80-12*dry),
-                     .46+.61*v+.045*np.cos(19*u)+.02*grain,
+    blade = material("blade", (119+82*dry, 162+19*dry, 106-23*dry),
+                     .58+.53*v+.045*np.cos(19*u)+.02*grain,
                      .3*np.sin(tau*u*6)+.02*grain, .69)
     result = {"grass": [blade], "turf": [turf_tile()]}
     for key, rgb, needle in (("oak", (78, 111, 59), False), ("maple", (106, 121, 57), False),

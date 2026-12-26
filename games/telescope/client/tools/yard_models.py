@@ -39,21 +39,23 @@ tile = dict(soil=3.2, pave=2.1, stone=1.2, slab=2.4, plaster=2.6,
 # Texture, linear tint, roughness factor, metal, emission.
 materials = {key: (key, (1, 1, 1), 1, 0, 0) for key in tile}
 materials.update({
-    "lawn": ("soil", (.38, .65, .39), 1, 0, 0),
-    "bed": ("soil", (.34, .23, .15), 1, 0, 0),
+    "lawn": ("soil", (.57, .94, .69), 1, 0, 0),
+    "bed": ("soil", (.25, .17, .11), 1, 0, 0),
     "clapboard": ("plaster", (.37, .46, .48), .9, 0, 0),
     "paint": ("oak", (.10, .32, .29), .84, 0, 0),
     "cedar": ("oak", (.55, .46, .39), 1, 0, 0),
     "iron": (None, (.047, .058, .068), .39, .68, 0),
     "rubber": (None, (.024, .03, .04), .87, 0, 0),
-    "foam": ("foam", (1, 1, 1), .98, 0, 0),
-    "well": ("foam", (.42, .39, .38), 1, 0, 0),
+    "foam": ("foam", (1, 1, 1), .85, 0, 0),
+    "well": ("foam", (.27, .25, .24), 1, 0, 0),
     "labels": ("labels", (1, 1, 1), .82, 0, 0),
     "plate": (None, (.72, .68, .56), .56, .06, 0),
     "kraft": ("plaster", (.75, .48, .24), .96, 0, 0),
     "clay": ("plaster", (.79, .24, .108), .98, 0, 0),
     "leaf": (None, (.073, .215, .058), .78, 0, 0),
     "sage": (None, (.19, .34, .118), .91, 0, 0),
+    "shoot": (None, (.26, .42, .104), .68, 0, 0),
+    "straw": (None, (.39, .29, .081), .94, 0, 0),
     "coal": ("oak", (.045, .041, .039), 1, 0, 0),
     "ember": (None, (1, .089, .012), .92, 0, 1.6),
     "pane": (None, (.77, .88, .99), .105, 0, 0),
@@ -130,7 +132,7 @@ def solid(origin=ZERO, axis=Y, angle=0, form="BOX", batch_name=None):
         texture = materials[material][0]
         if batch_name:
             batch = batch_name
-        elif material in ("leaf", "sage"):
+        elif material in ("leaf", "sage", "shoot", "straw"):
             batch = "planting"
         elif material.startswith("lamp_"):
             batch = material
@@ -266,6 +268,11 @@ def scans(data, out):
     for name in tile:
         for suffix in ("", "-n", "-r"):
             im = Image.open(data/"surf"/f"{name}{suffix}.webp").convert("RGB")
+            if name == "soil" and not suffix:
+                # Lift the scan's midtones without clipping pale thatch.
+                # The bare earth in the beds shares this map, so its tint
+                # compensates for the grass's brighter diffuse response.
+                im = im.point(lambda x: x*(1+.26*(1-x/255)))
             if suffix == "-r":
                 if name == "stone":
                     # Compress the wet/dry variation into matte sandstone.
@@ -283,7 +290,7 @@ def scans(data, out):
             for x in range(n):
                 if name == "foam":
                     v = noise.randrange(56, 107) if noise.random() > .19 else noise.randrange(22, 58)
-                    rgb = (v, v+3, v+6)
+                    rgb = (v+17, v+21, v+25)
                 elif name == "brush":
                     rgb = (grain, grain, grain)
                 else:
@@ -918,11 +925,12 @@ def shed():
     for z in (-3.035, 1.635):
         channel((8.6, 2.48, z), 4.84)
     channel((11.04, 2.48, -.7), 4.67, pi/2)
-    # The downlight hangs just outside the end of the white tubes.
-    channel((9.89, 2.48, -1.63), 1.39, pi/2)
-    for z in (-2.19, -1.07):
-        height = 3.55-.85*abs(z+.7)/2.8-2.49
-        block("iron", (9.89, 2.49+height/2, z), (.017, height, .017))
+    # Suspend the red strip below the white tubes, across the aisle from
+    # the eyepieces. TASK is 100 mm below the centre of this channel.
+    channel((9.52, 2.26, -1.86), 1.39, pi/2)
+    for z in (-2.42, -1.30):
+        height = 3.55-.85*abs(z+.7)/2.8-2.27
+        block("iron", (9.52, 2.27+height/2, z), (.017, height, .017))
 
 
 def channel(at, length, angle=0):
@@ -1158,7 +1166,7 @@ def leaves():
                 drum(e, "iron", (-.022, y, front*.078), .017, .156, sides=12)
                 for x in (.055, .16, .29):
                     drum(e, "steel", (x, y, front*.145), .009, .008, Z, 8)
-                drum(e, "iron", (.83, 1+t*.078, front*.14), .017, .062, Z, 12)
+                drum(e, "iron", (.83, 1+t*.078, front*.138), .017, .066, Z, 12)
             drum(e, "brass", (.83, 1, front*.169), .013, .177)
             board(e, "iron", (.83, 1, front*.069), (.05, .204, .015), .006)
 
@@ -1392,13 +1400,15 @@ def seating(x, z, count, angle):
 
 
 def rug(x, z, w, d, color):
-    with solid((x, .36, z)) as e:
-        board(e, color, (0, .006, 0), (w, .012, d), .003)
+    # Clear the finished floor and leave 2 mm between the woven borders
+    # to allow for quantization without raising the pile above 19 mm.
+    with solid((x, .3632, z)) as e:
+        board(e, color, (0, .0035, 0), (w, .007, d), .002)
         for i, mat in enumerate(("flax", "teal", "ochre", color)):
-            board(e, mat, (0, .012+i*.001, 0), (w-.09-i*.055, .0018, d-.09-i*.055))
+            board(e, mat, (0, .0078+i*.002, 0), (w-.09-i*.055, .0024, d-.09-i*.055))
         for s in SIGNS:
             for i in range(21):
-                board(e, "flax", ((i-10)*w*.044, .0175, s*(d/2-.086)), (.026, .0028, .026), 0, Y, pi/4)
+                board(e, "flax", ((i-10)*w*.044, .012, s*(d/2-.086)), (.026, .006, .026), 0, Y, pi/4)
 
 
 def picture(x, y, z, w, h, moon=False, angle=0):
@@ -1716,15 +1726,21 @@ def toys():
         board(e, "scarlet", (0, -.004, .045), (.018, .018, .038), .006, Z, pi/4)
 
 
-def planting(e, x, y, z, size):
-    # Narrow twisted stems widen into blades. A curved midrib, curled
-    # edges and a thinner, darker underside give the leaves some volume.
-    for i in range(15):
-        a = i*2.4+rng.uniform(-.28, .28)
-        r = rng.uniform(.36, .99)
-        lift = rng.uniform(1.2, 1.55)
+def planting(e, x, y, z, size, maturity):
+    # New growth stands upright in a tight spiral. Older leaves reach
+    # farther out, broaden, then curl and yellow at the tips.
+    phase = rng.random()*tau
+    count = round(10+9*maturity)
+    spread = rng.uniform(.82, 1.08)
+    for i in range(count):
+        age = i/(count-1)
+        a = phase+i*2.4+rng.uniform(-.28, .28)
+        r = spread*(.32+.64*age)*rng.uniform(.9, 1.12)
+        lift = rng.uniform(1.17, 1.54)
         bend = rng.uniform(-.26, .26)
-        width = rng.uniform(.074, .17)
+        width = rng.uniform(.075, .14)*(.74+.65*age)
+        tone = "shoot" if age < .21 else rng.choice(("sage", "leaf"))
+        faded = age > .75 and rng.random() < maturity*.55
 
         def point(t, side, layer):
             w = .009+width*sin(pi*max(0, (t-.22)/.78))**.82
@@ -1738,7 +1754,8 @@ def planting(e, x, y, z, size):
             # +X cross +Z points down, even on the drooping end.
             if side == layer:
                 pts.reverse()
-            e("sage" if i%3 and layer > 0 else "leaf", pts, [(0, 0)]*4)
+            upper = "straw" if faded and j >= 7 else tone
+            e(upper if layer > 0 else "leaf", pts, [(0, 0)]*4)
 
 
 def garden():
@@ -1787,12 +1804,14 @@ def garden():
                 p = add(root, rotate((.036*j, .00036*j, 0), Y, a))
                 board(e, "ember", p, (rng.uniform(.029, .047), .002, rng.uniform(.003, .012)),
                       0, Y, a+rng.uniform(-.49, .49))
-    for x, z, r in ((-3.48, -6.02, .209), (.98, -5.96, .251), (3.71, -6.04, .18)):
+    for x, z, r, maturity in ((-3.48, -6.02, .209, .76), (.98, -5.96, .251, .96),
+                              (3.71, -6.04, .18, .28)):
         with solid((x, 0, z)) as e:
             turned(e, "clay", ZERO, [(0, r*.68), (r*1.23, r*.94), (r*1.25, r),
                                    (r*1.48, r), (r*1.5, r*.89), (r*1.36, r*.87)])
             drum(e, "bed", (0, r*1.38, 0), r*.86, .012)
-            planting(e, 0, r*1.39, 0, r*1.43)
+            planting(e, rng.uniform(-.024, .024), r*1.38, rng.uniform(-.03, .03),
+                     r*(1.08+.53*maturity), maturity)
     with solid((-10.54, 0, -6.18)) as e:
         board(e, "bed", (0, .188, 0), (1.13, .376, 3.15))
         for s in SIGNS:
@@ -1802,7 +1821,10 @@ def garden():
             for t in SIGNS:
                 board(e, "oak", (.515*s, .25, 1.51*t), (.096, .5, .096), .004)
         for i, j in product(range(2), range(6)):
-            planting(e, (i-.5)*.494, .372, (j-2.5)*.491, rng.uniform(.195, .293))
+            x = (i-.5)*.494+rng.uniform(-.098, .098)
+            z = (j-2.5)*.468+(i-.5)*.16+rng.uniform(-.096, .096)
+            maturity = rng.uniform(.12, 1)
+            planting(e, x, .372, z, .155+.17*maturity, maturity)
 
 
 def horizon():

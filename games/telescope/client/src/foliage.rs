@@ -229,7 +229,7 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         let room = (12.45 - x.abs()).min(13.95 - z).min(z + 10.85);
         let scale = scale.min(room / radius);
         let yaw = Quat::around(Vec3::Y, green * TAU + random.between(-2.45, 2.45));
-        let tint = Vec3::new(0.98 - green * 0.19, 0.79 + green * 0.19, random.between(0.78, 1.));
+        let tint = Vec3::new(1. - green * 0.12, 0.88 + green * 0.12, random.between(0.88, 1.));
         list.push(Copied::new(if lush { 7 } else { 6 }, at, yaw, scale, tint));
     };
     // A low interlocking sward, with looser groups of satellite patches

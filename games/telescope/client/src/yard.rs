@@ -398,6 +398,9 @@ mod tests {
             let cell = (outline.high - outline.low) / 65535.;
             let eps = cell.length() * 0.5 + 0.00001;
             let name = outline.name.as_str();
+            if matches!(name, "interior" | "shed_door_l" | "shed_door_r") {
+                assert!(mesh.coplanar_overlaps().is_empty(), "separate overlapping faces in {name}");
+            }
             if name == "horizon" {
                 // The whole ridge lies inside the sky even from the far fence.
                 let mut ridge = 0;

@@ -7,7 +7,7 @@ use das_place::{Place, Spot};
 use telescope_shared::{
     house_state::DoorLeaf,
     sky::{BODIES, observation, to_world},
-    yard::{FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, TASK, door_solid, layout},
+    yard::{FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, SHED_EYEPIECE_9, TASK, door_solid, layout},
 };
 
 const TUBES: [Vec3; 2] = [Vec3::new(8.6, 2.49, -1.45), Vec3::new(8.6, 2.49, 0.05)];
@@ -24,7 +24,7 @@ pub fn set_shed_mode(world: &mut World, mode: u32) {
             lamp.strength = if mode != 1 {
                 0.
             } else if at == TASK {
-                5.8
+                6.4
             } else {
                 1.65
             };
@@ -141,7 +141,7 @@ fn architecture(world: &mut World) -> Entity {
     let light = Surroundings {
         above: Vec3::new(0.067, 0.115, 0.215),
         horizon: Vec3::new(0.24, 0.28, 0.41),
-        ground: Vec3::new(0.09, 0.11, 0.16),
+        ground: Vec3::new(0.125, 0.155, 0.21),
         sky_strength: 0.34 * night.total / 130.0,
         // A nonzero sun also paints a second, oversize disc over the lunar mesh.
         sun: moon,
@@ -175,7 +175,8 @@ fn architecture(world: &mut World) -> Entity {
     // Aim down from the aisle side, clear of the raised lid. The other
     // strip washes the rest of the workshop without lighting the rafters.
     let red = Vec3::new(1., 0.043, 0.019);
-    lamp(TASK, SHED_EYEPIECE - TASK, 68., red, 0., 4.);
+    let eyepieces = (SHED_EYEPIECE + SHED_EYEPIECE_9) * 0.5;
+    lamp(TASK, eyepieces - TASK, 56., red, 0., 4.);
     lamp(STRIPS[1], Vec3::new(0., -1.55, 1.8), 94., red, 0., 6.);
 
     for zone in &ZONES {
@@ -190,7 +191,7 @@ fn architecture(world: &mut World) -> Entity {
     // Scale power with distance squared. Diffuse fill comes from the sky.
     // Lift shadow detail on the unlit southern lawn without changing the sky.
     let distance = 100.;
-    lamp(moon * distance, -moon, 55., light.sun_color, 12.4 * distance * distance * night.moonlight, 380.);
+    lamp(moon * distance, -moon, 55., light.sun_color, 16.5 * distance * distance * night.moonlight, 380.);
     set_lights(world, 0x7f);
     set_shed_mode(world, 2);
     place
@@ -458,7 +459,7 @@ mod tests {
                 let at = spot.at.narrow();
                 fixtures.push(at);
                 if at == TASK {
-                    for target in [SHED_FINDER, SHED_EYEPIECE] {
+                    for target in [SHED_FINDER, SHED_EYEPIECE, SHED_EYEPIECE_9] {
                         let ray = target - at;
                         assert!(ray.length() < lamp.reach);
                         assert!(ray.direction().unwrap().dot(spot.turn.forward()) > 0.91);
