@@ -36,13 +36,26 @@ Every wave is built by parallel Astra (`gpt-6.3-astra`) subthreads, independentl
 - [x] **Removable Big Tub 8 Dust Cap**, **`2× Barlow`** (`75×`/`266×`), **Bahtinov Focus Mask** (3-spike diffraction focusing), **Equatorial Tripod + EQ Mount + 5 kg CW + Larkspur 80 mm ED Refractor** (`eq_gear.pack`)
 - [x] Smooth 60 FPS doors/drops + 220 ms gear placement tweens + `1.65 m` arm's reach + strict 1-to-1 OBB highlight invariant
 
-## Wave 5 — Core Craft & Tactile Mastery (In Progress)
-- [ ] **5A — First-Person Hands & Curled Grips Overhaul** (`arms.pack`, `hands.py`, `grips.rs`): realistic curled grips for finder scope, eyepieces, Barlow, dust cap, and heavy tubes/mounts
-- [ ] **5B — Extensible Modular Shed, Fine Handwritten Whiteboard & Multi-Wall Art** (`yard_models.py`, `yard.pack`): modular tube racks, marked floor mount bays, accessory/CW storage scaling to 33+ parts; fine-tip natural dry-erase whiteboard; remove duplicate Polaris chart and dress all 4 walls
-- [ ] **5C — Hands-On Grab & Rough-Aim From Outside + Direct Part Observing + Crouch (`C`) & Right-Click Inspect Zoom**
-- [ ] **5D — Tactile Equatorial Mechanics** (`eq_sim.rs`): tripod 2-axis bubble leveling, sliding counterweight torque & flops, RA/Dec clutches, polar-scope alignment governing sidereal drift
+## Wave 5 — Core Craft & Tactile Mastery (Done on `main` @ `a50ed048`)
+- [x] **5A & 5.5B — First-Person Hands, Curled Grips & Extended Sleeves** (`arms.pack`, `hands.py`, `grips.rs`, `gear.rs`): curled grips for finder, eyepieces, Barlow, Bahtinov rim, dust cap, Dobsonian, Tripod & EQ head; 0 mm mesh transfer jumps; 180 ms smooth arm raise/lower; 24 mm shoulder clearance across all pitches
+- [x] **5B & 5.5C — Extensible Modular Shed, Hand-Drawn Whiteboard & Multi-Wall Art** (`yard_models.py`, `yard.pack`): hand-drawn dry-erase marker strokes, single Polaris chart + lunar map + Messier list + optics diagram + pegboard, marked floor bays, 4 tube cradles, 18 visible recessed accessory pockets
+- [x] **5C & 5.5D — Hands-On Grab & Rough-Aim (`VIEW_GRAB`), Direct Part Observing, Crouch (`C`) & Inspect Zoom**
+- [x] **5D & 5F — Tactile Equatorial Setup (`eq_sim.rs`)**: tripod bubble level, sliding 5 kg counterweight torque & unlocked gravity flop, RA/Dec lock clutches, polar scope
+- [x] **5G — Bespoke Blender Mid-Century House Furniture** (`house_furniture.py`, `house_props.pack`): all 8 furniture sets modeled directly in Blender with shared scanned walnut/oak/linen/brass PBR maps, 0 overlaps, 0.013 mm support accuracy
+- [x] **5.5A — Engine Fresnel `pow(-eps, 5)` NaN Fix** (`crates/render/src/shaders/light.wgsl`): eliminated 99.91% headlamp speckle corruption on RTX 5090 Chrome (Visual Critic #6: **SHIP — 8.5/10**)
 
-## Wave 6 — Realistic Sky Easter Eggs, Full Catalogue, Infrared/Futuristic Optics & Observatory Progression
-- [ ] Realistic sky Easter eggs: **ISS passes & high-power lunar transits**, satellites, meteor showers (Orionids), comets, Jovian shadow transits
-- [ ] Remaining scopes/mounts/filters/finders from the 33-model library, **infrared / narrowband / astrophotography cameras**, futuristic/adaptive-optics rigs
+## Wave 6 — Tactile HUD, Start Menu, Engine Pause-on-Disconnect & Full Mirror Character (Done on `main` @ `40d28619`)
+- [x] **Engine `Rules::PAUSE_WHEN_EMPTY`** (`crates/server` + `games/rooms` + `games/telescope`): pauses idle worlds cleanly with 0 wasted ticks, preserves multiplayer, planted fault `empty_world_keeps_ticking` verified caught
+- [x] **HUD Overhaul, Start Menu (`#title`) & Physical Two-Page Graph-Paper Field Guide Notebook** (`page.html`, `client/src/lib.rs`): warm cream ↔ red-shift `<kbd>` prompts, hot aiming dot, stacked `#corner` legend, 4-tab graph-paper notebook (`Sky`, `Gear`, `Nights`, `Keys`), Saturn SVG favicon, `Restart World`
+- [x] **Full Animated Rocketbox Character (`body.pack`)** in bathroom/bedroom mirrors, shadows & multiplayer (`hidden: true, casts: true`) + gentle upright `Q` ground-mount set-down
+
+## Wave 7 — Beyond-Parity Physics, Optics, Living Sky & Field Accessories (Done on `main`)
+- [x] **7A & 7G — Living Sky, Zoom-In Magnitudes, Double Stars & Nebulosity** (`sky_events.rs`, `catalogue.rs`): verified mag progression (`Eye 6.14 → Finder 10.03 → 32 mm 13.34 → 9 mm 14.04 → Barlow 14.16`), 7 resolved visual/orbital double stars, UHC (`2.6×` emission boost) & ND25 Moon (`0.25×`) filter optics, airmass seeing & collimation coma, **ISS pass & resolved H-wing Lunar Transit**, **Oct 21–22 Orionid meteors**, **4 LEO satellites**, distant aircraft strobes, and **Comet C/2020 M3 (ATLAS)**
+- [x] **7B — Live Guided Lesson Checklists** (`lessons.rs`): 8-step Dobsonian & 8-step Equatorial real-world checklists with automatic crimson `✓` stamps on the Field Guide Left Page
+- [x] **7C & 7F — Beyond-Parity Observatory Physics (`optics_sim.rs`)**: multi-stage rough (`42°/9°`) + fine polar alignment with **real 3D Polaris** in the polar scope (zero fake CSS dot), 4 physical under-mount lock screws + loose-screw slip, 2-axis RA counterweight + DEC dovetail slide balance, tripod leg clash guard & walk bump, `R+WASD` finder alignment & Newtonian mirror collimation, thermal mirror cooldown & dew haze, GoTo `8°/s` slew (`G`), New Moon dark-sky toggle
+- [x] **7D — Bespoke Machined Field Accessories (`accessories.pack`, 0 overlaps)**: Red-Dot finder, Moon ND25 filter, UHC Nebula filter, GoTo hand controller, and handheld Red LED flashlight (`F`)
+- [x] **7E & 7F — Mirror Character Polish, Raised 3D Watch Arm (`V`) & Critic #7 Fixes**: crisp mirror hands & synced carry pose, firm Tripod/EQ carry grips, `Gear::set_watch_raised` lifting the left wristwatch arm on `V`, `Restart World` packed wire fix, non-overlapping `#top-hud` vertical stack, high-contrast red notebook, sticky `Keys` footer
+
+## Wave 8 — Future Expansion (Full 33-Model Catalogue, Infrared/Astrophotography, Quests & Observatory Access)
+- [ ] Remaining telescopes/mounts from the 33-model library, **infrared / narrowband / cooled CMOS astrophotography cameras**, adaptive-optics/futuristic rigs
 - [ ] Starter scope → astronomy club quests → daytime jobs / gear shop economy → dark-sky sites & **domed observatory access**
