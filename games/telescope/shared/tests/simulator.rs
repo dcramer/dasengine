@@ -884,3 +884,82 @@ fn assembled_equatorial_and_dobsonian_rigs_stay_centered_and_stationary() {
         base_spot.at.narrow()
     );
 }
+
+#[test]
+fn reset_all_gear_restores_all_eleven_parts_caps_focus_and_eq_setup() {
+    let (mut world, _place, gear, player) = setup_yard_world();
+    let base = gear[PART_DOB_BASE as usize];
+    let tube = gear[PART_BIG_TUB_8 as usize];
+    let finder = gear[PART_FINDER_850 as usize];
+    let e32 = gear[PART_EYEPIECE_32 as usize];
+    let e9 = gear[PART_EYEPIECE_9 as usize];
+    let barlow = gear[PART_BARLOW_2X as usize];
+    let bahtinov = gear[PART_BAHTINOV as usize];
+    let tripod = gear[PART_TRIPOD as usize];
+    let eq_head = gear[PART_EQ_HEAD as usize];
+    let cw5 = gear[PART_CW5 as usize];
+    let larkspur = gear[PART_LARKSPUR_80 as usize];
+
+    // Assemble Dobsonian stack, remove dust cap, fit Bahtinov + Barlow + Eyepiece, slew & defocus.
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, Vec3::new(-1.0, 0.035, 0.5), 0.6));
+    assert!(pick_up(&mut world, player, tube));
+    assert!(fit_item(&mut world, player, tube, base));
+    assert!(toggle_cap(&mut world, tube));
+    assert!(pick_up(&mut world, player, finder));
+    assert!(fit_item(&mut world, player, finder, tube));
+    assert!(pick_up(&mut world, player, bahtinov));
+    assert!(fit_item(&mut world, player, bahtinov, tube));
+    assert!(pick_up(&mut world, player, barlow));
+    assert!(fit_item(&mut world, player, barlow, tube));
+    assert!(pick_up(&mut world, player, e32));
+    assert!(fit_item(&mut world, player, e32, tube));
+    {
+        let mut tg = world.get_mut::<GearItem>(tube).unwrap();
+        tg.az = 2.1;
+        tg.alt = 0.8;
+    }
+    world.get_mut::<GearItem>(e32).unwrap().focus_mm = 38.0;
+
+    // Place Tripod on uneven grass with altered EqSetup, fit EQHead + CW5, drop Larkspur loose, carry e9.
+    assert!(pick_up(&mut world, player, tripod));
+    assert!(place_base(&mut world, player, tripod, Vec3::new(3.8, 0.0, 1.4), 0.25));
+    {
+        let mut eq = world.get_mut::<eq_sim::EqSetup>(tripod).unwrap();
+        eq.slide_cw(0.10);
+        eq.adjust_polar(-3.0, 2.0, false);
+        eq.lock_clutches();
+    }
+    assert!(pick_up(&mut world, player, eq_head));
+    assert!(fit_item(&mut world, player, eq_head, tripod));
+    assert!(pick_up(&mut world, player, cw5));
+    assert!(fit_item(&mut world, player, cw5, eq_head));
+    assert!(pick_up(&mut world, player, larkspur));
+    assert!(drop_item(&mut world, player, larkspur));
+    assert!(pick_up(&mut world, player, e9));
+
+    // Reset all gear back to pristine shed home state.
+    reset_all_gear(&mut world);
+
+    for (idx, entity) in gear.into_iter().enumerate() {
+        let kind = idx as u32;
+        let part = spec(kind);
+        let item = *world.get::<GearItem>(entity).unwrap();
+        let spot = *world.get::<Spot>(entity).unwrap();
+        let col = *world.get::<Collider>(entity).unwrap();
+        assert_eq!(item.kind, kind);
+        assert_eq!(item.state, STATE_HOME);
+        assert_eq!(item.holder, Entity::NONE);
+        assert_eq!(item.parent, Entity::NONE);
+        assert_eq!(item.az, 0.0);
+        assert_eq!(item.alt, 0.0);
+        assert_eq!(item.focus_mm, part.best_focus_mm);
+        assert_eq!(cap_on(&item), kind == PART_BIG_TUB_8);
+        assert_eq!(item.spare, if kind == PART_BIG_TUB_8 { CAP_ON } else { 0 });
+        assert!(spot.at.narrow().distance(part.home_at) < 1e-5, "part {kind} home_at");
+        assert!(spot.turn.dot(part.home_turn).abs() > 0.9999, "part {kind} home_turn");
+        assert!(!world.has::<Mass>(entity) && !world.has::<Moving>(entity), "part {kind} kinematic");
+        assert_eq!(col.layers, layer::SOLID | LAYER_GEAR, "part {kind} collider layers");
+    }
+    assert_eq!(eq_setup(&world), Some(eq_sim::EqSetup::on_patio()));
+}

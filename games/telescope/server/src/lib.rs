@@ -209,6 +209,42 @@ fn toggle_eq_clutches(world: &mut World) {
     }
 }
 
+fn reset_session(world: &mut World) {
+    if let Some(root) = world.only::<HouseLights>() {
+        let lights = HouseLights::default();
+        let doors = HouseDoors::default();
+        world.insert(root, lights);
+        world.insert(root, doors);
+        world.insert(root, HouseToys::default());
+        world.insert(root, FieldTools::default());
+        world.insert(root, Observing::default());
+        yard::set_lights(world, lights.mask);
+        yard::set_shed_mode(world, lights.shed_mode);
+        yard::update_doors(world, doors.open_array());
+    }
+    items::reset_all_gear(world);
+    if let Some(place) = world.only::<Place>() {
+        let mut players: Vec<Entity> = world.view::<&Aim>().map(|(e, _)| e).collect();
+        players.sort_unstable();
+        let spawn = Spot { at: PLAYER_SPAWN.wide(), turn: Quat::around(Vec3::Y, PLAYER_SPAWN_YAW), place };
+        let legs = Legs { walk: 2.7, step: 0.15, ..Legs::default() };
+        let body = Collider {
+            size: Vec3::new(0.7, 1.8, 0.7),
+            middle: Vec3::Y * 0.9,
+            form: form::CAPSULE,
+            layers: layer::BODY,
+        };
+        for player in players {
+            world.insert(player, spawn);
+            world.insert(player, Walker { pitch: -0.05, ..Walker::default() });
+            world.insert(player, legs);
+            world.insert(player, body);
+            world.insert(player, Aim::default());
+        }
+    }
+    world.refresh::<Space>();
+}
+
 impl Rules for TelescopeRules {
     type Game = Telescope;
 
@@ -255,12 +291,16 @@ impl Rules for TelescopeRules {
         // Process authoritative Field Guide commands emitted during `Telescope::act`.
         let mut issued = world.hear::<IssuedCommand>();
         issued.sort_by_key(|c| c.player);
+        if issued.iter().any(|c| c.command == GuideCommand::WaitMinutes(0)) {
+            let _ = world.hear::<EqSetupInput>();
+            reset_session(world);
+            return;
+        }
         for IssuedCommand { command, .. } in issued {
             match command {
-                GuideCommand::None => {}
+                GuideCommand::None | GuideCommand::WaitMinutes(0) => {}
                 GuideCommand::SelectTarget(idx) => field_tools.select_target(Some(idx)),
                 GuideCommand::ClearTarget => field_tools.select_target(None),
-                GuideCommand::WaitMinutes(0) => lights.elapsed = 0.0,
                 GuideCommand::WaitMinutes(mins) => tools::advance_night(&mut lights.elapsed, mins),
                 GuideCommand::EnableLaser => {
                     let can_laser = obs.player.is_none()
@@ -695,25 +735,27 @@ impl Rules for TelescopeRules {
             items::drop_item(world, player, held);
         }
         world.despawn(player);
-        // If no players remain connected, reset the night clock to dusk so the
-        // next visitor does not load into late twilight.
-        if world.view::<&Aim>().next().is_none()
-            && let Some(root) = world.only::<HouseLights>()
-            && let Some(mut lights) = world.get_mut::<HouseLights>(root)
-        {
-            lights.elapsed = 0.0;
-        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use das_game::new_world;
+    use das_forces::{Mass, Moving};
+    use das_game::{Lamp, new_world};
     use das_server::Rules;
+    use telescope_shared::{
+        house_state::{DOOR_COUNT, DoorLeaf, LIGHT_ALL, SHED_RED, SHED_WHITE, TOY_COUNT},
+        tools::{HEADLAMP_OFF, NO_TARGET},
+        yard::{INITIAL_DOORS, door_solid},
+    };
 
     #[test]
-    fn night_clock_pauses_when_idle_caps_before_sunrise_and_resets_when_empty() {
+    fn night_clock_pauses_when_idle_and_on_disconnect_caps_before_sunrise_and_resumes_on_rejoin() {
+        const {
+            assert!(TelescopeRules::MOST_PLAYERS > 1, "multiplayer star parties must stay enabled");
+        }
+
         let mut world = new_world::<Telescope>();
         TelescopeRules::start(&mut world);
         let root = world.only::<HouseLights>().unwrap();
@@ -724,13 +766,29 @@ mod tests {
         }
         assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, 0.0);
 
-        // With a player joined, clock advances smoothly and caps at MAX_NIGHT_ELAPSED_S.
+        // With a player joined, clock advances smoothly.
         let player = TelescopeRules::join(&mut world, Account::GUEST);
         for _ in 0..10 {
             TelescopeRules::tick(&mut world, 1.0);
         }
-        let after_10s = world.get::<HouseLights>(root).unwrap().elapsed;
-        assert!((after_10s - 120.0).abs() < 1e-3, "expected 120s at 12x, got {after_10s}");
+        let paused_at = world.get::<HouseLights>(root).unwrap().elapsed;
+        assert!((paused_at - 120.0).abs() < 1e-3, "expected 120s at 12x, got {paused_at}");
+
+        // When the last player leaves, the session pauses cleanly at its current timestamp
+        // with zero drift while empty.
+        TelescopeRules::leave(&mut world, player);
+        for _ in 0..600 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, paused_at);
+
+        // When a player rejoins, the clock resumes from the paused timestamp and caps before dawn.
+        let rejoined = TelescopeRules::join(&mut world, Account::GUEST);
+        for _ in 0..5 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        let resumed = world.get::<HouseLights>(root).unwrap().elapsed;
+        assert!((resumed - (paused_at + 60.0)).abs() < 1e-3, "expected 180s after resume, got {resumed}");
 
         // Long session must never drift past pre-dawn into washed-out 9 AM daylight.
         for _ in 0..4000 {
@@ -738,8 +796,188 @@ mod tests {
         }
         assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, tools::MAX_NIGHT_ELAPSED_S);
 
-        // When the last player leaves, clock resets cleanly back to dusk (20:15).
-        TelescopeRules::leave(&mut world, player);
-        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, 0.0);
+        // Disconnecting again preserves the paused clock without resetting.
+        TelescopeRules::leave(&mut world, rejoined);
+        for _ in 0..60 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, tools::MAX_NIGHT_ELAPSED_S);
+    }
+
+    #[test]
+    fn wait_minutes_zero_restarts_entire_world_and_returns_player_to_spawn() {
+        let mut world = new_world::<Telescope>();
+        TelescopeRules::start(&mut world);
+        let root = world.only::<HouseLights>().unwrap();
+        let place = world.only::<Place>().unwrap();
+        let initial_lamps: Vec<(Entity, f32)> = world.view::<&Lamp>().map(|(e, l)| (e, l.strength)).collect();
+
+        let player = TelescopeRules::join(&mut world, Account::GUEST);
+
+        // Move player out onto the yard patio, crouched and pitched up.
+        world.insert(player, Spot { at: Vec3::new(0.5, 0.035, 1.5).wide(), turn: Quat::NONE, place });
+        world.get_mut::<Walker>(player).unwrap().pitch = 0.6;
+        world.get_mut::<Aim>(player).unwrap().flags |= AIM_CROUCHED;
+
+        // 1. Move gear: assemble DobBase + BigTub8 (dust cap off, slewed) + Eyepiece32 (defocused),
+        //    place Tripod on uneven grass with altered EqSetup + EQHead, drop Eyepiece9 loose,
+        //    and keep CW5 carried in hand.
+        let base = items::find_kind(&world, items::PART_DOB_BASE).unwrap();
+        let tube = items::find_kind(&world, items::PART_BIG_TUB_8).unwrap();
+        let e32 = items::find_kind(&world, items::PART_EYEPIECE_32).unwrap();
+        let e9 = items::find_kind(&world, items::PART_EYEPIECE_9).unwrap();
+        let tripod = items::find_kind(&world, items::PART_TRIPOD).unwrap();
+        let eq_head = items::find_kind(&world, items::PART_EQ_HEAD).unwrap();
+        let cw5 = items::find_kind(&world, items::PART_CW5).unwrap();
+
+        assert!(items::pick_up(&mut world, player, base));
+        assert!(items::place_base(&mut world, player, base, Vec3::new(-0.8, 0.035, 0.4), 0.7));
+        assert!(items::pick_up(&mut world, player, tube));
+        assert!(items::fit_item(&mut world, player, tube, base));
+        assert!(items::toggle_cap(&mut world, tube));
+        assert!(!items::tube_cap_on(&world, tube));
+        {
+            let mut tg = world.get_mut::<GearItem>(tube).unwrap();
+            tg.az = 1.25;
+            tg.alt = 0.65;
+        }
+        assert!(items::pick_up(&mut world, player, e32));
+        assert!(items::fit_item(&mut world, player, e32, tube));
+        world.get_mut::<GearItem>(e32).unwrap().focus_mm = 31.5;
+
+        assert!(items::pick_up(&mut world, player, tripod));
+        assert!(items::place_base(&mut world, player, tripod, Vec3::new(3.6, 0.0, 1.5), 0.3));
+        {
+            let mut eq = world.get_mut::<EqSetup>(tripod).unwrap();
+            eq.slide_cw(0.08);
+            eq.adjust_polar(2.0, -1.5, false);
+            eq.lock_clutches();
+        }
+        assert_ne!(items::eq_setup(&world), Some(EqSetup::on_patio()));
+        assert!(items::pick_up(&mut world, player, eq_head));
+        assert!(items::fit_item(&mut world, player, eq_head, tripod));
+
+        assert!(items::pick_up(&mut world, player, e9));
+        assert!(items::drop_item(&mut world, player, e9));
+        assert!(items::pick_up(&mut world, player, cw5));
+
+        // 2. Flip light switches off, change shed mode to red, and sync physical lamps.
+        {
+            let mut lights = world.get_mut::<HouseLights>(root).unwrap();
+            lights.mask = 0;
+            lights.shed_mode = SHED_RED;
+            lights.adapt = 0.92;
+        }
+        yard::set_lights(&mut world, 0);
+        yard::set_shed_mode(&mut world, SHED_RED);
+
+        // 3. Toggle all 7 doors and trigger all 7 house toys.
+        {
+            let mut doors = world.get_mut::<HouseDoors>(root).unwrap();
+            for i in 0..DOOR_COUNT {
+                doors.toggle_door(i);
+            }
+            let mut toys = world.get_mut::<HouseToys>(root).unwrap();
+            for i in 0..TOY_COUNT {
+                toys.trigger_toy(i);
+            }
+        }
+
+        // 4. Take headlamp, cycle it on, enable laser, open guide, select & log a target.
+        {
+            let mut ft = world.get_mut::<FieldTools>(root).unwrap();
+            ft.take_headlamp();
+            ft.cycle_headlamp();
+            ft.toggle_laser();
+            ft.toggle_guide();
+            ft.select_target(Some(3));
+            assert!(ft.set_logged(3));
+            assert_eq!(ft.logged_count(), 1);
+        }
+
+        // 5. Enter active observing state and advance the night clock & door/toy/physics ticks.
+        {
+            let mut obs = world.get_mut::<Observing>(root).unwrap();
+            obs.player = player;
+            obs.tube = tube;
+        }
+        world.get_mut::<Aim>(player).unwrap().view = VIEW_GRAB;
+        for _ in 0..30 {
+            TelescopeRules::tick(&mut world, 1.0 / 30.0);
+        }
+        tools::advance_night(&mut world.get_mut::<HouseLights>(root).unwrap().elapsed, 45);
+        assert!(world.get::<HouseLights>(root).unwrap().elapsed > 2700.0);
+        assert_ne!(world.get::<HouseDoors>(root).unwrap().open_array(), INITIAL_DOORS);
+        assert_eq!(world.get::<Observing>(root).unwrap().player, player);
+
+        // Issue explicit "Restart World" command (`GuideCommand::WaitMinutes(0)`).
+        world.tell(IssuedCommand { player, command: GuideCommand::WaitMinutes(0) });
+        TelescopeRules::tick(&mut world, 1.0 / 60.0);
+
+        // Verify all 11 gear items are parked at shed home with pristine state and colliders.
+        for kind in 0..items::PART_COUNT as u32 {
+            let e = items::find_kind(&world, kind).expect("gear part missing");
+            let item = *world.get::<GearItem>(e).unwrap();
+            let spot = *world.get::<Spot>(e).unwrap();
+            let part = items::spec(kind);
+            assert_eq!(item.state, items::STATE_HOME, "part {kind} state");
+            assert_eq!(item.holder, Entity::NONE, "part {kind} holder");
+            assert_eq!(item.parent, Entity::NONE, "part {kind} parent");
+            assert_eq!(item.az, 0.0, "part {kind} az");
+            assert_eq!(item.alt, 0.0, "part {kind} alt");
+            assert_eq!(item.focus_mm, part.best_focus_mm, "part {kind} focus_mm");
+            assert_eq!(items::cap_on(&item), kind == items::PART_BIG_TUB_8, "part {kind} cap");
+            assert_eq!(item.spare, if kind == items::PART_BIG_TUB_8 { items::CAP_ON } else { 0 });
+            assert!(spot.at.narrow().distance(part.home_at) < 1e-5, "part {kind} home_at");
+            assert!(spot.turn.dot(part.home_turn).abs() > 0.9999, "part {kind} home_turn");
+            assert!(!world.has::<Mass>(e) && !world.has::<Moving>(e), "part {kind} kinematic");
+        }
+        assert_eq!(items::eq_setup(&world), Some(EqSetup::on_patio()));
+
+        // Verify lights, physical lamps, doors, door colliders, toys, tools, and observing.
+        let lights = *world.get::<HouseLights>(root).unwrap();
+        assert_eq!(lights, HouseLights::default());
+        assert_eq!(lights.mask, LIGHT_ALL);
+        assert_eq!(lights.shed_mode, SHED_WHITE);
+        assert_eq!(lights.elapsed, 0.0);
+        for (lamp_e, expected_strength) in initial_lamps {
+            let actual = world.get::<Lamp>(lamp_e).unwrap().strength;
+            assert!(
+                (actual - expected_strength).abs() < 1e-5,
+                "lamp {lamp_e:?} strength expected {expected_strength}, got {actual}"
+            );
+        }
+
+        let doors = *world.get::<HouseDoors>(root).unwrap();
+        assert_eq!(doors, HouseDoors::default());
+        assert_eq!(doors.open_array(), INITIAL_DOORS);
+        for (_, (leaf, spot)) in world.view::<(&DoorLeaf, &Spot)>() {
+            let expected = door_solid(leaf.index as usize, INITIAL_DOORS[leaf.index as usize]);
+            assert!(spot.at.narrow().distance(expected.middle) < 1e-5, "door {} collider", leaf.index);
+        }
+
+        assert_eq!(*world.get::<HouseToys>(root).unwrap(), HouseToys::default());
+
+        let ft = *world.get::<FieldTools>(root).unwrap();
+        assert_eq!(ft, FieldTools::default());
+        assert!(!ft.headlamp_owned);
+        assert_eq!(ft.headlamp_mode, HEADLAMP_OFF);
+        assert!(!ft.laser_on);
+        assert!(!ft.guide_open);
+        assert_eq!(ft.selected_target, NO_TARGET);
+        assert_eq!(ft.logged_count(), 0);
+
+        let obs = *world.get::<Observing>(root).unwrap();
+        assert_eq!(obs, Observing::default());
+
+        // Connected player is cleanly returned to PLAYER_SPAWN / PLAYER_SPAWN_YAW standing up.
+        let player_spot = *world.get::<Spot>(player).unwrap();
+        let expected_turn = Quat::around(Vec3::Y, PLAYER_SPAWN_YAW);
+        assert!(player_spot.at.narrow().distance(PLAYER_SPAWN) < 1e-5);
+        assert!(player_spot.turn.dot(expected_turn).abs() > 0.9999);
+        assert_eq!(*world.get::<Aim>(player).unwrap(), Aim::default());
+        assert!((world.get::<Walker>(player).unwrap().pitch - (-0.05)).abs() < 1e-6);
+        assert_eq!(world.get::<Legs>(player).unwrap().eyes, STAND_EYES);
+        assert_eq!(world.get::<Collider>(player).unwrap().size.y, STAND_HEIGHT);
     }
 }

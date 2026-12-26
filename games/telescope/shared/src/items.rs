@@ -925,6 +925,23 @@ fn park_home(world: &mut World, entity: Entity, place: Entity, mut gear: GearIte
     make_kinematic(world, entity);
 }
 
+/// Park every physical gear entity back at its exact shed home, restoring default focus,
+/// front dust cap (`CAP_ON` on `PART_BIG_TUB_8`), zeroed pointing angles, and `EqSetup::on_patio()`.
+pub fn reset_all_gear(world: &mut World) {
+    for (entity, spot, mut gear) in all_gear(world) {
+        let part = spec(gear.kind);
+        gear.focus_mm = part.best_focus_mm;
+        gear.spare = if gear.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 };
+        gear.az = 0.0;
+        gear.alt = 0.0;
+        park_home(world, entity, spot.place, gear);
+        if gear.kind == PART_TRIPOD {
+            world.insert(entity, EqSetup::on_patio());
+        }
+    }
+    sync_fitted_transforms(world);
+}
+
 pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     if carried_item(world, player).is_some() {
         return false;
