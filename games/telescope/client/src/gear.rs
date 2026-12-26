@@ -25,6 +25,20 @@ pub struct Gear {
 // hands.py stretches the 60 Hz source onto the importer's 30 Hz grid.
 const RATE: f32 = 2.0;
 
+pub struct Clip {
+    pub name: &'static str,
+    pub keys: &'static [[f32; 8]],
+    pub contact: f32,
+    pub right: [f32; 3],
+    pub left: Option<[f32; 3]>,
+}
+
+impl Clip {
+    fn end(&self) -> f32 {
+        self.keys.last().unwrap()[0]
+    }
+}
+
 fn smooth(t: f32) -> f32 {
     let t = t.clamp(0., 1.);
     t * t * (3. - 2. * t)
@@ -47,6 +61,7 @@ fn sample(keys: &[[f32; 8]], frame: f32) -> Joint {
 struct Gesture {
     clip: &'static str,
     seconds: f32,
+    idle: f32,
     hands: Joint,
     part: Joint,
     lean: Vec3,
@@ -68,9 +83,16 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
         FIT => (3, at, smooth(2. * at / length)),
         _ => (2, carry_time * 60., 0.),
     };
-    let (clip, keys) = CLIPS[4 * i + stage];
-    let frame = if stage == 2 { ticks } else { ticks * keys.last().unwrap()[0] / length };
-    let key = sample(keys, frame);
+    let clip = &CLIPS[4 * i + stage];
+    let t = ticks / length;
+    let frame = match stage {
+        0 => clip.contact * t,
+        2 => ticks,
+        3 if t <= 0.5 => clip.contact * 2. * t,
+        3 => clip.contact + (clip.end() - clip.contact) * (2. * t - 1.),
+        _ => t * clip.end(),
+    };
+    let key = sample(clip.keys, frame);
     // Tuck the tube in towards the chest and let the gaze lift independently.
     let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
     let low = if i == 0 { -0.65 } else { -0.46 };
@@ -84,16 +106,15 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     } else if stage == 1 && i == 0 {
         // Lift the rings clear of both stops before stepping back.
         let clear = Joint { at: target.at + Vec3::Y * 0.085, ..target };
-        let t = ticks / length;
         part = target.blend(clear, smooth(t / 0.3)).blend(held, smooth((t - 0.25) / 0.75));
     } else if stage == 1 {
         part.at.y += 0.15 * contact * (1. - contact);
     } else if stage == 3 {
         // Make the last part of the stroke straight down into the
         // bearings, shoe or port. Clear the rocker before lowering the tube.
-        let length = [0.34, 0.14, 0.09][i];
+        let travel = [0.34, 0.14, 0.09][i];
         let approach = if i == 0 { Vec3::Y } else { target.turn.up() };
-        let above = Joint { at: target.at + approach * length, ..target };
+        let above = Joint { at: target.at + approach * travel, ..target };
         let t = 2. * ticks / length;
         part = held.blend(above, smooth(t / 0.58)).blend(target, smooth((t - 0.58) / 0.42));
         if i == 0 {
@@ -102,21 +123,22 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     }
     let engaged = if stage == 3 { 1. - smooth(2. * at / length - 1.) } else { 1. };
     let grip = if stage == 0 { contact } else { engaged };
-    let relative = if i == 0 { part.turn * key.turn.inverse() } else { carry.turn };
+    let relative = if clip.left.is_some() { part.turn * key.turn.inverse() } else { carry.turn };
     // For the two one-handed parts preserve the artist's wrist anchor while
     // the barrel changes inclination. Keep the sleeve facing the work.
-    let wrist = match i {
-        1 => Vec3::new(0.089871, 0.101328, 0.051762),
-        2 => Vec3::new(0.082307, 0.048926, 0.054219),
-        _ => Vec3::ZERO,
-    };
+    let wrist = Vec3::from_array(clip.right);
     let hand = Joint {
         at: part.at + part.turn.turn(wrist) - relative.turn(key.at + key.turn.turn(wrist)),
         turn: relative,
     };
     let lean = (part.at - eye.at - eye.turn.turn(key.at)).shortened_to(0.42) * (contact * engaged);
     let hands = Joint { at: eye.at + lean, turn: eye.turn }.blend(hand, grip);
-    Gesture { clip, seconds: frame / 60., hands, part, lean }
+    let idle = match stage {
+        0 => 1. - smooth(t * 5.),
+        3 => smooth((t - 0.8) * 5.),
+        _ => 0.,
+    };
+    Gesture { clip: clip.name, seconds: frame / 60., hands, part, lean, idle }
 }
 
 pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
@@ -142,8 +164,11 @@ impl Gear {
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
-        self.carry_time =
-            if matches!(rig.phase, CARRY | OFFER) { (self.carry_time + dt) % (136. / 60.) } else { 0. };
+        self.carry_time = if matches!(rig.phase, CARRY | OFFER) {
+            (self.carry_time + dt) % (CLIPS[4 * rig.fitted as usize + 2].end() / 60.)
+        } else {
+            0.
+        };
         let mut parts = rig.resting();
         let mut action = None;
         if rig.phase >= LIFT {
@@ -183,7 +208,12 @@ impl Gear {
             Some(Pose::of_take(skeleton, take, sec))
         };
         let (pose, root) = if let Some(g) = action {
-            let Some(pose) = play(g.clip, g.seconds, false) else { return };
+            let Some(mut pose) = play(g.clip, g.seconds, false) else { return };
+            if g.idle > 0.
+                && let Some(idle) = play("idle", now as f32, true)
+            {
+                pose.blend(&idle, g.idle);
+            }
             (pose, g.hands)
         } else {
             let Some(mut pose) = play("idle", now as f32, true) else { return };
@@ -230,22 +260,18 @@ mod tests {
         assert_eq!(bones.len(), 42);
         let skeleton = Skeleton::of(bones);
         let mut worst = 0.0_f32;
-        for (i, (name, keys)) in CLIPS.iter().enumerate() {
+        for clip in &CLIPS {
+            let name = clip.name;
             let take = parts
                 .iter()
                 .find_map(|p| match p {
-                    Part::Take { take, .. } if take.name == *name => Some(take),
+                    Part::Take { take, .. } if take.name == name => Some(take),
                     _ => None,
                 })
                 .unwrap();
-            let length = keys.last().unwrap()[0];
-            let frame = match i % 4 {
-                0 => length,
-                3 => length / 2.,
-                _ => 0.,
-            };
+            let frame = clip.contact;
             let pose = Pose::of_take(&skeleton, take, RATE * frame / 60.);
-            let joint = sample(keys, frame);
+            let joint = sample(clip.keys, frame);
             let check = |hand: &str, wrist: Vec3| {
                 let n = bones.iter().position(|b| b.name == hand).unwrap();
                 let actual = IMPORT.turn(pose.at[n]);
@@ -255,15 +281,10 @@ mod tests {
                 gap
             };
             // Prop-local contact frames from the independent actions.json wrist data.
-            let wrist = match i / 4 {
-                0 => {
-                    worst = worst.max(check("LHand", Vec3::new(-0.153865, 0.190716, -0.146217)));
-                    Vec3::new(-0.154426, 0.190335, 0.136361)
-                }
-                1 => Vec3::new(0.089871, 0.101328, 0.051762),
-                _ => Vec3::new(0.082307, 0.048926, 0.054219),
-            };
-            worst = worst.max(check("RHand", wrist));
+            if let Some(left) = clip.left {
+                worst = worst.max(check("LHand", Vec3::from_array(left)));
+            }
+            worst = worst.max(check("RHand", Vec3::from_array(clip.right)));
         }
         assert!(worst < 0.0001, "wrist error {worst} m");
     }
@@ -305,7 +326,7 @@ mod clearance {
             let rig = Rig { phase: CARRY, fitted: i as u32, ..Rig::default() };
             for pitch in -89..=89 {
                 let eye = Joint { at: Vec3::Y * 1.65, turn: Quat::around(Vec3::X, pitch as f32 * DEG) };
-                for key in CLIPS[4 * i + 2].1 {
+                for key in CLIPS[4 * i + 2].keys {
                     let part = gesture(eye, rig, 0., key[0] / 60.).part;
                     for corner in 0..8 {
                         let pick = |bit, l, h| if corner & bit == 0 { l } else { h };
