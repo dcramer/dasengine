@@ -17,7 +17,8 @@ use sky::{DEG, Optic, pointing};
 use std::f32::consts::TAU;
 
 pub const BEARING: Vec3 = Vec3::new(0.0, 0.740, -0.7);
-pub const TUBE: Vec3 = Vec3::new(10.43, 0.98, -0.7);
+/// Centre of the barrel resting on its two end rings.
+pub const TUBE: Vec3 = Vec3::new(10.43, 1.098, -0.7);
 pub const FINDER: Vec3 = Vec3::new(0.53, 1.0, -2.06);
 pub const EYEPIECE: Vec3 = Vec3::new(1.04, 0.98, -2.06);
 

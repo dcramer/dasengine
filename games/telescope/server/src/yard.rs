@@ -92,10 +92,19 @@ mod tests {
         let route = at(Vec3::new(2.8, 0.96, -0.7));
         assert!(space.sweep(&world, carry, &route, Vec3::X * 6.3, what).is_none());
 
-        for (target, radius) in [(TUBE, 0.1235), (FINDER, 0.044), (EYEPIECE, 0.026)] {
+        use telescope_shared::yard::{RING_OFFSET, RING_RADIUS};
+        let end = Vec3::Z * RING_OFFSET;
+        for (target, radius) in
+            [(TUBE - end, RING_RADIUS), (TUBE + end, RING_RADIUS), (FINDER, 0.044), (EYEPIECE, 0.026)]
+        {
             let from = target + Vec3::Y * 0.5;
             let hit = space.ray(&world, &at(from), -Vec3::Y, what).unwrap();
             assert!((hit.part - 0.5 - radius).abs() < 0.0001, "support at {target:?}");
+        }
+        for side in [-1., 1.] {
+            let below = at(TUBE + Vec3::new(-0.35, -0.18, side * 0.21));
+            let hand = Form::block(Vec3::new(0.12, 0.11, 0.16));
+            assert!(space.sweep(&world, hand, &below, Vec3::X * 0.4, what).is_none());
         }
         let lid = at(FINDER + Vec3::Y * 0.2);
         assert!(space.sweep(&world, Form::ball(0.04), &lid, -Vec3::Z * 0.25, what).is_some());

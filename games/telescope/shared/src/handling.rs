@@ -23,8 +23,10 @@ impl Rig {
     pub fn in_hand(self) -> bool {
         self.phase >= CARRY || (self.phase == LIFT && self.frame >= self.duration())
     }
+    /// Ticks on either side of contact. Allow time to lift the heavy
+    /// tube vertically and move the body before carrying its weight.
     pub fn duration(self) -> u32 {
-        if self.fitted == 0 { 30 } else { 18 }
+        if self.fitted == 0 { 48 } else { 18 }
     }
     /// Where to stand for contact. Step back from the bench as the tube comes up.
     pub fn stance(self, feet: Vec3) -> (Vec3, Vec3, f32) {
@@ -57,7 +59,8 @@ impl Rig {
             let facing = (socket - feet).along_plane(Vec3::Y).direction_or(-Vec3::X);
             (goal, facing, if self.fitted == 0 { -0.53 } else { -0.67 })
         } else if self.fitted == 0 {
-            let x = if self.in_hand() { 9.07 } else { 9.61 };
+            let stepping_back = self.phase == LIFT && self.frame >= self.duration() * 5 / 4;
+            let x = if stepping_back { 9.07 } else { 9.61 };
             (Vec3::new(x, 0.0, TUBE.z), Vec3::X, -0.41)
         } else {
             let goal = Vec3::new(if self.fitted == 1 { 0.82 } else { 1.0 }, 0.0, -1.10);

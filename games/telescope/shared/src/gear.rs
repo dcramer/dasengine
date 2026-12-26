@@ -53,10 +53,15 @@ impl Rig {
 
     pub fn resting(self) -> [Joint; 5] {
         let mut parts = self.assembled();
-        let bench = [TUBE.y - 0.1235, FINDER.y - 0.044, EYEPIECE.y - 0.026];
+        let bench = [TUBE.y - 0.118, FINDER.y - 0.044, EYEPIECE.y - 0.026];
         for i in self.fitted as usize..3 {
             let mut at = [TUBE, FINDER, EYEPIECE][i];
-            at.y = bench[i] - SHAPES.bounds(NAMES[i]).expect("reimport missing gear bounds").0.y;
+            // The tube bears on the rings, above the lowest focuser knob.
+            at.y = if i == 0 {
+                bench[i]
+            } else {
+                bench[i] - SHAPES.bounds(NAMES[i]).expect("reimport missing gear bounds").0.y
+            };
             parts[i] = Joint { at, turn: Quat::NONE };
         }
         parts

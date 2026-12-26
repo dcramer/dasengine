@@ -62,13 +62,14 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let i = rig.fitted as usize;
     let length = rig.duration() as f32;
     let at = if rig.phase == FIT { at * 0.5 } else { at };
-    let (stage, frame, contact) = match rig.phase {
+    let (stage, ticks, contact) = match rig.phase {
         LIFT if at < length => (0, at, smooth(at / length)),
         LIFT => (1, at - length, 1. - smooth((at - length) / length)),
         FIT => (3, at, smooth(2. * at / length)),
         _ => (2, carry_time * 60., 0.),
     };
     let (clip, keys) = CLIPS[4 * i + stage];
+    let frame = if stage == 2 { ticks } else { ticks * keys.last().unwrap()[0] / length };
     let key = sample(keys, frame);
     // Tuck the tube in towards the chest and let the gaze lift independently.
     let pitch = asin(eye.turn.forward().y.clamp(-1., 1.));
@@ -80,8 +81,12 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let mut part = held.blend(target, contact);
     if stage == 0 {
         part = target;
+    } else if stage == 1 && i == 0 {
+        // Lift the rings clear of both stops before stepping back.
+        let clear = Joint { at: target.at + Vec3::Y * 0.085, ..target };
+        let t = ticks / length;
+        part = target.blend(clear, smooth(t / 0.3)).blend(held, smooth((t - 0.25) / 0.75));
     } else if stage == 1 {
-        // Raise the long end clear of the bench before drawing it back.
         part.at.y += 0.15 * contact * (1. - contact);
     } else if stage == 3 {
         // Make the last part of the stroke straight down into the
@@ -89,7 +94,8 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
         let length = [0.34, 0.14, 0.09][i];
         let approach = if i == 0 { Vec3::Y } else { target.turn.up() };
         let above = Joint { at: target.at + approach * length, ..target };
-        part = held.blend(above, smooth(contact / 0.64)).blend(target, smooth((contact - 0.64) / 0.36));
+        let t = 2. * ticks / length;
+        part = held.blend(above, smooth(t / 0.58)).blend(target, smooth((t - 0.58) / 0.42));
         if i == 0 {
             part.at.y += 0.24 * contact * (1. - contact);
         }
@@ -269,6 +275,28 @@ mod clearance {
     use super::*;
     use das_physics::Shapes;
     use telescope_shared::sky::DEG;
+
+    #[test]
+    fn lift_the_rings_above_the_stops_before_pulling_back() {
+        use telescope_shared::{TUBE, yard::RING_OFFSET};
+        let rig = Rig { phase: LIFT, ..Rig::default() };
+        let ticks = rig.duration();
+        let eye = Joint {
+            at: Vec3::new(9.61, 1.695, TUBE.z),
+            turn: Quat::around(Vec3::Y, -90. * DEG) * Quat::around(Vec3::X, -0.41),
+        };
+        for tick in 0..=ticks {
+            let part = gesture(eye, rig, (ticks + tick) as f32, 0.).part;
+            for side in [-1., 1.] {
+                let offset = Vec3::new(0., 0.118, side * RING_OFFSET);
+                let ring = part.at + part.turn.turn(offset);
+                assert!(ring.y >= TUBE.y - 1e-5);
+                if (ring.x - TUBE.x).abs() > 1e-5 {
+                    assert!(ring.y > TUBE.y + 0.04, "ring at {ring:?} at tick {tick}");
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_turning_clearance_contains_the_carried_mesh_at_every_pitch() {

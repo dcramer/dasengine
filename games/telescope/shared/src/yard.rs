@@ -4,6 +4,10 @@ use crate::{EYEPIECE, FINDER, TUBE};
 use Finish::*;
 use das_math::{Quat, Vec3, atan2};
 
+pub const RING_RADIUS: f32 = 0.1215;
+pub const RING_OFFSET: f32 = 0.553;
+const SUPPORT: f32 = 0.12;
+
 #[derive(Clone, Copy)]
 pub enum Finish {
     Grass,
@@ -190,8 +194,7 @@ impl Yard {
     }
 
     fn bench(&mut self) {
-        // The outer tube rings rest on the slab. Keep the whole lifting path clear.
-        let top = TUBE.y - 0.1235;
+        let top = TUBE.y - RING_RADIUS - SUPPORT;
         let bench = self.solid(Oak, [10.61, 0.43, TUBE.z], [0.93, 0.73, 3.60]);
         bench.add(Slate, [10.63, 0.098, TUBE.z], [0.85, 0.106, 3.52]);
         bench.add(Pine, [10.57, top - 0.04, TUBE.z], [1.10, 0.08, 3.72]);
@@ -207,6 +210,16 @@ impl Yard {
             bench.add(Pine, [10.125, 0.455, door], [0.055, 0.62, 0.86]);
             bench.add(Oak, [10.09, 0.455, door], [0.025, 0.49, 0.71]);
             bench.add(Brass, [10.07, 0.56, TUBE.z + s * 0.068], [0.06, 0.18, 0.028]);
+        }
+        // Lift on either side of the bearings. Leave space under the barrel
+        // for both forearms and under the low focuser knobs at the front.
+        for z in [TUBE.z - RING_OFFSET, TUBE.z + RING_OFFSET] {
+            let block = self.solid(Oak, [TUBE.x, top + 0.05, z], [0.30, 0.10, 0.078]);
+            block.add(Rubber, [TUBE.x, top + 0.11, z], [0.30, 0.02, 0.078]);
+            for side in [-1., 1.] {
+                let x = TUBE.x + side * 0.12;
+                self.solid(Rubber, [x, top + 0.14, z], [0.052, 0.04, 0.078]);
+            }
         }
         let back = self.solid(Teal, [11.10, 1.35, TUBE.z], [0.11, 1.02, 3.7]);
         for z in [-2.5, -0.7, 1.1] {
