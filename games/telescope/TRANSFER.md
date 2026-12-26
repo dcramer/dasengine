@@ -21,3 +21,25 @@ Use [the browser game at ba17116](https://github.com/dcramer/telescope-simulator
 | Large data | Packs stream levels and skins (gap B4). Arbitrary survey tiles need a loader and eviction strategy. Start with a bounded local subset. |
 
 GLSL and Three.js scene graphs need replacing. Use the engine's native scene and shaders first. Defer custom star, deep-sky and planet shaders until the common projection is proven.
+
+## First observation results
+
+The Blender exports arrived during the port. The sample now uses the five selected equipment groups, 95 generated collision boxes and the 42-joint arms with 14 clips. Dasengine can play the skin directly. Retargeting with `das_motion::fit` takes an explicit bone map. No automatic Unreal mannequin mapping was verified. Doubling the clip time base before the engine's 30 Hz resampling and compensating on playback kept all 60 Hz contact keys. The worst measured wrist discrepancy at the 16 contact samples was 0.023 mm. That checks import fidelity. The authored tube grip still braces the top of the barrel.
+
+For light sources, the engine gained a round additive point profile. It is also used for welding in Lowlight. The catalogue supplies 125,707 records, culled by horizon, magnitude, lunar occultation and view. The number drawn at once is smaller and varies with the view. The sky data and models are local. The one-date lunar surface still approximates earthshine and light from the foreground sky.
+
+### Chrome measurements
+
+Chrome 159 on Linux with WebGPU, Ryzen AI Max+ 395 with Radeon 8060S, four CPU cores available to the run. The viewport was 1728 × 1050 CSS pixels at DPR 2. The three measurements below use full internal resolution and 3456 × 2100 captures after steering back to the Moon with held keys. A circle fitted to the lit limb gives an approximate diameter and centre. Offsets are physical pixels from the viewport centre, positive right and down.
+
+| View | Diameter predicted | Diameter measured | Centre offset |
+|---|---:|---:|---:|
+| 1× sight | 16.18 | 16.38 | +0.20, +0.09 |
+| 8× finder | 129.43 | 129.26 | −0.64, −0.40 |
+| 37.5× eyepiece | 606.70 | 606.68 | −1.50, −0.92 |
+
+Four stars in both magnified views gave a median ratio of 4.6872 for their distances from centre, against 37.5 / 8 = 4.6875. Median distance from the predicted pixel was 0.19 px. The instrument retains the same axis in the held-input test.
+
+The engine reported a median 60 frames/s after loading. Internal width varied from 56% to 100% while walking, and from 75% to 100% while observing. The slowest sampled frame was 333 ms during startup and 57 ms after loading. This run includes stationary views and screenshot capture. It is a play check on one machine.
+
+The collider audit covers static yard geometry inside the fence. Imported boxes approximate the equipment, with up to 40 mm surface error reported on the rocker. Carry tests include wall contact, an off-centre exit and a sweep of pitch angles. No full triangle-level contact audit of moving fingers, mating surfaces or two simultaneous players was performed.
