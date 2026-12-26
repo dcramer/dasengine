@@ -7,7 +7,7 @@ use das_movement::{Legs, Walker};
 use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
-use telescope_shared::{Action, Aim, BEARING, Rig, Telescope, USE, gear, handling::*, sky::DEG};
+use telescope_shared::{Action, Aim, BEARING, Rig, SkyClock, Telescope, USE, gear, handling::*, sky::DEG};
 
 pub struct TelescopeRules;
 
@@ -61,7 +61,7 @@ impl Rules for TelescopeRules {
     fn start(world: &mut World) {
         let place = yard::build(world);
         let spot = Spot { at: BEARING.wide(), place, ..Spot::default() };
-        world.spawn((spot, Rig::default()));
+        world.spawn((spot, Rig::default(), SkyClock::default()));
     }
 
     fn join(world: &mut World, _: Account) -> Entity {
@@ -77,9 +77,20 @@ impl Rules for TelescopeRules {
         world.spawn((spot, Walker { pitch: -0.08, ..Walker::default() }, legs, body, Aim::default()))
     }
 
-    fn tick(world: &mut World, _: f32) {
+    fn tick(world: &mut World, seconds: f32) {
         let Some(base) = world.only::<Rig>() else { return };
         let mut rig = world.get_or_default::<Rig>(base);
+        let mut clock = world.get_or_default::<SkyClock>(base);
+        clock.elapsed += if !rig.observer.is_none() { 1.0 } else { 12.0 } * seconds;
+        let in_shed = world.view::<(&Spot, &Aim)>().any(|(_, (spot, _))| {
+            let p = spot.at.narrow();
+            p.x > 5.9 && p.x < 11.2 && p.z > -3.2 && p.z < 1.8
+        });
+        if in_shed && clock.shed_mode == 2 {
+            clock.adapt = (clock.adapt - 0.25 * seconds).max(0.25);
+        } else {
+            clock.adapt = (clock.adapt + seconds / 60.0).min(1.0);
+        }
         if !rig.observer.is_none() {
             let aim = world.get_or_default::<Aim>(rig.observer);
             rig.az = aim.az;
@@ -149,10 +160,19 @@ impl Rules for TelescopeRules {
                         aim.az = rig.az;
                         aim.alt = rig.alt;
                     }
+                    Action::SwitchShed => {
+                        clock.shed_mode = match clock.shed_mode {
+                            2 => 1,
+                            1 => 0,
+                            _ => 2,
+                        };
+                        yard::set_shed_mode(world, clock.shed_mode);
+                    }
                 }
             }
         }
         world.insert(base, rig);
+        world.insert(base, clock);
     }
 
     fn leave(world: &mut World, player: Entity) {

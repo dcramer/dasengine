@@ -20,8 +20,8 @@ use std::f32::consts::TAU;
 pub const BEARING: Vec3 = Vec3::new(0.0, 0.740, -0.7);
 /// Centre of the barrel resting on its two end rings.
 pub const TUBE: Vec3 = Vec3::new(10.43, 1.098, -0.7);
-pub const FINDER: Vec3 = Vec3::new(0.53, 1.0, -2.06);
-pub const EYEPIECE: Vec3 = Vec3::new(1.04, 0.98, -2.06);
+pub const FINDER: Vec3 = yard::SHED_FINDER;
+pub const EYEPIECE: Vec3 = yard::SHED_EYEPIECE;
 
 component! {
     pub struct Input {
@@ -42,6 +42,13 @@ component! {
         phase: u32 = 0,
         frame: u32 = 0,
         spare: u32 = 0,
+    }
+
+    /// Replicated night clock, shed lighting state, and dark adaptation.
+    pub struct SkyClock: nearby {
+        elapsed: f32 = 0.0,
+        shed_mode: u32 = 2,
+        adapt: f32 = 0.45,
     }
 
     pub struct Aim: nearby predicted {
@@ -86,6 +93,7 @@ pub enum Action {
     Lift,
     Fit,
     Observe,
+    SwitchShed,
 }
 
 impl Rig {
@@ -100,13 +108,32 @@ impl Rig {
 
     /// Identical on the page and on the server. Only offer the next legal part.
     pub fn action(self, world: &World, player: Entity) -> Option<Action> {
-        if self.busy()
-            || self.observer != Entity::NONE
-            || (self.carrier != Entity::NONE && self.carrier != player)
-        {
+        if self.busy() || self.observer != Entity::NONE {
             return None;
         }
         let eye = eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?);
+        let ray = eye.turn.forward();
+        let space = world.derived_before::<Space>()?;
+        let switch_delta = yard::SHED_SWITCH - eye.at.narrow();
+        let switch_along = switch_delta.dot(ray);
+        if eye.at.x as f32 > yard::SHED_SWITCH.x
+            && switch_along > 0.0
+            && switch_delta.length() <= 2.0
+            && (switch_delta - ray * switch_along).length() <= 0.16 + 0.055 * switch_along
+            && space
+                .ray(
+                    world,
+                    &eye,
+                    yard::SHED_SWITCH + Vec3::X * 0.01 - eye.at.narrow(),
+                    What::layers(layer::SOLID),
+                )
+                .is_none()
+        {
+            return Some(Action::SwitchShed);
+        }
+        if self.carrier != Entity::NONE && self.carrier != player {
+            return None;
+        }
         let (action, at, radius) = if self.fitted == 3 {
             (Action::Observe, BEARING, 0.52)
         } else if self.carrier == player {
@@ -115,14 +142,12 @@ impl Rig {
             (Action::Lift, self.next(), if self.fitted == 0 { 0.37 } else { 0.19 })
         };
         let delta = at - eye.at.narrow();
-        let ray = eye.turn.forward();
         let along = delta.dot(ray);
         if along <= 0.0 || delta.length() > 2.15 || (delta - ray * along).length() > radius + 0.055 * along {
             return None;
         }
         let ignore = if action == Action::Lift { gear::PART << self.fitted } else { gear::MOUNT };
         let what = What::layers(layer::SOLID).without(ignore);
-        let space = world.derived_before::<Space>()?;
         if space.ray(world, &eye, delta, what).is_some() {
             return None;
         }
@@ -153,6 +178,7 @@ impl Game for Telescope {
         das_physics::register(world);
         das_movement::register(world);
         world.register::<Rig>();
+        world.register::<SkyClock>();
         world.register::<Aim>();
     }
 

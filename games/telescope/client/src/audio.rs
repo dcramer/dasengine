@@ -33,24 +33,23 @@ pub fn surface_at(pos: Vec3) -> Surface {
         if (-18.0..-10.0).contains(&z) {
             return Surface::Wood;
         }
-        if (-10.0..=-8.26).contains(&z) {
+        if (-10.0..=-8.3).contains(&z) {
             return Surface::Deck;
         }
     }
     let patio = x.abs() <= 2.3 && z.abs() <= 2.3;
-    let approach = (3.4..6.0).contains(&x) && (z + 0.7).abs() <= 0.68;
-    if patio || approach {
-        return Surface::Stone;
-    }
-    // The round stones between the patio and the deck have grass between their edges.
-    let stones = (-6.05..-2.3).contains(&z)
-        && (0..6).any(|i| {
-            let dx = x + 1.0 - 0.18 * sin(i as f32 * 1.7);
-            let dz = z + 2.95 + i as f32 * 0.55;
-            let radius = if i % 2 == 0 { 0.30 } else { 0.35 };
-            dx * dx + dz * dz <= radius * radius
-        });
-    if stones { Surface::Stone } else { Surface::Grass }
+    // Four stepping stones east from the patio to the shed, and eight north to the deck.
+    let shed_stones = (0..4).any(|i| {
+        let cx = 3.37 + 0.74 * i as f32;
+        let cz = if i % 2 == 0 { -0.67 } else { -0.73 };
+        (x - cx).abs() <= 0.325 && (z - cz).abs() <= 0.49
+    });
+    let deck_stones = (0..8).any(|i| {
+        let cx = -0.1 * i as f32;
+        let cz = -2.74 - 0.735 * i as f32;
+        (x - cx).abs() <= 0.445 && (z - cz).abs() <= 0.305
+    });
+    if patio || shed_stones || deck_stones { Surface::Stone } else { Surface::Grass }
 }
 
 pub struct Soundscape {

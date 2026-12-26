@@ -3,15 +3,50 @@ use das_math::{Vec3, atan2};
 use das_movement::Walker;
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
+use das_render::{Card, MeshId, Packed, PuffKind, SkinNumber, named};
 use das_try::Play;
+use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, BEARING, EYEPIECE, FINDER, Rig, TUBE,
-    sky::{BODIES, DEG, Optic, to_world},
+    Aim, BEARING, EYEPIECE, FINDER, Rig, SkyClock, TUBE,
+    sky::{DEG, Optic, SkyState},
+    yard::SHED_SWITCH,
 };
 
 type Game = Play<TelescopeView, TelescopeRules>;
+
+struct TestCard<'a> {
+    skins: usize,
+    next: u32,
+    made: &'a mut BTreeMap<MeshId, Arc<Packed>>,
+}
+
+impl Card for TestCard<'_> {
+    fn add_skin(&mut self, _: bool) -> Result<SkinNumber, String> {
+        self.skins += 1;
+        Ok(SkinNumber::new(self.skins - 1))
+    }
+
+    fn fill_skin(&mut self, _: (SkinNumber, bool), _: usize, _: &das_asset::Size) {}
+
+    fn add_packed(&mut self, mesh: &Packed) -> MeshId {
+        let id = MeshId::made(100 + self.next);
+        self.next += 1;
+        self.made.insert(id, Arc::new(mesh.clone()));
+        id
+    }
+}
+
+fn load_gear_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/gear.pack")[..]).read_to_end(&mut bytes).unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.gear_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
 
 fn walk(game: &mut Game, key: &str, ticks: u32) {
     hold(game, &[key], ticks);
@@ -36,6 +71,38 @@ fn face(game: &mut Game, at: Vec3) {
         game.seats[0].turn(left / 8.0, up / 8.0);
         game.steps(2);
     }
+}
+
+fn walk_to(game: &mut Game, goal: Vec3) {
+    for _ in 0..480 {
+        let feet = game.seats[0].spot().at.narrow();
+        let delta = (goal - feet).along_plane(Vec3::Y);
+        if delta.length() < 0.22 {
+            break;
+        }
+        let body = game.seats[0].spot();
+        let local = body.turn.inverse().turn(delta);
+        let left = atan2(-local.x, -local.z);
+        let pitch = game.seats[0].world().get_or_default::<Walker>(game.seats[0].session.me).pitch;
+        game.seats[0].turn(left.clamp(-0.2, 0.2), (-0.08 - pitch).clamp(-0.1, 0.1));
+        if left.abs() < 0.35 {
+            game.seats[0].hold(&["KeyW"]);
+        } else {
+            game.seats[0].hold(&[]);
+        }
+        game.step();
+    }
+    game.seats[0].hold(&[]);
+    game.steps(12);
+    let feet = game.seats[0].spot().at.narrow();
+    assert!((goal - feet).along_plane(Vec3::Y).length() < 0.3, "did not reach {goal:?}, stopped at {feet:?}");
+}
+
+fn current_moon(game: &Game) -> Vec3 {
+    let world = &game.host.world;
+    let clock = world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap());
+    let lamps = if clock.shed_mode == 2 { 0.35 } else { 0.10 };
+    SkyState::at(f64::from(clock.elapsed), lamps, clock.adapt).body(0).0
 }
 
 fn use_at(game: &mut Game, at: Vec3, what: &str) {
@@ -89,9 +156,19 @@ fn assembled() -> Game {
     face(&mut game, BEARING);
     walk(&mut game, "KeyW", 240);
     use_at(&mut game, BEARING, "fit the tube");
+    // Walk back into the shed workbench case for the 8×50 finder.
+    walk_to(&mut game, Vec3::new(7.5, 0.0, -0.7));
+    walk_to(&mut game, Vec3::new(9.2, 0.0, -1.7));
     use_at(&mut game, FINDER, "pick up the 8");
+    walk_to(&mut game, Vec3::new(7.2, 0.0, -0.7));
+    walk_to(&mut game, Vec3::new(1.4, 0.0, -0.7));
     use_at(&mut game, BEARING, "attach");
+    // Walk back into the shed workbench case for the 32 mm eyepiece.
+    walk_to(&mut game, Vec3::new(7.5, 0.0, -0.7));
+    walk_to(&mut game, Vec3::new(9.2, 0.0, -1.7));
     use_at(&mut game, EYEPIECE, "pick up the 32");
+    walk_to(&mut game, Vec3::new(7.2, 0.0, -0.7));
+    walk_to(&mut game, Vec3::new(1.4, 0.0, -0.7));
     use_at(&mut game, BEARING, "insert");
     let observer = game.seats[0].spot().at;
     assert!(observer.x < -0.8, "approach the focuser from the far side {observer:?}");
@@ -106,21 +183,42 @@ fn aim(game: &Game) -> Aim {
 #[test]
 fn from_the_shed_to_the_same_patch_of_sky() {
     let mut game = assembled();
+    load_gear_meshes(&mut game);
+    game.steps(2);
     assert_eq!(game.seats[0].scene.as_ref().unwrap().look.contrast, 1.07);
+    face(&mut game, BEARING);
+    for i in 0..3 {
+        let body = game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("equipment", i))
+            .unwrap();
+        assert_eq!(body.highlight, Vec3::new(0.62, 0.82, 1.0));
+    }
     use_at(&mut game, BEARING, "look through");
     assert_eq!(aim(&game).optic(), Optic::Finder);
+    let observing_scene = game.seats[0].scene.as_ref().unwrap();
+    assert!(observing_scene.bodies.iter().all(|b| b.highlight == Vec3::ZERO));
+    assert!(observing_scene.items.iter().all(|i| i.highlight == Vec3::ZERO));
     // Lose the Moon well outside the field, recover and centre by the cross wires.
     walk(&mut game, "KeyD", 140);
-    let moon = to_world(BODIES[0].0);
+    let moon = current_moon(&game);
     assert!(aim(&game).tube().forward().distance(moon) > 0.15);
     walk(&mut game, "KeyA", 140);
-    for _ in 0..3 {
+    for _ in 0..4 {
+        let moon = current_moon(&game);
         let local = aim(&game).tube().inverse().turn(moon);
         game.seats[0].turn(8.0 * local.x, -8.0 * local.y);
-        game.steps(12);
+        game.steps(4);
     }
+    let moon = current_moon(&game);
     let axis = aim(&game).tube().forward();
-    assert!(axis.distance(moon) < 0.00001);
+    assert!(axis.distance(moon) < 0.00005);
+    // Night ambience keeps playing while observing through the optics.
+    assert!(game.seats[0].page.heard().contains_key("crickets"));
     let upright = aim(&game).tube().up();
     let at = (BEARING + axis * 0.59).wide();
     for (key, optic) in [
@@ -247,4 +345,130 @@ fn standing_behind_the_shed_wall_does_not_offer_the_tube() {
     let blocked = game.seats[0].spot().at;
     assert!(blocked.x < 6.0 && blocked.x > 4.9, "{blocked:?}");
     assert_eq!(game.seats[0].page.value("prompt"), "");
+}
+
+#[test]
+fn interactive_highlight_tracks_aim_and_never_leaks() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    game.steps(60);
+    walk(&mut game, "KeyW", 142);
+    face(&mut game, TUBE);
+    assert!(game.seats[0].page.value("prompt").contains("lift"));
+    let highlight_of = |g: &Game, i: u64| {
+        g.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .bodies
+            .iter()
+            .find(|b| b.id == named("equipment", i))
+            .expect("missing loaded equipment body")
+            .highlight
+    };
+    assert_ne!(highlight_of(&game, 0), Vec3::ZERO);
+    for i in 1..5 {
+        assert_eq!(highlight_of(&game, i), Vec3::ZERO);
+    }
+    // Looking away clears every interactive highlight.
+    face(&mut game, Vec3::new(0.0, 2.0, -0.7));
+    assert_eq!(game.seats[0].page.value("prompt"), "");
+    for i in 0..5 {
+        assert_eq!(highlight_of(&game, i), Vec3::ZERO);
+    }
+    assert!(game.seats[0].scene.as_ref().unwrap().items.is_empty());
+}
+
+#[test]
+fn shed_switch_cycles_modes_and_lamps() {
+    let mut game = Game::new(1);
+    game.steps(60);
+    walk_to(&mut game, Vec3::new(7.0, 0.0, 0.4));
+    face(&mut game, SHED_SWITCH);
+    let shed_state = |g: &Game| {
+        let world = &g.host.world;
+        let clock = world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap());
+        let scene = g.seats[0].scene.as_ref().unwrap();
+        let eye = scene.eye.at.narrow();
+        let mut white_on = 0;
+        let mut red_on = 0;
+        for light in &scene.lights {
+            let at = eye + light.at;
+            if (at.y - 2.49).abs() < 0.02 && light.strength > 0.0 {
+                white_on += 1;
+            }
+            if (at.y - 2.38).abs() < 0.02 && light.strength > 0.0 {
+                red_on += 1;
+            }
+        }
+        (clock.shed_mode, clock.adapt, white_on, red_on)
+    };
+    assert_eq!(game.seats[0].page.value("prompt"), "switch shed light to red");
+    assert!(
+        game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .items
+            .iter()
+            .any(|item| item.id == named("switch", 0) && item.highlight != Vec3::ZERO)
+    );
+    let (mode, adapt_white, white, red) = shed_state(&game);
+    assert_eq!((mode, white, red), (2, 2, 0));
+
+    // White (2) -> Red (1)
+    assert!(game.seats[0].page.heard().contains_key("tube_hum"));
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(game.seats[0].page.value("prompt"), "turn shed light off");
+    assert!(game.seats[0].page.heard().contains_key("switch_big"));
+    game.step();
+    assert!(!game.seats[0].page.heard().contains_key("tube_hum"));
+    let (mode, _, white, red) = shed_state(&game);
+    assert_eq!((mode, white, red), (1, 0, 2));
+    // Under red light, dark adaptation recovers smoothly.
+    game.steps(120);
+    assert!(shed_state(&game).1 > adapt_white);
+
+    // Red (1) -> Off (0)
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(game.seats[0].page.value("prompt"), "turn shed light on");
+    let (mode, _, white, red) = shed_state(&game);
+    assert_eq!((mode, white, red), (0, 0, 0));
+
+    // Off (0) -> White (2)
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(game.seats[0].page.value("prompt"), "switch shed light to red");
+    let (mode, _, white, red) = shed_state(&game);
+    assert_eq!((mode, white, red), (2, 2, 0));
+}
+
+#[test]
+fn live_sky_advances_and_n_toggles_constellations() {
+    let mut game = Game::new(1);
+    game.steps(60);
+    let elapsed = |g: &Game| {
+        let world = &g.host.world;
+        world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap()).elapsed
+    };
+    let start = elapsed(&game);
+    assert!(start > 0.0);
+    walk(&mut game, "KeyW", 60);
+    let later = elapsed(&game);
+    assert!(later > start + 10.0, "expected 12× advancing sky, {start} -> {later}");
+
+    // Look up at the sky and toggle constellation lines with KeyN.
+    face(&mut game, Vec3::new(0.0, 25.0, -10.0));
+    let sparks = |g: &Game| {
+        g.seats[0].scene.as_ref().unwrap().puffs.iter().filter(|p| p.kind == PuffKind::Spark).count()
+    };
+    assert_eq!(sparks(&game), 0);
+    game.seats[0].press("KeyN");
+    game.steps(4);
+    assert!(sparks(&game) > 20, "expected constellation line segments after KeyN");
+    game.seats[0].press("KeyN");
+    game.steps(4);
+    assert_eq!(sparks(&game), 0);
 }

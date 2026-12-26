@@ -232,6 +232,7 @@ impl Catalogue {
         }
     }
 
+    #[cfg(test)]
     pub fn draw(&self, scene: &mut Scene, optic: Optic) {
         self.draw_at(scene, optic, &SkyState::epoch(), false);
     }

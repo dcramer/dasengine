@@ -1,17 +1,19 @@
 //! Telescope Simulator. A single projection for the yard and all three views along the tube.
+mod audio;
 mod catalogue;
 mod gear;
 mod grips;
 mod yard;
 
-use das_client::{Action, Camera, Controls, Heard, Models, Page, Session, View};
+use das_client::{Action, Camera, Controls, Models, Page, Session, View};
 use das_entity::{Entity, World};
-use das_math::tan;
+use das_math::{Vec3, tan};
 use das_movement::{Legs, Walker, eyes_after};
 use das_place::Spot;
-use das_render::Scene;
+use das_render::{Pack, Scene};
 use telescope_shared::{
-    Action as Use, Aim, BEARING, FINE, Input, LEAVE, Rig, Telescope, USE, WIDE, sky::Optic,
+    Action as Use, Aim, BEARING, FINE, Input, LEAVE, Rig, SkyClock, Telescope, USE, WIDE, handling,
+    sky::{Optic, SkyState},
 };
 
 const ACTIONS: &[Action] = &[
@@ -23,6 +25,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "wide", says: "Sight along the tube", keys: &["KeyV"] },
     Action { name: "leave", says: "Step away", keys: &["KeyQ"] },
     Action { name: "fine", says: "Fine aim", keys: &["ShiftLeft", "ShiftRight"] },
+    Action { name: "chart", says: "Constellation lines", keys: &["KeyN"] },
 ];
 
 #[derive(Default)]
@@ -32,8 +35,16 @@ pub struct TelescopeView {
     catalogue: catalogue::Catalogue,
     yard: yard::Yard,
     gear: gear::Gear,
+    audio: audio::Soundscape,
+    constellations: bool,
     before: f64,
-    walked: f32,
+    previous: Option<(u32, u32, u32, u32)>,
+}
+
+impl TelescopeView {
+    pub fn gear_pack(&self) -> Pack {
+        self.gear.pack()
+    }
 }
 
 impl View for TelescopeView {
@@ -45,11 +56,15 @@ impl View for TelescopeView {
 
     fn start(&mut self, models: &mut Models, page: &mut Page) -> Result<(), String> {
         self.catalogue.load(models);
+        self.yard.load(models);
         self.gear.load(models);
-        page.load_sounds(include_str!("../sounds/telescope.sounds"))
+        self.audio.start(page)
     }
 
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
+        if controls.struck.contains("chart") {
+            self.constellations = !self.constellations;
+        }
         let gain =
             if controls.is_down("fine") && world.get_or_default::<Aim>(me).view != 0 { 0.16 } else { 1.0 };
         self.left += controls.turn().0 * gain;
@@ -92,8 +107,10 @@ impl View for TelescopeView {
         let (world, me) = (&session.world, session.me);
         let Some(base) = world.only::<Rig>() else { return };
         let rig = world.get_or_default::<Rig>(base);
+        let clock = world.get_or_default::<SkyClock>(base);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
+        let target = if aim.view == 0 { rig.action(world, me) } else { None };
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
         scene.look.glow = 0.025;
@@ -120,8 +137,14 @@ impl View for TelescopeView {
             scene.look.adapts = 0.5;
             scene.look.darkest = 0.05;
         }
+        let lamps = if clock.shed_mode == 2 { 0.35 } else { 0.10 };
+        let sky = SkyState::at(f64::from(clock.elapsed), lamps, clock.adapt);
+        let until_dawn = (9 * 60 + 34_u32).saturating_sub((clock.elapsed.max(0.0) / 60.0) as u32);
+        self.yard.set_shed_mode(clock.shed_mode);
+        self.yard.set_countdown(until_dawn);
+        self.yard.set_highlight(target == Some(Use::SwitchShed));
         self.yard.draw(scene);
-        self.catalogue.draw(scene, optic);
+        self.catalogue.draw_at(scene, optic, &sky, self.constellations);
         page.show("dot", optic == Optic::Eye);
         page.show("finder", optic == Optic::Finder);
         page.show("stop", optic != Optic::Eye);
@@ -137,31 +160,45 @@ impl View for TelescopeView {
         } else {
             page.set("diameter", "");
         }
-        page.keep_playing(1, "wind", Heard::default());
         let dt = (now - self.before).clamp(0.0, 0.1) as f32;
         self.before = now;
+        let body_pos = world.get_or_default::<Spot>(me).at.narrow();
+        let walker = world.get_or_default::<Walker>(me);
+        let speed = if aim.view == 0 { walker.velocity.along_plane(Vec3::Y).length() } else { 0.0 };
+        let grounded = aim.view == 0 && walker.air_time < 0.1;
+        self.audio.update(page, body_pos, speed, grounded, clock.shed_mode == 2, dt);
+        let state = (rig.phase, rig.fitted, clock.shed_mode, aim.view);
+        if let Some((prev_phase, prev_fitted, prev_mode, prev_view)) = self.previous {
+            if rig.phase == handling::LIFT && prev_phase != handling::LIFT {
+                self.audio.on_lift(page, rig.fitted == 0);
+            }
+            if (rig.phase == handling::FIT && prev_phase != handling::FIT)
+                || (rig.fitted > prev_fitted && prev_phase != handling::FIT)
+            {
+                self.audio.on_fit(page, prev_fitted == 0);
+            }
+            if clock.shed_mode != prev_mode {
+                self.audio.on_switch(page, clock.shed_mode != 0, true);
+            }
+            if aim.view != prev_view {
+                self.audio.on_optic_switch(page);
+            }
+        }
+        self.previous = Some(state);
         if aim.view != 0 {
             page.set("prompt", "");
             page.set(
                 "hint",
                 match optic {
-                    Optic::Eye => "1×   ·   WASD aim   Shift fine   E finder   Q exit",
+                    Optic::Eye => "1×   ·   WASD aim   Shift fine   E finder   N lines   Q exit",
                     Optic::Finder => "8×50   ·   WASD aim   Shift fine   E eyepiece   V sight   Q exit",
                     Optic::Plossl => "32 mm   ·   WASD aim   Shift fine   E finder   V sight   Q exit",
                 },
             );
             return;
         }
-        self.gear.draw(session, now, dt, scene, rig);
-        let walker = world.get_or_default::<Walker>(me);
-        if walker.air_time < 0.1 {
-            self.walked += walker.velocity.length() * dt;
-        }
-        if self.walked > 1.35 {
-            self.walked = 0.0;
-            page.play("step", Heard::default());
-        }
-        let prompt = match rig.action(world, me) {
+        self.gear.draw(session, now, dt, scene, rig, target);
+        let prompt = match target {
             Some(Use::Observe) => "look through the finder",
             Some(Use::Lift) => {
                 ["lift the Big Tub 8", "pick up the 8×50 finder", "pick up the 32 mm eyepiece"]
@@ -170,11 +207,19 @@ impl View for TelescopeView {
             Some(Use::Fit) => {
                 ["fit the tube", "attach the finder", "insert the eyepiece"][rig.fitted as usize]
             }
+            Some(Use::SwitchShed) => match clock.shed_mode {
+                2 => "switch shed light to red",
+                1 => "turn shed light off",
+                _ => "turn shed light on",
+            },
             None => "",
         };
         page.set("prompt", prompt);
-        let hint =
-            if rig.carrier == me && rig.busy() { "" } else { "WASD walk   ·   Mouse look   ·   E use" };
+        let hint = if rig.carrier == me && rig.busy() {
+            ""
+        } else {
+            "WASD walk   ·   Mouse look   ·   E use   ·   N sky lines"
+        };
         page.set("hint", hint);
     }
 }

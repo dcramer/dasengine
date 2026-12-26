@@ -2,7 +2,7 @@
 use das_client::Models;
 use das_math::{Quat, Random, Vec3};
 use das_plants::{Kind, Plant, Size};
-use das_render::{Body, Copied, Copies, CopyKind, MeshId, Pack, Scene, named};
+use das_render::{Body, Copied, Copies, CopyKind, Item, MeshId, Pack, Scene, named};
 use std::sync::Arc;
 use telescope_shared::gear::IMPORT;
 
@@ -15,33 +15,36 @@ pub struct Yard {
     trees: Option<Copies>,
     mode: u32,
     minutes: u32,
+    highlight_switch: bool,
 }
 
 impl Default for Yard {
     fn default() -> Self {
         // At the initial epoch (02:15 UTC) the Sun reaches -18 degrees
         // on the way up at 11:48:49 UTC. Round up to the next minute.
-        Self { pack: Pack::default(), trees: None, mode: 2, minutes: 9 * 60 + 34 }
+        Self { pack: Pack::default(), trees: None, mode: 2, minutes: 9 * 60 + 34, highlight_switch: false }
     }
 }
 
 impl Yard {
-    #[allow(dead_code, reason = "Called by the Wave 2E view at startup")]
     pub fn load(&mut self, models: &mut Models) {
         self.pack = models.pack("yard");
         self.pack.ask_all();
     }
 
     /// Mirror the server switch. 0 is off, 1 red, 2 white.
-    #[allow(dead_code, reason = "Called when the server switch state arrives")]
     pub fn set_shed_mode(&mut self, mode: u32) {
         self.mode = mode;
     }
 
     /// Minutes until astronomical dawn from the simulated night clock.
-    #[allow(dead_code, reason = "Called when the simulated time advances")]
     pub fn set_countdown(&mut self, minutes: u32) {
         self.minutes = minutes.min(99 * 60 + 59);
+    }
+
+    /// Highlight the 3-way shed switch plate when aimed at.
+    pub fn set_highlight(&mut self, highlight: bool) {
+        self.highlight_switch = highlight;
     }
 
     fn build(&mut self, scene: &mut Scene) {
@@ -140,6 +143,18 @@ impl Yard {
                     ..Body::default()
                 });
             }
+        }
+        if self.highlight_switch {
+            scene.items.push(Item {
+                id: named("switch", 0),
+                at: Vec3::new(6.070, 1.32, 0.55) - eye,
+                size: Vec3::new(0.012, 0.176, 0.106),
+                rounding: 0.004,
+                color: Vec3::new(0.72, 0.68, 0.56),
+                roughness: 0.56,
+                highlight: Vec3::new(0.95, 0.78, 0.42),
+                ..Item::default()
+            });
         }
     }
 }

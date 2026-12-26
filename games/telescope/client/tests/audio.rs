@@ -56,10 +56,13 @@ fn steps_follow_the_ground_underfoot() {
     use Surface::*;
     for (x, z, surface, step) in [
         (0.0, 3.0, Grass, "step_grass"),
+        (2.8, -0.7, Grass, "step_grass"),
         (2.29, -2.29, Stone, "step_stone"),
+        (3.37, -0.67, Stone, "step_stone"),
         (4.7, -0.7, Stone, "step_stone"),
         (4.7, 0.3, Grass, "step_grass"),
-        (-1.0, -2.95, Stone, "step_stone"),
+        (0.0, -2.74, Stone, "step_stone"),
+        (-0.7, -7.885, Stone, "step_stone"),
         (-1.5, -2.95, Grass, "step_grass"),
         (6.0, -0.7, Concrete, "step_concrete"),
         (11.2, 1.8, Concrete, "step_concrete"),

@@ -1,5 +1,5 @@
 //! Approach using ordinary walker sweeps. The server starts a clip only once the feet and gaze agree.
-use crate::{BEARING, EYEPIECE, FINDER, Rig, TUBE, sky::DEG};
+use crate::{BEARING, Rig, TUBE, sky::DEG};
 use das_entity::{Entity, World};
 use das_math::{Quat, Vec3, atan2, sin_cos};
 use das_movement::{Legs, Walker, Wish};
@@ -83,16 +83,17 @@ impl Rig {
             let x = if stepping_back { 9.07 } else { 9.61 };
             (Vec3::new(x, 0.0, TUBE.z), Vec3::X, -0.41)
         } else {
-            let goal = Vec3::new(if self.fitted == 1 { 0.82 } else { 1.0 }, 0.0, -1.10);
-            (goal, (self.next() - goal).along_plane(Vec3::Y).direction_or(-Vec3::Z), -0.51)
+            // Stand in front of the open hard case on the shed workbench while
+            // staying clear of the north-wall crate (max z = -2.2415).
+            let goal = Vec3::new(9.56, 0.0, self.next().z.max(-1.85));
+            (goal, (self.next() - goal).along_plane(Vec3::Y).direction_or(Vec3::X), -0.48)
         }
     }
 
     pub fn approach(self, world: &World) -> (Wish, bool) {
         let body = world.get_or_default::<Spot>(self.carrier);
         let feet = body.at.narrow();
-        let case = (FINDER + EYEPIECE) * 0.5;
-        let (goal, facing, pitch) = self.route(feet, Some(case));
+        let (goal, facing, pitch) = self.stance(feet);
         let walk = world.get_or_default::<Legs>(self.carrier).walk;
         let gap = (goal - feet).along_plane(Vec3::Y);
         let local = body.turn.inverse().turn(facing);
@@ -191,7 +192,7 @@ impl Rig {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Telescope;
+    use crate::{EYEPIECE, FINDER, Telescope};
     use das_game::new_world;
     use das_place::Place;
 

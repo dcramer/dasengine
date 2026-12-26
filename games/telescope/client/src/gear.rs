@@ -8,7 +8,7 @@ use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
 use telescope_shared::{
-    Rig, Telescope,
+    Action, Rig, Telescope,
     gear::{IMPORT, Joint, NAMES},
     handling::*,
 };
@@ -196,7 +196,19 @@ impl Gear {
         self.arms.ask("arms");
     }
 
-    pub fn draw(&mut self, session: &Session<Telescope>, now: f64, dt: f32, scene: &mut Scene, rig: Rig) {
+    pub fn pack(&self) -> Pack {
+        self.parts.clone()
+    }
+
+    pub fn draw(
+        &mut self,
+        session: &Session<Telescope>,
+        now: f64,
+        dt: f32,
+        scene: &mut Scene,
+        rig: Rig,
+        target: Option<Action>,
+    ) {
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
@@ -225,11 +237,22 @@ impl Gear {
         }
         for (i, part) in parts.into_iter().enumerate() {
             if let Some(mesh) = self.parts.mesh(NAMES[i], 0.) {
+                let highlight = match target {
+                    Some(Action::Lift) if i == rig.fitted as usize => Vec3::new(0.95, 0.78, 0.42),
+                    Some(Action::Fit)
+                        if (rig.fitted == 0 && (i == 3 || i == 4)) || (rig.fitted > 0 && i == 0) =>
+                    {
+                        Vec3::new(0.95, 0.78, 0.42)
+                    }
+                    Some(Action::Observe) if i <= 2 => Vec3::new(0.62, 0.82, 1.0),
+                    _ => Vec3::ZERO,
+                };
                 scene.bodies.push(Body {
                     id: named("equipment", i as u64),
                     mesh,
                     at: part.at - eye.at,
                     turn: part.turn * IMPORT,
+                    highlight,
                     ..Body::default()
                 });
             }
