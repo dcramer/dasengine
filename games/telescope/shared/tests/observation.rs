@@ -1,6 +1,7 @@
 //! Observations from tests/{sky,game,light}.test.ts at the slice's epoch.
 use das_math::{Vec3, asin, tan};
-use telescope_shared::sky::*;
+use std::f32::consts::TAU;
+use telescope_shared::{Aim, sky::*};
 
 #[test]
 fn jpl_horizons_for_the_yard() {
@@ -85,4 +86,50 @@ fn both_axes_invert_and_the_field_stop_tracks_the_physical_angle() {
             assert!((projected + limit).abs() < 0.00001, "{projected} vs {limit} {local:?}");
         }
     }
+}
+
+#[test]
+fn equatorial_axes_are_a_right_handed_orthonormal_basis_before_refraction() {
+    let [x, y, z] = AXES;
+    for axis in AXES {
+        assert!((axis.length_squared() - 1.0).abs() < 1e-6);
+    }
+    for pair in [x.dot(y), y.dot(z), z.dot(x)] {
+        assert!(pair.abs() < 1e-6);
+    }
+    assert!((x.cross(y).dot(z) - 1.0).abs() < 1e-6);
+}
+
+#[test]
+fn limiting_magnitudes_at_the_yard() {
+    let sky = observation();
+    for (optic, expected) in [(Optic::Eye, 6.008346), (Optic::Finder, 10.018825), (Optic::Plossl, 13.230524)]
+    {
+        let limit = optic.limit(&sky);
+        assert!((limit - expected).abs() < 1e-5, "{optic:?} limit {limit}");
+    }
+}
+
+#[test]
+fn nudges_follow_the_image_and_compensate_for_altitude_up_to_the_zenith() {
+    for (view, gain) in [(0, 1.0), (1, -1.0 / 8.0), (2, -1.0 / 37.5)] {
+        for (alt, factor) in [(0.0, 1.0), (60.0, 2.0), (89.0, 10.0)] {
+            let mut aim = Aim { view, az: 1.0, alt: alt * DEG, ..Aim::default() };
+            aim.nudge(0.02, 0.01);
+            assert!((aim.az - (1.0 + 0.02 * gain * factor)).abs() < 1e-6);
+            assert!((aim.alt - (alt * DEG + 0.01 * gain)).abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn nudges_wrap_at_north_and_stop_at_the_mount_limits() {
+    let mut aim = Aim { az: TAU - DEG, ..Aim::default() };
+    aim.nudge(2.0 * DEG, 0.0);
+    assert!((aim.az - DEG).abs() < 1e-6);
+    aim.nudge(-2.0 * DEG, -10.0 * DEG);
+    assert!((aim.az - (TAU - DEG)).abs() < 1e-6);
+    assert_eq!(aim.alt, -4.0 * DEG);
+    aim.nudge(0.0, 100.0 * DEG);
+    assert_eq!(aim.alt, 90.0 * DEG);
 }

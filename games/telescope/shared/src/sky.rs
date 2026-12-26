@@ -1,6 +1,6 @@
 //! Reference ephem.ts, orbits.ts, light.ts and optics.ts, restricted to the first observation.
-pub use crate::epoch::BODIES;
-use crate::epoch::{AXES, DISTANCE_AU, SUN};
+pub use crate::epoch::{AXES, BODIES};
+use crate::epoch::{DISTANCE_AU, SUN};
 use das_math::{Quat, Vec3, acos, asin, atan2, cos, exp, ln, powf, sin, sin_cos, tan};
 use std::f32::consts::{LN_10, PI, TAU};
 
@@ -80,11 +80,26 @@ impl Optic {
             Self::Finder => 50.0,
             Self::Plossl => 203.0,
         };
-        let pupil = (aperture / self.power()).min(7.0);
-        let optical = 2.3 + 5.0 * ln(aperture) / LN_10 + 0.35 * ln((self.power() / 30.0).max(1.0)) / LN_10;
-        optical
-            .min(faintest(sky.sqm - 5.0 * ln(pupil / 7.0) / LN_10) + 5.0 * ln(aperture / 7.0) / LN_10 - 0.4)
+        limiting_magnitude(sky, aperture, self.power())
     }
+}
+
+fn limiting_magnitude(sky: &Night, aperture: f32, power: f32) -> f32 {
+    // Only the part of the exit pupil that fits through a dark-adapted eye collects light.
+    let exit = aperture / power;
+    let effective = aperture * (7.0 / exit).min(1.0);
+    let bonus = (0.35 * ln((power / 30.0).max(1.0)) / LN_10).min(0.5);
+    let optical = 2.3 + 5.0 * ln(effective) / LN_10 + bonus;
+    let background = sky.sqm - 5.0 * ln(exit.min(7.0) / 7.0) / LN_10;
+    optical.min(faintest(background) + 5.0 * ln(effective / 7.0) / LN_10 - 0.4)
+}
+
+#[test]
+fn extra_aperture_and_power_stop_helping_at_the_pupil_and_optical_limits() {
+    let sky = observation();
+    assert_eq!(limiting_magnitude(&sky, 140.0, 10.0), limiting_magnitude(&sky, 70.0, 10.0));
+    let limit = limiting_magnitude(&sky, 100.0, 1200.0);
+    assert!((limit - 12.8).abs() < 1e-5, "{limit}");
 }
 
 pub struct Night {
