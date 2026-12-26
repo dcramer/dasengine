@@ -2,7 +2,8 @@
 use das_client::Models;
 use das_math::{Quat, Vec3, acos, cos, exp, powf, tan};
 use das_render::{Body, Pack, Puff, PuffKind, Scene, named};
-use telescope_shared::sky::{BODIES, DEG, Optic, equatorial, moon_radius, observation, to_world};
+use std::collections::BTreeMap;
+use telescope_shared::sky::{BODIES, DEG, Night, Optic, equatorial, moon_radius, observation, to_world};
 
 struct Star {
     dir: Vec3,
@@ -12,8 +13,15 @@ struct Star {
 
 #[derive(Default)]
 pub struct Catalogue {
+    night: Option<Night>,
     stars: Vec<Star>,
+    cells: BTreeMap<[i32; 3], Vec<usize>>,
     moon: Pack,
+}
+
+// Cubes on the unit sphere avoid seams at north and singularities at the zenith.
+fn cell(coordinate: f32) -> i32 {
+    (coordinate / 0.03).floor() as i32
 }
 
 fn color(index: f32) -> Vec3 {
@@ -39,6 +47,8 @@ impl Catalogue {
     pub fn load(&mut self, models: &mut Models) {
         self.moon = models.pack("moon");
         self.moon.ask("moon");
+        self.stars.clear();
+        self.cells.clear();
         let night = observation();
         let moon = BODIES[0].0;
         let mut put = |eq: Vec3, mag: f32, bv: f32| {
@@ -82,10 +92,37 @@ impl Catalogue {
         for (&(dir, mag), bv) in BODIES[1..].iter().zip([0.9, 0.65, 1.45, 0.85, 1.0, 0.1, 0.0]) {
             put(dir, mag, bv);
         }
+        self.night = Some(night);
         self.stars.sort_by(|a, b| a.magnitude.total_cmp(&b.magnitude));
+        for (i, star) in self.stars.iter().enumerate() {
+            self.cells.entry(star.dir.to_array().map(cell)).or_default().push(i);
+        }
+    }
+
+    fn candidates(&self, optic: Optic, forward: Vec3, faintest: f32, mut visit: impl FnMut(&Star)) {
+        // The naked eye needs only the bright end of the whole catalogue.
+        if optic == Optic::Eye {
+            self.stars.iter().take_while(|s| s.magnitude < faintest).for_each(visit);
+            return;
+        }
+        // Each coordinate difference is at most the chord, which is shorter than the
+        // angle in radians. Allow for rounding at the padded field stop.
+        let radius = optic.field() * 0.52;
+        let range = |v| cell(v - radius)..=cell(v + radius);
+        let z = range(forward.z);
+        for x in range(forward.x) {
+            for y in range(forward.y) {
+                let row = [x, y, *z.start()]..=[x, y, *z.end()];
+                for (_, indices) in self.cells.range(row) {
+                    let stars = indices.iter().map(|&i| &self.stars[i]);
+                    stars.take_while(|s| s.magnitude < faintest).for_each(&mut visit);
+                }
+            }
+        }
     }
 
     pub fn draw(&self, scene: &mut Scene, optic: Optic) {
+        let Some(night) = &self.night else { return };
         let eye = scene.eye;
         let moon = to_world(BODIES[0].0);
         // Eye-relative distances put the yard in front without giving the sky any parallax.
@@ -105,17 +142,20 @@ impl Catalogue {
             });
         }
         let forward = eye.turn.forward();
-        let limit = optic.limit(&observation());
+        let limit = optic.limit(night);
         let slope = tan(eye.field_of_view / 2.0);
         let edge = cos(optic.field() * 0.51);
         let up = eye.turn.up();
-        for star in self.stars.iter().take_while(|s| s.magnitude < limit + 0.75) {
+        let right = eye.turn.right();
+        self.candidates(optic, forward, limit + 0.75, |star| {
             let depth = star.dir.dot(forward);
             if depth <= 0.0
                 || (optic != Optic::Eye && depth < edge)
                 || star.dir.dot(up).abs() > depth * (slope * 1.01)
+                // No canvas size here. Keep a one percent border even at 2.5:1.
+                || star.dir.dot(right).abs() > depth * (slope * 1.01 * 2.5)
             {
-                continue;
+                return;
             }
             // Set the width in fractions of the picture height. More flux changes brightness first.
             let flux = powf(10.0, 0.4 * (limit - star.magnitude));
@@ -131,7 +171,7 @@ impl Catalogue {
                 glow: visible * (0.25 * powf(flux, 0.66)).min(4.0),
                 ..Puff::default()
             });
-        }
+        });
     }
 }
 
@@ -140,6 +180,52 @@ mod tests {
     use super::*;
     use das_math::atan2;
     use das_render::{Eye, MeshId};
+    use telescope_shared::sky::pointing;
+
+    #[test]
+    fn indexed_views_match_a_full_scan_of_the_sky() {
+        let mut catalogue = Catalogue::default();
+        catalogue.load(&mut Models::finished(&mut |_| MeshId::made(0)));
+        let night = observation();
+        let moon = Quat::facing(to_world(BODIES[0].0), Vec3::Y);
+        let key = |at: Vec3| at.to_array().map(f32::to_bits);
+        for tube in [
+            moon,
+            pointing(213.0 * DEG, 17.0 * DEG),
+            pointing(359.98 * DEG, 89.95 * DEG),
+            pointing(0.02 * DEG, 40.0 * DEG),
+            pointing(90.0 * DEG, -4.0 * DEG),
+        ] {
+            for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+                let turn = optic.turn(tube);
+                let mut scene = Scene::empty(Eye { at: Vec3::ZERO.wide(), turn, field_of_view: optic.fov() });
+                catalogue.draw(&mut scene, optic);
+                let mut actual: Vec<_> = scene.puffs.iter().map(|p| key(p.at)).collect();
+
+                // Scan every direction, including the border for points straddling the edge.
+                let mut expected = Vec::new();
+                let faintest = optic.limit(&night) + 0.75;
+                for star in &catalogue.stars {
+                    if star.magnitude >= faintest {
+                        continue;
+                    }
+                    let local = turn.inverse().turn(star.dir);
+                    let visible = if optic == Optic::Eye {
+                        let height = -local.z * tan(optic.fov() / 2.0) * 1.01;
+                        local.y.abs() <= height && local.x.abs() <= 2.5 * height
+                    } else {
+                        -local.z >= cos(0.51 * optic.field())
+                    };
+                    if visible {
+                        expected.push(key(star.dir * 80.0));
+                    }
+                }
+                actual.sort_unstable();
+                expected.sort_unstable();
+                assert_eq!(actual, expected, "{optic:?} at {tube:?}");
+            }
+        }
+    }
 
     #[test]
     fn local_tiles_cover_the_whole_finder_while_approaching_the_moon() {
