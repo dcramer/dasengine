@@ -3,6 +3,7 @@
 #[allow(clippy::excessive_precision)]
 mod epoch;
 pub mod sky;
+pub mod yard;
 
 use das_entity::{Entity, World, component};
 use das_game::Game;
