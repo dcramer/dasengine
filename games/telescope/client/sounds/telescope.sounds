@@ -38,7 +38,7 @@ recorded tube_hum loud 0.012
 
 sound owl
 says A distant owl hoots
-recorded owl loud 0.04
+recorded owl loud 0.028
 
 sound dog vary 0.025
 says A dog barks in the distance
@@ -83,7 +83,7 @@ sound switch_off vary 0.02
 recorded switch_off loud 0.21
 
 sound switch_big vary 0.02
-recorded switch_big loud 0.24
+recorded switch_big loud 0.15
 
 sound door_open vary 0.02
 recorded door_open loud 0.34
@@ -99,4 +99,4 @@ sound rattle vary 0.05
 recorded rattle loud 0.13
 
 sound thud_soft vary 0.05
-recorded thud_soft loud 0.18
+recorded thud_soft loud 0.12

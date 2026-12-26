@@ -7,6 +7,7 @@ Run from the repository root with a checkout of dcramer/telescope-simulator
 import argparse
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 
@@ -37,7 +38,7 @@ def build(audio, work):
         # Decode from the start for gapless MP3 trimming even on short transients.
         # Car and train exceed LONGEST_CLIP (30 s). Store their whole passes at
         # 21 kHz in 24 kHz WAVs. The recorded layers restore time and pitch at 7/8.
-        rate = 21000 if duration > 30 else RATE
+        rate = 21000 if name in ("car", "train") else RATE
         filters = f"atrim=start={start}:duration={duration},aresample={rate},asetrate={RATE}"
         wav = work / f"{name}.wav"
         subprocess.run([
@@ -74,5 +75,7 @@ if __name__ == "__main__":
     audio = parser.parse_args().reference / "public/audio"
     if not (audio / "manifest.json").is_file():
         parser.error("Missing public/audio/manifest.json. Pass the telescope-simulator checkout root.")
+    if not shutil.which("ffmpeg"):
+        parser.error("Cannot find ffmpeg. Install FFmpeg 7.0.2 and put it on PATH.")
     with tempfile.TemporaryDirectory(prefix="telescope-audio-") as folder:
         build(audio, Path(folder))
