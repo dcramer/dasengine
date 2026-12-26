@@ -3,18 +3,16 @@ use crate::grips::{CAP_RIM, CLIPS, MASK_RIM};
 use das_client::{Models, Session};
 use das_entity::Entity;
 use das_math::{Quat, Vec3, asin, atan2, cos, exp, sin};
-use das_motion::{Pose, Rig as Skeleton};
-use das_movement::Walker;
+use das_motion::{Player, Pose, Rig as Skeleton};
+use das_movement::{Legs, Walker};
 #[cfg(test)]
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
-#[cfg(test)]
-use telescope_shared::{Rig, gear::NAMES, handling::*};
 use telescope_shared::{
-    TargetInfo, Telescope, WorldTarget, eq_sim,
+    CROUCH_EYES, STAND_EYES, TargetInfo, Telescope, WorldTarget, eq_sim,
     gear::{IMPORT, Joint},
     items::{
         self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
@@ -22,11 +20,16 @@ use telescope_shared::{
         PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
 };
+#[cfg(test)]
+use telescope_shared::{Rig, gear::NAMES, handling::*};
 
 #[derive(Default)]
 pub struct Gear {
     parts: Pack,
     eq_parts: Pack,
+    body: Pack,
+    body_rig: Option<Skeleton>,
+    players: BTreeMap<Entity, Player>,
     arms: Pack,
     skeleton: Option<Skeleton>,
     walking: f32,
@@ -479,6 +482,8 @@ impl Gear {
         self.parts.ask_all();
         self.eq_parts = models.pack("eq_gear");
         self.eq_parts.ask_all();
+        self.body = models.pack("body");
+        self.body.ask("body");
         self.arms = models.pack("arms");
         self.arms.ask("arms");
     }
@@ -491,6 +496,58 @@ impl Gear {
         self.eq_parts.clone()
     }
 
+    fn draw_players(&mut self, session: &Session<Telescope>, now: f64, dt: f32, scene: &mut Scene) {
+        let Some(data) = self.body.moving("body") else { return };
+        // Takes stream after the coarsest mesh. Never draw the bind pose.
+        let [Some(idle), Some(walk), Some(run), Some(crouch)] =
+            ["idle", "walk", "run", "crouch"].map(|name| data.take(name))
+        else {
+            return;
+        };
+        let rig = self.body_rig.get_or_insert_with(|| Skeleton::of(&data.bones));
+        self.players.retain(|&entity, _| session.world.has::<Walker>(entity));
+        for (entity, (walker, legs)) in session.world.view::<(&Walker, &Legs)>() {
+            let Some(spot) = session.shown(entity, now) else { continue };
+            let at = (spot.at - scene.eye.at).narrow();
+            let Some(mesh) = self.body.mesh("body", at.length()) else { continue };
+            let player = self.players.entry(entity).or_default();
+            let speed = walker.velocity.along_plane(spot.turn.up()).length();
+            if speed > 0.12 {
+                player.walk(&data.takes, &[walk, run], speed);
+                // Player wraps at the end. Wrap at the start too for a backward stride.
+                if walker.velocity.dot(spot.turn.forward()) < -0.25 * speed
+                    && let Some(active) = player.take()
+                {
+                    player.speed = -player.speed;
+                    if player.at + dt * player.speed < 0. {
+                        player.at += data.takes[active].seconds();
+                    }
+                }
+            } else {
+                player.play(idle, true);
+            }
+            let mut pose = player.step(rig, &data.takes, dt);
+            let low = ((STAND_EYES - legs.eyes) / (STAND_EYES - CROUCH_EYES)).clamp(0., 1.);
+            if low > 0. {
+                let take = &data.takes[crouch];
+                let time = now.rem_euclid(f64::from(take.seconds())) as f32;
+                pose.blend(&Pose::of_take(rig, take, time), low);
+            }
+            let first = scene.bones.len() as u32;
+            scene.bones.extend(pose.bones(rig).map(|(turn, shift)| bone(turn, shift)));
+            scene.bodies.push(Body {
+                id: entity.to_bits(),
+                mesh,
+                at,
+                turn: spot.turn,
+                hidden: entity == session.me,
+                casts: true,
+                bones: first..scene.bones.len() as u32,
+                ..Body::default()
+            });
+        }
+    }
+
     pub fn draw_items(
         &mut self,
         session: &Session<Telescope>,
@@ -500,6 +557,7 @@ impl Gear {
         target: TargetInfo,
         grab_tube: Option<(Entity, f32, Quat)>,
     ) {
+        self.draw_players(session, now, dt, scene);
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
@@ -878,6 +936,7 @@ impl Gear {
         scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
         scene.bodies.push(Body {
             id: named("sleeves", 0),
+            casts: false, // Also excludes the first-person mesh from mirror rays.
             mesh,
             at: root.at - eye.at,
             turn: root.turn * IMPORT,
@@ -897,7 +956,7 @@ impl Gear {
         rig: Rig,
         target: Option<telescope_shared::Action>,
     ) {
-        use das_movement::{Legs, eyes};
+        use das_movement::eyes;
         use telescope_shared::Action;
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
@@ -981,6 +1040,7 @@ impl Gear {
         scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
         scene.bodies.push(Body {
             id: named("sleeves", 0),
+            casts: false, // Also excludes the first-person mesh from mirror rays.
             mesh,
             at: root.at - eye.at,
             turn: root.turn * IMPORT,

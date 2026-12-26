@@ -1,0 +1,274 @@
+# /// script
+# dependencies = ["numpy==2.4.6", "scipy==1.17.1", "pillow==13.0.0"]
+# ///
+"""Bake Microsoft Rocketbox Male_Adult_04 (see ../../ROCKETBOX-LICENSE.md).
+
+taskset -c 0-3 uv run --no-project body_model.py /tmp/telescope-ref/public/data
+Inputs from telescope-simulator 9ea996b3. See src/game/body.ts and tools/build-moves.py.
+"""
+import json
+from dataclasses import dataclass
+from io import BytesIO
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+from PIL import Image
+from scipy.spatial.transform import Rotation
+
+SIZE = .945
+CLIENT = Path(__file__).resolve().parents[1]
+
+
+@dataclass
+class Skeleton:
+    indices: dict
+    parent: dict
+    rest: dict
+    axes: dict
+
+
+def convert(source, folder):
+    glb = (source / 'body.glb').read_bytes()
+    length, = struct.unpack_from('<I', glb, 12)
+    scene = json.loads(glb[20:20+length])
+    data = bytearray(glb[28+length:])
+    views, accessors = scene['bufferViews'], scene['accessors']
+
+    def array(index):
+        a = accessors[index]
+        view = views[a['bufferView']]
+        dtype = {5121: 'u1', 5126: '<f4'}[a['componentType']]
+        width = {'VEC2': 2, 'VEC3': 3, 'VEC4': 4, 'MAT4': 16}[a['type']]
+        return np.frombuffer(data, dtype, a['count'] * width, view['byteOffset']).reshape(-1, width)
+
+    # Expand WebP for the importer, retaining the opacity atlas for the hair.
+    del scene['extensionsRequired'], scene['extensionsUsed']
+    for texture in scene['textures']:
+        texture['source'] = texture.pop('extensions')['EXT_texture_webp']['source']
+    for i, image in enumerate(scene['images']):
+        view = views[image.pop('bufferView')]
+        start = view['byteOffset']
+        image['uri'] = f'{i}.png'
+        image['mimeType'] = 'image/png'
+        Image.open(BytesIO(data[start:start+view['byteLength']])).save(folder / image['uri'])
+    hair = scene['materials'][2]
+    hair['alphaMode'] = 'MASK'
+    # Duplicating the hair cards on every level prevents the importer from converging.
+    hair['doubleSided'] = False
+    hair['pbrMetallicRoughness']['baseColorFactor'] = [(v / 255)**2.2 for v in (58, 47, 40)] + [1]
+
+    skin = scene['skins'][0]
+    nodes = scene['nodes']
+    names = {i: nodes[i]['name'].removeprefix('Bip01 ').replace(' ', '') for i in skin['joints']}
+    parent = {names[child]: name for i, name in names.items() for child in nodes[i].get('children', [])}
+    bind = array(skin['inverseBindMatrices'])
+    matrices = np.linalg.inv(bind.astype(float).reshape(-1, 4, 4).transpose(0, 2, 1))
+    rest = {names[i]: m[:3, 3] for i, m in zip(skin['joints'], matrices)}
+    axes = {names[i]: Rotation.from_matrix(m[:3, :3]) for i, m in zip(skin['joints'], matrices)}
+    indices = {name: i for i, name in names.items()}
+    joints = list(indices)
+    for i, name in names.items():
+        nodes[i]['name'] = 'Bip01_' + name
+
+    body = scene['meshes'][0]['primitives'][0]['attributes']
+    points, uv, bones, weights = [array(body[k]) for k in ('POSITION', 'TEXCOORD_0', 'JOINTS_0', 'WEIGHTS_0')]
+    tuck(points, uv, bones, weights, joints, rest)
+
+    # UpTwist sits exactly on its parent and never moves independently in
+    # these recordings. Keep its skin attached to that same pivot.
+    keep = [i for i, name in enumerate(joints) if not name.endswith('UpTwist')]
+    kept = [joints[i] for i in keep]
+    remap = np.array([kept.index(n if n in kept else parent[n]) for n in joints])
+    for mesh in scene['meshes']:
+        for part in mesh['primitives']:
+            ids = array(part['attributes']['JOINTS_0'])
+            ids[:] = remap[ids]
+            w = array(part['attributes']['WEIGHTS_0'])
+            for k in range(1, 4):
+                for earlier in range(k):
+                    same = (ids[:, earlier] == ids[:, k]) & (w[:, k] > 0)
+                    w[same, earlier] += w[same, k]
+                    w[same, k] = 0
+                    ids[same, k] = 0
+    skin['joints'] = [indices[n] for n in kept]
+    bind[:len(keep)] = bind[keep]
+    accessors[skin['inverseBindMatrices']]['count'] = len(keep)
+
+    scene['buffers'][0]['uri'] = 'model.bin'
+    rig = Skeleton(indices, parent, rest, axes)
+    soles = {}
+    for side, sign in [('L', 1), ('R', -1)]:
+        sole = (points[:, 1] < .04) & (points[:, 0]*sign > 0)
+        # Only the foot and toe influence the lowest 4 cm of each boot.
+        soles[side] = {}
+        for n in (side+'Foot', side+'Toe0'):
+            w = (weights[sole] * (bones[sole] == kept.index(n))).sum(axis=1)
+            soles[side][n] = (points[sole] - rest[n], w)
+    idle = animate(source, folder, scene, rig, soles)
+    relax(scene, array, rig, kept, idle)
+    (folder / 'model.bin').write_bytes(data)
+    (folder / 'body.gltf').write_text(json.dumps(scene, allow_nan=False))
+
+
+def animate(source, folder, scene, rig, soles):
+    indices, parent, rest, axes = rig.indices, rig.parent, rig.rest, rig.axes
+    nodes, views, accessors = scene['nodes'], scene['bufferViews'], scene['accessors']
+    moves = json.loads((source / 'moves.json').read_text())
+    rows = np.fromfile(source / 'moves.bin', '<i2').reshape(-1, 3 + 4*len(moves['bones']))
+    # Write animation arrays separately so the source buffer views stay valid.
+    tracks = bytearray()
+
+    def floats(values, kind):
+        block = np.asarray(values, dtype='<f4').tobytes()
+        views.append(dict(buffer=1, byteOffset=len(tracks), byteLength=len(block)))
+        tracks.extend(block)
+        a = dict(bufferView=len(views)-1, componentType=5126, count=len(values), type=kind)
+        if kind == 'SCALAR':
+            a.update(min=[0], max=[float(values[-1])])
+        accessors.append(a)
+        return len(accessors)-1
+
+    scene['animations'] = []
+    for name in ('idle', 'walk', 'run', 'crouch'):
+        clip = moves['clips'][name]
+        start, count = clip['from'], clip['frames']
+        frames = rows[start:start+count]
+        times = floats(np.arange(count+1) / moves['fps'], 'SCALAR')
+        channels, samplers = [], []
+        scene['animations'].append(dict(name=name, channels=channels, samplers=samplers))
+
+        def track(bone, path, values):
+            target = dict(node=indices[bone], path=path)
+            channels.append(dict(sampler=len(samplers), target=target))
+            loop = np.concatenate([values, values[:1]])
+            samplers.append(dict(input=times, output=floats(loop, 'VEC4' if path == 'rotation' else 'VEC3')))
+
+        # Recorded quaternions are world-space deltas from bind. glTF wants
+        # absolute local rotations. The importer itself turns +Z into -Z.
+        turns = {n: Rotation.from_quat(frames[:, 3+4*i:7+4*i]) for i, n in enumerate(moves['bones'])}
+        turns['Head'] = Rotation.identity(count)  # look straight along the player's yaw
+        if name == 'idle':
+            idle = {n: turn[0] for n, turn in turns.items()}
+        at = {'Pelvis': frames[:, :3] / 10000}
+        for n, turn in turns.items():
+            local = turn * axes[n]
+            if n in parent:
+                p = parent[n]
+                at[n] = at[p] + turns[p].apply(rest[n] - rest[p])
+                local = (turns[p] * axes[p]).inv() * local
+            track(n, 'rotation', local.as_quat())
+
+        # Use the weighted soles, not the ankle pivots. Retain airborne
+        # frames of a run. For stationary takes settle both boots.
+        floors = {}
+        for side, boot in soles.items():
+            heights = sum((turns[n].as_matrix()[:, 1] @ offsets.T + at[n][:, 1:2]) * w
+                          for n, (offsets, w) in boot.items())
+            floors[side] = heights.min(axis=1)
+        floor = np.minimum(floors['L'], floors['R'])
+        if name == 'run':
+            floor = np.minimum(floor, 0.)
+        # The pupils in the face atlas are at y=1.686, z=.112 in bind.
+        # Centre their mean over the spot, keeping the recording's natural bob.
+        eyes = at['Head'] + ([0, 1.686, .112] - rest['Head'])
+        lift = (1.02 if name == 'crouch' else 1.65) / SIZE - (eyes[:, 1] - floor).mean()
+        root = at['Pelvis'].copy()
+        root[:, [0, 2]] -= eyes[:, [0, 2]].mean(axis=0)
+        root[:, 1] += lift - floor
+        track('Pelvis', 'translation', root)
+
+        # Share the height adjustment between thighs and shins so the
+        # soles stay put and the jacket and collar stay together.
+        for side, y in floors.items():
+            shift = np.zeros_like(root)
+            shift[:, 1] = -lift if clip['speed'] else floor - y - lift
+            for n in (side+'Calf', side+'Foot'):
+                p = parent[n]
+                local = (turns[p] * axes[p]).inv().apply(shift / 2)
+                track(n, 'translation', nodes[indices[n]]['translation'] + local)
+
+    scene['buffers'].append(dict(uri='clips.bin', byteLength=len(tracks)))
+    (folder / 'clips.bin').write_bytes(tracks)
+    return idle
+
+
+def relax(scene, array, rig, joints, idle):
+    # Mirror rays attach each triangle to just one bone. Starting the arms
+    # at rest by the sides keeps the shoulder seams together in reflection.
+    # Rebind to the new rest pose. The recorded local tracks stay unchanged.
+    nodes = scene['nodes']
+    bind = array(scene['skins'][0]['inverseBindMatrices'])
+    posed = {}
+    transforms = []
+    for i, n in enumerate(joints):
+        old = rig.rest[n]
+        parent = rig.parent.get(n)
+        if parent:
+            idle.setdefault(n, idle[parent])  # unrecorded twist joints
+            posed[n] = posed[parent] + idle[parent].apply(old - rig.rest[parent])
+        else:
+            posed[n] = old
+        turn = idle[n] * rig.axes[n]
+        local = (idle[parent] * rig.axes[parent]).inv() * turn if parent else turn
+        nodes[rig.indices[n]]['rotation'] = local.as_quat().tolist()
+        matrix = np.eye(4)
+        matrix[:3, :3] = turn.as_matrix()
+        matrix[:3, 3] = posed[n]
+        transforms.append(matrix @ bind[i].reshape(4, 4).T)
+        bind[i] = np.linalg.inv(matrix).T.ravel()
+
+    for mesh in scene['meshes']:
+        for part in mesh['primitives']:
+            attr = part['attributes']
+            indices = array(attr['JOINTS_0'])
+            weights = array(attr['WEIGHTS_0'])
+            skin = np.einsum('ij,ijkl->ikl', weights, np.array(transforms)[indices])
+            points = array(attr['POSITION'])
+            normals = array(attr['NORMAL'])
+            points[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], points) + skin[:, :3, 3]
+            normals[:] = np.einsum('ijk,ik->ij', skin[:, :3, :3], normals)
+            normals[:] /= np.linalg.norm(normals, axis=1, keepdims=True)
+            scene['accessors'][attr['POSITION']].update(min=points.min(axis=0).tolist(),
+                                                        max=points.max(axis=0).tolist())
+
+
+def tuck(points, uv, bones, weights, joints, rest):
+    """Taper the jacket at each wrist without touching the palm UV island."""
+    def ease(t):
+        t = np.clip(t, 0., 1.)
+        return t*t*(3-2*t)
+
+    for side in 'LR':
+        hand = rest[side+'Hand']
+        axis = rest[side+'Forearm'] - hand
+        axis /= np.linalg.norm(axis)
+        t = (points - hand) @ axis
+        offset = points - hand - np.outer(t, axis)
+        radius = np.linalg.norm(offset, axis=1)
+        sleeve = (radius < .11) & (t > -.039) & (t < .23) & (uv[:, 1] <= .83)
+        tip = sleeve & (t < .055)
+        bones[tip] = [joints.index(side+'ForeTwist1'), 0, 0, 0]
+        weights[tip] = [1, 0, 0, 0]
+        # Keep the folds distinct. Clamping the whole hem to one radius
+        # and depth would lay the inside and outside on top of each other.
+        taper = .13 * (1-ease((t-.15)/.08)) + .16 * (1-ease((t-.038)/.029))
+        points[sleeve] -= offset[sleeve] * taper[sleeve, None]
+
+
+if __name__ == '__main__':
+    if len(sys.argv) != 2:
+        sys.exit('Pass the telescope-simulator public/data directory containing body.glb and moves.*')
+    with tempfile.TemporaryDirectory() as scratch:
+        folder = Path(scratch)
+        convert(Path(sys.argv[1]), folder)
+        pack = folder / 'body.pack'
+        subprocess.run(['cargo', 'das', 'import', pack, f'size={SIZE}', 'pixels=1000', f'body={folder}/body.gltf'],
+                       cwd=CLIENT.parents[2], check=True)
+        if pack.stat().st_size > 4_000_000:
+            sys.exit(f'{pack.stat().st_size} bytes exceeds 4 MB. Reduce texture density with pixels=.')
+        shutil.copyfile(pack, CLIENT / 'assets' / pack.name)
