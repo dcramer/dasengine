@@ -260,6 +260,7 @@ impl Rules for TelescopeRules {
                 GuideCommand::None => {}
                 GuideCommand::SelectTarget(idx) => field_tools.select_target(Some(idx)),
                 GuideCommand::ClearTarget => field_tools.select_target(None),
+                GuideCommand::WaitMinutes(0) => lights.elapsed = 0.0,
                 GuideCommand::WaitMinutes(mins) => tools::advance_night(&mut lights.elapsed, mins),
                 GuideCommand::EnableLaser => {
                     let can_laser = obs.player.is_none()
@@ -647,8 +648,8 @@ impl Rules for TelescopeRules {
         // Advance das_forces rigid-body physics for dropped items, carry tracking, and fitted sync.
         items::step_gear(world, seconds);
 
-        // Advance night clock and dark adaptation (including white headlamp exposure).
-        lights.elapsed += if !obs.player.is_none() { 1.0 } else { 12.0 } * seconds;
+        // Advance night clock only while a player is connected, capped before
+        // sunrise so idle servers never drift into washed-out daytime.
         let player_pos = if !obs.player.is_none() {
             world.get::<Spot>(obs.player).map(|s| s.at.narrow())
         } else {
@@ -658,6 +659,8 @@ impl Rules for TelescopeRules {
             first.first().map(|(_, p)| *p)
         };
         if let Some(pos) = player_pos {
+            let rate = if !obs.player.is_none() { 1.0 } else { 12.0 };
+            lights.elapsed = (lights.elapsed + rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
             lights.tick_adaptation_with_extra(
                 pos,
                 doors.shed_closed(),
@@ -692,5 +695,51 @@ impl Rules for TelescopeRules {
             items::drop_item(world, player, held);
         }
         world.despawn(player);
+        // If no players remain connected, reset the night clock to dusk so the
+        // next visitor does not load into late twilight.
+        if world.view::<&Aim>().next().is_none()
+            && let Some(root) = world.only::<HouseLights>()
+            && let Some(mut lights) = world.get_mut::<HouseLights>(root)
+        {
+            lights.elapsed = 0.0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use das_game::new_world;
+    use das_server::Rules;
+
+    #[test]
+    fn night_clock_pauses_when_idle_caps_before_sunrise_and_resets_when_empty() {
+        let mut world = new_world::<Telescope>();
+        TelescopeRules::start(&mut world);
+        let root = world.only::<HouseLights>().unwrap();
+
+        // Idle server with zero players must NOT advance into morning daylight.
+        for _ in 0..600 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, 0.0);
+
+        // With a player joined, clock advances smoothly and caps at MAX_NIGHT_ELAPSED_S.
+        let player = TelescopeRules::join(&mut world, Account::GUEST);
+        for _ in 0..10 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        let after_10s = world.get::<HouseLights>(root).unwrap().elapsed;
+        assert!((after_10s - 120.0).abs() < 1e-3, "expected 120s at 12x, got {after_10s}");
+
+        // Long session must never drift past pre-dawn into washed-out 9 AM daylight.
+        for _ in 0..4000 {
+            TelescopeRules::tick(&mut world, 1.0);
+        }
+        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, tools::MAX_NIGHT_ELAPSED_S);
+
+        // When the last player leaves, clock resets cleanly back to dusk (20:15).
+        TelescopeRules::leave(&mut world, player);
+        assert_eq!(world.get::<HouseLights>(root).unwrap().elapsed, 0.0);
     }
 }

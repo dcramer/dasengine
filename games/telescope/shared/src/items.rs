@@ -4,7 +4,7 @@
 
 use crate::eq_sim::{self, EqSetup};
 use das_entity::{Entity, World, component};
-use das_forces::{Mass, Moving, SLEEPS_AFTER, step as step_forces, wake};
+use das_forces::{Mass, Moving, step as step_forces, wake};
 use das_math::{Quat, Vec3, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
@@ -393,8 +393,9 @@ fn collider_for(part: &PartSpec, solid: bool) -> Collider {
     }
 }
 
-fn sleeping() -> Moving {
-    Moving { still_for: SLEEPS_AFTER, ..Moving::default() }
+fn make_kinematic(world: &mut World, entity: Entity) {
+    world.remove::<Mass>(entity);
+    world.remove::<Moving>(entity);
 }
 
 /// Spawn all 11 independent gear entities at their shed home positions.
@@ -409,7 +410,7 @@ pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
             spare: if part.kind == PART_BIG_TUB_8 { CAP_ON } else { 0 },
             ..GearItem::default()
         };
-        let e = world.spawn((spot, collider_for(part, true), mass_for(part), sleeping(), item));
+        let e = world.spawn((spot, collider_for(part, true), item));
         if part.kind == PART_TRIPOD {
             world.insert(e, EqSetup::on_patio());
         }
@@ -921,7 +922,7 @@ fn park_home(world: &mut World, entity: Entity, place: Entity, mut gear: GearIte
     world.insert(entity, gear);
     world.insert(entity, Spot { at: part.home_at.wide(), turn: part.home_turn, place });
     world.insert(entity, collider_for(part, true));
-    world.insert(entity, sleeping());
+    make_kinematic(world, entity);
 }
 
 pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
@@ -945,7 +946,7 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     gear.parent = Entity::NONE;
     world.insert(item, gear);
     world.insert(item, collider_for(spec(gear.kind), false));
-    world.insert(item, sleeping());
+    make_kinematic(world, item);
     if was_fitted_larkspur
         && let Some(eq_e) = eq_setup_entity(world)
         && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
@@ -994,7 +995,7 @@ pub fn place_base(world: &mut World, player: Entity, item: Entity, at: Vec3, yaw
     world.insert(item, gear);
     world.insert(item, Spot { at: at.wide(), turn: Quat::around(Vec3::Y, -gear.az), place });
     world.insert(item, collider_for(spec(gear.kind), true));
-    world.insert(item, sleeping());
+    make_kinematic(world, item);
     if gear.kind == PART_TRIPOD {
         world.insert(item, EqSetup::placed_at(at));
     }
@@ -1022,7 +1023,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         parent_gear.az = (-atan2(-fwd.x, -fwd.z)).rem_euclid(TAU);
         world.insert(parent, parent_gear);
         world.insert(parent, Spot { turn: Quat::around(Vec3::Y, -parent_gear.az), ..parent_spot });
-        world.insert(parent, sleeping());
+        make_kinematic(world, parent);
         if gear.kind == PART_EQ_HEAD {
             world.insert(parent, EqSetup::placed_at(parent_spot.at.narrow()));
         }
@@ -1048,7 +1049,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     gear.parent = parent;
     world.insert(item, gear);
     world.insert(item, collider_for(spec(gear.kind), true));
-    world.insert(item, sleeping());
+    make_kinematic(world, item);
     sync_fitted_transforms(world);
     true
 }
@@ -1231,7 +1232,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
 pub fn step_gear(world: &mut World, dt: f32) {
     for (entity, _, item) in all_gear(world) {
         if item.state != STATE_LOOSE {
-            world.insert(entity, sleeping());
+            make_kinematic(world, entity);
         }
     }
     world.refresh::<Space>();
@@ -1246,7 +1247,6 @@ pub fn step_gear(world: &mut World, dt: f32) {
                     entity,
                     Spot { at: part.home_at.wide(), turn: part.home_turn, place: spot.place },
                 );
-                world.insert(entity, sleeping());
             }
             STATE_CARRIED => {
                 if let Some(goal) = carry_spot(world, item.holder, item.kind) {
@@ -1256,14 +1256,11 @@ pub fn step_gear(world: &mut World, dt: f32) {
                         Spot { at, turn: spot.turn.blend(goal.turn, blend), place: goal.place },
                     );
                 }
-                world.insert(entity, sleeping());
             }
             STATE_LOOSE if !spot.at.y.is_finite() || spot.at.y < -1.0 => {
                 park_home(world, entity, spot.place, item);
             }
-            STATE_FITTED => {
-                world.insert(entity, sleeping());
-            }
+            STATE_FITTED => {}
             _ => {}
         }
     }

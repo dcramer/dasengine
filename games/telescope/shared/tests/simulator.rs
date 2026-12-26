@@ -91,9 +91,8 @@ fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
         let entity = gear[idx];
         let item = *world.get::<GearItem>(entity).expect("GearItem missing");
         let spot = *world.get::<Spot>(entity).expect("Spot missing");
-        let mass = *world.get::<Mass>(entity).expect("Mass missing");
-        let moving = *world.get::<Moving>(entity).expect("Moving missing");
         assert!(world.has::<Collider>(entity));
+        assert!(!world.has::<Mass>(entity) && !world.has::<Moving>(entity));
         assert_eq!(find_kind(&world, kind), Some(entity));
         assert!(!spec(kind).id.is_empty() && !spec(kind).name.is_empty());
         assert_eq!(item.kind, kind);
@@ -102,10 +101,9 @@ fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
         assert_eq!(item.parent, Entity::NONE);
         assert_eq!(cap_on(&item), kind == PART_BIG_TUB_8, "only BigTub8 starts with dust cap on");
         assert!(spot.at.narrow().distance(home) < 1e-5, "part {kind} at {:?}", spot.at);
-        assert!((mass.kilograms - mass_kg).abs() < 1e-5);
-        assert!((mass.friction - 0.65).abs() < 1e-5);
-        assert!((mass.bounce - 0.05).abs() < 1e-5);
-        assert!(moving.is_asleep());
+        assert!((spec(kind).mass_kg - mass_kg).abs() < 1e-5);
+        assert!((spec(kind).friction - 0.65).abs() < 1e-5);
+        assert!((spec(kind).bounce - 0.05).abs() < 1e-5);
     }
     // Verify DobBase and Tripod are NOT pre-placed on the patio!
     let base_at = world.get::<Spot>(gear[PART_DOB_BASE as usize]).unwrap().at.narrow();
@@ -829,4 +827,60 @@ fn eq_part_targeting_and_surface_placement_reset_eq_setup() {
     let eq_patio = eq_setup(&world).expect("EqSetup attached on tripod");
     assert!(eq_patio.is_level());
     assert!((eq_patio.level_x_deg - eq_sim::PATIO_INIT_LEVEL_X_DEG).abs() < 1e-5);
+}
+
+#[test]
+fn assembled_equatorial_and_dobsonian_rigs_stay_centered_and_stationary() {
+    let (mut world, _place, gear, player) = setup_yard_world();
+    let tripod = gear[PART_TRIPOD as usize];
+    let eq_head = gear[PART_EQ_HEAD as usize];
+    let cw5 = gear[PART_CW5 as usize];
+    let larkspur = gear[PART_LARKSPUR_80 as usize];
+    let base = gear[PART_DOB_BASE as usize];
+    let dob = gear[PART_BIG_TUB_8 as usize];
+
+    let tripod_pos = Vec3::new(0.8, 0.0, 0.6);
+    assert!(pick_up(&mut world, player, tripod));
+    assert!(place_base(&mut world, player, tripod, tripod_pos, 0.4));
+    assert!(pick_up(&mut world, player, eq_head));
+    assert!(fit_item(&mut world, player, eq_head, tripod));
+    assert!(pick_up(&mut world, player, cw5));
+    assert!(fit_item(&mut world, player, cw5, eq_head));
+    assert!(pick_up(&mut world, player, larkspur));
+    assert!(fit_item(&mut world, player, larkspur, eq_head));
+
+    let base_pos = Vec3::new(-1.0, 0.0, 0.6);
+    assert!(pick_up(&mut world, player, base));
+    assert!(place_base(&mut world, player, base, base_pos, 0.0));
+    assert!(pick_up(&mut world, player, dob));
+    assert!(fit_item(&mut world, player, dob, base));
+
+    // Step 5 full seconds (300 ticks) of physics: fitted mounts must stay dead-still and centered.
+    for _ in 0..300 {
+        step_gear(&mut world, DT);
+    }
+    let tripod_spot = world.get::<Spot>(tripod).unwrap();
+    let head_spot = world.get::<Spot>(eq_head).unwrap();
+    let base_spot = world.get::<Spot>(base).unwrap();
+    assert!(
+        (tripod_spot.at.narrow() - tripod_pos).length() < 1e-5,
+        "tripod drifted from {tripod_pos:?} to {:?}",
+        tripod_spot.at.narrow()
+    );
+    assert!(
+        tripod_spot.turn.up().y > 0.9999,
+        "tripod tilted off-vertical under fitted EQ head: up={:?}",
+        tripod_spot.turn.up()
+    );
+    let expected_head = tripod_pos + Vec3::Y * TRIPOD_TOP_HEIGHT;
+    assert!(
+        (head_spot.at.narrow() - expected_head).length() < 1e-5,
+        "EQ head disconnected from tripod top: expected {expected_head:?}, got {:?}",
+        head_spot.at.narrow()
+    );
+    assert!(
+        (base_spot.at.narrow() - base_pos).length() < 1e-5,
+        "Dobsonian base drifted from {base_pos:?} to {:?}",
+        base_spot.at.narrow()
+    );
 }

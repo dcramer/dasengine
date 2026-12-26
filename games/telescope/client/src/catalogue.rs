@@ -492,8 +492,8 @@ impl Catalogue {
     }
 
     fn background(&self, scene: &mut Scene, sky: &SkyState, optic: Optic) {
-        // Preserve the yard's epoch lighting scale, compress the much brighter twilight.
-        scene.sky.strength *= powf(sky.night.total / self.epoch_light, 0.42);
+        // Preserve the yard's epoch lighting scale, compress brighter twilight without washing out.
+        scene.sky.strength *= powf((sky.night.total / self.epoch_light).clamp(0.15, 14.0), 0.42);
         let darkness = ((sky.night.sqm - 19.35) / 1.65).clamp(0., 1.) * sky.adapt;
         if darkness > 0.
             && let Some(mesh) = self.sky.mesh("milkyway", 0.)
