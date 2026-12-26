@@ -18,8 +18,8 @@ pub fn house_prop_solids() -> Vec<Solid> {
         obstacle(-6.201, -4.998, -12.5, -11.9, 0.768),
         obstacle(-3.77, -3.39, -10.88, -10.5, 0.81),
         // Console under the bell and the living room shelves.
-        obstacle(-0.04, 1.00, -13.91, -13.55, 1.18),
-        obstacle(-2.485, -1.435, -13.91, -13.59, 2.36),
+        obstacle(-0.045, 1.055, -13.889, -13.5235, 1.18),
+        obstacle(-2.485, -1.435, -13.915, -13.595, 2.44),
         // Counter, range, refrigerator, island and two stools.
         obstacle(1.75, 6.238, -10.8, -10.162, 1.27),
         obstacle(5.57, 6.238, -12.975, -10.8, 1.32),
@@ -30,11 +30,11 @@ pub fn house_prop_solids() -> Vec<Solid> {
         // Bedroom planter.
         obstacle(-3.415, -2.965, -17.595, -17.145, 0.68),
         // Headboard, platform with overhanging duvet, bedside tables and dresser.
-        obstacle(-7.808, -7.71, -16.853, -15.147, 1.485),
-        obstacle(-7.71, -5.65, -16.866, -15.134, 1.006),
-        obstacle(-7.78, -7.32, -15.13, -14.67, 0.8785),
-        obstacle(-7.78, -7.32, -17.33, -16.87, 0.8785),
-        obstacle(-2.75, -2.29, -17.18, -15.82, 1.22),
+        obstacle(-7.8125, -7.71, -16.85, -15.15, 1.493),
+        obstacle(-7.71, -5.6565, -16.8675, -15.1335, 1.007),
+        obstacle(-7.78, -7.2945, -15.13, -14.67, 0.8785),
+        obstacle(-7.78, -7.2945, -17.33, -16.87, 0.8785),
+        obstacle(-2.7755, -2.29, -17.18, -15.82, 1.22),
         // Tub, vanity and toilet.
         obstacle(-2.12, 0.715, -17.81, -17.07, 0.94),
         obstacle(-2.139, -1.599, -16.12, -15.08, 1.312),
@@ -45,11 +45,11 @@ pub fn house_prop_solids() -> Vec<Solid> {
         obstacle(1.637, 2.083, -17.603, -17.157, 0.68),
         // Desk, chair, paired east shelves and paired south shelves.
         obstacle(2.67, 4.33, -17.81, -17.11, 1.12),
-        obstacle(3.34, 3.76, -17.10, -16.58, 1.30),
-        obstacle(5.9, 6.22, -17.46, -16.41, 2.36),
-        obstacle(5.9, 6.22, -16.39, -15.34, 2.36),
-        obstacle(3.14, 3.99, -14.40, -14.08, 2.36),
-        obstacle(4.01, 4.86, -14.40, -14.08, 2.36),
+        obstacle(3.276, 3.844, -17.096, -16.52, 1.289),
+        obstacle(5.9, 6.22, -17.46, -16.41, 2.44),
+        obstacle(5.9, 6.22, -16.39, -15.34, 2.44),
+        obstacle(3.14, 3.99, -14.40, -14.08, 2.44),
+        obstacle(4.01, 4.86, -14.40, -14.08, 2.44),
     ]
 }
 
@@ -57,20 +57,25 @@ pub fn house_prop_solids() -> Vec<Solid> {
 fn furniture_supports_the_bell_lamps_clock_and_encyclopedias() {
     let bell = crate::yard::TOYS.iter().find(|toy| toy.mesh == "toy_bell").unwrap();
     let solids = house_prop_solids();
-    for at in [
-        bell.pos,
-        Vec3::new(0.15, 1.18, -13.66),
-        Vec3::new(-7.41, 0.88, -15.035),
-        Vec3::new(-7.55, 0.8785, -14.9),
-        Vec3::new(-7.55, 0.8785, -17.1),
-        Vec3::new(2.86, 1.121, -17.51),
-        Vec3::new(1.04, 1.475, -16.29),
+    // Include the full lamp feet and bell, not just their centres. The
+    // imported clock and desk lamp origins sit just above the timber.
+    for (at, radius, top) in [
+        (bell.pos, 0.068, 1.18),
+        (Vec3::new(0.15, 1.18, -13.66), 0.105, 1.18),
+        (Vec3::new(-7.41, 0.88, -15.035), 0.07, 0.8785),
+        (Vec3::new(-7.55, 0.8785, -14.9), 0.105, 0.8785),
+        (Vec3::new(-7.55, 0.8785, -17.1), 0.105, 0.8785),
+        (Vec3::new(2.86, 1.121, -17.51), 0.091, 1.12),
+        (Vec3::new(1.04, 1.475, -16.29), 0.1, 1.475),
     ] {
         assert!(
             solids.iter().any(|solid| {
                 let half = solid.size * 0.5;
                 let offset = at - solid.middle;
-                offset.x.abs() < half.x && offset.z.abs() < half.z && (offset.y - half.y).abs() < 0.002
+                offset.x.abs() + radius < half.x
+                    && offset.z.abs() + radius < half.z
+                    && (solid.middle.y + half.y - top).abs() < 1e-5
+                    && (offset.y - half.y).abs() < 0.002
             }),
             "check the furniture footprint and top height under {at:?}"
         );

@@ -1,14 +1,13 @@
 """Bake the five rooms from telescope-simulator 9ea996b, in Y-up metres.
 
-With Pillow (WebP, FreeType), DejaVu Serif Bold and Node, from the engine root:
-  taskset -c 4-7 npm install --prefix "$OUT" meshoptimizer@1.1.1 assimpjs@0.0.10
-  NODE_PATH="$OUT/node_modules" taskset -c 4-7 python3 -B games/telescope/client/tools/house_props.py "$REF" "$OUT"
+With Blender 5.2.6, Pillow (WebP, FreeType), DejaVu Serif Bold and Node:
+  taskset -c 0-3 npm install --prefix "$OUT" meshoptimizer@1.1.1
+  NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 -B games/telescope/client/tools/house_props.py "$REF" "$OUT"
 
-OUT is a scratch directory. Use --preview to keep just the intermediate glTFs.
+OUT is a scratch directory. --preview stops before packing, --render adds
+Cycles stills. --reuse uses glTFs already exported by house_furniture.py.
 Fittings and screen prints adapted from Telescope Simulator, copyright 2026
 David Cramer (Apache-2.0). Scans and surfaces by Poly Haven (CC0).
-Poly Haven 1K sources are cached in /tmp/polyhaven_house_cache. Only the book
-set needs assimpjs (MIT, wraps BSD-3-Clause Assimp) to convert FBX to glTF.
 The build uses meshoptimizer (MIT) and Pillow (HPND), like yard_models.py.
 """
 import gzip
@@ -17,16 +16,15 @@ import struct
 import subprocess
 import sys
 from collections import defaultdict
-from functools import cache
 from io import BytesIO
 from itertools import pairwise
-from math import cos, exp, hypot, pi, sin
+from math import cos, hypot, pi, sin
 from pathlib import Path
 from random import Random
-from urllib.request import Request, urlopen
 
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
+from house_furniture import SURFACES
 import yard_models as yard
 from yard_models import CLIENT, Y, ZERO, add, extent, rotate
 
@@ -107,26 +105,38 @@ def orient(node, point):
     return tuple(v+2*(q[3]*a+b) for v, a, b in zip(point, t, cross(q[:3], t)))
 
 
-def register_materials(doc):
+def register_materials(doc, furniture):
     for paint in doc["materials"]:
-        pbr = paint["pbrMetallicRoughness"]
+        pbr = paint.setdefault("pbrMetallicRoughness", {})
         for group, key in [(pbr, "baseColorTexture"), (pbr, "metallicRoughnessTexture"),
-                           (paint, "normalTexture")]:
+                           (paint, "normalTexture"), (paint, "emissiveTexture")]:
             if key in group:
                 group[key] = doc["textures"][group[key]["index"]]["file"]
         name = paint["name"]
-        if name in ("oak", "linen", "stone_counter"):
+        if furniture:
+            paint["name"] = "studio_"+name.replace(" ", "_")
+            paint.pop("doubleSided", None)
+            tile = SURFACES.get(name)
+            if tile:
+                pbr["baseColorTexture"] = tile+".png"
+                if tile == "planetarium":
+                    paint["emissiveTexture"] = tile+".png"
+                if tile in ("walnut", "oak", "stone", "cloth", "waffle", "quilted"):
+                    pbr["metallicRoughnessTexture"] = tile+"-r.png"
+                    paint["normalTexture"] = tile+"-n.png"
+        elif name in ("oak", "linen", "stone_counter"):
             tile = {"oak": "oak", "linen": "cloth", "stone_counter": "stone"}[name]
             pbr.update(baseColorTexture=tile+".png", metallicRoughnessTexture=tile+"-r.png",
                        baseColorFactor=[.82, .77, .66, 1] if tile == "cloth" else [1]*4)
             paint["normalTexture"] = tile+"-n.png"
         paint.pop("occlusionTexture", None)
-        materials[name] = paint
+        materials[paint["name"]] = paint
 
 
 def place(public, out, room, source, at=ZERO, yaw=0, scale=1):
-    doc, read = unpack(public/"models"/(source+".glb"), out)
-    register_materials(doc)
+    path = out/source if source.endswith(".gltf") else public/"models"/(source+".glb")
+    doc, read = unpack(path, out)
+    register_materials(doc, path.suffix == ".gltf")
     positions = []
     # Repeated planters and page edges carry tens of thousands of
     # triangles even though the details are submillimetre.
@@ -172,56 +182,8 @@ def place(public, out, room, source, at=ZERO, yaw=0, scale=1):
     return bounds
 
 
-CACHE = Path("/tmp/polyhaven_house_cache")
-
-
-def haven(asset, kind="gltf"):
-    """Keep the model and its relative texture/buffer URIs together between bakes."""
-    root = CACHE/asset
-    model = root/f"{asset}.{kind}"
-    if model.exists() and (kind != "fbx" or all((root/(c+".jpg")).exists() for c in COVERS)):
-        return model
-
-    def fetch(url):
-        with urlopen(Request(url, headers={"User-Agent": "dasengine-telescope-sim/1.0"}), timeout=60) as r:
-            return r.read()
-
-    files = json.loads(fetch("https://api.polyhaven.com/files/"+asset))
-    entry = files[kind]["1k"][kind]
-    if kind == "fbx":
-        # The FBX lists every jacket as a PNG. Only use the selected hardcover set.
-        extras = {f"{name}.jpg": files[name]["1k"]["jpg"] for name in COVERS}
-    else:
-        extras = entry["include"]
-    for uri, item in [*extras.items(), (model.name, entry)]:
-        path = root/uri
-        if not path.resolve().is_relative_to(root):
-            raise ValueError(f"Check unexpected Poly Haven path {uri} for {asset}")
-        if not path.exists():
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(fetch(item["url"]))
-    return model
-
-
-# The book set has no glTF release. Convert the first hardcover from the
-# CC0 FBX with Assimp, retaining the second UV set for interchangeable jackets.
-BOOK = """
-const fs = require('fs');
-require('assimpjs')().then(a => {
-  const files = new a.FileList();
-  files.AddFile('books.fbx', fs.readFileSync(process.argv[1]));
-  const result = a.ConvertFileList(files, 'gltf2');
-  if (!result.IsSuccess()) throw Error(result.GetErrorCode());
-  for (let i=0; i<result.FileCount(); i++) {
-    const f = result.GetFile(i);
-    fs.writeFileSync(f.GetPath(), f.GetContent());
-  }
-});
-"""
-COVERS = [f"book_hardcover_01_cover{i:02}" for i in (2, 6, 8, 24, 29, 35, 36, 48, 51, 54, 65, 66, 68, 34, 85, 87)]
-
-# Reduce the individual scans before making copies. Room-wide decimation
-# would spend the budget on chair stitching and lose little objects like pens.
+# Simplify the dense planters and page edges individually to preserve the
+# finer details on neighbouring objects.
 REDUCE = """
 const fs = require('fs'), s = require('meshoptimizer/simplifier').MeshoptSimplifier;
 s.ready.then(() => {
@@ -241,73 +203,6 @@ def reduced(vertices, order, limit):
         raw = subprocess.check_output(["node", "-e", REDUCE], input=data)
         order = [i for i, in struct.iter_unpack("<I", raw)]
     return [vertices[i] for i in order]
-
-
-def hardcover(out):
-    name = "decorative_book_set_01"
-    fbx = haven(name, "fbx")
-    subprocess.run(["node", "-e", BOOK, fbx], cwd=out, check=True)
-    doc, read = unpack(out/"result.gltf", out)
-    mesh = next(n["mesh"] for n in doc["nodes"] if n["name"] == COVERS[0])
-    prim = doc["meshes"][mesh]["primitives"][0]
-    pos, uv, normals = (read(prim["attributes"][k]) for k in ("POSITION", "TEXCOORD_1", "NORMAL"))
-    # FBX stores the spine along Z, with the jacket on the -Y edge.
-    unique = {}
-    ids = []
-    for i, in read(prim["indices"]):
-        x, y, z = pos[i]
-        a, b, c = normals[i]
-        vertex = (x, z, -y, *uv[i], a, c, -b)
-        ids.append(unique.setdefault(vertex, len(unique)))
-    book = reduced(list(unique), ids, 104)
-    atlas = Image.new("RGB", (1024, 768), "#e6dbc0")
-    for i, cover in enumerate(COVERS):
-        page = Image.open(fbx.parent/(cover+".jpg")).resize((248, 184), Image.Resampling.LANCZOS)
-        atlas.paste(page, (i%4*256+4, i//4*192+4))
-    atlas.save(out/(name+".png"))
-    yard.materials[name] = (name, (1, 1, 1), .62, 0, 0)
-    print(name, len(book)//3, "triangles per volume")
-    return book
-
-
-@cache
-def scan(out, asset):
-    doc, read = unpack(haven(asset), out)
-    register_materials(doc)
-    limits = {"modern_wooden_cabinet": 1900, "dining_chair_02": 3300,
-              "classic_laptop": 3100, "clipboard": 650, "steel_frame_shelves_01": 1100,
-              "wooden_display_shelves_01": 1200, "side_table_01": 950}
-    parts = {}
-    for node in doc["nodes"]:
-        if "mesh" not in node:
-            continue
-        assert not set(node).intersection(("scale", "children", "matrix")), asset
-        for prim in doc["meshes"][node["mesh"]]["primitives"]:
-            pos, uv, normals = (read(prim["attributes"][k]) for k in ("POSITION", "TEXCOORD_0", "NORMAL"))
-            verts = [add(orient(node, p), node.get("translation", ZERO))+t+orient(node, n)
-                     for p, t, n in zip(pos, uv, normals)]
-            mat = doc["materials"][prim["material"]]["name"]
-            order = [i for i, in read(prim["indices"])]
-            parts[node["name"], mat] = reduced(verts, order, limits.get(asset))
-    return parts
-
-
-def install(room, parts, at, size, yaw=0, roll=0):
-    """Fit local width, height and depth about the floor centre, then turn."""
-    bounds = extent(v[:3] for vertices in parts.values() for v in vertices)
-    origin = [(lo+hi)/2 if i != Y else lo for i, (lo, hi) in enumerate(bounds)]
-    scale = [s/(hi-lo) for s, (lo, hi) in zip(size, bounds)]
-
-    def turn(p):
-        return rotate(rotate(p, yard.Z, roll), Y, yaw)
-
-    for (_, mat), vertices in parts.items():
-        placed = []
-        for v in vertices:
-            pos = turn(tuple((a-b)*s for a, b, s in zip(v, origin, scale)))
-            n = turn(tuple(a/s for a, s in zip(v[5:], scale)))
-            placed.append(add(at, pos)+v[3:5]+n)
-        yard.batches[room][mat].extend(placed[i:i+3] for i in range(0, len(placed), 3))
 
 
 def furnish(public, out):
@@ -335,179 +230,107 @@ def furnish(public, out):
     yard.batches["lenses"] = yard.batches.pop("lenses")
 
 
-def furniture(out):
-    # Fixed tops under the brass bell, the clock (lowest point 0.87877),
-    # the bedside lamp bases and the articulated lamp (lowest point 1.12005).
-    install("living", scan(out, "modern_wooden_cabinet"), (.48, .36, -13.73), (1.04, .82, .36))
-    for z in (-14.9, -17.1):
-        install("bedroom", scan(out, "side_table_01"), (-7.55, .36, z), (.46, .5185, .46), pi/2)
-    install("bedroom", scan(out, "vintage_wooden_drawer_01"), (-2.52, .36, -16.5), (1.36, .86, .46), -pi/2)
-    bed(out)
+def patterns(out):
+    rand = Random(675)
+    brush = Image.new("RGB", (128, 128))
+    strokes = ImageDraw.Draw(brush)
+    for i in range(128):
+        value = rand.randrange(213, 256)
+        strokes.line((i, 0, i, 127), fill=(value,)*3)
+    brush.save(out/"brush.png")
 
-    install("den", scan(out, "WoodenTable_01"), (3.5, .36, -17.46), (1.66, .76, .70))
-    install("den", scan(out, "dining_chair_02"), (3.55, .36, -16.84), (.42, .94, .52), pi)
-    install("den", scan(out, "classic_laptop"), (3.55, 1.1205, -17.48), (.42, .35, .315))
-    install("den", scan(out, "clipboard"), (3.982, 1.1205, -17.371), (.229, .042, .337), -.16)
-    supplies = scan(out, "stationery_supplies")
+    quilt = Image.open(out/"cloth.png").resize((1024, 1024))
+    draw = ImageDraw.Draw(quilt, "RGBA")
+    for n in range(0, 1024, 32):
+        for i, tone, width in [(0, (12, 22, 31, 74), 6), (4, (255, 255, 255, 104), 3)]:
+            draw.line((0, n+i, 1024, n+i), tone, width)
+            draw.line((n+i, 0, n+i, 1024), tone, width)
+    quilt.save(out/"waffle.png")
+    mattress = Image.open(out/"cloth.png").resize((1024, 1024))
+    seams = ImageDraw.Draw(mattress, "RGBA")
+    for n in range(-1024, 2048, 256):
+        for sign in (-1, 1):
+            seams.line((n, 0, n+sign*1024, 1024), (74, 51, 34, 68), 4)
+            seams.line((n+4, 0, n+sign*1024+4, 1024), (255, 253, 230, 105), 3)
+    mattress.save(out/"quilted.png")
+    for suffix in ("-n.png", "-r.png"):
+        (out/("quilted"+suffix)).write_bytes((out/("cloth"+suffix)).read_bytes())
+        (out/("waffle"+suffix)).write_bytes((out/("cloth"+suffix)).read_bytes())
 
-    def item(name):
-        return {k: v for k, v in supplies.items() if k[0].endswith("_"+name)}
+    jackets = Image.new("RGB", (512, 512))
+    font = ImageFont.truetype("DejaVuSerif-Bold.ttf", 25)
+    for i, (title, color) in enumerate(zip(
+        ["NEBULAE", "THE SUN", "NIGHT SKY", "ORBIT", "COSMOS", "STARS", "LUNA", "N.G.C."],
+        ["#233853", "#b66838", "#295351", "#702f3c", "#dfcda8", "#c38a36", "#424655", "#283037"],
+    )):
+        cover = Image.new("RGB", (512, 64), color)
+        ink = ImageDraw.Draw(cover)
+        gold = "#f3d694" if i != 4 else "#423b3a"
+        for j in (26, 36, 476, 486):
+            ink.line((j, 0, j, 64), gold, 4)
+        if i == 7:
+            ink.rectangle((79, 11, 316, 53), "#eee0ba")
+            ink.ellipse((392, 18, 420, 46), "#111820", gold, 4)
+            gold = "#24364d"
+        else:
+            ink.ellipse((389, 19, 415, 45), outline=gold, width=3)
+            ink.line((379, 43, 425, 21), gold, 3)
+        ink.text((192, 32), title, gold, font, anchor="mm")
+        jackets.paste(cover.transpose(Image.Transpose.ROTATE_270), (i*64, 0))
+    jackets.save(out/"binding.png")
 
-    install("den", item("pencilcup"), (3.946, 1.1205, -17.684), (.084, .084, .084))
-    for i, name in enumerate(("pencil_new_a", "pen_red", "pencil_new_b", "pen_blue")):
-        length = (.19, .14, .17, .16)[i]
-        install("den", item(name), (3.921+.014*i, 1.132+length/2, -17.684+.009*(i%2)),
-                (length, .008, .008), 0, pi/2+.12-.08*i)
-    install("den", item("pen_fancy"), (3.18, 1.121, -17.304), (.14, .014, .01), -.28)
-    install("den", item("eraser"), (3.197, 1.121, -17.376), (.045, .011, .019), .26)
-    libraries(out)
-
-
-def libraries(out):
-    # Heights of upward-facing timber faces in the two source meshes.
-    # The end panels on the low cabinet project above the centre shelf.
-    low = scan(out, "wooden_display_shelves_01")
-    rise = 1.115/(1.54241-.00044)
-    install("den", low, (1.045, .36, -16.60), (.32, rise*(1.55662-.00044), 1.02))
-    book = hardcover(out)
-    rand = Random(95)
-    name = "decorative_book_set_01"
-
-    def row(room, centre, yaw, start, count, stack=False, height=.30):
-        for cover in rand.sample(range(len(COVERS)), count):
-            thick = rand.uniform(.031, .059)
-            h = rand.uniform(.71, 1)*height
-            depth = rand.uniform(.16, .22)
-            offset = (start+thick/2, 0, rand.uniform(.01, .046))
-            jacket = []
-            for x, y, z, u, v, *n in book:
-                # The page edges lie outside the second UV island.
-                u, v = ((cover%4*256+4+248*u)/1024, (cover//4*192+4+184*v)/768) if v >= 0 else (.5, .5)
-                jacket.append((x, y, z, u, v, *n))
-            if stack:
-                offset = (-h/2, start+thick/2, .02)
-            at = add(centre, rotate(offset, Y, yaw))
-            install(room, {(name, name): jacket}, at, (thick, h, depth), yaw, -pi/2 if stack else 0)
-            start += thick+.002
-
-    for i, y in enumerate((.41389, .79014, 1.16508)):
-        for j in (-1, 0, 1):
-            if (i+j)%3:
-                row("den", (1.045, .36+rise*(y-.00044), -16.6-j*.333), pi/2, -.146, 5, height=.235)
-
-    frame = scan(out, "steel_frame_shelves_01")
-    for room, x, z, yaw, width in [
-        ("living", -1.96, -13.75, 0, 1.05),
-        ("den", 6.06, -16.935, -pi/2, 1.05), ("den", 6.06, -15.865, -pi/2, 1.05),
-        ("den", 3.565, -14.24, pi, .85), ("den", 4.435, -14.24, pi, .85),
+    for tile, ground, line, stars in [
+        ("planetarium", "#0a1931", "#295778", "#f4d5a2"),
+        ("atlas", "#f7e6c6", "#bda88f", "#273d54"),
     ]:
-        install(room, frame, (x, .36, z), (width, 2, .32), yaw)
-        for i, y in enumerate((1.32893, 6.38610, 11.44965, 16.51179)):
-            centre = (x, .36+2*(y+.01068)/21.39192, z)
-            side = rand.choice((-1, 1))
-            start = -width/2+.063 if side < 0 else .034
-            row(room, centre, yaw, start, rand.randint(5, 6), height=rand.uniform(.28, .38))
-            if (i+int(10*x))%3:
-                pile = add(centre, rotate((-.23*side*width, 0, 0), Y, yaw))
-                row(room, pile, yaw, 0, rand.randint(2, 4), stack=True, height=.27)
+        chart = Image.new("RGB", (512, 320), ground)
+        draw = ImageDraw.Draw(chart)
+        for cx in ([256] if tile == "planetarium" else [128, 384]):
+            radius = 152 if cx == 256 else 110
+            for r in range(radius, 0, -24):
+                draw.ellipse((cx-r, 160-r, cx+r, 160+r), outline=line, width=2)
+            for i in range(12):
+                a = i*pi/6
+                draw.line((cx, 160, cx+radius*cos(a), 160+radius*sin(a)), line)
+            for i in range(275):
+                x, y = rand.uniform(-radius, radius), rand.uniform(-radius, radius)
+                if hypot(x, y) < radius:
+                    r = 1 if i%9 else 2
+                    draw.ellipse((cx+x-r, 160+y-r, cx+x+r, 160+y+r), fill=stars)
+            points = [(cx+x, 160+y) for x, y in [(-95, -38), (-59, -44), (-31, -24), (4, -4),
+                                                 (55, -7), (65, 38), (12, 30), (4, -4)]]
+            draw.line(points, stars, 2)
+            for x, y in points:
+                draw.ellipse((x-4, y-4, x+4, y+4), stars)
+        draw.text((16, 12), "URSA MAJOR", stars, ImageFont.truetype("DejaVuSerif-Bold.ttf", 14))
+        chart.save(out/(tile+".png"))
 
 
-def bed(out):
-    """Walnut platform with rolled upholstery, piped linen and a turned-back duvet."""
-    # Sew a repeatable herringbone into the scanned weave.
-    cloth = Image.open(out/"cloth.png").convert("RGB").resize((1024, 1024))
-    stitch = ImageDraw.Draw(cloth, "RGBA")
-    for x in range(-128, 1025, 128):
-        for y in range(-128, 1025, 128):
-            for shift, color, width in [(0, (18, 28, 38, 86), 10), (5, (255, 245, 227, 104), 4)]:
-                stitch.line([(x+shift, y), (x+64+shift, y+64), (x+shift, y+128)], color, width)
-    cloth.save(out/"duvet.png")
-    yard.materials["quilt"] = ("duvet", (.14, .28, .39), .93, 0, 0)
-    yard.materials["teal"] = ("cloth", (.16, .32, .32), .9, 0, 0)
-    with yard.solid((-6.74, .36, -16), form=None, batch_name="bedroom") as e:
-        yard.board(e, "walnut", (0, .219, 0), (2.05, .185, 1.66), .019)
-        yard.board(e, "oak", (0, .305, 0), (2.06, .036, 1.668), .011)
-        yard.board(e, "walnut", (-1.041, .61, 0), (.054, 1.03, 1.706), .024)
-        for x in (-.896, .896):
-            for z in (-.71, .71):
-                yard.turned(e, "walnut", (x, 0, z), [(.01, .028), (.024, .031), (.134, .058)], 12)
-                yard.turned(e, "brass", (x, 0, z), [(0, .028), (.016, .03)], 12)
+def furniture(public, out):
+    patterns(out)
+    if "--reuse" not in sys.argv:
+        subprocess.run(["blender", "-b", "-t", "4", "--factory-startup", "--python-exit-code", "1",
+                        "-P", Path(__file__).with_name("house_furniture.py"), "--", out,
+                        *(["--render"] if "--render" in sys.argv else [])], check=True)
 
-    def span(a, b):
-        return [x-y for x, y in zip(a[:3], b[:3])]
+    def piece(room, model, x, z, yaw=0):
+        place(public, out, room, model+".gltf", (x, .36, z), yaw)
 
-    def surface(mat, rows):
-        # Shared smooth normals across the folds, with UVs in cloth space.
-        grid = [[(x-6.74, y+.36, z-16, u, v) for x, y, z, u, v in row] for row in rows]
-        faces = yard.batches["bedroom"][mat]
-        smooth = []
-        for i, row in enumerate(grid):
-            line = []
-            for j, point in enumerate(row):
-                along = span(row[min(j+1, len(row)-1)], row[max(j-1, 0)])
-                across = span(grid[min(i+1, len(grid)-1)][j], grid[max(i-1, 0)][j])
-                n = cross(along, across)
-                line.append(point+tuple(v/hypot(*n) for v in n))
-            smooth.append(line)
-        for a, b in pairwise(smooth):
-            faces.extend([a[j-1], a[j], b[j], b[j-1]] for j in range(1, len(a)))
-
-    # Domed channels tighten into pinches where the stitched diamonds meet.
-    def cushion(i, j):
-        z, y = (j/64-.5)*1.65, .34+.756*i/28
-        u, v = z*pi/.20625, (y-.34)*pi/.189
-        edge = min(.825-abs(z), y-.34, 1.096-y)
-        seam = abs(sin(u+v)*sin(u-v))
-        loft = .022*seam**.42-.013*max(0, 1-seam*12)
-        x = -1.024+(.033+loft)*min(1, edge/.039)**.5
-        return x, y, z, z*1.3, y*1.3
-
-    surface("teal", [[cushion(i, j) for j in reversed(range(65))] for i in range(29)])
-
-    # Rounded mattress corners, a convex sidewall and two raised welt seams.
-    def ring(inset, y):
-        result = []
-        for corner, (x, z) in enumerate(((.91, .714), (-.91, .714), (-.91, -.714), (.91, -.714))):
-            for i in range(8):
-                a = (corner+i/7)*pi/2
-                r = .076-inset
-                result.append((.015+x+r*cos(a), y, z+r*sin(a), (corner+i/8)*.85, 3*y))
-        return result+[(*result[0][:3], 3.4, 3*y)]
-
-    profile = [(.068, .518), (.024, .513), (.008, .498), (.006, .489), (.001, .485),
-               (.006, .481), (.002, .42), (.006, .359), (.001, .355), (.006, .351), (.02, .324)]
-    surface("flax", [ring(r, y) for r, y in profile])
-    with yard.solid((-6.74, .36, -16), form=None, batch_name="bedroom") as e:
-        top = [p[:3] for p in ring(.068, .518)[:-1]]
-        yard.face(e, "flax", top, (0, 1, 0), [(x, z) for x, y, z in top])
-
-    # Sweep the duvet over both long edges and the foot. Its raised return
-    # starts beyond the pillow seams. Short diagonal ridges gather at the hem.
-    def duvet(x, z, lip):
-        dx, dz = max(0, x-.942), max(0, abs(z)-.736)
-        side = 1 if z >= 0 else -1
-        folds = sin(25*x+4*z)+.54*sin(47*x-6*z)+.36*cos(62*x+11*z)
-        wave = sin(18*z+2*x)+.48*sin(43*z-3*x)
-        tuck = .014*sin(8*z+.6)+.009*cos(14*z)
-        # Round the hanging corners instead of drawing them to a point.
-        fall = hypot(dx, dz)
-        gather = min(dx, dz)
-        x += .044*gather
-        z += side*.04*gather
-        y = .566+lip+.008*folds+.006*wave+.009*abs(sin(12*x+z)*sin(13*z))
-        y -= fall-.084*(1-exp(-fall/.084))
-        x += (.125+.008*wave)*(1-exp(-dx/.084))-dx+tuck*max(0, .45-x)
-        z += side*((.104+.008*folds)*(1-exp(-dz/.082))-dz)
-        return x, y, z
-
-    def panel(mat, profile):
-        surface(mat, [[(*duvet(x, z, lip), u, z*1.28) for z in (j*2.14/52-1.07 for j in range(53))]
-                      for x, lip, u in profile])
-
-    panel("quilt", [(-.222+i*1.472/46, 0, i/24) for i in range(47)])
-    panel("flax", [(-.196, -.038, 0), (-.29, -.031, .13), (-.335, -.006, .19),
-                   (-.342, .025, .23), (-.31, .051, .29), (-.242, .057, .387),
-                   (-.173, .044, .481), (-.142, .018, .531), (-.141, .002, .561)])
+    # Stay 5 mm east of the doorway at x=-.05. Give the lamp's 105 mm
+    # foot a full flat bearing surface clear of the 3 mm front bevel.
+    piece("living", "console", .505, -13.719)
+    piece("living", "library", -1.96, -13.755)
+    piece("bedroom", "bed", -6.74, -16, pi/2)
+    for z in (-14.9, -17.1):
+        piece("bedroom", "bedside", -7.55, z, pi/2)
+    piece("bedroom", "lowboy", -2.52, -16.5, -pi/2)
+    piece("den", "desk", 3.5, -17.46)
+    piece("den", "chair", 3.55, -16.82, pi+pi/15)
+    piece("den", "west", 1.045, -16.6, pi/2)
+    for i, z in enumerate((-16.935, -15.865)):
+        piece("den", "east"+str(i), 6.06, z, -pi/2)
+    for i, x in enumerate((3.565, 4.435)):
+        piece("den", "south"+str(i), x, -14.24, pi)
 
 
 def joinery():
@@ -843,7 +666,7 @@ def export(out, name, groups):
             paint = materials[mat].copy()
             pbr = paint["pbrMetallicRoughness"] = paint["pbrMetallicRoughness"].copy()
             for group, key in [(pbr, "baseColorTexture"), (pbr, "metallicRoughnessTexture"),
-                               (paint, "normalTexture")]:
+                               (paint, "normalTexture"), (paint, "emissiveTexture")]:
                 if key in group:
                     group[key] = texture(group[key])
         else:
@@ -864,6 +687,25 @@ def export(out, name, groups):
     (out/f"{name}.gltf").write_text(json.dumps(doc))
 
 
+def check_supports(room, groups):
+    """Check the visible timber and mattress after cutting, independently of the walk blockers."""
+    supports = {
+        "living": [(.44, -13.75, 1.18, .068), (.15, -13.66, 1.18, .105)],
+        "bedroom": [(-7.49, -16, .878, .1), (-7.55, -17.1, .8785, .105),
+                    (-7.55, -14.9, .8785, .105), (-7.41, -15.035, .8785, .065)],
+        "den": [(2.86, -17.51, 1.12, .091), (1.04, -16.29, 1.475, .09)],
+    }
+    for x, z, top, radius in supports.get(room, []):
+        material = "studio_cotton" if top == .878 else "studio_heartwood"
+        faces = [tri for tri in groups[material] if all(abs(p[Y]-top) < .0001 for p in tri)
+                 and normal(tri)[Y] > 0]
+        for i in range(17):
+            u, v = (x, z) if i == 0 else (x+radius*cos(i*pi/8), z+radius*sin(i*pi/8))
+            if not any(all((b[0]-a[0])*(v-a[2]) <= (b[2]-a[2])*(u-a[0])+1e-9
+                           for a, b in pairwise(tri+tri[:1])) for tri in faces):
+                raise ValueError(f"Restore {material} at y={top} under ({u}, {v}) in {room}.")
+
+
 def bake(public, out):
     out.mkdir(parents=True, exist_ok=True)
     for tile in ("walnut", "oak", "stone", "cloth"):
@@ -875,19 +717,24 @@ def bake(public, out):
                                             Image.new("L", image.size, 0)))
             image.save(out/(file+".png"), compress_level=1)
     furnish(public, out)
-    furniture(out)
+    furniture(public, out)
     joinery()
     posters(out)
     tool = contact_tool(out)
     for name, groups in yard.batches.items():
-        export(out, name, trim(tool, name, groups))
+        clean = trim(tool, name, groups)
+        missing = [key for key in groups if key.startswith("studio_") and key not in clean]
+        if missing:
+            raise ValueError(f"{name} lost {missing} during trimming. Separate parallel faces by over 1 mm.")
+        check_supports(name, clean)
+        export(out, name, clean)
     if "--preview" in sys.argv:
         return
     path = out/"house_props.pack"
     # Lower the top mip on the shared furniture atlases. Retain the
     # prints at full resolution and inherit the caller's CPU affinity.
     subprocess.run(["cargo", "das", "import", path,
-                    "most=100000", "pixels=185", "pixels.bedroom=128", "pixels.living=120", "pixels.den=120",
+                    "most=100000", "pixels=185",
                     *(f"pixels.{name}=1200" for name in yard.batches if name.startswith("poster_")),
                     *(out/f"{name}.gltf" for name in yard.batches)], check=True, cwd=CLIENT.parents[2])
     packed = two_levels(tool, path)
