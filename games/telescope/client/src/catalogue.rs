@@ -445,15 +445,27 @@ impl Field {
             * ARCSEC
             * (0.645 * error + self.params.defocus_arcsec.clamp(0., 120.) * (0.025 * error).min(0.35));
         let fraction = (error * 0.06).min(0.45) * ((stops - 4.) / 2.).min(1.);
-        // Redistribute the core into a widening, one-sided fan.
-        for (along, across, weight) in
-            [(0.25, 0., 0.4), (0.55, -0.14, 0.2), (0.55, 0.14, 0.2), (0.9, -0.32, 0.1), (0.9, 0.32, 0.1)]
-        {
-            scene.puffs.push(Puff {
-                at: core.at + (axis * along + side * across) * length,
-                glow: core.glow * fraction * weight,
-                ..*core
-            });
+        // Sample inside the point's half-maximum width, even at 267×.
+        // Midpoint weights integrate the linear taper to one. Divide by
+        // relative area as the fan widens so only the lost core flux moves.
+        let steps = (length / (0.44 * core.size)).ceil().max(5.) as usize;
+        for i in 0..steps {
+            let t = (i as f32 + 0.5) / steps as f32;
+            let along = t * length;
+            let at = core.at + axis * along;
+            let size = core.size.max(0.65 * along);
+            let scale = core.size / size;
+            let glow = core.glow * fraction * (2. * (1. - t) / steps as f32) * scale * scale;
+            // Resolve two overlapping shoulders inside the ±30° wedge
+            // only as it becomes wider than the seeing disc.
+            let wing = (1. - scale).min(0.22);
+            scene.puffs.push(Puff { at, size, glow: glow * (1. - 2. * wing), ..*core });
+            if wing > 0. {
+                let across = side * (0.34 * along);
+                for at in [at - across, at + across] {
+                    scene.puffs.push(Puff { at, size, glow: glow * wing, ..*core });
+                }
+            }
         }
         core.glow *= 1. - fraction;
     }
@@ -646,7 +658,8 @@ impl Catalogue {
             view_sky.moon = -Vec3::Y;
         }
         // The Moon anchors the shared ISS trajectory even in a moonless view.
-        let event_sky = sky;
+        let mut event_sky = *sky;
+        event_sky.night = view_sky.night;
         let sky = &view_sky;
         let field = Field::with_params(scene.eye, optic, params);
         let eq = field.equatorial(sky);
@@ -672,7 +685,7 @@ impl Catalogue {
                 field.star(scene, star, dir, stops, elapsed);
             }
         });
-        draw_sky_events(scene, event_sky, &field, elapsed, limit);
+        draw_sky_events(scene, &event_sky, &field, elapsed, limit);
         if show_constellations {
             self.figures(scene, sky, &field);
         }
@@ -984,18 +997,23 @@ fn draw_sky_events(scene: &mut Scene, sky: &SkyState, field: &Field, elapsed: f6
         }
     }
     if let Some(jet) = sky_events::active_aircraft(elapsed) {
-        let wing = jet.vel_dir.cross(jet.dir) * (2. * DEG / 60.);
+        let wing = jet.vel_dir.cross(jet.dir) * (2.65 * DEG / 60.);
+        let aft = -jet.vel_dir * (2.5 * DEG / 60.);
         let red = Vec3::new(1., 0.16, 0.10);
         let green = Vec3::new(0.16, 1., 0.36);
-        for (offset, color, pulse) in [
-            (-wing, red, 0.65),
-            (wing, green, 0.65),
-            (wing, Vec3::new(1., 1., 1.), jet.strobe_white),
-            (Vec3::ZERO, red, jet.beacon_red),
+        // The combined magnitude includes the flash. Keep the navigation
+        // lights at their steady magnitude and isolate the white tail strobe.
+        let nav_mag = 3.4;
+        let flash = if jet.strobe_white > 0.2 { 1.6 * jet.strobe_white } else { 0. };
+        for (offset, color, mag, pulse) in [
+            (-wing, red, nav_mag, 0.65),
+            (wing, green, nav_mag, 0.65),
+            (aft, Vec3::new(1., 1., 1.), jet.mag, flash),
+            (Vec3::ZERO, red, jet.mag, jet.beacon_red),
         ] {
             let dir = (jet.dir + offset).direction_or(jet.dir);
             if pulse > 0. && field.contains(dir, 0.) {
-                let mut p = light(dir, jet.mag, color);
+                let mut p = light(dir, mag, color);
                 p.glow *= pulse;
                 scene.puffs.push(p);
             }
@@ -1039,21 +1057,32 @@ fn draw_sky_events(scene: &mut Scene, sky: &SkyState, field: &Field, elapsed: f6
         coma.at = comet.dir * DEEP_DISTANCE;
         coma.size = radius * DEEP_DISTANCE;
         let pupil = field.optic.aperture_mm() / field.optic.power();
-        coma.glow *= 0.012 * (pupil / 5.).min(1.);
+        let contrast = (130. / sky.night.total).min(1.).sqrt();
+        coma.glow *= 0.032 * (pupil / 5.).min(1.) * contrast;
         if field.overlaps(comet.dir, radius) {
             scene.puffs.push(coma);
+            // A slightly paler, unresolved condensation inside the green coma.
+            scene.puffs.push(Puff {
+                size: coma.size * 0.24,
+                color: coma.color.blend(Vec3::new(1., 1., 1.), 0.4),
+                glow: coma.glow * 0.18,
+                ..coma
+            });
         }
+        // Nest the streaks at the coma and stagger their soft ends so
+        // the light fades down the tail without a row of bright knots.
         for i in 0..10 {
             let t = (i as f32 + 0.5) / 10.;
-            let dir = (comet.dir + comet.tail_dir * (t * length)).direction_or(comet.dir);
-            let width = radius * (0.45 + t);
-            if dir.y > 0. && field.overlaps(dir, width + length * 0.05) {
+            let segment = t * length;
+            let dir = (comet.dir + comet.tail_dir * (segment * 0.5)).direction_or(comet.dir);
+            let width = radius * (0.35 + 0.85 * t);
+            if dir.y > 0. && field.overlaps(dir, width + segment * 0.5) {
                 scene.puffs.push(Puff {
                     kind: PuffKind::Spark,
                     at: dir * DEEP_DISTANCE,
-                    way: comet.tail_dir * (length * DEEP_DISTANCE * 0.11),
+                    way: comet.tail_dir * (segment * DEEP_DISTANCE),
                     size: width * DEEP_DISTANCE,
-                    glow: coma.glow * 0.16 * (1. - t) * (1. - t),
+                    glow: coma.glow * 0.055 * (1. - t),
                     ..coma
                 });
             }
@@ -1845,6 +1874,39 @@ mod tests {
     }
 
     #[test]
+    fn newtonian_fan_overlaps_and_conserves_light_at_267x() {
+        let optic = Optic::Plossl9Barlow;
+        for tilt in [7.2, 30.] {
+            let mut scene = view(Quat::NONE, optic);
+            let params = SkyRenderParams { collim_x_arcmin: tilt, ..Default::default() };
+            let field = Field::with_params(scene.eye, optic, params);
+            let star = Star { eq: -Vec3::Z, magnitude: 3., bv: 0. };
+            let sharp = field.point(star.eq * STAR_DISTANCE, star.bv, 11.);
+            field.star(&mut scene, star, star.eq, 11., 0.);
+            let (core, fan) = scene.puffs.split_last().unwrap();
+            let flux: f32 = scene.puffs.iter().map(|p| p.glow * (p.size / sharp.size).powi(2)).sum();
+            assert!((flux / sharp.glow - 1.).abs() < 1e-5);
+            assert!((core.glow / sharp.glow - (1. - (0.06 * tilt).min(0.45))).abs() < 1e-5);
+
+            let mut previous = core;
+            for p in fan {
+                let along = core.at.x - p.at.x;
+                assert!(along > 0. && p.at.y.abs() <= along * tan(30. * DEG));
+                if p.at.y == 0. {
+                    let step = previous.at.distance(p.at) / (2. * previous.size);
+                    assert!(step > 0. && step <= 0.45);
+                    assert!(p.size >= previous.size && p.glow < previous.glow);
+                    previous = p;
+                } else {
+                    assert!(p.at.distance(previous.at) <= 0.45 * 2. * previous.size);
+                    assert!(p.glow < previous.glow);
+                }
+            }
+            assert!(previous.size > core.size && fan.iter().any(|p| p.at.y != 0.));
+        }
+    }
+
+    #[test]
     fn high_power_seeing_and_newtonian_coma_redistribute_the_core() {
         let clear = SkyRenderParams::default();
         let seeing = SkyRenderParams { seeing_arcsec: 2., ..clear };
@@ -1907,6 +1969,51 @@ mod tests {
         assert!(steady[0].x > steady[0].y && steady[1].y > steady[1].x);
         assert!(lights(0.).contains(&Vec3::new(1., 1., 1.)));
         assert_eq!(lights(0.87).iter().filter(|&&c| c == steady[0]).count(), 2);
+    }
+
+    #[test]
+    fn both_white_flashes_clear_the_steady_wingtips_in_the_finder() {
+        for t in [0., 0.15] {
+            let jet = sky_events::active_aircraft(t).unwrap();
+            let dots = events(t, jet.dir, Optic::Finder);
+            let flash = dots.iter().find(|p| p.color == Vec3::new(1., 1., 1.)).unwrap();
+            for color in [Vec3::new(1., 0.16, 0.10), Vec3::new(0.16, 1., 0.36)] {
+                let nav = dots.iter().find(|p| p.color == color).unwrap();
+                assert!(flash.at.distance(nav.at) > flash.size + nav.size);
+                assert!(flash.glow > 2. * nav.glow);
+            }
+        }
+    }
+
+    #[test]
+    fn atlas_condensation_and_tail_fade_in_stray_light() {
+        let t = 8. * 3600.;
+        let comet = sky_events::comet_state(t, &SkyState::at(t, 0., 1.)).unwrap();
+        for optic in [Optic::Finder, Optic::Plossl] {
+            let draw = |lamps| {
+                let sky = SkyState::at(t, lamps, 1.);
+                let mut scene = view(Quat::facing(comet.dir, Vec3::Y), optic);
+                let field = Field::new(scene.eye, optic, 0.);
+                draw_sky_events(&mut scene, &sky, &field, t, optic.limit(&sky.night));
+                scene
+                    .puffs
+                    .into_iter()
+                    .filter(|p| (p.at.length() - DEEP_DISTANCE).abs() < 0.001)
+                    .collect::<Vec<_>>()
+            };
+            let dark = draw(0.);
+            let lit = draw(1.);
+            let [coma, nucleus, tail @ ..] = dark.as_slice() else { panic!("missing ATLAS") };
+            assert_eq!(nucleus.at, coma.at);
+            assert!(nucleus.size < coma.size && nucleus.glow > 0. && nucleus.glow < coma.glow);
+            assert_eq!(tail.len(), 10);
+            assert!(tail.array_windows().all(|[a, b]| {
+                a.way.length() < b.way.length()
+                    && a.at.distance(b.at) < (a.way.length() + b.way.length()) * 0.5
+            }));
+            assert_eq!(lit.len(), dark.len());
+            assert!(lit.iter().zip(&dark).all(|(a, b)| a.glow < 0.5 * b.glow));
+        }
     }
 
     #[test]
