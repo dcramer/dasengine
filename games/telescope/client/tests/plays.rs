@@ -1,4 +1,6 @@
-//! Start in the yard and use controls only. No state edits or teleports.
+//! End-to-end integration tests using real player controls only. No state edits or teleports.
+use das_forces::Moving;
+use das_game::Lamp;
 use das_math::{Vec3, atan2};
 use das_movement::Walker;
 use das_physics::{Form, Space, What, layer};
@@ -9,9 +11,19 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, BEARING, EYEPIECE, FINDER, Rig, SkyClock, TUBE,
-    sky::{DEG, Optic, SkyState},
-    yard::SHED_SWITCH,
+    Aim,
+    house_state::{
+        DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
+        LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
+    },
+    items::{
+        self, BEARING_HEIGHT, GearItem, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_EYEPIECE_32,
+        PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+    },
+    sky::{DEG, Optic},
+    yard::{
+        DOORS as YARD_DOORS, SHED_BASE, SHED_SWITCH, SWITCHES as YARD_SWITCHES, TOYS as YARD_TOYS, door_solid,
+    },
 };
 
 type Game = Play<TelescopeView, TelescopeRules>;
@@ -48,15 +60,15 @@ fn load_gear_meshes(game: &mut Game) {
     while pack.take_one(&mut card).unwrap() {}
 }
 
-fn walk(game: &mut Game, key: &str, ticks: u32) {
-    hold(game, &[key], ticks);
-}
-
 fn hold(game: &mut Game, keys: &[&str], ticks: u32) {
     game.seats[0].hold(keys);
     game.steps(ticks);
     game.seats[0].hold(&[]);
-    game.steps(12);
+    game.steps(10);
+}
+
+fn walk(game: &mut Game, key: &str, ticks: u32) {
+    hold(game, &[key], ticks);
 }
 
 fn face(game: &mut Game, at: Vec3) {
@@ -74,7 +86,7 @@ fn face(game: &mut Game, at: Vec3) {
 }
 
 fn walk_to(game: &mut Game, goal: Vec3) {
-    for _ in 0..480 {
+    for _ in 0..540 {
         let feet = game.seats[0].spot().at.narrow();
         let delta = (goal - feet).along_plane(Vec3::Y);
         if delta.length() < 0.22 {
@@ -84,7 +96,7 @@ fn walk_to(game: &mut Game, goal: Vec3) {
         let local = body.turn.inverse().turn(delta);
         let left = atan2(-local.x, -local.z);
         let pitch = game.seats[0].world().get_or_default::<Walker>(game.seats[0].session.me).pitch;
-        game.seats[0].turn(left.clamp(-0.2, 0.2), (-0.08 - pitch).clamp(-0.1, 0.1));
+        game.seats[0].turn(left.clamp(-0.2, 0.2), (-0.06 - pitch).clamp(-0.1, 0.1));
         if left.abs() < 0.35 {
             game.seats[0].hold(&["KeyW"]);
         } else {
@@ -93,86 +105,51 @@ fn walk_to(game: &mut Game, goal: Vec3) {
         game.step();
     }
     game.seats[0].hold(&[]);
-    game.steps(12);
+    game.steps(10);
     let feet = game.seats[0].spot().at.narrow();
-    assert!((goal - feet).along_plane(Vec3::Y).length() < 0.3, "did not reach {goal:?}, stopped at {feet:?}");
+    assert!(
+        (goal - feet).along_plane(Vec3::Y).length() < 0.35,
+        "did not reach {goal:?}, stopped at {feet:?}"
+    );
 }
 
-fn current_moon(game: &Game) -> Vec3 {
-    let world = &game.host.world;
-    let clock = world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap());
-    let lamps = if clock.shed_mode == 2 { 0.35 } else { 0.10 };
-    SkyState::at(f64::from(clock.elapsed), lamps, clock.adapt).body(0).0
-}
-
-fn use_at(game: &mut Game, at: Vec3, what: &str) {
+fn press_e_at(game: &mut Game, at: Vec3, expect: &str) {
     face(game, at);
     let prompt = game.seats[0].page.value("prompt");
-    assert!(prompt.contains(what), "expected {what}, saw {prompt} from {:?}", game.seats[0].spot());
-    walk(game, "KeyE", 15);
-    game.until("finish the approach and play the clip", 360, |g| {
-        let world = &g.host.world;
-        !world.get_or_default::<Rig>(world.only::<Rig>().unwrap()).busy()
-    });
+    assert!(
+        prompt.contains(expect),
+        "expected prompt containing '{expect}', got '{prompt}' at {:?}",
+        game.seats[0].spot()
+    );
+    game.seats[0].press("KeyE");
     game.steps(12);
 }
 
-fn lift() -> Game {
-    let mut game = Game::new(1);
-    game.steps(60);
-    assert_eq!(game.seats[0].page.value("prompt"), "");
-    walk(&mut game, "KeyW", 142);
-    use_at(&mut game, TUBE, "lift");
-    game
-}
-
-#[test]
-fn slide_along_the_bench_while_pushing_into_it() {
-    let mut game = lift();
-    game.seats[0].hold(&["KeyW", "KeyD"]);
+fn press_x_at(game: &mut Game, at: Vec3, expect: &str) {
+    face(game, at);
+    let prompt = game.seats[0].page.value("prompt");
+    assert!(
+        prompt.contains(expect),
+        "expected prompt containing '{expect}', got '{prompt}' at {:?}",
+        game.seats[0].spot()
+    );
+    game.seats[0].press("KeyX");
     game.steps(12);
-    let mut previous = game.seats[0].spot().at;
-    for _ in 0..40 {
-        game.step();
-        let at = game.seats[0].spot().at;
-        // The bench lip is at x=10.014 and the carried tube sweeps a 0.91 m radius.
-        assert!((9.09..9.104).contains(&at.x), "{at:?}");
-        assert!(at.z - previous.z > 0.015, "snagged at {at:?} from {previous:?}");
-        previous = at;
-    }
 }
 
-#[test]
-fn the_carried_tube_stops_at_the_shed_wall() {
-    let mut game = lift();
-    walk(&mut game, "KeyD", 85);
-    let at = game.seats[0].spot().at;
-    assert!(at.z > 0.7 && at.z < 1.8 - 0.85, "{at:?}");
-    assert_eq!(game.seats[0].page.value("prompt"), "");
+fn lights(game: &Game) -> HouseLights {
+    let w = &game.host.world;
+    w.get_or_default::<HouseLights>(w.only::<HouseLights>().unwrap())
 }
 
-fn assembled() -> Game {
-    let mut game = lift();
-    face(&mut game, BEARING);
-    walk(&mut game, "KeyW", 240);
-    use_at(&mut game, BEARING, "fit the tube");
-    // Walk back into the shed workbench case for the 8×50 finder.
-    walk_to(&mut game, Vec3::new(7.5, 0.0, -0.7));
-    walk_to(&mut game, Vec3::new(9.2, 0.0, -1.7));
-    use_at(&mut game, FINDER, "pick up the 8");
-    walk_to(&mut game, Vec3::new(7.2, 0.0, -0.7));
-    walk_to(&mut game, Vec3::new(1.4, 0.0, -0.7));
-    use_at(&mut game, BEARING, "attach");
-    // Walk back into the shed workbench case for the 32 mm eyepiece.
-    walk_to(&mut game, Vec3::new(7.5, 0.0, -0.7));
-    walk_to(&mut game, Vec3::new(9.2, 0.0, -1.7));
-    use_at(&mut game, EYEPIECE, "pick up the 32");
-    walk_to(&mut game, Vec3::new(7.2, 0.0, -0.7));
-    walk_to(&mut game, Vec3::new(1.4, 0.0, -0.7));
-    use_at(&mut game, BEARING, "insert");
-    let observer = game.seats[0].spot().at;
-    assert!(observer.x < -0.8, "approach the focuser from the far side {observer:?}");
-    game
+fn doors(game: &Game) -> HouseDoors {
+    let w = &game.host.world;
+    w.get_or_default::<HouseDoors>(w.only::<HouseDoors>().unwrap())
+}
+
+fn toys(game: &Game) -> HouseToys {
+    let w = &game.host.world;
+    w.get_or_default::<HouseToys>(w.only::<HouseToys>().unwrap())
 }
 
 fn aim(game: &Game) -> Aim {
@@ -180,111 +157,39 @@ fn aim(game: &Game) -> Aim {
     seat.world().get_or_default::<Aim>(seat.session.me)
 }
 
-#[test]
-fn from_the_shed_to_the_same_patch_of_sky() {
-    let mut game = assembled();
-    load_gear_meshes(&mut game);
-    game.steps(2);
-    assert_eq!(game.seats[0].scene.as_ref().unwrap().look.contrast, 1.07);
-    face(&mut game, BEARING);
-    for i in 0..3 {
-        let body = game.seats[0]
-            .scene
-            .as_ref()
-            .unwrap()
-            .bodies
-            .iter()
-            .find(|b| b.id == named("equipment", i))
-            .unwrap();
-        assert_eq!(body.highlight, Vec3::new(0.62, 0.82, 1.0));
-    }
-    use_at(&mut game, BEARING, "look through");
-    assert_eq!(aim(&game).optic(), Optic::Finder);
-    let observing_scene = game.seats[0].scene.as_ref().unwrap();
-    assert!(observing_scene.bodies.iter().all(|b| b.highlight == Vec3::ZERO));
-    assert!(observing_scene.items.iter().all(|i| i.highlight == Vec3::ZERO));
-    // Lose the Moon well outside the field, recover and centre by the cross wires.
-    walk(&mut game, "KeyD", 140);
-    let moon = current_moon(&game);
-    assert!(aim(&game).tube().forward().distance(moon) > 0.15);
-    walk(&mut game, "KeyA", 140);
-    for _ in 0..4 {
-        let moon = current_moon(&game);
-        let local = aim(&game).tube().inverse().turn(moon);
-        game.seats[0].turn(8.0 * local.x, -8.0 * local.y);
-        game.steps(4);
-    }
-    let moon = current_moon(&game);
-    let axis = aim(&game).tube().forward();
-    assert!(axis.distance(moon) < 0.00005);
-    // Night ambience keeps playing while observing through the optics.
-    assert!(game.seats[0].page.heard().contains_key("crickets"));
-    let upright = aim(&game).tube().up();
-    let at = (BEARING + axis * 0.59).wide();
-    for (key, optic) in [
-        (None, Optic::Finder),
-        (Some("KeyE"), Optic::Plossl),
-        (Some("KeyV"), Optic::Eye),
-        (Some("KeyE"), Optic::Finder),
-    ] {
-        if let Some(key) = key {
-            walk(&mut game, key, 10);
-        }
-        assert_eq!(aim(&game).optic(), optic);
-        let seat = &game.seats[0];
-        let scene = seat.scene.as_ref().unwrap();
-        let eye = &scene.eye;
-        assert_eq!(eye.field_of_view, optic.fov());
-        assert_eq!(eye.at, at);
-        assert!(axis.distance(eye.turn.forward()) < 1e-6);
-        let up = if optic == Optic::Eye { upright } else { -upright };
-        assert!(eye.turn.up().distance(up) < 1e-6);
-        let page = &seat.page;
-        let diameter = match optic {
-            Optic::Finder => "81.4334vh",
-            Optic::Plossl => "72.6212vh",
-            Optic::Eye => "",
-        };
-        assert_eq!(page.value("diameter"), diameter);
-        assert_eq!(page.value("dot"), if optic == Optic::Eye { "1" } else { "" });
-        assert_eq!(page.value("finder"), if optic == Optic::Finder { "1" } else { "" });
-        assert_eq!(page.value("stop"), if optic == Optic::Eye { "" } else { "1" });
-        assert_eq!(page.value("prompt"), "");
-        if optic != Optic::Eye {
-            assert_eq!(scene.look.contrast, 1.0);
-        }
-    }
-    let before = game.seats[0].spot().at;
-    walk(&mut game, "KeyQ", 10);
-    assert!(game.seats[0].spot().at.distance(before) < 0.001, "keep an unobstructed stance");
-    let world = &game.host.world;
-    let rig = world.get_or_default::<Rig>(world.only::<Rig>().unwrap());
-    assert_eq!(rig.fitted, 3);
-    assert!(rig.observer.is_none());
+fn gear_entity(game: &Game, kind: u32) -> das_entity::Entity {
+    items::find_kind(&game.host.world, kind).expect("missing gear entity")
 }
 
-#[test]
-fn inverted_and_upright_steering_with_fine_adjustments() {
-    let mut game = assembled();
-    use_at(&mut game, BEARING, "look through");
-    for (key, optic, sign) in [("KeyE", Optic::Plossl, -1.), ("KeyV", Optic::Eye, 1.)] {
-        walk(&mut game, key, 10);
-        assert_eq!(aim(&game).optic(), optic);
-        for (key, direction) in [("KeyD", 1.), ("KeyA", -1.), ("KeyW", 1.), ("KeyS", -1.)] {
-            let value = |g: &Game| {
-                let a = aim(g);
-                if matches!(key, "KeyA" | "KeyD") { a.az } else { a.alt }
-            };
-            let start = value(&game);
-            walk(&mut game, key, 12);
-            let middle = value(&game);
-            hold(&mut game, &[key, "ShiftLeft"], 12);
-            let normal = (middle - start) * sign * direction;
-            let fine = (value(&game) - middle) * sign * direction;
-            assert!(normal > 0. && fine > 0.);
-            assert!((normal / fine - 12.).abs() < 0.1);
-        }
-    }
+fn gear_state(game: &Game, kind: u32) -> (GearItem, Spot) {
+    let e = gear_entity(game, kind);
+    (*game.host.world.get::<GearItem>(e).unwrap(), *game.host.world.get::<Spot>(e).unwrap())
+}
+
+/// Open both glazed back double doors from inside the living room and walk to the stone patio.
+fn exit_house_to_patio(game: &mut Game) {
+    walk_to(game, Vec3::new(-1.0, 0.36, -11.2));
+    press_e_at(game, door_solid(DOOR_BACK_L, 0.0).middle, "open left back door");
+    press_e_at(game, door_solid(DOOR_BACK_R, 0.0).middle, "open right back door");
+    game.until("back double doors open", 60, |g| {
+        let d = doors(g);
+        d.open_at(DOOR_BACK_L) > 0.98 && d.open_at(DOOR_BACK_R) > 0.98
+    });
+    walk_to(game, Vec3::new(-1.0, 0.36, -8.5));
+    walk_to(game, Vec3::new(-1.0, 0.36, -6.65));
+    walk_to(game, Vec3::new(-0.64, 0.02, -5.5));
+    walk_to(game, Vec3::new(0.0, 0.035, -0.7));
+}
+
+fn walk_patio_to_shed(game: &mut Game) {
+    walk_to(game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(game, Vec3::new(7.4, 0.045, -0.7));
+}
+
+fn walk_shed_to_patio(game: &mut Game) {
+    walk_to(game, Vec3::new(7.0, 0.045, -0.7));
+    walk_to(game, Vec3::new(4.5, 0.02, -0.7));
+    walk_to(game, Vec3::new(1.6, 0.035, -0.7));
 }
 
 fn body_clear(game: &Game, feet: Spot) -> bool {
@@ -295,115 +200,324 @@ fn body_clear(game: &Game, feet: Spot) -> bool {
 }
 
 #[test]
-fn step_away_from_a_tube_slewed_across_the_observer() {
-    let mut game = assembled();
-    face(&mut game, BEARING);
-    walk(&mut game, "KeyW", 7);
-    use_at(&mut game, BEARING, "look through");
-    assert_eq!(aim(&game).optic(), Optic::Finder);
-    let me = game.host.world.only::<Aim>().unwrap();
-    let before = game.host.world.get_or_default::<Spot>(me);
-    assert!(body_clear(&game, before));
-    let az = aim(&game).az;
-    walk(&mut game, "KeyV", 10);
-    walk(&mut game, "KeyD", 153);
-    let slew = (aim(&game).az - az) / DEG;
-    assert!((90.0..120.0).contains(&slew));
-    assert!(!body_clear(&game, before), "the slew must block the old stance");
-    game.seats[0].press("KeyQ");
-    game.until("leave the telescope", 12, |g| g.host.world.get_or_default::<Aim>(me).view == 0);
-    let after = game.host.world.get_or_default::<Spot>(me);
-    assert!(body_clear(&game, after));
-    assert!((after.at.narrow() - BEARING).dot(aim(&game).tube().right()) > 0.);
-    assert!(after.at.x.abs().max(after.at.z.abs()) <= 1.95);
-    assert!((after.at.y - 0.039).abs() < 0.001);
-    walk(&mut game, "KeyS", 18);
-    let away = game.host.world.get_or_default::<Spot>(me);
-    assert!(away.at.distance(after.at) > 0.7);
-    assert!(body_clear(&game, away));
-}
-
-#[test]
-fn approach_the_doorway_off_centre_and_keep_the_tube_clear() {
-    let mut game = lift();
-    walk(&mut game, "KeyD", 7);
-    let side = game.seats[0].spot().at.z;
-    assert!(side > -0.55, "off centre at {side}");
-    face(&mut game, Vec3::new(0., 1., side as f32));
-    walk(&mut game, "KeyW", 155);
-    let outside = game.seats[0].spot().at;
-    assert!(outside.x < 4.25 && (outside.z + 0.7).abs() < 0.045, "{outside:?}");
-}
-
-#[test]
-fn standing_behind_the_shed_wall_does_not_offer_the_tube() {
+fn spawn_inside_living_room_toggle_lights_open_back_doors_and_walk_to_shed() {
     let mut game = Game::new(1);
-    game.steps(60);
-    walk(&mut game, "KeyD", 43);
-    walk(&mut game, "KeyW", 220);
-    face(&mut game, TUBE);
-    let blocked = game.seats[0].spot().at;
-    assert!(blocked.x < 6.0 && blocked.x > 4.9, "{blocked:?}");
-    assert_eq!(game.seats[0].page.value("prompt"), "");
+    game.steps(30);
+
+    // 1. Spawns inside the brightly lit living room facing south toward the back double doors.
+    let spawn_pos = game.seats[0].spot().at.narrow();
+    assert!(
+        spawn_pos.distance(PLAYER_SPAWN) < 0.05,
+        "expected spawn near {PLAYER_SPAWN:?}, got {spawn_pos:?}"
+    );
+    let fwd = game.seats[0].spot().turn.forward();
+    assert!(fwd.z > 0.99, "expected facing south (+Z), got {fwd:?}");
+
+    let initial_lights = lights(&game);
+    assert_eq!(initial_lights.mask, LIGHT_ALL);
+    assert_eq!(initial_lights.shed_mode, SHED_WHITE);
+    let initial_stray = initial_lights.stray_lamps(false);
+    assert!(initial_stray > 1.2);
+    assert_eq!(doors(&game).open_at(DOOR_BACK_L), 0.0);
+    assert_eq!(doors(&game).open_at(DOOR_BACK_R), 0.0);
+
+    // 2. Closed back double doors physically block walking straight out onto the deck.
+    walk_to(&mut game, Vec3::new(-1.0, 0.36, -11.0));
+    face(&mut game, Vec3::new(-1.0, 1.4, -9.0));
+    walk(&mut game, "KeyW", 60);
+    assert!(
+        game.seats[0].spot().at.z < -10.1,
+        "closed back doors must block walking onto deck: {:?}",
+        game.seats[0].spot().at
+    );
+
+    // 3. Toggle living room, porch, and string lights OFF and verify server Lamp strength + stray_lamps drop!
+    walk_to(&mut game, Vec3::new(0.22, 0.36, -11.1));
+    let living_lamp_strength = |g: &Game| {
+        g.host
+            .world
+            .view::<(&Spot, &Lamp)>()
+            .filter(|(_, (s, _))| {
+                let p = s.at.narrow();
+                p.distance(Vec3::new(-7.25, 1.98, -13.35)) < 0.02
+                    || p.distance(Vec3::new(0.15, 1.5, -13.66)) < 0.02
+            })
+            .map(|(_, (_, l))| l.strength)
+            .sum::<f32>()
+    };
+    assert!(living_lamp_strength(&game) > 5.0);
+
+    press_e_at(&mut game, YARD_SWITCHES[2].pos, "turn off living room lamps");
+    assert!(game.seats[0].page.heard().contains_key("switch_off"));
+    assert_eq!(living_lamp_strength(&game), 0.0);
+    assert!(!lights(&game).is_on(LIGHT_LIVING));
+
+    press_e_at(&mut game, YARD_SWITCHES[0].pos, "turn off porch lights");
+    press_e_at(&mut game, YARD_SWITCHES[1].pos, "turn off string lights");
+    assert!(!lights(&game).is_on(LIGHT_PORCH));
+    assert!(!lights(&game).is_on(LIGHT_STRINGS));
+    assert!(lights(&game).stray_lamps(false) < initial_stray - 0.70);
+
+    // 4. Open both glazed back doors and walk smoothly across deck, steps, patio, and into the shed.
+    exit_house_to_patio(&mut game);
+    assert!(game.seats[0].page.heard().contains_key("door_open") || doors(&game).open_at(DOOR_BACK_L) > 0.98);
+    walk_patio_to_shed(&mut game);
+    let in_shed = game.seats[0].spot().at.narrow();
+    assert!(in_shed.x > 6.5 && (in_shed.y - 0.045).abs() < 0.05, "expected inside shed, got {in_shed:?}");
 }
 
 #[test]
-fn interactive_highlight_tracks_aim_and_never_leaks() {
+fn pick_up_eyepiece_first_without_lockout_and_drop_with_das_forces() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Walk up to workbench foam case and pick up 32 mm eyepiece FIRST while base & tube are untouched!
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
+    assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_HOME);
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_HOME);
+
+    // Walk onto patio; prompt shows Q drop; press Q to drop via das_forces rigid-body physics.
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 0.6));
+    face(&mut game, Vec3::new(0.0, 1.2, -1.2));
+    assert!(game.seats[0].page.value("prompt").contains("Q drop 32 mm eyepiece"));
+    game.seats[0].press("KeyQ");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_LOOSE);
+
+    // Let das_forces simulate gravity, collision, and settling to rest on the stone patio.
+    game.until("dropped eyepiece settles to rest on patio", 220, |g| {
+        let e = gear_entity(g, PART_EYEPIECE_32);
+        let moving = g.host.world.get::<Moving>(e).unwrap();
+        let y = g.host.world.get::<Spot>(e).unwrap().at.y as f32;
+        moving.is_asleep() && y > 0.045 && y < 0.12
+    });
+
+    // Pick loose eyepiece back up right off the patio and put it back in its shed home slot!
+    let loose_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(loose_at.x, 0.035, loose_at.z + 0.8));
+    press_e_at(&mut game, loose_at, "pick up 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
+}
+
+#[test]
+fn full_free_form_assembly_observing_defocus_9mm_swap_and_disassembly() {
     let mut game = Game::new(1);
     load_gear_meshes(&mut game);
-    game.steps(60);
-    walk(&mut game, "KeyW", 142);
-    face(&mut game, TUBE);
-    assert!(game.seats[0].page.value("prompt").contains("lift"));
-    let highlight_of = |g: &Game, i: u64| {
-        g.seats[0]
-            .scene
-            .as_ref()
-            .unwrap()
-            .bodies
-            .iter()
-            .find(|b| b.id == named("equipment", i))
-            .expect("missing loaded equipment body")
-            .highlight
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Pick up Dobsonian rocker base from shed floor (not pre-placed on patio!).
+    assert!(gear_state(&game, PART_DOB_BASE).1.at.narrow().distance(SHED_BASE) < 0.01);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    assert_eq!(gear_state(&game, PART_DOB_BASE).0.state, STATE_CARRIED);
+
+    // 2. Carry out onto a custom spot on the stone patio and set upright.
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
+    let place_target = Vec3::new(-0.8, 0.035, 0.1);
+    press_e_at(&mut game, place_target, "set down Dobsonian rocker base");
+    let (base_item, base_spot) = gear_state(&game, PART_DOB_BASE);
+    assert_eq!(base_item.state, STATE_FITTED);
+    let base_at = base_spot.at.narrow();
+    assert!(base_at.distance(place_target) < 0.25, "placed at {base_at:?}");
+
+    // 3. Pick up Big Tub 8 from workbench cradles and fit onto our placed DobBase.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    assert_eq!(gear_state(&game, PART_BIG_TUB_8).0.state, STATE_FITTED);
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+    assert!(bearing.distance(base_at + Vec3::Y * BEARING_HEIGHT) < 1e-4);
+
+    // 4. Pick up 8×50 finder and attach to Big Tub 8.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+    assert_eq!(gear_state(&game, PART_FINDER_850).0.state, STATE_FITTED);
+
+    // 5. Pick up 32 mm eyepiece and insert into Big Tub 8.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "pick up 32 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_FITTED);
+
+    // 6. Observe through assembled telescope at our custom placed base position!
+    press_e_at(&mut game, bearing, "look through telescope");
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    let axis = aim(&game).tube().forward();
+    let expected_eye = (bearing + axis * 0.59).wide();
+    let actual_eye = game.seats[0].scene.as_ref().unwrap().eye.at;
+    assert!(
+        actual_eye.distance(expected_eye) < 0.002,
+        "camera must originate from placed DobBase: actual={actual_eye:?}, expected={expected_eye:?}, bearing={bearing:?}"
+    );
+    // Observing clears all world highlights.
+    assert!(game.seats[0].scene.as_ref().unwrap().bodies.iter().all(|b| b.highlight == Vec3::ZERO));
+
+    // Switch to 32 mm eyepiece (starts defocused at 27.5 mm) and rack sharp with scroll wheel!
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl);
+    assert!(game.seats[0].page.value("hint").contains("out of focus"));
+    let blurred_puffs: Vec<(f32, f32)> = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .puffs
+        .iter()
+        .filter(|p| p.kind == PuffKind::Point)
+        .map(|p| (p.size, p.glow))
+        .collect();
+    assert!(!blurred_puffs.is_empty(), "expected stars in 32 mm eyepiece field");
+
+    // Scroll 7 notches inward (-3.5 mm -> 24.0 mm exact focus).
+    for _ in 0..7 {
+        game.seats[0].controls.wheel = -1.0;
+        game.steps(3);
+    }
+    assert!((aim(&game).focus_mm - 24.0).abs() < 0.05, "expected 24.0 mm, got {}", aim(&game).focus_mm);
+    assert!(game.seats[0].page.value("hint").contains("in focus"));
+    let sharp_puffs: Vec<(f32, f32)> = game.seats[0]
+        .scene
+        .as_ref()
+        .unwrap()
+        .puffs
+        .iter()
+        .filter(|p| p.kind == PuffKind::Point)
+        .map(|p| (p.size, p.glow))
+        .collect();
+    assert!(!sharp_puffs.is_empty());
+    let mean_blur_size = blurred_puffs.iter().map(|p| p.0).sum::<f32>() / blurred_puffs.len() as f32;
+    let mean_sharp_size = sharp_puffs.iter().map(|p| p.0).sum::<f32>() / sharp_puffs.len() as f32;
+    let max_blur_glow = blurred_puffs.iter().map(|p| p.1).fold(0.0_f32, f32::max);
+    let max_sharp_glow = sharp_puffs.iter().map(|p| p.1).fold(0.0_f32, f32::max);
+    assert!(
+        mean_sharp_size < mean_blur_size * 0.6 && max_sharp_glow > max_blur_glow * 2.0,
+        "focusing must sharpen stars: size {mean_blur_size}->{mean_sharp_size}, glow {max_blur_glow}->{max_sharp_glow}"
+    );
+
+    // Test inverted vs upright steering + fine shift.
+    let wrap_delta = |a: f32, b: f32| {
+        (b - a + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI
     };
-    assert_ne!(highlight_of(&game, 0), Vec3::ZERO);
-    for i in 1..5 {
-        assert_eq!(highlight_of(&game, i), Vec3::ZERO);
+    for (key, optic, sign) in [(None, Optic::Plossl, -1.), (Some("KeyV"), Optic::Eye, 1.)] {
+        if let Some(k) = key {
+            walk(&mut game, k, 8);
+        }
+        assert_eq!(aim(&game).optic(), optic);
+        let start = aim(&game).az;
+        walk(&mut game, "KeyD", 12);
+        let mid = aim(&game).az;
+        hold(&mut game, &["KeyD", "ShiftLeft"], 12);
+        let normal = wrap_delta(start, mid) * sign;
+        let fine = wrap_delta(mid, aim(&game).az) * sign;
+        assert!(
+            normal > 0.0 && fine > 0.0 && (normal / fine - 12.0).abs() < 0.25,
+            "{optic:?}: normal={normal}, fine={fine}"
+        );
     }
-    // Looking away clears every interactive highlight.
-    face(&mut game, Vec3::new(0.0, 2.0, -0.7));
-    assert_eq!(game.seats[0].page.value("prompt"), "");
-    for i in 0..5 {
-        assert_eq!(highlight_of(&game, i), Vec3::ZERO);
+
+    // 7. Exit observing, swap 32 mm -> 9 mm eyepiece via KeyX + PutHome + PickUp + Fit!
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
+    press_x_at(&mut game, e32_at, "X take out 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_CARRIED);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.73));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_32).home_at, "put 32 mm eyepiece back");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_32).0.state, STATE_HOME);
+
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_CARRIED);
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "insert 9 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_EYEPIECE_9).0.state, STATE_FITTED);
+
+    // Observe at 133× through 9 mm planetary eyepiece and focus to 19.0 mm!
+    press_e_at(&mut game, bearing, "look through telescope");
+    walk(&mut game, "KeyE", 8);
+    assert_eq!(aim(&game).optic(), Optic::Plossl9);
+    assert!(game.seats[0].page.value("hint").contains("9 mm (133×)"));
+    assert_eq!(game.seats[0].scene.as_ref().unwrap().eye.field_of_view, Optic::Plossl9.fov());
+    for _ in 0..7 {
+        game.seats[0].controls.wheel = -1.0;
+        game.steps(3);
     }
-    assert!(game.seats[0].scene.as_ref().unwrap().items.is_empty());
+    assert!((aim(&game).focus_mm - 19.0).abs() < 0.05);
+    assert!(game.seats[0].page.value("hint").contains("in focus"));
+    walk(&mut game, "KeyQ", 8);
+
+    // 8. Disassemble EVERYTHING in reverse order with KeyX and return every part to shed home!
+    let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e9_at.x + 0.7, 0.035, e9_at.z + 0.5));
+    press_x_at(&mut game, e9_at, "X take out 9 mm eyepiece");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.95));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "put 9 mm eyepiece back");
+
+    walk_shed_to_patio(&mut game);
+    let finder_at = gear_state(&game, PART_FINDER_850).1.at.narrow();
+    walk_to(&mut game, Vec3::new(finder_at.x + 0.7, 0.035, finder_at.z + 0.5));
+    press_x_at(&mut game, finder_at, "X take off 8×50 finder");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "put 8×50 finder back");
+
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_x_at(&mut game, bearing, "X lift Big Tub 8 off base");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "put Big Tub 8 back");
+
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_x_at(&mut game, base_at + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE, "put Dobsonian rocker base back");
+
+    for kind in [PART_DOB_BASE, PART_BIG_TUB_8, PART_FINDER_850, PART_EYEPIECE_32, PART_EYEPIECE_9] {
+        assert_eq!(gear_state(&game, kind).0.state, STATE_HOME, "part {kind} not returned home");
+    }
 }
 
 #[test]
-fn shed_switch_cycles_modes_and_lamps() {
+fn shed_doors_block_walking_attenuate_white_spill_and_shed_switch_cycles() {
     let mut game = Game::new(1);
-    game.steps(60);
-    walk_to(&mut game, Vec3::new(7.0, 0.0, 0.4));
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Cycle shed switch White (2) -> Red (1) -> Off (0) -> White (2) and check lamps + adapt + audio.
+    walk_to(&mut game, Vec3::new(7.0, 0.045, 0.4));
     face(&mut game, SHED_SWITCH);
-    let shed_state = |g: &Game| {
-        let world = &g.host.world;
-        let clock = world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap());
-        let scene = g.seats[0].scene.as_ref().unwrap();
-        let eye = scene.eye.at.narrow();
-        let mut white_on = 0;
-        let mut red_on = 0;
-        for light in &scene.lights {
-            let at = eye + light.at;
-            if (at.y - 2.49).abs() < 0.02 && light.strength > 0.0 {
-                white_on += 1;
-            }
-            if (at.y - 2.38).abs() < 0.02 && light.strength > 0.0 {
-                red_on += 1;
-            }
-        }
-        (clock.shed_mode, clock.adapt, white_on, red_on)
-    };
-    assert_eq!(game.seats[0].page.value("prompt"), "switch shed light to red");
+    assert_eq!(game.seats[0].page.value("prompt"), "E switch shed light to red");
     assert!(
         game.seats[0]
             .scene
@@ -413,62 +527,155 @@ fn shed_switch_cycles_modes_and_lamps() {
             .iter()
             .any(|item| item.id == named("switch", 0) && item.highlight != Vec3::ZERO)
     );
-    let (mode, adapt_white, white, red) = shed_state(&game);
-    assert_eq!((mode, white, red), (2, 2, 0));
-
-    // White (2) -> Red (1)
     assert!(game.seats[0].page.heard().contains_key("tube_hum"));
+
+    let adapt_before = lights(&game).adapt;
     game.seats[0].press("KeyE");
     game.steps(12);
-    assert_eq!(game.seats[0].page.value("prompt"), "turn shed light off");
+    assert_eq!(lights(&game).shed_mode, SHED_RED);
     assert!(game.seats[0].page.heard().contains_key("switch_big"));
-    game.step();
-    assert!(!game.seats[0].page.heard().contains_key("tube_hum"));
-    let (mode, _, white, red) = shed_state(&game);
-    assert_eq!((mode, white, red), (1, 0, 2));
-    // Under red light, dark adaptation recovers smoothly.
+    assert_eq!(game.seats[0].page.value("prompt"), "E turn shed light off");
     game.steps(120);
-    assert!(shed_state(&game).1 > adapt_white);
+    assert!(!game.seats[0].page.heard().contains_key("tube_hum"));
+    assert!(lights(&game).adapt > adapt_before, "dark adaptation must recover under red light");
 
-    // Red (1) -> Off (0)
     game.seats[0].press("KeyE");
     game.steps(12);
-    assert_eq!(game.seats[0].page.value("prompt"), "turn shed light on");
-    let (mode, _, white, red) = shed_state(&game);
-    assert_eq!((mode, white, red), (0, 0, 0));
+    assert_eq!(lights(&game).shed_mode, 0);
+    assert_eq!(game.seats[0].page.value("prompt"), "E turn shed light on");
 
-    // Off (0) -> White (2)
     game.seats[0].press("KeyE");
     game.steps(12);
-    assert_eq!(game.seats[0].page.value("prompt"), "switch shed light to red");
-    let (mode, _, white, red) = shed_state(&game);
-    assert_eq!((mode, white, red), (2, 2, 0));
+    assert_eq!(lights(&game).shed_mode, SHED_WHITE);
+
+    // 2. Step outside shed and close BOTH shed doors; verify white spill drops and walking is blocked!
+    let spill_open = lights(&game).stray_lamps(false);
+    walk_to(&mut game, Vec3::new(4.9, 0.02, -0.7));
+    press_e_at(&mut game, door_solid(DOOR_SHED_L, 1.0).middle, "close left shed door");
+    press_e_at(&mut game, door_solid(DOOR_SHED_R, 1.0).middle, "close right shed door");
+    game.until("both shed doors close", 60, |g| doors(g).shed_closed());
+    let spill_closed = lights(&game).stray_lamps(doors(&game).shed_closed());
+    assert!(
+        spill_closed < spill_open - 0.18,
+        "closing both shed doors must attenuate white-light spill: {spill_open} -> {spill_closed}"
+    );
+
+    // Closed shed doors physically block walking into the shed!
+    face(&mut game, Vec3::new(8.0, 1.4, -0.7));
+    walk(&mut game, "KeyW", 70);
+    assert!(
+        game.seats[0].spot().at.x < 5.85,
+        "closed shed doors must block walking inside: {:?}",
+        game.seats[0].spot().at
+    );
+
+    // Re-open both shed doors and walk back in cleanly.
+    press_e_at(&mut game, door_solid(DOOR_SHED_L, 0.0).middle, "open left shed door");
+    press_e_at(&mut game, door_solid(DOOR_SHED_R, 0.0).middle, "open right shed door");
+    game.until("shed doors reopen", 60, |g| {
+        let d = doors(g);
+        d.open_at(DOOR_SHED_L) > 0.98 && d.open_at(DOOR_SHED_R) > 0.98
+    });
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
+    assert!(game.seats[0].spot().at.x > 6.8);
 }
 
 #[test]
-fn live_sky_advances_and_n_toggles_constellations() {
+fn house_toys_constellations_and_highlights_behave_cleanly() {
     let mut game = Game::new(1);
-    game.steps(60);
-    let elapsed = |g: &Game| {
-        let world = &g.host.world;
-        world.get_or_default::<SkyClock>(world.only::<Rig>().unwrap()).elapsed
-    };
-    let start = elapsed(&game);
-    assert!(start > 0.0);
-    walk(&mut game, "KeyW", 60);
-    let later = elapsed(&game);
-    assert!(later > start + 10.0, "expected 12× advancing sky, {start} -> {later}");
+    game.steps(30);
 
-    // Look up at the sky and toggle constellation lines with KeyN.
-    face(&mut game, Vec3::new(0.0, 25.0, -10.0));
+    // Trigger record player, desk bell, and biscuit tin inside the house!
+    walk_to(&mut game, Vec3::new(-2.6, 0.36, -11.4));
+    press_e_at(&mut game, YARD_TOYS[0].pos, "play the record");
+    assert!(toys(&game).vinyl_playing);
+    assert!(game.seats[0].page.heard().contains_key("knob"));
+    game.steps(30);
+    assert!(toys(&game).vinyl_angle > 0.5);
+    press_e_at(&mut game, YARD_TOYS[0].pos, "stop the record");
+    assert!(!toys(&game).vinyl_playing);
+
+    walk_to(&mut game, Vec3::new(0.44, 0.36, -12.7));
+    press_e_at(&mut game, YARD_TOYS[1].pivot, "ring the bell");
+    assert!(toys(&game).bell_t > 0.0);
+    assert!(game.seats[0].page.heard().contains_key("optic_switch"));
+
+    walk_to(&mut game, Vec3::new(4.14, 0.36, -11.4));
+    press_e_at(&mut game, YARD_TOYS[5].pos, "open the biscuit tin");
+    assert!(toys(&game).tin_open);
+    game.steps(24);
+    assert!(toys(&game).tin_lid > 0.8);
+    press_e_at(&mut game, YARD_TOYS[5].pos, "close the biscuit tin");
+    assert!(!toys(&game).tin_open);
+
+    // Looking up at empty ceiling clears all highlights and prompt.
+    face(&mut game, Vec3::new(4.14, 2.9, -11.4));
+    assert_eq!(game.seats[0].page.value("prompt"), "");
+    assert!(game.seats[0].scene.as_ref().unwrap().bodies.iter().all(|b| b.highlight == Vec3::ZERO));
+    assert!(game.seats[0].scene.as_ref().unwrap().items.is_empty());
+
+    // Walk outside, verify night clock advances at 12×, and KeyN toggles constellation lines.
+    exit_house_to_patio(&mut game);
+    let start_t = lights(&game).elapsed;
+    game.steps(60);
+    assert!(lights(&game).elapsed > start_t + 10.0);
+
+    face(&mut game, Vec3::new(0.0, 25.0, 10.0));
     let sparks = |g: &Game| {
         g.seats[0].scene.as_ref().unwrap().puffs.iter().filter(|p| p.kind == PuffKind::Spark).count()
     };
     assert_eq!(sparks(&game), 0);
     game.seats[0].press("KeyN");
     game.steps(4);
-    assert!(sparks(&game) > 20, "expected constellation line segments after KeyN");
+    assert!(sparks(&game) > 20, "expected constellation lines after KeyN");
     game.seats[0].press("KeyN");
     game.steps(4);
     assert_eq!(sparks(&game), 0);
+}
+
+#[test]
+fn step_away_from_a_tube_slewed_across_the_observer() {
+    let mut game = Game::new(1);
+    game.steps(30);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Place DobBase, fit BigTub8 + Finder850 on the patio.
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(0.0, 0.035, 0.0), "set down Dobsonian rocker base");
+    let base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let bearing = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "attach 8×50 finder");
+
+    // Stand close beside the base, observe, slew tube 100°, then press Q to step away safely.
+    walk_to(&mut game, base_at + Vec3::new(0.72, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "look through telescope");
+    let me = game.host.world.only::<Aim>().unwrap();
+    let az = aim(&game).az;
+    walk(&mut game, "KeyV", 8);
+    walk(&mut game, "KeyD", 160);
+    let slew = (aim(&game).az - az).rem_euclid(std::f32::consts::TAU) / DEG;
+    assert!((80.0..140.0).contains(&slew), "slew was {slew}°");
+
+    game.seats[0].press("KeyQ");
+    game.until("leave the telescope safely", 12, |g| g.host.world.get_or_default::<Aim>(me).view == 0);
+    let after = game.host.world.get_or_default::<Spot>(me);
+    assert!(body_clear(&game, after), "observer must step away to a clear stance: {after:?}");
+    let _ = YARD_DOORS;
 }

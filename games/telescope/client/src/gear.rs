@@ -1,17 +1,24 @@
 //! Skin and props use one sample time. Move the entire authored pose into the working frame.
 use crate::grips::CLIPS;
 use das_client::{Models, Session};
-use das_math::{Quat, Vec3, asin, cos, exp, sin};
+use das_entity::Entity;
+use das_math::{Quat, Vec3, asin, atan2, cos, exp, sin};
 use das_motion::{Pose, Rig as Skeleton};
-use das_movement::{Legs, Walker, eyes};
+use das_movement::Walker;
+#[cfg(test)]
 use das_physics::{Form, Space, What, layer};
 use das_place::Spot;
 use das_render::{Body, Pack, Scene, bone, named};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_1_SQRT_2, PI, TAU};
+#[cfg(test)]
+use telescope_shared::{Rig, gear::NAMES, handling::*};
 use telescope_shared::{
-    Action, Rig, Telescope,
-    gear::{IMPORT, Joint, NAMES},
-    handling::*,
+    TargetInfo, Telescope, WorldTarget,
+    gear::{IMPORT, Joint},
+    items::{
+        self, GearItem, ItemAction, PART_BIG_TUB_8, PART_DOB_BASE, PART_EYEPIECE_9, PART_EYEPIECE_32,
+        PART_FINDER_850, STATE_CARRIED, STATE_FITTED, STATE_HOME,
+    },
 };
 
 #[derive(Default)]
@@ -72,6 +79,7 @@ pub struct Clip {
     pub keys: &'static [[f32; 8]],
     #[cfg(test)]
     pub contact: f32,
+    #[cfg_attr(not(test), allow(dead_code))]
     pub palm: [f32; 3],
     pub right: [f32; 3],
     pub left: Option<[f32; 3]>,
@@ -115,6 +123,7 @@ fn sample(keys: &[[f32; 8]], frame: f32) -> Joint {
     read(keys[keys.len() - 1])
 }
 
+#[cfg(test)]
 struct Gesture {
     clip: &'static Clip,
     key: Joint,
@@ -125,6 +134,7 @@ struct Gesture {
     lean: Vec3,
 }
 
+#[cfg(test)]
 impl Gesture {
     fn root(&self, pose: &Pose, bone: impl Fn(&str) -> Option<usize>) -> Joint {
         self.hands.child(self.clip.registration(self.key, pose, bone), Quat::NONE)
@@ -132,11 +142,13 @@ impl Gesture {
 }
 
 // Interpolate the authored motion between the server's 20 Hz updates.
+#[cfg(test)]
 fn frame(session: &Session<Telescope>, now: f64, rig: Rig) -> f32 {
     let elapsed = (session.time(now) * 60. - f64::from(session.world.tick)).clamp(0., 5.);
     (rig.frame as f32 + elapsed as f32).min(rig.duration() as f32)
 }
 
+#[cfg(test)]
 fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     let i = rig.fitted as usize;
     let time = rig.timing();
@@ -223,6 +235,8 @@ fn gesture(eye: Joint, rig: Rig, at: f32, carry_time: f32) -> Gesture {
     Gesture { clip, key, seconds: frame / 60., hands, part, lean, idle }
 }
 
+#[cfg(test)]
+#[allow(dead_code)]
 pub fn lean(spot: &mut Spot, rig: Rig, session: &Session<Telescope>, now: f64) {
     if matches!(rig.phase, LIFT | FIT) {
         let eye = Joint { at: spot.at.narrow(), turn: spot.turn };
@@ -262,6 +276,258 @@ impl Gear {
         self.parts.clone()
     }
 
+    pub fn draw_items(
+        &mut self,
+        session: &Session<Telescope>,
+        now: f64,
+        dt: f32,
+        scene: &mut Scene,
+        target: TargetInfo,
+    ) {
+        let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
+        let walker = session.world.get_or_default::<Walker>(session.me);
+        self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);
+
+        let mut gear: Vec<(Entity, Spot, GearItem)> =
+            session.world.view::<(&Spot, &GearItem)>().map(|(e, (s, g))| (e, *s, *g)).collect();
+        gear.sort_unstable_by_key(|(e, _, g)| (g.kind, *e));
+
+        let carried =
+            gear.iter().copied().find(|(_, _, g)| g.state == STATE_CARRIED && g.holder == session.me);
+
+        struct CarryPose {
+            entity: Entity,
+            kind: u32,
+            clip: &'static Clip,
+            key: Joint,
+            seconds: f32,
+            hands: Joint,
+            part: Joint,
+        }
+
+        let carry_pose = if let Some((entity, _, item)) = carried {
+            let heavy = items::spec(item.kind).two_handed;
+            let view = self.carry.update(eye, walker, heavy, dt);
+            let clip_idx = match item.kind {
+                PART_DOB_BASE | PART_BIG_TUB_8 => 0,
+                PART_FINDER_850 => 1,
+                _ => 2,
+            };
+            let clip = &CLIPS[4 * clip_idx + 2];
+            self.carry_time = (self.carry_time + dt) % (clip.end() / 60.);
+            let key = sample(clip.keys, self.carry_time * 60.);
+            let pitch = asin(view.turn.forward().y.clamp(-1., 1.));
+
+            if item.kind == PART_DOB_BASE {
+                let flat = view.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+                let base_turn = Quat::around(Vec3::Y, atan2(-flat.x, -flat.z));
+                let tilted = base_turn * Quat::around(Vec3::X, pitch.clamp(-0.40, 0.08));
+                let part = Joint { at: view.at + tilted.turn(Vec3::new(0., -0.74, -0.78)), turn: base_turn };
+                let hand_part = Joint {
+                    at: part.at,
+                    turn: base_turn * Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
+                };
+                let relative = hand_part.turn * key.turn.inverse();
+                let wrist = Vec3::from_array(clip.right);
+                let hands = Joint {
+                    at: hand_part.at + hand_part.turn.turn(wrist)
+                        - relative.turn(key.at + key.turn.turn(wrist)),
+                    turn: relative,
+                };
+                Some(CarryPose { entity, kind: item.kind, clip, key, seconds: self.carry_time, hands, part })
+            } else {
+                let low = if clip_idx == 0 { -0.65 } else { -0.46 };
+                let carry = Joint {
+                    at: view.at,
+                    turn: view.turn * Quat::around(Vec3::X, pitch.clamp(low, 0.04) - pitch),
+                };
+                let tuck = if clip_idx == 0 { Vec3::new(0., -0.038, 0.14) } else { Vec3::ZERO };
+                let part = carry.child(key.at + tuck, key.turn);
+                let relative = if clip.left.is_some() { part.turn * key.turn.inverse() } else { carry.turn };
+                let wrist = Vec3::from_array(clip.right);
+                let hands = Joint {
+                    at: part.at + part.turn.turn(wrist) - relative.turn(key.at + key.turn.turn(wrist)),
+                    turn: relative,
+                };
+                Some(CarryPose { entity, kind: item.kind, clip, key, seconds: self.carry_time, hands, part })
+            }
+        } else {
+            self.carry_time = 0.;
+            self.carry = CarryMotion::default();
+            None
+        };
+
+        let carried_tube_bearing = carry_pose.as_ref().and_then(|cp| {
+            (cp.kind == PART_BIG_TUB_8).then(|| {
+                (cp.entity, Joint { at: cp.part.at + cp.part.turn.turn(Vec3::Y * 0.118), turn: cp.part.turn })
+            })
+        });
+
+        let highlight_for = |entity: Entity| -> Vec3 {
+            const AMBER: Vec3 = Vec3::new(1.0, 0.86, 0.52);
+            const BLUE: Vec3 = Vec3::new(0.62, 0.82, 1.0);
+            match (target.primary, target.secondary) {
+                (Some(WorldTarget::Item(ItemAction::PickUp(e))), _) if e == entity => AMBER,
+                (Some(WorldTarget::Item(ItemAction::Fit { parent, .. })), _) if parent == entity => AMBER,
+                (Some(WorldTarget::Item(ItemAction::Observe(tube))), Some(ItemAction::Remove(sub))) => {
+                    if sub == entity { if sub == tube { BLUE } else { AMBER } } else { Vec3::ZERO }
+                }
+                (Some(WorldTarget::Item(ItemAction::Observe(tube))), None) if tube == entity => BLUE,
+                (_, Some(ItemAction::Remove(e))) if e == entity => AMBER,
+                _ => Vec3::ZERO,
+            }
+        };
+
+        let finder_at = Vec3::new(-0.0179326, 0.1256525, -0.33);
+        let finder_turn = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971888 }.normalized();
+        let eye_at = Vec3::new(0.17417, -0.1243415, -0.43);
+        let eye_turn = Quat { x: 0.0, y: 0.0, z: -0.8891106, w: 0.4576925 }.normalized();
+
+        for &(entity, spot, item) in &gear {
+            let highlight = highlight_for(entity);
+            let is_mine = carry_pose.as_ref().is_some_and(|cp| cp.entity == entity);
+            let base_joint = if is_mine {
+                carry_pose.as_ref().unwrap().part
+            } else {
+                Joint { at: spot.at.narrow(), turn: spot.turn }
+            };
+
+            match item.kind {
+                PART_DOB_BASE => {
+                    let foot_turn = if item.state == STATE_FITTED { Quat::NONE } else { base_joint.turn };
+                    if let Some(mesh) = self.parts.mesh("dobBase", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 3),
+                            mesh,
+                            at: base_joint.at - eye.at,
+                            turn: foot_turn * IMPORT,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                    if let Some(mesh) = self.parts.mesh("dobBase_ra", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 4),
+                            mesh,
+                            at: base_joint.at - eye.at,
+                            turn: base_joint.turn * IMPORT,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_BIG_TUB_8 => {
+                    let at = if is_mine {
+                        base_joint.at
+                    } else {
+                        base_joint.at + base_joint.turn.turn(-Vec3::Y * 0.118)
+                    };
+                    if let Some(mesh) = self.parts.mesh("dob", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 0),
+                            mesh,
+                            at: at - eye.at,
+                            turn: base_joint.turn * IMPORT,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_FINDER_850 => {
+                    let pose = if is_mine {
+                        base_joint
+                    } else if item.state == STATE_FITTED
+                        && let Some((tube_e, tube_j)) = carried_tube_bearing
+                        && item.parent == tube_e
+                    {
+                        tube_j.child(finder_at, finder_turn)
+                    } else if item.state == STATE_FITTED {
+                        base_joint
+                    } else {
+                        Joint {
+                            at: base_joint.at + base_joint.turn.turn(-Vec3::Y * 0.044),
+                            turn: base_joint.turn,
+                        }
+                    };
+                    if let Some(mesh) = self.parts.mesh("finder850", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 1),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn * IMPORT,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_EYEPIECE_32 | PART_EYEPIECE_9 => {
+                    let is_9 = item.kind == PART_EYEPIECE_9;
+                    let pose = if is_mine {
+                        base_joint
+                    } else if item.state == STATE_FITTED
+                        && let Some((tube_e, tube_j)) = carried_tube_bearing
+                        && item.parent == tube_e
+                    {
+                        tube_j.child(eye_at + eye_turn.up() * ((item.focus_mm - 25.0) * 0.001), eye_turn)
+                    } else if is_9 && item.state == STATE_HOME {
+                        Joint { at: base_joint.at - Vec3::Y * 0.004, turn: base_joint.turn }
+                    } else {
+                        base_joint
+                    };
+                    if let Some(mesh) = self.parts.mesh("e32", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", if is_9 { 5 } else { 2 }),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn * IMPORT,
+                            scale: if is_9 { Vec3::new(0.82, 0.82, 0.82) } else { Vec3::new(1.0, 1.0, 1.0) },
+                            tint: if is_9 { Vec3::new(0.82, 0.88, 1.0) } else { Vec3::new(1.0, 1.0, 1.0) },
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let Some(mesh) = self.arms.mesh("arms", 0.) else { return };
+        let Some(data) = self.arms.moving("arms").filter(|data| !data.bones.is_empty()) else { return };
+        let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
+        let play = |name: &str, time: f32, looped: bool| {
+            let take = &data.takes[data.take(name)?];
+            let time = time * RATE;
+            let sec = if looped { time % take.seconds() } else { time };
+            Some(Pose::of_take(skeleton, take, sec))
+        };
+        let (pose, root) = if let Some(cp) = carry_pose {
+            let Some(pose) = play(cp.clip.name, cp.seconds, true) else { return };
+            let root =
+                cp.hands.child(cp.clip.registration(cp.key, &pose, |name| data.bone(name)), Quat::NONE);
+            (pose, root)
+        } else {
+            let Some(mut pose) = play("idle", now as f32, true) else { return };
+            if self.walking > 0.001
+                && let Some(walk) = play("walk", now as f32, true)
+            {
+                pose.blend(&walk, self.walking);
+            }
+            (pose, eye)
+        };
+        let first = scene.bones.len() as u32;
+        scene.bones.extend(pose.bones(skeleton).map(|(turn, shift)| bone(turn, shift)));
+        scene.bodies.push(Body {
+            id: named("sleeves", 0),
+            mesh,
+            at: root.at - eye.at,
+            turn: root.turn * IMPORT,
+            bones: first..scene.bones.len() as u32,
+            ..Body::default()
+        });
+    }
+
+    #[cfg(test)]
+    #[allow(dead_code)]
     pub fn draw(
         &mut self,
         session: &Session<Telescope>,
@@ -269,8 +535,10 @@ impl Gear {
         dt: f32,
         scene: &mut Scene,
         rig: Rig,
-        target: Option<Action>,
+        target: Option<telescope_shared::Action>,
     ) {
+        use das_movement::{Legs, eyes};
+        use telescope_shared::Action;
         let eye = Joint { at: scene.eye.at.narrow(), turn: scene.eye.turn };
         let walker = session.world.get_or_default::<Walker>(session.me);
         self.walking += ((walker.velocity.length() / 2.).min(1.) - self.walking) * (dt * 12.).min(1.);

@@ -40,7 +40,9 @@ fn true_power_and_the_same_axis_even_near_the_zenith_and_north_wrap() {
     for (az, alt) in [(359.98, 89.95), (180.0, -4.0), (215.0, 15.71), (0.0, 0.0)] {
         let tube = pointing(az * DEG, alt * DEG);
         let offset = (tube.forward() + tube.right() * 0.004).direction_or(Vec3::Z);
-        for (optic, expected) in [(Optic::Eye, 1.0), (Optic::Finder, 8.0), (Optic::Plossl, 37.5)] {
+        for (optic, expected) in
+            [(Optic::Eye, 1.0), (Optic::Finder, 8.0), (Optic::Plossl, 37.5), (Optic::Plossl9, 1200.0 / 9.0)]
+        {
             let camera = optic.turn(tube);
             assert!((camera.forward() - tube.forward()).length() < 1e-6);
             let v = camera.inverse().turn(offset);
@@ -51,6 +53,7 @@ fn true_power_and_the_same_axis_even_near_the_zenith_and_north_wrap() {
         }
     }
     assert!((Optic::Plossl.field() / DEG - 50.0 / 37.5).abs() < 1e-5);
+    assert!((Optic::Plossl9.field() / DEG - 0.45).abs() < 1e-5);
     assert!((Optic::Finder.field() / DEG - 7.0).abs() < 1e-5);
     assert!((asin(pointing(0.0, -1.0).forward().y) / DEG + 4.0).abs() < 1e-4);
 }

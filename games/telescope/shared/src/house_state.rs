@@ -2,8 +2,8 @@
 //! 7 interactive doors, and 7 deterministic Easter egg house toys.
 
 use das_entity::{World, component};
-use das_math::{Vec3, exp};
-use std::f32::consts::TAU;
+use das_math::{Vec3, exp, sin};
+use std::f32::consts::{PI, TAU};
 
 /// Player spawns inside the brightly lit living room facing the glazed back double doors and yard.
 pub const PLAYER_SPAWN: Vec3 = Vec3::new(-1.8, 0.36, -12.0);
@@ -80,21 +80,23 @@ pub struct SwitchSpec {
     pub normal: Vec3,
 }
 
-const fn sw(bit: u32, label: &'static str, x: f32, z: f32, nz: f32) -> SwitchSpec {
-    SwitchSpec { bit, label, at: Vec3::new(x, 1.48, z), normal: Vec3::new(0.0, 0.0, nz) }
+const fn sw(bit: u32, label: &'static str, x: f32, wall: f32, nz: f32) -> SwitchSpec {
+    SwitchSpec { bit, label, at: Vec3::new(x, 1.48, wall + nz * 0.006), normal: Vec3::new(0.0, 0.0, nz) }
 }
 
-pub const SWITCHES: [SwitchSpec; 9] = [
-    sw(LIGHT_LIVING, "living room lamps", 0.08, -10.16, -1.0),
+/// Unified 1-to-1 with `yard::SWITCHES` (indices `0..7`, bits `1 << i`).
+/// The independent 3-way shed switch (`yard::SHED_SWITCH`) uses index `7`.
+pub const SWITCHES: [SwitchSpec; 7] = [
     sw(LIGHT_PORCH, "porch lights", 0.22, -10.16, -1.0),
     sw(LIGHT_STRINGS, "string lights", 0.36, -10.16, -1.0),
-    sw(LIGHT_PORCH, "porch lights", 0.62, -10.0, 1.0),
-    sw(LIGHT_STRINGS, "string lights", 0.76, -10.0, 1.0),
+    sw(LIGHT_LIVING, "living room lamps", 0.08, -10.16, -1.0),
     sw(LIGHT_KITCHEN, "kitchen lights", 2.68, -13.94, 1.0),
+    sw(LIGHT_DEN, "den light", 1.32, -14.06, -1.0),
     sw(LIGHT_BED, "bedroom lamps", -3.88, -14.06, -1.0),
     sw(LIGHT_BATH, "bathroom light", -1.38, -14.06, -1.0),
-    sw(LIGHT_DEN, "den light", 1.32, -14.06, -1.0),
 ];
+
+pub const SHED_SWITCH_INDEX: u8 = 7;
 
 pub const DOOR_SHED_L: usize = 0;
 pub const DOOR_SHED_R: usize = 1;
@@ -205,12 +207,17 @@ component! {
         tin_open: bool = false,
         spare: u16 = 0,
     }
+    /// Server-only tag linking a dynamic door collider entity to its `yard::DOORS` index.
+    pub struct DoorLeaf {
+        index: u32 = 0,
+    }
 }
 
 pub fn register(world: &mut World) {
     world.register::<HouseLights>();
     world.register::<HouseDoors>();
     world.register::<HouseToys>();
+    world.register::<DoorLeaf>();
 }
 
 impl HouseLights {
@@ -447,5 +454,22 @@ impl HouseToys {
         let lid_goal = if self.tin_open { 1.0 } else { 0.0 };
         let alpha = 1.0 - exp(-10.0 * dt);
         self.tin_lid = (self.tin_lid + (lid_goal - self.tin_lid) * alpha).clamp(0.0, 1.0);
+    }
+
+    /// Convert replicated toy animation state into `client::yard::Yard::set_toys` poses.
+    pub fn poses(&self) -> [f32; TOY_COUNT] {
+        let record = if self.tonearm <= 0.001 && !self.vinyl_playing {
+            0.0
+        } else {
+            (self.vinyl_angle / TAU).max(self.tonearm * 0.25)
+        };
+        let bell = if self.bell_t > 0.0 { sin(PI * (self.bell_t / BELL_DURATION)) } else { 0.0 };
+        let keys =
+            if self.keys_t > 0.0 { sin(self.keys_t * 14.0) * (self.keys_t / KEYS_DURATION) } else { 0.0 };
+        let mill = if self.mill_t > 0.0 { 1.0 - self.mill_t / MILL_DURATION } else { 0.0 };
+        let timer = self.timer_t / TIMER_DURATION;
+        let lid = self.tin_lid;
+        let bird = if self.cuckoo_t > 0.0 { sin(PI * (self.cuckoo_t / CUCKOO_DURATION)) } else { 0.0 };
+        [record, bell, keys, mill, timer, lid, bird]
     }
 }

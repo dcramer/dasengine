@@ -4,6 +4,8 @@
 mod epoch;
 pub mod gear;
 pub mod handling;
+pub mod house_state;
+pub mod items;
 pub mod sky;
 mod timing;
 pub mod yard;
@@ -12,7 +14,7 @@ use das_entity::{Entity, World, component};
 use das_game::Game;
 use das_math::{Quat, Vec3, cos};
 use das_movement::{Legs, Walker, Wish, eyes, walk};
-use das_physics::{Form, Space, What, layer};
+use das_physics::{Form, Solid, Space, What, layer};
 use das_place::Spot;
 use sky::{DEG, Optic, pointing};
 use std::f32::consts::TAU;
@@ -30,6 +32,7 @@ component! {
         look_left: f32 = 0.0,
         look_up: f32 = 0.0,
         buttons: u32 = 0,
+        focus_delta: f32 = 0.0,
     }
 
     /// The current observer, or the player walking with the next part.
@@ -51,12 +54,21 @@ component! {
         adapt: f32 = 0.45,
     }
 
+    /// Tracks which player (if any) is currently observing through an assembled optical tube.
+    pub struct Observing: nearby {
+        player: Entity = Entity::NONE,
+        tube: Entity = Entity::NONE,
+    }
+
     pub struct Aim: nearby predicted {
         az: f32 = 0.0,
         alt: f32 = 0.0,
         view: u32 = 0,
         pressed: u32 = 0,
         held: u32 = 0,
+        eyepiece: u32 = 0,
+        has_finder: u32 = 0,
+        focus_mm: f32 = 24.0,
     }
 }
 
@@ -64,11 +76,13 @@ pub const USE: u32 = 1;
 pub const LEAVE: u32 = 2;
 pub const WIDE: u32 = 4;
 pub const FINE: u32 = 8;
+pub const REMOVE: u32 = 16;
 
 impl Aim {
     pub fn optic(self) -> Optic {
         match self.view {
             1 => Optic::Finder,
+            2 if self.eyepiece == items::PART_EYEPIECE_9 => Optic::Plossl9,
             2 => Optic::Plossl,
             _ => Optic::Eye,
         }
@@ -85,6 +99,177 @@ impl Aim {
         let gain = sign / optic.power();
         self.az = (self.az + right * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
         self.alt = (self.alt + up * gain).clamp(-4.0 * DEG, 90.0 * DEG);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WorldTarget {
+    Item(items::ItemAction),
+    /// `0..7` = `yard::SWITCHES` (house/yard light bits), `7` = `yard::SHED_SWITCH`.
+    Switch(u8),
+    /// `0..7` = `yard::DOORS`.
+    Door(usize),
+    /// `0..7` = `yard::TOYS`.
+    Toy(usize),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TargetInfo {
+    pub primary: Option<WorldTarget>,
+    pub secondary: Option<items::ItemAction>,
+    pub drop: Option<items::ItemAction>,
+}
+
+fn ray_obb(origin: Vec3, dir: Vec3, solid: &Solid, pad: f32) -> Option<f32> {
+    let inv = solid.turn.inverse();
+    let o = inv.turn(origin - solid.middle);
+    let d = inv.turn(dir);
+    let half = solid.size * 0.5 + Vec3::new(pad, pad, pad);
+    let mut tmin = 0.0_f32;
+    let mut tmax = 2.4_f32;
+    for axis in 0..3 {
+        let (oa, da, ha) = (o.to_array()[axis], d.to_array()[axis], half.to_array()[axis]);
+        if da.abs() < 1e-6 {
+            if oa.abs() > ha {
+                return None;
+            }
+        } else {
+            let mut t1 = (-ha - oa) / da;
+            let mut t2 = (ha - oa) / da;
+            if t1 > t2 {
+                std::mem::swap(&mut t1, &mut t2);
+            }
+            tmin = tmin.max(t1);
+            tmax = tmax.min(t2);
+            if tmin > tmax {
+                return None;
+            }
+        }
+    }
+    (tmin >= 0.0 && tmax > 0.0).then_some(if tmin > 0.0 { tmin } else { tmax })
+}
+
+fn inspect_house(world: &World, player: Entity) -> Option<(WorldTarget, f32)> {
+    let eye = eyes(world.get::<Spot>(player)?, world.get::<Walker>(player)?, world.get::<Legs>(player)?);
+    let origin = eye.at.narrow();
+    let ray = eye.turn.forward();
+    let space = world.derived_before::<Space>()?;
+    let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(player);
+
+    let mut best_small: Option<(f32, f32, WorldTarget)> = None;
+    let consider_switch = |best: &mut Option<(f32, f32, WorldTarget)>, index: u8, pos: Vec3, normal: Vec3| {
+        let delta = pos - origin;
+        let along = delta.dot(ray);
+        if (origin - pos).dot(normal) <= 0.0 || along <= 0.0 || delta.length() > 2.15 {
+            return;
+        }
+        let radius = 0.14 + 0.05 * along;
+        let perp = (delta - ray * along).length();
+        if perp > radius {
+            return;
+        }
+        let clear_to = (pos + normal * 0.03) - origin;
+        if space.ray(world, &eye, clear_to, what).is_some() {
+            return;
+        }
+        let norm = perp / radius;
+        if best.is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba)) {
+            *best = Some((norm, along, WorldTarget::Switch(index)));
+        }
+    };
+
+    for (i, sw) in yard::SWITCHES.iter().enumerate() {
+        consider_switch(&mut best_small, i as u8, sw.pos, sw.normal);
+    }
+    consider_switch(&mut best_small, house_state::SHED_SWITCH_INDEX, yard::SHED_SWITCH, Vec3::X);
+
+    for (i, toy) in yard::TOYS.iter().enumerate() {
+        let center = toy.pos.blend(toy.pivot, 0.5);
+        let delta = center - origin;
+        let along = delta.dot(ray);
+        if along <= 0.0 || delta.length() > 2.25 {
+            continue;
+        }
+        let radius = 0.22 + 0.055 * along;
+        let perp = (delta - ray * along).length();
+        if perp > radius {
+            continue;
+        }
+        if space.ray(world, &eye, delta * 0.78, what).is_some() {
+            continue;
+        }
+        let norm = perp / radius;
+        if best_small.is_none_or(|(bn, ba, _)| norm < bn - 0.04 || ((norm - bn).abs() <= 0.04 && along < ba))
+        {
+            best_small = Some((norm, along, WorldTarget::Toy(i)));
+        }
+    }
+
+    let doors = world.only::<house_state::HouseDoors>().and_then(|e| world.get::<house_state::HouseDoors>(e));
+    let mut best_door: Option<(f32, WorldTarget)> = None;
+    for i in 0..house_state::DOOR_COUNT {
+        let open = doors.map_or(yard::INITIAL_DOORS[i], |d| d.open_at(i));
+        let solid = yard::door_solid(i, open);
+        let Some(t) = ray_obb(origin, ray, &solid, 0.04) else { continue };
+        if t > 0.14 && space.ray(world, &eye, ray * (t - 0.10), what).is_some() {
+            continue;
+        }
+        if best_door.is_none_or(|(bt, _)| t < bt) {
+            best_door = Some((t, WorldTarget::Door(i)));
+        }
+    }
+
+    match (best_small, best_door) {
+        (Some((_, sa, st)), Some((dt, door))) => {
+            if dt + 0.25 < sa {
+                Some((door, dt))
+            } else {
+                Some((st, sa))
+            }
+        }
+        (Some((_, sa, st)), None) => Some((st, sa)),
+        (None, Some((dt, door))) => Some((door, dt)),
+        (None, None) => None,
+    }
+}
+
+/// Deterministic unified interaction query shared by server and client.
+pub fn inspect_target(world: &World, player: Entity) -> TargetInfo {
+    let (gear_set, gear_dist) = items::inspect_actions_with_distance(world, player);
+    let house = inspect_house(world, player);
+
+    if gear_set.drop.is_some() {
+        let primary = match gear_set.primary {
+            Some(act @ (items::ItemAction::PutHome(_) | items::ItemAction::Fit { .. })) => {
+                Some(WorldTarget::Item(act))
+            }
+            place @ Some(items::ItemAction::PlaceBase { .. }) => {
+                if let Some((target @ (WorldTarget::Switch(_) | WorldTarget::Door(_)), _)) = house {
+                    Some(target)
+                } else {
+                    place.map(WorldTarget::Item)
+                }
+            }
+            None => house
+                .filter(|(t, _)| matches!(t, WorldTarget::Switch(_) | WorldTarget::Door(_)))
+                .map(|(t, _)| t),
+            other => other.map(WorldTarget::Item),
+        };
+        return TargetInfo { primary, secondary: None, drop: gear_set.drop };
+    }
+
+    let gear_has_any = gear_set.primary.is_some() || gear_set.secondary.is_some();
+    match (gear_has_any.then_some(gear_dist.unwrap_or(f32::INFINITY)), house) {
+        (Some(gd), Some((ht, hd))) if hd + 0.08 < gd => {
+            TargetInfo { primary: Some(ht), secondary: None, drop: None }
+        }
+        (Some(_), _) => TargetInfo {
+            primary: gear_set.primary.map(WorldTarget::Item),
+            secondary: gear_set.secondary,
+            drop: None,
+        },
+        (None, Some((ht, _))) => TargetInfo { primary: Some(ht), secondary: None, drop: None },
+        (None, None) => TargetInfo::default(),
     }
 }
 
@@ -177,6 +362,9 @@ impl Game for Telescope {
     fn register(world: &mut World) {
         das_physics::register(world);
         das_movement::register(world);
+        items::register(world);
+        house_state::register(world);
+        world.register::<Observing>();
         world.register::<Rig>();
         world.register::<SkyClock>();
         world.register::<Aim>();
@@ -198,28 +386,43 @@ impl Game for Telescope {
                 look_up: input.look_up,
                 ..Wish::default()
             };
-            let handling = world
-                .only::<Rig>()
-                .and_then(|base| world.get::<Rig>(base).copied())
-                .filter(|rig| rig.carrier == player);
-            if let Some(rig) = handling {
-                let before = world.get_or_default::<Spot>(player);
-                let wish = if rig.busy() { rig.approach(world).0 } else { wish };
-                walk(world, player, &wish, seconds);
-                if matches!(rig.phase, handling::CARRY | handling::OFFER) {
-                    rig.protect(world, player, before, seconds);
-                }
-            } else {
-                walk(world, player, &wish, seconds);
-            }
+            walk(world, player, &wish, seconds);
         } else {
             let step = seconds * if aim.held & FINE != 0 { 3.0 * DEG } else { 36.0 * DEG };
             aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
+            if aim.view == 2 && input.focus_delta != 0.0 {
+                let scale = if aim.held & FINE != 0 { 0.2 } else { 1.0 };
+                aim.focus_mm = (aim.focus_mm + input.focus_delta * scale)
+                    .clamp(items::FOCUS_MIN_MM, items::FOCUS_MAX_MM);
+            }
             if aim.pressed & WIDE != 0 {
-                aim.view = if aim.view == 3 { 1 } else { 3 };
+                let fallback = if aim.has_finder != 0 { 1 } else { 2 };
+                aim.view = if aim.view == 3 { fallback } else { 3 };
             }
             if aim.pressed & USE != 0 {
-                aim.view = if aim.view == 1 { 2 } else { 1 };
+                aim.view = match aim.view {
+                    1 => {
+                        if aim.eyepiece != 0 {
+                            2
+                        } else {
+                            3
+                        }
+                    }
+                    2 => {
+                        if aim.has_finder != 0 {
+                            1
+                        } else {
+                            3
+                        }
+                    }
+                    _ => {
+                        if aim.has_finder != 0 {
+                            1
+                        } else {
+                            2
+                        }
+                    }
+                };
             }
             if aim.pressed & LEAVE != 0 {
                 aim.view = 0;

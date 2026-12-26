@@ -160,4 +160,27 @@ impl Soundscape {
     pub fn on_optic_switch(&self, page: &mut Page) {
         page.play("optic_switch", Heard::default());
     }
+
+    pub fn on_door(&self, page: &mut Page, open: bool) {
+        page.play(if open { "door_open" } else { "door_close" }, Heard::default());
+    }
+
+    pub fn on_drop(&self, page: &mut Page, heavy: bool) {
+        page.play(if heavy { "fit_heavy" } else { "thud_soft" }, Heard::default());
+    }
+
+    pub fn on_focus(&self, page: &mut Page) {
+        page.play("knob", Heard { loud: 0.45, ..Heard::default() });
+    }
+
+    pub fn on_toy(&self, page: &mut Page, index: usize) {
+        let clip = match index {
+            0 | 4 => "knob",
+            1 => "optic_switch",
+            2 | 3 => "rattle",
+            5 => "thud_soft",
+            _ => "door_open",
+        };
+        page.play(clip, Heard::default());
+    }
 }

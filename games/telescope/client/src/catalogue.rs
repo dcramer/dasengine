@@ -98,10 +98,11 @@ struct Field {
     up: Vec3,
     slope: f32,
     edge: f32,
+    defocus_arcsec: f32,
 }
 
 impl Field {
-    fn new(eye: Eye, optic: Optic) -> Self {
+    fn new(eye: Eye, optic: Optic, defocus_arcsec: f32) -> Self {
         Self {
             optic,
             forward: eye.turn.forward(),
@@ -109,6 +110,7 @@ impl Field {
             up: eye.turn.up(),
             slope: tan(eye.field_of_view * 0.5),
             edge: cos(optic.field() * 0.51),
+            defocus_arcsec: defocus_arcsec.max(0.),
         }
     }
 
@@ -141,12 +143,20 @@ impl Field {
         let visible = fade * fade * (3. - 2. * fade);
         // Point's half-maximum width is only 0.316 of the sprite diameter.
         // Roll off the core gradually so Vega still outranks Polaris.
-        let (diameter, peak) = if self.optic == Optic::Eye {
+        let (mut diameter, mut peak) = if self.optic == Optic::Eye {
             let intensity = 0.33 * powf(flux, 0.89);
             (2.65 + 0.39 * stops.clamp(0., 6.), intensity / (1. + intensity / 38.))
         } else {
             (2.5 + 0.26 * stops.clamp(0., 6.), (0.25 * powf(flux, 0.66)).min(5.))
         };
+        if matches!(self.optic, Optic::Plossl | Optic::Plossl9) && self.defocus_arcsec > 1.5 {
+            let blur_rad = (self.defocus_arcsec / 3600.) * DEG;
+            let blur_px = (blur_rad / (2. * self.slope)) * HEIGHT;
+            let bloated = diameter.hypot(blur_px).min(56.);
+            let blur = (blur_px / diameter).min(8.);
+            diameter = bloated;
+            peak /= 1. + blur * blur;
+        }
         let tint = color(bv);
         // The brightest cores approach white after tone mapping. Retain the
         // catalogue colour in their shoulders.
@@ -239,16 +249,23 @@ impl Catalogue {
 
     #[cfg(test)]
     pub fn draw(&self, scene: &mut Scene, optic: Optic) {
-        self.draw_at(scene, optic, &SkyState::epoch(), false);
+        self.draw_at(scene, optic, &SkyState::epoch(), false, 0.);
     }
 
     /// Use the server's night clock and eye adaptation for all views. The chart
     /// toggle only overlays the reference figures, leaving star selection alone.
-    pub fn draw_at(&self, scene: &mut Scene, optic: Optic, sky: &SkyState, show_constellations: bool) {
+    pub fn draw_at(
+        &self,
+        scene: &mut Scene,
+        optic: Optic,
+        sky: &SkyState,
+        show_constellations: bool,
+        defocus_arcsec: f32,
+    ) {
         if self.bright.is_empty() {
             return;
         }
-        let field = Field::new(scene.eye, optic);
+        let field = Field::new(scene.eye, optic, defocus_arcsec);
         let eq = field.equatorial(sky);
         let limit = optic.limit(&sky.night);
         let limb = cos(sky.radius(0));
@@ -512,9 +529,9 @@ mod tests {
                 pointing(90.0 * DEG, -4.0 * DEG),
                 pointing(315. * DEG, 0.1 * DEG),
             ] {
-                for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+                for optic in [Optic::Eye, Optic::Finder, Optic::Plossl, Optic::Plossl9] {
                     let mut scene = view(tube, optic);
-                    catalogue.draw_at(&mut scene, optic, &sky, false);
+                    catalogue.draw_at(&mut scene, optic, &sky, false, 0.);
                     let mut actual: Vec<_> = scene.puffs.iter().map(|p| key(p.at)).collect();
                     let mut expected = Vec::new();
                     let turn = scene.eye.turn;
@@ -566,7 +583,7 @@ mod tests {
             let mut scene = view(Quat::facing(ray, Vec3::Y), optic);
             scene.eye.at = eye.wide();
             scene.bodies.push(Body { mesh, ..Body::default() });
-            let field = Field::new(scene.eye, optic);
+            let field = Field::new(scene.eye, optic, 0.);
             for seconds in [0., 1.] {
                 scene.seconds = seconds;
                 catalogue.beacon(&mut scene, &field);
@@ -585,7 +602,7 @@ mod tests {
         let catalogue = load();
         for heading in [0., 90., 180., 270.] {
             let mut scene = view(pointing(heading * DEG, 15. * DEG), Optic::Eye);
-            catalogue.draw_at(&mut scene, Optic::Eye, &SkyState::epoch(), true);
+            catalogue.draw_at(&mut scene, Optic::Eye, &SkyState::epoch(), true, 0.);
             let mut stars = 0;
             let mut lines = 0;
             for p in scene.puffs {
@@ -613,7 +630,7 @@ mod tests {
             let sky = SkyState::at(hours * 3600., 0., 1.);
             let planet = sky.body(4).0;
             let mut scene = view(Quat::facing(planet, Vec3::Y), Optic::Plossl);
-            catalogue.draw_at(&mut scene, Optic::Plossl, &sky, false);
+            catalogue.draw_at(&mut scene, Optic::Plossl, &sky, false, 0.);
             let disc = scene.bodies.iter().find(|b| b.id == named("jupiter", 0)).unwrap();
             assert!((disc.at.length() - 122.).abs() < 0.001);
             for ((dir, _), expected) in sky.galilean().into_iter().zip(offsets) {
@@ -688,7 +705,7 @@ mod tests {
     #[test]
     fn eye_points_keep_brightness_and_colour_separate_from_diameter() {
         let mut scene = view(Quat::NONE, Optic::Eye);
-        let field = Field::new(scene.eye, Optic::Eye);
+        let field = Field::new(scene.eye, Optic::Eye, 0.);
         for (stops, bv) in [(6., 0.), (4., 1.5), (1., 0.), (0., 0.)] {
             scene.puffs.push(field.point(-Vec3::Z * STAR_DISTANCE, bv, stops));
         }
@@ -747,11 +764,12 @@ mod tests {
         for (i, name, arcsec) in [(3, "mars", 21.57), (4, "jupiter", 38.01), (5, "saturn", 16.61)] {
             let dir = sky.body(i).0;
             let axis = Quat::facing(dir, Vec3::Y);
-            for optic in [Optic::Eye, Optic::Finder, Optic::Plossl] {
+            for optic in [Optic::Eye, Optic::Finder, Optic::Plossl, Optic::Plossl9] {
                 let mut scene = view(axis, optic);
-                catalogue.draw_at(&mut scene, optic, &sky, false);
+                catalogue.draw_at(&mut scene, optic, &sky, false, 0.);
                 let body = |name| scene.bodies.iter().find(|b| b.id == named(name, 0));
-                let resolved = optic == Optic::Plossl || (optic == Optic::Finder && i == 4);
+                let resolved =
+                    matches!(optic, Optic::Plossl | Optic::Plossl9) || (optic == Optic::Finder && i == 4);
                 assert_eq!(body(name).is_some(), resolved);
                 assert_eq!(body("rings").is_some(), resolved && i == 5);
                 assert_eq!(
@@ -773,7 +791,7 @@ mod tests {
         for (hours, lamps) in [(5., 0.), (0., 0.), (5., 1.), (-2., 0.)] {
             let sky = SkyState::at(hours * 3600., lamps, 1.);
             let mut scene = view(pointing(0., 0.9), Optic::Eye);
-            catalogue.draw_at(&mut scene, Optic::Eye, &sky, true);
+            catalogue.draw_at(&mut scene, Optic::Eye, &sky, true, 0.);
             assert!(scene.puffs.iter().any(|p| p.kind == PuffKind::Spark));
             let dome = scene.bodies.iter().find(|b| b.id == named("milky way", 0));
             if let Some(b) = dome {
@@ -785,5 +803,17 @@ mod tests {
             glow.push(dome.map_or(0., |b| b.glow));
         }
         assert!(glow[0] > glow[1] && glow[1] > glow[2] && glow[3] == 0., "{glow:?}");
+    }
+
+    #[test]
+    fn defocus_blur_broadens_eyepiece_stars_and_attenuates_peak_glow() {
+        for optic in [Optic::Plossl, Optic::Plossl9] {
+            let scene = view(Quat::NONE, optic);
+            let sharp = Field::new(scene.eye, optic, 0.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
+            let slight = Field::new(scene.eye, optic, 25.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
+            let heavy = Field::new(scene.eye, optic, 100.0).point(-Vec3::Z * STAR_DISTANCE, 0.2, 4.0);
+            assert!(slight.size > sharp.size && heavy.size > slight.size);
+            assert!(slight.glow < sharp.glow && heavy.glow < slight.glow && heavy.glow > 0.0);
+        }
     }
 }

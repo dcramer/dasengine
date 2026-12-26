@@ -380,52 +380,62 @@ fn find_ground_placement(world: &World, eye: &Spot, player: Entity) -> Option<(V
     Some((at, atan2(-flat.x, -flat.z)))
 }
 
-/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`.
-pub fn inspect_actions(world: &World, player: Entity) -> ActionSet {
-    let Some(eye) = player_eye(world, player) else { return ActionSet::default() };
+/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`,
+/// along with the distance along the player's aim ray to the targeted gear item if any.
+pub fn inspect_actions_with_distance(world: &World, player: Entity) -> (ActionSet, Option<f32>) {
+    let Some(eye) = player_eye(world, player) else { return (ActionSet::default(), None) };
     let gear = all_gear(world);
 
     if let Some(held) = carried_item(world, player) {
-        let Some(held_item) = world.get::<GearItem>(held).copied() else { return ActionSet::default() };
+        let Some(held_item) = world.get::<GearItem>(held).copied() else {
+            return (ActionSet::default(), None);
+        };
         let held_spec = spec(held_item.kind);
         let drop = Some(ItemAction::Drop(held));
 
-        if aim_score(&eye, held_spec.home_at, held_spec.pick_radius.max(0.30), INTERACT_REACH).is_some()
+        if let Some((_, along)) =
+            aim_score(&eye, held_spec.home_at, held_spec.pick_radius.max(0.30), INTERACT_REACH)
             && line_clear(world, &eye, held_spec.home_at, player)
         {
-            return ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop };
+            return (
+                ActionSet { primary: Some(ItemAction::PutHome(held)), secondary: None, drop },
+                Some(along),
+            );
         }
-        let mut best_fit: Option<(f32, Entity)> = None;
+        let mut best_fit: Option<(f32, f32, Entity)> = None;
         for (entity, spot, item) in &gear {
             if *entity == held || !can_fit_onto(world, held_item.kind, *entity, spot, item) {
                 continue;
             }
             let center = item_center(spot, item.kind);
-            if let Some((perp, _)) =
+            if let Some((perp, along)) =
                 aim_score(&eye, center, spec(item.kind).pick_radius.max(0.45), INTERACT_REACH)
                 && line_clear(world, &eye, center, player)
-                && best_fit.is_none_or(|(best, _)| perp < best)
+                && best_fit.is_none_or(|(best, _, _)| perp < best)
             {
-                best_fit = Some((perp, *entity));
+                best_fit = Some((perp, along, *entity));
             }
         }
-        if let Some((_, parent)) = best_fit {
-            return ActionSet {
-                primary: Some(ItemAction::Fit { item: held, parent }),
-                secondary: None,
-                drop,
-            };
+        if let Some((_, along, parent)) = best_fit {
+            return (
+                ActionSet { primary: Some(ItemAction::Fit { item: held, parent }), secondary: None, drop },
+                Some(along),
+            );
         }
         if held_item.kind == PART_DOB_BASE
             && let Some((at, yaw)) = find_ground_placement(world, &eye, player)
         {
-            return ActionSet {
-                primary: Some(ItemAction::PlaceBase { item: held, at, yaw }),
-                secondary: None,
-                drop,
-            };
+            let along = (at - eye.at.narrow()).length();
+            return (
+                ActionSet {
+                    primary: Some(ItemAction::PlaceBase { item: held, at, yaw }),
+                    secondary: None,
+                    drop,
+                },
+                Some(along),
+            );
         }
-        return ActionSet { primary: None, secondary: None, drop };
+        return (ActionSet { primary: None, secondary: None, drop }, None);
     }
 
     let mut best: Option<(f32, f32, Entity, GearItem)> = None;
@@ -446,9 +456,9 @@ pub fn inspect_actions(world: &World, player: Entity) -> ActionSet {
             }
         }
     }
-    let Some((_, _, entity, item)) = best else { return ActionSet::default() };
+    let Some((_, along, entity, item)) = best else { return (ActionSet::default(), None) };
 
-    match item.state {
+    let set = match item.state {
         STATE_HOME | STATE_LOOSE => {
             ActionSet { primary: Some(ItemAction::PickUp(entity)), ..ActionSet::default() }
         }
@@ -480,7 +490,13 @@ pub fn inspect_actions(world: &World, player: Entity) -> ActionSet {
             ActionSet { primary, secondary, drop: None }
         }
         _ => ActionSet::default(),
-    }
+    };
+    (set, Some(along))
+}
+
+/// Compute primary (`E`), secondary disassemble (`X`), and drop (`Q`) options for `player`.
+pub fn inspect_actions(world: &World, player: Entity) -> ActionSet {
+    inspect_actions_with_distance(world, player).0
 }
 
 pub fn target_action(world: &World, player: Entity) -> Option<ItemAction> {
@@ -688,7 +704,11 @@ pub fn sync_fitted_transforms(world: &mut World) {
         {
             continue;
         }
-        let Some(tube_spot) = world.get::<Spot>(item.parent).copied() else { continue };
+        let (Some(tube_spot), Some(tube_gear)) =
+            (world.get::<Spot>(item.parent).copied(), world.get::<GearItem>(item.parent).copied())
+        else {
+            continue;
+        };
         let (local_at, local_turn) = if item.kind == PART_FINDER_850 {
             (finder_at, finder_turn)
         } else {
@@ -699,6 +719,10 @@ pub fn sync_fitted_transforms(world: &mut World) {
             acc,
             Spot { at, turn: (tube_spot.turn * local_turn).normalized(), place: tube_spot.place },
         );
+        let solid = tube_gear.state != STATE_CARRIED;
+        if world.get::<Collider>(acc).is_none_or(|c| (c.layers & layer::SOLID != 0) != solid) {
+            world.insert(acc, collider_for(spec(item.kind), solid));
+        }
     }
 }
 

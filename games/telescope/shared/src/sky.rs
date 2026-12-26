@@ -141,6 +141,7 @@ pub enum Optic {
     Eye,
     Finder,
     Plossl,
+    Plossl9,
 }
 
 impl Optic {
@@ -149,6 +150,7 @@ impl Optic {
             Self::Eye => 1.0,
             Self::Finder => 8.0,
             Self::Plossl => 1200.0 / 32.0,
+            Self::Plossl9 => 1200.0 / 9.0,
         }
     }
 
@@ -158,6 +160,7 @@ impl Optic {
             Self::Eye => 62.0 * DEG,
             Self::Finder => 7.0 * DEG,
             Self::Plossl => 50.0 * DEG / self.power(),
+            Self::Plossl9 => 60.0 * DEG / self.power(),
         }
     }
 
@@ -174,7 +177,7 @@ impl Optic {
         let aperture = match self {
             Self::Eye => return sky.faintest,
             Self::Finder => 50.0,
-            Self::Plossl => 203.0,
+            Self::Plossl | Self::Plossl9 => 203.0,
         };
         limiting_magnitude(sky, aperture, self.power())
     }

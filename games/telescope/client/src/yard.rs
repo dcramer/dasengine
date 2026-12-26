@@ -73,6 +73,7 @@ impl Yard {
     }
 
     /// Highlight the 3-way shed switch plate when aimed at.
+    #[cfg(test)]
     pub fn set_highlight(&mut self, highlight: bool) {
         if highlight || self.highlight_switch == Some(SHED) {
             self.set_highlight_switch(highlight.then_some(SHED));
@@ -80,7 +81,6 @@ impl Yard {
     }
 
     /// Bits 0..6 follow SWITCHES. Shed mode stays independent.
-    #[cfg_attr(not(test), allow(dead_code, reason = "called by the upcoming house controls"))]
     pub fn set_lights(&mut self, mask: u32) {
         self.lights = mask;
     }
@@ -89,7 +89,6 @@ impl Yard {
         self.highlight_switch = switch;
     }
 
-    #[cfg_attr(not(test), allow(dead_code, reason = "called by the upcoming house controls"))]
     pub fn set_doors(&mut self, open: [f32; 7], highlight_door: Option<usize>) {
         self.doors = open;
         self.highlight_door = highlight_door;
@@ -97,7 +96,6 @@ impl Yard {
 
     /// Server-driven poses in TOYS order. Vinyl uses accumulated turns
     /// (zero parks the arm), keys use signed deflection, the rest use 0..1.
-    #[cfg_attr(not(test), allow(dead_code, reason = "called by the upcoming house controls"))]
     pub fn set_toys(&mut self, state: [f32; 7], highlight_toy: Option<usize>) {
         self.toys = state;
         self.highlight_toy = highlight_toy;

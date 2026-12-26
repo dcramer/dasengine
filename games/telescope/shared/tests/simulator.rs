@@ -2,20 +2,14 @@
 //! shed-start rocker base, reverse disassembly & put-back, real focuser travel,
 //! multi-switch light pollution & dark adaptation, 7 interactive doors, and 7 toys.
 
-#[path = "../src/house_state.rs"]
-mod house_state;
-#[path = "../src/items.rs"]
-mod items;
-
 use das_entity::{Entity, World};
 use das_forces::{Mass, Moving, step as step_forces};
 use das_math::{Quat, Vec3, atan2};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Space, form, layer};
 use das_place::{Place, Spot};
-use house_state::*;
-use items::*;
 use std::f32::consts::PI;
+use telescope_shared::{house_state, house_state::*, items, items::*};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -402,9 +396,14 @@ fn multi_switch_light_pollution_shed_door_spill_and_dark_adaptation() {
     assert_eq!(PLAYER_SPAWN, Vec3::new(-1.8, 0.36, -12.0));
 
     // All lights on + open shed doors -> stray > 1.0 (1.05 + 0.25 = 1.30).
-    assert_eq!(SWITCHES.len(), 9);
+    assert_eq!(SWITCHES.len(), 7);
     assert_eq!(SWITCHES.iter().fold(0u32, |acc, s| acc | s.bit), LIGHT_ALL);
     assert!(SWITCHES.iter().all(|s| !s.label.is_empty() && s.normal.length() > 0.9 && s.at.y > 1.0));
+    for (i, (hs, ys)) in SWITCHES.iter().zip(telescope_shared::yard::SWITCHES.iter()).enumerate() {
+        assert_eq!(hs.bit, 1 << i);
+        assert!(hs.at.distance(ys.pos) < 1e-5);
+        assert!(hs.normal.distance(ys.normal) < 1e-5);
+    }
     let open_stray = lights.stray_lamps(false);
     assert!(open_stray > 1.0, "expected >1.0 with all lights on, got {open_stray}");
     assert!((open_stray - 1.30).abs() < 1e-5);

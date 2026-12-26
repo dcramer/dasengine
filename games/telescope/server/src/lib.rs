@@ -1,22 +1,30 @@
-//! One observing pad, one real order of assembly.
+//! Walk-in house, light-pollution & dark-adaptation loop, 7 dynamic doors,
+//! 7 toys, and free-form `das_forces` physical telescope gear.
 mod yard;
 
 use das_entity::{Entity, World};
-use das_math::{DVec3, Quat, Vec3};
+use das_math::{Quat, Vec3};
 use das_movement::{Legs, Walker};
 use das_physics::{Collider, Form, SKIN, Space, What, form, layer};
 use das_place::{Place, Spot};
 use das_server::{Account, Rules};
-use telescope_shared::{Action, Aim, BEARING, Rig, SkyClock, Telescope, USE, gear, handling::*, sky::DEG};
+use telescope_shared::{
+    Aim, LEAVE, Observing, REMOVE, Telescope, USE, WorldTarget,
+    house_state::{
+        HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
+    },
+    inspect_target,
+    items::{self, GearItem, ItemAction},
+    sky::DEG,
+};
 
 pub struct TelescopeRules;
 
-fn step_away(world: &mut World, rig: Rig) -> bool {
-    // Q and a final slew can share a tick. Rebuild the boxes at the new pointing.
-    gear::prepare(world);
+fn step_away(world: &mut World, observer: Entity, tube: Entity) -> bool {
+    items::sync_fitted_transforms(world);
     let space = world.refresh::<Space>();
-    let feet = world.get_or_default::<Spot>(rig.observer);
-    let what = What::layers(layer::SOLID | layer::BODY).but(rig.observer);
+    let feet = world.get_or_default::<Spot>(observer);
+    let what = What::layers(layer::SOLID | layer::BODY).but(observer);
     let clear = |spot: Spot| {
         let middle = Spot { at: spot.at + (Vec3::Y * 0.9).wide(), ..spot };
         space.touching(world, Form::capsule(0.35, 1.8), &middle, 0., what).is_empty()
@@ -25,30 +33,42 @@ fn step_away(world: &mut World, rig: Rig) -> bool {
         return true;
     }
 
-    // Try the focuser side first, then the rest of the pad if it is crowded.
-    let [tube, _, _, base, ..] = rig.assembled();
-    let centre = base.at + Vec3::Y * SKIN;
-    let right = tube.turn.right().along_plane(Vec3::Y);
+    let Some(tube_spot) = world.get::<Spot>(tube).copied() else { return true };
+    let base_at = world
+        .get::<GearItem>(tube)
+        .filter(|g| !g.parent.is_none())
+        .and_then(|g| world.get::<Spot>(g.parent))
+        .map_or_else(|| tube_spot.at.narrow() - Vec3::Y * items::BEARING_HEIGHT, |s| s.at.narrow());
+    let centre = base_at + Vec3::Y * SKIN;
+    let right = tube_spot.turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    let floor_what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(observer);
     let mut choices = Vec::new();
     for angle in -18_i32..18 {
         let direction = Quat::around(Vec3::Y, angle as f32 * 10. * DEG).turn(right);
-        for ring in 6..=20 {
-            let at = centre + direction * (ring as f32 * 0.1);
-            // The pad is 4.6 m square. Keep the entire footprint on it.
-            if at.x.abs().max(at.z.abs()) <= 2.30 - 0.35 {
-                let distance = (at - feet.at.narrow()).length_squared();
-                choices.push((
-                    angle.abs() >= 9,
-                    distance,
-                    Spot { at: at.wide(), turn: Quat::facing(-direction, Vec3::Y), ..feet },
-                ));
+        for ring in 6..=24 {
+            let probe = centre + direction * (ring as f32 * 0.1);
+            let above = Spot { at: (probe + Vec3::Y * 0.6).wide(), ..feet };
+            let Some(hit) = space.ray(world, &above, -Vec3::Y * 1.2, floor_what) else { continue };
+            if hit.normal.y < 0.92 {
+                continue;
             }
+            let floor_y = (probe.y + 0.6) - 1.2 * hit.part;
+            if (floor_y - base_at.y).abs() > 0.4 {
+                continue;
+            }
+            let at = Vec3::new(probe.x, floor_y + SKIN, probe.z);
+            let distance = (at - feet.at.narrow()).length_squared();
+            choices.push((
+                angle.abs() >= 9,
+                distance,
+                Spot { at: at.wide(), turn: Quat::facing(-direction, Vec3::Y), ..feet },
+            ));
         }
     }
     choices.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
     for (_, _, spot) in choices {
         if clear(spot) {
-            world.insert(rig.observer, spot);
+            world.insert(observer, spot);
             return true;
         }
     }
@@ -60,13 +80,21 @@ impl Rules for TelescopeRules {
 
     fn start(world: &mut World) {
         let place = yard::build(world);
-        let spot = Spot { at: BEARING.wide(), place, ..Spot::default() };
-        world.spawn((spot, Rig::default(), SkyClock::default()));
+        let root = Spot { at: Vec3::ZERO.wide(), place, ..Spot::default() };
+        world.spawn((
+            root,
+            HouseLights::default(),
+            HouseDoors::default(),
+            HouseToys::default(),
+            Observing::default(),
+        ));
+        items::spawn_gear(world, place);
+        world.refresh::<Space>();
     }
 
     fn join(world: &mut World, _: Account) -> Entity {
         let Some(place) = world.only::<Place>() else { return Entity::NONE };
-        let spot = Spot { at: DVec3::new(2.8, 0.0, -0.7), turn: Quat::around(Vec3::Y, -90.0 * DEG), place };
+        let spot = Spot { at: PLAYER_SPAWN.wide(), turn: Quat::around(Vec3::Y, PLAYER_SPAWN_YAW), place };
         let legs = Legs { walk: 2.7, step: 0.15, ..Legs::default() };
         let body = Collider {
             size: Vec3::new(0.7, 1.8, 0.7),
@@ -74,118 +102,164 @@ impl Rules for TelescopeRules {
             form: form::CAPSULE,
             layers: layer::BODY,
         };
-        world.spawn((spot, Walker { pitch: -0.08, ..Walker::default() }, legs, body, Aim::default()))
+        world.spawn((spot, Walker { pitch: -0.05, ..Walker::default() }, legs, body, Aim::default()))
     }
 
     fn tick(world: &mut World, seconds: f32) {
-        let Some(base) = world.only::<Rig>() else { return };
-        let mut rig = world.get_or_default::<Rig>(base);
-        let mut clock = world.get_or_default::<SkyClock>(base);
-        clock.elapsed += if !rig.observer.is_none() { 1.0 } else { 12.0 } * seconds;
-        let in_shed = world.view::<(&Spot, &Aim)>().any(|(_, (spot, _))| {
-            let p = spot.at.narrow();
-            p.x > 5.9 && p.x < 11.2 && p.z > -3.2 && p.z < 1.8
-        });
-        if in_shed && clock.shed_mode == 2 {
-            clock.adapt = (clock.adapt - 0.25 * seconds).max(0.25);
-        } else {
-            clock.adapt = (clock.adapt + seconds / 60.0).min(1.0);
-        }
-        if !rig.observer.is_none() {
-            let aim = world.get_or_default::<Aim>(rig.observer);
-            rig.az = aim.az;
-            rig.alt = aim.alt;
-            if aim.view == 0 {
-                world.insert(base, rig);
-                if step_away(world, rig) {
-                    rig.observer = Entity::NONE;
-                } else {
-                    // No safe exit yet. Stay at the finder until someone moves.
-                    world.get_mut::<Aim>(rig.observer).unwrap().view = 1;
+        let Some(root) = world.only::<HouseLights>() else { return };
+        let mut lights = world.get_or_default::<HouseLights>(root);
+        let mut doors = world.get_or_default::<HouseDoors>(root);
+        let mut toys = world.get_or_default::<HouseToys>(root);
+        let mut obs = world.get_or_default::<Observing>(root);
+
+        let prev_mask = lights.mask;
+        let prev_shed_mode = lights.shed_mode;
+
+        doors.tick(seconds);
+        yard::update_doors(world, doors.open_array());
+        toys.tick(seconds);
+        world.refresh::<Space>();
+
+        // Update active optical observation.
+        if !obs.player.is_none() {
+            if let Some(aim) = world.get::<Aim>(obs.player).copied() {
+                if let Some(mut tube_gear) = world.get_mut::<GearItem>(obs.tube) {
+                    tube_gear.az = aim.az;
+                    tube_gear.alt = aim.alt;
                 }
-            }
-        } else if rig.busy() {
-            let change = |rig: &mut Rig, phase| {
-                rig.phase = phase;
-                rig.frame = 0;
-            };
-            rig.frame += 1;
-            match rig.phase {
-                APPROACH | OFFER if rig.approach(world).1 => {
-                    let next = if rig.phase == APPROACH { LIFT } else { FIT };
-                    change(&mut rig, next);
+                if aim.view == 2
+                    && let Some(ep) = items::fitted_eyepiece(world, obs.tube)
+                    && let Some(mut ep_gear) = world.get_mut::<GearItem>(ep)
+                {
+                    ep_gear.focus_mm = aim.focus_mm;
                 }
-                // A wall or another player blocked the stance. Give control back.
-                APPROACH | OFFER if rig.frame >= 300 => {
-                    if rig.phase == APPROACH {
-                        rig.carrier = Entity::NONE;
-                        change(&mut rig, FREE);
-                    } else {
-                        change(&mut rig, CARRY);
+                items::sync_fitted_transforms(world);
+                if aim.view == 0 {
+                    if step_away(world, obs.player, obs.tube) {
+                        obs.player = Entity::NONE;
+                        obs.tube = Entity::NONE;
+                    } else if let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player) {
+                        aim_mut.view = if aim.has_finder != 0 { 1 } else { 2 };
                     }
                 }
-                LIFT if rig.frame >= rig.duration() => {
-                    if rig.fitted == 0 {
-                        world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.0;
-                    }
-                    change(&mut rig, CARRY);
-                }
-                FIT if rig.frame >= rig.duration() => {
-                    world.get_mut::<Legs>(rig.carrier).unwrap().walk = 2.7;
-                    rig.carrier = Entity::NONE;
-                    rig.fitted += 1;
-                    change(&mut rig, FREE);
-                }
-                _ => {}
-            }
-        } else {
-            let choice = world
-                .view::<&Aim>()
-                .filter(|(_, a)| a.pressed & USE != 0)
-                .find_map(|(player, _)| rig.action(world, player).map(|action| (player, action)));
-            if let Some((player, action)) = choice {
-                match action {
-                    Action::Lift => {
-                        rig.carrier = player;
-                        rig.phase = APPROACH;
-                    }
-                    Action::Fit => {
-                        rig.phase = OFFER;
-                    }
-                    Action::Observe => {
-                        rig.observer = player;
-                        world.get_mut::<Walker>(player).unwrap().velocity = Vec3::ZERO;
-                        let mut aim = world.get_mut::<Aim>(player).unwrap();
-                        aim.view = 1;
-                        aim.az = rig.az;
-                        aim.alt = rig.alt;
-                    }
-                    Action::SwitchShed => {
-                        clock.shed_mode = match clock.shed_mode {
-                            2 => 1,
-                            1 => 0,
-                            _ => 2,
-                        };
-                        yard::set_shed_mode(world, clock.shed_mode);
-                    }
-                }
+            } else {
+                obs.player = Entity::NONE;
+                obs.tube = Entity::NONE;
             }
         }
-        world.insert(base, rig);
-        world.insert(base, clock);
+
+        // Process player actions in deterministic entity order.
+        let mut players: Vec<Entity> = world.view::<&Aim>().map(|(e, _)| e).collect();
+        players.sort_unstable();
+
+        for player in players {
+            let aim = world.get_or_default::<Aim>(player);
+            if aim.view != 0 {
+                continue;
+            }
+            let carrying_heavy = items::carried_item(world, player)
+                .and_then(|e| world.get::<GearItem>(e))
+                .is_some_and(|g| items::spec(g.kind).two_handed);
+            if let Some(mut legs) = world.get_mut::<Legs>(player) {
+                legs.walk = if carrying_heavy { 2.0 } else { 2.7 };
+            }
+
+            if aim.pressed & LEAVE != 0 {
+                if let Some(held) = items::carried_item(world, player) {
+                    items::drop_item(world, player, held);
+                }
+            } else if aim.pressed & REMOVE != 0 {
+                let target = inspect_target(world, player);
+                if let Some(action) = target.secondary {
+                    items::apply_action(world, player, action);
+                }
+            } else if aim.pressed & USE != 0 {
+                let target = inspect_target(world, player);
+                match target.primary {
+                    Some(WorldTarget::Switch(idx)) => {
+                        if idx == SHED_SWITCH_INDEX {
+                            lights.cycle_shed_mode();
+                        } else if (idx as usize) < SWITCHES.len() {
+                            lights.toggle_light(1 << idx);
+                        }
+                    }
+                    Some(WorldTarget::Door(idx)) => {
+                        doors.toggle_door(idx);
+                    }
+                    Some(WorldTarget::Toy(idx)) => {
+                        toys.trigger_toy(idx);
+                    }
+                    Some(WorldTarget::Item(ItemAction::Observe(tube))) => {
+                        if obs.player.is_none() && items::can_observe(world, tube) {
+                            obs.player = player;
+                            obs.tube = tube;
+                            if let Some(mut walker) = world.get_mut::<Walker>(player) {
+                                walker.velocity = Vec3::ZERO;
+                            }
+                            let tube_gear = world.get_or_default::<GearItem>(tube);
+                            let has_finder = items::fitted_finder(world, tube).is_some();
+                            let ep = items::fitted_eyepiece(world, tube);
+                            let ep_kind = ep.and_then(|e| world.get::<GearItem>(e)).map_or(0, |g| g.kind);
+                            let focus_mm =
+                                ep.and_then(|e| world.get::<GearItem>(e)).map_or(24.0, |g| g.focus_mm);
+                            if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
+                                aim_mut.az = tube_gear.az;
+                                aim_mut.alt = tube_gear.alt;
+                                aim_mut.has_finder = u32::from(has_finder);
+                                aim_mut.eyepiece = ep_kind;
+                                aim_mut.focus_mm = focus_mm;
+                                aim_mut.view = if has_finder { 1 } else { 2 };
+                            }
+                        }
+                    }
+                    Some(WorldTarget::Item(action)) => {
+                        items::apply_action(world, player, action);
+                    }
+                    None => {}
+                }
+            }
+        }
+
+        // Advance das_forces rigid-body physics for dropped items, carry tracking, and fitted sync.
+        items::step_gear(world, seconds);
+
+        // Advance night clock and dark adaptation.
+        lights.elapsed += if !obs.player.is_none() { 1.0 } else { 12.0 } * seconds;
+        let player_pos = if !obs.player.is_none() {
+            world.get::<Spot>(obs.player).map(|s| s.at.narrow())
+        } else {
+            let mut first: Vec<(Entity, Vec3)> =
+                world.view::<(&Spot, &Aim)>().map(|(e, (s, _))| (e, s.at.narrow())).collect();
+            first.sort_unstable_by_key(|(e, _)| *e);
+            first.first().map(|(_, p)| *p)
+        };
+        if let Some(pos) = player_pos {
+            lights.tick_adaptation(pos, doors.shed_closed(), seconds);
+        }
+
+        if lights.mask != prev_mask {
+            yard::set_lights(world, lights.mask);
+        }
+        if lights.shed_mode != prev_shed_mode {
+            yard::set_shed_mode(world, lights.shed_mode);
+        }
+
+        world.insert(root, lights);
+        world.insert(root, doors);
+        world.insert(root, toys);
+        world.insert(root, obs);
     }
 
     fn leave(world: &mut World, player: Entity) {
-        if let Some(base) = world.only::<Rig>() {
-            let mut rig = world.get_mut::<Rig>(base).unwrap();
-            if rig.carrier == player {
-                rig.carrier = Entity::NONE;
-                rig.phase = FREE;
-                rig.frame = 0;
+        if let Some(root) = world.only::<Observing>() {
+            let mut obs = world.get_mut::<Observing>(root).unwrap();
+            if obs.player == player {
+                obs.player = Entity::NONE;
+                obs.tube = Entity::NONE;
             }
-            if rig.observer == player {
-                rig.observer = Entity::NONE;
-            }
+        }
+        if let Some(held) = items::carried_item(world, player) {
+            items::drop_item(world, player, held);
         }
         world.despawn(player);
     }

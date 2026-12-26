@@ -5,6 +5,7 @@ use das_math::{Quat, Vec3};
 use das_physics::Collider;
 use das_place::{Place, Spot};
 use telescope_shared::{
+    house_state::DoorLeaf,
     sky::{BODIES, observation, to_world},
     yard::{FESTOONS, INITIAL_DOORS, PORCH, SHED_EYEPIECE, TASK, door_solid, layout},
 };
@@ -104,8 +105,34 @@ fn doors(world: &mut World, place: Entity, open: [f32; 7]) -> [Entity; 7] {
     std::array::from_fn(|i| {
         let solid = door_solid(i, open[i]);
         let spot = Spot { turn: solid.turn, at: solid.middle.wide(), place };
-        world.spawn((spot, Collider { size: solid.size, form: solid.form, ..Collider::default() }))
+        world.spawn((
+            spot,
+            Collider { size: solid.size, form: solid.form, ..Collider::default() },
+            DoorLeaf { index: i as u32 },
+        ))
     })
+}
+
+/// Update all 7 dynamic door collider entities from current door open fractions (`0.0..=1.0`).
+pub fn update_doors(world: &mut World, open: [f32; 7]) {
+    let mut leaves: Vec<(Entity, usize, Entity)> = world
+        .view::<(&DoorLeaf, &Spot)>()
+        .map(|(e, (leaf, spot))| (e, leaf.index as usize, spot.place))
+        .collect();
+    leaves.sort_unstable_by_key(|(_, index, _)| *index);
+    for (entity, index, place) in leaves {
+        if let Some(&fraction) = open.get(index) {
+            let solid = door_solid(index, fraction);
+            let spot = Spot { turn: solid.turn, at: solid.middle.wide(), place };
+            let collider = Collider { size: solid.size, form: solid.form, ..Collider::default() };
+            if world.get::<Spot>(entity).copied() != Some(spot) {
+                world.insert(entity, spot);
+            }
+            if world.get::<Collider>(entity).copied() != Some(collider) {
+                world.insert(entity, collider);
+            }
+        }
+    }
 }
 
 fn architecture(world: &mut World) -> Entity {

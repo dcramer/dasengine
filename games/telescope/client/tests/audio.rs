@@ -148,4 +148,26 @@ fn handling_and_switch_helpers_play_the_matching_foley() {
     }
     sound.on_optic_switch(&mut page);
     assert!(page.heard().contains_key("optic_switch"));
+    for (open, name) in [(true, "door_open"), (false, "door_close")] {
+        sound.on_door(&mut page, open);
+        assert!(page.heard().contains_key(name));
+    }
+    for (heavy, name) in [(true, "fit_heavy"), (false, "thud_soft")] {
+        sound.on_drop(&mut page, heavy);
+        assert!(page.heard().contains_key(name));
+    }
+    sound.on_focus(&mut page);
+    assert!(page.heard().contains_key("knob"));
+    for (idx, name) in [
+        (0, "knob"),
+        (1, "optic_switch"),
+        (2, "rattle"),
+        (3, "rattle"),
+        (4, "knob"),
+        (5, "thud_soft"),
+        (6, "door_open"),
+    ] {
+        sound.on_toy(&mut page, idx);
+        assert!(page.heard().contains_key(name), "toy {idx} expected {name}");
+    }
 }

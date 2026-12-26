@@ -23,6 +23,8 @@ wasm-bindgen.workspace = true
 
 [dev-dependencies]
 das_asset.workspace = true
+das_forces.workspace = true
+das_game.workspace = true
 flate2.workspace = true
 telescope_server = { path = "../server" }
 das_try.workspace = true
