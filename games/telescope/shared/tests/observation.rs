@@ -71,3 +71,18 @@ fn suburban_sky_and_moon_washout() {
         last = now;
     }
 }
+
+#[test]
+fn both_axes_invert_and_the_field_stop_tracks_the_physical_angle() {
+    let tube = pointing(217. * DEG, 15. * DEG);
+    for optic in [Optic::Finder, Optic::Plossl] {
+        for side in [tube.right(), tube.up()] {
+            let ray = tube.forward() + side * tan(0.5 * optic.field());
+            let local = optic.turn(tube).inverse().turn(ray);
+            let limit = tan(0.5 * optic.field()) / tan(0.5 * optic.fov());
+            let image_axis = if side == tube.right() { local.x } else { local.y };
+            let projected = image_axis / (-local.z * tan(0.5 * optic.fov()));
+            assert!((projected + limit).abs() < 0.00001, "{projected} vs {limit} {local:?}");
+        }
+    }
+}

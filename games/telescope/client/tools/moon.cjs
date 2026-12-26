@@ -24,16 +24,19 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         const path = reference+'/public/data/moon-'+name+'.webp';
         const [w,h] = execFileSync('identify',['-ping','-format','%w %h',path]).toString().split(' ').map(Number);
         const data = execFileSync('convert',[path,'-depth','8','gray:-'],{maxBuffer:w*h+1024});
-        return (u,v) => data[Math.min(h-1,Math.floor((1-v)*h))*w + Math.min(w-1,Math.floor(u*w))]/255;
+        return (u,v) => data[Math.max(0,Math.min(h-1,Math.floor((1-v)*h)))*w + Math.max(0,Math.min(w-1,Math.floor(u*w)))]/255;
     }
     const [color, sx, sy, shade] = ['color','slope-x','slope-y','shade'].map(map);
     const slope = s => (2*s-1)*Math.abs(2*s-1)*0.8;
     const n = 1024;
     const pixels = Buffer.alloc(n*n);
     for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
-        const x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
+        // Extend the limb into the outer texels. The disc geometry clips it.
+        let x = (2*i+1)/n-1, y = 1-(2*j+1)/n;
+        const scale = Math.max(1, Math.hypot(x,y) / 0.99995);
+        x /= scale;
+        y /= scale;
         const z = Math.sqrt(1-x*x-y*y);
-        if (!(z>0)) continue;
         const p = [x,y,z];
         const u = Math.atan2(dot(p,east), dot(p,prime))/(200*radians)+0.5;
         const v = Math.asin(dot(p,pole))/Math.PI+0.5;
@@ -44,7 +47,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
         const lit = (0.55*1.15*mu+0.45*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
         const albedo = color(u,v)**1.18;
-        pixels[j*n+i] = Math.round(255*Math.min(1,Math.sqrt(albedo*(lit+0.006)*1.3)));
+        pixels[j*n+i] = Math.round(255*Math.min(1,Math.sqrt(albedo*(lit+0.012)*1.3+0.012)));
     }
     execFileSync('convert',['-size',n+'x'+n,'-depth','8','gray:-','moon.png'],{input:pixels});
 

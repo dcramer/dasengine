@@ -7,6 +7,10 @@ Newest first. Each line names what changed, such as `das_server::Rules::arrive`,
 - **Saved worlds** and recordings go on after fields came or went. A field that changed its meaning needs a new name.
 - **Until the first release** names may still change, but never without a line.
 
+## 2026-12-25
+
+- `das_render::PuffKind` has a new `Point` for a round light with a soft edge. Code that lists every kind needs one more arm. The welding arc in `das_effects` uses it.
+
 ## 2026-12-24
 
 - `das_render::Globe` has no `bands` and no `rings` any more, and `das_game::Surroundings` no `globe_bands` and no `globe_rings`. The clouds of a gas giant and rings of ice were made for one sample, and the engine is for what many games need. Take the fields out where they are written. A world in the sky always has land, seas and clouds. A game that wants another one can put a model far away.

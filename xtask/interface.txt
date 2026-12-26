@@ -1593,7 +1593,7 @@ das_render::Picture::pixel | fn pixel(&self, x: u32, y: u32) -> [u8; 3]
 das_render::Picture::sheet | fn sheet(four: &[Self; 4]) -> Self
 das_render::Picture::to_png | fn to_png(&self) -> Vec<u8>
 das_render::Puff | struct Puff { pub kind: PuffKind, pub at: Vec3, pub size: f32, pub color: Vec3, pub alpha: f32, pub way: Vec3, pub turn: f32, pub glow: f32, pub seed: f32, pub soft: f32 }
-das_render::PuffKind | enum PuffKind { Smoke, Spark, Flash, Flame }
+das_render::PuffKind | enum PuffKind { Smoke, Spark, Flash, Flame, Point }
 das_render::Rain | struct Rain { pub hard: f32, pub wet: f32 }
 das_render::Renderer | struct Renderer { }
 das_render::Renderer::add_mesh | fn add_mesh(&mut self, mesh: &Mesh) -> MeshId

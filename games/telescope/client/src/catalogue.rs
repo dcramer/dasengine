@@ -24,14 +24,15 @@ fn color(index: f32) -> Vec3 {
         (0.65, Vec3::new(1.0, 0.95, 0.86)),
         (1.0, Vec3::new(1.0, 0.84, 0.64)),
         (1.5, Vec3::new(1.0, 0.7, 0.42)),
-        (2.2, Vec3::new(1.0, 0.52, 0.28)),
+        (2.2, Vec3::new(1.0, 0.52, 0.26)),
+        (3.0, Vec3::new(1.0, 0.4, 0.18)),
     ];
     for [(a, lo), (b, hi)] in table.array_windows() {
         if index <= *b {
             return lo.blend(*hi, ((index - a) / (b - a)).max(0.0));
         }
     }
-    table[6].1
+    table[7].1
 }
 
 impl Catalogue {
@@ -68,7 +69,7 @@ impl Catalogue {
                 &include_bytes!(concat!("../data/sky/",stringify!($band),"-",stringify!($col),".bin"))[..])),*]};
         }
         for (band, col, data) in
-            tiles!(5 - 23, 5 - 24, 5 - 25, 6 - 24, 6 - 25, 6 - 26, 7 - 26, 7 - 27, 7 - 28)
+            tiles!(5 - 21, 5 - 22, 5 - 23, 6 - 24, 6 - 25, 6 - 26, 7 - 26, 7 - 27, 7 - 28)
         {
             let width = 360.0 / (36.0 * cos((band * 10.0 - 85.0) * DEG)).round();
             for &[a, b, c, d, m, ci] in data.as_chunks::<6>().0 {
@@ -88,7 +89,7 @@ impl Catalogue {
         let eye = scene.eye;
         let moon = to_world(BODIES[0].0);
         // Eye-relative distances put the yard in front without giving the sky any parallax.
-        let distance = 60.0;
+        let distance = 120.0;
         let radius = distance * tan(moon_radius());
         if let Some(mesh) = self.moon.mesh("moon", 0.0) {
             scene.bodies.push(Body {
@@ -119,15 +120,58 @@ impl Catalogue {
             // Set the width in fractions of the picture height. More flux changes brightness first.
             let flux = powf(10.0, 0.4 * (limit - star.magnitude));
             let stops = (limit - star.magnitude).clamp(0.0, 6.0);
-            let size = (2.5 + 0.26 * stops) / 1050.0;
+            let diameter = (2.5 + 0.26 * stops) / 1050.0;
+            let fade = ((flux - 0.5) / 1.7).clamp(0.0, 1.0);
+            let visible = fade * fade * (3.0 - 2.0 * fade);
             scene.puffs.push(Puff {
-                kind: PuffKind::Flash,
+                kind: PuffKind::Point,
                 at: star.dir * 80.0,
-                size: size * 80.0 * depth * 2.0 * slope,
+                size: diameter * 80.0 * depth * slope,
                 color: star.color,
-                glow: (0.075 * powf(flux, 0.66)).min(3.0),
+                glow: visible * (0.25 * powf(flux, 0.66)).min(4.0),
                 ..Puff::default()
             });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use das_math::atan2;
+    use das_render::{Eye, MeshId};
+
+    #[test]
+    fn local_tiles_cover_the_whole_finder_while_approaching_the_moon() {
+        let mut catalogue = Catalogue::default();
+        catalogue.load(&mut Models::finished(&mut |_| MeshId::made(0)));
+        let moon = to_world(BODIES[0].0);
+        let axis = Quat::facing(moon, Vec3::Y);
+        let mut around = [0; 16];
+        for star in &catalogue.stars {
+            let d = star.dir.distance(moon);
+            if star.magnitude > 8.5 && d > 5. * DEG && d < 6. * DEG {
+                let v = axis.inverse().turn(star.dir);
+                let angle = atan2(v.y, v.x) / DEG;
+                around[((angle + 180.) / 22.5) as usize % 16] += 1;
+            }
+        }
+        assert!(around.iter().all(|&n| n > 5), "empty faint-star sector {around:?}");
+        for optic in [Optic::Finder, Optic::Plossl] {
+            let mut scene = Scene::empty(Eye {
+                turn: optic.turn(axis),
+                field_of_view: optic.fov(),
+                at: Vec3::ZERO.wide(),
+            });
+            catalogue.draw(&mut scene, optic);
+            assert!(!scene.puffs.is_empty());
+            for p in scene.puffs {
+                assert_eq!(p.kind, PuffKind::Point);
+                let depth = p.at.dot(moon);
+                let width = p.size * 1050. / (depth * tan(optic.fov() / 2.));
+                assert!((2.49..4.07).contains(&width));
+                assert!(p.at.direction().unwrap().distance(moon) >= moon_radius() - 0.0001);
+            }
         }
     }
 }

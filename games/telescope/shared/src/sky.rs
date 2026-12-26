@@ -71,7 +71,7 @@ impl Optic {
 
     pub fn turn(self, tube: Quat) -> Quat {
         // Both the straight-through 8×50 and the Newtonian invert the image.
-        if self == Self::Eye { tube } else { tube * Quat::around(Vec3::Z, PI) }
+        if self == Self::Eye { tube } else { tube * Quat { x: 0., y: 0., z: 1., w: 0. } }
     }
 
     pub fn limit(self, sky: &Night) -> f32 {

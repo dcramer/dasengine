@@ -447,6 +447,8 @@ pub enum PuffKind {
     /// A tongue of fire that licks up along `way`, which is as long as it is high. `at` is its middle, `size` half as wide
     /// as it is, and `glow` how bright. It moves by itself, and `seed` makes it another one.
     Flame,
+    /// A round additive point of light. Half as bright at about a third of the radius.
+    Point,
 }
 
 /// A point on the surface of a river.

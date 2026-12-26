@@ -37,6 +37,33 @@ fn is_red([r, g, b]: [u8; 3]) -> bool {
 }
 
 #[test]
+fn a_point_of_light_is_round_and_a_wall_hides_it() {
+    let light = Puff {
+        kind: das_render::PuffKind::Point,
+        at: -Vec3::Z * 5.0,
+        size: 1.5,
+        color: RED,
+        glow: 1.5,
+        ..Puff::default()
+    };
+    let mut open = scene(Vec::new());
+    open.sky.strength = 0.;
+    open.sky.sun_strength = 0.;
+    open.look.adapts = 0.;
+    open.look.grain = 0.;
+    open.puffs.push(light);
+    let mut blocked = open.clone();
+    blocked.items.push(ball(-Vec3::Z * 2., DARK));
+    let pictures = draw(&[open, blocked]);
+    let red = |x, y| pictures[0].pixel(x, y)[0];
+    assert!(is_red(pictures[0].pixel(80, 45)));
+    assert!(red(80, 45) > red(92, 45) && red(92, 45) > red(103, 45));
+    let ring = [red(92, 45), red(67, 45), red(80, 57), red(80, 32)];
+    assert!(ring.iter().max().unwrap() - ring.iter().min().unwrap() < 10, "{ring:?}");
+    assert!(!is_red(pictures[1].pixel(80, 45)));
+}
+
+#[test]
 fn things_are_where_they_should_be() {
     let turned = |turn| Scene {
         eye: Eye { turn, ..scene(Vec::new()).eye },

@@ -286,6 +286,7 @@ const SMOKE = 0u;
 const SPARK = 1u;
 const FLASH = 2u;
 const FLAME = 3u;
+const POINT_LIGHT = 4u;
 
 struct PuffPoint {
     @builtin(position) screen: vec4f,
@@ -481,6 +482,8 @@ fn paint_puff(p: PuffPoint) -> @location(0) vec4f {
         let ends = 1.0 - pow(abs(p.uv.y), 4.0);
         light = color * puff.more.x * thin * thin * ends * soft;
         alpha = 0.0;
+    } else if (kind == POINT_LIGHT) {
+        light = color * puff.more.x * max(0.0, exp2(-10.0 * r * r) - 1.0/1024.0) * soft;
     } else if (kind == FLAME) {
         let look = p.at / max(far, 1e-3);
         let seen = flame(look, behind, puff);

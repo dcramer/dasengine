@@ -437,7 +437,7 @@ impl Effects {
         let strength = self.random.between(2.5, 6.5);
         self.flash(at + (way * 0.12).wide(), blue, strength, 6.0, 0.13);
         let (alpha, glow) = (1.0, 18.0);
-        self.add(Bit { kind: PuffKind::Flash, at, size: 0.05, color: blue, alpha, glow, life: 0.06, ..BIT });
+        self.add(Bit { kind: PuffKind::Point, at, size: 0.05, color: blue, alpha, glow, life: 0.06, ..BIT });
         self.start("welding", at, way, 1.0, None);
     }
 
@@ -626,7 +626,11 @@ impl Effects {
             let streaks = bit.kind == PuffKind::Spark;
             // Streaks keep their strength, and smoke thins out from the start.
             let alpha = if streaks { bit.alpha * (left * 3.0).min(1.0) } else { bit.alpha * left.sqrt() };
-            let begins = if streaks || bit.kind == PuffKind::Flash { 1.0 } else { (bit.age * 14.0).min(1.0) };
+            let begins = if streaks || matches!(bit.kind, PuffKind::Flash | PuffKind::Point) {
+                1.0
+            } else {
+                (bit.age * 14.0).min(1.0)
+            };
             let (at, turn) = seen.at(bit.place, bit.at);
             scene.puffs.push(Puff {
                 kind: bit.kind,

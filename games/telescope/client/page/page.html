@@ -1,7 +1,7 @@
 <style>
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
-  .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 3vh 0.4vh #000c; }
-  .reticle { width:100%; height:100%; border-radius:50%; overflow:hidden }
+  .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh 0 #000c; }
+  .reticle { position:relative; width:100%; height:100%; border-radius:50%; overflow:hidden }
   .reticle::before,.reticle::after { content:""; position:absolute; background:#e44a37ac }
   .reticle::before { left:calc(50% - .5px); top:0; bottom:0; width:1px }
   .reticle::after { top:calc(50% - .5px); left:0; right:0; height:1px }
