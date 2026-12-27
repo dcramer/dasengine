@@ -100,3 +100,33 @@ recorded rattle loud 0.13
 
 sound thud_soft vary 0.05
 recorded thud_soft loud 0.12
+
+# Tactile observatory micro-sounds built from existing recordings.
+sound screw_turn vary 0.02
+recorded metal_small loud 0.13 speed 1.08
+recorded click loud 0.12 at 0.035 speed 1.12
+
+sound screw_latch vary 0.02
+recorded latch loud 0.13 at 0.085
+
+sound bolt_tick vary 0.03
+recorded knob loud 0.085 speed 0.88 low 3600
+
+sound filter_thread vary 0.025
+recorded glass loud 0.065 speed 1.12
+recorded metal_small loud 0.055 at 0.03 speed 1.24
+recorded click loud 0.075 at 0.075 speed 1.18
+
+sound watch_pip
+tone for 0.045 loud 0.16 rise 0.002 fade 50 from 2200 shape sine
+recorded click loud 0.04 speed 1.4
+
+sound goto_motor loop
+recorded tube_hum for 2.4 loud 0.032 speed 1.65 low 1500
+recorded rattle for 2.4 loud 0.011 speed 0.72 low 900
+
+sound goto_clash vary 0.02
+recorded thud_soft loud 0.24 speed 0.78 low 650
+recorded metal_big loud 0.11 at 0.025 speed 0.86 low 1800
+tone at 0.09 for 0.065 loud 0.11 rise 0.004 fade 40 from 1320 shape triangle
+tone at 0.20 for 0.065 loud 0.11 rise 0.004 fade 40 from 988 shape triangle
