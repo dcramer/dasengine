@@ -175,7 +175,7 @@ class Model:
         for j in range(2, len(vertices)):
             self.faces.setdefault(mat, []).extend([vertices[0], vertices[j-1], vertices[j]])
 
-    def turn(self, p, axis, profile, sides=32, radial=None, flutes=0, reshape=None):
+    def turn(self, p, axis, profile, sides=32, radial=None, flutes=0, reshape=None, omit=None):
         """Revolve (radius, height, finish from previous station) pairs.
         Winding runs up the outside and down the bore. No stacked end plates.
         """
@@ -193,6 +193,8 @@ class Model:
             if dh and not dr and profile_mat in ("cast", "iron", "stencil"):
                 repeats = max(n for n in (1, 2, 4, 8) if sides % n == 0 and n <= max(1, tau*r/abs(dh)))
             for i in range(sides):
+                if omit and omit(start, old, i):
+                    continue
                 mat = profile_mat
                 if mat == "label" and not 11 <= i % 32 < 21:
                     mat = "pearl"
@@ -246,7 +248,7 @@ class Model:
         self.drum(p, axis, 0, length, radius-flutes, mat, 40, 1.3, flutes)
         self.drum(p, axis, length, length+1.6, radius*.62, "rubber", 20, .45)
 
-    def prism(self, p, a, b, path, depth, mat, bevel=1):
+    def prism(self, p, a, b, path, depth, mat, bevel=1, windows=None):
         """Extrude a convex section with mitred bevels at both ends."""
         axis = a.cross(b)
         ring = [p + a*x + b*y for x, y in path]
@@ -261,7 +263,19 @@ class Model:
         for i in range(len(path)):
             a0, a1 = ring[i-1], ring[i]
             d = axis*(depth/2-bevel)
-            self.face(mat, [a0-d, a1-d, a1+d, a0+d])
+            # Break a side wall around square ports hidden by round bosses.
+            if windows and i in windows:
+                bottom, top, ports = windows[i]
+                low = a0 + (a1-a0).unit()*bottom
+                high = a0 + (a1-a0).unit()*top
+                cuts = [-d] + [axis*x for x in ports] + [d]
+                for j, (u, v) in enumerate(zip(cuts, cuts[1:])):
+                    self.face(mat, [a0+u, low+u, low+v, a0+v])
+                    if j % 2 == 0:
+                        self.face(mat, [low+u, high+u, high+v, low+v])
+                    self.face(mat, [high+u, a1+u, a1+v, high+v])
+            else:
+                self.face(mat, [a0-d, a1-d, a1+d, a0+d])
             self.face(mat, [a0+d, a1+d, front[i], front[i-1]])
             self.face(mat, [back[i-1], back[i], a1-d, a0-d])
 
@@ -415,22 +429,52 @@ PIVOT = Y*153
 CROSS = PIVOT + RA*121
 
 
-def clutch(m, p, axis):
-    m.drum(p, axis, 36, 54, 11, "black", 16)
-    m.knob(p+axis*54, axis, 13, 14)
+# Fastener contact centres and outward normals in each parent's mm frame.
+# eq_head:   (±58/sqrt(2),22,±58/sqrt(2)), +Y (all four sign pairs)
+#            (54,153,0) + 58 RA, +X
+# eq_ra:     (-54,0,0) - 21 DEC, -X
+# eq_saddle: (54,0,0) + 113 DEC ± 31 RA, +X
+# The moving parts are already in engine axes. Align local +Z with the
+# indicated normal without IMPORT. Keep the fixed contact pads in the jaws.
+def socket(m, p, axis, outer, bore, depth, mat, foot):
+    # Blind tapped bore with a bright lead-in and dark thread roots.
+    profile = [(outer-1, -foot), (outer, 1-foot, mat),
+               (outer, -1, mat), (outer-1, 0, mat),
+               (bore+.8, 0, "nickel"), (bore, -.8, "steel")]
+    if axis == Y:  # Close the underside where the ear overhangs the flange.
+        profile[:1] = [(bore+1, -foot), (outer-1, -foot, mat)]
+    for i in range(1, int(depth-1), 2):
+        profile.extend([(bore+.4, -i-.5, "black"), (bore, -i-1, "nickel")])
+    profile.extend([(bore, -depth, "black"), (0, -depth, "flock")])
+    m.turn(p, axis, profile, 32)
+
+
+def pier(m):
+    # Mill the top of the 65 mm flange down to Y=19 around the four
+    # raised ears. Each 11.25° port lies inside the foot of its boss.
+    def ports(y, r, i):
+        return y == 19 and r == 65 and i % 16 in (7, 8)
+
+    m.turn(O, Y, [(0, 0), (61, 0, "black"), (63, 2, "black"), (63, 10, "black"),
+                  (64, 12, "nickel"), (64, 15, "nickel"), (65, 15, "cast"),
+                  (65, 19, "cast"), (52, 19, "cast"), (44, 19, "cast"),
+                  (44, 33, "cast"), (41, 36, "cast"), (0, 36, "cast")], 64, omit=ports)
+    for x in (-1, 1):
+        for z in (-1, 1):
+            p = (X*x + Z*z)*(58/sqrt(2)) + Y*22
+            socket(m, p, Y, 12, 4.4, 14, "cast", 8.5)
 
 
 def eq_head(m):
-    m.turn(O, Y, [(0, 0), (61, 0, "black"), (63, 2, "black"), (63, 10, "black"),
-                  (61, 12, "nickel"), (61, 15, "nickel"), (65, 15, "cast"),
-                  (65, 33, "cast"), (62, 36, "cast"), (0, 36, "cast")], 40)
-    # Splayed altitude cheeks leave a slot for the RA cradle to tilt.
+    pier(m)
+    # Narrow the feet of the altitude cheeks through the bolt travel
+    # (Y=22..50). The pivot, scale and bearing stay at the same stations.
     m.prism(O, Z, Y, [(-62, 28), (61, 28), (59, 50), (19, 127), (-33, 112)],
-            58, "cast", 4)
+            55, "cast", 4)
     for sign in [-1, 1]:
         side = X*sign
-        m.prism(side*47, Y, Z, [(27, -43), (143, -32), (168, -19), (176, 1),
-                                (163, 25), (39, 45), (27, 39)], 17, "cast", 3)
+        m.prism(side*47, Y, Z, [(17, -19), (100, -35), (143, -32), (168, -19),
+                                (176, 1), (163, 25), (100, 36), (17, 19)], 17, "cast", 3)
         m.turn(PIVOT, side, [(0, 50), (27, 50, "black"), (29, 52, "cast"),
                              (29, 58, "cast"), (28, 60, "nickel"),
                              (14, 60, "latitude"), (0, 60, "black")], 48, -Y)
@@ -441,9 +485,10 @@ def eq_head(m):
         m.box(alt, X, Y, 36, 44, 24, "cast", 3)
         m.drum(alt, Z*sign, 11, 29, 5, "steel", 16)
         m.knob(alt+Z*(sign*29), Z*sign, 12, 18)
-        az = Y*21 - Z*45
-        m.drum(az, side, 30, 56, 8, "cast", 16)
-        m.drum(az, side, 56, 68, 4, "nickel", 12)
+        # Route the tangent screws between the ears, clear of the M8 bores.
+        az = Y*21 - Z*18
+        m.drum(az, side, 30, 59, 8, "cast", 16)
+        m.drum(az, side, 59, 68, 4, "nickel", 12)
         m.knob(az+side*68, side, 11, 17)
     # Rear polar finder cap, RA circle, clutch and main bearing casting.
     m.turn(PIVOT, RA, [(0, -105), (18, -105, "rubber"), (23, -101, "rubber"),
@@ -453,9 +498,10 @@ def eq_head(m):
                        (41, -40, "black"), (44, -35, "cast"), (44, 44, "cast"),
                        (47, 51, "cast"), (47, 67, "cast"), (45, 69, "black"),
                        (41, 69, "black"), (41, 75, "nickel"), (38, 79, "black"),
-                       (38, 102, "black"), (0, 102, "black")], 48)
+                       (38, 102, "black"), (0, 102, "black")], 48,
+           omit=lambda h, r, i: h == 51 and i in (47, 0))
     m.box(PIVOT-RA*49+DEC*41, X, RA, 2.5, 11, 3, "index", .5)
-    clutch(m, PIVOT+RA*58, X)
+    socket(m, PIVOT+RA*58+X*54, X, 12, 5.35, 12, "black", 18)
 
 
 def eq_ra(m):
@@ -480,7 +526,7 @@ def eq_ra(m):
                     (40, 67, "scale"), (42, 67, "black"), (42, 78, "black"),
                     (0, 78, "black")], 48, reshape=bearing_seat)
     m.box(DEC*43+X*46, RA, DEC, 3, 10, 3, "index", .6)
-    clutch(m, -DEC*21, -X)
+    socket(m, -DEC*21-X*54, -X, 11, 5.35, 10.8, "black", 18)
 
 
 def eq_saddle(m):
@@ -493,13 +539,12 @@ def eq_saddle(m):
         path = [(22, 104), (40, 104), (40, 119), (36, 123), (17, 123)]
         if side == -1:
             path = [(-x, y) for x, y in path[::-1]]
-        m.prism(O, X, DEC, path, 103, "black", 1.5)
+        ports = {2: (4, 14, [-36, -26, 26, 36])} if side == 1 else None
+        m.prism(O, X, DEC, path, 103, "black", 1.5, windows=ports)
     for shift in [-31, 31]:
         p = DEC*113 + RA*shift
         m.drum(p, X, 18.5, 26, 4, "gold", 16)
-        m.drum(p, X, 39, 54, 4.5, "steel", 16)
-        m.knob(p+X*54, X, 13, 21)
-        m.drum(p, X, 76.6, 79, 6, "gold", 16, .5)
+        socket(m, p+X*54, X, 9, 4.35, 20, "black", 18)
 
 
 def larkspur80(m):
