@@ -105,6 +105,18 @@ def fluted(m, base, top, radius, grip, edge, index):
                   (4.2, top-.1, edge), (0, top-.1, edge)], count)
 
 
+def altitude_jack(m, at, axis):
+    """Captive T-bolt on each altitude housing, integral to eq_head."""
+    m.turn(at, axis, [(8, 12), (8, 14, "nickel"), (7, 15, "steel"),
+                      (5, 15, "nickel"), (5, 31, "steel"), (8, 31, "black"),
+                      (9, 32, "black"), (9, 46, "black"), (8, 47, "nickel"),
+                      (0, 47, "black")], 24)
+    bar = at + axis*39
+    m.drum(bar, X, -28, 28, 3.5, "steel", 16, .5)
+    for side in (-X, X):
+        m.drum(bar, side, 25, 32, 5, "black", 16)
+
+
 def pier_bolt(m):
     r = thread(m, 12, 4, 8, "brass", 80)
     m.turn(O, Z, [(r, 0), (9.2, 0, "brass"), (9.5, .3, "brass"),

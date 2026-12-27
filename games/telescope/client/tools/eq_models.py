@@ -4,13 +4,16 @@
 """Build the equatorial kit. From the repository root, with OUT a scratch directory:
 
     taskset -c 0-3 uv run games/telescope/client/tools/eq_models.py "$OUT"
-    taskset -c 0-3 cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 "$OUT"/{tripod,eq_head,eq_ra,eq_saddle,cw5,larkspur80}.gltf
+    taskset -c 0-3 cargo das import games/telescope/client/assets/eq_gear.pack pixels=2250 pixels.eq_head=24000 "$OUT"/{tripod,eq_head,eq_cradle,eq_ra,eq_saddle,cw5,larkspur80}.gltf
 
 Dimensions are in mm in the game's frame until export. North and the objective
-are along -Z. eq_head starts at the tripod flange O (Y=920). Both moving
-meshes use head axes with their origin at CROSS = (0,153,0) + 121*RA from O.
+are along -Z. eq_head starts at the tripod flange O (Y=920).
+Place eq_cradle at PIVOT = (0,153,0) from O, then pitch about local +X by
+latitude - 40 degrees. This takes RA to (0, sin latitude, -cos latitude).
+In the cradle frame (metres), CROSS - PIVOT = 0.121 RA = (0, 0.0777773,
+-0.09269138), ClutchRa = (0.054, 0.037281681, -0.044430578), facing +X.
 RA = (0, sin 40°, -cos 40°), DEC = (0, cos 40°, sin 40°). Place eq_ra at
-CROSS with rotation R about RA, and eq_saddle there with R * D (D about DEC).
+CROSS relative to the pivot with rotation R about RA, and eq_saddle there with R * D (D about DEC).
 The 40° tilt is already in these meshes. Only cw5 and larkspur80 need the
 extra X tilt: apply it first, then R or R * D respectively. Their centres
 are CROSS + R(-d*DEC), 110 <= d <= 382, and CROSS + R(184*DEC).
@@ -22,7 +25,7 @@ from random import Random
 import struct
 import sys
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 
 class V(tuple):
@@ -75,12 +78,62 @@ finishes = {
     "level": ("99dc35", .16, .06),
     "bubble": ("edffad", .1, .08),
     "index": ("ec6136", .4, .2),
-    "latitude": ("ffffff", .38, .46),
+    "latitude": ("ffffff", .48, .35),
+    "needle": ("ff3021", .31, .42),
     "scale": ("ffffff", .39, .38),
     "stencil": ("ffffff", .79, .26),
     "label": ("ffffff", .23, .16),
     "glass": ("ffffff", .085, .43),
 }
+
+
+# Looking at +X, screen right is -Z. Around +X the parked needle (-Y)
+# swings towards -Z. Reverse only the tick order on the opposite cheek.
+def latitude_uv(side, angle, radius):
+    # Planar projection keeps each tick radial across triangle boundaries.
+    return 256 + 8*radius*sin(angle), (43 if side > 0 else 222) + 8*radius*cos(angle)
+
+
+def latitude_scale(rgb, normal):
+    # The silver cuts start at the needle tips. Leave the numbers outside
+    # the sweep so the indicated value always stays legible.
+    # Use all 1024 texels of the imported skin. Atlas UVs are in 512 units.
+    cuts = Image.new("L", (1024, 1024))
+    draw = ImageDraw.Draw(cuts)
+    draw.text((845, 128), "LATITUDE", font=ImageFont.load_default(36), fill=255, anchor="mm")
+    draw.ellipse((939, 112, 950, 123), outline=255, width=3)
+    for side in (-1, 1):
+        for degree in range(71):
+            delta = side*(degree-40)
+            angle = radians(delta)
+            major = degree % 10 == 0
+            outer = 27 if major else 25 if degree % 5 == 0 else 23.5
+            width = 11 if degree == 40 else 8 if major else 5 if degree % 5 == 0 else 3
+            ends = [latitude_uv(side, angle, r) for r in (22, outer)]
+            draw.line([(round(2*x), round(2*y)) for x, y in ends], 255, width)
+            if major:
+                # Condensed tabular figures, even for the narrow 1.
+                glyph = Image.new("L", (224, 160))
+                ImageDraw.Draw(glyph).text((112, 80), str(degree), font=ImageFont.load_default(128),
+                                           anchor="mm", fill=255, stroke_width=4, stroke_fill=255)
+                w = 32 if degree == 0 else 68
+                label = glyph.crop(glyph.getbbox()).resize((w, 80), Image.Resampling.LANCZOS)
+                label = label.rotate(delta, resample=Image.Resampling.BICUBIC, expand=True)
+                x, y = latitude_uv(side, angle, 31)
+                cuts.paste(255, (round(2*x-label.width/2), round(2*y-label.height/2)), label)
+    # A shallow bevel on each engraved edge catches the raking light.
+    def slope(dx, dy):
+        return ImageChops.subtract(ImageChops.offset(cuts, dx, dy),
+                                   ImageChops.offset(cuts, -dx, -dy), 6, 128)
+
+    rgb = rgb.resize(cuts.size, Image.Resampling.BILINEAR)
+    normal = normal.resize(cuts.size, Image.Resampling.BILINEAR)
+    relief = Image.merge("RGB", (slope(-1, 0), slope(0, 1), Image.new("L", rgb.size, 255)))
+    for area in [(0, 272, 1024, 1024), (704, 0, 1024, 256)]:
+        rgb.paste("#0b1018", area)
+        normal.paste(relief.crop(area), area)
+    rgb.paste("#f5f8ff", mask=cuts)
+    return rgb, normal
 
 
 def atlas(folder, name):
@@ -107,16 +160,8 @@ def atlas(folder, name):
         draw.text((x, y), words, fill=ink, font=ImageFont.load_default(size), anchor="mm")
 
     if name == "eq_head":
-        # Fixed latitude scale around the altitude pivot. The red pointer
-        # lines up with the 40-degree mark in the parked position.
-        draw.rectangle((364, 0, 511, 147), "#292e37")
-        for degree in range(0, 91, 5):
-            a = radians(degree-40)
-            tick = 58 if degree % 10 else 55
-            draw.line([(438+r*sin(a), 74+r*cos(a)) for r in (65, tick)], "#e7e5da", 2)
-            if degree % 20 == 0:
-                text(438+46*sin(a), 74+46*cos(a), str(degree), 10, "#e7e5da")
-        draw.polygon([(434, 111), (442, 111), (438, 116)], "#ff592a")
+        rgb, normal = latitude_scale(rgb, normal)
+    elif name == "eq_cradle":
         # Separate hour and declination circles, each with a labelled
         # half-turn on each row so the ticks stay fine in the pack.
         for j in range(4):
@@ -218,7 +263,14 @@ class Model:
                     normals.append(normal.unit())
                     u = j/sides
                     if mat == "latitude":
-                        coord = (438+2.35*radius*sin(tau*u), 74+2.35*radius*cos(tau*u))
+                        # -Y is the starting spoke. Map the rest of the
+                        # annulus to the unmarked black gutter.
+                        if min(i, sides-1-i) < sides//8:
+                            coord = latitude_uv(axis[0], tau*u, radius)
+                        elif sides//2 - sides//12 <= i < sides//2 + sides//12:
+                            coord = (426+4*radius*sin(tau*u), 64+4*(26+radius*cos(tau*u)))
+                        else:
+                            coord = (8, 156)
                     elif mat == "scale":
                         row = (2 if axis == DEC else 0) + 2*i//sides
                         coord = (16+480*(2*u-2*i//sides), 155+84*row+69*(1-t))
@@ -284,7 +336,7 @@ class Model:
         self.prism(p, a, b, [(-x, -y), (x, -y), (x, y), (-x, y)], depth, mat, bevel)
 
     def export(self, folder, name):
-        skin = "eq_head" if name in ("eq_ra", "eq_saddle") else name
+        skin = "eq_cradle" if name in ("eq_ra", "eq_saddle") else name
         if skin == name:
             atlas(folder, skin)
         buf = bytearray()
@@ -431,7 +483,7 @@ CROSS = PIVOT + RA*121
 
 # Fastener contact centres and outward normals in each parent's mm frame.
 # eq_head:   (±58/sqrt(2),22,±58/sqrt(2)), +Y (all four sign pairs)
-#            (54,153,0) + 58 RA, +X
+# eq_cradle: (54,0,0) + 58 RA, +X
 # eq_ra:     (-54,0,0) - 21 DEC, -X
 # eq_saddle: (54,0,0) + 113 DEC ± 31 RA, +X
 # The moving parts are already in engine axes. Align local +Z with the
@@ -466,42 +518,58 @@ def pier(m):
 
 
 def eq_head(m):
+    from fasteners_models import altitude_jack
+
     pier(m)
-    # Narrow the feet of the altitude cheeks through the bolt travel
-    # (Y=22..50). The pivot, scale and bearing stay at the same stations.
-    m.prism(O, Z, Y, [(-62, 28), (61, 28), (59, 50), (19, 127), (-33, 112)],
+    # Keep the bridge low under the rear finder. Splay the ears above
+    # the pier bolt travel (Y=22..50) and leave the bearing free to turn.
+    m.prism(O, Z, Y, [(-60, 28), (60, 28), (53, 43), (-46, 43)],
             55, "cast", 4)
     for sign in [-1, 1]:
         side = X*sign
-        m.prism(side*47, Y, Z, [(17, -19), (100, -35), (143, -32), (168, -19),
-                                (176, 1), (163, 25), (100, 36), (17, 19)], 17, "cast", 3)
-        m.turn(PIVOT, side, [(0, 50), (27, 50, "black"), (29, 52, "cast"),
-                             (29, 58, "cast"), (28, 60, "nickel"),
-                             (14, 60, "latitude"), (0, 60, "black")], 48, -Y)
-        m.drum(PIVOT, side, 60, 63, 15, "nickel", 24, .8)
-        m.drum(PIVOT, side, 63, 70, 12, "black", 6)
-        # Opposed altitude jacks and the two tangent screws for azimuth.
+        # The cheek ends in the annular boss, below the 22 mm axle bore.
+        m.prism(side*50.5, Y, Z, [(17, -19), (100, -35), (138, -30),
+                                  (138, 30), (100, 36), (17, 19)], 11, "cast", 3)
+        m.turn(PIVOT, side, [(11, 47.5), (33, 47.5, "black"), (36, 49, "cast"),
+                             (36, 59, "cast"), (35, 60, "nickel"),
+                             (18, 60, "latitude"), (11, 60, "flock"), (11, 47.5, "black")], 72, -Y)
         alt = Y*54 + Z*(sign*49)
-        m.box(alt, X, Y, 36, 44, 24, "cast", 3)
-        m.drum(alt, Z*sign, 11, 29, 5, "steel", 16)
-        m.knob(alt+Z*(sign*29), Z*sign, 12, 18)
-        # Route the tangent screws between the ears, clear of the M8 bores.
-        az = Y*21 - Z*18
-        m.drum(az, side, 30, 59, 8, "cast", 16)
-        m.drum(az, side, 59, 68, 4, "nickel", 12)
-        m.knob(az+side*68, side, 11, 17)
+        if sign > 0:
+            # Rake the rear housing outside the eyecup's 107 mm sweep.
+            m.prism(alt, Z, Y, [(-12, -22), (12, -22), (12, 9), (-12, -4)], 36, "cast", 2)
+        else:
+            m.box(alt, X, Y, 36, 44, 24, "cast", 3)
+        altitude_jack(m, alt, Z*sign)
+        # Carry the tangent screws around the outside of the pier bolts.
+        az = Y*21 - Z*45
+        m.box(side*60 + Y*18 - Z*31, X, Y, 10, 17, 30, "cast", 2)
+        m.drum(az, side, 54, 67, 9, "cast", 20)
+        m.drum(az, side, 67, 74, 4, "nickel", 16)
+        m.knob(az+side*74, side, 11, 17)
+
+
+def eq_cradle(m):
+    for sign in (-1, 1):
+        side = X*sign
+        # Rotating pivot cap and index tab. The tab's underside is
+        # 0.8 mm proud of the fixed scale at |X|=60 mm.
+        m.turn(O, side, [(0, 42), (10, 42, "black"), (10, 62.5, "black"),
+                         (9, 63.5, "nickel"), (0, 63.5, "black")])
+        m.drum(O, side, 63.5, 69, 8, "black", 6)
+        m.prism(side*61.6, Y, Z, [(-22, 0), (-11, -2.8), (-8, -2.8),
+                                  (-8, 2.8), (-11, 2.8)], 1.6, "needle", .18)
     # Rear polar finder cap, RA circle, clutch and main bearing casting.
-    m.turn(PIVOT, RA, [(0, -105), (18, -105, "rubber"), (23, -101, "rubber"),
-                       (23, -85, "rubber"), (21, -83, "black"), (27, -83, "black"),
-                       (31, -79, "black"), (31, -73, "black"), (37, -73, "nickel"),
-                       (37, -57, "scale"), (38, -57, "black"), (41, -54, "black"),
-                       (41, -40, "black"), (44, -35, "cast"), (44, 44, "cast"),
-                       (47, 51, "cast"), (47, 67, "cast"), (45, 69, "black"),
-                       (41, 69, "black"), (41, 75, "nickel"), (38, 79, "black"),
-                       (38, 102, "black"), (0, 102, "black")], 48,
+    m.turn(O, RA, [(0, -105), (18, -105, "rubber"), (23, -101, "rubber"),
+                   (23, -85, "rubber"), (21, -83, "black"), (27, -83, "black"),
+                   (31, -79, "black"), (31, -73, "black"), (37, -73, "nickel"),
+                   (37, -57, "scale"), (38, -57, "black"), (41, -54, "black"),
+                   (41, -40, "black"), (44, -35, "cast"), (44, 44, "cast"),
+                   (47, 51, "cast"), (47, 67, "cast"), (45, 69, "black"),
+                   (41, 69, "black"), (41, 75, "nickel"), (38, 79, "black"),
+                   (38, 102, "black"), (0, 102, "black")], 48,
            omit=lambda h, r, i: h == 51 and i in (47, 0))
-    m.box(PIVOT-RA*49+DEC*41, X, RA, 2.5, 11, 3, "index", .5)
-    socket(m, PIVOT+RA*58+X*54, X, 12, 5.35, 12, "black", 18)
+    m.box(-RA*49+DEC*41, X, RA, 2.5, 11, 3, "index", .5)
+    socket(m, RA*58+X*54, X, 12, 5.35, 12, "black", 18)
 
 
 def eq_ra(m):
@@ -616,9 +684,10 @@ def larkspur80(m):
 
 
 if __name__ == "__main__":
+    sys.dont_write_bytecode = True
     out = Path(sys.argv[1])
     out.mkdir(exist_ok=True, parents=True)
-    for build in (tripod, eq_head, eq_ra, eq_saddle, cw5, larkspur80):
+    for build in (tripod, eq_head, eq_cradle, eq_ra, eq_saddle, cw5, larkspur80):
         model = Model()
         build(model)
         model.export(out, build.__name__)

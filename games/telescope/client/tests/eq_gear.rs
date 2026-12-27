@@ -1,5 +1,5 @@
 //! Check the kit at the finest detail the game receives, after pack quantization.
-use das_asset::{FIRST_SKIN, POINT_BYTES, Paint, Size, put_point};
+use das_asset::{FIRST_SKIN, POINT_BYTES, Paint, SKIN, Size, UV_REACH, blocks, put_point};
 use das_math::{Quat, Vec3};
 use das_render::{Card, MeshId, Pack, Packed, SkinNumber};
 use std::{collections::BTreeMap, f32::consts::TAU, io::Read};
@@ -7,10 +7,15 @@ use telescope_shared::items;
 
 const FILE: &[u8] = include_bytes!("../assets/eq_gear.pack");
 
+const PIVOT: Vec3 = Vec3::new(0., 0.153, 0.);
+const CROSS_FROM_PIVOT: Vec3 = Vec3::new(0., 0.077_777_3, -0.092_691_38);
+const CLUTCH_RA: Vec3 = Vec3::new(0.054, 0.037_281_68, -0.044_430_578);
+
 #[derive(Default)]
 struct Kit {
     meshes: Vec<Packed>,
     skins: BTreeMap<SkinNumber, bool>,
+    colors: BTreeMap<SkinNumber, Vec<u8>>,
 }
 
 impl Card for Kit {
@@ -20,8 +25,11 @@ impl Card for Kit {
         Ok(id)
     }
 
-    fn fill_skin(&mut self, (id, _): (SkinNumber, bool), _: usize, size: &Size) {
+    fn fill_skin(&mut self, (id, _): (SkinNumber, bool), level: usize, size: &Size) {
         assert!(!size.color.is_empty() && !size.slope.is_empty());
+        if level == 0 {
+            self.colors.insert(id, size.color.clone());
+        }
         *self.skins.get_mut(&id).unwrap() = true;
     }
 
@@ -52,7 +60,8 @@ fn equatorial_kit() {
     // Metres in each packed frame. The tripod stands on Y=0.
     let bounds = [
         ("tripod", [-0.396, 0., -0.239], [0.396, 0.920, 0.454]),
-        ("eq_head", [-0.087, 0., -0.103], [0.087, 0.248, 0.098]),
+        ("eq_head", [-0.0926, 0., -0.096], [0.0926, 0.189, 0.096]),
+        ("eq_cradle", [-0.069, -0.0825, -0.1026], [0.069, 0.0947, 0.0922]),
         ("eq_ra", [-0.054, -0.330, -0.281], [0.048, 0.087, 0.082]),
         ("eq_saddle", [-0.042, 0.033, 0.018], [0.054, 0.126, 0.118]),
         ("cw5", [-0.0725, -0.024, -0.0725], [0.119, 0.024, 0.0725]),
@@ -80,10 +89,22 @@ fn equatorial_kit() {
         }
     }
 
-    // Also turn half a facet past alignment on both 48-sided bearings.
-    for (ra, dec) in [(0., 0.), (60., 45.), (-63.75, -48.75)] {
-        check_assembly(finest, ra, dec);
+    assert!(items::eq_cross().distance(PIVOT + CROSS_FROM_PIVOT) < 1e-7);
+    assert!(CROSS_FROM_PIVOT.distance(items::eq_ra_axis() * 0.121) < 1e-7);
+    assert!(CLUTCH_RA.distance(Vec3::X * 0.054 + items::eq_ra_axis() * 0.058) < 1e-7);
+    check_scale(&kit, finest("eq_head"));
+    for latitude in [20., 31., 40., 55.] {
+        for ra in [-60., 60.] {
+            for dec in [-45., 45.] {
+                check_assembly(finest, latitude, ra, dec);
+            }
+        }
     }
+    // Both latitude stops, park and half a facet past alignment on both bearings.
+    for latitude in [15., 40., 68.] {
+        check_assembly(finest, latitude, 0., 0.);
+    }
+    check_assembly(finest, 40., -63.75, -48.75);
 }
 
 // Half a quantization step on the longest dimension is 7 µm.
@@ -107,15 +128,57 @@ fn surface(mesh: &Packed, points: &[Vec3], at: Vec3, normal: Vec3) {
     assert!(covers, "missing contact face at {at:?} facing {normal:?}");
 }
 
-fn check_assembly<'a>(mesh: impl Fn(&str) -> &'a Packed, ra_deg: f32, dec_deg: f32) {
-    // eq_head starts at the tripod flange. eq_ra and eq_saddle both start at CROSS
-    // in the head's axes, 121 mm along RA from the latitude pivot at (0,153,0) mm.
-    // RA = (0,sin 40°,-cos 40°), DEC = (0,cos 40°,sin 40°) before the RA turn.
+// Sample the actual BC7 texture along the radial edges of the 72-sided
+// scales. At 26 mm only the ten-degree marks should be silver.
+fn check_scale(kit: &Kit, head: &Packed) {
+    let points = head.points.as_chunks::<POINT_BYTES>().0;
+    for side in [-Vec3::X, Vec3::X] {
+        let centre = PIVOT + side * 0.060;
+        for degree in (0..=70).step_by(5) {
+            let ray = Quat::around(Vec3::X, (degree as f32 - 40.).to_radians()).turn(-Vec3::Y);
+            let (inner, outer) = head
+                .order
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .find_map(|tri| {
+                    let vertices = tri.map(|i| &points[i as usize]);
+                    let at = |radius| {
+                        vertices.into_iter().find(|p| position(p).distance(centre + ray * radius) < EPS)
+                    };
+                    Some((at(0.018)?, at(0.035)?))
+                })
+                .expect("missing latitude scale edge");
+            let [x, y] = [20, 22].map(|i| {
+                let uv = |p: &[u8; POINT_BYTES]| {
+                    f32::from(i16::from_le_bytes([p[i], p[i + 1]])) * UV_REACH / 32767.
+                };
+                ((uv(inner) + (uv(outer) - uv(inner)) * (8. / 17.)) * SKIN as f32) as usize
+            });
+            let color = &kit.colors[&SkinNumber::new(usize::from(inner[31] - FIRST_SKIN))];
+            let offset = (y / 4 * (SKIN / 4) + x / 4) * 16;
+            let pixels = blocks::unpack_color(color[offset..offset + 16].try_into().unwrap());
+            let green = pixels[y % 4 * 4 + x % 4][1];
+            assert!(
+                if degree % 10 == 0 { green > 180 } else { green < 60 },
+                "scale pixel ({x},{y}) at {degree}° on {side:?} has green channel {green}"
+            );
+        }
+    }
+}
+
+fn check_assembly<'a>(mesh: impl Fn(&str) -> &'a Packed, latitude: f32, ra_deg: f32, dec_deg: f32) {
     let flange = Vec3::Y * items::TRIPOD_TOP_HEIGHT;
-    let cross = flange + items::eq_cross();
-    assert!(cross.distance(Vec3::new(0., 1.150_777_3, -0.092_691_38)) < EPS);
-    let polar = items::eq_ra_axis();
-    let ra = Quat::around(polar, ra_deg.to_radians());
+    let pivot = flange + PIVOT;
+    let tilt = Quat::around(Vec3::X, (latitude - 40.).to_radians());
+    let cross = pivot + tilt.turn(CROSS_FROM_PIVOT);
+    if latitude == 40. {
+        assert!(cross.distance(Vec3::new(0., 1.150_777_3, -0.092_691_38)) < EPS);
+    }
+    let polar = tilt.turn(items::eq_ra_axis());
+    let (sin, cos) = das_math::sin_cos(latitude.to_radians());
+    assert!(polar.distance(Vec3::new(0., sin, -cos)) < 1e-6);
+    let ra = tilt * Quat::around(items::eq_ra_axis(), ra_deg.to_radians());
     let dec = Quat::around(items::eq_dec_axis(), dec_deg.to_radians());
     let axis = ra.turn(items::eq_dec_axis());
     let park = items::eq_park_turn();
@@ -141,17 +204,35 @@ fn check_assembly<'a>(mesh: impl Fn(&str) -> &'a Packed, ra_deg: f32, dec_deg: f
     };
     place("tripod", Vec3::ZERO, Quat::NONE);
     let head = place("eq_head", flange, Quat::NONE);
+    let cradle = place("eq_cradle", pivot, tilt);
     let casting = place("eq_ra", cross, ra);
     let saddle = place("eq_saddle", cross, ra * dec);
     let weight = place("cw5", orbit(items::eq_cw5_offset()), ra * park);
     let tube = place("larkspur80", orbit(items::eq_saddle_offset()), ra * dec * park);
     let overlaps = rig.coplanar_overlaps();
-    assert!(overlaps.is_empty(), "RA {ra_deg}°, DEC {dec_deg}°: {:?}", overlaps.first());
+    assert!(
+        overlaps.is_empty(),
+        "latitude {latitude}°, RA {ra_deg}°, DEC {dec_deg}°: {:?}",
+        overlaps.first()
+    );
+
+    // Both needle tips ride 0.8 mm clear of the stationary discs.
+    for side in [-Vec3::X, Vec3::X] {
+        let mark = pivot + side * 0.060 + tilt.turn(-Vec3::Y * 0.022);
+        surface(mesh("eq_head"), &head, mark, side);
+        let underside = pivot + side * 0.0608 + tilt.turn(-Vec3::Y * 0.015);
+        surface(mesh("eq_cradle"), &cradle, underside, -side);
+        // The sharp tip lies on the edge of the 0.18 mm bevel.
+        let tip = mark + side * 0.00098;
+        assert!(cradle.iter().any(|p| p.distance(tip) < EPS), "missing needle tip at {tip:?}");
+    }
+    let clutch = pivot + tilt.turn(CLUTCH_RA);
+    rim(&cradle, clutch, Vec3::X, tilt.up() * 0.00615, 32);
 
     // Both sides meet at RA +102 mm and DEC +78 mm. Only the casting caps the DEC joint.
     let seat = cross - polar * 0.019;
-    rim(&head, seat, polar, Vec3::X * 0.038, 48);
-    surface(mesh("eq_head"), &head, seat, polar);
+    rim(&cradle, seat, polar, Vec3::X * 0.038, 48);
+    surface(mesh("eq_cradle"), &cradle, seat, polar);
     surface(mesh("eq_ra"), &casting, seat, -polar);
     let collar = cross + axis * 0.078;
     rim(&casting, collar, axis, ra.right() * 0.042, 48);

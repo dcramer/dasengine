@@ -140,6 +140,7 @@ fn mounted() {
     for (name, at, turn) in [
         ("tripod", -Vec3::Y * items::TRIPOD_TOP_HEIGHT, Quat::NONE),
         ("eq_head", Vec3::ZERO, Quat::NONE),
+        ("eq_cradle", Vec3::Y * 0.153, Quat::NONE),
         ("eq_ra", cross, Quat::NONE),
         ("eq_saddle", cross, Quat::NONE),
         ("cw5", weight, park),
