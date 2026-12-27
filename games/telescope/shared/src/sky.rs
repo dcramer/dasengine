@@ -33,6 +33,7 @@ pub struct SkyState {
     pub phase: f32,
     pub night: Night,
     pub adapt: f32,
+    rotation: Quat,
     days: f32,
     positions: [Vec3; 8],
     distances: [f32; 8],
@@ -73,7 +74,15 @@ impl SkyState {
         let mut night = night_light(angles(sun).1, angles(moon).1, phase, lamps.max(0.));
         let adapt = adapt.clamp(0., 1.);
         night.faintest -= 2.5 * (1. - adapt);
-        Self { axes, sun, moon, phase, night, adapt, days, positions, distances }
+        Self { axes, sun, moon, phase, night, adapt, rotation, days, positions, distances }
+    }
+
+    /// Rigid sidereal rotation of the sky since epoch, in world coordinates.
+    ///
+    /// Pass this to `scene.sky.turn` so temporal reprojection follows drifting
+    /// stars and deep-sky objects cleanly across frames.
+    pub fn rotation(&self) -> Quat {
+        self.rotation
     }
 
     pub fn to_world(&self, eq: Vec3) -> Vec3 {
@@ -231,6 +240,29 @@ fn extra_aperture_and_power_stop_helping_at_the_pupil_and_optical_limits() {
     assert_eq!(limiting_magnitude(&sky, 140.0, 10.0), limiting_magnitude(&sky, 70.0, 10.0));
     let limit = limiting_magnitude(&sky, 100.0, 1200.0);
     assert!((limit - 12.8).abs() < 1e-5, "{limit}");
+}
+
+#[test]
+fn sky_rotation_reprojects_drifting_stars_to_previous_frame() {
+    let epoch = SkyState::epoch();
+    assert_eq!(epoch.rotation(), Quat::NONE);
+
+    // Match das_render's exact sky_moved formula: sky_turn_before * sky_turn_now.inverse()
+    let t_before = 120.0;
+    let t_now = 120.0 + 6.0 / 60.0;
+    let sky_before = SkyState::at(t_before, 0.0, 1.0);
+    let sky_now = SkyState::at(t_now, 0.0, 1.0);
+    let sky_moved = sky_before.rotation() * sky_now.rotation().inverse();
+
+    let vega_eq = equatorial(279.234_73 * DEG, 38.783_69 * DEG);
+    let vega_before = sky_before.to_world(vega_eq);
+    let vega_now = sky_now.to_world(vega_eq);
+    let reprojected = sky_moved.turn(vega_now);
+
+    // At 267x (fov = 0.0045 rad, 2100 px tall), 1 px is ~2.14e-6 rad.
+    // Reprojection must match to a tiny fraction of a pixel (only differential refraction remains).
+    let err_rad = reprojected.distance(vega_before);
+    assert!(err_rad < 1e-7, "sky_moved must map Vega(t_now) back to Vega(t_before), err={err_rad:.3e} rad");
 }
 
 #[derive(Clone, Copy, Debug)]

@@ -1800,6 +1800,7 @@ impl View for TelescopeView {
 
         let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
         let sky = SkyState::at(smooth_elapsed, lamps, lights.adapt);
+        scene.sky.turn = sky.rotation();
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
 
         let highlight_switch = match target.primary {

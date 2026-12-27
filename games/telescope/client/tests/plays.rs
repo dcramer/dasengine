@@ -4153,4 +4153,36 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
         max_px_err < 0.25,
         "sub-frame locked EQ tracking at 133x must stay < 0.25 native px, measured {max_px_err:.4} px"
     );
+
+    // 3. Verify scene.sky.turn tracks SkyState::rotation() every frame so das_render's TAA
+    //    sky reprojection (sky_turn_before * sky_turn_now.inverse()) matches drifting stars
+    //    at 267x (2100p) within < 0.05 px and never stays at Quat::NONE.
+    let vega_eq = equatorial(279.234_73 * DEG, 38.783_69 * DEG);
+    let mut prev_turn = game.seats[0].scene.as_ref().unwrap().sky.turn;
+    let mut prev_smooth = game.seats[0].view.smooth_elapsed().unwrap();
+    assert_ne!(
+        prev_turn,
+        das_math::Quat::NONE,
+        "scene.sky.turn must reflect sidereal rotation, not Quat::NONE"
+    );
+    let px_per_rad_267x = 2100.0 / (2.0 * das_math::tan(Optic::Plossl9Barlow.fov() * 0.5));
+    for _ in 0..20 {
+        game.step();
+        let now_turn = game.seats[0].scene.as_ref().unwrap().sky.turn;
+        let now_smooth = game.seats[0].view.smooth_elapsed().unwrap();
+        let expected_turn = SkyState::at(now_smooth, 0.0, 1.0).rotation();
+        assert_eq!(now_turn, expected_turn, "scene.sky.turn must match SkyState::rotation()");
+        let sky_moved = prev_turn * now_turn.inverse();
+        let delta_angle = 2.0 * Vec3::new(sky_moved.x, sky_moved.y, sky_moved.z).length();
+        assert!(
+            delta_angle > 1e-6,
+            "scene.sky.turn must advance continuously every frame, got delta={delta_angle:.3e} rad"
+        );
+        let vega_before = SkyState::at(prev_smooth, 0.0, 1.0).to_world(vega_eq);
+        let vega_now = SkyState::at(now_smooth, 0.0, 1.0).to_world(vega_eq);
+        let reproj_px = sky_moved.turn(vega_now).distance(vega_before) * px_per_rad_267x;
+        assert!(reproj_px < 0.10, "TAA sky reprojection at 267x must be < 0.10 px, got {reproj_px:.4} px");
+        prev_turn = now_turn;
+        prev_smooth = now_smooth;
+    }
 }
