@@ -1,6 +1,6 @@
 //! The field pieces in their packed, Y-up attachment frames.
-use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Part, SKIN, UV_REACH, blocks};
-use das_math::Vec3;
+use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Packed, Paint, Part, SKIN, UV_REACH, blocks, put_point};
+use das_math::{Quat, Vec3};
 use flate2::read::GzDecoder;
 use std::io::Read;
 
@@ -8,7 +8,7 @@ const FILE: &[u8] = include_bytes!("../assets/accessories.pack");
 
 // In millimetres. The finder rests on its shoe. The torch has a longer
 // nose (-Z) than tail, with the middle of its knurled grip at the origin.
-const BOUNDS: [(&str, [f32; 3], [f32; 3]); 9] = [
+const BOUNDS: [(&str, [f32; 3], [f32; 3]); 11] = [
     ("red_dot", [-22., 0., -57.5], [22., 70., 57.5]),
     ("moon_filter", [-15.85, -5.5, -15.85], [15.85, 5.5, 15.85]),
     ("uhc_filter", [-15.85, -5.5, -15.85], [15.85, 5.5, 15.85]),
@@ -18,6 +18,9 @@ const BOUNDS: [(&str, [f32; 3], [f32; 3]); 9] = [
     ("watch_seg", [-2.1, -0.58, 0.], [2.1, 0.58, 0.]),
     ("watch_dot", [-0.71, -0.71, 0.], [0.71, 0.71, 0.]),
     ("pad_cradle", [-45.9, -72.5, -28.], [45.9, 34.5, 85.]),
+    // The open cover and thumb ring extend above and behind the 56 × 13 mm case.
+    ("compass", [-28., 0., -28.], [28., 79.34564, 51.48186]),
+    ("compass_needle", [-2.75, -0.6, -21.], [2.75, 0.6, 21.]),
 ];
 
 fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
@@ -99,6 +102,65 @@ fn field_accessories() {
         }
     }
     assert!(levels.iter().all(|list| !list.is_empty() && list.iter().all(|&got| got)));
+
+    let finest = |name| {
+        parts
+            .iter()
+            .find_map(|part| match part {
+                Part::Level { shape, level: 0, mesh } if names[*shape] == name => Some(mesh),
+                _ => None,
+            })
+            .unwrap()
+    };
+    check_compass(finest("compass"), finest("compass_needle"));
+}
+
+fn check_compass(case: &Packed, needle: &Packed) {
+    let body = case.points.as_chunks::<POINT_BYTES>().0;
+    // In mm, check the case independently of the cover, including the
+    // north sight, dial and spindle. Allow 2 µm for pack quantization.
+    for at in [
+        [0., 0., 0.],
+        [28., 8.8, 0.],
+        [26.95, 13., 0.],
+        [0., 11.74, -21.6],
+        [24.1, 6.5, 0.],
+        [1.4, 6.5, 0.],
+        [0., 10.5, 0.],
+    ] {
+        let p = Vec3::from_array(at) * 0.001;
+        assert!(body.iter().any(|v| position(v).distance(p) < 2e-6), "missing compass vertex at {at:?}");
+    }
+
+    let points = needle.points.as_chunks::<POINT_BYTES>().0;
+    let tip = |z| points.iter().find(|p| position(p).distance(Vec3::Z * z) < 1e-6).unwrap();
+    let north = tip(-0.021);
+    assert!(north[24] > 230 && north[25] < 70 && north[26] < 70 && north[30] > 0, "unlit red tip");
+    let south = tip(0.021);
+    assert!(south[24..27].iter().all(|&c| c > 190) && south[30] == 0, "silver counterweight");
+
+    // A radial plane separates each entire blade or bearing triangle
+    // from the 1.4 mm spindle at every yaw, including between vertices.
+    for triangle in needle.order.as_chunks::<3>().0 {
+        let face = triangle.map(|i| position(&points[i as usize]).along_plane(Vec3::Y));
+        let [a, b, c] = face.map(|p| p.direction().unwrap());
+        let radial = (a + b + c).direction().unwrap();
+        assert!(face.iter().all(|p| p.dot(radial) > 0.0014), "needle catches the pivot");
+    }
+
+    let pivot = Vec3::Y * 0.0085;
+    for yaw in [0_f32, 45., 137., 270.] {
+        let turn = Quat::around(Vec3::Y, yaw.to_radians());
+        let mut rig = Packed { points: case.points.clone(), order: case.order.clone(), ..Packed::default() };
+        rig.order.extend(needle.order.iter().map(|i| body.len() as u32 + i));
+        for p in points {
+            let at = pivot + turn.turn(position(p));
+            assert!(at.y > 0.0065 && at.y < 0.0105, "needle height at {yaw}°: {at:?}");
+            put_point(&mut rig.points, at, Vec3::ZERO, [0.; 2], &Paint::default());
+        }
+        let overlaps = rig.coplanar_overlaps();
+        assert!(overlaps.is_empty(), "compass at {yaw}°: {:?}", overlaps.first());
+    }
 }
 
 #[test]

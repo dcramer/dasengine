@@ -35,8 +35,15 @@ finishes.update({
     "wine": ("b21c30", .27, .74),
     "sea": ("20c9c2", .26, .68),
     "check": ("ffffff", .56, .41),
+    "brass": ("dfaf5d", .39, .81),
+    "patina": ("815020", .48, .73),
+    "rose": ("ffffff", .65, .04),
+    "north": ("ff2438", .29, .19),
+    "south": ("fff2d6", .38, .63),
+    "garnet": ("840d24", .13, .2),
 })
-LIGHT = {"lcd": .72, "key": .24, "led": .94, "emitter": .33, "segment": 1.0}
+LIGHT = {"lcd": .72, "key": .24, "led": .94, "emitter": .33, "segment": 1.0,
+         "rose": .22, "north": .66}
 
 
 def words(draw, x, y, text, size, color):
@@ -141,6 +148,62 @@ def key_center(i):
     return 43+85*(i % 6), 360+60*(i//6)
 
 
+def paint_rose(image):
+    # X right, -Z up. Leave space between the letters and the scale so
+    # the needle can point to a bearing without hiding the whole legend.
+    draw = ImageDraw.Draw(image)
+    cream, red, gold = "#fff3cf", "#ff4035", "#d6aa64"
+
+    def polar(degrees, r):
+        a = radians(degrees)
+        return 256+r*sin(a), 256-r*cos(a)
+
+    def circle(r, ink, width):
+        draw.ellipse((256-r, 256-r, 256+r, 256+r), outline=ink, width=width)
+
+    draw.ellipse((26, 26, 486, 486), "#121d28")
+    circle(220, gold, 3)
+    circle(166, "#806643", 2)
+    circle(96, "#806643", 2)
+    for deg in range(0, 360, 5):
+        major = deg % 15 == 0
+        draw.line([polar(deg, 198 if major else 209), polar(deg, 217)],
+                  red if not deg else cream, 4 if major else 2)
+        if deg % 30 == 0:
+            # Tangential lettering keeps the scale clear even at 270°.
+            label = Image.new("L", (64, 64))
+            words(ImageDraw.Draw(label), 32, 32, f"{deg}°", 22, 255)
+            angle = -deg if deg <= 90 or deg >= 270 else 180-deg
+            mask = label.rotate(angle, Image.Resampling.BICUBIC)
+            x, y = polar(deg, 182)
+            image.paste(cream if deg % 90 == 0 else gold, (round(x)-32, round(y)-32), mask)
+
+    # Split each point of the wind rose into a light and a shadow facet.
+    for deg in range(0, 360, 45):
+        tip = polar(deg, 110 if deg % 90 == 0 else 88)
+        for side, ink in [(-1, gold), (1, "#785333")]:
+            draw.polygon([(256, 256), polar(deg+side*22.5, 40), tip], ink)
+    circle(39, cream, 2)
+    for i, letter in enumerate("NESW"):
+        # Wide capitals leave both sides visible behind an aligned lance.
+        mask = Image.new("L", (64, 64))
+        ImageDraw.Draw(mask).text((32, 32), letter, fill=255, anchor="mm",
+                                  font=ImageFont.load_default(51 if i else 56), stroke_width=1 if i else 2)
+        width = 86 if i % 2 == 0 else 64
+        x, y = polar(90*i, 138)
+        image.paste(cream if i else red, (round(x)-width//2, round(y)-32),
+                    mask.resize((width, 64), Image.Resampling.LANCZOS))
+
+
+def compass_finish(m):
+    # Reserve the full centre of the atlas for the dial. The upper
+    # corners hold brushed metal on the left and plain enamel on the right.
+    for mat, vertices in m.faces.items():
+        if mat != "rose":
+            x = 40 if mat in ("brass", "south") else 472
+            vertices[:] = [(p, n, (x+(u-304)*.75, 40+(v-56)*.75)) for p, n, (u, v) in vertices]
+
+
 def export(model, folder, name):
     model.export(folder, name)
     # Keep the two original finish patches at upper left. Limit the
@@ -154,7 +217,18 @@ def export(model, folder, name):
 
     color, normal = maps["color"], maps["normal"]
     draw = ImageDraw.Draw(color)
-    if name == "hand_pad":
+    if name in ("compass", "compass_needle"):
+        color.paste("white", (0, 0, 256, 128))
+        normal.paste((128, 128, 255), (0, 0, 256, 128))
+        maps["orm"].paste("white", (0, 0, 256, 128))
+        slope = ImageDraw.Draw(normal)
+        for y in range(80):
+            brush = round(9*sin(2.4*y) + 5*sin(.91*y))
+            draw.line((0, y, 79, y), (238+brush,)*3)
+            slope.line((0, y, 79, y), (128, 128+brush, 254))
+        if name == "compass":
+            paint_rose(color)
+    elif name == "hand_pad":
         paint_controller(draw)
     elif name in ("red_dot", "flashlight", "moon_filter", "uhc_filter"):
         paint_lens(color, name)
@@ -467,6 +541,81 @@ def pad_cradle(m):
                                          (1.7, 45.3, "flock"), (0, 45.3, "black")], 16)
 
 
+def compass(m):
+    # One continuous section from the sole up to the fluted bezel,
+    # then down through the sighting notch to the recessed card.
+    n = 112
+    m.turn(O, Y, [(0, 0), (25.7, 0, "brass"), (27.3, 1.6, "gold"),
+                  (27.3, 7.4, "brass"), (26.95, 7.75, "patina"),
+                  (27.55, 8.35, "gold")], n)
+    knurl(m, O, Y, 8.35, 11.4, 28, .45, n//2, "brass")
+
+    def notch(ray, h):
+        if h >= 12 and ray[2] < 0 and abs(ray[0]) < .01:
+            return ray-Y*(1.36 if h == 13 else .9)
+
+    m.turn(O, Y, [(27.55, 11.4), (27.55, 12.4, "brass"), (26.95, 13, "gold"),
+                  (24.7, 13, "brass"), (24.1, 12.4, "gold"), (24.1, 6.5, "patina")],
+           n, reshape=notch)
+    disk(m, Y*6.5, Y, X, 24.1, n, (256, 256), 224, "rose")
+    m.turn(O, Y, [(1.4, 6.5), (1.4, 10.4, "brass"), (1.3, 10.5, "gold"),
+                  (0, 10.5, "brass")], 24)
+    m.drum(Y*11.74, -Z, 21.6, 27.35, .22, "gold", 8, .07)
+
+    # The centre knuckle moves with the lid. Its inner face looks
+    # toward -Z after a 108 degree swing from closed.
+    hinge = V(0, 11.25, 28.65)
+    m.turn(hinge, X, [(0, -9), (1.4, -9, "gold"), (1.75, -8.65, "brass"),
+                      (1.75, -4.4, "brass"), (1.45, -4.1, "patina"),
+                      (1.75, -3.8, "gold"), (1.75, 3.8, "brass"),
+                      (1.45, 4.1, "patina"), (1.75, 4.4, "gold"),
+                      (1.75, 8.65, "brass"), (1.4, 9, "gold"), (0, 9, "brass")], 16)
+    a = radians(108)
+    up = Y*sin(a)-Z*cos(a)
+    front = up.cross(X)
+    lid = hinge+up*28.3
+    m.turn(lid, front, [(0, -1.5), (25.6, -1.5, "brass"), (27.8, -.5, "gold"),
+                        (27.8, .8, "brass"), (27.2, 1.4, "gold"), (25.2, 1.4, "brass"),
+                        (24.5, .4, "patina"), (22.8, .4, "gold"), (22.25, 0, "patina"),
+                        (0, 0, "brass")], 64)
+    # Low relief eight-point star on the inside of the cover.
+    star = []
+    for i in range(16):
+        angle = tau*i/16
+        r = 5 if i % 2 else 11 if i % 4 else 17
+        star.append(lid+(X*cos(angle)-up*sin(angle))*r)
+    for i, point in enumerate(star):
+        m.face("gold" if i % 2 else "patina", [lid+front*1.1, star[i-1], point])
+
+    # Rolled wire bow and its ferrule at the free edge.
+    m.drum(lid, up, 27.3, 29.8, 2, "gold", 16, .35)
+    bow = [(6.7+1.1*cos(tau*i/8), 1.1*sin(tau*i/8), "brass") for i in range(9)]
+    m.turn(lid+up*35.5, front, bow, 32)
+    compass_finish(m)
+
+
+def compass_needle(m):
+    # Place O at (0, 8.5, 0) mm. The open jewel bearing clears the
+    # 1.4 mm spindle even at the midpoints of its polygonal facets.
+    n, shoulder = 24, 3
+    m.turn(O, Y, [(1.55, -.6), (2.75, -.6, "brass"), (2.75, .6, "gold"),
+                  (2.2, .6, "gold"), (1.85, .32, "garnet"), (1.55, .32, "garnet"),
+                  (1.55, -.6, "patina")], n,
+           omit=lambda h, r, i: h == -.6 and r == 2.75 and shoulder <= i % (n//2) < n//2-shoulder)
+    # Join the lances directly to the arcs left open in the hub. The
+    # two faces taper symmetrically to a common tip in the pivot plane.
+    for sign, mat in [(1, "north"), (-1, "south")]:
+        tip = -Z*(sign*21)
+        arc = [(X*cos(tau*i/n)-Z*sin(tau*i/n))*(sign*2.75) for i in range(shoulder, n//2-shoulder+1)]
+        d = Y*.6
+        for a, b in zip(arc, arc[1:]):
+            m.face(mat, [a+d, tip, b+d])
+            m.face(mat, [b-d, tip, a-d])
+        m.face(mat, [arc[0]-d, tip, arc[0]+d])
+        m.face(mat, [arc[-1]+d, tip, arc[-1]-d])
+    compass_finish(m)
+
+
 def red_dot(m):
     # Dovetail, slim tapered web and sight rail. The eye is at +Z.
     m.prism(Y*4, X, Y, [(-14, -4), (14, -4), (10, 4), (-10, 4)], 70, "black", .8)
@@ -522,11 +671,14 @@ if __name__ == "__main__":
     with TemporaryDirectory() as folder:
         files = []
         for build in (red_dot, moon_filter, uhc_filter, hand_pad, flashlight,
-                      watch_dial, watch_seg, watch_dot, pad_cradle):
+                      watch_dial, watch_seg, watch_dot, pad_cradle, compass, compass_needle):
             model = Model()
             build(model)
             files.append(export(model, Path(folder), build.__name__))
         output = Path(folder) / pack.name if "--check" in sys.argv else pack
-        subprocess.run(["cargo", "das", "import", str(output), "pixels=38000", *files], check=True)
+        # Use the two spare quarters of the filter atlas, keeping all
+        # previous skin numbers and texture coordinates unchanged.
+        subprocess.run(["cargo", "das", "import", str(output), "pixels=38000",
+                        "pixels.compass=3000", "pixels.compass_needle=3000", *files], check=True)
         if output != pack and output.read_bytes() != pack.read_bytes():
             sys.exit(f"{pack} differs from this build. Run {__file__} without --check to regenerate it.")
