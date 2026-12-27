@@ -124,11 +124,11 @@ fn rocketbox_skin_and_recordings() {
         assert!(v[32..36].iter().all(|&n| usize::from(n) < rig.len()));
     }
     let height = top - bottom;
-    assert!((height - 1.74).abs() < 0.03, "bind height {height}");
+    assert!((height - 1.617_171).abs() < 0.01, "bind height {height}");
     assert_eq!(takes.len(), 4);
-    // The pupils on the face mesh, in imported bind space.
-    let eyes = rig.rest[head] + Vec3::new(0., 0.0989, -0.1039) * 0.945;
-    let pupil = eyes - Vec3::X * (0.0339 * 0.945);
+    // The pupils on the face mesh, in imported bind space (`SIZE = 0.885`).
+    let eyes = rig.rest[head] + Vec3::new(0., 0.0989, -0.1039) * 0.885;
+    let pupil = eyes - Vec3::X * (0.0339 * 0.885);
     assert!(vertices.iter().any(|v| point(v).distance(pupil) < 0.001));
     for (name, frames) in [("idle", 240), ("walk", 32), ("run", 23), ("crouch", 150)] {
         let take = takes.iter().find(|take| take.name == name).unwrap();
@@ -174,6 +174,7 @@ fn rocketbox_skin_and_recordings() {
         if name == "idle" {
             let crown = start.point(&rig, head, Vec3::Y * top);
             println!("idle hair top {:.4} m", crown.y);
+            assert!(crown.y < 1.70, "idle hair top must stay under 1.70 m, got {}", crown.y);
         }
         let height = if name == "crouch" { CROUCH_EYES } else { STAND_EYES };
         assert!(mean.distance(Vec3::Y * height) < 0.005);

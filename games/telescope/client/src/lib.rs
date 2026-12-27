@@ -32,8 +32,9 @@ use telescope_shared::{
     inspect_target_from_eye,
     items::{
         self, GearItem, ItemAction, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_COUNT, PART_CW5,
-        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FINDER_850, PART_LARKSPUR_80,
-        PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
+        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED,
+        STATE_HOME, STATE_LOOSE,
     },
     lessons::{self, LessonKind},
     logbook,
@@ -44,10 +45,10 @@ use telescope_shared::{
     sky::{self, DEG, Optic, SkyState, angles, equatorial, night_light},
     sky_events::{self, IssCountdown},
     tools::{self, FieldTools},
-    tools_flashlight, tools_lesson, tools_moonless,
+    tools_flashlight, tools_flashlight_owned, tools_lesson, tools_moonless,
 };
 
-const YARD_FOV: f32 = 1.0;
+const YARD_FOV: f32 = 1.152;
 const INSPECT_ZOOM_FOV: f32 = 0.46;
 const POLAR_SCOPE_FIELD: f32 = 6.0 * DEG;
 const POLAR_SCOPE_FOV: f32 = 7.2 * DEG;
@@ -104,6 +105,7 @@ struct PreviousAudio {
     headlamp_owned: bool,
     headlamp_mode: u32,
     laser_on: bool,
+    flashlight_owned: bool,
     flashlight_on: bool,
     logged_mask: u64,
     lock_screws: u8,
@@ -322,6 +324,9 @@ fn short_name(kind: u32) -> &'static str {
         PART_EQ_HEAD => "Equatorial mount head",
         PART_CW5 => "5 kg counterweight",
         PART_LARKSPUR_80 => "Larkspur 80",
+        PART_FILTER_MOON => "Moon filter (ND25)",
+        PART_FILTER_UHC => "UHC nebula filter",
+        PART_HAND_PAD => "GoTo hand controller",
         _ => "equipment",
     }
 }
@@ -330,6 +335,8 @@ fn fit_verb(kind: u32) -> &'static str {
     match kind {
         PART_BIG_TUB_8 | PART_EQ_HEAD | PART_LARKSPUR_80 => "fit",
         PART_FINDER_850 | PART_BAHTINOV | PART_CW5 => "attach",
+        PART_FILTER_MOON | PART_FILTER_UHC => "thread",
+        PART_HAND_PAD => "plug",
         _ => "insert",
     }
 }
@@ -376,6 +383,9 @@ fn remove_verb(kind: u32) -> String {
         PART_EQ_HEAD => "Take off EQ head".to_owned(),
         PART_CW5 => "Take off 5 kg counterweight".to_owned(),
         PART_LARKSPUR_80 => "Lift Larkspur 80 off mount".to_owned(),
+        PART_FILTER_MOON => "Unscrew Moon filter (ND25)".to_owned(),
+        PART_FILTER_UHC => "Unscrew UHC nebula filter".to_owned(),
+        PART_HAND_PAD => "Unplug GoTo hand controller".to_owned(),
         _ => format!("Pick up {}", short_name(kind)),
     }
 }
@@ -392,6 +402,9 @@ fn remove_phrase(kind: u32) -> String {
         PART_EQ_HEAD => "X take off EQ head".to_owned(),
         PART_CW5 => "X take off 5 kg counterweight".to_owned(),
         PART_LARKSPUR_80 => "X lift Larkspur 80 off mount".to_owned(),
+        PART_FILTER_MOON => "X unscrew Moon filter (ND25)".to_owned(),
+        PART_FILTER_UHC => "X unscrew UHC nebula filter".to_owned(),
+        PART_HAND_PAD => "X unplug GoTo hand controller".to_owned(),
         _ => format!("X pick up {}", short_name(kind)),
     }
 }
@@ -505,13 +518,34 @@ fn build_prompt(
                     ..PromptParts::default()
                 };
             }
+            WorldTarget::Flashlight => {
+                let (flat, verb) = if tools_flashlight_owned(&tools) {
+                    ("E put down red flashlight", "Put down red flashlight")
+                } else {
+                    ("E take red flashlight", "Take red flashlight")
+                };
+                return PromptParts {
+                    flat: flat.to_owned(),
+                    key: "E".to_owned(),
+                    verb: verb.to_owned(),
+                    ..PromptParts::default()
+                };
+            }
             WorldTarget::Item(action) => match action {
                 ItemAction::PickUp(e) => {
                     let name = short_name(kind_of(e));
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (format!("E pick up {name} · {}", remove_phrase(k)), "X".to_owned(), remove_verb(k))
+                    } else {
+                        (format!("E pick up {name}"), String::new(), String::new())
+                    };
                     return PromptParts {
-                        flat: format!("E pick up {name}"),
+                        flat,
                         key: "E".to_owned(),
                         verb: format!("Pick up {name}"),
+                        sec_key,
+                        sec_verb,
                         ..PromptParts::default()
                     };
                 }
@@ -535,15 +569,49 @@ fn build_prompt(
                         ..PromptParts::default()
                     };
                 }
-                ItemAction::Fit { item, .. } => {
+                ItemAction::Fit { item, parent } => {
                     let kind = kind_of(item);
-                    let verb = fit_verb(kind);
                     let name = short_name(kind);
+                    let (flat, ui_verb) = if items::is_filter(kind) {
+                        let ep_name = short_name(kind_of(parent));
+                        (
+                            format!("E thread {name} onto {ep_name} · Q drop"),
+                            format!("Thread {name} onto {ep_name}"),
+                        )
+                    } else if kind == PART_HAND_PAD {
+                        (
+                            "E plug GoTo hand controller into EQ mount · Q drop".to_owned(),
+                            "Plug GoTo hand controller into EQ mount".to_owned(),
+                        )
+                    } else {
+                        let verb = fit_verb(kind);
+                        (format!("E {verb} {name} · Q drop"), format!("{} {name}", capitalize_first(verb)))
+                    };
                     return PromptParts {
-                        flat: format!("E {verb} {name} · Q drop"),
+                        flat,
                         key: "E".to_owned(),
-                        verb: format!("{} {name}", capitalize_first(verb)),
+                        verb: ui_verb,
                         drop_verb: "Drop".to_owned(),
+                        ..PromptParts::default()
+                    };
+                }
+                ItemAction::SlewGoto(_) => {
+                    let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
+                        let k = kind_of(sub);
+                        (
+                            format!("E slew GoTo to target · {}", remove_phrase(k)),
+                            "X".to_owned(),
+                            remove_verb(k),
+                        )
+                    } else {
+                        ("E slew GoTo to target".to_owned(), String::new(), String::new())
+                    };
+                    return PromptParts {
+                        flat,
+                        key: "E".to_owned(),
+                        verb: "Slew GoTo to target".to_owned(),
+                        sec_key,
+                        sec_verb,
                         ..PromptParts::default()
                     };
                 }
@@ -632,14 +700,16 @@ fn build_prompt(
                 ItemAction::Observe(_) => {
                     if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let sub_kind = kind_of(sub);
-                        let (flat_verb, ui_verb) =
-                            if items::is_eyepiece(sub_kind) || sub_kind == PART_BARLOW_2X {
-                                ("E look through eyepiece", "Look through eyepiece")
-                            } else if sub_kind == PART_FINDER_850 {
-                                ("E look through 8×50 finder", "Look through 8×50 finder")
-                            } else {
-                                ("E look through telescope", "Look through telescope")
-                            };
+                        let (flat_verb, ui_verb) = if items::is_eyepiece(sub_kind)
+                            || sub_kind == PART_BARLOW_2X
+                            || items::is_filter(sub_kind)
+                        {
+                            ("E look through eyepiece", "Look through eyepiece")
+                        } else if sub_kind == PART_FINDER_850 {
+                            ("E look through 8×50 finder", "Look through 8×50 finder")
+                        } else {
+                            ("E look through telescope", "Look through telescope")
+                        };
                         return PromptParts {
                             flat: format!("{flat_verb} · {}", remove_phrase(sub_kind)),
                             key: "E".to_owned(),
@@ -889,21 +959,16 @@ fn populate_gear_tab(
         format!("{see:.1}\" · ΔT {:+.1}°C · Dew {:.0}%", optics.mirror_delta_c, optics.dew_fraction * 100.0),
     );
 
-    // Per-eyepiece filter controls
-    page.set(
-        "gear_filter_eyepiece",
-        if is_9mm { "Threaded on 9 mm eyepiece" } else { "Threaded on 32 mm eyepiece" },
-    );
-    page.set("filter_none_mark", if active_filter == FILTER_NONE { "active" } else { "" });
-    page.set("filter_moon_mark", if active_filter == FILTER_MOON { "active" } else { "" });
-    page.set("filter_uhc_mark", if active_filter == FILTER_UHC { "active" } else { "" });
+    // Read-only per-eyepiece filter telemetry
+    let filter_label = |code: u8| match code {
+        FILTER_MOON => "Moon Filter (ND25) threaded",
+        FILTER_UHC => "UHC Nebula Filter threaded",
+        _ => "No filter threaded",
+    };
+    page.set("gear_filter_32", filter_label(optics.filter_for(PART_EYEPIECE_32)));
+    page.set("gear_filter_9", filter_label(optics.filter_for(PART_EYEPIECE_9)));
 
-    // GoTo hand controller controls
-    page.set(
-        "goto_plug_label",
-        if optics.goto_plugged { "Unplug GoTo Hand Controller" } else { "Plug GoTo Hand Controller" },
-    );
-    page.set("goto_plug_mark", if optics.goto_plugged { "active" } else { "" });
+    // Read-only GoTo hand controller status
     let lark_ready = is_fitted(lark);
     let goto_status = if !optics.goto_plugged {
         "Unplugged (resting on shed bench)".to_owned()
@@ -912,14 +977,13 @@ fn populate_gear_tab(
     } else if optics.goto_status == GOTO_OBSTRUCTED {
         "Halted — tripod leg obstruction! Slew manually around leg or meridian-flip".to_owned()
     } else if !lark_ready {
-        "Plugged · mount Larkspur 80 on EQ head to slew".to_owned()
+        "Plugged into EQ mount · mount Larkspur 80 to slew".to_owned()
     } else if let Some(spec) = field_tools.selected_spec() {
-        format!("Ready · press G to slew to {}", spec.name)
+        format!("Plugged · press G (or E on hand pad) to slew to {}", spec.name)
     } else {
         "Plugged · select a target on Sky tab, then press G".to_owned()
     };
     page.set("goto_status", goto_status);
-    page.show("goto_can_slew", optics.goto_plugged && lark_ready && field_tools.selected_spec().is_some());
 
     // Live Equatorial Mount status
     let tripod_fitted = is_fitted(items::find_kind(world, PART_TRIPOD));
@@ -1048,20 +1112,10 @@ fn bearing_for_observer(world: &World) -> Vec3 {
                 && !head_gear.parent.is_none()
                 && let Some(tripod_spot) = world.get::<Spot>(head_gear.parent)
             {
-                let eq = items::eq_setup(world);
-                let eq_tilt = eq.map_or(Quat::NONE, |e| {
-                    (Quat::around(Vec3::X, e.level_x_deg * DEG) * Quat::around(Vec3::Z, e.level_z_deg * DEG))
-                        .normalized()
-                });
-                let eq_polar_az = eq.map_or(Quat::NONE, |e| Quat::around(Vec3::Y, -e.polar_az_err_deg * DEG));
-                let eq_ra_rot = eq.map_or(Quat::NONE, |e| Quat::around(items::eq_ra_axis(), e.ra_angle_rad));
-                let head_at = tripod_spot.at.narrow() + eq_tilt.turn(Vec3::Y * items::TRIPOD_TOP_HEIGHT);
-                let head_turn = (eq_tilt * eq_polar_az).normalized();
-                let saddle_local =
-                    items::eq_cross() + eq_ra_rot.turn(items::eq_saddle_offset() - items::eq_cross());
+                let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
                 let dec_slide_m = items::rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-                let tube_turn = sky::pointing(tube_gear.az, tube_gear.alt);
-                return head_at + head_turn.turn(saddle_local) + tube_turn.forward() * dec_slide_m;
+                let rig = items::eq_rig_pose(tripod_spot.at.narrow(), Quat::NONE, eq, dec_slide_m);
+                return rig.tube_at;
             }
         }
         if let Some(spot) = world.get::<Spot>(tube_e) {
@@ -1111,8 +1165,8 @@ fn grab_camera_pose(world: &World, me: Entity, place: Entity, ground_y: f32, aim
     // Smoothly step slightly further back and lower eye height slightly at steep altitudes
     // so both the tube pivot and upper barrel tip stay cleanly inside the frustum.
     let high_t = ((aim.alt / DEG - 20.0) / 55.0).clamp(0.0, 1.0);
-    let back_dist = 0.85 + 0.40 * high_t;
-    let side_offset = 0.36;
+    let back_dist = 0.92 + 0.35 * high_t;
+    let side_offset = 0.28;
     let eye_y = (tube_pos.y + 0.35 - 0.18 * high_t).max(ground_y + 1.05);
 
     let raw_cam = tube_pos - horiz_fwd * back_dist + horiz_right * side_offset;
@@ -1124,7 +1178,7 @@ fn grab_camera_pose(world: &World, me: Entity, place: Entity, ground_y: f32, aim
 
     let tip_len = if aim.is_larkspur() { 0.35 } else { 0.58 };
     let tip_pos = tube_pos + tube_dir * tip_len;
-    let look_vec = (tube_pos + tube_dir * 2.5) - cam_pos;
+    let look_vec = (tube_pos + tube_dir * 1.8) - cam_pos;
     let look_horiz = look_vec.along_plane(Vec3::Y).length();
     let cam_yaw = if look_horiz > 1e-3 { atan2(-look_vec.x, -look_vec.z) } else { -aim.az };
     let raw_pitch = atan2(look_vec.y, look_horiz);
@@ -1257,24 +1311,6 @@ impl View for TelescopeView {
                     self.title_mode = TitleMode::Eq;
                     self.commands.push_back(GuideCommand::SetLesson(2));
                 }
-                "filter_none" => self.commands.push_back(GuideCommand::SetFilter(FILTER_NONE)),
-                "filter_moon" => self.commands.push_back(GuideCommand::SetFilter(FILTER_MOON)),
-                "filter_uhc" => self.commands.push_back(GuideCommand::SetFilter(FILTER_UHC)),
-                "toggle_goto" => self.commands.push_back(GuideCommand::ToggleGoto),
-                "slew_goto" => {
-                    if !optics.goto_plugged {
-                        self.set_toast("Plug in the GoTo hand controller first", 3.0, "");
-                    } else if let Some(spec) = field_tools.selected_spec() {
-                        self.commands.push_back(GuideCommand::SlewGoto);
-                        self.set_toast(format!("GoTo slewing to {}…", spec.name), 3.0, "");
-                        if self.guide_open {
-                            self.guide_open = false;
-                            self.commands.push_back(GuideCommand::SetGuideOpen(false));
-                        }
-                    } else {
-                        self.set_toast("Select a target on the Sky tab first", 3.0, "");
-                    }
-                }
                 "night_oct21" => self.commands.push_back(GuideCommand::SetMoonless(false)),
                 "night_newmoon" => self.commands.push_back(GuideCommand::SetMoonless(true)),
                 "laser" | "laser_target" => {
@@ -1338,11 +1374,19 @@ impl View for TelescopeView {
         if controls.struck.contains("flashlight")
             && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
         {
-            self.commands.push_back(GuideCommand::ToggleFlashlight);
+            if !tools_flashlight_owned(&field_tools) {
+                self.set_toast("Pick up the red flashlight from the shed bench first", 2.5, "");
+            } else {
+                self.commands.push_back(GuideCommand::ToggleFlashlight);
+            }
         }
         if controls.struck.contains("goto") {
             if !optics.goto_plugged {
-                self.set_toast("Plug in the GoTo hand controller in Field Guide → Gear first", 3.0, "");
+                self.set_toast(
+                    "Pick up the GoTo hand controller on the shed bench and plug it into the EQ mount first",
+                    3.0,
+                    "",
+                );
             } else if let Some(spec) = field_tools.selected_spec() {
                 self.commands.push_back(GuideCommand::SlewGoto);
                 self.set_toast(format!("GoTo slewing to {}…", spec.name), 3.0, "");
@@ -1484,6 +1528,7 @@ impl View for TelescopeView {
         let field_tools = world.get_or_default::<FieldTools>(root);
         let optics = world.get_or_default::<RigOptics>(root);
         let moonless = tools_moonless(&field_tools);
+        let flashlight_owned = tools_flashlight_owned(&field_tools);
         let flashlight_on = tools_flashlight(&field_tools);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
@@ -1882,7 +1927,11 @@ impl View for TelescopeView {
             if prev.laser_on != field_tools.laser_on {
                 self.audio.on_switch(page, field_tools.laser_on, false);
             }
-            if prev.flashlight_on != flashlight_on {
+            if !prev.flashlight_owned && flashlight_owned {
+                self.audio.on_lift(page, false);
+            } else if prev.flashlight_owned && !flashlight_owned {
+                self.audio.on_fit(page, false);
+            } else if prev.flashlight_on != flashlight_on {
                 self.audio.on_switch(page, flashlight_on, false);
             }
             if !prev.watch_open && self.watch_open {
@@ -2105,6 +2154,7 @@ impl View for TelescopeView {
             headlamp_owned: field_tools.headlamp_owned,
             headlamp_mode: field_tools.headlamp_mode,
             laser_on: field_tools.laser_on,
+            flashlight_owned,
             flashlight_on,
             logged_mask: field_tools.logged_mask(),
             lock_screws: optics.lock_screws,
@@ -2191,7 +2241,7 @@ impl View for TelescopeView {
                 format!(
                     "Headlamp: {} · Torch: {} · Laser: {}",
                     field_tools.headlamp_label(),
-                    if flashlight_on { "red" } else { "off" },
+                    field_tools.flashlight_label(),
                     if field_tools.laser_on { "on" } else { "off" }
                 ),
             );

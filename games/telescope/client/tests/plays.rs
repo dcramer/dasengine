@@ -11,8 +11,8 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL,
-    VIEW_EQ_POLAR, VIEW_GRAB,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_BALANCE,
+    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB,
     eq_sim::{self, EqSetup},
     guide,
     house_state::{
@@ -21,8 +21,9 @@ use telescope_shared::{
     },
     items::{
         self, BEARING_HEIGHT, GearItem, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5,
-        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FINDER_850, PART_LARKSPUR_80,
-        PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
+        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED,
+        STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
     logbook,
@@ -32,8 +33,8 @@ use telescope_shared::{
     },
     patio_props,
     sky::{DEG, Optic, SkyState, angles, equatorial},
-    tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE},
-    tools_flashlight, tools_lesson, tools_moonless,
+    tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_FLASHLIGHT},
+    tools_flashlight, tools_flashlight_owned, tools_lesson, tools_moonless,
     yard::{
         DOORS as YARD_DOORS, SHED_BASE, SHED_HEADLAMP, SHED_SWITCH, SWITCHES as YARD_SWITCHES,
         TOYS as YARD_TOYS, door_solid,
@@ -137,7 +138,8 @@ fn walk(game: &mut Game, key: &str, ticks: u32) {
 fn face(game: &mut Game, at: Vec3) {
     let me = &game.seats[0];
     let body = me.spot();
-    let delta = at - body.at.narrow() - Vec3::Y * 1.65;
+    let eye_h = me.world().get::<Legs>(me.session.me).map_or(STAND_EYES, |l| l.eyes);
+    let delta = at - body.at.narrow() - Vec3::Y * eye_h;
     let local = body.turn.inverse().turn(delta);
     let left = atan2(-local.x, -local.z);
     let up = atan2(local.y, local.along_plane(Vec3::Y).length())
@@ -263,8 +265,10 @@ fn walk_shed_to_patio(game: &mut Game) {
 fn body_clear(game: &Game, feet: Spot) -> bool {
     let world = &game.host.world;
     let space = world.derived_before::<Space>().unwrap();
-    let middle = Spot { at: feet.at + (Vec3::Y * 0.9).wide(), ..feet };
-    space.touching(world, Form::capsule(0.35, 1.8), &middle, 0., What::layers(layer::SOLID)).is_empty()
+    let middle = Spot { at: feet.at + (Vec3::Y * (STAND_HEIGHT * 0.5)).wide(), ..feet };
+    space
+        .touching(world, Form::capsule(0.35, STAND_HEIGHT), &middle, 0., What::layers(layer::SOLID))
+        .is_empty()
 }
 
 #[test]
@@ -1568,9 +1572,9 @@ fn grab_rough_aim_from_outside_slews_tube_live_and_transitions_to_optics() {
         "Grabbing telescope · WASD/Mouse rough-aim · Shift fine · E look in finder/eyepiece · V sight · T laser · Q release"
     );
 
-    // VIEW_GRAB uses yard FOV == 1.0, frames behind-and-beside the tube above 1.05 m, and keeps the tube inside the frustum!
+    // VIEW_GRAB uses yard FOV == 1.152 (66°), frames behind-and-beside the tube above 1.05 m, and keeps the tube inside the frustum!
     let grab_scene = game.seats[0].scene.as_ref().unwrap();
-    assert_eq!(grab_scene.eye.field_of_view, 1.0);
+    assert!((grab_scene.eye.field_of_view - 1.152).abs() < 1e-4);
     assert!(
         grab_scene.eye.at.y as f32 >= 1.05,
         "VIEW_GRAB camera must stay safely above ground: {:?}",
@@ -1739,22 +1743,22 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
         *seat.world().get::<Legs>(seat.session.me).unwrap()
     };
 
-    // 1. Standing baseline: Legs::eyes == 1.65 m, yard FOV == 1.0 rad.
+    // 1. Standing baseline: Legs::eyes == 1.54 m, yard FOV == 1.152 rad (66°).
     assert!((legs_host(&game).eyes - STAND_EYES).abs() < 1e-4);
-    assert!((game.seats[0].scene.as_ref().unwrap().eye.field_of_view - 1.0).abs() < 1e-4);
+    assert!((game.seats[0].scene.as_ref().unwrap().eye.field_of_view - 1.152).abs() < 1e-4);
     let stand_eye_y = game.seats[0].scene.as_ref().unwrap().eye.at.y as f32;
 
-    // Press C to crouch -> Legs::eyes drops smoothly to ~1.02 m and walk slows to 1.5 m/s!
+    // Press C to crouch -> Legs::eyes drops smoothly to ~0.86 m and walk slows to 1.5 m/s!
     game.seats[0].press("KeyC");
     game.steps(20);
     assert!(
         (legs_host(&game).eyes - CROUCH_EYES).abs() < 0.01,
-        "server Legs::eyes should drop to ~1.02 m, got {}",
+        "server Legs::eyes should drop to ~0.86 m, got {}",
         legs_host(&game).eyes
     );
     assert!(
         (legs_client(&game).eyes - CROUCH_EYES).abs() < 0.01,
-        "client Legs::eyes should replicate ~1.02 m, got {}",
+        "client Legs::eyes should replicate ~0.86 m, got {}",
         legs_client(&game).eyes
     );
     assert!((legs_host(&game).walk - CROUCH_WALK_SPEED).abs() < 1e-4);
@@ -1764,17 +1768,17 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
         "camera eye height must drop with crouch: {stand_eye_y} -> {crouch_eye_y}"
     );
 
-    // Press C again to stand -> Legs::eyes returns smoothly to 1.65 m!
+    // Press C again to stand -> Legs::eyes returns smoothly to 1.54 m!
     game.seats[0].press("KeyC");
     game.steps(20);
     assert!(
         (legs_host(&game).eyes - STAND_EYES).abs() < 0.01,
-        "server Legs::eyes should return to 1.65 m, got {}",
+        "server Legs::eyes should return to 1.54 m, got {}",
         legs_host(&game).eyes
     );
     assert!((legs_host(&game).walk - 2.7).abs() < 1e-4);
 
-    // 2. Right-Click Inspect Zoom: holding Mouse2 zooms FOV from 1.0 rad -> ~0.46 rad and scales mouse turn!
+    // 2. Right-Click Inspect Zoom: holding Mouse2 zooms FOV from 1.152 rad -> ~0.46 rad and scales mouse turn!
     let yaw_of = |g: &Game| {
         let f = g.seats[0].spot().turn.forward();
         atan2(-f.x, -f.z)
@@ -1796,18 +1800,19 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
     let zoomed_turn = (yaw_of(&game) - yaw1 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
         - std::f32::consts::PI;
     let ratio = zoomed_turn / normal_turn;
+    let expected_ratio = 0.46 / 1.152;
     assert!(
-        (ratio - 0.46).abs() < 0.06,
-        "mouse sensitivity must scale proportionally with zoom FOV: normal={normal_turn}, zoomed={zoomed_turn}, ratio={ratio}"
+        (ratio - expected_ratio).abs() < 0.06,
+        "mouse sensitivity must scale proportionally with zoom FOV: normal={normal_turn}, zoomed={zoomed_turn}, ratio={ratio} (expected {expected_ratio})"
     );
 
-    // Releasing Mouse2 smoothly returns FOV to 1.0 rad.
+    // Releasing Mouse2 smoothly returns FOV to 1.152 rad.
     game.seats[0].hold(&[]);
     game.steps(35);
     let restored_fov = game.seats[0].scene.as_ref().unwrap().eye.field_of_view;
     assert!(
-        (restored_fov - 1.0).abs() < 0.02,
-        "releasing Mouse2 must restore FOV to 1.0 rad, got {restored_fov}"
+        (restored_fov - 1.152).abs() < 0.02,
+        "releasing Mouse2 must restore FOV to 1.152 rad, got {restored_fov}"
     );
 }
 
@@ -2122,7 +2127,7 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
         game.steps(3);
     }
     game.seats[0].hold(&[]);
-    game.steps(8);
+    game.steps(14);
 
     let aligned_err = eq_host(&game).polar_error_deg();
     let aligned_drift = eq_host(&game).tracking_drift_magnitude();
@@ -2388,9 +2393,13 @@ fn page_html_has_saturn_favicon_notebook_tabs_and_crimson_scrollbar() {
     assert!(html.contains("white-space:nowrap"));
     assert!(html.contains(".toast[data-is=\"warn\"]"));
     assert!(html.contains("#polar-scope .eq-badge {\n    position:fixed; bottom:20px;"));
-    assert!(html.contains("filter_moon"));
-    assert!(html.contains("filter_uhc"));
-    assert!(html.contains("toggle_goto"));
+    assert!(!html.contains("filter_none"), "Field Guide Gear tab must not contain #filter_none button");
+    assert!(!html.contains("filter_moon"), "Field Guide Gear tab must not contain #filter_moon button");
+    assert!(!html.contains("filter_uhc"), "Field Guide Gear tab must not contain #filter_uhc button");
+    assert!(!html.contains("toggle_goto"), "Field Guide Gear tab must not contain #toggle_goto button");
+    assert!(!html.contains("slew_goto"), "Field Guide Gear tab must not contain #slew_goto button");
+    assert!(html.contains("gear_filter_32"));
+    assert!(html.contains("gear_filter_9"));
     assert!(html.contains("night_newmoon"));
     assert!(html.contains("lesson_steps"));
     assert!(html.contains("scrollbar-color:#6b1a1a #190302"));
@@ -2677,7 +2686,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
     game.seats[0].press("Escape");
     game.steps(6);
 
-    // 2. Test Watch raise (KeyV) and Handheld Red LED Flashlight (KeyF) on foot!
+    // 2. Test Watch raise (KeyV) and physical Red LED Flashlight pickup from shed bench!
     assert_eq!(game.seats[0].page.value("watch"), "");
     game.seats[0].press("KeyV");
     game.steps(10);
@@ -2686,9 +2695,37 @@ fn beyond_parity_wave7_full_observatory_integration() {
     game.steps(6);
     assert_eq!(game.seats[0].page.value("watch"), "");
 
+    // Pressing F before picking up the red flashlight from the shed bench shows a helpful toast!
+    assert!(!tools_flashlight_owned(&field_tools(&game)));
     assert!(!tools_flashlight(&field_tools(&game)));
     game.seats[0].press("KeyF");
     game.steps(10);
+    assert!(!tools_flashlight(&field_tools(&game)));
+    assert!(
+        game.seats[0]
+            .page
+            .value("toast_text")
+            .contains("Pick up the red flashlight from the shed bench first"),
+        "expected flashlight pickup toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // 3. Walk to patio & shed; verify all 5 bespoke accessory meshes render in the shed!
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+    for id in 0..5_u64 {
+        assert!(
+            game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", id)),
+            "missing rendered accessory body id {id}"
+        );
+    }
+
+    // Take physical red flashlight off the shed bench with E, then test KeyF beam + suppression while carrying!
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.02));
+    press_e_at(&mut game, SHED_FLASHLIGHT, "E take red flashlight");
+    assert!(tools_flashlight_owned(&field_tools(&game)));
+    game.seats[0].press("KeyF");
+    game.steps(12);
     assert!(tools_flashlight(&field_tools(&game)));
     let flash_light = game.seats[0]
         .scene
@@ -2703,16 +2740,6 @@ fn beyond_parity_wave7_full_observatory_integration() {
     game.seats[0].press("KeyF");
     game.steps(10);
     assert!(!tools_flashlight(&field_tools(&game)));
-
-    // 3. Walk to patio & shed; verify all 5 bespoke accessory meshes render in the shed!
-    exit_house_to_patio(&mut game);
-    walk_patio_to_shed(&mut game);
-    for id in 0..5_u64 {
-        assert!(
-            game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", id)),
-            "missing rendered accessory body id {id}"
-        );
-    }
 
     // 4. Assemble Dobsonian + Finder + Eyepiece; verify live lesson checklist ticks off!
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
@@ -2787,28 +2814,56 @@ fn beyond_parity_wave7_full_observatory_integration() {
         "expected lesson step 4 checked off"
     );
 
-    // 5. Test Moon (ND25) & UHC Nebula filters in Gear tab + New Moon Dark-Sky Mode in Nights tab!
+    // 5. Physically pick up Moon (ND25) & UHC Nebula filters from shed foam tray, thread onto 32 mm eyepiece (E),
+    //    verify read-only Field Guide Gear tab telemetry, unscrew (X), plus New Moon Dark-Sky Mode in Nights tab!
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up Moon filter (ND25)");
+    assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_CARRIED);
+    walk_shed_to_patio(&mut game);
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
+    press_e_at(&mut game, e32_at, "thread Moon filter (ND25) onto 32 mm eyepiece");
+    assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_FITTED);
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_MOON);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
     game.seats[0].controls.asked.push("tab_gear".to_owned());
     game.steps(4);
-    game.seats[0].controls.asked.push("filter_moon".to_owned());
-    game.steps(12);
-    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_MOON);
-    assert_eq!(game.seats[0].page.value("filter_moon_mark"), "active");
-    // Moon filter leaves the shed foam well when threaded on the eyepiece.
-    assert!(
-        !game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", 1)),
-        "threaded Moon filter should leave the shed foam tray"
-    );
+    assert!(game.seats[0].page.value("gear_filter_32").contains("Moon Filter (ND25)"));
+    game.seats[0].press("Escape");
+    game.steps(6);
 
-    game.seats[0].controls.asked.push("filter_uhc".to_owned());
-    game.steps(12);
-    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_UHC);
-    assert_eq!(game.seats[0].page.value("filter_uhc_mark"), "active");
-
-    game.seats[0].controls.asked.push("filter_none".to_owned());
-    game.steps(12);
+    // Unscrew Moon filter with X and return it to shed tray; then thread UHC filter and unscrew!
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    press_x_at(&mut game, e32_at, "X unscrew Moon filter (ND25)");
+    assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_CARRIED);
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "put Moon filter (ND25) back");
 
+    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "pick up UHC nebula filter");
+    walk_shed_to_patio(&mut game);
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e32_at.x + 0.7, 0.035, e32_at.z + 0.5));
+    press_e_at(&mut game, e32_at, "thread UHC nebula filter onto 32 mm eyepiece");
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_UHC);
+
+    let e32_at = gear_state(&game, PART_EYEPIECE_32).1.at.narrow();
+    press_x_at(&mut game, e32_at, "X unscrew UHC nebula filter");
+    assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "put UHC nebula filter back");
+    walk_shed_to_patio(&mut game);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
     game.seats[0].controls.asked.push("tab_nights".to_owned());
     game.steps(4);
     let sqm_with_moon = game.seats[0].page.value("guide_sqm").to_owned();
@@ -2943,19 +2998,27 @@ fn beyond_parity_wave7_full_observatory_integration() {
     }
     assert!(rig_optics(&game).are_screws_tight());
 
-    // Plug in GoTo hand controller, select M31, press G -> Larkspur 80 slews smoothly at 8°/s!
+    // Physically pick up GoTo hand controller from shed bench and plug it into the EQ mount with E!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
+    assert_eq!(gear_state(&game, PART_HAND_PAD).0.state, STATE_CARRIED);
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
+    assert_eq!(gear_state(&game, PART_HAND_PAD).0.state, STATE_FITTED);
+    assert!(rig_optics(&game).goto_plugged);
+
+    // Select M31 on Sky tab, then press G -> Larkspur 80 slews smoothly at 8°/s!
     let (m31_idx, _) = guide::find_target("M31").expect("M31 exists");
     game.seats[0].press("Tab");
     game.steps(6);
     game.seats[0].controls.asked.push(format!("target {m31_idx}"));
     game.steps(8);
-    game.seats[0].controls.asked.push("toggle_goto".to_owned());
-    game.steps(8);
-    assert!(rig_optics(&game).goto_plugged);
     game.seats[0].press("Escape");
     game.steps(6);
 
-    // Verify GoTo hand pad moved from shed bench onto the outdoor EQ mount pier!
+    // Verify GoTo hand pad moved from shed bench onto the outdoor EQ mount tripod leg holster!
     let pad_world = game.seats[0].scene.as_ref().unwrap().eye.at.narrow()
         + game.seats[0]
             .scene
@@ -2967,8 +3030,8 @@ fn beyond_parity_wave7_full_observatory_integration() {
             .expect("hand_pad mesh missing")
             .at;
     assert!(
-        pad_world.distance(head_at) < 0.6,
-        "plugged GoTo hand pad must mount on EQ head pier: pad={pad_world:?}, head={head_at:?}"
+        pad_world.distance(head_at) < 0.7,
+        "plugged GoTo hand pad must mount on EQ tripod holster: pad={pad_world:?}, head={head_at:?}"
     );
 
     let (lark_before, _) = gear_state(&game, PART_LARKSPUR_80);
@@ -3063,18 +3126,22 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
 
-    // Plug in the GoTo hand controller.
+    // Physically pick up GoTo hand controller from shed bench and plug into EQ mount!
     let (m33_idx, _) = guide::find_target("M33").expect("M33 exists");
     let (m31_idx, _) = guide::find_target("M31").expect("M31 exists");
     let (m57_idx, _) = guide::find_target("M57").expect("M57 exists");
 
-    game.seats[0].press("Tab");
-    game.steps(6);
-    game.seats[0].controls.asked.push("toggle_goto".to_owned());
-    game.steps(8);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
     assert!(rig_optics(&game).goto_plugged);
 
-    // 2. Clean GoTo arrival: slew to M33 (unobstructed eastern target) and wait for arrival.
+    // 2. Clean GoTo arrival: slew to M33 (unobstructed eastern target) via KeyG and wait for arrival.
+    game.seats[0].press("Tab");
+    game.steps(6);
     game.seats[0].controls.asked.push(format!("target {m33_idx}"));
     game.steps(6);
     game.seats[0].press("Escape");
@@ -3138,7 +3205,7 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     assert_eq!(game.seats[0].page.value("toast_kind"), "warn");
     assert!(game.seats[0].page.heard().contains_key("goto_clash"));
 
-    // 5. Manual cancel: start slewing back to M33 and unplug GoTo mid-slew -> GOTO_ABORTED + cancel toast.
+    // 5. Physical hand-pad slew (E on plugged hand pad) & physical unplug mid-slew (X on hand pad) -> GOTO_ABORTED!
     game.seats[0].press("Tab");
     game.steps(6);
     game.seats[0].controls.asked.push(format!("target {m33_idx}"));
@@ -3149,20 +3216,24 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
             .and_then(|r| g.seats[0].world().get::<FieldTools>(r))
             .is_some_and(|ft| ft.selected_index() == Some(m33_idx))
     });
-    game.seats[0].controls.asked.push("slew_goto".to_owned());
+    game.seats[0].press("Escape");
+    game.steps(6);
+
+    let pad_at = gear_state(&game, PART_HAND_PAD).1.at.narrow();
+    walk_to(&mut game, Vec3::new(pad_at.x + 0.7, 0.035, pad_at.z + 0.6));
+    press_e_at(&mut game, pad_at, "E slew GoTo to target");
     game.until("client sees active GoTo slew to M33", 30, |g| {
         items::rig_optics(g.seats[0].world()).is_some_and(|o| o.goto_active)
     });
     assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
 
-    game.seats[0].press("Tab");
-    game.steps(6);
-    game.seats[0].controls.asked.push("toggle_goto".to_owned());
+    press_x_at(&mut game, pad_at, "X unplug GoTo hand controller");
     game.until("client receives GoTo cancel", 30, |g| {
         items::rig_optics(g.seats[0].world()).is_some_and(|o| !o.goto_active && o.goto_status == GOTO_ABORTED)
     });
     game.steps(4);
     assert!(!rig_optics(&game).goto_active);
+    assert!(!rig_optics(&game).goto_plugged);
     assert_eq!(rig_optics(&game).goto_status, GOTO_ABORTED);
     assert_eq!(game.seats[0].page.value("toast_text"), "GoTo slew cancelled");
 }
@@ -3411,11 +3482,16 @@ fn wave_8_realism_integration_end_to_end() {
         );
     }
 
-    // 7. Filter thread micro-sound + auto-logging Moon into structured ObservingLog & Field Guide Sky tab!
+    // 7. Physical Moon ND25 filter thread micro-sound + auto-logging Moon into structured ObservingLog & Sky tab!
+    walk(&mut game, "KeyQ", 8);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "pick up Moon filter (ND25)");
+    walk_shed_to_patio(&mut game);
+    let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    walk_to(&mut game, Vec3::new(e9_at.x + 0.7, 0.035, e9_at.z + 0.5));
     let _ = game.seats[0].page.heard();
-    game.seats[0].press("Tab");
-    game.steps(6);
-    game.seats[0].controls.asked.push("filter_moon".to_owned());
+    press_e_at(&mut game, e9_at, "thread Moon filter (ND25) onto 9 mm eyepiece");
     game.until("client receives Moon ND25 filter", 30, |g| {
         items::rig_optics(g.seats[0].world()).is_some_and(|o| o.filter_for(PART_EYEPIECE_9) == FILTER_MOON)
     });
@@ -3424,8 +3500,9 @@ fn wave_8_realism_integration_end_to_end() {
         game.seats[0].page.heard().contains_key("filter_thread"),
         "threading Moon ND25 filter must trigger filter_thread micro-sound"
     );
-    game.seats[0].press("Escape");
-    game.steps(6);
+    walk_to(&mut game, base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, bearing, "grab & aim telescope");
+    walk(&mut game, "KeyE", 8);
 
     let (moon_idx, moon_spec) = guide::find_target("Moon").expect("Moon target");
     steer_in_sight_to(&mut game, |sky| guide::target_direction(moon_spec, sky));
@@ -3479,7 +3556,7 @@ fn wave_8_realism_integration_end_to_end() {
     assert_eq!(aim(&game).view, VIEW_EQ_LEVEL);
     let _ = game.seats[0].page.heard();
     game.seats[0].hold(&["KeyW"]);
-    game.steps(10);
+    game.steps(15);
     game.seats[0].hold(&[]);
     assert!(game.seats[0].page.heard().contains_key("bolt_tick"), "tripod leveling must emit bolt_tick");
     walk(&mut game, "KeyQ", 8);
@@ -3555,12 +3632,18 @@ fn wave_8_realism_integration_end_to_end() {
         );
     }
 
-    // Also verify GoTo spatial motor loop (`goto_motor`) plays while slewing!
+    // Also verify physical GoTo hand controller plug-in + spatial motor loop (`goto_motor`) while slewing!
     walk(&mut game, "KeyQ", 8);
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
+
     let (m33_idx, _) = guide::find_target("M33").expect("M33 target");
     game.seats[0].press("Tab");
     game.steps(6);
-    game.seats[0].controls.asked.push("toggle_goto".to_owned());
     game.seats[0].controls.asked.push(format!("target {m33_idx}"));
     game.steps(12);
     game.seats[0].press("Escape");

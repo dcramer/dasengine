@@ -99,10 +99,10 @@ pub const VIEW_EQ_BALANCE: u32 = 6;
 /// `Aim::view` value when looking through the illuminated polar scope to polar-align the EQ mount.
 pub const VIEW_EQ_POLAR: u32 = 7;
 
-pub const STAND_EYES: f32 = 1.65;
-pub const CROUCH_EYES: f32 = 1.02;
-pub const STAND_HEIGHT: f32 = 1.80;
-pub const CROUCH_HEIGHT: f32 = 1.12;
+pub const STAND_EYES: f32 = 1.54;
+pub const CROUCH_EYES: f32 = 0.86;
+pub const STAND_HEIGHT: f32 = 1.68;
+pub const CROUCH_HEIGHT: f32 = 1.00;
 pub const CROUCH_TRANSITION_S: f32 = 0.15;
 pub const CROUCH_WALK_SPEED: f32 = 1.5;
 
@@ -118,13 +118,14 @@ pub const CROUCH: u32 = 1 << 8;
 pub const CLUTCH: u32 = 1 << 9;
 
 /// Bit flags packed into `tools::FieldTools::spare` for authoritative replicated session options.
-pub const TOOLS_FLASHLIGHT: u8 = 1 << 0;
+pub const TOOLS_FLASHLIGHT: u8 = tools::TOOLS_FLASHLIGHT;
 pub const TOOLS_MOONLESS: u8 = 1 << 1;
 pub const TOOLS_LESSON_SHIFT: u8 = 2;
 pub const TOOLS_LESSON_MASK: u8 = 0b11 << TOOLS_LESSON_SHIFT;
+pub const TOOLS_FLASHLIGHT_OWNED: u8 = tools::TOOLS_FLASHLIGHT_OWNED;
 
 pub const fn tools_flashlight(ft: &tools::FieldTools) -> bool {
-    (ft.spare & TOOLS_FLASHLIGHT) != 0
+    ft.flashlight_on()
 }
 
 pub fn set_tools_flashlight(ft: &mut tools::FieldTools, on: bool) {
@@ -132,6 +133,18 @@ pub fn set_tools_flashlight(ft: &mut tools::FieldTools, on: bool) {
         ft.spare |= TOOLS_FLASHLIGHT;
     } else {
         ft.spare &= !TOOLS_FLASHLIGHT;
+    }
+}
+
+pub const fn tools_flashlight_owned(ft: &tools::FieldTools) -> bool {
+    ft.flashlight_owned()
+}
+
+pub fn set_tools_flashlight_owned(ft: &mut tools::FieldTools, owned: bool) {
+    if owned {
+        ft.take_flashlight();
+    } else {
+        ft.put_down_flashlight();
     }
 }
 
@@ -330,6 +343,8 @@ pub enum WorldTarget {
     Toy(usize),
     /// Wearable headlamp hook on the shed west wall (`yard::SHED_HEADLAMP`).
     Headlamp,
+    /// Handheld red LED flashlight resting on the shed bench (`tools::SHED_FLASHLIGHT`).
+    Flashlight,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -389,6 +404,19 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
             let clear_to = (pos + normal * 0.07) - origin;
             if space.ray(world, &eye, clear_to, what).is_none() {
                 consider(&mut best_small, along, WorldTarget::Headlamp);
+            }
+        }
+    }
+
+    // Shed bench handheld red LED flashlight (twin of WorldTarget::Headlamp).
+    {
+        let pos = tools::SHED_FLASHLIGHT;
+        let turn = Quat::around(Vec3::Y, 0.35);
+        if let Some(along) = items::ray_obb(origin, ray, pos, turn, Vec3::new(0.05, 0.05, 0.15), 0.035, 1.65)
+        {
+            let clear_to = (pos + Vec3::Y * 0.04) - origin;
+            if space.ray(world, &eye, clear_to, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Flashlight);
             }
         }
     }
@@ -575,7 +603,7 @@ impl Rig {
     }
 }
 
-/// Returns `true` when there is room above the player's feet to stand up to full height (`1.80 m`).
+/// Returns `true` when there is room above the player's feet to stand up to full height (`1.68 m`).
 pub fn has_head_clearance(world: &mut World, player: Entity) -> bool {
     let (Some(spot), Some(legs)) = (world.get::<Spot>(player).copied(), world.get::<Legs>(player).copied())
     else {

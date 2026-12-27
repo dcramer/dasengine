@@ -21,12 +21,12 @@ use telescope_shared::{
     items::{
         self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
         PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32,
-        PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD,
+        STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
-    optics_sim::{FILTER_MOON, FILTER_UHC},
     sky::DEG,
     tools::{FieldTools, HEADLAMP_RED, HEADLAMP_WHITE},
-    tools_flashlight,
+    tools_flashlight, tools_flashlight_owned,
 };
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
@@ -134,7 +134,11 @@ fn highlight_for(target: TargetInfo, entity: Entity, capped: bool) -> Vec3 {
         (Some(WorldTarget::Item(PickUp(e) | Fit { parent: e, .. })), _) if e == entity => AMBER,
         // With the cap off there is no cap mesh to take the silhouette.
         (Some(WorldTarget::Item(ToggleCap(e))), _) if e == entity && !capped => AMBER,
-        (Some(WorldTarget::Item(LevelTripod(e) | BalanceEq(e) | PolarAlign(e))), _) if e == entity => BLUE,
+        (Some(WorldTarget::Item(LevelTripod(e) | BalanceEq(e) | PolarAlign(e) | SlewGoto(e))), _)
+            if e == entity =>
+        {
+            BLUE
+        }
         (Some(WorldTarget::Item(GrabTube(tube) | Observe(tube))), Some(Remove(sub))) if sub == entity => {
             if sub == tube {
                 BLUE
@@ -1061,10 +1065,17 @@ impl Gear {
                 }
             }
         }
-        // Resolve both telescopes before their accessories so a fitted part
-        // follows its parent's interpolated bearing, even during pickup.
+        // Resolve mounts -> EQ head -> tubes -> eyepieces -> threaded filters so every child
+        // follows its parent's interpolated pose in a single pass.
         gear.sort_unstable_by_key(|(e, _, g)| {
-            (!matches!(g.kind, PART_BIG_TUB_8 | PART_LARKSPUR_80), g.kind, *e)
+            let pass = match g.kind {
+                PART_TRIPOD | PART_DOB_BASE => 0_u8,
+                PART_EQ_HEAD => 1,
+                PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_CW5 => 2,
+                PART_FILTER_MOON | PART_FILTER_UHC => 4,
+                _ => 3,
+            };
+            (pass, g.kind, *e)
         });
         self.meshes.retain(|(e, _), _| gear.iter().any(|(entity, _, _)| e == entity));
         let carried = gear.iter().find(|(_, _, g)| g.state == STATE_CARRIED && g.holder == session.me);
@@ -1095,16 +1106,23 @@ impl Gear {
             .only::<FieldTools>()
             .map(|e| session.world.get_or_default::<FieldTools>(e))
             .unwrap_or_default();
-        let eq_state = items::eq_setup(&session.world);
-        let eq_tilt = eq_state.map_or(Quat::NONE, |eq| {
-            (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
-                * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
-            .normalized()
-        });
-        let eq_ra_rot = eq_state.map_or(Quat::NONE, |eq| Quat::around(items::eq_ra_axis(), eq.ra_angle_rad));
-        let eq_cw_pos = eq_state.map_or(eq_sim::CW_DEFAULT_POS_M, |eq| eq.cw_pos);
-        let eq_polar_az =
-            eq_state.map_or(Quat::NONE, |eq| Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG));
+        let mut live_eq = items::eq_setup(&session.world).unwrap_or_else(eq_sim::EqSetup::on_patio);
+        if let Some((grab_e, _, grab_turn)) = grab_tube
+            && gear
+                .iter()
+                .any(|(e, _, g)| *e == grab_e && g.kind == PART_LARKSPUR_80 && g.state == STATE_FITTED)
+        {
+            let head_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, optics.dec_slide_m).head_turn;
+            let (ra, dec) = items::solve_eq_angles(head_turn, grab_turn.forward(), live_eq.ra_angle_rad);
+            live_eq.ra_angle_rad = ra;
+            live_eq.dec_angle_rad = dec;
+        }
+        let eq_tilt = (Quat::around(Vec3::X, live_eq.level_x_deg * eq_sim::DEG)
+            * Quat::around(Vec3::Z, live_eq.level_z_deg * eq_sim::DEG))
+        .normalized();
+        let eq_ra_rot = Quat::around(items::eq_ra_axis(), live_eq.ra_angle_rad);
+        let eq_dec_rot = Quat::around(items::eq_dec_axis(), live_eq.dec_angle_rad);
+        let eq_cw_pos = live_eq.cw_pos;
 
         let fitted_eq_head_vis = gear
             .iter()
@@ -1114,33 +1132,18 @@ impl Gear {
                     .world
                     .get::<Spot>(head_item.parent)
                     .map_or(head_spot.at.narrow() - Vec3::Y * items::TRIPOD_TOP_HEIGHT, |s| s.at.narrow());
-                let at = tripod_at + eq_tilt.turn(Vec3::Y * items::TRIPOD_TOP_HEIGHT);
-                let turn = (eq_tilt * eq_polar_az).normalized();
-                (*head_e, Joint { at, turn })
+                let rig = items::eq_rig_pose(tripod_at, Quat::NONE, live_eq, optics.dec_slide_m);
+                (*head_e, Joint { at: rig.head_at, turn: rig.head_turn })
             });
-
-        let fitted_larkspur_vis = fitted_eq_head_vis.and_then(|(head_e, head_j)| {
-            gear.iter()
-                .find(|(_, _, g)| g.kind == PART_LARKSPUR_80 && g.state == STATE_FITTED && g.parent == head_e)
-                .map(|(tube_e, spot, _)| {
-                    let saddle_local =
-                        items::eq_cross() + eq_ra_rot.turn(items::eq_saddle_offset() - items::eq_cross());
-                    let turn =
-                        grab_tube.filter(|(ge, _, _)| *ge == *tube_e).map_or(spot.turn, |(_, _, gt)| gt);
-                    let at = head_j.at + head_j.turn.turn(saddle_local) + turn.forward() * optics.dec_slide_m;
-                    (*tube_e, PART_LARKSPUR_80, Joint { at, turn })
-                })
-        });
 
         let grabbed_info = grab_tube.and_then(|(tube_e, grab_az, grab_turn)| {
             gear.iter().find(|(e, _, _)| *e == tube_e).map(|(_, spot, item)| {
-                let at = fitted_larkspur_vis
-                    .filter(|(le, _, _)| *le == tube_e)
-                    .map_or(spot.at.narrow(), |(_, _, lj)| lj.at);
-                (tube_e, item.kind, item.parent, grab_az, Joint { at, turn: grab_turn })
+                (tube_e, item.kind, item.parent, grab_az, Joint { at: spot.at.narrow(), turn: grab_turn })
             })
         });
         let mut bearings = BTreeMap::<Entity, (u32, Joint)>::new();
+        let mut eq_joints = BTreeMap::<Entity, (Joint, Joint)>::new();
+        let mut eyepiece_poses = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut cradle = None;
         let finder_at = Vec3::new(-0.0179326, 0.1256525, -0.33);
         let finder_turn = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971888 }.normalized();
@@ -1152,7 +1155,7 @@ impl Gear {
             let is_mine = carried.is_some_and(|(e, _, _)| *e == entity);
             let base_joint = if is_mine {
                 carry_pose.as_ref().unwrap().part
-            } else if let Some((tube_e, _, _, _, tube_j)) = grabbed_info
+            } else if let Some((tube_e, PART_BIG_TUB_8, _, _, tube_j)) = grabbed_info
                 && entity == tube_e
             {
                 tube_j
@@ -1181,6 +1184,10 @@ impl Gear {
                 let fitted = |g: &GearItem| g.state == STATE_FITTED && g.parent == item.parent;
                 let stacked = item.kind != PART_BARLOW_2X
                     && gear.iter().any(|(_, _, g)| fitted(g) && g.kind == PART_BARLOW_2X);
+                let has_filter = items::is_eyepiece(item.kind)
+                    && gear.iter().any(|(_, _, g)| {
+                        items::is_filter(g.kind) && g.state == STATE_FITTED && g.parent == entity
+                    });
                 let focus = if self.focus_set {
                     self.focus_mm
                 } else {
@@ -1206,7 +1213,8 @@ impl Gear {
                     });
                 }
                 let stack = if stacked { BARLOW_STACK_OFFSET } else { 0. };
-                Some(socket.child(Vec3::Y * (extension + stack), Quat::NONE))
+                let filter_lift = if has_filter { items::FILTER_EYEPIECE_LIFT_Y } else { 0. };
+                Some(socket.child(Vec3::Y * (extension + stack + filter_lift), Quat::NONE))
             } else {
                 None
             };
@@ -1319,6 +1327,7 @@ impl Gear {
                         fitted_optic.unwrap_or(base_joint)
                     };
                     let pose = transfer(if is_9 { 5 } else { 2 }, pose);
+                    eyepiece_poses.insert(entity, (item.state, pose));
                     if let Some(mesh) = self.parts.mesh(if is_9 { "e9" } else { "e32" }, 0.) {
                         scene.bodies.push(Body {
                             id: named("equipment", if is_9 { 5 } else { 2 }),
@@ -1374,58 +1383,161 @@ impl Gear {
                         });
                     }
                 }
-                PART_TRIPOD | PART_EQ_HEAD | PART_CW5 | PART_LARKSPUR_80 => {
-                    let (mesh_name, body_id) = match item.kind {
-                        PART_TRIPOD => ("tripod", 9),
-                        PART_EQ_HEAD => ("eq_head", 10),
-                        PART_CW5 => ("cw5", 11),
-                        _ => ("larkspur80", 12),
-                    };
+                PART_TRIPOD => {
                     let pose = if is_mine || item.state != STATE_FITTED {
                         base_joint
                     } else {
-                        match item.kind {
-                            PART_TRIPOD => {
-                                Joint { at: base_joint.at, turn: (eq_tilt * base_joint.turn).normalized() }
-                            }
-                            PART_EQ_HEAD => fitted_eq_head_vis
-                                .filter(|(he, _)| *he == entity)
-                                .map_or(base_joint, |(_, j)| j),
-                            PART_CW5 => fitted_eq_head_vis.filter(|(he, _)| *he == item.parent).map_or(
-                                base_joint,
-                                |(_, head_j)| {
-                                    let cw_local = items::eq_cross()
-                                        + eq_ra_rot
-                                            .turn(items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross());
-                                    Joint {
-                                        at: head_j.at + head_j.turn.turn(cw_local),
-                                        turn: (head_j.turn * eq_ra_rot * items::eq_park_turn()).normalized(),
-                                    }
-                                },
-                            ),
-                            PART_LARKSPUR_80 => fitted_larkspur_vis
-                                .filter(|(le, _, _)| *le == entity)
-                                .map_or(base_joint, |(_, _, j)| j),
-                            _ => base_joint,
-                        }
+                        let base_turn = Quat::around(Vec3::Y, -item.az);
+                        Joint { at: base_joint.at, turn: (eq_tilt * base_turn).normalized() }
                     };
-                    let pose = transfer(body_id, pose);
-                    if item.kind == PART_LARKSPUR_80 {
-                        bearings.insert(entity, (item.kind, pose));
-                    }
-                    if item.kind == PART_TRIPOD
-                        && optics.goto_plugged
+                    let pose = transfer(9, pose);
+                    let has_pad_or_goto = gear.iter().any(|(_, _, g)| {
+                        g.kind == PART_HAND_PAD && g.state == STATE_FITTED && g.parent == entity
+                    }) || (optics.goto_plugged
                         && gear.iter().any(|(_, _, g)| {
                             g.kind == PART_EQ_HEAD && g.state == STATE_FITTED && g.parent == entity
-                        })
-                    {
+                        }));
+                    if item.state == STATE_FITTED && has_pad_or_goto {
                         cradle = Some(pad_cradle(pose));
                     }
-                    // `eq_models.py` pre-inverts X and Z before glTF export, so meshes
-                    // in `eq_gear.pack` are already in engine world orientation (no IMPORT).
-                    if let Some(mesh) = self.eq_parts.mesh(mesh_name, 0.) {
+                    if let Some(mesh) = self.eq_parts.mesh("tripod", 0.) {
                         scene.bodies.push(Body {
-                            id: named("equipment", body_id),
+                            id: named("equipment", 9),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_EQ_HEAD => {
+                    let target_head = if is_mine || item.state != STATE_FITTED {
+                        base_joint
+                    } else {
+                        fitted_eq_head_vis.filter(|(he, _)| *he == entity).map_or(base_joint, |(_, j)| j)
+                    };
+                    let head_pose = transfer(10, target_head);
+                    let (ra_pose, saddle_pose) = if !is_mine && item.state == STATE_FITTED {
+                        let ra_j = head_pose.child(items::eq_cross(), eq_ra_rot);
+                        let saddle_j = ra_j.child(Vec3::ZERO, eq_dec_rot);
+                        eq_joints.insert(entity, (ra_j, saddle_j));
+                        (ra_j, saddle_j)
+                    } else {
+                        let cross_j = head_pose.child(items::eq_cross(), Quat::NONE);
+                        (cross_j, cross_j)
+                    };
+                    for (id, name, pose) in
+                        [(10, "eq_head", head_pose), (14, "eq_ra", ra_pose), (15, "eq_saddle", saddle_pose)]
+                    {
+                        if let Some(mesh) = self.eq_parts.mesh(name, 0.) {
+                            scene.bodies.push(Body {
+                                id: named("equipment", id),
+                                mesh,
+                                at: pose.at - eye.at,
+                                turn: pose.turn,
+                                highlight,
+                                ..Body::default()
+                            });
+                        }
+                    }
+                }
+                PART_CW5 => {
+                    let target_pose = if is_mine || item.state != STATE_FITTED {
+                        base_joint
+                    } else if let Some(&(ra_j, _)) = eq_joints.get(&item.parent) {
+                        ra_j.child(
+                            items::eq_cw5_offset_at(eq_cw_pos) - items::eq_cross(),
+                            items::eq_park_turn(),
+                        )
+                    } else {
+                        base_joint
+                    };
+                    let pose = transfer(11, target_pose);
+                    if let Some(mesh) = self.eq_parts.mesh("cw5", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 11),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_LARKSPUR_80 => {
+                    let target_pose = if is_mine || item.state != STATE_FITTED {
+                        base_joint
+                    } else if let Some(&(_, saddle_j)) = eq_joints.get(&item.parent) {
+                        let tube_turn = (saddle_j.turn * items::eq_park_turn()).normalized();
+                        let tube_at = saddle_j.at
+                            + saddle_j.turn.turn(items::eq_saddle_offset() - items::eq_cross())
+                            + tube_turn.forward() * optics.dec_slide_m;
+                        Joint { at: tube_at, turn: tube_turn }
+                    } else {
+                        base_joint
+                    };
+                    let pose = transfer(12, target_pose);
+                    bearings.insert(entity, (item.kind, pose));
+                    if let Some(mesh) = self.eq_parts.mesh("larkspur80", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("equipment", 12),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_FILTER_MOON | PART_FILTER_UHC => {
+                    let is_uhc = item.kind == PART_FILTER_UHC;
+                    let acc_id = if is_uhc { 2 } else { 1 };
+                    let mesh_name = if is_uhc { "uhc_filter" } else { "moon_filter" };
+                    let target_pose = if is_mine {
+                        base_joint
+                    } else if item.state == STATE_FITTED
+                        && let Some(&(ep_state, ep_pose)) = eyepiece_poses.get(&item.parent)
+                    {
+                        let offset = if ep_state == STATE_FITTED {
+                            Vec3::Y * (items::FILTER_FITTED_OFFSET_Y - items::FILTER_EYEPIECE_LIFT_Y)
+                        } else {
+                            items::FILTER_FREE_OFFSET
+                        };
+                        ep_pose.child(offset, Quat::NONE)
+                    } else {
+                        base_joint
+                    };
+                    let pose = transfer(100 + acc_id, target_pose);
+                    if let Some(mesh) = self.accessories.mesh(mesh_name, 0.) {
+                        scene.bodies.push(Body {
+                            id: named("accessory", acc_id),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_HAND_PAD => {
+                    let target_pose = if is_mine {
+                        base_joint
+                    } else if item.state == STATE_FITTED
+                        && let Some(clamp) = cradle
+                    {
+                        clamp.child(Vec3::Z * 0.072, Quat::NONE)
+                    } else if let Some(clamp) = cradle
+                        && optics.goto_plugged
+                    {
+                        clamp.child(Vec3::Z * 0.072, Quat::NONE)
+                    } else {
+                        base_joint
+                    };
+                    let pose = transfer(103, target_pose);
+                    if let Some(mesh) = self.accessories.mesh("hand_pad", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("accessory", 3),
                             mesh,
                             at: pose.at - eye.at,
                             turn: pose.turn,
@@ -1448,46 +1560,14 @@ impl Gear {
                 ..Body::default()
             });
         }
-        let moon_in_tray = optics.filter_32 != FILTER_MOON && optics.filter_9 != FILTER_MOON;
-        if moon_in_tray && let Some(mesh) = self.accessories.mesh("moon_filter", 0.) {
+        if let Some(clamp) = cradle
+            && let Some(mesh) = self.accessories.mesh("pad_cradle", 0.)
+        {
             scene.bodies.push(Body {
-                id: named("accessory", 1),
+                id: named("accessory", 5),
                 mesh,
-                at: Vec3::new(10.66, 0.9565, -1.617) - eye.at,
-                turn: Quat::NONE,
-                ..Body::default()
-            });
-        }
-        let uhc_in_tray = optics.filter_32 != FILTER_UHC && optics.filter_9 != FILTER_UHC;
-        if uhc_in_tray && let Some(mesh) = self.accessories.mesh("uhc_filter", 0.) {
-            scene.bodies.push(Body {
-                id: named("accessory", 2),
-                mesh,
-                at: Vec3::new(10.705, 0.9565, -1.617) - eye.at,
-                turn: Quat::NONE,
-                ..Body::default()
-            });
-        }
-        let pad = if let Some(clamp) = cradle {
-            if let Some(mesh) = self.accessories.mesh("pad_cradle", 0.) {
-                scene.bodies.push(Body {
-                    id: named("accessory", 5),
-                    mesh,
-                    at: clamp.at - eye.at,
-                    turn: clamp.turn,
-                    ..Body::default()
-                });
-            }
-            clamp.child(Vec3::Z * 0.072, Quat::NONE)
-        } else {
-            Joint { at: Vec3::new(10.48, 0.8695, 0.12), turn: Quat::around(Vec3::X, -FRAC_PI_2) }
-        };
-        if let Some(mesh) = self.accessories.mesh("hand_pad", 0.) {
-            scene.bodies.push(Body {
-                id: named("accessory", 3),
-                mesh,
-                at: pad.at - eye.at,
-                turn: pad.turn,
+                at: clamp.at - eye.at,
+                turn: clamp.turn,
                 ..Body::default()
             });
         }
@@ -1499,14 +1579,18 @@ impl Gear {
             let step = if tools_flashlight(&field_tools) { dt } else { -dt };
             (self.torch_lift + step / 0.20).clamp(0., 1.)
         };
-        if self.torch_lift == 0.
+        if !tools_flashlight_owned(&field_tools)
+            && self.torch_lift == 0.
             && let Some(mesh) = self.accessories.mesh("flashlight", 0.)
         {
+            let flash_hl =
+                if matches!(target.primary, Some(WorldTarget::Flashlight)) { AMBER } else { Vec3::ZERO };
             scene.bodies.push(Body {
                 id: named("accessory", 4),
                 mesh,
                 at: Vec3::new(10.22, 0.8735, -0.02) - eye.at,
                 turn: Quat::around(Vec3::Y, 0.35),
+                highlight: flash_hl,
                 glow: 0.,
                 ..Body::default()
             });
@@ -1805,6 +1889,7 @@ mod tests {
         for (pack, file) in [
             (&gear.parts, &include_bytes!("../assets/gear.pack")[..]),
             (&gear.eq_parts, &include_bytes!("../assets/eq_gear.pack")[..]),
+            (&gear.accessories, &include_bytes!("../assets/accessories.pack")[..]),
         ] {
             let mut bytes = Vec::new();
             flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
@@ -1814,7 +1899,7 @@ mod tests {
         let mut session = Session::new();
         session.me = session.world.spawn((Walker::default(),));
         let entities = items::spawn_gear(&mut session.world, Entity::NONE);
-        let eye = Eye { at: Vec3::new(10., 1.65, 0.).wide(), turn: Quat::NONE, field_of_view: 1. };
+        let eye = Eye { at: Vec3::new(10., STAND_EYES, 0.).wide(), turn: Quat::NONE, field_of_view: 1. };
         let mut draw = |session: &Session<Telescope>, dt, action: Option<ItemAction>| {
             let mut scene = Scene::empty(eye);
             let target = TargetInfo { primary: action.map(WorldTarget::Item), ..TargetInfo::default() };
@@ -1832,7 +1917,8 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            assert_eq!(previous.len(), 12);
+            // 14 gear parts + dobBase_ra + eq_ra + eq_saddle + static red_dot + bench flashlight = 19 bodies.
+            assert_eq!(previous.len(), 19);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
                 (STATE_CARRIED, 0.088),
@@ -1910,7 +1996,7 @@ mod tests {
 
     fn field_scene(gear: &mut Gear, session: &Session<Telescope>, dt: f32) -> Scene {
         let mut scene = Scene::empty(das_render::Eye {
-            at: Vec3::new(2., 1.65, -5.).wide(),
+            at: Vec3::new(2., STAND_EYES, -5.).wide(),
             turn: Quat::around(Vec3::X, -0.7),
             field_of_view: 1.,
         });
@@ -2213,6 +2299,12 @@ mod tests {
         let items = items::spawn_gear(&mut session.world, Entity::NONE);
         let base = items[PART_TRIPOD as usize];
         let head = items[PART_EQ_HEAD as usize];
+        let pad_e = items[PART_HAND_PAD as usize];
+        {
+            let mut pad_item = session.world.get_mut::<GearItem>(pad_e).unwrap();
+            pad_item.parent = base;
+            pad_item.state = STATE_FITTED;
+        }
         let mut gear = field_gear();
         field_scene(&mut gear, &session, 0.);
         session.world.get_mut::<GearItem>(base).unwrap().state = STATE_FITTED;
@@ -2231,6 +2323,92 @@ mod tests {
             assert!((hinge - clamp.at).cross(clamp.turn.up()).length() < 0.00001);
             assert!(pad.at.distance(clamp.at - clamp.turn.forward() * 0.072) < 0.00001);
             assert_eq!(pad.turn, clamp.turn);
+        }
+    }
+
+    #[test]
+    fn articulated_eq_mount_keeps_cw5_coaxial_tube_flush_on_saddle_and_accessories_attached() {
+        let mut gear = field_gear();
+        load_pack(&gear.parts, include_bytes!("../assets/gear.pack"));
+        let mut session = Session::new();
+        session.me = session.world.spawn((Walker::default(),));
+        let entities = items::spawn_gear(&mut session.world, Entity::NONE);
+        let tripod = entities[PART_TRIPOD as usize];
+        let head = entities[PART_EQ_HEAD as usize];
+        let cw5 = entities[PART_CW5 as usize];
+        let tube = entities[PART_LARKSPUR_80 as usize];
+        let e32 = entities[PART_EYEPIECE_32 as usize];
+        let moon = entities[PART_FILTER_MOON as usize];
+
+        session.world.get_mut::<GearItem>(tripod).unwrap().state = STATE_FITTED;
+        session.world.get_mut::<Spot>(tripod).unwrap().at = Vec3::new(1.0, 0.035, 0.5).wide();
+        for (child, parent) in [(head, tripod), (cw5, head), (tube, head), (e32, tube), (moon, e32)] {
+            let mut g = session.world.get_mut::<GearItem>(child).unwrap();
+            g.state = STATE_FITTED;
+            g.parent = parent;
+        }
+        items::sync_fitted_transforms(&mut session.world);
+
+        for (ra_deg, dec_deg) in [(0.0_f32, 0.0_f32), (55.0, 0.0), (-75.0, 0.0), (55.0, 35.0), (-75.0, 35.0)]
+        {
+            {
+                let mut eq = session.world.get_mut::<eq_sim::EqSetup>(tripod).unwrap();
+                eq.ra_angle_rad = ra_deg * DEG;
+                eq.dec_angle_rad = dec_deg * DEG;
+                eq.cw_pos = 0.14;
+            }
+            items::sync_fitted_transforms(&mut session.world);
+            let scene = field_scene(&mut gear, &session, TRANSFER);
+            let ra_b = body(&scene, named("equipment", 14));
+            let saddle_b = body(&scene, named("equipment", 15));
+            let cw_b = body(&scene, named("equipment", 11));
+            let tube_b = body(&scene, named("equipment", 12));
+            let ep_b = body(&scene, named("equipment", 2));
+            let filter_b = body(&scene, named("accessory", 1));
+
+            // 1. cw5 must stay strictly coaxial with eq_ra's counterweight shaft (< 0.5 mm)!
+            let shaft_axis = ra_b.turn.turn(items::eq_dec_axis());
+            let cw_radial = (cw_b.at - ra_b.at).along_plane(shaft_axis).length();
+            assert!(
+                cw_radial < 0.0005,
+                "RA {ra_deg}° DEC {dec_deg}°: cw5 detached from shaft by {:.3} mm",
+                cw_radial * 1000.0
+            );
+            assert!(
+                cw_b.turn.up().dot(shaft_axis) > 0.9999,
+                "RA {ra_deg}° DEC {dec_deg}°: cw5 bore tilted off shaft axis"
+            );
+
+            // 2. larkspur80's dovetail bed (local Y = -80 mm) must sit flush on eq_saddle (+104 mm along DEC)!
+            let dec_axis = saddle_b.turn.turn(items::eq_dec_axis());
+            let saddle_bed = saddle_b.at + dec_axis * 0.104;
+            let tube_dovetail = tube_b.at + tube_b.turn.turn(Vec3::new(0.0, -0.080, 0.0));
+            let bed_gap = (tube_dovetail - saddle_bed).length();
+            assert!(
+                bed_gap < 0.0005,
+                "RA {ra_deg}° DEC {dec_deg}°: larkspur80 dovetail gap {:.3} mm",
+                bed_gap * 1000.0
+            );
+            assert!(
+                tube_b.turn.up().dot(dec_axis) > 0.9999,
+                "RA {ra_deg}° DEC {dec_deg}°: larkspur80 twisted off eq_saddle normal"
+            );
+
+            // 3. Fitted eyepiece and threaded Moon filter ride rigidly in Larkspur 80's 1.25" diagonal!
+            let expected_ep = tube_b.at
+                + tube_b.turn.turn(LARKSPUR_SOCKET + Vec3::Y * (0.024 + items::FILTER_EYEPIECE_LIFT_Y));
+            assert!(
+                ep_b.at.distance(expected_ep) < 0.0005,
+                "RA {ra_deg}° DEC {dec_deg}°: eyepiece drifted {:.3} mm from diagonal",
+                ep_b.at.distance(expected_ep) * 1000.0
+            );
+            let expected_filter = tube_b.at
+                + tube_b.turn.turn(LARKSPUR_SOCKET + Vec3::Y * (0.024 + items::FILTER_FITTED_OFFSET_Y));
+            assert!(
+                filter_b.at.distance(expected_filter) < 0.0005,
+                "RA {ra_deg}° DEC {dec_deg}°: filter drifted {:.3} mm from eyepiece barrel",
+                filter_b.at.distance(expected_filter) * 1000.0
+            );
         }
     }
 

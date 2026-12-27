@@ -9,7 +9,9 @@ use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::{Place, Spot};
 use std::f32::consts::PI;
-use telescope_shared::{eq_sim, house_state, house_state::*, items, items::*, sky::Optic};
+use telescope_shared::{
+    STAND_EYES, STAND_HEIGHT, eq_sim, house_state, house_state::*, items, items::*, sky::Optic,
+};
 
 const DT: f32 = 1.0 / 60.0;
 
@@ -36,10 +38,10 @@ fn setup_yard_world() -> (World, Entity, [Entity; PART_COUNT], Entity) {
     let player = world.spawn((
         Spot { at: PLAYER_SPAWN.wide(), turn: Quat::around(Vec3::Y, PLAYER_SPAWN_YAW), place },
         Walker::default(),
-        Legs { walk: 2.7, step: 0.15, ..Legs::default() },
+        Legs { height: STAND_HEIGHT, eyes: STAND_EYES, walk: 2.7, step: 0.15, ..Legs::default() },
         Collider {
-            size: Vec3::new(0.7, 1.8, 0.7),
-            middle: Vec3::Y * 0.9,
+            size: Vec3::new(0.7, STAND_HEIGHT, 0.7),
+            middle: Vec3::Y * (STAND_HEIGHT * 0.5),
             form: form::CAPSULE,
             layers: layer::BODY,
         },
@@ -86,6 +88,9 @@ fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
         (PART_EQ_HEAD, 7.5, Vec3::new(8.35, 0.145, -1.85)),
         (PART_CW5, 5.0, Vec3::new(9.55, 0.069, 0.85)),
         (PART_LARKSPUR_80, 3.2, Vec3::new(10.50, 0.942, 0.93)),
+        (PART_FILTER_MOON, 0.03, Vec3::new(10.66, 0.9565, -1.617)),
+        (PART_FILTER_UHC, 0.03, Vec3::new(10.705, 0.9565, -1.617)),
+        (PART_HAND_PAD, 0.38, Vec3::new(10.48, 0.8695, 0.12)),
     ];
     for (idx, (kind, mass_kg, home)) in expected.into_iter().enumerate() {
         let entity = gear[idx];
@@ -674,7 +679,8 @@ fn dust_cap_barlow_bahtinov_and_equatorial_kit_assembly_and_physics() {
     assert!(pick_up(&mut world, player, eq_head));
     assert!(fit_item(&mut world, player, eq_head, tripod));
     let head_at = world.get::<Spot>(eq_head).unwrap().at.narrow();
-    assert!(head_at.distance(eq_patio + Vec3::Y * TRIPOD_TOP_HEIGHT) < 1e-4);
+    let expected_head = eq_rig_pose(eq_patio, Quat::NONE, eq_setup(&world).unwrap(), 0.0).head_at;
+    assert!(head_at.distance(expected_head) < 1e-4);
     assert!(!pick_up(&mut world, player, tripod), "cannot lift tripod while EQ head is mounted");
 
     assert!(pick_up(&mut world, player, cw5));
@@ -872,7 +878,7 @@ fn assembled_equatorial_and_dobsonian_rigs_stay_centered_and_stationary() {
         "tripod tilted off-vertical under fitted EQ head: up={:?}",
         tripod_spot.turn.up()
     );
-    let expected_head = tripod_pos + Vec3::Y * TRIPOD_TOP_HEIGHT;
+    let expected_head = eq_rig_pose(tripod_pos, Quat::NONE, eq_setup(&world).unwrap(), 0.0).head_at;
     assert!(
         (head_spot.at.narrow() - expected_head).length() < 1e-5,
         "EQ head disconnected from tripod top: expected {expected_head:?}, got {:?}",
@@ -1023,4 +1029,74 @@ fn guide_command_wave7_variants_pack_to_unique_nonzero_tags_and_field_tools_flag
     assert!(!tools_flashlight(&ft));
     assert!(tools_moonless(&ft));
     assert_eq!(tools_lesson(&ft), LessonKind::FirstNightDob);
+}
+
+#[test]
+fn physical_filters_and_goto_hand_pad_thread_plug_slew_and_unscrew() {
+    use telescope_shared::optics_sim::{self, RigOptics};
+
+    let (mut world, place, _gear, player) = setup_yard_world();
+    world.register::<RigOptics>();
+    let root = world.spawn((Spot { at: Vec3::ZERO.wide(), place, ..Spot::default() }, RigOptics::default()));
+    world.refresh::<Space>();
+
+    let e32 = find_kind(&world, PART_EYEPIECE_32).unwrap();
+    let e9 = find_kind(&world, PART_EYEPIECE_9).unwrap();
+    let moon_f = find_kind(&world, PART_FILTER_MOON).unwrap();
+    let uhc_f = find_kind(&world, PART_FILTER_UHC).unwrap();
+    let hand_pad = find_kind(&world, PART_HAND_PAD).unwrap();
+    let tripod = find_kind(&world, PART_TRIPOD).unwrap();
+    let eq_head = find_kind(&world, PART_EQ_HEAD).unwrap();
+
+    // Thread Moon filter onto 32 mm eyepiece while eyepiece is still resting in the foam tray!
+    assert!(pick_up(&mut world, player, moon_f));
+    assert!(fit_item(&mut world, player, moon_f, e32));
+    assert_eq!(fitted_filter(&world, e32), Some(moon_f));
+    assert_eq!(world.get::<RigOptics>(root).unwrap().filter_32, optics_sim::FILTER_MOON);
+
+    // Picking up the 32 mm eyepiece keeps the Moon filter threaded onto it!
+    assert!(pick_up(&mut world, player, e32));
+    assert_eq!(world.get::<GearItem>(moon_f).unwrap().state, STATE_FITTED);
+    assert_eq!(world.get::<GearItem>(moon_f).unwrap().parent, e32);
+    assert_eq!(world.get::<RigOptics>(root).unwrap().filter_32, optics_sim::FILTER_MOON);
+    assert!(put_home(&mut world, player, e32));
+
+    // Unscrewing the Moon filter clears filter_32 and puts the filter in hand.
+    assert!(pick_up(&mut world, player, moon_f));
+    assert_eq!(fitted_filter(&world, e32), None);
+    assert_eq!(world.get::<RigOptics>(root).unwrap().filter_32, optics_sim::FILTER_NONE);
+    assert!(put_home(&mut world, player, moon_f));
+
+    // Thread UHC filter onto 9 mm eyepiece -> syncs filter_9!
+    assert!(pick_up(&mut world, player, uhc_f));
+    assert!(fit_item(&mut world, player, uhc_f, e9));
+    assert_eq!(world.get::<RigOptics>(root).unwrap().filter_9, optics_sim::FILTER_UHC);
+
+    // GoTo hand controller cannot plug into a bare tripod without the EQ head fitted.
+    assert!(pick_up(&mut world, player, tripod));
+    assert!(place_base(&mut world, player, tripod, Vec3::new(1.5, 0.035, 0.0), 0.0));
+    assert!(pick_up(&mut world, player, hand_pad));
+    assert!(!fit_item(&mut world, player, hand_pad, tripod));
+    assert!(put_home(&mut world, player, hand_pad));
+
+    // Fit EQ head onto tripod, then plug GoTo hand controller into EQ mount (parented to tripod holster)!
+    assert!(pick_up(&mut world, player, eq_head));
+    assert!(fit_item(&mut world, player, eq_head, tripod));
+    assert!(pick_up(&mut world, player, hand_pad));
+    assert!(fit_item(&mut world, player, hand_pad, eq_head));
+    assert_eq!(world.get::<GearItem>(hand_pad).unwrap().state, STATE_FITTED);
+    assert_eq!(world.get::<GearItem>(hand_pad).unwrap().parent, tripod);
+    assert!(world.get::<RigOptics>(root).unwrap().goto_plugged);
+
+    // Aiming at plugged-in hand pad offers primary SlewGoto and secondary Remove (unplug).
+    let pad_at = world.get::<Spot>(hand_pad).unwrap().at.narrow();
+    look_at(&mut world, place, player, pad_at + Vec3::new(0.45, 0.15, 0.45), pad_at);
+    world.refresh::<Space>();
+    let actions = inspect_actions(&world, player);
+    assert_eq!(actions.primary, Some(ItemAction::SlewGoto(hand_pad)));
+    assert_eq!(actions.secondary, Some(ItemAction::Remove(hand_pad)));
+
+    // Unplugging clears optics.goto_plugged.
+    assert!(pick_up(&mut world, player, hand_pad));
+    assert!(!world.get::<RigOptics>(root).unwrap().goto_plugged);
 }

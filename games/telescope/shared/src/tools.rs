@@ -21,6 +21,12 @@ pub const HEADLAMP_WHITE_STRAY: f32 = 0.18;
 
 /// World position of the shed wall hook beside the shed light switch where the headlamp hangs.
 pub const SHED_HEADLAMP_HOOK: Vec3 = crate::yard::SHED_HEADLAMP;
+/// World position of the knurled red LED flashlight resting on the shed bench.
+pub const SHED_FLASHLIGHT: Vec3 = Vec3::new(10.22, 0.8735, -0.02);
+
+/// Spare-bit flags on `FieldTools::spare` for handheld red LED flashlight beam & ownership.
+pub const TOOLS_FLASHLIGHT: u8 = 1 << 0;
+pub const TOOLS_FLASHLIGHT_OWNED: u8 = 1 << 4;
 
 /// Preset time-skip jumps (in minutes) offered in the Field Guide: 15 min, 1 hr, 3 hr.
 pub const WAIT_MINUTES: [u32; 3] = [15, 60, 180];
@@ -106,6 +112,53 @@ impl FieldTools {
     /// Local stray light added to the sky (`0.18` in white mode, `0.0` in red or off).
     pub fn headlamp_stray(&self) -> f32 {
         if self.headlamp_owned && self.headlamp_mode == HEADLAMP_WHITE { HEADLAMP_WHITE_STRAY } else { 0.0 }
+    }
+
+    /// Pick up the red LED flashlight from the shed bench.
+    pub fn take_flashlight(&mut self) {
+        self.spare |= TOOLS_FLASHLIGHT_OWNED;
+    }
+
+    /// Put the red LED flashlight back down on the shed bench, turning it off cleanly.
+    pub fn put_down_flashlight(&mut self) {
+        self.spare &= !(TOOLS_FLASHLIGHT_OWNED | TOOLS_FLASHLIGHT);
+    }
+
+    /// Toggle whether the player has picked up the shed red LED flashlight.
+    pub fn toggle_flashlight_owned(&mut self) {
+        if self.flashlight_owned() {
+            self.put_down_flashlight();
+        } else {
+            self.take_flashlight();
+        }
+    }
+
+    /// Whether the player has picked up the shed red LED flashlight.
+    pub const fn flashlight_owned(&self) -> bool {
+        (self.spare & TOOLS_FLASHLIGHT_OWNED) != 0
+    }
+
+    /// Whether the red LED flashlight beam is currently switched on.
+    pub const fn flashlight_on(&self) -> bool {
+        (self.spare & TOOLS_FLASHLIGHT) != 0
+    }
+
+    /// Toggle the red LED flashlight beam (`F` key). Does nothing unless owned.
+    pub fn toggle_flashlight(&mut self) -> bool {
+        if !self.flashlight_owned() {
+            self.spare &= !TOOLS_FLASHLIGHT;
+            return false;
+        }
+        self.spare ^= TOOLS_FLASHLIGHT;
+        self.flashlight_on()
+    }
+
+    /// Short status word for the handheld red LED flashlight.
+    pub const fn flashlight_label(&self) -> &'static str {
+        if !self.flashlight_owned() {
+            return "on bench";
+        }
+        if self.flashlight_on() { "red" } else { "off" }
     }
 
     /// Toggle the green astronomy laser pointer (`T` key) and return its new state.

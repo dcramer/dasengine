@@ -8,7 +8,7 @@ use das_math::{Quat, Vec3};
 use das_render::{Card, Eye, MeshId, Packed, Scene, SkinNumber, named};
 use house_props::{HouseProps, room_colliders};
 use std::io::Read;
-use telescope_shared::{gear::IMPORT, house_state::PLAYER_SPAWN};
+use telescope_shared::{STAND_EYES, gear::IMPORT, house_state::PLAYER_SPAWN};
 
 const FILE: &[u8] = include_bytes!("../assets/house_props.pack");
 const ROOMS: [(&str, [f32; 4]); 5] = [
@@ -142,7 +142,7 @@ fn streamed_rooms_and_prints_fit_the_walkable_house() {
     let mut models = Models::finished(&mut load);
     let mut props = HouseProps::default();
     props.load(&mut models);
-    let eye = Eye { at: (PLAYER_SPAWN + Vec3::Y * 1.65).wide(), turn: Quat::NONE, field_of_view: 1. };
+    let eye = Eye { at: (PLAYER_SPAWN + Vec3::Y * STAND_EYES).wide(), turn: Quat::NONE, field_of_view: 1. };
     let mut scene = Scene::empty(eye);
     props.draw(&mut scene);
     assert!(scene.bodies.is_empty());
@@ -195,7 +195,7 @@ fn streamed_rooms_and_prints_fit_the_walkable_house() {
             }
         }
     }
-    let mut yard = Scene::empty(Eye { at: Vec3::new(0., 1.65, 0.).wide(), ..eye });
+    let mut yard = Scene::empty(Eye { at: Vec3::new(0., STAND_EYES, 0.).wide(), ..eye });
     props.draw(&mut yard);
     assert_eq!(yard.bodies.len(), names.len());
     for (body, name) in yard.bodies.iter().zip(&names) {

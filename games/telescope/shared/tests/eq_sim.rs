@@ -318,3 +318,54 @@ fn setup_physics_is_bitwise_deterministic() {
     let b = run();
     assert_eq!(a, b, "EqSetup simulation must be bitwise deterministic across runs");
 }
+
+#[test]
+fn unlocked_ra_and_dec_sag_are_smoothly_damped_capped_and_bounce_free() {
+    use eq_sim::{DEC_SAG_MAX_RAD, RA_MAX_VEL_RAD_S};
+
+    // Heavy CW imbalance must never exceed RA_MAX_VEL_RAD_S and settles smoothly near -90° equilibrium.
+    let mut eq = EqSetup::on_patio();
+    eq.set_cw_pos(CW_MAX_POS_M);
+    for _ in 0..240 {
+        eq.tick_balance_drift(1.0 / 60.0, LARKSPUR_MASS_KG, 1);
+        assert!(
+            eq.ra_vel_rad_s.abs() <= RA_MAX_VEL_RAD_S + 1e-5,
+            "RA angular speed exceeded cap: {}",
+            eq.ra_vel_rad_s
+        );
+        assert!(eq.ra_angle_rad.abs() <= RA_STOP_RAD + 1e-5);
+    }
+    assert!(
+        (eq.ra_angle_rad + FRAC_PI_2).abs() < 0.12,
+        "heavily CW-heavy mount should settle smoothly near -90° equilibrium, got {}",
+        eq.ra_angle_rad
+    );
+
+    // Hitting the mechanical stop at ±RA_STOP_RAD clamps cleanly with zero elastic bounce.
+    let mut stop_eq = EqSetup::on_patio();
+    stop_eq.ra_angle_rad = -(RA_STOP_RAD - 0.02);
+    stop_eq.ra_vel_rad_s = -RA_MAX_VEL_RAD_S;
+    stop_eq.tick_balance_drift(0.1, LARKSPUR_MASS_KG, 1);
+    assert!((stop_eq.ra_angle_rad + RA_STOP_RAD).abs() < 1e-5);
+    assert_eq!(stop_eq.ra_vel_rad_s, 0.0, "RA stop must have zero elastic bounce");
+
+    // Unlocked DEC sags smoothly under front-heavy torque, respects DEC_SAG_MAX_RAD, and settles back to 0 when balanced.
+    let mut dec_eq = EqSetup::on_patio();
+    for _ in 0..60 {
+        dec_eq.tick_dec_balance_drift(1.0 / 60.0, 0.80, true);
+    }
+    assert!(
+        dec_eq.dec_angle_rad < -0.25 && dec_eq.dec_angle_rad >= -DEC_SAG_MAX_RAD - 1e-5,
+        "front-heavy DEC should sag smoothly within stop, got {}",
+        dec_eq.dec_angle_rad
+    );
+    // Balancing DEC torque to 0.05 N·m gently settles dec_angle_rad back to 0.0 in balance mode.
+    for _ in 0..240 {
+        dec_eq.tick_dec_balance_drift(1.0 / 60.0, 0.05, true);
+    }
+    assert!(dec_eq.dec_angle_rad.abs() < 1e-3, "balanced DEC must settle to 0, got {}", dec_eq.dec_angle_rad);
+
+    // Locked DEC clutch prevents all DEC sag.
+    dec_eq.lock_clutches();
+    assert_eq!(dec_eq.tick_dec_balance_drift(1.0, 1.5, true), 0.0);
+}

@@ -9,7 +9,7 @@
 //! 4. Polar scope alignment on Polaris's `0.66°` hour-angle ring & exact sidereal drift rate.
 
 use das_entity::{World, component};
-use das_math::{Quat, Vec3, acos, atan2, cos, sin_cos};
+use das_math::{Quat, Vec3, acos, atan2, cos, exp, sin_cos};
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 pub const DEG: f32 = PI / 180.0;
@@ -48,10 +48,17 @@ pub const LARKSPUR_MASS_KG: f32 = 3.2;
 pub const TUBE_LEVER_ARM_M: f32 = 0.18;
 pub const BALANCE_TOLERANCE_NM: f32 = 0.35;
 pub const RA_STOP_RAD: f32 = 105.0 * DEG;
+/// Maximum smooth angular speed of unlocked RA gravity sag (rad/s) for heavy steel-mount feel.
+pub const RA_MAX_VEL_RAD_S: f32 = 1.35;
+/// Maximum damped declination balance sag angle when the DEC clutch is unlocked.
+pub const DEC_SAG_MAX_RAD: f32 = 40.0 * DEG;
 
 const RA_HEAD_INERTIA_KG_M2: f32 = 0.35;
 const RA_BEARING_STICTION_NM: f32 = 0.27;
-const RA_VISCOUS_DAMPING: f32 = 1.6;
+const RA_VISCOUS_DAMPING: f32 = 1.85;
+const DEC_BALANCE_TOLERANCE_NM: f32 = 0.18;
+const DEC_SAG_DAMP_RATE: f32 = 2.8;
+const DEC_SAG_MAX_SPEED_RAD_S: f32 = 0.95;
 const MAX_SUBSTEP_S: f32 = 0.02;
 
 /// Initial polar offsets when setting up the mount (~`3.8°` combined error when leveled).
@@ -243,7 +250,8 @@ impl EqSetup {
             let dir = if self.ra_vel_rad_s.abs() >= 1e-4 { self.ra_vel_rad_s } else { grav };
             let friction = (RA_BEARING_STICTION_NM * 0.5) * if dir > 0.0 { 1.0 } else { -1.0 };
             let net_torque = grav - friction - RA_VISCOUS_DAMPING * self.ra_vel_rad_s;
-            self.ra_vel_rad_s += (net_torque / inertia) * h;
+            self.ra_vel_rad_s =
+                (self.ra_vel_rad_s + (net_torque / inertia) * h).clamp(-RA_MAX_VEL_RAD_S, RA_MAX_VEL_RAD_S);
             let next = self.ra_angle_rad + self.ra_vel_rad_s * h;
             if next.abs() >= RA_STOP_RAD {
                 self.ra_angle_rad = next.clamp(-RA_STOP_RAD, RA_STOP_RAD);
@@ -253,6 +261,33 @@ impl EqSetup {
             }
         }
         self.ra_angle_rad - start
+    }
+
+    /// Advances smooth, heavily damped DEC balance sag driven by `dec_torque_nm` when `dec_locked`
+    /// is `false`. When `settle_to_zero` is `true` (e.g. inside `VIEW_EQ_BALANCE`), balancing the
+    /// Vixen dovetail (`|dec_torque_nm| <= 0.18 N·m`) gently settles `dec_angle_rad` back to `0`.
+    pub fn tick_dec_balance_drift(&mut self, dt: f32, dec_torque_nm: f32, settle_to_zero: bool) -> f32 {
+        if dt <= 0.0 || self.dec_locked {
+            return 0.0;
+        }
+        let start = self.dec_angle_rad;
+        let sign = if self.ra_angle_rad < -0.05 { 1.0 } else { -1.0 };
+        let target = if dec_torque_nm.abs() <= DEC_BALANCE_TOLERANCE_NM {
+            if settle_to_zero { 0.0 } else { self.dec_angle_rad }
+        } else {
+            (sign * dec_torque_nm * 0.70).clamp(-DEC_SAG_MAX_RAD, DEC_SAG_MAX_RAD)
+        };
+        let alpha = 1.0 - exp(-dt * DEC_SAG_DAMP_RATE);
+        let max_step = DEC_SAG_MAX_SPEED_RAD_S * dt;
+        let step = ((target - self.dec_angle_rad) * alpha).clamp(-max_step, max_step);
+        self.dec_angle_rad = (self.dec_angle_rad + step).clamp(-PI, PI);
+        if settle_to_zero
+            && dec_torque_nm.abs() <= DEC_BALANCE_TOLERANCE_NM
+            && self.dec_angle_rad.abs() < 1e-4
+        {
+            self.dec_angle_rad = 0.0;
+        }
+        self.dec_angle_rad - start
     }
 
     // ---- 3. Hand clutch lock screws & sidereal tracking ----------------------------------------

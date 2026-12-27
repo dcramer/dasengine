@@ -3,14 +3,14 @@
 //! and real focuser travel.
 
 use crate::eq_sim::{self, EqSetup};
-use crate::optics_sim::RigOptics;
+use crate::optics_sim::{self, RigOptics};
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
-use das_math::{Quat, Vec3, atan2, sin_cos};
+use das_math::{Quat, Vec3, acos, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::Spot;
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::{FRAC_1_SQRT_2, PI, TAU};
 
 const DEG: f32 = PI / 180.0;
 const RAD_TO_ARCSEC: f32 = (180.0 / PI) * 3600.0;
@@ -26,7 +26,10 @@ pub const PART_TRIPOD: u32 = 7;
 pub const PART_EQ_HEAD: u32 = 8;
 pub const PART_CW5: u32 = 9;
 pub const PART_LARKSPUR_80: u32 = 10;
-pub const PART_COUNT: usize = 11;
+pub const PART_FILTER_MOON: u32 = 11;
+pub const PART_FILTER_UHC: u32 = 12;
+pub const PART_HAND_PAD: u32 = 13;
+pub const PART_COUNT: usize = 14;
 
 /// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
 pub const CAP_ON: u32 = 1;
@@ -67,6 +70,12 @@ pub const TRIPOD_TOP_HEIGHT: f32 = 0.920;
 pub const EQ_LATITUDE: f32 = 40.0 * DEG;
 /// Axial offset added to an eyepiece seated in the 2× Barlow socket (metres).
 pub const BARLOW_STACK_OFFSET: f32 = 0.060;
+/// Local offset of a threaded 1.25" filter on an unmounted eyepiece barrel (metres).
+pub const FILTER_FREE_OFFSET: Vec3 = Vec3::new(0.0, -0.022, 0.0);
+/// Axial height of a threaded filter cell seated at the focuser shoulder (metres).
+pub const FILTER_FITTED_OFFSET_Y: f32 = 0.0055;
+/// Extra shoulder lift applied to a fitted eyepiece when a filter ring is seated beneath it (metres).
+pub const FILTER_EYEPIECE_LIFT_Y: f32 = 0.009;
 /// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
 pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
 pub const INTERACT_REACH: f32 = 2.05;
@@ -173,19 +182,19 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
     ),
     make_part(
         (PART_EYEPIECE_32, "e32", "32 mm Plössl eyepiece"),
-        [0.14, 0.05, 0.16, 24.0],
+        [0.14, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
         [[0.040, 0.052, 0.040], [0.0, 0.0, 0.0], [10.32, 0.977, -1.73], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_9, "e9", "9 mm planetary eyepiece"),
-        [0.12, 0.05, 0.16, 19.0],
+        [0.12, 0.18, 0.16, 19.0],
         (form::CYLINDER, false),
         [[0.042, 0.052, 0.042], [0.0, 0.0, 0.0], [10.685, 0.977, -2.2833333], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_BARLOW_2X, "barlow2x", "2× Barlow lens"),
-        [0.16, 0.05, 0.16, 24.0],
+        [0.16, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
         [[0.042, 0.095, 0.042], [0.0, 0.0125, 0.0], [10.685, 0.977, -1.95], [0.22, -0.18, -0.46]],
     ),
@@ -223,7 +232,27 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [3.2, 0.08, 0.34, 24.0],
         (form::BOX, true),
         [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.50, 0.942, 0.93], [0.0, -0.22, -0.78]],
-        Quat { x: 0.0, y: std::f32::consts::FRAC_1_SQRT_2, z: 0.0, w: std::f32::consts::FRAC_1_SQRT_2 },
+        Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
+    ),
+    // Side-by-side in well 3 of the shed foam tray (z = -1.617), clear of the 2x Barlow in well 2.
+    make_part(
+        (PART_FILTER_MOON, "moon_filter", "Moon filter (ND25)"),
+        [0.03, 0.05, 0.12, 24.0],
+        (form::CYLINDER, false),
+        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.66, 0.9565, -1.617], [0.22, -0.18, -0.44]],
+    ),
+    make_part(
+        (PART_FILTER_UHC, "uhc_filter", "UHC nebula filter"),
+        [0.03, 0.05, 0.12, 24.0],
+        (form::CYLINDER, false),
+        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.705, 0.9565, -1.617], [0.22, -0.18, -0.44]],
+    ),
+    make_part_turned(
+        (PART_HAND_PAD, "hand_pad", "GoTo hand controller"),
+        [0.38, 0.08, 0.18, 24.0],
+        (form::BOX, false),
+        [[0.078, 0.175, 0.026], [0.0, 0.0, 0.0], [10.48, 0.8695, 0.12], [0.22, -0.18, -0.48]],
+        Quat { x: -FRAC_1_SQRT_2, y: 0.0, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
 ];
 
@@ -233,6 +262,18 @@ pub fn spec(kind: u32) -> &'static PartSpec {
 
 pub const fn is_eyepiece(kind: u32) -> bool {
     kind == PART_EYEPIECE_32 || kind == PART_EYEPIECE_9
+}
+
+pub const fn is_filter(kind: u32) -> bool {
+    kind == PART_FILTER_MOON || kind == PART_FILTER_UHC
+}
+
+pub const fn filter_code(kind: u32) -> u8 {
+    match kind {
+        PART_FILTER_MOON => optics_sim::FILTER_MOON,
+        PART_FILTER_UHC => optics_sim::FILTER_UHC,
+        _ => optics_sim::FILTER_NONE,
+    }
 }
 
 pub const fn is_tube(kind: u32) -> bool {
@@ -290,6 +331,125 @@ pub fn eq_saddle_offset() -> Vec3 {
 
 pub fn eq_park_turn() -> Quat {
     Quat::around(Vec3::X, EQ_LATITUDE)
+}
+
+/// Articulated world transforms for a fitted German Equatorial mount (`eq_head -> eq_ra -> eq_saddle`).
+#[derive(Clone, Copy, Debug)]
+pub struct EqRigPose {
+    pub tripod_at: Vec3,
+    pub tripod_turn: Quat,
+    pub head_at: Vec3,
+    pub head_turn: Quat,
+    pub ra_at: Vec3,
+    pub ra_turn: Quat,
+    pub saddle_at: Vec3,
+    pub saddle_turn: Quat,
+    pub cw5_at: Vec3,
+    pub cw5_turn: Quat,
+    pub tube_at: Vec3,
+    pub tube_turn: Quat,
+}
+
+/// Compute the connected world-space transforms for all 3 articulated EQ mount sub-assemblies
+/// (`eq_head`, `eq_ra`, `eq_saddle`), `cw5`, and `larkspur80` from `EqSetup` and `dec_slide_m`.
+pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_slide_m: f32) -> EqRigPose {
+    let eq_tilt = (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
+        * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
+    .normalized();
+    let eq_polar_az = Quat::around(Vec3::Y, -eq.polar_az_err_deg * eq_sim::DEG);
+    let tripod_turn = (eq_tilt * tripod_base_turn).normalized();
+
+    let head_at = tripod_at + eq_tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT);
+    let head_turn = (eq_tilt * eq_polar_az).normalized();
+
+    let cross = eq_cross();
+    let ra_rot = Quat::around(eq_ra_axis(), eq.ra_angle_rad);
+    let ra_at = head_at + head_turn.turn(cross);
+    let ra_turn = (head_turn * ra_rot).normalized();
+
+    let dec_rot = Quat::around(eq_dec_axis(), eq.dec_angle_rad);
+    let saddle_at = ra_at;
+    let saddle_turn = (ra_turn * dec_rot).normalized();
+
+    let park = eq_park_turn();
+    let cw5_local = eq_cw5_offset_at(eq.cw_pos) - cross;
+    let cw5_at = ra_at + ra_turn.turn(cw5_local);
+    let cw5_turn = (ra_turn * park).normalized();
+
+    let saddle_local = eq_saddle_offset() - cross;
+    let tube_turn = (saddle_turn * park).normalized();
+    let tube_at = saddle_at + saddle_turn.turn(saddle_local) + tube_turn.forward() * dec_slide_m;
+
+    EqRigPose {
+        tripod_at,
+        tripod_turn,
+        head_at,
+        head_turn,
+        ra_at,
+        ra_turn,
+        saddle_at,
+        saddle_turn,
+        cw5_at,
+        cw5_turn,
+        tube_at,
+        tube_turn,
+    }
+}
+
+/// Solve exact German Equatorial `(ra_angle_rad, dec_angle_rad)` so that
+/// `(head_turn * Quat::around(RA, ra) * Quat::around(DEC, dec) * eq_park_turn()).forward()`
+/// equals `target_dir`, choosing the counterweight-down branch within `±RA_STOP_RAD`.
+pub fn solve_eq_angles(head_turn: Quat, target_dir: Vec3, current_ra: f32) -> (f32, f32) {
+    let ra_axis = eq_ra_axis();
+    let dec_axis = eq_dec_axis();
+    let local_dir = head_turn.inverse().turn(target_dir).direction_or(ra_axis);
+    let c_ra = local_dir.dot(ra_axis).clamp(-1.0, 1.0);
+    let c_x = local_dir.dot(Vec3::X);
+    let c_dec = local_dir.dot(dec_axis);
+    let sin_dec = (c_x * c_x + c_dec * c_dec).sqrt();
+    let dec_mag = acos(c_ra);
+    if sin_dec < 1e-5 {
+        return (
+            current_ra.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD),
+            if c_ra >= 0.0 { 0.0 } else { PI },
+        );
+    }
+    let ra1 = atan2(c_dec, -c_x);
+    let dec1 = dec_mag;
+    let ra2 = atan2(-c_dec, c_x);
+    let dec2 = -dec_mag;
+
+    let ok1 = ra1.abs() <= eq_sim::RA_STOP_RAD;
+    let ok2 = ra2.abs() <= eq_sim::RA_STOP_RAD;
+    match (ok1, ok2) {
+        (true, false) => (ra1, dec1),
+        (false, true) => (ra2, dec2),
+        (true, true) => {
+            if (ra1 - current_ra).abs() <= (ra2 - current_ra).abs() {
+                (ra1, dec1)
+            } else {
+                (ra2, dec2)
+            }
+        }
+        (false, false) => {
+            if ra1.abs() <= ra2.abs() {
+                (ra1.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD), dec1)
+            } else {
+                (ra2.clamp(-eq_sim::RA_STOP_RAD, eq_sim::RA_STOP_RAD), dec2)
+            }
+        }
+    }
+}
+
+/// World-space holster clamp pose on the +Z steel tripod leg for the GoTo hand controller.
+pub fn eq_pad_cradle(tripod_at: Vec3, tripod_turn: Quat) -> (Vec3, Quat) {
+    let foot = Vec3::new(0., 0.017, 0.430);
+    let hinge = Vec3::new(0., 0.876, 0.083);
+    let axis = (hinge - foot).direction_or(Vec3::Y);
+    let local_turn = Quat::from_axes(Vec3::X, axis, Vec3::X.cross(axis));
+    let at = tripod_at + tripod_turn.turn(foot + axis * 0.735);
+    let turn = (tripod_turn * local_turn).normalized();
+    (at, turn)
 }
 
 pub fn eyepiece_focal_mm(kind: u32) -> Option<f32> {
@@ -355,6 +515,7 @@ pub enum ItemAction {
     LevelTripod(Entity),
     BalanceEq(Entity),
     PolarAlign(Entity),
+    SlewGoto(Entity),
     ToggleCap(Entity),
     Remove(Entity),
     Drop(Entity),
@@ -399,7 +560,7 @@ fn make_kinematic(world: &mut World, entity: Entity) {
     world.remove::<Moving>(entity);
 }
 
-/// Spawn all 11 independent gear entities at their shed home positions.
+/// Spawn all 14 independent gear entities at their shed home positions.
 pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
     std::array::from_fn(|index| {
         let part = &PARTS[index];
@@ -478,6 +639,14 @@ pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
 
 pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
     fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_LARKSPUR_80).map(|(e, _)| e)
+}
+
+pub fn fitted_filter(world: &World, eyepiece: Entity) -> Option<Entity> {
+    fitted_children(world, eyepiece).into_iter().find(|(_, g)| is_filter(g.kind)).map(|(e, _)| e)
+}
+
+pub fn fitted_hand_pad(world: &World, tripod: Entity) -> Option<Entity> {
+    fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_HAND_PAD).map(|(e, _)| e)
 }
 
 /// Canonical entity owning the replicated `EqSetup` component (`PART_TRIPOD`).
@@ -595,8 +764,10 @@ fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
 }
 
 fn gear_pad(kind: u32) -> f32 {
-    if is_eyepiece(kind) || kind == PART_BARLOW_2X {
+    if is_eyepiece(kind) || kind == PART_BARLOW_2X || is_filter(kind) {
         0.020
+    } else if kind == PART_HAND_PAD {
+        0.030
     } else if spec(kind).two_handed {
         0.025
     } else {
@@ -607,7 +778,15 @@ fn gear_pad(kind: u32) -> f32 {
 fn is_small_accessory(kind: u32) -> bool {
     matches!(
         kind,
-        PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 | PART_BARLOW_2X | PART_BAHTINOV | PART_CW5
+        PART_FINDER_850
+            | PART_EYEPIECE_32
+            | PART_EYEPIECE_9
+            | PART_BARLOW_2X
+            | PART_BAHTINOV
+            | PART_CW5
+            | PART_FILTER_MOON
+            | PART_FILTER_UHC
+            | PART_HAND_PAD
     )
 }
 
@@ -647,6 +826,25 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
             parent.kind == PART_EQ_HEAD
                 && parent.state == STATE_FITTED
                 && fitted_larkspur(world, entity).is_none()
+        }
+        PART_FILTER_MOON | PART_FILTER_UHC => {
+            is_eyepiece(parent.kind)
+                && parent.state != STATE_CARRIED
+                && fitted_filter(world, entity).is_none()
+        }
+        PART_HAND_PAD => {
+            let tripod =
+                if parent.kind == PART_EQ_HEAD && parent.state == STATE_FITTED && !parent.parent.is_none() {
+                    Some(parent.parent)
+                } else if parent.kind == PART_TRIPOD
+                    && parent.state == STATE_FITTED
+                    && fitted_eq_head(world, entity).is_some()
+                {
+                    Some(entity)
+                } else {
+                    None
+                };
+            tripod.is_some_and(|t| fitted_hand_pad(world, t).is_none())
         }
         _ => false,
     }
@@ -772,9 +970,9 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             let wins = match *best {
                 None => true,
                 Some((bt, bp, bfine, _)) => {
-                    if fine && !bfine && along <= bt + 0.14 {
+                    if fine && !bfine && along <= bt + 0.26 {
                         true
-                    } else if !fine && bfine && bt <= along + 0.14 {
+                    } else if !fine && bfine && bt <= along + 0.26 {
                         false
                     } else if fine && bfine && (along - bt).abs() <= 0.10 {
                         perp < bp
@@ -832,7 +1030,12 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
 
     let set = match item.state {
         STATE_HOME | STATE_LOOSE => {
-            ActionSet { primary: Some(ItemAction::PickUp(entity)), ..ActionSet::default() }
+            let secondary = if is_eyepiece(item.kind) {
+                fitted_filter(world, entity).map(ItemAction::Remove)
+            } else {
+                None
+            };
+            ActionSet { primary: Some(ItemAction::PickUp(entity)), secondary, drop: None }
         }
         STATE_FITTED => {
             let (primary, secondary) = match item.kind {
@@ -850,7 +1053,8 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 }
                 PART_TRIPOD => (
                     Some(ItemAction::LevelTripod(entity)),
-                    fitted_eq_head(world, entity).is_none().then_some(ItemAction::Remove(entity)),
+                    (fitted_eq_head(world, entity).is_none() && fitted_hand_pad(world, entity).is_none())
+                        .then_some(ItemAction::Remove(entity)),
                 ),
                 PART_EQ_HEAD => (
                     Some(ItemAction::PolarAlign(entity)),
@@ -861,11 +1065,29 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
                 ),
-                PART_FINDER_850 | PART_EYEPIECE_32 | PART_EYEPIECE_9 => (
+                PART_FINDER_850 => (
                     (!item.parent.is_none() && can_observe(world, item.parent))
                         .then_some(ItemAction::Observe(item.parent)),
                     Some(ItemAction::Remove(entity)),
                 ),
+                PART_EYEPIECE_32 | PART_EYEPIECE_9 => (
+                    (!item.parent.is_none() && can_observe(world, item.parent))
+                        .then_some(ItemAction::Observe(item.parent)),
+                    fitted_filter(world, entity).map(ItemAction::Remove).or(Some(ItemAction::Remove(entity))),
+                ),
+                PART_FILTER_MOON | PART_FILTER_UHC => {
+                    let primary = world.get::<GearItem>(item.parent).and_then(|ep| {
+                        if ep.state == STATE_FITTED && !ep.parent.is_none() && can_observe(world, ep.parent) {
+                            Some(ItemAction::Observe(ep.parent))
+                        } else if ep.state == STATE_HOME || ep.state == STATE_LOOSE {
+                            Some(ItemAction::PickUp(item.parent))
+                        } else {
+                            None
+                        }
+                    });
+                    (primary, Some(ItemAction::Remove(entity)))
+                }
+                PART_HAND_PAD => (Some(ItemAction::SlewGoto(entity)), Some(ItemAction::Remove(entity))),
                 PART_BARLOW_2X => {
                     let primary = if !item.parent.is_none() {
                         if fitted_eyepiece(world, item.parent).is_some() && can_observe(world, item.parent) {
@@ -964,7 +1186,9 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     let blocked_by_children = gear.state == STATE_FITTED
         && match gear.kind {
             PART_DOB_BASE => has_child_of_kind(world, item, PART_BIG_TUB_8),
-            PART_TRIPOD => has_child_of_kind(world, item, PART_EQ_HEAD),
+            PART_TRIPOD => {
+                has_child_of_kind(world, item, PART_EQ_HEAD) || has_child_of_kind(world, item, PART_HAND_PAD)
+            }
             PART_EQ_HEAD => !fitted_children(world, item).is_empty(),
             _ => false,
         };
@@ -972,6 +1196,10 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
         return false;
     }
     let was_fitted_larkspur = gear.kind == PART_LARKSPUR_80 && gear.state == STATE_FITTED;
+    let was_fitted_filter_parent = (is_filter(gear.kind) && gear.state == STATE_FITTED)
+        .then(|| world.get::<GearItem>(gear.parent).map(|p| p.kind))
+        .flatten();
+    let was_fitted_hand_pad = gear.kind == PART_HAND_PAD && gear.state == STATE_FITTED;
     gear.state = STATE_CARRIED;
     gear.holder = player;
     gear.parent = Entity::NONE;
@@ -984,6 +1212,18 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     {
         eq.set_saddle_locked(false);
         eq.ra_vel_rad_s = 0.0;
+    }
+    if let Some(ep_kind) = was_fitted_filter_parent
+        && let Some(opt_e) = rig_optics_entity(world)
+        && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+    {
+        optics.set_filter(ep_kind, optics_sim::FILTER_NONE);
+    }
+    if was_fitted_hand_pad
+        && let Some(opt_e) = rig_optics_entity(world)
+        && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+    {
+        optics.plug_goto(false);
     }
     if let Some(spot) = carry_spot(world, player, gear.kind) {
         world.insert(item, spot);
@@ -1082,8 +1322,6 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             optics.fit_finder(seed);
         }
     } else if gear.kind == PART_LARKSPUR_80 {
-        gear.az = 0.0;
-        gear.alt = EQ_LATITUDE;
         let seed = u64::from(world.tick.max(1));
         let loose_slip = if let Some(opt_e) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
@@ -1093,23 +1331,48 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         } else {
             None
         };
+        let mut parked_az = 0.0;
+        let mut parked_alt = EQ_LATITUDE;
         if let Some(eq_e) = eq_setup_entity(world)
             && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
         {
             eq.set_saddle_locked(true);
             eq.lock_clutches();
             eq.ra_angle_rad = 0.0;
+            eq.dec_angle_rad = 0.0;
             eq.ra_vel_rad_s = 0.0;
             if let Some((d_az, d_alt)) = loose_slip {
                 eq.adjust_polar_deg(d_az, d_alt);
             }
+            let rig = eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0);
+            let (az, alt) = crate::sky::angles(rig.tube_turn.forward());
+            parked_az = az;
+            parked_alt = alt;
         }
+        gear.az = parked_az;
+        gear.alt = parked_alt;
     } else if is_eyepiece(gear.kind) {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
+    } else if is_filter(gear.kind) {
+        if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+        {
+            optics.set_filter(parent_gear.kind, filter_code(gear.kind));
+        }
+    } else if gear.kind == PART_HAND_PAD
+        && let Some(opt_e) = rig_optics_entity(world)
+        && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+    {
+        optics.plug_goto(true);
     }
+    let resolved_parent = if gear.kind == PART_HAND_PAD && parent_gear.kind == PART_EQ_HEAD {
+        parent_gear.parent
+    } else {
+        parent
+    };
     gear.state = STATE_FITTED;
     gear.holder = Entity::NONE;
-    gear.parent = parent;
+    gear.parent = resolved_parent;
     world.insert(item, gear);
     world.insert(item, collider_for(spec(gear.kind), true));
     make_kinematic(world, item);
@@ -1220,9 +1483,10 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::Drop(item) => drop_item(world, player, item),
         ItemAction::Observe(tube) => can_observe(world, tube),
         ItemAction::GrabTube(tube) => can_grab(world, tube),
-        ItemAction::LevelTripod(item) | ItemAction::BalanceEq(item) | ItemAction::PolarAlign(item) => {
-            world.get::<GearItem>(item).is_some_and(|g| g.state == STATE_FITTED)
-        }
+        ItemAction::LevelTripod(item)
+        | ItemAction::BalanceEq(item)
+        | ItemAction::PolarAlign(item)
+        | ItemAction::SlewGoto(item) => world.get::<GearItem>(item).is_some_and(|g| g.state == STATE_FITTED),
     }
 }
 
@@ -1249,22 +1513,28 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(tube, Spot { at: bearing, turn: pointing(item.az, item.alt), place: base_spot.place });
     }
 
-    // 2. EQHead on Tripod (polar-aligned facing true north).
+    // 2. Articulated German Equatorial rig: Tripod -> EQHead -> eq_ra (CW5) -> eq_saddle (Larkspur80) + HandPad.
+    let eq_val = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+    let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+    let mut eq_poses: Vec<(Entity, Entity, EqRigPose)> = Vec::new();
+    for (tripod, tripod_spot, item) in all_gear(world) {
+        if item.kind != PART_TRIPOD || item.state != STATE_FITTED {
+            continue;
+        }
+        let base_turn = Quat::around(Vec3::Y, -item.az);
+        let rig = eq_rig_pose(tripod_spot.at.narrow(), base_turn, eq_val, dec_slide_m);
+        world.insert(tripod, Spot { at: tripod_spot.at, turn: rig.tripod_turn, place: tripod_spot.place });
+        eq_poses.push((tripod, tripod_spot.place, rig));
+    }
     for (head, _, item) in all_gear(world) {
         if item.kind != PART_EQ_HEAD || item.state != STATE_FITTED || item.parent.is_none() {
             continue;
         }
-        let Some(tripod_spot) = world.get::<Spot>(item.parent).copied() else { continue };
-        let top = tripod_spot.at + (Vec3::Y * TRIPOD_TOP_HEIGHT).wide();
-        world.insert(head, Spot { at: top, turn: Quat::NONE, place: tripod_spot.place });
+        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == item.parent) else {
+            continue;
+        };
+        world.insert(head, Spot { at: rig.head_at.wide(), turn: rig.head_turn, place });
     }
-
-    // 3. CW5 and Larkspur80 on EQHead.
-    let cw_pos = eq_setup(world).map_or(eq_sim::CW_DEFAULT_POS_M, |e| e.cw_pos);
-    let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
-    let cw5_off = eq_cw5_offset_at(cw_pos);
-    let saddle_off = eq_saddle_offset();
-    let park_turn = eq_park_turn();
     for (child, _, item) in all_gear(world) {
         if !(item.kind == PART_CW5 || item.kind == PART_LARKSPUR_80)
             || item.state != STATE_FITTED
@@ -1272,18 +1542,26 @@ pub fn sync_fitted_transforms(world: &mut World) {
         {
             continue;
         }
-        let Some(head_spot) = world.get::<Spot>(item.parent).copied() else { continue };
+        let Some(head_gear) = world.get::<GearItem>(item.parent).copied() else { continue };
+        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == head_gear.parent) else {
+            continue;
+        };
         if item.kind == PART_CW5 {
-            let at = head_spot.at + head_spot.turn.turn(cw5_off).wide();
-            world.insert(
-                child,
-                Spot { at, turn: (head_spot.turn * park_turn).normalized(), place: head_spot.place },
-            );
+            world.insert(child, Spot { at: rig.cw5_at.wide(), turn: rig.cw5_turn, place });
         } else {
-            let turn = pointing(item.az, item.alt);
-            let at = head_spot.at + (head_spot.turn.turn(saddle_off) + turn.forward() * dec_slide_m).wide();
-            world.insert(child, Spot { at, turn, place: head_spot.place });
+            world.insert(child, Spot { at: rig.tube_at.wide(), turn: rig.tube_turn, place });
         }
+    }
+    for (pad, _, item) in all_gear(world) {
+        if item.kind != PART_HAND_PAD || item.state != STATE_FITTED || item.parent.is_none() {
+            continue;
+        }
+        let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == item.parent) else {
+            continue;
+        };
+        let (clamp_at, clamp_turn) = eq_pad_cradle(rig.tripod_at, rig.tripod_turn);
+        let pad_at = clamp_at + clamp_turn.turn(Vec3::Z * 0.072);
+        world.insert(pad, Spot { at: pad_at.wide(), turn: clamp_turn, place });
     }
 
     // 4. Optical accessories on BigTub8 or Larkspur80.
@@ -1319,7 +1597,9 @@ pub fn sync_fitted_transforms(world: &mut World) {
             }
             _ => {
                 let stack = if has_barlow { BARLOW_STACK_OFFSET } else { 0.0 };
-                let travel = (item.focus_mm - 25.0) * 0.001 + stack;
+                let filter_lift =
+                    if fitted_filter(world, acc).is_some() { FILTER_EYEPIECE_LIFT_Y } else { 0.0 };
+                let travel = (item.focus_mm - 25.0) * 0.001 + stack + filter_lift;
                 if tube_gear.kind == PART_LARKSPUR_80 {
                     (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
                 } else {
@@ -1338,6 +1618,29 @@ pub fn sync_fitted_transforms(world: &mut World) {
         let solid = tube_gear.state == STATE_FITTED;
         if world.get::<Collider>(acc).is_none_or(|c| (c.layers & layer::SOLID != 0) != solid) {
             world.insert(acc, collider_for(spec(item.kind), solid));
+        }
+    }
+
+    // 5. Threaded 1.25" eyepiece filters ride rigidly with their parent eyepiece in every state.
+    for (filter, _, item) in all_gear(world) {
+        if !is_filter(item.kind) || item.state != STATE_FITTED || item.parent.is_none() {
+            continue;
+        }
+        let (Some(ep_spot), Some(ep_gear)) =
+            (world.get::<Spot>(item.parent).copied(), world.get::<GearItem>(item.parent).copied())
+        else {
+            continue;
+        };
+        let offset = if ep_gear.state == STATE_FITTED {
+            Vec3::Y * (FILTER_FITTED_OFFSET_Y - FILTER_EYEPIECE_LIFT_Y)
+        } else {
+            FILTER_FREE_OFFSET
+        };
+        let at = ep_spot.at + ep_spot.turn.turn(offset).wide();
+        world.insert(filter, Spot { at, turn: ep_spot.turn, place: ep_spot.place });
+        let solid = ep_gear.state == STATE_FITTED || ep_gear.state == STATE_HOME;
+        if world.get::<Collider>(filter).is_none_or(|c| (c.layers & layer::SOLID != 0) != solid) {
+            world.insert(filter, collider_for(spec(item.kind), solid));
         }
     }
 }
