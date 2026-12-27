@@ -6,7 +6,8 @@ use das_math::{Quat, Vec3, asin, cos, exp, sin};
 use das_motion::{Player, Pose, Rig as Skeleton};
 use das_movement::{Legs, Walker};
 #[cfg(test)]
-use das_physics::{Form, Space, What, layer};
+use das_physics::{Form, Space};
+use das_physics::{What, layer};
 use das_place::Spot;
 use das_render::{Body, Item, Light, Moving, Pack, Scene, bone, named};
 use std::collections::BTreeMap;
@@ -21,6 +22,7 @@ use telescope_shared::{
         PART_FINDER_850, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     optics_sim::{FILTER_MOON, FILTER_UHC},
+    sky::DEG,
     tools::FieldTools,
     tools_flashlight,
 };
@@ -541,6 +543,7 @@ struct Sleeves {
     pose: Pose,
     root: Joint,
     weight: [f32; 2],
+    torch_at: Option<Vec3>,
 }
 
 impl Sleeves {
@@ -1337,6 +1340,35 @@ impl Gear {
         }
 
         let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, lights.elapsed);
+        if self.torch_lift > 0. {
+            let lift = smooth(self.torch_lift);
+            let place = session.world.get_or_default::<Spot>(session.me).place;
+            let at =
+                sleeves.as_ref().and_then(|s| s.torch_at).unwrap_or_else(|| Vec3::new(0.145, -0.122, -0.36));
+            let desired = eye.turn.turn(at + Vec3::new(0., 0., -0.075));
+            let flash_at = crate::clamp_offset_against_solids(
+                &session.world,
+                place,
+                eye.at,
+                desired,
+                0.03,
+                What::layers(layer::SOLID).but(session.me),
+            );
+            scene.lights.push(Light {
+                id: named("flashlight_beam", 0),
+                at: flash_at,
+                color: Vec3::new(1.0, 0.04, 0.015),
+                strength: 3.4 * lift,
+                reach: 8.5,
+                way: eye.turn.forward(),
+                cone: 34.0 * DEG,
+                shadows: false,
+                air: 0.0,
+                lens: 0.75 * lift,
+                size: 0.025,
+                even: 0.85,
+            });
+        }
         self.draw_players(session, now, dt, scene, sleeves.as_ref());
     }
 
@@ -1363,6 +1395,7 @@ impl Gear {
             let sec = if looped { time % take.seconds() } else { time };
             Some(Pose::of_take(skeleton, take, sec))
         };
+        let mut torch_at = None;
         let (mut pose, root) = if let Some(cp) = carry_pose {
             let mut pose = play(cp.clip.name, cp.seconds, true)?;
             let root = cp.root(&mut pose, skeleton, |name| data.bone(name));
@@ -1386,6 +1419,7 @@ impl Gear {
                     casts: false,
                     ..Body::default()
                 });
+                torch_at = Some(at);
             }
             (pose, eye)
         };
@@ -1410,7 +1444,7 @@ impl Gear {
             bones: first..scene.bones.len() as u32,
             ..Body::default()
         });
-        Some(Sleeves { pose, root, weight })
+        Some(Sleeves { pose, root, weight, torch_at })
     }
 
     #[cfg(test)]

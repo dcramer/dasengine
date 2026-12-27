@@ -2703,9 +2703,31 @@ fn beyond_parity_wave7_full_observatory_integration() {
     // 4. Assemble Dobsonian + Finder + Eyepiece; verify live lesson checklist ticks off!
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
     press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    // Flashlight beam must be suppressed while carrying equipment (no orphaned shoulder glow).
+    game.seats[0].press("KeyF");
+    game.steps(10);
+    assert!(tools_flashlight(&field_tools(&game)));
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().lights.iter().all(|l| l.id != named("flashlight_beam", 0)),
+        "flashlight spotlight must stay suppressed while carrying gear"
+    );
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.4));
     press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.1), "set down Dobsonian rocker base");
+    // Once empty-handed again (after arm retract + torch raise), the red flashlight beam returns.
+    game.steps(35);
+    assert!(
+        game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .lights
+            .iter()
+            .any(|l| l.id == named("flashlight_beam", 0) && l.strength > 1.0),
+        "flashlight spotlight should resume smoothly once empty-handed"
+    );
+    game.seats[0].press("KeyF");
+    game.steps(15);
     let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
 
     // Drop Big Tub 8 once to test Newtonian collimation knock, then pick up and mount it!

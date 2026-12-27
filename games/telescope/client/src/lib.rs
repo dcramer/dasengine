@@ -1033,7 +1033,7 @@ fn bearing_for_observer(world: &World) -> Vec3 {
 }
 
 /// Clamp a camera or forehead light offset against solid world geometry so it never clips through a wall.
-fn clamp_offset_against_solids(
+pub(crate) fn clamp_offset_against_solids(
     world: &World,
     place: Entity,
     anchor: Vec3,
@@ -1575,34 +1575,8 @@ impl View for TelescopeView {
             });
         }
 
-        // Handheld deep-red LED flashlight spotlight (tight 34° cone from right hand, dark-vision safe).
-        if flashlight_on && outside_view {
-            let place = world.get_or_default::<Spot>(me).place;
-            let desired_hand =
-                scene.eye.turn.right() * 0.16 - scene.eye.turn.up() * 0.16 + scene.eye.turn.forward() * 0.18;
-            let flash_at = clamp_offset_against_solids(
-                world,
-                place,
-                scene.eye.at.narrow(),
-                desired_hand,
-                0.03,
-                What::layers(layer::SOLID).but(me),
-            );
-            scene.lights.push(Light {
-                id: named("flashlight_beam", 0),
-                at: flash_at,
-                color: Vec3::new(1.0, 0.04, 0.015),
-                strength: 3.4,
-                reach: 8.5,
-                way: scene.eye.turn.forward(),
-                cone: 34.0 * DEG,
-                shadows: false,
-                air: 0.0,
-                lens: 0.75,
-                size: 0.025,
-                even: 0.85,
-            });
-        }
+        // Handheld deep-red LED flashlight spotlight is emitted in `gear.rs`
+        // in lockstep with the raised handheld torch pose (suppressed during carry).
 
         // Green 532 nm astronomy laser pointer beam on foot or while grabbing the tube.
         if field_tools.laser_on && outside_view {
