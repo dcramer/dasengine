@@ -189,9 +189,41 @@ fn streamed_rooms_and_prints_fit_the_walkable_house() {
                     assert!(inset >= 0.004, "frame too close to plaster at {p:?}");
                 }
             }
+            if name == "kitchen" {
+                let near = |at: Vec3| points.iter().map(world).any(|p| p.distance(at) < 0.006);
+                for z in [-13.86, -13.08] {
+                    for y in [0.968, 2.048] {
+                        assert!(near(Vec3::new(5.61, y, z)), "missing fridge rim at {y}, {z}");
+                    }
+                    for y in [1.195, 1.476, 1.749] {
+                        assert!(near(Vec3::new(5.67, y, z)), "missing shelf at {y}, {z}");
+                    }
+                }
+                assert!(
+                    points
+                        .iter()
+                        .any(|p| p[30] > 0 && world(p).distance(Vec3::new(5.84, 2.016, -13.47)) < 0.2)
+                );
+                assert!(
+                    points.iter().map(world).any(|p| (p.x - 6.03).abs() < 0.0001 && p.z < -13.8 && p.y > 2.)
+                );
+            }
             for face in drawn.order.as_chunks::<3>().0 {
                 let [a, b, c] = face.map(|i| world(&points[i as usize]));
-                passages(a.min(b).min(c), a.max(b).max(c));
+                let (low, high) = (a.min(b).min(c), a.max(b).max(c));
+                passages(low, high);
+                // Leave the face and first 25 mm clear for the hinged leaf.
+                if name == "kitchen" || name == "lenses" {
+                    assert!(
+                        high.x < 5.49
+                            || low.x > 5.635
+                            || high.y < 0.969
+                            || low.y > 2.047
+                            || high.z < -13.859
+                            || low.z > -13.081,
+                        "{name} obstructs the fridge opening at {low:?}..{high:?}"
+                    );
+                }
             }
         }
     }

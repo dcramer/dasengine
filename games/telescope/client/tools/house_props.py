@@ -4,6 +4,10 @@ With Blender 5.2.6, Pillow (WebP, FreeType), DejaVu Serif Bold and Node:
   taskset -c 0-3 npm install --prefix "$OUT" meshoptimizer@1.1.1
   NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 -B games/telescope/client/tools/house_props.py "$REF" "$OUT"
 
+To replace only the fridge using the original house_props.pack in OLD:
+  taskset -c 0-3 blender -b -t 4 --factory-startup --python-exit-code 1 -P games/telescope/client/tools/house_furniture.py -- "$OUT" fridge
+  taskset -c 0-3 python3 -B games/telescope/client/tools/house_props.py --fridge "$OLD" "$OUT"
+
 OUT is a scratch directory. --preview stops before packing, --render adds
 Cycles stills. --reuse uses glTFs already exported by house_furniture.py.
 Fittings and screen prints adapted from Telescope Simulator, copyright 2026
@@ -133,6 +137,23 @@ def register_materials(doc, furniture):
         materials[paint["name"]] = paint
 
 
+FRIDGE_OPENING = (5.610, 1.508, -13.470)
+
+
+def old_fridge_face(face):
+    """Remove the fixed upper door, its gasket, door racks and old contents.
+    Keep the steel case, freezer and sill. Shelf glass is in the lenses batch.
+    """
+    if not all(5.49 < x < 6.18 and .94 < y < 2.11 and -13.92 < z < -13.02
+               for x, y, z, *_ in face):
+        return False
+    door = all(p[0] < 5.609 for p in face)
+    inside = all(x < 6.1503 and .970 < y < 2.043 and abs(z+13.47) < .393
+                 for x, y, z, *_ in face)
+    roof = all(y > 2.046 and abs(z+13.47) < .415 for x, y, z, *_ in face)
+    return door or inside or roof
+
+
 def place(public, out, room, source, at=ZERO, yaw=0, scale=1):
     path = out/source if source.endswith(".gltf") else public/"models"/(source+".glb")
     doc, read = unpack(path, out)
@@ -176,7 +197,8 @@ def place(public, out, room, source, at=ZERO, yaw=0, scale=1):
             # hands, binocular optics and contents of the appliance doors.
             faces = yard.batches["lenses"]["pane"] if glass else yard.batches[room][paint["name"]]
             order = reduced(vertices, [i for i, in read(prim["indices"])], limits.get(paint["name"]))
-            faces.extend(order[i:i+3] for i in range(0, len(order), 3))
+            triangles = (order[i:i+3] for i in range(0, len(order), 3))
+            faces.extend(face for face in triangles if source != "kitchen" or not old_fridge_face(face))
     bounds = extent(positions)
     print(source, [(round(a, 5), round(b, 5)) for a, b in bounds])
     return bounds
@@ -316,6 +338,7 @@ def furniture(public, out):
     def piece(room, model, x, z, yaw=0):
         place(public, out, room, model+".gltf", (x, .36, z), yaw)
 
+    place(public, out, "kitchen", "fridge.gltf", FRIDGE_OPENING, -pi/2)
     # Stay 5 mm east of the doorway at x=-.05. Give the lamp's 105 mm
     # foot a full flat bearing surface clear of the 3 mm front bevel.
     piece("living", "console", .505, -13.719)
@@ -443,18 +466,27 @@ use std::io::{Read, Write};
 
 // Pass the first simplified level through the same cutter. Keep every
 // texture mip and the exact mesh. Lower levels collapse the cabinetry.
-fn levels(data: &[u8], save: bool) {
+fn levels(data: &[u8], save: bool, selected: &[String]) {
     let mut parts = Arriving::default().more(data).unwrap();
-    parts.retain(|p| !matches!(p, Part::Level { level: 2.., .. }));
+    // Named replacements keep every other record verbatim. Repacking
+    // untouched meshes would round their vertex bounds a second time.
+    if selected.is_empty() {
+        parts.retain(|p| !matches!(p, Part::Level { level: 2.., .. }));
+    }
+    let Part::Contents(contents) = &parts[0] else { unreachable!() };
+    let mut shapes = contents.shapes.clone();
     for part in &mut parts {
         match part {
-            Part::Contents(c) => {
-                for shape in &mut c.shapes {
-                    shape.errors.truncate(2);
-                }
-            }
-            Part::Level { shape, level: 1, mesh } => {
-                let path = format!("level-{shape}.raw");
+            Part::Level { shape, level, mesh } => {
+                let outline = &mut shapes[*shape];
+                let path = if selected.is_empty() {
+                    outline.errors.truncate(2);
+                    if *level != 1 { continue; }
+                    format!("level-{shape}.raw")
+                } else {
+                    if !selected.contains(&outline.name) { continue; }
+                    format!("{}-{level}.raw", outline.name)
+                };
                 if save {
                     let points = std::fs::read(path).unwrap();
                     let mut ids = std::collections::BTreeMap::new();
@@ -468,18 +500,46 @@ fn levels(data: &[u8], save: bool) {
                         });
                         mesh.order.push(*id);
                     }
+                    if *level == 0 {
+                        let vertices = mesh.points.chunks_exact(POINT_BYTES).map(|p|
+                            das_math::Vec3::from_array(std::array::from_fn(|i|
+                                f32::from_le_bytes(p[4*i..4*i+4].try_into().unwrap()))));
+                        outline.low = vertices.clone().reduce(das_math::Vec3::min).unwrap();
+                        outline.high = vertices.reduce(das_math::Vec3::max).unwrap();
+                    }
                 } else {
                     let points = mesh.points.as_chunks::<POINT_BYTES>().0;
                     let raw: Vec<u8> = mesh.order.iter().flat_map(|&i| points[i as usize]).collect();
-                    std::fs::write(path, raw).unwrap();
-                    println!("{shape}");
+                    std::fs::write(&path, raw).unwrap();
+                    println!("{path}");
                 }
             }
             _ => {}
         }
     }
     if save {
-        std::io::stdout().write_all(&das_asset::write(&parts)).unwrap();
+        let Part::Contents(contents) = &mut parts[0] else { unreachable!() };
+        contents.shapes = shapes;
+        if selected.is_empty() {
+            std::io::stdout().write_all(&das_asset::write(&parts)).unwrap();
+            return;
+        }
+        let Part::Contents(contents) = &parts[0] else { unreachable!() };
+        let mut original = &data[4..];
+        let mut result = data[..4].to_vec();
+        for part in &parts {
+            let len = 5 + u32::from_le_bytes(original[1..5].try_into().unwrap()) as usize;
+            if matches!(part, Part::Contents(_)) || matches!(part, Part::Level { shape, .. }
+                if selected.contains(&contents.shapes[*shape].name)) {
+                let one = das_asset::write(std::slice::from_ref(part));
+                result.extend(&one[4..one.len()-5]);
+            } else {
+                result.extend(&original[..len]);
+            }
+            original = &original[len..];
+        }
+        result.extend(original);
+        std::io::stdout().write_all(&result).unwrap();
     }
 }
 
@@ -487,7 +547,7 @@ fn main() {
     let mut data = Vec::new();
     std::io::stdin().read_to_end(&mut data).unwrap();
     if let Some(mode) = std::env::args().nth(1) {
-        return levels(&data, mode == "save");
+        return levels(&data, mode == "save", &std::env::args().skip(2).collect::<Vec<_>>());
     }
     let mut mesh = Packed::default();
     for point in data.chunks_exact(12) {
@@ -521,6 +581,7 @@ def contact_tool(out):
             for path in item.get("filenames", []) if path.endswith(".rlib")}
     subprocess.run(["rustc", "-", "--edition=2024", "-O", "-o", tool,
                     *(f"-L{path.parent}" for path in libs.values()),
+                    "--extern", f"das_math={libs['das_math']}",
                     "--extern", f"das_asset={libs['das_asset']}"],
                    input=CONTACTS.encode(), cwd=root, check=True)
     return tool
@@ -604,19 +665,24 @@ def trim(tool, name, groups):
     raise ValueError(f"Separate remaining contacts in {name} before baking")
 
 
-def two_levels(tool, path):
+def edit_levels(tool, path, *names, edit=None):
+    """Edit all levels of named meshes, or trim the second level of each room."""
     raw = gzip.decompress(path.read_bytes())
-    out = path.parent
-    shapes = subprocess.check_output([tool, "extract"], input=raw, cwd=out)
+    out = tool.parent
+    files = subprocess.check_output([tool, "extract", *names], input=raw, cwd=out)
     # das_asset::put_point for these static meshes. Interpolate position,
-    # normal and UV, keeping the material bytes constant across each face.
-    corner = struct.Struct("<3f6h16s")
-    for shape in shapes.decode().splitlines():
-        file = out/f"level-{shape}.raw"
-        points = iter(corner.iter_unpack(file.read_bytes()))
+    # normal and UV. Coarse gear meshes also blend vertex paint across
+    # a face. Keep the material index and bones constant.
+    corner = struct.Struct("<3f6h7B9s" if names else "<3f6h16s")
+    for name in files.decode().splitlines():
+        file = out/name
+        data = file.read_bytes()
+        if edit:
+            data = edit(file.stem, data)
+        points = iter(corner.iter_unpack(data))
         groups = defaultdict(list)
         for a, b, c in zip(points, points, points):
-            assert a[-1] == b[-1] == c[-1], "Expected one paint per static triangle"
+            assert a[-1] == b[-1] == c[-1], "Expected one material index per static triangle"
             groups[a[-1]].append([(-x, y, -z, *row[:-1]) for x, y, z, *row in (a, b, c)])
         clean = trim(tool, file.name, groups)
         with file.open("wb") as stream:
@@ -624,7 +690,7 @@ def two_levels(tool, path):
                 for face in faces:
                     for x, y, z, *row in face:
                         stream.write(corner.pack(-x, y, -z, *map(round, row), paint))
-    data = subprocess.check_output([tool, "save"], input=raw, cwd=out)
+    data = subprocess.check_output([tool, "save", *names], input=raw, cwd=out)
     return gzip.compress(data, compresslevel=9, mtime=0)
 
 
@@ -706,6 +772,36 @@ def check_supports(room, groups):
                 raise ValueError(f"Restore {material} at y={top} under ({u}, {v}) in {room}.")
 
 
+def refit_fridge(source, out):
+    """Retain the other rooms and all texture mips from the original pack."""
+    tool = contact_tool(out)
+    place(None, out, "insert", "fridge.gltf", FRIDGE_OPENING, -pi/2)
+    export(out, "insert", trim(tool, "insert", yard.batches["insert"]))
+    insert = out/"insert.pack"
+    subprocess.run(["cargo", "das", "import", insert, out/"insert.gltf"],
+                   check=True, cwd=CLIENT.parents[2])
+    subprocess.run([tool, "extract", "insert"], cwd=out, check=True,
+                   input=gzip.decompress(insert.read_bytes()))
+
+    def replace(name, raw):
+        corner = struct.Struct("<3f28x")
+
+        def keep(face):
+            return not old_fridge_face([(-x, y, -z) for x, y, z in corner.iter_unpack(face)])
+
+        size = 3*corner.size
+        kept = b"".join(filter(keep, (raw[i:i+size] for i in range(0, len(raw), size))))
+        if name.startswith("kitchen-"):
+            if not any(5.53 < -x < 5.55 and y > 1.9 and z > 13 for x, y, z in corner.iter_unpack(raw)):
+                raise ValueError(f"No fixed upper door in {name}. Supply the original house_props.pack.")
+            level = name.split("-")[1]
+            kept += (out/f"insert-{level}.raw").read_bytes()
+        return kept
+
+    packed = edit_levels(tool, source, "kitchen", "lenses", edit=replace)
+    (CLIENT/"assets/house_props.pack").write_bytes(packed)
+
+
 def bake(public, out):
     out.mkdir(parents=True, exist_ok=True)
     for tile in ("walnut", "oak", "stone", "cloth"):
@@ -737,10 +833,13 @@ def bake(public, out):
                     "most=100000", "pixels=185",
                     *(f"pixels.{name}=1200" for name in yard.batches if name.startswith("poster_")),
                     *(out/f"{name}.gltf" for name in yard.batches)], check=True, cwd=CLIENT.parents[2])
-    packed = two_levels(tool, path)
+    packed = edit_levels(tool, path)
     (CLIENT/"assets/house_props.pack").write_bytes(packed)
     print("house_props.pack:", len(packed), "bytes")
 
 
 if __name__ == "__main__":
-    bake(Path(sys.argv[1]).resolve()/"public", Path(sys.argv[2]).resolve())
+    if sys.argv[1] == "--fridge":
+        refit_fridge(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
+    else:
+        bake(Path(sys.argv[1]).resolve()/"public", Path(sys.argv[2]).resolve())

@@ -3,6 +3,7 @@ use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Packed, Part};
 use das_math::Vec3;
 use flate2::read::GzDecoder;
 use std::io::Read;
+use telescope_shared::gear::IMPORT;
 
 fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
     Vec3::from_array(std::array::from_fn(|k| f32::from_le_bytes(point[4 * k..4 * k + 4].try_into().unwrap())))
@@ -10,6 +11,33 @@ fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
 
 fn positions(mesh: &Packed) -> impl Iterator<Item = Vec3> {
     mesh.points.as_chunks::<POINT_BYTES>().0.iter().map(position)
+}
+
+fn rear_cell(mesh: &Packed) {
+    let points: Vec<_> = positions(mesh).map(|p| IMPORT.turn(p) - Vec3::Y * 0.118).collect();
+    assert!(mesh.coplanar_overlaps().is_empty(), "overlapping Dobsonian faces");
+    // Only the perimeter rim extends past the three fixed hex lock screws.
+    assert!(points.iter().all(|p| p.z < 0.572 || p.along_plane(Vec3::Z).length() > 0.111));
+    for (x, y) in [(0.085, 0.), (-0.0425, 0.07361216), (-0.0425, -0.07361216)] {
+        let center = Vec3::new(x, y, 0.568);
+        let ring = |p: Vec3| (p - center).along_plane(Vec3::Z).length();
+        assert!(
+            points.iter().any(|&p| (p.z - center.z).abs() < 0.00002 && (ring(p) - 0.006).abs() < 0.00002)
+        );
+        assert!(points.iter().any(|&p| (0.562..0.567).contains(&p.z) && (ring(p) - 0.00305).abs() < 0.00002));
+        // Test the actual triangles. A solid disc behind an inset would
+        // otherwise look like a through hole in a vertex-only check.
+        for face in mesh.order.as_chunks::<3>().0 {
+            let [a, b, c] = face.map(|i| points[i as usize] - center);
+            if a.z.min(b.z).min(c.z) >= -0.0061 {
+                let sides = [a.cross(b).z, b.cross(c).z, c.cross(a).z];
+                assert!(
+                    sides.iter().any(|&s| s < 0.) && sides.iter().any(|&s| s > 0.),
+                    "blocked bore at {center:?}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -38,6 +66,9 @@ fn accessories_decode_with_bounds_materials_and_no_overlaps() {
     // In the shared tube frame, the open end is at +Z, above the bearing origin.
     let radius = |p: Vec3| Vec3::new(p.x, p.y - 0.118, 0.).length();
     let (dob, tube) = levels("dob");
+    for mesh in &tube {
+        rear_cell(mesh);
+    }
     let mouth = positions(tube[0]).filter(|p| p.z > dob.high.z - 0.025).map(radius).fold(0., f32::max);
     assert!((mouth - 0.1215).abs() < 0.00001);
 

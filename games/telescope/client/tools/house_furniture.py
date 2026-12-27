@@ -59,6 +59,16 @@ def finishes():
     paint("binding", white, .65)
     paint("planetarium", white, .18)
     paint("atlas", white, .86)
+    paint("liner", (.92, .96, 1), .26)
+    paint("frost", (.55, .81, .87), .22)
+    paint("lapis", (.045, .23, .61), .39)
+    paint("citrus", (1, .42, .048), .36)
+    paint("apple", (.72, .024, .013), .32)
+    paint("granny", (.42, .63, .055), .34)
+    paint("diffuser", (.77, .92, 1), .32)
+    led = bpy.data.materials["diffuser"].node_tree.nodes["Principled BSDF"].inputs
+    led["Emission Color"].default_value = (.77, .92, 1, 1)
+    led["Emission Strength"].default_value = 2.4
 
 
 def mesh(mat, verts, faces, bevel=0, segments=2, smooth=False, uv=None):
@@ -499,7 +509,79 @@ def chair():
     shell.modifiers.new("Polished edges", "WEIGHTED_NORMAL")
 
 
+def fridge():
+    # Local origin at the centre of the opening. In the kitchen, +X
+    # runs along world +Z, +Y goes into the cabinet and +Z points up.
+    white, ice, teal = "liner", "frost", "celadon"
+    board(white, (0, .437, 0), (.796, .034, 1.088), .008)
+    board(white, (0, .28, .566), (.823, .56, .052), .005)
+    for side in SIDES:
+        board(white, (side*.396, .215, 0), (.012, .43, 1.082), .002)
+        # Diffusers behind the front lip. yard.rs supplies the point light.
+        board("diffuser", (side*.386, .044, .086), (.01, .026, .868), .004)
+    board(ice, (0, .235, .526), (.406, .138, .03), .012)
+    board("diffuser", (0, .232, .508), (.354, .094, .01), .004)
+    for i in range(-6, 7):
+        board("slate", (.021*i, .419, .438), (.009, .004, .042), .001, 1)
+
+    # Three full-width shelves with rolled front edges and cool blue trim.
+    for top in (-.313, -.032, .241):
+        board(white, (0, .239, top-.007), (.782, .366, .014), .004)
+        board(ice, (0, .059, top-.011), (.772, .022, .027), .005)
+        for side in SIDES:
+            board(ice, (side*.382, .246, top-.022), (.018, .332, .018), .003, 1)
+
+    # Open crisper with a fluted front and a finger pull.
+    board(white, (0, .236, -.521), (.724, .34, .032), .009)
+    board(ice, (0, .068, -.443), (.744, .032, .172), .012)
+    board(ice, (0, .402, -.437), (.728, .018, .158), .004)
+    for side in SIDES:
+        board(ice, (side*.36, .232, -.44), (.018, .334, .164), .004)
+    for i in range(-14, 15):
+        board(white, (i*.024, .052, -.466), (.008, .006, .085), .002, 1)
+    board(teal, (0, .052, -.389), (.26, .013, .035), .006)
+    board(white, (0, .044, -.376), (.282, .035, .016), .006)
+
+    # Gable-top cartons with contrasting folded seams and milk bands.
+    for x, y, color in [(-.264, .172, "lapis"), (-.143, .214, "citrus")]:
+        board(white, (x, y, -.216), (.098, .098, .194), .004)
+        board(color, (x, y, -.235), (.102, .102, .068), .003)
+        board(color, (x, y, -.287), (.102, .102, .009), .002, 1)
+        verts = [(i*.049, j*r, z) for z, r in [(-.12, .049), (-.077, .003)]
+                 for i, j in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
+        mesh(color, verts, bridge(4, 2), .001, 1).location = (x, y, 0)
+        board(white, (x, y, -.073), (.099, .009, .015), .002)
+    # Chilled lemonade and a pair of tumblers.
+    turned("citrus", (.222, .243, -.313), [(0, .055), (.01, .068), (.145, .068),
+           (.184, .034), (.217, .034), (.22, .038), (.227, .038)], 24)
+    turned(teal, (.222, .243, -.087), [(0, .036), (.012, .036), (.014, .032)], 24)
+    for x, y in [(.04, .158), (.104, .254)]:
+        turned(ice, (x, y, -.313), [(0, .032), (.111, .044), (.111, .039), (.01, .028)])
+
+    # Glazed bowl with a rolled lip and red and green apples.
+    turned(teal, (-.134, .204, -.032), [(0, .071), (.008, .075), (.015, .091),
+           (.061, .132), (.09, .143), (.096, .14), (.095, .132), (.02, .065)], 32)
+    for x, y, z, color in [(-.185, .164, -.005, "apple"), (-.091, .165, -.005, "granny"),
+                           (-.143, .245, -.005, "apple"), (-.14, .185, .069, "apple")]:
+        turned(color, (x, y, z), [(0, .015), (.007, .028), (.042, .045),
+               (.067, .042), (.079, .028), (.082, .018), (.074, .007)])
+        rod("sienna", (x, y, z+.072), (x+.009, y, z+.098), .003)
+    # Stacked leftovers and three swing-top bottles.
+    for z in (-.032, .047):
+        board(ice, (.201, .216, z+.035), (.224, .186, .07), .018)
+        board(teal, (.201, .216, z+.074), (.23, .192, .012), .005)
+    for i, color in enumerate((teal, teal, "sienna")):
+        x = .024+.112*i
+        turned(color, (x, .214, .241), [(0, .039), (.009, .045), (.147, .045),
+               (.161, .041), (.182, .022), (.22, .019), (.227, .022)], 20)
+        turned(white, (x, .214, .303), [(0, .047), (.063, .047)], 20)
+        turned("citrus", (x, .214, .466), [(0, .023), (.014, .023)], 16)
+    turned(white, (-.211, .216, .241), [(0, .088), (.092, .112), (.099, .112)], 24)
+    turned("sienna", (-.211, .216, .338), [(0, .115), (.013, .115), (.016, .105)], 24)
+
+
 DESIGNS = {
+    "fridge": (fridge, (0, .16, 0), (.24, -2.37, .21)),
     "console": (console, (0, 0, .42), (.86, -2.02, .61)),
     "bedside": (bedside, (0, 0, .25), (.79, -1.16, .46)),
     "lowboy": (lowboy, (0, 0, .46), (-1.22, -2.2, .77)),
@@ -598,8 +680,9 @@ def build(out, render=False, pieces=()):
         bpy.ops.export_scene.gltf(filepath=str(out/(name+".gltf")), export_format="GLTF_SEPARATE",
                                   export_apply=True, export_yup=True, export_animations=False)
         if render:
-            textures(out)
-            board("paper", (0, 0, -.026), (60, 60, .052), 0)
+            if name != "fridge":
+                textures(out)
+                board("paper", (0, 0, -.026), (60, 60, .052), 0)
             studio(target, offset, out/(name+".png"))
 
 
