@@ -3151,10 +3151,10 @@ impl View for TelescopeView {
             let site_milky_way = ((site_spec.milky_way_vividness - 0.45) / 0.55).clamp(0.0, 1.0);
             let params = catalogue::SkyRenderParams {
                 optic_design: if aim.view == 2 || aim.view == VIEW_CAMERA {
-                    if tube_kind == PART_LARKSPUR_80 {
-                        catalogue::OPTIC_ACHROMAT
-                    } else {
-                        catalogue::OPTIC_NEWTONIAN
+                    match tube_kind {
+                        PART_LARKSPUR_80 => catalogue::OPTIC_ACHROMAT,
+                        PART_BURROW_127 | PART_MERIDIAN_8 => catalogue::OPTIC_CATADIOPTRIC,
+                        _ => catalogue::OPTIC_NEWTONIAN,
                     }
                 } else {
                     0
@@ -3170,6 +3170,7 @@ impl View for TelescopeView {
                 sensor_mode,
                 stack_depth,
                 site_milky_way,
+                star_elongation: if in_camera { obs_prog.stack_elongation } else { 1.0 },
             };
             self.catalogue.draw_extended(
                 scene,

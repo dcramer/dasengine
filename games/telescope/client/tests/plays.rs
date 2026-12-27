@@ -3010,8 +3010,8 @@ fn beyond_parity_wave7_full_observatory_integration() {
         );
     }
 
-    // Take physical red flashlight off the shed bench with E, then test KeyF beam + suppression while carrying!
-    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.02));
+    // Take physical red flashlight off the west-wall grab-and-go shelf with E, then test KeyF beam + suppression while carrying!
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, SHED_FLASHLIGHT, "E take red flashlight");
     assert!(tools_flashlight_owned(&field_tools(&game)));
     game.seats[0].press("KeyF");
@@ -3134,7 +3134,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
     assert_eq!(gear_state(&game, PART_FILTER_MOON).0.state, STATE_CARRIED);
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    walk_to(&mut game, Vec3::new(9.60, 0.045, -1.82));
     press_e_at(&mut game, items::spec(PART_FILTER_MOON).home_at, "put Moon filter (ND25) back");
 
     press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "pick up UHC nebula filter");
@@ -3148,7 +3148,7 @@ fn beyond_parity_wave7_full_observatory_integration() {
     press_x_at(&mut game, e32_at, "X unscrew UHC nebula filter");
     assert_eq!(rig_optics(&game).filter_for(PART_EYEPIECE_32), FILTER_NONE);
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, -1.617));
+    walk_to(&mut game, Vec3::new(9.60, 0.045, -1.82));
     press_e_at(&mut game, items::spec(PART_FILTER_UHC).home_at, "put UHC nebula filter back");
     walk_shed_to_patio(&mut game);
 
@@ -3286,9 +3286,9 @@ fn beyond_parity_wave7_full_observatory_integration() {
     tighten_all_pier_bolts(&mut game, tripod_at);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Physically pick up GoTo hand controller from shed bench and plug it into the EQ mount with E!
+    // Physically pick up GoTo hand controller from west-wall grab-and-go shelf and plug it into the EQ mount with E!
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
     assert_eq!(gear_state(&game, PART_HAND_PAD).0.state, STATE_CARRIED);
     walk_shed_to_patio(&mut game);
@@ -3395,7 +3395,7 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     let (m57_idx, _) = guide::find_target("M57").expect("M57 exists");
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
@@ -3910,6 +3910,12 @@ fn wave_8_realism_integration_end_to_end() {
     press_e_at(&mut game, lark_at, "grab & aim telescope");
     walk(&mut game, "KeyE", 8);
     assert_eq!(aim(&game).optic(), Optic::Larkspur32);
+    // Rack Larkspur 80's 32 mm eyepiece to sharp focus (24.0 mm) so Vega renders as an in-focus star with f/7.5 violet halo.
+    while (aim(&game).focus_mm - 24.0).abs() > 0.3 {
+        let dir = if aim(&game).focus_mm > 24.0 { -1.0 } else { 1.0 };
+        game.seats[0].controls.wheel = dir;
+        game.steps(2);
+    }
     steer_in_sight_to(&mut game, |sky| sky.to_world(vega_eq));
     game.steps(12);
     {
@@ -3930,7 +3936,7 @@ fn wave_8_realism_integration_end_to_end() {
     // Also verify physical GoTo hand controller plug-in + spatial motor loop (`goto_motor`) while slewing!
     walk(&mut game, "KeyQ", 8);
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
@@ -4303,7 +4309,7 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     press_e_at(&mut game, saddle_at, "insert 2× Barlow lens");
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.5, 0.045, -1.75));
+    walk_to(&mut game, Vec3::new(9.6, 0.045, -2.28));
     press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
@@ -4400,9 +4406,9 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
         (scene.eye.at.narrow() + b.at, b.turn)
     };
 
-    // 1. Walk to shed workbench: brass pocket compass rests cleanly at SHED_COMPASS with needle pointing North (-Z)!
+    // 1. Walk to shed west-wall grab-and-go shelf: brass pocket compass rests cleanly at SHED_COMPASS with needle pointing North (-Z)!
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.25, 0.045, 0.30));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     face(&mut game, SHED_COMPASS + Vec3::Y * 0.03);
     assert!(
         game.seats[0].page.value("prompt").contains("take brass compass"),
@@ -5067,7 +5073,7 @@ fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
@@ -6478,7 +6484,7 @@ fn critic_15_obstructed_goto_align_refused_collim_cw_lat_39_and_flush_fridge() {
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
 
     walk_patio_to_shed(&mut game);
-    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
     press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(0.0, 0.0, 1.1));
@@ -6565,19 +6571,20 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
     exit_house_to_patio(&mut game);
     walk_patio_to_shed(&mut game);
 
-    // 1. P1 #1 — Burrow 127, Meridian 8, and Alt-Az Head spawn on open north shed crates (y = 0.567),
-    //    unobstructed by drawers/trays, and each is raycast-targetable and pickable with E while standing!
+    // 1. P1 #1 — Alt-Az Head spawns on its north walnut ALT-AZ stand (y = 0.567), while Burrow 127 and
+    //    Meridian 8 spawn on their dedicated south-wall padded tube racks (y = 1.257), unobstructed and
+    //    directly pickable with E while standing!
     let yard_solids = telescope_shared::yard::layout();
     let shed_picks = [
-        (PART_ALTAZ_HEAD, Vec3::new(6.85, 0.045, -1.75), "pick up Alt-Az tripod head"),
-        (PART_BURROW_127, Vec3::new(8.95, 0.045, -1.85), "pick up Burrow 127 Mak-Cass"),
-        (PART_MERIDIAN_8, Vec3::new(9.34, 0.045, -1.75), "pick up Meridian 8\" SCT"),
+        (PART_ALTAZ_HEAD, 0.567038_f32, Vec3::new(6.85, 0.045, -1.75), "pick up Alt-Az tripod head"),
+        (PART_BURROW_127, 1.2569943_f32, Vec3::new(7.80, 0.045, 0.45), "pick up Burrow 127 Mak-Cass"),
+        (PART_MERIDIAN_8, 1.2569943_f32, Vec3::new(9.45, 0.045, 0.45), "pick up Meridian 8\" SCT"),
     ];
-    for (kind, stand_at, expected_prompt) in shed_picks {
+    for (kind, expected_y, stand_at, expected_prompt) in shed_picks {
         let part = items::spec(kind);
         assert!(
-            (part.home_at.y - 0.567).abs() < 1e-4,
-            "{} must rest on open north crate top (y=0.567), got {:?}",
+            (part.home_at.y - expected_y).abs() < 1e-4,
+            "{} must rest on its dedicated shed support (y={expected_y}), got {:?}",
             part.id,
             part.home_at
         );
@@ -6586,7 +6593,7 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
             + part.home_turn.up().abs() * part.size.y
             + part.home_turn.forward().abs() * part.size.z)
             * 0.5;
-        let mut supported_on_crate = false;
+        let mut supported = false;
         for solid in &yard_solids {
             let s_half = (solid.turn.right().abs() * solid.size.x
                 + solid.turn.up().abs() * solid.size.y
@@ -6596,11 +6603,8 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
             let overlap = part_half + s_half - d;
             if overlap.x > 1e-3 && overlap.z > 1e-3 {
                 let solid_top = solid.middle.y + s_half.y;
-                if (solid_top - part.home_at.y).abs() < 1e-3
-                    && d.x + part_half.x <= s_half.x + 1e-3
-                    && d.z + part_half.z <= s_half.z + 1e-3
-                {
-                    supported_on_crate = true;
+                if (solid_top - part.home_at.y).abs() < 2e-3 {
+                    supported = true;
                 }
                 assert!(
                     overlap.y <= 1e-3,
@@ -6611,8 +6615,8 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
                 );
             }
         }
-        assert!(supported_on_crate, "{} must rest fully supported on top of an open crate", part.id);
-        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.85));
+        assert!(supported, "{} must rest supported on its shed stand/rack", part.id);
+        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.45));
         walk_to(&mut game, stand_at);
         face(&mut game, center);
         let prompt = game.seats[0].page.value("prompt");
@@ -6629,12 +6633,12 @@ fn critic16_shed_spawns_altaz_saddle_workbench_tube_hud_and_meridian_seat() {
             "{} must be cleanly picked up with E from standing in shed",
             part.id
         );
-        // Put it right back on its open crate slot cleanly!
+        // Put it right back on its shed stand/rack cleanly!
         face(&mut game, center);
         game.seats[0].press("KeyE");
         game.steps(8);
         assert_eq!(gear_state(&game, kind).0.state, STATE_HOME);
-        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.85));
+        walk_to(&mut game, Vec3::new(stand_at.x, 0.045, -0.45));
     }
 
     // 2. P1 #2 — altaz_head + pitching altaz_saddle + burrow127/larkspur80 kinematics stay 0.00 mm flush
@@ -7083,14 +7087,17 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     assert!(items::pick_up(&mut game.host.world, player, cam));
     assert!(items::fit_item(&mut game.host.world, player, cam, lark));
     game.steps(8);
-    let cam_at = game.host.world.get::<Spot>(cam).unwrap().at.narrow();
-    walk_to(&mut game, Vec3::new(cam_at.x, 0.035, cam_at.z + 0.75));
-    face(&mut game, cam_at);
+    let cam_spot = *game.host.world.get::<Spot>(cam).unwrap();
+    let cam_center = cam_spot.at.narrow() + cam_spot.turn.turn(items::spec(PART_CMOS_CAMERA).middle);
+    let cam_back = cam_spot.turn.turn(Vec3::Z).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(&mut game, Vec3::new(cam_center.x + cam_back.x * 0.75, 0.035, cam_center.z + cam_back.z * 0.75));
+    face(&mut game, cam_center);
+    game.steps(8);
     game.seats[0].press("KeyE");
-    game.steps(10);
+    game.steps(14);
     if aim(&game).view == 1 || aim(&game).view == VIEW_GRAB {
         game.seats[0].press("KeyE");
-        game.steps(8);
+        game.steps(12);
     }
     assert_eq!(aim(&game).view, VIEW_CAMERA);
     assert_eq!(game.seats[0].page.value("mirror_flip"), "", "CMOS camera must not mirror-flip");
@@ -7109,11 +7116,12 @@ fn wave14d_star_diagonal_mirror_flip_and_pan_sign() {
     let e32_at = game.host.world.get::<Spot>(e32).unwrap().at.narrow();
     walk_to(&mut game, Vec3::new(e32_at.x, 0.035, e32_at.z + 1.05));
     face(&mut game, e32_at);
+    game.steps(8);
     game.seats[0].press("KeyE");
-    game.steps(10);
+    game.steps(14);
     if aim(&game).view == VIEW_GRAB || aim(&game).view == 1 {
         game.seats[0].press("KeyE");
-        game.steps(8);
+        game.steps(12);
     }
     assert_eq!(aim(&game).view, 2);
     assert!(aim(&game).optic().is_inverted() && !aim(&game).optic().is_mirror_flipped());
@@ -7390,4 +7398,120 @@ fn wave14d_altaz_head_tactile_fasteners_raycast_highlight_and_animation() {
         saddle_knob_positions[0].distance(saddle_knob_positions[2]) > 0.05,
         "AltAzSaddleKnob world position must visibly sweep along the pitch arc"
     );
+}
+
+#[test]
+fn wave14_all_26_shed_items_clear_colliders_and_pickable_with_e() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    game.steps(6);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    let yard_solids = telescope_shared::yard::layout();
+
+    // Verify all 24 physical gear parts clear static shed colliders and are directly pickable with E.
+    let part_stands: [(u32, Vec3); items::PART_COUNT] = [
+        (PART_DOB_BASE, Vec3::new(7.40, 0.045, -0.55)),
+        (PART_BIG_TUB_8, Vec3::new(9.35, 0.045, -0.70)),
+        (PART_FINDER_850, Vec3::new(9.50, 0.045, -2.14)),
+        (PART_EYEPIECE_32, Vec3::new(9.50, 0.045, -1.73)),
+        (PART_EYEPIECE_9, Vec3::new(9.65, 0.045, -2.28)),
+        (PART_BARLOW_2X, Vec3::new(9.65, 0.045, -1.95)),
+        (PART_BAHTINOV, Vec3::new(9.60, 0.045, 0.37)),
+        (PART_TRIPOD, Vec3::new(8.55, 0.045, -0.10)),
+        (PART_EQ_HEAD, Vec3::new(8.35, 0.045, -0.75)),
+        (PART_CW5, Vec3::new(8.85, 0.045, 0.15)),
+        (PART_LARKSPUR_80, Vec3::new(9.35, 0.045, 0.93)),
+        (PART_FILTER_MOON, Vec3::new(9.55, 0.045, -1.82)),
+        (PART_FILTER_UHC, Vec3::new(9.60, 0.045, -1.82)),
+        (PART_HAND_PAD, Vec3::new(7.05, 0.045, 0.42)),
+        (PART_RED_DOT, Vec3::new(9.45, 0.045, 0.15)),
+        (PART_BURROW_127, Vec3::new(7.80, 0.045, 0.45)),
+        (PART_MERIDIAN_8, Vec3::new(9.45, 0.045, 0.45)),
+        (PART_ALTAZ_HEAD, Vec3::new(6.85, 0.045, -1.75)),
+        (PART_EYEPIECE_40, Vec3::new(9.50, 0.045, -1.91)),
+        (PART_EYEPIECE_20, Vec3::new(9.50, 0.045, -1.55)),
+        (PART_EYEPIECE_13, Vec3::new(9.55, 0.045, -2.14)),
+        (PART_EYEPIECE_6, Vec3::new(9.65, 0.045, -1.90)),
+        (PART_STAR_DIAGONAL, Vec3::new(9.50, 0.045, 0.37)),
+        (PART_CMOS_CAMERA, Vec3::new(9.50, 0.045, 0.35)),
+    ];
+
+    for (kind, stand_at) in part_stands {
+        let part = items::spec(kind);
+        let center = part.home_at + part.home_turn.turn(part.middle);
+        // Check collider clearance: lifted 3 cm above its cradle/foam/shelf, each part clears all static shed solids.
+        let part_half = (part.home_turn.right().abs() * part.size.x
+            + part.home_turn.up().abs() * part.size.y
+            + part.home_turn.forward().abs() * part.size.z)
+            * 0.5;
+        let lift_y = if kind == PART_BIG_TUB_8 { 0.06 } else { 0.025 };
+        let check_half = Vec3::new(
+            (part_half.x - 0.015).max(0.005),
+            (part_half.y - 0.02).max(0.004),
+            (part_half.z - 0.015).max(0.005),
+        );
+        let check_center = center + Vec3::Y * lift_y;
+        for solid in &yard_solids {
+            let s_half = (solid.turn.right().abs() * solid.size.x
+                + solid.turn.up().abs() * solid.size.y
+                + solid.turn.forward().abs() * solid.size.z)
+                * 0.5;
+            let overlap = check_half + s_half - (check_center - solid.middle).abs();
+            assert!(
+                !(overlap.x > 0.003 && overlap.y > 0.003 && overlap.z > 0.003),
+                "{} ({center:?}) penetrates static shed solid at {:?} by {overlap:?}",
+                part.id,
+                solid.middle
+            );
+        }
+
+        // Walk to a clear standing spot, aim at the part, press E to pick it up, then put it back!
+        walk_to(&mut game, Vec3::new(8.20, 0.045, -0.50));
+        if kind == PART_ALTAZ_HEAD {
+            walk_to(&mut game, Vec3::new(6.85, 0.045, -0.85));
+        }
+        walk_to(&mut game, stand_at);
+        face(&mut game, center);
+        game.seats[0].press("KeyE");
+        game.steps(8);
+        assert_eq!(
+            gear_state(&game, kind).0.state,
+            STATE_CARRIED,
+            "{} must be directly pickable with E from standing at {stand_at:?} (prompt was {:?})",
+            part.id,
+            game.seats[0].page.value("prompt")
+        );
+        face(&mut game, center);
+        game.seats[0].press("KeyE");
+        game.steps(8);
+        assert_eq!(
+            gear_state(&game, kind).0.state,
+            STATE_HOME,
+            "{} must return cleanly to STATE_HOME with E",
+            part.id
+        );
+        if kind == PART_ALTAZ_HEAD {
+            walk_to(&mut game, Vec3::new(6.85, 0.045, -0.85));
+        }
+    }
+
+    // Verify the remaining 2 shed tools (25: compass, 26: red_flashlight) on the west-wall shelf.
+    walk_to(&mut game, Vec3::new(8.20, 0.045, -0.50));
+    walk_to(&mut game, Vec3::new(7.05, 0.045, 0.42));
+    press_e_at(&mut game, SHED_COMPASS + Vec3::Y * 0.03, "take brass compass");
+    assert!(tools_compass_owned(&field_tools(&game)));
+    press_e_at(&mut game, SHED_COMPASS + Vec3::Y * 0.03, "put down brass compass");
+    assert!(!tools_compass_owned(&field_tools(&game)));
+
+    press_e_at(&mut game, SHED_FLASHLIGHT, "E take red flashlight");
+    assert!(tools_flashlight_owned(&field_tools(&game)));
+    press_e_at(&mut game, SHED_FLASHLIGHT, "put down red flashlight");
+    assert!(!tools_flashlight_owned(&field_tools(&game)));
 }

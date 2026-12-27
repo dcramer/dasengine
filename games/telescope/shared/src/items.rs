@@ -132,8 +132,8 @@ pub const FILTER_FREE_OFFSET: Vec3 = Vec3::new(0.0, -0.022, 0.0);
 pub const FILTER_FITTED_OFFSET_Y: f32 = 0.0055;
 /// Extra shoulder lift applied to a fitted eyepiece when a filter ring is seated beneath it (metres).
 pub const FILTER_EYEPIECE_LIFT_Y: f32 = 0.009;
-/// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
-pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
+/// Exact straight-through 1.25" visual back seat for `larkspur80` (`eq_gear.pack`, Astra 14B).
+pub const LARKSPUR_VISUAL_BACK: Vec3 = Vec3::new(0.0, 0.0, 0.390001);
 /// Machined stepped Vixen finder shoe seat for `8×50` optical finder in `Larkspur80`'s local frame (Astra 11B).
 #[allow(clippy::excessive_precision)]
 pub const LARKSPUR_FINDER850_AT: Vec3 = Vec3::new(-0.02969911, 0.02969911, 0.3315);
@@ -237,7 +237,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [
             [0.516, BEARING_HEIGHT, 0.516],
             [0.0, BEARING_HEIGHT * 0.5, 0.0],
-            [7.40, 0.045, -1.65],
+            [7.400, 0.045, -1.650],
             [0.0, -0.45, -0.82],
         ],
     ),
@@ -245,37 +245,37 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (PART_BIG_TUB_8, "dob", "Big Tub 8 optical tube"),
         [9.5, 0.08, 0.38, 24.0],
         (form::BOX, true),
-        [[0.26, 0.26, 1.16], [0.0, 0.0, 0.0], [10.43, 1.098, -0.7], [0.0, -0.22, -0.82]],
+        [[0.26, 0.26, 1.16], [0.0, 0.0, 0.0], [10.430, 1.0980064, -0.700], [0.0, -0.22, -0.82]],
     ),
     make_part(
         (PART_FINDER_850, "finder850", "8x50 finder scope"),
         [0.48, 0.12, 0.20, 24.0],
         (form::BOX, false),
-        [[0.086, 0.088, 0.24], [0.0, 0.0, 0.0], [10.32, 0.995, -2.14], [0.24, -0.20, -0.52]],
+        [[0.086, 0.088, 0.24], [0.0, 0.0, 0.0], [10.320, 0.9950072, -2.140], [0.24, -0.20, -0.52]],
     ),
     make_part(
         (PART_EYEPIECE_32, "e32", "32 mm Plössl eyepiece"),
         [0.14, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
-        [[0.040, 0.052, 0.040], [0.0, 0.0, 0.0], [10.32, 0.977, -1.73], [0.22, -0.18, -0.46]],
+        [[0.040, 0.052, 0.040], [0.0, 0.0, 0.0], [10.320, 0.9775072, -1.730], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_9, "e9", "9 mm planetary eyepiece"),
         [0.12, 0.18, 0.16, 19.0],
         (form::CYLINDER, false),
-        [[0.042, 0.052, 0.042], [0.0, 0.0, 0.0], [10.685, 0.977, -2.2833333], [0.22, -0.18, -0.46]],
+        [[0.042, 0.052, 0.042], [0.0, 0.0, 0.0], [10.685, 0.9775072, -2.2833333], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_BARLOW_2X, "barlow2x", "2× Barlow lens"),
         [0.16, 0.18, 0.16, 24.0],
         (form::CYLINDER, false),
-        [[0.042, 0.095, 0.042], [0.0, 0.0125, 0.0], [10.685, 0.977, -1.95], [0.22, -0.18, -0.46]],
+        [[0.042, 0.095, 0.042], [0.0, 0.0125, 0.0], [10.685, 0.9770072, -1.950], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_BAHTINOV, "bahtinov", "Bahtinov focus mask"),
         [0.22, 0.08, 0.22, 24.0],
         (form::CYLINDER, false),
-        [[0.248, 0.028, 0.248], [0.0, 0.0, 0.0], [10.43, 0.872, 0.45], [0.22, -0.18, -0.48]],
+        [[0.248, 0.028, 0.248], [0.0, 0.0, 0.0], [10.790, 0.8719965, 0.370], [0.22, -0.18, -0.48]],
     ),
     make_part(
         (PART_TRIPOD, "tripod", "Steel tripod"),
@@ -284,7 +284,7 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [
             [0.76, TRIPOD_TOP_HEIGHT, 0.76],
             [0.0, TRIPOD_TOP_HEIGHT * 0.5, 0.0],
-            [8.55, 0.045, 0.95],
+            [8.550, 0.045, 0.950],
             [0.0, -0.52, -0.84],
         ],
     ),
@@ -292,105 +292,105 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         (PART_EQ_HEAD, "eq_head", "Equatorial mount head"),
         [7.5, 0.08, 0.30, 24.0],
         (form::BOX, true),
-        [[0.18, 0.45, 0.46], [0.0, 0.128, -0.138], [8.35, 0.145, -1.85], [0.0, -0.32, -0.78]],
+        [[0.18, 0.45, 0.46], [0.0, 0.128, -0.138], [8.350, 0.1447139, -1.850], [0.0, -0.32, -0.78]],
     ),
     make_part(
         (PART_CW5, "cw5", "5 kg counterweight"),
         [5.0, 0.08, 0.20, 24.0],
         (form::CYLINDER, false),
-        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.55, 0.069, 0.85], [0.22, -0.22, -0.48]],
+        [[0.15, 0.048, 0.15], [0.0, 0.0, 0.0], [9.550, 0.0689959, 0.850], [0.22, -0.22, -0.48]],
     ),
     make_part_turned(
         (PART_LARKSPUR_80, "larkspur80", "Larkspur 80 mm f/7.5 refractor"),
         [3.2, 0.08, 0.34, 24.0],
         (form::BOX, true),
-        [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.50, 0.942, 0.93], [0.0, -0.22, -0.78]],
+        [[0.17, 0.14, 0.78], [0.0, -0.013, 0.046], [10.500, 0.9419965, 0.930], [0.0, -0.22, -0.78]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
-    // Side-by-side in well 3 of the shed foam tray (z = -1.617), clear of the 2x Barlow in well 2.
+    // Dedicated labelled foam wells in the redesigned shed optics case (Astra 14E).
     make_part(
         (PART_FILTER_MOON, "moon_filter", "Moon filter (ND25)"),
         [0.03, 0.05, 0.12, 24.0],
         (form::CYLINDER, false),
-        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.66, 0.9565, -1.617], [0.22, -0.18, -0.44]],
+        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.500, 0.9825012, -1.820], [0.22, -0.18, -0.44]],
     ),
     make_part(
         (PART_FILTER_UHC, "uhc_filter", "UHC nebula filter"),
         [0.03, 0.05, 0.12, 24.0],
         (form::CYLINDER, false),
-        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.705, 0.9565, -1.617], [0.22, -0.18, -0.44]],
+        [[0.032, 0.011, 0.032], [0.0, 0.0, 0.0], [10.500, 0.9825012, -1.580], [0.22, -0.18, -0.44]],
     ),
+    // West-wall grab-and-go shelf right beside the shed door.
     make_part_turned(
         (PART_HAND_PAD, "hand_pad", "GoTo hand controller"),
         [0.38, 0.08, 0.18, 24.0],
         (form::BOX, false),
-        [[0.078, 0.175, 0.026], [0.0, 0.0, 0.0], [10.48, 0.8695, 0.12], [0.22, -0.18, -0.48]],
+        [[0.078, 0.175, 0.026], [0.0, 0.0, 0.0], [6.158, 1.1459656, 1.000], [0.22, -0.18, -0.48]],
         Quat { x: -FRAC_1_SQRT_2, y: 0.0, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part_turned(
         (PART_RED_DOT, "red_dot", "Red-Dot reflex finder"),
         [0.12, 0.12, 0.16, 24.0],
         (form::BOX, false),
-        [[0.044, 0.070, 0.115], [0.0, 0.035, 0.0], [10.22, 0.8565, 0.14], [0.22, -0.18, -0.46]],
+        [[0.044, 0.070, 0.115], [0.0, 0.035, 0.0], [10.435, 0.8589965, 0.150], [0.22, -0.18, -0.46]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
-    // Gap #10 expanded observatory hardware staged on the open waist-high north shed crates
-    // (`y = 0.567 m` top surface: ALT-AZ crate x=7.68, EQ crate x=8.51, HEAVY EQ crate x=9.34).
+    // Dedicated padded south-wall tube racks (`BURROW 127` & `MERIDIAN 8`) and north walnut `ALT-AZ` stand.
     make_part_turned(
         (PART_BURROW_127, "burrow127", "Burrow 127 mm f/11.8 Mak-Cass"),
         [3.6, 0.08, 0.30, 24.0],
         (form::BOX, true),
-        [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [8.51, 0.567, -2.594], [0.0, -0.24, -0.74]],
+        [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [8.055, 1.2569943, 1.469], [0.0, -0.24, -0.74]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part_turned(
         (PART_MERIDIAN_8, "meridian8", "Meridian 8\" f/10 SCT"),
         [5.7, 0.08, 0.34, 24.0],
         (form::BOX, true),
-        [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [9.34, 0.567, -2.594], [0.0, -0.26, -0.78]],
+        [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [9.546, 1.2569943, 1.432], [0.0, -0.26, -0.78]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
     make_part(
         (PART_ALTAZ_HEAD, "altaz_head", "Alt-Az tripod head"),
         [2.8, 0.08, 0.28, 24.0],
         (form::BOX, true),
-        [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [7.68, 0.567, -2.65], [0.0, -0.28, -0.74]],
+        [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [7.680, 0.567038, -2.594], [0.0, -0.28, -0.74]],
     ),
     make_part(
         (PART_EYEPIECE_40, "eyepiece_40", "40 mm wide-field eyepiece"),
         [0.18, 0.18, 0.16, 26.0],
         (form::CYLINDER, false),
-        [[0.043, 0.108, 0.043], [0.0, 0.028, 0.0], [10.76, 0.8825, 0.02], [0.22, -0.18, -0.46]],
+        [[0.043, 0.108, 0.043], [0.0, 0.028, 0.0], [10.320, 0.9770072, -1.910], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_20, "eyepiece_20", "20 mm Plössl eyepiece"),
         [0.15, 0.18, 0.16, 23.0],
         (form::CYLINDER, false),
-        [[0.043, 0.102, 0.043], [0.0, 0.025, 0.0], [10.76, 0.8825, 0.16], [0.22, -0.18, -0.46]],
+        [[0.043, 0.102, 0.043], [0.0, 0.025, 0.0], [10.320, 0.9770072, -1.550], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_13, "eyepiece_13", "13 mm ultra-wide eyepiece"),
         [0.24, 0.18, 0.16, 21.0],
         (form::CYLINDER, false),
-        [[0.054, 0.114, 0.054], [0.0, 0.031, 0.0], [10.76, 0.8825, 0.30], [0.22, -0.18, -0.46]],
+        [[0.054, 0.114, 0.054], [0.0, 0.031, 0.0], [10.500, 0.9770072, -2.140], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_EYEPIECE_6, "eyepiece_6", "6 mm planetary eyepiece"),
         [0.13, 0.18, 0.16, 18.0],
         (form::CYLINDER, false),
-        [[0.043, 0.094, 0.043], [0.0, 0.021, 0.0], [10.76, 0.8825, 0.44], [0.22, -0.18, -0.46]],
+        [[0.043, 0.094, 0.043], [0.0, 0.021, 0.0], [10.685, 0.9770072, -2.120], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_STAR_DIAGONAL, "star_diagonal", "90° star diagonal"),
         [0.19, 0.16, 0.16, 24.0],
         (form::BOX, false),
-        [[0.052, 0.070, 0.074], [0.0026, 0.013, 0.009], [10.76, 0.8785, 0.58], [0.22, -0.18, -0.46]],
+        [[0.052, 0.070, 0.074], [0.0026, 0.013, 0.009], [10.435, 0.8809965, 0.370], [0.22, -0.18, -0.46]],
     ),
     make_part(
         (PART_CMOS_CAMERA, "cmos_camera", "Cooled CMOS/IR camera"),
         [0.42, 0.14, 0.18, 24.0],
         (form::CYLINDER, false),
-        [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.64, 0.8955, 0.72], [0.22, -0.18, -0.48]],
+        [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.435, 0.8979965, 0.565], [0.22, -0.18, -0.48]],
     ),
 ];
 
@@ -1045,7 +1045,7 @@ pub const fn fastener_local_anchor(id: FastenerId) -> (Vec3, Vec3) {
         FastenerId::ClutchDec => (Vec3::new(-0.054, -0.016086933, -0.013498540), Vec3::new(-1.0, 0.0, 0.0)),
         FastenerId::CwLock => (Vec3::new(0.0, 0.0, -0.0725), Vec3::new(0.0, 0.0, -1.0)),
         FastenerId::DobFocuserLock => (Vec3::new(0.0, -0.007, 0.030), Vec3::Z),
-        FastenerId::LarkFocuserLock => (Vec3::new(-0.023, 0.039, 0.414), Vec3::new(-1.0, 0.0, 0.0)),
+        FastenerId::LarkFocuserLock => (Vec3::new(-0.022, 0.0, 0.381), Vec3::new(-1.0, 0.0, 0.0)),
         // Alt-Az head (`burrow.pack::altaz_head` + `altaz_saddle`):
         // - Pier bolt sits on the r = 53 mm base deck at front -Z (clear of fork arm at z = ±27 mm).
         // - Altitude clutch lever sits flush on the +X = 168 mm outer yoke hub at Y = 300 mm.
@@ -2465,16 +2465,14 @@ pub fn sync_fitted_transforms(world: &mut World) {
             PART_STAR_DIAGONAL => match tube_gear.kind {
                 PART_BURROW_127 => (BURROW_VISUAL_BACK, Quat::NONE),
                 PART_MERIDIAN_8 => (MERIDIAN_VISUAL_BACK, Quat::NONE),
-                _ => (Vec3::new(0.0, 0.0, 0.390), Quat::NONE),
+                _ => (LARKSPUR_VISUAL_BACK, Quat::NONE),
             },
             PART_CMOS_CAMERA => {
                 let travel = (item.focus_mm - 25.0) * 0.001;
                 match tube_gear.kind {
                     PART_BURROW_127 => (BURROW_VISUAL_BACK + Vec3::Z * travel, Quat::NONE),
                     PART_MERIDIAN_8 => (MERIDIAN_VISUAL_BACK + Vec3::Z * travel, Quat::NONE),
-                    PART_LARKSPUR_80 => {
-                        (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::around(Vec3::X, -FRAC_PI_2))
-                    }
+                    PART_LARKSPUR_80 => (LARKSPUR_VISUAL_BACK + Vec3::Z * travel, Quat::NONE),
                     _ => (eye_at + eye_turn.up() * travel, eye_turn * Quat::around(Vec3::X, -FRAC_PI_2)),
                 }
             }
@@ -2482,12 +2480,14 @@ pub fn sync_fitted_transforms(world: &mut World) {
                 let travel = (ep_focus - 25.0) * 0.001;
                 match tube_gear.kind {
                     PART_LARKSPUR_80 => {
-                        let base = if has_diag {
-                            Vec3::new(0.0, 0.0, 0.390) + STAR_DIAGONAL_EYEPIECE_SEAT
+                        if has_diag {
+                            (
+                                LARKSPUR_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel,
+                                Quat::NONE,
+                            )
                         } else {
-                            LARKSPUR_SOCKET
-                        };
-                        (base + Vec3::Y * travel, Quat::NONE)
+                            (LARKSPUR_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
                     }
                     PART_BURROW_127 => {
                         if has_diag {
@@ -2516,12 +2516,14 @@ pub fn sync_fitted_transforms(world: &mut World) {
                 let travel = (item.focus_mm - 25.0) * 0.001 + stack + filter_lift;
                 match tube_gear.kind {
                     PART_LARKSPUR_80 => {
-                        let base = if has_diag {
-                            Vec3::new(0.0, 0.0, 0.390) + STAR_DIAGONAL_EYEPIECE_SEAT
+                        if has_diag {
+                            (
+                                LARKSPUR_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel,
+                                Quat::NONE,
+                            )
                         } else {
-                            LARKSPUR_SOCKET
-                        };
-                        (base + Vec3::Y * travel, Quat::NONE)
+                            (LARKSPUR_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
                     }
                     PART_BURROW_127 => {
                         if has_diag {

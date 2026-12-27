@@ -192,7 +192,11 @@ fn each_eye_sees_the_other_player_and_only_its_own_sleeves() {
         let mut view = TelescopeView::default();
         let mut page = Page::default();
         let mut card = NoCard::default();
-        let mut load = |_: &das_render::Packed| unreachable!();
+        let mut next_mesh = 0u32;
+        let mut load = |_: &das_render::Packed| {
+            next_mesh += 1;
+            das_render::MeshId::made(next_mesh)
+        };
         let mut models = Models::finished(&mut load);
         view.start(&mut models, &mut page).unwrap();
         for (name, file) in [("body", FILE), ("arms", &include_bytes!("../assets/arms.pack")[..])] {
@@ -247,7 +251,11 @@ fn reflected_wrists_follow_the_grip_through_pitch_and_stride() {
     let mut view = TelescopeView::default();
     let mut page = Page::default();
     let mut card = NoCard::default();
-    let mut load = |_: &das_render::Packed| unreachable!();
+    let mut next_mesh = 0u32;
+    let mut load = |_: &das_render::Packed| {
+        next_mesh += 1;
+        das_render::MeshId::made(next_mesh)
+    };
     let mut models = Models::finished(&mut load);
     view.start(&mut models, &mut page).unwrap();
     for (name, file) in [("body", FILE), ("arms", &include_bytes!("../assets/arms.pack")[..])] {

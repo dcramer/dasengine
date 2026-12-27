@@ -187,11 +187,11 @@ fn mounted() {
     // The -Z meridian of the weight leaves the -X stencil readable.
     let cw_axis = park.turn(-Vec3::Z);
     let cw = weight + cw_axis * 0.0725;
-    let focus = tube + park.turn(Vec3::new(-0.023, 0.039, 0.414));
+    let focus = tube + park.turn(Vec3::new(-0.022, 0.0, 0.381));
     clearance(&base, cw, cw_axis, 13.5, 0.01, 32.);
     clearance(&base, focus, -Vec3::X, 7.5, 0.01, 23.);
     tangent(&base, cw, park.up(), 0.007);
-    tangent(&base, focus, park.up(), 0.004);
+    tangent(&base, focus, park.turn(Vec3::Z), 0.004);
     seats.push(("cw_knob", cw, cw_axis));
     seats.push(("focuser_screw", focus, -Vec3::X));
     for (t, focus_travel) in [(0., 0.010), (0., 0.006), (1., 0.)] {

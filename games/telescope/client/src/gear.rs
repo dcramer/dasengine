@@ -22,7 +22,7 @@ use telescope_shared::{
     items::{
         self, ALTAZ_SADDLE_SEAT_LOCAL, BARLOW_STACK_OFFSET, BURROW_FINDER850_AT, BURROW_RED_DOT_AT,
         BURROW_VISUAL_BACK, DOB_EYE_AT, DOB_EYE_TURN, DOB_FINDER_AT, DOB_FINDER_TURN, GearItem, ItemAction,
-        LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_SOCKET,
+        LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_VISUAL_BACK,
         LASER_COLLIMATOR_TARGET_CENTER, MERIDIAN_FINDER850_AT, MERIDIAN_RED_DOT_AT, MERIDIAN_VISUAL_BACK,
         PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_BURROW_127, PART_CMOS_CAMERA,
         PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6, PART_EYEPIECE_9, PART_EYEPIECE_13,
@@ -1297,9 +1297,9 @@ impl Gear {
                 let socket = match kind {
                     PART_LARKSPUR_80 => {
                         if has_diag {
-                            tube.child(Vec3::new(0., 0., 0.390) + STAR_DIAGONAL_EYEPIECE_SEAT, Quat::NONE)
+                            tube.child(LARKSPUR_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT, Quat::NONE)
                         } else {
-                            tube.child(LARKSPUR_SOCKET, Quat::NONE)
+                            tube.child(LARKSPUR_VISUAL_BACK, Quat::around(Vec3::X, FRAC_PI_2))
                         }
                     }
                     PART_BURROW_127 => {
@@ -1333,7 +1333,7 @@ impl Gear {
                 };
                 let delta = (focus - NEUTRAL_MM) * 0.001;
                 let extension = NEUTRAL_MM * 0.001 + delta;
-                if !stacked && extension > 0. && (kind == PART_BIG_TUB_8 || kind == PART_LARKSPUR_80) {
+                if !stacked && extension > 0. && kind == PART_BIG_TUB_8 {
                     let mesh = *self.sleeve.get_or_insert_with(|| {
                         let mesh = MeshId::made(2);
                         scene.meshes.push((mesh, Some(Packed::from(&drawtube()).into())));
@@ -1350,7 +1350,7 @@ impl Gear {
                 }
                 let stack = if stacked { BARLOW_STACK_OFFSET } else { 0. };
                 let filter_lift = if has_filter { items::FILTER_EYEPIECE_LIFT_Y } else { 0. };
-                let extra = if kind == PART_BIG_TUB_8 || kind == PART_LARKSPUR_80 {
+                let extra = if kind == PART_BIG_TUB_8 {
                     extension + stack + filter_lift
                 } else {
                     delta.clamp(-0.012, 0.025) + stack + filter_lift
@@ -2052,7 +2052,7 @@ impl Gear {
                         match tube_k {
                             PART_BURROW_127 => tube_j.child(BURROW_VISUAL_BACK, Quat::NONE),
                             PART_MERIDIAN_8 => tube_j.child(MERIDIAN_VISUAL_BACK, Quat::NONE),
-                            _ => tube_j.child(Vec3::new(0., 0., 0.390), Quat::NONE),
+                            _ => tube_j.child(LARKSPUR_VISUAL_BACK, Quat::NONE),
                         }
                     } else {
                         base_joint
@@ -2078,9 +2078,7 @@ impl Gear {
                         match tube_k {
                             PART_BURROW_127 => tube_j.child(BURROW_VISUAL_BACK, Quat::NONE),
                             PART_MERIDIAN_8 => tube_j.child(MERIDIAN_VISUAL_BACK, Quat::NONE),
-                            PART_LARKSPUR_80 => {
-                                tube_j.child(LARKSPUR_SOCKET, Quat::around(Vec3::X, -FRAC_PI_2))
-                            }
+                            PART_LARKSPUR_80 => tube_j.child(LARKSPUR_VISUAL_BACK, Quat::NONE),
                             _ => tube_j.child(eye_at, eye_turn * Quat::around(Vec3::X, -FRAC_PI_2)),
                         }
                     } else {
@@ -2187,7 +2185,7 @@ impl Gear {
             scene.bodies.push(Body {
                 id: named("accessory", 4),
                 mesh,
-                at: Vec3::new(10.22, 0.8735, -0.02) - eye.at,
+                at: tools::SHED_FLASHLIGHT - eye.at,
                 turn: Quat::around(Vec3::Y, 0.35),
                 highlight: flash_hl,
                 glow: 0.,
@@ -2721,7 +2719,9 @@ mod tests {
         assert_eq!(gear.focus_mm, 24.);
         let turn = Quat::around(Vec3::Y, 0.72) * Quat::around(Vec3::X, 0.53);
         let dob = Quat { x: 0., y: 0., z: -0.8891106, w: 0.4576925 }.normalized();
-        for (kind, axis) in [(PART_BIG_TUB_8, turn.turn(dob.up())), (PART_LARKSPUR_80, turn.up())] {
+        for (kind, axis, has_sleeve) in
+            [(PART_BIG_TUB_8, turn.turn(dob.up()), true), (PART_LARKSPUR_80, turn.turn(Vec3::Z), false)]
+        {
             for (ep, id) in [(PART_EYEPIECE_32, 2), (PART_EYEPIECE_9, 5)] {
                 for stacked in [false, true] {
                     let mut session = Session::new();
@@ -2741,11 +2741,17 @@ mod tests {
                         session.world.spawn(fitted(PART_BARLOW_2X));
                     }
                     session.world.get_mut::<GearItem>(eyepiece).unwrap().focus_mm = 17.;
-                    let [near, far] = [10., 38.].map(|mm| {
+                    let (lo_mm, hi_mm) = if has_sleeve { (10., 38.) } else { (12., 38.) };
+                    let [near, far] = [lo_mm, hi_mm].map(|mm| {
                         gear.set_focus_mm(mm);
                         let scene = field_scene(&mut gear, &session, TRANSFER);
-                        let sleeve = body(&scene, named("drawtube", tube.to_bits()));
-                        let shoulder = sleeve.at + axis * mm * 0.001;
+                        let shoulder = if has_sleeve {
+                            let sleeve = body(&scene, named("drawtube", tube.to_bits()));
+                            sleeve.at + axis * mm * 0.001
+                        } else {
+                            let tube_b = body(&scene, named("equipment", 12));
+                            tube_b.at + turn.turn(LARKSPUR_VISUAL_BACK) + axis * (mm - NEUTRAL_MM) * 0.001
+                        };
                         let eye = body(&scene, named("equipment", id));
                         let stack = if stacked { BARLOW_STACK_OFFSET } else { 0. };
                         assert!(eye.at.distance(shoulder + axis * stack) < 1e-6);
@@ -2757,7 +2763,8 @@ mod tests {
                     gear.focus_set = false;
                     let synced = field_scene(&mut gear, &session, TRANSFER);
                     let rendered = body(&synced, named("equipment", id));
-                    assert!(rendered.at.distance(near + axis * 0.007) < 1e-6);
+                    let sync_step = (17. - lo_mm) * 0.001;
+                    assert!(rendered.at.distance(near + axis * sync_step) < 1e-6);
                     session.world.get_mut::<GearItem>(eyepiece).unwrap().focus_mm = 38.;
                     let easing = field_scene(&mut gear, &session, 1. / 60.);
                     let partway = body(&easing, named("equipment", id)).at;
@@ -2772,7 +2779,7 @@ mod tests {
                     println!(
                         "tube {kind}, eyepiece {ep}, stacked {stacked}: {axial:.6} mm axial, {lateral:.6} mm lateral"
                     );
-                    assert!((axial - 28.).abs() < 0.1 && lateral < 0.001);
+                    assert!((axial - (hi_mm - lo_mm)).abs() < 0.1 && lateral < 0.001);
                 }
             }
         }
@@ -3093,16 +3100,16 @@ mod tests {
                 "RA {ra_deg}° DEC {dec_deg}°: larkspur80 twisted off eq_saddle normal"
             );
 
-            // 3. Fitted eyepiece and threaded Moon filter ride rigidly in Larkspur 80's 1.25" diagonal!
-            let expected_ep = tube_b.at
-                + tube_b.turn.turn(LARKSPUR_SOCKET + Vec3::Y * (0.024 + items::FILTER_EYEPIECE_LIFT_Y));
+            // 3. Fitted eyepiece and threaded Moon filter ride rigidly at Larkspur 80's straight 1.25" visual back!
+            let expected_ep =
+                tube_b.at + tube_b.turn.turn(LARKSPUR_VISUAL_BACK + Vec3::Z * items::FILTER_EYEPIECE_LIFT_Y);
             assert!(
                 ep_b.at.distance(expected_ep) < 0.0005,
-                "RA {ra_deg}° DEC {dec_deg}°: eyepiece drifted {:.3} mm from diagonal",
+                "RA {ra_deg}° DEC {dec_deg}°: eyepiece drifted {:.3} mm from visual back",
                 ep_b.at.distance(expected_ep) * 1000.0
             );
-            let expected_filter = tube_b.at
-                + tube_b.turn.turn(LARKSPUR_SOCKET + Vec3::Y * (0.024 + items::FILTER_FITTED_OFFSET_Y));
+            let expected_filter =
+                tube_b.at + tube_b.turn.turn(LARKSPUR_VISUAL_BACK + Vec3::Z * items::FILTER_FITTED_OFFSET_Y);
             assert!(
                 filter_b.at.distance(expected_filter) < 0.0005,
                 "RA {ra_deg}° DEC {dec_deg}°: filter drifted {:.3} mm from eyepiece barrel",

@@ -1360,16 +1360,11 @@ fn planet_mesh(index: usize, pole: Vec3) -> Mesh {
 
 // In the globe frame +Y points at the Sun, so the terminator is a
 // great circle and the illuminated fraction is (1 - sun·dir) / 2.
-// An angular radius supplies the range, which two sky directions alone
-// cannot determine. Estimate Earth's range from its eccentric orbit and
-// the J2000 longitude of the Sun at perihelion (282.94°).
+// Use the ephemeris Sun distance and compute planet range from angular radius.
+#[cfg(test)]
 fn planet_sun(sky: &SkyState, dir: Vec3, angular: f32, km: f32) -> Vec3 {
-    let eccentricity = 0.01671;
-    let (s, c) = sin_cos(282.94 * DEG);
-    let perihelion = Vec3::new(c, s * cos(23.4393 * DEG), s * sin(23.4393 * DEG));
-    let anomaly_cos = sky.to_equatorial(sky.sun).dot(perihelion);
-    let sun_au = (1. - eccentricity * eccentricity) / (1. + eccentricity * anomaly_cos);
-    let planet_au = km / (149_597_870. * sin(angular));
+    let sun_au = sky.distance_au(8);
+    let planet_au = km / (149_597_870.7 * sin(angular));
     (sky.sun * sun_au - dir * planet_au).direction_or(-dir)
 }
 
@@ -1394,7 +1389,7 @@ fn draw_galilean(scene: &mut Scene, sky: &SkyState, field: &Field, limit: f32, e
         return;
     }
     // Subtract the two observer-relative positions in AU before normalizing.
-    let sun = (sky.sun * 0.9952 - jupiter * (0.000477895 / radius)).direction_or(-jupiter);
+    let sun = (sky.sun * sky.distance_au(8) - jupiter * sky.distance_au(4)).direction_or(-jupiter);
     // Jupiter's J2000 north pole (RA 268.06°, Dec +64.50°).
     let pole = planet_pole(sky, 4);
     for (i, ((dir, mag), (period, x, y, km, bv, surface))) in
@@ -1997,18 +1992,7 @@ impl Catalogue {
             if stops <= -0.75 {
                 continue;
             }
-            let mut angular = sky.radius(index);
-            if angular <= 0. {
-                // Legacy sky snapshots supplied radii for Mars to Saturn
-                // only. Use the Horizons epoch distances for the inner pair.
-                angular = match index {
-                    1 => 2439.7 / (0.675_688_56 * 149_597_870.),
-                    2 => 6051.8 / (1.211_251_1 * 149_597_870.),
-                    6 => 1.85 * ARCSEC,
-                    7 => 1.15 * ARCSEC,
-                    _ => 0.,
-                };
-            }
+            let angular = sky.body_radius(index);
             let radius = tan(angular);
             let pixels = radius * HEIGHT / field.slope;
             let core = field.point(dir * BODY_DISTANCE, bv, mag, stops);
@@ -2033,23 +2017,13 @@ impl Catalogue {
                 };
                 match index {
                     1 | 2 => {
-                        let km = if index == 1 { 2439.7 } else { 6051.8 };
-                        let sun = planet_sun(sky, dir, angular, km);
+                        let sun =
+                            (sky.sun * sky.distance_au(8) - dir * sky.distance_au(index)).direction_or(-dir);
                         disc.mesh = self.phase_globe;
                         disc.tint =
                             if index == 1 { Vec3::new(0.79, 0.72, 0.65) } else { Vec3::new(1., 0.97, 0.86) };
                         if optical {
-                            if sky.radius(index) > 0. {
-                                field.limb(
-                                    scene,
-                                    &disc,
-                                    Vec3::new(1., 1., 1.),
-                                    field.violet(mag, bv),
-                                    Some(sun),
-                                );
-                            } else {
-                                field.fringes(scene, dir, core, mag, bv);
-                            }
+                            field.limb(scene, &disc, Vec3::new(1., 1., 1.), field.violet(mag, bv), Some(sun));
                         }
                         disc.turn = Quat::between(Vec3::Y, sun);
                     }
@@ -2488,7 +2462,7 @@ mod tests {
             assert!(lens.iter().all(|p| p.kind != PuffKind::Spark));
             let violet: Vec<_> = lens.iter().filter(|p| p.color == VIOLET).collect();
             assert!(!violet.is_empty());
-            let radius = BODY_DISTANCE * tan(sky.radius(index));
+            let radius = BODY_DISTANCE * tan(sky.body_radius(index));
             for p in &violet {
                 let r = p.at.distance(dir * BODY_DISTANCE);
                 assert!(r >= 0.9 * radius && r <= 1.01 * radius && p.glow > 0.);

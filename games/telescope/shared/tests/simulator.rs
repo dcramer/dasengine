@@ -77,20 +77,20 @@ fn look_at(world: &mut World, place: Entity, player: Entity, feet: Vec3, target:
 fn all_eleven_gear_parts_spawn_in_the_shed_clear_of_colliders() {
     let (world, _, gear, _) = setup_yard_world();
     let expected = [
-        (PART_DOB_BASE, 11.0, Vec3::new(7.40, 0.045, -1.65)),
-        (PART_BIG_TUB_8, 9.5, Vec3::new(10.43, 1.098, -0.7)),
-        (PART_FINDER_850, 0.48, Vec3::new(10.32, 0.995, -2.14)),
-        (PART_EYEPIECE_32, 0.14, Vec3::new(10.32, 0.977, -1.73)),
-        (PART_EYEPIECE_9, 0.12, Vec3::new(10.685, 0.977, -2.2833333)),
-        (PART_BARLOW_2X, 0.16, Vec3::new(10.685, 0.977, -1.95)),
-        (PART_BAHTINOV, 0.22, Vec3::new(10.43, 0.872, 0.45)),
-        (PART_TRIPOD, 6.8, Vec3::new(8.55, 0.045, 0.95)),
-        (PART_EQ_HEAD, 7.5, Vec3::new(8.35, 0.145, -1.85)),
-        (PART_CW5, 5.0, Vec3::new(9.55, 0.069, 0.85)),
-        (PART_LARKSPUR_80, 3.2, Vec3::new(10.50, 0.942, 0.93)),
-        (PART_FILTER_MOON, 0.03, Vec3::new(10.66, 0.9565, -1.617)),
-        (PART_FILTER_UHC, 0.03, Vec3::new(10.705, 0.9565, -1.617)),
-        (PART_HAND_PAD, 0.38, Vec3::new(10.48, 0.8695, 0.12)),
+        (PART_DOB_BASE, 11.0, Vec3::new(7.400, 0.045, -1.650)),
+        (PART_BIG_TUB_8, 9.5, Vec3::new(10.430, 1.0980064, -0.700)),
+        (PART_FINDER_850, 0.48, Vec3::new(10.320, 0.9950072, -2.140)),
+        (PART_EYEPIECE_32, 0.14, Vec3::new(10.320, 0.9775072, -1.730)),
+        (PART_EYEPIECE_9, 0.12, Vec3::new(10.685, 0.9775072, -2.2833333)),
+        (PART_BARLOW_2X, 0.16, Vec3::new(10.685, 0.9770072, -1.950)),
+        (PART_BAHTINOV, 0.22, Vec3::new(10.790, 0.8719965, 0.370)),
+        (PART_TRIPOD, 6.8, Vec3::new(8.550, 0.045, 0.950)),
+        (PART_EQ_HEAD, 7.5, Vec3::new(8.350, 0.1447139, -1.850)),
+        (PART_CW5, 5.0, Vec3::new(9.550, 0.0689959, 0.850)),
+        (PART_LARKSPUR_80, 3.2, Vec3::new(10.500, 0.9419965, 0.930)),
+        (PART_FILTER_MOON, 0.03, Vec3::new(10.500, 0.9825012, -1.820)),
+        (PART_FILTER_UHC, 0.03, Vec3::new(10.500, 0.9825012, -1.580)),
+        (PART_HAND_PAD, 0.38, Vec3::new(6.158, 1.1459656, 1.000)),
     ];
     for (idx, (kind, mass_kg, home)) in expected.into_iter().enumerate() {
         let entity = gear[idx];

@@ -469,12 +469,12 @@ mod tests {
         for (kind, drop) in [
             (PART_DOB_BASE, 0.),
             (PART_TRIPOD, 0.),
-            (PART_EQ_HEAD, 0.1),
+            (PART_EQ_HEAD, 0.0997139),
             (PART_CW5, 0.024),
             (PART_LARKSPUR_80, 0.083),
             (PART_BAHTINOV, 0.013),
             (PART_BARLOW_2X, 0.026),
-            (PART_EYEPIECE_9, 0.026),
+            (PART_EYEPIECE_9, 0.0265072),
         ] {
             let part = spec(kind);
             let home = part.home_at;

@@ -21,12 +21,12 @@ pub const HEADLAMP_WHITE_STRAY: f32 = 0.18;
 
 /// World position of the shed wall hook beside the shed light switch where the headlamp hangs.
 pub const SHED_HEADLAMP_HOOK: Vec3 = crate::yard::SHED_HEADLAMP;
-/// World position of the knurled red LED flashlight resting on the shed bench.
-pub const SHED_FLASHLIGHT: Vec3 = Vec3::new(10.22, 0.8735, -0.02);
-/// World position of the brushed-brass pocket magnetic compass resting on the shed bench.
-pub const SHED_COMPASS: Vec3 = Vec3::new(10.20, 0.8565, 0.30);
-/// Bench yaw of the shed pocket compass (`+90°` puts the open lid on the `+X` wall side facing the player).
-pub const SHED_COMPASS_YAW: f32 = std::f32::consts::FRAC_PI_2;
+/// World position of the knurled red LED flashlight resting on the west-wall grab-and-go shelf.
+pub const SHED_FLASHLIGHT: Vec3 = Vec3::new(6.158, 1.1499656, 1.450);
+/// World position of the brushed-brass pocket magnetic compass resting on the west-wall grab-and-go shelf.
+pub const SHED_COMPASS: Vec3 = Vec3::new(6.158, 1.1329656, 1.220);
+/// Shelf yaw of the shed pocket compass (`-90°` puts the open lid on the west-wall side facing the shed interior).
+pub const SHED_COMPASS_YAW: f32 = -std::f32::consts::FRAC_PI_2;
 /// Needle pivot offset in `compass`-local space (Astra 10B `accessories.pack`).
 pub const COMPASS_NEEDLE_PIVOT: Vec3 = Vec3::new(0.0, 0.0085, 0.0);
 
