@@ -1,5 +1,7 @@
 // Bake the reference bodies.ts lunar shader in the tangent plane of the
 // observer. A unit disc lets the game set the angular size independently.
+// After night.cjs, import moon, moon_crescent, moon_gibbous and moon_full
+// together with cargo das import, each as name=path/to/name.gltf.
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
 
@@ -12,7 +14,7 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         return unit([dot(w,right), dot(w,up), -dot(w,dir)]);
     };
     const geo = name => A.GeoVector(name, time, true);
-    const sun = inDisc(Object.fromEntries(['x','y','z'].map(k => [k,geo('Sun')[k]-geo('Moon')[k]])));
+    const epochSun = inDisc(Object.fromEntries(['x','y','z'].map(k => [k,geo('Sun')[k]-geo('Moon')[k]])));
     const axis = A.RotationAxis('Moon', time.AddDays(-moon.dist/173.1446));
     const pole = inDisc(axis.north);
     const node = unit(cross(inDisc({x:0,y:0,z:1}),pole));
@@ -29,7 +31,26 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
     const [color, sx, sy, shade] = ['color','slope-x','slope-y','shade'].map(map);
     const slope = s => (2*s-1)*Math.abs(2*s-1)*0.8;
     const n = 1024;
-    const pixels = Buffer.alloc(n*n*3);
+    // Keep the October libration and the Sun's position angle fixed. The
+    // projected illuminated fraction is (1 + cos(phase angle)) / 2.
+    const [dx,dy] = unit(epochSun.slice(0,2));
+    function waxing(fraction) {
+        const z = 2*fraction-1, r = Math.sqrt(1-z*z);
+        return [r*dx,r*dy,z];
+    }
+    function phase(name, sun) {
+        // As in bodies.ts, favour Lommel-Seeliger scattering near full
+        // Moon. A small opposition boost brings out the bright rays.
+        const f = Math.max(0,(sun[2]-0.75)/0.25);
+        const full = f*f*(3-2*f);
+        return {name, sun, ls:0.45+0.4*full, gain:1.3*(1+0.04*full), pixels:Buffer.alloc(n*n*3)};
+    }
+    const phases = [
+        phase('moon', epochSun),
+        phase('moon_crescent', waxing(0.22)),
+        phase('moon_gibbous', waxing(0.78)),
+        phase('moon_full', waxing(0.99)),
+    ];
     // Cool foreground scatter plus a weaker albedo-dependent earthshine.
     const scatter = [0.044, 0.057, 0.081];
     for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
@@ -44,19 +65,23 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         const v = Math.asin(dot(p,pole))/Math.PI+0.5;
         const e = unit(cross(pole,p)), north = cross(p,e);
         const normal = unit(sub(p,e.map((a,k) => 1.2*(slope(sx(u,v))*a+slope(sy(u,v))*north[k]))));
-        const mu = Math.max(dot(normal,sun),0);
-        const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
-        const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
-        const lit = (0.55*1.15*mu+0.45*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
         const albedo = color(u,v)**1.18;
-        const sunlight = albedo*lit*1.3;
-        const shadow = 1/(1+sunlight*40);
-        for (let k=0;k<3;k++) {
-            const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
-            pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(sunlight+fill)));
+        for (const {sun,ls,gain,pixels} of phases) {
+            const mu = Math.max(dot(normal,sun),0);
+            const horizon = shade(u/2+(dot(sun,e)>0 ? 0 : 0.5),v)**2 * 0.5585;
+            const t = Math.max(0,Math.min(1,0.5+(Math.asin(dot(p,sun))-horizon)/0.0104));
+            const lit = ((1-ls)*1.15*mu+ls*2*mu/(mu+Math.max(z,0.05)))*t*t*(3-2*t);
+            const sunlight = albedo*lit*gain;
+            const shadow = 1/(1+sunlight*40);
+            for (let k=0;k<3;k++) {
+                const fill = 0.012 + albedo*0.0156 + shadow*(scatter[k]+albedo*0.032);
+                // Roll off bright ejecta before clipping, preserving the original October exposure.
+                let light = sunlight+fill;
+                if (sun !== epochSun && light > 0.75) light = 1-0.25*Math.exp(-4*(light-0.75));
+                pixels[(j*n+i)*3+k] = Math.round(255*Math.min(1, Math.sqrt(light)));
+            }
         }
     }
-    execFileSync('convert',['-size',n+'x'+n,'-depth','8','rgb:-','moon.png'],{input:pixels});
 
     const count=192, points=[[0,0,0]], indices=[];
     for (let i=0;i<count;i++) {
@@ -74,13 +99,18 @@ module.exports = (reference, A, time, moon, {vec, cross, dot, unit, sub, local, 
         offset+=a.byteLength;
     }
     fs.writeFileSync('moon.bin',data);
-    fs.writeFileSync('moon.gltf',JSON.stringify({
+    const model = {
         asset:{version:'2.0'}, scene:0, scenes:[{nodes:[0]}], nodes:[{mesh:0}],
         buffers:[{uri:'moon.bin',byteLength:data.length}],bufferViews,
         accessors:['VEC3','VEC3','VEC2','SCALAR'].map((type,i)=>({type,bufferView:i,componentType:i===3?5123:5126,
             count:i===3?indices.length:points.length,...(i===0?{min:[-1,-1,0],max:[1,1,0]}:{})})),
-        images:[{uri:'moon.png'}],textures:[{source:0}],
+        textures:[{source:0}],
         materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0},metallicFactor:0},emissiveFactor:[1,1,1]}],
         meshes:[{primitives:[{attributes:{POSITION:0,NORMAL:1,TEXCOORD_0:2},indices:3,material:0}]}],
-    }));
+    };
+    for (const {name,pixels} of phases) {
+        const uri = name+'.png';
+        execFileSync('convert',['-size',n+'x'+n,'-depth','8','rgb:-',uri],{input:pixels});
+        fs.writeFileSync(name+'.gltf',JSON.stringify({...model, images:[{uri}]}));
+    }
 };
