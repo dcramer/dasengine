@@ -58,6 +58,9 @@ else:
         "oxide": ("1c202b", .38, .65),
         "emerald": ("10c48a", .24, .73),
         "cast": ("414650", .5, .49),
+        "corrector": ("ffffff", .045, .76),
+        "primary_teal": ("506970", .065, .97),
+        "primary_indigo": ("66637c", .06, .97),
         "optic": ("ffffff", .09, .48),
         "engraved": ("ffffff", .32, .75),
     })
@@ -76,6 +79,80 @@ def socket_head(m, p, axis, r=4):
                      (r*.47, 0, "flock")], 12, reshape=hexagon)
 
 
+def chamber(m, p, aperture, front, rear, hub, mirror):
+    """Revolve from the axial light trap out across the primary, then
+    forward along the flocking. Both knife edges clear the light cone."""
+    bore = aperture+4
+    stop = aperture*.22
+    lip = rear-aperture*.07
+    m.turn(p, Z, [(0, 0), (stop, 0, "flock"),
+                  (stop, rear, "black")], 24)
+    m.turn(p, Z, [(stop, rear), (aperture, lip, mirror),
+                  (bore, lip, "oxide"), (bore, 8, "flock"),
+                  (aperture+1, 4, "black"), (bore, 1, "oxide"),
+                  (bore, front*.58, "flock"), (aperture+1, front*.58-3, "black"),
+                  (bore, front*.58-6, "oxide"), (bore, front, "flock"),
+                  (aperture-.5, front, "black")], 24)
+    # A continuous spherical normal across the polished annulus.
+    centre = p+Z*(rear-aperture/.14)
+    m.faces[mirror] = [(q, (centre-q).unit(), uv) for q, _, uv in m.faces[mirror]]
+    # The secondary shade flares toward the primary. The front end seats
+    # underneath the silvering or the removable collimation cell.
+    m.turn(p, Z, [(hub, front), (hub+3, front+hub*.94, "oxide"),
+                  (hub+2, front+hub, "black"), (0, front+hub, "flock")], 24)
+
+
+def plate(out, emerald):
+    """DAS supports coverage per material, transmission only per whole
+    model. Leave the bore clear between the AR glints and coated bevel.
+    The highlights themselves follow the environment via the PBR normals.
+    """
+    a, b = ((31, 74, 72), (54, 94, 123)) if emerald else ((65, 51, 84), (106, 63, 86))
+    image = Image.new("RGBA", (256, 256))
+    for j in range(256):
+        for i in range(256):
+            x, y = (i-127.5)/120, (j-127.5)/120
+            r = hypot(x, y)
+            # A curved return on the meniscus, nearly straight on the SCT.
+            t = .8*y+.6*x if emerald else .8*y-.6*x
+            rim = exp(-((r-.993)/.044)**2)
+            glint = exp(-((t+.84+.24*(1-r) if emerald else t+.865)/.094)**2)
+            echo = exp(-((t-.94)/.026)**2)
+            coverage = max(rim, glint, echo*.68)
+            if coverage < .25 or r > 1.05:
+                continue
+            tone = .44+.56*coverage
+            rgb = [round(tone*(v+(w-v)*glint)) for v, w in zip(a, b)]
+            image.putpixel((i, j), (*rgb, 255))
+    image.save(out/"corrector.png")
+
+
+def plate_material(doc, mat):
+    if mat["name"] != "corrector":
+        return
+    index = len(doc["images"])
+    doc["images"].append(dict(uri="corrector.png"))
+    doc["textures"].append(dict(source=index))
+    mat["alphaMode"] = "MASK"
+    mat["doubleSided"] = False
+    mat.pop("normalTexture")
+    pbr = mat["pbrMetallicRoughness"]
+    pbr.pop("metallicRoughnessTexture")
+    pbr["baseColorTexture"] = dict(index=index)
+
+
+def preview_plate(out):
+    # Use the same cutout as the game, including in Cycles close-ups.
+    tree = bpy.data.materials["corrector"].node_tree
+    inputs = tree.nodes["Principled BSDF"].inputs
+    for name in ("Normal", "Roughness"):
+        tree.links.remove(inputs[name].links[0])
+    tex = tree.nodes.new("ShaderNodeTexImage")
+    tex.image = bpy.data.images.load(str(out/"corrector.png"))
+    tree.links.new(tex.outputs["Color"], inputs["Base Color"])
+    tree.links.new(tex.outputs["Alpha"], inputs["Alpha"])
+
+
 def corrector(m, p):
     # Concave front surface, 190 mm radius. Use a continuous normal across
     # the coating and silvered spot. UVs project straight down the bore.
@@ -85,17 +162,17 @@ def corrector(m, p):
         depth = sqrt(190**2-r*r)
         point = p+ray*r+Z*(depth-344)
         normal = (-Z*depth-ray*r)*(1/190)
-        return point, normal, (128+1.35*r*cos(a), 229-1.35*r*sin(a))
+        return point, normal, (256+240*r*cos(a)/63.5, 256-240*r*sin(a)/63.5)
 
     for i in range(48):
         inner = 0
-        for r in [10, 19, 20, 23, 33, 43, 53, 63.5]:
+        for r in [10, 19, 20, 33, 53, 63.5]:
             ring = [sample(i, inner), sample(i, r), sample(i+1, r)]
             if inner:
                 ring.append(sample(i+1, inner))
-            mat = "aluminium" if r <= 19 else "oxide" if r == 20 else "optic"
+            mat = "aluminium" if r <= 19 else "oxide" if r == 20 else "corrector"
             points, normals, coords = zip(*ring)
-            m.face(mat, points, normals, coords if mat == "optic" else None)
+            m.face(mat, points, normals, coords if mat == "corrector" else None)
             inner = r
 
 
@@ -127,6 +204,7 @@ def burrow127(m):
                   (73, -173, "bronze"), (73, -148, "bronze"), (73, -146, "champagne"),
                   (71, -144, "oxide"), (71, -142, "black")], 48)
     corrector(m, p)
+    chamber(m, p, 63.5, -153, 106, 19, "primary_teal")
     tube_wall(m, p)
     m.turn(p, Z, [(71, 98), (71, 100, "black"), (73, 102, "champagne"),
                   (73, 136, "bronze"), (71, 138, "champagne"), (65, 138, "bronze"),
@@ -151,10 +229,10 @@ def burrow127(m):
     focus = p+V(43, -13, 140)
     m.turn(focus, Z, [(13, 0), (13, 3, "oxide"), (12, 4, "edge"),
                       (8, 4, "black"), (8, 8, "brass"), (11, 9, "bronze"),
-                      (11, 12, "brass"), (10.5, 12.5, "champagne")], 40)
-    knurl(m, focus, Z, 12.5, 36, 11.5, 1, 20, "rubber")
+                      (11, 12, "brass"), (10.5, 12.5, "champagne")], 24)
+    knurl(m, focus, Z, 12.5, 36, 11.5, 1, 12, "rubber")
     m.turn(focus, Z, [(10.5, 36), (10.5, 39, "brass"), (9.5, 40, "champagne"),
-                      (7.8, 40, "bronze"), (7.2, 39.4, "oxide"), (0, 39.4, "black")], 40)
+                      (7.8, 40, "bronze"), (7.2, 39.4, "oxide"), (0, 39.4, "black")], 24)
     socket_head(m, focus+Z*39.4, Z, 3)
     for i in range(6):
         a = tau*(i+.5)/6
@@ -387,7 +465,7 @@ def artwork(out, name):
     if name == "altaz_head":
         setting_circle(color, normal)
     elif name == "burrow127":
-        coating(color)
+        plate(out, emerald=True)
         gold = "#f4cf99"
         draw.rectangle((0, 324, 511, 511), "#193861")
         # An eclipsed disc with a thin orbital arc.
@@ -456,6 +534,8 @@ VIEWS = {
 
 def preview(out, name):
     textures(out)
+    if name == "burrow127":
+        preview_plate(out)
     PREVIEW.mkdir(exist_ok=True)
     scene = bpy.context.scene
     # The long softbox gives polished barrels and silvering a reference
@@ -566,6 +646,7 @@ def bake(out):
             mat["pbrMetallicRoughness"].update(baseColorTexture=dict(index=0),
                                               metallicRoughnessTexture=dict(index=2))
             mat["normalTexture"] = dict(index=1)
+            plate_material(doc, mat)
         path.write_text(json.dumps(doc))
         files.append(path)
     path = out/PACK.name

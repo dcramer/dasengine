@@ -33,10 +33,11 @@ if "bpy" in sys.modules:
     sys.path.insert(0, str(HERE.parent))
     from house_furniture import studio, textures
     from workshop_models import prepare
+    from burrow_models import preview_plate
 else:
     from PIL import Image, ImageDraw
     from accessories_models import band, disk, knurl, paint_grip, panel, words
-    from burrow_models import socket_head
+    from burrow_models import chamber, plate, plate_material, socket_head
     from eq_models import Model, O, V, X, Y, Z, atlas, finder_shoe, finishes, uv
     from yard_extras_models import linen
 
@@ -68,17 +69,17 @@ def schmidt(m, p):
         a = tau*i/48
         ray = X*cos(a)-Y*sin(a)
         normal = (-Z+ray*(radius/3400)).unit()
-        return p+ray*radius-Z*193, normal, (128+radius*cos(a)*.85, 229-radius*sin(a)*.85)
+        return p+ray*radius-Z*193, normal, (256+240*radius*cos(a)/101.6, 256-240*radius*sin(a)/101.6)
 
     for i in range(48):
-        m.face("optic", *zip(point(i, 33.8), point(i, 101.6),
+        m.face("corrector", *zip(point(i, 33.8), point(i, 101.6),
                              point(i+1, 101.6), point(i+1, 33.8)))
     # Turn inward from the retaining ring to the secondary's central badge.
     m.turn(p, -Z, [(33.8, 193), (35, 194, "jet"), (35, 197, "black"),
                    (33, 199, "edge"), (32, 199, "ember"), (32, 207, "cast"),
                    (30, 209, "edge"), (28, 209, "jet"), (27, 208, "oxide"),
                    (13, 208, "black"), (12, 210, "ember"), (11, 211, "copper"),
-                   (0, 211, "jet")], 48)
+                   (0, 211, "jet")], 36)
     for i in range(3):
         a = tau*i/3
         socket_head(m, p+(X*sin(a)+Y*cos(a))*20-Z*208, -Z, 3.8)
@@ -143,16 +144,17 @@ def visual_back(m, p):
     focus = p+V(68, -20, 166)
     m.turn(focus, Z, [(17, 0), (17, 2, "oxide"), (15, 4, "edge"),
                       (10, 4, "jet"), (10, 10, "brass"), (13, 10, "brass"),
-                      (14, 11, "champagne"), (14, 15, "brass")], 32)
-    knurl(m, focus, Z, 15, 40, 15, 1, 16, "rubber")
+                      (14, 11, "champagne"), (14, 15, "brass")], 24)
+    knurl(m, focus, Z, 15, 40, 15, 1, 12, "rubber")
     m.turn(focus, Z, [(14, 40), (14, 43, "brass"), (12, 45, "champagne"),
-                      (10, 45, "brass"), (9, 44, "oxide"), (0, 44, "jet")], 32)
+                      (10, 45, "brass"), (9, 44, "oxide"), (0, 44, "jet")], 24)
     socket_head(m, focus+Z*44, Z, 3)
 
 
 def meridian8(m):
     p = Y*146
     schmidt(m, p)
+    chamber(m, p, 101.6, -192, 126, 33.8, "primary_indigo")
     tube(m, p)
     visual_back(m, p)
     # Sink the existing stepped shoe into the rear casting. Keep the
@@ -388,11 +390,12 @@ def artwork(out, name):
     draw = ImageDraw.Draw(color)
     if name == "solar_filter":
         silver(color)
+    elif name == "meridian8":
+        plate(out, emerald=False)
+        carbon(color, draw)
     else:
         coating(color)
-        if name == "meridian8":
-            carbon(color, draw)
-        elif name == "cmos_camera":
+        if name == "cmos_camera":
             draw.rectangle((0, 332, 511, 511), "#da1734")
             for i, height in enumerate([18, 34, 55, 27, 12]):
                 x = 60+i*11
@@ -451,6 +454,8 @@ VIEWS = {
 
 def preview(out, name):
     textures(out)
+    if name == "meridian8":
+        preview_plate(out)
     PREVIEW.mkdir(exist_ok=True)
     scene = bpy.context.scene
     # The long softbox gives polished barrels and silvering a reference
@@ -518,6 +523,7 @@ def bake(out):
             mat["pbrMetallicRoughness"].update(baseColorTexture=dict(index=0),
                                               metallicRoughnessTexture=dict(index=2))
             mat["normalTexture"] = dict(index=1)
+            plate_material(doc, mat)
         path.write_text(json.dumps(doc))
         files.append(path)
     path = out/PACK.name

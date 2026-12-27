@@ -1,4 +1,5 @@
 // Offline only. Run with the reference checkout as argument (see data/CREDITS.md).
+// Append --pack-only to leave the ephemeris and star catalogues alone.
 const A = require('astronomy-engine');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -76,7 +77,8 @@ function writeMotion() {
     out += '];\n';
     fs.writeFileSync(file,out);
 }
-writeMotion();
+const packOnly = process.argv.includes('--pack-only');
+if (!packOnly) writeMotion();
 
 const out = name => path.join(client,'data',name);
 function catalogue() {
@@ -132,7 +134,7 @@ function catalogue() {
     fs.writeFileSync(out('sky_tiles.bin'),data);
     console.log(count,'faint stars in',cells.size,'cells,',data.length,'bytes and',segments.length/4,'lines');
 }
-catalogue();
+if (!packOnly) catalogue();
 
 const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sky-'));
 const file = name => path.join(dir,name);
@@ -185,8 +187,137 @@ function dome() {
 }
 dome();
 
-// Unit discs in the skyBasis of bodies.ts. The observer is along +Z, +Y
-// points to celestial north. Project the oblate planet along the line of sight.
+const clamp = x => Math.max(0,Math.min(1,x));
+function smooth(lo,hi,x) {
+    const t = clamp((x-lo)/(hi-lo));
+    return t*t*(3-2*t);
+}
+const mix = (a,b,t) => a.map((x,i)=>x+(b[i]-x)*t);
+const bell = x => Math.exp(-x*x);
+const wrap = lon => lon-360*Math.floor((lon+180)/360);
+const byte = x => Math.round(255*clamp(x/255));
+const redSpot = (0.3643-0.5)*360; // longitude in the source mosaic
+
+// Keep the survey geography and fine structure. Apply the larger-scale
+// corrections in east longitude and latitude (degrees), before mipmapping.
+function mars([r,g,b], lon, lat) {
+    // The red channel best separates basalt from dust. Keep the ochre
+    // highlands distinct even when most craters have filtered away.
+    const region = (x,y,w,h) => bell(wrap(lon-x)/w)*bell((lat-y)/h);
+    // Hellas, Tharsis, Arabia. Below, Acidalia and Mare Erythraeum,
+    // then Sinus Sabaeus and Solis Lacus.
+    const dust = region(68,-42,21,13) + region(-110,8,36,26) + region(24,19,32,24);
+    const lava = region(-34,46,28,22) + region(-25,-24,33,14)
+        + region(20,-8,25,6) + region(-87,-26,13,8);
+    // Syrtis Major narrows northwards, then bends west at Nili Fossae.
+    const syrtis = smooth(-20,-6,lat)*smooth(23,14,lat)
+        * bell(wrap(lon-68+0.22*lat)/Math.max(4,14-0.45*lat));
+    const basalt = smooth(194,65,r+g*0.24-48*lava-88*syrtis);
+    const canyon = region(-66,-9,25,3)*smooth(184,105,r);
+    const shade = 0.52*(r-170)+0.28*(g-77)+22*dust-31*canyon;
+    const rock = mix([211,112,66],[106,86,76],basalt);
+    const soil = rock.map((v,i)=>v+shade*(1-0.49*basalt)*[0.72,0.88,0.64][i]);
+    // Let the residual ice follow the image. Add scalloped seasonal frost
+    // to keep a bright cap when viewed almost edge on.
+    const edge = 1.7*Math.sin(5*lon*rad)+0.9*Math.cos(13*lon*rad+lat*0.1)
+        +0.7*Math.sin(27*lon*rad)+1.5*clamp((r-140)/75);
+    const polar = Math.abs(lat)+edge;
+    const ice = Math.max(smooth(128,210,b),smooth(74,76,polar));
+    return mix(soil,[250,247,244],ice);
+}
+
+function jupiter(rgb, lon, lat) {
+    // Longitude relative to the storm in the Solar System Scope mosaic.
+    const x = wrap(lon-redSpot), a = x*rad;
+    const dx = x/9.4, dy = (lat+21)/5.9;
+    const radius = Math.hypot(dx,dy);
+    const wake = bell((x+28)/22)*bell((lat+16)/6);
+    const [r,g,b] = rgb;
+    // Red/brown cloud opacity varies much more than belt latitude.
+    const opacity = smooth(-2,62,r-b);
+    const neb = bell((lat-12)/6.8), seb = bell((lat+14)/7.2);
+    const split = bell((lat+14+0.9*Math.sin(8*a))/1.65);
+    const rust = opacity*(0.77*neb+0.62*seb*(1-0.65*split));
+    const cream = bell(lat/7);
+    const value = (g-172)*(0.37+0.55*wake)+11*split;
+    let cloud = [r+value+13+18*cream-32*rust,
+                 g+value+4+6*cream-67*rust,
+                 b+value-7-16*cream-54*rust];
+    // Blue-grey plumes curl south from irregularly spaced NEB hot spots.
+    const phase = 14*a+1.4*Math.sin(3*a)+0.55*Math.sin(8*a);
+    const plume = bell((lat-7+4*Math.cos(phase+0.26*lat))/1.8);
+    const blue = smooth(0,30,b-r+6)*smooth(0,7,lat)*smooth(12,6,lat);
+    cloud = mix(cloud,[78,100,124],0.66*blue+0.47*plume*bell((lat-6)/4));
+    // Pale hollow, dark outer lip and a winding terracotta core.
+    const spiral = Math.sin(2*Math.atan2(dy,dx)+13*radius+0.04*g);
+    const edge = radius+0.032*spiral;
+    cloud = mix(cloud,[251,230,199],0.84*bell((edge-1.14)/0.24));
+    const vortex = 0.52*(r-195)+13*spiral-31*bell((radius-0.87)/0.12);
+    cloud = mix(cloud,[214+vortex,99+vortex,61+0.74*vortex],smooth(1.02,0.86,edge));
+    // Temperate anticyclones, including Oval BA south of the wake.
+    for (const [cx,cy,w,h] of [[-19,-32,4.7,3], [24,-39,3.2,2], [43,-40,2.6,1.9],
+                                [-76,-40,3,2], [132,-40,3.3,2.2], [-146,35,3,2]]) {
+        const d = Math.hypot(wrap(x-cx)/w,(lat-cy)/h);
+        cloud = mix(cloud,[104,81,67],0.36*bell((d-1.1)/0.23));
+        cloud = mix(cloud,[252,240,217],0.85*smooth(1.1,0.55,d));
+    }
+    return mix(cloud,[91,107,125],0.85*smooth(47,88,Math.abs(lat)));
+}
+
+function saturn([r,g,b], lon, lat) {
+    const y = Math.abs(lat);
+    const band = 7*bell(lat/9)-14*bell((lat-16)/5)-11*bell((lat+21)/4)
+        +3*Math.cos(lat*0.72)+1.8*Math.sin(1.55*lat);
+    const gold = [r+band+5,g+band-3,b+band-17];
+    // Radius of the polar jet measured perpendicular to each of six sides.
+    const side = (90-lat)*Math.cos(wrap(lon*6)*rad/6);
+    const hood = mix(gold,[106,113,115],0.54*smooth(49,84,y));
+    return mix(hood,[58,77,81],0.52*smooth(14,11,side));
+}
+
+function surfaceMap(key) {
+    const w=1024, h=512;
+    const pixels = Buffer.alloc(w*h*3);
+    const source = convert([webp(key),'-resize',w+'x'+h+'!','-virtual-pixel','tile',
+        '-unsharp','0x1.6+0.65+0.015','-depth','8','rgb:-']);
+    const paint = {mars,jupiter,saturn}[key];
+    for (let j=0;j<h;j++) for (let i=0;i<w;i++) {
+        const lon = 360*i/(w-1)-180, lat = 90-180*j/(h-1);
+        let x = i, y = j;
+        if (key==='jupiter') {
+            // Advect the survey filaments through a row of counter-rotating
+            // eddies. A rapidly falling angular velocity stretches their edges.
+            for (const [cx,cy,width,height,spin] of [
+                [redSpot,-21,10,6,1.9], [-65,-16,5,3,-3.3], [-73,-18,4,3,3.8],
+                [-80,-14,5,3,-3.1], [-91,-18,7,3,2.6], [-107,-16,5,4,-2.9],
+                [12,13,5,3,2.3], [74,9,6,3,-2.7], [155,14,8,4,2.2]]) {
+                const dx = wrap(lon-cx)/width, dy = (lat-cy)/height;
+                const turn = spin*Math.exp(-dx*dx-dy*dy);
+                x += width*(dx*(Math.cos(turn)-1)-dy*Math.sin(turn))*w/360;
+                y -= height*(dy*(Math.cos(turn)-1)+dx*Math.sin(turn))*h/180;
+            }
+        }
+        const from = (Math.round(y)*w+(Math.round(x)+w)%w)*3;
+        const rgb = paint(source.subarray(from,from+3),lon,lat);
+        pixels.set(rgb.map(byte),3*(j*w+i));
+    }
+    // The two ends are encoded in independent BC7 blocks. Feather toward
+    // their common meridian and give both encoders identical edge blocks.
+    for (let j=0;j<h;j++) for (let i=0;i<9;i++) {
+        const left=3*(j*w+i), right=3*((j+1)*w-1-i);
+        for (let k=0;k<3;k++) {
+            const centre=pixels[3*j*w+k];
+            for (const edge of [left+k,right+k]) {
+                pixels[edge]=byte(centre+(pixels[edge]-centre)*smooth(3,9,i));
+            }
+        }
+    }
+    convert(['-size',w+'x'+h,'-depth','8','rgb:-',file(key+'.png')],pixels);
+}
+
+// Unit equatorial radius in the same epoch frame as the rings. The
+// importer turns +Z towards the observer into game -Z. Keep all longitudes
+// so spinning the mesh about the IAU pole exposes the far hemisphere.
 function planet(id, flattening) {
     const name = bodies[id], key = name.toLowerCase();
     const eq = A.Equator(name,epoch,site,false,false);
@@ -195,55 +326,62 @@ function planet(id, flattening) {
     const axis = A.RotationAxis(name,epoch.AddDays(-eq.dist/173.1446));
     const pole = local(vec(axis.north));
     const node = unit(cross(local([0,0,1]),pole));
-    const spin = axis.spin*rad;
+    const days = epoch.ut;
+    const spot = -(339+8*(2000+days/365.25-2020.58)/0.34+241.65+0.266*days);
+    const spin = (axis.spin+(id===4 ? spot-redSpot : 0))*rad;
     const prime = sub(scale(node,Math.cos(spin)),scale(cross(pole,node),-Math.sin(spin)));
     const east = cross(pole,prime);
-    const sun = local(unit(sub(vec(A.GeoVector('Sun',epoch,true)),vec(A.GeoVector(name,epoch,true)))));
-    const stretch = p => sub(p,scale(pole,-dot(p,pole)*flattening/(1-flattening)));
-    const sight = stretch([0,0,1]);
-    const days = epoch.ut;
-    const spot = -(339+8*(2000+days/365.25-2020.58)/0.34+241.65+0.266*days)*rad;
-    const image = webp(key);
-    const [w,h] = execFileSync('identify',['-format','%w %h',image]).toString().split(' ').map(Number);
-    const map = convert([image,'-depth','8','rgb:-']);
-    const n = 256, pixels=Buffer.alloc(n*n*3);
-    const limb = p => 1/Math.sqrt(dot(p,p)-dot(p,sight)**2/dot(sight,sight));
-    for (let j=0;j<n;j++) for (let i=0;i<n;i++) {
-        let p = stretch([(2*i+1)/n-1,1-(2*j+1)/n,0]);
-        p = scale(p,Math.min(1,0.9999*limb(p)));
-        const a = dot(sight,sight), b = dot(p,sight);
-        const z = (Math.sqrt(b*b+a*(1-dot(p,p)))-b)/a;
-        const surface = sub(p,scale(sight,-z));
-        const lon = Math.atan2(dot(surface,east),dot(surface,prime));
-        const u = id===4 ? (lon-spot)/(2*Math.PI)+0.3643 : lon/(2*Math.PI)+0.5;
-        const v = 0.5-Math.asin(dot(surface,pole))/Math.PI;
-        const index = 3*(Math.min(h-1,Math.floor(v*h))*w+Math.floor((u-Math.floor(u))*w));
-        const light = Math.max(0,dot(unit(stretch(surface)),sun))**0.35;
-        for (let k=0;k<3;k++) pixels[(j*n+i)*3+k] = Math.round(map[index+k]*light);
+    surfaceMap(key);
+    const vertices=[], normals=[], uv=[], indices=[];
+    const n=96, m=n/2;
+    for (let j=0;j<=m;j++) for (let i=0;i<=n;i++) {
+        const u=i/n, v=j/m;
+        const lon = (i===n ? -180 : 360*u-180)*rad, lat=(90-180*v)*rad;
+        const ray = sub(scale(prime,Math.cos(lon)),scale(east,-Math.sin(lon)));
+        const ring = scale(ray,Math.cos(lat));
+        vertices.push(sub(ring,scale(pole,-Math.sin(lat)*(1-flattening))));
+        normals.push(unit(sub(ring,scale(pole,-Math.sin(lat)/(1-flattening)))));
+        uv.push([u,v]);
+        if (i===n || j===m) continue;
+        const a=j*(n+1)+i, b=a+n+1;
+        if (j>0) indices.push(a,b,a+1);
+        if (j<m-1) indices.push(a+1,b,b+1);
     }
-    convert(['-size',n+'x'+n,'-depth','8','rgb:-',file(key+'.png')],pixels);
-    const vertices=[[0,0,0]], indices=[], count=128;
-    for (let i=0;i<count;i++) {
-        const angle=2*Math.PI*i/count, p=[Math.cos(angle),Math.sin(angle),0];
-        vertices.push(scale(p,limb(stretch(p))));
-        indices.push(0,i+1,(i+1)%count+1);
-    }
-    model(key,vertices,vertices.map(()=>[0,0,1]),vertices.map(([x,y])=>[(1+x)/2,(1-y)/2]),indices);
+    model(key,vertices,normals,uv,indices);
     if (id===5) rings(pole);
 }
 
 function rings(pole) {
-    convert([webp('ring'),'-background','black','-alpha','remove','-resize','512x16!',file('rings.png')]);
+    const n=1024, pixels=Buffer.alloc(n*3);
+    const dust = convert([webp('ring'),'-resize',n+'x1!','-depth','8','rgba:-']);
+    for (let i=0;i<n;i++) {
+        const r = 1.236+1.091*i/(n-1);
+        const opacity = dust[i*4+3]/255, grain = dust[i*4]-115;
+        // Twice the globe's exposure in catalogue.rs. Premultiply the
+        // crepe ring over black and leave a hairline at the Encke gap.
+        let rgb;
+        if (r<1.525) rgb = scale([84,77,80],opacity*smooth(1.238,1.46,r));
+        else if (r<1.94) rgb = scale([170,153,125],0.83+0.18*opacity+0.003*grain);
+        else if (r<2.035) rgb = [2,2,3];
+        else rgb = scale([122,117,108],(0.97+0.002*grain)*(1-0.76*bell((r-2.216)/0.005)));
+        pixels.set(rgb.map(byte),3*i);
+    }
+    convert(['-size',n+'x1','-depth','8','rgb:-',file('rings.png')],pixels);
     const x = unit(cross(pole,[0,0,1])), y = cross(pole,x);
     const vertices=[], uv=[], indices=[];
-    for (let i=0;i<=160;i++) {
-        const a = i*Math.PI/80;
-        const p = sub(scale(x,Math.cos(a)),scale(y,-Math.sin(a)));
-        vertices.push(scale(p,1.236),scale(p,2.327));
-        uv.push([0,0.5],[1,0.5]);
-        if (i<160) {
-            const j=2*i;
-            indices.push(j,j+1,j+2,j+2,j+1,j+3);
+    // Sparse C ringlets show the globe between them. Leave the Cassini
+    // Division physically open so it survives texture filtering.
+    for (const [inner,outer] of [[1.236,1.25],[1.29,1.31],[1.345,1.38],
+                                [1.41,1.45],[1.47,1.94],[2.035,2.327]]) {
+        for (let i=0;i<=160;i++) {
+            const a = i*Math.PI/80;
+            const p = sub(scale(x,Math.cos(a)),scale(y,-Math.sin(a)));
+            const j=vertices.length;
+            for (const r of [inner,outer]) {
+                vertices.push(scale(p,r));
+                uv.push([(r-1.236)/1.091,0.5]);
+            }
+            if (i<160) indices.push(j,j+1,j+2,j+2,j+1,j+3);
         }
     }
     model('rings',vertices,vertices.map(()=>pole),uv,indices);
@@ -251,6 +389,6 @@ function rings(pole) {
 planet(3,0);
 planet(4,0.0649);
 planet(5,0.098);
-execFileSync('cargo',['das','import',path.join(client,'assets/sky.pack'),'pixels=130','pixels.milkyway=1024',...models],{stdio:'inherit'});
+execFileSync('cargo',['das','import',path.join(client,'assets/sky.pack'),'pixels=235','pixels.milkyway=1024',...models],{stdio:'inherit'});
 fs.rmSync(dir,{recursive:true});
-execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);
+if (!packOnly) execFileSync('rustfmt',['--edition','2024',path.join(client,'../shared/src/epoch.rs')]);
