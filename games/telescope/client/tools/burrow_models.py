@@ -1,0 +1,518 @@
+# /// script
+# dependencies = ["pillow==11.3.0"]
+# ///
+"""taskset -c 0-3 uv run games/telescope/client/tools/burrow_models.py
+
+Blender 5.2.6. Append --render for Cycles stills in /tmp/burrow_preview,
+--check to compare a temporary rebuild with the entire committed pack.
+
+Millimetres, game axes throughout (no gear::IMPORT). Place altaz_head on
+the tripod at (0, 920, 0). Burrow's rail sole O sits at (0, 200, 0) in
+the head. The altitude axis is +X through (0, 300, 0) there.
+
+In the tube frame, aim down -Z. Seat the diagonal at (0, 100, 182.5).
+Its eyepiece shoulder is (0, 148, 206.5), pointing up. For direct viewing
+rotate an eyepiece +90 degrees about X onto the visual back instead.
+For finder850 and red_dot roll +45 degrees about Z and move out 78 and
+84 mm respectively along the rolled Y from (0, 100, 120).
+"""
+import json
+from math import cos, exp, hypot, sin, sqrt, tau
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+sys.dont_write_bytecode = True
+HERE = Path(__file__).resolve()
+PACK = HERE.parents[1]/"assets/burrow.pack"
+PREVIEW = Path("/tmp/burrow_preview")
+NAMES = ("burrow127", "altaz_head", "eyepiece_40", "eyepiece_6")
+
+if "bpy" in sys.modules:
+    import bpy
+    from mathutils import Vector
+    sys.path.insert(0, str(HERE.parent))
+    from house_furniture import studio, textures
+    from workshop_models import prepare
+else:
+    from PIL import Image, ImageChops, ImageDraw
+    from accessories_models import band, disk, knurl, paint_grip, words
+    from eq_models import Model, O, V, X, Y, Z, atlas, finder_shoe, finishes, uv
+    from yard_extras_models import linen
+
+    finishes.update({
+        "midnight": ("193861", .25, .59),
+        "enamel": ("ffffff", .25, .59),
+        "bronze": ("ca945f", .32, .83),
+        "champagne": ("f2cf99", .28, .84),
+        "brass": ("efb660", .3, .88),
+        "chrome": ("eaf1fa", .16, .97),
+        "aluminium": ("d9e6f6", .085, .97),
+        "oxide": ("1c202b", .38, .65),
+        "emerald": ("10c48a", .24, .73),
+        "cast": ("414650", .5, .49),
+        "optic": ("ffffff", .09, .48),
+        "engraved": ("ffffff", .32, .75),
+    })
+
+
+def socket_head(m, p, axis, r=4):
+    # Hex recess down to the parent face.
+    def hexagon(ray, height):
+        if ray.length() < r*.55:
+            flat = max(abs(ray.unit().dot(X*cos(a)+axis.cross(X)*sin(a)))
+                       for a in (tau/12, tau/4, 5*tau/12))
+            return ray*(cos(tau/12)/flat)
+
+    m.turn(p, axis, [(r, 0), (r, r*.38, "oxide"), (r*.88, r*.5, "nickel"),
+                     (r*.49, r*.5, "black"), (r*.47, r*.42, "edge"),
+                     (r*.47, 0, "flock")], 12, reshape=hexagon)
+
+
+def corrector(m, p):
+    # Concave front surface, 190 mm radius. Use a continuous normal across
+    # the coating and silvered spot. UVs project straight down the bore.
+    def sample(j, r):
+        a = tau*j/48
+        ray = X*cos(a)-Y*sin(a)
+        depth = sqrt(190**2-r*r)
+        point = p+ray*r+Z*(depth-344)
+        normal = (-Z*depth-ray*r)*(1/190)
+        return point, normal, (128+1.35*r*cos(a), 229-1.35*r*sin(a))
+
+    for i in range(48):
+        inner = 0
+        for r in [10, 19, 20, 23, 33, 43, 53, 63.5]:
+            ring = [sample(i, inner), sample(i, r), sample(i+1, r)]
+            if inner:
+                ring.append(sample(i+1, inner))
+            mat = "aluminium" if r <= 19 else "oxide" if r == 20 else "optic"
+            points, normals, coords = zip(*ring)
+            m.face(mat, points, normals, coords if mat == "optic" else None)
+            inner = r
+
+
+def tube_wall(m, p):
+    # Print directly on the enamel on both flanks, upright from either side.
+    for i in range(48):
+        corners, normals, coords = [], [], []
+        side = 1 if i < 24 else -1
+        for j, z in [(i, -142), (i+1, -142), (i+1, 98), (i, 98)]:
+            ray = X*sin(tau*j/48)-Y*cos(tau*j/48)
+            corners.append(p+ray*71+Z*z)
+            normals.append(ray)
+            coords.append((256-2*(z+22)*side, 415-18*(j%24-12)*side))
+        if 8 <= i%24 < 16:
+            m.face("enamel", corners, normals, coords)
+        else:
+            m.face("midnight", corners, normals)
+
+
+def burrow127(m):
+    p = Y*100
+    # Serrated retaining ring, black knife edges and a turned front lip.
+    m.turn(p, Z, [(63.5, sqrt(190**2-63.5**2)-344), (63.5, -169, "flock"),
+                  (64.3, -170, "black"), (66, -170, "oxide"), (66, -173, "flock"),
+                  (65.2, -174, "oxide"), (66, -175, "flock"), (66, -177, "flock"),
+                  (65.2, -178, "oxide"), (66, -179, "flock"), (66, -181.5, "oxide"),
+                  (67, -182.5, "edge"), (71.5, -182.5, "bronze"), (73, -181, "champagne"),
+                  (73, -176, "bronze"), (72, -175, "oxide"), (72, -174, "oxide"),
+                  (73, -173, "bronze"), (73, -148, "bronze"), (73, -146, "champagne"),
+                  (71, -144, "oxide"), (71, -142, "black")], 48)
+    corrector(m, p)
+    tube_wall(m, p)
+    m.turn(p, Z, [(71, 98), (71, 100, "black"), (73, 102, "champagne"),
+                  (73, 136, "bronze"), (71, 138, "champagne"), (65, 138, "bronze"),
+                  (64, 137, "oxide"), (62, 137, "oxide"), (61, 139, "black"),
+                  (59, 140, "edge"), (28, 140, "cast"), (26, 142, "bronze"),
+                  (24, 142, "champagne"), (23, 143, "oxide")], 48)
+
+    # The optical stop is 32.5 mm down from the 1.25 inch seat. Leave
+    # room for the 28 mm star diagonal spigot and a brass compression ring.
+    m.turn(p, Z, [(23, 143), (23, 150, "black"), (22, 151, "edge"),
+                  (19, 151, "oxide"), (19, 154, "steel"), (20, 155, "black"),
+                  (20, 179, "oxide"), (20, 180, "champagne"), (20, 182, "black"),
+                  (19.5, 182.5, "edge"), (16.5, 182.5, "black"), (16.1, 182.1, "steel"),
+                  (16.1, 176, "black"), (16.1, 171, "brass"), (16.1, 150, "oxide"),
+                  (13, 150, "black"), (13, 142, "flock"), (12, 141, "black"),
+                  (13, 140, "flock"), (13, 122, "flock"), (0, 122, "flock")])
+    at = p+Z*173.5
+    m.turn(at, Y, [(2, 19), (2, 25, "steel"), (5, 25, "brass")], 24)
+    knurl(m, at, Y, 25, 32, 5.6, .6, 12, "brass")
+    m.turn(at, Y, [(5, 32), (0, 32, "brass")], 24)
+
+    focus = p+V(43, -13, 140)
+    m.turn(focus, Z, [(13, 0), (13, 3, "oxide"), (12, 4, "edge"),
+                      (8, 4, "black"), (8, 8, "brass"), (11, 9, "bronze"),
+                      (11, 12, "brass"), (10.5, 12.5, "champagne")], 40)
+    knurl(m, focus, Z, 12.5, 36, 11.5, 1, 20, "rubber")
+    m.turn(focus, Z, [(10.5, 36), (10.5, 39, "brass"), (9.5, 40, "champagne"),
+                      (7.8, 40, "bronze"), (7.2, 39.4, "oxide"), (0, 39.4, "black")], 40)
+    socket_head(m, focus+Z*39.4, Z, 3)
+    for i in range(6):
+        a = tau*(i+.5)/6
+        socket_head(m, p+(X*cos(a)+Y*sin(a))*68+Z*138, Z, 2.6)
+
+    # Reuse Larkspur's two-level shoe and shift its curved root into the
+    # larger rear casting. Retain both 20 micron flank clearances.
+    shoe = Model()
+    finder_shoe(shoe)
+    offset = p+(Y-X).unit()*36+Z*(120-331.5)
+    for mat, corners in shoe.faces.items():
+        m.faces.setdefault(mat, []).extend((q+offset, n, t) for q, n, t in corners)
+
+    m.prism(O, X, Y, [(-21.5, 0), (21.5, 0), (16, 20), (-16, 20)], 256, "oxide", 2)
+    m.box(Y*21, X, Y, 29, 4, 246, "edge", .8)
+    for end in [-1, 1]:
+        m.box(Y*27+Z*(103*end), X, Y, 24, 12, 36, "black", 2)
+        for side in [-1, 1]:
+            socket_head(m, V(side*10, 9, 128*end), Z*end)
+
+
+def fork(m):
+    # One swept cheek with a through-window. Clockwise around the hole,
+    # counterclockwise around the casting, with a chamfer on both faces.
+    outside = [(-39, 51), (42, 51), (129, 110), (151, 142), (151, 314),
+               (142, 324), (122, 324), (113, 314), (113, 166), (96, 144), (-39, 86)]
+    inside = [(19, 69), (38, 69), (115, 121), (137, 150), (137, 251),
+              (134, 255), (130, 255), (127, 251), (127, 160), (104, 131), (19, 78)]
+    for sign in (-1, 1):
+        def edge(path, inset, z):
+            points = [V(x, y, sign*z) for x, y in path]
+            result = []
+            for i, q in enumerate(points):
+                a = (q-points[i-1]).unit()
+                b = (points[(i+1) % len(points)]-q).unit()
+                result.append(q+Z.cross(a+b)*(inset/(1+a.dot(b))))
+            return result
+
+        loops = [edge(outside, 0, 0), edge(outside, 0, 24), edge(outside, 3, 27),
+                 edge(inside, -3, 27), edge(inside, 0, 24), edge(inside, 0, 0)]
+        for a, b, mat in zip(loops, loops[1:], ["cast", "edge", "cast", "black", "oxide"]):
+            for i in range(len(a)):
+                m.face(mat, [a[i-1], a[i], b[i], b[i-1]][::sign])
+
+
+def cable(m, p, bend, length):
+    # Tangential to the worm shaft at both ferrules. Sweep a jacket down
+    # a cubic, preserving a circular section perpendicular to the tangent.
+    m.turn(p, Z, [(11, -5), (11, 3, "cast"), (9, 5, "edge"), (6, 5, "oxide"),
+                  (6, 10, "steel"), (7, 11, "brass"), (7, 22, "brass"),
+                  (5, 24, "champagne"), (3.6, 24, "oxide")], 16)
+    root = p+Z*23
+    across = bend.cross(Z).unit()
+    for i in range(13):
+        t = i/12
+        center = root+Z*(length*t)+bend*(t*t*(3-2*t))
+        axis = (Z*length+bend*(6*t*(1-t))).unit()
+        normals = [across*cos(tau*j/12)+axis.cross(across)*sin(tau*j/12) for j in range(12)]
+        ring = [center+n*4 for n in normals]
+        if i:
+            for j in range(12):
+                m.face("rubber", [prev[j-1], prev[j], ring[j], ring[j-1]],
+                       [rays[j-1], rays[j], normals[j], normals[j-1]])
+        prev, rays = ring, normals
+    end = root+Z*length+bend
+    m.turn(end, Z, [(3.6, -.5), (5, -.5, "black"), (6, 1, "edge"), (6, 9, "oxide"),
+                    (8, 11, "champagne"), (8, 16, "brass"), (12, 18, "bronze"),
+                    (12, 20, "champagne"), (11.4, 21, "oxide")], 32)
+    knurl(m, end, Z, 21, 45, 12.3, .9, 16, "brass")
+    m.turn(end, Z, [(11.4, 45), (12, 46, "oxide"), (12, 49, "brass"),
+                    (11, 50, "champagne"), (8, 50, "brass"), (7, 49, "edge"),
+                    (0, 49, "black")])
+    socket_head(m, end+Z*49, Z)
+
+
+def saddle(m):
+    # A rotating L bracket brings the bed under the tube. Match the
+    # 44 mm equatorial saddle with a pair of clamp screws on the free side.
+    m.box(V(95, 241, 0), X, Y, 22, 152, 54, "cast", 3)
+    m.prism(O, X, Y, [(-35, 169), (89, 162), (104, 168), (104, 185),
+                      (-35, 185)], 68, "cast", 3)
+    m.prism(O, X, Y, [(49, 183), (89, 183), (89, 231)], 42, "black", 2)
+    m.box(Y*192, X, Y, 84, 16, 108, "oxide", 2)
+    for side in (-1, 1):
+        path = [(22, 199), (40, 199), (40, 215), (36, 219), (17, 219)]
+        m.prism(O, X, Y, [(side*x, y) for x, y in path[::side]], 103, "black", 1.5)
+    for z in (-31, 31):
+        p = V(-40, 209, z)
+        m.turn(p, -X, [(5, -1), (5, 3, "edge"), (3, 3, "black"), (3, 11, "steel"),
+                       (9, 11, "brass"), (10, 12, "champagne")], 24)
+        knurl(m, p, X, -24, -12, 11, 1, 12, "black")
+        m.turn(p, -X, [(10, 24), (9, 25, "edge"), (5, 25, "oxide"),
+                       (4, 26, "brass"), (0, 26, "brass")], 24)
+
+
+def altaz_head(m):
+    # The fixed setting circle occupies four atlas rows, one per quadrant.
+    m.turn(O, Y, [(0, 0), (61, 0, "black"), (63, 2, "black"), (63, 8, "oxide"),
+                  (65, 10, "nickel"), (65, 12, "steel")], 48)
+    for i in range(48):
+        points, normals, coords = [], [], []
+        for j, y in [(i, 12), (i+1, 12), (i+1, 27), (i, 27)]:
+            ray = X*sin(tau*j/48)+Z*cos(tau*j/48)
+            points.append(ray*65+Y*y)
+            normals.append(ray)
+            coords.append((16+40*(j-12*(i//12)), 150+90*(i//12)+4*(27-y)))
+        m.face("engraved", points, normals, coords)
+    m.turn(O, Y, [(65, 27), (65, 29, "steel"), (61, 29, "black"), (61, 31, "oxide"),
+                  (64, 31, "black"), (64, 42, "cast"), (63, 43, "brass"),
+                  (63, 45, "brass"), (59, 49, "cast"), (56, 51, "edge"),
+                  (53, 51, "black"), (53, 57, "cast"), (0, 57, "cast")], 48)
+    m.prism(Z*64, X, Y, [(0, 29.5), (5, 41), (-5, 41)], 3, "index", .45)
+    fork(m)
+    saddle(m)
+    pivot = Y*300
+    m.turn(pivot, X, [(0, 80), (32, 80, "black"), (35, 83, "edge"), (35, 106, "cast"),
+                      (38, 109, "black"), (38, 112, "brass"), (40, 114, "edge"),
+                      (40, 150, "cast"), (38, 152, "edge"), (32, 152, "oxide"),
+                      (31, 154, "nickel"), (30, 157, "black"), (26, 157, "oxide"),
+                      (25, 158, "brass"), (24, 159, "brass"), (22, 159, "black"),
+                      (21, 158, "edge"), (0, 158, "cast")], 32)
+    m.turn(pivot, X, [(11, 158), (11, 166, "black"), (9, 168, "edge"),
+                      (0, 168, "oxide")], 6)
+    for x, y in [(-17, 71), (111, 146), (132, 264)]:
+        for side in [-1, 1]:
+            socket_head(m, V(x, y, side*27), Z*side, 5)
+    cable(m, V(132, 300, 40), V(-31, -48, 0), 97)
+    m.box(V(-44, 48, 27), X, Y, 42, 27, 56, "cast", 3)
+    cable(m, V(-48, 48, 55), V(-57, -16, 0), 116)
+
+
+def eyepiece(m, wide):
+    field = 13 if wide else 8
+    eye = 14 if wide else 10
+    top = 82 if wide else 68
+    # Internal field stop, chamfered chrome barrel and safety undercut.
+    disk(m, -Y*19, -Y, X, field, 32, (128, 229), 86)
+    m.turn(O, Y, [(field, -19), (field, -22, "flock"), (14, -22, "oxide"),
+                  (14, -25.5, "black"), (14.5, -26, "edge"), (15.4, -26, "steel"),
+                  (15.875, -25.525, "chrome"), (15.875, -11, "chrome"),
+                  (15.25, -9.5, "nickel"), (15.25, -5, "steel"),
+                  (15.875, -4.25, "chrome"), (15.875, 0, "chrome"), (18, 0, "steel"),
+                  (19, 1, "nickel"), (19, 4, "oxide")])
+    if wide:
+        m.turn(O, Y, [(19, 4), (19, 13, "chrome"), (19, 14, "black"),
+                      (20.5, 15.5, "steel"), (20.5, 17, "oxide"), (21, 18, "rubber")])
+        grip, label = 18, 51
+    else:
+        m.turn(O, Y, [(19, 4), (19, 8, "black"), (18, 9, "oxide"),
+                      (18, 13, "emerald"), (21, 16, "black"), (21, 17, "edge")])
+        grip, label = 17, 35
+    band(m, O, Y, 21, grip, label-3, 32, 8, "check", (288, 168, 128, 96 if wide else 64))
+    accent = "steel" if wide else "emerald"
+    m.turn(O, Y, [(21, label-3), (20.5, label-2, "oxide"),
+                  (20.5, label-.5, accent), (20, label, accent)])
+    band(m, O, Y, 20, label, label+13, 32, 2, "engraved", (12, 360, 488, 100))
+    m.turn(O, Y, [(20, label+13), (20.5, label+13.5, accent), (20.5, label+15, accent),
+                  (19, label+16.5, "oxide"), (19, top-11, "black"),
+                  (20, top-12, "rubber"), (21, top-12, "rubber"),
+                  (21.5, top-11, "graphite"), (21.5, top-4, "rubber"),
+                  (20.5, top-1.5, "rubber"), (18.5, top, "graphite"),
+                  (17, top, "rubber"), (16, top-1.5, "rubber"),
+                  (16, top-5, "flock"), (eye+.5, top-5, "oxide"),
+                  (eye, top-5.5, "edge"), (eye, top-7, "flock")])
+    disk(m, Y*(top-7), Y, X, eye, 32, (128, 229), 86)
+
+
+def coating(image):
+    # Violet and teal interference with a soft, off-axis streak of sky.
+    for x in range(-93, 93):
+        for y in range(-93, 93):
+            r = min(hypot(x, y)/86, 1)
+            t = sin(3.7*r)**2
+            shine = 32*exp(-((y+.45*x+35)/13)**2)
+            image.putpixel((128+x, 229+y), (int(14+22*t+shine*.7),
+                                            int(28+53*r**3+shine),
+                                            int(59+33*t+26*r**2+shine)))
+
+
+def setting_circle(color, normal):
+    cuts = Image.new("L", color.size)
+    draw = ImageDraw.Draw(cuts)
+    for row in range(4):
+        y = 150+row*90
+        for i in range(91):
+            x = 16+480*i/90
+            length = 25 if i%10 == 0 else 18 if i%5 == 0 else 10
+            draw.line((x, y, x, y+length), 255, 3 if i%5 == 0 else 1)
+            if i%10 == 5:
+                words(draw, x, y+40, str((360-row*90-i)%360), 22, 255)
+    color.paste("#141923", (0, 132, 512, 512))
+    color.paste("#f6f3df", mask=cuts)
+
+    def slope(x, y):
+        return ImageChops.subtract(ImageChops.offset(cuts, x, y),
+                                   ImageChops.offset(cuts, -x, -y), 5, 128)
+
+    relief = Image.merge("RGB", (slope(-1, 0), slope(0, 1), Image.new("L", cuts.size, 255)))
+    normal.paste(relief.crop((0, 132, 512, 512)), (0, 132))
+
+
+def artwork(out, name):
+    # Match workshop's brushed and pebbled patches. Modulate the latter
+    # with the Poly Haven CC0 scan decoded from house_props.pack.
+    atlas(out, name)
+    for channel, suffix in [("color", ""), ("normal", "-n"), ("orm", "-r")]:
+        image = Image.open(out/f"{name}_{channel}.png").convert("RGB")
+        grain = image.crop((0, 0, 256, 128)).resize((128, 64))
+        grain = grain.resize((256, 128), Image.Resampling.NEAREST)
+        scan = Image.open(out/f"cloth{suffix}.png").resize((128, 128))
+        if channel == "orm":
+            scan = Image.merge("RGB", (scan.getchannel(0), scan.getchannel(1), scan.getchannel(0)))
+        grain.paste(Image.blend(grain.crop((128, 0, 256, 128)), scan, .24), (128, 0))
+        image.paste(grain)
+        image.save(out/f"{name}{suffix}.png")
+    color = Image.open(out/f"{name}.png").convert("RGB")
+    normal = Image.open(out/f"{name}-n.png").convert("RGB")
+    draw = ImageDraw.Draw(color)
+    if name == "altaz_head":
+        setting_circle(color, normal)
+    elif name == "burrow127":
+        coating(color)
+        gold = "#f4cf99"
+        draw.rectangle((0, 324, 511, 511), "#193861")
+        # An eclipsed disc with a thin orbital arc.
+        draw.ellipse((66, 375, 129, 438), fill=gold)
+        draw.ellipse((81, 370, 135, 424), fill="#193861")
+        draw.arc((54, 391, 150, 429), 343, 163, gold, 3)
+        draw.polygon([(124, 377), (127, 388), (138, 391), (127, 394),
+                      (124, 405), (121, 394), (110, 391), (121, 388)], "white")
+        words(draw, 302, 390, "BURROW   127", 41, "#f6f5ee")
+        draw.line((166, 420, 435, 420), gold, 3)
+        words(draw, 301, 441, "MAK-CASS    /    1500 mm    f/11.8", 17, gold)
+    else:
+        coating(color)
+        paint_grip(color, normal)
+        wide = name == "eyepiece_40"
+        ink = "#101620" if wide else "#eff9f4"
+        draw.rectangle((0, 326, 511, 511), "#d6dce3" if wide else "#161924")
+        words(draw, 143, 407, "40 mm" if wide else "6 mm", 59, ink)
+        draw.line((251, 375, 251, 445), ink if wide else "#10c48a", 4)
+        words(draw, 360, 395, "PLOSSL" if wide else "PLANETARY", 28, ink)
+        if wide:
+            # The bundled Pillow font lacks the precomposed capital Ö.
+            for x in (347, 355):
+                draw.ellipse((x-2, 379, x+2, 383), ink)
+        words(draw, 360, 427, "WIDE FIELD" if wide else "LONG ER", 19, ink if wide else "#50ffbf")
+    color.save(out/f"{name}.png")
+    normal.save(out/f"{name}-n.png")
+
+
+def design(out):
+    linen(out)
+    for name in NAMES:
+        m = Model()
+        if name == "burrow127":
+            burrow127(m)
+        elif name == "altaz_head":
+            altaz_head(m)
+        else:
+            eyepiece(m, name == "eyepiece_40")
+        artwork(out, name)
+        for mat in ("brass", "bronze", "champagne", "chrome", "emerald"):
+            if mat in m.faces:
+                m.faces[mat] = [(p, n, uv("steel", (u-272)/64, (v-24)/64))
+                                for p, n, (u, v) in m.faces[mat]]
+        data = {key: (finishes[key], corners) for key, corners in m.faces.items()}
+        (out/f"{name}.json").write_text(json.dumps(data))
+        print(name, sum(len(c) for c in m.faces.values())//3, "triangles", flush=True)
+
+
+# Targets and camera offsets in the game frame.
+VIEWS = {
+    "burrow127": [((0, 87, 0), (481, 248, -480)),
+                  ((0, 100, -156), (55, 44, -348)),
+                  ((7, 100, 145), (116, 90, 332)),
+                  ((-54, 152, 120), (-126, 102, 114))],
+    "altaz_head": [((24, 132, 58), (-592, 261, 845)),
+                   ((60, 221, 0), (401, 253, 390)),
+                   ((0, 36, 0), (72, 51, 271))],
+    "eyepiece_40": [((0, 28, 0), (-29, 105, 234)), ((0, -5, 0), (28, -83, 104))],
+    "eyepiece_6": [((0, 20, 0), (-28, 101, 203)), ((0, -5, 0), (28, -83, 104)),
+                   ((0, 63, 0), (29, 98, 43))],
+}
+
+
+def preview(out, name):
+    textures(out)
+    PREVIEW.mkdir(exist_ok=True)
+    scene = bpy.context.scene
+    # The long softbox gives polished barrels and silvering a reference
+    # reflection in addition to the two overhead studio lights.
+    offset = Vector((.48, -2, -.25))
+    bpy.ops.object.light_add(type="AREA", location=offset)
+    light = bpy.context.object
+    light.data.energy = 75
+    light.data.shape = "RECTANGLE"
+    light.data.size = .65
+    light.data.size_y = 2.6
+    light.rotation_euler = offset.to_track_quat("Z", "Y").to_euler()
+    for i, ((x, y, z), (dx, dy, dz)) in enumerate(VIEWS[name]):
+        target = Vector((-x, z, y))*.001
+        offset = Vector((-dx, dz, dy))*.001
+        path = PREVIEW/f"{name}_{i}.png"
+        if not i:
+            studio(target, offset, path, 880, 8)
+        else:
+            scene.camera.location = target+offset
+            scene.camera.data.clip_start = .001
+            scene.camera.rotation_euler = offset.to_track_quat("Z", "Y").to_euler()
+            scene.render.filepath = str(path)
+            bpy.ops.render.render(write_still=True)
+
+
+def build(out, render):
+    if bpy.app.version != (5, 2, 6):
+        raise RuntimeError("Use Blender 5.2.6 to reproduce burrow.pack")
+    for name in NAMES:
+        prepare(out, name)
+        bpy.ops.export_scene.gltf(filepath=str(out/f"{name}.gltf"), export_format="GLTF_SEPARATE",
+                                  export_apply=True, export_yup=True, export_animations=False)
+        if render:
+            preview(out, name)
+
+
+def bake(out):
+    from house_props import contact_tool, two_levels
+
+    design(out)
+    args = ["blender", "-b", "-t", "4", "--factory-startup", "--python-exit-code", "1",
+            "-P", HERE, "--", out]
+    if "--render" in sys.argv:
+        args.append("--render")
+    run = subprocess.run(args, stdout=subprocess.PIPE)
+    if run.returncode:
+        sys.exit(run.stdout.decode()+"Check Blender 5.2.6 and the burrow geometry.")
+    files = []
+    for name in NAMES:
+        path = out/f"{name}.gltf"
+        doc = json.loads(path.read_text())
+        doc["images"] = [dict(uri=name+suffix+".png") for suffix in ("", "-n", "-r")]
+        doc["textures"] = [dict(source=i) for i in range(3)]
+        for mat in doc["materials"]:
+            mat["pbrMetallicRoughness"].update(baseColorTexture=dict(index=0),
+                                              metallicRoughnessTexture=dict(index=2))
+            mat["normalTexture"] = dict(index=1)
+        path.write_text(json.dumps(doc))
+        files.append(path)
+    path = out/PACK.name
+    subprocess.run(["cargo", "das", "import", path, "pixels=38000", *files],
+                   cwd=HERE.parents[4], check=True)
+    return two_levels(contact_tool(out), path)
+
+
+if __name__ == "__main__":
+    if "bpy" in sys.modules:
+        build(Path(sys.argv[sys.argv.index("--")+1]), "--render" in sys.argv)
+    else:
+        with TemporaryDirectory() as folder:
+            data = bake(Path(folder))
+        if "--check" in sys.argv:
+            if data != PACK.read_bytes():
+                sys.exit(f"{PACK} differs. Run {HERE} without --check to regenerate it.")
+            print("Rebuilt pack matches byte for byte.")
+        else:
+            PACK.write_bytes(data)
+        print(len(data), "bytes")
