@@ -3,7 +3,7 @@ use das_asset::{FIRST_SKIN, POINT_BYTES, Paint, SKIN, Size, UV_REACH, blocks, pu
 use das_math::{Quat, Vec3};
 use das_render::{Card, MeshId, Pack, Packed, SkinNumber};
 use std::{collections::BTreeMap, f32::consts::TAU, io::Read};
-use telescope_shared::items;
+use telescope_shared::{gear::IMPORT, items};
 
 const FILE: &[u8] = include_bytes!("../assets/eq_gear.pack");
 
@@ -44,17 +44,22 @@ fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
     Vec3::from_array(std::array::from_fn(|k| f32::from_le_bytes(point[4 * k..4 * k + 4].try_into().unwrap())))
 }
 
-#[test]
-fn equatorial_kit() {
-    assert!(FILE.len() < 2_500_000, "eq_gear.pack is {} bytes", FILE.len());
+fn load(file: &[u8]) -> (Pack, Kit) {
     let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(FILE).read_to_end(&mut bytes).unwrap();
+    flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
     let pack = Pack::default();
     pack.ask_all();
     pack.more(&bytes).unwrap();
     let mut kit = Kit::default();
     while pack.take_one(&mut kit).unwrap() {}
     assert!(pack.is_whole());
+    (pack, kit)
+}
+
+#[test]
+fn equatorial_kit() {
+    assert!(FILE.len() < 2_500_000, "eq_gear.pack is {} bytes", FILE.len());
+    let (pack, kit) = load(FILE);
     assert!(!kit.skins.is_empty() && kit.skins.values().all(|&filled| filled));
 
     // Metres in each packed frame. The tripod stands on Y=0.
@@ -93,6 +98,7 @@ fn equatorial_kit() {
     assert!(CROSS_FROM_PIVOT.distance(items::eq_ra_axis() * 0.121) < 1e-7);
     assert!(CLUTCH_RA.distance(Vec3::X * 0.054 + items::eq_ra_axis() * 0.058) < 1e-7);
     check_scale(&kit, finest("eq_head"));
+    check_finders(finest("larkspur80"));
     for latitude in [20., 31., 40., 55.] {
         for ra in [-60., 60.] {
             for dec in [-45., 45.] {
@@ -105,6 +111,62 @@ fn equatorial_kit() {
         check_assembly(finest, latitude, 0., 0.);
     }
     check_assembly(finest, 40., -63.75, -48.75);
+}
+
+fn check_finders(tube: &Packed) {
+    let roll = Quat::around(Vec3::Z, TAU / 8.);
+    // The origins lie on the highest packed points of the 42 and 48 mm beds,
+    // rounded outward to avoid burying a foot after vertex quantization.
+    let gear: &[u8] = include_bytes!("../assets/gear.pack");
+    let accessories: &[u8] = include_bytes!("../assets/accessories.pack");
+    for (file, name, import, a, half_width) in [
+        (gear, "finder850", IMPORT, 0.029_699_11, 0.012),
+        (accessories, "red_dot", Quat::NONE, 0.033_941_72, 0.014),
+    ] {
+        let (pack, kit) = load(file);
+        let finder = &kit.meshes[pack.mesh(name, 0.).unwrap().0 as usize];
+        let seat = Vec3::new(-a, a, 0.3315);
+        // Keep the finder in its packed frame. Rotating it can change which
+        // of its own nearly coplanar triangles are flagged due to rounding.
+        let foot: Vec<_> = finder.points.as_chunks::<POINT_BYTES>().0.iter().map(position).collect();
+        let mut rig = finder.clone();
+        rig.order.extend(tube.order.iter().map(|i| foot.len() as u32 + i));
+        let mut housing = Vec::new();
+        let to_finder = (roll * import).inverse();
+        for point in tube.points.as_chunks::<POINT_BYTES>().0 {
+            let p = to_finder.turn(position(point) - seat);
+            housing.push(p);
+            put_point(&mut rig.points, p, Vec3::ZERO, [0.; 2], &Paint::default());
+        }
+
+        let sole = foot.iter().map(|p| p.y).reduce(f32::min).unwrap();
+        let bed = housing
+            .iter()
+            .filter(|p| p.z.abs() < 0.015 && p.x.abs() < half_width + 0.000_030 && p.y.abs() < EPS)
+            .map(|p| p.y)
+            .reduce(f32::max)
+            .expect("missing dovetail bed");
+        let gap = sole - bed;
+        println!("{name} sole above highest bed vertex: {} µm", gap * 1e6);
+        assert!((0.0..EPS).contains(&gap), "{name} must sit flush without penetrating the bed");
+
+        // Probe both ends of each bearing strip and the opposing sloping
+        // flanks, including the 20 µm sliding clearance on each side.
+        for side in [-Vec3::X, Vec3::X] {
+            for z in [-0.013, 0.013] {
+                let corner = side * half_width + Vec3::Z * z;
+                let contact = corner - side * 0.002;
+                surface(tube, &housing, contact, Vec3::Y);
+                surface(finder, &foot, contact, -Vec3::Y);
+                let flank = corner - side * 0.0015 + Vec3::Y * 0.003;
+                let normal = side + Vec3::Y * 0.5;
+                surface(finder, &foot, flank, normal);
+                surface(tube, &housing, flank + side * 0.000_020, -normal);
+            }
+        }
+        // finder850 has internal overlaps. Fitting must introduce none.
+        assert_eq!(rig.coplanar_overlaps(), finder.coplanar_overlaps(), "{name} on Larkspur 80");
+    }
 }
 
 // Half a quantization step on the longest dimension is 7 µm.

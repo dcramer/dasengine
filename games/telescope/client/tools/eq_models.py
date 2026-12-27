@@ -17,6 +17,10 @@ CROSS relative to the pivot with rotation R about RA, and eq_saddle there with R
 The 40° tilt is already in these meshes. Only cw5 and larkspur80 need the
 extra X tilt: apply it first, then R or R * D respectively. Their centres
 are CROSS + R(-d*DEC), 110 <= d <= 382, and CROSS + R(184*DEC).
+
+Both finder feet face -Z with +45 degrees about Z in the larkspur80 frame.
+After packing, use (-a, a, 0.3315) metres with a = 0.02969911 for finder850
+or 0.03394172 for red_dot. Apply gear::IMPORT to the raw finder850 mesh only.
 """
 import json
 from math import cos, radians, sin, sqrt, tau
@@ -615,6 +619,115 @@ def eq_saddle(m):
         socket(m, p+X*54, X, 9, 4.35, 20, "black", 18)
 
 
+def port(m, p, normal, radial, w, h, radius):
+    """A rectangular face with a round opening for a turned fastener."""
+    across = normal.cross(radial)
+    corners = [p + radial*x + across*y for x, y in [(w, -h), (w, h), (-w, h), (-w, -h)]]
+
+    def rim(i):
+        a = tau*i/24
+        return p + (radial*cos(a) + across*sin(a))*radius
+
+    for i, corner in enumerate(corners):
+        j = 6*i
+        m.face("black", [corner, corners[(i+1) % 4], rim(j)])
+        for k in range(j-3, j+3):
+            q = corner if k < j else corners[(i+1) % 4]
+            m.face("black", [q, rim(k+1), rim(k)])
+
+
+def finder_shoe(m):
+    # Looking along -Z from the diagonal, roll +45° about Z. The lower
+    # bed is 42 mm from the optical axis, the upper ledges 48 mm.
+    up, right = (Y-X).unit(), (X+Y).unit()
+    center = Z*331.5
+    d = Z*14.5
+    width = 36*sin(radians(36))
+    bed = center + up*42
+
+    # M4 socket heads, recessed 0.4 mm with a 3 mm hex keyway.
+    def hexagon(offset, height):
+        if 0 < offset.length() < 2:
+            ray = offset.unit()
+            flat = max(abs(ray.dot(right*cos(a)+Z*sin(a))) for a in (tau/12, tau/4, 5*tau/12))
+            return offset*(cos(tau/12)/flat)
+
+    for z in (-7.25, 7.25):
+        p = bed + Z*z
+        port(m, p, up, right, 12.02, 7.25, 4.2)
+        m.turn(p, up, [(4.2, 0), (3.85, -.35, "black"), (3.85, -1, "flock"),
+                       (3.5, -1, "flock"), (3.5, -.7, "nickel"), (3.2, -.4, "steel"),
+                       (1.95, -.4, "nickel"), (sqrt(3), -.62, "steel"),
+                       (sqrt(3), -2.4, "black"), (0, -2.4, "flock")], 24, right, reshape=hexagon)
+
+    for side in (-1, 1):
+        out = right*side
+
+        def at(x, y):
+            return center + out*x + up*y
+
+        def wall(a, b):
+            m.face("black", [a-d, a+d, b+d, b-d][::side])
+
+        def cap(*points):
+            m.face("black", [p+d for p in points][::side])
+            m.face("black", [p-d for p in points][::-side])
+
+        # Replace eight facets of the 40-sided focuser with the flange.
+        # Its lower contour shares the barrel vertices, even at the bevels.
+        arc = [at(36*sin(radians(a)), 36*cos(radians(a))) for a in range(0, 37, 9)]
+        root, edge = at(12.02, 42), at(width, 42)
+        for a, b in zip(arc, arc[1:]):
+            cap(a, b, root)
+        cap(arc[-1], edge, root)
+        if side == 1:
+            cap(arc[0], root, bed-right*12.02)
+        wall(edge, arc[-1])
+
+        # Both feet taper 1:2 per flank. Nest the 24 x 6 mm optical
+        # rail below the 28 x 8 mm reflex rail. Break the sharp lips.
+        lip, top = at(9.55, 48), at(10.7, 56)
+        shoulder, bevel = at(width, 54.5), at(width-1.5, 56)
+        lower, ledge, upper = at(9.27, 47.5), at(14.02, 48), at(10.32, 55.4)
+        # Share the centre vertex where the two counterbore panels meet.
+        for a, b in [(root+d, lower+d), (lower+d, lower-d), (lower-d, root-d)]:
+            m.face("black", [root, a, b][::side])
+        path = [lower, lip, ledge, upper, top, bevel, shoulder]
+        for a, b in zip(path, path[1:]):
+            wall(a, b)
+        cap(root, edge, lower)
+        cap(lower, edge, lip)
+        cap(lip, edge, ledge)
+        cap(ledge, edge, shoulder)
+        cap(ledge, shoulder, upper)
+        cap(upper, shoulder, bevel, top)
+        if side == 1:
+            wall(shoulder, edge)
+
+    # Silver spindle and straight-knurled brass thumb wheel on the outer jaw.
+    p = center - right*width + up*48.25
+    port(m, p, -right, up, 6.25, 14.5, 3.8)
+    m.turn(p, -right, [(3.8, 0), (3.8, .7, "black"), (3.4, 1.1, "nickel"),
+                       (2, 1.1, "black"), (2, 5, "steel"), (5.7, 5, "gold")], 24, up)
+
+    def tooth(j):
+        angle = tau*j/48
+        ray = up*cos(angle) - Z*sin(angle)
+        return [p - right*h + ray*r for h, r in
+                [(5, 5.7), (5.8, 6.3+.5*(j % 2)), (12.2, 6.3+.5*(j % 2)), (13, 5.7)]]
+
+    for i in range(24):
+        a, b, c = [tooth(2*i+j) for j in range(3)]
+        for left, right_edge in [(a, b), (b, c)]:
+            m.face("gold", [left[1], right_edge[1], right_edge[2], left[2]])
+        for j, k, winding in [(0, 1, 1), (3, 2, -1)]:
+            m.face("gold", [a[j], c[j], b[k]][::winding])
+            m.face("gold", [a[j], b[k], a[k]][::winding])
+            m.face("gold", [c[j], c[k], b[k]][::winding])
+    m.turn(p, -right, [(5.7, 13), (4.3, 13, "gold"), (4, 12.7, "black"),
+                       (2.5, 12.7, "black"), (2.2, 13, "nickel"), (0, 13, "steel")], 24, up)
+
+
 def larkspur80(m):
     # The white 96 x 560 tube continues inside the sliding dew shield.
     # Follow the shield back down its flocked interior to the lens cell.
@@ -656,7 +769,9 @@ def larkspur80(m):
                   (33, 349, "black"), (27, 349, "black"), (27, 369, "nickel"),
                   (31, 369, "black"), (32, 371, "black"), (32, 378, "black"),
                   (31, 379, "black"), (19, 379, "black"), (19, 390, "steel"),
-                  (0, 390, "black")], 40)
+                  (0, 390, "black")], 40,
+           omit=lambda z, r, i: z == 317 and 11 <= i < 19)
+    finder_shoe(m)
     m.drum(Z*309, Y, 36, 45, 3, "nickel", 12)
     m.knob(Z*309+Y*45, Y, 7.5, 9, flutes=.6)
     p = Z*329 - Y*33
