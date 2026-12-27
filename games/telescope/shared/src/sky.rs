@@ -1,6 +1,7 @@
 //! Reference ephem.ts, orbits.ts, light.ts and optics.ts, for the Boulder observing night.
 pub use crate::epoch::{AXES, BODIES};
 use crate::epoch::{DISTANCE_AU, GALILEAN, MOTION, OBSERVER_AU, PHASE, PHASE_CHANGE, POLE, RADII, SUN};
+use crate::seasons::{self, MoonMode, NightConfig, NightPreset, OCT_21_2020_JD, SITE_LAT_DEG, SITE_LON_DEG};
 use das_math::{Quat, Vec3, acos, asin, atan2, cos, exp, ln, powf, sin, sin_cos, tan};
 use std::f32::consts::{LN_10, PI, TAU};
 
@@ -24,7 +25,7 @@ pub fn to_world(d: Vec3) -> Vec3 {
 
 pub const SIDEREAL: f64 = 1.00273790935 * std::f64::consts::TAU / 86400.0;
 
-/// A snapshot of the night of 21–22 October 2020. Directions in the yard are east, up, south.
+/// A snapshot of the observing night. Directions in the yard are east, up, south.
 #[derive(Clone, Copy, Debug)]
 pub struct SkyState {
     pub axes: [Vec3; 3],
@@ -37,6 +38,8 @@ pub struct SkyState {
     days: f32,
     positions: [Vec3; 8],
     distances: [f32; 8],
+    magnitudes: [f32; 8],
+    moon_visible: bool,
 }
 
 impl SkyState {
@@ -67,6 +70,7 @@ impl SkyState {
             distances[i] = p.length();
             if days == 0. { p } else { p / distances[i] }
         });
+        let magnitudes = std::array::from_fn(|i| BODIES[i].1);
         let sun = refract(rotate(axes, relative(8, SUN).direction_or(SUN)));
         let moon = refract(rotate(axes, positions[0]));
         let [a, b, c] = PHASE_CHANGE.to_array();
@@ -74,7 +78,111 @@ impl SkyState {
         let mut night = night_light(angles(sun).1, angles(moon).1, phase, lamps.max(0.));
         let adapt = adapt.clamp(0., 1.);
         night.faintest -= 2.5 * (1. - adapt);
-        Self { axes, sun, moon, phase, night, adapt, rotation, days, positions, distances }
+        Self {
+            axes,
+            sun,
+            moon,
+            phase,
+            night,
+            adapt,
+            rotation,
+            days,
+            positions,
+            distances,
+            magnitudes,
+            moon_visible: true,
+        }
+    }
+
+    /// Snapshot of any seasonal showcase night (`Autumn`, `Winter`, `Spring`, `Summer`,
+    /// or `RealTonight`) with optional `MoonMode` phase override (`Natural`, `NewMoon`,
+    /// `HalfMoon`, `FullMoon`).
+    ///
+    /// For `NightPreset::Autumn` + `MoonMode::Natural`, delegates directly to [`Self::at`]
+    /// so the high-precision Horizons epoch table remains bit-for-bit identical.
+    pub fn at_night(elapsed_seconds: f64, lamps: f32, adapt: f32, night_cfg: NightConfig) -> Self {
+        let preset = night_cfg.night_preset();
+        let moon_mode = night_cfg.moon_mode();
+        if preset == NightPreset::Autumn && moon_mode == MoonMode::Natural {
+            return Self::at(elapsed_seconds, lamps, adapt);
+        }
+
+        let jd = night_cfg.julian_date(elapsed_seconds);
+        let adapt = adapt.clamp(0.0, 1.0);
+        let clean_lamps = lamps.max(0.0);
+
+        if preset == NightPreset::Autumn {
+            // Retain exact Horizons planets & axes, overriding only the Moon phase/visibility.
+            let mut base = Self::at(elapsed_seconds, clean_lamps, adapt);
+            let resolved = seasons::resolve_moon(moon_mode, jd, SITE_LAT_DEG, SITE_LON_DEG);
+            base.phase = resolved.phase;
+            base.moon_visible = resolved.visible;
+            if !resolved.visible {
+                base.moon = -Vec3::Y;
+                base.night = night_light(angles(base.sun).1, -90.0 * DEG, 0.0, clean_lamps);
+            } else {
+                // If the natural Horizons Moon is well up (>= 10°), keep its exact Horizons spot
+                // and override its phase; otherwise use the showcase Moon position from `resolve_moon`.
+                let nat_alt_deg = angles(base.moon).1 / DEG;
+                if nat_alt_deg < 10.0 {
+                    base.positions[0] = resolved.eq_dir;
+                    base.moon = refract(rotate(base.axes, resolved.eq_dir));
+                }
+                base.night = night_light(angles(base.sun).1, angles(base.moon).1, base.phase, clean_lamps);
+            }
+            base.night.faintest -= 2.5 * (1.0 - adapt);
+            return base;
+        }
+
+        let axes = seasons::equatorial_axes_for_jd(jd, SITE_LAT_DEG, SITE_LON_DEG);
+        let angle = (elapsed_seconds * SIDEREAL) as f32;
+        let (s, c) = sin_cos(SITE_LAT_DEG * DEG);
+        let rotation = Quat::around(Vec3::new(0.0, s, -c), -angle);
+        let days = (jd - OCT_21_2020_JD) as f32;
+
+        let mut positions = [Vec3::X; 8];
+        let mut magnitudes = [0.0_f32; 8];
+        for i in 0..8 {
+            let (dir, mag) = seasons::planet_equatorial(i, jd);
+            positions[i] = dir;
+            magnitudes[i] = mag;
+        }
+        let distances = [1.0; 8];
+
+        let sun_eq = seasons::sun_equatorial(jd);
+        let sun = refract(rotate(axes, sun_eq));
+
+        let resolved = seasons::resolve_moon(moon_mode, jd, SITE_LAT_DEG, SITE_LON_DEG);
+        let phase = resolved.phase;
+        let moon_visible = resolved.visible;
+        positions[0] = resolved.eq_dir;
+        let moon = if moon_visible { refract(rotate(axes, resolved.eq_dir)) } else { -Vec3::Y };
+
+        let mut night = if !moon_visible || phase <= 0.0 {
+            night_light(angles(sun).1, -90.0 * DEG, 0.0, clean_lamps)
+        } else {
+            night_light(angles(sun).1, angles(moon).1, phase, clean_lamps)
+        };
+        night.faintest -= 2.5 * (1.0 - adapt);
+
+        Self {
+            axes,
+            sun,
+            moon,
+            phase,
+            night,
+            adapt,
+            rotation,
+            days,
+            positions,
+            distances,
+            magnitudes,
+            moon_visible,
+        }
+    }
+
+    pub const fn moon_visible(&self) -> bool {
+        self.moon_visible
     }
 
     /// Rigid sidereal rotation of the sky since epoch, in world coordinates.
@@ -96,7 +204,7 @@ impl SkyState {
 
     /// Apparent world direction and visual magnitude, in BODIES order.
     pub fn body(&self, index: usize) -> (Vec3, f32) {
-        (self.to_world(self.positions[index]), BODIES[index].1)
+        (self.to_world(self.positions[index]), self.magnitudes[index])
     }
 
     /// Apparent directions and magnitudes of Io, Europa, Ganymede and Callisto.
@@ -148,6 +256,7 @@ pub fn pointing(az: f32, alt: f32) -> Quat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Optic {
     Eye,
+    RedDot,
     Finder,
     Plossl,
     Plossl9,
@@ -161,7 +270,11 @@ pub enum Optic {
 
 impl Optic {
     pub const fn is_eyepiece(self) -> bool {
-        !matches!(self, Self::Eye | Self::Finder)
+        !matches!(self, Self::Eye | Self::RedDot | Self::Finder)
+    }
+
+    pub const fn is_naked_eye(self) -> bool {
+        matches!(self, Self::Eye | Self::RedDot)
     }
 
     pub const fn is_inverted(self) -> bool {
@@ -170,7 +283,7 @@ impl Optic {
 
     pub const fn aperture_mm(self) -> f32 {
         match self {
-            Self::Eye => 7.0,
+            Self::Eye | Self::RedDot => 7.0,
             Self::Finder => 50.0,
             Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow => 203.0,
             Self::Larkspur32 | Self::Larkspur9 | Self::Larkspur32Barlow | Self::Larkspur9Barlow => 80.0,
@@ -179,7 +292,7 @@ impl Optic {
 
     pub fn power(self) -> f32 {
         match self {
-            Self::Eye => 1.0,
+            Self::Eye | Self::RedDot => 1.0,
             Self::Finder => 8.0,
             Self::Plossl => 1200.0 / 32.0,
             Self::Plossl9 => 1200.0 / 9.0,
@@ -196,6 +309,7 @@ impl Optic {
     pub fn field(self) -> f32 {
         match self {
             Self::Eye => 62.0 * DEG,
+            Self::RedDot => 34.0 * DEG,
             Self::Finder => 7.0 * DEG,
             Self::Plossl | Self::PlosslBarlow | Self::Larkspur32 | Self::Larkspur32Barlow => {
                 50.0 * DEG / self.power()
@@ -207,16 +321,19 @@ impl Optic {
     }
 
     pub fn fov(self) -> f32 {
-        2.0 * atan2(tan(31.0 * DEG), self.power())
+        match self {
+            Self::RedDot => 34.0 * DEG,
+            _ => 2.0 * atan2(tan(31.0 * DEG), self.power()),
+        }
     }
 
     pub fn turn(self, tube: Quat) -> Quat {
-        // Straight-through 8×50 and Newtonian views invert; 1× sight and refractor diagonal stay upright.
+        // Straight-through 8×50 and Newtonian views invert; 1× sight, red-dot, and refractor diagonal stay upright.
         if self.is_inverted() { tube * Quat { x: 0., y: 0., z: 1., w: 0. } } else { tube }
     }
 
     pub fn limit(self, sky: &Night) -> f32 {
-        if self == Self::Eye {
+        if self.is_naked_eye() {
             return sky.faintest;
         }
         limiting_magnitude(sky, self.aperture_mm(), self.power())

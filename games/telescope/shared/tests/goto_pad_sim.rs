@@ -1,10 +1,7 @@
 //! Standalone deterministic verification suite for the physical equatorial GoTo hand
 //! controller (`games/telescope/shared/src/goto_pad.rs`).
 
-use telescope_shared::{eq_sim, guide, optics_sim, sky};
-
-#[path = "../src/goto_pad.rs"]
-mod goto_pad;
+use telescope_shared::{eq_sim, goto_pad, guide, optics_sim, sky};
 
 use das_entity::{Audience, Component, World, read_component, write_component};
 use das_math::{Quat, Vec3};

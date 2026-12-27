@@ -12,9 +12,10 @@ use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
     Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_AIM,
-    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB,
+    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
     eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
+    goto_pad::{AlignmentMode, GotoPad, PadNotice, PadScreen, PierSide},
     guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
@@ -23,8 +24,8 @@ use telescope_shared::{
     items::{
         self, BEARING_HEIGHT, GearItem, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5,
         PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
-        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED,
-        STATE_HOME, STATE_LOOSE,
+        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_RED_DOT, PART_TRIPOD, STATE_CARRIED,
+        STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
     logbook,
@@ -33,6 +34,7 @@ use telescope_shared::{
         GOTO_SLEWING, LOCK_SCREWS_TOTAL, RigOptics,
     },
     patio_props,
+    seasons::{MoonMode, NightConfig, NightPreset},
     sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{
         COMPASS_NEEDLE_PIVOT, FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_COMPASS,
@@ -134,6 +136,47 @@ fn rig_optics(game: &Game) -> RigOptics {
 
 fn rig_fasteners(game: &Game) -> RigFasteners {
     items::rig_fasteners(&game.host.world).expect("RigFasteners missing on server root")
+}
+
+fn goto_pad(game: &Game) -> GotoPad {
+    items::goto_pad(&game.host.world).expect("GotoPad missing on server root")
+}
+
+fn night_config(game: &Game) -> NightConfig {
+    items::night_config(&game.host.world).expect("NightConfig missing on server root")
+}
+
+fn pad_click(game: &mut Game, cmd: &str) {
+    game.seats[0].controls.asked.push(cmd.to_owned());
+    game.steps(14);
+}
+
+/// Completes a real 1-Star alignment via the interactive GoTo hand controller (`VIEW_PAD`)
+/// and closes the pad cleanly back to on-foot view (`aim.view == 0`).
+fn quick_one_star_align(game: &mut Game) {
+    game.until("client sees GoTo plugged in", 30, |g| {
+        items::rig_optics(g.seats[0].world()).is_some_and(|o| o.goto_plugged)
+    });
+    if aim(game).view != VIEW_PAD {
+        game.seats[0].press("KeyG");
+        game.until("VIEW_PAD opens on host and client", 30, |g| {
+            aim(g).view == VIEW_PAD && g.seats[0].page.value("goto_pad") == "1"
+        });
+    }
+    assert_eq!(aim(game).view, VIEW_PAD, "expected VIEW_PAD open for 1-Star alignment");
+    pad_click(game, "pad_menu");
+    pad_click(game, "pad_enter"); // 1:ALIGN -> ALIGNMENT MODE (cursor 0 = 1-STAR ALIGN)
+    pad_click(game, "pad_enter"); // 1-STAR ALIGN -> PICK STAR
+    for _ in 0..4 {
+        pad_click(game, "pad_down"); // select bright Eastern star (Alpheratz, West pier)
+    }
+    pad_click(game, "pad_enter"); // slew to Eastern alignment star
+    game.until("1-Star align rough slew finishes", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(4);
+    pad_click(game, "pad_enter"); // confirm star alignment -> 1-STAR OK
+    assert_eq!(goto_pad(game).alignment_mode(), AlignmentMode::OneStar);
+    pad_click(game, "pad_close");
+    assert_eq!(aim(game).view, 0);
 }
 
 fn eq_host(game: &Game) -> EqSetup {
@@ -3176,6 +3219,9 @@ fn beyond_parity_wave7_full_observatory_integration() {
         "plugged GoTo hand pad must mount on EQ tripod holster: pad={pad_world:?}, head={head_at:?}"
     );
 
+    // Align GoTo hand controller via real 1-Star alignment before slewing to M31!
+    quick_one_star_align(&mut game);
+
     let (lark_before, _) = gear_state(&game, PART_LARKSPUR_80);
     game.seats[0].press("KeyG");
     game.steps(12);
@@ -3253,6 +3299,9 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
     assert!(rig_optics(&game).goto_plugged);
 
+    // Complete 1-Star GoTo alignment via the interactive hand controller LCD.
+    quick_one_star_align(&mut game);
+
     // 2. Clean GoTo arrival: slew to M33 (unobstructed eastern target) via KeyG and wait for arrival.
     game.seats[0].press("Tab");
     game.steps(6);
@@ -3271,6 +3320,7 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
     assert_eq!(game.seats[0].page.value("toast_text"), "GoTo slew arrived");
     assert_eq!(game.seats[0].page.value("toast_kind"), "");
+    pad_click(&mut game, "pad_close");
 
     // 3. Slew cleanly from M33 to M31 (~16° hop, unobstructed).
     game.seats[0].press("Tab");
@@ -3285,9 +3335,10 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     game.until("GoTo slew arrives cleanly at M31", 600, |g| !rig_optics(g).goto_active);
     game.steps(6);
     assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+    pad_click(&mut game, "pad_close");
 
-    // 4. Mid-slew tripod-leg obstruction: slew from M31 (az ~71°, alt ~52°) toward M57 (az ~268°, alt ~61°).
-    //    Both endpoints are clear, but the shortest arc sweeps into the northern tripod leg!
+    // 4. Tripod-leg obstruction detection: slew from M31 (az ~71°, alt ~52°) toward M57 (az ~268°, alt ~61°).
+    //    Shortest arc sweeps into the northern tripod leg -> triggers MeridianFlipPrompt + GOTO_OBSTRUCTED!
     game.seats[0].press("Tab");
     game.steps(6);
     game.seats[0].controls.asked.push(format!("target {m57_idx}"));
@@ -3296,16 +3347,12 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     game.steps(6);
 
     game.seats[0].press("KeyG");
-    game.steps(10);
-    assert!(rig_optics(&game).goto_active, "slew toward clear target M57 must start active");
-    assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
-
-    game.until("GoTo slew halts on tripod leg obstruction", 1200, |g| !rig_optics(g).goto_active);
-    game.steps(6);
+    game.steps(12);
+    assert_eq!(goto_pad(&game).screen(), PadScreen::MeridianFlipPrompt);
     assert_eq!(
         rig_optics(&game).goto_status,
         GOTO_OBSTRUCTED,
-        "mid-slew tripod leg clash must set GOTO_OBSTRUCTED, not GOTO_ARRIVED"
+        "tripod leg clash must set GOTO_OBSTRUCTED, not GOTO_ARRIVED"
     );
     let obstruct_toast = game.seats[0].page.value("toast_text").to_owned();
     assert!(
@@ -3318,8 +3365,10 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     );
     assert_eq!(game.seats[0].page.value("toast_kind"), "warn");
     assert!(game.seats[0].page.heard().contains_key("goto_clash"));
+    pad_click(&mut game, "pad_back");
+    pad_click(&mut game, "pad_close");
 
-    // 5. Physical hand-pad slew (E on plugged hand pad) & physical unplug mid-slew (X on hand pad) -> GOTO_ABORTED!
+    // 5. Physical hand-pad open (E on plugged hand pad), start slew via KeyG, then unplug mid-slew (X) -> GOTO_ABORTED!
     game.seats[0].press("Tab");
     game.steps(6);
     game.seats[0].controls.asked.push(format!("target {m33_idx}"));
@@ -3335,11 +3384,15 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
 
     let pad_at = gear_state(&game, PART_HAND_PAD).1.at.narrow();
     walk_to(&mut game, Vec3::new(pad_at.x + 0.7, 0.035, pad_at.z + 0.6));
-    press_e_at(&mut game, pad_at, "E slew GoTo to target");
+    press_e_at(&mut game, pad_at, "E open GoTo hand controller");
+    assert_eq!(aim(&game).view, VIEW_PAD);
+    pad_click(&mut game, "pad_close");
+    game.seats[0].press("KeyG");
     game.until("client sees active GoTo slew to M33", 30, |g| {
         items::rig_optics(g.seats[0].world()).is_some_and(|o| o.goto_active)
     });
     assert_eq!(rig_optics(&game).goto_status, GOTO_SLEWING);
+    pad_click(&mut game, "pad_close");
 
     press_x_at(&mut game, pad_at, "X unplug GoTo hand controller");
     game.until("client receives GoTo cancel", 30, |g| {
@@ -3779,6 +3832,7 @@ fn wave_8_realism_integration_end_to_end() {
     walk_shed_to_patio(&mut game);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
+    quick_one_star_align(&mut game);
 
     let (m33_idx, _) = guide::find_target("M33").expect("M33 target");
     game.seats[0].press("Tab");
@@ -4632,4 +4686,518 @@ fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
     assert_eq!(game.seats[0].page.value("polar_ok"), "ok");
     walk(&mut game, "KeyQ", 8);
     assert_eq!(aim(&game).view, 0);
+}
+
+#[test]
+fn wave_11_red_dot_finder_and_larkspur_finder_shoe_reflex_sight_and_brightness() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+
+    // 1. Assemble Big Tub 8 on patio, then pick up physical Red-Dot reflex finder from shed bench!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(7.4, 0.045, -0.55));
+    press_e_at(&mut game, SHED_BASE + Vec3::Y * 0.35, "pick up Dobsonian rocker base");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(-0.8, 0.035, 1.3));
+    press_e_at(&mut game, Vec3::new(-0.8, 0.035, 0.0), "set down Dobsonian rocker base");
+    let dob_base_at = gear_state(&game, PART_DOB_BASE).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -0.7));
+    press_e_at(&mut game, items::spec(PART_BIG_TUB_8).home_at, "pick up Big Tub 8");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, dob_base_at + Vec3::Y * 0.35, "fit Big Tub 8");
+    let dob_pivot = gear_state(&game, PART_BIG_TUB_8).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.14));
+    press_e_at(
+        &mut game,
+        items::spec(PART_RED_DOT).home_at + Vec3::Y * 0.035,
+        "pick up Red-Dot reflex finder",
+    );
+    assert_eq!(gear_state(&game, PART_RED_DOT).0.state, STATE_CARRIED);
+
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, dob_base_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, dob_pivot, "attach Red-Dot reflex finder");
+    assert_eq!(gear_state(&game, PART_RED_DOT).0.state, STATE_FITTED);
+    assert!(!rig_optics(&game).is_finder_aligned(), "freshly mounted Red-Dot must start off-axis");
+
+    // 2. Look through Red-Dot mounted on Big Tub 8 -> 1x upright reflex sight (~34° FOV) + scroll brightness!
+    let rd_at_dob = gear_state(&game, PART_RED_DOT).1.at.narrow();
+    walk_to(&mut game, Vec3::new(rd_at_dob.x + 0.7, 0.035, rd_at_dob.z + 0.5));
+    press_e_at(&mut game, rd_at_dob, "E look through Red-Dot finder");
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(aim(&game).optic(), Optic::RedDot);
+    assert!(!Optic::RedDot.is_inverted(), "Red-Dot reflex sight must show upright uninverted sky");
+    assert_eq!(game.seats[0].page.value("red_dot"), "1");
+    assert_eq!(game.seats[0].page.value("finder"), "");
+    assert_eq!(game.seats[0].page.value("stop"), "");
+    let fov_deg = game.seats[0].scene.as_ref().unwrap().eye.field_of_view / DEG;
+    assert!((fov_deg - 34.0).abs() < 0.25, "expected ~34° reflex FOV, got {fov_deg:.2}°");
+
+    // Scroll wheel adjusts red-dot LED brightness continuously (0.15..=1.0).
+    let b0 = game.seats[0].view.red_dot_brightness();
+    game.seats[0].controls.wheel = 5.0;
+    game.steps(3);
+    game.seats[0].controls.wheel = 0.0;
+    game.steps(3);
+    let b_hi = game.seats[0].view.red_dot_brightness();
+    assert!(b_hi > b0 && (b_hi - 1.0).abs() < 1e-4, "scroll up should reach max 1.0 brightness, got {b_hi}");
+    assert_eq!(game.seats[0].page.value("red_dot_alpha"), "1.000");
+
+    game.seats[0].controls.wheel = -15.0;
+    game.steps(3);
+    game.seats[0].controls.wheel = 0.0;
+    game.steps(3);
+    let b_lo = game.seats[0].view.red_dot_brightness();
+    assert!((b_lo - 0.15).abs() < 1e-4, "scroll down should clamp to min 0.15 brightness, got {b_lo}");
+    assert_eq!(game.seats[0].page.value("red_dot_alpha"), "0.150");
+
+    // Align Red-Dot with R + WASD on Big Tub 8.
+    for _ in 0..90 {
+        let o = rig_optics(&game);
+        if o.is_finder_aligned() {
+            break;
+        }
+        let mut keys = vec!["KeyR"];
+        if o.finder_x_rad > 0.0005 {
+            keys.push("KeyA");
+        } else if o.finder_x_rad < -0.0005 {
+            keys.push("KeyD");
+        }
+        if o.finder_y_rad > 0.0005 {
+            keys.push("KeyS");
+        } else if o.finder_y_rad < -0.0005 {
+            keys.push("KeyW");
+        }
+        if o.finder_error_arcmin() < 8.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    assert!(rig_optics(&game).is_finder_aligned(), "R+WASD must align Red-Dot on Big Tub 8");
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 3. Take off Red-Dot, assemble Larkspur 80 on patio, and mount BOTH Red-Dot and 8×50 onto Larkspur 80's shoe!
+    let rd_at_dob = gear_state(&game, PART_RED_DOT).1.at.narrow();
+    press_x_at(&mut game, rd_at_dob, "X take off Red-Dot reflex finder");
+    assert_eq!(gear_state(&game, PART_RED_DOT).0.state, STATE_CARRIED);
+    game.seats[0].press("KeyQ");
+    game.steps(20);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    tighten_all_pier_bolts(&mut game, tripod_at);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+
+    // Pick up Red-Dot and attach directly to Larkspur 80's finder shoe!
+    let rd_loose = gear_state(&game, PART_RED_DOT).1.at.narrow();
+    walk_to(&mut game, Vec3::new(rd_loose.x + 0.65, 0.035, rd_loose.z + 0.55));
+    press_e_at(&mut game, rd_loose + Vec3::Y * 0.03, "pick up Red-Dot reflex finder");
+    let lark_spot = gear_state(&game, PART_LARKSPUR_80).1;
+    walk_to(&mut game, tripod_at + Vec3::new(-0.95, 0.0, 0.45));
+    press_e_at(&mut game, lark_spot.at.narrow(), "attach Red-Dot reflex finder");
+    assert_eq!(gear_state(&game, PART_RED_DOT).0.state, STATE_FITTED);
+
+    // Verify exact Astra 11B Red-Dot seat coordinates on Larkspur 80!
+    let (_, lark_s) = gear_state(&game, PART_LARKSPUR_80);
+    let (_, rd_s) = gear_state(&game, PART_RED_DOT);
+    let expected_rd_at = lark_s.at.narrow() + lark_s.turn.turn(items::LARKSPUR_RED_DOT_AT);
+    assert!(
+        rd_s.at.narrow().distance(expected_rd_at) < 1e-4,
+        "Red-Dot on Larkspur 80 must sit at exact Astra 11B seat coords: got {:?}, expected {:?}",
+        rd_s.at.narrow(),
+        expected_rd_at
+    );
+
+    // Look through Red-Dot on Larkspur 80 and align with R+WASD (must NOT unlock EQ clutches!).
+    assert!(eq_host(&game).clutches_locked());
+    let rd_at_lark = rd_s.at.narrow();
+    walk_to(&mut game, Vec3::new(rd_at_lark.x - 0.7, 0.035, rd_at_lark.z + 0.5));
+    press_e_at(&mut game, rd_at_lark, "E look through Red-Dot finder");
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(aim(&game).optic(), Optic::RedDot);
+    for _ in 0..90 {
+        let o = rig_optics(&game);
+        if o.is_finder_aligned() {
+            break;
+        }
+        let mut keys = vec!["KeyR"];
+        if o.finder_x_rad > 0.0005 {
+            keys.push("KeyA");
+        } else if o.finder_x_rad < -0.0005 {
+            keys.push("KeyD");
+        }
+        if o.finder_y_rad > 0.0005 {
+            keys.push("KeyS");
+        } else if o.finder_y_rad < -0.0005 {
+            keys.push("KeyW");
+        }
+        if o.finder_error_arcmin() < 8.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(3);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    assert!(rig_optics(&game).is_finder_aligned(), "R+WASD must align Red-Dot on Larkspur 80");
+    assert!(
+        eq_host(&game).clutches_locked(),
+        "holding R+WASD in Larkspur finder view must not unlock EQ clutches"
+    );
+    walk(&mut game, "KeyQ", 8);
+
+    // 4. Swap Red-Dot off Larkspur 80 and mount the 8×50 optical finder onto Larkspur 80's finder shoe!
+    let rd_at_lark = gear_state(&game, PART_RED_DOT).1.at.narrow();
+    press_x_at(&mut game, rd_at_lark, "X take off Red-Dot reflex finder");
+    game.seats[0].press("KeyQ");
+    game.steps(16);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, -1.9));
+    press_e_at(&mut game, items::spec(PART_FINDER_850).home_at, "pick up 8×50 finder");
+    walk_shed_to_patio(&mut game);
+    let lark_s = gear_state(&game, PART_LARKSPUR_80).1;
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, lark_s.at.narrow(), "attach 8×50 finder");
+    assert_eq!(gear_state(&game, PART_FINDER_850).0.state, STATE_FITTED);
+
+    // Verify exact Astra 11B 8×50 finder seat coordinates on Larkspur 80!
+    let (_, lark_s2) = gear_state(&game, PART_LARKSPUR_80);
+    let (_, f850_s) = gear_state(&game, PART_FINDER_850);
+    let expected_f850_at = lark_s2.at.narrow() + lark_s2.turn.turn(items::LARKSPUR_FINDER850_AT);
+    assert!(
+        f850_s.at.narrow().distance(expected_f850_at) < 1e-4,
+        "8×50 on Larkspur 80 must sit at exact Astra 11B seat coords: got {:?}, expected {:?}",
+        f850_s.at.narrow(),
+        expected_f850_at
+    );
+
+    // Look through 8×50 mounted on Larkspur 80 -> 7° optical finder view with reticle!
+    walk_to(&mut game, Vec3::new(f850_s.at.x as f32 - 0.7, 0.035, f850_s.at.z as f32 + 0.5));
+    press_e_at(&mut game, f850_s.at.narrow(), "E look through 8×50 finder");
+    assert_eq!(aim(&game).view, 1);
+    assert_eq!(aim(&game).optic(), Optic::Finder);
+    assert_eq!(game.seats[0].page.value("finder"), "1");
+    assert_eq!(game.seats[0].page.value("stop"), "1");
+    walk(&mut game, "KeyQ", 8);
+}
+
+#[test]
+fn wave_11_goto_hand_controller_lcd_alignment_catalog_and_meridian_flip() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+
+    // 1. Assemble polar-aligned EQ rig + Larkspur 80 + plugged-in GoTo hand controller.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    tighten_all_pier_bolts(&mut game, tripod_at);
+    polar_align_3_stage(&mut game, tripod_at, 0.15);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.45, 0.045, 0.12));
+    press_e_at(&mut game, items::spec(PART_HAND_PAD).home_at, "pick up GoTo hand controller");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "plug GoTo hand controller into EQ mount");
+    assert!(goto_pad(&game).plugged_in);
+    assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::Unaligned);
+
+    // 2. Open VIEW_PAD by aiming at the plugged-in hand controller (E) -> 4x20 red LCD overlay!
+    let pad_at = gear_state(&game, PART_HAND_PAD).1.at.narrow();
+    walk_to(&mut game, Vec3::new(pad_at.x + 0.7, 0.035, pad_at.z + 0.6));
+    press_e_at(&mut game, pad_at, "E open GoTo hand controller");
+    assert_eq!(aim(&game).view, VIEW_PAD);
+    assert_eq!(game.seats[0].page.value("goto_pad"), "1");
+    assert!(game.seats[0].view.is_mouse_free());
+    assert!(game.seats[0].page.value("pad_lcd_0").contains("UNALIGNED"));
+
+    // 3. Attempting Catalog GoTo while Unaligned prompts "Align 1-Star or 2-Star first" and does NOT slew!
+    pad_click(&mut game, "pad_down"); // cursor -> 2:CATALOG
+    pad_click(&mut game, "pad_enter"); // open category list (SOLAR SYSTEM)
+    pad_click(&mut game, "pad_down"); // MESSIER
+    pad_click(&mut game, "pad_enter"); // open Messier list (M31 is first)
+    pad_click(&mut game, "pad_enter"); // try GoTo while unaligned!
+    assert_eq!(goto_pad(&game).notice(), PadNotice::AlignRequired);
+    assert!(!rig_optics(&game).goto_active, "unaligned Catalog GoTo must not start slewing");
+    assert!(
+        game.seats[0].page.value("pad_lcd_3").contains("ALIGN 1/2-STAR FIRST"),
+        "expected unaligned LCD prompt, got {:?}",
+        game.seats[0].page.value("pad_lcd_3")
+    );
+
+    // 4. Perform 1-Star Alignment via LCD menu!
+    pad_click(&mut game, "pad_menu");
+    pad_click(&mut game, "pad_enter"); // 1:ALIGN -> MODE
+    pad_click(&mut game, "pad_enter"); // 1-STAR ALIGN -> PICK STAR (only stars >= 15° alt)
+    assert!(
+        game.seats[0].page.value("pad_lcd_0").contains("ALIGN STAR 1/1"),
+        "expected 1-Star picker LCD, got {:?}",
+        game.seats[0].page.value("pad_lcd_0")
+    );
+    pad_click(&mut game, "pad_enter"); // slew roughly toward bright alignment star
+    game.until("1-Star align slew finishes", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(4);
+    assert!(game.seats[0].page.value("pad_lcd_2").contains("PRESS ENTER TO ALIGN"));
+    pad_click(&mut game, "pad_enter"); // confirm star alignment!
+    assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::OneStar);
+    assert!(game.seats[0].page.value("pad_lcd_0").contains("1-STAR OK"));
+
+    // 5. Perform full 2-Star Alignment via LCD menu (solves 3D sky model + polar error estimate)!
+    pad_click(&mut game, "pad_menu");
+    pad_click(&mut game, "pad_enter"); // 1:ALIGN -> MODE
+    pad_click(&mut game, "pad_down"); // 2-STAR ALIGN
+    pad_click(&mut game, "pad_enter"); // PICK STAR 1/2
+    assert!(game.seats[0].page.value("pad_lcd_0").contains("ALIGN STAR 1/2"));
+    pad_click(&mut game, "pad_enter"); // slew to Star 1
+    game.until("2-Star align Star 1 slew finishes", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(4);
+    pad_click(&mut game, "pad_enter"); // confirm Star 1 -> PICK STAR 2/2
+    assert!(game.seats[0].page.value("pad_lcd_0").contains("ALIGN STAR 2/2"));
+    pad_click(&mut game, "pad_down"); // pick a well-separated 2nd bright star
+    pad_click(&mut game, "pad_enter"); // slew to Star 2
+    game.until("2-Star align Star 2 slew finishes", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(4);
+    pad_click(&mut game, "pad_enter"); // confirm Star 2 -> 2-STAR OK!
+    assert_eq!(goto_pad(&game).alignment_mode(), AlignmentMode::TwoStar);
+    assert!(game.seats[0].page.value("pad_lcd_0").contains("2-STAR OK"));
+
+    // 6. Aligned Catalog GoTo slew to M31 (eastern sky -> West pier), then trigger Meridian Flip Prompt for M57!
+    pad_click(&mut game, "pad_menu");
+    pad_click(&mut game, "pad_down"); // 2:CATALOG
+    pad_click(&mut game, "pad_enter"); // categories
+    pad_click(&mut game, "pad_down"); // MESSIER
+    pad_click(&mut game, "pad_enter"); // M31 (first Messier entry)
+    pad_click(&mut game, "pad_enter"); // GoTo M31!
+    if goto_pad(&game).screen() == PadScreen::MeridianFlipPrompt {
+        pad_click(&mut game, "pad_enter");
+    }
+    assert!(rig_optics(&game).goto_active, "aligned Catalog GoTo must slew to M31");
+    game.until("Catalog GoTo arrives at M31", 1800, |g| !rig_optics(g).goto_active);
+    game.steps(6);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+
+    // Slew from M31 (Eastern sky) across meridian / tripod leg to M57 (Western sky) -> MeridianFlipPrompt!
+    let (m57_idx, _) = guide::find_target("M57").expect("M57 target");
+    pad_click(&mut game, "pad_close");
+    assert_eq!(aim(&game).view, 0);
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push(format!("target {m57_idx}"));
+    game.steps(6);
+    game.seats[0].press("Escape");
+    game.steps(6);
+    game.seats[0].press("KeyG");
+    game.steps(12);
+    assert_eq!(aim(&game).view, VIEW_PAD);
+    assert_eq!(
+        goto_pad(&game).screen(),
+        PadScreen::MeridianFlipPrompt,
+        "slewing from M31 to M57 must trigger MeridianFlipPrompt on the GoTo LCD"
+    );
+    let pier_before = goto_pad(&game).pier_side();
+    pad_click(&mut game, "pad_enter"); // Confirm meridian flip!
+    assert_eq!(goto_pad(&game).pier_side(), pier_before.opposite());
+    assert!(rig_optics(&game).goto_active, "confirming meridian flip must start flipped-pier slew");
+    game.until("Meridian-flipped GoTo arrives cleanly at M57", 2400, |g| !rig_optics(g).goto_active);
+    game.steps(6);
+    assert_eq!(rig_optics(&game).goto_status, GOTO_ARRIVED);
+    assert_eq!(goto_pad(&game).pier_side(), PierSide::East);
+
+    // Exit VIEW_PAD cleanly.
+    pad_click(&mut game, "pad_close");
+    assert_eq!(aim(&game).view, 0);
+    assert_eq!(game.seats[0].page.value("goto_pad"), "");
+}
+
+#[test]
+fn wave_11_seasonal_nights_moon_phases_and_real_tonight() {
+    let mut game = Game::new(1);
+    game.steps(20);
+
+    // Turn off porch & string lights and walk outside so SQM reflects real moonlight clearly!
+    walk_to(&mut game, Vec3::new(0.22, 0.36, -11.1));
+    press_e_at(&mut game, YARD_SWITCHES[0].pos, "turn off porch lights");
+    press_e_at(&mut game, YARD_SWITCHES[1].pos, "turn off string lights");
+    exit_house_to_patio(&mut game);
+
+    game.seats[0].press("Tab");
+    game.steps(6);
+    game.seats[0].controls.asked.push("tab_nights".to_owned());
+    game.steps(6);
+
+    let sky_now = |g: &Game| {
+        let l = lights(g);
+        let d = doors(g);
+        let lamps = l.stray_lamps(d.shed_closed());
+        SkyState::at_night(f64::from(l.elapsed), lamps, 1.0, night_config(g))
+    };
+
+    // 1. Winter (Jan 15, 2021 · 20:00 MST): M42 Orion high in the south!
+    game.seats[0].controls.asked.push("night_winter".to_owned());
+    game.steps(12);
+    assert_eq!(night_config(&game).night_preset(), NightPreset::Winter);
+    assert_eq!(game.seats[0].page.value("night_winter_mark"), "active");
+    assert!(
+        game.seats[0].page.value("guide_clock").contains("Jan 15–16, 2021"),
+        "unexpected Winter clock: {}",
+        game.seats[0].page.value("guide_clock")
+    );
+    let (_, m42) = guide::find_target("M42").unwrap();
+    let (m42_alt_winter, _) = guide::alt_az_deg(guide::target_direction(m42, &sky_now(&game)));
+    assert!(m42_alt_winter > 35.0, "Winter night must put M42 Orion high overhead, got {m42_alt_winter:.1}°");
+
+    // 2. Spring (Apr 15, 2021 · 21:00 MDT): M51 & M81 galaxies high overhead!
+    game.seats[0].controls.asked.push("night_spring".to_owned());
+    game.steps(12);
+    assert_eq!(night_config(&game).night_preset(), NightPreset::Spring);
+    assert_eq!(game.seats[0].page.value("night_spring_mark"), "active");
+    assert!(game.seats[0].page.value("guide_clock").contains("Apr 15–16, 2021"));
+    let (_, m51) = guide::find_target("M51").unwrap();
+    let (_, m81) = guide::find_target("M81").unwrap();
+    let spring_sky = sky_now(&game);
+    let (m51_alt, _) = guide::alt_az_deg(guide::target_direction(m51, &spring_sky));
+    let (m81_alt, _) = guide::alt_az_deg(guide::target_direction(m81, &spring_sky));
+    assert!(
+        m51_alt > 45.0 && m81_alt > 55.0,
+        "Spring must put M51 ({m51_alt:.1}°) & M81 ({m81_alt:.1}°) high"
+    );
+
+    // 3. Summer (Jul 15, 2021 · 22:00 MDT): M13 & M57 high overhead!
+    game.seats[0].controls.asked.push("night_summer".to_owned());
+    game.steps(12);
+    assert_eq!(night_config(&game).night_preset(), NightPreset::Summer);
+    assert_eq!(game.seats[0].page.value("night_summer_mark"), "active");
+    assert!(game.seats[0].page.value("guide_clock").contains("Jul 15–16, 2021"));
+    let (_, m13) = guide::find_target("M13").unwrap();
+    let (_, m57) = guide::find_target("M57").unwrap();
+    let summer_sky = sky_now(&game);
+    let (m13_alt, _) = guide::alt_az_deg(guide::target_direction(m13, &summer_sky));
+    let (m57_alt, _) = guide::alt_az_deg(guide::target_direction(m57, &summer_sky));
+    assert!(
+        m13_alt > 60.0 && m57_alt > 60.0,
+        "Summer must put M13 ({m13_alt:.1}°) & M57 ({m57_alt:.1}°) high"
+    );
+
+    // 4. Real Tonight (deterministic supplied Unix epoch: 2025-01-01 00:00:00 UTC = 1_735_689_600)!
+    game.seats[0].controls.asked.push("night_real 1735689600".to_owned());
+    game.steps(12);
+    assert_eq!(night_config(&game).night_preset(), NightPreset::RealTonight);
+    assert_eq!(game.seats[0].page.value("night_real_mark"), "active");
+    assert!((night_config(&game).real_unix_s - 1_735_689_600.0).abs() < 1.0);
+    assert!(
+        game.seats[0].page.value("guide_clock").contains("Real Tonight · Jan 1, 2025"),
+        "unexpected Real Tonight header: {}",
+        game.seats[0].page.value("guide_clock")
+    );
+
+    // 5. Moon Phase Selector (NewMoon / HalfMoon / FullMoon) visibly updates SQM, moonlight, and Moon illumination!
+    game.seats[0].controls.asked.push("night_autumn".to_owned());
+    game.steps(14);
+
+    game.seats[0].controls.asked.push("night_newmoon".to_owned());
+    game.steps(14);
+    assert_eq!(night_config(&game).moon_mode(), MoonMode::NewMoon);
+    assert!(tools_moonless(&field_tools(&game)));
+    assert_eq!(game.seats[0].page.value("night_newmoon_mark"), "active");
+    let sky_new = sky_now(&game);
+    assert_eq!(sky_new.phase, 0.0);
+    assert_eq!(sky_new.night.moonlight, 0.0);
+    assert!(!sky_new.moon_visible());
+
+    game.seats[0].controls.asked.push("moon_half".to_owned());
+    game.steps(14);
+    assert_eq!(night_config(&game).moon_mode(), MoonMode::HalfMoon);
+    assert!(!tools_moonless(&field_tools(&game)));
+    assert_eq!(game.seats[0].page.value("moon_half_mark"), "active");
+    assert!(game.seats[0].page.value("night_moon").contains("Half Moon (50% lit"));
+    let sky_half = sky_now(&game);
+    assert!((sky_half.phase - 0.5).abs() < 1e-5);
+    assert!(sky_half.night.moonlight > 0.0);
+    assert!(sky_half.night.sqm < sky_new.night.sqm);
+
+    game.seats[0].controls.asked.push("moon_full".to_owned());
+    game.steps(14);
+    assert_eq!(night_config(&game).moon_mode(), MoonMode::FullMoon);
+    assert_eq!(game.seats[0].page.value("moon_full_mark"), "active");
+    assert!(game.seats[0].page.value("night_moon").contains("Full Moon (100% lit"));
+    let sky_full = sky_now(&game);
+    assert!((sky_full.phase - 1.0).abs() < 1e-5);
+    assert!(
+        sky_full.night.moonlight > sky_half.night.moonlight * 4.0,
+        "Full Moon moonlight ({:.4}) must far exceed Half Moon ({:.4})",
+        sky_full.night.moonlight,
+        sky_half.night.moonlight
+    );
+    assert!(
+        sky_full.night.sqm < sky_half.night.sqm - 0.8,
+        "Full Moon SQM ({:.2}) must be noticeably brighter/lower than Half Moon ({:.2})",
+        sky_full.night.sqm,
+        sky_half.night.sqm
+    );
 }

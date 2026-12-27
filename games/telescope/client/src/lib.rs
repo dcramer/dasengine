@@ -21,9 +21,10 @@ use std::f32::consts::TAU;
 use telescope_shared::{
     Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
     Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_AIM,
-    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, WIDE, WorldTarget,
+    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD, WIDE, WorldTarget,
     eq_sim::EqSetup,
     fasteners::{self, FastenerId, RigFasteners},
+    goto_pad::{self, AlignmentMode, GotoPad, PadKey, PadNotice, PadScreen},
     guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, DOORS as HOUSE_DOORS, HouseDoors, HouseLights,
@@ -34,8 +35,8 @@ use telescope_shared::{
     items::{
         self, GearItem, ItemAction, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_COUNT, PART_CW5,
         PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
-        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD, STATE_CARRIED, STATE_FITTED,
-        STATE_HOME, STATE_LOOSE,
+        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_RED_DOT, PART_TRIPOD, STATE_CARRIED,
+        STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     lessons::{self, LessonKind},
     logbook,
@@ -43,11 +44,12 @@ use telescope_shared::{
         self, FILTER_MOON, FILTER_NONE, FILTER_UHC, GOTO_ABORTED, GOTO_ARRIVED, GOTO_OBSTRUCTED,
         LOCK_SCREWS_TOTAL, RigOptics,
     },
-    sky::{self, DEG, Optic, SkyState, angles, equatorial, night_light},
+    pad_key_to_u8,
+    seasons::{self, MoonMode, NightConfig, NightPreset},
+    sky::{self, DEG, Optic, SkyState, equatorial},
     sky_events::{self, IssCountdown},
     tools::{self, FieldTools},
     tools_compass_held, tools_compass_owned, tools_flashlight, tools_flashlight_owned, tools_lesson,
-    tools_moonless,
 };
 
 const YARD_FOV: f32 = 1.152;
@@ -123,6 +125,8 @@ struct PreviousAudio {
     eq_level: (f32, f32),
     eq_polar: (f32, f32),
     at_az_stop: bool,
+    pad_notice: u8,
+    pad_screen: u8,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -204,6 +208,8 @@ pub struct TelescopeView {
     title_mode: TitleMode,
     guide_open: bool,
     guide_tab: GuideTab,
+    pad_open: bool,
+    red_dot_brightness: f32,
     watch_open: bool,
     commands: VecDeque<GuideCommand>,
     toast_text: String,
@@ -253,6 +259,8 @@ impl Default for TelescopeView {
             title_mode: TitleMode::Free,
             guide_open: false,
             guide_tab: GuideTab::Sky,
+            pad_open: false,
+            red_dot_brightness: 0.65,
             watch_open: false,
             commands: VecDeque::new(),
             toast_text: String::new(),
@@ -329,11 +337,18 @@ impl TelescopeView {
         } else {
             let doors = world.get_or_default::<HouseDoors>(root);
             let ft = world.get_or_default::<FieldTools>(root);
+            let night_cfg = items::night_config(world).unwrap_or_default();
             let lamps = lights.stray_lamps(doors.shed_closed()) + ft.headlamp_stray();
-            let probe = SkyState::at(server_elapsed, lamps, lights.adapt);
             let observing = world.get_or_default::<Observing>(root).player != Entity::NONE;
-            if sky_events::iss_pass(server_elapsed, &probe).is_some() {
-                1.0
+            if night_cfg.night_preset() == NightPreset::Autumn {
+                let probe = SkyState::at_night(server_elapsed, lamps, lights.adapt, night_cfg);
+                if sky_events::iss_pass(server_elapsed, &probe).is_some() {
+                    1.0
+                } else if observing {
+                    6.0
+                } else {
+                    12.0
+                }
             } else if observing {
                 6.0
             } else {
@@ -381,7 +396,11 @@ impl TelescopeView {
     }
 
     pub fn is_mouse_free(&self) -> bool {
-        self.title_open || self.guide_open
+        self.title_open || self.guide_open || self.pad_open
+    }
+
+    pub fn red_dot_brightness(&self) -> f32 {
+        self.red_dot_brightness
     }
 
     fn eye_height(&self) -> f32 {
@@ -415,6 +434,7 @@ fn short_name(kind: u32) -> &'static str {
         PART_FILTER_MOON => "Moon filter (ND25)",
         PART_FILTER_UHC => "UHC nebula filter",
         PART_HAND_PAD => "GoTo hand controller",
+        PART_RED_DOT => "Red-Dot reflex finder",
         _ => "equipment",
     }
 }
@@ -422,7 +442,7 @@ fn short_name(kind: u32) -> &'static str {
 fn fit_verb(kind: u32) -> &'static str {
     match kind {
         PART_BIG_TUB_8 | PART_EQ_HEAD | PART_LARKSPUR_80 => "fit",
-        PART_FINDER_850 | PART_BAHTINOV | PART_CW5 => "attach",
+        PART_FINDER_850 | PART_RED_DOT | PART_BAHTINOV | PART_CW5 => "attach",
         PART_FILTER_MOON | PART_FILTER_UHC => "thread",
         PART_HAND_PAD => "plug",
         _ => "insert",
@@ -474,6 +494,7 @@ fn remove_verb(kind: u32) -> String {
         PART_FILTER_MOON => "Unscrew Moon filter (ND25)".to_owned(),
         PART_FILTER_UHC => "Unscrew UHC nebula filter".to_owned(),
         PART_HAND_PAD => "Unplug GoTo hand controller".to_owned(),
+        PART_RED_DOT => "Take off Red-Dot reflex finder".to_owned(),
         _ => format!("Pick up {}", short_name(kind)),
     }
 }
@@ -493,6 +514,7 @@ fn remove_phrase(kind: u32) -> String {
         PART_FILTER_MOON => "X unscrew Moon filter (ND25)".to_owned(),
         PART_FILTER_UHC => "X unscrew UHC nebula filter".to_owned(),
         PART_HAND_PAD => "X unplug GoTo hand controller".to_owned(),
+        PART_RED_DOT => "X take off Red-Dot reflex finder".to_owned(),
         _ => format!("X pick up {}", short_name(kind)),
     }
 }
@@ -776,17 +798,17 @@ fn build_prompt(
                     let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let k = kind_of(sub);
                         (
-                            format!("E slew GoTo to target · {}", remove_phrase(k)),
+                            format!("E open GoTo hand controller · {}", remove_phrase(k)),
                             "X".to_owned(),
                             remove_verb(k),
                         )
                     } else {
-                        ("E slew GoTo to target".to_owned(), String::new(), String::new())
+                        ("E open GoTo hand controller".to_owned(), String::new(), String::new())
                     };
                     return PromptParts {
                         flat,
                         key: "E".to_owned(),
-                        verb: "Slew GoTo to target".to_owned(),
+                        verb: "Open GoTo hand controller".to_owned(),
                         sec_key,
                         sec_verb,
                         ..PromptParts::default()
@@ -899,6 +921,8 @@ fn build_prompt(
                             ("E look through eyepiece", "Look through eyepiece")
                         } else if sub_kind == PART_FINDER_850 {
                             ("E look through 8×50 finder", "Look through 8×50 finder")
+                        } else if sub_kind == PART_RED_DOT {
+                            ("E look through Red-Dot finder", "Look through Red-Dot finder")
                         } else {
                             ("E look through telescope", "Look through telescope")
                         };
@@ -1037,7 +1061,7 @@ fn populate_gear_tab(
         e.is_some_and(|ent| world.get::<GearItem>(ent).is_some_and(|g| g.state == STATE_FITTED))
     };
 
-    let use_larkspur = if aim.view != 0 && !aim.is_eq_setup() {
+    let use_larkspur = if aim.view != 0 && !aim.is_eq_setup() && !aim.is_pad() {
         aim.is_larkspur()
     } else if is_fitted(lark) {
         let lark_has_ep = lark.is_some_and(|e| items::fitted_eyepiece(world, e).is_some());
@@ -1055,7 +1079,11 @@ fn populate_gear_tab(
         .and_then(|e| world.get::<GearItem>(e))
         .map(|g| g.kind);
     let has_barlow = active_tube.is_some_and(|t| items::fitted_barlow(world, t).is_some());
-    let has_finder = active_tube.is_some_and(|t| items::fitted_finder(world, t).is_some());
+    let fitted_finder_kind = active_tube
+        .and_then(|t| items::fitted_finder(world, t))
+        .and_then(|e| world.get::<GearItem>(e))
+        .map(|g| g.kind);
+    let has_finder = fitted_finder_kind.is_some();
     let has_bahtinov = active_tube.is_some_and(|t| items::fitted_bahtinov(world, t).is_some());
     let cap_on = !use_larkspur && active_tube.is_some_and(|t| items::tube_cap_on(world, t));
 
@@ -1104,8 +1132,10 @@ fn populate_gear_tab(
 
     let active_filter = optics.filter_for(ep_kind);
     let mut acc = Vec::new();
-    if has_finder {
-        acc.push("8×50 finder");
+    match fitted_finder_kind {
+        Some(PART_RED_DOT) => acc.push("Red-Dot reflex finder"),
+        Some(_) => acc.push("8×50 finder"),
+        None => {}
     }
     if has_barlow {
         acc.push("2× Barlow");
@@ -1130,8 +1160,8 @@ fn populate_gear_tab(
     let finder_err = optics.finder_error_arcmin();
     page.set(
         "gear_finder_align",
-        if use_larkspur {
-            "N/A (wide-field refractor)".to_owned()
+        if !has_finder {
+            "No finder fitted (attach 8×50 or Red-Dot)".to_owned()
         } else if optics.is_finder_aligned() {
             format!("Aligned ✓ ({finder_err:.1}')")
         } else {
@@ -1163,19 +1193,31 @@ fn populate_gear_tab(
     page.set("gear_filter_9", filter_label(optics.filter_for(PART_EYEPIECE_9)));
 
     // Read-only GoTo hand controller status
+    let pad = items::goto_pad(world).unwrap_or_default();
     let lark_ready = is_fitted(lark);
+    let align_tag = match pad.alignment_mode() {
+        AlignmentMode::Unaligned => "Unaligned (run 1-Star / 2-Star Align on pad)".to_owned(),
+        AlignmentMode::OneStar => "1-Star Aligned ✓".to_owned(),
+        AlignmentMode::TwoStar => {
+            format!("2-Star Aligned ✓ (est. polar err {:.2}°)", pad.polar_error_est_deg)
+        }
+    };
     let goto_status = if !optics.goto_plugged {
         "Unplugged (resting on shed bench)".to_owned()
     } else if optics.goto_active {
-        "Slewing at 8°/s…".to_owned()
+        format!("Slewing at 8°/s… ({align_tag})")
+    } else if pad.screen() == PadScreen::MeridianFlipPrompt {
+        "Meridian flip / pier clash prompt active on hand controller".to_owned()
     } else if optics.goto_status == GOTO_OBSTRUCTED {
-        "Halted — tripod leg obstruction! Slew manually around leg or meridian-flip".to_owned()
+        "Halted — tripod leg obstruction! Confirm flip on pad or slew manually".to_owned()
     } else if !lark_ready {
-        "Plugged into EQ mount · mount Larkspur 80 to slew".to_owned()
+        format!("Plugged ({align_tag}) · mount Larkspur 80 to slew")
+    } else if !pad.is_aligned() {
+        "Plugged · press G (or E on hand pad) for 1-Star / 2-Star alignment".to_owned()
     } else if let Some(spec) = field_tools.selected_spec() {
-        format!("Plugged · press G (or E on hand pad) to slew to {}", spec.name)
+        format!("Plugged · {align_tag} · press G for {}", spec.name)
     } else {
-        "Plugged · select a target on Sky tab, then press G".to_owned()
+        format!("Plugged · {align_tag} · press G or E on hand pad")
     };
     page.set("goto_status", goto_status);
 
@@ -1220,10 +1262,18 @@ fn populate_gear_tab(
                 format!("{nm:+.2} N·m counterweight-heavy")
             };
             page.set("eq_status_balance", balance_text);
+            let lark_has_finder = lark_fitted.is_some_and(|t| items::fitted_finder(world, t).is_some());
             let lark_has_barlow = lark_fitted.is_some_and(|t| items::fitted_barlow(world, t).is_some());
             let lark_has_ep = lark_fitted.is_some_and(|t| items::fitted_eyepiece(world, t).is_some());
-            let dec_nm = optics.dec_torque_nm(PART_LARKSPUR_80, false, lark_has_barlow, lark_has_ep, false);
-            let dec_ok = optics.is_dec_balanced(PART_LARKSPUR_80, false, lark_has_barlow, lark_has_ep, false);
+            let dec_nm =
+                optics.dec_torque_nm(PART_LARKSPUR_80, lark_has_finder, lark_has_barlow, lark_has_ep, false);
+            let dec_ok = optics.is_dec_balanced(
+                PART_LARKSPUR_80,
+                lark_has_finder,
+                lark_has_barlow,
+                lark_has_ep,
+                false,
+            );
             page.set(
                 "eq_status_dec",
                 if lark_fitted.is_none() {
@@ -1282,19 +1332,45 @@ fn populate_gear_tab(
     }
 }
 
-fn populate_nights_tab(page: &mut Page, sky: &SkyState, until_dawn: u32, moonless: bool) {
-    if moonless {
-        page.set("night_moon", "New Moon Dark Sky (0% lit · Bortle 4)");
-    } else {
-        let (moon_alt, moon_az) = guide::alt_az_deg(sky.moon);
-        let lit_pct = (sky.phase.clamp(0.0, 1.0) * 100.0).round() as u32;
-        page.set("night_moon", format!("{lit_pct}% lit · {}", guide::where_text(moon_az, moon_alt)));
-    }
+fn populate_nights_tab(page: &mut Page, sky: &SkyState, until_dawn: u32, night_cfg: NightConfig) {
+    let preset = night_cfg.night_preset();
+    let mode = night_cfg.moon_mode();
+    let info = seasons::preset_info(preset);
+    page.set("night_subtitle", info.subtitle);
+    page.set("night_highlights", info.highlights);
+    page.set("night_autumn_mark", if preset == NightPreset::Autumn { "active" } else { "" });
+    page.set("night_winter_mark", if preset == NightPreset::Winter { "active" } else { "" });
+    page.set("night_spring_mark", if preset == NightPreset::Spring { "active" } else { "" });
+    page.set("night_summer_mark", if preset == NightPreset::Summer { "active" } else { "" });
+    page.set("night_real_mark", if preset == NightPreset::RealTonight { "active" } else { "" });
+
+    page.set("moon_natural_mark", if mode == MoonMode::Natural { "active" } else { "" });
+    page.set("night_newmoon_mark", if mode == MoonMode::NewMoon { "active" } else { "" });
+    page.set("moon_half_mark", if mode == MoonMode::HalfMoon { "active" } else { "" });
+    page.set("moon_full_mark", if mode == MoonMode::FullMoon { "active" } else { "" });
+    page.set(
+        "night_oct21_mark",
+        if preset == NightPreset::Autumn && mode == MoonMode::Natural { "active" } else { "" },
+    );
+
+    let (moon_alt, moon_az) = guide::alt_az_deg(sky.moon);
+    let lit_pct = (sky.phase.clamp(0.0, 1.0) * 100.0).round() as u32;
+    let moon_text = match mode {
+        MoonMode::NewMoon => "New Moon Dark Sky (0% lit · Bortle 4)".to_owned(),
+        MoonMode::HalfMoon => format!("Half Moon (50% lit · {})", guide::where_text(moon_az, moon_alt)),
+        MoonMode::FullMoon => format!("Full Moon (100% lit · {})", guide::where_text(moon_az, moon_alt)),
+        MoonMode::Natural => {
+            if sky.moon_visible() && moon_alt > 0.0 {
+                format!("{lit_pct}% lit · {}", guide::where_text(moon_az, moon_alt))
+            } else {
+                format!("{lit_pct}% lit · below horizon")
+            }
+        }
+    };
+    page.set("night_moon", moon_text);
     let hrs = until_dawn / 60;
     let mins = until_dawn % 60;
     page.set("night_dawn", format!("{hrs} h {mins:02} m remaining"));
-    page.set("night_oct21_mark", if !moonless { "active" } else { "" });
-    page.set("night_newmoon_mark", if moonless { "active" } else { "" });
 }
 
 fn gear_states_array(world: &World) -> [u32; PART_COUNT] {
@@ -1435,13 +1511,16 @@ impl View for TelescopeView {
     }
 
     fn look(&mut self, controls: &Controls, world: &World, me: Entity) {
-        let view = world.get_or_default::<Aim>(me).view;
+        let aim = world.get_or_default::<Aim>(me);
+        let view = aim.view;
+        self.pad_open = view == VIEW_PAD;
         let field_tools = world
             .only::<FieldTools>()
             .and_then(|root| world.get::<FieldTools>(root))
             .copied()
             .unwrap_or_default();
         let optics = items::rig_optics(world).unwrap_or_default();
+        let pad = items::goto_pad(world).unwrap_or_default();
 
         if self.title_open {
             for asked in &controls.asked {
@@ -1497,6 +1576,8 @@ impl View for TelescopeView {
         if controls.struck.contains("Escape") && self.guide_open {
             self.guide_open = false;
             self.commands.push_back(GuideCommand::SetGuideOpen(false));
+        } else if controls.struck.contains("Escape") && view == VIEW_PAD {
+            self.commands.push_back(GuideCommand::ClosePad);
         } else if controls.struck.contains("Escape")
             && matches!(view, VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_EQ_POLAR | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
         {
@@ -1531,8 +1612,47 @@ impl View for TelescopeView {
                     self.title_mode = TitleMode::Eq;
                     self.commands.push_back(GuideCommand::SetLesson(2));
                 }
-                "night_oct21" => self.commands.push_back(GuideCommand::SetMoonless(false)),
-                "night_newmoon" => self.commands.push_back(GuideCommand::SetMoonless(true)),
+                "night_oct21" => {
+                    self.commands.push_back(GuideCommand::SetNightPreset(NightPreset::Autumn.as_u8()));
+                    self.commands.push_back(GuideCommand::SetMoonMode(MoonMode::Natural.as_u8()));
+                }
+                "night_autumn" => {
+                    self.commands.push_back(GuideCommand::SetNightPreset(NightPreset::Autumn.as_u8()));
+                }
+                "night_winter" => {
+                    self.commands.push_back(GuideCommand::SetNightPreset(NightPreset::Winter.as_u8()));
+                }
+                "night_spring" => {
+                    self.commands.push_back(GuideCommand::SetNightPreset(NightPreset::Spring.as_u8()));
+                }
+                "night_summer" => {
+                    self.commands.push_back(GuideCommand::SetNightPreset(NightPreset::Summer.as_u8()));
+                }
+                "night_real" => {
+                    self.commands.push_back(GuideCommand::SetRealTonight(seasons::OCT_21_2020_UNIX_S as u64));
+                }
+                "moon_natural" => {
+                    self.commands.push_back(GuideCommand::SetMoonMode(MoonMode::Natural.as_u8()));
+                }
+                "night_newmoon" | "moon_new" => {
+                    self.commands.push_back(GuideCommand::SetMoonMode(MoonMode::NewMoon.as_u8()));
+                }
+                "moon_half" => {
+                    self.commands.push_back(GuideCommand::SetMoonMode(MoonMode::HalfMoon.as_u8()));
+                }
+                "moon_full" => {
+                    self.commands.push_back(GuideCommand::SetMoonMode(MoonMode::FullMoon.as_u8()));
+                }
+                "pad_up" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Up))),
+                "pad_down" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Down))),
+                "pad_left" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Left))),
+                "pad_right" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Right))),
+                "pad_enter" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter))),
+                "pad_back" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back))),
+                "pad_rate" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Rate))),
+                "pad_menu" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Menu))),
+                "pad_stop" => self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Stop))),
+                "pad_close" => self.commands.push_back(GuideCommand::ClosePad),
                 "laser" | "laser_target" => {
                     self.commands.push_back(GuideCommand::EnableLaser);
                     if self.guide_open {
@@ -1572,6 +1692,11 @@ impl View for TelescopeView {
                                     self.commands.push_back(GuideCommand::WaitMinutes(mins.min(900)));
                                 }
                             }
+                            "night_real" => {
+                                if let Ok(unix_s) = arg.parse::<u64>() {
+                                    self.commands.push_back(GuideCommand::SetRealTonight(unix_s));
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -1580,6 +1705,32 @@ impl View for TelescopeView {
         }
 
         if self.guide_open {
+            self.zoom_held = false;
+            return;
+        }
+
+        if view == VIEW_PAD {
+            if controls.struck.contains("ahead") || controls.struck.contains("ArrowUp") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Up)));
+            } else if controls.struck.contains("back") || controls.struck.contains("ArrowDown") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Down)));
+            } else if controls.struck.contains("left") || controls.struck.contains("ArrowLeft") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Left)));
+            } else if controls.struck.contains("right") || controls.struck.contains("ArrowRight") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Right)));
+            } else if controls.struck.contains("Enter") || controls.struck.contains("Space") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Enter)));
+            } else if controls.struck.contains("Backspace") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Back)));
+            } else if controls.struck.contains("clutch") || controls.struck.contains("KeyR") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Rate)));
+            } else if controls.struck.contains("KeyM") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Menu)));
+            } else if controls.struck.contains("remove") || controls.struck.contains("KeyX") {
+                self.commands.push_back(GuideCommand::PadKey(pad_key_to_u8(PadKey::Stop)));
+            } else if controls.struck.contains("leave") || controls.struck.contains("goto") {
+                self.commands.push_back(GuideCommand::ClosePad);
+            }
             self.zoom_held = false;
             return;
         }
@@ -1614,11 +1765,15 @@ impl View for TelescopeView {
                     3.0,
                     "",
                 );
-            } else if let Some(spec) = field_tools.selected_spec() {
+            } else if matches!(view, 1 | 2)
+                && pad.screen() == PadScreen::AlignSelect
+                && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+            {
+                self.commands.push_back(GuideCommand::ConfirmAlign);
+            } else if field_tools.selected_spec().is_some() {
                 self.commands.push_back(GuideCommand::SlewGoto);
-                self.set_toast(format!("GoTo slewing to {}…", spec.name), 3.0, "");
             } else {
-                self.set_toast("Select a target in Field Guide (Tab) before pressing G", 3.0, "");
+                self.commands.push_back(GuideCommand::OpenPad);
             }
         }
         if controls.struck.contains("headlamp")
@@ -1679,14 +1834,24 @@ impl View for TelescopeView {
         };
         self.left += controls.turn().0 * gain;
         self.up += controls.turn().1 * gain;
-        if (view == 2 || view == VIEW_EQ_BALANCE) && controls.wheel != 0.0 {
+        if view == 1 && aim.is_red_dot() {
+            if controls.wheel != 0.0 {
+                self.red_dot_brightness = (self.red_dot_brightness + controls.wheel * 0.08).clamp(0.15, 1.0);
+            }
+            if controls.struck.contains("focus_out") {
+                self.red_dot_brightness = (self.red_dot_brightness + 0.05).clamp(0.15, 1.0);
+            }
+            if controls.struck.contains("focus_in") {
+                self.red_dot_brightness = (self.red_dot_brightness - 0.05).clamp(0.15, 1.0);
+            }
+        } else if (view == 2 || view == VIEW_EQ_BALANCE) && controls.wheel != 0.0 {
             self.focus += controls.wheel * 0.5;
         }
     }
 
     fn control(&mut self, controls: &Controls, _: &World, _: Entity) -> Input {
         let command = self.commands.pop_front().map_or(0, GuideCommand::pack);
-        if self.title_open || self.guide_open {
+        if self.title_open || self.guide_open || self.pad_open {
             self.manual_slew_active = false;
             return Input { command, ..Input::default() };
         }
@@ -1733,13 +1898,18 @@ impl View for TelescopeView {
             let spot = eyes_after(&body, world.get::<Walker>(me)?, &legs, self.left, self.up);
             return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
-        if aim.view == VIEW_EQ_LEVEL || aim.view == VIEW_EQ_BALANCE {
+        if aim.view == VIEW_EQ_LEVEL || aim.view == VIEW_EQ_BALANCE || aim.view == VIEW_PAD {
             let legs = Legs { eyes: self.eye_height(), ..*world.get::<Legs>(me)? };
             let base_eye = eyes(&body, world.get::<Walker>(me)?, &legs);
             let focus_at = if aim.view == VIEW_EQ_LEVEL {
                 items::find_kind(world, PART_TRIPOD)
                     .and_then(|e| world.get::<Spot>(e))
                     .map(|s| s.at.narrow() + Vec3::Y * items::TRIPOD_TOP_HEIGHT)
+            } else if aim.view == VIEW_PAD {
+                items::find_kind(world, PART_EQ_HEAD)
+                    .or_else(|| items::find_kind(world, PART_HAND_PAD))
+                    .and_then(|e| world.get::<Spot>(e))
+                    .map(|s| s.at.narrow() + Vec3::Y * 0.14)
             } else {
                 items::find_kind(world, PART_CW5).and_then(|e| world.get::<Spot>(e)).map(|s| s.at.narrow())
             };
@@ -1858,12 +2028,15 @@ impl View for TelescopeView {
         let field_tools = world.get_or_default::<FieldTools>(root);
         let optics = world.get_or_default::<RigOptics>(root);
         let fast = world.get_or_default::<RigFasteners>(root);
-        let moonless = tools_moonless(&field_tools);
+        let pad = world.get_or_default::<GotoPad>(root);
+        let night_cfg = world.get_or_default::<NightConfig>(root);
+        let moonless = night_cfg.moon_mode() == MoonMode::NewMoon;
         let flashlight_owned = tools_flashlight_owned(&field_tools);
         let flashlight_on = tools_flashlight(&field_tools);
         let compass_owned = tools_compass_owned(&field_tools);
         let compass_held = tools_compass_held(&field_tools);
         let aim = world.get_or_default::<Aim>(me);
+        self.pad_open = aim.view == VIEW_PAD;
         let optic = aim.optic();
         self.gear.set_watch_raised(self.watch_open && aim.view == 0 && !self.title_open && !self.guide_open);
         self.gear.set_compass_auto_raise(aim.view == VIEW_EQ_AIM && !self.title_open && !self.guide_open);
@@ -1881,8 +2054,10 @@ impl View for TelescopeView {
         self.last_server_elapsed = server_elapsed_f32;
         self.server_elapsed_stall_s = stall_s;
 
-        let outside_view =
-            matches!(aim.view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT);
+        let outside_view = matches!(
+            aim.view,
+            0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_PAD
+        );
         let in_polar_scope = aim.view == VIEW_EQ_POLAR;
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
@@ -1908,7 +2083,7 @@ impl View for TelescopeView {
         }
 
         let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-        let sky = SkyState::at(smooth_elapsed, lamps, lights.adapt);
+        let sky = SkyState::at_night(smooth_elapsed, lamps, lights.adapt, night_cfg);
         scene.sky.turn = sky.rotation();
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
 
@@ -2123,9 +2298,11 @@ impl View for TelescopeView {
             );
         }
 
-        let menu_open = self.title_open || self.guide_open;
+        let show_pad = aim.view == VIEW_PAD && !self.title_open && !self.guide_open;
+        let menu_open = self.title_open || self.guide_open || show_pad;
         page.free_mouse(menu_open);
         page.show("title", self.title_open);
+        page.show("goto_pad", show_pad);
         page.set("title_start_label", if self.has_started { "Resume" } else { "Start" });
         page.set("mode_free_mark", if self.title_mode == TitleMode::Free { "active" } else { "" });
         page.set("mode_dob_mark", if self.title_mode == TitleMode::Dob { "active" } else { "" });
@@ -2135,7 +2312,10 @@ impl View for TelescopeView {
         page.show("dot", aim.view == 0 && !menu_open);
         page.show("sight", aim.view == 3);
         page.show("finder", optic == Optic::Finder && !in_polar_scope);
-        page.show("stop", optic != Optic::Eye || in_polar_scope);
+        page.show("red_dot", optic == Optic::RedDot && !in_polar_scope);
+        page.set("red_dot_alpha", format!("{:.3}", self.red_dot_brightness));
+        page.set("red_dot_glow", format!("{:.1}px", 4.0 + self.red_dot_brightness * 12.0));
+        page.show("stop", !optic.is_naked_eye() || in_polar_scope);
         page.show("bubble_level", aim.view == VIEW_EQ_LEVEL);
         page.show("polar_scope", in_polar_scope);
         if in_polar_scope {
@@ -2147,7 +2327,7 @@ impl View for TelescopeView {
             scene.look.corners = 0.0;
             scene.look.sharpness = 0.0;
             scene.sky.strength *= 0.22;
-        } else if optic != Optic::Eye {
+        } else if !optic.is_naked_eye() {
             let diameter = 100.0 * tan(optic.field() / 2.0) / tan(optic.fov() / 2.0);
             page.set("diameter", format!("{diameter:.4}vh"));
             scene.look.contrast = 1.0;
@@ -2183,11 +2363,7 @@ impl View for TelescopeView {
             dt,
         );
 
-        let mut display_sky = sky;
-        if moonless {
-            display_sky.night = night_light(angles(sky.sun).1, -90.0 * DEG, 0.0, lamps);
-            display_sky.night.faintest -= 2.5 * (1.0 - sky.adapt);
-        }
+        let display_sky = sky;
 
         if field_tools.logged_mask() == 0 && self.observing_log.logged_mask() != 0 {
             self.observing_log = logbook::ObservingLog::new();
@@ -2413,6 +2589,38 @@ impl View for TelescopeView {
                     "warn",
                 );
             }
+            if pad.notice != prev.pad_notice && pad.notice() != PadNotice::None {
+                let notice = pad.notice();
+                match notice {
+                    PadNotice::AlignRequired
+                    | PadNotice::BelowHorizon
+                    | PadNotice::StarsTooClose
+                    | PadNotice::MeridianLimitHit => {
+                        self.audio.on_switch(page, false, false);
+                        self.set_toast(notice.message(), 3.8, "warn");
+                    }
+                    PadNotice::OneStarComplete | PadNotice::TwoStarComplete | PadNotice::Synced => {
+                        self.audio.on_switch(page, true, false);
+                        self.set_toast(notice.message(), 3.2, "");
+                    }
+                    _ => {}
+                }
+            } else if pad.screen != prev.pad_screen && pad.screen() == PadScreen::MeridianFlipPrompt {
+                self.audio.on_goto_obstructed(page);
+                if pad.flip_reason == goto_pad::FLIP_TRIPOD_CLASH {
+                    self.set_toast(
+                        "GoTo halted — tripod leg obstruction! Confirm Meridian Flip on hand controller or cancel",
+                        4.5,
+                        "warn",
+                    );
+                } else {
+                    self.set_toast(
+                        "Meridian flip required — press Enter on hand controller to flip pier",
+                        4.0,
+                        "warn",
+                    );
+                }
+            }
             let newly_logged = field_tools.logged_mask() & !prev.logged_mask;
             if newly_logged != 0 {
                 let elapsed_min = (lights.elapsed.max(0.0) / 60.0).floor() as u16;
@@ -2574,6 +2782,8 @@ impl View for TelescopeView {
             eq_level,
             eq_polar,
             at_az_stop,
+            pad_notice: pad.notice,
+            pad_screen: pad.screen,
         });
 
         // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
@@ -2604,8 +2814,14 @@ impl View for TelescopeView {
         page.show("watch", show_watch);
         if show_watch {
             let (az_rad, _) = sky::angles(scene.eye.turn.forward());
-            let readout =
-                tools::watch_readout(lights.elapsed, -az_rad, display_sky.night.sqm, lights.adapt, lit_count);
+            let readout = tools::watch_readout_for_night(
+                lights.elapsed,
+                &night_cfg,
+                -az_rad,
+                display_sky.night.sqm,
+                lights.adapt,
+                lit_count,
+            );
             page.set(
                 "watch_text",
                 format!("{readout} · Logged {}/{}", field_tools.logged_count(), guide::TARGETS.len()),
@@ -2620,10 +2836,7 @@ impl View for TelescopeView {
         page.set("tab_keys_mark", if self.guide_tab == GuideTab::Keys { "active" } else { "" });
 
         if self.guide_open {
-            page.set(
-                "guide_clock",
-                format!("Oct 21–22, 2020 · {}", guide::simulated_clock_text(lights.elapsed)),
-            );
+            page.set("guide_clock", guide::night_header_text(lights.elapsed, &night_cfg));
             page.set(
                 "guide_sqm",
                 format!("Bortle {} · SQM {:.1}", bortle_class(display_sky.night.sqm), display_sky.night.sqm),
@@ -2659,49 +2872,58 @@ impl View for TelescopeView {
                 format!("{} of {} logged", field_tools.logged_count(), guide::TARGETS.len()),
             );
 
-            // Live ISS pass / lunar transit notice on the Left Page
+            // Live ISS pass / lunar transit notice on Autumn, or seasonal night highlights on other nights.
             let elapsed_f64 = f64::from(lights.elapsed);
             let format_mm_ss = |secs: f64| {
                 let total_s = secs.ceil().max(0.0) as u32;
                 format!("{}:{:02}", total_s / 60, total_s % 60)
             };
             page.show("iss_notice_show", true);
-            match sky_events::next_iss_countdown(elapsed_f64) {
-                IssCountdown::BeforePass1(secs) => {
-                    page.set("iss_notice_kind", "");
-                    page.set(
-                        "iss_notice",
-                        format!("Next ISS pass in {} (WSW → ENE, mag -3.2)", format_mm_ss(secs)),
-                    );
-                }
-                IssCountdown::Pass1Overhead => {
-                    page.set("iss_notice_kind", "live");
-                    let mag_tag = sky_events::iss_pass(elapsed_f64, &sky)
-                        .map_or_else(String::new, |s| format!(" · mag {:+.1}", s.mag));
-                    page.set("iss_notice", format!("ISS overhead now! (Pass 1{mag_tag})"));
-                }
-                IssCountdown::BeforeLunarTransitRise(secs) => {
-                    page.set("iss_notice_kind", "");
-                    page.set(
-                        "iss_notice",
-                        format!("ISS lunar transit in {} (rises 2m30s earlier)", format_mm_ss(secs)),
-                    );
-                }
-                IssCountdown::LunarTransitApproaching(secs) => {
-                    page.set("iss_notice_kind", "live");
-                    page.set("iss_notice", format!("ISS risen — Lunar transit in {}!", format_mm_ss(secs)));
-                }
-                IssCountdown::LunarTransitNow => {
-                    page.set("iss_notice_kind", "live");
-                    page.set("iss_notice", "ISS TRANSITING MOON NOW!");
-                }
-                IssCountdown::LunarTransitDescending => {
-                    page.set("iss_notice_kind", "live");
-                    page.set("iss_notice", "ISS descending after lunar transit");
-                }
-                IssCountdown::Done => {
-                    page.set("iss_notice_kind", "");
-                    page.set("iss_notice", "Orionid meteors & Comet ATLAS active tonight");
+            if night_cfg.night_preset() != NightPreset::Autumn {
+                let info = seasons::preset_info(night_cfg.night_preset());
+                page.set("iss_notice_kind", "");
+                page.set("iss_notice", format!("{} — {}", info.name, info.subtitle));
+            } else {
+                match sky_events::next_iss_countdown(elapsed_f64) {
+                    IssCountdown::BeforePass1(secs) => {
+                        page.set("iss_notice_kind", "");
+                        page.set(
+                            "iss_notice",
+                            format!("Next ISS pass in {} (WSW → ENE, mag -3.2)", format_mm_ss(secs)),
+                        );
+                    }
+                    IssCountdown::Pass1Overhead => {
+                        page.set("iss_notice_kind", "live");
+                        let mag_tag = sky_events::iss_pass(elapsed_f64, &sky)
+                            .map_or_else(String::new, |s| format!(" · mag {:+.1}", s.mag));
+                        page.set("iss_notice", format!("ISS overhead now! (Pass 1{mag_tag})"));
+                    }
+                    IssCountdown::BeforeLunarTransitRise(secs) => {
+                        page.set("iss_notice_kind", "");
+                        page.set(
+                            "iss_notice",
+                            format!("ISS lunar transit in {} (rises 2m30s earlier)", format_mm_ss(secs)),
+                        );
+                    }
+                    IssCountdown::LunarTransitApproaching(secs) => {
+                        page.set("iss_notice_kind", "live");
+                        page.set(
+                            "iss_notice",
+                            format!("ISS risen — Lunar transit in {}!", format_mm_ss(secs)),
+                        );
+                    }
+                    IssCountdown::LunarTransitNow => {
+                        page.set("iss_notice_kind", "live");
+                        page.set("iss_notice", "ISS TRANSITING MOON NOW!");
+                    }
+                    IssCountdown::LunarTransitDescending => {
+                        page.set("iss_notice_kind", "live");
+                        page.set("iss_notice", "ISS descending after lunar transit");
+                    }
+                    IssCountdown::Done => {
+                        page.set("iss_notice_kind", "");
+                        page.set("iss_notice", "Orionid meteors & Comet ATLAS active tonight");
+                    }
                 }
             }
 
@@ -2807,7 +3029,45 @@ impl View for TelescopeView {
             page.list("targets", rows.into_iter().map(|(_, _, row)| row));
 
             populate_gear_tab(page, world, aim, &display_sky, &optics, &field_tools);
-            populate_nights_tab(page, &display_sky, until_dawn, moonless);
+            populate_nights_tab(page, &display_sky, until_dawn, night_cfg);
+        }
+
+        if aim.view == VIEW_PAD {
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
+            let (cur_az, cur_alt) = items::find_kind(world, PART_LARKSPUR_80)
+                .and_then(|e| world.get::<GearItem>(e))
+                .filter(|g| g.state == STATE_FITTED)
+                .map_or((goto_pad::PARK_AZ_RAD, goto_pad::PARK_ALT_RAD), |g| (g.az, g.alt));
+            let lcd = pad.render_lcd(&sky, cur_az, cur_alt);
+            page.set("pad_lcd_0", lcd[0].as_str());
+            page.set("pad_lcd_1", lcd[1].as_str());
+            page.set("pad_lcd_2", lcd[2].as_str());
+            page.set("pad_lcd_3", lcd[3].as_str());
+            page.set("pad_pier_badge", format!("PIER {}", pad.pier_side().label()));
+            let pad_hint = match pad.screen() {
+                PadScreen::AlignSelect if pad.align_step == goto_pad::ALIGN_STEP_CENTER => {
+                    "Use arrows to center star (or exit Q to look in finder/eyepiece), then press ENTER"
+                }
+                PadScreen::MeridianFlipPrompt => "Press ENTER to confirm meridian flip, or BACK to cancel",
+                PadScreen::Slewing => "Mount slewing to target — press STOP to abort",
+                _ => "Arrows/WASD navigate · Enter select · Backspace back · R rate · M menu · Q/Esc exit",
+            };
+            page.set("pad_hint", pad_hint);
+            apply_prompt(page, None, false);
+            set_note(page, "", "");
+            set_corner_hints(
+                page,
+                !self.title_open && !self.guide_open,
+                &[
+                    ("WASD / Arrows", "Navigate / nudge"),
+                    ("Enter", "Select / confirm"),
+                    ("Backspace", "Back"),
+                    ("R / M / X", "Rate / Menu / Stop"),
+                    ("Q / Esc", "Exit hand pad"),
+                ],
+            );
+            page.set("hint", format!("GoTo Hand Controller · {}", pad_hint));
+            return;
         }
 
         if aim.view == VIEW_EQ_LEVEL {
@@ -3053,10 +3313,11 @@ impl View for TelescopeView {
                 format!("Big Tub 8 · Rough aim · Alt {alt_deg}° · Az {az_deg}°")
             };
             set_note(page, if menu_open { "" } else { &note }, if clash_warn { "warn" } else { "" });
+            let has_finder = aim.has_finder != 0;
             let mut hints = vec![
                 ("WASD", "Rough aim"),
                 ("Shift", "Fine aim"),
-                ("E", if aim.is_larkspur() { "Eyepiece" } else { "Finder / Eyepiece" }),
+                ("E", if has_finder { "Finder / Eyepiece" } else { "Eyepiece" }),
                 ("V", "1× sight"),
                 ("T", if field_tools.laser_on { "Laser (on)" } else { "Laser" }),
             ];
@@ -3118,13 +3379,35 @@ impl View for TelescopeView {
                     optics.finder_error_arcmin()
                 )
             };
+            let red_dot_pct = (self.red_dot_brightness * 100.0).round() as u32;
+            let red_dot_note = if optics.is_finder_aligned() {
+                format!(
+                    "Red-Dot 1× Reflex · 34° · LED {red_dot_pct}% (Scroll) · Finder aligned ✓ ({:.1}')",
+                    optics.finder_error_arcmin()
+                )
+            } else {
+                format!(
+                    "Red-Dot 1× Reflex · 34° · LED {red_dot_pct}% (Scroll) · Finder align: {:.1}' off · Hold R + WASD",
+                    optics.finder_error_arcmin()
+                )
+            };
+            let align_center_tag = if aim.is_larkspur()
+                && pad.plugged_in
+                && pad.screen() == PadScreen::AlignSelect
+                && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+            {
+                format!(" · Center {} then press G to align", pad.active_target_name())
+            } else {
+                String::new()
+            };
             let note = if cap_blocked {
                 "The dust cap is still on! Press Q to exit and take it off at the front of the tube"
                     .to_owned()
             } else {
                 match optic {
                     Optic::Eye => "1× Sight along tube".to_owned(),
-                    Optic::Finder => finder_align_note,
+                    Optic::RedDot => format!("{red_dot_note}{align_center_tag}"),
+                    Optic::Finder => format!("{finder_align_note}{align_center_tag}"),
                     Optic::Plossl => format!(
                         "32 mm (37.5×) · 1.33° · {:.1} mm ({focus_status}){filter_tag}{mask_tag}{collim_tag}",
                         aim.focus_mm
@@ -3145,19 +3428,19 @@ impl View for TelescopeView {
                         aim.focus_mm
                     ),
                     Optic::Larkspur32 => format!(
-                        "Larkspur 80 · 32 mm (18.8×) · 2.67° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        "Larkspur 80 · 32 mm (18.8×) · 2.67° · {:.1} mm ({focus_status}){filter_tag}{track_tag}{align_center_tag}",
                         aim.focus_mm
                     ),
                     Optic::Larkspur9 => format!(
-                        "Larkspur 80 · 9 mm (66.7×) · 0.90° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        "Larkspur 80 · 9 mm (66.7×) · 0.90° · {:.1} mm ({focus_status}){filter_tag}{track_tag}{align_center_tag}",
                         aim.focus_mm
                     ),
                     Optic::Larkspur32Barlow => format!(
-                        "Larkspur 80 · 32 mm + 2× Barlow (37.5×) · 1.33° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        "Larkspur 80 · 32 mm + 2× Barlow (37.5×) · 1.33° · {:.1} mm ({focus_status}){filter_tag}{track_tag}{align_center_tag}",
                         aim.focus_mm
                     ),
                     Optic::Larkspur9Barlow => format!(
-                        "Larkspur 80 · 9 mm + 2× Barlow ({}×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{track_tag}",
+                        "Larkspur 80 · 9 mm + 2× Barlow ({}×) · 0.45° · {:.1} mm ({focus_status}){filter_tag}{track_tag}{align_center_tag}",
                         logbook::ObservingLog::rounded_magnification(600.0, 9.0, true),
                         aim.focus_mm
                     ),
@@ -3181,12 +3464,17 @@ impl View for TelescopeView {
                 if aim.view == 2 {
                     hints.push(("Scroll", "Focus"));
                     if aim.has_finder != 0 {
-                        hints.push(("E", "8×50 finder"));
+                        hints.push(("E", if aim.is_red_dot() { "Red-Dot finder" } else { "8×50 finder" }));
                     }
                     hints.push(("V", "1× sight"));
                     if !aim.is_larkspur() {
                         hints.push(("R+WASD", "Collimate mirror"));
                     }
+                } else if optic == Optic::RedDot {
+                    hints.push(("Scroll", "LED brightness"));
+                    hints.push(("E", "Eyepiece"));
+                    hints.push(("V", "1× sight"));
+                    hints.push(("R+WASD", "Align red-dot"));
                 } else if optic == Optic::Finder {
                     hints.push(("E", "Eyepiece"));
                     hints.push(("V", "1× sight"));
@@ -3196,9 +3484,18 @@ impl View for TelescopeView {
                     hints.push(("V", "Return"));
                 }
                 if aim.is_larkspur() {
-                    hints.push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));
+                    if aim.view != 1 {
+                        hints
+                            .push(("R", if aim.is_tracking() { "Unlock clutches" } else { "Lock clutches" }));
+                    }
                     if optics.goto_plugged {
-                        hints.push(("G", "GoTo slew"));
+                        if pad.screen() == PadScreen::AlignSelect
+                            && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+                        {
+                            hints.push(("G", "Confirm align star"));
+                        } else {
+                            hints.push(("G", "GoTo pad"));
+                        }
                     }
                 }
                 hints.push(("Tab", "Field Guide"));
@@ -3215,6 +3512,9 @@ impl View for TelescopeView {
                     Optic::Eye => {
                         "1× · WASD aim · Shift fine · E optic · Tab guide · N lines · Q exit".to_owned()
                     }
+                    Optic::RedDot => format!(
+                        "Red-Dot 1× · upright · LED {red_dot_pct}% · Scroll brightness · WASD aim · Shift fine · R+WASD align · E eyepiece · V sight · Q exit"
+                    ),
                     Optic::Finder => {
                         "8×50 · inverted · WASD aim · Shift fine · E eyepiece · V upright sight · Tab guide · N lines · Q exit"
                             .to_owned()
@@ -3304,7 +3604,7 @@ impl View for TelescopeView {
                 hints.insert(3, ("K", compass_label));
             }
             if optics.goto_plugged {
-                hints.push(("G", "GoTo slew"));
+                hints.push(("G", "GoTo pad"));
             }
             set_corner_hints(page, !menu_open, &hints);
         }

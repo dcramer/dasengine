@@ -4,7 +4,9 @@
 
 use crate::eq_sim::{self, EqSetup};
 use crate::fasteners::{self, FastenerId, FastenerPose, RigFasteners};
+use crate::goto_pad::GotoPad;
 use crate::optics_sim::{self, RigOptics};
+use crate::seasons::NightConfig;
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
 use das_math::{Quat, Vec3, acos, atan2, sin_cos};
@@ -30,7 +32,8 @@ pub const PART_LARKSPUR_80: u32 = 10;
 pub const PART_FILTER_MOON: u32 = 11;
 pub const PART_FILTER_UHC: u32 = 12;
 pub const PART_HAND_PAD: u32 = 13;
-pub const PART_COUNT: usize = 14;
+pub const PART_RED_DOT: u32 = 14;
+pub const PART_COUNT: usize = 15;
 
 /// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
 pub const CAP_ON: u32 = 1;
@@ -79,6 +82,19 @@ pub const FILTER_FITTED_OFFSET_Y: f32 = 0.0055;
 pub const FILTER_EYEPIECE_LIFT_Y: f32 = 0.009;
 /// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
 pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
+/// Machined stepped Vixen finder shoe seat for `8×50` optical finder in `Larkspur80`'s local frame (Astra 11B).
+#[allow(clippy::excessive_precision)]
+pub const LARKSPUR_FINDER850_AT: Vec3 = Vec3::new(-0.02969911, 0.02969911, 0.3315);
+/// Machined stepped Vixen finder shoe seat for `Red-Dot` reflex finder in `Larkspur80`'s local frame (Astra 11B).
+#[allow(clippy::excessive_precision)]
+pub const LARKSPUR_RED_DOT_AT: Vec3 = Vec3::new(-0.03394172, 0.03394172, 0.3315);
+/// `+45°` roll about local `+Z` matching `Larkspur80`'s stepped finder shoe (`Up (-0.7071, 0.7071, 0)`, `Fwd (0, 0, -1)`).
+#[allow(clippy::excessive_precision)]
+pub const LARKSPUR_FINDER_TURN: Quat = Quat { x: 0.0, y: 0.0, z: 0.38268343, w: 0.92387953 };
+/// Fixed finder shoe origin in `BigTub8`'s bearing-centered local frame (metres).
+pub const DOB_FINDER_AT: Vec3 = Vec3::new(-0.0179326, 0.1256525, -0.33);
+/// Fixed finder shoe orientation in `BigTub8`'s local frame.
+pub const DOB_FINDER_TURN: Quat = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971888 };
 /// Fixed eyepiece socket origin in `BigTub8`'s bearing-centered local frame (metres).
 pub const DOB_EYE_AT: Vec3 = Vec3::new(0.17417, -0.1243415, -0.43);
 /// Fixed eyepiece socket orientation in `BigTub8`'s local frame.
@@ -259,6 +275,13 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [[0.078, 0.175, 0.026], [0.0, 0.0, 0.0], [10.48, 0.8695, 0.12], [0.22, -0.18, -0.48]],
         Quat { x: -FRAC_1_SQRT_2, y: 0.0, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
+    make_part_turned(
+        (PART_RED_DOT, "red_dot", "Red-Dot reflex finder"),
+        [0.12, 0.12, 0.16, 24.0],
+        (form::BOX, false),
+        [[0.044, 0.070, 0.115], [0.0, 0.035, 0.0], [10.22, 0.8565, 0.14], [0.22, -0.18, -0.46]],
+        Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
+    ),
 ];
 
 pub fn spec(kind: u32) -> &'static PartSpec {
@@ -267,6 +290,10 @@ pub fn spec(kind: u32) -> &'static PartSpec {
 
 pub const fn is_eyepiece(kind: u32) -> bool {
     kind == PART_EYEPIECE_32 || kind == PART_EYEPIECE_9
+}
+
+pub const fn is_finder(kind: u32) -> bool {
+    kind == PART_FINDER_850 || kind == PART_RED_DOT
 }
 
 pub const fn is_filter(kind: u32) -> bool {
@@ -523,6 +550,9 @@ pub fn tube_magnification(tube_kind: u32, optic_kind: u32, has_barlow: bool) -> 
     if optic_kind == PART_FINDER_850 {
         return 8.0;
     }
+    if optic_kind == PART_RED_DOT {
+        return 1.0;
+    }
     let Some(ep_fl) = eyepiece_focal_mm(optic_kind) else { return 1.0 };
     let focal = if tube_kind == PART_LARKSPUR_80 { LARKSPUR_FOCAL_MM } else { BIG_TUB_FOCAL_MM };
     let factor = if has_barlow { 2.0 } else { 1.0 };
@@ -615,7 +645,7 @@ fn make_kinematic(world: &mut World, entity: Entity) {
     world.remove::<Moving>(entity);
 }
 
-/// Spawn all 14 independent gear entities at their shed home positions.
+/// Spawn all 15 independent gear entities at their shed home positions.
 pub fn spawn_gear(world: &mut World, place: Entity) -> [Entity; PART_COUNT] {
     std::array::from_fn(|index| {
         let part = &PARTS[index];
@@ -673,7 +703,7 @@ pub fn fitted_eyepiece(world: &World, tube: Entity) -> Option<Entity> {
 }
 
 pub fn fitted_finder(world: &World, tube: Entity) -> Option<Entity> {
-    fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_FINDER_850).map(|(e, _)| e)
+    fitted_children(world, tube).into_iter().find(|(_, g)| is_finder(g.kind)).map(|(e, _)| e)
 }
 
 pub fn fitted_barlow(world: &World, tube: Entity) -> Option<Entity> {
@@ -732,6 +762,26 @@ pub fn rig_fasteners_entity(world: &World) -> Option<Entity> {
 /// Current replicated individual fastener state, if spawned.
 pub fn rig_fasteners(world: &World) -> Option<RigFasteners> {
     rig_fasteners_entity(world).and_then(|e| world.get::<RigFasteners>(e).copied())
+}
+
+/// Canonical entity owning the replicated `GotoPad` component (server root entity), if spawned.
+pub fn goto_pad_entity(world: &World) -> Option<Entity> {
+    world.only::<GotoPad>()
+}
+
+/// Current replicated GoTo hand controller state, if spawned.
+pub fn goto_pad(world: &World) -> Option<GotoPad> {
+    goto_pad_entity(world).and_then(|e| world.get::<GotoPad>(e).copied())
+}
+
+/// Canonical entity owning the replicated `NightConfig` component (server root entity), if spawned.
+pub fn night_config_entity(world: &World) -> Option<Entity> {
+    world.only::<NightConfig>()
+}
+
+/// Current replicated seasonal night & Moon phase configuration, if spawned.
+pub fn night_config(world: &World) -> Option<NightConfig> {
+    night_config_entity(world).and_then(|e| world.get::<NightConfig>(e).copied())
 }
 
 /// Exact verified parent-local `(anchor_m, outward_axis)` for each of the 11 physical fasteners
@@ -873,8 +923,9 @@ pub fn can_observe(world: &World, tube: Entity) -> bool {
         return false;
     }
     match item.kind {
-        PART_BIG_TUB_8 => fitted_finder(world, tube).is_some() || fitted_eyepiece(world, tube).is_some(),
-        PART_LARKSPUR_80 => fitted_eyepiece(world, tube).is_some(),
+        PART_BIG_TUB_8 | PART_LARKSPUR_80 => {
+            fitted_finder(world, tube).is_some() || fitted_eyepiece(world, tube).is_some()
+        }
         _ => false,
     }
 }
@@ -944,7 +995,7 @@ fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
 fn gear_pad(kind: u32) -> f32 {
     if is_eyepiece(kind) || kind == PART_BARLOW_2X || is_filter(kind) {
         0.020
-    } else if kind == PART_HAND_PAD {
+    } else if kind == PART_HAND_PAD || kind == PART_RED_DOT {
         0.030
     } else if spec(kind).two_handed {
         0.025
@@ -957,6 +1008,7 @@ fn is_small_accessory(kind: u32) -> bool {
     matches!(
         kind,
         PART_FINDER_850
+            | PART_RED_DOT
             | PART_EYEPIECE_32
             | PART_EYEPIECE_9
             | PART_BARLOW_2X
@@ -975,10 +1027,8 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && (parent.state == STATE_FITTED || (parent.state == STATE_LOOSE && spot.turn.up().y >= 0.85))
                 && !has_child_of_kind(world, entity, PART_BIG_TUB_8)
         }
-        PART_FINDER_850 => {
-            parent.kind == PART_BIG_TUB_8
-                && parent.state == STATE_FITTED
-                && fitted_finder(world, entity).is_none()
+        PART_FINDER_850 | PART_RED_DOT => {
+            is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_finder(world, entity).is_none()
         }
         PART_EYEPIECE_32 | PART_EYEPIECE_9 => {
             is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_eyepiece(world, entity).is_none()
@@ -1340,7 +1390,7 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
                 ),
-                PART_FINDER_850 => (
+                PART_FINDER_850 | PART_RED_DOT => (
                     (!item.parent.is_none() && can_observe(world, item.parent))
                         .then_some(ItemAction::Observe(item.parent)),
                     Some(ItemAction::Remove(entity)),
@@ -1453,6 +1503,9 @@ pub fn reset_all_gear(world: &mut World) {
     if let Some(fast_e) = rig_fasteners_entity(world) {
         world.insert(fast_e, RigFasteners::default());
     }
+    if let Some(pad_e) = goto_pad_entity(world) {
+        world.insert(pad_e, GotoPad::default());
+    }
     sync_fitted_transforms(world);
 }
 
@@ -1500,11 +1553,17 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     {
         optics.set_filter(ep_kind, optics_sim::FILTER_NONE);
     }
-    if was_fitted_hand_pad
-        && let Some(opt_e) = rig_optics_entity(world)
-        && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
-    {
-        optics.plug_goto(false);
+    if was_fitted_hand_pad {
+        if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+        {
+            optics.plug_goto(false);
+        }
+        if let Some(pad_e) = goto_pad_entity(world)
+            && let Some(mut pad) = world.get_mut::<GotoPad>(pad_e)
+        {
+            pad.plug(false);
+        }
     }
     if let Some(spot) = carry_spot(world, player, gear.kind) {
         world.insert(item, spot);
@@ -1606,7 +1665,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             fast.reset_for_part_mounted(PART_CW5);
         }
-    } else if gear.kind == PART_FINDER_850 {
+    } else if is_finder(gear.kind) {
         let seed = u64::from(world.tick.max(1));
         if let Some(opt_e) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
@@ -1658,11 +1717,17 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             optics.set_filter(parent_gear.kind, filter_code(gear.kind));
         }
-    } else if gear.kind == PART_HAND_PAD
-        && let Some(opt_e) = rig_optics_entity(world)
-        && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
-    {
-        optics.plug_goto(true);
+    } else if gear.kind == PART_HAND_PAD {
+        if let Some(opt_e) = rig_optics_entity(world)
+            && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
+        {
+            optics.plug_goto(true);
+        }
+        if let Some(pad_e) = goto_pad_entity(world)
+            && let Some(mut pad) = world.get_mut::<GotoPad>(pad_e)
+        {
+            pad.plug(true);
+        }
     }
     let resolved_parent = if gear.kind == PART_HAND_PAD && parent_gear.kind == PART_EQ_HEAD {
         parent_gear.parent
@@ -1755,15 +1820,17 @@ pub fn drop_item(world: &mut World, player: Entity, item: Entity) -> bool {
     wake(world, item);
     if let Some(opt_e) = rig_optics_entity(world) {
         let seed = u64::from(world.tick.max(1));
-        let has_finder = gear.kind == PART_BIG_TUB_8 && fitted_finder(world, item).is_some();
+        let has_finder = is_tube(gear.kind) && fitted_finder(world, item).is_some();
         if let Some(mut optics) = world.get_mut::<RigOptics>(opt_e) {
-            if gear.kind == PART_FINDER_850 {
+            if is_finder(gear.kind) {
                 optics.knock_finder(seed ^ 0xF1AD, 1.0);
             } else if gear.kind == PART_BIG_TUB_8 {
                 optics.knock_collimation(seed ^ 0xC011, 1.0);
                 if has_finder {
                     optics.knock_finder(seed ^ 0xF1AD, 0.85);
                 }
+            } else if gear.kind == PART_LARKSPUR_80 && has_finder {
+                optics.knock_finder(seed ^ 0xF1AD, 0.85);
             }
         }
     }
@@ -1867,7 +1934,7 @@ pub fn sync_fitted_transforms(world: &mut World) {
 
     // 4. Optical accessories on BigTub8 or Larkspur80.
     for (acc, _, item) in all_gear(world) {
-        if !(item.kind == PART_FINDER_850
+        if !(is_finder(item.kind)
             || item.kind == PART_BARLOW_2X
             || item.kind == PART_BAHTINOV
             || is_eyepiece(item.kind))
@@ -1886,7 +1953,20 @@ pub fn sync_fitted_transforms(world: &mut World) {
             .map_or(25.0, |g| g.focus_mm);
         let has_barlow = fitted_barlow(world, item.parent).is_some();
         let (local_at, local_turn) = match item.kind {
-            PART_FINDER_850 => (finder_at, finder_turn),
+            PART_FINDER_850 => {
+                if tube_gear.kind == PART_LARKSPUR_80 {
+                    (LARKSPUR_FINDER850_AT, LARKSPUR_FINDER_TURN)
+                } else {
+                    (finder_at, finder_turn)
+                }
+            }
+            PART_RED_DOT => {
+                if tube_gear.kind == PART_LARKSPUR_80 {
+                    (LARKSPUR_RED_DOT_AT, LARKSPUR_FINDER_TURN)
+                } else {
+                    (finder_at, finder_turn)
+                }
+            }
             PART_BAHTINOV => (Vec3::new(0.0, 0.0, -0.575), Quat::NONE),
             PART_BARLOW_2X => {
                 let travel = (ep_focus - 25.0) * 0.001;

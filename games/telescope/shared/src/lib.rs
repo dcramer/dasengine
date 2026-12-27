@@ -5,6 +5,7 @@ mod epoch;
 pub mod eq_sim;
 pub mod fasteners;
 pub mod gear;
+pub mod goto_pad;
 pub mod guide;
 pub mod handling;
 pub mod house_state;
@@ -13,6 +14,7 @@ pub mod lessons;
 pub mod logbook;
 pub mod optics_sim;
 pub mod patio_props;
+pub mod seasons;
 pub mod sky;
 pub mod sky_events;
 mod timing;
@@ -90,6 +92,7 @@ pub const AIM_BAHTINOV: u32 = 8;
 pub const AIM_TRACKING: u32 = 16;
 pub const AIM_CROUCHED: u32 = 32;
 pub const AIM_FROM_GRAB: u32 = 64;
+pub const AIM_RED_DOT: u32 = 128;
 
 /// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
 pub const VIEW_GRAB: u32 = 4;
@@ -103,6 +106,8 @@ pub const VIEW_EQ_POLAR: u32 = 7;
 pub const VIEW_EQ_AIM: u32 = 8;
 /// `Aim::view` value for Stage 2 Side Latitude Dial inspection (`0°–70°` engraved scale + pitching cradle).
 pub const VIEW_EQ_TILT: u32 = 9;
+/// `Aim::view` value when operating the red-backlit 4×20 GoTo hand controller LCD overlay.
+pub const VIEW_PAD: u32 = 10;
 
 pub const STAND_EYES: f32 = 1.54;
 pub const CROUCH_EYES: f32 = 0.86;
@@ -200,6 +205,11 @@ pub fn set_tools_lesson(ft: &mut tools::FieldTools, kind: lessons::LessonKind) {
     ft.spare = (ft.spare & !TOOLS_LESSON_MASK) | bits;
 }
 
+/// Base Unix timestamp (`1990-01-01 00:00:00 UTC`) used to pack `SetRealTonight` into 31 bits
+/// (`1990-01-01` through `2058-01-19` with exact 1-second resolution).
+pub const REAL_TONIGHT_BASE_UNIX: u64 = 631_152_000;
+const REAL_TONIGHT_BIT: u32 = 0x8000_0000;
+
 /// Authoritative Field Guide / observing-tool command packed into `Input::command`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuideCommand {
@@ -216,6 +226,13 @@ pub enum GuideCommand {
     ToggleCompass,
     SetMoonless(bool),
     SetLesson(u32),
+    OpenPad,
+    ClosePad,
+    ConfirmAlign,
+    PadKey(u8),
+    SetNightPreset(u8),
+    SetMoonMode(u8),
+    SetRealTonight(u64),
 }
 
 impl GuideCommand {
@@ -238,12 +255,30 @@ impl GuideCommand {
             Self::ToggleCompass => 78,
             Self::SetLesson(kind) if kind <= 2 => 80 + kind,
             Self::SetLesson(_) => 0,
+            Self::OpenPad => 85,
+            Self::ClosePad => 86,
+            Self::ConfirmAlign => 87,
+            Self::PadKey(key) if key <= 8 => 90 + key as u32,
+            Self::PadKey(_) => 0,
             Self::WaitMinutes(mins) if mins <= 900 => 100 + mins,
             Self::WaitMinutes(_) => 0,
+            Self::SetNightPreset(preset) if preset <= 4 => 1010 + preset as u32,
+            Self::SetNightPreset(_) => 0,
+            Self::SetMoonMode(mode) if mode <= 3 => 1020 + mode as u32,
+            Self::SetMoonMode(_) => 0,
+            Self::SetRealTonight(unix_s) => {
+                let offset = unix_s.saturating_sub(REAL_TONIGHT_BASE_UNIX);
+                let clamped = if offset > 0x7FFF_FFFF { 0x7FFF_FFFF } else { offset as u32 };
+                REAL_TONIGHT_BIT | clamped
+            }
         }
     }
 
     pub const fn from_packed(raw: u32) -> Self {
+        if (raw & REAL_TONIGHT_BIT) != 0 {
+            let offset = (raw & !REAL_TONIGHT_BIT) as u64;
+            return Self::SetRealTonight(REAL_TONIGHT_BASE_UNIX + offset);
+        }
         match raw {
             1..=64 => {
                 let idx = (raw - 1) as usize;
@@ -261,9 +296,46 @@ impl GuideCommand {
             77 => Self::SetMoonless(true),
             78 => Self::ToggleCompass,
             80..=82 => Self::SetLesson(raw - 80),
+            85 => Self::OpenPad,
+            86 => Self::ClosePad,
+            87 => Self::ConfirmAlign,
+            90..=98 => Self::PadKey((raw - 90) as u8),
             100..=1000 => Self::WaitMinutes(raw - 100),
+            1010..=1014 => Self::SetNightPreset((raw - 1010) as u8),
+            1020..=1023 => Self::SetMoonMode((raw - 1020) as u8),
             _ => Self::None,
         }
+    }
+}
+
+/// Convert a packed `PadKey` code (`0..=8`) into `goto_pad::PadKey`.
+pub const fn pad_key_from_u8(raw: u8) -> Option<goto_pad::PadKey> {
+    match raw {
+        0 => Some(goto_pad::PadKey::Up),
+        1 => Some(goto_pad::PadKey::Down),
+        2 => Some(goto_pad::PadKey::Left),
+        3 => Some(goto_pad::PadKey::Right),
+        4 => Some(goto_pad::PadKey::Enter),
+        5 => Some(goto_pad::PadKey::Back),
+        6 => Some(goto_pad::PadKey::Rate),
+        7 => Some(goto_pad::PadKey::Menu),
+        8 => Some(goto_pad::PadKey::Stop),
+        _ => None,
+    }
+}
+
+/// Convert `goto_pad::PadKey` into its compact wire code (`0..=8`).
+pub const fn pad_key_to_u8(key: goto_pad::PadKey) -> u8 {
+    match key {
+        goto_pad::PadKey::Up => 0,
+        goto_pad::PadKey::Down => 1,
+        goto_pad::PadKey::Left => 2,
+        goto_pad::PadKey::Right => 3,
+        goto_pad::PadKey::Enter => 4,
+        goto_pad::PadKey::Back => 5,
+        goto_pad::PadKey::Rate => 6,
+        goto_pad::PadKey::Menu => 7,
+        goto_pad::PadKey::Stop => 8,
     }
 }
 
@@ -300,7 +372,13 @@ pub struct OpticsAdjustInput {
 impl Aim {
     pub fn optic(self) -> Optic {
         match self.view {
-            1 => Optic::Finder,
+            1 => {
+                if self.is_red_dot() {
+                    Optic::RedDot
+                } else {
+                    Optic::Finder
+                }
+            }
             2 => {
                 let is_9 = self.eyepiece == items::PART_EYEPIECE_9;
                 let barlow = (self.flags & AIM_BARLOW) != 0;
@@ -344,8 +422,16 @@ impl Aim {
         (self.flags & AIM_CROUCHED) != 0
     }
 
+    pub const fn is_red_dot(self) -> bool {
+        (self.flags & AIM_RED_DOT) != 0
+    }
+
     pub const fn is_grabbing(self) -> bool {
         self.view == VIEW_GRAB
+    }
+
+    pub const fn is_pad(self) -> bool {
+        self.view == VIEW_PAD
     }
 
     pub const fn is_eq_setup(self) -> bool {
@@ -725,7 +811,9 @@ impl Game for Telescope {
         das_movement::register(world);
         eq_sim::register(world);
         fasteners::register(world);
+        goto_pad::register(world);
         optics_sim::register(world);
+        seasons::register(world);
         items::register(world);
         house_state::register(world);
         tools::register(world);
@@ -765,6 +853,11 @@ impl Game for Telescope {
                 ..Wish::default()
             };
             walk(world, player, &wish, seconds);
+        } else if aim.is_pad() {
+            if aim.pressed & LEAVE != 0 || command == GuideCommand::ClosePad {
+                aim.flags &= !AIM_FROM_GRAB;
+                aim.view = 0;
+            }
         } else if aim.is_eq_setup() {
             world.tell(EqSetupInput {
                 player,

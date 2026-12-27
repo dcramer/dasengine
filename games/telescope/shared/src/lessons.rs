@@ -300,7 +300,9 @@ impl LessonProgress {
 
         let dob_aimed_at_moon = if let (true, Some(dob)) = (dob_on_base, dob_gear) {
             let tube_dir = match aim {
-                Some(a) if a.view != 0 && !a.is_eq_setup() && !a.is_larkspur() => a.tube().forward(),
+                Some(a) if a.view != 0 && !a.is_eq_setup() && !a.is_pad() && !a.is_larkspur() => {
+                    a.tube().forward()
+                }
                 _ => pointing(dob.az, dob.alt).forward(),
             };
             let moon_dir = guide::target_direction(&TARGETS[TARGET_MOON], sky);
@@ -389,7 +391,8 @@ impl LessonProgress {
         let field_tools =
             world.only::<FieldTools>().and_then(|e| world.get::<FieldTools>(e).copied()).unwrap_or_default();
         let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-        let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
+        let night_cfg = items::night_config(world).unwrap_or_default();
+        let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
         Self::from_world(world, world.get::<Aim>(player).copied(), &sky)
     }
 

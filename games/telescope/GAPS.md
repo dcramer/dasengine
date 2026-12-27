@@ -22,15 +22,15 @@ Brutally honest gap inventory comparing the current live `dasengine` build (`056
 
 ## P1 — Core Mechanics, Optics & Tactile Parity Gaps
 
-- [ ] **3. Interactive Optical Finder & Alignment on Both Telescopes**
+- [x] **3. Interactive Optical Finder & Alignment on Both Telescopes (DONE — Wave 11)**
   - **Gap**: `Larkspur 80` currently has no finder shoe (`Finder Align: N/A`) and `Red-Dot` finder (`red_dot` in `accessories.pack`) is still static on the shed bench rather than a mountable 1× reflex sight (`34°` FOV, adjustable red-dot brightness via scroll wheel).
   - **Fix**: Make `Red-Dot` (`PART_RED_DOT`) a full physical `GearItem` mountable on BOTH `Big Tub 8` and `Larkspur 80` (with real 1× reflex view + scroll brightness), and add a finder dovetail shoe to `Larkspur 80` so players can mount either `8×50` or `Red-Dot`!
 
-- [ ] **4. Physical GoTo Hand Controller Interface (`VIEW_PAD` + 1-Star / 2-Star Alignment)**
+- [x] **4. Physical GoTo Hand Controller Interface (`VIEW_PAD` + 1-Star / 2-Star Alignment) (DONE — Wave 11)**
   - **Gap**: Currently pressing `G` slews directly to the Field Guide target without needing real GoTo star alignment, and the plugged-in hand controller doesn't have an interactive backlit LCD keypad view (`pad.ts` in `telescope-ref`).
   - **Fix**: Aiming at the plugged-in GoTo hand controller (`E`) or pressing `G` brings up a crisp red-backlit **Hand Controller LCD** (matching the physical `hand_pad` buttons) requiring a quick **1-Star / 2-Star Alignment** on bright stars (e.g. Vega, Capella, Altair) before GoTo slews accurately to all 36+ targets — with meridian-flip prompts when a tripod leg blocks the slew!
 
-- [ ] **5. Realistic Close-Double & Deep-Sky Visual Fidelity**
+- [x] **5. Realistic Close-Double & Deep-Sky Visual Fidelity (DONE — Wave 11)**
   - **Gap (Critic #12 / #13)**:
     - `ε Lyrae` (`2.29″`) uses an artificial `2.55 px` minimum separation floor at `133×` (so doubling magnification `133× → 267×` doesn't double pixel gap).
     - `M42 Trapezium` stars A & B blend at `37.5×` (acceptable at low power, verify clean diamond at `133×`/`267×`).
@@ -38,7 +38,7 @@ Brutally honest gap inventory comparing the current live `dasengine` build (`056
     - `Jupiter`'s Galilean moons (`Europa` vs `Callisto`) could have clearer color/brightness differentiation, plus real **Jovian moon shadow transits** on Jupiter's cloud bands!
     - `M45 Merope` dust streaks look slightly mechanically parallel — add organic wispy variation.
 
-- [ ] **6. Additional Nights, Seasons & Real Tonight Sky**
+- [x] **6. Additional Nights, Seasons & Real Tonight Sky (DONE — Wave 11)**
   - **Gap**: Currently only **Oct 21, 2020 (Half Moon)** and **New Moon Dark Sky** exist on the `Nights` tab. Original `telescope-simulator` had 4 seasonal showcase nights (**Autumn: Moon & Planets**, **Winter: Jupiter & Orion**, **Spring: Galaxies**, **Summer: Milky Way**), **Full / Half / No Moon** selector, and **Real Tonight** (`Date.now()`).
   - **Fix**: Wire seasonal night presets + Moon phase choice (`No Moon / Half Moon / Full Moon`) + live real-world date/time option into `SkyState` and the Field Guide `Nights` tab!
 

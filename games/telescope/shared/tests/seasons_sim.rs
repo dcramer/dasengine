@@ -1,8 +1,7 @@
 //! Standalone deterministic verification suite for seasonal showcase nights,
 //! Moon phase selector, and J2000 astronomical ephemeris (`seasons.rs`).
 
-#[path = "../src/seasons.rs"]
-mod seasons;
+use telescope_shared::seasons;
 
 use das_entity::{Audience, Component, World, read_component, write_component};
 use das_math::Vec3;

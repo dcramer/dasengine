@@ -52,6 +52,106 @@
     stroke:#e83e30; stroke-opacity:0.38; stroke-width:0.65; fill:none
   }
 
+  /* 1x Reflex Red-Dot Finder window frame + adjustable glowing translucent aiming dot */
+  #red-dot-sight {
+    position:fixed; inset:0; pointer-events:none; z-index:9;
+    display:flex; align-items:center; justify-content:center
+  }
+  #red-dot-sight .rd-housing {
+    position:relative; width:min(52vh, 52vw); height:min(42vh, 42vw);
+    border-radius:46% 46% 18% 18% / 48% 48% 16% 16%;
+    border:10px solid #0b0c0fe8;
+    box-shadow:
+      inset 0 0 0 2px #1c2028aa,
+      inset 0 0 28px rgba(180, 34, 24, 0.08),
+      0 0 0 2px #050608cc,
+      0 12px 36px #000a;
+    background:radial-gradient(circle at 50% 50%, rgba(255, 42, 28, 0.025) 0%, transparent 66%)
+  }
+  #red-dot-sight .rd-housing::after {
+    content:""; position:absolute; left:50%; bottom:-26px; transform:translateX(-50%);
+    width:58%; height:18px; border-radius:4px 4px 10px 10px;
+    background:#090a0df0; border:1px solid #1c1f26aa; box-shadow:0 8px 20px #000a
+  }
+  #red-dot-sight .rd-dot {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:7px; height:7px; border-radius:50%;
+    background:radial-gradient(circle, rgba(255, 196, 184, var(--rd-alpha, 0.65)) 0%, rgba(255, 36, 20, var(--rd-alpha, 0.65)) 58%, rgba(255, 24, 14, 0) 100%);
+    box-shadow:
+      0 0 var(--rd-glow, 10px) rgba(255, 42, 24, var(--rd-alpha, 0.65)),
+      0 0 4px rgba(255, 86, 62, var(--rd-alpha, 0.65))
+  }
+
+  /* Red-backlit 4x20 Monochrome Astronomer GoTo Hand Controller (SynScan / NexStar style) */
+  #goto_pad {
+    position:fixed; right:clamp(22px, 5vw, 68px); top:50%; transform:translateY(-50%);
+    width:296px; padding:16px 16px 14px; box-sizing:border-box;
+    border-radius:16px 16px 26px 26px; pointer-events:auto; z-index:28;
+    background:linear-gradient(175deg, #1b1718 0%, #110e0f 58%, #0a0809 100%);
+    border:1.5px solid #4a1c1a;
+    box-shadow:0 24px 64px #000d, inset 0 1px 0 #ff857322, inset 0 -10px 24px #0008;
+    color:#ff7e6a; font:600 12px/1.3 system-ui,-apple-system,sans-serif;
+    display:flex; flex-direction:column; gap:11px; user-select:none
+  }
+  #goto_pad .pad-head {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    font-size:10.5px; letter-spacing:0.12em; text-transform:uppercase; color:#c85b4c
+  }
+  #goto_pad .pad-head-badges { display:flex; gap:6px; align-items:center }
+  #goto_pad .pad-badge {
+    padding:2px 6px; border-radius:4px; background:#230707; border:1px solid #6b1d19;
+    font:700 10px/1.1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#ff8d7a
+  }
+  #goto_pad .pad-close {
+    cursor:pointer; border:1px solid #6b1d19; border-radius:4px; padding:2px 7px;
+    background:#1e0606; color:#ff8d7a; font:700 11px/1.1 system-ui,sans-serif
+  }
+  #goto_pad .pad-close:hover { background:#350a0a; border-color:#ff6b54 }
+  #goto_pad .pad-lcd {
+    padding:10px 11px; border-radius:7px;
+    background:linear-gradient(180deg, #2b0404 0%, #1f0303 100%);
+    border:2px solid #591614;
+    box-shadow:inset 0 0 18px rgba(255, 38, 22, 0.24), 0 0 16px rgba(200, 28, 16, 0.16);
+    font:700 13.5px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    letter-spacing:0.06em; color:#ff644e;
+    text-shadow:0 0 8px rgba(255, 58, 38, 0.55)
+  }
+  #goto_pad .pad-lcd-row {
+    white-space:pre; overflow:hidden; height:1.45em
+  }
+  #goto_pad .pad-actions {
+    display:grid; grid-template-columns:1fr 1fr; gap:7px
+  }
+  #goto_pad .pad-dpad {
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:6px;
+    align-items:center; justify-items:stretch
+  }
+  #goto_pad .pad-dpad .pad-spacer { pointer-events:none }
+  #goto_pad .pad-util {
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:6px
+  }
+  #goto_pad .pad-btn {
+    cursor:pointer; padding:9px 6px; border-radius:7px;
+    border:1px solid #63201c; background:linear-gradient(180deg, #260b0b 0%, #170606 100%);
+    color:#ff8672; font:700 12px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.04em;
+    box-shadow:0 2px 5px #0009, inset 0 1px 0 #ff7e6a26;
+    transition:background 90ms ease, border-color 90ms ease, transform 70ms ease
+  }
+  #goto_pad .pad-btn:hover, #goto_pad .pad-btn:focus-visible {
+    background:linear-gradient(180deg, #3a1010 0%, #240808 100%);
+    border-color:#ff6a52; color:#ffb0a2; outline:none
+  }
+  #goto_pad .pad-btn:active { transform:translateY(1px) }
+  #goto_pad .pad-btn.enter {
+    border-color:#a83328; background:linear-gradient(180deg, #3d0f0d 0%, #250808 100%); color:#ffaa99
+  }
+  #goto_pad .pad-btn.stop {
+    border-color:#c83024; background:linear-gradient(180deg, #4b0d0b 0%, #2b0606 100%); color:#ffbbb0
+  }
+  #goto_pad .pad-hint {
+    font-size:11px; color:#c86455; text-align:center; line-height:1.35
+  }
+
   /* Auto-fading translucent eyepiece micro-vernier drawtube focus strip */
   #focus-vernier {
     position:fixed; left:50%; bottom:68px; transform:translateX(-50%);
@@ -697,6 +797,48 @@
   </div>
 </div>
 
+<div id="red-dot-sight" data-show="red_dot" data-style="--rd-alpha:red_dot_alpha;--rd-glow:red_dot_glow">
+  <div class="rd-housing"></div>
+  <div class="rd-dot"></div>
+</div>
+
+<section id="goto_pad" data-show="goto_pad" aria-label="GoTo Hand Controller">
+  <div class="pad-head">
+    <span>SYNSCAN GOTO</span>
+    <div class="pad-head-badges">
+      <span class="pad-badge" data-text="pad_pier_badge"></span>
+      <button id="pad_close" class="pad-close" data-do="pad_close">✕</button>
+    </div>
+  </div>
+  <div class="pad-lcd" role="status" aria-live="polite">
+    <div id="pad_lcd_0" class="pad-lcd-row" data-text="pad_lcd_0"></div>
+    <div id="pad_lcd_1" class="pad-lcd-row" data-text="pad_lcd_1"></div>
+    <div id="pad_lcd_2" class="pad-lcd-row" data-text="pad_lcd_2"></div>
+    <div id="pad_lcd_3" class="pad-lcd-row" data-text="pad_lcd_3"></div>
+  </div>
+  <div class="pad-actions">
+    <button id="pad_enter" class="pad-btn enter" data-do="pad_enter">ENTER</button>
+    <button id="pad_back" class="pad-btn" data-do="pad_back">BACK</button>
+  </div>
+  <div class="pad-dpad">
+    <span class="pad-spacer"></span>
+    <button id="pad_up" class="pad-btn" data-do="pad_up">▲ N</button>
+    <span class="pad-spacer"></span>
+    <button id="pad_left" class="pad-btn" data-do="pad_left">◀ W</button>
+    <button id="pad_stop" class="pad-btn stop" data-do="pad_stop">STOP</button>
+    <button id="pad_right" class="pad-btn" data-do="pad_right">E ▶</button>
+    <span class="pad-spacer"></span>
+    <button id="pad_down" class="pad-btn" data-do="pad_down">▼ S</button>
+    <span class="pad-spacer"></span>
+  </div>
+  <div class="pad-util">
+    <button id="pad_rate" class="pad-btn" data-do="pad_rate">RATE</button>
+    <button id="pad_menu" class="pad-btn" data-do="pad_menu">MENU</button>
+    <button id="pad_close_btn" class="pad-btn" data-do="pad_close">EXIT</button>
+  </div>
+  <div class="pad-hint" data-text="pad_hint"></div>
+</section>
+
 <div id="bubble-level" data-show="bubble_level" data-mark="bubble_ok" data-style="--bx:bubble_x;--bz:bubble_z">
   <svg viewBox="-100 -100 200 200" aria-hidden="true">
     <circle class="level-ring" cx="0" cy="0" r="92"/>
@@ -959,7 +1101,7 @@
             </div>
           </div>
 
-          <!-- Tab 3: Nights (Boulder Site, Dark-Sky Mode & Time Controls) -->
+          <!-- Tab 3: Nights (Seasonal Presets, Moon Phase Selector, Real Tonight & Time Controls) -->
           <div class="tab-pane" data-show="guide_tab=nights">
             <div class="pane-head">
               <h2>Observing Night</h2>
@@ -967,11 +1109,26 @@
             </div>
 
             <div class="nb-card">
-              <h2>Sky Mode</h2>
-              <div class="soft">Switch between the historic October 21 half-moon night and a moonless New Moon dark sky for faint nebulae.</div>
+              <h2>Season &amp; Sky Epoch</h2>
+              <div class="soft" data-text="night_subtitle"></div>
               <div class="btn-row">
-                <button id="night_oct21" class="nb-btn" data-do="night_oct21" data-mark="night_oct21_mark">Oct 21 — Orionids &amp; Half Moon</button>
-                <button id="night_newmoon" class="nb-btn" data-do="night_newmoon" data-mark="night_newmoon_mark">New Moon Dark Sky (Bortle 4, SQM 21.1)</button>
+                <button id="night_autumn" class="nb-btn" data-do="night_autumn" data-mark="night_autumn_mark">Autumn (Oct 21)</button>
+                <button id="night_winter" class="nb-btn" data-do="night_winter" data-mark="night_winter_mark">Winter (Jan 15 · Orion)</button>
+                <button id="night_spring" class="nb-btn" data-do="night_spring" data-mark="night_spring_mark">Spring (Apr 15 · Galaxies)</button>
+                <button id="night_summer" class="nb-btn" data-do="night_summer" data-mark="night_summer_mark">Summer (Jul 15 · Milky Way)</button>
+                <button id="night_real" class="nb-btn accent" data-do="night_real" data-mark="night_real_mark">Real Tonight</button>
+              </div>
+              <div class="soft" data-text="night_highlights"></div>
+            </div>
+
+            <div class="nb-card">
+              <h2>Moon Phase</h2>
+              <div class="soft">Choose the natural lunar phase for the active night, or override it for dark-sky nebulae or bright lunar observing.</div>
+              <div class="btn-row">
+                <button id="moon_natural" class="nb-btn" data-do="moon_natural" data-mark="moon_natural_mark">Natural</button>
+                <button id="night_newmoon" class="nb-btn" data-do="night_newmoon" data-mark="night_newmoon_mark">No Moon (Dark Sky)</button>
+                <button id="moon_half" class="nb-btn" data-do="moon_half" data-mark="moon_half_mark">Half Moon</button>
+                <button id="moon_full" class="nb-btn" data-do="moon_full" data-mark="moon_full_mark">Full Moon</button>
               </div>
             </div>
 
@@ -1024,7 +1181,7 @@
                   <dt><kbd>F</kbd></dt><dd>Toggle handheld red LED flashlight</dd>
                   <dt><kbd>K</kbd></dt><dd>Hold / stow pocket brass magnetic compass</dd>
                   <dt><kbd>T</kbd></dt><dd>Toggle green astronomy laser</dd>
-                  <dt><kbd>G</kbd></dt><dd>GoTo slew to selected target (when plugged in)</dd>
+                  <dt><kbd>G</kbd></dt><dd>Open GoTo hand controller / slew to target</dd>
                   <dt><kbd>V</kbd></dt><dd>Raise wrist watch &amp; compass readout</dd>
                   <dt><kbd>N</kbd></dt><dd>Toggle constellation lines</dd>
                   <dt><kbd>Tab</kbd></dt><dd>Open / close Field Guide</dd>
@@ -1046,8 +1203,8 @@
               <div class="key-group">
                 <h2>Eyepiece &amp; Finder</h2>
                 <dl class="key-dl">
-                  <dt><kbd>Scroll</kbd> / <kbd>[</kbd><kbd>]</kbd></dt><dd>Rack focuser in / out</dd>
-                  <dt><kbd>E</kbd></dt><dd>Switch between 8×50 finder &amp; eyepiece</dd>
+                  <dt><kbd>Scroll</kbd> / <kbd>[</kbd><kbd>]</kbd></dt><dd>Rack focuser / adjust Red-Dot LED brightness</dd>
+                  <dt><kbd>E</kbd></dt><dd>Switch between finder (8×50 / Red-Dot) &amp; eyepiece</dd>
                   <dt><kbd>R</kbd> + <kbd>WASD</kbd></dt><dd>Align finder crosshairs / collimate Big Tub 8</dd>
                   <dt><kbd>V</kbd></dt><dd>Toggle 1× upright sight</dd>
                   <dt><kbd>R</kbd></dt><dd>Lock / unlock EQ clutches (Larkspur 80)</dd>
@@ -1106,3 +1263,13 @@
     </div>
   </section>
 </div>
+<script>
+  document.addEventListener('pointerdown', function(ev) {
+    var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
+    if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
+  }, true);
+  document.addEventListener('click', function(ev) {
+    var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
+    if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
+  }, true);
+</script>

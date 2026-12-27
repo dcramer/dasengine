@@ -324,7 +324,26 @@ pub fn yaw_to_azimuth_deg(yaw_rad: f32) -> f32 {
 ///
 /// `yaw_rad` is right-handed yaw about `+Y` (`0` = north `-Z`, `π` = south `+Z`, `-π/2` = east `+X`).
 pub fn watch_readout(elapsed_s: f32, yaw_rad: f32, sqm: f32, adapt: f32, lit_count: u32) -> String {
-    let clock = guide::simulated_clock_text(elapsed_s);
+    watch_readout_for_night(
+        elapsed_s,
+        &crate::seasons::NightConfig::default(),
+        yaw_rad,
+        sqm,
+        adapt,
+        lit_count,
+    )
+}
+
+/// Night-aware pocket-watch and compass readout reflecting the active seasonal preset or Real Tonight.
+pub fn watch_readout_for_night(
+    elapsed_s: f32,
+    night: &crate::seasons::NightConfig,
+    yaw_rad: f32,
+    sqm: f32,
+    adapt: f32,
+    lit_count: u32,
+) -> String {
+    let clock = guide::clock_text_for_night(elapsed_s, night);
     let az_deg = yaw_to_azimuth_deg(yaw_rad);
     let compass = guide::compass_abbrev(az_deg);
     let bearing = (az_deg.round() as u32) % 360;

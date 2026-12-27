@@ -20,10 +20,11 @@ use telescope_shared::{
     gear::{IMPORT, Joint},
     house_state::{HouseLights, LIGHT_BED},
     items::{
-        self, BARLOW_STACK_OFFSET, GearItem, ItemAction, LARKSPUR_SOCKET, PART_BAHTINOV, PART_BARLOW_2X,
-        PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32,
-        PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_TRIPOD,
-        STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        self, BARLOW_STACK_OFFSET, DOB_FINDER_AT, DOB_FINDER_TURN, GearItem, ItemAction,
+        LARKSPUR_FINDER_TURN, LARKSPUR_FINDER850_AT, LARKSPUR_RED_DOT_AT, LARKSPUR_SOCKET, PART_BAHTINOV,
+        PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9,
+        PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD,
+        PART_LARKSPUR_80, PART_RED_DOT, PART_TRIPOD, STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     sky::DEG,
     tools::{self, FieldTools, HEADLAMP_RED, HEADLAMP_WHITE},
@@ -772,7 +773,7 @@ impl Watch {
         root.child(IMPORT.turn(at), IMPORT * pose.turn[wrist] * Quat::facing(-normal, top))
     }
 
-    fn display(scene: &mut Scene, pack: &Pack, face: Joint, elapsed: f32) {
+    fn display(scene: &mut Scene, pack: &Pack, face: Joint, minutes: u32) {
         let (Some(dial), Some(bar), Some(dot)) =
             (pack.mesh("watch_dial", 0.), pack.mesh("watch_seg", 0.), pack.mesh("watch_dot", 0.))
         else {
@@ -797,8 +798,6 @@ impl Watch {
         const MASKS: [u8; 10] = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
         const BARS: [(f32, f32); 7] =
             [(0., 2.), (1., 1.), (1., -1.), (0., -2.), (-1., -1.), (-1., 1.), (0., 0.)];
-        let minutes =
-            (telescope_shared::guide::EPOCH_MINUTE_MDT as u32 + (elapsed.max(0.) / 60.) as u32) % (24 * 60);
         let digits = [minutes / 600, minutes / 60 % 10, minutes % 60 / 10, minutes % 10];
         let vertical = Quat::around(Vec3::Z, FRAC_PI_2);
         for (i, digit) in digits.into_iter().enumerate() {
@@ -1375,6 +1374,10 @@ impl Gear {
                         && let Some((PART_BIG_TUB_8, tube_j)) = attached
                     {
                         tube_j.child(finder_at, finder_turn)
+                    } else if item.state == STATE_FITTED
+                        && let Some((PART_LARKSPUR_80, tube_j)) = attached
+                    {
+                        tube_j.child(LARKSPUR_FINDER850_AT, LARKSPUR_FINDER_TURN)
                     } else if item.state == STATE_FITTED {
                         base_joint
                     } else {
@@ -1390,6 +1393,32 @@ impl Gear {
                             mesh,
                             at: pose.at - eye.at,
                             turn: pose.turn * IMPORT,
+                            highlight,
+                            ..Body::default()
+                        });
+                    }
+                }
+                PART_RED_DOT => {
+                    let target_pose = if is_mine {
+                        base_joint
+                    } else if item.state == STATE_FITTED
+                        && let Some((PART_BIG_TUB_8, tube_j)) = attached
+                    {
+                        tube_j.child(DOB_FINDER_AT, DOB_FINDER_TURN.normalized())
+                    } else if item.state == STATE_FITTED
+                        && let Some((PART_LARKSPUR_80, tube_j)) = attached
+                    {
+                        tube_j.child(LARKSPUR_RED_DOT_AT, LARKSPUR_FINDER_TURN)
+                    } else {
+                        base_joint
+                    };
+                    let pose = transfer(100, target_pose);
+                    if let Some(mesh) = self.accessories.mesh("red_dot", 0.) {
+                        scene.bodies.push(Body {
+                            id: named("accessory", 0),
+                            mesh,
+                            at: pose.at - eye.at,
+                            turn: pose.turn,
                             highlight,
                             ..Body::default()
                         });
@@ -1731,15 +1760,6 @@ impl Gear {
         }
 
         // Field accessories in the shed and on the mount.
-        if let Some(mesh) = self.accessories.mesh("red_dot", 0.) {
-            scene.bodies.push(Body {
-                id: named("accessory", 0),
-                mesh,
-                at: Vec3::new(10.22, 0.8565, 0.14) - eye.at,
-                turn: Quat::around(Vec3::Y, FRAC_PI_2),
-                ..Body::default()
-            });
-        }
         if let Some(clamp) = cradle
             && let Some(mesh) = self.accessories.mesh("pad_cradle", 0.)
         {
@@ -1861,7 +1881,9 @@ impl Gear {
             }
         }
 
-        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, lights.elapsed);
+        let night_cfg = items::night_config(&session.world).unwrap_or_default();
+        let watch_minutes = telescope_shared::guide::night_clock_minutes(lights.elapsed, &night_cfg);
+        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, watch_minutes);
         if self.torch_lift > 0. {
             let lift = smooth(self.torch_lift);
             let place = session.world.get_or_default::<Spot>(session.me).place;
@@ -1901,7 +1923,7 @@ impl Gear {
         now: f64,
         dt: f32,
         carry_pose: Option<CarryPose>,
-        elapsed: f32,
+        watch_minutes: u32,
     ) -> Option<Sleeves> {
         let raised = smooth(self.lift.elapsed / ARM_TRAVEL);
         let two = carry_pose.as_ref().is_some_and(|cp| items::spec(cp.kind).two_handed);
@@ -1971,7 +1993,7 @@ impl Gear {
             if self.watch.progress > 0.01 {
                 let relative = Joint { at: root.at - eye.at, turn: root.turn };
                 let face = Watch::face(&pose, skeleton, &data, relative);
-                Watch::display(scene, &self.accessories, face, elapsed);
+                Watch::display(scene, &self.accessories, face, watch_minutes);
             }
         }
         let first = scene.bones.len() as u32;
@@ -2182,7 +2204,7 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            // 14 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + static red_dot + bench flashlight + compass + compass_needle = 22 bodies.
+            // 15 gear parts (including red_dot) + dobBase_ra + eq_cradle + eq_ra + eq_saddle + bench flashlight + compass + compass_needle = 22 bodies.
             assert_eq!(previous.len(), 22);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
@@ -2686,7 +2708,7 @@ mod tests {
             Scene::empty(das_render::Eye { at: eye.at.wide(), turn: eye.turn, field_of_view: 1. });
         let sample = |gear: &mut Gear, scene: &mut Scene, kind: Option<u32>| {
             let carry = kind.map(|k| CarryPose::new(eye, k, 0.));
-            let sleeves = gear.draw_sleeves(scene, eye, 0., 0.11, carry, 0.).unwrap();
+            let sleeves = gear.draw_sleeves(scene, eye, 0., 0.11, carry, 0).unwrap();
             ["LHand", "RHand"].map(|name| {
                 let at = sleeves.pose.at[data.bone(name).unwrap()];
                 let wrist = sleeves.root.child(IMPORT.turn(at), Quat::NONE);

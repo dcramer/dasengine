@@ -353,7 +353,7 @@ impl Field {
 
     fn contains(&self, dir: Vec3, margin: f32) -> bool {
         let depth = dir.dot(self.forward);
-        if self.optic != Optic::Eye {
+        if !self.optic.is_naked_eye() {
             return depth >= self.edge;
         }
         let height = (depth + margin) * self.slope * 1.01;
@@ -364,7 +364,7 @@ impl Field {
     }
 
     fn overlaps(&self, dir: Vec3, radius: f32) -> bool {
-        if self.optic == Optic::Eye {
+        if self.optic.is_naked_eye() {
             self.contains(dir, radius)
         } else {
             dir.dot(self.forward) >= cos(self.optic.field() * 0.5 + radius)
@@ -387,7 +387,7 @@ impl Field {
         let dust = (stops / 2.2).clamp(0., 1.);
         let above = (stops - 2.2).max(0.);
         let high = self.optic.power() >= 100.;
-        let mut diameter = if self.optic == Optic::Eye {
+        let mut diameter = if self.optic.is_naked_eye() {
             1.5 + 0.55 * dust + 1.45 * above.min(1.8) + 0.42 * (above - 1.8).clamp(0., 4.)
         } else if high {
             1.35 + 0.20 * stops.clamp(0., 3.)
@@ -406,7 +406,7 @@ impl Field {
         let mut peak = if stops < 2.2 {
             0.10 * powf(6.5, dust)
         } else {
-            let gain = if self.optic == Optic::Eye { 0.42 } else { 0.11 };
+            let gain = if self.optic.is_naked_eye() { 0.42 } else { 0.11 };
             0.65 + above * (0.55 + gain * above)
         };
         if high && stops > 3. {
@@ -430,7 +430,7 @@ impl Field {
         let tint = color(bv);
         // The brightest cores approach white after tone mapping. Retain the
         // catalogue colour in their shoulders.
-        let tint = if self.optic == Optic::Eye {
+        let tint = if self.optic.is_naked_eye() {
             tint.blend(tint.each_times(tint), (stops / 6.).clamp(0., 1.))
         } else {
             tint
@@ -457,7 +457,7 @@ impl Field {
     }
 
     fn scatter(&self, scene: &mut Scene, star: Star, dir: Vec3, stops: f32) {
-        let eye = self.optic == Optic::Eye;
+        let eye = self.optic.is_naked_eye();
         if stops <= 2.8 || (eye && star.magnitude >= 2.) {
             return;
         }
@@ -1019,7 +1019,7 @@ impl Catalogue {
     }
 
     fn candidates(&self, field: &Field, faintest: f32, mut visit: impl FnMut(Star)) {
-        if field.optic == Optic::Eye {
+        if field.optic.is_naked_eye() {
             self.bright.iter().copied().take_while(|s| s.magnitude < faintest).for_each(visit);
             return;
         }
@@ -1161,7 +1161,7 @@ impl Catalogue {
         self.beacon(scene, &field);
         self.background(scene, sky, &field);
         self.deep_sky(scene, sky, &field, limit);
-        if optic != Optic::Eye {
+        if !optic.is_naked_eye() {
             draw_pleiades_nebulosity(scene, sky, &field);
         }
         self.bodies(scene, sky, &field, limit, elapsed);
@@ -1237,7 +1237,7 @@ impl Catalogue {
                 // Keep a little contrast in the dust lanes at small exit pupils.
                 glow: darkness
                     * field.params.diffuse_gain(false)
-                    * if field.optic == Optic::Eye {
+                    * if field.optic.is_naked_eye() {
                         0.155
                     } else {
                         0.022 + 0.038 * (field.optic.aperture_mm() / field.optic.power() / 7.).sqrt()
@@ -1253,7 +1253,7 @@ impl Catalogue {
         let background = 34.08 * exp(20.7233 - 0.92104 * sky.night.sqm);
         let seen = 0.0029 * powf(background / 130., 0.42);
         let gain = seen / (1. + seen / 0.3) * (65. / background);
-        let (view, depth) = if field.optic == Optic::Eye {
+        let (view, depth) = if field.optic.is_naked_eye() {
             (0.3 + 0.7 * sky.adapt, 0.2)
         } else {
             let aperture = field.optic.aperture_mm();
@@ -1388,7 +1388,7 @@ impl Catalogue {
             // The lunar map was baked with the yard zenith up at the epoch.
             let [x, y, z] = sky.axes;
             let up = x * AXES[0].y + y * AXES[1].y + z * AXES[2].y;
-            let gain = if field.optic == Optic::Eye { 2. } else { 0.48 };
+            let gain = if field.optic.is_naked_eye() { 2. } else { 0.48 };
             let disc = Body {
                 id: named("lunar disc", 0),
                 mesh,
@@ -1427,7 +1427,7 @@ impl Catalogue {
             if optical && mag < 0. {
                 field.spider(scene, dir, core, mag, radius * BODY_DISTANCE);
             }
-            if field.optic != Optic::Eye && pixels >= 1.25 {
+            if !field.optic.is_naked_eye() && pixels >= 1.25 {
                 let name = ["mars", "jupiter", "saturn"][index - 3];
                 if let Some(mesh) = self.sky.mesh(name, 0.) {
                     jupiter_resolved |= index == 4;
@@ -1464,7 +1464,7 @@ impl Catalogue {
                 field.fringes(scene, dir, core, mag, bv);
             }
         }
-        if field.optic != Optic::Eye {
+        if !field.optic.is_naked_eye() {
             draw_galilean(scene, sky, field, limit, elapsed, jupiter_resolved);
             for (dir, mag, bv) in saturn_moons(sky, elapsed) {
                 let stops = limit - mag - extinction(dir.y);

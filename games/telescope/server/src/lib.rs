@@ -11,12 +11,14 @@ use das_place::{Place, Spot};
 use das_server::{Account, Rules};
 use std::sync::OnceLock;
 use telescope_shared::{
-    AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_CROUCHED, AIM_LARKSPUR, AIM_TRACKING, Aim, CLUTCH, CROUCH_EYES,
-    CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
+    AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_CROUCHED, AIM_LARKSPUR, AIM_RED_DOT, AIM_TRACKING, Aim, CLUTCH,
+    CROUCH_EYES, CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
     IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope,
-    USE, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, WorldTarget,
+    USE, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
+    WorldTarget,
     eq_sim::EqSetup,
     fasteners::{FastenerId, RigFasteners},
+    goto_pad::{self, GotoPad, PadAction, PadKey, PadScreen},
     guide,
     house_state::{
         HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
@@ -25,6 +27,8 @@ use telescope_shared::{
     items::{self, GearItem, ItemAction},
     lessons,
     optics_sim::{self, RigOptics},
+    pad_key_from_u8,
+    seasons::{MoonMode, NightConfig, NightPreset},
     set_tools_lesson, set_tools_moonless,
     sky::{self, DEG, SkyState},
     sky_events,
@@ -45,56 +49,146 @@ das_entity::component! {
         last_az: f32 = 0.0,
         last_alt: f32 = 0.0,
         active: u32 = 0,
+        flip_slew: u32 = 0,
+        spare: u32 = 0,
     }
 }
 
-fn sky_clock_rate(elapsed: f32, observing: bool, lamps: f32, adapt: f32) -> f32 {
-    let sky = SkyState::at(f64::from(elapsed), lamps, adapt);
-    if sky_events::iss_pass(f64::from(elapsed), &sky).is_some() {
-        1.0
-    } else if observing {
-        WORK_RATE
-    } else {
-        CLOCK_RATE
+fn sky_clock_rate(elapsed: f32, observing: bool, lamps: f32, adapt: f32, night_cfg: NightConfig) -> f32 {
+    if night_cfg.night_preset() == NightPreset::Autumn {
+        let sky = SkyState::at_night(f64::from(elapsed), lamps, adapt, night_cfg);
+        if sky_events::iss_pass(f64::from(elapsed), &sky).is_some() {
+            return 1.0;
+        }
+    }
+    if observing { WORK_RATE } else { CLOCK_RATE }
+}
+
+fn larkspur_az_alt(world: &World) -> Option<(Entity, f32, f32)> {
+    let lark = items::find_kind(world, items::PART_LARKSPUR_80)?;
+    let gear = world.get::<GearItem>(lark)?;
+    (gear.state == items::STATE_FITTED).then_some((lark, gear.az, gear.alt))
+}
+
+fn lock_eq_clutches_for_slew(world: &mut World) {
+    if let Some(fast_e) = items::rig_fasteners_entity(world)
+        && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+    {
+        fast.set_immediate(FastenerId::ClutchRa, true);
+        fast.set_immediate(FastenerId::ClutchDec, true);
+    }
+    if let Some(eq_e) = items::eq_setup_entity(world)
+        && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+    {
+        eq.lock_clutches();
     }
 }
 
+fn apply_pad_action(
+    world: &mut World,
+    action: PadAction,
+    obs: &Observing,
+    optics: &mut RigOptics,
+    pad: &GotoPad,
+    track_anchor: &mut EqTrackAnchor,
+) {
+    match action {
+        PadAction::StartSlew { az_rad, alt_rad } | PadAction::ParkMount { az_rad, alt_rad } => {
+            if larkspur_az_alt(world).is_some() {
+                lock_eq_clutches_for_slew(world);
+                optics.goto_target_az = az_rad;
+                optics.goto_target_alt = alt_rad;
+                optics.goto_active = true;
+                optics.goto_status = optics_sim::GOTO_SLEWING;
+                track_anchor.flip_slew = 0;
+            }
+        }
+        PadAction::MeridianFlip { az_rad, alt_rad, .. } => {
+            if larkspur_az_alt(world).is_some() {
+                lock_eq_clutches_for_slew(world);
+                optics.goto_target_az = az_rad;
+                optics.goto_target_alt = alt_rad;
+                optics.goto_active = true;
+                optics.goto_status = optics_sim::GOTO_SLEWING;
+                track_anchor.flip_slew = 1;
+            }
+        }
+        PadAction::StopSlew => {
+            optics.cancel_slew();
+            track_anchor.flip_slew = 0;
+        }
+        PadAction::ManualNudge { d_az_rad, d_alt_rad } => {
+            if let Some((lark, cur_az, cur_alt)) = larkspur_az_alt(world) {
+                let next_az = (cur_az + d_az_rad).rem_euclid(std::f32::consts::TAU);
+                let next_alt =
+                    (cur_alt + d_alt_rad).clamp(optics_sim::GOTO_MIN_ALT_RAD, optics_sim::GOTO_MAX_ALT_RAD);
+                if let Some(mut tg) = world.get_mut::<GearItem>(lark) {
+                    tg.az = next_az;
+                    tg.alt = next_alt;
+                }
+                if let Some(eq_e) = items::eq_setup_entity(world)
+                    && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+                {
+                    let cradle_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq, 0.0).cradle_turn;
+                    let (ra, dec) = items::solve_eq_angles(
+                        cradle_turn,
+                        sky::pointing(next_az, next_alt).forward(),
+                        eq.ra_angle_rad,
+                    );
+                    eq.ra_angle_rad = ra;
+                    eq.dec_angle_rad = dec;
+                }
+                if !obs.player.is_none()
+                    && obs.tube == lark
+                    && let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player)
+                {
+                    aim_mut.az = next_az;
+                    aim_mut.alt = next_alt;
+                }
+            }
+        }
+        PadAction::Aligned(_) | PadAction::Synced => {
+            if pad.tracking {
+                lock_eq_clutches_for_slew(world);
+            }
+        }
+        PadAction::Warning(_) | PadAction::None => {
+            if pad.screen() == PadScreen::MeridianFlipPrompt && pad.flip_reason == goto_pad::FLIP_TRIPOD_CLASH
+            {
+                optics.halt_goto_obstructed();
+                track_anchor.flip_slew = 0;
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 fn trigger_goto_slew(
     world: &mut World,
     lights: &HouseLights,
     doors: &HouseDoors,
     field_tools: &FieldTools,
+    night_cfg: NightConfig,
+    obs: &Observing,
     optics: &mut RigOptics,
+    pad: &mut GotoPad,
+    track_anchor: &mut EqTrackAnchor,
 ) {
-    if optics.goto_plugged
-        && let Some(spec) = field_tools.selected_spec()
-        && let Some(lark) = items::find_kind(world, items::PART_LARKSPUR_80)
-        && world.get::<GearItem>(lark).is_some_and(|g| g.state == items::STATE_FITTED)
-    {
-        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-        let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
-        let dir = guide::target_direction(spec, &sky);
-        let (target_az, target_alt) = sky::angles(dir);
-        if target_alt > 0.0 {
-            if optics_sim::check_tripod_clash(target_az, target_alt, true) {
-                optics.halt_goto_obstructed();
-            } else {
-                let polar_err = items::eq_setup(world).map_or(3.8, |e| e.polar_error_deg());
-                if let Some(fast_e) = items::rig_fasteners_entity(world)
-                    && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
-                {
-                    fast.set_immediate(FastenerId::ClutchRa, true);
-                    fast.set_immediate(FastenerId::ClutchDec, true);
-                }
-                if let Some(eq_e) = items::eq_setup_entity(world)
-                    && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
-                {
-                    eq.lock_clutches();
-                }
-                optics.start_slew(target_az, target_alt, polar_err, u64::from(world.tick.max(1)));
-            }
-        }
+    pad.plug(optics.goto_plugged);
+    if !pad.plugged_in {
+        return;
     }
+    let Some(idx) = field_tools.selected_index() else {
+        return;
+    };
+    let Some((_, cur_az, cur_alt)) = larkspur_az_alt(world) else {
+        return;
+    };
+    let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+    let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+    let sky = SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
+    let action = pad.request_goto_guide_target(idx, cur_az, cur_alt, &eq, &sky);
+    apply_pad_action(world, action, obs, optics, pad, track_anchor);
 }
 
 static STAR_CACHE: OnceLock<Option<star_cache::StarCache>> = OnceLock::new();
@@ -214,7 +308,10 @@ fn enter_tube_session(
         walker.velocity = Vec3::ZERO;
     }
     let tube_gear = world.get_or_default::<GearItem>(tube);
-    let has_finder = items::fitted_finder(world, tube).is_some();
+    let finder_e = items::fitted_finder(world, tube);
+    let has_finder = finder_e.is_some();
+    let is_red_dot =
+        finder_e.and_then(|e| world.get::<GearItem>(e)).is_some_and(|g| g.kind == items::PART_RED_DOT);
     let ep = items::fitted_eyepiece(world, tube);
     let ep_kind = ep.and_then(|e| world.get::<GearItem>(e)).map_or(0, |g| g.kind);
     let focus_mm = ep.and_then(|e| world.get::<GearItem>(e)).map_or(24.0, |g| g.focus_mm);
@@ -230,6 +327,9 @@ fn enter_tube_session(
     }
     if items::fitted_bahtinov(world, tube).is_some() {
         flags |= AIM_BAHTINOV;
+    }
+    if is_red_dot {
+        flags |= AIM_RED_DOT;
     }
     if tube_gear.kind == items::PART_LARKSPUR_80
         && items::eq_setup(world).is_some_and(|eq| eq.is_tracking_engaged())
@@ -353,6 +453,8 @@ fn reset_session(world: &mut World) {
         world.insert(root, Observing::default());
         world.insert(root, RigOptics::default());
         world.insert(root, RigFasteners::default());
+        world.insert(root, GotoPad::default());
+        world.insert(root, NightConfig::default());
         world.insert(root, EqTrackAnchor::default());
         yard::set_lights(world, lights.mask);
         yard::set_shed_mode(world, lights.shed_mode);
@@ -408,6 +510,8 @@ impl Rules for TelescopeRules {
             EqTrackAnchor::default(),
         ));
         world.insert(root_e, RigFasteners::default());
+        world.insert(root_e, GotoPad::default());
+        world.insert(root_e, NightConfig::default());
         items::spawn_gear(world, place);
         world.refresh::<Space>();
     }
@@ -433,12 +537,18 @@ impl Rules for TelescopeRules {
         let mut obs = world.get_or_default::<Observing>(root);
         let mut field_tools = world.get_or_default::<FieldTools>(root);
         let mut optics = world.get_or_default::<RigOptics>(root);
+        let mut pad = world.get_or_default::<GotoPad>(root);
+        let mut night_cfg = world.get_or_default::<NightConfig>(root);
+        let mut track_anchor = world.get_or_default::<EqTrackAnchor>(root);
         optics.spare = optics.spare.saturating_sub(1);
+        if pad.plugged_in != optics.goto_plugged {
+            pad.plug(optics.goto_plugged);
+        }
 
         let prev_mask = lights.mask;
         let prev_shed_mode = lights.shed_mode;
 
-        // Process authoritative Field Guide commands emitted during `Telescope::act`.
+        // Process authoritative Field Guide & GoTo pad commands emitted during `Telescope::act`.
         let mut issued = world.hear::<IssuedCommand>();
         issued.sort_by_key(|c| c.player);
         if issued.iter().any(|c| c.command == GuideCommand::WaitMinutes(0)) {
@@ -447,7 +557,7 @@ impl Rules for TelescopeRules {
             reset_session(world);
             return;
         }
-        for IssuedCommand { command, .. } in issued {
+        for IssuedCommand { player, command } in issued {
             match command {
                 GuideCommand::None | GuideCommand::WaitMinutes(0) => {}
                 GuideCommand::SelectTarget(idx) => field_tools.select_target(Some(idx)),
@@ -471,9 +581,80 @@ impl Rules for TelescopeRules {
                 }
                 GuideCommand::ToggleGoto => {
                     optics.plug_goto(!optics.goto_plugged);
+                    pad.plug(optics.goto_plugged);
                 }
                 GuideCommand::SlewGoto => {
-                    trigger_goto_slew(world, &lights, &doors, &field_tools, &mut optics);
+                    if optics.goto_plugged
+                        && obs.player.is_none()
+                        && world.get::<Aim>(player).is_some_and(|a| a.view == 0)
+                    {
+                        let pad_e = items::find_kind(world, items::PART_HAND_PAD).unwrap_or(root);
+                        enter_eq_setup_session(world, &mut obs, &mut field_tools, player, pad_e, VIEW_PAD);
+                    }
+                    trigger_goto_slew(
+                        world,
+                        &lights,
+                        &doors,
+                        &field_tools,
+                        night_cfg,
+                        &obs,
+                        &mut optics,
+                        &mut pad,
+                        &mut track_anchor,
+                    );
+                }
+                GuideCommand::OpenPad => {
+                    if optics.goto_plugged
+                        && obs.player.is_none()
+                        && world.get::<Aim>(player).is_some_and(|a| a.view == 0)
+                    {
+                        let pad_e = items::find_kind(world, items::PART_HAND_PAD).unwrap_or(root);
+                        enter_eq_setup_session(world, &mut obs, &mut field_tools, player, pad_e, VIEW_PAD);
+                    }
+                }
+                GuideCommand::ClosePad => {
+                    if world.get::<Aim>(player).is_some_and(|a| a.view == VIEW_PAD) {
+                        if let Some(mut aim_mut) = world.get_mut::<Aim>(player) {
+                            aim_mut.view = 0;
+                        }
+                        if obs.player == player {
+                            obs.player = Entity::NONE;
+                            obs.tube = Entity::NONE;
+                        }
+                    }
+                }
+                GuideCommand::ConfirmAlign => {
+                    if pad.plugged_in
+                        && pad.screen() == PadScreen::AlignSelect
+                        && pad.align_step == goto_pad::ALIGN_STEP_CENTER
+                    {
+                        let (cur_az, cur_alt) = larkspur_az_alt(world)
+                            .map_or((goto_pad::PARK_AZ_RAD, goto_pad::PARK_ALT_RAD), |(_, az, alt)| {
+                                (az, alt)
+                            });
+                        let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+                        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                        let sky =
+                            SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
+                        let action = pad.press_key(PadKey::Enter, cur_az, cur_alt, &eq, &sky);
+                        apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                    }
+                }
+                GuideCommand::PadKey(raw) => {
+                    if let Some(key) = pad_key_from_u8(raw)
+                        && pad.plugged_in
+                    {
+                        let (cur_az, cur_alt) = larkspur_az_alt(world)
+                            .map_or((goto_pad::PARK_AZ_RAD, goto_pad::PARK_ALT_RAD), |(_, az, alt)| {
+                                (az, alt)
+                            });
+                        let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+                        let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
+                        let sky =
+                            SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
+                        let action = pad.press_key(key, cur_az, cur_alt, &eq, &sky);
+                        apply_pad_action(world, action, &obs, &mut optics, &pad, &mut track_anchor);
+                    }
                 }
                 GuideCommand::ToggleFlashlight => {
                     field_tools.toggle_flashlight();
@@ -483,6 +664,21 @@ impl Rules for TelescopeRules {
                 }
                 GuideCommand::SetMoonless(moonless) => {
                     set_tools_moonless(&mut field_tools, moonless);
+                    night_cfg.set_moon_mode(if moonless { MoonMode::NewMoon } else { MoonMode::Natural });
+                }
+                GuideCommand::SetNightPreset(raw) => {
+                    let preset = NightPreset::from_u8(raw);
+                    night_cfg.set_preset(preset);
+                    lights.elapsed = 0.0;
+                }
+                GuideCommand::SetMoonMode(raw) => {
+                    let mode = MoonMode::from_u8(raw);
+                    night_cfg.set_moon_mode(mode);
+                    set_tools_moonless(&mut field_tools, mode == MoonMode::NewMoon);
+                }
+                GuideCommand::SetRealTonight(unix_s) => {
+                    night_cfg.set_real_tonight(unix_s as f64);
+                    lights.elapsed = 0.0;
                 }
                 GuideCommand::SetLesson(kind) => {
                     set_tools_lesson(&mut field_tools, lessons::LessonKind::from_u32(kind));
@@ -583,11 +779,10 @@ impl Rules for TelescopeRules {
         // observing/working at telescope, 1x real-time during any active ISS pass).
         let was_observing = !obs.player.is_none();
         let tick_lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-        let sky_rate = sky_clock_rate(lights.elapsed, was_observing, tick_lamps, lights.adapt);
+        let sky_rate = sky_clock_rate(lights.elapsed, was_observing, tick_lamps, lights.adapt, night_cfg);
         let has_player = !obs.player.is_none() || world.view::<&Aim>().next().is_some();
         let next_elapsed = (lights.elapsed + sky_rate * seconds).min(tools::MAX_NIGHT_ELAPSED_S);
         let actual_sky_dt = if has_player { f64::from(next_elapsed - lights.elapsed) } else { 0.0 };
-        let mut track_anchor = world.get_or_default::<EqTrackAnchor>(root);
 
         // Update active EQ setup session or optical observation / grab-aiming, sidereal tracking,
         // and auto-logging of focused targets.
@@ -604,7 +799,13 @@ impl Rules for TelescopeRules {
                     if matches!(aim.view, VIEW_EQ_BALANCE | VIEW_EQ_POLAR) && aim.pressed & CLUTCH != 0 {
                         toggle_eq_clutches(world);
                     }
-                    if aim.view == 0 {
+                    if aim.view == VIEW_PAD && !pad.plugged_in {
+                        if let Some(mut aim_mut) = world.get_mut::<Aim>(obs.player) {
+                            aim_mut.view = 0;
+                        }
+                        obs.player = Entity::NONE;
+                        obs.tube = Entity::NONE;
+                    } else if aim.view == 0 {
                         obs.player = Entity::NONE;
                         obs.tube = Entity::NONE;
                     }
@@ -613,7 +814,7 @@ impl Rules for TelescopeRules {
                     if aim.view != 0 && aim.view != VIEW_GRAB {
                         field_tools.laser_on = false;
                     }
-                    if is_larkspur && aim.view != 0 && aim.pressed & CLUTCH != 0 {
+                    if is_larkspur && aim.view != 0 && aim.view != 1 && aim.pressed & CLUTCH != 0 {
                         toggle_eq_clutches(world);
                     }
                     let eq = items::eq_setup(world);
@@ -646,6 +847,8 @@ impl Rules for TelescopeRules {
                                 last_az: aim.az,
                                 last_alt: aim.alt,
                                 active: 1,
+                                flip_slew: track_anchor.flip_slew,
+                                spare: 0,
                             };
                         }
                         track_anchor.accum_angle_rad += actual_sky_dt * sky::SIDEREAL;
@@ -671,6 +874,8 @@ impl Rules for TelescopeRules {
                                 || (aim.alt - prev_gear.alt).abs() > 1e-5)
                         {
                             optics.cancel_slew();
+                            pad.slewing = false;
+                            track_anchor.flip_slew = 0;
                         }
                         if aim.view != VIEW_GRAB
                             && optics_sim::check_tripod_clash(aim.az, aim.alt, true)
@@ -727,7 +932,8 @@ impl Rules for TelescopeRules {
                             0.0
                         };
                         let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-                        let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
+                        let sky =
+                            SkyState::at_night(f64::from(lights.elapsed), lamps, lights.adapt, night_cfg);
                         let _ = field_tools.check_and_log(aim.tube().forward(), defocus, &sky);
                     }
                     if aim.view == 0 {
@@ -776,11 +982,24 @@ impl Rules for TelescopeRules {
             if optics.goto_active {
                 if !eq.clutches_locked() {
                     optics.cancel_slew();
+                    pad.slewing = false;
+                    track_anchor.flip_slew = 0;
                 } else {
-                    let (next_az, next_alt, _) = optics.step_slew(tube_gear.az, tube_gear.alt, seconds);
-                    if optics_sim::check_tripod_clash(next_az, next_alt, true) {
-                        optics.halt_goto_obstructed();
+                    let (next_az, next_alt, arrived) = if pad.slewing {
+                        pad.tick_slew(tube_gear.az, tube_gear.alt, seconds)
                     } else {
+                        optics.step_slew(tube_gear.az, tube_gear.alt, seconds)
+                    };
+                    if track_anchor.flip_slew == 0 && optics_sim::check_tripod_clash(next_az, next_alt, true)
+                    {
+                        optics.halt_goto_obstructed();
+                        pad.slewing = false;
+                    } else {
+                        if arrived {
+                            optics.goto_active = false;
+                            optics.goto_status = optics_sim::GOTO_ARRIVED;
+                            track_anchor.flip_slew = 0;
+                        }
                         let cradle_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, eq, 0.0).cradle_turn;
                         let (ra, dec) = items::solve_eq_angles(
                             cradle_turn,
@@ -804,9 +1023,11 @@ impl Rules for TelescopeRules {
                 }
             } else if !eq.clutches_locked() && !being_grabbed {
                 let d_ra = eq.tick_balance_drift(seconds, tube_mass_kg, cw_count);
+                let has_finder = items::fitted_finder(world, larkspur).is_some();
                 let has_barlow = items::fitted_barlow(world, larkspur).is_some();
                 let has_ep = items::fitted_eyepiece(world, larkspur).is_some();
-                let dec_nm = optics.dec_torque_nm(items::PART_LARKSPUR_80, false, has_barlow, has_ep, false);
+                let dec_nm =
+                    optics.dec_torque_nm(items::PART_LARKSPUR_80, has_finder, has_barlow, has_ep, false);
                 let d_dec = eq.tick_dec_balance_drift(seconds, dec_nm, in_eq_balance);
                 if d_ra.abs() > 1e-7 || d_dec.abs() > 1e-7 {
                     let rig = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, eq, optics.dec_slide_m);
@@ -839,10 +1060,14 @@ impl Rules for TelescopeRules {
             world.insert(eq_e, eq);
         } else if optics.goto_active {
             optics.cancel_slew();
+            pad.slewing = false;
+            track_anchor.flip_slew = 0;
         }
 
-        // Persist optics before player interactions so `items::fit_item` / `items::drop_item` see and mutate latest state.
+        // Persist optics, pad & track_anchor before player interactions so `items::fit_item` / `items::drop_item` see and mutate latest state.
         world.insert(root, optics);
+        world.insert(root, pad);
+        world.insert(root, track_anchor);
 
         // Process player actions in deterministic entity order.
         let mut players: Vec<Entity> = world.view::<&Aim>().map(|(e, _)| e).collect();
@@ -962,10 +1187,19 @@ impl Rules for TelescopeRules {
                     Some(WorldTarget::Compass) => {
                         field_tools.toggle_compass_owned();
                     }
-                    Some(WorldTarget::Item(ItemAction::SlewGoto(_))) => {
-                        let mut live_opt = world.get_or_default::<RigOptics>(root);
-                        trigger_goto_slew(world, &lights, &doors, &field_tools, &mut live_opt);
-                        world.insert(root, live_opt);
+                    Some(WorldTarget::Item(ItemAction::SlewGoto(hand_pad))) => {
+                        if obs.player.is_none()
+                            && world.get::<GearItem>(hand_pad).is_some_and(|g| g.state == items::STATE_FITTED)
+                        {
+                            enter_eq_setup_session(
+                                world,
+                                &mut obs,
+                                &mut field_tools,
+                                player,
+                                hand_pad,
+                                VIEW_PAD,
+                            );
+                        }
                     }
                     Some(WorldTarget::Item(ItemAction::GrabTube(tube))) => {
                         if obs.player.is_none() && items::can_grab(world, tube) {
@@ -1042,7 +1276,7 @@ impl Rules for TelescopeRules {
                                                 1
                                             }
                                         }
-                                        Some(items::PART_FINDER_850) => {
+                                        Some(k) if items::is_finder(k) => {
                                             if has_finder {
                                                 1
                                             } else {
@@ -1077,8 +1311,9 @@ impl Rules for TelescopeRules {
             }
         }
 
-        // Re-read optics & fasteners after player interactions and keep single-source-of-truth synced.
+        // Re-read optics, pad & fasteners after player interactions and keep single-source-of-truth synced.
         optics = world.get_or_default::<RigOptics>(root);
+        pad = world.get_or_default::<GotoPad>(root);
         fast = world.get_or_default::<RigFasteners>(root);
         sync_fasteners_to_rig(world, &fast, &mut optics);
 
@@ -1155,6 +1390,8 @@ impl Rules for TelescopeRules {
         world.insert(root, obs);
         world.insert(root, field_tools);
         world.insert(root, optics);
+        world.insert(root, pad);
+        world.insert(root, night_cfg);
         world.insert(root, fast);
     }
 
