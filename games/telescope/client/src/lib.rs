@@ -1329,6 +1329,148 @@ fn set_note(page: &mut Page, text: &str, kind: &str) {
     page.set("note_kind", kind);
 }
 
+fn smoothstep01(x: f32) -> f32 {
+    let t = x.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+fn lerp_vec3(a: Vec3, b: Vec3, t: f32) -> Vec3 {
+    a + (b - a) * t.clamp(0.0, 1.0)
+}
+
+/// Deepens the dark-adapted night sky black point across Bortle 4→1 and lights-off states
+/// while preserving warm Boulder Bortle-4 horizon glow, tree/hill silhouettes, smooth twilight
+/// transitions, and untouched house/shed interior lighting.
+fn apply_night_sky_atmosphere(
+    scene: &mut Scene,
+    sky: &SkyState,
+    lamps: f32,
+    adapt: f32,
+    in_outdoor_zone: bool,
+    outside_view: bool,
+) {
+    // Smoothly disable night deepening during twilight / daylight (`sun_alt > -3.4°`).
+    let night_t = smoothstep01((-sky.sun.y - 0.06) / 0.18);
+    if night_t <= 1e-4 {
+        return;
+    }
+
+    let bortle_dark = smoothstep01((sky.night.sqm - 19.6) / 2.4);
+    let rural_t = smoothstep01((sky.night.sqm - 21.1) / 0.85);
+    let lights_off = smoothstep01(1.0 - lamps / 0.70);
+    let moon_clear = smoothstep01(1.0 - sky.night.moonlight / 140.0);
+    let adapt_t = adapt.clamp(0.0, 1.0);
+
+    let velvet_t = night_t
+        * (0.30 + 0.45 * bortle_dark + 0.25 * lights_off)
+        * (0.65 + 0.35 * adapt_t)
+        * (0.72 + 0.28 * moon_clear);
+
+    // Deepen zenith from milky slate-blue toward rich velvet dark-indigo (Bortle 4)
+    // and deep obsidian cosmos (Bortle 1-2).
+    let base_above = Vec3::new(0.067, 0.115, 0.215);
+    let deep_above = lerp_vec3(Vec3::new(0.012, 0.021, 0.052), Vec3::new(0.0045, 0.0085, 0.024), bortle_dark);
+    scene.sky.above = lerp_vec3(base_above, deep_above, velvet_t);
+
+    // Preserve a subtle warm urban horizon glow at Bortle 4 so trees & Front Range hills stay
+    // crisply silhouetted, transitioning to a clean dark midnight horizon at Bortle 1-3 sites.
+    let base_horizon = Vec3::new(0.24, 0.28, 0.41);
+    let deep_horizon = lerp_vec3(Vec3::new(0.165, 0.150, 0.195), Vec3::new(0.048, 0.066, 0.118), rural_t);
+    scene.sky.horizon = lerp_vec3(base_horizon, deep_horizon, velvet_t);
+
+    if outside_view {
+        // Sharper mountain transparency at dark sites; keep gentle atmospheric depth in town.
+        scene.air.haze = 0.0012 * (1.0 - 0.50 * velvet_t * rural_t);
+        let dark_haze = lerp_vec3(Vec3::new(0.42, 0.41, 0.52), Vec3::new(0.24, 0.30, 0.46), rural_t);
+        scene.air.color = lerp_vec3(Vec3::new(0.74, 0.82, 1.0), dark_haze, velvet_t);
+
+        // Only adjust global look black point / local exposure outdoors (Yard/Deck) so
+        // house and shed interiors keep their exact bright, readable lighting.
+        if in_outdoor_zone {
+            let outdoor_dark = velvet_t * lights_off;
+            scene.look.contrast = 1.07 + 0.06 * outdoor_dark;
+            scene.look.even = 0.25 - 0.10 * outdoor_dark;
+            scene.look.darkest = 0.032 + 0.014 * outdoor_dark;
+            scene.look.glow = 0.045 - 0.010 * outdoor_dark;
+        }
+    }
+}
+
+/// Compact low-glare optical readout shown subtly during quiet distraction-free observing.
+fn format_obs_mini_readout(
+    optic: Optic,
+    aim: Aim,
+    active_filter: u8,
+    defocus: f32,
+    red_dot_brightness: f32,
+    obs_prog: &ObservatoryProgress,
+) -> String {
+    let filter_tag = match active_filter {
+        FILTER_MOON => " · ND25",
+        FILTER_UHC => " · UHC",
+        _ => "",
+    };
+    let mask_tag = if aim.has_bahtinov() { " · Bahtinov" } else { "" };
+    let focus_tag = if defocus > 1.5 { " · soft focus" } else { "" };
+    let track_tag = if aim.is_tracking() { " · tracking" } else { "" };
+    match optic {
+        Optic::Eye => "1× Sight".to_owned(),
+        Optic::RedDot => format!("1× Red-Dot · LED {}%", (red_dot_brightness * 100.0).round() as u32),
+        Optic::Binoculars => "10×50 Binoculars · 6.5°".to_owned(),
+        Optic::Finder => "8×50 Finder · 7.0°".to_owned(),
+        Optic::Plossl => format!("37.5× · 32 mm Plössl{filter_tag}{mask_tag}{focus_tag}"),
+        Optic::Plossl9 => format!(
+            "{}× · 9 mm Plössl{filter_tag}{mask_tag}{focus_tag}",
+            logbook::ObservingLog::rounded_magnification(1200.0, 9.0, false)
+        ),
+        Optic::PlosslBarlow => format!(
+            "{}× · 32 mm + 2×{filter_tag}{mask_tag}{focus_tag}",
+            logbook::ObservingLog::rounded_magnification(1200.0, 32.0, true)
+        ),
+        Optic::Plossl9Barlow => format!(
+            "{}× · 9 mm + 2×{filter_tag}{mask_tag}{focus_tag}",
+            logbook::ObservingLog::rounded_magnification(1200.0, 9.0, true)
+        ),
+        Optic::Larkspur32 => format!("18.8× · 32 mm{filter_tag}{track_tag}{focus_tag}"),
+        Optic::Larkspur9 => format!("66.7× · 9 mm{filter_tag}{track_tag}{focus_tag}"),
+        Optic::Larkspur32Barlow => format!("37.5× · 32 mm + 2×{filter_tag}{track_tag}{focus_tag}"),
+        Optic::Larkspur9Barlow => format!(
+            "{}× · 9 mm + 2×{filter_tag}{track_tag}{focus_tag}",
+            logbook::ObservingLog::rounded_magnification(600.0, 9.0, true)
+        ),
+        Optic::Custom { eyepiece_kind: ek, barlow, .. } => {
+            let ep_short = match ek {
+                PART_EYEPIECE_40 => "40 mm",
+                PART_EYEPIECE_32 => "32 mm",
+                PART_EYEPIECE_20 => "20 mm Plössl",
+                PART_EYEPIECE_13 => "13 mm",
+                PART_EYEPIECE_9 => "9 mm",
+                PART_EYEPIECE_6 => "6 mm",
+                _ => short_name(ek),
+            };
+            let barlow_str = if barlow { " + 2×" } else { "" };
+            let power = optic.power();
+            if (power - power.round()).abs() < 0.05 {
+                format!("{:.0}× · {ep_short}{barlow_str}{filter_tag}{track_tag}{focus_tag}", power.round())
+            } else {
+                format!("{power:.1}× · {ep_short}{barlow_str}{filter_tag}{track_tag}{focus_tag}")
+            }
+        }
+        Optic::Camera { .. } => {
+            let mode = obs_prog.mode().label();
+            let stack_part = if obs_prog.sub_count > 0 {
+                let live_tag = if obs_prog.stacking_active { " · stacking" } else { "" };
+                format!("{} subs · SNR {:.1}{live_tag}", obs_prog.sub_count, obs_prog.stack_snr)
+            } else if obs_prog.stacking_active {
+                format!("stacking · {:+.0}°C", obs_prog.sensor_temp_c)
+            } else {
+                format!("Live · {:+.0}°C", obs_prog.sensor_temp_c)
+            };
+            format!("{mode} · {stack_part}{focus_tag}")
+        }
+    }
+}
+
 fn populate_gear_tab(
     page: &mut Page,
     world: &World,
@@ -1885,10 +2027,11 @@ fn populate_astro_cam_overlay(page: &mut Page, obs: &ObservatoryProgress) {
     page.set("cam_trail", format!("{:.2}\" · elong {:.2}×", obs.stack_fwhm_arcsec, obs.stack_elongation));
     page.set("cam_mag", format!("Mag {:.2}", obs.stack_mag_limit));
 
-    page.set("cam_cooler_label", if obs.cooler_enabled { "TEC: ON (-10°C)" } else { "TEC: OFF" });
+    page.set("cam_cooler_label", if obs.cooler_enabled { "TEC -10°C" } else { "TEC Off" });
     page.set("cam_cooler_mark", if obs.cooler_enabled { "active" } else { "" });
     page.set("cam_stack_label", if obs.stacking_active { "Pause Stack" } else { "Start Stack" });
     page.set("cam_stack_mark", if obs.stacking_active { "active" } else { "" });
+    page.set("cam_stacking_mark", if obs.stacking_active { "stacking" } else { "" });
 
     for i in 0..4u8 {
         page.set(&format!("cam_mode_{i}_mark"), if obs.sensor_mode == i { "active" } else { "" });
@@ -2952,6 +3095,9 @@ impl View for TelescopeView {
         let site_spec = obs_prog.site_spec();
         let sky = SkyState::at_site(smooth_elapsed, lamps, lights.adapt, night_cfg, obs_prog.site());
         scene.sky.turn = sky.rotation();
+        let body_pos = world.get_or_default::<Spot>(me).at.narrow();
+        let in_outdoor_zone = matches!(zone_at(body_pos), Zone::Yard | Zone::Deck);
+        apply_night_sky_atmosphere(scene, &sky, lamps, lights.adapt, in_outdoor_zone, outside_view);
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
 
         let highlight_switch = match target.primary {
@@ -3270,18 +3416,32 @@ impl View for TelescopeView {
                 // Physical narrowband / IR passband filter in front of the CMOS sensor:
                 // tints linear HDR light (including deep-sky survey textures) before tone mapping.
                 match astro_cam::SensorMode::from_u8(obs_prog.sensor_mode) {
-                    astro_cam::SensorMode::RgbBroadband => {}
+                    astro_cam::SensorMode::RgbBroadband => {
+                        scene.look.contrast = 1.06;
+                    }
                     astro_cam::SensorMode::HAlpha => {
+                        // Preserve dramatic deep crimson/ruby 656.3 nm H-alpha emission.
                         scene.look.tint = Vec3::new(1.38, 0.14, 0.18);
                         scene.look.saturation = 1.25;
                     }
                     astro_cam::SensorMode::OiiiNarrowband => {
-                        scene.look.tint = Vec3::new(0.12, 1.28, 1.08);
-                        scene.look.saturation = 1.25;
+                        // Luminous deep cyan-emerald 500.7 nm ionized oxygen: dialed back from
+                        // neon turquoise while retaining strong G/R narrowband separation.
+                        scene.look.tint = Vec3::new(0.14, 1.12, 0.94);
+                        scene.look.saturation = 0.96;
+                        scene.look.contrast = 1.06;
+                        scene.look.bright = Vec3::new(0.95, 1.02, 1.04);
                     }
                     astro_cam::SensorMode::NearInfrared => {
-                        scene.look.tint = Vec3::new(1.22, 0.78, 0.48);
-                        scene.look.saturation = 1.15;
+                        // Clean, high-contrast scientific 850 nm Near-IR response: luminous
+                        // warm-silver / subtle amber-gold dust-pierced signal over a deep
+                        // obsidian sky background instead of a warm sepia wash.
+                        scene.look.tint = Vec3::new(1.16, 1.02, 0.84);
+                        scene.look.saturation = 0.42;
+                        scene.look.contrast = 1.24;
+                        scene.look.dark = Vec3::new(0.84, 0.86, 0.92);
+                        scene.look.bright = Vec3::new(1.08, 1.02, 0.92);
+                        scene.sky.strength *= 0.62;
                     }
                 }
             }
@@ -3289,7 +3449,6 @@ impl View for TelescopeView {
             page.set("diameter", "");
         }
 
-        let body_pos = world.get_or_default::<Spot>(me).at.narrow();
         let walker = world.get_or_default::<Walker>(me);
         let speed = if aim.view == 0 { walker.velocity.along_plane(Vec3::Y).length() } else { 0.0 };
         let grounded = aim.view == 0 && walker.air_time < 0.1;
@@ -3793,6 +3952,45 @@ impl View for TelescopeView {
         page.show("toast", show_toast);
         page.set("toast_text", if show_toast { self.toast_text.as_str() } else { "" });
         page.set("toast_kind", if show_toast { self.toast_kind } else { "" });
+
+        // Distraction-free auto-fading observing HUD gate & minimal low-glare readout.
+        let in_optical_observing = matches!(aim.view, 1 | 2 | 3 | VIEW_BINOS | VIEW_CAMERA);
+        let modal_blocking_fade =
+            self.title_open || self.guide_open || show_pad || show_workbench || in_polar_scope;
+        let urgent_warning = cap_blocked || (show_toast && self.toast_kind == "warn");
+        let obs_fade_eligible = in_optical_observing && !modal_blocking_fade && !urgent_warning;
+        page.set("obs_fade_gate", if obs_fade_eligible { "on" } else { "" });
+        page.set(
+            "obs_optic_key",
+            if obs_fade_eligible {
+                format!(
+                    "{}:{}:{}:{}:{}",
+                    aim.view,
+                    aim.eyepiece,
+                    active_filter,
+                    obs_prog.sensor_mode,
+                    u8::from(self.constellations)
+                )
+            } else {
+                String::new()
+            },
+        );
+        page.show("obs_mini_show", obs_fade_eligible);
+        if obs_fade_eligible {
+            page.set(
+                "obs_mini_text",
+                format_obs_mini_readout(
+                    optic,
+                    aim,
+                    active_filter,
+                    defocus,
+                    self.red_dot_brightness,
+                    &obs_prog,
+                ),
+            );
+        } else {
+            page.set("obs_mini_text", "");
+        }
 
         let lit_count = lights.mask.count_ones() + u32::from(lights.shed_mode == SHED_WHITE);
         let show_watch = self.watch_open && aim.view == 0 && !menu_open;
@@ -4802,5 +5000,108 @@ mod polar_calibration_tests {
                 "Polaris reticle mismatch at +{hour:.0}h LST: star=({star_css_x:.2}, {star_css_y:.2}) vs reticle=({reticle_css_x:.2}, {reticle_css_y:.2}), err={err_css_px:.3} CSS px"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod wave16_art_direction_tests {
+    use super::*;
+    use das_math::DVec3;
+    use das_render::{Eye, Scene};
+    use telescope_shared::astro_cam::{SensorMode, SiteId};
+
+    fn fresh_night_scene() -> Scene {
+        let mut s = Scene::empty(Eye { at: DVec3::ZERO, turn: Quat::NONE, field_of_view: YARD_FOV });
+        s.sky.above = Vec3::new(0.067, 0.115, 0.215);
+        s.sky.horizon = Vec3::new(0.24, 0.28, 0.41);
+        s.look.contrast = 1.07;
+        s.look.even = 0.25;
+        s.look.darkest = 0.032;
+        s.look.glow = 0.045;
+        s
+    }
+
+    #[test]
+    fn night_sky_atmosphere_deepens_bortle_4_to_1_and_protects_interiors_and_twilight() {
+        let mut new_moon = NightConfig::default();
+        new_moon.set_moon_mode(MoonMode::NewMoon);
+
+        // 1. Dark-adapted Bortle 4 backyard (lights off) deepens zenith well below milky slate.
+        let sky_b4 = SkyState::at_site(0.0, 0.0, 1.0, new_moon, SiteId::BackyardPatio);
+        let mut s_b4 = fresh_night_scene();
+        apply_night_sky_atmosphere(&mut s_b4, &sky_b4, 0.0, 1.0, true, true);
+        assert!(
+            s_b4.sky.above.z < 0.09 && s_b4.sky.above.y < 0.04,
+            "Bortle 4 dark zenith should be rich dark indigo: {:?}",
+            s_b4.sky.above
+        );
+        // Bortle 4 preserves subtle warm urban horizon glow (R > G at horizon) for crisp silhouettes.
+        assert!(
+            s_b4.sky.horizon.x > s_b4.sky.horizon.y,
+            "Bortle 4 horizon should retain subtle warm glow: {:?}",
+            s_b4.sky.horizon
+        );
+        assert!(s_b4.look.contrast > 1.07 && s_b4.look.even < 0.25 && s_b4.look.darkest > 0.032);
+
+        // 2. Bortle 1 High Desert Mesa deepens both zenith and horizon even further into obsidian.
+        let sky_b1 = SkyState::at_site(0.0, 0.0, 1.0, new_moon, SiteId::HighDesertMesa);
+        let mut s_b1 = fresh_night_scene();
+        apply_night_sky_atmosphere(&mut s_b1, &sky_b1, 0.0, 1.0, true, true);
+        assert!(
+            s_b1.sky.above.z < s_b4.sky.above.z && s_b1.sky.horizon.length() < s_b4.sky.horizon.length(),
+            "Bortle 1 must be deeper than Bortle 4: b1={:?}/{:?} vs b4={:?}/{:?}",
+            s_b1.sky.above,
+            s_b1.sky.horizon,
+            s_b4.sky.above,
+            s_b4.sky.horizon
+        );
+
+        // 3. Inside house or shed (`in_outdoor_zone == false`), interior look parameters stay untouched.
+        let mut s_indoor = fresh_night_scene();
+        apply_night_sky_atmosphere(&mut s_indoor, &sky_b4, 0.0, 1.0, false, true);
+        assert_eq!(s_indoor.look.contrast, 1.07);
+        assert_eq!(s_indoor.look.even, 0.25);
+        assert_eq!(s_indoor.look.darkest, 0.032);
+
+        // 4. Twilight / daytime (`sun.y > -0.05`) stays completely untouched.
+        let mut sky_twilight = sky_b4;
+        sky_twilight.sun = Vec3::new(0.0, 0.05, -0.998);
+        let mut s_twilight = fresh_night_scene();
+        apply_night_sky_atmosphere(&mut s_twilight, &sky_twilight, 0.0, 1.0, true, true);
+        assert_eq!(s_twilight.sky.above, Vec3::new(0.067, 0.115, 0.215));
+        assert_eq!(s_twilight.sky.horizon, Vec3::new(0.24, 0.28, 0.41));
+    }
+
+    #[test]
+    fn minimal_observing_readout_formats_cleanly_across_optics_and_camera() {
+        let aim = Aim::default();
+        let mut obs = ObservatoryProgress::default();
+        assert_eq!(
+            format_obs_mini_readout(Optic::Plossl9, aim, FILTER_NONE, 0.2, 0.65, &obs),
+            "133× · 9 mm Plössl"
+        );
+        assert_eq!(
+            format_obs_mini_readout(Optic::Plossl, aim, FILTER_UHC, 3.0, 0.65, &obs),
+            "37.5× · 32 mm Plössl · UHC · soft focus"
+        );
+        assert_eq!(
+            format_obs_mini_readout(Optic::Binoculars, aim, FILTER_NONE, 0.0, 0.65, &obs),
+            "10×50 Binoculars · 6.5°"
+        );
+        obs.sensor_mode = SensorMode::HAlpha.as_u8();
+        obs.sub_count = 12;
+        obs.stack_snr = 14.2;
+        obs.stacking_active = true;
+        let cam_mini = format_obs_mini_readout(
+            Optic::Camera { tube_kind: PART_LARKSPUR_80, barlow: false },
+            aim,
+            FILTER_NONE,
+            0.0,
+            0.65,
+            &obs,
+        );
+        assert!(
+            cam_mini.contains("12 subs") && cam_mini.contains("SNR 14.2") && cam_mini.contains("stacking")
+        );
     }
 }

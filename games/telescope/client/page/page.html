@@ -14,15 +14,15 @@
     --hud2:#eadfcb;
     --hudink:#211d19;
     --shade:#0d0c0be6;
-    --paper:#dbe3d4;
-    --grid:#b9c9b4;
-    --ink:#18232c;
-    --soft:#4b5a5c;
-    --mark:#b3341c;
-    --sel:#c8d6c0;
+    --paper:#dce3d5;
+    --grid:rgba(118, 138, 118, 0.22);
+    --ink:#162129;
+    --soft:#3d4d50;
+    --mark:#9f2b16;
+    --sel:#cad6c2;
     --cover:#14181a;
     position:fixed; inset:0; pointer-events:none; z-index:10;
-    font:14px/1.45 system-ui,-apple-system,sans-serif;
+    font:14px/1.5 system-ui,-apple-system,sans-serif;
     color:var(--hud)
   }
   #hud[data-is="red"], #guide[data-is="red"] {
@@ -34,13 +34,30 @@
     --grid:rgba(170, 36, 28, 0.12);
     --ink:#ff836e;
     --soft:#eb6652;
-    --mark:#ff9c8a;
+    --mark:#ffa190;
     --sel:#1d0404;
     --cover:#190302
   }
 
   .scope { position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:none }
-  .stop { height:var(--diameter); width:var(--diameter); border-radius:50%; box-shadow:0 0 0 150vmax #030304, inset 0 0 0.35vh #000c }
+  /* Genuine optical field-stop baffle: 4-6px feathered transition + subtle outer lens vignetting */
+  .stop {
+    height:var(--diameter); width:var(--diameter); border-radius:50%;
+    box-shadow:
+      0 0 0 150vmax #020203,
+      inset 0 0 5px 2px rgba(2, 2, 3, 0.96),
+      inset 0 0 16px 3px rgba(2, 2, 4, 0.68),
+      inset 0 0 5.5vh rgba(2, 3, 6, 0.32);
+    background:radial-gradient(
+      circle at 50% 50%,
+      transparent 0%,
+      transparent 76%,
+      rgba(2, 3, 6, 0.07) 87%,
+      rgba(2, 2, 4, 0.26) 95.5%,
+      rgba(2, 2, 3, 0.78) 98.8%,
+      #020203 100%
+    )
+  }
   /* Twin overlapping circular Porro-prism 10x50 binocular field stop */
   #binos-stop {
     position:fixed; inset:0; pointer-events:none; z-index:8; overflow:hidden
@@ -224,53 +241,100 @@
     font-size:12px
   }
 
-  /* Cooled CMOS/IR Live-Stacking Astrophotography Console (VIEW_CAMERA) */
+  /* Sleek Cooled CMOS/IR Observatory Instrument Strip (VIEW_CAMERA) */
   #astro_cam {
-    position:fixed; right:20px; bottom:62px; width:336px;
-    padding:12px 14px; box-sizing:border-box; border-radius:10px;
+    position:fixed; left:50%; bottom:18px; transform:translateX(-50%);
+    width:min(768px, calc(100vw - 44px));
+    padding:10px 16px 11px; box-sizing:border-box; border-radius:14px;
     pointer-events:auto; z-index:26;
-    background:linear-gradient(175deg, #1b0708e8 0%, #0d0304f2 100%);
-    border:1.5px solid #6e211c; box-shadow:0 16px 44px #000c;
-    color:#ff8f7a; font:12.5px/1.35 system-ui,-apple-system,sans-serif;
-    display:flex; flex-direction:column; gap:9px
+    background:rgba(12, 4, 5, 0.80); backdrop-filter:blur(12px);
+    border:1px solid rgba(255, 128, 108, 0.20);
+    box-shadow:0 14px 40px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 160, 144, 0.08);
+    color:#ff9482; font:12px/1.35 system-ui,-apple-system,sans-serif;
+    display:flex; flex-direction:column; gap:9px;
+    transition:opacity 0.18s ease
+  }
+  #astro_cam .cam-top {
+    display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap;
+    padding-bottom:8px; border-bottom:1px solid rgba(255, 130, 112, 0.14)
   }
   #astro_cam .cam-head {
-    display:flex; align-items:center; justify-content:space-between; gap:8px;
-    padding-bottom:6px; border-bottom:1px solid #521815
+    display:flex; align-items:center; gap:9px; flex-shrink:0
   }
-  #astro_cam .cam-head strong { font-size:13px; letter-spacing:0.05em; text-transform:uppercase; color:#ffaa9a }
+  #astro_cam .cam-head strong {
+    font-size:11px; font-weight:700; letter-spacing:0.12em; text-transform:uppercase; color:#ffb4a6
+  }
   #astro_cam .cam-grade {
-    padding:2px 8px; border-radius:999px; border:1px solid #8a2c24;
-    background:#2a0808; font:700 11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#ffbcb0
+    padding:2px 9px; border-radius:999px;
+    border:1px solid rgba(255, 134, 114, 0.28);
+    background:rgba(46, 10, 10, 0.72);
+    font:700 10.5px/1.25 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    letter-spacing:0.04em; color:#ffc2b6
   }
   #astro_cam .cam-grade[data-is="gold"], #astro_cam .cam-grade[data-is="apod"] {
-    border-color:#e8be6a; color:#ffe6ad; background:#2b1f08
+    border-color:rgba(232, 190, 106, 0.55); color:#ffe6ad; background:rgba(48, 34, 10, 0.75)
   }
   #astro_cam .cam-stats {
-    display:grid; grid-template-columns:1fr auto; gap:3px 10px;
-    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px
+    display:flex; flex-wrap:wrap; align-items:center; gap:4px 0; flex:1; justify-content:flex-end;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums
   }
-  #astro_cam .cam-row { display:flex; flex-wrap:wrap; gap:5px }
+  #astro_cam .cam-stat {
+    display:inline-flex; align-items:baseline; gap:5px;
+    padding:0 10px; border-left:1px solid rgba(255, 130, 112, 0.14)
+  }
+  #astro_cam .cam-stat:first-child { border-left:none; padding-left:0 }
+  #astro_cam .cam-stat span {
+    font:600 9.5px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.08em;
+    text-transform:uppercase; color:rgba(255, 148, 130, 0.60)
+  }
+  #astro_cam .cam-stat strong { font-size:11.5px; font-weight:600; color:#ffb2a4 }
+  #astro_cam .cam-controls {
+    display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px
+  }
+  #astro_cam .cam-row {
+    display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px;
+    padding:3px; border-radius:999px;
+    background:rgba(6, 2, 2, 0.62);
+    border:1px solid rgba(255, 130, 112, 0.14)
+  }
   #astro_cam .cam-btn {
-    cursor:pointer; padding:5px 8px; border-radius:5px;
-    border:1px solid #63201b; background:#220808; color:#ff9683;
-    font:600 11.5px/1.15 system-ui,-apple-system,sans-serif
+    cursor:pointer; padding:4.5px 10px; border-radius:999px;
+    border:1px solid transparent; background:transparent; color:#ec8473;
+    font:600 11.5px/1.15 system-ui,-apple-system,sans-serif; letter-spacing:0.01em;
+    transition:background 120ms ease, color 120ms ease, border-color 120ms ease
   }
-  #astro_cam .cam-btn:hover { background:#380e0e; border-color:#ff725b }
+  #astro_cam .cam-btn:hover, #astro_cam .cam-btn:focus-visible {
+    background:rgba(122, 28, 22, 0.36); color:#ffc2b6; outline:none
+  }
   #astro_cam .cam-btn[data-is="active"] {
-    background:#7a1c16; border-color:#ff8d78; color:#fff2ef
+    background:rgba(136, 30, 24, 0.86); border-color:rgba(255, 150, 132, 0.38); color:#fff2ef;
+    box-shadow:0 1px 8px rgba(180, 32, 22, 0.28)
   }
+  #astro_cam .cam-foot {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    font-size:11px; color:rgba(255, 152, 134, 0.60); letter-spacing:0.015em;
+    transition:opacity 0.65s ease
+  }
+  #astro_cam .cam-foot-keys { display:inline-flex; align-items:center; gap:10px; flex-wrap:wrap }
+  #astro_cam .cam-foot kbd {
+    display:inline-block; padding:0.5px 5px; margin-right:3px; border-radius:4px;
+    border:1px solid rgba(255, 134, 114, 0.24);
+    font:600 10px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:rgba(255, 168, 152, 0.82)
+  }
+  #astro_cam[data-is="stacking"] .cam-foot-keys { opacity:0.22 }
 
   /* Shop, Sites & Quests list rows inside Field Guide */
   #guide .shop-row, #guide .site-row, #guide .quest-row {
-    display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center;
-    padding:7px 9px; border-radius:5px;
-    background:color-mix(in srgb, var(--sel) 46%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 16%, transparent);
-    font-size:12px
+    display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center;
+    padding:9px 11px; border-radius:6px;
+    background:color-mix(in srgb, var(--sel) 38%, transparent);
+    border:none; border-left:2px solid color-mix(in srgb, var(--ink) 14%, transparent);
+    font-size:12.5px; line-height:1.45
   }
   #guide .shop-row[data-is="owned"], #guide .quest-row[data-is="done"], #guide .site-row[data-is="active"] {
-    border-color:var(--mark); background:var(--sel)
+    border-left-color:var(--mark); background:color-mix(in srgb, var(--sel) 78%, transparent)
   }
 
   /* Auto-fading translucent eyepiece micro-vernier drawtube focus strip */
@@ -365,7 +429,7 @@
   #prompt .more kbd, #prompt-top .more kbd {
     display:inline-flex; align-items:center; justify-content:center;
     min-width:20px; height:20px; padding:0 5px; box-sizing:border-box;
-    border:1px solid color-mix(in srgb, var(--hud) 62%, transparent); border-radius:4px;
+    border:1px solid color-mix(in srgb, var(--hud) 38%, transparent); border-radius:4px;
     color:var(--hud); background:transparent;
     font:600 11.5px/1 system-ui,-apple-system,sans-serif
   }
@@ -375,7 +439,8 @@
     position:fixed; left:20px; bottom:18px;
     display:flex; flex-direction:column; align-items:flex-start; gap:5px;
     pointer-events:none; color:var(--hud2);
-    font:500 13px/1.3 system-ui,-apple-system,sans-serif; z-index:10
+    font:500 12.5px/1.3 system-ui,-apple-system,sans-serif; z-index:10;
+    transition:opacity 0.18s ease
   }
   #corner .corner-row {
     position:relative; display:inline-flex; align-items:center; gap:8px;
@@ -383,31 +448,57 @@
   }
   #corner .corner-row::before {
     content:""; position:absolute; inset:-3px -8px; border-radius:999px;
-    background:var(--shade); filter:blur(8px); opacity:0.74; z-index:-1
+    background:var(--shade); filter:blur(8px); opacity:0.70; z-index:-1
   }
   #corner kbd {
     display:inline-flex; align-items:center; justify-content:center;
     min-width:22px; height:20px; padding:0 6px; box-sizing:border-box;
-    border:1px solid color-mix(in srgb, var(--hud) 55%, transparent); border-radius:4px;
-    color:var(--hud); background:color-mix(in srgb, var(--shade) 62%, transparent);
-    font:600 11.5px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.02em
+    border:1px solid color-mix(in srgb, var(--hud) 34%, transparent); border-radius:4px;
+    color:var(--hud); background:color-mix(in srgb, var(--shade) 54%, transparent);
+    font:600 11px/1 system-ui,-apple-system,sans-serif; letter-spacing:0.02em
   }
 
   /* Sleek live optical / EQ status telemetry strip */
   .note {
     position:fixed; left:50%; bottom:20px; transform:translateX(-50%);
     width:max-content; max-width:calc(100vw - 240px); box-sizing:border-box;
-    padding:6px 14px; border-radius:8px; pointer-events:none;
-    background:var(--shade); color:var(--hud);
-    border:1px solid color-mix(in srgb, var(--hud) 24%, transparent);
+    padding:6px 14px; border-radius:999px; pointer-events:none;
+    background:color-mix(in srgb, var(--shade) 88%, transparent); color:var(--hud);
+    border:1px solid color-mix(in srgb, var(--hud) 18%, transparent);
     box-shadow:0 4px 16px #0006; backdrop-filter:blur(8px);
-    font:500 13.5px/1.35 system-ui,-apple-system,sans-serif;
-    font-variant-numeric:tabular-nums; text-align:center; z-index:11
+    font:500 13px/1.35 system-ui,-apple-system,sans-serif;
+    font-variant-numeric:tabular-nums; text-align:center; z-index:11;
+    transition:opacity 0.18s ease
   }
-  .note[data-is="ok"] { border-color:#6be88888; color:#9df2b0 }
-  #hud[data-is="red"] .note[data-is="ok"] { border-color:#ed826a99; color:#ff9f87 }
+  .note[data-is="ok"] { border-color:#6be88866; color:#9df2b0 }
+  #hud[data-is="red"] .note[data-is="ok"] { border-color:#ed826a77; color:#ff9f87 }
   .note[data-is="warn"] { border-color:#f0885a99; color:#ffd6a8 }
   #hud[data-is="red"] .note[data-is="warn"] { border-color:#ff6b52aa; color:#ff9680 }
+
+  /* Minimal low-glare observing readout visible during quiet distraction-free mode */
+  #obs-mini {
+    position:fixed; left:50%; bottom:18px; transform:translateX(-50%);
+    width:max-content; max-width:calc(100vw - 64px); box-sizing:border-box;
+    padding:4px 13px; border-radius:999px; pointer-events:none; z-index:11;
+    background:color-mix(in srgb, var(--shade) 42%, transparent);
+    border:1px solid color-mix(in srgb, var(--hud) 12%, transparent);
+    color:var(--hud); text-shadow:0 1px 6px #000c;
+    font:500 12px/1.25 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums; letter-spacing:0.03em; text-align:center;
+    opacity:0; transition:opacity 0.18s ease
+  }
+
+  /* Cinematic Auto-Fading Observing Mode (triggers after 4.0s inactivity; wakes in 0.18s) */
+  html[data-obs-quiet="1"]:has(#obs-fade-gate[data-is="on"]):not(:has(#note[data-is="warn"])):not(:has(.toast[data-is="warn"]:not([hidden]))) #corner,
+  html[data-obs-quiet="1"]:has(#obs-fade-gate[data-is="on"]):not(:has(#note[data-is="warn"])):not(:has(.toast[data-is="warn"]:not([hidden]))) #note {
+    opacity:0; pointer-events:none; transition:opacity 0.85s ease
+  }
+  html[data-obs-quiet="1"]:has(#obs-fade-gate[data-is="on"]):not(:has(#note[data-is="warn"])):not(:has(.toast[data-is="warn"]:not([hidden]))) #astro_cam {
+    opacity:0.05; pointer-events:none; transition:opacity 0.85s ease
+  }
+  html[data-obs-quiet="1"]:has(#obs-fade-gate[data-is="on"]):not(:has(#note[data-is="warn"])):not(:has(.toast[data-is="warn"]:not([hidden]))) #obs-mini {
+    opacity:0.56; pointer-events:none; transition:opacity 0.85s ease
+  }
 
   /* Pocket watch & compass strip + auto-logging toast (flex items inside #top-hud) */
   .watch, .toast {
@@ -473,23 +564,23 @@
   /* Physical Two-Page Graph-Paper Field Guide Notebook */
   #guide {
     position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
-    width:min(960px, calc(100vw - 64px)); height:min(660px, 86vh);
+    width:min(980px, calc(100vw - 60px)); height:min(680px, 86vh);
     display:flex; align-items:stretch; pointer-events:auto; z-index:30;
-    font:14px/1.45 system-ui,-apple-system,sans-serif; color:var(--ink)
+    font:13.5px/1.52 system-ui,-apple-system,sans-serif; color:var(--ink)
   }
   #guide .book {
     position:relative; flex:1; min-width:0;
-    background:var(--cover); padding:9px; border-radius:10px;
-    box-shadow:0 30px 90px #000c, inset 0 1px 0 #ffffff14;
+    background:var(--cover); padding:10px; border-radius:11px;
+    box-shadow:0 32px 96px #000d, inset 0 1px 0 #ffffff14;
     display:flex
   }
   #guide .spread {
-    flex:1; min-width:0; display:grid; grid-template-columns:0.94fr 1.12fr;
+    flex:1; min-width:0; display:grid; grid-template-columns:0.95fr 1.12fr;
     border-radius:4px; overflow:hidden; background:var(--paper)
   }
   #guide .page {
-    min-width:0; min-height:0; padding:20px 22px 18px; box-sizing:border-box;
-    display:flex; flex-direction:column; gap:12px;
+    min-width:0; min-height:0; padding:24px 26px 22px; box-sizing:border-box;
+    display:flex; flex-direction:column; gap:15px;
     background-color:var(--paper);
     background-image:
       linear-gradient(var(--grid) 1px, transparent 1px),
@@ -500,27 +591,27 @@
     overflow-y:auto
   }
   #guide .page-left {
-    box-shadow:inset -22px 0 26px -22px #0007;
-    border-right:1px solid color-mix(in srgb, var(--ink) 20%, transparent)
+    box-shadow:inset -22px 0 26px -22px #0006;
+    border-right:1px solid color-mix(in srgb, var(--ink) 14%, transparent)
   }
   #guide .page-right {
-    box-shadow:inset 22px 0 26px -22px #0007;
+    box-shadow:inset 22px 0 26px -22px #0006;
     overflow:hidden
   }
 
-  /* 4 Physical Vertical Index Tabs */
+  /* Physical Vertical Index Tabs */
   #guide .tabs {
     display:flex; flex-direction:column; gap:6px;
-    padding:22px 0 18px; margin-left:-3px; z-index:2
+    padding:24px 0 18px; margin-left:-3px; z-index:2
   }
   #guide .tab {
     writing-mode:vertical-rl; text-orientation:mixed;
-    cursor:pointer; padding:13px 8px;
-    border:1px solid color-mix(in srgb, var(--ink) 26%, transparent); border-left:none;
+    cursor:pointer; padding:14px 9px;
+    border:1px solid color-mix(in srgb, var(--ink) 16%, transparent); border-left:none;
     border-radius:0 7px 7px 0;
     background:var(--sel); color:var(--soft);
-    font:600 12px/1 system-ui,-apple-system,sans-serif;
-    letter-spacing:0.08em; text-transform:uppercase;
+    font:600 11.5px/1 system-ui,-apple-system,sans-serif;
+    letter-spacing:0.10em; text-transform:uppercase;
     box-shadow:4px 3px 12px #0005, inset 6px 0 8px -6px #0005;
     transition:background 120ms ease, color 120ms ease, transform 120ms ease
   }
@@ -532,7 +623,7 @@
     box-shadow:5px 4px 14px #0006; transform:translateX(2px)
   }
   #guide[data-is="red"] .tab {
-    background:#180303; color:#e86450; border-color:#7c261d
+    background:#180303; color:#eb6854; border-color:#6e221a
   }
   #guide[data-is="red"] .tab:hover, #guide[data-is="red"] .tab:focus-visible {
     background:var(--paper); color:var(--ink)
@@ -541,62 +632,67 @@
     background:var(--paper); color:var(--mark)
   }
 
-  /* Notebook interior typography, rules, cards & buttons */
+  /* Notebook interior typography, soft warm ink dividers, calm bespoke cards & pills */
   #guide .page-head {
-    display:flex; align-items:flex-start; justify-content:space-between; gap:10px;
-    padding-bottom:10px; border-bottom:2px solid color-mix(in srgb, var(--ink) 28%, transparent)
+    display:flex; align-items:flex-start; justify-content:space-between; gap:12px;
+    padding-bottom:12px; border-bottom:1px solid color-mix(in srgb, var(--ink) 16%, transparent)
   }
-  #guide h1 { margin:0; font-size:19px; font-weight:700; letter-spacing:-0.01em; color:var(--ink) }
+  #guide h1 {
+    margin:0; font:700 20px/1.2 Georgia,"Iowan Old Style","Times New Roman",serif;
+    letter-spacing:-0.01em; color:var(--ink)
+  }
   #guide .clock {
-    margin-top:2px; font-size:12.5px; color:var(--soft);
+    margin-top:4px; font-size:12px; color:var(--soft);
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums
   }
   #guide h2 {
-    margin:0; font-size:11.5px; font-weight:700; text-transform:uppercase;
-    letter-spacing:0.09em; color:var(--soft);
-    padding-bottom:4px; border-bottom:1px solid color-mix(in srgb, var(--ink) 18%, transparent)
+    margin:0; font-size:10.5px; font-weight:700; text-transform:uppercase;
+    letter-spacing:0.13em; color:var(--soft);
+    padding-bottom:6px; border-bottom:1px solid color-mix(in srgb, var(--ink) 12%, transparent)
   }
-  #guide .section { display:flex; flex-direction:column; gap:7px }
+  #guide .section { display:flex; flex-direction:column; gap:9px }
   #guide .stats-grid {
-    display:grid; grid-template-columns:1fr auto; gap:4px 12px;
-    font-size:13px; align-items:baseline
+    display:grid; grid-template-columns:1fr auto; gap:5px 14px;
+    font-size:13px; line-height:1.45; align-items:baseline
   }
   #guide .mono {
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums
   }
-  #guide .soft { color:var(--soft); font-size:12.5px }
+  #guide .soft { color:var(--soft); font-size:12px; line-height:1.48 }
   #guide .mark { color:var(--mark); font-weight:700 }
   #guide .wide { grid-column:1 / -1 }
   #guide .warn-note {
-    font-size:12.5px; font-weight:600; color:var(--mark);
-    padding:5px 8px; border-left:3px solid var(--mark);
+    font-size:12px; font-weight:600; color:var(--mark); line-height:1.45;
+    padding:7px 11px; border-left:2.5px solid var(--mark); border-radius:0 5px 5px 0;
     background:color-mix(in srgb, var(--mark) 9%, transparent)
   }
   #guide .log-bar {
-    display:flex; align-items:center; justify-content:space-between; gap:8px;
-    padding:7px 10px; border-radius:4px;
-    background:color-mix(in srgb, var(--sel) 78%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 16%, transparent);
-    font-size:13px
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding:9px 12px; border-radius:6px;
+    background:color-mix(in srgb, var(--sel) 66%, transparent);
+    border:none; font-size:13px
   }
-  #guide .btn-row { display:flex; flex-wrap:wrap; gap:7px; align-items:center }
+  #guide .btn-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
   #guide .nb-btn {
-    font:600 12.5px/1.2 system-ui,-apple-system,sans-serif; color:var(--ink); cursor:pointer;
-    padding:6px 11px; border-radius:5px;
+    font:600 12px/1.2 system-ui,-apple-system,sans-serif; color:var(--ink); cursor:pointer;
+    padding:6px 12px; border-radius:6px;
     background:color-mix(in srgb, var(--ink) 8%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 28%, transparent);
-    transition:background 110ms ease, border-color 110ms ease
+    border:1px solid transparent;
+    transition:background 120ms ease, border-color 120ms ease, color 120ms ease
   }
   #guide .nb-btn:hover, #guide .nb-btn:focus-visible {
-    background:var(--sel); border-color:var(--ink); outline:none
+    background:var(--sel); border-color:color-mix(in srgb, var(--ink) 28%, transparent); outline:none
   }
   #guide .nb-btn.accent {
-    border-color:var(--mark); color:var(--mark);
+    border-color:color-mix(in srgb, var(--mark) 28%, transparent); color:var(--mark);
     background:color-mix(in srgb, var(--mark) 10%, transparent)
   }
-  #guide .nb-btn.accent:hover { background:color-mix(in srgb, var(--mark) 18%, transparent) }
+  #guide .nb-btn.accent:hover {
+    background:color-mix(in srgb, var(--mark) 17%, transparent);
+    border-color:color-mix(in srgb, var(--mark) 48%, transparent)
+  }
   #guide .nb-btn[data-is="active"],
   #guide .nb-btn.accent[data-is="active"] {
     background:var(--ink); color:var(--paper); border-color:var(--ink); font-weight:700
@@ -615,14 +711,14 @@
     background:var(--mark); color:var(--paper); border-color:var(--mark); outline:none
   }
   #guide .nb-close {
-    flex-shrink:0; font-size:12px; padding:4px 9px
+    flex-shrink:0; font-size:12px; padding:5px 11px
   }
 
   /* Left-page ISS pass notice & guided lesson checklist */
   #guide .iss-banner {
-    padding:6px 10px; border-radius:4px; font-size:12.5px; font-weight:600;
-    color:var(--ink); background:color-mix(in srgb, var(--sel) 65%, transparent);
-    border-left:3px solid var(--mark); font-variant-numeric:tabular-nums
+    padding:8px 12px; border-radius:0 5px 5px 0; font-size:12.5px; font-weight:600;
+    color:var(--ink); background:color-mix(in srgb, var(--sel) 56%, transparent);
+    border-left:2.5px solid var(--mark); font-variant-numeric:tabular-nums
   }
   #guide .iss-banner[data-is="live"] {
     background:color-mix(in srgb, var(--mark) 18%, var(--paper)); color:var(--ink); font-weight:700
@@ -631,55 +727,59 @@
     display:flex; align-items:baseline; justify-content:space-between; gap:8px
   }
   #guide .lesson-list {
-    display:flex; flex-direction:column; gap:3px; margin:0; padding:0; list-style:none
+    display:flex; flex-direction:column; gap:4px; margin:0; padding:0; list-style:none
   }
   #guide .lesson-row {
-    display:grid; grid-template-columns:16px 1fr; gap:6px; align-items:baseline;
-    padding:3px 6px; border-radius:3px; font-size:12.5px; line-height:1.35; color:var(--ink)
+    display:grid; grid-template-columns:16px 1fr; gap:7px; align-items:baseline;
+    padding:4px 8px; border-radius:4px; font-size:12.5px; line-height:1.42; color:var(--ink)
   }
   #guide .lesson-row .l-mark { font-weight:800; color:var(--mark); text-align:center }
-  #guide .lesson-row[data-is="done"] { opacity:0.72 }
+  #guide .lesson-row[data-is="done"] { opacity:0.74 }
   #guide[data-is="red"] .lesson-row[data-is="done"] { opacity:1; color:var(--soft) }
   #guide .lesson-row[data-is="done"] .l-text { text-decoration:line-through }
   #guide .lesson-row[data-is="active"] {
     background:var(--sel); font-weight:600; border-left:2px solid var(--mark)
   }
   #guide .lesson-tip {
-    padding:7px 9px; border-radius:4px; font-size:12px; line-height:1.4;
-    background:color-mix(in srgb, var(--sel) 58%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-    display:flex; flex-direction:column; gap:3px
+    padding:9px 12px; border-radius:0 5px 5px 0; font-size:12px; line-height:1.48;
+    background:color-mix(in srgb, var(--sel) 48%, transparent);
+    border:none; border-left:2px solid color-mix(in srgb, var(--ink) 22%, transparent);
+    display:flex; flex-direction:column; gap:4px
   }
   #guide .lesson-tip strong { color:var(--ink) }
   #guide .lesson-tip span { color:var(--soft) }
 
   /* Left-page target observing card */
   #guide .target-card {
-    padding:11px 12px; border-radius:5px;
-    background:color-mix(in srgb, var(--sel) 52%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 18%, transparent);
-    display:flex; flex-direction:column; gap:5px
+    padding:13px 15px; border-radius:0 6px 6px 0;
+    background:color-mix(in srgb, var(--sel) 46%, transparent);
+    border:none; border-left:3px solid var(--mark);
+    display:flex; flex-direction:column; gap:6px
   }
-  #guide .target-card h3 { margin:0; font-size:16px; font-weight:700; color:var(--ink) }
-  #guide .target-card .where { font-size:13px; font-weight:700; color:var(--mark) }
-  #guide .target-card .see { margin:3px 0 4px; font-size:13px; line-height:1.45; color:var(--ink) }
+  #guide .target-card h3 {
+    margin:0; font:700 16.5px/1.25 Georgia,"Iowan Old Style","Times New Roman",serif;
+    color:var(--ink)
+  }
+  #guide .target-card .where { font-size:12.5px; font-weight:700; color:var(--mark) }
+  #guide .target-card .see { margin:4px 0 6px; font-size:13px; line-height:1.52; color:var(--ink) }
   #guide .empty-card {
-    padding:12px; border-radius:5px;
-    border:1px dashed color-mix(in srgb, var(--ink) 24%, transparent);
-    color:var(--soft); font-size:12.5px; line-height:1.5
+    padding:14px 15px; border-radius:6px;
+    border:1px dashed color-mix(in srgb, var(--ink) 20%, transparent);
+    color:var(--soft); font-size:12.5px; line-height:1.55
   }
 
   /* Right-page tab panes */
   #guide .tab-pane {
-    flex:1; min-height:0; display:flex; flex-direction:column; gap:11px; overflow-y:auto
+    flex:1; min-height:0; display:flex; flex-direction:column; gap:14px; overflow-y:auto
   }
   #guide .pane-head {
-    display:flex; align-items:baseline; justify-content:space-between; gap:8px;
-    padding-bottom:8px; border-bottom:2px solid color-mix(in srgb, var(--ink) 26%, transparent)
+    display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+    padding-bottom:10px; border-bottom:1px solid color-mix(in srgb, var(--ink) 16%, transparent)
   }
   #guide .pane-head h2 {
-    border:none; padding:0; font-size:15px; letter-spacing:0.01em;
-    text-transform:none; color:var(--ink)
+    border:none; padding:0;
+    font:700 16.5px/1.25 Georgia,"Iowan Old Style","Times New Roman",serif;
+    letter-spacing:-0.005em; text-transform:none; color:var(--ink)
   }
 
   /* Sky tab: 36-target ruled logbook rows */
@@ -689,20 +789,20 @@
   }
   #guide .target-row {
     width:100%; display:grid; grid-template-columns:1fr auto 18px;
-    align-items:center; gap:8px; text-align:left; cursor:pointer;
-    padding:6px 8px; border:none; border-left:3px solid transparent;
-    border-bottom:1px solid color-mix(in srgb, var(--ink) 12%, transparent);
-    border-radius:3px; background:transparent; color:var(--ink);
+    align-items:center; gap:10px; text-align:left; cursor:pointer;
+    padding:8px 10px; border:none; border-left:2.5px solid transparent;
+    border-bottom:1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+    border-radius:0 4px 4px 0; background:transparent; color:var(--ink);
     font:inherit; transition:background 100ms ease
   }
   #guide .target-row:hover, #guide .target-row:focus-visible {
-    background:color-mix(in srgb, var(--sel) 75%, transparent); outline:none
+    background:color-mix(in srgb, var(--sel) 68%, transparent); outline:none
   }
-  #guide .target-row .t-main { display:flex; flex-direction:column; gap:1px; min-width:0 }
-  #guide .target-row b { font-size:13px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+  #guide .target-row .t-main { display:flex; flex-direction:column; gap:2px; min-width:0 }
+  #guide .target-row b { font-size:13.5px; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
   #guide .target-row .t-kind { font-size:11.5px; color:var(--soft) }
   #guide .target-row .t-log {
-    font-size:11px; line-height:1.3; font-weight:500; color:var(--ink);
+    font-size:11px; line-height:1.35; font-weight:500; color:var(--ink);
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-variant-numeric:tabular-nums;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis
@@ -720,40 +820,40 @@
     background:var(--sel); border-left-color:var(--mark)
   }
   #guide .target-row[data-is="logged"] {
-    background:color-mix(in srgb, var(--sel) 42%, transparent)
+    background:color-mix(in srgb, var(--sel) 36%, transparent)
   }
-  #guide .target-row[data-is="down"] { opacity:0.5 }
+  #guide .target-row[data-is="down"] { opacity:0.55 }
   #guide[data-is="red"] .target-row[data-is="down"] { opacity:1; color:var(--soft) }
   #guide[data-is="red"] .target-row[data-is="down"] b { font-weight:500 }
 
-  /* Gear & Nights notebook cards */
+  /* Gear & Nights notebook cards (soft tinted paper sections with calm left rule) */
   #guide .nb-card {
-    padding:10px 12px; border-radius:4px;
-    background:color-mix(in srgb, var(--sel) 45%, transparent);
-    border:1px solid color-mix(in srgb, var(--ink) 16%, transparent);
-    display:flex; flex-direction:column; gap:6px
+    padding:12px 15px; border-radius:0 6px 6px 0;
+    background:color-mix(in srgb, var(--sel) 40%, transparent);
+    border:none; border-left:2px solid color-mix(in srgb, var(--ink) 16%, transparent);
+    display:flex; flex-direction:column; gap:8px
   }
   #guide .formula {
     font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
     font-size:14px; font-weight:700; color:var(--mark); font-variant-numeric:tabular-nums
   }
   #guide .kv-list {
-    display:grid; grid-template-columns:112px 1fr; gap:4px 10px;
-    font-size:12.5px; align-items:baseline
+    display:grid; grid-template-columns:116px 1fr; gap:6px 12px;
+    font-size:12.5px; line-height:1.45; align-items:baseline
   }
-  #guide .kv-k { color:var(--soft); font-weight:600 }
-  #guide .kv-v { color:var(--ink) }
+  #guide .kv-k { color:var(--soft); font-size:11.5px; font-weight:600; letter-spacing:0.02em }
+  #guide .kv-v { color:var(--ink); font-weight:500 }
 
   /* Keys tab: structured <dl><dt><kbd> reference with sticky footer */
   #guide .tab-pane-keys { overflow:hidden }
   #guide .keys-body {
     flex:1; min-height:0; overflow-y:auto; padding-right:4px;
-    display:flex; flex-direction:column; gap:10px
+    display:flex; flex-direction:column; gap:14px
   }
-  #guide .key-group { display:flex; flex-direction:column; gap:5px }
+  #guide .key-group { display:flex; flex-direction:column; gap:7px }
   #guide .key-dl {
     margin:0; display:grid; grid-template-columns:192px 1fr;
-    gap:6px 14px; align-items:baseline; font-size:12.5px
+    gap:7px 14px; align-items:baseline; font-size:12.5px; line-height:1.45
   }
   #guide .key-dl dt {
     margin:0; display:flex; flex-wrap:nowrap; white-space:nowrap; align-items:center; gap:4px
@@ -761,12 +861,13 @@
   #guide .key-dl dd { margin:0; color:var(--soft) }
   #guide .key-dl kbd {
     display:inline-block; min-width:20px; padding:1px 6px; text-align:center;
-    border-radius:4px; border:1px solid color-mix(in srgb, var(--ink) 32%, transparent);
-    background:color-mix(in srgb, var(--paper) 62%, #fff 38%); color:var(--ink);
+    border-radius:4px; border:1px solid color-mix(in srgb, var(--ink) 20%, transparent);
+    background:color-mix(in srgb, var(--paper) 68%, #fff 32%); color:var(--ink);
+    box-shadow:0 1px 0 color-mix(in srgb, var(--ink) 10%, transparent);
     font:700 11px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace
   }
   #guide[data-is="red"] .key-dl kbd {
-    background:#200505; color:#ff9c8a; border-color:#963428
+    background:#1e0404; color:#ffa190; border-color:#7d2a20; box-shadow:none
   }
 
   /* Start Menu / Title Screen overlay (live 3D moonlit scene behind it) */
@@ -936,15 +1037,29 @@
 <div id="binos-stop" data-show="binos_stop" aria-hidden="true">
   <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
     <defs>
+      <filter id="binos-edge-blur" x="-8%" y="-8%" width="116%" height="116%">
+        <feGaussianBlur stdDeviation="5.5"/>
+      </filter>
+      <filter id="binos-vig-blur" x="-12%" y="-12%" width="124%" height="124%">
+        <feGaussianBlur stdDeviation="26"/>
+      </filter>
       <mask id="binos-mask">
         <rect x="0" y="0" width="1600" height="900" fill="white"/>
-        <circle cx="595" cy="450" r="368" fill="black"/>
-        <circle cx="1005" cy="450" r="368" fill="black"/>
+        <g filter="url(#binos-edge-blur)">
+          <circle cx="595" cy="450" r="364" fill="black"/>
+          <circle cx="1005" cy="450" r="364" fill="black"/>
+        </g>
+      </mask>
+      <mask id="binos-vig-mask">
+        <rect x="0" y="0" width="1600" height="900" fill="white"/>
+        <g filter="url(#binos-vig-blur)">
+          <circle cx="595" cy="450" r="346" fill="black"/>
+          <circle cx="1005" cy="450" r="346" fill="black"/>
+        </g>
       </mask>
     </defs>
-    <rect x="0" y="0" width="1600" height="900" fill="#030304" mask="url(#binos-mask)"/>
-    <circle cx="595" cy="450" r="368" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="10"/>
-    <circle cx="1005" cy="450" r="368" fill="none" stroke="rgba(0,0,0,0.65)" stroke-width="10"/>
+    <rect x="0" y="0" width="1600" height="900" fill="rgba(2,3,6,0.34)" mask="url(#binos-vig-mask)"/>
+    <rect x="0" y="0" width="1600" height="900" fill="#020203" mask="url(#binos-mask)"/>
   </svg>
 </div>
 
@@ -1165,37 +1280,48 @@
   </div>
 </section>
 
-<section id="astro_cam" data-show="astro_cam" aria-label="Cooled CMOS/IR Live-Stacking Console">
-  <div class="cam-head">
-    <strong>Cooled CMOS / Near-IR</strong>
-    <span class="cam-grade" data-mark="cam_grade_mark" data-text="cam_grade"></span>
+<section id="astro_cam" data-show="astro_cam" data-mark="cam_stacking_mark" aria-label="Cooled CMOS/IR Live-Stacking Console">
+  <div class="cam-top">
+    <div class="cam-head">
+      <strong>CMOS / IR</strong>
+      <span class="cam-grade" data-mark="cam_grade_mark" data-text="cam_grade"></span>
+    </div>
+    <div class="cam-stats">
+      <div class="cam-stat"><span>TEC</span><strong data-text="cam_temp"></strong></div>
+      <div class="cam-stat"><span>Passband</span><strong data-text="cam_mode_label"></strong></div>
+      <div class="cam-stat"><span>Stack</span><strong data-text="cam_subs"></strong></div>
+      <div class="cam-stat"><span>SNR</span><strong data-text="cam_snr"></strong></div>
+      <div class="cam-stat"><span>FWHM</span><strong data-text="cam_trail"></strong></div>
+      <div class="cam-stat"><span>Reach</span><strong data-text="cam_mag"></strong></div>
+    </div>
   </div>
-  <div class="cam-stats">
-    <span>TEC Sensor</span><strong data-text="cam_temp"></strong>
-    <span>Dark Current</span><strong data-text="cam_dark"></strong>
-    <span>Filter Passband</span><strong data-text="cam_mode_label"></strong>
-    <span>Live Stack</span><strong data-text="cam_subs"></strong>
-    <span>Cumulative SNR</span><strong data-text="cam_snr"></strong>
-    <span>FWHM / Trail</span><strong data-text="cam_trail"></strong>
-    <span>Faintest Reach</span><strong data-text="cam_mag"></strong>
+  <div class="cam-controls">
+    <div class="cam-row">
+      <button id="cam_cooler" class="cam-btn" data-do="cam_cooler" data-mark="cam_cooler_mark" data-text="cam_cooler_label"></button>
+      <button id="cam_stack" class="cam-btn" data-do="cam_stack" data-mark="cam_stack_mark" data-text="cam_stack_label"></button>
+      <button id="cam_sub" class="cam-btn" data-do="cam_sub">+ Sub</button>
+      <button id="cam_clear" class="cam-btn" data-do="cam_clear">Clear</button>
+    </div>
+    <div class="cam-row">
+      <button id="cam_mode_0" class="cam-btn" data-do="cam_mode 0" data-mark="cam_mode_0_mark">RGB</button>
+      <button id="cam_mode_1" class="cam-btn" data-do="cam_mode 1" data-mark="cam_mode_1_mark">H-α 656nm</button>
+      <button id="cam_mode_2" class="cam-btn" data-do="cam_mode 2" data-mark="cam_mode_2_mark">O-III 501nm</button>
+      <button id="cam_mode_3" class="cam-btn" data-do="cam_mode 3" data-mark="cam_mode_3_mark">Near-IR 850nm</button>
+    </div>
+    <div class="cam-row">
+      <button id="cam_exp_0" class="cam-btn" data-do="cam_exp 0" data-mark="cam_exp_0_mark">2s</button>
+      <button id="cam_exp_1" class="cam-btn" data-do="cam_exp 1" data-mark="cam_exp_1_mark">5s</button>
+      <button id="cam_exp_2" class="cam-btn" data-do="cam_exp 2" data-mark="cam_exp_2_mark">15s</button>
+      <button id="cam_exp_3" class="cam-btn" data-do="cam_exp 3" data-mark="cam_exp_3_mark">30s</button>
+    </div>
   </div>
-  <div class="cam-row">
-    <button id="cam_cooler" class="cam-btn" data-do="cam_cooler" data-mark="cam_cooler_mark" data-text="cam_cooler_label"></button>
-    <button id="cam_stack" class="cam-btn" data-do="cam_stack" data-mark="cam_stack_mark" data-text="cam_stack_label"></button>
-    <button id="cam_sub" class="cam-btn" data-do="cam_sub">+ Sub</button>
-    <button id="cam_clear" class="cam-btn" data-do="cam_clear">Clear</button>
-  </div>
-  <div class="cam-row">
-    <button id="cam_mode_0" class="cam-btn" data-do="cam_mode 0" data-mark="cam_mode_0_mark">RGB</button>
-    <button id="cam_mode_1" class="cam-btn" data-do="cam_mode 1" data-mark="cam_mode_1_mark">H-α 656nm</button>
-    <button id="cam_mode_2" class="cam-btn" data-do="cam_mode 2" data-mark="cam_mode_2_mark">O-III 501nm</button>
-    <button id="cam_mode_3" class="cam-btn" data-do="cam_mode 3" data-mark="cam_mode_3_mark">Near-IR 850nm</button>
-  </div>
-  <div class="cam-row">
-    <button id="cam_exp_0" class="cam-btn" data-do="cam_exp 0" data-mark="cam_exp_0_mark">2s</button>
-    <button id="cam_exp_1" class="cam-btn" data-do="cam_exp 1" data-mark="cam_exp_1_mark">5s</button>
-    <button id="cam_exp_2" class="cam-btn" data-do="cam_exp 2" data-mark="cam_exp_2_mark">15s</button>
-    <button id="cam_exp_3" class="cam-btn" data-do="cam_exp 3" data-mark="cam_exp_3_mark">30s</button>
+  <div class="cam-foot">
+    <span>Dark current <strong data-text="cam_dark"></strong></span>
+    <span class="cam-foot-keys">
+      <span><kbd>WASD</kbd>Aim</span>
+      <span><kbd>Scroll</kbd>Focus</span>
+      <span><kbd>Q</kbd>Exit</span>
+    </span>
   </div>
 </section>
 
@@ -1286,6 +1412,12 @@
     <span data-text="note_text"></span>
   </div>
 
+  <div id="obs-mini" data-show="obs_mini_show" aria-live="polite">
+    <span data-text="obs_mini_text"></span>
+  </div>
+
+  <div id="obs-fade-gate" data-mark="obs_fade_gate" hidden></div>
+  <div id="obs-optic-key" data-text="obs_optic_key" hidden></div>
   <div hidden data-text="prompt"></div>
   <div hidden data-text="hint"></div>
 
@@ -1715,12 +1847,73 @@
   </section>
 </div>
 <script>
-  document.addEventListener('pointerdown', function(ev) {
-    var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
-    if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
-  }, true);
-  document.addEventListener('click', function(ev) {
-    var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
-    if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
-  }, true);
+  (function() {
+    document.addEventListener('pointerdown', function(ev) {
+      var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
+      if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
+    }, true);
+    document.addEventListener('click', function(ev) {
+      var btn = ev.target && ev.target.closest && ev.target.closest('#night_real');
+      if (btn) btn.setAttribute('data-do', 'night_real ' + Math.floor(Date.now() / 1000));
+    }, true);
+
+    var IDLE_MS = 4000;
+    var root = document.documentElement;
+    var lastInputMs = performance.now();
+    var lastGateOn = false;
+    var lastOpticKey = '';
+    var lastMouseX = null;
+    var lastMouseY = null;
+
+    function wakeHud() {
+      lastInputMs = performance.now();
+      if (root.getAttribute('data-obs-quiet') === '1') {
+        root.removeAttribute('data-obs-quiet');
+      }
+    }
+
+    function onMouseMove(ev) {
+      var moved =
+        (ev.movementX && ev.movementX !== 0) ||
+        (ev.movementY && ev.movementY !== 0) ||
+        lastMouseX === null ||
+        ev.clientX !== lastMouseX ||
+        ev.clientY !== lastMouseY;
+      lastMouseX = ev.clientX;
+      lastMouseY = ev.clientY;
+      if (moved) wakeHud();
+    }
+
+    window.addEventListener('keydown', wakeHud, { capture: true, passive: true });
+    window.addEventListener('wheel', wakeHud, { capture: true, passive: true });
+    window.addEventListener('pointerdown', wakeHud, { capture: true, passive: true });
+    window.addEventListener('click', wakeHud, { capture: true, passive: true });
+    window.addEventListener('mousemove', onMouseMove, { capture: true, passive: true });
+
+    window.setInterval(function() {
+      var gateEl = document.getElementById('obs-fade-gate');
+      var opticEl = document.getElementById('obs-optic-key');
+      var gateOn = !!(gateEl && gateEl.getAttribute('data-is') === 'on');
+      var opticKey = opticEl ? (opticEl.textContent || '') : '';
+      if (!gateOn) {
+        lastGateOn = false;
+        lastOpticKey = '';
+        if (root.getAttribute('data-obs-quiet') === '1') {
+          root.removeAttribute('data-obs-quiet');
+        }
+        return;
+      }
+      if (!lastGateOn || opticKey !== lastOpticKey) {
+        lastGateOn = true;
+        lastOpticKey = opticKey;
+        wakeHud();
+        return;
+      }
+      if (performance.now() - lastInputMs >= IDLE_MS) {
+        if (root.getAttribute('data-obs-quiet') !== '1') {
+          root.setAttribute('data-obs-quiet', '1');
+        }
+      }
+    }, 180);
+  })();
 </script>
