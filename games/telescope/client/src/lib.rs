@@ -3210,6 +3210,25 @@ impl View for TelescopeView {
             scene.look.corners = 0.0;
             scene.look.sharpness = 0.0;
             scene.sky.strength *= 0.22;
+            if aim.view == VIEW_CAMERA {
+                // Physical narrowband / IR passband filter in front of the CMOS sensor:
+                // tints linear HDR light (including deep-sky survey textures) before tone mapping.
+                match astro_cam::SensorMode::from_u8(obs_prog.sensor_mode) {
+                    astro_cam::SensorMode::RgbBroadband => {}
+                    astro_cam::SensorMode::HAlpha => {
+                        scene.look.tint = Vec3::new(1.38, 0.14, 0.18);
+                        scene.look.saturation = 1.25;
+                    }
+                    astro_cam::SensorMode::OiiiNarrowband => {
+                        scene.look.tint = Vec3::new(0.12, 1.28, 1.08);
+                        scene.look.saturation = 1.25;
+                    }
+                    astro_cam::SensorMode::NearInfrared => {
+                        scene.look.tint = Vec3::new(1.22, 0.78, 0.48);
+                        scene.look.saturation = 1.15;
+                    }
+                }
+            }
         } else {
             page.set("diameter", "");
         }

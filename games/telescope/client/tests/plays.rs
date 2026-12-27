@@ -6228,13 +6228,28 @@ fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
     assert!(cooled.is_cooler_regulated(), "sensor must regulate at -10°C, got {:.2}°C", cooled.sensor_temp_c);
     assert!((cooled.thermal_noise_reduction_factor() - 8.0).abs() < 0.05);
 
-    // Cycle RGB -> H-α -> O-III -> Near-IR -> H-α, select M42 + 30s subframes, stack to Gold & APOD!
+    // Cycle RGB -> H-α -> O-III -> Near-IR -> H-α, verifying physical sensor passband tinting!
     ask_ui(&mut game, "cam_mode 1");
     assert_eq!(observatory_progress(&game).mode(), SensorMode::HAlpha);
+    let ha_tint = game.seats[0].scene.as_ref().unwrap().look.tint;
+    assert!(
+        ha_tint.x > ha_tint.y * 5.0 && ha_tint.x > ha_tint.z * 5.0,
+        "H-alpha tint must be deep crimson: {ha_tint:?}"
+    );
     ask_ui(&mut game, "cam_mode 2");
     assert_eq!(observatory_progress(&game).mode(), SensorMode::OiiiNarrowband);
+    let o3_tint = game.seats[0].scene.as_ref().unwrap().look.tint;
+    assert!(
+        o3_tint.y > o3_tint.x * 5.0 && o3_tint.z > o3_tint.x * 5.0,
+        "O-III tint must be emerald-cyan: {o3_tint:?}"
+    );
     ask_ui(&mut game, "cam_mode 3");
     assert_eq!(observatory_progress(&game).mode(), SensorMode::NearInfrared);
+    let ir_tint = game.seats[0].scene.as_ref().unwrap().look.tint;
+    assert!(
+        ir_tint.x > ir_tint.y && ir_tint.y > ir_tint.z,
+        "Near-IR tint must be warm dust-piercing amber: {ir_tint:?}"
+    );
     ask_ui(&mut game, "cam_mode 1"); // H-α 656.3 nm for M42!
     ask_ui(&mut game, "cam_exp 3"); // 30s subs!
 

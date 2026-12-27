@@ -1446,7 +1446,11 @@ impl Catalogue {
                     // The packed map is monochrome. Keep the [O III] doublet
                     // distinct even below the diffuse cone-response threshold.
                     let oxygen = Vec3::new(if uhc { 0.34 } else { 0.48 }, 1., 0.91);
-                    if field.optic.is_eyepiece() && dark > 0. {
+                    if (field.optic.is_eyepiece()
+                        || (field.optic.is_camera()
+                            && matches!(field.sensor, SensorMode::RgbBroadband | SensorMode::OiiiNarrowband)))
+                        && dark > 0.
+                    {
                         // The survey cutout peaks 21–25″ from the dwarf.
                         // Overlap soft knots along that ridge, clear of the hole.
                         let north = sky.axes[2].along_plane(dir).direction_or(field.up);
