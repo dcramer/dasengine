@@ -4,10 +4,11 @@ Open a scratch copy of tools/hands/Arms.blend from telescope-simulator
 63e4c03 with its neighbouring Python scripts and actions.json in Blender 5.2.
 In the console, run runpy.run_path('/path/to/hands.py')['author']('/tmp/export')
 after importing runpy. Then run taskset -c 0-3 python3 hands.py /tmp/export from the shell.
+To reuse the original imported atlas and clips before this pass:
+  taskset -c 0-3 python3 -B hands.py --finish /tmp/original/arms.pack
 """
 import json
 from pathlib import Path
-import shutil
 import struct
 import subprocess
 import sys
@@ -217,7 +218,170 @@ def write_keys(out, actions):
     print('];', file=out)
 
 
+
+# Refinish in bind space so every take, including walk and reach, uses
+# the same wrist seams. Use the engine's BC codecs and retain all mip sizes.
+FINISH = r"""
+use das_asset::{Arriving, Part, POINT_BYTES, blocks::*};
+use std::io::{Read, Write};
+
+// Average the abrupt half-weight jumps at the base of the thumb
+// in bind space. Include split UV vertices so the seam stays closed.
+fn soften_wrists(points: &mut [u8]) {
+    let rest = |v: &[u8; POINT_BYTES]| -> [f32;3] {
+        std::array::from_fn(|i| f32::from_le_bytes(v[4*i..4*i+4].try_into().unwrap()))
+    };
+    let skin = |v: &[u8; POINT_BYTES]| v[31] == 64 && (3..=7).contains(&(v[32]%21));
+    let samples: Vec<_> = points.as_chunks::<POINT_BYTES>().0.iter()
+        .filter(|v| skin(v)).map(|v| (rest(v), *v)).collect();
+    for v in points.as_chunks_mut::<POINT_BYTES>().0 {
+        if !skin(v) { continue; }
+        let at = rest(v);
+        let depth = (at[0].abs()-0.5553)*0.633 + (0.9881-at[1])*0.680 - (at[2]+0.0764)*0.369;
+        let blend = ((0.062-depth)/0.016).clamp(0.,1.);
+        if depth < 0.004 || blend == 0. { continue; }
+        let mut sums = [0f32;42];
+        let radius = 0.015;
+        for (p, other) in &samples {
+            let distance = (at[0]-p[0]).powi(2)+(at[1]-p[1]).powi(2)+(at[2]-p[2]).powi(2);
+            let share = 1.-distance/(radius*radius);
+            if share <= 0. { continue; }
+            for j in 0..4 {
+                sums[other[32+j] as usize] += share*share * other[36+j] as f32;
+            }
+        }
+        let total = sums.iter().sum::<f32>();
+        for j in 0..4 {
+            sums[v[32+j] as usize] += (1.-blend)*total/blend * v[36+j] as f32/255.;
+        }
+        let mut links: Vec<_> = sums.into_iter().enumerate().filter(|(_,w)| *w>0.).collect();
+        links.sort_by(|a,b| b.1.total_cmp(&a.1));
+        links.truncate(4);
+        let total: f32 = links.iter().map(|(_,w)| w).sum();
+        let mut residual = 255;
+        v[32..].fill(0);
+        for (j,(bone,w)) in links.into_iter().enumerate() {
+            v[32+j] = bone as u8;
+            v[36+j] = (255.*w/total) as u8;
+            residual -= v[36+j];
+        }
+        v[36] += residual;
+    }
+}
+
+fn main() {
+    let mut bytes = vec![];
+    std::io::stdin().read_to_end(&mut bytes).unwrap();
+    let mut parts = Arriving::default().more(&bytes).unwrap();
+    for part in &mut parts {
+        match part {
+            Part::Skin { skin: 0, sizes } => for (level, size) in sizes {
+                let width = das_asset::SKIN >> *level;
+                let mut seed = 527u32;
+                for (i, (c, n)) in size.color.as_chunks_mut::<16>().0.iter_mut()
+                    .zip(size.slope.as_chunks_mut::<16>().0).enumerate() {
+                    let mut color = unpack_color(c);
+                    let mut slope = unpack_pair(n);
+                    for j in 0..16 {
+                        let x = (4*(i%(width/4))+j%4) as f32 / width as f32;
+                        let y = (4*(i/(width/4))+j/4) as f32 / width as f32;
+                        let [r, g, _, _] = color[j].map(f32::from);
+                        // The hand islands occupy the two lower corners. Retain
+                        // broad folds, attenuate the scan's baked lighting.
+                        if y >= 0.836 && (x < 0.25 || x > 0.75) {
+                            let shade = ((r-175.)*0.18).clamp(-14., 12.);
+                            let flush = ((y-0.90)*85.).clamp(0., 6.);
+                            color[j] = [196.+shade, 142.+shade-flush, 116.+shade-flush,
+                                        73.-shade*0.25].map(|v| v as u8);
+                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.085) as u8);
+                        } else {
+                            // Heather yarn flecks soften into the twill at distance.
+                            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                            let yarn = ((seed >> 24) as f32-128.)*0.05 / (1 << *level) as f32;
+                            let base = 13.+g*0.84+yarn;
+                            color[j] = [base*0.82, base, base*1.16, 111.+yarn*0.4].map(|v| v as u8);
+                            slope[j] = slope[j].map(|v| (128.+(v as f32-128.)*0.42) as u8);
+                        }
+                    }
+                    *c = pack_color(&color);
+                    *n = pack_pair(&slope);
+                }
+            },
+            Part::Level { mesh, .. } => {
+                soften_wrists(&mut mesh.points);
+                for v in mesh.points.as_chunks_mut::<POINT_BYTES>().0 {
+                    let sign = if v[32] < 21 { -1. } else { 1. };
+                    let wrist = [sign*0.5553, 0.9881, -0.0764];
+                    let axis = [-sign*0.633, 0.680, 0.369];
+                    let at: [f32;3] = std::array::from_fn(|k|
+                        f32::from_le_bytes(v[4*k..4*k+4].try_into().unwrap()));
+                    let t: f32 = (0..3).map(|k| axis[k]*(at[k]-wrist[k])).sum();
+                    if v[31] != 0 { continue; }
+                    match &v[24..27] {
+                        [46,41,37] | [62,56,50] => {
+                            // Compress the raised welts toward the wrist axis.
+                            // Keep the inside edge and the rigid watch seat.
+                            let rib = v[24] == 62;
+                            let taper = ((0.031-t)*24.).clamp(0., 1.) * if rib {0.041} else {0.026};
+                            let radial: [f32;3] = std::array::from_fn(|k| at[k]-wrist[k]-axis[k]*t);
+                            let r = radial.iter().map(|x| x*x).sum::<f32>().sqrt().max(0.001);
+                            let knit = rib && r > 0.028 && t < 0.036;
+                            for k in 0..3 {
+                                // Blend down the scan's deep flutes, retaining the rolled lip.
+                                let mut point = at[k] - radial[k]*taper;
+                                if knit {
+                                    point += radial[k] * (0.032 + 0.043*t - r) * 0.76 / r;
+                                    let i = 12+2*k;
+                                    let old = i16::from_le_bytes([v[i],v[i+1]]) as f32;
+                                    let soft = (old*0.29 + 23264.*radial[k]/r) as i16;
+                                    v[i..i+2].copy_from_slice(&soft.to_le_bytes());
+                                }
+                                v[4*k..4*k+4].copy_from_slice(&point.to_le_bytes());
+                            }
+                            // Project the heather from the sleeve island onto the
+                            // knitted welt, keeping the watch and seam piping solid.
+                            let u = 0.86 + (radial[0]+radial[2])*1.75;
+                            let v_tex = 0.60 + t*2.5;
+                            v[20..22].copy_from_slice(&((u*8192.) as i16).to_le_bytes());
+                            v[22..24].copy_from_slice(&((v_tex*8192.) as i16).to_le_bytes());
+                            v[24..27].fill(if rib { 210 } else { 164 });
+                            v[28] = 245;
+                            v[31] = 64;
+                        }
+                        [166,117,94] => v[24..27].copy_from_slice(&[205,155,136]),
+                        _ => {}
+                    }
+                }
+            },
+            _ => {}
+        }
+    }
+    std::io::stdout().write_all(&das_asset::write(&parts)).unwrap();
+}
+"""
+
+
+def finish(source):
+    import gzip
+    with tempfile.TemporaryDirectory() as tmp:
+        tool = Path(tmp)/'finish'
+        build = subprocess.check_output(['cargo', 'build', '--release', '-p', 'das_asset',
+                                         '--message-format=json-render-diagnostics'], cwd=root)
+        libs = {msg['target']['name']: Path(file) for msg in map(json.loads, build.splitlines())
+                for file in msg.get('filenames', []) if file.endswith('.rlib')}
+        subprocess.run(['rustc', '-', '--edition=2024', '-O', '-o', tool,
+                        *(f'-L{lib.parent}' for lib in libs.values()),
+                        '--extern', f"das_asset={libs['das_asset']}"],
+                       input=FINISH.encode(), check=True)
+        raw = subprocess.check_output([tool], input=gzip.decompress(source.read_bytes()))
+        (client/'assets/arms.pack').write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--finish':
+        finish(Path(sys.argv[2]))
+        sys.exit()
+
     if len(sys.argv) != 2:
         raise SystemExit("Pass the directory containing matching Arms.glb and actions.json exports.")
     source = Path(sys.argv[1]).resolve()
@@ -244,5 +408,5 @@ if __name__ == '__main__':
         subprocess.run(['rustfmt', '--edition', '2024', '--config-path', root, keys, times], cwd=root, check=True)
         if times.read_bytes() != (client.parent / 'shared' / 'src' / times.name).read_bytes():
             raise ValueError("Handling times changed. Re-export with the shared server timing.")
-        shutil.copyfile(pack, client / 'assets' / pack.name)
-        shutil.copyfile(keys, client / 'src' / keys.name)
+        finish(pack)
+        (client / 'src' / keys.name).write_bytes(keys.read_bytes())

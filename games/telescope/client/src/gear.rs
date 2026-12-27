@@ -517,6 +517,21 @@ impl CarryPose {
             return self.hands;
         }
         let shift = self.clip.registration(self.key, pose, &bone);
+        if self.kind == PART_FINDER_850 {
+            // Cup the objective bell. Leave the little finger open at
+            // the raised mounting ring and oppose the index with the thumb.
+            let axis = IMPORT.turn(self.key.turn.turn(Vec3::Z));
+            let thumb = bone("RFinger0").unwrap();
+            for (digit, bend) in [0.067, -0.084, -0.065, 0.002, 0.025].into_iter().enumerate() {
+                pose.turn(skeleton, thumb + digit * 3, Quat::around(axis, bend));
+            }
+        } else if self.kind == PART_BIG_TUB_8 {
+            // Keep the loaded pads registered under the tube and close the
+            // last thumb joints over the near arc on both sides.
+            for thumb in ["LFinger02", "RFinger02"] {
+                pose.turn(skeleton, bone(thumb).unwrap(), Quat::around(Vec3::X, 0.06));
+            }
+        }
         // Only the right hand comes forward to hold the disk.
         if self.kind == PART_BAHTINOV
             && let Some(i) = bone("LUpperArm")
@@ -544,7 +559,8 @@ impl CarryPose {
                     _ => 0.039,
                 };
         let wrist = bone("RHand").unwrap();
-        let goal = IMPORT.turn(centre + grip.turn(Vec3::from_array(self.clip.right)));
+        let pad = if tripod { Vec3::X * 0.004 } else { Vec3::ZERO };
+        let goal = IMPORT.turn(centre + grip.turn(Vec3::from_array(self.clip.right) + pad));
         let rotation = IMPORT * grip * self.key.turn.inverse() * IMPORT;
         let desired = rotation * pose.turn[wrist];
         pose.reach(
@@ -555,7 +571,16 @@ impl CarryPose {
             Vec3::new(-0.5, -1., 0.),
         );
         pose.face(rig, wrist, desired, PI);
-        if self.kind != PART_TRIPOD {
+        if tripod {
+            // A 44 mm leg continues below the pinky, where the shorter
+            // eyepiece narrows. Oppose the thumb along the sloping leg.
+            let axis = IMPORT.turn(axis.direction_or(Vec3::Y));
+            let thumb = bone("RFinger0").unwrap();
+            for (digit, spread) in [0.046, -0.15, -0.20, -0.175, -0.63].into_iter().enumerate() {
+                pose.turn(rig, thumb + digit * 3, Quat::around(axis, spread));
+            }
+            pose.turn(rig, thumb + 2, Quat::around(axis, -0.045));
+        } else {
             for finger in ["RFinger1", "RFinger2", "RFinger3", "RFinger4"] {
                 let knuckle = bone(finger).unwrap();
                 let spread = if self.kind == PART_DOB_BASE { -0.16 } else { -0.42 };
@@ -1037,6 +1062,48 @@ fn pad_cradle(tripod: Joint) -> Joint {
     let hinge = Vec3::new(0., 0.876, 0.083);
     let axis = (hinge - foot).direction_or(Vec3::Y);
     tripod.child(foot + axis * 0.735, Quat::from_axes(Vec3::X, axis, Vec3::X.cross(axis)))
+}
+
+// A single camera-space frame for the housing, needle and left palm.
+fn compass_case(progress: f32) -> Joint {
+    let lift = smooth(progress);
+    Joint {
+        at: Vec3::new(-0.155, -0.38, -0.24).blend(Vec3::new(-0.140, -0.098, -0.285), lift),
+        turn: Quat::around(Vec3::X, 0.88),
+    }
+}
+
+fn grip_compass(pose: &mut Pose, rig: &Skeleton, arms: &Moving, case: Joint) -> Option<()> {
+    // Start with the scanned palm-up cradle. Reorient the full chain of
+    // knuckles, independently of the current idle, walk or right-hand clip.
+    let cradle = Pose::of_take(rig, &arms.takes[arms.take("carry.dob")?], 0.);
+    let joint = |name| arms.bone(name).unwrap();
+    let wrist = joint("LHand");
+    let thumb = joint("LFinger0");
+    let goal = case.child(Vec3::new(-0.002, -0.0278, 0.066), Quat::NONE).at;
+    let turn = case.turn * Quat::around(Vec3::Z, 0.13) * Quat::around(Vec3::X, 0.34) * IMPORT;
+    // Transport the forearm and both twist bones with the palm. The
+    // wrist seam spans all three, including the edge under the watch.
+    for i in joint("LUpperArm")..joint("RUpperArm") {
+        pose.at[i] = goal + turn.turn(cradle.at[i] - cradle.at[wrist]);
+        pose.turn[i] = turn * cradle.turn[i];
+    }
+
+    let across = case.turn.right();
+    let along = case.turn.turn(Vec3::Z);
+    pose.turn(rig, thumb, Quat::around(across, -1.29));
+    pose.turn(rig, thumb + 1, Quat::around(across, -0.35));
+    pose.turn(rig, thumb + 2, Quat::around(across, -0.06));
+    pose.turn(rig, thumb, Quat::around(along, -0.37));
+    pose.turn(rig, thumb + 1, Quat::around(along, -0.16));
+    pose.turn(rig, thumb + 2, Quat::around(across, 0.10));
+    for (i, bend) in [0.33, 0.37, 0.35, 0.35].into_iter().enumerate() {
+        let base = thumb + 3 * (i + 1);
+        for (j, angle) in [bend, 0.31, 0.22].into_iter().enumerate() {
+            pose.turn(rig, base + j, Quat::around(across, angle));
+        }
+    }
+    Some(())
 }
 
 // Work in camera space. The hand and barrel travel together, even on
@@ -2488,6 +2555,9 @@ impl Gear {
             let step = if want_compass_up { dt } else { -dt };
             (self.compass_lift + step / 0.20).clamp(0., 1.)
         };
+        let night_cfg = items::night_config(&session.world).unwrap_or_default();
+        let watch_minutes = telescope_shared::guide::night_clock_minutes(lights.elapsed, &night_cfg);
+        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, watch_minutes);
         if !compass_owned && self.compass_lift == 0. {
             let bench_turn = Quat::around(Vec3::Y, tools::SHED_COMPASS_YAW);
             let bench_j = Joint { at: tools::SHED_COMPASS, turn: bench_turn };
@@ -2515,7 +2585,7 @@ impl Gear {
                     ..Body::default()
                 });
             }
-        } else if self.compass_lift > 0. {
+        } else if self.compass_lift > 0. && sleeves.is_some() {
             // Physically damped magnetic needle tracking World True North (-Z).
             let flat_fwd = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
             let cam_yaw = atan2(-flat_fwd.x, -flat_fwd.z);
@@ -2535,10 +2605,8 @@ impl Gear {
                         (self.compass_needle_yaw + self.compass_needle_vel * h + PI).rem_euclid(TAU) - PI;
                 }
             }
-            let lift = smooth(self.compass_lift);
-            let local_at = Vec3::new(-0.155, -0.34, -0.24).blend(Vec3::new(-0.140, -0.098, -0.285), lift);
-            let case_turn = (eye.turn * Quat::around(Vec3::X, 0.88)).normalized();
-            let case_j = Joint { at: eye.at + eye.turn.turn(local_at), turn: case_turn };
+            let case = compass_case(self.compass_lift);
+            let case_j = eye.child(case.at, case.turn);
             let needle_j =
                 case_j.child(tools::COMPASS_NEEDLE_PIVOT, Quat::around(Vec3::Y, self.compass_needle_yaw));
             if let Some(mesh) = self.accessories.mesh("compass", 0.) {
@@ -2563,9 +2631,6 @@ impl Gear {
             }
         }
 
-        let night_cfg = items::night_config(&session.world).unwrap_or_default();
-        let watch_minutes = telescope_shared::guide::night_clock_minutes(lights.elapsed, &night_cfg);
-        let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, watch_minutes);
         if self.torch_lift > 0. {
             let lift = smooth(self.torch_lift);
             let place = session.world.get_or_default::<Spot>(session.me).place;
@@ -2609,9 +2674,18 @@ impl Gear {
     ) -> Option<Sleeves> {
         let raised = smooth(self.lift.elapsed / ARM_TRAVEL);
         let two = carry_pose.as_ref().is_some_and(|cp| items::spec(cp.kind).two_handed);
-        self.watch.update(!two, dt);
-        let weight =
-            [raised.max(smooth(self.torch_lift)), if two { raised } else { smooth(self.watch.progress) }];
+        let compass = self.compass_lift > 0.;
+        self.watch.update(!two && !compass, dt);
+        let weight = [
+            raised.max(smooth(self.torch_lift)),
+            if compass {
+                smooth(self.compass_lift)
+            } else if two {
+                raised
+            } else {
+                smooth(self.watch.progress)
+            },
+        ];
         let mesh = self.arms.mesh("arms", 0.)?;
         let data = self.arms.moving("arms").filter(|data| !data.bones.is_empty())?;
         let skeleton = self.skeleton.get_or_insert_with(|| Skeleton::of(&data.bones));
@@ -2668,7 +2742,29 @@ impl Gear {
             }
             (pose, eye)
         };
-        if self.watch.progress > 0. && !two {
+        // A free arm hangs from the shoulder. Keep the elbow bend and
+        // finger relaxation of the recorded clip as the other arm lifts.
+        let mut relax = |upper, hand, amount| {
+            let i = data.bone(upper).unwrap();
+            let reach = pose.at[data.bone(hand).unwrap()] - pose.at[i];
+            let down = Quat::between(reach.direction_or(-Vec3::Y), -Vec3::Y);
+            pose.turn(skeleton, i, Quat::NONE.blend(down, amount));
+        };
+        if !two && !compass {
+            relax("LUpperArm", "LHand", weight[0] * 0.76);
+        }
+        if compass && weight[0] == 0. {
+            relax("RUpperArm", "RHand", weight[1] * 0.76);
+        }
+        if compass {
+            let case = compass_case(self.compass_lift);
+            let to_rig = IMPORT * root.turn.inverse();
+            let local = Joint {
+                at: to_rig.turn(eye.at - root.at + eye.turn.turn(case.at)),
+                turn: to_rig * eye.turn * case.turn,
+            };
+            grip_compass(&mut pose, skeleton, &data, local)?;
+        } else if self.watch.progress > 0. && !two {
             let turn = root.turn * IMPORT;
             let camera = Joint { at: turn.inverse().turn(eye.at - root.at), turn: turn.inverse() * eye.turn };
             self.watch.read(&mut pose, skeleton, &data, camera);
@@ -3235,6 +3331,78 @@ mod tests {
         assert!(carried.puffs.is_empty());
         assert!(carried.bodies.iter().all(|b| b.id != named("torch_lens", 0)));
         assert_eq!(gear.torch_lift, 0.);
+    }
+
+    #[test]
+    fn manual_and_automatic_compass_share_the_left_grip() {
+        let mut gear = field_gear();
+        let arms = gear.arms.moving("arms").unwrap();
+        let wrist = arms.bone("LHand").unwrap();
+        for auto in [false, true] {
+            let mut tools = FieldTools::default();
+            tools.take_compass();
+            telescope_shared::set_tools_compass_held(&mut tools, !auto);
+            let mut session = Session::new();
+            session.me = session.world.spawn((Walker::default(), tools));
+            gear.set_compass_auto_raise(auto);
+            for _ in 0..12 {
+                let scene = field_scene(&mut gear, &session, 1. / 60.);
+                let case = body(&scene, named("accessory", 6));
+                let centre = body(&scene, named("accessory", 7));
+                let actual = on_arm(&scene, wrist, arms.bones[wrist].at);
+                let expected = case.at + case.turn.turn(Vec3::new(-0.002, -0.0278, 0.066));
+                assert!(actual.distance(expected) < 0.00001);
+                assert!(centre.at.distance(case.at + case.turn.turn(tools::COMPASS_NEEDLE_PIVOT)) < 0.00001);
+            }
+            gear.set_compass_auto_raise(false);
+            telescope_shared::set_tools_compass_held(
+                &mut session.world.get_mut::<FieldTools>(session.me).unwrap(),
+                false,
+            );
+            let lowered = field_scene(&mut gear, &session, 0.21);
+            assert!(lowered.bodies.iter().all(|b| b.id != named("accessory", 6)));
+        }
+    }
+
+    #[test]
+    fn compass_seats_in_the_palm_and_clears_the_card_and_hinge_throughout_lift() {
+        let gear = field_gear();
+        let data = gear.arms.moving("arms").unwrap();
+        let rig = Skeleton::of(&data.bones);
+        let points = arms()
+            .into_iter()
+            .find_map(|part| match part {
+                Part::Level { level: 0, mesh, .. } => Some(mesh.points),
+                _ => None,
+            })
+            .unwrap();
+        for clip in ["idle", "walk"] {
+            for frame in 0..=12 {
+                let case = compass_case(frame as f32 / 12.);
+                let mut pose = Pose::of_take(&rig, &data.takes[data.take(clip).unwrap()], frame as f32 / 30.);
+                let local = Joint { at: IMPORT.turn(case.at), turn: IMPORT * case.turn };
+                grip_compass(&mut pose, &rig, &data, local).unwrap();
+                let mut seat = f32::INFINITY;
+                let mut rim = f32::INFINITY;
+                for v in skinned(&points, &rig, &pose) {
+                    let p = case.turn.inverse().turn(v - case.at) * 1000.;
+                    let radius = p.x.hypot(p.z);
+                    if radius < 26. && p.y < 70. {
+                        seat = seat.min(-p.y);
+                    }
+                    if (1.0..13.).contains(&p.y) {
+                        rim = rim.min(radius - 28.);
+                    }
+                    let hinge = p - Vec3::new(0., 11.25, 28.65);
+                    let lid = Quat::around(Vec3::X, -18. * DEG).turn(hinge);
+                    assert!(lid.z.abs() > 2. || lid.x.hypot(lid.y - 28.3) > 28.);
+                }
+                assert!(
+                    seat.abs() < 0.7 && (-0.5..1.5).contains(&rim),
+                    "{clip} {frame} seat {seat} rim {rim} mm"
+                );
+            }
+        }
     }
 
     #[test]

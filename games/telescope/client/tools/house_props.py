@@ -8,6 +8,9 @@ To replace only the fridge using the original house_props.pack in OLD:
   taskset -c 0-3 blender -b -t 4 --factory-startup --python-exit-code 1 -P games/telescope/client/tools/house_furniture.py -- "$OUT" fridge
   taskset -c 0-3 python3 -B games/telescope/client/tools/house_props.py --fridge "$OLD" "$OUT"
 
+To replace just groceries on the already fitted fridge, use the pack before this pass:
+  taskset -c 0-3 python3 -B games/telescope/client/tools/house_props.py --stock "$OLD" "$OUT"
+
 OUT is a scratch directory. --preview stops before packing, --render adds
 Cycles stills. --reuse uses glTFs already exported by house_furniture.py.
 Fittings and screen prints adapted from Telescope Simulator, copyright 2026
@@ -546,6 +549,29 @@ fn levels(data: &[u8], save: bool, selected: &[String]) {
 fn main() {
     let mut data = Vec::new();
     std::io::stdin().read_to_end(&mut data).unwrap();
+    if std::env::args().nth(1).as_deref() == Some("labels") {
+        // Append the paper and peel atlas without repacking any existing mesh.
+        let mut parts = Arriving::default().more(&data).unwrap();
+        let Part::Contents(contents) = &mut parts[0] else { unreachable!() };
+        let skin = contents.skins.len();
+        assert!(!contents.skins.iter().any(|n| n == "kitchen pantry"),
+                "Use the original house pack before the grocery pass");
+        contents.skins.push("kitchen pantry".into());
+        let pixels = std::fs::read("labels.rgba").unwrap();
+        let color = das_asset::Picture {
+            width: 1024, height: 1024, pixels: pixels.as_chunks::<4>().0.to_vec(),
+        };
+        let rough = das_asset::Picture { width: 1, height: 1, pixels: vec![[255,255,0,255]] };
+        let sizes = das_asset::skin(&das_asset::Pictures { color: Some(&color), rough: Some(&rough), ..Default::default() });
+        let mut file = das_asset::write(&[parts.remove(0), Part::Skin {
+            skin, sizes: sizes.into_iter().enumerate().collect(),
+        }]);
+        file.truncate(file.len()-5);
+        let start = 9 + u32::from_le_bytes(data[5..9].try_into().unwrap()) as usize;
+        file.extend(&data[start..]);
+        std::io::stdout().write_all(&file).unwrap();
+        return;
+    }
     if let Some(mode) = std::env::args().nth(1) {
         return levels(&data, mode == "save", &std::env::args().skip(2).collect::<Vec<_>>());
     }
@@ -772,6 +798,190 @@ def check_supports(room, groups):
                 raise ValueError(f"Restore {material} at y={top} under ({u}, {v}) in {room}.")
 
 
+def pantry_labels(out):
+    """Eight two-ink labels, then a strip of stippled peel for the fruit."""
+    image = Image.new("RGB", (1024, 1024), "#fff7de")
+    pen = ImageDraw.Draw(image)
+    for i, (title, caption, ink, accent) in enumerate([
+        ("OAT", "ROLLED OATS", "#284962", "#d99b48"),
+        ("JUICE", "VALENCIA", "#b83e1a", "#fa9b26"),
+        ("MILK", "WHOLE • 3.5%", "#27557d", "#66a5ad"),
+        ("Jam", "RASPBERRY", "#792645", "#cc4152"),
+        ("DILL", "PICKLES", "#244d3a", "#82a349"),
+        ("Fizz", "BLOOD ORANGE", "#a43329", "#e27341"),
+        ("Fizz", "KEY LIME", "#275e58", "#80b762"),
+        ("PEAR", "NECTAR", "#455937", "#dbac37"),
+    ]):
+        x, y = 256*(i%4), 384*(i//4)
+        def text(label, v, size, color):
+            font = ImageFont.truetype("DejaVuSerif-Bold.ttf", size)
+            pen.text((x+128, y+v), label, color, font, anchor="mm")
+        for v in (12, 361):
+            pen.rectangle((x+6, y+v, x+250, y+v+9), ink)
+        text("H I L L   F A R M", 55, 19, ink)
+        text(title, 121, 62, ink)
+        pen.ellipse((x+70, y+185, x+186, y+301), accent)
+        pen.ellipse((x+89, y+202, x+106, y+226), "#ffe3aa")
+        pen.chord((x+124, y+160, x+184, y+199), 175, 346, fill=ink)
+        text(caption, 330, 21, ink)
+    roll = Random(430)
+    pen.rectangle((0, 768, 1023, 1023), "#fbfaf5")
+    for _ in range(9200):
+        x, y = roll.randrange(1024), roll.randrange(770, 1024)
+        pen.ellipse((x, y, x+1, y+1), (roll.randrange(216, 251), 226, 206))
+    (out/"labels.rgba").write_bytes(image.convert("RGBA").tobytes())
+
+
+def groceries(slot, coarse):
+    # Coordinates in mm from the front of the liner. Local +Z faces the
+    # viewer. The icebox and shelves remain the original Blender surfaces.
+    groups = defaultdict(list)
+    cream, ice, silver = (249, 238, 205), (171, 211, 201), (181, 184, 180)
+    teal, ochre = (40, 102, 106), (213, 131, 43)
+    count = 18 if coarse else 36
+
+    def emit(material, points, uv):
+        groups[material].append([(x*.001, y*.001, z*.001, *tex) for (x, y, z), tex in zip(points, uv)])
+
+    def swatch(rgb, rough=160, metal=0, skin=0):
+        return (*rgb, 255, rough, metal, 0, skin)
+
+    def box(rgb, at, size, bevel=1, rough=165, angle=0):
+        yard.board(lambda _, pts, uv: emit(swatch(rgb, rough), pts, [(0, 0)]*len(pts)),
+                   "cream", at, size, bevel, yard.X, angle)
+
+    def lathe(rgb, at, rings, rough=60, metal=0):
+        yard.turned(lambda _, pts, uv: emit(swatch(rgb, rough, metal), pts, [(0, 0)]*len(pts)),
+                    "cream", at, rings, count)
+
+    def label(index, at, height, width, radius=None):
+        # Constant arc length around a jar keeps the type undistorted.
+        def strip(t, v):
+            d = (t-.5)*width
+            x, z = (d, 0) if not radius else (radius*sin(d/radius), radius*cos(d/radius))
+            return add(at, (x, (.5-v)*height, z))
+        def tex(t, v):
+            return ((256*(index%4)+5+t*246)/1024, (384*(index//4)+4+v*376)/1024)
+        n = count//2 if radius else 1
+        for j in range(n):
+            corners = [(j/n, 0), (j/n, 1), ((j+1)/n, 1), ((j+1)/n, 0)]
+            emit(swatch((255, 255, 255), 183, 0, slot), [strip(*p) for p in corners], [tex(*p) for p in corners])
+
+    # Folded gables, crimped seals, uncoated stock and coloured side seams.
+    for i, (x, z, color) in enumerate([(-272, -161, (55, 99, 132)), (-157, -185, ochre)]):
+        box(cream, (x, -223, z), (95, 180, 94), 2)
+        box(color, (x, -297, z), (96, 17, 95), 1)
+        label(i, (x, -211, z+48.6), 142, 91)
+        for side in (-1, 1):
+            box(color, (x, -113, z+side*23), (96, 3, 63), .6, 184, side*.75)
+            # End folds sit just inside each roof panel.
+            emit(swatch(color), [(x+side*47, -133, z+side*46), (x+side*47, -133, z-side*46),
+                                 (x+side*47, -91, z)], [(0, 0)]*3)
+        box(cream, (x, -86, z), (96, 15, 6))
+        box(color, (x, -81, z), (97, 3, 7), .6)
+
+    # Porcelain butter keeper with a thin contrasting lip and top pull.
+    for center, size, color, bevel in [
+        ((98, -306, -166), (224, 14, 128), ice, 5), ((98, -270, -166), (193, 59, 108), cream, 11),
+        ((98, -291, -166), (196, 6, 111), teal, 2), ((98, -234, -166), (56, 15, 19), teal, 5)]:
+        box(color, center, size, bevel, 49)
+
+    # Blown milk glass. Thick aqua foot and collar, folded paper cap.
+    milk = (-275, 241, -161)
+    lathe(ice, milk, [(0, 41), (3, 46), (9, 48), (13, 47)], 34)
+    lathe((250, 243, 220), milk, [(12, 47), (140, 47), (147, 46), (155, 43), (171, 31),
+                                 (178, 27), (188, 25), (211, 25)], 35)
+    lathe(ice, milk, [(209, 25), (212, 29), (218, 30), (221, 28)], 26)
+    lathe((62, 112, 147), milk, [(220, 28), (224, 30), (231, 29), (232, 25)], 137)
+    label(2, (-275, 327, -161), 99, 111, 48.5)
+
+    # Potted preserves and brined dill with rolled tin lids.
+    for i, (x, z, h, color, lid) in enumerate([
+            (-128, -158, 114, (111, 23, 43), (172, 41, 41)), (11, -193, 166, (92, 107, 46), (176, 140, 62))]):
+        jar = (x, 241, z)
+        lathe(ice, jar, [(0, 43), (4, 48), (10, 49)], 35)
+        lathe(color, jar, [(9, 49), (h-25, 49), (h-20, 47), (h-15, 42), (h-8, 42)], 34)
+        lathe(lid, jar, [(h-9, 45), (h-7, 47), (h+3, 47), (h+5, 44)], 76, 159)
+        lathe(silver, jar, [(h-8, 47), (h-6, 48), (h-4, 47)], 68, 207)
+        label(i+3, (x, 241+h*.46, z), h*.55, 119, 50.55)
+
+    for i, (x, z, color) in enumerate([(176, -157, (185, 63, 43)), (269, -183, (62, 142, 117)), (226, -254, ochre)]):
+        can = (x, 241, z)
+        lathe(silver, can, [(0, 27), (3, 30), (8, 33)], 64, 219)
+        lathe(color, can, [(7, 33), (123, 33), (132, 29)], 94, 112)
+        lathe(silver, can, [(131, 29), (133, 30), (136, 30), (136, 27), (134, 26)], 66, 224)
+        box(silver, (x, 377, z), (12, 2, 25), .8, 65)
+        label(i+5, (x, 307, z), 99, 87, 34.5)
+
+    # A flared stoneware fruit bowl, a shallow citrus tray and loose fruit.
+    lathe(teal, (-159, -32, -213), [(0, 69), (7, 74), (15, 92), (45, 126), (56, 129),
+                                   (58, 124), (52, 120), (12, 77)], 52)
+    lathe(ice, (150, -32, -192), [(0, 83), (6, 88), (24, 119), (28, 118), (28, 111), (8, 78)], 48)
+    fruit = [
+        (-205, -10, -169, 45, 0), (-112, -15, -174, 44, 0), (-158, -20, -252, 45, 0), (-156, 51, -199, 44, 0),
+        (108, -24, -169, 42, 1), (195, -24, -164, 43, 1), (148, -24, -245, 43, 1), (154, 47, -198, 37, 2),
+        (298, -32, -161, 35, 2),
+    ]
+    for k, (x, y, z, r, species) in enumerate(fruit):
+        n = 16 if coarse else 32
+        def surface(i, j):
+            a = 2*pi*i/n
+            t = pi*(j+.04)/(n//2+.08)
+            lobe = cos(5*a+k)*.044
+            width = r*sin(t)*(1+lobe-.09*cos(t) if not species else 1+lobe*.25)
+            h = r*(1-cos(t))
+            if not species:
+                h += r*(.24*cos(t)**9 + .035*sin(a*5)*cos(t)**6 - .16)
+            if species == 2:
+                h *= .92
+            u, v = .01+.98*i/n, .77+.22*j/(n//2)
+            return (x+width*cos(a)*(1.34 if species==2 else 1)+.05*h, y+h, z+width*sin(a)), (u, v)
+        for j in range(n//2):
+            for i in range(n):
+                points, uv = zip(*(surface(a, b) for a, b in ((i, j), (i, j+1), (i+1, j+1), (i+1, j))))
+                emit(("fruit", 3 if k == 1 else species), points, uv)
+        if species == 0:
+            box((97, 64, 30), (x+4, y+r*1.84, z), (4, 26, 4), .8, 190, .34)
+        elif species == 1:
+            lathe((91, 111, 45), (x+4, y+r*2-1, z),[(0, 6), (3, 2)], 142)
+
+    def peel(p, species):
+        a, b = p[3:]
+        blush = sin(6*pi*a+11*b)*.5+.5
+        color = [(181+45*blush, 43+22*blush, 35), (245, 117+37*blush, 21), (247, 196+22*blush, 42),
+                 (139+34*blush, 180, 53)][species]
+        return swatch(tuple(map(round, color)), [78, 121, 108, 81][species], 0, slot)
+
+    result = bytearray()
+    for mat, faces in groups.items():
+        world = [[(*add(FRIDGE_OPENING, (-z, y, x)), u, v) for x, y, z, u, v in face] for face in faces]
+        result.extend(yard.painted(world, lambda p: peel(p, mat[1]) if mat[0] == "fruit" else mat))
+    return result
+
+
+def stock_fridge(source, out):
+    out.mkdir(parents=True, exist_ok=True)
+    tool = contact_tool(out)
+    raw = gzip.decompress(source.read_bytes())
+    slot = 64 + struct.unpack_from("<I", raw, 9)[0]
+    pantry_labels(out)
+    labelled = subprocess.check_output([tool, "labels"], cwd=out, input=raw)
+    base = out/"labelled.pack"
+    base.write_bytes(gzip.compress(labelled, compresslevel=1, mtime=0))
+
+    def stock(name, raw):
+        # Only faces wholly within the three shelf interiors. Keep the
+        # wall diffusers, shelf edges, ventilation slots and crisper.
+        def food(tri):
+            return all(5.665 < -x < 5.99 and abs(z-13.47) < .35 and
+                       any(lo < y < hi for lo, hi in ((1.194, 1.46), (1.475, 1.73), (1.748, 1.999)))
+                       for x, y, z,*_ in yard.CORNER.iter_unpack(tri))
+        kept = b"".join(tri for i in range(0, len(raw), 120) if not food(tri := raw[i:i+120]))
+        return kept + groceries(slot, name.endswith("-1"))
+
+    (CLIENT/"assets/house_props.pack").write_bytes(edit_levels(tool, base, "kitchen", edit=stock))
+
+
 def refit_fridge(source, out):
     """Retain the other rooms and all texture mips from the original pack."""
     tool = contact_tool(out)
@@ -799,7 +1009,9 @@ def refit_fridge(source, out):
         return kept
 
     packed = edit_levels(tool, source, "kitchen", "lenses", edit=replace)
-    (CLIENT/"assets/house_props.pack").write_bytes(packed)
+    base = out/"fitted.pack"
+    base.write_bytes(packed)
+    stock_fridge(base, out)
 
 
 def bake(public, out):
@@ -834,12 +1046,16 @@ def bake(public, out):
                     *(f"pixels.{name}=1200" for name in yard.batches if name.startswith("poster_")),
                     *(out/f"{name}.gltf" for name in yard.batches)], check=True, cwd=CLIENT.parents[2])
     packed = edit_levels(tool, path)
-    (CLIENT/"assets/house_props.pack").write_bytes(packed)
-    print("house_props.pack:", len(packed), "bytes")
+    base = out/"fitted.pack"
+    base.write_bytes(packed)
+    stock_fridge(base, out)
+    print("house_props.pack:", (CLIENT/"assets/house_props.pack").stat().st_size, "bytes")
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "--fridge":
+    if sys.argv[1] == "--stock":
+        stock_fridge(Path(sys.argv[2]), Path(sys.argv[3]).resolve())
+    elif sys.argv[1] == "--fridge":
         refit_fridge(Path(sys.argv[2]).resolve(), Path(sys.argv[3]).resolve())
     else:
         bake(Path(sys.argv[1]).resolve()/"public", Path(sys.argv[2]).resolve())

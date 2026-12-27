@@ -149,9 +149,9 @@ def turf_tile():
     # A cool, upright strip and a more sun-dried, swept one share the card.
     for strip in range(2):
         x = u*2-strip
-        for i in range(21):
-            central = i == 20
-            top = 1. if central else roll.uniform(.34, .74)
+        for i in range(27):
+            central = i == 26
+            top = 1. if central else roll.uniform(.39, .83)
             root = .5 if central else roll.uniform(.13, .87)
             drift = 0 if central else roll.uniform(-.23, .16) + strip*.10
             width = .034 if central else roll.uniform(.013, .029)
@@ -165,7 +165,7 @@ def turf_tile():
     # Keep partial coverage in the smaller mip levels from averaging with
     # black outside the blades. Only the mask should fade with distance.
     light[cover == 0] = .78
-    return material("turf", (122+49*dry, 159+17*dry, 102-16*dry),
+    return material("turf", (106+47*dry, 144+15*dry, 91-16*dry),
                     light+.02*grain, light*.28, .78, cover)
 
 
@@ -335,15 +335,22 @@ def evergreen(slim):
     tiers = 12 if slim else 13
 
     def leader(z):
-        return up*z + Vector((.13*sin(.76*z), .08*sin(1.13*z), 0))
+        sweep = (.48 if slim else -.33)*(z/height)**2
+        return up*z + Vector((.13*sin(.76*z)+sweep, .12*sin(1.13*z), 0))
 
     plant.limb([leader(i*height/8-.09) for i in range(9)],
                [.25*(1-i/8)+.018 for i in range(9)], 7)
     for k in range(tiers):
         t = k/tiers
-        z = 1.78+t*(height-1.78)
+        base = 2.36 if slim else 1.34
+        z = base+t*(height-base)+.12*sin(k*2.64)
         root = leader(z)
-        radius = (.18+(1.38 if slim else 2.14)*(1-t)**.78)*vary(.87, 1.1)
+        # A high, columnar crown with missing whorls beside a low
+        # skirted spruce. Short leeward boughs break rotational symmetry.
+        spread = 1.24*(1-t)**.48 if slim else 2.10*(1-t)**.89
+        radius = (.18+spread)*vary(.83, 1.06)
+        if slim and k in (1, 5):
+            radius *= .54
         apex = leader(min(height, z+1.19))
         keel = leader(z-.36)
         # The entire tier is closed. Deep notches split the skirt into
@@ -353,11 +360,11 @@ def evergreen(slim):
         for i in range(3*lobes):
             a = k*2.4 + i*tau/(3*lobes) + vary(-.052, .052)
             ray = radial(a)
-            length = radius*vary(.84, 1.18)
+            length = radius*vary(.79, 1.13)*(.88+.16*cos(a+2.8*t)+.08*sin(3*a+k))
             tip = i % 3 == 1
             drop = length*(vary(.18, .42) if tip else vary(-.06, .19))
             mid = root + ray*length*(.61 if tip else .38) + up*vary(.06, .39)
-            end = root + ray*length*(1 if tip else .65) - up*drop
+            end = root + ray*length*(1 if tip else .65) - up*(drop - (.25 if slim else .09)*length*sin(a+k))
             shoulder.append(mid)
             hem.append(end)
             side = radial(a+pi/2)
@@ -397,7 +404,7 @@ def grass(lush):
         # share a heading. Let a few stems break away from the prevailing lean.
         root = radial(i*2.4+vary(-.65, .65))*((i+.5)/22)**.5
         root *= vary(.068, .098) if lush else vary(.238, .315)
-        root.x *= .76
+        root.x *= .86
         root -= up*.012
         a = vary(0, tau)
         length = vary(.061, .145) if lush else vary(.041, .069)
@@ -414,7 +421,7 @@ def grass(lush):
         else:
             # The cutout narrows above the thatch. Its widest point
             # follows the bend, and the bottom triangle sinks into soil.
-            across *= 9
+            across *= 10.8
             s = (i%2+.5)/2
             half = .249
             mid = root + up*length*.49 + bend*.21

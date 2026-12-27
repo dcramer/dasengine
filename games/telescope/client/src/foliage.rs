@@ -1,9 +1,9 @@
 //! The garden is static in yard space. Only the streamed mesh levels change.
 use das_client::Models;
-use das_math::{Quat, Random, Vec3, sin_cos};
-use das_render::{Copied, Copies, Pack, Scene, named};
+use das_math::{Quat, Random, Vec3, sin, sin_cos};
+use das_render::{Copied, Copies, Item, Pack, Puff, PuffKind, Scene, named};
 use std::{f32::consts::TAU, sync::Arc};
-use telescope_shared::BEARING;
+use telescope_shared::{BEARING, yard::PORCH};
 
 const NAMES: [&str; 8] =
     ["oak_tall", "maple_wide", "pine_spruce", "pine_slim", "bush_a", "bush_b", "grass_short", "grass_lush"];
@@ -54,7 +54,75 @@ impl Foliage {
             if scene.wind == Vec3::ZERO {
                 scene.wind = Vec3::new(0.85, 0., 0.38);
             }
+            insects(scene);
             scene.copies.push(Copies { at: -scene.eye.at.narrow(), ..garden.clone() });
+        }
+    }
+}
+
+// Small, local flights over the shrub line. The two porch moths orbit
+// the actual sconces only while their shared light is on.
+fn insects(scene: &mut Scene) {
+    let eye = scene.eye.at.narrow();
+    let porch = scene.lights.iter().any(|l| l.strength > 0. && (l.at + eye).distance(PORCH) < 0.01);
+    let time = scene.seconds as f32;
+    for (i, (x, y, z)) in [
+        (-2.31, 2.18, -9.41),
+        (0.36, 2.2, -9.39),
+        (-4.1, 0.86, -4.8),
+        (-3.5, 1.03, -4.6),
+        (3.1, 0.71, -4.7),
+        (4.7, 0.98, -4.6),
+        (7.9, 0.78, 4.2),
+        (-6.4, 0.66, 5.1),
+        (-5.7, 1.12, 4.7),
+        (2.25, 1.02, 6.8),
+        (2.7, 0.82, 6.3),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let moth = i < 2;
+        let origin = Vec3::new(x, y, z) - eye;
+        if (moth && !porch) || origin.length() > 10. || origin.dot(scene.eye.turn.forward()) < -0.6 {
+            continue;
+        }
+        let phase = i as f32 * 7.31;
+        let t = time * (if moth { 5.4 } else { 0.93 }) + phase;
+        let (s, c) = sin_cos(t);
+        let at = origin + Vec3::new(0.32 * s, 0.14 * sin(t * 1.67), 0.18 * c);
+        let pulse = if moth { 0.12 } else { (0.5 + 0.5 * sin(t * 2.31 + phase)).powi(4) };
+        let color = Vec3::new(1., 0.77, 0.24);
+        for (size, alpha) in [(0.011, 0.9), (0.069, 0.18)] {
+            scene.puffs.push(Puff {
+                kind: PuffKind::Point,
+                at,
+                size,
+                color,
+                alpha: alpha * pulse,
+                glow: 1.3,
+                soft: 0.003,
+                ..Puff::default()
+            });
+        }
+        if at.length() > 2.8 {
+            continue;
+        }
+        let flight = Quat::facing(Vec3::new(c, 0.18 * sin(t * 3.), -s), Vec3::Y);
+        let span = if moth { 0.017 } else { 0.010 };
+        for (j, side) in [-1., 1.].into_iter().enumerate() {
+            let bank = side * (0.37 + 0.78 * sin(phase + time * 48.));
+            let turn = flight * Quat::around(Vec3::Z, bank);
+            scene.items.push(Item {
+                id: named("insect_wing", (2 * i + j) as u64),
+                at: at + turn.right() * (side * span * 0.48),
+                size: Vec3::new(span, 0.0016, span * 0.61),
+                rounding: 0.00075,
+                turn,
+                color: Vec3::new(0.66, 0.51, 0.35),
+                glow: 0.11 * pulse,
+                ..Item::default()
+            });
         }
     }
 }
@@ -125,9 +193,9 @@ fn trees(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
             }
             let kind = random.below(4) as u8;
             let at = direction(random.between(0., TAU)) * random.between(near, far);
-            let scale = random.between(0.76, 1.26);
-            // Full card corners plus lean (10.62 * .055) and maximum wind (.16).
-            let radius = ([5.16, 5.58, 2.85, 2.27][kind as usize] + 0.75) * scale;
+            let scale = if kind >= 2 { random.between(0.62, 1.31) } else { random.between(0.76, 1.26) };
+            // Full card corners plus lean (10.62 * .075) and maximum wind (.16).
+            let radius = ([5.16, 5.58, 3.0, 2.35][kind as usize] + 0.97) * scale;
             let offset = at - BEARING;
             if (east.cross(offset).y <= radius && west.cross(offset).y >= -radius)
                 || (at.x.abs() < 13.6 && (-11.8..15.2).contains(&at.z))
@@ -137,7 +205,7 @@ fn trees(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
                 continue;
             }
             let yaw = Quat::around(Vec3::Y, random.between(0., TAU));
-            let lean = Quat::around(Vec3::X, random.between(-0.055, 0.055));
+            let lean = Quat::around(Vec3::X, random.between(-0.075, 0.075));
             let tint = Vec3::new(random.between(0.8, 1.), random.between(0.84, 1.), random.between(0.82, 1.))
                 * light;
             list.push(Copied::new(kind, at, yaw * lean, scale, tint));
@@ -245,9 +313,9 @@ fn lawn(random: &mut Random, paving: &[Footprint], list: &mut Vec<Copied>) {
         if scale < 0.60 {
             return;
         }
-        let yaw = Quat::around(Vec3::Y, -patch.lean + random.between(-1.08, 1.08));
-        let olive = Vec3::new(0.78, 0.98, 1.);
-        let straw = Vec3::new(1., 0.91, 0.68);
+        let yaw = Quat::around(Vec3::Y, -patch.lean + random.between(-1.32, 1.32));
+        let olive = Vec3::new(0.70, 0.93, 0.98);
+        let straw = Vec3::new(1., 0.88, 0.60);
         let tint = olive.blend(straw, (patch.dry + random.between(-0.12, 0.12)).clamp(0., 1.));
         list.push(Copied::new(if lush { 7 } else { 6 }, at, yaw, scale, tint));
     };

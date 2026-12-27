@@ -1,6 +1,6 @@
 //! Scanned architecture, garden fittings and the distant skyline.
 use das_client::Models;
-use das_math::{Quat, Vec3, sin};
+use das_math::{Quat, Vec3, exp, sin};
 use das_render::{Body, Item, Light, Pack, Puff, PuffKind, Scene, named};
 use std::f32::consts::{PI, TAU};
 use telescope_shared::{
@@ -9,7 +9,7 @@ use telescope_shared::{
         self, BINOCULARS_TABLE_POS, BINOCULARS_TABLE_YAW, BinocularsState, CURTAINS, FRIDGE_DOOR_HINGE,
         FRIDGE_LIGHT_POS, HouseLife, NEIGHBOR_FLOODLIGHT_POS, RUBBER_DUCK_POS,
     },
-    house_state::{LIGHT_BED, LIGHT_PORCH},
+    house_state::{LIGHT_BED, LIGHT_PORCH, LIGHT_STRINGS},
     sky::DEG,
     yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, SHED_SWITCH, SWITCHES, TASK, TOYS},
 };
@@ -123,6 +123,47 @@ const CEILING_STARS: [(f32, f32, f32); 32] = [
     (-5.15, -16.45, 0.72),
     (-3.95, -15.95, 0.65),
 ];
+
+// Match the centres between successive cable samples in festoon().
+fn string_glass(scene: &mut Scene) {
+    let eye = scene.eye.at.narrow();
+    let anchors = [
+        Vec3::new(-12.522, 3.26, -0.944),
+        Vec3::new(-5.935, 3.23, -6.465),
+        Vec3::new(4.335, 3.23, -6.465),
+        Vec3::new(5.13, 3.12, 1.72),
+    ];
+    let cosh = |x| (exp(x) + exp(-x)) * 0.5;
+    for (ends, count) in anchors.windows(2).zip([14, 17, 14]) {
+        let point = |i: i32| {
+            let t = i as f32 / count as f32;
+            let drop = 0.385 * (cosh(0.9) - cosh(1.8 * t - 0.9)) / (cosh(0.9) - 1.);
+            ends[0].blend(ends[1], t) - eye - Vec3::Y * (drop + 0.112)
+        };
+        let mut a = point(0);
+        for i in 1..=count {
+            let b = point(i);
+            let centre = (a + b) * 0.5;
+            a = b;
+            if centre.dot(scene.eye.turn.forward()) < -0.15 || centre.length() > 18. {
+                continue;
+            }
+            let front = centre - centre.direction_or(Vec3::Y) * 0.041;
+            for (size, alpha, glow) in [(0.026, 0.85, 2.4), (0.153, 0.23, 0.55)] {
+                scene.puffs.push(Puff {
+                    kind: PuffKind::Point,
+                    at: front,
+                    size,
+                    color: Vec3::new(1., 0.54, 0.16),
+                    alpha,
+                    glow,
+                    soft: 0.003,
+                    ..Puff::default()
+                });
+            }
+        }
+    }
+}
 
 pub struct Yard {
     pack: Pack,
@@ -259,7 +300,36 @@ impl Yard {
             } else if near(PORCH) {
                 lamp.size = 0.72;
             } else if near(TASK) {
-                lamp.size = 0.44;
+                lamp.size = 0.51;
+                if self.mode == 1 {
+                    lamp.strength *= 0.82;
+                    lamp.cone = 67. * DEG;
+                }
+            }
+        }
+        if self.mode == 1 {
+            // Reflected light from the south and east strip channels.
+            // Short throws keep the fence and the observing pad dark.
+            for (i, (at, direction, strength)) in [
+                (Vec3::new(7.73, 2.29, 0.43), Vec3::new(-0.23, -1., 0.42), 2.15),
+                (Vec3::new(9.69, 2.24, 0.46), Vec3::new(0.42, -1., 0.15), 1.8),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                scene.lights.push(Light {
+                    id: named("shed_bounce", i as u64),
+                    at: at - eye,
+                    way: direction.direction_or(-Vec3::Y),
+                    cone: 142. * DEG,
+                    color: Vec3::new(1., 0.058, 0.024),
+                    strength,
+                    reach: 3.25,
+                    size: 0.86,
+                    even: 0.54,
+                    shadows: false,
+                    ..Light::default()
+                });
             }
         }
         let dynamic_gnome_mesh = self.extras.mesh("garden_gnome", 0.);
@@ -323,6 +393,9 @@ impl Yard {
             let bit = 1 << i;
             let lit = self.lights & bit != 0;
             if let Some(mesh) = self.pack.mesh(fixture, 0.) {
+                if bit == LIGHT_STRINGS && lit {
+                    string_glass(scene);
+                }
                 if bit == LIGHT_PORCH && lit {
                     for glass in SCONCES {
                         // Place the halo just outside the near side of the
@@ -557,7 +630,7 @@ impl Yard {
             scene.lights.push(Light {
                 id: named("fridge_light", 0),
                 at: FRIDGE_LIGHT_POS - eye,
-                color: Vec3::new(0.84, 0.94, 1.0),
+                color: Vec3::new(1., 0.83, 0.63),
                 strength: 2.2 * fridge_light,
                 reach: 4.2,
                 size: 0.22,
@@ -568,7 +641,7 @@ impl Yard {
                 kind: PuffKind::Point,
                 at: FRIDGE_LIGHT_POS - Vec3::X * 0.16 - eye,
                 size: 0.24,
-                color: Vec3::new(0.86, 0.95, 1.0),
+                color: Vec3::new(1., 0.88, 0.71),
                 alpha: 0.35 * fridge_light,
                 glow: 1.35 * fridge_light,
                 soft: 0.06,
@@ -714,6 +787,33 @@ mod tests {
             }
             for (body, digit) in scene.bodies[scene.bodies.len() - 4..].iter().zip([0, 1, 0, 7]) {
                 assert_eq!(body.mesh, yard.pack.mesh(DIGITS[digit], 0.).unwrap());
+            }
+        }
+    }
+
+    #[test]
+    fn string_glass_and_shed_fill_follow_independent_switches() {
+        let mut yard = Yard::default();
+        yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
+        yard.pack.more(&unpack()).unwrap();
+        let mut card = NoCard::default();
+        while yard.pack.take_one(&mut card).unwrap() {}
+        let eye = Eye { at: Vec3::new(0., 1.65, 3.).wide(), turn: Quat::NONE, field_of_view: 1. };
+        for mode in 0..=2 {
+            for strings in [false, true] {
+                yard.set_shed_mode(mode);
+                yard.set_lights(if strings { LIGHT_STRINGS } else { 0 });
+                let mut scene = Scene::empty(eye);
+                yard.draw(&mut scene);
+                let bulbs = scene.puffs.iter().filter(|p| p.size == 0.153);
+                assert_eq!(bulbs.count(), if strings { 45 } else { 0 });
+                for i in 0..2 {
+                    let fill = scene.lights.iter().find(|l| l.id == named("shed_bounce", i));
+                    assert_eq!(fill.is_some(), mode == 1);
+                    if let Some(light) = fill {
+                        assert!(light.strength > 0. && light.color.x > 10. * light.color.y);
+                    }
+                }
             }
         }
     }

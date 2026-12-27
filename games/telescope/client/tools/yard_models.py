@@ -3,6 +3,8 @@
 From the engine root, with Pillow (WebP, FreeType), DejaVu Sans and Node:
   taskset -c 0-3 npm install --prefix "$OUT" meshoptimizer@1.1.1
   NODE_PATH="$OUT/node_modules" taskset -c 0-3 python3 games/telescope/client/tools/yard_models.py "$REF" "$OUT"
+To reuse the original architecture pack before this pass:
+  taskset -c 0-3 python3 -B games/telescope/client/tools/yard_models.py --finish "$OLD" "$OUT"
 Append --preview to emit only glTFs. OUT is a scratch folder. Open the
 intermediate glTFs together in Blender. Emit triangles directly to preserve metric UV seams and the exact
 local frames of the colliders. No modelling tools or decoder needed in-game.
@@ -2049,7 +2051,165 @@ def layout():
     subprocess.run(["rustfmt", "--edition", "2024", path], check=True)
 
 
+# Append small painted surfaces directly to an existing DAS1 mesh. This
+# preserves the scanned atlases and unrelated geometry byte for byte.
+CORNER = struct.Struct("<3f6h8B8x")
+
+
+def painted(faces, paint):
+    """Triangulate Y-up polygons with smooth normals and a per-vertex finish."""
+    triangles = [q for face in faces for b, c in pairwise(face[1:]) for q in (face[0], b, c)]
+    out = bytearray()
+    for point, (nx, ny, nz) in zip(triangles, smooth_normals([p[:3] for p in triangles])):
+        x, y, z, u, v = point
+        out.extend(CORNER.pack(-x, y, -z, round(-32767*nx), round(32767*ny), round(-32767*nz), 0,
+                               round(8191.75*u), round(8191.75*v), *paint(point)))
+    return out
+
+
+def skyline():
+    # Low saddles over the meridian and the beacon. Even at the far
+    # fence the outer silhouette remains inside the 115 m sky dome.
+    roll = Random(6516)
+    layers = bytearray()
+    for tier, (radius, count, rgb) in enumerate([
+            (86, 1536, (24, 37, 46)), (90, 768, (44, 57, 82)), (94, 1024, (70, 83, 119))]):
+        profile = []
+        for i in range(count):
+            a = tau*i/count
+            notch = max(0, cos(a-2.07))**12
+            swell = sin(5*a+tier*2)+.53*cos(11*a-tier)+.23*sin(27*a+4*tier)
+            if tier == 0:
+                # Broken crowns along the nearest saddle.
+                h = 5.1 + swell + roll.uniform(-.42, .33) + (i%3 == 1)*roll.uniform(.22, 1.18)
+            elif tier == 1:
+                h = 7.35 + 1.6*swell + .23*sin(51*a) + roll.uniform(-.15, .15)
+            else:
+                teeth = 1-abs(sin(13*a+.48*sin(5*a)))
+                h = 8.6 + 1.23*swell + 3.1*teeth + .38*cos(43*a) + roll.uniform(-.29, .29)
+            h = 1.6 + (h-1.6)*(1-.34*sin(a)**10)*(1-.62*notch)
+            profile.append([(radius*cos(a), y, radius*sin(a), 0, 0) for y in (-8, h)])
+        faces = [[*profile[i], *reversed(profile[i-1])] for i in range(count)]
+        layers.extend(painted(faces, lambda p: (*rgb, 255, 255, 0, tier, 0)))
+    return layers
+
+
+def wall_keepsakes():
+    # Recess the backing within two stud bays. Nothing crosses the
+    # existing inner wall plane (z = 1.740) or extends over a rack.
+    with solid((7.21, 1.69, 1.747), Y, pi, form=None, batch_name="pins") as e:
+        board(e, "cream", ZERO, (.464, .35, .004), .001)
+        print_face(e, "skyprint", (0, 0, .003), .435, .315, (16, 104, 1008, 818))
+        for x in (-.196, .196):
+            drum(e, "brass", (x, .145, .005), .009, .004, Z, 12)
+        # A field slip tucked under the right corner.
+        print_face(e, "paper", (.145, -.182, .005), .137, .178, (3, 694, 253, 1020))
+        drum(e, "wine", (.15, -.112, .006), .008, .002, Z, 10)
+    with solid((6.54, 1.78, 1.749), Y, pi, form=None, batch_name="pins") as e:
+        # Four runs of black flex, tied at the peg with a leather keeper.
+        for j in range(4):
+            def cable(a, b):
+                r = .147 + j*.0105 + .004*sin(3*a+j*.21) + .0048*cos(b)
+                return (r*cos(a)+.012*sin(2*a), r*1.25*sin(a), .0048*sin(b))
+            for i in range(48):
+                a, c = tau*i/48, tau*(i+1)/48
+                for k in range(6):
+                    b, d = tau*k/6, tau*(k+1)/6
+                    e("rubber", [cable(a, b), cable(c, b), cable(c, d), cable(a, d)], [(0, 0)]*4)
+        board(e, "wine", (0, .20, .005), (.042, .074, .003), .001)
+        drum(e, "brass", (0, .221, .0075), .007, .002, Z, 12)
+    out = bytearray()
+    for mat, faces in batches.pop("pins").items():
+        texture, tint, rough, metal, _ = materials[mat]
+        rgb = [round(255*c**(1/2.2)) for c in tint]
+        slot = {"paper": 78, "skyprint": 79}.get(texture, 0)
+        out.extend(painted(faces, lambda p: (*rgb, 255, round(rough*255), round(metal*255), 0, slot)))
+    return out
+
+
+def yard_finish(source, out):
+    """Refinish the original architecture without rebaking shared solids."""
+    import gzip
+    import house_props
+    out.mkdir(parents=True, exist_ok=True)
+    tool = house_props.contact_tool(out)
+    original = gzip.decompress(source.read_bytes())
+    names = ["horizon", "joinery", "lamp_strings", "grounds"]
+    subprocess.run([tool, "extract", *names], cwd=out, input=original, check=True)
+    for name in names:
+        file = out/(name+"-0.raw")
+        data = file.read_bytes()
+        result = bytearray()
+        if name == "horizon":
+            result.extend(skyline())
+        if name == "joinery":
+            result.extend(wall_keepsakes())
+        size = 3*CORNER.size
+        for i in range(0, len(data), size):
+            face = data[i:i+size]
+            x, y, z = struct.unpack_from("<3f", face)
+            if name == "horizon" and hypot(x, z) > 80:
+                continue
+            if name == "joinery" and face[31] == 71 and abs(z+1.74) < .001:
+                points = list(CORNER.iter_unpack(face))
+                if all(6.15 < -p[0] < 7.75 and abs(p[2]+1.74) < .001 for p in points):
+                    face = b"".join(CORNER.pack(a, b, -1.755, *rest) for a, b, _, *rest in points)
+            if name == "grounds" and face[31] == 64 and face[24] == 198:
+                points = list(CORNER.iter_unpack(face))
+                if all(abs(p[1]) < .0001 for p in points):
+                    face = lawn_color(points)
+            result.extend(face)
+        if name == "lamp_strings":
+            # A warm white core fades through the amber frosting at the neck.
+            result = light_glass(data)
+        file.write_bytes(result)
+    raw = subprocess.check_output([tool, "save", *names], cwd=out, input=original)
+    (CLIENT/"assets/yard.pack").write_bytes(gzip.compress(raw, compresslevel=9, mtime=0))
+
+
+def lawn_color(points):
+    # Subdivide only the scan's large horizontal tiles, interpolating UVs
+    # exactly. Three overlapping swaths soften the repeat across the lawn.
+    out = bytearray()
+    def draw(a, b, c, depth):
+        if depth:
+            ab, bc, ca = [tuple((u+v)/2 for u, v in zip(m, n)) for m, n in ((a, b), (b, c), (c, a))]
+            for tri in ((a, ab, ca), (ab, b, bc), (ca, bc, c), (ab, bc, ca)):
+                draw(*tri, depth-1)
+        else:
+            for x, y, z, *row in (a, b, c):
+                mix = .5+.21*sin(.72*x+.27*z)+.17*cos(.82*z-.35*x)+.12*sin(1.94*x+1.65*z)
+                row[6:9] = [163+61*mix, 216+34*mix, 222-49*mix]
+                out.extend(CORNER.pack(x, y, z, *map(round, row)))
+    draw(*points, 3)
+    return out
+
+
+def light_glass(raw):
+    # Recover the centres from the known catenaries, independent of the
+    # importer's triangle order. The nearest bulb is over 0.57 m away.
+    centres = []
+    anchors = [(-12.522, 3.26, -.944), (-5.935, 3.23, -6.465), (4.335, 3.23, -6.465), (5.13, 3.12, 1.72)]
+    for (a, b), count in zip(pairwise(anchors), (14, 17, 14)):
+        for i in range(count):
+            t = (i+.5)/count
+            sag = .385*(cosh(.9)-cosh(1.8*t-.9)*cosh(.9/count))/(cosh(.9)-1)
+            x, y, z = [u+(v-u)*t for u, v in zip(a, b)]
+            centres.append((-x, y-sag, -z))
+    result = bytearray()
+    for x, y, z, *row in CORNER.iter_unpack(raw):
+        _, top, _ = min(centres, key=lambda c: (c[0]-x)**2+(c[2]-z)**2)
+        hot = max(0, 1-abs(top-y-.114)/.034)
+        row[6:13] = [255, round(134+60*hot), round(50+52*hot), 255, 83, 0, round(16+51*hot)]
+        result.extend(CORNER.pack(x, y, z, *row))
+    return result
+
+
 if __name__ == "__main__":
+    if sys.argv[1] == "--finish":
+        yard_finish(Path(sys.argv[2]), Path(sys.argv[3]).resolve())
+        sys.exit()
+
     public = Path(sys.argv[1]).resolve()/"public"
     output = Path(sys.argv[2]).resolve()
     output.mkdir(parents=True, exist_ok=True)
@@ -2085,6 +2245,8 @@ if __name__ == "__main__":
                     "pixels.stool=600", "most=90000",
                     *(output/f"{name}.gltf" for name in models)], check=True, cwd=CLIENT.parents[2])
     packed = finest_only(output/"yard.pack")
-    (CLIENT/"assets/yard.pack").write_bytes(packed)
-    print("Audited yard.pack:", len(packed), "bytes")
+    base = output/"architecture.pack"
+    base.write_bytes(packed)
+    yard_finish(base, output)
+    print("Audited yard.pack:", (CLIENT/"assets/yard.pack").stat().st_size, "bytes")
     layout()
