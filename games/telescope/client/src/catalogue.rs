@@ -4,6 +4,7 @@ use das_math::{Quat, Vec3, acos, cos, exp, powf, sin, sin_cos, tan};
 use das_render::{Body, Eye, Item, Pack, Puff, PuffKind, Scene, named};
 use std::collections::BTreeMap;
 use std::f32::consts::TAU;
+use telescope_shared::astro_cam::{SensorMode, TargetSpectralClass};
 #[cfg(test)]
 use telescope_shared::sky::SIDEREAL;
 use telescope_shared::sky::{AXES, DEG, Optic, SkyState, angles, equatorial, night_light};
@@ -36,6 +37,12 @@ pub struct SkyRenderParams {
     pub dew_haze: f32,
     /// Remove lunar light and occultation while preserving twilight and lamps.
     pub moonless: bool,
+    /// Active CMOS/IR sensor mode (`0 = visual/RGB`, `1 = H-α 656nm`, `2 = O-III 501nm`, `3 = Near-IR 850nm`).
+    pub sensor_mode: u8,
+    /// Accumulated live-stack depth (`ln(1 + sub_count)`, `0.0` for live visual / single frame).
+    pub stack_depth: f32,
+    /// Additional Milky Way vividness boost for dark-sky observing sites (`0.0` Backyard → `1.0` Bortle 1).
+    pub site_milky_way: f32,
 }
 
 impl SkyRenderParams {
@@ -328,7 +335,10 @@ impl Field {
         Self::with_params(eye, optic, SkyRenderParams { defocus_arcsec, ..Default::default() })
     }
 
-    fn with_params(eye: Eye, optic: Optic, params: SkyRenderParams) -> Self {
+    fn with_params(eye: Eye, optic: Optic, mut params: SkyRenderParams) -> Self {
+        if params.sensor_mode == SensorMode::NearInfrared.as_u8() && params.seeing_arcsec > 0. {
+            params.seeing_arcsec *= SensorMode::NearInfrared.seeing_multiplier();
+        }
         Self {
             optic,
             forward: eye.turn.forward(),
@@ -1155,9 +1165,14 @@ impl Catalogue {
         let sky = &view_sky;
         let field = Field::with_params(scene.eye, optic, params);
         let eq = field.equatorial(sky);
-        let limit = optic.limit(&sky.night);
+        let stack_mag_boost = (0.75 * params.stack_depth.clamp(0., 4.)).max(0.);
+        let limit = optic.limit(&sky.night) + stack_mag_boost;
+        let sensor = SensorMode::from_u8(params.sensor_mode);
         let limb = cos(sky.radius(0));
-        let wash = (sky.night.moonlight * 2.).min(1.) * 2.2 * if params.filter == 1 { 0.25 } else { 1. };
+        let wash = (sky.night.moonlight * 2.).min(1.)
+            * 2.2
+            * if params.filter == 1 { 0.25 } else { 1. }
+            * sensor.skyglow_transmission();
         self.beacon(scene, &field);
         self.background(scene, sky, &field);
         self.deep_sky(scene, sky, &field, limit);
@@ -1220,11 +1235,22 @@ impl Catalogue {
             1 | 2 => 0.25,
             _ => 1.,
         };
+        let sensor = SensorMode::from_u8(field.params.sensor_mode);
+        if field.params.sensor_mode != 0 {
+            scene.sky.strength *= sensor.skyglow_transmission();
+        }
         let darkness = ((sky.night.sqm - 19.35) / 1.65).clamp(0., 1.) * sky.adapt;
         if darkness > 0.
             && let Some(mesh) = self.sky.mesh("milkyway", 0.)
         {
             let [x, y, z] = sky.axes;
+            let mw_site_boost = 1.0 + 0.65 * field.params.site_milky_way.clamp(0., 1.);
+            let mw_nir_boost = if sensor == SensorMode::NearInfrared { 1.55 } else { 1.0 };
+            let mw_tint = if sensor == SensorMode::NearInfrared {
+                Vec3::new(0.98, 0.85, 0.68)
+            } else {
+                Vec3::new(0.9, 0.95, 1.)
+            };
             scene.bodies.push(Body {
                 id: named("milky way", 0),
                 mesh,
@@ -1233,9 +1259,11 @@ impl Catalogue {
                 // The clear pass adds emission over the yard's horizon gradient.
                 clear: 1.,
                 casts: false,
-                tint: Vec3::new(0.9, 0.95, 1.),
+                tint: mw_tint,
                 // Keep a little contrast in the dust lanes at small exit pupils.
                 glow: darkness
+                    * mw_site_boost
+                    * mw_nir_boost
                     * field.params.diffuse_gain(false)
                     * if field.optic.is_naked_eye() {
                         0.155
@@ -1297,8 +1325,20 @@ impl Catalogue {
             let Some(mesh) = self.deep.mesh(object.name, 0.) else { continue };
             let air = exp(-0.14 * (1. / (dir.y + 0.06) - 1.).max(0.));
             let planetary_boost = if object.name == "M57" && field.optic.power() >= 100. { 2.8 } else { 1. };
-            let glow =
-                object.diffuse(limit) * gain * air * field.params.diffuse_gain(object.line) * planetary_boost;
+            let sensor = SensorMode::from_u8(field.params.sensor_mode);
+            let spectral_boost = if field.params.sensor_mode != 0 {
+                sensor.spectral_contrast_multiplier(TargetSpectralClass::from_target_id(object.name))
+            } else {
+                1.0
+            };
+            let stack_lift = 1.0 + 0.65 * field.params.stack_depth.clamp(0., 4.);
+            let glow = object.diffuse(limit)
+                * gain
+                * air
+                * field.params.diffuse_gain(object.line)
+                * planetary_boost
+                * spectral_boost
+                * stack_lift;
             let radius = DEEP_DISTANCE * tan(object.half);
             let neutral = Vec3::new(0.92, 0.98, 1.);
             let ivory = Vec3::new(1., 0.93, 0.79);
@@ -1364,6 +1404,18 @@ impl Catalogue {
                     neutral.blend(teal, 0.45 * dark + 0.55 * cones)
                 }
                 _ => neutral,
+            };
+            let tint = match sensor {
+                SensorMode::HAlpha if field.params.sensor_mode != 0 => {
+                    tint.blend(Vec3::new(1.0, 0.24, 0.30), 0.78)
+                }
+                SensorMode::OiiiNarrowband if field.params.sensor_mode != 0 => {
+                    tint.blend(Vec3::new(0.18, 0.96, 0.86), 0.78)
+                }
+                SensorMode::NearInfrared if field.params.sensor_mode != 0 => {
+                    tint.blend(Vec3::new(0.96, 0.82, 0.64), 0.72)
+                }
+                _ => tint,
             };
             scene.bodies.push(Body {
                 id: named(object.name, 0),

@@ -2,18 +2,15 @@
 //! disassembly, physical 1.25″ laser collimation, patio night star-test, and economy module
 //! (`repair_sim.rs`).
 
-#[path = "../src/repair_sim.rs"]
-mod repair_sim;
-
 use das_entity::{Audience, Component, World, read_component, write_component};
-use repair_sim::{
+use std::f32::consts::SQRT_2;
+use telescope_shared::repair_sim::{
     ARCMIN_RAD, CELL_BOLT_COUNT, COMMISSION_COUNT, CUSTOMER_TICKETS, CradleState, DEFAULT_OWNED_UPGRADES,
     FaultFlags, FaultKind, JobStage, KNOB_ANGLES_DEG, LASER_PINHOLE_DIAMETER_MM, LASER_RETURN_ALIGN_MM,
     LASER_SEC_ALIGN_MM, NO_ACTIVE_TICKET, PRI_KNOB_ARCMIN_PER_TURN, RepairError, SEC_SCREW_ARCMIN_PER_TURN,
     UpgradeId, UpgradeTree, WorkshopState, daily_queue, generate_job, knob_direction, knobs_to_tilt_arcmin,
     laser_collimator_hits, register, tilt_to_knobs_zero_piston,
 };
-use std::f32::consts::SQRT_2;
 
 fn assert_close(a: f32, b: f32, eps: f32) {
     assert!((a - b).abs() <= eps, "expected {a} to be within {eps} of {b}");

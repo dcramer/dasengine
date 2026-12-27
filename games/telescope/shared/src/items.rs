@@ -2,10 +2,12 @@
 //! rocker base, arbitrary pickup/drop order, reverse disassembly, put-back,
 //! and real focuser travel.
 
+use crate::astro_cam::ObservatoryProgress;
 use crate::eq_sim::{self, EqSetup};
 use crate::fasteners::{self, FastenerId, FastenerPose, RigFasteners};
 use crate::goto_pad::GotoPad;
 use crate::optics_sim::{self, RigOptics};
+use crate::repair_sim::WorkshopState;
 use crate::seasons::NightConfig;
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
@@ -13,7 +15,7 @@ use das_math::{Quat, Vec3, acos, atan2, sin_cos};
 use das_movement::{Legs, Walker, eyes};
 use das_physics::{Collider, Form, Space, What, form, layer};
 use das_place::Spot;
-use std::f32::consts::{FRAC_1_SQRT_2, PI, TAU};
+use std::f32::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI, TAU};
 
 const DEG: f32 = PI / 180.0;
 const RAD_TO_ARCSEC: f32 = (180.0 / PI) * 3600.0;
@@ -33,7 +35,16 @@ pub const PART_FILTER_MOON: u32 = 11;
 pub const PART_FILTER_UHC: u32 = 12;
 pub const PART_HAND_PAD: u32 = 13;
 pub const PART_RED_DOT: u32 = 14;
-pub const PART_COUNT: usize = 15;
+pub const PART_BURROW_127: u32 = 15;
+pub const PART_MERIDIAN_8: u32 = 16;
+pub const PART_ALTAZ_HEAD: u32 = 17;
+pub const PART_EYEPIECE_40: u32 = 18;
+pub const PART_EYEPIECE_20: u32 = 19;
+pub const PART_EYEPIECE_13: u32 = 20;
+pub const PART_EYEPIECE_6: u32 = 21;
+pub const PART_STAR_DIAGONAL: u32 = 22;
+pub const PART_CMOS_CAMERA: u32 = 23;
+pub const PART_COUNT: usize = 24;
 
 /// `GearItem::spare` flag on `PART_BIG_TUB_8` indicating its front dust cap is on.
 pub const CAP_ON: u32 = 1;
@@ -59,6 +70,43 @@ pub const BIG_TUB_F_RATIO: f32 = BIG_TUB_FOCAL_MM / BIG_TUB_APERTURE_MM;
 pub const LARKSPUR_APERTURE_MM: f32 = 80.0;
 pub const LARKSPUR_FOCAL_MM: f32 = 600.0;
 pub const LARKSPUR_F_RATIO: f32 = LARKSPUR_FOCAL_MM / LARKSPUR_APERTURE_MM;
+
+/// Burrow 127 mm f/11.8 Maksutov-Cassegrain planetary specs (`burrow.pack::burrow127`).
+pub const BURROW_APERTURE_MM: f32 = 127.0;
+pub const BURROW_FOCAL_MM: f32 = 1500.0;
+pub const BURROW_F_RATIO: f32 = BURROW_FOCAL_MM / BURROW_APERTURE_MM;
+
+/// Meridian 8" f/10 Schmidt-Cassegrain flagship specs (`observatory_gear.pack::meridian8`).
+pub const MERIDIAN_APERTURE_MM: f32 = 203.2;
+pub const MERIDIAN_FOCAL_MM: f32 = 2032.0;
+pub const MERIDIAN_F_RATIO: f32 = MERIDIAN_FOCAL_MM / MERIDIAN_APERTURE_MM;
+
+/// Exact visual back and finder shoe seats for `burrow127` (`burrow.pack`).
+pub const BURROW_VISUAL_BACK: Vec3 = Vec3::new(0.0, 0.100, 0.1825);
+#[allow(clippy::excessive_precision)]
+pub const BURROW_FINDER850_AT: Vec3 = Vec3::new(-0.05515433, 0.15515433, 0.120);
+#[allow(clippy::excessive_precision)]
+pub const BURROW_RED_DOT_AT: Vec3 = Vec3::new(-0.05939697, 0.15939697, 0.120);
+
+/// Exact visual back and finder shoe seats for `meridian8` (`observatory_gear.pack`).
+pub const MERIDIAN_VISUAL_BACK: Vec3 = Vec3::new(0.0, 0.146, 0.216);
+#[allow(clippy::excessive_precision)]
+pub const MERIDIAN_FINDER850_AT: Vec3 = Vec3::new(-0.08626703, 0.23226703, 0.140);
+#[allow(clippy::excessive_precision)]
+pub const MERIDIAN_RED_DOT_AT: Vec3 = Vec3::new(-0.09050967, 0.23650967, 0.140);
+
+/// Exact Vixen saddle & altitude pivot on `altaz_head` (`burrow.pack::altaz_head`).
+pub const ALTAZ_SADDLE_AT: Vec3 = Vec3::new(0.0, 0.200, 0.0);
+pub const ALTAZ_ALT_PIVOT: Vec3 = Vec3::new(0.0, 0.300, 0.0);
+
+/// Exact 1.25" eyepiece seat on `star_diagonal` (`workshop.pack::star_diagonal`).
+pub const STAR_DIAGONAL_EYEPIECE_SEAT: Vec3 = Vec3::new(0.0, 0.048, 0.024);
+/// Exact 45° bullseye target center on `laser_collimator` (`workshop.pack::laser_collimator`).
+pub const LASER_COLLIMATOR_TARGET_CENTER: Vec3 = Vec3::new(0.0, 0.0, 0.0385);
+/// Resting spot of the physical 1.25" laser collimator & repair bench station on the shed workbench.
+pub const SHED_WORKBENCH_LASER: Vec3 = Vec3::new(10.22, 0.8745, 0.66);
+/// Vixen dovetail sole offset from `larkspur80`'s tube centerline to the saddle face (metres).
+pub const VIXEN_RAIL_OFFSET_Y: f32 = 0.083;
 
 /// Real focuser drawtube travel limits, in millimetres.
 pub const FOCUS_MIN_MM: f32 = 0.0;
@@ -282,6 +330,61 @@ pub const PARTS: [PartSpec; PART_COUNT] = [
         [[0.044, 0.070, 0.115], [0.0, 0.035, 0.0], [10.22, 0.8565, 0.14], [0.22, -0.18, -0.46]],
         Quat { x: 0.0, y: FRAC_1_SQRT_2, z: 0.0, w: FRAC_1_SQRT_2 },
     ),
+    // Gap #10 expanded observatory hardware neatly staged on the lower workbench shelf & benchtop.
+    make_part(
+        (PART_BURROW_127, "burrow127", "Burrow 127 mm f/11.8 Mak-Cass"),
+        [3.6, 0.08, 0.30, 24.0],
+        (form::BOX, true),
+        [[0.161, 0.179, 0.365], [-0.007, 0.090, 0.0], [10.52, 0.2605, -0.45], [0.0, -0.24, -0.74]],
+    ),
+    make_part(
+        (PART_MERIDIAN_8, "meridian8", "Meridian 8\" f/10 SCT"),
+        [5.7, 0.08, 0.34, 24.0],
+        (form::BOX, true),
+        [[0.235, 0.262, 0.432], [-0.001, 0.131, 0.0], [10.52, 0.2605, 0.35], [0.0, -0.26, -0.78]],
+    ),
+    make_part(
+        (PART_ALTAZ_HEAD, "altaz_head", "Alt-Az tripod head"),
+        [2.8, 0.08, 0.28, 24.0],
+        (form::BOX, true),
+        [[0.285, 0.340, 0.310], [0.025, 0.170, 0.090], [10.52, 0.2605, -1.25], [0.0, -0.28, -0.74]],
+    ),
+    make_part(
+        (PART_EYEPIECE_40, "eyepiece_40", "40 mm wide-field eyepiece"),
+        [0.18, 0.18, 0.16, 26.0],
+        (form::CYLINDER, false),
+        [[0.043, 0.108, 0.043], [0.0, 0.028, 0.0], [10.76, 0.8825, 0.02], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_EYEPIECE_20, "eyepiece_20", "20 mm Plössl eyepiece"),
+        [0.15, 0.18, 0.16, 23.0],
+        (form::CYLINDER, false),
+        [[0.043, 0.102, 0.043], [0.0, 0.025, 0.0], [10.76, 0.8825, 0.16], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_EYEPIECE_13, "eyepiece_13", "13 mm ultra-wide eyepiece"),
+        [0.24, 0.18, 0.16, 21.0],
+        (form::CYLINDER, false),
+        [[0.054, 0.114, 0.054], [0.0, 0.031, 0.0], [10.76, 0.8825, 0.30], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_EYEPIECE_6, "eyepiece_6", "6 mm planetary eyepiece"),
+        [0.13, 0.18, 0.16, 18.0],
+        (form::CYLINDER, false),
+        [[0.043, 0.094, 0.043], [0.0, 0.021, 0.0], [10.76, 0.8825, 0.44], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_STAR_DIAGONAL, "star_diagonal", "90° star diagonal"),
+        [0.19, 0.16, 0.16, 24.0],
+        (form::BOX, false),
+        [[0.052, 0.070, 0.074], [0.0026, 0.013, 0.009], [10.76, 0.8785, 0.58], [0.22, -0.18, -0.46]],
+    ),
+    make_part(
+        (PART_CMOS_CAMERA, "cmos_camera", "Cooled CMOS/IR camera"),
+        [0.42, 0.14, 0.18, 24.0],
+        (form::CYLINDER, false),
+        [[0.078, 0.078, 0.098], [0.0, 0.0, 0.025], [10.64, 0.8955, 0.72], [0.22, -0.18, -0.48]],
+    ),
 ];
 
 pub fn spec(kind: u32) -> &'static PartSpec {
@@ -289,7 +392,15 @@ pub fn spec(kind: u32) -> &'static PartSpec {
 }
 
 pub const fn is_eyepiece(kind: u32) -> bool {
-    kind == PART_EYEPIECE_32 || kind == PART_EYEPIECE_9
+    matches!(
+        kind,
+        PART_EYEPIECE_32
+            | PART_EYEPIECE_9
+            | PART_EYEPIECE_40
+            | PART_EYEPIECE_20
+            | PART_EYEPIECE_13
+            | PART_EYEPIECE_6
+    )
 }
 
 pub const fn is_finder(kind: u32) -> bool {
@@ -309,7 +420,61 @@ pub const fn filter_code(kind: u32) -> u8 {
 }
 
 pub const fn is_tube(kind: u32) -> bool {
-    kind == PART_BIG_TUB_8 || kind == PART_LARKSPUR_80
+    matches!(kind, PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
+}
+
+/// True for optical tubes carrying a Vixen dovetail rail compatible with `PART_EQ_HEAD`.
+pub const fn is_eq_tube(kind: u32) -> bool {
+    matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
+}
+
+/// True for grab-and-go optical tubes compatible with `PART_ALTAZ_HEAD`.
+pub const fn is_altaz_tube(kind: u32) -> bool {
+    matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127)
+}
+
+/// True for rear-visual-back optical tubes that accept a physical `90° star diagonal`.
+pub const fn accepts_star_diagonal(kind: u32) -> bool {
+    matches!(kind, PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8)
+}
+
+pub const fn tube_aperture_mm(tube_kind: u32) -> f32 {
+    match tube_kind {
+        PART_LARKSPUR_80 => LARKSPUR_APERTURE_MM,
+        PART_BURROW_127 => BURROW_APERTURE_MM,
+        PART_MERIDIAN_8 => MERIDIAN_APERTURE_MM,
+        _ => BIG_TUB_APERTURE_MM,
+    }
+}
+
+pub const fn tube_focal_mm(tube_kind: u32) -> f32 {
+    match tube_kind {
+        PART_LARKSPUR_80 => LARKSPUR_FOCAL_MM,
+        PART_BURROW_127 => BURROW_FOCAL_MM,
+        PART_MERIDIAN_8 => MERIDIAN_FOCAL_MM,
+        _ => BIG_TUB_FOCAL_MM,
+    }
+}
+
+pub const fn tube_f_ratio(tube_kind: u32) -> f32 {
+    match tube_kind {
+        PART_LARKSPUR_80 => LARKSPUR_F_RATIO,
+        PART_BURROW_127 => BURROW_F_RATIO,
+        PART_MERIDIAN_8 => MERIDIAN_F_RATIO,
+        _ => BIG_TUB_F_RATIO,
+    }
+}
+
+pub const fn eyepiece_afov_deg(kind: u32) -> f32 {
+    match kind {
+        PART_EYEPIECE_40 => 46.0,
+        PART_EYEPIECE_32 => 50.0,
+        PART_EYEPIECE_20 => 52.0,
+        PART_EYEPIECE_13 => 82.0,
+        PART_EYEPIECE_9 => 60.0,
+        PART_EYEPIECE_6 => 58.0,
+        _ => 50.0,
+    }
 }
 
 pub const fn is_ground_mount(kind: u32) -> bool {
@@ -534,8 +699,12 @@ pub fn eq_pad_cradle(tripod_at: Vec3, tripod_turn: Quat) -> (Vec3, Quat) {
 
 pub fn eyepiece_focal_mm(kind: u32) -> Option<f32> {
     match kind {
+        PART_EYEPIECE_40 => Some(40.0),
         PART_EYEPIECE_32 => Some(32.0),
+        PART_EYEPIECE_20 => Some(20.0),
+        PART_EYEPIECE_13 => Some(13.0),
         PART_EYEPIECE_9 => Some(9.0),
+        PART_EYEPIECE_6 => Some(6.0),
         _ => None,
     }
 }
@@ -554,7 +723,7 @@ pub fn tube_magnification(tube_kind: u32, optic_kind: u32, has_barlow: bool) -> 
         return 1.0;
     }
     let Some(ep_fl) = eyepiece_focal_mm(optic_kind) else { return 1.0 };
-    let focal = if tube_kind == PART_LARKSPUR_80 { LARKSPUR_FOCAL_MM } else { BIG_TUB_FOCAL_MM };
+    let focal = tube_focal_mm(tube_kind);
     let factor = if has_barlow { 2.0 } else { 1.0 };
     (focal * factor) / ep_fl
 }
@@ -571,11 +740,8 @@ pub fn defocus_arcsec(kind: u32, focus_mm: f32) -> f32 {
 
 /// Angular blur diameter in arcseconds from drawtube defocus on `tube_kind`.
 pub fn tube_defocus_arcsec(tube_kind: u32, kind: u32, focus_mm: f32) -> f32 {
-    let (focal, f_ratio) = if tube_kind == PART_LARKSPUR_80 {
-        (LARKSPUR_FOCAL_MM, LARKSPUR_F_RATIO)
-    } else {
-        (BIG_TUB_FOCAL_MM, BIG_TUB_F_RATIO)
-    };
+    let focal = tube_focal_mm(tube_kind);
+    let f_ratio = tube_f_ratio(tube_kind);
     let disc_mm = (focus_mm - best_focus_mm(kind)).abs() / f_ratio;
     (disc_mm / focal) * RAD_TO_ARCSEC
 }
@@ -718,6 +884,10 @@ pub fn fitted_eq_head(world: &World, tripod: Entity) -> Option<Entity> {
     fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_EQ_HEAD).map(|(e, _)| e)
 }
 
+pub fn fitted_altaz_head(world: &World, tripod: Entity) -> Option<Entity> {
+    fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_ALTAZ_HEAD).map(|(e, _)| e)
+}
+
 pub fn fitted_cw5(world: &World, eq_head: Entity) -> Option<Entity> {
     fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_CW5).map(|(e, _)| e)
 }
@@ -726,12 +896,56 @@ pub fn fitted_larkspur(world: &World, eq_head: Entity) -> Option<Entity> {
     fitted_children(world, eq_head).into_iter().find(|(_, g)| g.kind == PART_LARKSPUR_80).map(|(e, _)| e)
 }
 
+pub fn fitted_eq_tube(world: &World, eq_head: Entity) -> Option<Entity> {
+    fitted_children(world, eq_head).into_iter().find(|(_, g)| is_eq_tube(g.kind)).map(|(e, _)| e)
+}
+
+pub fn fitted_altaz_tube(world: &World, altaz_head: Entity) -> Option<Entity> {
+    fitted_children(world, altaz_head).into_iter().find(|(_, g)| is_altaz_tube(g.kind)).map(|(e, _)| e)
+}
+
+pub fn fitted_diagonal(world: &World, tube: Entity) -> Option<Entity> {
+    fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_STAR_DIAGONAL).map(|(e, _)| e)
+}
+
+pub fn fitted_camera(world: &World, tube: Entity) -> Option<Entity> {
+    fitted_children(world, tube).into_iter().find(|(_, g)| g.kind == PART_CMOS_CAMERA).map(|(e, _)| e)
+}
+
+/// Returns the optical tube currently mounted on `PART_EQ_HEAD`, if any (`Larkspur 80`, `Burrow 127`, or `Meridian 8`).
+pub fn active_eq_tube(world: &World) -> Option<(Entity, GearItem)> {
+    let head = find_kind(world, PART_EQ_HEAD)?;
+    let tube = fitted_eq_tube(world, head)?;
+    let gear = world.get::<GearItem>(tube).copied()?;
+    (gear.state == STATE_FITTED).then_some((tube, gear))
+}
+
 pub fn fitted_filter(world: &World, eyepiece: Entity) -> Option<Entity> {
     fitted_children(world, eyepiece).into_iter().find(|(_, g)| is_filter(g.kind)).map(|(e, _)| e)
 }
 
 pub fn fitted_hand_pad(world: &World, tripod: Entity) -> Option<Entity> {
     fitted_children(world, tripod).into_iter().find(|(_, g)| g.kind == PART_HAND_PAD).map(|(e, _)| e)
+}
+
+/// Canonical entity owning the replicated `WorkshopState` component (server root entity), if spawned.
+pub fn workshop_state_entity(world: &World) -> Option<Entity> {
+    world.only::<WorkshopState>()
+}
+
+/// Current replicated shed workbench repair shop state, if spawned.
+pub fn workshop_state(world: &World) -> Option<WorkshopState> {
+    workshop_state_entity(world).and_then(|e| world.get::<WorkshopState>(e).copied())
+}
+
+/// Canonical entity owning the replicated `ObservatoryProgress` component (server root entity), if spawned.
+pub fn observatory_progress_entity(world: &World) -> Option<Entity> {
+    world.only::<ObservatoryProgress>()
+}
+
+/// Current replicated cooled CMOS/IR camera, dark-sky site & club quest state, if spawned.
+pub fn observatory_progress(world: &World) -> Option<ObservatoryProgress> {
+    observatory_progress_entity(world).and_then(|e| world.get::<ObservatoryProgress>(e).copied())
 }
 
 /// Canonical entity owning the replicated `EqSetup` component (`PART_TRIPOD`).
@@ -992,9 +1206,10 @@ pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
 
 pub fn eq_is_balanced(world: &World, tube: Entity) -> bool {
     let Some(item) = world.get::<GearItem>(tube) else { return false };
-    item.kind == PART_LARKSPUR_80
+    is_eq_tube(item.kind)
         && item.state == STATE_FITTED
         && !item.parent.is_none()
+        && world.get::<GearItem>(item.parent).is_some_and(|p| p.kind == PART_EQ_HEAD)
         && fitted_cw5(world, item.parent).is_some()
 }
 
@@ -1008,11 +1223,12 @@ pub fn can_observe(world: &World, tube: Entity) -> bool {
     if item.state != STATE_FITTED || item.parent.is_none() {
         return false;
     }
-    match item.kind {
-        PART_BIG_TUB_8 | PART_LARKSPUR_80 => {
-            fitted_finder(world, tube).is_some() || fitted_eyepiece(world, tube).is_some()
-        }
-        _ => false,
+    if is_tube(item.kind) {
+        fitted_finder(world, tube).is_some()
+            || fitted_eyepiece(world, tube).is_some()
+            || fitted_camera(world, tube).is_some()
+    } else {
+        false
     }
 }
 
@@ -1079,7 +1295,12 @@ fn ray_clear(world: &World, eye: &Spot, dist: f32, player: Entity) -> bool {
 }
 
 fn gear_pad(kind: u32) -> f32 {
-    if is_eyepiece(kind) || kind == PART_BARLOW_2X || is_filter(kind) {
+    if is_eyepiece(kind)
+        || kind == PART_BARLOW_2X
+        || is_filter(kind)
+        || kind == PART_STAR_DIAGONAL
+        || kind == PART_CMOS_CAMERA
+    {
         0.020
     } else if kind == PART_HAND_PAD || kind == PART_RED_DOT {
         0.030
@@ -1097,6 +1318,12 @@ fn is_small_accessory(kind: u32) -> bool {
             | PART_RED_DOT
             | PART_EYEPIECE_32
             | PART_EYEPIECE_9
+            | PART_EYEPIECE_40
+            | PART_EYEPIECE_20
+            | PART_EYEPIECE_13
+            | PART_EYEPIECE_6
+            | PART_STAR_DIAGONAL
+            | PART_CMOS_CAMERA
             | PART_BARLOW_2X
             | PART_BAHTINOV
             | PART_CW5
@@ -1116,8 +1343,23 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
         PART_FINDER_850 | PART_RED_DOT => {
             is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_finder(world, entity).is_none()
         }
-        PART_EYEPIECE_32 | PART_EYEPIECE_9 => {
-            is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_eyepiece(world, entity).is_none()
+        k if is_eyepiece(k) => {
+            is_tube(parent.kind)
+                && parent.state == STATE_FITTED
+                && fitted_eyepiece(world, entity).is_none()
+                && fitted_camera(world, entity).is_none()
+        }
+        PART_CMOS_CAMERA => {
+            is_tube(parent.kind)
+                && parent.state == STATE_FITTED
+                && fitted_eyepiece(world, entity).is_none()
+                && fitted_camera(world, entity).is_none()
+        }
+        PART_STAR_DIAGONAL => {
+            accepts_star_diagonal(parent.kind)
+                && parent.state == STATE_FITTED
+                && fitted_diagonal(world, entity).is_none()
+                && fitted_camera(world, entity).is_none()
         }
         PART_BARLOW_2X => {
             is_tube(parent.kind) && parent.state == STATE_FITTED && fitted_barlow(world, entity).is_none()
@@ -1128,18 +1370,27 @@ fn can_fit_onto(world: &World, held_kind: u32, entity: Entity, spot: &Spot, pare
                 && !cap_on(parent)
                 && fitted_bahtinov(world, entity).is_none()
         }
-        PART_EQ_HEAD => {
+        PART_EQ_HEAD | PART_ALTAZ_HEAD => {
             parent.kind == PART_TRIPOD
                 && (parent.state == STATE_FITTED || (parent.state == STATE_LOOSE && spot.turn.up().y >= 0.85))
-                && !has_child_of_kind(world, entity, PART_EQ_HEAD)
+                && fitted_eq_head(world, entity).is_none()
+                && fitted_altaz_head(world, entity).is_none()
         }
         PART_CW5 => {
             parent.kind == PART_EQ_HEAD && parent.state == STATE_FITTED && fitted_cw5(world, entity).is_none()
         }
-        PART_LARKSPUR_80 => {
+        PART_LARKSPUR_80 | PART_BURROW_127 => {
+            (parent.kind == PART_EQ_HEAD
+                && parent.state == STATE_FITTED
+                && fitted_eq_tube(world, entity).is_none())
+                || (parent.kind == PART_ALTAZ_HEAD
+                    && parent.state == STATE_FITTED
+                    && fitted_altaz_tube(world, entity).is_none())
+        }
+        PART_MERIDIAN_8 => {
             parent.kind == PART_EQ_HEAD
                 && parent.state == STATE_FITTED
-                && fitted_larkspur(world, entity).is_none()
+                && fitted_eq_tube(world, entity).is_none()
         }
         PART_FILTER_MOON | PART_FILTER_UHC => {
             is_eyepiece(parent.kind)
@@ -1453,9 +1704,18 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                 }
                 PART_TRIPOD => (
                     Some(ItemAction::LevelTripod(entity)),
-                    (fitted_eq_head(world, entity).is_none() && fitted_hand_pad(world, entity).is_none())
-                        .then_some(ItemAction::Remove(entity)),
+                    (fitted_eq_head(world, entity).is_none()
+                        && fitted_altaz_head(world, entity).is_none()
+                        && fitted_hand_pad(world, entity).is_none())
+                    .then_some(ItemAction::Remove(entity)),
                 ),
+                PART_ALTAZ_HEAD => {
+                    let tube = fitted_altaz_tube(world, entity);
+                    match tube {
+                        Some(tube) => (can_grab(world, tube).then_some(ItemAction::GrabTube(tube)), None),
+                        None => (Some(ItemAction::PickUp(entity)), Some(ItemAction::Remove(entity))),
+                    }
+                }
                 PART_EQ_HEAD => {
                     let primary = match eq_setup(world) {
                         Some(eq) if eq.polar_az_err_deg.abs() > eq_sim::POLAR_BOLT_AZ_LIMIT_DEG => {
@@ -1472,7 +1732,7 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     )
                 }
                 PART_CW5 => (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity))),
-                PART_BIG_TUB_8 | PART_LARKSPUR_80 => (
+                PART_BIG_TUB_8 | PART_LARKSPUR_80 | PART_BURROW_127 | PART_MERIDIAN_8 => (
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
                     Some(ItemAction::Remove(entity)),
                 ),
@@ -1481,11 +1741,30 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                         .then_some(ItemAction::Observe(item.parent)),
                     Some(ItemAction::Remove(entity)),
                 ),
-                PART_EYEPIECE_32 | PART_EYEPIECE_9 => (
+                k if is_eyepiece(k) => (
                     (!item.parent.is_none() && can_observe(world, item.parent))
                         .then_some(ItemAction::Observe(item.parent)),
                     fitted_filter(world, entity).map(ItemAction::Remove).or(Some(ItemAction::Remove(entity))),
                 ),
+                PART_CMOS_CAMERA => (
+                    (!item.parent.is_none() && can_observe(world, item.parent))
+                        .then_some(ItemAction::Observe(item.parent)),
+                    Some(ItemAction::Remove(entity)),
+                ),
+                PART_STAR_DIAGONAL => {
+                    let primary = if !item.parent.is_none() {
+                        if can_observe(world, item.parent) {
+                            Some(ItemAction::Observe(item.parent))
+                        } else if can_grab(world, item.parent) {
+                            Some(ItemAction::GrabTube(item.parent))
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    (primary, Some(ItemAction::Remove(entity)))
+                }
                 PART_FILTER_MOON | PART_FILTER_UHC => {
                     let primary = world.get::<GearItem>(item.parent).and_then(|ep| {
                         if ep.state == STATE_FITTED && !ep.parent.is_none() && can_observe(world, ep.parent) {
@@ -1604,9 +1883,11 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
         && match gear.kind {
             PART_DOB_BASE => has_child_of_kind(world, item, PART_BIG_TUB_8),
             PART_TRIPOD => {
-                has_child_of_kind(world, item, PART_EQ_HEAD) || has_child_of_kind(world, item, PART_HAND_PAD)
+                has_child_of_kind(world, item, PART_EQ_HEAD)
+                    || has_child_of_kind(world, item, PART_ALTAZ_HEAD)
+                    || has_child_of_kind(world, item, PART_HAND_PAD)
             }
-            PART_EQ_HEAD => !fitted_children(world, item).is_empty(),
+            PART_EQ_HEAD | PART_ALTAZ_HEAD => !fitted_children(world, item).is_empty(),
             _ => false,
         };
     let blocked_by_bolts = gear.state == STATE_FITTED
@@ -1615,7 +1896,9 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     if gear.state == STATE_CARRIED || blocked_by_children || blocked_by_bolts {
         return false;
     }
-    let was_fitted_larkspur = gear.kind == PART_LARKSPUR_80 && gear.state == STATE_FITTED;
+    let was_fitted_eq_tube = is_eq_tube(gear.kind)
+        && gear.state == STATE_FITTED
+        && world.get::<GearItem>(gear.parent).is_some_and(|p| p.kind == PART_EQ_HEAD);
     let was_fitted_filter_parent = (is_filter(gear.kind) && gear.state == STATE_FITTED)
         .then(|| world.get::<GearItem>(gear.parent).map(|p| p.kind))
         .flatten();
@@ -1626,7 +1909,7 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
     world.insert(item, gear);
     world.insert(item, collider_for(spec(gear.kind), false));
     make_kinematic(world, item);
-    if was_fitted_larkspur
+    if was_fitted_eq_tube
         && let Some(eq_e) = eq_setup_entity(world)
         && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
     {
@@ -1713,7 +1996,9 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
     {
         return false;
     }
-    if (gear.kind == PART_BIG_TUB_8 || gear.kind == PART_EQ_HEAD) && parent_gear.state == STATE_LOOSE {
+    if (gear.kind == PART_BIG_TUB_8 || gear.kind == PART_EQ_HEAD || gear.kind == PART_ALTAZ_HEAD)
+        && parent_gear.state == STATE_LOOSE
+    {
         let fwd = parent_spot.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
         parent_gear.state = STATE_FITTED;
         parent_gear.parent = Entity::NONE;
@@ -1725,7 +2010,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             world.insert(parent, EqSetup::placed_at(parent_spot.at.narrow()));
         }
     }
-    if gear.kind == PART_BIG_TUB_8 {
+    if gear.kind == PART_BIG_TUB_8 || gear.kind == PART_ALTAZ_HEAD {
         gear.az = parent_gear.az;
     } else if gear.kind == PART_EQ_HEAD {
         if let Some(eq_e) = eq_setup_entity(world)
@@ -1758,7 +2043,7 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         {
             optics.fit_finder(seed);
         }
-    } else if gear.kind == PART_LARKSPUR_80 {
+    } else if is_eq_tube(gear.kind) && parent_gear.kind == PART_EQ_HEAD {
         let seed = u64::from(world.tick.max(1));
         let loose_slip = if let Some(opt_e) = rig_optics_entity(world)
             && let Some(mut optics) = world.get_mut::<RigOptics>(opt_e)
@@ -1795,7 +2080,10 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         }
         gear.az = parked_az;
         gear.alt = parked_alt;
-    } else if is_eyepiece(gear.kind) {
+    } else if is_altaz_tube(gear.kind) && parent_gear.kind == PART_ALTAZ_HEAD {
+        gear.az = parent_gear.az;
+        gear.alt = 25.0 * DEG;
+    } else if is_eyepiece(gear.kind) || gear.kind == PART_CMOS_CAMERA {
         gear.focus_mm = (best_focus_mm(gear.kind) + INITIAL_DEFOCUS_MM).clamp(FOCUS_MIN_MM, FOCUS_MAX_MM);
     } else if is_filter(gear.kind) {
         if let Some(opt_e) = rig_optics_entity(world)
@@ -1990,20 +2278,29 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(head, Spot { at: rig.head_at.wide(), turn: rig.head_turn, place });
     }
     for (child, _, item) in all_gear(world) {
-        if !(item.kind == PART_CW5 || item.kind == PART_LARKSPUR_80)
+        if !(item.kind == PART_CW5 || is_eq_tube(item.kind))
             || item.state != STATE_FITTED
             || item.parent.is_none()
         {
             continue;
         }
         let Some(head_gear) = world.get::<GearItem>(item.parent).copied() else { continue };
+        if head_gear.kind != PART_EQ_HEAD {
+            continue;
+        }
         let Some(&(_, place, rig)) = eq_poses.iter().find(|(t, _, _)| *t == head_gear.parent) else {
             continue;
         };
         if item.kind == PART_CW5 {
             world.insert(child, Spot { at: rig.cw5_at.wide(), turn: rig.cw5_turn, place });
         } else {
-            world.insert(child, Spot { at: rig.tube_at.wide(), turn: rig.tube_turn, place });
+            let at = if item.kind == PART_LARKSPUR_80 {
+                rig.tube_at
+            } else {
+                // `burrow127` & `meridian8` have their Vixen rail sole at local Y = 0.
+                rig.tube_at - rig.tube_turn.up() * VIXEN_RAIL_OFFSET_Y
+            };
+            world.insert(child, Spot { at: at.wide(), turn: rig.tube_turn, place });
         }
     }
     for (pad, _, item) in all_gear(world) {
@@ -2018,11 +2315,49 @@ pub fn sync_fitted_transforms(world: &mut World) {
         world.insert(pad, Spot { at: pad_at.wide(), turn: clamp_turn, place });
     }
 
-    // 4. Optical accessories on BigTub8 or Larkspur80.
+    // 3. Alt-Az tripod head (`PART_ALTAZ_HEAD`) and any grab-and-go tube fitted onto it.
+    for (head, _, mut item) in all_gear(world) {
+        if item.kind != PART_ALTAZ_HEAD || item.state != STATE_FITTED || item.parent.is_none() {
+            continue;
+        }
+        let Some(tripod_spot) = world.get::<Spot>(item.parent).copied() else {
+            continue;
+        };
+        let mounted_tube = fitted_altaz_tube(world, head);
+        if let Some(tube_e) = mounted_tube
+            && let Some(tube_gear) = world.get::<GearItem>(tube_e).copied()
+        {
+            item.az = tube_gear.az;
+            world.insert(head, item);
+        }
+        let head_at = tripod_spot.at.narrow() + Vec3::Y * TRIPOD_TOP_HEIGHT;
+        let head_turn = Quat::around(Vec3::Y, -item.az);
+        world.insert(head, Spot { at: head_at.wide(), turn: head_turn, place: tripod_spot.place });
+
+        if let Some(tube_e) = mounted_tube
+            && let Some(tube_gear) = world.get::<GearItem>(tube_e).copied()
+        {
+            let pivot = head_at + ALTAZ_ALT_PIVOT;
+            let tube_turn = pointing(tube_gear.az, tube_gear.alt);
+            let rail_drop = if tube_gear.kind == PART_LARKSPUR_80 {
+                // `larkspur80` rail is at -0.083 m below centerline; saddle is 0.100 m below pivot.
+                0.100 - VIXEN_RAIL_OFFSET_Y
+            } else {
+                // `burrow127` rail sole sits at local Y = 0, optical axis at +0.100 m.
+                0.100
+            };
+            let tube_at = pivot - tube_turn.up() * rail_drop;
+            world.insert(tube_e, Spot { at: tube_at.wide(), turn: tube_turn, place: tripod_spot.place });
+        }
+    }
+
+    // 4. Optical accessories on BigTub8, Larkspur80, Burrow127, or Meridian8.
     for (acc, _, item) in all_gear(world) {
         if !(is_finder(item.kind)
             || item.kind == PART_BARLOW_2X
             || item.kind == PART_BAHTINOV
+            || item.kind == PART_STAR_DIAGONAL
+            || item.kind == PART_CMOS_CAMERA
             || is_eyepiece(item.kind))
             || item.state != STATE_FITTED
             || item.parent.is_none()
@@ -2035,31 +2370,70 @@ pub fn sync_fitted_transforms(world: &mut World) {
             continue;
         };
         let ep_focus = fitted_eyepiece(world, item.parent)
+            .or_else(|| fitted_camera(world, item.parent))
             .and_then(|e| world.get::<GearItem>(e))
             .map_or(25.0, |g| g.focus_mm);
         let has_barlow = fitted_barlow(world, item.parent).is_some();
+        let has_diag = fitted_diagonal(world, item.parent).is_some();
         let (local_at, local_turn) = match item.kind {
-            PART_FINDER_850 => {
-                if tube_gear.kind == PART_LARKSPUR_80 {
-                    (LARKSPUR_FINDER850_AT, LARKSPUR_FINDER_TURN)
-                } else {
-                    (finder_at, finder_turn)
-                }
-            }
-            PART_RED_DOT => {
-                if tube_gear.kind == PART_LARKSPUR_80 {
-                    (LARKSPUR_RED_DOT_AT, LARKSPUR_FINDER_TURN)
-                } else {
-                    (finder_at, finder_turn)
-                }
-            }
+            PART_FINDER_850 => match tube_gear.kind {
+                PART_LARKSPUR_80 => (LARKSPUR_FINDER850_AT, LARKSPUR_FINDER_TURN),
+                PART_BURROW_127 => (BURROW_FINDER850_AT, LARKSPUR_FINDER_TURN),
+                PART_MERIDIAN_8 => (MERIDIAN_FINDER850_AT, LARKSPUR_FINDER_TURN),
+                _ => (finder_at, finder_turn),
+            },
+            PART_RED_DOT => match tube_gear.kind {
+                PART_LARKSPUR_80 => (LARKSPUR_RED_DOT_AT, LARKSPUR_FINDER_TURN),
+                PART_BURROW_127 => (BURROW_RED_DOT_AT, LARKSPUR_FINDER_TURN),
+                PART_MERIDIAN_8 => (MERIDIAN_RED_DOT_AT, LARKSPUR_FINDER_TURN),
+                _ => (finder_at, finder_turn),
+            },
             PART_BAHTINOV => (Vec3::new(0.0, 0.0, -0.575), Quat::NONE),
+            PART_STAR_DIAGONAL => match tube_gear.kind {
+                PART_BURROW_127 => (BURROW_VISUAL_BACK, Quat::NONE),
+                PART_MERIDIAN_8 => (MERIDIAN_VISUAL_BACK, Quat::NONE),
+                _ => (Vec3::new(0.0, 0.0, 0.390), Quat::NONE),
+            },
+            PART_CMOS_CAMERA => {
+                let travel = (item.focus_mm - 25.0) * 0.001;
+                match tube_gear.kind {
+                    PART_BURROW_127 => (BURROW_VISUAL_BACK + Vec3::Z * travel, Quat::NONE),
+                    PART_MERIDIAN_8 => (MERIDIAN_VISUAL_BACK + Vec3::Z * travel, Quat::NONE),
+                    PART_LARKSPUR_80 => {
+                        (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::around(Vec3::X, -FRAC_PI_2))
+                    }
+                    _ => (eye_at + eye_turn.up() * travel, eye_turn * Quat::around(Vec3::X, -FRAC_PI_2)),
+                }
+            }
             PART_BARLOW_2X => {
                 let travel = (ep_focus - 25.0) * 0.001;
-                if tube_gear.kind == PART_LARKSPUR_80 {
-                    (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
-                } else {
-                    (eye_at + eye_turn.up() * travel, eye_turn)
+                match tube_gear.kind {
+                    PART_LARKSPUR_80 => {
+                        let base = if has_diag {
+                            Vec3::new(0.0, 0.0, 0.390) + STAR_DIAGONAL_EYEPIECE_SEAT
+                        } else {
+                            LARKSPUR_SOCKET
+                        };
+                        (base + Vec3::Y * travel, Quat::NONE)
+                    }
+                    PART_BURROW_127 => {
+                        if has_diag {
+                            (BURROW_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel, Quat::NONE)
+                        } else {
+                            (BURROW_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
+                    }
+                    PART_MERIDIAN_8 => {
+                        if has_diag {
+                            (
+                                MERIDIAN_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel,
+                                Quat::NONE,
+                            )
+                        } else {
+                            (MERIDIAN_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
+                    }
+                    _ => (eye_at + eye_turn.up() * travel, eye_turn),
                 }
             }
             _ => {
@@ -2067,10 +2441,33 @@ pub fn sync_fitted_transforms(world: &mut World) {
                 let filter_lift =
                     if fitted_filter(world, acc).is_some() { FILTER_EYEPIECE_LIFT_Y } else { 0.0 };
                 let travel = (item.focus_mm - 25.0) * 0.001 + stack + filter_lift;
-                if tube_gear.kind == PART_LARKSPUR_80 {
-                    (LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
-                } else {
-                    (eye_at + eye_turn.up() * travel, eye_turn)
+                match tube_gear.kind {
+                    PART_LARKSPUR_80 => {
+                        let base = if has_diag {
+                            Vec3::new(0.0, 0.0, 0.390) + STAR_DIAGONAL_EYEPIECE_SEAT
+                        } else {
+                            LARKSPUR_SOCKET
+                        };
+                        (base + Vec3::Y * travel, Quat::NONE)
+                    }
+                    PART_BURROW_127 => {
+                        if has_diag {
+                            (BURROW_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel, Quat::NONE)
+                        } else {
+                            (BURROW_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
+                    }
+                    PART_MERIDIAN_8 => {
+                        if has_diag {
+                            (
+                                MERIDIAN_VISUAL_BACK + STAR_DIAGONAL_EYEPIECE_SEAT + Vec3::Y * travel,
+                                Quat::NONE,
+                            )
+                        } else {
+                            (MERIDIAN_VISUAL_BACK + Vec3::Z * travel, Quat::around(Vec3::X, FRAC_PI_2))
+                        }
+                    }
+                    _ => (eye_at + eye_turn.up() * travel, eye_turn),
                 }
             }
         };

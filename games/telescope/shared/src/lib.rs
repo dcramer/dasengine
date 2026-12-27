@@ -1,5 +1,6 @@
 //! The backyard has one shared instrument. Only movement and a player's own pointing are predicted.
 
+pub mod astro_cam;
 #[allow(clippy::excessive_precision)]
 mod epoch;
 pub mod eq_sim;
@@ -15,6 +16,7 @@ pub mod lessons;
 pub mod logbook;
 pub mod optics_sim;
 pub mod patio_props;
+pub mod repair_sim;
 pub mod seasons;
 pub mod sky;
 pub mod sky_events;
@@ -94,6 +96,10 @@ pub const AIM_TRACKING: u32 = 16;
 pub const AIM_CROUCHED: u32 = 32;
 pub const AIM_FROM_GRAB: u32 = 64;
 pub const AIM_RED_DOT: u32 = 128;
+pub const AIM_BURROW: u32 = 1 << 8;
+pub const AIM_MERIDIAN: u32 = 1 << 9;
+pub const AIM_DIAGONAL: u32 = 1 << 10;
+pub const AIM_CMOS: u32 = 1 << 11;
 
 /// `Aim::view` value when standing beside an assembled telescope and grabbing its tube to rough-aim.
 pub const VIEW_GRAB: u32 = 4;
@@ -111,6 +117,10 @@ pub const VIEW_EQ_TILT: u32 = 9;
 pub const VIEW_PAD: u32 = 10;
 /// `Aim::view` value when looking through the coffee-table 10×50 Porro-prism binoculars (`6.5°` upright).
 pub const VIEW_BINOS: u32 = 11;
+/// `Aim::view` value when working at the shed workbench telescope repair & laser collimation cradle.
+pub const VIEW_WORKBENCH: u32 = 12;
+/// `Aim::view` value when operating the cooled CMOS/IR live-stacking astrophotography console.
+pub const VIEW_CAMERA: u32 = 13;
 
 pub const STAND_EYES: f32 = 1.54;
 pub const CROUCH_EYES: f32 = 0.86;
@@ -238,6 +248,66 @@ pub enum GuideCommand {
     SetNightPreset(u8),
     SetMoonMode(u8),
     SetRealTonight(u64),
+    // Gap #9: Shed Workbench Repair Shop, Laser Collimation & Economy
+    OpenWorkbench,
+    CloseWorkbench,
+    AcceptRepairTicket(u8),
+    TurnCellBolt {
+        bolt: u8,
+        tighten: bool,
+    },
+    RemovePrimaryMirror,
+    ReinstallPrimaryMirror,
+    CleanPrimaryMirror,
+    RelieveMirrorClips,
+    TightenFocuserTension,
+    TuneEqBacklash,
+    AlignFinderBench,
+    ToggleLaserInserted,
+    ToggleLaserPower,
+    /// `dir`: `-2` coarse CCW, `-1` fine CCW, `+1` fine CW, `+2` coarse CW.
+    TurnSecScrew {
+        screw: u8,
+        dir: i8,
+    },
+    /// `dir`: `-2` coarse CCW, `-1` fine CCW, `+1` fine CW, `+2` coarse CW.
+    TurnPriKnob {
+        knob: u8,
+        dir: i8,
+    },
+    TakeTubeToPatio,
+    ReturnTubeToBench,
+    RunPatioStarTest,
+    CollectRepairPayout,
+    BuyUpgrade(u8),
+    // Gap #11: Cooled CMOS/IR Live-Stacking Camera & Multi-Site Observatory
+    ToggleCameraCooler,
+    SetSensorMode(u8),
+    SetCameraExposure(u8),
+    ToggleCameraStack,
+    ClearCameraStack,
+    CaptureCameraSub,
+    TravelToSite(u8),
+    UnlockSiteCredits(u8),
+}
+
+const fn pack_knob_dir(dir: i8) -> u32 {
+    match dir {
+        -2 => 0,
+        -1 => 1,
+        1 => 2,
+        2 => 3,
+        _ => 2,
+    }
+}
+
+const fn unpack_knob_dir(code: u32) -> i8 {
+    match code {
+        0 => -2,
+        1 => -1,
+        2 => 1,
+        _ => 2,
+    }
 }
 
 impl GuideCommand {
@@ -273,6 +343,45 @@ impl GuideCommand {
             Self::SetNightPreset(_) => 0,
             Self::SetMoonMode(mode) if mode <= 3 => 1020 + mode as u32,
             Self::SetMoonMode(_) => 0,
+            Self::OpenWorkbench => 2000,
+            Self::CloseWorkbench => 2001,
+            Self::AcceptRepairTicket(id) if (id as usize) < repair_sim::COMMISSION_COUNT => 2010 + id as u32,
+            Self::AcceptRepairTicket(_) => 0,
+            Self::TurnCellBolt { bolt, tighten } if bolt < 3 => {
+                2020 + (bolt as u32) * 2 + if tighten { 1 } else { 0 }
+            }
+            Self::TurnCellBolt { .. } => 0,
+            Self::RemovePrimaryMirror => 2030,
+            Self::ReinstallPrimaryMirror => 2031,
+            Self::CleanPrimaryMirror => 2032,
+            Self::RelieveMirrorClips => 2033,
+            Self::TightenFocuserTension => 2034,
+            Self::TuneEqBacklash => 2035,
+            Self::AlignFinderBench => 2036,
+            Self::ToggleLaserInserted => 2040,
+            Self::ToggleLaserPower => 2041,
+            Self::TurnSecScrew { screw, dir } if screw < 3 => 2050 + (screw as u32) * 4 + pack_knob_dir(dir),
+            Self::TurnSecScrew { .. } => 0,
+            Self::TurnPriKnob { knob, dir } if knob < 3 => 2070 + (knob as u32) * 4 + pack_knob_dir(dir),
+            Self::TurnPriKnob { .. } => 0,
+            Self::TakeTubeToPatio => 2090,
+            Self::ReturnTubeToBench => 2091,
+            Self::RunPatioStarTest => 2092,
+            Self::CollectRepairPayout => 2093,
+            Self::BuyUpgrade(id) if id < 16 => 2100 + id as u32,
+            Self::BuyUpgrade(_) => 0,
+            Self::ToggleCameraCooler => 2200,
+            Self::SetSensorMode(mode) if mode < 4 => 2210 + mode as u32,
+            Self::SetSensorMode(_) => 0,
+            Self::SetCameraExposure(exp) if exp < 4 => 2220 + exp as u32,
+            Self::SetCameraExposure(_) => 0,
+            Self::ToggleCameraStack => 2230,
+            Self::ClearCameraStack => 2231,
+            Self::CaptureCameraSub => 2232,
+            Self::TravelToSite(site) if site < 4 => 2240 + site as u32,
+            Self::TravelToSite(_) => 0,
+            Self::UnlockSiteCredits(site) if site < 4 => 2250 + site as u32,
+            Self::UnlockSiteCredits(_) => 0,
             Self::SetRealTonight(unix_s) => {
                 let offset = unix_s.saturating_sub(REAL_TONIGHT_BASE_UNIX);
                 let clamped = if offset > 0x7FFF_FFFF { 0x7FFF_FFFF } else { offset as u32 };
@@ -312,6 +421,43 @@ impl GuideCommand {
             100..=1000 => Self::WaitMinutes(raw - 100),
             1010..=1014 => Self::SetNightPreset((raw - 1010) as u8),
             1020..=1023 => Self::SetMoonMode((raw - 1020) as u8),
+            2000 => Self::OpenWorkbench,
+            2001 => Self::CloseWorkbench,
+            2010..=2017 => Self::AcceptRepairTicket((raw - 2010) as u8),
+            2020..=2025 => {
+                let off = raw - 2020;
+                Self::TurnCellBolt { bolt: (off / 2) as u8, tighten: (off % 2) == 1 }
+            }
+            2030 => Self::RemovePrimaryMirror,
+            2031 => Self::ReinstallPrimaryMirror,
+            2032 => Self::CleanPrimaryMirror,
+            2033 => Self::RelieveMirrorClips,
+            2034 => Self::TightenFocuserTension,
+            2035 => Self::TuneEqBacklash,
+            2036 => Self::AlignFinderBench,
+            2040 => Self::ToggleLaserInserted,
+            2041 => Self::ToggleLaserPower,
+            2050..=2061 => {
+                let off = raw - 2050;
+                Self::TurnSecScrew { screw: (off / 4) as u8, dir: unpack_knob_dir(off % 4) }
+            }
+            2070..=2081 => {
+                let off = raw - 2070;
+                Self::TurnPriKnob { knob: (off / 4) as u8, dir: unpack_knob_dir(off % 4) }
+            }
+            2090 => Self::TakeTubeToPatio,
+            2091 => Self::ReturnTubeToBench,
+            2092 => Self::RunPatioStarTest,
+            2093 => Self::CollectRepairPayout,
+            2100..=2115 => Self::BuyUpgrade((raw - 2100) as u8),
+            2200 => Self::ToggleCameraCooler,
+            2210..=2213 => Self::SetSensorMode((raw - 2210) as u8),
+            2220..=2223 => Self::SetCameraExposure((raw - 2220) as u8),
+            2230 => Self::ToggleCameraStack,
+            2231 => Self::ClearCameraStack,
+            2232 => Self::CaptureCameraSub,
+            2240..=2243 => Self::TravelToSite((raw - 2240) as u8),
+            2250..=2253 => Self::UnlockSiteCredits((raw - 2250) as u8),
             _ => Self::None,
         }
     }
@@ -379,6 +525,26 @@ pub struct OpticsAdjustInput {
 }
 
 impl Aim {
+    pub const fn tube_kind(self) -> u32 {
+        if (self.flags & AIM_MERIDIAN) != 0 {
+            items::PART_MERIDIAN_8
+        } else if (self.flags & AIM_BURROW) != 0 {
+            items::PART_BURROW_127
+        } else if (self.flags & AIM_LARKSPUR) != 0 {
+            items::PART_LARKSPUR_80
+        } else {
+            items::PART_BIG_TUB_8
+        }
+    }
+
+    pub const fn has_diagonal(self) -> bool {
+        (self.flags & AIM_DIAGONAL) != 0
+    }
+
+    pub const fn has_cmos(self) -> bool {
+        (self.flags & AIM_CMOS) != 0
+    }
+
     pub fn optic(self) -> Optic {
         match self.view {
             1 => {
@@ -389,20 +555,35 @@ impl Aim {
                 }
             }
             2 => {
-                let is_9 = self.eyepiece == items::PART_EYEPIECE_9;
+                let tube_kind = self.tube_kind();
                 let barlow = (self.flags & AIM_BARLOW) != 0;
-                let larkspur = (self.flags & AIM_LARKSPUR) != 0;
-                match (larkspur, is_9, barlow) {
-                    (false, false, false) => Optic::Plossl,
-                    (false, true, false) => Optic::Plossl9,
-                    (false, false, true) => Optic::PlosslBarlow,
-                    (false, true, true) => Optic::Plossl9Barlow,
-                    (true, false, false) => Optic::Larkspur32,
-                    (true, true, false) => Optic::Larkspur9,
-                    (true, false, true) => Optic::Larkspur32Barlow,
-                    (true, true, true) => Optic::Larkspur9Barlow,
+                let diag = self.has_diagonal();
+                let ep =
+                    if items::is_eyepiece(self.eyepiece) { self.eyepiece } else { items::PART_EYEPIECE_32 };
+                if tube_kind == items::PART_BIG_TUB_8
+                    && (ep == items::PART_EYEPIECE_32 || ep == items::PART_EYEPIECE_9)
+                {
+                    match (ep == items::PART_EYEPIECE_9, barlow) {
+                        (false, false) => Optic::Plossl,
+                        (true, false) => Optic::Plossl9,
+                        (false, true) => Optic::PlosslBarlow,
+                        (true, true) => Optic::Plossl9Barlow,
+                    }
+                } else if tube_kind == items::PART_LARKSPUR_80
+                    && !diag
+                    && (ep == items::PART_EYEPIECE_32 || ep == items::PART_EYEPIECE_9)
+                {
+                    match (ep == items::PART_EYEPIECE_9, barlow) {
+                        (false, false) => Optic::Larkspur32,
+                        (true, false) => Optic::Larkspur9,
+                        (false, true) => Optic::Larkspur32Barlow,
+                        (true, true) => Optic::Larkspur9Barlow,
+                    }
+                } else {
+                    Optic::Custom { tube_kind, eyepiece_kind: ep, barlow, diagonal: diag }
                 }
             }
+            VIEW_CAMERA => Optic::Camera { tube_kind: self.tube_kind(), barlow: self.has_barlow() },
             VIEW_BINOS => Optic::Binoculars,
             _ => Optic::Eye,
         }
@@ -416,12 +597,16 @@ impl Aim {
         (self.flags & AIM_LARKSPUR) != 0
     }
 
+    pub const fn is_eq_rig_tube(self) -> bool {
+        (self.flags & (AIM_LARKSPUR | AIM_BURROW | AIM_MERIDIAN)) != 0
+    }
+
     pub const fn cap_blocked(self) -> bool {
-        self.view == 2 && (self.flags & AIM_CAP_ON) != 0
+        (self.view == 2 || self.view == VIEW_CAMERA) && (self.flags & AIM_CAP_ON) != 0
     }
 
     pub const fn has_bahtinov(self) -> bool {
-        self.view == 2 && (self.flags & AIM_BAHTINOV) != 0
+        (self.view == 2 || self.view == VIEW_CAMERA) && (self.flags & AIM_BAHTINOV) != 0
     }
 
     pub const fn is_tracking(self) -> bool {
@@ -448,6 +633,14 @@ impl Aim {
         self.view == VIEW_BINOS
     }
 
+    pub const fn is_workbench(self) -> bool {
+        self.view == VIEW_WORKBENCH
+    }
+
+    pub const fn is_camera(self) -> bool {
+        self.view == VIEW_CAMERA
+    }
+
     pub const fn is_eq_setup(self) -> bool {
         matches!(self.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_POLAR | VIEW_EQ_AIM | VIEW_EQ_TILT)
     }
@@ -456,13 +649,20 @@ impl Aim {
         pointing(self.az, self.alt)
     }
 
-    /// Move the centre towards the indicated part of the image. Inverted optics reverse steering.
+    /// Move the centre towards the indicated part of the image. Inverted optics reverse both axes;
+    /// 90° star-diagonal mirror-flipped optics stay upright vertically while reversing left/right.
     pub fn nudge(&mut self, right: f32, up: f32) {
         let optic = self.optic();
-        let sign = if optic.is_inverted() { -1.0 } else { 1.0 };
-        let gain = sign / optic.power();
-        self.az = (self.az + right * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
-        self.alt = (self.alt + up * gain).clamp(-4.0 * DEG, 90.0 * DEG);
+        let (sx, sy) = if optic.is_inverted() {
+            (-1.0, -1.0)
+        } else if optic.is_mirror_flipped() {
+            (-1.0, 1.0)
+        } else {
+            (1.0, 1.0)
+        };
+        let gain = 1.0 / optic.power();
+        self.az = (self.az + right * sx * gain / cos(self.alt).max(0.1)).rem_euclid(TAU);
+        self.alt = (self.alt + up * sy * gain).clamp(-4.0 * DEG, 90.0 * DEG);
     }
 }
 
@@ -495,6 +695,8 @@ pub enum WorldTarget {
     Binoculars,
     /// Physical rear primary mirror collimation knob on `Big Tub 8` (`0..3`, spaced `120°`).
     CollimKnob(u8),
+    /// Shed workbench telescope repair station / 1.25″ laser collimator cradle (`VIEW_WORKBENCH`).
+    Workbench,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -580,6 +782,19 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
             let clear_to = (pos + Vec3::Y * 0.04) - origin;
             if space.ray(world, &eye, clear_to, what).is_none() {
                 consider(&mut best_small, along, WorldTarget::Compass);
+            }
+        }
+    }
+
+    // Shed workbench repair cradle / 1.25″ laser collimator station (`VIEW_WORKBENCH`).
+    {
+        let pos = items::SHED_WORKBENCH_LASER + Vec3::Y * 0.025;
+        let turn = Quat::around(Vec3::Y, 0.45);
+        if let Some(along) = items::ray_obb(origin, ray, pos, turn, Vec3::new(0.14, 0.08, 0.16), 0.045, 2.05)
+        {
+            let clear_to = (pos + Vec3::Y * 0.04) - origin;
+            if space.ray(world, &eye, clear_to, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Workbench);
             }
         }
     }
@@ -994,10 +1209,12 @@ impl Game for Telescope {
     fn register(world: &mut World) {
         das_physics::register(world);
         das_movement::register(world);
+        astro_cam::register(world);
         eq_sim::register(world);
         fasteners::register(world);
         goto_pad::register(world);
         optics_sim::register(world);
+        repair_sim::register(world);
         seasons::register(world);
         items::register(world);
         house_life::register(world);
@@ -1070,6 +1287,11 @@ impl Game for Telescope {
                 aim.flags &= !AIM_FROM_GRAB;
                 aim.view = 0;
             }
+        } else if aim.is_workbench() {
+            if aim.pressed & LEAVE != 0 || command == GuideCommand::CloseWorkbench {
+                aim.flags &= !AIM_FROM_GRAB;
+                aim.view = 0;
+            }
         } else if aim.is_eq_setup() {
             world.tell(EqSetupInput {
                 player,
@@ -1101,7 +1323,7 @@ impl Game for Telescope {
                 let step = seconds * if aim.held & FINE != 0 { fine_rate } else { 36.0 * DEG };
                 aim.nudge(input.right * step - input.look_left, input.ahead * step + input.look_up);
             }
-            if aim.view == 2 && input.focus_delta != 0.0 {
+            if (aim.view == 2 || aim.view == VIEW_CAMERA) && input.focus_delta != 0.0 {
                 let scale = if aim.held & FINE != 0 { 0.2 } else { 1.0 };
                 aim.focus_mm = (aim.focus_mm + input.focus_delta * scale)
                     .clamp(items::FOCUS_MIN_MM, items::FOCUS_MAX_MM);
@@ -1114,6 +1336,8 @@ impl Game for Telescope {
                         VIEW_GRAB
                     } else if aim.has_finder != 0 {
                         1
+                    } else if aim.has_cmos() {
+                        VIEW_CAMERA
                     } else if aim.eyepiece != 0 {
                         2
                     } else {
@@ -1132,13 +1356,15 @@ impl Game for Telescope {
                 aim.flags &= !AIM_FROM_GRAB;
                 aim.view = match aim.view {
                     1 => {
-                        if aim.eyepiece != 0 {
+                        if aim.has_cmos() {
+                            VIEW_CAMERA
+                        } else if aim.eyepiece != 0 {
                             2
                         } else {
                             3
                         }
                     }
-                    2 => {
+                    2 | VIEW_CAMERA => {
                         if aim.has_finder != 0 {
                             1
                         } else {
@@ -1148,6 +1374,8 @@ impl Game for Telescope {
                     VIEW_GRAB => {
                         if aim.has_finder != 0 {
                             1
+                        } else if aim.has_cmos() {
+                            VIEW_CAMERA
                         } else if aim.eyepiece != 0 {
                             2
                         } else {
@@ -1157,6 +1385,8 @@ impl Game for Telescope {
                     _ => {
                         if aim.has_finder != 0 {
                             1
+                        } else if aim.has_cmos() {
+                            VIEW_CAMERA
                         } else if aim.eyepiece != 0 {
                             2
                         } else {

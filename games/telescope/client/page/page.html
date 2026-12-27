@@ -157,6 +157,115 @@
     font-size:11px; color:#c86455; text-align:center; line-height:1.35
   }
 
+  /* Shed Workbench Repair Shop & 1.25" Laser Collimator Console (VIEW_WORKBENCH) */
+  #workbench {
+    position:fixed; left:50%; top:50%; transform:translate(-50%,-50%);
+    width:min(860px, calc(100vw - 48px)); max-height:86vh; overflow-y:auto;
+    padding:16px 18px; box-sizing:border-box; border-radius:12px;
+    pointer-events:auto; z-index:29;
+    background:linear-gradient(175deg, #1b1112f2 0%, #100809f5 100%);
+    border:1.5px solid #6b241f; box-shadow:0 24px 64px #000e;
+    color:#ff9482; font:13px/1.4 system-ui,-apple-system,sans-serif;
+    display:flex; flex-direction:column; gap:12px
+  }
+  #workbench .wb-head {
+    display:flex; align-items:center; justify-content:space-between; gap:10px;
+    padding-bottom:8px; border-bottom:1px solid #591c18
+  }
+  #workbench .wb-head h2 { margin:0; font-size:16px; color:#ffb6a8; letter-spacing:0.01em }
+  #workbench .wb-wallet {
+    display:flex; gap:12px; align-items:center;
+    font:600 12px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#ff9f8d
+  }
+  #workbench .wb-grid { display:grid; grid-template-columns:280px 1fr; gap:14px; align-items:start }
+  #workbench .wb-panel {
+    padding:11px 12px; border-radius:8px; background:#19090acc; border:1px solid #4d1916;
+    display:flex; flex-direction:column; gap:8px
+  }
+  #workbench .wb-panel h3 {
+    margin:0; font-size:11px; text-transform:uppercase; letter-spacing:0.09em; color:#d46b5c
+  }
+  #workbench .wb-targets { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+  #workbench .wb-svg-card {
+    display:flex; flex-direction:column; align-items:center; gap:4px;
+    padding:8px; border-radius:7px; background:#0c0304; border:1px solid #521a16
+  }
+  #workbench .wb-svg-card svg { width:112px; height:112px; display:block }
+  #workbench .wb-svg-card .wb-ring { fill:none; stroke:#7a2923; stroke-width:1.1 }
+  #workbench .wb-svg-card .wb-donut { fill:none; stroke:#e6b89c; stroke-width:1.8 }
+  #workbench .wb-svg-card .wb-pinhole { fill:#040101; stroke:#ff8a75; stroke-width:1.4 }
+  #workbench .wb-svg-card .wb-axis { stroke:#5c201b; stroke-width:0.8 }
+  #workbench .wb-svg-card .wb-dot-sec { transform:translate(var(--sec-x, 0px), var(--sec-y, 0px)) }
+  #workbench .wb-svg-card .wb-dot-ret { transform:translate(var(--ret-x, 0px), var(--ret-y, 0px)) }
+  #workbench .wb-svg-card .wb-dot circle { fill:#ff2e1f; stroke:#ffc8be; stroke-width:1.2 }
+  #workbench[data-is="off"] .wb-svg-card .wb-dot { opacity:0.12 }
+  #workbench .wb-btn-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+  #workbench .wb-btn {
+    cursor:pointer; padding:6px 10px; border-radius:6px;
+    border:1px solid #6b241f; background:#260c0c; color:#ffa291;
+    font:600 12px/1.15 system-ui,-apple-system,sans-serif
+  }
+  #workbench .wb-btn:hover { background:#3a1212; border-color:#ff755e; color:#ffd0c7 }
+  #workbench .wb-btn.ok { border-color:#4fa866; color:#9df2b0; background:#0d2113 }
+  #workbench .wb-ticket-list { display:flex; flex-direction:column; gap:6px }
+  #workbench .wb-ticket {
+    display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center;
+    padding:8px 10px; border-radius:7px; background:#1c0a0b; border:1px solid #4f1c18
+  }
+  #workbench .wb-ctrl-row {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    font-size:12px
+  }
+
+  /* Cooled CMOS/IR Live-Stacking Astrophotography Console (VIEW_CAMERA) */
+  #astro_cam {
+    position:fixed; right:20px; bottom:62px; width:336px;
+    padding:12px 14px; box-sizing:border-box; border-radius:10px;
+    pointer-events:auto; z-index:26;
+    background:linear-gradient(175deg, #1b0708e8 0%, #0d0304f2 100%);
+    border:1.5px solid #6e211c; box-shadow:0 16px 44px #000c;
+    color:#ff8f7a; font:12.5px/1.35 system-ui,-apple-system,sans-serif;
+    display:flex; flex-direction:column; gap:9px
+  }
+  #astro_cam .cam-head {
+    display:flex; align-items:center; justify-content:space-between; gap:8px;
+    padding-bottom:6px; border-bottom:1px solid #521815
+  }
+  #astro_cam .cam-head strong { font-size:13px; letter-spacing:0.05em; text-transform:uppercase; color:#ffaa9a }
+  #astro_cam .cam-grade {
+    padding:2px 8px; border-radius:999px; border:1px solid #8a2c24;
+    background:#2a0808; font:700 11px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; color:#ffbcb0
+  }
+  #astro_cam .cam-grade[data-is="gold"], #astro_cam .cam-grade[data-is="apod"] {
+    border-color:#e8be6a; color:#ffe6ad; background:#2b1f08
+  }
+  #astro_cam .cam-stats {
+    display:grid; grid-template-columns:1fr auto; gap:3px 10px;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; font-size:11.5px
+  }
+  #astro_cam .cam-row { display:flex; flex-wrap:wrap; gap:5px }
+  #astro_cam .cam-btn {
+    cursor:pointer; padding:5px 8px; border-radius:5px;
+    border:1px solid #63201b; background:#220808; color:#ff9683;
+    font:600 11.5px/1.15 system-ui,-apple-system,sans-serif
+  }
+  #astro_cam .cam-btn:hover { background:#380e0e; border-color:#ff725b }
+  #astro_cam .cam-btn[data-is="active"] {
+    background:#7a1c16; border-color:#ff8d78; color:#fff2ef
+  }
+
+  /* Shop, Sites & Quests list rows inside Field Guide */
+  #guide .shop-row, #guide .site-row, #guide .quest-row {
+    display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center;
+    padding:7px 9px; border-radius:5px;
+    background:color-mix(in srgb, var(--sel) 46%, transparent);
+    border:1px solid color-mix(in srgb, var(--ink) 16%, transparent);
+    font-size:12px
+  }
+  #guide .shop-row[data-is="owned"], #guide .quest-row[data-is="done"], #guide .site-row[data-is="active"] {
+    border-color:var(--mark); background:var(--sel)
+  }
+
   /* Auto-fading translucent eyepiece micro-vernier drawtube focus strip */
   #focus-vernier {
     position:fixed; left:50%; bottom:68px; transform:translateX(-50%);
@@ -859,6 +968,215 @@
   <div class="pad-hint" data-text="pad_hint"></div>
 </section>
 
+<section id="workbench" data-show="workbench" data-mark="wb_laser_state" data-style="--sec-x:wb_sec_x;--sec-y:wb_sec_y;--ret-x:wb_ret_x;--ret-y:wb_ret_y" aria-label="Shed Workbench Repair Shop">
+  <div class="wb-head">
+    <div>
+      <h2>Shed Workbench Repair Shop</h2>
+      <div class="wb-wallet">
+        <span data-text="wb_wallet_credits"></span>
+        <span data-text="wb_wallet_jobs"></span>
+        <span data-text="wb_wallet_rep"></span>
+        <span data-text="wb_wallet_day"></span>
+      </div>
+    </div>
+    <button id="wb_close" class="wb-btn" data-do="wb_close">✕ Exit (Q)</button>
+  </div>
+
+  <div data-show="wb_idle">
+    <div style="margin-bottom:8px;color:#d47a6c">Select a customer telescope repair commission to place onto the bench cradle:</div>
+    <div class="wb-ticket-list" data-list="wb_tickets">
+      <template>
+        <div class="wb-ticket">
+          <div>
+            <strong data-field="0"></strong> · <span data-field="1"></span>
+            <div style="font-size:11.5px;color:#cf7466" data-field="2"></div>
+          </div>
+          <button class="wb-btn" data-field-do="4" data-field="3"></button>
+        </div>
+      </template>
+    </div>
+  </div>
+
+  <div class="wb-grid" data-show="wb_active">
+    <div class="wb-panel">
+      <h3>1.25″ Laser Collimator Target</h3>
+      <div class="wb-targets">
+        <div class="wb-svg-card">
+          <svg viewBox="-60 -60 120 120" aria-hidden="true">
+            <circle class="wb-ring" cx="0" cy="0" r="52"/>
+            <line class="wb-axis" x1="-52" y1="0" x2="52" y2="0"/>
+            <line class="wb-axis" x1="0" y1="-52" x2="0" y2="52"/>
+            <circle class="wb-donut" cx="0" cy="0" r="9"/>
+            <g class="wb-dot wb-dot-sec"><circle cx="0" cy="0" r="4.2"/></g>
+          </svg>
+          <span style="font-size:10.5px" data-text="wb_sec_readout"></span>
+        </div>
+        <div class="wb-svg-card">
+          <svg viewBox="-60 -60 120 120" aria-hidden="true">
+            <circle class="wb-ring" cx="0" cy="0" r="52"/>
+            <circle class="wb-ring" cx="0" cy="0" r="34"/>
+            <circle class="wb-ring" cx="0" cy="0" r="18"/>
+            <line class="wb-axis" x1="-52" y1="0" x2="52" y2="0"/>
+            <line class="wb-axis" x1="0" y1="-52" x2="0" y2="52"/>
+            <circle class="wb-pinhole" cx="0" cy="0" r="5.5"/>
+            <g class="wb-dot wb-dot-ret"><circle cx="0" cy="0" r="4.2"/></g>
+          </svg>
+          <span style="font-size:10.5px" data-text="wb_ret_readout"></span>
+        </div>
+      </div>
+      <div class="wb-btn-row">
+        <button id="wb_laser_insert" class="wb-btn" data-do="wb_laser_insert" data-text="wb_laser_insert_label"></button>
+        <button id="wb_laser_power" class="wb-btn" data-do="wb_laser_power" data-text="wb_laser_power_label"></button>
+      </div>
+      <div style="font-size:11px;color:#cf7466" data-text="wb_collim_status"></div>
+
+      <h3>Secondary Screws (Keys 1/2/3)</h3>
+      <div class="wb-ctrl-row">
+        <span>S1 (0°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_sec 0 -2">−−</button>
+          <button class="wb-btn" data-do="wb_sec 0 -1">−</button>
+          <button class="wb-btn" data-do="wb_sec 0 1">+</button>
+          <button class="wb-btn" data-do="wb_sec 0 2">++</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span>S2 (120°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_sec 1 -2">−−</button>
+          <button class="wb-btn" data-do="wb_sec 1 -1">−</button>
+          <button class="wb-btn" data-do="wb_sec 1 1">+</button>
+          <button class="wb-btn" data-do="wb_sec 1 2">++</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span>S3 (240°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_sec 2 -2">−−</button>
+          <button class="wb-btn" data-do="wb_sec 2 -1">−</button>
+          <button class="wb-btn" data-do="wb_sec 2 1">+</button>
+          <button class="wb-btn" data-do="wb_sec 2 2">++</button>
+        </div>
+      </div>
+
+      <h3>Primary Knobs (Keys 4/5/6)</h3>
+      <div class="wb-ctrl-row">
+        <span>P1 (0°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_pri 0 -2">−−</button>
+          <button class="wb-btn" data-do="wb_pri 0 -1">−</button>
+          <button class="wb-btn" data-do="wb_pri 0 1">+</button>
+          <button class="wb-btn" data-do="wb_pri 0 2">++</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span>P2 (120°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_pri 1 -2">−−</button>
+          <button class="wb-btn" data-do="wb_pri 1 -1">−</button>
+          <button class="wb-btn" data-do="wb_pri 1 1">+</button>
+          <button class="wb-btn" data-do="wb_pri 1 2">++</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span>P3 (240°)</span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_pri 2 -2">−−</button>
+          <button class="wb-btn" data-do="wb_pri 2 -1">−</button>
+          <button class="wb-btn" data-do="wb_pri 2 1">+</button>
+          <button class="wb-btn" data-do="wb_pri 2 2">++</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="wb-panel">
+      <h3>Active Repair Order</h3>
+      <div><strong data-text="wb_job_title"></strong> · <span data-text="wb_job_stage"></span></div>
+      <div style="font-size:12px;color:#d68375" data-text="wb_job_complaint"></div>
+      <div style="font-size:11.5px;color:#ffa899" data-text="wb_faults_summary"></div>
+
+      <h3>3 Rear Mirror-Cell Retaining Bolts</h3>
+      <div class="wb-ctrl-row">
+        <span data-text="wb_bolt_0"></span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_bolt 0 0">Unscrew</button>
+          <button class="wb-btn" data-do="wb_bolt 0 1">Tighten</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span data-text="wb_bolt_1"></span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_bolt 1 0">Unscrew</button>
+          <button class="wb-btn" data-do="wb_bolt 1 1">Tighten</button>
+        </div>
+      </div>
+      <div class="wb-ctrl-row">
+        <span data-text="wb_bolt_2"></span>
+        <div class="wb-btn-row">
+          <button class="wb-btn" data-do="wb_bolt 2 0">Unscrew</button>
+          <button class="wb-btn" data-do="wb_bolt 2 1">Tighten</button>
+        </div>
+      </div>
+      <div class="wb-btn-row">
+        <button id="wb_remove_pri" class="wb-btn" data-do="wb_remove_pri">Remove Primary Mirror</button>
+        <button id="wb_reinstall_pri" class="wb-btn" data-do="wb_reinstall_pri">Reinstall Primary Mirror</button>
+      </div>
+
+      <h3>Optics &amp; Mechanical Servicing</h3>
+      <div class="wb-btn-row">
+        <button id="wb_clean" class="wb-btn" data-do="wb_clean" data-text="wb_clean_label"></button>
+        <button id="wb_clips" class="wb-btn" data-do="wb_clips" data-text="wb_clips_label"></button>
+        <button id="wb_focuser" class="wb-btn" data-do="wb_focuser" data-text="wb_focuser_label"></button>
+        <button id="wb_worm" class="wb-btn" data-do="wb_worm" data-text="wb_worm_label"></button>
+        <button id="wb_finder" class="wb-btn" data-do="wb_finder" data-text="wb_finder_label"></button>
+      </div>
+
+      <h3>Patio Night Star-Test &amp; Customer Payout</h3>
+      <div style="font-size:11.5px;color:#d47a6c" data-text="wb_star_test_info"></div>
+      <div class="wb-btn-row">
+        <button id="wb_to_patio" class="wb-btn" data-do="wb_to_patio">Take to Patio for Star-Test</button>
+        <button id="wb_star_test" class="wb-btn" data-do="wb_star_test">Verify Star-Test</button>
+        <button id="wb_to_bench" class="wb-btn" data-do="wb_to_bench">Return to Bench</button>
+        <button id="wb_collect" class="wb-btn ok" data-do="wb_collect" data-text="wb_collect_label"></button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="astro_cam" data-show="astro_cam" aria-label="Cooled CMOS/IR Live-Stacking Console">
+  <div class="cam-head">
+    <strong>Cooled CMOS / Near-IR</strong>
+    <span class="cam-grade" data-mark="cam_grade_mark" data-text="cam_grade"></span>
+  </div>
+  <div class="cam-stats">
+    <span>TEC Sensor</span><strong data-text="cam_temp"></strong>
+    <span>Dark Current</span><strong data-text="cam_dark"></strong>
+    <span>Filter Passband</span><strong data-text="cam_mode_label"></strong>
+    <span>Live Stack</span><strong data-text="cam_subs"></strong>
+    <span>Cumulative SNR</span><strong data-text="cam_snr"></strong>
+    <span>FWHM / Trail</span><strong data-text="cam_trail"></strong>
+    <span>Faintest Reach</span><strong data-text="cam_mag"></strong>
+  </div>
+  <div class="cam-row">
+    <button id="cam_cooler" class="cam-btn" data-do="cam_cooler" data-mark="cam_cooler_mark" data-text="cam_cooler_label"></button>
+    <button id="cam_stack" class="cam-btn" data-do="cam_stack" data-mark="cam_stack_mark" data-text="cam_stack_label"></button>
+    <button id="cam_sub" class="cam-btn" data-do="cam_sub">+ Sub</button>
+    <button id="cam_clear" class="cam-btn" data-do="cam_clear">Clear</button>
+  </div>
+  <div class="cam-row">
+    <button id="cam_mode_0" class="cam-btn" data-do="cam_mode 0" data-mark="cam_mode_0_mark">RGB</button>
+    <button id="cam_mode_1" class="cam-btn" data-do="cam_mode 1" data-mark="cam_mode_1_mark">H-α 656nm</button>
+    <button id="cam_mode_2" class="cam-btn" data-do="cam_mode 2" data-mark="cam_mode_2_mark">O-III 501nm</button>
+    <button id="cam_mode_3" class="cam-btn" data-do="cam_mode 3" data-mark="cam_mode_3_mark">Near-IR 850nm</button>
+  </div>
+  <div class="cam-row">
+    <button id="cam_exp_0" class="cam-btn" data-do="cam_exp 0" data-mark="cam_exp_0_mark">2s</button>
+    <button id="cam_exp_1" class="cam-btn" data-do="cam_exp 1" data-mark="cam_exp_1_mark">5s</button>
+    <button id="cam_exp_2" class="cam-btn" data-do="cam_exp 2" data-mark="cam_exp_2_mark">15s</button>
+    <button id="cam_exp_3" class="cam-btn" data-do="cam_exp 3" data-mark="cam_exp_3_mark">30s</button>
+  </div>
+</section>
+
 <div id="bubble-level" data-show="bubble_level" data-mark="bubble_ok" data-style="--bx:bubble_x;--bz:bubble_z">
   <svg viewBox="-100 -100 200 200" aria-hidden="true">
     <circle class="level-ring" cx="0" cy="0" r="92"/>
@@ -1180,6 +1498,84 @@
             </div>
           </div>
 
+          <!-- Tab 5: Workshop (Repair Shop Wallet, Active Commission & Two-Tree Upgrade Shop) -->
+          <div class="tab-pane" data-show="guide_tab=workshop">
+            <div class="pane-head">
+              <h2>Workshop &amp; Gear Shop</h2>
+              <span class="mono mark" data-text="ws_wallet_summary"></span>
+            </div>
+
+            <div class="nb-card">
+              <h2>Repair Shop Status</h2>
+              <div class="kv-list">
+                <span class="kv-k">Wallet</span>
+                <span class="kv-v mono mark" data-text="ws_credits"></span>
+                <span class="kv-k">Completed</span>
+                <span class="kv-v mono" data-text="ws_completed"></span>
+                <span class="kv-k">Active Job</span>
+                <span class="kv-v" data-text="ws_active_job"></span>
+              </div>
+              <div class="btn-row">
+                <button id="guide_open_workbench" class="nb-btn accent" data-do="wb_open">Open Shed Workbench</button>
+              </div>
+            </div>
+
+            <div class="nb-card">
+              <h2>Workshop Tools &amp; Observatory Gear</h2>
+              <div class="soft">Complete customer bench repairs or Astronomy Club quests to earn credits. Purchased gear is staged on the shed shelves.</div>
+              <div style="display:flex;flex-direction:column;gap:5px" data-list="shop_items">
+                <template>
+                  <div class="shop-row" data-field-mark="3">
+                    <div>
+                      <strong data-field="0"></strong>
+                      <div class="soft" data-field="1"></div>
+                    </div>
+                    <button class="nb-btn" data-field-do="4" data-field="2"></button>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab 6: Club & Sites (Multi-Site Dark-Sky Observatory & 8 Astronomy Club Quests) -->
+          <div class="tab-pane" data-show="guide_tab=club">
+            <div class="pane-head">
+              <h2>Astronomy Club &amp; Dark-Sky Sites</h2>
+              <span class="mono mark" data-text="club_quest_progress"></span>
+            </div>
+
+            <div class="nb-card">
+              <h2>Observing Sites</h2>
+              <div class="soft" data-text="club_active_site"></div>
+              <div style="display:flex;flex-direction:column;gap:5px" data-list="club_sites">
+                <template>
+                  <div class="site-row" data-field-mark="3">
+                    <div>
+                      <strong data-field="0"></strong>
+                      <div class="soft" data-field="1"></div>
+                    </div>
+                    <button class="nb-btn" data-field-do="4" data-field="2"></button>
+                  </div>
+                </template>
+              </div>
+            </div>
+
+            <div class="nb-card">
+              <h2>Astronomy Club Quests</h2>
+              <div style="display:flex;flex-direction:column;gap:5px" data-list="club_quests">
+                <template>
+                  <div class="quest-row" data-field-mark="3">
+                    <div>
+                      <strong data-field="0"></strong>
+                      <div class="soft" data-field="1"></div>
+                    </div>
+                    <span class="mono mark" data-field="2"></span>
+                  </div>
+                </template>
+              </div>
+            </div>
+          </div>
+
           <!-- Tab 4: Keys (Structured Controls Reference with Sticky Footer) -->
           <div class="tab-pane tab-pane-keys" data-show="guide_tab=keys">
             <div class="pane-head">
@@ -1259,6 +1655,8 @@
       <button id="tab_sky" class="tab" data-do="tab_sky" data-mark="tab_sky_mark">Sky</button>
       <button id="tab_gear" class="tab" data-do="tab_gear" data-mark="tab_gear_mark">Gear</button>
       <button id="tab_nights" class="tab" data-do="tab_nights" data-mark="tab_nights_mark">Nights</button>
+      <button id="tab_workshop" class="tab" data-do="tab_workshop" data-mark="tab_workshop_mark">Shop</button>
+      <button id="tab_club" class="tab" data-do="tab_club" data-mark="tab_club_mark">Club</button>
       <button id="tab_keys" class="tab" data-do="tab_keys" data-mark="tab_keys_mark">Keys</button>
     </nav>
   </section>

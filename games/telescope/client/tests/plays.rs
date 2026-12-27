@@ -11,8 +11,10 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_EQ_AIM,
-    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_BINOS, VIEW_CAMERA,
+    VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, VIEW_PAD,
+    VIEW_WORKBENCH,
+    astro_cam::{ObservatoryProgress, QualityGrade, QuestId, SensorMode, SiteId},
     eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
     goto_pad::{AlignmentMode, GotoPad, PadNotice, PadScreen, PierSide},
@@ -26,10 +28,12 @@ use telescope_shared::{
         LIGHT_BED, LIGHT_LIVING, LIGHT_PORCH, LIGHT_STRINGS, PLAYER_SPAWN, SHED_RED, SHED_WHITE,
     },
     items::{
-        self, BEARING_HEIGHT, GearItem, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5,
-        PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
-        PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_RED_DOT, PART_TRIPOD, STATE_CARRIED,
-        STATE_FITTED, STATE_HOME, STATE_LOOSE,
+        self, BEARING_HEIGHT, GearItem, PART_ALTAZ_HEAD, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8,
+        PART_BURROW_127, PART_CMOS_CAMERA, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_6,
+        PART_EYEPIECE_9, PART_EYEPIECE_13, PART_EYEPIECE_20, PART_EYEPIECE_32, PART_EYEPIECE_40,
+        PART_FILTER_MOON, PART_FILTER_UHC, PART_FINDER_850, PART_HAND_PAD, PART_LARKSPUR_80, PART_MERIDIAN_8,
+        PART_RED_DOT, PART_STAR_DIAGONAL, PART_TRIPOD, SHED_WORKBENCH_LASER, STATE_CARRIED, STATE_FITTED,
+        STATE_HOME, STATE_LOOSE,
     },
     lessons::LessonKind,
     logbook,
@@ -38,6 +42,7 @@ use telescope_shared::{
         GOTO_SLEWING, LOCK_SCREWS_TOTAL, RigOptics,
     },
     patio_props,
+    repair_sim::{self, CradleState, JobStage, UpgradeId, WorkshopState},
     seasons::{MoonMode, NightConfig, NightPreset},
     sky::{DEG, Optic, SkyState, angles, equatorial},
     tools::{
@@ -156,6 +161,43 @@ fn load_workshop_meshes(game: &mut Game) {
     pack.more(&bytes).unwrap();
     let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
     while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_burrow_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/burrow.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.burrow_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn load_observatory_gear_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/observatory_gear.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.observatory_gear_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
+fn workshop_state(game: &Game) -> WorkshopState {
+    items::workshop_state(&game.host.world).expect("WorkshopState must be spawned on root")
+}
+
+fn observatory_progress(game: &Game) -> ObservatoryProgress {
+    items::observatory_progress(&game.host.world).expect("ObservatoryProgress must be spawned on root")
+}
+
+fn ask_ui(game: &mut Game, action: &str) {
+    game.seats[0].controls.asked.push(action.to_owned());
+    game.steps(12);
 }
 
 fn house_life(game: &Game) -> HouseLife {
@@ -5821,4 +5863,399 @@ fn gap8_physical_rear_collimation_knobs_on_big_tub_8() {
             opt_ccw.collim_error_arcmin()
         );
     }
+}
+
+#[test]
+fn gap9_workbench_repair_laser_collimation_star_test_payout_and_shop() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // Walk up to the shed workbench repair station where the physical 1.25" laser collimator rests.
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.66));
+    face(&mut game, SHED_WORKBENCH_LASER + Vec3::Y * 0.025);
+    assert!(
+        game.seats[0].page.value("prompt").contains("workbench repair shop"),
+        "expected workbench prompt, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    // Physical laser collimator renders on the bench and highlights amber when aimed at!
+    {
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let laser = scene
+            .bodies
+            .iter()
+            .find(|b| b.id == named("workshop_laser", 0))
+            .expect("physical laser_collimator must render on shed workbench");
+        assert!(laser.highlight.x > 0.5, "workbench laser collimator must highlight amber");
+    }
+
+    // Press E to open VIEW_WORKBENCH!
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    assert_eq!(aim(&game).view, VIEW_WORKBENCH);
+    assert_eq!(game.seats[0].page.value("workbench"), "1");
+    assert_eq!(game.seats[0].page.value("wb_idle"), "1");
+
+    // Accept Ticket #1 (Arthur Vance — Big Tub 8: dusty primary mirror, pinched clips, primary collimation).
+    ask_ui(&mut game, "wb_accept 1");
+    let ws0 = workshop_state(&game);
+    assert_eq!(ws0.ticket_id, 1);
+    assert_eq!(ws0.stage(), JobStage::OnBench);
+    assert_eq!(ws0.cradle(), CradleState::TubeOnBench);
+    assert!(ws0.dust_level > 0.5 && ws0.clip_pinch > 0.5 && ws0.pri_tilt_error_arcmin() > 4.0);
+
+    // Unscrew all 3 rear mirror-cell retaining bolts (3 clicks each -> 0.0).
+    for bolt in 0..3 {
+        for _ in 0..3 {
+            ask_ui(&mut game, &format!("wb_bolt {bolt} 0"));
+        }
+    }
+    assert!(workshop_state(&game).all_cell_bolts_removed());
+
+    // Remove primary mirror, clean dust & relieve pinched mirror clips, reinstall & tighten all 3 bolts.
+    ask_ui(&mut game, "wb_remove_pri");
+    assert_eq!(workshop_state(&game).cradle(), CradleState::PrimaryRemoved);
+    for _ in 0..3 {
+        ask_ui(&mut game, "wb_clean");
+        ask_ui(&mut game, "wb_clips");
+    }
+    assert!(workshop_state(&game).dust_level <= repair_sim::DUST_PASS_TOLERANCE);
+    assert!(workshop_state(&game).clip_pinch <= repair_sim::CLIP_PINCH_PASS_TOLERANCE);
+
+    ask_ui(&mut game, "wb_reinstall_pri");
+    assert_eq!(workshop_state(&game).cradle(), CradleState::TubeOnBench);
+    for bolt in 0..3 {
+        for _ in 0..3 {
+            ask_ui(&mut game, &format!("wb_bolt {bolt} 1"));
+        }
+    }
+    assert!(workshop_state(&game).all_cell_bolts_tight());
+
+    // Insert & switch ON the physical 1.25" laser collimator -> renders in tube focuser with red spot puff!
+    ask_ui(&mut game, "wb_laser_insert");
+    ask_ui(&mut game, "wb_laser_power");
+    let ws_laser = workshop_state(&game);
+    assert!(ws_laser.laser_inserted && ws_laser.laser_on);
+    let hits_before = ws_laser.current_laser_hits().expect("laser hits active");
+    assert!(!hits_before.fully_collimated);
+    assert!(
+        game.seats[0]
+            .scene
+            .as_ref()
+            .unwrap()
+            .puffs
+            .iter()
+            .any(|p| p.kind == PuffKind::Point && p.color.x > 0.9 && p.color.y < 0.2),
+        "powered 1.25\" laser collimator must emit glowing crimson beam dot; client ws={:?}, puffs={:?}",
+        items::workshop_state(game.seats[0].world()),
+        game.seats[0].scene.as_ref().unwrap().puffs.len()
+    );
+
+    // Iteratively steer the 3 primary collimation knobs (0°, 120°, 240°) onto the 45° bullseye pinhole!
+    for _ in 0..40 {
+        let ws = workshop_state(&game);
+        if ws.current_laser_hits().is_ok_and(|h| h.fully_collimated && ws.is_precision_collimated()) {
+            break;
+        }
+        let (_, pri_turns) = ws.suggest_collimation_turns();
+        let (best_k, best_turn) =
+            pri_turns.iter().enumerate().max_by(|a, b| a.1.abs().total_cmp(&b.1.abs())).unwrap();
+        let dir = if best_turn.abs() >= 0.20 {
+            if *best_turn > 0.0 { 2 } else { -2 }
+        } else if *best_turn > 0.0 {
+            1
+        } else {
+            -1
+        };
+        ask_ui(&mut game, &format!("wb_pri {best_k} {dir}"));
+    }
+    let ws_collim = workshop_state(&game);
+    let hits_after = ws_collim.current_laser_hits().unwrap();
+    assert!(
+        hits_after.fully_collimated,
+        "return laser dot must sit inside 45° pinhole (err={:.2} mm)",
+        hits_after.return_err_mm
+    );
+
+    // Remove laser collimator, take tube to patio, pass night star-test, collect next-day payout!
+    ask_ui(&mut game, "wb_laser_insert");
+    assert!(!workshop_state(&game).laser_inserted);
+    ask_ui(&mut game, "wb_to_patio");
+    assert_eq!(workshop_state(&game).cradle(), CradleState::OnPatioForStarTest);
+    ask_ui(&mut game, "wb_star_test");
+    assert_eq!(workshop_state(&game).stage(), JobStage::VerifiedReadyForReturn);
+    assert!(workshop_state(&game).star_test_verified);
+
+    ask_ui(&mut game, "wb_collect");
+    let ws_paid = workshop_state(&game);
+    assert_eq!(ws_paid.stage(), JobStage::Idle);
+    assert_eq!(ws_paid.completed_jobs, 1);
+    assert_eq!(ws_paid.day, 2);
+    assert!(ws_paid.credits >= 315, "expected base + star-test payout >= 315 cr, got {}", ws_paid.credits);
+    assert_eq!(observatory_progress(&game).verified_repairs, 1);
+    assert_eq!(observatory_progress(&game).credits, ws_paid.credits);
+
+    // Exit workbench, open Field Guide Workshop tab, and purchase LensCleaningKit (150 cr)!
+    ask_ui(&mut game, "wb_close");
+    assert_eq!(aim(&game).view, 0);
+    game.seats[0].press("Tab");
+    game.steps(6);
+    ask_ui(&mut game, "tab_workshop");
+    let credits_before_buy = workshop_state(&game).credits;
+    ask_ui(&mut game, &format!("shop_buy {}", UpgradeId::LensCleaningKit.as_u8()));
+    let ws_after_buy = workshop_state(&game);
+    assert!(ws_after_buy.has_upgrade(UpgradeId::LensCleaningKit));
+    assert_eq!(ws_after_buy.credits, credits_before_buy - UpgradeId::LensCleaningKit.cost());
+    assert_eq!(observatory_progress(&game).credits, ws_after_buy.credits);
+}
+
+#[test]
+fn gap10_expanded_gear_altaz_burrow127_meridian8_eyepieces_and_star_diagonal() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_workshop_meshes(&mut game);
+    load_burrow_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    game.steps(4);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let altaz = gear_entity(&game, PART_ALTAZ_HEAD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let burrow = gear_entity(&game, PART_BURROW_127);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let diag = gear_entity(&game, PART_STAR_DIAGONAL);
+    let finder = gear_entity(&game, PART_FINDER_850);
+
+    // 1. Mount Alt-Az Head on Tripod top (0, 0.920, 0) + Burrow 127 Mak-Cass (127 mm f/11.8, FL 1500 mm)!
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, altaz));
+    assert!(items::fit_item(&mut game.host.world, player, altaz, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, burrow));
+    assert!(items::fit_item(&mut game.host.world, player, burrow, altaz));
+    assert!(items::pick_up(&mut game.host.world, player, finder));
+    assert!(items::fit_item(&mut game.host.world, player, finder, burrow));
+    game.steps(8);
+
+    // Verify Alt-Az Head sits exactly at tripod top (0, 0.920, 0) and Burrow 127 renders!
+    let altaz_at = game.host.world.get::<Spot>(altaz).unwrap().at.narrow();
+    assert!((altaz_at.y - (0.035 + items::TRIPOD_TOP_HEIGHT)).abs() < 1e-4);
+
+    // Check straight-through (no diagonal -> inverted) vs 90° Star Diagonal (upright, mirror-flipped)
+    // across all 4 new eyepieces (40 mm, 20 mm, 13 mm, 6 mm) on Burrow 127 (FL = 1500 mm)!
+    for (ep_kind, expected_power) in [
+        (PART_EYEPIECE_40, 1500.0 / 40.0),
+        (PART_EYEPIECE_20, 1500.0 / 20.0),
+        (PART_EYEPIECE_13, 1500.0 / 13.0),
+        (PART_EYEPIECE_6, 1500.0 / 6.0),
+    ] {
+        let ep = gear_entity(&game, ep_kind);
+        assert!(items::pick_up(&mut game.host.world, player, ep));
+        assert!(items::fit_item(&mut game.host.world, player, ep, burrow));
+        let straight = Optic::Custom {
+            tube_kind: PART_BURROW_127,
+            eyepiece_kind: ep_kind,
+            barlow: false,
+            diagonal: false,
+        };
+        assert!((straight.power() - expected_power).abs() < 1e-3);
+        assert!(straight.is_inverted() && !straight.is_mirror_flipped());
+
+        // Fit physical 90° Star Diagonal -> upright mirror-flipped!
+        assert!(items::pick_up(&mut game.host.world, player, diag));
+        assert!(items::fit_item(&mut game.host.world, player, diag, burrow));
+        let with_diag = Optic::Custom {
+            tube_kind: PART_BURROW_127,
+            eyepiece_kind: ep_kind,
+            barlow: false,
+            diagonal: true,
+        };
+        assert!((with_diag.power() - expected_power).abs() < 1e-3);
+        assert!(!with_diag.is_inverted() && with_diag.is_mirror_flipped());
+        game.steps(4);
+
+        // Clean up diagonal and eyepiece for next iteration.
+        assert!(items::remove_item(&mut game.host.world, player, diag));
+        assert!(items::put_home(&mut game.host.world, player, diag));
+        assert!(items::remove_item(&mut game.host.world, player, ep));
+        assert!(items::put_home(&mut game.host.world, player, ep));
+    }
+
+    // 2. Swap to EQ Head + Meridian 8" f/10 SCT (FL = 2032 mm) + 90° Star Diagonal + 40/20/13/6 mm eyepieces!
+    assert!(items::remove_item(&mut game.host.world, player, finder));
+    assert!(items::put_home(&mut game.host.world, player, finder));
+    assert!(items::remove_item(&mut game.host.world, player, burrow));
+    assert!(items::put_home(&mut game.host.world, player, burrow));
+    assert!(items::remove_item(&mut game.host.world, player, altaz));
+    assert!(items::put_home(&mut game.host.world, player, altaz));
+
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, diag));
+    assert!(items::fit_item(&mut game.host.world, player, diag, meridian));
+    let ep6 = gear_entity(&game, PART_EYEPIECE_6);
+    assert!(items::pick_up(&mut game.host.world, player, ep6));
+    assert!(items::fit_item(&mut game.host.world, player, ep6, meridian));
+    game.steps(8);
+
+    // Verify exact Meridian 8" magnifications (2032 mm / 40, 20, 13, 6 mm) and rendered meshes!
+    for (ep_kind, expected_power) in [
+        (PART_EYEPIECE_40, 2032.0 / 40.0),
+        (PART_EYEPIECE_20, 2032.0 / 20.0),
+        (PART_EYEPIECE_13, 2032.0 / 13.0),
+        (PART_EYEPIECE_6, 2032.0 / 6.0),
+    ] {
+        let opt = Optic::Custom {
+            tube_kind: PART_MERIDIAN_8,
+            eyepiece_kind: ep_kind,
+            barlow: false,
+            diagonal: true,
+        };
+        assert!((opt.power() - expected_power).abs() < 1e-3);
+        assert!((opt.aperture_mm() - 203.2).abs() < 1e-3);
+        assert!(!opt.is_inverted() && opt.is_mirror_flipped());
+    }
+    let scene = game.seats[0].scene.as_ref().unwrap();
+    assert!(scene.bodies.iter().any(|b| b.id == named("equipment", 22)), "meridian8 mesh must render");
+    assert!(scene.bodies.iter().any(|b| b.id == named("equipment", 27)), "star_diagonal mesh must render");
+    assert!(scene.bodies.iter().any(|b| b.id == named("equipment", 26)), "eyepiece_6 mesh must render");
+}
+
+#[test]
+fn gap11_cooled_cmos_ir_live_stacking_club_quests_and_dark_sky_sites() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_observatory_gear_meshes(&mut game);
+    exit_house_to_patio(&mut game);
+
+    let player = game.host.world.view::<&Aim>().next().unwrap().0;
+    let tripod = gear_entity(&game, PART_TRIPOD);
+    let eq_head = gear_entity(&game, PART_EQ_HEAD);
+    let cw5 = gear_entity(&game, PART_CW5);
+    let meridian = gear_entity(&game, PART_MERIDIAN_8);
+    let cam = gear_entity(&game, PART_CMOS_CAMERA);
+
+    // Assemble polar-aligned EQ rig with Meridian 8" + Cooled CMOS/IR camera!
+    assert!(items::pick_up(&mut game.host.world, player, tripod));
+    assert!(items::place_base(&mut game.host.world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
+    assert!(items::pick_up(&mut game.host.world, player, eq_head));
+    assert!(items::fit_item(&mut game.host.world, player, eq_head, tripod));
+    assert!(items::pick_up(&mut game.host.world, player, cw5));
+    assert!(items::fit_item(&mut game.host.world, player, cw5, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, meridian));
+    assert!(items::fit_item(&mut game.host.world, player, meridian, eq_head));
+    assert!(items::pick_up(&mut game.host.world, player, cam));
+    assert!(items::fit_item(&mut game.host.world, player, cam, meridian));
+
+    // Zero polar alignment (< 0.15° -> auto-completes Quest #2 Precision Polar!) and lock clutches.
+    {
+        let mut eq = game.host.world.get_mut::<EqSetup>(tripod).unwrap();
+        eq.level_x_deg = 0.0;
+        eq.level_z_deg = 0.0;
+        eq.polar_az_err_deg = 0.02;
+        eq.polar_alt_err_deg = 0.02;
+        eq.lock_clutches();
+    }
+    if let Some(root) = items::rig_fasteners_entity(&game.host.world) {
+        let mut fast = game.host.world.get_mut::<RigFasteners>(root).unwrap();
+        for id in FastenerId::PIER_BOLTS {
+            fast.set_immediate(id, true);
+        }
+        fast.set_immediate(FastenerId::ClutchRa, true);
+        fast.set_immediate(FastenerId::ClutchDec, true);
+    }
+    game.steps(8);
+    assert!(
+        observatory_progress(&game).is_quest_completed(QuestId::PrecisionPolar),
+        "polar error < 0.15° must auto-complete Quest #2 Precision Polar"
+    );
+
+    // Walk up to the mounted CMOS camera and press E to enter VIEW_CAMERA!
+    let cam_at = game.host.world.get::<Spot>(cam).unwrap().at.narrow();
+    walk_to(&mut game, Vec3::new(cam_at.x, 0.035, cam_at.z + 0.95));
+    face(&mut game, cam_at);
+    game.seats[0].press("KeyE");
+    game.steps(10);
+    assert_eq!(aim(&game).view, VIEW_CAMERA);
+    assert_eq!(game.seats[0].page.value("astro_cam"), "1");
+
+    // Power ON the TEC Cooler (+6°C -> -10°C at 1.2°C/s -> 15 seconds cools cleanly to -10°C)!
+    ask_ui(&mut game, "cam_cooler");
+    for _ in 0..15 {
+        game.steps(60);
+    }
+    let cooled = observatory_progress(&game);
+    assert!(cooled.is_cooler_regulated(), "sensor must regulate at -10°C, got {:.2}°C", cooled.sensor_temp_c);
+    assert!((cooled.thermal_noise_reduction_factor() - 8.0).abs() < 0.05);
+
+    // Cycle RGB -> H-α -> O-III -> Near-IR -> H-α, select M42 + 30s subframes, stack to Gold & APOD!
+    ask_ui(&mut game, "cam_mode 1");
+    assert_eq!(observatory_progress(&game).mode(), SensorMode::HAlpha);
+    ask_ui(&mut game, "cam_mode 2");
+    assert_eq!(observatory_progress(&game).mode(), SensorMode::OiiiNarrowband);
+    ask_ui(&mut game, "cam_mode 3");
+    assert_eq!(observatory_progress(&game).mode(), SensorMode::NearInfrared);
+    ask_ui(&mut game, "cam_mode 1"); // H-α 656.3 nm for M42!
+    ask_ui(&mut game, "cam_exp 3"); // 30s subs!
+
+    // Select M42 and set Moonless so H-α emission stack achieves crisp APOD grade cleanly.
+    let m42_idx = guide::find_target("M42").unwrap().0;
+    ask_ui(&mut game, &format!("target {m42_idx}"));
+    ask_ui(&mut game, "moon_new");
+    for _ in 0..14 {
+        ask_ui(&mut game, "cam_sub");
+    }
+    let stacked = observatory_progress(&game);
+    assert!(stacked.sub_count >= 12);
+    assert_eq!(stacked.quality_grade(), QualityGrade::Apod);
+    assert!(stacked.is_quest_completed(QuestId::NarrowbandNebulae));
+    assert!(stacked.is_site_unlocked(SiteId::HighDesertMesa));
+
+    // Complete remaining club quests -> unlocks MountainObservatory (Bortle 1, 0.65" seeing)!
+    {
+        let root = items::observatory_progress_entity(&game.host.world).unwrap();
+        let mut obs = game.host.world.get_mut::<ObservatoryProgress>(root).unwrap();
+        obs.record_visual_target("Moon");
+        obs.record_visual_target("Jupiter");
+        obs.record_double_double_split(150.0, 1.4).unwrap();
+        obs.record_messier_count(10);
+        for _ in 0..3 {
+            obs.record_verified_repair();
+        }
+        obs.record_iss_observation(true);
+    }
+    game.steps(6);
+    let done_obs = observatory_progress(&game);
+    assert_eq!(done_obs.completed_quest_count(), 8);
+    assert!(done_obs.is_site_unlocked(SiteId::MountainObservatory));
+
+    // Travel from BackyardPatio (Bortle 4, 1.6") -> MountainObservatory (Bortle 1, 0.65")!
+    let mut moonless_cfg = NightConfig::default();
+    moonless_cfg.set_moon_mode(MoonMode::NewMoon);
+    let sky_backyard = SkyState::at_site(0.0, 0.0, 1.0, moonless_cfg, SiteId::BackyardPatio);
+    ask_ui(&mut game, &format!("site_go {}", SiteId::MountainObservatory.as_u8()));
+    let at_summit = observatory_progress(&game);
+    assert_eq!(at_summit.site(), SiteId::MountainObservatory);
+    let sky_summit = SkyState::at_site(0.0, 0.0, 1.0, moonless_cfg, at_summit.site());
+    assert!(
+        sky_summit.night.sqm > sky_backyard.night.sqm + 0.8,
+        "MountainObservatory SQM ({:.2}) must be visibly darker than BackyardPatio ({:.2})",
+        sky_summit.night.sqm,
+        sky_backyard.night.sqm
+    );
+    let see_backyard =
+        optics_sim::seeing_arcsec_at_site(60.0 * DEG, 0.0, SiteId::BackyardPatio.spec().seeing_arcsec);
+    let see_summit = optics_sim::seeing_arcsec_at_site(60.0 * DEG, 0.0, at_summit.site_spec().seeing_arcsec);
+    assert!(
+        see_summit < 0.65 && see_summit < see_backyard * 0.5,
+        "MountainObservatory seeing ({see_summit:.2}\") must be sub-arcsecond vs Backyard ({see_backyard:.2}\")"
+    );
 }

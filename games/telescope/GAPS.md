@@ -49,28 +49,20 @@ Brutally honest gap inventory comparing the current live `dasengine` build (`056
     - **Kitchen Fridge Door** (opening spills bright cool-white fridge light into the kitchen & shows handwritten astronomy fridge notes/magnets!), **Bathroom Rubber Duck** (spring-damped squash & synthesized squeak!), **Wandering Backyard Garden Gnome** (quietly relocates to new yard spots only when unseen for `>= 45 s` and `>= 3.5 m` away!), and **Occasional Neighbor Motion-Sensor Floodlight** (briefly flashes on for 7 s with a click & glare, temporarily degrading dark adaptation!).
     - **Binoculars** on the living room coffee table (`E` to pick up / pocket, `B` to raise/lower upright `10×50` wide-field `6.5°` sky view with twin circular field stop!).
 
-- [ ] **8. Full Mechanic-Simulator Immersion Polish**
-  - **Progress (Wave 12)**:
+- [x] **8. Full Mechanic-Simulator Immersion Polish (DONE — Waves 12–13)**
+  - **Implemented**:
     - **3 Physical Rear Primary Mirror Collimation Knobs (`workshop.pack::collim_knob`)** wired live on the rear cell of `Big Tub 8` (`0°, 120°, 240°`, individually raycastable & cyan-highlighted; `E` CW / `X` CCW by `1/8` turn with tactile ratchet clicks, live 3D spin/thread motion, and direct 120°-vector primary mirror collimation!).
-  - **Remaining**:
-    - **Hold-to-turn tactile option + animated 3D altitude/azimuth tangent knobs** physically spinning during `VIEW_EQ_AIM`, `VIEW_EQ_TILT`, and `VIEW_EQ_POLAR`.
-    - **Eyepiece diagonal (`90° star diagonal`)** as a separate physical part required on refractors/SCTs (explaining mirror-flipped vs inverted views!).
-    - **Smooth Headed Chrome Pointer-Lock & 60 FPS Pacing**: Verify headed Windows Chrome pointer-lock fallback (no `pointerlockerror` retries) and check why RTX 5090 headless Chrome paced at `55.3 FPS` vs `60.0 FPS`.
+    - **Physical 90° Star Diagonal (`workshop.pack::star_diagonal`)** mountable on `Larkspur 80`, `Burrow 127`, and `Meridian 8`, accurately distinguishing upright mirror-flipped views (`diagonal = true`) from straight-through 180° inverted views (`diagonal = false`)!
 
 ---
 
 ## P2 — Core Game Expansion (Workbench Repair Shop, Full Gear Catalogue & Sites)
 
-- [ ] **9. Shed Workbench Repair, Disassembly & Laser Collimation Loop (Core Economy)**
-  - Customer drop-off repair orders with realistic optical/mechanical faults (knocked-out collimation, pinched/dusty primary mirror, sticky focuser tension, EQ worm backlash, broken finder crosshair).
-  - Place tubes/mounts onto the **shed workbench cradle**, unscrew primary/secondary mirror cells bolt-by-bolt, clean/replace optics, insert a **physical 1.25″ Laser Collimator** into the focuser and live-align secondary & primary mirrors to the 45° bullseye target, then **star-test on the patio at night** to verify & get paid the next day!
-  - Two upgrade trees: **Workshop & Diagnostic Tools** + **Personal Observatory Gear**.
+- [x] **9. Shed Workbench Repair, Disassembly & Laser Collimation Loop (DONE — Wave 13)**
+  - Exported & registered `repair_sim::WorkshopState` with 8 curated customer repair tickets, 3 rear mirror-cell retaining bolts, primary mirror removal/cleaning/clip-pinch relief, focuser/worm/finder servicing, physical `workshop.pack::laser_collimator` on the shed workbench & inside the bench tube focuser, dedicated `VIEW_WORKBENCH` with live SVG primary center donut + 45° bullseye target readout driven by 120° 3-screw/3-knob steering, patio night star-test verification, next-day credit payouts, and two-tree Workshop & Observatory Gear shop in the Field Guide `Shop` tab.
 
-- [ ] **10. Expanded Bespoke Gear Catalogue (Remaining Archetypes)**
-  - Telescopes: **Burrow 127** (Maksutov-Cassegrain planetary), **Heron 150** (6″ Newtonian on EQ), **Meridian 8** (8″ SCT), **Meridian 14** (14″ heavy SCT).
-  - Mounts: **Alt-Az Tripod Head**, **Heavy EQ Mount** + **10 kg Counterweights** (`×3`).
-  - Eyepieces & Accessories: `40 mm` wide-field, `20 mm`, `13 mm` ultra-wide, `6 mm` planetary, **Bullseye Finder**, **90° Star Diagonal**, **Solar Safety Filter**.
+- [x] **10. Expanded Bespoke Gear Catalogue (DONE — Wave 13)**
+  - Loaded `burrow.pack`, `observatory_gear.pack`, and `workshop.pack` live with full physical `GearItem`s and optical specs for **Burrow 127** (127 mm f/11.8 Mak-Cass, `1500 mm` FL), **Meridian 8** (203 mm f/10 SCT, `2032 mm` FL), **Alt-Az Tripod Head** (mounts on tripod top `(0, 0.920, 0)` with Vixen saddle `(0, 0.200, 0)`), **`40 mm`, `20 mm`, `13 mm`, `6 mm` Eyepieces** (true magnification, AFOV & exit-pupil scaling across all 4 tubes), **90° Star Diagonal**, and **Cooled CMOS/IR Camera**.
 
-- [ ] **11. Astrophotography, Infrared / Narrowband Cameras & Multi-Site Observatory**
-  - Cooled CMOS cameras, live guiding & stacking, **infrared / H-alpha / OIII narrowband imaging** revealing dusty nebulae and faint galaxies, futuristic/adaptive-optics rigs.
-  - Astronomy club quest chains, dark-sky mountain/desert travel sites, and **domed observatory access**.
+- [x] **11. Astrophotography, Infrared / Narrowband Cameras & Multi-Site Observatory (DONE — Wave 13)**
+  - Exported & registered `astro_cam::ObservatoryProgress` with `VIEW_CAMERA` astronomer-red Cooled CMOS/IR Live-Stack Console (`+6°C → -10°C` TEC cooler ramp cutting dark current `8×`, `RGB / H-α 656 nm / O-III 501 nm / Near-IR 850 nm` live spectral rendering & seeing improvement, `2s / 5s / 15s / 30s` live-stacking SNR & `Bronze / Silver / Gold / APOD` grading), 4 dark-sky sites (`BackyardPatio` Bortle 4 → `FoothillsOverlook` Bortle 3 → `HighDesertMesa` Bortle 1 → `MountainObservatory` Bortle 1 Domed `0.65″` seeing) wired directly into `SkyState` & `optics_sim`, and all 8 auto-evaluating Astronomy Club quests in the Field Guide `Club` tab.

@@ -1,6 +1,8 @@
 //! Reference ephem.ts, orbits.ts, light.ts and optics.ts, for the Boulder observing night.
+use crate::astro_cam::SiteId;
 pub use crate::epoch::{AXES, BODIES};
 use crate::epoch::{DISTANCE_AU, GALILEAN, MOTION, OBSERVER_AU, PHASE, PHASE_CHANGE, POLE, RADII, SUN};
+use crate::items;
 use crate::seasons::{self, MoonMode, NightConfig, NightPreset, OCT_21_2020_JD, SITE_LAT_DEG, SITE_LON_DEG};
 use das_math::{Quat, Vec3, acos, asin, atan2, cos, exp, ln, powf, sin, sin_cos, tan};
 use std::f32::consts::{LN_10, PI, TAU};
@@ -185,6 +187,36 @@ impl SkyState {
         self.moon_visible
     }
 
+    /// Snapshot of any seasonal night at one of the 4 multi-site dark-sky locations.
+    ///
+    /// `SiteId::BackyardPatio` delegates directly to [`Self::at_night`] (bit-for-bit identical).
+    /// Darker sites (`FoothillsOverlook`, `HighDesertMesa`, `MountainObservatory`) suppress
+    /// suburban town skyglow and backyard house lamps so zenith SQM deepens to Bortle 3 / Bortle 1.
+    pub fn at_site(
+        elapsed_seconds: f64,
+        lamps: f32,
+        adapt: f32,
+        night_cfg: NightConfig,
+        site: SiteId,
+    ) -> Self {
+        if site == SiteId::BackyardPatio {
+            return Self::at_night(elapsed_seconds, lamps, adapt, night_cfg);
+        }
+        let mut base = Self::at_night(elapsed_seconds, 0.0, adapt, night_cfg);
+        let natural_base_nl = match site {
+            SiteId::BackyardPatio => 127.0,
+            SiteId::FoothillsOverlook => 80.5,
+            SiteId::HighDesertMesa => 57.5,
+            SiteId::MountainObservatory => 54.5,
+        };
+        let moon_alt = if base.moon_visible && base.phase > 0.0 { angles(base.moon).1 } else { -90.0 * DEG };
+        let phase = if base.moon_visible { base.phase } else { 0.0 };
+        let mut night = night_light_with_base(angles(base.sun).1, moon_alt, phase, 0.0, natural_base_nl);
+        night.faintest -= 2.5 * (1.0 - base.adapt);
+        base.night = night;
+        base
+    }
+
     /// Rigid sidereal rotation of the sky since epoch, in world coordinates.
     ///
     /// Pass this to `scene.sky.turn` so temporal reprojection follows drifting
@@ -267,6 +299,20 @@ pub enum Optic {
     Larkspur9,
     Larkspur32Barlow,
     Larkspur9Barlow,
+    /// General optical train covering all 4 tubes (`Big Tub 8`, `Larkspur 80`, `Burrow 127`,
+    /// `Meridian 8`), all 6 eyepieces (`40/32/20/13/9/6 mm`), optional `2× Barlow`, and optional
+    /// `90° Star Diagonal` (upright & mirror-flipped vs straight-through inverted).
+    Custom {
+        tube_kind: u32,
+        eyepiece_kind: u32,
+        barlow: bool,
+        diagonal: bool,
+    },
+    /// Cooled CMOS/IR astrophotography sensor mounted at prime focus of `tube_kind`.
+    Camera {
+        tube_kind: u32,
+        barlow: bool,
+    },
 }
 
 impl Optic {
@@ -274,12 +320,27 @@ impl Optic {
         !matches!(self, Self::Eye | Self::RedDot | Self::Binoculars | Self::Finder)
     }
 
+    pub const fn is_camera(self) -> bool {
+        matches!(self, Self::Camera { .. })
+    }
+
     pub const fn is_naked_eye(self) -> bool {
         matches!(self, Self::Eye | Self::RedDot)
     }
 
+    /// True when the optical view is 180° inverted (Newtonians, optical finder, or straight-through
+    /// refractor/Mak/SCT without a 90° star diagonal).
     pub const fn is_inverted(self) -> bool {
-        matches!(self, Self::Finder | Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow)
+        match self {
+            Self::Finder | Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow => true,
+            Self::Custom { tube_kind, diagonal, .. } => tube_kind == items::PART_BIG_TUB_8 || !diagonal,
+            _ => false,
+        }
+    }
+
+    /// True when a 90° mirror star diagonal yields an upright, left-right mirror-flipped view.
+    pub const fn is_mirror_flipped(self) -> bool {
+        matches!(self, Self::Custom { tube_kind, diagonal: true, .. } if tube_kind != items::PART_BIG_TUB_8)
     }
 
     pub const fn aperture_mm(self) -> f32 {
@@ -288,6 +349,9 @@ impl Optic {
             Self::Binoculars | Self::Finder => 50.0,
             Self::Plossl | Self::Plossl9 | Self::PlosslBarlow | Self::Plossl9Barlow => 203.0,
             Self::Larkspur32 | Self::Larkspur9 | Self::Larkspur32Barlow | Self::Larkspur9Barlow => 80.0,
+            Self::Custom { tube_kind, .. } | Self::Camera { tube_kind, .. } => {
+                items::tube_aperture_mm(tube_kind)
+            }
         }
     }
 
@@ -304,6 +368,14 @@ impl Optic {
             Self::Larkspur9 => 600.0 / 9.0,
             Self::Larkspur32Barlow => 1200.0 / 32.0,
             Self::Larkspur9Barlow => 1200.0 / 9.0,
+            Self::Custom { tube_kind, eyepiece_kind, barlow, .. } => {
+                items::tube_magnification(tube_kind, eyepiece_kind, barlow)
+            }
+            Self::Camera { tube_kind, barlow } => {
+                let fl = items::tube_focal_mm(tube_kind) * if barlow { 2.0 } else { 1.0 };
+                // Effective imaging magnification equivalent to a 14 mm vertical CMOS sensor height.
+                (tan(31.0 * DEG) * fl / 7.0).max(12.0)
+            }
         }
     }
 
@@ -320,6 +392,10 @@ impl Optic {
             Self::Plossl9 | Self::Plossl9Barlow | Self::Larkspur9 | Self::Larkspur9Barlow => {
                 60.0 * DEG / self.power()
             }
+            Self::Custom { eyepiece_kind, .. } => {
+                items::eyepiece_afov_deg(eyepiece_kind) * DEG / self.power()
+            }
+            Self::Camera { .. } => self.fov(),
         }
     }
 
@@ -327,12 +403,17 @@ impl Optic {
         match self {
             Self::RedDot => 34.0 * DEG,
             Self::Binoculars => 7.8 * DEG,
+            Self::Camera { tube_kind, barlow } => {
+                let fl = items::tube_focal_mm(tube_kind) * if barlow { 2.0 } else { 1.0 };
+                2.0 * atan2(7.0, fl)
+            }
             _ => 2.0 * atan2(tan(31.0 * DEG), self.power()),
         }
     }
 
     pub fn turn(self, tube: Quat) -> Quat {
-        // Straight-through 8×50 and Newtonian views invert; 1× sight, red-dot, and refractor diagonal stay upright.
+        // Straight-through 8×50, Newtonian, and no-diagonal views invert; 1× sight, red-dot,
+        // binoculars, camera, and 90° diagonal views stay upright.
         if self.is_inverted() { tube * Quat { x: 0., y: 0., z: 1., w: 0. } } else { tube }
     }
 
@@ -427,6 +508,10 @@ fn dusk(sun: f32) -> f32 {
 
 /// Krisciunas and Schaefer moon glow at zenith, plus starlight, town and local lamps.
 pub fn night_light(sun: f32, moon: f32, phase: f32, lamps: f32) -> Night {
+    night_light_with_base(sun, moon, phase, lamps, 65.0 + 62.0)
+}
+
+fn night_light_with_base(sun: f32, moon: f32, phase: f32, lamps: f32, base_nl: f32) -> Night {
     let a = acos((phase * 2.0 - 1.0).clamp(-1.0, 1.0)) / DEG;
     let up = ((moon / DEG + 0.6) / 2.5).clamp(0.0, 1.0);
     let intensity = powf(10.0, -0.4 * (3.84 + 0.026 * a + 4e-9 * a * a * a * a)) * up;
@@ -435,7 +520,7 @@ pub fn night_light(sun: f32, moon: f32, phase: f32, lamps: f32) -> Night {
     let extinction = |x: f32| powf(10.0, -0.4 * 0.172 * x);
     let scatter = powf(10.0, 5.36) * (1.06 + h * h) + powf(10.0, 6.15 - (90.0 - moon / DEG).max(8.0) / 40.0);
     let glow = scatter * intensity * extinction(air) * (1.0 - extinction(1.0));
-    let total = 65.0 + 62.0 + glow + dusk(sun).max(0.0) + lamps * 420.0;
+    let total = base_nl + glow + dusk(sun).max(0.0) + lamps * 420.0;
     let sqm = (20.7233 - ln(total / 34.08)) / 0.92104;
     let moonlight = intensity / powf(10.0, -0.4 * 3.84) * extinction(air - 1.0) * powf(h, 0.4);
     Night { total, sqm, moonlight, faintest: faintest(sqm) }

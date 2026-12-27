@@ -190,7 +190,15 @@ pub fn airmass(altitude_rad: f32) -> f32 {
 /// Combined atmospheric + tube thermal-current seeing FWHM in arcseconds.
 /// Crisp `0.9"` near zenith once equilibrated, worsening toward `~2.8"` low near the horizon.
 pub fn seeing_arcsec(altitude_rad: f32, mirror_delta_c: f32) -> f32 {
-    let atm = ZENITH_SEEING_ARCSEC * powf(airmass(altitude_rad), KOLMOGOROV_EXPONENT);
+    seeing_arcsec_at_site(altitude_rad, mirror_delta_c, 1.6)
+}
+
+/// Site-aware atmospheric + tube thermal-current seeing FWHM in arcseconds.
+/// Scales zenith seeing linearly from the `1.6"` Boulder backyard baseline down to
+/// `0.65"` laminar sub-arcsecond summit air at `MountainObservatory`.
+pub fn seeing_arcsec_at_site(altitude_rad: f32, mirror_delta_c: f32, site_seeing_arcsec: f32) -> f32 {
+    let site_scale = (site_seeing_arcsec / 1.6).clamp(0.35, 2.0);
+    let atm = (ZENITH_SEEING_ARCSEC * site_scale) * powf(airmass(altitude_rad), KOLMOGOROV_EXPONENT);
     let thermal = mirror_delta_c.abs() * THERMAL_SEEING_ARCSEC_PER_C;
     (atm * atm + thermal * thermal).sqrt()
 }
@@ -287,6 +295,12 @@ fn dec_mass_and_moment(
     let (tube_mass, tube_cg, finder_arm, barlow_arm, ep_arm, ep_shift, mask_arm) = if is_newtonian(tube_kind)
     {
         (BIG_TUB_MASS_KG, BIG_TUB_CG_M, 0.36, 0.44, 0.44, 0.06, 0.58)
+    } else if tube_kind == 15 {
+        // Burrow 127 mm Mak-Cass
+        (3.6, 0.015, -0.10, -0.18, -0.22, -0.05, 0.18)
+    } else if tube_kind == 16 {
+        // Meridian 8" SCT
+        (5.7, 0.010, -0.12, -0.21, -0.25, -0.05, 0.21)
     } else {
         (LARKSPUR_MASS_KG, LARKSPUR_CG_M, -0.22, -0.38, -0.38, -0.06, 0.39)
     };
@@ -680,7 +694,17 @@ impl RigOptics {
 
     /// Total optical blur FWHM in arcseconds combining seeing, thermal currents, and coma.
     pub fn total_seeing_arcsec(&self, altitude_rad: f32, tube_kind: u32) -> f32 {
-        let see = seeing_arcsec(altitude_rad, self.mirror_delta_c);
+        self.total_seeing_arcsec_at_site(altitude_rad, tube_kind, 1.6)
+    }
+
+    /// Site-aware total optical blur FWHM in arcseconds combining seeing, thermal currents, and coma.
+    pub fn total_seeing_arcsec_at_site(
+        &self,
+        altitude_rad: f32,
+        tube_kind: u32,
+        site_seeing_arcsec: f32,
+    ) -> f32 {
+        let see = seeing_arcsec_at_site(altitude_rad, self.mirror_delta_c, site_seeing_arcsec);
         let col = self.collimation_blur_arcsec(tube_kind);
         (see * see + col * col).sqrt()
     }

@@ -1,10 +1,8 @@
 //! Standalone deterministic verification suite for the cooled CMOS/IR live-stacking camera,
 //! multi-site dark-sky observatory locations, and Astronomy Club quest chains (`astro_cam.rs`).
 
-#[path = "../src/astro_cam.rs"]
-mod astro_cam;
-
-use astro_cam::{
+use das_entity::{Audience, Component, World, read_component, write_component};
+use telescope_shared::astro_cam::{
     AMBIENT_TEMP_C, APOD_MIN_SUBS, BASE_MAG_LIMIT, COOLER_RAMP_C_PER_S, COOLER_TARGET_C, CaptureInput,
     DARK_CURRENT_AT_AMBIENT_E_S, DARK_CURRENT_COOLED_FACTOR, DEEP_MAG_TARGET, ExposurePreset,
     FOOTHILLS_UNLOCK_CREDITS, GOLD_MIN_SUBS, HALPHA_CONTRAST_BOOST, HALPHA_GLARE_REDUCTION,
@@ -14,7 +12,6 @@ use astro_cam::{
     ramp_sensor_temp, register, subframe_drift_arcsec, target_hash, thermal_noise_reduction_factor,
     trailing_metrics,
 };
-use das_entity::{Audience, Component, World, read_component, write_component};
 
 fn make_cooled_observatory() -> ObservatoryProgress {
     let mut obs = ObservatoryProgress::default();
@@ -499,7 +496,7 @@ fn mountain_observatory_dome_wind_shielding_and_heavy_pier() {
 
 #[test]
 fn quest_1_2_3_first_light_precision_polar_and_double_double() {
-    use astro_cam::QuestId;
+    use telescope_shared::astro_cam::QuestId;
     assert_eq!(QUESTS.len(), QUEST_COUNT);
     for q in QuestId::ALL {
         assert_eq!(QuestId::from_u8(q.as_u8()), Some(q));
@@ -548,7 +545,7 @@ fn quest_1_2_3_first_light_precision_polar_and_double_double() {
 
 #[test]
 fn quest_4_5_6_messier_technician_and_iss_hunter() {
-    use astro_cam::QuestId;
+    use telescope_shared::astro_cam::QuestId;
     let mut obs = ObservatoryProgress::default();
 
     // Quest 4: Messier Apprentice (10 distinct Messier objects -> +300 cr, unlocks FoothillsOverlook).
@@ -576,7 +573,7 @@ fn quest_4_5_6_messier_technician_and_iss_hunter() {
 
 #[test]
 fn quest_7_narrowband_nebulae_unlocks_high_desert_mesa() {
-    use astro_cam::QuestId;
+    use telescope_shared::astro_cam::QuestId;
 
     // A Gold RGB Broadband stack must NOT complete Narrowband Nebulae.
     let mut rgb = make_cooled_observatory();
@@ -615,7 +612,7 @@ fn quest_7_narrowband_nebulae_unlocks_high_desert_mesa() {
 
 #[test]
 fn quest_8_observatory_key_requires_six_quests_and_apod_stack() {
-    use astro_cam::QuestId;
+    use telescope_shared::astro_cam::QuestId;
 
     // Case A: 5 completed quests + APOD stack -> NOT enough yet (needs 6 quests).
     let mut obs = make_cooled_observatory();
@@ -666,7 +663,7 @@ fn quest_8_observatory_key_requires_six_quests_and_apod_stack() {
 
 #[test]
 fn full_endgame_campaign_all_eight_quests_total_credits_and_all_sites() {
-    use astro_cam::QuestId;
+    use telescope_shared::astro_cam::QuestId;
     let mut obs = make_cooled_observatory();
 
     // Complete Quests #1 through #6.
