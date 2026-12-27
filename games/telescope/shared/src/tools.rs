@@ -23,10 +23,18 @@ pub const HEADLAMP_WHITE_STRAY: f32 = 0.18;
 pub const SHED_HEADLAMP_HOOK: Vec3 = crate::yard::SHED_HEADLAMP;
 /// World position of the knurled red LED flashlight resting on the shed bench.
 pub const SHED_FLASHLIGHT: Vec3 = Vec3::new(10.22, 0.8735, -0.02);
+/// World position of the brushed-brass pocket magnetic compass resting on the shed bench.
+pub const SHED_COMPASS: Vec3 = Vec3::new(10.20, 0.8565, 0.30);
+/// Bench yaw of the shed pocket compass (`+90°` puts the open lid on the `+X` wall side facing the player).
+pub const SHED_COMPASS_YAW: f32 = std::f32::consts::FRAC_PI_2;
+/// Needle pivot offset in `compass`-local space (Astra 10B `accessories.pack`).
+pub const COMPASS_NEEDLE_PIVOT: Vec3 = Vec3::new(0.0, 0.0085, 0.0);
 
-/// Spare-bit flags on `FieldTools::spare` for handheld red LED flashlight beam & ownership.
+/// Spare-bit flags on `FieldTools::spare` for handheld red LED flashlight & brass pocket compass.
 pub const TOOLS_FLASHLIGHT: u8 = 1 << 0;
 pub const TOOLS_FLASHLIGHT_OWNED: u8 = 1 << 4;
+pub const TOOLS_COMPASS_OWNED: u8 = 1 << 5;
+pub const TOOLS_COMPASS_HELD: u8 = 1 << 6;
 
 /// Preset time-skip jumps (in minutes) offered in the Field Guide: 15 min, 1 hr, 3 hr.
 pub const WAIT_MINUTES: [u32; 3] = [15, 60, 180];
@@ -159,6 +167,53 @@ impl FieldTools {
             return "on bench";
         }
         if self.flashlight_on() { "red" } else { "off" }
+    }
+
+    /// Pick up the brushed-brass pocket magnetic compass from the shed bench.
+    pub fn take_compass(&mut self) {
+        self.spare |= TOOLS_COMPASS_OWNED;
+    }
+
+    /// Put the pocket magnetic compass back down on the shed bench, stowing it cleanly.
+    pub fn put_down_compass(&mut self) {
+        self.spare &= !(TOOLS_COMPASS_OWNED | TOOLS_COMPASS_HELD);
+    }
+
+    /// Toggle whether the player has picked up the shed pocket magnetic compass.
+    pub fn toggle_compass_owned(&mut self) {
+        if self.compass_owned() {
+            self.put_down_compass();
+        } else {
+            self.take_compass();
+        }
+    }
+
+    /// Whether the player has picked up the brushed-brass pocket magnetic compass.
+    pub const fn compass_owned(&self) -> bool {
+        (self.spare & TOOLS_COMPASS_OWNED) != 0
+    }
+
+    /// Whether the player is currently holding the pocket magnetic compass out in hand (`K` key).
+    pub const fn compass_held(&self) -> bool {
+        (self.spare & TOOLS_COMPASS_HELD) != 0
+    }
+
+    /// Toggle holding the pocket magnetic compass out in hand (`K` key). Does nothing unless owned.
+    pub fn toggle_compass_held(&mut self) -> bool {
+        if !self.compass_owned() {
+            self.spare &= !TOOLS_COMPASS_HELD;
+            return false;
+        }
+        self.spare ^= TOOLS_COMPASS_HELD;
+        self.compass_held()
+    }
+
+    /// Short status word for the pocket magnetic compass.
+    pub const fn compass_label(&self) -> &'static str {
+        if !self.compass_owned() {
+            return "on bench";
+        }
+        if self.compass_held() { "in hand" } else { "pocketed" }
     }
 
     /// Toggle the green astronomy laser pointer (`T` key) and return its new state.

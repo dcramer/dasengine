@@ -369,3 +369,56 @@ fn unlocked_ra_and_dec_sag_are_smoothly_damped_capped_and_bounce_free() {
     dec_eq.lock_clutches();
     assert_eq!(dec_eq.tick_dec_balance_drift(1.0, 1.5, true), 0.0);
 }
+
+#[test]
+fn three_stage_polar_alignment_rough_north_latitude_and_bolt_stops() {
+    use eq_sim::{LAT_MAX_DEG, LAT_MIN_DEG, POLAR_BOLT_AZ_LIMIT_DEG, ROUGH_POLAR_AZ_ERR_DEG, SITE_LAT_DEG};
+
+    let mut eq = EqSetup::on_patio();
+    eq.level_x_deg = 0.0;
+    eq.level_z_deg = 0.0;
+    eq.set_rough_unaligned();
+
+    // Fresh mounted EQ head starts 42° East of North (042° NE) at 31.0° latitude with bolt_az_deg = 0.
+    assert!((eq.azimuth_deg() - ROUGH_POLAR_AZ_ERR_DEG).abs() < 1e-4);
+    assert!((eq.rough_az_deg() - 42.0).abs() < 1e-4);
+    assert!((eq.bolt_az_deg - 0.0).abs() < 1e-4);
+    assert!((eq.heading_deg() - 42.0).abs() < 1e-4);
+    assert!((eq.latitude_deg() - 31.0).abs() < 1e-3);
+    assert!(!eq.is_rough_north_set());
+    assert!(!eq.is_latitude_set());
+    assert!(!eq.at_az_bolt_stop());
+
+    // Skipping Stage 1 and cranking fine azimuth bolts in Stage 3 hits the -14° mechanical stop!
+    let hit = eq.adjust_polar_bolt_deg(-20.0, 0.0);
+    assert!(hit, "exceeding ±14° fine azimuth bolt travel must report stop");
+    assert!((eq.bolt_az_deg + POLAR_BOLT_AZ_LIMIT_DEG).abs() < 1e-4);
+    assert!((eq.azimuth_deg() - 28.0).abs() < 1e-4, "42° - 14° = 28° remaining error");
+    assert!(eq.at_az_bolt_stop());
+    assert!(!eq.is_polar_aligned());
+
+    // Stage 1: Rough North swings total azimuth smoothly to 0° and resets bolt_az_deg = 0.0!
+    eq.adjust_rough_az_deg(-27.5);
+    assert_eq!(eq.bolt_az_deg, 0.0, "Stage 1 Rough North must reset fine bolt_az_deg");
+    assert!((eq.azimuth_deg() - 0.5).abs() < 1e-4);
+    assert!((eq.rough_az_deg() - 0.5).abs() < 1e-4);
+    assert!(eq.is_rough_north_set());
+    assert!(!eq.at_az_bolt_stop());
+
+    // Stage 2: Side latitude dial cranks across 15°..=68° and stops cleanly at both mechanical limits.
+    eq.adjust_latitude_deg(-30.0);
+    assert!((eq.latitude_deg() - LAT_MIN_DEG).abs() < 1e-4);
+    eq.adjust_latitude_deg(80.0);
+    assert!((eq.latitude_deg() - LAT_MAX_DEG).abs() < 1e-4);
+    eq.set_latitude_deg(40.2);
+    assert!((eq.latitude_deg() - 40.2).abs() < 1e-4);
+    assert!(eq.is_latitude_set());
+
+    // Stage 3: Fine polar scope bolts now easily center Polaris (< 0.15°) well inside ±14° stops!
+    let hit_fine = eq.adjust_polar_bolt_deg(-0.5, SITE_LAT_DEG - 40.2);
+    assert!(!hit_fine);
+    assert!((eq.bolt_az_deg + 0.5).abs() < 1e-4);
+    assert!(!eq.at_az_bolt_stop());
+    assert!(eq.polar_error_deg() < 0.02, "got {:.4}°", eq.polar_error_deg());
+    assert!(eq.is_polar_aligned());
+}

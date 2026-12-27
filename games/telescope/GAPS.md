@@ -6,15 +6,15 @@ Brutally honest gap inventory comparing the current live `dasengine` build (`056
 
 ## P0 — Core Usability & Broken Loops (Fix First!)
 
-- [ ] **1. Real 3-Stage Polar Alignment Workflow (IN PROGRESS — Wave 10)**
+- [x] **1. Real 3-Stage Polar Alignment Workflow (DONE — Wave 10)**
   - **Gap**: Currently `PART_EQ_HEAD` spawns `42°` off North and `9°` off latitude, forcing players to blindly fish inside a `6°` polar scope where Polaris isn't even in view.
   - **Fix**:
-    - Physical brushed-brass **Pocket Magnetic Compass** (`compass` + live glowing `compass_needle` in `accessories.pack`, shed bench pickup `E`) + Watch compass (`V`).
-    - **Stage 1 (`VIEW_EQ_AIM` — Rough North)**: Aim at EQ azimuth base/knobs (`E`) to stand behind the mount looking north over the polar housing with live compass heading, swinging the whole EQ head (`A/D`, `Shift` fine) toward True North (`000°`) with real Polaris visible overhead.
-    - **Stage 2 (`VIEW_EQ_TILT` — Set Latitude)**: Split `eq_head` at `PIVOT` into stationary pier base + pitching **`eq_cradle`** with crisp engraved `0°–70°` latitude scale & red pointer needle. Aim at side latitude scale / altitude jack bolts (`E`) and crank `W/S` to physically pitch the entire 3D mount from `31°` → Boulder's `40°` (matching the shed whiteboard).
-    - **Stage 3 (`VIEW_EQ_POLAR` — Fine Polar Scope)**: Aim at rear polar finder (`E`) — Polaris is now inside the reticle — and fine-tune with `±14°` azimuth/altitude tangent bolt stops (`WASD`, `Shift` micro) to center real 3D Polaris in the calibrated `0.74°` ring.
+    - Physical brushed-brass **Pocket Magnetic Compass** (`compass` + live glowing `compass_needle` in `accessories.pack`, shed bench pickup `E`, hand toggle `K`, auto-raised in `VIEW_EQ_AIM`) + Watch compass (`V`).
+    - **Stage 1 (`VIEW_EQ_AIM` — Rough North)**: Aim at EQ azimuth base (`E`) to stand behind the mount looking north over the polar housing with live brass compass, swinging the whole EQ head (`A/D`, `Shift` fine) toward True North (`000°`) with real Polaris visible overhead.
+    - **Stage 2 (`VIEW_EQ_TILT` — Set Latitude)**: Split `eq_head` at `PIVOT` into stationary pier base + pitching **`eq_cradle`** with crisp engraved `0°–70°` latitude scale & red pointer needle. Aim at side latitude scale (`E`) and crank `W/S` to physically pitch the entire 3D mount (`eq_cradle` + `eq_ra` + `eq_saddle` + `cw5` + `larkspur80` + fasteners) from `31°` → Boulder's `40.0°`.
+    - **Stage 3 (`VIEW_EQ_POLAR` — Fine Polar Scope)**: Aim at rear polar finder (`E`) — Polaris is now inside the reticle — and fine-tune with realistic `±14°` azimuth tangent bolt stops (`WASD`, `Shift` micro) to center real 3D Polaris in the calibrated `0.74°` ring.
 
-- [ ] **2. High-Power Dobsonian 4-Frame Drift Cadence (`30–33%` velocity CV, lag-4 = `0.93`)**
+- [x] **2. High-Power Dobsonian 4-Frame Drift Cadence (`30–33%` velocity CV, lag-4 = `0.93`)**
   - **Gap**: Critic #13 measured rock-steady locked EQ tracking (`0.97–0.98 px` peak-to-peak at 133×), but Dobsonian 6× drift at `133×` / `267×` still exhibits a periodic 4-frame velocity hitch (`lag-4 = 0.93`) even with the centered PLL.
   - **Fix**: Diagnose the exact 4-frame cadence source (`show()` vs `camera()` `dt` / `self.before`, `das_render` 4-frame temporal/Halton jitter on moving puffs in static-camera optics, or `f32` precision in `lights.elapsed` / `SkyState::at`) and achieve `< 5%` step-size CV at `267×`.
 

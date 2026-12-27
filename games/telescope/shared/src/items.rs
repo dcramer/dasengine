@@ -302,6 +302,15 @@ pub fn front_aperture(spot: &Spot) -> Vec3 {
     spot.at.narrow() + spot.turn.forward() * 0.58
 }
 
+/// Latitude pivot origin in `eq_head`-local metres (Astra 10A `eq_gear.pack`).
+pub const EQ_PIVOT: Vec3 = Vec3::new(0.0, 0.153, 0.0);
+/// RA/DEC cross centre relative to `EQ_PIVOT` in `eq_cradle`-local metres.
+#[allow(clippy::excessive_precision)]
+pub const EQ_CROSS_FROM_PIVOT: Vec3 = Vec3::new(0.0, 0.077_777_3, -0.092_691_38);
+/// `ClutchRa` lever seat anchor in `eq_cradle`-local metres (faces `+X`).
+#[allow(clippy::excessive_precision)]
+pub const EQ_CLUTCH_RA_CRADLE: Vec3 = Vec3::new(0.054, 0.037_281_681, -0.044_430_578);
+
 pub fn eq_ra_axis() -> Vec3 {
     let (s, c) = sin_cos(EQ_LATITUDE);
     Vec3::new(0.0, s, -c)
@@ -313,7 +322,7 @@ pub fn eq_dec_axis() -> Vec3 {
 }
 
 pub fn eq_cross() -> Vec3 {
-    Vec3::new(0.0, 0.153, 0.0) + eq_ra_axis() * 0.121
+    EQ_PIVOT + eq_ra_axis() * 0.121
 }
 
 /// Counterweight position on `eq_head`'s shaft (`d = 250 mm`, centre of `110..=382 mm`).
@@ -338,13 +347,16 @@ pub fn eq_park_turn() -> Quat {
     Quat::around(Vec3::X, EQ_LATITUDE)
 }
 
-/// Articulated world transforms for a fitted German Equatorial mount (`eq_head -> eq_ra -> eq_saddle`).
+/// Articulated world transforms for a fitted German Equatorial mount
+/// (`eq_head -> eq_cradle -> eq_ra -> eq_saddle`).
 #[derive(Clone, Copy, Debug)]
 pub struct EqRigPose {
     pub tripod_at: Vec3,
     pub tripod_turn: Quat,
     pub head_at: Vec3,
     pub head_turn: Quat,
+    pub cradle_at: Vec3,
+    pub cradle_turn: Quat,
     pub ra_at: Vec3,
     pub ra_turn: Quat,
     pub saddle_at: Vec3,
@@ -355,8 +367,24 @@ pub struct EqRigPose {
     pub tube_turn: Quat,
 }
 
-/// Compute the connected world-space transforms for all 3 articulated EQ mount sub-assemblies
-/// (`eq_head`, `eq_ra`, `eq_saddle`), `cw5`, and `larkspur80` from `EqSetup` and `dec_slide_m`.
+/// World-space hotspot center on the lower EQ azimuth base (Stage 1 `VIEW_EQ_AIM`).
+pub fn eq_azimuth_base_at(rig: &EqRigPose) -> Vec3 {
+    rig.head_at + rig.head_turn.turn(Vec3::new(0.0, 0.068, 0.0))
+}
+
+/// World-space hotspot center on the engraved `0°–70°` side latitude scale (`side = ±1.0`, Stage 2 `VIEW_EQ_TILT`).
+pub fn eq_latitude_dial_at(rig: &EqRigPose, side: f32) -> Vec3 {
+    rig.head_at + rig.head_turn.turn(EQ_PIVOT + Vec3::X * (0.068 * side))
+}
+
+/// World-space hotspot center on the rear polar scope eyepiece bore of `eq_cradle` (Stage 3 `VIEW_EQ_POLAR`).
+pub fn eq_polar_bore_at(rig: &EqRigPose) -> Vec3 {
+    rig.cradle_at + rig.cradle_turn.turn(-eq_ra_axis() * 0.078)
+}
+
+/// Compute the connected world-space transforms for all articulated EQ mount sub-assemblies
+/// (`eq_head`, pitching `eq_cradle`, `eq_ra`, `eq_saddle`), `cw5`, and `larkspur80`
+/// from `EqSetup` and `dec_slide_m`.
 pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_slide_m: f32) -> EqRigPose {
     let eq_tilt = (Quat::around(Vec3::X, eq.level_x_deg * eq_sim::DEG)
         * Quat::around(Vec3::Z, eq.level_z_deg * eq_sim::DEG))
@@ -367,10 +395,14 @@ pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_sli
     let head_at = tripod_at + eq_tilt.turn(Vec3::Y * TRIPOD_TOP_HEIGHT);
     let head_turn = (eq_tilt * eq_polar_az).normalized();
 
+    let lat_tilt = Quat::around(Vec3::X, (eq.latitude_deg() - 40.0) * eq_sim::DEG);
+    let cradle_at = head_at + head_turn.turn(EQ_PIVOT);
+    let cradle_turn = (head_turn * lat_tilt).normalized();
+
     let cross = eq_cross();
     let ra_rot = Quat::around(eq_ra_axis(), eq.ra_angle_rad);
-    let ra_at = head_at + head_turn.turn(cross);
-    let ra_turn = (head_turn * ra_rot).normalized();
+    let ra_at = cradle_at + cradle_turn.turn(EQ_CROSS_FROM_PIVOT);
+    let ra_turn = (cradle_turn * ra_rot).normalized();
 
     let dec_rot = Quat::around(eq_dec_axis(), eq.dec_angle_rad);
     let saddle_at = ra_at;
@@ -390,6 +422,8 @@ pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_sli
         tripod_turn,
         head_at,
         head_turn,
+        cradle_at,
+        cradle_turn,
         ra_at,
         ra_turn,
         saddle_at,
@@ -399,6 +433,20 @@ pub fn eq_rig_pose(tripod_at: Vec3, tripod_base_turn: Quat, eq: EqSetup, dec_sli
         tube_at,
         tube_turn,
     }
+}
+
+/// Live articulated `EqRigPose` for the fitted EQ head in `world`, if mounted on the tripod.
+pub fn live_eq_rig_pose(world: &World) -> Option<EqRigPose> {
+    let head_e = find_kind(world, PART_EQ_HEAD)?;
+    let head_item = world.get::<GearItem>(head_e)?;
+    if head_item.state != STATE_FITTED || head_item.parent.is_none() {
+        return None;
+    }
+    let tripod_spot = world.get::<Spot>(head_item.parent)?;
+    let tripod_item = world.get::<GearItem>(head_item.parent)?;
+    let eq = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+    let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+    Some(eq_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m))
 }
 
 /// Solve exact German Equatorial `(ra_angle_rad, dec_angle_rad)` so that
@@ -519,6 +567,8 @@ pub enum ItemAction {
     GrabTube(Entity),
     LevelTripod(Entity),
     BalanceEq(Entity),
+    RoughNorth(Entity),
+    SetLatitude(Entity),
     PolarAlign(Entity),
     SlewGoto(Entity),
     ToggleCap(Entity),
@@ -695,7 +745,7 @@ pub const fn fastener_local_anchor(id: FastenerId) -> (Vec3, Vec3) {
         FastenerId::PierBoltRR => (Vec3::new(0.041012193, 0.022, 0.041012193), Vec3::Y),
         FastenerId::SaddleFront => (Vec3::new(0.054, 0.066636606, 0.096382378), Vec3::X),
         FastenerId::SaddleRear => (Vec3::new(0.054, 0.106489438, 0.048887622), Vec3::X),
-        FastenerId::ClutchRa => (Vec3::new(0.054, 0.190281681, -0.044430578), Vec3::X),
+        FastenerId::ClutchRa => (EQ_CLUTCH_RA_CRADLE, Vec3::X),
         FastenerId::ClutchDec => (Vec3::new(-0.054, -0.016086933, -0.013498540), Vec3::new(-1.0, 0.0, 0.0)),
         FastenerId::CwLock => (Vec3::new(0.0, 0.0, -0.0725), Vec3::new(0.0, 0.0, -1.0)),
         FastenerId::DobFocuserLock => (Vec3::new(0.0, -0.007, 0.030), Vec3::Z),
@@ -743,7 +793,7 @@ pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER
             let id = FastenerId::ClutchRa;
             let (anchor, axis) = fastener_local_anchor(id);
             poses[id.as_u8() as usize] =
-                fasteners::compute_pose(id, rig.head_at, rig.head_turn, anchor, axis, fast.get(id));
+                fasteners::compute_pose(id, rig.cradle_at, rig.cradle_turn, anchor, axis, fast.get(id));
         }
         {
             let id = FastenerId::ClutchDec;
@@ -1090,6 +1140,9 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
     enum Pick {
         Item(Entity, GearItem),
         Cap(Entity),
+        EqRoughNorth(Entity),
+        EqLatitude(Entity),
+        EqPolarScope(Entity),
     }
 
     let mut best: Option<(f32, f32, bool, Pick)> = None;
@@ -1128,6 +1181,62 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
             let perp = (delta - ray * delta.dot(ray)).length();
             consider(&mut best, along, perp, is_small_accessory(item.kind), Pick::Item(*entity, *item));
         }
+        if item.kind == PART_EQ_HEAD
+            && item.state == STATE_FITTED
+            && let Some(rig) = live_eq_rig_pose(world)
+        {
+            let az_pos = eq_azimuth_base_at(&rig);
+            if let Some(along) = ray_obb(
+                origin,
+                ray,
+                az_pos,
+                rig.head_turn,
+                Vec3::new(0.175, 0.078, 0.175),
+                0.015,
+                INTERACT_REACH,
+            ) && ray_clear(world, &eye, along, player)
+            {
+                let delta = az_pos - origin;
+                let perp = (delta - ray * delta.dot(ray)).length();
+                consider(&mut best, along, perp, true, Pick::EqRoughNorth(*entity));
+            }
+            for side in [-1.0_f32, 1.0_f32] {
+                let dial_pos = eq_latitude_dial_at(&rig, side);
+                let side_n = rig.head_turn.turn(Vec3::X * side);
+                if (origin - dial_pos).dot(side_n) > 0.0
+                    && let Some(along) = ray_obb(
+                        origin,
+                        ray,
+                        dial_pos,
+                        rig.head_turn,
+                        Vec3::new(0.032, 0.072, 0.072),
+                        0.015,
+                        INTERACT_REACH,
+                    )
+                    && ray_clear(world, &eye, along, player)
+                {
+                    let delta = dial_pos - origin;
+                    let perp = (delta - ray * delta.dot(ray)).length();
+                    consider(&mut best, along, perp, true, Pick::EqLatitude(*entity));
+                }
+            }
+            let bore_pos = eq_polar_bore_at(&rig);
+            let bore_turn = (rig.cradle_turn * eq_park_turn()).normalized();
+            if let Some(along) = ray_obb(
+                origin,
+                ray,
+                bore_pos,
+                bore_turn,
+                Vec3::new(0.074, 0.074, 0.084),
+                0.018,
+                INTERACT_REACH,
+            ) && ray_clear(world, &eye, along, player)
+            {
+                let delta = bore_pos - origin;
+                let perp = (delta - ray * delta.dot(ray)).length();
+                consider(&mut best, along, perp, true, Pick::EqPolarScope(*entity));
+            }
+        }
         if item.kind == PART_BIG_TUB_8 && fitted_bahtinov(world, *entity).is_none() {
             let cap_pos = front_aperture(spot);
             if let Some(along) = ray_obb(
@@ -1149,11 +1258,38 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
     let Some((along, _, _, pick)) = best else { return (ActionSet::default(), None) };
 
     let Pick::Item(entity, item) = pick else {
-        let Pick::Cap(tube) = pick else { unreachable!() };
-        return (
-            ActionSet { primary: Some(ItemAction::ToggleCap(tube)), secondary: None, drop: None },
-            Some(along),
-        );
+        let eq_sec = |e: Entity| fitted_children(world, e).is_empty().then_some(ItemAction::Remove(e));
+        return match pick {
+            Pick::Cap(tube) => (
+                ActionSet { primary: Some(ItemAction::ToggleCap(tube)), secondary: None, drop: None },
+                Some(along),
+            ),
+            Pick::EqRoughNorth(head) => (
+                ActionSet {
+                    primary: Some(ItemAction::RoughNorth(head)),
+                    secondary: eq_sec(head),
+                    drop: None,
+                },
+                Some(along),
+            ),
+            Pick::EqLatitude(head) => (
+                ActionSet {
+                    primary: Some(ItemAction::SetLatitude(head)),
+                    secondary: eq_sec(head),
+                    drop: None,
+                },
+                Some(along),
+            ),
+            Pick::EqPolarScope(head) => (
+                ActionSet {
+                    primary: Some(ItemAction::PolarAlign(head)),
+                    secondary: eq_sec(head),
+                    drop: None,
+                },
+                Some(along),
+            ),
+            Pick::Item(_, _) => unreachable!(),
+        };
     };
 
     let set = match item.state {
@@ -1184,10 +1320,21 @@ pub fn inspect_actions_from_eye(world: &World, player: Entity, eye: Spot) -> (Ac
                     (fitted_eq_head(world, entity).is_none() && fitted_hand_pad(world, entity).is_none())
                         .then_some(ItemAction::Remove(entity)),
                 ),
-                PART_EQ_HEAD => (
-                    Some(ItemAction::PolarAlign(entity)),
-                    fitted_children(world, entity).is_empty().then_some(ItemAction::Remove(entity)),
-                ),
+                PART_EQ_HEAD => {
+                    let primary = match eq_setup(world) {
+                        Some(eq) if eq.polar_az_err_deg.abs() > eq_sim::POLAR_BOLT_AZ_LIMIT_DEG => {
+                            ItemAction::RoughNorth(entity)
+                        }
+                        Some(eq) if (eq.latitude_deg() - eq_sim::SITE_LAT_DEG).abs() > 3.0 => {
+                            ItemAction::SetLatitude(entity)
+                        }
+                        _ => ItemAction::PolarAlign(entity),
+                    };
+                    (
+                        Some(primary),
+                        fitted_children(world, entity).is_empty().then_some(ItemAction::Remove(entity)),
+                    )
+                }
                 PART_CW5 => (Some(ItemAction::BalanceEq(entity)), Some(ItemAction::Remove(entity))),
                 PART_BIG_TUB_8 | PART_LARKSPUR_80 => (
                     can_grab(world, entity).then_some(ItemAction::GrabTube(entity)),
@@ -1637,6 +1784,8 @@ pub fn apply_action(world: &mut World, player: Entity, action: ItemAction) -> bo
         ItemAction::GrabTube(tube) => can_grab(world, tube),
         ItemAction::LevelTripod(item)
         | ItemAction::BalanceEq(item)
+        | ItemAction::RoughNorth(item)
+        | ItemAction::SetLatitude(item)
         | ItemAction::PolarAlign(item)
         | ItemAction::SlewGoto(item) => world.get::<GearItem>(item).is_some_and(|g| g.state == STATE_FITTED),
     }

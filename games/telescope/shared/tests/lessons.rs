@@ -17,6 +17,7 @@ use lessons::{
 use telescope_shared::{
     AIM_LARKSPUR, VIEW_GRAB,
     eq_sim::EqSetup,
+    fasteners::{self, FastenerId, RigFasteners},
     house_state::{DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, SHED_RED, SHED_WHITE},
     items::{
         GearItem, PART_BARLOW_2X, PART_BIG_TUB_8, PART_CW5, PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9,
@@ -31,13 +32,19 @@ fn make_world() -> (World, Entity) {
     das_physics::register(&mut world);
     das_movement::register(&mut world);
     items::register(&mut world);
+    fasteners::register(&mut world);
     house_state::register(&mut world);
     tools::register(&mut world);
     world.register::<Place>();
     world.register::<Aim>();
 
-    let place =
-        world.spawn((Place::default(), HouseLights::default(), HouseDoors::default(), FieldTools::default()));
+    let place = world.spawn((
+        Place::default(),
+        HouseLights::default(),
+        HouseDoors::default(),
+        FieldTools::default(),
+        RigFasteners::default(),
+    ));
     let _gear = items::spawn_gear(&mut world, place);
     let player =
         world.spawn((Spot { place, ..Spot::default() }, Walker::default(), Legs::default(), Aim::default()));
@@ -233,7 +240,7 @@ fn lesson_2_equatorial_larkspur_steps_complete_one_by_one() {
     let (mut world, player) = make_world();
     let sky = SkyState::epoch();
 
-    // Fresh world: 0/8 done (shed tripod never pre-completes Step 2 level check).
+    // Fresh world: 0/8 done (shed tripod never pre-completes Step 1).
     let view0 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view0.title, "Equatorial Setup: Larkspur 80");
     assert_eq!(view0.total_count(), 8);
@@ -241,73 +248,86 @@ fn lesson_2_equatorial_larkspur_steps_complete_one_by_one() {
     assert_eq!(view0.active_index, Some(0));
     assert_eq!(done_flags(&view0), vec![false; 8]);
 
-    // Step 1: Place steel tripod on uneven backyard grass -> tilted 3.0° so Step 2 stays incomplete.
+    // Step 1: Place steel tripod on uneven backyard grass (tilted 3.0° -> still incomplete until leveled!).
     let tripod = items::find_kind(&world, PART_TRIPOD).unwrap();
     assert!(items::pick_up(&mut world, player, tripod));
     assert!(items::place_base(&mut world, player, tripod, Vec3::new(4.0, 0.0, 2.5), 0.0));
+    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[0].done);
+
+    let eq_entity = items::eq_setup_entity(&world).unwrap();
+    world.get_mut::<EqSetup>(eq_entity).unwrap().trim_level(-2.4, 1.8, false);
     let view1 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view1.completed_count(), 1);
     assert_eq!(view1.active_index, Some(1));
     assert!(view1.steps[0].done && !view1.steps[1].done);
 
-    // Step 2: Level the tripod bubble inside the green ±0.5° ring.
-    let eq_entity = items::eq_setup_entity(&world).unwrap();
-    world.get_mut::<EqSetup>(eq_entity).unwrap().trim_level(-2.4, 1.8, false);
+    // Step 2: Mount EQ head & tighten all 4 pier bolts (unbolted EQ head stays incomplete).
+    pick_and_fit(&mut world, player, PART_EQ_HEAD, PART_TRIPOD);
+    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[1].done);
+    let fast_entity = items::rig_fasteners_entity(&world).unwrap();
+    {
+        let mut fast = world.get_mut::<RigFasteners>(fast_entity).unwrap();
+        for id in FastenerId::PIER_BOLTS {
+            fast.set_immediate(id, true);
+        }
+    }
     let view2 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view2.completed_count(), 2);
     assert_eq!(view2.active_index, Some(2));
     assert!(view2.steps[1].done && !view2.steps[2].done);
 
-    // Step 3: Mount EQ head and 5 kg counterweight (head alone is incomplete).
-    pick_and_fit(&mut world, player, PART_EQ_HEAD, PART_TRIPOD);
-    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[2].done);
-    pick_and_fit(&mut world, player, PART_CW5, PART_EQ_HEAD);
+    // Step 3: Stage 1 Rough North (starts 42° off North -> swing to within ±5°).
+    world.get_mut::<EqSetup>(eq_entity).unwrap().adjust_rough_az_deg(-40.5);
     let view3 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view3.completed_count(), 3);
     assert_eq!(view3.active_index, Some(3));
+    assert!(view3.steps[2].done && !view3.steps[3].done);
 
-    // Step 4: Mount Larkspur 80 refractor and 32 mm eyepiece (tube alone is incomplete).
-    pick_and_fit(&mut world, player, PART_LARKSPUR_80, PART_EQ_HEAD);
-    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[3].done);
-    pick_and_fit(&mut world, player, PART_EYEPIECE_32, PART_LARKSPUR_80);
-    // Unlock clutches to perform realistic RA counterweight balance test.
-    world.get_mut::<EqSetup>(eq_entity).unwrap().unlock_clutches();
+    // Step 4: Stage 2 Side Latitude Dial (starts at 31.0° -> crank to Boulder 40.0° within ±1.5°).
+    world.get_mut::<EqSetup>(eq_entity).unwrap().set_latitude_deg(40.5);
     let view4 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view4.completed_count(), 4);
     assert_eq!(view4.active_index, Some(4));
-    assert!(!view4.steps[4].done && !view4.steps[5].done);
+    assert!(view4.steps[3].done && !view4.steps[4].done);
 
-    // Step 5: Slide the 5 kg counterweight to balance RA torque for Larkspur 80 + eyepiece.
-    let lark = items::find_kind(&world, PART_LARKSPUR_80).unwrap();
-    let tube_mass_kg = items::tube_total_mass_kg(&world, lark);
-    let ideal_cw = EqSetup::ideal_cw_pos(tube_mass_kg, 1);
-    world.get_mut::<EqSetup>(eq_entity).unwrap().set_cw_pos(ideal_cw);
-    let view5 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
-    assert_eq!(view5.completed_count(), 5);
-    assert_eq!(view5.active_index, Some(5));
-    assert!(view5.steps[4].done && !view5.steps[5].done);
-
-    // Step 6: Lock RA & Dec clutches (R).
-    world.get_mut::<EqSetup>(eq_entity).unwrap().lock_clutches();
-    let view6 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
-    assert_eq!(view6.completed_count(), 6);
-    assert_eq!(view6.active_index, Some(6));
-    assert!(view6.steps[5].done && !view6.steps[6].done);
-
-    // Step 7: Polar-align through the polar scope (< 0.20° error).
+    // Step 5: Stage 3 Fine Polar Scope (< 0.20° error).
     {
         let mut eq = world.get_mut::<EqSetup>(eq_entity).unwrap();
         eq.polar_az_err_deg = 0.28;
         eq.polar_alt_err_deg = 0.12;
         assert!(eq.polar_error_deg() >= EQ_POLAR_TOLERANCE_DEG);
     }
-    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[6].done);
+    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[4].done);
     {
         let mut eq = world.get_mut::<EqSetup>(eq_entity).unwrap();
         eq.polar_az_err_deg = 0.08;
         eq.polar_alt_err_deg = -0.05;
         assert!(eq.polar_error_deg() < EQ_POLAR_TOLERANCE_DEG);
     }
+    let view5 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
+    assert_eq!(view5.completed_count(), 5);
+    assert_eq!(view5.active_index, Some(5));
+    assert!(view5.steps[4].done && !view5.steps[5].done);
+
+    // Step 6: Fit 5 kg counterweight, Larkspur 80 refractor & 32 mm eyepiece.
+    pick_and_fit(&mut world, player, PART_CW5, PART_EQ_HEAD);
+    pick_and_fit(&mut world, player, PART_LARKSPUR_80, PART_EQ_HEAD);
+    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[5].done);
+    pick_and_fit(&mut world, player, PART_EYEPIECE_32, PART_LARKSPUR_80);
+    // Unlock clutches to perform realistic RA counterweight balance test.
+    world.get_mut::<EqSetup>(eq_entity).unwrap().unlock_clutches();
+    let view6 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
+    assert_eq!(view6.completed_count(), 6);
+    assert_eq!(view6.active_index, Some(6));
+    assert!(view6.steps[5].done && !view6.steps[6].done);
+
+    // Step 7: Slide the 5 kg counterweight to balance RA torque & lock clutches (R).
+    let lark = items::find_kind(&world, PART_LARKSPUR_80).unwrap();
+    let tube_mass_kg = items::tube_total_mass_kg(&world, lark);
+    let ideal_cw = EqSetup::ideal_cw_pos(tube_mass_kg, 1);
+    world.get_mut::<EqSetup>(eq_entity).unwrap().set_cw_pos(ideal_cw);
+    assert!(!evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky).steps[6].done);
+    world.get_mut::<EqSetup>(eq_entity).unwrap().lock_clutches();
     let view7 = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
     assert_eq!(view7.completed_count(), 7);
     assert_eq!(view7.active_index, Some(7));
@@ -380,13 +400,13 @@ fn edge_cases_closed_shed_patio_level_larkspur_aim_and_dso_log() {
     }
     assert!(evaluate(LessonKind::FirstNightDob, &world, None, &sky).steps[0].done);
 
-    // Placing the steel tripod on the flat stone patio satisfies BOTH Step 1 and Step 2 immediately.
+    // Placing the steel tripod on the flat stone patio satisfies Step 1 (outdoors + level) immediately.
     let tripod = items::find_kind(&world, PART_TRIPOD).unwrap();
     assert!(items::pick_up(&mut world, player, tripod));
     assert!(items::place_base(&mut world, player, tripod, Vec3::new(0.0, 0.035, 0.0), 0.0));
     let eq_patio = evaluate(LessonKind::EquatorialLarkspur, &world, None, &sky);
-    assert!(eq_patio.steps[0].done && eq_patio.steps[1].done);
-    assert_eq!(eq_patio.active_index, Some(2));
+    assert!(eq_patio.steps[0].done && !eq_patio.steps[1].done);
+    assert_eq!(eq_patio.active_index, Some(1));
 
     // Aiming Larkspur 80 at the Moon must NOT falsely mark Big Tub 8 as aimed at the Moon.
     let dob_base = items::find_kind(&world, PART_DOB_BASE).unwrap();

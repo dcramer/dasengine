@@ -2,7 +2,7 @@
 use crate::grips::{CAP_RIM, CLIPS, MASK_RIM};
 use das_client::{Models, Session};
 use das_entity::Entity;
-use das_math::{Quat, Vec3, asin, cos, exp, sin};
+use das_math::{Quat, Vec3, asin, atan2, cos, exp, sin};
 use das_motion::{Player, Pose, Rig as Skeleton};
 use das_movement::{Legs, Walker};
 #[cfg(test)]
@@ -26,8 +26,8 @@ use telescope_shared::{
         STATE_CARRIED, STATE_FITTED, STATE_HOME, STATE_LOOSE,
     },
     sky::DEG,
-    tools::{FieldTools, HEADLAMP_RED, HEADLAMP_WHITE},
-    tools_flashlight, tools_flashlight_owned,
+    tools::{self, FieldTools, HEADLAMP_RED, HEADLAMP_WHITE},
+    tools_compass_held, tools_compass_owned, tools_flashlight, tools_flashlight_owned,
 };
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
@@ -50,6 +50,11 @@ pub struct Gear {
     cap: CapMotion,
     watch: Watch,
     torch_lift: f32,
+    compass_lift: f32,
+    compass_auto_raise: bool,
+    compass_needle_yaw: f32,
+    compass_needle_vel: f32,
+    compass_needle_init: bool,
     dresser_glass: Option<MeshId>,
     lens: Option<MeshId>,
     sleeve: Option<MeshId>,
@@ -81,6 +86,11 @@ impl Default for Gear {
             cap: CapMotion::default(),
             watch: Watch::default(),
             torch_lift: 0.,
+            compass_lift: 0.,
+            compass_auto_raise: false,
+            compass_needle_yaw: 0.,
+            compass_needle_vel: 0.,
+            compass_needle_init: false,
             dresser_glass: None,
             lens: None,
             sleeve: None,
@@ -150,11 +160,12 @@ fn highlight_for(target: TargetInfo, entity: Entity, capped: bool) -> Vec3 {
         (Some(WorldTarget::Item(PickUp(e) | Fit { parent: e, .. })), _) if e == entity => AMBER,
         // With the cap off there is no cap mesh to take the silhouette.
         (Some(WorldTarget::Item(ToggleCap(e))), _) if e == entity && !capped => AMBER,
-        (Some(WorldTarget::Item(LevelTripod(e) | BalanceEq(e) | PolarAlign(e) | SlewGoto(e))), _)
-            if e == entity =>
-        {
-            BLUE
-        }
+        (
+            Some(WorldTarget::Item(
+                LevelTripod(e) | BalanceEq(e) | RoughNorth(e) | SetLatitude(e) | PolarAlign(e) | SlewGoto(e),
+            )),
+            _,
+        ) if e == entity => BLUE,
         (Some(WorldTarget::Item(GrabTube(tube) | Observe(tube))), Some(Remove(sub))) if sub == entity => {
             if sub == tube {
                 BLUE
@@ -939,6 +950,10 @@ impl Gear {
         self.watch.raised = raised;
     }
 
+    pub fn set_compass_auto_raise(&mut self, auto_raise: bool) {
+        self.compass_auto_raise = auto_raise;
+    }
+
     pub fn load(&mut self, models: &mut Models) {
         self.parts = models.pack("gear");
         self.parts.ask_all();
@@ -1163,14 +1178,16 @@ impl Gear {
                 .iter()
                 .any(|(e, _, g)| *e == grab_e && g.kind == PART_LARKSPUR_80 && g.state == STATE_FITTED)
         {
-            let head_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, optics.dec_slide_m).head_turn;
-            let (ra, dec) = items::solve_eq_angles(head_turn, grab_turn.forward(), live_eq.ra_angle_rad);
+            let cradle_turn =
+                items::eq_rig_pose(Vec3::ZERO, Quat::NONE, live_eq, optics.dec_slide_m).cradle_turn;
+            let (ra, dec) = items::solve_eq_angles(cradle_turn, grab_turn.forward(), live_eq.ra_angle_rad);
             live_eq.ra_angle_rad = ra;
             live_eq.dec_angle_rad = dec;
         }
         let eq_tilt = (Quat::around(Vec3::X, live_eq.level_x_deg * eq_sim::DEG)
             * Quat::around(Vec3::Z, live_eq.level_z_deg * eq_sim::DEG))
         .normalized();
+        let eq_lat_tilt = Quat::around(Vec3::X, (live_eq.latitude_deg() - 40.0) * eq_sim::DEG);
         let eq_ra_rot = Quat::around(items::eq_ra_axis(), live_eq.ra_angle_rad);
         let eq_dec_rot = Quat::around(items::eq_dec_axis(), live_eq.dec_angle_rad);
         let eq_cw_pos = live_eq.cw_pos;
@@ -1482,18 +1499,29 @@ impl Gear {
                         fitted_eq_head_vis.filter(|(he, _)| *he == entity).map_or(base_joint, |(_, j)| j)
                     };
                     let head_pose = transfer(10, target_head);
-                    let (ra_pose, saddle_pose) = if !is_mine && item.state == STATE_FITTED {
-                        let ra_j = head_pose.child(items::eq_cross(), eq_ra_rot);
-                        let saddle_j = ra_j.child(Vec3::ZERO, eq_dec_rot);
-                        eq_joints.insert(entity, (ra_j, saddle_j));
-                        (ra_j, saddle_j)
-                    } else {
-                        let cross_j = head_pose.child(items::eq_cross(), Quat::NONE);
-                        (cross_j, cross_j)
-                    };
-                    for (id, name, pose) in
-                        [(10, "eq_head", head_pose), (14, "eq_ra", ra_pose), (15, "eq_saddle", saddle_pose)]
+                    let (target_cradle, target_ra, target_saddle) = if !is_mine && item.state == STATE_FITTED
                     {
+                        let cradle_j = head_pose.child(items::EQ_PIVOT, eq_lat_tilt);
+                        let ra_j = cradle_j.child(items::EQ_CROSS_FROM_PIVOT, eq_ra_rot);
+                        let saddle_j = ra_j.child(Vec3::ZERO, eq_dec_rot);
+                        (cradle_j, ra_j, saddle_j)
+                    } else {
+                        let cradle_j = head_pose.child(items::EQ_PIVOT, Quat::NONE);
+                        let cross_j = cradle_j.child(items::EQ_CROSS_FROM_PIVOT, Quat::NONE);
+                        (cradle_j, cross_j, cross_j)
+                    };
+                    let cradle_pose = transfer(16, target_cradle);
+                    let ra_pose = transfer(14, target_ra);
+                    let saddle_pose = transfer(15, target_saddle);
+                    if !is_mine && item.state == STATE_FITTED {
+                        eq_joints.insert(entity, (ra_pose, saddle_pose));
+                    }
+                    for (id, name, pose) in [
+                        (10, "eq_head", head_pose),
+                        (16, "eq_cradle", cradle_pose),
+                        (14, "eq_ra", ra_pose),
+                        (15, "eq_saddle", saddle_pose),
+                    ] {
                         if let Some(mesh) = self.eq_parts.mesh(name, 0.) {
                             scene.bodies.push(Body {
                                 id: named("equipment", id),
@@ -1532,7 +1560,7 @@ impl Gear {
                             scene,
                             &self.fasteners,
                             FastenerId::ClutchRa,
-                            head_pose,
+                            cradle_pose,
                             live_fasteners.get(FastenerId::ClutchRa),
                             true,
                             Vec3::ZERO,
@@ -1556,7 +1584,7 @@ impl Gear {
                             scene,
                             &self.fasteners,
                             FastenerId::ClutchRa,
-                            head_pose,
+                            cradle_pose,
                             0.0,
                             false,
                             highlight,
@@ -1746,6 +1774,91 @@ impl Gear {
                 glow: 0.,
                 ..Body::default()
             });
+        }
+
+        // Physical brushed-brass pocket magnetic compass + live magnetically-rotating glowing red needle.
+        let compass_owned = tools_compass_owned(&field_tools);
+        let want_compass_up = compass_owned
+            && (self.compass_auto_raise || (tools_compass_held(&field_tools) && carry_pose.is_none()));
+        self.compass_lift = if !compass_owned || (carry_pose.is_some() && !self.compass_auto_raise) {
+            0.
+        } else {
+            let step = if want_compass_up { dt } else { -dt };
+            (self.compass_lift + step / 0.20).clamp(0., 1.)
+        };
+        if !compass_owned && self.compass_lift == 0. {
+            let bench_turn = Quat::around(Vec3::Y, tools::SHED_COMPASS_YAW);
+            let bench_j = Joint { at: tools::SHED_COMPASS, turn: bench_turn };
+            let compass_hl =
+                if matches!(target.primary, Some(WorldTarget::Compass)) { AMBER } else { Vec3::ZERO };
+            if let Some(mesh) = self.accessories.mesh("compass", 0.) {
+                scene.bodies.push(Body {
+                    id: named("accessory", 6),
+                    mesh,
+                    at: bench_j.at - eye.at,
+                    turn: bench_j.turn,
+                    highlight: compass_hl,
+                    ..Body::default()
+                });
+            }
+            if let Some(mesh) = self.accessories.mesh("compass_needle", 0.) {
+                let needle_j = bench_j
+                    .child(tools::COMPASS_NEEDLE_PIVOT, Quat::around(Vec3::Y, -tools::SHED_COMPASS_YAW));
+                scene.bodies.push(Body {
+                    id: named("accessory", 7),
+                    mesh,
+                    at: needle_j.at - eye.at,
+                    turn: needle_j.turn,
+                    highlight: compass_hl,
+                    ..Body::default()
+                });
+            }
+        } else if self.compass_lift > 0. {
+            // Physically damped magnetic needle tracking World True North (-Z).
+            let flat_fwd = eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+            let cam_yaw = atan2(-flat_fwd.x, -flat_fwd.z);
+            let target_local_yaw = -cam_yaw;
+            if !self.compass_needle_init || dt <= 0. {
+                self.compass_needle_yaw = target_local_yaw;
+                self.compass_needle_vel = 0.;
+                self.compass_needle_init = true;
+            } else {
+                let steps = ((dt / 0.016).ceil() as u32).max(1);
+                let h = dt / steps as f32;
+                for _ in 0..steps {
+                    let err = (target_local_yaw - self.compass_needle_yaw + PI).rem_euclid(TAU) - PI;
+                    let accel = 42.0 * err - 9.2 * self.compass_needle_vel;
+                    self.compass_needle_vel += accel * h;
+                    self.compass_needle_yaw =
+                        (self.compass_needle_yaw + self.compass_needle_vel * h + PI).rem_euclid(TAU) - PI;
+                }
+            }
+            let lift = smooth(self.compass_lift);
+            let local_at = Vec3::new(-0.155, -0.34, -0.24).blend(Vec3::new(-0.140, -0.098, -0.285), lift);
+            let case_turn = (eye.turn * Quat::around(Vec3::X, 0.88)).normalized();
+            let case_j = Joint { at: eye.at + eye.turn.turn(local_at), turn: case_turn };
+            let needle_j =
+                case_j.child(tools::COMPASS_NEEDLE_PIVOT, Quat::around(Vec3::Y, self.compass_needle_yaw));
+            if let Some(mesh) = self.accessories.mesh("compass", 0.) {
+                scene.bodies.push(Body {
+                    id: named("accessory", 6),
+                    mesh,
+                    at: case_j.at - eye.at,
+                    turn: case_j.turn,
+                    casts: false,
+                    ..Body::default()
+                });
+            }
+            if let Some(mesh) = self.accessories.mesh("compass_needle", 0.) {
+                scene.bodies.push(Body {
+                    id: named("accessory", 7),
+                    mesh,
+                    at: needle_j.at - eye.at,
+                    turn: needle_j.turn,
+                    casts: false,
+                    ..Body::default()
+                });
+            }
         }
 
         let sleeves = self.draw_sleeves(scene, eye, now, dt, carry_pose, lights.elapsed);
@@ -2069,8 +2182,8 @@ mod tests {
 
         for entity in entities {
             let mut previous = draw(&session, TRANSFER, None);
-            // 14 gear parts + dobBase_ra + eq_ra + eq_saddle + static red_dot + bench flashlight = 19 bodies.
-            assert_eq!(previous.len(), 19);
+            // 14 gear parts + dobBase_ra + eq_cradle + eq_ra + eq_saddle + static red_dot + bench flashlight + compass + compass_needle = 22 bodies.
+            assert_eq!(previous.len(), 22);
             // Interrupt a pickup, seat the part, put it back and drop it.
             for (state, time) in [
                 (STATE_CARRIED, 0.088),

@@ -147,51 +147,51 @@ const DOB_STEPS: [StepSpec; 8] = [
 
 const EQ_STEPS: [StepSpec; 8] = [
     (
-        "Set the steel tripod outside in the yard or patio",
-        "Carry the steel tripod out of the shed with E and set it upright on the patio or grass.",
-        "Stone patio starts nearly level, while uneven grass tilts the legs until you trim the bubble.",
+        "Set the steel tripod outside & level the bubble",
+        "Carry the steel tripod out of the shed (E), set it upright, then press E on it and trim WASD (Shift fine) inside the green ring.",
+        "An unlevel base tilts your polar axis even if you dial North and latitude right.",
         None,
     ),
     (
-        "Level the tripod bubble inside the green ring",
-        "Press E on the placed tripod and adjust leg trim with WASD (Shift for fine) until centered.",
-        "An unlevel base tilts your polar axis even if you dial latitude right.",
+        "Mount the EQ head & tighten all 4 pier bolts",
+        "Fit the equatorial mount head onto the tripod plateau (E), then aim at each of the 4 pier bolts and press E to seat them.",
+        "Four tight pier bolts lock the azimuth base to the steel tripod so the mount cannot slip under load.",
         None,
     ),
     (
-        "Mount the equatorial head & 5 kg counterweight",
-        "Fit the EQ head onto the tripod plateau with E, then fit the 5 kg counterweight onto its shaft.",
-        "Always hang the counterweight before the refractor so the RA shaft never swings freely.",
+        "Rough-align North with the brass compass",
+        "Pick up the brass compass from the shed bench (E), aim at the lower EQ azimuth base (E), and swing A/D until 000° N.",
+        "Fine polar scope tangent bolts only travel ±14° — rough-aligning North first puts Polaris right in front of the bore.",
         None,
     ),
     (
-        "Mount the Larkspur 80 refractor & an eyepiece",
-        "Clamp the Larkspur 80 refractor onto the EQ saddle and fit the 32 mm or 9 mm eyepiece.",
-        "An 80 mm f/7.5 refractor stays crisp edge-to-edge and rides lightly on an equatorial head.",
+        "Set Latitude to 40° on the side dial",
+        "Aim at the engraved 0°–70° latitude scale on the side of the EQ head (E) and crank W/S from 31° to Boulder's 40.0°.",
+        "Matching your observing site's latitude tilts the polar axis straight up toward the North Celestial Pole.",
         None,
     ),
     (
-        "Slide the 5 kg counterweight to balance RA torque",
-        "Press E on the 5 kg counterweight and slide it with W/S or Scroll until torque nears 0 N·m.",
-        "Balanced rigs never strain the worm gears or flop when you loosen the clutch.",
+        "Fine-tune Polaris in the rear Polar Scope (< 0.20°)",
+        "Aim at the rear polar finder bore (E) and steer WASD (Shift micro) to place Polaris inside the calibrated hour-angle ring.",
+        "Aligning on Polaris's ring keeps planets dead-center for 10+ minutes of sidereal tracking.",
         None,
     ),
     (
-        "Lock RA & Dec clutches (R)",
-        "Press R while adjusting the mount or observing through Larkspur 80 to lock both clutches.",
-        "Locking both clutches couples the sidereal worm drive to cancel Earth's 15°/hour rotation.",
+        "Fit the 5 kg counterweight, Larkspur 80 & eyepiece",
+        "Hang the 5 kg counterweight on the shaft first (E), clamp Larkspur 80 on the saddle (E), and insert the 32 mm or 9 mm eyepiece.",
+        "Always hang the counterweight before the refractor so the RA axis never swings freely.",
         None,
     ),
     (
-        "Polar-align through the polar scope (< 0.20° error)",
-        "Press E on the EQ head and turn azimuth & altitude bolts with WASD (Shift for fine) onto Polaris's ring.",
-        "Aligning on Polaris's hour-angle ring keeps Jupiter dead-center for 10+ minutes.",
+        "Balance the counterweight & lock RA/Dec clutches",
+        "Press E on the 5 kg counterweight to slide W/S until RA torque nears 0 N·m, then press R to lock both clutches.",
+        "Balanced rigs protect the worm gears, and locking both clutches engages sidereal tracking.",
         None,
     ),
     (
         "Observe & log Jupiter, Saturn, or a Deep-Sky cluster",
         "Aim Larkspur 80 at Jupiter, Saturn, or a bright cluster and focus sharp until it logs automatically.",
-        "With polar alignment dialed in, high-power views stay centered while you study faint detail.",
+        "With 3-stage polar alignment dialed in, high-power views stay rock-steady while you study faint detail.",
         Some(TARGET_JUPITER),
     ),
 ];
@@ -238,6 +238,9 @@ pub struct LessonProgress {
     pub tripod_outdoors: bool,
     pub tripod_level: bool,
     pub eq_head_fitted: bool,
+    pub eq_pier_bolts_tight: bool,
+    pub eq_rough_north_set: bool,
+    pub eq_latitude_set: bool,
     pub eq_cw5_fitted: bool,
     pub larkspur_fitted: bool,
     pub larkspur_has_eyepiece: bool,
@@ -318,6 +321,13 @@ impl LessonProgress {
         let tripod_level = tripod_outdoors && eq.is_some_and(|e| e.is_level());
         let eq_head = tripod.and_then(|t| items::fitted_eq_head(world, t));
         let eq_head_fitted = tripod_fitted && eq_head.is_some();
+        let eq_pier_bolts_tight = eq_head_fitted
+            && items::rig_fasteners(world).map_or_else(
+                || items::rig_optics(world).is_some_and(|o| o.are_screws_tight()),
+                |f| f.all_pier_bolts_tight(),
+            );
+        let eq_rough_north_set = eq_head_fitted && eq.is_some_and(|e| e.is_rough_north_set());
+        let eq_latitude_set = eq_head_fitted && eq.is_some_and(|e| e.is_latitude_set());
         let eq_cw5_fitted = eq_head.is_some_and(|h| items::fitted_cw5(world, h).is_some());
 
         let larkspur = eq_head.and_then(|h| items::fitted_larkspur(world, h));
@@ -353,6 +363,9 @@ impl LessonProgress {
             tripod_outdoors,
             tripod_level,
             eq_head_fitted,
+            eq_pier_bolts_tight,
+            eq_rough_north_set,
+            eq_latitude_set,
             eq_cw5_fitted,
             larkspur_fitted,
             larkspur_has_eyepiece,
@@ -400,13 +413,13 @@ impl LessonProgress {
             LessonKind::EquatorialLarkspur => build_steps(
                 &EQ_STEPS,
                 [
-                    self.tripod_outdoors,
-                    self.tripod_level,
-                    self.eq_head_fitted && self.eq_cw5_fitted,
-                    self.larkspur_fitted && self.larkspur_has_eyepiece,
-                    self.eq_balanced,
-                    self.eq_clutches_locked,
+                    self.tripod_outdoors && self.tripod_level,
+                    self.eq_head_fitted && self.eq_pier_bolts_tight,
+                    self.eq_head_fitted && self.eq_rough_north_set,
+                    self.eq_head_fitted && self.eq_latitude_set,
                     self.eq_head_fitted && self.eq_polar_error_deg < EQ_POLAR_TOLERANCE_DEG,
+                    self.eq_cw5_fitted && self.larkspur_fitted && self.larkspur_has_eyepiece,
+                    self.eq_balanced && self.eq_clutches_locked,
                     self.non_moon_logged,
                 ],
             ),

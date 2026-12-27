@@ -20,8 +20,8 @@ use std::collections::VecDeque;
 use std::f32::consts::TAU;
 use telescope_shared::{
     Aim, BEARING, CLUTCH, CROUCH, CROUCH_EYES, CROUCH_TRANSITION_S, FINE, GUIDE, GuideCommand, HEADLAMP,
-    Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_BALANCE,
-    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB, WIDE, WorldTarget,
+    Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_AIM,
+    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, WIDE, WorldTarget,
     eq_sim::EqSetup,
     fasteners::{self, FastenerId, RigFasteners},
     guide,
@@ -46,7 +46,8 @@ use telescope_shared::{
     sky::{self, DEG, Optic, SkyState, angles, equatorial, night_light},
     sky_events::{self, IssCountdown},
     tools::{self, FieldTools},
-    tools_flashlight, tools_flashlight_owned, tools_lesson, tools_moonless,
+    tools_compass_held, tools_compass_owned, tools_flashlight, tools_flashlight_owned, tools_lesson,
+    tools_moonless,
 };
 
 const YARD_FOV: f32 = 1.152;
@@ -88,6 +89,7 @@ const ACTIONS: &[Action] = &[
     Action { name: "focus_out", says: "Focus out", keys: &["BracketRight"] },
     Action { name: "headlamp", says: "Headlamp (red / white / off)", keys: &["KeyL"] },
     Action { name: "flashlight", says: "Red LED flashlight", keys: &["KeyF"] },
+    Action { name: "compass", says: "Pocket brass compass", keys: &["KeyK"] },
     Action { name: "laser", says: "Green laser pointer", keys: &["KeyT"] },
     Action { name: "goto", says: "GoTo slew to selected target", keys: &["KeyG"] },
     Action { name: "guide", says: "Field Guide & logbook", keys: &["Tab"] },
@@ -108,6 +110,8 @@ struct PreviousAudio {
     laser_on: bool,
     flashlight_owned: bool,
     flashlight_on: bool,
+    compass_owned: bool,
+    compass_held: bool,
     logged_mask: u64,
     fasteners: [f32; fasteners::FASTENER_COUNT],
     polar_bump_err: f32,
@@ -118,6 +122,7 @@ struct PreviousAudio {
     watch_open: bool,
     eq_level: (f32, f32),
     eq_polar: (f32, f32),
+    at_az_stop: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -218,6 +223,7 @@ pub struct TelescopeView {
     grab_t: f32,
     zoom_t: f32,
     zoom_held: bool,
+    escape_leave: bool,
     smooth_elapsed: Option<f64>,
     last_server_elapsed: f32,
     server_elapsed_stall_s: f32,
@@ -266,6 +272,7 @@ impl Default for TelescopeView {
             grab_t: 0.0,
             zoom_t: 0.0,
             zoom_held: false,
+            escape_leave: false,
             smooth_elapsed: None,
             last_server_elapsed: 0.0,
             server_elapsed_stall_s: 0.0,
@@ -688,6 +695,19 @@ fn build_prompt(
                     ..PromptParts::default()
                 };
             }
+            WorldTarget::Compass => {
+                let (flat, verb) = if tools_compass_owned(&tools) {
+                    ("E put down brass compass", "Put down brass compass")
+                } else {
+                    ("E take brass compass", "Take brass compass")
+                };
+                return PromptParts {
+                    flat: flat.to_owned(),
+                    key: "E".to_owned(),
+                    verb: verb.to_owned(),
+                    ..PromptParts::default()
+                };
+            }
             WorldTarget::Item(action) => match action {
                 ItemAction::PickUp(e) => {
                     let name = short_name(kind_of(e));
@@ -828,7 +848,7 @@ fn build_prompt(
                         ..PromptParts::default()
                     };
                 }
-                ItemAction::PolarAlign(_) => {
+                ItemAction::RoughNorth(_) | ItemAction::SetLatitude(_) | ItemAction::PolarAlign(_) => {
                     let tight = items::rig_fasteners(world).map_or_else(
                         || items::rig_optics(world).map_or(0, |o| o.screws_tight()),
                         |f| f.pier_bolts_tight(),
@@ -839,7 +859,20 @@ fn build_prompt(
                             format!("Aim at each EQ pier bolt to tighten ({tight}/{LOCK_SCREWS_TOTAL})"),
                         )
                     } else {
-                        ("E polar scope / clutches".to_owned(), "Polar scope / clutches".to_owned())
+                        match action {
+                            ItemAction::RoughNorth(_) => (
+                                "E rough-align North (azimuth base)".to_owned(),
+                                "Rough-align North (azimuth base)".to_owned(),
+                            ),
+                            ItemAction::SetLatitude(_) => (
+                                "E set latitude on side dial".to_owned(),
+                                "Set latitude on side dial".to_owned(),
+                            ),
+                            _ => (
+                                "E look through polar scope".to_owned(),
+                                "Look through polar scope".to_owned(),
+                            ),
+                        }
                     };
                     let (flat, sec_key, sec_verb) = if let Some(ItemAction::Remove(sub)) = target.secondary {
                         let k = kind_of(sub);
@@ -1207,6 +1240,21 @@ fn populate_gear_tab(
             );
             let err = eq.polar_error_deg();
             let drift = eq.tracking_drift_magnitude();
+            let hdg = (eq.heading_deg().round() as i32).rem_euclid(360);
+            let hdg_dir = guide::compass_abbrev(eq.heading_deg());
+            let rough_text = if eq.is_rough_north_set() {
+                format!("{hdg:03}° {hdg_dir} ✓")
+            } else {
+                format!("{hdg:03}° {hdg_dir} → 000° N (aim at EQ base)")
+            };
+            page.set("eq_status_rough_north", rough_text);
+            let lat = eq.latitude_deg();
+            let lat_text = if eq.is_latitude_set() {
+                format!("{lat:.1}° ✓ (Boulder 40.0°)")
+            } else {
+                format!("{lat:.1}° → 40.0° (aim at side scale)")
+            };
+            page.set("eq_status_latitude", lat_text);
             let polar_text = if eq.is_polar_aligned() {
                 format!("{err:.2}° ✓ · drift {drift:.1}\"/min")
             } else {
@@ -1215,6 +1263,8 @@ fn populate_gear_tab(
             page.set("eq_status_polar", polar_text);
         } else {
             page.set("eq_status_screws", "Fit EQ head on tripod");
+            page.set("eq_status_rough_north", "—");
+            page.set("eq_status_latitude", "—");
             page.set("eq_status_balance", "Fit EQ head on tripod");
             page.set("eq_status_dec", "—");
             page.set("eq_status_clutches", "—");
@@ -1223,6 +1273,8 @@ fn populate_gear_tab(
     } else {
         page.set("eq_status_level", "Tripod in shed");
         page.set("eq_status_screws", "—");
+        page.set("eq_status_rough_north", "—");
+        page.set("eq_status_latitude", "—");
         page.set("eq_status_balance", "—");
         page.set("eq_status_dec", "—");
         page.set("eq_status_clutches", "—");
@@ -1445,6 +1497,10 @@ impl View for TelescopeView {
         if controls.struck.contains("Escape") && self.guide_open {
             self.guide_open = false;
             self.commands.push_back(GuideCommand::SetGuideOpen(false));
+        } else if controls.struck.contains("Escape")
+            && matches!(view, VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_EQ_POLAR | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
+        {
+            self.escape_leave = true;
         }
 
         for asked in &controls.asked {
@@ -1536,12 +1592,19 @@ impl View for TelescopeView {
             self.gear.set_watch_raised(self.watch_open);
         }
         if controls.struck.contains("flashlight")
-            && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
+            && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT)
         {
             if !tools_flashlight_owned(&field_tools) {
                 self.set_toast("Pick up the red flashlight from the shed bench first", 2.5, "");
             } else {
                 self.commands.push_back(GuideCommand::ToggleFlashlight);
+            }
+        }
+        if controls.struck.contains("compass") && view == 0 {
+            if !tools_compass_owned(&field_tools) {
+                self.set_toast("Pick up the brass compass from the shed bench first", 2.5, "");
+            } else {
+                self.commands.push_back(GuideCommand::ToggleCompass);
             }
         }
         if controls.struck.contains("goto") {
@@ -1559,7 +1622,7 @@ impl View for TelescopeView {
             }
         }
         if controls.struck.contains("headlamp")
-            && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
+            && matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT)
             && !field_tools.headlamp_owned
         {
             self.set_toast("Pick up the headlamp from the shed hook first", 2.5, "");
@@ -1572,7 +1635,14 @@ impl View for TelescopeView {
             };
             if let Some(fast) = items::rig_fasteners(world) {
                 if controls.struck.contains("use")
-                    && matches!(live_target.primary, Some(WorldTarget::Item(ItemAction::PolarAlign(_))))
+                    && matches!(
+                        live_target.primary,
+                        Some(WorldTarget::Item(
+                            ItemAction::RoughNorth(_)
+                                | ItemAction::SetLatitude(_)
+                                | ItemAction::PolarAlign(_)
+                        ))
+                    )
                     && !fast.all_pier_bolts_tight()
                 {
                     self.set_toast(
@@ -1627,23 +1697,27 @@ impl View for TelescopeView {
         let look_up = std::mem::take(&mut self.up);
         self.manual_slew_active =
             right.abs() > 1e-4 || ahead.abs() > 1e-4 || look_left.abs() > 1e-5 || look_up.abs() > 1e-5;
+        let mut buttons = controls.buttons(&[
+            ("use", USE),
+            ("leave", LEAVE),
+            ("wide", WIDE),
+            ("fine", FINE),
+            ("remove", REMOVE),
+            ("clutch", CLUTCH),
+            ("headlamp", HEADLAMP),
+            ("laser", LASER),
+            ("guide", GUIDE),
+            ("crouch", CROUCH),
+        ]);
+        if std::mem::take(&mut self.escape_leave) {
+            buttons |= LEAVE;
+        }
         Input {
             right,
             ahead,
             look_left,
             look_up,
-            buttons: controls.buttons(&[
-                ("use", USE),
-                ("leave", LEAVE),
-                ("wide", WIDE),
-                ("fine", FINE),
-                ("remove", REMOVE),
-                ("clutch", CLUTCH),
-                ("headlamp", HEADLAMP),
-                ("laser", LASER),
-                ("guide", GUIDE),
-                ("crouch", CROUCH),
-            ]),
+            buttons,
             focus_delta: std::mem::take(&mut self.focus) + key_focus,
             command,
         }
@@ -1680,6 +1754,37 @@ impl View for TelescopeView {
             };
             let spot = Spot { at: base_eye.at, turn, place: body.place };
             return Some(Camera { spot, field_of_view: self.yard_fov() });
+        }
+        if aim.view == VIEW_EQ_AIM {
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let rig = items::live_eq_rig_pose(world)
+                .unwrap_or_else(|| items::eq_rig_pose(body.at.narrow(), Quat::NONE, eq, 0.0));
+            let head_fwd = rig.head_turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+            let yaw = atan2(-head_fwd.x, -head_fwd.z);
+            let anchor = rig.head_at + Vec3::Y * 0.22;
+            let desired = -head_fwd * 0.95;
+            let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(me);
+            let cam_pos =
+                anchor + clamp_offset_against_solids(world, body.place, anchor, desired, 0.16, what);
+            let cam_turn = (Quat::around(Vec3::Y, yaw) * Quat::around(Vec3::X, 20.0 * DEG)).normalized();
+            let spot = Spot { at: cam_pos.wide(), turn: cam_turn, place: body.place };
+            return Some(Camera { spot, field_of_view: 54.0 * DEG });
+        }
+        if aim.view == VIEW_EQ_TILT {
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let rig = items::live_eq_rig_pose(world)
+                .unwrap_or_else(|| items::eq_rig_pose(body.at.narrow(), Quat::NONE, eq, 0.0));
+            let side_sign =
+                if (body.at.narrow() - rig.head_at).dot(rig.head_turn.right()) >= 0.0 { 1.0 } else { -1.0 };
+            let side_dir = rig.head_turn.turn(Vec3::X * side_sign).direction_or(Vec3::X);
+            let dial_at = rig.head_at + rig.head_turn.turn(items::EQ_PIVOT + Vec3::X * (0.060 * side_sign));
+            let desired = side_dir * 0.36 + Vec3::Y * 0.015;
+            let what = What::layers(layer::SOLID).without(items::LAYER_GEAR).but(me);
+            let cam_pos =
+                dial_at + clamp_offset_against_solids(world, body.place, dial_at, desired, 0.08, what);
+            let cam_turn = Quat::facing((dial_at - cam_pos).direction_or(-side_dir), Vec3::Y);
+            let spot = Spot { at: cam_pos.wide(), turn: cam_turn, place: body.place };
+            return Some(Camera { spot, field_of_view: 34.0 * DEG });
         }
         if aim.view == VIEW_EQ_POLAR {
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
@@ -1756,9 +1861,12 @@ impl View for TelescopeView {
         let moonless = tools_moonless(&field_tools);
         let flashlight_owned = tools_flashlight_owned(&field_tools);
         let flashlight_on = tools_flashlight(&field_tools);
+        let compass_owned = tools_compass_owned(&field_tools);
+        let compass_held = tools_compass_held(&field_tools);
         let aim = world.get_or_default::<Aim>(me);
         let optic = aim.optic();
         self.gear.set_watch_raised(self.watch_open && aim.view == 0 && !self.title_open && !self.guide_open);
+        self.gear.set_compass_auto_raise(aim.view == VIEW_EQ_AIM && !self.title_open && !self.guide_open);
         self.gear.set_focus_mm(aim.focus_mm);
         let target = if aim.view == 0 && !self.guide_open && !self.title_open {
             let place = world.get_or_default::<Spot>(me).place;
@@ -1773,7 +1881,8 @@ impl View for TelescopeView {
         self.last_server_elapsed = server_elapsed_f32;
         self.server_elapsed_stall_s = stall_s;
 
-        let outside_view = matches!(aim.view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE);
+        let outside_view =
+            matches!(aim.view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT);
         let in_polar_scope = aim.view == VIEW_EQ_POLAR;
         scene.look.trace = 0.0;
         scene.look.grain = 0.0;
@@ -2087,6 +2196,7 @@ impl View for TelescopeView {
         let eq_now = items::eq_setup(world);
         let eq_level = eq_now.map_or((0.0, 0.0), |e| (e.level_x_deg, e.level_z_deg));
         let eq_polar = eq_now.map_or((0.0, 0.0), |e| (e.polar_az_err_deg, e.polar_alt_err_deg));
+        let at_az_stop = eq_now.is_some_and(|e| e.at_az_bolt_stop() && !e.is_polar_aligned());
         let max_vib_rad = if aim.is_larkspur() { 0.035 * DEG } else { 0.08 * DEG };
         let mut vib_excite = 0.0_f32;
 
@@ -2181,6 +2291,13 @@ impl View for TelescopeView {
             } else if prev.flashlight_on != flashlight_on {
                 self.audio.on_switch(page, flashlight_on, false);
             }
+            if !prev.compass_owned && compass_owned {
+                self.audio.on_lift(page, false);
+            } else if prev.compass_owned && !compass_owned {
+                self.audio.on_fit(page, false);
+            } else if prev.compass_held != compass_held {
+                self.audio.on_switch(page, compass_held, false);
+            }
             if !prev.watch_open && self.watch_open {
                 self.audio.on_watch_chime(page);
             }
@@ -2233,12 +2350,19 @@ impl View for TelescopeView {
             let bolt_moved = (aim.view == VIEW_EQ_LEVEL
                 && ((eq_level.0 - prev.eq_level.0).abs() > 1e-4
                     || (eq_level.1 - prev.eq_level.1).abs() > 1e-4))
-                || (aim.view == VIEW_EQ_POLAR
+                || (matches!(aim.view, VIEW_EQ_AIM | VIEW_EQ_TILT | VIEW_EQ_POLAR)
                     && ((eq_polar.0 - prev.eq_polar.0).abs() > 1e-4
                         || (eq_polar.1 - prev.eq_polar.1).abs() > 1e-4));
             if bolt_moved && now - self.last_bolt_sound >= 0.12 {
                 self.audio.on_bolt_tick(page);
                 self.last_bolt_sound = now;
+            }
+            if aim.view == VIEW_EQ_POLAR && at_az_stop && !prev.at_az_stop {
+                self.set_toast(
+                    "Azimuth bolt at ±14° stop — exit (Q) and aim at EQ base to Rough-Align North first!",
+                    4.5,
+                    "warn",
+                );
             }
             let bump_err = optics.polar_bump_error_deg();
             if bump_err > prev.polar_bump_err + 0.05 {
@@ -2437,6 +2561,8 @@ impl View for TelescopeView {
             laser_on: field_tools.laser_on,
             flashlight_owned,
             flashlight_on,
+            compass_owned,
+            compass_held,
             logged_mask: field_tools.logged_mask(),
             fasteners: fast_progress,
             polar_bump_err: optics.polar_bump_error_deg(),
@@ -2447,6 +2573,7 @@ impl View for TelescopeView {
             watch_open: self.watch_open,
             eq_level,
             eq_polar,
+            at_az_stop,
         });
 
         // Update theme (warm cream indoors vs night-vision-safe red outdoors in dark skies or red headlamp),
@@ -2520,9 +2647,10 @@ impl View for TelescopeView {
             page.set(
                 "guide_gear",
                 format!(
-                    "Headlamp: {} · Torch: {} · Laser: {}",
+                    "Headlamp: {} · Torch: {} · Compass: {} · Laser: {}",
                     field_tools.headlamp_label(),
                     field_tools.flashlight_label(),
+                    field_tools.compass_label(),
                     if field_tools.laser_on { "on" } else { "off" }
                 ),
             );
@@ -2775,6 +2903,85 @@ impl View for TelescopeView {
             return;
         }
 
+        if aim.view == VIEW_EQ_AIM {
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
+            // Gentle red night-vision worklight so the EQ housing & held brass compass stay crisp in dark skies.
+            scene.lights.push(Light {
+                id: named("eq_aim_worklight", 0),
+                at: scene.eye.turn.up() * 0.08 + scene.eye.turn.forward() * 0.08,
+                color: Vec3::new(1.0, 0.28, 0.18),
+                strength: 0.45,
+                reach: 2.2,
+                way: scene.eye.turn.forward(),
+                cone: 75.0 * DEG,
+                shadows: false,
+                air: 0.0,
+                lens: 0.0,
+                size: 0.06,
+                even: 0.85,
+            });
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let hdg = (eq.heading_deg().round() as i32).rem_euclid(360);
+            let abbr = guide::compass_abbrev(eq.heading_deg());
+            let rough_ok = eq.is_rough_north_set();
+            let note = if rough_ok {
+                format!("Rough North set ✓ ({hdg:03}° {abbr}) — now inspect side Latitude Dial")
+            } else if compass_owned {
+                format!(
+                    "Stage 1: Rough North · Mount {hdg:03}° {abbr} → 000° N · Brass compass pointing True North"
+                )
+            } else {
+                format!(
+                    "Stage 1: Rough North · Mount {hdg:03}° {abbr} → 000° N · Tip: grab the brass compass from the shed bench to read True North"
+                )
+            };
+            apply_prompt(page, None, false);
+            set_note(page, if menu_open { "" } else { &note }, if rough_ok { "ok" } else { "" });
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[("A / D", "Swing mount toward North"), ("Shift", "Fine swing"), ("Q", "Exit")],
+            );
+            page.set("hint", format!("{note} · A/D swing azimuth · Shift fine · Q exit"));
+            return;
+        }
+
+        if aim.view == VIEW_EQ_TILT {
+            self.gear.draw_items(session, now, dt, scene, TargetInfo::default(), None);
+            // Crisp red night-vision inspection worklight aimed squarely at the engraved 0°–70° latitude scale.
+            scene.lights.push(Light {
+                id: named("eq_tilt_worklight", 0),
+                at: scene.eye.turn.up() * 0.04 + scene.eye.turn.right() * 0.03,
+                color: Vec3::new(1.0, 0.38, 0.28),
+                strength: 1.05,
+                reach: 1.5,
+                way: scene.eye.turn.forward(),
+                cone: 44.0 * DEG,
+                shadows: false,
+                air: 0.0,
+                lens: 0.0,
+                size: 0.04,
+                even: 0.9,
+            });
+            let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+            let lat = eq.latitude_deg();
+            let lat_ok = eq.is_latitude_set();
+            let note = if lat_ok {
+                format!("Latitude {lat:.1}° set ✓ — now look through Polar Scope")
+            } else {
+                format!("Stage 2: Latitude Dial · {lat:.1}° → 40.0° Boulder · W/S crank altitude jack screw")
+            };
+            apply_prompt(page, None, false);
+            set_note(page, if menu_open { "" } else { &note }, if lat_ok { "ok" } else { "" });
+            set_corner_hints(
+                page,
+                !menu_open,
+                &[("W / S", "Crank latitude (15°–68°)"), ("Shift", "Fine trim"), ("Q", "Exit")],
+            );
+            page.set("hint", format!("{note} · W/S latitude jack · Shift fine · Q exit"));
+            return;
+        }
+
         if in_polar_scope {
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
             let (tx, ty) = polar_scope_target_svg(&sky);
@@ -2784,15 +2991,23 @@ impl View for TelescopeView {
             let err = eq.polar_error_deg();
             let drift = eq.tracking_drift_magnitude();
             let clutch_label = if eq.clutches_locked() { "Clutches locked ✓" } else { "Clutches unlocked" };
-            let readout = if err > 2.5 {
+            let readout = if eq.at_az_bolt_stop() && !eq.is_polar_aligned() {
+                "Azimuth bolt at ±14° stop — exit (Q) and aim at EQ base to Rough-Align North first!"
+                    .to_owned()
+            } else if err > 2.5 {
                 format!(
-                    "Rough North · Az {:+.1}° · Alt {:+.1}° · Err {err:.1}° · Steer WASD toward Polaris",
-                    eq.polar_az_err_deg, eq.polar_alt_err_deg
+                    "Polar Scope · Az {:+.1}° (bolt {:+.1}°/±14°) · Lat {:.1}° · Err {err:.1}°",
+                    eq.polar_az_err_deg,
+                    eq.bolt_az_deg,
+                    eq.latitude_deg()
                 )
             } else if eq.is_polar_aligned() {
                 format!("Polar error {err:.2}° ✓ · Drift {drift:.1}\"/min · {clutch_label}")
             } else {
-                format!("Polar error {err:.2}° (aim < 0.15°) · Drift {drift:.1}\"/min · {clutch_label}")
+                format!(
+                    "Polar error {err:.2}° (aim < 0.15°) · Bolt {:+.1}° · Drift {drift:.1}\"/min",
+                    eq.bolt_az_deg
+                )
             };
             page.set("polar_readout", &readout);
             apply_prompt(page, None, false);
@@ -2801,15 +3016,15 @@ impl View for TelescopeView {
                 page,
                 !menu_open,
                 &[
-                    ("WASD", "Az / Alt bolts (18°/s)"),
-                    ("Shift", "Fine bolts (1.5°/s)"),
+                    ("WASD", "Fine Az (±14°) / Alt bolts"),
+                    ("Shift", "Micro bolts (0.9°/s)"),
                     ("R", if eq.clutches_locked() { "Unlock clutches" } else { "Lock clutches" }),
                     ("Q", "Exit"),
                 ],
             );
             page.set(
                 "hint",
-                format!("Polar Scope · {readout} · WASD az/alt bolts · Shift fine · R clutches · Q exit"),
+                format!("Polar Scope · {readout} · WASD fine bolts · Shift micro · R clutches · Q exit"),
             );
             return;
         }
@@ -3059,6 +3274,7 @@ impl View for TelescopeView {
         };
         let laser_label = if field_tools.laser_on { "Laser (on)" } else { "Laser" };
         let flash_label = if flashlight_on { "Flashlight (red)" } else { "Flashlight" };
+        let compass_label = if compass_held { "Stow compass" } else { "Brass compass" };
         let crouch_label = if aim.is_crouched() { "Stand" } else { "Crouch" };
         let const_label = if self.constellations { "Constellations (on)" } else { "Constellations" };
         let carrying = target.drop.is_some();
@@ -3084,6 +3300,9 @@ impl View for TelescopeView {
                 ("C", crouch_label),
                 ("N", const_label),
             ];
+            if compass_owned {
+                hints.insert(3, ("K", compass_label));
+            }
             if optics.goto_plugged {
                 hints.push(("G", "GoTo slew"));
             }
@@ -3091,7 +3310,7 @@ impl View for TelescopeView {
         }
         page.set(
             "hint",
-            "WASD walk · C crouch · RMB zoom · E use · X remove · Q drop · L lamp · F torch · T laser · G GoTo · V watch · Tab guide · N lines",
+            "WASD walk · C crouch · RMB zoom · E use · X remove · Q drop · L lamp · F torch · K compass · T laser · G GoTo · V watch · Tab guide · N lines",
         );
     }
 }

@@ -99,6 +99,10 @@ pub const VIEW_EQ_LEVEL: u32 = 5;
 pub const VIEW_EQ_BALANCE: u32 = 6;
 /// `Aim::view` value when looking through the illuminated polar scope to polar-align the EQ mount.
 pub const VIEW_EQ_POLAR: u32 = 7;
+/// `Aim::view` value for Stage 1 Rough North alignment (standing behind EQ mount with brass compass).
+pub const VIEW_EQ_AIM: u32 = 8;
+/// `Aim::view` value for Stage 2 Side Latitude Dial inspection (`0°–70°` engraved scale + pitching cradle).
+pub const VIEW_EQ_TILT: u32 = 9;
 
 pub const STAND_EYES: f32 = 1.54;
 pub const CROUCH_EYES: f32 = 0.86;
@@ -124,6 +128,8 @@ pub const TOOLS_MOONLESS: u8 = 1 << 1;
 pub const TOOLS_LESSON_SHIFT: u8 = 2;
 pub const TOOLS_LESSON_MASK: u8 = 0b11 << TOOLS_LESSON_SHIFT;
 pub const TOOLS_FLASHLIGHT_OWNED: u8 = tools::TOOLS_FLASHLIGHT_OWNED;
+pub const TOOLS_COMPASS_OWNED: u8 = tools::TOOLS_COMPASS_OWNED;
+pub const TOOLS_COMPASS_HELD: u8 = tools::TOOLS_COMPASS_HELD;
 
 pub const fn tools_flashlight(ft: &tools::FieldTools) -> bool {
     ft.flashlight_on()
@@ -146,6 +152,30 @@ pub fn set_tools_flashlight_owned(ft: &mut tools::FieldTools, owned: bool) {
         ft.take_flashlight();
     } else {
         ft.put_down_flashlight();
+    }
+}
+
+pub const fn tools_compass_owned(ft: &tools::FieldTools) -> bool {
+    ft.compass_owned()
+}
+
+pub fn set_tools_compass_owned(ft: &mut tools::FieldTools, owned: bool) {
+    if owned {
+        ft.take_compass();
+    } else {
+        ft.put_down_compass();
+    }
+}
+
+pub const fn tools_compass_held(ft: &tools::FieldTools) -> bool {
+    ft.compass_held()
+}
+
+pub fn set_tools_compass_held(ft: &mut tools::FieldTools, held: bool) {
+    if held && ft.compass_owned() {
+        ft.spare |= TOOLS_COMPASS_HELD;
+    } else {
+        ft.spare &= !TOOLS_COMPASS_HELD;
     }
 }
 
@@ -183,6 +213,7 @@ pub enum GuideCommand {
     ToggleGoto,
     SlewGoto,
     ToggleFlashlight,
+    ToggleCompass,
     SetMoonless(bool),
     SetLesson(u32),
 }
@@ -204,6 +235,7 @@ impl GuideCommand {
             Self::ToggleFlashlight => 75,
             Self::SetMoonless(false) => 76,
             Self::SetMoonless(true) => 77,
+            Self::ToggleCompass => 78,
             Self::SetLesson(kind) if kind <= 2 => 80 + kind,
             Self::SetLesson(_) => 0,
             Self::WaitMinutes(mins) if mins <= 900 => 100 + mins,
@@ -227,6 +259,7 @@ impl GuideCommand {
             75 => Self::ToggleFlashlight,
             76 => Self::SetMoonless(false),
             77 => Self::SetMoonless(true),
+            78 => Self::ToggleCompass,
             80..=82 => Self::SetLesson(raw - 80),
             100..=1000 => Self::WaitMinutes(raw - 100),
             _ => Self::None,
@@ -316,7 +349,7 @@ impl Aim {
     }
 
     pub const fn is_eq_setup(self) -> bool {
-        matches!(self.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_POLAR)
+        matches!(self.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_POLAR | VIEW_EQ_AIM | VIEW_EQ_TILT)
     }
 
     pub fn tube(self) -> Quat {
@@ -348,6 +381,8 @@ pub enum WorldTarget {
     Headlamp,
     /// Handheld red LED flashlight resting on the shed bench (`tools::SHED_FLASHLIGHT`).
     Flashlight,
+    /// Brushed-brass pocket magnetic compass resting on the shed bench (`tools::SHED_COMPASS`).
+    Compass,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -420,6 +455,19 @@ fn inspect_house_from_eye(world: &World, player: Entity, eye: Spot) -> Option<(W
             let clear_to = (pos + Vec3::Y * 0.04) - origin;
             if space.ray(world, &eye, clear_to, what).is_none() {
                 consider(&mut best_small, along, WorldTarget::Flashlight);
+            }
+        }
+    }
+
+    // Shed bench brushed-brass pocket magnetic compass (twin of WorldTarget::Flashlight).
+    {
+        let pos = tools::SHED_COMPASS + Vec3::Y * 0.035;
+        let turn = Quat::around(Vec3::Y, tools::SHED_COMPASS_YAW);
+        if let Some(along) = items::ray_obb(origin, ray, pos, turn, Vec3::new(0.08, 0.08, 0.08), 0.035, 1.65)
+        {
+            let clear_to = (pos + Vec3::Y * 0.04) - origin;
+            if space.ray(world, &eye, clear_to, what).is_none() {
+                consider(&mut best_small, along, WorldTarget::Compass);
             }
         }
     }
@@ -506,12 +554,21 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
     let origin = eye.at.narrow();
     let ray = eye.turn.forward();
     let mut fastener_poses = items::fastener_world_poses(world);
+    let eq_rig_for_fast = items::live_eq_rig_pose(world);
     for pose in &mut fastener_poses {
         if pose.visible {
             // Prevent picking knobs/levers through the opaque opposite side of the mount casting.
             let min_dot = if pose.id.is_pier_bolt() { -0.25 } else { -0.02 };
             if (origin - pose.base).dot(pose.axis) < min_dot {
                 pose.visible = false;
+            } else if pose.id.is_pier_bolt()
+                && let Some(rig) = eq_rig_for_fast
+            {
+                let bolt_radial = (pose.base - rig.head_at).along_plane(Vec3::Y);
+                let eye_dir = (origin - rig.head_at).along_plane(Vec3::Y).direction_or(Vec3::Z);
+                if eye_dir.dot(bolt_radial) < -0.01 {
+                    pose.visible = false;
+                }
             }
         }
     }

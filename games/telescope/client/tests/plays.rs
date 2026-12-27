@@ -11,8 +11,8 @@ use std::{collections::BTreeMap, io::Read, sync::Arc};
 use telescope_client::TelescopeView;
 use telescope_server::TelescopeRules;
 use telescope_shared::{
-    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_BALANCE,
-    VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB,
+    Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_AIM,
+    VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB,
     eq_sim::{self, EqSetup},
     fasteners::{self, FastenerId, RigFasteners},
     guide,
@@ -34,8 +34,12 @@ use telescope_shared::{
     },
     patio_props,
     sky::{DEG, Optic, SkyState, angles, equatorial},
-    tools::{FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_FLASHLIGHT},
-    tools_flashlight, tools_flashlight_owned, tools_lesson, tools_moonless,
+    tools::{
+        COMPASS_NEEDLE_PIVOT, FieldTools, HEADLAMP_OFF, HEADLAMP_RED, HEADLAMP_WHITE, SHED_COMPASS,
+        SHED_FLASHLIGHT,
+    },
+    tools_compass_held, tools_compass_owned, tools_flashlight, tools_flashlight_owned, tools_lesson,
+    tools_moonless,
     yard::{
         DOORS as YARD_DOORS, SHED_BASE, SHED_HEADLAMP, SHED_SWITCH, SWITCHES as YARD_SWITCHES,
         TOYS as YARD_TOYS, door_solid,
@@ -140,6 +144,127 @@ fn eq_host(game: &Game) -> EqSetup {
 fn eq_head_body_at(game: &Game) -> Vec3 {
     let (_, spot) = gear_state(game, PART_EQ_HEAD);
     spot.at.narrow() + spot.turn.turn(Vec3::new(0.0, 0.16, -0.14))
+}
+
+/// Executes the real 3-Stage Polar Alignment Workflow using player controls only:
+/// Stage 1 (`VIEW_EQ_AIM` on azimuth base) -> Stage 2 (`VIEW_EQ_TILT` on side dial)
+/// -> Stage 3 (`VIEW_EQ_POLAR` on rear polar bore) until `polar_error_deg() < target_err_deg`.
+fn polar_align_3_stage(game: &mut Game, tripod_at: Vec3, target_err_deg: f32) {
+    // Stage 1: Rough North Alignment via EQ azimuth base (stand to the side clear of any mounted tube).
+    let rig = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose missing");
+    let az_at = items::eq_azimuth_base_at(&rig);
+    let side_dir = rig.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(game, Vec3::new(tripod_at.x + side_dir.x * 1.05, tripod_at.y, tripod_at.z + side_dir.z * 1.05));
+    press_e_at(game, az_at, "rough-align North");
+    assert_eq!(aim(game).view, VIEW_EQ_AIM);
+    for _ in 0..160 {
+        let eq = eq_host(game);
+        if eq.azimuth_deg().abs() < 0.8 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if eq.azimuth_deg() > 0.4 {
+            keys.push("KeyA");
+        } else if eq.azimuth_deg() < -0.4 {
+            keys.push("KeyD");
+        }
+        if eq.azimuth_deg().abs() < 5.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    assert!(eq_host(game).is_rough_north_set(), "Stage 1 must rough-align North");
+    walk(game, "KeyQ", 8);
+    assert_eq!(aim(game).view, 0);
+
+    // Stage 2: Side Latitude Dial (`0°–70°` engraved scale on +X side of EQ head).
+    let rig = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose missing");
+    let dial_at = items::eq_latitude_dial_at(&rig, 1.0);
+    let side_dir = rig.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(game, Vec3::new(tripod_at.x + side_dir.x * 1.15, tripod_at.y, tripod_at.z + side_dir.z * 1.15));
+    press_e_at(game, dial_at, "set latitude on side dial");
+    assert_eq!(aim(game).view, VIEW_EQ_TILT);
+    for _ in 0..160 {
+        let eq = eq_host(game);
+        let diff = eq_sim::SITE_LAT_DEG - eq.latitude_deg();
+        if diff.abs() < 0.4 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if diff > 0.2 {
+            keys.push("KeyW");
+        } else if diff < -0.2 {
+            keys.push("KeyS");
+        }
+        if diff.abs() < 2.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    assert!(eq_host(game).is_latitude_set(), "Stage 2 must dial Boulder 40° latitude");
+    walk(game, "KeyQ", 8);
+    assert_eq!(aim(game).view, 0);
+
+    // Stage 3: Rear Polar Finder Bore (`VIEW_EQ_POLAR`) fine alignment onto Polaris's calibrated ring.
+    // Step around the southeast corner clear of the tripod legs before stepping behind the mount.
+    walk_to(game, Vec3::new(tripod_at.x + 1.15, tripod_at.y, tripod_at.z + 1.15));
+    let rig = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose missing");
+    let bore_at = items::eq_polar_bore_at(&rig);
+    let back_dir = (-rig.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(game, Vec3::new(tripod_at.x + back_dir.x * 1.15, tripod_at.y, tripod_at.z + back_dir.z * 1.15));
+    press_e_at(game, bore_at, "polar scope");
+    assert_eq!(aim(game).view, VIEW_EQ_POLAR);
+    let pole = EqSetup::true_ncp();
+    let pole_east = Vec3::X;
+    let pole_up = pole_east.cross(pole).direction_or(Vec3::Y);
+    for _ in 0..240 {
+        let eq = eq_host(game);
+        let err = eq.polar_error_deg();
+        if err < target_err_deg {
+            break;
+        }
+        let axis = eq.polar_axis();
+        let az_err = axis.dot(pole_east) / DEG;
+        let alt_err = axis.dot(pole_up) / DEG;
+        let mut keys = Vec::new();
+        if az_err > target_err_deg * 0.35 {
+            keys.push("KeyA");
+        } else if az_err < -target_err_deg * 0.35 {
+            keys.push("KeyD");
+        }
+        if alt_err > target_err_deg * 0.35 {
+            keys.push("KeyS");
+        } else if alt_err < -target_err_deg * 0.35 {
+            keys.push("KeyW");
+        }
+        if err < 1.2 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(if err < 0.25 { 1 } else { 2 });
+        if err < 0.25 {
+            // Let server tick & client sync settle between micro-pulses so there is zero lag overshoot.
+            game.seats[0].hold(&[]);
+            game.steps(4);
+        }
+    }
+    game.seats[0].hold(&[]);
+    game.steps(10);
+    assert!(
+        eq_host(game).polar_error_deg() < target_err_deg * 1.5,
+        "Stage 3 polar error {:.3}° exceeded target",
+        eq_host(game).polar_error_deg()
+    );
+    walk(game, "KeyQ", 8);
+    assert_eq!(aim(game).view, 0);
+    // Step cleanly around the outer corner of the tripod so we never bump a tripod leg!
+    walk_to(game, Vec3::new(tripod_at.x + 1.15, tripod_at.y, tripod_at.z + 1.15));
 }
 
 fn aim_at_fastener(game: &mut Game, tripod_at: Vec3, id: FastenerId) -> fasteners::FastenerPose {
@@ -2142,56 +2267,15 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     walk(&mut game, "KeyQ", 8);
     assert_eq!(aim(&game).view, 0);
 
-    // 5. Enter VIEW_EQ_POLAR on fitted EQ head (starts rough unaligned at az=42°, alt=9°)
-    //    and steer BOTH rough (18°/s) and fine (1.5°/s Shift) until polar_error_deg() < 0.15°!
+    // 5. Execute the Real 3-Stage Polar Alignment Workflow (starts rough unaligned at az=42°, lat=31°):
+    //    Stage 1 (VIEW_EQ_AIM) -> Stage 2 (VIEW_EQ_TILT) -> Stage 3 (VIEW_EQ_POLAR) until < 0.15°!
     let unaligned_err = eq_host(&game).polar_error_deg();
     let unaligned_drift = eq_host(&game).tracking_drift_magnitude();
     assert!(unaligned_err > 30.0, "expected >30° rough initial polar error, got {unaligned_err:.2}°");
     assert!(unaligned_drift > 300.0, "expected >300\"/min unaligned drift, got {unaligned_drift:.1}");
 
-    let head_body = eq_head_body_at(&game);
-    press_e_at(&mut game, head_body, "E polar scope / clutches");
-    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
-    assert_eq!(game.seats[0].page.value("polar_scope"), "1");
-    assert_eq!(game.seats[0].page.value("bubble_level"), "");
-    assert!(
-        game.seats[0].scene.as_ref().unwrap().eye.field_of_view < 0.15,
-        "polar scope must use narrow FOV"
-    );
-    assert!(
-        !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
-        "polar scope must render real 3D north-sky stars"
-    );
-    assert!(
-        game.seats[0].page.value("polar_readout").contains("Rough North"),
-        "expected rough alignment readout at >30° error, got {:?}",
-        game.seats[0].page.value("polar_readout")
-    );
-
-    for _ in 0..220 {
-        let eq = eq_host(&game);
-        if eq.polar_error_deg() < 0.08 {
-            break;
-        }
-        let mut keys = Vec::new();
-        if eq.polar_az_err_deg > 0.06 {
-            keys.push("KeyA");
-        } else if eq.polar_az_err_deg < -0.06 {
-            keys.push("KeyD");
-        }
-        if eq.polar_alt_err_deg > 0.06 {
-            keys.push("KeyS");
-        } else if eq.polar_alt_err_deg < -0.06 {
-            keys.push("KeyW");
-        }
-        if eq.polar_error_deg() < 2.2 {
-            keys.push("ShiftLeft");
-        }
-        game.seats[0].hold(&keys);
-        game.steps(3);
-    }
-    game.seats[0].hold(&[]);
-    game.steps(14);
+    polar_align_3_stage(&mut game, tripod_at, 0.08);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     let aligned_err = eq_host(&game).polar_error_deg();
     let aligned_drift = eq_host(&game).tracking_drift_magnitude();
@@ -2201,10 +2285,6 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     );
     assert!(eq_host(&game).is_polar_aligned());
     assert!(aligned_drift < 2.5, "expected near-zero tracking drift, got {aligned_drift:.2}\"/min");
-    assert_eq!(game.seats[0].page.value("polar_ok"), "ok");
-
-    walk(&mut game, "KeyQ", 8);
-    assert_eq!(aim(&game).view, 0);
     assert_eq!(game.seats[0].page.value("polar_scope"), "");
 
     // 6. Observe through Larkspur 80's 32 mm eyepiece: slew away from the pole toward east/south,
@@ -3145,36 +3225,9 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     tighten_all_pier_bolts(&mut game, tripod_at);
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Polar-align via VIEW_EQ_POLAR so GoTo slews accurately to exact target coordinates.
-    let head_body = eq_head_body_at(&game);
-    press_e_at(&mut game, head_body, "E polar scope / clutches");
-    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
-    for _ in 0..220 {
-        let eq = items::eq_setup(&game.host.world).expect("EqSetup missing");
-        if eq.polar_az_err_deg.abs() < 0.12 && eq.polar_alt_err_deg.abs() < 0.12 {
-            break;
-        }
-        let mut keys = Vec::new();
-        if eq.polar_az_err_deg > 0.08 {
-            keys.push("KeyA");
-        } else if eq.polar_az_err_deg < -0.08 {
-            keys.push("KeyD");
-        }
-        if eq.polar_alt_err_deg > 0.08 {
-            keys.push("KeyS");
-        } else if eq.polar_alt_err_deg < -0.08 {
-            keys.push("KeyW");
-        }
-        if eq.polar_error_deg() < 2.2 {
-            keys.push("ShiftLeft");
-        }
-        game.seats[0].hold(&keys);
-        game.steps(3);
-    }
-    game.seats[0].hold(&[]);
-    game.steps(6);
-    walk(&mut game, "KeyQ", 8);
-    assert_eq!(aim(&game).view, 0);
+    // Polar-align via the real 3-stage workflow so GoTo slews accurately to exact target coordinates.
+    polar_align_3_stage(&mut game, tripod_at, 0.15);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     assert!(
         items::eq_setup(&game.host.world).unwrap().polar_error_deg() < 0.5,
         "EQ mount must be closely polar-aligned before accurate GoTo test"
@@ -3661,9 +3714,15 @@ fn wave_8_realism_integration_end_to_end() {
     walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
-    // Enter polar scope -> adjusting polar az/alt bolts emits bolt_tick!
-    let head_body = eq_head_body_at(&game);
-    press_e_at(&mut game, head_body, "polar scope");
+    // Enter rear polar scope bore -> adjusting polar az/alt bolts emits bolt_tick!
+    let rig = items::live_eq_rig_pose(&game.host.world).expect("EQ rig pose missing");
+    let bore_at = items::eq_polar_bore_at(&rig);
+    let back_dir = (-rig.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + back_dir.x * 1.05, tripod_at.y, tripod_at.z + back_dir.z * 1.05),
+    );
+    press_e_at(&mut game, bore_at, "polar scope");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
     let _ = game.seats[0].page.heard();
     game.seats[0].hold(&["KeyD"]);
@@ -3674,6 +3733,7 @@ fn wave_8_realism_integration_end_to_end() {
         "polar bolt adjustment must emit bolt_tick"
     );
     walk(&mut game, "KeyQ", 8);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Fit Larkspur 80 + 32 mm eyepiece and verify Achromat optics on Vega (no Newtonian spikes, violet halo present!).
     walk_patio_to_shed(&mut game);
@@ -4066,32 +4126,8 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
     game.seats[0].hold(&[]);
     walk(&mut game, "KeyQ", 8);
 
-    let head_body = eq_head_body_at(&game);
-    press_e_at(&mut game, head_body, "E polar scope / clutches");
-    for _ in 0..220 {
-        let eq = eq_host(&game);
-        if eq.polar_error_deg() < 0.03 {
-            break;
-        }
-        let mut keys = Vec::new();
-        if eq.polar_az_err_deg > 0.02 {
-            keys.push("KeyA");
-        } else if eq.polar_az_err_deg < -0.02 {
-            keys.push("KeyD");
-        }
-        if eq.polar_alt_err_deg > 0.02 {
-            keys.push("KeyS");
-        } else if eq.polar_alt_err_deg < -0.02 {
-            keys.push("KeyW");
-        }
-        if eq.polar_error_deg() < 2.0 {
-            keys.push("ShiftLeft");
-        }
-        game.seats[0].hold(&keys);
-        game.steps(2);
-    }
-    game.seats[0].hold(&[]);
-    walk(&mut game, "KeyQ", 8);
+    polar_align_3_stage(&mut game, tripod_at, 0.03);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Mount Larkspur 80 + 2x Barlow + 9 mm eyepiece (133x magnification).
     walk_patio_to_shed(&mut game);
@@ -4185,4 +4221,415 @@ fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
         prev_turn = now_turn;
         prev_smooth = now_smooth;
     }
+}
+
+#[test]
+fn three_stage_polar_alignment_compass_cradle_pitch_and_bolt_stops() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+
+    let find_body = |g: &Game, id: u64| {
+        let scene = g.seats[0].scene.as_ref().expect("scene present");
+        let b = scene
+            .bodies
+            .iter()
+            .find(|b| b.id == id)
+            .unwrap_or_else(|| panic!("missing rendered body {id:#x}"));
+        (scene.eye.at.narrow() + b.at, b.turn)
+    };
+
+    // 1. Walk to shed workbench: brass pocket compass rests cleanly at SHED_COMPASS with needle pointing North (-Z)!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.25, 0.045, 0.30));
+    face(&mut game, SHED_COMPASS + Vec3::Y * 0.03);
+    assert!(
+        game.seats[0].page.value("prompt").contains("take brass compass"),
+        "expected compass pickup prompt, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    {
+        let (case_at, case_turn) = find_body(&game, named("accessory", 6));
+        let (needle_at, needle_turn) = find_body(&game, named("accessory", 7));
+        assert!(case_at.distance(SHED_COMPASS) < 1e-4, "bench compass position mismatch: {case_at:?}");
+        let expected_pivot = case_at + case_turn.turn(COMPASS_NEEDLE_PIVOT);
+        assert!(needle_at.distance(expected_pivot) < 1e-4, "bench needle pivot mismatch");
+        let needle_north = needle_turn.forward(); // -Z local is red North lance tip
+        assert!(
+            needle_north.distance(-Vec3::Z) < 1e-4,
+            "bench compass needle must point World True North (-Z), got {needle_north:?}"
+        );
+    }
+
+    // Pick up the brass compass with E -> bench mesh disappears, FieldTools owns it.
+    press_e_at(&mut game, SHED_COMPASS + Vec3::Y * 0.03, "take brass compass");
+    assert!(tools_compass_owned(&field_tools(&game)));
+    assert!(!tools_compass_held(&field_tools(&game)));
+
+    // Step outdoors onto patio, toggle brass compass in hand with K, and verify magnetic needle tracks True North (-Z)
+    // as the player turns North, East, South, and West!
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(0.0, 0.035, 0.5));
+    game.seats[0].press("KeyK");
+    game.steps(20);
+    assert!(tools_compass_held(&field_tools(&game)));
+
+    for (label, target_dir) in [
+        ("North", Vec3::new(0.0, 0.0, -10.0)),
+        ("East", Vec3::new(10.0, 0.0, 0.0)),
+        ("South", Vec3::new(0.0, 0.0, 10.0)),
+        ("West", Vec3::new(-10.0, 0.0, 0.0)),
+    ] {
+        face(&mut game, Vec3::new(0.0, STAND_EYES, 0.5) + target_dir);
+        game.steps(90); // let damped magnetic needle settle cleanly
+        let scene = game.seats[0].scene.as_ref().unwrap();
+        let eye_fwd = scene.eye.turn.forward().along_plane(Vec3::Y).direction_or(-Vec3::Z);
+        let cam_yaw = atan2(-eye_fwd.x, -eye_fwd.z);
+        let (case_at, case_turn) = find_body(&game, named("accessory", 6));
+        let (needle_at, needle_turn) = find_body(&game, named("accessory", 7));
+        let expected_pivot = case_at + case_turn.turn(COMPASS_NEEDLE_PIVOT);
+        assert!(needle_at.distance(expected_pivot) < 1e-4, "held needle pivot drifted while facing {label}");
+        // In compass-local space, red North lance (-Z) must rotate by -cam_yaw around +Y.
+        let local_north = case_turn.inverse().turn(needle_turn.forward());
+        let expected_local_north = das_math::Quat::around(Vec3::Y, -cam_yaw).turn(-Vec3::Z);
+        assert!(
+            local_north.distance(expected_local_north) < 0.03,
+            "held compass needle failed to track True North while facing {label}: got {local_north:?}, expected {expected_local_north:?}"
+        );
+    }
+
+    // Stow brass compass with K before carrying heavy EQ gear.
+    game.seats[0].press("KeyK");
+    game.steps(18);
+    assert!(!tools_compass_held(&field_tools(&game)));
+
+    // 2. Carry & assemble Steel Tripod + EQ Head (tighten all 4 pier bolts) + CW5 + Larkspur 80 on the patio.
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    // Level tripod cleanly to < 0.05° first so polar scope error reflects pure az/lat offsets.
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "E level tripod");
+    for _ in 0..50 {
+        let eq = eq_host(&game);
+        if eq.tilt_deg() < 0.05 {
+            break;
+        }
+        let mut keys = vec!["ShiftLeft"];
+        if eq.level_x_deg > 0.03 {
+            keys.push("KeyW");
+        } else if eq.level_x_deg < -0.03 {
+            keys.push("KeyS");
+        }
+        if eq.level_z_deg < -0.03 {
+            keys.push("KeyD");
+        } else if eq.level_z_deg > 0.03 {
+            keys.push("KeyA");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    walk(&mut game, "KeyQ", 8);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    // Verify fresh rough-unaligned EQ head starts at 42° East of North & 31.0° latitude.
+    assert!((eq_host(&game).azimuth_deg() - 42.0).abs() < 0.2);
+    assert!((eq_host(&game).latitude_deg() - 31.0).abs() < 0.2);
+    assert_eq!(eq_host(&game).bolt_az_deg, 0.0);
+    tighten_all_pier_bolts(&mut game, tripod_at);
+
+    // Mount 5 kg counterweight & Larkspur 80 so we can verify ZERO floating/disconnected parts during Stage 2 cradle pitching!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.7, 0.045, 0.85));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+
+    // 3. Skip Stage 1 -> enter VIEW_EQ_POLAR directly via rear polar bore -> verify ±14° azimuth bolt stop!
+    let rig0 = items::live_eq_rig_pose(&game.host.world).unwrap();
+    let back_dir0 = (-rig0.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + back_dir0.x * 1.05, tripod_at.y, tripod_at.z + back_dir0.z * 1.05),
+    );
+    press_e_at(&mut game, items::eq_polar_bore_at(&rig0), "polar scope");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    let start_az_before_skip = eq_host(&game).azimuth_deg();
+    assert!(start_az_before_skip > 35.0, "expected rough unaligned az > 35°, got {start_az_before_skip:.2}°");
+    game.seats[0].hold(&["KeyA"]);
+    game.steps(180); // 3.0 s * 6°/s = 18° -> must clamp cleanly at -14.0° stop!
+    game.seats[0].hold(&[]);
+    game.steps(6);
+    let stopped_eq = eq_host(&game);
+    assert!(
+        (stopped_eq.bolt_az_deg + eq_sim::POLAR_BOLT_AZ_LIMIT_DEG).abs() < 0.05,
+        "fine azimuth bolt must stop at -14°, got {:.2}°",
+        stopped_eq.bolt_az_deg
+    );
+    assert!(
+        (stopped_eq.azimuth_deg() - (start_az_before_skip - eq_sim::POLAR_BOLT_AZ_LIMIT_DEG)).abs() < 0.25,
+        "rough - 14° bolt must leave {:.2}° error, got {:.2}°",
+        start_az_before_skip - eq_sim::POLAR_BOLT_AZ_LIMIT_DEG,
+        stopped_eq.azimuth_deg()
+    );
+    assert!(stopped_eq.at_az_bolt_stop());
+    assert!(
+        game.seats[0].page.value("polar_readout").contains("±14° stop")
+            && game.seats[0].page.value("toast_text").contains("±14° stop"),
+        "expected ±14° stop warning in readout & toast, got readout={:?} toast={:?}",
+        game.seats[0].page.value("polar_readout"),
+        game.seats[0].page.value("toast_text")
+    );
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 4. Stage 1 (VIEW_EQ_AIM): aim at lower azimuth base from side -> brass compass auto-raises, A swings -> 0°, resetting bolt_az_deg!
+    let rig1 = items::live_eq_rig_pose(&game.host.world).unwrap();
+    let side_dir1 = rig1.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + side_dir1.x * 1.05, tripod_at.y, tripod_at.z + side_dir1.z * 1.05),
+    );
+    press_e_at(&mut game, items::eq_azimuth_base_at(&rig1), "rough-align North");
+    assert_eq!(aim(&game).view, VIEW_EQ_AIM);
+    game.steps(18); // let brass compass auto-raise smoothly into lower-left view
+    assert!(
+        game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", 6))
+            && game.seats[0].scene.as_ref().unwrap().bodies.iter().any(|b| b.id == named("accessory", 7)),
+        "owned brass compass & magnetic needle must auto-raise in VIEW_EQ_AIM"
+    );
+    for _ in 0..160 {
+        let eq = eq_host(&game);
+        if eq.azimuth_deg().abs() < 0.6 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if eq.azimuth_deg() > 0.3 {
+            keys.push("KeyA");
+        } else if eq.azimuth_deg() < -0.3 {
+            keys.push("KeyD");
+        }
+        if eq.azimuth_deg().abs() < 4.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(8);
+    assert_eq!(eq_host(&game).bolt_az_deg, 0.0, "Stage 1 Rough North must reset bolt_az_deg = 0.0");
+    assert!(eq_host(&game).is_rough_north_set());
+    assert!(
+        game.seats[0].page.value("note_text").contains("Rough North set ✓"),
+        "expected green Rough North confirmation, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 5. Stage 2 (VIEW_EQ_TILT): verify articulated eq_cradle + eq_ra + eq_saddle + cw5 + larkspur80 + ALL fasteners
+    //    have ZERO disconnected/floating geometry at 31°, 55°, and 40.0°!
+    let verify_connected_assembly = |g: &Game, expected_lat_deg: f32| {
+        let eq = eq_host(g);
+        assert!(
+            (eq.latitude_deg() - expected_lat_deg).abs() < 1.2,
+            "expected latitude near {expected_lat_deg}°, got {:.2}°",
+            eq.latitude_deg()
+        );
+        // Compare rendered client bodies against the client's replicated kinematic rig pose
+        // (zero floating/disconnected sub-assemblies or fasteners at every pitch angle).
+        let client_world = g.seats[0].world();
+        let rig = items::live_eq_rig_pose(client_world).expect("client EQ rig pose");
+        let host_rig = items::live_eq_rig_pose(&g.host.world).expect("host EQ rig pose");
+        assert!(
+            rig.cradle_turn.dot(host_rig.cradle_turn).abs() > 0.9999,
+            "client cradle must be synced with host at {expected_lat_deg}°"
+        );
+        let (head_pos, head_rot) = find_body(g, named("equipment", 10));
+        let (cradle_pos, cradle_rot) = find_body(g, named("equipment", 16));
+        let (ra_pos, ra_rot) = find_body(g, named("equipment", 14));
+        let (saddle_pos, saddle_rot) = find_body(g, named("equipment", 15));
+        let (cw_pos, cw_rot) = find_body(g, named("equipment", 11));
+        let (tube_pos, tube_rot) = find_body(g, named("equipment", 12));
+
+        assert!(head_pos.distance(rig.head_at) < 1e-3, "eq_head pos mismatch at {expected_lat_deg}°");
+        assert!(cradle_pos.distance(rig.cradle_at) < 1e-3, "eq_cradle pos mismatch at {expected_lat_deg}°");
+        assert!(
+            cradle_rot.dot(rig.cradle_turn).abs() > 0.9999,
+            "eq_cradle rot mismatch at {expected_lat_deg}°"
+        );
+        assert!(ra_pos.distance(rig.ra_at) < 1e-3, "eq_ra pos mismatch at {expected_lat_deg}°");
+        assert!(ra_rot.dot(rig.ra_turn).abs() > 0.9999, "eq_ra rot mismatch at {expected_lat_deg}°");
+        assert!(saddle_pos.distance(rig.saddle_at) < 1e-3, "eq_saddle pos mismatch at {expected_lat_deg}°");
+        assert!(
+            saddle_rot.dot(rig.saddle_turn).abs() > 0.9999,
+            "eq_saddle rot mismatch at {expected_lat_deg}°"
+        );
+        assert!(cw_pos.distance(rig.cw5_at) < 1e-3, "cw5 pos mismatch at {expected_lat_deg}°");
+        assert!(cw_rot.dot(rig.cw5_turn).abs() > 0.9999, "cw5 rot mismatch at {expected_lat_deg}°");
+        assert!(tube_pos.distance(rig.tube_at) < 1e-3, "larkspur80 pos mismatch at {expected_lat_deg}°");
+        assert!(tube_rot.dot(rig.tube_turn).abs() > 0.9999, "larkspur80 rot mismatch at {expected_lat_deg}°");
+        assert!(head_rot.dot(rig.head_turn).abs() > 0.9999);
+
+        // Verify ALL 6 pitched fasteners (ClutchRa on eq_cradle, ClutchDec on eq_ra, SaddleFront/Rear on eq_saddle,
+        // CwLock on cw5, LarkFocuserLock on larkspur80) stay seated rigidly on their pitched parent!
+        let poses = items::fastener_world_poses(client_world);
+        for id in [
+            FastenerId::ClutchRa,
+            FastenerId::ClutchDec,
+            FastenerId::SaddleFront,
+            FastenerId::SaddleRear,
+            FastenerId::CwLock,
+            FastenerId::LarkFocuserLock,
+        ] {
+            let expected = poses[id.as_u8() as usize];
+            assert!(expected.visible, "fastener {id:?} must be visible");
+            let (rendered_at, _) = find_body(g, named("fastener", u64::from(id.as_u8())));
+            assert!(
+                rendered_at.distance(expected.head_at) < 1e-3,
+                "fastener {id:?} floated/disconnected at {expected_lat_deg}°: rendered={rendered_at:?} expected={:?}",
+                expected.head_at
+            );
+        }
+    };
+
+    let rig2 = items::live_eq_rig_pose(&game.host.world).unwrap();
+    let side_dir = rig2.head_turn.right().along_plane(Vec3::Y).direction_or(Vec3::X);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + side_dir.x * 1.15, tripod_at.y, tripod_at.z + side_dir.z * 1.15),
+    );
+    press_e_at(&mut game, items::eq_latitude_dial_at(&rig2, 1.0), "set latitude on side dial");
+    assert_eq!(aim(&game).view, VIEW_EQ_TILT);
+    assert!(
+        (game.seats[0].scene.as_ref().unwrap().eye.field_of_view - 34.0 * DEG).abs() < 0.02,
+        "VIEW_EQ_TILT must use crisp 34° close-up FOV"
+    );
+    game.steps(12);
+    verify_connected_assembly(&game, 31.0);
+
+    // Crank all the way up to 55° with W and verify zero disconnected parts at 55°!
+    for _ in 0..200 {
+        if eq_host(&game).latitude_deg() >= 54.8 {
+            break;
+        }
+        game.seats[0].hold(&["KeyW"]);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(14);
+    verify_connected_assembly(&game, 55.0);
+
+    // Crank smoothly back down to Boulder's 40.0° and verify zero disconnected parts & green confirmation!
+    for _ in 0..200 {
+        let diff = eq_sim::SITE_LAT_DEG - eq_host(&game).latitude_deg();
+        if diff.abs() < 0.25 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if diff > 0.15 {
+            keys.push("KeyW");
+        } else if diff < -0.15 {
+            keys.push("KeyS");
+        }
+        if diff.abs() < 2.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(14);
+    verify_connected_assembly(&game, 40.0);
+    assert!(eq_host(&game).is_latitude_set());
+    assert!(
+        game.seats[0].page.value("note_text").contains("set ✓"),
+        "expected green Latitude 40° confirmation, got {:?}",
+        game.seats[0].page.value("note_text")
+    );
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
+
+    // 6. Stage 3 (VIEW_EQ_POLAR): real 3D Polaris is IMMEDIATELY visible inside the 6° polar scope and centers cleanly!
+    walk_to(&mut game, Vec3::new(tripod_at.x + 1.15, tripod_at.y, tripod_at.z + 1.15));
+    let rig3 = items::live_eq_rig_pose(&game.host.world).unwrap();
+    let back_dir3 = (-rig3.head_turn.forward()).along_plane(Vec3::Y).direction_or(Vec3::Z);
+    walk_to(
+        &mut game,
+        Vec3::new(tripod_at.x + back_dir3.x * 1.15, tripod_at.y, tripod_at.z + back_dir3.z * 1.15),
+    );
+    press_e_at(&mut game, items::eq_polar_bore_at(&rig3), "polar scope");
+    assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
+    assert_eq!(game.seats[0].page.value("polar_scope"), "1");
+    assert!(
+        eq_host(&game).polar_error_deg() < 2.0,
+        "after Stages 1 & 2, Polaris must immediately be inside the 6° polar scope, err={:.2}°",
+        eq_host(&game).polar_error_deg()
+    );
+    assert!(
+        !game.seats[0].scene.as_ref().unwrap().puffs.is_empty(),
+        "real 3D north-sky stars including Polaris must render inside the polar scope"
+    );
+
+    // Fine-tune with WASD + Shift to center Polaris inside the 0.74° calibrated ring (< 0.15° error)!
+    for _ in 0..160 {
+        let eq = eq_host(&game);
+        if eq.polar_error_deg() < 0.06 {
+            break;
+        }
+        let mut keys = vec!["ShiftLeft"];
+        if eq.polar_az_err_deg > 0.03 {
+            keys.push("KeyA");
+        } else if eq.polar_az_err_deg < -0.03 {
+            keys.push("KeyD");
+        }
+        if eq.polar_alt_err_deg > 0.03 {
+            keys.push("KeyS");
+        } else if eq.polar_alt_err_deg < -0.03 {
+            keys.push("KeyW");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    game.steps(10);
+
+    let final_eq = eq_host(&game);
+    assert!(
+        final_eq.is_polar_aligned(),
+        "expected < 0.15° polar error, got {:.3}°",
+        final_eq.polar_error_deg()
+    );
+    assert!(!final_eq.at_az_bolt_stop(), "bolt should be near center, got {:.2}°", final_eq.bolt_az_deg);
+    assert_eq!(game.seats[0].page.value("polar_ok"), "ok");
+    walk(&mut game, "KeyQ", 8);
+    assert_eq!(aim(&game).view, 0);
 }

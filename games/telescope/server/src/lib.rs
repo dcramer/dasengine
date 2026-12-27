@@ -14,7 +14,7 @@ use telescope_shared::{
     AIM_BAHTINOV, AIM_BARLOW, AIM_CAP_ON, AIM_CROUCHED, AIM_LARKSPUR, AIM_TRACKING, Aim, CLUTCH, CROUCH_EYES,
     CROUCH_HEIGHT, CROUCH_TRANSITION_S, CROUCH_WALK_SPEED, EqSetupInput, GuideCommand, HEADLAMP,
     IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope,
-    USE, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB, WorldTarget,
+    USE, VIEW_EQ_AIM, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_EQ_TILT, VIEW_GRAB, WorldTarget,
     eq_sim::EqSetup,
     fasteners::{FastenerId, RigFasteners},
     guide,
@@ -478,6 +478,9 @@ impl Rules for TelescopeRules {
                 GuideCommand::ToggleFlashlight => {
                     field_tools.toggle_flashlight();
                 }
+                GuideCommand::ToggleCompass => {
+                    field_tools.toggle_compass_held();
+                }
                 GuideCommand::SetMoonless(moonless) => {
                     set_tools_moonless(&mut field_tools, moonless);
                 }
@@ -530,9 +533,21 @@ impl Rules for TelescopeRules {
                             optics.slide_saddle(inp.right * 0.06 * inp.seconds, inp.fine);
                         }
                     }
+                    VIEW_EQ_AIM if inp.right.abs() > 1e-4 => {
+                        let speed_deg_s = if inp.fine { 6.0 } else { 32.0 };
+                        eq.adjust_rough_az_deg(inp.right * speed_deg_s * inp.seconds);
+                        optics.clear_polar_bump();
+                        changed = true;
+                    }
+                    VIEW_EQ_TILT if inp.ahead.abs() > 1e-4 => {
+                        let speed_deg_s = if inp.fine { 2.0 } else { 12.0 };
+                        eq.adjust_latitude_deg(inp.ahead * speed_deg_s * inp.seconds);
+                        optics.clear_polar_bump();
+                        changed = true;
+                    }
                     VIEW_EQ_POLAR if inp.right.abs() > 1e-4 || inp.ahead.abs() > 1e-4 => {
-                        let speed_deg_s = if inp.fine { 1.5 } else { 18.0 };
-                        eq.adjust_polar_deg(
+                        let speed_deg_s = if inp.fine { 0.9 } else { 6.0 };
+                        let _ = eq.adjust_polar_bolt_deg(
                             inp.right * speed_deg_s * inp.seconds,
                             inp.ahead * speed_deg_s * inp.seconds,
                         );
@@ -679,9 +694,10 @@ impl Rules for TelescopeRules {
                         && let Some(mut eq_mut) = world.get_mut::<EqSetup>(eq_e)
                         && (eq_mut.clutches_locked() || aim.view == VIEW_GRAB)
                     {
-                        let head_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq_mut, 0.0).head_turn;
+                        let cradle_turn =
+                            items::eq_rig_pose(Vec3::ZERO, Quat::NONE, *eq_mut, 0.0).cradle_turn;
                         let (ra, dec) =
-                            items::solve_eq_angles(head_turn, aim.tube().forward(), eq_mut.ra_angle_rad);
+                            items::solve_eq_angles(cradle_turn, aim.tube().forward(), eq_mut.ra_angle_rad);
                         eq_mut.ra_angle_rad = ra;
                         eq_mut.dec_angle_rad = dec;
                     }
@@ -765,9 +781,9 @@ impl Rules for TelescopeRules {
                     if optics_sim::check_tripod_clash(next_az, next_alt, true) {
                         optics.halt_goto_obstructed();
                     } else {
-                        let head_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, eq, 0.0).head_turn;
+                        let cradle_turn = items::eq_rig_pose(Vec3::ZERO, Quat::NONE, eq, 0.0).cradle_turn;
                         let (ra, dec) = items::solve_eq_angles(
-                            head_turn,
+                            cradle_turn,
                             sky::pointing(next_az, next_alt).forward(),
                             eq.ra_angle_rad,
                         );
@@ -877,7 +893,7 @@ impl Rules for TelescopeRules {
                 }
                 continue;
             }
-            if matches!(aim.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE) {
+            if matches!(aim.view, VIEW_EQ_LEVEL | VIEW_EQ_BALANCE | VIEW_EQ_AIM | VIEW_EQ_TILT) {
                 if aim.pressed & HEADLAMP != 0 {
                     field_tools.cycle_headlamp();
                 }
@@ -943,6 +959,9 @@ impl Rules for TelescopeRules {
                     Some(WorldTarget::Flashlight) => {
                         field_tools.toggle_flashlight_owned();
                     }
+                    Some(WorldTarget::Compass) => {
+                        field_tools.toggle_compass_owned();
+                    }
                     Some(WorldTarget::Item(ItemAction::SlewGoto(_))) => {
                         let mut live_opt = world.get_or_default::<RigOptics>(root);
                         trigger_goto_slew(world, &lights, &doors, &field_tools, &mut live_opt);
@@ -981,7 +1000,11 @@ impl Rules for TelescopeRules {
                             );
                         }
                     }
-                    Some(WorldTarget::Item(ItemAction::PolarAlign(head))) => {
+                    Some(WorldTarget::Item(
+                        act @ (ItemAction::RoughNorth(head)
+                        | ItemAction::SetLatitude(head)
+                        | ItemAction::PolarAlign(head)),
+                    )) => {
                         let all_tight = world.get::<RigFasteners>(root).map_or_else(
                             || world.get::<RigOptics>(root).is_some_and(|o| o.are_screws_tight()),
                             |f| f.all_pier_bolts_tight(),
@@ -990,13 +1013,18 @@ impl Rules for TelescopeRules {
                             && obs.player.is_none()
                             && world.get::<GearItem>(head).is_some_and(|g| g.state == items::STATE_FITTED)
                         {
+                            let target_view = match act {
+                                ItemAction::RoughNorth(_) => VIEW_EQ_AIM,
+                                ItemAction::SetLatitude(_) => VIEW_EQ_TILT,
+                                _ => VIEW_EQ_POLAR,
+                            };
                             enter_eq_setup_session(
                                 world,
                                 &mut obs,
                                 &mut field_tools,
                                 player,
                                 head,
-                                VIEW_EQ_POLAR,
+                                target_view,
                             );
                         }
                     }

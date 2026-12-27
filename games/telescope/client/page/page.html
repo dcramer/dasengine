@@ -941,16 +941,20 @@
               <div class="kv-list">
                 <span class="kv-k">Tripod Level</span>
                 <span class="kv-v mono" data-text="eq_status_level"></span>
-                <span class="kv-k">Lock Screws</span>
+                <span class="kv-k">Pier Bolts</span>
                 <span class="kv-v mono" data-text="eq_status_screws"></span>
+                <span class="kv-k">Rough North</span>
+                <span class="kv-v mono" data-text="eq_status_rough_north"></span>
+                <span class="kv-k">Latitude Dial</span>
+                <span class="kv-v mono" data-text="eq_status_latitude"></span>
+                <span class="kv-k">Polar Scope</span>
+                <span class="kv-v mono" data-text="eq_status_polar"></span>
                 <span class="kv-k">RA Balance</span>
                 <span class="kv-v mono" data-text="eq_status_balance"></span>
                 <span class="kv-k">DEC Balance</span>
                 <span class="kv-v mono" data-text="eq_status_dec"></span>
                 <span class="kv-k">Clutches</span>
                 <span class="kv-v" data-text="eq_status_clutches"></span>
-                <span class="kv-k">Polar Error</span>
-                <span class="kv-v mono" data-text="eq_status_polar"></span>
               </div>
             </div>
           </div>
@@ -1018,6 +1022,7 @@
                   <dt><kbd>Q</kbd></dt><dd>Drop carried item</dd>
                   <dt><kbd>L</kbd></dt><dd>Cycle headlamp (red / white / off)</dd>
                   <dt><kbd>F</kbd></dt><dd>Toggle handheld red LED flashlight</dd>
+                  <dt><kbd>K</kbd></dt><dd>Hold / stow pocket brass magnetic compass</dd>
                   <dt><kbd>T</kbd></dt><dd>Toggle green astronomy laser</dd>
                   <dt><kbd>G</kbd></dt><dd>GoTo slew to selected target (when plugged in)</dd>
                   <dt><kbd>V</kbd></dt><dd>Raise wrist watch &amp; compass readout</dd>
@@ -1051,11 +1056,14 @@
               </div>
 
               <div class="key-group">
-                <h2>Equatorial Setup</h2>
+                <h2>Equatorial Setup (3-Stage Polar Alignment)</h2>
                 <dl class="key-dl">
                   <dt><kbd>E</kbd> on tripod</dt><dd>Level tripod bubble (<kbd>WASD</kbd>)</dd>
+                  <dt><kbd>E</kbd> on pier bolts</dt><dd>Tighten all 4 EQ pier bolts (<kbd>X</kbd> unscrew)</dd>
+                  <dt><kbd>E</kbd> on EQ base</dt><dd>Stage 1: Rough-align North (<kbd>A</kbd><kbd>D</kbd> + brass compass)</dd>
+                  <dt><kbd>E</kbd> on side dial</dt><dd>Stage 2: Set Boulder 40° latitude (<kbd>W</kbd><kbd>S</kbd>)</dd>
+                  <dt><kbd>E</kbd> on polar bore</dt><dd>Stage 3: Fine polar scope (<kbd>WASD</kbd>, ±14° stops)</dd>
                   <dt><kbd>E</kbd> on weight</dt><dd>RA counterweight (<kbd>W</kbd><kbd>S</kbd>) &amp; DEC tube slide (<kbd>A</kbd><kbd>D</kbd>)</dd>
-                  <dt><kbd>E</kbd> on EQ head</dt><dd>Tighten 4 lock screws, then polar scope (<kbd>WASD</kbd>)</dd>
                   <dt><kbd>R</kbd> / <kbd>Shift</kbd></dt><dd>Toggle clutches / fine adjustment</dd>
                 </dl>
               </div>

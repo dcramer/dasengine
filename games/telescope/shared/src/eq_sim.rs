@@ -64,14 +64,22 @@ const MAX_SUBSTEP_S: f32 = 0.02;
 /// Initial polar offsets when setting up the mount (~`3.8°` combined error when leveled).
 pub const INIT_POLAR_AZ_ERR_DEG: f32 = 3.8;
 pub const INIT_POLAR_ALT_ERR_DEG: f32 = 2.4;
-/// Realistic unaligned rough polar offsets when first seating the EQ head on the tripod.
-#[allow(dead_code)]
+/// Realistic unaligned rough polar offsets when first seating the EQ head on the tripod:
+/// `42°` East of True North (`042° NE`) and `31.0°` latitude (`9.015°` below Boulder's `40.015°`).
 pub const ROUGH_POLAR_AZ_ERR_DEG: f32 = 42.0;
-#[allow(dead_code)]
-pub const ROUGH_POLAR_ALT_ERR_DEG: f32 = 9.0;
+pub const ROUGH_POLAR_ALT_ERR_DEG: f32 = 31.0 - SITE_LAT_DEG;
+/// Mechanical latitude jack-screw stops (`15°..=68°` matching `eq_gear.pack`).
+pub const LAT_MIN_DEG: f32 = 15.0;
+pub const LAT_MAX_DEG: f32 = 68.0;
+/// Stage 1 Rough North acceptance threshold (`±5°` of True North).
+pub const ROUGH_NORTH_TOLERANCE_DEG: f32 = 5.0;
+/// Stage 2 Latitude Dial acceptance threshold (`±1.5°` of Boulder's `40.015°`).
+pub const LAT_STAGE_TOLERANCE_DEG: f32 = 1.5;
+/// Realistic fine azimuth tangent-bolt travel limit (`±14°`) inside Stage 3 Polar Scope.
+pub const POLAR_BOLT_AZ_LIMIT_DEG: f32 = 14.0;
 /// Polar alignment threshold (`< 0.15°` keeps targets dead-center for 10+ minutes).
 pub const POLAR_ALIGN_TOLERANCE_DEG: f32 = 0.15;
-pub const POLAR_AZ_LIMIT_DEG: f32 = 90.0;
+pub const POLAR_AZ_LIMIT_DEG: f32 = 180.0;
 pub const POLAR_ALT_LIMIT_DEG: f32 = 30.0;
 pub const POLAR_COARSE_STEP_DEG: f32 = 0.5;
 pub const POLAR_FINE_STEP_DEG: f32 = 0.05;
@@ -81,13 +89,14 @@ pub const POLARIS_RA_RAD: f32 = 37.9546 * DEG;
 
 component! {
     /// Replicated tactile setup state for an equatorial mount (tripod level, counterweight
-    /// torque & balance flop, RA/Dec/saddle clutches, and polar scope alignment).
+    /// torque & balance flop, RA/Dec/saddle clutches, and 3-stage polar alignment).
     pub struct EqSetup: nearby {
         level_x_deg: f32 = GRASS_INIT_LEVEL_X_DEG,
         level_z_deg: f32 = GRASS_INIT_LEVEL_Z_DEG,
         cw_pos: f32 = CW_DEFAULT_POS_M,
         polar_az_err_deg: f32 = INIT_POLAR_AZ_ERR_DEG,
         polar_alt_err_deg: f32 = INIT_POLAR_ALT_ERR_DEG,
+        bolt_az_deg: f32 = 0.0,
         ra_angle_rad: f32 = 0.0,
         ra_vel_rad_s: f32 = 0.0,
         dec_angle_rad: f32 = 0.0,
@@ -131,6 +140,7 @@ impl EqSetup {
         self.level_z_deg = fresh.level_z_deg;
         self.polar_az_err_deg = fresh.polar_az_err_deg;
         self.polar_alt_err_deg = fresh.polar_alt_err_deg;
+        self.bolt_az_deg = 0.0;
         self.ra_vel_rad_s = 0.0;
     }
 
@@ -356,14 +366,88 @@ impl EqSetup {
         self.polar_error_deg() < POLAR_ALIGN_TOLERANCE_DEG
     }
 
-    /// Sets realistic rough unaligned offsets (`az = 42°`, `alt = 9°`) when first mounting the EQ head.
-    #[allow(dead_code)]
+    /// Sets realistic rough unaligned offsets (`az = 42°` NE, `latitude = 31.0°`) when first
+    /// mounting the EQ head onto the steel tripod.
     pub fn set_rough_unaligned(&mut self) {
         self.polar_az_err_deg = ROUGH_POLAR_AZ_ERR_DEG;
+        self.bolt_az_deg = 0.0;
         self.polar_alt_err_deg = ROUGH_POLAR_ALT_ERR_DEG;
     }
 
-    /// Directly adjusts polar azimuth and altitude error in degrees, clamped to mechanical bolt limits.
+    /// Coarse mount base azimuth offset from True North (`azimuth_deg - bolt_az_deg`), in degrees.
+    pub fn rough_az_deg(&self) -> f32 {
+        self.polar_az_err_deg - self.bolt_az_deg
+    }
+
+    /// Total mount polar azimuth error from True North (`rough_az_deg + bolt_az_deg`), in degrees.
+    pub fn azimuth_deg(&self) -> f32 {
+        self.polar_az_err_deg
+    }
+
+    /// Compass heading of the mount polar axis in `[0, 360)` degrees (`0° = N`, `90° = E`).
+    pub fn heading_deg(&self) -> f32 {
+        let h = self.polar_az_err_deg.rem_euclid(360.0);
+        if h >= 360.0 { 0.0 } else { h }
+    }
+
+    /// Live latitude scale reading on `eq_cradle`'s engraved side dial (`15°..=68°`).
+    pub fn latitude_deg(&self) -> f32 {
+        (SITE_LAT_DEG + self.polar_alt_err_deg).clamp(LAT_MIN_DEG, LAT_MAX_DEG)
+    }
+
+    /// True when Stage 1 Rough North is within `±5°` of True North.
+    pub fn is_rough_north_set(&self) -> bool {
+        self.polar_az_err_deg.abs() <= ROUGH_NORTH_TOLERANCE_DEG
+    }
+
+    /// True when Stage 2 Side Latitude Dial is within `±1.5°` of Boulder's `40.015°` latitude.
+    pub fn is_latitude_set(&self) -> bool {
+        (self.latitude_deg() - SITE_LAT_DEG).abs() <= LAT_STAGE_TOLERANCE_DEG
+    }
+
+    /// True when the Stage 3 fine azimuth tangent bolt is hard against its `±14°` stop.
+    pub fn at_az_bolt_stop(&self) -> bool {
+        self.bolt_az_deg.abs() >= POLAR_BOLT_AZ_LIMIT_DEG - 0.05
+    }
+
+    /// Stage 1 (`VIEW_EQ_AIM`): swings the whole EQ mount head azimuth smoothly toward True North
+    /// and resets fine azimuth tangent-bolt deflection (`bolt_az_deg = 0.0`).
+    pub fn adjust_rough_az_deg(&mut self, d_az_deg: f32) {
+        self.bolt_az_deg = 0.0;
+        let mut next = (self.polar_az_err_deg + d_az_deg).rem_euclid(360.0);
+        if next > 180.0 {
+            next -= 360.0;
+        }
+        self.polar_az_err_deg = next;
+    }
+
+    /// Stage 2 (`VIEW_EQ_TILT`): cranks the altitude jack screw across `15°..=68°`, physically
+    /// pitching `eq_cradle` and the entire upper mount assembly.
+    pub fn adjust_latitude_deg(&mut self, d_lat_deg: f32) {
+        let next_lat = (self.latitude_deg() + d_lat_deg).clamp(LAT_MIN_DEG, LAT_MAX_DEG);
+        self.polar_alt_err_deg = next_lat - SITE_LAT_DEG;
+    }
+
+    /// Sets the altitude jack screw directly to `lat_deg` (clamped to `15°..=68°`).
+    pub fn set_latitude_deg(&mut self, lat_deg: f32) {
+        self.polar_alt_err_deg = lat_deg.clamp(LAT_MIN_DEG, LAT_MAX_DEG) - SITE_LAT_DEG;
+    }
+
+    /// Stage 3 (`VIEW_EQ_POLAR`): adjusts fine azimuth tangent bolts within `[-14°, +14°]`
+    /// and fine-tunes latitude elevation. Returns `true` if azimuth hit the `±14°` mechanical stop.
+    pub fn adjust_polar_bolt_deg(&mut self, d_az_deg: f32, d_alt_deg: f32) -> bool {
+        let rough = self.polar_az_err_deg - self.bolt_az_deg;
+        let desired_bolt = self.bolt_az_deg + d_az_deg;
+        let hit_stop = desired_bolt.abs() > POLAR_BOLT_AZ_LIMIT_DEG && d_az_deg.abs() > 1e-6;
+        self.bolt_az_deg = desired_bolt.clamp(-POLAR_BOLT_AZ_LIMIT_DEG, POLAR_BOLT_AZ_LIMIT_DEG);
+        self.polar_az_err_deg = (rough + self.bolt_az_deg).clamp(-POLAR_AZ_LIMIT_DEG, POLAR_AZ_LIMIT_DEG);
+        if d_alt_deg.abs() > 1e-6 {
+            self.adjust_latitude_deg(d_alt_deg);
+        }
+        hit_stop
+    }
+
+    /// Directly adjusts polar azimuth and altitude error in degrees, clamped to mechanical limits.
     pub fn adjust_polar_deg(&mut self, d_az_deg: f32, d_alt_deg: f32) {
         self.polar_az_err_deg =
             (self.polar_az_err_deg + d_az_deg).clamp(-POLAR_AZ_LIMIT_DEG, POLAR_AZ_LIMIT_DEG);
