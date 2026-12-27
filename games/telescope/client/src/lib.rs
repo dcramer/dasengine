@@ -885,7 +885,7 @@ fn populate_gear_tab(
     };
 
     let (scope_name, aperture_mm, focal_mm, specs) = if use_larkspur {
-        ("Larkspur 80", 80.0_f32, 600.0_f32, "80 mm f/7.5 ED Refractor · 600 mm FL")
+        ("Larkspur 80", 80.0_f32, 600.0_f32, "80 mm f/7.5 Achromatic Refractor · 600 mm FL")
     } else {
         ("Big Tub 8", 203.0_f32, 1200.0_f32, "203 mm f/5.9 Dobsonian · 1200 mm FL")
     };
