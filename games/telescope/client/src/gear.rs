@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use telescope_shared::{
     CROUCH_EYES, STAND_EYES, TargetInfo, Telescope, WorldTarget, eq_sim,
+    fasteners::{self, FastenerId},
     gear::{IMPORT, Joint},
     house_state::{HouseLights, LIGHT_BED},
     items::{
@@ -35,6 +36,7 @@ pub struct Gear {
     parts: Pack,
     eq_parts: Pack,
     accessories: Pack,
+    fasteners: Pack,
     body: Pack,
     body_rig: Option<Skeleton>,
     players: BTreeMap<Entity, Player>,
@@ -65,6 +67,7 @@ impl Default for Gear {
             parts: Pack::default(),
             eq_parts: Pack::default(),
             accessories: Pack::default(),
+            fasteners: Pack::default(),
             body: Pack::default(),
             body_rig: None,
             players: BTreeMap::new(),
@@ -94,6 +97,19 @@ const CAP_SEAT: f32 = ARM_TRAVEL + 0.12;
 const MOUTH: Vec3 = Vec3::new(0., 0.118, -0.580);
 const AMBER: Vec3 = Vec3::new(1.0, 0.86, 0.52);
 const BLUE: Vec3 = Vec3::new(0.62, 0.82, 1.0);
+const CYAN: Vec3 = Vec3::new(0.28, 0.94, 1.0);
+
+fn fastener_mesh_name(id: FastenerId) -> &'static str {
+    match id {
+        FastenerId::PierBoltFL | FastenerId::PierBoltFR | FastenerId::PierBoltRL | FastenerId::PierBoltRR => {
+            "pier_bolt"
+        }
+        FastenerId::SaddleFront | FastenerId::SaddleRear => "saddle_knob",
+        FastenerId::ClutchRa | FastenerId::ClutchDec => "clutch_knob",
+        FastenerId::CwLock => "cw_knob",
+        FastenerId::DobFocuserLock | FastenerId::LarkFocuserLock => "focuser_screw",
+    }
+}
 
 // The two halves of the rocker have different rotations. Keep the last
 // rendered world transform for each mesh, including all pivot corrections.
@@ -930,6 +946,8 @@ impl Gear {
         self.eq_parts.ask_all();
         self.accessories = models.pack("accessories");
         self.accessories.ask_all();
+        self.fasteners = models.pack("fasteners");
+        self.fasteners.ask_all();
         self.body = models.pack("body");
         self.body.ask("body");
         self.arms = models.pack("arms");
@@ -946,6 +964,10 @@ impl Gear {
 
     pub fn accessories_pack(&self) -> Pack {
         self.accessories.clone()
+    }
+
+    pub fn fasteners_pack(&self) -> Pack {
+        self.fasteners.clone()
     }
 
     fn draw_players(
@@ -1101,6 +1123,35 @@ impl Gear {
         };
 
         let optics = items::rig_optics(&session.world).unwrap_or_default();
+        let live_fasteners = items::rig_fasteners(&session.world).unwrap_or_default();
+        let push_fastener = |scene: &mut Scene,
+                             pack: &Pack,
+                             id: FastenerId,
+                             parent_j: Joint,
+                             progress: f32,
+                             interactive: bool,
+                             parent_hl: Vec3| {
+            let Some(mesh) = pack.mesh(fastener_mesh_name(id), 0.) else { return };
+            let (local_anchor, local_axis) = items::fastener_local_anchor(id);
+            let fp =
+                fasteners::compute_pose(id, parent_j.at, parent_j.turn, local_anchor, local_axis, progress);
+            let turn = items::fastener_world_turn(parent_j.turn, local_axis, fp.spin_rad);
+            let hl = if interactive && target.primary == Some(WorldTarget::Fastener(id.as_u8())) {
+                CYAN
+            } else if !interactive {
+                parent_hl
+            } else {
+                Vec3::ZERO
+            };
+            scene.bodies.push(Body {
+                id: named("fastener", u64::from(id.as_u8())),
+                mesh,
+                at: fp.head_at - eye.at,
+                turn,
+                highlight: hl,
+                ..Body::default()
+            });
+        };
         let field_tools = session
             .world
             .only::<FieldTools>()
@@ -1240,7 +1291,20 @@ impl Gear {
                     let pivot = Vec3::Y * 0.118;
                     let pose =
                         transfer(0, if is_mine { base_joint } else { base_joint.child(-pivot, Quat::NONE) });
-                    bearings.insert(entity, (item.kind, pose.child(pivot, Quat::NONE)));
+                    let tube_j = pose.child(pivot, Quat::NONE);
+                    bearings.insert(entity, (item.kind, tube_j));
+                    if !is_mine && item.state == STATE_FITTED {
+                        let socket = tube_j.child(eye_at, eye_turn);
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::DobFocuserLock,
+                            socket,
+                            live_fasteners.get(FastenerId::DobFocuserLock),
+                            true,
+                            Vec3::ZERO,
+                        );
+                    }
                     if let Some(mesh) = self.parts.mesh("dob", 0.) {
                         scene.bodies.push(Body {
                             id: named("equipment", 0),
@@ -1441,6 +1505,72 @@ impl Gear {
                             });
                         }
                     }
+                    if !is_mine && item.state == STATE_FITTED {
+                        for id in FastenerId::PIER_BOLTS {
+                            push_fastener(
+                                scene,
+                                &self.fasteners,
+                                id,
+                                head_pose,
+                                live_fasteners.get(id),
+                                true,
+                                Vec3::ZERO,
+                            );
+                        }
+                        for id in FastenerId::SADDLE_KNOBS {
+                            push_fastener(
+                                scene,
+                                &self.fasteners,
+                                id,
+                                saddle_pose,
+                                live_fasteners.get(id),
+                                true,
+                                Vec3::ZERO,
+                            );
+                        }
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::ClutchRa,
+                            head_pose,
+                            live_fasteners.get(FastenerId::ClutchRa),
+                            true,
+                            Vec3::ZERO,
+                        );
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::ClutchDec,
+                            ra_pose,
+                            live_fasteners.get(FastenerId::ClutchDec),
+                            true,
+                            Vec3::ZERO,
+                        );
+                    } else {
+                        // Keep the 2 gold saddle knobs and 2 clutch levers seated in their sockets
+                        // when the EQ head is resting in the shed, carried, or loose.
+                        for id in FastenerId::SADDLE_KNOBS {
+                            push_fastener(scene, &self.fasteners, id, saddle_pose, 1.0, false, highlight);
+                        }
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::ClutchRa,
+                            head_pose,
+                            0.0,
+                            false,
+                            highlight,
+                        );
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::ClutchDec,
+                            ra_pose,
+                            0.0,
+                            false,
+                            highlight,
+                        );
+                    }
                 }
                 PART_CW5 => {
                     let target_pose = if is_mine || item.state != STATE_FITTED {
@@ -1463,6 +1593,17 @@ impl Gear {
                             highlight,
                             ..Body::default()
                         });
+                    }
+                    if !is_mine && item.state == STATE_FITTED {
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::CwLock,
+                            pose,
+                            live_fasteners.get(FastenerId::CwLock),
+                            true,
+                            Vec3::ZERO,
+                        );
                     }
                 }
                 PART_LARKSPUR_80 => {
@@ -1488,6 +1629,17 @@ impl Gear {
                             highlight,
                             ..Body::default()
                         });
+                    }
+                    if !is_mine && item.state == STATE_FITTED {
+                        push_fastener(
+                            scene,
+                            &self.fasteners,
+                            FastenerId::LarkFocuserLock,
+                            pose,
+                            live_fasteners.get(FastenerId::LarkFocuserLock),
+                            true,
+                            Vec3::ZERO,
+                        );
                     }
                 }
                 PART_FILTER_MOON | PART_FILTER_UHC => {

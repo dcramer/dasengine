@@ -16,6 +16,7 @@ use telescope_shared::{
     IssuedCommand, LASER, LEAVE, Observing, OpticsAdjustInput, REMOVE, STAND_EYES, STAND_HEIGHT, Telescope,
     USE, VIEW_EQ_BALANCE, VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB, WorldTarget,
     eq_sim::EqSetup,
+    fasteners::{FastenerId, RigFasteners},
     guide,
     house_state::{
         HouseDoors, HouseLights, HouseToys, PLAYER_SPAWN, PLAYER_SPAWN_YAW, SHED_SWITCH_INDEX, SWITCHES,
@@ -79,6 +80,12 @@ fn trigger_goto_slew(
                 optics.halt_goto_obstructed();
             } else {
                 let polar_err = items::eq_setup(world).map_or(3.8, |e| e.polar_error_deg());
+                if let Some(fast_e) = items::rig_fasteners_entity(world)
+                    && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+                {
+                    fast.set_immediate(FastenerId::ClutchRa, true);
+                    fast.set_immediate(FastenerId::ClutchDec, true);
+                }
                 if let Some(eq_e) = items::eq_setup_entity(world)
                     && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
                 {
@@ -262,13 +269,36 @@ fn enter_eq_setup_session(
 }
 
 fn toggle_eq_clutches(world: &mut World) {
-    if let Some(eq_e) = items::eq_setup_entity(world)
+    if let Some(fast_e) = items::rig_fasteners_entity(world)
+        && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+    {
+        let want_tight = fast.toggle(FastenerId::ClutchRa);
+        if want_tight {
+            fast.begin_tighten(FastenerId::ClutchDec);
+        } else {
+            fast.begin_loosen(FastenerId::ClutchDec);
+        }
+    } else if let Some(eq_e) = items::eq_setup_entity(world)
         && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
     {
         if eq.clutches_locked() {
             eq.unlock_clutches();
         } else {
             eq.lock_clutches();
+        }
+    }
+}
+
+fn sync_fasteners_to_rig(world: &mut World, fast: &RigFasteners, optics: &mut RigOptics) {
+    optics.lock_screws = fast.pier_bolts_tight();
+    if let Some(eq_e) = items::eq_setup_entity(world)
+        && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
+    {
+        eq.ra_locked = fast.ra_locked();
+        eq.dec_locked = fast.dec_locked();
+        eq.saddle_locked = fast.saddle_clamped();
+        if eq.ra_locked {
+            eq.ra_vel_rad_s = 0.0;
         }
     }
 }
@@ -322,6 +352,7 @@ fn reset_session(world: &mut World) {
         world.insert(root, FieldTools::default());
         world.insert(root, Observing::default());
         world.insert(root, RigOptics::default());
+        world.insert(root, RigFasteners::default());
         world.insert(root, EqTrackAnchor::default());
         yard::set_lights(world, lights.mask);
         yard::set_shed_mode(world, lights.shed_mode);
@@ -366,7 +397,7 @@ impl Rules for TelescopeRules {
             ));
         }
         let root = Spot { at: Vec3::ZERO.wide(), place, ..Spot::default() };
-        world.spawn((
+        let root_e = world.spawn((
             root,
             HouseLights::default(),
             HouseDoors::default(),
@@ -376,6 +407,7 @@ impl Rules for TelescopeRules {
             RigOptics::default(),
             EqTrackAnchor::default(),
         ));
+        world.insert(root_e, RigFasteners::default());
         items::spawn_gear(world, place);
         world.refresh::<Space>();
     }
@@ -458,6 +490,10 @@ impl Rules for TelescopeRules {
         doors.tick(seconds);
         yard::update_doors(world, doors.open_array());
         toys.tick(seconds);
+        let mut fast = world.get_or_default::<RigFasteners>(root);
+        let _ = fast.step(seconds);
+        sync_fasteners_to_rig(world, &fast, &mut optics);
+        world.insert(root, fast);
         world.refresh::<Space>();
 
         // Apply tactile EQ setup controls emitted during `Telescope::act`.
@@ -482,6 +518,11 @@ impl Rules for TelescopeRules {
                         let wheel_step = if inp.fine { 0.004 } else { 0.015 };
                         let delta = -inp.ahead * key_rate * inp.seconds - inp.wheel * wheel_step;
                         if delta.abs() > 1e-6 {
+                            if let Some(mut f) = world.get_mut::<RigFasteners>(root)
+                                && (f.cw_locked() || f.is_target_tight(FastenerId::CwLock))
+                            {
+                                f.begin_loosen(FastenerId::CwLock);
+                            }
                             eq.slide_cw(delta);
                             changed = true;
                         }
@@ -859,12 +900,30 @@ impl Rules for TelescopeRules {
                 }
             } else if aim.pressed & REMOVE != 0 {
                 let target = inspect_target(world, player);
-                if let Some(action) = target.secondary {
+                if let Some(WorldTarget::Fastener(raw)) = target.primary
+                    && let Some(id) = FastenerId::from_u8(raw)
+                    && let Some(mut f) = world.get_mut::<RigFasteners>(root)
+                {
+                    f.begin_loosen(id);
+                } else if let Some(action) = target.secondary {
                     items::apply_action(world, player, action);
                 }
             } else if aim.pressed & USE != 0 {
                 let target = inspect_target(world, player);
                 match target.primary {
+                    Some(WorldTarget::Fastener(raw)) => {
+                        if let Some(id) = FastenerId::from_u8(raw)
+                            && let Some(mut f) = world.get_mut::<RigFasteners>(root)
+                        {
+                            if id.is_lever() {
+                                f.toggle(id);
+                            } else if f.get(id) < telescope_shared::fasteners::TIGHT_THRESHOLD {
+                                f.begin_tighten(id);
+                            } else if !id.is_pier_bolt() {
+                                f.begin_loosen(id);
+                            }
+                        }
+                    }
                     Some(WorldTarget::Switch(idx)) => {
                         if idx == SHED_SWITCH_INDEX {
                             lights.cycle_shed_mode();
@@ -923,12 +982,12 @@ impl Rules for TelescopeRules {
                         }
                     }
                     Some(WorldTarget::Item(ItemAction::PolarAlign(head))) => {
-                        let need_screw = world.get::<RigOptics>(root).is_some_and(|o| !o.are_screws_tight());
-                        if need_screw {
-                            if let Some(mut o) = world.get_mut::<RigOptics>(root) {
-                                o.tighten_screw();
-                            }
-                        } else if obs.player.is_none()
+                        let all_tight = world.get::<RigFasteners>(root).map_or_else(
+                            || world.get::<RigOptics>(root).is_some_and(|o| o.are_screws_tight()),
+                            |f| f.all_pier_bolts_tight(),
+                        );
+                        if all_tight
+                            && obs.player.is_none()
                             && world.get::<GearItem>(head).is_some_and(|g| g.state == items::STATE_FITTED)
                         {
                             enter_eq_setup_session(
@@ -990,8 +1049,10 @@ impl Rules for TelescopeRules {
             }
         }
 
-        // Re-read optics after player item interactions (`fit_item` / `drop_item` / lock screws).
+        // Re-read optics & fasteners after player interactions and keep single-source-of-truth synced.
         optics = world.get_or_default::<RigOptics>(root);
+        fast = world.get_or_default::<RigFasteners>(root);
+        sync_fasteners_to_rig(world, &fast, &mut optics);
 
         // Walking bump against a deployed equatorial tripod shifts polar alignment slightly.
         if optics.spare == 0
@@ -1066,6 +1127,7 @@ impl Rules for TelescopeRules {
         world.insert(root, obs);
         world.insert(root, field_tools);
         world.insert(root, optics);
+        world.insert(root, fast);
     }
 
     fn leave(world: &mut World, player: Entity) {

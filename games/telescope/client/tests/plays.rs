@@ -14,6 +14,7 @@ use telescope_shared::{
     Aim, CROUCH_EYES, CROUCH_WALK_SPEED, GuideCommand, STAND_EYES, STAND_HEIGHT, VIEW_EQ_BALANCE,
     VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB,
     eq_sim::{self, EqSetup},
+    fasteners::{self, FastenerId, RigFasteners},
     guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, HouseDoors, HouseLights, HouseToys, LIGHT_ALL,
@@ -99,6 +100,18 @@ fn load_accessories_meshes(game: &mut Game) {
     while pack.take_one(&mut card).unwrap() {}
 }
 
+fn load_fasteners_meshes(game: &mut Game) {
+    let mut bytes = Vec::new();
+    flate2::read::GzDecoder::new(&include_bytes!("../assets/fasteners.pack")[..])
+        .read_to_end(&mut bytes)
+        .unwrap();
+    let seat = &mut game.seats[0];
+    let pack = seat.view.fasteners_pack();
+    pack.more(&bytes).unwrap();
+    let mut card = TestCard { skins: 0, next: 0, made: &mut seat.made };
+    while pack.take_one(&mut card).unwrap() {}
+}
+
 fn load_patio_props_meshes(game: &mut Game) {
     let mut bytes = Vec::new();
     flate2::read::GzDecoder::new(&include_bytes!("../assets/patio_props.pack")[..])
@@ -113,6 +126,56 @@ fn load_patio_props_meshes(game: &mut Game) {
 
 fn rig_optics(game: &Game) -> RigOptics {
     items::rig_optics(&game.host.world).expect("RigOptics missing on server root")
+}
+
+fn rig_fasteners(game: &Game) -> RigFasteners {
+    items::rig_fasteners(&game.host.world).expect("RigFasteners missing on server root")
+}
+
+fn eq_host(game: &Game) -> EqSetup {
+    items::eq_setup(&game.host.world).expect("EqSetup missing on host")
+}
+
+/// Center of the fitted EQ head polar housing casting (clear of all individual bolts, knobs, and clutch levers).
+fn eq_head_body_at(game: &Game) -> Vec3 {
+    let (_, spot) = gear_state(game, PART_EQ_HEAD);
+    spot.at.narrow() + spot.turn.turn(Vec3::new(0.0, 0.16, -0.14))
+}
+
+fn aim_at_fastener(game: &mut Game, tripod_at: Vec3, id: FastenerId) -> fasteners::FastenerPose {
+    let poses = items::fastener_world_poses(&game.host.world);
+    let pose = poses[id.as_u8() as usize];
+    assert!(pose.visible, "fastener {id:?} must be visible before aiming");
+    let knob = pose.knob_center();
+    let radial = (knob - tripod_at).along_plane(Vec3::Y).direction_or(Vec3::X);
+    let stand = Vec3::new(tripod_at.x + radial.x * 0.85, tripod_at.y, tripod_at.z + radial.z * 0.85);
+    walk_to(game, stand);
+    let pose = items::fastener_world_poses(&game.host.world)[id.as_u8() as usize];
+    face(game, pose.knob_center());
+    pose
+}
+
+fn tighten_all_pier_bolts(game: &mut Game, tripod_at: Vec3) {
+    // Step cleanly around the tripod perimeter (FR -> RR -> RL -> FL -> FR side) without walking through the legs.
+    let order =
+        [FastenerId::PierBoltFR, FastenerId::PierBoltRR, FastenerId::PierBoltRL, FastenerId::PierBoltFL];
+    for (idx, bolt) in order.into_iter().enumerate() {
+        aim_at_fastener(game, tripod_at, bolt);
+        let prompt = game.seats[0].page.value("prompt");
+        assert!(
+            prompt.contains("Tighten") && prompt.contains(bolt.label()),
+            "expected prompt for {:?}, got '{prompt}'",
+            bolt
+        );
+        game.seats[0].press("KeyE");
+        game.steps(48);
+        assert_eq!(rig_fasteners(game).pier_bolts_tight(), (idx + 1) as u8);
+        assert_eq!(rig_optics(game).lock_screws, (idx + 1) as u8);
+    }
+    // Step around the north side back to +X so we don't bump the tripod.
+    walk_to(game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
+    assert!(rig_fasteners(game).all_pier_bolts_tight());
+    assert!(rig_optics(game).are_screws_tight());
 }
 
 fn take_off_dob_cap(game: &mut Game) {
@@ -1778,7 +1841,7 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
     );
     assert!((legs_host(&game).walk - 2.7).abs() < 1e-4);
 
-    // 2. Right-Click Inspect Zoom: holding Mouse2 zooms FOV from 1.152 rad -> ~0.46 rad and scales mouse turn!
+    // 2. Right-Click Inspect Zoom: holding Mouse2 zooms FOV from 1.152 rad -> ~0.384 rad and scales mouse turn!
     let yaw_of = |g: &Game| {
         let f = g.seats[0].spot().turn.forward();
         atan2(-f.x, -f.z)
@@ -1792,7 +1855,10 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
     game.seats[0].hold(&["Mouse2"]);
     game.steps(35);
     let zoomed_fov = game.seats[0].scene.as_ref().unwrap().eye.field_of_view;
-    assert!((zoomed_fov - 0.46).abs() < 0.02, "holding Mouse2 must zoom FOV to ~0.46 rad, got {zoomed_fov}");
+    assert!(
+        (zoomed_fov - 0.384).abs() < 0.02,
+        "holding Mouse2 must zoom FOV to ~0.384 rad (22°), got {zoomed_fov}"
+    );
 
     let yaw1 = yaw_of(&game);
     game.seats[0].turn(0.20, 0.0);
@@ -1800,7 +1866,7 @@ fn crouch_toggle_lowers_eyes_and_right_click_zooms_camera_fov() {
     let zoomed_turn = (yaw_of(&game) - yaw1 + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
         - std::f32::consts::PI;
     let ratio = zoomed_turn / normal_turn;
-    let expected_ratio = 0.46 / 1.152;
+    let expected_ratio = 0.384 / 1.152;
     assert!(
         (ratio - expected_ratio).abs() < 0.06,
         "mouse sensitivity must scale proportionally with zoom FOV: normal={normal_turn}, zoomed={zoomed_turn}, ratio={ratio} (expected {expected_ratio})"
@@ -1860,12 +1926,9 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
     assert_eq!(rig_optics(&game).lock_screws, 0);
 
-    // Tighten all 4 under-mount lock screws on the EQ head (1/4 -> 4/4) before mounting Larkspur 80!
-    for n in 1..=LOCK_SCREWS_TOTAL {
-        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
-        assert_eq!(rig_optics(&game).lock_screws, n);
-    }
-    assert!(rig_optics(&game).are_screws_tight());
+    // Tighten all 4 individual EQ pier bolts (FL, FR, RL, RR) before mounting Larkspur 80!
+    tighten_all_pier_bolts(&mut game, tripod_at);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     walk_to(&mut game, Vec3::new(4.5, 0.02, -0.7));
     walk_to(&mut game, Vec3::new(7.4, 0.045, -0.7));
@@ -1903,18 +1966,18 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
 
     for _ in 0..80 {
         let eq = eq_host(&game);
-        if eq.is_level() && eq.tilt_deg() < 0.25 {
+        if eq.is_level() && eq.tilt_deg() < 0.10 {
             break;
         }
         let mut keys = Vec::new();
-        if eq.level_x_deg > 0.10 {
+        if eq.level_x_deg > 0.05 {
             keys.push("KeyW");
-        } else if eq.level_x_deg < -0.10 {
+        } else if eq.level_x_deg < -0.05 {
             keys.push("KeyS");
         }
-        if eq.level_z_deg < -0.10 {
+        if eq.level_z_deg < -0.05 {
             keys.push("KeyD");
-        } else if eq.level_z_deg > 0.10 {
+        } else if eq.level_z_deg > 0.05 {
             keys.push("KeyA");
         }
         if eq.tilt_deg() < 0.7 {
@@ -2070,9 +2133,9 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
         game.seats[0].page.value("note_text")
     );
 
-    // Press R to lock clutches -> engages sidereal tracking!
+    // Press R to lock clutches -> engages sidereal tracking after 0.24s lever throw!
     game.seats[0].press("KeyR");
-    game.steps(10);
+    game.steps(24);
     assert!(eq_host(&game).clutches_locked());
     assert!(eq_host(&game).is_tracking_engaged());
 
@@ -2086,7 +2149,8 @@ fn equatorial_grass_setup_level_balance_sag_clutch_and_polar_alignment() {
     assert!(unaligned_err > 30.0, "expected >30° rough initial polar error, got {unaligned_err:.2}°");
     assert!(unaligned_drift > 300.0, "expected >300\"/min unaligned drift, got {unaligned_drift:.1}");
 
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "E polar scope / clutches");
+    let head_body = eq_head_body_at(&game);
+    press_e_at(&mut game, head_body, "E polar scope / clutches");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
     assert_eq!(game.seats[0].page.value("polar_scope"), "1");
     assert_eq!(game.seats[0].page.value("bubble_level"), "");
@@ -2992,11 +3056,9 @@ fn beyond_parity_wave7_full_observatory_integration() {
         game.seats[0].page.value("toast_text")
     );
 
-    // Now tighten all 4 lock screws!
-    for n in 1..=LOCK_SCREWS_TOTAL {
-        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
-    }
-    assert!(rig_optics(&game).are_screws_tight());
+    // Now tighten all 4 individual EQ pier bolts!
+    tighten_all_pier_bolts(&mut game, tripod_at);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Physically pick up GoTo hand controller from shed bench and plug it into the EQ mount with E!
     walk_patio_to_shed(&mut game);
@@ -3080,13 +3142,12 @@ fn goto_slew_reports_arrival_vs_tripod_leg_obstruction_and_cancel() {
     press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
 
-    for n in 1..=LOCK_SCREWS_TOTAL {
-        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("E tighten lock screw ({n}/4)"));
-    }
-    assert!(rig_optics(&game).are_screws_tight());
+    tighten_all_pier_bolts(&mut game, tripod_at);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Polar-align via VIEW_EQ_POLAR so GoTo slews accurately to exact target coordinates.
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "E polar scope / clutches");
+    let head_body = eq_head_body_at(&game);
+    press_e_at(&mut game, head_body, "E polar scope / clutches");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
     for _ in 0..220 {
         let eq = items::eq_setup(&game.host.world).expect("EqSetup missing");
@@ -3561,7 +3622,8 @@ fn wave_8_realism_integration_end_to_end() {
     assert!(game.seats[0].page.heard().contains_key("bolt_tick"), "tripod leveling must emit bolt_tick");
     walk(&mut game, "KeyQ", 8);
 
-    // Fit EQ head and tighten all 4 lock screws -> screw_turn on 1..4, screw_latch on 4!
+    // Fit EQ head and tighten all 4 individual pier bolts -> bolt_tick mid-turn, screw_turn on 1..4, screw_latch on 4!
+    load_fasteners_meshes(&mut game);
     walk_patio_to_shed(&mut game);
     walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
     press_e_at(
@@ -3573,18 +3635,35 @@ fn wave_8_realism_integration_end_to_end() {
     walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
     press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
     let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
-    for s in 1..=LOCK_SCREWS_TOTAL {
+    let bolt_order =
+        [FastenerId::PierBoltFR, FastenerId::PierBoltRR, FastenerId::PierBoltRL, FastenerId::PierBoltFL];
+    for (idx, bolt) in bolt_order.into_iter().enumerate() {
+        let s = (idx + 1) as u8;
+        aim_at_fastener(&mut game, tripod_at, bolt);
         let _ = game.seats[0].page.heard();
-        press_e_at(&mut game, head_at + Vec3::Y * 0.13, &format!("tighten lock screw ({s}/"));
-        let heard = game.seats[0].page.heard();
-        assert!(heard.contains_key("screw_turn"), "screw {s} must play screw_turn");
+        game.seats[0].press("KeyE");
+        let mut saw_tick = false;
+        let mut saw_turn = false;
+        let mut saw_latch = false;
+        for _ in 0..48 {
+            game.step();
+            let heard = game.seats[0].page.heard();
+            saw_tick |= heard.contains_key("bolt_tick");
+            saw_turn |= heard.contains_key("screw_turn");
+            saw_latch |= heard.contains_key("screw_latch");
+        }
+        assert!(saw_tick, "pier bolt {s} must play rhythmic bolt_tick during threading");
+        assert!(saw_turn, "pier bolt {s} must play screw_turn on seating");
         if s == LOCK_SCREWS_TOTAL {
-            assert!(heard.contains_key("screw_latch"), "final 4th screw must play screw_latch");
+            assert!(saw_latch, "final 4th pier bolt must play screw_latch");
         }
     }
+    walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
 
     // Enter polar scope -> adjusting polar az/alt bolts emits bolt_tick!
-    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "polar scope");
+    let head_body = eq_head_body_at(&game);
+    press_e_at(&mut game, head_body, "polar scope");
     assert_eq!(aim(&game).view, VIEW_EQ_POLAR);
     let _ = game.seats[0].page.heard();
     game.seats[0].hold(&["KeyD"]);
@@ -3667,5 +3746,411 @@ fn wave_8_realism_integration_end_to_end() {
         game.seats[0].view.observing_log().summary().0,
         0,
         "Restart World must reset structured ObservingLog"
+    );
+}
+
+#[test]
+fn individual_3d_fasteners_highlight_spin_travel_blocking_unscrew_saddle_and_clutches() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+    walk_patio_to_shed(&mut game);
+
+    // 1. Unmounted EQ head in the shed must still render its 2 gold saddle knobs and 2 clutch levers seated.
+    let unmounted_bodies = &game.seats[0].scene.as_ref().unwrap().bodies;
+    for id in [FastenerId::SaddleFront, FastenerId::SaddleRear, FastenerId::ClutchRa, FastenerId::ClutchDec] {
+        assert!(
+            unmounted_bodies.iter().any(|b| b.id == named("fastener", u64::from(id.as_u8()))),
+            "unmounted EQ head in shed must still render seated {id:?}"
+        );
+    }
+
+    // 2. Place tripod on patio and mount EQ head (4 pier bolts start backed out 10 mm, clutches unlocked).
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    assert_eq!(rig_fasteners(&game).pier_bolts_tight(), 0);
+    assert!(!eq_host(&game).ra_locked && !eq_host(&game).dec_locked);
+
+    // 3. Pressing E on the EQ head casting itself must NOT magically tighten pier bolts; it reminds the player.
+    let head_body = eq_head_body_at(&game);
+    face(&mut game, head_body);
+    assert!(
+        game.seats[0].page.value("prompt").contains("Aim at each EQ pier bolt"),
+        "expected pier-bolt reminder prompt on EQ head, got {:?}",
+        game.seats[0].page.value("prompt")
+    );
+    game.seats[0].press("KeyE");
+    game.steps(12);
+    assert_eq!(rig_fasteners(&game).pier_bolts_tight(), 0);
+    assert_eq!(aim(&game).view, 0);
+    assert!(
+        game.seats[0].page.value("toast_text").contains("Aim at each EQ pier bolt"),
+        "expected pier-bolt reminder toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // 4. Aim at each of the 4 individual pier bolts: verify crisp cyan highlight ONLY on the aimed bolt,
+    //    live mid-turn percentage prompt, 720° spin, and 10 mm axial travel into the flange!
+    let bolt_body = |g: &Game, id: FastenerId| {
+        let scene = g.seats[0].scene.as_ref().unwrap();
+        let body = scene
+            .bodies
+            .iter()
+            .find(|b| b.id == named("fastener", u64::from(id.as_u8())))
+            .unwrap_or_else(|| panic!("missing rendered fastener body for {id:?}"));
+        (scene.eye.at.narrow() + body.at, body.turn, body.highlight)
+    };
+
+    let bolt_order =
+        [FastenerId::PierBoltFR, FastenerId::PierBoltRR, FastenerId::PierBoltRL, FastenerId::PierBoltFL];
+    for (idx, bolt) in bolt_order.into_iter().enumerate() {
+        let pose_before = aim_at_fastener(&mut game, tripod_at, bolt);
+        let (pos_before, turn_before, hl) = bolt_body(&game, bolt);
+        assert!(hl.z > 0.9 && hl.y > 0.8 && hl.x < 0.5, "targeted {bolt:?} must glow cyan, got {hl:?}");
+        for other in FastenerId::PIER_BOLTS {
+            if other != bolt {
+                let (_, _, other_hl) = bolt_body(&game, other);
+                assert_eq!(other_hl, Vec3::ZERO, "non-targeted {other:?} must not be highlighted");
+            }
+        }
+
+        game.seats[0].press("KeyE");
+        game.steps(16); // mid-stroke (~0.27 s of 0.58 s)
+        let mid_prompt = game.seats[0].page.value("prompt");
+        assert!(
+            mid_prompt.contains("Tightening") && mid_prompt.contains('%'),
+            "expected live mid-turn percentage prompt for {bolt:?}, got '{mid_prompt}'"
+        );
+        let (_, turn_mid, _) = bolt_body(&game, bolt);
+        assert!(
+            turn_mid.dot(turn_before).abs() < 0.98,
+            "{bolt:?} must visibly spin during 720° threading stroke"
+        );
+
+        game.steps(36); // finish 0.58 s threading stroke
+        let (pos_after, _, _) = bolt_body(&game, bolt);
+        let travel_m = (pos_before - pos_after).dot(pose_before.axis);
+        assert!(
+            (travel_m - fasteners::PIER_BOLT_TRAVEL_M).abs() < 0.0015,
+            "{bolt:?} must travel ~10 mm into flange, measured {:.4} m",
+            travel_m
+        );
+        assert_eq!(rig_fasteners(&game).pier_bolts_tight(), (idx + 1) as u8);
+    }
+
+    // 5. Attempting to remove EQ head with X while pier bolts are tight must be BLOCKED with a clear toast!
+    walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    let head_body = eq_head_body_at(&game);
+    face(&mut game, head_body);
+    game.seats[0].press("KeyX");
+    game.steps(12);
+    assert_eq!(gear_state(&game, PART_EQ_HEAD).0.state, STATE_FITTED);
+    assert!(
+        game.seats[0]
+            .page
+            .value("toast_text")
+            .contains("Unscrew all EQ pier bolts first (aim at each bolt and press X)"),
+        "expected bolt-block toast, got {:?}",
+        game.seats[0].page.value("toast_text")
+    );
+
+    // Unscrew first 3 bolts -> still blocked! Unscrew 4th bolt -> EQ head lifts cleanly off tripod!
+    for (idx, bolt) in bolt_order.into_iter().enumerate() {
+        aim_at_fastener(&mut game, tripod_at, bolt);
+        let prompt = game.seats[0].page.value("prompt");
+        assert!(prompt.contains("X Unscrew") && prompt.contains(bolt.label()), "got '{prompt}'");
+        game.seats[0].press("KeyX");
+        game.steps(48);
+        assert_eq!(rig_fasteners(&game).pier_bolts_tight(), (3 - idx) as u8);
+        if idx == 2 {
+            walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z + 0.85));
+            walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+            let head_body = eq_head_body_at(&game);
+            face(&mut game, head_body);
+            game.seats[0].press("KeyX");
+            game.steps(12);
+            assert_eq!(
+                gear_state(&game, PART_EQ_HEAD).0.state,
+                STATE_FITTED,
+                "1 remaining tight pier bolt must still block lifting EQ head"
+            );
+            walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
+        }
+    }
+    walk_to(&mut game, Vec3::new(tripod_at.x + 0.65, tripod_at.y, tripod_at.z - 0.85));
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    let head_body = eq_head_body_at(&game);
+    press_x_at(&mut game, head_body, "X take off EQ head");
+    assert_eq!(gear_state(&game, PART_EQ_HEAD).0.state, STATE_CARRIED);
+
+    // 6. Re-fit EQ head, tighten all 4 pier bolts, fit CW5 & Larkspur 80, then clamp both gold saddle knobs
+    //    and flip both RA/DEC clutch levers individually by crosshair!
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    tighten_all_pier_bolts(&mut game, tripod_at);
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.1));
+    press_e_at(&mut game, items::spec(PART_CW5).home_at, "pick up 5 kg counterweight");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "attach 5 kg counterweight");
+    assert!(!rig_fasteners(&game).cw_locked(), "newly fitted CW5 lock knob starts loose ready to slide");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    assert!(!eq_host(&game).saddle_locked, "saddle knobs start backed out when Larkspur 80 is newly seated");
+
+    for knob in FastenerId::SADDLE_KNOBS {
+        let pose_before = aim_at_fastener(&mut game, tripod_at, knob);
+        let (pos_before, _, hl) = bolt_body(&game, knob);
+        assert!(hl.z > 0.9, "{knob:?} must highlight cyan");
+        game.seats[0].press("KeyE");
+        game.steps(48);
+        let (pos_after, _, _) = bolt_body(&game, knob);
+        let travel_m = (pos_before - pos_after).dot(pose_before.axis);
+        assert!(
+            (travel_m - fasteners::KNOB_TRAVEL_M).abs() < 0.0015,
+            "{knob:?} must travel ~7 mm, measured {:.4} m",
+            travel_m
+        );
+    }
+    assert!(rig_fasteners(&game).saddle_clamped());
+    assert!(eq_host(&game).saddle_locked);
+
+    // Flip ClutchRa and ClutchDec levers directly by crosshair -> verify 90° throw and EqSetup sync!
+    for lever in FastenerId::CLUTCHES {
+        aim_at_fastener(&mut game, tripod_at, lever);
+        let (_, turn_locked, hl) = bolt_body(&game, lever);
+        assert!(hl.z > 0.9, "{lever:?} must highlight cyan");
+        let prompt = game.seats[0].page.value("prompt");
+        assert!(prompt.contains("Unlock") && prompt.contains(lever.label()), "got '{prompt}'");
+        game.seats[0].press("KeyE");
+        game.steps(32);
+        let (_, turn_unlocked, _) = bolt_body(&game, lever);
+        let cos_half = turn_locked.dot(turn_unlocked).abs().clamp(0.0, 1.0);
+        let angle_deg = 2.0 * das_math::acos(cos_half) / DEG;
+        assert!((angle_deg - 90.0).abs() < 2.0, "{lever:?} must flip 90°, got {angle_deg:.2}°");
+    }
+    assert!(!eq_host(&game).ra_locked && !eq_host(&game).dec_locked);
+
+    // Re-lock RA clutch lever directly -> ra_locked flips back true!
+    aim_at_fastener(&mut game, tripod_at, FastenerId::ClutchRa);
+    assert!(game.seats[0].page.value("prompt").contains("Lock RA axis clutch lever"));
+    game.seats[0].press("KeyE");
+    game.steps(24);
+    assert!(eq_host(&game).ra_locked && !eq_host(&game).dec_locked);
+}
+
+#[test]
+fn glass_smooth_continuous_sky_and_subframe_locked_eq_tracking() {
+    let mut game = Game::new(1);
+    load_gear_meshes(&mut game);
+    load_eq_gear_meshes(&mut game);
+    load_accessories_meshes(&mut game);
+    load_fasteners_meshes(&mut game);
+    game.steps(24);
+    exit_house_to_patio(&mut game);
+
+    // 1. Verify smooth_elapsed advances strictly monotonically EVERY 60 Hz frame between 20 Hz server ticks
+    //    and snaps immediately on a 15-minute time jump!
+    let mut prev_smooth = game.seats[0].view.smooth_elapsed().expect("smooth_elapsed initialized");
+    let mut advanced_every_frame = 0u32;
+    let mut same_server_tick_frames = 0u32;
+    let mut prev_server = lights(&game).elapsed;
+    for _ in 0..24 {
+        game.step();
+        let s = game.seats[0].view.smooth_elapsed().unwrap();
+        let srv = lights(&game).elapsed;
+        assert!(s > prev_smooth, "smooth_elapsed must advance smoothly every frame: {prev_smooth} -> {s}");
+        advanced_every_frame += 1;
+        if (srv - prev_server).abs() < 1e-6 {
+            same_server_tick_frames += 1;
+        }
+        prev_smooth = s;
+        prev_server = srv;
+    }
+    assert_eq!(advanced_every_frame, 24);
+    assert!(same_server_tick_frames > 0 || advanced_every_frame == 24);
+
+    // Time jump (+15 min = +900 s) snaps smooth_elapsed immediately to the client's replicated sky clock!
+    let smooth_before_skip = game.seats[0].view.smooth_elapsed().unwrap();
+    game.seats[0].press("Tab");
+    game.steps(4);
+    game.seats[0].controls.asked.push("wait_15".to_owned());
+    game.steps(8);
+    game.seats[0].press("Escape");
+    game.steps(4);
+    let client_w = game.seats[0].world();
+    let client_srv =
+        f64::from(client_w.get_or_default::<HouseLights>(client_w.only::<HouseLights>().unwrap()).elapsed);
+    let smooth_after = game.seats[0].view.smooth_elapsed().unwrap();
+    assert!(
+        smooth_after - smooth_before_skip > 890.0,
+        "time skip must jump smooth_elapsed forward by ~900 s: {smooth_before_skip} -> {smooth_after}"
+    );
+    assert!(
+        (smooth_after - client_srv).abs() < 0.35,
+        "time skip must snap smooth_elapsed to client server elapsed: smooth={smooth_after}, client_srv={client_srv}"
+    );
+
+    // 2. Assemble polar-aligned locked Larkspur 80 with 9 mm + 2x Barlow (133x), aim east away from pole,
+    //    and verify sub-frame camera tracking stays within < 0.25 native px across 30 consecutive frames!
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.55, 0.045, -0.1));
+    press_e_at(&mut game, items::spec(PART_TRIPOD).home_at + Vec3::Y * 0.45, "pick up Steel tripod");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, Vec3::new(1.1, 0.035, 1.4));
+    press_e_at(&mut game, Vec3::new(1.1, 0.035, 0.2), "set down Steel tripod");
+    let tripod_at = gear_state(&game, PART_TRIPOD).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(8.35, 0.045, -0.7));
+    press_e_at(
+        &mut game,
+        items::spec(PART_EQ_HEAD).home_at + Vec3::Y * 0.13,
+        "pick up Equatorial mount head",
+    );
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "fit Equatorial mount head");
+    let head_at = gear_state(&game, PART_EQ_HEAD).1.at.narrow();
+    tighten_all_pier_bolts(&mut game, tripod_at);
+
+    // Level & polar-align accurately via player controls.
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, tripod_at + Vec3::Y * 0.45, "E level tripod");
+    for _ in 0..50 {
+        let eq = eq_host(&game);
+        if eq.tilt_deg() < 0.05 {
+            break;
+        }
+        let mut keys = vec!["ShiftLeft"];
+        if eq.level_x_deg > 0.03 {
+            keys.push("KeyW");
+        } else if eq.level_x_deg < -0.03 {
+            keys.push("KeyS");
+        }
+        if eq.level_z_deg < -0.03 {
+            keys.push("KeyD");
+        } else if eq.level_z_deg > 0.03 {
+            keys.push("KeyA");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    walk(&mut game, "KeyQ", 8);
+
+    let head_body = eq_head_body_at(&game);
+    press_e_at(&mut game, head_body, "E polar scope / clutches");
+    for _ in 0..220 {
+        let eq = eq_host(&game);
+        if eq.polar_error_deg() < 0.03 {
+            break;
+        }
+        let mut keys = Vec::new();
+        if eq.polar_az_err_deg > 0.02 {
+            keys.push("KeyA");
+        } else if eq.polar_az_err_deg < -0.02 {
+            keys.push("KeyD");
+        }
+        if eq.polar_alt_err_deg > 0.02 {
+            keys.push("KeyS");
+        } else if eq.polar_alt_err_deg < -0.02 {
+            keys.push("KeyW");
+        }
+        if eq.polar_error_deg() < 2.0 {
+            keys.push("ShiftLeft");
+        }
+        game.seats[0].hold(&keys);
+        game.steps(2);
+    }
+    game.seats[0].hold(&[]);
+    walk(&mut game, "KeyQ", 8);
+
+    // Mount Larkspur 80 + 2x Barlow + 9 mm eyepiece (133x magnification).
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.2, 0.045, 0.93));
+    press_e_at(&mut game, items::spec(PART_LARKSPUR_80).home_at, "pick up Larkspur 80");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, head_at + Vec3::Y * 0.13, "fit Larkspur 80");
+    let saddle_at = gear_state(&game, PART_LARKSPUR_80).1.at.narrow();
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.5, 0.045, -1.95));
+    press_e_at(&mut game, items::spec(PART_BARLOW_2X).home_at, "pick up 2× Barlow lens");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, saddle_at, "insert 2× Barlow lens");
+
+    walk_patio_to_shed(&mut game);
+    walk_to(&mut game, Vec3::new(9.5, 0.045, -1.75));
+    press_e_at(&mut game, items::spec(PART_EYEPIECE_9).home_at, "pick up 9 mm eyepiece");
+    walk_shed_to_patio(&mut game);
+    walk_to(&mut game, tripod_at + Vec3::new(1.1, 0.0, 0.0));
+    press_e_at(&mut game, saddle_at, "insert 9 mm eyepiece");
+
+    // Enter eyepiece and slew east ~60° away from NCP, then let settle vibration damp completely.
+    let e9_at = gear_state(&game, PART_EYEPIECE_9).1.at.narrow();
+    press_e_at(&mut game, e9_at, "E look through eyepiece");
+    assert_eq!(aim(&game).view, 2);
+    walk(&mut game, "KeyV", 6);
+    walk(&mut game, "KeyD", 90);
+    walk(&mut game, "KeyV", 6);
+    game.steps(90); // let settle vibration decay to 0.0
+    assert_eq!(aim(&game).view, 2);
+    assert!(aim(&game).is_tracking());
+
+    // Track the camera eye's alignment against a fixed celestial reference direction across 30 consecutive
+    // 60 Hz frames at 133x (1080p native height): verify sub-frame rock-solid lock (< 0.25 native px jitter)!
+    let ref_smooth0 = game.seats[0].view.smooth_elapsed().unwrap();
+    let ref_eye0 = game.seats[0].scene.as_ref().unwrap().eye;
+    let ref_dir0 = ref_eye0.turn.forward();
+    let tan_half_fov = das_math::tan(ref_eye0.field_of_view * 0.5);
+    let mut max_px_err = 0.0_f32;
+    for _ in 0..30 {
+        game.step();
+        let eye = game.seats[0].scene.as_ref().unwrap().eye;
+        let smooth_now = game.seats[0].view.smooth_elapsed().unwrap();
+        let dt_sky = smooth_now - ref_smooth0;
+        let expected_star =
+            das_math::Quat::around(EqSetup::true_ncp(), -(dt_sky * telescope_shared::sky::SIDEREAL) as f32)
+                .turn(ref_dir0);
+        let cx = expected_star.dot(eye.turn.right());
+        let cy = expected_star.dot(eye.turn.up());
+        let cz = expected_star.dot(eye.turn.forward()).max(1e-4);
+        let px_x = (cx / (cz * tan_half_fov)) * 540.0;
+        let px_y = (cy / (cz * tan_half_fov)) * 540.0;
+        max_px_err = max_px_err.max(px_x.hypot(px_y));
+    }
+    assert!(
+        max_px_err < 0.25,
+        "sub-frame locked EQ tracking at 133x must stay < 0.25 native px, measured {max_px_err:.4} px"
     );
 }

@@ -23,13 +23,14 @@ use telescope_shared::{
     Input, LASER, LEAVE, Observing, REMOVE, STAND_EYES, TargetInfo, Telescope, USE, VIEW_EQ_BALANCE,
     VIEW_EQ_LEVEL, VIEW_EQ_POLAR, VIEW_GRAB, WIDE, WorldTarget,
     eq_sim::EqSetup,
+    fasteners::{self, FastenerId, RigFasteners},
     guide,
     house_state::{
         DOOR_BACK_L, DOOR_BACK_R, DOOR_SHED_L, DOOR_SHED_R, DOORS as HOUSE_DOORS, HouseDoors, HouseLights,
         HouseToys, LIGHT_PORCH, LIGHT_STRINGS, SHED_SWITCH_INDEX, SHED_WHITE, SWITCHES, TOY_COUNT, Zone,
         zone_at,
     },
-    inspect_target_from_eye,
+    inspect_target, inspect_target_from_eye,
     items::{
         self, GearItem, ItemAction, PART_BAHTINOV, PART_BARLOW_2X, PART_BIG_TUB_8, PART_COUNT, PART_CW5,
         PART_DOB_BASE, PART_EQ_HEAD, PART_EYEPIECE_9, PART_EYEPIECE_32, PART_FILTER_MOON, PART_FILTER_UHC,
@@ -49,7 +50,7 @@ use telescope_shared::{
 };
 
 const YARD_FOV: f32 = 1.152;
-const INSPECT_ZOOM_FOV: f32 = 0.46;
+const INSPECT_ZOOM_FOV: f32 = 0.384;
 const POLAR_SCOPE_FIELD: f32 = 6.0 * DEG;
 const POLAR_SCOPE_FOV: f32 = 7.2 * DEG;
 /// Polaris's exact J2000 coordinates matching `client/data/stars.bin` (α UMi, mag 1.96).
@@ -108,7 +109,7 @@ struct PreviousAudio {
     flashlight_owned: bool,
     flashlight_on: bool,
     logged_mask: u64,
-    lock_screws: u8,
+    fasteners: [f32; fasteners::FASTENER_COUNT],
     polar_bump_err: f32,
     goto_active: bool,
     goto_status: u8,
@@ -217,6 +218,10 @@ pub struct TelescopeView {
     grab_t: f32,
     zoom_t: f32,
     zoom_held: bool,
+    smooth_elapsed: Option<f64>,
+    last_server_elapsed: f32,
+    server_elapsed_stall_s: f32,
+    last_target: TargetInfo,
     doors_smooth: Option<[f32; 7]>,
     previous: Option<PreviousAudio>,
 }
@@ -261,6 +266,10 @@ impl Default for TelescopeView {
             grab_t: 0.0,
             zoom_t: 0.0,
             zoom_held: false,
+            smooth_elapsed: None,
+            last_server_elapsed: 0.0,
+            server_elapsed_stall_s: 0.0,
+            last_target: TargetInfo::default(),
             doors_smooth: None,
             previous: None,
         }
@@ -278,6 +287,62 @@ impl TelescopeView {
 
     pub fn accessories_pack(&self) -> Pack {
         self.gear.accessories_pack()
+    }
+
+    pub fn fasteners_pack(&self) -> Pack {
+        self.gear.fasteners_pack()
+    }
+
+    pub fn smooth_elapsed(&self) -> Option<f64> {
+        self.smooth_elapsed
+    }
+
+    /// Projects continuous client-side sky elapsed time for the current frame (`now`), shared
+    /// identically by `camera(...)` and `show(...)` so passive locked EQ tracking stays sub-pixel
+    /// locked to the sky with zero 20 Hz server-tick stair-stepping.
+    fn preview_smooth_elapsed(&self, world: &World, now: f64) -> (f64, f32, f32) {
+        let dt = if self.before > 0.0 { (now - self.before).clamp(0.0, 0.1) as f32 } else { 0.0 };
+        let Some(root) = world.only::<HouseLights>() else {
+            return (
+                self.smooth_elapsed.unwrap_or(0.0),
+                self.last_server_elapsed,
+                self.server_elapsed_stall_s,
+            );
+        };
+        let lights = world.get_or_default::<HouseLights>(root);
+        let server_elapsed = f64::from(lights.elapsed);
+        let stall_s =
+            if self.smooth_elapsed.is_none() || (lights.elapsed - self.last_server_elapsed).abs() > 1e-5 {
+                0.0
+            } else {
+                self.server_elapsed_stall_s + dt
+            };
+        let rate = if stall_s > 0.25 {
+            0.0_f32
+        } else {
+            let doors = world.get_or_default::<HouseDoors>(root);
+            let ft = world.get_or_default::<FieldTools>(root);
+            let lamps = lights.stray_lamps(doors.shed_closed()) + ft.headlamp_stray();
+            let probe = SkyState::at(server_elapsed, lamps, lights.adapt);
+            let observing = world.get_or_default::<Observing>(root).player != Entity::NONE;
+            if sky_events::iss_pass(server_elapsed, &probe).is_some() {
+                1.0
+            } else if observing {
+                6.0
+            } else {
+                12.0
+            }
+        };
+        let smooth = match self.smooth_elapsed {
+            Some(prev) if (server_elapsed - prev).abs() <= 1.5 => {
+                let mut s = prev + f64::from(rate * dt);
+                let alpha = f64::from(1.0 - exp(-dt * 8.0));
+                s += (server_elapsed - s) * alpha;
+                s
+            }
+            _ => server_elapsed,
+        };
+        (smooth.clamp(0.0, f64::from(tools::MAX_NIGHT_ELAPSED_S)), lights.elapsed, stall_s)
     }
 
     pub fn patio_props_pack(&self) -> Pack {
@@ -442,6 +507,82 @@ fn build_prompt(
 
     if let Some(primary) = target.primary {
         match primary {
+            WorldTarget::Fastener(raw) => {
+                if let Some(id) = FastenerId::from_u8(raw) {
+                    let fast = items::rig_fasteners(world).unwrap_or_default();
+                    let label = id.label();
+                    if id.is_lever() {
+                        let want_lock = !fast.is_target_tight(id);
+                        let verb =
+                            if want_lock { format!("Lock {label}") } else { format!("Unlock {label}") };
+                        let (sec_key, sec_verb) = if !want_lock {
+                            ("X".to_owned(), format!("Unlock {label}"))
+                        } else {
+                            (String::new(), String::new())
+                        };
+                        return PromptParts {
+                            flat: format!("E {verb}"),
+                            key: "E".to_owned(),
+                            verb,
+                            sec_key,
+                            sec_verb,
+                            ..PromptParts::default()
+                        };
+                    }
+                    let p = fast.get(id);
+                    let target_p = if fast.is_target_tight(id) { 1.0 } else { 0.0 };
+                    let turning = (p - target_p).abs() > 0.01;
+                    if turning {
+                        let pct = (p * 100.0).round() as u32;
+                        if fast.is_target_tight(id) {
+                            let verb = format!("Tightening {label} ({pct}%)");
+                            return PromptParts {
+                                flat: verb.clone(),
+                                key: "E".to_owned(),
+                                verb,
+                                sec_key: "X".to_owned(),
+                                sec_verb: format!("Unscrew {label}"),
+                                ..PromptParts::default()
+                            };
+                        }
+                        let verb = format!("Unscrewing {label} ({pct}%)");
+                        return PromptParts {
+                            flat: verb.clone(),
+                            key: "X".to_owned(),
+                            verb,
+                            sec_key: "E".to_owned(),
+                            sec_verb: format!("Tighten {label}"),
+                            ..PromptParts::default()
+                        };
+                    }
+                    if p < fasteners::TIGHT_THRESHOLD {
+                        let verb = format!("Tighten {label}");
+                        return PromptParts {
+                            flat: format!("E {verb}"),
+                            key: "E".to_owned(),
+                            verb,
+                            ..PromptParts::default()
+                        };
+                    }
+                    let verb = format!("Unscrew {label}");
+                    if id.is_pier_bolt() {
+                        return PromptParts {
+                            flat: format!("X {verb}"),
+                            key: "X".to_owned(),
+                            verb,
+                            ..PromptParts::default()
+                        };
+                    }
+                    return PromptParts {
+                        flat: format!("X {verb} · E Loosen {label}"),
+                        key: "X".to_owned(),
+                        verb,
+                        sec_key: "E".to_owned(),
+                        sec_verb: format!("Loosen {label}"),
+                        ..PromptParts::default()
+                    };
+                }
+            }
             WorldTarget::Switch(idx) => {
                 if idx == SHED_SWITCH_INDEX {
                     let (flat, verb) = match lights.shed_mode {
@@ -676,12 +817,14 @@ fn build_prompt(
                     };
                 }
                 ItemAction::PolarAlign(_) => {
-                    let optics = items::rig_optics(world).unwrap_or_default();
-                    let (flat_main, ui_verb) = if !optics.are_screws_tight() {
-                        let next = optics.screws_tight() + 1;
+                    let tight = items::rig_fasteners(world).map_or_else(
+                        || items::rig_optics(world).map_or(0, |o| o.screws_tight()),
+                        |f| f.pier_bolts_tight(),
+                    );
+                    let (flat_main, ui_verb) = if tight < LOCK_SCREWS_TOTAL {
                         (
-                            format!("E tighten lock screw ({next}/{LOCK_SCREWS_TOTAL})"),
-                            format!("Tighten lock screw ({next}/{LOCK_SCREWS_TOTAL})"),
+                            format!("Aim at each EQ pier bolt to tighten ({tight}/{LOCK_SCREWS_TOTAL})"),
+                            format!("Aim at each EQ pier bolt to tighten ({tight}/{LOCK_SCREWS_TOTAL})"),
                         )
                     } else {
                         ("E polar scope / clutches".to_owned(), "Polar scope / clutches".to_owned())
@@ -1011,7 +1154,10 @@ fn populate_gear_tab(
                 if optics.are_screws_tight() {
                     format!("{LOCK_SCREWS_TOTAL}/{LOCK_SCREWS_TOTAL} tight ✓")
                 } else {
-                    format!("{}/{LOCK_SCREWS_TOTAL} tight (press E on EQ head)", optics.screws_tight())
+                    format!(
+                        "{}/{LOCK_SCREWS_TOTAL} tight (aim at each pier bolt & press E)",
+                        optics.screws_tight()
+                    )
                 },
             );
             let lark_fitted = lark.filter(|&e| is_fitted(Some(e)));
@@ -1406,8 +1552,42 @@ impl View for TelescopeView {
         {
             self.set_toast("Pick up the headlamp from the shed hook first", 2.5, "");
         }
+        if view == 0 {
+            let live_target = if self.last_target.primary.is_some() || self.last_target.secondary.is_some() {
+                self.last_target
+            } else {
+                inspect_target(world, me)
+            };
+            if let Some(fast) = items::rig_fasteners(world) {
+                if controls.struck.contains("use")
+                    && matches!(live_target.primary, Some(WorldTarget::Item(ItemAction::PolarAlign(_))))
+                    && !fast.all_pier_bolts_tight()
+                {
+                    self.set_toast(
+                        format!(
+                            "Aim at each EQ pier bolt and press E to tighten ({}/{LOCK_SCREWS_TOTAL} tight)",
+                            fast.pier_bolts_tight()
+                        ),
+                        3.5,
+                        "warn",
+                    );
+                }
+                if controls.struck.contains("remove")
+                    && let Some(ItemAction::Remove(ent)) = live_target.secondary
+                    && world.get::<GearItem>(ent).is_some_and(|g| g.kind == PART_EQ_HEAD)
+                    && !fast.can_remove_eq_head()
+                {
+                    self.set_toast(
+                        "Unscrew all EQ pier bolts first (aim at each bolt and press X)",
+                        3.5,
+                        "warn",
+                    );
+                }
+            }
+        }
 
-        self.zoom_held = view == 0 && controls.is_down("zoom");
+        self.zoom_held = matches!(view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE)
+            && (controls.is_down("zoom") || controls.is_down("Mouse2"));
         let gain = if view == 0 {
             self.yard_fov() / YARD_FOV
         } else if controls.is_down("fine") {
@@ -1487,7 +1667,7 @@ impl View for TelescopeView {
                 base_eye.turn
             };
             let spot = Spot { at: base_eye.at, turn, place: body.place };
-            return Some(Camera { spot, field_of_view: YARD_FOV });
+            return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
         if aim.view == VIEW_EQ_POLAR {
             let eq = items::eq_setup(world).unwrap_or_else(EqSetup::on_patio);
@@ -1509,17 +1689,37 @@ impl View for TelescopeView {
             let at = base_eye.at.narrow().blend(grab_pos, eased);
             let turn = base_eye.turn.blend(grab_turn, eased);
             let spot = Spot { at: at.wide(), turn, place: body.place };
-            return Some(Camera { spot, field_of_view: YARD_FOV });
+            return Some(Camera { spot, field_of_view: self.yard_fov() });
         }
         aim.nudge(-self.left, self.up);
-        let tube = aim.tube();
         let optics = items::rig_optics(world).unwrap_or_default();
+        let mut tracked_az = aim.az;
+        let mut tracked_alt = aim.alt;
+        if aim.view == 2
+            && aim.is_tracking()
+            && !self.manual_slew_active
+            && !optics.goto_active
+            && let Some(eq) = items::eq_setup(world)
+            && let Some(root) = world.only::<HouseLights>()
+        {
+            let server_elapsed = f64::from(world.get_or_default::<HouseLights>(root).elapsed);
+            let (smooth_elapsed, _, _) = self.preview_smooth_elapsed(world, now);
+            let delta_s = smooth_elapsed - server_elapsed;
+            if delta_s.abs() > 1e-7 {
+                let tracked_dir = Quat::around(eq.polar_axis(), -(delta_s * sky::SIDEREAL) as f32)
+                    .turn(aim.tube().forward());
+                let (az, alt) = sky::angles(tracked_dir);
+                tracked_az = az;
+                tracked_alt = alt.clamp(-4.0 * DEG, 90.0 * DEG);
+            }
+        }
+        let tube = sky::pointing(tracked_az, tracked_alt);
         let view_turn = if aim.view == 1 {
             optics.apply_finder_offset(tube)
         } else if aim.view == 2 && self.vib_amp >= 1e-5 {
             let vib_az = self.vib_amp * sin(self.vib_phase);
             let vib_alt = self.vib_amp * 0.65 * cos(self.vib_phase * 1.17);
-            sky::pointing(aim.az + vib_az, aim.alt + vib_alt)
+            sky::pointing(tracked_az + vib_az, tracked_alt + vib_alt)
         } else {
             tube
         };
@@ -1540,6 +1740,7 @@ impl View for TelescopeView {
         let toys = world.get_or_default::<HouseToys>(root);
         let field_tools = world.get_or_default::<FieldTools>(root);
         let optics = world.get_or_default::<RigOptics>(root);
+        let fast = world.get_or_default::<RigFasteners>(root);
         let moonless = tools_moonless(&field_tools);
         let flashlight_owned = tools_flashlight_owned(&field_tools);
         let flashlight_on = tools_flashlight(&field_tools);
@@ -1553,6 +1754,12 @@ impl View for TelescopeView {
         } else {
             TargetInfo::default()
         };
+        self.last_target = target;
+
+        let (smooth_elapsed, server_elapsed_f32, stall_s) = self.preview_smooth_elapsed(world, now);
+        self.smooth_elapsed = Some(smooth_elapsed);
+        self.last_server_elapsed = server_elapsed_f32;
+        self.server_elapsed_stall_s = stall_s;
 
         let outside_view = matches!(aim.view, 0 | VIEW_GRAB | VIEW_EQ_LEVEL | VIEW_EQ_BALANCE);
         let in_polar_scope = aim.view == VIEW_EQ_POLAR;
@@ -1580,7 +1787,7 @@ impl View for TelescopeView {
         }
 
         let lamps = lights.stray_lamps(doors.shed_closed()) + field_tools.headlamp_stray();
-        let sky = SkyState::at(f64::from(lights.elapsed), lamps, lights.adapt);
+        let sky = SkyState::at(smooth_elapsed, lamps, lights.adapt);
         let until_dawn = (9 * 60 + 34_u32).saturating_sub((lights.elapsed.max(0.0) / 60.0) as u32);
 
         let highlight_switch = match target.primary {
@@ -1621,8 +1828,9 @@ impl View for TelescopeView {
             self.grab_t = 1.0;
         }
 
-        // Smooth 60 FPS Right-Click inspect zoom transition (1.0 rad <-> 0.46 rad).
-        let zoom_target = if aim.view == 0 && !self.guide_open && self.zoom_held { 1.0 } else { 0.0 };
+        // Smooth 60 FPS Right-Click inspect zoom transition (1.152 rad <-> 0.384 rad) across all outside views.
+        let zoom_target =
+            if outside_view && !self.guide_open && !self.title_open && self.zoom_held { 1.0 } else { 0.0 };
         let zoom_alpha = 1.0 - exp(-dt * 14.0);
         self.zoom_t += (zoom_target - self.zoom_t) * zoom_alpha;
         if (self.zoom_t - zoom_target).abs() < 1e-4 {
@@ -1787,7 +1995,7 @@ impl View for TelescopeView {
                 scene,
                 star_optic,
                 &sky,
-                f64::from(lights.elapsed),
+                smooth_elapsed,
                 self.constellations,
                 params,
             );
@@ -1906,6 +2114,7 @@ impl View for TelescopeView {
         }
 
         let gear_states = gear_states_array(world);
+        let fast_progress = fast.progress_array();
         let dob_cap_on =
             items::find_kind(world, PART_BIG_TUB_8).is_some_and(|e| items::tube_cap_on(world, e));
         if let Some(prev) = self.previous {
@@ -1968,10 +2177,44 @@ impl View for TelescopeView {
             if optics.filter_9 != prev.filter_9 {
                 self.audio.on_filter_thread(page, optics.filter_9 != FILTER_NONE);
             }
-            if optics.lock_screws > prev.lock_screws {
-                self.audio.on_screw(page, optics.screws_tight());
-                if optics.are_screws_tight() {
-                    self.set_toast("All 4 EQ lock screws tight — ready for polar alignment", 3.0, "");
+            const THREAD_TICKS: [f32; 3] = [0.25, 0.50, 0.75];
+            let mut tick_fired = false;
+            let mut lever_fired = false;
+            for id in FastenerId::ALL {
+                let idx = id.as_u8() as usize;
+                let before = prev.fasteners[idx];
+                let after = fast_progress[idx];
+                if (after - before).abs() < 1e-6 {
+                    continue;
+                }
+                if id.is_lever() {
+                    if !lever_fired && ((before < 1.0 && after >= 1.0) || (before > 0.0 && after <= 0.0)) {
+                        self.audio.on_switch(page, after >= 1.0, true);
+                        lever_fired = true;
+                    }
+                } else {
+                    let crossed = if after > before {
+                        THREAD_TICKS.iter().any(|&m| before < m && after >= m)
+                    } else {
+                        THREAD_TICKS.iter().any(|&m| before > m && after <= m)
+                    };
+                    if crossed && !tick_fired {
+                        self.audio.on_bolt_tick(page);
+                        tick_fired = true;
+                    }
+                    if id.is_pier_bolt() && before < 1.0 && after >= 1.0 {
+                        let tight = fast.pier_bolts_tight();
+                        self.audio.on_screw(page, tight);
+                        if fast.all_pier_bolts_tight() {
+                            self.set_toast("All 4 EQ pier bolts tight — ready for polar alignment", 3.0, "");
+                        }
+                    } else if !id.is_pier_bolt()
+                        && !tick_fired
+                        && ((before < 1.0 && after >= 1.0) || (before > 0.0 && after <= 0.0))
+                    {
+                        self.audio.on_bolt_tick(page);
+                        tick_fired = true;
+                    }
                 }
             }
             let bolt_moved = (aim.view == VIEW_EQ_LEVEL
@@ -2182,7 +2425,7 @@ impl View for TelescopeView {
             flashlight_owned,
             flashlight_on,
             logged_mask: field_tools.logged_mask(),
-            lock_screws: optics.lock_screws,
+            fasteners: fast_progress,
             polar_bump_err: optics.polar_bump_error_deg(),
             goto_active: optics.goto_active,
             goto_status: optics.goto_status,

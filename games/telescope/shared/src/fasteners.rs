@@ -517,13 +517,16 @@ impl RigFasteners {
     }
 
     /// Resets fasteners associated with a newly mounted physical part (`items::PART_*`):
-    /// - `PART_EQ_HEAD (8)`: backs all 4 pier bolts out to `0.0` ready to tighten.
+    /// - `PART_EQ_HEAD (8)`: backs all 4 pier bolts out to `0.0` ready to tighten and unlocks RA/DEC clutches.
     /// - `PART_CW5 (9)`: backs `CwLock` out to `0.0` ready to slide & lock.
     /// - `PART_LARKSPUR_80 (10)`: backs `SaddleFront` and `SaddleRear` out to `0.0` ready to clamp.
     pub fn reset_for_part_mounted(&mut self, kind: u32) {
         match kind {
             PART_EQ_HEAD => {
                 for id in FastenerId::PIER_BOLTS {
+                    self.set_immediate(id, false);
+                }
+                for id in FastenerId::CLUTCHES {
                     self.set_immediate(id, false);
                 }
             }

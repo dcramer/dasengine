@@ -3,6 +3,7 @@
 #[allow(clippy::excessive_precision)]
 mod epoch;
 pub mod eq_sim;
+pub mod fasteners;
 pub mod gear;
 pub mod guide;
 pub mod handling;
@@ -335,6 +336,8 @@ impl Aim {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum WorldTarget {
     Item(items::ItemAction),
+    /// Individual 3D bolt, clamp knob, clutch lever, or thumbscrew (`FastenerId::as_u8()`).
+    Fastener(u8),
     /// `0..7` = `yard::SWITCHES` (house/yard light bits), `7` = `yard::SHED_SWITCH`.
     Switch(u8),
     /// `0..7` = `yard::DOORS`.
@@ -498,6 +501,44 @@ pub fn inspect_target_from_eye(world: &World, player: Entity, eye: Spot) -> Targ
     }
 
     let gear_has_any = gear_set.primary.is_some() || gear_set.secondary.is_some();
+
+    // When empty-handed, individual 3D fasteners take raycast priority over parent mount castings.
+    let origin = eye.at.narrow();
+    let ray = eye.turn.forward();
+    let mut fastener_poses = items::fastener_world_poses(world);
+    for pose in &mut fastener_poses {
+        if pose.visible {
+            // Prevent picking knobs/levers through the opaque opposite side of the mount casting.
+            let min_dot = if pose.id.is_pier_bolt() { -0.25 } else { -0.02 };
+            if (origin - pose.base).dot(pose.axis) < min_dot {
+                pose.visible = false;
+            }
+        }
+    }
+    if let Some((fast_id, fast_dist)) =
+        fasteners::raycast_fasteners(origin, ray, fasteners::FASTENER_REACH_M, &fastener_poses)
+    {
+        let clear = world.derived_before::<Space>().is_none_or(|space| {
+            let probe = (fast_dist - 0.04).max(0.0);
+            probe < 1e-4
+                || space
+                    .ray(
+                        world,
+                        &eye,
+                        ray * probe,
+                        What::layers(layer::SOLID).without(items::LAYER_GEAR).but(player),
+                    )
+                    .is_none()
+        });
+        if clear && house.is_none_or(|(_, hd)| fast_dist <= hd + 0.06) {
+            return TargetInfo {
+                primary: Some(WorldTarget::Fastener(fast_id.as_u8())),
+                secondary: None,
+                drop: None,
+            };
+        }
+    }
+
     match (gear_has_any.then_some(gear_dist.unwrap_or(f32::INFINITY)), house) {
         (Some(gd), Some((ht, hd))) if hd + 0.06 < gd => {
             TargetInfo { primary: Some(ht), secondary: None, drop: None }
@@ -626,6 +667,7 @@ impl Game for Telescope {
         das_physics::register(world);
         das_movement::register(world);
         eq_sim::register(world);
+        fasteners::register(world);
         optics_sim::register(world);
         items::register(world);
         house_state::register(world);

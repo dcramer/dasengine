@@ -3,6 +3,7 @@
 //! and real focuser travel.
 
 use crate::eq_sim::{self, EqSetup};
+use crate::fasteners::{self, FastenerId, FastenerPose, RigFasteners};
 use crate::optics_sim::{self, RigOptics};
 use das_entity::{Entity, World, component};
 use das_forces::{Mass, Moving, step as step_forces, wake};
@@ -78,6 +79,10 @@ pub const FILTER_FITTED_OFFSET_Y: f32 = 0.0055;
 pub const FILTER_EYEPIECE_LIFT_Y: f32 = 0.009;
 /// 1.25-inch diagonal socket origin in `Larkspur80`'s local frame (metres).
 pub const LARKSPUR_SOCKET: Vec3 = Vec3::new(0.0, 0.055, 0.414);
+/// Fixed eyepiece socket origin in `BigTub8`'s bearing-centered local frame (metres).
+pub const DOB_EYE_AT: Vec3 = Vec3::new(0.17417, -0.1243415, -0.43);
+/// Fixed eyepiece socket orientation in `BigTub8`'s local frame.
+pub const DOB_EYE_TURN: Quat = Quat { x: 0.0, y: 0.0, z: -0.8891106, w: 0.4576925 };
 pub const INTERACT_REACH: f32 = 2.05;
 pub const MAX_HORIZ_REACH: f32 = 1.65;
 pub const PLACE_REACH: f32 = 2.25;
@@ -669,6 +674,129 @@ pub fn rig_optics(world: &World) -> Option<RigOptics> {
     rig_optics_entity(world).and_then(|e| world.get::<RigOptics>(e).copied())
 }
 
+/// Canonical entity owning the replicated `RigFasteners` component (server root entity), if spawned.
+pub fn rig_fasteners_entity(world: &World) -> Option<Entity> {
+    world.only::<RigFasteners>()
+}
+
+/// Current replicated individual fastener state, if spawned.
+pub fn rig_fasteners(world: &World) -> Option<RigFasteners> {
+    rig_fasteners_entity(world).and_then(|e| world.get::<RigFasteners>(e).copied())
+}
+
+/// Exact verified parent-local `(anchor_m, outward_axis)` for each of the 11 physical fasteners
+/// matching Astra 9B's `fasteners.pack` washer-origin `+Z` head convention.
+#[allow(clippy::excessive_precision)]
+pub const fn fastener_local_anchor(id: FastenerId) -> (Vec3, Vec3) {
+    match id {
+        FastenerId::PierBoltFL => (Vec3::new(-0.041012193, 0.022, -0.041012193), Vec3::Y),
+        FastenerId::PierBoltFR => (Vec3::new(0.041012193, 0.022, -0.041012193), Vec3::Y),
+        FastenerId::PierBoltRL => (Vec3::new(-0.041012193, 0.022, 0.041012193), Vec3::Y),
+        FastenerId::PierBoltRR => (Vec3::new(0.041012193, 0.022, 0.041012193), Vec3::Y),
+        FastenerId::SaddleFront => (Vec3::new(0.054, 0.066636606, 0.096382378), Vec3::X),
+        FastenerId::SaddleRear => (Vec3::new(0.054, 0.106489438, 0.048887622), Vec3::X),
+        FastenerId::ClutchRa => (Vec3::new(0.054, 0.190281681, -0.044430578), Vec3::X),
+        FastenerId::ClutchDec => (Vec3::new(-0.054, -0.016086933, -0.013498540), Vec3::new(-1.0, 0.0, 0.0)),
+        FastenerId::CwLock => (Vec3::new(0.0, 0.0, -0.0725), Vec3::new(0.0, 0.0, -1.0)),
+        FastenerId::DobFocuserLock => (Vec3::new(0.0, -0.007, 0.030), Vec3::Z),
+        FastenerId::LarkFocuserLock => (Vec3::new(-0.023, 0.039, 0.414), Vec3::new(-1.0, 0.0, 0.0)),
+    }
+}
+
+/// Deterministic world-space quaternion aligning fastener local `+Z` to `parent_turn * local_axis`
+/// and rolling by `spin_rad` around the fastener's shaft axis.
+pub fn fastener_world_turn(parent_turn: Quat, local_axis: Vec3, spin_rad: f32) -> Quat {
+    (parent_turn * Quat::between(Vec3::Z, local_axis) * Quat::around(Vec3::Z, spin_rad)).normalized()
+}
+
+/// Computes live world-space kinematic poses for all 11 individual 3D fasteners on currently
+/// fitted telescope hardware in `world`. Unmounted parts yield hidden poses.
+pub fn fastener_world_poses(world: &World) -> [FastenerPose; fasteners::FASTENER_COUNT] {
+    let mut poses = std::array::from_fn(|i| FastenerPose::hidden(FastenerId::ALL[i]));
+    let fast = rig_fasteners(world).unwrap_or_default();
+
+    let mut eq_rig: Option<EqRigPose> = None;
+    if let Some(head_e) = find_kind(world, PART_EQ_HEAD)
+        && let Some(head_item) = world.get::<GearItem>(head_e)
+        && head_item.state == STATE_FITTED
+        && !head_item.parent.is_none()
+        && let Some(tripod_spot) = world.get::<Spot>(head_item.parent)
+        && let Some(tripod_item) = world.get::<GearItem>(head_item.parent)
+    {
+        let eq = eq_setup(world).unwrap_or_else(EqSetup::on_patio);
+        let dec_slide_m = rig_optics(world).map_or(0.0, |o| o.dec_slide_m);
+        let rig =
+            eq_rig_pose(tripod_spot.at.narrow(), Quat::around(Vec3::Y, -tripod_item.az), eq, dec_slide_m);
+        eq_rig = Some(rig);
+
+        for id in FastenerId::PIER_BOLTS {
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, rig.head_at, rig.head_turn, anchor, axis, fast.get(id));
+        }
+        for id in FastenerId::SADDLE_KNOBS {
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, rig.saddle_at, rig.saddle_turn, anchor, axis, fast.get(id));
+        }
+        {
+            let id = FastenerId::ClutchRa;
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, rig.head_at, rig.head_turn, anchor, axis, fast.get(id));
+        }
+        {
+            let id = FastenerId::ClutchDec;
+            let (anchor, axis) = fastener_local_anchor(id);
+            poses[id.as_u8() as usize] =
+                fasteners::compute_pose(id, rig.ra_at, rig.ra_turn, anchor, axis, fast.get(id));
+        }
+    }
+
+    if let Some(cw_e) = find_kind(world, PART_CW5)
+        && let Some(cw_item) = world.get::<GearItem>(cw_e)
+        && cw_item.state == STATE_FITTED
+        && let Some((cw_at, cw_turn)) = eq_rig
+            .map(|r| (r.cw5_at, r.cw5_turn))
+            .or_else(|| world.get::<Spot>(cw_e).map(|s| (s.at.narrow(), s.turn)))
+    {
+        let id = FastenerId::CwLock;
+        let (anchor, axis) = fastener_local_anchor(id);
+        poses[id.as_u8() as usize] = fasteners::compute_pose(id, cw_at, cw_turn, anchor, axis, fast.get(id));
+    }
+
+    if let Some(dob_e) = find_kind(world, PART_BIG_TUB_8)
+        && let Some(dob_item) = world.get::<GearItem>(dob_e)
+        && dob_item.state == STATE_FITTED
+        && let Some(dob_spot) = world.get::<Spot>(dob_e)
+    {
+        let tube_at = dob_spot.at.narrow();
+        let tube_turn = dob_spot.turn;
+        let eye_turn = DOB_EYE_TURN.normalized();
+        let socket_at = tube_at + tube_turn.turn(DOB_EYE_AT);
+        let socket_turn = (tube_turn * eye_turn).normalized();
+        let id = FastenerId::DobFocuserLock;
+        let (anchor, axis) = fastener_local_anchor(id);
+        poses[id.as_u8() as usize] =
+            fasteners::compute_pose(id, socket_at, socket_turn, anchor, axis, fast.get(id));
+    }
+
+    if let Some(lark_e) = find_kind(world, PART_LARKSPUR_80)
+        && let Some(lark_item) = world.get::<GearItem>(lark_e)
+        && lark_item.state == STATE_FITTED
+        && let Some((lark_at, lark_turn)) = eq_rig
+            .map(|r| (r.tube_at, r.tube_turn))
+            .or_else(|| world.get::<Spot>(lark_e).map(|s| (s.at.narrow(), s.turn)))
+    {
+        let id = FastenerId::LarkFocuserLock;
+        let (anchor, axis) = fastener_local_anchor(id);
+        poses[id.as_u8() as usize] =
+            fasteners::compute_pose(id, lark_at, lark_turn, anchor, axis, fast.get(id));
+    }
+
+    poses
+}
+
 /// Total optical tube assembly mass in kg (bare tube + any fitted eyepieces, Barlow, finder, mask).
 pub fn tube_total_mass_kg(world: &World, tube: Entity) -> f32 {
     let base = world.get::<GearItem>(tube).map_or(eq_sim::LARKSPUR_MASS_KG, |g| spec(g.kind).mass_kg);
@@ -1175,6 +1303,9 @@ pub fn reset_all_gear(world: &mut World) {
     if let Some(opt_e) = rig_optics_entity(world) {
         world.insert(opt_e, RigOptics::default());
     }
+    if let Some(fast_e) = rig_fasteners_entity(world) {
+        world.insert(fast_e, RigFasteners::default());
+    }
     sync_fitted_transforms(world);
 }
 
@@ -1192,7 +1323,10 @@ pub fn pick_up(world: &mut World, player: Entity, item: Entity) -> bool {
             PART_EQ_HEAD => !fitted_children(world, item).is_empty(),
             _ => false,
         };
-    if gear.state == STATE_CARRIED || blocked_by_children {
+    let blocked_by_bolts = gear.state == STATE_FITTED
+        && gear.kind == PART_EQ_HEAD
+        && rig_fasteners(world).is_some_and(|f| !f.can_remove_eq_head());
+    if gear.state == STATE_CARRIED || blocked_by_children || blocked_by_bolts {
         return false;
     }
     let was_fitted_larkspur = gear.kind == PART_LARKSPUR_80 && gear.state == STATE_FITTED;
@@ -1314,6 +1448,17 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
             optics.clear_polar_bump();
             optics.cancel_slew();
         }
+        if let Some(fast_e) = rig_fasteners_entity(world)
+            && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+        {
+            fast.reset_for_part_mounted(PART_EQ_HEAD);
+        }
+    } else if gear.kind == PART_CW5 {
+        if let Some(fast_e) = rig_fasteners_entity(world)
+            && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+        {
+            fast.reset_for_part_mounted(PART_CW5);
+        }
     } else if gear.kind == PART_FINDER_850 {
         let seed = u64::from(world.tick.max(1));
         if let Some(opt_e) = rig_optics_entity(world)
@@ -1331,12 +1476,19 @@ pub fn fit_item(world: &mut World, player: Entity, item: Entity, parent: Entity)
         } else {
             None
         };
+        if let Some(fast_e) = rig_fasteners_entity(world)
+            && let Some(mut fast) = world.get_mut::<RigFasteners>(fast_e)
+        {
+            fast.reset_for_part_mounted(PART_LARKSPUR_80);
+            fast.set_immediate(FastenerId::ClutchRa, true);
+            fast.set_immediate(FastenerId::ClutchDec, true);
+        }
         let mut parked_az = 0.0;
         let mut parked_alt = EQ_LATITUDE;
         if let Some(eq_e) = eq_setup_entity(world)
             && let Some(mut eq) = world.get_mut::<EqSetup>(eq_e)
         {
-            eq.set_saddle_locked(true);
+            eq.set_saddle_locked(false);
             eq.lock_clutches();
             eq.ra_angle_rad = 0.0;
             eq.dec_angle_rad = 0.0;
