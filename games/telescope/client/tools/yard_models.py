@@ -50,7 +50,6 @@ materials.update({
     "well": ("foam", (.27, .25, .24), 1, 0, 0),
     "labels": ("labels", (1, 1, 1), .82, 0, 0),
     "plate": (None, (.72, .68, .56), .56, .06, 0),
-    "kraft": ("plaster", (.75, .48, .24), .96, 0, 0),
     "clay": ("plaster", (.79, .24, .108), .98, 0, 0),
     "leaf": (None, (.073, .215, .058), .78, 0, 0),
     "sage": (None, (.19, .34, .118), .91, 0, 0),
@@ -695,17 +694,28 @@ def marker_board(out):
         sheet.crop((start, 0, start+1024, 1024)).save(out/(name+".png"))
 
 
-BAY_LABELS = ("DOB BASE", "TRIPOD / EQ", "HEAVY MOUNT",
-              "HERON 150", "BURROW 127", "MERIDIAN 8", "MERIDIAN 14",
-              "FILTERS", "ADAPTERS", "EYEPIECES")
+BAY_LABELS = ("DOB BASE", "EQ MOUNT", "TRIPOD", "ALT-AZ", "BURROW 127", "MERIDIAN 8",
+              "RED-DOT", "90° DIAGONAL", "CMOS CAMERA", "BAHTINOV MASK", "LARKSPUR 80")
 
-
-TRAY_SIZES = ("32mm", "25mm", "18mm", "12mm", "9mm", "6mm", "2″", "1¼″")
-
-
-def size_tag(index):
-    x, y = 528+index%4*60, 460+index//4*22
-    return x+1, y+1, x+59, y+21
+# Rows run north to south along the bench. Each entry sets the label,
+# optical axis, cell boundary and minimum bore radius in metres.
+CASE_ROWS = (
+    (10.11, 10.32, 10.39, (
+        ("8×50 FINDER", -2.14, -1.95, .052),
+        ("40mm", -1.91, -1.82, .033),
+        ("32mm", -1.73, -1.64, .044),
+        ("20mm", -1.55, -1.41, .033))),
+    (10.39, 10.50, 10.57, (
+        ("13mm", -2.14, -1.97, .041),
+        ("MOON ND25", -1.82, -1.70, .024),
+        ("UHC", -1.58, -1.41, .024))),
+    (10.57, 10.685, 10.80, (
+        ("9mm", -2.45+1/6, -2.21, .044),
+        ("6mm", -2.12, -2.04, .033),
+        ("2× BARLOW", -1.95, -1.86, .033),
+        ("1.25″", -1.77, -1.68, .020),
+        ("1.25″", -1.58, -1.41, .020))),
+)
 
 
 def bay_tag(name):
@@ -785,10 +795,6 @@ def lettering(out, data):
     label(650, 960, "UNTIL DAWN", 54, "#ff5734", "mm", mono=True)
     for y in (817, 869):
         draw.ellipse((637, y-10, 657, y+10), fill="#ff381a")
-    # Stencilled crate cards occupy the unused band above the clock.
-    for i, text in enumerate(("DOB", "ALT-AZ", "EQ", "HEAVY EQ")):
-        draw.rectangle((305+175*i, 698, 470+175*i, 742), paper)
-        label(387+175*i, 720, text, 26, blue, "mm")
     atlas.save(out/"paper.png")
 
     # Azimuthal equidistant projection about the north celestial pole.
@@ -859,26 +865,17 @@ def lettering(out, data):
     for i, name in enumerate(BAY_LABELS):
         x, y = 528+i%2*248, 8+i//2*48
         draw.rectangle((x, y, x+239, y+43), "#292e34" if i < 3 else blue)
-        label(x+120, y+22, name, 23, "#f6d693", "mm")
-    # Perforated hardboard and a moulded rubber tread with an inset rim.
-    draw.rectangle((528, 264, 767, 455), "#b98251")
-    for x, y in product(range(534, 768, 12), range(270, 456, 12)):
-        draw.ellipse((x-2, y-1, x+2, y+3), "#e2ad76")
-        draw.ellipse((x-2, y-2, x+2, y+2), "#43291e")
-    for i, size in enumerate(TRAY_SIZES):
-        x, y, _, _ = size_tag(i)
-        label(x+29, y+10, size, 15, paper, "mm")
-    draw.rectangle((776, 264, 1015, 503), "#242a30")
-    draw.rounded_rectangle((781, 269, 1010, 498), 9, "#30353b", "#737578", 2)
-    for y in range(277, 492, 6):
+        label(x+120, y+22, name, 22, "#f6d693", "mm")
+    # Recessed rubber tread, with the aisle end reserved for a name.
+    draw.rectangle((776, 312, 1015, 551), "#242a30")
+    draw.rounded_rectangle((781, 317, 1010, 546), 9, "#30353b", "#737578", 2)
+    for y in range(325, 540, 6):
         draw.line((789, y, 1002, y), "#42474b", 2)
-    for i, text in enumerate(("8×50 FINDER", "32mm PLÖSSL", "9mm", "2× BARLOW", "FILTERS",
-                             "OPTICAL CLOTH", "LENS CLEANER", "1¼″ ADAPTER", "COLLIMATOR", "T-RING")):
-        x, y = i%2*512, 512+i//2*100
-        if i >= 5:
-            draw.rectangle((x+1, y+1, x+510, y+98), paper)
-            draw.rectangle((x+6, y+8, x+505, y+92), outline=blue, width=4)
-        label(x+256, y+50, text, 49 if i < 5 else 41, paper if i < 5 else blue, "mm")
+    for row, (_, _, _, wells) in enumerate(CASE_ROWS):
+        for col, (text, *_) in enumerate(wells):
+            x, y, _, _ = case_tag(row, col)
+            ink = "#a0b6ba" if text == "1.25″" else paper
+            label(x+95, y+23, text, 25 if len(text) > 7 else 32, ink, "mm")
     sheet.save(out/"labels.png")
 
 
@@ -902,19 +899,11 @@ def references():
             centre = ((x-768)*1.41/1536, (512-y)*.94/1024, .021)
             drum(e, "iron", centre, .014, .008, Z)
             drum(e, cap, add(centre, (0, 0, .005)), .012, .004, Z)
-    with solid((7.75, 1.115, -2.99)) as e:
-        board(e, "steel", ZERO, (.72, .015, .07), .003)
-        for i, cap in enumerate(("scarlet", "bluecap", "rubber", "lacquer")):
-            x = -.29 + i*.139
-            drum(e, "cream", (x, .018, 0), .008, .109, X, 10)
-            drum(e, cap, (x+.063, .018, 0), .0105, .021, X, 10)
-        board(e, "rubber", (.278, .014, 0), (.136, .014, .052), .005)
-        board(e, "navy", (.278, .028, 0), (.14, .022, .056), .007)
     with solid((9.37, 1.58, -3.03)) as e:
         board(e, "walnut", ZERO, (1.12, 1.12, .026), .005)
         print_face(e, "chart", (0, 0, .014), 1.074, 1.074)
     # +Z is to the right as you look east. Keep both frames below the
-    # light channel and clear of the shelf and open hard case.
+    # light channel and clear of the open hard case.
     for z, w, h, rect in ((-.36, 1.04, 1.04, (3, 3, 637, 637)),
                           (.635, .572, .99, (659, 3, 1021, 637))):
         with solid((11.047, 1.762, z), Y, -pi/2) as e:
@@ -970,10 +959,10 @@ def grounds():
         for s in SIGNS:
             for i in range(7):
                 board(e, "stone", (s*2.2, .0225, (i-3)*4.6/7), (.2, .025, 4.6/7-.002), .006)
-                level = .021 if s == -1 and i == 3 else .0225
+                level = .020 if s == -1 and i == 3 else .0225
                 board(e, "stone", ((i-3)*.6, level, s*2.2), (.598, .025, .2), .006)
-        # A blackened recess outlines the brushed brass in the lowered curb.
-        for mat, y, k in (("iron", .0342, 1.09), ("inlay", .035, 1)):
+        # Leave over 1 mm between the curb, recess and brass after packing.
+        for mat, y, k in (("iron", .0336, 1.09), ("inlay", .035, 1)):
             for s in SIGNS:
                 pts = [(0, y, -2.2-.087*k), (.086*s*k, y, -2.2+.08*k), (0, y, -2.2+.028*k)]
                 face(e, mat, pts, (0, 1, 0), [(x*5+.5, (z+2.3)*5) for x, _, z in pts])
@@ -1050,12 +1039,15 @@ def shed():
     # Print the labels first, then the mats, then the slab. trim_contacts
     # cuts the earlier faces out of the later ones, leaving one flush plane.
     with solid((8.6, .005, -.7)) as e:
-        for x, z, sign, name in ((7.40, -1.65, 1, "DOB BASE"), (8.55, .95, -1, "TRIPOD / EQ"),
-                                 (8.55, -1.65, 1, "HEAVY MOUNT")):
+        for x, z, sign, name, w, d in (
+            (7.40, -1.65, 1, "DOB BASE", .87, .94),
+            (8.35, -1.85, 1, "EQ MOUNT", .78, .94),
+            (8.55, .95, -1, "TRIPOD", 1.02, 1.045),
+        ):
             def up(mat, vertices, uv):
                 e(mat, [(x-8.6+sign*u, .04, z+.7-sign*v) for u, v, _ in vertices], uv)
-            print_face(up, "labels", (0, -.431, 0), .48, .08, bay_tag(name))
-            print_face(up, "labels", ZERO, 1.02, 1.045, (777, 265, 1015, 503))
+            print_face(up, "labels", (0, .09-d/2, 0), .48, .08, bay_tag(name))
+            print_face(up, "labels", ZERO, w, d, (777, 313, 1015, 551))
         board(e, "slab", ZERO, (5.2, .08, 5), .006)
     block("deck", (11.17, 1.35, -.7), (.06, 2.7, 5))
     for i in range(6):
@@ -1090,7 +1082,7 @@ def shed():
             board(e, mat, (.004, (i-1)*.033, 0), (.009, .028, .039), .002)
         for y in (-.069, .069):
             drum(e, "steel", (-.006, y, 0), .005, .005, X, 8)
-    block("deck", (6.158, 1.12, 1.22), (.184, .026, .74), .004)
+    block("oak", (6.158, 1.12, 1.22), (.184, .026, .74), .004)
     for z in (.925, 1.515):
         block("iron", (6.14, 1.076, z), (.145, .062, .018), .003)
     with solid((6.10, 1.68, 1.11)) as e:
@@ -1135,135 +1127,71 @@ def tools():
         board(e, "rubber", (.015, -.216, 0), (.046, .06, .14), .013)
         for x, r, mat in ((.042, .03, "wine"), (.052, .026, "iron"), (.06, .022, "steel"), (.066, .017, "glass")):
             drum(e, mat, (x, -.216, 0), r, .012, X)
-    with solid((6.164, 1.1575, .991), Y, .13) as e:
-        board(e, "rubber", ZERO, (.087, .049, .181), .018)
-        board(e, "glass", (0, .025, -.038), (.061, .005, .054), .001)
-        for i, j in product(range(3), repeat=2):
-            drum(e, "wine" if i == j == 1 else "cream", ((i-1)*.022, .026, .012+j*.024), .008, .007, sides=12)
-    with solid((6.153, 1.133, 1.198), form="CYLINDER") as e:
-        drum(e, "brass", (0, .011, 0), .053, .022, sides=40)
-        drum(e, "cream", (0, .023, 0), .045, .004, sides=40)
-        for i in range(16):
-            a = i*pi/8
-            board(e, "iron", rotate((0, .026, .039), Y, a), (.002, .003, .008), 0, Y, a)
-        for s in SIGNS:
-            board(e, "wine" if s < 0 else "iron", rotate((0, .028, s*.018), Y, .3), (.006, .003, .035), 0, Y, .3)
-    with solid((6.15, 1.164, 1.423), Y, -.14) as e:
-        drum(e, "wine", ZERO, .022, .184, Z)
-        for z, r, mat in ((-.09, .024, "iron"), (.072, .03, "iron"), (.091, .031, "wine"), (.106, .025, "glass")):
-            drum(e, mat, (0, 0, z), r, .022, Z)
-        for i in range(7):
-            drum(e, "rubber", (0, 0, -.056+i*.013), .023, .006, Z)
 
 
-def tag(i):
-    x, y = i%2*512, 512+i//2*100
-    return x+3, y+3, x+509, y+97
+def case_tag(row, col):
+    x, y = 8+col*200, 596+row*60
+    return x, y, x+190, y+46
+
+
+def top_label(emit, at, width, rect):
+    # From the aisle +X is up the page and +Z is to the right.
+    def up(mat, vertices, uv):
+        emit(mat, [add(at, (v, h, u)) for u, v, h in vertices], uv)
+    u, v, r, b = rect
+    print_face(up, "labels", ZERO, width, width*(b-v)/(r-u), rect)
 
 
 def insert():
-    # The bottom of every pocket is the same dark layer. Extrude the
-    # shoulders in sections to leave the full depth clear for fingers.
-    block("well", (10.45, .939, -1.95), (.735, .024, 1.012), .004)
-
-    def pocket(i, x, z, left, right, lo, hi, r, barrel):
-        # Each pair describes longitudinal distance and transverse radius.
-        # Neck, two finger scallops and rounded ends.
-        if barrel:
-            profile = [(0, r+.032), (.016, r+.029), (.03, r+.012), (.035, r), (barrel, r)]
-        else:
-            profile = [(0, r+.026), (.28*r, r+.022), (.51*r, r+.007)]
-        if i == 1:
-            # Leave space for the 50 mm pickup grip even in the square
-            # corners of the collision approximation to this round well.
-            profile.extend(((.044, .044), (.049, .034), (.053, .019), (.055, 0)))
-        else:
-            profile.extend((barrel+r*sin(a), r*cos(a)) for a in (.59, .89, 1.24, pi/2))
-        curve = [(-u, v) for u, v in profile[:0:-1]]+profile
-        top = .983
-        for a, b in ((lo, z-curve[-1][0]), (z+curve[-1][0], hi)):
-            block("foam", ((left+right)/2, .967, (a+b)/2), (right-left, .032, b-a), .002)
-        for sign, outer in ((-1, left), (1, right)):
-            # Collapse adjacent strips on each shoulder into one collider.
-            mid = len(profile)-1
-            edge = 4 if barrel else 3
-            for start, end in ((0, mid-edge), (mid-edge, mid+edge), (mid+edge, 2*mid)):
-                with solid() as e:
-                    def panel(mat, points, normal):
-                        if normal[Y]:
-                            uv = [((u-10)/.27, (v+2)/.27) for u, _, v in points]
-                        else:
-                            uv = [((v+2)/.27, (y-1)/.27) for _, y, v in points]
-                        face(e, mat, points, normal, uv)
-
-                    for (a, m), (b, n) in pairwise(curve[start:end+1]):
-                        p, q = (x+sign*m, top, z+a), (x+sign*n, top, z+b)
-                        panel("foam", [(outer, top, z+a), p, q, (outer, top, z+b)], (0, 1, 0))
-                        panel("well", [p, q, add(q, (0, -.032, 0)), add(p, (0, -.032, 0))], (-sign, 0, 0))
-                        panel("foam", [(outer, top, z+a), (outer, top, z+b), (outer, .951, z+b), (outer, .951, z+a)],
-                                  (sign, 0, 0))
-        # Inset printed tab facing the aisle.
-        with solid((left+.061, top+.001, z), X, -pi/2) as e:
-            board(e, "rubber", ZERO, (.041, .21, .002))
-            # Map the top of the lettering to +X and its right to +Z.
-            u, v, w, h = [c/1024 for c in tag(i)]
-            e("labels", [(.019, .102, .0016), (-.019, .102, .0016), (-.019, -.102, .0016), (.019, -.102, .0016)],
-              [(u, v), (u, h), (w, h), (w, v)])
-    pocket(0, 10.32, -2.14, 10.09, 10.45, -2.45, -1.922, .053, .131)
-    pocket(1, 10.32, -1.73, 10.09, 10.45, -1.922, -1.45, .043, 0)
-    for i, r in enumerate((.043, .047, .066)):
-        a = -2.45+i/3
-        pocket(i+2, 10.685, a+1/6, 10.45, 10.805, a, a+1/3, r, 0)
-
-
-def shelf():
-    for i, (z, w, h) in enumerate(((-2.65, .255, .212), (-2.334, .235, .154), (-2.027, .267, .196))):
-        with solid((10.9, 1.675, z), Y, rng.uniform(-.14, .14)) as e:
-            board(e, "kraft", (0, h/2, 0), (.216, h, w), .003)
-            board(e, "kraft", (0, h, 0), (.223, .034, w+.01), .004)
-            board(e, "cream", (0, h+.018, 0), (.22, .003, .031))
-
-            def front(mat, vertices, uv):
-                e(mat, [(-v, y, u) for u, y, v in vertices], uv)
-            print_face(front, "labels", (0, h*.52, .109), .201, .039, tag(7+i))
-    # Ribbed squeeze blower with a long tapered nozzle.
-    with solid((10.852, 1.675, -1.747), form="CYLINDER") as e:
-        turned(e, "wine", ZERO, [(0, .035), (.021, .056), (.065, .067), (.108, .056), (.149, .021)])
-        turned(e, "rubber", ZERO, [(.139, .022), (.168, .021), (.252, .006)])
-        for j in range(4):
-            drum(e, "rubber", (0, .05+j*.012, 0), .068, .004, sides=32)
-    for i, z in enumerate((-1.529, -1.317, -1.104)):
-        h, r = (.222, .058) if i == 1 else (.137, .089)
-        with solid((10.885, 1.675, z), form="CYLINDER") as e:
-            drum(e, "glass" if i == 1 else "steel", (0, h/2+.003, 0), r, h-.006, sides=48)
-            if i == 1:
-                turned(e, "cream", ZERO, [(h-.001, .057), (h+.024, .028), (h+.068, .028)])
-                drum(e, "wine", (0, h+.075, 0), .024, .019, sides=32)
+    # Keep a continuous seat under every well. Shallow filter sockets
+    # leave 5 mm of the knurled rim proud of the foam.
+    floor, top = .951, .983
+    block("well", (10.455, .939, -1.95), (.69, .024, 1.08), .004)
+    for row, (left, x, right, wells) in enumerate(CASE_ROWS):
+        lo = -2.49
+        for col, (name, z, hi, r) in enumerate(wells):
+            # Finger scallops in the middle, then straight shoulders
+            # and round ends. Keep the finder shoe and barrel centred.
+            barrel = .130 if name == "8×50 FINDER" else 0
+            profile = [(0, r+.016), (.38*r, r+.012), (.65*r, r)]
+            if barrel:
+                profile.append((barrel, r))
+            if name in ("32mm", "9mm"):
+                # Clear the 50 mm pickup grip even at the corners of
+                # the conservative collision volumes around the lip.
+                profile.extend(((r, r), (.049, .034), (.053, .019), (.055, 0)))
             else:
-                drum(e, "paint", (0, h-.008, 0), r+.004, .023, sides=48)
-            drum(e, "iron", (0, .0065, 0), r+.004, .013, sides=48)
-            # Wrap the label around the aisle-facing arc.
-            a, b, c, d = [v/1024 for v in tag(6 if i == 1 else 5)]
-            for j in range(14):
-                def corner(t, s, r=r, h=h):
-                    angle = (t-.5)*2.45
-                    return (-(r+.001)*cos(angle), h*.52+(.5-s)*r*.46, (r+.001)*sin(angle))
-                uv = [(j/14, 0), (j/14, 1), ((j+1)/14, 1), ((j+1)/14, 0)]
-                e("labels", [corner(*v) for v in uv], [(a+(c-a)*t, b+(d-b)*s) for t, s in uv])
-    # Move the shelf's heater lead to the south wall.
-    heater_lead()
-
-
-def heater_lead():
-    with solid((6.70, 1.683, 1.622), X, -pi/2) as e:
-        for j in range(5):
-            for i in range(24):
-                a = i*pi/12
-                board(e, "rubber", rotate((0, .006+j*.011, .098), Y, a), (.027, .012, .012), .004, Y, a)
-        for s in SIGNS:
-            board(e, "wine", (s*.098, .028, 0), (.021, .061, .034), .003)
-        board(e, "iron", (-.109, .012, .087), (.032, .024, .08), .004)
-        board(e, "steel", (-.109, .012, .137), (.017, .008, .024))
+                profile.extend((barrel+r*sin(a), r*cos(a)) for a in (.80, 1.02, 1.29, pi/2))
+            curve = [(-u, v) for u, v in profile[:0:-1]]+profile
+            start, end = z+curve[0][0], z+curve[-1][0]
+            assert lo < start and end < hi, name
+            for a, b in ((lo, start), (end, hi)):
+                block("foam", ((left+right)/2, (floor+top)/2, (a+b)/2),
+                      (right-left, top-floor, b-a))
+            for sign, outer in ((-1, left), (1, right)):
+                # Split off the two tips so the shoulder colliders leave
+                # the complete pickup envelope open, including its corners.
+                edge = 4 if barrel else 3
+                for section in (curve[:edge+1], curve[edge:-edge], curve[-edge-1:]):
+                    with solid() as e:
+                        def panel(mat, points, normal):
+                            uv = [((u-10)/.27, (v+2+y-top)/.27) for u, y, v in points]
+                            face(e, mat, points, normal, uv)
+                        for (a, m), (b, n) in pairwise(section):
+                            p, q = (x+sign*m, top, z+a), (x+sign*n, top, z+b)
+                            panel("foam", [(outer, top, z+a), p, q, (outer, top, z+b)], (0, 1, 0))
+                            panel("well", [p, q, (q[0], floor, q[2]), (p[0], floor, p[2])], (-sign, 0, 0))
+                            if outer in (10.11, 10.80):
+                                panel("foam", [(outer, top, z+a), (outer, top, z+b),
+                                               (outer, floor, z+b), (outer, floor, z+a)], (sign, 0, 0))
+            if name in ("MOON ND25", "UHC"):
+                with solid((x, .964, z), form="CYLINDER") as e:
+                    drum(e, "well", ZERO, .022, .026, sides=32)
+            width = .162 if len(name) > 7 else .112
+            with solid((x-(.118 if barrel else .081), top, z)) as e:
+                board(e, "rubber", (0, .001, 0), (width*.25+.006, .002, width+.008))
+                top_label(e, (0, .0035, 0), width, case_tag(row, col))
+            lo = hi
 
 
 def workbench():
@@ -1278,44 +1206,42 @@ def workbench():
         for z in (-2.35, .95):
             block("walnut", (x, (.045+top-.072)/2, z), (.096, top-.117, .096), .005)
         block("oak", (x, top-.127, -.7), (.046, .11, 3.25), .003)
-    block("deck", (10.55, .236, -.7), (.805, .049, 3.28), .004)
+    block("oak", (10.55, .236, -.7), (.805, .049, 3.28), .004)
     for z in (-1.92, .52):
         with solid((10.56, .455, z)) as e:
             board(e, "paint", ZERO, (.68, .39, .72), .006)
             for y in (-.093, .093):
                 board(e, "walnut", (-.351, y, 0), (.032, .173, .67), .003)
                 board(e, "brass", (-.38, y, 0), (.042, .032, .194), .006)
-    for z in (-.7-.553, -.7+.553):
+    # Stop the front pad just behind the dust cap at z = -1.264.
+    # Both pads bear on the 121.5 mm radius end rings.
+    for z in (-1.231, -.147):
         with solid((10.43, top, z)) as e:
-            board(e, "walnut", (0, .05, 0), (.3, .1, .078), .005)
-            board(e, "rubber", (0, .11, 0), (.3, .02, .078), .003)
+            board(e, "walnut", (0, .05, 0), (.3, .1, .062), .005)
+            board(e, "rubber", (0, .11, 0), (.3, .02, .062), .003)
         for s in SIGNS:
-            block("rubber", (10.43+s*.12, top+.14, z), (.052, .04, .078), .004)
+            block("rubber", (10.43+s*.12, top+.14, z), (.052, .04, .062), .004)
     # Latches and handle sit below the foam for an unobstructed reach.
-    with solid((10.45, top, -1.95)) as e:
-        board(e, "rubber", (0, .034, 0), (.778, .068, 1.05), .01)
-        board(e, "steel", (0, .066, 0), (.784, .009, 1.056), .002)
+    with solid((10.475, top, -1.95)) as e:
+        board(e, "rubber", (0, .034, 0), (.752, .068, 1.126), .01)
+        board(e, "steel", (0, .066, 0), (.758, .009, 1.132), .002)
         for s in SIGNS:
-            board(e, "iron", (-.4, .042, s*.34), (.032, .052, .089), .004)
-            board(e, "steel", (-.419, .049, s*.34), (.01, .041, .048), .002)
-            board(e, "iron", (-.4, .036, s*.115), (.044, .032, .026))
-        drum(e, "rubber", (-.421, .036, 0), .015, .247, Z)
+            board(e, "iron", (-.387, .042, s*.34), (.032, .052, .089), .004)
+            board(e, "steel", (-.406, .049, s*.34), (.01, .041, .048), .002)
+            board(e, "iron", (-.387, .036, s*.115), (.044, .032, .026))
+        drum(e, "rubber", (-.408, .036, 0), .015, .247, Z)
     # The lid's inner foam and aluminium rails all lie in its own rotated frame.
-    with solid((10.825, top+.07, -1.95), Z, -.195) as e:
-        board(e, "iron", (0, .36, 0), (.058, .72, 1.05), .016)
-        board(e, "foam", (-.033, .36, 0), (.021, .665, .986), .004)
+    with solid((10.84, top+.07, -1.95), Z, -.195) as e:
+        board(e, "iron", (0, .36, 0), (.058, .72, 1.126), .016)
+        board(e, "foam", (-.033, .36, 0), (.021, .665, 1.06), .004)
         for s in SIGNS:
-            board(e, "steel", (-.029, .36, s*.512), (.023, .704, .021), .004)
+            board(e, "steel", (-.029, .36, s*.55), (.023, .704, .021), .004)
             drum(e, "steel", (0, 0, s*.366), .022, .142, Z)
-        for i in range(19):
-            board(e, "foam", (-.047, .36, (i-9)*.05), (.015, .62, .036), .007)
+        for i in range(21):
+            board(e, "foam", (-.047, .36, (i-10)*.05), (.015, .62, .036), .007)
     insert()
-    block("deck", (10.90, 1.66, -1.902), (.31, .032, 1.868), .004)
-    for z in (-2.71, -1.918, -1.07):
-        block("iron", (10.973, 1.624, z), (.166, .042, .032))
-    shelf()
-    for i in range(4):
-        with solid((6.85+i*.83, .045, -2.594)) as e:
+    for x in (6.85, 7.68):
+        with solid((x, .045, -2.594)) as e:
             for j in range(4):
                 board(e, "cedar", (0, .059+j*.118, 0), (.676, .115, .65), .003)
             for s, t in product(SIGNS, repeat=2):
@@ -1323,150 +1249,61 @@ def workbench():
                 for y in (.053, .42):
                     drum(e, "iron", (s*.327, y, t*.35), .009, .005, Z, 8)
             board(e, "walnut", (0, .499, 0), (.72, .046, .705), .005)
-            board(e, "iron", (0, .332, .328), (.168, .05, .011), .004)
-            print_face(e, "paper", (0, .167, .326), .256, .066,
-                       (308+175*i, 700, 467+175*i, 740))
-
-
-def accessory_tray(emit, row, name):
-    # Tray coordinates: +Y out of the foam, +Z towards the front rail.
-    def tray(mat, vertices, uv):
-        emit(mat, [rotate(p, X, radians(50)) for p in vertices], uv)
-
-    def label(mat, vertices, uv):
-        tray(mat, [(x, y, -z) for x, z, y in vertices], uv)
-
-    board(tray, "well", (0, -.018, 0), (1.376, .008, .14))
-    board(tray, "steel", (0, .004, -.067), (1.38, .039, .006), .001)
-    board(tray, "walnut", (0, .004, .053), (1.38, .039, .034), .002)
-    board(tray, "lacquer", (-.574, .004, -.014), (.212, .037, .100), .003)
-    board(tray, "steel", (.678, .004, -.014), (.012, .039, .100), .002)
-    print_face(label, "labels", (-.574, .014, .024), .193, .033, bay_tag(name))
-    for side in SIGNS:
-        drum(tray, "brass", (-.574+side*.071, .024, .053), .007, .003, sides=12)
-
-    # Sample from a corner so the four corners of every cell survive.
-    angles = [pi/4+j*tau/20 for j in range(20)]
-    circle = [(cos(a), sin(a)) for a in angles]
-    square = [(u/max(abs(u), abs(v)), v/max(abs(u), abs(v))) for u, v in circle]
-    for i in range(6):
-        x = -.373+i*.19
-        size = i if row == 0 else 6+i//3
-        print_face(label, "labels", (x, -.053, .025), .074, .026, size_tag(size))
-        radius = .043-i*.002 if row == 0 else (.042 if i < 3 else .032)
-        # Connect the rectangular foam cell to concentric rings. The
-        # open bore terminates on the dark backing 35 mm below the lip.
-        def ring(y, r):
-            return [(x+r*u, y, -.014+r*v) for u, v in circle]
-
-        border = [(x+.095*u, .021, -.014+.05*v) for u, v in square]
-        rings = [border, ring(.021, radius), ring(.017, radius-.004),
-                 ring(.008, radius-.004), ring(.008, radius-.011), ring(-.014, radius-.011)]
-        for mat, (outer, inner) in zip(("foam", "foam", "well", "foam", "well"), pairwise(rings)):
-            for j in range(len(angles)):
-                quad = [outer[j-1], inner[j-1], inner[j], outer[j]]
-                tray(mat, quad, [(u/.27, (v+h)/.27) for u, h, v in quad])
+            if x == 7.68:
+                print_face(e, "labels", (0, .296, .327), .256, .044, bay_tag("ALT-AZ"))
 
 
 def storage():
-    # The EQ head rests on the shaft tip. Keep the entire 180 mm
-    # collision box clear between the padded cheeks of the parking jig.
+    # Keep the shaft tip on the mat. Padded cheeks guide the head
+    # while leaving the 180 mm lift envelope open down to the slab.
     for side in SIGNS:
-        with solid((8.35+side*.101, .045, -1.896)) as e:
-            board(e, "walnut", (0, .073, 0), (.014, .146, .15), .003)
-            board(e, "rubber", (-side*.008, .119, 0), (.004, .05, .144), .001)
-    # The mask's three clips and the dovetail screw heads are both 2.5 mm
-    # off the bare worktop. Leave the opposite end open for the hard case.
-    for x, z, w, d in ((10.43, .45, .311, .311), (10.5, .93, .34, .174)):
-        block("rubber", (x, .85775, z), (w, .0025, d))
+        with solid((8.35+side*.108, .045, -1.85)) as e:
+            board(e, "walnut", (0, .073, 0), (.022, .146, .20), .003)
+            board(e, "rubber", (-side*.013, .119, 0), (.004, .05, .194), .001)
 
-    # Step the trays out under the apron towards the aisle, leaving
-    # a clear sight line over each front rail to the row below it.
-    for row, name in enumerate(("EYEPIECES", "ADAPTERS", "FILTERS")):
-        with solid((10.00+row*.04, .329+row*.137, -.70), Y, -pi/2) as e:
-            depth = .853-row*.04
-            board(e, "lacquer", (0, 0, -depth/2-.023), (1.354, .137, depth-.046), .005)
-            accessory_tray(e, row, name)
+    # The small accessories face the aisle. Keep the collimator's
+    # bare spot at (10.22, .66) between the camera and refractor.
+    for x, z, w, d, name in (
+        (10.40, .15, .24, .19, "RED-DOT"),
+        (10.40, .37, .24, .19, "90° DIAGONAL"),
+        (10.40, .59, .24, .19, "CMOS CAMERA"),
+        (10.75, .37, .42, .42, "BAHTINOV MASK"),
+        (10.52, .93, .92, .32, "LARKSPUR 80"),
+    ):
+        with solid((x, .8565, z)) as e:
+            board(e, "rubber", (0, .00125, 0), (w, .0025, d), .001)
+            top_label(e, (.04-w/2, .0025, 0), min(.24, d-.02), bay_tag(name))
 
-    # Floor-level channels are open at the aisle end. The middle one's
-    # front pocket is reserved for the live 5 kg weight, including its knob.
-    for x in (9.055, 9.385, 9.715, 10.045):
-        block("oak", (x, .083, 1.089), (.028, .076, .822), .005)
-    block("walnut", (9.55, .095, 1.52), (1.02, .10, .04), .005)
-    for x, z, r in ((9.22, .85, .113), (9.22, 1.26, .144), (9.55, 1.26, .144), (9.88, 1.26, .113)):
-        with solid((x, .045, z), form="CYLINDER") as e:
-            turned(e, "iron", ZERO, [(0, r-.01), (.008, r), (.064, r), (.077, r-.01),
-                                     (.077, .019), (.013, .019)], 48)
-            drum(e, "rubber", (0, .012, 0), .018, .007)
-            for j in (0, 1):
-                drum(e, "steel", (0, .019+.033*j, 0), r+.003, .003, sides=48)
+    # Single open-ended shoe with clearance on the right for the knob.
+    for x in (9.45, 9.69):
+        block("oak", (x, .072, .85), (.026, .054, .236), .004)
+    block("oak", (9.57, .072, .982), (.266, .054, .028), .004)
 
-    # Pair of standards per rack, with independently spaced, padded
-    # outriggers. Depth follows tube diameter, keeping the short pair
-    # behind the tripod. Each shelf leaves the space between arms open.
-    # Bridge the studs with two continuous cleats for the standards.
-    for y in (1.235, 2.348):
-        block("cedar", (9., y, 1.645), (2.62, .082, .03), .003)
-    for x, span, shelves in [
-        (8.055, .46, (("HERON 150", .274), ("BURROW 127", .251))),
-        (9.546, .79, (("MERIDIAN 8", .332), ("MERIDIAN 14", .516))),
-    ]:
-        for side in SIGNS:
-            block("walnut", (x+side*span/2, 1.794, 1.62), (.077, 1.246, .02), .005)
-        for row, (name, depth) in enumerate(shelves):
-            y = 1.257+row*.563
-            with solid((x, y, 1.612), Y, pi) as e:
-                board(e, "paint", ZERO, (span-.077, .084, .041), .004)
-                print_face(e, "labels", (0, 0, .022), .316, .054, bay_tag(name))
+    # Two continuous wall cleats. Dovetails bear on the arms at
+    # y = 1.257. The labels sit on the aisle edge below each rail.
+    for y in (1.18, 1.82):
+        block("cedar", (8.80, y, 1.645), (2.58, .082, .03), .003)
+    for x, name, offsets, depth in (
+        (8.055, "BURROW 127", (-.105, .105), .246),
+        (9.546, "MERIDIAN 8", (-.151, .138), .32),
+    ):
+        for offset in offsets:
+            with solid((x+offset, 1.257, 1.63)) as e:
+                board(e, "walnut", (0, -.089, -.019), (.068, .166, .038), .004)
+                board(e, "oak", (0, -.051, -depth/2-.038), (.064, .078, depth), .004)
+                board(e, "rubber", (0, -.006, -depth/2-.038), (.06, .012, depth-.012), .002)
+        with solid((x, 1.206, 1.582-depth), Y, pi) as e:
+            board(e, "walnut", ZERO, (.38, .076, .02), .004)
+            print_face(e, "labels", (0, 0, .012), .288, .049, bay_tag(name))
             for side in SIGNS:
-                with solid((x+side*span/2, y, 1.61), Y, pi) as e:
-                    board(e, "oak", (0, 0, depth/2), (.07, .078, depth), .005)
-                    board(e, "rubber", (0, .048, depth/2), (.066, .018, depth-.012), .003)
-                    for at in (.028, depth-.028):
-                        board(e, "walnut", (0, .09, at), (.064, .066, .042), .004)
-                        board(e, "rubber", (0, .127, at), (.066, .013, .046), .003)
-                    drum(e, "brass", (0, 0, depth+.003), .012, .006, Z, 12)
+                drum(e, "brass", (side*.165, 0, .012), .007, .004, Z, 12)
 
-
-def pegboard():
+    # Keep the framed optics reference above the south end of the bench.
     for x in (10.49, 10.88):
         block("cedar", (x, 1.801, 1.70), (.04, .474, .08))
     with solid((10.686, 1.801, 1.646), Y, pi) as e:
         board(e, "walnut", ZERO, (.676, .665, .028), .006)
         print_face(e, "labels", (0, 0, .015), .636, .625, (3, 3, 509, 501))
-    with solid((6.862, 1.693, 1.65), Y, pi) as e:
-        board(e, "oak", ZERO, (1.012, .817, .02), .004)
-        print_face(e, "labels", (0, 0, .011), .96, .768, (528, 264, 768, 456))
-        for side in SIGNS:
-            board(e, "walnut", (side*.492, 0, .017), (.024, .803, .028), .004)
-            board(e, "walnut", (0, side*.396, .017), (.96, .024, .028), .004)
-
-    # One peg behind each tool, including the coiled heater lead.
-    for x, y, reach in [(6.483, 1.829, .058), (6.70, 1.768, .08), (6.927, 1.827, .099),
-                        (7.158, 1.816, .064), (7.081, 1.616, .045)]:
-        with solid((x, y, 1.639)) as e:
-            drum(e, "brass", (0, 0, -reach/2), .006, reach, Z, 12)
-            drum(e, "brass", (0, 0, -reach), .009, .009, Z, 12)
-    with solid((6.483, 1.687, 1.599)) as e:
-        board(e, "rust", (0, .104, 0), (.028, .08, .012), .004)
-        board(e, "wine", ZERO, (.156, .207, .059), .022)
-        board(e, "scarlet", (0, .031, -.031), (.148, .101, .014), .006)
-        drum(e, "brass", (0, -.006, -.041), .009, .007, Z, 12)
-    with solid((6.927, 1.629, 1.566), form="CYLINDER") as e:
-        turned(e, "bluecap", ZERO, [(0, .019), (.019, .044), (.057, .057), (.099, .043), (.138, .013)])
-        turned(e, "rubber", ZERO, [(.137, .014), (.16, .012), (.25, .004)])
-        drum(e, "butter", (0, .151, 0), .018, .009)
-    with solid((7.158, 1.779, 1.602)) as e:
-        board(e, "butter", ZERO, (.151, .042, .029), .006)
-        for i in range(7):
-            x, h = .06-i*.02, .067+.011*i
-            board(e, "steel", (x, .032-h/2, 0), (.006, h, .007), .001)
-            board(e, "steel", (x, .035, -.018), (.006, .006, .043), .001)
-    # Folded microfiber with offset hems.
-    with solid((7.081, 1.49, 1.614), Z, .065) as e:
-        for i in range(3):
-            board(e, "teal", (.009*i, .012*i, -.006*i), (.23, .224, .007), .002)
-            board(e, "flax", (.009*i, .012*i-.103, -.006*i-.004), (.223, .005, .002))
 
 
 def leaves():
@@ -1642,7 +1479,8 @@ def railing(x, z, length, angle):
         for i in range(3):
             t = (i-1)*(length/2-.065)
             board(e, "walnut", (t, .505, 0), (.106, 1.01, .106), .005)
-            board(e, "cedar", (t, 1.026, 0), (.128, .039, .126 if angle else .128), .006)
+            # Inset the side caps where the two railings meet.
+            board(e, "cedar", (t, 1.026, 0), (.128, .039, .122 if angle else .128), .006)
         n = round(length/.148)
         for i in range(1, n):
             if abs(i-n/2) > .51:
@@ -1668,6 +1506,9 @@ def festoon(a, b, count, sag):
 
 
 def house():
+    # Preserve the original wood grain and book spacing across shed edits.
+    rng.seed(41)
+    rng.getrandbits(4936 * 32)
     shell()
     roof(-.8, 3.15, -14, 14.4, 4, 1.65, False)
     with solid((3.9, 4.21, -13.2)) as e:
@@ -2006,9 +1847,10 @@ def garden():
                 left = right
         for i in range(28):
             a = i*2.4
+            # Step adjoining facets by more than the packed plane tolerance.
             root = rotate((rng.uniform(.09, .32), .094+i*.00027, 0), Y, a)
             for j in range(3):
-                p = add(root, rotate((.036*j, .00036*j, 0), Y, a))
+                p = add(root, rotate((.036*j, .0014*j, 0), Y, a))
                 board(e, "ember", p, (rng.uniform(.029, .047), .002, rng.uniform(.003, .012)),
                       0, Y, a+rng.uniform(-.49, .49))
     for x, z, r, maturity in ((-3.48, -6.02, .209, .76), (.98, -5.96, .251, .96),
@@ -2220,7 +2062,6 @@ if __name__ == "__main__":
     leaves()
     solids.append("Modular storage")
     storage()
-    pegboard()
     solids.append("Workshop stool")
     prop(public, output, "metal_stool_02", "stool", 7.16, .045, 1.04)
     solids.append("Garden gnome")
