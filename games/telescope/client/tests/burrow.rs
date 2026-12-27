@@ -1,20 +1,20 @@
 //! Measure the actual streamed vertices in millimetres in the game frame.
-use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Packed, Part};
-use das_math::Vec3;
+use das_asset::{Arriving, FIRST_SKIN, POINT_BYTES, Packed, Paint, Part, put_point};
+use das_math::{Quat, Vec3};
 use flate2::read::GzDecoder;
 use std::{io::Read, process::Command};
 
 const FILE: &[u8] = include_bytes!("../assets/burrow.pack");
-const BOUNDS: [(&str, [f32; 3], [f32; 3]); 4] = [
+const BOUNDS: [(&str, [f32; 3], [f32; 3]); 5] = [
     ("burrow127", [-87.9302, 0., -182.5], [73., 178.9557, 182.5]),
     ("altaz_head", [-117.3, 0., -65.], [168., 340., 245.]),
     ("eyepiece_40", [-21.5, -26., -21.5], [21.5, 82., 21.5]),
     ("eyepiece_6", [-21.5, -26., -21.5], [21.5, 68., 21.5]),
+    ("altaz_saddle", [-66., -138., -54.], [111., 36., 54.]),
 ];
 
-fn mm(point: &[u8; POINT_BYTES]) -> Vec3 {
+fn position(point: &[u8; POINT_BYTES]) -> Vec3 {
     Vec3::from_array(std::array::from_fn(|k| f32::from_le_bytes(point[4 * k..][..4].try_into().unwrap())))
-        * 1000.
 }
 
 // Closest front face. Cast from the actual viewing or insertion direction
@@ -52,13 +52,15 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
         );
     };
     let (x, y, z) = (Vec3::X, Vec3::Y, Vec3::Z);
-    if name == "burrow127" || name == "altaz_head" {
+    if name == "burrow127" || name == "altaz_saddle" {
         let tube = name == "burrow127";
-        let seat = y * if tube { 0. } else { 200. };
+        let seat = y * if tube { 0. } else { -100. };
         let normal = if tube { -y } else { y };
-        // Both rails seat flush, with sliding clearance all along the taper.
+        // All three rests meet the sole, with sliding clearance along the taper.
+        probe(seat + normal, -normal, 1.);
         for end in [-44., 44.] {
             let p = seat + z * end;
+            probe(p + normal, -normal, 1.);
             for side in [-x, x] {
                 probe(p + normal + side * 14., -normal, 1.);
                 for h in [4., 14.] {
@@ -107,7 +109,20 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
                 probe(back + z + radial * 17., -z, 1.);
                 probe(back + z + radial * 15.875, -z, 33.5);
             }
-            "altaz_head" => probe(spoke * 60. - y, y, 1.),
+            "altaz_head" => {
+                probe(spoke * 60. - y, y, 1.);
+                // Fixed bearing face and recessed bore around the +X axis.
+                let pivot = y * 300.;
+                let radial = y * c + z * s;
+                probe(pivot + radial * 30., x, 108.);
+                probe(pivot + radial * 18., x, 112.);
+            }
+            "altaz_saddle" => {
+                // Moving boss and shaft, measured from the bearing side.
+                let radial = y * c + z * s;
+                probe(x * 120. + radial * 30., -x, 13.);
+                probe(x * 120. + radial * 18., -x, 9.);
+            }
             _ => probe(spoke * 16.75 - y * 30., y, 30.),
         }
     }
@@ -117,6 +132,40 @@ fn check_interface(name: &str, mesh: &Packed, points: &[Vec3]) {
         let barrel = points.iter().filter(|p| p.y < -0.01);
         let radius = barrel.map(|p| p.along_plane(y).length()).fold(0., f32::max);
         assert!((radius - 15.875).abs() < 0.003, "{name} barrel radius {radius} mm");
+    }
+}
+
+fn check_assembly(parts: &[Part], level: usize) {
+    let Part::Contents(kit) = &parts[0] else { unreachable!() };
+    for degrees in [0_f32, 27., 45., 65., 85.] {
+        let pitch = Quat::around(Vec3::X, degrees.to_radians());
+        let pivot = Vec3::Y * 0.300;
+        let mut assembly = Packed::default();
+        let mut owners = Vec::new();
+        for part in parts {
+            let Part::Level { shape, level: lod, mesh } = part else { continue };
+            if *lod != level {
+                continue;
+            }
+            let (origin, rotation) = match kit.shapes[*shape].name.as_str() {
+                "altaz_head" => (Vec3::ZERO, Quat::NONE),
+                "altaz_saddle" => (pivot, pitch),
+                "burrow127" => (pivot + pitch.turn(-Vec3::Y * 0.100), pitch),
+                _ => continue,
+            };
+            let base = (assembly.points.len() / POINT_BYTES) as u32;
+            assembly.order.extend(mesh.order.iter().map(|i| i + base));
+            owners.extend(std::iter::repeat_n(*shape, mesh.order.len() / 3));
+            for point in mesh.points.as_chunks::<POINT_BYTES>().0 {
+                let at = origin + rotation.turn(position(point));
+                put_point(&mut assembly.points, at, Vec3::Y, [0.; 2], &Paint::default());
+            }
+        }
+        // Internal faces are checked in local space before rotation rounds shared edges.
+        for patch in assembly.coplanar_overlaps() {
+            let [a, b] = patch.triangles;
+            assert_eq!(owners[a], owners[b], "{degrees}° LOD {level} overlap between meshes at {patch:?}");
+        }
     }
 }
 
@@ -142,7 +191,7 @@ fn burrow_pack() {
         assert!(rest.is_empty() && !raw.is_empty());
         assert!(mesh.order.iter().all(|&i| (i as usize) < raw.len()));
         assert!(raw.iter().all(|p| p[31] >= FIRST_SKIN && usize::from(p[31] - FIRST_SKIN) < kit.skins.len()));
-        let points: Vec<_> = raw.iter().map(mm).collect();
+        let points: Vec<_> = raw.iter().map(|p| position(p) * 1000.).collect();
         assert!(points.iter().all(|p| p.is_finite()));
         let min = points.iter().copied().reduce(Vec3::min).unwrap();
         let max = points.iter().copied().reduce(Vec3::max).unwrap();
@@ -160,6 +209,9 @@ fn burrow_pack() {
     }
     for [fine, coarse] in counts {
         assert!(fine > coarse && coarse > 0, "restore both burrow LODs");
+    }
+    for level in 0..2 {
+        check_assembly(&parts, level);
     }
     let total: usize = counts.into_iter().flatten().sum();
     println!("{total} triangles in {} bytes", FILE.len());

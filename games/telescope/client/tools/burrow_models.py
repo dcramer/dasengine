@@ -4,11 +4,12 @@
 """taskset -c 0-3 uv run games/telescope/client/tools/burrow_models.py
 
 Blender 5.2.6. Append --render for Cycles stills in /tmp/burrow_preview,
---check to compare a temporary rebuild with the entire committed pack.
+--check to test packed clearances and compare a rebuild with the committed pack.
 
 Millimetres, game axes throughout (no gear::IMPORT). Place altaz_head on
-the tripod at (0, 920, 0). Burrow's rail sole O sits at (0, 200, 0) in
-the head. The altitude axis is +X through (0, 300, 0) there.
+the tripod at (0, 920, 0). Place altaz_saddle at (0, 300, 0) in the
+head and pitch about +X. Burrow's rail sole O sits at (0, -100, 0)
+in the rotating saddle, hence (0, 200, 0) in the head when level.
 
 In the tube frame, aim down -Z. Seat the diagonal at (0, 100, 182.5).
 Its eyepiece shoulder is (0, 148, 206.5), pointing up. For direct viewing
@@ -16,9 +17,12 @@ rotate an eyepiece +90 degrees about X onto the visual back instead.
 For finder850 and red_dot roll +45 degrees about Z and move out 78 and
 84 mm respectively along the rolled Y from (0, 100, 120).
 """
+import gzip
+from itertools import combinations
 import json
-from math import cos, exp, hypot, sin, sqrt, tau
+from math import cos, exp, hypot, radians, sin, sqrt, tau
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -27,11 +31,13 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve()
 PACK = HERE.parents[1]/"assets/burrow.pack"
 PREVIEW = Path("/tmp/burrow_preview")
-NAMES = ("burrow127", "altaz_head", "eyepiece_40", "eyepiece_6")
+NAMES = ("burrow127", "altaz_head", "eyepiece_40", "eyepiece_6", "altaz_saddle")
+ASSEMBLY = ("altaz_head", "altaz_saddle", "burrow127")
 
 if "bpy" in sys.modules:
     import bpy
-    from mathutils import Vector
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
     sys.path.insert(0, str(HERE.parent))
     from house_furniture import studio, textures
     from workshop_models import prepare
@@ -173,10 +179,13 @@ def burrow127(m):
 def fork(m):
     # One swept cheek with a through-window. Clockwise around the hole,
     # counterclockwise around the casting, with a chamfer on both faces.
+    # Keep the foot low under the rear focus knob near the zenith.
     outside = [(-39, 51), (42, 51), (129, 110), (151, 142), (151, 314),
-               (142, 324), (122, 324), (113, 314), (113, 166), (96, 144), (-39, 86)]
+               (142, 324), (122, 324), (113, 314), (113, 166), (96, 144),
+               (60, 108), (-39, 86)]
     inside = [(19, 69), (38, 69), (115, 121), (137, 150), (137, 251),
-              (134, 255), (130, 255), (127, 251), (127, 160), (104, 131), (19, 78)]
+              (134, 255), (130, 255), (127, 251), (127, 160), (104, 131),
+              (64, 88), (19, 78)]
     for sign in (-1, 1):
         def edge(path, inset, z):
             points = [V(x, y, sign*z) for x, y in path]
@@ -224,19 +233,26 @@ def cable(m, p, bend, length):
     socket_head(m, end+Z*49, Z)
 
 
-def saddle(m):
-    # A rotating L bracket brings the bed under the tube. Match the
-    # 44 mm equatorial saddle with a pair of clamp screws on the free side.
-    m.box(V(95, 241, 0), X, Y, 22, 152, 54, "cast", 3)
-    m.prism(O, X, Y, [(-35, 169), (89, 162), (104, 168), (104, 185),
-                      (-35, 185)], 68, "cast", 3)
-    m.prism(O, X, Y, [(49, 183), (89, 183), (89, 231)], 42, "black", 2)
-    m.box(Y*192, X, Y, 84, 16, 108, "oxide", 2)
+def altaz_saddle(m):
+    # The boss turns with the L bracket. Leave room inside the fixed
+    # bearing for the coarser LOD's polygonal bore.
+    m.turn(O, X, [(0, 80), (32, 80, "black"), (36, 84, "edge"), (36, 105, "cast"),
+                  (34, 107, "edge"), (20, 107, "black"), (20, 111, "steel"),
+                  (0, 111, "oxide")])
+    m.box(V(94.5, -59, 0), X, Y, 21, 152, 54, "cast", 3)
+    m.prism(O, X, Y, [(-35, -131), (89, -138), (103, -132), (103, -115),
+                      (-35, -115)], 68, "cast", 3)
+    m.prism(O, X, Y, [(49, -117), (89, -117), (89, -69)], 42, "black", 2)
+    # Crown the three longitudinal rests at the seat datum. The rail
+    # bears on lines instead of sharing a face with the bed.
+    m.box(-Y*108.25, X, Y, 84, 15.5, 108, "oxide", 2)
+    for x in (-14, 0, 14):
+        m.prism(X*x, X, Y, [(-6, -101.5), (6, -101.5), (0, -100)], 103, "steel", .35)
     for side in (-1, 1):
-        path = [(22, 199), (40, 199), (40, 215), (36, 219), (17, 219)]
+        path = [(22, -101), (40, -101), (40, -85), (36, -81), (17, -81)]
         m.prism(O, X, Y, [(side*x, y) for x, y in path[::side]], 103, "black", 1.5)
     for z in (-31, 31):
-        p = V(-40, 209, z)
+        p = V(-40, -91, z)
         m.turn(p, -X, [(5, -1), (5, 3, "edge"), (3, 3, "black"), (3, 11, "steel"),
                        (9, 11, "brass"), (10, 12, "champagne")], 24)
         knurl(m, p, X, -24, -12, 11, 1, 12, "black")
@@ -262,10 +278,9 @@ def altaz_head(m):
                   (53, 51, "black"), (53, 57, "cast"), (0, 57, "cast")], 48)
     m.prism(Z*64, X, Y, [(0, 29.5), (5, 41), (-5, 41)], 3, "index", .45)
     fork(m)
-    saddle(m)
     pivot = Y*300
-    m.turn(pivot, X, [(0, 80), (32, 80, "black"), (35, 83, "edge"), (35, 106, "cast"),
-                      (38, 109, "black"), (38, 112, "brass"), (40, 114, "edge"),
+    m.turn(pivot, X, [(0, 112), (27, 112, "oxide"), (27, 108, "black"),
+                      (37, 108, "black"), (38, 109, "edge"), (38, 112, "brass"), (40, 114, "edge"),
                       (40, 150, "cast"), (38, 152, "edge"), (32, 152, "oxide"),
                       (31, 154, "nickel"), (30, 157, "black"), (26, 157, "oxide"),
                       (25, 158, "brass"), (24, 159, "brass"), (22, 159, "black"),
@@ -364,6 +379,8 @@ def artwork(out, name):
         grain.paste(Image.blend(grain.crop((128, 0, 256, 128)), scan, .24), (128, 0))
         image.paste(grain)
         image.save(out/f"{name}{suffix}.png")
+    if name == "altaz_saddle":
+        return  # Metal finishes only, no second copy of the setting circle.
     color = Image.open(out/f"{name}.png").convert("RGB")
     normal = Image.open(out/f"{name}-n.png").convert("RGB")
     draw = ImageDraw.Draw(color)
@@ -408,6 +425,8 @@ def design(out):
             burrow127(m)
         elif name == "altaz_head":
             altaz_head(m)
+        elif name == "altaz_saddle":
+            altaz_saddle(m)
         else:
             eyepiece(m, name == "eyepiece_40")
         artwork(out, name)
@@ -463,6 +482,58 @@ def preview(out, name):
             bpy.ops.render.render(write_still=True)
 
 
+def check_clearance(out):
+    # contact_tool expands each packed LOD into game-frame triangles.
+    # Check every pairing since the three meshes can change LOD independently.
+    meshes = {}
+    for name in ASSEMBLY:
+        for level in (0, 1):
+            raw = (out/f"{name}-{level}.raw").read_bytes()
+            seat = Vector((0, -.100 if name == "burrow127" else 0, 0))
+            points = [Vector(p)+seat for p in struct.iter_unpack("<3f28x", raw)]
+            faces = [(i, i+1, i+2) for i in range(0, len(points), 3)]
+            meshes[name, level] = points, faces
+    pivot = Vector((0, .300, 0))
+    trees = {}
+    for angle in range(86):
+        pitch = Matrix.Rotation(radians(angle), 3, "X")
+        for key, (points, faces) in meshes.items():
+            if key[0] == "altaz_head":
+                if angle:
+                    continue
+            else:
+                points = [pivot+pitch@p for p in points]
+            trees[key] = BVHTree.FromPolygons(points, faces, all_triangles=True)
+        for a, b in combinations(trees, 2):
+            if a[0] != b[0] and (hits := trees[a].overlap(trees[b])):
+                raise ValueError(f"Separate {a} and {b} at {angle} degrees, triangles {hits[0]}")
+    print("All packed LOD pairs clear at each degree from 0 to 85.")
+
+
+def assembly(out, render):
+    check_clearance(out)
+    if not render:
+        return
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    for name in ASSEMBLY:
+        bpy.ops.import_scene.gltf(filepath=str(out/f"{name}.gltf"))
+    saddle = bpy.data.objects["altaz_saddle"]
+    tube = bpy.data.objects["burrow127"]
+    # Game +X maps to Blender -X and game +Y to Blender +Z.
+    saddle.location.z = .300
+    saddle.rotation_mode = "XYZ"
+    tube.parent = saddle
+    tube.location.z = -.100
+    for angle in (0, 27, 65):
+        saddle.rotation_euler.x = -radians(angle)
+        path = PREVIEW/f"assembly_{angle}.png"
+        if angle == 0:
+            studio((0, 0, .24), (1.05, -.375, .14), path, 1200, 16)
+        else:
+            bpy.context.scene.render.filepath = str(path)
+            bpy.ops.render.render(write_still=True)
+
+
 def build(out, render):
     if bpy.app.version != (5, 2, 6):
         raise RuntimeError("Use Blender 5.2.6 to reproduce burrow.pack")
@@ -470,12 +541,12 @@ def build(out, render):
         prepare(out, name)
         bpy.ops.export_scene.gltf(filepath=str(out/f"{name}.gltf"), export_format="GLTF_SEPARATE",
                                   export_apply=True, export_yup=True, export_animations=False)
-        if render:
+        if render and name in VIEWS:
             preview(out, name)
 
 
 def bake(out):
-    from house_props import contact_tool, two_levels
+    from house_props import contact_tool, edit_levels
 
     design(out)
     args = ["blender", "-b", "-t", "4", "--factory-startup", "--python-exit-code", "1",
@@ -498,14 +569,20 @@ def bake(out):
         path.write_text(json.dumps(doc))
         files.append(path)
     path = out/PACK.name
-    subprocess.run(["cargo", "das", "import", path, "pixels=38000", *files],
+    subprocess.run(["cargo", "das", "import", path, "pixels=38000", "pixels.altaz_saddle=4000", *files],
                    cwd=HERE.parents[4], check=True)
-    return two_levels(contact_tool(out), path)
+    tool = contact_tool(out)
+    data = edit_levels(tool, path)
+    if "--check" in sys.argv or "--render" in sys.argv:
+        subprocess.run([tool, "extract", *ASSEMBLY], input=gzip.decompress(data), cwd=out, check=True)
+        subprocess.run([*args, "--assembly"], check=True)
+    return data
 
 
 if __name__ == "__main__":
     if "bpy" in sys.modules:
-        build(Path(sys.argv[sys.argv.index("--")+1]), "--render" in sys.argv)
+        action = assembly if "--assembly" in sys.argv else build
+        action(Path(sys.argv[sys.argv.index("--")+1]), "--render" in sys.argv)
     else:
         with TemporaryDirectory() as folder:
             data = bake(Path(folder))
