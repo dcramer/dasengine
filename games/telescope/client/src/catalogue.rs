@@ -1188,7 +1188,9 @@ impl Catalogue {
             }
             let Some(mesh) = self.deep.mesh(object.name, 0.) else { continue };
             let air = exp(-0.14 * (1. / (dir.y + 0.06) - 1.).max(0.));
-            let glow = object.diffuse(limit) * gain * air * field.params.diffuse_gain(object.line);
+            let planetary_boost = if object.name == "M57" && field.optic.power() >= 100. { 2.8 } else { 1. };
+            let glow =
+                object.diffuse(limit) * gain * air * field.params.diffuse_gain(object.line) * planetary_boost;
             let radius = DEEP_DISTANCE * tan(object.half);
             let neutral = Vec3::new(0.92, 0.98, 1.);
             let ivory = Vec3::new(1., 0.93, 0.79);
@@ -1229,7 +1231,13 @@ impl Catalogue {
                             );
                         }
                     }
-                    let teal = if uhc { Vec3::new(0.52, 1., 0.85) } else { Vec3::new(0.69, 1., 0.91) };
+                    let teal = if object.name == "M57" {
+                        Vec3::new(0.45, 1., 0.82)
+                    } else if uhc {
+                        Vec3::new(0.52, 1., 0.85)
+                    } else {
+                        Vec3::new(0.69, 1., 0.91)
+                    };
                     let cones = smooth((glow - 0.004) / 0.116);
                     neutral.blend(teal, 0.45 * dark + 0.55 * cones)
                 }

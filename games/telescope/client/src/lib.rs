@@ -335,12 +335,24 @@ impl TelescopeView {
         };
         let smooth = match self.smooth_elapsed {
             Some(prev) if (server_elapsed - prev).abs() <= 1.5 => {
-                let mut s = prev + f64::from(rate * dt);
-                let alpha = f64::from(1.0 - exp(-dt * 8.0));
-                s += (server_elapsed - s) * alpha;
-                s
+                if rate == 0.0 {
+                    prev
+                } else {
+                    let step = f64::from(rate * dt);
+                    let target = server_elapsed + f64::from(rate * (stall_s - 0.025));
+                    let alpha = f64::from(1.0 - exp(-dt * 1.2));
+                    let max_corr = step * 0.08 + 1e-4;
+                    let corr = ((target - (prev + step)) * alpha).clamp(-max_corr, max_corr);
+                    prev + step + corr
+                }
             }
-            _ => server_elapsed,
+            _ => {
+                if rate > 0.0 && server_elapsed > 1.0 {
+                    server_elapsed + f64::from(rate * (stall_s - 0.025))
+                } else {
+                    server_elapsed
+                }
+            }
         };
         (smooth.clamp(0.0, f64::from(tools::MAX_NIGHT_ELAPSED_S)), lights.elapsed, stall_s)
     }
