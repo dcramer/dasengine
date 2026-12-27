@@ -9,7 +9,9 @@ use das_movement::{Legs, Walker};
 use das_physics::{Form, Space};
 use das_physics::{What, layer};
 use das_place::Spot;
-use das_render::{Body, Item, Light, Moving, Pack, Scene, bone, named};
+use das_render::{
+    Body, Item, Light, Mesh, MeshId, MeshPoint, Moving, Pack, Packed, Puff, PuffKind, Scene, bone, named,
+};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 use telescope_shared::{
@@ -23,13 +25,12 @@ use telescope_shared::{
     },
     optics_sim::{FILTER_MOON, FILTER_UHC},
     sky::DEG,
-    tools::FieldTools,
+    tools::{FieldTools, HEADLAMP_RED, HEADLAMP_WHITE},
     tools_flashlight,
 };
 #[cfg(test)]
 use telescope_shared::{Rig, gear::NAMES, handling::*};
 
-#[derive(Default)]
 pub struct Gear {
     parts: Pack,
     eq_parts: Pack,
@@ -47,7 +48,44 @@ pub struct Gear {
     cap: CapMotion,
     watch: Watch,
     torch_lift: f32,
-    dresser_glass: Option<das_render::MeshId>,
+    dresser_glass: Option<MeshId>,
+    lens: Option<MeshId>,
+    sleeve: Option<MeshId>,
+    focus_mm: f32,
+    focus_set: bool,
+    rack_mm: [Option<f32>; 2],
+}
+
+const NEUTRAL_MM: f32 = 24.;
+const CRIMSON: Vec3 = Vec3::new(1., 0.05, 0.02);
+
+impl Default for Gear {
+    fn default() -> Self {
+        Self {
+            parts: Pack::default(),
+            eq_parts: Pack::default(),
+            accessories: Pack::default(),
+            body: Pack::default(),
+            body_rig: None,
+            players: BTreeMap::new(),
+            arms: Pack::default(),
+            skeleton: None,
+            walking: 0.,
+            carry_time: 0.,
+            carry: CarryMotion::default(),
+            meshes: BTreeMap::new(),
+            lift: ArmLift::default(),
+            cap: CapMotion::default(),
+            watch: Watch::default(),
+            torch_lift: 0.,
+            dresser_glass: None,
+            lens: None,
+            sleeve: None,
+            focus_mm: NEUTRAL_MM,
+            focus_set: false,
+            rack_mm: [None; 2],
+        }
+    }
 }
 
 const TRANSFER: f32 = 0.22;
@@ -592,8 +630,7 @@ impl Sleeves {
 
 // A polished front surface inside the existing steel frame, and soft light
 // returned by the bedroom mirror from the two lamps behind the player.
-fn mirrors(scene: &mut Scene, lights: HouseLights, glass: &mut Option<das_render::MeshId>) {
-    use das_render::{Mesh, MeshId, MeshPoint, Packed};
+fn mirrors(scene: &mut Scene, lights: HouseLights, glass: &mut Option<MeshId>) {
     const SILVER: Vec3 = Vec3::new(0.90, 0.92, 0.94);
     let eye = scene.eye.at.narrow();
     let bath = Vec3::new(-2.1, 1.79, -15.6) - eye;
@@ -789,7 +826,95 @@ fn grip_torch(pose: &mut Pose, rig: &Skeleton, arms: &Moving, amount: f32) -> Op
     Some(centre)
 }
 
+// Both sockets end at the fixed collar. The eyepiece shoulders sit on
+// the moving sleeve, with the 1.25-inch barrel inside it.
+fn drawtube() -> Mesh {
+    let mut mesh = Mesh::default();
+    for i in 0..=40 {
+        let angle = TAU * i as f32 / 40.;
+        let radial = Vec3::new(cos(angle), 0., -sin(angle));
+        let start = mesh.points.len() as u32;
+        for (radius, height, facing) in [
+            (0.0175, 0., radial),
+            (0.0175, 0.05, radial),
+            (0.0175, 0.05, Vec3::Y),
+            (0.016, 0.05, Vec3::Y),
+            (0.016, 0.05, -radial),
+            (0.016, 0., -radial),
+        ] {
+            mesh.points.push(MeshPoint {
+                at: radial * radius + Vec3::Y * height,
+                facing,
+                color: Vec3::new(0.58, 0.61, 0.64),
+                metal: 0.88,
+                roughness: 0.29,
+                ..MeshPoint::default()
+            });
+        }
+        if i > 0 {
+            for a in [start, start + 2, start + 4] {
+                mesh.order.extend([a - 6, a, a + 1, a - 6, a + 1, a - 5]);
+            }
+        }
+    }
+    mesh
+}
+
+fn glint(scene: &mut Scene, at: Vec3, color: Vec3, strength: f32) {
+    scene.puffs.push(Puff {
+        kind: PuffKind::Point,
+        at,
+        size: 0.008,
+        color,
+        alpha: 0.58,
+        glow: 1.6 * strength,
+        soft: 0.001,
+        ..Puff::default()
+    });
+}
+
+// Mirrors trace opaque geometry before the particle pass. Give the LED
+// a real face and hide only the wearer's own lens from the main camera.
+fn emitter(scene: &mut Scene, lens: &mut Option<MeshId>, id: u64, face: Joint, color: Vec3, hidden: bool) {
+    let mesh = *lens.get_or_insert_with(|| {
+        let mut disc = Mesh::default();
+        for i in 0..24 {
+            let angle = TAU * i as f32 / 24.;
+            disc.points.push(MeshPoint {
+                at: Vec3::new(cos(angle), -sin(angle), 0.) * 0.008,
+                facing: -Vec3::Z,
+                color: Vec3::new(1., 1., 1.),
+                glow: 2.,
+                roughness: 0.14,
+                ..MeshPoint::default()
+            });
+            if i >= 2 {
+                disc.order.extend([0, i - 1, i]);
+            }
+        }
+        let mesh = MeshId::made(1);
+        scene.meshes.push((mesh, Some(Packed::from(&disc).into())));
+        mesh
+    });
+    scene.bodies.push(Body {
+        id,
+        mesh,
+        at: face.at,
+        turn: face.turn,
+        tint: color,
+        hidden,
+        ..Body::default()
+    });
+}
+
 impl Gear {
+    /// Set a common rack position for previews. Live racks follow the replicated eyepieces.
+    #[cfg_attr(not(test), allow(dead_code, reason = "Optional preview control in the private gear module"))]
+    pub fn set_focus_mm(&mut self, mm: f32) {
+        self.focus_mm = mm.clamp(items::FOCUS_MIN_MM, items::FOCUS_MAX_MM);
+        self.focus_set = true;
+    }
+
     pub fn set_watch_raised(&mut self, raised: bool) {
         self.watch.raised = raised;
     }
@@ -826,6 +951,7 @@ impl Gear {
         dt: f32,
         scene: &mut Scene,
         sleeves: Option<&Sleeves>,
+        tools: FieldTools,
     ) {
         let Some(data) = self.body.moving("body") else { return };
         // Takes stream after the coarsest mesh. Never draw the bind pose.
@@ -835,6 +961,12 @@ impl Gear {
             return;
         };
         let rig = self.body_rig.get_or_insert_with(|| Skeleton::of(&data.bones));
+        let headlamp = match (tools.headlamp_owned, tools.headlamp_mode) {
+            (true, HEADLAMP_RED) => Some(CRIMSON),
+            (true, HEADLAMP_WHITE) => Some(Vec3::new(0.95, 0.96, 1.)),
+            _ => None,
+        }
+        .and_then(|color| data.bone("Bip01_Head").map(|joint| (joint, color)));
         self.players.retain(|&entity, _| session.world.has::<Walker>(entity));
         for (entity, (walker, legs)) in session.world.view::<(&Walker, &Legs)>() {
             let Some(spot) = session.shown(entity, now) else { continue };
@@ -868,6 +1000,15 @@ impl Gear {
                 && let Some(arms) = self.arms.moving("arms")
             {
                 sleeves.follow(&mut pose, rig, &data, &arms, Joint { at: spot.at.narrow(), turn: spot.turn });
+            }
+            if let Some((j, color)) = headlamp {
+                let head = Joint { at: at + spot.turn.turn(pose.at[j]), turn: spot.turn * pose.turn[j] };
+                let face = head.child(Vec3::new(0., 0.19, -0.15), Quat::NONE);
+                let local = entity == session.me;
+                emitter(scene, &mut self.lens, named("headlamp_lens", entity.to_bits()), face, color, local);
+                if !local {
+                    glint(scene, face.at + face.turn.forward() * 0.002, color, 1.);
+                }
             }
             let first = scene.bones.len() as u32;
             scene.bones.extend(pose.bones(rig).map(|(turn, shift)| bone(turn, shift)));
@@ -905,6 +1046,21 @@ impl Gear {
 
         let mut gear: Vec<(Entity, Spot, GearItem)> =
             session.world.view::<(&Spot, &GearItem)>().map(|(e, (s, g))| (e, *s, *g)).collect();
+        // Ease only the axial reading between replicated wheel steps. Both
+        // meshes on a given rack must use the same sample in this frame.
+        for (_, _, item) in &mut gear {
+            if items::is_eyepiece(item.kind) {
+                let rack = &mut self.rack_mm[usize::from(item.kind == PART_EYEPIECE_9)];
+                if item.state != STATE_FITTED || self.focus_set {
+                    *rack = None;
+                } else {
+                    let target = item.focus_mm.clamp(items::FOCUS_MIN_MM, items::FOCUS_MAX_MM);
+                    let mm = rack.get_or_insert(target);
+                    *mm += (target - *mm) * (dt * 24.).clamp(0., 1.);
+                    item.focus_mm = *mm;
+                }
+            }
+        }
         // Resolve both telescopes before their accessories so a fitted part
         // follows its parent's interpolated bearing, even during pickup.
         gear.sort_unstable_by_key(|(e, _, g)| {
@@ -984,7 +1140,7 @@ impl Gear {
                 (tube_e, item.kind, item.parent, grab_az, Joint { at, turn: grab_turn })
             })
         });
-        let mut bearings = BTreeMap::new();
+        let mut bearings = BTreeMap::<Entity, (u32, Joint)>::new();
         let mut cradle = None;
         let finder_at = Vec3::new(-0.0179326, 0.1256525, -0.33);
         let finder_turn = Quat { x: 0.0, y: 0.0, z: 0.0749297, w: 0.9971888 }.normalized();
@@ -1013,6 +1169,47 @@ impl Gear {
             };
             let mut transfer = |id, pose| self.meshes.entry((entity, id)).or_default().update(item, pose, dt);
             let attached = bearings.get(&item.parent).copied();
+            let fitted_optic = if item.state == STATE_FITTED
+                && matches!(item.kind, PART_EYEPIECE_32 | PART_EYEPIECE_9 | PART_BARLOW_2X)
+                && let Some((kind, tube)) = attached
+            {
+                let socket = if kind == PART_LARKSPUR_80 {
+                    tube.child(LARKSPUR_SOCKET, Quat::NONE)
+                } else {
+                    tube.child(eye_at, eye_turn)
+                };
+                let fitted = |g: &GearItem| g.state == STATE_FITTED && g.parent == item.parent;
+                let stacked = item.kind != PART_BARLOW_2X
+                    && gear.iter().any(|(_, _, g)| fitted(g) && g.kind == PART_BARLOW_2X);
+                let focus = if self.focus_set {
+                    self.focus_mm
+                } else {
+                    gear.iter()
+                        .find(|(_, _, g)| fitted(g) && items::is_eyepiece(g.kind))
+                        .map_or(NEUTRAL_MM, |(_, _, g)| g.focus_mm)
+                };
+                let delta = (focus - NEUTRAL_MM) * 0.001;
+                let extension = NEUTRAL_MM * 0.001 + delta;
+                if !stacked && extension > 0. {
+                    let mesh = *self.sleeve.get_or_insert_with(|| {
+                        let mesh = MeshId::made(2);
+                        scene.meshes.push((mesh, Some(Packed::from(&drawtube()).into())));
+                        mesh
+                    });
+                    scene.bodies.push(Body {
+                        id: named("drawtube", item.parent.to_bits()),
+                        mesh,
+                        at: socket.at - eye.at,
+                        turn: socket.turn,
+                        scale: Vec3::new(1., extension / 0.05, 1.),
+                        ..Body::default()
+                    });
+                }
+                let stack = if stacked { BARLOW_STACK_OFFSET } else { 0. };
+                Some(socket.child(Vec3::Y * (extension + stack), Quat::NONE))
+            } else {
+                None
+            };
 
             match item.kind {
                 PART_DOB_BASE => {
@@ -1118,20 +1315,8 @@ impl Gear {
                         } else {
                             base_joint
                         }
-                    } else if item.state == STATE_FITTED
-                        && let Some((tube_kind, tube_j)) = attached
-                    {
-                        let tube_e = item.parent;
-                        let has_barlow = items::fitted_barlow(&session.world, tube_e).is_some();
-                        let stack = if has_barlow { BARLOW_STACK_OFFSET } else { 0.0 };
-                        let travel = (item.focus_mm - 25.0) * 0.001 + stack;
-                        if tube_kind == PART_LARKSPUR_80 {
-                            tube_j.child(LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
-                        } else {
-                            tube_j.child(eye_at + eye_turn.up() * travel, eye_turn)
-                        }
                     } else {
-                        base_joint
+                        fitted_optic.unwrap_or(base_joint)
                     };
                     let pose = transfer(if is_9 { 5 } else { 2 }, pose);
                     if let Some(mesh) = self.parts.mesh(if is_9 { "e9" } else { "e32" }, 0.) {
@@ -1146,21 +1331,8 @@ impl Gear {
                     }
                 }
                 PART_BARLOW_2X => {
-                    let pose = if is_mine {
-                        base_joint
-                    } else if item.state == STATE_FITTED
-                        && let Some((tube_kind, tube_j)) = attached
-                    {
-                        let tube_e = item.parent;
-                        let ep_focus = items::fitted_eyepiece(&session.world, tube_e)
-                            .and_then(|e| session.world.get::<GearItem>(e))
-                            .map_or(25.0, |g| g.focus_mm);
-                        let travel = (ep_focus - 25.0) * 0.001;
-                        if tube_kind == PART_LARKSPUR_80 {
-                            tube_j.child(LARKSPUR_SOCKET + Vec3::Y * travel, Quat::NONE)
-                        } else {
-                            tube_j.child(eye_at + eye_turn.up() * travel, eye_turn)
-                        }
+                    let pose = if let Some(pose) = fitted_optic {
+                        pose
                     } else if item.state == STATE_HOME {
                         Joint { at: base_joint.at + Vec3::Y * 0.009, turn: base_joint.turn }
                     } else {
@@ -1335,6 +1507,7 @@ impl Gear {
                 mesh,
                 at: Vec3::new(10.22, 0.8735, -0.02) - eye.at,
                 turn: Quat::around(Vec3::Y, 0.35),
+                glow: 0.,
                 ..Body::default()
             });
         }
@@ -1369,7 +1542,7 @@ impl Gear {
                 even: 0.85,
             });
         }
-        self.draw_players(session, now, dt, scene, sleeves.as_ref());
+        self.draw_players(session, now, dt, scene, sleeves.as_ref(), field_tools);
     }
 
     fn draw_sleeves(
@@ -1417,8 +1590,27 @@ impl Gear {
                     at: eye.turn.turn(at),
                     turn: eye.turn,
                     casts: false,
+                    glow: 0.,
                     ..Body::default()
                 });
+                if self.torch_lift > 0.01 {
+                    let strength = smooth(self.torch_lift);
+                    glint(scene, eye.turn.turn(at + Vec3::new(0., 0., -0.062)), CRIMSON, strength);
+                    // The view mesh skips mirror rays. Reflect the barrel
+                    // and seat the LED on its glass, 79.6 mm from the grip.
+                    let barrel = Joint { at: eye.turn.turn(at), turn: eye.turn };
+                    scene.bodies.push(Body {
+                        id: named("torch_reflection", 0),
+                        mesh,
+                        at: barrel.at,
+                        turn: barrel.turn,
+                        hidden: true,
+                        glow: 0.,
+                        ..Body::default()
+                    });
+                    let face = barrel.child(-Vec3::Z * 0.080, Quat::NONE);
+                    emitter(scene, &mut self.lens, named("torch_lens", 0), face, CRIMSON, false);
+                }
                 torch_at = Some(at);
             }
             (pose, eye)
@@ -1694,20 +1886,24 @@ mod tests {
         }
     }
 
-    fn field_gear() -> Gear {
+    fn load_pack(pack: &Pack, file: &[u8]) {
         use std::io::Read;
+        let mut bytes = Vec::new();
+        flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
+        pack.more(&bytes).unwrap();
+        let mut card = das_render::NoCard::default();
+        while pack.take_one(&mut card).unwrap() {}
+    }
+
+    fn field_gear() -> Gear {
         let mut gear = Gear::default();
         gear.load(&mut Models::finished(&mut |_| unreachable!()));
-        let mut card = das_render::NoCard::default();
         for (pack, file) in [
             (&gear.arms, &include_bytes!("../assets/arms.pack")[..]),
             (&gear.accessories, &include_bytes!("../assets/accessories.pack")[..]),
             (&gear.eq_parts, &include_bytes!("../assets/eq_gear.pack")[..]),
         ] {
-            let mut bytes = Vec::new();
-            flate2::read::GzDecoder::new(file).read_to_end(&mut bytes).unwrap();
-            pack.more(&bytes).unwrap();
-            while pack.take_one(&mut card).unwrap() {}
+            load_pack(pack, file);
         }
         gear
     }
@@ -1731,6 +1927,115 @@ mod tests {
         let matrix = scene.bones[arm.bones.start as usize + joint];
         let point = Vec3::from_array(matrix.map(|[x, y, z, w]| Vec3::new(x, y, z).dot(rest) + w));
         arm.at + arm.turn.turn(point)
+    }
+
+    #[test]
+    fn fitted_optics_rack_along_each_rotated_socket() {
+        let mut gear = field_gear();
+        load_pack(&gear.parts, include_bytes!("../assets/gear.pack"));
+        assert_eq!(gear.focus_mm, 24.);
+        let turn = Quat::around(Vec3::Y, 0.72) * Quat::around(Vec3::X, 0.53);
+        let dob = Quat { x: 0., y: 0., z: -0.8891106, w: 0.4576925 }.normalized();
+        for (kind, axis) in [(PART_BIG_TUB_8, turn.turn(dob.up())), (PART_LARKSPUR_80, turn.up())] {
+            for (ep, id) in [(PART_EYEPIECE_32, 2), (PART_EYEPIECE_9, 5)] {
+                for stacked in [false, true] {
+                    let mut session = Session::new();
+                    session.me = session.world.spawn((Walker::default(),));
+                    let tube = session.world.spawn((
+                        Spot { turn, ..Spot::default() },
+                        GearItem { kind, state: STATE_FITTED, ..GearItem::default() },
+                    ));
+                    let fitted = |kind| {
+                        (
+                            Spot::default(),
+                            GearItem { kind, state: STATE_FITTED, parent: tube, ..GearItem::default() },
+                        )
+                    };
+                    let eyepiece = session.world.spawn(fitted(ep));
+                    if stacked {
+                        session.world.spawn(fitted(PART_BARLOW_2X));
+                    }
+                    session.world.get_mut::<GearItem>(eyepiece).unwrap().focus_mm = 17.;
+                    let [near, far] = [10., 38.].map(|mm| {
+                        gear.set_focus_mm(mm);
+                        let scene = field_scene(&mut gear, &session, TRANSFER);
+                        let sleeve = body(&scene, named("drawtube", tube.to_bits()));
+                        let shoulder = sleeve.at + axis * mm * 0.001;
+                        let eye = body(&scene, named("equipment", id));
+                        let stack = if stacked { BARLOW_STACK_OFFSET } else { 0. };
+                        assert!(eye.at.distance(shoulder + axis * stack) < 1e-6);
+                        if stacked {
+                            assert!(body(&scene, named("equipment", 7)).at.distance(shoulder) < 1e-6);
+                        }
+                        eye.at
+                    });
+                    gear.focus_set = false;
+                    let synced = field_scene(&mut gear, &session, TRANSFER);
+                    let rendered = body(&synced, named("equipment", id));
+                    assert!(rendered.at.distance(near + axis * 0.007) < 1e-6);
+                    session.world.get_mut::<GearItem>(eyepiece).unwrap().focus_mm = 38.;
+                    let easing = field_scene(&mut gear, &session, 1. / 60.);
+                    let partway = body(&easing, named("equipment", id)).at;
+                    assert!(partway.distance(rendered.at + axis * 0.0084) < 1e-6);
+                    if stacked {
+                        let barlow = body(&easing, named("equipment", 7));
+                        assert!(partway.distance(barlow.at + axis * BARLOW_STACK_OFFSET) < 1e-6);
+                    }
+                    let movement = (far - near) * 1000.;
+                    let axial = movement.dot(axis);
+                    let lateral = movement.along_plane(axis).length();
+                    println!(
+                        "tube {kind}, eyepiece {ep}, stacked {stacked}: {axial:.6} mm axial, {lateral:.6} mm lateral"
+                    );
+                    assert!((axial - 28.).abs() < 0.1 && lateral < 0.001);
+                }
+            }
+        }
+        gear.set_focus_mm(-1.);
+        assert_eq!(gear.focus_mm, 0.);
+        gear.set_focus_mm(51.);
+        assert_eq!(gear.focus_mm, 50.);
+    }
+
+    #[test]
+    fn headlamp_glints_follow_worn_modes_without_a_first_person_flare() {
+        let mut gear = field_gear();
+        load_pack(&gear.body, include_bytes!("../assets/body.pack"));
+        let mut session = Session::new();
+        let feet = Spot { at: Vec3::new(2., 0., -5.).wide(), ..Spot::default() };
+        session.me = session.world.spawn((feet, Walker::default(), Legs::default()));
+        let tools = session.world.spawn((FieldTools::default(),));
+        let local = named("headlamp_lens", session.me.to_bits());
+        session.world.get_mut::<FieldTools>(tools).unwrap().headlamp_mode = HEADLAMP_RED;
+        let scene = field_scene(&mut gear, &session, 0.);
+        assert!(scene.bodies.iter().all(|b| b.id != local));
+        session.world.get_mut::<FieldTools>(tools).unwrap().take_headlamp();
+        let scene = field_scene(&mut gear, &session, 0.);
+        let lens = body(&scene, local);
+        assert!(scene.puffs.is_empty() && lens.hidden && lens.casts && lens.tint == CRIMSON);
+        assert!(lens.at.y > 0.08 && lens.at.z < 0., "LED above and forward of the eye: {:?}", lens.at);
+        let other = session.world.spawn((Spot::default(), Walker::default(), Legs::default()));
+        let remote = named("headlamp_lens", other.to_bits());
+        for color in [CRIMSON, Vec3::new(0.95, 0.96, 1.)] {
+            let scene = field_scene(&mut gear, &session, 0.016);
+            let lens = body(&scene, remote);
+            assert!(!lens.hidden && lens.casts && lens.tint == color);
+            let rig = gear.body.moving("body").unwrap();
+            let head = rig.bone("Bip01_Head").unwrap();
+            let player = body(&scene, other.to_bits());
+            let matrix = scene.bones[player.bones.start as usize + head];
+            let rest = rig.bones[head].at + Vec3::new(0., 0.19, -0.15);
+            let point = Vec3::from_array(matrix.map(|[x, y, z, w]| Vec3::new(x, y, z).dot(rest) + w));
+            assert!(lens.at.distance(player.at + player.turn.turn(point)) < 1e-6);
+            assert_eq!(scene.puffs.len(), 1);
+            let point = scene.puffs[0];
+            assert_eq!(point.color, color);
+            assert_eq!(point.kind, PuffKind::Point);
+            assert!(point.at.distance(lens.at) < 0.003);
+            session.world.get_mut::<FieldTools>(tools).unwrap().cycle_headlamp();
+        }
+        let scene = field_scene(&mut gear, &session, 0.);
+        assert!(scene.puffs.is_empty() && scene.bodies.iter().all(|b| b.id != local && b.id != remote));
     }
 
     #[test]
@@ -1803,11 +2108,18 @@ mod tests {
         };
         let torch = named("accessory", 4);
         let mut grip = None;
+        assert!(field_scene(&mut gear, &session, 0.).puffs.is_empty());
         toggle(&mut session, true);
         for i in 1..=12 {
             let scene = field_scene(&mut gear, &session, 1. / 60.);
             let light = body(&scene, torch);
             assert!(!light.casts && light.turn == scene.eye.turn);
+            assert_eq!(scene.puffs.len(), 1);
+            let point = scene.puffs[0];
+            assert_eq!(point.color, CRIMSON);
+            assert!((point.at - light.at).distance(light.turn.forward() * 0.062) < 1e-6);
+            let reflected = body(&scene, named("torch_reflection", 0));
+            assert!(reflected.hidden && reflected.casts && reflected.at == light.at);
             let joint = |name| {
                 let j = arms.bone(name).unwrap();
                 light.turn.inverse().turn(on_arm(&scene, j, arms.bones[j].at) - light.at)
@@ -1827,8 +2139,11 @@ mod tests {
         toggle(&mut session, false);
         let half = field_scene(&mut gear, &session, 0.10);
         assert!((body(&half, torch).at.dot(half.eye.turn.up()) + 0.231).abs() < 0.00001);
+        let off = field_scene(&mut gear, &session, 0.11);
+        assert!(off.puffs.is_empty() && body(&off, torch).glow == 0.);
+        assert!(off.bodies.iter().all(|b| b.id != named("torch_lens", 0)));
         toggle(&mut session, true);
-        field_scene(&mut gear, &session, 0.10);
+        field_scene(&mut gear, &session, 0.20);
         session.world.spawn((
             Spot::default(),
             GearItem {
@@ -1838,7 +2153,10 @@ mod tests {
                 ..GearItem::default()
             },
         ));
-        assert!(body(&field_scene(&mut gear, &session, 0.016), torch).casts);
+        let carried = field_scene(&mut gear, &session, 0.016);
+        assert!(body(&carried, torch).casts);
+        assert!(carried.puffs.is_empty());
+        assert!(carried.bodies.iter().all(|b| b.id != named("torch_lens", 0)));
         assert_eq!(gear.torch_lift, 0.);
     }
 

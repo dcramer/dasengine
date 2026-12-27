@@ -1,11 +1,12 @@
 //! Scanned architecture, garden fittings and the distant skyline.
 use das_client::Models;
 use das_math::{Quat, Vec3, sin};
-use das_render::{Body, Item, Pack, Scene, named};
+use das_render::{Body, Item, Pack, Puff, PuffKind, Scene, named};
 use std::f32::consts::{PI, TAU};
 use telescope_shared::{
     gear::IMPORT,
-    yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, TASK, TOYS},
+    house_state::LIGHT_PORCH,
+    yard::{DOORS, FESTOONS, INITIAL_DOORS, PORCH, SHED_SWITCH, SWITCHES, TASK, TOYS},
 };
 
 const BATCHES: [&str; 14] = [
@@ -30,6 +31,10 @@ const PLATES: [&str; 7] =
     ["switch_0", "switch_1", "switch_2", "switch_3", "switch_4", "switch_5", "switch_6"];
 const DOOR_GLASS: [&str; 2] = ["back_door_l_pane", "back_door_r_pane"];
 const SHED: u8 = 7;
+const LOCATOR: Vec3 = Vec3::new(1., 0.43, 0.10);
+// Centres of the two glass drums in yard_models.py. PORCH is the
+// shared light source out in front of them, between the fixtures.
+const SCONCES: [Vec3; 2] = [Vec3::new(-2.31, 2.26, -9.7), Vec3::new(0.36, 2.26, -9.7)];
 const SWITCH_RIM: Vec3 = Vec3::new(1., 0.85, 0.45);
 // The rim pass adds linear light. Bias it towards cyan against warm brass.
 const TOY_RIM: Vec3 = Vec3::new(0.22, 4.8, 7.2);
@@ -40,6 +45,40 @@ fn rim(active: bool) -> Vec3 {
     if active { SWITCH_RIM } else { Vec3::ZERO }
 }
 
+// The porcelain rockers and screws share each plate mesh. Ease the
+// locator on the moving face without tilting the whole plate.
+#[derive(Default, Clone, Copy)]
+struct Pilot {
+    mode: Option<u32>,
+    changed: f64,
+}
+
+impl Pilot {
+    fn update(&mut self, mode: u32, now: f64) -> f32 {
+        const STROKE: f64 = 0.12;
+        match self.mode.replace(mode) {
+            None => self.changed = now - STROKE,
+            Some(old) if old != mode => self.changed = now,
+            _ => {}
+        }
+        let t = ((now - self.changed) / STROKE).clamp(0., 1.) as f32;
+        t * t * (3. - 2. * t)
+    }
+}
+
+fn pilot(scene: &mut Scene, at: Vec3, color: Vec3, glow: f32) {
+    scene.puffs.push(Puff {
+        kind: PuffKind::Point,
+        at: at - scene.eye.at.narrow(),
+        size: 0.0025,
+        color,
+        alpha: 0.75,
+        glow,
+        soft: 0.001,
+        ..Puff::default()
+    });
+}
+
 pub struct Yard {
     pack: Pack,
     mode: u32,
@@ -48,6 +87,7 @@ pub struct Yard {
     highlight_headlamp: bool,
     highlight_switch: Option<u8>,
     lights: u32,
+    pilots: [Pilot; 8],
     doors: [f32; 7],
     highlight_door: Option<usize>,
     toys: [f32; 7],
@@ -66,6 +106,7 @@ impl Default for Yard {
             highlight_headlamp: false,
             highlight_switch: None,
             lights: 0x7f,
+            pilots: [Pilot::default(); 8],
             doors: INITIAL_DOORS,
             highlight_door: None,
             toys: [0.; 7],
@@ -150,6 +191,16 @@ impl Yard {
             // These meshes span the yard. Use the best available level even
             // when the player is a long way from the origin.
             let Some(mesh) = self.pack.mesh(name, 0.) else { continue };
+            if name == "plate" {
+                let t = self.pilots[SHED as usize].update(self.mode, scene.seconds);
+                let (color, glow, y) = match self.mode {
+                    1 => (Vec3::new(1., 0.025, 0.05), 1.4, 0.),
+                    2 => (Vec3::new(0.81, 0.90, 1.), 1., 0.033),
+                    _ => (LOCATOR, 0.48, -0.033),
+                };
+                // The three buttons are 33 mm apart, facing into the shed.
+                pilot(scene, SHED_SWITCH + Vec3::new(0.002, y, 0.), color, glow * (0.35 + 0.65 * t));
+            }
             let lit = match name {
                 "white" => self.mode == 2,
                 "red" => self.mode == 1,
@@ -177,7 +228,7 @@ impl Yard {
             // A narrow lip behind the bevel keeps the rim readable head-on.
             scene.items.push(Item {
                 id: named("switch", 0),
-                at: telescope_shared::yard::SHED_SWITCH - eye - Vec3::X * 0.021,
+                at: SHED_SWITCH - eye - Vec3::X * 0.021,
                 size: Vec3::new(0.009, 0.183, 0.113),
                 rounding: 0.004,
                 color: Vec3::new(1., 0.79, 0.42),
@@ -187,18 +238,47 @@ impl Yard {
             });
         }
         for (i, (fixture, plate)) in FIXTURES.into_iter().zip(PLATES).enumerate() {
+            let bit = 1 << i;
+            let lit = self.lights & bit != 0;
             if let Some(mesh) = self.pack.mesh(fixture, 0.) {
+                if bit == LIGHT_PORCH && lit {
+                    for glass in SCONCES {
+                        // Place the halo just outside the near side of the
+                        // opaque 66 mm radius glass so depth testing keeps it.
+                        let front = (eye - glass).along_plane(Vec3::Y).direction_or(Vec3::Z);
+                        scene.puffs.push(Puff {
+                            kind: PuffKind::Point,
+                            at: glass - eye + front * 0.070,
+                            size: 0.115,
+                            color: Vec3::new(1., 0.68, 0.34),
+                            alpha: 0.28,
+                            glow: 0.42,
+                            soft: 0.008,
+                            ..Puff::default()
+                        });
+                    }
+                }
                 scene.bodies.push(Body {
                     id: named("fixture", i as u64),
                     mesh,
                     at: -eye,
                     turn: IMPORT,
                     casts: false,
-                    glow: if self.lights & (1 << i) != 0 { 1. } else { 0. },
+                    glow: if lit { 1. } else { 0. },
                     ..Body::default()
                 });
             }
             if let Some(mesh) = self.pack.mesh(plate, 0.) {
+                let t = self.pilots[i].update(u32::from(lit), scene.seconds);
+                if !lit {
+                    let switch = SWITCHES[i];
+                    // The rocker leans -0.13 rad about X. Sit 2 mm proud
+                    // of its upper face on either side of the wall.
+                    let at = switch.pos
+                        + switch.normal * 0.009
+                        + Quat::around(Vec3::X, -0.13).turn(Vec3::Y * 0.018 + switch.normal * 0.009);
+                    pilot(scene, at, LOCATOR, 0.2 + 0.7 * t);
+                }
                 scene.bodies.push(Body {
                     id: named("plate", i as u64),
                     mesh,
@@ -370,6 +450,53 @@ mod tests {
             for (body, digit) in scene.bodies[scene.bodies.len() - 4..].iter().zip([0, 1, 0, 7]) {
                 assert_eq!(body.mesh, yard.pack.mesh(DIGITS[digit], 0.).unwrap());
             }
+        }
+    }
+
+    #[test]
+    fn pilots_and_both_porch_glasses_follow_the_switches() {
+        let mut yard = Yard::default();
+        yard.load(&mut Models::finished(&mut |_| MeshId::made(9)));
+        let eye = Eye { at: Vec3::new(0., 1.65, -7.).wide(), turn: Quat::NONE, field_of_view: 1. };
+        let draw = |yard: &mut Yard, seconds| {
+            let mut scene = Scene::empty(eye);
+            scene.seconds = seconds;
+            yard.draw(&mut scene);
+            scene.puffs
+        };
+        assert!(draw(&mut yard, 0.).is_empty());
+        yard.pack.more(&unpack()).unwrap();
+        let mut card = NoCard::default();
+        while yard.pack.take_one(&mut card).unwrap() {}
+        let world = |p: &Puff| p.at + eye.at.narrow();
+        let initial = draw(&mut yard, 0.);
+        assert_eq!(initial.len(), 3);
+        for glass in SCONCES {
+            assert!(initial.iter().any(|p| world(p).distance(glass) < 0.071 && p.glow > 0.));
+        }
+        for (i, switch) in SWITCHES.iter().enumerate() {
+            yard.set_lights(0x7f ^ (1 << i));
+            let mut previous = 0.;
+            for seconds in [0., 0.06, 0.12] {
+                let puffs = draw(&mut yard, i as f64 + 1. + seconds);
+                assert_eq!(puffs.len(), if i == 0 { 2 } else { 4 });
+                let dot = puffs.iter().find(|p| world(p).distance(switch.pos) < 0.03).unwrap();
+                assert_eq!(dot.color, LOCATOR);
+                assert_eq!(dot.kind, PuffKind::Point);
+                assert_eq!(dot.size, 0.0025);
+                assert!((world(dot) - switch.pos).dot(switch.normal) > 0.015);
+                assert!(dot.glow > previous);
+                previous = dot.glow;
+            }
+        }
+        yard.set_lights(0);
+        for (mode, color) in [(0, LOCATOR), (1, Vec3::new(1., 0.025, 0.05)), (2, Vec3::new(0.81, 0.90, 1.))] {
+            yard.set_shed_mode(mode);
+            let puffs = draw(&mut yard, 9. + f64::from(mode));
+            assert_eq!(puffs.len(), 8);
+            assert!(puffs.iter().all(|p| p.size == 0.0025 && p.glow > 0.));
+            let shed = puffs.iter().find(|p| world(p).distance(SHED_SWITCH) < 0.04).unwrap();
+            assert_eq!(shed.color, color);
         }
     }
 
